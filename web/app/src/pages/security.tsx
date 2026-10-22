@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { KeyRound, Pencil, Plus, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { Dialog } from '@/components/dialog';
+import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { TextField } from '@/components/text-field';
 import { TOTPDialog } from '@/components/totp-dialog';
@@ -55,7 +56,6 @@ export function SecurityPage() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
 
   const reload = useCallback(async () => {
     try {
@@ -66,13 +66,8 @@ export function SecurityPage() {
   }, []);
 
   useEffect(() => {
-    heading.current?.focus();
     void reload();
   }, [reload]);
-
-  useEffect(() => {
-    document.title = `${t('auth.security.title')} – ${t('app.name')}`;
-  }, [t]);
 
   const date = (iso: string) =>
     new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(iso));
@@ -121,13 +116,7 @@ export function SecurityPage() {
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
-        <h1
-          ref={heading}
-          tabIndex={-1}
-          className="text-headline-medium focus:outline-hidden medium:text-headline-large"
-        >
-          {t('auth.security.title')}
-        </h1>
+        <PageHeading>{t('auth.security.title')}</PageHeading>
         <p className="text-body-large text-on-surface-variant">{t('auth.security.intro')}</p>
       </header>
 
