@@ -48,6 +48,22 @@ Die API zeigt bei ausgetretenen Mitgliedern den letzten Aufbewahrungstag als `er
 - Das Protokoll nennt nur die Anzahl, nie Namen: `INFO members purge erased=2`.
 - Backups haben eigene Fristen. Sie folgen mit einem späteren Schritt.
 
+## Prüfprotokoll
+
+Jede Änderung am Mitgliederbestand schreibt genau einen Eintrag ins [Prüfprotokoll](datenschutz/pruefprotokoll.md): wer (pseudonyme Konto-ID), wann, was, an welchem Mitglied (Ziel `member/<id>`). Änderung und Eintrag werden gemeinsam gespeichert. Kann der Kern den Eintrag nicht schreiben, wird auch die Änderung verworfen und die API antwortet `500` (Sicherheit vor Verfügbarkeit). Lesen geht weiter.
+
+| Aktion | Auslöser | Details |
+|--------|----------|---------|
+| `member.create` | angemeldete Person | keine |
+| `member.update` | angemeldete Person | `fields`: Namen der tatsächlich geänderten Felder, sortiert und kommagetrennt, z. B. `family_name,joined_on` |
+| `member.leave` | angemeldete Person | keine; `replaced=true`, wenn ein schon eingetragenes Austrittsdatum ersetzt wird |
+| `member.erase` | System (`system/members`) | `reason=retention`: Löschung nach Ablauf der Frist, ein Eintrag je gelöschtem Mitglied |
+
+- **Keine Werte:** Das Protokoll enthält nie Namen oder Daten, auch nicht alte oder neue Werte, nur Feldnamen. Es ist nicht änderbar und wird länger aufbewahrt als manches Mitglied; sonst wäre es eine zweite, nicht berichtigbare Kopie des Verzeichnisses. Nach der Löschung des Mitglieds sind die Einträge praktisch anonym.
+- Ein `PATCH`, der keinen Wert ändert (z. B. derselbe Name noch einmal), speichert nichts, protokolliert nichts und lässt den Änderungszeitpunkt unverändert.
+- Abgelehnte Anfragen (`400`, `401`, `403`, `404`) und Lesezugriffe werden nicht protokolliert.
+- Die Einträge folgen der Frist des Prüfprotokolls (Standard 1 Jahr), nicht der des Mitglieds.
+
 ## API
 
 Alle Pfade unter `/api/v1/members`. Lesen braucht das Recht `core.members.read`, Schreiben `core.members.write`. Der Kern prüft das Recht vor allem anderen; ohne Anmeldung kommt immer `401`, ohne Recht `403`, ohne Hinweis, ob es eine `id` gibt.
@@ -105,5 +121,5 @@ Fehlermeldungen wiederholen nie, was eingegeben wurde.
 ## Grenzen
 
 - Module greifen nie direkt auf die Mitglieder zu, sondern später nur über die Kern-API mit dem Recht `core.members.read`.
-- Noch nicht enthalten: sofortiges Löschen auf Antrag (Art. 17 DSGVO), Auskunft und Export (Art. 15/20), Austritt zurücknehmen, Prüfprotokoll-Einträge, Ereignisse wie `member.created`, Suche.
+- Noch nicht enthalten: sofortiges Löschen auf Antrag (Art. 17 DSGVO), Auskunft und Export (Art. 15/20), Austritt zurücknehmen, Ereignisse wie `member.created`, Suche.
 - Die Sortierung folgt den Unicode-Codepunkten. Namen mit Umlaut am Anfang (z. B. „Özdemir“) stehen daher hinter „Z“. Eine sprachgerechte Sortierung folgt mit der Oberfläche.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -30,7 +31,7 @@ import (
 func TestNewHandlerDeniesRequestsWithoutSession(t *testing.T) {
 	c := newTestCore(t, storetest.New(t), nil)
 	svc := c.members
-	m, err := svc.Create(context.Background(), members.NewMember{GivenName: "Erika", FamilyName: "Mustermann", JoinedOn: "2020-01-01"})
+	m, err := svc.Create(context.Background(), audit.Actor{Type: audit.ActorUser, ID: "test-admin"}, members.NewMember{GivenName: "Erika", FamilyName: "Mustermann", JoinedOn: "2020-01-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,11 +190,11 @@ func TestPurgeLoop(t *testing.T) {
 func TestPurgeJobs(t *testing.T) {
 	ctx := context.Background()
 	st := storetest.New(t)
-	svc, err := members.New(st, 0)
+	log, err := audit.New(st, audit.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	log, err := audit.New(st, audit.Options{})
+	svc, err := members.New(st, log, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,6 +236,19 @@ func TestPurgeJobs(t *testing.T) {
 	}
 	if recs, err := log.List(ctx, audit.Filter{Action: "audit.purge"}); err != nil || len(recs) != 1 {
 		t.Fatalf("audit.purge entries = %d (%v), want 1", len(recs), err)
+	}
+	recs, err := log.List(ctx, audit.Filter{Action: members.ActionErase})
+	if err != nil || len(recs) != 1 {
+		t.Fatalf("member.erase entries = %d (%v), want 1", len(recs), err)
+	}
+	want := audit.Entry{
+		Actor:   audit.Actor{Type: audit.ActorSystem, ID: "members"},
+		Action:  members.ActionErase,
+		Target:  audit.Target{Type: members.TargetType, ID: "00000000-0000-4000-8000-000000000001"},
+		Details: map[string]string{"reason": "retention"},
+	}
+	if got := recs[0].Entry; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("member.erase entry = %+v, want %+v", got, want)
 	}
 }
 
