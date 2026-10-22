@@ -176,6 +176,7 @@
         "title": "Bitte bestätigen",
         "intro": "Zum Schutz deines Kontos bestätige diese Änderung mit einem deiner Passkeys.",
         "introTotp": "Zum Schutz deines Kontos bestätige diese Änderung mit einem deiner Passkeys oder einem Code aus deiner Authenticator-App.",
+        "validity": "Die Bestätigung gilt 10 Minuten. Danach fragen wir bei solchen Änderungen wieder nach.",
         "passkey": "Mit Passkey bestätigen",
         "codeLabel": "Code aus der Authenticator-App",
         "confirmCode": "Mit Code bestätigen",

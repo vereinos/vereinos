@@ -176,6 +176,7 @@
         "title": "Please confirm",
         "intro": "To protect your account, confirm this change with one of your passkeys.",
         "introTotp": "To protect your account, confirm this change with one of your passkeys or a code from your authenticator app.",
+        "validity": "The confirmation lasts 10 minutes. After that, we ask again for changes like this.",
         "passkey": "Confirm with passkey",
         "codeLabel": "Code from the authenticator app",
         "confirmCode": "Confirm with code",

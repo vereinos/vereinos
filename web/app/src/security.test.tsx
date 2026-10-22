@@ -215,6 +215,7 @@ describe('security page', () => {
 
     const reauth = openDialog();
     expect(reauth.querySelector('h2')?.textContent).toBe('Bitte bestätigen');
+    expect(reauth.textContent).toContain('Die Bestätigung gilt 10 Minuten.');
     expect(document.activeElement).toBe(reauth.querySelector('h2'));
     // With TOTP set up, a code works as well; a wrong one is announced.
     await type(reauth.querySelector<HTMLInputElement>('input[name="code"]'), '123456');

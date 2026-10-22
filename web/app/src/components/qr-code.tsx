@@ -39,7 +39,7 @@ export function QRCode({ size, modules, label }: QRCodeProps) {
       aria-label={label}
       viewBox={`0 0 ${full} ${full}`}
       shapeRendering="crispEdges"
-      className="size-56 max-w-full rounded-small bg-qr-bg"
+      className="size-64 max-w-full rounded-small bg-qr-bg"
     >
       <rect width={full} height={full} className="fill-qr-bg" />
       <path d={path} className="fill-qr-fg" />

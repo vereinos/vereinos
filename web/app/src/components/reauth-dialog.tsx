@@ -113,6 +113,7 @@ function ReauthDialog({
   return (
     <Dialog open={open} title={t('auth.security.reauth.title')} onClose={() => close(false)}>
       <p className="text-body-medium">{t(totp ? 'auth.security.reauth.introTotp' : 'auth.security.reauth.intro')}</p>
+      <p className="text-body-medium text-on-surface-variant">{t('auth.security.reauth.validity')}</p>
       <Button
         className="self-start"
         aria-disabled={busy || undefined}
