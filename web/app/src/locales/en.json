@@ -10,6 +10,7 @@
     "start": "Home",
     "members": "Members",
     "accounts": "Accounts",
+    "roles": "Roles",
     "settings": "Settings"
   },
   "settings": {
@@ -350,6 +351,69 @@
       "memberLeft": "The member has left and cannot be invited.",
       "hasAccount": "The member already has an account.",
       "gone": "That no longer exists. The page is now up to date."
+    }
+  },
+  "roles": {
+    "list": {
+      "title": "Roles",
+      "intro": "A role bundles rights. Whoever holds a role may do everything its rights allow; without a role, nothing can be seen or changed.",
+      "assignHint": "You give and take roles on the accounts page.",
+      "toAccounts": "Go to accounts",
+      "loading": "Loading roles …",
+      "error": "The roles could not be loaded. Please check the connection and try again.",
+      "forbidden": "You are not allowed to see roles. Please contact the person who manages VereinOS in your association.",
+      "retry": "Try again",
+      "id": "ID:",
+      "builtin": "Built-in",
+      "rights": "Rights",
+      "allRights": "All rights, including those of modules installed later",
+      "noRights": "No rights"
+    },
+    "right": {
+      "core_members_read": "Read members",
+      "core_members_write": "Add and edit members, record leaving",
+      "core_roles_read": "See roles and who holds them",
+      "core_roles_write": "Give, take and manage roles",
+      "core_accounts_read": "See accounts and open invitations",
+      "core_accounts_invite": "Invite members and revoke invitations"
+    },
+    "account": {
+      "label": "Roles",
+      "none": "No role – cannot see or change anything",
+      "unassignLabel": "Take role {{role}} from {{name}}",
+      "assign": "Give role",
+      "assignLabel": "Give a role to {{name}}",
+      "disabled": "The account is locked. Its roles can only be changed after unlocking it.",
+      "loadError": "The roles of the accounts could not be loaded."
+    },
+    "reason": {
+      "onlyAdmin": "Only someone with administration can give or take administration.",
+      "missingRights": "This role has rights you do not have yourself. Nobody gives or takes more than they have."
+    },
+    "assign": {
+      "title": "Give role",
+      "intro": "Which role should {{name}} get?",
+      "adminHint": "Whoever holds administration gets every right, including those of modules installed later, and can give roles themselves. Give it only to people your association fully trusts.",
+      "required": "Please choose a role.",
+      "confirm": "Give"
+    },
+    "unassign": {
+      "title": "Take role?",
+      "text": "{{name}} loses the role “{{role}}” and every right that only this role gives.",
+      "self": "This is your own account: you lose these rights yourself right away. The page then reloads.",
+      "confirm": "Take"
+    },
+    "notice": {
+      "assigned": "{{name}} now has the role “{{role}}”.",
+      "unassigned": "{{name}} no longer has the role “{{role}}”."
+    },
+    "error": {
+      "lastAdmin": "Last account with administration – give administration to a second account first, then you can take it here.",
+      "unknownAccount": "This account no longer exists. The list is up to date now.",
+      "forbidden": "You are not allowed to do that. Nobody gives or takes more than they have: roles only if you hold all their rights yourself, and administration only if you hold it yourself.",
+      "roleGone": "This role no longer exists. The view is up to date now.",
+      "general": "That did not work. Please check the connection and try again.",
+      "retry": "Try again"
     }
   }
 }

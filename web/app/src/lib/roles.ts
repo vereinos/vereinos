@@ -1,0 +1,130 @@
+// Roles of the core (/api/v1/roles): which role bundles which rights and
+// which account holds which role. The rules in mayManage only explain what
+// the core will refuse; the core decides (docs/rollen.md).
+import { apiCall } from './api';
+import { ApiError } from './auth';
+
+const BASE = '/api/v1/roles';
+
+export const ROLES_PATH = '/rollen';
+
+/** The built-in role with every right, also those of modules installed later. */
+export const ADMIN_ROLE = 'admin';
+
+export const RIGHT_ROLES_READ = 'core.roles.read';
+export const RIGHT_ROLES_WRITE = 'core.roles.write';
+
+/** Rights of the core; each has a text under roles.right.<id with _ for .>. */
+export const CORE_RIGHTS = [
+  'core.members.read',
+  'core.members.write',
+  'core.roles.read',
+  'core.roles.write',
+  'core.accounts.read',
+  'core.accounts.invite',
+] as const;
+
+export interface Role {
+  id: string;
+  name: string;
+  builtin: boolean;
+  /** Empty for admin, which holds every right implicitly. */
+  rights: string[];
+}
+
+/** The effective rights of an account. */
+export interface Grants {
+  admin: boolean;
+  rights: ReadonlySet<string>;
+}
+
+const isString = (v: unknown): v is string => typeof v === 'string';
+
+function toRole(v: unknown): Role {
+  const r = (v ?? {}) as Record<string, unknown>;
+  if (
+    !isString(r.id) ||
+    !isString(r.name) ||
+    typeof r.builtin !== 'boolean' ||
+    !Array.isArray(r.rights) ||
+    !r.rights.every(isString)
+  ) {
+    throw new ApiError(200, 'invalid_response');
+  }
+  return { id: r.id, name: r.name, builtin: r.builtin, rights: r.rights };
+}
+
+function toRoles(body: unknown): Role[] {
+  const b = (body ?? {}) as { roles?: unknown };
+  if (!Array.isArray(b.roles)) throw new ApiError(200, 'invalid_response');
+  return b.roles.map(toRole);
+}
+
+function toStrings(body: unknown, key: string): string[] {
+  const list = ((body ?? {}) as Record<string, unknown>)[key];
+  if (!Array.isArray(list) || !list.every(isString)) throw new ApiError(200, 'invalid_response');
+  return list;
+}
+
+const principalPath = (roleId: string, principal: string) =>
+  `${BASE}/${encodeURIComponent(roleId)}/principals/${encodeURIComponent(principal)}`;
+
+/** All roles, sorted by id. */
+export async function listRoles(signal?: AbortSignal): Promise<Role[]> {
+  return toRoles(await apiCall('GET', BASE, undefined, signal));
+}
+
+/** The roles of one account. */
+export async function rolesOf(principal: string, signal?: AbortSignal): Promise<Role[]> {
+  return toRoles(await apiCall('GET', `${BASE}?principal=${encodeURIComponent(principal)}`, undefined, signal));
+}
+
+/** Who holds a role (account ids; older databases may hold ids without an account). */
+export async function principalsOf(roleId: string, signal?: AbortSignal): Promise<string[]> {
+  return toStrings(await apiCall('GET', `${BASE}/${encodeURIComponent(roleId)}/principals`, undefined, signal), 'principals');
+}
+
+/** The catalogue of rights that roles can hold. */
+export async function listRights(signal?: AbortSignal): Promise<string[]> {
+  return toStrings(await apiCall('GET', `${BASE}/rights`, undefined, signal), 'rights');
+}
+
+/** Gives the role to the account; doing it twice changes nothing. */
+export async function assignRole(roleId: string, principal: string): Promise<void> {
+  await apiCall('PUT', principalPath(roleId, principal));
+}
+
+/** Takes the role from the account; doing it twice changes nothing. */
+export async function unassignRole(roleId: string, principal: string): Promise<void> {
+  await apiCall('DELETE', principalPath(roleId, principal));
+}
+
+/** admin holds every right; otherwise the union of the rights of the roles. */
+export function effectiveGrants(ownRoles: readonly Role[]): Grants {
+  return {
+    admin: ownRoles.some((r) => r.id === ADMIN_ROLE),
+    rights: new Set(ownRoles.flatMap((r) => r.rights)),
+  };
+}
+
+export function hasRight(grants: Grants, right: string): boolean {
+  return grants.admin || grants.rights.has(right);
+}
+
+export const isAdminRole = (role: Role) => role.builtin || role.id === ADMIN_ROLE;
+
+/**
+ * Whether the core would let these grants give or take the role (docs/rollen.md,
+ * "Schutz vor Rechteausweitung"): admin always; everyone else needs
+ * core.roles.write, never admin, and every right of the role.
+ */
+export function mayManage(grants: Grants, role: Role): boolean {
+  if (grants.admin) return true;
+  if (!grants.rights.has(RIGHT_ROLES_WRITE) || isAdminRole(role)) return false;
+  return role.rights.every((r) => grants.rights.has(r));
+}
+
+/** i18n key of a right's label, or null for rights without one (module rights). */
+export function rightLabelKey(right: string): string | null {
+  return (CORE_RIGHTS as readonly string[]).includes(right) ? `roles.right.${right.replaceAll('.', '_')}` : null;
+}

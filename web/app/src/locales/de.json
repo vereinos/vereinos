@@ -10,6 +10,7 @@
     "start": "Start",
     "members": "Mitglieder",
     "accounts": "Konten",
+    "roles": "Rollen",
     "settings": "Einstellungen"
   },
   "settings": {
@@ -350,6 +351,69 @@
       "memberLeft": "Das Mitglied ist ausgetreten und kann nicht eingeladen werden.",
       "hasAccount": "Das Mitglied hat schon ein Konto.",
       "gone": "Das gibt es nicht mehr. Die Anzeige ist jetzt aktuell."
+    }
+  },
+  "roles": {
+    "list": {
+      "title": "Rollen",
+      "intro": "Eine Rolle bündelt Rechte. Wer eine Rolle hat, darf alles, was ihre Rechte erlauben; wer keine hat, kann nichts sehen oder ändern.",
+      "assignHint": "Vergeben und entziehen kannst du Rollen bei den Konten.",
+      "toAccounts": "Zu den Konten",
+      "loading": "Rollen werden geladen …",
+      "error": "Die Rollen konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
+      "forbidden": "Keine Berechtigung, Rollen zu sehen. Bitte wende dich an die Person, die in deinem Verein VereinOS verwaltet.",
+      "retry": "Erneut versuchen",
+      "id": "Kennung:",
+      "builtin": "Eingebaut",
+      "rights": "Rechte",
+      "allRights": "Alle Rechte, auch die künftig installierter Module",
+      "noRights": "Keine Rechte"
+    },
+    "right": {
+      "core_members_read": "Mitglieder lesen",
+      "core_members_write": "Mitglieder anlegen, ändern und Austritte eintragen",
+      "core_roles_read": "Rollen und ihre Vergabe sehen",
+      "core_roles_write": "Rollen vergeben, entziehen und verwalten",
+      "core_accounts_read": "Konten und offene Einladungen sehen",
+      "core_accounts_invite": "Mitglieder einladen und Einladungen widerrufen"
+    },
+    "account": {
+      "label": "Rollen",
+      "none": "Keine Rolle – kann nichts sehen oder ändern",
+      "unassignLabel": "Rolle {{role}} von {{name}} entziehen",
+      "assign": "Rolle vergeben",
+      "assignLabel": "Rolle an {{name}} vergeben",
+      "disabled": "Das Konto ist gesperrt. Rollen lassen sich erst nach dem Entsperren ändern.",
+      "loadError": "Die Rollen der Konten konnten nicht geladen werden."
+    },
+    "reason": {
+      "onlyAdmin": "Die Administration kann nur vergeben oder entziehen, wer sie selbst hat.",
+      "missingRights": "Diese Rolle hat Rechte, die du selbst nicht hast. Niemand vergibt oder entzieht mehr, als er selbst hat."
+    },
+    "assign": {
+      "title": "Rolle vergeben",
+      "intro": "Welche Rolle soll {{name}} bekommen?",
+      "adminHint": "Wer die Administration hat, erhält alle Rechte, auch die künftig installierter Module, und kann selbst Rollen vergeben. Vergib sie nur an Personen, denen der Verein voll vertraut.",
+      "required": "Bitte wähle eine Rolle.",
+      "confirm": "Vergeben"
+    },
+    "unassign": {
+      "title": "Rolle entziehen?",
+      "text": "{{name}} verliert die Rolle „{{role}}“ und damit alle Rechte, die nur diese Rolle gibt.",
+      "self": "Das ist dein eigenes Konto: Du verlierst diese Rechte sofort selbst. Danach wird die Seite neu geladen.",
+      "confirm": "Entziehen"
+    },
+    "notice": {
+      "assigned": "{{name}} hat jetzt die Rolle „{{role}}“.",
+      "unassigned": "{{name}} hat die Rolle „{{role}}“ nicht mehr."
+    },
+    "error": {
+      "lastAdmin": "Letztes Konto mit Administration – erst einem zweiten Konto die Administration vergeben, dann kannst du sie hier entziehen.",
+      "unknownAccount": "Dieses Konto gibt es nicht mehr. Die Liste ist jetzt aktuell.",
+      "forbidden": "Das darfst du nicht. Niemand vergibt oder entzieht mehr, als er selbst hat: Rollen nur, wenn du alle ihre Rechte selbst hast, und die Administration nur, wenn du sie selbst hast.",
+      "roleGone": "Diese Rolle gibt es nicht mehr. Die Anzeige ist jetzt aktuell.",
+      "general": "Das hat nicht geklappt. Bitte prüfe die Verbindung und versuche es erneut.",
+      "retry": "Erneut versuchen"
     }
   }
 }
