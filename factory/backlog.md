@@ -1,0 +1,51 @@
+# Backlog
+
+Offene Feature-Ideen, oben = als Nächstes. `/factory next` nimmt die erste Zeile `- [ ]`.
+`[~]` = in Arbeit, `[x]` = gemergt. Eine Zeile = ein kleiner, vollständiger Job.
+
+## Kern 1 – Grundlagen
+
+- [ ] Kern: Konfiguration aus Datei und Umgebung (`/etc/vereinos/core.json`, `VOS_*`), mit Prüfung und klarer Fehlermeldung beim Start
+- [ ] Kern: SQLite-Speicher für Kerndaten mit vorwärts laufenden Migrationen und Test-Helfer (Entscheidung SQLite vs. PostgreSQL für den Kern in der Spec begründen)
+- [ ] Kern: Mitglieder anlegen, ändern, auflisten, austreten lassen (API + Tests), nur Pflichtfelder plus Löschfrist nach Austritt
+- [ ] Kern: Rollen und Rechte – Rollen mit Rechten, Rechte der Module aus den Manifesten, Prüfung je API-Aufruf
+- [ ] Kern: Anmeldung mit Passkeys und TOTP für Admins, Sitzungen mit Ablauf und Widerruf
+- [ ] Kern: OIDC-Provider für Module (Authorization Code + PKCE), ein Client je installiertem Modul
+- [ ] Kern: Prüfprotokoll für Admin-Aktionen (wer, wann, was), nur anhängen, mit Aufbewahrungsfrist
+- [ ] CLI: `vos members list|add|leave` und `vos roles …` über die Kern-API
+- [ ] Oberfläche: Grundgerüst `web/` (React, Tailwind, shadcn) mit Material-3-Design-Tokens aus der Vereinsfarbe, hell/dunkel, ins Go-Binary eingebettet
+- [ ] Oberfläche: Einrichtungsassistent beim ersten Start (Verein, erster Admin, Sprache) mit „Später“/„Jetzt nicht“
+- [ ] Oberfläche: Mitgliederliste und Mitglied bearbeiten
+- [ ] i18n: Übersetzungsdateien für Kern und Oberfläche, Quelle de + en, Platzhalter für alle 24 EU-Sprachen + zh, Anbindung an Codeberg Translate
+
+## Kern 2 – Module und Betrieb
+
+- [ ] Supervisor: Modul aus Manifest installieren und starten (Docker Compose je Modul, gehärtet: rootless, read-only, Limits, eigenes Netz)
+- [ ] Supervisor: Modul stoppen und entfernen – wahlweise mit Daten (`--purge`: Datenbank, Rolle, Volumes)
+- [ ] Kern: Ingress-Proxy zu Modul-Oberflächen mit Anmeldung des Kerns, Zeitlimit und Circuit-Breaker
+- [ ] Oberfläche: Modulübersicht (installieren, entfernen, Zustand, Ressourcen) – ohne Modul-Einstellungen
+- [ ] Supervisor: Backup und Wiederherstellung (Kern + Module), verschlüsselt
+- [ ] Betrieb: „Stand“-Datei (Versionen + Konfiguration), `vos stand diff test prod`
+- [ ] Betrieb: Transport Test → Produktion mit Freigabe, Backup vorher, Gesundheitsprüfung und automatischem Rollback
+- [ ] Betrieb: Updates von Kern und Modulen mit signierten Images
+- [ ] Oberfläche: Web-Terminal (xterm) in eine BusyBox-Admin-Shell, nur Admins mit zweitem Faktor, protokolliert
+- [ ] Installation: Debian-Paket und Installationsskript für Debian 13, Test- und Produktionsinstanz
+
+## Kern 3 – Daten, KI, Recht
+
+- [ ] DSGVO: Auskunft (Art. 15) über Kern und alle Module via `/vos/export`, als ZIP mit lesbarem Bericht
+- [ ] DSGVO: Löschung (Art. 17) über Kern und alle Module via `/vos/erase`, mit Protokoll
+- [ ] DSGVO: Verarbeitungsverzeichnis (Art. 30) aus Kern- und Modulbeiträgen
+- [ ] KI-Gateway: Aufgaben statt Modelle, Anbieter lokal (llama.cpp) und Cloud austauschbar, Pseudonymisierung vor dem Versand
+- [ ] Import-Assistent: CSV/XLSX hochladen, KI schlägt Spaltenzuordnung vor, Vorschau mit Fehlern, Mensch bestätigt
+- [ ] Export-Assistent: alle Daten als CSV/JSON/XLSX, vCard für Kontakte
+- [ ] MCP-Gateway: Kern als MCP-Server mit OAuth, Module melden Werkzeuge im Manifest an
+- [ ] Sicherheit: SBOM (CycloneDX) und Signatur je Release (CRA)
+
+## Modul Imkerei (aus Stockkarte)
+
+- [ ] Imkerei: Stockkarte-Quellcode als Modul übernehmen (Herkunft und MIT-Lizenz vermerken), läuft eigenständig im Modul-Container
+- [ ] Imkerei: Anmeldung über den OIDC-Provider des Kerns statt eigener Konten
+- [ ] Imkerei: Halter und Helfer aus den Mitgliedern des Kerns
+- [ ] Imkerei: Pflicht-Endpunkte `/vos/health`, `/vos/export`, `/vos/erase`, `/vos/records`
+- [ ] Imkerei: Oberfläche hinter dem Ingress (Pfad-Präfix) mit Design-Tokens aus `web/ui`

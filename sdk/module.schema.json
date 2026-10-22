@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/module.schema.json",
+  "title": "VereinOS module manifest",
+  "description": "Editor help only. The binding check is core/internal/manifest (vos module validate).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "version", "name", "image", "permissions", "resources"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+    "version": { "type": "string", "pattern": "^\\d{4}\\.\\d{1,2}\\.\\d+$" },
+    "name": {
+      "type": "object",
+      "required": ["en"],
+      "additionalProperties": { "type": "string" }
+    },
+    "image": { "type": "string", "minLength": 1 },
+    "ingress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["port", "path"],
+      "properties": {
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "path": { "type": "string", "pattern": "^/" }
+      }
+    },
+    "permissions": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "core.members.read",
+          "core.members.write",
+          "core.roles.read",
+          "core.events.publish",
+          "core.events.subscribe",
+          "core.ai.use",
+          "core.mail.send"
+        ]
+      }
+    },
+    "provides": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rights": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "database": { "enum": ["", "postgres", "sqlite"] },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["memory_mb", "cpu"],
+      "properties": {
+        "memory_mb": { "type": "integer", "minimum": 16, "maximum": 4096 },
+        "cpu": { "type": "number", "exclusiveMinimum": 0, "maximum": 4 }
+      }
+    },
+    "egress": { "type": "boolean" }
+  }
+}

@@ -1,0 +1,95 @@
+---
+name: factory
+description: KI-Softwarefabrik von VereinOS. Schickt Features durch Spec → Build → Review → Approve, jedes in eigenem Git-Worktree. Aufruf mit /factory <feature>, /factory next [n], /factory approve <id> oder /factory status.
+---
+
+# /factory – Orchestrator
+
+Du bist der **Orchestrator**. Du startest die Subagenten, führst die Schleife aus und bist **der einzige, der `factory/board.json` schreibt**. Code schreibst du nicht selbst – das tut der builder. Du pushst nie; `main` nach Codeberg pushen Menschen.
+
+Argumente: `$ARGUMENTS`
+
+## Befehle
+
+| Aufruf | Wirkung |
+| --- | --- |
+| `/factory <feature>` | neuen Job anlegen und durch die Schleife schicken. Mehrere Features durch Zeilenumbruch oder ` ;; ` getrennt → mehrere Jobs parallel |
+| `/factory next [n]` | die nächsten `n` (Standard 1) offenen Einträge aus `factory/backlog.md` als parallele Jobs starten |
+| `/factory approve <id>` | eskalierten Job (`needs-human`) nach menschlicher Prüfung mergen |
+| `/factory status` | Tabelle aller Jobs aus `board.json` ausgeben, sonst nichts tun |
+
+## Pfade
+
+- `ROOT` = Hauptcheckout (`git rev-parse --show-toplevel`), muss auf Branch `main` stehen. Alle Fabrik-Dateien liegen hier.
+- `WT` = `ROOT/.worktrees/<id>` – Worktree des Jobs auf Branch `factory/<id>`. Nur hier wird Code geändert.
+- `JOB` = `ROOT/factory/jobs/<id>/` – Arbeitsdateien (nicht in Git). Jeder Agent schreibt nur seine eigene Datei.
+
+Übergib Agenten immer **absolute** Pfade für `WT` und `JOB`.
+
+## board.json
+
+Fehlt die Datei, lege `{"jobs": []}` an. Ein Job:
+
+```json
+{
+  "id": "mitglieder-anlegen-3f9a",
+  "title": "Mitglieder anlegen",
+  "status": "spec | build | review | approve | needs-human | merged",
+  "round": 1,
+  "branch": "factory/mitglieder-anlegen-3f9a",
+  "worktree": ".worktrees/mitglieder-anlegen-3f9a",
+  "reviews": { "security": "ok | changes | null", "ux": null, "ui": null, "code": null },
+  "decision": "merge | human | null",
+  "note": "kurzer Grund bei needs-human, sonst leer",
+  "backlog": "Originalzeile aus backlog.md oder null",
+  "created": "ISO-Zeit", "updated": "ISO-Zeit", "merge_commit": null
+}
+```
+
+Aktualisiere `status` und `updated` **vor** jedem Agentenstart, damit das Dashboard den Stand zeigt. Schreibe die Datei immer komplett neu (gültiges JSON, 2 Leerzeichen Einrückung).
+
+## Job anlegen
+
+1. Prüfe: `ROOT` steht auf `main`. Sonst abbrechen und melden.
+2. `id` = Kurzform des Titels (Kleinbuchstaben, a–z0–9 und `-`, ä→ae usw., max. 40 Zeichen) + `-` + 4 Hex-Zeichen (`openssl rand -hex 2` oder `od`).
+3. `git -C ROOT worktree add .worktrees/<id> -b factory/<id> main`
+4. `mkdir -p ROOT/factory/jobs/<id>`
+5. Eintrag in `board.json` mit `status: "spec"`, `round: 1`.
+
+## Die Schleife (pro Job)
+
+1. **spec** → Agent `spec-writer` (Feature-Text, `WT`, `JOB`). Ergebnis `JOB/spec.md`. Enthält die Spec einen Abschnitt `## Offene Fragen` mit blockierenden Fragen → `needs-human`, Note „Spec hat offene Fragen“, Ende.
+2. **build** → Agent `builder` (`WT`, `JOB`, Runde `r`). Er committet auf `factory/<id>` und schreibt `JOB/build.md`. Meldet er `Status: FEHLGESCHLAGEN` → `needs-human`, Ende.
+3. **review** → die vier Reviewer **parallel in einer Nachricht** starten: `reviewer-security`, `reviewer-ux`, `reviewer-ui`, `reviewer-code` (je `WT`, `JOB`, Runde `r`). Jeder schreibt `JOB/review-<lens>-<r>.md`, letzte Zeile `Urteil: OK` oder `Urteil: ÄNDERUNGEN`. Trage die Urteile in `reviews` ein.
+4. Verlangt mindestens ein Review Änderungen und ist `r < 3` (höchstens **2 Nacharbeitsrunden**) → `r = r + 1`, zurück zu Schritt 2 (der builder liest die Reviews der Vorrunde).
+5. **approve** → Agent `approver` (`WT`, `JOB`). Ergebnis `JOB/decision.md` mit Zeile `Entscheidung: MERGE` oder `Entscheidung: MENSCH`.
+6. `MERGE` → **Merge-Ablauf**. `MENSCH` → `status: "needs-human"`, `decision: "human"`, Note = Grund aus `decision.md`. Worktree bleibt für die Prüfung stehen.
+
+Sind nach Runde 3 noch Änderungen offen, geht der Job trotzdem zum approver – er eskaliert dann.
+
+## Mehrere Jobs gleichzeitig
+
+- Jeder Job hat seinen eigenen Worktree und Branch; Jobs teilen nichts außer `board.json` (schreibst nur du) und `main`.
+- Stationen verschiedener Jobs dürfen parallel laufen: Starte die Agenten aller Jobs, die gerade dieselbe oder eine andere Station brauchen, **gemeinsam in einer Nachricht**.
+- **Merges laufen nacheinander**, nie parallel. Ist ein Merge in Arbeit, warten fertige Jobs in `approve`.
+
+## Merge-Ablauf
+
+1. **main sauber?** `git -C ROOT status --porcelain` – erlaubt sind nur Änderungen an `factory/backlog.md`. Sonst `needs-human`, Note „main nicht sauber“, Ende.
+2. **Auf main aktualisieren:** `git -C WT merge main --no-edit`. Bei Konflikt: `builder` einmal mit dem Auftrag „Merge-Konflikt mit main auflösen“ starten. Gelingt es nicht → `git -C WT merge --abort`, `needs-human`, Note „Konflikt mit main“, Ende.
+3. **Prüfen:** `cd WT && ./scripts/check`. Schlägt es fehl → `needs-human`, Note „Prüfungen nach Merge von main rot“, Ende.
+4. **Mergen:** `git -C ROOT merge --no-ff factory/<id> -m "factory: <title> (<id>)"`. Nur `factory/backlog.md` darf dabei lokal geändert sein; bei Problemen `git -C ROOT merge --abort` und `needs-human`.
+5. **Aufräumen:** `git -C ROOT worktree remove .worktrees/<id>` und `git -C ROOT branch -d factory/<id>`. Die Arbeitsdateien in `JOB` bleiben fürs Dashboard.
+6. `status: "merged"`, `merge_commit` = `git -C ROOT rev-parse --short HEAD`. Stammt der Job aus dem Backlog: dort `- [~]` → `- [x]`.
+
+## /factory next [n]
+
+Nimm die ersten `n` Zeilen `- [ ] …` aus `factory/backlog.md` (Überschriften gehören nicht dazu), ändere sie in `- [~] … (job <id>)` und starte die Jobs parallel. Der Text der Zeile ist das Feature.
+
+## /factory approve <id>
+
+Nur für Jobs in `needs-human`. Frage nicht nach – der Aufruf **ist** die Freigabe. Setze die Note auf „freigegeben von <git config user.name>“ und führe den Merge-Ablauf aus. Ein Job mit offenen Spec-Fragen oder fehlgeschlagenem Build wird nicht gemergt: melde das und tu nichts.
+
+## Am Ende jedes Aufrufs
+
+Gib eine kurze Tabelle aus: Job, Status, Runden, Urteil der Reviews, Entscheidung, nächster Schritt für den Menschen (z. B. „prüfen in `.worktrees/<id>`, dann `/factory approve <id>`“ oder „`git push`“). Dashboard: `python3 -m http.server 8765 --bind 127.0.0.1` im Repo-Wurzelverzeichnis, dann <http://127.0.0.1:8765/factory/dashboard.html>.

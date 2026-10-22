@@ -1,0 +1,13 @@
+{
+  "name": "VereinOS",
+  "image": "mcr.microsoft.com/devcontainers/go:1",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" },
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
+  },
+  "postCreateCommand": "npm install -g @anthropic-ai/claude-code && ./scripts/check",
+  "forwardPorts": [8300, 8765],
+  "customizations": {
+    "vscode": { "extensions": ["golang.go", "anthropic.claude-code"] }
+  }
+}

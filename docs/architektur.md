@@ -1,0 +1,173 @@
+# VereinOS – Architektur
+
+Open-Source-Plattform für Vereine in Europa: ein schlanker, stabiler Kern und viele kleine Module, alle im selben Repository, jedes im Betrieb sauber getrennt. Vorbild ist Home Assistant OS (Supervisor + Add-ons), mit einem Unterschied: Standard- und Community-Module sind **Teil des Projekts**, nicht über fremde Repositories nachgeladen.
+
+Dieses Dokument ist die Grundlage für alle Entwickler und für die Agenten der Softwarefabrik. Änderungen daran sind Architekturentscheidungen und gehen immer an einen Menschen.
+
+## 1. Leitplanken (in dieser Reihenfolge)
+
+1. **Stabilität** – ein Modul kann den Kern nie zum Absturz bringen, auch nicht beim Entfernen.
+2. **Sicherheit** – geringste Rechte überall; Security by Design und by Default.
+3. **Performance** – der Kern antwortet auch dann schnell, wenn ein Modul hängt.
+4. **Ressourcen** – läuft auf einem kleinen VPS (2 vCPU, 4 GB RAM) mit Kern + 5 Modulen.
+5. **Datensparsamkeit** – nur speichern, was ein Zweck braucht; jede Datenart hat Löschfrist.
+
+Wenn zwei Ziele kollidieren, gewinnt das weiter oben stehende.
+
+## 2. Systembild
+
+```
+ Browser / PWA (macOS, Windows, Linux, Android, iOS)
+        │ HTTPS
+ ┌──────▼──────────────────────────────────────────────────────────┐
+ │ Debian-Host                                                      │
+ │                                                                  │
+ │  vos-supervisor (Go, systemd)  ◀── vos CLI / Web-Terminal         │
+ │   │ einziger Zugriff auf Docker, Backups, Transport, Updates     │
+ │   ▼                                                              │
+ │  ┌─────────────── Netz "vos-core" ───────────────────────────┐   │
+ │  │ vos-core (Go)                                              │   │
+ │  │  • Verwaltungsoberfläche (React, eingebettet)              │   │
+ │  │  • Anmeldung (OIDC-Provider, Passkeys), Mitglieder, Rollen │   │
+ │  │  • Ingress-Proxy zu Modul-Oberflächen                      │   │
+ │  │  • Kern-API, Ereignisbus, MCP-Gateway, DSGVO-Werkzeuge     │   │
+ │  │ vos-ai (KI-Gateway: llama.cpp lokal / EU-Cloud optional)   │   │
+ │  │ postgres (eine Instanz, je Modul eigene DB + Rolle)        │   │
+ │  └────────────────────────────────────────────────────────────┘   │
+ │        ▲ nur Kern-API                                            │
+ │  ┌─────┴──────┐ ┌────────────┐ ┌────────────┐                    │
+ │  │ Modul      │ │ Modul      │ │ Modul      │  je eigenes Netz,   │
+ │  │ imkerei    │ │ beitraege  │ │ termine    │  Ressourcenlimits,  │
+ │  └────────────┘ └────────────┘ └────────────┘  read-only, rootless│
+ └──────────────────────────────────────────────────────────────────┘
+```
+
+- **vos-supervisor** – kleines Go-Binary als systemd-Dienst. Nur er spricht mit Docker. Er installiert, startet, aktualisiert und entfernt Module, macht Backups und führt den Transport Test → Produktion samt Rollback aus. Kein Modul kann ihn erreichen.
+- **vos-core** – Go-Binary mit eingebetteter Oberfläche. Enthält nur, was jeder Verein braucht (Abschnitt 3).
+- **Module** – eigene Container mit eigener Datenbank. Sprache frei (Imkerei: TypeScript), weil der Vertrag sprachneutral ist (Abschnitt 4).
+
+## 3. Kern – nur das Notwendige
+
+| Bereich | Inhalt |
+| --- | --- |
+| Verwaltungsoberfläche | grafisch im Browser **und** gleichwertig per CLI (`vos …`); beide nutzen dieselbe API |
+| Mitglieder | Stammdaten, Status, Eintritt/Austritt, Gruppen; Felder erweiterbar durch Module (nur über Verträge) |
+| Zugang, Rollen, Rechte | OIDC-Provider für alle Module, Passkeys + TOTP, Rollen und Rechte **auch für Module** (Module melden ihre Rechte im Manifest an, vergeben werden sie im Kern) |
+| Module | installieren, aktivieren, deaktivieren, entfernen (mit/ohne Daten), Zustand und Ressourcen sehen. **Keine Modul-Verwaltung im Kern** – jedes Modul bringt seine eigene Oberfläche mit |
+| Updates/Upgrades | Kern und Module, signierte Images, vorher Backup, automatischer Rückfall bei Fehlstart |
+| Test → Produktion | Transport eines „Stands“ (Versionen + Konfiguration) mit Freigabe und Rollback (Abschnitt 8) |
+| Terminal | Web-Terminal (xterm) in eine BusyBox-Admin-Shell mit `vos`-CLI; nur Admins mit zweitem Faktor; jede Sitzung im Prüfprotokoll |
+| DSGVO-Werkzeuge | Auskunft (Art. 15), Berichtigung (16), Löschung (17), Einschränkung (18), Datenübertragbarkeit (20), Verarbeitungsverzeichnis (30) – grafisch, über alle Module hinweg |
+| Import/Export | KI-geführter Assistent für alle Daten (Abschnitt 6) |
+| KI-Gateway + MCP | eine Stelle für alle KI-Aufrufe; MCP-Server, in den Module ihre Werkzeuge einhängen |
+| Prüfprotokoll | wer hat wann was geändert (Admin-Aktionen, Rechte, Exporte, Terminal) |
+
+## 4. Modul-Vertrag
+
+Ein Modul ist ein Ordner `modules/<id>/` mit `module.json` (Manifest), Container-Image und eigener Oberfläche. Das Manifest wird beim Bauen gegen `sdk/module.schema.json` geprüft.
+
+```json
+{
+  "id": "imkerei",
+  "version": "2026.10.0",
+  "name": { "de": "Imkerei", "en": "Beekeeping" },
+  "image": "codeberg.org/oerm/vereinos-imkerei",
+  "ingress": { "port": 8080, "path": "/" },
+  "permissions": ["core.members.read", "core.roles.read", "core.events.publish"],
+  "provides": { "rights": ["imkerei.voelker.lesen", "imkerei.voelker.schreiben"] },
+  "database": "postgres",
+  "resources": { "memory_mb": 256, "cpu": 0.5 },
+  "egress": false
+}
+```
+
+Regeln:
+
+- **Nur Kern-API.** Ein Modul sieht ausschließlich die Kern-API mit einem eigenen Token, eingeschränkt auf die im Manifest angefragten und vom Admin bestätigten Rechte. Kein Zugriff auf andere Module, andere Datenbanken, Docker oder den Host.
+- **Anmeldung** immer über den Kern (OIDC). Module speichern keine Passwörter.
+- **Eigene Daten** in eigener Datenbank. Entfernen ohne Daten: Container weg, Datenbank bleibt. Entfernen mit Daten: zusätzlich `DROP DATABASE` + Rolle + Volumes – andere Module und der Kern sind davon nie betroffen, weil es keine Fremdschlüssel über Modulgrenzen gibt.
+- **Pflicht-Endpunkte:** `/vos/health`, `/vos/export?subject=<id>`, `/vos/erase?subject=<id>`, `/vos/records` (Beitrag zum Verarbeitungsverzeichnis). Ohne sie wird ein Modul nicht ins Repository aufgenommen – nur so funktionieren Auskunft und Löschung systemweit.
+- **Härtung:** rootless, read-only Root-Dateisystem, `no-new-privileges`, keine Capabilities, Speicher- und CPU-Grenzen, kein Internet außer bei `"egress": true` (dann sichtbar im Kern).
+- **Ausfall:** Der Kern ruft Module nur mit Zeitlimit und Circuit-Breaker auf. Ein hängendes Modul erscheint als „gestört“, der Rest läuft weiter.
+
+## 5. Datenaustausch zwischen Komponenten
+
+Feste, kleine Verträge statt vieler Schnittstellen – und KI dort, wo sie Arbeit spart, ohne die Laufzeit unsicher zu machen:
+
+- **Verträge** sind versionierte JSON-Schemas in `sdk/contracts/` (z. B. `member.v1`, `event.v1`). Wenige, stabile Typen; Erweiterungen nur additiv.
+- **Ereignisse** (`member.created`, `member.left`, …) verteilt der Kern; Module abonnieren, was sie im Manifest angemeldet haben.
+- **KI erzeugt Zuordnungen, die Laufzeit ist fest:** Will ein Modul Daten eines anderen nutzen oder kommt ein fremdes Format herein, schlägt die KI eine Zuordnung (Mapping) vor. Ein Mensch bestätigt sie, sie wird als Datei gespeichert und läuft danach deterministisch ohne KI. Gleiches Ergebnis bei gleicher Eingabe, prüfbar, auch ohne KI-Dienst lauffähig.
+
+## 6. KI
+
+- **KI-Gateway (`vos-ai`)** ist die einzige Stelle, die Modelle aufruft. Module und Kern fragen dort mit einer *Aufgabe* an (z. B. `import.mapping`, `dictation.structure`), nicht mit einem Modellnamen.
+- **Anbieter austauschbar:** lokal llama.cpp mit kleinen europäischen bzw. offenen Modellen (EuroLLM, Ministral 3B/8B), optional Mistral (EU) oder Anthropic mit Auftragsverarbeitungsvertrag. Pro Aufgabe einstellbar; ohne KI läuft alles, nur die Assistenten sind dann manuell.
+- **Datensparsam:** Vor dem Versand werden Namen, E-Mail, Adressen und IBAN pseudonymisiert; Antworten werden zurückgemappt. Nichts wird ohne Bestätigung gespeichert.
+- **Einsatz:** Import-/Export-Assistent (Spalten erkennen, Dubletten, Plausibilität), Einrichtungs- und Prozessassistenten, Diktat, Übersetzungsvorschläge, Zuordnungen (Abschnitt 5).
+- **MCP:** Der Kern ist MCP-Server (OAuth über den Kern). Module melden Werkzeuge im Manifest an; der Kern prüft bei jedem Aufruf die Rechte des Benutzers.
+- **AI Act:** KI-Ausgaben sind in der Oberfläche als solche gekennzeichnet.
+
+## 7. Bedienung
+
+- **Material Design 3** als Prinzip: dynamische Farbe (Vereinsfarbe als Quelle), Typo-Skala, Formen und Bewegung als Design-Tokens auf Tailwind/shadcn. Gemeinsames Paket `web/ui` für Kern und TypeScript-Module.
+- **Assistenten zuerst:** Fast jeder Prozess hat einen einführenden Assistenten. Jeder Assistent hat **„Später“** (merkt sich den Stand, erinnert auf der Startseite) und **„Jetzt nicht“** (kein Hinweis mehr; im Menü jederzeit wieder startbar).
+- **Überall nutzbar:** PWA für macOS, Windows, Linux, Android, iOS, offline-fähig wo sinnvoll. Eine native App für einfache Admin-Aufgaben erst, wenn die PWA nachweislich nicht reicht.
+- **Barrierefreiheit:** WCAG 2.2 AA (European Accessibility Act, EN 301 549).
+- **Sprachen:** alle 24 EU-Amtssprachen, Englisch und Chinesisch. Quelltexte auf Deutsch und Englisch; übersetzt wird über Codeberg Translate (Weblate). Datums-, Zahlen- und Währungsformate über die Locale.
+
+## 8. Installation und Betrieb
+
+- **Debian 13** (amd64, arm64). Installation: `apt install vereinos` aus dem Projekt-Repository, danach Einrichtungsassistent im Browser.
+- **Test und Produktion** als zwei getrennte Instanzen (eigene Daten, Zugänge, Adressen; Test rot markiert), auf einem oder zwei Servern.
+- **Stand = Versionen + Konfiguration.** Ein Stand ist eine deklarative Datei (Kern-Version, Module mit Versionen, Einstellungen, Rollen). Änderungen werden im Test gemacht, dort geprüft und als Stand in die Produktion **transportiert**: Freigabe → Backup → Einspielen → Gesundheitsprüfung → bei Fehler automatischer Rollback. Vorbild ist der Transportweg von Stockkarte (`ops/transport`).
+- **Rollback** setzt Programm und Konfiguration zurück; Daten über das Backup vor jedem Transport.
+- Grafisch in der Verwaltungsoberfläche und gleichwertig per CLI: `vos stand diff test prod`, `vos transport`, `vos rollback`.
+
+## 9. Sicherheit und Recht
+
+| Regelwerk | Umsetzung |
+| --- | --- |
+| DSGVO Art. 25 (Privacy by Design/Default) | Datensparsame Standardwerte, Löschfristen je Datenart, Pseudonymisierung vor KI, keine Tracker, Schriften selbst ausgeliefert |
+| DSGVO Art. 12–22 | Betroffenenrechte als grafische Werkzeuge über alle Module (Abschnitt 3/4) |
+| DSGVO Art. 30, 32 | Verarbeitungsverzeichnis aus den Modul-Beiträgen; TLS, Verschlüsselung der Backups, Prüfprotokoll |
+| Cyber Resilience Act | SBOM je Release (CycloneDX), signierte Images, `SECURITY.md` mit Meldeweg, Sicherheitsupdates getrennt von Funktionsupdates |
+| AI Act | KI-Ausgaben gekennzeichnet; keine automatisierten Entscheidungen über Personen ohne Menschen |
+| European Accessibility Act | WCAG 2.2 AA |
+
+Technisch: geringste Rechte, Container-Härtung (Abschnitt 4), Geheimnisse nur auf dem Server, zweiter Faktor für Admins, Abhängigkeiten minimal halten (Go: Standardbibliothek zuerst).
+
+## 10. Schnittstellen
+
+CSV, XLSX, JSON, vCard, iCalendar, SEPA-XML (pain.008 für Lastschriften), REST/OpenAPI, OIDC, Webhooks, MCP. Jede Schnittstelle liegt im Kern oder in einem eigenen Modul – nie quer zwischen Modulen.
+
+## 11. Was wir übernehmen statt neu erfinden
+
+| Projekt | Was wir lernen/übernehmen |
+| --- | --- |
+| [Home Assistant Supervisor](https://developers.home-assistant.io/docs/apps/configuration/) | Add-on-Manifest, Ingress, AppArmor, Supervisor als einziger Docker-Zugriff |
+| [YunoHost](https://yunohost.org/packaging_apps) | Lebenszyklus install/remove/upgrade/backup/restore, `--purge` für Daten, Paket-Prüfung |
+| [hitobito](https://github.com/hitobito/hitobito) | Gruppen-Hierarchien, Rollen je Gruppe, Plugin-Gedanke (Wagons) |
+| [OpenJVerein](https://openjverein.github.io/) | Fachmodell Mitglieder, Beiträge, SEPA |
+| [Cockpit](https://cockpit-project.org/) | Web-Terminal, Server-Verwaltung im Browser |
+| Stockkarte (eigenes Projekt) | Transportweg, MCP mit OAuth, KI-Diktat, PWA, Wiki-Spiegelung, Modul Imkerei |
+
+## 12. Repository
+
+```
+core/            Go: Kern (vos-core), Supervisor, CLI   → cmd/, internal/
+sdk/             Modul-Vertrag: module.schema.json, contracts/
+modules/<id>/    ein Ordner je Modul (Manifest, Code, Oberfläche)
+web/             Verwaltungsoberfläche des Kerns, gemeinsames UI-Paket
+docs/            Architektur, Wiki (wird ins Codeberg-Wiki gespiegelt)
+factory/         KI-Softwarefabrik (siehe factory/README.md)
+.claude/         gemeinsame Claude-Code-Konfiguration, Agenten, Skills
+```
+
+## 13. Fahrplan
+
+1. **Fundament** – Repository, Fabrik, Go-Grundgerüst, Manifest-Prüfung ✔
+2. **Kern 1** – Supervisor (Module starten/stoppen/entfernen), Anmeldung (OIDC, Passkeys), Mitglieder, Rollen/Rechte, Verwaltungsoberfläche, CLI
+3. **Kern 2** – Test/Prod-Transport mit Rollback, Backups, Updates, Web-Terminal, Prüfprotokoll
+4. **Kern 3** – DSGVO-Werkzeuge, Import/Export-Assistent, KI-Gateway, MCP-Gateway, Sprachen
+5. **Modul Imkerei** – Stockkarte als Modul: Anmeldung über den Kern, Mitglieder aus dem Kern, Pflicht-Endpunkte
+6. **Weitere Module** – Beiträge/SEPA, Termine, Kommunikation, Dokumente, …

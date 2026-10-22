@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs a Go tool (go, gofmt) locally, or in the official Go image when Go is not installed.
+# Usage: scripts/go-run go test ./...   |   scripts/go-run gofmt -l .
+set -eu
+tool="$1"; shift
+if command -v "$tool" >/dev/null 2>&1; then exec "$tool" "$@"; fi
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+mkdir -p "$root/.cache/go"
+exec docker run --rm -u "$(id -u):$(id -g)" \
+  -v "$root":/src -w /src \
+  -v "$root/.cache/go":/cache \
+  -e GOCACHE=/cache/build -e GOMODCACHE=/cache/mod -e GOFLAGS=-buildvcs=false -e HOME=/tmp \
+  golang:1-alpine "$tool" "$@"

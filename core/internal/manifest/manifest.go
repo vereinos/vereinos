@@ -1,0 +1,127 @@
+// Package manifest loads and validates module manifests (modules/<id>/module.json).
+package manifest
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"regexp"
+	"strings"
+)
+
+// CorePermissions are the core API capabilities a module may request.
+var CorePermissions = map[string]bool{
+	"core.members.read":     true,
+	"core.members.write":    true,
+	"core.roles.read":       true,
+	"core.events.publish":   true,
+	"core.events.subscribe": true,
+	"core.ai.use":           true,
+	"core.mail.send":        true,
+}
+
+type Manifest struct {
+	ID          string            `json:"id"`
+	Version     string            `json:"version"`
+	Name        map[string]string `json:"name"`
+	Image       string            `json:"image"`
+	Ingress     *Ingress          `json:"ingress,omitempty"`
+	Permissions []string          `json:"permissions"`
+	Provides    Provides          `json:"provides"`
+	Database    string            `json:"database"`
+	Resources   Resources         `json:"resources"`
+	Egress      bool              `json:"egress"`
+}
+
+type Ingress struct {
+	Port int    `json:"port"`
+	Path string `json:"path"`
+}
+
+type Provides struct {
+	Rights []string `json:"rights"`
+}
+
+type Resources struct {
+	MemoryMB int     `json:"memory_mb"`
+	CPU      float64 `json:"cpu"`
+}
+
+var (
+	idPattern      = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
+	versionPattern = regexp.MustCompile(`^\d{4}\.\d{1,2}\.\d+$`)
+	rightPattern   = regexp.MustCompile(`^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$`)
+)
+
+// Load reads a manifest file, rejecting unknown fields, and validates it.
+func Load(path string) (*Manifest, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return Parse(data)
+}
+
+func Parse(data []byte) (*Manifest, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	var m Manifest
+	if err := dec.Decode(&m); err != nil {
+		return nil, fmt.Errorf("manifest: %w", err)
+	}
+	if err := m.Validate(); err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
+
+// Validate returns all problems at once so module authors can fix them in one pass.
+func (m *Manifest) Validate() error {
+	var errs []error
+	fail := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+
+	if !idPattern.MatchString(m.ID) {
+		fail("id %q: 2–32 characters, lowercase letters, digits and dashes, starting with a letter", m.ID)
+	}
+	if !versionPattern.MatchString(m.Version) {
+		fail("version %q: calendar version YYYY.M.N expected", m.Version)
+	}
+	if m.Name["en"] == "" {
+		fail("name: an English name (\"en\") is required")
+	}
+	if m.Image == "" {
+		fail("image: required")
+	}
+	if m.Ingress != nil {
+		if m.Ingress.Port < 1 || m.Ingress.Port > 65535 {
+			fail("ingress.port %d: must be 1–65535", m.Ingress.Port)
+		}
+		if !strings.HasPrefix(m.Ingress.Path, "/") {
+			fail("ingress.path %q: must start with /", m.Ingress.Path)
+		}
+	}
+	for _, p := range m.Permissions {
+		if !CorePermissions[p] {
+			fail("permissions: unknown core permission %q", p)
+		}
+	}
+	for _, r := range m.Provides.Rights {
+		if !rightPattern.MatchString(r) || !strings.HasPrefix(r, m.ID+".") {
+			fail("provides.rights: %q must be lowercase and start with %q", r, m.ID+".")
+		}
+	}
+	switch m.Database {
+	case "", "postgres", "sqlite":
+	default:
+		fail("database %q: one of \"postgres\", \"sqlite\" or empty", m.Database)
+	}
+	if m.Resources.MemoryMB < 16 || m.Resources.MemoryMB > 4096 {
+		fail("resources.memory_mb %d: must be 16–4096", m.Resources.MemoryMB)
+	}
+	if m.Resources.CPU <= 0 || m.Resources.CPU > 4 {
+		fail("resources.cpu %g: must be greater than 0 and at most 4", m.Resources.CPU)
+	}
+	return errors.Join(errs...)
+}

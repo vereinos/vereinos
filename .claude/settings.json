@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(./scripts/check)",
+      "Bash(./scripts/go-run:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git -C * status:*)",
+      "Bash(git -C * diff:*)",
+      "Bash(git -C * log:*)",
+      "Bash(git -C * rev-parse:*)",
+      "Bash(git -C * worktree:*)",
+      "Bash(git -C * add:*)",
+      "Bash(git -C * commit:*)",
+      "Bash(git -C * merge:*)",
+      "Bash(git -C * branch -d:*)",
+      "Bash(git worktree:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git merge:*)",
+      "Bash(git branch:*)",
+      "Bash(git switch:*)",
+      "Bash(openssl rand:*)",
+      "Bash(python3 -m http.server:*)"
+    ],
+    "ask": [
+      "Bash(git push:*)",
+      "Bash(docker:*)"
+    ],
+    "deny": [
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git reset --hard:*)",
+      "Read(./.env)",
+      "Read(./**/.env)",
+      "Read(./**/*.env)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.key)",
+      "Read(./ops/**/secrets/**)"
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+# Build and caches
+/bin/
+/.cache/
+node_modules/
+dist/
+
+# Software factory: local state per developer
+/.worktrees/
+/factory/jobs/
+/factory/board.json
+
+# Personal Claude Code settings
+/.claude/settings.local.json
+/CLAUDE.local.md
+/.claude/worktrees/
+
+# Secrets
+.env
+*.env
+!*.env.example
+*.pem
+*.key

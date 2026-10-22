@@ -1,0 +1,43 @@
+# CLAUDE.md
+
+Anleitung für Claude Code (und Menschen) in diesem Repository. Gilt für alle Entwickler – persönliche Einstellungen gehören in `.claude/settings.local.json` oder `CLAUDE.local.md` (beide nicht in Git).
+
+## Was das ist
+
+VereinOS: Open-Source-Plattform für Vereine in Europa. Schlanker Go-Kern, viele kleine Module als eigene Container. **Lies `docs/architektur.md`, bevor du etwas Größeres änderst.** Leitplanken in dieser Reihenfolge: Stabilität, Sicherheit, Performance, Ressourcen, Datensparsamkeit.
+
+## Befehle
+
+```sh
+./scripts/check                     # alles prüfen: gofmt, vet, Tests, Modul-Manifeste – muss vor jedem Commit grün sein
+./scripts/go-run go test ./...      # Go-Befehle; ohne lokales Go automatisch im Docker-Image golang:1-alpine
+./scripts/go-run gofmt -w core      # formatieren
+./scripts/go-run go run ./core/cmd/vos-core          # Kern starten (127.0.0.1:8300, VOS_ADDR ändert das)
+./scripts/go-run go run ./core/cmd/vos module validate modules/*/module.json
+```
+
+## Aufbau
+
+```
+core/cmd/vos-core      Kern-Server            core/internal/<paket>   Kern-Pakete (nicht von Modulen importierbar)
+core/cmd/vos           CLI                    sdk/                    Modul-Vertrag (Schema, Verträge)
+modules/<id>/          ein Modul je Ordner    web/                    Verwaltungsoberfläche (React), gemeinsames UI
+factory/               Softwarefabrik         docs/                   Architektur, Wiki-Quellen
+```
+
+## Konventionen
+
+- **Go:** Standardbibliothek zuerst. Neue Abhängigkeit nur mit Begründung im Commit (Lieferkette, CRA). `log/slog` für Logs, `net/http` mit Zeitlimits, Fehler mit `%w` einpacken. Tabellengetriebene Tests neben dem Code.
+- **Module:** sprechen nur über die Kern-API (`sdk/`), nie über Kern-Pakete, fremde Datenbanken oder Docker. Pflicht-Endpunkte `/vos/health`, `/vos/export`, `/vos/erase`, `/vos/records`.
+- **Personenbezogene Daten:** nie in Logs; jede Datenart mit Zweck und Löschfrist; vor KI-Aufrufen pseudonymisieren.
+- **Oberfläche:** Material-3-Tokens aus `web/ui`, keine festen Farben; jeder Text über i18n (Quelle de + en); Assistenten haben „Später“ und „Jetzt nicht“.
+- **Sprache:** Code, Bezeichner, Kommentare und Commit-Nachrichten auf Englisch; Dokumentation unter `docs/` auf Deutsch.
+- **Kommentare:** nur wenn das Warum nicht offensichtlich ist.
+- **Versionen:** Kalenderversion `YYYY.M.N` (wie Stockkarte).
+
+## Zusammenarbeit
+
+- Features laufen über die Softwarefabrik: `/factory <feature>` (siehe `factory/README.md`). Jeder Job hat Branch `factory/<id>` und Worktree `.worktrees/<id>`.
+- Kleine Korrekturen ohne Fabrik: eigener Branch, `./scripts/check`, Pull Request auf Codeberg.
+- **Nie pushen ohne ausdrückliche Bitte.** Kein `--force` auf `main`.
+- Geheimnisse (Schlüssel, Passwörter, `.env`) nie lesen, ausgeben oder committen.
