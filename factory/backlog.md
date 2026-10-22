@@ -12,17 +12,18 @@ Offene Feature-Ideen, oben = als Nächstes. `/factory next` nimmt die erste Zeil
 
 ## Kern 1 – Grundlagen
 
-- [ ] Kern: Konfiguration aus Datei und Umgebung (`/etc/vereinos/core.json`, `VOS_*`), mit Prüfung und klarer Fehlermeldung beim Start
-- [ ] Kern: SQLite-Speicher für Kerndaten mit vorwärts laufenden Migrationen und Test-Helfer (Entscheidung SQLite vs. PostgreSQL für den Kern in der Spec begründen)
-- [ ] Kern: Mitglieder anlegen, ändern, auflisten, austreten lassen (API + Tests), nur Pflichtfelder plus Löschfrist nach Austritt
-- [ ] Kern: Rollen und Rechte – Rollen mit Rechten, Rechte der Module aus den Manifesten, Prüfung je API-Aufruf
-- [ ] Kern: Anmeldung mit Passkeys und TOTP für Admins, Sitzungen mit Ablauf und Widerruf
-- [ ] Kern: OIDC-Provider für Module (Authorization Code + PKCE), ein Client je installiertem Modul
-- [ ] Kern: Prüfprotokoll für Admin-Aktionen (wer, wann, was), nur anhängen, mit Aufbewahrungsfrist
-- [ ] CLI: `vos members list|add|leave` und `vos roles …` über die Kern-API
-- [ ] Oberfläche: Grundgerüst `web/` (React, Tailwind, shadcn) mit Material-3-Design-Tokens aus der Vereinsfarbe, hell/dunkel, ins Go-Binary eingebettet
-- [ ] Oberfläche: Einrichtungsassistent beim ersten Start (Verein, erster Admin, Sprache) mit „Später“/„Jetzt nicht“
-- [ ] Oberfläche: Mitgliederliste und Mitglied bearbeiten
+- [x] Kern: Konfiguration aus Datei und Umgebung (`/etc/vereinos/core.json`, `VOS_*`), mit Prüfung und klarer Fehlermeldung beim Start (job kern-konfiguration-4d2d) (#1)
+- [~] Kern: Konfiguration absichern – Besitzer der Konfigurationsdatei prüfen, Hinweise zu externer Erreichbarkeit (Absicherung durch den Admin) (job kern-konfiguration-absichern-6b94)
+- [~] Kern: SQLite-Speicher für Kerndaten mit vorwärts laufenden Migrationen und Test-Helfer (Entscheidung SQLite vs. PostgreSQL für den Kern in der Spec begründen) (job kern-speicher-791a) (#2)
+- [ ] Kern: Mitglieder anlegen, ändern, auflisten, austreten lassen (API + Tests), nur Pflichtfelder plus Löschfrist nach Austritt (#3)
+- [ ] Kern: Rollen und Rechte – Rollen mit Rechten, Rechte der Module aus den Manifesten, Prüfung je API-Aufruf (#4)
+- [ ] Kern: Anmeldung mit Passkeys und TOTP für Admins, Sitzungen mit Ablauf und Widerruf (#5)
+- [ ] Kern: OIDC-Provider für Module (Authorization Code + PKCE), ein Client je installiertem Modul (#6)
+- [ ] Kern: Prüfprotokoll für Admin-Aktionen (wer, wann, was), nur anhängen, mit Aufbewahrungsfrist (#7)
+- [ ] CLI: `vos members list|add|leave` und `vos roles …` über die Kern-API (#8)
+- [~] Oberfläche: Grundgerüst `web/` (React, Tailwind, shadcn) mit Material-3-Design-Tokens aus der Vereinsfarbe, hell/dunkel, ins Go-Binary eingebettet (job web-grundgeruest-d2b6) (#9)
+- [ ] Oberfläche: Einrichtungsassistent beim ersten Start (Verein, erster Admin, Sprache) mit „Später“/„Jetzt nicht“ (#10)
+- [ ] Oberfläche: Mitgliederliste und Mitglied bearbeiten (#11)
 - [ ] i18n: Übersetzungsdateien für Kern und Oberfläche, Quelle de + en, Platzhalter für alle 24 EU-Sprachen + zh, Anbindung an Codeberg Translate
 
 ## Kern 2 – Module und Betrieb
