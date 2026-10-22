@@ -67,9 +67,56 @@ BEGIN
 	SELECT RAISE(ABORT, 'built-in roles cannot be changed');
 END;
 
+-- REPLACE, INSERT OR REPLACE and upserts delete a conflicting row without
+-- firing roles_builtin_no_delete (recursive_triggers is off), while
+-- ON DELETE CASCADE still removes its rights and assignments. So an insert
+-- may neither name a built-in role nor create one. Created after the seed,
+-- which it would reject.
+CREATE TRIGGER roles_builtin_no_insert
+BEFORE INSERT ON roles
+WHEN NEW.builtin <> 0 OR EXISTS (SELECT 1 FROM roles WHERE id = NEW.id AND builtin = 1)
+BEGIN
+	SELECT RAISE(ABORT, 'built-in roles cannot be created or replaced');
+END;
+
+-- The id is fixed. UPDATE OR REPLACE to the id of another role would delete
+-- that role the same way.
+CREATE TRIGGER roles_id_fixed
+BEFORE UPDATE OF id ON roles
+WHEN NEW.id IS NOT OLD.id
+BEGIN
+	SELECT RAISE(ABORT, 'role ids cannot be changed');
+END;
+
 CREATE TRIGGER role_rights_builtin_none
 BEFORE INSERT ON role_rights
 WHEN (SELECT builtin FROM roles WHERE id = NEW.role_id) = 1
 BEGIN
 	SELECT RAISE(ABORT, 'built-in roles have no stored rights');
+END;
+
+CREATE TRIGGER role_rights_builtin_none_update
+BEFORE UPDATE ON role_rights
+WHEN (SELECT builtin FROM roles WHERE id = NEW.role_id) = 1
+BEGIN
+	SELECT RAISE(ABORT, 'built-in roles have no stored rights');
+END;
+
+-- Assignments are inserted and deleted, never changed; an update could move
+-- "admin" away from its last holder.
+CREATE TRIGGER role_assignments_no_update
+BEFORE UPDATE ON role_assignments
+BEGIN
+	SELECT RAISE(ABORT, 'role assignments cannot be changed');
+END;
+
+-- Backs roles.Service: the last holder of "admin" keeps it. REPLACE on an
+-- assignment skips this trigger but re-inserts the same principal and role,
+-- so it cannot remove an administrator.
+CREATE TRIGGER role_assignments_keep_admin
+BEFORE DELETE ON role_assignments
+WHEN OLD.role_id = 'admin'
+	AND (SELECT COUNT(*) FROM role_assignments WHERE role_id = 'admin') < 2
+BEGIN
+	SELECT RAISE(ABORT, 'the last administrator cannot be removed');
 END;

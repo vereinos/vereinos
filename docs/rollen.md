@@ -20,9 +20,13 @@ Der Kern entscheidet bei jedem API-Aufruf, ob die angemeldete Person das nötige
 
 Module bringen ihre Rechte im Manifest mit, vergeben werden sie zentral im Kern (Vorbild Home Assistant, YunoHost). Wer die Manifeste lädt, entscheidet der Aufrufer von `roles.NewCatalog` (heute #5, später der Supervisor). Ist ein Recht doppelt angemeldet, gibt `NewCatalog` einen Fehler zurück.
 
+> **Bekannte Lücke: keine Bezeichnungen für Menschen.** Der Katalog (`GET /api/v1/roles/rights`) liefert nur technische Kennungen wie `imkerei.staende.lesen`; auch das Manifest sieht für ein Recht keinen Anzeigenamen vor. Bevor eine Oberfläche Rechte zum Ankreuzen anbietet (Assistent „Rollen einrichten“), braucht jedes Recht eine verständliche, übersetzte Bezeichnung, z. B. über einen i18n-Schlüssel je Recht oder ein Feld im Manifest. Rohe Kennungen eignen sich nicht als Text für Ehrenamtliche.
+
 **Die Rolle `admin`** („Administration“) ist eingebaut. Sie hat **jedes** Recht des Katalogs, auch Rechte künftig installierter Module, ohne dass eine Migration nötig ist. Sie kann nicht umbenannt, geändert oder gelöscht werden (`409 builtin`). Die erste Person erhält sie bei der Ersteinrichtung durch den Kern (`Assign`, im Prüfprotokoll als `system/roles`).
 
 **Eigene Rollen** haben eine feste Kennung (`id`: 2–32 Zeichen, Kleinbuchstaben, Ziffern und `-`, beginnt mit einem Buchstaben; `rights` ist reserviert), die sich nicht ändern lässt, und einen frei wählbaren Namen (1–64 Zeichen ohne Steuerzeichen).
+
+**Personen** werden über die pseudonyme Kennung ihres Kontos angesprochen (`principal`, vergeben von der Anmeldung, #5): 1–64 Zeichen aus `A`–`Z`, `a`–`z`, `0`–`9`, `.`, `_` und `-`. Andere Zeichen ergeben `400` mit `fields.principal = invalid`.
 
 **Entfernte Module.** Rechte eines später entfernten Moduls bleiben an der Rolle gespeichert, wirken aber nicht mehr. Kommt das Modul wieder, wirken sie wieder. Beim Ändern der Rechte einer Rolle dürfen solche Rechte stehen bleiben, neu vergeben werden können nur Rechte aus dem Katalog.
 
@@ -50,7 +54,7 @@ Alle Pfade unter `/api/v1/roles`. Lesen (`GET`) braucht `core.roles.read`, alles
 | Aufruf | Ergebnis |
 |--------|----------|
 | `GET /api/v1/roles` | alle Rollen `{"roles": [...]}`, nach `id` sortiert |
-| `GET /api/v1/roles?principal=<id>` | die Rollen dieser Person |
+| `GET /api/v1/roles?principal=<principal>` | die Rollen dieser Person |
 | `POST /api/v1/roles` `{"id", "name", "rights": [...]}` | `201` mit der neuen Rolle, `Location`-Header |
 | `GET /api/v1/roles/rights` | Rechtekatalog `{"rights": [...]}` |
 | `GET /api/v1/roles/{id}` | eine Rolle |
@@ -76,16 +80,35 @@ Eine Rolle in der Antwort:
 
 Bei `admin` ist `builtin` `true` und `rights` leer, weil die Rolle alle Rechte implizit hat.
 
-Fehler kommen als `{"error": "<code>", "fields": {...}}`:
+Fehler kommen als `{"error": "<code>", "fields": {...}}`; `fields` gibt es nur bei `invalid`. Fehlermeldungen wiederholen nie, was eingegeben wurde.
 
 | Status | `error` | Bedeutung |
 |--------|---------|-----------|
-| 400 | `invalid` | ungültige Eingabe; `fields` nennt je Feld (`id`, `name`, `rights`, `principal`) einen Code: `required`, `invalid`, `reserved`, `too_long`, `invalid_chars`, `unknown_right` |
-| 403 | `forbidden` | Recht fehlt oder Rechteausweitung |
-| 404 | `not_found` | Rolle gibt es nicht |
+| 400 | `invalid` | ungültige Eingabe; `fields` nennt je Feld einen Code, siehe unten |
+| 400 | `invalid_body` | kein gültiges JSON-Objekt, unbekanntes Feld, falscher Typ oder Daten nach dem Objekt |
+| 401 | `unauthenticated` | nicht angemeldet |
+| 403 | `forbidden` | angemeldet, aber ohne das nötige Recht, oder Rechteausweitung (siehe oben) |
+| 404 | `not_found` | Rolle gibt es nicht (auch bei einer Kennung im Pfad, die nicht dem Format entspricht) |
 | 409 | `exists` | Kennung schon vergeben |
 | 409 | `builtin` | eingebaute Rolle kann nicht geändert werden |
 | 409 | `last_admin` | letzte Person mit `admin` |
+| 413 | `too_large` | Inhalt größer als 16 KiB |
+| 415 | `unsupported_media_type` | Inhalt nicht als `application/json` gesendet |
+| 500 | `internal` | Fehler im Kern, z. B. in der Datenbank; nichts wurde geändert, Einzelheiten stehen nur im Server-Log |
+
+| Code | Feld | Bedeutung |
+|------|------|-----------|
+| `required` | `id`, `name` | fehlt oder leer |
+| `invalid` | `id`, `principal` | entspricht nicht dem Format (siehe „Eigene Rollen“ und „Personen“) |
+| `reserved` | `id` | `rights` ist für den Pfad des Rechtekatalogs reserviert |
+| `too_long` | `name` | mehr als 64 Zeichen |
+| `invalid_chars` | `name` | enthält Steuerzeichen, Zeilentrenner oder unsichtbare Formatzeichen; die Verbinder U+200C und U+200D sind erlaubt |
+| `unknown_right` | `rights` | mindestens ein Recht steht nicht im Katalog |
+
+**Reihenfolge der Prüfungen.** Zuerst prüft der Handler das Recht (`401`/`403`), dann Format und Inhalt der Anfrage (`415`, `413`, `400`). Danach gilt im Dienst: Eingaben (`400`) → Rolle vorhanden (`404`) → eingebaute Rolle (`409 builtin`) → Rechteausweitung (`403`) → letzte Administration (`409 last_admin`). Zwei Ausnahmen:
+
+- **Anlegen** (`POST /api/v1/roles`): Die Rechteausweitung (`403`) wird **vor** der Frage geprüft, ob die Kennung schon vergeben ist (`409 exists`). So erfährt niemand, der die Rolle nicht anlegen dürfte, welche Kennungen es gibt.
+- **Rechte setzen** (`PUT …/rights`): `unknown_right` (`400`) wird erst nach der Rollensuche geprüft, weil bereits gespeicherte Rechte entfernter Module stehen bleiben dürfen.
 
 ## Prüfprotokoll
 
@@ -97,9 +120,9 @@ Jede Änderung landet in derselben Transaktion im [Prüfprotokoll](datenschutz/p
 | `role.rename` | `role/<id>` | – (der Name wird nicht protokolliert) |
 | `role.delete` | `role/<id>` | `assignments`: Anzahl der entfallenen Zuweisungen |
 | `role.right_grant`, `role.right_revoke` | `role/<id>` | `right`: je geändertem Recht ein Eintrag |
-| `role.assign`, `role.unassign` | `principal/<id>` | `role`: Kennung der Rolle |
+| `role.assign`, `role.unassign` | `principal/<id>` | `role`: Kennung der Rolle; beim Löschen einer Rolle zusätzlich `reason`: `role_deleted` |
 
-Weil Zuweisungen die Person als Ziel haben, findet eine Auskunft nach Art. 15 DSGVO sie über `ListBySubject`.
+Weil Zuweisungen die Person als Ziel haben, findet eine Auskunft nach Art. 15 DSGVO sie über `ListBySubject`. Wird eine Rolle gelöscht, schreibt der Kern vor `role.delete` für jede Person, die sie hatte, ein `role.unassign` mit `reason: role_deleted`; so zeigt die Auskunft auch dieses Ende einer Zuweisung.
 
 ## Verarbeitungsverzeichnis: Rollenzuweisungen
 
@@ -115,6 +138,6 @@ Weil Zuweisungen die Person als Ziel haben, findet eine Auskunft nach Art. 15 DS
 
 **Empfänger:** keine. Module sehen nur die Rechte-Strings aus ihrem Manifest, nie die Tabellen.
 
-**Schutz:** Regeln gegen Rechteausweitung im Kern-Dienst, eingebaute Rolle in der Datenbank gegen Ändern und Löschen gesichert, Fremdschlüssel mit Löschweitergabe, keine Kennungen von Personen in Logs. Datenbankdatei nur für den Kern lesbar (0600).
+**Schutz:** Regeln gegen Rechteausweitung im Kern-Dienst, eingebaute Rolle und letzte Administration zusätzlich in der Datenbank gesichert (Trigger gegen Ändern, Löschen und Ersetzen per `REPLACE`; Zuweisungen werden nie geändert, nur angelegt und gelöscht), Fremdschlüssel mit Löschweitergabe, keine Kennungen von Personen in Logs. Datenbankdatei nur für den Kern lesbar (0600).
 
 **Technik:** Tabellen `roles`, `role_rights`, `role_assignments` (Migration `0004_roles.sql`), Paket `core/internal/roles`.

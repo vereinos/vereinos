@@ -171,7 +171,10 @@ func TestAdminIsBuiltin(t *testing.T) {
 
 func TestDatabaseGuardsBuiltinRole(t *testing.T) {
 	f := newFixture(t)
+	f.setup()
+	f.must(f.svc.AssignAs(f.ctx, root, "root2", AdminRole))
 	db := f.st.DB()
+	const now = `'2026-10-22T09:30:00Z'`
 	for _, q := range []string{
 		`DELETE FROM roles WHERE id = 'admin'`,
 		`UPDATE roles SET name = 'x' WHERE id = 'admin'`,
@@ -179,10 +182,56 @@ func TestDatabaseGuardsBuiltinRole(t *testing.T) {
 		`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES ('rights', 'x', 0, '', '')`,
 		`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES ('Bad', 'x', 0, '', '')`,
 		`INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES ('p', 'missing', '')`,
+		// REPLACE deletes the stored row without firing the delete trigger,
+		// but the cascade would still drop every admin assignment.
+		`REPLACE INTO roles (id, name, builtin, created_at, updated_at) VALUES ('admin', 'x', 0, ` + now + `, ` + now + `)`,
+		`INSERT OR REPLACE INTO roles (id, name, builtin, created_at, updated_at) VALUES ('admin', 'Administration', 1, ` + now + `, ` + now + `)`,
+		`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES ('chef', 'Chef', 1, ` + now + `, ` + now + `)`,
+		`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES ('admin', 'x', 0, ` + now + `, ` + now + `)
+		 ON CONFLICT (id) DO UPDATE SET builtin = 0`,
+		`INSERT OR IGNORE INTO roles (id, name, builtin, created_at, updated_at) VALUES ('admin', 'x', 0, ` + now + `, ` + now + `)`,
+		`UPDATE OR REPLACE roles SET id = 'admin' WHERE id = 'leer'`,
+		`UPDATE roles SET id = 'leer2' WHERE id = 'leer'`,
+		`UPDATE role_rights SET role_id = 'admin' WHERE role_id = 'lesen'`,
+		`REPLACE INTO role_rights (role_id, "right") VALUES ('admin', 'core.members.read')`,
+		`UPDATE role_assignments SET role_id = 'lesen' WHERE role_id = 'admin'`,
+		`UPDATE OR REPLACE role_assignments SET principal_id = 'root2' WHERE principal_id = 'root' AND role_id = 'admin'`,
 	} {
 		if _, err := db.ExecContext(f.ctx, q); err == nil {
 			t.Errorf("%s succeeded", q)
 		}
+	}
+	admin, err := f.svc.GetRole(f.ctx, AdminRole)
+	if err != nil || !admin.Builtin || admin.Name != "Administration" || len(admin.Rights) != 0 {
+		t.Fatalf("admin = %+v, %v", admin, err)
+	}
+	if ps := f.principals(AdminRole); !slices.Equal(ps, []string{"root", "root2"}) {
+		t.Fatalf("admins = %v, want root and root2", ps)
+	}
+	if _, err := f.svc.GetRole(f.ctx, "chef"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("built-in role chef was created: %v", err)
+	}
+	if r, err := f.svc.GetRole(f.ctx, "lesen"); err != nil || !slices.Equal(r.Rights, []access.Right{access.MembersRead}) {
+		t.Errorf("lesen = %+v, %v", r, err)
+	}
+
+	// REPLACE on an assignment re-inserts the same principal and role, so
+	// it keeps the administrator; deleting one of two is allowed, the last
+	// one is kept.
+	for _, q := range []string{
+		`REPLACE INTO role_assignments (principal_id, role_id, created_at) VALUES ('root', 'admin', ` + now + `)`,
+		`INSERT OR REPLACE INTO role_assignments (principal_id, role_id, created_at) VALUES ('root2', 'admin', ` + now + `)`,
+		`DELETE FROM role_assignments WHERE principal_id = 'root2' AND role_id = 'admin'`,
+	} {
+		if _, err := db.ExecContext(f.ctx, q); err != nil {
+			t.Errorf("%s: %v", q, err)
+		}
+	}
+	if _, err := db.ExecContext(f.ctx, `DELETE FROM role_assignments WHERE role_id = 'admin'`); err == nil {
+		t.Error("deleting the last admin assignment succeeded")
+	}
+	if ps := f.principals(AdminRole); !slices.Equal(ps, []string{"root"}) {
+		t.Fatalf("admins = %v, want root", ps)
 	}
 }
 
@@ -581,6 +630,8 @@ func TestAuditEntries(t *testing.T) {
 		assignEntry(root, ActionAssign, "p1", "lesen"),
 		assignEntry(root, ActionAssign, "p2", "lesen"),
 		assignEntry(root, ActionUnassign, "p1", "lesen"),
+		{Actor: root, Action: ActionUnassign, Target: audit.Target{Type: "principal", ID: "p2"},
+			Details: map[string]string{"role": "lesen", "reason": ReasonRoleDeleted}},
 		roleEntry(root, ActionDelete, "lesen", map[string]string{"assignments": "1"}),
 		assignEntry(root, ActionUnassign, "kw", "kassenwart"),
 	}
@@ -589,9 +640,12 @@ func TestAuditEntries(t *testing.T) {
 	}
 
 	// Access requests (GDPR Art. 15) find assignments by principal.
-	recs, err := f.log.ListBySubject(f.ctx, "p1", 0, 0)
-	if err != nil || len(recs) != 2 {
-		t.Fatalf("ListBySubject(p1) = %d records, %v; want 2", len(recs), err)
+	// Both the withdrawal and the deletion of the role end an assignment.
+	for _, p := range []string{"p1", "p2"} {
+		recs, err := f.log.ListBySubject(f.ctx, p, 0, 0)
+		if err != nil || len(recs) != 2 || recs[0].Action != ActionUnassign {
+			t.Fatalf("ListBySubject(%s) = %+v, %v; want assign and unassign", p, recs, err)
+		}
 	}
 }
 
@@ -616,11 +670,23 @@ func TestDeleteRoleCascades(t *testing.T) {
 	if !f.has("leser", access.MembersRead) {
 		t.Fatal("leser cannot read before delete")
 	}
+	before := len(f.entries())
 	f.must(f.svc.DeleteRole(f.ctx, root, "lesen"))
 	for _, p := range []string{"leser", "leser2"} {
 		if f.has(p, access.MembersRead) {
 			t.Errorf("%s can still read after delete", p)
 		}
+	}
+	// Each former holder gets an unassign entry, then the delete follows.
+	want := []audit.Entry{
+		{Actor: root, Action: ActionUnassign, Target: audit.Target{Type: "principal", ID: "leser"},
+			Details: map[string]string{"role": "lesen", "reason": ReasonRoleDeleted}},
+		{Actor: root, Action: ActionUnassign, Target: audit.Target{Type: "principal", ID: "leser2"},
+			Details: map[string]string{"role": "lesen", "reason": ReasonRoleDeleted}},
+		roleEntry(root, ActionDelete, "lesen", map[string]string{"assignments": "2"}),
+	}
+	if got := f.entries()[before:]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("audit entries:\n%s\nwant:\n%s", fmtEntries(got), fmtEntries(want))
 	}
 	var rights, assignments int
 	db := f.st.DB()

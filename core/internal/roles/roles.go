@@ -63,6 +63,10 @@ const (
 	ActionUnassign    = "role.unassign"
 )
 
+// ReasonRoleDeleted is the detail "reason" of the role.unassign entries
+// DeleteRole writes for each holder of the deleted role.
+const ReasonRoleDeleted = "role_deleted"
+
 var (
 	// ErrNotFound means there is no role with the given id.
 	ErrNotFound = errors.New("roles: not found")
@@ -171,23 +175,29 @@ func (s *Service) Principals(ctx context.Context, id string) ([]string, error) {
 	if _, err := getRole(ctx, db, id); err != nil {
 		return nil, fmt.Errorf("roles: principals: %w", err)
 	}
-	rows, err := db.QueryContext(ctx, `SELECT principal_id FROM role_assignments WHERE role_id = ? ORDER BY principal_id`, id)
+	out, err := principalsOf(ctx, db, id)
 	if err != nil {
 		return nil, fmt.Errorf("roles: principals: %w", err)
+	}
+	return out, nil
+}
+
+// principalsOf returns the principals holding the role id, sorted.
+func principalsOf(ctx context.Context, q querier, id string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT principal_id FROM role_assignments WHERE role_id = ? ORDER BY principal_id`, id)
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
 	out := []string{}
 	for rows.Next() {
 		var p string
 		if err := rows.Scan(&p); err != nil {
-			return nil, fmt.Errorf("roles: principals: %w", err)
+			return nil, err
 		}
 		out = append(out, p)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("roles: principals: %w", err)
-	}
-	return out, nil
+	return out, rows.Err()
 }
 
 // HasRight reports whether principalID holds right through one of its
@@ -210,7 +220,9 @@ func (s *Service) HasRight(ctx context.Context, principalID string, right access
 }
 
 // CreateRole stores a new role. Every right must be in the catalog and,
-// unless by is admin, held by by.
+// unless by is admin, held by by. The rights check comes before the check
+// for an existing id, so an actor who may not create the role does not
+// learn whether the id is taken (403 before 409).
 func (s *Service) CreateRole(ctx context.Context, by audit.Actor, id, name string, rights []access.Right) (Role, error) {
 	if err := checkActor(by); err != nil {
 		return Role{}, err
@@ -343,7 +355,8 @@ func (s *Service) SetRights(ctx context.Context, by audit.Actor, id string, righ
 	return role, nil
 }
 
-// DeleteRole deletes a role together with its rights and assignments.
+// DeleteRole deletes a role together with its rights and assignments and
+// records a role.unassign with reason ReasonRoleDeleted for each holder.
 func (s *Service) DeleteRole(ctx context.Context, by audit.Actor, id string) error {
 	if err := checkActor(by); err != nil {
 		return err
@@ -352,14 +365,22 @@ func (s *Service) DeleteRole(ctx context.Context, by audit.Actor, id string) err
 		if _, err := s.loadForChange(ctx, tx, by, id); err != nil {
 			return err
 		}
-		var n int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM role_assignments WHERE role_id = ?`, id).Scan(&n); err != nil {
+		holders, err := principalsOf(ctx, tx, id)
+		if err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM roles WHERE id = ?`, id); err != nil {
 			return err
 		}
-		return s.record(ctx, tx, by, ActionDelete, roleTarget(id), map[string]string{"assignments": strconv.Itoa(n)})
+		// One entry per holder, so that an access request (GDPR Art. 15)
+		// shows the end of the assignment.
+		for _, p := range holders {
+			if err := s.record(ctx, tx, by, ActionUnassign, principalTarget(p),
+				map[string]string{"role": id, "reason": ReasonRoleDeleted}); err != nil {
+				return err
+			}
+		}
+		return s.record(ctx, tx, by, ActionDelete, roleTarget(id), map[string]string{"assignments": strconv.Itoa(len(holders))})
 	})
 	if err != nil {
 		return fmt.Errorf("roles: delete: %w", err)
