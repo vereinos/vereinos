@@ -13,7 +13,7 @@ Offene Feature-Ideen, oben = als Nächstes. `/factory next` nimmt die erste Zeil
 ## Kern 1 – Grundlagen
 
 - [x] Kern: Konfiguration aus Datei und Umgebung (`/etc/vereinos/core.json`, `VOS_*`), mit Prüfung und klarer Fehlermeldung beim Start (job kern-konfiguration-4d2d) (#1)
-- [~] Kern: Konfiguration absichern – Besitzer der Konfigurationsdatei prüfen, Hinweise zu externer Erreichbarkeit (Absicherung durch den Admin) (job kern-konfiguration-absichern-6b94)
+- [x] Kern: Konfiguration absichern – Besitzer der Konfigurationsdatei prüfen, Hinweise zu externer Erreichbarkeit (Absicherung durch den Admin) (job kern-konfiguration-absichern-6b94)
 - [x] Kern: SQLite-Speicher für Kerndaten mit vorwärts laufenden Migrationen und Test-Helfer (Entscheidung SQLite vs. PostgreSQL für den Kern in der Spec begründen) (job kern-speicher-791a) (#2)
 - [ ] Kern: Mitglieder anlegen, ändern, auflisten, austreten lassen (API + Tests), nur Pflichtfelder plus Löschfrist nach Austritt (#3)
 - [ ] Kern: Rollen und Rechte – Rollen mit Rechten, Rechte der Module aus den Manifesten, Prüfung je API-Aufruf (#4)
