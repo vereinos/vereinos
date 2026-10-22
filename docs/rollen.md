@@ -24,7 +24,7 @@ Der Kern entscheidet bei jedem API-Aufruf, ob die angemeldete Person das nötige
 
 Module bringen ihre Rechte im Manifest mit, vergeben werden sie zentral im Kern (Vorbild Home Assistant, YunoHost). Wer die Manifeste lädt, entscheidet der Aufrufer von `roles.NewCatalog` (heute #5, später der Supervisor). Ist ein Recht doppelt angemeldet, gibt `NewCatalog` einen Fehler zurück.
 
-> **Bekannte Lücke: keine Bezeichnungen für Menschen.** Der Katalog (`GET /api/v1/roles/rights`) liefert nur technische Kennungen wie `imkerei.staende.lesen`; auch das Manifest sieht für ein Recht keinen Anzeigenamen vor. Bevor eine Oberfläche Rechte zum Ankreuzen anbietet (Assistent „Rollen einrichten“), braucht jedes Recht eine verständliche, übersetzte Bezeichnung, z. B. über einen i18n-Schlüssel je Recht oder ein Feld im Manifest. Rohe Kennungen eignen sich nicht als Text für Ehrenamtliche.
+> **Bekannte Lücke: keine Bezeichnungen für Modul-Rechte.** Der Katalog (`GET /api/v1/roles/rights`) liefert nur technische Kennungen wie `imkerei.staende.lesen`; auch das Manifest sieht für ein Recht keinen Anzeigenamen vor. Für die Kern-Rechte bringt die Oberfläche eigene übersetzte Bezeichnungen mit (i18n-Schlüssel `roles.right.<Kennung mit _ statt .>`, z. B. `roles.right.core_members_read`). Bevor eine Oberfläche Rechte zum Ankreuzen anbietet (Assistent „Rollen einrichten“), braucht auch jedes Modul-Recht eine verständliche, übersetzte Bezeichnung, z. B. über ein Feld im Manifest. Rohe Kennungen eignen sich nicht als Text für Ehrenamtliche.
 
 **Die Rolle `admin`** („Administration“) ist eingebaut. Sie hat **jedes** Recht des Katalogs, auch Rechte künftig installierter Module, ohne dass eine Migration nötig ist. Sie kann nicht umbenannt, geändert oder gelöscht werden (`409 builtin`). Die erste Person erhält sie bei der Ersteinrichtung durch den Kern (`Assign`, im Prüfprotokoll als `system/roles`). Hat kein Konto mehr `admin`, erhält ein Konto sie auch beim Einlösen eines Links von `vos-core recover` (siehe [Zugang wiederherstellen](konfiguration.md#zugang-wiederherstellen)).
 
@@ -52,6 +52,18 @@ Jeder Verstoß ergibt `403 forbidden`; es ändert sich nichts und es entsteht ke
 Beim Löschen eines Kontos (`RemovePrincipal`) entfallen alle Rollen der Person. Löscht die Person ihr eigenes Konto oder der Kern selbst, ist dafür kein Recht nötig; löscht jemand anderes, muss er jede dieser Rollen nach den Regeln oben entziehen dürfen. Ein Konto mit Rollen lässt sich erst löschen, wenn `RemovePrincipal` gelaufen ist; so steht jedes Ende einer Zuweisung im Prüfprotokoll.
 
 **Letzte Administration.** Die Rolle `admin` kann dem letzten **Konto**, das sie hat, nicht entzogen werden, auch nicht von der Person selbst und auch nicht beim Löschen ihres Kontos (`409 last_admin`). Erst muss ein zweites Konto `admin` erhalten. Zuweisungen ohne Konto (Altbestand) zählen dabei nicht mit, denn mit ihnen kann sich niemand anmelden. Eine solche Zuweisung lässt sich entziehen, solange ein Konto `admin` behält. Zusätzlich bleibt wie bisher die allerletzte `admin`-Zuweisung überhaupt bestehen.
+
+## In der Oberfläche
+
+**Konten** (`/konten`): Wer `core.roles.read` hat, sieht bei jedem Konto dessen Rollen als Chips; ein Konto ohne Rolle trägt den Hinweis „Keine Rolle – kann nichts sehen oder ändern“. Ohne das Recht erscheinen die Konten wie bisher, ohne Rollen und ohne Fehlermeldung. Mit `core.roles.write` kommen „Rolle vergeben“ (Auswahl der Rollen, die das Konto noch nicht hat) und je Chip „Entziehen“ dazu. Rollen, die man nach den Regeln oben nicht vergeben oder entziehen darf (`admin` ohne eigene Administration, Rollen mit Rechten, die man selbst nicht hat), sind deaktiviert und tragen die Begründung. Die Oberfläche erklärt die Regeln nur; entscheidend bleibt die Prüfung im Kern. Bei einem gesperrten Konto sind die Rollen nur zu sehen.
+
+**Rückfragen.** Entziehen fragt immer nach („Abbrechen“ hat den Fokus). Wer `admin` vergibt, sieht vorher den Hinweis, dass die Person alle Rechte erhält, auch die künftig installierter Module. Wer sich selbst eine Rolle entzieht, wird gewarnt, dass er die Rechte sofort verliert; danach lädt die Seite neu. Alle Änderungen laufen über die frische Bestätigung mit Passkey oder Code, sobald der Kern sie verlangt (`403 reauth_required`).
+
+**Meldungen.** Statt Fehlercodes erscheinen verständliche Texte: `409 last_admin` („erst einem zweiten Konto vergeben“), `400` mit `unknown_account` (Konto gibt es nicht mehr, Liste wird neu geladen), `403` (Erklärung „Niemand vergibt mehr, als er selbst hat“), `404` (Rolle gibt es nicht mehr, Anzeige wird neu geladen), sonst ein allgemeiner Fehler mit „Erneut versuchen“.
+
+**Laden.** Die Seite liest alle Rollen, dann je Rolle ihre Konten (parallel) und dazu die eigenen Rollen: Rollen + 2 Aufrufe, unabhängig von der Zahl der Konten. Gespeichert wird im Browser nichts.
+
+**Rollen** (`/rollen`): zeigt nur lesend jede Rolle mit Name, Kennung, Kennzeichen „Eingebaut“ und ihren Rechten; Kern-Rechte mit Bezeichnung, Modul-Rechte als Kennung, `admin` mit „Alle Rechte, auch die künftig installierter Module“. Ohne `core.roles.read` steht dort derselbe Hinweis wie auf `/konten` ohne Recht.
 
 ## API
 

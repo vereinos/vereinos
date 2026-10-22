@@ -3,6 +3,7 @@ import { AppShell } from '@/components/app-shell';
 import { AuthGate, SETUP_PATH, SIGN_IN_PATH } from '@/components/auth-gate';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { AuthProvider } from '@/lib/auth-context';
+import { ROLES_PATH } from '@/lib/roles';
 import { AccountsPage } from '@/pages/accounts';
 import { HomePage } from '@/pages/home';
 import { INVITE_PATH, InvitePage } from '@/pages/invite';
@@ -11,6 +12,7 @@ import { MemberNewPage } from '@/pages/member-new';
 import { MembersPage } from '@/pages/members';
 import { NotFoundPage } from '@/pages/not-found';
 import { RECOVER_PATH, RecoverPage } from '@/pages/recover';
+import { RolesPage } from '@/pages/roles';
 import { SECURITY_PATH, SecurityPage } from '@/pages/security';
 import { SetupPage } from '@/pages/setup';
 import { SignInPage } from '@/pages/sign-in';
@@ -32,6 +34,7 @@ export function App() {
             <Route path="/mitglieder/neu" element={<MemberNewPage />} />
             <Route path="/mitglieder/:id" element={<MemberEditPage />} />
             <Route path={ACCOUNTS_PATH} element={<AccountsPage />} />
+            <Route path={ROLES_PATH} element={<RolesPage />} />
             <Route path={SECURITY_PATH} element={<SecurityPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>

@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Link2Off } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { AccountRoles, useRoleAssignments } from '@/components/account-roles';
 import { formatDateTime } from '@/components/invite-dialog';
 import { PageHeading } from '@/components/page-heading';
 import { listAccounts, listInvites, revokeInvite, type AdminAccount, type Invite } from '@/lib/accounts';
@@ -28,6 +29,7 @@ export function AccountsPage() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const roles = useRoleAssignments(() => setAttempt((n) => n + 1));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -95,6 +97,7 @@ export function AccountsPage() {
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
         {error}
       </div>
+      {roles.output}
 
       {page.state === 'loading' && (
         <p role="status" className="text-body-large">
@@ -139,6 +142,7 @@ export function AccountsPage() {
                     )}
                   </p>
                   <p className="text-body-small text-on-surface-variant">{t('accounts.list.created', { date: date(a.createdAt) })}</p>
+                  <AccountRoles account={a} roles={roles} />
                 </li>
               ))}
             </ul>

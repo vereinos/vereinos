@@ -3,7 +3,7 @@ import { ApiError } from './auth';
 
 const TIMEOUT_MS = 15_000;
 
-export type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 /**
  * Sends one request and returns the parsed JSON answer, or null for 204.
