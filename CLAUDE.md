@@ -17,10 +17,11 @@ VereinOS: Open-Source-Plattform für Vereine in Europa. Schlanker Go-Kern, viele
 go run ./factory/serve              # Fabrik-Dashboard auf http://127.0.0.1:8765/dashboard.html
 
 # Oberfläche (Node 22, pnpm; Workspace in web/, Details in CONTRIBUTING.md)
-pnpm -C web install                 # einmalig; danach prüft ./scripts/check auch Typen und Tests der Oberfläche
-pnpm -C web dev                     # Vite auf http://localhost:5173, /vos geht an den Kern auf 127.0.0.1:8300
-pnpm -C web build                   # baut nach core/internal/webui/static/ (nicht in Git), danach Kern neu starten
-pnpm -C web test                    # vitest; pnpm -C web typecheck für TypeScript
+# pnpm immer in web/ aufrufen, nicht mit -C web: sonst nimmt Corepack die falsche pnpm-Version
+cd web && pnpm install              # einmalig; danach prüft ./scripts/check auch Typen und Tests der Oberfläche
+cd web && pnpm dev                  # Vite auf http://localhost:5173, /vos geht an den Kern auf 127.0.0.1:8300
+cd web && pnpm build                # baut nach core/internal/webui/static/ (nicht in Git), danach Kern neu starten
+cd web && pnpm test                 # vitest; pnpm typecheck für TypeScript
 ```
 
 Läuft auf Linux, macOS und Windows (Git Bash). Einrichtung je System: `CONTRIBUTING.md`. Offene Einrichtungsschritte stehen oben in `factory/backlog.md`.

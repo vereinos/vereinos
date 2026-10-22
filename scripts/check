@@ -12,8 +12,7 @@ echo "→ module manifests"
 $run go run ./core/cmd/vos module validate modules/*/module.json
 if command -v pnpm >/dev/null 2>&1 && [ -d web/node_modules ]; then
   echo "→ web"
-  pnpm -C web typecheck
-  pnpm -C web test
+  (cd web && pnpm typecheck && pnpm test)
 else
   echo "→ web: übersprungen (pnpm/node_modules fehlt)"
 fi

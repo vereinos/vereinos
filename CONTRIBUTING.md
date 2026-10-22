@@ -19,7 +19,11 @@ Claude Code nutzt unter Windows die Git Bash; die Skripte unter `scripts/` laufe
    winget install --id Git.Git -e
    winget install --id GoLang.Go -e
    ```
-   Danach PowerShell neu öffnen. Optional für die Oberfläche später: `winget install --id OpenJS.NodeJS.LTS -e`.
+   Für die Oberfläche außerdem Node und pnpm (pnpm über npm, nicht über `corepack enable` – das braucht unter Windows Administratorrechte):
+   ```powershell
+   winget install --id OpenJS.NodeJS.LTS -e
+   ```
+   Danach PowerShell neu öffnen und `npm install -g pnpm` ausführen. pnpm holt sich die in `web/package.json` festgelegte Version selbst. Docker ist nicht nötig, wenn Go installiert ist.
 2. Git einrichten (einmalig, in Git Bash):
    ```sh
    git config --global user.name "<name>"
@@ -36,6 +40,15 @@ Claude Code nutzt unter Windows die Git Bash; die Skripte unter `scripts/` laufe
    mkdir -p ~/code && cd ~/code && git clone git@codeberg.org:oerm/vereinos.git && cd vereinos
    ./scripts/check
    ```
+   Mit Oberfläche (danach prüft `./scripts/check` auch sie):
+   ```sh
+   (cd web && pnpm install --frozen-lockfile && pnpm build)
+   ./scripts/check
+   ```
+   Kern starten (eigener Datenordner; beim ersten Start steht der Einmal-Code für `/einrichten` in der Ausgabe), dann <http://localhost:8300> öffnen – Windows Hello dient als Passkey:
+   ```sh
+   VOS_PUBLIC_URL=http://localhost:8300 VOS_DATA_DIR="$HOME/vereinos-daten" go run ./core/cmd/vos-core
+   ```
 5. In der Claude-App (Code) den Ordner `C:\Users\<name>\code\vereinos` öffnen.
 6. Codeberg-Token (optional, für Issues/Wiki per API): Datei `%USERPROFILE%\.config\codeberg-token` anlegen, Token hineinkopieren, dann in PowerShell als Benutzervariable setzen und Claude neu starten:
    ```powershell
@@ -43,6 +56,17 @@ Claude Code nutzt unter Windows die Git Bash; die Skripte unter `scripts/` laufe
    ```
 
 Alternative: WSL 2 mit Ubuntu – dann gilt alles wie unter Linux.
+
+### Auf einem zweiten Rechner weiterarbeiten
+
+Alles, was zählt, liegt in Git: Code, Doku, `factory/backlog.md` (was als Nächstes kommt) und die Codeberg-Issues. Nicht mit umzieht:
+
+- **Fabrik-Zustand** (`factory/board.json`, `factory/jobs/`, `.worktrees/`): lokal je Rechner. Laufende Jobs vor dem Wechsel mergen oder ihren Branch pushen; die Fabrik startet auf dem neuen Rechner mit leerem Board.
+- **Kern-Daten** (`VOS_DATA_DIR` mit Datenbank und `core.key`): jede Entwicklungsinstanz richtet sich selbst ein. Nie zwischen Rechnern kopieren.
+- **Claude-Gedächtnis und Verlauf:** gehören zum Rechner. Eine neue Sitzung liest `CLAUDE.md` und `factory/backlog.md` – Entscheidungen deshalb immer dort oder in `docs/` festhalten.
+- **Codeberg-Token:** je Rechner neu ablegen (Schritt 6).
+
+Vor dem Wechsel: `git status` sauber und `git push`. Auf dem anderen Rechner: `git pull`.
 
 ## Oberfläche
 

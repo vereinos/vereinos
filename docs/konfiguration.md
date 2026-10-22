@@ -43,7 +43,7 @@ vos-core: invalid configuration:
 
 > **Einschränkung hinter einem Reverse-Proxy:** Der Kern begrenzt Anmeldeversuche (alle POST unter `/api/v1/auth`) je Absenderadresse auf 10 pro Minute (5 direkt hintereinander) und insgesamt auf 60 pro Minute. Hinter einem Reverse-Proxy sieht er als Absender aber nur den Proxy. Dann teilen sich **alle** Clients ein einziges Limit: Wer von außen alle paar Sekunden eine Anmeldung startet, kann damit auch Anmelden und Abmelden der Administration blockieren (Antwort `429`). Den Header `X-Forwarded-For` wertet der Kern bewusst noch nicht aus, weil ihn jeder Client fälschen kann. Abhilfe bringt erst die Einstellung für vertrauenswürdige Proxys (geplant, vor dem Einsatz mit Internetzugang). Bis dahin den Proxy möglichst nur aus bekannten Netzen erreichbar machen (Vereinsnetz, VPN) oder dort selbst ein Limit je Client setzen (z. B. `limit_req` bei nginx).
 
-Der Standard `http://localhost:8300` passt zum Standard von `addr`. Öffne die Oberfläche dann über `http://localhost:8300`, nicht über `http://127.0.0.1:8300` – sonst passt der Ursprung nicht. Für den Vite-Entwicklungsserver (`pnpm -C web dev`) den Kern mit `VOS_PUBLIC_URL=http://localhost:5173` starten.
+Der Standard `http://localhost:8300` passt zum Standard von `addr`. Öffne die Oberfläche dann über `http://localhost:8300`, nicht über `http://127.0.0.1:8300` – sonst passt der Ursprung nicht. Für den Vite-Entwicklungsserver (`pnpm dev` in `web/`) den Kern mit `VOS_PUBLIC_URL=http://localhost:5173` starten.
 
 ## Erste Einrichtung
 

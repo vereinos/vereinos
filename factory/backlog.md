@@ -3,12 +3,22 @@
 Offene Feature-Ideen, oben = als Nächstes. `/factory next` nimmt die erste Zeile `- [ ]`.
 `[~]` = in Arbeit, `[x]` = gemergt. Eine Zeile = ein kleiner, vollständiger Job.
 
+## Als Nächstes (Stand 2026-10-22)
+
+Kern 1 steht bis TOTP (#36). Reihenfolge, mit dem Maintainer abgestimmt:
+
+1. **Etappe 1 – Kern 1 abschließen:** #37 (Pflicht zum zweiten Faktor), #39 (Mitglieder ins Prüfprotokoll), #40 (Rollen nur an echte Konten), dazu ein Sammeljob aus den Kleinigkeiten (Abmelden ohne Rate-Limit, `no-store`, `access.go` aufräumen, flackernder Test). Migrationen ab `0007`.
+2. **Etappe 2 – CI und Windows:** `.forgejo/workflows/check.yml` ist da; läuft auf Codeberg erst, wenn das Repo öffentlich ist (gehostete Runner nur für öffentliche Repos) oder ein eigener Runner eingetragen ist. Windows-11-Rechner nach `CONTRIBUTING.md` einrichten, Probleme als Einträge hier.
+3. **Etappe 3 – Kern 2:** Supervisor (#13, #14), Ingress (#15), danach das Modul Imkerei (Stockkarte).
+
+Bewusst später: i18n (#12), KI-Gateway, Import/Export, DSGVO-Werkzeuge.
+
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
 - Codeberg-Token anlegen (repository + issue, Lesen/Schreiben) und als `CODEBERG_TOKEN` bereitstellen
 - Codeberg: Labels (`kern`, `modul:imkerei`, `sicherheit`, `dsgvo`, `ux`, `needs-human`, `factory`), Meilensteine (Kern 1–3, Modul Imkerei), ein Issue je Backlog-Eintrag
 - Codeberg-Wiki: erste Seite im Browser anlegen, danach `docs/wiki/` spiegeln
-- CI auf Codeberg (Forgejo Actions oder Woodpecker) mit `./scripts/check`
+- CI auf Codeberg: Workflow `.forgejo/workflows/check.yml` liegt bereit; Repo öffentlich schalten und unter *Einstellungen → Einheiten* „Actions“ aktivieren
 
 ## Kern 1 – Grundlagen
 
