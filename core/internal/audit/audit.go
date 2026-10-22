@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -261,15 +262,20 @@ func (l *Log) List(ctx context.Context, f Filter) ([]Record, error) {
 }
 
 // ListBySubject returns records in which id is the actor or the target,
-// newest first. It is the basis for access requests (GDPR Art. 15).
-func (l *Log) ListBySubject(ctx context.Context, id string, limit int) ([]Record, error) {
+// newest first. It is the basis for access requests (GDPR Art. 15), which
+// must be complete: page with beforeSeq set to the last returned Seq until
+// fewer than limit records come back. beforeSeq 0 starts with the newest.
+func (l *Log) ListBySubject(ctx context.Context, id string, beforeSeq int64, limit int) ([]Record, error) {
 	if id == "" {
 		return nil, errors.New("audit: subject id is empty")
 	}
+	if beforeSeq <= 0 {
+		beforeSeq = math.MaxInt64
+	}
 	return l.query(ctx,
 		`SELECT seq, at, actor_type, actor_id, action, target_type, target_id, details FROM audit_log
-		 WHERE actor_id = ? OR target_id = ? ORDER BY seq DESC LIMIT ?`,
-		id, id, normLimit(limit))
+		 WHERE (actor_id = ? OR target_id = ?) AND seq < ? ORDER BY seq DESC LIMIT ?`,
+		id, id, beforeSeq, normLimit(limit))
 }
 
 func (l *Log) query(ctx context.Context, query string, args ...any) ([]Record, error) {
@@ -307,7 +313,8 @@ func (l *Log) query(ctx context.Context, query string, args ...any) ([]Record, e
 // Purge deletes all entries older than the retention, records an
 // "audit.purge" entry in the same transaction and checkpoints the WAL so
 // the deleted rows leave the database files. It returns the number of
-// deleted entries.
+// deleted entries. If only the checkpoint fails, the deletion is already
+// committed: Purge then returns that number together with the error.
 func (l *Log) Purge(ctx context.Context) (int64, error) {
 	cutoff := formatTime(ceilSecond(l.now().Add(-l.retention)))
 	var n int64

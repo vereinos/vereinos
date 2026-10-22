@@ -12,9 +12,9 @@
 
 **Empfänger:** keine. Einsicht nur für berechtigte Personen im Verein (Vorstand, Datenschutzbeauftragte) über den Kern. Module schreiben nur über die Kern-Schnittstelle und lesen nicht.
 
-**Schutz:** Einträge können nicht geändert und vor Ablauf von 90 Tagen nicht gelöscht werden (Absicherung in der Datenbank gegen Fehler und versehentliche Befehle). Datenbankdatei nur für den Kern lesbar (0600).
+**Schutz:** Einträge können nicht geändert oder überschrieben und vor Ablauf von 90 Tagen nicht gelöscht werden (Absicherung in der Datenbank gegen Fehler und versehentliche Befehle). Datenbankdatei nur für den Kern lesbar (0600).
 
-**Auskunft (Art. 15):** Alle Einträge, in denen die Kennung einer Person Auslöser oder Ziel ist, werden ausgegeben.
+**Auskunft (Art. 15):** Alle Einträge, in denen die Kennung einer Person Auslöser oder Ziel ist, werden vollständig ausgegeben (seitenweise abgerufen, ohne Obergrenze).
 
 **Löschung (Art. 17):** Einträge bleiben bis Fristende bestehen (Art. 17 Abs. 3 lit. b und e: Nachweispflicht, Rechtsansprüche). Nach Löschung des Mitglieds kennt der Kern die Zuordnung Kennung → Person nicht mehr; die Einträge sind dann praktisch anonym. Die Löschung selbst wird protokolliert.
 

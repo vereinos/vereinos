@@ -15,7 +15,8 @@
 // changed field. The package enforces the shape and size of details; their
 // content is a rule for authors and reviewers. Put the ID of the person an
 // action concerns into the target, not into details, so that ListBySubject
-// finds it for access requests (GDPR Art. 15).
+// finds it for access requests (GDPR Art. 15). An access request pages
+// through ListBySubject until a page is shorter than its limit.
 //
 // Use AppendTx to write a change and its entry in one transaction, so that
 // there is neither an entry without the change nor a change without entry.
@@ -29,9 +30,12 @@
 // period). Purge deletes older entries, records an "audit.purge" entry with
 // the count and checkpoints the WAL so the deleted rows leave the file.
 //
-// Database triggers reject every UPDATE and every DELETE of an entry
-// younger than 90 days. They guard against bugs and stray SQL, not against
-// someone with write access to the database file.
+// Database triggers reject every UPDATE, every DELETE of an entry younger
+// than 90 days and every INSERT with an explicit seq that is stored or was
+// handed out before (this covers REPLACE, INSERT OR REPLACE and upserts).
+// They guard against bugs and stray SQL, not against someone with write
+// access to the database file, who can drop triggers or edit
+// sqlite_sequence.
 //
 // When a member is erased (GDPR Art. 17), their entries stay until the
 // retention ends (Art. 17(3)(b) and (e): proof of accountability, legal

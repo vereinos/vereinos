@@ -268,35 +268,87 @@ func TestAppendTx(t *testing.T) {
 }
 
 func TestTriggers(t *testing.T) {
+	const (
+		appendOnly = "audit_log is append-only"
+		tooYoung   = "younger than 90 days cannot be deleted"
+		// A backdated row at the entry's seq, as an attacker would write it.
+		cols    = `(seq, at, actor_type, actor_id, action) VALUES (?, '2020-01-01T00:00:00Z', 'system', 'x', 'noop.noop')`
+		replace = `INSERT OR REPLACE INTO audit_log ` + cols
+	)
 	cases := []struct {
-		name    string
-		age     time.Duration
-		stmt    string
-		wantErr bool
+		name     string
+		age      time.Duration
+		stmt     string // ? is the entry's seq
+		wantErr  string // empty: statement succeeds
+		wantRows int
 	}{
-		{"update", 0, `UPDATE audit_log SET action = 'x' WHERE seq = ?`, true},
-		{"update old entry", 100 * day, `UPDATE audit_log SET action = 'x' WHERE seq = ?`, true},
-		{"delete 10 days old", 10 * day, `DELETE FROM audit_log WHERE seq = ?`, true},
-		{"delete 89 days old", 89 * day, `DELETE FROM audit_log WHERE seq = ?`, true},
-		{"delete 100 days old", 100 * day, `DELETE FROM audit_log WHERE seq = ?`, false},
+		{"update", 0, `UPDATE audit_log SET action = 'x' WHERE seq = ?`, appendOnly, 1},
+		{"update old entry", 100 * day, `UPDATE audit_log SET action = 'x' WHERE seq = ?`, appendOnly, 1},
+		{"update seq", 0, `UPDATE audit_log SET seq = seq + 100 WHERE seq = ?`, appendOnly, 1},
+		{"update or replace", 0, `UPDATE OR REPLACE audit_log SET at = '2020-01-01T00:00:00Z' WHERE seq = ?`, appendOnly, 1},
+		{"delete 10 days old", 10 * day, `DELETE FROM audit_log WHERE seq = ?`, tooYoung, 1},
+		{"delete 89 days old", 89 * day, `DELETE FROM audit_log WHERE seq = ?`, tooYoung, 1},
+		{"delete 100 days old", 100 * day, `DELETE FROM audit_log WHERE seq = ?`, "", 0},
+		{"delete all", 10 * day, `DELETE FROM audit_log`, tooYoung, 1},
+		{"insert or replace", 0, replace, appendOnly, 1},
+		{"insert or replace old entry", 100 * day, replace, appendOnly, 1},
+		{"replace", 0, `REPLACE INTO audit_log ` + cols, appendOnly, 1},
+		{"insert with existing seq", 0, `INSERT INTO audit_log ` + cols, appendOnly, 1},
+		{"insert or ignore", 0, `INSERT OR IGNORE INTO audit_log ` + cols, appendOnly, 1},
+		{"upsert do update", 0, `INSERT INTO audit_log ` + cols + ` ON CONFLICT (seq) DO UPDATE SET at = excluded.at`, appendOnly, 1},
+		{"upsert do nothing", 0, `INSERT INTO audit_log ` + cols + ` ON CONFLICT DO NOTHING`, appendOnly, 1},
+		{"insert with new seq", 0, `INSERT INTO audit_log (seq, at, actor_type, actor_id, action) VALUES (? + 1, '2020-01-01T00:00:00Z', 'system', 'x', 'noop.noop')`, "", 2},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			l, s, c := newTestLog(t, 0)
 			c.t = c.t.Add(-tc.age)
 			seq := mustAppend(t, l, entry("u1", "member.create", "member", "m1"))
-			_, err := s.DB().Exec(tc.stmt, seq)
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("Exec error = %v, wantErr %v", err, tc.wantErr)
+			var args []any
+			if strings.Contains(tc.stmt, "?") {
+				args = append(args, seq)
 			}
-			want := 1
-			if !tc.wantErr && strings.HasPrefix(tc.stmt, "DELETE") {
-				want = 0
+			_, err := s.DB().Exec(tc.stmt, args...)
+			switch {
+			case tc.wantErr == "" && err != nil:
+				t.Fatalf("Exec error = %v, want success", err)
+			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
+				t.Fatalf("Exec error = %v, want %q", err, tc.wantErr)
 			}
-			if n := countEntries(t, s); n != want {
-				t.Fatalf("%d entries, want %d", n, want)
+			if n := countEntries(t, s); n != tc.wantRows {
+				t.Fatalf("%d entries, want %d", n, tc.wantRows)
+			}
+			if tc.wantErr == "" {
+				return
+			}
+			recs, err := l.List(context.Background(), Filter{})
+			if err != nil {
+				t.Fatalf("List: %v", err)
+			}
+			want := entry("u1", "member.create", "member", "m1")
+			if len(recs) != 1 || recs[0].Seq != seq || !recs[0].At.Equal(c.t) || !reflect.DeepEqual(recs[0].Entry, want) {
+				t.Fatalf("entry changed to %+v, want seq %d at %v: %+v", recs, seq, c.t, want)
 			}
 		})
+	}
+}
+
+// Sequence numbers stay unique after a purge, also for an explicit seq.
+func TestTriggerSeqNotReused(t *testing.T) {
+	l, s, c := newTestLog(t, MinRetention)
+	now := c.t
+	c.t = now.Add(-100 * day)
+	old := mustAppend(t, l, entry("u1", "member.create", "member", "m1"))
+	c.t = now
+	if n, err := l.Purge(context.Background()); err != nil || n != 1 {
+		t.Fatalf("Purge = %d, %v; want 1, nil", n, err)
+	}
+	_, err := s.DB().Exec(`INSERT INTO audit_log (seq, at, actor_type, actor_id, action) VALUES (?, '2020-01-01T00:00:00Z', 'system', 'x', 'noop.noop')`, old)
+	if err == nil || !strings.Contains(err.Error(), "audit_log is append-only") {
+		t.Fatalf("insert with purged seq %d: error = %v, want append-only", old, err)
+	}
+	if n := countEntries(t, s); n != 1 {
+		t.Fatalf("%d entries, want only the purge entry", n)
 	}
 }
 
@@ -391,7 +443,7 @@ func TestListLimitDefaultsAndCap(t *testing.T) {
 			if got[0].Seq != total {
 				t.Fatalf("first seq = %d, want newest %d", got[0].Seq, total)
 			}
-			bySubject, err := l.ListBySubject(ctx, "m1", tc.limit)
+			bySubject, err := l.ListBySubject(ctx, "m1", 0, tc.limit)
 			if err != nil {
 				t.Fatalf("ListBySubject: %v", err)
 			}
@@ -415,28 +467,81 @@ func TestListBySubject(t *testing.T) {
 		mustAppend(t, l, e)
 	}
 	cases := []struct {
-		id    string
-		limit int
-		want  []int64
+		id        string
+		beforeSeq int64
+		limit     int
+		want      []int64
 	}{
-		{"m1", 0, []int64{6, 2, 1}},
-		{"m1", 2, []int64{6, 2}},
-		{"m2", 0, []int64{4}},
-		{"nobody", 0, []int64{}},
+		{"m1", 0, 0, []int64{6, 2, 1}},
+		{"m1", 0, 2, []int64{6, 2}},
+		{"m1", 2, 2, []int64{1}}, // next page
+		{"m1", 6, 0, []int64{2, 1}},
+		{"m1", 1, 0, []int64{}},
+		{"m1", -1, 0, []int64{6, 2, 1}},
+		{"m2", 0, 0, []int64{4}},
+		{"nobody", 0, 0, []int64{}},
 	}
 	for _, tc := range cases {
-		t.Run(fmt.Sprintf("%s/%d", tc.id, tc.limit), func(t *testing.T) {
-			got, err := l.ListBySubject(context.Background(), tc.id, tc.limit)
+		t.Run(fmt.Sprintf("%s/%d/%d", tc.id, tc.beforeSeq, tc.limit), func(t *testing.T) {
+			got, err := l.ListBySubject(context.Background(), tc.id, tc.beforeSeq, tc.limit)
 			if err != nil {
 				t.Fatalf("ListBySubject: %v", err)
 			}
 			if s := seqs(got); !reflect.DeepEqual(s, tc.want) {
-				t.Fatalf("ListBySubject(%q) = %v, want %v", tc.id, s, tc.want)
+				t.Fatalf("ListBySubject(%q, %d, %d) = %v, want %v", tc.id, tc.beforeSeq, tc.limit, s, tc.want)
 			}
 		})
 	}
-	if _, err := l.ListBySubject(context.Background(), "", 0); err == nil {
+	if _, err := l.ListBySubject(context.Background(), "", 0, 0); err == nil {
 		t.Fatal("ListBySubject with empty id succeeded")
+	}
+}
+
+// An access request pages through more than MaxLimit entries completely.
+func TestListBySubjectPagesPastMaxLimit(t *testing.T) {
+	l, s, _ := newTestLog(t, 0)
+	ctx := context.Background()
+	const total = 2*MaxLimit + 3
+	err := s.Tx(ctx, func(tx *sql.Tx) error {
+		for i := range total {
+			e := entry("u1", "member.update", "member", "m1")
+			if i%2 == 1 {
+				e = entry("m1", "member.login", "", "")
+			}
+			if _, err := l.AppendTx(ctx, tx, e); err != nil {
+				return err
+			}
+			if _, err := l.AppendTx(ctx, tx, entry("u1", "member.update", "member", "m2")); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("fill: %v", err)
+	}
+	var got []int64
+	var before int64
+	pages := 0
+	for {
+		page, err := l.ListBySubject(ctx, "m1", before, MaxLimit)
+		if err != nil {
+			t.Fatalf("ListBySubject: %v", err)
+		}
+		pages++
+		got = append(got, seqs(page)...)
+		if len(page) < MaxLimit {
+			break
+		}
+		before = page[len(page)-1].Seq
+	}
+	if len(got) != total || pages != 3 {
+		t.Fatalf("got %d records in %d pages, want %d in 3", len(got), pages, total)
+	}
+	for i, seq := range got {
+		if want := int64(2*(total-i) - 1); seq != want { // m1 entries are the odd seqs
+			t.Fatalf("record %d has seq %d, want %d", i, seq, want)
+		}
 	}
 }
 

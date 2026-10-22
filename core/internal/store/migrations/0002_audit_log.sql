@@ -31,3 +31,15 @@ WHEN OLD.at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-90 days')
 BEGIN
 	SELECT RAISE(ABORT, 'audit_log entries younger than 90 days cannot be deleted');
 END;
+
+-- REPLACE and INSERT OR REPLACE delete a conflicting row without firing the
+-- delete trigger (recursive_triggers is off), so an explicit seq must not
+-- hit a stored row. It must not reuse a purged number either. Inserts
+-- without seq (NEW.seq is -1 here) and with a new, higher seq pass.
+CREATE TRIGGER audit_log_no_replace
+BEFORE INSERT ON audit_log
+WHEN EXISTS (SELECT 1 FROM audit_log WHERE seq = NEW.seq)
+	OR NEW.seq BETWEEN 1 AND (SELECT seq FROM sqlite_sequence WHERE name = 'audit_log')
+BEGIN
+	SELECT RAISE(ABORT, 'audit_log is append-only');
+END;
