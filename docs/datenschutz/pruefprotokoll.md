@@ -18,4 +18,15 @@
 
 **Löschung (Art. 17):** Einträge bleiben bis Fristende bestehen (Art. 17 Abs. 3 lit. b und e: Nachweispflicht, Rechtsansprüche). Nach Löschung des Mitglieds kennt der Kern die Zuordnung Kennung → Person nicht mehr; die Einträge sind dann praktisch anonym. Die Löschung selbst wird protokolliert.
 
+**Aktionen des Mitgliederbereichs:** Ziel ist immer `member/<id>`.
+
+| Aktion | Auslöser | Details |
+|--------|----------|---------|
+| `member.create` | Person | keine |
+| `member.update` | Person | `fields`: Namen der tatsächlich geänderten Felder, keine Werte |
+| `member.leave` | Person | `replaced=true`, wenn ein Austrittsdatum ersetzt wird |
+| `member.erase` | System `members` | `reason=retention` (Löschung nach Fristablauf), ein Eintrag je Mitglied |
+
+Mitgliederänderungen und ihr Eintrag werden in einer Transaktion gespeichert: ohne Eintrag keine Änderung. Lesezugriffe werden nicht protokolliert. Einzelheiten unter [Mitglieder – Prüfprotokoll](../mitglieder.md#prüfprotokoll).
+
 **Technik:** Tabelle `audit_log` in der Kern-Datenbank (Migration `0003_audit_log.sql`), Paket `core/internal/audit`.

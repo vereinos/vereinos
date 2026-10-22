@@ -157,11 +157,11 @@ type core struct {
 // receives the one-time setup code while no account exists; key is the
 // core key (see auth.LoadKey).
 func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logger) (*core, error) {
-	membersSvc, err := members.New(st, cfg.MemberRetentionYears)
+	auditLog, err := audit.New(st, audit.Options{})
 	if err != nil {
 		return nil, err
 	}
-	auditLog, err := audit.New(st, audit.Options{})
+	membersSvc, err := members.New(st, auditLog, cfg.MemberRetentionYears)
 	if err != nil {
 		return nil, err
 	}

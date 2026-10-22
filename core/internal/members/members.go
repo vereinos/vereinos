@@ -3,6 +3,10 @@
 //
 // Names and dates are personal data. They never appear in logs or error
 // messages; the id is pseudonymous and may.
+//
+// Every change is recorded in the audit log in the same transaction as the
+// change itself: without a working audit log nothing can be changed. The
+// entries name the changed fields, never their values.
 package members
 
 import (
@@ -12,13 +16,27 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
+
+// Audit log target type and actions of the member register.
+const (
+	TargetType   = "member"
+	ActionCreate = "member.create"
+	ActionUpdate = "member.update"
+	ActionLeave  = "member.leave"
+	ActionErase  = "member.erase"
+)
+
+// systemActor is the actor of the retention purge.
+var systemActor = audit.Actor{Type: audit.ActorSystem, ID: "members"}
 
 const (
 	maxNameLen = 100
@@ -99,20 +117,24 @@ type ListOptions struct {
 // Service works on the members table of the core store.
 type Service struct {
 	st        *store.Store
+	log       *audit.Log
 	retention int
 	now       func() time.Time
 }
 
 // New returns a service that erases members retentionYears full calendar
-// years after the year of leaving.
-func New(st *store.Store, retentionYears int) (*Service, error) {
+// years after the year of leaving and records every change in log.
+func New(st *store.Store, log *audit.Log, retentionYears int) (*Service, error) {
 	if st == nil {
 		return nil, errors.New("members: store is nil")
+	}
+	if log == nil {
+		return nil, errors.New("members: audit log is nil")
 	}
 	if retentionYears < 0 || retentionYears > MaxRetentionYears {
 		return nil, fmt.Errorf("members: retention of %d years is outside 0–%d", retentionYears, MaxRetentionYears)
 	}
-	return &Service{st: st, retention: retentionYears, now: time.Now}, nil
+	return &Service{st: st, log: log, retention: retentionYears, now: time.Now}, nil
 }
 
 // today is the current date in the server's time zone.
@@ -140,8 +162,12 @@ func (s *Service) EraseAfter(m Member) string {
 	return fmt.Sprintf("%04d-12-31", left.Year()+s.retention)
 }
 
-// Create validates nm and stores a new member with a random id.
-func (s *Service) Create(ctx context.Context, nm NewMember) (Member, error) {
+// Create validates nm and stores a new member with a random id. by is
+// recorded as the actor.
+func (s *Service) Create(ctx context.Context, by audit.Actor, nm NewMember) (Member, error) {
+	if err := checkActor(by); err != nil {
+		return Member{}, err
+	}
 	fields := map[string]string{}
 	given := checkName(fields, "given_name", nm.GivenName)
 	family := checkName(fields, "family_name", nm.FamilyName)
@@ -158,7 +184,10 @@ func (s *Service) Create(ctx context.Context, nm NewMember) (Member, error) {
 			`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at)
 			 VALUES (?, ?, ?, ?, NULL, ?, ?)`,
 			m.ID, m.GivenName, m.FamilyName, m.JoinedOn, ts, ts)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, tx, by, ActionCreate, m.ID, nil)
 	})
 	if err != nil {
 		return Member{}, fmt.Errorf("members: create: %w", err)
@@ -224,9 +253,13 @@ func (s *Service) List(ctx context.Context, opt ListOptions) ([]Member, error) {
 	return out, nil
 }
 
-// Update changes the given fields and updated_at. Without any field it
-// returns the member unchanged.
-func (s *Service) Update(ctx context.Context, id string, c Changes) (Member, error) {
+// Update changes the given fields and updated_at. If no value actually
+// changes, it writes nothing, records nothing and returns the member as it
+// is.
+func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Changes) (Member, error) {
+	if err := checkActor(by); err != nil {
+		return Member{}, err
+	}
 	fields := map[string]string{}
 	var given, family string
 	if c.GivenName != nil {
@@ -255,14 +288,24 @@ func (s *Service) Update(ctx context.Context, id string, c Changes) (Member, err
 		if err != nil {
 			return err
 		}
+		var changed []string
+		set := func(field string, dst *string, v string) {
+			if v != *dst {
+				*dst = v
+				changed = append(changed, field)
+			}
+		}
 		if c.GivenName != nil {
-			m.GivenName = given
+			set("given_name", &m.GivenName, given)
 		}
 		if c.FamilyName != nil {
-			m.FamilyName = family
+			set("family_name", &m.FamilyName, family)
 		}
 		if c.JoinedOn != nil {
-			m.JoinedOn = *c.JoinedOn
+			set("joined_on", &m.JoinedOn, *c.JoinedOn)
+		}
+		if len(changed) == 0 {
+			return nil
 		}
 		if m.LeftOn != "" && m.LeftOn < m.JoinedOn {
 			return &ValidationError{Fields: map[string]string{"joined_on": CodeAfterLeft}}
@@ -272,7 +315,11 @@ func (s *Service) Update(ctx context.Context, id string, c Changes) (Member, err
 		_, err = tx.ExecContext(ctx,
 			`UPDATE members SET given_name = ?, family_name = ?, joined_on = ?, updated_at = ? WHERE id = ?`,
 			m.GivenName, m.FamilyName, m.JoinedOn, ts, id)
-		return err
+		if err != nil {
+			return err
+		}
+		slices.Sort(changed)
+		return s.record(ctx, tx, by, ActionUpdate, id, map[string]string{"fields": strings.Join(changed, ",")})
 	})
 	if err != nil {
 		return Member{}, fmt.Errorf("members: update %s: %w", id, err)
@@ -282,7 +329,10 @@ func (s *Service) Update(ctx context.Context, id string, c Changes) (Member, err
 
 // Leave sets the leaving date; a second call replaces it. leftOn may lie in
 // the future but not before the joining date.
-func (s *Service) Leave(ctx context.Context, id, leftOn string) (Member, error) {
+func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) (Member, error) {
+	if err := checkActor(by); err != nil {
+		return Member{}, err
+	}
 	fields := map[string]string{}
 	checkDate(fields, "left_on", leftOn)
 	if len(fields) > 0 {
@@ -301,11 +351,17 @@ func (s *Service) Leave(ctx context.Context, id, leftOn string) (Member, error) 
 		if leftOn < m.JoinedOn {
 			return &ValidationError{Fields: map[string]string{"left_on": CodeBeforeJoined}}
 		}
+		var details map[string]string
+		if m.LeftOn != "" {
+			details = map[string]string{"replaced": "true"}
+		}
 		m.LeftOn = leftOn
 		ts := s.timestamp()
 		m.UpdatedAt, _ = time.Parse(time.RFC3339, ts)
-		_, err = tx.ExecContext(ctx, `UPDATE members SET left_on = ?, updated_at = ? WHERE id = ?`, leftOn, ts, id)
-		return err
+		if _, err = tx.ExecContext(ctx, `UPDATE members SET left_on = ?, updated_at = ? WHERE id = ?`, leftOn, ts, id); err != nil {
+			return err
+		}
+		return s.record(ctx, tx, by, ActionLeave, id, details)
 	})
 	if err != nil {
 		return Member{}, fmt.Errorf("members: leave %s: %w", id, err)
@@ -314,33 +370,85 @@ func (s *Service) Leave(ctx context.Context, id, leftOn string) (Member, error) 
 }
 
 // PurgeExpired erases every member whose retention period has run out:
-// year(left_on) + retention < current year. It then checkpoints the WAL
+// year(left_on) + retention < current year. Each erasure is recorded in the
+// audit log as proof that it was done. It then checkpoints the WAL
 // (TRUNCATE) so the erased rows do not linger there (see store/doc.go). It
 // logs only the number of erased rows.
 func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 	// year(left_on) + N < Y  ⇔  left_on < "(Y-N)-01-01"
 	cutoff := fmt.Sprintf("%04d-01-01", s.now().Year()-s.retention)
-	var n int64
+	var n int
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `DELETE FROM members WHERE left_on < ?`, cutoff)
+		ids, err := expiredIDs(ctx, tx, cutoff)
 		if err != nil {
 			return err
 		}
-		n, err = res.RowsAffected()
-		return err
+		for _, id := range ids {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM members WHERE id = ?`, id); err != nil {
+				return err
+			}
+			if err := s.record(ctx, tx, systemActor, ActionErase, id, map[string]string{"reason": "retention"}); err != nil {
+				return err
+			}
+		}
+		n = len(ids)
+		return nil
 	})
 	if err != nil {
 		return 0, fmt.Errorf("members: purge: %w", err)
 	}
 	var busy, logFrames, done int
 	if err := s.st.DB().QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &done); err != nil {
-		return int(n), fmt.Errorf("members: purge: checkpoint: %w", err)
+		return n, fmt.Errorf("members: purge: checkpoint: %w", err)
 	}
 	if busy != 0 {
 		slog.WarnContext(ctx, "members purge: WAL checkpoint incomplete, erased rows leave the WAL with a later checkpoint")
 	}
 	slog.InfoContext(ctx, "members purge", "erased", n)
-	return int(n), nil
+	return n, nil
+}
+
+func expiredIDs(ctx context.Context, tx *sql.Tx, cutoff string) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM members WHERE left_on < ? ORDER BY id`, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// record appends an audit entry about member id inside tx, so that the
+// change and its entry are committed together or not at all.
+func (s *Service) record(ctx context.Context, tx *sql.Tx, by audit.Actor, action, id string, details map[string]string) error {
+	_, err := s.log.AppendTx(ctx, tx, audit.Entry{
+		Actor:   by,
+		Action:  action,
+		Target:  audit.Target{Type: TargetType, ID: id},
+		Details: details,
+	})
+	return err
+}
+
+// checkActor rejects an actor that cannot be recorded. It is a programming
+// or authorization error, not invalid input, so it is no ValidationError.
+func checkActor(by audit.Actor) error {
+	switch by.Type {
+	case audit.ActorUser, audit.ActorModule, audit.ActorSystem:
+	default:
+		return errors.New("members: unknown actor type")
+	}
+	if by.ID == "" {
+		return errors.New("members: actor id is empty")
+	}
+	return nil
 }
 
 const selectMember = `SELECT id, given_name, family_name, joined_on, left_on, created_at, updated_at FROM members`

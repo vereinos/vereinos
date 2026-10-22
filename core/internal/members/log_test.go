@@ -3,12 +3,14 @@ package members
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
@@ -49,11 +51,11 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc, _ := New(st, 0)
+	svc := newServiceOn(t, st, 0)
 	c := &clock{}
 	c.set(t, "2026-05-01")
 	svc.now = c.now
-	a := &apiTest{t: t, svc: svc, clk: c, auth: &fakeAuth{}}
+	a := &apiTest{t: t, svc: svc, clk: c, auth: &fakeAuth{principal: access.Principal{ID: "test-admin"}}}
 	if a.h, err = NewHandler(svc, a.auth); err != nil {
 		t.Fatal(err)
 	}
@@ -114,5 +116,74 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		if strings.Contains(line, "members purge") && strings.Count(line, "=") != 4 { // time, level, msg, erased
 			t.Errorf("purge logs more than the count: %s", line)
 		}
+	}
+}
+
+// The audit log holds field names, never names or dates of a member: it is
+// append-only and outlives the member, so it must not become a second copy
+// of the register.
+func TestAuditHoldsNoPersonalData(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do("POST", Prefix, `{"given_name":"Erika","family_name":"Musterfrau","joined_on":"2019-01-01"}`)
+	if rec.Code != 201 {
+		t.Fatalf("create: %d", rec.Code)
+	}
+	id := decodeBody[map[string]any](t, rec)["id"].(string)
+	self := Prefix + "/" + id
+	for _, s := range []struct{ method, path, body string }{
+		{"PATCH", self, `{"family_name":"Mustermann","joined_on":"2020-01-01"}`},
+		{"PATCH", self, `{"given_name":"Erika"}`},
+		{"POST", self + "/leave", `{"left_on":"2024-06-30"}`},
+		{"POST", self + "/leave", `{"left_on":"2024-06-30"}`},
+		{"POST", Prefix, `{"given_name":"Erika","family_name":"Mustermann","joined_on":"2024-06-30"}`},
+	} {
+		if rec := a.do(s.method, s.path, s.body); rec.Code >= 300 {
+			t.Fatalf("%s %s: %d %s", s.method, s.path, rec.Code, rec.Body)
+		}
+	}
+	a.clk.set(t, "2028-01-01")
+	if n, err := a.svc.PurgeExpired(t.Context()); err != nil || n != 1 {
+		t.Fatalf("PurgeExpired = %d, %v", n, err)
+	}
+
+	rows, err := a.svc.st.DB().Query(`SELECT * FROM audit_log`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entries int
+	for rows.Next() {
+		vals := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			t.Fatal(err)
+		}
+		entries++
+		for i, v := range vals {
+			text := fmt.Sprint(v)
+			if b, ok := v.([]byte); ok {
+				text = string(b)
+			}
+			for _, secret := range []string{"Erika", "Mustermann", "Musterfrau", "2019-01-01", "2020-01-01", "2024-06-30"} {
+				if strings.Contains(text, secret) {
+					t.Errorf("audit_log.%s holds %q: %s", cols[i], secret, text)
+				}
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	// create, update, leave, leave (replaced), create, erase; the second
+	// PATCH changes no value.
+	if entries != 6 {
+		t.Fatalf("%d entries, want 6", entries)
 	}
 }
