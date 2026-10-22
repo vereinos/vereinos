@@ -24,14 +24,14 @@ Offene Feature-Ideen, oben = als Nächstes. `/factory next` nimmt die erste Zeil
 - [~] Oberfläche: Grundgerüst `web/` (React, Tailwind, shadcn) mit Material-3-Design-Tokens aus der Vereinsfarbe, hell/dunkel, ins Go-Binary eingebettet (job web-grundgeruest-d2b6) (#9)
 - [ ] Oberfläche: Einrichtungsassistent beim ersten Start (Verein, erster Admin, Sprache) mit „Später“/„Jetzt nicht“ (#10)
 - [ ] Oberfläche: Mitgliederliste und Mitglied bearbeiten (#11)
-- [ ] i18n: Übersetzungsdateien für Kern und Oberfläche, Quelle de + en, Platzhalter für alle 24 EU-Sprachen + zh, Anbindung an Codeberg Translate
+- [ ] i18n: Übersetzungsdateien für Kern und Oberfläche, Quelle de + en, Platzhalter für alle 24 EU-Sprachen + zh, Anbindung an Codeberg Translate (#12)
 
 ## Kern 2 – Module und Betrieb
 
-- [ ] Supervisor: Modul aus Manifest installieren und starten (Docker Compose je Modul, gehärtet: rootless, read-only, Limits, eigenes Netz)
-- [ ] Supervisor: Modul stoppen und entfernen – wahlweise mit Daten (`--purge`: Datenbank, Rolle, Volumes)
-- [ ] Kern: Ingress-Proxy zu Modul-Oberflächen mit Anmeldung des Kerns, Zeitlimit und Circuit-Breaker
-- [ ] Oberfläche: Modulübersicht (installieren, entfernen, Zustand, Ressourcen) – ohne Modul-Einstellungen
+- [ ] Supervisor: Modul aus Manifest installieren und starten (Docker Compose je Modul, gehärtet: rootless, read-only, Limits, eigenes Netz) (#13)
+- [ ] Supervisor: Modul stoppen und entfernen – wahlweise mit Daten (`--purge`: Datenbank, Rolle, Volumes) (#14)
+- [ ] Kern: Ingress-Proxy zu Modul-Oberflächen mit Anmeldung des Kerns, Zeitlimit und Circuit-Breaker (#15)
+- [ ] Oberfläche: Modulübersicht (installieren, entfernen, Zustand, Ressourcen) – ohne Modul-Einstellungen (#16)
 - [ ] Supervisor: Backup und Wiederherstellung (Kern + Module), verschlüsselt
 - [ ] Betrieb: „Stand“-Datei (Versionen + Konfiguration), `vos stand diff test prod`
 - [ ] Betrieb: Transport Test → Produktion mit Freigabe, Backup vorher, Gesundheitsprüfung und automatischem Rollback
