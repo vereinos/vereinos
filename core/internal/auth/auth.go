@@ -1,0 +1,572 @@
+// Package auth signs administrators in to the core: passkeys (WebAuthn)
+// instead of passwords, server-side sessions in a cookie, and the one-time
+// setup code that creates the first account.
+//
+// Secrets never reach a log or the database in plain form: the database
+// holds only SHA-256 of session tokens, the setup code lives as a hash in
+// memory and WebAuthn challenges only in the in-memory ceremony store. The
+// single exception is the setup code line at startup, which is the only
+// way to hand the code to the operator; it expires and works only once.
+//
+// The audit log records sign-ins and session changes with the account as
+// actor ("user/<id>") and target ("principal/<id>"), so that an access
+// request (GDPR Art. 15) finds them by account ID. Without a known account
+// (failed sign-in, setup code locked) the actor is "system/auth".
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/webauthn"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/store"
+)
+
+// Session lifetimes. A session ends after IdleTimeout without a request or
+// AbsoluteTimeout after sign-in, whichever comes first.
+const (
+	IdleTimeout     = 2 * time.Hour
+	AbsoluteTimeout = 12 * time.Hour
+
+	// lastSeenInterval limits writes: last_seen_at moves at most this often.
+	lastSeenInterval = time.Minute
+
+	tokenBytes     = 32
+	maxDisplayName = 64
+
+	// Cookie names. The __Host- prefix makes browsers insist on Secure,
+	// Path=/ and no Domain; browsers accept it only over https.
+	cookieHTTPS     = "__Host-vos_session"
+	cookieLocalhost = "vos_session"
+
+	rpDisplayName = "VereinOS"
+)
+
+// Audit actions.
+const (
+	actionSetup           = "auth.setup"
+	actionSetupReverted   = "auth.setup_reverted"
+	actionPasskeyAdd      = "auth.passkey_add"
+	actionLogin           = "auth.login"
+	actionLoginFailed     = "auth.login_failed"
+	actionLogout          = "auth.logout"
+	actionLogoutAll       = "auth.logout_all"
+	actionSessionRevoke   = "auth.session_revoke"
+	actionBootstrapLocked = "auth.bootstrap_locked"
+
+	systemActorID = "auth"
+	targetType    = "principal"
+)
+
+// Reasons recorded with auth.login_failed.
+const (
+	reasonCeremony          = "ceremony"
+	reasonMalformed         = "malformed"
+	reasonUnknownCredential = "unknown_credential"
+	reasonVerification      = "verification"
+	reasonSignCount         = "sign_count"
+)
+
+var (
+	// ErrSetupDone means an account exists, so setup is closed (HTTP 409).
+	ErrSetupDone = errors.New("auth: setup is already done")
+	// ErrInvalidCode means the setup code is wrong, expired, used up or
+	// locked after too many failures (HTTP 401).
+	ErrInvalidCode = errors.New("auth: invalid setup code")
+	// ErrCeremony means the ceremony is unknown, expired, already used or
+	// of the wrong kind (HTTP 401).
+	ErrCeremony = errors.New("auth: unknown or expired ceremony")
+	// ErrVerification means the passkey response did not verify (HTTP 401).
+	ErrVerification = errors.New("auth: passkey verification failed")
+	// ErrBusy means too many ceremonies are open (HTTP 503).
+	ErrBusy = errors.New("auth: too many open ceremonies")
+	// ErrNotFound means there is no such session of the account (HTTP 404).
+	ErrNotFound = errors.New("auth: not found")
+)
+
+// ValidationError lists invalid input fields with a code each, never the
+// rejected values.
+type ValidationError struct {
+	Fields map[string]string
+}
+
+func (e *ValidationError) Error() string {
+	return fmt.Sprintf("auth: invalid input in %d field(s)", len(e.Fields))
+}
+
+// Options configures a Service.
+type Options struct {
+	// PublicURL is the address users open in the browser (see
+	// config.ParsePublicURL). It sets WebAuthn origin, RP ID and cookie name.
+	PublicURL string
+	// FirstAccountHook runs after the first account was created, e.g. to
+	// make it an admin. If it fails, the account is deleted again.
+	FirstAccountHook func(ctx context.Context, accountID string) error
+	// Now returns the current time; nil means time.Now.
+	Now func() time.Time
+	// Logger receives the setup code line; nil means slog.Default().
+	Logger *slog.Logger
+}
+
+// Account is a sign-in account.
+type Account struct {
+	ID          string
+	DisplayName string
+	CreatedAt   time.Time
+}
+
+// Session is a server-side session.
+type Session struct {
+	ID         string
+	AccountID  string
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	ExpiresAt  time.Time
+}
+
+// Service signs accounts in and keeps their sessions. It is safe for
+// concurrent use.
+type Service struct {
+	st         *store.Store
+	db         *sql.DB
+	log        *audit.Log
+	wa         *webauthn.WebAuthn
+	origin     string
+	secure     bool
+	cookieName string
+	hook       func(ctx context.Context, accountID string) error
+	now        func() time.Time
+	ceremonies *ceremonies
+	// boot is nil when an account existed at startup.
+	boot *bootstrap
+}
+
+// New returns a Service. If no account exists yet, it creates a setup code
+// and writes it once to the logger at warning level.
+func New(st *store.Store, log *audit.Log, opts Options) (*Service, error) {
+	if st == nil || log == nil {
+		return nil, errors.New("auth: store and audit log are required")
+	}
+	u, err := config.ParsePublicURL(opts.PublicURL)
+	if err != nil {
+		return nil, fmt.Errorf("auth: public_url %q %w", opts.PublicURL, err)
+	}
+	now := opts.Now
+	if now == nil {
+		now = time.Now
+	}
+	logger := opts.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	origin := u.String()
+	requireRK := true
+	wa, err := webauthn.New(&webauthn.Config{
+		RPID:                  u.Hostname(),
+		RPDisplayName:         rpDisplayName,
+		RPOrigins:             []string{origin},
+		AttestationPreference: protocol.PreferNoAttestation,
+		AuthenticatorSelection: protocol.AuthenticatorSelection{
+			RequireResidentKey: &requireRK,
+			ResidentKey:        protocol.ResidentKeyRequirementRequired,
+			UserVerification:   protocol.VerificationRequired,
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("auth: webauthn: %w", err)
+	}
+	s := &Service{
+		st:         st,
+		db:         st.DB(),
+		log:        log,
+		wa:         wa,
+		origin:     origin,
+		secure:     u.Scheme == "https",
+		cookieName: cookieLocalhost,
+		hook:       opts.FirstAccountHook,
+		now:        now,
+		ceremonies: newCeremonies(),
+	}
+	if s.secure {
+		s.cookieName = cookieHTTPS
+	}
+	exists, err := s.hasAccount(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		var code string
+		s.boot, code = newBootstrap(now())
+		// The only place a secret is logged, see the package doc.
+		logger.Warn("vos-core: no administrator account yet. Open the setup page and enter this one-time code; it is valid for 60 minutes and once. After expiry, restart vos-core for a new code.",
+			"url", origin+"/einrichten", "code", code)
+	}
+	return s, nil
+}
+
+func (s *Service) hasAccount(ctx context.Context) (bool, error) {
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM accounts)`).Scan(&n); err != nil {
+		return false, fmt.Errorf("auth: count accounts: %w", err)
+	}
+	return n == 1, nil
+}
+
+// SetupRequired reports whether no account exists yet.
+func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
+	exists, err := s.hasAccount(ctx)
+	return !exists, err
+}
+
+// Identify returns the account of the request's session as principal. It
+// returns access.ErrUnauthenticated without a valid session and for an
+// unsafe method from a foreign origin, and a wrapped error if the database
+// fails.
+func (s *Service) Identify(r *http.Request) (access.Principal, error) {
+	sess, err := s.session(r)
+	if err != nil {
+		return access.Principal{}, err
+	}
+	return access.Principal{ID: sess.AccountID}, nil
+}
+
+// session finds the valid session of r and refreshes last_seen_at.
+func (s *Service) session(r *http.Request) (Session, error) {
+	if unsafeMethod(r.Method) && !s.sameOrigin(r) {
+		return Session{}, access.ErrUnauthenticated
+	}
+	c, err := r.Cookie(s.cookieName)
+	if err != nil {
+		return Session{}, access.ErrUnauthenticated
+	}
+	hash, ok := hashToken(c.Value)
+	if !ok {
+		return Session{}, access.ErrUnauthenticated
+	}
+	ctx := r.Context()
+	sess, err := scanSession(s.db.QueryRowContext(ctx, selectSession+` WHERE token_hash = ?`, hash[:]))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Session{}, access.ErrUnauthenticated
+	}
+	if err != nil {
+		return Session{}, fmt.Errorf("auth: identify: %w", err)
+	}
+	now := s.now()
+	if !s.valid(sess, now) {
+		return Session{}, access.ErrUnauthenticated
+	}
+	if now.Sub(sess.LastSeenAt) >= lastSeenInterval {
+		if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET last_seen_at = ? WHERE id = ?`, formatTime(now), sess.ID); err != nil {
+			return Session{}, fmt.Errorf("auth: identify: %w", err)
+		}
+		sess.LastSeenAt = now.UTC().Truncate(time.Second)
+	}
+	return sess, nil
+}
+
+func (s *Service) valid(sess Session, now time.Time) bool {
+	return now.Before(sess.ExpiresAt) && now.Before(sess.LastSeenAt.Add(IdleTimeout))
+}
+
+// sameOrigin is the CSRF check for unsafe methods: the Origin header must
+// be the public origin. Without Origin, Sec-Fetch-Site must say
+// same-origin. Without both, the request does not come from a browser
+// that could be abused cross-site and is allowed.
+func (s *Service) sameOrigin(r *http.Request) bool {
+	if o := r.Header.Get("Origin"); o != "" {
+		return o == s.origin
+	}
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
+		return site == "same-origin"
+	}
+	return true
+}
+
+func unsafeMethod(m string) bool {
+	switch m {
+	case http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodTrace:
+		return false
+	}
+	return true
+}
+
+// Account returns the account with id.
+func (s *Service) Account(ctx context.Context, id string) (Account, error) {
+	var a Account
+	var created string
+	err := s.db.QueryRowContext(ctx, `SELECT id, display_name, created_at FROM accounts WHERE id = ?`, id).Scan(&a.ID, &a.DisplayName, &created)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Account{}, ErrNotFound
+	}
+	if err != nil {
+		return Account{}, fmt.Errorf("auth: account: %w", err)
+	}
+	if a.CreatedAt, err = time.Parse(time.RFC3339, created); err != nil {
+		return Account{}, fmt.Errorf("auth: account %s: created_at: %w", id, err)
+	}
+	return a, nil
+}
+
+// PurgeExpired deletes sessions past their idle or absolute timeout and
+// returns how many.
+func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
+	now := s.now()
+	var n int64
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?`,
+			formatTime(now), formatTime(now.Add(-IdleTimeout)))
+		if err != nil {
+			return err
+		}
+		n, err = res.RowsAffected()
+		return err
+	})
+	if err != nil {
+		return 0, fmt.Errorf("auth: purge sessions: %w", err)
+	}
+	slog.InfoContext(ctx, "auth: expired sessions purged", "deleted", n)
+	return int(n), nil
+}
+
+// ListSessions returns the valid sessions of an account, newest first.
+func (s *Service) ListSessions(ctx context.Context, accountID string) ([]Session, error) {
+	rows, err := s.db.QueryContext(ctx, selectSession+` WHERE account_id = ? ORDER BY created_at DESC, id`, accountID)
+	if err != nil {
+		return nil, fmt.Errorf("auth: list sessions: %w", err)
+	}
+	defer rows.Close()
+	now := s.now()
+	var out []Session
+	for rows.Next() {
+		sess, err := scanSession(rows)
+		if err != nil {
+			return nil, fmt.Errorf("auth: list sessions: %w", err)
+		}
+		if s.valid(sess, now) {
+			out = append(out, sess)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("auth: list sessions: %w", err)
+	}
+	return out, nil
+}
+
+// Logout ends one session.
+func (s *Service) Logout(ctx context.Context, sess Session) error {
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE id = ?`, sess.ID); err != nil {
+			return err
+		}
+		_, err := s.log.AppendTx(ctx, tx, userEntry(sess.AccountID, actionLogout, nil))
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("auth: logout: %w", err)
+	}
+	return nil
+}
+
+// LogoutAll ends every session of an account and returns how many.
+func (s *Service) LogoutAll(ctx context.Context, accountID string) (int, error) {
+	var n int64
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE account_id = ?`, accountID)
+		if err != nil {
+			return err
+		}
+		if n, err = res.RowsAffected(); err != nil {
+			return err
+		}
+		_, err = s.log.AppendTx(ctx, tx, userEntry(accountID, actionLogoutAll, map[string]string{"count": strconv.FormatInt(n, 10)}))
+		return err
+	})
+	if err != nil {
+		return 0, fmt.Errorf("auth: logout all: %w", err)
+	}
+	return int(n), nil
+}
+
+// RevokeSession ends one session of an account. A session of another
+// account counts as not found.
+func (s *Service) RevokeSession(ctx context.Context, accountID, sessionID string) error {
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE id = ? AND account_id = ?`, sessionID, accountID)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return ErrNotFound
+		}
+		_, err = s.log.AppendTx(ctx, tx, userEntry(accountID, actionSessionRevoke, map[string]string{"session": sessionID}))
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("auth: revoke session: %w", err)
+	}
+	return nil
+}
+
+// issue creates a session for accountID inside tx and returns its token.
+func (s *Service) issue(ctx context.Context, tx *sql.Tx, accountID string) (string, Session, error) {
+	var raw [tokenBytes]byte
+	_, _ = rand.Read(raw[:]) // never fails; crashes the program if the OS has no randomness
+	hash := sha256.Sum256(raw[:])
+	now := s.now().UTC().Truncate(time.Second)
+	sess := Session{ID: newID(), AccountID: accountID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(AbsoluteTimeout)}
+	_, err := tx.ExecContext(ctx,
+		`INSERT INTO sessions (id, token_hash, account_id, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		sess.ID, hash[:], accountID, formatTime(now), formatTime(now), formatTime(sess.ExpiresAt))
+	if err != nil {
+		return "", Session{}, err
+	}
+	return base64.RawURLEncoding.EncodeToString(raw[:]), sess, nil
+}
+
+// hashToken decodes a cookie value and returns the SHA-256 of the token.
+func hashToken(v string) ([32]byte, bool) {
+	if len(v) != base64.RawURLEncoding.EncodedLen(tokenBytes) {
+		return [32]byte{}, false
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(v)
+	if err != nil || len(raw) != tokenBytes {
+		return [32]byte{}, false
+	}
+	return sha256.Sum256(raw), true
+}
+
+// Cookie returns the session cookie for token.
+func (s *Service) cookie(token string, expires time.Time) *http.Cookie {
+	return &http.Cookie{
+		Name:     s.cookieName,
+		Value:    token,
+		Path:     "/",
+		Expires:  expires,
+		MaxAge:   max(1, int(expires.Sub(s.now()).Seconds())),
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+	}
+}
+
+// clearCookie returns a cookie that deletes the session cookie.
+func (s *Service) clearCookie() *http.Cookie {
+	return &http.Cookie{
+		Name:     s.cookieName,
+		Path:     "/",
+		MaxAge:   -1,
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+	}
+}
+
+const selectSession = `SELECT id, account_id, created_at, last_seen_at, expires_at FROM sessions`
+
+type scanner interface{ Scan(dest ...any) error }
+
+func scanSession(sc scanner) (Session, error) {
+	var sess Session
+	var created, seen, expires string
+	if err := sc.Scan(&sess.ID, &sess.AccountID, &created, &seen, &expires); err != nil {
+		return Session{}, err
+	}
+	var err error
+	for _, f := range []struct {
+		dst *time.Time
+		src string
+	}{{&sess.CreatedAt, created}, {&sess.LastSeenAt, seen}, {&sess.ExpiresAt, expires}} {
+		if *f.dst, err = time.Parse(time.RFC3339, f.src); err != nil {
+			return Session{}, fmt.Errorf("session %s: %w", sess.ID, err)
+		}
+	}
+	return sess, nil
+}
+
+// checkDisplayName trims v and checks it: 1–64 characters, at least one
+// letter or digit, no control or invisible format characters.
+func checkDisplayName(v string) (string, *ValidationError) {
+	v = strings.TrimSpace(v)
+	var code string
+	switch {
+	case v == "":
+		code = "required"
+	case !utf8.ValidString(v) || strings.ContainsFunc(v, forbiddenRune) ||
+		!strings.ContainsFunc(v, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }):
+		code = "invalid_chars"
+	case utf8.RuneCountInString(v) > maxDisplayName:
+		code = "too_long"
+	default:
+		return v, nil
+	}
+	return "", &ValidationError{Fields: map[string]string{"display_name": code}}
+}
+
+// forbiddenRune rejects control characters, line and paragraph separators
+// and invisible format characters except the joiners some scripts need.
+func forbiddenRune(r rune) bool {
+	switch {
+	case r == '‌', r == '‍':
+		return false
+	case unicode.IsControl(r), unicode.In(r, unicode.Zl, unicode.Zp, unicode.Cf):
+		return true
+	}
+	return false
+}
+
+func userEntry(accountID, action string, details map[string]string) audit.Entry {
+	return audit.Entry{
+		Actor:   audit.Actor{Type: audit.ActorUser, ID: accountID},
+		Action:  action,
+		Target:  audit.Target{Type: targetType, ID: accountID},
+		Details: details,
+	}
+}
+
+func systemEntry(action string, details map[string]string) audit.Entry {
+	return audit.Entry{
+		Actor:   audit.Actor{Type: audit.ActorSystem, ID: systemActorID},
+		Action:  action,
+		Details: details,
+	}
+}
+
+// newID returns a random UUID version 4.
+func newID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:]) // never fails; crashes the program if the OS has no randomness
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+func formatTime(t time.Time) string { return t.UTC().Format(time.RFC3339) }
+
+// transports encodes the transports of a credential for the database.
+func transports(ts []protocol.AuthenticatorTransport) string {
+	if len(ts) == 0 {
+		return "[]"
+	}
+	b, _ := json.Marshal(ts) // strings only, cannot fail
+	return string(b)
+}

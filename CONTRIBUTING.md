@@ -53,14 +53,14 @@ Voraussetzung: Node 22 und pnpm (`corepack enable` aktiviert die in `web/package
 ```sh
 cd web
 pnpm install --frozen-lockfile   # Abhängigkeiten exakt nach pnpm-lock.yaml
-pnpm dev                         # http://localhost:5173 mit Hot Reload; /vos/* geht an den Kern auf 127.0.0.1:8300
+pnpm dev                         # http://localhost:5173 mit Hot Reload; /vos/* und /api/* gehen an den Kern auf 127.0.0.1:8300
 pnpm typecheck && pnpm test      # TypeScript und vitest (macht ./scripts/check automatisch, sobald web/node_modules existiert)
 pnpm build                       # schreibt nach core/internal/webui/static/ (von Git ignoriert)
 cd ..
-./scripts/go-run go run ./core/cmd/vos-core   # Kern mit eingebetteter Oberfläche auf http://127.0.0.1:8300/
+./scripts/go-run go run ./core/cmd/vos-core   # Kern mit eingebetteter Oberfläche auf http://localhost:8300/
 ```
 
-Für `pnpm dev` muss der Kern parallel laufen (zweites Terminal). Nach `pnpm build` den Kern neu starten bzw. neu bauen, denn die Oberfläche wird beim Kompilieren eingebettet.
+Für `pnpm dev` muss der Kern parallel laufen (zweites Terminal), und zwar mit `VOS_PUBLIC_URL=http://localhost:5173`: Anmeldung (Passkeys) und CSRF-Schutz akzeptieren nur die eingestellte öffentliche Adresse. Aus demselben Grund die Oberfläche über `http://localhost:…` öffnen, nicht über `127.0.0.1` (siehe [Konfiguration](docs/konfiguration.md#öffentliche-adresse)). Beim ersten Start ohne Konto steht der Einmal-Code für `/einrichten` in der Ausgabe des Kerns. Nach `pnpm build` den Kern neu starten bzw. neu bauen, denn die Oberfläche wird beim Kompilieren eingebettet.
 
 Regeln: Farben nur über die Tokens aus `web/ui` (keine `#hex`-, `rgb(`- oder Tailwind-Palettenklassen – ein Test prüft das), jeder Text über `web/app/src/locales/{de,en}.json`, keine Inline-Skripte oder -Styles (CSP `default-src 'self'`), keine Webfonts oder CDNs. Neue Pakete nur mit Begründung; `.npmrc` pinnt Versionen exakt.
 
