@@ -11,7 +11,7 @@
 | `log_level`       | `VOS_LOG_LEVEL` | `info`              | `debug`, `info`, `warn` oder `error`                           |
 | `member_retention_years` | `VOS_MEMBER_RETENTION_YEARS` | `3` | ganze Zahl von 0 bis 10 |
 
-`member_retention_years` ist die Löschfrist für ausgetretene Mitglieder: so viele volle Kalenderjahre nach dem Jahr des Austritts bleiben die Daten erhalten, danach löscht der Kern sie selbst. Begründung des Standards und Beispiele: [Mitglieder](mitglieder.md#löschfrist). Eine kürzere Frist wirkt beim nächsten Löschlauf (beim Start und danach alle 24 Stunden) auch für früher Ausgetretene.
+`member_retention_years` ist die Löschfrist für ausgetretene Mitglieder: so viele volle Kalenderjahre nach dem Jahr des Austritts bleiben die Daten erhalten, danach löscht der Kern sie selbst. Begründung des Standards und Beispiele: [Mitglieder](mitglieder.md#löschfrist). Der Kern liest die Frist nur beim Start. Eine geänderte Frist gilt deshalb erst nach einem Neustart von `vos-core`; eine kürzere Frist wirkt dann gleich beim Löschlauf direkt nach dem Start, auch für früher Ausgetretene. Ohne Neustart rechnen die Läufe alle 24 Stunden weiter mit der alten Frist.
 
 Der Standard für `addr` lauscht nur lokal. Wer den Kern im Netz erreichbar machen will, muss das ausdrücklich einstellen (siehe [Erreichbarkeit im Netz](#erreichbarkeit-im-netz)).
 

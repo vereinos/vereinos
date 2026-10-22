@@ -374,7 +374,7 @@ func checkName(fields map[string]string, field, v string) string {
 	switch {
 	case v == "":
 		fields[field] = CodeRequired
-	case !utf8.ValidString(v) || strings.ContainsFunc(v, forbiddenRune):
+	case !utf8.ValidString(v) || strings.ContainsFunc(v, forbiddenRune) || !strings.ContainsFunc(v, unicode.IsLetter):
 		fields[field] = CodeInvalidChars
 	case utf8.RuneCountInString(v) > maxNameLen:
 		fields[field] = CodeTooLong
@@ -383,14 +383,15 @@ func checkName(fields map[string]string, field, v string) string {
 }
 
 // forbiddenRune rejects control characters, line and paragraph separators
-// and bidirectional controls, which could break lists or disguise a name.
+// and invisible format characters (category Cf: zero width space, word
+// joiner, byte order mark, soft hyphen, bidirectional controls, ...), which
+// could break lists or make a name look empty or like someone else's.
 // Joiners (U+200C, U+200D) stay allowed; some scripts need them.
 func forbiddenRune(r rune) bool {
 	switch {
-	case unicode.IsControl(r), unicode.In(r, unicode.Zl, unicode.Zp):
-		return true
-	case r == '؜', r == '‎', r == '‏',
-		r >= '‪' && r <= '‮', r >= '⁦' && r <= '⁩':
+	case r == '\u200c', r == '\u200d':
+		return false
+	case unicode.IsControl(r), unicode.In(r, unicode.Zl, unicode.Zp, unicode.Cf):
 		return true
 	}
 	return false

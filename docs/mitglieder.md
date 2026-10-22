@@ -44,7 +44,7 @@ Die API zeigt bei ausgetretenen Mitgliedern den letzten Aufbewahrungstag als `er
 **Wie wird gelöscht?**
 
 - Der Kern prüft beim Start und danach alle 24 Stunden. Abgelaufene Mitglieder werden in einem Schritt gelöscht. Gelöschte Inhalte überschreibt SQLite in der Datenbankdatei (`secure_delete`), danach leert der Kern das Write-Ahead-Log (`wal_checkpoint(TRUNCATE)`). Das Löschen ist endgültig.
-- Die Frist wird bei jedem Lauf aus der aktuellen Einstellung berechnet. Wird sie verkürzt, gilt die kürzere Frist beim nächsten Lauf auch für alle früher Ausgetretenen.
+- Der Kern liest die Frist nur beim Start. Eine geänderte Frist gilt erst nach einem Neustart von `vos-core`, ohne Neustart löschen die Läufe weiter nach der alten Frist. Nach dem Neustart gilt eine kürzere Frist gleich beim ersten Lauf, auch für alle früher Ausgetretenen; auch `erase_after` folgt dann der neuen Frist.
 - Das Protokoll nennt nur die Anzahl, nie Namen: `INFO members purge erased=2`.
 - Backups haben eigene Fristen. Sie folgen mit einem späteren Schritt.
 
@@ -96,7 +96,7 @@ Fehlermeldungen wiederholen nie, was eingegeben wurde.
 |------|------|-----------|
 | `required` | Namen, Daten | fehlt oder leer |
 | `too_long` | Namen | mehr als 100 Zeichen |
-| `invalid_chars` | Namen | enthält Steuerzeichen, Zeilentrenner oder Schreibrichtungszeichen |
+| `invalid_chars` | Namen | enthält Steuerzeichen, Zeilentrenner oder unsichtbare Formatzeichen (z. B. Schreibrichtungszeichen, Leerzeichen ohne Breite, weiches Trennzeichen) oder keinen einzigen Buchstaben; die Verbinder U+200C und U+200D sind erlaubt |
 | `invalid_date` | Daten | nicht `JJJJ-MM-TT` oder kein echtes Datum |
 | `before_joined` | `left_on` | Austritt vor dem Eintritt |
 | `after_left` | `joined_on` | geänderter Eintritt läge nach dem eingetragenen Austritt |

@@ -66,7 +66,7 @@ func run(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return err
 	}
-	handler, err := newHandler(cfg, st)
+	handler, err := newHandler(svc)
 	if err != nil {
 		return err
 	}
@@ -111,11 +111,7 @@ func run(ctx context.Context, cfg config.Config) error {
 
 // newHandler builds the HTTP surface of vos-core. Until login (#5) and
 // roles (#4) exist, access.DenyAll refuses every member API request.
-func newHandler(cfg config.Config, st *store.Store) (http.Handler, error) {
-	svc, err := members.New(st, cfg.MemberRetentionYears)
-	if err != nil {
-		return nil, err
-	}
+func newHandler(svc *members.Service) (http.Handler, error) {
 	api, err := members.NewHandler(svc, access.DenyAll{})
 	if err != nil {
 		return nil, err

@@ -160,6 +160,9 @@ func TestCreate(t *testing.T) {
 		{"bidi override", NewMember{"E", "‮M", "2020-01-01"}, map[string]string{"family_name": "invalid_chars"}, ""},
 		{"line separator", NewMember{"E x", "M", "2020-01-01"}, map[string]string{"given_name": "invalid_chars"}, ""},
 		{"invalid utf-8", NewMember{"E\xff", "M", "2020-01-01"}, map[string]string{"given_name": "invalid_chars"}, ""},
+		{"zero width space only", NewMember{"\u200b", "\u200b", "2020-01-01"}, map[string]string{"given_name": "invalid_chars", "family_name": "invalid_chars"}, ""},
+		{"zero width space inside", NewMember{"Er\u200bika", "M", "2020-01-01"}, map[string]string{"given_name": "invalid_chars"}, ""},
+		{"no letter", NewMember{"E", "123", "2020-01-01"}, map[string]string{"family_name": "invalid_chars"}, ""},
 		{"no leap day", NewMember{"E", "M", "2021-02-29"}, map[string]string{"joined_on": "invalid_date"}, ""},
 		{"short date", NewMember{"E", "M", "2021-2-1"}, map[string]string{"joined_on": "invalid_date"}, ""},
 		{"date with time", NewMember{"E", "M", "2021-02-01T00:00:00Z"}, map[string]string{"joined_on": "invalid_date"}, ""},
@@ -197,6 +200,49 @@ func TestCreate(t *testing.T) {
 			}
 			if svc.Status(got) != StatusActive || svc.EraseAfter(got) != "" {
 				t.Errorf("status %q, erase_after %q", svc.Status(got), svc.EraseAfter(got))
+			}
+		})
+	}
+}
+
+func TestCheckName(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string // field code, "" if valid
+	}{
+		{"plain", "Erika", ""},
+		{"hyphen and apostrophe", "O'Neill-Meier", ""},
+		{"umlauts", "Özdemir", ""},
+		{"combining accent", "Jose\u0301", ""},
+		{"with digit", "Ludwig 2", ""},
+		{"zero width non-joiner", "Mehr\u200cnoush", ""},
+		{"zero width joiner", "\u0915\u094d\u200d\u0937", ""},
+		{"zero width space", "Er\u200bika", CodeInvalidChars},
+		{"word joiner", "Er\u2060ika", CodeInvalidChars},
+		{"byte order mark", "\ufeffErika", CodeInvalidChars},
+		{"soft hyphen", "Mus\u00adtermann", CodeInvalidChars},
+		{"left-to-right mark", "Erika\u200e", CodeInvalidChars},
+		{"arabic letter mark", "Erika\u061c", CodeInvalidChars},
+		{"right-to-left override", "\u202eErika", CodeInvalidChars},
+		{"isolate", "\u2066Erika\u2069", CodeInvalidChars},
+		{"invisible times", "Er\u2062ika", CodeInvalidChars},
+		{"tag character", "Erika\U000E0041", CodeInvalidChars},
+		{"only zero width space", "\u200b", CodeInvalidChars},
+		{"only joiners", "\u200c\u200d", CodeInvalidChars},
+		{"only digits", "1234", CodeInvalidChars},
+		{"only punctuation", "-.'", CodeInvalidChars},
+		{"only combining mark", "\u0301", CodeInvalidChars},
+		{"only symbol", "\u2605", CodeInvalidChars},
+		{"tab inside", "Eri\tka", CodeInvalidChars},
+		{"blank", " \t ", CodeRequired},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fields := map[string]string{}
+			checkName(fields, "given_name", tc.in)
+			if got := fields["given_name"]; got != tc.want {
+				t.Errorf("checkName(%+q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
 	}
@@ -241,6 +287,7 @@ func TestUpdate(t *testing.T) {
 		{"joined up to left", "2024-06-30", Changes{JoinedOn: ptr("2024-06-30")}, nil,
 			func(m Member) Member { m.JoinedOn = "2024-06-30"; return m }},
 		{"empty name", "", Changes{GivenName: ptr(" ")}, map[string]string{"given_name": "required"}, nil},
+		{"invisible name", "", Changes{FamilyName: ptr("\ufeff")}, map[string]string{"family_name": "invalid_chars"}, nil},
 		{"bad date", "", Changes{JoinedOn: ptr("2020-13-01")}, map[string]string{"joined_on": "invalid_date"}, nil},
 		{"empty date", "", Changes{JoinedOn: ptr("")}, map[string]string{"joined_on": "required"}, nil},
 		{"joined after left", "2024-06-30", Changes{JoinedOn: ptr("2024-07-01")}, map[string]string{"joined_on": "after_left"}, nil},

@@ -31,7 +31,7 @@ func TestNewHandlerDeniesAllMemberRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := newHandler(cfg, st)
+	h, err := newHandler(svc)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,14 +83,6 @@ func TestNewHandlerDeniesAllMemberRequests(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/vos/health", nil))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"ok"`) {
 		t.Fatalf("health: %d %s", rec.Code, rec.Body)
-	}
-}
-
-func TestNewHandlerRejectsBadRetention(t *testing.T) {
-	cfg := config.Defaults()
-	cfg.MemberRetentionYears = 11
-	if _, err := newHandler(cfg, storetest.New(t)); err == nil {
-		t.Fatal("newHandler accepted retention 11")
 	}
 }
 
@@ -181,6 +173,15 @@ func TestRun(t *testing.T) {
 			}
 		case <-time.After(15 * time.Second):
 			t.Fatal("run did not return after cancel")
+		}
+	})
+	t.Run("rejects an invalid retention before serving", func(t *testing.T) {
+		cfg := config.Defaults()
+		cfg.Addr = "127.0.0.1:0"
+		cfg.DataDir = t.TempDir()
+		cfg.MemberRetentionYears = 11
+		if err := run(context.Background(), cfg); err == nil {
+			t.Fatal("run accepted retention 11")
 		}
 	})
 	t.Run("fails when the database cannot be opened", func(t *testing.T) {

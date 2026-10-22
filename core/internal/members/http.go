@@ -110,18 +110,18 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if v := q.Get("limit"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
+		if n, err := strconv.Atoi(v); err != nil || n < 1 {
 			fields["limit"] = "invalid"
+		} else {
+			opt.Limit = min(n, MaxLimit)
 		}
-		opt.Limit = min(n, MaxLimit)
 	}
 	if v := q.Get("offset"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 {
+		if n, err := strconv.Atoi(v); err != nil || n < 0 {
 			fields["offset"] = "invalid"
+		} else {
+			opt.Offset = n
 		}
-		opt.Offset = n
 	}
 	if len(fields) > 0 {
 		writeError(w, http.StatusBadRequest, "invalid", fields)
