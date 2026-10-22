@@ -15,6 +15,12 @@ VereinOS: Open-Source-Plattform für Vereine in Europa. Schlanker Go-Kern, viele
 ./scripts/go-run go run ./core/cmd/vos-core          # Kern starten (127.0.0.1:8300, VOS_ADDR ändert das)
 ./scripts/go-run go run ./core/cmd/vos module validate modules/*/module.json
 go run ./factory/serve              # Fabrik-Dashboard auf http://127.0.0.1:8765/dashboard.html
+
+# Oberfläche (Node 22, pnpm; Workspace in web/, Details in CONTRIBUTING.md)
+pnpm -C web install                 # einmalig; danach prüft ./scripts/check auch Typen und Tests der Oberfläche
+pnpm -C web dev                     # Vite auf http://localhost:5173, /vos geht an den Kern auf 127.0.0.1:8300
+pnpm -C web build                   # baut nach core/internal/webui/static/ (nicht in Git), danach Kern neu starten
+pnpm -C web test                    # vitest; pnpm -C web typecheck für TypeScript
 ```
 
 Läuft auf Linux, macOS und Windows (Git Bash). Einrichtung je System: `CONTRIBUTING.md`. Offene Einrichtungsschritte stehen oben in `factory/backlog.md`.

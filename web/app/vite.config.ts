@@ -1,0 +1,50 @@
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import tailwindcss from '@tailwindcss/vite';
+import react from '@vitejs/plugin-react';
+import type { Plugin } from 'vite';
+import { defineConfig } from 'vitest/config';
+
+// vos-core embeds this directory (core/internal/webui). Only .gitkeep is in Git.
+const outDir = fileURLToPath(new URL('../../core/internal/webui/static', import.meta.url));
+
+// Empties outDir except .gitkeep, so the tracked placeholder survives every build
+// (emptyOutDir would delete it) and git status stays clean. Node only, no shell.
+function cleanOutDir(): Plugin {
+  return {
+    name: 'vereinos:clean-out-dir',
+    apply: 'build',
+    buildStart() {
+      mkdirSync(outDir, { recursive: true });
+      for (const entry of readdirSync(outDir)) {
+        if (entry !== '.gitkeep') {
+          rmSync(join(outDir, entry), { recursive: true, force: true });
+        }
+      }
+    },
+  };
+}
+
+export default defineConfig({
+  plugins: [react(), tailwindcss(), cleanOutDir()],
+  resolve: {
+    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+  },
+  server: {
+    proxy: { '/vos': 'http://127.0.0.1:8300' },
+  },
+  build: {
+    outDir,
+    emptyOutDir: false,
+    // No data: URIs: the core's CSP is default-src 'self'.
+    assetsInlineLimit: 0,
+  },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+    // material-color-utilities 0.4.0 has an extensionless ESM import that plain
+    // Node rejects; letting Vite transform the package resolves it.
+    server: { deps: { inline: ['@material/material-color-utilities'] } },
+  },
+});

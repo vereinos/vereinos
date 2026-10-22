@@ -1,0 +1,46 @@
+{
+  "app": {
+    "name": "VereinOS"
+  },
+  "shell": {
+    "skipToContent": "Zum Inhalt springen"
+  },
+  "nav": {
+    "label": "Hauptnavigation",
+    "start": "Start",
+    "settings": "Einstellungen"
+  },
+  "settings": {
+    "title": "Einstellungen",
+    "close": "Schließen",
+    "scheme": {
+      "label": "Farbschema",
+      "system": "Wie das Gerät",
+      "light": "Hell",
+      "dark": "Dunkel"
+    },
+    "language": {
+      "label": "Sprache"
+    }
+  },
+  "language": {
+    "de": "Deutsch",
+    "en": "English"
+  },
+  "home": {
+    "title": "Willkommen bei VereinOS",
+    "intro": "Hier verwaltest du künftig deinen Verein: Mitglieder, Termine und Module.",
+    "status": {
+      "title": "Zustand des Kerns",
+      "loading": "Zustand wird geladen …",
+      "ok": "Der Kern läuft (Version {{version}}).",
+      "error": "Kern nicht erreichbar – bitte später erneut versuchen.",
+      "retry": "Erneut versuchen"
+    }
+  },
+  "notFound": {
+    "title": "Seite nicht gefunden",
+    "text": "Diese Adresse gibt es nicht. Vielleicht hat sich ein Tippfehler eingeschlichen.",
+    "back": "Zur Startseite"
+  }
+}

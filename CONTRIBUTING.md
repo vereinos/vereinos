@@ -44,6 +44,26 @@ Claude Code nutzt unter Windows die Git Bash; die Skripte unter `scripts/` laufe
 
 Alternative: WSL 2 mit Ubuntu – dann gilt alles wie unter Linux.
 
+## Oberfläche
+
+Die Verwaltungsoberfläche liegt in `web/` (pnpm-Workspace: `web/app` ist die App, `web/ui` das gemeinsame UI-Paket mit Material-3-Tokens). Go-Entwicklung braucht kein Node: Ohne Build liefert der Kern unter `/` eine Hinweisseite, und `./scripts/check` überspringt den Web-Schritt.
+
+Voraussetzung: Node 22 und pnpm (`corepack enable` aktiviert die in `web/package.json` festgelegte pnpm-Version; alternativ `npm install -g pnpm`).
+
+```sh
+cd web
+pnpm install --frozen-lockfile   # Abhängigkeiten exakt nach pnpm-lock.yaml
+pnpm dev                         # http://localhost:5173 mit Hot Reload; /vos/* geht an den Kern auf 127.0.0.1:8300
+pnpm typecheck && pnpm test      # TypeScript und vitest (macht ./scripts/check automatisch, sobald web/node_modules existiert)
+pnpm build                       # schreibt nach core/internal/webui/static/ (von Git ignoriert)
+cd ..
+./scripts/go-run go run ./core/cmd/vos-core   # Kern mit eingebetteter Oberfläche auf http://127.0.0.1:8300/
+```
+
+Für `pnpm dev` muss der Kern parallel laufen (zweites Terminal). Nach `pnpm build` den Kern neu starten bzw. neu bauen, denn die Oberfläche wird beim Kompilieren eingebettet.
+
+Regeln: Farben nur über die Tokens aus `web/ui` (keine `#hex`-, `rgb(`- oder Tailwind-Palettenklassen – ein Test prüft das), jeder Text über `web/app/src/locales/{de,en}.json`, keine Inline-Skripte oder -Styles (CSP `default-src 'self'`), keine Webfonts oder CDNs. Neue Pakete nur mit Begründung; `.npmrc` pinnt Versionen exakt.
+
 ## Claude Code im Team
 
 Claude Code ist das Werkzeug, mit dem VereinOS gebaut wird. Damit alle mit derselben Grundlage arbeiten – egal auf welchem Rechner oder mit welchem Konto:

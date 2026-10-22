@@ -1,0 +1,99 @@
+package webui
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+const indexHTML = `<!doctype html><html><head><script type="module" src="/assets/x.js"></script></head><body><div id="root"></div></body></html>`
+
+func builtFS() fstest.MapFS {
+	return fstest.MapFS{
+		".gitkeep":         {},
+		"index.html":       {Data: []byte(indexHTML)},
+		"assets/x.js":      {Data: []byte("console.log(1)")},
+		"assets/x.css":     {Data: []byte("body{}")},
+		"robots.txt":       {Data: []byte("User-agent: *")},
+		"assets/sub/y.svg": {Data: []byte("<svg/>")},
+	}
+}
+
+func TestHandler(t *testing.T) {
+	const immutable = "public, max-age=31536000, immutable"
+	tests := []struct {
+		name        string
+		method      string
+		path        string
+		files       fstest.MapFS
+		status      int
+		contentType string
+		cache       string
+		bodyHas     string
+	}{
+		{"root serves index", http.MethodGet, "/", builtFS(), 200, "text/html", "no-cache", `<div id="root">`},
+		{"index by name", http.MethodGet, "/index.html", builtFS(), 200, "text/html", "no-cache", `<div id="root">`},
+		{"head on root", http.MethodHead, "/", builtFS(), 200, "text/html", "no-cache", ""},
+		{"asset is immutable", http.MethodGet, "/assets/x.js", builtFS(), 200, "javascript", immutable, "console.log"},
+		{"css asset", http.MethodGet, "/assets/x.css", builtFS(), 200, "text/css", immutable, "body{}"},
+		{"nested asset", http.MethodGet, "/assets/sub/y.svg", builtFS(), 200, "image/svg+xml", immutable, "<svg/>"},
+		{"other file is revalidated", http.MethodGet, "/robots.txt", builtFS(), 200, "text/plain", "no-cache", "User-agent"},
+		{"spa route", http.MethodGet, "/mitglieder", builtFS(), 200, "text/html", "no-cache", `<div id="root">`},
+		{"nested spa route", http.MethodGet, "/mitglieder/42/bearbeiten", builtFS(), 200, "text/html", "no-cache", `<div id="root">`},
+		{"spa route with trailing slash", http.MethodGet, "/mitglieder/", builtFS(), 200, "text/html", "no-cache", `<div id="root">`},
+		{"core api is not the ui", http.MethodGet, "/vos/nope", builtFS(), 404, "", "", ""},
+		{"core api root", http.MethodGet, "/vos", builtFS(), 404, "", "", ""},
+		{"module api is not the ui", http.MethodGet, "/api/x", builtFS(), 404, "", "", ""},
+		{"missing asset", http.MethodGet, "/assets/fehlt.js", builtFS(), 404, "", "", ""},
+		{"missing asset without extension", http.MethodGet, "/assets/fehlt", builtFS(), 404, "", "", ""},
+		{"assets directory", http.MethodGet, "/assets/", builtFS(), 404, "", "", ""},
+		{"missing file with extension", http.MethodGet, "/favicon.ico", builtFS(), 404, "", "", ""},
+		{"dot files stay hidden", http.MethodGet, "/.gitkeep", builtFS(), 404, "", "", ""},
+		{"traversal is cleaned", http.MethodGet, "/assets/../index.html", builtFS(), 200, "text/html", "no-cache", `<div id="root">`},
+		{"not built: root shows hint", http.MethodGet, "/", fstest.MapFS{".gitkeep": {}}, 503, "text/html", "no-store", "pnpm build"},
+		{"not built: spa route shows hint", http.MethodGet, "/mitglieder", fstest.MapFS{".gitkeep": {}}, 503, "text/html", "no-store", "Oberfläche nicht gebaut"},
+		{"not built: api still 404", http.MethodGet, "/vos/nope", fstest.MapFS{".gitkeep": {}}, 404, "", "", ""},
+		{"not built: asset still 404", http.MethodGet, "/assets/x.js", fstest.MapFS{".gitkeep": {}}, 404, "", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			newHandler(tt.files).ServeHTTP(rec, httptest.NewRequest(tt.method, tt.path, nil))
+
+			if rec.Code != tt.status {
+				t.Fatalf("status %d, want %d", rec.Code, tt.status)
+			}
+			if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, tt.contentType) {
+				t.Errorf("Content-Type %q, want it to contain %q", ct, tt.contentType)
+			}
+			if tt.cache != "" && rec.Header().Get("Cache-Control") != tt.cache {
+				t.Errorf("Cache-Control %q, want %q", rec.Header().Get("Cache-Control"), tt.cache)
+			}
+			if !strings.Contains(rec.Body.String(), tt.bodyHas) {
+				t.Errorf("body %q does not contain %q", rec.Body.String(), tt.bodyHas)
+			}
+		})
+	}
+}
+
+func TestNotBuiltPageIsCSPSafe(t *testing.T) {
+	for _, forbidden := range []string{"<script", "<style", "style=", "version", "/home", "C:\\"} {
+		if strings.Contains(strings.ToLower(notBuiltPage), strings.ToLower(forbidden)) {
+			t.Errorf("hint page contains %q", forbidden)
+		}
+	}
+}
+
+func TestEmbeddedHandlerCompiles(t *testing.T) {
+	// Works with an empty static/ (only .gitkeep) as well as with a UI build.
+	rec := httptest.NewRecorder()
+	Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK && rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status %d", rec.Code)
+	}
+	if !strings.Contains(rec.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("Content-Type %q", rec.Header().Get("Content-Type"))
+	}
+}

@@ -1,0 +1,46 @@
+{
+  "app": {
+    "name": "VereinOS"
+  },
+  "shell": {
+    "skipToContent": "Skip to content"
+  },
+  "nav": {
+    "label": "Main navigation",
+    "start": "Home",
+    "settings": "Settings"
+  },
+  "settings": {
+    "title": "Settings",
+    "close": "Close",
+    "scheme": {
+      "label": "Colour scheme",
+      "system": "Same as device",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "language": {
+      "label": "Language"
+    }
+  },
+  "language": {
+    "de": "Deutsch",
+    "en": "English"
+  },
+  "home": {
+    "title": "Welcome to VereinOS",
+    "intro": "This is where you will manage your club: members, events and modules.",
+    "status": {
+      "title": "Core status",
+      "loading": "Loading status …",
+      "ok": "The core is running (version {{version}}).",
+      "error": "Core not reachable – please try again later.",
+      "retry": "Try again"
+    }
+  },
+  "notFound": {
+    "title": "Page not found",
+    "text": "This address does not exist. Perhaps there is a typo.",
+    "back": "Go to home page"
+  }
+}

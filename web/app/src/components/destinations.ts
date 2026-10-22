@@ -1,0 +1,11 @@
+import { House, type LucideIcon } from 'lucide-react';
+
+export interface Destination {
+  to: string;
+  /** i18n key of the label */
+  label: string;
+  icon: LucideIcon;
+}
+
+/** Navigation targets; modules and core pages add theirs here. */
+export const DESTINATIONS: Destination[] = [{ to: '/', label: 'nav.start', icon: House }];

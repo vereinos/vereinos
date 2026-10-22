@@ -4,6 +4,8 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+
+	"codeberg.org/oerm/vereinos/core/internal/webui"
 )
 
 func NewHandler(version string) http.Handler {
@@ -11,6 +13,7 @@ func NewHandler(version string) http.Handler {
 	mux.HandleFunc("GET /vos/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version})
 	})
+	mux.Handle("GET /", webui.Handler())
 	return securityHeaders(mux)
 }
 
