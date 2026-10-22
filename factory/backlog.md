@@ -7,7 +7,7 @@ Offene Feature-Ideen, oben = als Nächstes. `/factory next` nimmt die erste Zeil
 
 Kern 1 steht bis TOTP (#36). Reihenfolge, mit dem Maintainer abgestimmt:
 
-1. **Etappe 1 – Kern 1 abschließen:** #37 (Pflicht zum zweiten Faktor), #39 (Mitglieder ins Prüfprotokoll), #40 (Rollen nur an echte Konten), dazu ein Sammeljob aus den Kleinigkeiten (Abmelden ohne Rate-Limit, `no-store`, `access.go` aufräumen, flackernder Test). Migrationen ab `0007`.
+1. **Etappe 1 – Kern 1 abschließen:** #39, #40 und der Sammeljob sind gemergt (Migration 0007). Als Nächstes #41 „weitere Konten einladen“. #37 kommt mit #38, weil heute jede Anmeldung einen Passkey braucht.
 2. **Etappe 2 – CI und Windows:** `.forgejo/workflows/check.yml` ist da; läuft auf Codeberg erst, wenn das Repo öffentlich ist (gehostete Runner nur für öffentliche Repos) oder ein eigener Runner eingetragen ist. Windows-11-Rechner nach `CONTRIBUTING.md` einrichten, Probleme als Einträge hier.
 3. **Etappe 3 – Kern 2:** Supervisor (#13, #14), Ingress (#15), danach das Modul Imkerei (Stockkarte).
 
@@ -29,14 +29,15 @@ Bewusst später: i18n (#12), KI-Gateway, Import/Export, DSGVO-Werkzeuge.
 - [x] Kern: Rollen und Rechte – Rollen mit Rechten, Rechte der Module aus den Manifesten, Prüfung je API-Aufruf (job kern-rollen-0560) (#4)
 - [x] Kern: Anmeldung mit Passkeys und TOTP für Admins, Sitzungen mit Ablauf und Widerruf (job kern-anmeldung-2a0b) (#5)
 - [x] **Pflicht vor erstem Release:** Kern: TOTP als zweiter Faktor und Rückfall, Wiederherstellung ohne Passkey (`vos-core recover` mit lokalem Zugriff), weitere Passkeys je Konto verwalten (job kern-totp-30e5) (#36)
-- [ ] Kern: Pflicht zum zweiten Faktor – Hinweis im Onboarding (mit „Später“), höchstens 10 Anmeldungen ohne Passkey/TOTP, danach erzwungene Einrichtung; Admins sofort; gilt auch für externe Anbieter (siehe docs/architektur.md Abschnitt 3) (#37)
 - [ ] Kern: Anmeldung über externe Anbieter (OIDC: Google, Microsoft, Apple) – optional, standardmäßig aus, Admin schaltet je Verein frei; ersetzt den eigenen zweiten Faktor nicht (#38)
+- [ ] Kern: Pflicht zum zweiten Faktor zusammen mit #38 bauen – erst mit externen Anbietern gibt es Anmeldungen ohne eigenen Faktor (Entscheidung 2026-10-22): Hinweis im Onboarding (mit „Später“), höchstens 10 Anmeldungen ohne Passkey/TOTP, ab der 6. Hinweis, danach erzwungene Einrichtung; Admins sofort (siehe docs/architektur.md Abschnitt 3) (#37)
 - [ ] **Pflicht vor Einsatz mit Internetzugang:** Kern: vertrauenswürdige Reverse-Proxys (`trusted_proxies`, X-Forwarded-For nur von dort) für Rate-Limit und Protokoll – sonst teilen sich alle Clients hinter dem Proxy ein Limit
 - [ ] Kern: fehlgeschlagene Anmeldungen im Prüfprotokoll je Grund und Minute zusammenfassen (Zähler), damit anonyme Anfragen das Protokoll nicht fluten
-- [ ] Kern: Abmelden und Sitzungsverwaltung vom Anmelde-Rate-Limit ausnehmen; `access.DenyAll` und veralteten Paketkommentar in `core/internal/access/access.go` aufräumen; `Cache-Control: no-store` für index.html der Oberfläche (kein bfcache nach Abmeldung)
-- [ ] Kern: flackernden Test `TestSetupConcurrentFinishCreatesOneAccount` beheben – zweite gleichzeitige Ersteinrichtung bekommt 401 statt 409 (harmlos, ein Konto entsteht; Statuscode und Test vereinheitlichen)
-- [ ] **Pflicht vor weiteren Konten:** Kern: Mitglieder-Änderungen ins Prüfprotokoll (Akteur user/<id>, Ziel member/<id>) (#39)
-- [ ] Kern: Rollen nur an existierende Konten vergeben; last_admin zählt nur echte Konten (#40)
+- [x] Kern: Abmelden und Sitzungsverwaltung vom Anmelde-Rate-Limit ausnehmen; `access.DenyAll` und veralteten Paketkommentar in `core/internal/access/access.go` aufräumen; `Cache-Control: no-store` für index.html der Oberfläche (kein bfcache nach Abmeldung) (job kern-aufraeumen-3634)
+- [x] Kern: flackernden Test `TestSetupConcurrentFinishCreatesOneAccount` beheben – zweite gleichzeitige Ersteinrichtung bekommt 401 statt 409 (harmlos, ein Konto entsteht; Statuscode und Test vereinheitlichen) (job kern-aufraeumen-3634)
+- [x] **Pflicht vor weiteren Konten:** Kern: Mitglieder-Änderungen ins Prüfprotokoll (Akteur user/<id>, Ziel member/<id>) (#39) (job kern-mitglieder-audit-d957)
+- [x] Kern: Rollen nur an existierende Konten vergeben; last_admin zählt nur echte Konten (#40) (job kern-rollen-konten-46e3)
+- [ ] Kern: weitere Konten einladen – Admin erzeugt Einladungslink (einmalig, mit Ablauf) für ein Mitglied, Annahme legt Konto mit Passkey an; Rollen danach über die Rollen-API; setzt #39 und #40 voraus (#41)
 - [ ] Kern: OIDC-Provider für Module (Authorization Code + PKCE), ein Client je installiertem Modul (#6)
 - [x] Kern: Prüfprotokoll für Admin-Aktionen (wer, wann, was), nur anhängen, mit Aufbewahrungsfrist (job kern-pruefprotokoll-736b) (#7)
 - [ ] Kern: Prüfprotokoll fälschungssicher machen – HMAC-Kette über die Einträge (Schlüssel außerhalb der Datenbank), Prüfbefehl `vos audit verify`; dazu Index auf `target_id` für Auskünfte
