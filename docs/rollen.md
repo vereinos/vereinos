@@ -2,7 +2,7 @@
 
 Der Kern entscheidet bei jedem API-Aufruf, ob die angemeldete Person das nötige Recht hat. Rechte werden nie direkt an Personen vergeben, sondern über **Rollen**: Eine Rolle wie „Kassenwart“ bündelt Rechte, und Personen erhalten Rollen (Vorbild hitobito). Rollen je Gruppe folgen, sobald es Gruppen gibt.
 
-> **Noch nicht verdrahtet:** Das Paket `core/internal/roles` ist fertig, `vos-core` nutzt aber erst mit der Anmeldung (#5) `roles.NewAuthorizer`. Bis dahin beantwortet der Kern jede Anfrage an Mitglieder- und Rollen-API mit `401`.
+`vos-core` prüft Mitglieder- und Rollen-API mit `roles.NewAuthorizer`: Die [Anmeldung](datenschutz/anmeldung.md) sagt, welches Konto die Anfrage stellt, die Rollen dieses Kontos entscheiden über das Recht. Der Rechtekatalog enthält vorerst nur die Kern-Rechte; Rechte aus Modul-Manifesten kommen mit dem Supervisor dazu.
 
 ## Rechtemodell
 

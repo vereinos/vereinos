@@ -42,5 +42,61 @@
     "title": "Page not found",
     "text": "This address does not exist. Perhaps there is a typo.",
     "back": "Go to home page"
+  },
+  "auth": {
+    "gate": {
+      "loading": "Loading VereinOS …",
+      "errorTitle": "VereinOS is not reachable",
+      "error": "The core is not responding right now. Please check the connection and try again.",
+      "retry": "Try again"
+    },
+    "setup": {
+      "title": "Set up VereinOS",
+      "intro": "Create the first administrator account. Nobody can use VereinOS until this is done.",
+      "passkeyTitle": "What is a passkey?",
+      "passkeyText": "A passkey replaces the password. It is stored safely on your device or in your password manager and unlocked with your device PIN, fingerprint or face. There is nothing to remember or type, and nobody can trick you into entering it on a fake site.",
+      "codeLabel": "One-time code",
+      "codeHint": "Shown in the console or journal when vos-core starts (line with “code=”), e.g. ABCDE-FGHIJ-KLMNO-PQRST.",
+      "codeRequired": "Please enter the one-time code.",
+      "codeInvalid": "This code is not valid.",
+      "nameLabel": "Display name",
+      "nameHint": "How VereinOS greets you. A first name or nickname is enough (at most 64 characters).",
+      "nameErrors": {
+        "required": "Please enter a display name.",
+        "too_long": "The display name can be at most 64 characters long.",
+        "invalid_chars": "The display name needs at least one letter or digit and must not contain control characters."
+      },
+      "checkFields": "Please check the marked fields.",
+      "submit": "Create passkey"
+    },
+    "signIn": {
+      "title": "Sign in",
+      "intro": "Sign in with the passkey you created during setup. Your device will then ask for your PIN, fingerprint or face.",
+      "submit": "Sign in with passkey"
+    },
+    "followDevice": "Please follow the instructions on your device. Use “Cancel” next to the button to stop the prompt.",
+    "cancel": "Cancel",
+    "unsupported": "This browser does not support passkeys in the way VereinOS needs. Please use a current version of Firefox, Chrome, Edge or Safari.",
+    "account": {
+      "title": "Account",
+      "signedInAs": "Signed in as {{name}}",
+      "signOut": "Sign out",
+      "signOutEverywhere": "Sign out everywhere",
+      "signOutEverywhereHint": "Ends your sign-in on all devices, including this one."
+    },
+    "error": {
+      "cancelled": "The passkey prompt was cancelled or timed out. You can try again right away.",
+      "invalidCode": "The one-time code is wrong, has expired or was entered wrongly too often. After expiry or five failed attempts, restarting vos-core creates a new code.",
+      "setupDone": "VereinOS is already set up. Please sign in.",
+      "expired": "The request has expired. Please try again.",
+      "verification": "The passkey could not be verified. Please try again.",
+      "loginFailed": "Sign-in did not work. Please choose a passkey you created for this VereinOS address.",
+      "rateLimited": "Too many attempts in a short time. Please wait a minute and try again.",
+      "busy": "VereinOS is busy right now. Please try again in a few minutes.",
+      "network": "VereinOS is not reachable right now. Please check the connection and try again.",
+      "security": "The browser refused the passkey prompt for this address. Please open VereinOS at its configured address.",
+      "invalidInput": "Please check the marked fields.",
+      "unknown": "Something went wrong. Please try again."
+    }
   }
 }

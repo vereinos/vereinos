@@ -42,5 +42,61 @@
     "title": "Seite nicht gefunden",
     "text": "Diese Adresse gibt es nicht. Vielleicht hat sich ein Tippfehler eingeschlichen.",
     "back": "Zur Startseite"
+  },
+  "auth": {
+    "gate": {
+      "loading": "VereinOS wird geladen …",
+      "errorTitle": "VereinOS ist nicht erreichbar",
+      "error": "Der Kern antwortet gerade nicht. Bitte prüfe die Verbindung und versuche es erneut.",
+      "retry": "Erneut versuchen"
+    },
+    "setup": {
+      "title": "VereinOS einrichten",
+      "intro": "Lege das erste Administrationskonto an. Ohne diesen Schritt kann niemand VereinOS nutzen.",
+      "passkeyTitle": "Was ist ein Passkey?",
+      "passkeyText": "Ein Passkey ersetzt das Passwort. Er liegt sicher auf deinem Gerät oder in deinem Passwortmanager und wird mit deiner Geräte-PIN, deinem Fingerabdruck oder deinem Gesicht freigegeben. Es gibt nichts, was du dir merken oder abtippen musst, und niemand kann ihn dir auf einer falschen Seite abluchsen.",
+      "codeLabel": "Einmal-Code",
+      "codeHint": "Steht beim Start von vos-core in der Konsole bzw. im Journal (Zeile mit „code=“), z. B. ABCDE-FGHIJ-KLMNO-PQRST.",
+      "codeRequired": "Bitte gib den Einmal-Code ein.",
+      "codeInvalid": "Dieser Code gilt nicht.",
+      "nameLabel": "Anzeigename",
+      "nameHint": "So begrüßt dich VereinOS. Ein Vorname oder Spitzname genügt (höchstens 64 Zeichen).",
+      "nameErrors": {
+        "required": "Bitte gib einen Anzeigenamen ein.",
+        "too_long": "Der Anzeigename darf höchstens 64 Zeichen lang sein.",
+        "invalid_chars": "Der Anzeigename braucht mindestens einen Buchstaben oder eine Ziffer und darf keine Steuerzeichen enthalten."
+      },
+      "checkFields": "Bitte prüfe die markierten Felder.",
+      "submit": "Passkey erstellen"
+    },
+    "signIn": {
+      "title": "Anmelden",
+      "intro": "Melde dich mit dem Passkey an, den du bei der Einrichtung erstellt hast. Dein Gerät fragt dich dann nach PIN, Fingerabdruck oder Gesicht.",
+      "submit": "Mit Passkey anmelden"
+    },
+    "followDevice": "Bitte folge den Anweisungen deines Geräts. Mit „Abbrechen“ neben der Schaltfläche kannst du die Abfrage beenden.",
+    "cancel": "Abbrechen",
+    "unsupported": "Dieser Browser unterstützt Passkeys nicht in der nötigen Form. Bitte nutze eine aktuelle Version von Firefox, Chrome, Edge oder Safari.",
+    "account": {
+      "title": "Konto",
+      "signedInAs": "Angemeldet als {{name}}",
+      "signOut": "Abmelden",
+      "signOutEverywhere": "Überall abmelden",
+      "signOutEverywhereHint": "Beendet deine Anmeldung auf allen Geräten, auch auf diesem."
+    },
+    "error": {
+      "cancelled": "Die Passkey-Abfrage wurde abgebrochen oder ist abgelaufen. Du kannst es gleich noch einmal versuchen.",
+      "invalidCode": "Der Einmal-Code stimmt nicht, ist abgelaufen oder wurde zu oft falsch eingegeben. Nach Ablauf oder fünf Fehlversuchen erzeugt ein Neustart von vos-core einen neuen Code.",
+      "setupDone": "VereinOS ist bereits eingerichtet. Bitte melde dich an.",
+      "expired": "Die Anfrage ist abgelaufen. Bitte versuche es noch einmal.",
+      "verification": "Der Passkey konnte nicht geprüft werden. Bitte versuche es noch einmal.",
+      "loginFailed": "Die Anmeldung hat nicht geklappt. Bitte wähle einen Passkey, den du für diese VereinOS-Adresse erstellt hast.",
+      "rateLimited": "Zu viele Versuche in kurzer Zeit. Bitte warte eine Minute und versuche es dann erneut.",
+      "busy": "VereinOS ist gerade ausgelastet. Bitte versuche es in ein paar Minuten erneut.",
+      "network": "VereinOS ist gerade nicht erreichbar. Bitte prüfe die Verbindung und versuche es erneut.",
+      "security": "Der Browser hat die Passkey-Abfrage für diese Adresse abgelehnt. Bitte öffne VereinOS unter der eingerichteten Adresse.",
+      "invalidInput": "Bitte prüfe die markierten Felder.",
+      "unknown": "Etwas ist schiefgelaufen. Bitte versuche es erneut."
+    }
   }
 }

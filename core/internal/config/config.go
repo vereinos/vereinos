@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
 	"reflect"
 	"runtime"
@@ -26,6 +27,7 @@ const (
 	envDataDir   = "VOS_DATA_DIR"
 	envLogLevel  = "VOS_LOG_LEVEL"
 	envRetention = "VOS_MEMBER_RETENTION_YEARS"
+	envPublicURL = "VOS_PUBLIC_URL"
 
 	maxFileSize = 1 << 20
 
@@ -47,6 +49,9 @@ type Config struct {
 	// MemberRetentionYears is how many full calendar years after the year of
 	// leaving a member is kept before the purge erases the row.
 	MemberRetentionYears int `json:"member_retention_years"`
+	// PublicURL is the address users open in the browser. WebAuthn origin,
+	// relying party ID and the session cookie name derive from it.
+	PublicURL string `json:"public_url"`
 
 	// File is the configuration file that was read, or "" if none was used.
 	File string `json:"-"`
@@ -59,7 +64,7 @@ type Config struct {
 }
 
 type sources struct {
-	addr, dataDir, logLevel, retention string
+	addr, dataDir, logLevel, retention, publicURL string
 }
 
 // fileConfig uses pointers to tell a missing key from an empty value.
@@ -68,6 +73,7 @@ type fileConfig struct {
 	DataDir              *string `json:"data_dir"`
 	LogLevel             *string `json:"log_level"`
 	MemberRetentionYears *int    `json:"member_retention_years"`
+	PublicURL            *string `json:"public_url"`
 }
 
 var logLevels = map[string]slog.Level{
@@ -86,6 +92,7 @@ func Defaults() Config {
 		// Regular limitation period of 3 years from the end of the year
 		// (§§ 195, 199 BGB); reasoning in docs/mitglieder.md.
 		MemberRetentionYears: 3,
+		PublicURL:            "http://localhost:8300",
 	}
 }
 
@@ -113,6 +120,7 @@ func Load(environ []string) (Config, error) {
 		set(&cfg.Addr, &cfg.src.addr, fc.Addr, path)
 		set(&cfg.DataDir, &cfg.src.dataDir, fc.DataDir, path)
 		set(&cfg.LogLevel, &cfg.src.logLevel, fc.LogLevel, path)
+		set(&cfg.PublicURL, &cfg.src.publicURL, fc.PublicURL, path)
 		if fc.MemberRetentionYears != nil {
 			cfg.MemberRetentionYears, cfg.src.retention = *fc.MemberRetentionYears, path
 		}
@@ -125,6 +133,7 @@ func Load(environ []string) (Config, error) {
 		{envAddr, &cfg.Addr, &cfg.src.addr},
 		{envDataDir, &cfg.DataDir, &cfg.src.dataDir},
 		{envLogLevel, &cfg.LogLevel, &cfg.src.logLevel},
+		{envPublicURL, &cfg.PublicURL, &cfg.src.publicURL},
 	} {
 		if v, ok := env[e.name]; ok {
 			*e.val, *e.src = v, e.name
@@ -163,7 +172,7 @@ func parseEnv(environ []string) (known map[string]string, unknown []string) {
 			continue
 		}
 		switch name {
-		case envConfig, envAddr, envDataDir, envLogLevel, envRetention:
+		case envConfig, envAddr, envDataDir, envLogLevel, envRetention, envPublicURL:
 			known[name] = val
 		default:
 			if !seen[name] {
@@ -315,6 +324,9 @@ func (c Config) Validate() error {
 		fail("member_retention_years", strconv.Itoa(c.MemberRetentionYears), c.src.retention,
 			fmt.Sprintf("is not a whole number from 0 to %d", maxRetentionYears))
 	}
+	if _, err := ParsePublicURL(c.PublicURL); err != nil {
+		fail("public_url", c.PublicURL, c.src.publicURL, err.Error())
+	}
 	return errors.Join(errs...)
 }
 
@@ -339,4 +351,69 @@ func (c Config) SlogLevel() slog.Level {
 		return l
 	}
 	return slog.LevelInfo
+}
+
+// ParsePublicURL checks a public_url and returns it normalised to scheme,
+// lower-case host and port (left out if it is the default), i.e. the
+// origin a browser sends. Allowed are https:// with a host name
+// and http://localhost[:port]. Plain http elsewhere would lose the Secure
+// session cookie without notice, and WebAuthn accepts no IP address as
+// relying party ID. Path, query, fragment and user info are not allowed:
+// the session cookie is bound to Path=/.
+func ParsePublicURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" || u.Host == "" {
+		return nil, errors.New("is not an absolute URL such as https://verein.example")
+	}
+	if u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return nil, errors.New("must be only scheme and host (and port), without path, query, fragment or user info")
+	}
+	host := strings.ToLower(u.Hostname())
+	if port := u.Port(); port != "" {
+		if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+			return nil, errors.New("has an invalid port, expected 1–65535")
+		}
+	} else if strings.HasSuffix(u.Host, ":") {
+		return nil, errors.New("has an invalid port, expected 1–65535")
+	}
+	if net.ParseIP(host) != nil {
+		return nil, errors.New("must use a host name, not an IP address (WebAuthn does not accept IP addresses)")
+	}
+	switch u.Scheme {
+	case "https":
+		if !validHostName(host) {
+			return nil, errors.New("has an invalid host name")
+		}
+	case "http":
+		if host != "localhost" {
+			return nil, errors.New("must use https://; plain http is only allowed for http://localhost")
+		}
+	default:
+		return nil, errors.New("must start with https:// (or http://localhost for development)")
+	}
+	out := &url.URL{Scheme: u.Scheme, Host: host}
+	// Browsers leave the default port out of the Origin header.
+	if p := u.Port(); p != "" && !(u.Scheme == "https" && p == "443" || u.Scheme == "http" && p == "80") {
+		out.Host = net.JoinHostPort(host, p)
+	}
+	return out, nil
+}
+
+// validHostName accepts DNS names made of letters, digits and hyphens
+// (internationalised names in their xn-- form).
+func validHostName(h string) bool {
+	if len(h) == 0 || len(h) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(h, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, c := range label {
+			if !('a' <= c && c <= 'z' || '0' <= c && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	return true
 }

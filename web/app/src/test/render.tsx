@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
 import type { InitOptions } from 'i18next';
-import { afterEach } from 'vitest';
+import { afterEach, vi } from 'vitest';
 import { App } from '@/app';
 import { createI18n, type Language } from '@/i18n';
 import type { Settings } from '@/lib/settings';
@@ -67,8 +67,54 @@ export async function click(el: Element | null) {
 
 /** fetch stub for GET /vos/health */
 export function healthResponse(body: unknown, status = 200): Response {
+  return jsonResponse(body, status);
+}
+
+export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
   });
+}
+
+export const SIGNED_IN = {
+  setup_required: false,
+  authenticated: true,
+  account: { id: 'acc-1', display_name: 'Erika' },
+  expires_at: '2026-10-22T21:00:00Z',
+};
+export const SIGNED_OUT = { setup_required: false, authenticated: false };
+export const NO_ACCOUNT = { setup_required: true, authenticated: false };
+
+type Handler = (init?: RequestInit) => Response | Promise<Response>;
+
+/**
+ * Stubs fetch by path. GET /api/v1/auth/status answers `status` unless a
+ * route for it is given; /vos/health answers `health`; other paths 404.
+ */
+export function stubApi({
+  status = SIGNED_IN,
+  health = { status: 'ok', version: 'v' },
+  routes = {},
+}: {
+  status?: unknown;
+  health?: unknown;
+  routes?: Record<string, Handler>;
+} = {}) {
+  const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url;
+    const method = init?.method ?? 'GET';
+    const route = routes[`${method} ${url}`];
+    if (route) return route(init);
+    if (url === '/api/v1/auth/status') return jsonResponse(status);
+    if (url === '/vos/health') return jsonResponse(health);
+    return jsonResponse({ error: 'not_found' }, 404);
+  });
+  vi.stubGlobal('fetch', mock);
+  return mock;
+}
+
+/** Calls of the fetch mock as "METHOD path". */
+export function calls(mock: ReturnType<typeof stubApi>): string[] {
+  return mock.mock.calls.map(([input, init]) => `${init?.method ?? 'GET'} ${String(input)}`);
 }

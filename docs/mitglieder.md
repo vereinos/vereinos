@@ -2,7 +2,7 @@
 
 Der Kern führt das Mitgliederverzeichnis des Vereins. Er speichert nur, was jeder Verein braucht. Rollen, Anmeldung, CLI und Oberfläche bauen später darauf auf.
 
-> **Noch gesperrt:** Bis es Anmeldung (#5) und Rollen (#4) gibt, beantwortet der Kern **jede** Anfrage an die Mitglieder-API mit `401 Unauthorized`, auch wenn er im Netz erreichbar ist. Das ist Absicht (Security by Default): Ohne Anmeldung gibt kein Weg personenbezogene Daten heraus.
+> **Nur mit Anmeldung:** Die Mitglieder-API beantwortet jede Anfrage ohne gültige Sitzung mit `401 Unauthorized` und ohne das nötige Recht mit `403 Forbidden`, auch wenn der Kern im Netz erreichbar ist (Security by Default). Wie das erste Konto entsteht, steht unter [Konfiguration – Erste Einrichtung](konfiguration.md#erste-einrichtung); es erhält dabei die Rolle `admin`. Welche Rolle welche Rechte hat, steht unter [Rollen und Rechte](rollen.md).
 
 ## Felder und Zweck
 

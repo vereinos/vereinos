@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -13,25 +15,25 @@ import (
 	"testing"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
+	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
 
-// Until login exists, every member endpoint answers 401, whatever the id
-// or body, so nobody learns whether an id exists.
-func TestNewHandlerDeniesAllMemberRequests(t *testing.T) {
-	cfg := config.Defaults()
-	st := storetest.New(t)
-	svc, err := members.New(st, cfg.MemberRetentionYears)
-	if err != nil {
-		t.Fatal(err)
-	}
+// Without a session every member and role endpoint answers 401, whatever
+// the id or body, so nobody learns whether an id exists.
+func TestNewHandlerDeniesRequestsWithoutSession(t *testing.T) {
+	c := newTestCore(t, storetest.New(t), nil)
+	svc := c.members
 	m, err := svc.Create(context.Background(), members.NewMember{GivenName: "Erika", FamilyName: "Mustermann", JoinedOn: "2020-01-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := newHandler(svc)
+	h, err := newHandler(c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +63,17 @@ func TestNewHandlerDeniesAllMemberRequests(t *testing.T) {
 		{"DELETE", known, "", ""},
 		{"PUT", p, "", ""},
 		{"GET", known + "/deeper/path", "", ""},
+		{"GET", roles.Prefix, "", ""},
+		{"GET", roles.Prefix + "?principal=" + m.ID, "", ""},
+		{"GET", roles.Prefix + "/rights", "", ""},
+		{"GET", roles.Prefix + "/admin", "", ""},
+		{"GET", roles.Prefix + "/admin/principals", "", ""},
+		{"POST", roles.Prefix, `{"id":"kasse","name":"Kasse","rights":[]}`, "application/json"},
+		{"PATCH", roles.Prefix + "/admin", `{"name":"X"}`, "application/json"},
+		{"DELETE", roles.Prefix + "/admin", "", ""},
+		{"PUT", roles.Prefix + "/admin/rights", `{"rights":[]}`, "application/json"},
+		{"PUT", roles.Prefix + "/admin/principals/someone", "", ""},
+		{"DELETE", roles.Prefix + "/admin/principals/someone", "", ""},
 	} {
 		req := httptest.NewRequest(r.method, r.path, strings.NewReader(r.body))
 		if r.ctype != "" {
@@ -92,28 +105,62 @@ func TestNewHandlerDeniesAllMemberRequests(t *testing.T) {
 	}
 }
 
-type countingPurger struct {
+// newTestCore builds the services of vos-core on st with the default
+// configuration. The setup code goes to setupLog, or nowhere if it is nil.
+func newTestCore(t *testing.T, st *store.Store, setupLog io.Writer) *core {
+	t.Helper()
+	if setupLog == nil {
+		setupLog = io.Discard
+	}
+	c, err := newCore(st, config.Defaults(), slog.New(slog.NewTextHandler(setupLog, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestNewHandlerMountsAuth(t *testing.T) {
+	h, err := newHandler(newTestCore(t, storetest.New(t), nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", auth.Prefix+"/status", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"setup_required":true`) {
+		t.Fatalf("GET status: %d %s", rec.Code, rec.Body)
+	}
+	if rec.Header().Get("Content-Security-Policy") == "" {
+		t.Fatal("auth API misses the security headers")
+	}
+}
+
+type countingJob struct {
 	calls atomic.Int32
 	err   error
 }
 
-func (p *countingPurger) PurgeExpired(context.Context) (int, error) {
-	p.calls.Add(1)
-	return 0, p.err
+func (j *countingJob) job(name string) purgeJob {
+	return purgeJob{name: name, run: func(context.Context) error {
+		j.calls.Add(1)
+		return j.err
+	}}
 }
 
 func TestPurgeLoop(t *testing.T) {
-	t.Run("runs at once and then per interval until cancelled", func(t *testing.T) {
+	t.Run("runs every job at once and then per interval until cancelled", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
-		p := &countingPurger{err: errors.New("busy")}
+		failing, ok := &countingJob{err: errors.New("busy")}, &countingJob{}
 		done := make(chan struct{})
-		go func() { purgeLoop(ctx, p, time.Millisecond); close(done) }()
+		go func() {
+			purgeLoop(ctx, time.Millisecond, []purgeJob{failing.job("a"), ok.job("b")})
+			close(done)
+		}()
 		deadline := time.Now().Add(5 * time.Second)
-		for p.calls.Load() < 3 && time.Now().Before(deadline) {
+		for ok.calls.Load() < 3 && time.Now().Before(deadline) {
 			time.Sleep(time.Millisecond)
 		}
-		if p.calls.Load() < 3 {
-			t.Fatalf("purge ran %d times, want at least 3 despite errors", p.calls.Load())
+		if failing.calls.Load() < 3 || ok.calls.Load() < 3 {
+			t.Fatalf("jobs ran %d and %d times, want at least 3 each despite errors", failing.calls.Load(), ok.calls.Load())
 		}
 		cancel()
 		select {
@@ -125,12 +172,64 @@ func TestPurgeLoop(t *testing.T) {
 	t.Run("first run before the first tick", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		p := &countingPurger{}
-		purgeLoop(ctx, p, time.Hour)
-		if p.calls.Load() != 1 {
-			t.Fatalf("purge ran %d times, want 1", p.calls.Load())
+		j := &countingJob{}
+		purgeLoop(ctx, time.Hour, []purgeJob{j.job("a"), j.job("b")})
+		if j.calls.Load() != 2 {
+			t.Fatalf("jobs ran %d times, want 2", j.calls.Load())
 		}
 	})
+}
+
+// The daily purge erases expired members and sessions and purges the
+// audit log.
+func TestPurgeJobs(t *testing.T) {
+	ctx := context.Background()
+	st := storetest.New(t)
+	svc, err := members.New(st, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, err := audit.New(st, audit.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := auth.New(st, log, auth.Options{PublicURL: config.Defaults().PublicURL, Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := st.DB()
+	for _, q := range []string{
+		`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at)
+		 VALUES ('00000000-0000-4000-8000-000000000001', 'E', 'M', '2000-01-01', '2001-01-01', '2000-01-01T00:00:00Z', '2000-01-01T00:00:00Z')`,
+		`INSERT INTO accounts (id, display_name, created_at) VALUES ('00000000-0000-4000-8000-000000000002', 'A', '2026-01-01T00:00:00Z')`,
+		`INSERT INTO sessions (id, token_hash, account_id, created_at, last_seen_at, expires_at)
+		 VALUES ('00000000-0000-4000-8000-000000000003', zeroblob(32), '00000000-0000-4000-8000-000000000002',
+		         '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T12:00:00Z')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	jobs := purgeJobs(svc, a, log)
+	var names []string
+	for _, j := range jobs {
+		names = append(names, j.name)
+		if err := j.run(ctx); err != nil {
+			t.Fatalf("%s: %v", j.name, err)
+		}
+	}
+	if want := "members,sessions,audit log"; strings.Join(names, ",") != want {
+		t.Fatalf("jobs = %v, want %s", names, want)
+	}
+	for _, table := range []string{"members", "sessions"} {
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s: %d rows left (%v), want 0", table, n, err)
+		}
+	}
+	if recs, err := log.List(ctx, audit.Filter{Action: "audit.purge"}); err != nil || len(recs) != 1 {
+		t.Fatalf("audit.purge entries = %d (%v), want 1", len(recs), err)
+	}
 }
 
 // freeAddr returns a loopback address with a port that was free a moment ago.
@@ -160,6 +259,14 @@ func TestRun(t *testing.T) {
 				resp.Body.Close()
 				if resp.StatusCode != http.StatusUnauthorized {
 					t.Fatalf("member API: status %d, want 401", resp.StatusCode)
+				}
+				resp, err = http.Get("http://" + cfg.Addr + auth.Prefix + "/status")
+				if err != nil {
+					t.Fatal(err)
+				}
+				resp.Body.Close()
+				if resp.StatusCode != http.StatusOK {
+					t.Fatalf("auth status: %d, want 200", resp.StatusCode)
 				}
 				break
 			}

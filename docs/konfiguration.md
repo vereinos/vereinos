@@ -10,10 +10,52 @@
 | `data_dir`        | `VOS_DATA_DIR`  | `/var/lib/vereinos` | nicht leer (Existenz und Rechte werden hier nicht geprüft)     |
 | `log_level`       | `VOS_LOG_LEVEL` | `info`              | `debug`, `info`, `warn` oder `error`                           |
 | `member_retention_years` | `VOS_MEMBER_RETENTION_YEARS` | `3` | ganze Zahl von 0 bis 10 |
+| `public_url`      | `VOS_PUBLIC_URL` | `http://localhost:8300` | `https://<hostname>[:port]` oder `http://localhost[:port]`, ohne Pfad; keine IP-Adresse (siehe [Öffentliche Adresse](#öffentliche-adresse)) |
 
 `member_retention_years` ist die Löschfrist für ausgetretene Mitglieder: so viele volle Kalenderjahre nach dem Jahr des Austritts bleiben die Daten erhalten, danach löscht der Kern sie selbst. Begründung des Standards und Beispiele: [Mitglieder](mitglieder.md#löschfrist). Der Kern liest die Frist nur beim Start. Eine geänderte Frist gilt deshalb erst nach einem Neustart von `vos-core`; eine kürzere Frist wirkt dann gleich beim Löschlauf direkt nach dem Start, auch für früher Ausgetretene. Ohne Neustart rechnen die Läufe alle 24 Stunden weiter mit der alten Frist.
 
 Der Standard für `addr` lauscht nur lokal. Wer den Kern im Netz erreichbar machen will, muss das ausdrücklich einstellen (siehe [Erreichbarkeit im Netz](#erreichbarkeit-im-netz)).
+
+## Öffentliche Adresse
+
+`public_url` ist die Adresse, unter der Menschen VereinOS im Browser öffnen, z. B. `https://verein.example` hinter einem Reverse-Proxy. Der Kern leitet daraus ab:
+
+- **Passkeys (WebAuthn):** Ursprung (`https://verein.example`) und Relying-Party-ID (der Hostname `verein.example`). Ein Passkey gilt nur für diesen Hostnamen. Wer die Adresse später ändert, braucht neue Passkeys.
+- **Sitzungs-Cookie:** bei `https://` heißt es `__Host-vos_session`, bei `http://localhost` `vos_session`. Es ist immer `Secure`, `HttpOnly` und `SameSite=Strict`.
+- **CSRF-Schutz:** Schreibende Anfragen (POST, PUT, PATCH, DELETE) aus dem Browser müssen genau diesen Ursprung im `Origin`-Header tragen.
+
+Zulässig sind nur:
+
+- `https://<hostname>` mit optionalem Port, z. B. `https://verein.example` oder `https://verein.example:8443`,
+- `http://localhost` mit optionalem Port – nur für Entwicklung und Tests auf dem eigenen Rechner.
+
+Alles andere lehnt der Kern beim Start mit Exit-Code 2 ab:
+
+- `http://` mit anderem Host als `localhost`: Browser verwerfen `Secure`-Cookies über unverschlüsseltes http ohne Fehlermeldung, die Anmeldung würde still scheitern.
+- IP-Adressen wie `http://192.168.1.5:8300` oder `https://10.0.0.2`: WebAuthn erlaubt keine IP-Adresse als Relying-Party-ID. Abhilfe: einen Hostnamen vergeben (DNS oder Eintrag im Router) und TLS über einen Reverse-Proxy.
+- Andere Schemata (`ftp://…`), Pfade (`https://verein.example/vos`), Query, Fragment oder Benutzerangaben.
+
+```
+$ VOS_PUBLIC_URL=http://192.168.1.5:8300 vos-core
+vos-core: invalid configuration:
+  - public_url: "http://192.168.1.5:8300" must use a host name, not an IP address (WebAuthn does not accept IP addresses) (from VOS_PUBLIC_URL)
+```
+
+> **Einschränkung hinter einem Reverse-Proxy:** Der Kern begrenzt Anmeldeversuche (alle POST unter `/api/v1/auth`) je Absenderadresse auf 10 pro Minute (5 direkt hintereinander) und insgesamt auf 60 pro Minute. Hinter einem Reverse-Proxy sieht er als Absender aber nur den Proxy. Dann teilen sich **alle** Clients ein einziges Limit: Wer von außen alle paar Sekunden eine Anmeldung startet, kann damit auch Anmelden und Abmelden der Administration blockieren (Antwort `429`). Den Header `X-Forwarded-For` wertet der Kern bewusst noch nicht aus, weil ihn jeder Client fälschen kann. Abhilfe bringt erst die Einstellung für vertrauenswürdige Proxys (geplant, vor dem Einsatz mit Internetzugang). Bis dahin den Proxy möglichst nur aus bekannten Netzen erreichbar machen (Vereinsnetz, VPN) oder dort selbst ein Limit je Client setzen (z. B. `limit_req` bei nginx).
+
+Der Standard `http://localhost:8300` passt zum Standard von `addr`. Öffne die Oberfläche dann über `http://localhost:8300`, nicht über `http://127.0.0.1:8300` – sonst passt der Ursprung nicht. Für den Vite-Entwicklungsserver (`pnpm -C web dev`) den Kern mit `VOS_PUBLIC_URL=http://localhost:5173` starten.
+
+## Erste Einrichtung
+
+Gibt es noch kein Konto, schreibt der Kern beim Start genau eine Warnung mit einem Einmal-Code und der Adresse der Einrichtungsseite, unabhängig von `log_level`:
+
+```
+level=WARN msg="vos-core: no administrator account yet. Open the setup page and enter this one-time code; …" url=https://verein.example/einrichten code=ABCDE-FGHIJ-KLMNO-PQRST
+```
+
+Der Code ist 60 Minuten gültig, nur einmal verwendbar und nach 5 Fehlversuchen gesperrt. Ist er abgelaufen oder gesperrt, erzeugt ein Neustart von `vos-core` einen neuen Code. Der Kern speichert nur einen Hash des Codes im Arbeitsspeicher, nie auf der Platte. Weil der Code im Journal steht, sollte die Einrichtung zeitnah nach dem ersten Start erfolgen. Gibt es ein Konto, erzeugt der Kern keinen Code mehr. Das erste Konto erhält die Rolle `admin` und damit alle Rechte (siehe [Rollen und Rechte](rollen.md)); kann der Kern die Rolle nicht vergeben, nimmt er das Konto zurück und der Code bleibt gültig.
+
+**Einrichtung abschließen, bevor VereinOS öffentlich erreichbar ist.** Solange es kein Konto gibt, kann jeder, der die Einrichtungsseite erreicht, den Code mit 5 falschen Versuchen sperren – nach jedem Neustart erneut. Den Code erraten kann niemand (etwa 100 Bit), aber die Einrichtung lässt sich so blockieren. Deshalb: den Reverse-Proxy erst nach der Einrichtung für alle freigeben, oder ihn bis dahin per Firewall nur für die eigene Adresse öffnen. Details: [Verarbeitungsverzeichnis Anmeldung](datenschutz/anmeldung.md).
 
 ## Erreichbarkeit im Netz
 
@@ -54,7 +96,8 @@ Beispiel `/etc/vereinos/core.json`:
   "addr": "127.0.0.1:8300",
   "data_dir": "/var/lib/vereinos",
   "log_level": "info",
-  "member_retention_years": 3
+  "member_retention_years": 3,
+  "public_url": "https://verein.example"
 }
 ```
 
@@ -72,7 +115,7 @@ WARN unknown VOS_ environment variables, not used by vos-core names=[VOS_ADRR]
 
 Der Kern lauscht dann weiter auf dem bisherigen `addr` – gemeint war hier `VOS_ADDR`.
 
-Beim Start protokolliert der Kern `addr`, `data_dir`, `log_level`, `member_retention_years` und die genutzte Konfigurationsdatei (`none`, wenn keine gelesen wurde). Diese Zeile richtet sich nach `log_level` und fehlt bei `warn` oder `error`; die Start-Warnungen oben erscheinen dagegen immer.
+Beim Start protokolliert der Kern `addr`, `data_dir`, `log_level`, `member_retention_years`, `public_url` und die genutzte Konfigurationsdatei (`none`, wenn keine gelesen wurde). Diese Zeile richtet sich nach `log_level` und fehlt bei `warn` oder `error`; die Start-Warnungen oben erscheinen dagegen immer.
 
 ## Fehlermeldungen und Exit-Codes
 

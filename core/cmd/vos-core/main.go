@@ -16,8 +16,11 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/server"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/version"
@@ -62,11 +65,11 @@ func run(ctx context.Context, cfg config.Config) error {
 			slog.Error("vos-core: closing the database failed", "err", err)
 		}
 	}()
-	svc, err := members.New(st, cfg.MemberRetentionYears)
+	c, err := newCore(st, cfg, setupCodeLogger(os.Stderr))
 	if err != nil {
 		return err
 	}
-	handler, err := newHandler(svc)
+	handler, err := newHandler(c)
 	if err != nil {
 		return err
 	}
@@ -77,7 +80,7 @@ func run(ctx context.Context, cfg config.Config) error {
 	defer wg.Wait()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	wg.Go(func() { purgeLoop(ctx, svc, purgeInterval) })
+	wg.Go(func() { purgeLoop(ctx, purgeInterval, purgeJobs(c.members, c.auth, c.audit)) })
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
@@ -109,28 +112,103 @@ func run(ctx context.Context, cfg config.Config) error {
 	return nil
 }
 
-// newHandler builds the HTTP surface of vos-core. Until login (#5) and
-// roles (#4) exist, access.DenyAll refuses every member API request.
-func newHandler(svc *members.Service) (http.Handler, error) {
-	api, err := members.NewHandler(svc, access.DenyAll{})
+// The sign-in service is what tells roles who made a request.
+var _ access.Identifier = (*auth.Service)(nil)
+
+// core holds the services of vos-core on one store.
+type core struct {
+	members *members.Service
+	audit   *audit.Log
+	roles   *roles.Service
+	auth    *auth.Service
+}
+
+// newCore builds the services on st. The roles catalog holds the core
+// rights only; module manifests come with the supervisor. The first account
+// becomes admin; if that fails, auth takes the account back. setupLog
+// receives the one-time setup code while no account exists.
+func newCore(st *store.Store, cfg config.Config, setupLog *slog.Logger) (*core, error) {
+	membersSvc, err := members.New(st, cfg.MemberRetentionYears)
 	if err != nil {
 		return nil, err
 	}
-	return server.NewHandler(version.Version, server.WithAPI(members.Prefix, api)), nil
+	auditLog, err := audit.New(st, audit.Options{})
+	if err != nil {
+		return nil, err
+	}
+	cat, err := roles.NewCatalog()
+	if err != nil {
+		return nil, err
+	}
+	rolesSvc, err := roles.New(st, auditLog, cat)
+	if err != nil {
+		return nil, err
+	}
+	authSvc, err := auth.New(st, auditLog, auth.Options{
+		PublicURL: cfg.PublicURL,
+		FirstAccountHook: func(ctx context.Context, accountID string) error {
+			return rolesSvc.Assign(ctx, accountID, roles.AdminRole)
+		},
+		Logger: setupLog,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &core{members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc}, nil
 }
 
-type purger interface {
-	PurgeExpired(ctx context.Context) (int, error)
+// newHandler builds the HTTP surface of vos-core. Member and role API ask
+// the roles of the signed-in account.
+func newHandler(c *core) (http.Handler, error) {
+	authz := roles.NewAuthorizer(c.auth, c.roles)
+	membersAPI, err := members.NewHandler(c.members, authz)
+	if err != nil {
+		return nil, err
+	}
+	rolesAPI, err := roles.NewHandler(c.roles, authz)
+	if err != nil {
+		return nil, err
+	}
+	return server.NewHandler(version.Version,
+		server.WithAPI(members.Prefix, membersAPI),
+		server.WithAPI(roles.Prefix, rolesAPI),
+		server.WithAPI(auth.Prefix, auth.NewHandler(c.auth)),
+	), nil
 }
 
-// purgeLoop erases expired members at once and then every interval until
-// ctx ends. A failed run is logged and retried with the next tick.
-func purgeLoop(ctx context.Context, p purger, interval time.Duration) {
+// setupCodeLogger is where the one-time setup code goes. It logs warnings
+// whatever log_level says: without the code nobody can set up the core.
+func setupCodeLogger(w io.Writer) *slog.Logger {
+	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn}))
+}
+
+// purgeJob is one retention task of the daily purge.
+type purgeJob struct {
+	name string
+	run  func(ctx context.Context) error
+}
+
+// purgeJobs lists what the daily purge erases: members past their
+// retention, expired sessions and audit entries past their retention.
+func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log) []purgeJob {
+	return []purgeJob{
+		{"members", func(ctx context.Context) error { _, err := m.PurgeExpired(ctx); return err }},
+		{"sessions", func(ctx context.Context) error { _, err := a.PurgeExpired(ctx); return err }},
+		{"audit log", func(ctx context.Context) error { _, err := l.Purge(ctx); return err }},
+	}
+}
+
+// purgeLoop runs all jobs at once and then every interval until ctx ends.
+// A failed job is logged and retried with the next tick; the others run
+// anyway.
+func purgeLoop(ctx context.Context, interval time.Duration, jobs []purgeJob) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
-		if _, err := p.PurgeExpired(ctx); err != nil && ctx.Err() == nil {
-			slog.ErrorContext(ctx, "members purge failed", "err", err)
+		for _, j := range jobs {
+			if err := j.run(ctx); err != nil && ctx.Err() == nil {
+				slog.ErrorContext(ctx, "purge failed", "job", j.name, "err", err)
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -158,7 +236,7 @@ func logStartup(l *slog.Logger, setLevel func(slog.Level), cfg config.Config) {
 		file = "none"
 	}
 	l.Info("vos-core configuration", "addr", cfg.Addr, "data_dir", cfg.DataDir, "log_level", cfg.LogLevel,
-		"member_retention_years", cfg.MemberRetentionYears, "config_file", file)
+		"member_retention_years", cfg.MemberRetentionYears, "public_url", cfg.PublicURL, "config_file", file)
 }
 
 // printConfigErrors writes one line per problem so operators can fix all of them in one pass.

@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Settings as SettingsIcon, X } from 'lucide-react';
+import { LogOut, Settings as SettingsIcon, X } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { LANGUAGES } from '@/i18n';
+import { errorKind } from '@/lib/auth';
+import { useAuth } from '@/lib/auth-context';
 import { COLOR_SCHEMES } from '@/lib/settings';
 import { useSettings } from '@/lib/settings-context';
 import { navIndicatorClass, navItemClass } from './nav-styles';
@@ -15,7 +17,24 @@ const optionClass =
 export function SettingsMenu() {
   const { t } = useTranslation();
   const { settings, update } = useSettings();
+  const { auth, signOut } = useAuth();
   const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
+  const account = auth.state === 'ready' ? auth.status.account : undefined;
+  const accountTitleId = useId();
+
+  async function leave(everywhere: boolean) {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSignOutError('');
+    try {
+      await signOut(everywhere);
+    } catch (err) {
+      setSignOutError(t(`auth.error.${errorKind(err)}`));
+      setSigningOut(false);
+    }
+  }
   const panelId = useId();
   const titleId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -129,6 +148,26 @@ export function SettingsMenu() {
             </label>
           ))}
         </fieldset>
+
+        <section aria-labelledby={accountTitleId} className="mt-3 flex flex-col gap-2 border-t border-outline-variant pt-3">
+          <h3 id={accountTitleId} className="text-title-small text-on-surface-variant">
+            {t('auth.account.title')}
+          </h3>
+          {account && (
+            <p className="text-body-medium">{t('auth.account.signedInAs', { name: account.displayName })}</p>
+          )}
+          <Button variant="outline" className="justify-start" aria-disabled={signingOut || undefined} onClick={() => void leave(false)}>
+            <LogOut aria-hidden="true" />
+            {t('auth.account.signOut')}
+          </Button>
+          <Button variant="ghost" className="justify-start" aria-disabled={signingOut || undefined} onClick={() => void leave(true)}>
+            {t('auth.account.signOutEverywhere')}
+          </Button>
+          <p className="text-body-small text-on-surface-variant">{t('auth.account.signOutEverywhereHint')}</p>
+          <div aria-live="assertive" className="text-body-medium text-error empty:hidden">
+            {signOutError}
+          </div>
+        </section>
       </div>
     </>
   );

@@ -526,3 +526,92 @@ func TestMemberRetentionYearsRejected(t *testing.T) {
 		})
 	}
 }
+
+func TestParsePublicURL(t *testing.T) {
+	cases := []struct {
+		raw     string
+		want    string
+		wantErr string
+	}{
+		{"http://localhost:8300", "http://localhost:8300", ""},
+		{"http://localhost", "http://localhost", ""},
+		{"http://LOCALHOST:5173/", "http://localhost:5173", ""},
+		{"https://verein.example", "https://verein.example", ""},
+		{"HTTPS://Verein.Example:8443/", "https://verein.example:8443", ""},
+		{"https://verein.example:443", "https://verein.example", ""},
+		{"http://localhost:80", "http://localhost", ""},
+		{"https://xn--mnchen-3ya.example", "https://xn--mnchen-3ya.example", ""},
+		{"http://192.168.1.5:8300", "", "not an IP address"},
+		{"https://192.168.1.5", "", "not an IP address"},
+		{"http://127.0.0.1:8300", "", "not an IP address"},
+		{"https://[::1]:8443", "", "not an IP address"},
+		{"ftp://verein.example", "", "must start with https://"},
+		{"http://verein.example", "", "plain http is only allowed for http://localhost"},
+		{"https://verein.example/vos", "", "without path"},
+		{"https://verein.example/?a=1", "", "without path"},
+		{"https://verein.example/#x", "", "without path"},
+		{"https://user@verein.example", "", "without path"},
+		{"https://verein.example:0", "", "invalid port"},
+		{"https://verein.example:99999", "", "invalid port"},
+		{"https://verein.example:", "", "invalid port"},
+		{"https://-bad-.example", "", "invalid host name"},
+		{"https://verein.example.", "", "invalid host name"},
+		{"https://ver_ein.example", "", "invalid host name"},
+		{"verein.example", "", "not an absolute URL"},
+		{"", "", "not an absolute URL"},
+		{"mailto:x@verein.example", "", "not an absolute URL"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.raw, func(t *testing.T) {
+			u, err := ParsePublicURL(tc.raw)
+			if tc.wantErr != "" {
+				wantErrContaining(t, err, tc.wantErr)
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if u.String() != tc.want {
+				t.Fatalf("got %q, want %q", u, tc.want)
+			}
+		})
+	}
+}
+
+func TestPublicURL(t *testing.T) {
+	if got := Defaults().PublicURL; got != "http://localhost:8300" {
+		t.Fatalf("default public_url = %q", got)
+	}
+	cases := []struct {
+		name    string
+		file    string
+		env     []string
+		want    string
+		wantErr string
+	}{
+		{"default", `{}`, nil, "http://localhost:8300", ""},
+		{"file", `{"public_url": "https://verein.example"}`, nil, "https://verein.example", ""},
+		{"env overrides file", `{"public_url": "https://a.example"}`, []string{"VOS_PUBLIC_URL=https://b.example"}, "https://b.example", ""},
+		{"ip from env", `{}`, []string{"VOS_PUBLIC_URL=http://192.168.1.5:8300"}, "",
+			`public_url: "http://192.168.1.5:8300" must use a host name, not an IP address (WebAuthn does not accept IP addresses) (from VOS_PUBLIC_URL)`},
+		{"ftp from file", `{"public_url": "ftp://verein.example"}`, nil, "",
+			`public_url: "ftp://verein.example" must start with https:// (or http://localhost for development) (from FILE)`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			noDefaultFile(t)
+			path := writeFile(t, tc.file)
+			cfg, err := Load(append([]string{"VOS_CONFIG=" + path}, tc.env...))
+			if tc.wantErr != "" {
+				wantErrContaining(t, err, strings.ReplaceAll(tc.wantErr, "FILE", path))
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if cfg.PublicURL != tc.want || len(cfg.UnknownEnv) > 0 {
+				t.Fatalf("PublicURL = %q (unknown env %q), want %q", cfg.PublicURL, cfg.UnknownEnv, tc.want)
+			}
+		})
+	}
+}

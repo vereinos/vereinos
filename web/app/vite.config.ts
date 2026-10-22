@@ -32,7 +32,9 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   server: {
-    proxy: { '/vos': 'http://127.0.0.1:8300' },
+    // Run the core with VOS_PUBLIC_URL=http://localhost:5173, so WebAuthn
+    // and the origin check accept this dev server.
+    proxy: { '/vos': 'http://127.0.0.1:8300', '/api': 'http://127.0.0.1:8300' },
   },
   build: {
     outDir,

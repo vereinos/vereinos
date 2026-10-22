@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -234,5 +235,51 @@ func TestMigrateConcurrently(t *testing.T) {
 func TestEmbeddedMigrationsAreValid(t *testing.T) {
 	if latestEmbedded(t) < 1 {
 		t.Fatal("expected at least migration 0001")
+	}
+}
+
+// Every embedded migration must also apply to a database that already has
+// the earlier ones, e.g. a core that ran version 0003 and is updated.
+func TestEmbeddedMigrationsUpgradeFromEveryVersion(t *testing.T) {
+	ctx := context.Background()
+	all := embeddedMigrations()
+	entries, err := fs.ReadDir(all, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".sql") {
+			names = append(names, e.Name())
+		}
+	}
+	latest := latestEmbedded(t)
+	for from := 0; from < len(names); from++ {
+		t.Run(fmt.Sprintf("from %04d", from), func(t *testing.T) {
+			db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+			older := fstest.MapFS{}
+			for _, name := range names[:from] {
+				data, err := fs.ReadFile(all, name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				older[name] = file(string(data))
+			}
+			if from > 0 {
+				if err := migrate(ctx, db, older); err != nil {
+					t.Fatalf("migrate to %04d: %v", from, err)
+				}
+			}
+			if err := migrate(ctx, db, all); err != nil {
+				t.Fatalf("migrate from %04d: %v", from, err)
+			}
+			if v, err := schemaVersion(ctx, db); err != nil || v != latest {
+				t.Fatalf("version = %d (%v), want %d", v, err, latest)
+			}
+			var bad int
+			if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_foreign_key_check`).Scan(&bad); err != nil || bad != 0 {
+				t.Fatalf("foreign key violations: %d (%v)", bad, err)
+			}
+		})
 	}
 }
