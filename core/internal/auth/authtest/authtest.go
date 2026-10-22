@@ -60,6 +60,9 @@ type Authenticator struct {
 	Counting bool
 	// BadSignature corrupts the next assertion signatures.
 	BadSignature bool
+	// FixedID, if set, is the credential ID of new credentials, to test a
+	// credential that is registered twice.
+	FixedID []byte
 
 	creds []*Credential
 }
@@ -110,6 +113,9 @@ func (a *Authenticator) Create(options []byte) ([]byte, error) {
 	}
 	cred := &Credential{ID: make([]byte, 32), UserHandle: handle, RPID: o.RP.ID, Key: key}
 	_, _ = rand.Read(cred.ID)
+	if a.FixedID != nil {
+		cred.ID = append([]byte{}, a.FixedID...)
+	}
 
 	point, err := key.PublicKey.Bytes() // 0x04 || X || Y
 	if err != nil {

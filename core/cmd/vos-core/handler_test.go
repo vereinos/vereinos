@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -105,6 +106,9 @@ func TestNewHandlerDeniesRequestsWithoutSession(t *testing.T) {
 	}
 }
 
+// testKey is the core key of test cores.
+var testKey = bytes.Repeat([]byte{0x24}, auth.KeySize)
+
 // newTestCore builds the services of vos-core on st with the default
 // configuration. The setup code goes to setupLog, or nowhere if it is nil.
 func newTestCore(t *testing.T, st *store.Store, setupLog io.Writer) *core {
@@ -112,7 +116,7 @@ func newTestCore(t *testing.T, st *store.Store, setupLog io.Writer) *core {
 	if setupLog == nil {
 		setupLog = io.Discard
 	}
-	c, err := newCore(st, config.Defaults(), slog.New(slog.NewTextHandler(setupLog, nil)))
+	c, err := newCore(st, config.Defaults(), testKey, slog.New(slog.NewTextHandler(setupLog, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +197,7 @@ func TestPurgeJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := auth.New(st, log, auth.Options{PublicURL: config.Defaults().PublicURL, Logger: slog.New(slog.DiscardHandler)})
+	a, err := auth.New(st, log, auth.Options{PublicURL: config.Defaults().PublicURL, Key: testKey, Logger: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,6 +209,8 @@ func TestPurgeJobs(t *testing.T) {
 		`INSERT INTO sessions (id, token_hash, account_id, created_at, last_seen_at, expires_at)
 		 VALUES ('00000000-0000-4000-8000-000000000003', zeroblob(32), '00000000-0000-4000-8000-000000000002',
 		         '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T12:00:00Z')`,
+		`INSERT INTO recovery_tokens (token_hash, account_id, created_at, expires_at)
+		 VALUES (zeroblob(32), '00000000-0000-4000-8000-000000000002', '2026-01-01T00:00:00Z', '2026-01-01T00:30:00Z')`,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -218,10 +224,10 @@ func TestPurgeJobs(t *testing.T) {
 			t.Fatalf("%s: %v", j.name, err)
 		}
 	}
-	if want := "members,sessions,audit log"; strings.Join(names, ",") != want {
+	if want := "members,sessions and recovery tokens,audit log"; strings.Join(names, ",") != want {
 		t.Fatalf("jobs = %v, want %s", names, want)
 	}
-	for _, table := range []string{"members", "sessions"} {
+	for _, table := range []string{"members", "sessions", "recovery_tokens"} {
 		var n int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil || n != 0 {
 			t.Errorf("%s: %d rows left (%v), want 0", table, n, err)
@@ -251,7 +257,7 @@ func TestRun(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		errc := make(chan error, 1)
-		go func() { errc <- run(ctx, cfg) }()
+		go func() { errc <- run(ctx, cfg, testKey) }()
 		deadline := time.Now().Add(10 * time.Second)
 		for {
 			resp, err := http.Get("http://" + cfg.Addr + members.Prefix)
@@ -293,7 +299,7 @@ func TestRun(t *testing.T) {
 		cfg.Addr = "127.0.0.1:0"
 		cfg.DataDir = t.TempDir()
 		cfg.MemberRetentionYears = 11
-		if err := run(context.Background(), cfg); err == nil {
+		if err := run(context.Background(), cfg, testKey); err == nil {
 			t.Fatal("run accepted retention 11")
 		}
 	})
@@ -305,7 +311,7 @@ func TestRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		cfg.DataDir = blocker // a file, not a directory
-		if err := run(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "open database") {
+		if err := run(context.Background(), cfg, testKey); err == nil || !strings.Contains(err.Error(), "open database") {
 			t.Fatalf("run = %v, want open database error", err)
 		}
 	})

@@ -10,9 +10,11 @@ import (
 )
 
 const (
-	ceremonyTTL   = 5 * time.Minute
-	maxCeremonies = 1000
-	ceremonyBytes = 16 // 128 bits
+	ceremonyTTL = 5 * time.Minute
+	// totpCeremonyTTL leaves time to install an authenticator app.
+	totpCeremonyTTL = 10 * time.Minute
+	maxCeremonies   = 1000
+	ceremonyBytes   = 16 // 128 bits
 )
 
 type ceremonyKind int
@@ -20,15 +22,22 @@ type ceremonyKind int
 const (
 	kindSetup ceremonyKind = iota + 1
 	kindLogin
+	kindReauth
+	kindAddPasskey
+	kindTOTP
+	kindRecover
 )
 
 // ceremony is the server state between begin and finish of a WebAuthn
-// registration or sign-in. It holds the challenge and never leaves memory.
+// registration or sign-in, or of a TOTP setup. It holds the challenge (or
+// the new TOTP secret) and never leaves memory.
 type ceremony struct {
 	kind        ceremonyKind
 	session     webauthn.SessionData
-	accountID   string // setup only
-	displayName string // setup only
+	accountID   string   // all but login
+	displayName string   // setup only
+	secret      []byte   // TOTP only
+	tokenHash   [32]byte // recover only
 	expires     time.Time
 }
 
@@ -58,7 +67,11 @@ func (cs *ceremonies) add(c ceremony, now time.Time) (string, error) {
 	var raw [ceremonyBytes]byte
 	_, _ = rand.Read(raw[:]) // never fails; crashes the program if the OS has no randomness
 	id := base64.RawURLEncoding.EncodeToString(raw[:])
-	c.expires = now.Add(ceremonyTTL)
+	ttl := ceremonyTTL
+	if c.kind == kindTOTP {
+		ttl = totpCeremonyTTL
+	}
+	c.expires = now.Add(ttl)
 	cs.m[id] = c
 	return id, nil
 }
@@ -77,4 +90,23 @@ func (cs *ceremonies) take(id string, kind ceremonyKind, now time.Time) (ceremon
 		return ceremony{}, false
 	}
 	return c, true
+}
+
+// get returns the ceremony id without using it up, for a TOTP setup that
+// may be retried after a mistyped code.
+func (cs *ceremonies) get(id string, kind ceremonyKind, now time.Time) (ceremony, bool) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	c, ok := cs.m[id]
+	if !ok || c.kind != kind || !now.Before(c.expires) {
+		return ceremony{}, false
+	}
+	return c, true
+}
+
+// remove deletes the ceremony id.
+func (cs *ceremonies) remove(id string) {
+	cs.mu.Lock()
+	delete(cs.m, id)
+	cs.mu.Unlock()
 }

@@ -283,3 +283,64 @@ func TestEmbeddedMigrationsUpgradeFromEveryVersion(t *testing.T) {
 		})
 	}
 }
+
+// Migration 0006 on a core that ran 0005 with an account: existing
+// passkeys get an empty name, existing sessions count as confirmed at
+// sign-in.
+func TestMigration0006KeepsAccounts(t *testing.T) {
+	ctx := context.Background()
+	all := embeddedMigrations()
+	upTo5 := fstest.MapFS{}
+	entries, err := fs.ReadDir(all, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Name() < "0006" {
+			data, err := fs.ReadFile(all, e.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			upTo5[e.Name()] = file(string(data))
+		}
+	}
+	db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+	if err := migrate(ctx, db, upTo5); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := schemaVersion(ctx, db); v != 5 {
+		t.Fatalf("version = %d, want 5", v)
+	}
+	const acc = "00000000-0000-4000-8000-000000000001"
+	for _, q := range []string{
+		`INSERT INTO accounts (id, display_name, created_at) VALUES ('` + acc + `', 'Erika', '2026-10-01T08:00:00Z')`,
+		`INSERT INTO passkeys (credential_id, account_id, public_key, sign_count, transports, backup_eligible, created_at)
+		 VALUES (x'0102', '` + acc + `', x'03', 0, '["internal"]', 1, '2026-10-01T08:00:00Z')`,
+		`INSERT INTO sessions (id, token_hash, account_id, created_at, last_seen_at, expires_at)
+		 VALUES ('00000000-0000-4000-8000-000000000002', zeroblob(32), '` + acc + `', '2026-10-01T08:00:00Z', '2026-10-01T09:00:00Z', '2026-10-01T20:00:00Z')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrate(ctx, db, all); err != nil {
+		t.Fatalf("migrate from 0005 with data: %v", err)
+	}
+	var name, verified string
+	if err := db.QueryRow(`SELECT name FROM passkeys`).Scan(&name); err != nil || name != "" {
+		t.Fatalf("passkey name = %q (%v), want empty", name, err)
+	}
+	if err := db.QueryRow(`SELECT verified_at FROM sessions`).Scan(&verified); err != nil || verified != "2026-10-01T08:00:00Z" {
+		t.Fatalf("session verified_at = %q (%v), want created_at", verified, err)
+	}
+	for _, q := range []string{
+		`INSERT INTO passkeys (credential_id, account_id, public_key, sign_count, backup_eligible, created_at, name)
+		 VALUES (x'09', '` + acc + `', x'03', 0, 0, '2026-10-01T08:00:00Z', '` + strings.Repeat("x", 65) + `')`,
+		`INSERT INTO recovery_tokens (token_hash, account_id, created_at, expires_at) VALUES (x'01', '` + acc + `', 'x', 'y')`,
+		`INSERT INTO totp (account_id, secret_enc, last_step, created_at) VALUES ('` + acc + `', x'00', 0, 'x')`,
+	} {
+		if _, err := db.Exec(q); err == nil {
+			t.Errorf("CHECK did not refuse: %s", q)
+		}
+	}
+}

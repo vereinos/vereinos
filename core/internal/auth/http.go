@@ -29,7 +29,7 @@ type handler struct {
 
 // NewHandler serves the sign-in API under Prefix. Before routing it
 // rate-limits POST requests, rejects unsafe methods from a foreign origin
-// (403) and POST requests without a JSON content type (415).
+// (403) and POST and PATCH requests without a JSON content type (415).
 func NewHandler(s *Service) http.Handler {
 	h := &handler{s: s, limiter: newRateLimiter(s.now), mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET "+Prefix+"/status", h.status)
@@ -41,6 +41,19 @@ func NewHandler(s *Service) http.Handler {
 	h.mux.HandleFunc("POST "+Prefix+"/logout-all", h.logoutAll)
 	h.mux.HandleFunc("GET "+Prefix+"/sessions", h.sessions)
 	h.mux.HandleFunc("DELETE "+Prefix+"/sessions/{id}", h.revoke)
+	h.mux.HandleFunc("GET "+Prefix+"/passkeys", h.passkeys)
+	h.mux.HandleFunc("POST "+Prefix+"/passkeys/begin", h.passkeyBegin)
+	h.mux.HandleFunc("POST "+Prefix+"/passkeys/finish", h.passkeyFinish)
+	h.mux.HandleFunc("PATCH "+Prefix+"/passkeys/{id}", h.passkeyRename)
+	h.mux.HandleFunc("DELETE "+Prefix+"/passkeys/{id}", h.passkeyRemove)
+	h.mux.HandleFunc("POST "+Prefix+"/totp/begin", h.totpBegin)
+	h.mux.HandleFunc("POST "+Prefix+"/totp/finish", h.totpFinish)
+	h.mux.HandleFunc("DELETE "+Prefix+"/totp", h.totpRemove)
+	h.mux.HandleFunc("POST "+Prefix+"/reauth/begin", h.reauthBegin)
+	h.mux.HandleFunc("POST "+Prefix+"/reauth/finish", h.reauthFinish)
+	h.mux.HandleFunc("POST "+Prefix+"/reauth/totp", h.reauthTOTP)
+	h.mux.HandleFunc("POST "+Prefix+"/recover/begin", h.recoverBegin)
+	h.mux.HandleFunc("POST "+Prefix+"/recover/finish", h.recoverFinish)
 	// Everything else answers in JSON as well.
 	h.mux.HandleFunc(Prefix+"/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", nil)
@@ -61,7 +74,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden_origin", nil)
 		return
 	}
-	if r.Method == http.MethodPost {
+	if r.Method == http.MethodPost || r.Method == http.MethodPatch {
 		// Also keeps HTML forms from other sites out (CSRF): they cannot
 		// send JSON, and a cross-site fetch with JSON needs a preflight,
 		// which gets no CORS headers here.
@@ -74,8 +87,14 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 type accountJSON struct {
-	ID          string `json:"id"`
-	DisplayName string `json:"display_name"`
+	ID          string       `json:"id"`
+	DisplayName string       `json:"display_name"`
+	Factors     *factorsJSON `json:"factors,omitempty"`
+}
+
+type factorsJSON struct {
+	Passkeys int  `json:"passkeys"`
+	TOTP     bool `json:"totp"`
 }
 
 type statusJSON struct {
@@ -104,8 +123,13 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 			h.internal(w, r, err)
 			return
 		}
+		f, err := h.s.Factors(r.Context(), sess.AccountID)
+		if err != nil {
+			h.internal(w, r, err)
+			return
+		}
 		out.Authenticated = true
-		out.Account = &accountJSON{ID: acc.ID, DisplayName: acc.DisplayName}
+		out.Account = &accountJSON{ID: acc.ID, DisplayName: acc.DisplayName, Factors: &factorsJSON{Passkeys: f.Passkeys, TOTP: f.TOTP}}
 		out.ExpiresAt = formatTime(sess.ExpiresAt)
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -303,6 +327,29 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrBusy):
 		w.Header().Set("Retry-After", strconv.Itoa(int(ceremonyTTL/time.Second)))
 		writeError(w, http.StatusServiceUnavailable, "busy", nil)
+	case errors.Is(err, ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", nil)
+	case errors.Is(err, ErrReauthRequired):
+		writeError(w, http.StatusForbidden, "reauth_required", nil)
+	case errors.Is(err, ErrLastPasskey):
+		writeError(w, http.StatusConflict, "last_passkey", nil)
+	case errors.Is(err, ErrTooManyPasskeys):
+		writeError(w, http.StatusConflict, "too_many_passkeys", nil)
+	case errors.Is(err, ErrPasskeyExists):
+		writeError(w, http.StatusConflict, "passkey_exists", nil)
+	case errors.Is(err, ErrTOTPExists):
+		writeError(w, http.StatusConflict, "totp_exists", nil)
+	case errors.Is(err, ErrNoTOTP):
+		writeError(w, http.StatusConflict, "no_totp", nil)
+	case errors.Is(err, ErrTOTPInvalid):
+		writeError(w, http.StatusUnauthorized, "totp_invalid", nil)
+	case errors.Is(err, ErrTOTPReplay):
+		writeError(w, http.StatusUnauthorized, "totp_replay", nil)
+	case errors.Is(err, ErrTOTPLocked):
+		w.Header().Set("Retry-After", strconv.Itoa(int(totpLockDuration/time.Second)))
+		writeError(w, http.StatusTooManyRequests, "totp_locked", nil)
+	case errors.Is(err, ErrInvalidToken):
+		writeError(w, http.StatusUnauthorized, "invalid_token", nil)
 	default:
 		h.internal(w, r, err)
 	}
