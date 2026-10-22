@@ -44,6 +44,7 @@ Wenn zwei Ziele kollidieren, gewinnt das weiter oben stehende.
 
 - **vos-supervisor** – kleines Go-Binary als systemd-Dienst. Nur er spricht mit Docker. Er installiert, startet, aktualisiert und entfernt Module, macht Backups und führt den Transport Test → Produktion samt Rollback aus. Kein Modul kann ihn erreichen.
 - **vos-core** – Go-Binary mit eingebetteter Oberfläche. Enthält nur, was jeder Verein braucht (Abschnitt 3).
+- **Datenhaltung** – Kerndaten in **SQLite** (eine Datei unter `/var/lib/vereinos`, kein eigener Dienst; Treiber `modernc.org/sqlite` ohne cgo). Der Kern läuft so auch, wenn PostgreSQL hängt oder aktualisiert wird. Moduldaten in **PostgreSQL** (eine Instanz, je Modul eigene Datenbank und Rolle). Migrationen laufen nur vorwärts; der Rückweg ist das Backup vor jedem Transport.
 - **Module** – eigene Container mit eigener Datenbank. Sprache frei (Imkerei: TypeScript), weil der Vertrag sprachneutral ist (Abschnitt 4).
 
 ## 3. Kern – nur das Notwendige
