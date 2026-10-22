@@ -27,19 +27,7 @@ func main() {
 		printConfigErrors(os.Stderr, err)
 		os.Exit(exitConfig)
 	}
-	slog.SetLogLoggerLevel(cfg.SlogLevel())
-	file := cfg.File
-	if file == "" {
-		file = "none"
-	}
-	slog.Info("vos-core configuration", "addr", cfg.Addr, "data_dir", cfg.DataDir, "log_level", cfg.LogLevel, "config_file", file)
-	if !cfg.LoopbackOnly() {
-		slog.Warn("vos-core is reachable from the network; securing it (TLS via reverse proxy, firewall, access restrictions) is the administrator's responsibility", "addr", cfg.Addr)
-	}
-	if len(cfg.UnknownEnv) > 0 {
-		// Names only: values could be anything and must not end up in logs.
-		slog.Warn("unknown VOS_ environment variables, not used by vos-core", "names", cfg.UnknownEnv)
-	}
+	logStartup(slog.Default(), func(l slog.Level) { slog.SetLogLoggerLevel(l) }, cfg)
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
@@ -65,6 +53,26 @@ func main() {
 		slog.Error("vos-core stopped", "err", err)
 		os.Exit(1)
 	}
+}
+
+// logStartup writes the startup lines to l. The warnings come before setLevel
+// applies the configured log_level, so they appear even with log_level=error:
+// a core reachable from the network or a mistyped VOS_ variable must never go
+// unnoticed. The configuration summary follows the configured level.
+func logStartup(l *slog.Logger, setLevel func(slog.Level), cfg config.Config) {
+	if !cfg.LoopbackOnly() {
+		l.Warn("vos-core is reachable from the network; securing it (TLS via reverse proxy, firewall, access restrictions) is the administrator's responsibility", "addr", cfg.Addr)
+	}
+	if len(cfg.UnknownEnv) > 0 {
+		// Names only: values could be anything and must not end up in logs.
+		l.Warn("unknown VOS_ environment variables, not used by vos-core", "names", cfg.UnknownEnv)
+	}
+	setLevel(cfg.SlogLevel())
+	file := cfg.File
+	if file == "" {
+		file = "none"
+	}
+	l.Info("vos-core configuration", "addr", cfg.Addr, "data_dir", cfg.DataDir, "log_level", cfg.LogLevel, "config_file", file)
 }
 
 // printConfigErrors writes one line per problem so operators can fix all of them in one pass.
