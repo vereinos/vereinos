@@ -16,7 +16,7 @@ Offene Feature-Ideen, oben = als Nächstes. `/factory next` nimmt die erste Zeil
 - [x] Kern: Konfiguration absichern – Besitzer der Konfigurationsdatei prüfen, Hinweise zu externer Erreichbarkeit (Absicherung durch den Admin) (job kern-konfiguration-absichern-6b94)
 - [x] Kern: SQLite-Speicher für Kerndaten mit vorwärts laufenden Migrationen und Test-Helfer (Entscheidung SQLite vs. PostgreSQL für den Kern in der Spec begründen) (job kern-speicher-791a) (#2)
 - [x] Kern: Mitglieder anlegen, ändern, auflisten, austreten lassen (API + Tests), nur Pflichtfelder plus Löschfrist nach Austritt (job kern-mitglieder-4769) (#3)
-- [~] Kern: Rollen und Rechte – Rollen mit Rechten, Rechte der Module aus den Manifesten, Prüfung je API-Aufruf (job kern-rollen-0560) (#4)
+- [x] Kern: Rollen und Rechte – Rollen mit Rechten, Rechte der Module aus den Manifesten, Prüfung je API-Aufruf (job kern-rollen-0560) (#4)
 - [~] Kern: Anmeldung mit Passkeys und TOTP für Admins, Sitzungen mit Ablauf und Widerruf (job kern-anmeldung-2a0b) (#5)
 - [ ] **Pflicht vor erstem Release:** Kern: TOTP als zweiter Faktor und Rückfall, Wiederherstellung ohne Passkey (`vos-core recover` mit lokalem Zugriff), weitere Passkeys je Konto verwalten (#36)
 - [ ] Kern: Pflicht zum zweiten Faktor – Hinweis im Onboarding (mit „Später“), höchstens 10 Anmeldungen ohne Passkey/TOTP, danach erzwungene Einrichtung; Admins sofort; gilt auch für externe Anbieter (siehe docs/architektur.md Abschnitt 3) (#37)
