@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Navigation } from './navigation';
@@ -6,7 +6,8 @@ import { Navigation } from './navigation';
 export function AppShell() {
   const { t } = useTranslation();
 
-  useEffect(() => {
+  // Layout effect: runs before the page's own effects, which may set a more precise title.
+  useLayoutEffect(() => {
     document.title = t('app.name');
   }, [t]);
 
