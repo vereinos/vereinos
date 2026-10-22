@@ -113,7 +113,7 @@ function showMsg(text) {
 
 async function load() {
   if (location.protocol === "file:") {
-    showMsg("Bitte über einen lokalen Server öffnen: python3 -m http.server 8765 --bind 127.0.0.1 im Repo, dann http://127.0.0.1:8765/factory/dashboard.html");
+    showMsg("Bitte über einen lokalen Server öffnen: go run ./factory/serve im Repo, dann http://127.0.0.1:8765/dashboard.html");
     render();
     return;
   }

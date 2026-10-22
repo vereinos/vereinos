@@ -21,7 +21,7 @@ In Claude Code im Repo:
 /factory status                             Übersicht
 ```
 
-Dashboard: `python3 -m http.server 8765 --bind 127.0.0.1` im Repo-Wurzelverzeichnis, dann <http://127.0.0.1:8765/factory/dashboard.html>.
+Dashboard: `go run ./factory/serve` im Repo-Wurzelverzeichnis (Linux, macOS, Windows; braucht lokales Go), dann <http://127.0.0.1:8765/dashboard.html>.
 
 ## Dateien
 

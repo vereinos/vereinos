@@ -4,10 +4,18 @@
 set -eu
 tool="$1"; shift
 if command -v "$tool" >/dev/null 2>&1; then exec "$tool" "$@"; fi
+if command -v "$tool.exe" >/dev/null 2>&1; then exec "$tool.exe" "$@"; fi
 
-root=$(cd "$(dirname "$0")/.." && pwd)
-mkdir -p "$root/.cache/go"
-exec docker run --rm -u "$(id -u):$(id -g)" \
+# Git Bash on Windows: keep /src paths as they are and hand Docker a Windows path.
+export MSYS_NO_PATHCONV=1
+root=$(cd "$(dirname "$0")/.." && { pwd -W 2>/dev/null || pwd; })
+mkdir -p "$(dirname "$0")/../.cache/go"
+user=""
+case "$(uname -s)" in
+  Linux*|Darwin*) user="-u $(id -u):$(id -g)" ;;
+esac
+# shellcheck disable=SC2086
+exec docker run --rm $user \
   -v "$root":/src -w /src \
   -v "$root/.cache/go":/cache \
   -e GOCACHE=/cache/build -e GOMODCACHE=/cache/mod -e GOFLAGS=-buildvcs=false -e HOME=/tmp \

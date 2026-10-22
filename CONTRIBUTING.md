@@ -10,6 +10,40 @@ Eine von drei Möglichkeiten, alle gleichwertig:
 
 `./scripts/check` muss vor jedem Commit grün sein.
 
+### Windows 11
+
+Claude Code nutzt unter Windows die Git Bash; die Skripte unter `scripts/` laufen dort unverändert.
+
+1. In PowerShell installieren:
+   ```powershell
+   winget install --id Git.Git -e
+   winget install --id GoLang.Go -e
+   ```
+   Danach PowerShell neu öffnen. Optional für die Oberfläche später: `winget install --id OpenJS.NodeJS.LTS -e`.
+2. Git einrichten (einmalig, in Git Bash):
+   ```sh
+   git config --global user.name "<name>"
+   git config --global user.email "<name>@noreply.codeberg.org"
+   git config --global core.longpaths true
+   ```
+3. SSH-Schlüssel für diesen Rechner anlegen und den Inhalt von `~/.ssh/id_ed25519.pub` auf Codeberg unter *Einstellungen → SSH-/GPG-Schlüssel* eintragen:
+   ```sh
+   ssh-keygen -t ed25519 -C "windows-pc"
+   ssh -T git@codeberg.org
+   ```
+4. Klonen – **nicht** in einen OneDrive-Ordner (Dateisperren, lange Pfade bei Worktrees):
+   ```sh
+   mkdir -p ~/code && cd ~/code && git clone git@codeberg.org:oerm/vereinos.git && cd vereinos
+   ./scripts/check
+   ```
+5. In der Claude-App (Code) den Ordner `C:\Users\<name>\code\vereinos` öffnen.
+6. Codeberg-Token (optional, für Issues/Wiki per API): Datei `%USERPROFILE%\.config\codeberg-token` anlegen, Token hineinkopieren, dann in PowerShell als Benutzervariable setzen und Claude neu starten:
+   ```powershell
+   [Environment]::SetEnvironmentVariable("CODEBERG_TOKEN", (Get-Content "$env:USERPROFILE\.config\codeberg-token" -Raw).Trim(), "User")
+   ```
+
+Alternative: WSL 2 mit Ubuntu – dann gilt alles wie unter Linux.
+
 ## Claude Code im Team
 
 Claude Code ist das Werkzeug, mit dem VereinOS gebaut wird. Damit alle mit derselben Grundlage arbeiten – egal auf welchem Rechner oder mit welchem Konto:

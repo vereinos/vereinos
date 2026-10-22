@@ -3,6 +3,13 @@
 Offene Feature-Ideen, oben = als Nächstes. `/factory next` nimmt die erste Zeile `- [ ]`.
 `[~]` = in Arbeit, `[x]` = gemergt. Eine Zeile = ein kleiner, vollständiger Job.
 
+## Einrichtung (von Hand, nicht über die Fabrik)
+
+- Codeberg-Token anlegen (repository + issue, Lesen/Schreiben) und als `CODEBERG_TOKEN` bereitstellen
+- Codeberg: Labels (`kern`, `modul:imkerei`, `sicherheit`, `dsgvo`, `ux`, `needs-human`, `factory`), Meilensteine (Kern 1–3, Modul Imkerei), ein Issue je Backlog-Eintrag
+- Codeberg-Wiki: erste Seite im Browser anlegen, danach `docs/wiki/` spiegeln
+- CI auf Codeberg (Forgejo Actions oder Woodpecker) mit `./scripts/check`
+
 ## Kern 1 – Grundlagen
 
 - [ ] Kern: Konfiguration aus Datei und Umgebung (`/etc/vereinos/core.json`, `VOS_*`), mit Prüfung und klarer Fehlermeldung beim Start

@@ -92,4 +92,4 @@ Nur für Jobs in `needs-human`. Frage nicht nach – der Aufruf **ist** die Frei
 
 ## Am Ende jedes Aufrufs
 
-Gib eine kurze Tabelle aus: Job, Status, Runden, Urteil der Reviews, Entscheidung, nächster Schritt für den Menschen (z. B. „prüfen in `.worktrees/<id>`, dann `/factory approve <id>`“ oder „`git push`“). Dashboard: `python3 -m http.server 8765 --bind 127.0.0.1` im Repo-Wurzelverzeichnis, dann <http://127.0.0.1:8765/factory/dashboard.html>.
+Gib eine kurze Tabelle aus: Job, Status, Runden, Urteil der Reviews, Entscheidung, nächster Schritt für den Menschen (z. B. „prüfen in `.worktrees/<id>`, dann `/factory approve <id>`“ oder „`git push`“). Dashboard: `go run ./factory/serve` im Repo-Wurzelverzeichnis (braucht lokales Go), dann <http://127.0.0.1:8765/dashboard.html>.

@@ -1,0 +1,6 @@
+# LF everywhere: shell scripts break with CRLF and gofmt flags CRLF files (Windows checkouts).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
