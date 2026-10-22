@@ -9,6 +9,9 @@
 | `addr`            | `VOS_ADDR`      | `127.0.0.1:8300`    | `host:port`, Port 1–65535; Host darf leer sein (`:8300` = alle Schnittstellen) |
 | `data_dir`        | `VOS_DATA_DIR`  | `/var/lib/vereinos` | nicht leer (Existenz und Rechte werden hier nicht geprüft)     |
 | `log_level`       | `VOS_LOG_LEVEL` | `info`              | `debug`, `info`, `warn` oder `error`                           |
+| `member_retention_years` | `VOS_MEMBER_RETENTION_YEARS` | `3` | ganze Zahl von 0 bis 10 |
+
+`member_retention_years` ist die Löschfrist für ausgetretene Mitglieder: so viele volle Kalenderjahre nach dem Jahr des Austritts bleiben die Daten erhalten, danach löscht der Kern sie selbst. Begründung des Standards und Beispiele: [Mitglieder](mitglieder.md#löschfrist). Der Kern liest die Frist nur beim Start. Eine geänderte Frist gilt deshalb erst nach einem Neustart von `vos-core`; eine kürzere Frist wirkt dann gleich beim Löschlauf direkt nach dem Start, auch für früher Ausgetretene. Ohne Neustart rechnen die Läufe alle 24 Stunden weiter mit der alten Frist.
 
 Der Standard für `addr` lauscht nur lokal. Wer den Kern im Netz erreichbar machen will, muss das ausdrücklich einstellen (siehe [Erreichbarkeit im Netz](#erreichbarkeit-im-netz)).
 
@@ -50,7 +53,8 @@ Beispiel `/etc/vereinos/core.json`:
 {
   "addr": "127.0.0.1:8300",
   "data_dir": "/var/lib/vereinos",
-  "log_level": "info"
+  "log_level": "info",
+  "member_retention_years": 3
 }
 ```
 
@@ -68,7 +72,7 @@ WARN unknown VOS_ environment variables, not used by vos-core names=[VOS_ADRR]
 
 Der Kern lauscht dann weiter auf dem bisherigen `addr` – gemeint war hier `VOS_ADDR`.
 
-Beim Start protokolliert der Kern `addr`, `data_dir`, `log_level` und die genutzte Konfigurationsdatei (`none`, wenn keine gelesen wurde). Diese Zeile richtet sich nach `log_level` und fehlt bei `warn` oder `error`; die Start-Warnungen oben erscheinen dagegen immer.
+Beim Start protokolliert der Kern `addr`, `data_dir`, `log_level`, `member_retention_years` und die genutzte Konfigurationsdatei (`none`, wenn keine gelesen wurde). Diese Zeile richtet sich nach `log_level` und fehlt bei `warn` oder `error`; die Start-Warnungen oben erscheinen dagegen immer.
 
 ## Fehlermeldungen und Exit-Codes
 
@@ -84,7 +88,7 @@ vos-core: invalid configuration:
 | Exit-Code | Bedeutung                                                    |
 |-----------|--------------------------------------------------------------|
 | 0         | regulär beendet (z. B. nach SIGTERM)                         |
-| 1         | Laufzeitfehler, z. B. Adresse bereits belegt                 |
+| 1         | Laufzeitfehler, z. B. Adresse bereits belegt oder Datenbank `<data_dir>/core.db` nicht zu öffnen |
 | 2         | ungültige Konfiguration, Server wurde nicht gestartet        |
 
 Exit-Code 2 heißt: Konfiguration korrigieren, ein Neustart ist zwecklos. Dienst-Manager sollten den Dienst dann nicht ständig neu starten (bei systemd z. B. `RestartPreventExitStatus=2`).

@@ -449,3 +449,80 @@ func TestSlogLevel(t *testing.T) {
 		}
 	}
 }
+
+func TestMemberRetentionYears(t *testing.T) {
+	if got := Defaults().MemberRetentionYears; got != 3 {
+		t.Fatalf("default member_retention_years = %d, want 3", got)
+	}
+	cases := []struct {
+		name string
+		file string
+		env  []string
+		want int
+	}{
+		{"default", `{}`, nil, 3},
+		{"file", `{"member_retention_years": 10}`, nil, 10},
+		{"file zero", `{"member_retention_years": 0}`, nil, 0},
+		{"env overrides file", `{"member_retention_years": 10}`, []string{"VOS_MEMBER_RETENTION_YEARS=5"}, 5},
+		{"env zero", `{}`, []string{"VOS_MEMBER_RETENTION_YEARS=0"}, 0},
+		{"null in file counts as unset", `{"member_retention_years": null}`, nil, 3},
+		{"empty env counts as unset", `{"member_retention_years": 7}`, []string{"VOS_MEMBER_RETENTION_YEARS="}, 7},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			noDefaultFile(t)
+			path := writeFile(t, tc.file)
+			cfg, err := Load(append([]string{"VOS_CONFIG=" + path}, tc.env...))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if cfg.MemberRetentionYears != tc.want {
+				t.Fatalf("MemberRetentionYears = %d, want %d", cfg.MemberRetentionYears, tc.want)
+			}
+			if len(cfg.UnknownEnv) > 0 {
+				t.Fatalf("UnknownEnv = %q, want none", cfg.UnknownEnv)
+			}
+		})
+	}
+}
+
+func TestMemberRetentionYearsRejected(t *testing.T) {
+	cases := []struct {
+		name  string
+		file  string
+		env   []string
+		wants []string
+	}{
+		{"file -1", `{"member_retention_years": -1}`, nil,
+			[]string{`member_retention_years: "-1" is not a whole number from 0 to 10 (from FILE)`}},
+		{"file 11", `{"member_retention_years": 11}`, nil,
+			[]string{`member_retention_years: "11" is not a whole number from 0 to 10 (from FILE)`}},
+		{"file text", `{"member_retention_years": "drei"}`, nil,
+			[]string{"config file FILE: line 1, column", "member_retention_years: expected a whole number, got string"}},
+		{"file fraction", `{"member_retention_years": 3.5}`, nil,
+			[]string{"config file FILE:", "member_retention_years: expected a whole number"}},
+		{"env -1", `{}`, []string{"VOS_MEMBER_RETENTION_YEARS=-1"},
+			[]string{`member_retention_years: "-1" is not a whole number from 0 to 10 (from VOS_MEMBER_RETENTION_YEARS)`}},
+		{"env 11", `{}`, []string{"VOS_MEMBER_RETENTION_YEARS=11"},
+			[]string{`member_retention_years: "11" is not a whole number from 0 to 10 (from VOS_MEMBER_RETENTION_YEARS)`}},
+		{"env text", `{}`, []string{"VOS_MEMBER_RETENTION_YEARS=drei"},
+			[]string{`member_retention_years: "drei" is not a whole number from 0 to 10 (from VOS_MEMBER_RETENTION_YEARS)`}},
+		{"env text with valid file value", `{"member_retention_years": 5}`, []string{"VOS_MEMBER_RETENTION_YEARS=drei"},
+			[]string{`"drei" is not a whole number from 0 to 10 (from VOS_MEMBER_RETENTION_YEARS)`}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			noDefaultFile(t)
+			path := writeFile(t, tc.file)
+			cfg, err := Load(append([]string{"VOS_CONFIG=" + path}, tc.env...))
+			wants := make([]string, len(tc.wants))
+			for i, w := range tc.wants {
+				wants[i] = strings.ReplaceAll(w, "FILE", path)
+			}
+			wantErrContaining(t, err, wants...)
+			if !reflect.DeepEqual(cfg, Config{}) {
+				t.Errorf("want zero Config on error, got %+v", cfg)
+			}
+		})
+	}
+}
