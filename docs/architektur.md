@@ -53,7 +53,7 @@ Wenn zwei Ziele kollidieren, gewinnt das weiter oben stehende.
 | --- | --- |
 | Verwaltungsoberfläche | grafisch im Browser **und** gleichwertig per CLI (`vos …`); beide nutzen dieselbe API |
 | Mitglieder | Stammdaten, Status, Eintritt/Austritt, Gruppen; Felder erweiterbar durch Module (nur über Verträge) |
-| Zugang, Rollen, Rechte | OIDC-Provider für alle Module, Passkeys + TOTP, Rollen und Rechte **auch für Module** (Module melden ihre Rechte im Manifest an, vergeben werden sie im Kern) |
+| Zugang, Rollen, Rechte | OIDC-Provider für alle Module, Passkeys + TOTP mit Pflicht zum zweiten Faktor (siehe unten), optional Anmeldung über externe Anbieter, Rollen und Rechte **auch für Module** (Module melden ihre Rechte im Manifest an, vergeben werden sie im Kern) |
 | Module | installieren, aktivieren, deaktivieren, entfernen (mit/ohne Daten), Zustand und Ressourcen sehen. **Keine Modul-Verwaltung im Kern** – jedes Modul bringt seine eigene Oberfläche mit |
 | Updates/Upgrades | Kern und Module, signierte Images, vorher Backup, automatischer Rückfall bei Fehlstart |
 | Test → Produktion | Transport eines „Stands“ (Versionen + Konfiguration) mit Freigabe und Rollback (Abschnitt 8) |
@@ -62,6 +62,15 @@ Wenn zwei Ziele kollidieren, gewinnt das weiter oben stehende.
 | Import/Export | KI-geführter Assistent für alle Daten (Abschnitt 6) |
 | KI-Gateway + MCP | eine Stelle für alle KI-Aufrufe; MCP-Server, in den Module ihre Werkzeuge einhängen |
 | Prüfprotokoll | wer hat wann was geändert (Admin-Aktionen, Rechte, Exporte, Terminal) |
+
+**Zweiter Faktor ist Pflicht** (Entscheidung oerm, 2026-10-22):
+
+- Jedes Konto braucht einen **Passkey oder TOTP**. TOTP funktioniert mit jeder Authenticator-App (Google/Microsoft Authenticator, Aegis, 2FAS …).
+- Beim **Onboarding** weist ein Assistent darauf hin und führt durch die Einrichtung; „Später“ ist erlaubt.
+- Ohne zweiten Faktor sind **höchstens 10 Anmeldungen** möglich. Danach wird die Einrichtung erzwungen, bevor es weitergeht. Ab der 6. Anmeldung zeigt die Oberfläche, wie viele noch bleiben.
+- Das gilt **auch bei Anmeldung über externe Anbieter** (Google, Microsoft, Apple per OIDC): Sie ersetzen den eigenen zweiten Faktor in VereinOS nicht.
+- Admins brauchen den zweiten Faktor sofort, ohne Schonfrist.
+- Externe Anbieter sind optional und standardmäßig aus; der Admin schaltet sie je Verein frei (Datenübermittlung an den Anbieter, ggf. Drittland – Hinweis in der Datenschutzerklärung).
 
 ## 4. Modul-Vertrag
 
