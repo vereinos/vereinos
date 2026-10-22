@@ -1,0 +1,344 @@
+package roles
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+)
+
+type apiTest struct {
+	*fixture
+	h http.Handler
+}
+
+// newAPI serves the role API with the real authorizer. Principals: "root"
+// (admin), "kw" (kassenwart, see setup) and "reader" (only core.roles.read).
+func newAPI(t *testing.T) *apiTest {
+	t.Helper()
+	f := newFixture(t)
+	f.setup()
+	f.create("rollenleser", access.RolesRead)
+	f.must(f.svc.AssignAs(f.ctx, root, "reader", "rollenleser"))
+	h, err := NewHandler(f.svc, NewAuthorizer(fakeIdentifier{}, f.svc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &apiTest{fixture: f, h: h}
+}
+
+func (a *apiTest) do(principal, method, path, body string) *httptest.ResponseRecorder {
+	a.t.Helper()
+	return serve(a.h, principal, method, path, body)
+}
+
+func serve(h http.Handler, principal, method, path, body string) *httptest.ResponseRecorder {
+	var r io.Reader
+	if body != "" {
+		r = strings.NewReader(body)
+	}
+	req := httptest.NewRequest(method, path, r)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if principal != "" {
+		req.Header.Set("X-Test-Principal", principal)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func decodeBody[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
+	t.Helper()
+	var v T
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
+		t.Fatalf("decode %q: %v", rec.Body.String(), err)
+	}
+	return v
+}
+
+type errBody struct {
+	Error  string            `json:"error"`
+	Fields map[string]string `json:"fields"`
+}
+
+func (a *apiTest) wantError(rec *httptest.ResponseRecorder, status int, code string, fields map[string]string) {
+	a.t.Helper()
+	if rec.Code != status {
+		a.t.Fatalf("status = %d, want %d (body %s)", rec.Code, status, rec.Body)
+	}
+	got := decodeBody[errBody](a.t, rec)
+	if got.Error != code || !reflect.DeepEqual(got.Fields, fields) {
+		a.t.Fatalf("body = %+v, want error %q fields %v", got, code, fields)
+	}
+}
+
+var routes = []struct{ method, path, body string }{
+	{"GET", Prefix, ""},
+	{"GET", Prefix + "?principal=kw", ""},
+	{"GET", Prefix + "/rights", ""},
+	{"GET", Prefix + "/lesen", ""},
+	{"GET", Prefix + "/lesen/principals", ""},
+	{"POST", Prefix, `{"id":"neu","name":"Neu","rights":[]}`},
+	{"PATCH", Prefix + "/lesen", `{"name":"Leser"}`},
+	{"DELETE", Prefix + "/lesen", ""},
+	{"PUT", Prefix + "/lesen/rights", `{"rights":[]}`},
+	{"PUT", Prefix + "/lesen/principals/p1", ""},
+	{"DELETE", Prefix + "/lesen/principals/p1", ""},
+}
+
+func TestNewHandlerChecksArguments(t *testing.T) {
+	f := newFixture(t)
+	if h, err := NewHandler(f.svc, nil); err == nil || h != nil {
+		t.Fatalf("NewHandler(svc, nil) = %v, %v; want error", h, err)
+	}
+	if h, err := NewHandler(nil, access.DenyAll{}); err == nil || h != nil {
+		t.Fatalf("NewHandler(nil, DenyAll) = %v, %v; want error", h, err)
+	}
+}
+
+func TestAPIAuthorization(t *testing.T) {
+	a := newAPI(t)
+	before := len(a.entries())
+	for _, rt := range routes {
+		t.Run("unauthenticated "+rt.method+" "+rt.path, func(t *testing.T) {
+			rec := a.do("", rt.method, rt.path, rt.body)
+			a.wantError(rec, http.StatusUnauthorized, "unauthenticated", nil)
+			if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+				t.Errorf("Cache-Control = %q", cc)
+			}
+		})
+		t.Run("reader "+rt.method+" "+rt.path, func(t *testing.T) {
+			rec := a.do("reader", rt.method, rt.path, rt.body)
+			if rt.method == "GET" {
+				if rec.Code != http.StatusOK {
+					t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body)
+				}
+				return
+			}
+			a.wantError(rec, http.StatusForbidden, "forbidden", nil)
+		})
+		t.Run("no roles "+rt.method+" "+rt.path, func(t *testing.T) {
+			a.wantError(a.do("nobody", rt.method, rt.path, rt.body), http.StatusForbidden, "forbidden", nil)
+		})
+	}
+	if n := len(a.entries()); n != before {
+		t.Fatalf("refused requests wrote %d audit entries", n-before)
+	}
+	if _, err := a.svc.GetRole(a.ctx, "lesen"); err != nil {
+		t.Fatalf("role changed by refused requests: %v", err)
+	}
+}
+
+type roleBody struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Builtin   bool     `json:"builtin"`
+	Rights    []string `json:"rights"`
+	CreatedAt string   `json:"created_at"`
+	UpdatedAt string   `json:"updated_at"`
+}
+
+func TestAPIRoles(t *testing.T) {
+	a := newAPI(t)
+
+	rec := a.do("kw", "POST", Prefix, `{"id":"schriftfuehrer","name":"Schriftführer","rights":["core.members.read"]}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST status = %d, body %s", rec.Code, rec.Body)
+	}
+	if loc := rec.Header().Get("Location"); loc != Prefix+"/schriftfuehrer" {
+		t.Fatalf("Location = %q", loc)
+	}
+	want := roleBody{ID: "schriftfuehrer", Name: "Schriftführer", Rights: []string{"core.members.read"},
+		CreatedAt: "2026-10-22T09:30:00Z", UpdatedAt: "2026-10-22T09:30:00Z"}
+	if got := decodeBody[roleBody](t, rec); !reflect.DeepEqual(got, want) {
+		t.Fatalf("POST body = %+v, want %+v", got, want)
+	}
+
+	rec = a.do("reader", "GET", Prefix+"/schriftfuehrer", "")
+	if got := decodeBody[roleBody](t, rec); rec.Code != 200 || !reflect.DeepEqual(got, want) {
+		t.Fatalf("GET = %d %+v", rec.Code, got)
+	}
+
+	rec = a.do("reader", "GET", Prefix, "")
+	list := decodeBody[struct{ Roles []roleBody }](t, rec)
+	if len(list.Roles) != 7 || list.Roles[0].ID != AdminRole || !list.Roles[0].Builtin || list.Roles[0].Rights == nil {
+		t.Fatalf("GET list = %+v", list)
+	}
+
+	rec = a.do("reader", "GET", Prefix+"?principal=kw", "")
+	mine := decodeBody[struct{ Roles []roleBody }](t, rec)
+	if len(mine.Roles) != 1 || mine.Roles[0].ID != "kassenwart" {
+		t.Fatalf("GET ?principal=kw = %+v", mine)
+	}
+	a.wantError(a.do("reader", "GET", Prefix+"?principal=bad%21", ""), 400, "invalid", map[string]string{"principal": "invalid"})
+	a.wantError(a.do("reader", "GET", Prefix+"?principal=", ""), 400, "invalid", map[string]string{"principal": "invalid"})
+
+	rec = a.do("reader", "GET", Prefix+"/rights", "")
+	cat := decodeBody[struct{ Rights []string }](t, rec)
+	if len(cat.Rights) != 7 || cat.Rights[0] != "core.members.read" || cat.Rights[6] != "imkerei.nachweise.drucken" {
+		t.Fatalf("GET rights = %+v", cat)
+	}
+
+	rec = a.do("kw", "PATCH", Prefix+"/schriftfuehrer", `{"name":"Schriftführung"}`)
+	if got := decodeBody[roleBody](t, rec); rec.Code != 200 || got.Name != "Schriftführung" {
+		t.Fatalf("PATCH = %d %+v", rec.Code, got)
+	}
+
+	rec = a.do("kw", "PUT", Prefix+"/schriftfuehrer/rights", `{"rights":["core.members.write","core.members.read"]}`)
+	if got := decodeBody[roleBody](t, rec); rec.Code != 200 || !reflect.DeepEqual(got.Rights, []string{"core.members.read", "core.members.write"}) {
+		t.Fatalf("PUT rights = %d %+v", rec.Code, got)
+	}
+
+	for range 2 { // idempotent
+		if rec := a.do("kw", "PUT", Prefix+"/schriftfuehrer/principals/p1", ""); rec.Code != http.StatusNoContent {
+			t.Fatalf("PUT principal = %d %s", rec.Code, rec.Body)
+		}
+	}
+	rec = a.do("reader", "GET", Prefix+"/schriftfuehrer/principals", "")
+	ps := decodeBody[struct{ Principals []string }](t, rec)
+	if !reflect.DeepEqual(ps.Principals, []string{"p1"}) {
+		t.Fatalf("GET principals = %+v", ps)
+	}
+	for range 2 {
+		if rec := a.do("kw", "DELETE", Prefix+"/schriftfuehrer/principals/p1", ""); rec.Code != http.StatusNoContent {
+			t.Fatalf("DELETE principal = %d %s", rec.Code, rec.Body)
+		}
+	}
+	rec = a.do("reader", "GET", Prefix+"/leer/principals", "")
+	if body := strings.TrimSpace(rec.Body.String()); body != `{"principals":[]}` {
+		t.Fatalf("empty principals = %s", body)
+	}
+
+	if rec := a.do("kw", "DELETE", Prefix+"/schriftfuehrer", ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE = %d %s", rec.Code, rec.Body)
+	}
+	a.wantError(a.do("reader", "GET", Prefix+"/schriftfuehrer", ""), 404, "not_found", nil)
+}
+
+func TestAPIErrors(t *testing.T) {
+	a := newAPI(t)
+	before := len(a.entries())
+	tests := []struct {
+		name, principal, method, path, body string
+		status                              int
+		code                                string
+		fields                              map[string]string
+	}{
+		{"invalid id", "root", "POST", Prefix, `{"id":"A","name":"x"}`, 400, "invalid", map[string]string{"id": "invalid"}},
+		{"reserved id", "root", "POST", Prefix, `{"id":"rights","name":"x"}`, 400, "invalid", map[string]string{"id": "reserved"}},
+		{"invalid name", "root", "POST", Prefix, `{"id":"neu","name":""}`, 400, "invalid", map[string]string{"name": "required"}},
+		{"name too long", "root", "PATCH", Prefix + "/lesen", `{"name":"` + strings.Repeat("n", 65) + `"}`, 400, "invalid", map[string]string{"name": "too_long"}},
+		{"unknown right", "root", "PUT", Prefix + "/lesen/rights", `{"rights":["core.unknown"]}`, 400, "invalid", map[string]string{"rights": "unknown_right"}},
+		{"rights missing", "root", "PUT", Prefix + "/lesen/rights", `{}`, 400, "invalid", map[string]string{"rights": "required"}},
+		{"invalid principal", "root", "PUT", Prefix + "/lesen/principals/a%20b", "", 400, "invalid", map[string]string{"principal": "invalid"}},
+		{"duplicate id", "root", "POST", Prefix, `{"id":"lesen","name":"x"}`, 409, "exists", nil},
+		{"unknown role", "root", "GET", Prefix + "/missing", "", 404, "not_found", nil},
+		{"unknown role rename", "root", "PATCH", Prefix + "/missing", `{"name":"x"}`, 404, "not_found", nil},
+		{"unknown role delete", "root", "DELETE", Prefix + "/missing", "", 404, "not_found", nil},
+		{"unknown role principals", "root", "GET", Prefix + "/missing/principals", "", 404, "not_found", nil},
+		{"unknown role assign", "root", "PUT", Prefix + "/missing/principals/p1", "", 404, "not_found", nil},
+		{"rename admin", "root", "PATCH", Prefix + "/admin", `{"name":"x"}`, 409, "builtin", nil},
+		{"rights of admin", "root", "PUT", Prefix + "/admin/rights", `{"rights":[]}`, 409, "builtin", nil},
+		{"delete admin", "root", "DELETE", Prefix + "/admin", "", 409, "builtin", nil},
+		{"last admin", "root", "DELETE", Prefix + "/admin/principals/root", "", 409, "last_admin", nil},
+		{"escalate to admin", "kw", "PUT", Prefix + "/admin/principals/kw", "", 403, "forbidden", nil},
+		{"grant foreign right", "kw", "PUT", Prefix + "/lesen/rights", `{"rights":["imkerei.staende.lesen"]}`, 403, "forbidden", nil},
+		{"unknown field", "root", "POST", Prefix, `{"id":"neu","name":"x","builtin":true}`, 400, "invalid_body", nil},
+		{"two objects", "root", "PATCH", Prefix + "/lesen", `{"name":"x"}{}`, 400, "invalid_body", nil},
+		{"too large", "root", "PATCH", Prefix + "/lesen", `{"name":"` + strings.Repeat("x", maxBody) + `"}`, 413, "too_large", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a.wantError(a.do(tt.principal, tt.method, tt.path, tt.body), tt.status, tt.code, tt.fields)
+		})
+	}
+	t.Run("content type", func(t *testing.T) {
+		req := httptest.NewRequest("POST", Prefix, strings.NewReader(`{"id":"neu","name":"x"}`))
+		req.Header.Set("Content-Type", "text/plain")
+		req.Header.Set("X-Test-Principal", "root")
+		rec := httptest.NewRecorder()
+		a.h.ServeHTTP(rec, req)
+		a.wantError(rec, http.StatusUnsupportedMediaType, "unsupported_media_type", nil)
+	})
+	if n := len(a.entries()); n != before {
+		t.Fatalf("failed requests wrote %d audit entries", n-before)
+	}
+}
+
+// allowAll lets every request through as "root".
+type allowAll struct{}
+
+func (allowAll) Authorize(*http.Request, access.Right) (access.Principal, error) {
+	return access.Principal{ID: "root"}, nil
+}
+
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+// Not parallel: it replaces the default logger.
+func TestAPILogsNoPrincipalIDs(t *testing.T) {
+	logs := &syncBuffer{}
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	f := newFixture(t)
+	f.setup()
+	viaRoles, err := NewHandler(f.svc, NewAuthorizer(fakeIdentifier{}, f.svc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct, err := NewHandler(f.svc, allowAll{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// The authorizer fails on the closed store: 500, not a grant.
+	if rec := serve(viaRoles, "secret-actor", "GET", Prefix, ""); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("authorize on closed store = %d, want 500", rec.Code)
+	}
+	for _, rt := range []struct{ method, path string }{
+		{"PUT", Prefix + "/lesen/principals/secret-person"},
+		{"DELETE", Prefix + "/lesen/principals/secret-person"},
+		{"GET", Prefix + "?principal=secret-person"},
+	} {
+		if rec := serve(direct, "", rt.method, rt.path, ""); rec.Code != http.StatusInternalServerError {
+			t.Fatalf("%s %s on closed store = %d, want 500", rt.method, rt.path, rec.Code)
+		}
+	}
+	out := logs.String()
+	if !strings.Contains(out, "roles api") {
+		t.Fatalf("expected error logs, got %q", out)
+	}
+	for _, id := range []string{"secret-person", "secret-actor"} {
+		if strings.Contains(out, id) {
+			t.Fatalf("log contains principal ID %q:\n%s", id, out)
+		}
+	}
+}

@@ -3,6 +3,7 @@ package access
 import (
 	"errors"
 	"net/http/httptest"
+	"slices"
 	"testing"
 )
 
@@ -23,5 +24,20 @@ func TestDenyAll(t *testing.T) {
 func TestRightNames(t *testing.T) {
 	if MembersRead != "core.members.read" || MembersWrite != "core.members.write" {
 		t.Fatalf("right names changed: %q, %q", MembersRead, MembersWrite)
+	}
+	if RolesRead != "core.roles.read" || RolesWrite != "core.roles.write" {
+		t.Fatalf("right names changed: %q, %q", RolesRead, RolesWrite)
+	}
+}
+
+func TestCoreRights(t *testing.T) {
+	want := []Right{MembersRead, MembersWrite, RolesRead, RolesWrite}
+	got := CoreRights()
+	if !slices.Equal(got, want) {
+		t.Fatalf("CoreRights() = %v, want %v", got, want)
+	}
+	got[0] = "changed"
+	if CoreRights()[0] != MembersRead {
+		t.Fatal("CoreRights returns a shared slice")
 	}
 }
