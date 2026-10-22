@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -119,6 +120,7 @@ func TestPragmasOnEveryConnection(t *testing.T) {
 		{"busy_timeout", "5000"},
 		{"secure_delete", "1"},
 		{"synchronous", "1"}, // NORMAL
+		{"journal_size_limit", "0"},
 	}
 	for i, c := range conns {
 		for _, w := range want {
@@ -232,5 +234,56 @@ func TestTx(t *testing.T) {
 				t.Fatalf("rows = %d, want %d", got, tc.wantRows)
 			}
 		})
+	}
+}
+
+// TestDeletedDataLeavesNoTrace follows the reviewer's reproduction: a running
+// process deletes a row, checkpoints, writes again (which resets the WAL) and
+// checkpoints once more. Neither the database file nor the WAL may still hold
+// the deleted bytes. Only PASSIVE checkpoints are used so that the test relies
+// on secure_delete and journal_size_limit, not on an explicit TRUNCATE.
+func TestDeletedDataLeavesNoTrace(t *testing.T) {
+	ctx := context.Background()
+	s, path := openTest(t)
+	db := s.DB()
+	marker := []byte("vos-erased-marker-Erika-Mustermann-1964-08-12")
+
+	checkpoint := func(step string) {
+		t.Helper()
+		var busy, logFrames, done int
+		if err := db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)").Scan(&busy, &logFrames, &done); err != nil {
+			t.Fatalf("%s: checkpoint: %v", step, err)
+		}
+		if busy != 0 || logFrames != done {
+			t.Fatalf("%s: checkpoint incomplete: busy=%d log=%d checkpointed=%d", step, busy, logFrames, done)
+		}
+	}
+	exec := func(step, query string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, query, args...); err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+	}
+
+	exec("create", `CREATE TABLE person (id INTEGER PRIMARY KEY, name TEXT NOT NULL) STRICT`)
+	exec("insert", `INSERT INTO person (name) VALUES (?)`, string(marker))
+	checkpoint("after insert") // marker now in the database file, too
+	if b, err := os.ReadFile(path); err != nil || !bytes.Contains(b, marker) {
+		t.Fatalf("precondition: marker not in database file after checkpoint (err %v)", err)
+	}
+
+	exec("delete", `DELETE FROM person`)
+	checkpoint("after delete")
+	exec("next write", `CREATE TABLE unrelated (x INTEGER) STRICT`) // resets the WAL
+	checkpoint("after next write")
+
+	for _, f := range []string{path, path + "-wal"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatalf("read %s: %v", filepath.Base(f), err)
+		}
+		if bytes.Contains(b, marker) {
+			t.Errorf("%s still contains deleted data (%d bytes)", filepath.Base(f), len(b))
+		}
 	}
 }

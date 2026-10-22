@@ -14,4 +14,10 @@
 //   - No foreign keys or queries to module data; modules have their own
 //     databases.
 //   - One migration may hold several statements; they run together.
+//
+// Deleted data: secure_delete and journal_size_limit(0) remove deleted
+// content from the database file and the WAL once a checkpoint has run and
+// the next write has reset the WAL. Code that erases personal data and needs
+// the bytes gone immediately (e.g. before a file backup) ends with
+// PRAGMA wal_checkpoint(TRUNCATE).
 package store

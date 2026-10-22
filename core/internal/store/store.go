@@ -24,7 +24,13 @@ var pragmas = []string{
 	"journal_mode(WAL)",
 	"foreign_keys(1)",
 	"synchronous(NORMAL)",
-	"secure_delete(1)", // overwrite deleted content (GDPR Art. 17)
+	// Erasure (GDPR Art. 17) must not leave copies behind. secure_delete
+	// zeroes deleted content in the database file. The WAL is reused after
+	// a checkpoint and by default keeps its old frames, which still hold
+	// the deleted rows; journal_size_limit(0) truncates it whenever it is
+	// reset, so those frames vanish with the next write after a checkpoint.
+	"secure_delete(1)",
+	"journal_size_limit(0)",
 }
 
 // Store is the core's SQLite database.
