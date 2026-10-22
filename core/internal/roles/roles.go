@@ -1,0 +1,808 @@
+// Package roles holds the core's roles and rights: a role bundles rights
+// from the catalog (core rights plus rights from module manifests), and
+// principals get roles. NewAuthorizer checks every API call against them.
+//
+// Everything is forbidden unless a role allows it. The role "admin" is
+// built in and holds every right of the catalog implicitly, including
+// rights added later.
+//
+// Escalation rules (after Kubernetes RBAC) apply in the service, not only
+// in the HTTP handler: an actor who is not admin needs core.roles.write,
+// may only create, rename, change, delete, assign or withdraw roles whose
+// rights they all hold themselves, may only grant or revoke rights they
+// hold, and can neither assign nor withdraw "admin". Only users hold
+// roles; module and system actors pass these checks only where a method
+// says so (Assign, RemovePrincipal). The last holder of "admin" cannot
+// lose it.
+//
+// Every change is written to the audit log in the same transaction.
+// Principal IDs are pseudonymous; they never appear in logs.
+package roles
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/store"
+)
+
+// AdminRole is the built-in role that holds every right of the catalog.
+const AdminRole = "admin"
+
+const maxNameLen = 64
+
+// Field error codes, returned per field in a ValidationError.
+const (
+	CodeRequired     = "required"
+	CodeTooLong      = "too_long"
+	CodeInvalid      = "invalid"
+	CodeInvalidChars = "invalid_chars"
+	CodeReserved     = "reserved"
+	CodeUnknownRight = "unknown_right"
+)
+
+// Audit actions.
+const (
+	ActionCreate      = "role.create"
+	ActionRename      = "role.rename"
+	ActionDelete      = "role.delete"
+	ActionRightGrant  = "role.right_grant"
+	ActionRightRevoke = "role.right_revoke"
+	ActionAssign      = "role.assign"
+	ActionUnassign    = "role.unassign"
+)
+
+var (
+	// ErrNotFound means there is no role with the given id.
+	ErrNotFound = errors.New("roles: not found")
+	// ErrExists means a role with the given id exists already.
+	ErrExists = errors.New("roles: role exists")
+	// ErrBuiltin means the change would alter a built-in role.
+	ErrBuiltin = errors.New("roles: built-in role cannot be changed")
+	// ErrLastAdmin means the change would leave no principal with AdminRole.
+	ErrLastAdmin = errors.New("roles: would remove the last administrator")
+)
+
+// systemActor is recorded for Assign, which runs without rights check.
+var systemActor = audit.Actor{Type: audit.ActorSystem, ID: "roles"}
+
+var (
+	roleIDPattern    = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
+	principalPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+)
+
+// reservedID would collide with the API path /api/v1/roles/rights.
+const reservedID = "rights"
+
+// ValidationError lists the invalid fields with a code each. It never
+// carries the rejected values.
+type ValidationError struct {
+	Fields map[string]string
+}
+
+func (e *ValidationError) Error() string {
+	return fmt.Sprintf("roles: invalid input in %d field(s)", len(e.Fields))
+}
+
+// Role is a stored role. Rights are the stored rights, sorted; AdminRole
+// has none stored but holds the whole catalog. Stored rights that are no
+// longer in the catalog (removed module) have no effect.
+type Role struct {
+	ID        string
+	Name      string
+	Builtin   bool
+	Rights    []access.Right
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// Service manages roles, rights and assignments in the core store.
+type Service struct {
+	st  *store.Store
+	log *audit.Log
+	cat Catalog
+	now func() time.Time
+}
+
+// New returns a service on st that records changes in log and accepts the
+// rights of cat.
+func New(st *store.Store, log *audit.Log, cat Catalog) (*Service, error) {
+	if st == nil {
+		return nil, errors.New("roles: store is nil")
+	}
+	if log == nil {
+		return nil, errors.New("roles: audit log is nil")
+	}
+	if cat.set == nil {
+		return nil, errNoCatalog
+	}
+	return &Service{st: st, log: log, cat: cat, now: time.Now}, nil
+}
+
+// Catalog returns the rights roles may grant.
+func (s *Service) Catalog() Catalog { return s.cat }
+
+func (s *Service) timestamp() string { return s.now().UTC().Format(time.RFC3339) }
+
+// ListRoles returns all roles sorted by id.
+func (s *Service) ListRoles(ctx context.Context) ([]Role, error) {
+	rs, err := listRoles(ctx, s.st.DB(), "")
+	if err != nil {
+		return nil, fmt.Errorf("roles: list: %w", err)
+	}
+	return rs, nil
+}
+
+// GetRole returns the role with id or ErrNotFound.
+func (s *Service) GetRole(ctx context.Context, id string) (Role, error) {
+	r, err := getRole(ctx, s.st.DB(), id)
+	if err != nil {
+		return Role{}, fmt.Errorf("roles: get: %w", err)
+	}
+	return r, nil
+}
+
+// RolesOf returns the roles of principalID sorted by id.
+func (s *Service) RolesOf(ctx context.Context, principalID string) ([]Role, error) {
+	if !validPrincipal(principalID) {
+		return nil, invalidPrincipal()
+	}
+	rs, err := listRoles(ctx, s.st.DB(), principalID)
+	if err != nil {
+		return nil, fmt.Errorf("roles: roles of principal: %w", err)
+	}
+	return rs, nil
+}
+
+// Principals returns the principals holding the role id, sorted.
+func (s *Service) Principals(ctx context.Context, id string) ([]string, error) {
+	db := s.st.DB()
+	if _, err := getRole(ctx, db, id); err != nil {
+		return nil, fmt.Errorf("roles: principals: %w", err)
+	}
+	rows, err := db.QueryContext(ctx, `SELECT principal_id FROM role_assignments WHERE role_id = ? ORDER BY principal_id`, id)
+	if err != nil {
+		return nil, fmt.Errorf("roles: principals: %w", err)
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, fmt.Errorf("roles: principals: %w", err)
+		}
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("roles: principals: %w", err)
+	}
+	return out, nil
+}
+
+// HasRight reports whether principalID holds right through one of its
+// roles. A right outside the catalog is never held, not even by admin.
+func (s *Service) HasRight(ctx context.Context, principalID string, right access.Right) (bool, error) {
+	if !s.cat.Has(right) || !validPrincipal(principalID) {
+		return false, nil
+	}
+	var ok bool
+	err := s.st.DB().QueryRowContext(ctx,
+		`SELECT EXISTS (
+			SELECT 1 FROM role_assignments a
+			WHERE a.principal_id = ? AND (a.role_id = ? OR EXISTS (
+				SELECT 1 FROM role_rights r WHERE r.role_id = a.role_id AND r."right" = ?)))`,
+		principalID, AdminRole, string(right)).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("roles: has right: %w", err)
+	}
+	return ok, nil
+}
+
+// CreateRole stores a new role. Every right must be in the catalog and,
+// unless by is admin, held by by.
+func (s *Service) CreateRole(ctx context.Context, by audit.Actor, id, name string, rights []access.Right) (Role, error) {
+	if err := checkActor(by); err != nil {
+		return Role{}, err
+	}
+	fields := map[string]string{}
+	checkRoleID(fields, id)
+	name = checkName(fields, name)
+	rights = normRights(rights)
+	for _, r := range rights {
+		if !s.cat.Has(r) {
+			fields["rights"] = CodeUnknownRight
+		}
+	}
+	if len(fields) > 0 {
+		return Role{}, &ValidationError{Fields: fields}
+	}
+	ts := s.timestamp()
+	role := Role{ID: id, Name: name, Rights: rights}
+	role.CreatedAt, _ = time.Parse(time.RFC3339, ts)
+	role.UpdatedAt = role.CreatedAt
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		g, err := s.grantsOf(ctx, tx, by)
+		if err != nil {
+			return err
+		}
+		if !g.mayManage(role) {
+			return access.ErrForbidden
+		}
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM roles WHERE id = ?)`, id).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			return ErrExists
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES (?, ?, 0, ?, ?)`,
+			id, name, ts, ts); err != nil {
+			return err
+		}
+		if err := s.record(ctx, tx, by, ActionCreate, roleTarget(id), nil); err != nil {
+			return err
+		}
+		return s.changeRights(ctx, tx, by, id, rights, nil)
+	})
+	if err != nil {
+		return Role{}, fmt.Errorf("roles: create %s: %w", id, err)
+	}
+	return role, nil
+}
+
+// RenameRole changes the display name of a role.
+func (s *Service) RenameRole(ctx context.Context, by audit.Actor, id, name string) (Role, error) {
+	if err := checkActor(by); err != nil {
+		return Role{}, err
+	}
+	fields := map[string]string{}
+	name = checkName(fields, name)
+	if len(fields) > 0 {
+		return Role{}, &ValidationError{Fields: fields}
+	}
+	var role Role
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		if role, err = s.loadForChange(ctx, tx, by, id); err != nil {
+			return err
+		}
+		if role.Name == name {
+			return nil
+		}
+		ts := s.timestamp()
+		role.Name = name
+		role.UpdatedAt, _ = time.Parse(time.RFC3339, ts)
+		if _, err := tx.ExecContext(ctx, `UPDATE roles SET name = ?, updated_at = ? WHERE id = ?`, name, ts, id); err != nil {
+			return err
+		}
+		return s.record(ctx, tx, by, ActionRename, roleTarget(id), nil)
+	})
+	if err != nil {
+		return Role{}, fmt.Errorf("roles: rename: %w", err)
+	}
+	return role, nil
+}
+
+// SetRights replaces the rights of a role. New rights must be in the
+// catalog; stored rights outside the catalog may be kept. Unless by is
+// admin, by must hold every right of the role before and after.
+func (s *Service) SetRights(ctx context.Context, by audit.Actor, id string, rights []access.Right) (Role, error) {
+	if err := checkActor(by); err != nil {
+		return Role{}, err
+	}
+	rights = normRights(rights)
+	var role Role
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		// Validation needs the stored rights, so it runs after the lookup.
+		if role, err = getRole(ctx, tx, id); err != nil {
+			return err
+		}
+		if role.Builtin {
+			return ErrBuiltin
+		}
+		for _, r := range rights {
+			if !s.cat.Has(r) && !slices.Contains(role.Rights, r) {
+				return &ValidationError{Fields: map[string]string{"rights": CodeUnknownRight}}
+			}
+		}
+		g, err := s.grantsOf(ctx, tx, by)
+		if err != nil {
+			return err
+		}
+		if !g.mayManage(role) || !g.mayManage(Role{ID: id, Rights: rights}) {
+			return access.ErrForbidden
+		}
+		if slices.Equal(role.Rights, rights) {
+			return nil
+		}
+		if err := s.changeRights(ctx, tx, by, id, rights, role.Rights); err != nil {
+			return err
+		}
+		ts := s.timestamp()
+		role.Rights = rights
+		role.UpdatedAt, _ = time.Parse(time.RFC3339, ts)
+		_, err = tx.ExecContext(ctx, `UPDATE roles SET updated_at = ? WHERE id = ?`, ts, id)
+		return err
+	})
+	if err != nil {
+		return Role{}, fmt.Errorf("roles: set rights: %w", err)
+	}
+	return role, nil
+}
+
+// DeleteRole deletes a role together with its rights and assignments.
+func (s *Service) DeleteRole(ctx context.Context, by audit.Actor, id string) error {
+	if err := checkActor(by); err != nil {
+		return err
+	}
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := s.loadForChange(ctx, tx, by, id); err != nil {
+			return err
+		}
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM role_assignments WHERE role_id = ?`, id).Scan(&n); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM roles WHERE id = ?`, id); err != nil {
+			return err
+		}
+		return s.record(ctx, tx, by, ActionDelete, roleTarget(id), map[string]string{"assignments": strconv.Itoa(n)})
+	})
+	if err != nil {
+		return fmt.Errorf("roles: delete: %w", err)
+	}
+	return nil
+}
+
+// Assign gives principalID the role without any rights check, for the
+// initial setup by the core. The audit log names the actor system/roles.
+func (s *Service) Assign(ctx context.Context, principalID, role string) error {
+	return s.assign(ctx, systemActor, principalID, role, false)
+}
+
+// AssignAs gives principalID the role on behalf of by. Assigning a role
+// the principal already holds changes nothing.
+func (s *Service) AssignAs(ctx context.Context, by audit.Actor, principalID, role string) error {
+	if err := checkActor(by); err != nil {
+		return err
+	}
+	return s.assign(ctx, by, principalID, role, true)
+}
+
+func (s *Service) assign(ctx context.Context, by audit.Actor, principalID, roleID string, check bool) error {
+	if !validPrincipal(principalID) {
+		return invalidPrincipal()
+	}
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		role, err := getRole(ctx, tx, roleID)
+		if err != nil {
+			return err
+		}
+		if check {
+			if err := s.mayManage(ctx, tx, by, role); err != nil {
+				return err
+			}
+		}
+		res, err := tx.ExecContext(ctx,
+			`INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES (?, ?, ?)
+			 ON CONFLICT (principal_id, role_id) DO NOTHING`,
+			principalID, roleID, s.timestamp())
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		return s.record(ctx, tx, by, ActionAssign, principalTarget(principalID), map[string]string{"role": roleID})
+	})
+	if err != nil {
+		return fmt.Errorf("roles: assign: %w", err)
+	}
+	return nil
+}
+
+// UnassignAs withdraws the role from principalID on behalf of by.
+// Withdrawing a role the principal does not hold changes nothing.
+func (s *Service) UnassignAs(ctx context.Context, by audit.Actor, principalID, roleID string) error {
+	if err := checkActor(by); err != nil {
+		return err
+	}
+	if !validPrincipal(principalID) {
+		return invalidPrincipal()
+	}
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		role, err := getRole(ctx, tx, roleID)
+		if err != nil {
+			return err
+		}
+		if err := s.mayManage(ctx, tx, by, role); err != nil {
+			return err
+		}
+		var held bool
+		if err := tx.QueryRowContext(ctx,
+			`SELECT EXISTS (SELECT 1 FROM role_assignments WHERE principal_id = ? AND role_id = ?)`,
+			principalID, roleID).Scan(&held); err != nil {
+			return err
+		}
+		if !held {
+			return nil
+		}
+		if roleID == AdminRole {
+			if err := keepAnAdmin(ctx, tx); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM role_assignments WHERE principal_id = ? AND role_id = ?`, principalID, roleID); err != nil {
+			return err
+		}
+		return s.record(ctx, tx, by, ActionUnassign, principalTarget(principalID), map[string]string{"role": roleID})
+	})
+	if err != nil {
+		return fmt.Errorf("roles: unassign: %w", err)
+	}
+	return nil
+}
+
+// RemovePrincipal withdraws all roles of principalID, e.g. when the
+// account is deleted (GDPR Art. 17). A principal acting on itself and the
+// system need no rights; anyone else must be allowed to withdraw each of
+// the roles. The last admin is never removed.
+func (s *Service) RemovePrincipal(ctx context.Context, by audit.Actor, principalID string) error {
+	if err := checkActor(by); err != nil {
+		return err
+	}
+	if !validPrincipal(principalID) {
+		return invalidPrincipal()
+	}
+	self := by.Type == audit.ActorSystem || (by.Type == audit.ActorUser && by.ID == principalID)
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		held, err := listRoles(ctx, tx, principalID)
+		if err != nil || len(held) == 0 {
+			return err
+		}
+		if !self {
+			g, err := s.grantsOf(ctx, tx, by)
+			if err != nil {
+				return err
+			}
+			for _, r := range held {
+				if !g.mayManage(r) {
+					return access.ErrForbidden
+				}
+			}
+		}
+		if slices.ContainsFunc(held, func(r Role) bool { return r.ID == AdminRole }) {
+			if err := keepAnAdmin(ctx, tx); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM role_assignments WHERE principal_id = ?`, principalID); err != nil {
+			return err
+		}
+		for _, r := range held {
+			if err := s.record(ctx, tx, by, ActionUnassign, principalTarget(principalID), map[string]string{"role": r.ID}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("roles: remove principal: %w", err)
+	}
+	return nil
+}
+
+// loadForChange returns the role id if it exists, is not built in and by
+// may manage it.
+func (s *Service) loadForChange(ctx context.Context, tx *sql.Tx, by audit.Actor, id string) (Role, error) {
+	role, err := getRole(ctx, tx, id)
+	if err != nil {
+		return Role{}, err
+	}
+	if role.Builtin {
+		return Role{}, ErrBuiltin
+	}
+	if err := s.mayManage(ctx, tx, by, role); err != nil {
+		return Role{}, err
+	}
+	return role, nil
+}
+
+func (s *Service) mayManage(ctx context.Context, tx *sql.Tx, by audit.Actor, role Role) error {
+	g, err := s.grantsOf(ctx, tx, by)
+	if err != nil {
+		return err
+	}
+	if !g.mayManage(role) {
+		return access.ErrForbidden
+	}
+	return nil
+}
+
+// changeRights stores the difference between old and next (both sorted)
+// and records one audit entry per granted or revoked right.
+func (s *Service) changeRights(ctx context.Context, tx *sql.Tx, by audit.Actor, id string, next, old []access.Right) error {
+	for _, r := range old {
+		if slices.Contains(next, r) {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM role_rights WHERE role_id = ? AND "right" = ?`, id, string(r)); err != nil {
+			return err
+		}
+		if err := s.record(ctx, tx, by, ActionRightRevoke, roleTarget(id), map[string]string{"right": string(r)}); err != nil {
+			return err
+		}
+	}
+	for _, r := range next {
+		if slices.Contains(old, r) {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO role_rights (role_id, "right") VALUES (?, ?)`, id, string(r)); err != nil {
+			return err
+		}
+		if err := s.record(ctx, tx, by, ActionRightGrant, roleTarget(id), map[string]string{"right": string(r)}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) record(ctx context.Context, tx *sql.Tx, by audit.Actor, action string, target audit.Target, details map[string]string) error {
+	_, err := s.log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: action, Target: target, Details: details})
+	return err
+}
+
+func roleTarget(id string) audit.Target { return audit.Target{Type: "role", ID: id} }
+
+func principalTarget(id string) audit.Target { return audit.Target{Type: "principal", ID: id} }
+
+// grants are the effective rights of an actor.
+type grants struct {
+	admin  bool
+	rights map[access.Right]bool
+}
+
+// mayManage applies the escalation rules: admin may manage every role;
+// everyone else needs access.RolesWrite (also checked by the handler; here
+// as defence in depth) and may only manage roles other than the built-in
+// ones whose stored rights they all hold.
+func (g grants) mayManage(r Role) bool {
+	if g.admin {
+		return true
+	}
+	if !g.rights[access.RolesWrite] || r.Builtin || r.ID == AdminRole {
+		return false
+	}
+	for _, right := range r.Rights {
+		if !g.rights[right] {
+			return false
+		}
+	}
+	return true
+}
+
+// grantsOf loads the effective rights of by. Only users hold roles; other
+// actors hold no rights.
+func (s *Service) grantsOf(ctx context.Context, tx *sql.Tx, by audit.Actor) (grants, error) {
+	g := grants{rights: map[access.Right]bool{}}
+	if by.Type != audit.ActorUser || !validPrincipal(by.ID) {
+		return g, nil
+	}
+	rows, err := tx.QueryContext(ctx,
+		`SELECT a.role_id, coalesce(r."right", '') FROM role_assignments a
+		 LEFT JOIN role_rights r ON r.role_id = a.role_id
+		 WHERE a.principal_id = ?`, by.ID)
+	if err != nil {
+		return grants{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var roleID, right string
+		if err := rows.Scan(&roleID, &right); err != nil {
+			return grants{}, err
+		}
+		if roleID == AdminRole {
+			g.admin = true
+		}
+		if r := access.Right(right); s.cat.Has(r) {
+			g.rights[r] = true
+		}
+	}
+	return g, rows.Err()
+}
+
+// keepAnAdmin fails with ErrLastAdmin unless at least two principals hold
+// AdminRole, so one of them may lose it.
+func keepAnAdmin(ctx context.Context, tx *sql.Tx) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM role_assignments WHERE role_id = ?`, AdminRole).Scan(&n); err != nil {
+		return err
+	}
+	if n < 2 {
+		return ErrLastAdmin
+	}
+	return nil
+}
+
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+const selectRole = `SELECT id, name, builtin, created_at, updated_at FROM roles`
+
+func getRole(ctx context.Context, q querier, id string) (Role, error) {
+	if !roleIDPattern.MatchString(id) {
+		return Role{}, ErrNotFound
+	}
+	rows, err := q.QueryContext(ctx, selectRole+` WHERE id = ?`, id)
+	if err != nil {
+		return Role{}, err
+	}
+	rs, err := scanRoles(rows)
+	if err != nil {
+		return Role{}, err
+	}
+	if len(rs) == 0 {
+		return Role{}, ErrNotFound
+	}
+	if err := attachRights(ctx, q, rs, `WHERE role_id = ?`, id); err != nil {
+		return Role{}, err
+	}
+	return rs[0], nil
+}
+
+// listRoles returns all roles, or only those of principal if it is set.
+func listRoles(ctx context.Context, q querier, principal string) ([]Role, error) {
+	query, rightsWhere, args := selectRole, "", []any{}
+	if principal != "" {
+		const held = `(SELECT role_id FROM role_assignments WHERE principal_id = ?)`
+		query += ` WHERE id IN ` + held
+		rightsWhere = `WHERE role_id IN ` + held
+		args = append(args, principal)
+	}
+	rows, err := q.QueryContext(ctx, query+` ORDER BY id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	rs, err := scanRoles(rows)
+	if err != nil {
+		return nil, err
+	}
+	if err := attachRights(ctx, q, rs, rightsWhere, args...); err != nil {
+		return nil, err
+	}
+	return rs, nil
+}
+
+func scanRoles(rows *sql.Rows) ([]Role, error) {
+	defer rows.Close()
+	out := []Role{}
+	for rows.Next() {
+		var r Role
+		var builtin int
+		var created, updated string
+		if err := rows.Scan(&r.ID, &r.Name, &builtin, &created, &updated); err != nil {
+			return nil, err
+		}
+		r.Builtin = builtin == 1
+		r.Rights = []access.Right{}
+		var err error
+		if r.CreatedAt, err = time.Parse(time.RFC3339, created); err != nil {
+			return nil, fmt.Errorf("role %s: created_at: %w", r.ID, err)
+		}
+		if r.UpdatedAt, err = time.Parse(time.RFC3339, updated); err != nil {
+			return nil, fmt.Errorf("role %s: updated_at: %w", r.ID, err)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// attachRights loads the rights of the roles in rs, selected from
+// role_rights by where.
+func attachRights(ctx context.Context, q querier, rs []Role, where string, args ...any) error {
+	if len(rs) == 0 {
+		return nil
+	}
+	rows, err := q.QueryContext(ctx, `SELECT role_id, "right" FROM role_rights `+where+` ORDER BY role_id, "right"`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	idx := make(map[string]int, len(rs))
+	for i, r := range rs {
+		idx[r.ID] = i
+	}
+	for rows.Next() {
+		var roleID, right string
+		if err := rows.Scan(&roleID, &right); err != nil {
+			return err
+		}
+		if i, ok := idx[roleID]; ok {
+			rs[i].Rights = append(rs[i].Rights, access.Right(right))
+		}
+	}
+	return rows.Err()
+}
+
+func checkActor(by audit.Actor) error {
+	switch by.Type {
+	case audit.ActorUser, audit.ActorModule, audit.ActorSystem:
+	default:
+		return errors.New("roles: unknown actor type")
+	}
+	if by.ID == "" {
+		return errors.New("roles: actor id is empty")
+	}
+	return nil
+}
+
+func checkRoleID(fields map[string]string, id string) {
+	switch {
+	case id == "":
+		fields["id"] = CodeRequired
+	case !roleIDPattern.MatchString(id):
+		fields["id"] = CodeInvalid
+	case id == reservedID:
+		fields["id"] = CodeReserved
+	}
+}
+
+// checkName trims v and records a field code if it is invalid.
+func checkName(fields map[string]string, v string) string {
+	v = strings.TrimSpace(v)
+	switch {
+	case v == "":
+		fields["name"] = CodeRequired
+	case !utf8.ValidString(v) || strings.ContainsFunc(v, forbiddenRune):
+		fields["name"] = CodeInvalidChars
+	case utf8.RuneCountInString(v) > maxNameLen:
+		fields["name"] = CodeTooLong
+	}
+	return v
+}
+
+// forbiddenRune rejects control characters, line and paragraph separators
+// and invisible format characters, like the member register does. Joiners
+// (U+200C, U+200D) stay allowed; some scripts need them.
+func forbiddenRune(r rune) bool {
+	switch {
+	case r == '‌', r == '‍':
+		return false
+	case unicode.IsControl(r), unicode.In(r, unicode.Zl, unicode.Zp, unicode.Cf):
+		return true
+	}
+	return false
+}
+
+func validPrincipal(id string) bool { return principalPattern.MatchString(id) }
+
+func invalidPrincipal() error {
+	return &ValidationError{Fields: map[string]string{"principal": CodeInvalid}}
+}
+
+// normRights returns the rights sorted and without duplicates.
+func normRights(rights []access.Right) []access.Right {
+	out := slices.Clone(rights)
+	slices.Sort(out)
+	out = slices.Compact(out)
+	if out == nil {
+		out = []access.Right{}
+	}
+	return out
+}

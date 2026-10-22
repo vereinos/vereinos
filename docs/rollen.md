@@ -1,0 +1,120 @@
+# Rollen und Rechte
+
+Der Kern entscheidet bei jedem API-Aufruf, ob die angemeldete Person das nötige Recht hat. Rechte werden nie direkt an Personen vergeben, sondern über **Rollen**: Eine Rolle wie „Kassenwart“ bündelt Rechte, und Personen erhalten Rollen (Vorbild hitobito). Rollen je Gruppe folgen, sobald es Gruppen gibt.
+
+> **Noch nicht verdrahtet:** Das Paket `core/internal/roles` ist fertig, `vos-core` nutzt aber erst mit der Anmeldung (#5) `roles.NewAuthorizer`. Bis dahin beantwortet der Kern jede Anfrage an Mitglieder- und Rollen-API mit `401`.
+
+## Rechtemodell
+
+**Grundsatz: Alles ist verboten, was nicht erlaubt ist.** Wer keine Rolle hat, hat kein Recht. Scheitert die Prüfung selbst (z. B. Datenbankfehler), antwortet der Kern mit `500` und gibt nie etwas frei.
+
+**Rechtekatalog.** Vergeben werden können nur Rechte aus dem Katalog:
+
+| Recht | erlaubt |
+|-------|---------|
+| `core.members.read` | Mitglieder lesen |
+| `core.members.write` | Mitglieder anlegen, ändern, Austritt eintragen |
+| `core.roles.read` | Rollen, Rechtekatalog und Zuweisungen lesen |
+| `core.roles.write` | Rollen anlegen, ändern, löschen, zuweisen und entziehen (nach den Regeln unten) |
+| `<modul>.…` | Rechte, die ein Modul in seinem Manifest unter `provides.rights` anmeldet, z. B. `imkerei.staende.lesen` |
+
+Module bringen ihre Rechte im Manifest mit, vergeben werden sie zentral im Kern (Vorbild Home Assistant, YunoHost). Wer die Manifeste lädt, entscheidet der Aufrufer von `roles.NewCatalog` (heute #5, später der Supervisor). Ist ein Recht doppelt angemeldet, gibt `NewCatalog` einen Fehler zurück.
+
+**Die Rolle `admin`** („Administration“) ist eingebaut. Sie hat **jedes** Recht des Katalogs, auch Rechte künftig installierter Module, ohne dass eine Migration nötig ist. Sie kann nicht umbenannt, geändert oder gelöscht werden (`409 builtin`). Die erste Person erhält sie bei der Ersteinrichtung durch den Kern (`Assign`, im Prüfprotokoll als `system/roles`).
+
+**Eigene Rollen** haben eine feste Kennung (`id`: 2–32 Zeichen, Kleinbuchstaben, Ziffern und `-`, beginnt mit einem Buchstaben; `rights` ist reserviert), die sich nicht ändern lässt, und einen frei wählbaren Namen (1–64 Zeichen ohne Steuerzeichen).
+
+**Entfernte Module.** Rechte eines später entfernten Moduls bleiben an der Rolle gespeichert, wirken aber nicht mehr. Kommt das Modul wieder, wirken sie wieder. Beim Ändern der Rechte einer Rolle dürfen solche Rechte stehen bleiben, neu vergeben werden können nur Rechte aus dem Katalog.
+
+## Schutz vor Rechteausweitung
+
+Wer Rollen verwalten darf, könnte sich sonst selbst mehr Rechte geben. Deshalb gilt wie bei Kubernetes RBAC: **Niemand vergibt mehr, als er selbst hat.** Die Regeln gelten im Kern-Dienst selbst, nicht nur in der API.
+
+Für alle, die **nicht** die Rolle `admin` haben:
+
+1. Sie brauchen `core.roles.write`.
+2. Sie können `admin` weder vergeben noch entziehen.
+3. Sie können eine Rolle nur anlegen, umbenennen, löschen, zuweisen oder entziehen, wenn sie **alle** Rechte dieser Rolle selbst haben.
+4. Sie können einer Rolle nur Rechte geben oder nehmen, die sie selbst haben, auch ihrer eigenen.
+
+Jeder Verstoß ergibt `403 forbidden`; es ändert sich nichts und es entsteht kein Protokolleintrag. Nur Personen haben Rollen; Module und andere Systemaufrufe erhalten über diese Wege keine Rechte.
+
+Beim Löschen eines Kontos (`RemovePrincipal`) entfallen alle Rollen der Person. Löscht die Person ihr eigenes Konto oder der Kern selbst, ist dafür kein Recht nötig; löscht jemand anderes, muss er jede dieser Rollen nach den Regeln oben entziehen dürfen.
+
+**Letzte Administration.** Die Rolle `admin` kann der letzten Person, die sie hat, nicht entzogen werden, auch nicht von ihr selbst und auch nicht beim Löschen ihres Kontos (`409 last_admin`). Erst muss eine zweite Person `admin` erhalten.
+
+## API
+
+Alle Pfade unter `/api/v1/roles`. Lesen (`GET`) braucht `core.roles.read`, alles andere `core.roles.write`. Das Recht wird vor allem anderen geprüft; ohne Anmeldung kommt `401`, ohne Recht `403`. Antworten werden nicht zwischengespeichert (`Cache-Control: no-store`). Anfragen mit Inhalt brauchen `Content-Type: application/json`, sind höchstens 16 KiB groß und dürfen nur die genannten Felder enthalten.
+
+| Aufruf | Ergebnis |
+|--------|----------|
+| `GET /api/v1/roles` | alle Rollen `{"roles": [...]}`, nach `id` sortiert |
+| `GET /api/v1/roles?principal=<id>` | die Rollen dieser Person |
+| `POST /api/v1/roles` `{"id", "name", "rights": [...]}` | `201` mit der neuen Rolle, `Location`-Header |
+| `GET /api/v1/roles/rights` | Rechtekatalog `{"rights": [...]}` |
+| `GET /api/v1/roles/{id}` | eine Rolle |
+| `PATCH /api/v1/roles/{id}` `{"name"}` | umbenannte Rolle |
+| `DELETE /api/v1/roles/{id}` | `204`; Rechte und Zuweisungen der Rolle werden mit gelöscht |
+| `PUT /api/v1/roles/{id}/rights` `{"rights": [...]}` | Rolle mit genau diesen Rechten |
+| `GET /api/v1/roles/{id}/principals` | Personen mit dieser Rolle `{"principals": [...]}` |
+| `PUT /api/v1/roles/{id}/principals/{principal}` | `204`, Rolle zugewiesen (mehrfach aufrufbar) |
+| `DELETE /api/v1/roles/{id}/principals/{principal}` | `204`, Rolle entzogen (mehrfach aufrufbar) |
+
+Eine Rolle in der Antwort:
+
+```json
+{
+  "id": "kassenwart",
+  "name": "Kassenwart",
+  "builtin": false,
+  "rights": ["core.members.read", "core.members.write"],
+  "created_at": "2026-10-22T09:30:00Z",
+  "updated_at": "2026-10-22T09:30:00Z"
+}
+```
+
+Bei `admin` ist `builtin` `true` und `rights` leer, weil die Rolle alle Rechte implizit hat.
+
+Fehler kommen als `{"error": "<code>", "fields": {...}}`:
+
+| Status | `error` | Bedeutung |
+|--------|---------|-----------|
+| 400 | `invalid` | ungültige Eingabe; `fields` nennt je Feld (`id`, `name`, `rights`, `principal`) einen Code: `required`, `invalid`, `reserved`, `too_long`, `invalid_chars`, `unknown_right` |
+| 403 | `forbidden` | Recht fehlt oder Rechteausweitung |
+| 404 | `not_found` | Rolle gibt es nicht |
+| 409 | `exists` | Kennung schon vergeben |
+| 409 | `builtin` | eingebaute Rolle kann nicht geändert werden |
+| 409 | `last_admin` | letzte Person mit `admin` |
+
+## Prüfprotokoll
+
+Jede Änderung landet in derselben Transaktion im [Prüfprotokoll](datenschutz/pruefprotokoll.md). Eine abgelehnte oder gescheiterte Änderung und ein Aufruf ohne Wirkung (Rolle schon zugewiesen, gleicher Name) erzeugen keinen Eintrag.
+
+| Aktion | Ziel | Details |
+|--------|------|---------|
+| `role.create` | `role/<id>` | – (dazu je Recht ein `role.right_grant`) |
+| `role.rename` | `role/<id>` | – (der Name wird nicht protokolliert) |
+| `role.delete` | `role/<id>` | `assignments`: Anzahl der entfallenen Zuweisungen |
+| `role.right_grant`, `role.right_revoke` | `role/<id>` | `right`: je geändertem Recht ein Eintrag |
+| `role.assign`, `role.unassign` | `principal/<id>` | `role`: Kennung der Rolle |
+
+Weil Zuweisungen die Person als Ziel haben, findet eine Auskunft nach Art. 15 DSGVO sie über `ListBySubject`.
+
+## Verarbeitungsverzeichnis: Rollenzuweisungen
+
+**Zweck:** Zugriffssteuerung: Nur wer eine passende Rolle hat, darf Daten des Vereins lesen oder ändern (Art. 32 DSGVO).
+
+**Betroffene:** Personen mit Zugang zur Verwaltung (Vorstand, Funktionsträger, Mitglieder mit Konto).
+
+**Datenarten:** pseudonyme Kennung der Person (`principal_id`), Kennung der Rolle, Zeitpunkt der Zuweisung (UTC). Keine Namen oder Kontaktdaten. Rollen selbst (Kennung, Name, Rechte) sind keine personenbezogenen Daten.
+
+**Rechtsgrundlage:** Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft und Amt nach Satzung) und lit. f (berechtigtes Interesse an sicherer Verwaltung), Art. 32 DSGVO.
+
+**Frist:** bis die Rolle entzogen oder gelöscht oder das Konto gelöscht wird. Beim Löschen eines Kontos entfernt der Kern alle Zuweisungen der Person (`RemovePrincipal`, aufgerufen von der Kontoverwaltung, #5). Die Protokolleinträge dazu folgen der Frist des Prüfprotokolls.
+
+**Empfänger:** keine. Module sehen nur die Rechte-Strings aus ihrem Manifest, nie die Tabellen.
+
+**Schutz:** Regeln gegen Rechteausweitung im Kern-Dienst, eingebaute Rolle in der Datenbank gegen Ändern und Löschen gesichert, Fremdschlüssel mit Löschweitergabe, keine Kennungen von Personen in Logs. Datenbankdatei nur für den Kern lesbar (0600).
+
+**Technik:** Tabellen `roles`, `role_rights`, `role_assignments` (Migration `0004_roles.sql`), Paket `core/internal/roles`.

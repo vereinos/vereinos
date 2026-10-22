@@ -1,0 +1,111 @@
+package roles
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+)
+
+// fakeIdentifier takes the principal from the X-Test-Principal header;
+// without it the request is unauthenticated.
+type fakeIdentifier struct{ err error }
+
+func (f fakeIdentifier) Identify(r *http.Request) (access.Principal, error) {
+	if f.err != nil {
+		return access.Principal{}, f.err
+	}
+	id := r.Header.Get("X-Test-Principal")
+	if id == "" {
+		return access.Principal{}, access.ErrUnauthenticated
+	}
+	return access.Principal{ID: id}, nil
+}
+
+func requestAs(principal string) *http.Request {
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	if principal != "" {
+		r.Header.Set("X-Test-Principal", principal)
+	}
+	return r
+}
+
+func TestAuthorizer(t *testing.T) {
+	f := newFixture(t)
+	f.setup()
+	f.must(f.svc.AssignAs(f.ctx, root, "leser", "lesen"))
+	auth := NewAuthorizer(fakeIdentifier{}, f.svc)
+
+	tests := []struct {
+		name      string
+		principal string
+		right     access.Right
+		wantErr   error
+	}{
+		{"no login", "", access.MembersRead, access.ErrUnauthenticated},
+		{"without right", "leser", access.MembersWrite, access.ErrForbidden},
+		{"without roles", "nobody", access.MembersRead, access.ErrForbidden},
+		{"unknown right", "root", "core.unknown", access.ErrForbidden},
+		{"with right", "leser", access.MembersRead, nil},
+		{"admin", "root", rStaendeLesen, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, err := auth.Authorize(requestAs(tt.principal), tt.right)
+			if !errors.Is(err, tt.wantErr) || (tt.wantErr == nil && err != nil) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+			want := access.Principal{}
+			if tt.wantErr == nil {
+				want.ID = tt.principal
+			}
+			if p != want {
+				t.Fatalf("principal = %+v, want %+v", p, want)
+			}
+		})
+	}
+}
+
+func TestAuthorizerPassesIdentifyErrorUnchanged(t *testing.T) {
+	f := newFixture(t)
+	idErr := errors.New("session store down")
+	auth := NewAuthorizer(fakeIdentifier{err: idErr}, f.svc)
+	if _, err := auth.Authorize(requestAs("root"), access.MembersRead); err != idErr {
+		t.Fatalf("err = %v, want the identifier's error", err)
+	}
+}
+
+func TestAuthorizerFailsClosed(t *testing.T) {
+	f := newFixture(t)
+	f.setup()
+	auth := NewAuthorizer(fakeIdentifier{}, f.svc)
+	if err := f.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	p, err := auth.Authorize(requestAs("root"), access.MembersRead)
+	if err == nil || errors.Is(err, access.ErrForbidden) || errors.Is(err, access.ErrUnauthenticated) {
+		t.Fatalf("err = %v, want a check failure", err)
+	}
+	if p != (access.Principal{}) {
+		t.Fatalf("principal = %+v, want zero", p)
+	}
+}
+
+func TestNewAuthorizerPanicsOnNil(t *testing.T) {
+	f := newFixture(t)
+	for name, fn := range map[string]func(){
+		"identifier": func() { NewAuthorizer(nil, f.svc) },
+		"service":    func() { NewAuthorizer(fakeIdentifier{}, nil) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Fatal("no panic")
+				}
+			}()
+			fn()
+		})
+	}
+}
