@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -18,24 +19,21 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
 
-// Until login exists, every member endpoint answers 401, whatever the id
-// or body, so nobody learns whether an id exists.
-func TestNewHandlerDeniesAllMemberRequests(t *testing.T) {
-	cfg := config.Defaults()
-	st := storetest.New(t)
-	svc, err := members.New(st, cfg.MemberRetentionYears)
-	if err != nil {
-		t.Fatal(err)
-	}
+// Without a session every member and role endpoint answers 401, whatever
+// the id or body, so nobody learns whether an id exists.
+func TestNewHandlerDeniesRequestsWithoutSession(t *testing.T) {
+	c := newTestCore(t, storetest.New(t), nil)
+	svc := c.members
 	m, err := svc.Create(context.Background(), members.NewMember{GivenName: "Erika", FamilyName: "Mustermann", JoinedOn: "2020-01-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := newHandler(svc, newAuth(t, st))
+	h, err := newHandler(c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +63,17 @@ func TestNewHandlerDeniesAllMemberRequests(t *testing.T) {
 		{"DELETE", known, "", ""},
 		{"PUT", p, "", ""},
 		{"GET", known + "/deeper/path", "", ""},
+		{"GET", roles.Prefix, "", ""},
+		{"GET", roles.Prefix + "?principal=" + m.ID, "", ""},
+		{"GET", roles.Prefix + "/rights", "", ""},
+		{"GET", roles.Prefix + "/admin", "", ""},
+		{"GET", roles.Prefix + "/admin/principals", "", ""},
+		{"POST", roles.Prefix, `{"id":"kasse","name":"Kasse","rights":[]}`, "application/json"},
+		{"PATCH", roles.Prefix + "/admin", `{"name":"X"}`, "application/json"},
+		{"DELETE", roles.Prefix + "/admin", "", ""},
+		{"PUT", roles.Prefix + "/admin/rights", `{"rights":[]}`, "application/json"},
+		{"PUT", roles.Prefix + "/admin/principals/someone", "", ""},
+		{"DELETE", roles.Prefix + "/admin/principals/someone", "", ""},
 	} {
 		req := httptest.NewRequest(r.method, r.path, strings.NewReader(r.body))
 		if r.ctype != "" {
@@ -96,27 +105,22 @@ func TestNewHandlerDeniesAllMemberRequests(t *testing.T) {
 	}
 }
 
-// newAuth returns a sign-in service on st that logs its setup code nowhere.
-func newAuth(t *testing.T, st *store.Store) *auth.Service {
+// newTestCore builds the services of vos-core on st with the default
+// configuration. The setup code goes to setupLog, or nowhere if it is nil.
+func newTestCore(t *testing.T, st *store.Store, setupLog io.Writer) *core {
 	t.Helper()
-	log, err := audit.New(st, audit.Options{})
+	if setupLog == nil {
+		setupLog = io.Discard
+	}
+	c, err := newCore(st, config.Defaults(), slog.New(slog.NewTextHandler(setupLog, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := auth.New(st, log, auth.Options{PublicURL: config.Defaults().PublicURL, Logger: slog.New(slog.DiscardHandler)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return a
+	return c
 }
 
 func TestNewHandlerMountsAuth(t *testing.T) {
-	st := storetest.New(t)
-	svc, err := members.New(st, 3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	h, err := newHandler(svc, newAuth(t, st))
+	h, err := newHandler(newTestCore(t, storetest.New(t), nil))
 	if err != nil {
 		t.Fatal(err)
 	}

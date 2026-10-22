@@ -14,7 +14,7 @@
 | Sitzung: zufällige Sitzungs-ID, SHA-256 des Sitzungstokens, Zeitpunkte von Anmeldung, letzter Anfrage (höchstens minutengenau) und Ablauf | Angemeldet bleiben; Abmelden einzeln oder überall | bis zum Ablauf (2 Stunden ohne Anfrage, spätestens 12 Stunden nach der Anmeldung) oder Widerruf; abgelaufene Sitzungen löscht die tägliche Bereinigung |
 | Einträge im Prüfprotokoll (`auth.setup`, `auth.passkey_add`, `auth.login`, `auth.login_failed` mit Grund, `auth.logout`, `auth.logout_all`, `auth.session_revoke`, `auth.bootstrap_locked`, `auth.setup_reverted`) | Nachweis von Anmeldungen und Missbrauchserkennung | Frist des [Prüfprotokolls](pruefprotokoll.md) |
 
-**Nicht** gespeichert werden: Passwörter, E-Mail-Adressen, IP-Adressen, User-Agent, das Sitzungstoken selbst, der Einmal-Code der Einrichtung, WebAuthn-Challenges. IP-Adressen liegen nur flüchtig im Arbeitsspeicher des Rate-Limiters (je Adresse bzw. IPv6-/64-Netz ein Zähler), bis dessen Kontingent wieder voll ist (höchstens wenige Minuten), und erscheinen nicht in Logs. Die biometrischen Daten oder die PIN der Benutzerverifikation verlassen das Gerät der Person nie; der Kern sieht nur, dass die Prüfung stattfand.
+**Nicht** gespeichert werden: Passwörter, E-Mail-Adressen, IP-Adressen, User-Agent, das Sitzungstoken selbst, der Einmal-Code der Einrichtung, WebAuthn-Challenges. IP-Adressen liegen nur flüchtig im Arbeitsspeicher des Rate-Limiters (ein Zähler je Absenderadresse der Verbindung bzw. je IPv6-/64-Netz), bis dessen Kontingent wieder voll ist (höchstens wenige Minuten), und erscheinen nicht in Logs. Hinter einem Reverse-Proxy ist die Absenderadresse die des Proxys; dann gibt es dort nur einen Zähler für alle, und IP-Adressen der Clients erreichen den Kern gar nicht. Die biometrischen Daten oder die PIN der Benutzerverifikation verlassen das Gerät der Person nie; der Kern sieht nur, dass die Prüfung stattfand.
 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse des Vereins an einer sicheren Verwaltung) und lit. c in Verbindung mit Art. 32 DSGVO (geeignete technische Maßnahmen).
 
@@ -26,7 +26,7 @@
 - Passkeys sind an die Adresse von VereinOS gebunden (`public_url`) und damit gegen Phishing geschützt.
 - Sitzungs-Cookie `HttpOnly`, `Secure`, `SameSite=Strict`; in der Datenbank nur der Hash des Tokens.
 - Schreibende Anfragen nur vom eigenen Ursprung (`Origin`-Prüfung) und nur als JSON.
-- Begrenzung der Anmeldeversuche je Adresse und insgesamt; der Einmal-Code ist nach 5 Fehlversuchen gesperrt.
+- Begrenzung der Anmeldeversuche je Absenderadresse der Verbindung und insgesamt; hinter einem Reverse-Proxy gilt das Limit je Adresse für alle Clients zusammen, bis vertrauenswürdige Proxys einstellbar sind (siehe [Konfiguration](../konfiguration.md#öffentliche-adresse)). Der Einmal-Code ist nach 5 Fehlversuchen gesperrt.
 - Datenbankdatei nur für den Kern lesbar (0600).
 
 **Einmal-Code der Einrichtung:** Solange es kein Konto gibt, erzeugt der Kern beim Start einen Code (20 Zeichen, etwa 100 Bit Zufall). Er erscheint einmal in der Ausgabe des Kerns (Konsole bzw. Journal), weil das der einzige Weg zum Betreiber ist. Der Kern hält nur einen Hash im Arbeitsspeicher. Der Code gilt 60 Minuten, einmal und bis zu 5 Fehlversuchen. Danach ist er wertlos; die Zeile im Journal enthält dann kein Geheimnis mehr.

@@ -41,6 +41,8 @@ vos-core: invalid configuration:
   - public_url: "http://192.168.1.5:8300" must use a host name, not an IP address (WebAuthn does not accept IP addresses) (from VOS_PUBLIC_URL)
 ```
 
+> **Einschränkung hinter einem Reverse-Proxy:** Der Kern begrenzt Anmeldeversuche (alle POST unter `/api/v1/auth`) je Absenderadresse auf 10 pro Minute (5 direkt hintereinander) und insgesamt auf 60 pro Minute. Hinter einem Reverse-Proxy sieht er als Absender aber nur den Proxy. Dann teilen sich **alle** Clients ein einziges Limit: Wer von außen alle paar Sekunden eine Anmeldung startet, kann damit auch Anmelden und Abmelden der Administration blockieren (Antwort `429`). Den Header `X-Forwarded-For` wertet der Kern bewusst noch nicht aus, weil ihn jeder Client fälschen kann. Abhilfe bringt erst die Einstellung für vertrauenswürdige Proxys (geplant, vor dem Einsatz mit Internetzugang). Bis dahin den Proxy möglichst nur aus bekannten Netzen erreichbar machen (Vereinsnetz, VPN) oder dort selbst ein Limit je Client setzen (z. B. `limit_req` bei nginx).
+
 Der Standard `http://localhost:8300` passt zum Standard von `addr`. Öffne die Oberfläche dann über `http://localhost:8300`, nicht über `http://127.0.0.1:8300` – sonst passt der Ursprung nicht. Für den Vite-Entwicklungsserver (`pnpm -C web dev`) den Kern mit `VOS_PUBLIC_URL=http://localhost:5173` starten.
 
 ## Erste Einrichtung
@@ -51,7 +53,9 @@ Gibt es noch kein Konto, schreibt der Kern beim Start genau eine Warnung mit ein
 level=WARN msg="vos-core: no administrator account yet. Open the setup page and enter this one-time code; …" url=https://verein.example/einrichten code=ABCDE-FGHIJ-KLMNO-PQRST
 ```
 
-Der Code ist 60 Minuten gültig, nur einmal verwendbar und nach 5 Fehlversuchen gesperrt. Ist er abgelaufen oder gesperrt, erzeugt ein Neustart von `vos-core` einen neuen Code. Der Kern speichert nur einen Hash des Codes im Arbeitsspeicher, nie auf der Platte. Weil der Code im Journal steht, sollte die Einrichtung zeitnah nach dem ersten Start erfolgen. Gibt es ein Konto, erzeugt der Kern keinen Code mehr. Details: [Verarbeitungsverzeichnis Anmeldung](datenschutz/anmeldung.md).
+Der Code ist 60 Minuten gültig, nur einmal verwendbar und nach 5 Fehlversuchen gesperrt. Ist er abgelaufen oder gesperrt, erzeugt ein Neustart von `vos-core` einen neuen Code. Der Kern speichert nur einen Hash des Codes im Arbeitsspeicher, nie auf der Platte. Weil der Code im Journal steht, sollte die Einrichtung zeitnah nach dem ersten Start erfolgen. Gibt es ein Konto, erzeugt der Kern keinen Code mehr. Das erste Konto erhält die Rolle `admin` und damit alle Rechte (siehe [Rollen und Rechte](rollen.md)); kann der Kern die Rolle nicht vergeben, nimmt er das Konto zurück und der Code bleibt gültig.
+
+**Einrichtung abschließen, bevor VereinOS öffentlich erreichbar ist.** Solange es kein Konto gibt, kann jeder, der die Einrichtungsseite erreicht, den Code mit 5 falschen Versuchen sperren – nach jedem Neustart erneut. Den Code erraten kann niemand (etwa 100 Bit), aber die Einrichtung lässt sich so blockieren. Deshalb: den Reverse-Proxy erst nach der Einrichtung für alle freigeben, oder ihn bis dahin per Firewall nur für die eigene Adresse öffnen. Details: [Verarbeitungsverzeichnis Anmeldung](datenschutz/anmeldung.md).
 
 ## Erreichbarkeit im Netz
 

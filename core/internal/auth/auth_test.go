@@ -20,14 +20,6 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
 
-// identifier is access.Identifier from #4, spelled out here until that
-// interface is in this branch.
-type identifier interface {
-	Identify(r *http.Request) (access.Principal, error)
-}
-
-var _ identifier = (*Service)(nil)
-
 func TestNewRejectsBadPublicURL(t *testing.T) {
 	st := storetest.New(t)
 	e := newEnvOn(t, st)
