@@ -84,6 +84,12 @@ func TestNewHandlerDeniesAllMemberRequests(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"ok"`) {
 		t.Fatalf("health: %d %s", rec.Code, rec.Body)
 	}
+	// Other /api paths stay 404 and do not fall back to the UI.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/unknown", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET /api/v1/unknown: status %d, want 404", rec.Code)
+	}
 }
 
 type countingPurger struct {

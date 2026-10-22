@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"codeberg.org/oerm/vereinos/core/internal/webui"
 )
 
 // Option adds routes to the handler built by NewHandler.
@@ -33,7 +35,23 @@ func NewHandler(version string, opts ...Option) http.Handler {
 	for _, opt := range opts {
 		opt(mux)
 	}
+	// Not "GET /": ServeMux rejects that next to the method-less API mounts
+	// as a conflicting pattern. The more specific API and /vos patterns win.
+	mux.Handle("/", getOnly(webui.Handler()))
 	return securityHeaders(mux)
+}
+
+// getOnly answers every method except GET and HEAD with 405, as ServeMux
+// does for a method-bound pattern.
+func getOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func securityHeaders(next http.Handler) http.Handler {

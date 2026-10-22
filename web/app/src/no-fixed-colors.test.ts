@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+
+// Acceptance rule: colours only come from the M3 tokens in @vereinos/ui.
+const sources = import.meta.glob(['./**/*.{ts,tsx,css}', '!./**/*.test.{ts,tsx}'], {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+const PALETTE =
+  /\b(?:bg|text|border|ring|outline|fill|stroke|from|via|to|shadow|accent|decoration|divide|caret|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|black|white)(?:-\d{2,3})?\b/;
+
+describe('app sources', () => {
+  it('found files to check', () => {
+    expect(Object.keys(sources).length).toBeGreaterThan(5);
+  });
+
+  for (const [file, content] of Object.entries(sources)) {
+    it(`${file} uses no fixed colours`, () => {
+      expect(content).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(content).not.toMatch(/\b(?:rgba?|hsla?|oklch|oklab|hwb)\(/);
+      expect(content).not.toMatch(PALETTE);
+    });
+  }
+});
