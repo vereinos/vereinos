@@ -8,6 +8,7 @@
   "nav": {
     "label": "Main navigation",
     "start": "Home",
+    "members": "Members",
     "settings": "Settings"
   },
   "settings": {
@@ -97,6 +98,94 @@
       "security": "The browser refused the passkey prompt for this address. Please open VereinOS at its configured address.",
       "invalidInput": "Please check the marked fields.",
       "unknown": "Something went wrong. Please try again."
+    }
+  },
+  "members": {
+    "list": {
+      "title": "Members",
+      "add": "Add member",
+      "addFirst": "Add first member",
+      "loading": "Loading members …",
+      "error": "The member list could not be loaded. Please check the connection and try again.",
+      "retry": "Try again",
+      "forbidden": "No permission to see members. Please ask the person who assigns roles in your club.",
+      "empty": "This is where your member list will be. A member only needs a given name, family name and joining date.",
+      "emptyFilter": {
+        "active": "No active members.",
+        "left": "No members who have left.",
+        "all": "No members."
+      },
+      "count_one": "{{count}} member",
+      "count_other": "{{count}} members",
+      "countPartial": "{{shown}} of {{total}}",
+      "more": "Show more",
+      "truncated": "List incomplete: only the first {{n}} members are shown.",
+      "name": "{{family}}, {{given}}"
+    },
+    "filter": {
+      "label": "Show members",
+      "active": "Active",
+      "left": "Left",
+      "all": "All"
+    },
+    "dates": {
+      "since": "Member since {{date}}",
+      "leaving": "Leaving on {{date}}",
+      "left": "Left on {{date}}"
+    },
+    "status": {
+      "active": "Active",
+      "left": "Left"
+    },
+    "detail": {
+      "label": "Membership",
+      "erase": "Kept until {{date}} inclusive, then erased automatically and permanently."
+    },
+    "new": {
+      "title": "Add member",
+      "submit": "Add"
+    },
+    "edit": {
+      "title": "Edit member",
+      "submit": "Save",
+      "loading": "Loading member …",
+      "error": "The member could not be loaded. Please check the connection and try again."
+    },
+    "form": {
+      "givenName": "Given name",
+      "familyName": "Family name",
+      "joinedOn": "Joining date",
+      "cancel": "Cancel",
+      "checkFields": "Please check the marked fields.",
+      "forbidden": "No permission to change members. Your input has been kept.",
+      "error": "Saving did not work. Please check the connection and try again. Your input has been kept."
+    },
+    "leave": {
+      "title": "Leaving",
+      "date": "Leaving date",
+      "hint": "From this day on, the person counts as having left. After that the data is only kept until the retention period ends, then it is erased automatically and permanently. You can change the date later, but not undo the leaving.",
+      "submit": "Record leaving",
+      "change": "Change leaving date"
+    },
+    "fieldErrors": {
+      "required": "Please fill in this field.",
+      "too_long": "At most 100 characters.",
+      "invalid_chars": "The name needs at least one letter. Did you copy it from other text? Then clear the field and type the name again so that no invisible characters come along.",
+      "invalid_date": "Please enter a valid date.",
+      "before_joined": "The leaving date must not be before the joining date.",
+      "after_left": "The joining date must not be after the leaving date.",
+      "unknown": "Please check this entry."
+    },
+    "notice": {
+      "created": "Member added.",
+      "saved": "Changes saved.",
+      "left": "Leaving saved.",
+      "leftUntil": "Leaving saved. The data is kept until {{date}} inclusive, then erased automatically and permanently."
+    },
+    "notFound": {
+      "title": "Member not found",
+      "text": "This member does not exist or no longer exists, for example because the retention period has ended.",
+      "back": "To the member list"
     }
   }
 }
