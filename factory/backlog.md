@@ -18,12 +18,13 @@ Offene Feature-Ideen, oben = als Nächstes. `/factory next` nimmt die erste Zeil
 - [x] Kern: Mitglieder anlegen, ändern, auflisten, austreten lassen (API + Tests), nur Pflichtfelder plus Löschfrist nach Austritt (job kern-mitglieder-4769) (#3)
 - [x] Kern: Rollen und Rechte – Rollen mit Rechten, Rechte der Module aus den Manifesten, Prüfung je API-Aufruf (job kern-rollen-0560) (#4)
 - [x] Kern: Anmeldung mit Passkeys und TOTP für Admins, Sitzungen mit Ablauf und Widerruf (job kern-anmeldung-2a0b) (#5)
-- [~] **Pflicht vor erstem Release:** Kern: TOTP als zweiter Faktor und Rückfall, Wiederherstellung ohne Passkey (`vos-core recover` mit lokalem Zugriff), weitere Passkeys je Konto verwalten (job kern-totp-30e5) (#36)
+- [x] **Pflicht vor erstem Release:** Kern: TOTP als zweiter Faktor und Rückfall, Wiederherstellung ohne Passkey (`vos-core recover` mit lokalem Zugriff), weitere Passkeys je Konto verwalten (job kern-totp-30e5) (#36)
 - [ ] Kern: Pflicht zum zweiten Faktor – Hinweis im Onboarding (mit „Später“), höchstens 10 Anmeldungen ohne Passkey/TOTP, danach erzwungene Einrichtung; Admins sofort; gilt auch für externe Anbieter (siehe docs/architektur.md Abschnitt 3) (#37)
 - [ ] Kern: Anmeldung über externe Anbieter (OIDC: Google, Microsoft, Apple) – optional, standardmäßig aus, Admin schaltet je Verein frei; ersetzt den eigenen zweiten Faktor nicht (#38)
 - [ ] **Pflicht vor Einsatz mit Internetzugang:** Kern: vertrauenswürdige Reverse-Proxys (`trusted_proxies`, X-Forwarded-For nur von dort) für Rate-Limit und Protokoll – sonst teilen sich alle Clients hinter dem Proxy ein Limit
 - [ ] Kern: fehlgeschlagene Anmeldungen im Prüfprotokoll je Grund und Minute zusammenfassen (Zähler), damit anonyme Anfragen das Protokoll nicht fluten
 - [ ] Kern: Abmelden und Sitzungsverwaltung vom Anmelde-Rate-Limit ausnehmen; `access.DenyAll` und veralteten Paketkommentar in `core/internal/access/access.go` aufräumen; `Cache-Control: no-store` für index.html der Oberfläche (kein bfcache nach Abmeldung)
+- [ ] Kern: flackernden Test `TestSetupConcurrentFinishCreatesOneAccount` beheben – zweite gleichzeitige Ersteinrichtung bekommt 401 statt 409 (harmlos, ein Konto entsteht; Statuscode und Test vereinheitlichen)
 - [ ] **Pflicht vor weiteren Konten:** Kern: Mitglieder-Änderungen ins Prüfprotokoll (Akteur user/<id>, Ziel member/<id>) (#39)
 - [ ] Kern: Rollen nur an existierende Konten vergeben; last_admin zählt nur echte Konten (#40)
 - [ ] Kern: OIDC-Provider für Module (Authorization Code + PKCE), ein Client je installiertem Modul (#6)
