@@ -100,7 +100,7 @@
       "invalidInput": "Please check the marked fields.",
       "codeInvalid": "The code is not right. Please enter the current code from the app.",
       "codeUsed": "This code was used already. Please wait for the next code.",
-      "codeLocked": "Too many wrong codes. Please wait 15 minutes or confirm with a passkey.",
+      "codeLocked": "There were too many attempts with codes just now. Please wait 15 minutes or confirm with your passkey.",
       "lastPasskey": "You cannot remove the last passkey.",
       "tooManyPasskeys": "More than 20 passkeys are not possible. Please remove one first.",
       "passkeyExists": "This device already has a passkey for your account.",
@@ -113,6 +113,7 @@
       "intro": "Manage how you sign in and confirm important changes.",
       "loading": "Loading passkeys …",
       "loadError": "The passkeys could not be loaded.",
+      "checking": "Checking …",
       "recovered": "Your access is restored and all other sign-ins have ended. Check the list: remove every passkey you lost or do not recognise.",
       "passkeys": {
         "title": "Passkeys",
@@ -171,7 +172,8 @@
         "codeLabel": "Code from the app",
         "codeRequired": "Please enter the code from the app.",
         "codeWrong": "The code is not right. Check that the time on your phone is correct and enter the current code.",
-        "confirm": "Confirm"
+        "confirm": "Confirm",
+        "codeLocked": "There were too many attempts with codes just now. Please wait 15 minutes, then set up the app again."
       },
       "reauth": {
         "title": "Please confirm",

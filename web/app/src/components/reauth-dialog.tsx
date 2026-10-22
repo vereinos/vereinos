@@ -2,7 +2,9 @@ import { useCallback, useRef, useState, type FormEvent, type ReactNode } from 'r
 import { useTranslation } from 'react-i18next';
 import { KeyRound } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { cn } from '@vereinos/ui/lib/utils';
 import { confirmWithCode, confirmWithPasskey, errorKind, needsReauth } from '@/lib/auth';
+import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { TextField } from './text-field';
 
@@ -58,6 +60,8 @@ export function useReauth(totp: boolean): {
   return { withReauth, dialog };
 }
 
+type Way = 'passkey' | 'code';
+
 function ReauthDialog({
   open,
   totp,
@@ -72,7 +76,11 @@ function ReauthDialog({
   const { t } = useTranslation();
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
+  // Which way of confirming is being checked right now, if any.
+  const [busy, setBusy] = useState<Way | null>(null);
+  // The state above reaches the handlers only after a render; a quick
+  // double click must not send a second request in between.
+  const inFlight = useRef(false);
   const prompt = useRef<AbortController | null>(null);
 
   function close(confirmed: boolean) {
@@ -83,11 +91,12 @@ function ReauthDialog({
     else onCancel();
   }
 
-  async function run(confirm: (signal: AbortSignal) => Promise<void>) {
-    if (busy) return;
+  async function run(way: Way, confirm: (signal: AbortSignal) => Promise<void>) {
+    if (inFlight.current) return;
+    inFlight.current = true;
     const controller = new AbortController();
     prompt.current = controller;
-    setBusy(true);
+    setBusy(way);
     setMessage('');
     try {
       await confirm(controller.signal);
@@ -97,30 +106,37 @@ function ReauthDialog({
       if (!controller.signal.aborted) setMessage(t(`auth.error.${errorKind(err)}`));
     } finally {
       if (prompt.current === controller) prompt.current = null;
-      setBusy(false);
+      inFlight.current = false;
+      setBusy(null);
     }
   }
 
   function submitCode(e: FormEvent) {
     e.preventDefault();
+    if (inFlight.current) return;
     if (!code.trim()) {
       setMessage(t('auth.security.reauth.codeRequired'));
       return;
     }
-    void run(() => confirmWithCode(code));
+    void run('code', () => confirmWithCode(code));
   }
 
   return (
     <Dialog open={open} title={t('auth.security.reauth.title')} onClose={() => close(false)}>
       <p className="text-body-medium">{t(totp ? 'auth.security.reauth.introTotp' : 'auth.security.reauth.intro')}</p>
       <p className="text-body-medium text-on-surface-variant">{t('auth.security.reauth.validity')}</p>
+      {/* aria-disabled instead of disabled: the button keeps the focus while checking. */}
       <Button
-        className="self-start"
-        aria-disabled={busy || undefined}
-        onClick={() => void run((signal) => confirmWithPasskey(signal))}
+        className={cn('self-start', busy === 'code' && 'opacity-38')}
+        aria-disabled={busy !== null || undefined}
+        onClick={() => void run('passkey', (signal) => confirmWithPasskey(signal))}
       >
-        <KeyRound aria-hidden="true" />
-        {t('auth.security.reauth.passkey')}
+        {busy === 'passkey' ? <Checking /> : (
+          <>
+            <KeyRound aria-hidden="true" />
+            {t('auth.security.reauth.passkey')}
+          </>
+        )}
       </Button>
       {totp && (
         <form noValidate onSubmit={submitCode} className="flex flex-col gap-3 border-t border-outline-variant pt-4">
@@ -133,11 +149,19 @@ function ReauthDialog({
             value={code}
             onChange={(e) => setCode(e.target.value)}
           />
-          <Button type="submit" variant="outline" className="self-start" aria-disabled={busy || undefined}>
-            {t('auth.security.reauth.confirmCode')}
+          <Button
+            type="submit"
+            variant="outline"
+            className={cn('self-start', busy === 'passkey' && 'opacity-38')}
+            aria-disabled={busy !== null || undefined}
+          >
+            {busy === 'code' ? <Checking /> : t('auth.security.reauth.confirmCode')}
           </Button>
         </form>
       )}
+      <div aria-live="polite" className="sr-only">
+        {busy && t('auth.security.checking')}
+      </div>
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
         {message}
       </div>

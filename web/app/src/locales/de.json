@@ -100,7 +100,7 @@
       "invalidInput": "Bitte prüfe die markierten Felder.",
       "codeInvalid": "Der Code stimmt nicht. Bitte gib den aktuellen Code aus der App ein.",
       "codeUsed": "Dieser Code wurde schon verwendet. Bitte warte auf den nächsten Code.",
-      "codeLocked": "Zu viele falsche Codes. Bitte warte 15 Minuten oder bestätige mit einem Passkey.",
+      "codeLocked": "Gerade gab es zu viele Versuche mit Codes. Bitte warte 15 Minuten oder bestätige mit deinem Passkey.",
       "lastPasskey": "Den letzten Passkey kannst du nicht entfernen.",
       "tooManyPasskeys": "Mehr als 20 Passkeys gehen nicht. Bitte entferne zuerst einen.",
       "passkeyExists": "Dieses Gerät hat schon einen Passkey für dein Konto.",
@@ -113,6 +113,7 @@
       "intro": "Hier verwaltest du, womit du dich anmeldest und wichtige Änderungen bestätigst.",
       "loading": "Passkeys werden geladen …",
       "loadError": "Die Passkeys konnten nicht geladen werden.",
+      "checking": "Wird geprüft …",
       "recovered": "Dein Zugang ist wiederhergestellt und alle anderen Anmeldungen sind beendet. Prüfe die Liste: Entferne jeden Passkey, den du verloren hast oder nicht kennst.",
       "passkeys": {
         "title": "Passkeys",
@@ -171,7 +172,8 @@
         "codeLabel": "Code aus der App",
         "codeRequired": "Bitte gib den Code aus der App ein.",
         "codeWrong": "Der Code stimmt nicht. Prüfe, ob die Uhrzeit auf deinem Handy stimmt, und gib den aktuellen Code ein.",
-        "confirm": "Bestätigen"
+        "confirm": "Bestätigen",
+        "codeLocked": "Gerade gab es zu viele Versuche mit Codes. Bitte warte 15 Minuten und richte die App dann erneut ein."
       },
       "reauth": {
         "title": "Bitte bestätigen",

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Copy } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { errorKind, finishTOTP, type TOTPSetup } from '@/lib/auth';
+import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { QRCode } from './qr-code';
 import { TextField } from './text-field';
@@ -33,6 +34,9 @@ export function TOTPDialog({
   const [error, setError] = useState('');
   const [copied, setCopied] = useState('');
   const [busy, setBusy] = useState(false);
+  // busy reaches the handler only after a render; a quick double click
+  // must not send the code twice in between.
+  const inFlight = useRef(false);
   const secretId = useId();
   const next = useRef<HTMLButtonElement>(null);
 
@@ -56,11 +60,12 @@ export function TOTPDialog({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!setup || busy) return;
+    if (!setup || inFlight.current) return;
     if (!code.trim()) {
       setError(t('auth.security.totp.codeRequired'));
       return;
     }
+    inFlight.current = true;
     setBusy(true);
     setError('');
     try {
@@ -70,8 +75,12 @@ export function TOTPDialog({
       onDone();
     } catch (err) {
       const kind = errorKind(err);
-      setError(kind === 'codeInvalid' ? t('auth.security.totp.codeWrong') : t(`auth.error.${kind}`));
+      if (kind === 'codeInvalid') setError(t('auth.security.totp.codeWrong'));
+      // During setup no passkey helps, and the setup expires while waiting.
+      else if (kind === 'codeLocked') setError(t('auth.security.totp.codeLocked'));
+      else setError(t(`auth.error.${kind}`));
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -132,6 +141,9 @@ export function TOTPDialog({
           <div aria-live="assertive" aria-atomic="true" className="sr-only">
             {error}
           </div>
+          <div aria-live="polite" className="sr-only">
+            {busy && t('auth.security.checking')}
+          </div>
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               type="button"
@@ -147,8 +159,9 @@ export function TOTPDialog({
             <Button type="button" variant="ghost" onClick={close}>
               {t('auth.cancel')}
             </Button>
+            {/* aria-disabled instead of disabled: the button keeps the focus while checking. */}
             <Button type="submit" aria-disabled={busy || undefined}>
-              {t('auth.security.totp.confirm')}
+              {busy ? <Checking /> : t('auth.security.totp.confirm')}
             </Button>
           </div>
         </form>

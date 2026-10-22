@@ -233,6 +233,55 @@ describe('security page', () => {
     expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe('Der Passkey wurde entfernt.');
   });
 
+  it('checks a code only once on a double click and words the lock neutrally', async () => {
+    let answer: (r: Response) => void = () => {};
+    const fetchMock = stubApi({
+      status: WITH_FACTORS(2, true),
+      routes: {
+        'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys: [KEY_A, KEY_B] }),
+        'DELETE /api/v1/auth/passkeys/b': () => jsonResponse({ error: 'reauth_required' }, 403),
+        'POST /api/v1/auth/reauth/totp': () => new Promise<Response>((resolve) => (answer = resolve)),
+      },
+    });
+    stubWebAuthn();
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    await click(button(container, 'Handy entfernen'));
+    await click(button(openDialog(), 'Entfernen'));
+    await flush();
+
+    const reauth = openDialog();
+    await type(reauth.querySelector<HTMLInputElement>('input[name="code"]'), '123456');
+    const confirm = button(reauth, 'Mit Code bestätigen');
+    confirm.focus();
+    // Two clicks before React renders again: the second must not send.
+    await act(async () => {
+      confirm.click();
+      confirm.click();
+    });
+    expect(calls(fetchMock).filter((c) => c === 'POST /api/v1/auth/reauth/totp')).toHaveLength(1);
+    expect(confirm.textContent).toBe('Wird geprüft …');
+    expect(confirm.getAttribute('aria-disabled')).toBe('true');
+    expect(confirm.disabled).toBe(false);
+    expect(document.activeElement).toBe(confirm);
+    expect(button(reauth, 'Mit Passkey bestätigen').getAttribute('aria-disabled')).toBe('true');
+    expect(reauth.querySelector('[aria-live="polite"]')?.textContent).toBe('Wird geprüft …');
+    await click(confirm);
+    await click(button(reauth, 'Mit Passkey bestätigen'));
+    expect(calls(fetchMock).filter((c) => c.startsWith('POST /api/v1/auth/reauth/'))).toHaveLength(1);
+
+    // Too many tries at once can lock even a right code; the text says neither.
+    await act(async () => answer(jsonResponse({ error: 'totp_locked' }, 429)));
+    await flush();
+    const message = reauth.querySelector('[aria-live="assertive"]')?.textContent;
+    expect(message).toBe('Gerade gab es zu viele Versuche mit Codes. Bitte warte 15 Minuten oder bestätige mit deinem Passkey.');
+    expect(message).not.toMatch(/falsch/i);
+    expect(confirm.textContent).toBe('Mit Code bestätigen');
+    expect(confirm.hasAttribute('aria-disabled')).toBe(false);
+    expect(reauth.querySelector('[aria-live="polite"]')?.textContent).toBe('');
+    expect(document.activeElement).toBe(confirm);
+  });
+
   it('does nothing when the confirmation is cancelled', async () => {
     stubApi({
       status: WITH_FACTORS(2, false),
@@ -316,6 +365,45 @@ describe('security page', () => {
     expect(container.textContent).toContain('Eingerichtet');
     expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe('Die Authenticator-App ist eingerichtet.');
     delete (navigator as { clipboard?: unknown }).clipboard;
+  });
+
+  it('sends a setup code only once and asks to set up again when locked', async () => {
+    let answer: (r: Response) => void = () => {};
+    const fetchMock = stubApi({
+      status: WITH_FACTORS(1, false),
+      routes: {
+        'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys: [KEY_A] }),
+        'POST /api/v1/auth/totp/begin': () =>
+          jsonResponse({ ceremony: 't1', secret: 'AAAA', uri: 'otpauth://totp/x', qr: { size: 21, modules: '' } }),
+        'POST /api/v1/auth/totp/finish': () => new Promise<Response>((resolve) => (answer = resolve)),
+      },
+    });
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    await click(button(container, 'Einrichten'));
+    await flush();
+    const dialog = openDialog();
+    await click(button(dialog, 'Weiter'));
+    await type(dialog.querySelector<HTMLInputElement>('input[name="code"]'), '123456');
+    const confirm = button(dialog, 'Bestätigen');
+    confirm.focus();
+    await act(async () => {
+      confirm.click();
+      confirm.click();
+    });
+    expect(calls(fetchMock).filter((c) => c === 'POST /api/v1/auth/totp/finish')).toHaveLength(1);
+    expect(confirm.textContent).toBe('Wird geprüft …');
+    expect(confirm.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(confirm);
+    expect(dialog.querySelector('[aria-live="polite"]')?.textContent).toBe('Wird geprüft …');
+
+    await act(async () => answer(jsonResponse({ error: 'totp_locked' }, 429)));
+    await flush();
+    expect(dialog.querySelector('[aria-live="assertive"]')?.textContent).toBe(
+      'Gerade gab es zu viele Versuche mit Codes. Bitte warte 15 Minuten und richte die App dann erneut ein.',
+    );
+    expect(confirm.textContent).toBe('Bestätigen');
+    expect(document.activeElement).toBe(confirm);
   });
 
   it('can cancel the authenticator setup at every step', async () => {
