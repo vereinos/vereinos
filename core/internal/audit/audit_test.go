@@ -271,10 +271,15 @@ func TestTriggers(t *testing.T) {
 	const (
 		appendOnly = "audit_log is append-only"
 		tooYoung   = "younger than 90 days cannot be deleted"
+		badSeq     = "CHECK constraint failed: seq > 0"
 		// A backdated row at the entry's seq, as an attacker would write it.
 		cols    = `(seq, at, actor_type, actor_id, action) VALUES (?, '2020-01-01T00:00:00Z', 'system', 'x', 'noop.noop')`
 		replace = `INSERT OR REPLACE INTO audit_log ` + cols
 	)
+	// insert writes a row with the given seq expression; ? is the entry's seq.
+	insert := func(seq string) string {
+		return `INSERT INTO audit_log ` + strings.Replace(cols, "?", seq, 1)
+	}
 	cases := []struct {
 		name     string
 		age      time.Duration
@@ -297,7 +302,15 @@ func TestTriggers(t *testing.T) {
 		{"insert or ignore", 0, `INSERT OR IGNORE INTO audit_log ` + cols, appendOnly, 1},
 		{"upsert do update", 0, `INSERT INTO audit_log ` + cols + ` ON CONFLICT (seq) DO UPDATE SET at = excluded.at`, appendOnly, 1},
 		{"upsert do nothing", 0, `INSERT INTO audit_log ` + cols + ` ON CONFLICT DO NOTHING`, appendOnly, 1},
-		{"insert with new seq", 0, `INSERT INTO audit_log (seq, at, actor_type, actor_id, action) VALUES (? + 1, '2020-01-01T00:00:00Z', 'system', 'x', 'noop.noop')`, "", 2},
+		{"insert with existing seq as text", 0, insert("CAST(? AS TEXT)"), appendOnly, 1},
+		{"insert with existing seq as real", 0, insert("? + 0.0"), appendOnly, 1},
+		{"insert with seq -1", 0, insert("-1"), badSeq, 1},
+		{"insert with seq 0", 0, insert("0"), badSeq, 1},
+		{"insert skipping a seq", 0, insert("? + 2"), appendOnly, 1},
+		{"insert with max seq", 0, insert("9223372036854775807"), appendOnly, 1},
+		{"insert or replace with max seq", 0, strings.Replace(replace, "?", "9223372036854775807", 1), appendOnly, 1},
+		{"insert with next seq", 0, insert("? + 1"), "", 2},
+		{"insert with null seq", 0, insert("NULL"), "", 2},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -318,16 +331,19 @@ func TestTriggers(t *testing.T) {
 			if n := countEntries(t, s); n != tc.wantRows {
 				t.Fatalf("%d entries, want %d", n, tc.wantRows)
 			}
-			if tc.wantErr == "" {
-				return
+			if tc.wantErr != "" {
+				recs, err := l.List(context.Background(), Filter{})
+				if err != nil {
+					t.Fatalf("List: %v", err)
+				}
+				want := entry("u1", "member.create", "member", "m1")
+				if len(recs) != 1 || recs[0].Seq != seq || !recs[0].At.Equal(c.t) || !reflect.DeepEqual(recs[0].Entry, want) {
+					t.Fatalf("entry changed to %+v, want seq %d at %v: %+v", recs, seq, c.t, want)
+				}
 			}
-			recs, err := l.List(context.Background(), Filter{})
-			if err != nil {
-				t.Fatalf("List: %v", err)
-			}
-			want := entry("u1", "member.create", "member", "m1")
-			if len(recs) != 1 || recs[0].Seq != seq || !recs[0].At.Equal(c.t) || !reflect.DeepEqual(recs[0].Entry, want) {
-				t.Fatalf("entry changed to %+v, want seq %d at %v: %+v", recs, seq, c.t, want)
+			// The statement must not block the log for later entries.
+			if next, err := l.Append(context.Background(), entry("u1", "member.update", "member", "m1")); err != nil || next <= seq {
+				t.Fatalf("Append afterwards = %d, %v; want a seq above %d", next, err, seq)
 			}
 		})
 	}

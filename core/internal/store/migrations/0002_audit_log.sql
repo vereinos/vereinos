@@ -2,7 +2,7 @@
 -- Append-only: rows hold IDs and short details, never plain personal data.
 -- No foreign keys: entries must outlive the members and modules they name.
 CREATE TABLE audit_log (
-	seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+	seq         INTEGER PRIMARY KEY AUTOINCREMENT CHECK (seq > 0),
 	at          TEXT NOT NULL,
 	actor_type  TEXT NOT NULL CHECK (actor_type IN ('user', 'module', 'system')),
 	actor_id    TEXT NOT NULL,
@@ -32,14 +32,19 @@ BEGIN
 	SELECT RAISE(ABORT, 'audit_log entries younger than 90 days cannot be deleted');
 END;
 
--- REPLACE and INSERT OR REPLACE delete a conflicting row without firing the
--- delete trigger (recursive_triggers is off), so an explicit seq must not
--- hit a stored row. It must not reuse a purged number either. Inserts
--- without seq (NEW.seq is -1 here) and with a new, higher seq pass.
-CREATE TRIGGER audit_log_no_replace
+-- An explicit seq may only be the number AUTOINCREMENT would hand out next
+-- (the higher of sqlite_sequence and the stored maximum, plus one). This
+-- rejects REPLACE, INSERT OR REPLACE and upserts on a stored row (they
+-- delete it without firing the delete trigger, recursive_triggers is off),
+-- reuse of a purged number and jumps ahead, which could exhaust the
+-- sequence. NEW.seq of an insert without seq is not documented (-1 in
+-- SQLite 3.45 and 3.54); the trigger works as long as it is NULL, at most
+-- 0, or that next number. The CHECK rejects explicit values below 1.
+CREATE TRIGGER audit_log_seq_in_order
 BEFORE INSERT ON audit_log
-WHEN EXISTS (SELECT 1 FROM audit_log WHERE seq = NEW.seq)
-	OR NEW.seq BETWEEN 1 AND (SELECT seq FROM sqlite_sequence WHERE name = 'audit_log')
+WHEN NEW.seq > 0 AND NEW.seq <> 1 + max(
+	coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'audit_log'), 0),
+	coalesce((SELECT max(seq) FROM audit_log), 0))
 BEGIN
 	SELECT RAISE(ABORT, 'audit_log is append-only');
 END;

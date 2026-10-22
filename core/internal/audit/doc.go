@@ -31,8 +31,10 @@
 // the count and checkpoints the WAL so the deleted rows leave the file.
 //
 // Database triggers reject every UPDATE, every DELETE of an entry younger
-// than 90 days and every INSERT with an explicit seq that is stored or was
-// handed out before (this covers REPLACE, INSERT OR REPLACE and upserts).
+// than 90 days and every INSERT with an explicit seq other than the next
+// free number (this covers REPLACE, INSERT OR REPLACE, upserts, reuse of a
+// purged number and jumps that could exhaust the sequence). A CHECK rejects
+// a seq below 1.
 // They guard against bugs and stray SQL, not against someone with write
 // access to the database file, who can drop triggers or edit
 // sqlite_sequence.
