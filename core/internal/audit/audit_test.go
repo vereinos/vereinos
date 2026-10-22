@@ -70,6 +70,21 @@ func seqs(recs []Record) []int64 {
 	return out
 }
 
+// TestAuditLogMigration pins the table to migration 3, after 0002_members.
+// The store refuses gaps, so versions 1..3 are present.
+func TestAuditLogMigration(t *testing.T) {
+	ctx := context.Background()
+	s := storetest.New(t)
+	// Later migrations may follow, so only a lower bound here.
+	if v, err := s.SchemaVersion(ctx); err != nil || v < 3 {
+		t.Fatalf("SchemaVersion = %d, %v; want >= 3", v, err)
+	}
+	var name string
+	if err := s.DB().QueryRowContext(ctx, `SELECT name FROM schema_migrations WHERE version = 3`).Scan(&name); err != nil || name != "audit_log" {
+		t.Fatalf("migration 3 = %q, %v; want audit_log", name, err)
+	}
+}
+
 func TestNewRetention(t *testing.T) {
 	cases := []struct {
 		name      string

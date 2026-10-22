@@ -17,8 +17,8 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
-// Retention bounds. The lower bound matches the delete trigger in the
-// audit_log migration.
+// Retention bounds. The lower bound matches the delete trigger in
+// migration 0003_audit_log.sql.
 const (
 	DefaultRetention = 365 * 24 * time.Hour
 	MinRetention     = 90 * 24 * time.Hour
