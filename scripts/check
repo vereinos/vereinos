@@ -1,5 +1,6 @@
 #!/bin/sh
-# All checks a change must pass: format, vet, tests, module manifests.
+# All checks a change must pass: format, vet, tests, module manifests, and the
+# web UI (typecheck, tests) when pnpm and web/node_modules are present.
 set -eu
 cd "$(dirname "$0")/.."
 run=./scripts/go-run
@@ -9,4 +10,11 @@ echo "→ vet";    $run go vet ./...
 echo "→ test";   $run go test ./...
 echo "→ module manifests"
 $run go run ./core/cmd/vos module validate modules/*/module.json
+if command -v pnpm >/dev/null 2>&1 && [ -d web/node_modules ]; then
+  echo "→ web"
+  pnpm -C web typecheck
+  pnpm -C web test
+else
+  echo "→ web: übersprungen (pnpm/node_modules fehlt)"
+fi
 echo "✓ all checks passed"

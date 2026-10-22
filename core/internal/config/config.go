@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"reflect"
 	"runtime"
 	"sort"
 	"strconv"
@@ -19,13 +20,17 @@ import (
 )
 
 const (
-	envPrefix   = "VOS_"
-	envConfig   = "VOS_CONFIG"
-	envAddr     = "VOS_ADDR"
-	envDataDir  = "VOS_DATA_DIR"
-	envLogLevel = "VOS_LOG_LEVEL"
+	envPrefix    = "VOS_"
+	envConfig    = "VOS_CONFIG"
+	envAddr      = "VOS_ADDR"
+	envDataDir   = "VOS_DATA_DIR"
+	envLogLevel  = "VOS_LOG_LEVEL"
+	envRetention = "VOS_MEMBER_RETENTION_YEARS"
 
 	maxFileSize = 1 << 20
+
+	// maxRetentionYears bounds member_retention_years; see docs/mitglieder.md.
+	maxRetentionYears = 10
 )
 
 // defaultPath is a variable so tests can point it at a temporary directory.
@@ -39,6 +44,9 @@ type Config struct {
 	Addr     string `json:"addr"`
 	DataDir  string `json:"data_dir"`
 	LogLevel string `json:"log_level"`
+	// MemberRetentionYears is how many full calendar years after the year of
+	// leaving a member is kept before the purge erases the row.
+	MemberRetentionYears int `json:"member_retention_years"`
 
 	// File is the configuration file that was read, or "" if none was used.
 	File string `json:"-"`
@@ -51,14 +59,15 @@ type Config struct {
 }
 
 type sources struct {
-	addr, dataDir, logLevel string
+	addr, dataDir, logLevel, retention string
 }
 
 // fileConfig uses pointers to tell a missing key from an empty value.
 type fileConfig struct {
-	Addr     *string `json:"addr"`
-	DataDir  *string `json:"data_dir"`
-	LogLevel *string `json:"log_level"`
+	Addr                 *string `json:"addr"`
+	DataDir              *string `json:"data_dir"`
+	LogLevel             *string `json:"log_level"`
+	MemberRetentionYears *int    `json:"member_retention_years"`
 }
 
 var logLevels = map[string]slog.Level{
@@ -74,6 +83,9 @@ func Defaults() Config {
 		Addr:     "127.0.0.1:8300",
 		DataDir:  "/var/lib/vereinos",
 		LogLevel: "info",
+		// Regular limitation period of 3 years from the end of the year
+		// (§§ 195, 199 BGB); reasoning in docs/mitglieder.md.
+		MemberRetentionYears: 3,
 	}
 }
 
@@ -101,6 +113,9 @@ func Load(environ []string) (Config, error) {
 		set(&cfg.Addr, &cfg.src.addr, fc.Addr, path)
 		set(&cfg.DataDir, &cfg.src.dataDir, fc.DataDir, path)
 		set(&cfg.LogLevel, &cfg.src.logLevel, fc.LogLevel, path)
+		if fc.MemberRetentionYears != nil {
+			cfg.MemberRetentionYears, cfg.src.retention = *fc.MemberRetentionYears, path
+		}
 	}
 
 	for _, e := range []struct {
@@ -115,8 +130,17 @@ func Load(environ []string) (Config, error) {
 			*e.val, *e.src = v, e.name
 		}
 	}
+	var envErr error
+	if v, ok := env[envRetention]; ok {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			envErr = fmt.Errorf("member_retention_years: %q is not a whole number from 0 to %d (from %s)", v, maxRetentionYears, envRetention)
+		} else {
+			cfg.MemberRetentionYears, cfg.src.retention = n, envRetention
+		}
+	}
 
-	if err := errors.Join(fileErr, cfg.Validate()); err != nil {
+	if err := errors.Join(fileErr, envErr, cfg.Validate()); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
@@ -139,7 +163,7 @@ func parseEnv(environ []string) (known map[string]string, unknown []string) {
 			continue
 		}
 		switch name {
-		case envConfig, envAddr, envDataDir, envLogLevel:
+		case envConfig, envAddr, envDataDir, envLogLevel, envRetention:
 			known[name] = val
 		default:
 			if !seen[name] {
@@ -237,7 +261,11 @@ func describeJSONError(data []byte, err error) string {
 		// Offset counts the offending byte itself.
 		return fmt.Sprintf("%s: %v", position(data, syntax.Offset-1), err)
 	case errors.As(err, &typ):
-		return fmt.Sprintf("%s: %s: expected a string, got %s", position(data, typ.Offset), typ.Field, typ.Value)
+		want := "a string"
+		if typ.Type != nil && typ.Type.Kind() == reflect.Int {
+			want = "a whole number"
+		}
+		return fmt.Sprintf("%s: %s: expected %s, got %s", position(data, typ.Offset), typ.Field, want, typ.Value)
 	case errors.Is(err, io.ErrUnexpectedEOF):
 		return fmt.Sprintf("%s: unexpected end of JSON", position(data, int64(len(data))))
 	}
@@ -282,6 +310,10 @@ func (c Config) Validate() error {
 	}
 	if _, ok := logLevels[c.LogLevel]; !ok {
 		fail("log_level", c.LogLevel, c.src.logLevel, "is not one of debug, info, warn, error")
+	}
+	if c.MemberRetentionYears < 0 || c.MemberRetentionYears > maxRetentionYears {
+		fail("member_retention_years", strconv.Itoa(c.MemberRetentionYears), c.src.retention,
+			fmt.Sprintf("is not a whole number from 0 to %d", maxRetentionYears))
 	}
 	return errors.Join(errs...)
 }
