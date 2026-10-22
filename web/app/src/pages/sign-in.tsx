@@ -43,7 +43,8 @@ export function SignInPage() {
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
         {message}
       </div>
-      <p aria-live="polite" className="text-body-medium text-on-surface-variant empty:hidden">
+      {/* Also announces the cancel button that appears next to the action. */}
+      <p aria-live="polite" aria-atomic="true" className="text-body-medium text-on-surface-variant empty:hidden">
         {busy ? t('auth.followDevice') : ''}
       </p>
       <div className="flex flex-wrap gap-2">

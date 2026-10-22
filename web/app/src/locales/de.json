@@ -74,7 +74,7 @@
       "intro": "Melde dich mit dem Passkey an, den du bei der Einrichtung erstellt hast. Dein Gerät fragt dich dann nach PIN, Fingerabdruck oder Gesicht.",
       "submit": "Mit Passkey anmelden"
     },
-    "followDevice": "Bitte folge den Anweisungen deines Geräts …",
+    "followDevice": "Bitte folge den Anweisungen deines Geräts. Mit „Abbrechen“ neben der Schaltfläche kannst du die Abfrage beenden.",
     "cancel": "Abbrechen",
     "unsupported": "Dieser Browser unterstützt Passkeys nicht in der nötigen Form. Bitte nutze eine aktuelle Version von Firefox, Chrome, Edge oder Safari.",
     "account": {

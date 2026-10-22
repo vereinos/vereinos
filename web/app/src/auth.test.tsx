@@ -266,7 +266,10 @@ describe('sign-in page', () => {
     await flush();
     await click(button(container, 'Mit Passkey anmelden'));
     await flush();
-    expect(container.textContent).toContain('Bitte folge den Anweisungen deines Geräts');
+    // The status line announces the cancel button that has just appeared.
+    const status = container.querySelector('[aria-live="polite"]');
+    expect(status?.textContent).toContain('Bitte folge den Anweisungen deines Geräts');
+    expect(status?.textContent).toContain('„Abbrechen“');
     await click(button(container, 'Abbrechen'));
     await flush();
     expect(liveText(container)).toContain('Die Passkey-Abfrage wurde abgebrochen');

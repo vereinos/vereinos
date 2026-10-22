@@ -74,7 +74,7 @@
       "intro": "Sign in with the passkey you created during setup. Your device will then ask for your PIN, fingerprint or face.",
       "submit": "Sign in with passkey"
     },
-    "followDevice": "Please follow the instructions on your device …",
+    "followDevice": "Please follow the instructions on your device. Use “Cancel” next to the button to stop the prompt.",
     "cancel": "Cancel",
     "unsupported": "This browser does not support passkeys in the way VereinOS needs. Please use a current version of Firefox, Chrome, Edge or Safari.",
     "account": {
