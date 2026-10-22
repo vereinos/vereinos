@@ -31,7 +31,7 @@ describe('app shell', () => {
 
   it('shows "not found" for unknown routes, with no nav item current', async () => {
     stubHealth();
-    const { container, text } = await renderApp({ path: '/mitglieder/42' });
+    const { container, text } = await renderApp({ path: '/gibt-es-nicht' });
     await flush();
     expect(text()).toContain('Seite nicht gefunden');
     expect(container.querySelector('nav [aria-current="page"]')).toBeNull();

@@ -21,7 +21,8 @@ export function Navigation() {
           <li key={to} className="flex flex-1 medium:flex-none">
             <NavLink
               to={to}
-              end
+              // Only the start page matches exactly; others stay current on their subpages.
+              end={to === '/'}
               className={({ isActive }) =>
                 cn(navItemClass, isActive ? 'text-on-surface' : 'text-on-surface-variant')
               }

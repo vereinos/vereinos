@@ -1,4 +1,4 @@
-import { House, type LucideIcon } from 'lucide-react';
+import { House, Users, type LucideIcon } from 'lucide-react';
 
 export interface Destination {
   to: string;
@@ -8,4 +8,7 @@ export interface Destination {
 }
 
 /** Navigation targets; modules and core pages add theirs here. */
-export const DESTINATIONS: Destination[] = [{ to: '/', label: 'nav.start', icon: House }];
+export const DESTINATIONS: Destination[] = [
+  { to: '/', label: 'nav.start', icon: House },
+  { to: '/mitglieder', label: 'nav.members', icon: Users },
+];

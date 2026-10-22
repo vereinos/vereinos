@@ -8,6 +8,7 @@
   "nav": {
     "label": "Hauptnavigation",
     "start": "Start",
+    "members": "Mitglieder",
     "settings": "Einstellungen"
   },
   "settings": {
@@ -190,6 +191,94 @@
       "submit": "Neuen Passkey erstellen",
       "invalid": "Dieser Link gilt nicht (mehr). Er ist 30 Minuten gültig und funktioniert nur einmal. Einen neuen Link erzeugt dieser Befehl auf dem Server:",
       "invalidHint": "Führe ihn als der Benutzer aus, unter dem VereinOS läuft, z. B. mit „sudo -u <Dienstbenutzer>“ davor."
+    }
+  },
+  "members": {
+    "list": {
+      "title": "Mitglieder",
+      "add": "Mitglied anlegen",
+      "addFirst": "Erstes Mitglied anlegen",
+      "loading": "Mitglieder werden geladen …",
+      "error": "Die Mitgliederliste konnte nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
+      "retry": "Erneut versuchen",
+      "forbidden": "Keine Berechtigung, Mitglieder zu sehen. Bitte wende dich an die Person, die in deinem Verein die Rollen vergibt.",
+      "empty": "Hier steht bald die Mitgliederliste. Für ein Mitglied brauchst du nur Vorname, Nachname und Eintrittsdatum.",
+      "emptyFilter": {
+        "active": "Keine aktiven Mitglieder.",
+        "left": "Keine ausgetretenen Mitglieder.",
+        "all": "Keine Mitglieder."
+      },
+      "count_one": "{{count}} Mitglied",
+      "count_other": "{{count}} Mitglieder",
+      "countPartial": "{{shown}} von {{total}}",
+      "more": "Weitere anzeigen",
+      "truncated": "Liste unvollständig: Es werden nur die ersten {{n}} Mitglieder angezeigt.",
+      "name": "{{family}}, {{given}}"
+    },
+    "filter": {
+      "label": "Mitglieder anzeigen",
+      "active": "Aktiv",
+      "left": "Ausgetreten",
+      "all": "Alle"
+    },
+    "dates": {
+      "since": "Mitglied seit {{date}}",
+      "leaving": "Austritt zum {{date}}",
+      "left": "Ausgetreten am {{date}}"
+    },
+    "status": {
+      "active": "Aktiv",
+      "left": "Ausgetreten"
+    },
+    "detail": {
+      "label": "Mitgliedschaft",
+      "erase": "Gespeichert bis einschließlich {{date}}, danach automatisch und endgültig gelöscht."
+    },
+    "new": {
+      "title": "Mitglied anlegen",
+      "submit": "Anlegen"
+    },
+    "edit": {
+      "title": "Mitglied bearbeiten",
+      "submit": "Speichern",
+      "loading": "Mitglied wird geladen …",
+      "error": "Das Mitglied konnte nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut."
+    },
+    "form": {
+      "givenName": "Vorname",
+      "familyName": "Nachname",
+      "joinedOn": "Eintrittsdatum",
+      "cancel": "Abbrechen",
+      "checkFields": "Bitte prüfe die markierten Felder.",
+      "forbidden": "Keine Berechtigung zum Ändern von Mitgliedern. Deine Eingaben bleiben erhalten.",
+      "error": "Speichern hat nicht geklappt. Bitte prüfe die Verbindung und versuche es erneut. Deine Eingaben bleiben erhalten."
+    },
+    "leave": {
+      "title": "Austritt",
+      "date": "Austrittsdatum",
+      "hint": "Ab diesem Tag gilt die Person als ausgetreten. Danach bleiben die Daten nur bis zum Ende der Aufbewahrungsfrist gespeichert und werden dann automatisch und endgültig gelöscht. Das Datum kannst du später ändern, den Austritt aber nicht zurücknehmen.",
+      "submit": "Austritt erfassen",
+      "change": "Austrittsdatum ändern"
+    },
+    "fieldErrors": {
+      "required": "Bitte fülle dieses Feld aus.",
+      "too_long": "Höchstens 100 Zeichen.",
+      "invalid_chars": "Der Name braucht mindestens einen Buchstaben. Hast du ihn aus anderem Text kopiert? Dann leere das Feld und tippe den Namen neu ein, damit keine unsichtbaren Zeichen mitkommen.",
+      "invalid_date": "Bitte gib ein gültiges Datum ein.",
+      "before_joined": "Der Austritt darf nicht vor dem Eintritt liegen.",
+      "after_left": "Der Eintritt darf nicht nach dem Austritt liegen.",
+      "unknown": "Bitte prüfe diese Eingabe."
+    },
+    "notice": {
+      "created": "Mitglied angelegt.",
+      "saved": "Änderungen gespeichert.",
+      "left": "Austritt gespeichert.",
+      "leftUntil": "Austritt gespeichert. Die Daten werden bis einschließlich {{date}} aufbewahrt und danach automatisch und endgültig gelöscht."
+    },
+    "notFound": {
+      "title": "Mitglied nicht gefunden",
+      "text": "Dieses Mitglied gibt es nicht oder nicht mehr, zum Beispiel weil seine Aufbewahrungsfrist abgelaufen ist.",
+      "back": "Zur Mitgliederliste"
     }
   }
 }
