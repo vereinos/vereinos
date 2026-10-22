@@ -26,7 +26,9 @@ Module bringen ihre Rechte im Manifest mit, vergeben werden sie zentral im Kern 
 
 **Eigene Rollen** haben eine feste Kennung (`id`: 2–32 Zeichen, Kleinbuchstaben, Ziffern und `-`, beginnt mit einem Buchstaben; `rights` ist reserviert), die sich nicht ändern lässt, und einen frei wählbaren Namen (1–64 Zeichen ohne Steuerzeichen).
 
-**Personen** werden über die pseudonyme Kennung ihres Kontos angesprochen (`principal`, vergeben von der Anmeldung, #5): 1–64 Zeichen aus `A`–`Z`, `a`–`z`, `0`–`9`, `.`, `_` und `-`. Andere Zeichen ergeben `400` mit `fields.principal = invalid`.
+**Personen** werden über die pseudonyme Kennung ihres Kontos angesprochen (`principal`, vergeben von der Anmeldung, #5): 1–64 Zeichen aus `A`–`Z`, `a`–`z`, `0`–`9`, `.`, `_` und `-`. Andere Zeichen ergeben `400` mit `fields.principal = invalid`. Rollen erhalten nur **existierende Konten** (Vorbild hitobito: eine Rolle hängt immer an einer Person). Eine Kennung im richtigen Format, zu der es kein Konto gibt, ergibt beim Zuweisen `400` mit `fields.principal = unknown_account`; es entsteht keine Zuweisung und kein Protokolleintrag. Das gilt auch für den Kern selbst (`Assign`), der `admin` bei der Ersteinrichtung und beim Wiederherstellen erst vergibt, wenn das Konto gespeichert ist.
+
+**Altbestand.** Datenbanken von vor Migration `0007` können Zuweisungen an Kennungen ohne Konto enthalten. Die Migration löscht sie nicht, weil sie dabei keinen Eintrag ins Prüfprotokoll schreiben könnte. Solche Zuweisungen wirken nicht (die Anmeldung liefert nur Konten), zählen nie für die letzte Administration, erscheinen weiter unter `GET …/principals` und lassen sich mit `DELETE /api/v1/roles/{id}/principals/{principal}` entfernen; Entziehen und `RemovePrincipal` nehmen deshalb weiter jede Kennung im richtigen Format an.
 
 **Entfernte Module.** Rechte eines später entfernten Moduls bleiben an der Rolle gespeichert, wirken aber nicht mehr. Kommt das Modul wieder, wirken sie wieder. Beim Ändern der Rechte einer Rolle dürfen solche Rechte stehen bleiben, neu vergeben werden können nur Rechte aus dem Katalog.
 
@@ -43,9 +45,9 @@ Für alle, die **nicht** die Rolle `admin` haben:
 
 Jeder Verstoß ergibt `403 forbidden`; es ändert sich nichts und es entsteht kein Protokolleintrag. Nur Personen haben Rollen; Module und andere Systemaufrufe erhalten über diese Wege keine Rechte.
 
-Beim Löschen eines Kontos (`RemovePrincipal`) entfallen alle Rollen der Person. Löscht die Person ihr eigenes Konto oder der Kern selbst, ist dafür kein Recht nötig; löscht jemand anderes, muss er jede dieser Rollen nach den Regeln oben entziehen dürfen.
+Beim Löschen eines Kontos (`RemovePrincipal`) entfallen alle Rollen der Person. Löscht die Person ihr eigenes Konto oder der Kern selbst, ist dafür kein Recht nötig; löscht jemand anderes, muss er jede dieser Rollen nach den Regeln oben entziehen dürfen. Ein Konto mit Rollen lässt sich erst löschen, wenn `RemovePrincipal` gelaufen ist; so steht jedes Ende einer Zuweisung im Prüfprotokoll.
 
-**Letzte Administration.** Die Rolle `admin` kann der letzten Person, die sie hat, nicht entzogen werden, auch nicht von ihr selbst und auch nicht beim Löschen ihres Kontos (`409 last_admin`). Erst muss eine zweite Person `admin` erhalten.
+**Letzte Administration.** Die Rolle `admin` kann dem letzten **Konto**, das sie hat, nicht entzogen werden, auch nicht von der Person selbst und auch nicht beim Löschen ihres Kontos (`409 last_admin`). Erst muss ein zweites Konto `admin` erhalten. Zuweisungen ohne Konto (Altbestand) zählen dabei nicht mit, denn mit ihnen kann sich niemand anmelden. Eine solche Zuweisung lässt sich entziehen, solange ein Konto `admin` behält. Zusätzlich bleibt wie bisher die allerletzte `admin`-Zuweisung überhaupt bestehen.
 
 ## API
 
@@ -104,11 +106,13 @@ Fehler kommen als `{"error": "<code>", "fields": {...}}`; `fields` gibt es nur b
 | `too_long` | `name` | mehr als 64 Zeichen |
 | `invalid_chars` | `name` | enthält Steuerzeichen, Zeilentrenner oder unsichtbare Formatzeichen; die Verbinder U+200C und U+200D sind erlaubt |
 | `unknown_right` | `rights` | mindestens ein Recht steht nicht im Katalog |
+| `unknown_account` | `principal` | beim Zuweisen: zu dieser Kennung gibt es kein Konto |
 
-**Reihenfolge der Prüfungen.** Zuerst prüft der Handler das Recht (`401`/`403`), dann Format und Inhalt der Anfrage (`415`, `413`, `400`). Danach gilt im Dienst: Eingaben (`400`) → Rolle vorhanden (`404`) → eingebaute Rolle (`409 builtin`) → Rechteausweitung (`403`) → letzte Administration (`409 last_admin`). Zwei Ausnahmen:
+**Reihenfolge der Prüfungen.** Zuerst prüft der Handler das Recht (`401`/`403`), dann Format und Inhalt der Anfrage (`415`, `413`, `400`). Danach gilt im Dienst: Eingaben (`400`) → Rolle vorhanden (`404`) → eingebaute Rolle (`409 builtin`) → Rechteausweitung (`403`) → letzte Administration (`409 last_admin`). Drei Ausnahmen:
 
 - **Anlegen** (`POST /api/v1/roles`): Die Rechteausweitung (`403`) wird **vor** der Frage geprüft, ob die Kennung schon vergeben ist (`409 exists`). So erfährt niemand, der die Rolle nicht anlegen dürfte, welche Kennungen es gibt.
 - **Rechte setzen** (`PUT …/rights`): `unknown_right` (`400`) wird erst nach der Rollensuche geprüft, weil bereits gespeicherte Rechte entfernter Module stehen bleiben dürfen.
+- **Zuweisen** (`PUT …/principals/{principal}`): Format der Kennung (`400 invalid`) → Rolle vorhanden (`404`) → Rechteausweitung (`403`) → Konto vorhanden (`400 unknown_account`). Wer die Rolle nicht zuweisen darf, erfährt so nicht, welche Konten es gibt.
 
 ## Prüfprotokoll
 
@@ -134,10 +138,10 @@ Weil Zuweisungen die Person als Ziel haben, findet eine Auskunft nach Art. 15 DS
 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft und Amt nach Satzung) und lit. f (berechtigtes Interesse an sicherer Verwaltung), Art. 32 DSGVO.
 
-**Frist:** bis die Rolle entzogen oder gelöscht oder das Konto gelöscht wird. Beim Löschen eines Kontos entfernt der Kern alle Zuweisungen der Person (`RemovePrincipal`, aufgerufen von der Kontoverwaltung, #5). Die Protokolleinträge dazu folgen der Frist des Prüfprotokolls.
+**Frist:** bis die Rolle entzogen oder gelöscht oder das Konto gelöscht wird. Beim Löschen eines Kontos entfernt der Kern vorher alle Zuweisungen der Person (`RemovePrincipal`, aufgerufen von der Kontoverwaltung, #5); die Datenbank lehnt das Löschen eines Kontos mit Zuweisungen ab. Die Protokolleinträge dazu folgen der Frist des Prüfprotokolls. Zuweisungen ohne Konto aus der Zeit vor Migration `0007` bleiben, bis jemand sie entzieht.
 
 **Empfänger:** keine. Module sehen nur die Rechte-Strings aus ihrem Manifest, nie die Tabellen.
 
-**Schutz:** Regeln gegen Rechteausweitung im Kern-Dienst, eingebaute Rolle und letzte Administration zusätzlich in der Datenbank gesichert (Trigger gegen Ändern, Löschen und Ersetzen per `REPLACE`; Zuweisungen werden nie geändert, nur angelegt und gelöscht), Fremdschlüssel mit Löschweitergabe, keine Kennungen von Personen in Logs. Datenbankdatei nur für den Kern lesbar (0600).
+**Schutz:** Regeln gegen Rechteausweitung im Kern-Dienst. Eingebaute Rolle, letzte Administration und die Bindung an Konten sind zusätzlich in der Datenbank gesichert: Trigger gegen Ändern, Löschen und Ersetzen per `REPLACE`; Zuweisungen werden nie geändert, nur angelegt und gelöscht; neue Zuweisungen nur an Konten (auch bei `REPLACE` und Upsert); das letzte Konto mit `admin` behält die Rolle; ein Konto mit Zuweisungen lässt sich nicht löschen und keine Konto-Kennung ändern, damit keine Zuweisung verwaist. Dienst und Trigger prüfen in derselben Transaktion wie das Schreiben. Fremdschlüssel mit Löschweitergabe von der Rolle zu Rechten und Zuweisungen, keine Kennungen von Personen in Logs oder Fehlertexten. Datenbankdatei nur für den Kern lesbar (0600).
 
-**Technik:** Tabellen `roles`, `role_rights`, `role_assignments` (Migration `0004_roles.sql`), Paket `core/internal/roles`.
+**Technik:** Tabellen `roles`, `role_rights`, `role_assignments` (Migration `0004_roles.sql`), Trigger zur Bindung an `accounts` (Migration `0007_role_accounts.sql`), Paket `core/internal/roles`. Das Paket liest von `accounts` nur die Spalte `id` und importiert `auth` nicht.

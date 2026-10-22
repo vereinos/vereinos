@@ -35,7 +35,7 @@ func requestAs(principal string) *http.Request {
 func TestAuthorizer(t *testing.T) {
 	f := newFixture(t)
 	f.setup()
-	f.must(f.svc.AssignAs(f.ctx, root, "leser", "lesen"))
+	f.must(f.svc.AssignAs(f.ctx, root, acct("leser"), "lesen"))
 	auth := NewAuthorizer(fakeIdentifier{}, f.svc)
 
 	tests := []struct {
@@ -45,11 +45,11 @@ func TestAuthorizer(t *testing.T) {
 		wantErr   error
 	}{
 		{"no login", "", access.MembersRead, access.ErrUnauthenticated},
-		{"without right", "leser", access.MembersWrite, access.ErrForbidden},
+		{"without right", acct("leser"), access.MembersWrite, access.ErrForbidden},
 		{"without roles", "nobody", access.MembersRead, access.ErrForbidden},
-		{"unknown right", "root", "core.unknown", access.ErrForbidden},
-		{"with right", "leser", access.MembersRead, nil},
-		{"admin", "root", rStaendeLesen, nil},
+		{"unknown right", acct("root"), "core.unknown", access.ErrForbidden},
+		{"with right", acct("leser"), access.MembersRead, nil},
+		{"admin", acct("root"), rStaendeLesen, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -72,7 +72,7 @@ func TestAuthorizerPassesIdentifyErrorUnchanged(t *testing.T) {
 	f := newFixture(t)
 	idErr := errors.New("session store down")
 	auth := NewAuthorizer(fakeIdentifier{err: idErr}, f.svc)
-	if _, err := auth.Authorize(requestAs("root"), access.MembersRead); err != idErr {
+	if _, err := auth.Authorize(requestAs(acct("root")), access.MembersRead); err != idErr {
 		t.Fatalf("err = %v, want the identifier's error", err)
 	}
 }
@@ -84,7 +84,7 @@ func TestAuthorizerFailsClosed(t *testing.T) {
 	if err := f.st.Close(); err != nil {
 		t.Fatal(err)
 	}
-	p, err := auth.Authorize(requestAs("root"), access.MembersRead)
+	p, err := auth.Authorize(requestAs(acct("root")), access.MembersRead)
 	if err == nil || errors.Is(err, access.ErrForbidden) || errors.Is(err, access.ErrUnauthenticated) {
 		t.Fatalf("err = %v, want a check failure", err)
 	}

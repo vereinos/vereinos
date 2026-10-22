@@ -21,13 +21,14 @@ type apiTest struct {
 }
 
 // newAPI serves the role API with the real authorizer. Principals: "root"
-// (admin), "kw" (kassenwart, see setup) and "reader" (only core.roles.read).
+// (admin), "kw" (kassenwart, see setup) and "reader" (only core.roles.read),
+// each as acct(name).
 func newAPI(t *testing.T) *apiTest {
 	t.Helper()
 	f := newFixture(t)
 	f.setup()
 	f.create("rollenleser", access.RolesRead)
-	f.must(f.svc.AssignAs(f.ctx, root, "reader", "rollenleser"))
+	f.must(f.svc.AssignAs(f.ctx, root, acct("reader"), "rollenleser"))
 	h, err := NewHandler(f.svc, NewAuthorizer(fakeIdentifier{}, f.svc))
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +85,7 @@ func (a *apiTest) wantError(rec *httptest.ResponseRecorder, status int, code str
 
 var routes = []struct{ method, path, body string }{
 	{"GET", Prefix, ""},
-	{"GET", Prefix + "?principal=kw", ""},
+	{"GET", Prefix + "?principal=" + acct("kw"), ""},
 	{"GET", Prefix + "/rights", ""},
 	{"GET", Prefix + "/lesen", ""},
 	{"GET", Prefix + "/lesen/principals", ""},
@@ -92,8 +93,8 @@ var routes = []struct{ method, path, body string }{
 	{"PATCH", Prefix + "/lesen", `{"name":"Leser"}`},
 	{"DELETE", Prefix + "/lesen", ""},
 	{"PUT", Prefix + "/lesen/rights", `{"rights":[]}`},
-	{"PUT", Prefix + "/lesen/principals/p1", ""},
-	{"DELETE", Prefix + "/lesen/principals/p1", ""},
+	{"PUT", Prefix + "/lesen/principals/" + acct("p1"), ""},
+	{"DELETE", Prefix + "/lesen/principals/" + acct("p1"), ""},
 }
 
 func TestNewHandlerChecksArguments(t *testing.T) {
@@ -118,7 +119,7 @@ func TestAPIAuthorization(t *testing.T) {
 			}
 		})
 		t.Run("reader "+rt.method+" "+rt.path, func(t *testing.T) {
-			rec := a.do("reader", rt.method, rt.path, rt.body)
+			rec := a.do(acct("reader"), rt.method, rt.path, rt.body)
 			if rt.method == "GET" {
 				if rec.Code != http.StatusOK {
 					t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body)
@@ -151,7 +152,7 @@ type roleBody struct {
 func TestAPIRoles(t *testing.T) {
 	a := newAPI(t)
 
-	rec := a.do("kw", "POST", Prefix, `{"id":"schriftfuehrer","name":"Schriftführer","rights":["core.members.read"]}`)
+	rec := a.do(acct("kw"), "POST", Prefix, `{"id":"schriftfuehrer","name":"Schriftführer","rights":["core.members.read"]}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("POST status = %d, body %s", rec.Code, rec.Body)
 	}
@@ -164,65 +165,65 @@ func TestAPIRoles(t *testing.T) {
 		t.Fatalf("POST body = %+v, want %+v", got, want)
 	}
 
-	rec = a.do("reader", "GET", Prefix+"/schriftfuehrer", "")
+	rec = a.do(acct("reader"), "GET", Prefix+"/schriftfuehrer", "")
 	if got := decodeBody[roleBody](t, rec); rec.Code != 200 || !reflect.DeepEqual(got, want) {
 		t.Fatalf("GET = %d %+v", rec.Code, got)
 	}
 
-	rec = a.do("reader", "GET", Prefix, "")
+	rec = a.do(acct("reader"), "GET", Prefix, "")
 	list := decodeBody[struct{ Roles []roleBody }](t, rec)
 	if len(list.Roles) != 7 || list.Roles[0].ID != AdminRole || !list.Roles[0].Builtin || list.Roles[0].Rights == nil {
 		t.Fatalf("GET list = %+v", list)
 	}
 
-	rec = a.do("reader", "GET", Prefix+"?principal=kw", "")
+	rec = a.do(acct("reader"), "GET", Prefix+"?principal="+acct("kw"), "")
 	mine := decodeBody[struct{ Roles []roleBody }](t, rec)
 	if len(mine.Roles) != 1 || mine.Roles[0].ID != "kassenwart" {
 		t.Fatalf("GET ?principal=kw = %+v", mine)
 	}
-	a.wantError(a.do("reader", "GET", Prefix+"?principal=bad%21", ""), 400, "invalid", map[string]string{"principal": "invalid"})
-	a.wantError(a.do("reader", "GET", Prefix+"?principal=", ""), 400, "invalid", map[string]string{"principal": "invalid"})
+	a.wantError(a.do(acct("reader"), "GET", Prefix+"?principal=bad%21", ""), 400, "invalid", map[string]string{"principal": "invalid"})
+	a.wantError(a.do(acct("reader"), "GET", Prefix+"?principal=", ""), 400, "invalid", map[string]string{"principal": "invalid"})
 
-	rec = a.do("reader", "GET", Prefix+"/rights", "")
+	rec = a.do(acct("reader"), "GET", Prefix+"/rights", "")
 	cat := decodeBody[struct{ Rights []string }](t, rec)
 	if len(cat.Rights) != 7 || cat.Rights[0] != "core.members.read" || cat.Rights[6] != "imkerei.nachweise.drucken" {
 		t.Fatalf("GET rights = %+v", cat)
 	}
 
-	rec = a.do("kw", "PATCH", Prefix+"/schriftfuehrer", `{"name":"Schriftführung"}`)
+	rec = a.do(acct("kw"), "PATCH", Prefix+"/schriftfuehrer", `{"name":"Schriftführung"}`)
 	if got := decodeBody[roleBody](t, rec); rec.Code != 200 || got.Name != "Schriftführung" {
 		t.Fatalf("PATCH = %d %+v", rec.Code, got)
 	}
 
-	rec = a.do("kw", "PUT", Prefix+"/schriftfuehrer/rights", `{"rights":["core.members.write","core.members.read"]}`)
+	rec = a.do(acct("kw"), "PUT", Prefix+"/schriftfuehrer/rights", `{"rights":["core.members.write","core.members.read"]}`)
 	if got := decodeBody[roleBody](t, rec); rec.Code != 200 || !reflect.DeepEqual(got.Rights, []string{"core.members.read", "core.members.write"}) {
 		t.Fatalf("PUT rights = %d %+v", rec.Code, got)
 	}
 
 	for range 2 { // idempotent
-		if rec := a.do("kw", "PUT", Prefix+"/schriftfuehrer/principals/p1", ""); rec.Code != http.StatusNoContent {
+		if rec := a.do(acct("kw"), "PUT", Prefix+"/schriftfuehrer/principals/"+acct("p1"), ""); rec.Code != http.StatusNoContent {
 			t.Fatalf("PUT principal = %d %s", rec.Code, rec.Body)
 		}
 	}
-	rec = a.do("reader", "GET", Prefix+"/schriftfuehrer/principals", "")
+	rec = a.do(acct("reader"), "GET", Prefix+"/schriftfuehrer/principals", "")
 	ps := decodeBody[struct{ Principals []string }](t, rec)
-	if !reflect.DeepEqual(ps.Principals, []string{"p1"}) {
+	if !reflect.DeepEqual(ps.Principals, []string{acct("p1")}) {
 		t.Fatalf("GET principals = %+v", ps)
 	}
 	for range 2 {
-		if rec := a.do("kw", "DELETE", Prefix+"/schriftfuehrer/principals/p1", ""); rec.Code != http.StatusNoContent {
+		if rec := a.do(acct("kw"), "DELETE", Prefix+"/schriftfuehrer/principals/"+acct("p1"), ""); rec.Code != http.StatusNoContent {
 			t.Fatalf("DELETE principal = %d %s", rec.Code, rec.Body)
 		}
 	}
-	rec = a.do("reader", "GET", Prefix+"/leer/principals", "")
+	rec = a.do(acct("reader"), "GET", Prefix+"/leer/principals", "")
 	if body := strings.TrimSpace(rec.Body.String()); body != `{"principals":[]}` {
 		t.Fatalf("empty principals = %s", body)
 	}
 
-	if rec := a.do("kw", "DELETE", Prefix+"/schriftfuehrer", ""); rec.Code != http.StatusNoContent {
+	if rec := a.do(acct("kw"), "DELETE", Prefix+"/schriftfuehrer", ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("DELETE = %d %s", rec.Code, rec.Body)
 	}
-	a.wantError(a.do("reader", "GET", Prefix+"/schriftfuehrer", ""), 404, "not_found", nil)
+	a.wantError(a.do(acct("reader"), "GET", Prefix+"/schriftfuehrer", ""), 404, "not_found", nil)
 }
 
 func TestAPIErrors(t *testing.T) {
@@ -234,28 +235,35 @@ func TestAPIErrors(t *testing.T) {
 		code                                string
 		fields                              map[string]string
 	}{
-		{"invalid id", "root", "POST", Prefix, `{"id":"A","name":"x"}`, 400, "invalid", map[string]string{"id": "invalid"}},
-		{"reserved id", "root", "POST", Prefix, `{"id":"rights","name":"x"}`, 400, "invalid", map[string]string{"id": "reserved"}},
-		{"invalid name", "root", "POST", Prefix, `{"id":"neu","name":""}`, 400, "invalid", map[string]string{"name": "required"}},
-		{"name too long", "root", "PATCH", Prefix + "/lesen", `{"name":"` + strings.Repeat("n", 65) + `"}`, 400, "invalid", map[string]string{"name": "too_long"}},
-		{"unknown right", "root", "PUT", Prefix + "/lesen/rights", `{"rights":["core.unknown"]}`, 400, "invalid", map[string]string{"rights": "unknown_right"}},
-		{"rights missing", "root", "PUT", Prefix + "/lesen/rights", `{}`, 400, "invalid", map[string]string{"rights": "required"}},
-		{"invalid principal", "root", "PUT", Prefix + "/lesen/principals/a%20b", "", 400, "invalid", map[string]string{"principal": "invalid"}},
-		{"duplicate id", "root", "POST", Prefix, `{"id":"lesen","name":"x"}`, 409, "exists", nil},
-		{"unknown role", "root", "GET", Prefix + "/missing", "", 404, "not_found", nil},
-		{"unknown role rename", "root", "PATCH", Prefix + "/missing", `{"name":"x"}`, 404, "not_found", nil},
-		{"unknown role delete", "root", "DELETE", Prefix + "/missing", "", 404, "not_found", nil},
-		{"unknown role principals", "root", "GET", Prefix + "/missing/principals", "", 404, "not_found", nil},
-		{"unknown role assign", "root", "PUT", Prefix + "/missing/principals/p1", "", 404, "not_found", nil},
-		{"rename admin", "root", "PATCH", Prefix + "/admin", `{"name":"x"}`, 409, "builtin", nil},
-		{"rights of admin", "root", "PUT", Prefix + "/admin/rights", `{"rights":[]}`, 409, "builtin", nil},
-		{"delete admin", "root", "DELETE", Prefix + "/admin", "", 409, "builtin", nil},
-		{"last admin", "root", "DELETE", Prefix + "/admin/principals/root", "", 409, "last_admin", nil},
-		{"escalate to admin", "kw", "PUT", Prefix + "/admin/principals/kw", "", 403, "forbidden", nil},
-		{"grant foreign right", "kw", "PUT", Prefix + "/lesen/rights", `{"rights":["imkerei.staende.lesen"]}`, 403, "forbidden", nil},
-		{"unknown field", "root", "POST", Prefix, `{"id":"neu","name":"x","builtin":true}`, 400, "invalid_body", nil},
-		{"two objects", "root", "PATCH", Prefix + "/lesen", `{"name":"x"}{}`, 400, "invalid_body", nil},
-		{"too large", "root", "PATCH", Prefix + "/lesen", `{"name":"` + strings.Repeat("x", maxBody) + `"}`, 413, "too_large", nil},
+		{"invalid id", acct("root"), "POST", Prefix, `{"id":"A","name":"x"}`, 400, "invalid", map[string]string{"id": "invalid"}},
+		{"reserved id", acct("root"), "POST", Prefix, `{"id":"rights","name":"x"}`, 400, "invalid", map[string]string{"id": "reserved"}},
+		{"invalid name", acct("root"), "POST", Prefix, `{"id":"neu","name":""}`, 400, "invalid", map[string]string{"name": "required"}},
+		{"name too long", acct("root"), "PATCH", Prefix + "/lesen", `{"name":"` + strings.Repeat("n", 65) + `"}`, 400, "invalid", map[string]string{"name": "too_long"}},
+		{"unknown right", acct("root"), "PUT", Prefix + "/lesen/rights", `{"rights":["core.unknown"]}`, 400, "invalid", map[string]string{"rights": "unknown_right"}},
+		{"rights missing", acct("root"), "PUT", Prefix + "/lesen/rights", `{}`, 400, "invalid", map[string]string{"rights": "required"}},
+		{"invalid principal", acct("root"), "PUT", Prefix + "/lesen/principals/a%20b", "", 400, "invalid", map[string]string{"principal": "invalid"}},
+		{"duplicate id", acct("root"), "POST", Prefix, `{"id":"lesen","name":"x"}`, 409, "exists", nil},
+		{"unknown role", acct("root"), "GET", Prefix + "/missing", "", 404, "not_found", nil},
+		{"unknown role rename", acct("root"), "PATCH", Prefix + "/missing", `{"name":"x"}`, 404, "not_found", nil},
+		{"unknown role delete", acct("root"), "DELETE", Prefix + "/missing", "", 404, "not_found", nil},
+		{"unknown role principals", acct("root"), "GET", Prefix + "/missing/principals", "", 404, "not_found", nil},
+		{"unknown role assign", acct("root"), "PUT", Prefix + "/missing/principals/p1", "", 404, "not_found", nil},
+		{"rename admin", acct("root"), "PATCH", Prefix + "/admin", `{"name":"x"}`, 409, "builtin", nil},
+		{"rights of admin", acct("root"), "PUT", Prefix + "/admin/rights", `{"rights":[]}`, 409, "builtin", nil},
+		{"delete admin", acct("root"), "DELETE", Prefix + "/admin", "", 409, "builtin", nil},
+		{"last admin", acct("root"), "DELETE", Prefix + "/admin/principals/" + acct("root"), "", 409, "last_admin", nil},
+		{"escalate to admin", acct("kw"), "PUT", Prefix + "/admin/principals/" + acct("kw"), "", 403, "forbidden", nil},
+		// The account check comes after the rights check: who may not assign
+		// the role does not learn which accounts exist.
+		{"no account", acct("root"), "PUT", Prefix + "/lesen/principals/" + acct("nobody"), "", 400, "invalid", map[string]string{"principal": "unknown_account"}},
+		{"no account, well-formed", acct("root"), "PUT", Prefix + "/lesen/principals/p1", "", 400, "invalid", map[string]string{"principal": "unknown_account"}},
+		{"no account, escalate to admin", acct("kw"), "PUT", Prefix + "/admin/principals/" + acct("nobody"), "", 403, "forbidden", nil},
+		{"no account, foreign right", acct("kw"), "PUT", Prefix + "/imker/principals/" + acct("nobody"), "", 403, "forbidden", nil},
+		{"no account, without roles.write", acct("reader"), "PUT", Prefix + "/leer/principals/" + acct("nobody"), "", 403, "forbidden", nil},
+		{"grant foreign right", acct("kw"), "PUT", Prefix + "/lesen/rights", `{"rights":["imkerei.staende.lesen"]}`, 403, "forbidden", nil},
+		{"unknown field", acct("root"), "POST", Prefix, `{"id":"neu","name":"x","builtin":true}`, 400, "invalid_body", nil},
+		{"two objects", acct("root"), "PATCH", Prefix + "/lesen", `{"name":"x"}{}`, 400, "invalid_body", nil},
+		{"too large", acct("root"), "PATCH", Prefix + "/lesen", `{"name":"` + strings.Repeat("x", maxBody) + `"}`, 413, "too_large", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -265,7 +273,7 @@ func TestAPIErrors(t *testing.T) {
 	t.Run("content type", func(t *testing.T) {
 		req := httptest.NewRequest("POST", Prefix, strings.NewReader(`{"id":"neu","name":"x"}`))
 		req.Header.Set("Content-Type", "text/plain")
-		req.Header.Set("X-Test-Principal", "root")
+		req.Header.Set("X-Test-Principal", acct("root"))
 		rec := httptest.NewRecorder()
 		a.h.ServeHTTP(rec, req)
 		a.wantError(rec, http.StatusUnsupportedMediaType, "unsupported_media_type", nil)
@@ -273,13 +281,43 @@ func TestAPIErrors(t *testing.T) {
 	if n := len(a.entries()); n != before {
 		t.Fatalf("failed requests wrote %d audit entries", n-before)
 	}
+	if ps := a.principals("lesen"); len(ps) != 0 {
+		t.Fatalf("failed requests assigned lesen to %v", ps)
+	}
+}
+
+// Issue #40: an assignment without an account (left from an older
+// database) does not count as an administrator.
+func TestAPILastAdminCountsAccounts(t *testing.T) {
+	a := newAPI(t)
+	orphan := acct("ghost")
+	a.orphan(orphan, AdminRole)
+	before := len(a.entries())
+	a.wantError(a.do(acct("root"), "DELETE", Prefix+"/admin/principals/"+acct("root"), ""), 409, "last_admin", nil)
+	if n := len(a.entries()); n != before {
+		t.Fatalf("refused request wrote %d audit entries", n-before)
+	}
+	// The orphan can go while root keeps admin.
+	if rec := a.do(acct("root"), "DELETE", Prefix+"/admin/principals/"+orphan, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE orphan = %d %s", rec.Code, rec.Body)
+	}
+	if ps := a.principals(AdminRole); !reflect.DeepEqual(ps, []string{acct("root")}) {
+		t.Fatalf("admins = %v", ps)
+	}
+	// With a second account holding admin, root may give it up.
+	if rec := a.do(acct("root"), "PUT", Prefix+"/admin/principals/"+acct("root2"), ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("PUT root2 = %d %s", rec.Code, rec.Body)
+	}
+	if rec := a.do(acct("root"), "DELETE", Prefix+"/admin/principals/"+acct("root"), ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE root = %d %s", rec.Code, rec.Body)
+	}
 }
 
 // allowAll lets every request through as "root".
 type allowAll struct{}
 
 func (allowAll) Authorize(*http.Request, access.Right) (access.Principal, error) {
-	return access.Principal{ID: "root"}, nil
+	return access.Principal{ID: acct("root")}, nil
 }
 
 type syncBuffer struct {

@@ -92,7 +92,7 @@ https://verein.example/wiederherstellen#…
 - Der Link steht **nur** auf der Standardausgabe, nie im Log oder Journal. Das Token steht hinter `#` und erreicht so weder Server-Logs noch den Referer. In der Datenbank liegt nur sein SHA-256.
 - Er gilt 30 Minuten und einmal. Ein neuer Aufruf macht den vorigen Link ungültig. Läuft der Kern gerade nicht, gilt der Link ab dem nächsten Start (bis zum Ablauf).
 - Auf der Seite `/wiederherstellen` erstellt man einen neuen Passkey. Dabei endet **jede** Sitzung des Kontos, und man ist mit einer neuen Sitzung angemeldet. Danach verlorene Passkeys unter *Sicherheit* entfernen.
-- Hat **kein** Konto die Rolle `admin` (weil `admin` z. B. nur noch einer Kennung ohne Konto gehört), erhält das wiederhergestellte Konto beim Einlösen `admin` (Prüfprotokoll: `role.assign` durch `system/roles`). Beim Start warnt der Kern in diesem Zustand immer, auch bei `log_level: error`:
+- Hat **kein** Konto die Rolle `admin`, erhält das wiederhergestellte Konto beim Einlösen `admin` (Prüfprotokoll: `role.assign` durch `system/roles`). Seit Migration `0007` behält das letzte Konto mit `admin` die Rolle immer; im Normalbetrieb entsteht dieser Zustand nur noch bei Altbeständen, in denen `admin` vorher allein an Kennungen ohne Konto vergeben war (siehe [Rollen: Altbestand](rollen.md#rechtemodell)). Beim Start warnt der Kern in diesem Zustand immer, auch bei `log_level: error`:
   ```
   WARN msg="vos-core: no account holds the admin role, so nobody can manage roles and rights. Run `vos-core recover` on the server as the service user: …"
   ```
