@@ -26,6 +26,7 @@ const (
 	kindAddPasskey
 	kindTOTP
 	kindRecover
+	kindInvite
 )
 
 // ceremony is the server state between begin and finish of a WebAuthn
@@ -34,10 +35,10 @@ const (
 type ceremony struct {
 	kind        ceremonyKind
 	session     webauthn.SessionData
-	accountID   string   // all but login
-	displayName string   // setup only
+	accountID   string   // all but login; for setup and invite the new account's ID
+	displayName string   // setup and invite only
 	secret      []byte   // TOTP only
-	tokenHash   [32]byte // recover only
+	tokenHash   [32]byte // recover and invite only
 	expires     time.Time
 }
 

@@ -186,7 +186,7 @@ func TestAPIRoles(t *testing.T) {
 
 	rec = a.do(acct("reader"), "GET", Prefix+"/rights", "")
 	cat := decodeBody[struct{ Rights []string }](t, rec)
-	if len(cat.Rights) != 7 || cat.Rights[0] != "core.members.read" || cat.Rights[6] != "imkerei.nachweise.drucken" {
+	if len(cat.Rights) != 9 || cat.Rights[0] != "core.members.read" || cat.Rights[8] != "imkerei.nachweise.drucken" {
 		t.Fatalf("GET rights = %+v", cat)
 	}
 

@@ -9,6 +9,7 @@
     "label": "Hauptnavigation",
     "start": "Start",
     "members": "Mitglieder",
+    "accounts": "Konten",
     "settings": "Einstellungen"
   },
   "settings": {
@@ -115,6 +116,10 @@
       "loadError": "Die Passkeys konnten nicht geladen werden.",
       "checking": "Wird geprüft …",
       "recovered": "Dein Zugang ist wiederhergestellt und alle anderen Anmeldungen sind beendet. Prüfe die Liste: Entferne jeden Passkey, den du verloren hast oder nicht kennst.",
+      "invited": {
+        "title": "Willkommen bei VereinOS",
+        "text": "Dein Konto ist eingerichtet. Lege als Ersatz einen zweiten Passkey an, etwa auf einem anderen Gerät, oder richte eine Authenticator-App ein. Dann kommst du auch hinein, wenn du dieses Gerät verlierst."
+      },
       "passkeys": {
         "title": "Passkeys",
         "intro": "Mit einem Passkey meldest du dich an. Ein zweiter Passkey, etwa auf einem anderen Gerät, hilft, wenn eines verloren geht.",
@@ -193,6 +198,16 @@
       "submit": "Neuen Passkey erstellen",
       "invalid": "Dieser Link gilt nicht (mehr). Er ist 30 Minuten gültig und funktioniert nur einmal. Einen neuen Link erzeugt dieser Befehl auf dem Server:",
       "invalidHint": "Führe ihn als der Benutzer aus, unter dem VereinOS läuft, z. B. mit „sudo -u <Dienstbenutzer>“ davor."
+    },
+    "invite": {
+      "title": "Einladung annehmen",
+      "intro": "Du wurdest eingeladen, VereinOS mitzuverwalten. Wähle einen Anzeigenamen und erstelle einen Passkey. Danach bist du angemeldet; welche Rechte du bekommst, legt die Administration fest.",
+      "nameHint": "So begrüßt dich VereinOS. Ein Spitzname oder Pseudonym ist erlaubt (höchstens 64 Zeichen).",
+      "submit": "Mit Passkey annehmen",
+      "invalid": "Dieser Einladungslink gilt nicht (mehr). Er ist 7 Tage gültig, funktioniert nur einmal und kann widerrufen werden.",
+      "invalidHint": "Bitte die Person, die dich eingeladen hat, um einen neuen Link.",
+      "signedIn": "Du bist gerade als {{name}} angemeldet. Eine Einladung gilt für ein neues Konto: Melde dich erst ab, dann kannst du sie hier annehmen.",
+      "signOut": "Erst abmelden"
     }
   },
   "members": {
@@ -281,6 +296,60 @@
       "title": "Mitglied nicht gefunden",
       "text": "Dieses Mitglied gibt es nicht oder nicht mehr, zum Beispiel weil seine Aufbewahrungsfrist abgelaufen ist.",
       "back": "Zur Mitgliederliste"
+    }
+  },
+  "accounts": {
+    "list": {
+      "title": "Konten",
+      "intro": "Wer sich bei VereinOS anmelden kann, und welche Einladungen noch offen sind.",
+      "loading": "Konten werden geladen …",
+      "error": "Die Konten konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
+      "forbidden": "Keine Berechtigung, Konten zu sehen. Bitte wende dich an die Person, die in deinem Verein VereinOS verwaltet.",
+      "accountsTitle": "Konten",
+      "invitesTitle": "Offene Einladungen",
+      "noMember": "Mit keinem Mitglied verknüpft",
+      "memberOf": "Mitglied:",
+      "memberHidden": "Mit einem Mitglied verknüpft",
+      "invitedMember": "Eingeladenes Mitglied",
+      "created": "Angelegt am {{date}}",
+      "validUntil": "Link gültig bis {{date}}",
+      "noInvites": "Keine offenen Einladungen.",
+      "inviteHint": "Einladen kannst du auf der Seite eines Mitglieds unter „Zugang zur Verwaltung“.",
+      "revokeLabel": "Einladung für {{name}} widerrufen"
+    },
+    "access": {
+      "title": "Zugang zur Verwaltung",
+      "loading": "Zugang wird geladen …",
+      "error": "Der Zugang konnte nicht geladen werden.",
+      "none": "Kein Zugang zur Verwaltung.",
+      "intro": "Mit einer Einladung bekommt das Mitglied ein eigenes Konto mit Passkey, zunächst ohne Rechte. Rollen vergibst du danach.",
+      "invite": "Einladen",
+      "leftHint": "Ausgetretene Mitglieder können nicht eingeladen werden.",
+      "invited": "Eingeladen. Der Link gilt bis {{date}}.",
+      "newLink": "Neuen Link erzeugen",
+      "revoke": "Widerrufen",
+      "hasAccount": "Hat ein Konto: {{name}}"
+    },
+    "inviteDialog": {
+      "title": "Einladungslink",
+      "intro": "Mit diesem Link legt das Mitglied sein Konto an. Er ist 7 Tage gültig und funktioniert nur einmal.",
+      "once": "Der Link wird nur jetzt angezeigt. Gib ihn nur der Person selbst.",
+      "linkLabel": "Link",
+      "copy": "Link kopieren",
+      "copied": "Link kopiert.",
+      "copyFailed": "Kopieren ging nicht. Bitte markiere den Link und kopiere ihn selbst.",
+      "qrLabel": "QR-Code mit dem Einladungslink",
+      "expires": "Gültig bis {{date}}.",
+      "done": "Fertig"
+    },
+    "notice": {
+      "revoked": "Einladung widerrufen. Der Link funktioniert nicht mehr."
+    },
+    "error": {
+      "forbidden": "Dafür fehlt dir die Berechtigung.",
+      "memberLeft": "Das Mitglied ist ausgetreten und kann nicht eingeladen werden.",
+      "hasAccount": "Das Mitglied hat schon ein Konto.",
+      "gone": "Das gibt es nicht mehr. Die Anzeige ist jetzt aktuell."
     }
   }
 }

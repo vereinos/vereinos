@@ -26,7 +26,7 @@ func TestNewCatalogWithImkerei(t *testing.T) {
 		t.Fatalf("NewCatalog: %v", err)
 	}
 	want := []access.Right{
-		access.MembersRead, access.MembersWrite, access.RolesRead, access.RolesWrite,
+		access.MembersRead, access.MembersWrite, access.RolesRead, access.RolesWrite, access.AccountsRead, access.AccountsInvite,
 		"imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken",
 	}
 	if got := c.Rights(); !slices.Equal(got, want) {
@@ -54,6 +54,11 @@ func TestNewCatalogCoreOnly(t *testing.T) {
 	}
 	if got := c.Rights(); !slices.Equal(got, access.CoreRights()) {
 		t.Fatalf("Rights() = %v, want core rights", got)
+	}
+	for _, r := range []access.Right{access.AccountsRead, access.AccountsInvite} {
+		if !c.Has(r) {
+			t.Errorf("catalog lacks %s", r)
+		}
 	}
 }
 

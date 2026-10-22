@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useLocation } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { KeyRound, Pencil, Plus, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
@@ -24,9 +24,10 @@ import { useAuth } from '@/lib/auth-context';
 
 export const SECURITY_PATH = '/konto/sicherheit';
 
-/** State a page passes along when it sends here after a recovery. */
+/** State a page passes along when it sends here after a recovery or an invitation. */
 export interface SecurityState {
   recovered?: boolean;
+  invited?: boolean;
 }
 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; passkeys: PasskeyInfo[] };
@@ -46,7 +47,16 @@ export function SecurityPage() {
   const { t, i18n } = useTranslation();
   const { auth, refresh } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const recovered = (location.state as SecurityState | null)?.recovered === true;
+  // The welcome after an invitation shows once: kept here, dropped from the
+  // history entry, so a reload does not repeat it.
+  const [invited] = useState((location.state as SecurityState | null)?.invited === true);
+  useEffect(() => {
+    if ((location.state as SecurityState | null)?.invited) {
+      navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+    }
+  }, [location.state, location.pathname, location.search, navigate]);
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
   const { withReauth, dialog: reauthDialog } = useReauth(totp);
 
@@ -124,6 +134,12 @@ export function SecurityPage() {
         <p role="note" className="rounded-large bg-tertiary-container p-4 text-body-medium text-on-tertiary-container">
           {t('auth.security.recovered')}
         </p>
+      )}
+      {invited && (
+        <div role="note" className="flex flex-col gap-1 rounded-large bg-tertiary-container p-4 text-on-tertiary-container">
+          <p className="text-title-medium">{t('auth.security.invited.title')}</p>
+          <p className="text-body-medium">{t('auth.security.invited.text')}</p>
+        </div>
       )}
 
       <div aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden">

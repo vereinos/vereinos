@@ -1,9 +1,9 @@
 // Member API of the core (/api/v1/members). Names and dates are personal
 // data: they stay in memory and never go into URLs, storage or logs.
+import { apiCall } from './api';
 import { ApiError } from './auth';
 
 const BASE = '/api/v1/members';
-const TIMEOUT_MS = 15_000;
 
 export const MEMBERS_PATH = '/mitglieder';
 /** Largest page the API serves. */
@@ -52,55 +52,8 @@ export function isStatusFilter(v: unknown): v is StatusFilter {
   return STATUS_FILTERS.includes(v as StatusFilter);
 }
 
-async function call(
-  method: 'GET' | 'POST' | 'PATCH',
-  path: string,
-  body?: unknown,
-  signal?: AbortSignal,
-): Promise<unknown> {
-  // An abort that already happened fires no event, so the listener below would miss it.
-  if (signal?.aborted) throw new ApiError(0, 'aborted');
-  // Own controller instead of AbortSignal.any, which not every supported browser has.
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  const abort = () => controller.abort();
-  signal?.addEventListener('abort', abort);
-  try {
-    let res: Response;
-    try {
-      res = await fetch(BASE + path, {
-        method,
-        headers:
-          body === undefined
-            ? { Accept: 'application/json' }
-            : { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        credentials: 'same-origin',
-        signal: controller.signal,
-      });
-    } catch {
-      throw new ApiError(0, signal?.aborted ? 'aborted' : 'network');
-    }
-    let data: unknown = null;
-    try {
-      data = await res.json();
-    } catch {
-      // handled below
-    }
-    if (!res.ok) {
-      const err = (data ?? {}) as { error?: unknown; fields?: unknown };
-      throw new ApiError(
-        res.status,
-        typeof err.error === 'string' ? err.error : 'http',
-        typeof err.fields === 'object' && err.fields !== null ? (err.fields as Record<string, string>) : {},
-      );
-    }
-    if (data === null) throw new ApiError(res.status, 'invalid_response');
-    return data;
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', abort);
-  }
+function call(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, signal?: AbortSignal) {
+  return apiCall(method, BASE + path, body, signal);
 }
 
 const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);

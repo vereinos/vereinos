@@ -37,7 +37,7 @@ type AccountInfo struct {
 // ListAccounts returns all accounts with their factors, oldest first.
 func ListAccounts(ctx context.Context, st *store.Store) ([]AccountInfo, error) {
 	rows, err := st.DB().QueryContext(ctx,
-		`SELECT a.id, a.display_name, a.created_at,
+		`SELECT a.id, a.display_name, a.created_at, a.member_id,
 		        (SELECT COUNT(*) FROM passkeys p WHERE p.account_id = a.id),
 		        EXISTS (SELECT 1 FROM totp t WHERE t.account_id = a.id)
 		 FROM accounts a ORDER BY a.created_at, a.id`)
@@ -49,9 +49,11 @@ func ListAccounts(ctx context.Context, st *store.Store) ([]AccountInfo, error) {
 	for rows.Next() {
 		var a AccountInfo
 		var created string
-		if err := rows.Scan(&a.ID, &a.DisplayName, &created, &a.Passkeys, &a.TOTP); err != nil {
+		var member sql.NullString
+		if err := rows.Scan(&a.ID, &a.DisplayName, &created, &member, &a.Passkeys, &a.TOTP); err != nil {
 			return nil, fmt.Errorf("auth: list accounts: %w", err)
 		}
+		a.MemberID = member.String
 		if a.CreatedAt, err = time.Parse(time.RFC3339, created); err != nil {
 			return nil, fmt.Errorf("auth: list accounts: created_at: %w", err)
 		}

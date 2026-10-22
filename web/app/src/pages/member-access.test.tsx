@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import { click, flush, jsonResponse, SIGNED_IN } from '@/test/render';
+import { apiMember, renderMembersApp, requests, stubMembersApi, type ApiMember } from '@/test/members';
+import { stubWebAuthn } from '@/test/webauthn';
+
+const QR = { size: 21, modules: btoa('\u0000'.repeat(56)) };
+const LINK = 'http://localhost:8300/einladung#secret-token';
+
+interface Accounts {
+  accounts?: unknown[];
+  invites?: unknown[];
+  /** Status of both GETs, e.g. 403 without core.accounts.read. */
+  status?: number;
+  /** Answers POST /invites; default: 201 with LINK. */
+  create?: (n: number) => Response;
+}
+
+/** Member API plus an account API with the given state. */
+function stub(member: ApiMember, a: Accounts = {}) {
+  const state = { accounts: a.accounts ?? [], invites: a.invites ?? [], posts: 0 };
+  const api = stubMembersApi({
+    members: [member],
+    status: { ...SIGNED_IN, account: { ...SIGNED_IN.account, factors: { passkeys: 1, totp: false } } },
+    override: (method, url) => {
+      if (!url.startsWith('/api/v1/accounts')) {
+        if (url === '/api/v1/auth/reauth/begin') return jsonResponse({ ceremony: 'r1', options: {} });
+        if (url === '/api/v1/auth/reauth/finish') return jsonResponse({});
+        return undefined;
+      }
+      if (a.status) return jsonResponse({ error: a.status === 403 ? 'forbidden' : 'internal' }, a.status);
+      if (method === 'GET' && url === '/api/v1/accounts') return jsonResponse({ accounts: state.accounts });
+      if (method === 'GET' && url === '/api/v1/accounts/invites') return jsonResponse({ invites: state.invites });
+      if (method === 'POST' && url === '/api/v1/accounts/invites') {
+        state.posts++;
+        if (a.create) return a.create(state.posts);
+        const invite = {
+          id: `inv-${state.posts}`,
+          member_id: member.id,
+          created_at: '2026-10-22T09:00:00Z',
+          expires_at: '2026-10-29T09:00:00Z',
+        };
+        state.invites = [invite];
+        return jsonResponse({ ...invite, link: LINK, qr: QR }, 201);
+      }
+      const revoke = /^\/api\/v1\/accounts\/invites\/(.+)$/.exec(url);
+      if (method === 'DELETE' && revoke) {
+        state.invites = state.invites.filter((i) => (i as { id: string }).id !== revoke[1]);
+        return new Response(null, { status: 204 });
+      }
+      return jsonResponse({ error: 'not_found' }, 404);
+    },
+  });
+  return { ...api, state };
+}
+
+function section(root: Element): HTMLElement | null {
+  return [...root.querySelectorAll<HTMLElement>('section')].find((s) => s.querySelector('h2')?.textContent === 'Zugang zur Verwaltung') ?? null;
+}
+
+function button(root: ParentNode, text: string) {
+  const b = [...root.querySelectorAll('button')].find((e) => e.textContent?.trim() === text);
+  if (!b) throw new Error(`no button "${text}"`);
+  return b;
+}
+
+function openDialog(): HTMLDialogElement | undefined {
+  return [...document.querySelectorAll('dialog')].filter((e) => e.open).pop();
+}
+
+describe('access to the administration on the member page', () => {
+  it('is hidden without the right to read accounts', async () => {
+    const m = apiMember('Erika', 'Mustermann');
+    stub(m, { status: 403 });
+    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    await flush();
+    expect(app.text()).toContain('Mitglied bearbeiten');
+    expect(section(app.container)).toBeNull();
+  });
+
+  it('invites a member and shows the link once', async () => {
+    const m = apiMember('Klaus', 'Kasse');
+    const { mock } = stub(m);
+    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    await flush();
+    const s = section(app.container)!;
+    expect(s.textContent).toContain('Kein Zugang zur Verwaltung.');
+    await click(button(s, 'Einladen'));
+    await flush();
+    expect(requests(mock)).toContain('POST /api/v1/accounts/invites');
+    const body = mock.mock.calls.find(([u, i]) => u === '/api/v1/accounts/invites' && i?.method === 'POST')?.[1]?.body;
+    expect(JSON.parse(String(body))).toEqual({ member_id: m.id });
+
+    const dialog = openDialog()!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Einladungslink');
+    const input = dialog.querySelector<HTMLInputElement>('input')!;
+    expect(input.readOnly).toBe(true);
+    expect(input.value).toBe(LINK);
+    expect(dialog.querySelector('svg[role="img"]')?.getAttribute('aria-label')).toBe('QR-Code mit dem Einladungslink');
+    expect(dialog.textContent).toContain('Der Link wird nur jetzt angezeigt. Gib ihn nur der Person selbst.');
+    expect(dialog.textContent).toContain('Gültig bis');
+    expect(button(dialog, 'Link kopieren')).toBeDefined();
+
+    await click(button(dialog, 'Fertig'));
+    expect(openDialog()).toBeUndefined();
+    expect(app.text()).not.toContain('secret-token');
+    expect(s.textContent).toContain('Eingeladen. Der Link gilt bis');
+    expect(button(s, 'Neuen Link erzeugen')).toBeDefined();
+    // The token never reaches a URL.
+    expect(requests(mock).join('\n')).not.toContain('secret-token');
+  });
+
+  it('shows an open invitation, makes a new link and revokes it', async () => {
+    const m = apiMember('Klaus', 'Kasse');
+    const invite = { id: 'inv-0', member_id: m.id, created_at: '2026-10-20T09:00:00Z', expires_at: '2026-10-27T09:00:00Z' };
+    const { mock } = stub(m, { invites: [invite] });
+    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    await flush();
+    const s = section(app.container)!;
+    expect(s.textContent).toContain('Eingeladen. Der Link gilt bis');
+    expect(s.textContent).toContain('27.10.2026');
+
+    await click(button(s, 'Neuen Link erzeugen'));
+    await flush();
+    expect(openDialog()?.querySelector('input')?.value).toBe(LINK);
+    await click(button(openDialog()!, 'Fertig'));
+
+    await click(button(s, 'Widerrufen'));
+    await flush();
+    expect(requests(mock)).toContain('DELETE /api/v1/accounts/invites/inv-1');
+    expect(s.textContent).toContain('Kein Zugang zur Verwaltung.');
+    expect(s.textContent).toContain('Einladung widerrufen.');
+  });
+
+  it('names the account of a member', async () => {
+    const m = apiMember('Klaus', 'Kasse');
+    stub(m, { accounts: [{ id: 'acc-2', display_name: 'Kassenwart', created_at: '2026-10-22T09:00:00Z', member_id: m.id }] });
+    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    await flush();
+    const s = section(app.container)!;
+    expect(s.textContent).toContain('Hat ein Konto: Kassenwart');
+    expect(s.querySelectorAll('button')).toHaveLength(0);
+  });
+
+  it('does not offer an invitation to a member who has left', async () => {
+    const m = apiMember('Alt', 'Glied', { left_on: '2025-12-31' });
+    stub(m);
+    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    await flush();
+    const s = section(app.container)!;
+    expect(s.textContent).toContain('Ausgetretene Mitglieder können nicht eingeladen werden.');
+    expect([...s.querySelectorAll('button')].some((b) => b.textContent === 'Einladen')).toBe(false);
+  });
+
+  it('asks for a confirmation first and then creates the link', async () => {
+    const m = apiMember('Klaus', 'Kasse');
+    const { mock } = stub(m, {
+      create: (n) =>
+        n === 1
+          ? jsonResponse({ error: 'reauth_required' }, 403)
+          : jsonResponse(
+              { id: 'inv-2', member_id: m.id, created_at: '2026-10-22T09:00:00Z', expires_at: '2026-10-29T09:00:00Z', link: LINK, qr: QR },
+              201,
+            ),
+    });
+    const webauthn = stubWebAuthn();
+    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    await flush();
+    await click(button(section(app.container)!, 'Einladen'));
+    await flush();
+    const reauth = openDialog()!;
+    expect(reauth.querySelector('h2')?.textContent).toBe('Bitte bestätigen');
+    await click(button(reauth, 'Mit Passkey bestätigen'));
+    await flush();
+    expect(webauthn.get).toHaveBeenCalled();
+    expect(requests(mock).filter((r) => r === 'POST /api/v1/accounts/invites')).toHaveLength(2);
+    expect(openDialog()?.querySelector('h2')?.textContent).toBe('Einladungslink');
+  });
+
+  it('explains a refusal of the core', async () => {
+    const m = apiMember('Klaus', 'Kasse');
+    stub(m, { create: () => jsonResponse({ error: 'has_account' }, 409) });
+    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    await flush();
+    const s = section(app.container)!;
+    await click(button(s, 'Einladen'));
+    await flush();
+    expect(s.textContent).toContain('Das Mitglied hat schon ein Konto.');
+    expect(openDialog()).toBeUndefined();
+  });
+});

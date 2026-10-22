@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useRef, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { KeyRound } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
@@ -7,24 +7,10 @@ import { AuthLayout } from '@/components/auth-layout';
 import { TextField } from '@/components/text-field';
 import { ApiError, errorKind, passkeysSupported, recover } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
+import { useFragmentToken } from '@/lib/fragment-token';
 import { SECURITY_PATH, type SecurityState } from './security';
 
 export const RECOVER_PATH = '/wiederherstellen';
-
-/**
- * Takes the token from the fragment once and removes it from the address,
- * so it stays out of the history and of bookmarks.
- */
-function useFragmentToken(): string {
-  const location = useLocation();
-  const [token] = useState(() => (location.hash || window.location.hash).replace(/^#/, ''));
-  useEffect(() => {
-    if (window.location.hash) {
-      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
-    }
-  }, []);
-  return token;
-}
 
 /** Redeems a link of `vos-core recover`: a new passkey for the account. */
 export function RecoverPage() {

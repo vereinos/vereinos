@@ -128,3 +128,74 @@ describe('security and recovery translations', () => {
     });
   }
 });
+
+describe('accounts and invitation translations', () => {
+  for (const language of LANGUAGES) {
+    it(`renders in ${language} without missing keys`, async () => {
+      const missing: string[] = [];
+      const i18nOptions = {
+        fallbackLng: false as const,
+        parseMissingKeyHandler: (key: string) => {
+          missing.push(key);
+          return key;
+        },
+      };
+      const settings = { scheme: 'system' as const, language };
+      const de = language === 'de';
+      const member = {
+        id: '00000000-0000-4000-8000-000000000001',
+        given_name: 'Klaus',
+        family_name: 'Kasse',
+        joined_on: '2020-01-01',
+        left_on: null,
+        status: 'active',
+      };
+      const invite = { id: 'inv-1', member_id: member.id, created_at: '2026-10-22T08:00:00Z', expires_at: '2026-10-29T08:00:00Z' };
+      stubApi({
+        routes: {
+          'GET /api/v1/members?status=all&limit=500&offset=0': () => jsonResponse({ members: [member], limit: 500, offset: 0 }),
+          [`GET /api/v1/members/${member.id}`]: () => jsonResponse(member),
+          'GET /api/v1/accounts': () =>
+            jsonResponse({ accounts: [{ id: 'acc-1', display_name: 'Vorstand', created_at: '2026-10-01T08:00:00Z', member_id: null }] }),
+          'GET /api/v1/accounts/invites': () => jsonResponse({ invites: [invite] }),
+          'POST /api/v1/accounts/invites': () =>
+            jsonResponse({ ...invite, link: 'http://localhost:8300/einladung#t', qr: { size: 1, modules: 'AA==' } }, 201),
+        },
+      });
+      const accounts = await renderApp({ path: '/konten', settings, i18nOptions });
+      await flush();
+      const memberPage = await renderApp({ path: `/mitglieder/${member.id}`, settings, i18nOptions });
+      await flush();
+      const newLink = [...memberPage.container.querySelectorAll('button')].find(
+        (b) => b.textContent === (de ? 'Neuen Link erzeugen' : 'Create new link'),
+      );
+      await click(newLink!);
+      await flush();
+      const dialog = [...document.querySelectorAll('dialog')].find((d) => d.open);
+
+      stubApi({ status: SIGNED_OUT });
+      stubWebAuthn();
+      window.history.replaceState(null, '', '/einladung#x');
+      const invitePage = await renderApp({ path: '/einladung', settings, i18nOptions });
+      await flush();
+      await click(invitePage.container.querySelector('button[type="submit"]'));
+      window.history.replaceState(null, '', '/');
+      const invalid = await renderApp({ path: '/einladung', settings, i18nOptions });
+      await flush();
+      stubApi({ status: SIGNED_IN });
+      window.history.replaceState(null, '', '/einladung#x');
+      const signedIn = await renderApp({ path: '/einladung', settings, i18nOptions });
+      await flush();
+      window.history.replaceState(null, '', '/');
+
+      expect(missing).toEqual([]);
+      expect(accounts.text()).toContain(de ? 'Offene Einladungen' : 'Open invitations');
+      expect(memberPage.text()).toContain(de ? 'Zugang zur Verwaltung' : 'Access to the administration');
+      expect(dialog?.textContent).toContain(de ? 'nur jetzt angezeigt' : 'shown only now');
+      expect(invitePage.text()).toContain(de ? 'Mit Passkey annehmen' : 'Accept with passkey');
+      expect(invitePage.text()).toContain(de ? 'Bitte gib einen Anzeigenamen ein.' : 'Please enter a display name.');
+      expect(invalid.text()).toContain(de ? 'Dieser Einladungslink gilt nicht' : 'This invitation link is not valid');
+      expect(signedIn.text()).toContain(de ? 'Erst abmelden' : 'Sign out first');
+    });
+  }
+});

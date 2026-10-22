@@ -46,6 +46,7 @@ Die API zeigt bei ausgetretenen Mitgliedern den letzten Aufbewahrungstag als `er
 - Der Kern prüft beim Start und danach alle 24 Stunden. Abgelaufene Mitglieder werden in einem Schritt gelöscht. Gelöschte Inhalte überschreibt SQLite in der Datenbankdatei (`secure_delete`), danach leert der Kern das Write-Ahead-Log (`wal_checkpoint(TRUNCATE)`). Das Löschen ist endgültig.
 - Der Kern liest die Frist nur beim Start. Eine geänderte Frist gilt erst nach einem Neustart von `vos-core`, ohne Neustart löschen die Läufe weiter nach der alten Frist. Nach dem Neustart gilt eine kürzere Frist gleich beim ersten Lauf, auch für alle früher Ausgetretenen; auch `erase_after` folgt dann der neuen Frist.
 - Das Protokoll nennt nur die Anzahl, nie Namen: `INFO members purge erased=2`.
+- **Konto und Einladung:** Hat das Mitglied ein Konto (siehe [Konten einladen](datenschutz/anmeldung.md)), verliert das Konto beim Löschen nur die Verknüpfung (`member_id` wird leer); Anmeldung und Rollen bleiben, bis das Konto selbst gelöscht wird (folgt mit einem späteren Schritt). Eine offene Einladung des Mitglieds wird mit gelöscht, ihr Link gilt danach nicht mehr. Schon mit dem Austritt lässt sich eine Einladung nicht mehr annehmen und keine neue erzeugen.
 - Backups haben eigene Fristen. Sie folgen mit einem späteren Schritt.
 
 ## Prüfprotokoll
