@@ -33,6 +33,9 @@ func main() {
 		file = "none"
 	}
 	slog.Info("vos-core configuration", "addr", cfg.Addr, "data_dir", cfg.DataDir, "log_level", cfg.LogLevel, "config_file", file)
+	if !cfg.LoopbackOnly() {
+		slog.Warn("vos-core is reachable from the network; securing it (TLS via reverse proxy, firewall, access restrictions) is the administrator's responsibility", "addr", cfg.Addr)
+	}
 	if len(cfg.UnknownEnv) > 0 {
 		// Names only: values could be anything and must not end up in logs.
 		slog.Warn("unknown VOS_ environment variables, not used by vos-core", "names", cfg.UnknownEnv)
