@@ -8,9 +8,9 @@ import (
 	"time"
 )
 
-// Limits for POST requests under Prefix: per client address and for all
-// clients together. They slow down guessing and keep the WebAuthn checks
-// and database writes from eating the small server.
+// Limits for POST requests under Prefix except signing out: per client
+// address and for all clients together. They slow down guessing and keep
+// the WebAuthn checks and database writes from eating the small server.
 const (
 	hostRatePerMin   = 10
 	hostBurst        = 5

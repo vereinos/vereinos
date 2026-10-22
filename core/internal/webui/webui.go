@@ -20,6 +20,11 @@ var static embed.FS
 
 const indexFile = "index.html"
 
+// indexCache keeps the app shell out of every cache, including the
+// back/forward cache, so "Back" after signing out cannot show a page that
+// was signed in.
+const indexCache = "no-store"
+
 // Handler serves the embedded UI with an SPA fallback to index.html.
 func Handler() http.Handler {
 	sub, err := fs.Sub(static, "static")
@@ -39,9 +44,12 @@ func newHandler(files fs.FS) http.Handler {
 			return
 		}
 		if name != "" && isFile(files, name) {
-			if strings.HasPrefix(name, "assets/") {
+			switch {
+			case name == indexFile:
+				w.Header().Set("Cache-Control", indexCache)
+			case strings.HasPrefix(name, "assets/"):
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-			} else {
+			default:
 				w.Header().Set("Cache-Control", "no-cache")
 			}
 			serveFile(w, r, files, name)
@@ -55,7 +63,7 @@ func newHandler(files fs.FS) http.Handler {
 			serveNotBuilt(w)
 			return
 		}
-		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Cache-Control", indexCache)
 		serveFile(w, r, files, indexFile)
 	})
 }

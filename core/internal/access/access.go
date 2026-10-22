@@ -1,9 +1,8 @@
 // Package access decides whether an HTTP request may use a core right.
 //
-// Handlers depend only on Authorizer. An Identifier (sessions, #5) says who
-// made a request; package roles turns it into an Authorizer that checks the
-// principal's roles. Until both are wired, vos-core uses DenyAll, so no
-// endpoint hands out personal data without a login.
+// Handlers depend only on Authorizer. auth.Service is the Identifier: it
+// says who made a request from the session cookie. Package roles wraps it
+// into the Authorizer that checks the principal's roles.
 package access
 
 import (
@@ -50,7 +49,9 @@ type Authorizer interface {
 	Authorize(r *http.Request, right Right) (Principal, error)
 }
 
-// DenyAll refuses every request as unauthenticated.
+// DenyAll is a safe placeholder Authorizer that fails closed: it refuses
+// every request as unauthenticated. Useful in tests and in wiring without
+// roles.
 type DenyAll struct{}
 
 func (DenyAll) Authorize(*http.Request, Right) (Principal, error) {
