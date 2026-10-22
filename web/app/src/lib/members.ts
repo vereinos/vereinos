@@ -58,6 +58,8 @@ async function call(
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<unknown> {
+  // An abort that already happened fires no event, so the listener below would miss it.
+  if (signal?.aborted) throw new ApiError(0, 'aborted');
   // Own controller instead of AbortSignal.any, which not every supported browser has.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);

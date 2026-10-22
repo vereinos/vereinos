@@ -178,6 +178,8 @@ describe('member list states', () => {
     expect(app.container.querySelector('[role="alert"]')?.textContent).toContain(
       'Keine Berechtigung, Mitglieder zu sehen',
     );
+    // A missing permission is an expected state, not a system error: no error colours.
+    expect(app.container.querySelector('[role="alert"]')?.className).not.toMatch(/error/);
   });
 
   it('401: reads the session again and shows the sign-in page', async () => {

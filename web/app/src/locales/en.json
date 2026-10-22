@@ -170,7 +170,7 @@
     "fieldErrors": {
       "required": "Please fill in this field.",
       "too_long": "At most 100 characters.",
-      "invalid_chars": "Needs at least one letter and must not contain control or invisible characters.",
+      "invalid_chars": "The name needs at least one letter. Did you copy it from other text? Then clear the field and type the name again so that no invisible characters come along.",
       "invalid_date": "Please enter a valid date.",
       "before_joined": "The leaving date must not be before the joining date.",
       "after_left": "The joining date must not be after the leaving date.",
@@ -179,7 +179,8 @@
     "notice": {
       "created": "Member added.",
       "saved": "Changes saved.",
-      "left": "Leaving saved."
+      "left": "Leaving saved.",
+      "leftUntil": "Leaving saved. The data is kept until {{date}} inclusive, then erased automatically and permanently."
     },
     "notFound": {
       "title": "Member not found",

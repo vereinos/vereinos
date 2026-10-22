@@ -172,6 +172,8 @@ export function MemberForm({ initial, submitLabel, requireChange, cancelTo, onSu
         onChange={(e) => set('joinedOn', e.target.value)}
         className="medium:max-w-xs"
       />
+      {/* empty:sr-only, not empty:hidden: a live region with display:none is not in the
+          accessibility tree, and some screen readers miss text that appears together with it. */}
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:sr-only">
         {message}
       </div>

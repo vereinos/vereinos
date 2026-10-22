@@ -88,7 +88,7 @@ export function MemberEditPage() {
       setPage({ state: 'ready', member: updated });
       setNotice(
         updated.eraseAfter
-          ? `${t('members.notice.left')} ${t('members.detail.erase', { date: formatDate(updated.eraseAfter, i18n.language) })}`
+          ? t('members.notice.leftUntil', { date: formatDate(updated.eraseAfter, i18n.language) })
           : t('members.notice.left'),
       );
     } catch (err) {
@@ -125,7 +125,7 @@ export function MemberEditPage() {
       )}
 
       {page.state === 'forbidden' && (
-        <p role="alert" className="rounded-large bg-error-container p-4 text-body-large text-on-error-container">
+        <p role="alert" className="rounded-large bg-surface-container-high p-4 text-body-large text-on-surface">
           {t('members.list.forbidden')}
         </p>
       )}

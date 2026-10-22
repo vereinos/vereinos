@@ -1,6 +1,7 @@
-import { useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { reloadPage } from '@/lib/reload';
 import { Navigation } from './navigation';
 
 export function AppShell() {
@@ -10,6 +11,17 @@ export function AppShell() {
   useLayoutEffect(() => {
     document.title = t('app.name');
   }, [t]);
+
+  // Back/forward cache: "Back" after signing out in a later document would show this
+  // frozen page with all loaded member data, without asking the server. Reloading lets
+  // the guard check the session again.
+  useEffect(() => {
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) reloadPage();
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
 
   return (
     <div className="min-h-dvh bg-background text-foreground">

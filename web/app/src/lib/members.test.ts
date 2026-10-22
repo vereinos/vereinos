@@ -107,6 +107,27 @@ describe('errors', () => {
   });
 });
 
+describe('already aborted', () => {
+  it('sends no request when the signal was aborted before the call', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const mock = stubFetch(() => jsonResponse({ members: [] }));
+    await expect(listAllMembers(controller.signal)).rejects.toMatchObject({ code: 'aborted' });
+    expect(mock).not.toHaveBeenCalled();
+  });
+
+  it('stops between two pages when the caller cancels', async () => {
+    const controller = new AbortController();
+    const mock = stubFetch(() => {
+      // The first, full page arrives; then the page unmounts before the next request.
+      queueMicrotask(() => controller.abort());
+      return jsonResponse({ members: Array.from({ length: PAGE_SIZE }, (_, i) => api(i)) });
+    });
+    await expect(listAllMembers(controller.signal)).rejects.toMatchObject({ code: 'aborted' });
+    expect(mock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('writes', () => {
   it('creates, patches only the given fields and records leaving', async () => {
     const mock = stubFetch(() => jsonResponse({ ...api(1), left_on: '2026-12-31', erase_after: '2036-12-31' }));

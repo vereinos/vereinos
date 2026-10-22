@@ -130,7 +130,7 @@ export function MembersPage() {
       )}
 
       {list.state === 'forbidden' && (
-        <p role="alert" className="rounded-large bg-error-container p-4 text-body-large text-on-error-container">
+        <p role="alert" className="rounded-large bg-surface-container-high p-4 text-body-large text-on-surface">
           {t('members.list.forbidden')}
         </p>
       )}

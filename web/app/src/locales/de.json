@@ -170,7 +170,7 @@
     "fieldErrors": {
       "required": "Bitte fülle dieses Feld aus.",
       "too_long": "Höchstens 100 Zeichen.",
-      "invalid_chars": "Braucht mindestens einen Buchstaben und darf keine Steuer- oder unsichtbaren Zeichen enthalten.",
+      "invalid_chars": "Der Name braucht mindestens einen Buchstaben. Hast du ihn aus anderem Text kopiert? Dann leere das Feld und tippe den Namen neu ein, damit keine unsichtbaren Zeichen mitkommen.",
       "invalid_date": "Bitte gib ein gültiges Datum ein.",
       "before_joined": "Der Austritt darf nicht vor dem Eintritt liegen.",
       "after_left": "Der Eintritt darf nicht nach dem Austritt liegen.",
@@ -179,7 +179,8 @@
     "notice": {
       "created": "Mitglied angelegt.",
       "saved": "Änderungen gespeichert.",
-      "left": "Austritt gespeichert."
+      "left": "Austritt gespeichert.",
+      "leftUntil": "Austritt gespeichert. Die Daten werden bis einschließlich {{date}} aufbewahrt und danach automatisch und endgültig gelöscht."
     },
     "notFound": {
       "title": "Mitglied nicht gefunden",

@@ -75,7 +75,7 @@ describe('new member', () => {
     const family = input(app.container, 'family_name');
     expect(family.getAttribute('aria-invalid')).toBe('true');
     expect(describedBy(family)).toBe(
-      'Braucht mindestens einen Buchstaben und darf keine Steuer- oder unsichtbaren Zeichen enthalten.',
+      'Der Name braucht mindestens einen Buchstaben. Hast du ihn aus anderem Text kopiert? Dann leere das Feld und tippe den Namen neu ein, damit keine unsichtbaren Zeichen mitkommen.',
     );
     expect(document.activeElement).toBe(family);
     expect(input(app.container, 'given_name').getAttribute('aria-invalid')).toBeNull();
@@ -181,6 +181,21 @@ describe('edit member', () => {
     expect(byText(app.container, 'main a', 'Zur Mitgliederliste').getAttribute('href')).toBe('/mitglieder');
   });
 
+  it('explains a missing permission on load, without error colours', async () => {
+    const m = apiMember('Ada', 'Lovelace');
+    stubMembersApi({
+      members: [m],
+      override: (method, url) =>
+        method === 'GET' && url.startsWith('/api/v1/members') ? jsonResponse({ error: 'forbidden' }, 403) : undefined,
+    });
+    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    await flush();
+    const alert = app.container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('Keine Berechtigung, Mitglieder zu sehen');
+    expect(alert?.className).not.toMatch(/error/);
+    expect(app.container.querySelector('form')).toBeNull();
+  });
+
   it('keeps the input on 403 when saving', async () => {
     const m = apiMember('Ada', 'Lovelace');
     stubMembersApi({
@@ -247,7 +262,10 @@ describe('leaving', () => {
     expect(summary.textContent).toContain(
       'Gespeichert bis einschließlich 31.12.2035, danach automatisch und endgültig gelöscht.',
     );
-    expect(live(app.container)).toContain('Austritt gespeichert.');
+    expect(live(app.container)).not.toMatch(/gespeichert\. Gespeichert/i);
+    expect(live(app.container)).toContain(
+      'Austritt gespeichert. Die Daten werden bis einschließlich 31.12.2035 aufbewahrt und danach automatisch und endgültig gelöscht.',
+    );
     expect(byText(section, 'button', 'Austrittsdatum ändern')).toBeTruthy();
   });
 
