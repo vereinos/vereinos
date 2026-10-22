@@ -14,6 +14,10 @@
 //   - No foreign keys or queries to module data; modules have their own
 //     databases.
 //   - One migration may hold several statements; they run together.
+//   - Guard triggers must also cover REPLACE and INSERT OR REPLACE (and
+//     UPDATE OR REPLACE): the implicit delete of a conflicting row fires no
+//     DELETE trigger (recursive_triggers is off), but foreign key cascades
+//     still run. Guard with BEFORE INSERT/UPDATE triggers on the new row.
 //
 // Deleted data: secure_delete and journal_size_limit(0) remove deleted
 // content from the database file and the WAL once a checkpoint has run and
