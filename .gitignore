@@ -4,6 +4,10 @@
 node_modules/
 dist/
 
+# UI build output: embedded into vos-core, built with `cd web && pnpm build`
+/core/internal/webui/static/*
+!/core/internal/webui/static/.gitkeep
+
 # Software factory: local state per developer
 /.worktrees/
 /factory/jobs/

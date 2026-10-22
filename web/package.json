@@ -1,0 +1,15 @@
+{
+  "name": "vereinos-web",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @vereinos/app dev",
+    "build": "pnpm --filter @vereinos/app build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck"
+  }
+}
