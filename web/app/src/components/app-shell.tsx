@@ -14,7 +14,7 @@ export function AppShell() {
     <div className="min-h-dvh bg-background text-foreground">
       <a
         href="#main"
-        className="sr-only z-50 rounded-full bg-primary px-6 py-3 text-label-large text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:outline-3 focus:outline-offset-2 focus:outline-ring"
+        className="sr-only z-50 rounded-full bg-primary px-6 py-3 text-label-large text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:outline-3 focus:outline-solid focus:outline-offset-2 focus:outline-ring"
       >
         {t('shell.skipToContent')}
       </a>
@@ -22,7 +22,7 @@ export function AppShell() {
       <main
         id="main"
         tabIndex={-1}
-        className="mx-auto w-full max-w-5xl px-4 pt-6 pb-28 outline-none medium:pb-8 medium:pl-30 medium:pr-6"
+        className="mx-auto w-full max-w-5xl px-4 pt-6 pb-28 focus:outline-hidden medium:pb-8 medium:pl-30 medium:pr-6"
       >
         <Outlet />
       </main>

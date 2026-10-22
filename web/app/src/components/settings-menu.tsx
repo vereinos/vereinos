@@ -9,7 +9,7 @@ import { useSettings } from '@/lib/settings-context';
 import { navIndicatorClass, navItemClass } from './nav-styles';
 
 const optionClass =
-  'flex min-h-12 cursor-pointer items-center gap-3 rounded-small px-3 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-ring';
+  'flex min-h-12 cursor-pointer items-center gap-3 rounded-small px-3 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:outline-ring';
 
 /** Colour scheme and language, opened from the navigation bar or rail. */
 export function SettingsMenu() {
