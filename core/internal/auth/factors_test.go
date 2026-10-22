@@ -262,6 +262,170 @@ func TestTOTPLockout(t *testing.T) {
 	wantStatus(t, e.request("POST", "/reauth/totp", map[string]string{"code": e.code6(secret, 0)}, withCookie(c)), http.StatusOK, "")
 }
 
+// burst sends all requests at once and returns the status codes and error
+// codes in order.
+func (e *env) burst(reqs []func() response) ([]int, []string) {
+	statuses := make([]int, len(reqs))
+	codes := make([]string, len(reqs))
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i, req := range reqs {
+		wg.Go(func() {
+			<-start
+			r := req()
+			statuses[i], codes[i] = r.Code, r.str("error")
+		})
+	}
+	close(start)
+	wg.Wait()
+	return statuses, codes
+}
+
+// Concurrent requests cannot check more than totpMaxFailures codes, also
+// not spread over several sessions of the account.
+func TestTOTPLockoutConcurrent(t *testing.T) {
+	const n = 24
+	t.Run("wrong codes", func(t *testing.T) {
+		e := newEnv(t)
+		c, _ := e.setup()
+		secret := e.setupTOTP(c)
+		cookies := []*http.Cookie{c, e.login(), e.login()}
+		e.clock.advance(totpPeriod * time.Second)
+		wrong := e.code6(secret, 3)
+		reqs := make([]func() response, n)
+		for i := range reqs {
+			reqs[i] = func() response {
+				return e.request("POST", "/reauth/totp", map[string]string{"code": wrong}, withCookie(cookies[i%len(cookies)]))
+			}
+		}
+		statuses, codes := e.burst(reqs)
+		invalid, locked := 0, 0
+		for i := range statuses {
+			switch {
+			case statuses[i] == http.StatusUnauthorized && codes[i] == "totp_invalid":
+				invalid++
+			case statuses[i] == http.StatusTooManyRequests && codes[i] == "totp_locked":
+				locked++
+			default:
+				t.Fatalf("request %d: %d %q", i, statuses[i], codes[i])
+			}
+		}
+		if invalid != totpMaxFailures || locked != n-totpMaxFailures {
+			t.Fatalf("%d totp_invalid and %d totp_locked, want %d and %d", invalid, locked, totpMaxFailures, n-totpMaxFailures)
+		}
+		// The right code is refused now, from every session.
+		for _, ck := range cookies {
+			wantStatus(t, e.request("POST", "/reauth/totp", map[string]string{"code": e.code6(secret, 0)}, withCookie(ck)), http.StatusTooManyRequests, "totp_locked")
+		}
+	})
+
+	t.Run("right code among wrong ones", func(t *testing.T) {
+		for round := range 5 {
+			e := newEnv(t)
+			c, _ := e.setup()
+			secret := e.setupTOTP(c)
+			cookies := []*http.Cookie{c, e.login()}
+			e.clock.advance(totpPeriod * time.Second)
+			right := round * (n / 5) // the right code at different places
+			reqs := make([]func() response, n)
+			for i := range reqs {
+				code := e.code6(secret, 3)
+				if i == right {
+					code = e.code6(secret, 0)
+				}
+				reqs[i] = func() response {
+					return e.request("POST", "/reauth/totp", map[string]string{"code": code}, withCookie(cookies[i%len(cookies)]))
+				}
+			}
+			statuses, codes := e.burst(reqs)
+			invalid := 0
+			for i := range statuses {
+				switch {
+				case i == right:
+				case codes[i] == "totp_invalid":
+					invalid++
+				case statuses[i] != http.StatusTooManyRequests:
+					t.Fatalf("wrong code %d: %d %q", i, statuses[i], codes[i])
+				}
+			}
+			switch statuses[right] {
+			case http.StatusTooManyRequests:
+				// Refused: the lock was reached by exactly 5 wrong codes.
+				if invalid != totpMaxFailures {
+					t.Fatalf("round %d: right code refused after %d wrong codes", round, invalid)
+				}
+			case http.StatusOK:
+				// Accepted: it held one of the 5 places, so at most 4
+				// wrong codes came before it; the success resets the
+				// counter, after which at most 5 more may be checked.
+				if invalid > 2*totpMaxFailures-1 {
+					t.Fatalf("round %d: %d wrong codes checked around a right one", round, invalid)
+				}
+			default:
+				t.Fatalf("round %d: right code got %d %q", round, statuses[right], codes[right])
+			}
+		}
+	})
+
+	t.Run("setup", func(t *testing.T) {
+		e := newEnv(t)
+		c, _ := e.setup()
+		other := e.login()
+		begins := []response{
+			e.request("POST", "/totp/begin", nil, withCookie(c)),
+			e.request("POST", "/totp/begin", nil, withCookie(other)),
+		}
+		reqs := make([]func() response, n)
+		for i := range reqs {
+			b := begins[i%2]
+			ck := []*http.Cookie{c, other}[i%2]
+			reqs[i] = func() response {
+				return e.request("POST", "/totp/finish", map[string]string{"ceremony": b.str("ceremony"), "code": "000000"}, withCookie(ck))
+			}
+		}
+		statuses, codes := e.burst(reqs)
+		invalid := 0
+		for i := range statuses {
+			switch {
+			case codes[i] == "totp_invalid":
+				invalid++
+			case statuses[i] != http.StatusTooManyRequests:
+				t.Fatalf("request %d: %d %q", i, statuses[i], codes[i])
+			}
+		}
+		if invalid != totpMaxFailures {
+			t.Fatalf("%d codes checked at setup, want %d", invalid, totpMaxFailures)
+		}
+	})
+
+	// Deterministic: while 5 tries are in flight, even the right code is
+	// not checked; once they fail, the account is locked.
+	t.Run("in flight", func(t *testing.T) {
+		e := newEnv(t)
+		c, id := e.setup()
+		secret := e.setupTOTP(c)
+		e.clock.advance(totpPeriod * time.Second)
+		now := e.clock.now()
+		for range totpMaxFailures {
+			if !e.svc.totpLimit.attempt(id, now) {
+				t.Fatal("try refused")
+			}
+		}
+		right := map[string]string{"code": e.code6(secret, 0)}
+		wantStatus(t, e.request("POST", "/reauth/totp", right, withCookie(c)), http.StatusTooManyRequests, "totp_locked")
+		e.svc.totpLimit.done(id, now, totpReleased)
+		wantStatus(t, e.request("POST", "/reauth/totp", right, withCookie(c)), http.StatusOK, "")
+		for range totpMaxFailures - 1 {
+			e.svc.totpLimit.done(id, now, totpFailed)
+		}
+		e.svc.totpLimit.attempt(id, now)
+		e.svc.totpLimit.done(id, now, totpFailed)
+		e.clock.advance(totpPeriod * time.Second)
+		right["code"] = e.code6(secret, 0)
+		wantStatus(t, e.request("POST", "/reauth/totp", right, withCookie(c)), http.StatusTooManyRequests, "totp_locked")
+	})
+}
+
 func TestTOTPWithOtherCoreKey(t *testing.T) {
 	e := newEnv(t)
 	c, _ := e.setup()

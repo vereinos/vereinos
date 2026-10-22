@@ -382,9 +382,11 @@ func (s *Service) ReauthFinish(ctx context.Context, sess Session, ceremonyID str
 // ReauthTOTP confirms sess with a code of the authenticator app.
 func (s *Service) ReauthTOTP(ctx context.Context, sess Session, code string) error {
 	now := s.now()
-	if s.totpLimit.isLocked(sess.AccountID, now) {
+	if !s.totpLimit.attempt(sess.AccountID, now) {
 		return s.reauthFailed(ctx, sess.AccountID, reasonTOTPLocked, ErrTOTPLocked)
 	}
+	outcome := totpReleased
+	defer func() { s.totpLimit.done(sess.AccountID, now, outcome) }()
 	var sealed []byte
 	err := s.db.QueryRowContext(ctx, `SELECT secret_enc FROM totp WHERE account_id = ?`, sess.AccountID).Scan(&sealed)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -402,7 +404,7 @@ func (s *Service) ReauthTOTP(ctx context.Context, sess Session, code string) err
 	}
 	step, ok := matchTOTP(secret, code, now)
 	if !ok {
-		s.totpLimit.fail(sess.AccountID, now)
+		outcome = totpFailed
 		return s.reauthFailed(ctx, sess.AccountID, reasonTOTPInvalid, ErrTOTPInvalid)
 	}
 	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
@@ -426,7 +428,7 @@ func (s *Service) ReauthTOTP(ctx context.Context, sess Session, code string) err
 	if err != nil {
 		return fmt.Errorf("auth: reauth totp: %w", err)
 	}
-	s.totpLimit.succeed(sess.AccountID)
+	outcome = totpSucceeded
 	return nil
 }
 
@@ -485,12 +487,14 @@ func (s *Service) TOTPFinish(ctx context.Context, sess Session, ceremonyID, code
 	if !ok || c.accountID != sess.AccountID {
 		return ErrCeremony
 	}
-	if s.totpLimit.isLocked(sess.AccountID, now) {
+	if !s.totpLimit.attempt(sess.AccountID, now) {
 		return ErrTOTPLocked
 	}
+	outcome := totpReleased
+	defer func() { s.totpLimit.done(sess.AccountID, now, outcome) }()
 	step, ok := matchTOTP(c.secret, code, now)
 	if !ok {
-		s.totpLimit.fail(sess.AccountID, now)
+		outcome = totpFailed
 		return ErrTOTPInvalid
 	}
 	s.ceremonies.remove(ceremonyID)
@@ -516,7 +520,7 @@ func (s *Service) TOTPFinish(ctx context.Context, sess Session, ceremonyID, code
 	if err != nil {
 		return fmt.Errorf("auth: totp finish: %w", err)
 	}
-	s.totpLimit.succeed(sess.AccountID)
+	outcome = totpSucceeded
 	return nil
 }
 

@@ -123,54 +123,90 @@ func uriEscape(s string) string {
 
 // totpLimiter counts wrong codes per account in memory. Nothing of it is
 // stored: a restart forgets the counters.
+//
+// Every check of a code first reserves a try with attempt and ends it with
+// done. Reserving and counting under one mutex keeps concurrent requests
+// from checking more than totpMaxFailures codes before the lock.
 type totpLimiter struct {
 	mu       sync.Mutex
 	failures map[string][]time.Time
+	inflight map[string]int
 	locked   map[string]time.Time
 }
 
 func newTOTPLimiter() *totpLimiter {
-	return &totpLimiter{failures: map[string][]time.Time{}, locked: map[string]time.Time{}}
+	return &totpLimiter{failures: map[string][]time.Time{}, inflight: map[string]int{}, locked: map[string]time.Time{}}
 }
 
-// isLocked reports whether the account may not try a code now.
-func (l *totpLimiter) isLocked(accountID string, now time.Time) bool {
+// totpOutcome is how a reserved try ended.
+type totpOutcome int
+
+const (
+	// totpReleased: no code was judged wrong (replay, missing TOTP, error).
+	totpReleased totpOutcome = iota
+	// totpFailed: a wrong code; counts towards the lock.
+	totpFailed
+	// totpSucceeded: a right code; forgets the failures.
+	totpSucceeded
+)
+
+// attempt reserves a try for the account. It refuses while the account is
+// locked, and while the recent failures plus the tries in flight would
+// allow more than totpMaxFailures wrong codes. A true result must be
+// ended with done.
+func (l *totpLimiter) attempt(accountID string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	until, ok := l.locked[accountID]
-	if !ok {
+	if until, ok := l.locked[accountID]; ok {
+		if now.Before(until) {
+			return false
+		}
+		delete(l.locked, accountID)
+	}
+	if len(l.recent(accountID, now))+l.inflight[accountID] >= totpMaxFailures {
 		return false
 	}
-	if now.Before(until) {
-		return true
-	}
-	delete(l.locked, accountID)
-	return false
+	l.inflight[accountID]++
+	return true
 }
 
-// fail records a wrong code; the totpMaxFailures-th within the window
-// locks the account.
-func (l *totpLimiter) fail(accountID string, now time.Time) {
+// done ends a try reserved with attempt. The totpMaxFailures-th failure
+// within the window locks the account.
+func (l *totpLimiter) done(accountID string, now time.Time, outcome totpOutcome) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.inflight[accountID] <= 1 {
+		delete(l.inflight, accountID)
+	} else {
+		l.inflight[accountID]--
+	}
+	switch outcome {
+	case totpSucceeded:
+		delete(l.failures, accountID)
+	case totpFailed:
+		recent := append(l.recent(accountID, now), now)
+		if len(recent) >= totpMaxFailures {
+			l.locked[accountID] = now.Add(totpLockDuration)
+			delete(l.failures, accountID)
+			return
+		}
+		l.failures[accountID] = recent
+	}
+}
+
+// recent drops the failures outside the window and returns the rest.
+// The caller holds l.mu.
+func (l *totpLimiter) recent(accountID string, now time.Time) []time.Time {
 	recent := l.failures[accountID][:0]
 	for _, t := range l.failures[accountID] {
 		if now.Sub(t) < totpFailureWindow {
 			recent = append(recent, t)
 		}
 	}
-	recent = append(recent, now)
-	if len(recent) >= totpMaxFailures {
-		l.locked[accountID] = now.Add(totpLockDuration)
+	if len(recent) == 0 {
 		delete(l.failures, accountID)
-		return
+		return nil
 	}
 	l.failures[accountID] = recent
-}
-
-// succeed forgets the failures of the account.
-func (l *totpLimiter) succeed(accountID string) {
-	l.mu.Lock()
-	delete(l.failures, accountID)
-	l.mu.Unlock()
+	return recent
 }

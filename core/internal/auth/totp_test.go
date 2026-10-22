@@ -89,36 +89,114 @@ func TestTOTPURI(t *testing.T) {
 func TestTOTPLimiter(t *testing.T) {
 	l := newTOTPLimiter()
 	now := time.Unix(1_800_000_000, 0)
+	try := func(id string, at time.Time, outcome totpOutcome) bool {
+		t.Helper()
+		if !l.attempt(id, at) {
+			return false
+		}
+		l.done(id, at, outcome)
+		return true
+	}
+	locked := func(id string, at time.Time) bool {
+		t.Helper()
+		if !l.attempt(id, at) {
+			return true
+		}
+		l.done(id, at, totpReleased)
+		return false
+	}
 	// Failures older than the window do not count.
 	for range totpMaxFailures - 1 {
-		l.fail("a", now)
+		try("a", now, totpFailed)
 	}
 	now = now.Add(totpFailureWindow)
-	l.fail("a", now)
-	if l.isLocked("a", now) {
+	try("a", now, totpFailed)
+	if locked("a", now) {
 		t.Fatal("locked by failures outside the window")
 	}
 	for range totpMaxFailures - 2 {
-		l.fail("a", now)
+		try("a", now, totpFailed)
 	}
-	if l.isLocked("a", now) {
+	if locked("a", now) {
 		t.Fatal("locked after 4 failures")
 	}
-	l.fail("a", now)
-	if !l.isLocked("a", now) || l.isLocked("b", now) {
+	try("a", now, totpFailed)
+	if !locked("a", now) || locked("b", now) {
 		t.Fatal("5th failure did not lock the account, or locked another")
 	}
-	if !l.isLocked("a", now.Add(totpLockDuration-time.Second)) || l.isLocked("a", now.Add(totpLockDuration)) {
+	if !locked("a", now.Add(totpLockDuration-time.Second)) || locked("a", now.Add(totpLockDuration)) {
 		t.Fatal("lock does not last exactly totpLockDuration")
 	}
-	// Success forgets failures.
+	// Success forgets failures; a released try does not count.
 	for range totpMaxFailures - 1 {
-		l.fail("c", now)
+		try("c", now, totpFailed)
 	}
-	l.succeed("c")
-	l.fail("c", now)
-	if l.isLocked("c", now) {
-		t.Fatal("failures before a success still counted")
+	try("c", now, totpSucceeded)
+	for range 10 {
+		try("c", now, totpReleased)
+	}
+	try("c", now, totpFailed)
+	if locked("c", now) {
+		t.Fatal("failures before a success, or released tries, still counted")
+	}
+}
+
+// Tries in flight count like failures: of many concurrent tries only
+// totpMaxFailures may check a code.
+func TestTOTPLimiterReservesTries(t *testing.T) {
+	l := newTOTPLimiter()
+	now := time.Unix(1_800_000_000, 0)
+	l.done("d", now, totpFailed) // done without attempt must not go negative
+	if !l.attempt("d", now) {
+		t.Fatal("first try refused")
+	}
+	l.done("d", now, totpReleased)
+	l = newTOTPLimiter()
+
+	granted := 0
+	for range 20 {
+		if l.attempt("a", now) {
+			granted++
+		}
+	}
+	if granted != totpMaxFailures {
+		t.Fatalf("granted %d tries in flight, want %d", granted, totpMaxFailures)
+	}
+	// Another account is not affected.
+	if !l.attempt("b", now) {
+		t.Fatal("tries of one account blocked another")
+	}
+	l.done("b", now, totpReleased)
+	// A released try frees its place.
+	l.done("a", now, totpReleased)
+	if !l.attempt("a", now) {
+		t.Fatal("released try did not free its place")
+	}
+	// Five failures lock the account; nothing is left in flight.
+	for range totpMaxFailures {
+		l.done("a", now, totpFailed)
+	}
+	if l.attempt("a", now) {
+		t.Fatal("not locked after 5 failures in flight")
+	}
+	if n := l.inflight["a"]; n != 0 {
+		t.Fatalf("inflight = %d after all tries ended", n)
+	}
+
+	// 3 failures and 2 tries in flight: the next try waits.
+	c := newTOTPLimiter()
+	for range 3 {
+		c.attempt("c", now)
+		c.done("c", now, totpFailed)
+	}
+	c.attempt("c", now)
+	c.attempt("c", now)
+	if c.attempt("c", now) {
+		t.Fatal("6th try granted with 3 failures and 2 in flight")
+	}
+	c.done("c", now, totpSucceeded)
+	if !c.attempt("c", now) {
+		t.Fatal("try refused after a success")
 	}
 }
 
