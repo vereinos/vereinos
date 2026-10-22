@@ -79,7 +79,7 @@ Sind nach Runde 3 noch Änderungen offen, geht der Job trotzdem zum approver –
 2. **Auf main aktualisieren:** `git -C WT merge main --no-edit`. Bei Konflikt: `builder` einmal mit dem Auftrag „Merge-Konflikt mit main auflösen“ starten. Gelingt es nicht → `git -C WT merge --abort`, `needs-human`, Note „Konflikt mit main“, Ende.
 3. **Prüfen:** `cd WT && ./scripts/check`. Schlägt es fehl → `needs-human`, Note „Prüfungen nach Merge von main rot“, Ende.
 4. **Mergen:** `git -C ROOT merge --no-ff factory/<id> -m "factory: <title> (<id>)"`. Nur `factory/backlog.md` darf dabei lokal geändert sein; bei Problemen `git -C ROOT merge --abort` und `needs-human`.
-5. **Aufräumen:** `git -C ROOT worktree remove .worktrees/<id>` und `git -C ROOT branch -d factory/<id>`. Die Arbeitsdateien in `JOB` bleiben fürs Dashboard.
+5. **Aufräumen:** `chmod -R u+w ROOT/.worktrees/<id>/.cache 2>/dev/null` (Go legt den Modul-Cache schreibgeschützt an), dann `git -C ROOT worktree remove .worktrees/<id>` und `git -C ROOT branch -d factory/<id>`. Die Arbeitsdateien in `JOB` bleiben fürs Dashboard.
 6. `status: "merged"`, `merge_commit` = `git -C ROOT rev-parse --short HEAD`. Stammt der Job aus dem Backlog: dort `- [~]` → `- [x]`.
 
 ## /factory next [n]
