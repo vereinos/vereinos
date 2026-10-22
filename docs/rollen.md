@@ -22,7 +22,7 @@ Module bringen ihre Rechte im Manifest mit, vergeben werden sie zentral im Kern 
 
 > **Bekannte Lücke: keine Bezeichnungen für Menschen.** Der Katalog (`GET /api/v1/roles/rights`) liefert nur technische Kennungen wie `imkerei.staende.lesen`; auch das Manifest sieht für ein Recht keinen Anzeigenamen vor. Bevor eine Oberfläche Rechte zum Ankreuzen anbietet (Assistent „Rollen einrichten“), braucht jedes Recht eine verständliche, übersetzte Bezeichnung, z. B. über einen i18n-Schlüssel je Recht oder ein Feld im Manifest. Rohe Kennungen eignen sich nicht als Text für Ehrenamtliche.
 
-**Die Rolle `admin`** („Administration“) ist eingebaut. Sie hat **jedes** Recht des Katalogs, auch Rechte künftig installierter Module, ohne dass eine Migration nötig ist. Sie kann nicht umbenannt, geändert oder gelöscht werden (`409 builtin`). Die erste Person erhält sie bei der Ersteinrichtung durch den Kern (`Assign`, im Prüfprotokoll als `system/roles`).
+**Die Rolle `admin`** („Administration“) ist eingebaut. Sie hat **jedes** Recht des Katalogs, auch Rechte künftig installierter Module, ohne dass eine Migration nötig ist. Sie kann nicht umbenannt, geändert oder gelöscht werden (`409 builtin`). Die erste Person erhält sie bei der Ersteinrichtung durch den Kern (`Assign`, im Prüfprotokoll als `system/roles`). Hat kein Konto mehr `admin`, erhält ein Konto sie auch beim Einlösen eines Links von `vos-core recover` (siehe [Zugang wiederherstellen](konfiguration.md#zugang-wiederherstellen)).
 
 **Eigene Rollen** haben eine feste Kennung (`id`: 2–32 Zeichen, Kleinbuchstaben, Ziffern und `-`, beginnt mit einem Buchstaben; `rights` ist reserviert), die sich nicht ändern lässt, und einen frei wählbaren Namen (1–64 Zeichen ohne Steuerzeichen).
 

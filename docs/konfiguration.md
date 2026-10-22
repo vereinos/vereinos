@@ -57,6 +57,47 @@ Der Code ist 60 Minuten gültig, nur einmal verwendbar und nach 5 Fehlversuchen 
 
 **Einrichtung abschließen, bevor VereinOS öffentlich erreichbar ist.** Solange es kein Konto gibt, kann jeder, der die Einrichtungsseite erreicht, den Code mit 5 falschen Versuchen sperren – nach jedem Neustart erneut. Den Code erraten kann niemand (etwa 100 Bit), aber die Einrichtung lässt sich so blockieren. Deshalb: den Reverse-Proxy erst nach der Einrichtung für alle freigeben, oder ihn bis dahin per Firewall nur für die eigene Adresse öffnen. Details: [Verarbeitungsverzeichnis Anmeldung](datenschutz/anmeldung.md).
 
+## core.key und Backup
+
+Beim ersten Start legt der Kern `<data_dir>/core.key` an: 32 zufällige Bytes, Rechte `0600`, nur für den Benutzer lesbar, unter dem `vos-core` läuft. Aus diesem Schlüssel leitet der Kern (HKDF-SHA256) den Schlüssel ab, mit dem er die Geheimnisse der Authenticator-Apps (TOTP) in der Datenbank verschlüsselt (AES-256-GCM, an die Kontokennung gebunden). Eine Kopie von `core.db` allein – etwa für den Support oder in einem Fehlerbericht – enthält so kein nutzbares Geheimnis. Vorbild ist `SECRET_KEY` von Forgejo.
+
+Hat die Datei eine andere Größe als 32 Bytes oder dürfen andere als der Besitzer sie lesen oder schreiben (z. B. Modus `0644`), startet der Kern nicht (Exit-Code 2):
+
+```
+vos-core: /var/lib/vereinos/core.key: is accessible by others (mode 0644), allow only the owner (chmod 600)
+```
+
+Behebung: `chmod 600 /var/lib/vereinos/core.key`. Eine Datei mit falscher Größe aus dem Backup zurückholen; einen neuen Schlüssel erzeugt der Kern nur, wenn die Datei fehlt.
+
+**Backup:** `core.key` gehört zusammen mit `core.db` ins Backup, aber möglichst getrennt davon aufbewahrt (z. B. einmalig auf einem verschlüsselten Datenträger), damit ein abhandengekommenes Datenbank-Backup die TOTP-Geheimnisse nicht preisgibt. Der Schlüssel erscheint nie im Log und gehört nicht in Git.
+
+**Schlüssel verloren:** Passkeys, Sitzungen und alle übrigen Daten sind nicht betroffen. Nur die Codes der Authenticator-Apps passen dann nicht mehr; der Kern meldet einmal `a TOTP secret cannot be decrypted` und lehnt die Codes ab. Abhilfe: unter *Einstellungen → Konto → Sicherheit* die Authenticator-App entfernen (Bestätigung mit Passkey) und neu einrichten.
+
+**Grenze:** Wer den laufenden Server samt Datenverzeichnis übernimmt, hat auch den Schlüssel. Die Verschlüsselung schützt Kopien der Datenbank, nicht den Server selbst.
+
+## Zugang wiederherstellen
+
+Wer keinen Passkey mehr hat (Gerät verloren, Passwortmanager gelöscht), kommt mit lokalem Zugriff auf den Server zurück:
+
+```
+$ sudo -u vereinos vos-core recover
+Recovery link for "Erika" (…). Open it within 30 minutes in the browser to create a new passkey.
+…
+https://verein.example/wiederherstellen#…
+```
+
+- `vos-core recover` liest dieselbe Konfiguration wie der Kern (Datei und `VOS_*`-Variablen) und braucht die vorhandene `<data_dir>/core.db`. Fehlt sie, bricht der Befehl ab und legt nichts an – meist stimmt dann `data_dir` nicht.
+- Er muss unter dem Benutzer laufen, dem `core.db` gehört (dem Dienstbenutzer), sonst endet er mit Exit-Code 2 und nennt den passenden `sudo -u <besitzer> vos-core recover`. Als `root` gestartet würden sonst Hilfsdateien der Datenbank `root` gehören und der Dienst käme nicht mehr an seine Daten.
+- Gibt es genau ein Konto, gilt der Link für dieses. Bei mehreren listet der Befehl Kennung, Anzeigename, Anlage, Zahl der Passkeys und TOTP ja/nein auf und endet mit Exit-Code 1; dann `vos-core recover --account <kennung>`.
+- Der Link steht **nur** auf der Standardausgabe, nie im Log oder Journal. Das Token steht hinter `#` und erreicht so weder Server-Logs noch den Referer. In der Datenbank liegt nur sein SHA-256.
+- Er gilt 30 Minuten und einmal. Ein neuer Aufruf macht den vorigen Link ungültig. Läuft der Kern gerade nicht, gilt der Link ab dem nächsten Start (bis zum Ablauf).
+- Auf der Seite `/wiederherstellen` erstellt man einen neuen Passkey. Dabei endet **jede** Sitzung des Kontos, und man ist mit einer neuen Sitzung angemeldet. Danach verlorene Passkeys unter *Sicherheit* entfernen.
+- Hat **kein** Konto die Rolle `admin` (weil `admin` z. B. nur noch einer Kennung ohne Konto gehört), erhält das wiederhergestellte Konto beim Einlösen `admin` (Prüfprotokoll: `role.assign` durch `system/roles`). Beim Start warnt der Kern in diesem Zustand immer, auch bei `log_level: error`:
+  ```
+  WARN msg="vos-core: no account holds the admin role, so nobody can manage roles and rights. Run `vos-core recover` on the server as the service user: …"
+  ```
+- Ausstellen und Einlösen stehen im Prüfprotokoll (`auth.recover_issued` mit Akteur `system/cli`, `auth.recover_used`).
+
 ## Erreichbarkeit im Netz
 
 Mit einem `addr` wie `:8300`, `0.0.0.0:8300`, `[::]:8300` oder einer IP des Servers im Netz (z. B. `192.168.1.10:8300`) ist der Kern von anderen Rechnern aus erreichbar. Das ist erlaubt, aber eine bewusste Entscheidung des Admins – die Absicherung liegt dann bei ihm. Nur `127.x.x.x`, `[::1]` und `localhost` gelten als „nur lokal“. Andere Hostnamen werden nicht aufgelöst und gelten im Zweifel als im Netz erreichbar.
@@ -132,7 +173,7 @@ vos-core: invalid configuration:
 |-----------|--------------------------------------------------------------|
 | 0         | regulär beendet (z. B. nach SIGTERM)                         |
 | 1         | Laufzeitfehler, z. B. Adresse bereits belegt oder Datenbank `<data_dir>/core.db` nicht zu öffnen |
-| 2         | ungültige Konfiguration, Server wurde nicht gestartet        |
+| 2         | ungültige Konfiguration oder unbrauchbare `core.key`, Server wurde nicht gestartet |
 
 Exit-Code 2 heißt: Konfiguration korrigieren, ein Neustart ist zwecklos. Dienst-Manager sollten den Dienst dann nicht ständig neu starten (bei systemd z. B. `RestartPreventExitStatus=2`).
 
