@@ -5,6 +5,7 @@ import {
   buildTheme,
   COLOR_ROLES,
   DEFAULT_SEED,
+  qrColors,
   type ThemeMode,
 } from './theme';
 
@@ -76,6 +77,20 @@ describe('applyTheme', () => {
     expect(root.style.getPropertyValue('--md-sys-color-surface')).toBe(
       buildTheme(DEFAULT_SEED, 'light').surface,
     );
+  });
+
+  it('keeps QR codes dark on light in both modes', () => {
+    const root = document.documentElement;
+    for (const seed of seeds) {
+      applyTheme(seed, 'dark');
+      const fg = root.style.getPropertyValue('--vos-qr-fg');
+      const bg = root.style.getPropertyValue('--vos-qr-bg');
+      expect({ fg, bg }).toEqual(qrColors(seed));
+      expect(luminance(bg)).toBeGreaterThan(luminance(fg));
+      expect(contrast(fg, bg), seed).toBeGreaterThanOrEqual(12);
+      applyTheme(seed, 'light');
+      expect(root.style.getPropertyValue('--vos-qr-bg')).toBe(bg);
+    }
   });
 
   it('uses the seed it is given', () => {

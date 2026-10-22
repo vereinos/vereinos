@@ -4,9 +4,16 @@
 const BASE = '/api/v1/auth';
 const TIMEOUT_MS = 15_000;
 
+export interface Factors {
+  passkeys: number;
+  totp: boolean;
+}
+
 export interface Account {
   id: string;
   displayName: string;
+  /** How the account can sign in and confirm; only in GET /status. */
+  factors?: Factors;
 }
 
 export interface AuthStatus {
@@ -27,17 +34,17 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const withBody = method === 'POST' || method === 'PATCH';
   let res: Response;
   try {
     res = await fetch(BASE + path, {
       method,
-      headers:
-        method === 'POST'
-          ? { Accept: 'application/json', 'Content-Type': 'application/json' }
-          : { Accept: 'application/json' },
-      body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
+      headers: withBody
+        ? { Accept: 'application/json', 'Content-Type': 'application/json' }
+        : { Accept: 'application/json' },
+      body: withBody ? JSON.stringify(body ?? {}) : undefined,
       credentials: 'same-origin',
       signal: timeout,
     });
@@ -63,9 +70,14 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
 }
 
 function toAccount(v: unknown): Account | undefined {
-  const a = v as { id?: unknown; display_name?: unknown } | null | undefined;
+  const a = v as { id?: unknown; display_name?: unknown; factors?: unknown } | null | undefined;
   if (typeof a?.id === 'string' && typeof a.display_name === 'string') {
-    return { id: a.id, displayName: a.display_name };
+    const account: Account = { id: a.id, displayName: a.display_name };
+    const f = a.factors as { passkeys?: unknown; totp?: unknown } | null | undefined;
+    if (typeof f?.passkeys === 'number' && typeof f.totp === 'boolean') {
+      account.factors = { passkeys: f.passkeys, totp: f.totp };
+    }
+    return account;
   }
   return undefined;
 }
@@ -144,6 +156,111 @@ export async function signOut(everywhere = false): Promise<void> {
   }
 }
 
+export interface PasskeyInfo {
+  /** base64url of the credential ID */
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt?: string;
+  synced: boolean;
+}
+
+/** GET /passkeys: the passkeys of the signed-in account, oldest first. */
+export async function listPasskeys(): Promise<PasskeyInfo[]> {
+  const body = await call<{ passkeys?: unknown }>('GET', '/passkeys');
+  if (!Array.isArray(body.passkeys)) throw new ApiError(200, 'invalid_response');
+  return body.passkeys.flatMap((v: unknown) => {
+    const p = v as Record<string, unknown> | null;
+    if (typeof p?.id !== 'string' || typeof p.name !== 'string' || typeof p.created_at !== 'string') return [];
+    return [
+      {
+        id: p.id,
+        name: p.name,
+        createdAt: p.created_at,
+        lastUsedAt: typeof p.last_used_at === 'string' ? p.last_used_at : undefined,
+        synced: p.synced === true,
+      },
+    ];
+  });
+}
+
+/** Registers another passkey for the signed-in account. */
+export async function addPasskey(name: string, signal?: AbortSignal): Promise<void> {
+  const begin = await call<Begin<PublicKeyCredentialCreationOptionsJSON>>('POST', '/passkeys/begin');
+  const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(begin.options);
+  const cred = await navigator.credentials.create({ publicKey, signal });
+  await call('POST', '/passkeys/finish', { ceremony: begin.ceremony, credential: credentialJSON(cred), name });
+}
+
+export async function renamePasskey(id: string, name: string): Promise<void> {
+  await call('PATCH', `/passkeys/${encodeURIComponent(id)}`, { name });
+}
+
+export async function removePasskey(id: string): Promise<void> {
+  await call('DELETE', `/passkeys/${encodeURIComponent(id)}`);
+}
+
+export interface TOTPSetup {
+  ceremony: string;
+  /** base32 secret for typing it in by hand */
+  secret: string;
+  qr: { size: number; modules: string };
+}
+
+/** POST /totp/begin: a new secret with its QR code. */
+export async function beginTOTP(): Promise<TOTPSetup> {
+  const body = await call<Record<string, unknown>>('POST', '/totp/begin');
+  const qr = body.qr as { size?: unknown; modules?: unknown } | undefined;
+  if (
+    typeof body.ceremony !== 'string' ||
+    typeof body.secret !== 'string' ||
+    typeof qr?.size !== 'number' ||
+    typeof qr.modules !== 'string'
+  ) {
+    throw new ApiError(200, 'invalid_response');
+  }
+  return { ceremony: body.ceremony, secret: body.secret, qr: { size: qr.size, modules: qr.modules } };
+}
+
+export async function finishTOTP(ceremony: string, code: string): Promise<void> {
+  await call('POST', '/totp/finish', { ceremony, code });
+}
+
+export async function removeTOTP(): Promise<void> {
+  await call('DELETE', '/totp');
+}
+
+/** Confirms the session with one of the account's passkeys. */
+export async function confirmWithPasskey(signal?: AbortSignal): Promise<void> {
+  const begin = await call<Begin<PublicKeyCredentialRequestOptionsJSON>>('POST', '/reauth/begin');
+  const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(begin.options);
+  const cred = await navigator.credentials.get({ publicKey, signal });
+  await call('POST', '/reauth/finish', { ceremony: begin.ceremony, credential: credentialJSON(cred) });
+}
+
+/** Confirms the session with a code of the authenticator app. */
+export async function confirmWithCode(code: string): Promise<void> {
+  await call('POST', '/reauth/totp', { code });
+}
+
+/** Redeems a recovery link: creates a new passkey and signs in. */
+export async function recover(token: string, name: string, signal?: AbortSignal): Promise<Account | undefined> {
+  const begin = await call<Begin<PublicKeyCredentialCreationOptionsJSON>>('POST', '/recover/begin', { token });
+  const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(begin.options);
+  const cred = await navigator.credentials.create({ publicKey, signal });
+  const res = await call<{ account: unknown }>('POST', '/recover/finish', {
+    ceremony: begin.ceremony,
+    credential: credentialJSON(cred),
+    name,
+  });
+  return toAccount(res.account);
+}
+
+/** Whether e asks for a fresh confirmation before the action. */
+export function needsReauth(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 403 && e.code === 'reauth_required';
+}
+
 /** What went wrong, as the UI explains it. */
 export type AuthErrorKind =
   | 'cancelled'
@@ -157,6 +274,14 @@ export type AuthErrorKind =
   | 'network'
   | 'security'
   | 'invalidInput'
+  | 'codeInvalid'
+  | 'codeUsed'
+  | 'codeLocked'
+  | 'lastPasskey'
+  | 'tooManyPasskeys'
+  | 'passkeyExists'
+  | 'invalidLink'
+  | 'notFound'
   | 'unknown';
 
 export function errorKind(e: unknown): AuthErrorKind {
@@ -180,6 +305,22 @@ export function errorKind(e: unknown): AuthErrorKind {
         return 'network';
       case 'invalid':
         return 'invalidInput';
+      case 'totp_invalid':
+        return 'codeInvalid';
+      case 'totp_replay':
+        return 'codeUsed';
+      case 'totp_locked':
+        return 'codeLocked';
+      case 'last_passkey':
+        return 'lastPasskey';
+      case 'too_many_passkeys':
+        return 'tooManyPasskeys';
+      case 'passkey_exists':
+        return 'passkeyExists';
+      case 'invalid_token':
+        return 'invalidLink';
+      case 'not_found':
+        return 'notFound';
     }
     return 'unknown';
   }
@@ -192,6 +333,9 @@ export function errorKind(e: unknown): AuthErrorKind {
       // The page is not opened under the configured address.
       case 'SecurityError':
         return 'security';
+      // The authenticator holds a passkey of this account already.
+      case 'InvalidStateError':
+        return 'passkeyExists';
     }
   }
   return 'unknown';

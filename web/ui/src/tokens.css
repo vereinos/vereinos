@@ -96,6 +96,10 @@
   --color-scrim: var(--md-sys-color-scrim);
   --color-shadow: var(--md-sys-color-shadow);
 
+  /* QR codes stay dark on light in both modes, see applyTheme() */
+  --color-qr-fg: var(--vos-qr-fg);
+  --color-qr-bg: var(--vos-qr-bg);
+
   /* M3 shapes: rounded-extra-small … rounded-extra-large */
   --radius-extra-small: var(--md-sys-shape-corner-extra-small);
   --radius-small: var(--md-sys-shape-corner-small);

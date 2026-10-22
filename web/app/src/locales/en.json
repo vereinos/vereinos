@@ -82,7 +82,8 @@
       "signedInAs": "Signed in as {{name}}",
       "signOut": "Sign out",
       "signOutEverywhere": "Sign out everywhere",
-      "signOutEverywhereHint": "Ends your sign-in on all devices, including this one."
+      "signOutEverywhereHint": "Ends your sign-in on all devices, including this one.",
+      "security": "Security"
     },
     "error": {
       "cancelled": "The passkey prompt was cancelled or timed out. You can try again right away.",
@@ -96,7 +97,98 @@
       "network": "VereinOS is not reachable right now. Please check the connection and try again.",
       "security": "The browser refused the passkey prompt for this address. Please open VereinOS at its configured address.",
       "invalidInput": "Please check the marked fields.",
+      "codeInvalid": "The code is not right. Please enter the current code from the app.",
+      "codeUsed": "This code was used already. Please wait for the next code.",
+      "codeLocked": "Too many wrong codes. Please wait 15 minutes or confirm with a passkey.",
+      "lastPasskey": "You cannot remove the last passkey.",
+      "tooManyPasskeys": "More than 20 passkeys are not possible. Please remove one first.",
+      "passkeyExists": "This device already has a passkey for your account.",
+      "invalidLink": "This link is not valid (any more).",
+      "notFound": "This no longer exists. Please reload the page.",
       "unknown": "Something went wrong. Please try again."
+    },
+    "security": {
+      "title": "Security",
+      "intro": "Manage how you sign in and confirm important changes.",
+      "loading": "Loading passkeys …",
+      "loadError": "The passkeys could not be loaded.",
+      "recovered": "Your access is restored and all other sign-ins have ended. Check the list: remove every passkey you lost or do not recognise.",
+      "passkeys": {
+        "title": "Passkeys",
+        "intro": "You sign in with a passkey. A second passkey, for example on another device, helps if one gets lost.",
+        "unnamed": "Passkey from {{date}}",
+        "synced": "synced",
+        "created": "Created on {{date}}",
+        "lastUsed": "last used on {{date}}",
+        "neverUsed": "not used to sign in yet",
+        "rename": "Rename",
+        "renameLabel": "Rename {{name}}",
+        "remove": "Remove",
+        "removeLabel": "Remove {{name}}",
+        "lastReason": "You cannot remove the last passkey, or you could not get back in. Add another one first.",
+        "lostHint": "Lost a device or password manager? Remove its passkey here so nobody can use it.",
+        "add": "Add passkey",
+        "addTitle": "Add passkey",
+        "addIntro": "Your device or password manager creates a new passkey for this account.",
+        "added": "The passkey was added.",
+        "nameLabel": "Name (optional)",
+        "nameHint": "So you recognise it, e.g. “Laptop” or “Phone”. No real name needed, at most 64 characters.",
+        "create": "Create passkey",
+        "renameTitle": "Rename passkey",
+        "save": "Save",
+        "renamed": "The passkey was renamed.",
+        "removeTitle": "Remove passkey?",
+        "removeText": "“{{name}}” can no longer be used to sign in. You can also delete the entry in your device or password manager.",
+        "removed": "The passkey was removed.",
+        "nameErrors": {
+          "too_long": "The name must be at most 64 characters long.",
+          "invalid_chars": "The name needs at least one letter or digit and must not contain control characters."
+        }
+      },
+      "totp": {
+        "cardTitle": "Authenticator app",
+        "intro": "An app such as Aegis, Google or Microsoft Authenticator shows a six-digit code every 30 seconds. Use it to confirm important changes, even without a passkey at hand.",
+        "active": "Set up",
+        "inactive": "Not set up",
+        "setUp": "Set up",
+        "remove": "Remove",
+        "removeTitle": "Remove authenticator app?",
+        "removeText": "Codes from the app will no longer work. You can then delete the entry in the app.",
+        "removed": "The authenticator app was removed.",
+        "added": "The authenticator app is set up.",
+        "title": "Set up authenticator app",
+        "scan": "Open your authenticator app, tap “Add” and scan this QR code.",
+        "qrLabel": "QR code to set up the authenticator app",
+        "cannotScan": "Can’t scan?",
+        "secretHint": "Enter this key in the app by hand (type: time-based). It is shown only now.",
+        "copy": "Copy",
+        "copied": "Key copied.",
+        "copyFailed": "Copying did not work. Please select the key and copy it yourself.",
+        "next": "Next",
+        "back": "Back",
+        "enterCode": "Enter the six-digit code the app now shows for VereinOS.",
+        "codeLabel": "Code from the app",
+        "codeRequired": "Please enter the code from the app.",
+        "codeWrong": "The code is not right. Check that the time on your phone is correct and enter the current code.",
+        "confirm": "Confirm"
+      },
+      "reauth": {
+        "title": "Please confirm",
+        "intro": "To protect your account, confirm this change with one of your passkeys.",
+        "introTotp": "To protect your account, confirm this change with one of your passkeys or a code from your authenticator app.",
+        "passkey": "Confirm with passkey",
+        "codeLabel": "Code from the authenticator app",
+        "confirmCode": "Confirm with code",
+        "codeRequired": "Please enter the code from the app."
+      }
+    },
+    "recover": {
+      "title": "Restore access",
+      "intro": "With this link you create a new passkey for your account. Then you are signed in and can remove lost passkeys.",
+      "sessionsEnd": "All other sign-ins of this account end.",
+      "submit": "Create new passkey",
+      "invalid": "This link is not valid (any more). It works for 30 minutes and only once. This command on the server creates a new link:",
+      "invalidHint": "Run it as the user VereinOS runs as, e.g. with “sudo -u <service user>” in front."
     }
   }
 }

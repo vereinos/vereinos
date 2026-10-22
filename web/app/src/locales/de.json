@@ -82,7 +82,8 @@
       "signedInAs": "Angemeldet als {{name}}",
       "signOut": "Abmelden",
       "signOutEverywhere": "Überall abmelden",
-      "signOutEverywhereHint": "Beendet deine Anmeldung auf allen Geräten, auch auf diesem."
+      "signOutEverywhereHint": "Beendet deine Anmeldung auf allen Geräten, auch auf diesem.",
+      "security": "Sicherheit"
     },
     "error": {
       "cancelled": "Die Passkey-Abfrage wurde abgebrochen oder ist abgelaufen. Du kannst es gleich noch einmal versuchen.",
@@ -96,7 +97,98 @@
       "network": "VereinOS ist gerade nicht erreichbar. Bitte prüfe die Verbindung und versuche es erneut.",
       "security": "Der Browser hat die Passkey-Abfrage für diese Adresse abgelehnt. Bitte öffne VereinOS unter der eingerichteten Adresse.",
       "invalidInput": "Bitte prüfe die markierten Felder.",
+      "codeInvalid": "Der Code stimmt nicht. Bitte gib den aktuellen Code aus der App ein.",
+      "codeUsed": "Dieser Code wurde schon verwendet. Bitte warte auf den nächsten Code.",
+      "codeLocked": "Zu viele falsche Codes. Bitte warte 15 Minuten oder bestätige mit einem Passkey.",
+      "lastPasskey": "Den letzten Passkey kannst du nicht entfernen.",
+      "tooManyPasskeys": "Mehr als 20 Passkeys gehen nicht. Bitte entferne zuerst einen.",
+      "passkeyExists": "Dieses Gerät hat schon einen Passkey für dein Konto.",
+      "invalidLink": "Dieser Link gilt nicht (mehr).",
+      "notFound": "Das gibt es nicht mehr. Bitte lade die Seite neu.",
       "unknown": "Etwas ist schiefgelaufen. Bitte versuche es erneut."
+    },
+    "security": {
+      "title": "Sicherheit",
+      "intro": "Hier verwaltest du, womit du dich anmeldest und wichtige Änderungen bestätigst.",
+      "loading": "Passkeys werden geladen …",
+      "loadError": "Die Passkeys konnten nicht geladen werden.",
+      "recovered": "Dein Zugang ist wiederhergestellt und alle anderen Anmeldungen sind beendet. Prüfe die Liste: Entferne jeden Passkey, den du verloren hast oder nicht kennst.",
+      "passkeys": {
+        "title": "Passkeys",
+        "intro": "Mit einem Passkey meldest du dich an. Ein zweiter Passkey, etwa auf einem anderen Gerät, hilft, wenn eines verloren geht.",
+        "unnamed": "Passkey vom {{date}}",
+        "synced": "synchronisiert",
+        "created": "Erstellt am {{date}}",
+        "lastUsed": "zuletzt genutzt am {{date}}",
+        "neverUsed": "noch nicht zum Anmelden genutzt",
+        "rename": "Umbenennen",
+        "renameLabel": "{{name}} umbenennen",
+        "remove": "Entfernen",
+        "removeLabel": "{{name}} entfernen",
+        "lastReason": "Den letzten Passkey kannst du nicht entfernen, sonst kämst du nicht mehr hinein. Füge zuerst einen weiteren hinzu.",
+        "lostHint": "Gerät oder Passwortmanager verloren? Entferne den zugehörigen Passkey hier, damit niemand ihn nutzen kann.",
+        "add": "Passkey hinzufügen",
+        "addTitle": "Passkey hinzufügen",
+        "addIntro": "Dein Gerät oder Passwortmanager erstellt einen neuen Passkey für dieses Konto.",
+        "added": "Der Passkey wurde hinzugefügt.",
+        "nameLabel": "Name (freiwillig)",
+        "nameHint": "Damit du ihn wiedererkennst, z. B. „Laptop“ oder „Handy“. Kein Klarname nötig, höchstens 64 Zeichen.",
+        "create": "Passkey erstellen",
+        "renameTitle": "Passkey umbenennen",
+        "save": "Speichern",
+        "renamed": "Der Passkey wurde umbenannt.",
+        "removeTitle": "Passkey entfernen?",
+        "removeText": "„{{name}}“ kann danach nicht mehr zum Anmelden genutzt werden. Den Eintrag im Gerät oder Passwortmanager kannst du dort zusätzlich löschen.",
+        "removed": "Der Passkey wurde entfernt.",
+        "nameErrors": {
+          "too_long": "Der Name darf höchstens 64 Zeichen lang sein.",
+          "invalid_chars": "Der Name braucht mindestens einen Buchstaben oder eine Ziffer und darf keine Steuerzeichen enthalten."
+        }
+      },
+      "totp": {
+        "cardTitle": "Authenticator-App",
+        "intro": "Eine App wie Aegis, Google oder Microsoft Authenticator erzeugt alle 30 Sekunden einen sechsstelligen Code. Damit bestätigst du wichtige Änderungen, auch ohne Passkey zur Hand.",
+        "active": "Eingerichtet",
+        "inactive": "Nicht eingerichtet",
+        "setUp": "Einrichten",
+        "remove": "Entfernen",
+        "removeTitle": "Authenticator-App entfernen?",
+        "removeText": "Codes aus der App gelten danach nicht mehr. Den Eintrag in der App kannst du anschließend löschen.",
+        "removed": "Die Authenticator-App wurde entfernt.",
+        "added": "Die Authenticator-App ist eingerichtet.",
+        "title": "Authenticator-App einrichten",
+        "scan": "Öffne deine Authenticator-App, tippe auf „Hinzufügen“ und scanne diesen QR-Code.",
+        "qrLabel": "QR-Code zum Einrichten der Authenticator-App",
+        "cannotScan": "Kann nicht scannen?",
+        "secretHint": "Gib in der App diesen Schlüssel von Hand ein (Typ: zeitbasiert). Er wird nur jetzt angezeigt.",
+        "copy": "Kopieren",
+        "copied": "Schlüssel kopiert.",
+        "copyFailed": "Kopieren ging nicht. Bitte markiere den Schlüssel und kopiere ihn selbst.",
+        "next": "Weiter",
+        "back": "Zurück",
+        "enterCode": "Gib den sechsstelligen Code ein, den die App jetzt für VereinOS anzeigt.",
+        "codeLabel": "Code aus der App",
+        "codeRequired": "Bitte gib den Code aus der App ein.",
+        "codeWrong": "Der Code stimmt nicht. Prüfe, ob die Uhrzeit auf deinem Handy stimmt, und gib den aktuellen Code ein.",
+        "confirm": "Bestätigen"
+      },
+      "reauth": {
+        "title": "Bitte bestätigen",
+        "intro": "Zum Schutz deines Kontos bestätige diese Änderung mit einem deiner Passkeys.",
+        "introTotp": "Zum Schutz deines Kontos bestätige diese Änderung mit einem deiner Passkeys oder einem Code aus deiner Authenticator-App.",
+        "passkey": "Mit Passkey bestätigen",
+        "codeLabel": "Code aus der Authenticator-App",
+        "confirmCode": "Mit Code bestätigen",
+        "codeRequired": "Bitte gib den Code aus der App ein."
+      }
+    },
+    "recover": {
+      "title": "Zugang wiederherstellen",
+      "intro": "Mit diesem Link erstellst du einen neuen Passkey für dein Konto. Danach bist du angemeldet und kannst verlorene Passkeys entfernen.",
+      "sessionsEnd": "Alle anderen Anmeldungen dieses Kontos werden dabei beendet.",
+      "submit": "Neuen Passkey erstellen",
+      "invalid": "Dieser Link gilt nicht (mehr). Er ist 30 Minuten gültig und funktioniert nur einmal. Einen neuen Link erzeugt dieser Befehl auf dem Server:",
+      "invalidHint": "Führe ihn als der Benutzer aus, unter dem VereinOS läuft, z. B. mit „sudo -u <Dienstbenutzer>“ davor."
     }
   }
 }
