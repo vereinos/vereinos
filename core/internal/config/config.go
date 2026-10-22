@@ -31,6 +31,9 @@ const (
 // defaultPath is a variable so tests can point it at a temporary directory.
 var defaultPath = "/etc/vereinos/core.json"
 
+// geteuid is a variable so tests can pretend to run as another user.
+var geteuid = os.Geteuid
+
 // Config holds the core settings. Precedence: defaults < file < environment.
 type Config struct {
 	Addr     string `json:"addr"`
@@ -173,6 +176,10 @@ func readFile(path string) (fc fileConfig, found bool, err error) {
 	if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm&0o002 != 0 {
 		return fileConfig{}, true, fmt.Errorf("is world-writable (mode %04o), remove write access for others (chmod o-w)", perm)
 	}
+	// Checked on the open handle, not the path, so the file cannot be swapped in between.
+	if err := checkFileOwner(info); err != nil {
+		return fileConfig{}, true, err
+	}
 	data, err := io.ReadAll(io.LimitReader(f, maxFileSize+1))
 	if err != nil {
 		return fileConfig{}, true, unwrapPath(err)
@@ -182,6 +189,15 @@ func readFile(path string) (fc fileConfig, found bool, err error) {
 	}
 	fc, err = parse(data)
 	return fc, true, err
+}
+
+// checkOwner allows files owned by root or by the effective user of vos-core,
+// so no other local user can change the configuration.
+func checkOwner(fileUID, euid int) error {
+	if fileUID == 0 || fileUID == euid {
+		return nil
+	}
+	return fmt.Errorf("owned by uid %d, must be owned by root or the user running vos-core (uid %d), fix with chown", fileUID, euid)
 }
 
 // parse accepts exactly one JSON object with known keys only.
@@ -257,7 +273,7 @@ func (c Config) Validate() error {
 	}
 
 	if _, port, err := net.SplitHostPort(c.Addr); err != nil {
-		fail("addr", c.Addr, c.src.addr, "is not host:port")
+		fail("addr", c.Addr, c.src.addr, "is not host:port, e.g. 127.0.0.1:8300")
 	} else if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
 		fail("addr", c.Addr, c.src.addr, "has an invalid port, expected 1–65535")
 	}
@@ -268,6 +284,21 @@ func (c Config) Validate() error {
 		fail("log_level", c.LogLevel, c.src.logLevel, "is not one of debug, info, warn, error")
 	}
 	return errors.Join(errs...)
+}
+
+// LoopbackOnly reports whether addr listens on a loopback address only.
+// Host names other than localhost are not resolved and count as reachable
+// from the network, so in doubt the caller warns.
+func (c Config) LoopbackOnly() bool {
+	host, _, err := net.SplitHostPort(c.Addr)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // SlogLevel maps LogLevel to a slog.Level; unknown values fall back to info.

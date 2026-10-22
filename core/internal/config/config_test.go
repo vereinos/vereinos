@@ -2,11 +2,13 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -217,6 +219,116 @@ func TestLoadFilePermissions(t *testing.T) {
 	}
 }
 
+func TestCheckOwner(t *testing.T) {
+	cases := []struct {
+		name          string
+		fileUID, euid int
+		wantErr       bool
+	}{
+		{"root file, root process", 0, 0, false},
+		{"root file, service user", 0, 998, false},
+		{"own file", 998, 998, false},
+		{"foreign file", 1001, 998, true},
+		{"service user file, root process", 998, 0, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := checkOwner(tc.fileUID, tc.euid)
+			if !tc.wantErr {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			wantErrContaining(t, err,
+				fmt.Sprintf("owned by uid %d", tc.fileUID),
+				fmt.Sprintf("(uid %d)", tc.euid),
+				"chown")
+		})
+	}
+}
+
+// useEUID makes the owner check believe vos-core runs as euid.
+func useEUID(t *testing.T, euid int) {
+	t.Helper()
+	old := geteuid
+	geteuid = func() int { return euid }
+	t.Cleanup(func() { geteuid = old })
+}
+
+// otherEUID returns a non-root uid different from the test user, or skips.
+func otherEUID(t *testing.T) int {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("file owners are not checked on Windows")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("files of root are always accepted, run as a normal user")
+	}
+	return os.Geteuid() + 1
+}
+
+func TestLoadFileOwner(t *testing.T) {
+	other := otherEUID(t)
+	t.Run("foreign owner is rejected", func(t *testing.T) {
+		noDefaultFile(t)
+		path := writeFile(t, `{}`)
+		useEUID(t, other)
+		_, err := Load([]string{"VOS_CONFIG=" + path})
+		wantErrContaining(t, err,
+			"config file "+path+": owned by uid "+strconv.Itoa(os.Geteuid()),
+			fmt.Sprintf("(uid %d)", other), "chown")
+	})
+	t.Run("own file is accepted", func(t *testing.T) {
+		noDefaultFile(t)
+		path := writeFile(t, `{"log_level": "debug"}`)
+		cfg, err := Load([]string{"VOS_CONFIG=" + path})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.LogLevel != "debug" {
+			t.Errorf("file not used: %+v", cfg)
+		}
+	})
+}
+
+func TestLoadReportsOwnerAndEnvErrorsTogether(t *testing.T) {
+	other := otherEUID(t)
+	noDefaultFile(t)
+	path := writeFile(t, `{}`)
+	useEUID(t, other)
+	_, err := Load([]string{"VOS_CONFIG=" + path, "VOS_LOG_LEVEL=verbose"})
+	wantErrContaining(t, err, path, "owned by uid",
+		`log_level: "verbose" is not one of debug, info, warn, error (from VOS_LOG_LEVEL)`)
+	var joined interface{ Unwrap() []error }
+	if !errors.As(err, &joined) {
+		t.Fatalf("want joined error, got %T", err)
+	}
+}
+
+func TestLoopbackOnly(t *testing.T) {
+	cases := map[string]bool{
+		"127.0.0.1:8300":        true,
+		"127.0.0.2:8300":        true,
+		"[::1]:8300":            true,
+		"localhost:8300":        true,
+		":8300":                 false,
+		"0.0.0.0:8300":          false,
+		"[::]:8300":             false,
+		"192.168.1.10:8300":     false,
+		"vereinos.example:8300": false,
+		"8300":                  false,
+	}
+	for addr, want := range cases {
+		if got := (Config{Addr: addr}).LoopbackOnly(); got != want {
+			t.Errorf("LoopbackOnly(%q) = %v, want %v", addr, got, want)
+		}
+	}
+	if !Defaults().LoopbackOnly() {
+		t.Error("defaults must listen on loopback only")
+	}
+}
+
 func TestValidate(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -228,8 +340,8 @@ func TestValidate(t *testing.T) {
 		{"addr with host name", func(c *Config) { c.Addr = "localhost:8300" }, ""},
 		{"addr ipv6", func(c *Config) { c.Addr = "[::1]:8300" }, ""},
 		{"addr max port", func(c *Config) { c.Addr = "host:65535" }, ""},
-		{"addr port only", func(c *Config) { c.Addr = "8300" }, `addr: "8300" is not host:port`},
-		{"addr empty", func(c *Config) { c.Addr = "" }, `addr: "" is not host:port`},
+		{"addr port only", func(c *Config) { c.Addr = "8300" }, `addr: "8300" is not host:port, e.g. 127.0.0.1:8300`},
+		{"addr empty", func(c *Config) { c.Addr = "" }, `addr: "" is not host:port, e.g. 127.0.0.1:8300`},
 		{"addr port zero", func(c *Config) { c.Addr = "host:0" }, `addr: "host:0" has an invalid port`},
 		{"addr port too large", func(c *Config) { c.Addr = "host:70000" }, `addr: "host:70000" has an invalid port`},
 		{"addr port not numeric", func(c *Config) { c.Addr = "host:abc" }, `addr: "host:abc" has an invalid port`},
@@ -267,8 +379,8 @@ func TestLoadNamesSourceOfEachError(t *testing.T) {
 		env  []string
 		want string
 	}{
-		{"addr from env", `{}`, []string{"VOS_ADDR=8300"}, `addr: "8300" is not host:port (from VOS_ADDR)`},
-		{"addr from file", `{"addr": "8300"}`, nil, `addr: "8300" is not host:port (from FILE)`},
+		{"addr from env", `{}`, []string{"VOS_ADDR=8300"}, `addr: "8300" is not host:port, e.g. 127.0.0.1:8300 (from VOS_ADDR)`},
+		{"addr from file", `{"addr": "8300"}`, nil, `addr: "8300" is not host:port, e.g. 127.0.0.1:8300 (from FILE)`},
 		{"data_dir from file", `{"data_dir": ""}`, nil, `data_dir: "" must not be empty (from FILE)`},
 		{"log_level from env", `{}`, []string{"VOS_LOG_LEVEL=verbose"}, `log_level: "verbose" is not one of debug, info, warn, error (from VOS_LOG_LEVEL)`},
 	}
@@ -300,7 +412,7 @@ func TestLoadReportsFileAndEnvErrorsTogether(t *testing.T) {
 	noDefaultFile(t)
 	path := writeFile(t, `{"adr": ":8300"}`)
 	_, err := Load([]string{"VOS_CONFIG=" + path, "VOS_ADDR=8300"})
-	wantErrContaining(t, err, `"adr"`, `addr: "8300" is not host:port (from VOS_ADDR)`)
+	wantErrContaining(t, err, `"adr"`, `addr: "8300" is not host:port, e.g. 127.0.0.1:8300 (from VOS_ADDR)`)
 	var joined interface{ Unwrap() []error }
 	if !errors.As(err, &joined) {
 		t.Fatalf("want joined error, got %T", err)

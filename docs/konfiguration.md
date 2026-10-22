@@ -10,7 +10,23 @@
 | `data_dir`        | `VOS_DATA_DIR`  | `/var/lib/vereinos` | nicht leer (Existenz und Rechte werden hier nicht geprüft)     |
 | `log_level`       | `VOS_LOG_LEVEL` | `info`              | `debug`, `info`, `warn` oder `error`                           |
 
-Der Standard für `addr` lauscht nur lokal. Wer den Kern im Netz erreichbar machen will, muss das ausdrücklich einstellen.
+Der Standard für `addr` lauscht nur lokal. Wer den Kern im Netz erreichbar machen will, muss das ausdrücklich einstellen (siehe [Erreichbarkeit im Netz](#erreichbarkeit-im-netz)).
+
+## Erreichbarkeit im Netz
+
+Mit einem `addr` wie `:8300`, `0.0.0.0:8300`, `[::]:8300` oder einer IP des Servers im Netz (z. B. `192.168.1.10:8300`) ist der Kern von anderen Rechnern aus erreichbar. Das ist erlaubt, aber eine bewusste Entscheidung des Admins – die Absicherung liegt dann bei ihm. Nur `127.x.x.x`, `[::1]` und `localhost` gelten als „nur lokal“. Andere Hostnamen werden nicht aufgelöst und gelten im Zweifel als im Netz erreichbar.
+
+Lauscht der Kern nicht nur lokal, protokolliert er beim Start eine Warnung und läuft normal weiter. Die Warnung erscheint immer, auch bei `log_level: error`:
+
+```
+WARN vos-core is reachable from the network; securing it (TLS via reverse proxy, firewall, access restrictions) is the administrator's responsibility addr=0.0.0.0:8300
+```
+
+Empfehlung:
+
+1. Den Kern auf `127.0.0.1:8300` lassen und einen Reverse-Proxy mit TLS davorsetzen, z. B. [Caddy](https://caddyserver.com/) oder nginx. Nur der Proxy ist dann im Netz erreichbar.
+2. Geht das nicht, den Port per Firewall auf bekannte Netze beschränken (z. B. das Vereinsnetz oder ein VPN).
+3. Den Kern nie ohne TLS ins Internet stellen.
 
 ## Konfigurationsdatei
 
@@ -18,7 +34,14 @@ Der Standard für `addr` lauscht nur lokal. Wer den Kern im Netz erreichbar mach
 - Fehlt die Standarddatei, gelten Standardwerte und Umgebung (praktisch für die Entwicklung).
 - Fehlt eine per `VOS_CONFIG` angegebene Datei, ist das ein Fehler.
 - Die Datei enthält genau ein JSON-Objekt. Unbekannte Schlüssel, weitere Daten nach dem Objekt und Dateien über 1 MiB werden abgelehnt. Syntaxfehler nennen Zeile und Spalte.
-- Auf Linux und macOS darf die Datei nicht für alle schreibbar sein (`chmod o-w`). Empfohlen: Besitzer `root`, Modus `0644`.
+- Auf Linux und macOS darf die Datei nicht für alle schreibbar sein (`chmod o-w`).
+- Auf Linux und macOS muss die Datei `root` oder dem Benutzer gehören, unter dem `vos-core` läuft. So kann kein anderer lokaler Benutzer z. B. `addr` oder `data_dir` umbiegen. Sonst startet der Kern nicht:
+  ```
+  config file /etc/vereinos/core.json: owned by uid 1001, must be owned by root or the user running vos-core (uid 998), fix with chown
+  ```
+  Behebung: `chown root /etc/vereinos/core.json` oder – wenn `vos-core` unter einem eigenen Dienstbenutzer läuft – `chown <dienstbenutzer> /etc/vereinos/core.json`. Unter Windows wird der Besitzer nicht geprüft.
+- Die Datei gehört nicht in allgemein schreibbare Verzeichnisse wie `/tmp` – auch nicht über `VOS_CONFIG`. Dort könnte ein anderer Benutzer sie ersetzen, bevor der Kern sie liest.
+- Empfohlen: `/etc/vereinos/core.json`, Besitzer `root`, Modus `0644`.
 - Ein Schlüssel mit `null` gilt als nicht gesetzt.
 
 Beispiel `/etc/vereinos/core.json`:
@@ -35,9 +58,17 @@ Beispiel `/etc/vereinos/core.json`:
 
 Standardwert < Datei < Umgebungsvariable. Eine gesetzte, aber leere Variable (`VOS_ADDR=`) gilt als nicht gesetzt.
 
-Unbekannte `VOS_*`-Variablen (z. B. der Tippfehler `VOS_ADRR`) sind kein Fehler: Der Kern protokolliert beim Start eine Warnung mit ihren Namen (nie mit Werten). Das Präfix dürfen später auch andere Werkzeuge nutzen.
+Unbekannte `VOS_*`-Variablen (z. B. der Tippfehler `VOS_ADRR`) sind kein Fehler: Der Kern protokolliert beim Start eine Warnung mit ihren Namen (nie mit Werten), unabhängig von `log_level`. Das Präfix dürfen später auch andere Werkzeuge nutzen. Beispiel:
 
-Beim Start protokolliert der Kern `addr`, `data_dir`, `log_level` und die genutzte Konfigurationsdatei (`none`, wenn keine gelesen wurde).
+```
+$ VOS_ADRR=0.0.0.0:8300 vos-core
+…
+WARN unknown VOS_ environment variables, not used by vos-core names=[VOS_ADRR]
+```
+
+Der Kern lauscht dann weiter auf dem bisherigen `addr` – gemeint war hier `VOS_ADDR`.
+
+Beim Start protokolliert der Kern `addr`, `data_dir`, `log_level` und die genutzte Konfigurationsdatei (`none`, wenn keine gelesen wurde). Diese Zeile richtet sich nach `log_level` und fehlt bei `warn` oder `error`; die Start-Warnungen oben erscheinen dagegen immer.
 
 ## Fehlermeldungen und Exit-Codes
 
@@ -46,7 +77,7 @@ Bei ungültiger Konfiguration erscheinen alle Fehler auf einmal auf stderr, je F
 ```
 $ VOS_ADDR=8300 VOS_LOG_LEVEL=verbose vos-core
 vos-core: invalid configuration:
-  - addr: "8300" is not host:port (from VOS_ADDR)
+  - addr: "8300" is not host:port, e.g. 127.0.0.1:8300 (from VOS_ADDR)
   - log_level: "verbose" is not one of debug, info, warn, error (from VOS_LOG_LEVEL)
 ```
 
@@ -56,4 +87,15 @@ vos-core: invalid configuration:
 | 1         | Laufzeitfehler, z. B. Adresse bereits belegt                 |
 | 2         | ungültige Konfiguration, Server wurde nicht gestartet        |
 
+Exit-Code 2 heißt: Konfiguration korrigieren, ein Neustart ist zwecklos. Dienst-Manager sollten den Dienst dann nicht ständig neu starten (bei systemd z. B. `RestartPreventExitStatus=2`).
+
 Hinweis: `go run` meldet den Exit-Code des Programms als `exit status 2` und beendet sich selbst mit 1. Das gebaute Programm liefert 2.
+
+## Wo landen die Meldungen?
+
+Alle Meldungen des Kerns – Startprotokoll, Warnungen und Konfigurationsfehler – gehen nach stderr.
+
+- Im Terminal erscheinen sie direkt.
+- Läuft der Kern als systemd-Dienst, stehen sie im Journal: `journalctl -u <dienst>` (mit `-f` laufend, mit `-b` seit dem letzten Systemstart).
+
+Die fertige Dienst-Einrichtung (systemd-Unit) folgt mit dem Supervisor bzw. dem Debian-Paket.
