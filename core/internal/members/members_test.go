@@ -8,13 +8,18 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
+
+// testActor is the actor of changes that tests make directly on the service.
+var testActor = audit.Actor{Type: audit.ActorUser, ID: "test-admin"}
 
 // clock is a settable time source for the service.
 type clock struct{ t time.Time }
@@ -42,19 +47,59 @@ func parseTime(t *testing.T, s string) time.Time {
 func newService(t *testing.T, retention int, today string) (*Service, *clock, *store.Store) {
 	t.Helper()
 	st := storetest.New(t)
-	svc, err := New(st, retention)
-	if err != nil {
-		t.Fatal(err)
-	}
+	svc := newServiceOn(t, st, retention)
 	c := &clock{}
 	c.set(t, today)
 	svc.now = c.now
 	return svc, c, st
 }
 
+// newServiceOn returns a service with its own audit log on st.
+func newServiceOn(t *testing.T, st *store.Store, retention int) *Service {
+	t.Helper()
+	log, err := audit.New(st, audit.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := New(st, log, retention)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svc
+}
+
+// records returns all audit entries, oldest first, each as
+// "actor action target details".
+func records(t *testing.T, svc *Service) []string {
+	t.Helper()
+	recs, err := svc.log.List(context.Background(), audit.Filter{Limit: audit.MaxLimit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := []string{}
+	for i := len(recs) - 1; i >= 0; i-- {
+		out = append(out, recordString(recs[i]))
+	}
+	return out
+}
+
+func recordString(r audit.Record) string {
+	return fmt.Sprintf("%s/%s %s %s/%s %v", r.Actor.Type, r.Actor.ID, r.Action, r.Target.Type, r.Target.ID, r.Details)
+}
+
+func wantRecords(t *testing.T, svc *Service, want ...string) {
+	t.Helper()
+	if want == nil {
+		want = []string{}
+	}
+	if got := records(t, svc); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("audit entries:\n got %q\nwant %q", got, want)
+	}
+}
+
 func mustCreate(t *testing.T, svc *Service, given, family, joined string) Member {
 	t.Helper()
-	m, err := svc.Create(context.Background(), NewMember{GivenName: given, FamilyName: family, JoinedOn: joined})
+	m, err := svc.Create(context.Background(), testActor, NewMember{GivenName: given, FamilyName: family, JoinedOn: joined})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -63,7 +108,7 @@ func mustCreate(t *testing.T, svc *Service, given, family, joined string) Member
 
 func mustLeave(t *testing.T, svc *Service, id, left string) Member {
 	t.Helper()
-	m, err := svc.Leave(context.Background(), id, left)
+	m, err := svc.Leave(context.Background(), testActor, id, left)
 	if err != nil {
 		t.Fatalf("Leave: %v", err)
 	}
@@ -123,17 +168,24 @@ func TestSchemaChecksBackUpTheService(t *testing.T) {
 
 func TestNew(t *testing.T) {
 	st := storetest.New(t)
+	log, err := audit.New(st, audit.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, n := range []int{-1, 11} {
-		if _, err := New(st, n); err == nil {
-			t.Errorf("New(st, %d) succeeded", n)
+		if _, err := New(st, log, n); err == nil {
+			t.Errorf("New(st, log, %d) succeeded", n)
 		}
 	}
-	if _, err := New(nil, 3); err == nil {
-		t.Error("New(nil, 3) succeeded")
+	if _, err := New(nil, log, 3); err == nil {
+		t.Error("New(nil, log, 3) succeeded")
+	}
+	if _, err := New(st, nil, 3); err == nil {
+		t.Error("New(st, nil, 3) succeeded")
 	}
 	for _, n := range []int{0, 3, 10} {
-		if _, err := New(st, n); err != nil {
-			t.Errorf("New(st, %d): %v", n, err)
+		if _, err := New(st, log, n); err != nil {
+			t.Errorf("New(st, log, %d): %v", n, err)
 		}
 	}
 }
@@ -171,7 +223,7 @@ func TestCreate(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, _, _ := newService(t, 3, "2026-05-01T08:00:00Z")
-			m, err := svc.Create(context.Background(), tc.in)
+			m, err := svc.Create(context.Background(), testActor, tc.in)
 			if tc.wantFields != nil {
 				wantFields(t, err, tc.wantFields)
 				if strings.Contains(err.Error(), "Mustermann") || strings.Contains(err.Error(), "Eri") {
@@ -301,7 +353,7 @@ func TestUpdate(t *testing.T) {
 				orig = mustLeave(t, svc, orig.ID, tc.left)
 			}
 			c.set(t, "2026-05-02T09:30:00Z")
-			m, err := svc.Update(ctx, orig.ID, tc.changes)
+			m, err := svc.Update(ctx, testActor, orig.ID, tc.changes)
 			stored, gerr := svc.Get(ctx, orig.ID)
 			if gerr != nil {
 				t.Fatal(gerr)
@@ -330,12 +382,12 @@ func TestUpdateWithoutChangesAndUnknown(t *testing.T) {
 	svc, c, _ := newService(t, 3, "2026-05-01")
 	orig := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
 	c.set(t, "2026-06-01")
-	m, err := svc.Update(ctx, orig.ID, Changes{})
+	m, err := svc.Update(ctx, testActor, orig.ID, Changes{})
 	if err != nil || m != orig {
 		t.Fatalf("empty update = %+v, %v; want unchanged %+v", m, err, orig)
 	}
 	for _, ch := range []Changes{{}, {GivenName: ptr("X")}} {
-		if _, err := svc.Update(ctx, newID(), ch); !errors.Is(err, ErrNotFound) {
+		if _, err := svc.Update(ctx, testActor, newID(), ch); !errors.Is(err, ErrNotFound) {
 			t.Errorf("Update(unknown, %+v) = %v, want ErrNotFound", ch, err)
 		}
 	}
@@ -363,7 +415,7 @@ func TestLeave(t *testing.T) {
 			svc, c, _ := newService(t, 3, "2026-05-01T08:00:00Z")
 			orig := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
 			c.set(t, "2026-05-01T10:00:00Z")
-			m, err := svc.Leave(ctx, orig.ID, tc.left)
+			m, err := svc.Leave(ctx, testActor, orig.ID, tc.left)
 			if tc.wantFields != nil {
 				wantFields(t, err, tc.wantFields)
 				if stored, _ := svc.Get(ctx, orig.ID); stored != orig {
@@ -401,7 +453,7 @@ func TestLeaveAgainChangesDate(t *testing.T) {
 	if svc.Status(m) != StatusActive {
 		t.Fatalf("status before leaving day = %q", svc.Status(m))
 	}
-	if _, err := svc.Leave(ctx, newID(), "2026-01-01"); !errors.Is(err, ErrNotFound) {
+	if _, err := svc.Leave(ctx, testActor, newID(), "2026-01-01"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Leave(unknown) = %v, want ErrNotFound", err)
 	}
 }
@@ -555,7 +607,7 @@ func TestPurgeExpired(t *testing.T) {
 func TestPurgeUsesCurrentRetention(t *testing.T) {
 	ctx := context.Background()
 	st := storetest.New(t)
-	long, _ := New(st, 10)
+	long := newServiceOn(t, st, 10)
 	c := &clock{}
 	c.set(t, "2026-05-01")
 	long.now = c.now
@@ -564,7 +616,7 @@ func TestPurgeUsesCurrentRetention(t *testing.T) {
 	if n, _ := long.PurgeExpired(ctx); n != 0 {
 		t.Fatalf("N=10 purged %d", n)
 	}
-	short, _ := New(st, 3)
+	short := newServiceOn(t, st, 3)
 	short.now = c.now
 	if n, _ := short.PurgeExpired(ctx); n != 1 {
 		t.Fatalf("N=3 purged %d, want 1", n)
@@ -580,7 +632,7 @@ func TestPurgeLeavesNoTraceOnDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	svc, _ := New(st, 0)
+	svc := newServiceOn(t, st, 0)
 	c := &clock{}
 	c.set(t, "2026-05-01")
 	svc.now = c.now
@@ -599,5 +651,327 @@ func TestPurgeLeavesNoTraceOnDisk(t *testing.T) {
 		if bytes.Contains(b, []byte(marker)) {
 			t.Errorf("%s still holds the erased name", filepath.Base(f))
 		}
+	}
+}
+
+func TestAuditCreateAndLeave(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := newService(t, 3, "2026-05-01")
+	m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
+	target := "member/" + m.ID
+	mustLeave(t, svc, m.ID, "2026-12-31")
+	mustLeave(t, svc, m.ID, "2026-06-30")
+	wantRecords(t, svc,
+		"user/test-admin member.create "+target+" map[]",
+		"user/test-admin member.leave "+target+" map[]",
+		"user/test-admin member.leave "+target+" map[replaced:true]",
+	)
+
+	// Failures before the change leave no entry.
+	for _, err := range []error{
+		func() error { _, err := svc.Create(ctx, testActor, NewMember{}); return err }(),
+		func() error { _, err := svc.Leave(ctx, testActor, m.ID, "2019-12-31"); return err }(),
+		func() error { _, err := svc.Leave(ctx, testActor, m.ID, "kein Datum"); return err }(),
+		func() error { _, err := svc.Leave(ctx, testActor, newID(), "2026-01-01"); return err }(),
+	} {
+		if err == nil {
+			t.Fatal("invalid call succeeded")
+		}
+	}
+	if n := len(records(t, svc)); n != 3 {
+		t.Fatalf("%d entries after failed calls, want 3", n)
+	}
+}
+
+func TestAuditUpdateRecordsChangedFields(t *testing.T) {
+	cases := []struct {
+		name       string
+		changes    Changes
+		wantFields string // "" = no entry and no write
+	}{
+		{"family and joined, given unchanged", Changes{ptr("Erika"), ptr("Musterfrau"), ptr("2019-03-01")}, "family_name,joined_on"},
+		{"given only", Changes{GivenName: ptr("Erika-Maria")}, "given_name"},
+		{"joined only", Changes{JoinedOn: ptr("2019-03-01")}, "joined_on"},
+		{"all three", Changes{ptr("A"), ptr("B"), ptr("2018-01-01")}, "family_name,given_name,joined_on"},
+		{"same values", Changes{ptr("Erika"), ptr("Mustermann"), ptr("2020-01-01")}, ""},
+		{"same after trimming", Changes{GivenName: ptr("  Erika ")}, ""},
+		{"no fields", Changes{}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			svc, c, _ := newService(t, 3, "2026-05-01T08:00:00Z")
+			orig := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
+			c.set(t, "2026-05-02T09:30:00Z")
+			m, err := svc.Update(ctx, testActor, orig.ID, tc.changes)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stored, err := svc.Get(ctx, orig.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			create := "user/test-admin member.create member/" + orig.ID + " map[]"
+			if tc.wantFields == "" {
+				if m != orig || stored != orig {
+					t.Fatalf("update without a changed value wrote: returned %+v, stored %+v", m, stored)
+				}
+				wantRecords(t, svc, create)
+				return
+			}
+			if !stored.UpdatedAt.Equal(c.t) {
+				t.Errorf("updated_at = %v, want %v", stored.UpdatedAt, c.t)
+			}
+			wantRecords(t, svc, create, "user/test-admin member.update member/"+orig.ID+" map[fields:"+tc.wantFields+"]")
+		})
+	}
+}
+
+func TestAuditUpdateFailuresLeaveNoEntry(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := newService(t, 3, "2026-05-01")
+	m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
+	mustLeave(t, svc, m.ID, "2024-06-30")
+	for _, tc := range []struct {
+		id string
+		c  Changes
+	}{
+		{m.ID, Changes{GivenName: ptr("")}},
+		{m.ID, Changes{JoinedOn: ptr("2020-02-30")}},
+		{m.ID, Changes{JoinedOn: ptr("2025-01-01")}}, // after leaving
+		{newID(), Changes{GivenName: ptr("X")}},
+		{"kaputt", Changes{GivenName: ptr("X")}},
+	} {
+		if _, err := svc.Update(ctx, testActor, tc.id, tc.c); err == nil {
+			t.Fatalf("Update(%s, %+v) succeeded", tc.id, tc.c)
+		}
+	}
+	// The actor is checked even if there is nothing to change.
+	if _, err := svc.Update(ctx, audit.Actor{Type: audit.ActorUser}, m.ID, Changes{}); err == nil {
+		t.Fatal("Update without actor id succeeded")
+	}
+	if n := len(records(t, svc)); n != 2 {
+		t.Fatalf("%d entries after failed updates, want 2 (create, leave)", n)
+	}
+}
+
+// snapshot returns every member row, to show that a failed call changed
+// nothing.
+func snapshot(t *testing.T, st *store.Store) string {
+	t.Helper()
+	rows, err := st.DB().Query(`SELECT id, given_name, family_name, joined_on, IFNULL(left_on, ''), created_at, updated_at FROM members ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var b strings.Builder
+	for rows.Next() {
+		var v [7]string
+		if err := rows.Scan(&v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintln(&b, v)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+// A change is only possible together with its audit entry. An invalid
+// actor is no input error of the client.
+func TestAuditFailureRollsBack(t *testing.T) {
+	actors := []struct {
+		name    string
+		by      audit.Actor
+		isAudit bool // rejected only by the audit log
+	}{
+		{"id too long for the audit log", audit.Actor{Type: audit.ActorUser, ID: strings.Repeat("p", 65)}, true},
+		{"empty id", audit.Actor{Type: audit.ActorUser}, false},
+		{"unknown type", audit.Actor{Type: "robot", ID: "r1"}, false},
+		{"zero actor", audit.Actor{}, false},
+	}
+	calls := []struct {
+		name string
+		call func(svc *Service, by audit.Actor, id string) error
+	}{
+		{"create", func(svc *Service, by audit.Actor, _ string) error {
+			_, err := svc.Create(context.Background(), by, NewMember{"Erika", "Mustermann", "2020-01-01"})
+			return err
+		}},
+		{"update", func(svc *Service, by audit.Actor, id string) error {
+			_, err := svc.Update(context.Background(), by, id, Changes{FamilyName: ptr("Musterfrau")})
+			return err
+		}},
+		{"leave", func(svc *Service, by audit.Actor, id string) error {
+			_, err := svc.Leave(context.Background(), by, id, "2026-12-31")
+			return err
+		}},
+		{"leave again", func(svc *Service, by audit.Actor, id string) error {
+			_, err := svc.Leave(context.Background(), by, id, "2026-06-30")
+			return err
+		}},
+	}
+	for _, a := range actors {
+		for _, c := range calls {
+			t.Run(a.name+"/"+c.name, func(t *testing.T) {
+				svc, _, st := newService(t, 3, "2026-05-01")
+				m := mustCreate(t, svc, "Max", "Muster", "2010-01-01")
+				if c.name == "leave again" {
+					mustLeave(t, svc, m.ID, "2027-12-31")
+				}
+				before, entries := snapshot(t, st), records(t, svc)
+				err := c.call(svc, a.by, m.ID)
+				if err == nil {
+					t.Fatal("call succeeded")
+				}
+				var verr *ValidationError
+				if errors.As(err, &verr) || errors.Is(err, ErrNotFound) {
+					t.Fatalf("err = %v; an invalid actor must not look like a client error", err)
+				}
+				if got := errors.Is(err, audit.ErrInvalidEntry); got != a.isAudit {
+					t.Errorf("errors.Is(err, audit.ErrInvalidEntry) = %v, want %v (err: %v)", got, a.isAudit, err)
+				}
+				if after := snapshot(t, st); after != before {
+					t.Fatalf("members changed:\n%s\nwant\n%s", after, before)
+				}
+				if got := records(t, svc); fmt.Sprint(got) != fmt.Sprint(entries) {
+					t.Fatalf("audit entries changed: %q", got)
+				}
+			})
+		}
+	}
+}
+
+func TestAuditFailsClosedOnBrokenStore(t *testing.T) {
+	svc, _, st := newService(t, 3, "2026-05-01")
+	m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
+	// Without the audit table every write must fail and roll back.
+	if _, err := st.DB().Exec(`ALTER TABLE audit_log RENAME TO audit_log_gone`); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshot(t, st)
+	ctx := context.Background()
+	for name, err := range map[string]error{
+		"create": func() error {
+			_, err := svc.Create(ctx, testActor, NewMember{"Max", "Muster", "2010-01-01"})
+			return err
+		}(),
+		"update": func() error {
+			_, err := svc.Update(ctx, testActor, m.ID, Changes{GivenName: ptr("Erika-Maria")})
+			return err
+		}(),
+		"leave": func() error { _, err := svc.Leave(ctx, testActor, m.ID, "2026-12-31"); return err }(),
+	} {
+		if err == nil {
+			t.Errorf("%s succeeded without audit log", name)
+		}
+	}
+	if after := snapshot(t, st); after != before {
+		t.Fatalf("members changed:\n%s\nwant\n%s", after, before)
+	}
+	mustLeaveRaw(t, st, m.ID, "2020-06-30")
+	before = snapshot(t, st)
+	if n, err := svc.PurgeExpired(ctx); err == nil || n != 0 {
+		t.Errorf("PurgeExpired = %d, %v; want an error", n, err)
+	}
+	if after := snapshot(t, st); after != before {
+		t.Fatalf("members changed:\n%s\nwant\n%s", after, before)
+	}
+	// Reading still works.
+	if _, err := svc.Get(ctx, m.ID); err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if _, err := svc.List(ctx, ListOptions{Status: StatusAll}); err != nil {
+		t.Fatalf("List: %v", err)
+	}
+}
+
+// mustLeaveRaw sets left_on directly, bypassing service and audit log.
+func mustLeaveRaw(t *testing.T, st *store.Store, id, left string) {
+	t.Helper()
+	if _, err := st.DB().Exec(`UPDATE members SET left_on = ? WHERE id = ?`, left, id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAuditPurge(t *testing.T) {
+	ctx := context.Background()
+	svc, c, _ := newService(t, 3, "2026-05-01")
+	var expired []string
+	for _, left := range []string{"2022-06-30", "2021-01-01"} {
+		m := mustCreate(t, svc, "Erika", "Mustermann", "2000-01-01")
+		mustLeave(t, svc, m.ID, left)
+		expired = append(expired, m.ID)
+	}
+	kept := mustCreate(t, svc, "Max", "Mustermann", "2000-01-01")
+	mustLeave(t, svc, kept.ID, "2023-01-01")
+	before := len(records(t, svc))
+
+	if n, err := svc.PurgeExpired(ctx); err != nil || n != 2 {
+		t.Fatalf("PurgeExpired = %d, %v; want 2", n, err)
+	}
+	recs, err := svc.log.List(ctx, audit.Filter{Action: ActionErase})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range recs {
+		got = append(got, recordString(r))
+	}
+	slices.Sort(got)
+	var want []string
+	for _, id := range expired {
+		want = append(want, "system/members member.erase member/"+id+" map[reason:retention]")
+	}
+	slices.Sort(want)
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("erase entries:\n got %q\nwant %q", got, want)
+	}
+	if n := len(records(t, svc)); n != before+2 {
+		t.Fatalf("%d entries, want %d", n, before+2)
+	}
+
+	// Nothing left to erase: no entry.
+	c.set(t, "2026-05-02")
+	if n, err := svc.PurgeExpired(ctx); err != nil || n != 0 {
+		t.Fatalf("second PurgeExpired = %d, %v; want 0", n, err)
+	}
+	if n := len(records(t, svc)); n != before+2 {
+		t.Fatalf("%d entries after an empty purge, want %d", n, before+2)
+	}
+}
+
+// Every change of one member is found under its id (access request, GDPR
+// Art. 15).
+func TestAuditListBySubject(t *testing.T) {
+	ctx := context.Background()
+	svc, c, _ := newService(t, 0, "2026-05-01")
+	m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
+	other := mustCreate(t, svc, "Max", "Muster", "2020-01-01")
+	if _, err := svc.Update(ctx, testActor, m.ID, Changes{FamilyName: ptr("Musterfrau")}); err != nil {
+		t.Fatal(err)
+	}
+	mustLeave(t, svc, m.ID, "2026-04-30")
+	c.set(t, "2027-01-01")
+	if n, err := svc.PurgeExpired(ctx); err != nil || n != 1 {
+		t.Fatalf("PurgeExpired = %d, %v", n, err)
+	}
+	recs, err := svc.log.ListBySubject(ctx, m.ID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var actions []string
+	for _, r := range recs {
+		if r.Target != (audit.Target{Type: TargetType, ID: m.ID}) {
+			t.Errorf("entry %d has target %+v", r.Seq, r.Target)
+		}
+		actions = append(actions, r.Action)
+	}
+	if want := []string{ActionErase, ActionLeave, ActionUpdate, ActionCreate}; !slices.Equal(actions, want) {
+		t.Fatalf("actions = %v, want %v", actions, want)
+	}
+	if recs, _ := svc.log.ListBySubject(ctx, other.ID, 0, 0); len(recs) != 1 || recs[0].Action != ActionCreate {
+		t.Fatalf("other member: %v", recs)
 	}
 }

@@ -7,16 +7,20 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 )
 
-// fakeAuth records the rights it was asked for and answers with err.
+// fakeAuth records the rights it was asked for and answers with err or
+// principal.
 type fakeAuth struct {
-	err    error
-	rights []access.Right
+	err       error
+	principal access.Principal
+	rights    []access.Right
 }
 
 func (f *fakeAuth) Authorize(_ *http.Request, right access.Right) (access.Principal, error) {
@@ -24,7 +28,7 @@ func (f *fakeAuth) Authorize(_ *http.Request, right access.Right) (access.Princi
 	if f.err != nil {
 		return access.Principal{}, f.err
 	}
-	return access.Principal{ID: "test-admin"}, nil
+	return f.principal, nil
 }
 
 type apiTest struct {
@@ -38,7 +42,7 @@ type apiTest struct {
 func newAPI(t *testing.T) *apiTest {
 	t.Helper()
 	svc, clk, _ := newService(t, 3, "2026-05-01")
-	auth := &fakeAuth{}
+	auth := &fakeAuth{principal: access.Principal{ID: "p1"}}
 	h, err := NewHandler(svc, auth)
 	if err != nil {
 		t.Fatal(err)
@@ -282,11 +286,12 @@ func TestAPIDenied(t *testing.T) {
 					t.Errorf("%s %s: body %s, want %s", r.method, r.path, rec.Body, tc.wantBody)
 				}
 			}
-			// Nothing was written.
+			// Nothing was written or recorded.
 			ms, _ := a.svc.List(t.Context(), ListOptions{Status: StatusAll})
 			if len(ms) != 1 || ms[0] != m {
 				t.Fatalf("denied requests changed data: %+v", ms)
 			}
+			wantRecords(t, a.svc, "user/test-admin member.create member/"+m.ID+" map[]")
 		})
 	}
 }
@@ -310,5 +315,114 @@ func TestAPIAsksForTheRightRight(t *testing.T) {
 				t.Errorf("%s %s (deny=%v): asked for %q, want [%s]", r.method, r.path, deny, a.auth.rights, want)
 			}
 		}
+	}
+}
+
+func TestAPIAudit(t *testing.T) {
+	a := newAPI(t)
+	rec := a.do("POST", Prefix, `{"given_name":"Erika","family_name":"Mustermann","joined_on":"2020-01-01"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	id := decodeBody[map[string]any](t, rec)["id"].(string)
+	self := Prefix + "/" + id
+	target := " member/" + id + " "
+	wantRecords(t, a.svc, "user/p1 member.create"+target+"map[]")
+
+	steps := []struct {
+		name       string
+		principal  string
+		method     string
+		path       string
+		body       string
+		wantStatus int
+		wantEntry  string // "" = no new entry
+	}{
+		{"patch two changed, one unchanged", "p1", "PATCH", self, `{"given_name":"Erika","family_name":"Musterfrau","joined_on":"2019-03-01"}`, 200,
+			"user/p1 member.update" + target + "map[fields:family_name,joined_on]"},
+		{"patch without a changed value", "p1", "PATCH", self, `{"given_name":" Erika ","family_name":"Musterfrau"}`, 200, ""},
+		{"patch empty", "p1", "PATCH", self, `{}`, 200, ""},
+		{"patch by another principal", "p2", "PATCH", self, `{"given_name":"Erika-Maria"}`, 200,
+			"user/p2 member.update" + target + "map[fields:given_name]"},
+		{"first leave", "p1", "POST", self + "/leave", `{"left_on":"2026-12-31"}`, 200,
+			"user/p1 member.leave" + target + "map[]"},
+		{"second leave", "p1", "POST", self + "/leave", `{"left_on":"2026-06-30"}`, 200,
+			"user/p1 member.leave" + target + "map[replaced:true]"},
+		{"create invalid", "p1", "POST", Prefix, `{"given_name":"","family_name":"M","joined_on":"2020-01-01"}`, 400, ""},
+		{"create bad body", "p1", "POST", Prefix, `{"email":"e@example.org"}`, 400, ""},
+		{"patch invalid", "p1", "PATCH", self, `{"joined_on":"2020-02-30"}`, 400, ""},
+		{"patch joined after left", "p1", "PATCH", self, `{"joined_on":"2027-01-01"}`, 400, ""},
+		{"patch unknown", "p1", "PATCH", Prefix + "/" + newID(), `{"given_name":"X"}`, 404, ""},
+		{"leave invalid", "p1", "POST", self + "/leave", `{"left_on":"2010-01-01"}`, 400, ""},
+		{"leave unknown", "p1", "POST", Prefix + "/" + newID() + "/leave", `{"left_on":"2026-01-01"}`, 404, ""},
+		{"get", "p1", "GET", self, "", 200, ""},
+		{"list", "p1", "GET", Prefix + "?status=all", "", 200, ""},
+	}
+	for _, s := range steps {
+		before := records(t, a.svc)
+		stored, err := a.svc.Get(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.clk.t = a.clk.t.Add(time.Minute)
+		a.auth.principal = access.Principal{ID: s.principal}
+		rec := a.do(s.method, s.path, s.body)
+		if rec.Code != s.wantStatus {
+			t.Fatalf("%s: status %d, want %d: %s", s.name, rec.Code, s.wantStatus, rec.Body)
+		}
+		after := records(t, a.svc)
+		want := before
+		if s.wantEntry != "" {
+			want = append(slices.Clip(before), s.wantEntry)
+		}
+		if fmt.Sprint(after) != fmt.Sprint(want) {
+			t.Fatalf("%s: audit entries\n got %q\nwant %q", s.name, after, want)
+		}
+		if s.wantEntry == "" {
+			if now, _ := a.svc.Get(t.Context(), id); now != stored {
+				t.Fatalf("%s: member changed without an entry: %+v, was %+v", s.name, now, stored)
+			}
+		}
+	}
+}
+
+// Without a working audit log nothing changes and the API answers 500.
+func TestAPIAuditFailure(t *testing.T) {
+	principals := []struct {
+		name string
+		id   string
+	}{
+		{"id too long for the audit log", strings.Repeat("p", 65)},
+		{"empty id", ""},
+	}
+	for _, p := range principals {
+		t.Run(p.name, func(t *testing.T) {
+			a := newAPI(t)
+			m := mustCreate(t, a.svc, "Erika", "Mustermann", "2020-01-01")
+			self := Prefix + "/" + m.ID
+			before := records(t, a.svc)
+			a.auth.principal = access.Principal{ID: p.id}
+			for _, r := range []struct{ method, path, body string }{
+				{"POST", Prefix, `{"given_name":"Max","family_name":"Muster","joined_on":"2020-01-01"}`},
+				{"PATCH", self, `{"family_name":"Musterfrau"}`},
+				{"POST", self + "/leave", `{"left_on":"2026-12-31"}`},
+			} {
+				rec := a.do(r.method, r.path, r.body)
+				if rec.Code != http.StatusInternalServerError || strings.TrimSpace(rec.Body.String()) != `{"error":"internal"}` {
+					t.Errorf("%s %s: %d %s, want 500 internal", r.method, r.path, rec.Code, rec.Body)
+				}
+			}
+			ms, _ := a.svc.List(t.Context(), ListOptions{Status: StatusAll})
+			if len(ms) != 1 || ms[0] != m {
+				t.Fatalf("members changed: %+v", ms)
+			}
+			if after := records(t, a.svc); fmt.Sprint(after) != fmt.Sprint(before) {
+				t.Fatalf("audit entries changed: %q", after)
+			}
+			// Reading needs no audit log entry and still works.
+			if rec := a.do("GET", self, ""); rec.Code != http.StatusOK {
+				t.Fatalf("get: %d", rec.Code)
+			}
+		})
 	}
 }

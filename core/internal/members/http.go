@@ -1,6 +1,7 @@
 package members
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 )
 
 // Prefix is where the member API is mounted.
@@ -17,6 +19,8 @@ const Prefix = "/api/v1/members"
 
 // maxBody limits every request body of the member API.
 const maxBody = 16 << 10
+
+type principalKey struct{}
 
 type handler struct {
 	svc  *Service
@@ -51,10 +55,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		right = access.MembersRead
 	}
-	_, err := h.auth.Authorize(r, right)
+	p, err := h.auth.Authorize(r, right)
 	switch {
 	case err == nil:
-		h.mux.ServeHTTP(w, r)
+		h.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
 	case errors.Is(err, access.ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden", nil)
 	case errors.Is(err, access.ErrUnauthenticated):
@@ -63,6 +67,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		slog.ErrorContext(r.Context(), "members api: authorization failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal", nil)
 	}
+}
+
+// actor is the authorized principal of r as audit actor.
+func actor(r *http.Request) audit.Actor {
+	p, _ := r.Context().Value(principalKey{}).(access.Principal)
+	return audit.Actor{Type: audit.ActorUser, ID: p.ID}
 }
 
 // memberJSON is the API representation of a member.
@@ -158,7 +168,7 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	m, err := h.svc.Create(r.Context(), NewMember{GivenName: in.GivenName, FamilyName: in.FamilyName, JoinedOn: in.JoinedOn})
+	m, err := h.svc.Create(r.Context(), actor(r), NewMember{GivenName: in.GivenName, FamilyName: in.FamilyName, JoinedOn: in.JoinedOn})
 	if err != nil {
 		h.fail(w, r, "", err)
 		return
@@ -177,7 +187,7 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	m, err := h.svc.Update(r.Context(), id, Changes{GivenName: in.GivenName, FamilyName: in.FamilyName, JoinedOn: in.JoinedOn})
+	m, err := h.svc.Update(r.Context(), actor(r), id, Changes{GivenName: in.GivenName, FamilyName: in.FamilyName, JoinedOn: in.JoinedOn})
 	if err != nil {
 		h.fail(w, r, id, err)
 		return
@@ -193,7 +203,7 @@ func (h *handler) leave(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	m, err := h.svc.Leave(r.Context(), id, in.LeftOn)
+	m, err := h.svc.Leave(r.Context(), actor(r), id, in.LeftOn)
 	if err != nil {
 		h.fail(w, r, id, err)
 		return

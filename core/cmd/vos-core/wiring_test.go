@@ -193,7 +193,14 @@ func TestSignedInAdminUsesMemberAndRoleAPI(t *testing.T) {
 	}
 
 	// Hand admin to someone else and drop own roles: signed in, but no right.
+	// Roles go to existing accounts only (issue #40).
 	const other = "00000000-0000-4000-8000-0000000000aa"
+	if r := b.do("PUT", roles.Prefix+"/admin/principals/"+other, nil); r.status != http.StatusBadRequest || r.str("error") != "invalid" {
+		t.Fatalf("PUT admin to a principal without an account: %d %v, want 400 invalid", r.status, r.body)
+	}
+	if _, err := c.st.DB().Exec(`INSERT INTO accounts (id, display_name, created_at) VALUES (?, 'Kasse', '2026-10-01T08:00:00Z')`, other); err != nil {
+		t.Fatal(err)
+	}
 	b.want(b.do("PUT", roles.Prefix+"/admin/principals/"+other, nil), http.StatusNoContent)
 	b.want(b.do("DELETE", roles.Prefix+"/kasse/principals/"+id, nil), http.StatusNoContent)
 	b.want(b.do("DELETE", roles.Prefix+"/admin/principals/"+id, nil), http.StatusNoContent)

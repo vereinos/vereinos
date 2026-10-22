@@ -344,3 +344,151 @@ func TestMigration0006KeepsAccounts(t *testing.T) {
 		}
 	}
 }
+
+// migrationsBefore returns the embedded migrations whose file name sorts
+// before prefix, e.g. "0007" for a database at version 0006.
+func migrationsBefore(t *testing.T, prefix string) fstest.MapFS {
+	t.Helper()
+	all := embeddedMigrations()
+	entries, err := fs.ReadDir(all, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := fstest.MapFS{}
+	for _, e := range entries {
+		if e.Name() < prefix {
+			data, err := fs.ReadFile(all, e.Name())
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[e.Name()] = file(string(data))
+		}
+	}
+	return out
+}
+
+// Migration 0007 (issue #40) on a core that ran 0006 with assignments to
+// principals without an account: they stay, and from then on the triggers
+// only let roles go to accounts.
+func TestMigration0007RoleAccounts(t *testing.T) {
+	const (
+		accA  = "00000000-0000-4000-8000-00000000000a" // holds admin
+		accB  = "00000000-0000-4000-8000-00000000000b" // holds kasse
+		accC  = "00000000-0000-4000-8000-00000000000c" // holds no role
+		ghost = "ghost"                                // no account, holds admin and kasse
+		now   = `'2026-10-22T09:30:00Z'`
+	)
+	// base returns a database at version 0006 with accounts and orphaned
+	// assignments, migrated to the latest version.
+	base := func(t *testing.T) *sql.DB {
+		ctx := context.Background()
+		db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+		if err := migrate(ctx, db, migrationsBefore(t, "0007")); err != nil {
+			t.Fatal(err)
+		}
+		if v, _ := schemaVersion(ctx, db); v != 6 {
+			t.Fatalf("version = %d, want 6", v)
+		}
+		for _, q := range []string{
+			`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES ('kasse', 'Kasse', 0, ` + now + `, ` + now + `)`,
+			`INSERT INTO accounts (id, display_name, created_at) VALUES ('` + accA + `', 'A', ` + now + `), ('` + accB + `', 'B', ` + now + `), ('` + accC + `', 'C', ` + now + `)`,
+			`INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES
+				('` + accA + `', 'admin', ` + now + `), ('` + ghost + `', 'admin', ` + now + `),
+				('` + accB + `', 'kasse', ` + now + `), ('` + ghost + `', 'kasse', ` + now + `)`,
+		} {
+			if _, err := db.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+			t.Fatalf("migrate from 0006 with orphaned assignments: %v", err)
+		}
+		return db
+	}
+	count := func(t *testing.T, db *sql.DB, where string) int {
+		t.Helper()
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM role_assignments WHERE ` + where).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	t.Run("orphans kept", func(t *testing.T) {
+		db := base(t)
+		if n := count(t, db, `principal_id = '`+ghost+`'`); n != 2 {
+			t.Fatalf("orphaned assignments = %d, want 2", n)
+		}
+		if n := count(t, db, `1`); n != 4 {
+			t.Fatalf("assignments = %d, want 4", n)
+		}
+	})
+
+	cases := []struct {
+		name    string
+		prep    string // runs before stmt, must succeed
+		stmt    string
+		wantErr string // part of the trigger's message if stmt must fail
+		check   string // optional condition on role_assignments ...
+		want    int    // ... and the number of rows it must match
+	}{
+		{name: "insert without account", stmt: `INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES ('nobody', 'kasse', ` + now + `)`, wantErr: "roles can only be assigned to accounts"},
+		{name: "insert or replace without account", stmt: `INSERT OR REPLACE INTO role_assignments (principal_id, role_id, created_at) VALUES ('nobody', 'admin', ` + now + `)`, wantErr: "roles can only be assigned to accounts"},
+		{name: "replace of an orphan", stmt: `REPLACE INTO role_assignments (principal_id, role_id, created_at) VALUES ('` + ghost + `', 'admin', ` + now + `)`, wantErr: "roles can only be assigned to accounts"},
+		{name: "insert or ignore without account", stmt: `INSERT OR IGNORE INTO role_assignments (principal_id, role_id, created_at) VALUES ('nobody', 'kasse', ` + now + `)`, wantErr: "roles can only be assigned to accounts"},
+		{name: "upsert without account", stmt: `INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES ('nobody', 'kasse', ` + now + `)
+			ON CONFLICT (principal_id, role_id) DO NOTHING`, wantErr: "roles can only be assigned to accounts"},
+		{name: "insert with account", stmt: `INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES ('` + accC + `', 'kasse', ` + now + `)`,
+			check: `principal_id = '` + accC + `'`, want: 1},
+		{name: "replace with account keeps it", stmt: `REPLACE INTO role_assignments (principal_id, role_id, created_at) VALUES ('` + accA + `', 'admin', ` + now + `)`,
+			check: `principal_id = '` + accA + `' AND role_id = 'admin'`, want: 1},
+		{name: "delete last admin account despite orphan", stmt: `DELETE FROM role_assignments WHERE principal_id = '` + accA + `' AND role_id = 'admin'`, wantErr: "last administrator account"},
+		{name: "delete every admin", stmt: `DELETE FROM role_assignments WHERE role_id = 'admin'`, wantErr: "last administrator"},
+		{name: "delete orphaned admin", stmt: `DELETE FROM role_assignments WHERE principal_id = '` + ghost + `' AND role_id = 'admin'`,
+			check: `role_id = 'admin'`, want: 1},
+		{name: "delete one of two admin accounts",
+			prep:  `INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES ('` + accB + `', 'admin', ` + now + `)`,
+			stmt:  `DELETE FROM role_assignments WHERE principal_id = '` + accA + `' AND role_id = 'admin'`,
+			check: `role_id = 'admin' AND principal_id = '` + accB + `'`, want: 1},
+		{name: "delete account with roles", stmt: `DELETE FROM accounts WHERE id = '` + accB + `'`, wantErr: "withdraw the roles"},
+		{name: "delete account without roles", stmt: `DELETE FROM accounts WHERE id = '` + accC + `'`},
+		{name: "delete account after its roles",
+			prep: `DELETE FROM role_assignments WHERE principal_id = '` + accB + `'`,
+			stmt: `DELETE FROM accounts WHERE id = '` + accB + `'`},
+		{name: "change account id", stmt: `UPDATE accounts SET id = '00000000-0000-4000-8000-00000000000d' WHERE id = '` + accC + `'`, wantErr: "account ids cannot be changed"},
+		{name: "change account id with roles", stmt: `UPDATE accounts SET id = '00000000-0000-4000-8000-00000000000d' WHERE id = '` + accA + `'`, wantErr: "account ids cannot be changed"},
+		{name: "update or replace onto another account", stmt: `UPDATE OR REPLACE accounts SET id = '` + accA + `' WHERE id = '` + accC + `'`, wantErr: "account ids cannot be changed"},
+		{name: "change display name", stmt: `UPDATE accounts SET display_name = 'Neu' WHERE id = '` + accA + `'`},
+		{name: "replace account keeps its roles", stmt: `REPLACE INTO accounts (id, display_name, created_at) VALUES ('` + accA + `', 'A2', ` + now + `)`,
+			check: `principal_id = '` + accA + `'`, want: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := base(t)
+			if tc.prep != "" {
+				if _, err := db.Exec(tc.prep); err != nil {
+					t.Fatalf("prep: %v", err)
+				}
+			}
+			before := count(t, db, `1`)
+			_, err := db.Exec(tc.stmt)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tc.wantErr)
+				}
+				if n := count(t, db, `1`); n != before {
+					t.Fatalf("assignments = %d after the refused statement, want %d", n, before)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.check != "" {
+				if n := count(t, db, tc.check); n != tc.want {
+					t.Fatalf("assignments where %s = %d, want %d", tc.check, n, tc.want)
+				}
+			}
+		})
+	}
+}
