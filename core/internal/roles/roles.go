@@ -12,8 +12,15 @@
 // rights they all hold themselves, may only grant or revoke rights they
 // hold, and can neither assign nor withdraw "admin". Only users hold
 // roles; module and system actors pass these checks only where a method
-// says so (Assign, RemovePrincipal). The last holder of "admin" cannot
-// lose it.
+// says so (Assign, RemovePrincipal). The last account holding "admin"
+// cannot lose it.
+//
+// Principals are account IDs, and roles are only assigned to existing
+// accounts. The check reads the accounts table of the same database in the
+// assigning transaction, without importing package auth; triggers from
+// migration 0007 back it. Assignments from older databases whose principal
+// has no account grant nothing, never count as an administrator and can
+// still be withdrawn.
 //
 // Every change is written to the audit log in the same transaction.
 // Principal IDs are pseudonymous; they never appear in logs.
@@ -50,6 +57,8 @@ const (
 	CodeInvalidChars = "invalid_chars"
 	CodeReserved     = "reserved"
 	CodeUnknownRight = "unknown_right"
+	// CodeUnknownAccount means there is no account for the principal.
+	CodeUnknownAccount = "unknown_account"
 )
 
 // Audit actions.
@@ -74,7 +83,7 @@ var (
 	ErrExists = errors.New("roles: role exists")
 	// ErrBuiltin means the change would alter a built-in role.
 	ErrBuiltin = errors.New("roles: built-in role cannot be changed")
-	// ErrLastAdmin means the change would leave no principal with AdminRole.
+	// ErrLastAdmin means the change would leave no account with AdminRole.
 	ErrLastAdmin = errors.New("roles: would remove the last administrator")
 )
 
@@ -390,12 +399,16 @@ func (s *Service) DeleteRole(ctx context.Context, by audit.Actor, id string) err
 
 // Assign gives principalID the role without any rights check, for the
 // initial setup by the core. The audit log names the actor system/roles.
+// Like AssignAs it fails with a ValidationError (CodeUnknownAccount) if
+// principalID is not an account.
 func (s *Service) Assign(ctx context.Context, principalID, role string) error {
 	return s.assign(ctx, systemActor, principalID, role, false)
 }
 
 // AssignAs gives principalID the role on behalf of by. Assigning a role
-// the principal already holds changes nothing.
+// the principal already holds changes nothing. principalID must be an
+// account; that is checked after the rights of by, so an actor who may
+// not assign the role does not learn which accounts exist.
 func (s *Service) AssignAs(ctx context.Context, by audit.Actor, principalID, role string) error {
 	if err := checkActor(by); err != nil {
 		return err
@@ -417,6 +430,13 @@ func (s *Service) assign(ctx context.Context, by audit.Actor, principalID, roleI
 				return err
 			}
 		}
+		ok, err := isAccount(ctx, tx, principalID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return &ValidationError{Fields: map[string]string{"principal": CodeUnknownAccount}}
+		}
 		res, err := tx.ExecContext(ctx,
 			`INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES (?, ?, ?)
 			 ON CONFLICT (principal_id, role_id) DO NOTHING`,
@@ -437,6 +457,8 @@ func (s *Service) assign(ctx context.Context, by audit.Actor, principalID, roleI
 
 // UnassignAs withdraws the role from principalID on behalf of by.
 // Withdrawing a role the principal does not hold changes nothing.
+// principalID need not be an account, so assignments left from older
+// databases can be withdrawn.
 func (s *Service) UnassignAs(ctx context.Context, by audit.Actor, principalID, roleID string) error {
 	if err := checkActor(by); err != nil {
 		return err
@@ -462,7 +484,7 @@ func (s *Service) UnassignAs(ctx context.Context, by audit.Actor, principalID, r
 			return nil
 		}
 		if roleID == AdminRole {
-			if err := keepAnAdmin(ctx, tx); err != nil {
+			if err := keepAnAdmin(ctx, tx, principalID); err != nil {
 				return err
 			}
 		}
@@ -481,7 +503,8 @@ func (s *Service) UnassignAs(ctx context.Context, by audit.Actor, principalID, r
 // RemovePrincipal withdraws all roles of principalID, e.g. when the
 // account is deleted (GDPR Art. 17). A principal acting on itself and the
 // system need no rights; anyone else must be allowed to withdraw each of
-// the roles. The last admin is never removed.
+// the roles. The last admin account is never removed. Like UnassignAs it
+// accepts principals without an account.
 func (s *Service) RemovePrincipal(ctx context.Context, by audit.Actor, principalID string) error {
 	if err := checkActor(by); err != nil {
 		return err
@@ -507,7 +530,7 @@ func (s *Service) RemovePrincipal(ctx context.Context, by audit.Actor, principal
 			}
 		}
 		if slices.ContainsFunc(held, func(r Role) bool { return r.ID == AdminRole }) {
-			if err := keepAnAdmin(ctx, tx); err != nil {
+			if err := keepAnAdmin(ctx, tx, principalID); err != nil {
 				return err
 			}
 		}
@@ -646,17 +669,34 @@ func (s *Service) grantsOf(ctx context.Context, tx *sql.Tx, by audit.Actor) (gra
 	return g, rows.Err()
 }
 
-// keepAnAdmin fails with ErrLastAdmin unless at least two principals hold
-// AdminRole, so one of them may lose it.
-func keepAnAdmin(ctx context.Context, tx *sql.Tx) error {
-	var n int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM role_assignments WHERE role_id = ?`, AdminRole).Scan(&n); err != nil {
+// keepAnAdmin fails with ErrLastAdmin before principalID loses AdminRole
+// if principalID is an account and fewer than two accounts hold it, or if
+// fewer than two principals hold it at all. The second rule mirrors the
+// trigger role_assignments_keep_admin, so the trigger never fails a call
+// with a raw database error.
+func keepAnAdmin(ctx context.Context, tx *sql.Tx, principalID string) error {
+	var account bool
+	var accounts, all int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?),
+			(SELECT COUNT(*) FROM role_assignments a JOIN accounts c ON c.id = a.principal_id WHERE a.role_id = ?),
+			(SELECT COUNT(*) FROM role_assignments WHERE role_id = ?)`,
+		principalID, AdminRole, AdminRole).Scan(&account, &accounts, &all); err != nil {
 		return err
 	}
-	if n < 2 {
+	if (account && accounts < 2) || all < 2 {
 		return ErrLastAdmin
 	}
 	return nil
+}
+
+// isAccount reports whether principalID is the id of an account. Only the
+// id column of the accounts table (package auth) is used; it never changes
+// (see store/doc.go and the trigger accounts_id_fixed).
+func isAccount(ctx context.Context, q querier, principalID string) (bool, error) {
+	var ok bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?)`, principalID).Scan(&ok)
+	return ok, err
 }
 
 type querier interface {

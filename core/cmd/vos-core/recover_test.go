@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -60,6 +61,29 @@ func newRecoverFixture(t *testing.T, accounts ...string) *recoverFixture {
 func (f *recoverFixture) addAccount(id, name string) {
 	f.t.Helper()
 	if _, err := f.st.DB().Exec(`INSERT INTO accounts (id, display_name, created_at) VALUES (?, ?, '2026-10-01T08:00:00Z')`, id, name); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// addOrphanAdmin gives admin to a principal without an account. Only this
+// insert bypasses the trigger role_assignments_need_account.
+func (f *recoverFixture) addOrphanAdmin(id string) {
+	f.t.Helper()
+	err := f.st.Tx(context.Background(), func(tx *sql.Tx) error {
+		var trigger string
+		if err := tx.QueryRow(`SELECT sql FROM sqlite_schema WHERE type = 'trigger' AND name = 'role_assignments_need_account'`).Scan(&trigger); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DROP TRIGGER role_assignments_need_account`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES (?, 'admin', '2026-01-01T00:00:00Z')`, id); err != nil {
+			return err
+		}
+		_, err := tx.Exec(trigger)
+		return err
+	})
+	if err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -255,10 +279,13 @@ func TestRecoverMakesAdminWhenNoAccountIsAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.addAccount(accountA, "Vorstand")
-	// admin is held by a principal without an account only.
-	if err := c.roles.Assign(ctx, "00000000-0000-4000-8000-0000000000ee", roles.AdminRole); err != nil {
-		t.Fatal(err)
+	// admin is held by a principal without an account only, as a database
+	// from before migration 0007 may hold; today Assign refuses that.
+	const ghost = "00000000-0000-4000-8000-0000000000ee"
+	if err := c.roles.Assign(ctx, ghost, roles.AdminRole); err == nil {
+		t.Fatal("Assign to a principal without an account succeeded")
 	}
+	f.addOrphanAdmin(ghost)
 	if missing, err := adminMissing(ctx, f.st, c.roles); err != nil || !missing {
 		t.Fatalf("adminMissing = %v, %v; want true", missing, err)
 	}

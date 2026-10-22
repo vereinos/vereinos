@@ -2,6 +2,7 @@ package roles
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"reflect"
 	"slices"
@@ -44,14 +45,60 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	svc.now = func() time.Time { return time.Date(2026, 10, 22, 9, 30, 0, 0, time.UTC) }
-	return &fixture{t: t, ctx: context.Background(), st: st, log: log, svc: svc}
+	f := &fixture{t: t, ctx: context.Background(), st: st, log: log, svc: svc}
+	for _, name := range accounts {
+		f.account(acct(name))
+	}
+	return f
+}
+
+// accounts get an account row in every fixture. Other names used in the
+// tests, such as "nobody", "other" or "x", have none.
+var accounts = []string{"root", "root2", "kw", "leser", "leser2", "beekeeper", "reader", "p1", "p2"}
+
+// acct returns the account ID tests use for name: account IDs are UUIDs
+// of 36 characters, padded with "-" so that IDs sort like their names.
+func acct(name string) string { return name + strings.Repeat("-", 36-len(name)) }
+
+// account adds an account row as package auth would.
+func (f *fixture) account(id string) {
+	f.t.Helper()
+	if _, err := f.st.DB().ExecContext(f.ctx,
+		`INSERT INTO accounts (id, display_name, created_at) VALUES (?, 'Test', '2026-10-22T09:00:00Z')`, id); err != nil {
+		f.t.Fatalf("add account: %v", err)
+	}
+}
+
+// orphan assigns role to a principal without an account, as databases from
+// before migration 0007 may hold. Only this insert bypasses the trigger
+// role_assignments_need_account.
+func (f *fixture) orphan(principal, role string) {
+	f.t.Helper()
+	f.must(f.st.Tx(f.ctx, func(tx *sql.Tx) error {
+		var trigger string
+		if err := tx.QueryRowContext(f.ctx,
+			`SELECT sql FROM sqlite_schema WHERE type = 'trigger' AND name = 'role_assignments_need_account'`).Scan(&trigger); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(f.ctx, `DROP TRIGGER role_assignments_need_account`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(f.ctx,
+			`INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES (?, ?, '2026-01-01T00:00:00Z')`,
+			principal, role); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(f.ctx, trigger)
+		return err
+	}))
 }
 
 func user(id string) audit.Actor { return audit.Actor{Type: audit.ActorUser, ID: id} }
 
-var root = user("root")
+var root = user(acct("root"))
 
-// setup gives "root" the admin role and creates roles:
+// setup gives "root" the admin role and creates roles (names stand for
+// account IDs, see acct):
 //
 //	kassenwart: members read/write, roles read/write (held by "kw")
 //	lesen:      members read
@@ -61,12 +108,12 @@ var root = user("root")
 // It returns the number of audit entries written so far.
 func (f *fixture) setup() int {
 	f.t.Helper()
-	f.must(f.svc.Assign(f.ctx, "root", AdminRole))
+	f.must(f.svc.Assign(f.ctx, acct("root"), AdminRole))
 	f.create("kassenwart", access.MembersRead, access.MembersWrite, access.RolesRead, access.RolesWrite)
 	f.create("lesen", access.MembersRead)
 	f.create("imker", rStaendeLesen)
 	f.create("leer")
-	f.must(f.svc.AssignAs(f.ctx, root, "kw", "kassenwart"))
+	f.must(f.svc.AssignAs(f.ctx, root, acct("kw"), "kassenwart"))
 	return len(f.entries())
 }
 
@@ -143,7 +190,7 @@ func TestNewChecksArguments(t *testing.T) {
 
 func TestAdminIsBuiltin(t *testing.T) {
 	f := newFixture(t)
-	f.must(f.svc.Assign(f.ctx, "root", AdminRole))
+	f.must(f.svc.Assign(f.ctx, acct("root"), AdminRole))
 	admin, err := f.svc.GetRole(f.ctx, AdminRole)
 	if err != nil {
 		t.Fatal(err)
@@ -172,7 +219,7 @@ func TestAdminIsBuiltin(t *testing.T) {
 func TestDatabaseGuardsBuiltinRole(t *testing.T) {
 	f := newFixture(t)
 	f.setup()
-	f.must(f.svc.AssignAs(f.ctx, root, "root2", AdminRole))
+	f.must(f.svc.AssignAs(f.ctx, root, acct("root2"), AdminRole))
 	db := f.st.DB()
 	const now = `'2026-10-22T09:30:00Z'`
 	for _, q := range []string{
@@ -195,7 +242,7 @@ func TestDatabaseGuardsBuiltinRole(t *testing.T) {
 		`UPDATE role_rights SET role_id = 'admin' WHERE role_id = 'lesen'`,
 		`REPLACE INTO role_rights (role_id, "right") VALUES ('admin', 'core.members.read')`,
 		`UPDATE role_assignments SET role_id = 'lesen' WHERE role_id = 'admin'`,
-		`UPDATE OR REPLACE role_assignments SET principal_id = 'root2' WHERE principal_id = 'root' AND role_id = 'admin'`,
+		`UPDATE OR REPLACE role_assignments SET principal_id = '` + acct("root2") + `' WHERE principal_id = '` + acct("root") + `' AND role_id = 'admin'`,
 	} {
 		if _, err := db.ExecContext(f.ctx, q); err == nil {
 			t.Errorf("%s succeeded", q)
@@ -205,7 +252,7 @@ func TestDatabaseGuardsBuiltinRole(t *testing.T) {
 	if err != nil || !admin.Builtin || admin.Name != "Administration" || len(admin.Rights) != 0 {
 		t.Fatalf("admin = %+v, %v", admin, err)
 	}
-	if ps := f.principals(AdminRole); !slices.Equal(ps, []string{"root", "root2"}) {
+	if ps := f.principals(AdminRole); !slices.Equal(ps, []string{acct("root"), acct("root2")}) {
 		t.Fatalf("admins = %v, want root and root2", ps)
 	}
 	if _, err := f.svc.GetRole(f.ctx, "chef"); !errors.Is(err, ErrNotFound) {
@@ -219,9 +266,9 @@ func TestDatabaseGuardsBuiltinRole(t *testing.T) {
 	// it keeps the administrator; deleting one of two is allowed, the last
 	// one is kept.
 	for _, q := range []string{
-		`REPLACE INTO role_assignments (principal_id, role_id, created_at) VALUES ('root', 'admin', ` + now + `)`,
-		`INSERT OR REPLACE INTO role_assignments (principal_id, role_id, created_at) VALUES ('root2', 'admin', ` + now + `)`,
-		`DELETE FROM role_assignments WHERE principal_id = 'root2' AND role_id = 'admin'`,
+		`REPLACE INTO role_assignments (principal_id, role_id, created_at) VALUES ('` + acct("root") + `', 'admin', ` + now + `)`,
+		`INSERT OR REPLACE INTO role_assignments (principal_id, role_id, created_at) VALUES ('` + acct("root2") + `', 'admin', ` + now + `)`,
+		`DELETE FROM role_assignments WHERE principal_id = '` + acct("root2") + `' AND role_id = 'admin'`,
 	} {
 		if _, err := db.ExecContext(f.ctx, q); err != nil {
 			t.Errorf("%s: %v", q, err)
@@ -230,7 +277,7 @@ func TestDatabaseGuardsBuiltinRole(t *testing.T) {
 	if _, err := db.ExecContext(f.ctx, `DELETE FROM role_assignments WHERE role_id = 'admin'`); err == nil {
 		t.Error("deleting the last admin assignment succeeded")
 	}
-	if ps := f.principals(AdminRole); !slices.Equal(ps, []string{"root"}) {
+	if ps := f.principals(AdminRole); !slices.Equal(ps, []string{acct("root")}) {
 		t.Fatalf("admins = %v, want root", ps)
 	}
 }
@@ -238,8 +285,8 @@ func TestDatabaseGuardsBuiltinRole(t *testing.T) {
 func TestHasRight(t *testing.T) {
 	f := newFixture(t)
 	f.setup()
-	f.must(f.svc.AssignAs(f.ctx, root, "leser", "lesen"))
-	f.must(f.svc.AssignAs(f.ctx, root, "beekeeper", "imker"))
+	f.must(f.svc.AssignAs(f.ctx, root, acct("leser"), "lesen"))
+	f.must(f.svc.AssignAs(f.ctx, root, acct("beekeeper"), "imker"))
 
 	tests := []struct {
 		principal string
@@ -247,20 +294,20 @@ func TestHasRight(t *testing.T) {
 		want      bool
 	}{
 		{"nobody", access.MembersRead, false},
-		{"leser", access.MembersRead, true},
-		{"leser", access.MembersWrite, false},
-		{"leser", rStaendeLesen, false},
-		{"beekeeper", rStaendeLesen, true},
-		{"beekeeper", rStaendeSchrei, false},
-		{"kw", access.RolesWrite, true},
-		{"root", access.MembersRead, true},
-		{"root", access.RolesWrite, true},
-		{"root", rStaendeLesen, true},
-		{"root", rStaendeSchrei, true},
-		{"root", "imkerei.nachweise.drucken", true},
-		{"root", "core.unknown", false},
-		{"root", "", false},
-		{"leser", "core.unknown", false},
+		{acct("leser"), access.MembersRead, true},
+		{acct("leser"), access.MembersWrite, false},
+		{acct("leser"), rStaendeLesen, false},
+		{acct("beekeeper"), rStaendeLesen, true},
+		{acct("beekeeper"), rStaendeSchrei, false},
+		{acct("kw"), access.RolesWrite, true},
+		{acct("root"), access.MembersRead, true},
+		{acct("root"), access.RolesWrite, true},
+		{acct("root"), rStaendeLesen, true},
+		{acct("root"), rStaendeSchrei, true},
+		{acct("root"), "imkerei.nachweise.drucken", true},
+		{acct("root"), "core.unknown", false},
+		{acct("root"), "", false},
+		{acct("leser"), "core.unknown", false},
 		{"", access.MembersRead, false},
 		{"bad id!", access.MembersRead, false},
 	}
@@ -278,7 +325,7 @@ func TestCreateAndReadRoles(t *testing.T) {
 	if !errors.Is(err, access.ErrForbidden) {
 		t.Fatalf("CreateRole without admin = %v, want ErrForbidden", err)
 	}
-	f.must(f.svc.Assign(f.ctx, "root", AdminRole))
+	f.must(f.svc.Assign(f.ctx, acct("root"), AdminRole))
 	got, err = f.svc.CreateRole(f.ctx, root, "kassenwart", "  Kassenwart  ",
 		[]access.Right{access.MembersWrite, access.MembersRead, access.MembersWrite})
 	if err != nil {
@@ -305,8 +352,8 @@ func TestCreateAndReadRoles(t *testing.T) {
 	if !reflect.DeepEqual(all[1], want) {
 		t.Fatalf("ListRoles[1] = %+v, want %+v", all[1], want)
 	}
-	f.must(f.svc.AssignAs(f.ctx, root, "kw", "kassenwart"))
-	mine, err := f.svc.RolesOf(f.ctx, "kw")
+	f.must(f.svc.AssignAs(f.ctx, root, acct("kw"), "kassenwart"))
+	mine, err := f.svc.RolesOf(f.ctx, acct("kw"))
 	if err != nil || len(mine) != 1 || !reflect.DeepEqual(mine[0], want) {
 		t.Fatalf("RolesOf(kw) = %+v, %v", mine, err)
 	}
@@ -320,7 +367,7 @@ func TestCreateAndReadRoles(t *testing.T) {
 	if _, err := f.svc.GetRole(f.ctx, "Not Valid"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("GetRole(invalid) = %v, want ErrNotFound", err)
 	}
-	if ps := f.principals("kassenwart"); !slices.Equal(ps, []string{"kw"}) {
+	if ps := f.principals("kassenwart"); !slices.Equal(ps, []string{acct("kw")}) {
 		t.Fatalf("Principals = %v", ps)
 	}
 	if _, err := f.svc.Principals(f.ctx, "missing"); !errors.Is(err, ErrNotFound) {
@@ -392,9 +439,22 @@ func TestValidation(t *testing.T) {
 			t.Errorf("RolesOf(%q) = %v", p, err)
 		}
 	}
-	for _, p := range []string{"a", "User.Name_1-x", strings.Repeat("p", 64)} {
-		if err := f.svc.AssignAs(f.ctx, root, p, "lesen"); err != nil {
-			t.Errorf("AssignAs(%q) = %v", p, err)
+	// Well-formed principals without an account: the role is only assigned
+	// to accounts, also by the system.
+	for _, p := range []string{"a", "User.Name_1-x", strings.Repeat("p", 64), acct("nobody")} {
+		if err := f.svc.AssignAs(f.ctx, root, p, "lesen"); !isField(err, "principal", CodeUnknownAccount) {
+			t.Errorf("AssignAs(%q) = %v, want unknown_account", p, err)
+		}
+		if err := f.svc.Assign(f.ctx, p, AdminRole); !isField(err, "principal", CodeUnknownAccount) {
+			t.Errorf("Assign(%q) = %v, want unknown_account", p, err)
+		}
+	}
+	if ps := f.principals("lesen"); len(ps) != 0 {
+		t.Errorf("lesen assigned to %v", ps)
+	}
+	for _, name := range []string{"leser", "p1"} {
+		if err := f.svc.AssignAs(f.ctx, root, acct(name), "lesen"); err != nil {
+			t.Errorf("AssignAs(%s) = %v", name, err)
 		}
 		before++
 	}
@@ -428,15 +488,15 @@ func isField(err error, field, code string) bool {
 }
 
 func TestEscalationRules(t *testing.T) {
-	kw := user("kw")
+	kw := user(acct("kw"))
 	type op struct {
 		name string
 		do   func(f *fixture) error
 	}
 	forbidden := []op{
 		{"assign admin", func(f *fixture) error { return f.svc.AssignAs(f.ctx, kw, "other", AdminRole) }},
-		{"assign admin to self", func(f *fixture) error { return f.svc.AssignAs(f.ctx, kw, "kw", AdminRole) }},
-		{"unassign admin", func(f *fixture) error { return f.svc.UnassignAs(f.ctx, kw, "root", AdminRole) }},
+		{"assign admin to self", func(f *fixture) error { return f.svc.AssignAs(f.ctx, kw, acct("kw"), AdminRole) }},
+		{"unassign admin", func(f *fixture) error { return f.svc.UnassignAs(f.ctx, kw, acct("root"), AdminRole) }},
 		{"create with foreign right", func(f *fixture) error {
 			_, err := f.svc.CreateRole(f.ctx, kw, "neu", "Neu", []access.Right{access.MembersRead, rStaendeLesen})
 			return err
@@ -453,17 +513,19 @@ func TestEscalationRules(t *testing.T) {
 			_, err := f.svc.SetRights(f.ctx, kw, "imker", nil)
 			return err
 		}},
-		{"assign role with foreign right", func(f *fixture) error { return f.svc.AssignAs(f.ctx, kw, "kw", "imker") }},
-		{"unassign role with foreign right", func(f *fixture) error { return f.svc.UnassignAs(f.ctx, kw, "beekeeper", "imker") }},
+		{"assign role with foreign right", func(f *fixture) error { return f.svc.AssignAs(f.ctx, kw, acct("kw"), "imker") }},
+		// 403 before the account check: no hint which accounts exist.
+		{"assign role with foreign right to no account", func(f *fixture) error { return f.svc.AssignAs(f.ctx, kw, "x", "imker") }},
+		{"unassign role with foreign right", func(f *fixture) error { return f.svc.UnassignAs(f.ctx, kw, acct("beekeeper"), "imker") }},
 		{"rename role with foreign right", func(f *fixture) error {
 			_, err := f.svc.RenameRole(f.ctx, kw, "imker", "Gast")
 			return err
 		}},
 		{"delete role with foreign right", func(f *fixture) error { return f.svc.DeleteRole(f.ctx, kw, "imker") }},
-		{"remove other principal with foreign role", func(f *fixture) error { return f.svc.RemovePrincipal(f.ctx, kw, "beekeeper") }},
-		{"remove admin principal", func(f *fixture) error { return f.svc.RemovePrincipal(f.ctx, kw, "root") }},
+		{"remove other principal with foreign role", func(f *fixture) error { return f.svc.RemovePrincipal(f.ctx, kw, acct("beekeeper")) }},
+		{"remove admin principal", func(f *fixture) error { return f.svc.RemovePrincipal(f.ctx, kw, acct("root")) }},
 		{"user without roles", func(f *fixture) error { return f.svc.AssignAs(f.ctx, user("nobody"), "x", "leer") }},
-		{"user without roles.write", func(f *fixture) error { return f.svc.AssignAs(f.ctx, user("leser"), "x", "leer") }},
+		{"user without roles.write", func(f *fixture) error { return f.svc.AssignAs(f.ctx, user(acct("leser")), "x", "leer") }},
 		{"system actor", func(f *fixture) error {
 			return f.svc.AssignAs(f.ctx, audit.Actor{Type: audit.ActorSystem, ID: "x"}, "x", "leer")
 		}},
@@ -475,11 +537,11 @@ func TestEscalationRules(t *testing.T) {
 		t.Run("forbidden/"+tt.name, func(t *testing.T) {
 			f := newFixture(t)
 			f.setup()
-			f.must(f.svc.AssignAs(f.ctx, root, "beekeeper", "imker"))
-			f.must(f.svc.AssignAs(f.ctx, root, "leser", "lesen"))
+			f.must(f.svc.AssignAs(f.ctx, root, acct("beekeeper"), "imker"))
+			f.must(f.svc.AssignAs(f.ctx, root, acct("leser"), "lesen"))
 			roles, _ := f.svc.ListRoles(f.ctx)
-			kwRoles, _ := f.svc.RolesOf(f.ctx, "kw")
-			bkRoles, _ := f.svc.RolesOf(f.ctx, "beekeeper")
+			kwRoles, _ := f.svc.RolesOf(f.ctx, acct("kw"))
+			bkRoles, _ := f.svc.RolesOf(f.ctx, acct("beekeeper"))
 			before := len(f.entries())
 			if err := tt.do(f); !errors.Is(err, access.ErrForbidden) {
 				t.Fatalf("err = %v, want ErrForbidden", err)
@@ -487,13 +549,13 @@ func TestEscalationRules(t *testing.T) {
 			if after, _ := f.svc.ListRoles(f.ctx); !reflect.DeepEqual(after, roles) {
 				t.Errorf("roles changed:\n%+v\nwant\n%+v", after, roles)
 			}
-			if after, _ := f.svc.RolesOf(f.ctx, "kw"); !reflect.DeepEqual(after, kwRoles) {
+			if after, _ := f.svc.RolesOf(f.ctx, acct("kw")); !reflect.DeepEqual(after, kwRoles) {
 				t.Errorf("roles of kw changed: %+v", after)
 			}
-			if after, _ := f.svc.RolesOf(f.ctx, "beekeeper"); !reflect.DeepEqual(after, bkRoles) {
+			if after, _ := f.svc.RolesOf(f.ctx, acct("beekeeper")); !reflect.DeepEqual(after, bkRoles) {
 				t.Errorf("roles of beekeeper changed: %+v", after)
 			}
-			if ps := f.principals(AdminRole); !slices.Equal(ps, []string{"root"}) {
+			if ps := f.principals(AdminRole); !slices.Equal(ps, []string{acct("root")}) {
 				t.Errorf("admins = %v", ps)
 			}
 			if n := len(f.entries()); n != before {
@@ -515,25 +577,27 @@ func TestEscalationRules(t *testing.T) {
 			_, err := f.svc.SetRights(f.ctx, kw, "lesen", nil)
 			return err
 		}},
-		{"assign role with own rights", func(f *fixture) error { return f.svc.AssignAs(f.ctx, kw, "leser", "lesen") }},
-		{"assign role without rights", func(f *fixture) error { return f.svc.AssignAs(f.ctx, kw, "leser", "leer") }},
-		{"unassign role with own rights", func(f *fixture) error { return f.svc.UnassignAs(f.ctx, kw, "kw", "kassenwart") }},
+		{"assign role with own rights", func(f *fixture) error { return f.svc.AssignAs(f.ctx, kw, acct("leser"), "lesen") }},
+		{"assign role without rights", func(f *fixture) error { return f.svc.AssignAs(f.ctx, kw, acct("leser"), "leer") }},
+		{"unassign role with own rights", func(f *fixture) error { return f.svc.UnassignAs(f.ctx, kw, acct("kw"), "kassenwart") }},
 		{"rename role with own rights", func(f *fixture) error {
 			_, err := f.svc.RenameRole(f.ctx, kw, "lesen", "Leser")
 			return err
 		}},
 		{"delete role with own rights", func(f *fixture) error { return f.svc.DeleteRole(f.ctx, kw, "lesen") }},
-		{"remove self", func(f *fixture) error { return f.svc.RemovePrincipal(f.ctx, user("beekeeper"), "beekeeper") }},
-		{"system removes principal", func(f *fixture) error {
-			return f.svc.RemovePrincipal(f.ctx, audit.Actor{Type: audit.ActorSystem, ID: "accounts"}, "beekeeper")
+		{"remove self", func(f *fixture) error {
+			return f.svc.RemovePrincipal(f.ctx, user(acct("beekeeper")), acct("beekeeper"))
 		}},
-		{"admin manages foreign role", func(f *fixture) error { return f.svc.UnassignAs(f.ctx, root, "beekeeper", "imker") }},
+		{"system removes principal", func(f *fixture) error {
+			return f.svc.RemovePrincipal(f.ctx, audit.Actor{Type: audit.ActorSystem, ID: "accounts"}, acct("beekeeper"))
+		}},
+		{"admin manages foreign role", func(f *fixture) error { return f.svc.UnassignAs(f.ctx, root, acct("beekeeper"), "imker") }},
 	}
 	for _, tt := range allowed {
 		t.Run("allowed/"+tt.name, func(t *testing.T) {
 			f := newFixture(t)
 			f.setup()
-			f.must(f.svc.AssignAs(f.ctx, root, "beekeeper", "imker"))
+			f.must(f.svc.AssignAs(f.ctx, root, acct("beekeeper"), "imker"))
 			if err := tt.do(f); err != nil {
 				t.Fatalf("err = %v, want nil", err)
 			}
@@ -545,47 +609,114 @@ func TestLastAdmin(t *testing.T) {
 	f := newFixture(t)
 	f.setup()
 	before := len(f.entries())
-	if err := f.svc.UnassignAs(f.ctx, root, "root", AdminRole); !errors.Is(err, ErrLastAdmin) {
+	if err := f.svc.UnassignAs(f.ctx, root, acct("root"), AdminRole); !errors.Is(err, ErrLastAdmin) {
 		t.Errorf("UnassignAs(root, admin) = %v, want ErrLastAdmin", err)
 	}
 	for _, by := range []audit.Actor{root, {Type: audit.ActorSystem, ID: "accounts"}} {
-		if err := f.svc.RemovePrincipal(f.ctx, by, "root"); !errors.Is(err, ErrLastAdmin) {
+		if err := f.svc.RemovePrincipal(f.ctx, by, acct("root")); !errors.Is(err, ErrLastAdmin) {
 			t.Errorf("RemovePrincipal(root) by %v = %v, want ErrLastAdmin", by, err)
 		}
 	}
-	if !f.has("root", access.RolesWrite) {
+	if !f.has(acct("root"), access.RolesWrite) {
 		t.Fatal("root lost admin")
 	}
 	if n := len(f.entries()); n != before {
 		t.Fatalf("rejected changes wrote %d audit entries", n-before)
 	}
 
-	f.must(f.svc.AssignAs(f.ctx, root, "root2", AdminRole))
-	f.must(f.svc.UnassignAs(f.ctx, root, "root", AdminRole))
-	if f.has("root", access.RolesRead) {
+	f.must(f.svc.AssignAs(f.ctx, root, acct("root2"), AdminRole))
+	f.must(f.svc.UnassignAs(f.ctx, root, acct("root"), AdminRole))
+	if f.has(acct("root"), access.RolesRead) {
 		t.Fatal("root is still admin")
 	}
-	if err := f.svc.RemovePrincipal(f.ctx, user("root2"), "root2"); !errors.Is(err, ErrLastAdmin) {
+	if err := f.svc.RemovePrincipal(f.ctx, user(acct("root2")), acct("root2")); !errors.Is(err, ErrLastAdmin) {
 		t.Fatalf("RemovePrincipal(root2) = %v, want ErrLastAdmin", err)
 	}
-	f.must(f.svc.Assign(f.ctx, "root", AdminRole))
-	f.must(f.svc.RemovePrincipal(f.ctx, user("root2"), "root2"))
-	if ps := f.principals(AdminRole); !slices.Equal(ps, []string{"root"}) {
+	f.must(f.svc.Assign(f.ctx, acct("root"), AdminRole))
+	f.must(f.svc.RemovePrincipal(f.ctx, user(acct("root2")), acct("root2")))
+	if ps := f.principals(AdminRole); !slices.Equal(ps, []string{acct("root")}) {
 		t.Fatalf("admins = %v", ps)
 	}
 	// Withdrawing admin from someone who does not hold it is no change.
-	f.must(f.svc.UnassignAs(f.ctx, root, "root2", AdminRole))
+	f.must(f.svc.UnassignAs(f.ctx, root, acct("root2"), AdminRole))
+}
+
+// Issue #40: only accounts count as administrators. Principals without an
+// account ("ghost") can only hold admin from before migration 0007.
+func TestLastAdminCountsAccounts(t *testing.T) {
+	root, root2, ghost, ghost2 := acct("root"), acct("root2"), acct("ghost"), acct("ghost2")
+	tests := []struct {
+		name    string
+		admins  []string // accounts holding admin
+		orphans []string // principals without an account holding admin
+		lose    string
+		want    error
+	}{
+		{"only account, orphan left", []string{root}, []string{ghost}, root, ErrLastAdmin},
+		{"only account, two orphans left", []string{root}, []string{ghost, ghost2}, root, ErrLastAdmin},
+		{"one of two accounts", []string{root, root2}, nil, root, nil},
+		{"one of two accounts, orphan left", []string{root, root2}, []string{ghost}, root, nil},
+		{"orphan, account keeps admin", []string{root}, []string{ghost}, ghost, nil},
+		{"orphan, no account holds admin", nil, []string{ghost, ghost2}, ghost, nil},
+		// Mirrors role_assignments_keep_admin: the very last holder stays.
+		{"last orphan", nil, []string{ghost}, ghost, ErrLastAdmin},
+	}
+	type op struct {
+		name string
+		do   func(f *fixture, admins []string, p string) error
+	}
+	ops := []op{
+		{"unassign", func(f *fixture, admins []string, p string) error {
+			return f.svc.UnassignAs(f.ctx, user(admins[0]), p, AdminRole)
+		}},
+		{"remove principal", func(f *fixture, _ []string, p string) error {
+			return f.svc.RemovePrincipal(f.ctx, audit.Actor{Type: audit.ActorSystem, ID: "accounts"}, p)
+		}},
+	}
+	for _, tt := range tests {
+		for _, o := range ops {
+			if len(tt.admins) == 0 && o.name == "unassign" {
+				continue // nobody may withdraw roles
+			}
+			t.Run(tt.name+"/"+o.name, func(t *testing.T) {
+				f := newFixture(t)
+				for _, p := range tt.admins {
+					f.must(f.svc.Assign(f.ctx, p, AdminRole))
+				}
+				for _, p := range tt.orphans {
+					f.orphan(p, AdminRole)
+				}
+				holders := f.principals(AdminRole)
+				before := len(f.entries())
+				err := o.do(f, tt.admins, tt.lose)
+				if !errors.Is(err, tt.want) || (tt.want == nil && err != nil) {
+					t.Fatalf("err = %v, want %v", err, tt.want)
+				}
+				want, entries := holders, before
+				if tt.want == nil {
+					want = slices.DeleteFunc(slices.Clone(holders), func(p string) bool { return p == tt.lose })
+					entries++
+				}
+				if got := f.principals(AdminRole); !slices.Equal(got, want) {
+					t.Errorf("admins = %v, want %v", got, want)
+				}
+				if n := len(f.entries()); n != entries {
+					t.Errorf("audit entries = %d, want %d", n, entries)
+				}
+			})
+		}
+	}
 }
 
 func TestAuditEntries(t *testing.T) {
 	f := newFixture(t)
 	sys := audit.Actor{Type: audit.ActorSystem, ID: "roles"}
-	kw := user("kw")
-	f.must(f.svc.Assign(f.ctx, "root", AdminRole))
-	f.must(f.svc.Assign(f.ctx, "root", AdminRole)) // no change, no entry
+	kw := user(acct("kw"))
+	f.must(f.svc.Assign(f.ctx, acct("root"), AdminRole))
+	f.must(f.svc.Assign(f.ctx, acct("root"), AdminRole)) // no change, no entry
 	f.create("kassenwart", access.RolesWrite, access.MembersRead)
-	f.must(f.svc.AssignAs(f.ctx, root, "kw", "kassenwart"))
-	f.must(f.svc.AssignAs(f.ctx, root, "kw", "kassenwart")) // no change
+	f.must(f.svc.AssignAs(f.ctx, root, acct("kw"), "kassenwart"))
+	f.must(f.svc.AssignAs(f.ctx, root, acct("kw"), "kassenwart")) // no change
 	if _, err := f.svc.CreateRole(f.ctx, kw, "lesen", "Lesen", []access.Right{access.MembersRead}); err != nil {
 		t.Fatal(err)
 	}
@@ -601,39 +732,39 @@ func TestAuditEntries(t *testing.T) {
 	if _, err := f.svc.SetRights(f.ctx, root, "lesen", []access.Right{rStaendeSchrei, rStaendeLesen}); err != nil { // no change
 		t.Fatal(err)
 	}
-	f.must(f.svc.AssignAs(f.ctx, root, "p1", "lesen"))
-	f.must(f.svc.AssignAs(f.ctx, root, "p2", "lesen"))
-	f.must(f.svc.UnassignAs(f.ctx, root, "p1", "lesen"))
-	f.must(f.svc.UnassignAs(f.ctx, root, "p1", "lesen")) // no change
+	f.must(f.svc.AssignAs(f.ctx, root, acct("p1"), "lesen"))
+	f.must(f.svc.AssignAs(f.ctx, root, acct("p2"), "lesen"))
+	f.must(f.svc.UnassignAs(f.ctx, root, acct("p1"), "lesen"))
+	f.must(f.svc.UnassignAs(f.ctx, root, acct("p1"), "lesen")) // no change
 	f.must(f.svc.DeleteRole(f.ctx, root, "lesen"))
-	f.must(f.svc.RemovePrincipal(f.ctx, root, "kw"))
-	f.must(f.svc.RemovePrincipal(f.ctx, root, "kw")) // no change
+	f.must(f.svc.RemovePrincipal(f.ctx, root, acct("kw")))
+	f.must(f.svc.RemovePrincipal(f.ctx, root, acct("kw"))) // no change
 
 	// Rejected and failed changes leave no entry.
 	_, _ = f.svc.CreateRole(f.ctx, root, "kassenwart", "Doppelt", nil)
 	_, _ = f.svc.SetRights(f.ctx, root, "kassenwart", []access.Right{"core.unknown"})
-	_ = f.svc.UnassignAs(f.ctx, root, "root", AdminRole)
+	_ = f.svc.UnassignAs(f.ctx, root, acct("root"), AdminRole)
 	_ = f.svc.AssignAs(f.ctx, kw, "x", "kassenwart")
 
 	want := []audit.Entry{
-		assignEntry(sys, ActionAssign, "root", AdminRole),
+		assignEntry(sys, ActionAssign, acct("root"), AdminRole),
 		roleEntry(root, ActionCreate, "kassenwart", nil),
 		roleEntry(root, ActionRightGrant, "kassenwart", map[string]string{"right": "core.members.read"}),
 		roleEntry(root, ActionRightGrant, "kassenwart", map[string]string{"right": "core.roles.write"}),
-		assignEntry(root, ActionAssign, "kw", "kassenwart"),
+		assignEntry(root, ActionAssign, acct("kw"), "kassenwart"),
 		roleEntry(kw, ActionCreate, "lesen", nil),
 		roleEntry(kw, ActionRightGrant, "lesen", map[string]string{"right": "core.members.read"}),
 		roleEntry(kw, ActionRename, "lesen", nil),
 		roleEntry(root, ActionRightRevoke, "lesen", map[string]string{"right": "core.members.read"}),
 		roleEntry(root, ActionRightGrant, "lesen", map[string]string{"right": "imkerei.staende.lesen"}),
 		roleEntry(root, ActionRightGrant, "lesen", map[string]string{"right": "imkerei.staende.schreiben"}),
-		assignEntry(root, ActionAssign, "p1", "lesen"),
-		assignEntry(root, ActionAssign, "p2", "lesen"),
-		assignEntry(root, ActionUnassign, "p1", "lesen"),
-		{Actor: root, Action: ActionUnassign, Target: audit.Target{Type: "principal", ID: "p2"},
+		assignEntry(root, ActionAssign, acct("p1"), "lesen"),
+		assignEntry(root, ActionAssign, acct("p2"), "lesen"),
+		assignEntry(root, ActionUnassign, acct("p1"), "lesen"),
+		{Actor: root, Action: ActionUnassign, Target: audit.Target{Type: "principal", ID: acct("p2")},
 			Details: map[string]string{"role": "lesen", "reason": ReasonRoleDeleted}},
 		roleEntry(root, ActionDelete, "lesen", map[string]string{"assignments": "1"}),
-		assignEntry(root, ActionUnassign, "kw", "kassenwart"),
+		assignEntry(root, ActionUnassign, acct("kw"), "kassenwart"),
 	}
 	if got := f.entries(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("audit entries:\n%s\nwant:\n%s", fmtEntries(got), fmtEntries(want))
@@ -641,7 +772,7 @@ func TestAuditEntries(t *testing.T) {
 
 	// Access requests (GDPR Art. 15) find assignments by principal.
 	// Both the withdrawal and the deletion of the role end an assignment.
-	for _, p := range []string{"p1", "p2"} {
+	for _, p := range []string{acct("p1"), acct("p2")} {
 		recs, err := f.log.ListBySubject(f.ctx, p, 0, 0)
 		if err != nil || len(recs) != 2 || recs[0].Action != ActionUnassign {
 			t.Fatalf("ListBySubject(%s) = %+v, %v; want assign and unassign", p, recs, err)
@@ -665,23 +796,23 @@ func fmtEntries(es []audit.Entry) string {
 func TestDeleteRoleCascades(t *testing.T) {
 	f := newFixture(t)
 	f.setup()
-	f.must(f.svc.AssignAs(f.ctx, root, "leser", "lesen"))
-	f.must(f.svc.AssignAs(f.ctx, root, "leser2", "lesen"))
-	if !f.has("leser", access.MembersRead) {
+	f.must(f.svc.AssignAs(f.ctx, root, acct("leser"), "lesen"))
+	f.must(f.svc.AssignAs(f.ctx, root, acct("leser2"), "lesen"))
+	if !f.has(acct("leser"), access.MembersRead) {
 		t.Fatal("leser cannot read before delete")
 	}
 	before := len(f.entries())
 	f.must(f.svc.DeleteRole(f.ctx, root, "lesen"))
-	for _, p := range []string{"leser", "leser2"} {
+	for _, p := range []string{acct("leser"), acct("leser2")} {
 		if f.has(p, access.MembersRead) {
 			t.Errorf("%s can still read after delete", p)
 		}
 	}
 	// Each former holder gets an unassign entry, then the delete follows.
 	want := []audit.Entry{
-		{Actor: root, Action: ActionUnassign, Target: audit.Target{Type: "principal", ID: "leser"},
+		{Actor: root, Action: ActionUnassign, Target: audit.Target{Type: "principal", ID: acct("leser")},
 			Details: map[string]string{"role": "lesen", "reason": ReasonRoleDeleted}},
-		{Actor: root, Action: ActionUnassign, Target: audit.Target{Type: "principal", ID: "leser2"},
+		{Actor: root, Action: ActionUnassign, Target: audit.Target{Type: "principal", ID: acct("leser2")},
 			Details: map[string]string{"role": "lesen", "reason": ReasonRoleDeleted}},
 		roleEntry(root, ActionDelete, "lesen", map[string]string{"assignments": "2"}),
 	}
@@ -705,11 +836,11 @@ func TestDeleteRoleCascades(t *testing.T) {
 func TestRightsOfRemovedModule(t *testing.T) {
 	f := newFixture(t)
 	f.setup()
-	f.must(f.svc.AssignAs(f.ctx, root, "beekeeper", "imker"))
+	f.must(f.svc.AssignAs(f.ctx, root, acct("beekeeper"), "imker"))
 	// The catalog without the module, as after removing it.
 	core, _ := NewCatalog()
 	f.svc.cat = core
-	if f.has("beekeeper", rStaendeLesen) || f.has("root", rStaendeLesen) {
+	if f.has(acct("beekeeper"), rStaendeLesen) || f.has(acct("root"), rStaendeLesen) {
 		t.Fatal("right of a removed module still works")
 	}
 	r, err := f.svc.GetRole(f.ctx, "imker")
@@ -724,7 +855,7 @@ func TestRightsOfRemovedModule(t *testing.T) {
 		t.Fatalf("SetRights with unknown right = %v", err)
 	}
 	// Non-admins cannot manage a role with a right they do not hold.
-	if err := f.svc.AssignAs(f.ctx, user("kw"), "x", "imker"); !errors.Is(err, access.ErrForbidden) {
+	if err := f.svc.AssignAs(f.ctx, user(acct("kw")), "x", "imker"); !errors.Is(err, access.ErrForbidden) {
 		t.Fatalf("AssignAs stale role by kw = %v, want ErrForbidden", err)
 	}
 }
@@ -735,7 +866,7 @@ func TestHasRightFailsClosed(t *testing.T) {
 	if err := f.st.Close(); err != nil {
 		t.Fatal(err)
 	}
-	ok, err := f.svc.HasRight(f.ctx, "root", access.MembersRead)
+	ok, err := f.svc.HasRight(f.ctx, acct("root"), access.MembersRead)
 	if err == nil || ok {
 		t.Fatalf("HasRight on closed store = %v, %v; want false and error", ok, err)
 	}
