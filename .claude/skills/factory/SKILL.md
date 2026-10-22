@@ -55,6 +55,7 @@ Aktualisiere `status` und `updated` **vor** jedem Agentenstart, damit das Dashbo
 3. `git -C ROOT worktree add .worktrees/<id> -b factory/<id> main`
 4. `mkdir -p ROOT/factory/jobs/<id>`
 5. Eintrag in `board.json` mit `status: "spec"`, `round: 1`.
+6. **Migrationsnummer reservieren**, wenn der Job Daten im Kern speichert (im Zweifel ja): nächste freie Nummer = höchste Datei in `core/internal/store/migrations/` auf `main` + Anzahl offener Jobs mit Reservierung + 1. Im Board als `"migration": "0004"` eintragen und spec-writer und builder mitgeben. Ein Job ohne Datenbankänderung gibt seine Nummer beim Build zurück (`"migration": null`).
 
 ## Die Schleife (pro Job)
 
@@ -72,6 +73,8 @@ Sind nach Runde 3 noch Änderungen offen, geht der Job trotzdem zum approver –
 - Jeder Job hat seinen eigenen Worktree und Branch; Jobs teilen nichts außer `board.json` (schreibst nur du) und `main`.
 - Stationen verschiedener Jobs dürfen parallel laufen: Starte die Agenten aller Jobs, die gerade dieselbe oder eine andere Station brauchen, **gemeinsam in einer Nachricht**.
 - **Merges laufen nacheinander**, nie parallel. Ist ein Merge in Arbeit, warten fertige Jobs in `approve`.
+- **Jobs mit Migration mergen in Nummernfolge.** Der Runner verlangt lückenlose Nummern; ein Job mit `0005` wartet, bis `0004` gemergt ist. Fällt ein Job mit Reservierung weg, bekommen die späteren beim Merge mit `main` eine neue Nummer (nur Datei umbenennen, Inhalt unverändert).
+- **Gemeinsame Schnittstellen vorher festlegen.** Brauchen parallele Jobs dieselbe Schnittstelle, schreibst du sie wortgleich in beide spec-writer-Aufträge und legst fest, welcher Job die Verdrahtung in `main.go` übernimmt.
 
 ## Merge-Ablauf
 
