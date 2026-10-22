@@ -1,0 +1,261 @@
+package members
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"mime"
+	"net/http"
+	"strconv"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+)
+
+// Prefix is where the member API is mounted.
+const Prefix = "/api/v1/members"
+
+// maxBody limits every request body of the member API.
+const maxBody = 16 << 10
+
+type handler struct {
+	svc  *Service
+	auth access.Authorizer
+	mux  *http.ServeMux
+}
+
+// NewHandler serves the member API under Prefix. Every request is
+// authorized first, before the path is parsed or the body is read: GET and
+// HEAD need access.MembersRead, all other methods access.MembersWrite.
+func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
+	if svc == nil {
+		return nil, errors.New("members: handler needs a service")
+	}
+	if auth == nil {
+		return nil, errors.New("members: handler needs an authorizer")
+	}
+	h := &handler{svc: svc, auth: auth, mux: http.NewServeMux()}
+	h.mux.HandleFunc("GET "+Prefix, h.list)
+	h.mux.HandleFunc("POST "+Prefix, h.create)
+	h.mux.HandleFunc("GET "+Prefix+"/{id}", h.get)
+	h.mux.HandleFunc("PATCH "+Prefix+"/{id}", h.update)
+	h.mux.HandleFunc("POST "+Prefix+"/{id}/leave", h.leave)
+	return h, nil
+}
+
+func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// Personal data must not end up in shared or browser caches.
+	w.Header().Set("Cache-Control", "no-store")
+
+	right := access.MembersWrite
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		right = access.MembersRead
+	}
+	_, err := h.auth.Authorize(r, right)
+	switch {
+	case err == nil:
+		h.mux.ServeHTTP(w, r)
+	case errors.Is(err, access.ErrForbidden):
+		writeError(w, http.StatusForbidden, "forbidden", nil)
+	case errors.Is(err, access.ErrUnauthenticated):
+		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
+	default:
+		slog.ErrorContext(r.Context(), "members api: authorization failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal", nil)
+	}
+}
+
+// memberJSON is the API representation of a member.
+type memberJSON struct {
+	ID         string  `json:"id"`
+	GivenName  string  `json:"given_name"`
+	FamilyName string  `json:"family_name"`
+	JoinedOn   string  `json:"joined_on"`
+	LeftOn     *string `json:"left_on"`
+	Status     Status  `json:"status"`
+	EraseAfter string  `json:"erase_after,omitempty"`
+}
+
+func (h *handler) toJSON(m Member) memberJSON {
+	j := memberJSON{
+		ID:         m.ID,
+		GivenName:  m.GivenName,
+		FamilyName: m.FamilyName,
+		JoinedOn:   m.JoinedOn,
+		Status:     h.svc.Status(m),
+		EraseAfter: h.svc.EraseAfter(m),
+	}
+	if m.LeftOn != "" {
+		j.LeftOn = &m.LeftOn
+	}
+	return j
+}
+
+type listJSON struct {
+	Members []memberJSON `json:"members"`
+	Limit   int          `json:"limit"`
+	Offset  int          `json:"offset"`
+}
+
+func (h *handler) list(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	opt := ListOptions{Status: StatusActive, Limit: DefaultLimit}
+	fields := map[string]string{}
+	if v := q.Get("status"); v != "" {
+		switch s := Status(v); s {
+		case StatusActive, StatusLeft, StatusAll:
+			opt.Status = s
+		default:
+			fields["status"] = "invalid"
+		}
+	}
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			fields["limit"] = "invalid"
+		}
+		opt.Limit = min(n, MaxLimit)
+	}
+	if v := q.Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			fields["offset"] = "invalid"
+		}
+		opt.Offset = n
+	}
+	if len(fields) > 0 {
+		writeError(w, http.StatusBadRequest, "invalid", fields)
+		return
+	}
+	ms, err := h.svc.List(r.Context(), opt)
+	if err != nil {
+		h.fail(w, r, "", err)
+		return
+	}
+	out := listJSON{Members: make([]memberJSON, 0, len(ms)), Limit: opt.Limit, Offset: opt.Offset}
+	for _, m := range ms {
+		out.Members = append(out.Members, h.toJSON(m))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *handler) get(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	m, err := h.svc.Get(r.Context(), id)
+	if err != nil {
+		h.fail(w, r, id, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.toJSON(m))
+}
+
+func (h *handler) create(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		GivenName  string `json:"given_name"`
+		FamilyName string `json:"family_name"`
+		JoinedOn   string `json:"joined_on"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	m, err := h.svc.Create(r.Context(), NewMember{GivenName: in.GivenName, FamilyName: in.FamilyName, JoinedOn: in.JoinedOn})
+	if err != nil {
+		h.fail(w, r, "", err)
+		return
+	}
+	w.Header().Set("Location", Prefix+"/"+m.ID)
+	writeJSON(w, http.StatusCreated, h.toJSON(m))
+}
+
+func (h *handler) update(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var in struct {
+		GivenName  *string `json:"given_name"`
+		FamilyName *string `json:"family_name"`
+		JoinedOn   *string `json:"joined_on"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	m, err := h.svc.Update(r.Context(), id, Changes{GivenName: in.GivenName, FamilyName: in.FamilyName, JoinedOn: in.JoinedOn})
+	if err != nil {
+		h.fail(w, r, id, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.toJSON(m))
+}
+
+func (h *handler) leave(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var in struct {
+		LeftOn string `json:"left_on"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	m, err := h.svc.Leave(r.Context(), id, in.LeftOn)
+	if err != nil {
+		h.fail(w, r, id, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.toJSON(m))
+}
+
+// fail answers a service error. Only the id (pseudonymous) and the error,
+// which never holds names or dates, are logged.
+func (h *handler) fail(w http.ResponseWriter, r *http.Request, id string, err error) {
+	var verr *ValidationError
+	switch {
+	case errors.As(err, &verr):
+		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)
+	case errors.Is(err, ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", nil)
+	default:
+		slog.ErrorContext(r.Context(), "members api: request failed", "method", r.Method, "id", id, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal", nil)
+	}
+}
+
+// decode reads exactly one JSON object of at most maxBody bytes into v and
+// rejects unknown fields. On failure it has written the response.
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		// Also keeps HTML forms from other sites out (CSRF), which can only
+		// send form or text content types without a preflight.
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", nil)
+		return false
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(v)
+	if err == nil {
+		if _, tokErr := dec.Token(); tokErr != io.EOF {
+			err = errors.Join(errors.New("data after the JSON object"), tokErr)
+		}
+	}
+	if err == nil {
+		return true
+	}
+	if mbe := (*http.MaxBytesError)(nil); errors.As(err, &mbe) {
+		writeError(w, http.StatusRequestEntityTooLarge, "too_large", nil)
+		return false
+	}
+	// The decoder's message may quote the input, so it is not passed on.
+	writeError(w, http.StatusBadRequest, "invalid_body", nil)
+	return false
+}
+
+type errorJSON struct {
+	Error  string            `json:"error"`
+	Fields map[string]string `json:"fields,omitempty"`
+}
+
+func writeError(w http.ResponseWriter, status int, code string, fields map[string]string) {
+	writeJSON(w, status, errorJSON{Error: code, Fields: fields})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}

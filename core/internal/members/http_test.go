@@ -1,0 +1,314 @@
+package members
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+)
+
+// fakeAuth records the rights it was asked for and answers with err.
+type fakeAuth struct {
+	err    error
+	rights []access.Right
+}
+
+func (f *fakeAuth) Authorize(_ *http.Request, right access.Right) (access.Principal, error) {
+	f.rights = append(f.rights, right)
+	if f.err != nil {
+		return access.Principal{}, f.err
+	}
+	return access.Principal{ID: "test-admin"}, nil
+}
+
+type apiTest struct {
+	t    *testing.T
+	svc  *Service
+	clk  *clock
+	auth *fakeAuth
+	h    http.Handler
+}
+
+func newAPI(t *testing.T) *apiTest {
+	t.Helper()
+	svc, clk, _ := newService(t, 3, "2026-05-01")
+	auth := &fakeAuth{}
+	h, err := NewHandler(svc, auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &apiTest{t: t, svc: svc, clk: clk, auth: auth, h: h}
+}
+
+func (a *apiTest) do(method, path, body string) *httptest.ResponseRecorder {
+	a.t.Helper()
+	var r io.Reader
+	if body != "" {
+		r = strings.NewReader(body)
+	}
+	req := httptest.NewRequest(method, path, r)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	rec := httptest.NewRecorder()
+	a.h.ServeHTTP(rec, req)
+	return rec
+}
+
+func decodeBody[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
+	t.Helper()
+	var v T
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
+		t.Fatalf("decode %q: %v", rec.Body.String(), err)
+	}
+	return v
+}
+
+func TestNewHandlerNeedsAuthorizerAndService(t *testing.T) {
+	svc, _, _ := newService(t, 3, "2026-05-01")
+	if h, err := NewHandler(svc, nil); err == nil || h != nil {
+		t.Fatalf("NewHandler(svc, nil) = %v, %v; want error", h, err)
+	}
+	if h, err := NewHandler(nil, access.DenyAll{}); err == nil || h != nil {
+		t.Fatalf("NewHandler(nil, DenyAll) = %v, %v; want error", h, err)
+	}
+}
+
+func TestAPIEndpoints(t *testing.T) {
+	a := newAPI(t)
+	unknown := Prefix + "/" + newID()
+
+	// POST /api/v1/members
+	rec := a.do("POST", Prefix, `{"given_name":" Erika ","family_name":"Mustermann","joined_on":"2020-01-01"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
+	}
+	created := decodeBody[map[string]any](t, rec)
+	id, _ := created["id"].(string)
+	if !uuidV4.MatchString(id) || rec.Header().Get("Location") != Prefix+"/"+id {
+		t.Fatalf("create: id %q, Location %q", id, rec.Header().Get("Location"))
+	}
+	want := map[string]any{"id": id, "given_name": "Erika", "family_name": "Mustermann", "joined_on": "2020-01-01", "left_on": nil, "status": "active"}
+	if fmt.Sprint(created) != fmt.Sprint(want) {
+		t.Fatalf("create body = %v, want %v", created, want)
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("headers = %v", rec.Header())
+	}
+	self := Prefix + "/" + id
+
+	cases := []struct {
+		name       string
+		method     string
+		path       string
+		body       string
+		wantStatus int
+		wantBody   string // substring
+	}{
+		{"create invalid", "POST", Prefix, `{"given_name":"","family_name":"` + strings.Repeat("x", 101) + `","joined_on":"2020-02-30"}`,
+			400, `{"error":"invalid","fields":{"family_name":"too_long","given_name":"required","joined_on":"invalid_date"}}`},
+		{"create null fields", "POST", Prefix, `{"given_name":null,"family_name":"M","joined_on":"2020-01-01"}`,
+			400, `"given_name":"required"`},
+		{"get", "GET", self, "", 200, `"given_name":"Erika"`},
+		{"get unknown", "GET", unknown, "", 404, `{"error":"not_found"}`},
+		{"get malformed id", "GET", Prefix + "/1", "", 404, `{"error":"not_found"}`},
+		{"list", "GET", Prefix, "", 200, `{"members":[{"id":"` + id + `"`},
+		{"list bad params", "GET", Prefix + "?status=gone&limit=0&offset=-1", "", 400,
+			`{"error":"invalid","fields":{"limit":"invalid","offset":"invalid","status":"invalid"}}`},
+		{"list non-numeric limit", "GET", Prefix + "?limit=viele", "", 400, `"limit":"invalid"`},
+		{"list capped limit", "GET", Prefix + "?status=all&limit=9999&offset=0", "", 200, `"limit":500,"offset":0`},
+		{"patch", "PATCH", self, `{"family_name":"Musterfrau"}`, 200, `"given_name":"Erika","family_name":"Musterfrau","joined_on":"2020-01-01"`},
+		{"patch invalid", "PATCH", self, `{"given_name":"a\u0007b"}`, 400, `{"error":"invalid","fields":{"given_name":"invalid_chars"}}`},
+		{"patch unknown", "PATCH", unknown, `{"given_name":"X"}`, 404, `{"error":"not_found"}`},
+		{"patch cannot set left_on", "PATCH", self, `{"left_on":"2026-01-01"}`, 400, `{"error":"invalid_body"}`},
+		{"leave in future", "POST", self + "/leave", `{"left_on":"2026-12-31"}`, 200,
+			`"left_on":"2026-12-31","status":"active","erase_after":"2029-12-31"`},
+		{"leave again", "POST", self + "/leave", `{"left_on":"2026-04-30"}`, 200,
+			`"left_on":"2026-04-30","status":"left","erase_after":"2029-12-31"`},
+		{"leave before joined", "POST", self + "/leave", `{"left_on":"2019-12-31"}`, 400,
+			`{"error":"invalid","fields":{"left_on":"before_joined"}}`},
+		{"leave unknown", "POST", unknown + "/leave", `{"left_on":"2026-01-01"}`, 404, `{"error":"not_found"}`},
+		{"patch joined after left", "PATCH", self, `{"joined_on":"2026-05-01"}`, 400, `{"joined_on":"after_left"}`},
+		{"list left", "GET", Prefix + "?status=left", "", 200, `"id":"` + id + `"`},
+		{"list active without the left member", "GET", Prefix + "?status=active", "", 200, `{"members":[],"limit":100,"offset":0}`},
+		{"unknown sub path", "GET", self + "/other", "", 404, ""},
+		{"unknown method", "DELETE", self, "", 405, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := a.do(tc.method, tc.path, tc.body)
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status %d, want %d: %s", rec.Code, tc.wantStatus, rec.Body)
+			}
+			if !strings.Contains(rec.Body.String(), tc.wantBody) {
+				t.Fatalf("body %s lacks %s", rec.Body, tc.wantBody)
+			}
+		})
+	}
+}
+
+func TestAPIRejectsBodies(t *testing.T) {
+	a := newAPI(t)
+	m := mustCreate(t, a.svc, "Erika", "Mustermann", "2020-01-01")
+	self := Prefix + "/" + m.ID
+	big := `{"given_name":"` + strings.Repeat("Ä", 9000) + `","family_name":"M","joined_on":"2020-01-01"}`
+	padded := `{"left_on":"2026-01-01"}` + strings.Repeat(" ", 17<<10)
+
+	cases := []struct {
+		name        string
+		method      string
+		path        string
+		contentType string
+		body        string
+		want        int
+		wantBody    string
+	}{
+		{"unknown field create", "POST", Prefix, "application/json", `{"given_name":"E","family_name":"M","joined_on":"2020-01-01","email":"e@example.org"}`, 400, `{"error":"invalid_body"}`},
+		{"unknown field patch", "PATCH", self, "application/json", `{"birthday":"1964-08-12"}`, 400, `{"error":"invalid_body"}`},
+		{"unknown field leave", "POST", self + "/leave", "application/json", `{"left_on":"2026-01-01","reason":"Umzug"}`, 400, `{"error":"invalid_body"}`},
+		{"too large create", "POST", Prefix, "application/json", big, 413, `{"error":"too_large"}`},
+		{"too large patch", "PATCH", self, "application/json", big, 413, `{"error":"too_large"}`},
+		{"too large after object", "POST", self + "/leave", "application/json", padded, 413, `{"error":"too_large"}`},
+		{"syntax", "POST", Prefix, "application/json", `{"given_name":"Erika"`, 400, `{"error":"invalid_body"}`},
+		{"wrong type", "POST", Prefix, "application/json", `{"given_name":42}`, 400, `{"error":"invalid_body"}`},
+		{"two objects", "POST", self + "/leave", "application/json", `{"left_on":"2026-01-01"}{"left_on":"2026-01-02"}`, 400, `{"error":"invalid_body"}`},
+		{"empty", "POST", self + "/leave", "application/json", ``, 400, `{"error":"invalid_body"}`},
+		{"array", "PATCH", self, "application/json", `[]`, 400, `{"error":"invalid_body"}`},
+		{"json with charset", "POST", self + "/leave", "application/json; charset=utf-8", `{"left_on":"2026-01-01"}`, 200, `"left_on":"2026-01-01"`},
+		{"form content type", "POST", Prefix, "application/x-www-form-urlencoded", `{"given_name":"E","family_name":"M","joined_on":"2020-01-01"}`, 415, `{"error":"unsupported_media_type"}`},
+		{"text content type", "PATCH", self, "text/plain", `{"given_name":"E"}`, 415, `{"error":"unsupported_media_type"}`},
+		{"no content type", "POST", self + "/leave", "", `{"left_on":"2026-01-01"}`, 415, `{"error":"unsupported_media_type"}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			if tc.contentType != "" {
+				req.Header.Set("Content-Type", tc.contentType)
+			}
+			rec := httptest.NewRecorder()
+			a.h.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("status %d, want %d: %s", rec.Code, tc.want, rec.Body)
+			}
+			if !strings.Contains(rec.Body.String(), tc.wantBody) {
+				t.Fatalf("body %s lacks %s", rec.Body, tc.wantBody)
+			}
+		})
+	}
+}
+
+// Error responses never echo what the client sent.
+func TestAPIErrorsHoldNoInput(t *testing.T) {
+	a := newAPI(t)
+	m := mustCreate(t, a.svc, "Erika", "Mustermann", "2020-01-01")
+	self := Prefix + "/" + m.ID
+	const secret = "Zebulon"
+	requests := []struct{ method, path, body string }{
+		{"POST", Prefix, `{"given_name":"` + secret + strings.Repeat("x", 100) + `","family_name":"` + secret + "\n" + `","joined_on":"` + secret + `"}`},
+		{"POST", Prefix, `{"given_name":"` + secret + `","` + secret + `":1}`},
+		{"POST", Prefix, `{"given_name":"` + secret},
+		{"POST", Prefix, `{"given_name":` + secret + `}`},
+		{"PATCH", self, `{"joined_on":"` + secret + `"}`},
+		{"POST", self + "/leave", `{"left_on":"` + secret + `"}`},
+		{"GET", Prefix + "?status=" + secret + "&limit=" + secret, ""},
+		{"GET", Prefix + "/" + secret, ""},
+	}
+	for _, r := range requests {
+		rec := a.do(r.method, r.path, r.body)
+		if rec.Code < 400 {
+			t.Errorf("%s %s: status %d, want an error", r.method, r.path, rec.Code)
+		}
+		if strings.Contains(rec.Body.String(), secret) {
+			t.Errorf("%s %s: response echoes input: %s", r.method, r.path, rec.Body)
+		}
+	}
+}
+
+// allRequests reaches every member endpoint, valid and invalid, known and unknown ids.
+func allRequests(id string) []struct{ method, path, body string } {
+	self := Prefix + "/" + id
+	unknown := Prefix + "/" + newID()
+	return []struct{ method, path, body string }{
+		{"GET", Prefix, ""},
+		{"GET", Prefix + "?status=all&limit=1", ""},
+		{"GET", Prefix + "?status=bogus", ""},
+		{"GET", self, ""},
+		{"GET", unknown, ""},
+		{"GET", Prefix + "/not-an-id", ""},
+		{"HEAD", self, ""},
+		{"POST", Prefix, `{"given_name":"E","family_name":"M","joined_on":"2020-01-01"}`},
+		{"POST", Prefix, `{"unknown":1}`},
+		{"POST", Prefix, `not json`},
+		{"PATCH", self, `{"given_name":"X"}`},
+		{"PATCH", unknown, `{"given_name":"X"}`},
+		{"PATCH", self, `{"bogus":true}`},
+		{"POST", self + "/leave", `{"left_on":"2026-01-01"}`},
+		{"POST", unknown + "/leave", `{"left_on":"2026-01-01"}`},
+		{"POST", self + "/leave", `[`},
+		{"DELETE", self, ""},
+		{"GET", self + "/deeper", ""},
+	}
+}
+
+func TestAPIDenied(t *testing.T) {
+	cases := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantBody   string
+	}{
+		{"unauthenticated", access.ErrUnauthenticated, 401, `{"error":"unauthenticated"}`},
+		{"forbidden", access.ErrForbidden, 403, `{"error":"forbidden"}`},
+		{"wrapped forbidden", fmt.Errorf("role check: %w", access.ErrForbidden), 403, `{"error":"forbidden"}`},
+		{"authorizer failure", errors.New("session store down"), 500, `{"error":"internal"}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newAPI(t)
+			m := mustCreate(t, a.svc, "Erika", "Mustermann", "2020-01-01")
+			a.auth.err = tc.err
+			for _, r := range allRequests(m.ID) {
+				rec := a.do(r.method, r.path, r.body)
+				if rec.Code != tc.wantStatus {
+					t.Errorf("%s %s: status %d, want %d", r.method, r.path, rec.Code, tc.wantStatus)
+				}
+				if r.method != "HEAD" && strings.TrimSpace(rec.Body.String()) != tc.wantBody {
+					t.Errorf("%s %s: body %s, want %s", r.method, r.path, rec.Body, tc.wantBody)
+				}
+			}
+			// Nothing was written.
+			ms, _ := a.svc.List(t.Context(), ListOptions{Status: StatusAll})
+			if len(ms) != 1 || ms[0] != m {
+				t.Fatalf("denied requests changed data: %+v", ms)
+			}
+		})
+	}
+}
+
+func TestAPIAsksForTheRightRight(t *testing.T) {
+	a := newAPI(t)
+	m := mustCreate(t, a.svc, "Erika", "Mustermann", "2020-01-01")
+	for _, r := range allRequests(m.ID) {
+		for _, deny := range []bool{false, true} {
+			a.auth.rights = nil
+			a.auth.err = nil
+			if deny {
+				a.auth.err = access.ErrForbidden
+			}
+			a.do(r.method, r.path, r.body)
+			want := access.MembersWrite
+			if r.method == "GET" || r.method == "HEAD" {
+				want = access.MembersRead
+			}
+			if len(a.auth.rights) != 1 || a.auth.rights[0] != want {
+				t.Errorf("%s %s (deny=%v): asked for %q, want [%s]", r.method, r.path, deny, a.auth.rights, want)
+			}
+		}
+	}
+}

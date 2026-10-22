@@ -3,14 +3,36 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 )
 
-func NewHandler(version string) http.Handler {
+// Option adds routes to the handler built by NewHandler.
+type Option func(*http.ServeMux)
+
+// WithAPI mounts h at prefix and everything below it, e.g. "/api/v1/members"
+// and "/api/v1/members/{id}". h sees the full path and is responsible for
+// authorizing every request. prefix must start with "/api/" and must not
+// end with "/"; anything else is a programming error and panics.
+func WithAPI(prefix string, h http.Handler) Option {
+	if !strings.HasPrefix(prefix, "/api/") || strings.HasSuffix(prefix, "/") || h == nil {
+		panic(fmt.Sprintf("server: invalid API mount %q", prefix))
+	}
+	return func(mux *http.ServeMux) {
+		mux.Handle(prefix, h)
+		mux.Handle(prefix+"/", h)
+	}
+}
+
+func NewHandler(version string, opts ...Option) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /vos/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": version})
 	})
+	for _, opt := range opts {
+		opt(mux)
+	}
 	return securityHeaders(mux)
 }
 

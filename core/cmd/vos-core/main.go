@@ -10,16 +10,27 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/server"
+	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/version"
 )
 
-// exitConfig is the exit code for an invalid configuration (see docs/konfiguration.md).
-const exitConfig = 2
+const (
+	// exitConfig is the exit code for an invalid configuration (see docs/konfiguration.md).
+	exitConfig = 2
+	// exitRuntime is the exit code for runtime errors, e.g. the database cannot be opened.
+	exitRuntime = 1
+
+	purgeInterval = 24 * time.Hour
+)
 
 func main() {
 	cfg, err := config.Load(os.Environ())
@@ -29,19 +40,57 @@ func main() {
 	}
 	logStartup(slog.Default(), func(l slog.Level) { slog.SetLogLoggerLevel(l) }, cfg)
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err = run(ctx, cfg)
+	stop()
+	if err != nil {
+		slog.Error("vos-core stopped", "err", err)
+		os.Exit(exitRuntime)
+	}
+}
+
+// run opens the store, starts the purge loop and serves until ctx ends or
+// the server fails. It returns after the server has shut down, the purge
+// loop has ended and the store is closed.
+func run(ctx context.Context, cfg config.Config) error {
+	st, err := store.Open(ctx, filepath.Join(cfg.DataDir, "core.db"))
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	defer func() {
+		if err := st.Close(); err != nil {
+			slog.Error("vos-core: closing the database failed", "err", err)
+		}
+	}()
+	svc, err := members.New(st, cfg.MemberRetentionYears)
+	if err != nil {
+		return err
+	}
+	handler, err := newHandler(cfg, st)
+	if err != nil {
+		return err
+	}
+
+	// Deferred in this order, so on return: cancel, wait for the purge loop,
+	// then close the store.
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	wg.Go(func() { purgeLoop(ctx, svc, purgeInterval) })
+
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           server.NewHandler(version.Version),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    64 << 10,
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	shutdownDone := make(chan struct{})
 	go func() {
+		defer close(shutdownDone)
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -49,9 +98,49 @@ func main() {
 	}()
 
 	slog.Info("vos-core listening", "addr", cfg.Addr, "version", version.Version)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		slog.Error("vos-core stopped", "err", err)
-		os.Exit(1)
+	err = srv.ListenAndServe()
+	cancel()
+	// ListenAndServe returns as soon as Shutdown starts; wait until open
+	// requests are done before the store closes.
+	<-shutdownDone
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// newHandler builds the HTTP surface of vos-core. Until login (#5) and
+// roles (#4) exist, access.DenyAll refuses every member API request.
+func newHandler(cfg config.Config, st *store.Store) (http.Handler, error) {
+	svc, err := members.New(st, cfg.MemberRetentionYears)
+	if err != nil {
+		return nil, err
+	}
+	api, err := members.NewHandler(svc, access.DenyAll{})
+	if err != nil {
+		return nil, err
+	}
+	return server.NewHandler(version.Version, server.WithAPI(members.Prefix, api)), nil
+}
+
+type purger interface {
+	PurgeExpired(ctx context.Context) (int, error)
+}
+
+// purgeLoop erases expired members at once and then every interval until
+// ctx ends. A failed run is logged and retried with the next tick.
+func purgeLoop(ctx context.Context, p purger, interval time.Duration) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		if _, err := p.PurgeExpired(ctx); err != nil && ctx.Err() == nil {
+			slog.ErrorContext(ctx, "members purge failed", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
 	}
 }
 
@@ -72,7 +161,8 @@ func logStartup(l *slog.Logger, setLevel func(slog.Level), cfg config.Config) {
 	if file == "" {
 		file = "none"
 	}
-	l.Info("vos-core configuration", "addr", cfg.Addr, "data_dir", cfg.DataDir, "log_level", cfg.LogLevel, "config_file", file)
+	l.Info("vos-core configuration", "addr", cfg.Addr, "data_dir", cfg.DataDir, "log_level", cfg.LogLevel,
+		"member_retention_years", cfg.MemberRetentionYears, "config_file", file)
 }
 
 // printConfigErrors writes one line per problem so operators can fix all of them in one pass.

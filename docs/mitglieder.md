@@ -1,0 +1,109 @@
+# Mitglieder
+
+Der Kern führt das Mitgliederverzeichnis des Vereins. Er speichert nur, was jeder Verein braucht. Rollen, Anmeldung, CLI und Oberfläche bauen später darauf auf.
+
+> **Noch gesperrt:** Bis es Anmeldung (#5) und Rollen (#4) gibt, beantwortet der Kern **jede** Anfrage an die Mitglieder-API mit `401 Unauthorized`, auch wenn er im Netz erreichbar ist. Das ist Absicht (Security by Default): Ohne Anmeldung gibt kein Weg personenbezogene Daten heraus.
+
+## Felder und Zweck
+
+| Feld | Inhalt | Zweck |
+|------|--------|-------|
+| `id` | zufällige UUID (Version 4) | eindeutiger, nicht erratbarer Schlüssel; später das pseudonyme Kennzeichen (`subject`), unter dem Module ein Mitglied kennen |
+| `given_name` | Vorname | die Person erkennen (Mitgliederliste, Versammlung) |
+| `family_name` | Nachname | die Person erkennen, Liste sortieren |
+| `joined_on` | Eintrittsdatum `JJJJ-MM-TT` | Nachweis der Mitgliedschaft (Stimmrecht, Beitragspflicht, Fristen) |
+| `left_on` | Austrittsdatum `JJJJ-MM-TT` oder leer | Nachweis der Mitgliedschaft, Beginn der Löschfrist |
+
+Dazu kommen intern Anlage- und Änderungszeitpunkt (UTC) für Betrieb und Support.
+
+Bewusst **nicht** gespeichert: Kontaktdaten, Anschrift, Geburtsdatum, Bankdaten. Sie haben eigene Zwecke und kommen später jeweils mit eigener Begründung und Frist dazu (z. B. Beiträge als eigenes Modul).
+
+Regeln:
+
+- Namen werden vorn und hinten von Leerzeichen befreit und müssen danach 1 bis 100 Zeichen lang sein. Steuerzeichen, Zeilentrenner und Zeichen zur Umkehr der Schreibrichtung sind nicht erlaubt.
+- Daten haben die Form `JJJJ-MM-TT` und müssen existieren (kein 30. Februar).
+- Der Austritt darf nicht vor dem Eintritt liegen, aber in der Zukunft (Kündigung zum Jahresende).
+- **Status** wird nicht gespeichert, sondern berechnet: `active`, solange kein Austritt eingetragen ist oder der Austritt nach heute liegt; ab dem Austrittstag `left`. „Heute“ richtet sich nach der Zeitzone des Servers.
+
+## Löschfrist
+
+Nach dem Austritt löscht der Kern ein Mitglied **nach Ablauf von `member_retention_years` vollen Kalenderjahren nach dem Austrittsjahr**, Standard **3**, einstellbar von 0 bis 10 ([Konfiguration](konfiguration.md)).
+
+Gelöscht wird, wenn gilt: Jahr des Austritts + Frist < aktuelles Jahr.
+
+| Austritt | Frist | bleibt bis einschließlich | gelöscht ab |
+|----------|-------|---------------------------|-------------|
+| 30.06.2023 | 3 | 31.12.2026 | 01.01.2027 |
+| 31.12.2023 | 3 | 31.12.2026 | 01.01.2027 |
+| 30.06.2026 | 0 | 31.12.2026 | 01.01.2027 |
+
+Die API zeigt bei ausgetretenen Mitgliedern den letzten Aufbewahrungstag als `erase_after`.
+
+**Warum 3 Jahre?** Mit dem Austritt entfällt der Zweck der Mitgliederverwaltung (Art. 5 Abs. 1 lit. b und e DSGVO). Behalten darf der Verein die Daten, solange noch gegenseitige Ansprüche möglich sind, etwa Beitragsrückstände oder der Nachweis, dass jemand Mitglied war. Dafür gilt die regelmäßige Verjährung von 3 Jahren, die am Ende des Jahres beginnt (§§ 195, 199 BGB). Die steuerlichen Aufbewahrungsfristen nach § 147 AO (10 Jahre für Bücher, 8 Jahre für Buchungsbelege) betreffen Buchhaltungsunterlagen, nicht das Mitgliederverzeichnis. Diese Unterlagen führt später das Modul Beiträge getrennt und mit eigener Frist, so wie es die Datenschutzbehörden für getrennte Zwecke empfehlen. Wer die Daten länger braucht, stellt bis zu 10 Jahre ein.
+
+**Wie wird gelöscht?**
+
+- Der Kern prüft beim Start und danach alle 24 Stunden. Abgelaufene Mitglieder werden in einem Schritt gelöscht. Gelöschte Inhalte überschreibt SQLite in der Datenbankdatei (`secure_delete`), danach leert der Kern das Write-Ahead-Log (`wal_checkpoint(TRUNCATE)`). Das Löschen ist endgültig.
+- Die Frist wird bei jedem Lauf aus der aktuellen Einstellung berechnet. Wird sie verkürzt, gilt die kürzere Frist beim nächsten Lauf auch für alle früher Ausgetretenen.
+- Das Protokoll nennt nur die Anzahl, nie Namen: `INFO members purge erased=2`.
+- Backups haben eigene Fristen. Sie folgen mit einem späteren Schritt.
+
+## API
+
+Alle Pfade unter `/api/v1/members`. Lesen braucht das Recht `core.members.read`, Schreiben `core.members.write`. Der Kern prüft das Recht vor allem anderen; ohne Anmeldung kommt immer `401`, ohne Recht `403`, ohne Hinweis, ob es eine `id` gibt.
+
+| Aufruf | Recht | Ergebnis |
+|--------|-------|----------|
+| `GET /api/v1/members?status=active\|left\|all&limit=&offset=` | read | Liste; Standard `status=active`, `limit=100` (höchstens 500), sortiert nach Nachname, Vorname, `id` |
+| `GET /api/v1/members/{id}` | read | ein Mitglied |
+| `POST /api/v1/members` `{"given_name", "family_name", "joined_on"}` | write | `201` mit dem neuen Mitglied, `Location`-Header |
+| `PATCH /api/v1/members/{id}` mit einem oder mehreren dieser drei Felder | write | geändertes Mitglied |
+| `POST /api/v1/members/{id}/leave` `{"left_on"}` | write | Austritt eingetragen; ein erneuter Aufruf ändert das Datum |
+
+Ein Mitglied in der Antwort:
+
+```json
+{
+  "id": "4b1d0c3e-8f0a-4c6e-9d2b-0a7f5e3c1b28",
+  "given_name": "Erika",
+  "family_name": "Mustermann",
+  "joined_on": "2020-01-01",
+  "left_on": "2026-12-31",
+  "status": "active",
+  "erase_after": "2029-12-31"
+}
+```
+
+`left_on` ist `null`, solange kein Austritt eingetragen ist; `erase_after` fehlt dann. Die Liste kommt als `{"members": [...], "limit": 100, "offset": 0}`.
+
+Anfragen mit Inhalt brauchen `Content-Type: application/json`, sind höchstens 16 KiB groß und dürfen nur die genannten Felder enthalten.
+
+### Fehler
+
+Fehlermeldungen wiederholen nie, was eingegeben wurde.
+
+| Status | Antwort | Bedeutung |
+|--------|---------|-----------|
+| 400 | `{"error":"invalid","fields":{"<feld>":"<code>"}}` | Eingabe ungültig, Codes siehe unten |
+| 400 | `{"error":"invalid_body"}` | kein gültiges JSON-Objekt, unbekanntes Feld oder falscher Typ |
+| 401 | `{"error":"unauthenticated"}` | nicht angemeldet |
+| 403 | `{"error":"forbidden"}` | angemeldet, aber ohne das nötige Recht |
+| 404 | `{"error":"not_found"}` | kein Mitglied mit dieser `id` |
+| 413 | `{"error":"too_large"}` | Inhalt größer als 16 KiB |
+| 415 | `{"error":"unsupported_media_type"}` | Inhalt nicht als `application/json` gesendet |
+
+| Code | Feld | Bedeutung |
+|------|------|-----------|
+| `required` | Namen, Daten | fehlt oder leer |
+| `too_long` | Namen | mehr als 100 Zeichen |
+| `invalid_chars` | Namen | enthält Steuerzeichen, Zeilentrenner oder Schreibrichtungszeichen |
+| `invalid_date` | Daten | nicht `JJJJ-MM-TT` oder kein echtes Datum |
+| `before_joined` | `left_on` | Austritt vor dem Eintritt |
+| `after_left` | `joined_on` | geänderter Eintritt läge nach dem eingetragenen Austritt |
+| `invalid` | `status`, `limit`, `offset` | unbekannter Status, `limit` kleiner 1, `offset` negativ oder keine Zahl |
+
+## Grenzen
+
+- Module greifen nie direkt auf die Mitglieder zu, sondern später nur über die Kern-API mit dem Recht `core.members.read`.
+- Noch nicht enthalten: sofortiges Löschen auf Antrag (Art. 17 DSGVO), Auskunft und Export (Art. 15/20), Austritt zurücknehmen, Prüfprotokoll-Einträge, Ereignisse wie `member.created`, Suche.
+- Die Sortierung folgt den Unicode-Codepunkten. Namen mit Umlaut am Anfang (z. B. „Özdemir“) stehen daher hinter „Z“. Eine sprachgerechte Sortierung folgt mit der Oberfläche.
