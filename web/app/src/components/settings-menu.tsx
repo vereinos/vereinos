@@ -1,13 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LogOut, Settings as SettingsIcon, X } from 'lucide-react';
-import { Button } from '@vereinos/ui/components/button';
+import { Link } from 'react-router';
+import { LogOut, Settings as SettingsIcon, ShieldCheck, X } from 'lucide-react';
+import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { LANGUAGES } from '@/i18n';
 import { errorKind } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { COLOR_SCHEMES } from '@/lib/settings';
 import { useSettings } from '@/lib/settings-context';
+import { SECURITY_PATH } from '@/pages/security';
 import { navIndicatorClass, navItemClass } from './nav-styles';
 
 const optionClass =
@@ -156,6 +158,14 @@ export function SettingsMenu() {
           {account && (
             <p className="text-body-medium">{t('auth.account.signedInAs', { name: account.displayName })}</p>
           )}
+          <Link
+            to={SECURITY_PATH}
+            onClick={() => setOpen(false)}
+            className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
+          >
+            <ShieldCheck aria-hidden="true" />
+            {t('auth.account.security')}
+          </Link>
           <Button variant="outline" className="justify-start" aria-disabled={signingOut || undefined} onClick={() => void leave(false)}>
             <LogOut aria-hidden="true" />
             {t('auth.account.signOut')}

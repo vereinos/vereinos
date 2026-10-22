@@ -1,12 +1,17 @@
 // Package auth signs administrators in to the core: passkeys (WebAuthn)
 // instead of passwords, server-side sessions in a cookie, and the one-time
-// setup code that creates the first account.
+// setup code that creates the first account. An account may hold several
+// passkeys and an authenticator app (TOTP); sensitive changes need a fresh
+// confirmation with one of them, and `vos-core recover` issues a link for
+// a new passkey to whoever has local access to the server.
 //
 // Secrets never reach a log or the database in plain form: the database
-// holds only SHA-256 of session tokens, the setup code lives as a hash in
-// memory and WebAuthn challenges only in the in-memory ceremony store. The
-// single exception is the setup code line at startup, which is the only
-// way to hand the code to the operator; it expires and works only once.
+// holds only SHA-256 of session and recovery tokens, TOTP secrets
+// encrypted with a key derived from core.key, the setup code lives as a
+// hash in memory and WebAuthn challenges only in the in-memory ceremony
+// store. The single exception is the setup code line at startup, which is
+// the only way to hand the code to the operator; it expires and works only
+// once.
 //
 // The audit log records sign-ins and session changes with the account as
 // actor ("user/<id>") and target ("principal/<id>"), so that an access
@@ -16,6 +21,7 @@ package auth
 
 import (
 	"context"
+	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -27,6 +33,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -45,6 +52,10 @@ import (
 const (
 	IdleTimeout     = 2 * time.Hour
 	AbsoluteTimeout = 12 * time.Hour
+
+	// ReauthWindow is how long a confirmation with a passkey or code
+	// allows sensitive changes such as adding or removing a factor.
+	ReauthWindow = 10 * time.Minute
 
 	// lastSeenInterval limits writes: last_seen_at moves at most this often.
 	lastSeenInterval = time.Minute
@@ -65,6 +76,13 @@ const (
 	actionSetup           = "auth.setup"
 	actionSetupReverted   = "auth.setup_reverted"
 	actionPasskeyAdd      = "auth.passkey_add"
+	actionPasskeyRemove   = "auth.passkey_remove"
+	actionTOTPAdd         = "auth.totp_add"
+	actionTOTPRemove      = "auth.totp_remove"
+	actionReauth          = "auth.reauth"
+	actionReauthFailed    = "auth.reauth_failed"
+	actionRecoverIssued   = "auth.recover_issued"
+	actionRecoverUsed     = "auth.recover_used"
 	actionLogin           = "auth.login"
 	actionLoginFailed     = "auth.login_failed"
 	actionLogout          = "auth.logout"
@@ -83,6 +101,9 @@ const (
 	reasonUnknownCredential = "unknown_credential"
 	reasonVerification      = "verification"
 	reasonSignCount         = "sign_count"
+	reasonTOTPInvalid       = "totp_invalid"
+	reasonTOTPReplay        = "totp_replay"
+	reasonTOTPLocked        = "totp_locked"
 )
 
 var (
@@ -98,8 +119,32 @@ var (
 	ErrVerification = errors.New("auth: passkey verification failed")
 	// ErrBusy means too many ceremonies are open (HTTP 503).
 	ErrBusy = errors.New("auth: too many open ceremonies")
-	// ErrNotFound means there is no such session of the account (HTTP 404).
+	// ErrNotFound means there is no such session, passkey or TOTP of the
+	// account (HTTP 404).
 	ErrNotFound = errors.New("auth: not found")
+	// ErrReauthRequired means the session was not confirmed within
+	// ReauthWindow (HTTP 403).
+	ErrReauthRequired = errors.New("auth: fresh confirmation required")
+	// ErrLastPasskey means the passkey is the account's last way to sign
+	// in (HTTP 409).
+	ErrLastPasskey = errors.New("auth: last passkey of the account")
+	// ErrTooManyPasskeys means the account holds MaxPasskeys (HTTP 409).
+	ErrTooManyPasskeys = errors.New("auth: too many passkeys")
+	// ErrPasskeyExists means the passkey is registered already (HTTP 409).
+	ErrPasskeyExists = errors.New("auth: passkey already registered")
+	// ErrTOTPExists means the account has TOTP already (HTTP 409).
+	ErrTOTPExists = errors.New("auth: totp already set up")
+	// ErrNoTOTP means the account has no TOTP to confirm with (HTTP 409).
+	ErrNoTOTP = errors.New("auth: totp not set up")
+	// ErrTOTPInvalid means the code is wrong (HTTP 401).
+	ErrTOTPInvalid = errors.New("auth: invalid totp code")
+	// ErrTOTPReplay means the code's time step was used already (HTTP 401).
+	ErrTOTPReplay = errors.New("auth: totp code used already")
+	// ErrTOTPLocked means too many wrong codes (HTTP 429).
+	ErrTOTPLocked = errors.New("auth: totp locked after too many wrong codes")
+	// ErrInvalidToken means the recovery token is unknown, expired or used
+	// (HTTP 401).
+	ErrInvalidToken = errors.New("auth: invalid recovery token")
 )
 
 // ValidationError lists invalid input fields with a code each, never the
@@ -117,9 +162,15 @@ type Options struct {
 	// PublicURL is the address users open in the browser (see
 	// config.ParsePublicURL). It sets WebAuthn origin, RP ID and cookie name.
 	PublicURL string
+	// Key is the core key (KeySize bytes, see LoadKey). The key for TOTP
+	// secrets is derived from it.
+	Key []byte
 	// FirstAccountHook runs after the first account was created, e.g. to
 	// make it an admin. If it fails, the account is deleted again.
 	FirstAccountHook func(ctx context.Context, accountID string) error
+	// RecoveredHook runs after an account got a new passkey through a
+	// recovery link, e.g. to make it an admin when no account is one.
+	RecoveredHook func(ctx context.Context, accountID string) error
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
 	// Logger receives the setup code line; nil means slog.Default().
@@ -140,6 +191,8 @@ type Session struct {
 	CreatedAt  time.Time
 	LastSeenAt time.Time
 	ExpiresAt  time.Time
+	// VerifiedAt is the last confirmation with a passkey or code.
+	VerifiedAt time.Time
 }
 
 // Service signs accounts in and keeps their sessions. It is safe for
@@ -152,9 +205,15 @@ type Service struct {
 	origin     string
 	secure     bool
 	cookieName string
+	host       string
 	hook       func(ctx context.Context, accountID string) error
+	recovered  func(ctx context.Context, accountID string) error
 	now        func() time.Time
 	ceremonies *ceremonies
+	totpAEAD   cipher.AEAD
+	totpLimit  *totpLimiter
+	// undecryptable warns once if a TOTP secret does not decrypt.
+	undecryptable sync.Once
 	// boot is nil when an account existed at startup.
 	boot *bootstrap
 }
@@ -176,6 +235,10 @@ func New(st *store.Store, log *audit.Log, opts Options) (*Service, error) {
 	logger := opts.Logger
 	if logger == nil {
 		logger = slog.Default()
+	}
+	aead, err := newTOTPCipher(opts.Key)
+	if err != nil {
+		return nil, err
 	}
 	origin := u.String()
 	requireRK := true
@@ -201,9 +264,13 @@ func New(st *store.Store, log *audit.Log, opts Options) (*Service, error) {
 		origin:     origin,
 		secure:     u.Scheme == "https",
 		cookieName: cookieLocalhost,
+		host:       u.Hostname(),
 		hook:       opts.FirstAccountHook,
+		recovered:  opts.RecoveredHook,
 		now:        now,
 		ceremonies: newCeremonies(),
+		totpAEAD:   aead,
+		totpLimit:  newTOTPLimiter(),
 	}
 	if s.secure {
 		s.cookieName = cookieHTTPS
@@ -326,24 +393,31 @@ func (s *Service) Account(ctx context.Context, id string) (Account, error) {
 }
 
 // PurgeExpired deletes sessions past their idle or absolute timeout and
-// returns how many.
+// expired recovery tokens and returns how many rows in all.
 func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 	now := s.now()
-	var n int64
+	var sessions, tokens int64
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?`,
 			formatTime(now), formatTime(now.Add(-IdleTimeout)))
 		if err != nil {
 			return err
 		}
-		n, err = res.RowsAffected()
+		if sessions, err = res.RowsAffected(); err != nil {
+			return err
+		}
+		res, err = tx.ExecContext(ctx, `DELETE FROM recovery_tokens WHERE expires_at <= ?`, formatTime(now))
+		if err != nil {
+			return err
+		}
+		tokens, err = res.RowsAffected()
 		return err
 	})
 	if err != nil {
 		return 0, fmt.Errorf("auth: purge sessions: %w", err)
 	}
-	slog.InfoContext(ctx, "auth: expired sessions purged", "deleted", n)
-	return int(n), nil
+	slog.InfoContext(ctx, "auth: expired sessions and recovery tokens purged", "sessions", sessions, "recovery_tokens", tokens)
+	return int(sessions + tokens), nil
 }
 
 // ListSessions returns the valid sessions of an account, newest first.
@@ -428,15 +502,17 @@ func (s *Service) RevokeSession(ctx context.Context, accountID, sessionID string
 }
 
 // issue creates a session for accountID inside tx and returns its token.
+// Every way to a session (setup, passkey sign-in, recovery) is a
+// confirmation, so the session starts fresh.
 func (s *Service) issue(ctx context.Context, tx *sql.Tx, accountID string) (string, Session, error) {
 	var raw [tokenBytes]byte
 	_, _ = rand.Read(raw[:]) // never fails; crashes the program if the OS has no randomness
 	hash := sha256.Sum256(raw[:])
 	now := s.now().UTC().Truncate(time.Second)
-	sess := Session{ID: newID(), AccountID: accountID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(AbsoluteTimeout)}
+	sess := Session{ID: newID(), AccountID: accountID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(AbsoluteTimeout), VerifiedAt: now}
 	_, err := tx.ExecContext(ctx,
-		`INSERT INTO sessions (id, token_hash, account_id, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		sess.ID, hash[:], accountID, formatTime(now), formatTime(now), formatTime(sess.ExpiresAt))
+		`INSERT INTO sessions (id, token_hash, account_id, created_at, last_seen_at, expires_at, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		sess.ID, hash[:], accountID, formatTime(now), formatTime(now), formatTime(sess.ExpiresAt), formatTime(now))
 	if err != nil {
 		return "", Session{}, err
 	}
@@ -481,21 +557,21 @@ func (s *Service) clearCookie() *http.Cookie {
 	}
 }
 
-const selectSession = `SELECT id, account_id, created_at, last_seen_at, expires_at FROM sessions`
+const selectSession = `SELECT id, account_id, created_at, last_seen_at, expires_at, verified_at FROM sessions`
 
 type scanner interface{ Scan(dest ...any) error }
 
 func scanSession(sc scanner) (Session, error) {
 	var sess Session
-	var created, seen, expires string
-	if err := sc.Scan(&sess.ID, &sess.AccountID, &created, &seen, &expires); err != nil {
+	var created, seen, expires, verified string
+	if err := sc.Scan(&sess.ID, &sess.AccountID, &created, &seen, &expires, &verified); err != nil {
 		return Session{}, err
 	}
 	var err error
 	for _, f := range []struct {
 		dst *time.Time
 		src string
-	}{{&sess.CreatedAt, created}, {&sess.LastSeenAt, seen}, {&sess.ExpiresAt, expires}} {
+	}{{&sess.CreatedAt, created}, {&sess.LastSeenAt, seen}, {&sess.ExpiresAt, expires}, {&sess.VerifiedAt, verified}} {
 		if *f.dst, err = time.Parse(time.RFC3339, f.src); err != nil {
 			return Session{}, fmt.Errorf("session %s: %w", sess.ID, err)
 		}
@@ -506,9 +582,21 @@ func scanSession(sc scanner) (Session, error) {
 // checkDisplayName trims v and checks it: 1–64 characters, at least one
 // letter or digit, no control or invisible format characters.
 func checkDisplayName(v string) (string, *ValidationError) {
+	return checkName("display_name", v, true)
+}
+
+// checkPasskeyName checks a passkey name like a display name, but allows
+// an empty one.
+func checkPasskeyName(v string) (string, *ValidationError) {
+	return checkName("name", v, false)
+}
+
+func checkName(field, v string, required bool) (string, *ValidationError) {
 	v = strings.TrimSpace(v)
 	var code string
 	switch {
+	case v == "" && !required:
+		return "", nil
 	case v == "":
 		code = "required"
 	case !utf8.ValidString(v) || strings.ContainsFunc(v, forbiddenRune) ||
@@ -519,7 +607,7 @@ func checkDisplayName(v string) (string, *ValidationError) {
 	default:
 		return v, nil
 	}
-	return "", &ValidationError{Fields: map[string]string{"display_name": code}}
+	return "", &ValidationError{Fields: map[string]string{field: code}}
 }
 
 // forbiddenRune rejects control characters, line and paragraph separators

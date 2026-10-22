@@ -75,8 +75,19 @@ export function buildTheme(seedHex: string, mode: ThemeMode): Theme {
 }
 
 /**
- * Sets --md-sys-color-* on <html> via CSSOM (allowed by the CSP, unlike
- * inline <style>) and toggles the `dark` class used by Tailwind.
+ * Colours of QR codes: dark modules on a light ground from the light
+ * scheme, whatever the mode, because not every authenticator app reads an
+ * inverted code.
+ */
+export function qrColors(seedHex: string): { fg: string; bg: string } {
+  const light = buildTheme(seedHex, 'light');
+  return { fg: light['on-surface'], bg: light['surface-container-lowest'] };
+}
+
+/**
+ * Sets --md-sys-color-* (and --vos-qr-fg/--vos-qr-bg) on <html> via CSSOM
+ * (allowed by the CSP, unlike inline <style>) and toggles the `dark` class
+ * used by Tailwind.
  */
 export function applyTheme(
   seedHex: string,
@@ -87,6 +98,9 @@ export function applyTheme(
   for (const [role, value] of Object.entries(theme)) {
     root.style.setProperty(`--md-sys-color-${role}`, value);
   }
+  const qr = qrColors(seedHex);
+  root.style.setProperty('--vos-qr-fg', qr.fg);
+  root.style.setProperty('--vos-qr-bg', qr.bg);
   root.style.setProperty('color-scheme', mode);
   root.classList.toggle('dark', mode === 'dark');
 }

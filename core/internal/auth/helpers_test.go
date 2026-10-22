@@ -24,6 +24,8 @@ import (
 
 const testOrigin = "http://localhost:8300"
 
+var testKey = bytes.Repeat([]byte{0x42}, KeySize)
+
 type clock struct {
 	mu sync.Mutex
 	t  time.Time
@@ -73,7 +75,7 @@ func newEnvOn(t *testing.T, st *store.Store, mods ...func(*Options)) *env {
 		t.Fatal(err)
 	}
 	e := &env{t: t, st: st, log: log, clock: &clock{t: time.Date(2026, 10, 22, 9, 0, 0, 0, time.UTC)}, logs: &bytes.Buffer{}, origin: testOrigin}
-	opts := Options{PublicURL: testOrigin, Now: e.clock.now, Logger: slog.New(slog.NewTextHandler(e.logs, nil))}
+	opts := Options{PublicURL: testOrigin, Key: testKey, Now: e.clock.now, Logger: slog.New(slog.NewTextHandler(e.logs, nil))}
 	for _, m := range mods {
 		m(&opts)
 	}
@@ -131,7 +133,7 @@ func (e *env) request(method, path string, body any, mods ...func(*http.Request)
 	req := httptest.NewRequest(method, Prefix+path, rd)
 	req.RemoteAddr = fmt.Sprintf("192.0.2.%d:40000", e.addrs.Add(1)%250+1)
 	req.Header.Set("Origin", e.origin)
-	if method == http.MethodPost {
+	if method == http.MethodPost || method == http.MethodPatch {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	for _, m := range mods {

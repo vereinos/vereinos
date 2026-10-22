@@ -1,4 +1,7 @@
 // vos-core serves the core API and the administration UI.
+//
+// `vos-core recover [--account <id>]` prints a one-time link for a new
+// passkey, for an administrator who lost theirs (see recover.go).
 package main
 
 import (
@@ -11,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -36,6 +40,15 @@ const (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "recover" {
+		os.Exit(runRecover(context.Background(), os.Args[2:], recoverEnv{
+			environ: os.Environ(),
+			stdout:  os.Stdout,
+			stderr:  os.Stderr,
+			euid:    os.Geteuid,
+			now:     time.Now,
+		}))
+	}
 	cfg, err := config.Load(os.Environ())
 	if err != nil {
 		printConfigErrors(os.Stderr, err)
@@ -43,8 +56,17 @@ func main() {
 	}
 	logStartup(slog.Default(), func(l slog.Level) { slog.SetLogLoggerLevel(l) }, cfg)
 
+	key, err := auth.LoadKey(cfg.DataDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "vos-core: %v\n", err)
+		if kerr := (*auth.KeyError)(nil); errors.As(err, &kerr) {
+			os.Exit(exitConfig)
+		}
+		os.Exit(exitRuntime)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err = run(ctx, cfg)
+	err = run(ctx, cfg, key)
 	stop()
 	if err != nil {
 		slog.Error("vos-core stopped", "err", err)
@@ -55,7 +77,7 @@ func main() {
 // run opens the store, starts the purge loop and serves until ctx ends or
 // the server fails. It returns after the server has shut down, the purge
 // loop has ended and the store is closed.
-func run(ctx context.Context, cfg config.Config) error {
+func run(ctx context.Context, cfg config.Config, key []byte) error {
 	st, err := store.Open(ctx, filepath.Join(cfg.DataDir, "core.db"))
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
@@ -65,8 +87,12 @@ func run(ctx context.Context, cfg config.Config) error {
 			slog.Error("vos-core: closing the database failed", "err", err)
 		}
 	}()
-	c, err := newCore(st, cfg, setupCodeLogger(os.Stderr))
+	warnLog := setupCodeLogger(os.Stderr)
+	c, err := newCore(st, cfg, key, warnLog)
 	if err != nil {
+		return err
+	}
+	if err := warnNoAdmin(ctx, c, warnLog); err != nil {
 		return err
 	}
 	handler, err := newHandler(c)
@@ -117,6 +143,7 @@ var _ access.Identifier = (*auth.Service)(nil)
 
 // core holds the services of vos-core on one store.
 type core struct {
+	st      *store.Store
 	members *members.Service
 	audit   *audit.Log
 	roles   *roles.Service
@@ -125,9 +152,11 @@ type core struct {
 
 // newCore builds the services on st. The roles catalog holds the core
 // rights only; module manifests come with the supervisor. The first account
-// becomes admin; if that fails, auth takes the account back. setupLog
-// receives the one-time setup code while no account exists.
-func newCore(st *store.Store, cfg config.Config, setupLog *slog.Logger) (*core, error) {
+// becomes admin; if that fails, auth takes the account back. An account
+// recovered while no account holds admin becomes admin as well. setupLog
+// receives the one-time setup code while no account exists; key is the
+// core key (see auth.LoadKey).
+func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logger) (*core, error) {
 	membersSvc, err := members.New(st, cfg.MemberRetentionYears)
 	if err != nil {
 		return nil, err
@@ -146,7 +175,15 @@ func newCore(st *store.Store, cfg config.Config, setupLog *slog.Logger) (*core, 
 	}
 	authSvc, err := auth.New(st, auditLog, auth.Options{
 		PublicURL: cfg.PublicURL,
+		Key:       key,
 		FirstAccountHook: func(ctx context.Context, accountID string) error {
+			return rolesSvc.Assign(ctx, accountID, roles.AdminRole)
+		},
+		RecoveredHook: func(ctx context.Context, accountID string) error {
+			missing, err := adminMissing(ctx, st, rolesSvc)
+			if err != nil || !missing {
+				return err
+			}
 			return rolesSvc.Assign(ctx, accountID, roles.AdminRole)
 		},
 		Logger: setupLog,
@@ -154,7 +191,41 @@ func newCore(st *store.Store, cfg config.Config, setupLog *slog.Logger) (*core, 
 	if err != nil {
 		return nil, err
 	}
-	return &core{members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc}, nil
+	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc}, nil
+}
+
+// adminMissing reports whether accounts exist but none of them holds the
+// admin role (admin may still be assigned to principals without an
+// account). Then nobody can manage roles, and only `vos-core recover`
+// leads back in.
+func adminMissing(ctx context.Context, st *store.Store, r *roles.Service) (bool, error) {
+	accounts, err := auth.ListAccounts(ctx, st)
+	if err != nil || len(accounts) == 0 {
+		return false, err
+	}
+	admins, err := r.Principals(ctx, roles.AdminRole)
+	if err != nil {
+		return false, err
+	}
+	for _, a := range accounts {
+		if slices.Contains(admins, a.ID) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// warnNoAdmin warns on l (which logs warnings whatever log_level says) if
+// no account holds the admin role.
+func warnNoAdmin(ctx context.Context, c *core, l *slog.Logger) error {
+	missing, err := adminMissing(ctx, c.st, c.roles)
+	if err != nil {
+		return fmt.Errorf("check for an admin account: %w", err)
+	}
+	if missing {
+		l.Warn("vos-core: no account holds the admin role, so nobody can manage roles and rights. Run `vos-core recover` on the server as the service user: the link it prints creates a new passkey, and the account becomes admin when the link is used.")
+	}
+	return nil
 }
 
 // newHandler builds the HTTP surface of vos-core. Member and role API ask
@@ -176,8 +247,9 @@ func newHandler(c *core) (http.Handler, error) {
 	), nil
 }
 
-// setupCodeLogger is where the one-time setup code goes. It logs warnings
-// whatever log_level says: without the code nobody can set up the core.
+// setupCodeLogger is where the one-time setup code and the missing admin
+// warning go. It logs warnings whatever log_level says: without them
+// nobody can set up or manage the core.
 func setupCodeLogger(w io.Writer) *slog.Logger {
 	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: slog.LevelWarn}))
 }
@@ -189,11 +261,12 @@ type purgeJob struct {
 }
 
 // purgeJobs lists what the daily purge erases: members past their
-// retention, expired sessions and audit entries past their retention.
+// retention, expired sessions and recovery tokens and audit entries past
+// their retention.
 func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log) []purgeJob {
 	return []purgeJob{
 		{"members", func(ctx context.Context) error { _, err := m.PurgeExpired(ctx); return err }},
-		{"sessions", func(ctx context.Context) error { _, err := a.PurgeExpired(ctx); return err }},
+		{"sessions and recovery tokens", func(ctx context.Context) error { _, err := a.PurgeExpired(ctx); return err }},
 		{"audit log", func(ctx context.Context) error { _, err := l.Purge(ctx); return err }},
 	}
 }

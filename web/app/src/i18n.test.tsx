@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
 import { detectLanguage, LANGUAGES } from './i18n';
-import { click, flush, NO_ACCOUNT, renderApp, SIGNED_OUT, stubApi } from './test/render';
+import { click, flush, jsonResponse, NO_ACCOUNT, renderApp, SIGNED_IN, SIGNED_OUT, stubApi } from './test/render';
 import { stubWebAuthn } from './test/webauthn';
 
 function keys(obj: object, prefix = ''): string[] {
@@ -76,6 +76,55 @@ describe('app shell translations', () => {
       expect(signIn.text()).toContain(language === 'de' ? 'unterstützt Passkeys nicht' : 'does not support passkeys');
       expect(setup.text()).toContain(language === 'de' ? 'Passkey erstellen' : 'Create passkey');
       expect(setup.text()).toContain(language === 'de' ? 'Bitte gib den Einmal-Code ein.' : 'Please enter the one-time code.');
+    });
+  }
+});
+
+describe('security and recovery translations', () => {
+  for (const language of LANGUAGES) {
+    it(`renders in ${language} without missing keys`, async () => {
+      const missing: string[] = [];
+      const i18nOptions = {
+        fallbackLng: false as const,
+        parseMissingKeyHandler: (key: string) => {
+          missing.push(key);
+          return key;
+        },
+      };
+      const settings = { scheme: 'system' as const, language };
+      const status = { ...SIGNED_IN, account: { ...SIGNED_IN.account, factors: { passkeys: 1, totp: true } } };
+      stubApi({
+        status,
+        routes: {
+          'GET /api/v1/auth/passkeys': () =>
+            jsonResponse({ passkeys: [{ id: 'a', name: '', created_at: '2026-10-01T08:00:00Z', synced: true }] }),
+          'DELETE /api/v1/auth/totp': () => jsonResponse({ error: 'reauth_required' }, 403),
+        },
+      });
+      stubWebAuthn();
+      const security = await renderApp({ path: '/konto/sicherheit', settings, i18nOptions });
+      await flush();
+      const card = security.container.querySelector('section[aria-labelledby="totp-title"]')!;
+      await click(card.querySelector('button'));
+      const confirm = [...document.querySelectorAll('dialog')].find((d) => d.open)!;
+      await click(confirm.querySelectorAll('button')[1]!);
+      await flush();
+
+      stubApi({ status: SIGNED_OUT });
+      window.history.replaceState(null, '', '/wiederherstellen#x');
+      const recover = await renderApp({ path: '/wiederherstellen', settings, i18nOptions });
+      await flush();
+      window.history.replaceState(null, '', '/');
+      const invalid = await renderApp({ path: '/wiederherstellen', settings, i18nOptions });
+      await flush();
+
+      expect(missing).toEqual([]);
+      const de = language === 'de';
+      expect(security.text()).toContain(de ? 'Passkey vom' : 'Passkey from');
+      expect(security.text()).toContain(de ? 'Den letzten Passkey' : 'You cannot remove the last passkey');
+      expect(document.body.textContent).toContain(de ? 'Bitte bestätigen' : 'Please confirm');
+      expect(recover.text()).toContain(de ? 'Neuen Passkey erstellen' : 'Create new passkey');
+      expect(invalid.text()).toContain(de ? 'Dieser Link gilt nicht' : 'This link is not valid');
     });
   }
 });

@@ -7,6 +7,8 @@ import { MemberEditPage } from '@/pages/member-edit';
 import { MemberNewPage } from '@/pages/member-new';
 import { MembersPage } from '@/pages/members';
 import { NotFoundPage } from '@/pages/not-found';
+import { RECOVER_PATH, RecoverPage } from '@/pages/recover';
+import { SECURITY_PATH, SecurityPage } from '@/pages/security';
 import { SetupPage } from '@/pages/setup';
 import { SignInPage } from '@/pages/sign-in';
 
@@ -14,6 +16,8 @@ export function App() {
   return (
     <AuthProvider>
       <Routes>
+        {/* Reachable with and without a session: the link comes from vos-core recover. */}
+        <Route path={RECOVER_PATH} element={<RecoverPage />} />
         <Route element={<AuthGate />}>
           <Route path={SETUP_PATH} element={<SetupPage />} />
           <Route path={SIGN_IN_PATH} element={<SignInPage />} />
@@ -22,6 +26,7 @@ export function App() {
             <Route path="/mitglieder" element={<MembersPage />} />
             <Route path="/mitglieder/neu" element={<MemberNewPage />} />
             <Route path="/mitglieder/:id" element={<MemberEditPage />} />
+            <Route path={SECURITY_PATH} element={<SecurityPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>

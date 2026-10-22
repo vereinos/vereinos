@@ -1,0 +1,174 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/user"
+	"path/filepath"
+	"strconv"
+	"text/tabwriter"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
+	"codeberg.org/oerm/vereinos/core/internal/store"
+)
+
+// recoverEnv is what `vos-core recover` takes from the process, so tests
+// can replace user and clock.
+type recoverEnv struct {
+	environ []string
+	stdout  io.Writer
+	stderr  io.Writer
+	euid    func() int
+	now     func() time.Time
+}
+
+// runRecover is `vos-core recover [--account <id>]`: it issues a one-time
+// link for a new passkey and prints it on stdout only, never to a log.
+// Hints and errors go to stderr. It returns the exit code: 0 on success,
+// 1 if it cannot pick an account or the database fails, 2 for invalid
+// usage or configuration and when run as the wrong user.
+func runRecover(ctx context.Context, args []string, env recoverEnv) int {
+	errf := func(format string, a ...any) { fmt.Fprintf(env.stderr, "vos-core recover: "+format+"\n", a...) }
+
+	fset := flag.NewFlagSet("vos-core recover", flag.ContinueOnError)
+	fset.SetOutput(env.stderr)
+	accountID := fset.String("account", "", "ID of the account to recover (needed when there are several)")
+	fset.Usage = func() {
+		fmt.Fprintln(env.stderr, "usage: vos-core recover [--account <id>]")
+		fmt.Fprintln(env.stderr, "Prints a one-time link (valid 30 minutes) to create a new passkey for an account.")
+		fset.PrintDefaults()
+	}
+	if err := fset.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return exitConfig
+	}
+	if fset.NArg() > 0 {
+		fset.Usage()
+		return exitConfig
+	}
+
+	cfg, err := config.Load(env.environ)
+	if err != nil {
+		printConfigErrors(env.stderr, err)
+		return exitConfig
+	}
+
+	// The database must exist: store.Open would create an empty one, e.g.
+	// under a mistyped data_dir.
+	dbPath := filepath.Join(cfg.DataDir, "core.db")
+	info, err := os.Stat(dbPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		errf("there is no database at %s. Check data_dir (VOS_DATA_DIR, config file) – it must be the same as for the running vos-core.", dbPath)
+		return exitRuntime
+	}
+	if err != nil {
+		errf("%v", err)
+		return exitRuntime
+	}
+	// As another user (root, say), SQLite would create -wal and -shm files
+	// the service user cannot open any more.
+	if uid, ok := fileOwner(info); ok && uid != env.euid() {
+		name := "#" + strconv.Itoa(uid)
+		if u, err := user.LookupId(strconv.Itoa(uid)); err == nil {
+			name = u.Username
+		}
+		errf("%s belongs to %s (uid %d), but this runs as uid %d. Run it as the owner of the database:\n  sudo -u %s vos-core recover", dbPath, name, uid, env.euid(), name)
+		return exitConfig
+	}
+
+	st, err := store.Open(ctx, dbPath)
+	if err != nil {
+		errf("%v", err)
+		return exitRuntime
+	}
+	defer st.Close()
+
+	accounts, err := auth.ListAccounts(ctx, st)
+	if err != nil {
+		errf("%v", err)
+		return exitRuntime
+	}
+	var acc *auth.AccountInfo
+	switch {
+	case len(accounts) == 0:
+		errf("there is no account yet. Start vos-core and set it up with the one-time code it prints.")
+		return exitRuntime
+	case *accountID != "":
+		for i := range accounts {
+			if accounts[i].ID == *accountID {
+				acc = &accounts[i]
+			}
+		}
+		if acc == nil {
+			errf("there is no account %q. Accounts:", *accountID)
+			printAccounts(env.stderr, accounts)
+			return exitRuntime
+		}
+	case len(accounts) == 1:
+		acc = &accounts[0]
+	default:
+		errf("there are several accounts. Choose one with --account <id>:")
+		printAccounts(env.stderr, accounts)
+		return exitRuntime
+	}
+
+	log, err := audit.New(st, audit.Options{})
+	if err != nil {
+		errf("%v", err)
+		return exitRuntime
+	}
+	cat, err := roles.NewCatalog()
+	if err != nil {
+		errf("%v", err)
+		return exitRuntime
+	}
+	rolesSvc, err := roles.New(st, log, cat)
+	if err != nil {
+		errf("%v", err)
+		return exitRuntime
+	}
+	noAdmin, err := adminMissing(ctx, st, rolesSvc)
+	if err != nil {
+		errf("%v", err)
+		return exitRuntime
+	}
+	link, err := auth.IssueRecovery(ctx, st, log, cfg.PublicURL, acc.ID, env.now())
+	if err != nil {
+		errf("%v", err)
+		return exitRuntime
+	}
+
+	fmt.Fprintf(env.stderr, "Recovery link for %q (%s). Open it within %d minutes in the browser to create a new passkey.\n",
+		acc.DisplayName, acc.ID, int(auth.RecoveryTTL/time.Minute))
+	fmt.Fprintln(env.stderr, "It works once and replaces any earlier link. Using it signs the account out everywhere else.")
+	if noAdmin {
+		fmt.Fprintln(env.stderr, "No account holds the admin role: this account becomes admin when the link is used.")
+	}
+	fmt.Fprintln(env.stderr, "Keep the link to yourself – whoever opens it gets into the account.")
+	fmt.Fprintln(env.stdout, link)
+	return 0
+}
+
+func printAccounts(w io.Writer, accounts []auth.AccountInfo) {
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "  ID\tNAME\tCREATED\tPASSKEYS\tTOTP")
+	for _, a := range accounts {
+		totp := "no"
+		if a.TOTP {
+			totp = "yes"
+		}
+		fmt.Fprintf(tw, "  %s\t%s\t%s\t%d\t%s\n", a.ID, a.DisplayName, a.CreatedAt.UTC().Format(time.RFC3339), a.Passkeys, totp)
+	}
+	_ = tw.Flush()
+}
