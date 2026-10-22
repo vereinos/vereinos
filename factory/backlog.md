@@ -23,7 +23,7 @@ Offene Feature-Ideen, oben = als Nächstes. `/factory next` nimmt die erste Zeil
 - [ ] Kern: Anmeldung über externe Anbieter (OIDC: Google, Microsoft, Apple) – optional, standardmäßig aus, Admin schaltet je Verein frei; ersetzt den eigenen zweiten Faktor nicht (#38)
 - [ ] **Pflicht vor Einsatz mit Internetzugang:** Kern: vertrauenswürdige Reverse-Proxys (`trusted_proxies`, X-Forwarded-For nur von dort) für Rate-Limit und Protokoll – sonst teilen sich alle Clients hinter dem Proxy ein Limit
 - [ ] Kern: fehlgeschlagene Anmeldungen im Prüfprotokoll je Grund und Minute zusammenfassen (Zähler), damit anonyme Anfragen das Protokoll nicht fluten
-- [ ] Kern: Abmelden und Sitzungsverwaltung vom Anmelde-Rate-Limit ausnehmen; `access.DenyAll` und veralteten Paketkommentar in `core/internal/access/access.go` aufräumen
+- [ ] Kern: Abmelden und Sitzungsverwaltung vom Anmelde-Rate-Limit ausnehmen; `access.DenyAll` und veralteten Paketkommentar in `core/internal/access/access.go` aufräumen; `Cache-Control: no-store` für index.html der Oberfläche (kein bfcache nach Abmeldung)
 - [ ] **Pflicht vor weiteren Konten:** Kern: Mitglieder-Änderungen ins Prüfprotokoll (Akteur user/<id>, Ziel member/<id>) (#39)
 - [ ] Kern: Rollen nur an existierende Konten vergeben; last_admin zählt nur echte Konten (#40)
 - [ ] Kern: OIDC-Provider für Module (Authorization Code + PKCE), ein Client je installiertem Modul (#6)
@@ -32,7 +32,7 @@ Offene Feature-Ideen, oben = als Nächstes. `/factory next` nimmt die erste Zeil
 - [ ] CLI: `vos members list|add|leave` und `vos roles …` über die Kern-API (#8)
 - [x] Oberfläche: Grundgerüst `web/` (React, Tailwind, shadcn) mit Material-3-Design-Tokens aus der Vereinsfarbe, hell/dunkel, ins Go-Binary eingebettet (job web-grundgeruest-d2b6) (#9)
 - [ ] Oberfläche: Einrichtungsassistent beim ersten Start (Verein, erster Admin, Sprache) mit „Später“/„Jetzt nicht“ (#10)
-- [~] Oberfläche: Mitgliederliste und Mitglied bearbeiten (job web-mitgliederliste-84bd) (#11)
+- [x] Oberfläche: Mitgliederliste und Mitglied bearbeiten (job web-mitgliederliste-84bd) (#11)
 - [ ] i18n: Übersetzungsdateien für Kern und Oberfläche, Quelle de + en, Platzhalter für alle 24 EU-Sprachen + zh, Anbindung an Codeberg Translate (#12)
 
 ## Kern 2 – Module und Betrieb
