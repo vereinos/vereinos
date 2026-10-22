@@ -114,8 +114,15 @@ func (r response) str(key string) string {
 	return s
 }
 
-// request sends a request with the env's origin and JSON content type.
+// request sends a request to the sign-in API with the env's origin and
+// JSON content type.
 func (e *env) request(method, path string, body any, mods ...func(*http.Request)) response {
+	e.t.Helper()
+	return e.send(e.h, method, Prefix+path, body, mods...)
+}
+
+// send sends a request to h like request does; path is the full path.
+func (e *env) send(h http.Handler, method, path string, body any, mods ...func(*http.Request)) response {
 	e.t.Helper()
 	var rd *bytes.Reader
 	switch b := body.(type) {
@@ -130,7 +137,7 @@ func (e *env) request(method, path string, body any, mods ...func(*http.Request)
 		}
 		rd = bytes.NewReader(data)
 	}
-	req := httptest.NewRequest(method, Prefix+path, rd)
+	req := httptest.NewRequest(method, path, rd)
 	req.RemoteAddr = fmt.Sprintf("192.0.2.%d:40000", e.addrs.Add(1)%250+1)
 	req.Header.Set("Origin", e.origin)
 	if method == http.MethodPost || method == http.MethodPatch {
@@ -140,7 +147,7 @@ func (e *env) request(method, path string, body any, mods ...func(*http.Request)
 		m(req)
 	}
 	rec := httptest.NewRecorder()
-	e.h.ServeHTTP(rec, req)
+	h.ServeHTTP(rec, req)
 	res := response{ResponseRecorder: rec}
 	_ = json.Unmarshal(rec.Body.Bytes(), &res.body)
 	return res

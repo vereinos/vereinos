@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"testing"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
@@ -102,7 +103,7 @@ func (b *browser) ceremony(kind string, begin any) reply {
 		b.t.Fatal(err)
 	}
 	var cred []byte
-	if kind == "setup" {
+	if kind == "setup" || kind == "invite" {
 		cred, err = b.key.Create(opts)
 	} else {
 		cred, err = b.key.Get(opts)
@@ -294,4 +295,65 @@ func TestSetupWithoutAdminRoleLeavesNoAccount(t *testing.T) {
 		t.Fatalf("HasRight(account, roles.write) = %v, %v; want true", ok, err)
 	}
 	b.want(b.do("GET", members.Prefix, nil), http.StatusOK)
+}
+
+// An invitation through the real handler (issue #41): the admin invites a
+// member, a second browser accepts and is signed in, linked to the member,
+// but holds no role, so the member, role and account APIs answer 403.
+func TestInvitedAccountHasNoRole(t *testing.T) {
+	ctx := context.Background()
+	c, h, code := newWiredCore(t, storetest.New(t))
+	admin := newBrowser(t, h)
+	adminID := admin.setup(code)
+	memberID := admin.want(admin.do("POST", members.Prefix, map[string]string{"given_name": "Klaus", "family_name": "Kasse", "joined_on": "2020-01-01"}), http.StatusCreated).str("id")
+
+	r := admin.want(admin.do("POST", auth.AccountsPrefix+"/invites", map[string]string{"member_id": memberID}), http.StatusCreated)
+	prefix := config.Defaults().PublicURL + auth.InvitePath + "#"
+	link := r.str("link")
+	if !strings.HasPrefix(link, prefix) {
+		t.Fatalf("link %q, want prefix %q", link, prefix)
+	}
+	token := strings.TrimPrefix(link, prefix)
+
+	invitee := newBrowser(t, h)
+	r = invitee.want(invitee.ceremony("invite", map[string]string{"token": token, "display_name": "Kassenwart"}), http.StatusOK)
+	if invitee.cookie == nil {
+		t.Fatal("accepting the invitation set no session cookie")
+	}
+	acc, _ := r.body["account"].(map[string]any)
+	id, _ := acc["id"].(string)
+	if id == "" || id == adminID {
+		t.Fatalf("new account = %v", acc)
+	}
+	if got := invitee.want(invitee.do("GET", auth.Prefix+"/status", nil), http.StatusOK); got.body["authenticated"] != true {
+		t.Fatalf("status of the invitee = %v", got.body)
+	}
+	if held, err := c.roles.RolesOf(ctx, id); err != nil || len(held) != 0 {
+		t.Fatalf("RolesOf(new account) = %v, %v; want none", held, err)
+	}
+	for _, req := range []struct{ method, path string }{
+		{"GET", members.Prefix},
+		{"GET", roles.Prefix},
+		{"GET", auth.AccountsPrefix},
+		{"GET", auth.AccountsPrefix + "/invites"},
+	} {
+		if r := invitee.do(req.method, req.path, nil); r.status != http.StatusForbidden || r.str("error") != "forbidden" {
+			t.Errorf("%s %s as invitee: %d %v, want 403 forbidden", req.method, req.path, r.status, r.body)
+		}
+	}
+
+	// The admin sees the new account with its member; the link is used up.
+	list := admin.want(admin.do("GET", auth.AccountsPrefix, nil), http.StatusOK)
+	accounts, _ := list.body["accounts"].([]any)
+	if len(accounts) != 2 || accounts[1].(map[string]any)["member_id"] != memberID {
+		t.Fatalf("accounts = %v", list.body)
+	}
+	if r := newBrowser(t, h).do("POST", auth.Prefix+"/invite/begin", map[string]string{"token": token, "display_name": "X"}); r.status != http.StatusUnauthorized || r.str("error") != "invalid_token" {
+		t.Fatalf("used link: %d %v, want 401 invalid_token", r.status, r.body)
+	}
+
+	// Roles come afterwards through the role API, for an account the admin
+	// can now tell apart by its member.
+	admin.want(admin.do("PUT", roles.Prefix+"/admin/principals/"+id, nil), http.StatusNoContent)
+	invitee.want(invitee.do("GET", members.Prefix, nil), http.StatusOK)
 }

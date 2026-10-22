@@ -76,6 +76,16 @@ func TestNewHandlerDeniesRequestsWithoutSession(t *testing.T) {
 		{"PUT", roles.Prefix + "/admin/rights", `{"rights":[]}`, "application/json"},
 		{"PUT", roles.Prefix + "/admin/principals/someone", "", ""},
 		{"DELETE", roles.Prefix + "/admin/principals/someone", "", ""},
+		{"GET", auth.AccountsPrefix, "", ""},
+		{"HEAD", auth.AccountsPrefix, "", ""},
+		{"GET", auth.AccountsPrefix + "/", "", ""},
+		{"GET", auth.AccountsPrefix + "/invites", "", ""},
+		{"POST", auth.AccountsPrefix + "/invites", `{"member_id":"` + m.ID + `"}`, "application/json"},
+		{"POST", auth.AccountsPrefix + "/invites", `kaputt`, "text/plain"},
+		{"POST", auth.AccountsPrefix + "/invites", `{"member_id":"` + strings.Repeat("x", 20<<10) + `"}`, "application/json"},
+		{"DELETE", auth.AccountsPrefix + "/invites/00000000-0000-4000-8000-000000000000", "", ""},
+		{"DELETE", auth.AccountsPrefix + "/invites/not-an-id", "", ""},
+		{"PUT", auth.AccountsPrefix + "/invites", "", ""},
 	} {
 		req := httptest.NewRequest(r.method, r.path, strings.NewReader(r.body))
 		if r.ctype != "" {
@@ -92,6 +102,10 @@ func TestNewHandlerDeniesRequestsWithoutSession(t *testing.T) {
 	}
 	if got, _ := svc.Get(context.Background(), m.ID); got != m {
 		t.Fatalf("denied requests changed the member: %+v", got)
+	}
+	var invites int
+	if err := c.st.DB().QueryRow(`SELECT COUNT(*) FROM invitations`).Scan(&invites); err != nil || invites != 0 {
+		t.Fatalf("denied requests created %d invitations (%v)", invites, err)
 	}
 
 	rec := httptest.NewRecorder()
@@ -185,8 +199,8 @@ func TestPurgeLoop(t *testing.T) {
 	})
 }
 
-// The daily purge erases expired members and sessions and purges the
-// audit log.
+// The daily purge erases expired members, sessions, recovery tokens and
+// invitations and purges the audit log.
 func TestPurgeJobs(t *testing.T) {
 	ctx := context.Background()
 	st := storetest.New(t)
@@ -212,6 +226,12 @@ func TestPurgeJobs(t *testing.T) {
 		         '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T12:00:00Z')`,
 		`INSERT INTO recovery_tokens (token_hash, account_id, created_at, expires_at)
 		 VALUES (zeroblob(32), '00000000-0000-4000-8000-000000000002', '2026-01-01T00:00:00Z', '2026-01-01T00:30:00Z')`,
+		// An active member keeps its row, so only the purge can remove its
+		// expired invitation (not the cascade of an erased member).
+		`INSERT INTO members (id, given_name, family_name, joined_on, created_at, updated_at)
+		 VALUES ('00000000-0000-4000-8000-000000000004', 'K', 'W', '2020-01-01', '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z')`,
+		`INSERT INTO invitations (id, token_hash, member_id, created_at, expires_at)
+		 VALUES ('00000000-0000-4000-8000-000000000005', zeroblob(32), '00000000-0000-4000-8000-000000000004', '2026-01-01T00:00:00Z', '2026-01-08T00:00:00Z')`,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -225,13 +245,13 @@ func TestPurgeJobs(t *testing.T) {
 			t.Fatalf("%s: %v", j.name, err)
 		}
 	}
-	if want := "members,sessions and recovery tokens,audit log"; strings.Join(names, ",") != want {
+	if want := "members|sessions, recovery tokens and invitations|audit log"; strings.Join(names, "|") != want {
 		t.Fatalf("jobs = %v, want %s", names, want)
 	}
-	for _, table := range []string{"members", "sessions", "recovery_tokens"} {
+	for table, want := range map[string]int{"members": 1, "sessions": 0, "recovery_tokens": 0, "invitations": 0} {
 		var n int
-		if err := db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil || n != 0 {
-			t.Errorf("%s: %d rows left (%v), want 0", table, n, err)
+		if err := db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil || n != want {
+			t.Errorf("%s: %d rows left (%v), want %d", table, n, err, want)
 		}
 	}
 	if recs, err := log.List(ctx, audit.Filter{Action: "audit.purge"}); err != nil || len(recs) != 1 {

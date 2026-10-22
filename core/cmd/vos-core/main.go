@@ -228,8 +228,8 @@ func warnNoAdmin(ctx context.Context, c *core, l *slog.Logger) error {
 	return nil
 }
 
-// newHandler builds the HTTP surface of vos-core. Member and role API ask
-// the roles of the signed-in account.
+// newHandler builds the HTTP surface of vos-core. Member, role and account
+// API ask the roles of the signed-in account.
 func newHandler(c *core) (http.Handler, error) {
 	authz := roles.NewAuthorizer(c.auth, c.roles)
 	membersAPI, err := members.NewHandler(c.members, authz)
@@ -240,10 +240,15 @@ func newHandler(c *core) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	accountsAPI, err := auth.NewAccountsHandler(c.auth, authz)
+	if err != nil {
+		return nil, err
+	}
 	return server.NewHandler(version.Version,
 		server.WithAPI(members.Prefix, membersAPI),
 		server.WithAPI(roles.Prefix, rolesAPI),
 		server.WithAPI(auth.Prefix, auth.NewHandler(c.auth)),
+		server.WithAPI(auth.AccountsPrefix, accountsAPI),
 	), nil
 }
 
@@ -261,12 +266,12 @@ type purgeJob struct {
 }
 
 // purgeJobs lists what the daily purge erases: members past their
-// retention, expired sessions and recovery tokens and audit entries past
-// their retention.
+// retention, expired sessions, recovery tokens and invitations and audit
+// entries past their retention.
 func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log) []purgeJob {
 	return []purgeJob{
 		{"members", func(ctx context.Context) error { _, err := m.PurgeExpired(ctx); return err }},
-		{"sessions and recovery tokens", func(ctx context.Context) error { _, err := a.PurgeExpired(ctx); return err }},
+		{"sessions, recovery tokens and invitations", func(ctx context.Context) error { _, err := a.PurgeExpired(ctx); return err }},
 		{"audit log", func(ctx context.Context) error { _, err := l.Purge(ctx); return err }},
 	}
 }

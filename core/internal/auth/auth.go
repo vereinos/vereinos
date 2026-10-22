@@ -3,10 +3,12 @@
 // setup code that creates the first account. An account may hold several
 // passkeys and an authenticator app (TOTP); sensitive changes need a fresh
 // confirmation with one of them, and `vos-core recover` issues a link for
-// a new passkey to whoever has local access to the server.
+// a new passkey to whoever has local access to the server. Further
+// accounts come from invitations (see invite.go): a one-time link for a
+// member, created by the administration.
 //
 // Secrets never reach a log or the database in plain form: the database
-// holds only SHA-256 of session and recovery tokens, TOTP secrets
+// holds only SHA-256 of session, recovery and invitation tokens, TOTP secrets
 // encrypted with a key derived from core.key, the setup code lives as a
 // hash in memory and WebAuthn challenges only in the in-memory ceremony
 // store. The single exception is the setup code line at startup, which is
@@ -142,9 +144,9 @@ var (
 	ErrTOTPReplay = errors.New("auth: totp code used already")
 	// ErrTOTPLocked means too many wrong codes (HTTP 429).
 	ErrTOTPLocked = errors.New("auth: totp locked after too many wrong codes")
-	// ErrInvalidToken means the recovery token is unknown, expired or used
-	// (HTTP 401).
-	ErrInvalidToken = errors.New("auth: invalid recovery token")
+	// ErrInvalidToken means the recovery or invitation token is unknown,
+	// expired, used or revoked (HTTP 401).
+	ErrInvalidToken = errors.New("auth: invalid or expired token")
 )
 
 // ValidationError lists invalid input fields with a code each, never the
@@ -182,6 +184,9 @@ type Account struct {
 	ID          string
 	DisplayName string
 	CreatedAt   time.Time
+	// MemberID is the member the account belongs to, "" for none (the
+	// first account and accounts from before invitations).
+	MemberID string
 }
 
 // Session is a server-side session.
@@ -377,26 +382,39 @@ func unsafeMethod(m string) bool {
 
 // Account returns the account with id.
 func (s *Service) Account(ctx context.Context, id string) (Account, error) {
-	var a Account
-	var created string
-	err := s.db.QueryRowContext(ctx, `SELECT id, display_name, created_at FROM accounts WHERE id = ?`, id).Scan(&a.ID, &a.DisplayName, &created)
+	a, err := scanAccount(s.db.QueryRowContext(ctx, selectAccount+` WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Account{}, ErrNotFound
 	}
 	if err != nil {
 		return Account{}, fmt.Errorf("auth: account: %w", err)
 	}
+	return a, nil
+}
+
+const selectAccount = `SELECT id, display_name, created_at, member_id FROM accounts`
+
+func scanAccount(sc scanner) (Account, error) {
+	var a Account
+	var created string
+	var member sql.NullString
+	if err := sc.Scan(&a.ID, &a.DisplayName, &created, &member); err != nil {
+		return Account{}, err
+	}
+	a.MemberID = member.String
+	var err error
 	if a.CreatedAt, err = time.Parse(time.RFC3339, created); err != nil {
-		return Account{}, fmt.Errorf("auth: account %s: created_at: %w", id, err)
+		return Account{}, fmt.Errorf("account %s: created_at: %w", a.ID, err)
 	}
 	return a, nil
 }
 
-// PurgeExpired deletes sessions past their idle or absolute timeout and
-// expired recovery tokens and returns how many rows in all.
+// PurgeExpired deletes sessions past their idle or absolute timeout,
+// expired recovery tokens and expired invitations and returns how many
+// rows in all.
 func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 	now := s.now()
-	var sessions, tokens int64
+	var sessions, tokens, invites int64
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?`,
 			formatTime(now), formatTime(now.Add(-IdleTimeout)))
@@ -410,14 +428,22 @@ func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 		if err != nil {
 			return err
 		}
-		tokens, err = res.RowsAffected()
+		if tokens, err = res.RowsAffected(); err != nil {
+			return err
+		}
+		res, err = tx.ExecContext(ctx, `DELETE FROM invitations WHERE expires_at <= ?`, formatTime(now))
+		if err != nil {
+			return err
+		}
+		invites, err = res.RowsAffected()
 		return err
 	})
 	if err != nil {
 		return 0, fmt.Errorf("auth: purge sessions: %w", err)
 	}
-	slog.InfoContext(ctx, "auth: expired sessions and recovery tokens purged", "sessions", sessions, "recovery_tokens", tokens)
-	return int(sessions + tokens), nil
+	slog.InfoContext(ctx, "auth: expired sessions, recovery tokens and invitations purged",
+		"sessions", sessions, "recovery_tokens", tokens, "invitations", invites)
+	return int(sessions + tokens + invites), nil
 }
 
 // ListSessions returns the valid sessions of an account, newest first.

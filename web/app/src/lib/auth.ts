@@ -256,6 +256,24 @@ export async function recover(token: string, name: string, signal?: AbortSignal)
   return toAccount(res.account);
 }
 
+/**
+ * Accepts an invitation: creates an account with a passkey for the member
+ * the link belongs to and signs in.
+ */
+export async function acceptInvite(token: string, displayName: string, signal?: AbortSignal): Promise<Account | undefined> {
+  const begin = await call<Begin<PublicKeyCredentialCreationOptionsJSON>>('POST', '/invite/begin', {
+    token,
+    display_name: displayName,
+  });
+  const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(begin.options);
+  const cred = await navigator.credentials.create({ publicKey, signal });
+  const res = await call<{ account: unknown }>('POST', '/invite/finish', {
+    ceremony: begin.ceremony,
+    credential: credentialJSON(cred),
+  });
+  return toAccount(res.account);
+}
+
 /** Whether e asks for a fresh confirmation before the action. */
 export function needsReauth(e: unknown): boolean {
   return e instanceof ApiError && e.status === 403 && e.code === 'reauth_required';

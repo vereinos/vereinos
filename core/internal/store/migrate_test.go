@@ -492,3 +492,77 @@ func TestMigration0007RoleAccounts(t *testing.T) {
 		})
 	}
 }
+
+// Migration 0008 (issue #41) on a core that ran 0007 with an account:
+// existing accounts belong to no member, a member has at most one account,
+// and erasing a member unlinks its account and deletes its invitation.
+func TestMigration0008Invitations(t *testing.T) {
+	const (
+		first  = "00000000-0000-4000-8000-000000000001"
+		second = "00000000-0000-4000-8000-000000000002"
+		third  = "00000000-0000-4000-8000-000000000003"
+		member = "00000000-0000-4000-8000-0000000000a1"
+		other  = "00000000-0000-4000-8000-0000000000a2"
+		now    = `'2026-10-22T09:30:00Z'`
+	)
+	ctx := context.Background()
+	db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+	if err := migrate(ctx, db, migrationsBefore(t, "0008")); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := schemaVersion(ctx, db); v != 7 {
+		t.Fatalf("version = %d, want 7", v)
+	}
+	if _, err := db.Exec(`INSERT INTO accounts (id, display_name, created_at) VALUES ('` + first + `', 'Erika', ` + now + `)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+		t.Fatalf("migrate from 0007 with an account: %v", err)
+	}
+	var linked sql.NullString
+	if err := db.QueryRow(`SELECT member_id FROM accounts WHERE id = '` + first + `'`).Scan(&linked); err != nil || linked.Valid {
+		t.Fatalf("member_id of an existing account = %v (%v), want NULL", linked, err)
+	}
+
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO members (id, given_name, family_name, joined_on, created_at, updated_at) VALUES
+		('` + member + `', 'E', 'M', '2020-01-01', ` + now + `, ` + now + `),
+		('` + other + `', 'F', 'N', '2020-01-01', ` + now + `, ` + now + `)`)
+	exec(`INSERT INTO accounts (id, display_name, created_at, member_id) VALUES ('` + second + `', 'Kasse', ` + now + `, '` + member + `')`)
+	exec(`INSERT INTO invitations (id, token_hash, member_id, created_at, expires_at) VALUES ('` + third + `', zeroblob(32), '` + member + `', ` + now + `, ` + now + `)`)
+
+	for _, q := range []string{
+		// A second account for the same member.
+		`INSERT INTO accounts (id, display_name, created_at, member_id) VALUES ('` + third + `', 'X', ` + now + `, '` + member + `')`,
+		`UPDATE accounts SET member_id = '` + member + `' WHERE id = '` + first + `'`,
+		// An account or invitation for a member that does not exist.
+		`INSERT INTO accounts (id, display_name, created_at, member_id) VALUES ('` + third + `', 'X', ` + now + `, 'nobody')`,
+		`INSERT INTO invitations (id, token_hash, member_id, created_at, expires_at) VALUES ('00000000-0000-4000-8000-000000000004', randomblob(32), 'nobody', ` + now + `, ` + now + `)`,
+		// A second invitation for the same member, a reused token, bad shapes.
+		`INSERT INTO invitations (id, token_hash, member_id, created_at, expires_at) VALUES ('00000000-0000-4000-8000-000000000004', randomblob(32), '` + member + `', ` + now + `, ` + now + `)`,
+		`INSERT INTO invitations (id, token_hash, member_id, created_at, expires_at) VALUES ('00000000-0000-4000-8000-000000000004', zeroblob(32), '` + other + `', ` + now + `, ` + now + `)`,
+		`INSERT INTO invitations (id, token_hash, member_id, created_at, expires_at) VALUES ('00000000-0000-4000-8000-000000000004', x'01', '` + other + `', ` + now + `, ` + now + `)`,
+		`INSERT INTO invitations (id, token_hash, member_id, created_at, expires_at) VALUES ('short', randomblob(32), '` + other + `', ` + now + `, ` + now + `)`,
+	} {
+		if _, err := db.Exec(q); err == nil {
+			t.Errorf("not refused: %s", q)
+		}
+	}
+
+	exec(`DELETE FROM members WHERE id = '` + member + `'`)
+	if err := db.QueryRow(`SELECT member_id FROM accounts WHERE id = '` + second + `'`).Scan(&linked); err != nil || linked.Valid {
+		t.Fatalf("member_id after erasing the member = %v (%v), want NULL", linked, err)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM invitations`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("invitations after erasing the member = %d (%v), want 0", n, err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM accounts`).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("accounts after erasing the member = %d (%v), want 2", n, err)
+	}
+}

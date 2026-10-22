@@ -264,3 +264,32 @@ func (h *handler) recoverFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	h.signedIn(w, res)
 }
+
+func (h *handler) inviteBegin(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Token       string `json:"token"`
+		DisplayName string `json:"display_name"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	b, err := h.s.InviteBegin(r.Context(), in.Token, in.DisplayName)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, b)
+}
+
+func (h *handler) inviteFinish(w http.ResponseWriter, r *http.Request) {
+	var in finishJSON
+	if !decode(w, r, &in) {
+		return
+	}
+	res, err := h.s.InviteFinish(r.Context(), in.Ceremony, in.Credential)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.signedIn(w, res)
+}

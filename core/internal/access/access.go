@@ -18,11 +18,16 @@ const (
 	MembersWrite Right = "core.members.write"
 	RolesRead    Right = "core.roles.read"
 	RolesWrite   Right = "core.roles.write"
+	// AccountsRead lists accounts and open invitations.
+	AccountsRead Right = "core.accounts.read"
+	// AccountsInvite creates and revokes invitations, so it decides which
+	// member an account belongs to. It grants no role.
+	AccountsInvite Right = "core.accounts.invite"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite}
 }
 
 // Principal is who made the request. The audit log will need it for "who".

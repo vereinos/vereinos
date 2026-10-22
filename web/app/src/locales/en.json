@@ -9,6 +9,7 @@
     "label": "Main navigation",
     "start": "Home",
     "members": "Members",
+    "accounts": "Accounts",
     "settings": "Settings"
   },
   "settings": {
@@ -115,6 +116,10 @@
       "loadError": "The passkeys could not be loaded.",
       "checking": "Checking …",
       "recovered": "Your access is restored and all other sign-ins have ended. Check the list: remove every passkey you lost or do not recognise.",
+      "invited": {
+        "title": "Welcome to VereinOS",
+        "text": "Your account is ready. As a backup, add a second passkey, for example on another device, or set up an authenticator app. Then you can still get in if you lose this device."
+      },
       "passkeys": {
         "title": "Passkeys",
         "intro": "You sign in with a passkey. A second passkey, for example on another device, helps if one gets lost.",
@@ -193,6 +198,16 @@
       "submit": "Create new passkey",
       "invalid": "This link is not valid (any more). It works for 30 minutes and only once. This command on the server creates a new link:",
       "invalidHint": "Run it as the user VereinOS runs as, e.g. with “sudo -u <service user>” in front."
+    },
+    "invite": {
+      "title": "Accept invitation",
+      "intro": "You have been invited to help run VereinOS. Choose a display name and create a passkey. Afterwards you are signed in; the administration decides which rights you get.",
+      "nameHint": "This is how VereinOS greets you. A nickname or pseudonym is fine (at most 64 characters).",
+      "submit": "Accept with passkey",
+      "invalid": "This invitation link is not valid (any more). It is valid for 7 days, works only once and can be revoked.",
+      "invalidHint": "Please ask the person who invited you for a new link.",
+      "signedIn": "You are signed in as {{name}}. An invitation is for a new account: sign out first, then you can accept it here.",
+      "signOut": "Sign out first"
     }
   },
   "members": {
@@ -281,6 +296,60 @@
       "title": "Member not found",
       "text": "This member does not exist or no longer exists, for example because the retention period has ended.",
       "back": "To the member list"
+    }
+  },
+  "accounts": {
+    "list": {
+      "title": "Accounts",
+      "intro": "Who can sign in to VereinOS, and which invitations are still open.",
+      "loading": "Loading accounts …",
+      "error": "The accounts could not be loaded. Please check the connection and try again.",
+      "forbidden": "You are not allowed to see accounts. Please ask the person who runs VereinOS in your club.",
+      "accountsTitle": "Accounts",
+      "invitesTitle": "Open invitations",
+      "noMember": "Not linked to a member",
+      "memberOf": "Member:",
+      "memberHidden": "Linked to a member",
+      "invitedMember": "Invited member",
+      "created": "Created on {{date}}",
+      "validUntil": "Link valid until {{date}}",
+      "noInvites": "No open invitations.",
+      "inviteHint": "You can invite someone on a member's page under “Access to the administration”.",
+      "revokeLabel": "Revoke invitation for {{name}}"
+    },
+    "access": {
+      "title": "Access to the administration",
+      "loading": "Loading access …",
+      "error": "The access could not be loaded.",
+      "none": "No access to the administration.",
+      "intro": "With an invitation, the member gets an account of their own with a passkey, without any rights at first. You assign roles afterwards.",
+      "invite": "Invite",
+      "leftHint": "Members who have left cannot be invited.",
+      "invited": "Invited. The link is valid until {{date}}.",
+      "newLink": "Create new link",
+      "revoke": "Revoke",
+      "hasAccount": "Has an account: {{name}}"
+    },
+    "inviteDialog": {
+      "title": "Invitation link",
+      "intro": "With this link, the member creates their account. It is valid for 7 days and works only once.",
+      "once": "The link is shown only now. Give it only to the person themselves.",
+      "linkLabel": "Link",
+      "copy": "Copy link",
+      "copied": "Link copied.",
+      "copyFailed": "Copying did not work. Please select the link and copy it yourself.",
+      "qrLabel": "QR code with the invitation link",
+      "expires": "Valid until {{date}}.",
+      "done": "Done"
+    },
+    "notice": {
+      "revoked": "Invitation revoked. The link no longer works."
+    },
+    "error": {
+      "forbidden": "You are not allowed to do that.",
+      "memberLeft": "The member has left and cannot be invited.",
+      "hasAccount": "The member already has an account.",
+      "gone": "That no longer exists. The page is now up to date."
     }
   }
 }
