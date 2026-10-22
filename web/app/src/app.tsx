@@ -1,15 +1,25 @@
 import { Route, Routes } from 'react-router';
 import { AppShell } from '@/components/app-shell';
+import { AuthGate, SETUP_PATH, SIGN_IN_PATH } from '@/components/auth-gate';
+import { AuthProvider } from '@/lib/auth-context';
 import { HomePage } from '@/pages/home';
 import { NotFoundPage } from '@/pages/not-found';
+import { SetupPage } from '@/pages/setup';
+import { SignInPage } from '@/pages/sign-in';
 
 export function App() {
   return (
-    <Routes>
-      <Route element={<AppShell />}>
-        <Route index element={<HomePage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-    </Routes>
+    <AuthProvider>
+      <Routes>
+        <Route element={<AuthGate />}>
+          <Route path={SETUP_PATH} element={<SetupPage />} />
+          <Route path={SIGN_IN_PATH} element={<SignInPage />} />
+          <Route element={<AppShell />}>
+            <Route index element={<HomePage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
+        </Route>
+      </Routes>
+    </AuthProvider>
   );
 }

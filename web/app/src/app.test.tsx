@@ -1,11 +1,11 @@
 import { act } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { STORAGE_KEY } from '@/lib/settings';
 import { setSystemDark } from '@/test/media';
-import { click, flush, healthResponse, renderApp } from '@/test/render';
+import { click, flush, renderApp, stubApi } from '@/test/render';
 
 function stubHealth() {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(healthResponse({ status: 'ok', version: 'v' })));
+  stubApi();
 }
 
 function radio(container: HTMLElement, name: string, value: string) {
@@ -30,7 +30,9 @@ describe('app shell', () => {
   });
 
   it('shows "not found" for unknown routes, with no nav item current', async () => {
+    stubHealth();
     const { container, text } = await renderApp({ path: '/mitglieder/42' });
+    await flush();
     expect(text()).toContain('Seite nicht gefunden');
     expect(container.querySelector('nav [aria-current="page"]')).toBeNull();
     expect(container.querySelector('main a[href="/"]')?.textContent).toBe('Zur Startseite');
@@ -41,6 +43,7 @@ describe('settings menu', () => {
   it('opens, closes with Escape and returns focus', async () => {
     stubHealth();
     const { container } = await renderApp();
+    await flush();
     const trigger = container.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
     const panel = container.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(panel.hidden).toBe(true);
@@ -60,6 +63,7 @@ describe('settings menu', () => {
   it('switches to dark at once and remembers it', async () => {
     stubHealth();
     const { container } = await renderApp();
+    await flush();
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     const lightSurface = document.documentElement.style.getPropertyValue('--md-sys-color-surface');
 

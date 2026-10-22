@@ -1,15 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
-import { click, flush, healthResponse, renderApp } from '@/test/render';
+import { calls, click, flush, healthResponse, renderApp, stubApi } from '@/test/render';
 
 describe('home page', () => {
   it('shows a loading state, then the core version', async () => {
     let respond: (r: Response) => void = () => {};
-    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => (respond = resolve)));
-    vi.stubGlobal('fetch', fetchMock);
+    const fetchMock = stubApi({
+      routes: { 'GET /vos/health': () => new Promise<Response>((resolve) => (respond = resolve)) },
+    });
 
     const app = await renderApp();
+    await flush();
     expect(app.text()).toContain('Zustand wird geladen');
-    expect(fetchMock).toHaveBeenCalledWith('/vos/health', expect.anything());
+    expect(calls(fetchMock)).toContain('GET /vos/health');
 
     respond(healthResponse({ status: 'ok', version: '2026.10.1' }));
     await flush();
@@ -22,11 +24,11 @@ describe('home page', () => {
     ['unexpected body', () => Promise.resolve(healthResponse({ status: 'down' }))],
     ['no json', () => Promise.resolve(new Response('<html>', { status: 200 }))],
   ])('shows an error on %s and can retry', async (_, first) => {
-    const fetchMock = vi
+    const health = vi
       .fn<() => Promise<Response>>()
       .mockImplementationOnce(first)
       .mockResolvedValue(healthResponse({ status: 'ok', version: 'v2' }));
-    vi.stubGlobal('fetch', fetchMock);
+    stubApi({ routes: { 'GET /vos/health': health } });
 
     const app = await renderApp();
     await flush();
@@ -38,6 +40,6 @@ describe('home page', () => {
     await click(retry ?? null);
     await flush();
     expect(app.text()).toContain('Version v2');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(health).toHaveBeenCalledTimes(2);
   });
 });
