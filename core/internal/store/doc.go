@@ -1,0 +1,17 @@
+// Package store is the core's own SQLite database (members, roles, audit
+// log, ...). Module data lives elsewhere; modules never reach this file.
+//
+// Open applies the migrations embedded from migrations/NNNN_name.sql, one
+// transaction each, forward only. A new feature adds the next numbered file
+// and never edits an applied one (Open fails with ErrMigrationChanged).
+//
+// Conventions for migrations:
+//   - Additive only: add tables, columns and indexes; no DROP or RENAME of
+//     anything a released binary uses. There are no down migrations; going
+//     back means restoring the backup.
+//   - Every table is STRICT.
+//   - Times are TEXT in UTC, RFC 3339 (time.RFC3339 or time.RFC3339Nano).
+//   - No foreign keys or queries to module data; modules have their own
+//     databases.
+//   - One migration may hold several statements; they run together.
+package store
