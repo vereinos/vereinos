@@ -63,7 +63,7 @@ func (s *Service) SetupBegin(ctx context.Context, code, displayName string) (Beg
 		slog.WarnContext(ctx, "auth: setup code locked after too many wrong attempts; restart vos-core for a new code")
 	}
 	if !ok {
-		return Begin{}, ErrInvalidCode
+		return Begin{}, s.unusableCode(ctx)
 	}
 	u := &user{id: newID(), name: name}
 	creation, session, err := s.wa.BeginRegistration(u,
@@ -92,7 +92,7 @@ func (s *Service) SetupFinish(ctx context.Context, ceremonyID string, credential
 		return SignIn{}, ErrCeremony
 	}
 	if !s.boot.usable(s.now()) {
-		return SignIn{}, ErrInvalidCode
+		return SignIn{}, s.unusableCode(ctx)
 	}
 	parsed, err := protocol.ParseCredentialCreationResponseBytes(credential)
 	if err != nil {
@@ -160,6 +160,21 @@ func (s *Service) SetupFinish(ctx context.Context, ceremonyID string, credential
 		return SignIn{}, fmt.Errorf("auth: setup: session: %w", err)
 	}
 	return in, nil
+}
+
+// unusableCode is the error for a setup code that is wrong or no longer
+// usable. A parallel setup may have finished since the first hasAccount
+// check: it consumes the code only after its account is committed and its
+// hook succeeded, so an account now means ErrSetupDone.
+func (s *Service) unusableCode(ctx context.Context) error {
+	exists, err := s.hasAccount(ctx)
+	switch {
+	case err != nil:
+		return err
+	case exists:
+		return ErrSetupDone
+	}
+	return ErrInvalidCode
 }
 
 // revertSetup deletes an account (passkey and sessions follow by cascade)

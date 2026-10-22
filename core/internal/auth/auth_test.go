@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -266,6 +267,74 @@ func TestSetupConcurrentFinishCreatesOneAccount(t *testing.T) {
 		if e.count("accounts") != 1 || e.count("passkeys") != 1 {
 			t.Fatalf("accounts/passkeys = %d/%d, want 1/1", e.count("accounts"), e.count("passkeys"))
 		}
+	}
+}
+
+// A setup that loses the race against a parallel one learns that setup is
+// done (409), not that its code is wrong (401). The parallel setup is
+// simulated at the first clock reading after the initial account check.
+func TestSetupLostRaceReportsDone(t *testing.T) {
+	tests := []struct {
+		name    string
+		account bool // whether the parallel setup created an account
+		call    func(e *env) error
+		want    error
+	}{
+		{"begin", true, func(e *env) error {
+			_, err := e.svc.SetupBegin(context.Background(), e.code, "Max")
+			return err
+		}, ErrSetupDone},
+		{"begin with a wrong code", true, func(e *env) error {
+			_, err := e.svc.SetupBegin(context.Background(), "AAAAA-AAAAA-AAAAA-AAAAA", "Max")
+			return err
+		}, ErrSetupDone},
+		{"finish", true, nil, ErrSetupDone},
+		{"begin, code gone without account", false, func(e *env) error {
+			_, err := e.svc.SetupBegin(context.Background(), e.code, "Max")
+			return err
+		}, ErrInvalidCode},
+		{"finish, code gone without account", false, nil, ErrInvalidCode},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var race atomic.Pointer[func()]
+			e := newEnv(t, func(o *Options) {
+				now := o.Now
+				o.Now = func() time.Time {
+					if f := race.Swap(nil); f != nil {
+						(*f)()
+					}
+					return now()
+				}
+			})
+			call := tt.call
+			if call == nil {
+				b := e.setupBegin("Max")
+				cred, err := e.auth.Create(options(t, b))
+				if err != nil {
+					t.Fatal(err)
+				}
+				call = func(e *env) error {
+					_, err := e.svc.SetupFinish(context.Background(), b.str("ceremony"), cred)
+					return err
+				}
+			}
+			won := func() {
+				if tt.account {
+					if _, err := e.st.DB().Exec(`INSERT INTO accounts (id, display_name, created_at) VALUES ('33333333-3333-4333-8333-333333333333', 'Erika', '2026-10-22T09:00:00Z')`); err != nil {
+						t.Error(err)
+					}
+				}
+				e.svc.boot.consume()
+			}
+			race.Store(&won)
+			if err := call(e); !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if race.Load() != nil {
+				t.Fatal("the parallel setup was not simulated")
+			}
+		})
 	}
 }
 
@@ -799,6 +868,66 @@ func TestRateLimitThroughHandler(t *testing.T) {
 	wantStatus(t, e.request("GET", "/status", nil, func(r *http.Request) { r.RemoteAddr = "198.51.100.7:5000" }), http.StatusOK, "")
 	e.clock.advance(6 * time.Second)
 	wantStatus(t, post("198.51.100.7:5000"), http.StatusOK, "")
+}
+
+// exhaust uses up the sign-in attempts of addr with POST /login/begin.
+func (e *env) exhaust(addr string) {
+	e.t.Helper()
+	for i := 0; ; i++ {
+		r := e.request("POST", "/login/begin", nil, func(r *http.Request) { r.RemoteAddr = addr })
+		if r.Code == http.StatusTooManyRequests {
+			return
+		}
+		if i > hostBurst {
+			e.t.Fatalf("POST %d from %s: status %d, want 429 by now", i+1, addr, r.Code)
+		}
+	}
+}
+
+func TestSignOutNotRateLimited(t *testing.T) {
+	e := newEnv(t)
+	c1, _ := e.setup()
+	c2 := e.login()
+	c3 := e.login()
+	r := e.request("GET", "/sessions", nil, withCookie(c3))
+	wantStatus(t, r, http.StatusOK, "")
+	var id3 string
+	for _, s := range r.body["sessions"].([]any) {
+		if s := s.(map[string]any); s["current"] == true {
+			id3 = s["id"].(string)
+		}
+	}
+
+	e.h.(*handler).limiter = newRateLimiter(e.clock.now)
+	const addr = "198.51.100.7:5000"
+	from := func(c *http.Cookie) []func(*http.Request) {
+		return []func(*http.Request){withCookie(c), func(r *http.Request) { r.RemoteAddr = addr }}
+	}
+	e.exhaust(addr)
+
+	wantStatus(t, e.request("DELETE", "/sessions/"+id3, nil, from(c2)...), http.StatusOK, "")
+	wantStatus(t, e.request("POST", "/logout", nil, from(c1)...), http.StatusOK, "")
+	wantStatus(t, e.request("POST", "/logout-all", nil, from(c2)...), http.StatusOK, "")
+	if n := e.count("sessions"); n != 0 {
+		t.Fatalf("sessions = %d after signing out, want 0", n)
+	}
+	wantStatus(t, e.request("POST", "/login/begin", nil, from(nil)...), http.StatusTooManyRequests, "too_many_requests")
+	// Only the exact paths are exempt.
+	wantStatus(t, e.request("POST", "//logout", nil, from(c1)...), http.StatusTooManyRequests, "too_many_requests")
+	// Origin and content type are still checked.
+	wantStatus(t, e.request("POST", "/logout", "{}", append(from(c1), func(r *http.Request) { r.Header.Set("Origin", "https://evil.example") })...), http.StatusForbidden, "forbidden_origin")
+	wantStatus(t, e.request("POST", "/logout-all", "a=b", append(from(c1), func(r *http.Request) { r.Header.Set("Content-Type", "application/x-www-form-urlencoded") })...), http.StatusUnsupportedMediaType, "unsupported_media_type")
+}
+
+func TestSignOutTakesNoToken(t *testing.T) {
+	e := newEnv(t)
+	e.h.(*handler).limiter = newRateLimiter(e.clock.now)
+	at := func(r *http.Request) { r.RemoteAddr = "198.51.100.9:5000" }
+	for range 3 * globalBurst {
+		wantStatus(t, e.request("POST", "/logout", nil, at), http.StatusUnauthorized, "unauthenticated")
+		wantStatus(t, e.request("POST", "/logout-all", nil, at), http.StatusUnauthorized, "unauthenticated")
+	}
+	wantStatus(t, e.request("POST", "/login/begin", nil, at), http.StatusOK, "")
 }
 
 func TestStatusEndpoint(t *testing.T) {

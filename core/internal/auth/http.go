@@ -28,8 +28,9 @@ type handler struct {
 }
 
 // NewHandler serves the sign-in API under Prefix. Before routing it
-// rate-limits POST requests, rejects unsafe methods from a foreign origin
-// (403) and POST and PATCH requests without a JSON content type (415).
+// rate-limits POST requests except signing out (see unlimited), rejects
+// unsafe methods from a foreign origin (403) and POST and PATCH requests
+// without a JSON content type (415).
 func NewHandler(s *Service) http.Handler {
 	h := &handler{s: s, limiter: newRateLimiter(s.now), mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET "+Prefix+"/status", h.status)
@@ -61,9 +62,19 @@ func NewHandler(s *Service) http.Handler {
 	return h
 }
 
+// unlimited lists the exact POST paths that skip the rate limit and take
+// no token. Signing out only ends sessions, does nothing without a valid
+// one and costs no more than the unlimited GET /status, so it must stay
+// possible after the client has used up its sign-in attempts. Exact paths
+// only: an uncleaned path such as "//logout" stays limited.
+var unlimited = map[string]bool{
+	Prefix + "/logout":     true,
+	Prefix + "/logout-all": true,
+}
+
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if r.Method == http.MethodPost {
+	if r.Method == http.MethodPost && !unlimited[r.URL.Path] {
 		if ok, wait := h.limiter.allow(r.RemoteAddr); !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
 			writeError(w, http.StatusTooManyRequests, "too_many_requests", nil)
