@@ -7,7 +7,7 @@ Offene Feature-Ideen, oben = als Nächstes. `/factory next` nimmt die erste Zeil
 
 Kern 1 steht bis TOTP (#36). Reihenfolge, mit dem Maintainer abgestimmt:
 
-1. **Etappe 1 – Kern 1 abschließen:** #39, #40 und der Sammeljob sind gemergt (Migration 0007). #41 „weitere Konten einladen“ (Migration 0008) und #42 „Konten sperren/löschen“ (Migration 0009, mit gemerkten Rollen beim Sperren) sind gemergt. Oberfläche zum Sperren/Entsperren/Löschen und reauth für alle Rollen-Schreibaufrufe sind gemergt. Am 2026-10-23 dazu gemergt: vertrauenswürdige Reverse-Proxys, Regel für das letzte Admin-Konto (Variante A, Migration 0010) und CLI `vos login|members|roles` (#8). Als Nächstes: fehlgeschlagene Anmeldungen im Prüfprotokoll zusammenfassen (nutzt `clientaddr`), Prüfprotokoll fälschungssicher, danach OIDC für Module (#6). #37 kommt mit #38, weil heute jede Anmeldung einen Passkey braucht.
+1. **Etappe 1 – Kern 1 abschließen:** #39, #40 und der Sammeljob sind gemergt (Migration 0007). #41 „weitere Konten einladen“ (Migration 0008) und #42 „Konten sperren/löschen“ (Migration 0009, mit gemerkten Rollen beim Sperren) sind gemergt. Oberfläche zum Sperren/Entsperren/Löschen und reauth für alle Rollen-Schreibaufrufe sind gemergt. Am 2026-10-23 dazu gemergt: vertrauenswürdige Reverse-Proxys, Regel für das letzte Admin-Konto (Variante A, Migration 0010) und CLI `vos login|members|roles` (#8). Danach gemergt: fehlgeschlagene Anmeldungen als Zähler im Prüfprotokoll und Einrichtungsassistent (#10, Migration 0011). Als Nächstes: Prüfprotokoll fälschungssicher (HMAC-Kette), danach OIDC für Module (#6); `go test -race` für auth in der CI nachholen. #37 kommt mit #38, weil heute jede Anmeldung einen Passkey braucht.
 2. **Etappe 2 – CI und Windows:** `.forgejo/workflows/check.yml` ist da; läuft auf Codeberg erst, wenn das Repo öffentlich ist (gehostete Runner nur für öffentliche Repos) oder ein eigener Runner eingetragen ist. Windows-11-Rechner ist eingerichtet (2026-10-23): Hürden waren fehlende PowerShell-Befehle (jetzt in `CONTRIBUTING.md`) und der SSH-Schlüssel mit Passphrase (Claude-Shell nutzt den laufenden ssh-agent). Offen: CI auf Codeberg (Repo öffentlich oder eigener Runner – Entscheidung Maintainer).
 3. **Etappe 3 – Kern 2:** Supervisor (#13, #14), Ingress (#15), danach das Modul Imkerei (Stockkarte).
 
@@ -48,7 +48,7 @@ Bewusst später: i18n (#12), KI-Gateway, Import/Export, DSGVO-Werkzeuge.
 - [ ] Kern: Prüfprotokoll fälschungssicher machen – HMAC-Kette über die Einträge (Schlüssel außerhalb der Datenbank), Prüfbefehl `vos audit verify`; dazu Index auf `target_id` für Auskünfte
 - [x] CLI: `vos members list|add|leave` und `vos roles …` über die Kern-API (#8) (job cli-members-roles-703b)
 - [x] Oberfläche: Grundgerüst `web/` (React, Tailwind, shadcn) mit Material-3-Design-Tokens aus der Vereinsfarbe, hell/dunkel, ins Go-Binary eingebettet (job web-grundgeruest-d2b6) (#9)
-- [~] Oberfläche: Einrichtungsassistent beim ersten Start (Verein, erster Admin, Sprache) mit „Später“/„Jetzt nicht“ (#10) (job web-einrichtungsassistent-853d)
+- [x] Oberfläche: Einrichtungsassistent beim ersten Start (Verein, erster Admin, Sprache) mit „Später“/„Jetzt nicht“ (#10) (job web-einrichtungsassistent-853d)
 - [x] Oberfläche: Mitgliederliste und Mitglied bearbeiten (job web-mitgliederliste-84bd) (#11)
 - [ ] i18n: Übersetzungsdateien für Kern und Oberfläche, Quelle de + en, Platzhalter für alle 24 EU-Sprachen + zh, Anbindung an Codeberg Translate (#12)
 
