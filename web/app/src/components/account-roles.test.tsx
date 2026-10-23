@@ -14,9 +14,9 @@ vi.mock('@/lib/reload', () => ({ reloadPage: vi.fn() }));
 
 const ME = 'acc-1';
 const ACCOUNTS = [
-  { id: ME, display_name: 'Vorstand', created_at: '2026-10-01T08:00:00Z', member_id: null },
-  { id: 'acc-2', display_name: 'Klaus', created_at: '2026-10-20T08:00:00Z', member_id: null },
-  { id: 'acc-3', display_name: 'Sabine', created_at: '2026-10-21T08:00:00Z', member_id: null },
+  { id: ME, display_name: 'Vorstand', created_at: '2026-10-01T08:00:00Z', member_id: null, status: 'active', disabled_at: null, disabled_reason: null, locked_roles: [] },
+  { id: 'acc-2', display_name: 'Klaus', created_at: '2026-10-20T08:00:00Z', member_id: null, status: 'active', disabled_at: null, disabled_reason: null, locked_roles: [] },
+  { id: 'acc-3', display_name: 'Sabine', created_at: '2026-10-21T08:00:00Z', member_id: null, status: 'active', disabled_at: null, disabled_reason: null, locked_roles: [] },
 ];
 
 type RolesOptions = Parameters<typeof rolesApi>[0];
@@ -175,7 +175,7 @@ describe('roles on the accounts page', () => {
   });
 
   it('encodes the path parts', async () => {
-    const odd = { id: 'acc 4/x', display_name: 'Ute', created_at: '2026-10-21T08:00:00Z', member_id: null };
+    const odd = { id: 'acc 4/x', display_name: 'Ute', created_at: '2026-10-21T08:00:00Z', member_id: null, status: 'active', disabled_at: null, disabled_reason: null, locked_roles: [] };
     const { mock } = await open({
       held: { admin: [ME] },
       extra: (_, url) => (url === '/api/v1/accounts' ? jsonResponse({ accounts: [...ACCOUNTS, odd] }) : undefined),

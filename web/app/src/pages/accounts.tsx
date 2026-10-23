@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Link2Off } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { AccountActionButtons, useAccountActions } from '@/components/account-actions';
 import { AccountRoles, useRoleAssignments } from '@/components/account-roles';
 import { formatDateTime } from '@/components/invite-dialog';
 import { PageHeading } from '@/components/page-heading';
@@ -30,6 +31,16 @@ export function AccountsPage() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const roles = useRoleAssignments(() => setAttempt((n) => n + 1));
+  const accountsHeading = useRef<HTMLHeadingElement>(null);
+  const actions = useAccountActions({
+    accounts: page.state === 'ready' ? page.accounts : [],
+    roles,
+    onUpdated: (account) =>
+      setPage((p) => (p.state === 'ready' ? { ...p, accounts: p.accounts.map((a) => (a.id === account.id ? account : a)) } : p)),
+    onDeleted: (id) => setPage((p) => (p.state === 'ready' ? { ...p, accounts: p.accounts.filter((a) => a.id !== id) } : p)),
+    onStale: () => setAttempt((n) => n + 1),
+    heading: accountsHeading,
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -98,6 +109,7 @@ export function AccountsPage() {
         {error}
       </div>
       {roles.output}
+      {actions.output}
 
       {page.state === 'loading' && (
         <p role="status" className="text-body-large">
@@ -123,7 +135,7 @@ export function AccountsPage() {
       {page.state === 'ready' && (
         <>
           <section aria-labelledby="accounts-title" className="flex flex-col gap-2 rounded-large bg-surface-container-low p-4 medium:p-6">
-            <h2 id="accounts-title" className="text-title-large">
+            <h2 ref={accountsHeading} id="accounts-title" tabIndex={-1} className="text-title-large focus:outline-hidden">
               {t('accounts.list.accountsTitle')}
             </h2>
             <ul className="flex flex-col divide-y divide-outline-variant">
@@ -142,7 +154,15 @@ export function AccountsPage() {
                     )}
                   </p>
                   <p className="text-body-small text-on-surface-variant">{t('accounts.list.created', { date: date(a.createdAt) })}</p>
+                  {a.status === 'disabled' && (
+                    <p className="self-start rounded-small bg-error-container px-2 py-1 text-label-large text-on-error-container">
+                      {a.disabledAt
+                        ? t('accounts.list.disabledSince', { date: date(a.disabledAt), reason: t(`accounts.list.disabledBy.${a.disabledReason ?? 'admin'}`) })
+                        : t('accounts.list.disabled')}
+                    </p>
+                  )}
                   <AccountRoles account={a} roles={roles} />
+                  <AccountActionButtons account={a} actions={actions} />
                 </li>
               ))}
             </ul>

@@ -13,6 +13,7 @@ export const ADMIN_ROLE = 'admin';
 
 export const RIGHT_ROLES_READ = 'core.roles.read';
 export const RIGHT_ROLES_WRITE = 'core.roles.write';
+export const RIGHT_ACCOUNTS_MANAGE = 'core.accounts.manage';
 
 /** Rights of the core; each has a text under roles.right.<id with _ for .>. */
 export const CORE_RIGHTS = [
