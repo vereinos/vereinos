@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { AppShell } from '@/components/app-shell';
 import { AuthGate, SETUP_PATH, SIGN_IN_PATH } from '@/components/auth-gate';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
@@ -19,6 +19,15 @@ import { SECURITY_PATH, SecurityPage } from '@/pages/security';
 import { SetupPage } from '@/pages/setup';
 import { SignInPage } from '@/pages/sign-in';
 
+/**
+ * The core sends back to /sicherheit after linking a provider; the page
+ * lives under SECURITY_PATH. The query (e.g. ?fehler=) goes along.
+ */
+function ToSecurity() {
+  const { search } = useLocation();
+  return <Navigate to={{ pathname: SECURITY_PATH, search }} replace />;
+}
+
 export function App() {
   return (
     <AuthProvider>
@@ -27,6 +36,7 @@ export function App() {
         <Route path={RECOVER_PATH} element={<RecoverPage />} />
         {/* Outside the guard: the link is for someone without an account; whoever is signed in is asked to sign out first. */}
         <Route path={INVITE_PATH} element={<InvitePage />} />
+        <Route path="/sicherheit" element={<ToSecurity />} />
         <Route element={<AuthGate />}>
           <Route path={SETUP_PATH} element={<SetupPage />} />
           <Route path={SIGN_IN_PATH} element={<SignInPage />} />

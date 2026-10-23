@@ -4,9 +4,16 @@ import { useTranslation } from 'react-i18next';
 import { KeyRound } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { AuthLayout } from '@/components/auth-layout';
+import { ExternalButtons, useProviders } from '@/components/external-buttons';
 import { errorKind, passkeysSupported, signIn } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
+import { beginExternal, type Provider } from '@/lib/external';
 import { goTo } from '@/lib/reload';
+import { useCallbackError } from '@/lib/use-callback-error';
+import { SecondStep } from './second-step';
+
+/** ?schritt= value of the core's redirect to the second step after a provider. */
+export const SECOND_STEP = 'zweiter-faktor';
 
 /** Where a module's sign-in through the core (OIDC) continues. */
 const OIDC_AUTHORIZE = '/oidc/authorize?';
@@ -21,19 +28,40 @@ export function continuePath(weiter: string | null): string | undefined {
 }
 
 export function SignInPage() {
+  const [params] = useSearchParams();
+  return params.get('schritt') === SECOND_STEP ? <SecondStep /> : <SignInForm />;
+}
+
+function SignInForm() {
   const { t } = useTranslation();
   const { refresh } = useAuth();
   const [params] = useSearchParams();
   const next = continuePath(params.get('weiter'));
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const prompt = useRef<AbortController | null>(null);
   const action = useRef<HTMLButtonElement>(null);
   const supported = passkeysSupported();
+  const providers = useProviders();
+  useCallbackError(setMessage);
+
+  async function external(provider: Provider) {
+    if (busy || leaving) return;
+    setLeaving(true);
+    setMessage('');
+    try {
+      await beginExternal({ provider: provider.id, purpose: 'login' });
+      // The browser is leaving for the provider; the button stays busy.
+    } catch (err) {
+      setMessage(t(`auth.error.${errorKind(err)}`));
+      setLeaving(false);
+    }
+  }
 
   async function start() {
     // Not disabled while busy, so the button keeps the keyboard focus.
-    if (busy) return;
+    if (busy || leaving) return;
     setBusy(true);
     setMessage('');
     try {
@@ -91,6 +119,20 @@ export function SignInPage() {
           </Button>
         )}
       </div>
+      {providers.length > 0 && (
+        <section aria-labelledby="external-title" className="flex flex-col gap-3 border-t border-outline-variant pt-4">
+          <h2 id="external-title" className="text-title-medium">
+            {t('auth.signIn.externalTitle')}
+          </h2>
+          <p className="text-body-medium text-on-surface-variant">{t('auth.signIn.externalIntro')}</p>
+          <ExternalButtons
+            providers={providers}
+            label={(name) => t('auth.signIn.external', { name })}
+            busy={busy || leaving}
+            onPick={(p) => void external(p)}
+          />
+        </section>
+      )}
     </AuthLayout>
   );
 }

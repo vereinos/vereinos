@@ -1,8 +1,11 @@
 import { act } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { goTo } from '@/lib/reload';
 import { renderMembersApp, type } from '@/test/members';
 import { calls, click, flush, jsonResponse, SIGNED_IN, SIGNED_OUT, stubApi } from '@/test/render';
 import { notAllowed, stubWebAuthn } from '@/test/webauthn';
+
+vi.mock('@/lib/reload', () => ({ reloadPage: vi.fn(), goTo: vi.fn() }));
 
 async function submit(form: HTMLFormElement | null | undefined) {
   if (!form) throw new Error('form not found');
@@ -148,5 +151,71 @@ describe('invitation page', () => {
     // The token from the fragment is still there for the form.
     expect(app.container.querySelector('input[name="display_name"]')).not.toBeNull();
     expect(app.current().pathname).toBe('/einladung');
+  });
+});
+
+describe('invitation with an external provider', () => {
+  beforeEach(() => vi.mocked(goTo).mockClear());
+
+  function externalRoutes() {
+    return stubApi({
+      status: SIGNED_OUT,
+      routes: {
+        'GET /api/v1/auth/external/providers': () => jsonResponse([{ id: 'google', name: 'Google' }]),
+        'POST /api/v1/auth/external/begin': () => jsonResponse({ url: 'https://accounts.example/auth' }),
+      },
+    });
+  }
+
+  function acceptWith(root: ParentNode, name: string) {
+    const b = [...root.querySelectorAll('button')].find((e) => e.textContent?.trim() === `Mit ${name} annehmen`);
+    if (!b) throw new Error(`no button for ${name}`);
+    return b;
+  }
+
+  it('sends purpose invite with the token and the display name', async () => {
+    window.history.replaceState(null, '', '/einladung#tok-inv');
+    const mock = externalRoutes();
+    stubWebAuthn();
+    const app = await renderMembersApp({ path: '/einladung' });
+    await flush();
+    await type(app.container.querySelector('input[name="display_name"]'), ' Kasse ');
+    await click(acceptWith(app.container, 'Google'));
+    await flush();
+    const begin = mock.mock.calls.find(([u]) => u === '/api/v1/auth/external/begin');
+    expect(body(begin?.[1])).toEqual({
+      provider: 'google',
+      purpose: 'invite',
+      invite_token: 'tok-inv',
+      display_name: 'Kasse',
+    });
+    expect(goTo).toHaveBeenCalledExactlyOnceWith('https://accounts.example/auth');
+  });
+
+  it('asks for the display name first and sends nothing', async () => {
+    window.history.replaceState(null, '', '/einladung#tok-inv');
+    const mock = externalRoutes();
+    stubWebAuthn();
+    const app = await renderMembersApp({ path: '/einladung' });
+    await flush();
+    await click(acceptWith(app.container, 'Google'));
+    await flush();
+    const input = app.container.querySelector<HTMLInputElement>('input[name="display_name"]')!;
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(app.text()).toContain('Bitte gib einen Anzeigenamen ein.');
+    expect(calls(mock).some((c) => c.includes('/external/begin'))).toBe(false);
+    expect(goTo).not.toHaveBeenCalled();
+  });
+
+  it('works without passkey support in the browser', async () => {
+    window.history.replaceState(null, '', '/einladung#tok-inv');
+    externalRoutes();
+    const app = await renderMembersApp({ path: '/einladung' });
+    await flush();
+    expect(app.text()).toContain('unterstützt Passkeys nicht');
+    await type(app.container.querySelector('input[name="display_name"]'), 'Kasse');
+    await click(acceptWith(app.container, 'Google'));
+    await flush();
+    expect(goTo).toHaveBeenCalledOnce();
   });
 });

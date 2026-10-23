@@ -82,7 +82,10 @@
     "signIn": {
       "title": "Sign in",
       "intro": "Sign in with the passkey you created during setup. Your device will then ask for your PIN, fingerprint or face.",
-      "submit": "Sign in with passkey"
+      "submit": "Sign in with passkey",
+      "externalTitle": "Sign in without a passkey",
+      "externalIntro": "No device with a passkey at hand? Sign in with a provider your account is linked with.",
+      "external": "Sign in with {{name}}"
     },
     "followDevice": "Please follow the instructions on your device. Use “Cancel” next to the button to stop the prompt.",
     "cancel": "Cancel",
@@ -115,7 +118,16 @@
       "passkeyExists": "This device already has a passkey for your account.",
       "invalidLink": "This link is not valid (any more).",
       "notFound": "This no longer exists. Please reload the page.",
-      "unknown": "Something went wrong. Please try again."
+      "unknown": "Something went wrong. Please try again.",
+      "externalFailed": "Signing in with the provider did not work. Please try again or sign in with your passkey.",
+      "externalUnknown": "We do not know this account. Use your invitation or sign in with a passkey. The board can help with questions.",
+      "externalInUse": "Your account at this provider already belongs to another VereinOS account. Sign in there or choose another account at the provider.",
+      "externalExists": "Your account is already linked with this provider. Unlink the old link first if you want to replace it.",
+      "providerUnavailable": "The provider is not answering right now. Please try again later or sign in with your passkey.",
+      "providerOff": "This provider is not switched on right now. Please reload the page or sign in with your passkey.",
+      "lastSignIn": "This is your only way to sign in. Create a passkey first, then you can remove the link.",
+      "lastFactor": "This is your last own factor. Set up another passkey or the authenticator app first.",
+      "secondFactorRequired": "Please set up a passkey or an authenticator app first."
     },
     "security": {
       "title": "Security",
@@ -210,6 +222,19 @@
         "copyFailed": "Copying did not work. Please select the code and copy it yourself.",
         "expires": "Valid until {{date}}.",
         "done": "Done"
+      },
+      "external": {
+        "title": "Sign in with other services",
+        "intro": "Link your account with a provider to sign in without a passkey as well. VereinOS only learns an identifier, no email address and no name.",
+        "loadError": "The links could not be loaded.",
+        "none": "Not linked yet",
+        "linked": "Linked on {{date}}",
+        "link": "Link with {{name}}",
+        "unlink": "Unlink",
+        "unlinkLabel": "Unlink {{name}}",
+        "unlinkTitle": "Remove link?",
+        "unlinkText": "You can no longer sign in with {{name}} afterwards. You can link it again later.",
+        "unlinked": "The link was removed."
       }
     },
     "recover": {
@@ -228,7 +253,67 @@
       "invalid": "This invitation link is not valid (any more). It is valid for 7 days, works only once and can be revoked.",
       "invalidHint": "Please ask the person who invited you for a new link.",
       "signedIn": "You are signed in as {{name}}. An invitation is for a new account: sign out first, then you can accept it here.",
-      "signOut": "Sign out first"
+      "signOut": "Sign out first",
+      "externalTitle": "Accept without a passkey",
+      "externalIntro": "No device with a passkey? Accept the invitation with one of these providers. Your display name from above applies here too; we take neither name nor email address from the provider.",
+      "external": "Accept with {{name}}"
+    },
+    "external": {
+      "errors": {
+        "externalFailed": "Signing in with the provider did not work or was cancelled. Please try again; the passkey always works.",
+        "externalUnknown": "We do not know this account. Use your invitation or sign in with a passkey. The board can help with questions.",
+        "externalInUse": "Your account at this provider already belongs to another VereinOS account. Sign in with your passkey or choose another account at the provider.",
+        "externalExists": "Your account is already linked with this provider. Unlink the old link first if you want to replace it.",
+        "invalidToken": "This invitation link is not valid (any more). Please ask the person who invited you for a new link.",
+        "general": "Something went wrong. Please try again or sign in with your passkey."
+      }
+    },
+    "second": {
+      "title": "Confirm sign-in",
+      "loading": "One moment …",
+      "introBoth": "Your account has its own protection. Confirm the sign-in with one of your passkeys or a code from your authenticator app.",
+      "introPasskey": "Your account has its own protection. Confirm the sign-in with one of your passkeys.",
+      "introTotp": "Your account has its own protection. Confirm the sign-in with a code from your authenticator app.",
+      "passkey": "Confirm with passkey",
+      "codeLabel": "Code from the authenticator app",
+      "codeHint": "Six digits, as the app currently shows them for VereinOS.",
+      "codeRequired": "Please enter the code from the app.",
+      "confirmCode": "Confirm with code",
+      "codeInvalid": "The code is not correct. Check that the time on your phone is right and enter the current code.",
+      "codeUsed": "This code has already been used. Please wait for the next code.",
+      "codeLocked": "There were too many attempts with codes just now. Please wait a while, then sign in again.",
+      "codeLockedFor_one": "There were too many attempts with codes just now. Please wait {{count}} minute, then sign in again.",
+      "codeLockedFor_other": "There were too many attempts with codes just now. Please wait {{count}} minutes, then sign in again.",
+      "orPasskey": "Or confirm with your passkey now.",
+      "expired": "The sign-in has expired; you have 5 minutes to confirm. Please sign in again.",
+      "again": "Sign in again"
+    },
+    "secondFactor": {
+      "passkey": "Set up passkey",
+      "totp": "Set up authenticator app",
+      "signInAgain": "Please sign out and sign in again, then you can continue.",
+      "loginsLeft_one": "{{count}} more sign-in without a second factor",
+      "loginsLeft_other": "{{count}} more sign-ins without a second factor",
+      "lastLogin": "That was your last sign-in without a second factor.",
+      "securityPlace": "Settings → Security",
+      "explain": "A second factor is extra protection on top of signing in with the provider: a passkey on your device or an authenticator app, that is an app on your phone that shows changing codes to type in.",
+      "recommended": "We recommend the passkey: you then simply confirm with your fingerprint, face or the screen lock of your device.",
+      "notice": {
+        "title": "Protect your account",
+        "why": "So far you only sign in with a provider such as Google or Microsoft. Once the sign-ins without a second factor are used up, you can only use VereinOS again after setting one up.",
+        "choices": "“Later” and “Not now” only hold until your next sign-in; then we ask again. You can set up either at any time under {{place}}.",
+        "later": "Later",
+        "notNow": "Not now"
+      },
+      "reminder": {
+        "title": "Set up a second factor",
+        "setUp": "Set up now"
+      },
+      "required": {
+        "title": "Set up a second factor",
+        "intro": "Before you continue, please set up a passkey or an authenticator app. It only takes a moment.",
+        "why": "The sign-ins without an own factor are used up. Afterwards you sign in with the provider as usual and briefly confirm with the new factor."
+      }
     }
   },
   "members": {

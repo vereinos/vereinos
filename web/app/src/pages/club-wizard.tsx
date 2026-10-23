@@ -6,6 +6,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { DEFAULT_SEED, SEED_SUGGESTIONS } from '@vereinos/ui/theme';
 import { PageHeading } from '@/components/page-heading';
 import { TextField } from '@/components/text-field';
+import { wrapButtonClass } from '@/components/wrap-button';
 import { LANGUAGES } from '@/i18n';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
@@ -28,11 +29,6 @@ export interface ClubWizardState {
   restart?: boolean;
 }
 
-/**
- * Buttons of the wizard and its home card: long labels wrap inside the
- * button instead of running out of a narrow screen.
- */
-export const wrapButtonClass = 'max-w-full py-2 text-center whitespace-normal';
 
 const LAST_STEP = WIZARD_STEPS - 1;
 const STEP_KEYS = ['language', 'club', 'security'] as const;

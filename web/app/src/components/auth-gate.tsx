@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { useAuth } from '@/lib/auth-context';
 import { CLUB_WIZARD_PATH } from '@/lib/club';
+import { SecondFactorRequiredPage } from '@/pages/second-factor-required';
 
 export const SETUP_PATH = '/einrichten';
 export const SIGN_IN_PATH = '/anmelden';
@@ -63,6 +64,10 @@ export function AuthGate() {
   }
   if (pathname === SETUP_PATH || pathname === SIGN_IN_PATH) {
     return <Navigate to="/" replace />;
+  }
+  // The core allows nothing else until a passkey or authenticator app is set up.
+  if (status.account?.secondFactor?.enforced) {
+    return <SecondFactorRequiredPage />;
   }
   return <Outlet />;
 }

@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { ApiError } from './auth';
+import { ApiError, needsSecondFactor } from './auth';
 import { useAuth } from './auth-context';
 
 /**
@@ -26,13 +26,17 @@ export function apiProblem(err: unknown): ApiProblem {
   return 'error';
 }
 
-/** apiProblem, plus: a 401 reads the session again, so the guard can send to /anmelden. */
+/**
+ * apiProblem, plus: a 401 reads the session again, so the guard can send to
+ * /anmelden; so does a 403 second_factor_required, so the guard shows the
+ * page that asks for a second factor.
+ */
 export function useApiError(): (err: unknown) => ApiProblem {
   const { refresh } = useAuth();
   return useCallback(
     (err: unknown) => {
       const problem = apiProblem(err);
-      if (problem === 'unauthenticated') void refresh();
+      if (problem === 'unauthenticated' || needsSecondFactor(err)) void refresh();
       return problem;
     },
     [refresh],
