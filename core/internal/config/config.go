@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"reflect"
@@ -28,6 +29,7 @@ const (
 	envLogLevel  = "VOS_LOG_LEVEL"
 	envRetention = "VOS_MEMBER_RETENTION_YEARS"
 	envPublicURL = "VOS_PUBLIC_URL"
+	envProxies   = "VOS_TRUSTED_PROXIES"
 
 	maxFileSize = 1 << 20
 
@@ -52,6 +54,9 @@ type Config struct {
 	// PublicURL is the address users open in the browser. WebAuthn origin,
 	// relying party ID and the session cookie name derive from it.
 	PublicURL string `json:"public_url"`
+	// TrustedProxies lists the reverse proxies (IP addresses or CIDR
+	// networks) whose X-Forwarded-For header is believed. Empty: none.
+	TrustedProxies []string `json:"trusted_proxies"`
 
 	// File is the configuration file that was read, or "" if none was used.
 	File string `json:"-"`
@@ -64,16 +69,17 @@ type Config struct {
 }
 
 type sources struct {
-	addr, dataDir, logLevel, retention, publicURL string
+	addr, dataDir, logLevel, retention, publicURL, trustedProxies string
 }
 
 // fileConfig uses pointers to tell a missing key from an empty value.
 type fileConfig struct {
-	Addr                 *string `json:"addr"`
-	DataDir              *string `json:"data_dir"`
-	LogLevel             *string `json:"log_level"`
-	MemberRetentionYears *int    `json:"member_retention_years"`
-	PublicURL            *string `json:"public_url"`
+	Addr                 *string   `json:"addr"`
+	DataDir              *string   `json:"data_dir"`
+	LogLevel             *string   `json:"log_level"`
+	MemberRetentionYears *int      `json:"member_retention_years"`
+	PublicURL            *string   `json:"public_url"`
+	TrustedProxies       *[]string `json:"trusted_proxies"`
 }
 
 var logLevels = map[string]slog.Level{
@@ -121,6 +127,9 @@ func Load(environ []string) (Config, error) {
 		set(&cfg.DataDir, &cfg.src.dataDir, fc.DataDir, path)
 		set(&cfg.LogLevel, &cfg.src.logLevel, fc.LogLevel, path)
 		set(&cfg.PublicURL, &cfg.src.publicURL, fc.PublicURL, path)
+		if fc.TrustedProxies != nil {
+			cfg.TrustedProxies, cfg.src.trustedProxies = *fc.TrustedProxies, path
+		}
 		if fc.MemberRetentionYears != nil {
 			cfg.MemberRetentionYears, cfg.src.retention = *fc.MemberRetentionYears, path
 		}
@@ -139,6 +148,9 @@ func Load(environ []string) (Config, error) {
 			*e.val, *e.src = v, e.name
 		}
 	}
+	if v, ok := env[envProxies]; ok {
+		cfg.TrustedProxies, cfg.src.trustedProxies = splitList(v), envProxies
+	}
 	var envErr error
 	if v, ok := env[envRetention]; ok {
 		n, err := strconv.Atoi(v)
@@ -153,6 +165,18 @@ func Load(environ []string) (Config, error) {
 		return Config{}, err
 	}
 	return cfg, nil
+}
+
+// splitList splits a comma-separated environment value and trims the entries.
+// Empty entries (a trailing comma, ",,") are skipped.
+func splitList(v string) []string {
+	parts := []string{}
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			parts = append(parts, p)
+		}
+	}
+	return parts
 }
 
 func set(val, src *string, from *string, source string) {
@@ -172,7 +196,7 @@ func parseEnv(environ []string) (known map[string]string, unknown []string) {
 			continue
 		}
 		switch name {
-		case envConfig, envAddr, envDataDir, envLogLevel, envRetention, envPublicURL:
+		case envConfig, envAddr, envDataDir, envLogLevel, envRetention, envPublicURL, envProxies:
 			known[name] = val
 		default:
 			if !seen[name] {
@@ -271,10 +295,14 @@ func describeJSONError(data []byte, err error) string {
 		return fmt.Sprintf("%s: %v", position(data, syntax.Offset-1), err)
 	case errors.As(err, &typ):
 		want := "a string"
-		if typ.Type != nil && typ.Type.Kind() == reflect.Int {
+		field := typ.Field
+		switch {
+		case field == "trusted_proxies" || strings.HasPrefix(field, "trusted_proxies."):
+			want, field = "a list of strings", "trusted_proxies"
+		case typ.Type != nil && typ.Type.Kind() == reflect.Int:
 			want = "a whole number"
 		}
-		return fmt.Sprintf("%s: %s: expected %s, got %s", position(data, typ.Offset), typ.Field, want, typ.Value)
+		return fmt.Sprintf("%s: %s: expected %s, got %s", position(data, typ.Offset), field, want, typ.Value)
 	case errors.Is(err, io.ErrUnexpectedEOF):
 		return fmt.Sprintf("%s: unexpected end of JSON", position(data, int64(len(data))))
 	}
@@ -326,6 +354,11 @@ func (c Config) Validate() error {
 	}
 	if _, err := ParsePublicURL(c.PublicURL); err != nil {
 		fail("public_url", c.PublicURL, c.src.publicURL, err.Error())
+	}
+	for _, e := range c.TrustedProxies {
+		if _, err := parseProxy(e); err != nil {
+			fail("trusted_proxies", e, c.src.trustedProxies, err.Error())
+		}
 	}
 	return errors.Join(errs...)
 }
@@ -416,4 +449,54 @@ func validHostName(h string) bool {
 		}
 	}
 	return true
+}
+
+// ParseTrustedProxies turns trusted_proxies entries into networks. An entry
+// is an IP address (a single host, /32 or /128) or a CIDR network.
+// IPv4-mapped IPv6 addresses are unmapped. Rejected are zones, prefix
+// length 0 (it would trust every sender) and networks with host bits set.
+func ParseTrustedProxies(entries []string) ([]netip.Prefix, error) {
+	out := make([]netip.Prefix, 0, len(entries))
+	var errs []error
+	for _, e := range entries {
+		p, err := parseProxy(e)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%q %w", e, err))
+			continue
+		}
+		out = append(out, p)
+	}
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func parseProxy(e string) (netip.Prefix, error) {
+	if strings.Contains(e, "%") {
+		return netip.Prefix{}, errors.New("must not contain a zone (%…)")
+	}
+	var p netip.Prefix
+	if strings.Contains(e, "/") {
+		var err error
+		if p, err = netip.ParsePrefix(e); err != nil {
+			return netip.Prefix{}, errors.New("is not an IP address or CIDR network, e.g. 10.0.0.5 or 172.18.0.0/16")
+		}
+	} else {
+		a, err := netip.ParseAddr(e)
+		if err != nil {
+			return netip.Prefix{}, errors.New("is not an IP address or CIDR network, e.g. 10.0.0.5 or 172.18.0.0/16")
+		}
+		p = netip.PrefixFrom(a, a.BitLen())
+	}
+	if a := p.Addr(); a.Is4In6() && p.Bits() >= 96 {
+		p = netip.PrefixFrom(a.Unmap(), p.Bits()-96)
+	}
+	if p.Bits() == 0 {
+		return netip.Prefix{}, errors.New("would trust every sender; list the addresses or networks of the proxies")
+	}
+	if m := p.Masked(); m != p {
+		return netip.Prefix{}, fmt.Errorf("has host bits set; the network is written %s", m)
+	}
+	return p, nil
 }

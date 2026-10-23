@@ -22,6 +22,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
@@ -148,6 +149,8 @@ type core struct {
 	audit   *audit.Log
 	roles   *roles.Service
 	auth    *auth.Service
+	// clients finds the client address of requests (trusted_proxies).
+	clients *clientaddr.Resolver
 }
 
 // newCore builds the services on st. The roles catalog holds the core
@@ -157,6 +160,10 @@ type core struct {
 // receives the one-time setup code while no account exists; key is the
 // core key (see auth.LoadKey).
 func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logger) (*core, error) {
+	proxies, err := config.ParseTrustedProxies(cfg.TrustedProxies)
+	if err != nil {
+		return nil, fmt.Errorf("trusted_proxies: %w", err)
+	}
 	auditLog, err := audit.New(st, audit.Options{})
 	if err != nil {
 		return nil, err
@@ -199,7 +206,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return err
 	})
 	membersSvc.SetBeforeErase(authSvc.MemberErasedTx)
-	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc}, nil
+	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, clients: clientaddr.New(proxies)}, nil
 }
 
 // accountRoles lets auth withdraw the roles of an account it locks or
@@ -280,7 +287,8 @@ func warnNoAdmin(ctx context.Context, c *core, l *slog.Logger) error {
 }
 
 // newHandler builds the HTTP surface of vos-core. Member, role and account
-// API ask the roles of the signed-in account.
+// API ask the roles of the signed-in account. Every request first gets its
+// client address (see clientaddr).
 func newHandler(c *core) (http.Handler, error) {
 	authz := roles.NewAuthorizer(c.auth, c.roles)
 	membersAPI, err := members.NewHandler(c.members, authz)
@@ -295,12 +303,12 @@ func newHandler(c *core) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	return server.NewHandler(version.Version,
+	return c.clients.Middleware(server.NewHandler(version.Version,
 		server.WithAPI(members.Prefix, membersAPI),
 		server.WithAPI(roles.Prefix, rolesAPI),
 		server.WithAPI(auth.Prefix, auth.NewHandler(c.auth)),
 		server.WithAPI(auth.AccountsPrefix, accountsAPI),
-	), nil
+	)), nil
 }
 
 // setupCodeLogger is where the one-time setup code and the missing admin
@@ -367,7 +375,7 @@ func logStartup(l *slog.Logger, setLevel func(slog.Level), cfg config.Config) {
 		file = "none"
 	}
 	l.Info("vos-core configuration", "addr", cfg.Addr, "data_dir", cfg.DataDir, "log_level", cfg.LogLevel,
-		"member_retention_years", cfg.MemberRetentionYears, "public_url", cfg.PublicURL, "config_file", file)
+		"member_retention_years", cfg.MemberRetentionYears, "public_url", cfg.PublicURL, "trusted_proxies", cfg.TrustedProxies, "config_file", file)
 }
 
 // printConfigErrors writes one line per problem so operators can fix all of them in one pass.
