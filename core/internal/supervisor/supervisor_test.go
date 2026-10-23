@@ -1,0 +1,433 @@
+package supervisor
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+const otherDigest = "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+
+type fakeDocker struct {
+	mu         sync.Mutex
+	info       Info
+	infoErr    error
+	pullErr    error
+	image      Image
+	inspectErr error
+	upErr      error
+	psState    string // state of the one container; "" means none
+	psErr      error
+
+	pulls, inspects []string
+	ups             int
+	upFiles         []string
+}
+
+func newFake() *fakeDocker {
+	return &fakeDocker{
+		info:    Info{SecurityOptions: []string{"name=seccomp,profile=builtin", "name=rootless", "name=cgroupns"}},
+		image:   Image{ID: otherDigest, RepoDigests: []string{"codeberg.org/oerm/vereinos-imkerei@" + testDigest}},
+		psState: "running",
+	}
+}
+
+func (f *fakeDocker) Info(context.Context) (Info, error) { return f.info, f.infoErr }
+
+func (f *fakeDocker) Pull(_ context.Context, ref string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pulls = append(f.pulls, ref)
+	return f.pullErr
+}
+
+func (f *fakeDocker) ImageInspect(_ context.Context, ref string) (Image, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.inspects = append(f.inspects, ref)
+	return f.image, f.inspectErr
+}
+
+func (f *fakeDocker) ComposeUp(_ context.Context, project, file string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ups++
+	f.upFiles = append(f.upFiles, project+" "+file)
+	return f.upErr
+}
+
+func (f *fakeDocker) ComposePS(context.Context, string, string) ([]Container, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.psErr != nil {
+		return nil, f.psErr
+	}
+	if f.psState == "" {
+		return nil, nil
+	}
+	return []Container{{Name: "vos-imkerei-imkerei-1", Service: "imkerei", State: f.psState}}, nil
+}
+
+type result struct {
+	code           int
+	stdout, stderr string
+}
+
+func runMain(t *testing.T, d Docker, args ...string) result {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	code := Main(context.Background(), args, Env{
+		Docker:       d,
+		Stdout:       &stdout,
+		Stderr:       &stderr,
+		Getenv:       func(string) string { return "" },
+		Now:          func() time.Time { return time.Date(2026, 10, 23, 12, 0, 0, 0, time.FixedZone("CEST", 2*3600)) },
+		WaitTimeout:  200 * time.Millisecond,
+		PollInterval: 10 * time.Millisecond,
+	})
+	return result{code, stdout.String(), stderr.String()}
+}
+
+func writeManifest(t *testing.T, content []byte) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "module.json")
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func withVersion(raw []byte, v string) []byte {
+	return []byte(strings.Replace(string(raw), `"2026.10.0"`, `"`+v+`"`, 1))
+}
+
+func TestInstallSuccess(t *testing.T) {
+	dir := t.TempDir()
+	path := writeManifest(t, imkerei(t))
+	d := newFake()
+	r := runMain(t, d, "install", "--manifest", path, "--dir", dir)
+	if r.code != 0 {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+	if len(d.pulls) != 1 || d.pulls[0] != "codeberg.org/oerm/vereinos-imkerei:2026.10.0" {
+		t.Fatalf("pulls: %v", d.pulls)
+	}
+	mdir := filepath.Join(dir, "modules", "imkerei")
+	if want := "vos-imkerei " + filepath.Join(mdir, "compose.json"); d.ups != 1 || d.upFiles[0] != want {
+		t.Fatalf("compose up: %d %v, want %q", d.ups, d.upFiles, want)
+	}
+	var st State
+	data, err := os.ReadFile(filepath.Join(mdir, "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &st); err != nil {
+		t.Fatal(err)
+	}
+	want := State{ID: "imkerei", Version: "2026.10.0", Image: "codeberg.org/oerm/vereinos-imkerei@" + testDigest,
+		Digest: testDigest, InstalledAt: time.Date(2026, 10, 23, 10, 0, 0, 0, time.UTC)}
+	if st != want {
+		t.Fatalf("state: %+v", st)
+	}
+	if !strings.Contains(string(data), `"installed_at": "2026-10-23T10:00:00Z"`) {
+		t.Fatalf("installed_at not RFC 3339 UTC: %s", data)
+	}
+	compose, err := os.ReadFile(filepath.Join(mdir, "compose.json"))
+	if err != nil || !strings.Contains(string(compose), "@"+testDigest) {
+		t.Fatalf("compose.json: %v %s", err, compose)
+	}
+	stored, err := os.ReadFile(filepath.Join(mdir, "module.json"))
+	if err != nil || !bytes.Equal(stored, imkerei(t)) {
+		t.Fatalf("module.json not copied: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "lock")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lock left behind: %v", err)
+	}
+	if !strings.Contains(r.stderr, "vos-core oidc-client set --manifest ") {
+		t.Fatalf("no OIDC hint for a module with ingress: %s", r.stderr)
+	}
+	if runtime.GOOS != "windows" {
+		for _, name := range []string{"state.json", "compose.json", "module.json"} {
+			fi, err := os.Stat(filepath.Join(mdir, name))
+			if err != nil || fi.Mode().Perm() != 0o600 {
+				t.Errorf("%s: mode %v, %v; want 0600", name, fi.Mode().Perm(), err)
+			}
+		}
+		for _, p := range []string{mdir, filepath.Join(dir, "modules")} {
+			fi, err := os.Stat(p)
+			if err != nil || fi.Mode().Perm() != 0o700 {
+				t.Errorf("%s: mode %v, %v; want 0700", p, fi.Mode().Perm(), err)
+			}
+		}
+	}
+}
+
+func TestInstallFailures(t *testing.T) {
+	timeout := fmt.Errorf("docker compose up: no answer within 2m0s: %w", context.DeadlineExceeded)
+	cases := []struct {
+		name     string
+		manifest []byte
+		args     []string
+		setup    func(*fakeDocker)
+		code     int
+		wantUp   bool
+		wantErr  string
+	}{
+		{name: "rootful without allow", setup: func(d *fakeDocker) { d.info.SecurityOptions = []string{"name=seccomp,profile=builtin"} },
+			code: 2, wantErr: "rootless"},
+		{name: "digest mismatch", args: []string{"--digest", otherDigest}, code: 2, wantErr: "expected " + otherDigest},
+		{name: "malformed digest", args: []string{"--digest", "sha256:xyz"}, code: 2, wantErr: "--digest"},
+		{name: "postgres", manifest: []byte(strings.Replace(string(imkerei(t)), `"sqlite"`, `"postgres"`, 1)), code: 2, wantErr: "postgres"},
+		{name: "invalid manifest", manifest: []byte(`{"id": "X"}`), code: 2, wantErr: "manifest"},
+		{name: "image with tag", manifest: []byte(strings.Replace(string(imkerei(t)), `vereinos-imkerei"`, `vereinos-imkerei:latest"`, 1)), code: 2, wantErr: "tag"},
+		{name: "docker info fails", setup: func(d *fakeDocker) { d.infoErr = errors.New("docker info: exit status 1: cannot connect") }, code: 1, wantErr: "cannot connect"},
+		{name: "pull fails", setup: func(d *fakeDocker) { d.pullErr = errors.New("docker pull: manifest unknown") }, code: 1, wantErr: "manifest unknown"},
+		{name: "compose up times out", setup: func(d *fakeDocker) { d.upErr = timeout }, code: 1, wantUp: true, wantErr: "no answer"},
+		{name: "container not running", setup: func(d *fakeDocker) { d.psState = "restarting" }, code: 1, wantUp: true, wantErr: "docker compose -p vos-imkerei -f "},
+		{name: "compose ps fails", setup: func(d *fakeDocker) { d.psErr = errors.New("docker compose ps: boom") }, code: 1, wantUp: true, wantErr: "boom"},
+		{name: "unknown flag", args: []string{"--privileged"}, code: 2, wantErr: "flag"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			raw := tc.manifest
+			if raw == nil {
+				raw = imkerei(t)
+			}
+			d := newFake()
+			if tc.setup != nil {
+				tc.setup(d)
+			}
+			args := append([]string{"install", "--manifest", writeManifest(t, raw), "--dir", dir}, tc.args...)
+			r := runMain(t, d, args...)
+			if r.code != tc.code || !strings.Contains(r.stderr, tc.wantErr) {
+				t.Fatalf("exit %d (want %d), stderr %q (want %q)", r.code, tc.code, r.stderr, tc.wantErr)
+			}
+			if (d.ups > 0) != tc.wantUp {
+				t.Fatalf("compose up called %d times", d.ups)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "modules", "imkerei", "state.json")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("state.json written: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, "lock")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("lock left behind: %v", err)
+			}
+		})
+	}
+}
+
+func TestInstallRootfulAllowed(t *testing.T) {
+	d := newFake()
+	d.info.SecurityOptions = nil
+	r := runMain(t, d, "install", "--manifest", writeManifest(t, imkerei(t)), "--dir", t.TempDir(), "--allow-rootful")
+	if r.code != 0 || d.ups != 1 || !strings.Contains(r.stderr, "level=WARN") || !strings.Contains(r.stderr, "root") {
+		t.Fatalf("exit %d, ups %d, stderr %s", r.code, d.ups, r.stderr)
+	}
+}
+
+func TestInstallNoPullUsesImageID(t *testing.T) {
+	dir := t.TempDir()
+	d := newFake()
+	d.image = Image{ID: otherDigest}
+	r := runMain(t, d, "install", "--manifest", writeManifest(t, imkerei(t)), "--dir", dir, "--no-pull", "--digest", otherDigest)
+	if r.code != 0 {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+	if len(d.pulls) != 0 {
+		t.Fatalf("pulled despite --no-pull: %v", d.pulls)
+	}
+	st, err := readState(filepath.Join(dir, "modules", "imkerei"))
+	if err != nil || st.Image != otherDigest || st.Digest != otherDigest {
+		t.Fatalf("state %+v, %v", st, err)
+	}
+}
+
+func TestInstallEgressWarns(t *testing.T) {
+	raw := []byte(strings.Replace(string(imkerei(t)), `"egress": false`, `"egress": true`, 1))
+	r := runMain(t, newFake(), "install", "--manifest", writeManifest(t, raw), "--dir", t.TempDir())
+	if r.code != 0 || !strings.Contains(r.stderr, "egress") {
+		t.Fatalf("exit %d, stderr %s", r.code, r.stderr)
+	}
+}
+
+func TestInstallTwice(t *testing.T) {
+	dir := t.TempDir()
+	path := writeManifest(t, imkerei(t))
+	d := newFake()
+	if r := runMain(t, d, "install", "--manifest", path, "--dir", dir); r.code != 0 {
+		t.Fatalf("first: %d %s", r.code, r.stderr)
+	}
+	statePath := filepath.Join(dir, "modules", "imkerei", "state.json")
+	before, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r := runMain(t, d, "install", "--manifest", path, "--dir", dir)
+	if r.code != 0 || d.ups != 2 {
+		t.Fatalf("same version: exit %d, ups %d, %s", r.code, d.ups, r.stderr)
+	}
+	after, _ := os.ReadFile(statePath)
+	if !bytes.Equal(before, after) {
+		t.Fatalf("state changed on reinstall:\n%s\n%s", before, after)
+	}
+
+	r = runMain(t, d, "install", "--manifest", writeManifest(t, withVersion(imkerei(t), "2026.11.0")), "--dir", dir)
+	if r.code != 2 || d.ups != 2 || !strings.Contains(r.stderr, "#20") {
+		t.Fatalf("other version: exit %d, ups %d, %s", r.code, d.ups, r.stderr)
+	}
+	after, _ = os.ReadFile(statePath)
+	if !bytes.Equal(before, after) {
+		t.Fatal("state changed by refused update")
+	}
+
+	d.image.RepoDigests = []string{"codeberg.org/oerm/vereinos-imkerei@" + otherDigest}
+	r = runMain(t, d, "install", "--manifest", path, "--dir", dir)
+	if r.code != 2 || d.ups != 2 || !strings.Contains(r.stderr, "changed image") {
+		t.Fatalf("moved tag: exit %d, ups %d, %s", r.code, d.ups, r.stderr)
+	}
+}
+
+func TestInstallLocked(t *testing.T) {
+	dir := t.TempDir()
+	lockFile := filepath.Join(dir, "lock")
+	if err := os.WriteFile(lockFile, []byte("123\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := newFake()
+	r := runMain(t, d, "install", "--manifest", writeManifest(t, imkerei(t)), "--dir", dir)
+	if r.code != 1 || !strings.Contains(r.stderr, lockFile) || d.ups != 0 {
+		t.Fatalf("exit %d, ups %d, stderr %s", r.code, d.ups, r.stderr)
+	}
+	if data, err := os.ReadFile(lockFile); err != nil || string(data) != "123\n" {
+		t.Fatalf("lock file touched: %q %v", data, err)
+	}
+}
+
+func TestList(t *testing.T) {
+	dir := t.TempDir()
+	d := newFake()
+	if r := runMain(t, d, "list", "--dir", dir); r.code != 0 || !strings.Contains(r.stdout, "no modules installed") {
+		t.Fatalf("empty: %d %q %s", r.code, r.stdout, r.stderr)
+	}
+	if r := runMain(t, d, "install", "--manifest", writeManifest(t, imkerei(t)), "--dir", dir); r.code != 0 {
+		t.Fatalf("install: %d %s", r.code, r.stderr)
+	}
+	// A module directory without state.json (failed first install) is not listed.
+	if err := os.MkdirAll(filepath.Join(dir, "modules", "kaputt"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	d.psState = "exited"
+	r := runMain(t, d, "list", "--dir", dir)
+	if r.code != 0 {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+	lines := strings.Split(strings.TrimSpace(r.stdout), "\n")
+	if len(lines) != 2 || strings.Fields(lines[0])[0] != "ID" {
+		t.Fatalf("output:\n%s", r.stdout)
+	}
+	if got := strings.Fields(lines[1]); len(got) != 4 || got[0] != "imkerei" || got[1] != "2026.10.0" || got[2] != testDigest || got[3] != "exited" {
+		t.Fatalf("row: %v", got)
+	}
+
+	d.psErr = errors.New("cannot connect")
+	r = runMain(t, d, "list", "--dir", dir)
+	if r.code != 1 || !strings.Contains(r.stdout, "unknown") || !strings.Contains(r.stderr, "cannot connect") {
+		t.Fatalf("docker down: %d %q %s", r.code, r.stdout, r.stderr)
+	}
+}
+
+func TestListUsesEnvDir(t *testing.T) {
+	dir := t.TempDir()
+	d := newFake()
+	if r := runMain(t, d, "install", "--manifest", writeManifest(t, imkerei(t)), "--dir", dir); r.code != 0 {
+		t.Fatal(r.stderr)
+	}
+	var stdout bytes.Buffer
+	code := Main(context.Background(), []string{"list"}, Env{Docker: d, Stdout: &stdout, Stderr: &bytes.Buffer{},
+		Getenv: func(k string) string {
+			if k == "VOS_SUPERVISOR_DIR" {
+				return dir
+			}
+			return ""
+		}})
+	if code != 0 || !strings.Contains(stdout.String(), "imkerei") {
+		t.Fatalf("exit %d: %s", code, stdout.String())
+	}
+}
+
+func TestUsage(t *testing.T) {
+	for _, args := range [][]string{nil, {"remove"}, {"install"}, {"list", "extra"}} {
+		if r := runMain(t, newFake(), args...); r.code != 2 {
+			t.Errorf("%v: exit %d", args, r.code)
+		}
+	}
+	if r := runMain(t, newFake(), "install", "-h"); r.code != 0 || !strings.Contains(r.stderr, "vos-supervisor install") {
+		t.Errorf("help: %d %s", r.code, r.stderr)
+	}
+}
+
+func TestPin(t *testing.T) {
+	cases := []struct {
+		repo    string
+		img     Image
+		ref, dg string
+	}{
+		{"codeberg.org/x/y", Image{ID: otherDigest, RepoDigests: []string{"other.org/z@" + otherDigest, "codeberg.org/x/y@" + testDigest}}, "codeberg.org/x/y@" + testDigest, testDigest},
+		{"busybox", Image{ID: otherDigest, RepoDigests: []string{"docker.io/library/busybox@" + testDigest}}, "busybox@" + testDigest, testDigest},
+		{"codeberg.org/x/y", Image{ID: otherDigest, RepoDigests: []string{"other.org/z@" + testDigest}}, otherDigest, otherDigest},
+		{"local/y", Image{ID: otherDigest}, otherDigest, otherDigest},
+	}
+	for _, tc := range cases {
+		ref, dg, err := pin(tc.repo, tc.img)
+		if err != nil || ref != tc.ref || dg != tc.dg {
+			t.Errorf("pin(%q): %q %q %v; want %q %q", tc.repo, ref, dg, err, tc.ref, tc.dg)
+		}
+	}
+	if _, _, err := pin("x", Image{ID: "abc"}); err == nil {
+		t.Error("want error without digest and ID")
+	}
+}
+
+func TestRootless(t *testing.T) {
+	cases := map[string]bool{
+		"name=seccomp,profile=builtin|name=rootless|name=cgroupns": true,
+		"name=seccomp,profile=default,name=rootless":               true,
+		"name=seccomp,profile=builtin|name=cgroupns":               false,
+		"": false,
+	}
+	for opts, want := range cases {
+		info := Info{SecurityOptions: strings.Split(opts, "|")}
+		if info.Rootless() != want {
+			t.Errorf("%q: rootless %v", opts, !want)
+		}
+	}
+}
+
+func TestParseComposePS(t *testing.T) {
+	ndjson := `{"Name":"a","Service":"s","State":"running"}
+{"Name":"b","Service":"s","State":"exited"}
+`
+	array := `[{"Name":"a","Service":"s","State":"running"},{"Name":"b","Service":"s","State":"exited"}]`
+	for _, in := range []string{ndjson, array} {
+		cs, err := parseComposePS([]byte(in))
+		if err != nil || len(cs) != 2 || cs[0].State != "running" || cs[1].Name != "b" {
+			t.Errorf("%q: %+v %v", in, cs, err)
+		}
+	}
+	if cs, err := parseComposePS([]byte("\n")); err != nil || len(cs) != 0 {
+		t.Errorf("empty: %+v %v", cs, err)
+	}
+	if _, err := parseComposePS([]byte("{")); err == nil {
+		t.Error("want error for broken output")
+	}
+}
