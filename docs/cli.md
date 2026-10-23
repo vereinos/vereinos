@@ -75,6 +75,7 @@ sudo -u vereinos vos-core external-login enable google
 vos-core external-login list              # Kennung, Name, Aussteller, Client-ID, an/aus, Zahl der Verknüpfungen – kein Secret
 vos-core external-login disable google    # ausschalten; Verknüpfungen bleiben
 vos-core external-login remove google     # entfernen; löscht alle Verknüpfungen und nennt ihre Zahl
+vos-core external-login identities --account <konto-id>   # Verknüpfungen eines Kontos mit der Kennung `sub` (Auskunft)
 ```
 
 - `set` liest das Secret aus der ersten Zeile von stdin, nie aus einem Argument (sonst stünde es in der Shell-Historie und der Prozessliste). Es liegt verschlüsselt in der Datenbank (AES-256-GCM, Schlüssel aus `core.key`); `list`, Logs und Prüfprotokoll zeigen es nie. Die Redirect-URI steht auf stdout, Hinweise auf stderr.
@@ -82,4 +83,6 @@ vos-core external-login remove google     # entfernen; löscht alle Verknüpfung
 - Höchstens 5 Anbieter. Kennung: 2–32 Zeichen aus `a–z`, `0–9` und `-`.
 - `enable` schaltet nur ein, wenn die Discovery des Anbieters per https antwortet und denselben Aussteller nennt; sonst Exit-Code 1. Die Oberfläche bietet die externe Anmeldung erst mit dem nächsten Ausbau an; bis dahin steht nur die API bereit, darauf weist `enable` hin.
 - Konten entstehen nie über den Anbieter allein: Ein Mitglied verknüpft den Anbieter beim Annehmen einer Einladung oder später auf der Sicherheitsseite. Hat ein Konto einen Passkey oder eine Authenticator-App, fragt der Kern nach dem Anbieter diesen Faktor ab. Konten ohne eigenen Faktor sind nach 10 Anmeldungen (Admins sofort) auf das Einrichten eines Faktors beschränkt.
-- Exit-Codes: `0` Erfolg, `1` Datenbankfehler, unbekannter Anbieter oder Discovery gescheitert, `2` falscher Aufruf, ungültige Eingabe, Konfiguration, fehlende `core.key` (außer `list`) oder falscher Benutzer.
+- `identities --account <konto-id>` zeigt für eine Auskunft nach Art. 15 DSGVO die Verknüpfungen eines Kontos: Anbieter, Name, die Kennung `sub`, Zeitpunkt der Verknüpfung und der letzten Anmeldung damit. Die API und die Oberfläche zeigen `sub` nie. Der Befehl liest nur, schreibt nichts ins Prüfprotokoll und braucht keine `core.key`. Die Ausgabe enthält personenbezogene Daten: nur an die betroffene Person weitergeben.
+- Die Verbindungen zum Anbieter gehen nur an öffentliche Adressen (siehe [Ausgehende Verbindungen](konfiguration.md#ausgehende-verbindungen)); ein Anbieter im eigenen Netz scheitert bei `enable`.
+- Exit-Codes: `0` Erfolg, `1` Datenbankfehler, unbekannter Anbieter oder unbekanntes Konto, Discovery gescheitert, `2` falscher Aufruf, ungültige Eingabe, Konfiguration, fehlende `core.key` (außer `list` und `identities`) oder falscher Benutzer.

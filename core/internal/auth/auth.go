@@ -183,10 +183,11 @@ type Options struct {
 	// deleted and gives remembered roles back on unlock. Without it, Lock,
 	// Unlock, DeleteAccount and LockLeftMembers fail.
 	Roles RoleManager
-	// ExternalHTTPClient talks to external sign-in providers; nil means a
-	// client with the default transport. Either way requests are https
-	// only, limited in time and size and follow no redirects (see
-	// package extoidc).
+	// ExternalHTTPClient talks to external sign-in providers; nil (the
+	// production setting) means the client of extoidc that connects to
+	// public addresses only. Tests set it for their provider on 127.0.0.1.
+	// Either way requests are https only, limited in time and size and
+	// follow no redirects (see package extoidc).
 	ExternalHTTPClient *http.Client
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time

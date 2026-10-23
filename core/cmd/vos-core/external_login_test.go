@@ -171,3 +171,41 @@ func TestExternalLoginRemove(t *testing.T) {
 		t.Fatalf("second remove: exit %d:\n%s", code, stderr)
 	}
 }
+
+// identities prints the subjects of one account for a request for
+// information; it only reads.
+func TestExternalLoginIdentities(t *testing.T) {
+	f := newRecoverFixture(t, accountA)
+	if code, _, stderr := f.runExt(extSecret, nil, "set", "--id", "google", "--preset", "google", "--client-id", "c", "--client-secret-stdin"); code != 0 {
+		t.Fatalf("set: %s", stderr)
+	}
+	before := f.auditCount()
+	code, stdout, stderr := f.runExt("", nil, "identities", "--account", accountA)
+	if code != 0 || !strings.Contains(stdout, "SUBJECT") || !strings.Contains(stderr, "no external links") {
+		t.Fatalf("no links: exit %d, stdout %q, stderr:\n%s", code, stdout, stderr)
+	}
+	if _, err := f.st.DB().Exec(`INSERT INTO external_identities (provider_id, subject, account_id, created_at, last_used_at) VALUES ('google', '1098765432101234', ?, '2026-10-22T09:00:00Z', '2026-10-23T10:00:00Z')`, accountA); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr = f.runExt("", nil, "identities", "--account", accountA)
+	if code != 0 || stderr != "" {
+		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
+	}
+	for _, want := range []string{"google", "Google", "1098765432101234", "2026-10-22T09:00:00Z", "2026-10-23T10:00:00Z"} {
+		if !strings.Contains(stdout, want) {
+			t.Fatalf("stdout lacks %q:\n%s", want, stdout)
+		}
+	}
+	if code, _, stderr := f.runExt("", nil, "identities", "--account", "00000000-0000-4000-8000-0000000000ff"); code != exitRuntime || !strings.Contains(stderr, "no account") {
+		t.Fatalf("unknown account: exit %d:\n%s", code, stderr)
+	}
+	for _, args := range [][]string{{"identities"}, {"identities", accountA}, {"identities", "--account", ""}} {
+		if code, stdout, _ := f.runExt("", nil, args...); code != exitConfig || stdout != "" {
+			t.Fatalf("%v: exit %d, stdout %q", args, code, stdout)
+		}
+	}
+	// Reading writes nothing to the audit log.
+	if after := f.auditCount(); after != before {
+		t.Fatalf("audit grew: %d -> %d", before, after)
+	}
+}

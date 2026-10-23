@@ -68,7 +68,7 @@ func (x *extEnv) begin(body map[string]any, mods ...func(*http.Request)) (string
 	r := x.request("POST", "/external/begin", body, mods...)
 	wantStatus(x.t, r, http.StatusOK, "")
 	c := r.cookie(bindCookieLocal)
-	if c == nil || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.MaxAge != 600 {
+	if c == nil || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.MaxAge != 300 {
 		x.t.Fatalf("binding cookie %+v", c)
 	}
 	return r.str("url"), c
@@ -737,4 +737,36 @@ func TestExternalProviderUnavailable(t *testing.T) {
 	x := newExtEnv(t)
 	x.idp.Server.Close()
 	wantStatus(t, x.request("POST", "/external/begin", map[string]string{"provider": "idp", "purpose": "login"}), http.StatusBadGateway, "provider_unavailable")
+}
+
+// The client of a provider is cached until set changes it, also twice
+// within one second: the version follows the sealed secret, not
+// updated_at.
+func TestExternalProviderCacheVersion(t *testing.T) {
+	x := newExtEnv(t)
+	ctx := context.Background()
+	load := func() *enabledProvider {
+		t.Helper()
+		p, err := x.svc.ext.load(ctx, x.st.DB(), "idp")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &p
+	}
+	first := load()
+	if again := load(); again.client != first.client {
+		t.Fatal("unchanged provider got a new client")
+	}
+	for i, secret := range []string{"second-secret", "third-secret"} {
+		if _, err := SetExternalProvider(ctx, x.st, x.log, testKey, cliActor, ExternalProviderInput{
+			ID: "idp", Name: "Test-IdP", Issuer: x.idp.Issuer, ClientID: x.idp.ClientID, ClientSecret: secret,
+		}, x.clock.now()); err != nil {
+			t.Fatal(err)
+		}
+		next := load()
+		if next.client == first.client {
+			t.Fatalf("set %d in the same second kept the old client", i+1)
+		}
+		first = next
+	}
 }

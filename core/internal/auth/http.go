@@ -380,8 +380,6 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "external_exists", nil)
 	case errors.Is(err, ErrProviderUnavailable):
 		writeError(w, http.StatusBadGateway, "provider_unavailable", nil)
-	case errors.Is(err, ErrSecondFactorRequired):
-		writeError(w, http.StatusForbidden, "second_factor_required", nil)
 	default:
 		h.internal(w, r, err)
 	}

@@ -32,15 +32,17 @@ var tenantPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-
 // uiMissing is the hint of enable until the web UI has the buttons.
 const uiMissing = "Note: the web UI does not offer external sign-in yet; the API (/api/v1/auth/external) is ready for it."
 
-// runExternalLogin is `vos-core external-login set|enable|disable|list|remove`:
-// it registers external OpenID providers for signing in, switched off
-// until `enable` has checked the provider. Like recover it runs on the
-// server as the owner of the database, with the actor system/cli. The
-// client secret is read from stdin only, never from an argument. Exit
-// codes: 0 on success, 1 if the database fails, the provider is unknown or
-// its discovery fails, 2 for invalid usage, input or configuration, a
-// missing or unusable core.key (all but list write audit entries) and
-// when run as the wrong user.
+// runExternalLogin is `vos-core external-login
+// set|enable|disable|list|remove|identities`: it registers external OpenID
+// providers for signing in, switched off until `enable` has checked the
+// provider. Like recover it runs on the server as the owner of the
+// database, with the actor system/cli. The client secret is read from
+// stdin only, never from an argument. `identities` prints the links of one
+// account with their subjects, for the information of a person (Art. 15
+// GDPR); it only reads. Exit codes: 0 on success, 1 if the database fails,
+// the provider or account is unknown or the discovery fails, 2 for invalid
+// usage, input or configuration, a missing or unusable core.key (all but
+// list and identities write audit entries) and when run as the wrong user.
 func runExternalLogin(ctx context.Context, args []string, env recoverEnv) int {
 	errf := func(format string, a ...any) { fmt.Fprintf(env.stderr, "vos-core external-login: "+format+"\n", a...) }
 	usage := func() {
@@ -49,6 +51,7 @@ func runExternalLogin(ctx context.Context, args []string, env recoverEnv) int {
 		fmt.Fprintln(env.stderr, "       vos-core external-login disable <id>")
 		fmt.Fprintln(env.stderr, "       vos-core external-login list")
 		fmt.Fprintln(env.stderr, "       vos-core external-login remove <id>")
+		fmt.Fprintln(env.stderr, "       vos-core external-login identities --account <id>")
 		fmt.Fprintln(env.stderr, "Lets members sign in through an external OpenID provider. New providers are switched off.")
 	}
 	if len(args) == 0 {
@@ -83,6 +86,8 @@ func runExternalLogin(ctx context.Context, args []string, env recoverEnv) int {
 			return exitConfig
 		}
 		return externalRemove(ctx, id, env, errf)
+	case "identities":
+		return externalIdentities(ctx, args[1:], env, errf)
 	case "-h", "--help", "help":
 		usage()
 		return 0
@@ -330,6 +335,55 @@ func externalRemove(ctx context.Context, id string, env recoverEnv, errf func(st
 	fmt.Fprintf(env.stderr, "Provider %q is removed.\n", id)
 	if n > 0 {
 		fmt.Fprintf(env.stderr, "Warning: %d linked account(s) lost this way to sign in, and their links are deleted. An account without a passkey can no longer sign in; `vos-core recover --account <id>` gives it a link for a new passkey.\n", n)
+	}
+	return 0
+}
+
+// externalIdentities is `identities --account <id>`: the links of one
+// account with provider, subject and times, on stdout. The subject is the
+// only personal datum a provider leaves in the core; the API never shows
+// it, so the administration answers a request for information with this.
+// It only reads and needs no core.key.
+func externalIdentities(ctx context.Context, args []string, env recoverEnv, errf func(string, ...any)) int {
+	fset := flag.NewFlagSet("vos-core external-login identities", flag.ContinueOnError)
+	fset.SetOutput(env.stderr)
+	accountID := fset.String("account", "", "ID of the account")
+	if err := fset.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return exitConfig
+	}
+	if fset.NArg() > 0 || *accountID == "" {
+		errf("--account <id> is required")
+		return exitConfig
+	}
+	_, _, st, code := openCoreStore(ctx, env, "external-login identities", false, errf)
+	if code != 0 {
+		return code
+	}
+	defer st.Close()
+	links, err := auth.AccountExternalSubjects(ctx, st, *accountID)
+	if errors.Is(err, auth.ErrNotFound) {
+		errf("there is no account %q.", *accountID)
+		return exitRuntime
+	}
+	if err != nil {
+		errf("%v", err)
+		return exitRuntime
+	}
+	tw := tabwriter.NewWriter(env.stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "PROVIDER\tNAME\tSUBJECT\tLINKED\tLAST_USED")
+	for _, l := range links {
+		used := "-"
+		if !l.LastUsedAt.IsZero() {
+			used = l.LastUsedAt.UTC().Format(time.RFC3339)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", l.Provider, l.Name, l.Subject, l.CreatedAt.UTC().Format(time.RFC3339), used)
+	}
+	_ = tw.Flush()
+	if len(links) == 0 {
+		fmt.Fprintf(env.stderr, "Account %s has no external links.\n", *accountID)
 	}
 	return 0
 }

@@ -1009,3 +1009,46 @@ func TestIdentifyWithHTTPRequest(t *testing.T) {
 		t.Fatalf("Identify = %v", err)
 	}
 }
+
+// External sign-ins begun without a session have a pool of their own:
+// they cannot crowd out passkey sign-ins or links, and they expire after
+// externalCeremonyTTL.
+func TestAnonymousExternalCeremonies(t *testing.T) {
+	cs := newCeremonies()
+	now := time.Now()
+	for range maxAnonymousExternal {
+		if _, err := cs.add(ceremony{kind: kindExternal, purpose: PurposeLogin}, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := cs.add(ceremony{kind: kindExternal, purpose: PurposeInvite}, now); !errors.Is(err, ErrBusy) {
+		t.Fatalf("anonymous external %d: %v, want ErrBusy", maxAnonymousExternal+1, err)
+	}
+	// Passkey sign-ins and links keep the whole other pool.
+	for range maxCeremonies - 1 {
+		if _, err := cs.add(ceremony{kind: kindLogin}, now); err != nil {
+			t.Fatalf("passkey sign-in beside full external pool: %v", err)
+		}
+	}
+	if _, err := cs.add(ceremony{kind: kindExternal, purpose: PurposeLink, accountID: "a", sessionID: "s"}, now); err != nil {
+		t.Fatalf("link beside full external pool: %v", err)
+	}
+	if _, err := cs.add(ceremony{kind: kindLogin}, now); !errors.Is(err, ErrBusy) {
+		t.Fatalf("passkey sign-in %d: %v, want ErrBusy", maxCeremonies+1, err)
+	}
+	// Anonymous external ones expire after externalCeremonyTTL, sooner
+	// than before.
+	if externalCeremonyTTL > ceremonyTTL {
+		t.Fatalf("externalCeremonyTTL %v longer than %v", externalCeremonyTTL, ceremonyTTL)
+	}
+	if _, err := cs.add(ceremony{kind: kindExternal, purpose: PurposeLogin}, now.Add(externalCeremonyTTL-time.Second)); !errors.Is(err, ErrBusy) {
+		t.Fatalf("before expiry: %v, want ErrBusy", err)
+	}
+	id, err := cs.add(ceremony{kind: kindExternal, purpose: PurposeLogin}, now.Add(externalCeremonyTTL))
+	if err != nil {
+		t.Fatalf("after expiry: %v", err)
+	}
+	if _, ok := cs.take(id, kindExternal, now.Add(externalCeremonyTTL+externalCeremonyTTL-time.Second)); !ok {
+		t.Fatal("new external ceremony not usable within its TTL")
+	}
+}

@@ -116,9 +116,6 @@ var (
 	// ErrProviderUnavailable means the external provider could not be
 	// reached or answered something unusable (HTTP 502).
 	ErrProviderUnavailable = errors.New("auth: external provider unavailable")
-	// ErrSecondFactorRequired means the session may only set up a factor
-	// (HTTP 403).
-	ErrSecondFactorRequired = errors.New("auth: set up a second factor first")
 	// ErrTooManyProviders means MaxExternalProviders are registered.
 	ErrTooManyProviders = errors.New("auth: too many external providers")
 	// ErrIssuerChanged means set tried to give a provider another issuer;
@@ -383,18 +380,21 @@ func (e *extProviders) load(ctx context.Context, db *sql.DB, id string) (enabled
 	if !ValidProviderID(id) {
 		return enabledProvider{}, ErrNotFound
 	}
-	var name, issuer, clientID, updated string
+	var name, issuer, clientID string
 	var sealed []byte
 	err := db.QueryRowContext(ctx,
-		`SELECT name, issuer, client_id, client_secret_enc, updated_at FROM external_providers WHERE id = ? AND enabled = 1`, id).
-		Scan(&name, &issuer, &clientID, &sealed, &updated)
+		`SELECT name, issuer, client_id, client_secret_enc FROM external_providers WHERE id = ? AND enabled = 1`, id).
+		Scan(&name, &issuer, &clientID, &sealed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return enabledProvider{}, ErrNotFound
 	}
 	if err != nil {
 		return enabledProvider{}, fmt.Errorf("auth: external provider: %w", err)
 	}
-	version := issuer + "\x00" + clientID + "\x00" + updated
+	// Every set seals the secret with a new random nonce, so the hash of
+	// the sealed secret changes with each set, also within one second.
+	sum := sha256.Sum256(sealed)
+	version := issuer + "\x00" + clientID + "\x00" + string(sum[:])
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if c, ok := e.m[id]; ok && c.version == version {
@@ -968,21 +968,61 @@ type ExternalIdentity struct {
 	LastUsedAt time.Time // zero until the first sign-in
 }
 
+// ExternalSubject is a link with the subject, for the information of a
+// person under Art. 15 GDPR on the server (`vos-core external-login
+// identities`). The API never returns it.
+type ExternalSubject struct {
+	ExternalIdentity
+	Subject string
+}
+
 // ExternalIdentities returns the links of an account, by provider.
 func (s *Service) ExternalIdentities(ctx context.Context, accountID string) ([]ExternalIdentity, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT i.provider_id, p.name, i.created_at, i.last_used_at FROM external_identities i
+	links, err := queryIdentities(ctx, s.db, accountID, false)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ExternalIdentity, len(links))
+	for i, l := range links {
+		out[i] = l.ExternalIdentity
+	}
+	return out, nil
+}
+
+// AccountExternalSubjects returns the links of an account with their
+// subjects, by provider. It only reads; an unknown account is
+// ErrNotFound.
+func AccountExternalSubjects(ctx context.Context, st *store.Store, accountID string) ([]ExternalSubject, error) {
+	var n int
+	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts WHERE id = ?`, accountID).Scan(&n); err != nil {
+		return nil, fmt.Errorf("auth: external identities: %w", err)
+	}
+	if n == 0 {
+		return nil, ErrNotFound
+	}
+	return queryIdentities(ctx, st.DB(), accountID, true)
+}
+
+// queryIdentities reads the links of an account, with the subject only if
+// withSubject is set.
+func queryIdentities(ctx context.Context, db *sql.DB, accountID string, withSubject bool) ([]ExternalSubject, error) {
+	subject := `''`
+	if withSubject {
+		subject = `i.subject`
+	}
+	rows, err := db.QueryContext(ctx,
+		`SELECT i.provider_id, p.name, i.created_at, i.last_used_at, `+subject+` FROM external_identities i
 		 JOIN external_providers p ON p.id = i.provider_id WHERE i.account_id = ? ORDER BY i.provider_id`, accountID)
 	if err != nil {
 		return nil, fmt.Errorf("auth: external identities: %w", err)
 	}
 	defer rows.Close()
-	out := []ExternalIdentity{}
+	out := []ExternalSubject{}
 	for rows.Next() {
-		var e ExternalIdentity
+		var e ExternalSubject
 		var created string
 		var used sql.NullString
-		if err := rows.Scan(&e.Provider, &e.Name, &created, &used); err != nil {
+		if err := rows.Scan(&e.Provider, &e.Name, &created, &used, &e.Subject); err != nil {
 			return nil, fmt.Errorf("auth: external identities: %w", err)
 		}
 		if e.CreatedAt, err = time.Parse(time.RFC3339, created); err != nil {

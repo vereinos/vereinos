@@ -10,8 +10,9 @@
 // dependency such as go-oidc or x/oauth2.
 //
 // These are the only outgoing connections of the core: only https, at most
-// Timeout per request, at most MaxResponse bytes per answer and no
-// redirects. Discovery and keys stay in memory; on an unknown key ID the
+// Timeout per request, at most MaxResponse bytes per answer, no
+// redirects and, with the default client, only to public addresses (see
+// ErrBlockedAddress), checked after name resolution. Discovery and keys stay in memory; on an unknown key ID the
 // keys are fetched again at most once per minute.
 package extoidc
 
@@ -62,9 +63,11 @@ var (
 
 // Options configures a Provider.
 type Options struct {
-	// HTTPClient sends the requests; nil means a client with the default
-	// transport. Its timeout is capped at Timeout and it never follows
-	// redirects, whatever it says.
+	// HTTPClient sends the requests; nil means the default client, which
+	// connects to public addresses only and ignores HTTPS_PROXY. Set it in
+	// tests only (their servers run on 127.0.0.1): a client of its own
+	// skips the address check. Its timeout is capped at Timeout and it
+	// never follows redirects, whatever it says.
 	HTTPClient *http.Client
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
@@ -126,10 +129,10 @@ func New(issuer, clientID, clientSecret string, opts Options) (*Provider, error)
 	return &Provider{issuer: issuer, clientID: clientID, clientSecret: clientSecret, http: safeClient(opts.HTTPClient), now: now}, nil
 }
 
-// safeClient copies c (or a new client) with a capped timeout and without
-// redirects.
+// safeClient copies c (or the default client with guardedTransport) with
+// a capped timeout and without redirects.
 func safeClient(c *http.Client) *http.Client {
-	var out http.Client
+	out := http.Client{Transport: guardedTransport}
 	if c != nil {
 		out = *c
 	}
@@ -390,7 +393,7 @@ func (p *Provider) doJSON(req *http.Request, v any) error {
 		if errors.As(err, &uerr) {
 			err = uerr.Err // without the URL, which may hold a query
 		}
-		return fmt.Errorf("%w: %s: %v", ErrProvider, host, err)
+		return fmt.Errorf("%w: %s: %w", ErrProvider, host, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
