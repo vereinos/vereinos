@@ -823,3 +823,37 @@ func TestMigration0011Club(t *testing.T) {
 		})
 	}
 }
+
+// Migration 0012 on a core at 0011 with audit entries: they keep an empty
+// mac, the new index exists, and once an entry with MAC exists, entries
+// without one are refused.
+func TestMigration0012AuditChain(t *testing.T) {
+	ctx := context.Background()
+	db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+	if err := migrate(ctx, db, migrationsBefore(t, "0012")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO audit_log (at, actor_type, actor_id, action) VALUES ('2026-01-01T00:00:00Z', 'system', 'x', 'a.b')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+		t.Fatal(err)
+	}
+	var mac string
+	if err := db.QueryRow(`SELECT mac FROM audit_log WHERE seq = 1`).Scan(&mac); err != nil || mac != "" {
+		t.Fatalf("mac of the old entry = %q, %v; want empty", mac, err)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE type = 'index' AND name = 'audit_log_target_id'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("index audit_log_target_id: %d, %v", n, err)
+	}
+	if _, err := db.Exec(`INSERT INTO audit_log (at, actor_type, actor_id, action) VALUES ('2026-01-02T00:00:00Z', 'system', 'x', 'a.b')`); err != nil {
+		t.Fatalf("entry without mac before the chain: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO audit_log (at, actor_type, actor_id, action, mac) VALUES ('2026-01-03T00:00:00Z', 'system', 'x', 'a.b', ?)`, strings.Repeat("ab", 32)); err != nil {
+		t.Fatalf("entry with mac: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO audit_log (at, actor_type, actor_id, action) VALUES ('2026-01-04T00:00:00Z', 'system', 'x', 'a.b')`); err == nil || !strings.Contains(err.Error(), "need a mac") {
+		t.Fatalf("entry without mac after the chain began: %v", err)
+	}
+}

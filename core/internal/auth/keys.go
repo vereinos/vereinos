@@ -69,6 +69,17 @@ func LoadKey(dataDir string) ([]byte, error) {
 	return key, nil
 }
 
+// ReadKey reads <dataDir>/core.key like LoadKey but never creates one, for
+// commands that work on an existing data directory (vos-core recover,
+// vos-core audit verify). Without the file the error wraps fs.ErrNotExist.
+func ReadKey(dataDir string) ([]byte, error) {
+	key, err := readKey(filepath.Join(dataDir, KeyFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("auth: %w", err)
+	}
+	return key, err
+}
+
 // readKey reads and checks an existing key file. It returns an error
 // wrapping fs.ErrNotExist if there is none.
 func readKey(path string) ([]byte, error) {

@@ -62,6 +62,9 @@ var (
 type Options struct {
 	// Retention is how long entries are kept; zero means DefaultRetention.
 	Retention time.Duration
+	// Key is the core key (KeySize bytes, core.key). The package derives
+	// the MAC key of the chain from it (HKDF-SHA256). Required.
+	Key []byte
 }
 
 // Actor is who triggered an action. Type is ActorUser, ActorModule or
@@ -112,11 +115,12 @@ type Log struct {
 	store     *store.Store
 	db        *sql.DB
 	retention time.Duration
+	key       []byte // MAC key of the chain, derived from Options.Key
 	now       func() time.Time
 }
 
 // New returns a Log on s. The retention must lie within MinRetention and
-// MaxRetention.
+// MaxRetention; the key must be KeySize bytes.
 func New(s *store.Store, opts Options) (*Log, error) {
 	if s == nil {
 		return nil, errors.New("audit: store is nil")
@@ -128,43 +132,40 @@ func New(s *store.Store, opts Options) (*Log, error) {
 	if r < MinRetention || r > MaxRetention {
 		return nil, fmt.Errorf("audit: retention %s outside %s to %s", r, MinRetention, MaxRetention)
 	}
-	return &Log{store: s, db: s.DB(), retention: r, now: time.Now}, nil
+	key, err := chainKey(opts.Key)
+	if err != nil {
+		return nil, err
+	}
+	return &Log{store: s, db: s.DB(), retention: r, key: key, now: time.Now}, nil
 }
 
 // Append validates e and stores it with the current time. It returns the
 // entry's sequence number.
 func (l *Log) Append(ctx context.Context, e Entry) (int64, error) {
-	return l.insert(ctx, l.db, e)
+	if _, err := validate(e); err != nil {
+		return 0, err
+	}
+	var seq int64
+	// Reading the predecessor and writing the entry must be atomic.
+	err := l.store.Tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		seq, err = l.insert(ctx, tx, e)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return seq, nil
 }
 
 // AppendTx is Append inside the caller's transaction: the entry is stored
-// if and only if tx commits.
+// if and only if tx commits. tx must come from the store (a write
+// transaction, BEGIN IMMEDIATE), so no other entry can come in between.
 func (l *Log) AppendTx(ctx context.Context, tx *sql.Tx, e Entry) (int64, error) {
 	if tx == nil {
 		return 0, errors.New("audit: transaction is nil")
 	}
 	return l.insert(ctx, tx, e)
-}
-
-type queryRower interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
-func (l *Log) insert(ctx context.Context, q queryRower, e Entry) (int64, error) {
-	details, err := validate(e)
-	if err != nil {
-		return 0, err
-	}
-	var seq int64
-	err = q.QueryRowContext(ctx,
-		`INSERT INTO audit_log (at, actor_type, actor_id, action, target_type, target_id, details)
-		 VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING seq`,
-		formatTime(l.now()), e.Actor.Type, e.Actor.ID, e.Action, e.Target.Type, e.Target.ID, details,
-	).Scan(&seq)
-	if err != nil {
-		return 0, fmt.Errorf("audit: append: %w", err)
-	}
-	return seq, nil
 }
 
 // validate checks e and returns its details as JSON. Error messages never
@@ -272,11 +273,13 @@ func (l *Log) ListBySubject(ctx context.Context, id string, beforeSeq int64, lim
 	if beforeSeq <= 0 {
 		beforeSeq = math.MaxInt64
 	}
-	return l.query(ctx,
-		`SELECT seq, at, actor_type, actor_id, action, target_type, target_id, details FROM audit_log
-		 WHERE (actor_id = ? OR target_id = ?) AND seq < ? ORDER BY seq DESC LIMIT ?`,
-		id, id, beforeSeq, normLimit(limit))
+	return l.query(ctx, listBySubjectQuery, id, id, beforeSeq, normLimit(limit))
 }
+
+// listBySubjectQuery uses the indexes audit_log_actor and
+// audit_log_target_id instead of reading the whole table.
+const listBySubjectQuery = `SELECT seq, at, actor_type, actor_id, action, target_type, target_id, details FROM audit_log
+	WHERE (actor_id = ? OR target_id = ?) AND seq < ? ORDER BY seq DESC LIMIT ?`
 
 func (l *Log) query(ctx context.Context, query string, args ...any) ([]Record, error) {
 	rows, err := l.db.QueryContext(ctx, query, args...)
@@ -310,27 +313,66 @@ func (l *Log) query(ctx context.Context, query string, args ...any) ([]Record, e
 	return out, nil
 }
 
-// Purge deletes all entries older than the retention, records an
+// Purge deletes the entries older than the retention, records an
 // "audit.purge" entry in the same transaction and checkpoints the WAL so
 // the deleted rows leave the database files. It returns the number of
 // deleted entries. If only the checkpoint fails, the deletion is already
 // committed: Purge then returns that number together with the error.
+//
+// Only a contiguous start of the log goes: everything before the oldest
+// entry still within the retention. After the clock went back, an old
+// entry behind a young one stays until a later purge, so the chain never
+// gets a hole. If entries were deleted, the purge entry records the new
+// head of the chain (first_seq, the oldest remaining entry or the purge
+// entry itself) and prev, the MAC of the last deleted entry (genesis if it
+// had none). Verify starts from there.
 func (l *Log) Purge(ctx context.Context) (int64, error) {
 	cutoff := formatTime(ceilSecond(l.now().Add(-l.retention)))
 	var n int64
 	err := l.store.Tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `DELETE FROM audit_log WHERE at < ?`, cutoff)
+		var young sql.NullInt64
+		if err := tx.QueryRowContext(ctx, `SELECT min(seq) FROM audit_log WHERE at >= ?`, cutoff).Scan(&young); err != nil {
+			return err
+		}
+		bound := int64(math.MaxInt64)
+		if young.Valid {
+			bound = young.Int64
+		}
+		var lastMAC string
+		err := tx.QueryRowContext(ctx, `SELECT mac FROM audit_log WHERE seq < ? ORDER BY seq DESC LIMIT 1`, bound).Scan(&lastMAC)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if lastMAC == "" {
+			lastMAC = genesis
+		}
+		// Taken before the delete: if nothing stays, the purge entry still
+		// follows the last deleted entry.
+		seq, prev, err := nextSeq(ctx, tx)
+		if err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `DELETE FROM audit_log WHERE seq < ?`, bound)
 		if err != nil {
 			return err
 		}
 		if n, err = res.RowsAffected(); err != nil {
 			return err
 		}
-		_, err = l.AppendTx(ctx, tx, Entry{
+		e := Entry{
 			Actor:   Actor{Type: ActorSystem, ID: purgeActorID},
 			Action:  actionPurge,
 			Details: map[string]string{purgeDetailCount: strconv.FormatInt(n, 10)},
-		})
+		}
+		if n > 0 {
+			e.Details[purgeDetailFirstSeq] = strconv.FormatInt(min(bound, seq), 10)
+			e.Details[purgeDetailPrev] = lastMAC
+		}
+		details, err := validate(e)
+		if err != nil {
+			return err
+		}
+		_, err = l.write(ctx, tx, e, details, seq, prev)
 		return err
 	})
 	if err != nil {

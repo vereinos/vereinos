@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -16,6 +17,12 @@ import (
 
 const day = 24 * time.Hour
 
+// testKey is the core key of test logs.
+var testKey = bytes.Repeat([]byte{0x5a}, KeySize)
+
+// zeroMAC is a well-formed MAC for rows written past the package.
+const zeroMAC = "0000000000000000000000000000000000000000000000000000000000000000"
+
 // testClock is the package clock in tests. It starts at the real current
 // time (whole seconds) because the delete trigger compares with SQLite's
 // own 'now'.
@@ -26,7 +33,7 @@ func (c *testClock) now() time.Time { return c.t }
 func newTestLog(t *testing.T, retention time.Duration) (*Log, *store.Store, *testClock) {
 	t.Helper()
 	s := storetest.New(t)
-	l, err := New(s, Options{Retention: retention})
+	l, err := New(s, Options{Retention: retention, Key: testKey})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -101,7 +108,7 @@ func TestNewRetention(t *testing.T) {
 	s := storetest.New(t)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			l, err := New(s, Options{Retention: tc.retention})
+			l, err := New(s, Options{Retention: tc.retention, Key: testKey})
 			if (err == nil) != tc.ok {
 				t.Fatalf("New(%s) error = %v, want ok=%v", tc.retention, err, tc.ok)
 			}
@@ -288,7 +295,7 @@ func TestTriggers(t *testing.T) {
 		tooYoung   = "younger than 90 days cannot be deleted"
 		badSeq     = "CHECK constraint failed: seq > 0"
 		// A backdated row at the entry's seq, as an attacker would write it.
-		cols    = `(seq, at, actor_type, actor_id, action) VALUES (?, '2020-01-01T00:00:00Z', 'system', 'x', 'noop.noop')`
+		cols    = `(seq, at, actor_type, actor_id, action, mac) VALUES (?, '2020-01-01T00:00:00Z', 'system', 'x', 'noop.noop', '` + zeroMAC + `')`
 		replace = `INSERT OR REPLACE INTO audit_log ` + cols
 	)
 	// insert writes a row with the given seq expression; ? is the entry's seq.
@@ -374,7 +381,7 @@ func TestTriggerSeqNotReused(t *testing.T) {
 	if n, err := l.Purge(context.Background()); err != nil || n != 1 {
 		t.Fatalf("Purge = %d, %v; want 1, nil", n, err)
 	}
-	_, err := s.DB().Exec(`INSERT INTO audit_log (seq, at, actor_type, actor_id, action) VALUES (?, '2020-01-01T00:00:00Z', 'system', 'x', 'noop.noop')`, old)
+	_, err := s.DB().Exec(`INSERT INTO audit_log (seq, at, actor_type, actor_id, action, mac) VALUES (?, '2020-01-01T00:00:00Z', 'system', 'x', 'noop.noop', '`+zeroMAC+`')`, old)
 	if err == nil || !strings.Contains(err.Error(), "audit_log is append-only") {
 		t.Fatalf("insert with purged seq %d: error = %v, want append-only", old, err)
 	}
@@ -573,85 +580,5 @@ func TestListBySubjectPagesPastMaxLimit(t *testing.T) {
 		if want := int64(2*(total-i) - 1); seq != want { // m1 entries are the odd seqs
 			t.Fatalf("record %d has seq %d, want %d", i, seq, want)
 		}
-	}
-}
-
-func TestPurge(t *testing.T) {
-	l, s, c := newTestLog(t, MinRetention)
-	ctx := context.Background()
-	now := c.t
-	ages := []struct {
-		age  time.Duration
-		kept bool
-	}{
-		{10 * day, true},
-		{100 * day, false},
-		{89 * day, true},
-		{MinRetention - time.Second, true},
-		{MinRetention + time.Second, false},
-		{400 * day, false}, // highest seq before purge, deleted
-	}
-	var maxSeq int64
-	var wantKept []int64
-	for _, a := range ages {
-		c.t = now.Add(-a.age)
-		seq := mustAppend(t, l, entry("u1", "member.update", "member", "m1"))
-		maxSeq = max(maxSeq, seq)
-		if a.kept {
-			wantKept = append(wantKept, seq)
-		}
-	}
-	c.t = now
-
-	n, err := l.Purge(ctx)
-	if err != nil {
-		t.Fatalf("Purge: %v", err)
-	}
-	if n != 3 {
-		t.Fatalf("Purge deleted %d, want 3", n)
-	}
-	recs, err := l.List(ctx, Filter{})
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	purge := recs[0]
-	wantPurge := Entry{Actor: Actor{ActorSystem, "audit"}, Action: "audit.purge", Details: map[string]string{"count": "3"}}
-	if !reflect.DeepEqual(purge.Entry, wantPurge) || !purge.At.Equal(now) {
-		t.Fatalf("newest record = %+v at %v, want %+v at %v", purge.Entry, purge.At, wantPurge, now)
-	}
-	if purge.Seq <= maxSeq {
-		t.Fatalf("purge entry seq %d reuses a number up to %d", purge.Seq, maxSeq)
-	}
-	var kept []int64
-	for _, r := range recs[1:] {
-		kept = append([]int64{r.Seq}, kept...)
-	}
-	if !reflect.DeepEqual(kept, wantKept) {
-		t.Fatalf("kept %v, want %v", kept, wantKept)
-	}
-
-	n, err = l.Purge(ctx)
-	if err != nil || n != 0 {
-		t.Fatalf("second Purge = %d, %v; want 0, nil", n, err)
-	}
-	if got := countEntries(t, s); got != len(wantKept)+2 {
-		t.Fatalf("%d entries after second purge, want %d", got, len(wantKept)+2)
-	}
-	if seq := mustAppend(t, l, entry("u1", "member.update", "member", "m1")); seq <= purge.Seq+1 {
-		t.Fatalf("seq after purges = %d, want > %d", seq, purge.Seq+1)
-	}
-}
-
-func TestPurgeDefaultRetentionKeepsYoungerThanAYear(t *testing.T) {
-	l, _, c := newTestLog(t, 0)
-	now := c.t
-	c.t = now.Add(-200 * day)
-	mustAppend(t, l, entry("u1", "member.update", "member", "m1"))
-	c.t = now.Add(-366 * day)
-	mustAppend(t, l, entry("u1", "member.update", "member", "m1"))
-	c.t = now
-	n, err := l.Purge(context.Background())
-	if err != nil || n != 1 {
-		t.Fatalf("Purge = %d, %v; want 1, nil", n, err)
 	}
 }

@@ -72,7 +72,7 @@ func newEnv(t *testing.T, mods ...func(*Options)) *env {
 
 func newEnvOn(t *testing.T, st *store.Store, mods ...func(*Options)) *env {
 	t.Helper()
-	log, err := audit.New(st, audit.Options{})
+	log, err := audit.New(st, audit.Options{Key: testKey})
 	if err != nil {
 		t.Fatal(err)
 	}
