@@ -1,0 +1,194 @@
+package oidc
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
+)
+
+func TestCheckRedirectURI(t *testing.T) {
+	for _, tc := range []struct {
+		uri string
+		ok  bool
+	}{
+		{"https://imkerei.verein.example/callback", true},
+		{"https://imkerei.verein.example:8443/cb?x=1", true},
+		{"http://localhost:3000/cb", true},
+		{"http://127.0.0.1:3000/cb", true},
+		{"http://[::1]:3000/cb", true},
+		{"http://imkerei.verein.example/cb", false},
+		{"http://192.168.1.10/cb", false},
+		{"http://localhost.evil.example/cb", false},
+		{"https://imkerei.verein.example/cb#frag", false},
+		{"https://imkerei.verein.example/cb#", false},
+		{"https://user:pw@imkerei.verein.example/cb", false},
+		{"/callback", false},
+		{"imkerei.verein.example/cb", false},
+		{"javascript:alert(1)", false},
+		{"ftp://imkerei.verein.example/cb", false},
+		{"", false},
+		{"https://x.example/" + strings.Repeat("a", maxRedirectURILen), false},
+	} {
+		t.Run(tc.uri, func(t *testing.T) {
+			err := CheckRedirectURI(tc.uri)
+			if (err == nil) != tc.ok || (err != nil && !errors.Is(err, ErrInvalidRedirectURI)) {
+				t.Fatalf("CheckRedirectURI = %v, want ok=%v", err, tc.ok)
+			}
+		})
+	}
+}
+
+// set stores only the hash of a new secret, every time; remove takes codes
+// and tokens with it.
+func TestSetListRemoveClient(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	hash := func() []byte {
+		var h []byte
+		if err := e.st.DB().QueryRow(`SELECT secret_sha256 FROM oidc_clients WHERE id = 'imkerei'`).Scan(&h); err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	first := e.secrets["imkerei"]
+	if sum := sha256.Sum256([]byte(first)); !bytes.Equal(hash(), sum[:]) || len(first) != 43 {
+		t.Fatalf("stored %x for secret %q, want only its SHA-256", hash(), first)
+	}
+	var stored string
+	if err := e.st.DB().QueryRow(`SELECT manifest || redirect_uris FROM oidc_clients WHERE id = 'imkerei'`).Scan(&stored); err != nil || strings.Contains(stored, first) {
+		t.Fatalf("secret stored in plain text (%v)", err)
+	}
+
+	e.now = e.now.Add(time.Hour)
+	e.setClient(testManifest("imkerei", "imkerei.staende.lesen"), imkereiRedirect, "http://localhost:3000/cb", imkereiRedirect)
+	if e.secrets["imkerei"] == first {
+		t.Fatal("set kept the secret")
+	}
+	if rec := e.postToken(tokenForm("imkerei", e.code(accMember, "imkerei")), "imkerei", first); rec.Code != 401 {
+		t.Fatalf("old secret: %d, want 401", rec.Code)
+	}
+	clients, err := ListClients(ctx, e.st)
+	if err != nil || len(clients) != 2 {
+		t.Fatalf("clients = %+v (%v)", clients, err)
+	}
+	c := clients[0]
+	if c.ID != "imkerei" || !slices.Equal(c.RedirectURIs, []string{"http://localhost:3000/cb", imkereiRedirect}) ||
+		!c.UpdatedAt.Equal(e.now) || c.CreatedAt.Equal(e.now) || !slices.Equal(c.Manifest.Provides.Rights, []string{"imkerei.staende.lesen"}) {
+		t.Fatalf("client = %+v", c)
+	}
+
+	e.code(accMember, "imkerei")
+	e.exchange(accMember, "imkerei")
+	e.exchange(accMember, "kasse")
+	if err := RemoveClient(ctx, e.st, e.log, cliActor, "imkerei"); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := e.st.DB().QueryRow(`SELECT (SELECT COUNT(*) FROM oidc_codes WHERE client_id = 'imkerei') + (SELECT COUNT(*) FROM oidc_tokens WHERE client_id = 'imkerei')`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("%d codes and tokens left (%v)", n, err)
+	}
+	if e.count("oidc_tokens") != 1 {
+		t.Fatal("the token of the other client went as well")
+	}
+	if err := RemoveClient(ctx, e.st, e.log, cliActor, "imkerei"); !errors.Is(err, ErrUnknownClient) {
+		t.Fatalf("second remove = %v", err)
+	}
+
+	for _, action := range []string{ActionClientSet, ActionClientRemove} {
+		recs, err := e.log.List(ctx, audit.Filter{Action: action})
+		if err != nil || len(recs) == 0 {
+			t.Fatalf("%s: %v (%v)", action, recs, err)
+		}
+		for _, r := range recs {
+			if r.Actor != cliActor || r.Target.Type != TargetClient {
+				t.Fatalf("%s entry = %+v", action, r)
+			}
+			for _, v := range r.Details {
+				if strings.Contains(v, "http") || strings.Contains(v, first) {
+					t.Fatalf("%s details = %v", action, r.Details)
+				}
+			}
+		}
+	}
+}
+
+func TestSetClientRejects(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	for name, uris := range map[string][]string{
+		"no redirect URI":       nil,
+		"http on a remote host": {"http://imkerei.verein.example/cb"},
+		"one bad of two":        {imkereiRedirect, "https://x.example/#f"},
+		"too many":              slices.Repeat([]string{imkereiRedirect}, maxRedirectURIs+1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := SetClient(ctx, e.st, e.log, cliActor, testManifest("neu"), uris, e.now); !errors.Is(err, ErrInvalidRedirectURI) {
+				t.Fatalf("SetClient = %v", err)
+			}
+		})
+	}
+	bad := testManifest("neu", "kasse.buchen") // a right of another module
+	if _, err := SetClient(ctx, e.st, e.log, cliActor, bad, []string{imkereiRedirect}, e.now); err == nil {
+		t.Fatal("SetClient accepted a manifest with a foreign right")
+	}
+	if n := e.count("oidc_clients"); n != 2 {
+		t.Fatalf("%d clients, want the two of the fixture", n)
+	}
+}
+
+// A broken stored manifest leaves out only that client, with a warning.
+func TestClientManifests(t *testing.T) {
+	e := newEnv(t)
+	if _, err := e.st.DB().Exec(`UPDATE oidc_clients SET manifest = '{"id":"kasse"}' WHERE id = 'kasse'`); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	ms, err := ClientManifests(context.Background(), e.st, slog.New(slog.NewTextHandler(&logs, nil)))
+	if err != nil || len(ms) != 1 || ms[0].ID != "imkerei" {
+		t.Fatalf("manifests = %v (%v)", ms, err)
+	}
+	if !strings.Contains(logs.String(), "client=kasse") {
+		t.Fatalf("no warning: %s", logs.String())
+	}
+}
+
+// The ID "core" is reserved: SetClient refuses it, and a client stored
+// with it (before the reservation) neither stops the core nor signs in.
+func TestReservedCoreClient(t *testing.T) {
+	e := newEnv(t)
+	if _, err := SetClient(context.Background(), e.st, e.log, cliActor, testManifest("core", "core.members.read"), []string{imkereiRedirect}, e.now); err == nil || !strings.Contains(err.Error(), "reserved") {
+		t.Fatalf("SetClient(core) = %v, want reserved", err)
+	}
+	if _, err := e.st.DB().Exec(`INSERT INTO oidc_clients (id, manifest, redirect_uris, secret_sha256, created_at, updated_at)
+		VALUES ('core', ?, '["https://imkerei.verein.example/cb"]', zeroblob(32), '2026-10-01T08:00:00Z', '2026-10-01T08:00:00Z')`,
+		`{"id":"core","version":"2026.10.0","name":{"en":"x"},"image":"x","permissions":[],"provides":{"rights":["core.members.read","core.members.export"]},"resources":{"memory_mb":64,"cpu":0.5}}`); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	ms, err := ClientManifests(context.Background(), e.st, slog.New(slog.NewTextHandler(&logs, nil)))
+	if err != nil || len(ms) != 2 || slices.ContainsFunc(ms, func(m *manifest.Manifest) bool { return m.ID == "core" }) {
+		t.Fatalf("manifests = %v (%v)", ms, err)
+	}
+	if !strings.Contains(logs.String(), "client=core") {
+		t.Fatalf("no warning: %s", logs.String())
+	}
+	clients, err := ListClients(context.Background(), e.st)
+	if err != nil || len(clients) != 3 || clients[0].ID != "core" || clients[0].Manifest != nil {
+		t.Fatalf("ListClients = %+v (%v)", clients, err)
+	}
+	q := authParams("imkerei")
+	q.Set("client_id", "core")
+	if rec := e.authorize(accMember, q); rec.Code != http.StatusBadRequest || decodeJSON(t, rec.Body)["error"] != "invalid_client" {
+		t.Fatalf("authorize as core: %d", rec.Code)
+	}
+}

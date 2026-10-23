@@ -126,6 +126,10 @@ func TestWithAPIRejectsBadMount(t *testing.T) {
 		{"/api/v1/things/", ok},
 		{"api/v1/things", ok},
 		{"/api/v1/things", nil},
+		{"/oidc/", ok},
+		{"/oidcx", ok},
+		{"/.well-known/", ok},
+		{"/anmelden", ok},
 	} {
 		t.Run(tc.prefix, func(t *testing.T) {
 			defer func() {

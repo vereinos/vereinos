@@ -59,25 +59,9 @@ func runRecover(ctx context.Context, args []string, env recoverEnv) int {
 		return exitConfig
 	}
 
-	cfg, err := config.Load(env.environ)
-	if err != nil {
-		printConfigErrors(env.stderr, err)
-		return exitConfig
-	}
-
-	dbPath, code := checkDatabase(cfg, "recover", env.euid(), errf)
+	cfg, key, st, code := openCoreStore(ctx, env, "recover", true, errf)
 	if code != 0 {
 		return code
-	}
-	key, code := readCoreKey(cfg.DataDir, errf)
-	if code != 0 {
-		return code
-	}
-
-	st, err := store.Open(ctx, dbPath)
-	if err != nil {
-		errf("%v", err)
-		return exitRuntime
 	}
 	defer st.Close()
 
@@ -156,6 +140,37 @@ func runRecover(ctx context.Context, args []string, env recoverEnv) int {
 	return 0
 }
 
+// openCoreStore is the common start of the local commands (vos-core
+// recover, oidc-client, audit verify) for the command cmd: it loads the
+// configuration, checks core.db with checkDatabase and opens it. With
+// needKey it first reads the existing core.key with readCoreKey (never
+// creating one) and returns it, for commands that write or check audit
+// entries. It returns an exit code other than 0 after writing the reason
+// to stderr.
+func openCoreStore(ctx context.Context, env recoverEnv, cmd string, needKey bool, errf func(string, ...any)) (config.Config, []byte, *store.Store, int) {
+	cfg, err := config.Load(env.environ)
+	if err != nil {
+		printConfigErrors(env.stderr, err)
+		return cfg, nil, nil, exitConfig
+	}
+	dbPath, code := checkDatabase(cfg, cmd, env.euid(), errf)
+	if code != 0 {
+		return cfg, nil, nil, code
+	}
+	var key []byte
+	if needKey {
+		if key, code = readCoreKey(cfg.DataDir, errf); code != 0 {
+			return cfg, nil, nil, code
+		}
+	}
+	st, err := store.Open(ctx, dbPath)
+	if err != nil {
+		errf("%v", err)
+		return cfg, nil, nil, exitRuntime
+	}
+	return cfg, key, st, 0
+}
+
 // lockedHint explains why a locked account gets no recovery link.
 const lockedHint = "account %s is locked, so it gets no recovery link. Ask another administrator to unlock it first. If it was locked because its member left, it stays locked for good; ask the board how to go on."
 
@@ -176,8 +191,8 @@ func printAccounts(w io.Writer, accounts []auth.AccountInfo) {
 	_ = tw.Flush()
 }
 
-// checkDatabase is the common check of the local commands (vos-core
-// recover, vos-core audit verify): <data_dir>/core.db must exist and belong
+// checkDatabase is the common check of the local commands (see
+// openCoreStore): <data_dir>/core.db must exist and belong
 // to this user. It returns the path, or the exit code after a message
 // through errf.
 func checkDatabase(cfg config.Config, cmd string, euid int, errf func(string, ...any)) (string, int) {

@@ -34,6 +34,8 @@ func TestParseRejects(t *testing.T) {
 	}{
 		{"unknown field", `"egress": false`, `"egress": false, "privileged": true`, "unknown field"},
 		{"bad id", `"id": "imkerei"`, `"id": "Imkerei"`, "id \"Imkerei\""},
+		{"reserved id", `"id": "imkerei"`, `"id": "core"`, "reserved for the core"},
+		{"duplicate right", `["imkerei.voelker.lesen"]`, `["imkerei.voelker.lesen", "imkerei.voelker.lesen"]`, "listed twice"},
 		{"bad version", `"2026.10.0"`, `"1.0"`, "calendar version"},
 		{"missing english name", `"en": "Beekeeping"`, `"fr": "Apiculture"`, "English name"},
 		{"unknown permission", `"core.members.read"`, `"core.docker"`, "unknown core permission"},

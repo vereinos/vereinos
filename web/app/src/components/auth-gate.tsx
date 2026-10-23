@@ -12,7 +12,7 @@ export const SIGN_IN_PATH = '/anmelden';
 export function AuthGate() {
   const { t } = useTranslation();
   const { auth, refresh } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [retrying, setRetrying] = useState(false);
   // Set once the core asked for the first setup: the next session is the
   // account just created, which goes on to the club wizard.
@@ -55,7 +55,8 @@ export function AuthGate() {
     return pathname === SETUP_PATH ? <Outlet /> : <Navigate to={SETUP_PATH} replace />;
   }
   if (!status.authenticated) {
-    return pathname === SIGN_IN_PATH ? <Outlet /> : <Navigate to={SIGN_IN_PATH} replace />;
+    // The query stays, e.g. `weiter` for the sign-in of a module.
+    return pathname === SIGN_IN_PATH ? <Outlet /> : <Navigate to={{ pathname: SIGN_IN_PATH, search }} replace />;
   }
   if (pathname === SETUP_PATH && setUpHere.current) {
     return <Navigate to={CLUB_WIZARD_PATH} replace />;

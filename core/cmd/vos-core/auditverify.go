@@ -6,8 +6,6 @@ import (
 	"io"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/config"
-	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
 // exitBroken is the exit code of `vos-core audit verify` for a broken chain.
@@ -37,23 +35,9 @@ func runAudit(ctx context.Context, args []string, env recoverEnv) int {
 		return exitConfig
 	}
 
-	cfg, err := config.Load(env.environ)
-	if err != nil {
-		printConfigErrors(env.stderr, err)
-		return exitConfig
-	}
-	dbPath, code := checkDatabase(cfg, "audit verify", env.euid(), errf)
+	_, key, st, code := openCoreStore(ctx, env, "audit verify", true, errf)
 	if code != 0 {
 		return code
-	}
-	key, code := readCoreKey(cfg.DataDir, errf)
-	if code != 0 {
-		return code
-	}
-	st, err := store.Open(ctx, dbPath)
-	if err != nil {
-		errf("%v", err)
-		return exitRuntime
 	}
 	defer st.Close()
 

@@ -331,16 +331,16 @@ func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 }
 
 // Identify returns the account of the request's session as principal,
-// Fresh while the session is within ReauthWindow. It returns
-// access.ErrUnauthenticated without a valid session and for an
-// unsafe method from a foreign origin, and a wrapped error if the database
-// fails.
+// Fresh while the session is within ReauthWindow and with the session's
+// sign-in time. It returns access.ErrUnauthenticated without a valid
+// session and for an unsafe method from a foreign origin, and a wrapped
+// error if the database fails.
 func (s *Service) Identify(r *http.Request) (access.Principal, error) {
 	sess, err := s.session(r)
 	if err != nil {
 		return access.Principal{}, err
 	}
-	return access.Principal{ID: sess.AccountID, Fresh: s.fresh(sess)}, nil
+	return access.Principal{ID: sess.AccountID, Fresh: s.fresh(sess), SignedInAt: sess.CreatedAt}, nil
 }
 
 // session finds the valid session of r and refreshes last_seen_at.

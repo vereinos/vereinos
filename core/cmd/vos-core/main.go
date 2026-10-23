@@ -2,6 +2,12 @@
 //
 // `vos-core recover [--account <id>]` prints a one-time link for a new
 // passkey, for an administrator who lost theirs (see recover.go).
+//
+// `vos-core oidc-client set|list|remove` registers modules for sign-in
+// through the core (see oidc_client.go).
+//
+// `vos-core audit verify` checks the HMAC chain of the audit log (see
+// auditverify.go).
 package main
 
 import (
@@ -25,7 +31,9 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
 	"codeberg.org/oerm/vereinos/core/internal/club"
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/server"
 	"codeberg.org/oerm/vereinos/core/internal/store"
@@ -42,23 +50,16 @@ const (
 )
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "recover" {
-		os.Exit(runRecover(context.Background(), os.Args[2:], recoverEnv{
-			environ: os.Environ(),
-			stdout:  os.Stdout,
-			stderr:  os.Stderr,
-			euid:    os.Geteuid,
-			now:     time.Now,
-		}))
-	}
-	if len(os.Args) > 1 && os.Args[1] == "audit" {
-		os.Exit(runAudit(context.Background(), os.Args[2:], recoverEnv{
-			environ: os.Environ(),
-			stdout:  os.Stdout,
-			stderr:  os.Stderr,
-			euid:    os.Geteuid,
-			now:     time.Now,
-		}))
+	if len(os.Args) > 1 {
+		env := recoverEnv{environ: os.Environ(), stdout: os.Stdout, stderr: os.Stderr, euid: os.Geteuid, now: time.Now}
+		switch os.Args[1] {
+		case "recover":
+			os.Exit(runRecover(context.Background(), os.Args[2:], env))
+		case "oidc-client":
+			os.Exit(runOIDCClient(context.Background(), os.Args[2:], env))
+		case "audit":
+			os.Exit(runAudit(context.Background(), os.Args[2:], env))
+		}
 	}
 	cfg, err := config.Load(os.Environ())
 	if err != nil {
@@ -118,7 +119,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	defer wg.Wait()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	wg.Go(func() { purgeLoop(ctx, purgeInterval, purgeJobs(c.members, c.auth, c.audit)) })
+	wg.Go(func() { purgeLoop(ctx, purgeInterval, purgeJobs(c.members, c.auth, c.audit, c.oidc)) })
 	wg.Go(func() { c.auth.RunFailCounter(ctx) })
 
 	srv := &http.Server{
@@ -158,6 +159,23 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 // The sign-in service is what tells roles who made a request.
 var _ access.Identifier = (*auth.Service)(nil)
 
+// fittingModules returns the modules whose rights roles.NewCatalog takes
+// together with the core rights, in order. A module the catalog refuses
+// (for example a right longer than the catalog allows) is left out with a
+// warning, so a stored registration cannot stop the core; `vos-core
+// oidc-client set` refuses such manifests up front.
+func fittingModules(modules []*manifest.Manifest, logger *slog.Logger) []*manifest.Manifest {
+	var ok []*manifest.Manifest
+	for _, m := range modules {
+		if _, err := roles.NewCatalog(append(slices.Clip(ok), m)...); err != nil {
+			logger.Warn("oidc: the rights of a module do not fit the rights catalog; they are missing. Fix the manifest and run `vos-core oidc-client set` again.", "client", m.ID, "err", err)
+			continue
+		}
+		ok = append(ok, m)
+	}
+	return ok
+}
+
 // core holds the services of vos-core on one store.
 type core struct {
 	st      *store.Store
@@ -169,10 +187,13 @@ type core struct {
 	club *club.Service
 	// clients finds the client address of requests (trusted_proxies).
 	clients *clientaddr.Resolver
+	// oidc signs accounts in to modules.
+	oidc *oidc.Provider
 }
 
 // newCore builds the services on st. The roles catalog holds the core
-// rights only; module manifests come with the supervisor. The first account
+// rights and those of the modules registered as OIDC clients; rights of a
+// module registered later count from the next start. The first account
 // becomes admin; if that fails, auth takes the account back. An account
 // recovered while no account holds admin becomes admin as well. setupLog
 // receives the one-time setup code while no account exists; key is the
@@ -190,7 +211,11 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	cat, err := roles.NewCatalog()
+	modules, err := oidc.ClientManifests(context.Background(), st, setupLog)
+	if err != nil {
+		return nil, err
+	}
+	cat, err := roles.NewCatalog(fittingModules(modules, setupLog)...)
 	if err != nil {
 		return nil, err
 	}
@@ -228,8 +253,39 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, clients: clientaddr.New(proxies)}, nil
+	oidcProvider, err := oidc.New(context.Background(), st, auditLog, oidc.Options{
+		Issuer:   cfg.PublicURL,
+		Key:      key,
+		Sessions: authSvc,
+		Accounts: oidcAccounts{authSvc},
+		Rights:   rolesSvc,
+		Logger:   setupLog,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, clients: clientaddr.New(proxies), oidc: oidcProvider}, nil
 }
+
+// oidcAccounts tells the OIDC provider display name and lock state of an
+// account, without oidc importing auth.
+type oidcAccounts struct{ a *auth.Service }
+
+var _ oidc.Accounts = oidcAccounts{}
+
+func (o oidcAccounts) Account(ctx context.Context, id string) (oidc.Account, error) {
+	acc, err := o.a.Account(ctx, id)
+	if errors.Is(err, auth.ErrNotFound) {
+		return oidc.Account{}, oidc.ErrNoAccount
+	}
+	if err != nil {
+		return oidc.Account{}, err
+	}
+	return oidc.Account{Name: acc.DisplayName, Active: !acc.Disabled()}, nil
+}
+
+// The roles service tells the OIDC provider the module rights of an account.
+var _ oidc.Rights = (*roles.Service)(nil)
 
 // accountRoles lets auth withdraw the roles of an account it locks or
 // deletes and give remembered roles back on unlock, without auth importing
@@ -329,12 +385,15 @@ func newHandler(c *core) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	oidcAPI := c.oidc.Handler()
 	return c.clients.Middleware(server.NewHandler(version.Version,
 		server.WithAPI(members.Prefix, membersAPI),
 		server.WithAPI(roles.Prefix, rolesAPI),
 		server.WithAPI(auth.Prefix, auth.NewHandler(c.auth)),
 		server.WithAPI(auth.AccountsPrefix, accountsAPI),
 		server.WithAPI(club.Prefix, clubAPI),
+		server.WithAPI(oidc.Prefix, oidcAPI),
+		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 	)), nil
 }
 
@@ -354,12 +413,14 @@ type purgeJob struct {
 // purgeJobs lists what the daily purge does: lock the accounts of members
 // who left, erase members past their retention, then expired sessions,
 // recovery tokens and invitations and the accounts of erased members (in
-// the same run as their member), and audit entries past their retention.
-func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log) []purgeJob {
+// the same run as their member), expired OIDC codes and tokens, and audit
+// entries past their retention.
+func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log, o *oidc.Provider) []purgeJob {
 	return []purgeJob{
 		{"accounts of members who left", func(ctx context.Context) error { _, err := a.LockLeftMembers(ctx); return err }},
 		{"members", func(ctx context.Context) error { _, err := m.PurgeExpired(ctx); return err }},
 		{"sessions, recovery tokens, invitations and accounts of erased members", func(ctx context.Context) error { _, err := a.PurgeExpired(ctx); return err }},
+		{"oidc codes and tokens", func(ctx context.Context) error { _, err := o.PurgeExpired(ctx); return err }},
 		{"audit log", func(ctx context.Context) error { _, err := l.Purge(ctx); return err }},
 	}
 }

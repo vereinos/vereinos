@@ -93,6 +93,7 @@ Ein Modul ist ein Ordner `modules/<id>/` mit `module.json` (Manifest), Container
 
 Regeln:
 
+- **Namensraum.** Die ID `core` ist reserviert. Ein Modul stellt nur Rechte `<id>.…` bereit, jedes einmal. Der Namensraum `core.*` gehört dem Kern.
 - **Nur Kern-API.** Ein Modul sieht ausschließlich die Kern-API mit einem eigenen Token, eingeschränkt auf die im Manifest angefragten und vom Admin bestätigten Rechte. Kein Zugriff auf andere Module, andere Datenbanken, Docker oder den Host.
 - **Anmeldung** immer über den Kern (OIDC). Module speichern keine Passwörter.
 - **Eigene Daten** in eigener Datenbank. Entfernen ohne Daten: Container weg, Datenbank bleibt. Entfernen mit Daten: zusätzlich `DROP DATABASE` + Rolle + Volumes – andere Module und der Kern sind davon nie betroffen, weil es keine Fremdschlüssel über Modulgrenzen gibt.

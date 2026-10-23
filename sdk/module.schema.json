@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["id", "version", "name", "image", "permissions", "resources"],
   "properties": {
-    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "not": { "const": "core" } },
     "version": { "type": "string", "pattern": "^\\d{4}\\.\\d{1,2}\\.\\d+$" },
     "name": {
       "type": "object",
@@ -42,7 +42,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "rights": { "type": "array", "items": { "type": "string" } }
+        "rights": { "type": "array", "uniqueItems": true, "items": { "type": "string" } }
       }
     },
     "database": { "enum": ["", "postgres", "sqlite"] },
