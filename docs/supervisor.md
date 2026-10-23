@@ -2,13 +2,16 @@
 
 Der Supervisor betreibt Module als Container. Er ist ein eigenes Programm neben dem Kern und das einzige in VereinOS, das mit Docker spricht (siehe [Architektur](architektur.md), Abschnitt 2). Der Kern kennt Docker nicht und läuft auch ohne Supervisor.
 
-In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten** und die installierten Module **auflisten**. Stoppen und Entfernen (#14), Ingress (#15), die Oberfläche (#16) und Updates mit Signaturprüfung (#20) folgen.
+In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten**, die installierten Module **auflisten** und ein Modul **anhalten, wieder starten und entfernen** – wahlweise mit seinen Daten. Ingress (#15), die Oberfläche (#16) und Updates mit Signaturprüfung (#20) folgen.
 
 ## Befehle
 
 ```sh
 vos-supervisor install --manifest modules/<id>/module.json [--digest sha256:…] [--no-pull] [--allow-rootful] [--dir <ordner>]
 vos-supervisor list [--dir <ordner>]
+vos-supervisor stop <id> [--dir <ordner>]
+vos-supervisor start <id> [--dir <ordner>]
+vos-supervisor remove <id> [--purge] [--yes] [--dir <ordner>]
 ```
 
 | Option | Wirkung |
@@ -17,6 +20,8 @@ vos-supervisor list [--dir <ordner>]
 | `--digest sha256:…` | erwarteter Image-Digest. Weicht das gezogene Image ab, bricht `install` ab. |
 | `--no-pull` | kein `docker pull`; das Image `<image>:<version>` muss lokal vorhanden sein (Entwicklung). |
 | `--allow-rootful` | erlaubt einen Docker-Daemon, der als root läuft, mit Warnung. **Nur für die Entwicklung**, etwa mit Docker Desktop. |
+| `--purge` | nur `remove`: auch die Daten des Moduls löschen, unwiederbringlich. |
+| `--yes` | nur `remove --purge`: ohne Sicherheitsabfrage. |
 | `--dir` | Zustandsordner, sonst `VOS_SUPERVISOR_DIR`, sonst `/var/lib/vereinos-supervisor`. |
 
 `install` geht so vor:
@@ -32,13 +37,38 @@ vos-supervisor list [--dir <ordner>]
 
 `list` zeigt je installiertem Modul ID, Version, Image-Digest und den Containerzustand aus `docker compose ps` (`running`, `exited`, `restarting`, …; `not created`, wenn es keinen Container gibt; `unknown` mit Exit-Code 1, wenn Docker nicht antwortet).
 
+### Anhalten und wieder starten
+
+`stop <id>` führt `docker compose -p vos-<id> -f <dir>/modules/<id>/compose.json stop` aus und gibt `Module <id> is stopped.` aus. Container, Netz, Volume und Zustand bleiben; `list` zeigt `exited`. Wegen `restart: unless-stopped` bleibt das Modul auch nach einem Neustart des Docker-Daemons aus.
+
+`start <id>` startet es mit der gespeicherten `compose.json` wieder (`up -d --no-build`), wartet wie `install` höchstens 30 Sekunden, bis der Container läuft, und gibt `Module <id> <version> is running.` aus. Weil `start` nur die schon gehärtete `compose.json` nutzt und kein neues Image zieht, prüfen `stop` und `start` nicht auf rootless Docker.
+
+Beide brauchen ein installiertes Modul (`state.json`), sonst Exit-Code 2 „module <id> is not installed“.
+
+### Entfernen
+
+`remove <id>` entfernt Container, Netz und Zustand eines Moduls. **Die Daten bleiben** im Volume `vos-mod-<id>-data`; eine spätere Installation desselben Moduls findet sie wieder. Erst `remove <id> --purge` löscht auch die Daten, unwiederbringlich. Ein Backup davor gibt es noch nicht.
+
+1. Die ID muss eine gültige Modul-ID sein (wie im Manifest, nicht `core`), sonst Exit-Code 2. So gelangt kein `../` in einen Pfad.
+2. Nur mit `--purge` und ohne `--yes`: Sicherheitsabfrage auf stderr „This permanently deletes the data of module <id>. Type the module ID to confirm:“. Nur die genaue ID bestätigt; jede andere Eingabe endet mit Exit-Code 2, ohne dass etwas geändert wurde. Ist stdin kein Terminal (Skript, Pipe), gibt es keine Abfrage, sondern Exit-Code 2 mit dem Hinweis auf `--yes`. Die Abfrage kommt vor der Sperrdatei und vor jedem Docker-Aufruf.
+3. Zustandsordner und `modules/` prüfen wie bei `install`, Sperrdatei anlegen. `modules/<id>` wird nicht angelegt; gibt es den Ordner, muss er dieselben Prüfungen bestehen (kein Symlink, `0700`, eigener Benutzer), sonst Exit-Code 2 und nichts wird gelöscht.
+4. Gibt es weder `modules/<id>` noch `--purge`, ist das Modul nicht installiert: Exit-Code 2.
+5. `docker compose -p vos-<id> down --remove-orphans` entfernt Container und Netz – mit `-f compose.json`, wenn es die Datei gibt, sonst nur über den Projektnamen (Compose findet die Container am Projekt-Label; der Aufruf läuft dann in einem leeren temporären Ordner und ohne `COMPOSE_FILE`, damit keine fremde Compose-Datei gelesen wird). Gibt es keinen Container und kein Netz mehr, gilt das als Erfolg.
+6. Nur mit `--purge`: die Daten löschen, Schritt für Schritt je Datenart. Heute ist das ein Schritt, `docker volume rm -- vos-mod-<id>-data`; ein Volume, das es nicht mehr gibt, gilt als gelöscht. Legt der Supervisor später PostgreSQL-Datenbanken an, kommen Datenbank und Rolle als weiterer Schritt dazu.
+7. Erst danach die Zustandsdateien löschen: `state.json` zuerst, dann `compose.json`, `module.json` und liegengebliebene temporäre Dateien (`.state.json.*` usw.), zuletzt den leeren Ordner. Andere Dateien löscht der Supervisor nicht: Liegen fremde Dateien im Ordner, bleibt er stehen, und `remove` endet mit Exit-Code 1 und nennt den Pfad.
+8. Ausgabe auf stdout: `Module <id> removed; its data was kept (volume vos-mod-<id>-data). Delete it with: vos-supervisor remove <id> --purge` bzw. mit `--purge` `Module <id> and its data removed.` Danach folgt über slog der Hinweis auf `vos-core oidc-client remove <id>`: War das Modul zur Anmeldung registriert, muss der Admin den Client im Kern selbst entfernen; der Supervisor fasst den Kern nicht an.
+
+**Teilzustand:** `remove` braucht kein `state.json`. Es räumt auch die Reste einer fehlgeschlagenen ersten Installation auf (nur `compose.json` und `module.json`, ein leerer Ordner, ein Ordner ohne `compose.json`). Antwortet Docker nicht oder schlägt `down` oder `volume rm` fehl, endet `remove` mit Exit-Code 1, und der Zustand bleibt unverändert: Ein erneutes `remove` setzt fort. `remove <id> --purge` auf ein schon entferntes Modul (Ordner weg, Volume noch da) löscht das Volume.
+
+Ins Log schreibt der Supervisor nur Modul-ID, Aktion und `purge=true/false`, keine Inhalte der Moduldaten. Einen Eintrag im Prüfprotokoll des Kerns gibt es noch nicht.
+
 Meldungen gehen über `log/slog` nach stderr, die Tabelle von `list` nach stdout. Die Texte sind englisch.
 
-**Exit-Codes** wie beim Kern: `0` Erfolg, `1` Laufzeitfehler (Docker, Zeitüberschreitung, Dateien, Sperrdatei), `2` falscher Aufruf, ungültiges Manifest oder Konfiguration (rootful ohne `--allow-rootful`, abweichender Digest, PostgreSQL, Versionswechsel).
+**Exit-Codes** wie beim Kern: `0` Erfolg, `1` Laufzeitfehler (Docker, Zeitüberschreitung, Dateien, Sperrdatei), `2` falscher Aufruf, ungültiges Manifest oder Konfiguration (rootful ohne `--allow-rootful`, abweichender Digest, PostgreSQL, Versionswechsel, ungültige Modul-ID, Modul nicht installiert, Sicherheitsabfrage nicht bestätigt).
 
 ## Docker-Zugriff
 
-Der Supervisor ruft die Docker-CLI (`docker`, `docker compose`) ohne Shell mit fester Argumentliste auf, jeden Aufruf mit Zeitlimit (`pull` 10 Minuten, `compose up` 2 Minuten, sonst 30 Sekunden). Die Umgebung wird durchgereicht; `DOCKER_HOST` wählt also den Daemon, etwa den rootless-Socket `unix:///run/user/<uid>/docker.sock`. Eine Go-Bibliothek für Docker nutzt er bewusst nicht: Das Docker-SDK zöge viele Module in die Lieferkette (CRA).
+Der Supervisor ruft die Docker-CLI (`docker`, `docker compose`) ohne Shell mit fester Argumentliste auf, jeden Aufruf mit Zeitlimit (`pull` 10 Minuten, `compose up`, `stop` und `down` 2 Minuten, sonst 30 Sekunden). Die Umgebung wird durchgereicht; `DOCKER_HOST` wählt also den Daemon, etwa den rootless-Socket `unix:///run/user/<uid>/docker.sock`. Eine Go-Bibliothek für Docker nutzt er bewusst nicht: Das Docker-SDK zöge viele Module in die Lieferkette (CRA).
 
 ## Härtung
 
@@ -68,17 +98,17 @@ Module erhalten weder den Docker-Socket noch Ordner des Hosts.
 ## Zustandsordner
 
 ```
-<dir>/lock                          Sperrdatei während install
+<dir>/lock                          Sperrdatei während install, stop, start, remove
 <dir>/modules/<id>/module.json      Kopie des installierten Manifests
 <dir>/modules/<id>/compose.json     erzeugte Compose-Datei
 <dir>/modules/<id>/state.json       {id, version, image, digest, installed_at}
 ```
 
-Ordner haben Rechte `0700`, Dateien `0600`. Vor jedem Zugriff prüft `install` den Zustandsordner, `modules/` und `modules/<id>`: Jeder muss ein echtes Verzeichnis sein (kein Symlink), unter Unix dem eigenen Benutzer gehören und darf Gruppe und anderen keine Rechte geben. Sonst endet `install` mit Exit-Code 2 und nennt den Ordner (etwa mit `chmod 700 <ordner>`); der Supervisor ändert nichts still. Fehlende Ordner legt er selbst mit `0700` an. Unter Windows wird nur auf Verzeichnis und Symlink geprüft. Jede Datei wird über eine temporäre Datei und Umbenennen geschrieben, also nie halb. `installed_at` ist RFC 3339 in UTC und bleibt bei einer erneuten Installation derselben Version erhalten. Schlägt die erste Installation fehl, gibt es kein `state.json`, und `list` zeigt das Modul nicht.
+Ordner haben Rechte `0700`, Dateien `0600`. Vor jedem Zugriff prüft `install` den Zustandsordner, `modules/` und `modules/<id>`: Jeder muss ein echtes Verzeichnis sein (kein Symlink), unter Unix dem eigenen Benutzer gehören und darf Gruppe und anderen keine Rechte geben. Sonst endet `install` mit Exit-Code 2 und nennt den Ordner (etwa mit `chmod 700 <ordner>`); der Supervisor ändert nichts still. Fehlende Ordner legt er selbst mit `0700` an. `stop`, `start` und `remove` prüfen genauso, legen `modules/<id>` aber nie an. Unter Windows wird nur auf Verzeichnis und Symlink geprüft. Jede Datei wird über eine temporäre Datei und Umbenennen geschrieben, also nie halb. `installed_at` ist RFC 3339 in UTC und bleibt bei einer erneuten Installation derselben Version erhalten. Schlägt die erste Installation fehl, gibt es kein `state.json`, und `list` zeigt das Modul nicht.
 
 Der Zustand liegt bewusst beim Supervisor und nicht in der Kerndatenbank: Supervisor und Kern laufen unter verschiedenen Benutzern, der Supervisor öffnet die Kerndatenbank nicht, und der Kern soll ohne Wissen über Docker laufen.
 
-**Sperrdatei:** `install` legt `<dir>/lock` exklusiv an und löscht sie am Ende. Gibt es sie schon, endet `install` mit Exit-Code 1 und nennt den Pfad. Läuft kein anderer `vos-supervisor` mehr (etwa nach einem Absturz), die Datei von Hand löschen; der Supervisor übernimmt sie nie still.
+**Sperrdatei:** `install`, `stop`, `start` und `remove` legen `<dir>/lock` exklusiv an und löschen sie am Ende. Gibt es sie schon, enden sie mit Exit-Code 1 und nennen den Pfad. Läuft kein anderer `vos-supervisor` mehr (etwa nach einem Absturz), die Datei von Hand löschen; der Supervisor übernimmt sie nie still.
 
 ## Betrieb mit rootless Docker (Debian 13)
 
@@ -102,6 +132,6 @@ vos-supervisor list --dir ./.supervisor
 docker compose -p vos-<id> -f ./.supervisor/modules/<id>/compose.json logs
 ```
 
-Aufräumen, bis es `vos-supervisor remove` gibt (#14): `docker compose -p vos-<id> -f … down --volumes` und den Ordner `./.supervisor/modules/<id>` löschen.
+Aufräumen: `vos-supervisor remove <id> --dir ./.supervisor`, mit `--purge --yes` samt Daten. Das Image löscht der Supervisor nicht (`docker image rm`).
 
-Der Integrationstest (`go test ./core/internal/supervisor/`, nicht mit `-short`) baut ein kleines Image aus `busybox`, installiert es so und prüft die Härtung am laufenden Container. Ohne erreichbaren Docker-Daemon wird er übersprungen.
+Der Integrationstest (`go test ./core/internal/supervisor/`, nicht mit `-short`) baut ein kleines Image aus `busybox`, installiert es so, prüft die Härtung am laufenden Container und danach `stop`, `start`, `remove` (Daten in `/data` überleben eine erneute Installation, auch ohne `compose.json`) und `remove --purge`. Ohne erreichbaren Docker-Daemon wird er übersprungen.

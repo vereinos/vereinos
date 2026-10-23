@@ -50,7 +50,7 @@ func TestIntegrationDocker(t *testing.T) {
 	image := "vos-test-" + id
 	version := "2026.1.0"
 	tag := image + ":" + version
-	if _, err := docker(ctx, "FROM busybox\nCMD [\"sleep\", \"3600\"]\n", "build", "-q", "-t", tag, "-"); err != nil {
+	if _, err := docker(ctx, "FROM busybox\nRUN mkdir /data && chown 65532:65532 /data\nCMD [\"sleep\", \"3600\"]\n", "build", "-q", "-t", tag, "-"); err != nil {
 		t.Skipf("cannot build the test image (busybox unavailable?): %v", err)
 	}
 	dir := privateDir(t)
@@ -58,10 +58,12 @@ func TestIntegrationDocker(t *testing.T) {
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
+		args := []string{"compose", "-p", Project(id)}
 		if _, err := os.Stat(composeFile); err == nil {
-			if _, err := docker(ctx, "", "compose", "-p", Project(id), "-f", composeFile, "down", "--volumes", "--timeout", "1"); err != nil {
-				t.Errorf("cleanup: %v", err)
-			}
+			args = append(args, "-f", composeFile)
+		}
+		if _, err := docker(ctx, "", append(args, "down", "--volumes", "--timeout", "1")...); err != nil {
+			t.Errorf("cleanup: %v", err)
 		}
 		_, _ = docker(ctx, "", "network", "rm", Network(id))
 		_, _ = docker(ctx, "", "volume", "rm", Volume(id))
@@ -161,8 +163,116 @@ func TestIntegrationDocker(t *testing.T) {
 		t.Errorf("network internal: %q %v", internal, err)
 	}
 
-	stdout.Reset()
-	if code := Main(ctx, []string{"list", "--dir", dir}, Env{Docker: &CLI{}, Stdout: &stdout, Stderr: &stderr}); code != 0 || !strings.Contains(stdout.String(), "running") {
-		t.Errorf("list: exit %d\n%s", code, stdout.String())
+	run := func(args ...string) (int, string) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		code := Main(ctx, append(args, "--dir", dir), Env{Docker: &CLI{}, Stdout: &stdout, Stderr: &stderr})
+		t.Logf("%s: exit %d\n%s%s", strings.Join(args, " "), code, stdout.String(), stderr.String())
+		return code, stdout.String()
+	}
+	if code, out := run("list"); code != 0 || !strings.Contains(out, "running") {
+		t.Errorf("list: exit %d\n%s", code, out)
+	}
+
+	// Data written to /data must survive remove and a new install.
+	if _, err := docker(ctx, "", "exec", cid, "sh", "-c", "echo kept > /data/probe"); err != nil {
+		t.Fatal(err)
+	}
+	statePath := filepath.Join(moduleDir(dir, id), stateFile)
+	before, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := run("stop", id); code != 0 {
+		t.Fatal("stop failed")
+	}
+	if code, out := run("list"); code != 0 || !strings.Contains(out, "exited") {
+		t.Errorf("list after stop: exit %d\n%s", code, out)
+	}
+	if after, err := os.ReadFile(statePath); err != nil || !bytes.Equal(before, after) {
+		t.Errorf("stop changed state.json: %v", err)
+	}
+	if code, _ := run("start", id); code != 0 {
+		t.Fatal("start failed")
+	}
+	if code, out := run("list"); code != 0 || !strings.Contains(out, "running") {
+		t.Errorf("list after start: exit %d\n%s", code, out)
+	}
+
+	gone := func(what string) {
+		t.Helper()
+		if out, err := docker(ctx, "", "ps", "-aq", "--filter", "label=com.docker.compose.project="+Project(id)); err != nil || out != "" {
+			t.Errorf("%s: containers left: %q %v", what, out, err)
+		}
+		if out, err := docker(ctx, "", "network", "ls", "-q", "--filter", "name=^"+Network(id)+"$"); err != nil || out != "" {
+			t.Errorf("%s: network left: %q %v", what, out, err)
+		}
+		if _, err := os.Lstat(moduleDir(dir, id)); !os.IsNotExist(err) {
+			t.Errorf("%s: module directory left: %v", what, err)
+		}
+	}
+	volumeExists := func() bool {
+		out, err := docker(ctx, "", "volume", "ls", "-q", "--filter", "name=^"+Volume(id)+"$")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out == Volume(id)
+	}
+
+	if code, _ := run("remove", id); code != 0 {
+		t.Fatal("remove failed")
+	}
+	gone("remove")
+	if !volumeExists() {
+		t.Fatal("remove deleted the data volume")
+	}
+	if code, out := run("list"); code != 0 || strings.Contains(out, id) {
+		t.Errorf("list after remove: exit %d\n%s", code, out)
+	}
+
+	install := func() string {
+		t.Helper()
+		if code, _ := run("install", "--manifest", path, "--no-pull", "--allow-rootful"); code != 0 {
+			t.Fatal("install again failed")
+		}
+		cid, err := docker(ctx, "", "ps", "-q", "--filter", "label=org.vereinos.module="+id)
+		if err != nil || cid == "" {
+			t.Fatalf("container: %q %v", cid, err)
+		}
+		return cid
+	}
+	cid = install()
+	if out, err := docker(ctx, "", "exec", cid, "cat", "/data/probe"); err != nil || out != "kept" {
+		t.Fatalf("data after reinstall: %q %v", out, err)
+	}
+
+	// The supervisor-written compose.json is gone (as after an interrupted
+	// first install): remove finds the containers by the project name alone.
+	if err := os.Remove(composeFile); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := run("remove", id); code != 0 {
+		t.Fatal("remove without compose.json failed")
+	}
+	gone("remove without compose.json")
+	if !volumeExists() {
+		t.Fatal("remove deleted the data volume")
+	}
+
+	// Already removed, data still there: --purge deletes the volume.
+	if code, _ := run("remove", id, "--purge", "--yes"); code != 0 {
+		t.Fatal("remove --purge of a removed module failed")
+	}
+	if volumeExists() {
+		t.Fatal("remove --purge kept the data volume")
+	}
+
+	install()
+	if code, _ := run("remove", id, "--purge", "--yes"); code != 0 {
+		t.Fatal("remove --purge failed")
+	}
+	gone("remove --purge")
+	if volumeExists() {
+		t.Fatal("remove --purge kept the data volume")
 	}
 }
