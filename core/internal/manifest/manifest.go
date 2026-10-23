@@ -22,6 +22,10 @@ var CorePermissions = map[string]bool{
 	"core.mail.send":        true,
 }
 
+// ReservedIDs are module IDs no manifest may use: the core owns the
+// namespace of its rights and permissions ("core.*").
+var ReservedIDs = map[string]bool{"core": true}
+
 type Manifest struct {
 	ID          string            `json:"id"`
 	Version     string            `json:"version"`
@@ -84,6 +88,8 @@ func (m *Manifest) Validate() error {
 
 	if !idPattern.MatchString(m.ID) {
 		fail("id %q: 2–32 characters, lowercase letters, digits and dashes, starting with a letter", m.ID)
+	} else if ReservedIDs[m.ID] {
+		fail("id %q: reserved for the core, choose another ID", m.ID)
 	}
 	if !versionPattern.MatchString(m.Version) {
 		fail("version %q: calendar version YYYY.M.N expected", m.Version)
@@ -107,7 +113,12 @@ func (m *Manifest) Validate() error {
 			fail("permissions: unknown core permission %q", p)
 		}
 	}
+	seen := make(map[string]bool, len(m.Provides.Rights))
 	for _, r := range m.Provides.Rights {
+		if seen[r] {
+			fail("provides.rights: %q is listed twice", r)
+		}
+		seen[r] = true
 		if !rightPattern.MatchString(r) || !strings.HasPrefix(r, m.ID+".") {
 			fail("provides.rights: %q must be lowercase and start with %q", r, m.ID+".")
 		}

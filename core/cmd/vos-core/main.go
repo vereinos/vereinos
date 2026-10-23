@@ -28,6 +28,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
 	"codeberg.org/oerm/vereinos/core/internal/club"
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
@@ -153,6 +154,23 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 // The sign-in service is what tells roles who made a request.
 var _ access.Identifier = (*auth.Service)(nil)
 
+// fittingModules returns the modules whose rights roles.NewCatalog takes
+// together with the core rights, in order. A module the catalog refuses
+// (for example a right longer than the catalog allows) is left out with a
+// warning, so a stored registration cannot stop the core; `vos-core
+// oidc-client set` refuses such manifests up front.
+func fittingModules(modules []*manifest.Manifest, logger *slog.Logger) []*manifest.Manifest {
+	var ok []*manifest.Manifest
+	for _, m := range modules {
+		if _, err := roles.NewCatalog(append(slices.Clip(ok), m)...); err != nil {
+			logger.Warn("oidc: the rights of a module do not fit the rights catalog; they are missing. Fix the manifest and run `vos-core oidc-client set` again.", "client", m.ID, "err", err)
+			continue
+		}
+		ok = append(ok, m)
+	}
+	return ok
+}
+
 // core holds the services of vos-core on one store.
 type core struct {
 	st      *store.Store
@@ -192,7 +210,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	cat, err := roles.NewCatalog(modules...)
+	cat, err := roles.NewCatalog(fittingModules(modules, setupLog)...)
 	if err != nil {
 		return nil, err
 	}

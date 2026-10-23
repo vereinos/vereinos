@@ -6,12 +6,14 @@ import (
 	"crypto/sha256"
 	"errors"
 	"log/slog"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 )
 
 func TestCheckRedirectURI(t *testing.T) {
@@ -157,5 +159,36 @@ func TestClientManifests(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "client=kasse") {
 		t.Fatalf("no warning: %s", logs.String())
+	}
+}
+
+// The ID "core" is reserved: SetClient refuses it, and a client stored
+// with it (before the reservation) neither stops the core nor signs in.
+func TestReservedCoreClient(t *testing.T) {
+	e := newEnv(t)
+	if _, err := SetClient(context.Background(), e.st, e.log, cliActor, testManifest("core", "core.members.read"), []string{imkereiRedirect}, e.now); err == nil || !strings.Contains(err.Error(), "reserved") {
+		t.Fatalf("SetClient(core) = %v, want reserved", err)
+	}
+	if _, err := e.st.DB().Exec(`INSERT INTO oidc_clients (id, manifest, redirect_uris, secret_sha256, created_at, updated_at)
+		VALUES ('core', ?, '["https://imkerei.verein.example/cb"]', zeroblob(32), '2026-10-01T08:00:00Z', '2026-10-01T08:00:00Z')`,
+		`{"id":"core","version":"2026.10.0","name":{"en":"x"},"image":"x","permissions":[],"provides":{"rights":["core.members.read","core.members.export"]},"resources":{"memory_mb":64,"cpu":0.5}}`); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	ms, err := ClientManifests(context.Background(), e.st, slog.New(slog.NewTextHandler(&logs, nil)))
+	if err != nil || len(ms) != 2 || slices.ContainsFunc(ms, func(m *manifest.Manifest) bool { return m.ID == "core" }) {
+		t.Fatalf("manifests = %v (%v)", ms, err)
+	}
+	if !strings.Contains(logs.String(), "client=core") {
+		t.Fatalf("no warning: %s", logs.String())
+	}
+	clients, err := ListClients(context.Background(), e.st)
+	if err != nil || len(clients) != 3 || clients[0].ID != "core" || clients[0].Manifest != nil {
+		t.Fatalf("ListClients = %+v (%v)", clients, err)
+	}
+	q := authParams("imkerei")
+	q.Set("client_id", "core")
+	if rec := e.authorize(accMember, q); rec.Code != http.StatusBadRequest || decodeJSON(t, rec.Body)["error"] != "invalid_client" {
+		t.Fatalf("authorize as core: %d", rec.Code)
 	}
 }

@@ -45,7 +45,10 @@ var (
 
 // Client is a registered module.
 type Client struct {
-	ID           string
+	ID string
+	// Manifest is nil if the stored manifest no longer validates (for
+	// example after an update reserved its ID); such a client cannot sign
+	// anyone in until it is set again or removed.
 	Manifest     *manifest.Manifest
 	RedirectURIs []string
 	CreatedAt    time.Time
@@ -194,8 +197,11 @@ func ListClients(ctx context.Context, st *store.Store) ([]Client, error) {
 }
 
 // ClientManifests returns the manifests of all clients, for the rights
-// catalog. A client whose stored manifest no longer validates is left out
-// with a warning, so one broken registration does not stop the core.
+// catalog. A client whose stored manifest no longer validates (for
+// example the reserved ID "core", which could claim core rights) is left
+// out with a warning, so one bad registration does not stop the core.
+// Rights the catalog refuses for other reasons are left out by the caller
+// (vos-core fittingModules).
 func ClientManifests(ctx context.Context, st *store.Store, logger *slog.Logger) ([]*manifest.Manifest, error) {
 	rows, err := st.DB().QueryContext(ctx, `SELECT id, manifest FROM oidc_clients ORDER BY id`)
 	if err != nil {
@@ -210,7 +216,7 @@ func ClientManifests(ctx context.Context, st *store.Store, logger *slog.Logger) 
 		}
 		m, err := manifest.Parse([]byte(raw))
 		if err != nil || m.ID != id {
-			logger.WarnContext(ctx, "oidc: the stored manifest of a client is invalid; its rights are missing. Run `vos-core oidc-client set` again.", "client", id)
+			logger.WarnContext(ctx, "oidc: the stored manifest of a client is invalid; its rights are missing and it cannot sign anyone in. Run `vos-core oidc-client set` again or remove the client.", "client", id)
 			continue
 		}
 		out = append(out, m)
@@ -231,6 +237,10 @@ func getClient(ctx context.Context, q interface {
 	if err != nil {
 		return Client{}, fmt.Errorf("oidc: client: %w", err)
 	}
+	if c.Manifest == nil {
+		// ClientManifests has warned at start; for sign-in it does not exist.
+		return Client{}, ErrUnknownClient
+	}
 	return c, nil
 }
 
@@ -240,11 +250,10 @@ func scanClient(sc interface{ Scan(dest ...any) error }) (Client, error) {
 	if err := sc.Scan(&c.ID, &rawManifest, &rawURIs, &c.secretHash, &created, &updated); err != nil {
 		return Client{}, err
 	}
-	m, err := manifest.Parse([]byte(rawManifest))
-	if err != nil {
-		return Client{}, fmt.Errorf("client %s: %w", c.ID, err)
+	if m, err := manifest.Parse([]byte(rawManifest)); err == nil && m.ID == c.ID {
+		c.Manifest = m
 	}
-	c.Manifest = m
+	var err error
 	if err := json.Unmarshal([]byte(rawURIs), &c.RedirectURIs); err != nil {
 		return Client{}, fmt.Errorf("client %s: redirect_uris: %w", c.ID, err)
 	}

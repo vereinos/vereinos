@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -128,6 +129,48 @@ func TestOIDCWiring(t *testing.T) {
 		}
 		if s, _ := claims["sub"].(string); s == "" || s == adminID || s == klausID {
 			t.Fatalf("sub = %v", claims["sub"])
+		}
+	}
+}
+
+// longRightManifest passes manifest.Validate, but its right is longer than
+// the roles catalog allows.
+func longRightManifest() *manifest.Manifest {
+	m := imkereiManifest()
+	m.ID = "lang"
+	m.Provides.Rights = []string{"lang." + strings.Repeat("x", 130)}
+	return m
+}
+
+// Stored registrations the catalog cannot take (the reserved ID core from
+// before the reservation, a right too long) leave out only their rights,
+// with a warning; the core starts with the rights of the other modules.
+func TestOIDCBadStoredClientsDoNotStopTheCore(t *testing.T) {
+	ctx := context.Background()
+	st := storetest.New(t)
+	log, err := audit.New(st, audit.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []*manifest.Manifest{imkereiManifest(), longRightManifest()} {
+		if _, err := oidc.SetClient(ctx, st, log, cliActor, m, []string{wiredRedirect}, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.DB().Exec(`INSERT INTO oidc_clients (id, manifest, redirect_uris, secret_sha256, created_at, updated_at)
+		VALUES ('core', ?, '["https://imkerei.verein.example/cb"]', zeroblob(32), '2026-10-01T08:00:00Z', '2026-10-01T08:00:00Z')`,
+		`{"id":"core","version":"2026.10.0","name":{"en":"x"},"image":"x","permissions":[],"provides":{"rights":["core.members.read","core.members.export"]},"resources":{"memory_mb":64,"cpu":0.5}}`); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	c := newTestCore(t, st, &logs)
+	cat := c.roles.Catalog()
+	if !cat.Has("imkerei.staende.lesen") || cat.Has("core.members.export") || cat.Has(access.Right(longRightManifest().Provides.Rights[0])) {
+		t.Fatalf("catalog = %v", cat.Rights())
+	}
+	for _, want := range []string{"client=core", "client=lang"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("no warning with %s:\n%s", want, logs.String())
 		}
 	}
 }

@@ -15,6 +15,16 @@ Authorization Code Flow mit PKCE (nur `S256`), wie ihn jede OIDC-Bibliothek kann
 
 Discovery: `GET /.well-known/openid-configuration`, Schlüssel: `GET /oidc/jwks`. Issuer ist `public_url` (ohne `/` am Ende). Token, UserInfo und alle anderen Antworten tragen `Cache-Control: no-store`. Für Token und UserInfo zählt kein Cookie.
 
+### Sitzungs-Cookie und gleiche Site
+
+Das Sitzungs-Cookie des Kerns ist `SameSite=Strict`. Der Browser schickt es nur mit, wenn die Navigation zu `/oidc/authorize` von derselben Site kommt (gleiche registrierbare Domain, etwa `verein.example` und `imkerei.verein.example`). Module sollen deshalb hinter dem Ingress des Kerns laufen, also unter seiner Domain (#15, #35). Dann meldet sich niemand doppelt an, und `prompt=none` funktioniert.
+
+Läuft ein Modul auf einer fremden Domain, fehlt das Cookie beim Sprung vom Modul zum Kern. Der Kern sieht dann keine Sitzung und schickt zur Anmeldung, jedes Mal von vorn. `prompt=none` liefert dort immer `login_required`. Das ist gewollt: `Strict` schützt die Sitzung des Kerns vor Cross-Site-Anfragen, und der Kern lockert es für Module nicht.
+
+### Fehlerseite
+
+Passen Client oder `redirect_uri` nicht (Schritt 2), bekommt ein Browser (`Accept: text/html`) eine kurze Seite auf Deutsch und Englisch: Das Modul sei nicht richtig eingerichtet, die Administration möge informiert werden. Der OAuth-Fehlercode steht darunter. Die Seite hat keine Skripte und keine Styles (CSP `default-src 'self'`). Andere Aufrufer bekommen wie bisher JSON (`{"error":"invalid_client"}` usw.).
+
 ## Angaben (Claims)
 
 | Claim | Inhalt |
@@ -39,6 +49,8 @@ vos-core oidc-client remove imkerei  # löscht den Client samt offenen Codes und
 
 - `set` legt den Client an oder ersetzt ihn. Es erzeugt jedes Mal ein neues Secret und gibt es genau einmal aus, und zwar als einzige Zeile auf stdout. Hinweise (Issuer, `client_id`) stehen auf stderr. Das alte Secret gilt danach nicht mehr.
 - Redirect-URIs: `https://` ist Pflicht, nur für `localhost`, `127.0.0.1` und `::1` geht auch `http://`. Kein Fragment, keine Zugangsdaten in der Adresse, höchstens 10. `--redirect-uri` lässt sich wiederholen.
+- Die Modul-ID `core` ist reserviert (der Namensraum `core.*` gehört dem Kern), ein Recht darf in `provides.rights` nur einmal vorkommen. `set` prüft außerdem vor dem Speichern, ob der Rechte-Katalog beim nächsten Start das Manifest zusammen mit den übrigen Modulen annimmt (etwa höchstens 128 Zeichen je Recht), und lehnt sonst mit Exit-Code 2 ab.
+- Ist ein gespeichertes Manifest ungültig geworden (zum Beispiel ein Client `core` aus der Zeit vor der Reservierung) oder passen seine Rechte nicht in den Katalog, startet der Kern trotzdem. Er lässt die Rechte dieses Moduls weg und warnt im Log. Mit ungültigem Manifest kann das Modul niemanden anmelden (`invalid_client`); `list` markiert es. Abhilfe: `set` mit korrigiertem Manifest oder `remove`.
 - Exit-Codes: `0` Erfolg, `1` Datenbankfehler oder unbekannter Client bei `remove`, `2` falscher Aufruf, ungültiges Manifest oder ungültige Redirect-URI, falscher Benutzer.
 - Die Rechte des Moduls (`provides.rights`) nimmt der Kern beim Start in seinen Rechte-Katalog auf. Nach `set` mit neuen Rechten muss `vos-core` neu starten, erst dann lassen sie sich in Rollen vergeben. `set` weist darauf hin.
 

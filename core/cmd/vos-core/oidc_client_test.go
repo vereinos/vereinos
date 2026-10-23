@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 )
 
@@ -29,9 +30,12 @@ func (f *recoverFixture) runOIDC(args ...string) (int, string, string) {
 }
 
 // manifestFile writes the imkerei manifest and returns its path.
-func (f *recoverFixture) manifestFile() string {
+func (f *recoverFixture) manifestFile() string { return f.writeManifest(imkereiManifest()) }
+
+// writeManifest writes m to a temporary module.json and returns its path.
+func (f *recoverFixture) writeManifest(m *manifest.Manifest) string {
 	f.t.Helper()
-	data, err := json.Marshal(imkereiManifest())
+	data, err := json.Marshal(m)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -106,6 +110,10 @@ func TestOIDCClientSet(t *testing.T) {
 func TestOIDCClientSetRejects(t *testing.T) {
 	f := newRecoverFixture(t, accountA)
 	path := f.manifestFile()
+	coreM := imkereiManifest()
+	coreM.ID, coreM.Provides.Rights = "core", []string{"core.members.read"}
+	corePath := f.writeManifest(coreM)
+	longPath := f.writeManifest(longRightManifest())
 	for name, args := range map[string][]string{
 		"http on a remote host": {"set", "--manifest", path, "--redirect-uri", "http://imkerei.verein.example/cb"},
 		"fragment":              {"set", "--manifest", path, "--redirect-uri", wiredRedirect + "#x"},
@@ -116,6 +124,8 @@ func TestOIDCClientSetRejects(t *testing.T) {
 		"unknown subcommand":    {"rotate"},
 		"remove without id":     {"remove"},
 		"list with argument":    {"list", "x"},
+		"reserved id core":      {"set", "--manifest", corePath, "--redirect-uri", wiredRedirect},
+		"right too long":        {"set", "--manifest", longPath, "--redirect-uri", wiredRedirect},
 	} {
 		t.Run(name, func(t *testing.T) {
 			code, stdout, _ := f.runOIDC(args...)
@@ -166,5 +176,36 @@ func TestOIDCClientNeedsDatabase(t *testing.T) {
 	f.environ = []string{f.environ[0], "VOS_DATA_DIR=" + t.TempDir()}
 	if code, _, stderr := f.runOIDC("list"); code != exitRuntime || !strings.Contains(stderr, "there is no database") {
 		t.Fatalf("exit %d, %s", code, stderr)
+	}
+}
+
+// A stored module the catalog cannot take (registered before set checked
+// the catalog) does not block set for other modules; it is left out as at
+// start.
+func TestOIDCClientSetBesideBadStoredClient(t *testing.T) {
+	f := newRecoverFixture(t, accountA)
+	log, err := audit.New(f.st, audit.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := oidc.SetClient(context.Background(), f.st, log, cliActor, longRightManifest(), []string{wiredRedirect}, f.now); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := f.runOIDC("set", "--manifest", f.manifestFile(), "--redirect-uri", wiredRedirect); code != 0 {
+		t.Fatalf("exit %d:\n%s", code, stderr)
+	}
+	code, _, stderr := f.runOIDC("set", "--manifest", f.writeManifest(longRightManifest()), "--redirect-uri", wiredRedirect)
+	if code != exitConfig || !strings.Contains(stderr, "rights catalog") {
+		t.Fatalf("exit %d:\n%s", code, stderr)
+	}
+}
+
+// list marks a client whose stored manifest no longer validates.
+func TestPrintClientsMarksInvalidManifest(t *testing.T) {
+	var out bytes.Buffer
+	printClients(&out, []oidc.Client{{ID: "core", RedirectURIs: []string{wiredRedirect}}, {ID: "imkerei", Manifest: imkereiManifest()}})
+	lines := strings.Split(out.String(), "\n")
+	if !strings.Contains(lines[1], "core (invalid manifest") || strings.Contains(lines[2], "invalid") {
+		t.Fatalf("list:\n%s", out.String())
 	}
 }

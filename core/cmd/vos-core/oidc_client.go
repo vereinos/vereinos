@@ -6,6 +6,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -13,6 +15,8 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
+	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
 // cliActor is the audit actor of server commands run on the host.
@@ -110,6 +114,15 @@ func oidcClientSet(ctx context.Context, args []string, env recoverEnv, errf func
 		errf("%v", err)
 		return exitRuntime
 	}
+	// The next start builds the roles catalog from all clients; a manifest
+	// that would break it is refused here instead of stopping the core.
+	if err := checkCatalog(ctx, st, m); errors.Is(err, errCatalog) {
+		errf("manifest %s: %v", *path, err)
+		return exitConfig
+	} else if err != nil {
+		errf("%v", err)
+		return exitRuntime
+	}
 	secret, err := oidc.SetClient(ctx, st, log, cliActor, m, uris, env.now())
 	if errors.Is(err, oidc.ErrInvalidRedirectURI) {
 		errf("%v", err)
@@ -131,6 +144,25 @@ func oidcClientSet(ctx context.Context, args []string, env recoverEnv, errf func
 	return 0
 }
 
+// errCatalog marks a manifest the roles catalog would refuse.
+var errCatalog = errors.New("the rights of the module do not fit the rights catalog")
+
+// checkCatalog reports whether roles.NewCatalog accepts m together with
+// the stored clients the next start will take (those fittingModules keeps,
+// a stored manifest of m.ID replaced by m). Database errors are
+// returned unwrapped, a refusal wraps errCatalog.
+func checkCatalog(ctx context.Context, st *store.Store, m *manifest.Manifest) error {
+	stored, err := oidc.ClientManifests(ctx, st, slog.New(slog.DiscardHandler))
+	if err != nil {
+		return err
+	}
+	ms := fittingModules(slices.DeleteFunc(stored, func(s *manifest.Manifest) bool { return s.ID == m.ID }), slog.New(slog.DiscardHandler))
+	if _, err := roles.NewCatalog(append(ms, m)...); err != nil {
+		return fmt.Errorf("%w: %v", errCatalog, err)
+	}
+	return nil
+}
+
 func oidcClientList(ctx context.Context, env recoverEnv, errf func(string, ...any)) int {
 	_, st, code := openCoreStore(ctx, env, "oidc-client list", errf)
 	if code != 0 {
@@ -150,7 +182,11 @@ func printClients(w io.Writer, clients []oidc.Client) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "ID\tREDIRECT_URIS\tUPDATED")
 	for _, c := range clients {
-		fmt.Fprintf(tw, "%s\t%s\t%s\n", c.ID, strings.Join(c.RedirectURIs, " "), c.UpdatedAt.UTC().Format(time.RFC3339))
+		id := c.ID
+		if c.Manifest == nil {
+			id += " (invalid manifest: set again or remove)"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\n", id, strings.Join(c.RedirectURIs, " "), c.UpdatedAt.UTC().Format(time.RFC3339))
 	}
 	_ = tw.Flush()
 }

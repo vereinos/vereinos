@@ -100,22 +100,22 @@ func (p *Provider) authorize(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q, ok := singleParams(r.URL.Query())
 	if !ok {
-		writeJSON(w, http.StatusBadRequest, oauthError{Error: "invalid_request"})
+		authorizeError(w, r, http.StatusBadRequest, "invalid_request")
 		return
 	}
 	c, err := getClient(ctx, p.db, q["client_id"])
 	if errors.Is(err, ErrUnknownClient) {
-		writeJSON(w, http.StatusBadRequest, oauthError{Error: "invalid_client"})
+		authorizeError(w, r, http.StatusBadRequest, "invalid_client")
 		return
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "oidc: authorize", "err", err)
-		writeJSON(w, http.StatusInternalServerError, oauthError{Error: "server_error"})
+		authorizeError(w, r, http.StatusInternalServerError, "server_error")
 		return
 	}
 	redirectURI := q["redirect_uri"]
 	if !slices.Contains(c.RedirectURIs, redirectURI) {
-		writeJSON(w, http.StatusBadRequest, oauthError{Error: "invalid_redirect_uri"})
+		authorizeError(w, r, http.StatusBadRequest, "invalid_redirect_uri")
 		return
 	}
 
