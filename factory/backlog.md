@@ -47,7 +47,7 @@ Entscheidungen 2026-10-23 (Maintainer): Docker Desktop wird auf dem Windows-PC i
 - [x] Kern: frische Bestätigung (reauth) für Rollen vergeben/entziehen – `PUT`/`DELETE /api/v1/roles/{id}/principals/{principal}` antworten `reauth_required` wie Einladungen; die Oberfläche aus #43 ist vorbereitet (nach #42) (job kern-rollen-reauth-167d)
 - [~] Kern: OIDC-Provider für Module (Authorization Code + PKCE), ein Client je installiertem Modul (#6) (job kern-oidc-module-4195)
 - [x] Kern: Prüfprotokoll für Admin-Aktionen (wer, wann, was), nur anhängen, mit Aufbewahrungsfrist (job kern-pruefprotokoll-736b) (#7)
-- [~] Kern: Prüfprotokoll fälschungssicher machen – HMAC-Kette über die Einträge (Schlüssel außerhalb der Datenbank), Prüfbefehl `vos audit verify`; dazu Index auf `target_id` für Auskünfte (job kern-pruefprotokoll-hmac-b136)
+- [x] Kern: Prüfprotokoll fälschungssicher machen – HMAC-Kette über die Einträge (Schlüssel außerhalb der Datenbank), Prüfbefehl `vos audit verify`; dazu Index auf `target_id` für Auskünfte (job kern-pruefprotokoll-hmac-b136)
 - [x] CLI: `vos members list|add|leave` und `vos roles …` über die Kern-API (#8) (job cli-members-roles-703b)
 - [x] Oberfläche: Grundgerüst `web/` (React, Tailwind, shadcn) mit Material-3-Design-Tokens aus der Vereinsfarbe, hell/dunkel, ins Go-Binary eingebettet (job web-grundgeruest-d2b6) (#9)
 - [x] Oberfläche: Einrichtungsassistent beim ersten Start (Verein, erster Admin, Sprache) mit „Später“/„Jetzt nicht“ (#10) (job web-einrichtungsassistent-853d)
