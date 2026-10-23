@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -19,6 +21,12 @@ type Docker interface {
 	ImageInspect(ctx context.Context, ref string) (Image, error)
 	ComposeUp(ctx context.Context, project, file string) error
 	ComposePS(ctx context.Context, project, file string) ([]Container, error)
+	ComposeStop(ctx context.Context, project, file string) error
+	// ComposeDown removes all containers of project (by label, also those
+	// file does not name) and the networks file uses. file is required.
+	ComposeDown(ctx context.Context, project, file string) error
+	// VolumeRemove deletes a volume; a volume that does not exist is no error.
+	VolumeRemove(ctx context.Context, name string) error
 }
 
 // Info is the part of `docker info` the supervisor checks.
@@ -62,6 +70,8 @@ type CLI struct {
 	PullTimeout time.Duration
 	// UpTimeout limits `compose up`; zero means 2 minutes.
 	UpTimeout time.Duration
+	// StopTimeout limits `compose stop` and `compose down`; zero means 2 minutes.
+	StopTimeout time.Duration
 }
 
 func (c *CLI) bin() string {
@@ -82,10 +92,19 @@ func orDefault(d, def time.Duration) time.Duration {
 const maxStderr = 1000
 
 func (c *CLI) run(ctx context.Context, timeout time.Duration, args ...string) ([]byte, error) {
+	return c.runIn(ctx, timeout, nil, args...)
+}
+
+// runIn runs docker with setup applied to the command first (working
+// directory, environment); nil means none.
+func (c *CLI) runIn(ctx context.Context, timeout time.Duration, setup func(*exec.Cmd), args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, c.bin(), args...)
 	cmd.WaitDelay = 5 * time.Second
+	if setup != nil {
+		setup(cmd)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -151,6 +170,45 @@ func (c *CLI) ComposePS(ctx context.Context, project, file string) ([]Container,
 		return nil, fmt.Errorf("docker compose ps: unexpected output: %w", err)
 	}
 	return cs, nil
+}
+
+func (c *CLI) ComposeStop(ctx context.Context, project, file string) error {
+	_, err := c.run(ctx, orDefault(c.StopTimeout, 2*time.Minute), "compose", "-p", project, "-f", file, "stop")
+	return err
+}
+
+func (c *CLI) ComposeDown(ctx context.Context, project, file string) error {
+	if file == "" {
+		return errors.New("docker compose down: no compose file given")
+	}
+	// Always with -f, so Compose looks for no other compose file (it would
+	// search the working directory and its parents). It runs in the file's
+	// own private directory without COMPOSE_FILE, so no compose file or .env
+	// from the caller's working directory or $TMPDIR is read.
+	_, err := c.runIn(ctx, orDefault(c.StopTimeout, 2*time.Minute), func(cmd *exec.Cmd) {
+		cmd.Dir = filepath.Dir(file)
+		cmd.Env = withoutEnv(os.Environ(), "COMPOSE_FILE")
+	}, "compose", "-p", project, "-f", file, "down", "--remove-orphans")
+	return err
+}
+
+func (c *CLI) VolumeRemove(ctx context.Context, name string) error {
+	_, err := c.run(ctx, orDefault(c.Timeout, 30*time.Second), "volume", "rm", "--", name)
+	if err != nil && !errors.Is(err, context.DeadlineExceeded) && strings.Contains(strings.ToLower(err.Error()), "no such volume") {
+		return nil
+	}
+	return err
+}
+
+// withoutEnv returns env without the variable key.
+func withoutEnv(env []string, key string) []string {
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		if k, _, _ := strings.Cut(kv, "="); !strings.EqualFold(k, key) {
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
 // parseComposePS reads both formats Compose has used: one JSON object per

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -57,6 +58,78 @@ func checkPrivateDir(path string, uid int) error {
 		return usagef("state directory %s must be a directory, not a symlink or file", path)
 	}
 	return checkOwner(path, fi, uid)
+}
+
+// existingPrivateDir reports whether path exists and, if it does, applies
+// the checks of ensurePrivateDir without creating anything.
+func existingPrivateDir(path string) (bool, error) {
+	fi, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("state directory: %w", err)
+	}
+	if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
+		return true, usagef("state directory %s must be a directory, not a symlink or file", path)
+	}
+	return true, checkOwner(path, fi, os.Getuid())
+}
+
+// removeModuleDir deletes the files the supervisor writes into a module
+// directory, state.json first so an interrupted run never leaves a module
+// that looks installed without its compose file, then the directory. Files
+// it does not know are left alone: the directory then stays and the error
+// names it.
+func removeModuleDir(mdir string) error {
+	for _, name := range []string{stateFile, composeName, manifestName} {
+		if err := removeFile(filepath.Join(mdir, name)); err != nil {
+			return err
+		}
+	}
+	entries, err := os.ReadDir(mdir)
+	if err != nil {
+		return err
+	}
+	var foreign []string
+	for _, e := range entries {
+		if !e.IsDir() && isTempName(e.Name()) {
+			if err := removeFile(filepath.Join(mdir, e.Name())); err != nil {
+				return err
+			}
+			continue
+		}
+		foreign = append(foreign, e.Name())
+	}
+	if len(foreign) > 0 {
+		return fmt.Errorf("%s still contains files the supervisor did not write (%s); the containers are removed, the directory was left in place: check and delete it by hand", mdir, strings.Join(foreign, ", "))
+	}
+	return os.Remove(mdir)
+}
+
+// isTempName reports whether name is a temporary file of writeFileAtomic
+// for one of the module files, left behind by an interrupted run.
+func isTempName(name string) bool {
+	for _, f := range []string{stateFile, composeName, manifestName} {
+		if strings.HasPrefix(name, "."+f+".") {
+			return true
+		}
+	}
+	return false
+}
+
+func removeFile(path string) error {
+	fi, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if fi.IsDir() {
+		return fmt.Errorf("%s is a directory, expected a file; delete it by hand", path)
+	}
+	return os.Remove(path)
 }
 
 // readState returns the state in moduleDir, or nil if there is none.
@@ -129,3 +202,6 @@ func lock(dir string) (unlock func() error, err error) {
 	}
 	return func() error { return os.Remove(path) }, nil
 }
+
+// downStubPath is where remove writes downStub for the time of one call.
+func downStubPath(dir, id string) string { return filepath.Join(dir, ".down-"+id+".json") }

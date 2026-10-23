@@ -106,3 +106,16 @@ func TestValidateReportsAllProblems(t *testing.T) {
 		}
 	}
 }
+
+func TestValidID(t *testing.T) {
+	cases := map[string]bool{
+		"imkerei": true, "it-1a2b": true, "ab": true,
+		"core": false, "": false, "a": false, "../x": false, "Imkerei": false, "1abc": false,
+		"a/b": false, "a.b": false, "-ab": false, "abcdefghijklmnopqrstuvwxyz0123456": false,
+	}
+	for id, want := range cases {
+		if got := ValidID(id); got != want {
+			t.Errorf("ValidID(%q) = %v, want %v", id, got, want)
+		}
+	}
+}

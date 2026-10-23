@@ -26,6 +26,11 @@ var CorePermissions = map[string]bool{
 // namespace of its rights and permissions ("core.*").
 var ReservedIDs = map[string]bool{"core": true}
 
+// ValidID reports whether id is a module ID a manifest may use: it matches
+// the ID pattern and is not reserved. Callers that build paths or Docker
+// names from an ID given on the command line check it with this first.
+func ValidID(id string) bool { return idPattern.MatchString(id) && !ReservedIDs[id] }
+
 type Manifest struct {
 	ID          string            `json:"id"`
 	Version     string            `json:"version"`

@@ -5,6 +5,7 @@
 package supervisor
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -40,12 +41,22 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       Compose file and starts the container.
   vos-supervisor list [--dir <dir>]
       Shows the installed modules and the state of their containers.
+  vos-supervisor stop <id> [--dir <dir>]
+      Stops the module's container; it stays stopped until start.
+  vos-supervisor start <id> [--dir <dir>]
+      Starts a stopped module again.
+  vos-supervisor remove <id> [--purge] [--yes] [--dir <dir>]
+      Removes the module's container, network and state. Its data volume
+      is kept, so installing the module again finds the data, unless
+      --purge deletes it too.
 
 Flags:
   --manifest <file>  the module manifest (module.json) to install
   --digest sha256:…  refuse the image unless it has exactly this digest
   --no-pull          use the image already present locally, do not pull
   --allow-rootful    accept a Docker daemon running as root (development only)
+  --purge            remove: also delete the module's data, irrevocably
+  --yes              remove --purge: do not ask for confirmation
   --dir <dir>        state directory (or VOS_SUPERVISOR_DIR), default
                      /var/lib/vereinos-supervisor; must belong to you, mode 0700
 
@@ -61,8 +72,12 @@ type Env struct {
 	Docker Docker
 	Stdout io.Writer
 	Stderr io.Writer
-	Getenv func(string) string
-	Now    func() time.Time
+	// Stdin answers the confirmation of remove --purge; Interactive says
+	// whether it is a terminal. Without a terminal, --purge needs --yes.
+	Stdin       io.Reader
+	Interactive bool
+	Getenv      func(string) string
+	Now         func() time.Time
 	// WaitTimeout is how long install waits for the container to run;
 	// zero means 30 seconds. PollInterval is the pause between checks.
 	WaitTimeout  time.Duration
@@ -93,6 +108,12 @@ func Main(ctx context.Context, args []string, env Env) int {
 		err = install(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "list":
 		err = list(ctx, args[1:], env, log)
+	case len(args) >= 1 && args[0] == "stop":
+		err = stop(ctx, args[1:], env, log)
+	case len(args) >= 1 && args[0] == "start":
+		err = start(ctx, args[1:], env, log)
+	case len(args) >= 1 && args[0] == "remove":
+		err = remove(ctx, args[1:], env, log)
 	default:
 		fmt.Fprint(env.Stderr, usage)
 		return exitUsage
@@ -396,4 +417,247 @@ func list(ctx context.Context, args []string, env Env, log *slog.Logger) error {
 		return err
 	}
 	return failed
+}
+
+// parseWithID parses flags that may come before or after the one module
+// ID and checks the ID, so it can safely become part of a path or a
+// Docker name.
+func parseWithID(fs *flag.FlagSet, args []string) (string, error) {
+	var ids []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return "", err
+			}
+			return "", usagef("%s: %v", fs.Name(), err)
+		}
+		if fs.NArg() == 0 {
+			break
+		}
+		ids = append(ids, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
+	if len(ids) != 1 {
+		return "", usagef("%s: exactly one module ID expected, e.g. vos-supervisor %s <id>", fs.Name(), fs.Name())
+	}
+	if !manifest.ValidID(ids[0]) {
+		return "", usagef("%s: %q is not a module ID (2–32 lowercase letters, digits and dashes, starting with a letter; not \"core\")", fs.Name(), ids[0])
+	}
+	return ids[0], nil
+}
+
+// lockModule checks the state directory, takes the lock and checks
+// modules/<id> without creating it. exists reports whether modules/<id>
+// is there. On success the caller must call unlock.
+func lockModule(dir, id string) (exists bool, unlock func() error, err error) {
+	if err := ensurePrivateDir(dir); err != nil {
+		return false, nil, err
+	}
+	unlock, err = lock(dir)
+	if err != nil {
+		return false, nil, err
+	}
+	fail := func(err error) (bool, func() error, error) {
+		if uerr := unlock(); uerr != nil {
+			err = errors.Join(err, fmt.Errorf("remove lock: %w", uerr))
+		}
+		return false, nil, err
+	}
+	if err := ensurePrivateDir(modulesDir(dir)); err != nil {
+		return fail(err)
+	}
+	exists, err = existingPrivateDir(moduleDir(dir, id))
+	if err != nil {
+		return fail(err)
+	}
+	return exists, unlock, nil
+}
+
+func releaseLock(unlock func() error, err *error) {
+	if uerr := unlock(); uerr != nil {
+		*err = errors.Join(*err, fmt.Errorf("remove lock: %w", uerr))
+	}
+}
+
+// removeStub deletes the Compose stub of remove and adds a failure to *err,
+// the named result of remove (like releaseLock).
+func removeStub(file string, err *error) {
+	if rerr := os.Remove(file); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+		*err = errors.Join(*err, fmt.Errorf("remove %s: %w", file, rerr))
+	}
+}
+
+// installedModule parses the arguments of stop and start, takes the lock
+// and returns the module's state; a module without state.json is not
+// installed (exit 2).
+func installedModule(name string, args []string, env Env) (dir string, st *State, unlock func() error, err error) {
+	fs := newFlags(name)
+	dirFlag := fs.String("dir", "", "state directory")
+	id, err := parseWithID(fs, args)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	dir, err = stateDir(*dirFlag, env)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	exists, unlock, err := lockModule(dir, id)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	if exists {
+		st, err = readState(moduleDir(dir, id))
+	}
+	if err == nil && st == nil {
+		err = usagef("module %s is not installed (installed modules: vos-supervisor list)", id)
+	}
+	if err != nil {
+		releaseLock(unlock, &err)
+		return "", nil, nil, err
+	}
+	return dir, st, unlock, nil
+}
+
+func stop(ctx context.Context, args []string, env Env, log *slog.Logger) (err error) {
+	dir, st, unlock, err := installedModule("stop", args, env)
+	if err != nil {
+		return err
+	}
+	defer releaseLock(unlock, &err)
+	log.Info("stopping module", "module", st.ID)
+	if err := env.Docker.ComposeStop(ctx, Project(st.ID), composePath(dir, st.ID)); err != nil {
+		return err
+	}
+	fmt.Fprintf(env.Stdout, "Module %s is stopped.\n", st.ID)
+	return nil
+}
+
+func start(ctx context.Context, args []string, env Env, log *slog.Logger) (err error) {
+	dir, st, unlock, err := installedModule("start", args, env)
+	if err != nil {
+		return err
+	}
+	defer releaseLock(unlock, &err)
+	project, file := Project(st.ID), composePath(dir, st.ID)
+	log.Info("starting module", "module", st.ID, "version", st.Version)
+	if err := env.Docker.ComposeUp(ctx, project, file); err != nil {
+		return err
+	}
+	if err := waitRunning(ctx, env, project, file); err != nil {
+		return fmt.Errorf("%w; see docker compose -p %s -f %s logs", err, project, file)
+	}
+	fmt.Fprintf(env.Stdout, "Module %s %s is running.\n", st.ID, st.Version)
+	return nil
+}
+
+// purgeStep deletes one kind of a module's data. remove --purge runs all
+// steps in order; a step must treat data that is already gone as success,
+// so an interrupted remove can be repeated.
+type purgeStep struct {
+	what string
+	run  func(ctx context.Context, d Docker, id string) error
+}
+
+// purgeSteps lists every kind of module data. A PostgreSQL database and
+// role will be one more step once the supervisor creates them.
+var purgeSteps = []purgeStep{
+	{what: "data volume", run: func(ctx context.Context, d Docker, id string) error {
+		return d.VolumeRemove(ctx, Volume(id))
+	}},
+}
+
+func remove(ctx context.Context, args []string, env Env, log *slog.Logger) (err error) {
+	fs := newFlags("remove")
+	purge := fs.Bool("purge", false, "also delete the module's data")
+	yes := fs.Bool("yes", false, "do not ask before deleting data")
+	dirFlag := fs.String("dir", "", "state directory")
+	id, err := parseWithID(fs, args)
+	if err != nil {
+		return err
+	}
+	dir, err := stateDir(*dirFlag, env)
+	if err != nil {
+		return err
+	}
+	if *purge && !*yes {
+		if err := confirmPurge(id, env); err != nil {
+			return err
+		}
+	}
+
+	exists, unlock, err := lockModule(dir, id)
+	if err != nil {
+		return err
+	}
+	defer releaseLock(unlock, &err)
+	if !exists && !*purge {
+		return usagef("module %s is not installed (installed modules: vos-supervisor list)", id)
+	}
+
+	mdir := moduleDir(dir, id)
+	file := composePath(dir, id)
+	if _, lerr := os.Lstat(file); lerr != nil {
+		if !errors.Is(lerr, os.ErrNotExist) {
+			return lerr
+		}
+		// No compose.json (interrupted install, or already removed): a stub
+		// in the private state directory, never Compose's own file search.
+		file = downStubPath(dir, id)
+		stub, serr := downStub(id)
+		if serr != nil {
+			return serr
+		}
+		if werr := writeFileAtomic(file, stub); werr != nil {
+			return werr
+		}
+		defer removeStub(file, &err)
+	}
+	retry := "vos-supervisor remove " + id
+	if *purge {
+		retry += " --purge"
+	}
+	log.Info("removing module", "module", id, "purge", *purge)
+	if err := env.Docker.ComposeDown(ctx, Project(id), file); err != nil {
+		return fmt.Errorf("%w\nNothing was deleted from the state directory; once Docker works, run %s again to continue", err, retry)
+	}
+	if *purge {
+		for _, s := range purgeSteps {
+			log.Info("deleting module data", "module", id, "data", s.what)
+			if err := s.run(ctx, env.Docker, id); err != nil {
+				return fmt.Errorf("delete %s of module %s: %w\nThe containers are removed, the state directory is unchanged; run %s again to continue", s.what, id, err, retry)
+			}
+		}
+	}
+	if exists {
+		if err := removeModuleDir(mdir); err != nil {
+			return err
+		}
+	}
+
+	if *purge {
+		fmt.Fprintf(env.Stdout, "Module %s and its data removed.\n", id)
+	} else {
+		fmt.Fprintf(env.Stdout, "Module %s removed; its data was kept (volume %s). Delete it with: vos-supervisor remove %s --purge\n", id, Volume(id), id)
+	}
+	fmt.Fprintf(env.Stdout, "If the module was registered for sign-in, also remove its client in the core: vos-core oidc-client remove %s\n", id)
+	log.Info("module removed", "module", id, "purge", *purge)
+	log.Info("if the module was registered for sign-in, remove its client in the core",
+		"command", "vos-core oidc-client remove "+id)
+	return nil
+}
+
+// confirmPurge asks for the module ID on stdin before data is deleted.
+func confirmPurge(id string, env Env) error {
+	if !env.Interactive || env.Stdin == nil {
+		return usagef("remove --purge deletes the data of module %s; stdin is not a terminal to confirm it, pass --yes to confirm", id)
+	}
+	fmt.Fprintf(env.Stderr, "This permanently deletes the data of module %s. Type the module ID to confirm: ", id)
+	line, err := bufio.NewReader(env.Stdin).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return fmt.Errorf("read confirmation: %w", err)
+	}
+	if strings.TrimRight(line, "\r\n") != id {
+		return usagef("confirmation did not match the module ID; nothing was changed")
+	}
+	return nil
 }

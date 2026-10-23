@@ -27,10 +27,21 @@ type fakeDocker struct {
 	upErr      error
 	psState    string // state of the one container; "" means none
 	psErr      error
+	stopErr    error
+	downErr    error
+	volumeErr  error
 
 	pulls, inspects []string
 	ups             int
 	upFiles         []string
+	// calls records stop, down and volume calls as "stop <project> <file>",
+	// "down <project> <file>" and "volume rm <name>".
+	calls []string
+	// downFiles holds the content of each file ComposeDown got, read during
+	// the call.
+	downFiles []string
+	// afterDown, if set, runs at the end of ComposeDown with its file.
+	afterDown func(file string)
 }
 
 func newFake() *fakeDocker {
@@ -77,6 +88,35 @@ func (f *fakeDocker) ComposePS(context.Context, string, string) ([]Container, er
 	return []Container{{Name: "vos-imkerei-imkerei-1", Service: "imkerei", State: f.psState}}, nil
 }
 
+func (f *fakeDocker) ComposeStop(_ context.Context, project, file string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "stop "+project+" "+file)
+	return f.stopErr
+}
+
+func (f *fakeDocker) ComposeDown(_ context.Context, project, file string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "down "+project+" "+file)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return fmt.Errorf("fake down: %w", err)
+	}
+	f.downFiles = append(f.downFiles, string(data))
+	if f.afterDown != nil {
+		f.afterDown(file)
+	}
+	return f.downErr
+}
+
+func (f *fakeDocker) VolumeRemove(_ context.Context, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "volume rm "+name)
+	return f.volumeErr
+}
+
 type result struct {
 	code           int
 	stdout, stderr string
@@ -84,11 +124,19 @@ type result struct {
 
 func runMain(t *testing.T, d Docker, args ...string) result {
 	t.Helper()
+	return runMainWithInput(t, d, "", false, args...)
+}
+
+// runMainWithInput runs Main with stdin and, if interactive, as if stdin were a terminal.
+func runMainWithInput(t *testing.T, d Docker, stdin string, interactive bool, args ...string) result {
+	t.Helper()
 	var stdout, stderr bytes.Buffer
 	code := Main(context.Background(), args, Env{
 		Docker:       d,
 		Stdout:       &stdout,
 		Stderr:       &stderr,
+		Stdin:        strings.NewReader(stdin),
+		Interactive:  interactive,
 		Getenv:       func(string) string { return "" },
 		Now:          func() time.Time { return time.Date(2026, 10, 23, 12, 0, 0, 0, time.FixedZone("CEST", 2*3600)) },
 		WaitTimeout:  200 * time.Millisecond,

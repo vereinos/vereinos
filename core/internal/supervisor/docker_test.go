@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,7 @@ func TestMain(m *testing.M) {
 	case "echo":
 		args := os.Args[1:]
 		// An image reference must follow "--", so it is never read as an option.
-		if len(args) > 0 && (args[0] == "pull" || args[0] == "image") && (len(args) < 2 || args[len(args)-2] != "--") {
+		if len(args) > 0 && (args[0] == "pull" || args[0] == "image" || args[0] == "volume") && (len(args) < 2 || args[len(args)-2] != "--") {
 			fmt.Fprintln(os.Stderr, "image reference without --:", strings.Join(args, " "))
 			os.Exit(1)
 		}
@@ -33,6 +34,16 @@ func TestMain(m *testing.M) {
 		}
 		fmt.Fprintln(os.Stderr, strings.Join(args, " "))
 		os.Exit(0)
+	case "argv":
+		wd, _ := os.Getwd()
+		out := strings.Join(os.Args[1:], " ") + "\n" + wd + "\nCOMPOSE_FILE=" + os.Getenv("COMPOSE_FILE") + "\n"
+		if err := os.WriteFile(os.Getenv("VOS_FAKE_DOCKER_OUT"), []byte(out), 0o600); err != nil {
+			os.Exit(4)
+		}
+		os.Exit(0)
+	case "novolume":
+		fmt.Fprintln(os.Stderr, "Error response from daemon: get vos-mod-a-data: no such volume")
+		os.Exit(1)
 	case "fail":
 		fmt.Fprintln(os.Stderr, "Cannot connect to the Docker daemon")
 		os.Exit(1)
@@ -98,4 +109,104 @@ func TestCLITimeout(t *testing.T) {
 	if err := c.ComposeUp(context.Background(), "vos-a", "f"); !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "200ms") {
 		t.Fatalf("err: %v", err)
 	}
+}
+
+func TestCLIStopDownVolume(t *testing.T) {
+	ctx := context.Background()
+	c := fakeCLI(t, "echo")
+	file := filepath.Join(t.TempDir(), "compose.json")
+	if err := c.ComposeStop(ctx, "vos-a", "/x/compose.json"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ComposeDown(ctx, "vos-a", file); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.VolumeRemove(ctx, "vos-mod-a-data"); err != nil {
+		t.Fatal(err)
+	}
+	if err := fakeCLI(t, "novolume").VolumeRemove(ctx, "vos-mod-a-data"); err != nil {
+		t.Fatalf("missing volume: %v", err)
+	}
+	if err := fakeCLI(t, "fail").VolumeRemove(ctx, "vos-mod-a-data"); err == nil || !strings.Contains(err.Error(), "Cannot connect") {
+		t.Fatalf("daemon down: %v", err)
+	}
+	if err := fakeCLI(t, "fail").ComposeDown(ctx, "vos-a", file); err == nil || !strings.Contains(err.Error(), "Cannot connect") {
+		t.Fatalf("daemon down: %v", err)
+	}
+}
+
+// TestCLIComposeDownNeedsFile: without -f, Compose would search the working
+// directory and its parents for a compose file; ComposeDown refuses that
+// without running docker.
+func TestCLIComposeDownNeedsFile(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "argv")
+	t.Setenv("VOS_FAKE_DOCKER_OUT", out)
+	if err := fakeCLI(t, "argv").ComposeDown(context.Background(), "vos-a", ""); err == nil || !strings.Contains(err.Error(), "no compose file") {
+		t.Fatalf("err: %v", err)
+	}
+	if exists(out) {
+		t.Fatal("docker was called")
+	}
+}
+
+func TestCLIArguments(t *testing.T) {
+	ctx := context.Background()
+	out := filepath.Join(t.TempDir(), "argv")
+	t.Setenv("VOS_FAKE_DOCKER_OUT", out)
+	t.Setenv("COMPOSE_FILE", "/elsewhere/compose.yaml")
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	private := t.TempDir()
+	file := filepath.Join(private, ".down-a.json")
+	cases := []struct {
+		name string
+		call func(c *CLI) error
+		args string
+		// dir: the call runs there without COMPOSE_FILE; "" means in the
+		// working directory with the environment as is.
+		dir string
+	}{
+		{"stop", func(c *CLI) error { return c.ComposeStop(ctx, "vos-a", "/x/compose.json") }, "compose -p vos-a -f /x/compose.json stop", ""},
+		{"down", func(c *CLI) error { return c.ComposeDown(ctx, "vos-a", file) }, "compose -p vos-a -f " + file + " down --remove-orphans", private},
+		{"volume rm", func(c *CLI) error { return c.VolumeRemove(ctx, "vos-mod-a-data") }, "volume rm -- vos-mod-a-data", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.call(fakeCLI(t, "argv")); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+			if len(lines) != 3 || lines[0] != tc.args {
+				t.Fatalf("args %q, want %q", lines, tc.args)
+			}
+			if tc.dir == "" {
+				if lines[1] != wd || lines[2] != "COMPOSE_FILE=/elsewhere/compose.yaml" {
+					t.Fatalf("dir/env changed: %q", lines[1:])
+				}
+				return
+			}
+			if !sameDir(t, lines[1], tc.dir) || lines[2] != "COMPOSE_FILE=" {
+				t.Fatalf("compose down must run in the compose file's directory without COMPOSE_FILE: %q", lines[1:])
+			}
+		})
+	}
+}
+
+func sameDir(t *testing.T, a, b string) bool {
+	t.Helper()
+	fa, err := os.Stat(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fb, err := os.Stat(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return os.SameFile(fa, fb)
 }
