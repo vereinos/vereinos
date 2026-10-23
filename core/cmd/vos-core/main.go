@@ -205,6 +205,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		_, err := authSvc.LockLeftMembers(ctx)
 		return err
 	})
+	membersSvc.SetBeforeErase(authSvc.MemberErasedTx)
 	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, clients: clientaddr.New(proxies)}, nil
 }
 
