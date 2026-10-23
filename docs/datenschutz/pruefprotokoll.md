@@ -29,4 +29,6 @@
 
 Mitgliederänderungen und ihr Eintrag werden in einer Transaktion gespeichert: ohne Eintrag keine Änderung. Lesezugriffe werden nicht protokolliert. Einzelheiten unter [Mitglieder – Prüfprotokoll](../mitglieder.md#prüfprotokoll).
 
+Fehlgeschlagene Anmeldungen ohne Konto (`auth.login_failed`, Auslöser System `auth`) werden je Grund und Minute gezählt: der erste Fehlschlag sofort als eigener Eintrag (`count=1`), alle weiteren derselben Minute danach als ein Sammeleintrag mit `count` und `minute` (siehe [Anmeldung](anmeldung.md)). So kann niemand das Protokoll mit anonymen Anfragen fluten.
+
 **Technik:** Tabelle `audit_log` in der Kern-Datenbank (Migration `0003_audit_log.sql`), Paket `core/internal/audit`.

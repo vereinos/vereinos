@@ -469,9 +469,8 @@ func TestLockedAccountCannotSignIn(t *testing.T) {
 	}
 	begin := e.request("POST", "/login/begin", nil)
 	wantStatus(t, e.finish("/login/finish", begin, false), http.StatusUnauthorized, "login_failed")
-	failed := e.entries(actionLoginFailed)
-	if len(failed) != 1 || failed[0].Details["reason"] != reasonAccountDisabled {
-		t.Fatalf("login_failed entries = %v", failed)
+	if got := e.failures(); len(got) != 1 || got[reasonAccountDisabled] != 1 {
+		t.Fatalf("login_failed counts = %v, want account_disabled 1", got)
 	}
 	if _, err := IssueRecovery(ctx, e.st, e.log, testOrigin, e.id, e.clock.now()); !errors.Is(err, ErrAccountDisabled) {
 		t.Fatalf("IssueRecovery = %v", err)

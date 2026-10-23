@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -334,6 +335,18 @@ func TestRun(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(cfg.DataDir, "core.db")); err != nil {
 			t.Fatalf("database not created: %v", err)
 		}
+		// Failed sign-ins are counted in memory; the open counts must be
+		// in the log before the store closes.
+		for range 3 {
+			resp, err := http.Post("http://"+cfg.Addr+auth.Prefix+"/cli/login", "application/json", strings.NewReader(`{"code":"nope"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusUnauthorized {
+				t.Fatalf("cli login: status %d, want 401", resp.StatusCode)
+			}
+		}
 		cancel()
 		select {
 		case err := <-errc:
@@ -342,6 +355,30 @@ func TestRun(t *testing.T) {
 			}
 		case <-time.After(15 * time.Second):
 			t.Fatal("run did not return after cancel")
+		}
+		st, err := store.Open(context.Background(), filepath.Join(cfg.DataDir, "core.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer st.Close()
+		log, err := audit.New(st, audit.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		recs, err := log.List(context.Background(), audit.Filter{Action: "auth.login_failed", Limit: audit.MaxLimit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sum int
+		for _, r := range recs {
+			n, err := strconv.Atoi(r.Details["count"])
+			if err != nil || r.Details["reason"] != "cli_code" {
+				t.Fatalf("login_failed entry %v", r.Details)
+			}
+			sum += n
+		}
+		if sum != 3 || len(recs) > 3 {
+			t.Fatalf("login_failed count sum = %d in %d entries, want 3", sum, len(recs))
 		}
 	})
 	t.Run("rejects an invalid retention before serving", func(t *testing.T) {

@@ -125,14 +125,8 @@ func TestCLILoginInvalid(t *testing.T) {
 	if len(r.Result().Cookies()) != 0 {
 		t.Fatal("failed cli login set a cookie")
 	}
-	var reasons []string
-	for _, a := range e.actions() {
-		if strings.Contains(a, actionLoginFailed) {
-			reasons = append(reasons, a)
-		}
-	}
-	if len(reasons) != 6 || !strings.HasSuffix(reasons[5], "reason=account_disabled") || !strings.HasSuffix(reasons[0], "reason=cli_code") {
-		t.Fatalf("login_failed entries = %v", reasons)
+	if got := e.failures(); len(got) != 2 || got[reasonCLICode] != 5 || got[reasonAccountDisabled] != 1 {
+		t.Fatalf("login_failed counts = %v, want cli_code 5, account_disabled 1", got)
 	}
 }
 
@@ -172,17 +166,8 @@ func TestCLICodeEndsWithSession(t *testing.T) {
 	}
 	wantStatus(t, e.cliLogin(e.cliCode(c4)), http.StatusOK, "")
 
-	var failed int
-	for _, a := range e.actions() {
-		if strings.Contains(a, actionLoginFailed) {
-			if !strings.HasSuffix(a, "reason=cli_code") {
-				t.Fatalf("login_failed entry = %q", a)
-			}
-			failed++
-		}
-	}
-	if failed != 3 {
-		t.Fatalf("%d login_failed entries, want 3", failed)
+	if got := e.failures(); len(got) != 1 || got[reasonCLICode] != 3 {
+		t.Fatalf("login_failed counts = %v, want cli_code 3", got)
 	}
 }
 
