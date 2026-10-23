@@ -59,6 +59,8 @@ const (
 	CodeUnknownRight = "unknown_right"
 	// CodeUnknownAccount means there is no account for the principal.
 	CodeUnknownAccount = "unknown_account"
+	// CodeAccountDisabled means the account is locked and gets no role.
+	CodeAccountDisabled = "account_disabled"
 )
 
 // Audit actions.
@@ -430,12 +432,15 @@ func (s *Service) assign(ctx context.Context, by audit.Actor, principalID, roleI
 				return err
 			}
 		}
-		ok, err := isAccount(ctx, tx, principalID)
+		ok, disabled, err := accountState(ctx, tx, principalID)
 		if err != nil {
 			return err
 		}
-		if !ok {
+		switch {
+		case !ok:
 			return &ValidationError{Fields: map[string]string{"principal": CodeUnknownAccount}}
+		case disabled:
+			return &ValidationError{Fields: map[string]string{"principal": CodeAccountDisabled}}
 		}
 		res, err := tx.ExecContext(ctx,
 			`INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES (?, ?, ?)
@@ -451,6 +456,35 @@ func (s *Service) assign(ctx context.Context, by audit.Actor, principalID, roleI
 	})
 	if err != nil {
 		return fmt.Errorf("roles: assign: %w", err)
+	}
+	return nil
+}
+
+// MayAssign checks, without changing anything, that by may assign each of
+// the roles under the escalation rules (as AssignAs would): it returns
+// ErrNotFound for an unknown role and access.ErrForbidden for one by may
+// not assign. Used before an account is unlocked with its earlier roles.
+func (s *Service) MayAssign(ctx context.Context, by audit.Actor, roleIDs []string) error {
+	if err := checkActor(by); err != nil {
+		return err
+	}
+	if len(roleIDs) == 0 {
+		return nil
+	}
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		for _, id := range roleIDs {
+			role, err := getRole(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if err := s.mayManage(ctx, tx, by, role); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("roles: may assign: %w", err)
 	}
 	return nil
 }
@@ -690,13 +724,17 @@ func keepAnAdmin(ctx context.Context, tx *sql.Tx, principalID string) error {
 	return nil
 }
 
-// isAccount reports whether principalID is the id of an account. Only the
-// id column of the accounts table (package auth) is used; it never changes
-// (see store/doc.go and the trigger accounts_id_fixed).
-func isAccount(ctx context.Context, q querier, principalID string) (bool, error) {
-	var ok bool
-	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?)`, principalID).Scan(&ok)
-	return ok, err
+// accountState reports whether principalID is the id of an account and
+// whether that account is locked. Only the columns id and disabled_at of
+// the accounts table (package auth) are used; the id never changes (see
+// store/doc.go and the trigger accounts_id_fixed), and a locked account
+// gets no role (trigger role_assignments_no_disabled_account, 0009).
+func accountState(ctx context.Context, q querier, principalID string) (exists, disabled bool, err error) {
+	err = q.QueryRowContext(ctx, `SELECT disabled_at IS NOT NULL FROM accounts WHERE id = ?`, principalID).Scan(&disabled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, false, nil
+	}
+	return err == nil, disabled, err
 }
 
 type querier interface {

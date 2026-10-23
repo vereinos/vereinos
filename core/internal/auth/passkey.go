@@ -225,15 +225,16 @@ func (s *Service) LoginFinish(ctx context.Context, ceremonyID string, credential
 		return SignIn{}, s.loginFailed(ctx, reasonMalformed, ErrVerification)
 	}
 	var acc Account
+	var disabled bool
 	lookup := func(rawID, userHandle []byte) (webauthn.User, error) {
 		var cred webauthn.Credential
 		var accountID, ts, created string
 		var signCount int64
 		var be int
 		err := s.db.QueryRowContext(ctx,
-			`SELECT p.account_id, p.public_key, p.sign_count, p.transports, p.backup_eligible, a.display_name, a.created_at
+			`SELECT p.account_id, p.public_key, p.sign_count, p.transports, p.backup_eligible, a.display_name, a.created_at, a.disabled_at IS NOT NULL
 			 FROM passkeys p JOIN accounts a ON a.id = p.account_id WHERE p.credential_id = ?`, rawID,
-		).Scan(&accountID, &cred.PublicKey, &signCount, &ts, &be, &acc.DisplayName, &created)
+		).Scan(&accountID, &cred.PublicKey, &signCount, &ts, &be, &acc.DisplayName, &created, &disabled)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && accountID != string(userHandle) {
 			return nil, errUnknownCredential
 		}
@@ -261,6 +262,11 @@ func (s *Service) LoginFinish(ctx context.Context, ceremonyID string, credential
 	// passkeys always report 0 and pass.
 	if cred.Authenticator.CloneWarning {
 		return SignIn{}, s.loginFailed(ctx, reasonSignCount, ErrVerification)
+	}
+	// Checked only after the signature, so the entry names a real passkey.
+	// The client gets the same answer as for an unknown passkey.
+	if disabled {
+		return SignIn{}, s.loginFailed(ctx, reasonAccountDisabled, ErrVerification)
 	}
 
 	now := s.now()

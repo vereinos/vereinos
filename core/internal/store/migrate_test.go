@@ -566,3 +566,137 @@ func TestMigration0008Invitations(t *testing.T) {
 		t.Fatalf("accounts after erasing the member = %d (%v), want 2", n, err)
 	}
 }
+
+// Migration 0009 (issue #42) on a core that ran 0008 with accounts: all
+// accounts stay active, and the triggers keep roles and sessions away from
+// a locked account and roles from being left on one.
+func TestMigration0009AccountLock(t *testing.T) {
+	const (
+		admin  = "00000000-0000-4000-8000-000000000001" // holds admin
+		plain  = "00000000-0000-4000-8000-000000000002" // holds no role
+		locked = "00000000-0000-4000-8000-000000000003" // locked after the migration
+		now    = `'2026-10-22T09:30:00Z'`
+	)
+	base := func(t *testing.T) *sql.DB {
+		ctx := context.Background()
+		db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+		if err := migrate(ctx, db, migrationsBefore(t, "0009")); err != nil {
+			t.Fatal(err)
+		}
+		if v, _ := schemaVersion(ctx, db); v != 8 {
+			t.Fatalf("version = %d, want 8", v)
+		}
+		for _, q := range []string{
+			`INSERT INTO accounts (id, display_name, created_at) VALUES ('` + admin + `', 'A', ` + now + `), ('` + plain + `', 'B', ` + now + `), ('` + locked + `', 'C', ` + now + `)`,
+			`INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES ('` + admin + `', 'admin', ` + now + `)`,
+		} {
+			if _, err := db.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+			t.Fatalf("migrate from 0008 with accounts: %v", err)
+		}
+		var active int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM accounts WHERE disabled_at IS NULL AND disabled_reason IS NULL`).Scan(&active); err != nil || active != 3 {
+			t.Fatalf("active accounts after the migration = %d (%v), want 3", active, err)
+		}
+		if _, err := db.Exec(`UPDATE accounts SET disabled_at = ` + now + `, disabled_reason = 'admin' WHERE id = '` + locked + `'`); err != nil {
+			t.Fatalf("locking an account without roles: %v", err)
+		}
+		return db
+	}
+	session := func(id, account string) string {
+		return `INSERT INTO sessions (id, token_hash, account_id, created_at, last_seen_at, expires_at, verified_at)
+			VALUES ('` + id + `', randomblob(32), '` + account + `', ` + now + `, ` + now + `, ` + now + `, ` + now + `)`
+	}
+	const sessID = "00000000-0000-4000-8000-0000000000f1"
+
+	cases := []struct {
+		name    string
+		prep    string
+		stmt    string
+		wantErr string // empty: stmt must succeed
+	}{
+		{name: "assign to locked account", stmt: `INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES ('` + locked + `', 'admin', ` + now + `)`, wantErr: "locked account"},
+		{name: "replace onto locked account", stmt: `REPLACE INTO role_assignments (principal_id, role_id, created_at) VALUES ('` + locked + `', 'admin', ` + now + `)`, wantErr: "locked account"},
+		{name: "assign to active account", stmt: `INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES ('` + plain + `', 'admin', ` + now + `)`},
+		{name: "session for locked account", stmt: session(sessID, locked), wantErr: "cannot sign in"},
+		{name: "session moved to locked account", prep: session(sessID, plain), stmt: `UPDATE sessions SET account_id = '` + locked + `' WHERE id = '` + sessID + `'`, wantErr: "cannot sign in"},
+		{name: "session for active account", stmt: session(sessID, plain)},
+		{name: "lock account with roles", stmt: `UPDATE accounts SET disabled_at = ` + now + `, disabled_reason = 'admin' WHERE id = '` + admin + `'`, wantErr: "withdraw the roles"},
+		{name: "replace account with roles as locked", stmt: `REPLACE INTO accounts (id, display_name, created_at, disabled_at, disabled_reason) VALUES ('` + admin + `', 'A', ` + now + `, ` + now + `, 'admin')`, wantErr: "withdraw the roles"},
+		{name: "lock without reason", stmt: `UPDATE accounts SET disabled_at = ` + now + ` WHERE id = '` + plain + `'`, wantErr: "CHECK"},
+		{name: "reason without time", stmt: `UPDATE accounts SET disabled_reason = 'admin' WHERE id = '` + plain + `'`, wantErr: "CHECK"},
+		{name: "unknown reason", stmt: `UPDATE accounts SET disabled_at = ` + now + `, disabled_reason = 'other' WHERE id = '` + plain + `'`, wantErr: "CHECK"},
+		{name: "time not RFC 3339", stmt: `UPDATE accounts SET disabled_at = 'yesterday', disabled_reason = 'admin' WHERE id = '` + plain + `'`, wantErr: "CHECK"},
+		{name: "lock for member_left", stmt: `UPDATE accounts SET disabled_at = ` + now + `, disabled_reason = 'member_left' WHERE id = '` + plain + `'`},
+		{name: "unlock", stmt: `UPDATE accounts SET disabled_at = NULL, disabled_reason = NULL WHERE id = '` + locked + `'`},
+		{name: "last admin rule unchanged", stmt: `DELETE FROM role_assignments WHERE principal_id = '` + admin + `'`, wantErr: "last administrator"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db := base(t)
+			if tc.prep != "" {
+				if _, err := db.Exec(tc.prep); err != nil {
+					t.Fatalf("prep: %v", err)
+				}
+			}
+			_, err := db.Exec(tc.stmt)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+// Remembered roles of a locked account (0009) go with their role and with
+// their account.
+func TestMigration0009LockedRolesCascade(t *testing.T) {
+	const (
+		acc = "00000000-0000-4000-8000-000000000001"
+		now = `'2026-10-22T09:30:00Z'`
+	)
+	db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+	if err := migrate(context.Background(), db, embeddedMigrations()); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES ('kasse', 'Kasse', 0, ` + now + `, ` + now + `), ('vorstand', 'Vorstand', 0, ` + now + `, ` + now + `)`,
+		`INSERT INTO accounts (id, display_name, created_at, disabled_at, disabled_reason) VALUES ('` + acc + `', 'A', ` + now + `, ` + now + `, 'admin')`,
+		`INSERT INTO account_locked_roles (account_id, role_id) VALUES ('` + acc + `', 'kasse'), ('` + acc + `', 'vorstand')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func() int {
+		t.Helper()
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM account_locked_roles`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if _, err := db.Exec(`INSERT INTO account_locked_roles (account_id, role_id) VALUES ('` + acc + `', 'missing')`); err == nil {
+		t.Error("remembered an unknown role")
+	}
+	if _, err := db.Exec(`DELETE FROM roles WHERE id = 'kasse'`); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(); n != 1 {
+		t.Fatalf("remembered roles after deleting a role = %d, want 1", n)
+	}
+	if _, err := db.Exec(`DELETE FROM accounts WHERE id = '` + acc + `'`); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(); n != 0 {
+		t.Fatalf("remembered roles after deleting the account = %d, want 0", n)
+	}
+}

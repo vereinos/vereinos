@@ -871,3 +871,57 @@ func TestHasRightFailsClosed(t *testing.T) {
 		t.Fatalf("HasRight on closed store = %v, %v; want false and error", ok, err)
 	}
 }
+
+// A locked account (migration 0009) gets no role, neither from an admin
+// nor from the system; the service answers before the trigger, without an
+// audit entry.
+func TestAssignToDisabledAccount(t *testing.T) {
+	f := newFixture(t)
+	before := f.setup()
+	if _, err := f.st.DB().ExecContext(f.ctx,
+		`UPDATE accounts SET disabled_at = '2026-10-22T09:00:00Z', disabled_reason = 'admin' WHERE id = ?`, acct("p1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.AssignAs(f.ctx, root, acct("p1"), "lesen"); !isField(err, "principal", CodeAccountDisabled) {
+		t.Errorf("AssignAs = %v, want account_disabled", err)
+	}
+	if err := f.svc.Assign(f.ctx, acct("p1"), AdminRole); !isField(err, "principal", CodeAccountDisabled) {
+		t.Errorf("Assign = %v, want account_disabled", err)
+	}
+	// The rights check still comes first.
+	if err := f.svc.AssignAs(f.ctx, user(acct("leser")), acct("p1"), "lesen"); !errors.Is(err, access.ErrForbidden) {
+		t.Errorf("AssignAs without rights = %v, want ErrForbidden", err)
+	}
+	if n := len(f.entries()); n != before {
+		t.Errorf("audit entries = %d, want %d", n, before)
+	}
+	if rs, err := f.svc.RolesOf(f.ctx, acct("p1")); err != nil || len(rs) != 0 {
+		t.Errorf("RolesOf = %v, %v, want none", rs, err)
+	}
+}
+
+func TestMayAssign(t *testing.T) {
+	f := newFixture(t)
+	before := f.setup()
+	kw := user(acct("kw"))
+	for _, tc := range []struct {
+		by    audit.Actor
+		roles []string
+		want  error
+	}{
+		{root, []string{AdminRole, "kassenwart", "imker"}, nil},
+		{root, nil, nil},
+		{kw, []string{"lesen", "leer"}, nil},
+		{kw, []string{"lesen", "imker"}, access.ErrForbidden},
+		{kw, []string{AdminRole}, access.ErrForbidden},
+		{user(acct("leser")), []string{"leer"}, access.ErrForbidden},
+		{root, []string{"lesen", "missing"}, ErrNotFound},
+	} {
+		if err := f.svc.MayAssign(f.ctx, tc.by, tc.roles); !errors.Is(err, tc.want) {
+			t.Errorf("MayAssign(%s, %v) = %v, want %v", tc.by.ID, tc.roles, err, tc.want)
+		}
+	}
+	if n := len(f.entries()); n != before {
+		t.Errorf("audit entries = %d, want %d", n, before)
+	}
+}

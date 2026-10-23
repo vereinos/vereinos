@@ -56,7 +56,12 @@ type invEnv struct {
 
 func newInvEnv(t *testing.T) *invEnv {
 	t.Helper()
-	e := newEnv(t)
+	return newInvEnvWith(t)
+}
+
+func newInvEnvWith(t *testing.T, mods ...func(*Options)) *invEnv {
+	t.Helper()
+	e := newEnv(t, mods...)
 	c, id := e.setup()
 	authz := rightsAuthz{s: e.svc, rights: map[string][]access.Right{id: {access.AccountsRead, access.AccountsInvite}}}
 	api, err := NewAccountsHandler(e.svc, authz)
@@ -240,8 +245,8 @@ func TestInviteCreateAndAccept(t *testing.T) {
 	accounts := e.accounts("GET", "", nil, e.admin)
 	wantStatus(t, accounts, http.StatusOK, "")
 	wantAccounts := []any{
-		map[string]any{"id": e.id, "display_name": "Erika", "created_at": created, "member_id": nil},
-		map[string]any{"id": newID, "display_name": "Kassenwart", "created_at": formatTime(e.clock.now()), "member_id": memberA},
+		map[string]any{"id": e.id, "display_name": "Erika", "created_at": created, "member_id": nil, "status": "active", "disabled_at": nil, "disabled_reason": nil, "locked_roles": []any{}},
+		map[string]any{"id": newID, "display_name": "Kassenwart", "created_at": formatTime(e.clock.now()), "member_id": memberA, "status": "active", "disabled_at": nil, "disabled_reason": nil, "locked_roles": []any{}},
 	}
 	if fmt.Sprint(accounts.body["accounts"]) != fmt.Sprint(wantAccounts) {
 		t.Fatalf("accounts = %v, want %v", accounts.body["accounts"], wantAccounts)

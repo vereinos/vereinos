@@ -37,7 +37,7 @@ type AccountInfo struct {
 // ListAccounts returns all accounts with their factors, oldest first.
 func ListAccounts(ctx context.Context, st *store.Store) ([]AccountInfo, error) {
 	rows, err := st.DB().QueryContext(ctx,
-		`SELECT a.id, a.display_name, a.created_at, a.member_id,
+		`SELECT a.id, a.display_name, a.created_at, a.member_id, a.disabled_at, a.disabled_reason,
 		        (SELECT COUNT(*) FROM passkeys p WHERE p.account_id = a.id),
 		        EXISTS (SELECT 1 FROM totp t WHERE t.account_id = a.id)
 		 FROM accounts a ORDER BY a.created_at, a.id`)
@@ -49,13 +49,19 @@ func ListAccounts(ctx context.Context, st *store.Store) ([]AccountInfo, error) {
 	for rows.Next() {
 		var a AccountInfo
 		var created string
-		var member sql.NullString
-		if err := rows.Scan(&a.ID, &a.DisplayName, &created, &member, &a.Passkeys, &a.TOTP); err != nil {
+		var member, disabledAt, reason sql.NullString
+		if err := rows.Scan(&a.ID, &a.DisplayName, &created, &member, &disabledAt, &reason, &a.Passkeys, &a.TOTP); err != nil {
 			return nil, fmt.Errorf("auth: list accounts: %w", err)
 		}
 		a.MemberID = member.String
+		a.DisabledReason = reason.String
 		if a.CreatedAt, err = time.Parse(time.RFC3339, created); err != nil {
 			return nil, fmt.Errorf("auth: list accounts: created_at: %w", err)
+		}
+		if disabledAt.Valid {
+			if a.DisabledAt, err = time.Parse(time.RFC3339, disabledAt.String); err != nil {
+				return nil, fmt.Errorf("auth: list accounts: disabled_at: %w", err)
+			}
 		}
 		out = append(out, a)
 	}
@@ -66,7 +72,8 @@ func ListAccounts(ctx context.Context, st *store.Store) ([]AccountInfo, error) {
 }
 
 // IssueRecovery creates a recovery token for an account, valid for
-// RecoveryTTL, and returns the link to redeem it under publicURL. A new
+// RecoveryTTL, and returns the link to redeem it under publicURL. A locked
+// account gets no link (ErrAccountDisabled): unlock it first. A new
 // token replaces an open one of the same account. Only the hash is
 // stored; the link must go to the operator only (never to a log). The
 // audit log records auth.recover_issued with the actor system/cli.
@@ -80,12 +87,15 @@ func IssueRecovery(ctx context.Context, st *store.Store, log *audit.Log, publicU
 	hash := sha256.Sum256(raw[:])
 	now = now.UTC().Truncate(time.Second)
 	err = st.Tx(ctx, func(tx *sql.Tx) error {
-		var n int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM accounts WHERE id = ?`, accountID).Scan(&n); err != nil {
-			return err
-		}
-		if n == 0 {
+		var disabled bool
+		err := tx.QueryRowContext(ctx, `SELECT disabled_at IS NOT NULL FROM accounts WHERE id = ?`, accountID).Scan(&disabled)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
 			return ErrNotFound
+		case err != nil:
+			return err
+		case disabled:
+			return ErrAccountDisabled
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM recovery_tokens WHERE account_id = ?`, accountID); err != nil {
 			return err
@@ -94,15 +104,17 @@ func IssueRecovery(ctx context.Context, st *store.Store, log *audit.Log, publicU
 			hash[:], accountID, formatTime(now), formatTime(now.Add(RecoveryTTL))); err != nil {
 			return err
 		}
-		_, err := log.AppendTx(ctx, tx, audit.Entry{
+		_, err = log.AppendTx(ctx, tx, audit.Entry{
 			Actor:  audit.Actor{Type: audit.ActorSystem, ID: cliActorID},
 			Action: actionRecoverIssued,
 			Target: audit.Target{Type: targetType, ID: accountID},
 		})
 		return err
 	})
-	if errors.Is(err, ErrNotFound) {
-		return "", ErrNotFound
+	for _, e := range []error{ErrNotFound, ErrAccountDisabled} {
+		if errors.Is(err, e) {
+			return "", e
+		}
 	}
 	if err != nil {
 		return "", fmt.Errorf("auth: issue recovery: %w", err)
@@ -117,7 +129,8 @@ func (s *Service) recoveryAccount(ctx context.Context, token string) (string, [3
 		return "", hash, ErrInvalidToken
 	}
 	var accountID string
-	err := s.db.QueryRowContext(ctx, `SELECT account_id FROM recovery_tokens WHERE token_hash = ? AND expires_at > ?`,
+	err := s.db.QueryRowContext(ctx, `SELECT account_id FROM recovery_tokens WHERE token_hash = ? AND expires_at > ?
+		 AND account_id IN (SELECT id FROM accounts WHERE disabled_at IS NULL)`,
 		hash[:], formatTime(s.now())).Scan(&accountID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", hash, ErrInvalidToken
@@ -164,6 +177,9 @@ func (s *Service) RecoverFinish(ctx context.Context, ceremonyID string, credenti
 	}
 	if err != nil {
 		return SignIn{}, err
+	}
+	if acc.Disabled() {
+		return SignIn{}, ErrInvalidToken
 	}
 	cred, err := s.createCredential(acc, c, credential)
 	if err != nil {

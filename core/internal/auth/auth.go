@@ -173,6 +173,10 @@ type Options struct {
 	// RecoveredHook runs after an account got a new passkey through a
 	// recovery link, e.g. to make it an admin when no account is one.
 	RecoveredHook func(ctx context.Context, accountID string) error
+	// Roles withdraws the roles of an account before it is locked or
+	// deleted and gives remembered roles back on unlock. Without it, Lock,
+	// Unlock, DeleteAccount and LockLeftMembers fail.
+	Roles RoleManager
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
 	// Logger receives the setup code line; nil means slog.Default().
@@ -187,6 +191,14 @@ type Account struct {
 	// MemberID is the member the account belongs to, "" for none (the
 	// first account and accounts from before invitations).
 	MemberID string
+	// DisabledAt is when the account was locked, zero while it is active.
+	DisabledAt time.Time
+	// DisabledReason is why it is locked (DisabledAdmin or
+	// DisabledMemberLeft), "" while it is active.
+	DisabledReason string
+	// LockedRoles are the roles remembered when the administration locked
+	// the account, sorted; filled only by Accounts, Lock and Unlock.
+	LockedRoles []string
 }
 
 // Session is a server-side session.
@@ -213,6 +225,7 @@ type Service struct {
 	host       string
 	hook       func(ctx context.Context, accountID string) error
 	recovered  func(ctx context.Context, accountID string) error
+	roles      RoleManager
 	now        func() time.Time
 	ceremonies *ceremonies
 	totpAEAD   cipher.AEAD
@@ -272,6 +285,7 @@ func New(st *store.Store, log *audit.Log, opts Options) (*Service, error) {
 		host:       u.Hostname(),
 		hook:       opts.FirstAccountHook,
 		recovered:  opts.RecoveredHook,
+		roles:      opts.Roles,
 		now:        now,
 		ceremonies: newCeremonies(),
 		totpAEAD:   aead,
@@ -334,7 +348,10 @@ func (s *Service) session(r *http.Request) (Session, error) {
 		return Session{}, access.ErrUnauthenticated
 	}
 	ctx := r.Context()
-	sess, err := scanSession(s.db.QueryRowContext(ctx, selectSession+` WHERE token_hash = ?`, hash[:]))
+	// Locking deletes the sessions as well; the condition holds even if a
+	// session was left behind.
+	sess, err := scanSession(s.db.QueryRowContext(ctx, selectSession+` WHERE token_hash = ?
+		AND account_id IN (SELECT id FROM accounts WHERE disabled_at IS NULL)`, hash[:]))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, access.ErrUnauthenticated
 	}
@@ -392,29 +409,42 @@ func (s *Service) Account(ctx context.Context, id string) (Account, error) {
 	return a, nil
 }
 
-const selectAccount = `SELECT id, display_name, created_at, member_id FROM accounts`
+const selectAccount = `SELECT id, display_name, created_at, member_id, disabled_at, disabled_reason FROM accounts`
 
 func scanAccount(sc scanner) (Account, error) {
 	var a Account
 	var created string
-	var member sql.NullString
-	if err := sc.Scan(&a.ID, &a.DisplayName, &created, &member); err != nil {
+	var member, disabledAt, reason sql.NullString
+	if err := sc.Scan(&a.ID, &a.DisplayName, &created, &member, &disabledAt, &reason); err != nil {
 		return Account{}, err
 	}
 	a.MemberID = member.String
+	a.DisabledReason = reason.String
 	var err error
 	if a.CreatedAt, err = time.Parse(time.RFC3339, created); err != nil {
 		return Account{}, fmt.Errorf("account %s: created_at: %w", a.ID, err)
 	}
+	if disabledAt.Valid {
+		if a.DisabledAt, err = time.Parse(time.RFC3339, disabledAt.String); err != nil {
+			return Account{}, fmt.Errorf("account %s: disabled_at: %w", a.ID, err)
+		}
+	}
 	return a, nil
 }
 
+// Disabled reports whether the account is locked.
+func (a Account) Disabled() bool { return a.DisabledReason != "" }
+
 // PurgeExpired deletes sessions past their idle or absolute timeout,
-// expired recovery tokens and expired invitations and returns how many
-// rows in all.
+// expired recovery tokens and expired invitations, and the accounts that
+// were locked because their member left once the member is erased
+// (account.delete with reason member_erased, actor system/accounts). It
+// returns how many rows in all. vos-core runs it after the members purge,
+// so an account goes in the same run as its member.
 func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 	now := s.now()
 	var sessions, tokens, invites int64
+	var accounts int
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ? OR last_seen_at <= ?`,
 			formatTime(now), formatTime(now.Add(-IdleTimeout)))
@@ -435,15 +465,56 @@ func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 		if err != nil {
 			return err
 		}
-		invites, err = res.RowsAffected()
+		if invites, err = res.RowsAffected(); err != nil {
+			return err
+		}
+		accounts, err = s.deleteErased(ctx, tx)
 		return err
 	})
 	if err != nil {
 		return 0, fmt.Errorf("auth: purge sessions: %w", err)
 	}
 	slog.InfoContext(ctx, "auth: expired sessions, recovery tokens and invitations purged",
-		"sessions", sessions, "recovery_tokens", tokens, "invitations", invites)
-	return int(sessions + tokens + invites), nil
+		"sessions", sessions, "recovery_tokens", tokens, "invitations", invites, "accounts", accounts)
+	n := int(sessions+tokens+invites) + accounts
+	if accounts > 0 {
+		if err := s.checkpoint(ctx); err != nil {
+			return n, fmt.Errorf("auth: purge: %w", err)
+		}
+	}
+	return n, nil
+}
+
+// deleteErased deletes the accounts locked because their member left whose
+// member is gone (member_id set to NULL by the erasure). They have had no
+// roles since they were locked (trigger accounts_no_lock_with_roles).
+func (s *Service) deleteErased(ctx context.Context, tx *sql.Tx) (int, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM accounts WHERE disabled_reason = ? AND member_id IS NULL ORDER BY id`, DisabledMemberLeft)
+	if err != nil {
+		return 0, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	for _, id := range ids {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, id); err != nil {
+			return 0, err
+		}
+		if _, err := s.log.AppendTx(ctx, tx, accountEntry(systemAccounts, actionAccountDelete, id, map[string]string{"reason": reasonMemberErased})); err != nil {
+			return 0, err
+		}
+	}
+	return len(ids), nil
 }
 
 // ListSessions returns the valid sessions of an account, newest first.

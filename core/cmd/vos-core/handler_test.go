@@ -199,8 +199,9 @@ func TestPurgeLoop(t *testing.T) {
 	})
 }
 
-// The daily purge erases expired members, sessions, recovery tokens and
-// invitations and purges the audit log.
+// The daily purge locks the accounts of members who left, erases expired
+// members, sessions, recovery tokens and invitations, deletes the account
+// of an erased member in the same run and purges the audit log.
 func TestPurgeJobs(t *testing.T) {
 	ctx := context.Background()
 	st := storetest.New(t)
@@ -212,7 +213,15 @@ func TestPurgeJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := auth.New(st, log, auth.Options{PublicURL: config.Defaults().PublicURL, Key: testKey, Logger: slog.New(slog.DiscardHandler)})
+	cat, err := roles.NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rolesSvc, err := roles.New(st, log, cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := auth.New(st, log, auth.Options{PublicURL: config.Defaults().PublicURL, Key: testKey, Logger: slog.New(slog.DiscardHandler), Roles: accountRoles{rolesSvc}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +229,7 @@ func TestPurgeJobs(t *testing.T) {
 	for _, q := range []string{
 		`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at)
 		 VALUES ('00000000-0000-4000-8000-000000000001', 'E', 'M', '2000-01-01', '2001-01-01', '2000-01-01T00:00:00Z', '2000-01-01T00:00:00Z')`,
-		`INSERT INTO accounts (id, display_name, created_at) VALUES ('00000000-0000-4000-8000-000000000002', 'A', '2026-01-01T00:00:00Z')`,
+		`INSERT INTO accounts (id, display_name, created_at, member_id) VALUES ('00000000-0000-4000-8000-000000000002', 'A', '2026-01-01T00:00:00Z', '00000000-0000-4000-8000-000000000001')`,
 		`INSERT INTO sessions (id, token_hash, account_id, created_at, last_seen_at, expires_at)
 		 VALUES ('00000000-0000-4000-8000-000000000003', zeroblob(32), '00000000-0000-4000-8000-000000000002',
 		         '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T12:00:00Z')`,
@@ -245,10 +254,10 @@ func TestPurgeJobs(t *testing.T) {
 			t.Fatalf("%s: %v", j.name, err)
 		}
 	}
-	if want := "members|sessions, recovery tokens and invitations|audit log"; strings.Join(names, "|") != want {
+	if want := "accounts of members who left|members|sessions, recovery tokens, invitations and accounts of erased members|audit log"; strings.Join(names, "|") != want {
 		t.Fatalf("jobs = %v, want %s", names, want)
 	}
-	for table, want := range map[string]int{"members": 1, "sessions": 0, "recovery_tokens": 0, "invitations": 0} {
+	for table, want := range map[string]int{"members": 1, "sessions": 0, "recovery_tokens": 0, "invitations": 0, "accounts": 0} {
 		var n int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil || n != want {
 			t.Errorf("%s: %d rows left (%v), want %d", table, n, err, want)
@@ -269,6 +278,13 @@ func TestPurgeJobs(t *testing.T) {
 	}
 	if got := recs[0].Entry; fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("member.erase entry = %+v, want %+v", got, want)
+	}
+	for action, reason := range map[string]string{"account.lock": "member_left", "account.delete": "member_erased"} {
+		recs, err := log.List(ctx, audit.Filter{Action: action})
+		if err != nil || len(recs) != 1 || recs[0].Details["reason"] != reason || recs[0].Actor.ID != "accounts" ||
+			recs[0].Target.ID != "00000000-0000-4000-8000-000000000002" {
+			t.Fatalf("%s entries = %+v (%v), want one with reason %s", action, recs, err, reason)
+		}
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 )
@@ -23,9 +24,9 @@ type principalKey struct{}
 
 // NewAccountsHandler serves the account administration under
 // AccountsPrefix: list accounts and open invitations, create and revoke
-// invitations. Every request is authorized first, before the path is
-// parsed or the body is read: GET and HEAD need access.AccountsRead, all
-// other methods access.AccountsInvite.
+// invitations, lock, unlock and delete accounts. Every request is
+// authorized first, before the path is parsed or the body is read (see
+// rightFor).
 func NewAccountsHandler(s *Service, authz access.Authorizer) (http.Handler, error) {
 	if s == nil {
 		return nil, errors.New("auth: accounts handler needs a service")
@@ -38,6 +39,9 @@ func NewAccountsHandler(s *Service, authz access.Authorizer) (http.Handler, erro
 	h.mux.HandleFunc("GET "+AccountsPrefix+"/invites", h.invites)
 	h.mux.HandleFunc("POST "+AccountsPrefix+"/invites", h.createInvite)
 	h.mux.HandleFunc("DELETE "+AccountsPrefix+"/invites/{id}", h.revokeInvite)
+	h.mux.HandleFunc("POST "+AccountsPrefix+"/{id}/lock", h.lock)
+	h.mux.HandleFunc("POST "+AccountsPrefix+"/{id}/unlock", h.unlock)
+	h.mux.HandleFunc("DELETE "+AccountsPrefix+"/{id}", h.deleteAccount)
 	h.mux.HandleFunc(AccountsPrefix+"/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", nil)
 	})
@@ -46,11 +50,7 @@ func NewAccountsHandler(s *Service, authz access.Authorizer) (http.Handler, erro
 
 func (h *accountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	right := access.AccountsInvite
-	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		right = access.AccountsRead
-	}
-	p, err := h.authz.Authorize(r, right)
+	p, err := h.authz.Authorize(r, rightFor(r))
 	switch {
 	case err == nil:
 		h.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
@@ -64,11 +64,50 @@ func (h *accountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// rightFor is the right a request needs, from method and path alone: GET
+// and HEAD access.AccountsRead, invitations (POST …/invites, DELETE
+// …/invites/{id}) access.AccountsInvite, everything else (lock, unlock,
+// delete an account) access.AccountsManage.
+func rightFor(r *http.Request) access.Right {
+	switch {
+	case r.Method == http.MethodGet || r.Method == http.MethodHead:
+		return access.AccountsRead
+	case r.URL.Path == AccountsPrefix+"/invites" || strings.HasPrefix(r.URL.Path, AccountsPrefix+"/invites/"):
+		return access.AccountsInvite
+	}
+	return access.AccountsManage
+}
+
+// Account status in the API.
+const (
+	statusActive   = "active"
+	statusDisabled = "disabled"
+)
+
 type adminAccountJSON struct {
-	ID          string  `json:"id"`
-	DisplayName string  `json:"display_name"`
-	CreatedAt   string  `json:"created_at"`
-	MemberID    *string `json:"member_id"`
+	ID             string   `json:"id"`
+	DisplayName    string   `json:"display_name"`
+	CreatedAt      string   `json:"created_at"`
+	MemberID       *string  `json:"member_id"`
+	Status         string   `json:"status"`
+	DisabledAt     *string  `json:"disabled_at"`
+	DisabledReason *string  `json:"disabled_reason"`
+	LockedRoles    []string `json:"locked_roles"`
+}
+
+func toAdminAccountJSON(a Account) adminAccountJSON {
+	j := adminAccountJSON{ID: a.ID, DisplayName: a.DisplayName, CreatedAt: formatTime(a.CreatedAt), Status: statusActive, LockedRoles: a.LockedRoles}
+	if j.LockedRoles == nil {
+		j.LockedRoles = []string{}
+	}
+	if a.MemberID != "" {
+		j.MemberID = &a.MemberID
+	}
+	if a.Disabled() {
+		at, reason := formatTime(a.DisabledAt), a.DisabledReason
+		j.Status, j.DisabledAt, j.DisabledReason = statusDisabled, &at, &reason
+	}
+	return j
 }
 
 func (h *accountsHandler) list(w http.ResponseWriter, r *http.Request) {
@@ -81,13 +120,100 @@ func (h *accountsHandler) list(w http.ResponseWriter, r *http.Request) {
 		Accounts []adminAccountJSON `json:"accounts"`
 	}{Accounts: make([]adminAccountJSON, 0, len(list))}
 	for _, a := range list {
-		j := adminAccountJSON{ID: a.ID, DisplayName: a.DisplayName, CreatedAt: formatTime(a.CreatedAt)}
-		if a.MemberID != "" {
-			j.MemberID = &a.MemberID
-		}
-		out.Accounts = append(out.Accounts, j)
+		out.Accounts = append(out.Accounts, toAdminAccountJSON(a))
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *accountsHandler) lock(w http.ResponseWriter, r *http.Request) {
+	sess, ok := h.session(w, r)
+	if !ok {
+		return
+	}
+	acc, err := h.s.Lock(r.Context(), sess, r.PathValue("id"))
+	if err != nil {
+		h.failAccount(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toAdminAccountJSON(acc))
+}
+
+func (h *accountsHandler) unlock(w http.ResponseWriter, r *http.Request) {
+	// The body is optional; if there is one, it is JSON.
+	if ct := r.Header.Get("Content-Type"); ct != "" {
+		if mt, _, err := mime.ParseMediaType(ct); err != nil || mt != "application/json" {
+			writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", nil)
+			return
+		}
+	}
+	var in struct {
+		RestoreRoles []string `json:"restore_roles"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	sess, ok := h.session(w, r)
+	if !ok {
+		return
+	}
+	acc, err := h.s.Unlock(r.Context(), sess, r.PathValue("id"), in.RestoreRoles)
+	if err != nil {
+		h.failAccount(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toAdminAccountJSON(acc))
+}
+
+func (h *accountsHandler) deleteAccount(w http.ResponseWriter, r *http.Request) {
+	sess, ok := h.session(w, r)
+	if !ok {
+		return
+	}
+	if err := h.s.DeleteAccount(r.Context(), sess, r.PathValue("id")); err != nil {
+		h.failAccount(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// session reads the session of r again for the time of its last
+// confirmation; the authorizer found it a moment ago. On failure it has
+// written the response.
+func (h *accountsHandler) session(w http.ResponseWriter, r *http.Request) (Session, bool) {
+	sess, err := h.s.session(r)
+	if err != nil {
+		if errors.Is(err, access.ErrUnauthenticated) {
+			writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
+			return Session{}, false
+		}
+		h.internal(w, r, err)
+		return Session{}, false
+	}
+	return sess, true
+}
+
+// failAccount answers an error of Lock, Unlock or DeleteAccount.
+var verr *ValidationError
+
+func (h *accountsHandler) failAccount(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.As(err, &verr):
+		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)
+	case errors.Is(err, ErrReauthRequired):
+		writeError(w, http.StatusForbidden, "reauth_required", nil)
+	case errors.Is(err, ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", nil)
+	case errors.Is(err, ErrSelf):
+		writeError(w, http.StatusConflict, "self", nil)
+	case errors.Is(err, access.ErrForbidden):
+		writeError(w, http.StatusForbidden, "forbidden", nil)
+	case errors.Is(err, ErrLastAdmin):
+		writeError(w, http.StatusConflict, "last_admin", nil)
+	case errors.Is(err, ErrMemberLeft):
+		writeError(w, http.StatusConflict, "member_left", nil)
+	default:
+		h.internal(w, r, err)
+	}
 }
 
 type inviteJSON struct {
@@ -127,15 +253,8 @@ func (h *accountsHandler) createInvite(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	// The authorizer found this session a moment ago; it is read again for
-	// the time of its last confirmation.
-	sess, err := h.s.session(r)
-	if err != nil {
-		if errors.Is(err, access.ErrUnauthenticated) {
-			writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
-			return
-		}
-		h.internal(w, r, err)
+	sess, ok := h.session(w, r)
+	if !ok {
 		return
 	}
 	issued, err := h.s.CreateInvite(r.Context(), sess, in.MemberID)

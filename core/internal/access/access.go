@@ -23,11 +23,15 @@ const (
 	// AccountsInvite creates and revokes invitations, so it decides which
 	// member an account belongs to. It grants no role.
 	AccountsInvite Right = "core.accounts.invite"
+	// AccountsManage locks, unlocks and deletes accounts. It takes the
+	// account's roles away, so the escalation rules of
+	// roles.Service.RemovePrincipal apply as well.
+	AccountsManage Right = "core.accounts.manage"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage}
 }
 
 // Principal is who made the request. The audit log will need it for "who".
