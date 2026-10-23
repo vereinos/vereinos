@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { wrapButtonClass } from '@/components/wrap-button';
 import { NOTICE_KEY } from '@/lib/second-factor-notice';
 import { renderMembersApp } from '@/test/members';
 import { calls, click, flush, jsonResponse, renderApp, SIGNED_IN, SIGNED_OUT, stubApi } from '@/test/render';
@@ -40,6 +41,11 @@ describe('enforced second factor', () => {
     expect(button(container, 'Später')).toBeUndefined();
     expect(button(container, 'Jetzt nicht')).toBeUndefined();
     expect(container.querySelectorAll('button')).toHaveLength(3);
+    // Long translations wrap inside the buttons at 360 px.
+    for (const b of container.querySelectorAll('button')) expect(b.className).toContain(wrapButtonClass);
+    // The terms are explained, and why the passkey comes first.
+    expect(container.textContent).toContain('Ein zweiter Faktor ist ein zusätzlicher Schutz');
+    expect(container.textContent).toContain('Wir empfehlen den Passkey');
     // The members page did not load behind it.
     expect(calls(mock).some((c) => c.includes('/api/v1/members'))).toBe(false);
   });

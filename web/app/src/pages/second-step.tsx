@@ -3,17 +3,24 @@ import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { KeyRound, RotateCcw } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { SIGN_IN_PATH } from '@/components/auth-gate';
 import { AuthLayout } from '@/components/auth-layout';
 import { Checking } from '@/components/checking';
 import { TextField } from '@/components/text-field';
-import { errorKind, type AuthErrorKind } from '@/lib/auth';
+import { wrapButtonClass } from '@/components/wrap-button';
+import { ApiError, errorKind, type AuthErrorKind } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { secondBegin, secondFinishCode, secondFinishPasskey, type SecondStep as Step } from '@/lib/external';
 import { useFragmentToken } from '@/lib/fragment-token';
 
 type Load = { state: 'loading' } | { state: 'ready'; step: Step } | { state: 'ended'; kind: AuthErrorKind };
 
-/** Errors after which the ceremony is gone and only a new sign-in helps. */
+/**
+ * Errors after which the ceremony is gone and only a new sign-in helps. The
+ * core uses the ceremony up on a failed answer (login_failed); a passkey
+ * prompt the person cancelled or the browser rejected (cancelled) never
+ * reached the core, so that one can simply be tried again.
+ */
 const ENDING: readonly AuthErrorKind[] = ['expired', 'loginFailed', 'invalidInput', 'notFound'];
 
 /**
@@ -53,7 +60,16 @@ export function SecondStep() {
 
   useEffect(() => () => prompt.current?.abort(), []);
 
-  async function finish(way: 'passkey' | 'code', run: (signal: AbortSignal) => Promise<void>) {
+  /** The lock of the codes, with its length from Retry-After when the core sent it. */
+  function lockedText(err: unknown, passkey: boolean): string {
+    const seconds = err instanceof ApiError ? err.retryAfter : undefined;
+    const wait = seconds
+      ? t('auth.second.codeLockedFor', { count: Math.ceil(seconds / 60) })
+      : t('auth.second.codeLocked');
+    return passkey ? `${wait} ${t('auth.second.orPasskey')}` : wait;
+  }
+
+  async function finish(step: Step, way: 'passkey' | 'code', run: (signal: AbortSignal) => Promise<void>) {
     if (inFlight.current) return;
     inFlight.current = true;
     const controller = new AbortController();
@@ -68,7 +84,9 @@ export function SecondStep() {
       const kind = errorKind(err);
       if (ENDING.includes(kind)) {
         setLoad({ state: 'ended', kind });
-      } else if (kind === 'codeInvalid' || kind === 'codeUsed' || kind === 'codeLocked') {
+      } else if (kind === 'codeLocked') {
+        setCodeError(lockedText(err, Boolean(step.options)));
+      } else if (kind === 'codeInvalid' || kind === 'codeUsed') {
         setCodeError(t(`auth.second.${kind}`));
       } else {
         setMessage(t(`auth.error.${kind}`));
@@ -87,7 +105,7 @@ export function SecondStep() {
       setCodeError(t('auth.second.codeRequired'));
       return;
     }
-    void finish('code', () => secondFinishCode(step.ceremony, code.trim()));
+    void finish(step, 'code', () => secondFinishCode(step.ceremony, code.trim()));
   }
 
   let content;
@@ -103,7 +121,7 @@ export function SecondStep() {
         <p role="alert" className="text-body-large">
           {load.kind === 'expired' ? t('auth.second.expired') : t(`auth.error.${load.kind}`)}
         </p>
-        <Button onClick={() => navigate('/anmelden', { replace: true })}>
+        <Button className={wrapButtonClass} onClick={() => navigate(SIGN_IN_PATH, { replace: true })}>
           <RotateCcw aria-hidden="true" />
           {t('auth.second.again')}
         </Button>
@@ -123,9 +141,9 @@ export function SecondStep() {
         </div>
         {passkeyOptions && (
           <Button
-            className="self-start"
+            className={`self-start ${wrapButtonClass}`}
             aria-disabled={busy !== null || undefined}
-            onClick={() => void finish('passkey', (signal) => secondFinishPasskey(step.ceremony, passkeyOptions, signal))}
+            onClick={() => void finish(step, 'passkey', (signal) => secondFinishPasskey(step.ceremony, passkeyOptions, signal))}
           >
             {busy === 'passkey' ? (
               <Checking />
@@ -160,14 +178,18 @@ export function SecondStep() {
             <Button
               type="submit"
               variant={passkeyOptions ? 'outline' : 'default'}
-              className="self-start"
+              className={`self-start ${wrapButtonClass}`}
               aria-disabled={busy !== null || undefined}
             >
               {busy === 'code' ? <Checking /> : t('auth.second.confirmCode')}
             </Button>
           </form>
         )}
-        <Button variant="ghost" className="self-start" onClick={() => navigate('/anmelden', { replace: true })}>
+        <Button
+          variant="ghost"
+          className={`self-start ${wrapButtonClass}`}
+          onClick={() => navigate(SIGN_IN_PATH, { replace: true })}
+        >
           {t('auth.cancel')}
         </Button>
       </>

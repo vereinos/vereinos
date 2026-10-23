@@ -281,7 +281,10 @@
       "confirmCode": "Mit Code bestätigen",
       "codeInvalid": "Der Code stimmt nicht. Prüfe, ob die Uhrzeit auf deinem Handy stimmt, und gib den aktuellen Code ein.",
       "codeUsed": "Dieser Code wurde schon verwendet. Bitte warte auf den nächsten Code.",
-      "codeLocked": "Gerade gab es zu viele Versuche mit Codes. Bitte warte 15 Minuten oder bestätige mit deinem Passkey.",
+      "codeLocked": "Gerade gab es zu viele Versuche mit Codes. Bitte warte eine Weile und melde dich dann erneut an.",
+      "codeLockedFor_one": "Gerade gab es zu viele Versuche mit Codes. Bitte warte {{count}} Minute und melde dich dann erneut an.",
+      "codeLockedFor_other": "Gerade gab es zu viele Versuche mit Codes. Bitte warte {{count}} Minuten und melde dich dann erneut an.",
+      "orPasskey": "Oder bestätige jetzt mit deinem Passkey.",
       "expired": "Die Anmeldung ist abgelaufen; für die Bestätigung hast du 5 Minuten. Bitte melde dich erneut an.",
       "again": "Erneut anmelden"
     },
@@ -293,9 +296,11 @@
       "loginsLeft_other": "Noch {{count}} Anmeldungen ohne zweiten Faktor",
       "lastLogin": "Das war deine letzte Anmeldung ohne zweiten Faktor.",
       "securityPlace": "Einstellungen → Sicherheit",
+      "explain": "Ein zweiter Faktor ist ein zusätzlicher Schutz neben der Anmeldung beim Anbieter: ein Passkey auf deinem Gerät oder eine Authenticator-App, also eine App auf dem Handy, die wechselnde Codes zum Abtippen anzeigt.",
+      "recommended": "Wir empfehlen den Passkey: Du bestätigst dann einfach mit Fingerabdruck, Gesicht oder der Displaysperre deines Geräts.",
       "notice": {
         "title": "Schütze dein Konto",
-        "why": "Du meldest dich bisher nur über einen Anbieter wie Google oder Microsoft an. Ein Passkey oder eine Authenticator-App schützt dein Konto zusätzlich. Sind die Anmeldungen ohne ihn aufgebraucht, kannst du VereinOS erst wieder nutzen, wenn du einen eingerichtet hast.",
+        "why": "Du meldest dich bisher nur über einen Anbieter wie Google oder Microsoft an. Sind die Anmeldungen ohne zweiten Faktor aufgebraucht, kannst du VereinOS erst wieder nutzen, wenn du einen eingerichtet hast.",
         "choices": "„Später“ und „Jetzt nicht“ gelten nur bis zur nächsten Anmeldung, dann fragen wir wieder. Einrichten kannst du beides jederzeit unter {{place}}.",
         "later": "Später",
         "notNow": "Jetzt nicht"

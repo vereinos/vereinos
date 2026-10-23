@@ -42,10 +42,19 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     readonly fields: Record<string, string> = {},
+    /** Seconds from the Retry-After header, when the core sent one. */
+    readonly retryAfter?: number,
   ) {
     super(`auth api: ${status} ${code}`);
     this.name = 'ApiError';
   }
+}
+
+/** Retry-After in seconds; only the delay form, not an HTTP date. */
+export function parseRetryAfter(value: string | null | undefined): number | undefined {
+  if (!value || !/^\d+$/.test(value.trim())) return undefined;
+  const seconds = Number(value.trim());
+  return seconds > 0 ? seconds : undefined;
 }
 
 /** One request to the sign-in API under /api/v1/auth. */
@@ -78,6 +87,7 @@ export async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path:
       res.status,
       typeof err.error === 'string' ? err.error : 'http',
       typeof err.fields === 'object' && err.fields !== null ? (err.fields as Record<string, string>) : {},
+      parseRetryAfter(res.headers?.get('Retry-After')),
     );
   }
   if (data === null) throw new ApiError(res.status, 'invalid_response');

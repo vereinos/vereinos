@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { LogIn } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { listProviders, type Provider } from '@/lib/external';
+import { wrapButtonClass } from './wrap-button';
 
 /**
  * The enabled external providers. Loading errors count as none: the
@@ -47,7 +48,7 @@ export function ExternalButtons({
           <Button
             type="button"
             variant="outline"
-            className="max-w-full py-2 text-center whitespace-normal"
+            className={wrapButtonClass}
             aria-disabled={busy || undefined}
             onClick={() => onPick(p)}
           >

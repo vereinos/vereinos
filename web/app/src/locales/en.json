@@ -281,7 +281,10 @@
       "confirmCode": "Confirm with code",
       "codeInvalid": "The code is not correct. Check that the time on your phone is right and enter the current code.",
       "codeUsed": "This code has already been used. Please wait for the next code.",
-      "codeLocked": "There were too many attempts with codes just now. Please wait 15 minutes or confirm with your passkey.",
+      "codeLocked": "There were too many attempts with codes just now. Please wait a while, then sign in again.",
+      "codeLockedFor_one": "There were too many attempts with codes just now. Please wait {{count}} minute, then sign in again.",
+      "codeLockedFor_other": "There were too many attempts with codes just now. Please wait {{count}} minutes, then sign in again.",
+      "orPasskey": "Or confirm with your passkey now.",
       "expired": "The sign-in has expired; you have 5 minutes to confirm. Please sign in again.",
       "again": "Sign in again"
     },
@@ -293,9 +296,11 @@
       "loginsLeft_other": "{{count}} more sign-ins without a second factor",
       "lastLogin": "That was your last sign-in without a second factor.",
       "securityPlace": "Settings → Security",
+      "explain": "A second factor is extra protection on top of signing in with the provider: a passkey on your device or an authenticator app, that is an app on your phone that shows changing codes to type in.",
+      "recommended": "We recommend the passkey: you then simply confirm with your fingerprint, face or the screen lock of your device.",
       "notice": {
         "title": "Protect your account",
-        "why": "So far you only sign in with a provider such as Google or Microsoft. A passkey or an authenticator app protects your account in addition. Once the sign-ins without one are used up, you can only use VereinOS again after setting one up.",
+        "why": "So far you only sign in with a provider such as Google or Microsoft. Once the sign-ins without a second factor are used up, you can only use VereinOS again after setting one up.",
         "choices": "“Later” and “Not now” only hold until your next sign-in; then we ask again. You can set up either at any time under {{place}}.",
         "later": "Later",
         "notNow": "Not now"

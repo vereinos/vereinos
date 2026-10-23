@@ -8,7 +8,7 @@ import { CLUB_WIZARD_PATH, saveWizard, WIZARD_STEPS, wizardPending } from '@/lib
 import { useClubWizard } from '@/lib/club-wizard-context';
 import { fetchHealth, type Health } from '@/lib/health';
 import { useSettings } from '@/lib/settings-context';
-import { wrapButtonClass } from '@/pages/club-wizard';
+import { wrapButtonClass } from '@/components/wrap-button';
 
 export function HomePage() {
   const { t } = useTranslation();

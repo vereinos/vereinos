@@ -2,7 +2,8 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderMembersApp, type } from '@/test/members';
 import { calls, click, flush, jsonResponse, renderApp, SIGNED_IN, SIGNED_OUT, stubApi } from '@/test/render';
-import { stubWebAuthn } from '@/test/webauthn';
+import { notAllowed, stubWebAuthn } from '@/test/webauthn';
+import { wrapButtonClass } from '@/components/wrap-button';
 import { goTo } from '@/lib/reload';
 import { continuePath } from '@/pages/sign-in';
 
@@ -264,7 +265,7 @@ describe('second step after the provider', () => {
 
   it.each([
     [401, 'totp_replay', 'schon verwendet', false],
-    [429, 'totp_locked', '15 Minuten', false],
+    [429, 'totp_locked', 'Bitte warte eine Weile und melde dich dann erneut an. Oder bestätige jetzt mit deinem Passkey.', false],
     [401, 'ceremony_expired', 'Die Anmeldung ist abgelaufen', true],
   ])('explains %i %s', async (status, error, text, ended) => {
     window.history.replaceState(null, '', CEREMONY_PATH);
@@ -295,6 +296,67 @@ describe('second step after the provider', () => {
     expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('5 Minuten');
     expect(buttonByText(app.container, 'Erneut anmelden')).toBeDefined();
     expect(app.container.querySelector('input[name="code"]')).toBeNull();
+  });
+
+  it.each([
+    ['900', true, 'Bitte warte 15 Minuten und melde dich dann erneut an. Oder bestätige jetzt mit deinem Passkey.'],
+    ['60', false, 'Bitte warte 1 Minute und melde dich dann erneut an.'],
+  ])('takes the lock of the codes from Retry-After %s', async (retryAfter, passkey, text) => {
+    window.history.replaceState(null, '', CEREMONY_PATH);
+    secondRoutes({
+      begin: () => jsonResponse({ ceremony: 'cer-2', options: passkey ? { challenge: 'x' } : null, totp: true }),
+      finish: () =>
+        new Response(JSON.stringify({ error: 'totp_locked' }), {
+          status: 429,
+          headers: { 'Content-Type': 'application/json', 'Retry-After': retryAfter },
+        }),
+    });
+    stubWebAuthn();
+    const app = await renderMembersApp({ path: CEREMONY_PATH });
+    await flush();
+    await type(app.container.querySelector('input[name="code"]'), '123456');
+    await submitForm(app.container.querySelector('form'));
+    await flush();
+    expect(app.text()).toContain(text);
+    if (!passkey) expect(app.text()).not.toContain('Oder bestätige');
+  });
+
+  it('lets a cancelled passkey prompt be tried again', async () => {
+    window.history.replaceState(null, '', CEREMONY_PATH);
+    const mock = secondRoutes({
+      begin: () => jsonResponse({ ceremony: 'cer-2', options: { challenge: 'x' }, totp: false }),
+      finish: () => jsonResponse({ account: { id: 'acc-1', display_name: 'Erika' } }),
+    });
+    const webauthn = stubWebAuthn();
+    webauthn.get.mockRejectedValueOnce(notAllowed());
+    const app = await renderMembersApp({ path: CEREMONY_PATH });
+    await flush();
+    await click(buttonByText(app.container, 'Mit Passkey bestätigen')!);
+    await flush();
+    expect(app.text()).toContain('Die Passkey-Abfrage wurde abgebrochen');
+    expect(buttonByText(app.container, 'Erneut anmelden')).toBeUndefined();
+    expect(calls(mock)).not.toContain('POST /api/v1/auth/external/second/finish');
+
+    await click(buttonByText(app.container, 'Mit Passkey bestätigen')!);
+    await flush();
+    expect(webauthn.get).toHaveBeenCalledTimes(2);
+    expect(calls(mock)).toContain('POST /api/v1/auth/external/second/finish');
+    expect(app.current().pathname).toBe('/');
+  });
+
+  it('lets all its buttons wrap on narrow screens', async () => {
+    window.history.replaceState(null, '', CEREMONY_PATH);
+    secondRoutes({ finish: () => jsonResponse({ error: 'ceremony_expired' }, 401) });
+    stubWebAuthn();
+    const app = await renderMembersApp({ path: CEREMONY_PATH });
+    await flush();
+    for (const text of ['Mit Passkey bestätigen', 'Mit Code bestätigen', 'Abbrechen']) {
+      expect(buttonByText(app.container, text)?.className).toContain(wrapButtonClass);
+    }
+    await type(app.container.querySelector('input[name="code"]'), '123456');
+    await submitForm(app.container.querySelector('form'));
+    await flush();
+    expect(buttonByText(app.container, 'Erneut anmelden')?.className).toContain(wrapButtonClass);
   });
 
   it('confirms with a passkey from the options', async () => {

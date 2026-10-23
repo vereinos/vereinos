@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { NOTICE_KEY } from '@/lib/second-factor-notice';
-import { calls, click, flush, jsonResponse, renderApp, SIGNED_IN, stubApi } from '@/test/render';
+import { calls, click, flush, jsonResponse, renderApp, SIGNED_IN, SIGNED_OUT, stubApi } from '@/test/render';
 import { stubWebAuthn } from '@/test/webauthn';
 
 function factorless(loginsLeft: number, notice = true, enforced = false) {
@@ -53,6 +53,24 @@ describe('second factor notice', () => {
     for (const text of ['Passkey einrichten', 'Authenticator-App einrichten', 'Später', 'Jetzt nicht']) {
       expect(button(dialog!, text).tabIndex).toBe(0);
     }
+    expect(dialog!.textContent).toContain('Ein zweiter Faktor ist ein zusätzlicher Schutz');
+    expect(dialog!.textContent).toContain('eine App auf dem Handy, die wechselnde Codes');
+    expect(dialog!.textContent).toContain('Wir empfehlen den Passkey');
+  });
+
+  it('comes back when a setup is cancelled', async () => {
+    stubApi({ status: factorless(3) });
+    stubWebAuthn();
+    await renderApp();
+    await flush();
+    await click(button(openDialog()!, 'Passkey einrichten'));
+    const add = openDialog()!;
+    expect(add.querySelector('h2')?.textContent).toBe('Passkey hinzufügen');
+    await act(async () => {
+      add.dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    expect(openDialog()?.querySelector('h2')?.textContent).toBe('Schütze dein Konto');
+    expect(stored()).toBeNull();
   });
 
   it('uses the singular for the last but one sign-in', async () => {
@@ -170,5 +188,35 @@ describe('second factor notice', () => {
     expect(dialog.querySelector('[aria-live="assertive"]')?.textContent).toBe(
       'Bitte melde dich ab und erneut an, dann kannst du weitermachen.',
     );
+    expect(button(dialog, 'Abmelden')).toBeDefined();
+  });
+
+  it('closes the passkey dialog and offers to sign out when the confirmation ran out', async () => {
+    let status: unknown = factorless(3);
+    const mock = stubApi({
+      routes: {
+        'GET /api/v1/auth/status': () => jsonResponse(status),
+        'POST /api/v1/auth/passkeys/begin': () => jsonResponse({ error: 'reauth_required' }, 403),
+        'POST /api/v1/auth/logout': () => {
+          status = SIGNED_OUT;
+          return jsonResponse({});
+        },
+      },
+    });
+    stubWebAuthn();
+    const app = await renderApp();
+    await flush();
+    await click(button(openDialog()!, 'Passkey einrichten'));
+    await act(async () => {
+      openDialog()!.querySelector('form')!.requestSubmit();
+    });
+    await flush();
+    const dialog = openDialog()!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Schütze dein Konto');
+    expect(dialog.querySelector('[aria-live="assertive"]')?.textContent).toContain('Bitte melde dich ab');
+    await click(button(dialog, 'Abmelden'));
+    await flush();
+    expect(calls(mock)).toContain('POST /api/v1/auth/logout');
+    expect(app.container.textContent).toContain('Mit Passkey anmelden');
   });
 });

@@ -18,12 +18,16 @@ export function useFactorSetup(
    * one took it).
    */
   onOpen: () => void = () => {},
+  /** Runs when a setup dialog closes without a new factor (cancelled). */
+  onCancel: () => void = () => {},
 ): {
   startPasskey: () => void;
   startTotp: () => Promise<void>;
   busy: boolean;
   /** Error outside the dialogs, for a live region of the caller. */
   error: string;
+  /** The confirmation of the sign-in ran out: offer to sign out (error says why). */
+  needsSignOut: boolean;
   dialogs: ReactNode;
 } {
   const { t } = useTranslation();
@@ -32,20 +36,33 @@ export function useFactorSetup(
   const [totpSetup, setTotpSetup] = useState<TOTPSetup | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [needsSignOut, setNeedsSignOut] = useState(false);
 
   const explain = (err: unknown) =>
     needsReauth(err) ? t('auth.secondFactor.signInAgain') : t(`auth.error.${errorKind(err)}`);
+
+  /**
+   * Without a fresh sign-in nothing here can work any more: close the setup
+   * dialog and tell the caller, which offers to sign out.
+   */
+  function reauthNeeded(err: unknown): boolean {
+    if (!needsReauth(err)) return false;
+    setError(t('auth.secondFactor.signInAgain'));
+    setNeedsSignOut(true);
+    return true;
+  }
 
   async function startTotp() {
     if (busy) return;
     setBusy(true);
     setError('');
+    setNeedsSignOut(false);
     try {
       const totp = await beginTOTP();
       onOpen();
       setTotpSetup(totp);
     } catch (err) {
-      setError(explain(err));
+      if (!reauthNeeded(err)) setError(explain(err));
     } finally {
       setBusy(false);
     }
@@ -55,13 +72,21 @@ export function useFactorSetup(
     <>
       <AddPasskeyDialog
         open={addOpen}
-        onClose={() => setAddOpen(false)}
+        onClose={() => {
+          setAddOpen(false);
+          onCancel();
+        }}
         onAdd={async (name, signal, report) => {
           report('');
           try {
             await addPasskey(name, signal);
           } catch (err) {
-            report(explain(err));
+            if (reauthNeeded(err)) {
+              setAddOpen(false);
+              onCancel();
+            } else {
+              report(explain(err));
+            }
             return false;
           }
           setAddOpen(false);
@@ -71,7 +96,10 @@ export function useFactorSetup(
       />
       <TOTPDialog
         setup={totpSetup}
-        onClose={() => setTotpSetup(null)}
+        onClose={() => {
+          setTotpSetup(null);
+          onCancel();
+        }}
         onDone={() => {
           setTotpSetup(null);
           void refresh();
@@ -83,12 +111,14 @@ export function useFactorSetup(
   return {
     startPasskey: () => {
       setError('');
+      setNeedsSignOut(false);
       onOpen();
       setAddOpen(true);
     },
     startTotp,
     busy,
     error,
+    needsSignOut,
     dialogs,
   };
 }

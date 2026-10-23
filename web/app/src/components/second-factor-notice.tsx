@@ -4,9 +4,10 @@ import { KeyRound, ShieldAlert, Smartphone } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { useAuth } from '@/lib/auth-context';
 import { currentChoice, loadNotice, saveNotice, type NoticeChoice, type NoticeRecord } from '@/lib/second-factor-notice';
-import { wrapButtonClass } from '@/pages/club-wizard';
+import { wrapButtonClass } from '@/components/wrap-button';
 import { Dialog } from './dialog';
 import { useFactorSetup } from './factor-setup';
+import { SignOutButton } from './sign-out-button';
 
 interface NoticeContextValue {
   /** Logins left while the reminder card applies ("later"), otherwise null. */
@@ -27,19 +28,21 @@ export function SecondFactorNoticeProvider({ children }: { children: ReactNode }
   const { t } = useTranslation();
   const { auth } = useAuth();
   const [record, setRecord] = useState<NoticeRecord | null>(loadNotice);
-  // Opened again from the card, or closed for a setup dialog in this view.
+  // Opened again from the card; hidden while a setup dialog is open. A
+  // cancelled setup brings the notice back as it was.
   const [forced, setForced] = useState(false);
-  const [closed, setClosed] = useState(false);
-  const setup = useFactorSetup(() => {
-    setForced(false);
-    setClosed(true);
-  });
+  const [hidden, setHidden] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
+  const setup = useFactorSetup(
+    () => setHidden(true),
+    () => setHidden(false),
+  );
 
   const account = auth.state === 'ready' ? auth.status.account : undefined;
   const sf = account?.secondFactor;
   const active = account !== undefined && sf !== undefined && sf.required && sf.notice && !sf.enforced;
   const choice = active ? currentChoice(record, account.id, sf.loginsLeft) : null;
-  const open = active && (forced || (choice === null && !closed));
+  const open = active && !hidden && (forced || choice === null);
   const left = sf?.loginsLeft ?? 0;
 
   function choose(c: NoticeChoice) {
@@ -62,13 +65,16 @@ export function SecondFactorNoticeProvider({ children }: { children: ReactNode }
         <p className="text-title-medium">
           {left > 0 ? t('auth.secondFactor.loginsLeft', { count: left }) : t('auth.secondFactor.lastLogin')}
         </p>
+        <p className="text-body-medium">{t('auth.secondFactor.explain')}</p>
         <p className="text-body-medium">{t('auth.secondFactor.notice.why')}</p>
         <p className="text-body-medium text-on-surface-variant">
           {t('auth.secondFactor.notice.choices', { place: t('auth.secondFactor.securityPlace') })}
         </p>
         <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
-          {setup.error}
+          {setup.error || signOutError}
         </div>
+        {setup.needsSignOut && <SignOutButton variant="outline" onError={setSignOutError} />}
+        <p className="text-body-medium">{t('auth.secondFactor.recommended')}</p>
         <div className="flex flex-col items-start gap-2">
           <Button className={wrapButtonClass} onClick={setup.startPasskey}>
             <KeyRound aria-hidden="true" />

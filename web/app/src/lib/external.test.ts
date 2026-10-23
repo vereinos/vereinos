@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { jsonResponse, stubApi } from '@/test/render';
-import { ApiError, errorKind, fetchStatus } from './auth';
+import { ApiError, errorKind, fetchStatus, parseRetryAfter } from './auth';
 import { beginExternal, callbackError, listIdentities, listProviders, secondBegin } from './external';
 import { goTo } from './reload';
 
@@ -98,5 +98,19 @@ describe('status with a second factor', () => {
     ['ceremony_expired', 'expired'],
   ])('errorKind(%s) → %s', (code, kind) => {
     expect(errorKind(new ApiError(400, code))).toBe(kind);
+  });
+});
+
+describe('parseRetryAfter', () => {
+  it.each([
+    ['900', 900],
+    [' 60 ', 60],
+    ['0', undefined],
+    ['-5', undefined],
+    ['1.5', undefined],
+    ['Wed, 21 Oct 2026 07:28:00 GMT', undefined],
+    [null, undefined],
+  ])('reads %s', (value, want) => {
+    expect(parseRetryAfter(value)).toBe(want);
   });
 });
