@@ -383,15 +383,16 @@
     "lock": {
       "title": "Lock account?",
       "text": "When you lock the account of {{name}}:",
-      "roles": "All roles are taken and remembered. You can give them back when unlocking.",
+      "roles": "All roles are taken and remembered.",
       "sessions": "All sign-ins end at once.",
       "signIn": "Nobody can sign in with the account any more.",
+      "undo": "You can unlock the account later and give the remembered roles back then.",
       "confirm": "Lock"
     },
     "unlock": {
       "title": "Unlock account?",
       "text": "{{name}} can sign in again afterwards.",
-      "choose": "{{name}} can sign in again afterwards. The account had these roles before it was locked. Which should it get back?",
+      "choose": "The account had these roles before it was locked. Which should it get back?",
       "none": "No roles are remembered. The account will have no role; give roles again if needed.",
       "confirm": "Unlock"
     },
@@ -403,6 +404,7 @@
       "sessions": "all sign-ins",
       "roles": "all roles, also the remembered ones",
       "reinvite": "The member stays and can be invited again.",
+      "memberLeft": "The member stays. They have left, so a new invitation is only possible after they rejoin.",
       "confirm": "Delete permanently"
     }
   },

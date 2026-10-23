@@ -1,6 +1,6 @@
-// Account administration of the core (/api/v1/accounts): accounts,
-// locking, unlocking and deleting them, and invitations. An invitation link holds a token; it lives only in memory
-// and in the dialog that shows it once.
+// Account administration of the core (/api/v1/accounts): accounts, locking,
+// unlocking and deleting them, and invitations. An invitation link holds a
+// token; it lives only in memory and in the dialog that shows it once.
 import { apiCall } from './api';
 import { ApiError } from './auth';
 

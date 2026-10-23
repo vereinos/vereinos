@@ -124,7 +124,7 @@ describe('locking, unlocking and deleting accounts', () => {
       disabled_reason: 'admin',
       locked_roles: ['leser', 'kassenwart', 'admin', 'geloescht'],
     },
-    { ...base, id: 'acc-4', display_name: 'Udo', status: 'disabled', disabled_at: '2026-10-21T09:00:00Z', disabled_reason: 'member_left' },
+    { ...base, id: 'acc-4', display_name: 'Udo', status: 'disabled', disabled_at: '2026-10-21T09:00:00Z', disabled_reason: 'member_left', member_id: 'mem-udo' },
   ];
 
   type Kind = 'lock' | 'unlock' | 'delete';
@@ -138,7 +138,7 @@ describe('locking, unlocking and deleting accounts', () => {
     held?: Record<string, string[]>;
     /** Status of GET /api/v1/roles instead of the list, e.g. 403. */
     list?: number;
-    answer?: (kind: Kind, id: string) => Response | undefined;
+    answer?: (kind: Kind, id: string) => Response | Promise<Response> | undefined;
     status?: unknown;
   } = {}) {
     const api = rolesApi({ roles: [ADMIN, KASSE, LESER, KONTEN], held, list });
@@ -289,7 +289,12 @@ describe('locking, unlocking and deleting accounts', () => {
   });
 
   it.each([
-    ['Klaus', 'Konto Klaus sperren', 'Konto sperren?', ['entzogen und gemerkt', 'Alle Anmeldungen enden', 'niemand mehr anmelden']],
+    [
+      'Klaus',
+      'Konto Klaus sperren',
+      'Konto sperren?',
+      ['entzogen und gemerkt', 'Alle Anmeldungen enden', 'niemand mehr anmelden', 'später wieder entsperren'],
+    ],
     ['Sabine', 'Konto Sabine entsperren', 'Konto entsperren?', ['wieder anmelden', 'Leser']],
     [
       'Klaus',
@@ -310,6 +315,39 @@ describe('locking, unlocking and deleting accounts', () => {
     await flush();
     expect(dialog.open).toBe(false);
     expect(manageRequests(mock)).toEqual([]);
+  });
+
+  it('says once that the account can sign in again, then asks for the roles', async () => {
+    await open();
+    await click(button(row('Sabine'), 'Konto Sabine entsperren'));
+    const dialog = openDialog();
+    expect(dialog.textContent?.split('kann sich danach wieder anmelden').length).toBe(2);
+    expect(dialog.querySelector('legend')?.textContent).toBe('Diese Rollen hatte das Konto vor dem Sperren. Welche soll es wieder bekommen?');
+  });
+
+  it('does not offer a new invitation when deleting the account of a member who left', async () => {
+    await open();
+    await click(button(row('Udo'), 'Konto Udo löschen'));
+    const text = openDialog().textContent ?? '';
+    expect(text).toContain('eine neue Einladung gibt es erst nach einer Neuaufnahme');
+    expect(text).not.toContain('neu eingeladen');
+  });
+
+  it('dims all buttons while a call runs', async () => {
+    let finish: (r: Response) => void = () => {};
+    await open({ answer: (k) => (k === 'lock' ? new Promise<Response>((resolve) => (finish = resolve)) : undefined) });
+    await click(button(row('Klaus'), 'Konto Klaus sperren'));
+    await click(button(openDialog(), 'Sperren'));
+    await flush();
+    for (const b of [button(row('Sabine'), 'Konto Sabine entsperren'), button(row('Klaus'), 'Konto Klaus löschen')]) {
+      expect(b.getAttribute('aria-disabled')).toBe('true');
+      expect(b.className.split(' ')).toContain('opacity-38');
+    }
+    finish(jsonResponse({ error: 'self' }, 409));
+    await flush();
+    const sabine = button(row('Sabine'), 'Konto Sabine entsperren');
+    expect(sabine.getAttribute('aria-disabled')).toBeNull();
+    expect(sabine.className.split(' ')).not.toContain('opacity-38');
   });
 
   it('preselects the remembered roles that can be given back and sends exactly the choice', async () => {

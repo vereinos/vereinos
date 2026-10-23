@@ -209,6 +209,7 @@ export function useAccountActions({ accounts, roles, onUpdated, onDeleted, onSta
           <li>{t('accounts.lock.sessions')}</li>
           <li>{t('accounts.lock.signIn')}</li>
         </ul>
+        <p className="text-body-medium">{t('accounts.lock.undo')}</p>
       </ConfirmDialog>
       <ConfirmDialog
         open={open.kind === 'unlock'}
@@ -241,7 +242,9 @@ export function useAccountActions({ accounts, roles, onUpdated, onDeleted, onSta
           <li>{t('accounts.delete.roles')}</li>
         </ul>
         {open.kind === 'delete' && open.account.memberId !== null && (
-          <p className="text-body-medium">{t('accounts.delete.reinvite')}</p>
+          <p className="text-body-medium">
+            {t(open.account.disabledReason === 'member_left' ? 'accounts.delete.memberLeft' : 'accounts.delete.reinvite')}
+          </p>
         )}
       </ConfirmDialog>
     </>
@@ -274,7 +277,7 @@ export function AccountActionButtons({ account, actions }: { account: AdminAccou
         key={kind}
         ref={kind === primary ? ref : undefined}
         variant="outline"
-        className={cn(kind === 'delete' && 'text-error', reason !== null && 'opacity-38')}
+        className={cn(kind === 'delete' && 'text-error', off && 'opacity-38')}
         aria-label={t(`accounts.actions.${kind}Label`, vars)}
         aria-disabled={off || undefined}
         aria-describedby={reason ? reasonId(reason) : undefined}
@@ -354,52 +357,56 @@ function RestoreChoice({
   const { t } = useTranslation();
   const baseId = useId();
 
+  const text = <p className="text-body-medium">{t('accounts.unlock.text', { name })}</p>;
   if (locked.length === 0) {
     return (
       <>
-        <p className="text-body-medium">{t('accounts.unlock.text', { name })}</p>
+        {text}
         <p className="text-body-medium">{t('accounts.unlock.none')}</p>
       </>
     );
   }
   return (
-    <fieldset className="flex flex-col gap-1">
-      <legend className="mb-2 text-body-medium">{t('accounts.unlock.choose', { name })}</legend>
-      {locked.map(({ role, reason }) => {
-        const assignable = reason === null;
-        const hint = `${baseId}-${role.id}`;
-        const checked = assignable && selected.includes(role.id);
-        return (
-          <div key={role.id} className="flex flex-col">
-            <label
-              className={cn(
-                'flex min-h-12 items-center gap-3 rounded-small px-2 text-body-large',
-                assignable ? 'hover:bg-on-surface/8' : 'text-on-surface-variant',
+    <>
+      {text}
+      <fieldset className="flex flex-col gap-1">
+        <legend className="mb-2 text-body-medium">{t('accounts.unlock.choose')}</legend>
+        {locked.map(({ role, reason }) => {
+          const assignable = reason === null;
+          const hint = `${baseId}-${role.id}`;
+          const checked = assignable && selected.includes(role.id);
+          return (
+            <div key={role.id} className="flex flex-col">
+              <label
+                className={cn(
+                  'flex min-h-12 items-center gap-3 rounded-small px-2 text-body-large',
+                  assignable ? 'hover:bg-on-surface/8' : 'text-on-surface-variant',
+                )}
+              >
+                <input
+                  type="checkbox"
+                  name="restore"
+                  value={role.id}
+                  checked={checked}
+                  aria-disabled={!assignable || undefined}
+                  aria-describedby={assignable ? undefined : hint}
+                  onChange={() => {
+                    if (!assignable) return;
+                    onChange(checked ? selected.filter((id) => id !== role.id) : [...selected, role.id]);
+                  }}
+                  className={cn('size-5 accent-primary', !assignable && 'opacity-38')}
+                />
+                <span className="wrap-anywhere">{role.name}</span>
+              </label>
+              {reason && (
+                <p id={hint} className="pb-2 pl-10 text-body-small text-on-surface-variant">
+                  {t(`roles.reason.${reason}`)}
+                </p>
               )}
-            >
-              <input
-                type="checkbox"
-                name="restore"
-                value={role.id}
-                checked={checked}
-                aria-disabled={!assignable || undefined}
-                aria-describedby={assignable ? undefined : hint}
-                onChange={() => {
-                  if (!assignable) return;
-                  onChange(checked ? selected.filter((id) => id !== role.id) : [...selected, role.id]);
-                }}
-                className={cn('size-5 accent-primary', !assignable && 'opacity-38')}
-              />
-              <span className="wrap-anywhere">{role.name}</span>
-            </label>
-            {reason && (
-              <p id={hint} className="pb-2 pl-10 text-body-small text-on-surface-variant">
-                {t(`roles.reason.${reason}`)}
-              </p>
-            )}
-          </div>
-        );
-      })}
-    </fieldset>
+            </div>
+          );
+        })}
+      </fieldset>
+    </>
   );
 }

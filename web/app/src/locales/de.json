@@ -383,15 +383,16 @@
     "lock": {
       "title": "Konto sperren?",
       "text": "Wenn du das Konto von {{name}} sperrst:",
-      "roles": "Alle Rollen werden entzogen und gemerkt. Beim Entsperren kannst du sie wieder vergeben.",
+      "roles": "Alle Rollen werden entzogen und gemerkt.",
       "sessions": "Alle Anmeldungen enden sofort.",
       "signIn": "Mit dem Konto kann sich niemand mehr anmelden.",
+      "undo": "Du kannst das Konto später wieder entsperren und ihm dabei die gemerkten Rollen zurückgeben.",
       "confirm": "Sperren"
     },
     "unlock": {
       "title": "Konto entsperren?",
       "text": "{{name}} kann sich danach wieder anmelden.",
-      "choose": "{{name}} kann sich danach wieder anmelden. Diese Rollen hatte das Konto vor dem Sperren. Welche soll es wieder bekommen?",
+      "choose": "Diese Rollen hatte das Konto vor dem Sperren. Welche soll es wieder bekommen?",
       "none": "Es sind keine Rollen gemerkt. Das Konto hat danach keine Rolle, Rollen vergibst du bei Bedarf neu.",
       "confirm": "Entsperren"
     },
@@ -403,6 +404,7 @@
       "sessions": "alle Anmeldungen",
       "roles": "alle Rollen, auch die gemerkten",
       "reinvite": "Das Mitglied selbst bleibt erhalten und kann neu eingeladen werden.",
+      "memberLeft": "Das Mitglied selbst bleibt erhalten. Es ist ausgetreten, eine neue Einladung gibt es erst nach einer Neuaufnahme.",
       "confirm": "Endgültig löschen"
     }
   },
