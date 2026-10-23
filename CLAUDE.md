@@ -12,7 +12,7 @@ VereinOS: Open-Source-Plattform für Vereine in Europa. Schlanker Go-Kern, viele
 ./scripts/check                     # alles prüfen: gofmt, vet, Tests, Modul-Manifeste – muss vor jedem Commit grün sein
 ./scripts/go-run go test ./...      # Go-Befehle; ohne lokales Go automatisch im Docker-Image golang:1-alpine
 ./scripts/go-run gofmt -w core      # formatieren
-./scripts/go-run go run ./core/cmd/vos-core          # Kern starten (127.0.0.1:8300, VOS_ADDR ändert das)
+./scripts/go-run go run ./core/cmd/vos-core          # Kern starten (127.0.0.1:8300, VOS_ADDR ändert das); mit lokalem Go: go run -buildvcs=true … zeigt den Commit als Version (dev+<commit>)
 ./scripts/go-run go run ./core/cmd/vos module validate modules/*/module.json
 go run ./factory/serve              # Fabrik-Dashboard auf http://127.0.0.1:8765/dashboard.html
 
