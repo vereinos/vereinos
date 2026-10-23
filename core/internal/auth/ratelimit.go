@@ -2,7 +2,6 @@ package auth
 
 import (
 	"math"
-	"net"
 	"net/netip"
 	"sync"
 	"time"
@@ -70,10 +69,10 @@ func newRateLimiter(now func() time.Time) *rateLimiter {
 	}
 }
 
-// allow takes one token for the client at remoteAddr. If it may not
-// proceed, allow returns false and how long to wait.
-func (l *rateLimiter) allow(remoteAddr string) (bool, time.Duration) {
-	key := clientKey(remoteAddr)
+// allow takes one token for the client at addr. If it may not proceed,
+// allow returns false and how long to wait.
+func (l *rateLimiter) allow(addr netip.Addr) (bool, time.Duration) {
+	key := clientKey(addr)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
@@ -117,16 +116,12 @@ func (l *rateLimiter) sweep(now time.Time) {
 	l.lastSweep = now
 }
 
-// clientKey is the host of remoteAddr. IPv6 clients usually own a whole
-// /64, so they are limited per /64.
-func clientKey(remoteAddr string) string {
-	host, _, err := net.SplitHostPort(remoteAddr)
-	if err != nil {
-		host = remoteAddr
-	}
-	addr, err := netip.ParseAddr(host)
-	if err != nil {
-		return host
+// clientKey is the bucket of addr. IPv6 clients usually own a whole /64,
+// so they are limited per /64. All requests without a valid address (e.g.
+// over a Unix socket) share one bucket.
+func clientKey(addr netip.Addr) string {
+	if !addr.IsValid() {
+		return ""
 	}
 	addr = addr.Unmap().WithZone("")
 	if addr.Is6() {

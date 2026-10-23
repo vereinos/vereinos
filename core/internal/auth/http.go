@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
 )
 
 // Prefix is where the sign-in API is mounted.
@@ -77,7 +78,7 @@ var unlimited = map[string]bool{
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method == http.MethodPost && !unlimited[r.URL.Path] {
-		if ok, wait := h.limiter.allow(r.RemoteAddr); !ok {
+		if ok, wait := h.limiter.allow(clientaddr.From(r)); !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
 			writeError(w, http.StatusTooManyRequests, "too_many_requests", nil)
 			return
