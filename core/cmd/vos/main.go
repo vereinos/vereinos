@@ -192,8 +192,9 @@ func (c *cli) withReauth(cl *client, call func() error) error {
 		return &apiError{status: 401, code: "unauthenticated"}
 	}
 	if st.Account == nil || st.Account.Factors == nil || !st.Account.Factors.TOTP {
-		return errors.New("this change needs a confirmation from the last 10 minutes, and your account has no authenticator app. " +
-			"Create a new sign-in code in the browser (Security → Command line) and run vos login again: a new code carries the confirmation from the browser")
+		return errors.New("this change needs a fresh confirmation. To give it without an authenticator app:\n" +
+			"  1. In the browser, create a sign-in code (Security → Command line).\n" +
+			"  2. Run vos login with it, then the command again.")
 	}
 	fmt.Fprint(c.stderr, "This change needs a fresh confirmation.\nCode from the authenticator app: ")
 	code, err := c.readLine()

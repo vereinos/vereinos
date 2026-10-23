@@ -107,7 +107,7 @@ func (c *cli) membersAdd(args []string) error {
 	}
 	var m member
 	body := map[string]string{"given_name": *given, "family_name": *family, "joined_on": *joined}
-	if err := c.withReauth(cl, func() error { return cl.do(c.ctx, "POST", membersPath, body, &m) }); err != nil {
+	if err := cl.do(c.ctx, "POST", membersPath, body, &m); err != nil {
 		return err
 	}
 	fmt.Fprintln(c.stdout, m.ID)
@@ -134,7 +134,7 @@ func (c *cli) membersLeave(args []string) error {
 	var m member
 	body := map[string]string{"left_on": *on}
 	path := membersPath + "/" + url.PathEscape(pos[0]) + "/leave"
-	if err := c.withReauth(cl, func() error { return cl.do(c.ctx, "POST", path, body, &m) }); err != nil {
+	if err := cl.do(c.ctx, "POST", path, body, &m); err != nil {
 		return err
 	}
 	fmt.Fprintf(c.stdout, "Member %s leaves on %s (status: %s).\n", m.ID, *on, m.Status)

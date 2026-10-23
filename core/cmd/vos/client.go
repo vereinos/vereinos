@@ -182,7 +182,7 @@ func describe(err error) string {
 	case ae.status == http.StatusForbidden && ae.code == "forbidden_origin":
 		return "the core refused the request's origin"
 	case ae.status == http.StatusForbidden:
-		return "not allowed: your roles do not permit this"
+		return "not allowed: your roles do not permit this; ask an administrator for the right"
 	case ae.status == http.StatusNotFound:
 		return "not found"
 	case ae.status == http.StatusConflict && ae.code == "last_admin":

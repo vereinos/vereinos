@@ -40,8 +40,10 @@ type ceremony struct {
 	displayName string   // setup and invite only
 	secret      []byte   // TOTP only
 	tokenHash   [32]byte // recover, invite and CLI code only
-	// verifiedAt is the last confirmation of the session that issued a
-	// CLI code; the CLI session takes it over.
+	// sessionID and verifiedAt are the session that issued a CLI code and
+	// its last confirmation: the code dies with that session, and the CLI
+	// session takes the confirmation over.
+	sessionID  string
 	verifiedAt time.Time
 	expires    time.Time
 }

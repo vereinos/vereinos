@@ -11,14 +11,14 @@ Mit `vos` pflegt die Administration Mitglieder und Rollen auch im Terminal, glei
 Anmelden geht weiterhin nur mit Passkey, im Browser. Daraus entsteht der Code für die CLI:
 
 1. Im Browser unter *Einstellungen → Konto → Sicherheit → Kommandozeile* auf **Anmeldecode erzeugen** klicken. Liegt die letzte Bestätigung mehr als 10 Minuten zurück, fragt die Seite erst nach Passkey oder Code aus der Authenticator-App.
-2. Den angezeigten Code kopieren. Er gilt 5 Minuten und einmal; ein neuer Code ersetzt den alten. Die Seite zeigt ihn nur jetzt.
-3. `vos login` ausführen und den Code einfügen. `vos` liest ihn von stdin, nicht als Argument, damit er nicht in der Shell-Historie landet:
+2. Den angezeigten Code kopieren. Er gilt 5 Minuten und einmal; ein neuer Code ersetzt den alten. Die Seite zeigt ihn nur jetzt. Der Code endet mit der Browser-Sitzung, die ihn erzeugt hat: Nach Abmelden, „Überall abmelden“ oder Beenden dieser Sitzung ist er wertlos.
+3. `vos login` ausführen und den Code einfügen. `vos` liest ihn von stdin, nicht als Argument, damit er nicht in der Shell-Historie landet. Das Terminal zeigt den Code beim Einfügen an (kein verdecktes Eingabefeld, um ohne zusätzliche Abhängigkeit auszukommen); im Zweifel danach den Bildschirm leeren:
 
    ```sh
    vos login --url https://verein.example
    ```
 
-Danach hat die CLI eine eigene Sitzung (2 Stunden ohne Anfrage, höchstens 12 Stunden). `vos` speichert `{url, token, expires_at}` in `<Konfigurationsordner>/vereinos/session.json` (Linux `~/.config`, macOS `~/Library/Application Support`, Windows `%AppData%`), Datei mit Rechten `0600`, Ordner `0700`. Spätere Befehle senden das Token als `Authorization: Bearer …` und nur an die Adresse, zu der die Sitzung gehört.
+Danach hat die CLI eine eigene Sitzung (2 Stunden ohne Anfrage, höchstens 12 Stunden). Pro Gerät gibt es eine CLI-Sitzung: `vos login` ersetzt eine gespeicherte Sitzung, auch eine für eine andere Adresse, ohne Rückfrage (die alte Sitzung endet im Kern dann nach ihrer Frist oder über *Sicherheit → Sitzungen*). `vos` speichert `{url, token, expires_at}` in `<Konfigurationsordner>/vereinos/session.json` (Linux `~/.config`, macOS `~/Library/Application Support`, Windows `%AppData%`), Datei mit Rechten `0600`, Ordner `0700`. Spätere Befehle senden das Token als `Authorization: Bearer …` und nur an die Adresse, zu der die Sitzung gehört.
 
 `vos logout` beendet die Sitzung im Kern und löscht die Datei, die Datei auch dann, wenn der Kern nicht erreichbar ist (die Sitzung endet dort dann spätestens nach ihrer Frist).
 
@@ -26,7 +26,7 @@ Danach hat die CLI eine eigene Sitzung (2 Stunden ohne Anfrage, höchstens 12 St
 
 Rollen vergeben und entziehen verlangt wie in der Oberfläche eine Bestätigung aus den letzten 10 Minuten. Die CLI-Sitzung übernimmt den Zeitpunkt der Bestätigung im Browser, der den Code erzeugt hat; das Fenster läuft also nie länger als dort.
 
-Antwortet der Kern mit `403 reauth_required`, fragt `vos` nach einem Code aus der Authenticator-App, bestätigt damit die Sitzung (`POST /api/v1/auth/reauth/totp`, gleiche Sperre nach 5 Fehlversuchen wie im Browser) und wiederholt den Befehl genau einmal. Ist der Code falsch, ändert sich nichts. Konten ohne Authenticator-App erzeugen im Browser einen neuen Anmeldecode und führen `vos login` erneut aus; dieser Code trägt die frische Bestätigung aus dem Browser.
+Antwortet der Kern mit `403 reauth_required`, fragt `vos` nach einem Code aus der Authenticator-App, bestätigt damit die Sitzung (`POST /api/v1/auth/reauth/totp`, gleiche Sperre nach 5 Fehlversuchen wie im Browser) und wiederholt den Befehl genau einmal. Der Code ist beim Tippen sichtbar; er gilt nur 30 Sekunden und kein zweites Mal. Ist der Code falsch, ändert sich nichts. Konten ohne Authenticator-App erzeugen im Browser einen neuen Anmeldecode und führen `vos login` erneut aus; dieser Code trägt die frische Bestätigung aus dem Browser.
 
 ## Befehle
 
@@ -44,10 +44,10 @@ Optionen dürfen auch nach den Argumenten stehen. Mitgliederdaten gibt `vos` nur
 
 ## Fehler und Exit-Codes
 
-`0` Erfolg, `1` Fehler vom Kern oder Netz, `2` falscher Aufruf. Fehler des Kerns erscheinen als Meldung, etwa `401` als „not signed in, run vos login“, `403` (fehlendes Recht), `409 last_admin` (die letzte Administration bliebe ohne Rolle), `400` mit den betroffenen Feldern und ihren Codes, `429` mit der Wartezeit aus `Retry-After`. Die Texte der CLI sind englisch.
+`0` Erfolg, `1` Fehler vom Kern oder Netz, `2` falscher Aufruf. Fehler des Kerns erscheinen als Meldung, etwa `401` als „not signed in, run vos login“, `403` (fehlendes Recht, mit dem Hinweis, die Administration zu fragen), `409 last_admin` (die letzte Administration bliebe ohne Rolle), `400` mit den betroffenen Feldern und ihren Codes, `429` mit der Wartezeit aus `Retry-After`. Die Texte der CLI sind englisch.
 
 ## API
 
 - `POST /api/v1/auth/cli/code` `{}`: braucht eine Sitzung (`401`) mit frischer Bestätigung (`403 reauth_required`); Antwort `201 {"code", "expires_at"}`. Der Code (32 Byte Zufall, base64url) liegt nur als SHA-256 im Arbeitsspeicher des Kerns; Prüfprotokoll `auth.cli_code_issued`.
-- `POST /api/v1/auth/cli/login` `{"code"}`: Antwort `200 {"token", "expires_at", "account": {"id", "display_name"}}` ohne Cookie. Ein falscher, abgelaufener, benutzter oder ersetzter Code und ein gesperrtes Konto ergeben `401 invalid_token`. Prüfprotokoll `auth.login` mit `via=cli_code`, Fehlschläge `auth.login_failed` mit `reason=cli_code` bzw. `account_disabled`. Es gilt das Rate-Limit aller Anmeldeanfragen.
+- `POST /api/v1/auth/cli/login` `{"code"}`: Antwort `200 {"token", "expires_at", "account": {"id", "display_name"}}` ohne Cookie. Ein falscher, abgelaufener, benutzter oder ersetzter Code, ein Code, dessen ausstellende Sitzung beendet ist, und ein gesperrtes Konto ergeben `401 invalid_token`. Prüfprotokoll `auth.login` mit `via=cli_code`, Fehlschläge `auth.login_failed` mit `reason=cli_code` bzw. `account_disabled`. Es gilt das Rate-Limit aller Anmeldeanfragen.
 - Jede Anfrage an den Kern darf statt des Cookies `Authorization: Bearer <token>` senden. Ist der Header da, gilt nur er. Die Prüfung des `Origin` bleibt davor; Browser senden den Header nicht von selbst.

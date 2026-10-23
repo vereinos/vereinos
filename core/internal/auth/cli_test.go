@@ -136,6 +136,56 @@ func TestCLILoginInvalid(t *testing.T) {
 	}
 }
 
+// A code dies with the browser session that issued it: logout, logout
+// everywhere and revoking that session make it worthless.
+func TestCLICodeEndsWithSession(t *testing.T) {
+	e := newEnv(t)
+	c1, _ := e.setup()
+
+	code := e.cliCode(c1)
+	wantStatus(t, e.request("POST", "/logout", nil, withCookie(c1)), http.StatusOK, "")
+	wantStatus(t, e.cliLogin(code), http.StatusUnauthorized, "invalid_token")
+
+	c2 := e.login()
+	code = e.cliCode(c2)
+	wantStatus(t, e.request("POST", "/logout-all", nil, withCookie(c2)), http.StatusOK, "")
+	wantStatus(t, e.cliLogin(code), http.StatusUnauthorized, "invalid_token")
+
+	c3 := e.login()
+	e.clock.advance(time.Second)
+	c4 := e.login()
+	code = e.cliCode(c3)
+	r := e.request("GET", "/sessions", nil, withCookie(c4))
+	wantStatus(t, r, http.StatusOK, "")
+	var other string
+	for _, s := range r.body["sessions"].([]any) {
+		if m := s.(map[string]any); m["current"] != true {
+			other = m["id"].(string)
+		}
+	}
+	wantStatus(t, e.request("DELETE", "/sessions/"+other, nil, withCookie(c4)), http.StatusOK, "")
+	wantStatus(t, e.cliLogin(code), http.StatusUnauthorized, "invalid_token")
+
+	// The surviving session still issues working codes.
+	if e.count("sessions") != 1 {
+		t.Fatalf("%d sessions, want only c4", e.count("sessions"))
+	}
+	wantStatus(t, e.cliLogin(e.cliCode(c4)), http.StatusOK, "")
+
+	var failed int
+	for _, a := range e.actions() {
+		if strings.Contains(a, actionLoginFailed) {
+			if !strings.HasSuffix(a, "reason=cli_code") {
+				t.Fatalf("login_failed entry = %q", a)
+			}
+			failed++
+		}
+	}
+	if failed != 3 {
+		t.Fatalf("%d login_failed entries, want 3", failed)
+	}
+}
+
 // The CLI session is fresh exactly as long as the browser session that
 // issued the code: here the confirmation is 9 minutes old at redemption.
 func TestCLISessionTakesOverFreshness(t *testing.T) {

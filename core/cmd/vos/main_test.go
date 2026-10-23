@@ -414,6 +414,8 @@ func TestUnassignAndErrors(t *testing.T) {
 			writeJSONResponse(w, http.StatusTooManyRequests, map[string]string{"error": "too_many_requests"})
 		},
 		"GET /api/v1/roles": reply(http.StatusForbidden, map[string]string{"error": "forbidden"}),
+		// The core asks no confirmation for members; vos must not try one.
+		"POST /api/v1/members/m-1/leave": reply(http.StatusForbidden, map[string]string{"error": "reauth_required"}),
 	})
 	env := signIn(t, f)
 	for _, tc := range []struct {
@@ -425,7 +427,8 @@ func TestUnassignAndErrors(t *testing.T) {
 		{[]string{"roles", "unassign", "admin", "acc-1"}, 1, "no account with the admin role"},
 		{[]string{"members", "add", "--given-name", "E", "--family-name", "M", "--joined-on", "2099-01-01"}, 1, "invalid input (family_name: too_long, joined_on: in_future)"},
 		{[]string{"roles", "rights"}, 1, "try again in 42 seconds"},
-		{[]string{"roles", "list"}, 1, "not allowed"},
+		{[]string{"roles", "list"}, 1, "not allowed: your roles do not permit this; ask an administrator"},
+		{[]string{"members", "leave", "m-1", "--on", "2026-10-01"}, 1, "needs a fresh confirmation"},
 		{[]string{"roles", "assign", "kasse"}, 2, "want 2 argument(s)"},
 		{[]string{"roles", "create", "x"}, 2, "unknown command"},
 		{[]string{"nothing"}, 2, "vos – VereinOS administration"},
