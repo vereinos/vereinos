@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { fetchStatus, signOut as apiSignOut, type AuthStatus } from './auth';
+import { clearNotice } from './second-factor-notice';
 
 export type AuthState =
   | { state: 'loading' }
@@ -40,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async (everywhere = false) => {
     await apiSignOut(everywhere);
+    clearNotice();
     setAuth({ state: 'ready', status: { setupRequired: false, authenticated: false } });
   }, []);
 
