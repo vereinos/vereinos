@@ -156,7 +156,7 @@ describe('accounts and invitation translations', () => {
           'GET /api/v1/members?status=all&limit=500&offset=0': () => jsonResponse({ members: [member], limit: 500, offset: 0 }),
           [`GET /api/v1/members/${member.id}`]: () => jsonResponse(member),
           'GET /api/v1/accounts': () =>
-            jsonResponse({ accounts: [{ id: 'acc-1', display_name: 'Vorstand', created_at: '2026-10-01T08:00:00Z', member_id: null }] }),
+            jsonResponse({ accounts: [{ id: 'acc-1', display_name: 'Vorstand', created_at: '2026-10-01T08:00:00Z', member_id: null, status: 'active', disabled_at: null, disabled_reason: null, locked_roles: [] }] }),
           'GET /api/v1/accounts/invites': () => jsonResponse({ invites: [invite] }),
           'POST /api/v1/accounts/invites': () =>
             jsonResponse({ ...invite, link: 'http://localhost:8300/einladung#t', qr: { size: 1, modules: 'AA==' } }, 201),

@@ -94,7 +94,7 @@
       "setupDone": "VereinOS is already set up. Please sign in.",
       "expired": "The request has expired. Please try again.",
       "verification": "The passkey could not be verified. Please try again.",
-      "loginFailed": "Sign-in did not work. Please choose a passkey you created for this VereinOS address.",
+      "loginFailed": "Sign-in did not work. Please choose a passkey you created for this VereinOS address. If your account was locked or you have left, please contact the board.",
       "rateLimited": "Too many attempts in a short time. Please wait a minute and try again.",
       "busy": "VereinOS is busy right now. Please try again in a few minutes.",
       "network": "VereinOS is not reachable right now. Please check the connection and try again.",
@@ -197,7 +197,7 @@
       "intro": "With this link you create a new passkey for your account. Then you are signed in and can remove lost passkeys.",
       "sessionsEnd": "All other sign-ins of this account end.",
       "submit": "Create new passkey",
-      "invalid": "This link is not valid (any more). It works for 30 minutes and only once. This command on the server creates a new link:",
+      "invalid": "This link is not valid (any more). It works for 30 minutes and only once. If your account was locked or you have left, please contact the board. This command on the server creates a new link:",
       "invalidHint": "Run it as the user VereinOS runs as, e.g. with “sudo -u <service user>” in front."
     },
     "invite": {
@@ -316,7 +316,13 @@
       "validUntil": "Link valid until {{date}}",
       "noInvites": "No open invitations.",
       "inviteHint": "You can invite someone on a member's page under “Access to the administration”.",
-      "revokeLabel": "Revoke invitation for {{name}}"
+      "revokeLabel": "Revoke invitation for {{name}}",
+      "disabledSince": "Locked since {{date}} ({{reason}})",
+      "disabled": "Locked",
+      "disabledBy": {
+        "admin": "by the administration",
+        "member_left": "member left"
+      }
     },
     "access": {
       "title": "Access to the administration",
@@ -344,13 +350,60 @@
       "done": "Done"
     },
     "notice": {
-      "revoked": "Invitation revoked. The link no longer works."
+      "revoked": "Invitation revoked. The link no longer works.",
+      "locked": "The account of {{name}} is locked.",
+      "unlocked": "The account of {{name}} is unlocked.",
+      "deleted": "The account of {{name}} is deleted."
     },
     "error": {
       "forbidden": "You are not allowed to do that.",
       "memberLeft": "The member has left and cannot be invited.",
       "hasAccount": "The member already has an account.",
-      "gone": "That no longer exists. The page is now up to date."
+      "gone": "That no longer exists. The page is now up to date.",
+      "self": "You cannot lock or delete your own account.",
+      "lastAdmin": "This is the last account with administration. Appoint another administration first.",
+      "unlockLeft": "The member has left, so the account stays locked. Please contact the board; after the member rejoins, you can invite them again.",
+      "notLocked": "The remembered roles have changed in the meantime. The list is up to date now, please unlock again.",
+      "general": "That did not work. Please check the connection and try again."
+    },
+    "actions": {
+      "lock": "Lock",
+      "unlock": "Unlock",
+      "delete": "Delete",
+      "lockLabel": "Lock account {{name}}",
+      "unlockLabel": "Unlock account {{name}}",
+      "deleteLabel": "Delete account {{name}}"
+    },
+    "reason": {
+      "self": "You cannot lock or delete your own account here.",
+      "memberLeft": "The member has left. A new account is only possible after they rejoin and are invited.",
+      "roles": "The account has a role you may not take. Nobody takes more than they have.",
+      "lastAdmin": "This is the only active account with administration. Appoint another administration first."
+    },
+    "lock": {
+      "title": "Lock account?",
+      "text": "When you lock the account of {{name}}:",
+      "roles": "All roles are taken and remembered. You can give them back when unlocking.",
+      "sessions": "All sign-ins end at once.",
+      "signIn": "Nobody can sign in with the account any more.",
+      "confirm": "Lock"
+    },
+    "unlock": {
+      "title": "Unlock account?",
+      "text": "{{name}} can sign in again afterwards.",
+      "choose": "{{name}} can sign in again afterwards. The account had these roles before it was locked. Which should it get back?",
+      "none": "No roles are remembered. The account will have no role; give roles again if needed.",
+      "confirm": "Unlock"
+    },
+    "delete": {
+      "title": "Delete account permanently?",
+      "text": "The account of {{name}} is deleted permanently. This cannot be undone. Deleted are:",
+      "passkeys": "all passkeys",
+      "totp": "the authenticator app",
+      "sessions": "all sign-ins",
+      "roles": "all roles, also the remembered ones",
+      "reinvite": "The member stays and can be invited again.",
+      "confirm": "Delete permanently"
     }
   },
   "roles": {
@@ -376,7 +429,7 @@
       "core_roles_write": "Give, take and manage roles",
       "core_accounts_read": "See accounts and open invitations",
       "core_accounts_invite": "Invite members and revoke invitations",
-      "core_accounts_manage": "Lock, unlock and delete accounts"
+      "core_accounts_manage": "Lock, unlock and delete accounts (deleting is permanent)"
     },
     "account": {
       "label": "Roles",

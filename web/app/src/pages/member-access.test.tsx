@@ -133,7 +133,7 @@ describe('access to the administration on the member page', () => {
 
   it('names the account of a member', async () => {
     const m = apiMember('Klaus', 'Kasse');
-    stub(m, { accounts: [{ id: 'acc-2', display_name: 'Kassenwart', created_at: '2026-10-22T09:00:00Z', member_id: m.id }] });
+    stub(m, { accounts: [{ id: 'acc-2', display_name: 'Kassenwart', created_at: '2026-10-22T09:00:00Z', member_id: m.id, status: 'active', disabled_at: null, disabled_reason: null, locked_roles: [] }] });
     const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
     await flush();
     const s = section(app.container)!;

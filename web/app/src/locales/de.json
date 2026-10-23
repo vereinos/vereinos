@@ -94,7 +94,7 @@
       "setupDone": "VereinOS ist bereits eingerichtet. Bitte melde dich an.",
       "expired": "Die Anfrage ist abgelaufen. Bitte versuche es noch einmal.",
       "verification": "Der Passkey konnte nicht geprüft werden. Bitte versuche es noch einmal.",
-      "loginFailed": "Die Anmeldung hat nicht geklappt. Bitte wähle einen Passkey, den du für diese VereinOS-Adresse erstellt hast.",
+      "loginFailed": "Die Anmeldung hat nicht geklappt. Bitte wähle einen Passkey, den du für diese VereinOS-Adresse erstellt hast. Wenn dein Konto gesperrt wurde oder du ausgetreten bist, wende dich bitte an den Vorstand.",
       "rateLimited": "Zu viele Versuche in kurzer Zeit. Bitte warte eine Minute und versuche es dann erneut.",
       "busy": "VereinOS ist gerade ausgelastet. Bitte versuche es in ein paar Minuten erneut.",
       "network": "VereinOS ist gerade nicht erreichbar. Bitte prüfe die Verbindung und versuche es erneut.",
@@ -197,7 +197,7 @@
       "intro": "Mit diesem Link erstellst du einen neuen Passkey für dein Konto. Danach bist du angemeldet und kannst verlorene Passkeys entfernen.",
       "sessionsEnd": "Alle anderen Anmeldungen dieses Kontos werden dabei beendet.",
       "submit": "Neuen Passkey erstellen",
-      "invalid": "Dieser Link gilt nicht (mehr). Er ist 30 Minuten gültig und funktioniert nur einmal. Einen neuen Link erzeugt dieser Befehl auf dem Server:",
+      "invalid": "Dieser Link gilt nicht (mehr). Er ist 30 Minuten gültig und funktioniert nur einmal. Wenn dein Konto gesperrt wurde oder du ausgetreten bist, wende dich bitte an den Vorstand. Einen neuen Link erzeugt dieser Befehl auf dem Server:",
       "invalidHint": "Führe ihn als der Benutzer aus, unter dem VereinOS läuft, z. B. mit „sudo -u <Dienstbenutzer>“ davor."
     },
     "invite": {
@@ -316,7 +316,13 @@
       "validUntil": "Link gültig bis {{date}}",
       "noInvites": "Keine offenen Einladungen.",
       "inviteHint": "Einladen kannst du auf der Seite eines Mitglieds unter „Zugang zur Verwaltung“.",
-      "revokeLabel": "Einladung für {{name}} widerrufen"
+      "revokeLabel": "Einladung für {{name}} widerrufen",
+      "disabledSince": "Gesperrt seit {{date}} ({{reason}})",
+      "disabled": "Gesperrt",
+      "disabledBy": {
+        "admin": "von der Administration",
+        "member_left": "Mitglied ausgetreten"
+      }
     },
     "access": {
       "title": "Zugang zur Verwaltung",
@@ -344,13 +350,60 @@
       "done": "Fertig"
     },
     "notice": {
-      "revoked": "Einladung widerrufen. Der Link funktioniert nicht mehr."
+      "revoked": "Einladung widerrufen. Der Link funktioniert nicht mehr.",
+      "locked": "Das Konto von {{name}} ist gesperrt.",
+      "unlocked": "Das Konto von {{name}} ist entsperrt.",
+      "deleted": "Das Konto von {{name}} ist gelöscht."
     },
     "error": {
       "forbidden": "Dafür fehlt dir die Berechtigung.",
       "memberLeft": "Das Mitglied ist ausgetreten und kann nicht eingeladen werden.",
       "hasAccount": "Das Mitglied hat schon ein Konto.",
-      "gone": "Das gibt es nicht mehr. Die Anzeige ist jetzt aktuell."
+      "gone": "Das gibt es nicht mehr. Die Anzeige ist jetzt aktuell.",
+      "self": "Dein eigenes Konto kannst du nicht sperren oder löschen.",
+      "lastAdmin": "Das ist das letzte Konto mit Administration. Ernenne zuerst eine weitere Administration.",
+      "unlockLeft": "Das Mitglied ist ausgetreten, deshalb bleibt das Konto gesperrt. Wende dich an den Vorstand; nach einer Neuaufnahme kannst du das Mitglied neu einladen.",
+      "notLocked": "Die gemerkten Rollen haben sich inzwischen geändert. Die Liste ist jetzt aktuell, bitte entsperre noch einmal.",
+      "general": "Das hat nicht geklappt. Bitte prüfe die Verbindung und versuche es erneut."
+    },
+    "actions": {
+      "lock": "Sperren",
+      "unlock": "Entsperren",
+      "delete": "Löschen",
+      "lockLabel": "Konto {{name}} sperren",
+      "unlockLabel": "Konto {{name}} entsperren",
+      "deleteLabel": "Konto {{name}} löschen"
+    },
+    "reason": {
+      "self": "Dein eigenes Konto kannst du hier nicht sperren oder löschen.",
+      "memberLeft": "Das Mitglied ist ausgetreten. Ein neues Konto gibt es nur nach Neuaufnahme und Einladung.",
+      "roles": "Das Konto hat eine Rolle, die du nicht entziehen darfst. Niemand entzieht mehr, als er selbst hat.",
+      "lastAdmin": "Das ist das einzige aktive Konto mit Administration. Ernenne zuerst eine weitere Administration."
+    },
+    "lock": {
+      "title": "Konto sperren?",
+      "text": "Wenn du das Konto von {{name}} sperrst:",
+      "roles": "Alle Rollen werden entzogen und gemerkt. Beim Entsperren kannst du sie wieder vergeben.",
+      "sessions": "Alle Anmeldungen enden sofort.",
+      "signIn": "Mit dem Konto kann sich niemand mehr anmelden.",
+      "confirm": "Sperren"
+    },
+    "unlock": {
+      "title": "Konto entsperren?",
+      "text": "{{name}} kann sich danach wieder anmelden.",
+      "choose": "{{name}} kann sich danach wieder anmelden. Diese Rollen hatte das Konto vor dem Sperren. Welche soll es wieder bekommen?",
+      "none": "Es sind keine Rollen gemerkt. Das Konto hat danach keine Rolle, Rollen vergibst du bei Bedarf neu.",
+      "confirm": "Entsperren"
+    },
+    "delete": {
+      "title": "Konto endgültig löschen?",
+      "text": "Das Konto von {{name}} wird endgültig gelöscht. Das lässt sich nicht rückgängig machen. Gelöscht werden:",
+      "passkeys": "alle Passkeys",
+      "totp": "die Authenticator-App",
+      "sessions": "alle Anmeldungen",
+      "roles": "alle Rollen, auch die gemerkten",
+      "reinvite": "Das Mitglied selbst bleibt erhalten und kann neu eingeladen werden.",
+      "confirm": "Endgültig löschen"
     }
   },
   "roles": {
@@ -376,7 +429,7 @@
       "core_roles_write": "Rollen vergeben, entziehen und verwalten",
       "core_accounts_read": "Konten und offene Einladungen sehen",
       "core_accounts_invite": "Mitglieder einladen und Einladungen widerrufen",
-      "core_accounts_manage": "Konten sperren, entsperren und löschen"
+      "core_accounts_manage": "Konten sperren, entsperren und löschen (Löschen ist endgültig)"
     },
     "account": {
       "label": "Rollen",

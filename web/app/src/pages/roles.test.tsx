@@ -94,9 +94,9 @@ describe('roles translations', () => {
           if (url === '/api/v1/accounts') {
             return jsonResponse({
               accounts: [
-                { id: 'acc-1', display_name: 'A', created_at: '2026-10-01T08:00:00Z', member_id: null },
-                { id: 'acc-2', display_name: 'B', created_at: '2026-10-01T08:00:00Z', member_id: null },
-                { id: 'acc-3', display_name: 'C', created_at: '2026-10-01T08:00:00Z', member_id: null },
+                { id: 'acc-1', display_name: 'A', created_at: '2026-10-01T08:00:00Z', member_id: null, status: 'active', disabled_at: null, disabled_reason: null, locked_roles: [] },
+                { id: 'acc-2', display_name: 'B', created_at: '2026-10-01T08:00:00Z', member_id: null, status: 'active', disabled_at: null, disabled_reason: null, locked_roles: [] },
+                { id: 'acc-3', display_name: 'C', created_at: '2026-10-01T08:00:00Z', member_id: null, status: 'active', disabled_at: null, disabled_reason: null, locked_roles: [] },
               ],
             });
           }

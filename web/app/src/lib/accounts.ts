@@ -1,5 +1,5 @@
-// Account administration of the core (/api/v1/accounts): accounts and
-// invitations. An invitation link holds a token; it lives only in memory
+// Account administration of the core (/api/v1/accounts): accounts,
+// locking, unlocking and deleting them, and invitations. An invitation link holds a token; it lives only in memory
 // and in the dialog that shows it once.
 import { apiCall } from './api';
 import { ApiError } from './auth';
@@ -15,6 +15,13 @@ export interface AdminAccount {
   createdAt: string;
   /** The member the account belongs to; null for the first account. */
   memberId: string | null;
+  status: 'active' | 'disabled';
+  /** RFC 3339; null while active. */
+  disabledAt: string | null;
+  /** Who locked it: the administration, or the core when the member left. */
+  disabledReason: 'admin' | 'member_left' | null;
+  /** Role ids taken on locking, offered again on unlocking; [] while active. */
+  lockedRoles: string[];
 }
 
 export interface Invite {
@@ -33,6 +40,8 @@ export interface IssuedInvite extends Invite {
 }
 
 const isString = (v: unknown): v is string => typeof v === 'string';
+const isStatus = (v: unknown): v is AdminAccount['status'] => v === 'active' || v === 'disabled';
+const isReason = (v: unknown): v is AdminAccount['disabledReason'] => v === null || v === 'admin' || v === 'member_left';
 
 function toAccount(v: unknown): AdminAccount {
   const a = (v ?? {}) as Record<string, unknown>;
@@ -40,11 +49,25 @@ function toAccount(v: unknown): AdminAccount {
     !isString(a.id) ||
     !isString(a.display_name) ||
     !isString(a.created_at) ||
-    !(a.member_id === null || isString(a.member_id))
+    !(a.member_id === null || isString(a.member_id)) ||
+    !isStatus(a.status) ||
+    !(a.disabled_at === null || isString(a.disabled_at)) ||
+    !isReason(a.disabled_reason) ||
+    !Array.isArray(a.locked_roles) ||
+    !a.locked_roles.every(isString)
   ) {
     throw new ApiError(200, 'invalid_response');
   }
-  return { id: a.id, displayName: a.display_name, createdAt: a.created_at, memberId: a.member_id };
+  return {
+    id: a.id,
+    displayName: a.display_name,
+    createdAt: a.created_at,
+    memberId: a.member_id,
+    status: a.status,
+    disabledAt: a.disabled_at,
+    disabledReason: a.disabled_reason,
+    lockedRoles: a.locked_roles,
+  };
 }
 
 function toInvite(v: unknown): Invite {
@@ -85,4 +108,24 @@ export async function createInvite(memberId: string): Promise<IssuedInvite> {
 
 export async function revokeInvite(id: string): Promise<void> {
   await apiCall('DELETE', `${BASE}/invites/${encodeURIComponent(id)}`);
+}
+
+const accountPath = (id: string) => `${BASE}/${encodeURIComponent(id)}`;
+
+/**
+ * Locks the account: the core takes and remembers its roles and ends its
+ * sessions. Needs a fresh confirmation (403 reauth_required, see useReauth).
+ */
+export async function lockAccount(id: string): Promise<AdminAccount> {
+  return toAccount(await apiCall('POST', `${accountPath(id)}/lock`));
+}
+
+/** Unlocks the account and gives back those remembered roles listed in restoreRoles. */
+export async function unlockAccount(id: string, restoreRoles: readonly string[]): Promise<AdminAccount> {
+  return toAccount(await apiCall('POST', `${accountPath(id)}/unlock`, { restore_roles: [...restoreRoles] }));
+}
+
+/** Deletes the account for good, with its passkeys, authenticator app, sessions and roles. */
+export async function deleteAccount(id: string): Promise<void> {
+  await apiCall('DELETE', accountPath(id));
 }

@@ -56,6 +56,11 @@ export interface RoleAssignments {
   canWrite: boolean;
   /** Reads roles and assignments again; the current view stays until then. */
   reload: () => void;
+  /**
+   * Runs a sensitive action with the page's one confirmation dialog (useReauth);
+   * other actions on the page use it too.
+   */
+  withReauth: <T>(action: () => Promise<T>) => Promise<T>;
   /** Messages, the load error and every dialog; render once on the page. */
   output: ReactNode;
   /** For AccountRoles. */
@@ -260,6 +265,7 @@ export function useRoleAssignments(onAccountsStale?: () => void): RoleAssignment
     grants,
     canWrite,
     reload,
+    withReauth,
     output,
     me,
     busy,
