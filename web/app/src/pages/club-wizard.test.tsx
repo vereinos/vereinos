@@ -233,7 +233,7 @@ describe('club wizard', () => {
     expect(primary()).toBe(buildTheme('#aa3355', 'light').primary);
   });
 
-  it('drops an unsaved colour when the wizard is left', async () => {
+  it('asks before an unsaved colour without a name is dropped on leaving', async () => {
     const api = clubApi();
     stubApi({ routes: api.routes });
     const app = await renderApp({ path: CLUB_WIZARD_PATH, settings: { scheme: 'light', language: 'de' } });
@@ -242,9 +242,121 @@ describe('club wizard', () => {
     const red = SEED_SUGGESTIONS.find((s) => s.id === 'red')!;
     await click(app.container.querySelector(`input[name="vos-club-color"][value="${red.hex}"]`));
     expect(primary()).toBe(buildTheme(red.hex, 'light').primary);
+
+    // First click: nothing is sent, the wizard says why and stays.
     await click(button(app.container, 'Später'));
     await flush();
+    expect(api.state.puts).toEqual([]);
+    expect(api.state.clubPuts).toEqual([]);
+    expect(heading(app.container)?.textContent).toBe('Dein Verein');
+    expect(app.container.textContent).toContain(
+      'Name und Farbe sind noch nicht gespeichert. Prüfe die markierten Angaben oder wähle noch einmal „Später“, um ohne Speichern zu gehen.',
+    );
+    expect(app.container.querySelector('input[name="club_name"]')?.getAttribute('aria-invalid')).toBe('true');
+    expect(primary()).toBe(buildTheme(red.hex, 'light').primary);
+
+    // Second click leaves without saving; the preview ends.
+    await click(button(app.container, 'Später'));
+    await flush();
+    expect(api.state.puts).toEqual([{ state: 'later', step: 1 }]);
+    expect(api.state.clubPuts).toEqual([]);
+    expect(heading(app.container)?.textContent).toBe('Willkommen bei VereinOS');
     expect(primary()).toBe(buildTheme(DEFAULT_SEED, 'light').primary);
+  });
+
+  it.each([
+    ['Später', 'later'],
+    ['Jetzt nicht', 'dismissed'],
+  ] as const)('"%s" in step 2 saves a typed name and colour first', async (label, state) => {
+    const api = clubApi();
+    stubApi({ routes: api.routes });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH, settings: { scheme: 'light', language: 'de' } });
+    await flush();
+    await click(button(app.container, 'Weiter'));
+    const blue = SEED_SUGGESTIONS.find((s) => s.id === 'blue')!;
+    await type(app.container.querySelector('input[name="club_name"]'), ' TSV Musterstadt ');
+    await click(app.container.querySelector(`input[name="vos-club-color"][value="${blue.hex}"]`));
+    await click(button(app.container, label));
+    await flush();
+    expect(api.state.clubPuts).toEqual([{ name: 'TSV Musterstadt', color: blue.hex }]);
+    expect(api.state.puts).toEqual([{ state, step: 1 }]);
+    expect(heading(app.container)?.textContent).toBe('Willkommen bei TSV Musterstadt');
+    expect(primary()).toBe(buildTheme(blue.hex, 'light').primary);
+  });
+
+  it('asks again when saving on "Not now" fails, then leaves without', async () => {
+    const api = clubApi({ failClub: () => jsonResponse({ error: 'internal' }, 500) });
+    stubApi({ routes: api.routes });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH, settings: { scheme: 'light', language: 'en' } });
+    await flush();
+    await click(button(app.container, 'Next'));
+    await type(app.container.querySelector('input[name="club_name"]'), 'TSV');
+    await click(button(app.container, 'Not now'));
+    await flush();
+    expect(api.state.puts).toEqual([]);
+    expect(app.container.textContent).toContain(
+      'The name and colour could not be saved. Try again or choose “Not now” again to leave without saving.',
+    );
+    expect(app.container.querySelector<HTMLInputElement>('input[name="club_name"]')?.value).toBe('TSV');
+
+    // Changing the entries asks again instead of dropping them.
+    await type(app.container.querySelector('input[name="club_name"]'), 'TSV 1860');
+    await click(button(app.container, 'Not now'));
+    await flush();
+    expect(api.state.puts).toEqual([]);
+
+    await click(button(app.container, 'Not now'));
+    await flush();
+    expect(api.state.puts).toEqual([{ state: 'dismissed', step: 1 }]);
+    expect(heading(app.container)?.textContent).toBe('Welcome to VereinOS');
+  });
+
+  it.each([
+    ['open', 'Zur Sicherheit', SECURITY_PATH, 'later'],
+    ['later', 'Zu den Konten', ACCOUNTS_PATH, 'later'],
+    ['dismissed', 'Zur Sicherheit', SECURITY_PATH, 'later'],
+    ['done', 'Zu den Konten', ACCOUNTS_PATH, 'done'],
+  ] as const)('a link in step 3 (from %s) remembers the step: %s', async (from, link, path, state) => {
+    const api = clubApi({ club: { name: 'TSV', color: null }, wizard: { state: from, step: 2 } });
+    stubApi({ routes: api.routes });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH });
+    await flush();
+    expect(heading(app.container)?.textContent).toBe('Zugang absichern');
+    const a = button(app.container.querySelector('main')!, link);
+    expect(a.getAttribute('href')).toBe(path);
+    await click(a);
+    await flush();
+    expect(api.state.puts).toEqual([{ state, step: 2 }]);
+  });
+
+  it('the home card after a link in step 3 continues at step 3', async () => {
+    const api = clubApi({ club: { name: 'TSV', color: null }, wizard: { state: 'open', step: 2 } });
+    stubApi({ routes: api.routes });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH });
+    await flush();
+    await click(button(app.container.querySelector('main')!, 'Zur Sicherheit'));
+    await flush();
+    const home = await renderApp();
+    await flush();
+    const card = home.container.querySelector('section[aria-labelledby="home-wizard-title"]')!;
+    expect(card.textContent).toContain('Es fehlen nur noch zwei Sicherheitstipps.');
+    await click(button(card, 'Einrichtung fortsetzen'));
+    await flush();
+    expect(heading(home.container)?.textContent).toBe('Zugang absichern');
+    expect(progress(home.container)).toBe('Schritt 3 von 3');
+  });
+
+  it('lets long button labels wrap', async () => {
+    const api = clubApi();
+    stubApi({ routes: api.routes });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH });
+    await flush();
+    for (const label of ['Weiter', 'Später', 'Jetzt nicht']) {
+      const b = button(app.container, label);
+      expect(b.className).toContain('whitespace-normal');
+      expect(b.className).not.toContain('whitespace-nowrap');
+      expect(b.className).toContain('max-w-full');
+    }
   });
 
   it('shows the field errors of the core', async () => {
@@ -278,7 +390,9 @@ describe('club wizard', () => {
     const accounts = main.querySelector(`a[href="${ACCOUNTS_PATH}"]`);
     expect(security?.textContent).toBe('Zur Sicherheit');
     expect(accounts?.textContent).toBe('Zu den Konten');
-    expect(app.container.textContent).toContain('zweiten Passkey oder einer Authenticator-App');
+    expect(app.container.textContent).toContain('Zweite Anmeldemöglichkeit einrichten');
+    expect(app.container.textContent).toContain('mit einem Code aus einer Authenticator-App');
+    expect(app.container.textContent).not.toMatch(/TOTP|Reserve-Faktor/);
     expect(app.container.textContent).toContain('zweite Person ein und gib ihr die Rolle admin');
     await click(button(app.container, 'Fertig'));
     await flush();
@@ -309,6 +423,45 @@ describe('home page and club', () => {
     const app = await renderApp();
     await flush();
     expect(!!app.container.querySelector('section[aria-labelledby="home-wizard-title"]')).toBe(shown);
+  });
+
+  it.each([
+    ['de', 'Jetzt nicht', 'Die Erinnerung ist ausgeblendet. Den Assistenten findest du jederzeit im Menü „Einstellungen“ unter „Verein einrichten“.'],
+    ['en', 'Not now', 'The reminder is hidden. You can find the wizard at any time in the “Settings” menu under “Set up the club”.'],
+  ] as const)('"Not now" on the card says where the wizard is (%s)', async (language, label, note) => {
+    const api = clubApi({ wizard: { state: 'open', step: 0 } });
+    stubApi({ routes: api.routes });
+    const app = await renderApp({ settings: { scheme: 'system', language } });
+    await flush();
+    const card = app.container.querySelector('section[aria-labelledby="home-wizard-title"]')!;
+    await click(button(card, label));
+    await flush();
+    expect(app.container.querySelector('section[aria-labelledby="home-wizard-title"]')).toBeNull();
+    const status = [...app.container.querySelectorAll('[role="status"]')].find((e) => e.textContent === note);
+    expect(status).toBeTruthy();
+    expect(document.activeElement).toBe(status);
+  });
+
+  it('asks the core once for the wizard, for card and menu together', async () => {
+    const api = clubApi({ wizard: { state: 'later', step: 1 } });
+    const fetchMock = stubApi({ routes: api.routes });
+    const app = await renderApp();
+    await flush();
+    expect(app.container.querySelector('section[aria-labelledby="home-wizard-title"]')).toBeTruthy();
+    await click(app.container.querySelector('button[aria-expanded]'));
+    expect(findButton(app.container, 'Verein einrichten')).toBeTruthy();
+    expect(calls(fetchMock).filter((c) => c === `GET ${WIZARD}`)).toHaveLength(1);
+  });
+
+  it('lets the card buttons wrap', async () => {
+    const api = clubApi({ wizard: { state: 'open', step: 0 } });
+    stubApi({ routes: api.routes });
+    const app = await renderApp();
+    await flush();
+    const card = app.container.querySelector('section[aria-labelledby="home-wizard-title"]')!;
+    for (const label of ['Einrichtung fortsetzen', 'Jetzt nicht']) {
+      expect(button(card, label).className).toContain('whitespace-normal');
+    }
   });
 
   it('shows no card on 403', async () => {

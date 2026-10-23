@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { ACCOUNTS_PATH, listNotices, type Notice } from '@/lib/accounts';
-import { CLUB_WIZARD_PATH, getWizard, saveWizard, wizardPending, type Wizard } from '@/lib/club';
+import { CLUB_WIZARD_PATH, saveWizard, WIZARD_STEPS, wizardPending } from '@/lib/club';
+import { useClubWizard } from '@/lib/club-wizard-context';
 import { fetchHealth, type Health } from '@/lib/health';
 import { useSettings } from '@/lib/settings-context';
+import { wrapButtonClass } from '@/pages/club-wizard';
 
 export function HomePage() {
   const { t } = useTranslation();
@@ -101,28 +103,22 @@ function Notices() {
 
 /**
  * Reminder to finish the setup wizard while it is open or postponed with
- * "Later". "Not now" hides it for good; the settings menu still starts the
- * wizard. Without core.club.write (403), signed out or offline there is no
- * card.
+ * "Later". "Not now" hides it for good and says where the wizard is found
+ * again (settings menu). Without core.club.write (403), signed out or
+ * offline there is no card.
  */
 function ResumeWizard() {
   const { t } = useTranslation();
-  const [wizard, setWizard] = useState<Wizard | null>(null);
+  const { wizard, setWizard } = useClubWizard();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [dismissed, setDismissed] = useState(false);
+  const noteRef = useRef<HTMLParagraphElement>(null);
 
+  // The "Not now" button is gone: the focus goes to the note that replaces the card.
   useEffect(() => {
-    const controller = new AbortController();
-    getWizard(controller.signal).then(
-      (w) => {
-        if (!controller.signal.aborted) setWizard(w);
-      },
-      () => {
-        if (!controller.signal.aborted) setWizard(null);
-      },
-    );
-    return () => controller.abort();
-  }, []);
+    if (dismissed) noteRef.current?.focus();
+  }, [dismissed]);
 
   async function dismiss() {
     if (!wizard || busy) return;
@@ -130,6 +126,7 @@ function ResumeWizard() {
     setError('');
     try {
       setWizard(await saveWizard({ state: 'dismissed', step: wizard.step }));
+      setDismissed(true);
     } catch {
       setError(t('clubWizard.error'));
     } finally {
@@ -137,6 +134,13 @@ function ResumeWizard() {
     }
   }
 
+  if (dismissed) {
+    return (
+      <p ref={noteRef} role="status" tabIndex={-1} className="text-body-large focus:outline-hidden">
+        {t('clubWizard.resume.dismissed', { settings: t('nav.settings'), entry: t('clubWizard.menu') })}
+      </p>
+    );
+  }
   if (!wizard || !wizardPending(wizard)) return null;
   return (
     <section
@@ -146,12 +150,19 @@ function ResumeWizard() {
       <h2 id="home-wizard-title" className="text-title-medium">
         {t('clubWizard.resume.title')}
       </h2>
-      <p className="text-body-large">{t('clubWizard.resume.text')}</p>
-      <div className="flex flex-wrap gap-2">
-        <Button asChild>
+      <p className="text-body-large">
+        {t(wizard.step === WIZARD_STEPS - 1 ? 'clubWizard.resume.textSecurity' : 'clubWizard.resume.text')}
+      </p>
+      <div className="flex max-w-full flex-wrap gap-2">
+        <Button asChild className={wrapButtonClass}>
           <Link to={CLUB_WIZARD_PATH}>{t('clubWizard.resume.continue')}</Link>
         </Button>
-        <Button variant="ghost" aria-disabled={busy || undefined} onClick={() => void dismiss()}>
+        <Button
+          variant="ghost"
+          className={wrapButtonClass}
+          aria-disabled={busy || undefined}
+          onClick={() => void dismiss()}
+        >
           {t('clubWizard.resume.notNow')}
         </Button>
       </div>

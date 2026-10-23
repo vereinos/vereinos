@@ -9,7 +9,16 @@ import { TextField } from '@/components/text-field';
 import { LANGUAGES } from '@/i18n';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
-import { getClub, getWizard, saveClub, saveWizard, WIZARD_STEPS, type WizardState } from '@/lib/club';
+import {
+  getClub,
+  getWizard,
+  saveClub,
+  saveWizard,
+  WIZARD_STEPS,
+  type Club,
+  type WizardState,
+} from '@/lib/club';
+import { useClubWizard } from '@/lib/club-wizard-context';
 import { useSettings } from '@/lib/settings-context';
 import { useApiError } from '@/lib/use-api-error';
 import { SECURITY_PATH } from '@/pages/security';
@@ -19,6 +28,12 @@ export interface ClubWizardState {
   restart?: boolean;
 }
 
+/**
+ * Buttons of the wizard and its home card: long labels wrap inside the
+ * button instead of running out of a narrow screen.
+ */
+export const wrapButtonClass = 'max-w-full py-2 text-center whitespace-normal';
+
 const LAST_STEP = WIZARD_STEPS - 1;
 const STEP_KEYS = ['language', 'club', 'security'] as const;
 
@@ -27,16 +42,20 @@ const optionClass =
 const cardClass = 'flex flex-col items-start gap-3 rounded-large bg-surface-container-low p-4';
 
 type View = 'loading' | 'ready' | 'forbidden' | 'error';
+type StoreResult = 'saved' | 'invalid' | 'failed' | 'unauthenticated';
 
 /**
  * Setup wizard after the first setup: language, name and colour of the
  * club, security tips. Every step can be left with "Later" (remembers the
  * step, the home page reminds) or "Not now" (no reminder; the settings menu
- * starts it again).
+ * starts it again). Name and colour typed in are saved when leaving; if
+ * that is not possible, the wizard says so and leaves only on a second
+ * click, so nothing is lost silently.
  */
 export function ClubWizardPage() {
   const { t } = useTranslation();
   const { settings, update, setClub, previewColor } = useSettings();
+  const { setWizard } = useClubWizard();
   const location = useLocation();
   const navigate = useNavigate();
   const onError = useApiError();
@@ -44,13 +63,18 @@ export function ClubWizardPage() {
   const [view, setView] = useState<View>('loading');
   const [attempt, setAttempt] = useState(0);
   const [step, setStep] = useState(0);
+  const [wizardState, setWizardState] = useState<WizardState>('open');
+  const [saved, setSaved] = useState<Club>({ name: '', color: null });
   const [name, setName] = useState('');
   const [color, setColor] = useState<string | null>(null);
   const [nameError, setNameError] = useState('');
   const [colorError, setColorError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  // Saving name and colour failed once on leaving: the next "Later"/"Not now" leaves without.
+  const [discard, setDiscard] = useState(false);
   const colorHint = useId();
+  const unsaved = name.trim() !== saved.name || color !== saved.color;
 
   // location.key: the menu entry starts again even while the wizard is open.
   useEffect(() => {
@@ -59,12 +83,16 @@ export function ClubWizardPage() {
     Promise.all([getWizard(controller.signal), getClub(controller.signal)]).then(
       ([wizard, club]) => {
         if (controller.signal.aborted) return;
+        setWizard(wizard);
+        setWizardState(wizard.state);
         setStep(restart ? 0 : wizard.step);
+        setSaved(club);
         setName(club.name);
         setColor(club.color);
         setNameError('');
         setColorError('');
         setMessage('');
+        setDiscard(false);
         setView('ready');
       },
       (err: unknown) => {
@@ -74,28 +102,53 @@ export function ClubWizardPage() {
       },
     );
     return () => controller.abort();
-  }, [location.key, restart, attempt, onError]);
+  }, [location.key, restart, attempt, onError, setWizard]);
 
   // An unsaved colour is only a preview: it ends with the wizard.
   useEffect(() => () => previewColor(undefined), [previewColor]);
 
+  function changeName(value: string) {
+    setName(value);
+    setDiscard(false);
+  }
+
   function pick(hex: string) {
     setColor(hex);
     setColorError('');
+    setDiscard(false);
     previewColor(hex);
   }
 
   function goTo(next: number) {
     setMessage('');
+    setDiscard(false);
     setStep(next);
   }
 
-  async function leave(state: WizardState) {
+  async function storeWizard(state: WizardState, at: number) {
+    const stored = await saveWizard({ state, step: at });
+    setWizard(stored);
+    setWizardState(stored.state);
+  }
+
+  async function leave(state: WizardState, action: string) {
     if (busy) return;
+    if (unsaved && !discard) {
+      const result = await storeClub();
+      if (result === 'unauthenticated') return;
+      if (result !== 'saved') {
+        setDiscard(true);
+        setStep(1); // where the marked fields are
+        setMessage(
+          t(result === 'invalid' ? 'clubWizard.club.unsavedInvalid' : 'clubWizard.club.unsavedError', { action }),
+        );
+        return;
+      }
+    }
     setBusy(true);
     setMessage('');
     try {
-      await saveWizard({ state, step });
+      await storeWizard(state, step);
       navigate('/');
     } catch (err) {
       if (onError(err) !== 'unauthenticated') setMessage(t('clubWizard.error'));
@@ -103,24 +156,26 @@ export function ClubWizardPage() {
     }
   }
 
-  async function saveClubStep() {
+  /** Saves name and colour; marks the fields the core rejects. */
+  async function storeClub(): Promise<StoreResult> {
     const trimmed = name.trim();
     setColorError('');
     if (!trimmed) {
       setNameError(t('clubWizard.club.nameErrors.required'));
       setMessage(t('clubWizard.club.checkFields'));
-      return;
+      return 'invalid';
     }
     setNameError('');
     setBusy(true);
     setMessage('');
     try {
-      const saved = await saveClub({ name: trimmed, color });
-      setClub(saved);
+      const stored = await saveClub({ name: trimmed, color });
+      setClub(stored);
+      setSaved(stored);
       previewColor(undefined);
-      setName(saved.name);
-      setColor(saved.color);
-      goTo(2);
+      setName(stored.name);
+      setColor(stored.color);
+      return 'saved';
     } catch (err) {
       const problem = onError(err);
       if (problem === 'invalid' && err instanceof ApiError) {
@@ -130,12 +185,27 @@ export function ClubWizardPage() {
         }
         if (err.fields.color) setColorError(t('clubWizard.club.colorError'));
         setMessage(t('clubWizard.club.checkFields'));
-      } else if (problem !== 'unauthenticated') {
-        setMessage(t('clubWizard.error'));
+        return 'invalid';
       }
+      if (problem === 'unauthenticated') return 'unauthenticated';
+      setMessage(t('clubWizard.error'));
+      return 'failed';
     } finally {
       setBusy(false);
     }
+  }
+
+  async function saveClubStep() {
+    if ((await storeClub()) === 'saved') goTo(2);
+  }
+
+  /**
+   * The links of the last step leave the wizard: remember that step first,
+   * so the home card stays (or stays away after "done") and the wizard
+   * continues there. The link does not wait; a failure keeps the old state.
+   */
+  function rememberLastStep() {
+    storeWizard(wizardState === 'done' ? 'done' : 'later', LAST_STEP).catch(() => {});
   }
 
   function submit(e: FormEvent) {
@@ -143,7 +213,7 @@ export function ClubWizardPage() {
     if (busy) return;
     if (step === 0) goTo(1);
     else if (step === 1) void saveClubStep();
-    else void leave('done');
+    else void leave('done', t('clubWizard.finish'));
   }
 
   if (view === 'loading') {
@@ -160,7 +230,11 @@ export function ClubWizardPage() {
         <p role="alert" className="text-body-large">
           {t(view === 'forbidden' ? 'clubWizard.forbidden' : 'clubWizard.error')}
         </p>
-        {view === 'error' && <Button onClick={() => setAttempt((n) => n + 1)}>{t('clubWizard.retry')}</Button>}
+        {view === 'error' && (
+          <Button className={wrapButtonClass} onClick={() => setAttempt((n) => n + 1)}>
+            {t('clubWizard.retry')}
+          </Button>
+        )}
       </div>
     );
   }
@@ -212,7 +286,7 @@ export function ClubWizardPage() {
             maxLength={100}
             required
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => changeName(e.target.value)}
           />
           <fieldset aria-describedby={colorHint} className="flex flex-col gap-2">
             <legend className="mb-1 text-title-small text-on-surface-variant">
@@ -267,8 +341,8 @@ export function ClubWizardPage() {
               {t('clubWizard.security.reserveTitle')}
             </h2>
             <p className="text-body-large">{t('clubWizard.security.reserveText')}</p>
-            <Button asChild variant="outline">
-              <Link to={SECURITY_PATH}>
+            <Button asChild variant="outline" className={wrapButtonClass}>
+              <Link to={SECURITY_PATH} onClick={rememberLastStep}>
                 <KeyRound aria-hidden="true" />
                 {t('clubWizard.security.reserveLink')}
               </Link>
@@ -279,8 +353,8 @@ export function ClubWizardPage() {
               {t('clubWizard.security.adminTitle')}
             </h2>
             <p className="text-body-large">{t('clubWizard.security.adminText')}</p>
-            <Button asChild variant="outline">
-              <Link to={ACCOUNTS_PATH}>
+            <Button asChild variant="outline" className={wrapButtonClass}>
+              <Link to={ACCOUNTS_PATH} onClick={rememberLastStep}>
                 <UserPlus aria-hidden="true" />
                 {t('clubWizard.security.adminLink')}
               </Link>
@@ -297,21 +371,33 @@ export function ClubWizardPage() {
       </p>
 
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap gap-2">
+        <div className="flex max-w-full flex-wrap gap-2">
           {step > 0 && (
-            <Button type="button" variant="outline" onClick={() => goTo(step - 1)}>
+            <Button type="button" variant="outline" className={wrapButtonClass} onClick={() => goTo(step - 1)}>
               {t('clubWizard.back')}
             </Button>
           )}
-          <Button type="submit" aria-disabled={busy || undefined}>
+          <Button type="submit" className={wrapButtonClass} aria-disabled={busy || undefined}>
             {step === LAST_STEP ? t('clubWizard.finish') : t('clubWizard.next')}
           </Button>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="ghost" aria-disabled={busy || undefined} onClick={() => void leave('later')}>
+        <div className="flex max-w-full flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            className={wrapButtonClass}
+            aria-disabled={busy || undefined}
+            onClick={() => void leave('later', t('clubWizard.later'))}
+          >
             {t('clubWizard.later')}
           </Button>
-          <Button type="button" variant="ghost" aria-disabled={busy || undefined} onClick={() => void leave('dismissed')}>
+          <Button
+            type="button"
+            variant="ghost"
+            className={wrapButtonClass}
+            aria-disabled={busy || undefined}
+            onClick={() => void leave('dismissed', t('clubWizard.notNow'))}
+          >
             {t('clubWizard.notNow')}
           </Button>
         </div>

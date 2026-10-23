@@ -7,7 +7,8 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { LANGUAGES } from '@/i18n';
 import { errorKind } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
-import { CLUB_WIZARD_PATH, getWizard } from '@/lib/club';
+import { CLUB_WIZARD_PATH } from '@/lib/club';
+import { useClubWizard } from '@/lib/club-wizard-context';
 import { COLOR_SCHEMES } from '@/lib/settings';
 import { useSettings } from '@/lib/settings-context';
 import type { ClubWizardState } from '@/pages/club-wizard';
@@ -27,7 +28,10 @@ export function SettingsMenu() {
   const [signOutError, setSignOutError] = useState('');
   const account = auth.state === 'ready' ? auth.status.account : undefined;
   const accountTitleId = useId();
-  const canSetUpClub = useClubWriteRight();
+  // Reading the wizard state needs core.club.write: a 403 (or any failure)
+  // hides the entry. The own roles are no help, reading them needs
+  // core.roles.read. The answer is shared with the home page.
+  const canSetUpClub = !!useClubWizard().wizard;
 
   async function leave(everywhere: boolean) {
     if (signingOut) return;
@@ -200,24 +204,3 @@ export function SettingsMenu() {
   );
 }
 
-/**
- * Whether the account may set up the club: reading the wizard state needs
- * core.club.write, so a 403 (or any failure) hides the entry. The own
- * roles are no help here, reading them needs core.roles.read.
- */
-function useClubWriteRight(): boolean {
-  const [allowed, setAllowed] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    getWizard(controller.signal).then(
-      () => {
-        if (!controller.signal.aborted) setAllowed(true);
-      },
-      () => {
-        if (!controller.signal.aborted) setAllowed(false);
-      },
-    );
-    return () => controller.abort();
-  }, []);
-  return allowed;
-}

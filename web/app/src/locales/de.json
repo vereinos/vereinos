@@ -500,7 +500,7 @@
     "finish": "Fertig",
     "later": "Später",
     "notNow": "Jetzt nicht",
-    "skipHint": "„Später“ merkt sich den Schritt, die Startseite erinnert dich. „Jetzt nicht“ blendet die Erinnerung aus; über die Einstellungen startest du den Assistenten jederzeit wieder.",
+    "skipHint": "„Später“ merkt sich den Schritt und deine Angaben, die Startseite erinnert dich. „Jetzt nicht“ blendet die Erinnerung aus; über die Einstellungen startest du den Assistenten jederzeit wieder.",
     "loading": "Einrichtung wird geladen …",
     "forbidden": "Den Verein einrichten darf nur, wer das Recht „Verein einrichten“ hat. Frag die Administration.",
     "error": "Das hat nicht geklappt. Bitte versuche es erneut.",
@@ -522,7 +522,7 @@
         "invalid_chars": "Der Name enthält Zeichen, die nicht erlaubt sind, etwa einen Zeilenumbruch."
       },
       "colorLabel": "Vereinsfarbe",
-      "colorHint": "Die Farbe färbt die ganze Oberfläche für alle Mitglieder. Du siehst sie sofort, gespeichert wird sie mit „Weiter“.",
+      "colorHint": "Die Farbe färbt die ganze Oberfläche für alle Mitglieder. Du siehst sie sofort, gespeichert wird sie zusammen mit dem Namen, sobald du weitergehst oder den Assistenten verlässt.",
       "colors": {
         "green": "Grün",
         "blue": "Blau",
@@ -533,13 +533,15 @@
       },
       "custom": "Eigene Farbe wählen",
       "colorError": "Diese Farbe lässt sich nicht speichern. Bitte wähle eine andere.",
-      "checkFields": "Bitte prüfe die markierten Angaben."
+      "checkFields": "Bitte prüfe die markierten Angaben.",
+      "unsavedInvalid": "Name und Farbe sind noch nicht gespeichert. Prüfe die markierten Angaben oder wähle noch einmal „{{action}}“, um ohne Speichern zu gehen.",
+      "unsavedError": "Name und Farbe ließen sich nicht speichern. Versuche es erneut oder wähle noch einmal „{{action}}“, um ohne Speichern zu gehen."
     },
     "security": {
       "title": "Zugang absichern",
       "intro": "Zwei Empfehlungen, damit sich der Verein nicht aussperrt. Beides ist freiwillig und geht auch später.",
-      "reserveTitle": "Reserve-Faktor einrichten",
-      "reserveText": "Geht dein Gerät verloren, kommst du mit einem zweiten Passkey oder einer Authenticator-App (TOTP) trotzdem hinein.",
+      "reserveTitle": "Zweite Anmeldemöglichkeit einrichten",
+      "reserveText": "Geht dein Gerät verloren, kommst du trotzdem hinein: mit einem zweiten Passkey, etwa auf einem anderen Gerät, oder mit einem Code aus einer Authenticator-App.",
       "reserveLink": "Zur Sicherheit",
       "adminTitle": "Zweiten Admin einladen",
       "adminText": "Hat nur ein Konto die Rolle admin und fällt diese Person aus, kommt niemand mehr an die Verwaltung. Lade eine zweite Person ein und gib ihr die Rolle admin.",
@@ -549,8 +551,10 @@
     "resume": {
       "title": "Verein fertig einrichten",
       "text": "Name, Farbe und zwei Sicherheitstipps fehlen noch. Das dauert nur ein paar Minuten.",
+      "textSecurity": "Es fehlen nur noch zwei Sicherheitstipps. Das dauert nur einen Moment.",
       "continue": "Einrichtung fortsetzen",
-      "notNow": "Jetzt nicht"
+      "notNow": "Jetzt nicht",
+      "dismissed": "Die Erinnerung ist ausgeblendet. Den Assistenten findest du jederzeit im Menü „{{settings}}“ unter „{{entry}}“."
     }
   }
 }
