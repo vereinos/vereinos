@@ -51,3 +51,35 @@ Optionen dürfen auch nach den Argumenten stehen. Mitgliederdaten gibt `vos` nur
 - `POST /api/v1/auth/cli/code` `{}`: braucht eine Sitzung (`401`) mit frischer Bestätigung (`403 reauth_required`); Antwort `201 {"code", "expires_at"}`. Der Code (32 Byte Zufall, base64url) liegt nur als SHA-256 im Arbeitsspeicher des Kerns; Prüfprotokoll `auth.cli_code_issued`.
 - `POST /api/v1/auth/cli/login` `{"code"}`: Antwort `200 {"token", "expires_at", "account": {"id", "display_name"}}` ohne Cookie. Ein falscher, abgelaufener, benutzter oder ersetzter Code, ein Code, dessen ausstellende Sitzung beendet ist, und ein gesperrtes Konto ergeben `401 invalid_token`. Prüfprotokoll `auth.login` mit `via=cli_code`, Fehlschläge `auth.login_failed` mit `reason=cli_code` bzw. `account_disabled`, je Grund und Minute zusammengefasst: der erste sofort mit `count=1`, die weiteren nach Ablauf der Minute als ein Sammeleintrag mit `count` und `minute`. Es gilt das Rate-Limit aller Anmeldeanfragen.
 - Jede Anfrage an den Kern darf statt des Cookies `Authorization: Bearer <token>` senden. Ist der Header da, gilt nur er. Die Prüfung des `Origin` bleibt davor; Browser senden den Header nicht von selbst.
+
+## Server-Befehl: externe Anmeldung
+
+Nicht Teil von `vos`, sondern des Kerns: `vos-core external-login` schaltet die Anmeldung über einen externen OpenID-Anbieter frei (Google, Microsoft oder ein anderer OIDC-Anbieter). Er läuft wie `vos-core recover` auf dem Server als Besitzer der Datenbank, liest dieselbe Konfiguration und schreibt ins Prüfprotokoll mit dem Akteur `system/cli` (braucht also die vorhandene `core.key`). Datenschutz und API: [Anmeldung](datenschutz/anmeldung.md), Abschnitt „Externe Anbieter“; ausgehende Verbindungen: [Konfiguration](konfiguration.md#ausgehende-verbindungen).
+
+```sh
+# 1. Anbieter eintragen (ausgeschaltet). Das Client-Secret kommt nur über stdin:
+sudo -u vereinos vos-core external-login set --id google --preset google \
+  --client-id 1234.apps.googleusercontent.com --client-secret-stdin < secret.txt
+# Microsoft braucht die Tenant-ID (GUID); "common" geht nicht, weil der Aussteller dann je Person anders ist:
+sudo -u vereinos vos-core external-login set --id microsoft --preset microsoft --tenant <guid> \
+  --client-id <app-id> --client-secret-stdin
+# Ein anderer Anbieter mit seiner Aussteller-URL (https):
+sudo -u vereinos vos-core external-login set --id keycloak --issuer https://id.verein.example/realms/verein \
+  --name "Vereins-Login" --client-id vereinos --client-secret-stdin
+
+# 2. Die ausgegebene Redirect-URI <public_url>/api/v1/auth/external/callback beim Anbieter exakt eintragen.
+
+# 3. Einschalten: prüft vorher die Konfiguration des Anbieters (Discovery, Aussteller exakt).
+sudo -u vereinos vos-core external-login enable google
+
+vos-core external-login list              # Kennung, Name, Aussteller, Client-ID, an/aus, Zahl der Verknüpfungen – kein Secret
+vos-core external-login disable google    # ausschalten; Verknüpfungen bleiben
+vos-core external-login remove google     # entfernen; löscht alle Verknüpfungen und nennt ihre Zahl
+```
+
+- `set` liest das Secret aus der ersten Zeile von stdin, nie aus einem Argument (sonst stünde es in der Shell-Historie und der Prozessliste). Es liegt verschlüsselt in der Datenbank (AES-256-GCM, Schlüssel aus `core.key`); `list`, Logs und Prüfprotokoll zeigen es nie. Die Redirect-URI steht auf stdout, Hinweise auf stderr.
+- `set` für einen vorhandenen Anbieter ändert Name, Client-ID und Secret und lässt ihn an oder aus. Die Aussteller-URL lässt sich nicht ändern, weil die Verknüpfungen zu genau einem Aussteller gehören: erst `remove`, dann `set`.
+- Höchstens 5 Anbieter. Kennung: 2–32 Zeichen aus `a–z`, `0–9` und `-`.
+- `enable` schaltet nur ein, wenn die Discovery des Anbieters per https antwortet und denselben Aussteller nennt; sonst Exit-Code 1. Die Oberfläche bietet die externe Anmeldung erst mit dem nächsten Ausbau an; bis dahin steht nur die API bereit, darauf weist `enable` hin.
+- Konten entstehen nie über den Anbieter allein: Ein Mitglied verknüpft den Anbieter beim Annehmen einer Einladung oder später auf der Sicherheitsseite. Hat ein Konto einen Passkey oder eine Authenticator-App, fragt der Kern nach dem Anbieter diesen Faktor ab. Konten ohne eigenen Faktor sind nach 10 Anmeldungen (Admins sofort) auf das Einrichten eines Faktors beschränkt.
+- Exit-Codes: `0` Erfolg, `1` Datenbankfehler, unbekannter Anbieter oder Discovery gescheitert, `2` falscher Aufruf, ungültige Eingabe, Konfiguration, fehlende `core.key` (außer `list`) oder falscher Benutzer.

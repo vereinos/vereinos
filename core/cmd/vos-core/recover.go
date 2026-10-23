@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -29,6 +30,11 @@ type recoverEnv struct {
 	stderr  io.Writer
 	euid    func() int
 	now     func() time.Time
+	// stdin is read by `external-login set`; nil means os.Stdin.
+	stdin io.Reader
+	// httpClient checks external providers (`external-login enable`); nil
+	// means the default client of package extoidc.
+	httpClient *http.Client
 }
 
 // runRecover is `vos-core recover [--account <id>]`: it issues a one-time

@@ -59,6 +59,8 @@ func main() {
 			os.Exit(runOIDCClient(context.Background(), os.Args[2:], env))
 		case "audit":
 			os.Exit(runAudit(context.Background(), os.Args[2:], env))
+		case "external-login":
+			os.Exit(runExternalLogin(context.Background(), os.Args[2:], env))
 		}
 	}
 	cfg, err := config.Load(os.Environ())

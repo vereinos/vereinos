@@ -13,8 +13,11 @@ const (
 	ceremonyTTL = 5 * time.Minute
 	// totpCeremonyTTL leaves time to install an authenticator app.
 	totpCeremonyTTL = 10 * time.Minute
-	maxCeremonies   = 1000
-	ceremonyBytes   = 16 // 128 bits
+	// externalCeremonyTTL leaves time for the sign-in at the external
+	// provider.
+	externalCeremonyTTL = 10 * time.Minute
+	maxCeremonies       = 1000
+	ceremonyBytes       = 16 // 128 bits
 )
 
 type ceremonyKind int
@@ -28,6 +31,12 @@ const (
 	kindRecover
 	kindInvite
 	kindCLI
+	// kindExternal is a sign-in at an external provider between begin and
+	// callback; its ID is the OAuth state.
+	kindExternal
+	// kindSecond is the second step after an external sign-in of an
+	// account with a factor of its own.
+	kindSecond
 )
 
 // ceremony is the server state between begin and finish of a WebAuthn
@@ -45,7 +54,16 @@ type ceremony struct {
 	// session takes the confirmation over.
 	sessionID  string
 	verifiedAt time.Time
-	expires    time.Time
+	// External sign-in: provider (external and second step), purpose,
+	// nonce, PKCE verifier and the hash of the binding cookie (external
+	// only). A link also sets accountID and sessionID, an invitation
+	// accountID, displayName and tokenHash.
+	provider string
+	purpose  string
+	nonce    string
+	verifier string
+	bindHash [32]byte
+	expires  time.Time
 }
 
 // ceremonies keeps open ceremonies in memory. Each can be taken once.
@@ -75,8 +93,11 @@ func (cs *ceremonies) add(c ceremony, now time.Time) (string, error) {
 	_, _ = rand.Read(raw[:]) // never fails; crashes the program if the OS has no randomness
 	id := base64.RawURLEncoding.EncodeToString(raw[:])
 	ttl := ceremonyTTL
-	if c.kind == kindTOTP {
+	switch c.kind {
+	case kindTOTP:
 		ttl = totpCeremonyTTL
+	case kindExternal:
+		ttl = externalCeremonyTTL
 	}
 	c.expires = now.Add(ttl)
 	cs.m[id] = c
@@ -128,6 +149,20 @@ func (cs *ceremonies) get(id string, kind ceremonyKind, now time.Time) (ceremony
 	if !ok || c.kind != kind || !now.Before(c.expires) {
 		return ceremony{}, false
 	}
+	return c, true
+}
+
+// update changes the open ceremony id of kind with f, keeping its expiry,
+// and returns the changed ceremony.
+func (cs *ceremonies) update(id string, kind ceremonyKind, now time.Time, f func(*ceremony)) (ceremony, bool) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	c, ok := cs.m[id]
+	if !ok || c.kind != kind || !now.Before(c.expires) {
+		return ceremony{}, false
+	}
+	f(&c)
+	cs.m[id] = c
 	return c, true
 }
 

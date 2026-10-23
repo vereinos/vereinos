@@ -7,13 +7,17 @@
 // accounts come from invitations (see invite.go): a one-time link for a
 // member, created by the administration. The CLI signs in with a one-time
 // code from a confirmed browser session and sends its session token as
-// Bearer (see cli.go).
+// Bearer (see cli.go). An external OpenID provider the administration
+// enabled can sign linked accounts in, but never replaces a factor of the
+// account's own; accounts without one are restricted after a few sign-ins
+// (see external.go).
 //
 // Secrets never reach a log or the database in plain form: the database
 // holds only SHA-256 of session, recovery and invitation tokens, TOTP secrets
-// encrypted with a key derived from core.key, the setup code lives as a
-// hash in memory and WebAuthn challenges only in the in-memory ceremony
-// store. The single exception is the setup code line at startup, which is
+// and the client secrets of external providers encrypted with keys derived
+// from core.key, the setup code lives as a hash in memory and WebAuthn
+// challenges, OAuth state, nonce and PKCE verifier only in the in-memory
+// ceremony store. The single exception is the setup code line at startup, which is
 // the only way to hand the code to the operator; it expires and works only
 // once.
 //
@@ -179,6 +183,11 @@ type Options struct {
 	// deleted and gives remembered roles back on unlock. Without it, Lock,
 	// Unlock, DeleteAccount and LockLeftMembers fail.
 	Roles RoleManager
+	// ExternalHTTPClient talks to external sign-in providers; nil means a
+	// client with the default transport. Either way requests are https
+	// only, limited in time and size and follow no redirects (see
+	// package extoidc).
+	ExternalHTTPClient *http.Client
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
 	// Logger receives the setup code line; nil means slog.Default().
@@ -214,8 +223,29 @@ type Session struct {
 	CreatedAt  time.Time
 	LastSeenAt time.Time
 	ExpiresAt  time.Time
-	// VerifiedAt is the last confirmation with a passkey or code.
+	// VerifiedAt is the last confirmation with a passkey or code, or the
+	// external sign-in of an account without a factor.
 	VerifiedAt time.Time
+	// factors is filled by Service.session for the request's session.
+	factors factorState
+}
+
+// factorState is what the duty of a second factor needs to know about the
+// account of a session.
+type factorState struct {
+	// none: the account has neither passkey nor authenticator app.
+	none bool
+	// logins counts its external sign-ins without a factor.
+	logins int
+	// admin: the account holds the admin role (only looked up for none).
+	admin bool
+}
+
+// restricted reports whether the session may do nothing but set up a
+// factor and sign out: an account without a factor that is admin or has
+// signed in more than MaxFactorlessLogins times without one.
+func (f factorState) restricted() bool {
+	return f.none && (f.admin || f.logins > MaxFactorlessLogins)
 }
 
 // Service signs accounts in and keeps their sessions. It is safe for
@@ -236,6 +266,7 @@ type Service struct {
 	ceremonies *ceremonies
 	totpAEAD   cipher.AEAD
 	totpLimit  *totpLimiter
+	ext        *extProviders
 	fails      *failCounter
 	// undecryptable warns once if a TOTP secret does not decrypt.
 	undecryptable sync.Once
@@ -262,6 +293,10 @@ func New(st *store.Store, log *audit.Log, opts Options) (*Service, error) {
 		logger = slog.Default()
 	}
 	aead, err := newTOTPCipher(opts.Key)
+	if err != nil {
+		return nil, err
+	}
+	extAEAD, err := newExternalCipher(opts.Key)
 	if err != nil {
 		return nil, err
 	}
@@ -297,6 +332,7 @@ func New(st *store.Store, log *audit.Log, opts Options) (*Service, error) {
 		ceremonies: newCeremonies(),
 		totpAEAD:   aead,
 		totpLimit:  newTOTPLimiter(),
+		ext:        newExtProviders(extAEAD, opts.ExternalHTTPClient, now),
 		fails:      newFailCounter(),
 	}
 	if s.secure {
@@ -331,19 +367,25 @@ func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 }
 
 // Identify returns the account of the request's session as principal,
-// Fresh while the session is within ReauthWindow and with the session's
-// sign-in time. It returns access.ErrUnauthenticated without a valid
-// session and for an unsafe method from a foreign origin, and a wrapped
-// error if the database fails.
+// Fresh while the session is within ReauthWindow (never for an account
+// without a factor) and with the session's sign-in time. It returns
+// access.ErrUnauthenticated without a valid session, for a session that is
+// restricted to setting up a second factor and for an unsafe method from a
+// foreign origin, and a wrapped error if the database fails.
 func (s *Service) Identify(r *http.Request) (access.Principal, error) {
 	sess, err := s.session(r)
 	if err != nil {
 		return access.Principal{}, err
 	}
+	if sess.factors.restricted() {
+		return access.Principal{}, access.ErrUnauthenticated
+	}
 	return access.Principal{ID: sess.AccountID, Fresh: s.fresh(sess), SignedInAt: sess.CreatedAt}, nil
 }
 
-// session finds the valid session of r and refreshes last_seen_at.
+// session finds the valid session of r, refreshes last_seen_at and fills
+// its factor state: one query for factors and count, the roles only for
+// an account without a factor.
 func (s *Service) session(r *http.Request) (Session, error) {
 	if unsafeMethod(r.Method) && !s.sameOrigin(r) {
 		return Session{}, access.ErrUnauthenticated
@@ -359,8 +401,15 @@ func (s *Service) session(r *http.Request) (Session, error) {
 	ctx := r.Context()
 	// Locking deletes the sessions as well; the condition holds even if a
 	// session was left behind.
-	sess, err := scanSession(s.db.QueryRowContext(ctx, selectSession+` WHERE token_hash = ?
-		AND account_id IN (SELECT id FROM accounts WHERE disabled_at IS NULL)`, hash[:]))
+	var hasFactor bool
+	var logins int
+	sess, err := scanSession(s.db.QueryRowContext(ctx,
+		`SELECT s.id, s.account_id, s.created_at, s.last_seen_at, s.expires_at, s.verified_at,
+		        EXISTS (SELECT 1 FROM passkeys p WHERE p.account_id = s.account_id)
+		        OR EXISTS (SELECT 1 FROM totp t WHERE t.account_id = s.account_id),
+		        a.factorless_logins
+		 FROM sessions s JOIN accounts a ON a.id = s.account_id
+		 WHERE s.token_hash = ? AND a.disabled_at IS NULL`, hash[:]), &hasFactor, &logins)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, access.ErrUnauthenticated
 	}
@@ -370,6 +419,12 @@ func (s *Service) session(r *http.Request) (Session, error) {
 	now := s.now()
 	if !s.valid(sess, now) {
 		return Session{}, access.ErrUnauthenticated
+	}
+	sess.factors = factorState{none: !hasFactor, logins: logins}
+	if sess.factors.none {
+		if sess.factors.admin, err = s.isAdmin(ctx, sess.AccountID); err != nil {
+			return Session{}, fmt.Errorf("auth: identify: %w", err)
+		}
 	}
 	if now.Sub(sess.LastSeenAt) >= lastSeenInterval {
 		if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET last_seen_at = ? WHERE id = ?`, formatTime(now), sess.ID); err != nil {
@@ -697,10 +752,11 @@ const selectSession = `SELECT id, account_id, created_at, last_seen_at, expires_
 
 type scanner interface{ Scan(dest ...any) error }
 
-func scanSession(sc scanner) (Session, error) {
+// scanSession reads the columns of selectSession and then extra.
+func scanSession(sc scanner, extra ...any) (Session, error) {
 	var sess Session
 	var created, seen, expires, verified string
-	if err := sc.Scan(&sess.ID, &sess.AccountID, &created, &seen, &expires, &verified); err != nil {
+	if err := sc.Scan(append([]any{&sess.ID, &sess.AccountID, &created, &seen, &expires, &verified}, extra...)...); err != nil {
 		return Session{}, err
 	}
 	var err error

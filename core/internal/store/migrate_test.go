@@ -857,3 +857,75 @@ func TestMigration0012AuditChain(t *testing.T) {
 		t.Fatalf("entry without mac after the chain began: %v", err)
 	}
 }
+
+// Migration 0014 on a core at 0013 with an account: the account starts
+// with factorless_logins 0; providers are capped, their issuer is fixed and
+// identities go with provider or account.
+func TestMigration0014ExternalLogin(t *testing.T) {
+	const (
+		acc   = "00000000-0000-4000-8000-000000000001"
+		other = "00000000-0000-4000-8000-000000000002"
+		now   = `'2026-10-22T09:30:00Z'`
+	)
+	ctx := context.Background()
+	db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+	if err := migrate(ctx, db, migrationsBefore(t, "0014")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO accounts (id, display_name, created_at) VALUES ('` + acc + `', 'Erika', ` + now + `)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT factorless_logins FROM accounts WHERE id = '` + acc + `'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("factorless_logins = %d (%v), want 0", n, err)
+	}
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	provider := func(id string) string {
+		return `INSERT INTO external_providers (id, name, issuer, client_id, client_secret_enc, created_at, updated_at)
+			VALUES ('` + id + `', 'N', 'https://idp.example', 'c', randomblob(40), ` + now + `, ` + now + `)`
+	}
+	exec(provider("google"))
+	exec(`INSERT INTO accounts (id, display_name, created_at) VALUES ('` + other + `', 'Kasse', ` + now + `)`)
+	exec(`INSERT INTO external_identities (provider_id, subject, account_id, created_at) VALUES ('google', 's1', '` + acc + `', ` + now + `)`)
+	if err := db.QueryRow(`SELECT enabled FROM external_providers WHERE id = 'google'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("enabled = %d (%v), want 0", n, err)
+	}
+	for _, q := range []string{
+		provider("Google"),
+		provider("g"),
+		provider("goo gle"),
+		`INSERT INTO external_providers (id, name, issuer, client_id, client_secret_enc, created_at, updated_at) VALUES ('kc', 'N', 'http://idp.example', 'c', randomblob(40), ` + now + `, ` + now + `)`,
+		`INSERT INTO external_providers (id, name, issuer, client_id, client_secret_enc, created_at, updated_at) VALUES ('kc', 'N', 'https://idp.example', 'c', x'01', ` + now + `, ` + now + `)`,
+		`UPDATE external_providers SET issuer = 'https://evil.example' WHERE id = 'google'`,
+		`UPDATE accounts SET factorless_logins = -1 WHERE id = '` + acc + `'`,
+		// The same subject twice, two identities of one account at one provider.
+		`INSERT INTO external_identities (provider_id, subject, account_id, created_at) VALUES ('google', 's1', '` + other + `', ` + now + `)`,
+		`INSERT INTO external_identities (provider_id, subject, account_id, created_at) VALUES ('google', 's2', '` + acc + `', ` + now + `)`,
+		`INSERT INTO external_identities (provider_id, subject, account_id, created_at) VALUES ('nope', 's3', '` + other + `', ` + now + `)`,
+		`INSERT INTO external_identities (provider_id, subject, account_id, created_at) VALUES ('google', '', '` + other + `', ` + now + `)`,
+	} {
+		if _, err := db.Exec(q); err == nil {
+			t.Errorf("not refused: %s", q)
+		}
+	}
+	for _, id := range []string{"p2", "p3", "p4", "p5"} {
+		exec(provider(id))
+	}
+	if _, err := db.Exec(provider("p6")); err == nil || !strings.Contains(err.Error(), "at most 5") {
+		t.Fatalf("sixth provider: %v", err)
+	}
+	exec(`INSERT INTO external_identities (provider_id, subject, account_id, created_at) VALUES ('p2', 's1', '` + other + `', ` + now + `)`)
+	exec(`DELETE FROM external_providers WHERE id = 'google'`)
+	exec(`DELETE FROM accounts WHERE id = '` + other + `'`)
+	if n := countRows(t, db, "external_identities"); n != 0 {
+		t.Fatalf("%d identities left", n)
+	}
+}
