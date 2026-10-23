@@ -10,7 +10,8 @@ import (
 )
 
 // fakeIdentifier takes the principal from the X-Test-Principal header;
-// without it the request is unauthenticated.
+// without it the request is unauthenticated. The principal is fresh unless
+// the request carries X-Test-Stale: 1.
 type fakeIdentifier struct{ err error }
 
 func (f fakeIdentifier) Identify(r *http.Request) (access.Principal, error) {
@@ -21,7 +22,7 @@ func (f fakeIdentifier) Identify(r *http.Request) (access.Principal, error) {
 	if id == "" {
 		return access.Principal{}, access.ErrUnauthenticated
 	}
-	return access.Principal{ID: id}, nil
+	return access.Principal{ID: id, Fresh: r.Header.Get("X-Test-Stale") != "1"}, nil
 }
 
 func requestAs(principal string) *http.Request {
@@ -29,6 +30,12 @@ func requestAs(principal string) *http.Request {
 	if principal != "" {
 		r.Header.Set("X-Test-Principal", principal)
 	}
+	return r
+}
+
+func staleRequestAs(principal string) *http.Request {
+	r := requestAs(principal)
+	r.Header.Set("X-Test-Stale", "1")
 	return r
 }
 
@@ -41,25 +48,34 @@ func TestAuthorizer(t *testing.T) {
 	tests := []struct {
 		name      string
 		principal string
+		stale     bool
 		right     access.Right
 		wantErr   error
 	}{
-		{"no login", "", access.MembersRead, access.ErrUnauthenticated},
-		{"without right", acct("leser"), access.MembersWrite, access.ErrForbidden},
-		{"without roles", "nobody", access.MembersRead, access.ErrForbidden},
-		{"unknown right", acct("root"), "core.unknown", access.ErrForbidden},
-		{"with right", acct("leser"), access.MembersRead, nil},
-		{"admin", acct("root"), rStaendeLesen, nil},
+		{"no login", "", false, access.MembersRead, access.ErrUnauthenticated},
+		{"without right", acct("leser"), false, access.MembersWrite, access.ErrForbidden},
+		{"without right, stale", acct("leser"), true, access.MembersWrite, access.ErrForbidden},
+		{"without roles", "nobody", false, access.MembersRead, access.ErrForbidden},
+		{"unknown right", acct("root"), false, "core.unknown", access.ErrForbidden},
+		{"with right", acct("leser"), false, access.MembersRead, nil},
+		{"with right, stale", acct("leser"), true, access.MembersRead, nil},
+		{"admin", acct("root"), false, rStaendeLesen, nil},
+		{"admin, stale", acct("root"), true, rStaendeLesen, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p, err := auth.Authorize(requestAs(tt.principal), tt.right)
+			req := requestAs(tt.principal)
+			if tt.stale {
+				req = staleRequestAs(tt.principal)
+			}
+			p, err := auth.Authorize(req, tt.right)
 			if !errors.Is(err, tt.wantErr) || (tt.wantErr == nil && err != nil) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
 			want := access.Principal{}
 			if tt.wantErr == nil {
-				want.ID = tt.principal
+				// Fresh passes through unchanged.
+				want = access.Principal{ID: tt.principal, Fresh: !tt.stale}
 			}
 			if p != want {
 				t.Fatalf("principal = %+v, want %+v", p, want)

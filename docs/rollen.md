@@ -52,6 +52,8 @@ Für alle, die **nicht** die Rolle `admin` haben:
 
 Jeder Verstoß ergibt `403 forbidden`; es ändert sich nichts und es entsteht kein Protokolleintrag. Nur Personen haben Rollen; Module und andere Systemaufrufe erhalten über diese Wege keine Rechte.
 
+**Frische Bestätigung.** Jede schreibende Anfrage der Rollen-API (anlegen, umbenennen, Rechte setzen, löschen, zuweisen, entziehen) braucht zusätzlich zu `core.roles.write` eine Anmeldung oder Bestätigung mit Passkey oder Code aus den letzten 10 Minuten, auch für `admin`, wie bei Einladungen und Sperren. Sonst kommt `403 reauth_required`, noch bevor Pfad und Inhalt gelesen werden; es ändert sich nichts und es entsteht kein Protokolleintrag. So kann niemand an einem unbeaufsichtigten, noch angemeldeten Rechner Rollen verteilen. Lesen braucht keine Bestätigung. Aufrufe des Kerns selbst (Ersteinrichtung, `recover`, Austritt) laufen ohne Sitzung und damit ohne Bestätigung; Sperren, Entsperren und Löschen prüfen sie selbst.
+
 Beim Sperren und beim Löschen eines Kontos (`RemovePrincipal`) entfallen alle Rollen der Person; beim Austritt des Mitglieds sperrt der Kern das Konto als `system/accounts`. Löscht die Person ihr eigenes Konto oder der Kern selbst, ist dafür kein Recht nötig; löscht jemand anderes, muss er jede dieser Rollen nach den Regeln oben entziehen dürfen. Ein Konto mit Rollen lässt sich erst sperren oder löschen, wenn `RemovePrincipal` gelaufen ist (Trigger aus den Migrationen 0007 und 0009); so steht jedes Ende einer Zuweisung im Prüfprotokoll, und ein gesperrtes Konto zählt nie als Administration. Ein gesperrtes Konto erhält keine Rolle: `PUT …/principals/{principal}` ergibt `400` mit `fields.principal = account_disabled`, ohne Protokolleintrag.
 
 **Gemerkte Rollen.** Sperrt die Administration ein Konto, merkt sich der Kern vorher dessen Rollen (Tabelle `account_locked_roles`, nur Konto- und Rollen-Kennung), damit sie beim Entsperren niemand aus dem Gedächtnis oder dem Prüfprotokoll zusammensuchen muss. Die Regeln fürs Entziehen werden vor dem Merken geprüft, ohne etwas zu ändern: Eine abgelehnte Sperre (`403`, `409 last_admin`) merkt nichts. `GET /api/v1/accounts` zeigt sie als `locked_roles`, bei aktiven Konten immer `[]`; `POST /api/v1/accounts/{id}/unlock {"restore_roles": [...]}` vergibt die gewählten wieder, als die entsperrende Person und nach den Regeln oben (`role.assign` je Rolle). Danach ist die Liste leer. Wird eine Rolle gelöscht, fällt sie aus der Liste. Beim Austritt wird nichts gemerkt: Mit dem Austritt enden die Rollen endgültig.
@@ -74,7 +76,7 @@ Beim Sperren und beim Löschen eines Kontos (`RemovePrincipal`) entfallen alle R
 
 ## API
 
-Alle Pfade unter `/api/v1/roles`. Lesen (`GET`) braucht `core.roles.read`, alles andere `core.roles.write`. Das Recht wird vor allem anderen geprüft; ohne Anmeldung kommt `401`, ohne Recht `403`. Antworten werden nicht zwischengespeichert (`Cache-Control: no-store`). Anfragen mit Inhalt brauchen `Content-Type: application/json`, sind höchstens 16 KiB groß und dürfen nur die genannten Felder enthalten.
+Alle Pfade unter `/api/v1/roles`. Lesen (`GET`) braucht `core.roles.read`, alles andere `core.roles.write`. Das Recht wird vor allem anderen geprüft; ohne Anmeldung kommt `401`, ohne Recht `403`. Schreibende Aufrufe brauchen danach eine frische Bestätigung (siehe oben), sonst `403 reauth_required`. Antworten werden nicht zwischengespeichert (`Cache-Control: no-store`). Anfragen mit Inhalt brauchen `Content-Type: application/json`, sind höchstens 16 KiB groß und dürfen nur die genannten Felder enthalten.
 
 | Aufruf | Ergebnis |
 |--------|----------|
@@ -113,6 +115,7 @@ Fehler kommen als `{"error": "<code>", "fields": {...}}`; `fields` gibt es nur b
 | 400 | `invalid_body` | kein gültiges JSON-Objekt, unbekanntes Feld, falscher Typ oder Daten nach dem Objekt |
 | 401 | `unauthenticated` | nicht angemeldet |
 | 403 | `forbidden` | angemeldet, aber ohne das nötige Recht, oder Rechteausweitung (siehe oben) |
+| 403 | `reauth_required` | schreibender Aufruf ohne Bestätigung mit Passkey oder Code in den letzten 10 Minuten |
 | 404 | `not_found` | Rolle gibt es nicht (auch bei einer Kennung im Pfad, die nicht dem Format entspricht) |
 | 409 | `exists` | Kennung schon vergeben |
 | 409 | `builtin` | eingebaute Rolle kann nicht geändert werden |
@@ -131,7 +134,7 @@ Fehler kommen als `{"error": "<code>", "fields": {...}}`; `fields` gibt es nur b
 | `unknown_right` | `rights` | mindestens ein Recht steht nicht im Katalog |
 | `unknown_account` | `principal` | beim Zuweisen: zu dieser Kennung gibt es kein Konto |
 
-**Reihenfolge der Prüfungen.** Zuerst prüft der Handler das Recht (`401`/`403`), dann Format und Inhalt der Anfrage (`415`, `413`, `400`). Danach gilt im Dienst: Eingaben (`400`) → Rolle vorhanden (`404`) → eingebaute Rolle (`409 builtin`) → Rechteausweitung (`403`) → letzte Administration (`409 last_admin`). Drei Ausnahmen:
+**Reihenfolge der Prüfungen.** Zuerst prüft der Handler das Recht (`401`/`403`), bei schreibenden Aufrufen dann die frische Bestätigung (`403 reauth_required`), dann Format und Inhalt der Anfrage (`415`, `413`, `400`). Danach gilt im Dienst: Eingaben (`400`) → Rolle vorhanden (`404`) → eingebaute Rolle (`409 builtin`) → Rechteausweitung (`403`) → letzte Administration (`409 last_admin`). Drei Ausnahmen:
 
 - **Anlegen** (`POST /api/v1/roles`): Die Rechteausweitung (`403`) wird **vor** der Frage geprüft, ob die Kennung schon vergeben ist (`409 exists`). So erfährt niemand, der die Rolle nicht anlegen dürfte, welche Kennungen es gibt.
 - **Rechte setzen** (`PUT …/rights`): `unknown_right` (`400`) wird erst nach der Rollensuche geprüft, weil bereits gespeicherte Rechte entfernter Module stehen bleiben dürfen.
