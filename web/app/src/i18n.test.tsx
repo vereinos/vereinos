@@ -130,6 +130,96 @@ describe('security and recovery translations', () => {
   }
 });
 
+describe('external sign-in translations', () => {
+  it('has a text for every error kind and every code after the provider', () => {
+    const kinds = [
+      'externalFailed',
+      'externalUnknown',
+      'externalInUse',
+      'externalExists',
+      'providerUnavailable',
+      'providerOff',
+      'lastSignIn',
+      'lastFactor',
+      'secondFactorRequired',
+    ];
+    const codes = ['externalFailed', 'externalUnknown', 'externalInUse', 'externalExists', 'invalidToken', 'general'];
+    for (const locale of [de, en]) {
+      const auth = locale.auth as unknown as Record<string, Record<string, unknown>>;
+      for (const k of kinds) expect(auth.error?.[k], k).toBeTruthy();
+      const errors = (auth.external as { errors: Record<string, string> }).errors;
+      for (const c of codes) expect(errors[c], c).toBeTruthy();
+    }
+  });
+
+  for (const language of LANGUAGES) {
+    it(`renders in ${language} without missing keys`, async () => {
+      const missing: string[] = [];
+      const i18nOptions = {
+        fallbackLng: false as const,
+        parseMissingKeyHandler: (key: string) => {
+          missing.push(key);
+          return key;
+        },
+      };
+      const settings = { scheme: 'system' as const, language };
+      const providers = () => jsonResponse([{ id: 'google', name: 'Google' }]);
+      const factorless = (sf: Record<string, unknown>) => ({
+        ...SIGNED_IN,
+        account: { ...SIGNED_IN.account, factors: { passkeys: 0, totp: false } },
+        second_factor: { required: true, ...sf },
+      });
+
+      stubApi({ status: SIGNED_OUT, routes: { 'GET /api/v1/auth/external/providers': providers } });
+      stubWebAuthn();
+      const signIn = await renderApp({ path: '/anmelden?fehler=external_unknown', settings, i18nOptions });
+      await flush();
+
+      window.history.replaceState(null, '', '/anmelden?schritt=zweiter-faktor#c1');
+      stubApi({
+        status: SIGNED_OUT,
+        routes: {
+          'POST /api/v1/auth/external/second/begin': () => jsonResponse({ ceremony: 'c1', options: {}, totp: true }),
+        },
+      });
+      const second = await renderApp({ path: '/anmelden?schritt=zweiter-faktor#c1', settings, i18nOptions });
+      await flush();
+      await click(second.container.querySelector('button[type="submit"]'));
+      window.history.replaceState(null, '', '/');
+
+      stubApi({
+        status: factorless({ enforced: false, logins_left: 3, notice: true }),
+        routes: {
+          'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys: [] }),
+          'GET /api/v1/auth/external/providers': providers,
+          'GET /api/v1/auth/external/identities': () =>
+            jsonResponse({ identities: [{ provider: 'google', name: 'Google', created_at: '2026-10-01T08:00:00Z' }] }),
+        },
+      });
+      const security = await renderApp({ path: '/konto/sicherheit?fehler=external_exists', settings, i18nOptions });
+      await flush();
+      const notice = [...document.querySelectorAll('dialog')].find((d) => d.open)!;
+      const noticeText = notice.textContent;
+      await click([...notice.querySelectorAll('button')].pop()!); // later
+
+      stubApi({ status: factorless({ enforced: true, logins_left: 0, notice: true }) });
+      const enforced = await renderApp({ path: '/', settings, i18nOptions });
+      await flush();
+
+      expect(missing).toEqual([]);
+      const isDe = language === 'de';
+      expect(signIn.text()).toContain(isDe ? 'Mit Google anmelden' : 'Sign in with Google');
+      expect(signIn.text()).toContain(isDe ? 'Dieses Konto kennen wir nicht' : 'We do not know this account');
+      expect(second.text()).toContain(isDe ? 'Anmeldung bestätigen' : 'Confirm sign-in');
+      expect(second.text()).toContain(isDe ? 'Bitte gib den Code' : 'Please enter the code');
+      expect(security.text()).toContain(isDe ? 'Anmelden mit anderen Diensten' : 'Sign in with other services');
+      expect(security.text()).toContain(isDe ? 'schon verknüpft' : 'already linked');
+      expect(noticeText).toContain(isDe ? 'Noch 3 Anmeldungen' : '3 more sign-ins');
+      expect(enforced.text()).toContain(isDe ? 'Zweiten Faktor einrichten' : 'Set up a second factor');
+    });
+  }
+});
+
 describe('accounts and invitation translations', () => {
   for (const language of LANGUAGES) {
     it(`renders in ${language} without missing keys`, async () => {

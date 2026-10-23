@@ -1,8 +1,12 @@
 import { act } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { groupSecret } from '@/components/totp-dialog';
+import { goTo } from '@/lib/reload';
+import { renderMembersApp } from '@/test/members';
 import { calls, click, flush, jsonResponse, renderApp, SIGNED_IN, SIGNED_OUT, stubApi } from '@/test/render';
 import { stubWebAuthn } from '@/test/webauthn';
+
+vi.mock('@/lib/reload', () => ({ reloadPage: vi.fn(), goTo: vi.fn() }));
 
 const WITH_FACTORS = (passkeys: number, totp: boolean) => ({
   ...SIGNED_IN,
@@ -590,5 +594,191 @@ describe('recovery page', () => {
     expect(container.querySelector('code')?.textContent).toBe('vos-core recover');
     expect(container.querySelector('form')).toBeNull();
     window.history.replaceState(null, '', '/');
+  });
+});
+
+describe('sign-in with other services', () => {
+  beforeEach(() => vi.mocked(goTo).mockClear());
+
+  const GOOGLE = { provider: 'google', name: 'Google', created_at: '2026-10-03T08:00:00Z', last_used_at: '2026-10-21T08:00:00Z' };
+  const PROVIDERS = [
+    { id: 'google', name: 'Google' },
+    { id: 'microsoft', name: 'Microsoft' },
+  ];
+
+  function card(root: ParentNode) {
+    return root.querySelector('section[aria-labelledby="external-title"]');
+  }
+
+  it('lists the links and unlinks one after confirming', async () => {
+    let linked = [GOOGLE];
+    const fetchMock = stubApi({
+      status: WITH_FACTORS(1, false),
+      routes: {
+        'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys: [KEY_A] }),
+        'GET /api/v1/auth/external/providers': () => jsonResponse(PROVIDERS),
+        'GET /api/v1/auth/external/identities': () => jsonResponse({ identities: linked }),
+        'DELETE /api/v1/auth/external/identities/google': () => {
+          linked = [];
+          return jsonResponse({});
+        },
+      },
+    });
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    const section = card(container)!;
+    expect(section.querySelector('h2')?.textContent).toBe('Anmelden mit anderen Diensten');
+    expect(section.textContent).toContain('Google');
+    expect(section.textContent).toContain('Verknüpft am 03.10.2026');
+    expect(section.textContent).toContain('zuletzt genutzt am 21.10.2026');
+    // Only the providers that are not linked yet can be linked.
+    expect(() => button(section, 'Mit Google verknüpfen')).toThrow();
+    button(section, 'Mit Microsoft verknüpfen');
+
+    await click(button(section, 'Verknüpfung mit Google lösen'));
+    const confirm = openDialog();
+    expect(confirm.querySelector('h2')?.textContent).toBe('Verknüpfung lösen?');
+    expect(calls(fetchMock)).not.toContain('DELETE /api/v1/auth/external/identities/google');
+    await click(button(confirm, 'Lösen'));
+    await flush();
+    expect(calls(fetchMock)).toContain('DELETE /api/v1/auth/external/identities/google');
+    expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe('Die Verknüpfung wurde gelöst.');
+    expect(card(container)?.textContent).toContain('Noch nicht verknüpft');
+    button(card(container)!, 'Mit Google verknüpfen');
+  });
+
+  it('explains why the last way to sign in stays', async () => {
+    stubApi({
+      status: WITH_FACTORS(0, false),
+      routes: {
+        'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys: [] }),
+        'GET /api/v1/auth/external/providers': () => jsonResponse(PROVIDERS),
+        'GET /api/v1/auth/external/identities': () => jsonResponse({ identities: [GOOGLE] }),
+        'DELETE /api/v1/auth/external/identities/google': () => jsonResponse({ error: 'last_sign_in' }, 409),
+      },
+    });
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    await click(button(card(container)!, 'Verknüpfung mit Google lösen'));
+    await click(button(openDialog(), 'Lösen'));
+    await flush();
+    expect(container.querySelector('main [aria-live="assertive"]')?.textContent).toContain('Lege zuerst einen Passkey an');
+    expect(card(container)?.textContent).toContain('Google');
+  });
+
+  it('asks for a confirmation on 403 and unlinks after it', async () => {
+    let fresh = false;
+    const fetchMock = stubApi({
+      status: WITH_FACTORS(1, false),
+      routes: {
+        'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys: [KEY_A] }),
+        'GET /api/v1/auth/external/providers': () => jsonResponse(PROVIDERS),
+        'GET /api/v1/auth/external/identities': () => jsonResponse({ identities: fresh ? [] : [GOOGLE] }),
+        'DELETE /api/v1/auth/external/identities/google': () =>
+          fresh ? jsonResponse({}) : jsonResponse({ error: 'reauth_required' }, 403),
+        'POST /api/v1/auth/reauth/begin': () => jsonResponse({ ceremony: 'r1', options: { challenge: 'r' } }),
+        'POST /api/v1/auth/reauth/finish': () => {
+          fresh = true;
+          return jsonResponse({});
+        },
+      },
+    });
+    stubWebAuthn();
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    await click(button(card(container)!, 'Verknüpfung mit Google lösen'));
+    await click(button(openDialog(), 'Lösen'));
+    await flush();
+    const reauth = openDialog();
+    expect(reauth.querySelector('h2')?.textContent).toBe('Bitte bestätigen');
+    await click(button(reauth, 'Mit Passkey bestätigen'));
+    await flush();
+    expect(calls(fetchMock).filter((c) => c === 'DELETE /api/v1/auth/external/identities/google')).toHaveLength(2);
+    expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe('Die Verknüpfung wurde gelöst.');
+  });
+
+  it('links a provider with purpose link, after a confirmation if needed', async () => {
+    let fresh = false;
+    const fetchMock = stubApi({
+      status: WITH_FACTORS(1, false),
+      routes: {
+        'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys: [KEY_A] }),
+        'GET /api/v1/auth/external/providers': () => jsonResponse(PROVIDERS),
+        'GET /api/v1/auth/external/identities': () => jsonResponse({ identities: [] }),
+        'POST /api/v1/auth/external/begin': () =>
+          fresh ? jsonResponse({ url: 'https://login.example/authorize' }) : jsonResponse({ error: 'reauth_required' }, 403),
+        'POST /api/v1/auth/reauth/begin': () => jsonResponse({ ceremony: 'r1', options: { challenge: 'r' } }),
+        'POST /api/v1/auth/reauth/finish': () => {
+          fresh = true;
+          return jsonResponse({});
+        },
+      },
+    });
+    stubWebAuthn();
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    await click(button(card(container)!, 'Mit Microsoft verknüpfen'));
+    await flush();
+    await click(button(openDialog(), 'Mit Passkey bestätigen'));
+    await flush();
+    const begins = fetchMock.mock.calls.filter(([u]) => u === '/api/v1/auth/external/begin');
+    expect(begins).toHaveLength(2);
+    expect(body(begins[1]?.[1])).toEqual({ provider: 'microsoft', purpose: 'link' });
+    expect(goTo).toHaveBeenCalledExactlyOnceWith('https://login.example/authorize');
+  });
+
+  it('is missing without enabled providers and links', async () => {
+    stubApi({
+      status: WITH_FACTORS(1, false),
+      routes: {
+        'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys: [KEY_A] }),
+        'GET /api/v1/auth/external/providers': () => jsonResponse([]),
+        'GET /api/v1/auth/external/identities': () => jsonResponse({ identities: [] }),
+      },
+    });
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    expect(container.querySelector('h1')?.textContent).toBe('Sicherheit');
+    expect(card(container)).toBeNull();
+    expect(container.textContent).not.toContain('Anmelden mit anderen Diensten');
+  });
+
+  it.each([
+    ['external_failed', 'hat nicht geklappt'],
+    ['external_in_use', 'gehört schon zu einem anderen Zugang'],
+    ['external_exists', 'schon verknüpft'],
+  ])('shows ?fehler=%s and removes it', async (code, text) => {
+    stubApi({
+      status: WITH_FACTORS(1, false),
+      routes: {
+        'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys: [KEY_A] }),
+        'GET /api/v1/auth/external/providers': () => jsonResponse(PROVIDERS),
+        'GET /api/v1/auth/external/identities': () => jsonResponse({ identities: [] }),
+      },
+    });
+    const app = await renderMembersApp({ path: `/konto/sicherheit?fehler=${code}` });
+    await flush();
+    expect(app.container.querySelector('main [aria-live="assertive"]')?.textContent).toContain(text);
+    expect(app.current().pathname).toBe('/konto/sicherheit');
+    expect(app.current().search).toBe('');
+  });
+
+  it('sends /sicherheit from the core on to the security page with the error', async () => {
+    stubApi({
+      status: WITH_FACTORS(1, false),
+      routes: {
+        'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys: [KEY_A] }),
+        'GET /api/v1/auth/external/providers': () => jsonResponse(PROVIDERS),
+        'GET /api/v1/auth/external/identities': () => jsonResponse({ identities: [GOOGLE] }),
+      },
+    });
+    const app = await renderMembersApp({ path: '/sicherheit?fehler=external_in_use' });
+    await flush();
+    expect(app.current().pathname).toBe('/konto/sicherheit');
+    expect(app.container.querySelector('h1')?.textContent).toBe('Sicherheit');
+    expect(app.container.querySelector('main [aria-live="assertive"]')?.textContent).toContain(
+      'gehört schon zu einem anderen Zugang',
+    );
+    expect(app.current().search).toBe('');
   });
 });

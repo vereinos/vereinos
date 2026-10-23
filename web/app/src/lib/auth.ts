@@ -14,6 +14,20 @@ export interface Account {
   displayName: string;
   /** How the account can sign in and confirm; only in GET /status. */
   factors?: Factors;
+  /** Only in GET /status. */
+  secondFactor?: SecondFactor;
+}
+
+/** The duty of a second factor for an account without passkey or authenticator app. */
+export interface SecondFactor {
+  /** The account has neither passkey nor authenticator app. */
+  required: boolean;
+  /** The session may only set up a factor (or sign out). */
+  enforced: boolean;
+  /** External sign-ins without a factor that are still allowed. */
+  loginsLeft: number;
+  /** The UI should ask for a factor now. */
+  notice: boolean;
 }
 
 export interface AuthStatus {
@@ -34,7 +48,8 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+/** One request to the sign-in API under /api/v1/auth. */
+export async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const withBody = method === 'POST' || method === 'PATCH';
   let res: Response;
@@ -90,7 +105,18 @@ export async function fetchStatus(): Promise<AuthStatus> {
   }
   const status: AuthStatus = { setupRequired: body.setup_required, authenticated: body.authenticated };
   const account = toAccount(body.account);
-  if (status.authenticated && account) status.account = account;
+  if (status.authenticated && account) {
+    const sf = body.second_factor as Record<string, unknown> | null | undefined;
+    if (
+      typeof sf?.required === 'boolean' &&
+      typeof sf.enforced === 'boolean' &&
+      typeof sf.logins_left === 'number' &&
+      typeof sf.notice === 'boolean'
+    ) {
+      account.secondFactor = { required: sf.required, enforced: sf.enforced, loginsLeft: sf.logins_left, notice: sf.notice };
+    }
+    status.account = account;
+  }
   return status;
 }
 
@@ -110,7 +136,7 @@ interface Begin<T> {
   options: T;
 }
 
-function credentialJSON(cred: Credential | null): unknown {
+export function credentialJSON(cred: Credential | null): unknown {
   if (!cred || typeof (cred as PublicKeyCredential).toJSON !== 'function') {
     throw new DOMException('no credential', 'NotAllowedError');
   }
@@ -292,6 +318,11 @@ export async function acceptInvite(token: string, displayName: string, signal?: 
   return toAccount(res.account);
 }
 
+/** Whether e says the session may only set up a second factor. */
+export function needsSecondFactor(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 403 && e.code === 'second_factor_required';
+}
+
 /** Whether e asks for a fresh confirmation before the action. */
 export function needsReauth(e: unknown): boolean {
   return e instanceof ApiError && e.status === 403 && e.code === 'reauth_required';
@@ -318,6 +349,15 @@ export type AuthErrorKind =
   | 'passkeyExists'
   | 'invalidLink'
   | 'notFound'
+  | 'externalFailed'
+  | 'externalUnknown'
+  | 'externalInUse'
+  | 'externalExists'
+  | 'providerUnavailable'
+  | 'providerOff'
+  | 'lastSignIn'
+  | 'lastFactor'
+  | 'secondFactorRequired'
   | 'unknown';
 
 export function errorKind(e: unknown): AuthErrorKind {
@@ -357,6 +397,24 @@ export function errorKind(e: unknown): AuthErrorKind {
         return 'invalidLink';
       case 'not_found':
         return 'notFound';
+      case 'provider_off':
+        return 'providerOff';
+      case 'external_failed':
+        return 'externalFailed';
+      case 'external_unknown':
+        return 'externalUnknown';
+      case 'external_in_use':
+        return 'externalInUse';
+      case 'external_exists':
+        return 'externalExists';
+      case 'provider_unavailable':
+        return 'providerUnavailable';
+      case 'last_sign_in':
+        return 'lastSignIn';
+      case 'last_factor':
+        return 'lastFactor';
+      case 'second_factor_required':
+        return 'secondFactorRequired';
     }
     return 'unknown';
   }

@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { KeyRound, Pencil, Plus, ShieldCheck, Smartphone, SquareTerminal, Trash2 } from 'lucide-react';
+import { KeyRound, LogIn, Pencil, Plus, ShieldCheck, Smartphone, SquareTerminal, Trash2, Unlink } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { AddPasskeyDialog } from '@/components/add-passkey-dialog';
 import { CLICodeDialog } from '@/components/cli-code-dialog';
 import { Dialog } from '@/components/dialog';
+import { ExternalButtons } from '@/components/external-buttons';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { TextField } from '@/components/text-field';
@@ -24,6 +26,15 @@ import {
   type TOTPSetup,
 } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
+import {
+  beginExternal,
+  listIdentities,
+  listProviders,
+  unlinkIdentity,
+  type Identity,
+  type Provider,
+} from '@/lib/external';
+import { useCallbackError } from '@/lib/use-callback-error';
 
 export const SECURITY_PATH = '/konto/sicherheit';
 
@@ -35,13 +46,20 @@ export interface SecurityState {
 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; passkeys: PasskeyInfo[] };
 
+/** Providers that are switched on, and the account's links with providers. */
+type External =
+  | { state: 'loading' }
+  | { state: 'error'; providers: Provider[] }
+  | { state: 'ready'; providers: Provider[]; identities: Identity[] };
+
 /** What a dialog on this page is about. */
 type Open =
   | { kind: 'none' }
   | { kind: 'add' }
   | { kind: 'rename'; passkey: PasskeyInfo }
   | { kind: 'remove'; passkey: PasskeyInfo }
-  | { kind: 'removeTotp' };
+  | { kind: 'removeTotp' }
+  | { kind: 'unlink'; identity: Identity };
 
 const cardClass = 'flex flex-col gap-4 rounded-large bg-surface-container-low p-4 medium:p-6';
 
@@ -70,6 +88,8 @@ export function SecurityPage() {
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [external, setExternal] = useState<External>({ state: 'loading' });
+  useCallbackError(setError);
 
   const reload = useCallback(async () => {
     try {
@@ -79,9 +99,21 @@ export function SecurityPage() {
     }
   }, []);
 
+  const reloadExternal = useCallback(async () => {
+    const [providers, identities] = await Promise.allSettled([listProviders(), listIdentities()]);
+    // Without the list of providers the card still shows what is linked.
+    const enabled = providers.status === 'fulfilled' ? providers.value : [];
+    setExternal(
+      identities.status === 'fulfilled'
+        ? { state: 'ready', providers: enabled, identities: identities.value }
+        : { state: 'error', providers: enabled },
+    );
+  }, []);
+
   useEffect(() => {
     void reload();
-  }, [reload]);
+    void reloadExternal();
+  }, [reload, reloadExternal]);
 
   const date = (iso: string) =>
     new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(iso));
@@ -100,7 +132,7 @@ export function SecurityPage() {
     try {
       await withReauth(action);
       setStatus(done);
-      await Promise.all([reload(), refresh()]);
+      await Promise.all([reload(), reloadExternal(), refresh()]);
       return true;
     } catch (err) {
       if (!(err instanceof ReauthCancelled)) report(t(`auth.error.${errorKind(err)}`));
@@ -124,6 +156,20 @@ export function SecurityPage() {
     }
   }
 
+  async function startLink(provider: Provider) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setStatus('');
+    try {
+      await withReauth(() => beginExternal({ provider: provider.id, purpose: 'link' }));
+      // The browser is leaving for the provider; the page stays busy.
+    } catch (err) {
+      if (!(err instanceof ReauthCancelled)) setError(t(`auth.error.${errorKind(err)}`));
+      setBusy(false);
+    }
+  }
+
   async function startCli() {
     if (busy) return;
     setBusy(true);
@@ -140,6 +186,11 @@ export function SecurityPage() {
 
   const passkeys = load.state === 'ready' ? load.passkeys : [];
   const last = passkeys.length <= 1;
+  const identities = external.state === 'ready' ? external.identities : [];
+  const unlinked =
+    external.state === 'ready' ? external.providers.filter((p) => !identities.some((i) => i.provider === p.id)) : [];
+  // Missing completely while no provider is switched on and nothing is linked.
+  const showExternal = external.state !== 'loading' && (external.providers.length > 0 || identities.length > 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -282,6 +333,68 @@ export function SecurityPage() {
         )}
       </section>
 
+      {showExternal && (
+        <section aria-labelledby="external-title" className={cardClass}>
+          <div className="flex items-center gap-3">
+            <LogIn aria-hidden="true" className="size-6 text-primary" />
+            <h2 id="external-title" className="text-title-large">
+              {t('auth.security.external.title')}
+            </h2>
+          </div>
+          <p className="text-body-medium text-on-surface-variant">{t('auth.security.external.intro')}</p>
+          {external.state === 'error' && (
+            <div className="flex flex-col items-start gap-2">
+              <p role="alert" className="text-body-medium text-error">
+                {t('auth.security.external.loadError')}
+              </p>
+              <Button variant="outline" onClick={() => void reloadExternal()}>
+                {t('auth.gate.retry')}
+              </Button>
+            </div>
+          )}
+          {identities.length > 0 && (
+            <ul className="flex flex-col divide-y divide-outline-variant">
+              {identities.map((i) => (
+                <li
+                  key={i.provider}
+                  className="flex flex-col gap-2 py-3 medium:flex-row medium:items-center medium:justify-between"
+                >
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <p className="text-title-medium break-words">{i.name}</p>
+                    <p className="text-body-small text-on-surface-variant">
+                      {t('auth.security.external.linked', { date: date(i.createdAt) })}
+                      {' · '}
+                      {i.lastUsedAt
+                        ? t('auth.security.passkeys.lastUsed', { date: date(i.lastUsedAt) })
+                        : t('auth.security.passkeys.neverUsed')}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    className="shrink-0 self-start medium:self-auto"
+                    aria-label={t('auth.security.external.unlinkLabel', { name: i.name })}
+                    aria-disabled={busy || undefined}
+                    onClick={() => setOpen({ kind: 'unlink', identity: i })}
+                  >
+                    <Unlink aria-hidden="true" />
+                    {t('auth.security.external.unlink')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {external.state === 'ready' && identities.length === 0 && (
+            <p className="text-body-large">{t('auth.security.external.none')}</p>
+          )}
+          <ExternalButtons
+            providers={unlinked}
+            label={(name) => t('auth.security.external.link', { name })}
+            busy={busy}
+            onPick={(p) => void startLink(p)}
+          />
+        </section>
+      )}
+
       <section aria-labelledby="cli-title" className={cardClass}>
         <div className="flex items-center gap-3">
           <SquareTerminal aria-hidden="true" className="size-6 text-primary" />
@@ -339,6 +452,19 @@ export function SecurityPage() {
           void act(removeTOTP, t('auth.security.totp.removed'));
         }}
       />
+      <ConfirmDialog
+        open={open.kind === 'unlink'}
+        title={t('auth.security.external.unlinkTitle')}
+        text={open.kind === 'unlink' ? t('auth.security.external.unlinkText', { name: open.identity.name }) : ''}
+        confirm={t('auth.security.external.unlink')}
+        onClose={() => setOpen({ kind: 'none' })}
+        onConfirm={() => {
+          if (open.kind !== 'unlink') return;
+          const provider = open.identity.provider;
+          setOpen({ kind: 'none' });
+          void act(() => unlinkIdentity(provider), t('auth.security.external.unlinked'));
+        }}
+      />
       <TOTPDialog
         setup={totpSetup}
         onClose={() => setTotpSetup(null)}
@@ -351,76 +477,6 @@ export function SecurityPage() {
       <CLICodeDialog code={cliCode} onClose={() => setCliCode(null)} />
       {reauthDialog}
     </div>
-  );
-}
-
-function AddPasskeyDialog({
-  open,
-  onClose,
-  onAdd,
-}: {
-  open: boolean;
-  onClose: () => void;
-  onAdd: (name: string, signal: AbortSignal, report: (msg: string) => void) => Promise<boolean>;
-}) {
-  const { t } = useTranslation();
-  const [name, setName] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const prompt = useRef<AbortController | null>(null);
-
-  function close() {
-    prompt.current?.abort();
-    setName('');
-    setError('');
-    onClose();
-  }
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (busy) return;
-    const controller = new AbortController();
-    prompt.current = controller;
-    setBusy(true);
-    try {
-      // Closing the dialog aborts the prompt; that needs no message.
-      const report = (msg: string) => !controller.signal.aborted && setError(msg);
-      if (await onAdd(name.trim(), controller.signal, report)) setName('');
-    } finally {
-      prompt.current = null;
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Dialog open={open} title={t('auth.security.passkeys.addTitle')} onClose={close}>
-      <form noValidate onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
-        <p className="text-body-medium">{t('auth.security.passkeys.addIntro')}</p>
-        <TextField
-          label={t('auth.security.passkeys.nameLabel')}
-          hint={t('auth.security.passkeys.nameHint')}
-          name="name"
-          maxLength={64}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
-          {error}
-        </div>
-        <p aria-live="polite" aria-atomic="true" className="text-body-medium text-on-surface-variant empty:hidden">
-          {busy ? t('auth.followDevice') : ''}
-        </p>
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={close}>
-            {t('auth.cancel')}
-          </Button>
-          <Button type="submit" aria-disabled={busy || undefined}>
-            <KeyRound aria-hidden="true" />
-            {t('auth.security.passkeys.create')}
-          </Button>
-        </div>
-      </form>
-    </Dialog>
   );
 }
 

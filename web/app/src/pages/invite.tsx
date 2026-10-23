@@ -4,9 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { KeyRound, LogOut } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { AuthLayout } from '@/components/auth-layout';
+import { ExternalButtons, useProviders } from '@/components/external-buttons';
 import { TextField } from '@/components/text-field';
 import { acceptInvite, ApiError, errorKind, passkeysSupported } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
+import { beginExternal, type Provider } from '@/lib/external';
 import { useFragmentToken } from '@/lib/fragment-token';
 import { SECURITY_PATH, type SecurityState } from './security';
 
@@ -28,21 +30,53 @@ export function InvitePage() {
   const [nameError, setNameError] = useState('');
   const [busy, setBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const providers = useProviders();
   const prompt = useRef<AbortController | null>(null);
   const action = useRef<HTMLButtonElement>(null);
   const supported = passkeysSupported();
   const signedIn = auth.state === 'ready' && auth.status.authenticated;
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (busy) return;
+  /** Checks the display name before any request; false shows the field error. */
+  function nameOK(): boolean {
     setMessage('');
     if (!name.trim()) {
       setNameError(t('auth.setup.nameErrors.required'));
       setMessage(t('auth.setup.checkFields'));
-      return;
+      return false;
     }
     setNameError('');
+    return true;
+  }
+
+  function report(err: unknown) {
+    const kind = errorKind(err);
+    if (kind === 'invalidLink') {
+      setInvalid(true);
+    } else if (kind === 'invalidInput' && err instanceof ApiError) {
+      const reason = err.fields.display_name ?? 'invalid_chars';
+      setNameError(t(`auth.setup.nameErrors.${reason}`, t('auth.setup.nameErrors.invalid_chars')));
+      setMessage(t('auth.error.invalidInput'));
+    } else {
+      setMessage(t(`auth.error.${kind}`));
+    }
+  }
+
+  async function external(provider: Provider) {
+    if (busy || leaving || !nameOK()) return;
+    setLeaving(true);
+    try {
+      await beginExternal({ provider: provider.id, purpose: 'invite', inviteToken: token, displayName: name.trim() });
+      // The browser is leaving for the provider; the button stays busy.
+    } catch (err) {
+      report(err);
+      setLeaving(false);
+    }
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy || leaving || !nameOK()) return;
     setBusy(true);
     try {
       prompt.current = new AbortController();
@@ -50,16 +84,7 @@ export function InvitePage() {
       await refresh();
       navigate(SECURITY_PATH, { replace: true, state: { invited: true } satisfies SecurityState });
     } catch (err) {
-      const kind = errorKind(err);
-      if (kind === 'invalidLink') {
-        setInvalid(true);
-      } else if (kind === 'invalidInput' && err instanceof ApiError) {
-        const reason = err.fields.display_name ?? 'invalid_chars';
-        setNameError(t(`auth.setup.nameErrors.${reason}`, t('auth.setup.nameErrors.invalid_chars')));
-        setMessage(t('auth.error.invalidInput'));
-      } else {
-        setMessage(t(`auth.error.${kind}`));
-      }
+      report(err);
     } finally {
       prompt.current = null;
       setBusy(false);
@@ -148,6 +173,20 @@ export function InvitePage() {
               </Button>
             )}
           </div>
+          {providers.length > 0 && (
+            <section aria-labelledby="invite-external-title" className="flex flex-col gap-3 border-t border-outline-variant pt-4">
+              <h2 id="invite-external-title" className="text-title-medium">
+                {t('auth.invite.externalTitle')}
+              </h2>
+              <p className="text-body-medium text-on-surface-variant">{t('auth.invite.externalIntro')}</p>
+              <ExternalButtons
+                providers={providers}
+                label={(provider) => t('auth.invite.external', { name: provider })}
+                busy={busy || leaving}
+                onPick={(p) => void external(p)}
+              />
+            </section>
+          )}
         </form>
       </>
     );

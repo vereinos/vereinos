@@ -82,7 +82,10 @@
     "signIn": {
       "title": "Anmelden",
       "intro": "Melde dich mit dem Passkey an, den du bei der Einrichtung erstellt hast. Dein Gerät fragt dich dann nach PIN, Fingerabdruck oder Gesicht.",
-      "submit": "Mit Passkey anmelden"
+      "submit": "Mit Passkey anmelden",
+      "externalTitle": "Ohne Passkey anmelden",
+      "externalIntro": "Kein Gerät mit Passkey zur Hand? Melde dich über einen Anbieter an, mit dem dein Konto verknüpft ist.",
+      "external": "Mit {{name}} anmelden"
     },
     "followDevice": "Bitte folge den Anweisungen deines Geräts. Mit „Abbrechen“ neben der Schaltfläche kannst du die Abfrage beenden.",
     "cancel": "Abbrechen",
@@ -115,7 +118,16 @@
       "passkeyExists": "Dieses Gerät hat schon einen Passkey für dein Konto.",
       "invalidLink": "Dieser Link gilt nicht (mehr).",
       "notFound": "Das gibt es nicht mehr. Bitte lade die Seite neu.",
-      "unknown": "Etwas ist schiefgelaufen. Bitte versuche es erneut."
+      "unknown": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
+      "externalFailed": "Die Anmeldung über den Anbieter hat nicht geklappt. Bitte versuche es noch einmal oder melde dich mit deinem Passkey an.",
+      "externalUnknown": "Dieses Konto kennen wir nicht. Nutze deine Einladung oder melde dich mit Passkey an. Bei Fragen hilft der Vorstand.",
+      "externalInUse": "Dein Konto bei diesem Anbieter gehört schon zu einem anderen Zugang in VereinOS. Melde dich dort an oder wähle ein anderes Konto beim Anbieter.",
+      "externalExists": "Dein Konto ist mit diesem Anbieter schon verknüpft. Löse die alte Verknüpfung zuerst, wenn du sie ersetzen willst.",
+      "providerUnavailable": "Der Anbieter antwortet gerade nicht. Bitte versuche es später noch einmal oder melde dich mit deinem Passkey an.",
+      "providerOff": "Dieser Anbieter ist gerade nicht eingeschaltet. Bitte lade die Seite neu oder melde dich mit deinem Passkey an.",
+      "lastSignIn": "Das ist dein einziger Weg, dich anzumelden. Lege zuerst einen Passkey an, dann kannst du die Verknüpfung lösen.",
+      "lastFactor": "Das ist dein letzter eigener Faktor. Richte zuerst einen weiteren Passkey oder die Authenticator-App ein.",
+      "secondFactorRequired": "Bitte richte zuerst einen Passkey oder eine Authenticator-App ein."
     },
     "security": {
       "title": "Sicherheit",
@@ -210,6 +222,19 @@
         "copyFailed": "Kopieren hat nicht geklappt. Bitte markiere den Code und kopiere ihn selbst.",
         "expires": "Gültig bis {{date}}.",
         "done": "Fertig"
+      },
+      "external": {
+        "title": "Anmelden mit anderen Diensten",
+        "intro": "Verknüpfe dein Konto mit einem Anbieter, dann kannst du dich auch ohne Passkey anmelden. VereinOS erfährt dabei nur eine Kennung, keine E-Mail-Adresse und keinen Namen.",
+        "loadError": "Die Verknüpfungen konnten nicht geladen werden.",
+        "none": "Noch nicht verknüpft",
+        "linked": "Verknüpft am {{date}}",
+        "link": "Mit {{name}} verknüpfen",
+        "unlink": "Lösen",
+        "unlinkLabel": "Verknüpfung mit {{name}} lösen",
+        "unlinkTitle": "Verknüpfung lösen?",
+        "unlinkText": "Mit {{name}} kannst du dich danach nicht mehr anmelden. Du kannst die Verknüpfung später wieder herstellen.",
+        "unlinked": "Die Verknüpfung wurde gelöst."
       }
     },
     "recover": {
@@ -228,7 +253,62 @@
       "invalid": "Dieser Einladungslink gilt nicht (mehr). Er ist 7 Tage gültig, funktioniert nur einmal und kann widerrufen werden.",
       "invalidHint": "Bitte die Person, die dich eingeladen hat, um einen neuen Link.",
       "signedIn": "Du bist gerade als {{name}} angemeldet. Eine Einladung gilt für ein neues Konto: Melde dich erst ab, dann kannst du sie hier annehmen.",
-      "signOut": "Erst abmelden"
+      "signOut": "Erst abmelden",
+      "externalTitle": "Ohne Passkey annehmen",
+      "externalIntro": "Kein Gerät mit Passkey? Nimm die Einladung über einen dieser Anbieter an. Dein Anzeigename von oben gilt auch hier; vom Anbieter übernehmen wir weder Name noch E-Mail-Adresse.",
+      "external": "Mit {{name}} annehmen"
+    },
+    "external": {
+      "errors": {
+        "externalFailed": "Die Anmeldung über den Anbieter hat nicht geklappt oder wurde abgebrochen. Bitte versuche es noch einmal; der Passkey geht immer.",
+        "externalUnknown": "Dieses Konto kennen wir nicht. Nutze deine Einladung oder melde dich mit Passkey an. Bei Fragen hilft der Vorstand.",
+        "externalInUse": "Dein Konto bei diesem Anbieter gehört schon zu einem anderen Zugang in VereinOS. Melde dich mit dem Passkey an oder wähle beim Anbieter ein anderes Konto.",
+        "externalExists": "Dein Konto ist mit diesem Anbieter schon verknüpft. Löse die alte Verknüpfung zuerst, wenn du sie ersetzen willst.",
+        "invalidToken": "Dieser Einladungslink gilt nicht (mehr). Bitte die Person, die dich eingeladen hat, um einen neuen Link.",
+        "general": "Etwas ist schiefgelaufen. Bitte versuche es noch einmal oder melde dich mit deinem Passkey an."
+      }
+    },
+    "second": {
+      "title": "Anmeldung bestätigen",
+      "loading": "Einen Moment …",
+      "introBoth": "Dein Konto hat einen eigenen Schutz. Bestätige die Anmeldung mit einem deiner Passkeys oder einem Code aus deiner Authenticator-App.",
+      "introPasskey": "Dein Konto hat einen eigenen Schutz. Bestätige die Anmeldung mit einem deiner Passkeys.",
+      "introTotp": "Dein Konto hat einen eigenen Schutz. Bestätige die Anmeldung mit einem Code aus deiner Authenticator-App.",
+      "passkey": "Mit Passkey bestätigen",
+      "codeLabel": "Code aus der Authenticator-App",
+      "codeHint": "Sechs Ziffern, wie die App sie gerade für VereinOS anzeigt.",
+      "codeRequired": "Bitte gib den Code aus der App ein.",
+      "confirmCode": "Mit Code bestätigen",
+      "codeInvalid": "Der Code stimmt nicht. Prüfe, ob die Uhrzeit auf deinem Handy stimmt, und gib den aktuellen Code ein.",
+      "codeUsed": "Dieser Code wurde schon verwendet. Bitte warte auf den nächsten Code.",
+      "codeLocked": "Gerade gab es zu viele Versuche mit Codes. Bitte warte 15 Minuten oder bestätige mit deinem Passkey.",
+      "expired": "Die Anmeldung ist abgelaufen; für die Bestätigung hast du 5 Minuten. Bitte melde dich erneut an.",
+      "again": "Erneut anmelden"
+    },
+    "secondFactor": {
+      "passkey": "Passkey einrichten",
+      "totp": "Authenticator-App einrichten",
+      "signInAgain": "Bitte melde dich ab und erneut an, dann kannst du weitermachen.",
+      "loginsLeft_one": "Noch {{count}} Anmeldung ohne zweiten Faktor",
+      "loginsLeft_other": "Noch {{count}} Anmeldungen ohne zweiten Faktor",
+      "lastLogin": "Das war deine letzte Anmeldung ohne zweiten Faktor.",
+      "securityPlace": "Einstellungen → Sicherheit",
+      "notice": {
+        "title": "Schütze dein Konto",
+        "why": "Du meldest dich bisher nur über einen Anbieter wie Google oder Microsoft an. Ein Passkey oder eine Authenticator-App schützt dein Konto zusätzlich. Sind die Anmeldungen ohne ihn aufgebraucht, kannst du VereinOS erst wieder nutzen, wenn du einen eingerichtet hast.",
+        "choices": "„Später“ und „Jetzt nicht“ gelten nur bis zur nächsten Anmeldung, dann fragen wir wieder. Einrichten kannst du beides jederzeit unter {{place}}.",
+        "later": "Später",
+        "notNow": "Jetzt nicht"
+      },
+      "reminder": {
+        "title": "Zweiten Faktor einrichten",
+        "setUp": "Jetzt einrichten"
+      },
+      "required": {
+        "title": "Zweiten Faktor einrichten",
+        "intro": "Bevor es weitergeht, richte bitte einen Passkey oder eine Authenticator-App ein. Das dauert nur einen Moment.",
+        "why": "Die Anmeldungen ohne eigenen Faktor sind aufgebraucht. Danach meldest du dich wie gewohnt über den Anbieter an und bestätigst kurz mit dem neuen Faktor."
+      }
     }
   },
   "members": {

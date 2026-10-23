@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
+import { SecondFactorReminder } from '@/components/second-factor-notice';
 import { ACCOUNTS_PATH, listNotices, type Notice } from '@/lib/accounts';
 import { CLUB_WIZARD_PATH, saveWizard, WIZARD_STEPS, wizardPending } from '@/lib/club';
 import { useClubWizard } from '@/lib/club-wizard-context';
@@ -36,6 +37,8 @@ export function HomePage() {
       </header>
 
       <Notices />
+
+      <SecondFactorReminder />
 
       <ResumeWizard />
 
