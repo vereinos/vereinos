@@ -31,8 +31,8 @@ Entscheidungen 2026-10-23 (Maintainer): Docker Desktop wird auf dem Windows-PC i
 - [x] Kern: Rollen und Rechte – Rollen mit Rechten, Rechte der Module aus den Manifesten, Prüfung je API-Aufruf (job kern-rollen-0560) (#4)
 - [x] Kern: Anmeldung mit Passkeys und TOTP für Admins, Sitzungen mit Ablauf und Widerruf (job kern-anmeldung-2a0b) (#5)
 - [x] **Pflicht vor erstem Release:** Kern: TOTP als zweiter Faktor und Rückfall, Wiederherstellung ohne Passkey (`vos-core recover` mit lokalem Zugriff), weitere Passkeys je Konto verwalten (job kern-totp-30e5) (#36)
-- [ ] Kern: Anmeldung über externe Anbieter (OIDC: Google, Microsoft, Apple) – optional, standardmäßig aus, Admin schaltet je Verein frei; ersetzt den eigenen zweiten Faktor nicht (#38)
-- [ ] Kern: Pflicht zum zweiten Faktor zusammen mit #38 bauen – erst mit externen Anbietern gibt es Anmeldungen ohne eigenen Faktor (Entscheidung 2026-10-22): Hinweis im Onboarding (mit „Später“), höchstens 10 Anmeldungen ohne Passkey/TOTP, ab der 6. Hinweis, danach erzwungene Einrichtung; Admins sofort (siehe docs/architektur.md Abschnitt 3) (#37)
+- [~] Kern: Anmeldung über externe Anbieter (OIDC: Google, Microsoft, Apple) – optional, standardmäßig aus, Admin schaltet je Verein frei; ersetzt den eigenen zweiten Faktor nicht (#38) (job kern-externe-anmeldung-77e4)
+- [~] Kern: Pflicht zum zweiten Faktor zusammen mit #38 bauen – erst mit externen Anbietern gibt es Anmeldungen ohne eigenen Faktor (Entscheidung 2026-10-22): Hinweis im Onboarding (mit „Später“), höchstens 10 Anmeldungen ohne Passkey/TOTP, ab der 6. Hinweis, danach erzwungene Einrichtung; Admins sofort (siehe docs/architektur.md Abschnitt 3) (#37) (job kern-externe-anmeldung-77e4)
 - [x] **Pflicht vor Einsatz mit Internetzugang:** Kern: vertrauenswürdige Reverse-Proxys (`trusted_proxies`, X-Forwarded-For nur von dort) für Rate-Limit und Protokoll – sonst teilen sich alle Clients hinter dem Proxy ein Limit (job kern-trusted-proxies-8ad8)
 - [x] Kern: fehlgeschlagene Anmeldungen im Prüfprotokoll je Grund und Minute zusammenfassen (Zähler), damit anonyme Anfragen das Protokoll nicht fluten (job kern-login-fehler-zaehlen-8fd3)
 - [x] Kern: Abmelden und Sitzungsverwaltung vom Anmelde-Rate-Limit ausnehmen; `access.DenyAll` und veralteten Paketkommentar in `core/internal/access/access.go` aufräumen; `Cache-Control: no-store` für index.html der Oberfläche (kein bfcache nach Abmeldung) (job kern-aufraeumen-3634)
@@ -56,7 +56,7 @@ Entscheidungen 2026-10-23 (Maintainer): Docker Desktop wird auf dem Windows-PC i
 
 ## Kern 2 – Module und Betrieb
 
-- [ ] Supervisor: Modul aus Manifest installieren und starten (Docker Compose je Modul, gehärtet: rootless, read-only, Limits, eigenes Netz) (#13)
+- [x] Supervisor: Modul aus Manifest installieren und starten (Docker Compose je Modul, gehärtet: rootless, read-only, Limits, eigenes Netz) (#13) (job supervisor-installieren-fd76)
 - [ ] Supervisor: Modul stoppen und entfernen – wahlweise mit Daten (`--purge`: Datenbank, Rolle, Volumes) (#14)
 - [ ] Kern: Ingress-Proxy zu Modul-Oberflächen mit Anmeldung des Kerns, Zeitlimit und Circuit-Breaker (#15)
 - [ ] Oberfläche: Modulübersicht (installieren, entfernen, Zustand, Ressourcen) – ohne Modul-Einstellungen (#16)
