@@ -51,6 +51,15 @@ func main() {
 			now:     time.Now,
 		}))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "audit" {
+		os.Exit(runAudit(context.Background(), os.Args[2:], recoverEnv{
+			environ: os.Environ(),
+			stdout:  os.Stdout,
+			stderr:  os.Stderr,
+			euid:    os.Geteuid,
+			now:     time.Now,
+		}))
+	}
 	cfg, err := config.Load(os.Environ())
 	if err != nil {
 		printConfigErrors(os.Stderr, err)
@@ -173,7 +182,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, fmt.Errorf("trusted_proxies: %w", err)
 	}
-	auditLog, err := audit.New(st, audit.Options{})
+	auditLog, err := audit.New(st, audit.Options{Key: key})
 	if err != nil {
 		return nil, err
 	}

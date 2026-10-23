@@ -35,7 +35,8 @@ type recoverEnv struct {
 // link for a new passkey and prints it on stdout only, never to a log.
 // Hints and errors go to stderr. It returns the exit code: 0 on success,
 // 1 if it cannot pick an account or the database fails, 2 for invalid
-// usage or configuration and when run as the wrong user.
+// usage or configuration, a missing or unusable core.key and when run as
+// the wrong user.
 func runRecover(ctx context.Context, args []string, env recoverEnv) int {
 	errf := func(format string, a ...any) { fmt.Fprintf(env.stderr, "vos-core recover: "+format+"\n", a...) }
 
@@ -64,27 +65,13 @@ func runRecover(ctx context.Context, args []string, env recoverEnv) int {
 		return exitConfig
 	}
 
-	// The database must exist: store.Open would create an empty one, e.g.
-	// under a mistyped data_dir.
-	dbPath := filepath.Join(cfg.DataDir, "core.db")
-	info, err := os.Stat(dbPath)
-	if errors.Is(err, fs.ErrNotExist) {
-		errf("there is no database at %s. Check data_dir (VOS_DATA_DIR, config file) – it must be the same as for the running vos-core.", dbPath)
-		return exitRuntime
+	dbPath, code := checkDatabase(cfg, "recover", env.euid(), errf)
+	if code != 0 {
+		return code
 	}
-	if err != nil {
-		errf("%v", err)
-		return exitRuntime
-	}
-	// As another user (root, say), SQLite would create -wal and -shm files
-	// the service user cannot open any more.
-	if uid, ok := fileOwner(info); ok && uid != env.euid() {
-		name := "#" + strconv.Itoa(uid)
-		if u, err := user.LookupId(strconv.Itoa(uid)); err == nil {
-			name = u.Username
-		}
-		errf("%s belongs to %s (uid %d), but this runs as uid %d. Run it as the owner of the database:\n  sudo -u %s vos-core recover", dbPath, name, uid, env.euid(), name)
-		return exitConfig
+	key, code := readCoreKey(cfg.DataDir, errf)
+	if code != 0 {
+		return code
 	}
 
 	st, err := store.Open(ctx, dbPath)
@@ -128,7 +115,7 @@ func runRecover(ctx context.Context, args []string, env recoverEnv) int {
 		return exitRuntime
 	}
 
-	log, err := audit.New(st, audit.Options{})
+	log, err := audit.New(st, audit.Options{Key: key})
 	if err != nil {
 		errf("%v", err)
 		return exitRuntime
@@ -187,4 +174,49 @@ func printAccounts(w io.Writer, accounts []auth.AccountInfo) {
 		fmt.Fprintf(tw, "  %s\t%s\t%s\t%d\t%s\t%s\n", a.ID, a.DisplayName, a.CreatedAt.UTC().Format(time.RFC3339), a.Passkeys, totp, status)
 	}
 	_ = tw.Flush()
+}
+
+// checkDatabase is the common check of the local commands (vos-core
+// recover, vos-core audit verify): <data_dir>/core.db must exist and belong
+// to this user. It returns the path, or the exit code after a message
+// through errf.
+func checkDatabase(cfg config.Config, cmd string, euid int, errf func(string, ...any)) (string, int) {
+	// The database must exist: store.Open would create an empty one, e.g.
+	// under a mistyped data_dir.
+	dbPath := filepath.Join(cfg.DataDir, "core.db")
+	info, err := os.Stat(dbPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		errf("there is no database at %s. Check data_dir (VOS_DATA_DIR, config file) – it must be the same as for the running vos-core.", dbPath)
+		return "", exitRuntime
+	}
+	if err != nil {
+		errf("%v", err)
+		return "", exitRuntime
+	}
+	// As another user (root, say), SQLite would create -wal and -shm files
+	// the service user cannot open any more.
+	if uid, ok := fileOwner(info); ok && uid != euid {
+		name := "#" + strconv.Itoa(uid)
+		if u, err := user.LookupId(strconv.Itoa(uid)); err == nil {
+			name = u.Username
+		}
+		errf("%s belongs to %s (uid %d), but this runs as uid %d. Run it as the owner of the database:\n  sudo -u %s vos-core %s", dbPath, name, uid, euid, name, cmd)
+		return "", exitConfig
+	}
+	return dbPath, 0
+}
+
+// readCoreKey reads the existing core.key; the local commands never create
+// one. Every problem with the key is exit code 2.
+func readCoreKey(dataDir string, errf func(string, ...any)) ([]byte, int) {
+	key, err := auth.ReadKey(dataDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		errf("there is no %s in %s. Restore it from the backup next to core.db; this command does not create one.", auth.KeyFile, dataDir)
+		return nil, exitConfig
+	}
+	if err != nil {
+		errf("%v", err)
+		return nil, exitConfig
+	}
+	return key, 0
 }

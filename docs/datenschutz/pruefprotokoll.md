@@ -8,11 +8,21 @@
 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. c DSGVO (Nachweispflicht aus Art. 5 Abs. 2 und Art. 32) und lit. f (berechtigtes Interesse des Vereins an sicherer, missbrauchsfreier Verwaltung).
 
-**Frist:** Standard 365 Tage – Auswertungszyklus ist das Geschäftsjahr (Kassenprüfung, Entlastung des Vorstands). Einstellbar von 90 Tagen (Missbrauch muss nach Bemerken noch prüfbar sein) bis 3 Jahre (regelmäßige Verjährung, § 195 BGB). Ältere Einträge löscht der Kern automatisch; jede Bereinigung wird mit der Anzahl gelöschter Einträge protokolliert.
+**Frist:** Standard 365 Tage – Auswertungszyklus ist das Geschäftsjahr (Kassenprüfung, Entlastung des Vorstands). Einstellbar von 90 Tagen (Missbrauch muss nach Bemerken noch prüfbar sein) bis 3 Jahre (regelmäßige Verjährung, § 195 BGB). Ältere Einträge löscht der Kern automatisch, und zwar immer einen zusammenhängenden Anfang des Protokolls: alles vor dem ältesten Eintrag, der noch in der Frist liegt. Wurde die Uhr zurückgestellt, bleibt ein alter Eintrag hinter einem jüngeren bis zur nächsten Bereinigung stehen. Jede Bereinigung wird als `audit.purge` (Auslöser System `audit`) protokolliert, mit `count` (Anzahl gelöschter Einträge) und, wenn etwas gelöscht wurde, dem Anker `first_seq` (ältester verbliebener Eintrag oder der Bereinigungseintrag selbst) und `prev` (Prüfwert des letzten gelöschten Eintrags). Die Prüfwerte werden mit ihrem Eintrag gelöscht.
 
 **Empfänger:** keine. Einsicht nur für berechtigte Personen im Verein (Vorstand, Datenschutzbeauftragte) über den Kern. Module schreiben nur über die Kern-Schnittstelle und lesen nicht.
 
 **Schutz:** Einträge können nicht geändert oder überschrieben und vor Ablauf von 90 Tagen nicht gelöscht werden (Absicherung in der Datenbank gegen Fehler und versehentliche Befehle). Datenbankdatei nur für den Kern lesbar (0600).
+
+Zusätzlich sind die Einträge verkettet: Jeder trägt einen Prüfwert (HMAC-SHA256) über seinen Inhalt und den Prüfwert seines Vorgängers. Der Schlüssel dafür wird aus `core.key` abgeleitet und liegt nicht in der Datenbank. `vos-core audit verify` zeigt, ob und ab welchem Eintrag die Kette gebrochen ist (siehe [Konfiguration – Prüfprotokoll prüfen](../konfiguration.md#prüfprotokoll-prüfen)). Die Prüfwerte sind keine personenbezogenen Daten und keine Geheimnisse; für sie gilt die Frist ihres Eintrags.
+
+Grenzen des Schutzes:
+
+- Die Kette erkennt Änderungen, eingefügte und fehlende Einträge in Kopien der Datenbank und durch alle, die `core.key` nicht haben.
+- Wer den laufenden Server samt Datenordner übernimmt, kann die Kette neu berechnen.
+- Wer nur die neuesten Einträge löscht, fällt nicht auf.
+- Geht `core.key` verloren, ist der alte Bestand nicht mehr prüfbar. Der Kern legt dann einen neuen Schlüssel an, und die Prüfung bricht an der Grenze zwischen altem und neuem Schlüssel.
+- Einträge von vor der Verkettung (vor Migration `0012`) haben keinen Prüfwert. Sie dürfen nur am Anfang stehen und fallen mit der Frist weg.
 
 **Auskunft (Art. 15):** Alle Einträge, in denen die Kennung einer Person Auslöser oder Ziel ist, werden vollständig ausgegeben (seitenweise abgerufen, ohne Obergrenze).
 
@@ -33,4 +43,4 @@ Mitgliederänderungen und ihr Eintrag werden in einer Transaktion gespeichert: o
 
 Fehlgeschlagene Anmeldungen ohne Konto (`auth.login_failed`, Auslöser System `auth`) werden je Grund und Minute gezählt: der erste Fehlschlag sofort als eigener Eintrag (`count=1`), alle weiteren derselben Minute danach als ein Sammeleintrag mit `count` und `minute` (siehe [Anmeldung](anmeldung.md)). So kann niemand das Protokoll mit anonymen Anfragen fluten.
 
-**Technik:** Tabelle `audit_log` in der Kern-Datenbank (Migration `0003_audit_log.sql`), Paket `core/internal/audit`.
+**Technik:** Tabelle `audit_log` in der Kern-Datenbank (Migrationen `0003_audit_log.sql`, `0012_audit_chain.sql`), Paket `core/internal/audit`. Auskünfte nach Art. 15 laufen über die Indizes auf Auslöser und Ziel, ohne die ganze Tabelle zu lesen.

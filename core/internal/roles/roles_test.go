@@ -32,7 +32,7 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	st := storetest.New(t)
-	log, err := audit.New(st, audit.Options{})
+	log, err := audit.New(st, audit.Options{Key: make([]byte, audit.KeySize)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func assignEntry(by audit.Actor, action, principal, role string) audit.Entry {
 
 func TestNewChecksArguments(t *testing.T) {
 	st := storetest.New(t)
-	log, _ := audit.New(st, audit.Options{})
+	log, _ := audit.New(st, audit.Options{Key: make([]byte, audit.KeySize)})
 	cat, _ := NewCatalog()
 	if _, err := New(nil, log, cat); err == nil {
 		t.Error("New without store succeeded")

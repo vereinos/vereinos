@@ -105,7 +105,7 @@ Der Code ist 60 Minuten gültig, nur einmal verwendbar und nach 5 Fehlversuchen 
 
 ## core.key und Backup
 
-Beim ersten Start legt der Kern `<data_dir>/core.key` an: 32 zufällige Bytes, Rechte `0600`, nur für den Benutzer lesbar, unter dem `vos-core` läuft. Aus diesem Schlüssel leitet der Kern (HKDF-SHA256) den Schlüssel ab, mit dem er die Geheimnisse der Authenticator-Apps (TOTP) in der Datenbank verschlüsselt (AES-256-GCM, an die Kontokennung gebunden). Eine Kopie von `core.db` allein – etwa für den Support oder in einem Fehlerbericht – enthält so kein nutzbares Geheimnis. Vorbild ist `SECRET_KEY` von Forgejo.
+Beim ersten Start legt der Kern `<data_dir>/core.key` an: 32 zufällige Bytes, Rechte `0600`, nur für den Benutzer lesbar, unter dem `vos-core` läuft. Aus diesem Schlüssel leitet der Kern (HKDF-SHA256) den Schlüssel ab, mit dem er die Geheimnisse der Authenticator-Apps (TOTP) in der Datenbank verschlüsselt (AES-256-GCM, an die Kontokennung gebunden). Eine Kopie von `core.db` allein – etwa für den Support oder in einem Fehlerbericht – enthält so kein nutzbares Geheimnis. Aus demselben Schlüssel leitet der Kern einen zweiten ab, mit dem er die Einträge des Prüfprotokolls verkettet (HMAC-SHA256, siehe [Prüfprotokoll prüfen](#prüfprotokoll-prüfen)). Vorbild ist `SECRET_KEY` von Forgejo.
 
 Hat die Datei eine andere Größe als 32 Bytes oder dürfen andere als der Besitzer sie lesen oder schreiben (z. B. Modus `0644`), startet der Kern nicht (Exit-Code 2):
 
@@ -117,9 +117,9 @@ Behebung: `chmod 600 /var/lib/vereinos/core.key`. Eine Datei mit falscher Größ
 
 **Backup:** `core.key` gehört zusammen mit `core.db` ins Backup, aber möglichst getrennt davon aufbewahrt (z. B. einmalig auf einem verschlüsselten Datenträger), damit ein abhandengekommenes Datenbank-Backup die TOTP-Geheimnisse nicht preisgibt. Der Schlüssel erscheint nie im Log und gehört nicht in Git.
 
-**Schlüssel verloren:** Passkeys, Sitzungen und alle übrigen Daten sind nicht betroffen. Nur die Codes der Authenticator-Apps passen dann nicht mehr; der Kern meldet einmal `a TOTP secret cannot be decrypted` und lehnt die Codes ab. Abhilfe: unter *Einstellungen → Konto → Sicherheit* die Authenticator-App entfernen (Bestätigung mit Passkey) und neu einrichten.
+**Schlüssel verloren:** Passkeys, Sitzungen und alle übrigen Daten sind nicht betroffen. Nur die Codes der Authenticator-Apps passen dann nicht mehr; der Kern meldet einmal `a TOTP secret cannot be decrypted` und lehnt die Codes ab. Abhilfe: unter *Einstellungen → Konto → Sicherheit* die Authenticator-App entfernen (Bestätigung mit Passkey) und neu einrichten. Außerdem lässt sich der bisherige Bestand des Prüfprotokolls nicht mehr prüfen: Der Kern legt einen neuen Schlüssel an, und `vos-core audit verify` meldet einen Bruch an der Grenze zwischen altem und neuem Schlüssel, bis die alten Einträge mit der Frist wegfallen.
 
-**Grenze:** Wer den laufenden Server samt Datenverzeichnis übernimmt, hat auch den Schlüssel. Die Verschlüsselung schützt Kopien der Datenbank, nicht den Server selbst.
+**Grenze:** Wer den laufenden Server samt Datenverzeichnis übernimmt, hat auch den Schlüssel. Die Verschlüsselung und die Kette des Prüfprotokolls schützen Kopien der Datenbank, nicht den Server selbst.
 
 ## Zugang wiederherstellen
 
@@ -142,7 +142,40 @@ https://verein.example/wiederherstellen#…
   ```
   WARN msg="vos-core: no account holds the admin role, so nobody can manage roles and rights. Run `vos-core recover` on the server as the service user: …"
   ```
-- Ausstellen und Einlösen stehen im Prüfprotokoll (`auth.recover_issued` mit Akteur `system/cli`, `auth.recover_used`).
+- Ausstellen und Einlösen stehen im Prüfprotokoll (`auth.recover_issued` mit Akteur `system/cli`, `auth.recover_used`). Deshalb braucht der Befehl die vorhandene `<data_dir>/core.key`; fehlt sie, endet er mit Exit-Code 2 und legt keine an.
+
+## Prüfprotokoll prüfen
+
+Jeder Eintrag des Prüfprotokolls trägt einen Prüfwert (HMAC-SHA256) über seinen Inhalt und den Prüfwert seines Vorgängers. Der Schlüssel dafür wird aus `core.key` abgeleitet und liegt nicht in der Datenbank. So fällt auf, wenn jemand ohne `core.key` – etwa an einer Kopie der Datenbank oder mit Schreibzugriff nur auf `core.db` – Einträge ändert, einfügt oder löscht. Geprüft wird lokal auf dem Server, als Dienstbenutzer:
+
+```
+$ sudo -u vereinos vos-core audit verify
+audit log intact: 4711 entries (seq 120–4830), 12 older entries without MAC
+```
+
+Bei einem Bruch nennt der Befehl nur die laufende Nummer des ersten betroffenen Eintrags und den Grund, nie Inhalte:
+
+```
+audit log broken at seq 2001: mac_mismatch
+```
+
+| Grund | Bedeutung |
+|-------|-----------|
+| `mac_mismatch` | Der Eintrag wurde geändert oder eingefügt, oder sein Vorgänger fehlt. |
+| `head_not_anchored` | Am Anfang fehlen Einträge: Der älteste Eintrag ist weder der Beginn der Kette noch der erste, den die letzte Bereinigung übrig gelassen hat. |
+| `legacy_after_chain` | Ein Eintrag ohne Prüfwert steht hinter einem mit Prüfwert. |
+
+- Einträge von vor dieser Funktion (Migration `0012`) haben keinen Prüfwert. Der Befehl zählt sie als „older entries without MAC“; sie fallen mit der Aufbewahrungsfrist weg.
+- Der Befehl liest dieselbe Konfiguration wie der Kern, braucht die vorhandenen `core.db` und `core.key` und muss wie `vos-core recover` als Besitzer von `core.db` laufen. Er legt nichts an und schreibt keinen Eintrag ins Protokoll. Der Kern darf währenddessen weiterlaufen.
+- Es gibt bewusst keinen Weg über die API: Wer dem Server nicht mehr traut, prüft dort, wo der Schlüssel liegt, und der Schlüssel verlässt den Server nie.
+- **Grenzen:** Wer den laufenden Server samt Datenordner übernimmt, kann die Kette neu berechnen. Wer nur die neuesten Einträge löscht, fällt nicht auf. Geht `core.key` verloren, bricht die Prüfung an der Grenze zum neuen Schlüssel (siehe [core.key und Backup](#corekey-und-backup)).
+
+| Exit-Code | Bedeutung |
+|-----------|-----------|
+| 0 | Kette intakt |
+| 1 | Laufzeitfehler, z. B. keine `<data_dir>/core.db` |
+| 2 | falscher Aufruf, ungültige Konfiguration, `core.key` fehlt oder ist unbrauchbar, falscher Benutzer |
+| 3 | Kette gebrochen |
 
 ## Erreichbarkeit im Netz
 
