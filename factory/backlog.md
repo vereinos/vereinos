@@ -8,7 +8,7 @@ Offene Feature-Ideen, oben = als Nächstes. `/factory next` nimmt die erste Zeil
 Kern 1 steht bis TOTP (#36). Reihenfolge, mit dem Maintainer abgestimmt:
 
 1. **Etappe 1 – Kern 1 abschließen:** #39, #40 und der Sammeljob sind gemergt (Migration 0007). #41 „weitere Konten einladen“ (Migration 0008) und #42 „Konten sperren/löschen“ (Migration 0009, mit gemerkten Rollen beim Sperren) sind gemergt. Oberfläche zum Sperren/Entsperren/Löschen und reauth für alle Rollen-Schreibaufrufe sind gemergt. Am 2026-10-23 dazu gemergt: vertrauenswürdige Reverse-Proxys, Regel für das letzte Admin-Konto (Variante A, Migration 0010) und CLI `vos login|members|roles` (#8). Als Nächstes: fehlgeschlagene Anmeldungen im Prüfprotokoll zusammenfassen (nutzt `clientaddr`), Prüfprotokoll fälschungssicher, danach OIDC für Module (#6). #37 kommt mit #38, weil heute jede Anmeldung einen Passkey braucht.
-2. **Etappe 2 – CI und Windows:** `.forgejo/workflows/check.yml` ist da; läuft auf Codeberg erst, wenn das Repo öffentlich ist (gehostete Runner nur für öffentliche Repos) oder ein eigener Runner eingetragen ist. Windows-11-Rechner nach `CONTRIBUTING.md` einrichten, Probleme als Einträge hier.
+2. **Etappe 2 – CI und Windows:** `.forgejo/workflows/check.yml` ist da; läuft auf Codeberg erst, wenn das Repo öffentlich ist (gehostete Runner nur für öffentliche Repos) oder ein eigener Runner eingetragen ist. Windows-11-Rechner ist eingerichtet (2026-10-23): Hürden waren fehlende PowerShell-Befehle (jetzt in `CONTRIBUTING.md`) und der SSH-Schlüssel mit Passphrase (Claude-Shell nutzt den laufenden ssh-agent). Offen: CI auf Codeberg (Repo öffentlich oder eigener Runner – Entscheidung Maintainer).
 3. **Etappe 3 – Kern 2:** Supervisor (#13, #14), Ingress (#15), danach das Modul Imkerei (Stockkarte).
 
 Bewusst später: i18n (#12), KI-Gateway, Import/Export, DSGVO-Werkzeuge.
@@ -32,7 +32,7 @@ Bewusst später: i18n (#12), KI-Gateway, Import/Export, DSGVO-Werkzeuge.
 - [ ] Kern: Anmeldung über externe Anbieter (OIDC: Google, Microsoft, Apple) – optional, standardmäßig aus, Admin schaltet je Verein frei; ersetzt den eigenen zweiten Faktor nicht (#38)
 - [ ] Kern: Pflicht zum zweiten Faktor zusammen mit #38 bauen – erst mit externen Anbietern gibt es Anmeldungen ohne eigenen Faktor (Entscheidung 2026-10-22): Hinweis im Onboarding (mit „Später“), höchstens 10 Anmeldungen ohne Passkey/TOTP, ab der 6. Hinweis, danach erzwungene Einrichtung; Admins sofort (siehe docs/architektur.md Abschnitt 3) (#37)
 - [x] **Pflicht vor Einsatz mit Internetzugang:** Kern: vertrauenswürdige Reverse-Proxys (`trusted_proxies`, X-Forwarded-For nur von dort) für Rate-Limit und Protokoll – sonst teilen sich alle Clients hinter dem Proxy ein Limit (job kern-trusted-proxies-8ad8)
-- [ ] Kern: fehlgeschlagene Anmeldungen im Prüfprotokoll je Grund und Minute zusammenfassen (Zähler), damit anonyme Anfragen das Protokoll nicht fluten
+- [x] Kern: fehlgeschlagene Anmeldungen im Prüfprotokoll je Grund und Minute zusammenfassen (Zähler), damit anonyme Anfragen das Protokoll nicht fluten (job kern-login-fehler-zaehlen-8fd3)
 - [x] Kern: Abmelden und Sitzungsverwaltung vom Anmelde-Rate-Limit ausnehmen; `access.DenyAll` und veralteten Paketkommentar in `core/internal/access/access.go` aufräumen; `Cache-Control: no-store` für index.html der Oberfläche (kein bfcache nach Abmeldung) (job kern-aufraeumen-3634)
 - [x] Kern: flackernden Test `TestSetupConcurrentFinishCreatesOneAccount` beheben – zweite gleichzeitige Ersteinrichtung bekommt 401 statt 409 (harmlos, ein Konto entsteht; Statuscode und Test vereinheitlichen) (job kern-aufraeumen-3634)
 - [x] **Pflicht vor weiteren Konten:** Kern: Mitglieder-Änderungen ins Prüfprotokoll (Akteur user/<id>, Ziel member/<id>) (#39) (job kern-mitglieder-audit-d957)
@@ -48,7 +48,7 @@ Bewusst später: i18n (#12), KI-Gateway, Import/Export, DSGVO-Werkzeuge.
 - [ ] Kern: Prüfprotokoll fälschungssicher machen – HMAC-Kette über die Einträge (Schlüssel außerhalb der Datenbank), Prüfbefehl `vos audit verify`; dazu Index auf `target_id` für Auskünfte
 - [x] CLI: `vos members list|add|leave` und `vos roles …` über die Kern-API (#8) (job cli-members-roles-703b)
 - [x] Oberfläche: Grundgerüst `web/` (React, Tailwind, shadcn) mit Material-3-Design-Tokens aus der Vereinsfarbe, hell/dunkel, ins Go-Binary eingebettet (job web-grundgeruest-d2b6) (#9)
-- [ ] Oberfläche: Einrichtungsassistent beim ersten Start (Verein, erster Admin, Sprache) mit „Später“/„Jetzt nicht“ (#10)
+- [~] Oberfläche: Einrichtungsassistent beim ersten Start (Verein, erster Admin, Sprache) mit „Später“/„Jetzt nicht“ (#10) (job web-einrichtungsassistent-853d)
 - [x] Oberfläche: Mitgliederliste und Mitglied bearbeiten (job web-mitgliederliste-84bd) (#11)
 - [ ] i18n: Übersetzungsdateien für Kern und Oberfläche, Quelle de + en, Platzhalter für alle 24 EU-Sprachen + zh, Anbindung an Codeberg Translate (#12)
 

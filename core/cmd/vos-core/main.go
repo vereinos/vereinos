@@ -77,8 +77,9 @@ func main() {
 }
 
 // run opens the store, starts the purge loop and serves until ctx ends or
-// the server fails. It returns after the server has shut down, the purge
-// loop has ended and the store is closed.
+// the server fails. It returns after the server has shut down, the open
+// counts of failed sign-ins are written, the background loops have ended
+// and the store is closed.
 func run(ctx context.Context, cfg config.Config, key []byte) error {
 	st, err := store.Open(ctx, filepath.Join(cfg.DataDir, "core.db"))
 	if err != nil {
@@ -109,6 +110,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	wg.Go(func() { purgeLoop(ctx, purgeInterval, purgeJobs(c.members, c.auth, c.audit)) })
+	wg.Go(func() { c.auth.RunFailCounter(ctx) })
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
@@ -134,6 +136,10 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	// ListenAndServe returns as soon as Shutdown starts; wait until open
 	// requests are done before the store closes.
 	<-shutdownDone
+	// No request can fail a sign-in any more: write the open counts.
+	flush, cancelFlush := context.WithTimeout(context.Background(), 5*time.Second)
+	c.auth.FlushFailures(flush)
+	cancelFlush()
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

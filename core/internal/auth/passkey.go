@@ -291,15 +291,6 @@ func (s *Service) LoginFinish(ctx context.Context, ceremonyID string, credential
 	return in, nil
 }
 
-// loginFailed records a failed sign-in and returns err. Nothing about the
-// client (address, credential ID) is recorded.
-func (s *Service) loginFailed(ctx context.Context, reason string, err error) error {
-	if _, aerr := s.log.Append(ctx, systemEntry(actionLoginFailed, map[string]string{"reason": reason})); aerr != nil {
-		slog.ErrorContext(ctx, "auth: recording a failed sign-in failed", "err", aerr)
-	}
-	return err
-}
-
 func boolInt(b bool) int {
 	if b {
 		return 1

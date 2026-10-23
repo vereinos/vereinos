@@ -236,6 +236,7 @@ type Service struct {
 	ceremonies *ceremonies
 	totpAEAD   cipher.AEAD
 	totpLimit  *totpLimiter
+	fails      *failCounter
 	// undecryptable warns once if a TOTP secret does not decrypt.
 	undecryptable sync.Once
 	// boot is nil when an account existed at startup.
@@ -296,6 +297,7 @@ func New(st *store.Store, log *audit.Log, opts Options) (*Service, error) {
 		ceremonies: newCeremonies(),
 		totpAEAD:   aead,
 		totpLimit:  newTOTPLimiter(),
+		fails:      newFailCounter(),
 	}
 	if s.secure {
 		s.cookieName = cookieHTTPS

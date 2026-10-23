@@ -493,7 +493,7 @@ func TestLoginFailures(t *testing.T) {
 				t.Fatal("failed login set a cookie")
 			}
 			got := e.actions()
-			if last := got[len(got)-1]; last != "system/auth auth.login_failed reason="+tc.reason {
+			if last := got[len(got)-1]; last != "system/auth auth.login_failed count=1 reason="+tc.reason {
 				t.Fatalf("last audit entry = %q, want login_failed reason=%s", last, tc.reason)
 			}
 			if logins := len(got) - before; tc.name != "reused ceremony" && tc.name != "counter went back" && logins != 1 {
