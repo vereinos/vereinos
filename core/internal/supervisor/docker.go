@@ -120,12 +120,12 @@ func (c *CLI) Info(ctx context.Context) (Info, error) {
 }
 
 func (c *CLI) Pull(ctx context.Context, ref string) error {
-	_, err := c.run(ctx, orDefault(c.PullTimeout, 10*time.Minute), "pull", "--quiet", ref)
+	_, err := c.run(ctx, orDefault(c.PullTimeout, 10*time.Minute), "pull", "--quiet", "--", ref)
 	return err
 }
 
 func (c *CLI) ImageInspect(ctx context.Context, ref string) (Image, error) {
-	out, err := c.run(ctx, orDefault(c.Timeout, 30*time.Second), "image", "inspect", "--format", "{{json .}}", ref)
+	out, err := c.run(ctx, orDefault(c.Timeout, 30*time.Second), "image", "inspect", "--format", "{{json .}}", "--", ref)
 	if err != nil {
 		return Image{}, err
 	}

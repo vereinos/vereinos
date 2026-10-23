@@ -55,6 +55,48 @@ func TestParseRejects(t *testing.T) {
 	}
 }
 
+func TestImage(t *testing.T) {
+	ok := []string{
+		"busybox",
+		"vos-test-abc",
+		"codeberg.org/oerm/vereinos-imkerei",
+		"localhost:5000/team/mod_a",
+		"registry.example.org:443/a/b__c/d.e",
+		"Host/x",
+		strings.Repeat("a", 255),
+	}
+	bad := []string{
+		"-a",
+		"--format={{.}}",
+		"x/-a",
+		"busybox:1.0",
+		"busybox@sha256:" + strings.Repeat("0", 64),
+		"localhost:5000/x:1",
+		"Busybox",
+		"a b",
+		"a/",
+		"/a",
+		"a//b",
+		"a..b",
+		"a/$(id)",
+		"-host.org/a",
+		"host.org:x/a",
+		strings.Repeat("a", 256),
+	}
+	for _, img := range ok {
+		m := Manifest{Image: img}
+		if err := m.Validate(); err != nil && strings.Contains(err.Error(), "image") {
+			t.Errorf("%q: unexpected %v", img, err)
+		}
+	}
+	for _, img := range bad {
+		m := Manifest{Image: img}
+		if err := m.Validate(); err == nil || !strings.Contains(err.Error(), "image ") {
+			t.Errorf("%q: want image error, got %v", img, err)
+		}
+	}
+}
+
 func TestValidateReportsAllProblems(t *testing.T) {
 	m := Manifest{ID: "X", Version: "x"}
 	err := m.Validate()

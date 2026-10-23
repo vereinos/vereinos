@@ -53,7 +53,7 @@ func TestIntegrationDocker(t *testing.T) {
 	if _, err := docker(ctx, "FROM busybox\nCMD [\"sleep\", \"3600\"]\n", "build", "-q", "-t", tag, "-"); err != nil {
 		t.Skipf("cannot build the test image (busybox unavailable?): %v", err)
 	}
-	dir := t.TempDir()
+	dir := privateDir(t)
 	composeFile := filepath.Join(dir, "modules", id, "compose.json")
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)

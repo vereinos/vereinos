@@ -18,6 +18,11 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	case "echo":
 		args := os.Args[1:]
+		// An image reference must follow "--", so it is never read as an option.
+		if len(args) > 0 && (args[0] == "pull" || args[0] == "image") && (len(args) < 2 || args[len(args)-2] != "--") {
+			fmt.Fprintln(os.Stderr, "image reference without --:", strings.Join(args, " "))
+			os.Exit(1)
+		}
 		switch {
 		case len(args) > 0 && args[0] == "info":
 			fmt.Println(`["name=seccomp,profile=builtin","name=rootless"]`)

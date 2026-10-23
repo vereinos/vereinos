@@ -36,11 +36,21 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
 
   vos-supervisor install --manifest <module.json> [--digest sha256:…]
                          [--no-pull] [--allow-rootful] [--dir <dir>]
+      Pulls the module's image, pins it to its digest, writes a hardened
+      Compose file and starts the container.
   vos-supervisor list [--dir <dir>]
+      Shows the installed modules and the state of their containers.
 
---dir (or VOS_SUPERVISOR_DIR) is the state directory, default
-/var/lib/vereinos-supervisor. Docker is called through the docker CLI;
-DOCKER_HOST selects the daemon (e.g. the rootless socket).
+Flags:
+  --manifest <file>  the module manifest (module.json) to install
+  --digest sha256:…  refuse the image unless it has exactly this digest
+  --no-pull          use the image already present locally, do not pull
+  --allow-rootful    accept a Docker daemon running as root (development only)
+  --dir <dir>        state directory (or VOS_SUPERVISOR_DIR), default
+                     /var/lib/vereinos-supervisor; must belong to you, mode 0700
+
+Docker is called through the docker CLI; DOCKER_HOST selects the daemon
+(e.g. the rootless socket). See docs/supervisor.md.
 
 Exit codes: 0 success, 1 Docker or runtime error, 2 wrong usage, invalid
 manifest or configuration.
@@ -174,15 +184,13 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) (err
 	if err != nil {
 		return usagef("manifest %s: %v", o.manifest, err)
 	}
-	if m.Database == "postgres" {
-		return usagef("module %s: database \"postgres\" is not supported by the supervisor yet; use \"sqlite\" or none", m.ID)
-	}
-	if strings.Contains(m.Image, "@") || strings.Contains(m.Image[strings.LastIndex(m.Image, "/")+1:], ":") {
-		return usagef("module %s: image %q must not carry a tag or digest; the version is the tag", m.ID, m.Image)
+	// Checked here, before the lock and Docker, and again in Compose.
+	if err := checkDatabase(m); err != nil {
+		return err
 	}
 
-	if err := mkdirPrivate(dir); err != nil {
-		return fmt.Errorf("state directory: %w", err)
+	if err := ensurePrivateDir(dir); err != nil {
+		return err
 	}
 	unlock, err := lock(dir)
 	if err != nil {
@@ -195,17 +203,22 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) (err
 	}()
 
 	mdir := moduleDir(dir, m.ID)
+	for _, d := range []string{modulesDir(dir), mdir} {
+		if err := ensurePrivateDir(d); err != nil {
+			return err
+		}
+	}
 	prev, err := readState(mdir)
 	if err != nil {
 		return err
 	}
 	if prev != nil && prev.Version != m.Version {
-		return usagef("module %s: version %s is installed; changing it to %s is an update, which comes with #20", m.ID, prev.Version, m.Version)
+		return usagef("module %s: version %s is installed; installing %s would be an update, and updating modules is not supported yet (planned in #20)", m.ID, prev.Version, m.Version)
 	}
 
 	info, err := env.Docker.Info(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w\nIs Docker installed and running? DOCKER_HOST selects the daemon, e.g. the rootless socket (docs/supervisor.md)", err)
 	}
 	if !info.Rootless() {
 		if !o.allowRootful {
@@ -233,15 +246,12 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) (err
 		return usagef("image %s has digest %s, expected %s", ref, digest, o.digest)
 	}
 	if prev != nil && prev.Digest != digest {
-		return usagef("module %s %s is installed with image %s, but %s now has digest %s; a changed image is an update, which comes with #20", m.ID, m.Version, prev.Digest, ref, digest)
+		return usagef("module %s %s is installed with image %s, but %s now has digest %s; a changed image is an update, and updating modules is not supported yet (planned in #20)", m.ID, m.Version, prev.Digest, ref, digest)
 	}
 
 	compose, err := Compose(m, pinnedRef)
 	if err != nil {
 		return err
-	}
-	if err := mkdirPrivate(mdir); err != nil {
-		return fmt.Errorf("module directory: %w", err)
 	}
 	if err := writeFileAtomic(manifestPath(dir, m.ID), raw); err != nil {
 		return err
@@ -271,6 +281,7 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) (err
 		return err
 	}
 	log.Info("module running", "module", m.ID, "version", m.Version, "digest", digest)
+	fmt.Fprintf(env.Stdout, "Module %s %s is running.\n", m.ID, m.Version)
 	if m.Ingress != nil {
 		log.Info("next step: register the module for sign-in once its address is known",
 			"command", "vos-core oidc-client set --manifest "+o.manifest+" --redirect-uri <url>")
@@ -362,7 +373,7 @@ func list(ctx context.Context, args []string, env Env, log *slog.Logger) error {
 		}
 	}
 	if len(states) == 0 {
-		fmt.Fprintln(env.Stdout, "no modules installed")
+		fmt.Fprintln(env.Stdout, "no modules installed; install one with: vos-supervisor install --manifest <module.json>")
 		return nil
 	}
 	var failed error

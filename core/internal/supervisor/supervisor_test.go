@@ -97,6 +97,17 @@ func runMain(t *testing.T, d Docker, args ...string) result {
 	return result{code, stdout.String(), stderr.String()}
 }
 
+// privateDir is a state directory that passes the checks of
+// ensurePrivateDir; t.TempDir alone is created with mode 0777 minus umask.
+func privateDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func writeManifest(t *testing.T, content []byte) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "module.json")
@@ -111,7 +122,7 @@ func withVersion(raw []byte, v string) []byte {
 }
 
 func TestInstallSuccess(t *testing.T) {
-	dir := t.TempDir()
+	dir := privateDir(t)
 	path := writeManifest(t, imkerei(t))
 	d := newFake()
 	r := runMain(t, d, "install", "--manifest", path, "--dir", dir)
@@ -152,6 +163,9 @@ func TestInstallSuccess(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "lock")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("lock left behind: %v", err)
 	}
+	if r.stdout != "Module imkerei 2026.10.0 is running.\n" {
+		t.Fatalf("stdout: %q", r.stdout)
+	}
 	if !strings.Contains(r.stderr, "vos-core oidc-client set --manifest ") {
 		t.Fatalf("no OIDC hint for a module with ingress: %s", r.stderr)
 	}
@@ -189,7 +203,11 @@ func TestInstallFailures(t *testing.T) {
 		{name: "postgres", manifest: []byte(strings.Replace(string(imkerei(t)), `"sqlite"`, `"postgres"`, 1)), code: 2, wantErr: "postgres"},
 		{name: "invalid manifest", manifest: []byte(`{"id": "X"}`), code: 2, wantErr: "manifest"},
 		{name: "image with tag", manifest: []byte(strings.Replace(string(imkerei(t)), `vereinos-imkerei"`, `vereinos-imkerei:latest"`, 1)), code: 2, wantErr: "tag"},
+		{name: "image looks like an option", manifest: []byte(strings.Replace(string(imkerei(t)), `"codeberg.org/oerm/vereinos-imkerei"`, `"--format={{.}}"`, 1)), code: 2, wantErr: "image \"--format"},
 		{name: "docker info fails", setup: func(d *fakeDocker) { d.infoErr = errors.New("docker info: exit status 1: cannot connect") }, code: 1, wantErr: "cannot connect"},
+		{name: "docker missing", setup: func(d *fakeDocker) {
+			d.infoErr = errors.New(`docker info: exec: "docker": executable file not found in $PATH`)
+		}, code: 1, wantErr: "Is Docker installed and running? DOCKER_HOST"},
 		{name: "pull fails", setup: func(d *fakeDocker) { d.pullErr = errors.New("docker pull: manifest unknown") }, code: 1, wantErr: "manifest unknown"},
 		{name: "compose up times out", setup: func(d *fakeDocker) { d.upErr = timeout }, code: 1, wantUp: true, wantErr: "no answer"},
 		{name: "container not running", setup: func(d *fakeDocker) { d.psState = "restarting" }, code: 1, wantUp: true, wantErr: "docker compose -p vos-imkerei -f "},
@@ -198,7 +216,7 @@ func TestInstallFailures(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := privateDir(t)
 			raw := tc.manifest
 			if raw == nil {
 				raw = imkerei(t)
@@ -228,14 +246,14 @@ func TestInstallFailures(t *testing.T) {
 func TestInstallRootfulAllowed(t *testing.T) {
 	d := newFake()
 	d.info.SecurityOptions = nil
-	r := runMain(t, d, "install", "--manifest", writeManifest(t, imkerei(t)), "--dir", t.TempDir(), "--allow-rootful")
+	r := runMain(t, d, "install", "--manifest", writeManifest(t, imkerei(t)), "--dir", privateDir(t), "--allow-rootful")
 	if r.code != 0 || d.ups != 1 || !strings.Contains(r.stderr, "level=WARN") || !strings.Contains(r.stderr, "root") {
 		t.Fatalf("exit %d, ups %d, stderr %s", r.code, d.ups, r.stderr)
 	}
 }
 
 func TestInstallNoPullUsesImageID(t *testing.T) {
-	dir := t.TempDir()
+	dir := privateDir(t)
 	d := newFake()
 	d.image = Image{ID: otherDigest}
 	r := runMain(t, d, "install", "--manifest", writeManifest(t, imkerei(t)), "--dir", dir, "--no-pull", "--digest", otherDigest)
@@ -253,14 +271,14 @@ func TestInstallNoPullUsesImageID(t *testing.T) {
 
 func TestInstallEgressWarns(t *testing.T) {
 	raw := []byte(strings.Replace(string(imkerei(t)), `"egress": false`, `"egress": true`, 1))
-	r := runMain(t, newFake(), "install", "--manifest", writeManifest(t, raw), "--dir", t.TempDir())
+	r := runMain(t, newFake(), "install", "--manifest", writeManifest(t, raw), "--dir", privateDir(t))
 	if r.code != 0 || !strings.Contains(r.stderr, "egress") {
 		t.Fatalf("exit %d, stderr %s", r.code, r.stderr)
 	}
 }
 
 func TestInstallTwice(t *testing.T) {
-	dir := t.TempDir()
+	dir := privateDir(t)
 	path := writeManifest(t, imkerei(t))
 	d := newFake()
 	if r := runMain(t, d, "install", "--manifest", path, "--dir", dir); r.code != 0 {
@@ -282,7 +300,7 @@ func TestInstallTwice(t *testing.T) {
 	}
 
 	r = runMain(t, d, "install", "--manifest", writeManifest(t, withVersion(imkerei(t), "2026.11.0")), "--dir", dir)
-	if r.code != 2 || d.ups != 2 || !strings.Contains(r.stderr, "#20") {
+	if r.code != 2 || d.ups != 2 || !strings.Contains(r.stderr, "updating modules is not supported yet (planned in #20)") {
 		t.Fatalf("other version: exit %d, ups %d, %s", r.code, d.ups, r.stderr)
 	}
 	after, _ = os.ReadFile(statePath)
@@ -298,7 +316,7 @@ func TestInstallTwice(t *testing.T) {
 }
 
 func TestInstallLocked(t *testing.T) {
-	dir := t.TempDir()
+	dir := privateDir(t)
 	lockFile := filepath.Join(dir, "lock")
 	if err := os.WriteFile(lockFile, []byte("123\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -314,9 +332,9 @@ func TestInstallLocked(t *testing.T) {
 }
 
 func TestList(t *testing.T) {
-	dir := t.TempDir()
+	dir := privateDir(t)
 	d := newFake()
-	if r := runMain(t, d, "list", "--dir", dir); r.code != 0 || !strings.Contains(r.stdout, "no modules installed") {
+	if r := runMain(t, d, "list", "--dir", dir); r.code != 0 || !strings.Contains(r.stdout, "no modules installed; install one with: vos-supervisor install --manifest") {
 		t.Fatalf("empty: %d %q %s", r.code, r.stdout, r.stderr)
 	}
 	if r := runMain(t, d, "install", "--manifest", writeManifest(t, imkerei(t)), "--dir", dir); r.code != 0 {
@@ -347,7 +365,7 @@ func TestList(t *testing.T) {
 }
 
 func TestListUsesEnvDir(t *testing.T) {
-	dir := t.TempDir()
+	dir := privateDir(t)
 	d := newFake()
 	if r := runMain(t, d, "install", "--manifest", writeManifest(t, imkerei(t)), "--dir", dir); r.code != 0 {
 		t.Fatal(r.stderr)
@@ -371,9 +389,85 @@ func TestUsage(t *testing.T) {
 			t.Errorf("%v: exit %d", args, r.code)
 		}
 	}
-	if r := runMain(t, newFake(), "install", "-h"); r.code != 0 || !strings.Contains(r.stderr, "vos-supervisor install") {
+	r := runMain(t, newFake(), "install", "-h")
+	if r.code != 0 || !strings.Contains(r.stderr, "vos-supervisor install") {
 		t.Errorf("help: %d %s", r.code, r.stderr)
 	}
+	for _, f := range []string{"--manifest <file>  the", "--digest sha256:…  refuse", "--no-pull  ", "--allow-rootful    accept", "--dir <dir>  "} {
+		if !strings.Contains(r.stderr, f) {
+			t.Errorf("help lacks the description of %q:\n%s", f, r.stderr)
+		}
+	}
+}
+
+func TestStateDirRefused(t *testing.T) {
+	install := func(t *testing.T, dir string) result {
+		t.Helper()
+		d := newFake()
+		r := runMain(t, d, "install", "--manifest", writeManifest(t, imkerei(t)), "--dir", dir)
+		if d.ups != 0 {
+			t.Fatalf("compose up called despite refused state directory")
+		}
+		return r
+	}
+	t.Run("file", func(t *testing.T) {
+		file := filepath.Join(t.TempDir(), "state")
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if r := install(t, file); r.code != 2 || !strings.Contains(r.stderr, "must be a directory") {
+			t.Fatalf("exit %d: %s", r.code, r.stderr)
+		}
+	})
+	t.Run("symlink", func(t *testing.T) {
+		base := t.TempDir()
+		target := filepath.Join(base, "real")
+		if err := os.Mkdir(target, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(base, "link")
+		if err := os.Symlink(target, link); err != nil {
+			t.Skipf("cannot create a symlink here: %v", err)
+		}
+		if r := install(t, link); r.code != 2 || !strings.Contains(r.stderr, "not a symlink") {
+			t.Fatalf("exit %d: %s", r.code, r.stderr)
+		}
+	})
+	t.Run("planted module directory", func(t *testing.T) {
+		dir := privateDir(t)
+		target := t.TempDir()
+		if err := os.Mkdir(filepath.Join(dir, "modules"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, filepath.Join(dir, "modules", "imkerei")); err != nil {
+			t.Skipf("cannot create a symlink here: %v", err)
+		}
+		if r := install(t, dir); r.code != 2 || !strings.Contains(r.stderr, "not a symlink") {
+			t.Fatalf("exit %d: %s", r.code, r.stderr)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "lock")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("lock left behind: %v", err)
+		}
+	})
+	if runtime.GOOS == "windows" {
+		return
+	}
+	t.Run("group writable", func(t *testing.T) {
+		dir := privateDir(t)
+		if err := os.Chmod(dir, 0o770); err != nil {
+			t.Fatal(err)
+		}
+		if r := install(t, dir); r.code != 2 || !strings.Contains(r.stderr, "chmod 700") {
+			t.Fatalf("exit %d: %s", r.code, r.stderr)
+		}
+	})
+	t.Run("other owner", func(t *testing.T) {
+		err := checkPrivateDir(t.TempDir(), os.Getuid()+1)
+		var ue *usageError
+		if !errors.As(err, &ue) || !strings.Contains(err.Error(), "belongs to user") {
+			t.Fatalf("err: %v", err)
+		}
+	})
 }
 
 func TestPin(t *testing.T) {

@@ -21,14 +21,14 @@ vos-supervisor list [--dir <ordner>]
 
 `install` geht so vor:
 
-1. Manifest prüfen. `database: "postgres"` wird abgelehnt, weil der Supervisor noch keine Datenbank je Modul anlegt; `image` darf keinen Tag und keinen Digest tragen, der Tag ist immer die `version`.
-2. Sperrdatei `<dir>/lock` anlegen (siehe unten).
-3. Ist das Modul schon installiert, muss die Version gleich sein; dann wird es einfach erneut gestartet. Eine andere Version ist ein Update und wird abgelehnt (kommt mit #20).
-4. `docker info`: Der Daemon muss rootless laufen, sonst Abbruch (außer mit `--allow-rootful`).
+1. Manifest prüfen. `database: "postgres"` wird abgelehnt, weil der Supervisor noch keine Datenbank je Modul anlegt; `image` muss ein Repository-Name nach der Docker-Grammatik sein (z. B. `codeberg.org/oerm/vereinos-imkerei`, klein geschrieben, ohne Tag und Digest; der Tag ist immer die `version`). Das prüft schon `vos module validate`. Der Supervisor übergibt den Namen außerdem hinter `--` an `docker pull` und `docker image inspect`.
+2. Zustandsordner prüfen (siehe unten) und Sperrdatei `<dir>/lock` anlegen.
+3. Ist das Modul schon installiert, muss die Version gleich sein; dann wird es einfach erneut gestartet. Eine andere Version wäre ein Update; Updates kann der Supervisor noch nicht (geplant in #20), darum Abbruch mit Exit-Code 2.
+4. `docker info`: Der Daemon muss rootless laufen, sonst Abbruch (außer mit `--allow-rootful`). Fehlt `docker` oder antwortet der Daemon nicht, endet `install` mit Exit-Code 1 und dem Hinweis, Docker und `DOCKER_HOST` zu prüfen.
 5. `docker pull <image>:<version>` (außer mit `--no-pull`), dann `docker image inspect`: Der Repo-Digest legt das Image fest. Hat das Image keinen Repo-Digest (nur lokal gebaut), gilt die Image-ID. Mit `--digest` muss er übereinstimmen. Bei einer erneuten Installation muss er dem gespeicherten Digest entsprechen: Ein verschobener Tag gilt als Update und wird abgelehnt.
 6. `compose.json` schreiben und `docker compose -p vos-<id> -f <dir>/modules/<id>/compose.json up -d --no-build` ausführen.
 7. Höchstens 30 Sekunden warten, bis der Container läuft. Sonst endet `install` mit Exit-Code 1 und nennt den Befehl `docker compose … logs`. Die Logs des Moduls gibt der Supervisor selbst nicht aus.
-8. `state.json` schreiben. Hat das Modul eine Oberfläche (`ingress`), folgt der Hinweis auf `vos-core oidc-client set --manifest … --redirect-uri …` (siehe [Anmeldung für Module](module-anmeldung.md)); die Redirect-URI steht erst mit dem Ingress (#15) fest, darum legt der Supervisor den Client nicht selbst an.
+8. `state.json` schreiben und auf stdout `Module <id> <version> is running.` ausgeben. Hat das Modul eine Oberfläche (`ingress`), folgt der Hinweis auf `vos-core oidc-client set --manifest … --redirect-uri …` (siehe [Anmeldung für Module](module-anmeldung.md)); die Redirect-URI steht erst mit dem Ingress (#15) fest, darum legt der Supervisor den Client nicht selbst an.
 
 `list` zeigt je installiertem Modul ID, Version, Image-Digest und den Containerzustand aus `docker compose ps` (`running`, `exited`, `restarting`, …; `not created`, wenn es keinen Container gibt; `unknown` mit Exit-Code 1, wenn Docker nicht antwortet).
 
@@ -74,7 +74,7 @@ Module erhalten weder den Docker-Socket noch Ordner des Hosts.
 <dir>/modules/<id>/state.json       {id, version, image, digest, installed_at}
 ```
 
-Ordner haben Rechte `0700`, Dateien `0600`; jede Datei wird über eine temporäre Datei und Umbenennen geschrieben, also nie halb. `installed_at` ist RFC 3339 in UTC und bleibt bei einer erneuten Installation derselben Version erhalten. Schlägt die erste Installation fehl, gibt es kein `state.json`, und `list` zeigt das Modul nicht.
+Ordner haben Rechte `0700`, Dateien `0600`. Vor jedem Zugriff prüft `install` den Zustandsordner, `modules/` und `modules/<id>`: Jeder muss ein echtes Verzeichnis sein (kein Symlink), unter Unix dem eigenen Benutzer gehören und darf Gruppe und anderen keine Rechte geben. Sonst endet `install` mit Exit-Code 2 und nennt den Ordner (etwa mit `chmod 700 <ordner>`); der Supervisor ändert nichts still. Fehlende Ordner legt er selbst mit `0700` an. Unter Windows wird nur auf Verzeichnis und Symlink geprüft. Jede Datei wird über eine temporäre Datei und Umbenennen geschrieben, also nie halb. `installed_at` ist RFC 3339 in UTC und bleibt bei einer erneuten Installation derselben Version erhalten. Schlägt die erste Installation fehl, gibt es kein `state.json`, und `list` zeigt das Modul nicht.
 
 Der Zustand liegt bewusst beim Supervisor und nicht in der Kerndatenbank: Supervisor und Kern laufen unter verschiedenen Benutzern, der Supervisor öffnet die Kerndatenbank nicht, und der Kern soll ohne Wissen über Docker laufen.
 

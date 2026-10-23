@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 )
@@ -75,8 +76,8 @@ type composeVolume struct {
 // image ID ("sha256:…"). It refuses a database the supervisor cannot set up
 // yet and an image reference without a digest.
 func Compose(m *manifest.Manifest, image string) ([]byte, error) {
-	if m.Database == "postgres" {
-		return nil, usagef("module %s: database \"postgres\" is not supported by the supervisor yet; use \"sqlite\" or none", m.ID)
+	if err := checkDatabase(m); err != nil {
+		return nil, err
 	}
 	if !pinned(image) {
 		return nil, fmt.Errorf("image %q is not pinned to a digest", image)
@@ -133,10 +134,14 @@ func pinned(ref string) bool {
 	if digestPattern.MatchString(ref) {
 		return true
 	}
-	for i := len(ref) - 1; i >= 0; i-- {
-		if ref[i] == '@' {
-			return i > 0 && digestPattern.MatchString(ref[i+1:])
-		}
+	i := strings.LastIndex(ref, "@")
+	return i > 0 && digestPattern.MatchString(ref[i+1:])
+}
+
+// checkDatabase refuses a database the supervisor cannot set up yet.
+func checkDatabase(m *manifest.Manifest) error {
+	if m.Database == "postgres" {
+		return usagef("module %s: database \"postgres\" is not supported by the supervisor yet; use \"sqlite\" or none", m.ID)
 	}
-	return false
+	return nil
 }

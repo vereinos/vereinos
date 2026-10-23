@@ -33,7 +33,31 @@ func composePath(dir, id string) string  { return filepath.Join(moduleDir(dir, i
 func statePath(moduleDir string) string  { return filepath.Join(moduleDir, stateFile) }
 func manifestPath(dir, id string) string { return filepath.Join(moduleDir(dir, id), manifestName) }
 func lockPath(dir string) string         { return filepath.Join(dir, lockName) }
-func mkdirPrivate(path string) error     { return os.MkdirAll(path, 0o700) }
+
+// ensurePrivateDir creates path with mode 0700 if needed and checks that it
+// is a real directory (no symlink) that only the current user can use, so
+// no other local user can plant a module directory or compose.json. A
+// directory that fails the check is never repaired silently (exit 2).
+func ensurePrivateDir(path string) error {
+	return checkPrivateDir(path, os.Getuid())
+}
+
+func checkPrivateDir(path string, uid int) error {
+	fi, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			return fmt.Errorf("state directory: %w", err)
+		}
+		fi, err = os.Lstat(path)
+	}
+	if err != nil {
+		return fmt.Errorf("state directory: %w", err)
+	}
+	if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
+		return usagef("state directory %s must be a directory, not a symlink or file", path)
+	}
+	return checkOwner(path, fi, uid)
+}
 
 // readState returns the state in moduleDir, or nil if there is none.
 func readState(moduleDir string) (*State, error) {
