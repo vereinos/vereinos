@@ -60,10 +60,13 @@ describe('home page notices', () => {
     await flush();
     const alert = app.container.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain(text);
-    expect(alert?.textContent).toContain(language === 'de' ? 'Vergib die Rolle admin' : 'Give the role admin');
+    expect(alert?.textContent).toContain(language === 'de' ? 'gib einem zweiten Konto die Rolle admin' : 'give a second account the role admin');
     const a = alert?.querySelector('a');
     expect(a?.textContent).toBe(link);
     expect(a?.getAttribute('href')).toBe(ACCOUNTS_PATH);
+    // Button-sized target (48 px) and focus ring from @vereinos/ui, not a bare text link.
+    expect(a?.className).toContain('min-h-12');
+    expect(a?.className).toContain('focus-visible:outline-offset-2');
     // Above the core status.
     const status = app.container.querySelector('section[aria-labelledby="core-status-title"]');
     expect(alert && status && alert.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

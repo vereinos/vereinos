@@ -42,8 +42,8 @@
     },
     "notice": {
       "title": "Action needed",
-      "memberLeft": "The only account with administration belongs to a member who has left. Give the role admin to a second account; this account will then be locked.",
-      "memberErased": "The only account with administration belongs to a member who was deleted. Give the role admin to a second account; this account will then be locked.",
+      "memberLeft": "The only account with administration belongs to a member who has left. Open the accounts and give a second account the role admin. This account will then be locked.",
+      "memberErased": "The only account with administration belongs to a member who was deleted. Open the accounts and give a second account the role admin. This account will then be locked.",
       "toAccounts": "Go to accounts"
     }
   },

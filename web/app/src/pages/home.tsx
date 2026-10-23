@@ -85,12 +85,9 @@ function Notices() {
           {n.reason === 'member_erased' ? t('home.notice.memberErased') : t('home.notice.memberLeft')}
         </p>
       ))}
-      <Link
-        to={ACCOUNTS_PATH}
-        className="rounded-small text-label-large underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
-      >
-        {t('home.notice.toAccounts')}
-      </Link>
+      <Button asChild>
+        <Link to={ACCOUNTS_PATH}>{t('home.notice.toAccounts')}</Link>
+      </Button>
     </section>
   );
 }
