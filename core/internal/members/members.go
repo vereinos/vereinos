@@ -120,6 +120,8 @@ type Service struct {
 	log       *audit.Log
 	retention int
 	now       func() time.Time
+	// afterLeave runs after a committed Leave, see SetAfterLeave.
+	afterLeave func(ctx context.Context, memberID string) error
 }
 
 // New returns a service that erases members retentionYears full calendar
@@ -135,6 +137,13 @@ func New(st *store.Store, log *audit.Log, retentionYears int) (*Service, error) 
 		return nil, fmt.Errorf("members: retention of %d years is outside 0–%d", retentionYears, MaxRetentionYears)
 	}
 	return &Service{st: st, log: log, retention: retentionYears, now: time.Now}, nil
+}
+
+// SetAfterLeave sets a hook that runs after every successful Leave with the
+// member id, e.g. to lock the member's account at once. Its error is only
+// logged: Leave still succeeds. Call it before the service is used.
+func (s *Service) SetAfterLeave(hook func(ctx context.Context, memberID string) error) {
+	s.afterLeave = hook
 }
 
 // today is the current date in the server's time zone.
@@ -328,7 +337,8 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Chang
 }
 
 // Leave sets the leaving date; a second call replaces it. leftOn may lie in
-// the future but not before the joining date.
+// the future but not before the joining date. Afterwards the hook set with
+// SetAfterLeave runs.
 func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) (Member, error) {
 	if err := checkActor(by); err != nil {
 		return Member{}, err
@@ -365,6 +375,14 @@ func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) 
 	})
 	if err != nil {
 		return Member{}, fmt.Errorf("members: leave %s: %w", id, err)
+	}
+	if s.afterLeave != nil {
+		// The leaving date is stored; a failed hook must not undo or hide
+		// that. The caller of the hook catches up later (vos-core: the daily
+		// purge locks the account).
+		if err := s.afterLeave(context.WithoutCancel(ctx), id); err != nil {
+			slog.ErrorContext(ctx, "members: after-leave hook failed", "err", err)
+		}
 	}
 	return m, nil
 }

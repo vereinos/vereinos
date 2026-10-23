@@ -433,3 +433,22 @@ func TestMainRejectsBadKey(t *testing.T) {
 		})
 	}
 }
+
+// A locked account gets no recovery link; the hint says to unlock it.
+func TestRecoverRefusesLockedAccount(t *testing.T) {
+	f := newRecoverFixture(t, accountA, accountB)
+	if _, err := f.st.DB().Exec(`UPDATE accounts SET disabled_at = '2026-10-20T08:00:00Z', disabled_reason = 'admin' WHERE id = ?`, accountB); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := f.run("--account", accountB)
+	if code != exitRuntime || stdout != "" || !strings.Contains(stderr, "is locked") || !strings.Contains(stderr, "unlock") {
+		t.Fatalf("exit %d, stdout %q, stderr %q; want 1, no link and the unlock hint", code, stdout, stderr)
+	}
+	if len(f.storedHashes()) != 0 {
+		t.Fatal("a token was stored for a locked account")
+	}
+	_, _, stderr = f.run()
+	if !strings.Contains(stderr, "STATUS") || !strings.Contains(stderr, "locked") {
+		t.Fatalf("account list lacks the status:\n%s", stderr)
+	}
+}

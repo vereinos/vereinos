@@ -123,6 +123,11 @@ func runRecover(ctx context.Context, args []string, env recoverEnv) int {
 		return exitRuntime
 	}
 
+	if acc.Disabled() {
+		errf(lockedHint, acc.ID)
+		return exitRuntime
+	}
+
 	log, err := audit.New(st, audit.Options{})
 	if err != nil {
 		errf("%v", err)
@@ -145,6 +150,10 @@ func runRecover(ctx context.Context, args []string, env recoverEnv) int {
 	}
 	link, err := auth.IssueRecovery(ctx, st, log, cfg.PublicURL, acc.ID, env.now())
 	if err != nil {
+		if errors.Is(err, auth.ErrAccountDisabled) {
+			errf(lockedHint, acc.ID)
+			return exitRuntime
+		}
 		errf("%v", err)
 		return exitRuntime
 	}
@@ -160,15 +169,22 @@ func runRecover(ctx context.Context, args []string, env recoverEnv) int {
 	return 0
 }
 
+// lockedHint explains why a locked account gets no recovery link.
+const lockedHint = "account %s is locked, so it gets no recovery link. Ask another administrator to unlock it first. If it was locked because its member left, it stays locked for good; ask the board how to go on."
+
 func printAccounts(w io.Writer, accounts []auth.AccountInfo) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "  ID\tNAME\tCREATED\tPASSKEYS\tTOTP")
+	fmt.Fprintln(tw, "  ID\tNAME\tCREATED\tPASSKEYS\tTOTP\tSTATUS")
 	for _, a := range accounts {
 		totp := "no"
 		if a.TOTP {
 			totp = "yes"
 		}
-		fmt.Fprintf(tw, "  %s\t%s\t%s\t%d\t%s\n", a.ID, a.DisplayName, a.CreatedAt.UTC().Format(time.RFC3339), a.Passkeys, totp)
+		status := "active"
+		if a.Disabled() {
+			status = "locked"
+		}
+		fmt.Fprintf(tw, "  %s\t%s\t%s\t%d\t%s\t%s\n", a.ID, a.DisplayName, a.CreatedAt.UTC().Format(time.RFC3339), a.Passkeys, totp, status)
 	}
 	_ = tw.Flush()
 }

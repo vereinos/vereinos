@@ -975,3 +975,35 @@ func TestAuditListBySubject(t *testing.T) {
 		t.Fatalf("other member: %v", recs)
 	}
 }
+
+// The hook after Leave gets the member id after the change is committed; an
+// error of the hook does not fail Leave. A failed Leave runs no hook.
+func TestAfterLeaveHook(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := newService(t, 3, "2026-05-01")
+	m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
+	var calls []string
+	var hookErr error
+	svc.SetAfterLeave(func(ctx context.Context, id string) error {
+		stored, err := svc.Get(ctx, id)
+		if err != nil || stored.LeftOn == "" {
+			t.Errorf("hook ran before the leaving date was stored: %+v, %v", stored, err)
+		}
+		calls = append(calls, id)
+		return hookErr
+	})
+	mustLeave(t, svc, m.ID, "2026-05-01")
+	hookErr = errors.New("boom")
+	if _, err := svc.Leave(ctx, testActor, m.ID, "2026-04-30"); err != nil {
+		t.Fatalf("Leave with failing hook = %v", err)
+	}
+	if _, err := svc.Leave(ctx, testActor, m.ID, "2019-01-01"); err == nil {
+		t.Fatal("Leave before joining succeeded")
+	}
+	if _, err := svc.Leave(ctx, testActor, newID(), "2026-01-01"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Leave(unknown) = %v", err)
+	}
+	if fmt.Sprint(calls) != fmt.Sprint([]string{m.ID, m.ID}) {
+		t.Fatalf("hook calls = %v, want twice %s", calls, m.ID)
+	}
+}

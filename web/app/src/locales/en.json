@@ -375,7 +375,8 @@
       "core_roles_read": "See roles and who holds them",
       "core_roles_write": "Give, take and manage roles",
       "core_accounts_read": "See accounts and open invitations",
-      "core_accounts_invite": "Invite members and revoke invitations"
+      "core_accounts_invite": "Invite members and revoke invitations",
+      "core_accounts_manage": "Lock, unlock and delete accounts"
     },
     "account": {
       "label": "Roles",

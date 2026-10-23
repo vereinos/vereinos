@@ -1,0 +1,601 @@
+package auth
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strconv"
+	"time"
+	"unicode/utf8"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+)
+
+// Locking and deleting accounts. Safety comes before availability: the
+// roles of an account go first (in their own transaction, through
+// RoleManager), then its sign-in. If the second step fails, an account
+// without roles and so without rights is left, and the call can be
+// repeated. Migration 0009 backs this with triggers: a locked account gets
+// neither a role nor a session, and an account with roles cannot be locked.
+//
+// When the administration locks an account, its roles are remembered in
+// account_locked_roles first, so that unlocking can give them back. Before
+// that, RoleManager.MayRemove checks the rules without changing anything, so
+// a refused lock (403, 409 last_admin) remembers nothing; should
+// RemovePrincipal still refuse, the rows this call added are dropped again.
+// The step only adds rows, so a repeated lock after a partial failure keeps
+// the list. A lock because the member left remembers nothing.
+
+// Reasons an account is locked (accounts.disabled_reason).
+const (
+	// DisabledAdmin: locked by the administration; may be unlocked.
+	DisabledAdmin = "admin"
+	// DisabledMemberLeft: the member has left. The account stays locked
+	// and is deleted once the member is erased.
+	DisabledMemberLeft = "member_left"
+)
+
+// Audit actions and reasons of account administration.
+const (
+	actionAccountLock        = "account.lock"
+	actionAccountLockSkipped = "account.lock_skipped"
+	actionAccountUnlock      = "account.unlock"
+	actionAccountDelete      = "account.delete"
+
+	reasonAccountDisabled = "account_disabled"
+	reasonLastAdmin       = "last_admin"
+	reasonMemberErased    = "member_erased"
+
+	// accountsActorID is the system actor of the tasks that lock and
+	// delete accounts of members who left or were erased.
+	accountsActorID = "accounts"
+
+	// maxRestoreRoles limits restore_roles, so the account.unlock entry
+	// stays within the size of an audit entry.
+	maxRestoreRoles = 16
+	// maxAuditValue is the longest audit detail value (audit package).
+	maxAuditValue = 128
+)
+
+var (
+	// ErrAccountDisabled means the account is locked (HTTP 401 at sign-in
+	// and recovery; `vos-core recover` asks to unlock it first).
+	ErrAccountDisabled = errors.New("auth: account is locked")
+	// ErrSelf means the change would lock, unlock or delete the acting
+	// account (HTTP 409).
+	ErrSelf = errors.New("auth: cannot lock or delete the own account")
+	// ErrLastAdmin means the account is the last one holding the admin
+	// role, so its roles cannot be withdrawn (HTTP 409). RoleManager
+	// returns it for the roles package's own error.
+	ErrLastAdmin = errors.New("auth: last administrator account")
+)
+
+// RoleManager is what auth needs from the roles of an account
+// (roles.Service, adapted in vos-core; package auth does not import package
+// roles). Every change is recorded in the audit log by the roles package.
+type RoleManager interface {
+	// RemovePrincipal withdraws every role of the account. It returns
+	// access.ErrForbidden if by may not withdraw one of them and
+	// ErrLastAdmin if the account is the last administrator.
+	RemovePrincipal(ctx context.Context, by audit.Actor, accountID string) error
+	// MayRemove checks the rules of RemovePrincipal without changing
+	// anything and returns the same errors.
+	MayRemove(ctx context.Context, by audit.Actor, accountID string) error
+	// RolesOf returns the ids of the roles the account holds.
+	RolesOf(ctx context.Context, accountID string) ([]string, error)
+	// MayAssign returns access.ErrForbidden if by may not assign one of
+	// the roles, without changing anything.
+	MayAssign(ctx context.Context, by audit.Actor, roleIDs []string) error
+	// AssignAs gives the account the role on behalf of by.
+	AssignAs(ctx context.Context, by audit.Actor, accountID, roleID string) error
+}
+
+var systemAccounts = audit.Actor{Type: audit.ActorSystem, ID: accountsActorID}
+
+// target finds the account id for an administrative change by the session
+// sess: the session must be fresh, the account must exist and must not be
+// the session's own. The checks run in this order.
+func (s *Service) target(ctx context.Context, sess Session, id string) (Account, error) {
+	if err := s.requireFresh(sess); err != nil {
+		return Account{}, err
+	}
+	if !validUUID(id) {
+		return Account{}, ErrNotFound
+	}
+	acc, err := s.Account(ctx, id)
+	if err != nil {
+		return Account{}, err
+	}
+	if acc.ID == sess.AccountID {
+		return Account{}, ErrSelf
+	}
+	if s.roles == nil {
+		return Account{}, errNoRoles
+	}
+	return acc, nil
+}
+
+var errNoRoles = errors.New("auth: no RoleManager configured")
+
+// Lock locks the account id on behalf of the session sess (reason
+// DisabledAdmin): it remembers the account's roles, withdraws them, then
+// ends its sessions, deletes its recovery link and records account.lock. A
+// locked account is returned unchanged, without an entry. It fails with
+// ErrReauthRequired, ErrNotFound, ErrSelf, access.ErrForbidden (a role of
+// the account the actor may not withdraw) and ErrLastAdmin.
+func (s *Service) Lock(ctx context.Context, sess Session, id string) (Account, error) {
+	acc, err := s.target(ctx, sess, id)
+	if err != nil {
+		return Account{}, err
+	}
+	acc, err = s.lock(ctx, audit.Actor{Type: audit.ActorUser, ID: sess.AccountID}, acc, DisabledAdmin)
+	if err != nil {
+		return Account{}, err
+	}
+	if acc.LockedRoles, err = s.lockedRoles(ctx, acc.ID); err != nil {
+		return Account{}, err
+	}
+	return acc, nil
+}
+
+// lock needs s.roles; the callers check it (target, LockLeftMembers).
+func (s *Service) lock(ctx context.Context, by audit.Actor, acc Account, reason string) (Account, error) {
+	switch {
+	case acc.DisabledReason == "":
+	case reason == DisabledMemberLeft && acc.DisabledReason == DisabledAdmin:
+		return s.markLeft(ctx, by, acc)
+	default:
+		return acc, nil
+	}
+	var added []string
+	if reason == DisabledAdmin {
+		if err := s.roles.MayRemove(ctx, by, acc.ID); err != nil {
+			return Account{}, removeErr(err)
+		}
+		var err error
+		if added, err = s.rememberRoles(ctx, acc.ID); err != nil {
+			return Account{}, err
+		}
+	}
+	if err := s.roles.RemovePrincipal(ctx, by, acc.ID); err != nil {
+		err = removeErr(err)
+		if errors.Is(err, ErrLastAdmin) || errors.Is(err, access.ErrForbidden) {
+			// Refused, nothing withdrawn (roles changed since MayRemove).
+			if ferr := s.forgetRoles(ctx, acc.ID, added); ferr != nil {
+				return Account{}, errors.Join(err, ferr)
+			}
+		}
+		return Account{}, err
+	}
+	now := s.now().UTC().Truncate(time.Second)
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE accounts SET disabled_at = ?, disabled_reason = ? WHERE id = ? AND disabled_at IS NULL`,
+			formatTime(now), reason, acc.ID)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			// Locked or deleted in the meantime.
+			return errUnchanged
+		}
+		res, err = tx.ExecContext(ctx, `DELETE FROM sessions WHERE account_id = ?`, acc.ID)
+		if err != nil {
+			return err
+		}
+		ended, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM recovery_tokens WHERE account_id = ?`, acc.ID); err != nil {
+			return err
+		}
+		_, err = s.log.AppendTx(ctx, tx, accountEntry(by, actionAccountLock, acc.ID,
+			map[string]string{"reason": reason, "sessions_ended": strconv.FormatInt(ended, 10)}))
+		return err
+	})
+	if errors.Is(err, errUnchanged) {
+		return s.Account(ctx, acc.ID)
+	}
+	if err != nil {
+		return Account{}, fmt.Errorf("auth: lock account: %w", err)
+	}
+	acc.DisabledAt, acc.DisabledReason = now, reason
+	return acc, nil
+}
+
+// removeErr maps the last-admin error of RoleManager to ErrLastAdmin.
+func removeErr(err error) error {
+	if errors.Is(err, ErrLastAdmin) {
+		return ErrLastAdmin
+	}
+	return err
+}
+
+// rememberRoles adds the current roles of the account to
+// account_locked_roles and returns those it added. It never deletes rows
+// that were there before: after a partial failure the roles are gone
+// already, and a repeated lock keeps the list.
+func (s *Service) rememberRoles(ctx context.Context, accountID string) ([]string, error) {
+	held, err := s.roles.RolesOf(ctx, accountID)
+	if err != nil {
+		return nil, fmt.Errorf("auth: lock account: roles: %w", err)
+	}
+	if len(held) == 0 {
+		return nil, nil
+	}
+	var added []string
+	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
+		for _, r := range held {
+			res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO account_locked_roles (account_id, role_id) VALUES (?, ?)`, accountID, r)
+			if err != nil {
+				return err
+			}
+			if n, err := res.RowsAffected(); err != nil {
+				return err
+			} else if n > 0 {
+				added = append(added, r)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("auth: lock account: remember roles: %w", err)
+	}
+	return added, nil
+}
+
+// forgetRoles drops the remembered roles of an active account that a
+// refused lock had just added.
+func (s *Service) forgetRoles(ctx context.Context, accountID string, roles []string) error {
+	if len(roles) == 0 {
+		return nil
+	}
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		for _, r := range roles {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM account_locked_roles WHERE account_id = ? AND role_id = ?
+				AND EXISTS (SELECT 1 FROM accounts WHERE id = ? AND disabled_at IS NULL)`, accountID, r, accountID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("auth: lock account: forget roles: %w", err)
+	}
+	return nil
+}
+
+// markLeft turns a lock by the administration into one because the member
+// left: the account can no longer be unlocked, and the remembered roles
+// are dropped, since the roles end for good with leaving.
+func (s *Service) markLeft(ctx context.Context, by audit.Actor, acc Account) (Account, error) {
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE accounts SET disabled_reason = ? WHERE id = ? AND disabled_reason = ?`,
+			DisabledMemberLeft, acc.ID, DisabledAdmin)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return errUnchanged
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM account_locked_roles WHERE account_id = ?`, acc.ID); err != nil {
+			return err
+		}
+		_, err = s.log.AppendTx(ctx, tx, accountEntry(by, actionAccountLock, acc.ID,
+			map[string]string{"reason": DisabledMemberLeft, "sessions_ended": "0"}))
+		return err
+	})
+	if errors.Is(err, errUnchanged) {
+		return s.Account(ctx, acc.ID)
+	}
+	if err != nil {
+		return Account{}, fmt.Errorf("auth: lock account: %w", err)
+	}
+	acc.DisabledReason = DisabledMemberLeft
+	return acc, nil
+}
+
+// errUnchanged ends a transaction that found nothing to change.
+var errUnchanged = errors.New("unchanged")
+
+// lockedRoles returns the remembered roles of an account, sorted.
+func (s *Service) lockedRoles(ctx context.Context, accountID string) ([]string, error) {
+	all, err := s.allLockedRoles(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	if all[accountID] == nil {
+		return []string{}, nil
+	}
+	return all[accountID], nil
+}
+
+// allLockedRoles returns the remembered roles per account, of one account
+// if accountID is set.
+func (s *Service) allLockedRoles(ctx context.Context, accountID string) (map[string][]string, error) {
+	q, args := `SELECT account_id, role_id FROM account_locked_roles`, []any{}
+	if accountID != "" {
+		q += ` WHERE account_id = ?`
+		args = append(args, accountID)
+	}
+	rows, err := s.db.QueryContext(ctx, q+` ORDER BY account_id, role_id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("auth: locked roles: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var acc, role string
+		if err := rows.Scan(&acc, &role); err != nil {
+			return nil, fmt.Errorf("auth: locked roles: %w", err)
+		}
+		out[acc] = append(out[acc], role)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("auth: locked roles: %w", err)
+	}
+	return out, nil
+}
+
+// Unlock unlocks the account id on behalf of the session sess and gives it
+// those of its remembered roles listed in restore back, assigned as the
+// session's account. In this order it (1) checks that every role in
+// restore is remembered (a ValidationError with restore_roles=not_locked
+// otherwise) and may be assigned by the actor (access.ErrForbidden; the
+// account stays locked), (2) unlocks the account and records
+// account.unlock with the requested roles, (3) assigns the roles and (4)
+// forgets the remembered roles. If (3) fails, the account is active with
+// fewer rights than requested, the list stays and the error is returned.
+// An active account is returned unchanged, without an entry. An account
+// locked because its member left, or whose member has left, stays locked
+// (ErrMemberLeft). It fails like Lock with ErrReauthRequired, ErrNotFound
+// and ErrSelf.
+func (s *Service) Unlock(ctx context.Context, sess Session, id string, restore []string) (Account, error) {
+	restore = slices.Clone(restore)
+	slices.Sort(restore)
+	restore = slices.Compact(restore)
+	acc, err := s.target(ctx, sess, id)
+	if err != nil {
+		return Account{}, err
+	}
+	if len(restore) > maxRestoreRoles {
+		return Account{}, &ValidationError{Fields: map[string]string{"restore_roles": "too_many"}}
+	}
+	if acc.DisabledReason == DisabledMemberLeft {
+		return Account{}, ErrMemberLeft
+	}
+	if acc.MemberID != "" {
+		if left, err := s.memberLeft(ctx, acc.MemberID); err != nil {
+			return Account{}, fmt.Errorf("auth: unlock account: %w", err)
+		} else if left {
+			return Account{}, ErrMemberLeft
+		}
+	}
+	locked, err := s.lockedRoles(ctx, acc.ID)
+	if err != nil {
+		return Account{}, err
+	}
+	for _, r := range restore {
+		if !slices.Contains(locked, r) {
+			return Account{}, &ValidationError{Fields: map[string]string{"restore_roles": "not_locked"}}
+		}
+	}
+	if acc.DisabledReason == "" {
+		acc.LockedRoles = []string{}
+		return acc, nil
+	}
+	by := audit.Actor{Type: audit.ActorUser, ID: sess.AccountID}
+	if err := s.roles.MayAssign(ctx, by, restore); err != nil {
+		return Account{}, err
+	}
+	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE accounts SET disabled_at = NULL, disabled_reason = NULL WHERE id = ? AND disabled_reason = ?`,
+			acc.ID, DisabledAdmin)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return errUnchanged
+		}
+		_, err = s.log.AppendTx(ctx, tx, accountEntry(by, actionAccountUnlock, acc.ID, rolesDetails(restore)))
+		return err
+	})
+	if errors.Is(err, errUnchanged) {
+		acc, err := s.Account(ctx, acc.ID)
+		if err == nil && acc.DisabledReason == DisabledMemberLeft {
+			return Account{}, ErrMemberLeft
+		}
+		if err == nil {
+			acc.LockedRoles = []string{}
+			if acc.Disabled() {
+				acc.LockedRoles, err = s.lockedRoles(ctx, acc.ID)
+			}
+		}
+		return acc, err
+	}
+	if err != nil {
+		return Account{}, fmt.Errorf("auth: unlock account: %w", err)
+	}
+	for _, r := range restore {
+		if err := s.roles.AssignAs(ctx, by, acc.ID, r); err != nil {
+			return Account{}, fmt.Errorf("auth: unlock account: restore role: %w", err)
+		}
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM account_locked_roles WHERE account_id = ?`, acc.ID); err != nil {
+		return Account{}, fmt.Errorf("auth: unlock account: forget roles: %w", err)
+	}
+	acc.DisabledAt, acc.DisabledReason, acc.LockedRoles = time.Time{}, "", []string{}
+	return acc, nil
+}
+
+// memberLeft reports whether the member has left by today. It reads only
+// left_on of members.
+func (s *Service) memberLeft(ctx context.Context, memberID string) (bool, error) {
+	var leftOn sql.NullString
+	err := s.db.QueryRowContext(ctx, `SELECT left_on FROM members WHERE id = ?`, memberID).Scan(&leftOn)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return s.hasLeft(leftOn), nil
+}
+
+// rolesDetails lists role ids for an audit entry: "roles" holds as many
+// comma-separated ids as fit into one value, "roles_2" and on the rest.
+func rolesDetails(ids []string) map[string]string {
+	d := map[string]string{"roles": ""}
+	key, n := "roles", 1
+	for _, id := range ids {
+		v := d[key]
+		if v != "" && utf8.RuneCountInString(v)+1+utf8.RuneCountInString(id) > maxAuditValue {
+			n++
+			key = "roles_" + strconv.Itoa(n)
+			v = ""
+		}
+		if v != "" {
+			v += ","
+		}
+		d[key] = v + id
+	}
+	if d["roles"] == "" {
+		return nil
+	}
+	return d
+}
+
+// DeleteAccount deletes the account id on behalf of the session sess: it
+// withdraws all roles of the account, deletes the account with its
+// passkeys, TOTP, sessions, recovery link and remembered roles (by
+// cascade), records account.delete and checkpoints the WAL so the rows do
+// not linger there. Its member, if any, can be invited again. It fails like
+// Lock.
+func (s *Service) DeleteAccount(ctx context.Context, sess Session, id string) error {
+	acc, err := s.target(ctx, sess, id)
+	if err != nil {
+		return err
+	}
+	by := audit.Actor{Type: audit.ActorUser, ID: sess.AccountID}
+	if err := s.roles.RemovePrincipal(ctx, by, acc.ID); err != nil {
+		return removeErr(err)
+	}
+	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, acc.ID)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return ErrNotFound
+		}
+		_, err = s.log.AppendTx(ctx, tx, accountEntry(by, actionAccountDelete, acc.ID, map[string]string{"reason": DisabledAdmin}))
+		return err
+	})
+	if errors.Is(err, ErrNotFound) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("auth: delete account: %w", err)
+	}
+	return s.checkpoint(ctx)
+}
+
+// checkpoint runs PRAGMA wal_checkpoint(TRUNCATE) after deleting
+// accounts (see store/doc.go).
+func (s *Service) checkpoint(ctx context.Context) error {
+	var busy, logFrames, done int
+	if err := s.db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &done); err != nil {
+		return fmt.Errorf("auth: checkpoint: %w", err)
+	}
+	if busy != 0 {
+		slog.WarnContext(ctx, "auth: WAL checkpoint incomplete, deleted accounts leave the WAL with a later checkpoint")
+	}
+	return nil
+}
+
+// LockLeftMembers locks every account whose member has left by today
+// (left_on <= today in the server's time zone, as in
+// members.Service.Status), as system/accounts with reason
+// DisabledMemberLeft, and returns how many. An account the administration
+// had locked already is marked as locked because the member left. The
+// last account holding admin stays active: account.lock_skipped with
+// reason last_admin is recorded and the next run tries again. It reads only
+// id and left_on of members. An error with one account does not stop the
+// others; all errors are joined.
+func (s *Service) LockLeftMembers(ctx context.Context) (int, error) {
+	if s.roles == nil {
+		return 0, errNoRoles
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT a.id FROM accounts a JOIN members m ON m.id = a.member_id
+		 WHERE (a.disabled_reason IS NULL OR a.disabled_reason = ?) AND m.left_on IS NOT NULL AND m.left_on <= ?
+		 ORDER BY a.created_at, a.id`,
+		DisabledAdmin, s.now().Format(time.DateOnly))
+	if err != nil {
+		return 0, fmt.Errorf("auth: lock left members: %w", err)
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, fmt.Errorf("auth: lock left members: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("auth: lock left members: %w", err)
+	}
+	var locked, skipped int
+	var errs []error
+	for _, id := range ids {
+		acc, err := s.Account(ctx, id)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err == nil {
+			_, err = s.lock(ctx, systemAccounts, acc, DisabledMemberLeft)
+		}
+		switch {
+		case err == nil:
+			locked++
+		case errors.Is(err, ErrLastAdmin):
+			skipped++
+			if _, err := s.log.Append(ctx, accountEntry(systemAccounts, actionAccountLockSkipped, id, map[string]string{"reason": reasonLastAdmin})); err != nil {
+				errs = append(errs, fmt.Errorf("auth: lock left members: %w", err))
+			}
+		default:
+			errs = append(errs, fmt.Errorf("auth: lock left members: %w", err))
+		}
+	}
+	if skipped > 0 {
+		// No account ID: the log is no place for who left.
+		slog.WarnContext(ctx, "auth: the last account holding admin belongs to a member who has left and stays active; give admin to another account", "skipped", skipped)
+	}
+	if locked > 0 || len(errs) > 0 {
+		slog.InfoContext(ctx, "auth: accounts of members who left locked", "locked", locked, "failed", len(errs))
+	}
+	return locked, errors.Join(errs...)
+}
+
+func accountEntry(by audit.Actor, action, accountID string, details map[string]string) audit.Entry {
+	return audit.Entry{
+		Actor:   by,
+		Action:  action,
+		Target:  audit.Target{Type: targetType, ID: accountID},
+		Details: details,
+	}
+}

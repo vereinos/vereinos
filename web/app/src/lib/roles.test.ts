@@ -69,6 +69,7 @@ describe('rightLabelKey', () => {
   it.each([
     ['core.members.read', 'roles.right.core_members_read'],
     ['core.accounts.invite', 'roles.right.core_accounts_invite'],
+    ['core.accounts.manage', 'roles.right.core_accounts_manage'],
     ['imkerei.staende.lesen', null],
     ['core.unknown', null],
   ])('%s → %s', (right, key) => {

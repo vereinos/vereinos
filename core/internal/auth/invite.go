@@ -60,7 +60,7 @@ type IssuedInvite struct {
 	QR   QR
 }
 
-// Accounts returns all accounts, oldest first.
+// Accounts returns all accounts with their remembered roles, oldest first.
 func (s *Service) Accounts(ctx context.Context) ([]Account, error) {
 	rows, err := s.db.QueryContext(ctx, selectAccount+` ORDER BY created_at, rowid`)
 	if err != nil {
@@ -77,6 +77,18 @@ func (s *Service) Accounts(ctx context.Context) ([]Account, error) {
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("auth: list accounts: %w", err)
+	}
+	locked, err := s.allLockedRoles(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		// An active account shows none: rows left by a partial failure of
+		// a lock wait for the repeated lock.
+		out[i].LockedRoles = []string{}
+		if out[i].Disabled() && locked[out[i].ID] != nil {
+			out[i].LockedRoles = locked[out[i].ID]
+		}
 	}
 	return out, nil
 }

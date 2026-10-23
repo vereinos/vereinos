@@ -186,12 +186,62 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 			}
 			return rolesSvc.Assign(ctx, accountID, roles.AdminRole)
 		},
+		Roles:  accountRoles{rolesSvc},
 		Logger: setupLog,
 	})
 	if err != nil {
 		return nil, err
 	}
+	// A member who leaves today loses access at once; for a later date the
+	// daily purge locks the account.
+	membersSvc.SetAfterLeave(func(ctx context.Context, _ string) error {
+		_, err := authSvc.LockLeftMembers(ctx)
+		return err
+	})
 	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc}, nil
+}
+
+// accountRoles lets auth withdraw the roles of an account it locks or
+// deletes and give remembered roles back on unlock, without auth importing
+// roles.
+type accountRoles struct{ r *roles.Service }
+
+var _ auth.RoleManager = accountRoles{}
+
+func (a accountRoles) RemovePrincipal(ctx context.Context, by audit.Actor, accountID string) error {
+	return lastAdmin(a.r.RemovePrincipal(ctx, by, accountID))
+}
+
+func (a accountRoles) MayRemove(ctx context.Context, by audit.Actor, accountID string) error {
+	return lastAdmin(a.r.MayRemove(ctx, by, accountID))
+}
+
+// lastAdmin maps roles.ErrLastAdmin to auth.ErrLastAdmin.
+func lastAdmin(err error) error {
+	if errors.Is(err, roles.ErrLastAdmin) {
+		return auth.ErrLastAdmin
+	}
+	return err
+}
+
+func (a accountRoles) RolesOf(ctx context.Context, accountID string) ([]string, error) {
+	rs, err := a.r.RolesOf(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(rs))
+	for _, r := range rs {
+		ids = append(ids, r.ID)
+	}
+	return ids, nil
+}
+
+func (a accountRoles) MayAssign(ctx context.Context, by audit.Actor, roleIDs []string) error {
+	return a.r.MayAssign(ctx, by, roleIDs)
+}
+
+func (a accountRoles) AssignAs(ctx context.Context, by audit.Actor, accountID, roleID string) error {
+	return a.r.AssignAs(ctx, by, accountID, roleID)
 }
 
 // adminMissing reports whether accounts exist but none of them holds the
@@ -265,13 +315,15 @@ type purgeJob struct {
 	run  func(ctx context.Context) error
 }
 
-// purgeJobs lists what the daily purge erases: members past their
-// retention, expired sessions, recovery tokens and invitations and audit
-// entries past their retention.
+// purgeJobs lists what the daily purge does: lock the accounts of members
+// who left, erase members past their retention, then expired sessions,
+// recovery tokens and invitations and the accounts of erased members (in
+// the same run as their member), and audit entries past their retention.
 func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log) []purgeJob {
 	return []purgeJob{
+		{"accounts of members who left", func(ctx context.Context) error { _, err := a.LockLeftMembers(ctx); return err }},
 		{"members", func(ctx context.Context) error { _, err := m.PurgeExpired(ctx); return err }},
-		{"sessions, recovery tokens and invitations", func(ctx context.Context) error { _, err := a.PurgeExpired(ctx); return err }},
+		{"sessions, recovery tokens, invitations and accounts of erased members", func(ctx context.Context) error { _, err := a.PurgeExpired(ctx); return err }},
 		{"audit log", func(ctx context.Context) error { _, err := l.Purge(ctx); return err }},
 	}
 }

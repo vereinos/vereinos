@@ -186,7 +186,7 @@ func TestAPIRoles(t *testing.T) {
 
 	rec = a.do(acct("reader"), "GET", Prefix+"/rights", "")
 	cat := decodeBody[struct{ Rights []string }](t, rec)
-	if len(cat.Rights) != 9 || cat.Rights[0] != "core.members.read" || cat.Rights[8] != "imkerei.nachweise.drucken" {
+	if len(cat.Rights) != 10 || cat.Rights[0] != "core.members.read" || cat.Rights[9] != "imkerei.nachweise.drucken" {
 		t.Fatalf("GET rights = %+v", cat)
 	}
 
@@ -378,5 +378,18 @@ func TestAPILogsNoPrincipalIDs(t *testing.T) {
 		if strings.Contains(out, id) {
 			t.Fatalf("log contains principal ID %q:\n%s", id, out)
 		}
+	}
+}
+
+func TestAPIAssignDisabledAccount(t *testing.T) {
+	a := newAPI(t)
+	if _, err := a.st.DB().ExecContext(a.ctx,
+		`UPDATE accounts SET disabled_at = '2026-10-22T09:00:00Z', disabled_reason = 'member_left' WHERE id = ?`, acct("p2")); err != nil {
+		t.Fatal(err)
+	}
+	before := len(a.entries())
+	a.wantError(a.do(acct("root"), "PUT", Prefix+"/lesen/principals/"+acct("p2"), ""), 400, "invalid", map[string]string{"principal": "account_disabled"})
+	if n := len(a.entries()); n != before {
+		t.Fatalf("audit entries = %d, want %d", n, before)
 	}
 }

@@ -59,6 +59,8 @@ const (
 	CodeUnknownRight = "unknown_right"
 	// CodeUnknownAccount means there is no account for the principal.
 	CodeUnknownAccount = "unknown_account"
+	// CodeAccountDisabled means the account is locked and gets no role.
+	CodeAccountDisabled = "account_disabled"
 )
 
 // Audit actions.
@@ -430,12 +432,15 @@ func (s *Service) assign(ctx context.Context, by audit.Actor, principalID, roleI
 				return err
 			}
 		}
-		ok, err := isAccount(ctx, tx, principalID)
+		ok, disabled, err := accountState(ctx, tx, principalID)
 		if err != nil {
 			return err
 		}
-		if !ok {
+		switch {
+		case !ok:
 			return &ValidationError{Fields: map[string]string{"principal": CodeUnknownAccount}}
+		case disabled:
+			return &ValidationError{Fields: map[string]string{"principal": CodeAccountDisabled}}
 		}
 		res, err := tx.ExecContext(ctx,
 			`INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES (?, ?, ?)
@@ -451,6 +456,35 @@ func (s *Service) assign(ctx context.Context, by audit.Actor, principalID, roleI
 	})
 	if err != nil {
 		return fmt.Errorf("roles: assign: %w", err)
+	}
+	return nil
+}
+
+// MayAssign checks, without changing anything, that by may assign each of
+// the roles under the escalation rules (as AssignAs would): it returns
+// ErrNotFound for an unknown role and access.ErrForbidden for one by may
+// not assign. Used before an account is unlocked with its earlier roles.
+func (s *Service) MayAssign(ctx context.Context, by audit.Actor, roleIDs []string) error {
+	if err := checkActor(by); err != nil {
+		return err
+	}
+	if len(roleIDs) == 0 {
+		return nil
+	}
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		for _, id := range roleIDs {
+			role, err := getRole(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if err := s.mayManage(ctx, tx, by, role); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("roles: may assign: %w", err)
 	}
 	return nil
 }
@@ -512,27 +546,10 @@ func (s *Service) RemovePrincipal(ctx context.Context, by audit.Actor, principal
 	if !validPrincipal(principalID) {
 		return invalidPrincipal()
 	}
-	self := by.Type == audit.ActorSystem || (by.Type == audit.ActorUser && by.ID == principalID)
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
-		held, err := listRoles(ctx, tx, principalID)
+		held, err := s.mayRemove(ctx, tx, by, principalID)
 		if err != nil || len(held) == 0 {
 			return err
-		}
-		if !self {
-			g, err := s.grantsOf(ctx, tx, by)
-			if err != nil {
-				return err
-			}
-			for _, r := range held {
-				if !g.mayManage(r) {
-					return access.ErrForbidden
-				}
-			}
-		}
-		if slices.ContainsFunc(held, func(r Role) bool { return r.ID == AdminRole }) {
-			if err := keepAnAdmin(ctx, tx, principalID); err != nil {
-				return err
-			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM role_assignments WHERE principal_id = ?`, principalID); err != nil {
 			return err
@@ -548,6 +565,55 @@ func (s *Service) RemovePrincipal(ctx context.Context, by audit.Actor, principal
 		return fmt.Errorf("roles: remove principal: %w", err)
 	}
 	return nil
+}
+
+// MayRemove checks, without changing anything, that RemovePrincipal on
+// behalf of by would pass its rules now: it returns access.ErrForbidden for
+// a role by may not withdraw and ErrLastAdmin for the last admin account.
+// Used before the roles of an account are remembered for a lock.
+func (s *Service) MayRemove(ctx context.Context, by audit.Actor, principalID string) error {
+	if err := checkActor(by); err != nil {
+		return err
+	}
+	if !validPrincipal(principalID) {
+		return invalidPrincipal()
+	}
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		_, err := s.mayRemove(ctx, tx, by, principalID)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("roles: may remove: %w", err)
+	}
+	return nil
+}
+
+// mayRemove returns the roles of principalID after checking the rules of
+// RemovePrincipal: a principal acting on itself and the system need no
+// rights, and the last admin account keeps its role.
+func (s *Service) mayRemove(ctx context.Context, tx *sql.Tx, by audit.Actor, principalID string) ([]Role, error) {
+	held, err := listRoles(ctx, tx, principalID)
+	if err != nil || len(held) == 0 {
+		return nil, err
+	}
+	self := by.Type == audit.ActorSystem || (by.Type == audit.ActorUser && by.ID == principalID)
+	if !self {
+		g, err := s.grantsOf(ctx, tx, by)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range held {
+			if !g.mayManage(r) {
+				return nil, access.ErrForbidden
+			}
+		}
+	}
+	if slices.ContainsFunc(held, func(r Role) bool { return r.ID == AdminRole }) {
+		if err := keepAnAdmin(ctx, tx, principalID); err != nil {
+			return nil, err
+		}
+	}
+	return held, nil
 }
 
 // loadForChange returns the role id if it exists, is not built in and by
@@ -690,13 +756,17 @@ func keepAnAdmin(ctx context.Context, tx *sql.Tx, principalID string) error {
 	return nil
 }
 
-// isAccount reports whether principalID is the id of an account. Only the
-// id column of the accounts table (package auth) is used; it never changes
-// (see store/doc.go and the trigger accounts_id_fixed).
-func isAccount(ctx context.Context, q querier, principalID string) (bool, error) {
-	var ok bool
-	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ?)`, principalID).Scan(&ok)
-	return ok, err
+// accountState reports whether principalID is the id of an account and
+// whether that account is locked. Only the columns id and disabled_at of
+// the accounts table (package auth) are used; the id never changes (see
+// store/doc.go and the trigger accounts_id_fixed), and a locked account
+// gets no role (trigger role_assignments_no_disabled_account, 0009).
+func accountState(ctx context.Context, q querier, principalID string) (exists, disabled bool, err error) {
+	err = q.QueryRowContext(ctx, `SELECT disabled_at IS NOT NULL FROM accounts WHERE id = ?`, principalID).Scan(&disabled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, false, nil
+	}
+	return err == nil, disabled, err
 }
 
 type querier interface {

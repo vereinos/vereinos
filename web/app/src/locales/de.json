@@ -375,7 +375,8 @@
       "core_roles_read": "Rollen und ihre Vergabe sehen",
       "core_roles_write": "Rollen vergeben, entziehen und verwalten",
       "core_accounts_read": "Konten und offene Einladungen sehen",
-      "core_accounts_invite": "Mitglieder einladen und Einladungen widerrufen"
+      "core_accounts_invite": "Mitglieder einladen und Einladungen widerrufen",
+      "core_accounts_manage": "Konten sperren, entsperren und löschen"
     },
     "account": {
       "label": "Rollen",
