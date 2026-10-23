@@ -51,7 +51,8 @@ vos-core oidc-client remove imkerei  # löscht den Client samt offenen Codes und
 - Redirect-URIs: `https://` ist Pflicht, nur für `localhost`, `127.0.0.1` und `::1` geht auch `http://`. Kein Fragment, keine Zugangsdaten in der Adresse, höchstens 10. `--redirect-uri` lässt sich wiederholen.
 - Die Modul-ID `core` ist reserviert (der Namensraum `core.*` gehört dem Kern), ein Recht darf in `provides.rights` nur einmal vorkommen. `set` prüft außerdem vor dem Speichern, ob der Rechte-Katalog beim nächsten Start das Manifest zusammen mit den übrigen Modulen annimmt (etwa höchstens 128 Zeichen je Recht), und lehnt sonst mit Exit-Code 2 ab.
 - Ist ein gespeichertes Manifest ungültig geworden (zum Beispiel ein Client `core` aus der Zeit vor der Reservierung) oder passen seine Rechte nicht in den Katalog, startet der Kern trotzdem. Er lässt die Rechte dieses Moduls weg und warnt im Log. Mit ungültigem Manifest kann das Modul niemanden anmelden (`invalid_client`); `list` markiert es. Abhilfe: `set` mit korrigiertem Manifest oder `remove`.
-- Exit-Codes: `0` Erfolg, `1` Datenbankfehler oder unbekannter Client bei `remove`, `2` falscher Aufruf, ungültiges Manifest oder ungültige Redirect-URI, falscher Benutzer.
+- Exit-Codes: `0` Erfolg, `1` Datenbankfehler oder unbekannter Client bei `remove`, `2` falscher Aufruf, ungültiges Manifest oder ungültige Redirect-URI, falscher Benutzer, `core.key` fehlt oder ist unbrauchbar.
+- `set` und `remove` schreiben ins Prüfprotokoll (Akteur `system/cli`) und brauchen deshalb wie `vos-core recover` die vorhandene `<data_dir>/core.key`; fehlt sie, enden sie mit Exit-Code 2 und legen keine an. `list` kommt ohne sie aus.
 - Die Rechte des Moduls (`provides.rights`) nimmt der Kern beim Start in seinen Rechte-Katalog auf. Nach `set` mit neuen Rechten muss `vos-core` neu starten, erst dann lassen sie sich in Rollen vergeben. `set` weist darauf hin.
 
 ## Technik

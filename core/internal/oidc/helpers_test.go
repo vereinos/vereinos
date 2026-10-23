@@ -112,7 +112,7 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	st := storetest.New(t)
-	log, err := audit.New(st, audit.Options{})
+	log, err := audit.New(st, audit.Options{Key: make([]byte, audit.KeySize)})
 	if err != nil {
 		t.Fatal(err)
 	}

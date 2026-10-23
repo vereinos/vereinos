@@ -57,7 +57,7 @@ func newService(t *testing.T, retention int, today string) (*Service, *clock, *s
 // newServiceOn returns a service with its own audit log on st.
 func newServiceOn(t *testing.T, st *store.Store, retention int) *Service {
 	t.Helper()
-	log, err := audit.New(st, audit.Options{})
+	log, err := audit.New(st, audit.Options{Key: make([]byte, audit.KeySize)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestSchemaChecksBackUpTheService(t *testing.T) {
 
 func TestNew(t *testing.T) {
 	st := storetest.New(t)
-	log, err := audit.New(st, audit.Options{})
+	log, err := audit.New(st, audit.Options{Key: make([]byte, audit.KeySize)})
 	if err != nil {
 		t.Fatal(err)
 	}

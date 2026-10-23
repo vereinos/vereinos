@@ -105,7 +105,7 @@ Der Code ist 60 Minuten gültig, nur einmal verwendbar und nach 5 Fehlversuchen 
 
 ## core.key und Backup
 
-Beim ersten Start legt der Kern `<data_dir>/core.key` an: 32 zufällige Bytes, Rechte `0600`, nur für den Benutzer lesbar, unter dem `vos-core` läuft. Aus diesem Schlüssel leitet der Kern (HKDF-SHA256) den Schlüssel ab, mit dem er die Geheimnisse der Authenticator-Apps (TOTP) in der Datenbank verschlüsselt (AES-256-GCM, an die Kontokennung gebunden). Eine Kopie von `core.db` allein – etwa für den Support oder in einem Fehlerbericht – enthält so kein nutzbares Geheimnis. Vorbild ist `SECRET_KEY` von Forgejo.
+Beim ersten Start legt der Kern `<data_dir>/core.key` an: 32 zufällige Bytes, Rechte `0600`, nur für den Benutzer lesbar, unter dem `vos-core` läuft. Aus diesem Schlüssel leitet der Kern (HKDF-SHA256) den Schlüssel ab, mit dem er die Geheimnisse der Authenticator-Apps (TOTP) in der Datenbank verschlüsselt (AES-256-GCM, an die Kontokennung gebunden). Eine Kopie von `core.db` allein – etwa für den Support oder in einem Fehlerbericht – enthält so kein nutzbares Geheimnis. Aus demselben Schlüssel leitet der Kern einen zweiten ab, mit dem er die Einträge des Prüfprotokolls verkettet (HMAC-SHA256, siehe [Prüfprotokoll prüfen](#prüfprotokoll-prüfen)). Vorbild ist `SECRET_KEY` von Forgejo.
 
 Hat die Datei eine andere Größe als 32 Bytes oder dürfen andere als der Besitzer sie lesen oder schreiben (z. B. Modus `0644`), startet der Kern nicht (Exit-Code 2):
 
@@ -117,9 +117,9 @@ Behebung: `chmod 600 /var/lib/vereinos/core.key`. Eine Datei mit falscher Größ
 
 **Backup:** `core.key` gehört zusammen mit `core.db` ins Backup, aber möglichst getrennt davon aufbewahrt (z. B. einmalig auf einem verschlüsselten Datenträger), damit ein abhandengekommenes Datenbank-Backup die TOTP-Geheimnisse nicht preisgibt. Der Schlüssel erscheint nie im Log und gehört nicht in Git.
 
-**Schlüssel verloren:** Passkeys, Sitzungen und alle übrigen Daten sind nicht betroffen. Nur die Codes der Authenticator-Apps passen dann nicht mehr; der Kern meldet einmal `a TOTP secret cannot be decrypted` und lehnt die Codes ab. Abhilfe: unter *Einstellungen → Konto → Sicherheit* die Authenticator-App entfernen (Bestätigung mit Passkey) und neu einrichten.
+**Schlüssel verloren:** Passkeys, Sitzungen und alle übrigen Daten sind nicht betroffen. Nur die Codes der Authenticator-Apps passen dann nicht mehr; der Kern meldet einmal `a TOTP secret cannot be decrypted` und lehnt die Codes ab. Abhilfe: unter *Einstellungen → Konto → Sicherheit* die Authenticator-App entfernen (Bestätigung mit Passkey) und neu einrichten. Außerdem lässt sich der bisherige Bestand des Prüfprotokolls nicht mehr prüfen: Der Kern legt einen neuen Schlüssel an, und `vos-core audit verify` meldet einen Bruch schon am ältesten Eintrag, der noch mit dem alten Schlüssel verkettet ist (`mac_mismatch` oder `head_not_anchored`), bis dieser Bestand mit der Frist wegfällt. Die gemeldete Nummer ist also nicht der Zeitpunkt des Schlüsselwechsels.
 
-**Grenze:** Wer den laufenden Server samt Datenverzeichnis übernimmt, hat auch den Schlüssel. Die Verschlüsselung schützt Kopien der Datenbank, nicht den Server selbst.
+**Grenze:** Wer den laufenden Server samt Datenverzeichnis übernimmt, hat auch den Schlüssel. Die Verschlüsselung und die Kette des Prüfprotokolls schützen Kopien der Datenbank, nicht den Server selbst.
 
 ## Zugang wiederherstellen
 
@@ -142,7 +142,50 @@ https://verein.example/wiederherstellen#…
   ```
   WARN msg="vos-core: no account holds the admin role, so nobody can manage roles and rights. Run `vos-core recover` on the server as the service user: …"
   ```
-- Ausstellen und Einlösen stehen im Prüfprotokoll (`auth.recover_issued` mit Akteur `system/cli`, `auth.recover_used`).
+- Ausstellen und Einlösen stehen im Prüfprotokoll (`auth.recover_issued` mit Akteur `system/cli`, `auth.recover_used`). Deshalb braucht der Befehl die vorhandene `<data_dir>/core.key`; fehlt sie, endet er mit Exit-Code 2 und legt keine an.
+
+## Prüfprotokoll prüfen
+
+Jeder Eintrag des Prüfprotokolls trägt einen Prüfwert (HMAC-SHA256) über seinen Inhalt und den Prüfwert seines Vorgängers. Der Schlüssel dafür wird aus `core.key` abgeleitet und liegt nicht in der Datenbank. So fällt auf, wenn jemand ohne `core.key` – etwa an einer Kopie der Datenbank oder mit Schreibzugriff nur auf `core.db` – Einträge ändert, einfügt oder löscht. Geprüft wird lokal auf dem Server, als Dienstbenutzer:
+
+```
+$ sudo -u vereinos vos-core audit verify
+audit log intact: 4711 entries (seq 120–4830), 12 older entries without checksum
+```
+
+Bei einem Bruch nennt der Befehl auf der Standardausgabe nur die laufende Nummer des ersten betroffenen Eintrags und den Grund, nie Inhalte. Auf der Fehlerausgabe folgt ein Hinweis auf den nächsten Schritt (siehe [Was tun bei Bruch?](#was-tun-bei-bruch)):
+
+```
+audit log broken at seq 2001: mac_mismatch
+Next: keep a copy of core.db and core.key and change or delete nothing. See docs/konfiguration.md, section "Was tun bei Bruch?".
+```
+
+| Grund | Bedeutung |
+|-------|-----------|
+| `mac_mismatch` | Der Eintrag wurde geändert oder eingefügt, oder sein Vorgänger fehlt. |
+| `head_not_anchored` | Am Anfang fehlen Einträge: Der älteste Eintrag ist weder der Beginn der Kette noch der erste, den die letzte Bereinigung übrig gelassen hat. |
+| `legacy_after_chain` | Ein Eintrag ohne Prüfwert steht hinter einem mit Prüfwert. |
+
+- Einträge von vor dieser Funktion (Migration `0012`) haben keinen Prüfwert. Der Befehl zählt sie als „older entries without checksum“; sie fallen mit der Aufbewahrungsfrist weg.
+- Der Befehl liest dieselbe Konfiguration wie der Kern, braucht die vorhandenen `core.db` und `core.key` und muss wie `vos-core recover` als Besitzer von `core.db` laufen. Er legt keine Datei an und schreibt keinen Eintrag ins Protokoll. Der Kern darf währenddessen weiterlaufen.
+- **Achtung, Migrationen:** Wie der Kern beim Start spielt der Befehl beim Öffnen ausstehende Migrationen in `core.db` ein (etwa nach einem Update, bevor der Kern neu gestartet wurde). Er kann `core.db` also verändern. Für eine forensische Prüfung, etwa eines sichergestellten Backups, deshalb immer an einer Kopie prüfen: `core.db` und `core.key` in ein eigenes Verzeichnis kopieren und den Befehl mit `VOS_DATA_DIR=<kopie>` als Besitzer der Kopie aufrufen.
+- Es gibt bewusst keinen Weg über die API: Wer dem Server nicht mehr traut, prüft dort, wo der Schlüssel liegt, und der Schlüssel verlässt den Server nie.
+- Ein gefälschter Eintrag der Bereinigung (`audit.purge`) mit verschobenem Anfang fällt auf, wird aber oft nicht an sich selbst gemeldet: Passt der älteste Eintrag nicht zum (gefälschten) neuesten Anker, meldet der Befehl den Bruch am Anfang der Kette (`head_not_anchored` oder `mac_mismatch`), sonst am Bereinigungseintrag selbst (`mac_mismatch`).
+- **Grenzen:** Wer den laufenden Server samt Datenordner übernimmt, kann die Kette neu berechnen. Wer nur die neuesten Einträge löscht, fällt nicht auf. Geht `core.key` verloren, bricht die Prüfung schon am ältesten Eintrag, der noch mit dem alten Schlüssel verkettet ist, bis dieser Bestand mit der Frist wegfällt (siehe [core.key und Backup](#corekey-und-backup)).
+
+| Exit-Code | Bedeutung |
+|-----------|-----------|
+| 0 | Kette intakt |
+| 1 | Laufzeitfehler, z. B. keine `<data_dir>/core.db` |
+| 2 | falscher Aufruf, ungültige Konfiguration, `core.key` fehlt oder ist unbrauchbar, falscher Benutzer |
+| 3 | Kette gebrochen |
+
+### Was tun bei Bruch?
+
+1. **Nichts ändern oder löschen.** Sofort `core.db` und `core.key` (samt `core.db-wal`, falls vorhanden) in ein sicheres Verzeichnis kopieren. Weitere Prüfungen nur noch an dieser Kopie (siehe oben „Achtung, Migrationen“).
+2. **Schlüsselverlust ausschließen.** Wurde `core.key` neu angelegt oder aus einem falschen Backup zurückgeholt, ist ein Bruch am ältesten Eintrag mit Prüfwert (`mac_mismatch` oder `head_not_anchored`) erwartbar und kein Hinweis auf Manipulation (siehe [core.key und Backup](#corekey-und-backup)). Mit dem richtigen `core.key` aus dem Backup an der Kopie erneut prüfen.
+3. **Zeitpunkt eingrenzen.** An der Kopie die Einträge um die gemeldete Nummer ansehen, z. B. `sqlite3 -readonly <kopie>/core.db "SELECT seq, at, action FROM audit_log WHERE seq BETWEEN 1990 AND 2010"`, und ihre Zeit mit Arbeiten am Server abgleichen: Wiederherstellung aus einem Backup, Eingriffe mit `sqlite3`, Wechsel des Datenverzeichnisses.
+4. **Lässt sich der Bruch so nicht erklären**, von einem unbefugten Zugriff auf die Datenbank ausgehen: den Vorstand informieren, Zugänge zum Server prüfen und Passwörter wechseln und abklären, ob eine Meldung nach Art. 33 DSGVO nötig ist (72 Stunden).
 
 ## Erreichbarkeit im Netz
 

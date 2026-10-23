@@ -51,6 +51,10 @@ func newRecoverFixture(t *testing.T, accounts ...string) *recoverFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	// The same key as newTestCore, so both write one chain.
+	if err := os.WriteFile(filepath.Join(dir, auth.KeyFile), testKey, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	f := &recoverFixture{t: t, dir: dir, st: st, environ: []string{"VOS_CONFIG=" + cfgFile, "VOS_DATA_DIR=" + dir}, now: time.Date(2026, 10, 22, 9, 0, 0, 0, time.UTC)}
 	for i, id := range accounts {
 		f.addAccount(id, []string{"Vorstand", "Kasse"}[i%2])
@@ -159,13 +163,17 @@ func TestRecoverOneAccount(t *testing.T) {
 	if err := f.st.DB().QueryRow(`SELECT expires_at FROM recovery_tokens`).Scan(&expires); err != nil || expires != "2026-10-22T09:30:00Z" {
 		t.Fatalf("expires_at = %q (%v), want 30 minutes after the injected clock", expires, err)
 	}
-	log, err := audit.New(f.st, audit.Options{})
+	log, err := audit.New(f.st, audit.Options{Key: testKey})
 	if err != nil {
 		t.Fatal(err)
 	}
 	recs, err := log.List(context.Background(), audit.Filter{Action: "auth.recover_issued"})
 	if err != nil || len(recs) != 1 || recs[0].Actor != (audit.Actor{Type: "system", ID: "cli"}) || recs[0].Target.ID != accountA {
 		t.Fatalf("audit = %+v (%v)", recs, err)
+	}
+	// The entry carries a MAC from core.key.
+	if rep, err := audit.Verify(context.Background(), f.st.DB(), testKey); err != nil || rep.Break != nil || rep.Checked != 1 || rep.Legacy != 0 {
+		t.Fatalf("Verify = %+v, %v; want one entry with MAC", rep, err)
 	}
 
 	// A second call replaces the first link.
@@ -229,6 +237,23 @@ func TestRecoverRefuses(t *testing.T) {
 		}
 		if _, err := os.Stat(empty); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("recover created %s (%v)", empty, err)
+		}
+	})
+	t.Run("no core.key", func(t *testing.T) {
+		f := newRecoverFixture(t, accountA)
+		keyPath := filepath.Join(f.dir, auth.KeyFile)
+		if err := os.Remove(keyPath); err != nil {
+			t.Fatal(err)
+		}
+		code, stdout, stderr := f.run()
+		if code != exitConfig || stdout != "" || !strings.Contains(stderr, "core.key") {
+			t.Fatalf("exit %d, stdout %q, stderr:\n%s", code, stdout, stderr)
+		}
+		if _, err := os.Stat(keyPath); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("recover created %s (%v)", keyPath, err)
+		}
+		if len(f.storedHashes()) != 0 {
+			t.Fatal("a token was stored without core.key")
 		}
 	})
 	t.Run("no account", func(t *testing.T) {

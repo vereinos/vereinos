@@ -33,7 +33,9 @@ func (l *stringList) Set(v string) error { *l = append(*l, v); return nil }
 // the server as the owner of the database. The secret of `set` goes to
 // stdout only, hints and errors to stderr. Exit codes: 0 on success, 1 if
 // the database fails or the client is unknown, 2 for invalid usage,
-// configuration, manifest or redirect URI and when run as the wrong user.
+// configuration, manifest or redirect URI, a missing or unusable core.key
+// (set and remove write audit entries; list needs no key) and when run as
+// the wrong user.
 func runOIDCClient(ctx context.Context, args []string, env recoverEnv) int {
 	errf := func(format string, a ...any) { fmt.Fprintf(env.stderr, "vos-core oidc-client: "+format+"\n", a...) }
 	usage := func() {
@@ -104,12 +106,12 @@ func oidcClientSet(ctx context.Context, args []string, env recoverEnv, errf func
 		return exitConfig
 	}
 
-	cfg, st, code := openCoreStore(ctx, env, "oidc-client set", errf)
+	cfg, key, st, code := openCoreStore(ctx, env, "oidc-client set", true, errf)
 	if code != 0 {
 		return code
 	}
 	defer st.Close()
-	log, err := audit.New(st, audit.Options{})
+	log, err := audit.New(st, audit.Options{Key: key})
 	if err != nil {
 		errf("%v", err)
 		return exitRuntime
@@ -164,7 +166,7 @@ func checkCatalog(ctx context.Context, st *store.Store, m *manifest.Manifest) er
 }
 
 func oidcClientList(ctx context.Context, env recoverEnv, errf func(string, ...any)) int {
-	_, st, code := openCoreStore(ctx, env, "oidc-client list", errf)
+	_, _, st, code := openCoreStore(ctx, env, "oidc-client list", false, errf)
 	if code != 0 {
 		return code
 	}
@@ -192,12 +194,12 @@ func printClients(w io.Writer, clients []oidc.Client) {
 }
 
 func oidcClientRemove(ctx context.Context, id string, env recoverEnv, errf func(string, ...any)) int {
-	_, st, code := openCoreStore(ctx, env, "oidc-client remove", errf)
+	_, key, st, code := openCoreStore(ctx, env, "oidc-client remove", true, errf)
 	if code != 0 {
 		return code
 	}
 	defer st.Close()
-	log, err := audit.New(st, audit.Options{})
+	log, err := audit.New(st, audit.Options{Key: key})
 	if err != nil {
 		errf("%v", err)
 		return exitRuntime

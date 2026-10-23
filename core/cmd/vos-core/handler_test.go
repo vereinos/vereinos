@@ -207,7 +207,7 @@ func TestPurgeLoop(t *testing.T) {
 func TestPurgeJobs(t *testing.T) {
 	ctx := context.Background()
 	st := storetest.New(t)
-	log, err := audit.New(st, audit.Options{})
+	log, err := audit.New(st, audit.Options{Key: testKey})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +366,7 @@ func TestRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer st.Close()
-		log, err := audit.New(st, audit.Options{})
+		log, err := audit.New(st, audit.Options{Key: testKey})
 		if err != nil {
 			t.Fatal(err)
 		}

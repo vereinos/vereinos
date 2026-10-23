@@ -78,7 +78,7 @@ func signInModule(t *testing.T, h http.Handler, b *browser, secret string) map[s
 func TestOIDCWiring(t *testing.T) {
 	ctx := context.Background()
 	st := storetest.New(t)
-	log, err := audit.New(st, audit.Options{})
+	log, err := audit.New(st, audit.Options{Key: testKey})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func longRightManifest() *manifest.Manifest {
 func TestOIDCBadStoredClientsDoNotStopTheCore(t *testing.T) {
 	ctx := context.Background()
 	st := storetest.New(t)
-	log, err := audit.New(st, audit.Options{})
+	log, err := audit.New(st, audit.Options{Key: testKey})
 	if err != nil {
 		t.Fatal(err)
 	}

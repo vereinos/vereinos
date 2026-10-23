@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 )
@@ -48,7 +50,7 @@ func (f *recoverFixture) writeManifest(m *manifest.Manifest) string {
 
 func (f *recoverFixture) auditActions(action string) []audit.Record {
 	f.t.Helper()
-	log, err := audit.New(f.st, audit.Options{})
+	log, err := audit.New(f.st, audit.Options{Key: testKey})
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -179,12 +181,44 @@ func TestOIDCClientNeedsDatabase(t *testing.T) {
 	}
 }
 
+// set and remove write audit entries and need the existing core.key; they
+// never create one. list reads no audit entry and works without it.
+func TestOIDCClientNeedsCoreKey(t *testing.T) {
+	f := newRecoverFixture(t, accountA)
+	if code, _, stderr := f.runOIDC("set", "--manifest", f.manifestFile(), "--redirect-uri", wiredRedirect); code != 0 {
+		t.Fatalf("set: %s", stderr)
+	}
+	keyPath := filepath.Join(f.dir, auth.KeyFile)
+	if err := os.Remove(keyPath); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"set", "--manifest", f.manifestFile(), "--redirect-uri", wiredRedirect},
+		{"remove", "imkerei"},
+	} {
+		code, stdout, stderr := f.runOIDC(args...)
+		if code != exitConfig || stdout != "" || !strings.Contains(stderr, "core.key") {
+			t.Fatalf("%s: exit %d, stdout %q, stderr:\n%s", args[0], code, stdout, stderr)
+		}
+		if _, err := os.Stat(keyPath); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s created %s (%v)", args[0], keyPath, err)
+		}
+	}
+	code, stdout, stderr := f.runOIDC("list")
+	if code != 0 || !strings.Contains(stdout, "imkerei") {
+		t.Fatalf("list: exit %d, stdout %q, stderr:\n%s", code, stdout, stderr)
+	}
+	if recs := f.auditActions(oidc.ActionClientRemove); len(recs) != 0 {
+		t.Fatalf("remove without core.key wrote %+v", recs)
+	}
+}
+
 // A stored module the catalog cannot take (registered before set checked
 // the catalog) does not block set for other modules; it is left out as at
 // start.
 func TestOIDCClientSetBesideBadStoredClient(t *testing.T) {
 	f := newRecoverFixture(t, accountA)
-	log, err := audit.New(f.st, audit.Options{})
+	log, err := audit.New(f.st, audit.Options{Key: testKey})
 	if err != nil {
 		t.Fatal(err)
 	}

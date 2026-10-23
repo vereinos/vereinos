@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 )
 
 func TestLoadKeyCreatesFile(t *testing.T) {
@@ -97,5 +99,37 @@ func TestSealSecret(t *testing.T) {
 	}
 	if _, err := newTOTPCipher(make([]byte, 16)); err == nil {
 		t.Fatal("accepted a 16-byte core key")
+	}
+}
+
+// ReadKey never creates a key and checks an existing one like LoadKey.
+func TestReadKey(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := ReadKey(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("ReadKey without file = %v, want fs.ErrNotExist", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, KeyFile)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("ReadKey created %s (%v)", KeyFile, err)
+	}
+	key, err := LoadKey(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadKey(dir); err != nil || !bytes.Equal(got, key) {
+		t.Fatalf("ReadKey = %x, %v; want the stored key", got, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, KeyFile), []byte("short"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var kerr *KeyError
+	if _, err := ReadKey(dir); !errors.As(err, &kerr) {
+		t.Fatalf("ReadKey of a short key = %v, want KeyError", err)
+	}
+}
+
+// audit derives its key from the core key itself (it cannot import auth).
+func TestAuditKeySize(t *testing.T) {
+	if audit.KeySize != KeySize {
+		t.Fatalf("audit.KeySize = %d, auth.KeySize = %d", audit.KeySize, KeySize)
 	}
 }

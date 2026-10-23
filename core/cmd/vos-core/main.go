@@ -5,6 +5,9 @@
 //
 // `vos-core oidc-client set|list|remove` registers modules for sign-in
 // through the core (see oidc_client.go).
+//
+// `vos-core audit verify` checks the HMAC chain of the audit log (see
+// auditverify.go).
 package main
 
 import (
@@ -54,6 +57,8 @@ func main() {
 			os.Exit(runRecover(context.Background(), os.Args[2:], env))
 		case "oidc-client":
 			os.Exit(runOIDCClient(context.Background(), os.Args[2:], env))
+		case "audit":
+			os.Exit(runAudit(context.Background(), os.Args[2:], env))
 		}
 	}
 	cfg, err := config.Load(os.Environ())
@@ -198,7 +203,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, fmt.Errorf("trusted_proxies: %w", err)
 	}
-	auditLog, err := audit.New(st, audit.Options{})
+	auditLog, err := audit.New(st, audit.Options{Key: key})
 	if err != nil {
 		return nil, err
 	}
