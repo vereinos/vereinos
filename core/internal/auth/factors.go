@@ -62,13 +62,29 @@ func (s *Service) Factors(ctx context.Context, accountID string) (Factors, error
 	return f, nil
 }
 
-// fresh reports whether sess was confirmed within ReauthWindow.
+// fresh reports whether sess was confirmed within ReauthWindow. A session
+// of an account without a factor is never fresh: an external provider
+// does not replace a factor of its own.
 func (s *Service) fresh(sess Session) bool {
+	return !sess.factors.none && s.withinWindow(sess)
+}
+
+func (s *Service) withinWindow(sess Session) bool {
 	return s.now().Before(sess.VerifiedAt.Add(ReauthWindow))
 }
 
 func (s *Service) requireFresh(sess Session) error {
 	if !s.fresh(sess) {
+		return ErrReauthRequired
+	}
+	return nil
+}
+
+// requireSetupFresh is the check for adding a factor: like requireFresh,
+// but for an account without a factor the external sign-in counts as
+// fresh for ReauthWindow, so the first factor can be set up.
+func (s *Service) requireSetupFresh(sess Session) error {
+	if !s.withinWindow(sess) {
 		return ErrReauthRequired
 	}
 	return nil
@@ -161,7 +177,7 @@ func (s *Service) ListPasskeys(ctx context.Context, accountID string) ([]Passkey
 // account of sess. The account's passkeys are excluded, so an
 // authenticator does not register twice.
 func (s *Service) AddPasskeyBegin(ctx context.Context, sess Session) (Begin, error) {
-	if err := s.requireFresh(sess); err != nil {
+	if err := s.requireSetupFresh(sess); err != nil {
 		return Begin{}, err
 	}
 	acc, err := s.Account(ctx, sess.AccountID)
@@ -196,7 +212,7 @@ func (s *Service) beginRegistration(acc Account, creds []webauthn.Credential, c 
 
 // AddPasskeyFinish verifies and stores the new passkey under name.
 func (s *Service) AddPasskeyFinish(ctx context.Context, sess Session, ceremonyID string, credential json.RawMessage, name string) error {
-	if err := s.requireFresh(sess); err != nil {
+	if err := s.requireSetupFresh(sess); err != nil {
 		return err
 	}
 	name, verr := checkPasskeyName(name)
@@ -292,7 +308,7 @@ func (s *Service) RemovePasskey(ctx context.Context, sess Session, id []byte) er
 		if n == 0 {
 			return ErrNotFound
 		}
-		if err := canRemove(ctx, tx, sess.AccountID); err != nil {
+		if err := canRemove(ctx, tx, sess.AccountID, removePasskey); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM passkeys WHERE credential_id = ? AND account_id = ?`, id, sess.AccountID); err != nil {
@@ -312,16 +328,35 @@ func (s *Service) RemovePasskey(ctx context.Context, sess Session, id []byte) er
 	return nil
 }
 
-// canRemove is the one rule against locking oneself out: while a passkey
-// is the only way to sign in, the last one stays. With a sign-in way
-// other than passkeys it becomes "the last second factor stays".
-func canRemove(ctx context.Context, tx *sql.Tx, accountID string) error {
-	var n int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM passkeys WHERE account_id = ?`, accountID).Scan(&n); err != nil {
+// Factors canRemove is asked about.
+const (
+	removePasskey = iota + 1
+	removeTOTP
+)
+
+// canRemove is the one rule against locking oneself out, asked before one
+// passkey or the authenticator app goes: an account without an external
+// identity keeps at least one passkey, its only way to sign in; and an
+// account that has a factor keeps at least one (passkey or app), because
+// an external provider never replaces it.
+func canRemove(ctx context.Context, tx *sql.Tx, accountID string, what int) error {
+	var passkeys, identities int
+	var totp bool
+	if err := tx.QueryRowContext(ctx,
+		`SELECT (SELECT COUNT(*) FROM passkeys WHERE account_id = ?1),
+		        EXISTS (SELECT 1 FROM totp WHERE account_id = ?1),
+		        (SELECT COUNT(*) FROM external_identities WHERE account_id = ?1)`, accountID).Scan(&passkeys, &totp, &identities); err != nil {
 		return err
 	}
-	if n <= 1 {
-		return ErrLastPasskey
+	switch what {
+	case removePasskey:
+		if passkeys <= 1 && (identities == 0 || !totp) {
+			return ErrLastPasskey
+		}
+	case removeTOTP:
+		if passkeys == 0 {
+			return ErrLastFactor
+		}
 	}
 	return nil
 }
@@ -452,7 +487,7 @@ func (s *Service) reauthFailed(ctx context.Context, accountID, reason string, er
 // TOTPBegin creates a new secret for the account of sess and returns it
 // with URI and QR code. Only TOTPFinish with a matching code stores it.
 func (s *Service) TOTPBegin(ctx context.Context, sess Session) (TOTPSetup, error) {
-	if err := s.requireFresh(sess); err != nil {
+	if err := s.requireSetupFresh(sess); err != nil {
 		return TOTPSetup{}, err
 	}
 	f, err := s.Factors(ctx, sess.AccountID)
@@ -524,26 +559,33 @@ func (s *Service) TOTPFinish(ctx context.Context, sess Session, ceremonyID, code
 	return nil
 }
 
-// RemoveTOTP deletes the authenticator app of the account of sess.
+// RemoveTOTP deletes the authenticator app of the account of sess, unless
+// it is the account's last factor (see canRemove).
 func (s *Service) RemoveTOTP(ctx context.Context, sess Session) error {
 	if err := s.requireFresh(sess); err != nil {
 		return err
 	}
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `DELETE FROM totp WHERE account_id = ?`, sess.AccountID)
-		if err != nil {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM totp WHERE account_id = ?`, sess.AccountID).Scan(&n); err != nil {
 			return err
 		}
-		if n, err := res.RowsAffected(); err != nil {
-			return err
-		} else if n == 0 {
+		if n == 0 {
 			return ErrNotFound
 		}
-		_, err = s.log.AppendTx(ctx, tx, userEntry(sess.AccountID, actionTOTPRemove, nil))
+		if err := canRemove(ctx, tx, sess.AccountID, removeTOTP); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM totp WHERE account_id = ?`, sess.AccountID); err != nil {
+			return err
+		}
+		_, err := s.log.AppendTx(ctx, tx, userEntry(sess.AccountID, actionTOTPRemove, nil))
 		return err
 	})
-	if errors.Is(err, ErrNotFound) {
-		return ErrNotFound
+	for _, e := range []error{ErrNotFound, ErrLastFactor} {
+		if errors.Is(err, e) {
+			return e
+		}
 	}
 	if err != nil {
 		return fmt.Errorf("auth: remove totp: %w", err)

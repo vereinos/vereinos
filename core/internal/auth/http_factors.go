@@ -47,7 +47,7 @@ func (h *handler) passkeyBegin(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &struct{}{}) {
 		return
 	}
-	sess, ok := h.current(w, r)
+	sess, ok := h.currentSetup(w, r)
 	if !ok {
 		return
 	}
@@ -70,7 +70,7 @@ func (h *handler) passkeyFinish(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	sess, ok := h.current(w, r)
+	sess, ok := h.currentSetup(w, r)
 	if !ok {
 		return
 	}
@@ -142,7 +142,7 @@ func (h *handler) totpBegin(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &struct{}{}) {
 		return
 	}
-	sess, ok := h.current(w, r)
+	sess, ok := h.currentSetup(w, r)
 	if !ok {
 		return
 	}
@@ -164,7 +164,7 @@ func (h *handler) totpFinish(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &in) {
 		return
 	}
-	sess, ok := h.current(w, r)
+	sess, ok := h.currentSetup(w, r)
 	if !ok {
 		return
 	}

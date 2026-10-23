@@ -21,7 +21,8 @@ const (
 	// KeySize is the length of the core key in bytes.
 	KeySize = 32
 
-	totpKeyInfo = "vereinos totp v1"
+	totpKeyInfo     = "vereinos totp v1"
+	externalKeyInfo = "vereinos external client secret v1"
 )
 
 // KeyError means core.key exists but cannot be used: wrong size, too
@@ -121,16 +122,26 @@ func unwrapPath(err error) error {
 
 // newTOTPCipher derives the key for TOTP secrets from the core key.
 func newTOTPCipher(coreKey []byte) (cipher.AEAD, error) {
+	return deriveCipher(coreKey, totpKeyInfo)
+}
+
+// newExternalCipher derives the key for the client secrets of external
+// providers from the core key, with a label of its own.
+func newExternalCipher(coreKey []byte) (cipher.AEAD, error) {
+	return deriveCipher(coreKey, externalKeyInfo)
+}
+
+func deriveCipher(coreKey []byte, info string) (cipher.AEAD, error) {
 	if len(coreKey) != KeySize {
 		return nil, fmt.Errorf("auth: core key must be %d bytes", KeySize)
 	}
-	k, err := hkdf.Key(sha256.New, coreKey, nil, totpKeyInfo, 32)
+	k, err := hkdf.Key(sha256.New, coreKey, nil, info, 32)
 	if err != nil {
-		return nil, fmt.Errorf("auth: derive totp key: %w", err)
+		return nil, fmt.Errorf("auth: derive key %q: %w", info, err)
 	}
 	block, err := aes.NewCipher(k)
 	if err != nil {
-		return nil, fmt.Errorf("auth: totp key: %w", err)
+		return nil, fmt.Errorf("auth: key %q: %w", info, err)
 	}
 	return cipher.NewGCM(block)
 }

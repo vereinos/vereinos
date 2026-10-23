@@ -203,6 +203,16 @@ Empfehlung:
 2. Geht das nicht, den Port per Firewall auf bekannte Netze beschränken (z. B. das Vereinsnetz oder ein VPN).
 3. Den Kern nie ohne TLS ins Internet stellen.
 
+## Ausgehende Verbindungen
+
+Von sich aus baut der Kern keine Verbindung nach außen auf. Die einzige Ausnahme ist die **externe Anmeldung** (Google, Microsoft oder ein anderer OpenID-Anbieter), und auch die nur, wenn die Administration einen Anbieter mit `vos-core external-login enable` eingeschaltet hat (siehe [Kommandozeile](cli.md#server-befehl-externe-anmeldung)). Dann ruft der Kern beim Anbieter ab:
+
+- die Konfiguration `<issuer>/.well-known/openid-configuration` (bei `enable` und danach höchstens einmal am Tag),
+- die öffentlichen Schlüssel (`jwks_uri`; einmal am Tag, bei einem unbekannten Schlüssel höchstens einmal pro Minute erneut),
+- den Token-Endpunkt beim Abschluss jeder externen Anmeldung.
+
+Nur `https`, höchstens 10 Sekunden je Anfrage, Antworten höchstens 256 KiB, Weiterleitungen werden nicht verfolgt. Der Kern verbindet sich dabei nur mit öffentlichen Adressen: Löst ein Host (auch ein Endpunkt aus der Discovery) auf eine Loopback-, private (`10/8`, `172.16/12`, `192.168/16`, `fc00::/7`), link-lokale (z. B. `169.254.169.254`), unspezifizierte, Multicast- oder sonst nicht öffentliche Adresse auf, bricht er ab, ohne zu verbinden. Geprüft wird die tatsächlich verwendete Adresse nach der Namensauflösung, also auch bei wechselnden DNS-Antworten. Ein selbst betriebener Anbieter (z. B. Keycloak) muss deshalb unter einer öffentlichen Adresse erreichbar sein. Ein Proxy aus `HTTPS_PROXY` wird **nicht** genutzt, weil die Prüfung hinter einem Proxy nicht greifen würde. Eine Firewall, die ausgehende Verbindungen sperrt, muss für eingeschaltete Anbieter deren Hosts erlauben (Google: `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`; Microsoft: `login.microsoftonline.com`). Ohne eingeschalteten Anbieter gibt es keine ausgehende Verbindung.
+
 ## Konfigurationsdatei
 
 - Pfad: `VOS_CONFIG`, sonst `/etc/vereinos/core.json`.

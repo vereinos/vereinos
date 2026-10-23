@@ -60,6 +60,7 @@ func NewHandler(s *Service) http.Handler {
 	h.mux.HandleFunc("POST "+Prefix+"/invite/finish", h.inviteFinish)
 	h.mux.HandleFunc("POST "+Prefix+"/cli/code", h.cliCode)
 	h.mux.HandleFunc("POST "+Prefix+"/cli/login", h.cliLogin)
+	h.routeExternal()
 	// Everything else answers in JSON as well.
 	h.mux.HandleFunc(Prefix+"/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", nil)
@@ -79,7 +80,9 @@ var unlimited = map[string]bool{
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if r.Method == http.MethodPost && !unlimited[r.URL.Path] {
+	// The callback of an external sign-in is a GET, but it redeems a code
+	// like a sign-in, so it is limited as well.
+	if r.Method == http.MethodPost && !unlimited[r.URL.Path] || r.Method == http.MethodGet && r.URL.Path == ExternalCallbackPath {
 		if ok, wait := h.limiter.allow(clientaddr.From(r)); !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(wait.Seconds())))))
 			writeError(w, http.StatusTooManyRequests, "too_many_requests", nil)
@@ -114,10 +117,11 @@ type factorsJSON struct {
 }
 
 type statusJSON struct {
-	SetupRequired bool         `json:"setup_required"`
-	Authenticated bool         `json:"authenticated"`
-	Account       *accountJSON `json:"account,omitempty"`
-	ExpiresAt     string       `json:"expires_at,omitempty"`
+	SetupRequired bool              `json:"setup_required"`
+	Authenticated bool              `json:"authenticated"`
+	Account       *accountJSON      `json:"account,omitempty"`
+	ExpiresAt     string            `json:"expires_at,omitempty"`
+	SecondFactor  *secondFactorJSON `json:"second_factor,omitempty"`
 }
 
 func (h *handler) status(w http.ResponseWriter, r *http.Request) {
@@ -147,6 +151,8 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 		out.Authenticated = true
 		out.Account = &accountJSON{ID: acc.ID, DisplayName: acc.DisplayName, Factors: &factorsJSON{Passkeys: f.Passkeys, TOTP: f.TOTP}}
 		out.ExpiresAt = formatTime(sess.ExpiresAt)
+		sf := secondFactorStatus(sess.factors)
+		out.SecondFactor = &sf
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -229,25 +235,23 @@ func (h *handler) signedIn(w http.ResponseWriter, res SignIn) {
 	})
 }
 
-// current returns the session of r or writes 401/500.
+// current returns the session of r or writes 401/500, and 403
+// second_factor_required for a session that may only set up a factor
+// (see currentSetup).
 func (h *handler) current(w http.ResponseWriter, r *http.Request) (Session, bool) {
-	sess, err := h.s.session(r)
-	switch {
-	case errors.Is(err, access.ErrUnauthenticated):
-		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
-		return Session{}, false
-	case err != nil:
-		h.internal(w, r, err)
+	sess, ok := h.currentSetup(w, r)
+	if ok && sess.factors.restricted() {
+		writeError(w, http.StatusForbidden, "second_factor_required", nil)
 		return Session{}, false
 	}
-	return sess, true
+	return sess, ok
 }
 
 func (h *handler) logout(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &struct{}{}) {
 		return
 	}
-	sess, ok := h.current(w, r)
+	sess, ok := h.currentSetup(w, r)
 	if !ok {
 		return
 	}
@@ -263,7 +267,7 @@ func (h *handler) logoutAll(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &struct{}{}) {
 		return
 	}
-	sess, ok := h.current(w, r)
+	sess, ok := h.currentSetup(w, r)
 	if !ok {
 		return
 	}
@@ -366,6 +370,16 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusTooManyRequests, "totp_locked", nil)
 	case errors.Is(err, ErrInvalidToken):
 		writeError(w, http.StatusUnauthorized, "invalid_token", nil)
+	case errors.Is(err, ErrLastFactor):
+		writeError(w, http.StatusConflict, "last_factor", nil)
+	case errors.Is(err, ErrLastSignIn):
+		writeError(w, http.StatusConflict, "last_sign_in", nil)
+	case errors.Is(err, ErrExternalInUse):
+		writeError(w, http.StatusConflict, "external_in_use", nil)
+	case errors.Is(err, ErrExternalExists):
+		writeError(w, http.StatusConflict, "external_exists", nil)
+	case errors.Is(err, ErrProviderUnavailable):
+		writeError(w, http.StatusBadGateway, "provider_unavailable", nil)
 	default:
 		h.internal(w, r, err)
 	}
