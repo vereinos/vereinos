@@ -168,10 +168,13 @@ func Load(environ []string) (Config, error) {
 }
 
 // splitList splits a comma-separated environment value and trims the entries.
+// Empty entries (a trailing comma, ",,") are skipped.
 func splitList(v string) []string {
-	parts := strings.Split(v, ",")
-	for i, p := range parts {
-		parts[i] = strings.TrimSpace(p)
+	parts := []string{}
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			parts = append(parts, p)
+		}
 	}
 	return parts
 }

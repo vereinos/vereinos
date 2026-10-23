@@ -11,7 +11,7 @@
 | `log_level`       | `VOS_LOG_LEVEL` | `info`              | `debug`, `info`, `warn` oder `error`                           |
 | `member_retention_years` | `VOS_MEMBER_RETENTION_YEARS` | `3` | ganze Zahl von 0 bis 10 |
 | `public_url`      | `VOS_PUBLIC_URL` | `http://localhost:8300` | `https://<hostname>[:port]` oder `http://localhost[:port]`, ohne Pfad; keine IP-Adresse (siehe [Öffentliche Adresse](#öffentliche-adresse)) |
-| `trusted_proxies` | `VOS_TRUSTED_PROXIES` | leer (keinem Proxy glauben) | Liste von IP-Adressen oder CIDR-Netzen, z. B. `["127.0.0.1", "172.18.0.0/16"]`; in der Variable durch Komma getrennt; kein `/0`, keine gesetzten Host-Bits, keine Zone (siehe [Reverse-Proxy](#reverse-proxy)) |
+| `trusted_proxies` | `VOS_TRUSTED_PROXIES` | leer (keinem Proxy glauben) | Liste von IP-Adressen oder CIDR-Netzen, z. B. `["127.0.0.1", "172.30.0.2"]`; in der Variable durch Komma getrennt (leere Einträge werden übersprungen); kein `/0`, keine gesetzten Host-Bits, keine Zone (siehe [Reverse-Proxy](#reverse-proxy)) |
 
 `member_retention_years` ist die Löschfrist für ausgetretene Mitglieder: so viele volle Kalenderjahre nach dem Jahr des Austritts bleiben die Daten erhalten, danach löscht der Kern sie selbst. Begründung des Standards und Beispiele: [Mitglieder](mitglieder.md#löschfrist). Der Kern liest die Frist nur beim Start. Eine geänderte Frist gilt deshalb erst nach einem Neustart von `vos-core`; eine kürzere Frist wirkt dann gleich beim Löschlauf direkt nach dem Start, auch für früher Ausgetretene. Ohne Neustart rechnen die Läufe alle 24 Stunden weiter mit der alten Frist.
 
@@ -59,7 +59,11 @@ Abhilfe: in `trusted_proxies` die Adressen der Proxys nennen, die direkt mit dem
 }
 ```
 
-Oder per Umgebung: `VOS_TRUSTED_PROXIES=127.0.0.1,::1` (Leerzeichen um die Einträge sind erlaubt). Läuft der Proxy in einem Docker-Netz, dessen Netz eintragen, z. B. `172.18.0.0/16`.
+Oder per Umgebung: `VOS_TRUSTED_PROXIES=127.0.0.1,::1` (Leerzeichen um die Einträge und leere Einträge, etwa ein Komma am Ende, sind erlaubt).
+
+**Proxy in Docker:** So eng wie möglich eintragen, am besten nur die Adresse des Proxy-Containers selbst. Dafür dem Proxy eine feste IP geben (`ipv4_address` in Docker Compose), z. B. `172.30.0.2`, oder Proxy und Kern in ein eigenes Netz legen, in dem nur diese beiden laufen, und dieses Netz eintragen. **Kein Netz eintragen, in dem auch Module oder andere Dienste laufen**, also z. B. nicht das ganze gemeinsame Docker-Netz `172.18.0.0/16`: Jeder Container darin könnte dem Kern sonst mit einem selbst gesetzten `X-Forwarded-For` eine beliebige Absenderadresse vorgeben und so das Limit umgehen.
+
+**Adresse des Proxys finden:** Bei Docker zeigt `docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' <proxy-container>` die Adresse(n) des Containers; läuft der Proxy auf demselben Rechner ohne Docker, ist es `127.0.0.1` bzw. `::1`. **Prüfen, ob die Einstellung wirkt:** Beim Start schreibt der Kern die Zeile `vos-core configuration` ins Log; dort steht `trusted_proxies=[…]` mit den übernommenen Einträgen. Steht da `trusted_proxies=[]`, glaubt der Kern keinem Proxy.
 
 - Ein Eintrag ist eine IP-Adresse (`10.0.0.5`, `::1`) oder ein CIDR-Netz (`172.18.0.0/16`). Der Kern lehnt beim Start ab: Unlesbares, `0.0.0.0/0` und `::/0` (damit würde er jedem Absender glauben), Netze mit gesetzten Host-Bits (`10.0.0.5/8`, gemeint ist `10.0.0.0/8`) und Zonen (`fe80::1%eth0`).
 - **Standard ist leer:** Der Kern wertet `X-Forwarded-For` dann gar nicht aus, denn jeder Client kann den Header fälschen.

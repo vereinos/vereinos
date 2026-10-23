@@ -674,6 +674,8 @@ func TestTrustedProxies(t *testing.T) {
 		{"default", `{}`, nil, nil, nil},
 		{"file", `{"trusted_proxies": ["10.0.0.0/8", "::1"]}`, nil, []string{"10.0.0.0/8", "::1"}, nil},
 		{"env with spaces", `{}`, []string{"VOS_TRUSTED_PROXIES= 10.0.0.1 , fd00::/8"}, []string{"10.0.0.1", "fd00::/8"}, nil},
+		{"env with empty entries", `{}`, []string{"VOS_TRUSTED_PROXIES=10.0.0.1, ,,::1,"}, []string{"10.0.0.1", "::1"}, nil},
+		{"env with only commas", `{"trusted_proxies": ["10.0.0.0/8"]}`, []string{"VOS_TRUSTED_PROXIES= , "}, []string{}, nil},
 		{"env overrides file", `{"trusted_proxies": ["10.0.0.0/8"]}`, []string{"VOS_TRUSTED_PROXIES=192.0.2.1"}, []string{"192.0.2.1"}, nil},
 		{"empty list in file", `{"trusted_proxies": []}`, nil, []string{}, nil},
 		{"all bad entries from file", `{"trusted_proxies": ["0.0.0.0/0", "::/0", "10.0.0.5/8", "fe80::1%eth0", "abc"]}`, nil, nil, []string{
