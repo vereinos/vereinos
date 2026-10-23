@@ -5,7 +5,9 @@
 // confirmation with one of them, and `vos-core recover` issues a link for
 // a new passkey to whoever has local access to the server. Further
 // accounts come from invitations (see invite.go): a one-time link for a
-// member, created by the administration.
+// member, created by the administration. The CLI signs in with a one-time
+// code from a confirmed browser session and sends its session token as
+// Bearer (see cli.go).
 //
 // Secrets never reach a log or the database in plain form: the database
 // holds only SHA-256 of session, recovery and invitation tokens, TOTP secrets
@@ -344,11 +346,11 @@ func (s *Service) session(r *http.Request) (Session, error) {
 	if unsafeMethod(r.Method) && !s.sameOrigin(r) {
 		return Session{}, access.ErrUnauthenticated
 	}
-	c, err := r.Cookie(s.cookieName)
-	if err != nil {
+	token, ok := s.requestToken(r)
+	if !ok {
 		return Session{}, access.ErrUnauthenticated
 	}
-	hash, ok := hashToken(c.Value)
+	hash, ok := hashToken(token)
 	if !ok {
 		return Session{}, access.ErrUnauthenticated
 	}
@@ -374,6 +376,27 @@ func (s *Service) session(r *http.Request) (Session, error) {
 		sess.LastSeenAt = now.UTC().Truncate(time.Second)
 	}
 	return sess, nil
+}
+
+// requestToken returns the session token of r: from an Authorization
+// header with the Bearer scheme (the CLI) or else from the cookie. With
+// an Authorization header only that header counts, so a broken token is
+// never covered by a cookie. Browsers do not add the header by themselves,
+// so it is no way around the origin check.
+func (s *Service) requestToken(r *http.Request) (string, bool) {
+	if hs := r.Header.Values("Authorization"); len(hs) > 0 {
+		const scheme = "Bearer "
+		h := hs[0]
+		if len(hs) != 1 || len(h) <= len(scheme) || !strings.EqualFold(h[:len(scheme)], scheme) {
+			return "", false
+		}
+		return strings.TrimSpace(h[len(scheme):]), true
+	}
+	c, err := r.Cookie(s.cookieName)
+	if err != nil {
+		return "", false
+	}
+	return c.Value, true
 }
 
 func (s *Service) valid(sess Session, now time.Time) bool {
@@ -607,14 +630,23 @@ func (s *Service) RevokeSession(ctx context.Context, accountID, sessionID string
 // Every way to a session (setup, passkey sign-in, recovery) is a
 // confirmation, so the session starts fresh.
 func (s *Service) issue(ctx context.Context, tx *sql.Tx, accountID string) (string, Session, error) {
+	return s.issueVerified(ctx, tx, accountID, s.now())
+}
+
+// issueVerified creates a session like issue whose last confirmation was
+// at verified, which is never later than now.
+func (s *Service) issueVerified(ctx context.Context, tx *sql.Tx, accountID string, verified time.Time) (string, Session, error) {
 	var raw [tokenBytes]byte
 	_, _ = rand.Read(raw[:]) // never fails; crashes the program if the OS has no randomness
 	hash := sha256.Sum256(raw[:])
 	now := s.now().UTC().Truncate(time.Second)
-	sess := Session{ID: newID(), AccountID: accountID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(AbsoluteTimeout), VerifiedAt: now}
+	if verified = verified.UTC().Truncate(time.Second); verified.After(now) {
+		verified = now
+	}
+	sess := Session{ID: newID(), AccountID: accountID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(AbsoluteTimeout), VerifiedAt: verified}
 	_, err := tx.ExecContext(ctx,
 		`INSERT INTO sessions (id, token_hash, account_id, created_at, last_seen_at, expires_at, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		sess.ID, hash[:], accountID, formatTime(now), formatTime(now), formatTime(sess.ExpiresAt), formatTime(now))
+		sess.ID, hash[:], accountID, formatTime(now), formatTime(now), formatTime(sess.ExpiresAt), formatTime(verified))
 	if err != nil {
 		return "", Session{}, err
 	}

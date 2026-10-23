@@ -1,0 +1,219 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/version"
+)
+
+const (
+	defaultURL     = "http://127.0.0.1:8300"
+	requestTimeout = 30 * time.Second
+	// maxResponse limits what the CLI reads from one answer.
+	maxResponse = 16 << 20
+)
+
+// usageError is a wrong invocation (exit code 2).
+type usageError struct{ msg string }
+
+func (e *usageError) Error() string { return e.msg }
+
+func usagef(format string, a ...any) error { return &usageError{fmt.Sprintf(format, a...)} }
+
+// baseURL checks the address of the core. http is allowed only for
+// loopback addresses: elsewhere the session token would travel in clear.
+func baseURL(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return "", usagef("invalid address %q: want https://host[:port] or http://127.0.0.1:port", raw)
+	}
+	switch u.Scheme {
+	case "https":
+	case "http":
+		if !loopback(u.Hostname()) {
+			return "", usagef("refusing http://%s: the session token would travel unencrypted; use https:// or a loopback address", u.Host)
+		}
+	default:
+		return "", usagef("invalid address %q: the scheme must be https or http", raw)
+	}
+	return u.Scheme + "://" + u.Host, nil
+}
+
+func loopback(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// apiError is an answer of the core with a status of 400 or more.
+type apiError struct {
+	status     int
+	code       string
+	fields     map[string]string
+	retryAfter string
+}
+
+func (e *apiError) Error() string { return fmt.Sprintf("core answered %d %s", e.status, e.code) }
+
+func isAPIError(err error, status int, code string) bool {
+	var ae *apiError
+	return errors.As(err, &ae) && ae.status == status && (code == "" || ae.code == code)
+}
+
+// client talks to the core's HTTP API, with the session token as Bearer
+// once signed in.
+type client struct {
+	base  string
+	token string
+	http  *http.Client
+}
+
+func newClient(base, token string) *client {
+	return &client{base: base, token: token, http: &http.Client{
+		Timeout: requestTimeout,
+		// A redirect is not part of the API; following it could hand the
+		// request to another address.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+}
+
+// do sends in as JSON (nil for no body) and decodes the answer into out
+// (nil to ignore it).
+func (c *client) do(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "vos/"+version.Version)
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return &netError{base: c.base, err: err}
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
+	if err != nil {
+		return &netError{base: c.base, err: err}
+	}
+	if resp.StatusCode >= 400 {
+		ae := &apiError{status: resp.StatusCode, retryAfter: resp.Header.Get("Retry-After")}
+		var e struct {
+			Error  string            `json:"error"`
+			Fields map[string]string `json:"fields"`
+		}
+		if json.Unmarshal(data, &e) == nil {
+			ae.code, ae.fields = e.Error, e.Fields
+		}
+		return ae
+	}
+	if resp.StatusCode >= 300 {
+		return &apiError{status: resp.StatusCode, code: "unexpected_redirect"}
+	}
+	if out == nil || resp.StatusCode == http.StatusNoContent {
+		return nil
+	}
+	if err := json.Unmarshal(data, out); err != nil {
+		return fmt.Errorf("unexpected answer from the core: %w", err)
+	}
+	return nil
+}
+
+// netError means the core could not be reached or the answer broke off.
+type netError struct {
+	base string
+	err  error
+}
+
+func (e *netError) Error() string {
+	var ue *url.Error
+	err := e.err
+	if errors.As(err, &ue) {
+		err = ue.Err
+	}
+	return fmt.Sprintf("cannot reach VereinOS at %s: %v", e.base, err)
+}
+
+func (e *netError) Unwrap() error { return e.err }
+
+// describe turns an error into a message for people.
+func describe(err error) string {
+	var ae *apiError
+	if !errors.As(err, &ae) {
+		return err.Error()
+	}
+	switch {
+	case ae.status == http.StatusUnauthorized && ae.code == "totp_invalid":
+		return "the code is wrong; nothing was changed"
+	case ae.status == http.StatusUnauthorized && ae.code == "totp_replay":
+		return "this code was used already; wait for the next one and run the command again"
+	case ae.status == http.StatusUnauthorized && ae.code == "invalid_token":
+		return "the sign-in code is wrong, expired or used up; create a new one in the browser under Security → Command line"
+	case ae.status == http.StatusUnauthorized:
+		return "not signed in, run vos login"
+	case ae.status == http.StatusForbidden && ae.code == "reauth_required":
+		return "this change needs a fresh confirmation"
+	case ae.status == http.StatusForbidden && ae.code == "forbidden_origin":
+		return "the core refused the request's origin"
+	case ae.status == http.StatusForbidden:
+		return "not allowed: your roles do not permit this; ask an administrator for the right"
+	case ae.status == http.StatusNotFound:
+		return "not found"
+	case ae.status == http.StatusConflict && ae.code == "last_admin":
+		return "refused: this would leave no account with the admin role"
+	case ae.status == http.StatusConflict && ae.code == "no_totp":
+		return "your account has no authenticator app"
+	case ae.status == http.StatusBadRequest && len(ae.fields) > 0:
+		names := make([]string, 0, len(ae.fields))
+		for f := range ae.fields {
+			names = append(names, f)
+		}
+		sort.Strings(names)
+		parts := make([]string, 0, len(names))
+		for _, f := range names {
+			parts = append(parts, f+": "+ae.fields[f])
+		}
+		return "invalid input (" + strings.Join(parts, ", ") + ")"
+	case ae.status == http.StatusTooManyRequests:
+		msg := "too many attempts"
+		if ae.code == "totp_locked" {
+			msg = "too many wrong codes"
+		}
+		if ae.retryAfter != "" {
+			return msg + "; try again in " + ae.retryAfter + " seconds"
+		}
+		return msg + "; try again later"
+	case ae.status >= 500:
+		return fmt.Sprintf("the core failed (%d %s); see its log", ae.status, ae.code)
+	}
+	if ae.code != "" {
+		return fmt.Sprintf("the core refused the request (%d %s)", ae.status, ae.code)
+	}
+	return fmt.Sprintf("the core refused the request (%d)", ae.status)
+}

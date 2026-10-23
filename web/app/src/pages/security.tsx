@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { KeyRound, Pencil, Plus, ShieldCheck, Smartphone, Trash2 } from 'lucide-react';
+import { KeyRound, Pencil, Plus, ShieldCheck, Smartphone, SquareTerminal, Trash2 } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { CLICodeDialog } from '@/components/cli-code-dialog';
 import { Dialog } from '@/components/dialog';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
@@ -12,11 +13,13 @@ import {
   addPasskey,
   ApiError,
   beginTOTP,
+  createCLICode,
   errorKind,
   listPasskeys,
   removePasskey,
   removeTOTP,
   renamePasskey,
+  type CLICode,
   type PasskeyInfo,
   type TOTPSetup,
 } from '@/lib/auth';
@@ -63,6 +66,7 @@ export function SecurityPage() {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [open, setOpen] = useState<Open>({ kind: 'none' });
   const [totpSetup, setTotpSetup] = useState<TOTPSetup | null>(null);
+  const [cliCode, setCliCode] = useState<CLICode | null>(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -113,6 +117,20 @@ export function SecurityPage() {
     setStatus('');
     try {
       setTotpSetup(await withReauth(beginTOTP));
+    } catch (err) {
+      if (!(err instanceof ReauthCancelled)) setError(t(`auth.error.${errorKind(err)}`));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startCli() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setStatus('');
+    try {
+      setCliCode(await withReauth(createCLICode));
     } catch (err) {
       if (!(err instanceof ReauthCancelled)) setError(t(`auth.error.${errorKind(err)}`));
     } finally {
@@ -264,6 +282,19 @@ export function SecurityPage() {
         )}
       </section>
 
+      <section aria-labelledby="cli-title" className={cardClass}>
+        <div className="flex items-center gap-3">
+          <SquareTerminal aria-hidden="true" className="size-6 text-primary" />
+          <h2 id="cli-title" className="text-title-large">
+            {t('auth.security.cli.title')}
+          </h2>
+        </div>
+        <p className="text-body-medium text-on-surface-variant">{t('auth.security.cli.intro')}</p>
+        <Button className="self-start" aria-disabled={busy || undefined} onClick={() => void startCli()}>
+          {t('auth.security.cli.create')}
+        </Button>
+      </section>
+
       <AddPasskeyDialog
         open={open.kind === 'add'}
         onClose={() => setOpen({ kind: 'none' })}
@@ -317,6 +348,7 @@ export function SecurityPage() {
           void refresh();
         }}
       />
+      <CLICodeDialog code={cliCode} onClose={() => setCliCode(null)} />
       {reauthDialog}
     </div>
   );

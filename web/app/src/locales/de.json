@@ -196,6 +196,19 @@
         "codeLabel": "Code aus der Authenticator-App",
         "confirmCode": "Mit Code bestätigen",
         "codeRequired": "Bitte gib den Code aus der App ein."
+      },
+      "cli": {
+        "title": "Kommandozeile",
+        "intro": "Mit dem Programm vos verwaltest du Mitglieder und Rollen auch im Terminal. Zum Anmelden erzeugst du hier einen Code und gibst ihn bei vos login ein.",
+        "create": "Anmeldecode erzeugen",
+        "dialogTitle": "Anmeldecode für die Kommandozeile",
+        "once": "In vos login einfügen, gilt 5 Minuten und einmal. Der Code wird nur jetzt angezeigt.",
+        "codeLabel": "Anmeldecode",
+        "copy": "Kopieren",
+        "copied": "Code kopiert.",
+        "copyFailed": "Kopieren hat nicht geklappt. Bitte markiere den Code und kopiere ihn selbst.",
+        "expires": "Gültig bis {{date}}.",
+        "done": "Fertig"
       }
     },
     "recover": {

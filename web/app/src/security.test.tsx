@@ -451,6 +451,76 @@ describe('security page', () => {
     expect(container.textContent).toContain('Nicht eingerichtet');
   });
 
+  it('creates a sign-in code for the command line after a confirmation and shows it once', async () => {
+    let fresh = false;
+    const fetchMock = stubApi({
+      status: WITH_FACTORS(1, false),
+      routes: {
+        'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys: [KEY_A] }),
+        'POST /api/v1/auth/cli/code': () =>
+          fresh
+            ? jsonResponse({ code: 'cli-code-123', expires_at: '2026-10-23T10:05:00Z' }, 201)
+            : jsonResponse({ error: 'reauth_required' }, 403),
+        'POST /api/v1/auth/reauth/begin': () => jsonResponse({ ceremony: 'r1', options: { challenge: 'r' } }),
+        'POST /api/v1/auth/reauth/finish': () => {
+          fresh = true;
+          return jsonResponse({});
+        },
+      },
+    });
+    stubWebAuthn();
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { container } = await renderApp({ path: '/konto/sicherheit' });
+    await flush();
+    expect(container.querySelector('#cli-title')?.textContent).toBe('Kommandozeile');
+
+    await click(button(container, 'Anmeldecode erzeugen'));
+    await flush();
+    const reauth = openDialog();
+    expect(reauth.querySelector('h2')?.textContent).toBe('Bitte bestätigen');
+    expect(container.textContent).not.toContain('cli-code-123');
+    await click(button(reauth, 'Mit Passkey bestätigen'));
+    await flush();
+    expect(calls(fetchMock).filter((c) => c === 'POST /api/v1/auth/cli/code')).toHaveLength(2);
+
+    const dialog = openDialog();
+    expect(dialog.querySelector('h2')?.textContent).toBe('Anmeldecode für die Kommandozeile');
+    const input = dialog.querySelector<HTMLInputElement>('input[readonly]');
+    expect(input?.value).toBe('cli-code-123');
+    expect(input?.className).toContain('font-mono');
+    expect(dialog.textContent).toContain('In vos login einfügen, gilt 5 Minuten und einmal.');
+    expect(dialog.textContent).toContain('Gültig bis 23.10.2026');
+    await click(button(dialog, 'Kopieren'));
+    expect(writeText).toHaveBeenCalledWith('cli-code-123');
+    expect(dialog.textContent).toContain('Code kopiert.');
+
+    await click(button(dialog, 'Fertig'));
+    await flush();
+    expect(dialog.open).toBe(false);
+    expect(document.body.innerHTML).not.toContain('cli-code-123');
+  });
+
+  it('shows the command line section in English', async () => {
+    stubApi({
+      status: WITH_FACTORS(1, false),
+      routes: {
+        'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys: [KEY_A] }),
+        'POST /api/v1/auth/cli/code': () => jsonResponse({ code: 'cli-code-456', expires_at: '2026-10-23T10:05:00Z' }, 201),
+      },
+    });
+    const { container } = await renderApp({ path: '/konto/sicherheit', settings: { scheme: 'system', language: 'en' } });
+    await flush();
+    expect(container.querySelector('#cli-title')?.textContent).toBe('Command line');
+    await click(button(container, 'Create sign-in code'));
+    await flush();
+    const dialog = openDialog();
+    expect(dialog.textContent).toContain('Paste it into vos login; it is valid for 5 minutes and once.');
+    expect(dialog.textContent).toContain('Valid until');
+    await click(button(dialog, 'Done'));
+    expect(document.body.innerHTML).not.toContain('cli-code-456');
+  });
+
   it('groups the secret in fours', () => {
     expect(groupSecret('ABCDEFGHIJ')).toBe('ABCD EFGH IJ');
   });

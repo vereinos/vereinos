@@ -27,6 +27,7 @@ const (
 	kindTOTP
 	kindRecover
 	kindInvite
+	kindCLI
 )
 
 // ceremony is the server state between begin and finish of a WebAuthn
@@ -38,8 +39,13 @@ type ceremony struct {
 	accountID   string   // all but login; for setup and invite the new account's ID
 	displayName string   // setup and invite only
 	secret      []byte   // TOTP only
-	tokenHash   [32]byte // recover and invite only
-	expires     time.Time
+	tokenHash   [32]byte // recover, invite and CLI code only
+	// sessionID and verifiedAt are the session that issued a CLI code and
+	// its last confirmation: the code dies with that session, and the CLI
+	// session takes the confirmation over.
+	sessionID  string
+	verifiedAt time.Time
+	expires    time.Time
 }
 
 // ceremonies keeps open ceremonies in memory. Each can be taken once.
@@ -75,6 +81,26 @@ func (cs *ceremonies) add(c ceremony, now time.Time) (string, error) {
 	c.expires = now.Add(ttl)
 	cs.m[id] = c
 	return id, nil
+}
+
+// replace stores c for ceremonyTTL under id, which the caller derives from
+// a secret, after removing every other ceremony of the same kind and
+// account and every expired one. It returns ErrBusy when maxCeremonies are
+// open.
+func (cs *ceremonies) replace(id string, c ceremony, now time.Time) error {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	for old, oc := range cs.m {
+		if oc.kind == c.kind && oc.accountID == c.accountID || !now.Before(oc.expires) {
+			delete(cs.m, old)
+		}
+	}
+	if len(cs.m) >= maxCeremonies {
+		return ErrBusy
+	}
+	c.expires = now.Add(ceremonyTTL)
+	cs.m[id] = c
+	return nil
 }
 
 // take removes the ceremony id and returns it if it is of kind and has not

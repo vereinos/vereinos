@@ -1,0 +1,155 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"strconv"
+	"text/tabwriter"
+	"time"
+)
+
+const membersPath = "/api/v1/members"
+
+// pageSize is the largest page the member API hands out.
+const pageSize = 500
+
+type member struct {
+	ID         string  `json:"id"`
+	GivenName  string  `json:"given_name"`
+	FamilyName string  `json:"family_name"`
+	JoinedOn   string  `json:"joined_on"`
+	LeftOn     *string `json:"left_on"`
+	Status     string  `json:"status"`
+}
+
+// members runs `vos members <sub>`. Member data goes to stdout only; the
+// CLI keeps no copy.
+func (c *cli) members(sub string, args []string) error {
+	switch sub {
+	case "list":
+		return c.membersList(args)
+	case "add":
+		return c.membersAdd(args)
+	case "leave":
+		return c.membersLeave(args)
+	}
+	return usagef("unknown command: members %s", sub)
+}
+
+func (c *cli) membersList(args []string) error {
+	set, flagURL := flags("members list")
+	status := set.String("status", "active", "active, left or all")
+	asJSON := set.Bool("json", false, "print JSON")
+	if _, err := parse(set, args, 0); err != nil {
+		return err
+	}
+	switch *status {
+	case "active", "left", "all":
+	default:
+		return usagef("members list: --status must be active, left or all")
+	}
+	cl, err := c.signedIn(*flagURL)
+	if err != nil {
+		return err
+	}
+	var raws []json.RawMessage
+	for offset := 0; ; {
+		q := url.Values{"status": {*status}, "limit": {strconv.Itoa(pageSize)}, "offset": {strconv.Itoa(offset)}}
+		var page struct {
+			Members []json.RawMessage `json:"members"`
+		}
+		if err := cl.do(c.ctx, "GET", membersPath+"?"+q.Encode(), nil, &page); err != nil {
+			return err
+		}
+		raws = append(raws, page.Members...)
+		offset += len(page.Members)
+		if len(page.Members) < pageSize {
+			break
+		}
+	}
+	if *asJSON {
+		return printJSON(c, raws)
+	}
+	tw := tabwriter.NewWriter(c.stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, "ID\tFAMILY NAME\tGIVEN NAME\tJOINED\tSTATUS\tLEFT")
+	for _, raw := range raws {
+		var m member
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return fmt.Errorf("unexpected answer from the core: %w", err)
+		}
+		left := "-"
+		if m.LeftOn != nil {
+			left = *m.LeftOn
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", m.ID, m.FamilyName, m.GivenName, m.JoinedOn, m.Status, left)
+	}
+	return tw.Flush()
+}
+
+func (c *cli) membersAdd(args []string) error {
+	set, flagURL := flags("members add")
+	given := set.String("given-name", "", "given name")
+	family := set.String("family-name", "", "family name")
+	joined := set.String("joined-on", "", "date of joining, YYYY-MM-DD")
+	if _, err := parse(set, args, 0); err != nil {
+		return err
+	}
+	if *given == "" || *family == "" || *joined == "" {
+		return usagef("members add: --given-name, --family-name and --joined-on are required")
+	}
+	if err := checkDate("--joined-on", *joined); err != nil {
+		return err
+	}
+	cl, err := c.signedIn(*flagURL)
+	if err != nil {
+		return err
+	}
+	var m member
+	body := map[string]string{"given_name": *given, "family_name": *family, "joined_on": *joined}
+	if err := cl.do(c.ctx, "POST", membersPath, body, &m); err != nil {
+		return err
+	}
+	fmt.Fprintln(c.stdout, m.ID)
+	return nil
+}
+
+func (c *cli) membersLeave(args []string) error {
+	set, flagURL := flags("members leave")
+	on := set.String("on", "", "date of leaving, YYYY-MM-DD")
+	pos, err := parse(set, args, 1)
+	if err != nil {
+		return err
+	}
+	if *on == "" {
+		return usagef("members leave: --on is required")
+	}
+	if err := checkDate("--on", *on); err != nil {
+		return err
+	}
+	cl, err := c.signedIn(*flagURL)
+	if err != nil {
+		return err
+	}
+	var m member
+	body := map[string]string{"left_on": *on}
+	path := membersPath + "/" + url.PathEscape(pos[0]) + "/leave"
+	if err := cl.do(c.ctx, "POST", path, body, &m); err != nil {
+		return err
+	}
+	fmt.Fprintf(c.stdout, "Member %s leaves on %s (status: %s).\n", m.ID, *on, m.Status)
+	return nil
+}
+
+func checkDate(flag, v string) error {
+	if _, err := time.Parse(time.DateOnly, v); err != nil {
+		return usagef("%s must be a date as YYYY-MM-DD", flag)
+	}
+	return nil
+}
+
+func printJSON(c *cli, v any) error {
+	enc := json.NewEncoder(c.stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}
