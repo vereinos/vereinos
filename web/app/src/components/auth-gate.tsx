@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { useAuth } from '@/lib/auth-context';
+import { CLUB_WIZARD_PATH } from '@/lib/club';
 
 export const SETUP_PATH = '/einrichten';
 export const SIGN_IN_PATH = '/anmelden';
@@ -13,6 +14,9 @@ export function AuthGate() {
   const { auth, refresh } = useAuth();
   const { pathname } = useLocation();
   const [retrying, setRetrying] = useState(false);
+  // Set once the core asked for the first setup: the next session is the
+  // account just created, which goes on to the club wizard.
+  const setUpHere = useRef(false);
 
   if (auth.state === 'loading') {
     return (
@@ -47,10 +51,14 @@ export function AuthGate() {
 
   const { status } = auth;
   if (status.setupRequired) {
+    setUpHere.current = true;
     return pathname === SETUP_PATH ? <Outlet /> : <Navigate to={SETUP_PATH} replace />;
   }
   if (!status.authenticated) {
     return pathname === SIGN_IN_PATH ? <Outlet /> : <Navigate to={SIGN_IN_PATH} replace />;
+  }
+  if (pathname === SETUP_PATH && setUpHere.current) {
+    return <Navigate to={CLUB_WIZARD_PATH} replace />;
   }
   if (pathname === SETUP_PATH || pathname === SIGN_IN_PATH) {
     return <Navigate to="/" replace />;

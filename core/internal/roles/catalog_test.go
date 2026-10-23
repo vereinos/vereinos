@@ -26,7 +26,7 @@ func TestNewCatalogWithImkerei(t *testing.T) {
 		t.Fatalf("NewCatalog: %v", err)
 	}
 	want := []access.Right{
-		access.MembersRead, access.MembersWrite, access.RolesRead, access.RolesWrite, access.AccountsRead, access.AccountsInvite, access.AccountsManage,
+		access.MembersRead, access.MembersWrite, access.RolesRead, access.RolesWrite, access.AccountsRead, access.AccountsInvite, access.AccountsManage, access.ClubWrite,
 		"imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken",
 	}
 	if got := c.Rights(); !slices.Equal(got, want) {

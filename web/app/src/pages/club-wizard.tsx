@@ -1,0 +1,322 @@
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import { KeyRound, UserPlus } from 'lucide-react';
+import { Button } from '@vereinos/ui/components/button';
+import { DEFAULT_SEED, SEED_SUGGESTIONS } from '@vereinos/ui/theme';
+import { PageHeading } from '@/components/page-heading';
+import { TextField } from '@/components/text-field';
+import { LANGUAGES } from '@/i18n';
+import { ACCOUNTS_PATH } from '@/lib/accounts';
+import { ApiError } from '@/lib/auth';
+import { getClub, getWizard, saveClub, saveWizard, WIZARD_STEPS, type WizardState } from '@/lib/club';
+import { useSettings } from '@/lib/settings-context';
+import { useApiError } from '@/lib/use-api-error';
+import { SECURITY_PATH } from '@/pages/security';
+
+/** State of a link into the wizard: restart at the first step (menu entry). */
+export interface ClubWizardState {
+  restart?: boolean;
+}
+
+const LAST_STEP = WIZARD_STEPS - 1;
+const STEP_KEYS = ['language', 'club', 'security'] as const;
+
+const optionClass =
+  'flex min-h-12 cursor-pointer items-center gap-3 rounded-small px-3 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:outline-ring';
+const cardClass = 'flex flex-col items-start gap-3 rounded-large bg-surface-container-low p-4';
+
+type View = 'loading' | 'ready' | 'forbidden' | 'error';
+
+/**
+ * Setup wizard after the first setup: language, name and colour of the
+ * club, security tips. Every step can be left with "Later" (remembers the
+ * step, the home page reminds) or "Not now" (no reminder; the settings menu
+ * starts it again).
+ */
+export function ClubWizardPage() {
+  const { t } = useTranslation();
+  const { settings, update, setClub, previewColor } = useSettings();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const onError = useApiError();
+  const restart = (location.state as ClubWizardState | null)?.restart === true;
+  const [view, setView] = useState<View>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const [step, setStep] = useState(0);
+  const [name, setName] = useState('');
+  const [color, setColor] = useState<string | null>(null);
+  const [nameError, setNameError] = useState('');
+  const [colorError, setColorError] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const colorHint = useId();
+
+  // location.key: the menu entry starts again even while the wizard is open.
+  useEffect(() => {
+    const controller = new AbortController();
+    setView('loading');
+    Promise.all([getWizard(controller.signal), getClub(controller.signal)]).then(
+      ([wizard, club]) => {
+        if (controller.signal.aborted) return;
+        setStep(restart ? 0 : wizard.step);
+        setName(club.name);
+        setColor(club.color);
+        setNameError('');
+        setColorError('');
+        setMessage('');
+        setView('ready');
+      },
+      (err: unknown) => {
+        if (controller.signal.aborted) return;
+        const problem = onError(err);
+        if (problem !== 'unauthenticated') setView(problem === 'forbidden' ? 'forbidden' : 'error');
+      },
+    );
+    return () => controller.abort();
+  }, [location.key, restart, attempt, onError]);
+
+  // An unsaved colour is only a preview: it ends with the wizard.
+  useEffect(() => () => previewColor(undefined), [previewColor]);
+
+  function pick(hex: string) {
+    setColor(hex);
+    setColorError('');
+    previewColor(hex);
+  }
+
+  function goTo(next: number) {
+    setMessage('');
+    setStep(next);
+  }
+
+  async function leave(state: WizardState) {
+    if (busy) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      await saveWizard({ state, step });
+      navigate('/');
+    } catch (err) {
+      if (onError(err) !== 'unauthenticated') setMessage(t('clubWizard.error'));
+      setBusy(false);
+    }
+  }
+
+  async function saveClubStep() {
+    const trimmed = name.trim();
+    setColorError('');
+    if (!trimmed) {
+      setNameError(t('clubWizard.club.nameErrors.required'));
+      setMessage(t('clubWizard.club.checkFields'));
+      return;
+    }
+    setNameError('');
+    setBusy(true);
+    setMessage('');
+    try {
+      const saved = await saveClub({ name: trimmed, color });
+      setClub(saved);
+      previewColor(undefined);
+      setName(saved.name);
+      setColor(saved.color);
+      goTo(2);
+    } catch (err) {
+      const problem = onError(err);
+      if (problem === 'invalid' && err instanceof ApiError) {
+        const reason = err.fields.name;
+        if (reason) {
+          setNameError(t(`clubWizard.club.nameErrors.${reason}`, t('clubWizard.club.nameErrors.invalid_chars')));
+        }
+        if (err.fields.color) setColorError(t('clubWizard.club.colorError'));
+        setMessage(t('clubWizard.club.checkFields'));
+      } else if (problem !== 'unauthenticated') {
+        setMessage(t('clubWizard.error'));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    if (step === 0) goTo(1);
+    else if (step === 1) void saveClubStep();
+    else void leave('done');
+  }
+
+  if (view === 'loading') {
+    return (
+      <p role="status" className="text-body-large">
+        {t('clubWizard.loading')}
+      </p>
+    );
+  }
+  if (view === 'forbidden' || view === 'error') {
+    return (
+      <div className="flex flex-col items-start gap-4">
+        <PageHeading>{t('clubWizard.menu')}</PageHeading>
+        <p role="alert" className="text-body-large">
+          {t(view === 'forbidden' ? 'clubWizard.forbidden' : 'clubWizard.error')}
+        </p>
+        {view === 'error' && <Button onClick={() => setAttempt((n) => n + 1)}>{t('clubWizard.retry')}</Button>}
+      </div>
+    );
+  }
+
+  const key = STEP_KEYS[step]!;
+  const shownColor = color ?? DEFAULT_SEED;
+  const custom = !SEED_SUGGESTIONS.some((s) => s.hex === shownColor);
+
+  return (
+    <form noValidate onSubmit={submit} className="flex flex-col gap-6">
+      <header className="flex flex-col gap-2">
+        <p aria-live="polite" aria-atomic="true" className="text-label-large text-on-surface-variant">
+          {t('clubWizard.progress', { step: step + 1, total: WIZARD_STEPS })}
+        </p>
+        {/* A new heading per step takes the focus, so screen readers announce the step. */}
+        <PageHeading key={key}>{t(`clubWizard.${key}.title`)}</PageHeading>
+        <p className="text-body-large text-on-surface-variant">{t(`clubWizard.${key}.intro`)}</p>
+      </header>
+
+      {step === 0 && (
+        <fieldset className="flex flex-col">
+          <legend className="mb-1 text-title-small text-on-surface-variant">
+            {t('clubWizard.language.label')}
+          </legend>
+          {LANGUAGES.map((language) => (
+            <label key={language} lang={language} className={optionClass}>
+              <input
+                type="radio"
+                name="vos-wizard-language"
+                value={language}
+                checked={settings.language === language}
+                onChange={() => update({ language })}
+                className="size-5 accent-primary"
+              />
+              {t(`language.${language}`)}
+            </label>
+          ))}
+        </fieldset>
+      )}
+
+      {step === 1 && (
+        <>
+          <TextField
+            label={t('clubWizard.club.nameLabel')}
+            hint={t('clubWizard.club.nameHint')}
+            error={nameError || undefined}
+            name="club_name"
+            autoComplete="organization"
+            maxLength={100}
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <fieldset aria-describedby={colorHint} className="flex flex-col gap-2">
+            <legend className="mb-1 text-title-small text-on-surface-variant">
+              {t('clubWizard.club.colorLabel')}
+            </legend>
+            <p id={colorHint} className="text-body-medium text-on-surface-variant">
+              {t('clubWizard.club.colorHint')}
+            </p>
+            <div className="grid grid-cols-1 gap-1 medium:grid-cols-2 expanded:grid-cols-3">
+              {SEED_SUGGESTIONS.map((s) => (
+                <label key={s.id} className={optionClass}>
+                  <input
+                    type="radio"
+                    name="vos-club-color"
+                    value={s.hex}
+                    checked={shownColor === s.hex}
+                    onChange={() => pick(s.hex)}
+                    className="size-5 accent-primary"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="size-8 shrink-0 rounded-full border border-outline-variant"
+                    style={{ backgroundColor: s.hex }}
+                  />
+                  {t(`clubWizard.club.colors.${s.id}`)}
+                </label>
+              ))}
+            </div>
+            <label className={optionClass}>
+              <input
+                type="color"
+                name="club_color"
+                value={shownColor}
+                onChange={(e) => pick(e.target.value.toLowerCase())}
+                aria-invalid={colorError ? true : undefined}
+                className="size-10 shrink-0 cursor-pointer rounded-small border border-outline-variant bg-transparent"
+              />
+              <span>
+                {t('clubWizard.club.custom')}
+                {custom && <span className="sr-only">{` (${shownColor})`}</span>}
+              </span>
+            </label>
+            {colorError && <p className="text-body-small text-error">{colorError}</p>}
+          </fieldset>
+        </>
+      )}
+
+      {step === 2 && (
+        <div className="flex flex-col gap-4">
+          <section aria-labelledby="wizard-reserve-title" className={cardClass}>
+            <h2 id="wizard-reserve-title" className="text-title-medium">
+              {t('clubWizard.security.reserveTitle')}
+            </h2>
+            <p className="text-body-large">{t('clubWizard.security.reserveText')}</p>
+            <Button asChild variant="outline">
+              <Link to={SECURITY_PATH}>
+                <KeyRound aria-hidden="true" />
+                {t('clubWizard.security.reserveLink')}
+              </Link>
+            </Button>
+          </section>
+          <section aria-labelledby="wizard-admin-title" className={cardClass}>
+            <h2 id="wizard-admin-title" className="text-title-medium">
+              {t('clubWizard.security.adminTitle')}
+            </h2>
+            <p className="text-body-large">{t('clubWizard.security.adminText')}</p>
+            <Button asChild variant="outline">
+              <Link to={ACCOUNTS_PATH}>
+                <UserPlus aria-hidden="true" />
+                {t('clubWizard.security.adminLink')}
+              </Link>
+            </Button>
+          </section>
+        </div>
+      )}
+
+      <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
+        {message}
+      </div>
+      <p aria-live="polite" className="text-body-medium text-on-surface-variant empty:hidden">
+        {busy ? t('clubWizard.saving') : ''}
+      </p>
+
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2">
+          {step > 0 && (
+            <Button type="button" variant="outline" onClick={() => goTo(step - 1)}>
+              {t('clubWizard.back')}
+            </Button>
+          )}
+          <Button type="submit" aria-disabled={busy || undefined}>
+            {step === LAST_STEP ? t('clubWizard.finish') : t('clubWizard.next')}
+          </Button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="ghost" aria-disabled={busy || undefined} onClick={() => void leave('later')}>
+            {t('clubWizard.later')}
+          </Button>
+          <Button type="button" variant="ghost" aria-disabled={busy || undefined} onClick={() => void leave('dismissed')}>
+            {t('clubWizard.notNow')}
+          </Button>
+        </div>
+        <p className="text-body-small text-on-surface-variant">{t('clubWizard.skipHint')}</p>
+      </div>
+    </form>
+  );
+}

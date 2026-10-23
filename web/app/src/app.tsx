@@ -3,8 +3,10 @@ import { AppShell } from '@/components/app-shell';
 import { AuthGate, SETUP_PATH, SIGN_IN_PATH } from '@/components/auth-gate';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { AuthProvider } from '@/lib/auth-context';
+import { CLUB_WIZARD_PATH } from '@/lib/club';
 import { ROLES_PATH } from '@/lib/roles';
 import { AccountsPage } from '@/pages/accounts';
+import { ClubWizardPage } from '@/pages/club-wizard';
 import { HomePage } from '@/pages/home';
 import { INVITE_PATH, InvitePage } from '@/pages/invite';
 import { MemberEditPage } from '@/pages/member-edit';
@@ -36,6 +38,7 @@ export function App() {
             <Route path={ACCOUNTS_PATH} element={<AccountsPage />} />
             <Route path={ROLES_PATH} element={<RolesPage />} />
             <Route path={SECURITY_PATH} element={<SecurityPage />} />
+            <Route path={CLUB_WIZARD_PATH} element={<ClubWizardPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>

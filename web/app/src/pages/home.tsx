@@ -3,10 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { ACCOUNTS_PATH, listNotices, type Notice } from '@/lib/accounts';
+import { CLUB_WIZARD_PATH, getWizard, saveWizard, wizardPending, type Wizard } from '@/lib/club';
 import { fetchHealth, type Health } from '@/lib/health';
+import { useSettings } from '@/lib/settings-context';
 
 export function HomePage() {
   const { t } = useTranslation();
+  const { club } = useSettings();
   const [health, setHealth] = useState<Health>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -24,11 +27,15 @@ export function HomePage() {
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
-        <h1 className="text-headline-medium medium:text-headline-large">{t('home.title')}</h1>
+        <h1 className="text-headline-medium wrap-anywhere medium:text-headline-large">
+          {club?.name ? t('home.titleClub', { name: club.name }) : t('home.title')}
+        </h1>
         <p className="text-body-large text-on-surface-variant">{t('home.intro')}</p>
       </header>
 
       <Notices />
+
+      <ResumeWizard />
 
       <section
         aria-labelledby="core-status-title"
@@ -88,6 +95,69 @@ function Notices() {
       <Button asChild>
         <Link to={ACCOUNTS_PATH}>{t('home.notice.toAccounts')}</Link>
       </Button>
+    </section>
+  );
+}
+
+/**
+ * Reminder to finish the setup wizard while it is open or postponed with
+ * "Later". "Not now" hides it for good; the settings menu still starts the
+ * wizard. Without core.club.write (403), signed out or offline there is no
+ * card.
+ */
+function ResumeWizard() {
+  const { t } = useTranslation();
+  const [wizard, setWizard] = useState<Wizard | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getWizard(controller.signal).then(
+      (w) => {
+        if (!controller.signal.aborted) setWizard(w);
+      },
+      () => {
+        if (!controller.signal.aborted) setWizard(null);
+      },
+    );
+    return () => controller.abort();
+  }, []);
+
+  async function dismiss() {
+    if (!wizard || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      setWizard(await saveWizard({ state: 'dismissed', step: wizard.step }));
+    } catch {
+      setError(t('clubWizard.error'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!wizard || !wizardPending(wizard)) return null;
+  return (
+    <section
+      aria-labelledby="home-wizard-title"
+      className="flex flex-col items-start gap-3 rounded-large bg-secondary-container p-4 text-on-secondary-container"
+    >
+      <h2 id="home-wizard-title" className="text-title-medium">
+        {t('clubWizard.resume.title')}
+      </h2>
+      <p className="text-body-large">{t('clubWizard.resume.text')}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button asChild>
+          <Link to={CLUB_WIZARD_PATH}>{t('clubWizard.resume.continue')}</Link>
+        </Button>
+        <Button variant="ghost" aria-disabled={busy || undefined} onClick={() => void dismiss()}>
+          {t('clubWizard.resume.notNow')}
+        </Button>
+      </div>
+      <div aria-live="assertive" className="text-body-medium text-error empty:hidden">
+        {error}
+      </div>
     </section>
   );
 }

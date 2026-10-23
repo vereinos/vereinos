@@ -45,7 +45,8 @@
       "memberLeft": "Das einzige Konto mit Administration gehört zu einem ausgetretenen Mitglied. Öffne die Konten und gib einem zweiten Konto die Rolle admin. Danach wird dieses Konto gesperrt.",
       "memberErased": "Das einzige Konto mit Administration gehört zu einem gelöschten Mitglied. Öffne die Konten und gib einem zweiten Konto die Rolle admin. Danach wird dieses Konto gesperrt.",
       "toAccounts": "Zu den Konten"
-    }
+    },
+    "titleClub": "Willkommen bei {{name}}"
   },
   "notFound": {
     "title": "Seite nicht gefunden",
@@ -450,7 +451,8 @@
       "core_roles_write": "Rollen vergeben, entziehen und verwalten",
       "core_accounts_read": "Konten und offene Einladungen sehen",
       "core_accounts_invite": "Mitglieder einladen und Einladungen widerrufen",
-      "core_accounts_manage": "Konten sperren, entsperren und löschen (Löschen ist endgültig)"
+      "core_accounts_manage": "Konten sperren, entsperren und löschen (Löschen ist endgültig)",
+      "core_club_write": "Verein einrichten: Name, Farbe und Einrichtungsassistent"
     },
     "account": {
       "label": "Rollen",
@@ -489,6 +491,66 @@
       "roleGone": "Diese Rolle gibt es nicht mehr. Die Anzeige ist jetzt aktuell.",
       "general": "Das hat nicht geklappt. Bitte prüfe die Verbindung und versuche es erneut.",
       "retry": "Erneut versuchen"
+    }
+  },
+  "clubWizard": {
+    "progress": "Schritt {{step}} von {{total}}",
+    "back": "Zurück",
+    "next": "Weiter",
+    "finish": "Fertig",
+    "later": "Später",
+    "notNow": "Jetzt nicht",
+    "skipHint": "„Später“ merkt sich den Schritt, die Startseite erinnert dich. „Jetzt nicht“ blendet die Erinnerung aus; über die Einstellungen startest du den Assistenten jederzeit wieder.",
+    "loading": "Einrichtung wird geladen …",
+    "forbidden": "Den Verein einrichten darf nur, wer das Recht „Verein einrichten“ hat. Frag die Administration.",
+    "error": "Das hat nicht geklappt. Bitte versuche es erneut.",
+    "retry": "Erneut versuchen",
+    "saving": "Wird gespeichert …",
+    "language": {
+      "title": "Sprache wählen",
+      "intro": "In welcher Sprache möchtest du VereinOS nutzen? Die Wahl gilt für diesen Browser, ändern kannst du sie jederzeit in den Einstellungen.",
+      "label": "Sprache"
+    },
+    "club": {
+      "title": "Dein Verein",
+      "intro": "Name und Farbe sehen alle Mitglieder, die die Verwaltung nutzen.",
+      "nameLabel": "Name des Vereins",
+      "nameHint": "Zum Beispiel wie im Vereinsregister, höchstens 100 Zeichen.",
+      "nameErrors": {
+        "required": "Bitte gib den Namen des Vereins ein.",
+        "too_long": "Der Name darf höchstens 100 Zeichen lang sein.",
+        "invalid_chars": "Der Name enthält Zeichen, die nicht erlaubt sind, etwa einen Zeilenumbruch."
+      },
+      "colorLabel": "Vereinsfarbe",
+      "colorHint": "Die Farbe färbt die ganze Oberfläche für alle Mitglieder. Du siehst sie sofort, gespeichert wird sie mit „Weiter“.",
+      "colors": {
+        "green": "Grün",
+        "blue": "Blau",
+        "red": "Rot",
+        "orange": "Orange",
+        "violet": "Violett",
+        "petrol": "Petrol"
+      },
+      "custom": "Eigene Farbe wählen",
+      "colorError": "Diese Farbe lässt sich nicht speichern. Bitte wähle eine andere.",
+      "checkFields": "Bitte prüfe die markierten Angaben."
+    },
+    "security": {
+      "title": "Zugang absichern",
+      "intro": "Zwei Empfehlungen, damit sich der Verein nicht aussperrt. Beides ist freiwillig und geht auch später.",
+      "reserveTitle": "Reserve-Faktor einrichten",
+      "reserveText": "Geht dein Gerät verloren, kommst du mit einem zweiten Passkey oder einer Authenticator-App (TOTP) trotzdem hinein.",
+      "reserveLink": "Zur Sicherheit",
+      "adminTitle": "Zweiten Admin einladen",
+      "adminText": "Hat nur ein Konto die Rolle admin und fällt diese Person aus, kommt niemand mehr an die Verwaltung. Lade eine zweite Person ein und gib ihr die Rolle admin.",
+      "adminLink": "Zu den Konten"
+    },
+    "menu": "Verein einrichten",
+    "resume": {
+      "title": "Verein fertig einrichten",
+      "text": "Name, Farbe und zwei Sicherheitstipps fehlen noch. Das dauert nur ein paar Minuten.",
+      "continue": "Einrichtung fortsetzen",
+      "notNow": "Jetzt nicht"
     }
   }
 }

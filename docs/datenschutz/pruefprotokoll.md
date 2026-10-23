@@ -29,4 +29,6 @@
 
 Mitgliederänderungen und ihr Eintrag werden in einer Transaktion gespeichert: ohne Eintrag keine Änderung. Lesezugriffe werden nicht protokolliert. Einzelheiten unter [Mitglieder – Prüfprotokoll](../mitglieder.md#prüfprotokoll).
 
+**Aktion der Vereinsdaten:** `club.update` (Auslöser: Person, Ziel `club/club`, Detail `fields` = Namen der geänderten Felder `name`/`color`, nie die Werte), in derselben Transaktion wie die Änderung; ein Aufruf ohne Änderung und der Stand des Einrichtungsassistenten erzeugen keinen Eintrag. Siehe [Verein](../verein.md).
+
 **Technik:** Tabelle `audit_log` in der Kern-Datenbank (Migration `0003_audit_log.sql`), Paket `core/internal/audit`.

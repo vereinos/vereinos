@@ -27,11 +27,14 @@ const (
 	// account's roles away, so the escalation rules of
 	// roles.Service.RemovePrincipal apply as well.
 	AccountsManage Right = "core.accounts.manage"
+	// ClubWrite changes name and colour of the club and reads and sets the
+	// state of the setup wizard. Reading name and colour needs no right.
+	ClubWrite Right = "core.club.write"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite}
 }
 
 // Principal is who made the request. The audit log will need it for "who".

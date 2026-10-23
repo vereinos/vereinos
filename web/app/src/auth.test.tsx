@@ -121,7 +121,8 @@ describe('setup page', () => {
     const finish = fetchMock.mock.calls.find(([u]) => u === '/api/v1/auth/setup/finish')?.[1];
     expect(body(finish)).toEqual({ ceremony: 'c1', credential: { id: 'new-cred' } });
     expect(new Headers(finish?.headers).get('Content-Type')).toBe('application/json');
-    expect(heading(container)?.textContent).toBe('Willkommen bei VereinOS');
+    // On to the club wizard (here without its API, so it says it failed).
+    expect(heading(container)?.textContent).toBe('Verein einrichten');
   });
 
   it('checks the fields before asking the core', async () => {

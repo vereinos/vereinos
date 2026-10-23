@@ -8,8 +8,22 @@ import {
 
 export type ThemeMode = 'light' | 'dark';
 
-/** Fallback club colour until the core offers a setting for it. */
+/** Colour of a club that has not chosen one (the core stores null). */
 export const DEFAULT_SEED = '#1e6b52';
+
+/**
+ * Suggested club colours for the setup wizard, the default first. Each id
+ * has a name in the app's locales. All give readable M3 schemes in light
+ * and dark mode.
+ */
+export const SEED_SUGGESTIONS = [
+  { id: 'green', hex: DEFAULT_SEED },
+  { id: 'blue', hex: '#1f5fa8' },
+  { id: 'red', hex: '#a8322d' },
+  { id: 'orange', hex: '#b25e00' },
+  { id: 'violet', hex: '#6750a4' },
+  { id: 'petrol', hex: '#00687a' },
+] as const;
 
 /** M3 colour roles, exposed as --md-sys-color-<role>. */
 export const COLOR_ROLES = {
