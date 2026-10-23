@@ -37,6 +37,9 @@ func CoreRights() []Right {
 // Principal is who made the request. The audit log will need it for "who".
 type Principal struct {
 	ID string
+	// Fresh means the session was confirmed within the confirmation window.
+	// The zero value counts as not fresh, so when in doubt a change is refused.
+	Fresh bool
 }
 
 var (

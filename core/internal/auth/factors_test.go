@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -864,5 +865,47 @@ func TestStatusFactors(t *testing.T) {
 	e.setupTOTP(c)
 	if f := factors(); f["passkeys"] != float64(2) || f["totp"] != true {
 		t.Fatalf("factors = %v, want 2 passkeys with TOTP", f)
+	}
+}
+
+// Identify reports whether the session is within ReauthWindow, so other
+// packages can require a fresh confirmation without knowing sessions.
+func TestIdentifyFresh(t *testing.T) {
+	e := newEnv(t)
+	c, id := e.setup()
+	fresh := func() bool {
+		t.Helper()
+		req := httptest.NewRequest("GET", "/api/v1/roles", nil)
+		withCookie(c)(req)
+		p, err := e.svc.Identify(req)
+		if err != nil || p.ID != id {
+			t.Fatalf("Identify = %+v, %v", p, err)
+		}
+		return p.Fresh
+	}
+	if !fresh() {
+		t.Fatal("not fresh right after setup")
+	}
+	e.clock.advance(ReauthWindow - time.Second)
+	if !fresh() {
+		t.Fatal("not fresh within ReauthWindow")
+	}
+	e.clock.advance(time.Second)
+	if fresh() {
+		t.Fatal("fresh after ReauthWindow")
+	}
+	e.reauth(c)
+	if !fresh() {
+		t.Fatal("not fresh after reauth/finish")
+	}
+	secret := e.setupTOTP(c)
+	e.stale()
+	if fresh() {
+		t.Fatal("fresh after ReauthWindow")
+	}
+	e.clock.advance(totpPeriod * time.Second) // the setup code is used up
+	wantStatus(t, e.request("POST", "/reauth/totp", map[string]string{"code": e.code6(secret, 0)}, withCookie(c)), http.StatusOK, "")
+	if !fresh() {
+		t.Fatal("not fresh after reauth/totp")
 	}
 }
