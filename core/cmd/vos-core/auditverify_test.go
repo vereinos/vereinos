@@ -81,6 +81,9 @@ func TestAuditVerifyBroken(t *testing.T) {
 	if code != exitBroken || stdout != "audit log broken at seq 2: mac_mismatch\n" {
 		t.Fatalf("exit %d, stdout %q, stderr:\n%s", code, stdout, stderr)
 	}
+	if stderr != breakHint+"\n" || !strings.Contains(stderr, "Was tun bei Bruch?") {
+		t.Fatalf("stderr %q, want the next step", stderr)
+	}
 	for _, leak := range []string{"secret-member-id", accountA, "member.create", string(testKey)} {
 		if strings.Contains(stdout+stderr, leak) {
 			t.Errorf("output reveals %q", leak)
@@ -97,7 +100,7 @@ func TestAuditVerifyRefuses(t *testing.T) {
 			t.Fatal(err)
 		}
 		code, stdout, stderr := f.runAudit("verify")
-		if code != exitConfig || stdout != "" || !strings.Contains(stderr, "core.key") {
+		if code != exitConfig || stdout != "" || !strings.Contains(stderr, "backup of core.key") || strings.Contains(stderr, "next to core.db") {
 			t.Fatalf("exit %d, stdout %q, stderr:\n%s", code, stdout, stderr)
 		}
 		if _, err := os.Stat(keyPath); !errors.Is(err, os.ErrNotExist) {
@@ -153,6 +156,15 @@ func TestAuditVerifyRefuses(t *testing.T) {
 			}
 		}
 	})
+	t.Run("help", func(t *testing.T) {
+		f := newRecoverFixture(t)
+		for _, arg := range []string{"-h", "--help", "help"} {
+			code, stdout, stderr := f.runAudit(arg)
+			if code != 0 || stderr != "" || !strings.Contains(stdout, "usage: vos-core audit verify") || !strings.Contains(stdout, "3 broken") {
+				t.Fatalf("%s: exit %d, stdout %q, stderr %q", arg, code, stdout, stderr)
+			}
+		}
+	})
 	t.Run("bad configuration", func(t *testing.T) {
 		f := newRecoverFixture(t)
 		f.environ = append(f.environ, "VOS_PUBLIC_URL=http://192.168.1.5")
@@ -167,10 +179,11 @@ func TestIntactLine(t *testing.T) {
 		rep  audit.Report
 		want string
 	}{
-		{audit.Report{Checked: 4711, FirstSeq: 120, LastSeq: 4830, Legacy: 12}, "audit log intact: 4711 entries (seq 120–4830), 12 older entries without MAC"},
-		{audit.Report{Checked: 1, FirstSeq: 7, LastSeq: 7}, "audit log intact: 1 entries (seq 7–7)"},
-		{audit.Report{Legacy: 3}, "audit log intact: no entries with MAC, 3 older entries without MAC"},
-		{audit.Report{}, "audit log intact: no entries with MAC"},
+		{audit.Report{Checked: 4711, FirstSeq: 120, LastSeq: 4830, Legacy: 12}, "audit log intact: 4711 entries (seq 120–4830), 12 older entries without checksum"},
+		{audit.Report{Checked: 2, FirstSeq: 3, LastSeq: 4, Legacy: 1}, "audit log intact: 2 entries (seq 3–4), 1 older entry without checksum"},
+		{audit.Report{Checked: 1, FirstSeq: 7, LastSeq: 7}, "audit log intact: 1 entry (seq 7–7)"},
+		{audit.Report{Legacy: 3}, "audit log intact: no entries with checksum, 3 older entries without checksum"},
+		{audit.Report{}, "audit log intact: no entries with checksum"},
 	}
 	for _, tc := range cases {
 		if got := intactLine(tc.rep); got != tc.want {

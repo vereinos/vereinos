@@ -211,7 +211,7 @@ func checkDatabase(cfg config.Config, cmd string, euid int, errf func(string, ..
 func readCoreKey(dataDir string, errf func(string, ...any)) ([]byte, int) {
 	key, err := auth.ReadKey(dataDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		errf("there is no %s in %s. Restore it from the backup next to core.db; this command does not create one.", auth.KeyFile, dataDir)
+		errf("there is no %s in %s. Restore it from your backup of core.key (see docs/konfiguration.md, section \"core.key und Backup\"); this command does not create one.", auth.KeyFile, dataDir)
 		return nil, exitConfig
 	}
 	if err != nil {

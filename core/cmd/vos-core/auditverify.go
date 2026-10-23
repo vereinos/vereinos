@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/config"
@@ -22,16 +23,17 @@ func runAudit(ctx context.Context, args []string, env recoverEnv) int {
 	errf := func(format string, a ...any) {
 		fmt.Fprintf(env.stderr, "vos-core audit verify: "+format+"\n", a...)
 	}
-	usage := func() {
-		fmt.Fprintln(env.stderr, "usage: vos-core audit verify")
-		fmt.Fprintln(env.stderr, "Checks that no audit log entry was changed, inserted or removed (except the newest ones).")
+	usage := func(w io.Writer) {
+		fmt.Fprintln(w, "usage: vos-core audit verify")
+		fmt.Fprintln(w, "Checks that no audit log entry was changed, inserted or removed (except the newest ones).")
+		fmt.Fprintln(w, "Exit codes: 0 intact, 1 runtime error, 2 invalid usage, configuration, core.key or user, 3 broken.")
 	}
 	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
-		usage()
+		usage(env.stdout)
 		return 0
 	}
 	if len(args) != 1 || args[0] != "verify" {
-		usage()
+		usage(env.stderr)
 		return exitConfig
 	}
 
@@ -62,20 +64,33 @@ func runAudit(ctx context.Context, args []string, env recoverEnv) int {
 	}
 	if rep.Break != nil {
 		fmt.Fprintf(env.stdout, "audit log broken at seq %d: %s\n", rep.Break.Seq, rep.Break.Reason)
+		fmt.Fprintln(env.stderr, breakHint)
 		return exitBroken
 	}
 	fmt.Fprintln(env.stdout, intactLine(rep))
 	return 0
 }
 
+// breakHint is the next step after a broken chain, on stderr so stdout
+// keeps its one-line format.
+const breakHint = `Next: keep a copy of core.db and core.key and change or delete nothing. ` +
+	`See docs/konfiguration.md, section "Was tun bei Bruch?".`
+
 // intactLine describes an intact chain in one line.
 func intactLine(rep audit.Report) string {
-	s := "audit log intact: no entries with MAC"
+	s := "audit log intact: no entries with checksum"
 	if rep.Checked > 0 {
-		s = fmt.Sprintf("audit log intact: %d entries (seq %d–%d)", rep.Checked, rep.FirstSeq, rep.LastSeq)
+		s = fmt.Sprintf("audit log intact: %s (seq %d–%d)", plural(rep.Checked, "entry", "entries"), rep.FirstSeq, rep.LastSeq)
 	}
 	if rep.Legacy > 0 {
-		s += fmt.Sprintf(", %d older entries without MAC", rep.Legacy)
+		s += fmt.Sprintf(", %s without checksum", plural(rep.Legacy, "older entry", "older entries"))
 	}
 	return s
+}
+
+func plural(n int64, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
 }

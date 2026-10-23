@@ -59,8 +59,11 @@
 // anyone without core.key. Whoever controls the running server with its
 // data directory can compute a new chain. Removing only the newest entries
 // is not detected. If core.key is lost, the old entries can no longer be
-// verified: the core creates a new key, and Verify breaks where the new key
-// begins.
+// verified: the core creates a new key, and Verify breaks already at the
+// oldest entry still chained with the old key (not where the new key
+// begins) until those entries leave with the retention. A forged anchor in
+// the newest purge entry is detected, but usually reported at the head of
+// the chain rather than at the purge entry itself.
 //
 // When a member is erased (GDPR Art. 17), their entries stay until the
 // retention ends (Art. 17(3)(b) and (e): proof of accountability, legal

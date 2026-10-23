@@ -9,7 +9,6 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"hash"
 	"regexp"
@@ -159,28 +158,40 @@ type anchor struct {
 
 // newestAnchor returns the anchor of the newest audit.purge entry that has
 // one. Its details are only trusted because Verify checks that entry's MAC
-// as well.
+// as well. details are parsed here and not with SQLite's JSON functions,
+// which fail on malformed JSON: a tampered entry must end as a break, not
+// as an error.
 func newestAnchor(ctx context.Context, tx *sql.Tx) (*anchor, error) {
-	var details string
-	err := tx.QueryRowContext(ctx, `SELECT details FROM audit_log
+	rows, err := tx.QueryContext(ctx, `SELECT details FROM audit_log
 		WHERE action = ? AND actor_type = ? AND actor_id = ? AND mac <> ''
-		  AND json_type(details, '$.`+purgeDetailFirstSeq+`') IS NOT NULL
-		ORDER BY seq DESC LIMIT 1`, actionPurge, ActorSystem, purgeActorID).Scan(&details)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
+		ORDER BY seq DESC`, actionPurge, ActorSystem, purgeActorID)
 	if err != nil {
 		return nil, err
 	}
-	var d map[string]string
-	if err := json.Unmarshal([]byte(details), &d); err != nil {
-		return nil, nil // not written by Purge; its MAC decides
+	defer rows.Close()
+	for rows.Next() {
+		var details string
+		if err := rows.Scan(&details); err != nil {
+			return nil, err
+		}
+		var d map[string]json.RawMessage
+		if json.Unmarshal([]byte(details), &d) != nil {
+			continue // not written by Purge; its MAC decides
+		}
+		if _, ok := d[purgeDetailFirstSeq]; !ok {
+			continue // a purge that deleted nothing has no anchor
+		}
+		var firstSeq, prev string
+		if json.Unmarshal(d[purgeDetailFirstSeq], &firstSeq) != nil || json.Unmarshal(d[purgeDetailPrev], &prev) != nil {
+			return nil, nil
+		}
+		first, err := strconv.ParseInt(firstSeq, 10, 64)
+		if err != nil || first < 1 || !macPattern.MatchString(prev) {
+			return nil, nil
+		}
+		return &anchor{firstSeq: first, prev: prev}, nil
 	}
-	first, err := strconv.ParseInt(d[purgeDetailFirstSeq], 10, 64)
-	if err != nil || first < 1 || !macPattern.MatchString(d[purgeDetailPrev]) {
-		return nil, nil
-	}
-	return &anchor{firstSeq: first, prev: d[purgeDetailPrev]}, nil
+	return nil, rows.Err()
 }
 
 // Verify checks the chain of the audit log in db with the core key. It

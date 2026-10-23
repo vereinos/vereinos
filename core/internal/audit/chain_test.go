@@ -338,6 +338,38 @@ func TestVerifyAfterPurge(t *testing.T) {
 		exec(t, s, `UPDATE audit_log SET details = json_set(details, '$.first_seq', '5', '$.prev', ?) WHERE seq = 7`, mac4)
 		wantBreak(t, s, 7, ReasonMACMismatch)
 	})
+	t.Run("anchor replaced by malformed JSON", func(t *testing.T) {
+		// Someone rebuilding the table can bypass the json_valid CHECK.
+		// Verify must report a break (exit code 3), not fail with an error.
+		_, s := purgedLog(t)
+		dropTriggers(t, s)
+		ctx := context.Background()
+		conn, err := s.DB().Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		for _, q := range []string{
+			`PRAGMA ignore_check_constraints = ON`,
+			`UPDATE audit_log SET details = '{"first_seq": "4", ' WHERE seq = 7`,
+			`PRAGMA ignore_check_constraints = OFF`,
+		} {
+			if _, err := conn.ExecContext(ctx, q); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+		}
+		if err := conn.Close(); err != nil {
+			t.Fatal(err)
+		}
+		wantBreak(t, s, 4, ReasonHeadNotAnchored)
+	})
+	t.Run("older anchor behind a purge that deleted nothing", func(t *testing.T) {
+		l, s := purgedLog(t)
+		if n, err := l.Purge(context.Background()); err != nil || n != 0 {
+			t.Fatalf("second Purge = %d, %v; want 0", n, err)
+		}
+		wantIntact(t, s, 5, 0)
+	})
 	t.Run("other key", func(t *testing.T) {
 		_, s := purgedLog(t)
 		rep := verify(t, s, bytes.Repeat([]byte{0x01}, KeySize))
