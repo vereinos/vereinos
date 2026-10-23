@@ -1,10 +1,16 @@
-// vos is the command line for administering a VereinOS system.
+// vos is the command line for administering a VereinOS system. It talks to
+// the core only through its HTTP API, like the web interface.
 package main
 
 import (
+	"bufio"
+	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/version"
@@ -14,33 +20,192 @@ const usage = `vos – VereinOS administration
 
   vos version                       show the version
   vos module validate <file>...     check module manifests (module.json)
+
+  vos login                         sign in with a code from the browser
+                                    (Security → Command line), read from stdin
+  vos logout                        sign out and delete the saved session
+
+  vos members list [--status active|left|all] [--json]
+  vos members add --given-name <name> --family-name <name> --joined-on YYYY-MM-DD
+  vos members leave <id> --on YYYY-MM-DD
+
+  vos roles list [--json]           roles with their rights
+  vos roles rights                  the catalog of rights
+  vos roles assign <role> <principal>
+  vos roles unassign <role> <principal>
+
+Every command except version and module takes --url (or VOS_URL), default
+http://127.0.0.1:8300. http:// works only for loopback addresses. The session
+is saved in the user's config directory (vereinos/session.json) and lasts at
+most 12 hours. Changes to roles need a confirmation from the last 10 minutes;
+vos asks for a code of the authenticator app when the core wants one.
+
+Exit codes: 0 success, 1 error from the core or the network, 2 wrong usage.
 `
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, os.Getenv))
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
+// cli holds what a command needs from its surroundings.
+type cli struct {
+	ctx    context.Context
+	in     *bufio.Reader
+	stdout io.Writer
+	stderr io.Writer
+	getenv func(string) string
+}
+
+func run(args []string, stdin io.Reader, stdout, stderr io.Writer, env func(string) string) int {
+	c := &cli{ctx: context.Background(), in: bufio.NewReader(stdin), stdout: stdout, stderr: stderr, getenv: env}
+	var err error
 	switch {
 	case len(args) == 1 && args[0] == "version":
 		fmt.Fprintln(stdout, version.Version)
 		return 0
 	case len(args) >= 3 && args[0] == "module" && args[1] == "validate":
-		failed := 0
-		for _, path := range args[2:] {
-			if _, err := manifest.Load(path); err != nil {
-				fmt.Fprintf(stderr, "✗ %s\n%v\n", path, err)
-				failed++
-				continue
-			}
-			fmt.Fprintf(stdout, "✓ %s\n", path)
-		}
-		if failed > 0 {
-			return 1
-		}
-		return 0
+		return validateModules(args[2:], stdout, stderr)
+	case len(args) >= 1 && args[0] == "login":
+		err = c.login(args[1:])
+	case len(args) >= 1 && args[0] == "logout":
+		err = c.logout(args[1:])
+	case len(args) >= 2 && args[0] == "members":
+		err = c.members(args[1], args[2:])
+	case len(args) >= 2 && args[0] == "roles":
+		err = c.roles(args[1], args[2:])
 	default:
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
+	var ue *usageError
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, flag.ErrHelp):
+		fmt.Fprint(stderr, usage)
+		return 0
+	case errors.As(err, &ue):
+		fmt.Fprintf(stderr, "vos: %s\nRun vos without arguments for help.\n", ue.msg)
+		return 2
+	default:
+		fmt.Fprintf(stderr, "vos: %s\n", describe(err))
+		return 1
+	}
+}
+
+func validateModules(paths []string, stdout, stderr io.Writer) int {
+	failed := 0
+	for _, path := range paths {
+		if _, err := manifest.Load(path); err != nil {
+			fmt.Fprintf(stderr, "✗ %s\n%v\n", path, err)
+			failed++
+			continue
+		}
+		fmt.Fprintf(stdout, "✓ %s\n", path)
+	}
+	if failed > 0 {
+		return 1
+	}
+	return 0
+}
+
+// flags returns a flag set for a command with the common --url flag.
+func flags(name string) (*flag.FlagSet, *string) {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	return fs, fs.String("url", "", "address of the core")
+}
+
+// parse parses args and allows flags after positional arguments, as in
+// `vos members leave <id> --on 2026-12-31`. It returns the positional
+// arguments.
+func parse(fs *flag.FlagSet, args []string, want int) ([]string, error) {
+	var pos []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return nil, err
+			}
+			return nil, usagef("%s: %v", fs.Name(), err)
+		}
+		args = fs.Args()
+		if len(args) == 0 {
+			break
+		}
+		pos = append(pos, args[0])
+		args = args[1:]
+	}
+	if len(pos) != want {
+		return nil, usagef("%s: want %d argument(s), got %d", fs.Name(), want, len(pos))
+	}
+	return pos, nil
+}
+
+// address returns the core's address from --url or VOS_URL, and whether
+// one of them was given.
+func (c *cli) address(flagURL string) (string, bool, error) {
+	raw, explicit := flagURL, true
+	if raw == "" {
+		raw = c.getenv("VOS_URL")
+	}
+	if raw == "" {
+		raw, explicit = defaultURL, false
+	}
+	base, err := baseURL(raw)
+	return base, explicit, err
+}
+
+// readLine reads one line from stdin without the line break.
+func (c *cli) readLine() (string, error) {
+	line, err := c.in.ReadString('\n')
+	if err != nil && !(errors.Is(err, io.EOF) && line != "") {
+		if errors.Is(err, io.EOF) {
+			return "", errors.New("no input on stdin")
+		}
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
+}
+
+// withReauth runs call. If the core wants a fresh confirmation, it asks
+// for a code of the authenticator app, confirms the session with it and
+// runs call exactly once more. Accounts without an app have to sign in
+// again with a new code from the browser, which carries a fresh
+// confirmation.
+func (c *cli) withReauth(cl *client, call func() error) error {
+	err := call()
+	if !isAPIError(err, 403, "reauth_required") {
+		return err
+	}
+	var st struct {
+		Authenticated bool `json:"authenticated"`
+		Account       *struct {
+			Factors *struct {
+				TOTP bool `json:"totp"`
+			} `json:"factors"`
+		} `json:"account"`
+	}
+	if err := cl.do(c.ctx, "GET", "/api/v1/auth/status", nil, &st); err != nil {
+		return err
+	}
+	if !st.Authenticated {
+		return &apiError{status: 401, code: "unauthenticated"}
+	}
+	if st.Account == nil || st.Account.Factors == nil || !st.Account.Factors.TOTP {
+		return errors.New("this change needs a confirmation from the last 10 minutes, and your account has no authenticator app. " +
+			"Create a new sign-in code in the browser (Security → Command line) and run vos login again: a new code carries the confirmation from the browser")
+	}
+	fmt.Fprint(c.stderr, "This change needs a fresh confirmation.\nCode from the authenticator app: ")
+	code, err := c.readLine()
+	fmt.Fprintln(c.stderr)
+	if err != nil {
+		return err
+	}
+	if code == "" {
+		return errors.New("no code entered; nothing was changed")
+	}
+	if err := cl.do(c.ctx, "POST", "/api/v1/auth/reauth/totp", map[string]string{"code": code}, nil); err != nil {
+		return err
+	}
+	return call()
 }

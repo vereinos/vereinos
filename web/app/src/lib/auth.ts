@@ -230,6 +230,24 @@ export async function removeTOTP(): Promise<void> {
   await call('DELETE', '/totp');
 }
 
+export interface CLICode {
+  code: string;
+  /** RFC 3339 */
+  expiresAt: string;
+}
+
+/**
+ * POST /cli/code: a one-time code for `vos login`. Needs a fresh
+ * confirmation; the core keeps only its hash, so it can be shown once.
+ */
+export async function createCLICode(): Promise<CLICode> {
+  const body = await call<Record<string, unknown>>('POST', '/cli/code');
+  if (typeof body.code !== 'string' || typeof body.expires_at !== 'string') {
+    throw new ApiError(201, 'invalid_response');
+  }
+  return { code: body.code, expiresAt: body.expires_at };
+}
+
 /** Confirms the session with one of the account's passkeys. */
 export async function confirmWithPasskey(signal?: AbortSignal): Promise<void> {
   const begin = await call<Begin<PublicKeyCredentialRequestOptionsJSON>>('POST', '/reauth/begin');

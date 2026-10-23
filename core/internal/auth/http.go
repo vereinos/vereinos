@@ -57,6 +57,8 @@ func NewHandler(s *Service) http.Handler {
 	h.mux.HandleFunc("POST "+Prefix+"/recover/finish", h.recoverFinish)
 	h.mux.HandleFunc("POST "+Prefix+"/invite/begin", h.inviteBegin)
 	h.mux.HandleFunc("POST "+Prefix+"/invite/finish", h.inviteFinish)
+	h.mux.HandleFunc("POST "+Prefix+"/cli/code", h.cliCode)
+	h.mux.HandleFunc("POST "+Prefix+"/cli/login", h.cliLogin)
 	// Everything else answers in JSON as well.
 	h.mux.HandleFunc(Prefix+"/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", nil)

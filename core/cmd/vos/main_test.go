@@ -1,0 +1,520 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+const testToken = "tok-0123456789"
+
+// fakeCore answers like the core's API and records every request.
+type fakeCore struct {
+	t      *testing.T
+	srv    *httptest.Server
+	mu     sync.Mutex
+	calls  []string
+	bodies map[string][]map[string]any
+	routes map[string]http.HandlerFunc
+}
+
+func newFakeCore(t *testing.T, routes map[string]http.HandlerFunc) *fakeCore {
+	t.Helper()
+	f := &fakeCore{t: t, routes: routes, bodies: map[string][]map[string]any{}}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := r.Method + " " + r.URL.Path
+		data, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(data))
+		f.mu.Lock()
+		f.calls = append(f.calls, key)
+		if len(data) > 0 {
+			var m map[string]any
+			if err := json.Unmarshal(data, &m); err != nil {
+				t.Errorf("%s: body is no JSON object: %s", key, data)
+			}
+			f.bodies[key] = append(f.bodies[key], m)
+			if ct := r.Header.Get("Content-Type"); ct != "application/json" {
+				t.Errorf("%s: Content-Type %q", key, ct)
+			}
+		}
+		f.mu.Unlock()
+		if r.Header.Get("Origin") != "" {
+			t.Errorf("%s: the CLI sent an Origin header", key)
+		}
+		if key != "POST /api/v1/auth/cli/login" && r.Header.Get("Authorization") != "Bearer "+testToken {
+			writeJSONResponse(w, http.StatusUnauthorized, map[string]string{"error": "unauthenticated"})
+			return
+		}
+		h, ok := routes[key]
+		if !ok {
+			t.Errorf("unexpected request %s", key)
+			writeJSONResponse(w, http.StatusNotFound, map[string]string{"error": "not_found"})
+			return
+		}
+		h(w, r)
+	}))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func (f *fakeCore) callList() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.calls...)
+}
+
+func writeJSONResponse(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func reply(status int, v any) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		if v == nil {
+			w.WriteHeader(status)
+			return
+		}
+		writeJSONResponse(w, status, v)
+	}
+}
+
+// configDir points os.UserConfigDir at a temporary directory and returns
+// the path of the session file.
+func configDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("AppData", dir)
+	t.Setenv("HOME", dir)
+	path, err := sessionPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(path, dir) {
+		t.Skipf("config directory %s ignores the test environment", path)
+	}
+	return path
+}
+
+type result struct {
+	code           int
+	stdout, stderr string
+}
+
+func runCLI(t *testing.T, env map[string]string, stdin string, args ...string) result {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	code := run(args, strings.NewReader(stdin), &out, &errOut, func(k string) string { return env[k] })
+	return result{code, out.String(), errOut.String()}
+}
+
+// signIn writes a session for the fake core.
+func signIn(t *testing.T, f *fakeCore) map[string]string {
+	t.Helper()
+	if err := saveSession(savedSession{URL: f.srv.URL, Token: testToken, ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	return map[string]string{"VOS_URL": f.srv.URL}
+}
+
+func TestLoginLogout(t *testing.T) {
+	path := configDir(t)
+	expires := time.Now().Add(12 * time.Hour).UTC().Truncate(time.Second)
+	f := newFakeCore(t, map[string]http.HandlerFunc{
+		"POST /api/v1/auth/cli/login": func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "" {
+				t.Error("login sent an Authorization header")
+			}
+			var in map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			if in["code"] != "the-code" {
+				writeJSONResponse(w, http.StatusUnauthorized, map[string]string{"error": "invalid_token"})
+				return
+			}
+			writeJSONResponse(w, http.StatusOK, map[string]any{"token": testToken, "expires_at": expires.Format(time.RFC3339),
+				"account": map[string]string{"id": "acc-1", "display_name": "Erika"}})
+		},
+		"POST /api/v1/auth/logout": reply(http.StatusOK, map[string]any{}),
+	})
+	env := map[string]string{"VOS_URL": f.srv.URL}
+
+	r := runCLI(t, env, "wrong\n", "login")
+	if r.code != 1 || !strings.Contains(r.stderr, "sign-in code is wrong") {
+		t.Fatalf("login with a wrong code = %+v", r)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("failed login left a session file")
+	}
+
+	r = runCLI(t, env, "  the-code \n", "login")
+	if r.code != 0 || !strings.Contains(r.stdout, "Signed in") || !strings.Contains(r.stdout, "Erika") {
+		t.Fatalf("login = %+v", r)
+	}
+	if strings.Contains(r.stdout+r.stderr, testToken) || strings.Contains(r.stdout+r.stderr, "the-code") {
+		t.Fatalf("login printed a secret: %+v", r)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved map[string]any
+	if err := json.Unmarshal(data, &saved); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"url": f.srv.URL, "token": testToken, "expires_at": expires.Format(time.RFC3339)}
+	if !reflect.DeepEqual(saved, want) {
+		t.Fatalf("session file = %v, want %v", saved, want)
+	}
+	if runtime.GOOS != "windows" {
+		if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
+			t.Fatalf("session file mode %v, want 0600", fi.Mode().Perm())
+		}
+		if fi, _ := os.Stat(filepath.Dir(path)); fi.Mode().Perm() != 0o700 {
+			t.Fatalf("session directory mode %v, want 0700", fi.Mode().Perm())
+		}
+	}
+
+	r = runCLI(t, env, "", "logout")
+	if r.code != 0 {
+		t.Fatalf("logout = %+v", r)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("logout left the session file")
+	}
+	if got := f.callList(); got[len(got)-1] != "POST /api/v1/auth/logout" {
+		t.Fatalf("calls = %v", got)
+	}
+
+	// Without a reachable core the file goes as well.
+	signIn(t, f)
+	f.srv.Close()
+	r = runCLI(t, env, "", "logout")
+	if r.code != 0 || !strings.Contains(r.stderr, "cannot reach") {
+		t.Fatalf("logout without core = %+v", r)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("logout without core left the session file")
+	}
+}
+
+func TestLoginReadsStdinOnly(t *testing.T) {
+	configDir(t)
+	r := runCLI(t, nil, "", "login", "the-code")
+	if r.code != 2 {
+		t.Fatalf("login with the code as argument = %+v", r)
+	}
+	r = runCLI(t, map[string]string{"VOS_URL": "http://127.0.0.1:1"}, "", "login")
+	if r.code != 1 || !strings.Contains(r.stderr, "no input") {
+		t.Fatalf("login without input = %+v", r)
+	}
+}
+
+func TestMembersListPages(t *testing.T) {
+	configDir(t)
+	all := make([]map[string]any, 501)
+	for i := range all {
+		all[i] = map[string]any{"id": fmt.Sprintf("m%03d", i), "given_name": "Erika", "family_name": fmt.Sprintf("Muster%03d", i),
+			"joined_on": "2020-01-01", "left_on": nil, "status": "active"}
+	}
+	all[500]["left_on"] = "2026-12-31"
+	var queries []string
+	f := newFakeCore(t, map[string]http.HandlerFunc{
+		"GET /api/v1/members": func(w http.ResponseWriter, r *http.Request) {
+			q := r.URL.Query()
+			queries = append(queries, q.Encode())
+			var off int
+			fmt.Sscan(q.Get("offset"), &off)
+			end := min(off+500, len(all))
+			writeJSONResponse(w, http.StatusOK, map[string]any{"members": all[off:end], "limit": 500, "offset": off})
+		},
+	})
+	env := signIn(t, f)
+	r := runCLI(t, env, "", "members", "list", "--status", "all")
+	if r.code != 0 {
+		t.Fatalf("members list = %+v", r)
+	}
+	want := []string{"limit=500&offset=0&status=all", "limit=500&offset=500&status=all"}
+	if !reflect.DeepEqual(queries, want) {
+		t.Fatalf("queries = %v, want %v", queries, want)
+	}
+	lines := strings.Split(strings.TrimSpace(r.stdout), "\n")
+	if len(lines) != 502 || !strings.HasPrefix(lines[0], "ID") || !strings.Contains(lines[501], "Muster500") || !strings.Contains(lines[501], "2026-12-31") {
+		t.Fatalf("table has %d lines: %q … %q", len(lines), lines[0], lines[len(lines)-1])
+	}
+
+	queries = nil
+	r = runCLI(t, env, "", "members", "list", "--json")
+	var got []map[string]any
+	if err := json.Unmarshal([]byte(r.stdout), &got); err != nil || len(got) != 501 {
+		t.Fatalf("--json: %d members, %v", len(got), err)
+	}
+	if !strings.HasSuffix(queries[0], "status=active") {
+		t.Fatalf("default status: %v", queries)
+	}
+	if r := runCLI(t, env, "", "members", "list", "--status", "gone"); r.code != 2 {
+		t.Fatalf("invalid status = %+v", r)
+	}
+}
+
+func TestMembersAddLeave(t *testing.T) {
+	configDir(t)
+	f := newFakeCore(t, map[string]http.HandlerFunc{
+		"POST /api/v1/members":           reply(http.StatusCreated, map[string]any{"id": "new-id", "status": "active"}),
+		"POST /api/v1/members/m 1/leave": reply(http.StatusOK, map[string]any{"id": "m 1", "status": "active"}),
+	})
+	env := signIn(t, f)
+	r := runCLI(t, env, "", "members", "add", "--given-name", "Erika", "--family-name", "Mustermann", "--joined-on", "2026-10-01")
+	if r.code != 0 || r.stdout != "new-id\n" {
+		t.Fatalf("members add = %+v", r)
+	}
+	r = runCLI(t, env, "", "members", "leave", "m 1", "--on", "2026-12-31")
+	if r.code != 0 {
+		t.Fatalf("members leave = %+v", r)
+	}
+	if got, want := f.bodies["POST /api/v1/members"], []map[string]any{{"given_name": "Erika", "family_name": "Mustermann", "joined_on": "2026-10-01"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("add body = %v, want %v", got, want)
+	}
+	if got, want := f.bodies["POST /api/v1/members/m 1/leave"], []map[string]any{{"left_on": "2026-12-31"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("leave body = %v, want %v", got, want)
+	}
+
+	for _, args := range [][]string{
+		{"members", "add", "--given-name", "Erika", "--family-name", "M"},
+		{"members", "add", "--given-name", "Erika", "--family-name", "M", "--joined-on", "1.10.2026"},
+		{"members", "leave", "m1"},
+		{"members", "leave", "--on", "2026-12-31"},
+		{"members", "leave", "a", "b", "--on", "2026-12-31"},
+		{"members", "show", "m1"},
+	} {
+		if r := runCLI(t, env, "", args...); r.code != 2 {
+			t.Errorf("%v = %+v, want exit 2", args, r)
+		}
+	}
+	if n := len(f.callList()); n != 2 {
+		t.Fatalf("wrong invocations reached the core: %v", f.callList())
+	}
+}
+
+func TestRoles(t *testing.T) {
+	configDir(t)
+	f := newFakeCore(t, map[string]http.HandlerFunc{
+		"GET /api/v1/roles": reply(http.StatusOK, map[string]any{"roles": []map[string]any{
+			{"id": "admin", "name": "Administration", "builtin": true, "rights": []string{}},
+			{"id": "kasse", "name": "Kasse", "builtin": false, "rights": []string{"core.members.read", "core.roles.read"}},
+		}}),
+		"GET /api/v1/roles/rights": reply(http.StatusOK, map[string]any{"rights": []string{"core.members.read", "core.roles.read"}}),
+	})
+	env := signIn(t, f)
+	r := runCLI(t, env, "", "roles", "list")
+	if r.code != 0 || !strings.Contains(r.stdout, "all (built-in)") || !strings.Contains(r.stdout, "core.members.read, core.roles.read") {
+		t.Fatalf("roles list = %+v", r)
+	}
+	r = runCLI(t, env, "", "roles", "list", "--json")
+	var roles []map[string]any
+	if err := json.Unmarshal([]byte(r.stdout), &roles); err != nil || len(roles) != 2 {
+		t.Fatalf("roles list --json = %+v", r)
+	}
+	r = runCLI(t, env, "", "roles", "rights")
+	if r.code != 0 || r.stdout != "core.members.read\ncore.roles.read\n" {
+		t.Fatalf("roles rights = %+v", r)
+	}
+}
+
+func TestRolesAssignReauth(t *testing.T) {
+	status := func(totp bool) http.HandlerFunc {
+		return reply(http.StatusOK, map[string]any{"authenticated": true, "account": map[string]any{"id": "acc-1", "factors": map[string]any{"passkeys": 1, "totp": totp}}})
+	}
+	const assign = "PUT /api/v1/roles/kasse/principals/acc-2"
+	cases := []struct {
+		name      string
+		totp      bool
+		reauth    http.HandlerFunc
+		args      []string
+		code      int
+		calls     []string
+		msg       string
+		reauthReq map[string]any
+	}{
+		{
+			name: "totp", totp: true, reauth: reply(http.StatusOK, map[string]any{}), args: []string{"roles", "assign", "kasse", "acc-2"},
+			code: 0, calls: []string{assign, "GET /api/v1/auth/status", "POST /api/v1/auth/reauth/totp", assign}, msg: "assigned",
+		},
+		{
+			name: "wrong code", totp: true, reauth: reply(http.StatusUnauthorized, map[string]string{"error": "totp_invalid"}), args: []string{"roles", "assign", "kasse", "acc-2"},
+			code: 1, calls: []string{assign, "GET /api/v1/auth/status", "POST /api/v1/auth/reauth/totp"}, msg: "the code is wrong",
+		},
+		{
+			name: "passkey only", totp: false, args: []string{"roles", "assign", "kasse", "acc-2"},
+			code: 1, calls: []string{assign, "GET /api/v1/auth/status"}, msg: "vos login",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			configDir(t)
+			fresh := false
+			routes := map[string]http.HandlerFunc{
+				assign: func(w http.ResponseWriter, _ *http.Request) {
+					if !fresh {
+						writeJSONResponse(w, http.StatusForbidden, map[string]string{"error": "reauth_required"})
+						return
+					}
+					w.WriteHeader(http.StatusNoContent)
+				},
+				"GET /api/v1/auth/status": status(tc.totp),
+			}
+			if tc.reauth != nil {
+				routes["POST /api/v1/auth/reauth/totp"] = func(w http.ResponseWriter, r *http.Request) {
+					tc.reauth(w, r)
+					fresh = tc.code == 0
+				}
+			}
+			f := newFakeCore(t, routes)
+			env := signIn(t, f)
+			r := runCLI(t, env, "123456\n", tc.args...)
+			if r.code != tc.code || !strings.Contains(r.stdout+r.stderr, tc.msg) {
+				t.Fatalf("result = %+v", r)
+			}
+			if got := f.callList(); !reflect.DeepEqual(got, tc.calls) {
+				t.Fatalf("calls = %v, want %v", got, tc.calls)
+			}
+			if tc.reauth != nil {
+				if got := f.bodies["POST /api/v1/auth/reauth/totp"]; !reflect.DeepEqual(got, []map[string]any{{"code": "123456"}}) {
+					t.Fatalf("reauth body = %v", got)
+				}
+			}
+			if strings.Contains(r.stdout+r.stderr, "123456") || strings.Contains(r.stdout+r.stderr, testToken) {
+				t.Fatalf("printed a secret: %+v", r)
+			}
+		})
+	}
+}
+
+func TestUnassignAndErrors(t *testing.T) {
+	configDir(t)
+	f := newFakeCore(t, map[string]http.HandlerFunc{
+		"DELETE /api/v1/roles/admin/principals/acc-1": reply(http.StatusConflict, map[string]string{"error": "last_admin"}),
+		"DELETE /api/v1/roles/kasse/principals/acc-1": reply(http.StatusNoContent, nil),
+		"POST /api/v1/members": func(w http.ResponseWriter, _ *http.Request) {
+			writeJSONResponse(w, http.StatusBadRequest, map[string]any{"error": "invalid", "fields": map[string]string{"joined_on": "in_future", "family_name": "too_long"}})
+		},
+		"GET /api/v1/roles/rights": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Retry-After", "42")
+			writeJSONResponse(w, http.StatusTooManyRequests, map[string]string{"error": "too_many_requests"})
+		},
+		"GET /api/v1/roles": reply(http.StatusForbidden, map[string]string{"error": "forbidden"}),
+	})
+	env := signIn(t, f)
+	for _, tc := range []struct {
+		args []string
+		code int
+		msg  string
+	}{
+		{[]string{"roles", "unassign", "kasse", "acc-1"}, 0, "Role kasse withdrawn from acc-1."},
+		{[]string{"roles", "unassign", "admin", "acc-1"}, 1, "no account with the admin role"},
+		{[]string{"members", "add", "--given-name", "E", "--family-name", "M", "--joined-on", "2099-01-01"}, 1, "invalid input (family_name: too_long, joined_on: in_future)"},
+		{[]string{"roles", "rights"}, 1, "try again in 42 seconds"},
+		{[]string{"roles", "list"}, 1, "not allowed"},
+		{[]string{"roles", "assign", "kasse"}, 2, "want 2 argument(s)"},
+		{[]string{"roles", "create", "x"}, 2, "unknown command"},
+		{[]string{"nothing"}, 2, "vos – VereinOS administration"},
+	} {
+		r := runCLI(t, env, "", tc.args...)
+		if r.code != tc.code || !strings.Contains(r.stdout+r.stderr, tc.msg) {
+			t.Errorf("%v = %+v, want exit %d with %q", tc.args, r, tc.code, tc.msg)
+		}
+	}
+
+	// 401 from the core, e.g. after the session ended there.
+	if err := saveSession(savedSession{URL: f.srv.URL, Token: "other", ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if r := runCLI(t, env, "", "roles", "list"); r.code != 1 || !strings.Contains(r.stderr, "not signed in, run vos login") {
+		t.Fatalf("401 = %+v", r)
+	}
+}
+
+func TestSessionChecks(t *testing.T) {
+	path := configDir(t)
+	f := newFakeCore(t, map[string]http.HandlerFunc{})
+	env := map[string]string{"VOS_URL": f.srv.URL}
+	if r := runCLI(t, env, "", "roles", "list"); r.code != 1 || !strings.Contains(r.stderr, "not signed in, run vos login") {
+		t.Fatalf("without session = %+v", r)
+	}
+	if err := saveSession(savedSession{URL: f.srv.URL, Token: testToken, ExpiresAt: time.Now().Add(-time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	if r := runCLI(t, env, "", "roles", "list"); r.code != 1 || !strings.Contains(r.stderr, "expired") {
+		t.Fatalf("expired session = %+v", r)
+	}
+	signIn(t, f)
+	// The token only goes to the address it belongs to.
+	if r := runCLI(t, nil, "", "roles", "list", "--url", "https://verein.example"); r.code != 1 || !strings.Contains(r.stderr, "signed in to "+f.srv.URL) {
+		t.Fatalf("other address = %+v", r)
+	}
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := runCLI(t, env, "", "roles", "list"); r.code != 1 || !strings.Contains(r.stderr, "damaged") {
+		t.Fatalf("damaged session = %+v", r)
+	}
+	if len(f.callList()) != 0 {
+		t.Fatalf("requests reached the core: %v", f.callList())
+	}
+}
+
+func TestURL(t *testing.T) {
+	configDir(t)
+	for _, tc := range []struct {
+		raw  string
+		want string
+		ok   bool
+	}{
+		{"http://127.0.0.1:8300", "http://127.0.0.1:8300", true},
+		{"http://localhost:8300/", "http://localhost:8300", true},
+		{"http://[::1]:8300", "http://[::1]:8300", true},
+		{"https://verein.example", "https://verein.example", true},
+		{"https://verein.example:8443/", "https://verein.example:8443", true},
+		{"http://verein.example", "", false},
+		{"http://192.168.1.10:8300", "", false},
+		{"ftp://verein.example", "", false},
+		{"verein.example", "", false},
+		{"https://verein.example/vos", "", false},
+		{"https://user@verein.example", "", false},
+	} {
+		got, err := baseURL(tc.raw)
+		if tc.ok != (err == nil) || got != tc.want {
+			t.Errorf("baseURL(%q) = %q, %v", tc.raw, got, err)
+		}
+	}
+	for _, args := range [][]string{
+		{"login", "--url", "http://verein.example"},
+		{"members", "list", "--url", "http://verein.example"},
+		{"roles", "list"},
+	} {
+		r := runCLI(t, map[string]string{"VOS_URL": "http://verein.example"}, "code\n", args...)
+		if r.code != 2 || !strings.Contains(r.stderr, "unencrypted") {
+			t.Errorf("%v = %+v, want exit 2", args, r)
+		}
+	}
+}
+
+func TestVersionAndModules(t *testing.T) {
+	if r := runCLI(t, nil, "", "version"); r.code != 0 || r.stdout == "" {
+		t.Fatalf("version = %+v", r)
+	}
+	if r := runCLI(t, nil, ""); r.code != 2 || !strings.Contains(r.stderr, "vos login") {
+		t.Fatalf("usage = %+v", r)
+	}
+}

@@ -190,6 +190,19 @@
         "codeLabel": "Code from the authenticator app",
         "confirmCode": "Confirm with code",
         "codeRequired": "Please enter the code from the app."
+      },
+      "cli": {
+        "title": "Command line",
+        "intro": "With the vos program you can manage members and roles in a terminal as well. To sign in, create a code here and enter it at vos login.",
+        "create": "Create sign-in code",
+        "dialogTitle": "Sign-in code for the command line",
+        "once": "Paste it into vos login; it is valid for 5 minutes and once. The code is shown only now.",
+        "codeLabel": "Sign-in code",
+        "copy": "Copy",
+        "copied": "Code copied.",
+        "copyFailed": "Copying did not work. Please select the code and copy it yourself.",
+        "expires": "Valid until {{date}}.",
+        "done": "Done"
       }
     },
     "recover": {
