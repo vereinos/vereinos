@@ -58,39 +58,9 @@ func runRecover(ctx context.Context, args []string, env recoverEnv) int {
 		return exitConfig
 	}
 
-	cfg, err := config.Load(env.environ)
-	if err != nil {
-		printConfigErrors(env.stderr, err)
-		return exitConfig
-	}
-
-	// The database must exist: store.Open would create an empty one, e.g.
-	// under a mistyped data_dir.
-	dbPath := filepath.Join(cfg.DataDir, "core.db")
-	info, err := os.Stat(dbPath)
-	if errors.Is(err, fs.ErrNotExist) {
-		errf("there is no database at %s. Check data_dir (VOS_DATA_DIR, config file) – it must be the same as for the running vos-core.", dbPath)
-		return exitRuntime
-	}
-	if err != nil {
-		errf("%v", err)
-		return exitRuntime
-	}
-	// As another user (root, say), SQLite would create -wal and -shm files
-	// the service user cannot open any more.
-	if uid, ok := fileOwner(info); ok && uid != env.euid() {
-		name := "#" + strconv.Itoa(uid)
-		if u, err := user.LookupId(strconv.Itoa(uid)); err == nil {
-			name = u.Username
-		}
-		errf("%s belongs to %s (uid %d), but this runs as uid %d. Run it as the owner of the database:\n  sudo -u %s vos-core recover", dbPath, name, uid, env.euid(), name)
-		return exitConfig
-	}
-
-	st, err := store.Open(ctx, dbPath)
-	if err != nil {
-		errf("%v", err)
-		return exitRuntime
+	cfg, st, code := openCoreStore(ctx, env, "recover", errf)
+	if code != 0 {
+		return code
 	}
 	defer st.Close()
 
@@ -167,6 +137,44 @@ func runRecover(ctx context.Context, args []string, env recoverEnv) int {
 	fmt.Fprintln(env.stderr, "Keep the link to yourself – whoever opens it gets into the account.")
 	fmt.Fprintln(env.stdout, link)
 	return 0
+}
+
+// openCoreStore loads the configuration and opens the existing core.db
+// for the server command cmd. It returns an exit code other than 0 after
+// writing the reason to stderr: the database does not exist (store.Open
+// would create an empty one, e.g. under a mistyped data_dir) or belongs
+// to another user (SQLite would create -wal and -shm files the service
+// user cannot open any more).
+func openCoreStore(ctx context.Context, env recoverEnv, cmd string, errf func(string, ...any)) (config.Config, *store.Store, int) {
+	cfg, err := config.Load(env.environ)
+	if err != nil {
+		printConfigErrors(env.stderr, err)
+		return cfg, nil, exitConfig
+	}
+	dbPath := filepath.Join(cfg.DataDir, "core.db")
+	info, err := os.Stat(dbPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		errf("there is no database at %s. Check data_dir (VOS_DATA_DIR, config file) – it must be the same as for the running vos-core.", dbPath)
+		return cfg, nil, exitRuntime
+	}
+	if err != nil {
+		errf("%v", err)
+		return cfg, nil, exitRuntime
+	}
+	if uid, ok := fileOwner(info); ok && uid != env.euid() {
+		name := "#" + strconv.Itoa(uid)
+		if u, err := user.LookupId(strconv.Itoa(uid)); err == nil {
+			name = u.Username
+		}
+		errf("%s belongs to %s (uid %d), but this runs as uid %d. Run it as the owner of the database:\n  sudo -u %s vos-core %s", dbPath, name, uid, env.euid(), name, cmd)
+		return cfg, nil, exitConfig
+	}
+	st, err := store.Open(ctx, dbPath)
+	if err != nil {
+		errf("%v", err)
+		return cfg, nil, exitRuntime
+	}
+	return cfg, st, 0
 }
 
 // lockedHint explains why a locked account gets no recovery link.

@@ -87,7 +87,7 @@ func TestErasedMemberOfLastAdmin(t *testing.T) {
 
 	// Without a second admin the daily jobs keep it.
 	skippedBefore := countActions("account.lock_skipped")
-	for _, job := range purgeJobs(c.members, c.auth, c.audit) {
+	for _, job := range purgeJobs(c.members, c.auth, c.audit, c.oidc) {
 		if err := job.run(ctx); err != nil {
 			t.Fatalf("%s: %v", job.name, err)
 		}

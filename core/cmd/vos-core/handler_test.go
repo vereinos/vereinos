@@ -22,6 +22,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
@@ -247,7 +248,11 @@ func TestPurgeJobs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	jobs := purgeJobs(svc, a, log)
+	o, err := oidc.New(ctx, st, log, oidc.Options{Issuer: config.Defaults().PublicURL, Key: testKey, Sessions: a, Accounts: oidcAccounts{a}, Rights: rolesSvc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := purgeJobs(svc, a, log, o)
 	var names []string
 	for _, j := range jobs {
 		names = append(names, j.name)
@@ -255,7 +260,7 @@ func TestPurgeJobs(t *testing.T) {
 			t.Fatalf("%s: %v", j.name, err)
 		}
 	}
-	if want := "accounts of members who left|members|sessions, recovery tokens, invitations and accounts of erased members|audit log"; strings.Join(names, "|") != want {
+	if want := "accounts of members who left|members|sessions, recovery tokens, invitations and accounts of erased members|oidc codes and tokens|audit log"; strings.Join(names, "|") != want {
 		t.Fatalf("jobs = %v, want %s", names, want)
 	}
 	for table, want := range map[string]int{"members": 1, "sessions": 0, "recovery_tokens": 0, "invitations": 0, "accounts": 0} {

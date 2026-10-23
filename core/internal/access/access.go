@@ -8,6 +8,7 @@ package access
 import (
 	"errors"
 	"net/http"
+	"time"
 )
 
 // Right names a permission, spelled like the "permissions" in module manifests.
@@ -43,6 +44,9 @@ type Principal struct {
 	// Fresh means the session was confirmed within the confirmation window.
 	// The zero value counts as not fresh, so when in doubt a change is refused.
 	Fresh bool
+	// SignedInAt is when the session began, zero if unknown. The OIDC
+	// provider reports it to modules as auth_time.
+	SignedInAt time.Time
 }
 
 var (

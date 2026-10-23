@@ -1,0 +1,266 @@
+package oidc
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"codeberg.org/oerm/vereinos/core/internal/store"
+)
+
+// Audit actions of the provider.
+const (
+	ActionClientSet    = "oidc.client_set"
+	ActionClientRemove = "oidc.client_remove"
+	ActionLogin        = "oidc.login"
+)
+
+// TargetClient is the audit target type of a client; its ID is the module ID.
+const TargetClient = "oidc_client"
+
+const (
+	maxRedirectURIs   = 10
+	maxRedirectURILen = 2048
+)
+
+var (
+	// ErrUnknownClient means there is no client with that ID.
+	ErrUnknownClient = errors.New("oidc: unknown client")
+	// ErrInvalidRedirectURI wraps every problem with a redirect URI.
+	ErrInvalidRedirectURI = errors.New("oidc: invalid redirect URI")
+)
+
+// Client is a registered module.
+type Client struct {
+	ID           string
+	Manifest     *manifest.Manifest
+	RedirectURIs []string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	secretHash   []byte
+}
+
+// CheckRedirectURI accepts an absolute https URI without fragment or user
+// info; plain http only for localhost, 127.0.0.1 and ::1 (RFC 8252 §7.3).
+func CheckRedirectURI(raw string) error {
+	fail := func(problem string) error { return fmt.Errorf("%w %q: %s", ErrInvalidRedirectURI, raw, problem) }
+	if raw == "" || len(raw) > maxRedirectURILen {
+		return fail(fmt.Sprintf("must have 1–%d characters", maxRedirectURILen))
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" || u.Host == "" {
+		return fail("is not an absolute URL")
+	}
+	if strings.Contains(raw, "#") {
+		return fail("must not have a fragment")
+	}
+	if u.User != nil {
+		return fail("must not contain user info")
+	}
+	switch u.Scheme {
+	case "https":
+	case "http":
+		if !loopback(u.Hostname()) {
+			return fail("must use https:// (plain http only for localhost, 127.0.0.1 and ::1)")
+		}
+	default:
+		return fail("must use https://")
+	}
+	return nil
+}
+
+func loopback(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && (ip.Equal(net.IPv4(127, 0, 0, 1)) || ip.Equal(net.IPv6loopback))
+}
+
+// SetClient registers the module of m as client with the given redirect
+// URIs, or replaces the registration. It returns a new client secret (32
+// random bytes, base64url) that is stored only as SHA-256; every call
+// makes the previous secret invalid. Codes and tokens already issued stay
+// valid until they expire.
+func SetClient(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, m *manifest.Manifest, redirectURIs []string, now time.Time) (string, error) {
+	if m == nil {
+		return "", errors.New("oidc: manifest is nil")
+	}
+	if err := m.Validate(); err != nil {
+		return "", fmt.Errorf("oidc: manifest: %w", err)
+	}
+	if len(redirectURIs) == 0 || len(redirectURIs) > maxRedirectURIs {
+		return "", fmt.Errorf("%w: give 1–%d redirect URIs", ErrInvalidRedirectURI, maxRedirectURIs)
+	}
+	var errs []error
+	for _, u := range redirectURIs {
+		errs = append(errs, CheckRedirectURI(u))
+	}
+	if err := errors.Join(errs...); err != nil {
+		return "", err
+	}
+	uris := slices.Compact(slices.Sorted(slices.Values(redirectURIs)))
+	manifestJSON, err := json.Marshal(m)
+	if err != nil {
+		return "", fmt.Errorf("oidc: encode manifest: %w", err)
+	}
+	urisJSON, err := json.Marshal(uris)
+	if err != nil {
+		return "", fmt.Errorf("oidc: encode redirect URIs: %w", err)
+	}
+	secret := newSecret()
+	hash := sha256.Sum256([]byte(secret))
+	ts := formatTime(now)
+	err = st.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO oidc_clients (id, manifest, redirect_uris, secret_sha256, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT (id) DO UPDATE SET manifest = excluded.manifest, redirect_uris = excluded.redirect_uris,
+				secret_sha256 = excluded.secret_sha256, updated_at = excluded.updated_at`,
+			m.ID, string(manifestJSON), string(urisJSON), hash[:], ts, ts); err != nil {
+			return err
+		}
+		_, err := log.AppendTx(ctx, tx, audit.Entry{
+			Actor:   by,
+			Action:  ActionClientSet,
+			Target:  audit.Target{Type: TargetClient, ID: m.ID},
+			Details: map[string]string{"redirect_uris": strconv.Itoa(len(uris)), "rights": strconv.Itoa(len(m.Provides.Rights))},
+		})
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("oidc: set client: %w", err)
+	}
+	return secret, nil
+}
+
+// RemoveClient deletes a client with its codes and tokens (cascade).
+func RemoveClient(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, id string) error {
+	err := st.Tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `DELETE FROM oidc_clients WHERE id = ?`, id)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return ErrUnknownClient
+		}
+		_, err = log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionClientRemove, Target: audit.Target{Type: TargetClient, ID: id}})
+		return err
+	})
+	if errors.Is(err, ErrUnknownClient) {
+		return ErrUnknownClient
+	}
+	if err != nil {
+		return fmt.Errorf("oidc: remove client: %w", err)
+	}
+	return nil
+}
+
+const selectClient = `SELECT id, manifest, redirect_uris, secret_sha256, created_at, updated_at FROM oidc_clients`
+
+// ListClients returns all clients, ordered by ID.
+func ListClients(ctx context.Context, st *store.Store) ([]Client, error) {
+	rows, err := st.DB().QueryContext(ctx, selectClient+` ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("oidc: list clients: %w", err)
+	}
+	defer rows.Close()
+	var out []Client
+	for rows.Next() {
+		c, err := scanClient(rows)
+		if err != nil {
+			return nil, fmt.Errorf("oidc: list clients: %w", err)
+		}
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("oidc: list clients: %w", err)
+	}
+	return out, nil
+}
+
+// ClientManifests returns the manifests of all clients, for the rights
+// catalog. A client whose stored manifest no longer validates is left out
+// with a warning, so one broken registration does not stop the core.
+func ClientManifests(ctx context.Context, st *store.Store, logger *slog.Logger) ([]*manifest.Manifest, error) {
+	rows, err := st.DB().QueryContext(ctx, `SELECT id, manifest FROM oidc_clients ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("oidc: client manifests: %w", err)
+	}
+	defer rows.Close()
+	var out []*manifest.Manifest
+	for rows.Next() {
+		var id, raw string
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, fmt.Errorf("oidc: client manifests: %w", err)
+		}
+		m, err := manifest.Parse([]byte(raw))
+		if err != nil || m.ID != id {
+			logger.WarnContext(ctx, "oidc: the stored manifest of a client is invalid; its rights are missing. Run `vos-core oidc-client set` again.", "client", id)
+			continue
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("oidc: client manifests: %w", err)
+	}
+	return out, nil
+}
+
+func getClient(ctx context.Context, q interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}, id string) (Client, error) {
+	c, err := scanClient(q.QueryRowContext(ctx, selectClient+` WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Client{}, ErrUnknownClient
+	}
+	if err != nil {
+		return Client{}, fmt.Errorf("oidc: client: %w", err)
+	}
+	return c, nil
+}
+
+func scanClient(sc interface{ Scan(dest ...any) error }) (Client, error) {
+	var c Client
+	var rawManifest, rawURIs, created, updated string
+	if err := sc.Scan(&c.ID, &rawManifest, &rawURIs, &c.secretHash, &created, &updated); err != nil {
+		return Client{}, err
+	}
+	m, err := manifest.Parse([]byte(rawManifest))
+	if err != nil {
+		return Client{}, fmt.Errorf("client %s: %w", c.ID, err)
+	}
+	c.Manifest = m
+	if err := json.Unmarshal([]byte(rawURIs), &c.RedirectURIs); err != nil {
+		return Client{}, fmt.Errorf("client %s: redirect_uris: %w", c.ID, err)
+	}
+	if c.CreatedAt, err = parseTime(created); err != nil {
+		return Client{}, fmt.Errorf("client %s: created_at: %w", c.ID, err)
+	}
+	if c.UpdatedAt, err = parseTime(updated); err != nil {
+		return Client{}, fmt.Errorf("client %s: updated_at: %w", c.ID, err)
+	}
+	return c, nil
+}
+
+// newSecret returns 32 random bytes as base64url; codes, tokens and client
+// secrets all use it.
+func newSecret() string {
+	var b [32]byte
+	_, _ = rand.Read(b[:]) // never fails; crashes the program if the OS has no randomness
+	return b64.EncodeToString(b[:])
+}

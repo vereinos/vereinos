@@ -1,0 +1,170 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/oidc"
+)
+
+// runOIDC runs `vos-core oidc-client args…` as the owner of core.db.
+func (f *recoverFixture) runOIDC(args ...string) (int, string, string) {
+	var out, errOut bytes.Buffer
+	code := runOIDCClient(context.Background(), args, recoverEnv{
+		environ: f.environ,
+		stdout:  &out,
+		stderr:  &errOut,
+		euid:    os.Geteuid,
+		now:     func() time.Time { return f.now },
+	})
+	return code, out.String(), errOut.String()
+}
+
+// manifestFile writes the imkerei manifest and returns its path.
+func (f *recoverFixture) manifestFile() string {
+	f.t.Helper()
+	data, err := json.Marshal(imkereiManifest())
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	path := filepath.Join(f.t.TempDir(), "module.json")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		f.t.Fatal(err)
+	}
+	return path
+}
+
+func (f *recoverFixture) auditActions(action string) []audit.Record {
+	f.t.Helper()
+	log, err := audit.New(f.st, audit.Options{})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	recs, err := log.List(context.Background(), audit.Filter{Action: action})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return recs
+}
+
+func TestOIDCClientSet(t *testing.T) {
+	f := newRecoverFixture(t, accountA)
+	path := f.manifestFile()
+	code, stdout, stderr := f.runOIDC("set", "--manifest", path, "--redirect-uri", wiredRedirect, "--redirect-uri", "http://localhost:3000/cb")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
+	}
+	secret := strings.TrimSuffix(stdout, "\n")
+	if len(secret) != 43 || strings.Count(stdout, "\n") != 1 {
+		t.Fatalf("stdout = %q, want only the secret", stdout)
+	}
+	if strings.Contains(stderr, secret) {
+		t.Fatal("the secret reached stderr")
+	}
+	for _, want := range []string{`"imkerei"`, "client_id:     imkerei", oidc.DiscoveryPath, "Restart vos-core"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, stderr)
+		}
+	}
+	var hash []byte
+	var uris string
+	if err := f.st.DB().QueryRow(`SELECT secret_sha256, redirect_uris FROM oidc_clients WHERE id = 'imkerei'`).Scan(&hash, &uris); err != nil {
+		t.Fatal(err)
+	}
+	if sum := sha256.Sum256([]byte(secret)); !bytes.Equal(hash, sum[:]) {
+		t.Fatal("stored hash is not SHA-256 of the printed secret")
+	}
+	if uris != `["http://localhost:3000/cb","`+wiredRedirect+`"]` {
+		t.Fatalf("redirect_uris = %s", uris)
+	}
+	recs := f.auditActions(oidc.ActionClientSet)
+	if len(recs) != 1 || recs[0].Actor != cliActor || recs[0].Target != (audit.Target{Type: oidc.TargetClient, ID: "imkerei"}) {
+		t.Fatalf("audit = %+v", recs)
+	}
+
+	// set again replaces the secret.
+	_, again, _ := f.runOIDC("set", "--manifest", path, "--redirect-uri", wiredRedirect)
+	if again == stdout {
+		t.Fatal("the second set printed the same secret")
+	}
+
+	code, list, _ := f.runOIDC("list")
+	if code != 0 || !strings.Contains(list, "imkerei") || !strings.Contains(list, wiredRedirect) || !strings.Contains(list, "2026-10-22T09:00:00Z") ||
+		strings.Contains(list, strings.TrimSpace(again)) || strings.Contains(list, "localhost:3000") {
+		t.Fatalf("list (exit %d):\n%s", code, list)
+	}
+}
+
+func TestOIDCClientSetRejects(t *testing.T) {
+	f := newRecoverFixture(t, accountA)
+	path := f.manifestFile()
+	for name, args := range map[string][]string{
+		"http on a remote host": {"set", "--manifest", path, "--redirect-uri", "http://imkerei.verein.example/cb"},
+		"fragment":              {"set", "--manifest", path, "--redirect-uri", wiredRedirect + "#x"},
+		"no redirect URI":       {"set", "--manifest", path},
+		"no manifest":           {"set", "--redirect-uri", wiredRedirect},
+		"missing manifest file": {"set", "--manifest", filepath.Join(t.TempDir(), "nope.json"), "--redirect-uri", wiredRedirect},
+		"no subcommand":         {},
+		"unknown subcommand":    {"rotate"},
+		"remove without id":     {"remove"},
+		"list with argument":    {"list", "x"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			code, stdout, _ := f.runOIDC(args...)
+			if code != exitConfig || stdout != "" {
+				t.Fatalf("exit %d, stdout %q; want 2 and nothing on stdout", code, stdout)
+			}
+		})
+	}
+	var n int
+	if err := f.st.DB().QueryRow(`SELECT COUNT(*) FROM oidc_clients`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("%d clients stored (%v)", n, err)
+	}
+}
+
+func TestOIDCClientRemove(t *testing.T) {
+	f := newRecoverFixture(t, accountA)
+	if code, _, stderr := f.runOIDC("set", "--manifest", f.manifestFile(), "--redirect-uri", wiredRedirect); code != 0 {
+		t.Fatalf("set: %s", stderr)
+	}
+	for _, q := range []string{
+		`INSERT INTO oidc_codes (code_hash, client_id, account_id, redirect_uri, code_challenge, nonce, auth_time, expires_at)
+		 VALUES (zeroblob(32), 'imkerei', '` + accountA + `', '` + wiredRedirect + `', '` + strings.Repeat("a", 43) + `', '', '2026-10-22T09:00:00Z', '2099-01-01T00:00:00Z')`,
+		`INSERT INTO oidc_tokens (token_hash, client_id, account_id, expires_at) VALUES (zeroblob(32), 'imkerei', '` + accountA + `', '2099-01-01T00:00:00Z')`,
+	} {
+		if _, err := f.st.DB().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, stdout, stderr := f.runOIDC("remove", "imkerei")
+	if code != 0 || stdout != "" || !strings.Contains(stderr, "removed") {
+		t.Fatalf("exit %d, stdout %q, stderr %s", code, stdout, stderr)
+	}
+	var n int
+	if err := f.st.DB().QueryRow(`SELECT (SELECT COUNT(*) FROM oidc_clients) + (SELECT COUNT(*) FROM oidc_codes) + (SELECT COUNT(*) FROM oidc_tokens)`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("%d rows left (%v)", n, err)
+	}
+	if recs := f.auditActions(oidc.ActionClientRemove); len(recs) != 1 || recs[0].Target.ID != "imkerei" || recs[0].Actor != cliActor {
+		t.Fatalf("audit = %+v", recs)
+	}
+	if code, _, stderr := f.runOIDC("remove", "imkerei"); code != exitRuntime || !strings.Contains(stderr, "no client") {
+		t.Fatalf("second remove: exit %d, %s", code, stderr)
+	}
+}
+
+// Without a database the command does not create one.
+func TestOIDCClientNeedsDatabase(t *testing.T) {
+	f := newRecoverFixture(t)
+	f.environ = []string{f.environ[0], "VOS_DATA_DIR=" + t.TempDir()}
+	if code, _, stderr := f.runOIDC("list"); code != exitRuntime || !strings.Contains(stderr, "there is no database") {
+		t.Fatalf("exit %d, %s", code, stderr)
+	}
+}

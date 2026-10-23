@@ -1,14 +1,30 @@
 import { useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { KeyRound } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { AuthLayout } from '@/components/auth-layout';
 import { errorKind, passkeysSupported, signIn } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
+import { goTo } from '@/lib/reload';
+
+/** Where a module's sign-in through the core (OIDC) continues. */
+const OIDC_AUTHORIZE = '/oidc/authorize?';
+
+/**
+ * The path to follow after signing in, from the parameter `weiter`: only
+ * the OIDC authorize endpoint on this origin, so the page is no open
+ * redirect.
+ */
+export function continuePath(weiter: string | null): string | undefined {
+  return weiter?.startsWith(OIDC_AUTHORIZE) ? weiter : undefined;
+}
 
 export function SignInPage() {
   const { t } = useTranslation();
   const { refresh } = useAuth();
+  const [params] = useSearchParams();
+  const next = continuePath(params.get('weiter'));
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const prompt = useRef<AbortController | null>(null);
@@ -23,6 +39,11 @@ export function SignInPage() {
     try {
       prompt.current = new AbortController();
       await signIn(prompt.current.signal);
+      if (next) {
+        // Back to the module; the app itself is not shown first.
+        goTo(next);
+        return;
+      }
       await refresh();
     } catch (err) {
       setMessage(t(`auth.error.${errorKind(err)}`));

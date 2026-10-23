@@ -586,6 +586,21 @@ func TestIdentify(t *testing.T) {
 	}
 }
 
+// The principal carries the sign-in time of the session (auth_time for
+// modules), not the time of the request.
+func TestIdentifySignedInAt(t *testing.T) {
+	e := newEnv(t)
+	signedIn := e.clock.now()
+	c, _ := e.setup()
+	e.clock.advance(90 * time.Minute)
+	req := httptest.NewRequest("GET", "/api/v1/members", nil)
+	withCookie(c)(req)
+	p, err := e.svc.Identify(req)
+	if err != nil || !p.SignedInAt.Equal(signedIn) {
+		t.Fatalf("SignedInAt = %v (%v), want %v", p.SignedInAt, err, signedIn)
+	}
+}
+
 func repeat(d time.Duration, n int) []time.Duration {
 	out := make([]time.Duration, n)
 	for i := range out {

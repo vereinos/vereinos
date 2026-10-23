@@ -1,0 +1,55 @@
+# Anmeldung an Modulen (OIDC)
+
+Module führen keine eigenen Konten (siehe [Architektur](architektur.md#4-modul-vertrag)). Wer ein Modul öffnet, meldet sich am Kern an. Das Modul erfährt dann über OpenID Connect, wer angemeldet ist, aber nur so viel, wie es braucht. Der Kern ist dafür ein OpenID-Provider (Issue #6).
+
+## Ablauf
+
+Authorization Code Flow mit PKCE (nur `S256`), wie ihn jede OIDC-Bibliothek kann:
+
+1. Das Modul leitet den Browser auf `GET /oidc/authorize` mit `response_type=code`, `client_id` (= Modul-ID), `redirect_uri`, `scope=openid`, `code_challenge`, `code_challenge_method=S256` sowie optional `state`, `nonce` und `prompt=none`.
+2. Der Kern prüft zuerst Client und `redirect_uri` (exakter Vergleich mit der Registrierung). Passt eins davon nicht, antwortet er mit `400` und leitet **nicht** weiter. Weitere Fehler (`unsupported_response_type`, `invalid_scope`, `invalid_request` etwa ohne `code_challenge` oder mit `plain`) gehen als `error=…` mit `state` zurück an das Modul.
+3. Ohne Sitzung im Kern geht der Browser auf `/anmelden?weiter=/oidc/authorize?…`. Nach der Anmeldung mit Passkey führt die Oberfläche zurück. Sie folgt `weiter` nur, wenn es mit `/oidc/authorize?` beginnt. Mit `prompt=none` kommt stattdessen `error=login_required`.
+4. Mit Sitzung leitet der Kern sofort zurück an die `redirect_uri` mit `code`, `state` und `iss` (RFC 9207). Eine Zustimmungsseite gibt es nicht: Mit der Registrierung durch die Administration hat der Verein zugestimmt. Ein gesperrtes Konto bekommt `error=access_denied`.
+5. Das Modul tauscht den Code an `POST /oidc/token` (`grant_type=authorization_code`, `code`, `redirect_uri`, `code_verifier`) ein. Es authentisiert sich mit `client_secret_basic` oder `client_secret_post`. Antwort: `access_token` (10 Minuten), `token_type=Bearer`, `expires_in`, `id_token` (ES256, 5 Minuten). Fehler nach RFC 6749: `invalid_client` (401) bei falschem Secret oder unbekanntem Client; `invalid_grant` (400) bei falschem `code_verifier`, abweichender `redirect_uri`, abgelaufenem, schon eingelöstem oder fremdem Code und bei gesperrtem Konto.
+6. `GET` oder `POST /oidc/userinfo` mit `Authorization: Bearer <access_token>` liefert dieselben Angaben wie das ID-Token. Ein abgelaufenes Token oder ein inzwischen gesperrtes oder gelöschtes Konto ergibt `401`.
+
+Discovery: `GET /.well-known/openid-configuration`, Schlüssel: `GET /oidc/jwks`. Issuer ist `public_url` (ohne `/` am Ende). Token, UserInfo und alle anderen Antworten tragen `Cache-Control: no-store`. Für Token und UserInfo zählt kein Cookie.
+
+## Angaben (Claims)
+
+| Claim | Inhalt |
+| --- | --- |
+| `sub` | Pseudonyme Kennung, je Modul verschieden (pairwise, OIDC Core §8.1): base64url(HMAC-SHA256(k, client_id ‖ 0x00 ‖ Konto-ID)), k per HKDF aus `core.key` („vereinos oidc pairwise v1“). Für dasselbe Modul immer gleich, auch nach Neustarts. Sie wird nicht gespeichert, weil sie sich jederzeit neu berechnen lässt. |
+| `name` | Anzeigename des Kontos (selbst gewählt, darf ein Pseudonym sein) |
+| `vos_rights` | Die Rechte aus `provides.rights` des Moduls, die das Konto über seine Rollen hat. `admin` hat alle. Nie Kern-Rechte und nie Rechte anderer Module. |
+| nur im ID-Token: `iss`, `aud` (= Modul-ID), `exp`, `iat`, `auth_time` (Anmeldung der Kern-Sitzung), `nonce` | Prüfung des Tokens durch das Modul |
+
+Keine E-Mail-Adresse: Der Kern speichert keine. Konto- und Mitglieds-ID verlassen den Kern nie.
+
+## Module registrieren
+
+Bis der Supervisor (#13) das beim Installieren übernimmt, registriert die Administration ein Modul auf dem Server, als Eigentümer der Datenbank (wie `vos-core recover`):
+
+```sh
+sudo -u vereinos vos-core oidc-client set --manifest modules/imkerei/module.json \
+  --redirect-uri https://imkerei.verein.example/callback
+vos-core oidc-client list            # ID, Redirect-URIs, letzte Änderung – kein Secret
+vos-core oidc-client remove imkerei  # löscht den Client samt offenen Codes und Tokens
+```
+
+- `set` legt den Client an oder ersetzt ihn. Es erzeugt jedes Mal ein neues Secret und gibt es genau einmal aus, und zwar als einzige Zeile auf stdout. Hinweise (Issuer, `client_id`) stehen auf stderr. Das alte Secret gilt danach nicht mehr.
+- Redirect-URIs: `https://` ist Pflicht, nur für `localhost`, `127.0.0.1` und `::1` geht auch `http://`. Kein Fragment, keine Zugangsdaten in der Adresse, höchstens 10. `--redirect-uri` lässt sich wiederholen.
+- Exit-Codes: `0` Erfolg, `1` Datenbankfehler oder unbekannter Client bei `remove`, `2` falscher Aufruf, ungültiges Manifest oder ungültige Redirect-URI, falscher Benutzer.
+- Die Rechte des Moduls (`provides.rights`) nimmt der Kern beim Start in seinen Rechte-Katalog auf. Nach `set` mit neuen Rechten muss `vos-core` neu starten, erst dann lassen sie sich in Rollen vergeben. `set` weist darauf hin.
+
+## Technik
+
+- Paket `core/internal/oidc`, nur Go-Standardbibliothek. ES256 (`crypto/ecdsa`, P-256), kompaktes JWS und JWK sind selbst gebaut. Das Paket kennt Anmeldung und Rollen nur über schmale Schnittstellen, die `vos-core` mit `auth` und `roles` verbindet.
+- Tabellen `oidc_clients`, `oidc_signing_keys`, `oidc_codes`, `oidc_tokens` (Migration `0013_oidc.sql`).
+- Signaturschlüssel: Beim ersten Start erzeugt, `kid` ist der Thumbprint nach RFC 7638. Er liegt nur verschlüsselt in der Datenbank (AES-256-GCM, Schlüssel per HKDF aus `core.key`, wie TOTP). Lässt er sich nicht entschlüsseln, weil `core.key` ersetzt wurde, erzeugt der Kern einen neuen und warnt. Module holen ihn dann neu aus dem JWKS. Rotation folgt später.
+- Code: 32 Byte Zufall, 60 Sekunden gültig, nur einmal einlösbar (beim Einlösen gelöscht, auch wenn danach eine Prüfung scheitert). Access-Token: 32 Byte Zufall, 10 Minuten. Beide liegen nur als SHA-256 in der Datenbank. Die tägliche Bereinigung löscht abgelaufene.
+- Prüfprotokoll: `oidc.client_set` (Details: Zahl der Redirect-URIs und Rechte) und `oidc.client_remove` mit Akteur `system/cli`, `oidc.login` beim Ausstellen der Tokens mit Akteur `user/<konto-id>`. Ziel ist jeweils `oidc_client/<modul-id>`. Keine Namen, Codes, Tokens oder Secrets, auch nicht in Logs.
+
+## Nicht enthalten (später)
+
+Refresh-Token, Logout (RP-initiated, Back-Channel), Zustimmungsseite, dynamische Registrierung, Schlüsselrotation, Introspection und Revocation, `max_age`/`acr`, Implicit- und Hybrid-Flow, E-Mail-Claim, Anzeige der Clients in der Oberfläche.
