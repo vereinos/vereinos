@@ -30,8 +30,9 @@ type principalKey struct{}
 
 // NewHandler serves the role API under Prefix. Every request is authorized
 // first, before the path is parsed or the body is read: GET and HEAD need
-// access.RolesRead, all other methods access.RolesWrite. The service then
-// applies the escalation rules to the authorized principal.
+// access.RolesRead, all other methods access.RolesWrite and a fresh
+// session (403 reauth_required). The service then applies the escalation
+// rules to the authorized principal.
 func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	if svc == nil {
 		return nil, errors.New("roles: handler needs a service")
@@ -63,6 +64,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := h.auth.Authorize(r, right)
 	switch {
+	case err == nil && right == access.RolesWrite && !p.Fresh:
+		// Before the path and body are read, so the answer tells nothing
+		// about the role or the target. Nothing changes, nothing is logged.
+		writeError(w, http.StatusForbidden, "reauth_required", nil)
 	case err == nil:
 		h.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
 	case errors.Is(err, access.ErrForbidden):

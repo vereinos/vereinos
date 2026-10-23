@@ -41,7 +41,7 @@ func (a *apiTest) do(principal, method, path, body string) *httptest.ResponseRec
 	return serve(a.h, principal, method, path, body)
 }
 
-func serve(h http.Handler, principal, method, path, body string) *httptest.ResponseRecorder {
+func serve(h http.Handler, principal, method, path, body string, mods ...func(*http.Request)) *httptest.ResponseRecorder {
 	var r io.Reader
 	if body != "" {
 		r = strings.NewReader(body)
@@ -52,6 +52,9 @@ func serve(h http.Handler, principal, method, path, body string) *httptest.Respo
 	}
 	if principal != "" {
 		req.Header.Set("X-Test-Principal", principal)
+	}
+	for _, m := range mods {
+		m(req)
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -317,7 +320,7 @@ func TestAPILastAdminCountsAccounts(t *testing.T) {
 type allowAll struct{}
 
 func (allowAll) Authorize(*http.Request, access.Right) (access.Principal, error) {
-	return access.Principal{ID: acct("root")}, nil
+	return access.Principal{ID: acct("root"), Fresh: true}, nil
 }
 
 type syncBuffer struct {
@@ -391,5 +394,153 @@ func TestAPIAssignDisabledAccount(t *testing.T) {
 	a.wantError(a.do(acct("root"), "PUT", Prefix+"/lesen/principals/"+acct("p2"), ""), 400, "invalid", map[string]string{"principal": "account_disabled"})
 	if n := len(a.entries()); n != before {
 		t.Fatalf("audit entries = %d, want %d", n, before)
+	}
+}
+
+func stale(r *http.Request) { r.Header.Set("X-Test-Stale", "1") }
+
+func (a *apiTest) doStale(principal, method, path, body string) *httptest.ResponseRecorder {
+	a.t.Helper()
+	return serve(a.h, principal, method, path, body, stale)
+}
+
+// Every write needs a fresh confirmation, checked before the path and the
+// body are read; a refused request changes nothing and logs nothing.
+func TestAPIWriteNeedsFreshSession(t *testing.T) {
+	a := newAPI(t)
+	a.must(a.svc.AssignAs(a.ctx, root, acct("p2"), "lesen"))
+	before := len(a.entries())
+	lesen, err := a.svc.GetRole(a.ctx, "lesen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writes := []struct{ name, method, path, body string }{
+		{"assign", "PUT", Prefix + "/lesen/principals/" + acct("p1"), ""},
+		{"unassign", "DELETE", Prefix + "/lesen/principals/" + acct("p2"), ""},
+		{"create", "POST", Prefix, `{"id":"neu","name":"Neu","rights":["core.members.read"]}`},
+		{"rename", "PATCH", Prefix + "/lesen", `{"name":"Leser"}`},
+		{"set rights", "PUT", Prefix + "/lesen/rights", `{"rights":["core.members.write"]}`},
+		{"delete", "DELETE", Prefix + "/lesen", ""},
+	}
+	for _, w := range writes {
+		t.Run(w.name, func(t *testing.T) {
+			for _, p := range []string{acct("root"), acct("kw")} {
+				rec := a.doStale(p, w.method, w.path, w.body)
+				a.wantError(rec, http.StatusForbidden, "reauth_required", nil)
+				if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+					t.Errorf("Cache-Control = %q", cc)
+				}
+			}
+			// Without the right it stays forbidden, without a login 401.
+			a.wantError(a.doStale(acct("reader"), w.method, w.path, w.body), http.StatusForbidden, "forbidden", nil)
+			a.wantError(a.doStale("nobody", w.method, w.path, w.body), http.StatusForbidden, "forbidden", nil)
+			a.wantError(a.doStale("", w.method, w.path, w.body), http.StatusUnauthorized, "unauthenticated", nil)
+		})
+	}
+	if n := len(a.entries()); n != before {
+		t.Fatalf("refused requests wrote %d audit entries", n-before)
+	}
+	if got, err := a.svc.GetRole(a.ctx, "lesen"); err != nil || !reflect.DeepEqual(got, lesen) {
+		t.Fatalf("lesen = %+v (%v), want unchanged %+v", got, err, lesen)
+	}
+	if ps := a.principals("lesen"); !reflect.DeepEqual(ps, []string{acct("p2")}) {
+		t.Fatalf("lesen principals = %v, want only p2", ps)
+	}
+	if _, err := a.svc.GetRole(a.ctx, "neu"); err == nil {
+		t.Fatal("role neu created by a stale session")
+	}
+	// The same session, fresh again, may write.
+	if rec := a.do(acct("root"), "PUT", Prefix+"/lesen/principals/"+acct("p1"), ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("fresh assign = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// The confirmation is checked before Content-Type, body and path.
+func TestAPIReauthBeforeParsing(t *testing.T) {
+	a := newAPI(t)
+	before := len(a.entries())
+	tests := []struct {
+		name, method, path, body, contentType string
+	}{
+		{"wrong content type", "POST", Prefix, `{"id":"neu","name":"x"}`, "text/plain"},
+		{"no content type", "PATCH", Prefix + "/lesen", `{"name":"x"}`, ""},
+		{"invalid body", "POST", Prefix, `{"id":`, "application/json"},
+		{"unknown field", "PATCH", Prefix + "/lesen", `{"name":"x","builtin":true}`, "application/json"},
+		{"too large", "PATCH", Prefix + "/lesen", `{"name":"` + strings.Repeat("x", maxBody) + `"}`, "application/json"},
+		{"invalid principal", "PUT", Prefix + "/lesen/principals/a%20b", "", ""},
+		{"unknown role", "DELETE", Prefix + "/missing", "", ""},
+		{"admin", "PUT", Prefix + "/admin/rights", `{"rights":[]}`, "application/json"},
+		{"last admin", "DELETE", Prefix + "/admin/principals/" + acct("root"), "", ""},
+		{"unknown route", "POST", Prefix + "/lesen/principals", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var body io.Reader
+			if tt.body != "" {
+				body = strings.NewReader(tt.body)
+			}
+			req := httptest.NewRequest(tt.method, tt.path, body)
+			if tt.contentType != "" {
+				req.Header.Set("Content-Type", tt.contentType)
+			}
+			req.Header.Set("X-Test-Principal", acct("root"))
+			stale(req)
+			rec := httptest.NewRecorder()
+			a.h.ServeHTTP(rec, req)
+			a.wantError(rec, http.StatusForbidden, "reauth_required", nil)
+		})
+	}
+	if n := len(a.entries()); n != before {
+		t.Fatalf("refused requests wrote %d audit entries", n-before)
+	}
+}
+
+func TestAPIReadNeedsNoFreshSession(t *testing.T) {
+	a := newAPI(t)
+	for _, rt := range routes {
+		if rt.method != "GET" {
+			continue
+		}
+		for _, p := range []string{acct("reader"), acct("root")} {
+			if rec := a.doStale(p, rt.method, rt.path, ""); rec.Code != http.StatusOK {
+				t.Errorf("stale GET %s as %s = %d %s", rt.path, p, rec.Code, rec.Body)
+			}
+		}
+		if rec := a.doStale(acct("reader"), "HEAD", rt.path, ""); rec.Code == http.StatusForbidden {
+			t.Errorf("stale HEAD %s = 403", rt.path)
+		}
+	}
+}
+
+// zeroFresh authorizes every request as "root" but leaves Fresh unset.
+type zeroFresh struct{}
+
+func (zeroFresh) Authorize(*http.Request, access.Right) (access.Principal, error) {
+	return access.Principal{ID: acct("root")}, nil
+}
+
+// A principal whose Fresh was never set may read but not write.
+func TestAPIZeroPrincipalFailsClosed(t *testing.T) {
+	f := newFixture(t)
+	f.setup()
+	before := len(f.entries())
+	h, err := NewHandler(f.svc, zeroFresh{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rt := range routes {
+		rec := serve(h, "", rt.method, rt.path, rt.body)
+		if rt.method == "GET" {
+			if rec.Code != http.StatusOK {
+				t.Errorf("GET %s = %d", rt.path, rec.Code)
+			}
+			continue
+		}
+		if rec.Code != http.StatusForbidden || decodeBody[errBody](t, rec).Error != "reauth_required" {
+			t.Errorf("%s %s = %d %s, want 403 reauth_required", rt.method, rt.path, rec.Code, rec.Body)
+		}
+	}
+	if n := len(f.entries()); n != before {
+		t.Fatalf("refused requests wrote %d audit entries", n-before)
 	}
 }
