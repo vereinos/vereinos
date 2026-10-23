@@ -246,3 +246,23 @@ func TestRunFailCounter(t *testing.T) {
 		t.Fatalf("counts = %v, want ceremony 6", got)
 	}
 }
+
+// A request whose context is already cancelled (the client hung up) still
+// writes the batch of the ended minute and its own first entry.
+func TestLoginFailedCancelledRequest(t *testing.T) {
+	e := newEnv(t)
+	fail(e, reasonCLICode, 59)
+	e.clock.advance(time.Minute)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := e.svc.loginFailed(ctx, reasonCLICode, ErrVerification); !errors.Is(err, ErrVerification) {
+		t.Fatalf("loginFailed = %v, want ErrVerification", err)
+	}
+	want := []map[string]string{now1(reasonCLICode), batch(reasonCLICode, 58, "2026-10-22T09:00:00Z"), now1(reasonCLICode)}
+	if recs := failRecords(t, e); fmt.Sprint(details(recs)) != fmt.Sprint(want) {
+		t.Fatalf("entries %v, want %v", details(recs), want)
+	}
+	if got := e.failures(); got[reasonCLICode] != 60 {
+		t.Fatalf("counts = %v, want cli_code 60", got)
+	}
+}

@@ -13,8 +13,8 @@ import (
 // minutes that have ended (a variable so tests can shorten it).
 var failFlushInterval = 15 * time.Second
 
-// failWriteTimeout bounds the writes of one flush that does not run on a
-// request context.
+// failWriteTimeout bounds the writes of one flush or failed sign-in, which
+// do not run on the request context.
 const failWriteTimeout = 5 * time.Second
 
 // failKey is one reason in one minute (UTC, truncated to the minute).
@@ -88,11 +88,17 @@ func failMinute(t time.Time) time.Time {
 // client (address, credential ID) is recorded. Per reason and minute only
 // the first failure is written at once (count=1); the others are summed up
 // and written as one entry after the minute (see flushFailures).
+//
+// The writes do not use the request context: a client that hangs up must
+// not cancel the batch of an ended minute (its counts are already taken
+// out of the counter) or its own first entry.
 func (s *Service) loginFailed(ctx context.Context, reason string, err error) error {
+	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), failWriteTimeout)
+	defer cancel()
 	minute := failMinute(s.now())
-	s.flushFailures(ctx, minute)
+	s.flushFailures(wctx, minute)
 	if s.fails.add(failKey{reason, minute}) {
-		s.appendFailure(ctx, map[string]string{"reason": reason, "count": "1"})
+		s.appendFailure(wctx, map[string]string{"reason": reason, "count": "1"})
 	}
 	return err
 }
