@@ -763,3 +763,63 @@ func TestMigration0010MemberErased(t *testing.T) {
 		})
 	}
 }
+
+// Migration 0011 (issue #10) on an empty database and on one at 0010: the
+// single club row exists, unnamed, with the default colour and the wizard
+// open at step 0; the CHECKs refuse what the service would never write.
+func TestMigration0011Club(t *testing.T) {
+	ctx := context.Background()
+	for _, from := range []string{"empty", "0010"} {
+		t.Run(from, func(t *testing.T) {
+			db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+			if from == "0010" {
+				if err := migrate(ctx, db, migrationsBefore(t, "0011")); err != nil {
+					t.Fatal(err)
+				}
+				if v, _ := schemaVersion(ctx, db); v != 10 {
+					t.Fatalf("version = %d, want 10", v)
+				}
+			}
+			if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+				t.Fatal(err)
+			}
+			var (
+				name, wizard, updated string
+				color                 sql.NullString
+				step                  int
+			)
+			if err := db.QueryRow(`SELECT name, color, wizard, wizard_step, updated_at FROM club`).Scan(&name, &color, &wizard, &step, &updated); err != nil {
+				t.Fatal(err)
+			}
+			if name != "" || color.Valid || wizard != "open" || step != 0 {
+				t.Fatalf("club = (%q, %v, %q, %d), want ('', NULL, 'open', 0)", name, color, wizard, step)
+			}
+			if _, err := time.Parse(time.RFC3339, updated); err != nil || !strings.HasSuffix(updated, "Z") {
+				t.Fatalf("updated_at %q: %v", updated, err)
+			}
+			for _, q := range []string{
+				`INSERT INTO club (id, updated_at) VALUES (2, '2026-10-23T08:00:00Z')`,
+				`DELETE FROM club`,
+				`UPDATE club SET color = '#ABCDEF'`,
+				`UPDATE club SET color = 'red'`,
+				`UPDATE club SET color = '#12345'`,
+				`UPDATE club SET color = '#1234567'`,
+				`UPDATE club SET name = '` + strings.Repeat("x", 101) + `'`,
+				`UPDATE club SET wizard = 'gone'`,
+				`UPDATE club SET wizard_step = 3`,
+				`UPDATE club SET wizard_step = -1`,
+				`UPDATE club SET updated_at = 'yesterday'`,
+			} {
+				if _, err := db.Exec(q); err == nil {
+					t.Errorf("not refused: %s", q)
+				}
+			}
+			if _, err := db.Exec(`UPDATE club SET color = '#1e6b52', wizard = 'done', wizard_step = 2`); err != nil {
+				t.Fatalf("valid update refused: %v", err)
+			}
+			if n := countRows(t, db, "club"); n != 1 {
+				t.Fatalf("club rows = %d, want 1", n)
+			}
+		})
+	}
+}

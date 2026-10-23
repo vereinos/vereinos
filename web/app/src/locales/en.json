@@ -45,7 +45,8 @@
       "memberLeft": "The only account with administration belongs to a member who has left. Open the accounts and give a second account the role admin. This account will then be locked.",
       "memberErased": "The only account with administration belongs to a member who was deleted. Open the accounts and give a second account the role admin. This account will then be locked.",
       "toAccounts": "Go to accounts"
-    }
+    },
+    "titleClub": "Welcome to {{name}}"
   },
   "notFound": {
     "title": "Page not found",
@@ -450,7 +451,8 @@
       "core_roles_write": "Give, take and manage roles",
       "core_accounts_read": "See accounts and open invitations",
       "core_accounts_invite": "Invite members and revoke invitations",
-      "core_accounts_manage": "Lock, unlock and delete accounts (deleting is permanent)"
+      "core_accounts_manage": "Lock, unlock and delete accounts (deleting is permanent)",
+      "core_club_write": "Set up the club: name, colour and setup wizard"
     },
     "account": {
       "label": "Roles",
@@ -489,6 +491,70 @@
       "roleGone": "This role no longer exists. The view is up to date now.",
       "general": "That did not work. Please check the connection and try again.",
       "retry": "Try again"
+    }
+  },
+  "clubWizard": {
+    "progress": "Step {{step}} of {{total}}",
+    "back": "Back",
+    "next": "Next",
+    "finish": "Finish",
+    "later": "Later",
+    "notNow": "Not now",
+    "skipHint": "“Later” remembers the step and your entries, and the home page reminds you. “Not now” hides the reminder; you can start the wizard again at any time from the settings.",
+    "loading": "Loading the setup …",
+    "forbidden": "Only someone with the right “Set up the club” may do this. Ask the administration.",
+    "error": "That did not work. Please try again.",
+    "retry": "Try again",
+    "saving": "Saving …",
+    "language": {
+      "title": "Choose a language",
+      "intro": "Which language would you like to use VereinOS in? The choice applies to this browser; you can change it at any time in the settings.",
+      "label": "Language"
+    },
+    "club": {
+      "title": "Your club",
+      "intro": "Everyone who uses the administration sees the name and the colour.",
+      "nameLabel": "Name of the club",
+      "nameHint": "For example as in the register of associations, at most 100 characters.",
+      "nameErrors": {
+        "required": "Please enter the name of the club.",
+        "too_long": "The name can be at most 100 characters long.",
+        "invalid_chars": "The name contains characters that are not allowed, such as a line break."
+      },
+      "colorLabel": "Club colour",
+      "colorHint": "The colour tints the whole interface for all members. You see it at once; it is saved together with the name when you go on or leave the wizard.",
+      "colors": {
+        "green": "Green",
+        "blue": "Blue",
+        "red": "Red",
+        "orange": "Orange",
+        "violet": "Violet",
+        "petrol": "Petrol"
+      },
+      "custom": "Choose your own colour",
+      "colorError": "This colour cannot be saved. Please choose another one.",
+      "checkFields": "Please check the marked entries.",
+      "unsavedInvalid": "The name and colour are not saved yet. Check the marked entries or choose “{{action}}” again to leave without saving.",
+      "unsavedError": "The name and colour could not be saved. Try again or choose “{{action}}” again to leave without saving."
+    },
+    "security": {
+      "title": "Secure the access",
+      "intro": "Two recommendations so the club does not lock itself out. Both are optional and can be done later.",
+      "reserveTitle": "Set up a second way to sign in",
+      "reserveText": "If you lose your device, you can still get in: with a second passkey, for example on another device, or with a code from an authenticator app.",
+      "reserveLink": "Go to security",
+      "adminTitle": "Invite a second admin",
+      "adminText": "If only one account has the role admin and that person is unavailable, nobody can reach the administration. Invite a second person and give them the role admin.",
+      "adminLink": "Go to accounts"
+    },
+    "menu": "Set up the club",
+    "resume": {
+      "title": "Finish setting up the club",
+      "text": "Name, colour and two security tips are still missing. It only takes a few minutes.",
+      "textSecurity": "Only two security tips are left. It only takes a moment.",
+      "continue": "Continue setup",
+      "notNow": "Not now",
+      "dismissed": "The reminder is hidden. You can find the wizard at any time in the “{{settings}}” menu under “{{entry}}”."
     }
   }
 }

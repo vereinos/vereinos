@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
@@ -231,6 +232,77 @@ describe('home notice translations', () => {
       expect(home.text()).toContain(de ? 'ausgetretenen Mitglied' : 'member who has left');
       expect(home.text()).toContain(de ? 'gelöschten Mitglied' : 'member who was deleted');
       expect(home.text()).toContain(de ? 'Zu den Konten' : 'Go to accounts');
+    });
+  }
+});
+
+describe('club wizard translations', () => {
+  it('has every clubWizard key in both languages', () => {
+    const wizardKeys = (locale: object) => keys(locale).filter((k) => k.startsWith('clubWizard.'));
+    expect(wizardKeys(de).length).toBeGreaterThan(30);
+    expect(wizardKeys(de).sort()).toEqual(wizardKeys(en).sort());
+  });
+
+  for (const language of LANGUAGES) {
+    it(`renders every step and the home card in ${language} without missing keys`, async () => {
+      const missing: string[] = [];
+      const i18nOptions = {
+        fallbackLng: false as const,
+        parseMissingKeyHandler: (key: string) => {
+          missing.push(key);
+          return key;
+        },
+      };
+      const settings = { scheme: 'system' as const, language };
+      const de = language === 'de';
+      stubApi({
+        routes: {
+          'GET /api/v1/club': () => jsonResponse({ name: '', color: null }),
+          'GET /api/v1/club/wizard': () => jsonResponse({ state: 'open', step: 0 }),
+          'PUT /api/v1/club': () => jsonResponse({ error: 'invalid', fields: { name: 'too_long', color: 'invalid' } }, 400),
+        },
+      });
+      const home = await renderApp({ settings, i18nOptions });
+      await flush();
+      await click(home.container.querySelector('button[aria-expanded]'));
+      const wizard = await renderApp({ path: '/verein/einrichten', settings, i18nOptions });
+      await flush();
+      const texts = [wizard.text()];
+      const submit = () => wizard.container.querySelector<HTMLButtonElement>('button[type="submit"]');
+      await click(submit());
+      await click(submit()); // without a name
+      texts.push(wizard.text());
+      const input = wizard.container.querySelector<HTMLInputElement>('input[name="club_name"]')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'TSV');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await click(submit());
+      await flush();
+      texts.push(wizard.text());
+      stubApi({
+        routes: {
+          'GET /api/v1/club': () => jsonResponse({ name: 'TSV', color: null }),
+          'GET /api/v1/club/wizard': () => jsonResponse({ state: 'open', step: 2 }),
+        },
+      });
+      const security = await renderApp({ path: '/verein/einrichten', settings, i18nOptions });
+      await flush();
+      stubApi({ routes: { 'GET /api/v1/club/wizard': () => jsonResponse({ error: 'forbidden' }, 403) } });
+      const forbidden = await renderApp({ path: '/verein/einrichten', settings, i18nOptions });
+      await flush();
+
+      expect(missing).toEqual([]);
+      expect(home.text()).toContain(de ? 'Einrichtung fortsetzen' : 'Continue setup');
+      expect(home.text()).toContain(de ? 'Verein einrichten' : 'Set up the club');
+      expect(texts[0]).toContain(de ? 'Sprache wählen' : 'Choose a language');
+      expect(texts[1]).toContain(de ? 'Bitte gib den Namen des Vereins ein.' : 'Please enter the name of the club.');
+      expect(texts[1]).toContain('Petrol');
+      expect(texts[2]).toContain(de ? 'höchstens 100 Zeichen lang' : 'at most 100 characters long');
+      expect(texts[2]).toContain(de ? 'lässt sich nicht speichern' : 'cannot be saved');
+      expect(security.text()).toContain(de ? 'Zweiten Admin einladen' : 'Invite a second admin');
+      expect(security.text()).toContain(de ? 'Fertig' : 'Finish');
+      expect(forbidden.text()).toContain(de ? 'Frag die Administration' : 'Ask the administration');
     });
   }
 });

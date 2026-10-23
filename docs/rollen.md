@@ -2,7 +2,7 @@
 
 Der Kern entscheidet bei jedem API-Aufruf, ob die angemeldete Person das nötige Recht hat. Rechte werden nie direkt an Personen vergeben, sondern über **Rollen**: Eine Rolle wie „Kassenwart“ bündelt Rechte, und Personen erhalten Rollen (Vorbild hitobito). Rollen je Gruppe folgen, sobald es Gruppen gibt.
 
-`vos-core` prüft Mitglieder-, Rollen- und Konten-API mit `roles.NewAuthorizer`: Die [Anmeldung](datenschutz/anmeldung.md) sagt, welches Konto die Anfrage stellt, die Rollen dieses Kontos entscheiden über das Recht. Der Rechtekatalog enthält vorerst nur die Kern-Rechte; Rechte aus Modul-Manifesten kommen mit dem Supervisor dazu.
+`vos-core` prüft Mitglieder-, Rollen-, Konten- und Vereins-API mit `roles.NewAuthorizer`: Die [Anmeldung](datenschutz/anmeldung.md) sagt, welches Konto die Anfrage stellt, die Rollen dieses Kontos entscheiden über das Recht. Der Rechtekatalog enthält vorerst nur die Kern-Rechte; Rechte aus Modul-Manifesten kommen mit dem Supervisor dazu.
 
 ## Rechtemodell
 
@@ -19,6 +19,7 @@ Der Kern entscheidet bei jedem API-Aufruf, ob die angemeldete Person das nötige
 | `core.accounts.read` | Konten und offene Einladungen lesen (`GET /api/v1/accounts`, siehe [Konten einladen](datenschutz/anmeldung.md)) |
 | `core.accounts.invite` | Einladungen für Mitglieder erzeugen und widerrufen; **nur für die Administration empfohlen** (siehe unten) |
 | `core.accounts.manage` | Konten sperren, entsperren und löschen (siehe [Konten sperren und löschen](datenschutz/anmeldung.md)); **nur für die Administration empfohlen** (siehe unten) |
+| `core.club.write` | Name und Farbe des Vereins ändern, Einrichtungsassistent lesen und setzen (siehe [Verein](verein.md)); Name und Farbe lesen braucht kein Recht |
 | `<modul>.…` | Rechte, die ein Modul in seinem Manifest unter `provides.rights` anmeldet, z. B. `imkerei.staende.lesen` |
 
 **`core.accounts.invite` legt fest, welchem Mitglied ein Konto gehört.** Eine Einladung vergibt keine Rolle, das neue Konto hat zunächst kein Recht; eine Rechteausweitung ist damit nicht möglich. Wer das Recht missbraucht, kann aber ein Konto für eine fremde Person anlegen und den Link selbst annehmen. Das ist heute folgenlos, wird aber wichtig, sobald Module über OIDC erfahren, welches Mitglied angemeldet ist. Darum braucht das Erzeugen eine frische Bestätigung mit Passkey oder Code und steht im Prüfprotokoll. Das Recht ist getrennt von `core.accounts.manage`, weil Sperren und Löschen jemandem den Zugang nimmt.

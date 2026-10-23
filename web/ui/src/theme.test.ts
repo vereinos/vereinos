@@ -6,6 +6,7 @@ import {
   COLOR_ROLES,
   DEFAULT_SEED,
   qrColors,
+  SEED_SUGGESTIONS,
   type ThemeMode,
 } from './theme';
 
@@ -22,7 +23,7 @@ function contrast(a: string, b: string): number {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
-const seeds = [DEFAULT_SEED, '#b3261e', '#f5c400'];
+const seeds = [...new Set([DEFAULT_SEED, '#b3261e', '#f5c400', ...SEED_SUGGESTIONS.map((s) => s.hex)])];
 const modes: ThemeMode[] = ['light', 'dark'];
 
 describe('buildTheme', () => {
@@ -98,5 +99,14 @@ describe('applyTheme', () => {
     expect(document.documentElement.style.getPropertyValue('--md-sys-color-primary')).toBe(
       buildTheme('#b3261e', 'light').primary,
     );
+  });
+});
+
+describe('SEED_SUGGESTIONS', () => {
+  it('starts with the default and has six distinct lower-case colours', () => {
+    expect(SEED_SUGGESTIONS[0].hex).toBe(DEFAULT_SEED);
+    const hexes = SEED_SUGGESTIONS.map((s) => s.hex);
+    expect(new Set(hexes).size).toBe(6);
+    for (const hex of hexes) expect(hex).toMatch(/^#[0-9a-f]{6}$/);
   });
 });

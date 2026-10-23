@@ -1,0 +1,54 @@
+# Verein
+
+Der Kern kennt den Verein selbst mit zwei Angaben: seinem **Namen** und seiner **Farbe**. Aus der Farbe leitet die Verwaltungsoberfläche alle Material-3-Farben ab, sie färbt also die ganze Oberfläche für alle Mitglieder. Dazu merkt sich der Kern, wie weit der Einrichtungsassistent gekommen ist.
+
+## Daten
+
+Eine Tabelle `club` mit genau einer Zeile (Migration `0011_club.sql`, legt die Zeile gleich an):
+
+| Feld | Inhalt | Zweck |
+|------|--------|-------|
+| `name` | Vereinsname, 1–100 Zeichen nach Trim, ohne Steuer- und unsichtbare Formatzeichen; leer, bis er gesetzt ist | Startseite („Willkommen bei …“) |
+| `color` | `#rrggbb` in Kleinbuchstaben oder leer (dann die Standardfarbe `#1e6b52`) | Quellfarbe der Oberfläche |
+| `wizard` | `open`, `later`, `dismissed` oder `done` | ob die Startseite an den Assistenten erinnert |
+| `wizard_step` | 0–2 | wo der Assistent weitermacht |
+| `updated_at` | Zeitpunkt der letzten Änderung (UTC) | Betrieb und Support |
+
+Name und Farbe sind **Organisationsdaten ohne Personenbezug** (siehe [Verarbeitungsverzeichnis](datenschutz/verein.md)). Sie bleiben gespeichert, solange die Installation besteht. Eine Löschfrist gibt es nicht: Ohne Namen und Farbe kann die Oberfläche den Verein nicht zeigen, und sie betreffen keine Person, deren Rechte eine Frist verlangten. Löschen heißt hier zurücksetzen (Farbe `null`); den Namen ersetzt man durch einen anderen. Logs enthalten den Namen nie, das Prüfprotokoll nur, *welches* Feld sich geändert hat.
+
+Bestehende Installationen bekommen mit der Migration ebenfalls `open`, sehen also nach dem Update die Erinnerung auf der Startseite.
+
+## Recht
+
+`core.club.write` (siehe [Rollen und Rechte](rollen.md)) erlaubt, Name und Farbe zu ändern und den Stand des Assistenten zu lesen und zu setzen. Die Rolle `admin` hat es wie jedes Recht automatisch. Name und Farbe zu **lesen** braucht kein Recht und keine Anmeldung: Die Farbe gilt auch auf der Anmelde- und der Einrichtungsseite, und der Vereinsname ist kein Geheimnis. Module sehen diese Daten nicht; ein Vertrag dafür kommt später.
+
+## API
+
+Alle Antworten tragen `Cache-Control: no-store`, damit eine neue Farbe sofort ankommt. Bodies sind höchstens 4 KiB groß (`413 too_large`), müssen `Content-Type: application/json` haben (`415`) und dürfen keine unbekannten Felder enthalten (`400 invalid_body`). Ohne Sitzung kommt `401 unauthenticated`, ohne Recht `403 forbidden`.
+
+| Aufruf | Recht | Antwort |
+|--------|-------|---------|
+| `GET /api/v1/club` | keins | `200 {"name": "…", "color": "#rrggbb" \| null}` |
+| `PUT /api/v1/club` mit `{"name": "…", "color": "#rrggbb" \| null}` | `core.club.write` | `200` mit dem gespeicherten Stand (Name getrimmt, Farbe klein) |
+| `GET /api/v1/club/wizard` | `core.club.write` | `200 {"state": "open", "step": 0}` |
+| `PUT /api/v1/club/wizard` mit `{"state": "…", "step": 0–2}` | `core.club.write` | `200` mit dem gespeicherten Stand |
+
+Fehler kommen feldweise wie bei den anderen APIs: `400 {"error": "invalid", "fields": {...}}` mit `name`: `required`, `too_long` oder `invalid_chars`, `color`: `invalid` (alles außer genau `#` und sechs Hex-Ziffern, auch `""`), `state`/`step`: `required` oder `invalid`. Die Farbe wird streng geprüft, weil sie in der Oberfläche als CSS-Wert landet; die Datenbank prüft das Muster noch einmal.
+
+Die Pfade liegen unter `/api/v1/` wie alle Kern-APIs; `/vos/` ist den Pflicht-Endpunkten jedes Dienstes vorbehalten (`/vos/health` usw.).
+
+## Prüfprotokoll
+
+Jede Änderung von Name oder Farbe schreibt in derselben Transaktion genau einen Eintrag `club.update` (Auslöser: das handelnde Konto, Ziel `club/club`, Detail `fields` = `name`, `color` oder `name,color`). Ein `PUT` ohne Änderung schreibt keinen. Der Stand des Assistenten wird nicht protokolliert: Er sagt nichts über den Verein, nur über die Bedienung.
+
+## Einrichtungsassistent
+
+Nach der Ersteinrichtung (`/einrichten`: Einmal-Code, Anzeigename, Passkey) landet der erste Admin direkt im Assistenten unter `/verein/einrichten`:
+
+1. **Sprache** – Deutsch oder Englisch, persönlich für diesen Browser wie im Einstellungsmenü. Eine Vereins-Standardsprache gibt es (noch) nicht.
+2. **Verein** – Name (Pflicht für „Weiter“) und Farbe: sechs Vorschläge oder ein freier Farbwähler. Die Oberfläche zeigt die Farbe sofort als Vorschau; gespeichert wird zusammen mit dem Namen bei „Weiter“, „Später“ oder „Jetzt nicht“. Lässt sich das beim Verlassen nicht speichern (Name fehlt oder ist ungültig, Kern nicht erreichbar), sagt der Assistent das und bleibt; erst ein zweiter Klick geht ohne Speichern, dann gilt wieder die gespeicherte Farbe.
+3. **Sicherheit** – zwei Empfehlungen, kein Zwang: eine zweite Anmeldemöglichkeit (zweiter Passkey oder Code aus einer Authenticator-App) und ein zweites Konto mit `admin`, damit sich der Verein nicht aussperrt. „Fertig“ setzt `done`. Die Links „Zur Sicherheit“ und „Zu den Konten“ speichern vorher `later` mit Schritt 3 (nach `done` bleibt es bei `done`), die Karte auf der Startseite führt dann zurück zu Schritt 3.
+
+In jedem Schritt gibt es „Zurück“, „Weiter“ bzw. „Fertig“, **„Später“** (merkt sich den Schritt, die Startseite zeigt die Karte „Verein fertig einrichten“ mit „Einrichtung fortsetzen“) und **„Jetzt nicht“** (keine Erinnerung mehr). Die Karte hat selbst ein „Jetzt nicht“; danach steht an ihrer Stelle, wo der Assistent zu finden ist (Einstellungsmenü → „Verein einrichten“). Über „Verein einrichten“ im Einstellungsmenü – nur sichtbar mit `core.club.write` – startet der Assistent jederzeit neu bei Schritt 1, mit den aktuellen Werten. Menü und Startseite teilen sich eine Abfrage von `GET /api/v1/club/wizard` (Kontext in der App-Hülle); ohne Recht ist das genau eine Antwort `403`.
+
+Die Oberfläche merkt sich die zuletzt bekannte Farbe im Browser (`localStorage`, Schlüssel `vereinos.club`, nur die Farbe), damit die Seite beim Laden nicht erst in der Standardfarbe aufblitzt.

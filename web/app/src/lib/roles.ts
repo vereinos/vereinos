@@ -24,6 +24,7 @@ export const CORE_RIGHTS = [
   'core.accounts.read',
   'core.accounts.invite',
   'core.accounts.manage',
+  'core.club.write',
 ] as const;
 
 export interface Role {

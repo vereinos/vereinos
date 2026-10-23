@@ -23,6 +23,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
+	"codeberg.org/oerm/vereinos/core/internal/club"
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
@@ -155,6 +156,8 @@ type core struct {
 	audit   *audit.Log
 	roles   *roles.Service
 	auth    *auth.Service
+	// club holds name and colour of the club and the setup wizard.
+	club *club.Service
 	// clients finds the client address of requests (trusted_proxies).
 	clients *clientaddr.Resolver
 }
@@ -212,7 +215,11 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return err
 	})
 	membersSvc.SetBeforeErase(authSvc.MemberErasedTx)
-	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, clients: clientaddr.New(proxies)}, nil
+	clubSvc, err := club.New(st, auditLog)
+	if err != nil {
+		return nil, err
+	}
+	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, clients: clientaddr.New(proxies)}, nil
 }
 
 // accountRoles lets auth withdraw the roles of an account it locks or
@@ -309,11 +316,16 @@ func newHandler(c *core) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	clubAPI, err := club.NewHandler(c.club, authz)
+	if err != nil {
+		return nil, err
+	}
 	return c.clients.Middleware(server.NewHandler(version.Version,
 		server.WithAPI(members.Prefix, membersAPI),
 		server.WithAPI(roles.Prefix, rolesAPI),
 		server.WithAPI(auth.Prefix, auth.NewHandler(c.auth)),
 		server.WithAPI(auth.AccountsPrefix, accountsAPI),
+		server.WithAPI(club.Prefix, clubAPI),
 	)), nil
 }
 

@@ -1,14 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { LogOut, Settings as SettingsIcon, ShieldCheck, X } from 'lucide-react';
+import { Flag, LogOut, Settings as SettingsIcon, ShieldCheck, X } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { LANGUAGES } from '@/i18n';
 import { errorKind } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
+import { CLUB_WIZARD_PATH } from '@/lib/club';
+import { useClubWizard } from '@/lib/club-wizard-context';
 import { COLOR_SCHEMES } from '@/lib/settings';
 import { useSettings } from '@/lib/settings-context';
+import type { ClubWizardState } from '@/pages/club-wizard';
 import { SECURITY_PATH } from '@/pages/security';
 import { navIndicatorClass, navItemClass } from './nav-styles';
 
@@ -25,6 +28,10 @@ export function SettingsMenu() {
   const [signOutError, setSignOutError] = useState('');
   const account = auth.state === 'ready' ? auth.status.account : undefined;
   const accountTitleId = useId();
+  // Reading the wizard state needs core.club.write: a 403 (or any failure)
+  // hides the entry. The own roles are no help, reading them needs
+  // core.roles.read. The answer is shared with the home page.
+  const canSetUpClub = !!useClubWizard().wizard;
 
   async function leave(everywhere: boolean) {
     if (signingOut) return;
@@ -151,6 +158,20 @@ export function SettingsMenu() {
           ))}
         </fieldset>
 
+        {canSetUpClub && (
+          <div className="mt-3 flex flex-col border-t border-outline-variant pt-3">
+            <Link
+              to={CLUB_WIZARD_PATH}
+              state={{ restart: true } satisfies ClubWizardState}
+              onClick={() => setOpen(false)}
+              className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
+            >
+              <Flag aria-hidden="true" />
+              {t('clubWizard.menu')}
+            </Link>
+          </div>
+        )}
+
         <section aria-labelledby={accountTitleId} className="mt-3 flex flex-col gap-2 border-t border-outline-variant pt-3">
           <h3 id={accountTitleId} className="text-title-small text-on-surface-variant">
             {t('auth.account.title')}
@@ -182,3 +203,4 @@ export function SettingsMenu() {
     </>
   );
 }
+
