@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -250,12 +252,33 @@ func (e *env) actions() []string {
 		if r.Target.ID != "" {
 			s += " " + r.Target.Type + "/" + r.Target.ID
 		}
-		for k, v := range r.Details {
-			s += " " + k + "=" + v
+		keys := make([]string, 0, len(r.Details))
+		for k := range r.Details {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			s += " " + k + "=" + r.Details[k]
 		}
 		out = append(out, s)
 	}
 	return out
+}
+
+// failures flushes the failed sign-ins and returns the sum of the count
+// details of all auth.login_failed entries per reason.
+func (e *env) failures() map[string]int {
+	e.t.Helper()
+	e.svc.FlushFailures(context.Background())
+	sums := map[string]int{}
+	for _, en := range e.entries(actionLoginFailed) {
+		n, err := strconv.Atoi(en.Details["count"])
+		if err != nil {
+			e.t.Fatalf("login_failed entry %v: count %v", en.Details, err)
+		}
+		sums[en.Details["reason"]] += n
+	}
+	return sums
 }
 
 func (e *env) count(table string) int {
