@@ -248,11 +248,33 @@ func TestIntegrationDocker(t *testing.T) {
 
 	// The supervisor-written compose.json is gone (as after an interrupted
 	// first install): remove finds the containers by the project name alone.
+	// Broken Compose files and .env files in the working directory, in
+	// $TMPDIR and above the state directory must not be read: Compose would
+	// fail on them.
 	if err := os.Remove(composeFile); err != nil {
 		t.Fatal(err)
 	}
+	tmp, cwd := t.TempDir(), t.TempDir()
+	for _, d := range []string{tmp, cwd, filepath.Dir(dir)} {
+		for name, content := range map[string]string{
+			"compose.yaml":       "services: [not, a, compose, file\n",
+			"docker-compose.yml": "services: [not, a, compose, file\n",
+			".env":               "COMPOSE_PROJECT_NAME=\x00broken\nnot an env line\n",
+		} {
+			if err := os.WriteFile(filepath.Join(d, name), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, k := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(k, tmp)
+	}
+	t.Chdir(cwd)
 	if code, _ := run("remove", id); code != 0 {
 		t.Fatal("remove without compose.json failed")
+	}
+	if _, err := os.Lstat(downStubPath(dir, id)); !os.IsNotExist(err) {
+		t.Errorf("stub left behind: %v", err)
 	}
 	gone("remove without compose.json")
 	if !volumeExists() {

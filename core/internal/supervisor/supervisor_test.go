@@ -37,6 +37,9 @@ type fakeDocker struct {
 	// calls records stop, down and volume calls as "stop <project> <file>",
 	// "down <project> <file>" and "volume rm <name>".
 	calls []string
+	// downFiles holds the content of each file ComposeDown got, read during
+	// the call.
+	downFiles []string
 }
 
 func newFake() *fakeDocker {
@@ -94,6 +97,11 @@ func (f *fakeDocker) ComposeDown(_ context.Context, project, file string) error 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "down "+project+" "+file)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return fmt.Errorf("fake down: %w", err)
+	}
+	f.downFiles = append(f.downFiles, string(data))
 	return f.downErr
 }
 

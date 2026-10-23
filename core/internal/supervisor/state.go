@@ -202,3 +202,6 @@ func lock(dir string) (unlock func() error, err error) {
 	}
 	return func() error { return os.Remove(path) }, nil
 }
+
+// downStubPath is where remove writes downStub for the time of one call.
+func downStubPath(dir, id string) string { return filepath.Join(dir, ".down-"+id+".json") }

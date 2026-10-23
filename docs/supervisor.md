@@ -43,7 +43,7 @@ vos-supervisor remove <id> [--purge] [--yes] [--dir <ordner>]
 
 `start <id>` startet es mit der gespeicherten `compose.json` wieder (`up -d --no-build`), wartet wie `install` höchstens 30 Sekunden, bis der Container läuft, und gibt `Module <id> <version> is running.` aus. Weil `start` nur die schon gehärtete `compose.json` nutzt und kein neues Image zieht, prüfen `stop` und `start` nicht auf rootless Docker.
 
-Beide brauchen ein installiertes Modul (`state.json`), sonst Exit-Code 2 „module <id> is not installed“.
+Beide brauchen ein installiertes Modul (`state.json`), sonst Exit-Code 2 „module <id> is not installed (installed modules: vos-supervisor list)“.
 
 ### Entfernen
 
@@ -53,12 +53,12 @@ Beide brauchen ein installiertes Modul (`state.json`), sonst Exit-Code 2 „modu
 2. Nur mit `--purge` und ohne `--yes`: Sicherheitsabfrage auf stderr „This permanently deletes the data of module <id>. Type the module ID to confirm:“. Nur die genaue ID bestätigt; jede andere Eingabe endet mit Exit-Code 2, ohne dass etwas geändert wurde. Ist stdin kein Terminal (Skript, Pipe), gibt es keine Abfrage, sondern Exit-Code 2 mit dem Hinweis auf `--yes`. Die Abfrage kommt vor der Sperrdatei und vor jedem Docker-Aufruf.
 3. Zustandsordner und `modules/` prüfen wie bei `install`, Sperrdatei anlegen. `modules/<id>` wird nicht angelegt; gibt es den Ordner, muss er dieselben Prüfungen bestehen (kein Symlink, `0700`, eigener Benutzer), sonst Exit-Code 2 und nichts wird gelöscht.
 4. Gibt es weder `modules/<id>` noch `--purge`, ist das Modul nicht installiert: Exit-Code 2.
-5. `docker compose -p vos-<id> down --remove-orphans` entfernt Container und Netz – mit `-f compose.json`, wenn es die Datei gibt, sonst nur über den Projektnamen (Compose findet die Container am Projekt-Label; der Aufruf läuft dann in einem leeren temporären Ordner und ohne `COMPOSE_FILE`, damit keine fremde Compose-Datei gelesen wird). Gibt es keinen Container und kein Netz mehr, gilt das als Erfolg.
+5. `docker compose -p vos-<id> -f <datei> down --remove-orphans` entfernt Container und Netz. `<datei>` ist `compose.json`, wenn es sie gibt. Sonst schreibt der Supervisor für diesen einen Aufruf eine Ersatzdatei `<dir>/.down-<id>.json` (`0600`, im geprüften privaten Zustandsordner): Sie nennt nur das Netz `vos-mod-<id>` und einen Dienst mit `scale: 0`, der nie angelegt wird (Compose entfernt nur Netze, die ein Dienst nutzt). `--remove-orphans` findet die Container über das Projekt-Label. Danach löscht er die Datei wieder. `down` läuft immer mit `-f`, im Ordner dieser Datei und ohne `COMPOSE_FILE`: Ohne `-f` sucht Compose eine `compose.yaml` auch im Arbeitsordner und dessen Elternordnern (etwa in `/tmp`, wo jeder Benutzer schreiben darf); so liest es weder eine fremde Compose-Datei noch eine fremde `.env`. Gibt es keinen Container und kein Netz mehr, gilt das als Erfolg.
 6. Nur mit `--purge`: die Daten löschen, Schritt für Schritt je Datenart. Heute ist das ein Schritt, `docker volume rm -- vos-mod-<id>-data`; ein Volume, das es nicht mehr gibt, gilt als gelöscht. Legt der Supervisor später PostgreSQL-Datenbanken an, kommen Datenbank und Rolle als weiterer Schritt dazu.
 7. Erst danach die Zustandsdateien löschen: `state.json` zuerst, dann `compose.json`, `module.json` und liegengebliebene temporäre Dateien (`.state.json.*` usw.), zuletzt den leeren Ordner. Andere Dateien löscht der Supervisor nicht: Liegen fremde Dateien im Ordner, bleibt er stehen, und `remove` endet mit Exit-Code 1 und nennt den Pfad.
-8. Ausgabe auf stdout: `Module <id> removed; its data was kept (volume vos-mod-<id>-data). Delete it with: vos-supervisor remove <id> --purge` bzw. mit `--purge` `Module <id> and its data removed.` Danach folgt über slog der Hinweis auf `vos-core oidc-client remove <id>`: War das Modul zur Anmeldung registriert, muss der Admin den Client im Kern selbst entfernen; der Supervisor fasst den Kern nicht an.
+8. Ausgabe auf stdout: `Module <id> removed; its data was kept (volume vos-mod-<id>-data). Delete it with: vos-supervisor remove <id> --purge` bzw. mit `--purge` `Module <id> and its data removed.` Danach folgt, auf stdout und als slog-Zeile, der Hinweis `If the module was registered for sign-in, also remove its client in the core: vos-core oidc-client remove <id>`: War das Modul zur Anmeldung registriert, muss der Admin den Client im Kern selbst entfernen; der Supervisor fasst den Kern nicht an.
 
-**Teilzustand:** `remove` braucht kein `state.json`. Es räumt auch die Reste einer fehlgeschlagenen ersten Installation auf (nur `compose.json` und `module.json`, ein leerer Ordner, ein Ordner ohne `compose.json`). Antwortet Docker nicht oder schlägt `down` oder `volume rm` fehl, endet `remove` mit Exit-Code 1, und der Zustand bleibt unverändert: Ein erneutes `remove` setzt fort. `remove <id> --purge` auf ein schon entferntes Modul (Ordner weg, Volume noch da) löscht das Volume.
+**Teilzustand:** `remove` braucht kein `state.json`. Es räumt auch die Reste einer fehlgeschlagenen ersten Installation auf (nur `compose.json` und `module.json`, ein leerer Ordner, ein Ordner ohne `compose.json`). Antwortet Docker nicht oder schlägt `down` oder `volume rm` fehl, endet `remove` mit Exit-Code 1, und der Zustand bleibt unverändert: Ein erneutes `remove` setzt fort; die Fehlermeldung sagt das und nennt den Befehl (`run vos-supervisor remove <id> [--purge] again to continue`). `remove <id> --purge` auf ein schon entferntes Modul (Ordner weg, Volume noch da) löscht das Volume.
 
 Ins Log schreibt der Supervisor nur Modul-ID, Aktion und `purge=true/false`, keine Inhalte der Moduldaten. Einen Eintrag im Prüfprotokoll des Kerns gibt es noch nicht.
 
@@ -99,6 +99,7 @@ Module erhalten weder den Docker-Socket noch Ordner des Hosts.
 
 ```
 <dir>/lock                          Sperrdatei während install, stop, start, remove
+<dir>/.down-<id>.json               Ersatz-Compose-Datei, nur während remove ohne compose.json
 <dir>/modules/<id>/module.json      Kopie des installierten Manifests
 <dir>/modules/<id>/compose.json     erzeugte Compose-Datei
 <dir>/modules/<id>/state.json       {id, version, image, digest, installed_at}
@@ -134,4 +135,4 @@ docker compose -p vos-<id> -f ./.supervisor/modules/<id>/compose.json logs
 
 Aufräumen: `vos-supervisor remove <id> --dir ./.supervisor`, mit `--purge --yes` samt Daten. Das Image löscht der Supervisor nicht (`docker image rm`).
 
-Der Integrationstest (`go test ./core/internal/supervisor/`, nicht mit `-short`) baut ein kleines Image aus `busybox`, installiert es so, prüft die Härtung am laufenden Container und danach `stop`, `start`, `remove` (Daten in `/data` überleben eine erneute Installation, auch ohne `compose.json`) und `remove --purge`. Ohne erreichbaren Docker-Daemon wird er übersprungen.
+Der Integrationstest (`go test ./core/internal/supervisor/`, nicht mit `-short`) baut ein kleines Image aus `busybox`, installiert es so, prüft die Härtung am laufenden Container und danach `stop`, `start`, `remove` (Daten in `/data` überleben eine erneute Installation; `remove` auch ohne `compose.json`, während kaputte `compose.yaml` und `.env` im Arbeitsordner, in `$TMPDIR` und über dem Zustandsordner liegen) und `remove --purge`. Ohne erreichbaren Docker-Daemon wird er übersprungen.

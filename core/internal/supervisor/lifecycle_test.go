@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -94,12 +95,12 @@ func TestStopStartRefused(t *testing.T) {
 				args  []string
 				want  string
 			}{
-				{name: "not installed", args: []string{cmd, "imkerei", "--dir", dir}, want: "module imkerei is not installed"},
+				{name: "not installed", args: []string{cmd, "imkerei", "--dir", dir}, want: "module imkerei is not installed (installed modules: vos-supervisor list)"},
 				{name: "no state.json", setup: func(t *testing.T) {
 					if err := os.MkdirAll(filepath.Join(dir, "modules", "imkerei"), 0o700); err != nil {
 						t.Fatal(err)
 					}
-				}, args: []string{cmd, "imkerei", "--dir", dir}, want: "module imkerei is not installed"},
+				}, args: []string{cmd, "imkerei", "--dir", dir}, want: "module imkerei is not installed (installed modules: vos-supervisor list)"},
 				{name: "no ID", args: []string{cmd, "--dir", dir}, want: "exactly one module ID"},
 				{name: "two IDs", args: []string{cmd, "imkerei", "kasse", "--dir", dir}, want: "exactly one module ID"},
 				{name: "path", args: []string{cmd, "../x", "--dir", dir}, want: "not a module ID"},
@@ -126,8 +127,9 @@ func TestStopStartRefused(t *testing.T) {
 }
 
 func TestRemove(t *testing.T) {
-	keptMsg := "Module imkerei removed; its data was kept (volume vos-mod-imkerei-data). Delete it with: vos-supervisor remove imkerei --purge\n"
-	purgedMsg := "Module imkerei and its data removed.\n"
+	oidcMsg := "If the module was registered for sign-in, also remove its client in the core: vos-core oidc-client remove imkerei\n"
+	keptMsg := "Module imkerei removed; its data was kept (volume vos-mod-imkerei-data). Delete it with: vos-supervisor remove imkerei --purge\n" + oidcMsg
+	purgedMsg := "Module imkerei and its data removed.\n" + oidcMsg
 	write := func(t *testing.T, mdir string, names ...string) {
 		t.Helper()
 		if err := os.MkdirAll(mdir, 0o700); err != nil {
@@ -186,13 +188,19 @@ func TestRemove(t *testing.T) {
 			if r.code != 0 || r.stdout != tc.stdout {
 				t.Fatalf("exit %d, stdout %q, stderr %s", r.code, r.stdout, r.stderr)
 			}
-			file := ""
+			file := filepath.Join(dir, ".down-imkerei.json")
 			if tc.withFile {
 				file = filepath.Join(mdir, "compose.json")
 			}
 			want := append([]string{"down vos-imkerei " + file}, tc.wantCalls...)
 			if !slices.Equal(d.calls, want) {
 				t.Fatalf("calls %q, want %q", d.calls, want)
+			}
+			if !tc.withFile {
+				assertDownStub(t, d.downFiles[0])
+				if exists(file) {
+					t.Fatalf("stub %s left behind", file)
+				}
 			}
 			if exists(mdir) {
 				t.Fatalf("%s still there", mdir)
@@ -214,6 +222,44 @@ func TestRemove(t *testing.T) {
 	}
 }
 
+// assertDownStub checks the Compose file remove passes when compose.json
+// is gone: no service that could start, the module network to remove.
+func assertDownStub(t *testing.T, content string) {
+	t.Helper()
+	var f struct {
+		Name     string
+		Services map[string]struct {
+			Image    string
+			Scale    *int
+			Networks []string
+		}
+		Networks map[string]struct{ Name string }
+	}
+	if err := json.Unmarshal([]byte(content), &f); err != nil {
+		t.Fatalf("stub: %v\n%s", err, content)
+	}
+	svc, ok := f.Services["down"]
+	if f.Name != "vos-imkerei" || len(f.Services) != 1 || !ok || svc.Scale == nil || *svc.Scale != 0 ||
+		!slices.Equal(svc.Networks, []string{"vos-mod-imkerei"}) ||
+		len(f.Networks) != 1 || f.Networks["vos-mod-imkerei"].Name != "vos-mod-imkerei" {
+		t.Fatalf("stub:\n%s", content)
+	}
+}
+
+func TestRemoveStubFails(t *testing.T) {
+	dir := privateDir(t)
+	// A directory where the stub goes: writing it fails, Docker is not called.
+	if err := os.Mkdir(filepath.Join(dir, ".down-imkerei.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	d := newFake()
+	r := runMain(t, d, "remove", "imkerei", "--purge", "--yes", "--dir", dir)
+	if r.code != 1 || len(d.calls) != 0 {
+		t.Fatalf("exit %d, calls %v, stderr %s", r.code, d.calls, r.stderr)
+	}
+	assertNoLock(t, dir)
+}
+
 func TestRemoveRefused(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -230,7 +276,7 @@ func TestRemoveRefused(t *testing.T) {
 		{name: "no ID", args: []string{"--dir", "DIR"}, code: 2, want: "exactly one module ID"},
 		{name: "two IDs", args: []string{"imkerei", "kasse", "--dir", "DIR"}, code: 2, want: "exactly one module ID"},
 		{name: "unknown flag", args: []string{"imkerei", "--force", "--dir", "DIR"}, code: 2, want: "flag"},
-		{name: "not installed", args: []string{"imkerei", "--dir", "DIR"}, notInstall: true, code: 2, want: "module imkerei is not installed"},
+		{name: "not installed", args: []string{"imkerei", "--dir", "DIR"}, notInstall: true, code: 2, want: "module imkerei is not installed (installed modules: vos-supervisor list)"},
 		{name: "purge not interactive", args: []string{"imkerei", "--purge", "--dir", "DIR"}, stdin: "imkerei\n", code: 2, want: "--yes"},
 		{name: "purge wrong answer", args: []string{"imkerei", "--purge", "--dir", "DIR"}, stdin: "yes\n", interactive: true, code: 2, want: "did not match"},
 		{name: "purge empty answer", args: []string{"imkerei", "--purge", "--dir", "DIR"}, interactive: true, code: 2, want: "did not match"},
@@ -268,7 +314,7 @@ func TestRemovePurgeConfirmed(t *testing.T) {
 	for _, answer := range []string{"imkerei\n", "imkerei\r\n", "imkerei"} {
 		dir, d := installed(t)
 		r := runMainWithInput(t, d, answer, true, "remove", "imkerei", "--purge", "--dir", dir)
-		if r.code != 0 || r.stdout != "Module imkerei and its data removed.\n" {
+		if r.code != 0 || !strings.HasPrefix(r.stdout, "Module imkerei and its data removed.\n") {
 			t.Fatalf("%q: exit %d, stdout %q, stderr %s", answer, r.code, r.stdout, r.stderr)
 		}
 		if !strings.Contains(r.stderr, "This permanently deletes the data of module imkerei. Type the module ID to confirm:") {
@@ -286,21 +332,22 @@ func TestRemoveDockerFails(t *testing.T) {
 		args  []string
 		setup func(*fakeDocker)
 		want  string
+		retry string
 	}{
 		{name: "down", setup: func(d *fakeDocker) {
 			d.downErr = errors.New("docker compose down: Cannot connect to the Docker daemon")
-		}, want: "Cannot connect"},
-		{name: "down timeout", setup: func(d *fakeDocker) { d.downErr = errors.New("docker compose down: no answer within 2m0s") }, want: "no answer"},
+		}, want: "Cannot connect", retry: "vos-supervisor remove imkerei"},
+		{name: "down timeout", setup: func(d *fakeDocker) { d.downErr = errors.New("docker compose down: no answer within 2m0s") }, want: "no answer", retry: "vos-supervisor remove imkerei"},
 		{name: "volume rm", args: []string{"--purge", "--yes"}, setup: func(d *fakeDocker) {
 			d.volumeErr = errors.New("docker volume rm: volume is in use")
-		}, want: "delete data volume of module imkerei: docker volume rm: volume is in use"},
+		}, want: "delete data volume of module imkerei: docker volume rm: volume is in use", retry: "vos-supervisor remove imkerei --purge"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			dir, d := installed(t)
 			tc.setup(d)
 			r := runMain(t, d, append([]string{"remove", "imkerei", "--dir", dir}, tc.args...)...)
-			if r.code != 1 || !strings.Contains(r.stderr, tc.want) {
+			if r.code != 1 || !strings.Contains(r.stderr, tc.want) || !strings.Contains(r.stderr, "run "+tc.retry+" again to continue") {
 				t.Fatalf("exit %d, stderr %q", r.code, r.stderr)
 			}
 			for _, n := range []string{"state.json", "compose.json", "module.json"} {

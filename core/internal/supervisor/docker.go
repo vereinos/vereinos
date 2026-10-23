@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -21,8 +22,8 @@ type Docker interface {
 	ComposeUp(ctx context.Context, project, file string) error
 	ComposePS(ctx context.Context, project, file string) ([]Container, error)
 	ComposeStop(ctx context.Context, project, file string) error
-	// ComposeDown removes the containers and networks of project. An empty
-	// file means without -f: Compose then finds them by the project label.
+	// ComposeDown removes all containers of project (by label, also those
+	// file does not name) and the networks file uses. file is required.
 	ComposeDown(ctx context.Context, project, file string) error
 	// VolumeRemove deletes a volume; a volume that does not exist is no error.
 	VolumeRemove(ctx context.Context, name string) error
@@ -177,23 +178,17 @@ func (c *CLI) ComposeStop(ctx context.Context, project, file string) error {
 }
 
 func (c *CLI) ComposeDown(ctx context.Context, project, file string) error {
-	timeout := orDefault(c.StopTimeout, 2*time.Minute)
-	if file != "" {
-		_, err := c.run(ctx, timeout, "compose", "-p", project, "-f", file, "down", "--remove-orphans")
-		return err
+	if file == "" {
+		return errors.New("docker compose down: no compose file given")
 	}
-	// Without -f, Compose would read a compose file from the working
-	// directory or COMPOSE_FILE if there is one. An empty directory and no
-	// COMPOSE_FILE leave only the project label to find the containers by.
-	empty, err := os.MkdirTemp("", "vos-supervisor-")
-	if err != nil {
-		return fmt.Errorf("docker compose down: %w", err)
-	}
-	defer func() { _ = os.Remove(empty) }()
-	_, err = c.runIn(ctx, timeout, func(cmd *exec.Cmd) {
-		cmd.Dir = empty
+	// Always with -f, so Compose looks for no other compose file (it would
+	// search the working directory and its parents). It runs in the file's
+	// own private directory without COMPOSE_FILE, so no compose file or .env
+	// from the caller's working directory or $TMPDIR is read.
+	_, err := c.runIn(ctx, orDefault(c.StopTimeout, 2*time.Minute), func(cmd *exec.Cmd) {
+		cmd.Dir = filepath.Dir(file)
 		cmd.Env = withoutEnv(os.Environ(), "COMPOSE_FILE")
-	}, "compose", "-p", project, "down", "--remove-orphans")
+	}, "compose", "-p", project, "-f", file, "down", "--remove-orphans")
 	return err
 }
 

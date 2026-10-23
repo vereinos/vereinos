@@ -145,3 +145,23 @@ func checkDatabase(m *manifest.Manifest) error {
 	}
 	return nil
 }
+
+// downStub returns the Compose file (JSON) remove passes with -f when the
+// module's compose.json is gone. Compose then never looks for a compose
+// file or .env elsewhere: `down --remove-orphans` finds the containers by
+// the project label and removes the module network. Compose removes only
+// networks a service uses, hence the service; it has scale 0 and is never
+// created, its image is never pulled.
+func downStub(id string) ([]byte, error) {
+	out, err := json.MarshalIndent(map[string]any{
+		"name": Project(id),
+		"services": map[string]any{
+			"down": map[string]any{"image": "vos-supervisor-down", "scale": 0, "networks": []string{Network(id)}},
+		},
+		"networks": map[string]any{Network(id): map[string]any{"name": Network(id)}},
+	}, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(out, '\n'), nil
+}

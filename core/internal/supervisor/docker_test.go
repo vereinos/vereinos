@@ -114,10 +114,11 @@ func TestCLITimeout(t *testing.T) {
 func TestCLIStopDownVolume(t *testing.T) {
 	ctx := context.Background()
 	c := fakeCLI(t, "echo")
+	file := filepath.Join(t.TempDir(), "compose.json")
 	if err := c.ComposeStop(ctx, "vos-a", "/x/compose.json"); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.ComposeDown(ctx, "vos-a", "/x/compose.json"); err != nil {
+	if err := c.ComposeDown(ctx, "vos-a", file); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.VolumeRemove(ctx, "vos-mod-a-data"); err != nil {
@@ -129,8 +130,22 @@ func TestCLIStopDownVolume(t *testing.T) {
 	if err := fakeCLI(t, "fail").VolumeRemove(ctx, "vos-mod-a-data"); err == nil || !strings.Contains(err.Error(), "Cannot connect") {
 		t.Fatalf("daemon down: %v", err)
 	}
-	if err := fakeCLI(t, "fail").ComposeDown(ctx, "vos-a", ""); err == nil {
-		t.Fatal("want error")
+	if err := fakeCLI(t, "fail").ComposeDown(ctx, "vos-a", file); err == nil || !strings.Contains(err.Error(), "Cannot connect") {
+		t.Fatalf("daemon down: %v", err)
+	}
+}
+
+// TestCLIComposeDownNeedsFile: without -f, Compose would search the working
+// directory and its parents for a compose file; ComposeDown refuses that
+// without running docker.
+func TestCLIComposeDownNeedsFile(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "argv")
+	t.Setenv("VOS_FAKE_DOCKER_OUT", out)
+	if err := fakeCLI(t, "argv").ComposeDown(context.Background(), "vos-a", ""); err == nil || !strings.Contains(err.Error(), "no compose file") {
+		t.Fatalf("err: %v", err)
+	}
+	if exists(out) {
+		t.Fatal("docker was called")
 	}
 }
 
@@ -143,17 +158,19 @@ func TestCLIArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	private := t.TempDir()
+	file := filepath.Join(private, ".down-a.json")
 	cases := []struct {
 		name string
 		call func(c *CLI) error
 		args string
-		// inWD: the call runs in the working directory with the environment as is.
-		inWD bool
+		// dir: the call runs there without COMPOSE_FILE; "" means in the
+		// working directory with the environment as is.
+		dir string
 	}{
-		{"stop", func(c *CLI) error { return c.ComposeStop(ctx, "vos-a", "/x/compose.json") }, "compose -p vos-a -f /x/compose.json stop", true},
-		{"down with file", func(c *CLI) error { return c.ComposeDown(ctx, "vos-a", "/x/compose.json") }, "compose -p vos-a -f /x/compose.json down --remove-orphans", true},
-		{"down by project", func(c *CLI) error { return c.ComposeDown(ctx, "vos-a", "") }, "compose -p vos-a down --remove-orphans", false},
-		{"volume rm", func(c *CLI) error { return c.VolumeRemove(ctx, "vos-mod-a-data") }, "volume rm -- vos-mod-a-data", true},
+		{"stop", func(c *CLI) error { return c.ComposeStop(ctx, "vos-a", "/x/compose.json") }, "compose -p vos-a -f /x/compose.json stop", ""},
+		{"down", func(c *CLI) error { return c.ComposeDown(ctx, "vos-a", file) }, "compose -p vos-a -f " + file + " down --remove-orphans", private},
+		{"volume rm", func(c *CLI) error { return c.VolumeRemove(ctx, "vos-mod-a-data") }, "volume rm -- vos-mod-a-data", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -168,18 +185,28 @@ func TestCLIArguments(t *testing.T) {
 			if len(lines) != 3 || lines[0] != tc.args {
 				t.Fatalf("args %q, want %q", lines, tc.args)
 			}
-			if tc.inWD {
+			if tc.dir == "" {
 				if lines[1] != wd || lines[2] != "COMPOSE_FILE=/elsewhere/compose.yaml" {
 					t.Fatalf("dir/env changed: %q", lines[1:])
 				}
 				return
 			}
-			if lines[1] == wd || lines[2] != "COMPOSE_FILE=" {
-				t.Fatalf("down without -f must run in an empty directory without COMPOSE_FILE: %q", lines[1:])
-			}
-			if exists(lines[1]) {
-				t.Fatalf("temporary directory %s left behind", lines[1])
+			if !sameDir(t, lines[1], tc.dir) || lines[2] != "COMPOSE_FILE=" {
+				t.Fatalf("compose down must run in the compose file's directory without COMPOSE_FILE: %q", lines[1:])
 			}
 		})
 	}
+}
+
+func sameDir(t *testing.T, a, b string) bool {
+	t.Helper()
+	fa, err := os.Stat(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fb, err := os.Stat(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return os.SameFile(fa, fb)
 }

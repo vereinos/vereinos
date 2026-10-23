@@ -501,7 +501,7 @@ func installedModule(name string, args []string, env Env) (dir string, st *State
 		st, err = readState(moduleDir(dir, id))
 	}
 	if err == nil && st == nil {
-		err = usagef("module %s is not installed", id)
+		err = usagef("module %s is not installed (installed modules: vos-supervisor list)", id)
 	}
 	if err != nil {
 		releaseLock(unlock, &err)
@@ -583,7 +583,7 @@ func remove(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 	}
 	defer releaseLock(unlock, &err)
 	if !exists && !*purge {
-		return usagef("module %s is not installed", id)
+		return usagef("module %s is not installed (installed modules: vos-supervisor list)", id)
 	}
 
 	mdir := moduleDir(dir, id)
@@ -592,17 +592,35 @@ func remove(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 		if !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		file = ""
+		// No compose.json (interrupted install, or already removed): a stub
+		// in the private state directory, never Compose's own file search.
+		file = downStubPath(dir, id)
+		stub, err := downStub(id)
+		if err != nil {
+			return err
+		}
+		if err := writeFileAtomic(file, stub); err != nil {
+			return err
+		}
+		defer func() {
+			if rerr := os.Remove(file); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+				err = errors.Join(err, rerr)
+			}
+		}()
+	}
+	retry := "vos-supervisor remove " + id
+	if *purge {
+		retry += " --purge"
 	}
 	log.Info("removing module", "module", id, "purge", *purge)
 	if err := env.Docker.ComposeDown(ctx, Project(id), file); err != nil {
-		return err
+		return fmt.Errorf("%w\nNothing was deleted from the state directory; once Docker works, run %s again to continue", err, retry)
 	}
 	if *purge {
 		for _, s := range purgeSteps {
 			log.Info("deleting module data", "module", id, "data", s.what)
 			if err := s.run(ctx, env.Docker, id); err != nil {
-				return fmt.Errorf("delete %s of module %s: %w", s.what, id, err)
+				return fmt.Errorf("delete %s of module %s: %w\nThe containers are removed, the state directory is unchanged; run %s again to continue", s.what, id, err, retry)
 			}
 		}
 	}
@@ -617,6 +635,7 @@ func remove(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 	} else {
 		fmt.Fprintf(env.Stdout, "Module %s removed; its data was kept (volume %s). Delete it with: vos-supervisor remove %s --purge\n", id, Volume(id), id)
 	}
+	fmt.Fprintf(env.Stdout, "If the module was registered for sign-in, also remove its client in the core: vos-core oidc-client remove %s\n", id)
 	log.Info("module removed", "module", id, "purge", *purge)
 	log.Info("if the module was registered for sign-in, remove its client in the core",
 		"command", "vos-core oidc-client remove "+id)
