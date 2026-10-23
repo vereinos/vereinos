@@ -49,6 +49,14 @@ Claude Code nutzt unter Windows die Git Bash; die Skripte unter `scripts/` laufe
    ```sh
    VOS_PUBLIC_URL=http://localhost:8300 VOS_DATA_DIR="$HOME/vereinos-daten" go run ./core/cmd/vos-core
    ```
+   Dieselben Schritte in PowerShell (Windows PowerShell 5 kennt kein `&&`, daher einzeln; immer zuerst ins Repo wechseln):
+   ```powershell
+   cd $HOME\code\vereinos
+   cd web; pnpm build; cd ..
+   $env:VOS_PUBLIC_URL = "http://localhost:8300"; $env:VOS_DATA_DIR = "$HOME\vereinos-daten"
+   go run ./core/cmd/vos-core
+   ```
+   Nach `git pull` oder einem Merge: Oberfläche neu bauen und den Kern neu starten (Strg+C, dann `go run` erneut); neue Migrationen laufen beim Start.
 5. In der Claude-App (Code) den Ordner `C:\Users\<name>\code\vereinos` öffnen.
 6. Codeberg-Token (optional, für Issues/Wiki per API): Datei `%USERPROFILE%\.config\codeberg-token` anlegen, Token hineinkopieren, dann in PowerShell als Benutzervariable setzen und Claude neu starten:
    ```powershell
