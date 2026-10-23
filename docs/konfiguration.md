@@ -11,6 +11,7 @@
 | `log_level`       | `VOS_LOG_LEVEL` | `info`              | `debug`, `info`, `warn` oder `error`                           |
 | `member_retention_years` | `VOS_MEMBER_RETENTION_YEARS` | `3` | ganze Zahl von 0 bis 10 |
 | `public_url`      | `VOS_PUBLIC_URL` | `http://localhost:8300` | `https://<hostname>[:port]` oder `http://localhost[:port]`, ohne Pfad; keine IP-Adresse (siehe [Öffentliche Adresse](#öffentliche-adresse)) |
+| `trusted_proxies` | `VOS_TRUSTED_PROXIES` | leer (keinem Proxy glauben) | Liste von IP-Adressen oder CIDR-Netzen, z. B. `["127.0.0.1", "172.18.0.0/16"]`; in der Variable durch Komma getrennt; kein `/0`, keine gesetzten Host-Bits, keine Zone (siehe [Reverse-Proxy](#reverse-proxy)) |
 
 `member_retention_years` ist die Löschfrist für ausgetretene Mitglieder: so viele volle Kalenderjahre nach dem Jahr des Austritts bleiben die Daten erhalten, danach löscht der Kern sie selbst. Begründung des Standards und Beispiele: [Mitglieder](mitglieder.md#löschfrist). Der Kern liest die Frist nur beim Start. Eine geänderte Frist gilt deshalb erst nach einem Neustart von `vos-core`; eine kürzere Frist wirkt dann gleich beim Löschlauf direkt nach dem Start, auch für früher Ausgetretene. Ohne Neustart rechnen die Läufe alle 24 Stunden weiter mit der alten Frist.
 
@@ -41,9 +42,50 @@ vos-core: invalid configuration:
   - public_url: "http://192.168.1.5:8300" must use a host name, not an IP address (WebAuthn does not accept IP addresses) (from VOS_PUBLIC_URL)
 ```
 
-> **Einschränkung hinter einem Reverse-Proxy:** Der Kern begrenzt Anmeldeversuche (alle POST unter `/api/v1/auth` außer Abmelden, also `/logout` und `/logout-all`) je Absenderadresse auf 10 pro Minute (5 direkt hintereinander) und insgesamt auf 60 pro Minute. Hinter einem Reverse-Proxy sieht er als Absender aber nur den Proxy. Dann teilen sich **alle** Clients ein einziges Limit: Wer von außen alle paar Sekunden eine Anmeldung startet, kann damit auch die Anmeldung der Administration blockieren (Antwort `429`). Abmelden bleibt immer möglich. Den Header `X-Forwarded-For` wertet der Kern bewusst noch nicht aus, weil ihn jeder Client fälschen kann. Abhilfe bringt erst die Einstellung für vertrauenswürdige Proxys (geplant, vor dem Einsatz mit Internetzugang). Bis dahin den Proxy möglichst nur aus bekannten Netzen erreichbar machen (Vereinsnetz, VPN) oder dort selbst ein Limit je Client setzen (z. B. `limit_req` bei nginx).
+> **Hinter einem Reverse-Proxy** `trusted_proxies` setzen, sonst teilen sich alle Clients ein Limit für Anmeldeversuche (siehe [Reverse-Proxy](#reverse-proxy)).
 
 Der Standard `http://localhost:8300` passt zum Standard von `addr`. Öffne die Oberfläche dann über `http://localhost:8300`, nicht über `http://127.0.0.1:8300` – sonst passt der Ursprung nicht. Für den Vite-Entwicklungsserver (`pnpm dev` in `web/`) den Kern mit `VOS_PUBLIC_URL=http://localhost:5173` starten.
+
+## Reverse-Proxy
+
+Der Kern begrenzt Anmeldeversuche (alle POST unter `/api/v1/auth` außer Abmelden, also `/logout` und `/logout-all`) je Absenderadresse auf 10 pro Minute (5 direkt hintereinander) und insgesamt auf 60 pro Minute. Hinter einem Reverse-Proxy sieht er als Absender zunächst nur den Proxy. Ohne weitere Einstellung teilen sich dann **alle** Clients ein einziges Limit: Wer von außen alle paar Sekunden eine Anmeldung startet, blockiert damit auch die Anmeldung der Administration (Antwort `429`). Abmelden bleibt immer möglich.
+
+Abhilfe: in `trusted_proxies` die Adressen der Proxys nennen, die direkt mit dem Kern sprechen. Nur von diesen Absendern glaubt der Kern den Header `X-Forwarded-For`; das Limit gilt dann je echtem Client.
+
+```json
+{
+  "public_url": "https://verein.example",
+  "trusted_proxies": ["127.0.0.1", "::1"]
+}
+```
+
+Oder per Umgebung: `VOS_TRUSTED_PROXIES=127.0.0.1,::1` (Leerzeichen um die Einträge sind erlaubt). Läuft der Proxy in einem Docker-Netz, dessen Netz eintragen, z. B. `172.18.0.0/16`.
+
+- Ein Eintrag ist eine IP-Adresse (`10.0.0.5`, `::1`) oder ein CIDR-Netz (`172.18.0.0/16`). Der Kern lehnt beim Start ab: Unlesbares, `0.0.0.0/0` und `::/0` (damit würde er jedem Absender glauben), Netze mit gesetzten Host-Bits (`10.0.0.5/8`, gemeint ist `10.0.0.0/8`) und Zonen (`fe80::1%eth0`).
+- **Standard ist leer:** Der Kern wertet `X-Forwarded-For` dann gar nicht aus, denn jeder Client kann den Header fälschen.
+- Der Kern liest `X-Forwarded-For` **von rechts** und überspringt vertrauenswürdige Proxys; der erste andere Eintrag gilt als Client. Einträge, die ein Client selbst vorne in den Header schreibt, wirken so nicht. Ist ein Eintrag unlesbar, gilt der zuletzt geprüfte Proxy als Absender. Mehrere Proxy-Stufen (z. B. CDN vor Caddy) gehen, wenn alle Stufen eingetragen sind. Höchstens 32 Einträge werden betrachtet.
+- `X-Real-IP` und `Forwarded` wertet der Kern nicht aus.
+- Nur Proxys eintragen, die die Adresse ihres Absenders an `X-Forwarded-For` anhängen oder den Header neu setzen – wie Caddy und nginx in den Beispielen unten.
+
+**Caddy** setzt `X-Forwarded-For` mit `reverse_proxy` von selbst:
+
+```
+verein.example {
+	reverse_proxy 127.0.0.1:8300
+}
+```
+
+**nginx** braucht die Zeile ausdrücklich:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8300;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+```
+
+Die Client-Adressen liegen nur flüchtig im Arbeitsspeicher und erscheinen nicht in Logs (siehe [Verarbeitungsverzeichnis Anmeldung](datenschutz/anmeldung.md)).
 
 ## Erste Einrichtung
 
@@ -156,7 +198,7 @@ WARN unknown VOS_ environment variables, not used by vos-core names=[VOS_ADRR]
 
 Der Kern lauscht dann weiter auf dem bisherigen `addr` – gemeint war hier `VOS_ADDR`.
 
-Beim Start protokolliert der Kern `addr`, `data_dir`, `log_level`, `member_retention_years`, `public_url` und die genutzte Konfigurationsdatei (`none`, wenn keine gelesen wurde). Diese Zeile richtet sich nach `log_level` und fehlt bei `warn` oder `error`; die Start-Warnungen oben erscheinen dagegen immer.
+Beim Start protokolliert der Kern `addr`, `data_dir`, `log_level`, `member_retention_years`, `public_url`, `trusted_proxies` und die genutzte Konfigurationsdatei (`none`, wenn keine gelesen wurde). Diese Zeile richtet sich nach `log_level` und fehlt bei `warn` oder `error`; die Start-Warnungen oben erscheinen dagegen immer.
 
 ## Fehlermeldungen und Exit-Codes
 

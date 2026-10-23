@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/auth/authtest"
+	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
 
@@ -868,6 +870,42 @@ func TestRateLimitThroughHandler(t *testing.T) {
 	wantStatus(t, e.request("GET", "/status", nil, func(r *http.Request) { r.RemoteAddr = "198.51.100.7:5000" }), http.StatusOK, "")
 	e.clock.advance(6 * time.Second)
 	wantStatus(t, post("198.51.100.7:5000"), http.StatusOK, "")
+}
+
+func TestRateLimitPerClientBehindTrustedProxy(t *testing.T) {
+	const proxy = "10.0.0.5:4000"
+	for _, tc := range []struct {
+		name    string
+		trusted []netip.Prefix
+		shared  bool
+	}{
+		{"trusted proxy: limit per client", []netip.Prefix{netip.MustParsePrefix("10.0.0.5/32")}, false},
+		{"no trusted proxies: one limit for all", nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.h.(*handler).limiter = newRateLimiter(e.clock.now)
+			h := clientaddr.New(tc.trusted).Middleware(e.h)
+			post := func(client string) response {
+				return e.send(h, "POST", Prefix+"/login/begin", nil, func(r *http.Request) {
+					r.RemoteAddr = proxy
+					r.Header.Set("X-Forwarded-For", client)
+				})
+			}
+			for i := 0; ; i++ {
+				if post("198.51.100.1").Code == http.StatusTooManyRequests {
+					break
+				}
+				if i > hostBurst {
+					t.Fatalf("client A: no 429 after %d requests", i+1)
+				}
+			}
+			r := post("198.51.100.2")
+			if got := r.Code == http.StatusTooManyRequests; got != tc.shared {
+				t.Fatalf("client B: status %d, shared limit = %v", r.Code, tc.shared)
+			}
+		})
+	}
 }
 
 // exhaust uses up the sign-in attempts of addr with POST /login/begin.

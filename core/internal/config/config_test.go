@@ -615,3 +615,103 @@ func TestPublicURL(t *testing.T) {
 		})
 	}
 }
+
+func TestParseTrustedProxies(t *testing.T) {
+	cases := []struct {
+		in      string
+		want    string
+		wantErr string
+	}{
+		{"10.0.0.5", "10.0.0.5/32", ""},
+		{"::1", "::1/128", ""},
+		{"172.18.0.0/16", "172.18.0.0/16", ""},
+		{"fd00::/8", "fd00::/8", ""},
+		{"::ffff:10.0.0.5", "10.0.0.5/32", ""},
+		{"::ffff:10.0.0.0/104", "10.0.0.0/8", ""},
+		{"0.0.0.0/0", "", "would trust every sender"},
+		{"::/0", "", "would trust every sender"},
+		{"::ffff:0.0.0.0/96", "", "would trust every sender"},
+		{"10.0.0.5/8", "", "has host bits set; the network is written 10.0.0.0/8"},
+		{"fe80::1%eth0", "", "must not contain a zone"},
+		{"abc", "", "is not an IP address or CIDR network"},
+		{"10.0.0.0/33", "", "is not an IP address or CIDR network"},
+		{"", "", "is not an IP address or CIDR network"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.in, func(t *testing.T) {
+			got, err := ParseTrustedProxies([]string{tc.in})
+			if tc.wantErr != "" {
+				wantErrContaining(t, err, strconv.Quote(tc.in), tc.wantErr)
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(got) != 1 || got[0].String() != tc.want {
+				t.Fatalf("got %v, want [%s]", got, tc.want)
+			}
+		})
+	}
+	if _, err := ParseTrustedProxies([]string{"abc", "10.0.0.1", "::/0"}); err == nil || len(err.(interface{ Unwrap() []error }).Unwrap()) != 2 {
+		t.Fatalf("want both bad entries reported, got %v", err)
+	}
+	if got, err := ParseTrustedProxies(nil); err != nil || len(got) != 0 {
+		t.Fatalf("empty list: %v, %v", got, err)
+	}
+}
+
+func TestTrustedProxies(t *testing.T) {
+	if got := Defaults().TrustedProxies; len(got) != 0 {
+		t.Fatalf("default trusted_proxies = %q, want none", got)
+	}
+	cases := []struct {
+		name  string
+		file  string
+		env   []string
+		want  []string
+		wants []string
+	}{
+		{"default", `{}`, nil, nil, nil},
+		{"file", `{"trusted_proxies": ["10.0.0.0/8", "::1"]}`, nil, []string{"10.0.0.0/8", "::1"}, nil},
+		{"env with spaces", `{}`, []string{"VOS_TRUSTED_PROXIES= 10.0.0.1 , fd00::/8"}, []string{"10.0.0.1", "fd00::/8"}, nil},
+		{"env overrides file", `{"trusted_proxies": ["10.0.0.0/8"]}`, []string{"VOS_TRUSTED_PROXIES=192.0.2.1"}, []string{"192.0.2.1"}, nil},
+		{"empty list in file", `{"trusted_proxies": []}`, nil, []string{}, nil},
+		{"all bad entries from file", `{"trusted_proxies": ["0.0.0.0/0", "::/0", "10.0.0.5/8", "fe80::1%eth0", "abc"]}`, nil, nil, []string{
+			`trusted_proxies: "0.0.0.0/0" would trust every sender; list the addresses or networks of the proxies (from FILE)`,
+			`trusted_proxies: "::/0" would trust every sender`,
+			`trusted_proxies: "10.0.0.5/8" has host bits set; the network is written 10.0.0.0/8 (from FILE)`,
+			`trusted_proxies: "fe80::1%eth0" must not contain a zone`,
+			`trusted_proxies: "abc" is not an IP address or CIDR network, e.g. 10.0.0.5 or 172.18.0.0/16 (from FILE)`,
+		}},
+		{"bad entry from env", `{}`, []string{"VOS_TRUSTED_PROXIES=10.0.0.1,abc"}, nil, []string{
+			`trusted_proxies: "abc" is not an IP address or CIDR network, e.g. 10.0.0.5 or 172.18.0.0/16 (from VOS_TRUSTED_PROXIES)`,
+		}},
+		{"string instead of list", `{"trusted_proxies": "10.0.0.1"}`, nil, nil, []string{
+			"config file FILE: line 1, column", "trusted_proxies: expected a list of strings, got string",
+		}},
+		{"number in list", `{"trusted_proxies": [1]}`, nil, nil, []string{
+			"config file FILE: line 1, column", "trusted_proxies: expected a list of strings, got number",
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			noDefaultFile(t)
+			path := writeFile(t, tc.file)
+			cfg, err := Load(append([]string{"VOS_CONFIG=" + path}, tc.env...))
+			if tc.wants != nil {
+				wants := make([]string, len(tc.wants))
+				for i, w := range tc.wants {
+					wants[i] = strings.ReplaceAll(w, "FILE", path)
+				}
+				wantErrContaining(t, err, wants...)
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !reflect.DeepEqual(cfg.TrustedProxies, tc.want) || len(cfg.UnknownEnv) > 0 {
+				t.Fatalf("TrustedProxies = %q (unknown env %q), want %q", cfg.TrustedProxies, cfg.UnknownEnv, tc.want)
+			}
+		})
+	}
+}

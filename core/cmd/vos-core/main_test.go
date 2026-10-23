@@ -55,7 +55,7 @@ func TestLogStartup(t *testing.T) {
 		{"unknown env warning survives log_level error", "127.0.0.1:8300", "error", []string{"VOS_ADRR"},
 			[]string{envWarn, "VOS_ADRR"}, []string{summary, netWarn}, slog.LevelError},
 		{"both warnings and summary at info", ":8300", "info", []string{"VOS_ADRR"},
-			[]string{netWarn, envWarn, summary, "config_file=none", "public_url=http://localhost:8300"}, nil, slog.LevelInfo},
+			[]string{netWarn, envWarn, summary, "config_file=none", "public_url=http://localhost:8300", "trusted_proxies=[]"}, nil, slog.LevelInfo},
 		{"loopback without unknown env logs only the summary", "127.0.0.1:8300", "info", nil,
 			[]string{summary}, []string{netWarn, envWarn}, slog.LevelInfo},
 	}
