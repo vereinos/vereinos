@@ -2,6 +2,8 @@
 
 Mit `vos` pflegt die Administration Mitglieder und Rollen auch im Terminal, gleichwertig zur Oberfläche. `vos` nutzt dieselbe HTTP-API des Kerns wie die Oberfläche (siehe [Architektur](architektur.md), Abschnitt 3); die Rechte prüft allein der Kern. Die CLI braucht nur die Go-Standardbibliothek und spricht keine Kern-Pakete außer `version` und `manifest` an.
 
+Module installieren und starten gehört nicht zu `vos`, sondern zum eigenen Programm `vos-supervisor`, dem einzigen mit Zugriff auf Docker: siehe [Supervisor](supervisor.md).
+
 ## Adresse
 
 `vos` spricht mit dem Kern unter `--url` oder der Umgebungsvariable `VOS_URL`, sonst unter `http://127.0.0.1:8300`. Erlaubt sind `https://host[:port]` und `http://` nur für Loopback-Adressen (`127.0.0.1`, `::1`, `localhost`): Sonst würde das Sitzungstoken unverschlüsselt übertragen; `vos` bricht dann mit Exit-Code 2 ab. Eine Anfrage wartet höchstens 30 Sekunden.

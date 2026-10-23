@@ -57,6 +57,19 @@ var (
 	idPattern      = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
 	versionPattern = regexp.MustCompile(`^\d{4}\.\d{1,2}\.\d+$`)
 	rightPattern   = regexp.MustCompile(`^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$`)
+	// imagePattern is a repository name of the Docker reference grammar
+	// (distribution/reference): an optional registry host with port, then
+	// lowercase path components. Tag and digest are not allowed, the
+	// version is the tag. Nothing can start with "-", so the name is never
+	// read as an option of the docker CLI.
+	imagePattern = regexp.MustCompile(`^(` + domainComponent + `(\.` + domainComponent + `)*(:[0-9]+)?/)?` +
+		pathComponent + `(/` + pathComponent + `)*$`)
+)
+
+const (
+	domainComponent = `([a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9])`
+	pathComponent   = `[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*`
+	maxImageLen     = 255
 )
 
 // Load reads a manifest file, rejecting unknown fields, and validates it.
@@ -97,8 +110,11 @@ func (m *Manifest) Validate() error {
 	if m.Name["en"] == "" {
 		fail("name: an English name (\"en\") is required")
 	}
-	if m.Image == "" {
+	switch {
+	case m.Image == "":
 		fail("image: required")
+	case len(m.Image) > maxImageLen || !imagePattern.MatchString(m.Image):
+		fail("image %q: repository name like codeberg.org/oerm/vereinos-imkerei expected (lowercase, no tag or digest; the version is the tag)", m.Image)
 	}
 	if m.Ingress != nil {
 		if m.Ingress.Port < 1 || m.Ingress.Port > 65535 {

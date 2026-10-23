@@ -1,6 +1,8 @@
 # Build and caches
 /bin/
 /.cache/
+# Supervisor state for local development (docs/supervisor.md)
+/.supervisor/
 node_modules/
 dist/
 
