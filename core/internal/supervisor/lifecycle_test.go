@@ -260,6 +260,31 @@ func TestRemoveStubFails(t *testing.T) {
 	assertNoLock(t, dir)
 }
 
+// TestRemoveStubCleanupFails checks that a failure to delete the stub after
+// compose down reaches the result of remove.
+func TestRemoveStubCleanupFails(t *testing.T) {
+	dir := privateDir(t)
+	stub := filepath.Join(dir, ".down-imkerei.json")
+	d := newFake()
+	// Replace the stub by a non-empty directory, so deleting it fails.
+	d.afterDown = func(file string) {
+		if err := os.Remove(file); err != nil {
+			t.Error(err)
+		}
+		if err := os.MkdirAll(filepath.Join(file, "x"), 0o700); err != nil {
+			t.Error(err)
+		}
+	}
+	r := runMain(t, d, "remove", "imkerei", "--purge", "--yes", "--dir", dir)
+	if r.code != 1 || !strings.Contains(r.stderr, "remove "+stub) {
+		t.Fatalf("exit %d, stderr %s", r.code, r.stderr)
+	}
+	if want := []string{"down vos-imkerei " + stub, "volume rm vos-mod-imkerei-data"}; !slices.Equal(d.calls, want) {
+		t.Fatalf("calls %q, want %q", d.calls, want)
+	}
+	assertNoLock(t, dir)
+}
+
 func TestRemoveRefused(t *testing.T) {
 	cases := []struct {
 		name        string

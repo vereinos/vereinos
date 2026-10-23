@@ -479,6 +479,14 @@ func releaseLock(unlock func() error, err *error) {
 	}
 }
 
+// removeStub deletes the Compose stub of remove and adds a failure to *err,
+// the named result of remove (like releaseLock).
+func removeStub(file string, err *error) {
+	if rerr := os.Remove(file); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+		*err = errors.Join(*err, fmt.Errorf("remove %s: %w", file, rerr))
+	}
+}
+
 // installedModule parses the arguments of stop and start, takes the lock
 // and returns the module's state; a module without state.json is not
 // installed (exit 2).
@@ -588,25 +596,21 @@ func remove(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 
 	mdir := moduleDir(dir, id)
 	file := composePath(dir, id)
-	if _, err := os.Lstat(file); err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			return err
+	if _, lerr := os.Lstat(file); lerr != nil {
+		if !errors.Is(lerr, os.ErrNotExist) {
+			return lerr
 		}
 		// No compose.json (interrupted install, or already removed): a stub
 		// in the private state directory, never Compose's own file search.
 		file = downStubPath(dir, id)
-		stub, err := downStub(id)
-		if err != nil {
-			return err
+		stub, serr := downStub(id)
+		if serr != nil {
+			return serr
 		}
-		if err := writeFileAtomic(file, stub); err != nil {
-			return err
+		if werr := writeFileAtomic(file, stub); werr != nil {
+			return werr
 		}
-		defer func() {
-			if rerr := os.Remove(file); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
-				err = errors.Join(err, rerr)
-			}
-		}()
+		defer removeStub(file, &err)
 	}
 	retry := "vos-supervisor remove " + id
 	if *purge {

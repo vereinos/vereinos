@@ -40,6 +40,8 @@ type fakeDocker struct {
 	// downFiles holds the content of each file ComposeDown got, read during
 	// the call.
 	downFiles []string
+	// afterDown, if set, runs at the end of ComposeDown with its file.
+	afterDown func(file string)
 }
 
 func newFake() *fakeDocker {
@@ -102,6 +104,9 @@ func (f *fakeDocker) ComposeDown(_ context.Context, project, file string) error 
 		return fmt.Errorf("fake down: %w", err)
 	}
 	f.downFiles = append(f.downFiles, string(data))
+	if f.afterDown != nil {
+		f.afterDown(file)
+	}
 	return f.downErr
 }
 
