@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { calls, click, flush, healthResponse, renderApp, stubApi } from '@/test/render';
+import { ACCOUNTS_PATH } from '@/lib/accounts';
+import { calls, click, flush, healthResponse, jsonResponse, renderApp, stubApi } from '@/test/render';
 
 describe('home page', () => {
   it('shows a loading state, then the core version', async () => {
@@ -41,5 +42,45 @@ describe('home page', () => {
     await flush();
     expect(app.text()).toContain('Version v2');
     expect(health).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('home page notices', () => {
+  const notice = (reason: string) => () =>
+    jsonResponse({ notices: [{ id: 'last_admin_left', account_id: 'acc-1', reason }] });
+
+  it.each([
+    ['de', 'member_left', 'gehört zu einem ausgetretenen Mitglied', 'Zu den Konten'],
+    ['de', 'member_erased', 'gehört zu einem gelöschten Mitglied', 'Zu den Konten'],
+    ['en', 'member_left', 'belongs to a member who has left', 'Go to accounts'],
+    ['en', 'member_erased', 'belongs to a member who was deleted', 'Go to accounts'],
+  ] as const)('shows the %s text for %s with a link to the accounts', async (language, reason, text, link) => {
+    stubApi({ routes: { 'GET /api/v1/accounts/notices': notice(reason) } });
+    const app = await renderApp({ settings: { scheme: 'system', language } });
+    await flush();
+    const alert = app.container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain(text);
+    expect(alert?.textContent).toContain(language === 'de' ? 'Vergib die Rolle admin' : 'Give the role admin');
+    const a = alert?.querySelector('a');
+    expect(a?.textContent).toBe(link);
+    expect(a?.getAttribute('href')).toBe(ACCOUNTS_PATH);
+    // Above the core status.
+    const status = app.container.querySelector('section[aria-labelledby="core-status-title"]');
+    expect(alert && status && alert.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([
+    ['no notice', () => jsonResponse({ notices: [] })],
+    ['403', () => jsonResponse({ error: 'forbidden' }, 403)],
+    ['401', () => jsonResponse({ error: 'unauthenticated' }, 401)],
+    ['network error', () => Promise.reject(new TypeError('offline'))],
+  ])('shows nothing on %s', async (_, answer) => {
+    const fetchMock = stubApi({ routes: { 'GET /api/v1/accounts/notices': answer } });
+    const app = await renderApp();
+    await flush();
+    expect(calls(fetchMock)).toContain('GET /api/v1/accounts/notices');
+    expect(app.container.querySelector('[role="alert"]')).toBeNull();
+    expect(app.text()).not.toContain('Zu den Konten');
+    expect(app.text()).toContain('Der Kern läuft');
   });
 });

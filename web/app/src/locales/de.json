@@ -39,6 +39,12 @@
       "ok": "Der Kern läuft (Version {{version}}).",
       "error": "Kern nicht erreichbar – bitte später erneut versuchen.",
       "retry": "Erneut versuchen"
+    },
+    "notice": {
+      "title": "Handlungsbedarf",
+      "memberLeft": "Das einzige Konto mit Administration gehört zu einem ausgetretenen Mitglied. Vergib die Rolle admin an ein zweites Konto, danach wird dieses Konto gesperrt.",
+      "memberErased": "Das einzige Konto mit Administration gehört zu einem gelöschten Mitglied. Vergib die Rolle admin an ein zweites Konto, danach wird dieses Konto gesperrt.",
+      "toAccounts": "Zu den Konten"
     }
   },
   "notFound": {

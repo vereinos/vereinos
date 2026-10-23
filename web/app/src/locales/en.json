@@ -39,6 +39,12 @@
       "ok": "The core is running (version {{version}}).",
       "error": "Core not reachable – please try again later.",
       "retry": "Try again"
+    },
+    "notice": {
+      "title": "Action needed",
+      "memberLeft": "The only account with administration belongs to a member who has left. Give the role admin to a second account; this account will then be locked.",
+      "memberErased": "The only account with administration belongs to a member who was deleted. Give the role admin to a second account; this account will then be locked.",
+      "toAccounts": "Go to accounts"
     }
   },
   "notFound": {

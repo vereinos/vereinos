@@ -1,6 +1,6 @@
 // Account administration of the core (/api/v1/accounts): accounts, locking,
-// unlocking and deleting them, and invitations. An invitation link holds a
-// token; it lives only in memory and in the dialog that shows it once.
+// unlocking and deleting them, invitations and notices. An invitation link
+// holds a token; it lives only in memory and in the dialog that shows it once.
 import { apiCall } from './api';
 import { ApiError } from './auth';
 
@@ -128,4 +128,35 @@ export async function unlockAccount(id: string, restoreRoles: readonly string[])
 /** Deletes the account for good, with its passkeys, authenticator app, sessions and roles. */
 export async function deleteAccount(id: string): Promise<void> {
   await apiCall('DELETE', accountPath(id));
+}
+
+/**
+ * A condition the administration has to act on. last_admin_left: the only
+ * active account with the role admin belongs to a member who has left
+ * (member_left) or was erased (member_erased). It goes away by itself once
+ * another account has admin.
+ */
+export interface Notice {
+  id: 'last_admin_left';
+  accountId: string;
+  reason: 'member_left' | 'member_erased';
+}
+
+function toNotice(v: unknown): Notice {
+  const n = (v ?? {}) as Record<string, unknown>;
+  if (
+    n.id !== 'last_admin_left' ||
+    !isString(n.account_id) ||
+    !(n.reason === 'member_left' || n.reason === 'member_erased')
+  ) {
+    throw new ApiError(200, 'invalid_response');
+  }
+  return { id: n.id, accountId: n.account_id, reason: n.reason };
+}
+
+/** Current notices for the administration; needs core.accounts.read. */
+export async function listNotices(signal?: AbortSignal): Promise<Notice[]> {
+  const body = (await apiCall('GET', `${BASE}/notices`, undefined, signal)) as { notices?: unknown };
+  if (!Array.isArray(body.notices)) throw new ApiError(200, 'invalid_response');
+  return body.notices.map(toNotice);
 }

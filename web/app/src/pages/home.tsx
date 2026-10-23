@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
+import { ACCOUNTS_PATH, listNotices, type Notice } from '@/lib/accounts';
 import { fetchHealth, type Health } from '@/lib/health';
 
 export function HomePage() {
@@ -26,6 +28,8 @@ export function HomePage() {
         <p className="text-body-large text-on-surface-variant">{t('home.intro')}</p>
       </header>
 
+      <Notices />
+
       <section
         aria-labelledby="core-status-title"
         className="flex flex-col items-start gap-3 rounded-large bg-surface-container-low p-4"
@@ -41,5 +45,52 @@ export function HomePage() {
         {health.state === 'error' && <Button onClick={retry}>{t('home.status.retry')}</Button>}
       </section>
     </div>
+  );
+}
+
+/**
+ * Notices of the core for the administration. They stay until the cause is
+ * gone and cannot be dismissed. Without the right to read accounts (403),
+ * signed out or offline the section is simply not there.
+ */
+function Notices() {
+  const { t } = useTranslation();
+  const [notices, setNotices] = useState<Notice[]>([]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listNotices(controller.signal).then(
+      (list) => {
+        if (!controller.signal.aborted) setNotices(list);
+      },
+      () => {
+        if (!controller.signal.aborted) setNotices([]);
+      },
+    );
+    return () => controller.abort();
+  }, []);
+
+  if (notices.length === 0) return null;
+  return (
+    <section
+      role="alert"
+      aria-labelledby="home-notice-title"
+      className="flex flex-col items-start gap-3 rounded-large bg-error-container p-4 text-on-error-container"
+    >
+      <h2 id="home-notice-title" className="text-title-medium">
+        {t('home.notice.title')}
+      </h2>
+      {notices.map((n) => (
+        <p key={`${n.id}-${n.accountId}`} className="text-body-large">
+          {n.reason === 'member_erased' ? t('home.notice.memberErased') : t('home.notice.memberLeft')}
+        </p>
+      ))}
+      <Link
+        to={ACCOUNTS_PATH}
+        className="rounded-small text-label-large underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+      >
+        {t('home.notice.toAccounts')}
+      </Link>
+    </section>
   );
 }

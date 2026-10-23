@@ -700,3 +700,66 @@ func TestMigration0009LockedRolesCascade(t *testing.T) {
 		t.Fatalf("remembered roles after deleting the account = %d, want 0", n)
 	}
 }
+
+// Migration 0010 on a core that ran 0009 with accounts: member_erased_at
+// is NULL, takes only RFC 3339 times and only on active accounts.
+func TestMigration0010MemberErased(t *testing.T) {
+	const (
+		active = "00000000-0000-4000-8000-000000000001"
+		locked = "00000000-0000-4000-8000-000000000002"
+		now    = `'2026-10-23T09:30:00Z'`
+	)
+	base := func(t *testing.T) *sql.DB {
+		ctx := context.Background()
+		db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+		if err := migrate(ctx, db, migrationsBefore(t, "0010")); err != nil {
+			t.Fatal(err)
+		}
+		if v, _ := schemaVersion(ctx, db); v != 9 {
+			t.Fatalf("version = %d, want 9", v)
+		}
+		if _, err := db.Exec(`INSERT INTO accounts (id, display_name, created_at, disabled_at, disabled_reason) VALUES
+			('` + active + `', 'A', ` + now + `, NULL, NULL), ('` + locked + `', 'B', ` + now + `, ` + now + `, 'member_left')`); err != nil {
+			t.Fatal(err)
+		}
+		if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+			t.Fatalf("migrate from 0009 with accounts: %v", err)
+		}
+		var set int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM accounts WHERE member_erased_at IS NOT NULL`).Scan(&set); err != nil || set != 0 {
+			t.Fatalf("accounts with member_erased_at after the migration = %d (%v), want 0", set, err)
+		}
+		return db
+	}
+	for _, tc := range []struct {
+		name, prep, stmt, wantErr string
+	}{
+		{name: "set on active account", stmt: `UPDATE accounts SET member_erased_at = ` + now + ` WHERE id = '` + active + `'`},
+		{name: "not RFC 3339", stmt: `UPDATE accounts SET member_erased_at = '23.10.2026' WHERE id = '` + active + `'`, wantErr: "CHECK"},
+		{name: "date only", stmt: `UPDATE accounts SET member_erased_at = '2026-10-23' WHERE id = '` + active + `'`, wantErr: "CHECK"},
+		{name: "set on locked account", stmt: `UPDATE accounts SET member_erased_at = ` + now + ` WHERE id = '` + locked + `'`, wantErr: "CHECK"},
+		{name: "lock while set", prep: `UPDATE accounts SET member_erased_at = ` + now + ` WHERE id = '` + active + `'`,
+			stmt: `UPDATE accounts SET disabled_at = ` + now + `, disabled_reason = 'member_left' WHERE id = '` + active + `'`, wantErr: "CHECK"},
+		{name: "lock and clear", prep: `UPDATE accounts SET member_erased_at = ` + now + ` WHERE id = '` + active + `'`,
+			stmt: `UPDATE accounts SET disabled_at = ` + now + `, disabled_reason = 'member_left', member_erased_at = NULL WHERE id = '` + active + `'`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := base(t)
+			if tc.prep != "" {
+				if _, err := db.Exec(tc.prep); err != nil {
+					t.Fatalf("prep: %v", err)
+				}
+			}
+			_, err := db.Exec(tc.stmt)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}

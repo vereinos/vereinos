@@ -41,10 +41,11 @@ const (
 
 // Audit actions and reasons of account administration.
 const (
-	actionAccountLock        = "account.lock"
-	actionAccountLockSkipped = "account.lock_skipped"
-	actionAccountUnlock      = "account.unlock"
-	actionAccountDelete      = "account.delete"
+	actionAccountLock         = "account.lock"
+	actionAccountLockSkipped  = "account.lock_skipped"
+	actionAccountUnlock       = "account.unlock"
+	actionAccountDelete       = "account.delete"
+	actionAccountMemberErased = "account.member_erased"
 
 	reasonAccountDisabled = "account_disabled"
 	reasonLastAdmin       = "last_admin"
@@ -156,9 +157,15 @@ func (s *Service) lock(ctx context.Context, by audit.Actor, acc Account, reason 
 		if err := s.roles.MayRemove(ctx, by, acc.ID); err != nil {
 			return Account{}, removeErr(err)
 		}
-		var err error
-		if added, err = s.rememberRoles(ctx, acc.ID); err != nil {
-			return Account{}, err
+		if acc.memberErased {
+			// The member is gone: the lock is final and the purge deletes
+			// the account, so there is nothing to remember.
+			reason = DisabledMemberLeft
+		} else {
+			var err error
+			if added, err = s.rememberRoles(ctx, acc.ID); err != nil {
+				return Account{}, err
+			}
 		}
 	}
 	if err := s.roles.RemovePrincipal(ctx, by, acc.ID); err != nil {
@@ -173,7 +180,8 @@ func (s *Service) lock(ctx context.Context, by audit.Actor, acc Account, reason 
 	}
 	now := s.now().UTC().Truncate(time.Second)
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE accounts SET disabled_at = ?, disabled_reason = ? WHERE id = ? AND disabled_at IS NULL`,
+		// member_erased_at is only kept on active accounts (migration 0010).
+		res, err := tx.ExecContext(ctx, `UPDATE accounts SET disabled_at = ?, disabled_reason = ?, member_erased_at = NULL WHERE id = ? AND disabled_at IS NULL`,
 			formatTime(now), reason, acc.ID)
 		if err != nil {
 			return err
@@ -205,7 +213,7 @@ func (s *Service) lock(ctx context.Context, by audit.Actor, acc Account, reason 
 	if err != nil {
 		return Account{}, fmt.Errorf("auth: lock account: %w", err)
 	}
-	acc.DisabledAt, acc.DisabledReason = now, reason
+	acc.DisabledAt, acc.DisabledReason, acc.memberErased = now, reason, false
 	return acc, nil
 }
 
@@ -528,9 +536,11 @@ func (s *Service) checkpoint(ctx context.Context) error {
 // LockLeftMembers locks every account whose member has left by today
 // (left_on <= today in the server's time zone, as in
 // members.Service.Status), as system/accounts with reason
-// DisabledMemberLeft, and returns how many. An account the administration
-// had locked already is marked as locked because the member left. The
-// last account holding admin stays active: account.lock_skipped with
+// DisabledMemberLeft, and returns how many. Active accounts whose member
+// was erased (see MemberErasedTx) are locked the same way; the lock clears
+// member_erased_at, and the next PurgeExpired deletes them. An account the
+// administration had locked already is marked as locked because the member
+// left. The last account holding admin stays active: account.lock_skipped with
 // reason last_admin is recorded and the next run tries again. It reads only
 // id and left_on of members. An error with one account does not stop the
 // others; all errors are joined.
@@ -539,8 +549,9 @@ func (s *Service) LockLeftMembers(ctx context.Context) (int, error) {
 		return 0, errNoRoles
 	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT a.id FROM accounts a JOIN members m ON m.id = a.member_id
-		 WHERE (a.disabled_reason IS NULL OR a.disabled_reason = ?) AND m.left_on IS NOT NULL AND m.left_on <= ?
+		`SELECT a.id FROM accounts a LEFT JOIN members m ON m.id = a.member_id
+		 WHERE (a.disabled_reason IS NULL OR a.disabled_reason = ?)
+		   AND ((m.left_on IS NOT NULL AND m.left_on <= ?) OR (a.disabled_at IS NULL AND a.member_erased_at IS NOT NULL))
 		 ORDER BY a.created_at, a.id`,
 		DisabledAdmin, s.now().Format(time.DateOnly))
 	if err != nil {
@@ -589,6 +600,32 @@ func (s *Service) LockLeftMembers(ctx context.Context) (int, error) {
 		slog.InfoContext(ctx, "auth: accounts of members who left locked", "locked", locked, "failed", len(errs))
 	}
 	return locked, errors.Join(errs...)
+}
+
+// MemberErasedTx marks the active account of the member memberID, if
+// there is one, as having lost its member: it sets member_erased_at and
+// records account.member_erased (reason last_admin) in tx. Only the last
+// account holding admin stays active after its member left (see
+// LockLeftMembers), so that is the reason. A locked account is left as it
+// is; PurgeExpired deletes it once the erasure has set member_id to NULL.
+// vos-core runs it from members.Service.PurgeExpired before the member's
+// row is deleted (members.Service.SetBeforeErase).
+func (s *Service) MemberErasedTx(ctx context.Context, tx *sql.Tx, memberID string) error {
+	var id string
+	err := tx.QueryRowContext(ctx, `UPDATE accounts SET member_erased_at = ?
+		WHERE member_id = ? AND disabled_at IS NULL RETURNING id`,
+		formatTime(s.now()), memberID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("auth: member erased: %w", err)
+	}
+	if _, err := s.log.AppendTx(ctx, tx, accountEntry(systemAccounts, actionAccountMemberErased, id,
+		map[string]string{"reason": reasonLastAdmin})); err != nil {
+		return fmt.Errorf("auth: member erased: %w", err)
+	}
+	return nil
 }
 
 func accountEntry(by audit.Actor, action, accountID string, details map[string]string) audit.Entry {
