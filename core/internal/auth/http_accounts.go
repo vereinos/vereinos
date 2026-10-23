@@ -96,9 +96,9 @@ type adminAccountJSON struct {
 }
 
 func toAdminAccountJSON(a Account) adminAccountJSON {
-	j := adminAccountJSON{ID: a.ID, DisplayName: a.DisplayName, CreatedAt: formatTime(a.CreatedAt), Status: statusActive, LockedRoles: a.LockedRoles}
-	if j.LockedRoles == nil {
-		j.LockedRoles = []string{}
+	j := adminAccountJSON{ID: a.ID, DisplayName: a.DisplayName, CreatedAt: formatTime(a.CreatedAt), Status: statusActive, LockedRoles: []string{}}
+	if a.Disabled() && a.LockedRoles != nil {
+		j.LockedRoles = a.LockedRoles
 	}
 	if a.MemberID != "" {
 		j.MemberID = &a.MemberID
@@ -193,9 +193,8 @@ func (h *accountsHandler) session(w http.ResponseWriter, r *http.Request) (Sessi
 }
 
 // failAccount answers an error of Lock, Unlock or DeleteAccount.
-var verr *ValidationError
-
 func (h *accountsHandler) failAccount(w http.ResponseWriter, r *http.Request, err error) {
+	var verr *ValidationError
 	switch {
 	case errors.As(err, &verr):
 		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)

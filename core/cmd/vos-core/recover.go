@@ -170,7 +170,7 @@ func runRecover(ctx context.Context, args []string, env recoverEnv) int {
 }
 
 // lockedHint explains why a locked account gets no recovery link.
-const lockedHint = "account %s is locked, so it gets no recovery link. Another administrator must unlock it first (POST /api/v1/accounts/<id>/unlock); an account locked because its member left stays locked."
+const lockedHint = "account %s is locked, so it gets no recovery link. Ask another administrator to unlock it first. If it was locked because its member left, it stays locked for good; ask the board how to go on."
 
 func printAccounts(w io.Writer, accounts []auth.AccountInfo) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)

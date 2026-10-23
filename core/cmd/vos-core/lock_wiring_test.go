@@ -151,6 +151,13 @@ func TestAccountLockRules(t *testing.T) {
 	if held, _ := c.roles.RolesOf(ctx, otherID); len(held) != 1 {
 		t.Fatalf("roles after the refused lock = %v", held)
 	}
+	var remembered int
+	if err := c.st.DB().QueryRow(`SELECT COUNT(*) FROM account_locked_roles`).Scan(&remembered); err != nil || remembered != 0 {
+		t.Fatalf("remembered roles after the refused lock = %d, %v", remembered, err)
+	}
+	if a := accountsOf(t, admin)[otherID]; a["status"] != "active" || fmt.Sprint(a["locked_roles"]) != "[]" {
+		t.Fatalf("account after the refused lock = %v", a)
+	}
 	other.want(other.do("GET", members.Prefix, nil), http.StatusOK)
 	mgr.want(mgr.do("DELETE", auth.AccountsPrefix+"/"+otherID, nil), http.StatusForbidden)
 

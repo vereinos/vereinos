@@ -546,27 +546,10 @@ func (s *Service) RemovePrincipal(ctx context.Context, by audit.Actor, principal
 	if !validPrincipal(principalID) {
 		return invalidPrincipal()
 	}
-	self := by.Type == audit.ActorSystem || (by.Type == audit.ActorUser && by.ID == principalID)
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
-		held, err := listRoles(ctx, tx, principalID)
+		held, err := s.mayRemove(ctx, tx, by, principalID)
 		if err != nil || len(held) == 0 {
 			return err
-		}
-		if !self {
-			g, err := s.grantsOf(ctx, tx, by)
-			if err != nil {
-				return err
-			}
-			for _, r := range held {
-				if !g.mayManage(r) {
-					return access.ErrForbidden
-				}
-			}
-		}
-		if slices.ContainsFunc(held, func(r Role) bool { return r.ID == AdminRole }) {
-			if err := keepAnAdmin(ctx, tx, principalID); err != nil {
-				return err
-			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM role_assignments WHERE principal_id = ?`, principalID); err != nil {
 			return err
@@ -582,6 +565,55 @@ func (s *Service) RemovePrincipal(ctx context.Context, by audit.Actor, principal
 		return fmt.Errorf("roles: remove principal: %w", err)
 	}
 	return nil
+}
+
+// MayRemove checks, without changing anything, that RemovePrincipal on
+// behalf of by would pass its rules now: it returns access.ErrForbidden for
+// a role by may not withdraw and ErrLastAdmin for the last admin account.
+// Used before the roles of an account are remembered for a lock.
+func (s *Service) MayRemove(ctx context.Context, by audit.Actor, principalID string) error {
+	if err := checkActor(by); err != nil {
+		return err
+	}
+	if !validPrincipal(principalID) {
+		return invalidPrincipal()
+	}
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		_, err := s.mayRemove(ctx, tx, by, principalID)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("roles: may remove: %w", err)
+	}
+	return nil
+}
+
+// mayRemove returns the roles of principalID after checking the rules of
+// RemovePrincipal: a principal acting on itself and the system need no
+// rights, and the last admin account keeps its role.
+func (s *Service) mayRemove(ctx context.Context, tx *sql.Tx, by audit.Actor, principalID string) ([]Role, error) {
+	held, err := listRoles(ctx, tx, principalID)
+	if err != nil || len(held) == 0 {
+		return nil, err
+	}
+	self := by.Type == audit.ActorSystem || (by.Type == audit.ActorUser && by.ID == principalID)
+	if !self {
+		g, err := s.grantsOf(ctx, tx, by)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range held {
+			if !g.mayManage(r) {
+				return nil, access.ErrForbidden
+			}
+		}
+	}
+	if slices.ContainsFunc(held, func(r Role) bool { return r.ID == AdminRole }) {
+		if err := keepAnAdmin(ctx, tx, principalID); err != nil {
+			return nil, err
+		}
+	}
+	return held, nil
 }
 
 // loadForChange returns the role id if it exists, is not built in and by

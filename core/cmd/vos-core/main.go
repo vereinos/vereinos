@@ -209,7 +209,15 @@ type accountRoles struct{ r *roles.Service }
 var _ auth.RoleManager = accountRoles{}
 
 func (a accountRoles) RemovePrincipal(ctx context.Context, by audit.Actor, accountID string) error {
-	err := a.r.RemovePrincipal(ctx, by, accountID)
+	return lastAdmin(a.r.RemovePrincipal(ctx, by, accountID))
+}
+
+func (a accountRoles) MayRemove(ctx context.Context, by audit.Actor, accountID string) error {
+	return lastAdmin(a.r.MayRemove(ctx, by, accountID))
+}
+
+// lastAdmin maps roles.ErrLastAdmin to auth.ErrLastAdmin.
+func lastAdmin(err error) error {
 	if errors.Is(err, roles.ErrLastAdmin) {
 		return auth.ErrLastAdmin
 	}

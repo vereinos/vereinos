@@ -20,11 +20,12 @@ import (
 // fakeRoles stands in for roles.Service on the same database: it moves
 // rows of role_assignments without rights checks unless told to fail.
 type fakeRoles struct {
-	db        *sql.DB
-	removeErr error
-	mayErr    error
-	assignErr error
-	removed   []string
+	db           *sql.DB
+	removeErr    error
+	mayRemoveErr error
+	mayErr       error
+	assignErr    error
+	removed      []string
 }
 
 func (f *fakeRoles) RemovePrincipal(ctx context.Context, _ audit.Actor, id string) error {
@@ -52,6 +53,8 @@ func (f *fakeRoles) RolesOf(ctx context.Context, id string) ([]string, error) {
 	}
 	return out, rows.Err()
 }
+
+func (f *fakeRoles) MayRemove(context.Context, audit.Actor, string) error { return f.mayRemoveErr }
 
 func (f *fakeRoles) MayAssign(context.Context, audit.Actor, []string) error { return f.mayErr }
 
@@ -122,10 +125,31 @@ func TestLockAPIErrors(t *testing.T) {
 	e.addAccount(accK, "", "kasse")
 	other := e.login() // a second session of the admin, for the reauth test
 
-	e.roles.removeErr = access.ErrForbidden
-	wantStatus(t, e.accounts("POST", "/"+accK+"/lock", nil, e.admin), http.StatusForbidden, "forbidden")
+	// Refused by the check before the roles are remembered, and refused
+	// only by RemovePrincipal (roles changed after the check): either way
+	// nothing is remembered.
+	noneRemembered := func(when string) {
+		t.Helper()
+		if n := e.count("account_locked_roles"); n != 0 {
+			t.Fatalf("%s: %d remembered roles", when, n)
+		}
+		accs, _ := e.accounts("GET", "", nil, e.admin).body["accounts"].([]any)
+		for _, a := range accs {
+			if m := a.(map[string]any); fmt.Sprint(m["locked_roles"]) != "[]" {
+				t.Fatalf("%s: account %v", when, m)
+			}
+		}
+	}
+	for _, refuse := range []*error{&e.roles.mayRemoveErr, &e.roles.removeErr} {
+		*refuse = access.ErrForbidden
+		wantStatus(t, e.accounts("POST", "/"+accK+"/lock", nil, e.admin), http.StatusForbidden, "forbidden")
+		noneRemembered("after 403")
+		*refuse = fmt.Errorf("wrapped: %w", ErrLastAdmin)
+		wantStatus(t, e.accounts("POST", "/"+accK+"/lock", nil, e.admin), http.StatusConflict, "last_admin")
+		noneRemembered("after 409")
+		*refuse = nil
+	}
 	e.roles.removeErr = fmt.Errorf("wrapped: %w", ErrLastAdmin)
-	wantStatus(t, e.accounts("POST", "/"+accK+"/lock", nil, e.admin), http.StatusConflict, "last_admin")
 	wantStatus(t, e.accounts("DELETE", "/"+accK, nil, e.admin), http.StatusConflict, "last_admin")
 	e.roles.removeErr = nil
 	if a := e.account(accK); a.Disabled() || e.count("sessions") != 3 {
@@ -380,9 +404,26 @@ func TestLockRepeatAfterPartialFailure(t *testing.T) {
 		t.Fatalf("after partial failure: roles %v, account %+v", held, e.account(accK))
 	}
 	e.exec(`DROP TRIGGER test_fail_lock`)
+	// The account is active: GET shows no remembered roles, the row stays.
+	accs, _ := e.accounts("GET", "", nil, e.admin).body["accounts"].([]any)
+	for _, a := range accs {
+		if m := a.(map[string]any); fmt.Sprint(m["locked_roles"]) != "[]" {
+			t.Fatalf("active account after partial failure: %v", m)
+		}
+	}
+	// A refused lock in between drops only the roles it added.
+	e.exec(`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES ('vorstand', 'Vorstand', 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`)
+	e.exec(`INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES (?, 'vorstand', '2026-10-22T09:00:00Z')`, accK)
+	e.roles.removeErr = access.ErrForbidden
+	wantStatus(t, e.accounts("POST", "/"+accK+"/lock", nil, e.admin), http.StatusForbidden, "forbidden")
+	e.roles.removeErr = nil
+	var kept string
+	if err := e.st.DB().QueryRow(`SELECT group_concat(role_id) FROM account_locked_roles WHERE account_id = ?`, accK).Scan(&kept); err != nil || kept != "kasse" {
+		t.Fatalf("remembered roles after the refused lock = %q, %v", kept, err)
+	}
 	r := e.accounts("POST", "/"+accK+"/lock", nil, e.admin)
 	wantStatus(t, r, http.StatusOK, "")
-	if fmt.Sprint(r.body["locked_roles"]) != "[kasse]" {
+	if fmt.Sprint(r.body["locked_roles"]) != "[kasse vorstand]" {
 		t.Fatalf("locked_roles after the repeated lock = %v", r.body["locked_roles"])
 	}
 }

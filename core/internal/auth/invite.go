@@ -83,9 +83,11 @@ func (s *Service) Accounts(ctx context.Context) ([]Account, error) {
 		return nil, err
 	}
 	for i := range out {
-		out[i].LockedRoles = locked[out[i].ID]
-		if out[i].LockedRoles == nil {
-			out[i].LockedRoles = []string{}
+		// An active account shows none: rows left by a partial failure of
+		// a lock wait for the repeated lock.
+		out[i].LockedRoles = []string{}
+		if out[i].Disabled() && locked[out[i].ID] != nil {
+			out[i].LockedRoles = locked[out[i].ID]
 		}
 	}
 	return out, nil
