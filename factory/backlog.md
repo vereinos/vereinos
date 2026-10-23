@@ -7,7 +7,7 @@ Offene Feature-Ideen, oben = als Nächstes. `/factory next` nimmt die erste Zeil
 
 Kern 1 steht bis TOTP (#36). Reihenfolge, mit dem Maintainer abgestimmt:
 
-1. **Etappe 1 – Kern 1 abschließen:** #39, #40 und der Sammeljob sind gemergt (Migration 0007). #41 „weitere Konten einladen“ ist gemergt (Migration 0008). Als Nächstes: Konten sperren/löschen beim Austritt. #37 kommt mit #38, weil heute jede Anmeldung einen Passkey braucht.
+1. **Etappe 1 – Kern 1 abschließen:** #39, #40 und der Sammeljob sind gemergt (Migration 0007). #41 „weitere Konten einladen“ (Migration 0008) und #42 „Konten sperren/löschen“ (Migration 0009, mit gemerkten Rollen beim Sperren) sind gemergt. Als Nächstes: Oberfläche zum Sperren/Entsperren/Löschen auf /konten, danach reauth für Rollenänderungen. #37 kommt mit #38, weil heute jede Anmeldung einen Passkey braucht.
 2. **Etappe 2 – CI und Windows:** `.forgejo/workflows/check.yml` ist da; läuft auf Codeberg erst, wenn das Repo öffentlich ist (gehostete Runner nur für öffentliche Repos) oder ein eigener Runner eingetragen ist. Windows-11-Rechner nach `CONTRIBUTING.md` einrichten, Probleme als Einträge hier.
 3. **Etappe 3 – Kern 2:** Supervisor (#13, #14), Ingress (#15), danach das Modul Imkerei (Stockkarte).
 
@@ -38,8 +38,10 @@ Bewusst später: i18n (#12), KI-Gateway, Import/Export, DSGVO-Werkzeuge.
 - [x] **Pflicht vor weiteren Konten:** Kern: Mitglieder-Änderungen ins Prüfprotokoll (Akteur user/<id>, Ziel member/<id>) (#39) (job kern-mitglieder-audit-d957)
 - [x] Kern: Rollen nur an existierende Konten vergeben; last_admin zählt nur echte Konten (#40) (job kern-rollen-konten-46e3)
 - [x] Kern: weitere Konten einladen – Admin erzeugt Einladungslink (einmalig, mit Ablauf) für ein Mitglied, Annahme legt Konto mit Passkey an; Rollen danach über die Rollen-API; setzt #39 und #40 voraus (#41) (job kern-konten-einladen-e4cb)
-- [~] **Pflicht vor Einsatz mit echten Mitgliedern:** Kern: Konten sperren und löschen – beim Austritt bzw. bei Löschung des Mitglieds verliert das Konto Anmeldung und Rollen (heute behält es beide, siehe docs/mitglieder.md); Admin kann Konten sperren/löschen (eigenes Recht, vorher `RemovePrincipal`, Prüfprotokoll) (#42) (job kern-konten-sperren-e41a)
+- [x] **Pflicht vor Einsatz mit echten Mitgliedern:** Kern: Konten sperren und löschen – beim Austritt bzw. bei Löschung des Mitglieds verliert das Konto Anmeldung und Rollen (heute behält es beide, siehe docs/mitglieder.md); Admin kann Konten sperren/löschen (eigenes Recht, vorher `RemovePrincipal`, Prüfprotokoll) (#42) (job kern-konten-sperren-c9b6)
 - [x] Oberfläche: Rollen verwalten – auf der Seite Konten Rollen je Konto anzeigen, vergeben und entziehen (bestehende Rollen-API, Fehler last_admin/unknown_account/403 verständlich), Übersicht der Rollen mit Rechten (#43) (job web-rollen-verwalten-094c)
+- [ ] Oberfläche: Konten sperren, entsperren und löschen auf /konten (API aus #42) – Rückfrage mit Fokus auf „Abbrechen“, beim Entsperren gemerkte Rollen vorausgewählt (nicht vergebbare deaktiviert mit Begründung), Texte je Fehlercode (self, last_admin, member_left, reauth_required), verständlicher Text bei Anmeldung eines gesperrten Kontos (Hinweise aus den UX-Reviews zu #42)
+- [ ] Kern: letztes Admin-Konto eines Ausgetretenen – wird beim Austritt nicht gesperrt (sonst kein Admin mehr); nach Löschung des Mitglieds bleibt es aktiv ohne Mitglied. Regel festlegen (z. B. Hinweis auf der Startseite, Übergabe an ein zweites Admin-Konto erzwingen) (nach #42)
 - [ ] Kern: frische Bestätigung (reauth) für Rollen vergeben/entziehen – `PUT`/`DELETE /api/v1/roles/{id}/principals/{principal}` antworten `reauth_required` wie Einladungen; die Oberfläche aus #43 ist vorbereitet (nach #42)
 - [ ] Kern: OIDC-Provider für Module (Authorization Code + PKCE), ein Client je installiertem Modul (#6)
 - [x] Kern: Prüfprotokoll für Admin-Aktionen (wer, wann, was), nur anhängen, mit Aufbewahrungsfrist (job kern-pruefprotokoll-736b) (#7)
