@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { jsonResponse } from '@/test/render';
-import { deleteAccount, listAccounts, lockAccount, unlockAccount } from './accounts';
+import { deleteAccount, listAccounts, listNotices, lockAccount, unlockAccount } from './accounts';
 import { ApiError } from './auth';
 
 const ACTIVE = {
@@ -114,5 +114,25 @@ describe('lock, unlock, delete', () => {
     stubFetch(() => jsonResponse({ error: 'last_admin' }, 409));
     const err = await failure(deleteAccount('acc-2'));
     expect([err.status, err.code]).toEqual([409, 'last_admin']);
+  });
+});
+
+describe('listNotices', () => {
+  it('reads id, account and reason', async () => {
+    const mock = stubFetch(() =>
+      jsonResponse({ notices: [{ id: 'last_admin_left', account_id: 'acc-1', reason: 'member_erased' }] }),
+    );
+    expect(await listNotices()).toEqual([{ id: 'last_admin_left', accountId: 'acc-1', reason: 'member_erased' }]);
+    expect(String(mock.mock.calls[0]?.[0])).toBe('/api/v1/accounts/notices');
+  });
+
+  it.each([
+    [{}],
+    [{ notices: [{ id: 'other', account_id: 'a', reason: 'member_left' }] }],
+    [{ notices: [{ id: 'last_admin_left', account_id: 'a', reason: 'other' }] }],
+    [{ notices: [{ id: 'last_admin_left', reason: 'member_left' }] }],
+  ])('rejects %j', async (body) => {
+    stubFetch(() => jsonResponse(body));
+    expect((await failure(listNotices())).code).toBe('invalid_response');
   });
 });

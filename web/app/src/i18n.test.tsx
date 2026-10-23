@@ -199,3 +199,38 @@ describe('accounts and invitation translations', () => {
     });
   }
 });
+
+describe('home notice translations', () => {
+  for (const language of LANGUAGES) {
+    it(`renders in ${language} without missing keys`, async () => {
+      const missing: string[] = [];
+      const i18nOptions = {
+        fallbackLng: false as const,
+        parseMissingKeyHandler: (key: string) => {
+          missing.push(key);
+          return key;
+        },
+      };
+      const settings = { scheme: 'system' as const, language };
+      stubApi({
+        routes: {
+          'GET /api/v1/accounts/notices': () =>
+            jsonResponse({
+              notices: [
+                { id: 'last_admin_left', account_id: 'a', reason: 'member_left' },
+                { id: 'last_admin_left', account_id: 'b', reason: 'member_erased' },
+              ],
+            }),
+        },
+      });
+      const home = await renderApp({ settings, i18nOptions });
+      await flush();
+      expect(missing).toEqual([]);
+      const de = language === 'de';
+      expect(home.text()).toContain(de ? 'Handlungsbedarf' : 'Action needed');
+      expect(home.text()).toContain(de ? 'ausgetretenen Mitglied' : 'member who has left');
+      expect(home.text()).toContain(de ? 'gelöschten Mitglied' : 'member who was deleted');
+      expect(home.text()).toContain(de ? 'Zu den Konten' : 'Go to accounts');
+    });
+  }
+});

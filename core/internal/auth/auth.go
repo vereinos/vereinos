@@ -201,6 +201,10 @@ type Account struct {
 	// LockedRoles are the roles remembered when the administration locked
 	// the account, sorted; filled only by Accounts, Lock and Unlock.
 	LockedRoles []string
+	// memberErased: the account is active and its member was erased
+	// (accounts.member_erased_at); LockLeftMembers locks it once another
+	// account holds admin.
+	memberErased bool
 }
 
 // Session is a server-side session.
@@ -433,13 +437,13 @@ func (s *Service) Account(ctx context.Context, id string) (Account, error) {
 	return a, nil
 }
 
-const selectAccount = `SELECT id, display_name, created_at, member_id, disabled_at, disabled_reason FROM accounts`
+const selectAccount = `SELECT id, display_name, created_at, member_id, disabled_at, disabled_reason, member_erased_at IS NOT NULL FROM accounts`
 
 func scanAccount(sc scanner) (Account, error) {
 	var a Account
 	var created string
 	var member, disabledAt, reason sql.NullString
-	if err := sc.Scan(&a.ID, &a.DisplayName, &created, &member, &disabledAt, &reason); err != nil {
+	if err := sc.Scan(&a.ID, &a.DisplayName, &created, &member, &disabledAt, &reason, &a.memberErased); err != nil {
 		return Account{}, err
 	}
 	a.MemberID = member.String

@@ -122,6 +122,8 @@ type Service struct {
 	now       func() time.Time
 	// afterLeave runs after a committed Leave, see SetAfterLeave.
 	afterLeave func(ctx context.Context, memberID string) error
+	// beforeErase runs inside the purge transaction, see SetBeforeErase.
+	beforeErase func(ctx context.Context, tx *sql.Tx, memberID string) error
 }
 
 // New returns a service that erases members retentionYears full calendar
@@ -144,6 +146,14 @@ func New(st *store.Store, log *audit.Log, retentionYears int) (*Service, error) 
 // logged: Leave still succeeds. Call it before the service is used.
 func (s *Service) SetAfterLeave(hook func(ctx context.Context, memberID string) error) {
 	s.afterLeave = hook
+}
+
+// SetBeforeErase sets a hook that PurgeExpired runs for every member it
+// erases, in the same transaction and before the row is deleted, e.g. to
+// mark the member's account. An error aborts the purge and keeps every
+// member of the run. Call it before the service is used.
+func (s *Service) SetBeforeErase(hook func(ctx context.Context, tx *sql.Tx, memberID string) error) {
+	s.beforeErase = hook
 }
 
 // today is the current date in the server's time zone.
@@ -389,7 +399,8 @@ func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) 
 
 // PurgeExpired erases every member whose retention period has run out:
 // year(left_on) + retention < current year. Each erasure is recorded in the
-// audit log as proof that it was done. It then checkpoints the WAL
+// audit log as proof that it was done; the hook set with SetBeforeErase
+// runs first, in the same transaction. It then checkpoints the WAL
 // (TRUNCATE) so the erased rows do not linger there (see store/doc.go). It
 // logs only the number of erased rows.
 func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
@@ -402,6 +413,11 @@ func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 			return err
 		}
 		for _, id := range ids {
+			if s.beforeErase != nil {
+				if err := s.beforeErase(ctx, tx, id); err != nil {
+					return fmt.Errorf("before erase: %w", err)
+				}
+			}
 			if _, err := tx.ExecContext(ctx, `DELETE FROM members WHERE id = ?`, id); err != nil {
 				return err
 			}

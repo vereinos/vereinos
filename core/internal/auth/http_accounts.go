@@ -23,8 +23,8 @@ type accountsHandler struct {
 type principalKey struct{}
 
 // NewAccountsHandler serves the account administration under
-// AccountsPrefix: list accounts and open invitations, create and revoke
-// invitations, lock, unlock and delete accounts. Every request is
+// AccountsPrefix: list accounts, open invitations and notices, create and
+// revoke invitations, lock, unlock and delete accounts. Every request is
 // authorized first, before the path is parsed or the body is read (see
 // rightFor).
 func NewAccountsHandler(s *Service, authz access.Authorizer) (http.Handler, error) {
@@ -36,6 +36,7 @@ func NewAccountsHandler(s *Service, authz access.Authorizer) (http.Handler, erro
 	}
 	h := &accountsHandler{s: s, authz: authz, mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET "+AccountsPrefix, h.list)
+	h.mux.HandleFunc("GET "+AccountsPrefix+"/notices", h.notices)
 	h.mux.HandleFunc("GET "+AccountsPrefix+"/invites", h.invites)
 	h.mux.HandleFunc("POST "+AccountsPrefix+"/invites", h.createInvite)
 	h.mux.HandleFunc("DELETE "+AccountsPrefix+"/invites/{id}", h.revokeInvite)
@@ -300,4 +301,27 @@ func (h *accountsHandler) revokeInvite(w http.ResponseWriter, r *http.Request) {
 func (h *accountsHandler) internal(w http.ResponseWriter, r *http.Request, err error) {
 	slog.ErrorContext(r.Context(), "accounts api: request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 	writeError(w, http.StatusInternalServerError, "internal", nil)
+}
+
+type noticeJSON struct {
+	ID        string `json:"id"`
+	AccountID string `json:"account_id"`
+	Reason    string `json:"reason"`
+}
+
+// notices answers GET …/notices with the notices for the administration
+// (see Service.Notices).
+func (h *accountsHandler) notices(w http.ResponseWriter, r *http.Request) {
+	list, err := h.s.Notices(r.Context())
+	if err != nil {
+		h.internal(w, r, err)
+		return
+	}
+	out := struct {
+		Notices []noticeJSON `json:"notices"`
+	}{Notices: make([]noticeJSON, 0, len(list))}
+	for _, n := range list {
+		out.Notices = append(out.Notices, noticeJSON{ID: n.ID, AccountID: n.AccountID, Reason: n.Reason})
+	}
+	writeJSON(w, http.StatusOK, out)
 }
