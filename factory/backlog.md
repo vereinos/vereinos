@@ -13,6 +13,8 @@ Kern 1 steht bis TOTP (#36). Reihenfolge, mit dem Maintainer abgestimmt:
 
 Bewusst später: i18n (#12), KI-Gateway, Import/Export, DSGVO-Werkzeuge.
 
+Entscheidungen 2026-10-23 (Maintainer): Docker Desktop wird auf dem Windows-PC installiert (für Supervisor, Imkerei und `go test -race` im Container). Repo bleibt vorerst privat, also noch keine CI auf Codeberg. OIDC für Module (#6): Modul erfährt pseudonyme Kennung je Modul, Anzeigename und die Modul-Rechte des Kontos; E-Mail nur, wenn das Manifest sie begründet anfordert. Externe Anmeldung (#38): zuerst ein allgemeiner OIDC-Client (Issuer-URL, Client-ID), Google und Microsoft als Voreinstellungen, Apple später.
+
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
 - Codeberg-Token anlegen (repository + issue, Lesen/Schreiben) und als `CODEBERG_TOKEN` bereitstellen
@@ -43,9 +45,9 @@ Bewusst später: i18n (#12), KI-Gateway, Import/Export, DSGVO-Werkzeuge.
 - [x] Oberfläche: Konten sperren, entsperren und löschen auf /konten (API aus #42) – Rückfrage mit Fokus auf „Abbrechen“, beim Entsperren gemerkte Rollen vorausgewählt (nicht vergebbare deaktiviert mit Begründung), Texte je Fehlercode (self, last_admin, member_left, reauth_required), verständlicher Text bei Anmeldung eines gesperrten Kontos (Hinweise aus den UX-Reviews zu #42) (job web-konten-sperren-ff20)
 - [x] Kern: letztes Admin-Konto eines Ausgetretenen – wird beim Austritt nicht gesperrt (sonst kein Admin mehr); nach Löschung des Mitglieds bleibt es aktiv ohne Mitglied. Entscheidung 2026-10-23 (Variante A): Konto bleibt aktiv, dauerhafter Hinweis für alle Admins auf der Startseite, bis ein zweites Admin-Konto existiert; Löschung des Mitglieds lässt das Konto ohne Mitglied bestehen und steht im Prüfprotokoll (nach #42) (job kern-letztes-admin-5262)
 - [x] Kern: frische Bestätigung (reauth) für Rollen vergeben/entziehen – `PUT`/`DELETE /api/v1/roles/{id}/principals/{principal}` antworten `reauth_required` wie Einladungen; die Oberfläche aus #43 ist vorbereitet (nach #42) (job kern-rollen-reauth-167d)
-- [ ] Kern: OIDC-Provider für Module (Authorization Code + PKCE), ein Client je installiertem Modul (#6)
+- [~] Kern: OIDC-Provider für Module (Authorization Code + PKCE), ein Client je installiertem Modul (#6) (job kern-oidc-module-4195)
 - [x] Kern: Prüfprotokoll für Admin-Aktionen (wer, wann, was), nur anhängen, mit Aufbewahrungsfrist (job kern-pruefprotokoll-736b) (#7)
-- [ ] Kern: Prüfprotokoll fälschungssicher machen – HMAC-Kette über die Einträge (Schlüssel außerhalb der Datenbank), Prüfbefehl `vos audit verify`; dazu Index auf `target_id` für Auskünfte
+- [~] Kern: Prüfprotokoll fälschungssicher machen – HMAC-Kette über die Einträge (Schlüssel außerhalb der Datenbank), Prüfbefehl `vos audit verify`; dazu Index auf `target_id` für Auskünfte (job kern-pruefprotokoll-hmac-b136)
 - [x] CLI: `vos members list|add|leave` und `vos roles …` über die Kern-API (#8) (job cli-members-roles-703b)
 - [x] Oberfläche: Grundgerüst `web/` (React, Tailwind, shadcn) mit Material-3-Design-Tokens aus der Vereinsfarbe, hell/dunkel, ins Go-Binary eingebettet (job web-grundgeruest-d2b6) (#9)
 - [x] Oberfläche: Einrichtungsassistent beim ersten Start (Verein, erster Admin, Sprache) mit „Später“/„Jetzt nicht“ (#10) (job web-einrichtungsassistent-853d)
