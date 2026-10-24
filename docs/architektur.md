@@ -30,7 +30,6 @@ Wenn zwei Ziele kollidieren, gewinnt das weiter oben stehende.
  │  │  • Verwaltungsoberfläche (React, eingebettet)              │   │
  │  │  • Anmeldung (OIDC-Provider, Passkeys), Mitglieder, Rollen │   │
  │  │  • Ingress-Proxy zu Modul-Oberflächen                      │   │
- │  │  • TLS auf 80/443, Zertifikate per ACME (optional)         │   │
  │  │  • Kern-API, Ereignisbus, MCP-Gateway, DSGVO-Werkzeuge     │   │
  │  │ vos-ai (KI-Gateway: llama.cpp lokal / EU-Cloud optional)   │   │
  │  │ postgres (eine Instanz, je Modul eigene DB + Rolle)        │   │
