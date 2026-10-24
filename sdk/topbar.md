@@ -7,7 +7,7 @@ Kern und Module zeigen oben dieselbe Leiste: links das Modul-Raster („Apps“)
 ```html
 <script src="https://verein.example/sdk/topbar.v1.js" defer></script>
 
-<vos-topbar core="https://verein.example" current="imkerei"></vos-topbar>
+<vos-topbar core="https://verein.example" current="imkerei" app-name="Imkerei"></vos-topbar>
 ```
 
 - `https://verein.example` ist die Adresse des Kerns (`public_url`). Das Modul kennt sie ohnehin, sie ist der Aussteller (`iss`) der Anmeldung über OIDC.
@@ -19,7 +19,7 @@ Weitere Attribute, alle freiwillig:
 | Attribut | Wirkung |
 | --- | --- |
 | `lang` | Sprache der Leiste (`de`, `en`). Ohne Attribut gilt `<html lang>`, sonst Deutsch. Ändert sich `<html lang>`, folgt die Leiste. |
-| `app-name` | Name der App, solange die Leiste keine Daten hat (ohne Sitzung). Sonst steht dort die ID aus `current`. |
+| `app-name` | Empfohlen. Name der App, solange die Leiste keine Daten hat (beim Laden, ohne Sitzung, bei einem Fehler). Ohne das Attribut bleibt der Titel dann leer; die technische ID aus `current` zeigt die Leiste nie. |
 
 `v1` in der Adresse ist die Version des Vertrags. Eine inkompatible Änderung kommt als `topbar.v2.js` daneben; `topbar.v1.js` bleibt.
 
@@ -28,8 +28,11 @@ Weitere Attribute, alle freiwillig:
 - Beim Laden und wenn der Tab wieder sichtbar wird (höchstens einmal je Minute) holt sie `GET <kern>/api/v1/topbar` mit `fetch(…, {credentials: "include"})`. Modul-Host und Kern gehören zur selben Site, deshalb schickt der Browser das Sitzungs-Cookie des Kerns mit. Das Modul sieht dieses Cookie nie: Es ist ein Host-Cookie des Kerns und gilt nur für dessen Host.
 - **Raster („Apps“):** zuerst „Verein“ (der Kern), dann die Module, die das Konto sehen darf, nach Namen sortiert, jeweils mit dem Anfangsbuchstaben als Symbol. Unter 600 px Breite öffnet es als Fläche von unten, sonst als Panel unter dem Knopf. Bedienung mit Tastatur: Enter oder Leertaste öffnet, Pfeiltasten wandern, Escape schließt.
 - **Glocke, Chat, Postfach** erscheinen nur, wenn der Kern dafür einen Zähler liefert, mit Abzeichen (ab 100 „99+“). Ohne Zähler gibt es keinen Knopf.
-- **Profil:** Die Leiste löst das abbrechbare Ereignis `vos-topbar-profile` aus. Bricht niemand es ab (`preventDefault()`), zeigt sie ein kleines Menü: Anzeigename, „Konto und Sicherheit“ und „Zur Vereinsverwaltung“, beide im Kern. Der Kern selbst bricht es ab und öffnet sein Einstellungsmenü. Abmelden aus einem Modul heraus gibt es noch nicht.
-- **Ohne Sitzung oder bei einem Fehler** zeigt die Leiste nur den Namen der App und den Link „Anmelden“ zum Kern. Sie wirft nie und hält die Seite nicht auf.
+- **Profil:** Die Leiste löst das abbrechbare Ereignis `vos-topbar-profile` aus. Bricht niemand es ab (`preventDefault()`), zeigt sie ein kleines Menü: Anzeigename, „Konto und Sicherheit“ und „Zur Vereinsverwaltung“, beide im Kern. Der Kern selbst bricht es ab und öffnet sein Einstellungsmenü; er setzt dafür das Attribut `profile-settings`, und der Knopf heißt dann „Profil und Einstellungen“. Abmelden aus einem Modul heraus gibt es noch nicht.
+- **Ohne Sitzung** (Antwort `401`) zeigt die Leiste nur den Namen der App und den Link „Anmelden“ zum Kern.
+- **Bei einem Netz- oder Serverfehler** zeigt sie den Namen der App, den Hinweis „Verbindung gestört“ mit dem Knopf „Neu laden“ (lädt die Leiste erneut) und einen Profil-Knopf mit den beiden Links in den Kern. „Anmelden“ erscheint dann nicht, denn die Sitzung besteht vermutlich noch. Scheitert nur ein späteres Auffrischen, bleibt die bisherige Anzeige.
+- Während des Ladens hält die Leiste den Platz für Raster und Profil frei, damit nichts springt. Sie wirft nie und hält die Seite nicht auf.
+- Alle Symbol-Knöpfe haben einen Tooltip (`title`) mit ihrem Namen. Auf schmalen Bildschirmen ist die Fläche des Rasters modal: Tab bleibt in den Kacheln.
 - Farben kommen aus den Material-3-Variablen `--md-sys-color-*`, wenn die Seite sie setzt; sonst nimmt die Leiste die Standardfarben von VereinOS (hell und dunkel nach `prefers-color-scheme`). Die Leiste hat ein eigenes Shadow DOM, ihr CSS stört das Modul nicht und umgekehrt.
 
 ## Content Security Policy
@@ -60,7 +63,8 @@ Schema: [contracts/topbar.v1.json](contracts/topbar.v1.json).
 - Ohne gültige Sitzung des Kerns `401`. Ein bestimmtes Recht ist nicht nötig. Die Antwort trägt `Cache-Control: no-store`.
 - `modules`: die Module, deren Oberfläche der Kern seit dem Start ausliefert (Ingress-Eintrag und Adresse). Sichtbar ist ein Modul, wenn das Konto mindestens ein Recht aus `provides.rights` des Manifests hat (`admin` hat alle); ein Modul ohne `provides.rights` sehen alle angemeldeten Konten.
 - `counters`: Schlüssel `notifications`, `inbox`, `chat`, je `{"unread": <Anzahl>, "url": "<Ziel>"}`. Ein Schlüssel fehlt, wenn es keinen Zähler gibt, er fehlschlägt oder länger als 300 ms braucht. Unbekannte Schlüssel ignoriert die Leiste.
-- **CORS** gilt nur für diesen Endpunkt und nur für die Origins der ausgelieferten Modul-Hosts (Schema, Host und Port, exakter Vergleich): `Access-Control-Allow-Origin: <Modul-Origin>`, `Access-Control-Allow-Credentials: true`, `Vary: Origin`. Eine Vorabanfrage (`OPTIONS`) ist nur für `GET` ohne zusätzliche Header erlaubt, also auch ohne `Authorization`. Alle anderen Origins, `null` eingeschlossen, bekommen keine CORS-Header; alle anderen Kern-APIs nie.
+- **CORS** gilt nur für diesen Endpunkt und nur für die Origins der ausgelieferten Modul-Hosts (Schema, Host und Port, exakter Vergleich): `Access-Control-Allow-Origin: <Modul-Origin>`, `Access-Control-Allow-Credentials: true`, `Vary: Origin`. Eine Vorabanfrage (`OPTIONS`) ist nur für `GET` ohne zusätzliche Header erlaubt, also auch ohne `Authorization`. Der Kern gibt den `Origin`-Header genau so zurück, wie der Browser ihn geschickt hat, und nur, wenn er Zeichen für Zeichen einer Modul-Origin entspricht (so, wie Browser sie senden: klein geschrieben, ohne Standard-Port, ohne Punkt am Ende). Alle anderen Origins und Schreibweisen, `null` eingeschlossen, bekommen keine CORS-Header; alle anderen Kern-APIs nie.
+- Ein Abruf mit `Origin`-Header (also aus einem Modul) zählt nicht als Aktivität der Kern-Sitzung: Er verlängert sie nicht, ein offener Modul-Tab hält die Sitzung nicht über die Leerlaufzeit hinaus am Leben.
 
 ## Datenschutz und Sicherheit
 

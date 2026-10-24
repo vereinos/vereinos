@@ -13,7 +13,10 @@
   "chatUnread_other": "{count} unread chat messages",
   "profile": "Profile",
   "profileOf": "Profile of {name}",
+  "profileSettings": "Profile and settings",
   "security": "Account and security",
   "toCore": "Go to club administration",
-  "signIn": "Sign in"
+  "signIn": "Sign in",
+  "failed": "Connection problem",
+  "reload": "Reload"
 }

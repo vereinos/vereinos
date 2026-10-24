@@ -296,7 +296,7 @@
       "loginsLeft_one": "{{count}} more sign-in without a second factor",
       "loginsLeft_other": "{{count}} more sign-ins without a second factor",
       "lastLogin": "That was your last sign-in without a second factor.",
-      "securityPlace": "Settings → Security",
+      "securityPlace": "“Profile and settings → Security” at the top right",
       "explain": "A second factor is extra protection on top of signing in with the provider: a passkey on your device or an authenticator app, that is an app on your phone that shows changing codes to type in.",
       "recommended": "We recommend the passkey: you then simply confirm with your fingerprint, face or the screen lock of your device.",
       "notice": {
@@ -587,7 +587,7 @@
     "finish": "Finish",
     "later": "Later",
     "notNow": "Not now",
-    "skipHint": "“Later” remembers the step and your entries, and the home page reminds you. “Not now” hides the reminder; you can start the wizard again at any time from the settings.",
+    "skipHint": "“Later” remembers the step and your entries, and the home page reminds you. “Not now” hides the reminder; you can start the wizard again at any time from “Profile and settings” at the top right.",
     "loading": "Loading the setup …",
     "forbidden": "Only someone with the right “Set up the club” may do this. Ask the administration.",
     "error": "That did not work. Please try again.",
@@ -595,7 +595,7 @@
     "saving": "Saving …",
     "language": {
       "title": "Choose a language",
-      "intro": "Which language would you like to use VereinOS in? The choice applies to this browser; you can change it at any time in the settings.",
+      "intro": "Which language would you like to use VereinOS in? The choice applies to this browser; you can change it at any time under “Profile and settings” at the top right.",
       "label": "Language"
     },
     "club": {
@@ -626,7 +626,7 @@
     },
     "domain": {
       "title": "Domain",
-      "intro": "For VereinOS and its modules to be reachable at an address of your own, the club needs a domain with two records at its provider. Here you see what is still to do and can check whether everything is right. You can also skip this step and continue later under “Settings → Domain and certificates”."
+      "intro": "For VereinOS and its modules to be reachable at an address of your own, the club needs a domain with two records at its provider. Here you see what is still to do and can check whether everything is right. You can also skip this step and continue later at the top right under “Profile and settings → Domain and certificates”."
     },
     "security": {
       "title": "Secure the access",
@@ -673,7 +673,7 @@
         "set": "Enter your domain. In the command, replace {{placeholder}} with your domain from step 1, such as myclub.org, then press Enter:"
       },
       "later": "Until then VereinOS keeps running at the IP address.",
-      "laterWizard": "Until then VereinOS keeps running at the IP address. You can go on with “Next” and open this step again later under “Settings → Domain and certificates”.",
+      "laterWizard": "Until then VereinOS keeps running at the IP address. You can go on with “Next” and open this step again later at the top right under “Profile and settings → Domain and certificates”.",
       "placeholder": "<your-domain>"
     },
     "records": {

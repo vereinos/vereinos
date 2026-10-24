@@ -1,6 +1,6 @@
 # Domain und Zertifikate
 
-Damit Mitglieder VereinOS im Browser unter einer eigenen Adresse öffnen können, braucht es drei Dinge: eine Domain, die auf deinen Server zeigt, ein Zertifikat für die verschlüsselte Verbindung und etwas Geduld beim ersten Mal. Die Seite „Domain und Zertifikate“ in den Einstellungen zeigt dir, wie weit du bist.
+Damit Mitglieder VereinOS im Browser unter einer eigenen Adresse öffnen können, braucht es drei Dinge: eine Domain, die auf deinen Server zeigt, ein Zertifikat für die verschlüsselte Verbindung und etwas Geduld beim ersten Mal. Die Seite „Domain und Zertifikate“ zeigt dir, wie weit du bist. Du findest sie oben rechts unter „Profil und Einstellungen → Domain und Zertifikate“.
 
 ## DNS-Einträge {#dns}
 

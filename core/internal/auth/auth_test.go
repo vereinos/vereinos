@@ -630,6 +630,44 @@ func TestIdentifyWritesLastSeenAtMostOncePerMinute(t *testing.T) {
 	}
 }
 
+// IdentifyQuiet finds the same account but never moves last_seen_at, so
+// it cannot hold off the idle timeout.
+func TestIdentifyQuietLeavesLastSeen(t *testing.T) {
+	e := newEnv(t)
+	c, id := e.setup()
+	lastSeen := func() string {
+		var s string
+		if err := e.st.DB().QueryRow(`SELECT last_seen_at FROM sessions`).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	start := lastSeen()
+	quiet := func() (access.Principal, error) {
+		req := httptest.NewRequest("GET", "/api/v1/topbar", nil)
+		withCookie(c)(req)
+		return e.svc.IdentifyQuiet(req)
+	}
+	// Three quiet requests spread over almost the whole idle timeout.
+	for range 3 {
+		e.clock.advance(IdleTimeout/3 - time.Second)
+		if p, err := quiet(); err != nil || p.ID != id {
+			t.Fatalf("IdentifyQuiet = %q, %v; want %q", p.ID, err, id)
+		}
+		if got := lastSeen(); got != start {
+			t.Fatalf("last_seen_at moved from %s to %s", start, got)
+		}
+	}
+	// They did not count: the session is idle now, for both variants.
+	e.clock.advance(3 * time.Second)
+	if _, err := quiet(); !errors.Is(err, access.ErrUnauthenticated) {
+		t.Fatalf("IdentifyQuiet after IdleTimeout = %v; want ErrUnauthenticated", err)
+	}
+	if _, err := e.identify(c); !errors.Is(err, access.ErrUnauthenticated) {
+		t.Fatalf("Identify after IdleTimeout = %v; want ErrUnauthenticated", err)
+	}
+}
+
 func TestIdentifyDatabaseError(t *testing.T) {
 	st := storetest.New(t)
 	e := newEnvOn(t, st)

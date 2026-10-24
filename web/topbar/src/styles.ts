@@ -42,13 +42,16 @@ a { color: inherit; text-decoration: none; }
   justify-content: space-between;
   gap: 4px;
   height: ${BAR_HEIGHT}px;
-  padding: 0 8px 0 4px;
+  padding: 0 8px;
   background: ${c('surface-container')};
   color: ${c('on-surface')};
 }
 .start, .end { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .start { flex: 1 1 auto; }
-.end { flex: 0 0 auto; }
+.end { flex: 0 1 auto; }
+.start > *, .end > * { flex: none; }
+.start > .app-name, .end > .status { flex: 0 1 auto; }
+.placeholder { display: inline-block; width: ${TARGET_SIZE}px; height: ${TARGET_SIZE}px; }
 .app-name {
   min-width: 0;
   padding-inline-start: 8px;
@@ -59,7 +62,7 @@ a { color: inherit; text-decoration: none; }
   line-height: 1.75rem;
 }
 
-.icon-btn, .profile-btn, .tile, .menu-link, .sign-in {
+.icon-btn, .profile-btn, .tile, .menu-link, .sign-in, .reload {
   min-width: ${TARGET_SIZE}px;
   min-height: ${TARGET_SIZE}px;
 }
@@ -78,7 +81,7 @@ a { color: inherit; text-decoration: none; }
   cursor: pointer;
   font: inherit;
 }
-.icon-btn:hover, .profile-btn:hover, .tile:hover, .menu-link:hover, .sign-in:hover {
+.icon-btn:hover, .profile-btn:hover, .tile:hover, .menu-link:hover, .sign-in:hover, .reload:hover {
   background: color-mix(in srgb, currentColor 8%, transparent);
 }
 .icon-btn[aria-expanded='true'] {
@@ -89,7 +92,10 @@ a { color: inherit; text-decoration: none; }
 .badge {
   position: absolute;
   top: 6px;
-  inset-inline-start: 26px;
+  /* Anchored at the end: "99+" grows inwards and stays on the 48px button. */
+  inset-inline-end: 2px;
+  max-width: 44px;
+  overflow: hidden;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
@@ -114,6 +120,28 @@ a { color: inherit; text-decoration: none; }
   font-weight: 500;
 }
 .profile-btn[aria-expanded='true'] .avatar { outline: 2px solid ${c('primary')}; outline-offset: 2px; }
+.status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: ${c('on-surface-variant')};
+  font-size: 0.875rem;
+}
+.status-text { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.reload {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: ${c('primary')};
+  cursor: pointer;
+  font: inherit;
+  font-weight: 500;
+}
 .sign-in {
   display: inline-flex;
   align-items: center;

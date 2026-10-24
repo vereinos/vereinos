@@ -81,12 +81,19 @@ type Rights interface {
 	HasRight(ctx context.Context, principalID string, right access.Right) (bool, error)
 }
 
+// Identifier finds the account of a request (auth.Service). IdentifyQuiet
+// does so without counting the request as activity of the session.
+type Identifier interface {
+	access.Identifier
+	IdentifyQuiet(r *http.Request) (access.Principal, error)
+}
+
 // Options configures NewHandler.
 type Options struct {
 	// CoreURL is public_url; the answer carries its origin as coreUrl.
 	CoreURL    string
 	Modules    []Module
-	Identifier access.Identifier
+	Identifier Identifier
 	Accounts   Accounts
 	Rights     Rights
 	Logger     *slog.Logger
@@ -99,14 +106,20 @@ type Handler struct {
 	coreURL  string
 	modules  []Module
 	origins  map[string]bool
-	id       access.Identifier
+	id       Identifier
 	accounts Accounts
 	rights   Rights
 	log      *slog.Logger
 	timeout  time.Duration
 
 	mu       sync.RWMutex
-	counters []Counter
+	counters []keyedCounter
+}
+
+// keyedCounter keeps the key Register checked, so Key is called only once.
+type keyedCounter struct {
+	key string
+	c   Counter
 }
 
 // NewHandler builds the handler. Modules are sorted by their German name
@@ -163,12 +176,10 @@ func (h *Handler) Register(c Counter) {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for _, o := range h.counters {
-		if o.Key() == key {
-			panic(fmt.Sprintf("topbar: counter key %q registered twice", key))
-		}
+	if slices.ContainsFunc(h.counters, func(o keyedCounter) bool { return o.key == key }) {
+		panic(fmt.Sprintf("topbar: counter key %q registered twice", key))
 	}
-	h.counters = append(h.counters, c)
+	h.counters = append(h.counters, keyedCounter{key: key, c: c})
 }
 
 // origin returns scheme://host[:port] of an absolute http(s) URL,
@@ -194,23 +205,18 @@ func origin(raw string) (string, error) {
 	return scheme + "://" + host, nil
 }
 
-// allowedOrigin returns the normalized Origin header if it is the origin of
-// a served module host. An Origin with path, query or user info, "null"
-// and every other value is refused.
+// allowedOrigin returns the Origin header, exactly as the browser sent
+// it, if it is byte for byte the origin of a served module host. The
+// served origins are in the form browsers send (lowercase, no default
+// port, no trailing dot); any other spelling, a path, "null" and every
+// other value is refused rather than answered with a value the browser
+// would not accept.
 func (h *Handler) allowedOrigin(r *http.Request) (string, bool) {
-	raw := r.Header.Get("Origin")
-	if raw == "" || len(r.Header.Values("Origin")) != 1 {
+	vals := r.Header.Values("Origin")
+	if len(vals) != 1 || !h.origins[vals[0]] {
 		return "", false
 	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
-		return "", false
-	}
-	o, err := origin(raw)
-	if err != nil || !h.origins[o] {
-		return "", false
-	}
-	return o, true
+	return vals[0], true
 }
 
 // ServeHTTP answers GET with the bar data and OPTIONS with the CORS
@@ -245,7 +251,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if cors {
 		setCORS(hd, o)
 	}
-	p, err := h.id.Identify(r)
+	// A request from another page (a module) reads quietly: the bar of an
+	// open module tab must not keep the core session from going idle.
+	identify := h.id.Identify
+	if r.Header.Get("Origin") != "" {
+		identify = h.id.IdentifyQuiet
+	}
+	p, err := identify(r)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -347,7 +359,7 @@ func (h *Handler) count(ctx context.Context, accountID string) map[string]Count 
 	results := make(chan counted, len(counters))
 	for _, c := range counters {
 		go func() {
-			res := counted{key: c.Key()}
+			res := counted{key: c.key}
 			defer func() {
 				if v := recover(); v != nil {
 					h.log.Error("topbar: counter panicked", "counter", res.key)
@@ -355,7 +367,7 @@ func (h *Handler) count(ctx context.Context, accountID string) map[string]Count 
 				}
 				results <- res
 			}()
-			n, err := c.Count(ctx, accountID)
+			n, err := c.c.Count(ctx, accountID)
 			if err != nil {
 				h.log.Warn("topbar: counter failed", "counter", res.key, "err", err)
 				return

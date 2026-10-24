@@ -83,7 +83,7 @@ function adoptStyles(root: ShadowRoot) {
  * blocks the page; without a session it shows the app name and "Sign in".
  */
 export class VosTopbar extends HTMLElement {
-  static observedAttributes = ['core', 'current', 'lang', 'app-name', 'display-name', 'profile-expanded'];
+  static observedAttributes = ['core', 'current', 'lang', 'app-name', 'display-name', 'profile-expanded', 'profile-settings'];
 
   private readonly root: ShadowRoot;
   private readonly content: HTMLElement;
@@ -94,6 +94,7 @@ export class VosTopbar extends HTMLElement {
   private lastLoad = Number.NEGATIVE_INFINITY;
   private loading: AbortController | undefined;
   private langObserver: MutationObserver | undefined;
+  private media: MediaQueryList | undefined;
 
   constructor() {
     super();
@@ -111,6 +112,8 @@ export class VosTopbar extends HTMLElement {
       this.langObserver = new MutationObserver(() => this.render());
       this.langObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
     }
+    this.media = mediaQuery();
+    this.media?.addEventListener?.('change', this.onMedia);
     this.render();
     void this.load();
   }
@@ -120,6 +123,8 @@ export class VosTopbar extends HTMLElement {
     document.removeEventListener('keydown', this.onDocumentKey);
     document.removeEventListener('pointerdown', this.onDocumentPointer);
     this.langObserver?.disconnect();
+    this.media?.removeEventListener?.('change', this.onMedia);
+    this.media = undefined;
     this.loading?.abort();
   }
 
@@ -147,7 +152,7 @@ export class VosTopbar extends HTMLElement {
     return !!b && e.composedPath().includes(b);
   }
 
-  /** Loads the bar data again; failures end in the signed-out or failed view. */
+  /** Loads the bar data again; 401 ends in the signed-out view, other failures in the failed view. */
   async load(): Promise<void> {
     this.lastLoad = Date.now();
     this.loading?.abort();
@@ -182,6 +187,11 @@ export class VosTopbar extends HTMLElement {
 
   private readonly onVisibility = () => {
     if (document.visibilityState === 'visible' && Date.now() - this.lastLoad >= REFRESH_MS) void this.load();
+  };
+
+  /** The window crossed the sheet width: an open grid switches between sheet and panel. */
+  private readonly onMedia = () => {
+    if (this.appsOpen) this.render();
   };
 
   private readonly onDocumentKey = (e: KeyboardEvent) => {
@@ -225,14 +235,26 @@ export class VosTopbar extends HTMLElement {
     const current = this.current();
     if (!current) return translate(lang, 'core');
     const m = this.data?.modules.find((x) => x.id === current);
-    return m ? moduleName(m, lang) : this.getAttribute('app-name') || current;
+    // Never the technical module ID: without app-name the title stays empty
+    // until the data names the module.
+    return m ? moduleName(m, lang) : this.getAttribute('app-name') || '';
   }
 
-  /** Display name for the profile button: from the data, else the core's display-name attribute. */
+  /**
+   * Display name for the profile button: from the data, else the core's
+   * display-name attribute. undefined means no profile button; "" a button
+   * without a name (the request failed, but the session may well exist).
+   */
   private displayName(): string | undefined {
     if (this.state === 'ready') return this.data?.displayName;
     if (this.state === 'signed-out') return undefined;
-    return this.getAttribute('display-name') ?? undefined;
+    const attr = this.getAttribute('display-name') ?? undefined;
+    return this.state === 'failed' ? (attr ?? '') : attr;
+  }
+
+  /** Whether the bar has a profile menu of its own (with data, or after a failed request). */
+  private hasProfileMenu(): boolean {
+    return this.state === 'ready' || this.state === 'failed';
   }
 
   private render() {
@@ -241,7 +263,10 @@ export class VosTopbar extends HTMLElement {
 
     const start = el('div', { class: 'start' });
     if (this.state === 'ready') start.append(this.gridButton(lang));
-    start.append(el('span', { class: 'app-name' }, this.appName(lang)));
+    // While loading, keep the place of the grid button: no jump when it comes.
+    else if (this.state === 'loading') start.append(placeholder());
+    const appName = this.appName(lang);
+    start.append(el('span', { class: 'app-name', title: appName || undefined }, appName));
 
     const end = el('div', { class: 'end' });
     if (this.state === 'ready') {
@@ -250,16 +275,20 @@ export class VosTopbar extends HTMLElement {
         if (count) end.append(this.counterLink(lang, c, count.unread, count.url));
       }
     }
+    if (this.state === 'failed') end.append(this.failedHint(lang));
     const name = this.displayName();
     if (name !== undefined) {
       end.append(this.profileButton(lang, name));
-    } else if (this.state === 'signed-out' || this.state === 'failed') {
+    } else if (this.state === 'loading') {
+      end.append(placeholder());
+    } else if (this.state === 'signed-out') {
+      // Only a 401 means "not signed in"; other failures get the hint above.
       end.append(el('a', { class: 'sign-in', href: this.coreLink('/anmelden'), 'data-focus': 'sign-in' }, translate(lang, 'signIn')));
     }
 
     const parts: Node[] = [el('header', { class: 'bar', part: 'bar' }, start, end)];
     if (this.state === 'ready') parts.push(...this.appsPanel(lang));
-    if (this.state === 'ready' && this.data) parts.push(this.profileMenu(lang, this.data.displayName));
+    if (this.hasProfileMenu()) parts.push(this.profileMenu(lang, name ?? ''));
     this.content.replaceChildren(...parts);
 
     if (focused) {
@@ -274,6 +303,7 @@ export class VosTopbar extends HTMLElement {
       type: 'button',
       class: 'icon-btn grid-btn',
       'aria-label': translate(lang, 'apps'),
+      title: translate(lang, 'apps'),
       'aria-haspopup': 'dialog',
       'aria-expanded': String(this.appsOpen),
       'aria-controls': APPS_ID,
@@ -297,7 +327,7 @@ export class VosTopbar extends HTMLElement {
 
   private counterLink(lang: Language, c: (typeof COUNTERS)[number], unread: number, url: string): HTMLAnchorElement {
     const label = unread > 0 ? plural(lang, c.unread, unread) : translate(lang, c.label);
-    const a = el('a', { class: 'icon-btn counter', href: url, 'aria-label': label, 'data-counter': c.key, 'data-focus': c.key });
+    const a = el('a', { class: 'icon-btn counter', href: url, 'aria-label': label, title: label, 'data-counter': c.key, 'data-focus': c.key });
     a.append(icon(c.key));
     if (unread > 0) a.append(el('span', { class: 'badge', 'aria-hidden': 'true' }, badge(unread)));
     return a;
@@ -306,10 +336,17 @@ export class VosTopbar extends HTMLElement {
   private profileButton(lang: Language, name: string): HTMLButtonElement {
     const external = this.getAttribute('profile-expanded');
     const expanded = external !== null ? external === 'true' : this.profileOpen;
+    // In the core the button also opens the settings, and says so.
+    const label = this.hasAttribute('profile-settings')
+      ? translate(lang, 'profileSettings')
+      : name
+        ? translate(lang, 'profileOf', { name })
+        : translate(lang, 'profile');
     const b = el('button', {
       type: 'button',
       class: 'profile-btn',
-      'aria-label': name ? translate(lang, 'profileOf', { name }) : translate(lang, 'profile'),
+      'aria-label': label,
+      title: label,
       'aria-haspopup': 'dialog',
       'aria-expanded': String(expanded),
       // The core's menu lives outside the shadow root, where IDs do not reach.
@@ -322,11 +359,18 @@ export class VosTopbar extends HTMLElement {
     return b;
   }
 
+  /** "Connection problem" with a button that loads the bar again. */
+  private failedHint(lang: Language): HTMLElement {
+    const reload = el('button', { type: 'button', class: 'reload', 'data-focus': 'reload' }, translate(lang, 'reload'));
+    reload.addEventListener('click', () => void this.load());
+    return el('div', { class: 'status', role: 'status' }, el('span', { class: 'status-text' }, translate(lang, 'failed')), reload);
+  }
+
   private onProfile() {
     this.closeApps(false);
     const ev = new CustomEvent(PROFILE_EVENT, { bubbles: true, composed: true, cancelable: true });
     if (!this.dispatchEvent(ev)) return;
-    if (this.state !== 'ready') return;
+    if (!this.hasProfileMenu()) return;
     if (this.profileOpen) {
       this.closeProfile(false);
       return;
@@ -354,6 +398,8 @@ export class VosTopbar extends HTMLElement {
         class: 'panel apps',
         role: 'dialog',
         'aria-labelledby': APPS_TITLE_ID,
+        // The sheet darkens the page behind it: it is modal and keeps the focus.
+        'aria-modal': sheet ? 'true' : undefined,
         'data-layout': sheet ? 'sheet' : 'panel',
       },
       el('h2', { id: APPS_TITLE_ID, class: 'panel-title' }, translate(lang, 'apps')),
@@ -361,6 +407,7 @@ export class VosTopbar extends HTMLElement {
     );
     if (mods.length === 0) panel.append(el('p', { class: 'empty' }, translate(lang, 'noApps')));
     panel.hidden = !this.appsOpen;
+    panel.addEventListener('keydown', (e) => this.onSheetTab(e, panel));
     const scrim = el('div', { class: 'scrim', 'aria-hidden': 'true' });
     scrim.hidden = !sheet;
     return [scrim, panel];
@@ -373,6 +420,17 @@ export class VosTopbar extends HTMLElement {
       el('span', { class: 'tile-icon', 'aria-hidden': 'true' }, (Array.from(name)[0] ?? '').toLocaleUpperCase()),
       el('span', { class: 'tile-name' }, name),
     );
+  }
+
+  /** Tab and Shift+Tab cycle through the tiles while the grid is a modal sheet. */
+  private onSheetTab(e: KeyboardEvent, panel: HTMLElement) {
+    if (e.key !== 'Tab' || panel.dataset.layout !== 'sheet') return;
+    const tiles = [...panel.querySelectorAll<HTMLElement>('.tile')];
+    if (tiles.length === 0) return;
+    e.preventDefault();
+    const i = tiles.indexOf(this.root.activeElement as HTMLElement);
+    const next = i < 0 ? 0 : (i + (e.shiftKey ? -1 : 1) + tiles.length) % tiles.length;
+    tiles[next]?.focus();
   }
 
   private onTileKey(e: KeyboardEvent) {
@@ -429,12 +487,21 @@ export class VosTopbar extends HTMLElement {
   }
 }
 
-function wideWindow(): boolean {
+function mediaQuery(): MediaQueryList | undefined {
   try {
-    return typeof matchMedia !== 'function' || matchMedia(`(min-width: ${SHEET_BELOW}px)`).matches;
+    return typeof matchMedia === 'function' ? matchMedia(`(min-width: ${SHEET_BELOW}px)`) : undefined;
   } catch {
-    return true;
+    return undefined;
   }
+}
+
+function wideWindow(): boolean {
+  return mediaQuery()?.matches ?? true;
+}
+
+/** Empty space the size of a button, kept while the bar loads. */
+function placeholder(): HTMLElement {
+  return el('span', { class: 'placeholder', 'aria-hidden': 'true' });
 }
 
 /** Registers <vos-topbar> once, whoever loads the script first. */

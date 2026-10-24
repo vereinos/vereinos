@@ -10,6 +10,7 @@ declare module 'react' {
         ref?: RefObject<VosTopbar | null>;
         'display-name'?: string;
         'profile-expanded'?: string;
+        'profile-settings'?: string;
       };
     }
   }
@@ -47,5 +48,9 @@ export function TopBar({
   }, [barRef]);
 
   // No core attribute: the bar asks this origin, the core itself.
-  return <vos-topbar ref={barRef} display-name={displayName} profile-expanded={String(profileExpanded)} />;
+  // profile-settings: the button is named "Profile and settings", because
+  // the settings live behind it now.
+  return (
+    <vos-topbar ref={barRef} display-name={displayName} profile-expanded={String(profileExpanded)} profile-settings="" />
+  );
 }

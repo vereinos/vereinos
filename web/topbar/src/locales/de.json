@@ -13,7 +13,10 @@
   "chatUnread_other": "{count} ungelesene Chat-Nachrichten",
   "profile": "Profil",
   "profileOf": "Profil von {name}",
+  "profileSettings": "Profil und Einstellungen",
   "security": "Konto und Sicherheit",
   "toCore": "Zur Vereinsverwaltung",
-  "signIn": "Anmelden"
+  "signIn": "Anmelden",
+  "failed": "Verbindung gestört",
+  "reload": "Neu laden"
 }

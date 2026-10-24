@@ -50,7 +50,21 @@ describe('top bar', () => {
     const nav = container.querySelector('nav')!;
     expect(nav.textContent).not.toContain('Einstellungen');
     expect(nav.querySelector('button')).toBeNull();
-    expect(settingsButton(container)?.getAttribute('aria-label')).toBe('Profil von Erika');
+    expect(settingsButton(container)?.getAttribute('aria-label')).toBe('Profil und Einstellungen');
+  });
+
+  it('has a button found by the name "Einstellungen", with a tooltip, that opens the settings', async () => {
+    stubHealth();
+    const { container } = await renderApp();
+    await flush();
+    const shadow = container.querySelector('vos-topbar')!.shadowRoot!;
+    const named = [...shadow.querySelectorAll('button')].filter((b) =>
+      (b.getAttribute('aria-label') ?? b.textContent ?? '').includes('Einstellungen'),
+    );
+    expect(named).toHaveLength(1);
+    expect(named[0]!.getAttribute('title')).toBe('Profil und Einstellungen');
+    await click(named[0]!);
+    expect(container.querySelector<HTMLElement>('[role="dialog"]')!.hidden).toBe(false);
   });
 
   it('shows the app grid from the core API and opens the settings menu from the profile button', async () => {

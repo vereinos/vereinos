@@ -374,7 +374,19 @@ func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 // restricted to setting up a second factor and for an unsafe method from a
 // foreign origin, and a wrapped error if the database fails.
 func (s *Service) Identify(r *http.Request) (access.Principal, error) {
-	sess, err := s.session(r)
+	return s.identify(r, true)
+}
+
+// IdentifyQuiet is Identify without counting the request as activity:
+// last_seen_at stays, so the request does not hold off IdleTimeout. For
+// reads that a page other than the core may repeat on its own, such as
+// the top bar in a module.
+func (s *Service) IdentifyQuiet(r *http.Request) (access.Principal, error) {
+	return s.identify(r, false)
+}
+
+func (s *Service) identify(r *http.Request, touch bool) (access.Principal, error) {
+	sess, err := s.findSession(r, touch)
 	if err != nil {
 		return access.Principal{}, err
 	}
@@ -388,6 +400,11 @@ func (s *Service) Identify(r *http.Request) (access.Principal, error) {
 // its factor state: one query for factors and count, the roles only for
 // an account without a factor.
 func (s *Service) session(r *http.Request) (Session, error) {
+	return s.findSession(r, true)
+}
+
+// findSession is session; with touch false it leaves last_seen_at alone.
+func (s *Service) findSession(r *http.Request, touch bool) (Session, error) {
 	if unsafeMethod(r.Method) && !s.sameOrigin(r) {
 		return Session{}, access.ErrUnauthenticated
 	}
@@ -427,7 +444,7 @@ func (s *Service) session(r *http.Request) (Session, error) {
 			return Session{}, fmt.Errorf("auth: identify: %w", err)
 		}
 	}
-	if now.Sub(sess.LastSeenAt) >= lastSeenInterval {
+	if touch && now.Sub(sess.LastSeenAt) >= lastSeenInterval {
 		if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET last_seen_at = ? WHERE id = ?`, formatTime(now), sess.ID); err != nil {
 			return Session{}, fmt.Errorf("auth: identify: %w", err)
 		}

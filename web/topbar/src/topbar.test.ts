@@ -260,7 +260,7 @@ describe('app grid', () => {
 
   it('gives every target at least 48px', () => {
     expect(TARGET_SIZE).toBeGreaterThanOrEqual(48);
-    const rule = /\.icon-btn, \.profile-btn, \.tile, \.menu-link, \.sign-in \{([^}]*)\}/.exec(STYLES)?.[1] ?? '';
+    const rule = /\.icon-btn, \.profile-btn, \.tile, \.menu-link, \.sign-in, \.reload \{([^}]*)\}/.exec(STYLES)?.[1] ?? '';
     expect(rule).toContain(`min-width: ${TARGET_SIZE}px`);
     expect(rule).toContain(`min-height: ${TARGET_SIZE}px`);
     expect(STYLES).toMatch(/\.apps\[data-layout='sheet'\] \{[^}]*bottom: 0/);
@@ -333,14 +333,49 @@ describe('without session or on errors', () => {
       () => json({ error: 'x' }, 500),
     ]) {
       stubFetch(answer);
-      const bar = await mount();
-      expect(visibleTexts(bar)).toEqual(['imkerei', 'Anmelden']);
+      const bar = await mount({ core: CORE, current: 'imkerei', 'app-name': 'Imkerei' });
+      // No "Anmelden": only a 401 means signed out.
+      expect(visibleTexts(bar)).toEqual(['Imkerei', 'Verbindung gestört', 'Neu laden']);
+      expect($(bar, '.sign-in')).toBeNull();
+      expect($(bar, '[role="status"]')?.textContent).toBe('Verbindung gestörtNeu laden');
     }
     vi.stubGlobal('fetch', undefined);
     const bar = await mount();
-    expect($(bar, '.sign-in')).not.toBeNull();
+    expect($(bar, '.sign-in')).toBeNull();
+    expect($(bar, '.reload')).not.toBeNull();
     window.removeEventListener('unhandledrejection', unhandled);
     expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  it('loads again with "Neu laden" and then shows the bar', async () => {
+    let fail = true;
+    const mock = stubFetch(() => (fail ? json({ error: 'internal' }, 500) : json(DATA)));
+    const bar = await mount();
+    expect($(bar, '.grid-btn')).toBeNull();
+    fail = false;
+    $(bar, '.reload')!.click();
+    await settle();
+    expect(mock).toHaveBeenCalledTimes(2);
+    expect($(bar, '.reload')).toBeNull();
+    expect($(bar, '.grid-btn')).not.toBeNull();
+    expect($(bar, '.app-name')?.textContent).toBe('Imkerei');
+  });
+
+  it('keeps a profile button with the links into the core in modules when the request fails', async () => {
+    stubFetch(() => Promise.reject(new TypeError('offline')));
+    const bar = await mount();
+    const button = $(bar, '.profile-btn')!;
+    expect(button.getAttribute('aria-label')).toBe('Profil');
+    button.click();
+    const links = [...$(bar, '.profile')!.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect($(bar, '.profile')!.hidden).toBe(false);
+    expect(links).toEqual([`${CORE}/konto/sicherheit`, `${CORE}/`]);
+  });
+
+  it('says it in English', async () => {
+    stubFetch(() => json({ error: 'x' }, 503));
+    const bar = await mount({ core: CORE, lang: 'en' });
+    expect(visibleTexts(bar)).toEqual(['Club', 'Connection problem', 'Reload']);
   });
 
   it('keeps the profile of the core (display-name) when the request fails', async () => {
@@ -348,6 +383,117 @@ describe('without session or on errors', () => {
     const bar = await mount({ 'display-name': 'Erika' });
     expect($(bar, '.profile-btn')?.getAttribute('aria-label')).toBe('Profil von Erika');
     expect($(bar, '.sign-in')).toBeNull();
+    expect($(bar, '.reload')).not.toBeNull();
+  });
+});
+
+describe('loading and titles', () => {
+  it('keeps the place of grid and profile button while loading', async () => {
+    stubFetch(() => new Promise<Response>(() => {}));
+    const bar = await mount();
+    expect($$(bar, '.placeholder')).toHaveLength(2);
+    expect($$(bar, '.placeholder').every((p) => p.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect(STYLES).toMatch(new RegExp(`\\.placeholder \\{[^}]*width: ${TARGET_SIZE}px; height: ${TARGET_SIZE}px`));
+
+    const core = await mount({ 'display-name': 'Erika' });
+    expect($$(core, '.placeholder')).toHaveLength(1);
+    expect($(core, '.profile-btn')).not.toBeNull();
+  });
+
+  it('never shows the module ID as the title', async () => {
+    stubFetch(() => new Promise<Response>(() => {}));
+    const loading = await mount();
+    expect($(loading, '.app-name')?.textContent).toBe('');
+    expect($(loading, '.app-name')?.hasAttribute('title')).toBe(false);
+
+    stubFetch(() => json({ ...DATA, modules: [] }));
+    const hidden = await mount();
+    expect(visibleTexts(hidden)).not.toContain('imkerei');
+    expect($(hidden, '.app-name')?.textContent).toBe('');
+  });
+
+  it('gives the app name a title, for names cut short', async () => {
+    stubFetch(() => json({ ...DATA, modules: [{ ...DATA.modules[1]!, name: { de: 'Imkereiverwaltungsgemeinschaft' } }] }));
+    const bar = await mount();
+    expect($(bar, '.app-name')?.getAttribute('title')).toBe('Imkereiverwaltungsgemeinschaft');
+  });
+
+  it('gives icon buttons a tooltip with their name', async () => {
+    stubFetch(() => json({ ...DATA, counters: { notifications: { unread: 3, url: `${CORE}/n` } } }));
+    const bar = await mount();
+    for (const sel of ['.grid-btn', '.counter', '.profile-btn']) {
+      const n = $(bar, sel)!;
+      expect(n.getAttribute('title'), sel).toBe(n.getAttribute('aria-label'));
+    }
+    expect($(bar, '.grid-btn')?.getAttribute('title')).toBe('Apps');
+  });
+
+  it.each([
+    ['de', 'Profil und Einstellungen'],
+    ['en', 'Profile and settings'],
+  ] as const)('names the profile button of the core "%s: %s" with profile-settings', async (lang, label) => {
+    stubFetch(() => json(DATA));
+    const bar = await mount({ lang, 'display-name': 'Erika', 'profile-settings': '' });
+    const button = $(bar, '.profile-btn')!;
+    expect(button.getAttribute('aria-label')).toBe(label);
+    expect(button.getAttribute('title')).toBe(label);
+  });
+
+  it('keeps the badge "99+" on its button', () => {
+    const rule = /\.badge \{([^}]*)\}/.exec(STYLES)?.[1] ?? '';
+    expect(rule).toContain('inset-inline-end');
+    expect(rule).not.toContain('inset-inline-start');
+  });
+});
+
+describe('bottom sheet', () => {
+  it('is modal and keeps the focus on its tiles with Tab', async () => {
+    stubFetch(() => json(DATA));
+    setWidth(360);
+    const bar = await mount();
+    key($(bar, '.grid-btn')!, 'Enter');
+    const panel = $(bar, '.apps')!;
+    expect(panel.getAttribute('aria-modal')).toBe('true');
+    const tiles = $$(bar, '.tile');
+    expect(active(bar)).toBe(tiles[0]);
+    expect(key(tiles[0]!, 'Tab').defaultPrevented).toBe(true);
+    expect(active(bar)).toBe(tiles[1]);
+    key(tiles[1]!, 'Tab');
+    key(tiles[2]!, 'Tab');
+    expect(active(bar)).toBe(tiles[0]);
+    tiles[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, composed: true, cancelable: true }));
+    expect(active(bar)).toBe(tiles[2]);
+  });
+
+  it('is not modal as a panel', async () => {
+    stubFetch(() => json(DATA));
+    const bar = await mount();
+    key($(bar, '.grid-btn')!, 'Enter');
+    expect($(bar, '.apps')!.hasAttribute('aria-modal')).toBe(false);
+    expect(key($$(bar, '.tile')[0]!, 'Tab').defaultPrevented).toBe(false);
+  });
+
+  it('switches between panel and sheet when the window size changes', async () => {
+    let wide = true;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      get matches() {
+        return wide;
+      },
+      media: query,
+      addEventListener: (_: string, l: () => void) => listeners.add(l),
+      removeEventListener: (_: string, l: () => void) => listeners.delete(l),
+    }));
+    stubFetch(() => json(DATA));
+    const bar = await mount();
+    key($(bar, '.grid-btn')!, 'Enter');
+    expect($(bar, '.apps')!.dataset.layout).toBe('panel');
+    wide = false;
+    listeners.forEach((l) => l());
+    expect($(bar, '.apps')!.dataset.layout).toBe('sheet');
+    expect($(bar, '.scrim')!.hidden).toBe(false);
+    bar.remove();
+    expect(listeners.size).toBe(0);
   });
 });
 

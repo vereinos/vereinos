@@ -34,6 +34,26 @@ func (fakeIdentifier) Identify(r *http.Request) (access.Principal, error) {
 	return access.Principal{ID: id}, nil
 }
 
+func (f fakeIdentifier) IdentifyQuiet(r *http.Request) (access.Principal, error) {
+	return f.Identify(r)
+}
+
+// countingIdentifier counts which variant the handler used.
+type countingIdentifier struct {
+	fakeIdentifier
+	loud, quiet int
+}
+
+func (c *countingIdentifier) Identify(r *http.Request) (access.Principal, error) {
+	c.loud++
+	return c.fakeIdentifier.Identify(r)
+}
+
+func (c *countingIdentifier) IdentifyQuiet(r *http.Request) (access.Principal, error) {
+	c.quiet++
+	return c.fakeIdentifier.Identify(r)
+}
+
 type fakeAccounts map[string]string
 
 func (f fakeAccounts) DisplayName(_ context.Context, id string) (string, error) {
@@ -206,10 +226,11 @@ func TestCORS(t *testing.T) {
 	withOrigin := func(o string) func(*http.Request) {
 		return func(r *http.Request) { r.Header.Set("Origin", o) }
 	}
-	for _, o := range []string{"https://imkerei-k7m2qx9a.verein.example", "https://IMKEREI-k7m2qx9a.verein.example:443"} {
+	for _, o := range []string{"https://imkerei-k7m2qx9a.verein.example", "https://kasse-abcdefgh.verein.example"} {
 		rec := get(h, "erika", withOrigin(o))
 		hd := rec.Header()
-		if rec.Code != http.StatusOK || hd.Get("Access-Control-Allow-Origin") != "https://imkerei-k7m2qx9a.verein.example" ||
+		// Exactly the header the browser sent.
+		if rec.Code != http.StatusOK || hd.Get("Access-Control-Allow-Origin") != o ||
 			hd.Get("Access-Control-Allow-Credentials") != "true" || !slices.Contains(hd.Values("Vary"), "Origin") {
 			t.Errorf("Origin %s: %d %v", o, rec.Code, hd)
 		}
@@ -228,6 +249,13 @@ func TestCORS(t *testing.T) {
 		"https://imkerei-k7m2qx9a.verein.example.evil.example",
 		"https://verein.example",
 		"https://user@imkerei-k7m2qx9a.verein.example",
+		// Other spellings of a served origin: refused, not answered with a
+		// normalized value the browser would reject anyway.
+		"https://IMKEREI-k7m2qx9a.verein.example",
+		"HTTPS://imkerei-k7m2qx9a.verein.example",
+		"https://imkerei-k7m2qx9a.verein.example:443",
+		"https://imkerei-k7m2qx9a.verein.example.",
+		" https://imkerei-k7m2qx9a.verein.example",
 	} {
 		rec := get(h, "erika", withOrigin(o))
 		if rec.Code != http.StatusOK || len(corsHeaders(rec.Header())) != 0 {
@@ -398,5 +426,32 @@ func TestOrigin(t *testing.T) {
 		if _, err := origin(in); err == nil {
 			t.Errorf("origin(%q): no error", in)
 		}
+	}
+}
+
+// A request from a module origin does not count as activity of the core
+// session; the core's own request (without Origin) does.
+func TestModuleRequestsDoNotExtendTheSession(t *testing.T) {
+	id := &countingIdentifier{}
+	h, err := NewHandler(Options{
+		CoreURL: coreURL, Modules: testModules(), Identifier: id,
+		Accounts: fakeAccounts{"erika": "Erika"}, Rights: fakeRights{}, Logger: slog.New(slog.DiscardHandler),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := get(h, "erika", func(r *http.Request) { r.Header.Set("Origin", "https://imkerei-k7m2qx9a.verein.example") }); rec.Code != http.StatusOK {
+		t.Fatalf("module request: %d", rec.Code)
+	}
+	if id.quiet != 1 || id.loud != 0 {
+		t.Fatalf("module request: quiet %d, loud %d; want 1, 0", id.quiet, id.loud)
+	}
+	// Any foreign Origin reads quietly as well.
+	get(h, "erika", func(r *http.Request) { r.Header.Set("Origin", "https://evil.example") })
+	if id.quiet != 2 || id.loud != 0 {
+		t.Fatalf("foreign request: quiet %d, loud %d; want 2, 0", id.quiet, id.loud)
+	}
+	if rec := get(h, "erika"); rec.Code != http.StatusOK || id.loud != 1 {
+		t.Fatalf("core request: %d, loud %d; want 200, 1", rec.Code, id.loud)
 	}
 }
