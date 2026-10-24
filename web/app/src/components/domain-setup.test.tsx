@@ -4,13 +4,14 @@ import de from '@/locales/de.json';
 import en from '@/locales/en.json';
 import { CLUB_WIZARD_PATH, type Wizard } from '@/lib/club';
 import {
-  DOCS_CONFIGURATION,
-  DOCS_TLS_SETUP,
   DOMAIN_PATH,
+  EDIT_CONFIG_COMMAND,
   HOST_STATES,
   PROVIDER_GUIDES,
   REASON_CODES,
   reasonKey,
+  RESTART_COMMAND,
+  retryCommand,
   stateKey,
 } from '@/lib/domain';
 import { calls, click, flush, jsonResponse, renderApp, stubApi } from '@/test/render';
@@ -146,11 +147,37 @@ describe('setup step "Domain"', () => {
     const copy = app.container.querySelector('button[aria-label="Wert für A *.verein.example kopieren"]') as HTMLElement;
     expect(copy.textContent).toBe('Kopieren');
     expect(copy.getAttribute('type')).toBe('button');
+    // The live region is there before the first message, so that one is announced too.
+    const region = app.container.querySelector('section[aria-labelledby="domain-records-title"] [role="status"]')!;
+    expect(region.getAttribute('aria-live')).toBe('polite');
+    expect(region.textContent).toBe('');
     await click(copy);
     await flush();
     expect(writeText).toHaveBeenCalledWith('203.0.113.10');
-    expect(politeTexts(app.container)).toContain('Kopiert: Wert für A *.verein.example.');
+    expect(region.textContent).toBe('Kopiert: Wert für A *.verein.example.');
+    // The same message again is a new node, so it is announced again.
+    const first = region.firstElementChild;
+    await click(copy);
+    await flush();
+    expect(region.textContent).toBe('Kopiert: Wert für A *.verein.example.');
+    expect(region.firstElementChild).not.toBe(first);
     expect(heading(app.container)?.textContent).toBe('Domain');
+  });
+
+  it('keeps the table semantics on small screens', async () => {
+    stubApi({ routes: api().routes });
+    const app = await renderApp({ path: DOMAIN_PATH });
+    await flush();
+    expect(app.container.querySelector('table')?.getAttribute('role')).toBe('table');
+    const rows = app.container.querySelectorAll('tbody [role="row"]');
+    expect(rows).toHaveLength(4);
+    for (const r of rows) expect(r.querySelectorAll('[role="cell"]')).toHaveLength(4);
+    expect(app.container.querySelectorAll('thead [role="columnheader"]')).toHaveLength(4);
+    // "@" and "*" are explained before the table.
+    const section = app.container.querySelector('section[aria-labelledby="domain-records-title"]')!;
+    const hint = [...section.querySelectorAll('p')].find((p) => p.textContent?.includes('„@“'))!;
+    expect(hint.compareDocumentPosition(section.querySelector('table')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(section.textContent).toContain('Den „Wert“ nennen manche Anbieter auch „Ziel“');
   });
 
   it('shows the addresses and a general text for an unknown reason', async () => {
@@ -170,7 +197,9 @@ describe('setup step "Domain"', () => {
     expect(live).toContain('*.verein.example: There is a problem this interface does not know yet.');
   });
 
-  it('with tls "off" says so with a link and offers nothing to switch', async () => {
+  it('with tls "off" says so with the steps to switch it on and offers nothing to switch', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     const check = () =>
       jsonResponse({ mode: 'dns', host: { reason: 'dns_other_host', addrs: ['198.51.100.7'] }, wildcard: { reason: 'ok', addrs: [] } });
     stubApi({ routes: api({ domain: { ...ACME, tls: 'off', hosts: [] }, check }).routes });
@@ -178,13 +207,41 @@ describe('setup step "Domain"', () => {
     await flush();
     await flush();
     const tls = app.container.querySelector('section[aria-labelledby="domain-tls-title"]')!;
-    expect(tls.textContent).toContain('TLS ist ausgeschaltet. Das ist richtig, wenn ein eigener Proxy');
-    const link = tls.querySelector('a')!;
-    expect(link.getAttribute('href')).toBe(DOCS_TLS_SETUP);
-    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(tls.querySelectorAll('input, button, select, [role="switch"]')).toHaveLength(0);
+    expect(tls.textContent).toContain('TLS ist ausgeschaltet: VereinOS verschlüsselt die Verbindung nicht selbst. Das ist richtig, wenn ein eigener Proxy');
+    // The steps are here, no link away.
+    expect(tls.querySelector('a')).toBeNull();
+    const steps = [...tls.querySelectorAll('ol > li')].map((li) => li.textContent ?? '');
+    expect(steps).toHaveLength(5);
+    expect(steps[1]).toContain('Port 80 und 443');
+    expect(steps[2]).toContain(EDIT_CONFIG_COMMAND);
+    expect(steps[3]).toContain('"public_url": "https://verein.example",');
+    expect(steps[3]).toContain('"tls": "acme",');
+    expect(steps[4]).toContain(RESTART_COMMAND);
+    expect(tls.querySelectorAll('input, select, [role="switch"]')).toHaveLength(0);
+    expect([...tls.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Kopieren', 'Kopieren', 'Kopieren']);
+    await click(tls.querySelector(`button[aria-label="${RESTART_COMMAND} kopieren"]`));
+    await flush();
+    expect(writeText).toHaveBeenCalledWith(RESTART_COMMAND);
+    expect(tls.querySelector('[role="status"]')?.textContent).toBe('Kopiert.');
     expect(app.text()).toContain('Weil TLS ausgeschaltet ist, prüft es Port 80 nicht.');
-    expect(politeTexts(app.container).join(' ')).toContain('Steht ein eigener Proxy vor VereinOS, ist das richtig.');
+    // Another host behind DNS is a note here (a proxy may be right), not a problem.
+    const live = app.container.querySelector('section[aria-labelledby="domain-check-title"] [aria-live="polite"]')!;
+    expect(live.textContent).toContain('verein.example: Die Adresse gehört nicht zu diesem Server. Betroffene Adressen: 198.51.100.7');
+    expect(live.textContent).toContain('Steht ein eigener Proxy vor VereinOS, ist das richtig.');
+    expect(live.textContent).not.toContain('Eine Adresse führt zu einem anderen Server');
+  });
+
+  it('when the core host is paused says how to go on instead of "tries again by itself"', async () => {
+    const hosts = ACME.hosts.map((h) =>
+      h.host === 'verein.example' ? { ...h, state: 'paused', reason: 'port80_unreachable', valid_until: null } : h,
+    );
+    stubApi({ routes: api({ domain: { ...ACME, hosts } }).routes });
+    const app = await renderApp({ path: DOMAIN_PATH });
+    await flush();
+    const tls = app.container.querySelector('section[aria-labelledby="domain-tls-title"]')!;
+    expect(tls.textContent).toContain('Pausiert: VereinOS versucht es für verein.example nicht mehr von selbst. Behebe zuerst die Ursache');
+    expect(tls.textContent).not.toContain('versucht es selbst wieder');
+    expect(tls.querySelector(`button[aria-label="${retryCommand('verein.example')} kopieren"]`)).toBeTruthy();
   });
 
   it('a 429 says "Bitte kurz warten" and locks the button until Retry-After', async () => {
@@ -205,6 +262,8 @@ describe('setup step "Domain"', () => {
     expect(politeTexts(app.container).join(' ')).toContain('Bitte kurz warten: Die nächste Prüfung geht in 1 Sekunde.');
     const b = button(app.container, 'Einträge prüfen');
     expect(b.getAttribute('aria-disabled')).toBe('true');
+    // Locked is visible too, not only for screen readers.
+    expect(b.className.split(' ')).toContain('opacity-38');
     await click(b);
     await flush();
     expect(posts).toBe(1);
@@ -212,10 +271,43 @@ describe('setup step "Domain"', () => {
       await new Promise((resolve) => setTimeout(resolve, 1100));
     });
     expect(b.getAttribute('aria-disabled')).toBeNull();
+    expect(b.className.split(' ')).not.toContain('opacity-38');
+    expect(politeTexts(app.container).join(' ')).toContain('Du kannst jetzt wieder prüfen.');
     await click(b);
     await flush();
     expect(posts).toBe(2);
     expect(politeTexts(app.container).join(' ')).toContain('verein.example: Alles richtig eingetragen.');
+  });
+
+  it('a long wait is told in minutes with the time, a running check with its own text', async () => {
+    const tooMany = (code: string, seconds: number) => () =>
+      new Response(JSON.stringify({ error: code }), {
+        status: 429,
+        headers: { 'Content-Type': 'application/json', 'Retry-After': String(seconds) },
+      });
+    stubApi({ routes: api({ check: tooMany('rate_limited', 1501) }).routes });
+    const app = await renderApp({ path: DOMAIN_PATH });
+    await flush();
+    await flush();
+    const live = politeTexts(app.container).join(' ');
+    expect(live).toMatch(/Bitte warten: In der letzten Stunde wurde oft geprüft\. Versuche es um \d\d:\d\d Uhr erneut \(in etwa 26 Minuten\)\./);
+    expect(live).not.toContain('Sekunde');
+
+    resetAutoCheck();
+    stubApi({ routes: api({ check: tooMany('busy', 5) }).routes });
+    const busy = await renderApp({ path: DOMAIN_PATH, settings: { scheme: 'system', language: 'en' } });
+    await flush();
+    await flush();
+    expect(politeTexts(busy.container).join(' ')).toContain('A check is running right now. Try again in a moment.');
+    expect(button(busy.container, 'Check the records').getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('a failed check names possible causes', async () => {
+    stubApi({ routes: api({ check: () => jsonResponse({ error: 'internal' }, 500) }).routes });
+    const app = await renderApp({ path: DOMAIN_PATH });
+    await flush();
+    await flush();
+    expect(politeTexts(app.container).join(' ')).toContain('Der Server erreicht gerade das Internet oder sein DNS nicht');
   });
 
   it('without core.system.read says "nur Administratoren" and the wizard goes on', async () => {
@@ -268,7 +360,52 @@ describe('setup step "Domain"', () => {
     expect(app.container.querySelectorAll('tbody tr')).toHaveLength(4);
   });
 
-  it('with an IP address as public_url explains that a domain is needed', async () => {
+  it('the menu entry comes back after a network failure, but not after a 403', async () => {
+    let gets = 0;
+    const routes = api().routes;
+    const ok = routes[`GET ${DOMAIN}`]!;
+    routes[`GET ${DOMAIN}`] = (init) => {
+      gets++;
+      return gets === 1 ? Promise.reject(new TypeError('Failed to fetch')) : ok(init);
+    };
+    stubApi({ routes });
+    const app = await renderApp();
+    await flush();
+    const toggle = app.container.querySelector('button[aria-expanded]');
+    await click(toggle);
+    await flush();
+    expect(findButton(app.container, 'Domain und Zertifikate')).toBeNull();
+    await click(toggle);
+    await flush();
+    await click(toggle);
+    await flush();
+    expect(gets).toBe(2);
+    expect(findButton(app.container, 'Domain und Zertifikate')).toBeTruthy();
+
+    let forbidden = 0;
+    const denied = api({ domainStatus: 403 }).routes;
+    const deny = denied[`GET ${DOMAIN}`]!;
+    denied[`GET ${DOMAIN}`] = (init) => {
+      forbidden++;
+      return deny(init);
+    };
+    stubApi({ routes: denied });
+    const other = await renderApp();
+    await flush();
+    const t2 = other.container.querySelector('button[aria-expanded]');
+    await click(t2);
+    await flush();
+    await click(t2);
+    await flush();
+    await click(t2);
+    await flush();
+    expect(forbidden).toBe(1);
+    expect(findButton(other.container, 'Domain und Zertifikate')).toBeNull();
+  });
+
+  it('with an IP address as public_url shows the steps to a domain right here', async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     const fetchMock = stubApi({
       routes: api({ domain: { ...ACME, host: '203.0.113.10', host_is_ip: true, records: [], tls: 'off', hosts: [] } }).routes,
     });
@@ -276,16 +413,45 @@ describe('setup step "Domain"', () => {
     await flush();
     expect(app.text()).toContain('Eine Domain fehlt noch');
     expect(app.text()).toContain('unter der IP-Adresse 203.0.113.10');
-    expect(app.container.querySelector(`a[href="${DOCS_CONFIGURATION}"]`)).toBeTruthy();
+    expect(app.text()).not.toMatch(/Kern/);
+    const steps = [...app.container.querySelectorAll('ol > li')].map((li) => li.textContent ?? '');
+    expect(steps).toHaveLength(6);
+    expect(steps[0]).toContain('Besorge eine Domain');
+    expect(steps[1]).toContain('„@“');
+    expect(steps[1]).toContain('203.0.113.10');
+    expect(steps[2]).toContain('sudo nano /etc/vereinos/core.json');
+    expect(steps[3]).toContain('"public_url": "https://verein.de",');
+    expect(steps[4]).toContain('sudo systemctl restart vereinos');
+    expect(app.container.querySelector('section[aria-labelledby="domain-ip-title"] a')).toBeNull();
     expect(app.container.querySelector('table')).toBeNull();
     expect(calls(fetchMock)).not.toContain(`POST ${CHECK}`);
+    await click(app.container.querySelector(`button[aria-label="${EDIT_CONFIG_COMMAND} kopieren"]`));
+    await flush();
+    expect(writeText).toHaveBeenCalledWith(EDIT_CONFIG_COMMAND);
+    expect(app.container.querySelector('[role="status"]')?.textContent).toBe('Kopiert.');
+  });
+
+  it('with an IP address in the wizard the intro fits and "Weiter" goes on', async () => {
+    stubApi({
+      routes: api({ domain: { ...ACME, host: '203.0.113.10', host_is_ip: true, records: [], addrs: { v4: [], v6: [] } } }).routes,
+    });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH });
+    await flush();
+    await flush();
+    expect(app.text()).toContain('was dafür noch zu tun ist');
+    expect(app.text()).toContain('öffentlichen IP-Adresse des Servers als Wert');
+    expect(app.text()).toContain('Du kannst mit „Weiter“ fortfahren');
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    expect(heading(app.container)?.textContent).toBe('Zugang absichern');
   });
 
   it('behind NAT asks for the IP from the provider instead of a value to copy', async () => {
     stubApi({ routes: api({ domain: { ...ACME, addrs: { v4: [], v6: [] }, records: [] } }).routes });
     const app = await renderApp({ path: DOMAIN_PATH });
     await flush();
-    expect(app.text()).toContain('Nimm die IP aus dem Kundenmenü deines Anbieters.');
+    expect(app.text()).toContain('Der Server kennt seine öffentliche IPv4-Adresse nicht selbst');
+    expect(app.text()).not.toContain('NAT');
     const rows = app.container.querySelectorAll('tbody tr');
     expect(rows).toHaveLength(2);
     for (const r of rows) {

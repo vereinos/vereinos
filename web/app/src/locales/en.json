@@ -625,7 +625,7 @@
     },
     "domain": {
       "title": "Domain",
-      "intro": "For VereinOS and its modules to be reachable at your address, your domain needs two records at your provider. Here you see which ones and can check whether they are right. You can also skip this step and continue later under “Settings → Domain and certificates”."
+      "intro": "For VereinOS and its modules to be reachable at an address of your own, the club needs a domain with two records at its provider. Here you see what is still to do and can check whether everything is right. You can also skip this step and continue later under “Settings → Domain and certificates”."
     },
     "security": {
       "title": "Secure the access",
@@ -662,13 +662,24 @@
     "newTab": "opens in a new tab",
     "ip": {
       "title": "A domain is still missing",
-      "text": "VereinOS is set up at the IP address {{host}}. Modules with their own interface and certificates (TLS) need a domain, such as myclub.org. Enter it as public_url in the configuration and restart the core; then this step shows its records.",
-      "link": "Guide: configuration of the core"
+      "text": "At the moment VereinOS runs at the IP address {{host}}. The encrypted connection (https) and modules with their own interface need a domain, such as myclub.org. This is how to set it up; if someone else looks after the server, pass these steps on:",
+      "example": "myclub.org",
+      "steps": {
+        "get": "Get a domain from a provider such as IONOS, STRATO, Hetzner or netcup. A sub-address of a domain the club already has (such as club.example.org) works too.",
+        "records": "At the provider, create two A records: one with the name “@” (the domain itself) and one with “*” (all names below it), both with this value:",
+        "recordsNAT": "At the provider, create two A records: one with the name “@” (the domain itself) and one with “*” (all names below it), both with the public IP address of the server as the value. You find it in the customer menu of your provider.",
+        "open": "Open a terminal on the server (for example via SSH) and there the settings file of VereinOS:",
+        "edit": "Change the line with “public_url” so that it holds your domain, and save (in nano with Ctrl+O, Enter, Ctrl+X):",
+        "restart": "Restart VereinOS so that it takes the domain:",
+        "done": "Then open this page again. It shows the records to copy, and you can check whether they are right."
+      },
+      "later": "Until then VereinOS keeps running at the IP address.",
+      "laterWizard": "Until then VereinOS keeps running at the IP address. You can go on with “Next” and open this step again later under “Settings → Domain and certificates”."
     },
     "records": {
       "title": "Records at your provider",
       "intro": "Create these records at the provider that holds your domain. Copy the values instead of typing them.",
-      "explain": "An A record points to an IPv4 address, an AAAA record to an IPv6 address. The record with “*” covers all names below your domain; modules with their own interface need it.",
+      "explain": "An A record points to an IPv4 address, an AAAA record to an IPv6 address. Some providers call the “value” “target”, “points to” or “IP address”.",
       "caption": "DNS records for {{host}}",
       "type": "Type",
       "name": "Name",
@@ -678,10 +689,11 @@
       "copyLabel": "Copy the value for {{type}} {{name}}",
       "copied": "Copied: value for {{type}} {{name}}.",
       "copyFailed": "Copying did not work. Select the value and copy it yourself.",
-      "nat": "This server has no public IPv4 address of its own; it is probably behind a router (NAT). Take the IP from the customer menu of your provider.",
+      "nat": "The server does not know its public IPv4 address itself; that is common with some providers. You find it in the customer menu of your provider and enter it there as the value.",
       "providerIP": "IP from the customer menu of your provider",
       "ipv6": "AAAA records only if your provider gives you IPv6. A wrong AAAA record does more harm than a missing one.",
-      "hint": "At the provider you usually enter only the part before your domain as the name: “@” (or an empty field) stands for the domain itself, “*” for all names below it. If {{host}} is itself a subdomain, such as club.example.org, the names are “club” and “*.club”. After saving, it can take up to an hour until the records apply everywhere."
+      "hint": "At the provider you usually enter only the part before your domain as the name: “@” (or an empty field) stands for {{host}} itself, “*” for all names below it. Modules with their own interface need the record with “*”. If {{host}} is itself a subdomain, such as club.example.org, the names are “club” and “*.club”.",
+      "delay": "After saving, it can take up to an hour until the records apply everywhere."
     },
     "check": {
       "title": "Check",
@@ -693,22 +705,34 @@
       "problem": "{{name}}:",
       "wildcardMissing": "The record for {{name}} is still missing. VereinOS runs without it, but modules with their own interface cannot be reached.",
       "addrs": "Affected addresses:",
-      "proxy": "If a proxy of your own runs in front of VereinOS, that is right.",
+      "proxy": "If a proxy of your own runs in front of VereinOS, that is right. Otherwise, set the record at your provider to the value from the table.",
       "wait_one": "Please wait a moment: the next check is possible in {{count}} second.",
       "wait_other": "Please wait a moment: the next check is possible in {{count}} seconds.",
-      "error": "The check did not work. Please try again."
+      "error": "The check did not work. Possible causes: the server cannot reach the internet or its DNS right now, or the connection to VereinOS broke off briefly. Try again in a minute.",
+      "otherHostDNS": "{{name}}: the address does not belong to this server.",
+      "busy": "A check is running right now. Try again in a moment.",
+      "waitLong_one": "Please wait: there were many checks in the last hour. Try again at {{time}} (in about {{count}} minute).",
+      "waitLong_other": "Please wait: there were many checks in the last hour. Try again at {{time}} (in about {{count}} minutes).",
+      "again": "You can check again now."
     },
     "tls": {
       "title": "Certificates (TLS)",
       "active": "Active: {{host}} has a valid certificate, the connection is encrypted.",
       "waiting": "Waiting for a certificate: VereinOS tries again by itself once the records are right.",
-      "off": "TLS is switched off. That is right if a proxy of your own (such as nginx or Caddy) runs in front of VereinOS and gets the certificates. Otherwise, switch it on in the configuration:",
-      "offLink": "How to switch TLS on",
-      "none": "No names yet: the core lists them when it starts and every 5 minutes.",
-      "paused": "Paused: there are no automatic attempts any more. Fix the cause, then run on the server: sudo -u vereinos vos-core tls retry {{host}}",
+      "off": "TLS is switched off: VereinOS does not encrypt the connection itself. That is right if a proxy of your own (such as nginx or Caddy) runs in front of VereinOS and gets the certificates. Otherwise, switch it on like this:",
+      "none": "No names yet: VereinOS lists them when it starts and every 5 minutes.",
+      "paused": "Paused: there are no automatic attempts any more. Fix the cause, then run on the server: {{command}}",
       "firstAttempt": "Waiting for the first attempt (within a minute).",
       "validUntil": "Valid until {{date}}",
-      "nextAttempt": "Next attempt: {{date}}"
+      "nextAttempt": "Next attempt: {{date}}",
+      "offSteps": {
+        "records": "The records above must be right: the check then shows “Everything is set up correctly” for both.",
+        "ports": "Open ports 80 and 443 (TCP) in the firewall of the server and in the firewall in the customer menu of your provider. Port 80 stays necessary: Let’s Encrypt checks there at every renewal. If another web program such as Apache or nginx already runs on the server, switch it off.",
+        "open": "Open a terminal on the server (for example via SSH) and there the settings file of VereinOS:",
+        "edit": "Set these two lines there and save (in nano with Ctrl+O, Enter, Ctrl+X). If there is a line with “addr”, delete it:",
+        "restart": "Restart VereinOS. After one or two minutes this page shows “Active”. If VereinOS does not start, it may not open ports 80 and 443 yet; the Debian package sets this up, otherwise the person looking after the server can help."
+      },
+      "pausedHead": "Paused: VereinOS no longer tries by itself for {{host}}. First fix the cause, it is shown below with the name. Then run this command on the server, or ask the person looking after the server to do so:"
     },
     "states": {
       "pending": "Waiting for a certificate",
@@ -734,9 +758,13 @@
       "intro": "In short for some common providers. Menus change now and then; the help page of the provider is what counts.",
       "link": "Help page of {{provider}}",
       "ionos": "Sign in at IONOS and open “Domains & SSL”. For your domain, choose “DNS” in the “Actions” menu. Use “Add record” to create the A records (and AAAA if needed): host name “@” for the domain and “*” for all names below it, the value from the table as the target. Edit or delete existing A records that point to other addresses.",
-      "strato": "Sign in to the STRATO customer login and choose “Domains → Domain management”. Click the gear next to your domain and open the “DNS” tab. Enter the address from the table under “A record” or “AAAA record”. Set it up so that it also applies to all subdomains for “*”, as the help page describes.",
-      "hetzner": "In the Hetzner Console, open your project and the DNS zone of your domain. Under “Records”, create a record of type A with name “@” and one with name “*”, each with the address from the table, and save with “Add record”. For IPv6, do the same with type AAAA.",
-      "netcup": "Sign in to the netcup Customer Control Panel (CCP), open “Domains” and click the magnifying glass next to your domain. In the “DNS” tab, create records with host “@” and “*”, type A (or AAAA) and the address from the table as the destination. Save with “Save DNS records”; the change usually applies after about 10 minutes."
+      "strato": "Sign in to the STRATO customer login and choose “Domains → Domain management”. Click the gear next to your domain and open the “DNS” tab. Enter the value from the table under “A record” or “AAAA record”. Set it up so that it also applies to all subdomains for “*”, as the help page describes.",
+      "hetzner": "In the Hetzner Console, open your project and the DNS zone of your domain. Under “Records”, create a record of type A with name “@” and one with name “*”, each with the value from the table, and save with “Add record”. For IPv6, do the same with type AAAA.",
+      "netcup": "Sign in to the netcup Customer Control Panel (CCP), open “Domains” and click the magnifying glass next to your domain. In the “DNS” tab, create records with host “@” and “*”, type A (or AAAA) and the value from the table as the destination. Save with “Save DNS records”; the change usually applies after about 10 minutes."
+    },
+    "code": {
+      "copyLabel": "Copy {{code}}",
+      "copied": "Copied."
     }
   }
 }

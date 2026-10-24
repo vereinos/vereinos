@@ -319,7 +319,7 @@ func (h *handler) check(w http.ResponseWriter, r *http.Request, p access.Princip
 		if err != nil {
 			h.log.WarnContext(r.Context(), "setup domain api: listing the interface addresses failed", "err", err)
 		}
-		own := append(v4, v6...)
+		own := slices.Concat(v4, v6)
 		run = func(host string) certs.Result { return certs.CheckDNS(r.Context(), h.resolver, host, own) }
 	}
 	var hostRes, wildRes certs.Result

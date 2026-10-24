@@ -37,6 +37,9 @@ func TestCheckPublic(t *testing.T) {
 		{"ula", []netip.Addr{a("fd00::1")}, ReasonNotPublic, []netip.Addr{a("fd00::1")}},
 		{"all of them", []netip.Addr{a("10.0.0.5"), a("127.0.0.1"), a("fe80::1"), a("100.64.0.1"), a("fd00::1")},
 			ReasonNotPublic, []netip.Addr{a("10.0.0.5"), a("100.64.0.1"), a("127.0.0.1"), a("fd00::1"), a("fe80::1")}},
+		{"nat64 private", []netip.Addr{ourIP, a("64:ff9b:1::a00:5")}, ReasonNotPublic, []netip.Addr{a("64:ff9b:1::a00:5")}},
+		{"6to4 private", []netip.Addr{a("2002:a00:5::1")}, ReasonNotPublic, []netip.Addr{a("2002:a00:5::1")}},
+		{"documentation", []netip.Addr{a("203.0.113.10")}, ReasonNotPublic, []netip.Addr{a("203.0.113.10")}},
 		{"mapped private", []netip.Addr{netip.AddrFrom16(a("192.168.1.1").As16())}, ReasonNotPublic, []netip.Addr{a("192.168.1.1")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -144,16 +147,44 @@ func TestCheckDNS(t *testing.T) {
 }
 
 func TestIsPublic(t *testing.T) {
-	for addr, want := range map[string]bool{
-		"203.0.113.10": true, "8.8.8.8": true, "2001:db8::10": true, "2a01:4f8::1": true,
-		"::ffff:203.0.113.10": true,
-		"10.0.0.5":            false, "172.16.0.1": false, "192.168.1.1": false, "127.0.0.1": false, "127.0.1.1": false,
-		"169.254.1.1": false, "100.64.0.1": false, "100.127.255.254": false, "0.0.0.0": false, "0.1.2.3": false,
-		"224.0.0.1": false, "255.255.255.255": false, "::": false, "::1": false, "fe80::1": false, "fd00::1": false,
-		"fc00::1": false, "ff02::1": false, "::ffff:10.0.0.1": false,
+	for _, tc := range []struct {
+		addr string
+		want bool
+	}{
+		// Public (example addresses of hosting and CDN networks, data only).
+		{"5.9.10.10", true}, {"8.8.8.8", true}, {"151.101.0.7", true},
+		{"2a01:4f8:10::10", true}, {"2a01:4f8::1", true}, {"::ffff:5.9.10.10", true},
+		{"64:ff9b::509:a0a", true}, // NAT64 of 5.9.10.10
+		{"2002:509:a0a::1", true},  // 6to4 of 5.9.10.10
+		{"2001:200::1", true},      // just above 2001::/23
+		// IPv4 that is not public.
+		{"10.0.0.5", false}, {"172.16.0.1", false}, {"192.168.1.1", false},
+		{"127.0.0.1", false}, {"127.0.1.1", false}, {"169.254.1.1", false},
+		{"100.64.0.1", false}, {"100.127.255.254", false}, // carrier-grade NAT
+		{"0.0.0.0", false}, {"0.1.2.3", false},
+		{"224.0.0.1", false}, {"239.255.255.250", false}, // multicast
+		{"192.0.0.1", false}, {"192.0.0.170", false}, // IETF protocol assignments
+		{"198.18.0.1", false}, {"198.19.255.254", false}, // benchmarking
+		{"240.0.0.1", false}, {"255.255.255.254", false}, {"255.255.255.255", false},
+		{"192.0.2.1", false}, {"198.51.100.7", false}, {"203.0.113.10", false}, // documentation
+		// IPv6 that is not public.
+		{"::", false}, {"::1", false}, {"fe80::1", false}, {"fd00::1", false}, {"fc00::1", false},
+		{"ff02::1", false}, {"ff0e::1", false}, // multicast
+		{"::ffff:10.0.0.1", false},
+		{"::7f00:1", false}, {"::509:a0a", false}, // IPv4-compatible, even with a public IPv4
+		{"::ffff:0:509:a0a", false},                                                       // IPv4-translated
+		{"64:ff9b::a00:5", false}, {"64:ff9b::7f00:1", false}, {"64:ff9b::c612:1", false}, // NAT64 of internal IPv4
+		{"64:ff9b:1::7f00:1", false}, {"64:ff9b:1::509:a0a", false}, // NAT64 local use
+		{"2002:a00:5::1", false}, {"2002:c0a8:101::1", false}, {"2002:7f00:1::", false}, // 6to4 of internal IPv4
+		{"fec0::1", false}, {"feff::1", false}, // site-local
+		{"100::1", false},                                  // discard
+		{"2001::1", false}, {"2001:0:4136:e378::1", false}, // Teredo
+		{"2001:20::1", false}, {"2001:2f:ffff::1", false}, // ORCHIDv2
+		{"2001:1ff::1", false},                               // rest of 2001::/23
+		{"2001:db8::10", false}, {"2001:db8:ffff::1", false}, // documentation
 	} {
-		if got := IsPublic(netip.MustParseAddr(addr)); got != want {
-			t.Errorf("IsPublic(%s) = %v, want %v", addr, got, want)
+		if got := IsPublic(netip.MustParseAddr(tc.addr)); got != tc.want {
+			t.Errorf("IsPublic(%s) = %v, want %v", tc.addr, got, tc.want)
 		}
 	}
 	if IsPublic(netip.Addr{}) {

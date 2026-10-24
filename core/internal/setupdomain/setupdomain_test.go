@@ -107,9 +107,9 @@ func (f *fakeResolver) LookupNetIP(_ context.Context, _, h string) ([]netip.Addr
 }
 
 var (
-	ourIP   = netip.MustParseAddr("203.0.113.10")
-	ourIP6  = netip.MustParseAddr("2001:db8::10")
-	otherIP = netip.MustParseAddr("198.51.100.7")
+	ourIP   = netip.MustParseAddr("5.9.10.10")
+	ourIP6  = netip.MustParseAddr("2a01:4f8:10::10")
+	otherIP = netip.MustParseAddr("151.101.0.7")
 )
 
 // ifaces is a typical server: loopback, a private and a public IPv4
@@ -124,9 +124,9 @@ func ifaces() ([]net.Addr, error) {
 		return ipnet
 	}
 	return []net.Addr{
-		n("127.0.0.1/8"), n("::1/128"), n("10.0.0.5/24"), n("203.0.113.10/24"), n("fe80::1/64"),
-		n("fd00::1/64"), n("2001:db8::10/64"), n("100.64.0.1/10"), n("203.0.113.9/24"),
-		&net.IPAddr{IP: net.ParseIP("2001:db8::2")}, n("203.0.113.10/32"),
+		n("127.0.0.1/8"), n("::1/128"), n("10.0.0.5/24"), n("5.9.10.10/24"), n("fe80::1/64"),
+		n("fd00::1/64"), n("2a01:4f8:10::10/64"), n("100.64.0.1/10"), n("5.9.10.9/24"),
+		&net.IPAddr{IP: net.ParseIP("2a01:4f8:10::2")}, n("5.9.10.10/32"),
 	}, nil
 }
 
@@ -265,12 +265,12 @@ func TestGet(t *testing.T) {
 	rec := f.get("admin")
 	wantStatus(t, rec, http.StatusOK, "")
 	want := `{"host":"verein.example","host_is_ip":false,"tls":"acme",` +
-		`"addrs":{"v4":["203.0.113.9","203.0.113.10"],"v6":["2001:db8::2","2001:db8::10"]},` +
+		`"addrs":{"v4":["5.9.10.9","5.9.10.10"],"v6":["2a01:4f8:10::2","2a01:4f8:10::10"]},` +
 		`"records":[` +
-		`{"type":"A","name":"verein.example","value":"203.0.113.9"},{"type":"A","name":"verein.example","value":"203.0.113.10"},` +
-		`{"type":"AAAA","name":"verein.example","value":"2001:db8::2"},{"type":"AAAA","name":"verein.example","value":"2001:db8::10"},` +
-		`{"type":"A","name":"*.verein.example","value":"203.0.113.9"},{"type":"A","name":"*.verein.example","value":"203.0.113.10"},` +
-		`{"type":"AAAA","name":"*.verein.example","value":"2001:db8::2"},{"type":"AAAA","name":"*.verein.example","value":"2001:db8::10"}],` +
+		`{"type":"A","name":"verein.example","value":"5.9.10.9"},{"type":"A","name":"verein.example","value":"5.9.10.10"},` +
+		`{"type":"AAAA","name":"verein.example","value":"2a01:4f8:10::2"},{"type":"AAAA","name":"verein.example","value":"2a01:4f8:10::10"},` +
+		`{"type":"A","name":"*.verein.example","value":"5.9.10.9"},{"type":"A","name":"*.verein.example","value":"5.9.10.10"},` +
+		`{"type":"AAAA","name":"*.verein.example","value":"2a01:4f8:10::2"},{"type":"AAAA","name":"*.verein.example","value":"2a01:4f8:10::10"}],` +
 		`"hosts":[` +
 		`{"host":"imkerei-k7m2qx9a.verein.example","state":"pending","reason":"dns_missing","valid_until":null,"next_attempt":"2026-10-24T07:05:00Z"},` +
 		`{"host":"verein.example","state":"valid","reason":"ok","valid_until":"2027-01-20T08:00:00Z","next_attempt":null}]}`
@@ -306,7 +306,7 @@ func TestGetBehindNATAndOff(t *testing.T) {
 }
 
 func TestHostIsIP(t *testing.T) {
-	for _, u := range []string{"https://203.0.113.10", "http://[2001:db8::10]:8300"} {
+	for _, u := range []string{"https://5.9.10.10", "http://[2a01:4f8:10::10]:8300"} {
 		f := newFixture(t, fixtureOpts{tls: config.TLSOff, publicURL: u})
 		got := decode[domainJSON](t, f.get("admin"))
 		if !got.HostIsIP || len(got.Records) != 0 {
@@ -322,10 +322,10 @@ func TestPublicAddrs(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := netip.MustParseAddr
-	if want := []netip.Addr{a("203.0.113.9"), a("203.0.113.10")}; !slices.Equal(v4, want) {
+	if want := []netip.Addr{a("5.9.10.9"), a("5.9.10.10")}; !slices.Equal(v4, want) {
 		t.Errorf("v4 = %v, want %v", v4, want)
 	}
-	if want := []netip.Addr{a("2001:db8::2"), a("2001:db8::10")}; !slices.Equal(v6, want) {
+	if want := []netip.Addr{a("2a01:4f8:10::2"), a("2a01:4f8:10::10")}; !slices.Equal(v6, want) {
 		t.Errorf("v6 = %v, want %v", v6, want)
 	}
 	if _, _, err := PublicAddrs(func() ([]net.Addr, error) { return nil, errors.New("x") }); err == nil {
@@ -334,8 +334,8 @@ func TestPublicAddrs(t *testing.T) {
 
 	got := Records(host, []netip.Addr{ourIP}, []netip.Addr{ourIP6})
 	want := []Record{
-		{"A", host, "203.0.113.10"}, {"AAAA", host, "2001:db8::10"},
-		{"A", "*." + host, "203.0.113.10"}, {"AAAA", "*." + host, "2001:db8::10"},
+		{"A", host, "5.9.10.10"}, {"AAAA", host, "2a01:4f8:10::10"},
+		{"A", "*." + host, "5.9.10.10"}, {"AAAA", "*." + host, "2a01:4f8:10::10"},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("Records = %v, want %v", got, want)
@@ -392,7 +392,7 @@ func TestCheckOff(t *testing.T) {
 	f.dns.dns["*"] = []netip.Addr{netip.MustParseAddr("10.0.0.5")}
 	rec := f.check("admin")
 	wantStatus(t, rec, http.StatusOK, "")
-	want := `{"mode":"dns","host":{"reason":"dns_other_host","addrs":["198.51.100.7"]},"wildcard":{"reason":"not_public","addrs":["10.0.0.5"]}}`
+	want := `{"mode":"dns","host":{"reason":"dns_other_host","addrs":["151.101.0.7"]},"wildcard":{"reason":"not_public","addrs":["10.0.0.5"]}}`
 	if got := strings.TrimSpace(rec.Body.String()); got != want {
 		t.Fatalf("check = %s, want %s", got, want)
 	}
@@ -405,7 +405,7 @@ func TestCheckOff(t *testing.T) {
 
 	f.clock.Add(accountInterval)
 	f.dns.dns[host] = []netip.Addr{ourIP, ourIP6}
-	f.dns.dns["*"] = []netip.Addr{netip.MustParseAddr("203.0.113.9")}
+	f.dns.dns["*"] = []netip.Addr{netip.MustParseAddr("5.9.10.9")}
 	want = `{"mode":"dns","host":{"reason":"ok","addrs":[]},"wildcard":{"reason":"ok","addrs":[]}}`
 	if got := strings.TrimSpace(f.check("admin").Body.String()); got != want {
 		t.Fatalf("check = %s, want %s", got, want)
@@ -488,7 +488,7 @@ func TestLogsHoldNoAddresses(t *testing.T) {
 			f.dns.dns["*"] = []netip.Addr{netip.MustParseAddr("10.0.0.5")}
 			rec := f.check("admin")
 			wantStatus(t, rec, http.StatusOK, "")
-			if !strings.Contains(rec.Body.String(), "198.51.100.7") {
+			if !strings.Contains(rec.Body.String(), "151.101.0.7") {
 				t.Fatalf("answer lacks the address: %s", rec.Body.String())
 			}
 			f.get("admin")
@@ -496,7 +496,7 @@ func TestLogsHoldNoAddresses(t *testing.T) {
 			if !strings.Contains(logs, "host_reason=dns_other_host") || !strings.Contains(logs, "wildcard_reason=not_public") {
 				t.Fatalf("logs lack the reasons:\n%s", logs)
 			}
-			for _, secret := range append([]string{"verein", "example", "198.51.100", "203.0.113", "10.0.0", "2001:db8"}, f.dns.asked...) {
+			for _, secret := range append([]string{"verein", "example", "151.101.0", "5.9.10", "10.0.0", "2a01:4f8:10"}, f.dns.asked...) {
 				if strings.Contains(strings.ToLower(logs), secret) {
 					t.Fatalf("logs hold %q:\n%s", secret, logs)
 				}

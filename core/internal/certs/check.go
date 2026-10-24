@@ -183,24 +183,66 @@ func lookup(ctx context.Context, resolver Resolver, host string) ([]netip.Addr, 
 	return addrs, Result{}
 }
 
-// Ranges netip does not exclude by itself: "this network" (RFC 791,
-// treated like unspecified) and the shared address space of carrier-grade
-// NAT (RFC 6598).
+// Ranges netip does not exclude by itself. None of them is a server on the
+// internet that a self-test may probe: some are reserved or for
+// documentation, some are used inside networks (benchmarking, local fake-IP
+// proxies, NAT64 local use) and some embed an IPv4 address of their own.
 var (
-	thisNetwork = netip.MustParsePrefix("0.0.0.0/8")
-	cgnat       = netip.MustParsePrefix("100.64.0.0/10")
+	notPublic4 = []netip.Prefix{
+		netip.MustParsePrefix("0.0.0.0/8"),       // "this network" (RFC 791), like unspecified
+		netip.MustParsePrefix("100.64.0.0/10"),   // carrier-grade NAT (RFC 6598)
+		netip.MustParsePrefix("192.0.0.0/24"),    // IETF protocol assignments (RFC 6890)
+		netip.MustParsePrefix("192.0.2.0/24"),    // documentation TEST-NET-1 (RFC 5737)
+		netip.MustParsePrefix("198.18.0.0/15"),   // benchmarking (RFC 2544)
+		netip.MustParsePrefix("198.51.100.0/24"), // documentation TEST-NET-2
+		netip.MustParsePrefix("203.0.113.0/24"),  // documentation TEST-NET-3
+		netip.MustParsePrefix("240.0.0.0/4"),     // reserved, includes 255.255.255.255
+	}
+	notPublic6 = []netip.Prefix{
+		netip.MustParsePrefix("::/96"),           // IPv4-compatible (RFC 4291, deprecated)
+		netip.MustParsePrefix("::ffff:0:0:0/96"), // IPv4-translated (RFC 2765)
+		netip.MustParsePrefix("64:ff9b:1::/48"),  // NAT64 local use (RFC 8215), may map to private IPv4
+		netip.MustParsePrefix("100::/64"),        // discard (RFC 6666)
+		netip.MustParsePrefix("2001::/23"),       // IETF protocols: Teredo 2001::/32, ORCHIDv2 2001:20::/28, …
+		netip.MustParsePrefix("2001:db8::/32"),   // documentation (RFC 3849)
+		netip.MustParsePrefix("fec0::/10"),       // site-local (RFC 3879, deprecated)
+	}
+	nat64  = netip.MustParsePrefix("64:ff9b::/96") // NAT64 well-known prefix (RFC 6052)
+	sixTo4 = netip.MustParsePrefix("2002::/16")    // 6to4 (RFC 3056)
 )
 
 // IsPublic reports whether a is a global unicast address on the internet:
 // not loopback, private (RFC 1918), link-local, unique local (fc00::/7),
-// carrier-grade NAT (100.64.0.0/10), multicast, broadcast or unspecified.
-// An IPv4-mapped IPv6 address counts as its IPv4 address.
+// multicast, broadcast, unspecified or in one of the ranges above (carrier-
+// grade NAT, documentation, benchmarking, reserved, special IPv6 ranges).
+// An IPv4-mapped IPv6 address counts as its IPv4 address. A NAT64
+// (64:ff9b::/96) or 6to4 (2002::/16) address is public only when the IPv4
+// address it embeds is.
 func IsPublic(a netip.Addr) bool {
 	a = a.Unmap()
 	if !a.IsGlobalUnicast() || a.IsPrivate() {
 		return false
 	}
-	return !a.Is4() || !thisNetwork.Contains(a) && !cgnat.Contains(a)
+	if a.Is4() {
+		return !containsAny(notPublic4, a)
+	}
+	b := a.As16()
+	switch {
+	case nat64.Contains(a):
+		return IsPublic(netip.AddrFrom4([4]byte{b[12], b[13], b[14], b[15]}))
+	case sixTo4.Contains(a):
+		return IsPublic(netip.AddrFrom4([4]byte{b[2], b[3], b[4], b[5]}))
+	}
+	return !containsAny(notPublic6, a)
+}
+
+func containsAny(prefixes []netip.Prefix, a netip.Addr) bool {
+	for _, p := range prefixes {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
 }
 
 // notPublic returns the addresses of addrs that are not public, in order.

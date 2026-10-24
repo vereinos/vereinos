@@ -6,12 +6,15 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
 import {
   checkDomain,
-  DOCS_CONFIGURATION,
-  DOCS_TLS_SETUP,
+  EDIT_CONFIG_COMMAND,
   getDomain,
   PROVIDER_GUIDES,
+  publicURLLine,
   reasonKey,
+  RESTART_COMMAND,
+  retryCommand,
   stateKey,
+  tlsACMELines,
   type CheckOutcome,
   type Domain,
   type DomainCheck,
@@ -27,7 +30,10 @@ type Check =
   | { state: 'idle' }
   | { state: 'running' }
   | { state: 'done'; result: DomainCheck }
-  | { state: 'wait'; seconds: number }
+  // After a 429: locked until `until` (ms since the epoch); `busy` when another check was running.
+  | { state: 'wait'; seconds: number; until: number; busy: boolean }
+  // The wait is over: said so, the button works again.
+  | { state: 'again' }
   | { state: 'error' };
 
 const sectionClass = 'flex flex-col gap-3';
@@ -36,6 +42,7 @@ const linkClass =
 const summaryClass =
   'flex min-h-12 cursor-pointer items-center rounded-small px-3 text-title-small hover:bg-on-surface/8 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring';
 const monoClass = 'font-mono text-body-medium break-all';
+const stepsClass = 'flex list-decimal flex-col gap-3 pl-6 text-body-large marker:text-on-surface-variant';
 
 // The core allows one check per account every 10 seconds.
 const AUTO_CHECK_GAP_MS = 10_000;
@@ -50,8 +57,8 @@ export function resetAutoCheck() {
  * The DNS records of the server with its real addresses, a self-test of
  * the records and the certificate state, in plain language. Used in the
  * setup wizard and on the settings page. It changes nothing: switching TLS
- * on stays in the configuration. The check runs on opening and on request,
- * never in intervals.
+ * on stays in the configuration, so the steps for it are shown here. The
+ * check runs on opening and on request, never in intervals.
  */
 export function DomainSetup({ inWizard = false }: { inWizard?: boolean }) {
   const { t } = useTranslation();
@@ -77,7 +84,8 @@ export function DomainSetup({ inWizard = false }: { inWizard?: boolean }) {
     } catch (err) {
       if (!alive.current) return;
       if (err instanceof ApiError && err.status === 429) {
-        setCheck({ state: 'wait', seconds: err.retryAfter ?? 10 });
+        const seconds = Math.max(1, err.retryAfter ?? 10);
+        setCheck({ state: 'wait', seconds, until: Date.now() + seconds * 1000, busy: err.code === 'busy' });
         return;
       }
       if (onError(err) !== 'unauthenticated') setCheck({ state: 'error' });
@@ -108,10 +116,10 @@ export function DomainSetup({ inWizard = false }: { inWizard?: boolean }) {
     return () => controller.abort();
   }, [attempt, onError, runCheck]);
 
-  // After a 429 the button waits as long as the core asked.
+  // After a 429 the button waits as long as the core asked, then says it works again.
   useEffect(() => {
     if (check.state !== 'wait') return;
-    const timer = setTimeout(() => setCheck({ state: 'idle' }), check.seconds * 1000);
+    const timer = setTimeout(() => setCheck({ state: 'again' }), Math.max(0, check.until - Date.now()));
     return () => clearTimeout(timer);
   }, [check]);
 
@@ -144,19 +152,7 @@ export function DomainSetup({ inWizard = false }: { inWizard?: boolean }) {
   }
 
   const { domain } = load;
-  if (domain.hostIsIP) {
-    return (
-      <section aria-labelledby="domain-ip-title" className={sectionClass}>
-        <h2 id="domain-ip-title" className="text-title-large">
-          {t('domain.ip.title')}
-        </h2>
-        <p className="text-body-large">{t('domain.ip.text', { host: domain.host })}</p>
-        <p className="text-body-large">
-          <ExternalDoc href={DOCS_CONFIGURATION}>{t('domain.ip.link')}</ExternalDoc>
-        </p>
-      </section>
-    );
-  }
+  if (domain.hostIsIP) return <NoDomain domain={domain} inWizard={inWizard} />;
 
   return (
     <div className="flex flex-col gap-8">
@@ -165,6 +161,51 @@ export function DomainSetup({ inWizard = false }: { inWizard?: boolean }) {
       <TLSSection domain={domain} />
       <Guides host={domain.host} />
     </div>
+  );
+}
+
+/** The steps to a domain when public_url names an IP address. */
+function NoDomain({ domain, inWizard }: { domain: Domain; inWizard: boolean }) {
+  const { t } = useTranslation();
+  const copy = useCopy();
+  const ips = domain.addrs.v4;
+  return (
+    <section aria-labelledby="domain-ip-title" className={sectionClass}>
+      <h2 id="domain-ip-title" className="text-title-large">
+        {t('domain.ip.title')}
+      </h2>
+      <p className="text-body-large">{t('domain.ip.text', { host: domain.host })}</p>
+      <ol className={stepsClass}>
+        <li>{t('domain.ip.steps.get')}</li>
+        <li>
+          {ips.length > 0 ? (
+            <>
+              {t('domain.ip.steps.records')}{' '}
+              <span className={monoClass} translate="no">
+                {ips.join(', ')}
+              </span>
+            </>
+          ) : (
+            t('domain.ip.steps.recordsNAT')
+          )}
+        </li>
+        <li className="flex flex-col gap-2">
+          <span>{t('domain.ip.steps.open')}</span>
+          <CodeBlock code={EDIT_CONFIG_COMMAND} copy={copy} />
+        </li>
+        <li className="flex flex-col gap-2">
+          <span>{t('domain.ip.steps.edit')}</span>
+          <CodeBlock code={publicURLLine(t('domain.ip.example'))} />
+        </li>
+        <li className="flex flex-col gap-2">
+          <span>{t('domain.ip.steps.restart')}</span>
+          <CodeBlock code={RESTART_COMMAND} copy={copy} />
+        </li>
+        <li>{t('domain.ip.steps.done')}</li>
+      </ol>
+      <CopyStatus copy={copy} />
+      <p className="text-body-medium text-on-surface-variant">{t(inWizard ? 'domain.ip.laterWizard' : 'domain.ip.later')}</p>
+    </section>
   );
 }
 
@@ -179,20 +220,82 @@ function ExternalDoc({ href, children }: { href: string; children: ReactNode }) 
   );
 }
 
+type Kind = 'ok' | 'problem' | 'info';
+
 /** A status line: never colour alone, always an icon and text. */
-function Status({ ok, children }: { ok: boolean; children: ReactNode }) {
-  const Icon = ok ? CircleCheck : TriangleAlert;
+function Status({ kind, children }: { kind: Kind; children: ReactNode }) {
+  const Icon = kind === 'ok' ? CircleCheck : kind === 'info' ? Info : TriangleAlert;
   return (
     <p className="flex gap-3 text-body-large">
-      <Icon aria-hidden="true" className={cn('mt-0.5 size-5 shrink-0', ok ? 'text-primary' : 'text-error')} />
+      <Icon
+        aria-hidden="true"
+        className={cn('mt-0.5 size-5 shrink-0', kind === 'ok' && 'text-primary', kind === 'problem' && 'text-error')}
+      />
       <span>{children}</span>
     </p>
   );
 }
 
+/** Copying to the clipboard with a message for everyone, also for screen readers. */
+function useCopy() {
+  const { t } = useTranslation();
+  // `n` renews the message node, so the same message is announced again.
+  const [message, setMessage] = useState({ text: '', n: 0 });
+  const copy = useCallback(
+    async (value: string, done: string) => {
+      let text: string;
+      try {
+        await navigator.clipboard.writeText(value);
+        text = done;
+      } catch {
+        text = t('domain.records.copyFailed');
+      }
+      setMessage((m) => ({ text, n: m.n + 1 }));
+    },
+    [t],
+  );
+  return { message, copy };
+}
+
+type CopyState = ReturnType<typeof useCopy>;
+
+/** The live region of useCopy: always in the page, so the first message is announced too. */
+function CopyStatus({ copy }: { copy: CopyState }) {
+  const { text, n } = copy.message;
+  return (
+    <p role="status" aria-live="polite" className={cn('text-body-medium text-on-surface-variant', !text && 'sr-only')}>
+      <span key={n}>{text}</span>
+    </p>
+  );
+}
+
+/** A line to type on the server, with "Kopieren" when `copy` is given. */
+function CodeBlock({ code, copy }: { code: string; copy?: CopyState }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-col items-start gap-2 medium:flex-row medium:items-center">
+      <pre className="max-w-full rounded-small bg-surface-container-low px-3 py-2 whitespace-pre-wrap" translate="no">
+        <code className={monoClass}>{code}</code>
+      </pre>
+      {copy && (
+        <Button
+          type="button"
+          variant="outline"
+          className={wrapButtonClass}
+          aria-label={t('domain.code.copyLabel', { code })}
+          onClick={() => void copy.copy(code, t('domain.code.copied'))}
+        >
+          <Copy aria-hidden="true" />
+          {t('domain.records.copy')}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function Records({ domain }: { domain: Domain }) {
   const { t } = useTranslation();
-  const [copied, setCopied] = useState('');
+  const copy = useCopy();
   const wildcard = `*.${domain.host}`;
   const noIPv4 = domain.addrs.v4.length === 0;
   // Behind NAT the public IPv4 address is not on the server: rows without a value to copy.
@@ -206,15 +309,8 @@ function Records({ domain }: { domain: Domain }) {
     ...domain.records,
   ];
 
-  async function copy(type: string, name: string, value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(t('domain.records.copied', { type, name }));
-    } catch {
-      setCopied(t('domain.records.copyFailed'));
-    }
-  }
-
+  // Explicit roles: on small screens the rows are cards (display: block),
+  // which makes some browsers drop the table semantics.
   const cell = 'flex flex-col gap-0.5 medium:table-cell medium:py-3 medium:pr-4 medium:align-middle';
   const label = 'text-label-medium text-on-surface-variant medium:hidden';
 
@@ -225,47 +321,49 @@ function Records({ domain }: { domain: Domain }) {
       </h2>
       <p className="text-body-large">{t('domain.records.intro')}</p>
       <p className="text-body-medium text-on-surface-variant">{t('domain.records.explain')}</p>
+      <p className="text-body-medium text-on-surface-variant">{t('domain.records.hint', { host: domain.host })}</p>
       {noIPv4 && (
         <p role="note" className="flex gap-3 rounded-medium bg-tertiary-container p-3 text-body-medium text-on-tertiary-container">
           <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
           <span>{t('domain.records.nat')}</span>
         </p>
       )}
-      <table className="block w-full medium:table medium:border-collapse">
+      <table role="table" className="block w-full medium:table medium:border-collapse">
         <caption className="sr-only">{t('domain.records.caption', { host: domain.host })}</caption>
-        <thead className="hidden medium:table-header-group">
-          <tr className="border-b border-outline-variant text-left text-label-large text-on-surface-variant">
-            <th scope="col" className="py-2 pr-4">
+        <thead role="rowgroup" className="hidden medium:table-header-group">
+          <tr role="row" className="border-b border-outline-variant text-left text-label-large text-on-surface-variant">
+            <th role="columnheader" scope="col" className="py-2 pr-4">
               {t('domain.records.type')}
             </th>
-            <th scope="col" className="py-2 pr-4">
+            <th role="columnheader" scope="col" className="py-2 pr-4">
               {t('domain.records.name')}
             </th>
-            <th scope="col" className="py-2 pr-4">
+            <th role="columnheader" scope="col" className="py-2 pr-4">
               {t('domain.records.value')}
             </th>
-            <th scope="col" className="py-2">
+            <th role="columnheader" scope="col" className="py-2">
               <span className="sr-only">{t('domain.records.action')}</span>
             </th>
           </tr>
         </thead>
-        <tbody className="flex flex-col gap-3 medium:table-row-group">
+        <tbody role="rowgroup" className="flex flex-col gap-3 medium:table-row-group">
           {rows.map((r) => (
             <tr
+              role="row"
               key={`${r.type} ${r.name} ${r.value ?? ''}`}
               className="flex flex-col gap-2 rounded-medium bg-surface-container-low p-3 medium:table-row medium:rounded-none medium:border-b medium:border-outline-variant medium:bg-transparent medium:p-0"
             >
-              <td className={cell}>
+              <td role="cell" className={cell}>
                 <span className={label}>{t('domain.records.type')}</span>
                 <span className="font-mono text-body-medium">{r.type}</span>
               </td>
-              <td className={cell}>
+              <td role="cell" className={cell}>
                 <span className={label}>{t('domain.records.name')}</span>
                 <span className={monoClass} translate="no">
                   {r.name}
                 </span>
               </td>
-              <td className={cell}>
+              <td role="cell" className={cell}>
                 <span className={label}>{t('domain.records.value')}</span>
                 {r.value === null ? (
                   <span className="text-body-medium">{t('domain.records.providerIP')}</span>
@@ -275,14 +373,14 @@ function Records({ domain }: { domain: Domain }) {
                   </span>
                 )}
               </td>
-              <td className={cn(cell, 'medium:py-2')}>
+              <td role="cell" className={cn(cell, 'medium:py-2')}>
                 {r.value !== null && (
                   <Button
                     type="button"
                     variant="outline"
                     className={cn(wrapButtonClass, 'self-start')}
                     aria-label={t('domain.records.copyLabel', { type: r.type, name: r.name })}
-                    onClick={() => void copy(r.type, r.name, r.value!)}
+                    onClick={() => void copy.copy(r.value!, t('domain.records.copied', { type: r.type, name: r.name }))}
                   >
                     <Copy aria-hidden="true" />
                     {t('domain.records.copy')}
@@ -293,41 +391,59 @@ function Records({ domain }: { domain: Domain }) {
           ))}
         </tbody>
       </table>
-      <p aria-live="polite" className="text-body-medium text-on-surface-variant empty:hidden">
-        {copied}
-      </p>
+      <CopyStatus copy={copy} />
       {domain.addrs.v6.length > 0 && <p className="text-body-medium text-on-surface-variant">{t('domain.records.ipv6')}</p>}
-      <p className="text-body-medium text-on-surface-variant">{t('domain.records.hint', { host: domain.host })}</p>
+      <p className="text-body-medium text-on-surface-variant">{t('domain.records.delay')}</p>
     </section>
   );
 }
 
+/** The time of day `ms` in the language, e.g. "14:05". */
+function clock(ms: number, language: string) {
+  return new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
+}
+
 function CheckSection({ domain, check, onCheck }: { domain: Domain; check: Check; onCheck: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const locked = check.state === 'running' || check.state === 'wait';
   const wildcard = `*.${domain.host}`;
 
   function outcome(name: string, o: CheckOutcome, mode: DomainCheck['mode'], isWildcard: boolean) {
-    if (o.reason === 'ok') return <Status ok>{t('domain.check.ok', { name })}</Status>;
+    if (o.reason === 'ok') return <Status kind="ok">{t('domain.check.ok', { name })}</Status>;
+    const addrs = o.addrs.length > 0 && (
+      <>
+        {' '}
+        {t('domain.check.addrs')}{' '}
+        <span className={monoClass} translate="no">
+          {o.addrs.join(', ')}
+        </span>
+      </>
+    );
+    // Without TLS a proxy of one's own may answer instead of this server: a note, not a problem.
+    if (mode === 'dns' && o.reason === 'dns_other_host') {
+      return (
+        <Status kind="info">
+          {t('domain.check.otherHostDNS', { name })}
+          {addrs} {t('domain.check.proxy')}
+        </Status>
+      );
+    }
     const text =
       isWildcard && o.reason === 'dns_missing'
         ? t('domain.check.wildcardMissing', { name })
         : `${t('domain.check.problem', { name })} ${t(reasonKey(o.reason))}`;
     return (
-      <Status ok={false}>
+      <Status kind="problem">
         {text}
-        {o.addrs.length > 0 && (
-          <>
-            {' '}
-            {t('domain.check.addrs')}{' '}
-            <span className={monoClass} translate="no">
-              {o.addrs.join(', ')}
-            </span>
-          </>
-        )}
-        {mode === 'dns' && o.reason === 'dns_other_host' && ` ${t('domain.check.proxy')}`}
+        {addrs}
       </Status>
     );
+  }
+
+  function waitText(w: Extract<Check, { state: 'wait' }>) {
+    if (w.busy) return t('domain.check.busy');
+    if (w.seconds < 60) return t('domain.check.wait', { count: w.seconds });
+    return t('domain.check.waitLong', { count: Math.ceil(w.seconds / 60), time: clock(w.until, i18n.language) });
   }
 
   return (
@@ -338,10 +454,9 @@ function CheckSection({ domain, check, onCheck }: { domain: Domain; check: Check
       <p className="text-body-large">{t(domain.tls === 'off' ? 'domain.check.introDNS' : 'domain.check.intro')}</p>
       <div aria-live="polite" aria-atomic="true" className="flex flex-col gap-2">
         {check.state === 'running' && <p className="text-body-large">{t('domain.check.running')}</p>}
-        {check.state === 'wait' && (
-          <Status ok={false}>{t('domain.check.wait', { count: check.seconds })}</Status>
-        )}
-        {check.state === 'error' && <Status ok={false}>{t('domain.check.error')}</Status>}
+        {check.state === 'wait' && <Status kind={check.busy ? 'info' : 'problem'}>{waitText(check)}</Status>}
+        {check.state === 'again' && <Status kind="info">{t('domain.check.again')}</Status>}
+        {check.state === 'error' && <Status kind="problem">{t('domain.check.error')}</Status>}
         {check.state === 'done' && (
           <>
             {outcome(domain.host, check.result.host, check.result.mode, false)}
@@ -352,7 +467,7 @@ function CheckSection({ domain, check, onCheck }: { domain: Domain; check: Check
       <Button
         type="button"
         variant="outline"
-        className={cn(wrapButtonClass, 'self-start')}
+        className={cn(wrapButtonClass, 'self-start', locked && 'cursor-not-allowed opacity-38')}
         aria-disabled={locked || undefined}
         onClick={() => {
           if (!locked) onCheck();
@@ -366,6 +481,7 @@ function CheckSection({ domain, check, onCheck }: { domain: Domain; check: Check
 
 function TLSSection({ domain }: { domain: Domain }) {
   const { t } = useTranslation();
+  const copy = useCopy();
   if (domain.tls === 'off') {
     return (
       <section aria-labelledby="domain-tls-title" className={sectionClass}>
@@ -374,15 +490,31 @@ function TLSSection({ domain }: { domain: Domain }) {
         </h2>
         <p className="flex gap-3 text-body-large">
           <ShieldOff aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-          <span>
-            {t('domain.tls.off')} <ExternalDoc href={DOCS_TLS_SETUP}>{t('domain.tls.offLink')}</ExternalDoc>
-          </span>
+          <span>{t('domain.tls.off')}</span>
         </p>
+        <ol className={stepsClass}>
+          <li>{t('domain.tls.offSteps.records')}</li>
+          <li>{t('domain.tls.offSteps.ports')}</li>
+          <li className="flex flex-col gap-2">
+            <span>{t('domain.tls.offSteps.open')}</span>
+            <CodeBlock code={EDIT_CONFIG_COMMAND} copy={copy} />
+          </li>
+          <li className="flex flex-col gap-2">
+            <span>{t('domain.tls.offSteps.edit')}</span>
+            <CodeBlock code={tlsACMELines(domain.host)} copy={copy} />
+          </li>
+          <li className="flex flex-col gap-2">
+            <span>{t('domain.tls.offSteps.restart')}</span>
+            <CodeBlock code={RESTART_COMMAND} copy={copy} />
+          </li>
+        </ol>
+        <CopyStatus copy={copy} />
       </section>
     );
   }
   const core = domain.hosts.find((h) => h.host === domain.host);
   const active = core?.state === 'valid';
+  const paused = core?.state === 'paused';
   return (
     <section aria-labelledby="domain-tls-title" className={sectionClass}>
       <h2 id="domain-tls-title" className="text-title-large">
@@ -391,11 +523,19 @@ function TLSSection({ domain }: { domain: Domain }) {
       <p className="flex gap-3 text-body-large">
         {active ? (
           <ShieldCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
+        ) : paused ? (
+          <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-error" />
         ) : (
           <Clock aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
         )}
-        <span>{t(active ? 'domain.tls.active' : 'domain.tls.waiting', { host: domain.host })}</span>
+        <span>{t(active ? 'domain.tls.active' : paused ? 'domain.tls.pausedHead' : 'domain.tls.waiting', { host: domain.host })}</span>
       </p>
+      {paused && (
+        <>
+          <CodeBlock code={retryCommand(domain.host)} copy={copy} />
+          <CopyStatus copy={copy} />
+        </>
+      )}
       {domain.hosts.length === 0 ? (
         <p className="text-body-medium text-on-surface-variant">{t('domain.tls.none')}</p>
       ) : (
@@ -414,14 +554,14 @@ function HostItem({ host: h }: { host: HostStatus }) {
   const valid = h.state === 'valid';
   const lines: string[] = [];
   if (h.reason && h.reason !== 'ok') lines.push(t(reasonKey(h.reason)));
-  if (h.state === 'paused') lines.push(t('domain.tls.paused', { host: h.host }));
+  if (h.state === 'paused') lines.push(t('domain.tls.paused', { command: retryCommand(h.host) }));
   if (h.state === 'pending' && !h.reason) lines.push(t('domain.tls.firstAttempt'));
   return (
     <li className="flex flex-col gap-1 rounded-medium bg-surface-container-low p-3">
       <span className={cn(monoClass, 'text-title-small')} translate="no">
         {h.host}
       </span>
-      <Status ok={valid}>{t(stateKey(h.state))}</Status>
+      <Status kind={valid ? 'ok' : 'problem'}>{t(stateKey(h.state))}</Status>
       {lines.map((l) => (
         <p key={l} className="text-body-medium">
           {l}

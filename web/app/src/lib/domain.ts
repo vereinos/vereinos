@@ -40,9 +40,16 @@ export const PROVIDER_GUIDES = [
   { id: 'netcup', name: 'netcup', url: 'https://www.netcup.com/de/helpcenter/dokumentation/domain/dns-einstellungen' },
 ] as const;
 
-/** Documentation in the repository (German). */
-export const DOCS_TLS_SETUP = 'https://codeberg.org/oerm/vereinos/src/branch/main/docs/tls.md#einrichten';
-export const DOCS_CONFIGURATION = 'https://codeberg.org/oerm/vereinos/src/branch/main/docs/konfiguration.md';
+/**
+ * Commands and lines the step shows for the server (docs/tls.md#einrichten,
+ * docs/konfiguration.md): not translated, they are typed as they are.
+ */
+export const CONFIG_FILE = '/etc/vereinos/core.json';
+export const EDIT_CONFIG_COMMAND = `sudo nano ${CONFIG_FILE}`;
+export const RESTART_COMMAND = 'sudo systemctl restart vereinos';
+export const retryCommand = (host: string) => `sudo -u vereinos vos-core tls retry ${host}`;
+export const publicURLLine = (host: string) => `"public_url": "https://${host}",`;
+export const tlsACMELines = (host: string) => `${publicURLLine(host)}\n"tls": "acme",`;
 
 export interface DnsRecord {
   type: 'A' | 'AAAA';

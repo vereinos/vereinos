@@ -625,7 +625,7 @@
     },
     "domain": {
       "title": "Domain",
-      "intro": "Damit VereinOS und seine Module unter deiner Adresse erreichbar sind, braucht deine Domain zwei Einträge bei deinem Anbieter. Hier siehst du, welche, und kannst prüfen, ob sie stimmen. Du kannst den Schritt auch überspringen und später unter „Einstellungen → Domain und Zertifikate“ weitermachen."
+      "intro": "Damit VereinOS und seine Module unter einer eigenen Adresse erreichbar sind, braucht der Verein eine Domain mit zwei Einträgen bei ihrem Anbieter. Hier siehst du, was dafür noch zu tun ist, und kannst prüfen, ob alles stimmt. Du kannst den Schritt auch überspringen und später unter „Einstellungen → Domain und Zertifikate“ weitermachen."
     },
     "security": {
       "title": "Zugang absichern",
@@ -662,13 +662,24 @@
     "newTab": "öffnet in neuem Tab",
     "ip": {
       "title": "Eine Domain fehlt noch",
-      "text": "VereinOS ist unter der IP-Adresse {{host}} eingerichtet. Module mit eigener Oberfläche und Zertifikate (TLS) brauchen eine Domain, etwa verein.de. Trage sie als public_url in der Konfiguration ein und starte den Kern neu; dann zeigt dieser Schritt die Einträge dafür.",
-      "link": "Anleitung: Konfiguration des Kerns"
+      "text": "VereinOS läuft im Moment unter der IP-Adresse {{host}}. Für die verschlüsselte Verbindung (https) und für Module mit eigener Oberfläche braucht es eine Domain, etwa verein.de. So richtest du sie ein; betreut jemand anderes den Server, gib ihm diese Schritte weiter:",
+      "example": "verein.de",
+      "steps": {
+        "get": "Besorge eine Domain bei einem Anbieter wie IONOS, STRATO, Hetzner oder netcup. Eine Unteradresse einer Domain, die der Verein schon hat (etwa verein.example.de), geht auch.",
+        "records": "Lege beim Anbieter zwei A-Einträge an: einen mit dem Namen „@“ (die Domain selbst) und einen mit „*“ (alle Namen darunter), beide mit diesem Wert:",
+        "recordsNAT": "Lege beim Anbieter zwei A-Einträge an: einen mit dem Namen „@“ (die Domain selbst) und einen mit „*“ (alle Namen darunter), beide mit der öffentlichen IP-Adresse des Servers als Wert. Du findest sie im Kundenmenü deines Anbieters.",
+        "open": "Öffne auf dem Server ein Terminal (etwa per SSH) und dort die Einstellungsdatei von VereinOS:",
+        "edit": "Ändere die Zeile mit „public_url“, sodass deine Domain darin steht, und speichere (in nano mit Strg+O, Eingabe, Strg+X):",
+        "restart": "Starte VereinOS neu, damit es die Domain übernimmt:",
+        "done": "Öffne danach diese Seite wieder. Dann stehen hier die Einträge zum Kopieren, und du kannst prüfen, ob sie stimmen."
+      },
+      "later": "Bis dahin läuft VereinOS weiter unter der IP-Adresse.",
+      "laterWizard": "Bis dahin läuft VereinOS weiter unter der IP-Adresse. Du kannst mit „Weiter“ fortfahren und diesen Schritt später unter „Einstellungen → Domain und Zertifikate“ wieder öffnen."
     },
     "records": {
       "title": "Einträge bei deinem Anbieter",
       "intro": "Lege bei dem Anbieter, bei dem deine Domain liegt, diese Einträge an. Kopiere die Werte, statt sie abzutippen.",
-      "explain": "Ein A-Eintrag verweist auf eine IPv4-Adresse, ein AAAA-Eintrag auf eine IPv6-Adresse. Der Eintrag mit „*“ gilt für alle Namen unter deiner Domain; ihn brauchen Module mit eigener Oberfläche.",
+      "explain": "Ein A-Eintrag verweist auf eine IPv4-Adresse, ein AAAA-Eintrag auf eine IPv6-Adresse. Den „Wert“ nennen manche Anbieter auch „Ziel“, „Zeigt auf“ oder „IP-Adresse“.",
       "caption": "DNS-Einträge für {{host}}",
       "type": "Typ",
       "name": "Name",
@@ -678,10 +689,11 @@
       "copyLabel": "Wert für {{type}} {{name}} kopieren",
       "copied": "Kopiert: Wert für {{type}} {{name}}.",
       "copyFailed": "Kopieren hat nicht geklappt. Markiere den Wert und kopiere ihn selbst.",
-      "nat": "Auf diesem Server steht keine öffentliche IPv4-Adresse, er steht vermutlich hinter einem Router (NAT). Nimm die IP aus dem Kundenmenü deines Anbieters.",
+      "nat": "Der Server kennt seine öffentliche IPv4-Adresse nicht selbst; das ist bei manchen Anbietern üblich. Du findest sie im Kundenmenü deines Anbieters und trägst sie dort als Wert ein.",
       "providerIP": "IP aus dem Kundenmenü deines Anbieters",
       "ipv6": "AAAA-Einträge nur, wenn dein Anbieter IPv6 gibt. Ein falscher AAAA-Eintrag stört mehr als ein fehlender.",
-      "hint": "Beim Anbieter trägst du als Name meist nur den Teil vor deiner Domain ein: „@“ (oder ein leeres Feld) steht für die Domain selbst, „*“ für alle Namen darunter. Ist {{host}} selbst eine Subdomain, etwa verein.example.de, heißen die Namen „verein“ und „*.verein“. Nach dem Speichern kann es bis zu einer Stunde dauern, bis die Einträge überall gelten."
+      "hint": "Als Name trägst du beim Anbieter meist nur den Teil vor deiner Domain ein: „@“ (oder ein leeres Feld) steht für {{host}} selbst, „*“ für alle Namen darunter. Den Eintrag mit „*“ brauchen Module mit eigener Oberfläche. Ist {{host}} selbst eine Subdomain, etwa verein.example.de, heißen die Namen „verein“ und „*.verein“.",
+      "delay": "Nach dem Speichern kann es bis zu einer Stunde dauern, bis die Einträge überall gelten."
     },
     "check": {
       "title": "Prüfung",
@@ -693,22 +705,34 @@
       "problem": "{{name}}:",
       "wildcardMissing": "Für {{name}} fehlt noch der Eintrag. Ohne ihn läuft VereinOS, aber Module mit eigener Oberfläche sind nicht erreichbar.",
       "addrs": "Betroffene Adressen:",
-      "proxy": "Steht ein eigener Proxy vor VereinOS, ist das richtig.",
+      "proxy": "Steht ein eigener Proxy vor VereinOS, ist das richtig. Sonst stell den Eintrag beim Anbieter auf den Wert aus der Tabelle.",
       "wait_one": "Bitte kurz warten: Die nächste Prüfung geht in {{count}} Sekunde.",
       "wait_other": "Bitte kurz warten: Die nächste Prüfung geht in {{count}} Sekunden.",
-      "error": "Die Prüfung hat nicht geklappt. Bitte versuche es erneut."
+      "error": "Die Prüfung hat nicht geklappt. Mögliche Ursachen: Der Server erreicht gerade das Internet oder sein DNS nicht, oder die Verbindung zu VereinOS ist kurz abgebrochen. Versuche es in einer Minute erneut.",
+      "otherHostDNS": "{{name}}: Die Adresse gehört nicht zu diesem Server.",
+      "busy": "Eine Prüfung läuft gerade. Versuche es gleich noch einmal.",
+      "waitLong_one": "Bitte warten: In der letzten Stunde wurde oft geprüft. Versuche es um {{time}} Uhr erneut (in etwa {{count}} Minute).",
+      "waitLong_other": "Bitte warten: In der letzten Stunde wurde oft geprüft. Versuche es um {{time}} Uhr erneut (in etwa {{count}} Minuten).",
+      "again": "Du kannst jetzt wieder prüfen."
     },
     "tls": {
       "title": "Zertifikate (TLS)",
       "active": "Aktiv: {{host}} hat ein gültiges Zertifikat, die Verbindung ist verschlüsselt.",
       "waiting": "Wartet auf Zertifikat: VereinOS versucht es selbst wieder, sobald die Einträge stimmen.",
-      "off": "TLS ist ausgeschaltet. Das ist richtig, wenn ein eigener Proxy (etwa nginx oder Caddy) vor VereinOS steht und die Zertifikate besorgt. Sonst schaltest du es in der Konfiguration ein:",
-      "offLink": "So schaltest du TLS ein",
-      "none": "Noch keine Namen: Der Kern listet sie bei seinem Start und alle 5 Minuten.",
-      "paused": "Pausiert: Es gibt keine automatischen Versuche mehr. Behebe die Ursache und starte dann auf dem Server: sudo -u vereinos vos-core tls retry {{host}}",
+      "off": "TLS ist ausgeschaltet: VereinOS verschlüsselt die Verbindung nicht selbst. Das ist richtig, wenn ein eigener Proxy (etwa nginx oder Caddy) vor VereinOS steht und die Zertifikate besorgt. Sonst schaltest du es so ein:",
+      "none": "Noch keine Namen: VereinOS listet sie beim Start und alle 5 Minuten.",
+      "paused": "Pausiert: Es gibt keine automatischen Versuche mehr. Behebe die Ursache und starte dann auf dem Server: {{command}}",
       "firstAttempt": "Wartet auf den ersten Versuch (innerhalb einer Minute).",
       "validUntil": "Gültig bis {{date}}",
-      "nextAttempt": "Nächster Versuch: {{date}}"
+      "nextAttempt": "Nächster Versuch: {{date}}",
+      "offSteps": {
+        "records": "Die Einträge oben müssen stimmen: Die Prüfung zeigt dann bei beiden „Alles richtig eingetragen“.",
+        "ports": "Öffne Port 80 und 443 (TCP) in der Firewall des Servers und in der Firewall im Kundenmenü deines Anbieters. Port 80 bleibt dauerhaft nötig, dort prüft Let’s Encrypt bei jeder Erneuerung. Läuft auf dem Server schon ein anderes Webprogramm wie Apache oder nginx, schalte es ab.",
+        "open": "Öffne auf dem Server ein Terminal (etwa per SSH) und dort die Einstellungsdatei von VereinOS:",
+        "edit": "Setze dort diese zwei Zeilen und speichere (in nano mit Strg+O, Eingabe, Strg+X). Steht dort eine Zeile mit „addr“, lösche sie:",
+        "restart": "Starte VereinOS neu. Nach ein bis zwei Minuten steht hier „Aktiv“. Startet VereinOS nicht, darf es die Ports 80 und 443 noch nicht öffnen; mit dem Debian-Paket ist das schon eingerichtet, sonst hilft die Person, die den Server betreut."
+      },
+      "pausedHead": "Pausiert: VereinOS versucht es für {{host}} nicht mehr von selbst. Behebe zuerst die Ursache, sie steht unten beim Namen. Lass danach auf dem Server diesen Befehl laufen, oder bitte die Person, die den Server betreut, darum:"
     },
     "states": {
       "pending": "Wartet auf Zertifikat",
@@ -734,9 +758,13 @@
       "intro": "Kurz beschrieben für einige verbreitete Anbieter. Die Menüs ändern sich manchmal; maßgeblich ist die Hilfeseite des Anbieters.",
       "link": "Hilfeseite von {{provider}}",
       "ionos": "Melde dich bei IONOS an und öffne „Domains & SSL“. Wähle bei deiner Domain im Menü „Aktionen“ den Punkt „DNS“. Lege dort mit „Record hinzufügen“ die A-Einträge (bei IPv6 auch AAAA) an: Als Hostname „@“ für die Domain und „*“ für alle Namen darunter, als Ziel den Wert aus der Tabelle. Vorhandene A-Einträge, die auf andere Adressen zeigen, bearbeitest oder löschst du.",
-      "strato": "Melde dich im STRATO Kunden-Login an und wähle „Domains → Domainverwaltung“. Klicke bei deiner Domain auf das Zahnrad und öffne den Reiter „DNS“. Unter „A-Record“ oder „AAAA-Record“ trägst du die Adresse aus der Tabelle ein. Für „*“ legst du die Einstellung so an, dass sie auch für alle Subdomains gilt, wie es die Hilfeseite beschreibt.",
-      "hetzner": "Öffne in der Hetzner Console dein Projekt und dort die DNS-Zone deiner Domain. Lege unter „Records“ einen Eintrag vom Typ A mit Name „@“ und einen mit Name „*“ an, jeweils mit der Adresse aus der Tabelle, und speichere mit „Add record“. Für IPv6 gehst du genauso mit Typ AAAA vor.",
-      "netcup": "Melde dich im netcup Customer Control Panel (CCP) an, öffne „Domains“ und klicke bei deiner Domain auf die Lupe. Im Reiter „DNS“ legst du Einträge mit Host „@“ und „*“, Typ A (oder AAAA) und der Adresse aus der Tabelle als Ziel an. Speichere mit „DNS Records speichern“; die Änderung gilt meist nach etwa 10 Minuten."
+      "strato": "Melde dich im STRATO Kunden-Login an und wähle „Domains → Domainverwaltung“. Klicke bei deiner Domain auf das Zahnrad und öffne den Reiter „DNS“. Unter „A-Record“ oder „AAAA-Record“ trägst du den Wert aus der Tabelle ein. Für „*“ legst du die Einstellung so an, dass sie auch für alle Subdomains gilt, wie es die Hilfeseite beschreibt.",
+      "hetzner": "Öffne in der Hetzner Console dein Projekt und dort die DNS-Zone deiner Domain. Lege unter „Records“ einen Eintrag vom Typ A mit Name „@“ und einen mit Name „*“ an, jeweils mit dem Wert aus der Tabelle, und speichere mit „Add record“. Für IPv6 gehst du genauso mit Typ AAAA vor.",
+      "netcup": "Melde dich im netcup Customer Control Panel (CCP) an, öffne „Domains“ und klicke bei deiner Domain auf die Lupe. Im Reiter „DNS“ legst du Einträge mit Host „@“ und „*“, Typ A (oder AAAA) und dem Wert aus der Tabelle als Ziel an. Speichere mit „DNS Records speichern“; die Änderung gilt meist nach etwa 10 Minuten."
+    },
+    "code": {
+      "copyLabel": "{{code}} kopieren",
+      "copied": "Kopiert."
     }
   }
 }

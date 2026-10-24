@@ -5,7 +5,7 @@ import { Flag, Globe, LogOut, Settings as SettingsIcon, ShieldCheck, X } from 'l
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { LANGUAGES } from '@/i18n';
-import { errorKind } from '@/lib/auth';
+import { ApiError, errorKind } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { CLUB_WIZARD_PATH } from '@/lib/club';
 import { useClubWizard } from '@/lib/club-wizard-context';
@@ -33,8 +33,10 @@ export function SettingsMenu() {
   // hides the entry. The own roles are no help, reading them needs
   // core.roles.read. The answer is shared with the home page.
   const canSetUpClub = !!useClubWizard().wizard;
-  // "Domain and certificates" needs core.system.read: asked once, when the
-  // menu first opens; a 403 (or any failure) hides the entry.
+  // "Domain and certificates" needs core.system.read: asked when the menu
+  // opens until the answer is known. A 403 hides the entry for good; after
+  // any other failure (offline, time-out) it stays hidden and the next
+  // opening asks again.
   const [canSeeDomain, setCanSeeDomain] = useState<boolean | undefined>(undefined);
 
   useEffect(() => {
@@ -42,8 +44,8 @@ export function SettingsMenu() {
     const controller = new AbortController();
     getDomain(controller.signal).then(
       () => setCanSeeDomain(true),
-      () => {
-        if (!controller.signal.aborted) setCanSeeDomain(false);
+      (err: unknown) => {
+        if (!controller.signal.aborted && err instanceof ApiError && err.status === 403) setCanSeeDomain(false);
       },
     );
     return () => controller.abort();
