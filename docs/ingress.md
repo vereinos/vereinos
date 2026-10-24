@@ -66,7 +66,7 @@ Nach `vos-core ingress remove imkerei` und einem Neustart antwortet der Modul-Ho
 | „Seite nicht gefunden“ nach Entfernen und Neuinstallation | Die neue Installation hat eine neue Adresse | Neue Adresse aus `vos-core ingress list` verwenden |
 | Modul fehlt nach dem Update, im Log steht „has no address yet … Run `vos-core ingress set` again“ | Der Eintrag stammt aus der Zeit vor den Adressen mit Zufallsteil | `vos-core ingress set <id> --upstream …` wiederholen, danach `oidc-client set … --redirect-uri /callback` (der Befehl weist darauf hin) und den Kern neu starten |
 | Der Browser findet den Server nicht | DNS-Eintrag für den Modul-Host fehlt | Wildcard-Eintrag anlegen (Schritt 3), mit `dig imkerei-k7m2qx9a.verein.example` prüfen |
-| Zertifikatsfehler im Browser | Der vorgelagerte Proxy hat kein Zertifikat für den Modul-Host | Siehe [Zertifikate](#zertifikate) |
+| Zertifikatsfehler im Browser | Für den Modul-Host gibt es noch kein Zertifikat (beim Kern mit `"tls": "acme"` oder beim vorgelagerten Proxy) | Siehe [Zertifikate](#zertifikate) |
 | `502` „Modul nicht erreichbar“ | Das Modul läuft nicht, oder der Upstream ist falsch | `vos-supervisor list` zeigt, ob das Modul läuft; Upstream mit `vos-core ingress list` prüfen und bei Bedarf neu setzen |
 | `504` „Modul antwortet nicht“ | Das Modul braucht länger als 15 Sekunden für die Antwort | Logs des Moduls prüfen |
 | `503` „Modul gestört“ | Nach 5 Fehlern in Folge fragt der Kern das Modul 30 Sekunden lang nicht (siehe [Störungen](#zeitlimits-und-störungen)) | Ursache wie bei `502`/`504` beheben; im Log des Kerns stehen `ingress: request to a module failed` und der Zustand `open` |
@@ -76,7 +76,10 @@ Nach `vos-core ingress remove imkerei` und einem Neustart antwortet der Modul-Ho
 
 ## Zertifikate
 
-Ein Wildcard-Zertifikat ist nicht nötig. Die Zertifikate je Host holt später der Kern selbst (eigener Ausbau). Bis dahin braucht der vorgelagerte Proxy auch für jeden Modul-Host ein Zertifikat, etwa über die automatische Zertifikatsverwaltung von Caddy oder ein Wildcard-Zertifikat.
+Ein Wildcard-Zertifikat ist nicht nötig, jeder Host bekommt sein eigenes.
+
+- **Mit `"tls": "acme"`** holt der Kern die Zertifikate selbst bei Let's Encrypt, für den Kern-Host und jeden Modul-Host (siehe [TLS mit ACME](tls.md)). Einen vorgelagerten Proxy braucht es dann nicht, Schritt 4 entfällt. Der Kern liest die Hosts alle 5 Minuten neu aus der Datenbank. Nach `ingress set` liegt das Zertifikat des neuen Modul-Hosts deshalb meist schon bereit, bevor der Kern neu startet. Nach `remove` und dem nächsten Abgleich liefert er es nicht mehr aus und löscht es. `sudo -u vereinos vos-core tls status` zeigt den Stand je Host.
+- **Mit `"tls": "off"`** hinter einem eigenen Proxy braucht dieser für jeden Modul-Host ein Zertifikat, etwa über die automatische Zertifikatsverwaltung von Caddy oder ein Wildcard-Zertifikat.
 
 Welche Hosts das sind, zeigt `vos-core ingress list` in der Spalte `URL`, dazu kommt der Kern-Host. Die Liste zeigt den gespeicherten Stand sofort nach `set` oder `remove`. Der laufende Kern leitet ein Modul aber erst nach dem nächsten Neustart weiter bzw. nicht mehr weiter. Ein Zertifikat kann also schon vor dem Neustart bereitliegen.
 

@@ -12,10 +12,55 @@
 | `member_retention_years` | `VOS_MEMBER_RETENTION_YEARS` | `3` | ganze Zahl von 0 bis 10 |
 | `public_url`      | `VOS_PUBLIC_URL` | `http://localhost:8300` | `https://<hostname>[:port]` oder `http://localhost[:port]`, ohne Pfad; keine IP-Adresse (siehe [Öffentliche Adresse](#öffentliche-adresse)) |
 | `trusted_proxies` | `VOS_TRUSTED_PROXIES` | leer (keinem Proxy glauben) | Liste von IP-Adressen oder CIDR-Netzen, z. B. `["127.0.0.1", "172.30.0.2"]`; in der Variable durch Komma getrennt (leere Einträge werden übersprungen); kein `/0`, keine gesetzten Host-Bits, keine Zone (siehe [Reverse-Proxy](#reverse-proxy)) |
+| `tls` | `VOS_TLS` | `off` | `off` (Kern spricht http, für Entwicklung und Betrieb hinter einem Reverse-Proxy) oder `acme` (Kern holt Zertifikate selbst, siehe [TLS mit ACME](tls.md)) |
+| `tls_http_addr` | `VOS_TLS_HTTP_ADDR` | `:80` | nur bei `acme`: `host:port` für Port 80 (ACME-Prüfung und Weiterleitung auf https) |
+| `tls_https_addr` | `VOS_TLS_HTTPS_ADDR` | `:443` | nur bei `acme`: `host:port` für https |
+| `acme_directory_url` | `VOS_ACME_DIRECTORY_URL` | `https://acme-v02.api.letsencrypt.org/directory` | nur bei `acme`: `https://`-URL des ACME-Verzeichnisses, für Tests z. B. Let's Encrypt Staging |
 
 `member_retention_years` ist die Löschfrist für ausgetretene Mitglieder: so viele volle Kalenderjahre nach dem Jahr des Austritts bleiben die Daten erhalten, danach löscht der Kern sie selbst. Begründung des Standards und Beispiele: [Mitglieder](mitglieder.md#löschfrist). Der Kern liest die Frist nur beim Start. Eine geänderte Frist gilt deshalb erst nach einem Neustart von `vos-core`; eine kürzere Frist wirkt dann gleich beim Löschlauf direkt nach dem Start, auch für früher Ausgetretene. Ohne Neustart rechnen die Läufe alle 24 Stunden weiter mit der alten Frist.
 
 Der Standard für `addr` lauscht nur lokal. Wer den Kern im Netz erreichbar machen will, muss das ausdrücklich einstellen (siehe [Erreichbarkeit im Netz](#erreichbarkeit-im-netz)).
+
+## TLS mit ACME und systemd
+
+Mit `"tls": "acme"` lauscht der Kern selbst auf `tls_http_addr` und `tls_https_addr` und holt die Zertifikate bei Let's Encrypt (Ablauf, Zustände und Fehlersuche: [TLS mit ACME](tls.md)).
+
+**Standard:** Die Programmdatei `vos-core` nutzt ohne Konfiguration `"tls": "off"`. Das geplante Debian-Paket installiert eine Konfigurationsdatei mit `"tls": "acme"`; wer das Paket nutzt, muss TLS also nicht selbst einschalten. DNS-Einträge und Firewall richtet in jedem Fall die Administration ein (siehe [Einrichten](tls.md#einrichten)).
+
+Mit `acme` lehnt der Kern beim Start mit Exit-Code 2 ab, jeweils mit eigener Meldung:
+
+- ein `public_url`, das nicht `https://<hostname>` ohne Port (oder mit `:443`) ist, etwa `https://verein.example:8443`,
+- `localhost` (auch `*.localhost`) als Host: Für ihn gibt es kein Zertifikat,
+- ein ausdrücklich gesetztes `addr` (in Datei oder `VOS_ADDR`): Es gilt dann nicht. Entfernen, oder `tls_https_addr` setzen.
+
+Die Warnung „reachable from the network“ entfällt mit `acme`: Der Kern spricht dann selbst TLS.
+
+Unter Linux darf nur root Ports unter 1024 öffnen, also auch 80 und 443, oder ein Programm mit der Capability `CAP_NET_BIND_SERVICE`. Eine Capability ist ein einzelnes Sonderrecht von root, hier nur dieses eine. Der Kern läuft **nie als root**, sondern als eigener Benutzer mit genau diesem Recht. Ausschnitt einer systemd-Unit (die fertige Unit folgt mit dem Debian-Paket):
+
+```ini
+[Service]
+User=vereinos
+Group=vereinos
+ExecStart=/usr/bin/vos-core
+# Nur das Recht, Ports unter 1024 zu öffnen, und keines dazu:
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+# Exit-Code 2 heißt falsche Konfiguration: nicht endlos neu starten.
+RestartPreventExitStatus=2
+```
+
+Fehlt das Recht, bricht der Start mit Exit-Code 1 ab:
+
+```
+ERROR vos-core stopped err="listen on :80 (tls_http_addr): permission denied. The service may not open port 80: on Linux only root may open ports below 1024, or a program with the capability (a single special right) CAP_NET_BIND_SERVICE. …"
+```
+
+Belegt schon ein anderes Programm den Port, meist ein Webserver wie Apache oder nginx, bricht der Start ebenfalls mit Exit-Code 1 ab und nennt den Befehl, der das Programm zeigt:
+
+```
+ERROR vos-core stopped err="listen on :80 (tls_http_addr): port 80 is already in use, often by another web server such as Apache or nginx. Show which program: ss -ltnp 'sport = :80'. Stop it for good (e.g. systemctl disable --now apache2 or nginx) or set another tls_http_addr, …"
+```
 
 ## Öffentliche Adresse
 
@@ -192,6 +237,8 @@ Next: keep a copy of core.db and core.key and change or delete nothing. See docs
 
 ## Erreichbarkeit im Netz
 
+Dieser Abschnitt gilt für `"tls": "off"`. Mit `"tls": "acme"` spricht der Kern selbst TLS (siehe [TLS mit ACME und systemd](#tls-mit-acme-und-systemd)).
+
 Mit einem `addr` wie `:8300`, `0.0.0.0:8300`, `[::]:8300` oder einer IP des Servers im Netz (z. B. `192.168.1.10:8300`) ist der Kern von anderen Rechnern aus erreichbar. Das ist erlaubt, aber eine bewusste Entscheidung des Admins – die Absicherung liegt dann bei ihm. Nur `127.x.x.x`, `[::1]` und `localhost` gelten als „nur lokal“. Andere Hostnamen werden nicht aufgelöst und gelten im Zweifel als im Netz erreichbar.
 
 Lauscht der Kern nicht nur lokal, protokolliert er beim Start eine Warnung und läuft normal weiter. Die Warnung erscheint immer, auch bei `log_level: error`:
@@ -208,13 +255,15 @@ Empfehlung:
 
 ## Ausgehende Verbindungen
 
-Von sich aus baut der Kern keine Verbindung nach außen auf. Die einzige Ausnahme ist die **externe Anmeldung** (Google, Microsoft oder ein anderer OpenID-Anbieter), und auch die nur, wenn die Administration einen Anbieter mit `vos-core external-login enable` eingeschaltet hat (siehe [Kommandozeile](cli.md#server-befehl-externe-anmeldung)). Dann ruft der Kern beim Anbieter ab:
+Von sich aus baut der Kern keine Verbindung nach außen auf. Ausnahmen sind TLS mit ACME (siehe unten, nur mit `"tls": "acme"`) und die **externe Anmeldung** (Google, Microsoft oder ein anderer OpenID-Anbieter). Die externe Anmeldung verbindet sich nur, wenn die Administration einen Anbieter mit `vos-core external-login enable` eingeschaltet hat (siehe [Kommandozeile](cli.md#server-befehl-externe-anmeldung)). Dann ruft der Kern beim Anbieter ab:
 
 - die Konfiguration `<issuer>/.well-known/openid-configuration` (bei `enable` und danach höchstens einmal am Tag),
 - die öffentlichen Schlüssel (`jwks_uri`; einmal am Tag, bei einem unbekannten Schlüssel höchstens einmal pro Minute erneut),
 - den Token-Endpunkt beim Abschluss jeder externen Anmeldung.
 
 Nur `https`, höchstens 10 Sekunden je Anfrage, Antworten höchstens 256 KiB, Weiterleitungen werden nicht verfolgt. Der Kern verbindet sich dabei nur mit öffentlichen Adressen: Löst ein Host (auch ein Endpunkt aus der Discovery) auf eine Loopback-, private (`10/8`, `172.16/12`, `192.168/16`, `fc00::/7`), link-lokale (z. B. `169.254.169.254`), unspezifizierte, Multicast- oder sonst nicht öffentliche Adresse auf, bricht er ab, ohne zu verbinden. Geprüft wird die tatsächlich verwendete Adresse nach der Namensauflösung, also auch bei wechselnden DNS-Antworten. Ein selbst betriebener Anbieter (z. B. Keycloak) muss deshalb unter einer öffentlichen Adresse erreichbar sein. Ein Proxy aus `HTTPS_PROXY` wird **nicht** genutzt, weil die Prüfung hinter einem Proxy nicht greifen würde. Eine Firewall, die ausgehende Verbindungen sperrt, muss für eingeschaltete Anbieter deren Hosts erlauben (Google: `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`; Microsoft: `login.microsoftonline.com`). Ohne eingeschalteten Anbieter gibt es keine ausgehende Verbindung.
+
+**TLS mit ACME:** Mit `"tls": "acme"` spricht der Kern außerdem mit dem ACME-Verzeichnis aus `acme_directory_url` (Standard Let's Encrypt, `acme-v02.api.letsencrypt.org`) und für den Probelauf mit Let's Encrypt Staging (`acme-staging-v02.api.letsencrypt.org`). Nur `https`, mit Zeitlimit (10 Sekunden Verbindungsaufbau, 30 Sekunden je Anfrage), ohne Proxy aus `HTTPS_PROXY`, ohne Weiterleitungen. Dazu kommt der Selbsttest: Der Kern ruft seine eigenen, per DNS aufgelösten Adressen auf Port 80 auf (`/.well-known/acme-challenge/…`, 15 Sekunden). Eine Firewall für ausgehende Verbindungen muss diese Hosts und Port 80 zu den eigenen Adressen erlauben. Details: [TLS mit ACME](tls.md).
 
 ## Konfigurationsdatei
 
@@ -258,7 +307,7 @@ WARN unknown VOS_ environment variables, not used by vos-core names=[VOS_ADRR]
 
 Der Kern lauscht dann weiter auf dem bisherigen `addr` – gemeint war hier `VOS_ADDR`.
 
-Beim Start protokolliert der Kern `addr`, `data_dir`, `log_level`, `member_retention_years`, `public_url`, `trusted_proxies` und die genutzte Konfigurationsdatei (`none`, wenn keine gelesen wurde). Diese Zeile richtet sich nach `log_level` und fehlt bei `warn` oder `error`; die Start-Warnungen oben erscheinen dagegen immer.
+Beim Start protokolliert der Kern `addr`, `data_dir`, `log_level`, `member_retention_years`, `public_url`, `trusted_proxies` und die genutzte Konfigurationsdatei (`none`, wenn keine gelesen wurde). Mit `"tls": "acme"` stehen statt `addr` dort `tls`, `tls_http_addr`, `tls_https_addr` und `acme_directory_url`. Diese Zeile richtet sich nach `log_level` und fehlt bei `warn` oder `error`; die Start-Warnungen oben erscheinen dagegen immer.
 
 ## Fehlermeldungen und Exit-Codes
 

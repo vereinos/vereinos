@@ -30,11 +30,32 @@ const (
 	envRetention = "VOS_MEMBER_RETENTION_YEARS"
 	envPublicURL = "VOS_PUBLIC_URL"
 	envProxies   = "VOS_TRUSTED_PROXIES"
+	envTLS       = "VOS_TLS"
+	envHTTPAddr  = "VOS_TLS_HTTP_ADDR"
+	envHTTPSAddr = "VOS_TLS_HTTPS_ADDR"
+	envACMEDir   = "VOS_ACME_DIRECTORY_URL"
 
 	maxFileSize = 1 << 20
 
 	// maxRetentionYears bounds member_retention_years; see docs/mitglieder.md.
 	maxRetentionYears = 10
+)
+
+// TLS modes.
+const (
+	// TLSOff serves plain http on addr, for development and behind a
+	// reverse proxy that terminates TLS.
+	TLSOff = "off"
+	// TLSACME serves http on tls_http_addr (ACME challenges and redirects)
+	// and https on tls_https_addr with certificates from acme_directory_url.
+	TLSACME = "acme"
+)
+
+// LetsEncryptURL is the ACME directory of Let's Encrypt (production);
+// LetsEncryptStagingURL the one of its staging environment.
+const (
+	LetsEncryptURL        = "https://acme-v02.api.letsencrypt.org/directory"
+	LetsEncryptStagingURL = "https://acme-staging-v02.api.letsencrypt.org/directory"
 )
 
 // defaultPath is a variable so tests can point it at a temporary directory.
@@ -57,6 +78,14 @@ type Config struct {
 	// TrustedProxies lists the reverse proxies (IP addresses or CIDR
 	// networks) whose X-Forwarded-For header is believed. Empty: none.
 	TrustedProxies []string `json:"trusted_proxies"`
+	// TLS is TLSOff or TLSACME (docs/tls.md).
+	TLS string `json:"tls"`
+	// TLSHTTPAddr and TLSHTTPSAddr are where the core listens with tls
+	// "acme"; addr is not used then.
+	TLSHTTPAddr  string `json:"tls_http_addr"`
+	TLSHTTPSAddr string `json:"tls_https_addr"`
+	// ACMEDirectoryURL is the ACME directory certificates come from.
+	ACMEDirectoryURL string `json:"acme_directory_url"`
 
 	// File is the configuration file that was read, or "" if none was used.
 	File string `json:"-"`
@@ -70,6 +99,7 @@ type Config struct {
 
 type sources struct {
 	addr, dataDir, logLevel, retention, publicURL, trustedProxies string
+	tls, httpAddr, httpsAddr, acmeDir                             string
 }
 
 // fileConfig uses pointers to tell a missing key from an empty value.
@@ -80,6 +110,10 @@ type fileConfig struct {
 	MemberRetentionYears *int      `json:"member_retention_years"`
 	PublicURL            *string   `json:"public_url"`
 	TrustedProxies       *[]string `json:"trusted_proxies"`
+	TLS                  *string   `json:"tls"`
+	TLSHTTPAddr          *string   `json:"tls_http_addr"`
+	TLSHTTPSAddr         *string   `json:"tls_https_addr"`
+	ACMEDirectoryURL     *string   `json:"acme_directory_url"`
 }
 
 var logLevels = map[string]slog.Level{
@@ -99,6 +133,10 @@ func Defaults() Config {
 		// (§§ 195, 199 BGB); reasoning in docs/mitglieder.md.
 		MemberRetentionYears: 3,
 		PublicURL:            "http://localhost:8300",
+		TLS:                  TLSOff,
+		TLSHTTPAddr:          ":80",
+		TLSHTTPSAddr:         ":443",
+		ACMEDirectoryURL:     LetsEncryptURL,
 	}
 }
 
@@ -127,6 +165,10 @@ func Load(environ []string) (Config, error) {
 		set(&cfg.DataDir, &cfg.src.dataDir, fc.DataDir, path)
 		set(&cfg.LogLevel, &cfg.src.logLevel, fc.LogLevel, path)
 		set(&cfg.PublicURL, &cfg.src.publicURL, fc.PublicURL, path)
+		set(&cfg.TLS, &cfg.src.tls, fc.TLS, path)
+		set(&cfg.TLSHTTPAddr, &cfg.src.httpAddr, fc.TLSHTTPAddr, path)
+		set(&cfg.TLSHTTPSAddr, &cfg.src.httpsAddr, fc.TLSHTTPSAddr, path)
+		set(&cfg.ACMEDirectoryURL, &cfg.src.acmeDir, fc.ACMEDirectoryURL, path)
 		if fc.TrustedProxies != nil {
 			cfg.TrustedProxies, cfg.src.trustedProxies = *fc.TrustedProxies, path
 		}
@@ -143,6 +185,10 @@ func Load(environ []string) (Config, error) {
 		{envDataDir, &cfg.DataDir, &cfg.src.dataDir},
 		{envLogLevel, &cfg.LogLevel, &cfg.src.logLevel},
 		{envPublicURL, &cfg.PublicURL, &cfg.src.publicURL},
+		{envTLS, &cfg.TLS, &cfg.src.tls},
+		{envHTTPAddr, &cfg.TLSHTTPAddr, &cfg.src.httpAddr},
+		{envHTTPSAddr, &cfg.TLSHTTPSAddr, &cfg.src.httpsAddr},
+		{envACMEDir, &cfg.ACMEDirectoryURL, &cfg.src.acmeDir},
 	} {
 		if v, ok := env[e.name]; ok {
 			*e.val, *e.src = v, e.name
@@ -196,7 +242,8 @@ func parseEnv(environ []string) (known map[string]string, unknown []string) {
 			continue
 		}
 		switch name {
-		case envConfig, envAddr, envDataDir, envLogLevel, envRetention, envPublicURL, envProxies:
+		case envConfig, envAddr, envDataDir, envLogLevel, envRetention, envPublicURL, envProxies,
+			envTLS, envHTTPAddr, envHTTPSAddr, envACMEDir:
 			known[name] = val
 		default:
 			if !seen[name] {
@@ -337,11 +384,14 @@ func (c Config) Validate() error {
 		errs = append(errs, errors.New(msg))
 	}
 
-	if _, port, err := net.SplitHostPort(c.Addr); err != nil {
-		fail("addr", c.Addr, c.src.addr, "is not host:port, e.g. 127.0.0.1:8300")
-	} else if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
-		fail("addr", c.Addr, c.src.addr, "has an invalid port, expected 1–65535")
+	checkAddr := func(key, val, src, example string) {
+		if _, port, err := net.SplitHostPort(val); err != nil {
+			fail(key, val, src, "is not host:port, e.g. "+example)
+		} else if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+			fail(key, val, src, "has an invalid port, expected 1–65535")
+		}
 	}
+	checkAddr("addr", c.Addr, c.src.addr, "127.0.0.1:8300")
 	if c.DataDir == "" {
 		fail("data_dir", c.DataDir, c.src.dataDir, "must not be empty")
 	}
@@ -360,7 +410,39 @@ func (c Config) Validate() error {
 			fail("trusted_proxies", e, c.src.trustedProxies, err.Error())
 		}
 	}
+	switch c.TLS {
+	case TLSOff:
+	case TLSACME:
+		c.validateACME(fail, checkAddr)
+	default:
+		fail("tls", c.TLS, c.src.tls, `is not one of "off", "acme"`)
+	}
 	return errors.Join(errs...)
+}
+
+// validateACME checks the settings that matter with tls "acme": the core
+// itself listens on tls_http_addr and tls_https_addr and orders a
+// certificate for the host of public_url, so that must be the address
+// browsers open on the default https port.
+func (c Config) validateACME(fail, checkAddr func(key, val, src, s string)) {
+	if c.src.addr != "" {
+		fail("addr", c.Addr, c.src.addr, `must not be set with tls "acme": remove it, or set tls_https_addr`)
+	}
+	checkAddr("tls_http_addr", c.TLSHTTPAddr, c.src.httpAddr, ":80")
+	checkAddr("tls_https_addr", c.TLSHTTPSAddr, c.src.httpsAddr, ":443")
+	if u, err := url.Parse(c.ACMEDirectoryURL); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		fail("acme_directory_url", c.ACMEDirectoryURL, c.src.acmeDir, "is not an https:// URL such as "+LetsEncryptURL)
+	}
+	u, err := ParsePublicURL(c.PublicURL)
+	if err != nil {
+		return // reported by Validate
+	}
+	if u.Scheme != "https" || u.Port() != "" {
+		fail("public_url", c.PublicURL, c.src.publicURL, `must be https://<host name> without port with tls "acme", e.g. https://verein.example`)
+	}
+	if h := u.Hostname(); h == "localhost" || strings.HasSuffix(h, ".localhost") {
+		fail("public_url", c.PublicURL, c.src.publicURL, `must not be localhost with tls "acme"; a certificate needs a public host name`)
+	}
 }
 
 // LoopbackOnly reports whether addr listens on a loopback address only.
