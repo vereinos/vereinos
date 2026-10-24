@@ -1,8 +1,11 @@
-// Package ingress makes the user interfaces of modules reachable under
-// /m/<id>/ on the origin of the core (issue #15, docs/ingress.md). The
-// proxy strips the prefix, keeps core cookies and headers away from the
-// module, limits what module responses may do on the shared origin and
-// keeps a hanging module from slowing the core (timeouts, circuit breaker).
+// Package ingress makes the user interfaces of modules reachable under a
+// subdomain of the core, <id>.<host of public_url> (issue #15,
+// docs/ingress.md). The module gets its own origin on the same site as
+// the core: sign-in with prompt=none works, while the host-only session
+// cookie and the API of the core stay out of its reach. The proxy keeps
+// core cookies and forged headers away from the module, keeps module
+// cookies off the parent domain and keeps a hanging module from slowing
+// the core (timeouts, circuit breaker).
 package ingress
 
 import (
@@ -29,9 +32,6 @@ const (
 	TargetModule = "module"
 )
 
-// Prefix is the path below which module surfaces live.
-const Prefix = "/m"
-
 var (
 	// ErrUnknownClient means the module is not registered as OIDC client.
 	ErrUnknownClient = errors.New("ingress: the module is not registered as OIDC client")
@@ -41,6 +41,9 @@ var (
 	ErrInvalidUpstream = errors.New("ingress: invalid upstream")
 	// ErrNotSet means the module has no ingress entry.
 	ErrNotSet = errors.New("ingress: no entry for the module")
+	// ErrNotDNSLabel means the module ID cannot be the leftmost label of a
+	// host name.
+	ErrNotDNSLabel = errors.New("ingress: the module ID is not a DNS label")
 )
 
 // maxSocketPath is the longest unix socket path that fits sun_path on
@@ -98,7 +101,8 @@ type Route struct {
 type Module struct {
 	ID       string
 	Upstream string
-	// Path is ingress.path of the manifest: where GET /m/<id>/ leads.
+	// Path is ingress.path of the manifest: where GET / on the module host
+	// leads.
 	Path string
 }
 
@@ -106,6 +110,9 @@ type Module struct {
 // ingress, or replaces it, and writes ingress.set to the audit log. The
 // upstream is not in the details of the audit entry.
 func Set(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, id, upstream string, now time.Time) error {
+	if !ValidLabel(id) {
+		return ErrNotDNSLabel
+	}
 	if _, err := ParseUpstream(upstream); err != nil {
 		return err
 	}
@@ -215,6 +222,10 @@ func Load(ctx context.Context, st *store.Store, logger *slog.Logger) ([]Module, 
 		m, err := manifest.Parse([]byte(raw))
 		if err != nil || m.ID != id || m.Ingress == nil {
 			logger.WarnContext(ctx, "ingress: the manifest of a module is invalid or has no ingress; its surface is not served. Run `vos-core oidc-client set` again or `vos-core ingress remove`.", "module", id)
+			continue
+		}
+		if !ValidLabel(id) {
+			logger.WarnContext(ctx, "ingress: a module ID is not a DNS label; its surface is not served. Run `vos-core ingress remove`.", "module", id)
 			continue
 		}
 		if _, err := ParseUpstream(upstream); err != nil {

@@ -88,3 +88,19 @@ vos-core external-login identities --account <konto-id>   # Verknüpfungen eines
 - `identities --account <konto-id>` zeigt für eine Auskunft nach Art. 15 DSGVO die Verknüpfungen eines Kontos: Anbieter, Name, die Kennung `sub`, Zeitpunkt der Verknüpfung und der letzten Anmeldung damit. Die API und die Oberfläche zeigen `sub` nie. Der Befehl liest nur, schreibt nichts ins Prüfprotokoll und braucht keine `core.key`. Die Ausgabe enthält personenbezogene Daten: nur an die betroffene Person weitergeben.
 - Die Verbindungen zum Anbieter gehen nur an öffentliche Adressen (siehe [Ausgehende Verbindungen](konfiguration.md#ausgehende-verbindungen)); ein Anbieter im eigenen Netz scheitert bei `enable`.
 - Exit-Codes: `0` Erfolg, `1` Datenbankfehler, unbekannter Anbieter oder unbekanntes Konto, Discovery gescheitert, `2` falscher Aufruf, ungültige Eingabe, Konfiguration, fehlende `core.key` (außer `list` und `identities`) oder falscher Benutzer.
+
+## Server-Befehl: Modul-Oberflächen
+
+Ebenfalls Teil des Kerns: `vos-core ingress` trägt ein, wo der Kern die Oberfläche eines Moduls erreicht. Sie öffnet sich dann unter `<id>.<host aus public_url>`, etwa `https://imkerei.verein.example`. Er läuft wie `vos-core oidc-client` auf dem Server als Besitzer der Datenbank. Einzelheiten zu DNS, vorgelagertem Proxy und Grenzen: [Ingress](ingress.md).
+
+```sh
+sudo -u vereinos vos-core ingress set imkerei --upstream http://imkerei:3000
+sudo -u vereinos vos-core ingress set imkerei --upstream unix:/run/vereinos/ingress/imkerei.sock
+vos-core ingress list              # ID, Adresse im Browser, Upstream, letzte Änderung
+sudo -u vereinos vos-core ingress remove imkerei
+```
+
+- Nur für Module, die als OIDC-Client registriert sind und im Manifest `ingress` angeben. Die ID muss ein DNS-Label sein (darf nicht auf `-` enden).
+- Der Kern liest die Einträge beim Start: Nach `set` und `remove` `vos-core` neu starten.
+- `set` und `remove` schreiben ins Prüfprotokoll (`ingress.set`, `ingress.remove`, Akteur `system/cli`, Ziel `module/<id>`) und brauchen die vorhandene `core.key`, `list` nicht.
+- Exit-Codes: `0` Erfolg, `1` Datenbankfehler, `2` falscher Aufruf, unbekannter Client, Manifest ohne `ingress`, ungültiger Upstream, ID ohne gültiges DNS-Label, `public_url` mit IP-Adresse, kein Eintrag bei `remove`, fehlende `core.key` oder falscher Benutzer.

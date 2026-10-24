@@ -7,7 +7,7 @@
 // through the core (see oidc_client.go).
 //
 // `vos-core ingress set|list|remove` makes module surfaces reachable under
-// /m/<id>/ (see ingress.go).
+// <id>.<host of public_url> (see ingress.go).
 //
 // `vos-core audit verify` checks the HMAC chain of the audit log (see
 // auditverify.go).
@@ -196,7 +196,7 @@ type core struct {
 	club *club.Service
 	// clients finds the client address of requests (trusted_proxies).
 	clients *clientaddr.Resolver
-	// ingress serves the surfaces of modules under /m/<id>/.
+	// ingress serves the surfaces of modules under <id>.<host>.
 	ingress *ingress.Proxy
 	// oidc signs accounts in to modules.
 	oidc *oidc.Provider

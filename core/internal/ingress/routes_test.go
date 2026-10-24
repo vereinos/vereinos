@@ -71,7 +71,7 @@ func addClient(t *testing.T, st *store.Store, m *manifest.Manifest) {
 		t.Fatal(err)
 	}
 	if _, err := st.DB().Exec(`INSERT INTO oidc_clients (id, manifest, redirect_uris, secret_sha256, created_at, updated_at)
-		VALUES (?, ?, '["https://verein.example/m/x/callback"]', zeroblob(32), '2026-10-24T09:00:00Z', '2026-10-24T09:00:00Z')`, m.ID, string(raw)); err != nil {
+		VALUES (?, ?, '["https://x.verein.example/callback"]', zeroblob(32), '2026-10-24T09:00:00Z', '2026-10-24T09:00:00Z')`, m.ID, string(raw)); err != nil {
 		t.Fatal(err)
 	}
 }

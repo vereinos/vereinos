@@ -1,5 +1,6 @@
--- Ingress to module user interfaces under /m/<id>/ (issue #15). One row
--- per module whose surface the core proxies; set by `vos-core ingress set`.
+-- Ingress to module user interfaces under <id>.<host of public_url> (issue
+-- #15). One row per module whose surface the core proxies; set by
+-- `vos-core ingress set`.
 -- No personal data (docs/ingress.md).
 
 CREATE TABLE module_ingress (

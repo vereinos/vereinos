@@ -1,67 +1,68 @@
-# Modul-Oberflächen unter `/m/<id>/` (Ingress)
+# Modul-Oberflächen unter eigener Subdomain (Ingress)
 
-Module haben eine eigene Oberfläche, laufen aber nur im internen Netz. Der Kern reicht sie unter seiner eigenen Adresse weiter: Die Imkerei öffnet sich unter `https://verein.example/m/imkerei/`. Weil das dieselbe Site ist, schickt der Browser beim Sprung zu `/oidc/authorize` das Sitzungs-Cookie des Kerns mit, und die Anmeldung am Modul klappt ohne zweite Anmeldung, auch mit `prompt=none` (siehe [Anmeldung an Modulen](module-anmeldung.md)). Vorbild ist der Ingress von Home Assistant (Issue #15).
+Module haben eine eigene Oberfläche, laufen aber nur im internen Netz. Der Kern reicht sie unter einer Subdomain seiner eigenen Adresse weiter: Ist `public_url` `https://verein.example`, öffnet sich die Imkerei unter `https://imkerei.verein.example`, lokal unter `http://imkerei.localhost:8300`. Vorbild ist der Ingress von Home Assistant (Issue #15), die Trennung der Origins je App übernehmen wir von Sandstorm.
+
+## Warum eine Subdomain
+
+- **Gleiche Site:** `verein.example` und `imkerei.verein.example` haben dieselbe registrierbare Domain. Beim Sprung vom Modul zu `/oidc/authorize` schickt der Browser das Sitzungs-Cookie des Kerns (`SameSite=Strict`) mit. Die Anmeldung am Modul klappt ohne zweite Anmeldung, auch mit `prompt=none` (siehe [Anmeldung an Modulen](module-anmeldung.md)).
+- **Andere Origin:** Modul-JavaScript kommt nicht an Sitzung, Web Storage und Seiten des Kerns.
+  - Das Sitzungs-Cookie ist host-only (`Path=/`, kein `Domain`, unter HTTPS `__Host-vos_session`). Eine Subdomain sieht es nicht und kann es nicht überschreiben.
+  - Schreibende Anfragen an die Kern-API mit fremdem `Origin` lehnt der Kern ab (CSRF-Prüfung), lesende verhindert der Browser (kein CORS).
+- Jedes Modul hat seine eigene Origin, Module sind also auch voneinander getrennt.
 
 ## Wer eine Oberfläche bekommt
 
-Nur Module, die als OIDC-Client registriert sind (`vos-core oidc-client set`) und in ihrem Manifest `ingress` angeben. Wo der Kern das Modul erreicht, trägt die Administration mit `vos-core ingress set` ein (siehe [unten](#kommandozeile)). Der Kern liest die Einträge beim Start; Änderungen gelten nach einem Neustart von `vos-core`.
+Nur Module, die als OIDC-Client registriert sind (`vos-core oidc-client set`) und in ihrem Manifest `ingress` angeben. Die Modul-ID ist das erste Label des Hostnamens. Wo der Kern das Modul erreicht, trägt die Administration mit `vos-core ingress set` ein (siehe [unten](#kommandozeile)). Der Kern liest die Einträge beim Start, Änderungen gelten nach einem Neustart von `vos-core`.
 
-## Pfad und Präfix
+## Betrieb: DNS und vorgelagerter Proxy
 
-- Der Proxy **entfernt** `/m/<id>`, bevor er die Anfrage weitergibt: Aus `/m/imkerei/stock?x=1` wird am Modul `/stock?x=1`. Die Routen des Moduls hängen also nicht von seiner ID oder dem Einhängeort ab.
-- Der Präfix kommt als Header mit: `X-Forwarded-Prefix: /m/imkerei`. Absolute Links, Weiterleitungen und Cookies muss das Modul damit bilden (`<base href>`, Basis-Pfad des Frameworks). `Location` und HTML schreibt der Proxy **nicht** um. Eine Weiterleitung auf `/oidc/authorize` ist ja gewollt.
-- Als Redirect-URI für die Anmeldung registriert man deshalb die volle Adresse, z. B. `https://verein.example/m/imkerei/callback`.
-- `/m/<id>` leitet mit `308` auf `/m/<id>/` weiter. Ist im Manifest `ingress.path` nicht `/`, leitet `GET /m/<id>/` mit `302` dorthin weiter (`/m/<id><ingress.path>`).
-- `/m`, `/m/` und unbekannte Module ergeben `404`. Die Oberfläche des Kerns fällt unter `/m/…` nie auf ihre Startseite zurück.
-- Der Pfad wird vor der Weitergabe bereinigt (`.`, `..`, doppelte `/`, `\` als `/`). Die Pflicht-Endpunkte `/vos` und `/vos/*` jedes Moduls sind nur für den Kern da: Unter `/m/<id>/vos…` antwortet der Proxy ohne Rücksicht auf Groß- und Kleinschreibung mit `404` und fragt das Modul nicht.
+- **DNS:** Jeder Modul-Host muss auf den Server zeigen. Empfohlen ist ein Wildcard-Eintrag `*.verein.example` neben `verein.example`, sonst je Modul ein eigener Eintrag. Unter `localhost` lösen Browser `*.localhost` von selbst auf.
+- **Zertifikate:** Ein Wildcard-Zertifikat ist nicht nötig. Die Zertifikate je Host holt später der Kern selbst (eigener Ausbau). Bis dahin muss der vorgelagerte Proxy auch für die Modul-Hosts ein Zertifikat haben. Die Liste der Hosts liefert `ingress.Hosts` (Kern-Host plus `<id>.<kern-host>` aller Einträge), sie gilt sofort, auch ohne Neustart.
+- **Vorgelagerter Proxy:** Er muss alle Modul-Hosts an den Kern weiterreichen und dabei den `Host`-Header **unverändert** lassen. Der Kern entscheidet nur nach `Host`, nie nach `X-Forwarded-Host`. Bei Caddy etwa `verein.example, *.verein.example { reverse_proxy 127.0.0.1:8300 }`, bei nginx `proxy_set_header Host $host;`.
+- `public_url` mit IP-Adresse hat keine Subdomains, dort gibt es keine Modul-Oberflächen. Der Kern lehnt eine IP-Adresse dort ohnehin ab (siehe [Konfiguration](konfiguration.md#öffentliche-adresse)).
+
+## Wie der Kern eine Anfrage zuordnet
+
+- `<id>.<kern-host>` mit Eintrag geht an das Modul. Groß- und Kleinschreibung zählen nicht, ein Punkt am Ende auch nicht. Der Port muss der von `public_url` sein (fehlt er im `Host`, gilt der Standard-Port des Schemas).
+- Jede andere Subdomain des Kern-Hosts (unbekanntes Modul, `a.imkerei.verein.example`) bekommt `404` mit einer schlichten Seite, nie die Oberfläche des Kerns.
+- Alle anderen Hosts, auch der Kern-Host selbst, gehen unverändert an den Kern.
+- `GET /` am Modul-Host leitet mit `302` auf `ingress.path` aus dem Manifest weiter, wenn dieser nicht `/` ist.
+- Pfade gehen unverändert weiter, ohne Präfix. Vorher bereinigt der Proxy sie (`.`, `..`, doppelte `/`, `\` als `/`).
 
 ## Was das Modul bekommt
 
-- `X-Forwarded-For` mit der Adresse des Browsers (so wie der Kern sie bestimmt, siehe [Reverse-Proxy](konfiguration.md#reverse-proxy)), `X-Forwarded-Proto` und `X-Forwarded-Host` aus `public_url`, `X-Forwarded-Prefix`. Mitgeschickte `Forwarded`, `X-Forwarded-*` und `X-Real-IP` verwirft der Proxy vorher.
+- Die Pflicht-Endpunkte `/vos` und `/vos/*` jedes Moduls sind nur für den Kern da. Von außen antwortet der Proxy darauf ohne Rücksicht auf Groß- und Kleinschreibung mit `404` und fragt das Modul nicht.
+- `Host` bleibt der Modul-Host, etwa `imkerei.verein.example`.
+- `X-Forwarded-For` mit der Adresse des Browsers (so wie der Kern sie bestimmt, siehe [Reverse-Proxy](konfiguration.md#reverse-proxy)), `X-Forwarded-Proto` aus `public_url` und `X-Forwarded-Host` (der Modul-Host). Mitgeschickte `Forwarded`, `X-Forwarded-*` und `X-Real-IP` verwirft der Proxy vorher.
 - Keine Angaben zur Person: Wer angemeldet ist, erfährt das Modul nur über OIDC.
-- Cookies ohne die des Kerns: Alles mit `vos_`, `__Host-` oder `__Secure-` am Anfang des Namens (ohne Rücksicht auf Groß- und Kleinschreibung) entfernt der Proxy. Bleibt nichts übrig, fehlt der `Cookie`-Header ganz.
+- Cookies ohne die des Kerns: Alles mit `vos_`, `__Host-` oder `__Secure-` am Anfang des Namens (ohne Rücksicht auf Groß- und Kleinschreibung) entfernt der Proxy, falls ein Browser sie doch mitschickt. Bleibt nichts übrig, fehlt der `Cookie`-Header ganz.
 - Höchstens 10 MiB Anfrage-Body, sonst `413`. WebSockets (`Connection: Upgrade`) gehen noch nicht und ergeben `501`.
 
 ## Was der Browser bekommt
 
-- **Cookies des Moduls:** Namen mit `vos_`, `__Host-` oder `__Secure-` verwirft der Proxy (ohne Rücksicht auf Groß- und Kleinschreibung), damit ein Modul keine Kern-Cookies setzen oder überschreiben kann. Alle anderen verlieren `Domain` und bekommen `Path=/m/<id>/`. Sie gelten also nur für dieses Modul.
-- **Verworfen** werden `Service-Worker-Allowed` (sonst könnte ein Service Worker die ganze Adresse übernehmen), `Clear-Site-Data` (sonst könnte das Modul den Nutzer aus dem Kern abmelden) und `Strict-Transport-Security` (das gehört dem Betreiber).
-- **Immer gesetzt:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` und ein zweiter, eigener CSP-Header:
-
-  ```
-  connect-src <origin>/m/<id>/; worker-src <origin>/m/<id>/; form-action <origin>/m/<id>/ <origin>/oidc/; frame-ancestors 'none'; base-uri 'self'
-  ```
-
-  `<origin>` ist `public_url`. Browser erzwingen alle CSP-Header gemeinsam, das Modul kann diese Regeln also nicht lockern. Seine eigene CSP bleibt daneben unverändert.
-- Die Sicherheits-Header der Kern-Oberfläche (deren CSP `default-src 'self'`) landen nicht auf Antworten des Moduls.
+- **Cookies des Moduls:** Namen, die ohne Rücksicht auf Groß- und Kleinschreibung mit `vos_`, `__Host-vos_` oder `__Secure-vos_` beginnen, verwirft der Proxy. Das ist der Namensraum des Kerns. Bei allen anderen fällt `Domain` weg: Sie gelten nur für den Modul-Host, ein Modul kann also keine Cookies auf `verein.example` setzen (Cookie-Tossing). `Path` bleibt, wie das Modul ihn setzt.
+- **Immer gesetzt:** `X-Content-Type-Options: nosniff` und `X-Frame-Options: DENY`.
+- **Standard, wenn das Modul nichts setzt:** `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'` und `Referrer-Policy: no-referrer`. Eine CSP des Moduls bleibt unverändert.
+- **Verworfen** werden `Clear-Site-Data` (mit `"cookies"` würde es die Cookies der ganzen Site löschen, also auch die Sitzung des Kerns) und `Strict-Transport-Security` (das gehört dem Betreiber).
+- Die Sicherheits-Header der Kern-Oberfläche landen nicht auf Antworten des Moduls.
 
 ## Zeitlimits und Störungen
 
 - Verbindungsaufbau höchstens 2 Sekunden, Antwort-Header nach höchstens 15 Sekunden, die ganze Anfrage höchstens 30 Sekunden (wie `WriteTimeout` des Kerns). Leerlauf-Verbindungen bleiben höchstens 90 Sekunden offen, je Modul höchstens 8.
 - Ist das Modul nicht erreichbar, antwortet der Proxy mit `502`, antwortet es zu langsam, mit `504`.
-- **Circuit-Breaker je Modul** (nur im Arbeitsspeicher): Verbindungsfehler, Zeitüberschreitungen und die Statuscodes `502`, `503` und `504` zählen als Fehler. Nach 5 Fehlern in Folge antwortet der Proxy 30 Sekunden lang sofort mit `503` und `Retry-After: 30`, ohne das Modul zu fragen. Danach lässt er eine einzelne Anfrage als Probe durch: Gelingt sie, ist alles wieder normal, sonst folgen weitere 30 Sekunden.
+- **Circuit-Breaker je Modul** (nur im Arbeitsspeicher):
+  - Verbindungsfehler, Zeitüberschreitungen und die Statuscodes `502`, `503` und `504` zählen als Fehler.
+  - Nach 5 Fehlern in Folge antwortet der Proxy 30 Sekunden lang sofort mit `503` und `Retry-After: 30`, ohne das Modul zu fragen.
+  - Danach lässt er eine einzelne Anfrage als Probe durch. Gelingt sie, ist alles wieder normal, sonst folgen weitere 30 Sekunden.
 - Jedes Modul hat seine eigenen Verbindungen. Ein hängendes Modul bremst weder andere Module noch den Kern.
 - Die Fehlerseiten sind Deutsch und Englisch, ohne Skripte und Styles (CSP `default-src 'none'`).
 - Ins Log kommen nur Modul-ID, Statuscode und Zustand des Breakers (`open`, `half-open`, `closed`), nie Pfade, Querys, Cookies oder Adressen.
 
-## Restrisiko: dieselbe Origin
+## Grenzen und Restrisiko
 
-**Modul-JavaScript läuft auf derselben Origin wie die Oberfläche des Kerns.** Das hat der Maintainer am 2026-10-24 bewusst so entschieden, wie Home Assistant es für Add-ons tut. Die Folgen:
-
-- Ein Modul kann mit der Sitzung des angemeldeten Nutzers die API des Kerns aufrufen, mit allen Rechten dieses Nutzers. Die Prüfung von `Origin` lässt das durch, denn die Origin ist dieselbe.
-- Es kann Kern-Seiten mit `window.open` öffnen und in sie schreiben, den Web Storage der Kern-Oberfläche lesen und andere Module unter `/m/<andere>/` aufrufen.
-
-**Deshalb nur vertrauenswürdige Module installieren:** aus dem Repository des Projekts, geprüft. Das gehört auch in die Installationshinweise jedes Moduls.
-
-Was das Risiko mindert, aber nicht beseitigt:
-
-- Das Sitzungs-Cookie ist `HttpOnly` und wird aus Anfragen an das Modul entfernt.
-- Modul-Cookies gelten nur unter `/m/<id>/`, Kern-Cookie-Namen kann ein Modul nicht setzen.
-- Die Proxy-CSP sperrt `fetch`, XHR, Worker und Formulare außerhalb von `/m/<id>/`. Über `window.open` auf eine Kern-Seite lässt sie sich umgehen. Sie hält also nur plumpe Versuche und XSS mit Standard-Payload auf.
-- Ohne `Service-Worker-Allowed` kann kein Service Worker für `/` entstehen.
-- Kern-Seiten haben `X-Frame-Options: DENY`, ein Modul kann sie nicht einbetten.
-
-Untauglich sind `CSP: sandbox` (ohne `allow-same-origin` gingen Cookies, `localStorage` und die Sitzung nach der Anmeldung verloren, mit `allow-same-origin` schützt es nicht mehr) und eine Prüfung von `Referer` oder `Sec-Fetch-Site` im Kern (bei gleicher Origin `same-origin`, den `Referer` steuert das Skript selbst). Beseitigen lässt sich das Risiko erst mit einem späteren Subdomain-Modus (`<id>.verein.example`).
+- **Kein Login-Gate:** Jeder Endpunkt eines Moduls ist von außen erreichbar. Die Module prüfen selbst über OIDC, wer angemeldet ist.
+- **Dieselbe Site:** Ein Modul könnte Cookies auf die Eltern-Domain setzen. Das verhindern das Entfernen von `Domain` und die Präfixe `__Host-` beim Sitzungs-Cookie. Unter `http://localhost` gibt es kein `__Host-`, das betrifft nur die Entwicklung.
+- Keine WebSockets, kein Pfad-Modus (`/m/<id>/`) für Instanzen ohne eigene Domain, kein Neuladen der Zuordnung ohne Neustart.
 
 ## Kommandozeile
 
@@ -70,14 +71,14 @@ Wie `vos-core oidc-client` auf dem Server als Eigentümer der Datenbank:
 ```sh
 sudo -u vereinos vos-core ingress set imkerei --upstream http://imkerei:3000
 sudo -u vereinos vos-core ingress set imkerei --upstream unix:/run/vereinos/ingress/imkerei.sock
-vos-core ingress list            # ID, Pfad, Upstream, letzte Änderung
+vos-core ingress list            # ID, Adresse im Browser, Upstream, letzte Änderung
 vos-core ingress remove imkerei
 ```
 
 - `--upstream` ist `http://<host>:<port>` ohne Pfad, Query und Zugangsdaten oder `unix:<absoluter Pfad>` (höchstens 103 Byte). Wie die Adresse im Betrieb entsteht, regelt ein späterer Ausbau des Supervisors.
-- `set` legt den Eintrag an oder ersetzt ihn und erinnert an den Neustart. `oidc-client remove` löscht den Eintrag mit.
+- `set` legt den Eintrag an oder ersetzt ihn, nennt die Adresse des Moduls und erinnert an den Neustart. `oidc-client remove` löscht den Eintrag mit.
 - `set` und `remove` schreiben ins Prüfprotokoll: `ingress.set` bzw. `ingress.remove`, Akteur `system/cli`, Ziel `module/<id>`, ohne den Upstream. Sie brauchen dafür die vorhandene `core.key`, `list` nicht.
-- Exit-Codes: `0` Erfolg, `1` Datenbankfehler, `2` falscher Aufruf, Modul nicht als OIDC-Client registriert, Manifest ohne `ingress`, ungültiger Upstream, kein Eintrag bei `remove`, fehlende `core.key` oder falscher Benutzer.
+- Exit-Codes: `0` Erfolg, `1` Datenbankfehler, `2` falscher Aufruf, Modul nicht als OIDC-Client registriert, Manifest ohne `ingress`, ungültiger Upstream, eine ID, die kein DNS-Label ist (endet auf `-`), `public_url` mit IP-Adresse, kein Eintrag bei `remove`, fehlende `core.key` oder falscher Benutzer.
 
 ## Daten
 

@@ -46,9 +46,9 @@ func TestHandler(t *testing.T) {
 		{"core api is not the ui", http.MethodGet, "/vos/nope", builtFS(), 404, "", "", ""},
 		{"core api root", http.MethodGet, "/vos", builtFS(), 404, "", "", ""},
 		{"module api is not the ui", http.MethodGet, "/api/x", builtFS(), 404, "", "", ""},
-		{"module surface is not the ui", http.MethodGet, "/m/imkerei/", builtFS(), 404, "", "", ""},
-		{"module surfaces root", http.MethodGet, "/m", builtFS(), 404, "", "", ""},
-		{"spa route below m", http.MethodGet, "/mitglieder/m", builtFS(), 200, "text/html", "no-store", `<div id="root">`},
+		// Module surfaces live on subdomains (package ingress); /m is no
+		// longer reserved.
+		{"spa route m", http.MethodGet, "/m/x", builtFS(), 200, "text/html", "no-store", `<div id="root">`},
 		{"missing asset", http.MethodGet, "/assets/fehlt.js", builtFS(), 404, "", "", ""},
 		{"missing asset without extension", http.MethodGet, "/assets/fehlt", builtFS(), 404, "", "", ""},
 		{"assets directory", http.MethodGet, "/assets/", builtFS(), 404, "", "", ""},

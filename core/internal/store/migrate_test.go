@@ -946,7 +946,7 @@ func TestMigration0015ModuleIngress(t *testing.T) {
 		}
 	}
 	exec(`INSERT INTO oidc_clients (id, manifest, redirect_uris, secret_sha256, created_at, updated_at)
-		VALUES ('imkerei', '{}', '["https://verein.example/m/imkerei/callback"]', zeroblob(32), ` + now + `, ` + now + `)`)
+		VALUES ('imkerei', '{}', '["https://imkerei.verein.example/callback"]', zeroblob(32), ` + now + `, ` + now + `)`)
 	if err := migrate(ctx, db, embeddedMigrations()); err != nil {
 		t.Fatal(err)
 	}

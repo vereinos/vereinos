@@ -42,7 +42,7 @@ func surfaceManifest() *manifest.Manifest {
 // registerSurface registers imkerei with ingress as OIDC client.
 func (f *recoverFixture) registerSurface() {
 	f.t.Helper()
-	if code, _, stderr := f.runOIDC("set", "--manifest", f.writeManifest(surfaceManifest()), "--redirect-uri", "https://verein.example/m/imkerei/callback"); code != 0 {
+	if code, _, stderr := f.runOIDC("set", "--manifest", f.writeManifest(surfaceManifest()), "--redirect-uri", "https://imkerei.verein.example/callback"); code != 0 {
 		f.t.Fatalf("oidc-client set: %s", stderr)
 	}
 }
@@ -51,7 +51,7 @@ func TestIngressSetListRemove(t *testing.T) {
 	f := newRecoverFixture(t, accountA)
 	f.registerSurface()
 	code, stdout, stderr := f.runIngressCmd("set", "imkerei", "--upstream", "http://imkerei:3000")
-	if code != 0 || stdout != "" || !strings.Contains(stderr, "Restart vos-core") || !strings.Contains(stderr, "/m/imkerei/") {
+	if code != 0 || stdout != "" || !strings.Contains(stderr, "Restart vos-core") || !strings.Contains(stderr, "http://imkerei.localhost:8300/") {
 		t.Fatalf("set: exit %d, stdout %q, stderr %s", code, stdout, stderr)
 	}
 	// Options before the ID work as well and replace the entry.
@@ -59,7 +59,7 @@ func TestIngressSetListRemove(t *testing.T) {
 		t.Fatalf("second set: %s", stderr)
 	}
 	code, list, _ := f.runIngressCmd("list")
-	if code != 0 || !strings.Contains(list, "imkerei") || !strings.Contains(list, "/m/imkerei/") ||
+	if code != 0 || !strings.Contains(list, "imkerei") || !strings.Contains(list, "http://imkerei.localhost:8300/") ||
 		!strings.Contains(list, "unix:/run/vereinos/ingress/imkerei.sock") || strings.Contains(list, "imkerei:3000") {
 		t.Fatalf("list (exit %d):\n%s", code, list)
 	}
@@ -94,6 +94,7 @@ func TestIngressRejects(t *testing.T) {
 	}{
 		"unknown client":        {[]string{"set", "nope", "--upstream", "http://nope:3000"}, "not registered"},
 		"invalid id":            {[]string{"set", "Nope!", "--upstream", "http://nope:3000"}, "not a module ID"},
+		"id no DNS label":       {[]string{"set", "ab-", "--upstream", "http://ab:3000"}, "host name"},
 		"manifest no ingress":   {[]string{"set", "kasse", "--upstream", "http://kasse:3000"}, "no surface"},
 		"upstream with path":    {[]string{"set", "imkerei", "--upstream", "http://imkerei:3000/app"}, "invalid upstream"},
 		"upstream without port": {[]string{"set", "imkerei", "--upstream", "http://imkerei"}, "invalid upstream"},
@@ -175,13 +176,27 @@ func TestOIDCClientRemoveRemovesIngress(t *testing.T) {
 	}
 }
 
-// A core started with an entry serves the module under /m/<id>/ without
-// the security headers of the core UI, and the core itself as before.
+// set refuses a public_url with an IP address, which has no subdomains.
+func TestIngressSetRefusesIPPublicURL(t *testing.T) {
+	f := newRecoverFixture(t, accountA)
+	f.registerSurface()
+	f.environ = append(f.environ, "VOS_PUBLIC_URL=https://10.0.0.2")
+	if code, stdout, stderr := f.runIngressCmd("set", "imkerei", "--upstream", "http://imkerei:3000"); code != exitConfig || stdout != "" || !strings.Contains(stderr, "IP address") {
+		t.Fatalf("exit %d, %s", code, stderr)
+	}
+	if n := countIngress(t, f); n != 0 {
+		t.Fatalf("%d entries stored", n)
+	}
+}
+
+// A core started with an entry serves the module under its subdomain
+// without the security headers of the core UI, and the core itself as
+// before.
 func TestIngressWiring(t *testing.T) {
 	f := newRecoverFixture(t, accountA)
 	f.registerSurface()
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, r.URL.Path+" "+r.Header.Get("X-Forwarded-Prefix")+" "+r.Header.Get("X-Forwarded-For"))
+		io.WriteString(w, r.URL.Path+" "+r.Host+" "+r.Header.Get("X-Forwarded-For")+" "+r.Header.Get("Cookie"))
 	}))
 	t.Cleanup(up.Close)
 	if code, _, stderr := f.runIngressCmd("set", "imkerei", "--upstream", up.URL); code != 0 {
@@ -196,22 +211,27 @@ func TestIngressWiring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequest("GET", "/m/imkerei/stock", nil)
-	req.Header.Set("Cookie", "__Host-vos_session=secret")
+	req := httptest.NewRequest("GET", "http://imkerei.localhost:8300/stock", nil)
+	req.Header.Set("Cookie", "vos_session=secret")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || rec.Body.String() != "/stock /m/imkerei 192.0.2.1" {
+	if rec.Code != http.StatusOK || rec.Body.String() != "/stock imkerei.localhost:8300 192.0.2.1 " {
 		t.Fatalf("module: %d %q", rec.Code, rec.Body)
 	}
-	csp := rec.Header().Values("Content-Security-Policy")
-	if len(csp) != 1 || strings.Contains(csp[0], "default-src 'self'") || !strings.Contains(csp[0], "connect-src http://localhost:8300/m/imkerei/") {
+	// One CSP: the default of the ingress, not added on top by the core.
+	if csp := rec.Header().Values("Content-Security-Policy"); len(csp) != 1 {
 		t.Fatalf("CSP of the module answer = %q", csp)
 	}
-	for path, status := range map[string]int{"/vos/health": http.StatusOK, "/m/unbekannt/": http.StatusNotFound, "/m/imkerei/vos/export": http.StatusNotFound} {
+	for url, status := range map[string]int{
+		"http://localhost:8300/vos/health":         http.StatusOK,
+		"http://unbekannt.localhost:8300/":         http.StatusNotFound,
+		"http://imkerei.localhost:8300/vos/export": http.StatusNotFound,
+		"http://imkerei.localhost:9999/vos/health": http.StatusOK,
+	} {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		h.ServeHTTP(rec, httptest.NewRequest("GET", url, nil))
 		if rec.Code != status {
-			t.Errorf("%s: %d, want %d", path, rec.Code, status)
+			t.Errorf("%s: %d, want %d", url, rec.Code, status)
 		}
 	}
 }
