@@ -152,10 +152,10 @@ func TestRemove(t *testing.T) {
 	}{
 		{name: "installed", withFile: true, stdout: keptMsg},
 		{name: "installed purge", args: []string{"--purge", "--yes"}, withFile: true, stdout: purgedMsg,
-			wantCalls: []string{"volume rm vos-mod-imkerei-data"}},
+			wantCalls: purgeCalls},
 		{name: "already removed, purge", args: []string{"--purge", "--yes"}, stdout: purgedMsg,
 			setup:     func(*testing.T, string, string) {},
-			wantCalls: []string{"volume rm vos-mod-imkerei-data"}},
+			wantCalls: purgeCalls},
 		{name: "failed first install", withFile: true, stdout: keptMsg,
 			setup: func(t *testing.T, _, mdir string) { write(t, mdir, "compose.json", "module.json") }},
 		{name: "empty directory", stdout: keptMsg,
@@ -167,7 +167,7 @@ func TestRemove(t *testing.T) {
 				write(t, mdir, "state.json", "compose.json", ".state.json.123", ".compose.json.456", ".module.json.789")
 			}},
 		{name: "flags first", args: []string{"--purge", "--yes"}, withFile: true, stdout: purgedMsg,
-			wantCalls: []string{"volume rm vos-mod-imkerei-data"}},
+			wantCalls: purgeCalls},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -222,8 +222,11 @@ func TestRemove(t *testing.T) {
 	}
 }
 
+// purgeCalls are the Docker calls of remove --purge after compose down.
+var purgeCalls = []string{"volume rm vos-mod-imkerei-data", "volume rm vos-db-imkerei"}
+
 // assertDownStub checks the Compose file remove passes when compose.json
-// is gone: no service that could start, the module network to remove.
+// is gone: no service that could start, both module networks to remove.
 func assertDownStub(t *testing.T, content string) {
 	t.Helper()
 	var f struct {
@@ -240,10 +243,171 @@ func assertDownStub(t *testing.T, content string) {
 	}
 	svc, ok := f.Services["down"]
 	if f.Name != "vos-imkerei" || len(f.Services) != 1 || !ok || svc.Scale == nil || *svc.Scale != 0 ||
-		!slices.Equal(svc.Networks, []string{"vos-mod-imkerei"}) ||
-		len(f.Networks) != 1 || f.Networks["vos-mod-imkerei"].Name != "vos-mod-imkerei" {
+		!slices.Equal(svc.Networks, []string{"vos-mod-imkerei", "vos-db-imkerei"}) ||
+		len(f.Networks) != 2 || f.Networks["vos-mod-imkerei"].Name != "vos-mod-imkerei" ||
+		f.Networks["vos-db-imkerei"].Name != "vos-db-imkerei" {
 		t.Fatalf("stub:\n%s", content)
 	}
+}
+
+// installedPG returns a state directory with imkerei (database postgres)
+// installed through the fake.
+func installedPG(t *testing.T) (string, *fakeDocker) {
+	t.Helper()
+	dir := privateDir(t)
+	d := newFake()
+	if r := runMain(t, d, "install", "--manifest", writeManifest(t, imkereiPG(t)), "--dir", dir); r.code != 0 {
+		t.Fatalf("install: %d %s", r.code, r.stderr)
+	}
+	d.volumes[DBVolume("imkerei")] = true // Compose created it
+	return dir, d
+}
+
+func TestStopStartPostgres(t *testing.T) {
+	dir, d := installedPG(t)
+	if r := runMain(t, d, "stop", "imkerei", "--dir", dir); r.code != 0 {
+		t.Fatalf("stop: %d %s", r.code, r.stderr)
+	}
+	d.dbHealth = "starting"
+	r := runMain(t, d, "start", "imkerei", "--dir", dir)
+	if r.code != 1 || !strings.Contains(r.stderr, "db: running, starting") {
+		t.Fatalf("start, db not healthy: exit %d, %s", r.code, r.stderr)
+	}
+	d.dbHealth = ""
+	if r := runMain(t, d, "start", "imkerei", "--dir", dir); r.code != 0 {
+		t.Fatalf("start: %d %s", r.code, r.stderr)
+	}
+}
+
+func TestRemovePostgres(t *testing.T) {
+	t.Run("keeps database", func(t *testing.T) {
+		dir, d := installedPG(t)
+		sdir := filepath.Join(dir, "secrets", "imkerei")
+		r := runMain(t, d, "remove", "imkerei", "--dir", dir)
+		want := "Module imkerei removed; its database was kept (volume vos-db-imkerei, credentials in " + sdir +
+			"). Delete them with: vos-supervisor remove imkerei --purge\n"
+		if r.code != 0 || !strings.HasPrefix(r.stdout, want) {
+			t.Fatalf("exit %d, stdout %q, stderr %s", r.code, r.stdout, r.stderr)
+		}
+		if len(d.calls) != 1 || !strings.HasPrefix(d.calls[0], "down ") {
+			t.Fatalf("calls: %v", d.calls)
+		}
+		for _, n := range []string{"db_admin_password", "db_password"} {
+			if !exists(filepath.Join(sdir, n)) {
+				t.Fatalf("%s deleted", n)
+			}
+		}
+		if exists(filepath.Join(dir, "modules", "imkerei")) {
+			t.Fatal("module directory left")
+		}
+	})
+	t.Run("purge", func(t *testing.T) {
+		dir, d := installedPG(t)
+		sdir := filepath.Join(dir, "secrets", "imkerei")
+		var secretsAtDown bool
+		d.afterDown = func(string) { secretsAtDown = exists(sdir) }
+		r := runMain(t, d, "remove", "imkerei", "--purge", "--yes", "--dir", dir)
+		if r.code != 0 || !strings.HasPrefix(r.stdout, "Module imkerei and its data removed.\n") {
+			t.Fatalf("exit %d, stdout %q, stderr %s", r.code, r.stdout, r.stderr)
+		}
+		want := append([]string{"down vos-imkerei " + filepath.Join(dir, "modules", "imkerei", "compose.json")}, purgeCalls...)
+		if !slices.Equal(d.calls, want) {
+			t.Fatalf("calls %q, want %q", d.calls, want)
+		}
+		if !secretsAtDown || exists(sdir) || exists(filepath.Join(dir, "modules", "imkerei")) {
+			t.Fatalf("secrets at down %v, secrets left %v", secretsAtDown, exists(sdir))
+		}
+		if !exists(filepath.Join(dir, "secrets")) {
+			t.Fatal("secrets/ removed")
+		}
+		assertNoLock(t, dir)
+	})
+	t.Run("purge, database volume fails", func(t *testing.T) {
+		dir, d := installedPG(t)
+		sdir := filepath.Join(dir, "secrets", "imkerei")
+		d.volumeErrs = map[string]error{DBVolume("imkerei"): errors.New("docker volume rm: volume is in use")}
+		r := runMain(t, d, "remove", "imkerei", "--purge", "--yes", "--dir", dir)
+		if r.code != 1 || !strings.Contains(r.stderr, "delete database volume of module imkerei") ||
+			!strings.Contains(r.stderr, "run vos-supervisor remove imkerei --purge again to continue") {
+			t.Fatalf("exit %d, stderr %s", r.code, r.stderr)
+		}
+		for _, p := range []string{filepath.Join(sdir, "db_password"), filepath.Join(sdir, "db_admin_password"), filepath.Join(dir, "modules", "imkerei", "state.json")} {
+			if !exists(p) {
+				t.Fatalf("%s deleted", p)
+			}
+		}
+		assertNoLock(t, dir)
+		d.volumeErrs, d.calls = nil, nil
+		if r := runMain(t, d, "remove", "imkerei", "--purge", "--yes", "--dir", dir); r.code != 0 {
+			t.Fatalf("second remove: exit %d, %s", r.code, r.stderr)
+		}
+		if exists(sdir) || exists(filepath.Join(dir, "modules", "imkerei")) || d.volumes[DBVolume("imkerei")] {
+			t.Fatal("second remove did not finish")
+		}
+	})
+	t.Run("purge, foreign file in secrets", func(t *testing.T) {
+		dir, d := installedPG(t)
+		foreign := filepath.Join(dir, "secrets", "imkerei", "notes.txt")
+		if err := os.WriteFile(foreign, []byte("mine"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r := runMain(t, d, "remove", "imkerei", "--purge", "--yes", "--dir", dir)
+		if r.code != 1 || !strings.Contains(r.stderr, "notes.txt") {
+			t.Fatalf("exit %d, stderr %s", r.code, r.stderr)
+		}
+		if !exists(foreign) || !exists(filepath.Join(dir, "modules", "imkerei", "state.json")) {
+			t.Fatal("foreign file or state deleted")
+		}
+	})
+	t.Run("already removed, purge", func(t *testing.T) {
+		dir, d := installedPG(t)
+		if r := runMain(t, d, "remove", "imkerei", "--dir", dir); r.code != 0 {
+			t.Fatalf("remove: %d %s", r.code, r.stderr)
+		}
+		if r := runMain(t, d, "remove", "imkerei", "--purge", "--yes", "--dir", dir); r.code != 0 {
+			t.Fatalf("purge: %d %s", r.code, r.stderr)
+		}
+		if exists(filepath.Join(dir, "secrets", "imkerei")) || d.volumes[DBVolume("imkerei")] {
+			t.Fatal("database left")
+		}
+	})
+}
+
+func TestRemoveSecretsDirRefused(t *testing.T) {
+	t.Run("symlink", func(t *testing.T) {
+		dir, d := installedPG(t)
+		sdir := filepath.Join(dir, "secrets", "imkerei")
+		target := t.TempDir()
+		if err := os.Rename(sdir, filepath.Join(target, "moved")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(target, "moved"), sdir); err != nil {
+			t.Skipf("cannot create a symlink here: %v", err)
+		}
+		d.calls = nil
+		r := runMain(t, d, "remove", "imkerei", "--purge", "--yes", "--dir", dir)
+		if r.code != 2 || !strings.Contains(r.stderr, "not a symlink") || len(d.calls) != 0 {
+			t.Fatalf("exit %d, calls %v, stderr %s", r.code, d.calls, r.stderr)
+		}
+		if !exists(filepath.Join(target, "moved", "db_password")) || !exists(filepath.Join(dir, "modules", "imkerei", "state.json")) {
+			t.Fatal("something was deleted")
+		}
+		assertNoLock(t, dir)
+	})
+	if runtime.GOOS == "windows" {
+		return
+	}
+	t.Run("mode 0755", func(t *testing.T) {
+		dir, d := installedPG(t)
+		if err := os.Chmod(filepath.Join(dir, "secrets", "imkerei"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		d.calls = nil
+		r := runMain(t, d, "remove", "imkerei", "--dir", dir)
+		if r.code != 2 || !strings.Contains(r.stderr, "chmod 700") || len(d.calls) != 0 {
+			t.Fatalf("exit %d, calls %v, stderr %s", r.code, d.calls, r.stderr)
+		}
+	})
 }
 
 func TestRemoveStubFails(t *testing.T) {
@@ -279,7 +443,7 @@ func TestRemoveStubCleanupFails(t *testing.T) {
 	if r.code != 1 || !strings.Contains(r.stderr, "remove "+stub) {
 		t.Fatalf("exit %d, stderr %s", r.code, r.stderr)
 	}
-	if want := []string{"down vos-imkerei " + stub, "volume rm vos-mod-imkerei-data"}; !slices.Equal(d.calls, want) {
+	if want := append([]string{"down vos-imkerei " + stub}, purgeCalls...); !slices.Equal(d.calls, want) {
 		t.Fatalf("calls %q, want %q", d.calls, want)
 	}
 	assertNoLock(t, dir)
