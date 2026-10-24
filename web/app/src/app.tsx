@@ -5,10 +5,12 @@ import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { AuthProvider } from '@/lib/auth-context';
 import { CLUB_WIZARD_PATH } from '@/lib/club';
 import { DOMAIN_PATH } from '@/lib/domain';
+import { HELP_PATH } from '@/lib/help';
 import { ROLES_PATH } from '@/lib/roles';
 import { AccountsPage } from '@/pages/accounts';
 import { ClubWizardPage } from '@/pages/club-wizard';
 import { DomainPage } from '@/pages/domain';
+import { HelpPage } from '@/pages/help';
 import { HomePage } from '@/pages/home';
 import { INVITE_PATH, InvitePage } from '@/pages/invite';
 import { MemberEditPage } from '@/pages/member-edit';
@@ -38,6 +40,9 @@ export function App() {
         <Route path={RECOVER_PATH} element={<RecoverPage />} />
         {/* Outside the guard: the link is for someone without an account; whoever is signed in is asked to sign out first. */}
         <Route path={INVITE_PATH} element={<InvitePage />} />
+        {/* Outside the guard: the help is needed when signing in does not work yet (domain, certificate). */}
+        <Route path={HELP_PATH} element={<HelpPage />} />
+        <Route path={`${HELP_PATH}/:id`} element={<HelpPage />} />
         <Route path="/sicherheit" element={<ToSecurity />} />
         <Route element={<AuthGate />}>
           <Route path={SETUP_PATH} element={<SetupPage />} />

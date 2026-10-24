@@ -226,8 +226,8 @@ describe('setup step "Domain"', () => {
     await flush();
     const tls = app.container.querySelector('section[aria-labelledby="domain-tls-title"]')!;
     expect(tls.textContent).toContain('TLS ist ausgeschaltet: VereinOS verschlüsselt die Verbindung nicht selbst. Das ist richtig, wenn ein eigener Proxy');
-    // The steps are here, no link away.
-    expect(tls.querySelector('a')).toBeNull();
+    // The steps are here, no link away; only the built-in help, in a new tab.
+    expect([...tls.querySelectorAll('a')].map((l) => l.getAttribute('href'))).toEqual(['/hilfe/domain#zertifikat']);
     const steps = [...tls.querySelectorAll('ol > li')].map((li) => li.textContent ?? '');
     expect(steps).toHaveLength(5);
     expect(steps[1]).toContain('Port 80 und 443');
@@ -462,7 +462,9 @@ describe('setup step "Domain"', () => {
     expect(steps[5]).toContain('https://<deine-domain>');
     expect(app.text()).not.toMatch(/nano|"public_url":|core\.json/);
     expectNumbered(app.container.querySelector('section[aria-labelledby="domain-ip-title"]')!);
-    expect(app.container.querySelector('section[aria-labelledby="domain-ip-title"] a')).toBeNull();
+    // The only link there is the help on the public address.
+    const ipLinks = [...app.container.querySelectorAll('section[aria-labelledby="domain-ip-title"] a')];
+    expect(ipLinks.map((l) => l.getAttribute('href'))).toEqual(['/hilfe/konfiguration#public-url']);
     expect(app.container.querySelector('table')).toBeNull();
     expect(calls(fetchMock)).not.toContain(`POST ${CHECK}`);
     await click(app.container.querySelector(`button[aria-label="${IP_COMMAND} kopieren"]`));
@@ -585,4 +587,58 @@ describe('domain texts', () => {
       expect(missing).toEqual([]);
     });
   }
+});
+
+describe('help links', () => {
+  const helpLinks = (c: ParentNode) =>
+    [...c.querySelectorAll<HTMLAnchorElement>('a[href^="/hilfe/"]')].map((a) => ({
+      href: a.getAttribute('href'),
+      target: a.getAttribute('target'),
+      rel: a.getAttribute('rel') ?? '',
+      text: a.textContent ?? '',
+    }));
+
+  it('the step links its sections of the help in a new tab', async () => {
+    stubApi({ routes: api().routes });
+    const app = await renderApp({ path: DOMAIN_PATH });
+    await flush();
+    await flush();
+    const links = helpLinks(app.container);
+    expect(links.map((l) => l.href)).toEqual([
+      '/hilfe/domain#dns',
+      '/hilfe/domain#warten',
+      '/hilfe/domain#pausiert',
+      '/hilfe/domain#zertifikat',
+    ]);
+    for (const l of links) {
+      expect(l.target).toBe('_blank');
+      expect(l.rel.split(' ')).toContain('noopener');
+      expect(l.text).toContain('Hilfe:');
+      expect(l.text).toContain('(öffnet in neuem Tab)');
+    }
+    const records = app.container.querySelector('section[aria-labelledby="domain-records-title"]')!;
+    expect(records.querySelector('a[href="/hilfe/domain#dns"]')).toBeTruthy();
+    const tls = app.container.querySelector('section[aria-labelledby="domain-tls-title"]')!;
+    expect(tls.querySelector('a[href="/hilfe/domain#zertifikat"]')).toBeTruthy();
+  });
+
+  it('without a paused host there is no link to "pausiert"; with tls "off" the certificate link stays', async () => {
+    stubApi({ routes: api({ domain: { ...ACME, tls: 'off', hosts: [] } }).routes });
+    const app = await renderApp({ path: DOMAIN_PATH });
+    await flush();
+    const hrefs = helpLinks(app.container).map((l) => l.href);
+    expect(hrefs).toContain('/hilfe/domain#zertifikat');
+    expect(hrefs).not.toContain('/hilfe/domain#pausiert');
+  });
+
+  it('the settings menu has "Hilfe" for everyone', async () => {
+    stubApi({ routes: api({ domainStatus: 403 }).routes });
+    const app = await renderApp();
+    await flush();
+    await click(app.container.querySelector('button[aria-expanded]'));
+    await flush();
+    expect(findButton(app.container, 'Domain und Zertifikate')).toBeNull();
+    const entry = button(app.container, 'Hilfe');
+    expect(entry.getAttribute('href')).toBe('/hilfe');
+  });
 });

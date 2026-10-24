@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CircleCheck, Clock, Copy, ExternalLink, Info, ShieldCheck, ShieldOff, TriangleAlert } from 'lucide-react';
+import { CircleCheck, CircleHelp, Clock, Copy, ExternalLink, Info, ShieldCheck, ShieldOff, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
@@ -20,6 +20,7 @@ import {
   type DomainCheck,
   type HostStatus,
 } from '@/lib/domain';
+import { helpHref } from '@/lib/help';
 import { useApiError } from '@/lib/use-api-error';
 import { formatDateTime } from './invite-dialog';
 import { wrapButtonClass } from './wrap-button';
@@ -208,6 +209,7 @@ function NoDomain({ domain, inWizard }: { domain: Domain; inWizard: boolean }) {
         <li>{t('domain.ip.steps.done', { placeholder: t('domain.ip.placeholder') })}</li>
       </ol>
       <CopyStatus copy={copy} />
+      <HelpLink href={helpHref('konfiguration', 'public-url')}>{t('help.links.publicUrl')}</HelpLink>
       <p className="text-body-medium text-on-surface-variant">{t(inWizard ? 'domain.ip.laterWizard' : 'domain.ip.later')}</p>
     </section>
   );
@@ -221,6 +223,23 @@ function ExternalDoc({ href, children }: { href: string; children: ReactNode }) 
       <ExternalLink aria-hidden="true" className="ml-1 inline size-4 align-text-bottom" />
       <span className="sr-only">{` (${t('domain.newTab')})`}</span>
     </a>
+  );
+}
+
+/**
+ * A link to a section of the built-in help. It opens in a new tab, so the
+ * step keeps its state; the Go test in docs/hilfe checks every target.
+ */
+function HelpLink({ href, children }: { href: string; children: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <p className="text-body-medium">
+      <a href={href} target="_blank" rel="noopener noreferrer" className={linkClass}>
+        <CircleHelp aria-hidden="true" className="mr-1 inline size-4 align-text-bottom" />
+        {children}
+        <span className="sr-only">{` (${t('help.newTab')})`}</span>
+      </a>
+    </p>
   );
 }
 
@@ -398,6 +417,7 @@ function Records({ domain }: { domain: Domain }) {
       <CopyStatus copy={copy} />
       {domain.addrs.v6.length > 0 && <p className="text-body-medium text-on-surface-variant">{t('domain.records.ipv6')}</p>}
       <p className="text-body-medium text-on-surface-variant">{t('domain.records.delay')}</p>
+      <HelpLink href={helpHref('domain', 'dns')}>{t('help.links.dns')}</HelpLink>
     </section>
   );
 }
@@ -479,6 +499,7 @@ function CheckSection({ domain, check, onCheck }: { domain: Domain; check: Check
       >
         {t('domain.check.button')}
       </Button>
+      <HelpLink href={helpHref('domain', 'warten')}>{t('help.links.wait')}</HelpLink>
     </section>
   );
 }
@@ -519,6 +540,7 @@ function TLSSection({ domain }: { domain: Domain }) {
           </li>
         </ol>
         <CopyStatus copy={copy} />
+        <HelpLink href={helpHref('domain', 'zertifikat')}>{t('help.links.certificate')}</HelpLink>
       </section>
     );
   }
@@ -555,6 +577,10 @@ function TLSSection({ domain }: { domain: Domain }) {
           ))}
         </ul>
       )}
+      {domain.hosts.some((h) => h.state === 'paused') && (
+        <HelpLink href={helpHref('domain', 'pausiert')}>{t('help.links.paused')}</HelpLink>
+      )}
+      <HelpLink href={helpHref('domain', 'zertifikat')}>{t('help.links.certificate')}</HelpLink>
     </section>
   );
 }

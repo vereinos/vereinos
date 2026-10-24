@@ -11,7 +11,8 @@
     "members": "Members",
     "accounts": "Accounts",
     "roles": "Roles",
-    "settings": "Settings"
+    "settings": "Settings",
+    "help": "Help"
   },
   "settings": {
     "title": "Settings",
@@ -769,6 +770,24 @@
     "terminal": {
       "open": "Open a terminal on the server. That is a window where you type commands. You find it in the customer menu of your provider under “Console” or “Web console”, or you connect via SSH. If you have never done this, or someone else looks after the server, pass these steps on to the person who looks after the server.",
       "sudo": "“sudo” at the start means: run as the administrator of the server, because only the administrator may change the settings of VereinOS. The server then asks for your password. Nothing appears while you type, not even asterisks – that is normal. Type it anyway and press Enter. The command checks the value and tells you if something is wrong; then everything stays as it was."
+    }
+  },
+  "help": {
+    "title": "Help",
+    "intro": "Short guides for the setup. They belong to this version of VereinOS and work without signing in.",
+    "back": "Back to the interface",
+    "all": "All help pages",
+    "loading": "Loading help …",
+    "error": "The help cannot be loaded right now. Check the connection to the server and try again.",
+    "retry": "Try again",
+    "notFound": "This help page does not exist. The link may be out of date.",
+    "newTab": "opens in a new tab",
+    "links": {
+      "dns": "Help: Adding DNS records",
+      "wait": "Help: Why it can take a while",
+      "certificate": "Help: How the certificate comes",
+      "paused": "Help: What to do when \"paused\"",
+      "publicUrl": "Help: The public address"
     }
   }
 }
