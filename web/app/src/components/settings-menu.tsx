@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Flag, Globe, LogOut, Settings as SettingsIcon, ShieldCheck, X } from 'lucide-react';
+import { CircleHelp, Flag, Globe, LogOut, Settings as SettingsIcon, ShieldCheck, X } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { LANGUAGES } from '@/i18n';
@@ -10,6 +10,7 @@ import { useAuth } from '@/lib/auth-context';
 import { CLUB_WIZARD_PATH } from '@/lib/club';
 import { useClubWizard } from '@/lib/club-wizard-context';
 import { DOMAIN_PATH, getDomain } from '@/lib/domain';
+import { HELP_PATH } from '@/lib/help';
 import { COLOR_SCHEMES } from '@/lib/settings';
 import { useSettings } from '@/lib/settings-context';
 import type { ClubWizardState } from '@/pages/club-wizard';
@@ -176,31 +177,38 @@ export function SettingsMenu() {
           ))}
         </fieldset>
 
-        {(canSetUpClub || canSeeDomain) && (
-          <div className="mt-3 flex flex-col gap-2 border-t border-outline-variant pt-3">
-            {canSetUpClub && (
-              <Link
-                to={CLUB_WIZARD_PATH}
-                state={{ restart: true } satisfies ClubWizardState}
-                onClick={() => setOpen(false)}
-                className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
-              >
-                <Flag aria-hidden="true" />
-                {t('clubWizard.menu')}
-              </Link>
-            )}
-            {canSeeDomain && (
-              <Link
-                to={DOMAIN_PATH}
-                onClick={() => setOpen(false)}
-                className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
-              >
-                <Globe aria-hidden="true" />
-                {t('domain.menu')}
-              </Link>
-            )}
-          </div>
-        )}
+        <div className="mt-3 flex flex-col gap-2 border-t border-outline-variant pt-3">
+          {canSetUpClub && (
+            <Link
+              to={CLUB_WIZARD_PATH}
+              state={{ restart: true } satisfies ClubWizardState}
+              onClick={() => setOpen(false)}
+              className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
+            >
+              <Flag aria-hidden="true" />
+              {t('clubWizard.menu')}
+            </Link>
+          )}
+          {canSeeDomain && (
+            <Link
+              to={DOMAIN_PATH}
+              onClick={() => setOpen(false)}
+              className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
+            >
+              <Globe aria-hidden="true" />
+              {t('domain.menu')}
+            </Link>
+          )}
+          {/* For everyone: the help pages are public. */}
+          <Link
+            to={HELP_PATH}
+            onClick={() => setOpen(false)}
+            className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
+          >
+            <CircleHelp aria-hidden="true" />
+            {t('nav.help')}
+          </Link>
+        </div>
 
         <section aria-labelledby={accountTitleId} className="mt-3 flex flex-col gap-2 border-t border-outline-variant pt-3">
           <h3 id={accountTitleId} className="text-title-small text-on-surface-variant">

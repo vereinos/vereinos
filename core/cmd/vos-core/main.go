@@ -56,6 +56,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/setupdomain"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/version"
+	"codeberg.org/oerm/vereinos/docs/hilfe"
 )
 
 const (
@@ -654,6 +655,7 @@ func newHandler(c *core) (http.Handler, error) {
 		server.WithAPI(setupdomain.Prefix, domainAPI),
 		server.WithAPI(oidc.Prefix, oidcAPI),
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
+		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
 	))), nil
 }
 

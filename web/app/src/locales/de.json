@@ -11,7 +11,8 @@
     "members": "Mitglieder",
     "accounts": "Konten",
     "roles": "Rollen",
-    "settings": "Einstellungen"
+    "settings": "Einstellungen",
+    "help": "Hilfe"
   },
   "settings": {
     "title": "Einstellungen",
@@ -769,6 +770,24 @@
     "terminal": {
       "open": "Öffne auf dem Server ein Terminal. Das ist ein Fenster, in das du Befehle tippst. Du findest es im Kundenmenü deines Anbieters unter „Konsole“ oder „Web-Konsole“, oder du verbindest dich per SSH. Hast du das noch nie gemacht oder betreut jemand anderes den Server, gib diese Schritte an die Person weiter, die den Server betreut.",
       "sudo": "„sudo“ am Anfang heißt: als Administrator des Servers ausführen, denn nur er darf die Einstellungen von VereinOS ändern. Der Server fragt dann nach deinem Passwort. Beim Tippen erscheint nichts, auch keine Sternchen – das ist normal. Tippe es trotzdem und drücke Eingabe. Der Befehl prüft den Wert und sagt dir, wenn etwas nicht passt; dann bleibt alles, wie es war."
+    }
+  },
+  "help": {
+    "title": "Hilfe",
+    "intro": "Kurze Anleitungen für die Einrichtung. Sie gehören zu dieser Version von VereinOS und funktionieren auch ohne Anmeldung.",
+    "back": "Zurück zur Oberfläche",
+    "all": "Alle Hilfeseiten",
+    "loading": "Hilfe wird geladen …",
+    "error": "Die Hilfe lässt sich gerade nicht laden. Prüfe die Verbindung zum Server und versuche es noch einmal.",
+    "retry": "Erneut versuchen",
+    "notFound": "Diese Hilfeseite gibt es nicht. Vielleicht ist der Link veraltet.",
+    "newTab": "öffnet in neuem Tab",
+    "links": {
+      "dns": "Hilfe: DNS-Einträge anlegen",
+      "wait": "Hilfe: Warum es dauern kann",
+      "certificate": "Hilfe: So kommt das Zertifikat",
+      "paused": "Hilfe: Was tun bei „pausiert“",
+      "publicUrl": "Hilfe: Die öffentliche Adresse"
     }
   }
 }
