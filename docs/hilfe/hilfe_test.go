@@ -1,0 +1,369 @@
+package hilfe
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/yuin/goldmark/ast"
+)
+
+// Section IDs every page must have; the UI links to them.
+var required = map[string][]string{
+	"domain":        {"dns", "warten", "zertifikat", "pausiert"},
+	"konfiguration": {"config-set", "public-url", "umgebung", "neustart"},
+}
+
+func ids(hs []Heading) []string {
+	out := make([]string, 0, len(hs))
+	for _, h := range hs {
+		out = append(out, h.ID)
+	}
+	return out
+}
+
+func get(t *testing.T, h http.Handler, method, target string) *httptest.ResponseRecorder {
+	t.Helper()
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(method, target, nil))
+	return w
+}
+
+func TestPageAPI(t *testing.T) {
+	h := Handler()
+	for _, lang := range Languages {
+		t.Run(lang, func(t *testing.T) {
+			w := get(t, h, http.MethodGet, Prefix+"/domain?lang="+lang)
+			if w.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", w.Code, w.Body)
+			}
+			if cc := w.Header().Get("Cache-Control"); cc != "no-cache" {
+				t.Errorf("Cache-Control = %q", cc)
+			}
+			var p Page
+			if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+				t.Fatal(err)
+			}
+			wantTitle := map[string]string{"de": "Domain und Zertifikate", "en": "Domain and certificates"}[lang]
+			if p.ID != "domain" || p.Lang != lang || p.Title != wantTitle {
+				t.Errorf("page = %q %q %q", p.ID, p.Lang, p.Title)
+			}
+			for _, id := range required["domain"] {
+				if !slices.Contains(ids(p.Headings), id) || !strings.Contains(p.HTML, `id="`+id+`"`) {
+					t.Errorf("section %q missing: %v", id, p.Headings)
+				}
+			}
+			if strings.Contains(p.HTML, "<h1") {
+				t.Error("title is in the HTML")
+			}
+		})
+	}
+
+	// Without lang: German.
+	var p Page
+	w := get(t, h, http.MethodGet, Prefix+"/konfiguration")
+	if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil || p.Lang != "de" || p.Title != "Konfiguration ändern" {
+		t.Fatalf("default language: %v %+v", err, p)
+	}
+
+	var list struct{ Pages []Summary }
+	w = get(t, h, http.MethodGet, Prefix+"?lang=en")
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	want := []Summary{{"domain", "Domain and certificates"}, {"konfiguration", "Changing the configuration"}}
+	if !slices.Equal(list.Pages, want) {
+		t.Errorf("list = %v, want %v", list.Pages, want)
+	}
+	w = get(t, h, http.MethodGet, Prefix+"/?lang=de")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"pages":[`) {
+		t.Errorf("list with slash: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestPageAPIErrors(t *testing.T) {
+	h := Handler()
+	for _, tc := range []struct {
+		name, method, target string
+		status               int
+	}{
+		{"unknown page", http.MethodGet, Prefix + "/gibtsnicht", http.StatusNotFound},
+		{"traversal", http.MethodGet, Prefix + "/..%2Fx", http.StatusNotFound},
+		{"upper case", http.MethodGet, Prefix + "/Domain", http.StatusNotFound},
+		{"nested", http.MethodGet, Prefix + "/domain/dns", http.StatusNotFound},
+		{"file name", http.MethodGet, Prefix + "/domain.md", http.StatusNotFound},
+		{"other language", http.MethodGet, Prefix + "/domain?lang=fr", http.StatusBadRequest},
+		{"other language list", http.MethodGet, Prefix + "?lang=fr", http.StatusBadRequest},
+		{"post", http.MethodPost, Prefix + "/domain", http.StatusMethodNotAllowed},
+		{"delete list", http.MethodDelete, Prefix, http.StatusMethodNotAllowed},
+		{"head", http.MethodHead, Prefix + "/domain", http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := get(t, h, tc.method, tc.target)
+			if w.Code != tc.status {
+				t.Fatalf("status %d, want %d: %s", w.Code, tc.status, w.Body)
+			}
+			if tc.status == http.StatusMethodNotAllowed && w.Header().Get("Allow") != "GET, HEAD" {
+				t.Errorf("Allow = %q", w.Header().Get("Allow"))
+			}
+		})
+	}
+}
+
+func TestRenderIsSafe(t *testing.T) {
+	src := "# T\n\n" +
+		"<script>alert(1)</script>\n\n" +
+		"Text <img src=x onerror=alert(1)> inline <b onclick=\"x()\">b</b>.\n\n" +
+		"<img src=x onerror=alert(2)>\n\n" +
+		"[x](javascript:alert(1)) [y](JavaScript:alert(1)) [z](vbscript:x) [d](data:text/html;base64,PHNjcmlwdD4=)\n\n" +
+		"[ext](https://example.org/a) [int](/hilfe/domain#dns)\n\n" +
+		"## Abschnitt {#ab onclick=\"alert(1)\"}\n"
+	r := render([]byte(src))
+	html := strings.ToLower(r.html)
+	for _, bad := range []string{"<script", "<img", "onerror", "onclick", "<b ", "javascript:", "vbscript:", "data:text"} {
+		if strings.Contains(html, bad) {
+			t.Errorf("rendered HTML contains %q:\n%s", bad, r.html)
+		}
+	}
+	if !strings.Contains(r.html, `<a href="https://example.org/a" target="_blank" rel="noopener noreferrer">ext</a>`) {
+		t.Errorf("external link without target/rel:\n%s", r.html)
+	}
+	if !strings.Contains(r.html, `<a href="/hilfe/domain#dns">int</a>`) {
+		t.Errorf("internal link changed:\n%s", r.html)
+	}
+	if r.title != "T" || len(r.headings) != 1 || r.headings[0].ID != "ab" {
+		t.Errorf("title %q, headings %v", r.title, r.headings)
+	}
+}
+
+var internalLink = regexp.MustCompile(`^/hilfe/([a-z0-9-]+)(?:#([a-z0-9-]+))?$`)
+var sectionLink = regexp.MustCompile(`^#([a-z0-9-]+)$`)
+
+// TestContent checks every embedded page: in all languages with the same
+// sections, one title, no raw HTML, no images, only allowed link targets.
+func TestContent(t *testing.T) {
+	type src struct {
+		lang, id string
+		r        rendered
+	}
+	var all []src
+	for _, lang := range Languages {
+		files, err := fs.Glob(content, lang+"/*.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			b, err := content.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := strings.Count(string(b), "\n"); n > 70 {
+				t.Errorf("%s: %d lines, keep it short", f, n)
+			}
+			all = append(all, src{lang, strings.TrimSuffix(path.Base(f), ".md"), render(b)})
+		}
+	}
+	sections := map[string]map[string][]string{} // id → lang → section IDs
+	for _, s := range all {
+		if sections[s.id] == nil {
+			sections[s.id] = map[string][]string{}
+		}
+		sections[s.id][s.lang] = ids(s.r.headings)
+	}
+	for id, want := range required {
+		if _, ok := sections[id]; !ok {
+			t.Errorf("page %q missing", id)
+		}
+		for _, lang := range Languages {
+			for _, s := range want {
+				if !slices.Contains(sections[id][lang], s) {
+					t.Errorf("%s/%s: section %q missing", lang, id, s)
+				}
+			}
+		}
+	}
+	for id, byLang := range sections {
+		de := slices.Sorted(slices.Values(byLang[Languages[0]]))
+		for _, lang := range Languages {
+			got, ok := byLang[lang]
+			if !ok {
+				t.Errorf("%s/%s missing", lang, id)
+				continue
+			}
+			if !slices.Equal(slices.Sorted(slices.Values(got)), de) {
+				t.Errorf("%s/%s sections %v, de has %v", lang, id, got, de)
+			}
+		}
+	}
+
+	exists := func(page, section string) bool {
+		for _, lang := range Languages {
+			got, ok := sections[page][lang]
+			if !ok || (section != "" && !slices.Contains(got, section)) {
+				return false
+			}
+		}
+		return true
+	}
+
+	for _, s := range all {
+		name := s.lang + "/" + s.id
+		titles := 0
+		_ = ast.Walk(s.r.doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+			if !entering {
+				return ast.WalkContinue, nil
+			}
+			switch n := n.(type) {
+			case *ast.Heading:
+				if n.Level == 1 {
+					titles++
+				}
+				if n.Level == 2 {
+					if _, ok := n.AttributeString("id"); !ok {
+						t.Errorf("%s: section %q without {#id}", name, plainText(n, s.r.source))
+					}
+				}
+			case *ast.HTMLBlock, *ast.RawHTML:
+				t.Errorf("%s: raw HTML (%s)", name, n.Kind())
+			case *ast.Image:
+				t.Errorf("%s: image %q", name, n.Destination)
+			case *ast.AutoLink:
+				t.Errorf("%s: autolink %q, write [text](https://…)", name, n.URL(s.r.source))
+			case *ast.Link:
+				dest := string(n.Destination)
+				switch {
+				case strings.HasPrefix(dest, "https://"):
+				case internalLink.MatchString(dest):
+					m := internalLink.FindStringSubmatch(dest)
+					if !exists(m[1], m[2]) {
+						t.Errorf("%s: link %q has no target in every language", name, dest)
+					}
+				case sectionLink.MatchString(dest):
+					if !exists(s.id, dest[1:]) {
+						t.Errorf("%s: link %q has no target", name, dest)
+					}
+				default:
+					t.Errorf("%s: link target %q not allowed (only https://, /hilfe/<id>[#section], #section)", name, dest)
+				}
+			}
+			return ast.WalkContinue, nil
+		})
+		// The title was taken out of the document; one more is an error.
+		if s.r.title == "" || titles != 0 {
+			t.Errorf("%s: want exactly one title, got %q and %d more", name, s.r.title, titles)
+		}
+	}
+}
+
+// Links to help pages in the UI: /hilfe/<id>[#section] and
+// helpHref('<id>'[, '<section>']).
+var (
+	// Not inside another URL (e.g. https://www.ionos.de/hilfe/domains/…).
+	pathLink = regexp.MustCompile(`(?:^|[^\w./:-])/hilfe/([a-z0-9-]+)(?:#([a-z0-9-]+))?(?:[^\w/#-]|$)`)
+	hrefCall = regexp.MustCompile(`helpHref\(\s*['"]([a-z0-9-]+)['"]\s*(?:,\s*['"]([a-z0-9-]+)['"]\s*)?\)`)
+)
+
+// uiLinks finds every link to a help page in the UI sources below src
+// (*.ts, *.tsx without tests) and in locales/*.json. It returns
+// "file: target" per link.
+func uiLinks(src fs.FS) (map[string][2]string, error) {
+	out := map[string][2]string{}
+	err := fs.WalkDir(src, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		ext := path.Ext(p)
+		isCode := (ext == ".ts" || ext == ".tsx") && !strings.Contains(path.Base(p), ".test.")
+		isLocale := path.Dir(p) == "locales" && ext == ".json"
+		if !isCode && !isLocale {
+			return nil
+		}
+		b, err := fs.ReadFile(src, p)
+		if err != nil {
+			return err
+		}
+		for _, re := range []*regexp.Regexp{pathLink, hrefCall} {
+			for _, m := range re.FindAllStringSubmatch(string(b), -1) {
+				target := m[1]
+				if m[2] != "" {
+					target += "#" + m[2]
+				}
+				out[p+": "+target] = [2]string{m[1], m[2]}
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+// brokenLinks lists the links whose page or section is missing in a language.
+func brokenLinks(links map[string][2]string) []string {
+	var bad []string
+	for where, l := range links {
+		for _, lang := range Languages {
+			p, ok := Get(lang, l[0])
+			if !ok || (l[1] != "" && !slices.Contains(ids(p.Headings), l[1])) {
+				bad = append(bad, fmt.Sprintf("%s (missing in %s)", where, lang))
+			}
+		}
+	}
+	slices.Sort(bad)
+	return bad
+}
+
+func TestUILinks(t *testing.T) {
+	src := "../../web/app/src"
+	if _, err := os.Stat(src); err != nil {
+		t.Fatalf("UI sources not found: %v", err)
+	}
+	links, err := uiLinks(os.DirFS(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The domain step links five sections; fewer means the patterns rotted.
+	if len(links) < 5 {
+		t.Fatalf("found only %d help links: %v", len(links), links)
+	}
+	for _, b := range brokenLinks(links) {
+		t.Errorf("help link without target: %s", b)
+	}
+}
+
+func TestUILinksCatchBrokenTargets(t *testing.T) {
+	src := fstest.MapFS{
+		"components/x.tsx":      {Data: []byte(`<a href="/hilfe/domain#gibtsnicht">x</a> {helpHref('domain', 'dns')}`)},
+		"components/y.tsx":      {Data: []byte(`helpHref("fehlt")`)},
+		"components/x.test.tsx": {Data: []byte(`'/hilfe/kaputt#x'`)},
+		"locales/de.json":       {Data: []byte(`{"a": "siehe /hilfe/konfiguration#nein"}`)},
+		"lib/help.ts":           {Data: []byte(`export const HELP_PATH = '/hilfe';`)},
+		"lib/domain.ts":         {Data: []byte(`'https://www.ionos.de/hilfe/domains/x', "https://x.example/a/hilfe/domain#nein"`)},
+	}
+	links, err := uiLinks(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := brokenLinks(links)
+	want := []string{
+		"components/x.tsx: domain#gibtsnicht (missing in de)",
+		"components/x.tsx: domain#gibtsnicht (missing in en)",
+		"components/y.tsx: fehlt (missing in de)",
+		"components/y.tsx: fehlt (missing in en)",
+		"locales/de.json: konfiguration#nein (missing in de)",
+		"locales/de.json: konfiguration#nein (missing in en)",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("broken = %q\nwant %q", got, want)
+	}
+	if _, ok := links["components/x.tsx: domain#dns"]; !ok {
+		t.Errorf("helpHref with section not found: %v", links)
+	}
+}
