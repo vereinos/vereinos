@@ -6,6 +6,9 @@
 // `vos-core oidc-client set|list|remove` registers modules for sign-in
 // through the core (see oidc_client.go).
 //
+// `vos-core ingress set|list|remove` makes module surfaces reachable under
+// <id>.<host of public_url> (see ingress.go).
+//
 // `vos-core audit verify` checks the HMAC chain of the audit log (see
 // auditverify.go).
 package main
@@ -31,6 +34,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
 	"codeberg.org/oerm/vereinos/core/internal/club"
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
@@ -59,6 +63,8 @@ func main() {
 			os.Exit(runOIDCClient(context.Background(), os.Args[2:], env))
 		case "audit":
 			os.Exit(runAudit(context.Background(), os.Args[2:], env))
+		case "ingress":
+			os.Exit(runIngress(context.Background(), os.Args[2:], env))
 		case "external-login":
 			os.Exit(runExternalLogin(context.Background(), os.Args[2:], env))
 		}
@@ -107,6 +113,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	if err != nil {
 		return err
 	}
+	defer c.ingress.Close()
 	if err := warnNoAdmin(ctx, c, warnLog); err != nil {
 		return err
 	}
@@ -189,6 +196,8 @@ type core struct {
 	club *club.Service
 	// clients finds the client address of requests (trusted_proxies).
 	clients *clientaddr.Resolver
+	// ingress serves the surfaces of modules under <id>.<host>.
+	ingress *ingress.Proxy
 	// oidc signs accounts in to modules.
 	oidc *oidc.Provider
 }
@@ -266,7 +275,16 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, clients: clientaddr.New(proxies), oidc: oidcProvider}, nil
+	// Entries set later count from the next start.
+	ingressModules, err := ingress.Load(context.Background(), st, setupLog)
+	if err != nil {
+		return nil, err
+	}
+	ingressProxy, err := ingress.New(ingressModules, ingress.Options{PublicURL: cfg.PublicURL})
+	if err != nil {
+		return nil, err
+	}
+	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy}, nil
 }
 
 // oidcAccounts tells the OIDC provider display name and lock state of an
@@ -388,7 +406,9 @@ func newHandler(c *core) (http.Handler, error) {
 		return nil, err
 	}
 	oidcAPI := c.oidc.Handler()
-	return c.clients.Middleware(server.NewHandler(version.Version,
+	// The ingress wraps the core handler, so the security headers of the
+	// core UI never land on module answers.
+	return c.clients.Middleware(c.ingress.Wrap(server.NewHandler(version.Version,
 		server.WithAPI(members.Prefix, membersAPI),
 		server.WithAPI(roles.Prefix, rolesAPI),
 		server.WithAPI(auth.Prefix, auth.NewHandler(c.auth)),
@@ -396,7 +416,7 @@ func newHandler(c *core) (http.Handler, error) {
 		server.WithAPI(club.Prefix, clubAPI),
 		server.WithAPI(oidc.Prefix, oidcAPI),
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
-	)), nil
+	))), nil
 }
 
 // setupCodeLogger is where the one-time setup code and the missing admin

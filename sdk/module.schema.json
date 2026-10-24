@@ -26,7 +26,11 @@
       "required": ["port", "path"],
       "properties": {
         "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
-        "path": { "type": "string", "pattern": "^/" }
+        "path": {
+          "type": "string",
+          "description": "Where GET / on the module host redirects to: one leading slash (not // or /\\), no control characters.",
+          "pattern": "^/([^/\\\\\\u0000-\\u001F\\u007F][^\\u0000-\\u001F\\u007F]*)?$"
+        }
       }
     },
     "permissions": {

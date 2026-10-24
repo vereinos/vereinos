@@ -17,7 +17,7 @@ Discovery: `GET /.well-known/openid-configuration`, Schlüssel: `GET /oidc/jwks`
 
 ### Sitzungs-Cookie und gleiche Site
 
-Das Sitzungs-Cookie des Kerns ist `SameSite=Strict`. Der Browser schickt es nur mit, wenn die Navigation zu `/oidc/authorize` von derselben Site kommt (gleiche registrierbare Domain, etwa `verein.example` und `imkerei.verein.example`). Module sollen deshalb hinter dem Ingress des Kerns laufen, also unter seiner Domain (#15, #35). Dann meldet sich niemand doppelt an, und `prompt=none` funktioniert.
+Das Sitzungs-Cookie des Kerns ist `SameSite=Strict`. Der Browser schickt es nur mit, wenn die Navigation zu `/oidc/authorize` von derselben Site kommt (gleiche registrierbare Domain, etwa `verein.example` und `imkerei.verein.example`). Module laufen deshalb hinter dem Ingress des Kerns unter einer Subdomain seiner Adresse, etwa `https://imkerei.verein.example` (siehe [Ingress](ingress.md)). Dann meldet sich niemand doppelt an, und `prompt=none` funktioniert.
 
 Läuft ein Modul auf einer fremden Domain, fehlt das Cookie beim Sprung vom Modul zum Kern. Der Kern sieht dann keine Sitzung und schickt zur Anmeldung, jedes Mal von vorn. `prompt=none` liefert dort immer `login_required`. Das ist gewollt: `Strict` schützt die Sitzung des Kerns vor Cross-Site-Anfragen, und der Kern lockert es für Module nicht.
 

@@ -44,6 +44,9 @@ func TestParseRejects(t *testing.T) {
 		{"too much memory", `"memory_mb": 256`, `"memory_mb": 8192`, "memory_mb 8192"},
 		{"zero cpu", `"cpu": 0.5`, `"cpu": 0`, "resources.cpu"},
 		{"bad ingress path", `"path": "/"`, `"path": "ui"`, "ingress.path"},
+		{"protocol-relative ingress path", `"path": "/"`, `"path": "//evil.example"`, "ingress.path"},
+		{"backslash ingress path", `"path": "/"`, `"path": "/\\evil.example"`, "ingress.path"},
+		{"control character in ingress path", `"path": "/"`, `"path": "/a\nb"`, "ingress.path"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -116,6 +119,18 @@ func TestValidID(t *testing.T) {
 	for id, want := range cases {
 		if got := ValidID(id); got != want {
 			t.Errorf("ValidID(%q) = %v, want %v", id, got, want)
+		}
+	}
+}
+
+func TestValidIngressPath(t *testing.T) {
+	for p, want := range map[string]bool{
+		"/": true, "/app/": true, "/a//b": true, `/a\b`: true, "/?x=1": true,
+		"": false, "app": false, "//evil.example": false, `/\evil.example`: false,
+		"/a\x00": false, "/a\tb": false, "/a\x7f": false,
+	} {
+		if got := ValidIngressPath(p); got != want {
+			t.Errorf("ValidIngressPath(%q) = %v, want %v", p, got, want)
 		}
 	}
 }

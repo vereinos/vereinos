@@ -1,0 +1,727 @@
+package ingress
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
+	"codeberg.org/oerm/vereinos/core/internal/server"
+)
+
+const (
+	testPublicURL = "http://localhost:8300"
+	moduleOrigin  = "http://imkerei.localhost:8300"
+	coreCSP       = "default-src 'self'; frame-ancestors 'none'"
+)
+
+var quiet = slog.New(slog.DiscardHandler)
+
+// fakeClock is a settable clock for the circuit breaker.
+type fakeClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *fakeClock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
+func (c *fakeClock) Add(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = c.t.Add(d)
+}
+
+// upstream starts a module server and returns its address.
+func upstream(t *testing.T, h http.HandlerFunc) string {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+// core builds the handler as vos-core does: clientaddr, ingress, core.
+func core(t *testing.T, mods []Module, opts Options) http.Handler {
+	t.Helper()
+	if opts.PublicURL == "" {
+		opts.PublicURL = testPublicURL
+	}
+	if opts.Logger == nil {
+		opts.Logger = quiet
+	}
+	p, err := New(mods, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.Close)
+	return clientaddr.New(nil).Middleware(p.Wrap(server.NewHandler("test")))
+}
+
+func imkerei(up string) []Module { return []Module{{ID: "imkerei", Upstream: up, Path: "/"}} }
+
+// at is a request to the module host imkerei.localhost:8300.
+func at(method, target string) *http.Request {
+	return httptest.NewRequest(method, moduleOrigin+target, nil)
+}
+
+func do(h http.Handler, req *http.Request) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+// Paths go on unchanged (cleaned), Host stays the module host, forged
+// forwarding headers are gone.
+func TestRequestRewrite(t *testing.T) {
+	var got struct {
+		uri    string
+		header http.Header
+		host   string
+	}
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		got.uri, got.header, got.host = r.URL.RequestURI(), r.Header.Clone(), r.Host
+	})
+	h := core(t, imkerei(up), Options{})
+	for _, tc := range []struct{ host, path, want string }{
+		{"imkerei.localhost:8300", "/x?y=1", "/x?y=1"},
+		{"imkerei.localhost:8300", "/", "/"},
+		{"imkerei.localhost:8300", "/a/b/", "/a/b/"},
+		{"imkerei.localhost:8300", "/a/./c/../b", "/a/b"},
+		{"imkerei.localhost:8300", "/a%20b", "/a%20b"},
+		{"IMKEREI.localhost:8300", "/m/imkerei/x", "/m/imkerei/x"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "http://"+tc.host+tc.path, nil)
+			for k, v := range map[string]string{
+				"X-Forwarded-For": "203.0.113.66", "X-Forwarded-Host": "evil.example", "X-Forwarded-Proto": "https",
+				"X-Forwarded-Prefix": "/evil", "X-Forwarded-Port": "1", "Forwarded": "for=203.0.113.66", "X-Real-IP": "203.0.113.66",
+			} {
+				req.Header.Set(k, v)
+			}
+			if rec := do(h, req); rec.Code != http.StatusOK {
+				t.Fatalf("status %d", rec.Code)
+			}
+			if got.uri != tc.want {
+				t.Fatalf("upstream got %q, want %q", got.uri, tc.want)
+			}
+			if got.host != "imkerei.localhost:8300" {
+				t.Errorf("Host = %q, want the module host", got.host)
+			}
+			want := map[string]string{
+				"X-Forwarded-For": "192.0.2.1", "X-Forwarded-Host": "imkerei.localhost:8300", "X-Forwarded-Proto": "http",
+				"X-Forwarded-Prefix": "", "X-Forwarded-Port": "", "Forwarded": "", "X-Real-Ip": "",
+			}
+			for k, v := range want {
+				if vs := got.header.Values(k); strings.Join(vs, ",") != v {
+					t.Errorf("%s = %q, want %q", k, vs, v)
+				}
+			}
+			for _, k := range []string{"X-Vos-Account", "X-Remote-User", "X-Forwarded-User", "X-Forwarded-Email"} {
+				if got.header.Get(k) != "" {
+					t.Errorf("identity header %s reached the module", k)
+				}
+			}
+		})
+	}
+}
+
+func TestCookiesToModule(t *testing.T) {
+	var cookie []string
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) { cookie = r.Header.Values("Cookie") })
+	h := core(t, imkerei(up), Options{})
+	for _, tc := range []struct {
+		in   string
+		want []string
+	}{
+		// AK 2: only the namespace of the core goes; other __Host- and
+		// __Secure- cookies are the module's own.
+		{"vos_session=1; __Host-vos_session=2; __Secure-vos_x=3; vos_external=4; __Host-m=5; __Secure-x=6; a=b", []string{"__Host-m=5; __Secure-x=6; a=b"}},
+		{"vos_session=1; __Host-vos_session=2", nil},
+		{"VOS_x=1; __host-VOS_y=2; __SECURE-vos_z=3; c=d; e=f", []string{"c=d; e=f"}},
+		{"__host-y=2; vosx=1; x_vos_=3", []string{"__host-y=2; vosx=1; x_vos_=3"}},
+	} {
+		req := at("GET", "/")
+		req.Header.Set("Cookie", tc.in)
+		do(h, req)
+		if strings.Join(cookie, "|") != strings.Join(tc.want, "|") {
+			t.Errorf("Cookie %q reached the module as %q, want %q", tc.in, cookie, tc.want)
+		}
+	}
+}
+
+func TestSetCookieFromModule(t *testing.T) {
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		for _, c := range []string{
+			"vos_session=x; Path=/", "VOS_x=1", "__Host-vos_session=1; Path=/; Secure", "__secure-VOS_x=1; Secure",
+			"a=1; Domain=localhost; Path=/p", "__Host-m=1; Path=/; Secure",
+			"b=2; HttpOnly; path=/x; SameSite=Lax; domain=.localhost", "novalue",
+		} {
+			w.Header().Add("Set-Cookie", c)
+		}
+	})
+	rec := do(core(t, imkerei(up), Options{}), at("GET", "/"))
+	want := []string{"a=1; Path=/p", "__Host-m=1; Path=/; Secure", "b=2; HttpOnly; path=/x; SameSite=Lax"}
+	if got := rec.Header().Values("Set-Cookie"); strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("Set-Cookie = %q, want %q", got, want)
+	}
+}
+
+func TestVosPathsBlocked(t *testing.T) {
+	var calls atomic.Int32
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) { calls.Add(1) })
+	h := core(t, imkerei(up), Options{})
+	for _, tc := range []struct {
+		path string
+		want int
+	}{
+		// AK 4
+		{"/vos/export?subject=1", 404}, {"/VOS/health", 404}, {"//vos/records", 404}, {"/x/../vos/erase", 404},
+		{"/vos", 404}, {"/Vos/", 404},
+		// separators: encoded slash, backslash, dot segments
+		{"/%2Fvos/records", 404}, {"/vos%2Fexport", 404}, {"/vos%2fexport", 404}, {`/\vos\export`, 404},
+		{"/vos%5Cexport", 404}, {"/./vos/export", 404}, {"/a/./../vos", 404}, {"///vos//export", 404},
+		// path parameters, as servlet stacks cut them per segment
+		{"/vos;x/export?subject=1", 404}, {"/vos;/export", 404}, {"/VOS;/erase", 404}, {"/vos;jsessionid=1", 404},
+		{"/.;/vos/export", 404}, {"/x/..;/vos/export", 404}, {"/vos%3Bx/export", 404},
+		// trailing dots and white space, also encoded
+		{"/vos./export", 404}, {"/vos%2e/export", 404}, {"/vos%2E%2E%2E/export", 404}, {"/vos%20/export", 404},
+		{"/vos.%20.%20/export", 404}, {"/%20vos/export", 404}, {"/vos%C2%A0/export", 404},
+		// percent-encoded letters and double encoding
+		{"/%76os/export", 404}, {"/%56%4F%53/export", 404}, {"/vos%252Fexport", 404}, {"/vos%252e/export", 404},
+		{"/%2576os/export", 404}, {"/vos%25252e/export", 404}, {"/vos%253Bx/export", 404}, {"/vos%2e/x%25zz", 404},
+		// control characters, encoded once or more: 400
+		{"/vos%00/export", 400}, {"/x%00", 400}, {"/vos%09/export", 400}, {"/vos%0A/export", 400}, {"/a%1fb", 400},
+		{"/a%7Fb", 400}, {"/vos%2500/export", 400}, {"/a%25250Ab", 400},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			rec := do(h, at("POST", tc.path))
+			if rec.Code != tc.want || rec.Header().Get("Content-Security-Policy") != pageCSP {
+				t.Errorf("status %d, want the %d page", rec.Code, tc.want)
+			}
+		})
+	}
+	if n := calls.Load(); n != 0 {
+		t.Fatalf("upstream called %d times", n)
+	}
+	// Paths that only look similar still reach the module.
+	for _, p := range []string{"/vosx", "/x/vos/y", "/vos-export", "/vo%73x", "/x;/vos", "/.vos/export", "/v%20os"} {
+		if rec := do(h, at("GET", p)); rec.Code != http.StatusOK {
+			t.Errorf("%s: status %d", p, rec.Code)
+		}
+	}
+}
+
+func TestInspectPath(t *testing.T) {
+	for _, tc := range []struct {
+		decoded  string
+		bad, vos bool
+	}{
+		{"/vos", false, true},
+		{"/vos;a=b/export", false, true},
+		{"/vos　/export", false, true},
+		{"/vos%2e", false, true},
+		{"/vos%", false, false},
+		{"/vos%zz", false, false},
+		{"/vos%2", false, false},
+		{"/\x00", true, false},
+		{"/%2500", true, false},
+		{"/%25252500", false, false}, // decoded only three more times
+		{"/..", false, false},
+		{"", false, false},
+		{"*", false, false},
+	} {
+		if bad, vos := inspectPath(tc.decoded); bad != tc.bad || vos != tc.vos {
+			t.Errorf("inspectPath(%q) = %v, %v; want %v, %v", tc.decoded, bad, vos, tc.bad, tc.vos)
+		}
+	}
+}
+
+func TestResponseHeaders(t *testing.T) {
+	const moduleCSP = "default-src 'self' https://cdn.example"
+	var own atomic.Bool
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		if own.Load() {
+			h.Set("Content-Security-Policy", moduleCSP)
+			h.Set("Referrer-Policy", "same-origin")
+		}
+		h.Set("Service-Worker-Allowed", "/")
+		h.Set("Clear-Site-Data", `"cookies"`)
+		h.Set("Strict-Transport-Security", "max-age=1")
+		h.Set("X-Frame-Options", "ALLOWALL")
+		h.Set("X-Content-Type-Options", "")
+		h.Set("Location", "http://localhost:8300/oidc/authorize?x=1")
+		w.WriteHeader(http.StatusFound)
+	})
+	h := core(t, imkerei(up), Options{})
+	for _, tc := range []struct {
+		own       bool
+		csp, refr string
+	}{
+		{true, moduleCSP, "same-origin"},
+		{false, coreCSP, "no-referrer"},
+	} {
+		own.Store(tc.own)
+		rec := do(h, at("GET", "/login"))
+		hdr := rec.Header()
+		if csp := hdr.Values("Content-Security-Policy"); len(csp) != 1 || csp[0] != tc.csp {
+			t.Errorf("own CSP %v: CSP = %q, want %q", tc.own, csp, tc.csp)
+		}
+		for k, want := range map[string]string{
+			"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Location": "http://localhost:8300/oidc/authorize?x=1",
+			"Referrer-Policy": tc.refr, "Service-Worker-Allowed": "/", "Clear-Site-Data": "", "Strict-Transport-Security": "",
+		} {
+			if got := strings.Join(hdr.Values(k), ","); got != want {
+				t.Errorf("own CSP %v: %s = %q, want %q", tc.own, k, got, want)
+			}
+		}
+		if rec.Code != http.StatusFound {
+			t.Fatalf("status %d", rec.Code)
+		}
+	}
+}
+
+func TestTimeoutAndUnreachable(t *testing.T) {
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	slow := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		case <-time.After(20 * time.Second):
+		}
+	})
+	h := core(t, imkerei(slow), Options{ResponseHeaderTimeout: 200 * time.Millisecond})
+	start := time.Now()
+	rec := do(h, at("GET", "/"))
+	if took := time.Since(start); rec.Code != http.StatusGatewayTimeout || took < 150*time.Millisecond || took > 5*time.Second {
+		t.Fatalf("slow module: %d after %v, want 504 after about 200ms", rec.Code, took)
+	}
+	if csp := rec.Header().Get("Content-Security-Policy"); csp != pageCSP || strings.Contains(rec.Body.String(), "<script") ||
+		!strings.Contains(rec.Body.String(), "antwortet nicht") || !strings.Contains(rec.Body.String(), "does not respond") {
+		t.Fatalf("page: CSP %q, body %s", csp, rec.Body)
+	}
+
+	// The total limit applies as well.
+	h = core(t, imkerei(slow), Options{ResponseHeaderTimeout: 5 * time.Second, TotalTimeout: 200 * time.Millisecond})
+	if rec := do(h, at("GET", "/")); rec.Code != http.StatusGatewayTimeout {
+		t.Fatalf("total timeout: %d", rec.Code)
+	}
+
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := "http://" + l.Addr().String()
+	l.Close()
+	rec = do(core(t, imkerei(closed), Options{}), at("GET", "/"))
+	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "nicht erreichbar") {
+		t.Fatalf("closed port: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// The limits of the spec are the defaults.
+func TestDefaultLimits(t *testing.T) {
+	p, err := New(imkerei("http://imkerei:3000"), Options{PublicURL: testPublicURL, Logger: quiet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := p.modules["imkerei"]
+	if m.tr.ResponseHeaderTimeout != 15*time.Second || m.tr.IdleConnTimeout != 90*time.Second ||
+		m.tr.MaxIdleConnsPerHost != 8 || m.tr.Proxy != nil || p.total != 30*time.Second {
+		t.Fatalf("transport %+v, total %v", m.tr, p.total)
+	}
+	if DialTimeout != 2*time.Second || MaxBody != 10<<20 {
+		t.Fatal("limits changed")
+	}
+}
+
+func TestCircuitBreaker(t *testing.T) {
+	clock := &fakeClock{t: time.Date(2026, 10, 24, 9, 0, 0, 0, time.UTC)}
+	var calls atomic.Int32
+	var healthy atomic.Bool
+	probing := make(chan struct{})
+	release := make(chan struct{})
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		n := calls.Add(1)
+		if !healthy.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		if n == 6 {
+			close(probing)
+			<-release
+		}
+	})
+	var logs bytes.Buffer
+	var logMu sync.Mutex
+	logger := slog.New(slog.NewTextHandler(&lockedWriter{w: &logs, mu: &logMu}, nil))
+	h := core(t, imkerei(up), Options{Now: clock.Now, Logger: logger})
+	get := func() *httptest.ResponseRecorder { return do(h, at("GET", "/x?secret=1")) }
+	for i := range 5 {
+		if rec := get(); rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "" {
+			t.Fatalf("request %d: %d, Retry-After %q", i+1, rec.Code, rec.Header().Get("Retry-After"))
+		}
+	}
+	start := time.Now()
+	rec := get()
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") != "30" || calls.Load() != 5 || time.Since(start) > time.Second {
+		t.Fatalf("6th request: %d, Retry-After %q, %d upstream calls", rec.Code, rec.Header().Get("Retry-After"), calls.Load())
+	}
+	clock.Add(29 * time.Second)
+	if get(); calls.Load() != 5 {
+		t.Fatal("request went through before 30 s")
+	}
+
+	clock.Add(time.Second)
+	healthy.Store(true)
+	probe := make(chan int)
+	go func() { probe <- get().Code }()
+	<-probing
+	if rec := get(); rec.Code != http.StatusServiceUnavailable || calls.Load() != 6 {
+		t.Fatalf("second request during the probe: %d, %d calls", rec.Code, calls.Load())
+	}
+	close(release)
+	if code := <-probe; code != http.StatusOK {
+		t.Fatalf("probe: %d", code)
+	}
+	if rec := get(); rec.Code != http.StatusOK || calls.Load() != 7 {
+		t.Fatalf("after the probe: %d, %d calls", rec.Code, calls.Load())
+	}
+	logMu.Lock()
+	defer logMu.Unlock()
+	out := logs.String()
+	for _, want := range []string{"state=open", "state=half-open", "state=closed", "module=imkerei"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "secret") || strings.Contains(out, "/x") || strings.Contains(out, "192.0.2.1") {
+		t.Errorf("log holds request data:\n%s", out)
+	}
+}
+
+type lockedWriter struct {
+	w  io.Writer
+	mu *sync.Mutex
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
+}
+
+func TestBreakerProbeFailureReopens(t *testing.T) {
+	clock := &fakeClock{t: time.Date(2026, 10, 24, 9, 0, 0, 0, time.UTC)}
+	b := &breaker{module: "imkerei", now: clock.Now, log: quiet}
+	for range 5 {
+		if !b.allow() {
+			t.Fatal("refused while closed")
+		}
+		b.done(outcomeFailure)
+	}
+	if b.allow() {
+		t.Fatal("allowed while open")
+	}
+	clock.Add(30 * time.Second)
+	if !b.allow() || b.allow() {
+		t.Fatal("want exactly one probe")
+	}
+	b.done(outcomeFailure)
+	if b.allow() {
+		t.Fatal("allowed after a failed probe")
+	}
+	clock.Add(30 * time.Second)
+	if !b.allow() {
+		t.Fatal("no probe after another 30 s")
+	}
+	b.done(outcomeNeutral)
+	if !b.allow() {
+		t.Fatal("a neutral probe must free the slot")
+	}
+	b.done(outcomeOK)
+	// Successes reset the count of failures in a row.
+	for range 4 {
+		b.allow()
+		b.done(outcomeFailure)
+	}
+	b.allow()
+	b.done(outcomeOK)
+	for range 4 {
+		b.allow()
+		b.done(outcomeFailure)
+	}
+	if !b.allow() {
+		t.Fatal("opened without 5 failures in a row")
+	}
+	b.done(outcomeOK)
+}
+
+// A hanging module A slows neither module B nor the core.
+func TestHangingModuleIsolated(t *testing.T) {
+	release := make(chan struct{})
+	arrived := make(chan struct{}, 1)
+	a := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case arrived <- struct{}{}:
+		default:
+		}
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	})
+	b := upstream(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "b") })
+	h := core(t, []Module{{ID: "aaa", Upstream: a, Path: "/"}, {ID: "bbb", Upstream: b, Path: "/"}}, Options{})
+	var wg sync.WaitGroup
+	defer func() { close(release); wg.Wait() }()
+	for range 3 {
+		wg.Go(func() { do(h, httptest.NewRequest("GET", "http://aaa.localhost:8300/", nil)) })
+	}
+	<-arrived
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	results := make(chan string, 2)
+	go func() {
+		results <- do(h, httptest.NewRequest("GET", "http://bbb.localhost:8300/", nil)).Body.String()
+	}()
+	go func() {
+		results <- do(h, httptest.NewRequest("GET", "http://localhost:8300/vos/health", nil)).Body.String()
+	}()
+	for range 2 {
+		select {
+		case got := <-results:
+			if got != "b" && !strings.Contains(got, `"ok"`) {
+				t.Fatalf("answer %q", got)
+			}
+		case <-ctx.Done():
+			t.Fatal("module B or the core waited for module A")
+		}
+	}
+}
+
+func TestBodyLimitAndUpgrade(t *testing.T) {
+	var calls atomic.Int32
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		_, _ = io.Copy(io.Discard, r.Body)
+	})
+	h := core(t, imkerei(up), Options{})
+
+	req := at("POST", "/upload")
+	req.ContentLength = MaxBody + 1
+	if rec := do(h, req); rec.Code != http.StatusRequestEntityTooLarge || calls.Load() != 0 {
+		t.Fatalf("declared length: %d, %d calls", rec.Code, calls.Load())
+	}
+
+	// Without a declared length the proxy stops after 10 MiB.
+	req = httptest.NewRequest("POST", moduleOrigin+"/upload", io.MultiReader(bytes.NewReader(make([]byte, MaxBody)), strings.NewReader("x")))
+	req.ContentLength = -1
+	if rec := do(h, req); rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("streamed body: %d", rec.Code)
+	}
+	req = httptest.NewRequest("POST", moduleOrigin+"/upload", bytes.NewReader(make([]byte, MaxBody)))
+	if rec := do(h, req); rec.Code != http.StatusOK {
+		t.Fatalf("exactly 10 MiB: %d", rec.Code)
+	}
+
+	calls.Store(0)
+	for _, hdr := range []map[string]string{
+		{"Connection": "Upgrade", "Upgrade": "websocket"},
+		{"Connection": "keep-alive, upgrade"},
+	} {
+		req := at("GET", "/ws")
+		for k, v := range hdr {
+			req.Header.Set(k, v)
+		}
+		if rec := do(h, req); rec.Code != http.StatusNotImplemented {
+			t.Fatalf("%v: %d", hdr, rec.Code)
+		}
+	}
+	if calls.Load() != 0 {
+		t.Fatal("upgrade reached the module")
+	}
+}
+
+func TestRouting(t *testing.T) {
+	var calls atomic.Int32
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		io.WriteString(w, "module")
+	})
+	mods := []Module{{ID: "imkerei", Upstream: up, Path: "/app/"}}
+	const (
+		toModule = "module"
+		toCore   = "core"
+		notFound = "404"
+	)
+	for _, tc := range []struct {
+		pub, method, url string
+		xfh              string
+		want             string
+		location         string
+	}{
+		{testPublicURL, "GET", "http://imkerei.localhost:8300/app/", "", toModule, ""},
+		{testPublicURL, "GET", "http://IMKEREI.LocalHost:8300/app/", "", toModule, ""},
+		{testPublicURL, "GET", "http://imkerei.localhost.:8300/app/", "", toModule, ""},
+		{testPublicURL, "POST", "http://imkerei.localhost:8300/", "", toModule, ""},
+		{testPublicURL, "GET", "http://imkerei.localhost:8300/", "", "302", "/app/"},
+		{testPublicURL, "GET", "http://imkerei.localhost:8300/?a=1", "", "302", "/app/"},
+		{testPublicURL, "GET", "http://foo.localhost:8300/", "", notFound, ""},
+		{testPublicURL, "GET", "http://a.imkerei.localhost:8300/", "", notFound, ""},
+		{testPublicURL, "GET", "http://foo.localhost:8300/vos/health", "", notFound, ""},
+		{testPublicURL, "GET", "http://imkerei.localhost:9999/app/", "", toCore, ""},
+		{testPublicURL, "GET", "http://imkerei.localhost/app/", "", toCore, ""},
+		{testPublicURL, "GET", "http://localhost:8300/", "", toCore, ""},
+		{testPublicURL, "GET", "http://localhost:8300/m/imkerei/", "", toCore, ""},
+		{testPublicURL, "GET", "http://localhost:8300/app/", "imkerei.localhost:8300", toCore, ""},
+		{testPublicURL, "GET", "http://imkereilocalhost:8300/app/", "", toCore, ""},
+		{testPublicURL, "GET", "http://other.example:8300/app/", "", toCore, ""},
+		{"https://verein.example", "GET", "https://imkerei.verein.example/app/", "", toModule, ""},
+		{"https://verein.example", "GET", "https://imkerei.verein.example:443/app/", "", toModule, ""},
+		{"https://verein.example", "GET", "https://imkerei.verein.example:8443/app/", "", toCore, ""},
+		{"https://verein.example:8443", "GET", "https://imkerei.verein.example:8443/app/", "", toModule, ""},
+		{"https://verein.example:8443", "GET", "https://imkerei.verein.example/app/", "", toCore, ""},
+		{"https://10.0.0.2", "GET", "https://imkerei.10.0.0.2/app/", "", toCore, ""},
+	} {
+		h := core(t, mods, Options{PublicURL: tc.pub})
+		req := httptest.NewRequest(tc.method, tc.url, nil)
+		if tc.xfh != "" {
+			req.Header.Set("X-Forwarded-Host", tc.xfh)
+		}
+		before := calls.Load()
+		rec := do(h, req)
+		reached := calls.Load() > before
+		csp := rec.Header().Get("Content-Security-Policy")
+		var got string
+		switch {
+		case reached && rec.Body.String() == "module":
+			got = toModule
+		case rec.Code == http.StatusFound:
+			got = "302"
+		case rec.Code == http.StatusNotFound && csp == pageCSP && strings.Contains(rec.Body.String(), "Seite nicht gefunden"):
+			got = notFound
+		case !reached && csp == coreCSP && rec.Header().Get("Referrer-Policy") == "no-referrer":
+			got = toCore
+		default:
+			got = "?"
+		}
+		if got != tc.want || rec.Header().Get("Location") != tc.location {
+			t.Errorf("%s %s (public %s): %s, %d, Location %q; want %s %q", tc.method, tc.url, tc.pub, got, rec.Code, rec.Header().Get("Location"), tc.want, tc.location)
+		}
+		if got == notFound && (strings.Contains(rec.Body.String(), "foo") || strings.Contains(rec.Body.String(), `id="root"`)) {
+			t.Errorf("%s: 404 page %s", tc.url, rec.Body)
+		}
+	}
+}
+
+func TestUnixSocketUpstream(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix sockets are for Linux and macOS servers")
+	}
+	dir, err := os.MkdirTemp("", "ingress")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "imkerei.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, r.URL.RequestURI()+" "+r.Host+" "+r.Header.Get("X-Forwarded-For"))
+	}), ReadHeaderTimeout: time.Second}
+	go srv.Serve(l)
+	t.Cleanup(func() { srv.Close() })
+	rec := do(core(t, imkerei("unix:"+sock), Options{}), at("GET", "/x?y=1"))
+	if rec.Code != http.StatusOK || rec.Body.String() != "/x?y=1 imkerei.localhost:8300 192.0.2.1" || rec.Header().Get("X-Frame-Options") != "DENY" {
+		t.Fatalf("%d %q", rec.Code, rec.Body)
+	}
+}
+
+func TestNewRejects(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mods []Module
+		pub  string
+	}{
+		"bad public URL":         {imkerei("http://imkerei:3000"), "verein.example"},
+		"bad upstream":           {imkerei("https://imkerei:3000"), testPublicURL},
+		"bad path":               {[]Module{{ID: "imkerei", Upstream: "http://imkerei:3000", Path: "app"}}, testPublicURL},
+		"protocol-relative path": {[]Module{{ID: "imkerei", Upstream: "http://imkerei:3000", Path: "//evil.example"}}, testPublicURL},
+		"backslash path":         {[]Module{{ID: "imkerei", Upstream: "http://imkerei:3000", Path: `/\evil.example`}}, testPublicURL},
+		"control in path":        {[]Module{{ID: "imkerei", Upstream: "http://imkerei:3000", Path: "/a\r\nb"}}, testPublicURL},
+		"no DNS label":           {[]Module{{ID: "ab-", Upstream: "http://imkerei:3000", Path: "/"}}, testPublicURL},
+	} {
+		if _, err := New(tc.mods, Options{PublicURL: tc.pub, Logger: quiet}); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// The error pages lead back to the start page of the core, not to / of
+// the (broken or unknown) module host, and the 404 of an unknown host
+// tells administrators where to look.
+func TestErrorPages(t *testing.T) {
+	dead := func() string {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr := l.Addr().String()
+		l.Close()
+		return "http://" + addr
+	}()
+	for _, tc := range []struct {
+		pub, url string
+		status   int
+		home     string
+		admin    bool
+	}{
+		{testPublicURL, "http://foo.localhost:8300/", 404, "http://localhost:8300/", true},
+		{testPublicURL, "http://imkerei.localhost:8300/vos/export", 404, "http://localhost:8300/", false},
+		{testPublicURL, "http://imkerei.localhost:8300/x", 502, "http://localhost:8300/", false},
+		{testPublicURL, "http://imkerei.localhost:8300/a%00", 400, "http://localhost:8300/", false},
+		{"https://verein.example", "https://foo.verein.example/", 404, "https://verein.example/", true},
+		{"https://verein.example:8443/", "https://imkerei.verein.example:8443/x", 502, "https://verein.example:8443/", false},
+	} {
+		h := core(t, imkerei(dead), Options{PublicURL: tc.pub})
+		rec := do(h, httptest.NewRequest("GET", tc.url, nil))
+		body := rec.Body.String()
+		if rec.Code != tc.status {
+			t.Errorf("%s: status %d, want %d", tc.url, rec.Code, tc.status)
+		}
+		if !strings.Contains(body, `href="`+tc.home+`"`) || strings.Contains(body, `href="/"`) {
+			t.Errorf("%s: no link to %s:\n%s", tc.url, tc.home, body)
+		}
+		if got := strings.Contains(body, "vos-core ingress list"); got != tc.admin {
+			t.Errorf("%s: admin hint shown = %v, want %v", tc.url, got, tc.admin)
+		}
+		if !strings.Contains(body, `<meta name="color-scheme" content="light dark">`) || strings.Contains(body, "<script") {
+			t.Errorf("%s: page head:\n%s", tc.url, body)
+		}
+		// The style is allowed by its hash, nothing else.
+		sum := sha256.Sum256([]byte(pageStyle))
+		csp := rec.Header().Get("Content-Security-Policy")
+		if !strings.HasPrefix(csp, "default-src 'none';") || !strings.Contains(csp, "style-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'") ||
+			!strings.Contains(body, "<style>"+pageStyle+"</style>") {
+			t.Errorf("%s: CSP %q does not match the style", tc.url, csp)
+		}
+	}
+	if strings.Contains(pageTooLarge.De, "MiB") || !strings.Contains(pageTooLarge.De, "10 Megabyte") {
+		t.Errorf("413 text: %q", pageTooLarge.De)
+	}
+}

@@ -24,6 +24,7 @@ Der Standard für `addr` lauscht nur lokal. Wer den Kern im Netz erreichbar mach
 - **Passkeys (WebAuthn):** Ursprung (`https://verein.example`) und Relying-Party-ID (der Hostname `verein.example`). Ein Passkey gilt nur für diesen Hostnamen. Wer die Adresse später ändert, braucht neue Passkeys.
 - **Sitzungs-Cookie:** bei `https://` heißt es `__Host-vos_session`, bei `http://localhost` `vos_session`. Es ist immer `Secure`, `HttpOnly` und `SameSite=Strict`.
 - **CSRF-Schutz:** Schreibende Anfragen (POST, PUT, PATCH, DELETE) aus dem Browser müssen genau diesen Ursprung im `Origin`-Header tragen.
+- **Modul-Oberflächen:** Jedes Modul mit Oberfläche läuft unter `<id>.<hostname>` mit gleichem Schema und Port, etwa `https://imkerei.verein.example` oder lokal `http://imkerei.localhost:8300`. Dafür braucht es DNS-Einträge für die Subdomains, am einfachsten einen Wildcard-Eintrag `*.verein.example` (siehe [Ingress](ingress.md)).
 
 Zulässig sind nur:
 
@@ -60,6 +61,8 @@ Abhilfe: in `trusted_proxies` die Adressen der Proxys nennen, die direkt mit dem
 ```
 
 Oder per Umgebung: `VOS_TRUSTED_PROXIES=127.0.0.1,::1` (Leerzeichen um die Einträge und leere Einträge, etwa ein Komma am Ende, sind erlaubt).
+
+**Modul-Hosts:** Der Proxy muss neben `verein.example` auch die Subdomains der Module (`*.verein.example`) an den Kern weiterreichen und den `Host`-Header dabei unverändert lassen. Der Kern ordnet Anfragen nur nach `Host` den Modulen zu, `X-Forwarded-Host` wertet er nicht aus (siehe [Ingress](ingress.md#einrichten-in-6-schritten), Schritt 4).
 
 **Proxy in Docker:** So eng wie möglich eintragen, am besten nur die Adresse des Proxy-Containers selbst. Dafür dem Proxy eine feste IP geben (`ipv4_address` in Docker Compose), z. B. `172.30.0.2`, oder Proxy und Kern in ein eigenes Netz legen, in dem nur diese beiden laufen, und dieses Netz eintragen. **Kein Netz eintragen, in dem auch Module oder andere Dienste laufen**, also z. B. nicht das ganze gemeinsame Docker-Netz `172.18.0.0/16`: Jeder Container darin könnte dem Kern sonst mit einem selbst gesetzten `X-Forwarded-For` eine beliebige Absenderadresse vorgeben und so das Limit umgehen.
 
