@@ -147,7 +147,7 @@ func TestSyncKeepsCertsInMemory(t *testing.T) {
 // Every reason code a host can show has a hint.
 func TestHintsCoverReasons(t *testing.T) {
 	for _, r := range []string{ReasonDNSMissing, ReasonDNSOtherHost, ReasonPort80Unreachable, ReasonTimeout,
-		ReasonStagingFailed, ReasonACMEFailed, ReasonStoreFailed, ReasonBudget} {
+		ReasonStagingFailed, ReasonACMEFailed, ReasonStoreFailed, ReasonBudget, ReasonNotPublic} {
 		if strings.TrimSpace(Hints[r]) == "" {
 			t.Errorf("no hint for %s", r)
 		}

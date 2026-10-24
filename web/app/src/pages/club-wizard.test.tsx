@@ -87,7 +87,7 @@ describe('club wizard', () => {
     await flush();
 
     expect(heading(app.container)?.textContent).toBe('Sprache wählen');
-    expect(progress(app.container)).toBe('Schritt 1 von 3');
+    expect(progress(app.container)).toBe('Schritt 1 von 4');
     expect(document.activeElement).toBe(heading(app.container));
     expect(calls(fetchMock)).toContain(`GET ${WIZARD}`);
     // Straight there, the home page never showed.
@@ -104,7 +104,7 @@ describe('club wizard', () => {
     await click(en);
     await flush();
     expect(heading(app.container)?.textContent).toBe('Choose a language');
-    expect(progress(app.container)).toBe('Step 1 of 3');
+    expect(progress(app.container)).toBe('Step 1 of 4');
     expect(button(app.container, 'Next')).toBeTruthy();
     expect(document.documentElement.lang).toBe('en');
     expect(JSON.parse(window.localStorage.getItem('vereinos.settings')!)).toMatchObject({ language: 'en' });
@@ -125,7 +125,7 @@ describe('club wizard', () => {
     await click(next);
     await flush();
     expect(heading(app.container)?.textContent).toBe('Dein Verein');
-    expect(progress(app.container)).toBe('Schritt 2 von 3');
+    expect(progress(app.container)).toBe('Schritt 2 von 4');
     expect(document.activeElement).toBe(heading(app.container));
     await click(button(app.container, 'Zurück'));
     await flush();
@@ -156,7 +156,7 @@ describe('club wizard', () => {
     await click(resume);
     await flush();
     expect(heading(app.container)?.textContent).toBe('Dein Verein');
-    expect(progress(app.container)).toBe('Schritt 2 von 3');
+    expect(progress(app.container)).toBe('Schritt 2 von 4');
   });
 
   it('"Not now" sends dismissed; no card, but the menu starts the wizard at step 1', async () => {
@@ -181,18 +181,18 @@ describe('club wizard', () => {
     await click(entry);
     await flush();
     expect(heading(again.container)?.textContent).toBe('Sprache wählen');
-    expect(progress(again.container)).toBe('Schritt 1 von 3');
+    expect(progress(again.container)).toBe('Schritt 1 von 4');
   });
 
   it('"Not now" in the wizard sends dismissed with the step and goes home', async () => {
-    const api = clubApi({ wizard: { state: 'open', step: 2 } });
+    const api = clubApi({ wizard: { state: 'open', step: 3 } });
     stubApi({ routes: api.routes });
     const app = await renderApp({ path: CLUB_WIZARD_PATH });
     await flush();
     expect(heading(app.container)?.textContent).toBe('Zugang absichern');
     await click(button(app.container, 'Jetzt nicht'));
     await flush();
-    expect(api.state.puts).toEqual([{ state: 'dismissed', step: 2 }]);
+    expect(api.state.puts).toEqual([{ state: 'dismissed', step: 3 }]);
     expect(heading(app.container)?.textContent).toBe('Willkommen bei VereinOS');
     expect(app.container.querySelector('section[aria-labelledby="home-wizard-title"]')).toBeNull();
   });
@@ -229,7 +229,7 @@ describe('club wizard', () => {
     await flush();
     expect(api.state.clubPuts).toEqual([{ name: 'TSV Musterstadt', color: '#aa3355' }]);
     expect(JSON.parse(window.localStorage.getItem(CLUB_STORAGE_KEY)!)).toEqual({ color: '#aa3355' });
-    expect(heading(app.container)?.textContent).toBe('Zugang absichern');
+    expect(heading(app.container)?.textContent).toBe('Domain');
     expect(primary()).toBe(buildTheme('#aa3355', 'light').primary);
   });
 
@@ -316,8 +316,8 @@ describe('club wizard', () => {
     ['later', 'Zu den Konten', ACCOUNTS_PATH, 'later'],
     ['dismissed', 'Zur Sicherheit', SECURITY_PATH, 'later'],
     ['done', 'Zu den Konten', ACCOUNTS_PATH, 'done'],
-  ] as const)('a link in step 3 (from %s) remembers the step: %s', async (from, link, path, state) => {
-    const api = clubApi({ club: { name: 'TSV', color: null }, wizard: { state: from, step: 2 } });
+  ] as const)('a link in step 4 (from %s) remembers the step: %s', async (from, link, path, state) => {
+    const api = clubApi({ club: { name: 'TSV', color: null }, wizard: { state: from, step: 3 } });
     stubApi({ routes: api.routes });
     const app = await renderApp({ path: CLUB_WIZARD_PATH });
     await flush();
@@ -326,11 +326,11 @@ describe('club wizard', () => {
     expect(a.getAttribute('href')).toBe(path);
     await click(a);
     await flush();
-    expect(api.state.puts).toEqual([{ state, step: 2 }]);
+    expect(api.state.puts).toEqual([{ state, step: 3 }]);
   });
 
-  it('the home card after a link in step 3 continues at step 3', async () => {
-    const api = clubApi({ club: { name: 'TSV', color: null }, wizard: { state: 'open', step: 2 } });
+  it('the home card after a link in step 4 continues at step 4', async () => {
+    const api = clubApi({ club: { name: 'TSV', color: null }, wizard: { state: 'open', step: 3 } });
     stubApi({ routes: api.routes });
     const app = await renderApp({ path: CLUB_WIZARD_PATH });
     await flush();
@@ -343,7 +343,7 @@ describe('club wizard', () => {
     await click(button(card, 'Einrichtung fortsetzen'));
     await flush();
     expect(heading(home.container)?.textContent).toBe('Zugang absichern');
-    expect(progress(home.container)).toBe('Schritt 3 von 3');
+    expect(progress(home.container)).toBe('Schritt 4 von 4');
   });
 
   it('lets long button labels wrap', async () => {
@@ -385,6 +385,9 @@ describe('club wizard', () => {
     expect(app.container.querySelector<HTMLInputElement>('input[name="vos-club-color"][value="#00687a"]')?.checked).toBe(true);
     await click(button(app.container, 'Weiter'));
     await flush();
+    expect(heading(app.container)?.textContent).toBe('Domain');
+    await click(button(app.container, 'Weiter'));
+    await flush();
     const main = app.container.querySelector('main')!;
     const security = main.querySelector(`a[href="${SECURITY_PATH}"]`);
     const accounts = main.querySelector(`a[href="${ACCOUNTS_PATH}"]`);
@@ -396,7 +399,7 @@ describe('club wizard', () => {
     expect(app.container.textContent).toContain('zweite Person ein und gib ihr die Rolle admin');
     await click(button(app.container, 'Fertig'));
     await flush();
-    expect(api.state.puts).toEqual([{ state: 'done', step: 2 }]);
+    expect(api.state.puts).toEqual([{ state: 'done', step: 3 }]);
     expect(heading(app.container)?.textContent).toBe('Willkommen bei TSV');
   });
 

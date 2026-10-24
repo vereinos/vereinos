@@ -537,7 +537,8 @@
       "core_accounts_read": "Konten und offene Einladungen sehen",
       "core_accounts_invite": "Mitglieder einladen und Einladungen widerrufen",
       "core_accounts_manage": "Konten sperren, entsperren und löschen (Löschen ist endgültig)",
-      "core_club_write": "Verein einrichten: Name, Farbe und Einrichtungsassistent"
+      "core_club_write": "Verein einrichten: Name, Farbe und Einrichtungsassistent",
+      "core_system_read": "Domain und Zertifikate ansehen und prüfen"
     },
     "account": {
       "label": "Rollen",
@@ -622,6 +623,10 @@
       "unsavedInvalid": "Name und Farbe sind noch nicht gespeichert. Prüfe die markierten Angaben oder wähle noch einmal „{{action}}“, um ohne Speichern zu gehen.",
       "unsavedError": "Name und Farbe ließen sich nicht speichern. Versuche es erneut oder wähle noch einmal „{{action}}“, um ohne Speichern zu gehen."
     },
+    "domain": {
+      "title": "Domain",
+      "intro": "Damit VereinOS und seine Module unter einer eigenen Adresse erreichbar sind, braucht der Verein eine Domain mit zwei Einträgen bei ihrem Anbieter. Hier siehst du, was dafür noch zu tun ist, und kannst prüfen, ob alles stimmt. Du kannst den Schritt auch überspringen und später unter „Einstellungen → Domain und Zertifikate“ weitermachen."
+    },
     "security": {
       "title": "Zugang absichern",
       "intro": "Zwei Empfehlungen, damit sich der Verein nicht aussperrt. Beides ist freiwillig und geht auch später.",
@@ -635,11 +640,135 @@
     "menu": "Verein einrichten",
     "resume": {
       "title": "Verein fertig einrichten",
-      "text": "Name, Farbe und zwei Sicherheitstipps fehlen noch. Das dauert nur ein paar Minuten.",
+      "text": "Name, Farbe, die Einträge für deine Domain und zwei Sicherheitstipps fehlen noch. Das dauert nur ein paar Minuten.",
+      "textDomain": "Es fehlen nur noch die Einträge für deine Domain und zwei Sicherheitstipps.",
       "textSecurity": "Es fehlen nur noch zwei Sicherheitstipps. Das dauert nur einen Moment.",
       "continue": "Einrichtung fortsetzen",
       "notNow": "Jetzt nicht",
       "dismissed": "Die Erinnerung ist ausgeblendet. Den Assistenten findest du jederzeit im Menü „{{settings}}“ unter „{{entry}}“."
+    }
+  },
+  "domain": {
+    "menu": "Domain und Zertifikate",
+    "page": {
+      "title": "Domain und Zertifikate",
+      "intro": "Welche Einträge deine Domain beim Anbieter braucht, ob sie stimmen und wie es um die Zertifikate steht."
+    },
+    "loading": "Domain wird geladen …",
+    "error": "Das hat nicht geklappt. Bitte versuche es erneut.",
+    "retry": "Erneut versuchen",
+    "forbidden": "Domain und Zertifikate sehen nur Administratoren (Recht „Domain und Zertifikate ansehen und prüfen“). Frag die Administration.",
+    "forbiddenWizard": "Domain und Zertifikate sehen nur Administratoren (Recht „Domain und Zertifikate ansehen und prüfen“). Du kannst mit „Weiter“ fortfahren; die Administration kümmert sich um die Einträge.",
+    "newTab": "öffnet in neuem Tab",
+    "ip": {
+      "title": "Eine Domain fehlt noch",
+      "text": "VereinOS läuft im Moment unter der IP-Adresse {{host}}. Für die verschlüsselte Verbindung (https) und für Module mit eigener Oberfläche braucht es eine Domain, etwa verein.de. So richtest du sie ein; betreut jemand anderes den Server, gib ihm diese Schritte weiter:",
+      "steps": {
+        "get": "Besorge eine Domain bei einem Anbieter wie IONOS, STRATO, Hetzner oder netcup. Eine Unteradresse einer Domain, die der Verein schon hat (etwa verein.example.de), geht auch.",
+        "records": "Lege beim Anbieter zwei A-Einträge an: einen mit dem Namen „@“ (die Domain selbst) und einen mit „*“ (alle Namen darunter), beide mit diesem Wert:",
+        "recordsNAT": "Lege beim Anbieter zwei A-Einträge an: einen mit dem Namen „@“ (die Domain selbst) und einen mit „*“ (alle Namen darunter), beide mit der öffentlichen IP-Adresse des Servers als Wert. Du findest sie im Kundenmenü deines Anbieters.",
+        "restart": "Starte VereinOS neu, damit es die Domain übernimmt. Heißt der Dienst bei dir anders als „vereinos“, nimm dessen Namen:",
+        "done": "Öffne VereinOS danach unter deiner Domain (https://{{placeholder}}) und diesen Schritt wieder. Dann stehen hier die Einträge zum Kopieren, und du kannst prüfen, ob sie stimmen.",
+        "set": "Trage deine Domain ein. Ersetze dafür im Befehl {{placeholder}} durch deine Domain aus Schritt 1, etwa verein.de, und drücke dann Eingabe:"
+      },
+      "later": "Bis dahin läuft VereinOS weiter unter der IP-Adresse.",
+      "laterWizard": "Bis dahin läuft VereinOS weiter unter der IP-Adresse. Du kannst mit „Weiter“ fortfahren und diesen Schritt später unter „Einstellungen → Domain und Zertifikate“ wieder öffnen.",
+      "placeholder": "<deine-domain>"
+    },
+    "records": {
+      "title": "Einträge bei deinem Anbieter",
+      "intro": "Lege bei dem Anbieter, bei dem deine Domain liegt, diese Einträge an. Kopiere die Werte, statt sie abzutippen.",
+      "explain": "Ein A-Eintrag verweist auf eine IPv4-Adresse, ein AAAA-Eintrag auf eine IPv6-Adresse. Den „Wert“ nennen manche Anbieter auch „Ziel“, „Zeigt auf“ oder „IP-Adresse“.",
+      "caption": "DNS-Einträge für {{host}}",
+      "type": "Typ",
+      "name": "Name",
+      "value": "Wert",
+      "action": "Aktion",
+      "copy": "Kopieren",
+      "copyLabel": "Wert für {{type}} {{name}} kopieren",
+      "copied": "Kopiert: Wert für {{type}} {{name}}.",
+      "copyFailed": "Kopieren hat nicht geklappt. Markiere den Wert und kopiere ihn selbst.",
+      "nat": "Der Server kennt seine öffentliche IPv4-Adresse nicht selbst; das ist bei manchen Anbietern üblich. Du findest sie im Kundenmenü deines Anbieters und trägst sie dort als Wert ein.",
+      "providerIP": "IP aus dem Kundenmenü deines Anbieters",
+      "ipv6": "AAAA-Einträge nur, wenn dein Anbieter IPv6 gibt. Ein falscher AAAA-Eintrag stört mehr als ein fehlender.",
+      "hint": "Als Name trägst du beim Anbieter meist nur den Teil vor deiner Domain ein: „@“ (oder ein leeres Feld) steht für {{host}} selbst, „*“ für alle Namen darunter. Den Eintrag mit „*“ brauchen Module mit eigener Oberfläche. Ist {{host}} selbst eine Subdomain, etwa verein.example.de, heißen die Namen „verein“ und „*.verein“.",
+      "delay": "Nach dem Speichern kann es bis zu einer Stunde dauern, bis die Einträge überall gelten."
+    },
+    "check": {
+      "title": "Prüfung",
+      "intro": "VereinOS fragt das DNS nach deinen Einträgen und prüft, ob es sich über Port 80 selbst erreicht, so wie es die Stelle tut, die die Zertifikate ausstellt.",
+      "introDNS": "VereinOS fragt das DNS nach deinen Einträgen. Weil TLS ausgeschaltet ist, prüft es Port 80 nicht.",
+      "button": "Einträge prüfen",
+      "running": "Wird geprüft …",
+      "ok": "{{name}}: Alles richtig eingetragen.",
+      "problem": "{{name}}:",
+      "wildcardMissing": "Für {{name}} fehlt noch der Eintrag. Ohne ihn läuft VereinOS, aber Module mit eigener Oberfläche sind nicht erreichbar.",
+      "addrs": "Betroffene Adressen:",
+      "proxy": "Steht ein eigener Proxy vor VereinOS, ist das richtig. Sonst stell den Eintrag beim Anbieter auf den Wert aus der Tabelle.",
+      "wait_one": "Bitte kurz warten: Die nächste Prüfung geht in {{count}} Sekunde.",
+      "wait_other": "Bitte kurz warten: Die nächste Prüfung geht in {{count}} Sekunden.",
+      "error": "Die Prüfung hat nicht geklappt. Mögliche Ursachen: Der Server erreicht gerade das Internet oder sein DNS nicht, oder die Verbindung zu VereinOS ist kurz abgebrochen. Versuche es in einer Minute erneut.",
+      "otherHostDNS": "{{name}}: Die Adresse gehört nicht zu diesem Server.",
+      "busy": "Eine Prüfung läuft gerade. Versuche es gleich noch einmal.",
+      "waitLong_one": "Bitte warten: In der letzten Stunde wurde oft geprüft. Versuche es um {{time}} Uhr erneut (in etwa {{count}} Minute).",
+      "waitLong_other": "Bitte warten: In der letzten Stunde wurde oft geprüft. Versuche es um {{time}} Uhr erneut (in etwa {{count}} Minuten).",
+      "again": "Du kannst jetzt wieder prüfen."
+    },
+    "tls": {
+      "title": "Zertifikate (TLS)",
+      "active": "Aktiv: {{host}} hat ein gültiges Zertifikat, die Verbindung ist verschlüsselt.",
+      "waiting": "Wartet auf Zertifikat: VereinOS versucht es selbst wieder, sobald die Einträge stimmen.",
+      "off": "TLS ist ausgeschaltet: VereinOS verschlüsselt die Verbindung nicht selbst. Das ist richtig, wenn ein eigener Proxy (etwa nginx oder Caddy) vor VereinOS steht und die Zertifikate besorgt. Sonst schaltest du es so ein:",
+      "none": "Noch keine Namen: VereinOS listet sie beim Start und alle 5 Minuten.",
+      "paused": "Pausiert: Es gibt keine automatischen Versuche mehr. Behebe die Ursache und starte dann auf dem Server: {{command}}",
+      "firstAttempt": "Wartet auf den ersten Versuch (innerhalb einer Minute).",
+      "validUntil": "Gültig bis {{date}}",
+      "nextAttempt": "Nächster Versuch: {{date}}",
+      "offSteps": {
+        "records": "Die Einträge oben müssen stimmen: Die Prüfung zeigt dann bei beiden „Alles richtig eingetragen“.",
+        "ports": "Öffne Port 80 und 443 (TCP) in der Firewall des Servers und in der Firewall im Kundenmenü deines Anbieters. Port 80 bleibt dauerhaft nötig, dort prüft Let’s Encrypt bei jeder Erneuerung. Läuft auf dem Server schon ein anderes Webprogramm wie Apache oder nginx, schalte es ab.",
+        "restart": "Starte VereinOS neu. Heißt der Dienst bei dir anders als „vereinos“, nimm dessen Namen. Nach ein bis zwei Minuten steht hier „Aktiv“.",
+        "set": "Stelle VereinOS mit diesen zwei Befehlen auf deine Domain und schalte TLS ein, in dieser Reihenfolge:",
+        "addr": "Meldet der zweite Befehl, dass „addr“ stört, lass diesen Befehl laufen und danach den zweiten noch einmal:",
+        "ports80": "Startet VereinOS danach nicht, darf es die Eingänge für Webseiten (Port 80 und 443) noch nicht benutzen. Mit dem Debian-Paket ist das schon eingerichtet. Sonst bitte die Person, die den Server betreut, das einzurichten."
+      },
+      "pausedHead": "Pausiert: VereinOS versucht es für {{host}} nicht mehr von selbst. Behebe zuerst die Ursache, sie steht unten beim Namen. Lass danach auf dem Server diesen Befehl laufen, oder bitte die Person, die den Server betreut, darum:"
+    },
+    "states": {
+      "pending": "Wartet auf Zertifikat",
+      "valid": "Zertifikat gültig",
+      "paused": "Pausiert",
+      "unknown": "Unbekannter Zustand"
+    },
+    "reasons": {
+      "ok": "In Ordnung.",
+      "dns_missing": "Es gibt keinen A- oder AAAA-Eintrag. Lege ihn bei deinem Anbieter an; Module brauchen auch den Eintrag mit „*“.",
+      "dns_other_host": "Eine Adresse führt zu einem anderen Server, oder dort antwortet etwas anderes, etwa eine Parkseite des Anbieters. Oft ist es ein alter AAAA-Eintrag: Jede Adresse muss zu diesem Server gehören.",
+      "port80_unreachable": "Auf Port 80 antwortet nichts. Öffne Port 80 (TCP) in der Firewall, auch in der Firewall im Kundenmenü deines Anbieters.",
+      "timeout": "DNS oder Port 80 haben nicht rechtzeitig geantwortet. Verwirft eine Firewall Pakete? Manche Anbieter lassen einen Server seine eigene öffentliche Adresse nicht erreichen; dann scheitert nur diese Prüfung.",
+      "staging_failed": "Let’s Encrypt konnte Port 80 bei einem Probelauf nicht von außen erreichen: Firewall des Anbieters, IPv6 ohne Weg ins Netz oder ein CAA-Eintrag, der letsencrypt.org nicht erlaubt.",
+      "acme_failed": "Let’s Encrypt hat die Bestellung abgelehnt, obwohl die eigene Prüfung klappte. Häufig: ein CAA-Eintrag ohne letsencrypt.org, ein Limit von Let’s Encrypt, eine falsche Uhrzeit des Servers oder Port 80 nur von außen gesperrt.",
+      "store_failed": "Zertifikat oder Konto ließen sich nicht in der Datenbank speichern. Prüfe den freien Speicherplatz und die Rechte des Datenordners.",
+      "budget": "Viele Bestellungen in kurzer Zeit; das schützt die Limits von Let’s Encrypt. Du musst nichts tun: VereinOS versucht es zum nächsten Termin selbst wieder.",
+      "not_public": "Der Name zeigt auf eine Adresse, die aus dem Internet nicht erreichbar ist (privat, lokal oder hinter Carrier-NAT); geprüft wurde deshalb nichts. Korrigiere den Eintrag beim Anbieter. Ist es 127.0.1.1 oder eine andere lokale Adresse, steht der Name vermutlich in /etc/hosts dieses Servers.",
+      "unknown": "Es gibt ein Problem, das diese Oberfläche noch nicht kennt. Mehr zeigt auf dem Server: sudo -u vereinos vos-core tls status"
+    },
+    "guides": {
+      "title": "Anleitungen für Anbieter",
+      "intro": "Kurz beschrieben für einige verbreitete Anbieter. Die Menüs ändern sich manchmal; maßgeblich ist die Hilfeseite des Anbieters.",
+      "link": "Hilfeseite von {{provider}}",
+      "ionos": "Melde dich bei IONOS an und öffne „Domains & SSL“. Wähle bei deiner Domain im Menü „Aktionen“ den Punkt „DNS“. Lege dort mit „Record hinzufügen“ die A-Einträge (bei IPv6 auch AAAA) an: Als Hostname „@“ für die Domain und „*“ für alle Namen darunter, als Ziel den Wert aus der Tabelle. Vorhandene A-Einträge, die auf andere Adressen zeigen, bearbeitest oder löschst du.",
+      "strato": "Melde dich im STRATO Kunden-Login an und wähle „Domains → Domainverwaltung“. Klicke bei deiner Domain auf das Zahnrad und öffne den Reiter „DNS“. Unter „A-Record“ oder „AAAA-Record“ trägst du den Wert aus der Tabelle ein. Für „*“ legst du die Einstellung so an, dass sie auch für alle Subdomains gilt, wie es die Hilfeseite beschreibt.",
+      "hetzner": "Öffne in der Hetzner Console dein Projekt und dort die DNS-Zone deiner Domain. Lege unter „Records“ einen Eintrag vom Typ A mit Name „@“ und einen mit Name „*“ an, jeweils mit dem Wert aus der Tabelle, und speichere mit „Add record“. Für IPv6 gehst du genauso mit Typ AAAA vor.",
+      "netcup": "Melde dich im netcup Customer Control Panel (CCP) an, öffne „Domains“ und klicke bei deiner Domain auf die Lupe. Im Reiter „DNS“ legst du Einträge mit Host „@“ und „*“, Typ A (oder AAAA) und dem Wert aus der Tabelle als Ziel an. Speichere mit „DNS Records speichern“; die Änderung gilt meist nach etwa 10 Minuten."
+    },
+    "code": {
+      "copyLabel": "{{code}} kopieren",
+      "copied": "Kopiert."
+    },
+    "terminal": {
+      "open": "Öffne auf dem Server ein Terminal. Das ist ein Fenster, in das du Befehle tippst. Du findest es im Kundenmenü deines Anbieters unter „Konsole“ oder „Web-Konsole“, oder du verbindest dich per SSH. Hast du das noch nie gemacht oder betreut jemand anderes den Server, gib diese Schritte an die Person weiter, die den Server betreut.",
+      "sudo": "„sudo“ am Anfang heißt: als Administrator des Servers ausführen, denn nur er darf die Einstellungen von VereinOS ändern. Der Server fragt dann nach deinem Passwort. Beim Tippen erscheint nichts, auch keine Sternchen – das ist normal. Tippe es trotzdem und drücke Eingabe. Der Befehl prüft den Wert und sagt dir, wenn etwas nicht passt; dann bleibt alles, wie es war."
     }
   }
 }

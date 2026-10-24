@@ -31,11 +31,15 @@ const (
 	// ClubWrite changes name and colour of the club and reads and sets the
 	// state of the setup wizard. Reading name and colour needs no right.
 	ClubWrite Right = "core.club.write"
+	// SystemRead shows domain, server addresses and certificate state and
+	// runs the rate-limited DNS self-test of the setup step "Domain"
+	// (docs/tls.md). It changes nothing.
+	SystemRead Right = "core.system.read"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead}
 }
 
 // Principal is who made the request. The audit log will need it for "who".

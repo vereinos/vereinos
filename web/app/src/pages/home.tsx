@@ -154,7 +154,13 @@ function ResumeWizard() {
         {t('clubWizard.resume.title')}
       </h2>
       <p className="text-body-large">
-        {t(wizard.step === WIZARD_STEPS - 1 ? 'clubWizard.resume.textSecurity' : 'clubWizard.resume.text')}
+        {t(
+          wizard.step === WIZARD_STEPS - 1
+            ? 'clubWizard.resume.textSecurity'
+            : wizard.step === WIZARD_STEPS - 2
+              ? 'clubWizard.resume.textDomain'
+              : 'clubWizard.resume.text',
+        )}
       </p>
       <div className="flex max-w-full flex-wrap gap-2">
         <Button asChild className={wrapButtonClass}>

@@ -9,8 +9,8 @@ export const CLUB_WIZARD_PATH = '/verein/einrichten';
 
 export const RIGHT_CLUB_WRITE = 'core.club.write';
 
-/** The steps of the wizard: language, club, security. */
-export const WIZARD_STEPS = 3;
+/** The steps of the wizard: language, club, domain, security. */
+export const WIZARD_STEPS = 4;
 
 export const WIZARD_STATES = ['open', 'later', 'dismissed', 'done'] as const;
 export type WizardState = (typeof WIZARD_STATES)[number];

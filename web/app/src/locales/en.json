@@ -537,7 +537,8 @@
       "core_accounts_read": "See accounts and open invitations",
       "core_accounts_invite": "Invite members and revoke invitations",
       "core_accounts_manage": "Lock, unlock and delete accounts (deleting is permanent)",
-      "core_club_write": "Set up the club: name, colour and setup wizard"
+      "core_club_write": "Set up the club: name, colour and setup wizard",
+      "core_system_read": "View and check the domain and certificates"
     },
     "account": {
       "label": "Roles",
@@ -622,6 +623,10 @@
       "unsavedInvalid": "The name and colour are not saved yet. Check the marked entries or choose “{{action}}” again to leave without saving.",
       "unsavedError": "The name and colour could not be saved. Try again or choose “{{action}}” again to leave without saving."
     },
+    "domain": {
+      "title": "Domain",
+      "intro": "For VereinOS and its modules to be reachable at an address of your own, the club needs a domain with two records at its provider. Here you see what is still to do and can check whether everything is right. You can also skip this step and continue later under “Settings → Domain and certificates”."
+    },
     "security": {
       "title": "Secure the access",
       "intro": "Two recommendations so the club does not lock itself out. Both are optional and can be done later.",
@@ -635,11 +640,135 @@
     "menu": "Set up the club",
     "resume": {
       "title": "Finish setting up the club",
-      "text": "Name, colour and two security tips are still missing. It only takes a few minutes.",
+      "text": "The name, colour, the records for your domain and two security tips are still missing. It only takes a few minutes.",
+      "textDomain": "Only the records for your domain and two security tips are missing.",
       "textSecurity": "Only two security tips are left. It only takes a moment.",
       "continue": "Continue setup",
       "notNow": "Not now",
       "dismissed": "The reminder is hidden. You can find the wizard at any time in the “{{settings}}” menu under “{{entry}}”."
+    }
+  },
+  "domain": {
+    "menu": "Domain and certificates",
+    "page": {
+      "title": "Domain and certificates",
+      "intro": "Which records your domain needs at your provider, whether they are right, and how the certificates are doing."
+    },
+    "loading": "Loading the domain …",
+    "error": "That did not work. Please try again.",
+    "retry": "Try again",
+    "forbidden": "Only administrators see the domain and certificates (right “View and check the domain and certificates”). Ask the administration.",
+    "forbiddenWizard": "Only administrators see the domain and certificates (right “View and check the domain and certificates”). You can go on with “Next”; the administration takes care of the records.",
+    "newTab": "opens in a new tab",
+    "ip": {
+      "title": "A domain is still missing",
+      "text": "At the moment VereinOS runs at the IP address {{host}}. The encrypted connection (https) and modules with their own interface need a domain, such as myclub.org. This is how to set it up; if someone else looks after the server, pass these steps on:",
+      "steps": {
+        "get": "Get a domain from a provider such as IONOS, STRATO, Hetzner or netcup. A sub-address of a domain the club already has (such as club.example.org) works too.",
+        "records": "At the provider, create two A records: one with the name “@” (the domain itself) and one with “*” (all names below it), both with this value:",
+        "recordsNAT": "At the provider, create two A records: one with the name “@” (the domain itself) and one with “*” (all names below it), both with the public IP address of the server as the value. You find it in the customer menu of your provider.",
+        "restart": "Restart VereinOS so that it takes the domain. If the service has another name than “vereinos” on your server, use that name:",
+        "done": "Then open VereinOS at your domain (https://{{placeholder}}) and this step again. It shows the records to copy, and you can check whether they are right.",
+        "set": "Enter your domain. In the command, replace {{placeholder}} with your domain from step 1, such as myclub.org, then press Enter:"
+      },
+      "later": "Until then VereinOS keeps running at the IP address.",
+      "laterWizard": "Until then VereinOS keeps running at the IP address. You can go on with “Next” and open this step again later under “Settings → Domain and certificates”.",
+      "placeholder": "<your-domain>"
+    },
+    "records": {
+      "title": "Records at your provider",
+      "intro": "Create these records at the provider that holds your domain. Copy the values instead of typing them.",
+      "explain": "An A record points to an IPv4 address, an AAAA record to an IPv6 address. Some providers call the “value” “target”, “points to” or “IP address”.",
+      "caption": "DNS records for {{host}}",
+      "type": "Type",
+      "name": "Name",
+      "value": "Value",
+      "action": "Action",
+      "copy": "Copy",
+      "copyLabel": "Copy the value for {{type}} {{name}}",
+      "copied": "Copied: value for {{type}} {{name}}.",
+      "copyFailed": "Copying did not work. Select the value and copy it yourself.",
+      "nat": "The server does not know its public IPv4 address itself; that is common with some providers. You find it in the customer menu of your provider and enter it there as the value.",
+      "providerIP": "IP from the customer menu of your provider",
+      "ipv6": "AAAA records only if your provider gives you IPv6. A wrong AAAA record does more harm than a missing one.",
+      "hint": "At the provider you usually enter only the part before your domain as the name: “@” (or an empty field) stands for {{host}} itself, “*” for all names below it. Modules with their own interface need the record with “*”. If {{host}} is itself a subdomain, such as club.example.org, the names are “club” and “*.club”.",
+      "delay": "After saving, it can take up to an hour until the records apply everywhere."
+    },
+    "check": {
+      "title": "Check",
+      "intro": "VereinOS asks DNS for your records and checks whether it reaches itself on port 80, just as the authority issuing the certificates does.",
+      "introDNS": "VereinOS asks DNS for your records. As TLS is switched off, it does not check port 80.",
+      "button": "Check the records",
+      "running": "Checking …",
+      "ok": "{{name}}: Everything is set up correctly.",
+      "problem": "{{name}}:",
+      "wildcardMissing": "The record for {{name}} is still missing. VereinOS runs without it, but modules with their own interface cannot be reached.",
+      "addrs": "Affected addresses:",
+      "proxy": "If a proxy of your own runs in front of VereinOS, that is right. Otherwise, set the record at your provider to the value from the table.",
+      "wait_one": "Please wait a moment: the next check is possible in {{count}} second.",
+      "wait_other": "Please wait a moment: the next check is possible in {{count}} seconds.",
+      "error": "The check did not work. Possible causes: the server cannot reach the internet or its DNS right now, or the connection to VereinOS broke off briefly. Try again in a minute.",
+      "otherHostDNS": "{{name}}: the address does not belong to this server.",
+      "busy": "A check is running right now. Try again in a moment.",
+      "waitLong_one": "Please wait: there were many checks in the last hour. Try again at {{time}} (in about {{count}} minute).",
+      "waitLong_other": "Please wait: there were many checks in the last hour. Try again at {{time}} (in about {{count}} minutes).",
+      "again": "You can check again now."
+    },
+    "tls": {
+      "title": "Certificates (TLS)",
+      "active": "Active: {{host}} has a valid certificate, the connection is encrypted.",
+      "waiting": "Waiting for a certificate: VereinOS tries again by itself once the records are right.",
+      "off": "TLS is switched off: VereinOS does not encrypt the connection itself. That is right if a proxy of your own (such as nginx or Caddy) runs in front of VereinOS and gets the certificates. Otherwise, switch it on like this:",
+      "none": "No names yet: VereinOS lists them when it starts and every 5 minutes.",
+      "paused": "Paused: there are no automatic attempts any more. Fix the cause, then run on the server: {{command}}",
+      "firstAttempt": "Waiting for the first attempt (within a minute).",
+      "validUntil": "Valid until {{date}}",
+      "nextAttempt": "Next attempt: {{date}}",
+      "offSteps": {
+        "records": "The records above must be right: the check then shows “Everything is set up correctly” for both.",
+        "ports": "Open ports 80 and 443 (TCP) in the firewall of the server and in the firewall in the customer menu of your provider. Port 80 stays necessary: Let’s Encrypt checks there at every renewal. If another web program such as Apache or nginx already runs on the server, switch it off.",
+        "restart": "Restart VereinOS. If the service has another name than “vereinos” on your server, use that name. After one or two minutes this page shows “Active”.",
+        "set": "With these two commands, set VereinOS to your domain and switch TLS on, in this order:",
+        "addr": "If the second command says that “addr” is in the way, run this command and then the second one again:",
+        "ports80": "If VereinOS does not start afterwards, it may not use the entrances for web pages (ports 80 and 443) yet. The Debian package sets this up. Otherwise ask the person who looks after the server to set it up."
+      },
+      "pausedHead": "Paused: VereinOS no longer tries by itself for {{host}}. First fix the cause, it is shown below with the name. Then run this command on the server, or ask the person looking after the server to do so:"
+    },
+    "states": {
+      "pending": "Waiting for a certificate",
+      "valid": "Certificate valid",
+      "paused": "Paused",
+      "unknown": "Unknown state"
+    },
+    "reasons": {
+      "ok": "All right.",
+      "dns_missing": "There is no A or AAAA record. Create it at your provider; modules also need the record with “*”.",
+      "dns_other_host": "An address leads to another server, or something else answers there, such as a parking page of the provider. Often it is an old AAAA record: every address must belong to this server.",
+      "port80_unreachable": "Nothing answers on port 80. Open port 80 (TCP) in the firewall, also in the firewall in the customer menu of your provider.",
+      "timeout": "DNS or port 80 did not answer in time. Does a firewall drop packets? Some providers do not let a server reach its own public address; then only this check fails.",
+      "staging_failed": "In a trial run, Let’s Encrypt could not reach port 80 from outside: firewall of the provider, IPv6 without a route, or a CAA record that does not allow letsencrypt.org.",
+      "acme_failed": "Let’s Encrypt refused the order although the own check passed. Common causes: a CAA record without letsencrypt.org, a limit of Let’s Encrypt, a wrong server clock, or port 80 blocked from outside only.",
+      "store_failed": "The certificate or account could not be stored in the database. Check the free disk space and the rights of the data directory.",
+      "budget": "Many orders in a short time; this protects the limits of Let’s Encrypt. Nothing to do: VereinOS tries again by itself at the next attempt.",
+      "not_public": "The name points to an address that cannot be reached from the internet (private, local or behind carrier-grade NAT), so nothing was checked. Fix the record at your provider. If it is 127.0.1.1 or another local address, the name is probably in /etc/hosts of this server.",
+      "unknown": "There is a problem this interface does not know yet. More on the server: sudo -u vereinos vos-core tls status"
+    },
+    "guides": {
+      "title": "Guides for providers",
+      "intro": "In short for some common providers. Menus change now and then; the help page of the provider is what counts.",
+      "link": "Help page of {{provider}}",
+      "ionos": "Sign in at IONOS and open “Domains & SSL”. For your domain, choose “DNS” in the “Actions” menu. Use “Add record” to create the A records (and AAAA if needed): host name “@” for the domain and “*” for all names below it, the value from the table as the target. Edit or delete existing A records that point to other addresses.",
+      "strato": "Sign in to the STRATO customer login and choose “Domains → Domain management”. Click the gear next to your domain and open the “DNS” tab. Enter the value from the table under “A record” or “AAAA record”. Set it up so that it also applies to all subdomains for “*”, as the help page describes.",
+      "hetzner": "In the Hetzner Console, open your project and the DNS zone of your domain. Under “Records”, create a record of type A with name “@” and one with name “*”, each with the value from the table, and save with “Add record”. For IPv6, do the same with type AAAA.",
+      "netcup": "Sign in to the netcup Customer Control Panel (CCP), open “Domains” and click the magnifying glass next to your domain. In the “DNS” tab, create records with host “@” and “*”, type A (or AAAA) and the value from the table as the destination. Save with “Save DNS records”; the change usually applies after about 10 minutes."
+    },
+    "code": {
+      "copyLabel": "Copy {{code}}",
+      "copied": "Copied."
+    },
+    "terminal": {
+      "open": "Open a terminal on the server. That is a window where you type commands. You find it in the customer menu of your provider under “Console” or “Web console”, or you connect via SSH. If you have never done this, or someone else looks after the server, pass these steps on to the person who looks after the server.",
+      "sudo": "“sudo” at the start means: run as the administrator of the server, because only the administrator may change the settings of VereinOS. The server then asks for your password. Nothing appears while you type, not even asterisks – that is normal. Type it anyway and press Enter. The command checks the value and tells you if something is wrong; then everything stays as it was."
     }
   }
 }

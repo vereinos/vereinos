@@ -14,6 +14,9 @@
 //
 // `vos-core tls status|retry` shows and resets the certificates the core
 // orders itself with tls "acme" (see tls.go).
+//
+// `vos-core config set|unset|get` changes one key of the configuration file
+// (see configcmd.go).
 package main
 
 import (
@@ -50,6 +53,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/server"
+	"codeberg.org/oerm/vereinos/core/internal/setupdomain"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/version"
 )
@@ -79,6 +83,8 @@ func main() {
 			os.Exit(runExternalLogin(context.Background(), os.Args[2:], env))
 		case "tls":
 			os.Exit(runTLS(context.Background(), os.Args[2:], env))
+		case "config":
+			os.Exit(runConfig(os.Args[2:], env))
 		}
 	}
 	cfg, err := config.Load(os.Environ())
@@ -129,6 +135,12 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	if err := warnNoAdmin(ctx, c, warnLog); err != nil {
 		return err
 	}
+	if cfg.TLS == config.TLSACME {
+		// Before the handler: the setup step "Domain" checks through it.
+		if c.certMgr, err = newCertManager(st, cfg, key); err != nil {
+			return err
+		}
+	}
 	handler, err := newHandler(c)
 	if err != nil {
 		return err
@@ -145,7 +157,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 
 	var servers []listener
 	if cfg.TLS == config.TLSACME {
-		servers, err = acmeServers(ctx, &wg, st, cfg, key, handler)
+		servers, err = acmeServers(ctx, &wg, c.certMgr, cfg, handler)
 		if err != nil {
 			return err
 		}
@@ -251,9 +263,9 @@ func serveAll(ctx context.Context, cancel context.CancelFunc, servers []listener
 	return first
 }
 
-// acmeServers starts the certificate manager and returns the port 80
-// server (ACME challenges, redirects) and the https server with HSTS.
-func acmeServers(ctx context.Context, wg *sync.WaitGroup, st *store.Store, cfg config.Config, key []byte, handler http.Handler) ([]listener, error) {
+// newCertManager returns the certificate manager for tls "acme"; it does
+// no I/O yet.
+func newCertManager(st *store.Store, cfg config.Config, key []byte) (*certs.Manager, error) {
 	staging := ""
 	if cfg.ACMEDirectoryURL == config.LetsEncryptURL {
 		staging = config.LetsEncryptStagingURL
@@ -265,10 +277,12 @@ func acmeServers(ctx context.Context, wg *sync.WaitGroup, st *store.Store, cfg c
 	if certTestOptions != nil {
 		certTestOptions(&opts)
 	}
-	mgr, err := certs.New(opts)
-	if err != nil {
-		return nil, err
-	}
+	return certs.New(opts)
+}
+
+// acmeServers starts the certificate manager and returns the port 80
+// server (ACME challenges, redirects) and the https server with HSTS.
+func acmeServers(ctx context.Context, wg *sync.WaitGroup, mgr *certs.Manager, cfg config.Config, handler http.Handler) ([]listener, error) {
 	// Certificates from earlier runs are served from the first handshake.
 	if err := mgr.Sync(ctx); err != nil {
 		return nil, err
@@ -406,6 +420,11 @@ type core struct {
 	ingress *ingress.Proxy
 	// oidc signs accounts in to modules.
 	oidc *oidc.Provider
+	// publicURL and tlsMode are public_url and tls of the configuration.
+	publicURL, tlsMode string
+	// certMgr orders the certificates with tls "acme"; nil with tls "off".
+	// run sets it before newHandler.
+	certMgr *certs.Manager
 }
 
 // newCore builds the services on st. The roles catalog holds the core
@@ -490,7 +509,8 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy}, nil
+	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
+		publicURL: cfg.PublicURL, tlsMode: cfg.TLS}, nil
 }
 
 // oidcAccounts tells the OIDC provider display name and lock state of an
@@ -611,6 +631,17 @@ func newHandler(c *core) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	domainOpts := setupdomain.Options{
+		PublicURL: c.publicURL, TLS: c.tlsMode,
+		Status: func(ctx context.Context) ([]certs.HostStatus, error) { return certs.Status(ctx, c.st) },
+	}
+	if c.certMgr != nil {
+		domainOpts.Checker = c.certMgr
+	}
+	domainAPI, err := setupdomain.NewHandler(domainOpts, authz)
+	if err != nil {
+		return nil, err
+	}
 	oidcAPI := c.oidc.Handler()
 	// The ingress wraps the core handler, so the security headers of the
 	// core UI never land on module answers.
@@ -620,6 +651,7 @@ func newHandler(c *core) (http.Handler, error) {
 		server.WithAPI(auth.Prefix, auth.NewHandler(c.auth)),
 		server.WithAPI(auth.AccountsPrefix, accountsAPI),
 		server.WithAPI(club.Prefix, clubAPI),
+		server.WithAPI(setupdomain.Prefix, domainAPI),
 		server.WithAPI(oidc.Prefix, oidcAPI),
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 	))), nil

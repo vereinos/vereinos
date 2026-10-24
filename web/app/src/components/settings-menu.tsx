@@ -1,14 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Flag, LogOut, Settings as SettingsIcon, ShieldCheck, X } from 'lucide-react';
+import { Flag, Globe, LogOut, Settings as SettingsIcon, ShieldCheck, X } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { LANGUAGES } from '@/i18n';
-import { errorKind } from '@/lib/auth';
+import { ApiError, errorKind } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { CLUB_WIZARD_PATH } from '@/lib/club';
 import { useClubWizard } from '@/lib/club-wizard-context';
+import { DOMAIN_PATH, getDomain } from '@/lib/domain';
 import { COLOR_SCHEMES } from '@/lib/settings';
 import { useSettings } from '@/lib/settings-context';
 import type { ClubWizardState } from '@/pages/club-wizard';
@@ -32,6 +33,23 @@ export function SettingsMenu() {
   // hides the entry. The own roles are no help, reading them needs
   // core.roles.read. The answer is shared with the home page.
   const canSetUpClub = !!useClubWizard().wizard;
+  // "Domain and certificates" needs core.system.read: asked when the menu
+  // opens until the answer is known. A 403 hides the entry for good; after
+  // any other failure (offline, time-out) it stays hidden and the next
+  // opening asks again.
+  const [canSeeDomain, setCanSeeDomain] = useState<boolean | undefined>(undefined);
+
+  useEffect(() => {
+    if (!open || canSeeDomain !== undefined) return;
+    const controller = new AbortController();
+    getDomain(controller.signal).then(
+      () => setCanSeeDomain(true),
+      (err: unknown) => {
+        if (!controller.signal.aborted && err instanceof ApiError && err.status === 403) setCanSeeDomain(false);
+      },
+    );
+    return () => controller.abort();
+  }, [open, canSeeDomain]);
 
   async function leave(everywhere: boolean) {
     if (signingOut) return;
@@ -158,17 +176,29 @@ export function SettingsMenu() {
           ))}
         </fieldset>
 
-        {canSetUpClub && (
-          <div className="mt-3 flex flex-col border-t border-outline-variant pt-3">
-            <Link
-              to={CLUB_WIZARD_PATH}
-              state={{ restart: true } satisfies ClubWizardState}
-              onClick={() => setOpen(false)}
-              className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
-            >
-              <Flag aria-hidden="true" />
-              {t('clubWizard.menu')}
-            </Link>
+        {(canSetUpClub || canSeeDomain) && (
+          <div className="mt-3 flex flex-col gap-2 border-t border-outline-variant pt-3">
+            {canSetUpClub && (
+              <Link
+                to={CLUB_WIZARD_PATH}
+                state={{ restart: true } satisfies ClubWizardState}
+                onClick={() => setOpen(false)}
+                className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
+              >
+                <Flag aria-hidden="true" />
+                {t('clubWizard.menu')}
+              </Link>
+            )}
+            {canSeeDomain && (
+              <Link
+                to={DOMAIN_PATH}
+                onClick={() => setOpen(false)}
+                className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
+              >
+                <Globe aria-hidden="true" />
+                {t('domain.menu')}
+              </Link>
+            )}
           </div>
         )}
 

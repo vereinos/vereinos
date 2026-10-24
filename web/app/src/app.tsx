@@ -4,9 +4,11 @@ import { AuthGate, SETUP_PATH, SIGN_IN_PATH } from '@/components/auth-gate';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { AuthProvider } from '@/lib/auth-context';
 import { CLUB_WIZARD_PATH } from '@/lib/club';
+import { DOMAIN_PATH } from '@/lib/domain';
 import { ROLES_PATH } from '@/lib/roles';
 import { AccountsPage } from '@/pages/accounts';
 import { ClubWizardPage } from '@/pages/club-wizard';
+import { DomainPage } from '@/pages/domain';
 import { HomePage } from '@/pages/home';
 import { INVITE_PATH, InvitePage } from '@/pages/invite';
 import { MemberEditPage } from '@/pages/member-edit';
@@ -49,6 +51,7 @@ export function App() {
             <Route path={ROLES_PATH} element={<RolesPage />} />
             <Route path={SECURITY_PATH} element={<SecurityPage />} />
             <Route path={CLUB_WIZARD_PATH} element={<ClubWizardPage />} />
+            <Route path={DOMAIN_PATH} element={<DomainPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>

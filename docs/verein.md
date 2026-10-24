@@ -4,19 +4,19 @@ Der Kern kennt den Verein selbst mit zwei Angaben: seinem **Namen** und seiner *
 
 ## Daten
 
-Eine Tabelle `club` mit genau einer Zeile (Migration `0011_club.sql`, legt die Zeile gleich an):
+Eine Tabelle `club` mit genau einer Zeile (Migration `0011_club.sql`, legt die Zeile gleich an; `0018_club_domain_step.sql` baut sie für den vierten Schritt neu auf):
 
 | Feld | Inhalt | Zweck |
 |------|--------|-------|
 | `name` | Vereinsname, 1–100 Zeichen nach Trim, ohne Steuer- und unsichtbare Formatzeichen; leer, bis er gesetzt ist | Startseite („Willkommen bei …“) |
 | `color` | `#rrggbb` in Kleinbuchstaben oder leer (dann die Standardfarbe `#1e6b52`) | Quellfarbe der Oberfläche |
 | `wizard` | `open`, `later`, `dismissed` oder `done` | ob die Startseite an den Assistenten erinnert |
-| `wizard_step` | 0–2 | wo der Assistent weitermacht |
+| `wizard_step` | 0–3 | wo der Assistent weitermacht |
 | `updated_at` | Zeitpunkt der letzten Änderung (UTC) | Betrieb und Support |
 
 Name und Farbe sind **Organisationsdaten ohne Personenbezug** (siehe [Verarbeitungsverzeichnis](datenschutz/verein.md)). Sie bleiben gespeichert, solange die Installation besteht. Eine Löschfrist gibt es nicht: Ohne Namen und Farbe kann die Oberfläche den Verein nicht zeigen, und sie betreffen keine Person, deren Rechte eine Frist verlangten. Löschen heißt hier zurücksetzen (Farbe `null`); den Namen ersetzt man durch einen anderen. Logs enthalten den Namen nie, das Prüfprotokoll nur, *welches* Feld sich geändert hat.
 
-Bestehende Installationen bekommen mit der Migration ebenfalls `open`, sehen also nach dem Update die Erinnerung auf der Startseite.
+Bestehende Installationen bekommen mit der Migration ebenfalls `open`, sehen also nach dem Update die Erinnerung auf der Startseite. Mit Migration 0018 kam der Schritt „Domain“ dazu: Ein gespeicherter Schritt 2 (bisher Sicherheit) steht danach auf 3, damit der Assistent dort weitermacht, wo er war.
 
 ## Recht
 
@@ -31,7 +31,7 @@ Alle Antworten tragen `Cache-Control: no-store`, damit eine neue Farbe sofort an
 | `GET /api/v1/club` | keins | `200 {"name": "…", "color": "#rrggbb" \| null}` |
 | `PUT /api/v1/club` mit `{"name": "…", "color": "#rrggbb" \| null}` | `core.club.write` | `200` mit dem gespeicherten Stand (Name getrimmt, Farbe klein) |
 | `GET /api/v1/club/wizard` | `core.club.write` | `200 {"state": "open", "step": 0}` |
-| `PUT /api/v1/club/wizard` mit `{"state": "…", "step": 0–2}` | `core.club.write` | `200` mit dem gespeicherten Stand |
+| `PUT /api/v1/club/wizard` mit `{"state": "…", "step": 0–3}` | `core.club.write` | `200` mit dem gespeicherten Stand |
 
 Fehler kommen feldweise wie bei den anderen APIs: `400 {"error": "invalid", "fields": {...}}` mit `name`: `required`, `too_long` oder `invalid_chars`, `color`: `invalid` (alles außer genau `#` und sechs Hex-Ziffern, auch `""`), `state`/`step`: `required` oder `invalid`. Die Farbe wird streng geprüft, weil sie in der Oberfläche als CSS-Wert landet; die Datenbank prüft das Muster noch einmal.
 
@@ -47,7 +47,8 @@ Nach der Ersteinrichtung (`/einrichten`: Einmal-Code, Anzeigename, Passkey) land
 
 1. **Sprache** – Deutsch oder Englisch, persönlich für diesen Browser wie im Einstellungsmenü. Eine Vereins-Standardsprache gibt es (noch) nicht.
 2. **Verein** – Name (Pflicht für „Weiter“) und Farbe: sechs Vorschläge oder ein freier Farbwähler. Die Oberfläche zeigt die Farbe sofort als Vorschau; gespeichert wird zusammen mit dem Namen bei „Weiter“, „Später“ oder „Jetzt nicht“. Lässt sich das beim Verlassen nicht speichern (Name fehlt oder ist ungültig, Kern nicht erreichbar), sagt der Assistent das und bleibt; erst ein zweiter Klick geht ohne Speichern, dann gilt wieder die gespeicherte Farbe.
-3. **Sicherheit** – zwei Empfehlungen, kein Zwang: eine zweite Anmeldemöglichkeit (zweiter Passkey oder Code aus einer Authenticator-App) und ein zweites Konto mit `admin`, damit sich der Verein nicht aussperrt. „Fertig“ setzt `done`. Die Links „Zur Sicherheit“ und „Zu den Konten“ speichern vorher `later` mit Schritt 3 (nach `done` bleibt es bei `done`), die Karte auf der Startseite führt dann zurück zu Schritt 3.
+3. **Domain** – die DNS-Einträge, die die Domain aus `public_url` beim Anbieter braucht (A und ggf. AAAA für `<host>` und `*.<host>`, mit den öffentlichen Adressen des Servers zum Kopieren), eine Prüfung der Einträge beim Öffnen und auf Knopfdruck, der Stand der Zertifikate und kurze Anleitungen für IONOS, STRATO, Hetzner und netcup. Der Schritt ändert nichts an der Konfiguration. Er braucht das Recht `core.system.read` (Standard: `admin`); wer nur `core.club.write` hat, sieht den Hinweis, dass das nur Administratoren sehen, und geht mit „Weiter“, „Später“ oder „Jetzt nicht“ weiter. Später erreichbar über Einstellungsmenü → „Domain und Zertifikate“ (`/einstellungen/domain`). Details: [TLS](tls.md#in-der-oberfläche).
+4. **Sicherheit** – zwei Empfehlungen, kein Zwang: eine zweite Anmeldemöglichkeit (zweiter Passkey oder Code aus einer Authenticator-App) und ein zweites Konto mit `admin`, damit sich der Verein nicht aussperrt. „Fertig“ setzt `done`. Die Links „Zur Sicherheit“ und „Zu den Konten“ speichern vorher `later` mit Schritt 4 (nach `done` bleibt es bei `done`), die Karte auf der Startseite führt dann zurück zu Schritt 4.
 
 In jedem Schritt gibt es „Zurück“, „Weiter“ bzw. „Fertig“, **„Später“** (merkt sich den Schritt, die Startseite zeigt die Karte „Verein fertig einrichten“ mit „Einrichtung fortsetzen“) und **„Jetzt nicht“** (keine Erinnerung mehr). Die Karte hat selbst ein „Jetzt nicht“; danach steht an ihrer Stelle, wo der Assistent zu finden ist (Einstellungsmenü → „Verein einrichten“). Über „Verein einrichten“ im Einstellungsmenü – nur sichtbar mit `core.club.write` – startet der Assistent jederzeit neu bei Schritt 1, mit den aktuellen Werten. Menü und Startseite teilen sich eine Abfrage von `GET /api/v1/club/wizard` (Kontext in der App-Hülle); ohne Recht ist das genau eine Antwort `403`.
 

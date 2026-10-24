@@ -2,8 +2,17 @@
 
 package config
 
-import "io/fs"
+import (
+	"io/fs"
+	"os"
+)
 
 // checkFileOwner does nothing on Windows: files have no Unix owner, access is
 // controlled by ACLs instead.
 func checkFileOwner(fs.FileInfo) error { return nil }
+
+// keepOwner does nothing on Windows: the new file inherits the ACLs of the directory.
+func keepOwner(*os.File, fs.FileInfo) error { return nil }
+
+// syncDir does nothing on Windows: directories cannot be synced there.
+func syncDir(string) {}

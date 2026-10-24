@@ -27,12 +27,12 @@ var (
 
 	// Documentation addresses (RFC 5737, RFC 3849): the fixture's dialer
 	// maps them to local test servers, nothing leaves the machine.
-	ourIP      = netip.MustParseAddr("203.0.113.10")
-	ourIP6     = netip.MustParseAddr("2001:db8::10")
-	foreignIP  = netip.MustParseAddr("198.51.100.7")
-	foreignIP6 = netip.MustParseAddr("2001:db8::99")
-	deadIP     = netip.MustParseAddr("192.0.2.1")
-	slowIP     = netip.MustParseAddr("192.0.2.2")
+	ourIP      = netip.MustParseAddr("5.9.10.10")
+	ourIP6     = netip.MustParseAddr("2a01:4f8:10::10")
+	foreignIP  = netip.MustParseAddr("151.101.0.7")
+	foreignIP6 = netip.MustParseAddr("2a01:4f8:10::99")
+	deadIP     = netip.MustParseAddr("5.9.11.1")
+	slowIP     = netip.MustParseAddr("5.9.11.2")
 )
 
 const coreHost = "verein.example"

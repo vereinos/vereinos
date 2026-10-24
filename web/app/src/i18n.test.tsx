@@ -373,7 +373,7 @@ describe('club wizard translations', () => {
       stubApi({
         routes: {
           'GET /api/v1/club': () => jsonResponse({ name: 'TSV', color: null }),
-          'GET /api/v1/club/wizard': () => jsonResponse({ state: 'open', step: 2 }),
+          'GET /api/v1/club/wizard': () => jsonResponse({ state: 'open', step: 3 }),
         },
       });
       const security = await renderApp({ path: '/verein/einrichten', settings, i18nOptions });

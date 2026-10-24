@@ -34,10 +34,13 @@ func TestRightNames(t *testing.T) {
 	if ClubWrite != "core.club.write" {
 		t.Fatalf("right name changed: %q", ClubWrite)
 	}
+	if SystemRead != "core.system.read" {
+		t.Fatalf("right name changed: %q", SystemRead)
+	}
 }
 
 func TestCoreRights(t *testing.T) {
-	want := []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite}
+	want := []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead}
 	got := CoreRights()
 	if !slices.Equal(got, want) {
 		t.Fatalf("CoreRights() = %v, want %v", got, want)

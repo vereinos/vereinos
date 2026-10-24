@@ -160,21 +160,7 @@ func Load(environ []string) (Config, error) {
 	case !found && explicit:
 		fileErr = fmt.Errorf("config file %s: does not exist (from %s)", path, envConfig)
 	case found:
-		cfg.File = path
-		set(&cfg.Addr, &cfg.src.addr, fc.Addr, path)
-		set(&cfg.DataDir, &cfg.src.dataDir, fc.DataDir, path)
-		set(&cfg.LogLevel, &cfg.src.logLevel, fc.LogLevel, path)
-		set(&cfg.PublicURL, &cfg.src.publicURL, fc.PublicURL, path)
-		set(&cfg.TLS, &cfg.src.tls, fc.TLS, path)
-		set(&cfg.TLSHTTPAddr, &cfg.src.httpAddr, fc.TLSHTTPAddr, path)
-		set(&cfg.TLSHTTPSAddr, &cfg.src.httpsAddr, fc.TLSHTTPSAddr, path)
-		set(&cfg.ACMEDirectoryURL, &cfg.src.acmeDir, fc.ACMEDirectoryURL, path)
-		if fc.TrustedProxies != nil {
-			cfg.TrustedProxies, cfg.src.trustedProxies = *fc.TrustedProxies, path
-		}
-		if fc.MemberRetentionYears != nil {
-			cfg.MemberRetentionYears, cfg.src.retention = *fc.MemberRetentionYears, path
-		}
+		cfg.applyFile(fc, path)
 	}
 
 	for _, e := range []struct {
@@ -211,6 +197,25 @@ func Load(environ []string) (Config, error) {
 		return Config{}, err
 	}
 	return cfg, nil
+}
+
+// applyFile takes the values the file sets; path is their source.
+func (c *Config) applyFile(fc fileConfig, path string) {
+	c.File = path
+	set(&c.Addr, &c.src.addr, fc.Addr, path)
+	set(&c.DataDir, &c.src.dataDir, fc.DataDir, path)
+	set(&c.LogLevel, &c.src.logLevel, fc.LogLevel, path)
+	set(&c.PublicURL, &c.src.publicURL, fc.PublicURL, path)
+	set(&c.TLS, &c.src.tls, fc.TLS, path)
+	set(&c.TLSHTTPAddr, &c.src.httpAddr, fc.TLSHTTPAddr, path)
+	set(&c.TLSHTTPSAddr, &c.src.httpsAddr, fc.TLSHTTPSAddr, path)
+	set(&c.ACMEDirectoryURL, &c.src.acmeDir, fc.ACMEDirectoryURL, path)
+	if fc.TrustedProxies != nil {
+		c.TrustedProxies, c.src.trustedProxies = *fc.TrustedProxies, path
+	}
+	if fc.MemberRetentionYears != nil {
+		c.MemberRetentionYears, c.src.retention = *fc.MemberRetentionYears, path
+	}
 }
 
 // splitList splits a comma-separated environment value and trims the entries.
