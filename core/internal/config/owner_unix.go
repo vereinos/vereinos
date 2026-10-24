@@ -5,6 +5,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"strings"
@@ -64,6 +65,25 @@ func checkDirOwner(dir string, info fs.FileInfo, euid int) error {
 	return fmt.Errorf("%s; as root, vos-core config only writes into a directory "+
 		"that belongs to root and that nobody else may write to, fix: sudo chown root %s && sudo chmod go-w %s",
 		strings.Join(problems, " and "), q, q)
+}
+
+// ownFreshDir reports whether the directory root holds open looks like the
+// one makeDir just created: empty and owned by the effective user.
+func ownFreshDir(root *os.Root) bool {
+	d, err := root.Open(".")
+	if err != nil {
+		return false
+	}
+	defer d.Close()
+	if _, err := d.ReadDir(1); err != io.EOF {
+		return false
+	}
+	info, err := d.Stat()
+	if err != nil {
+		return false
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(st.Uid) == os.Geteuid()
 }
 
 // shellQuote returns s as one word for a POSIX shell: unchanged when it

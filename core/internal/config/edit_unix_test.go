@@ -87,6 +87,41 @@ func TestSetKeepsModeOfExistingDirs(t *testing.T) {
 	}
 }
 
+func TestSetKeepsModeOfSwappedDir(t *testing.T) {
+	withUmask(t, 0o002)
+	base := t.TempDir()
+	dir := filepath.Join(base, "neu")
+	other := filepath.Join(base, "geheim")
+	if err := os.Mkdir(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, "data"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := afterMkdir
+	t.Cleanup(func() { afterMkdir = old })
+	swapped := false
+	afterMkdir = func() {
+		if swapped {
+			return
+		}
+		swapped = true
+		if err := os.Remove(dir); err != nil {
+			t.Error(err)
+		}
+		if err := os.Rename(other, dir); err != nil {
+			t.Error(err)
+		}
+	}
+	_, _ = Set(filepath.Join(dir, "core.json"), "tls", "off") // only the mode matters here
+	if !swapped {
+		t.Fatal("afterMkdir did not run")
+	}
+	if got := dirMode(t, dir); got != 0o700 {
+		t.Errorf("swapped %s: mode %04o, want 0700 unchanged", dir, got)
+	}
+}
+
 func TestDirOwnerMessage(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "my conf")
 	if err := os.Mkdir(dir, 0o775); err != nil {

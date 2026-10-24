@@ -19,3 +19,7 @@ func syncDir(*os.Root) {}
 
 // checkDirOwner does nothing on Windows, like checkFileOwner.
 func checkDirOwner(string, fs.FileInfo, int) error { return nil }
+
+// ownFreshDir always allows the mode change on Windows, as before: there is
+// no Unix owner to compare.
+func ownFreshDir(*os.Root) bool { return true }

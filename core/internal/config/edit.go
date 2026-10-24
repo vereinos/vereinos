@@ -155,6 +155,10 @@ func Unset(path, key string) (changed bool, err error) {
 // file; tests use it to swap the directory in that moment.
 var beforeWrite = func() {}
 
+// afterMkdir runs in makeDir between creating a directory and opening it;
+// tests use it to swap the new directory in that moment.
+var afterMkdir = func() {}
+
 func edit(path string, change func(*editable)) (bool, error) {
 	f, err := readEditable(path, true)
 	if err != nil {
@@ -373,7 +377,9 @@ func checkRoot(root *os.Root, dir string) error {
 // creates each level through the handle of its parent. Every directory
 // this call creates gets mode 0755 through its own handle, whatever the
 // umask; directories that already exist, including one that another
-// process creates in between, keep their mode.
+// process creates in between, keep their mode. So does a directory that
+// someone swaps in before it is opened: ownFreshDir finds it not empty or
+// not ours.
 func makeDir(dir string) (*os.Root, error) {
 	base, missing := dir, []string(nil)
 	for {
@@ -399,13 +405,14 @@ func makeDir(dir string) (*os.Root, error) {
 			root.Close()
 			return nil, unwrapPath(err)
 		}
+		afterMkdir()
 		child, err := root.OpenRoot(missing[i])
 		root.Close()
 		if err != nil {
 			return nil, unwrapPath(err)
 		}
 		root = child
-		if created {
+		if created && ownFreshDir(root) {
 			if err := root.Chmod(".", 0o755); err != nil {
 				root.Close()
 				return nil, unwrapPath(err)
