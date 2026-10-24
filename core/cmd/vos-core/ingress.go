@@ -28,19 +28,14 @@ import (
 // when run as the wrong user.
 func runIngress(ctx context.Context, args []string, env recoverEnv) int {
 	errf := func(format string, a ...any) { fmt.Fprintf(env.stderr, "vos-core ingress: "+format+"\n", a...) }
-	usage := func() {
-		fmt.Fprintln(env.stderr, "usage: vos-core ingress set <id> --upstream http://<host>:<port>|unix:<absolute path>")
-		fmt.Fprintln(env.stderr, "       vos-core ingress list")
-		fmt.Fprintln(env.stderr, "       vos-core ingress remove <id>")
-		fmt.Fprintln(env.stderr, "Makes the surface of a module reachable under <id>.<host of public_url>.")
-	}
+	usage := func() { fmt.Fprint(env.stderr, ingressUsage) }
 	if len(args) == 0 {
 		usage()
 		return exitConfig
 	}
 	switch args[0] {
 	case "set":
-		return ingressSet(ctx, args[1:], env, errf)
+		return ingressSet(ctx, args[1:], env, errf, usage)
 	case "list":
 		if len(args) != 1 {
 			usage()
@@ -62,10 +57,33 @@ func runIngress(ctx context.Context, args []string, env recoverEnv) int {
 	}
 }
 
-func ingressSet(ctx context.Context, args []string, env recoverEnv, errf func(string, ...any)) int {
+// ingressUsage is the help of `vos-core ingress`, with an example: wrong
+// usage is the common case here.
+const ingressUsage = `usage: vos-core ingress set <id> --upstream http://<host>:<port>|unix:<absolute path>
+       vos-core ingress list
+       vos-core ingress remove <id>
+Makes the web surface of a module reachable under <id>.<host of public_url>.
+<id> is the module ID from module.json (2-32 characters: lowercase letters,
+digits and dashes, starting with a letter, not ending with a dash). The
+module must be registered with vos-core oidc-client set first.
+Example:
+  sudo -u vereinos vos-core ingress set imkerei --upstream http://imkerei:3000
+vos-core reads the entries at start: restart it after set and remove,
+e.g. sudo systemctl restart <service>. Details: docs/ingress.md
+`
+
+// restartHint ends the messages of set and remove.
+const restartHint = "Restart vos-core (e.g. sudo systemctl restart <service>, or stop and start it again)"
+
+func ingressSet(ctx context.Context, args []string, env recoverEnv, errf func(string, ...any), usage func()) int {
 	fset := flag.NewFlagSet("vos-core ingress set", flag.ContinueOnError)
 	fset.SetOutput(env.stderr)
-	upstream := fset.String("upstream", "", "where the core reaches the module: http://<host>:<port> or unix:<absolute path>")
+	fset.Usage = func() {
+		usage()
+		fmt.Fprintln(env.stderr, "Options of set:")
+		fset.PrintDefaults()
+	}
+	upstream := fset.String("upstream", "", "where the core reaches the web surface of the module: http://<host>:<port> or unix:<absolute path>")
 	// The ID may come before or after the options.
 	var id string
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -84,6 +102,7 @@ func ingressSet(ctx context.Context, args []string, env recoverEnv, errf func(st
 	}
 	if id == "" || *upstream == "" {
 		errf("give the module ID and --upstream")
+		usage()
 		return exitConfig
 	}
 	if _, err := ingress.ParseUpstream(*upstream); err != nil {
@@ -91,7 +110,7 @@ func ingressSet(ctx context.Context, args []string, env recoverEnv, errf func(st
 		return exitConfig
 	}
 	if !manifest.ValidID(id) {
-		errf("%q is not a module ID. `vos-core oidc-client list` shows the registered modules.", id)
+		errf("%q is not a module ID: 2-32 characters, lowercase letters, digits and dashes, starting with a letter (\"core\" is reserved). `vos-core oidc-client list` shows the registered modules.", id)
 		return exitConfig
 	}
 	if !ingress.ValidLabel(id) {
@@ -125,7 +144,7 @@ func ingressSet(ctx context.Context, args []string, env recoverEnv, errf func(st
 			id, id, moduleURL)
 		return exitConfig
 	case errors.Is(err, ingress.ErrNoIngress):
-		errf("%v: module %q has no surface (\"ingress\" in module.json).", err, id)
+		errf("%v: module %q has no web surface (no \"ingress\" in module.json).", err, id)
 		return exitConfig
 	case errors.Is(err, ingress.ErrInvalidUpstream), errors.Is(err, ingress.ErrNotDNSLabel):
 		errf("%v", err)
@@ -134,7 +153,7 @@ func ingressSet(ctx context.Context, args []string, env recoverEnv, errf func(st
 		errf("%v", err)
 		return exitRuntime
 	}
-	fmt.Fprintf(env.stderr, "Module %q is set. Restart vos-core; then it opens under %s (the host name needs DNS, see docs/ingress.md).\n", id, moduleURL)
+	fmt.Fprintf(env.stderr, "Module %q is set. %s; then it opens under %s (the host name needs DNS, see docs/ingress.md).\n", id, restartHint, moduleURL)
 	return 0
 }
 
@@ -185,6 +204,6 @@ func ingressRemove(ctx context.Context, id string, env recoverEnv, errf func(str
 		errf("%v", err)
 		return exitRuntime
 	}
-	fmt.Fprintf(env.stderr, "Module %q is removed. Restart vos-core; then its host answers 404.\n", id)
+	fmt.Fprintf(env.stderr, "Module %q is removed. %s; then its host answers 404.\n", id, restartHint)
 	return 0
 }

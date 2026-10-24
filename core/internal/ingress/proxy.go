@@ -14,8 +14,10 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 )
 
 // Limits of the proxy (docs/ingress.md).
@@ -33,9 +35,11 @@ const (
 	defaultCSP = "default-src 'self'; frame-ancestors 'none'"
 )
 
-// Cookie name prefixes the proxy strips from requests to modules (compared
-// without regard to case).
-var corePrefixes = []string{"vos_", "__host-", "__secure-"}
+// coreCookiePrefixes are the namespace of the core's cookies, lowercased:
+// modules neither get nor set them. Other __Host- and __Secure- cookies
+// belong to the module; they are its protection against cookies tossed
+// onto the parent domain by another module.
+var coreCookiePrefixes = []string{"vos_", "__host-vos_", "__secure-vos_"}
 
 // Options configures New. Zero durations take the package defaults; tests
 // shorten them.
@@ -64,11 +68,14 @@ type Proxy struct {
 	port        string
 	defaultPort string
 	total       time.Duration
+	// home is the start page of the core, the way back on error pages.
+	home string
 }
 
 type module struct {
 	id    string
 	path  string
+	home  string
 	proxy *httputil.ReverseProxy
 	tr    *http.Transport
 	br    *breaker
@@ -89,7 +96,7 @@ func New(mods []Module, opts Options) (*Proxy, error) {
 	if now == nil {
 		now = time.Now
 	}
-	p := &Proxy{modules: make(map[string]*module, len(mods)), port: core.port, defaultPort: core.defaultPort, total: orDefault(opts.TotalTimeout, TotalTimeout)}
+	p := &Proxy{modules: make(map[string]*module, len(mods)), port: core.port, defaultPort: core.defaultPort, total: orDefault(opts.TotalTimeout, TotalTimeout), home: core.home}
 	if core.ip {
 		if len(mods) > 0 {
 			logger.Warn("ingress: public_url uses an IP address, which has no subdomains; module surfaces are not served")
@@ -105,12 +112,13 @@ func New(mods []Module, opts Options) (*Proxy, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !strings.HasPrefix(md.Path, "/") {
-			return nil, fmt.Errorf("ingress: module %s: path %q must start with /", md.ID, md.Path)
+		if !manifest.ValidIngressPath(md.Path) {
+			return nil, fmt.Errorf("ingress: module %s: path %q must start with a single / and contain no control characters", md.ID, md.Path)
 		}
 		m := &module{
 			id:   md.ID,
 			path: md.Path,
+			home: core.home,
 			tr:   newTransport(up, orDefault(opts.DialTimeout, DialTimeout), orDefault(opts.ResponseHeaderTimeout, ResponseHeaderTimeout)),
 			br:   &breaker{module: md.ID, now: now, log: logger},
 			log:  logger,
@@ -180,7 +188,7 @@ func (p *Proxy) Wrap(next http.Handler) http.Handler {
 		}
 		m := p.modules[strings.TrimSuffix(host, "."+p.host)]
 		if m == nil {
-			writePage(w, r, http.StatusNotFound, pageNotFound)
+			writePage(w, r, http.StatusNotFound, pageNoModule, p.home)
 			return
 		}
 		p.serve(w, r, m)
@@ -213,22 +221,26 @@ func (p *Proxy) serve(w http.ResponseWriter, r *http.Request, m *module) {
 		redirect(w, m.path, http.StatusFound)
 		return
 	}
-	clean := cleanPath(r.URL.Path)
-	if blocked(clean) {
-		writePage(w, r, http.StatusNotFound, pageNotFound)
+	switch bad, vos := inspectPath(r.URL.Path); {
+	case bad:
+		writePage(w, r, http.StatusBadRequest, pageBadRequest, p.home)
+		return
+	case vos:
+		writePage(w, r, http.StatusNotFound, pageNotFound, p.home)
 		return
 	}
+	clean := cleanPath(r.URL.Path)
 	if wantsUpgrade(r) {
-		writePage(w, r, http.StatusNotImplemented, pageUpgrade)
+		writePage(w, r, http.StatusNotImplemented, pageUpgrade, p.home)
 		return
 	}
 	if r.ContentLength > MaxBody {
-		writePage(w, r, http.StatusRequestEntityTooLarge, pageTooLarge)
+		writePage(w, r, http.StatusRequestEntityTooLarge, pageTooLarge, p.home)
 		return
 	}
 	if !m.br.allow() {
 		w.Header().Set("Retry-After", retryAfter)
-		writePage(w, r, http.StatusServiceUnavailable, pageOpen)
+		writePage(w, r, http.StatusServiceUnavailable, pageOpen, p.home)
 		return
 	}
 	st := &reqState{path: clean, host: strings.ToLower(r.Host), inbound: r.Context(), outcome: outcomeNeutral}
@@ -253,11 +265,82 @@ func cleanPath(p string) string {
 	return c
 }
 
-// blocked reports the mandatory endpoints of modules (/vos/*): they are for
-// the core only and never reachable from the browser.
-func blocked(clean string) bool {
-	l := strings.ToLower(clean)
-	return l == "/vos" || strings.HasPrefix(l, "/vos/")
+// maxDecode is how often inspectPath percent-decodes a path beyond the
+// decoding of net/http, against servers that decode twice.
+const maxDecode = 3
+
+// inspectPath checks the decoded path p of a request to a module. bad
+// reports control characters (NUL included), also when encoded once more:
+// no module needs them, and servers read them differently. vos reports the
+// mandatory endpoints /vos and /vos/*, which are for the core only, the
+// way a lenient module server might read p: decoded again, "\" as "/",
+// path parameters (";…") cut off each segment, trailing dots and white
+// space trimmed, dot segments resolved, case ignored. The module still
+// gets cleanPath(p); the check only has to be stricter than any reading.
+func inspectPath(p string) (bad, vos bool) {
+	for i := 0; ; i++ {
+		if hasControl(p) {
+			return true, false
+		}
+		d := lenientUnescape(p)
+		if i == maxDecode || d == p {
+			break
+		}
+		p = d
+	}
+	segs := strings.Split(strings.ReplaceAll(p, `\`, "/"), "/")
+	for i, s := range segs {
+		s, _, _ = strings.Cut(s, ";")
+		s = strings.TrimLeftFunc(s, unicode.IsSpace)
+		if s != "." && s != ".." {
+			s = strings.TrimRightFunc(s, func(r rune) bool { return r == '.' || unicode.IsSpace(r) })
+		}
+		segs[i] = s
+	}
+	first, _, _ := strings.Cut(strings.TrimPrefix(path.Clean("/"+strings.Join(segs, "/")), "/"), "/")
+	return false, strings.EqualFold(first, "vos")
+}
+
+func hasControl(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] == 0x7f {
+			return true
+		}
+	}
+	return false
+}
+
+// lenientUnescape decodes every valid %XX in s and keeps the rest as it
+// is, unlike url.PathUnescape, which gives up on the first bad escape.
+func lenientUnescape(s string) string {
+	if !strings.Contains(s, "%") {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '%' && i+2 < len(s) && isHex(s[i+1]) && isHex(s[i+2]) {
+			b.WriteByte(unhex(s[i+1])<<4 | unhex(s[i+2]))
+			i += 2
+			continue
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
+func isHex(c byte) bool {
+	return '0' <= c && c <= '9' || 'a' <= c && c <= 'f' || 'A' <= c && c <= 'F'
+}
+
+func unhex(c byte) byte {
+	switch {
+	case c <= '9':
+		return c - '0'
+	case c <= 'F':
+		return c - 'A' + 10
+	default:
+		return c - 'a' + 10
+	}
 }
 
 func wantsUpgrade(r *http.Request) bool {
@@ -329,9 +412,11 @@ func rewrite(pr *httputil.ProxyRequest, up Upstream, scheme string) {
 	out.Header.Set("X-Forwarded-Host", st.host)
 }
 
+// coreCookie reports names in the namespace of the core (compared without
+// regard to case).
 func coreCookie(name string) bool {
 	l := strings.ToLower(strings.TrimSpace(name))
-	for _, p := range corePrefixes {
+	for _, p := range coreCookiePrefixes {
 		if strings.HasPrefix(l, p) {
 			return true
 		}
@@ -339,8 +424,8 @@ func coreCookie(name string) bool {
 	return false
 }
 
-// stripCoreCookies removes the cookies of the core from the Cookie header
-// and drops the header when nothing is left.
+// stripCoreCookies removes the cookies of the core from the Cookie header,
+// should a browser send them, and drops the header when nothing is left.
 func stripCoreCookies(h http.Header) {
 	var keep []string
 	for _, line := range h.Values("Cookie") {
@@ -361,25 +446,13 @@ func stripCoreCookies(h http.Header) {
 	}
 }
 
-// reservedCookie reports names in the namespace of the core, which a
-// module must not set.
-func reservedCookie(name string) bool {
-	l := strings.ToLower(strings.TrimSpace(name))
-	for _, p := range []string{"vos_", "__host-vos_", "__secure-vos_"} {
-		if strings.HasPrefix(l, p) {
-			return true
-		}
-	}
-	return false
-}
-
 // moduleCookie rewrites one Set-Cookie line of a module: names of the core
 // are refused, and Domain goes, so the cookie stays on the module host and
 // cannot be tossed onto the parent domain. Path stays as the module sets it.
 func moduleCookie(line string) (string, bool) {
 	parts := strings.Split(line, ";")
 	name, _, ok := strings.Cut(parts[0], "=")
-	if !ok || strings.TrimSpace(name) == "" || reservedCookie(name) {
+	if !ok || strings.TrimSpace(name) == "" || coreCookie(name) {
 		return "", false
 	}
 	out := []string{strings.TrimSpace(parts[0])}
@@ -434,7 +507,7 @@ func (m *module) errorHandler(w http.ResponseWriter, r *http.Request, err error)
 	switch {
 	case errors.Is(err, errTooLarge) || (st.body != nil && st.body.exceeded.Load()):
 		st.outcome = outcomeNeutral
-		writePage(w, r, http.StatusRequestEntityTooLarge, pageTooLarge)
+		writePage(w, r, http.StatusRequestEntityTooLarge, pageTooLarge, m.home)
 		return
 	case st.inbound.Err() != nil:
 		// The browser went away; that says nothing about the module.
@@ -449,7 +522,7 @@ func (m *module) errorHandler(w http.ResponseWriter, r *http.Request, err error)
 	}
 	// Only module and status: err holds the URL with path and query.
 	m.log.Warn("ingress: request to a module failed", "module", m.id, "status", status)
-	writePage(w, r, status, page)
+	writePage(w, r, status, page, m.home)
 }
 
 // isTimeout tells a module that is too slow (504) from one that cannot

@@ -28,6 +28,8 @@ type coreAddr struct {
 	// defaultPort is the port of the scheme, meant by a Host without port.
 	defaultPort string
 	ip          bool
+	// home is the start page of the core: <scheme>://<host>[:port]/.
+	home string
 }
 
 func parsePublicURL(raw string) (coreAddr, error) {
@@ -35,7 +37,7 @@ func parsePublicURL(raw string) (coreAddr, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
 		return coreAddr{}, fmt.Errorf("ingress: public URL %q is not an absolute http(s) URL", raw)
 	}
-	a := coreAddr{scheme: u.Scheme, host: strings.TrimSuffix(strings.ToLower(u.Hostname()), "."), port: u.Port(), defaultPort: "443"}
+	a := coreAddr{scheme: u.Scheme, host: strings.TrimSuffix(strings.ToLower(u.Hostname()), "."), port: u.Port(), defaultPort: "443", home: u.Scheme + "://" + u.Host + "/"}
 	if u.Scheme == "http" {
 		a.defaultPort = "80"
 	}

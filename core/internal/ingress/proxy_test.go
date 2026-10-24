@@ -3,6 +3,8 @@ package ingress
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"io"
 	"log/slog"
 	"net"
@@ -25,7 +27,6 @@ const (
 	testPublicURL = "http://localhost:8300"
 	moduleOrigin  = "http://imkerei.localhost:8300"
 	coreCSP       = "default-src 'self'; frame-ancestors 'none'"
-	pageCSP       = "default-src 'none'; frame-ancestors 'none'"
 )
 
 var quiet = slog.New(slog.DiscardHandler)
@@ -144,9 +145,12 @@ func TestCookiesToModule(t *testing.T) {
 		in   string
 		want []string
 	}{
-		{"vos_session=1; __Host-vos_session=2; __Secure-x=3; vos_external=4; a=b", []string{"a=b"}},
+		// AK 2: only the namespace of the core goes; other __Host- and
+		// __Secure- cookies are the module's own.
+		{"vos_session=1; __Host-vos_session=2; __Secure-vos_x=3; vos_external=4; __Host-m=5; __Secure-x=6; a=b", []string{"__Host-m=5; __Secure-x=6; a=b"}},
 		{"vos_session=1; __Host-vos_session=2", nil},
-		{"VOS_x=1; __host-y=2; c=d; e=f", []string{"c=d; e=f"}},
+		{"VOS_x=1; __host-VOS_y=2; __SECURE-vos_z=3; c=d; e=f", []string{"c=d; e=f"}},
+		{"__host-y=2; vosx=1; x_vos_=3", []string{"__host-y=2; vosx=1; x_vos_=3"}},
 	} {
 		req := at("GET", "/")
 		req.Header.Set("Cookie", tc.in)
@@ -178,22 +182,68 @@ func TestVosPathsBlocked(t *testing.T) {
 	var calls atomic.Int32
 	up := upstream(t, func(w http.ResponseWriter, r *http.Request) { calls.Add(1) })
 	h := core(t, imkerei(up), Options{})
-	for _, p := range []string{
-		"/vos/export?subject=1", "/VOS/health", "//vos/records", "/x/../vos/erase", "/vos",
-		"/%2Fvos/records", `/\vos\export`, "/Vos/",
+	for _, tc := range []struct {
+		path string
+		want int
+	}{
+		// AK 4
+		{"/vos/export?subject=1", 404}, {"/VOS/health", 404}, {"//vos/records", 404}, {"/x/../vos/erase", 404},
+		{"/vos", 404}, {"/Vos/", 404},
+		// separators: encoded slash, backslash, dot segments
+		{"/%2Fvos/records", 404}, {"/vos%2Fexport", 404}, {"/vos%2fexport", 404}, {`/\vos\export`, 404},
+		{"/vos%5Cexport", 404}, {"/./vos/export", 404}, {"/a/./../vos", 404}, {"///vos//export", 404},
+		// path parameters, as servlet stacks cut them per segment
+		{"/vos;x/export?subject=1", 404}, {"/vos;/export", 404}, {"/VOS;/erase", 404}, {"/vos;jsessionid=1", 404},
+		{"/.;/vos/export", 404}, {"/x/..;/vos/export", 404}, {"/vos%3Bx/export", 404},
+		// trailing dots and white space, also encoded
+		{"/vos./export", 404}, {"/vos%2e/export", 404}, {"/vos%2E%2E%2E/export", 404}, {"/vos%20/export", 404},
+		{"/vos.%20.%20/export", 404}, {"/%20vos/export", 404}, {"/vos%C2%A0/export", 404},
+		// percent-encoded letters and double encoding
+		{"/%76os/export", 404}, {"/%56%4F%53/export", 404}, {"/vos%252Fexport", 404}, {"/vos%252e/export", 404},
+		{"/%2576os/export", 404}, {"/vos%25252e/export", 404}, {"/vos%253Bx/export", 404}, {"/vos%2e/x%25zz", 404},
+		// control characters, encoded once or more: 400
+		{"/vos%00/export", 400}, {"/x%00", 400}, {"/vos%09/export", 400}, {"/vos%0A/export", 400}, {"/a%1fb", 400},
+		{"/a%7Fb", 400}, {"/vos%2500/export", 400}, {"/a%25250Ab", 400},
 	} {
-		rec := do(h, at("POST", p))
-		if rec.Code != http.StatusNotFound || rec.Header().Get("Content-Security-Policy") != pageCSP {
-			t.Errorf("%s: status %d, want the 404 page", p, rec.Code)
-		}
+		t.Run(tc.path, func(t *testing.T) {
+			rec := do(h, at("POST", tc.path))
+			if rec.Code != tc.want || rec.Header().Get("Content-Security-Policy") != pageCSP {
+				t.Errorf("status %d, want the %d page", rec.Code, tc.want)
+			}
+		})
 	}
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("upstream called %d times", n)
 	}
 	// Paths that only look similar still reach the module.
-	for _, p := range []string{"/vosx", "/x/vos/y"} {
+	for _, p := range []string{"/vosx", "/x/vos/y", "/vos-export", "/vo%73x", "/x;/vos", "/.vos/export", "/v%20os"} {
 		if rec := do(h, at("GET", p)); rec.Code != http.StatusOK {
 			t.Errorf("%s: status %d", p, rec.Code)
+		}
+	}
+}
+
+func TestInspectPath(t *testing.T) {
+	for _, tc := range []struct {
+		decoded  string
+		bad, vos bool
+	}{
+		{"/vos", false, true},
+		{"/vos;a=b/export", false, true},
+		{"/vos　/export", false, true},
+		{"/vos%2e", false, true},
+		{"/vos%", false, false},
+		{"/vos%zz", false, false},
+		{"/vos%2", false, false},
+		{"/\x00", true, false},
+		{"/%2500", true, false},
+		{"/%25252500", false, false}, // decoded only three more times
+		{"/..", false, false},
+		{"", false, false},
+		{"*", false, false},
+	} {
+		if bad, vos := inspectPath(tc.decoded); bad != tc.bad || vos != tc.vos {
+			t.Errorf("inspectPath(%q) = %v, %v; want %v, %v", tc.decoded, bad, vos, tc.bad, tc.vos)
 		}
 	}
 }
@@ -608,13 +658,70 @@ func TestNewRejects(t *testing.T) {
 		mods []Module
 		pub  string
 	}{
-		"bad public URL": {imkerei("http://imkerei:3000"), "verein.example"},
-		"bad upstream":   {imkerei("https://imkerei:3000"), testPublicURL},
-		"bad path":       {[]Module{{ID: "imkerei", Upstream: "http://imkerei:3000", Path: "app"}}, testPublicURL},
-		"no DNS label":   {[]Module{{ID: "ab-", Upstream: "http://imkerei:3000", Path: "/"}}, testPublicURL},
+		"bad public URL":         {imkerei("http://imkerei:3000"), "verein.example"},
+		"bad upstream":           {imkerei("https://imkerei:3000"), testPublicURL},
+		"bad path":               {[]Module{{ID: "imkerei", Upstream: "http://imkerei:3000", Path: "app"}}, testPublicURL},
+		"protocol-relative path": {[]Module{{ID: "imkerei", Upstream: "http://imkerei:3000", Path: "//evil.example"}}, testPublicURL},
+		"backslash path":         {[]Module{{ID: "imkerei", Upstream: "http://imkerei:3000", Path: `/\evil.example`}}, testPublicURL},
+		"control in path":        {[]Module{{ID: "imkerei", Upstream: "http://imkerei:3000", Path: "/a\r\nb"}}, testPublicURL},
+		"no DNS label":           {[]Module{{ID: "ab-", Upstream: "http://imkerei:3000", Path: "/"}}, testPublicURL},
 	} {
 		if _, err := New(tc.mods, Options{PublicURL: tc.pub, Logger: quiet}); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// The error pages lead back to the start page of the core, not to / of
+// the (broken or unknown) module host, and the 404 of an unknown host
+// tells administrators where to look.
+func TestErrorPages(t *testing.T) {
+	dead := func() string {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr := l.Addr().String()
+		l.Close()
+		return "http://" + addr
+	}()
+	for _, tc := range []struct {
+		pub, url string
+		status   int
+		home     string
+		admin    bool
+	}{
+		{testPublicURL, "http://foo.localhost:8300/", 404, "http://localhost:8300/", true},
+		{testPublicURL, "http://imkerei.localhost:8300/vos/export", 404, "http://localhost:8300/", false},
+		{testPublicURL, "http://imkerei.localhost:8300/x", 502, "http://localhost:8300/", false},
+		{testPublicURL, "http://imkerei.localhost:8300/a%00", 400, "http://localhost:8300/", false},
+		{"https://verein.example", "https://foo.verein.example/", 404, "https://verein.example/", true},
+		{"https://verein.example:8443/", "https://imkerei.verein.example:8443/x", 502, "https://verein.example:8443/", false},
+	} {
+		h := core(t, imkerei(dead), Options{PublicURL: tc.pub})
+		rec := do(h, httptest.NewRequest("GET", tc.url, nil))
+		body := rec.Body.String()
+		if rec.Code != tc.status {
+			t.Errorf("%s: status %d, want %d", tc.url, rec.Code, tc.status)
+		}
+		if !strings.Contains(body, `href="`+tc.home+`"`) || strings.Contains(body, `href="/"`) {
+			t.Errorf("%s: no link to %s:\n%s", tc.url, tc.home, body)
+		}
+		if got := strings.Contains(body, "vos-core ingress list"); got != tc.admin {
+			t.Errorf("%s: admin hint shown = %v, want %v", tc.url, got, tc.admin)
+		}
+		if !strings.Contains(body, `<meta name="color-scheme" content="light dark">`) || strings.Contains(body, "<script") {
+			t.Errorf("%s: page head:\n%s", tc.url, body)
+		}
+		// The style is allowed by its hash, nothing else.
+		sum := sha256.Sum256([]byte(pageStyle))
+		csp := rec.Header().Get("Content-Security-Policy")
+		if !strings.HasPrefix(csp, "default-src 'none';") || !strings.Contains(csp, "style-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'") ||
+			!strings.Contains(body, "<style>"+pageStyle+"</style>") {
+			t.Errorf("%s: CSP %q does not match the style", tc.url, csp)
+		}
+	}
+	if strings.Contains(pageTooLarge.De, "MiB") || !strings.Contains(pageTooLarge.De, "10 Megabyte") {
+		t.Errorf("413 text: %q", pageTooLarge.De)
 	}
 }

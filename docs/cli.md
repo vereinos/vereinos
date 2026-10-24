@@ -91,16 +91,19 @@ vos-core external-login identities --account <konto-id>   # Verknüpfungen eines
 
 ## Server-Befehl: Modul-Oberflächen
 
-Ebenfalls Teil des Kerns: `vos-core ingress` trägt ein, wo der Kern die Oberfläche eines Moduls erreicht. Sie öffnet sich dann unter `<id>.<host aus public_url>`, etwa `https://imkerei.verein.example`. Er läuft wie `vos-core oidc-client` auf dem Server als Besitzer der Datenbank. Einzelheiten zu DNS, vorgelagertem Proxy und Grenzen: [Ingress](ingress.md).
+Ebenfalls Teil des Kerns: `vos-core ingress` trägt ein, wo der Kern die Oberfläche eines Moduls erreicht. Sie öffnet sich dann unter `<id>.<host aus public_url>`, etwa `https://imkerei.verein.example`. Alle Unterbefehle laufen wie `vos-core oidc-client` auf dem Server als Besitzer der Datenbank. Die Einrichtung Schritt für Schritt (DNS, vorgelagerter Proxy, Neustart, Test) und die Fehlersuche stehen in [Ingress](ingress.md).
 
 ```sh
 sudo -u vereinos vos-core ingress set imkerei --upstream http://imkerei:3000
 sudo -u vereinos vos-core ingress set imkerei --upstream unix:/run/vereinos/ingress/imkerei.sock
-vos-core ingress list              # ID, Adresse im Browser, Upstream, letzte Änderung
+sudo -u vereinos vos-core ingress list            # ID, Adresse im Browser, Upstream, letzte Änderung
 sudo -u vereinos vos-core ingress remove imkerei
 ```
 
-- Nur für Module, die als OIDC-Client registriert sind und im Manifest `ingress` angeben. Die ID muss ein DNS-Label sein (darf nicht auf `-` enden).
-- Der Kern liest die Einträge beim Start: Nach `set` und `remove` `vos-core` neu starten.
+- Nur für Module, die als OIDC-Client registriert sind und im Manifest `ingress` angeben.
+- Modul-ID: 2–32 Zeichen, Kleinbuchstaben, Ziffern und `-`, beginnt mit einem Buchstaben und endet nicht auf `-` (sie wird Teil des Hostnamens).
+- `public_url` braucht einen Hostnamen: Mit einer IP-Adresse gibt es keine Subdomains, `set` endet dann mit Exit-Code 2.
+- Der Kern liest die Einträge beim Start: Nach `set` und `remove` `vos-core` neu starten, etwa mit `sudo systemctl restart <dienst>`.
+- `set` ohne Argumente oder mit `--help` zeigt Aufruf und Beispiel.
 - `set` und `remove` schreiben ins Prüfprotokoll (`ingress.set`, `ingress.remove`, Akteur `system/cli`, Ziel `module/<id>`) und brauchen die vorhandene `core.key`, `list` nicht.
-- Exit-Codes: `0` Erfolg, `1` Datenbankfehler, `2` falscher Aufruf, unbekannter Client, Manifest ohne `ingress`, ungültiger Upstream, ID ohne gültiges DNS-Label, `public_url` mit IP-Adresse, kein Eintrag bei `remove`, fehlende `core.key` oder falscher Benutzer.
+- Exit-Codes: `0` Erfolg, `1` Datenbankfehler, `2` falscher Aufruf, unbekannter Client, Manifest ohne `ingress`, ungültiger Upstream, ungültige Modul-ID, `public_url` mit IP-Adresse, kein Eintrag bei `remove`, fehlende `core.key` oder falscher Benutzer.

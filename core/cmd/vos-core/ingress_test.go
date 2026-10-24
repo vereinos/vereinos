@@ -93,14 +93,15 @@ func TestIngressRejects(t *testing.T) {
 		msg  string
 	}{
 		"unknown client":        {[]string{"set", "nope", "--upstream", "http://nope:3000"}, "not registered"},
-		"invalid id":            {[]string{"set", "Nope!", "--upstream", "http://nope:3000"}, "not a module ID"},
+		"invalid id":            {[]string{"set", "Nope!", "--upstream", "http://nope:3000"}, "lowercase letters, digits and dashes"},
 		"id no DNS label":       {[]string{"set", "ab-", "--upstream", "http://ab:3000"}, "host name"},
-		"manifest no ingress":   {[]string{"set", "kasse", "--upstream", "http://kasse:3000"}, "no surface"},
+		"manifest no ingress":   {[]string{"set", "kasse", "--upstream", "http://kasse:3000"}, "no web surface"},
+		"set without arguments": {[]string{"set"}, "Example:\n  sudo -u vereinos vos-core ingress set imkerei --upstream http://imkerei:3000"},
 		"upstream with path":    {[]string{"set", "imkerei", "--upstream", "http://imkerei:3000/app"}, "invalid upstream"},
 		"upstream without port": {[]string{"set", "imkerei", "--upstream", "http://imkerei"}, "invalid upstream"},
 		"upstream https":        {[]string{"set", "imkerei", "--upstream", "https://imkerei:3000"}, "invalid upstream"},
 		"relative socket":       {[]string{"set", "imkerei", "--upstream", "unix:imkerei.sock"}, "invalid upstream"},
-		"no upstream":           {[]string{"set", "imkerei"}, "--upstream"},
+		"no upstream":           {[]string{"set", "imkerei"}, "usage: vos-core ingress set"},
 		"no id":                 {[]string{"set", "--upstream", "http://imkerei:3000"}, "module ID"},
 		"two ids":               {[]string{"set", "imkerei", "--upstream", "http://imkerei:3000", "kasse"}, "module ID"},
 		"no subcommand":         {nil, "usage"},
@@ -115,6 +116,9 @@ func TestIngressRejects(t *testing.T) {
 				t.Fatalf("exit %d, stdout %q, stderr:\n%s\nwant 2 and %q", code, stdout, stderr, tc.msg)
 			}
 		})
+	}
+	if code, _, stderr := f.runIngressCmd("set", "--help"); code != 0 || !strings.Contains(stderr, "Example:") || !strings.Contains(stderr, "-upstream") || !strings.Contains(stderr, "restart") {
+		t.Errorf("set --help: exit %d, stderr:\n%s", code, stderr)
 	}
 	if n := countIngress(t, f); n != 0 {
 		t.Fatalf("%d entries stored", n)

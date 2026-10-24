@@ -31,6 +31,22 @@ var ReservedIDs = map[string]bool{"core": true}
 // names from an ID given on the command line check it with this first.
 func ValidID(id string) bool { return idPattern.MatchString(id) && !ReservedIDs[id] }
 
+// ValidIngressPath reports whether p can be ingress.path: a path on the
+// module host that starts with one "/". "//x" and "/\x" would make the
+// redirect of GET / point to another host; control characters have no
+// place in a Location header.
+func ValidIngressPath(p string) bool {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.HasPrefix(p, `/\`) {
+		return false
+	}
+	for i := 0; i < len(p); i++ {
+		if p[i] < 0x20 || p[i] == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
 type Manifest struct {
 	ID          string            `json:"id"`
 	Version     string            `json:"version"`
@@ -125,8 +141,8 @@ func (m *Manifest) Validate() error {
 		if m.Ingress.Port < 1 || m.Ingress.Port > 65535 {
 			fail("ingress.port %d: must be 1–65535", m.Ingress.Port)
 		}
-		if !strings.HasPrefix(m.Ingress.Path, "/") {
-			fail("ingress.path %q: must start with /", m.Ingress.Path)
+		if !ValidIngressPath(m.Ingress.Path) {
+			fail("ingress.path %q: must start with a single / (not // or /\\) and contain no control characters", m.Ingress.Path)
 		}
 	}
 	for _, p := range m.Permissions {
