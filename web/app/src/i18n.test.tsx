@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
 import { detectLanguage, LANGUAGES } from './i18n';
-import { click, flush, jsonResponse, NO_ACCOUNT, renderApp, SIGNED_IN, SIGNED_OUT, stubApi } from './test/render';
+import { click, flush, jsonResponse, NO_ACCOUNT, renderApp, settingsButton, SIGNED_IN, SIGNED_OUT, stubApi } from './test/render';
 import { stubWebAuthn } from './test/webauthn';
 
 function keys(obj: object, prefix = ''): string[] {
@@ -56,7 +56,7 @@ describe('app shell translations', () => {
       const settings = { scheme: 'system' as const, language };
       const home = await renderApp({ settings, i18nOptions });
       await flush();
-      await click(home.container.querySelector('button[aria-expanded]'));
+      await click(settingsButton(home.container));
       const notFound = await renderApp({ path: '/gibt-es-nicht', settings, i18nOptions });
       await flush();
 
@@ -354,7 +354,7 @@ describe('club wizard translations', () => {
       });
       const home = await renderApp({ settings, i18nOptions });
       await flush();
-      await click(home.container.querySelector('button[aria-expanded]'));
+      await click(settingsButton(home.container));
       const wizard = await renderApp({ path: '/verein/einrichten', settings, i18nOptions });
       await flush();
       const texts = [wizard.text()];

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -90,7 +91,10 @@ func TestSetListRemoveLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	addClient(t, st, testManifest("imkerei", &manifest.Ingress{Port: 3000, Path: "/app/"}))
+	imk := testManifest("imkerei", &manifest.Ingress{Port: 3000, Path: "/app/"})
+	imk.Name = map[string]string{"de": "Imkerei", "en": "Beekeeping"}
+	imk.Provides.Rights = []string{"imkerei.voelker.lesen"}
+	addClient(t, st, imk)
 	addClient(t, st, testManifest("kasse", nil))
 	now := time.Date(2026, 10, 24, 9, 0, 0, 0, time.UTC)
 
@@ -123,7 +127,9 @@ func TestSetListRemoveLoad(t *testing.T) {
 		t.Fatalf("list: %+v, %v", routes, err)
 	}
 	mods, err := Load(ctx, st, quiet)
-	if err != nil || len(mods) != 1 || mods[0] != (Module{ID: "imkerei", Label: label, Upstream: "unix:/run/vereinos/ingress/imkerei.sock", Path: "/app/"}) {
+	want := Module{ID: "imkerei", Label: label, Upstream: "unix:/run/vereinos/ingress/imkerei.sock", Path: "/app/",
+		Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Rights: []string{"imkerei.voelker.lesen"}}
+	if err != nil || len(mods) != 1 || !reflect.DeepEqual(mods[0], want) {
 		t.Fatalf("load: %+v, %v", mods, err)
 	}
 	recs, err := log.List(ctx, audit.Filter{Action: ActionSet})

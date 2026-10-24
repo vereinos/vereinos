@@ -1,13 +1,27 @@
-import { useEffect, useLayoutEffect } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import type { VosTopbar } from '@vereinos/topbar';
+import { useAuth } from '@/lib/auth-context';
 import { ClubWizardProvider } from '@/lib/club-wizard-context';
 import { reloadPage } from '@/lib/reload';
 import { Navigation } from './navigation';
 import { SecondFactorNoticeProvider } from './second-factor-notice';
+import { SettingsMenu } from './settings-menu';
+import { TopBar } from './top-bar';
 
 export function AppShell() {
   const { t } = useTranslation();
+  const { auth } = useAuth();
+  const displayName = auth.state === 'ready' ? auth.status.account?.displayName : undefined;
+  const bar = useRef<VosTopbar>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const toggleSettings = useCallback(() => setSettingsOpen((o) => !o), []);
+  const closeSettings = useCallback((returnFocus: boolean) => {
+    setSettingsOpen(false);
+    if (returnFocus) bar.current?.focusProfile();
+  }, []);
+  const isTrigger = useCallback((e: Event) => !!bar.current?.isProfileTarget(e), []);
 
   // Layout effect: runs before the page's own effects, which may set a more precise title.
   useLayoutEffect(() => {
@@ -35,6 +49,8 @@ export function AppShell() {
           >
             {t('shell.skipToContent')}
           </a>
+          <TopBar barRef={bar} displayName={displayName} profileExpanded={settingsOpen} onProfile={toggleSettings} />
+          <SettingsMenu open={settingsOpen} onClose={closeSettings} isTrigger={isTrigger} />
           <Navigation />
           <main
             id="main"

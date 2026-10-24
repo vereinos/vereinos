@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @vereinos/app dev",
-    "build": "pnpm --filter @vereinos/app build",
+    "build": "pnpm --filter @vereinos/app build && pnpm --filter @vereinos/topbar build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
   }

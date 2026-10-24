@@ -1,0 +1,69 @@
+# Obere Leiste für Module (`topbar.v1`)
+
+Kern und Module zeigen oben dieselbe Leiste: links das Modul-Raster („Apps“) und der Name der App, rechts Glocke, Chat und Postfach (sobald es dafür Zähler gibt) und der Profil-Knopf. Die Leiste ist ein Web Component, `<vos-topbar>`, und kommt als Skript vom Kern. Ein Modul kopiert nichts und braucht keinen Token.
+
+## Einbinden
+
+```html
+<script src="https://verein.example/sdk/topbar.v1.js" defer></script>
+
+<vos-topbar core="https://verein.example" current="imkerei"></vos-topbar>
+```
+
+- `https://verein.example` ist die Adresse des Kerns (`public_url`). Das Modul kennt sie ohnehin, sie ist der Aussteller (`iss`) der Anmeldung über OIDC.
+- `current` ist die ID des Moduls aus dem Manifest. Die Kachel des Moduls ist im Raster markiert, und der Name der App neben dem Raster kommt aus dem Manifest, in der Sprache der Seite.
+- Die Leiste setzt sich mit `position: sticky` oben an die Seite (64 px hoch). Der Inhalt des Moduls folgt darunter; ein Modul mit eigener fester Kopfzeile sollte diese weglassen.
+
+Weitere Attribute, alle freiwillig:
+
+| Attribut | Wirkung |
+| --- | --- |
+| `lang` | Sprache der Leiste (`de`, `en`). Ohne Attribut gilt `<html lang>`, sonst Deutsch. Ändert sich `<html lang>`, folgt die Leiste. |
+| `app-name` | Name der App, solange die Leiste keine Daten hat (ohne Sitzung). Sonst steht dort die ID aus `current`. |
+
+`v1` in der Adresse ist die Version des Vertrags. Eine inkompatible Änderung kommt als `topbar.v2.js` daneben; `topbar.v1.js` bleibt.
+
+## Was die Leiste tut
+
+- Beim Laden und wenn der Tab wieder sichtbar wird (höchstens einmal je Minute) holt sie `GET <kern>/api/v1/topbar` mit `fetch(…, {credentials: "include"})`. Modul-Host und Kern gehören zur selben Site, deshalb schickt der Browser das Sitzungs-Cookie des Kerns mit. Das Modul sieht dieses Cookie nie: Es ist ein Host-Cookie des Kerns und gilt nur für dessen Host.
+- **Raster („Apps“):** zuerst „Verein“ (der Kern), dann die Module, die das Konto sehen darf, nach Namen sortiert, jeweils mit dem Anfangsbuchstaben als Symbol. Unter 600 px Breite öffnet es als Fläche von unten, sonst als Panel unter dem Knopf. Bedienung mit Tastatur: Enter oder Leertaste öffnet, Pfeiltasten wandern, Escape schließt.
+- **Glocke, Chat, Postfach** erscheinen nur, wenn der Kern dafür einen Zähler liefert, mit Abzeichen (ab 100 „99+“). Ohne Zähler gibt es keinen Knopf.
+- **Profil:** Die Leiste löst das abbrechbare Ereignis `vos-topbar-profile` aus. Bricht niemand es ab (`preventDefault()`), zeigt sie ein kleines Menü: Anzeigename, „Konto und Sicherheit“ und „Zur Vereinsverwaltung“, beide im Kern. Der Kern selbst bricht es ab und öffnet sein Einstellungsmenü. Abmelden aus einem Modul heraus gibt es noch nicht.
+- **Ohne Sitzung oder bei einem Fehler** zeigt die Leiste nur den Namen der App und den Link „Anmelden“ zum Kern. Sie wirft nie und hält die Seite nicht auf.
+- Farben kommen aus den Material-3-Variablen `--md-sys-color-*`, wenn die Seite sie setzt; sonst nimmt die Leiste die Standardfarben von VereinOS (hell und dunkel nach `prefers-color-scheme`). Die Leiste hat ein eigenes Shadow DOM, ihr CSS stört das Modul nicht und umgekehrt.
+
+## Content Security Policy
+
+Setzt das Modul **keine** eigene CSP, erlaubt der Ingress Skript und Abruf vom Kern bereits ([docs/ingress.md](../docs/ingress.md#antwort-an-den-browser)):
+
+```
+default-src 'self'; script-src 'self' https://verein.example; connect-src 'self' https://verein.example; frame-ancestors 'none'
+```
+
+Setzt das Modul eine **eigene** CSP, bleibt sie unverändert. Dann muss sie die Kern-Origin selbst in `script-src` und `connect-src` erlauben. Die Leiste braucht kein `'unsafe-inline'`: Ihre Stile kommen als Constructable Stylesheet ins Shadow DOM.
+
+## Die Schnittstelle `GET /api/v1/topbar`
+
+Schema: [contracts/topbar.v1.json](contracts/topbar.v1.json).
+
+```json
+{
+  "account": { "displayName": "Erika Mustermann" },
+  "coreUrl": "https://verein.example",
+  "modules": [
+    { "id": "imkerei", "name": { "de": "Imkerei", "en": "Beekeeping" }, "url": "https://imkerei-k7m2qx9a.verein.example/" }
+  ],
+  "counters": {}
+}
+```
+
+- Ohne gültige Sitzung des Kerns `401`. Ein bestimmtes Recht ist nicht nötig. Die Antwort trägt `Cache-Control: no-store`.
+- `modules`: die Module, deren Oberfläche der Kern seit dem Start ausliefert (Ingress-Eintrag und Adresse). Sichtbar ist ein Modul, wenn das Konto mindestens ein Recht aus `provides.rights` des Manifests hat (`admin` hat alle); ein Modul ohne `provides.rights` sehen alle angemeldeten Konten.
+- `counters`: Schlüssel `notifications`, `inbox`, `chat`, je `{"unread": <Anzahl>, "url": "<Ziel>"}`. Ein Schlüssel fehlt, wenn es keinen Zähler gibt, er fehlschlägt oder länger als 300 ms braucht. Unbekannte Schlüssel ignoriert die Leiste.
+- **CORS** gilt nur für diesen Endpunkt und nur für die Origins der ausgelieferten Modul-Hosts (Schema, Host und Port, exakter Vergleich): `Access-Control-Allow-Origin: <Modul-Origin>`, `Access-Control-Allow-Credentials: true`, `Vary: Origin`. Eine Vorabanfrage (`OPTIONS`) ist nur für `GET` ohne zusätzliche Header erlaubt, also auch ohne `Authorization`. Alle anderen Origins, `null` eingeschlossen, bekommen keine CORS-Header; alle anderen Kern-APIs nie.
+
+## Datenschutz und Sicherheit
+
+Jedes Modul, also auch ein kompromittiertes, kann über die Leiste für das angemeldete Konto lesen: den Anzeigenamen (den es über OIDC ohnehin bekommt), Namen und Adressen der Module, die das Konto sehen darf, und die Zähler. Keine E-Mail-Adresse, keine Konto-ID, keine Rechte. Das ist bewusst so in Kauf genommen. Schreiben kann ein Modul über diesen Weg nichts: Der Endpunkt liest nur, und die schreibenden APIs des Kerns prüfen weiter die Origin.
+
+Der Kern speichert dafür nichts Neues und protokolliert keine Abrufe.

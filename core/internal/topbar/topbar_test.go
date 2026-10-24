@@ -1,0 +1,402 @@
+package topbar
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+)
+
+const (
+	coreURL    = "https://verein.example"
+	imkereiURL = "https://imkerei-k7m2qx9a.verein.example/"
+	kasseURL   = "https://kasse-abcdefgh.verein.example/"
+	offenURL   = "https://offen-mnpqrstu.verein.example/"
+)
+
+// fakeIdentifier takes the account from X-Test-Account; without it the
+// request is unauthenticated.
+type fakeIdentifier struct{}
+
+func (fakeIdentifier) Identify(r *http.Request) (access.Principal, error) {
+	id := r.Header.Get("X-Test-Account")
+	if id == "" {
+		return access.Principal{}, access.ErrUnauthenticated
+	}
+	return access.Principal{ID: id}, nil
+}
+
+type fakeAccounts map[string]string
+
+func (f fakeAccounts) DisplayName(_ context.Context, id string) (string, error) {
+	n, ok := f[id]
+	if !ok {
+		return "", access.ErrUnauthenticated
+	}
+	return n, nil
+}
+
+// fakeRights holds rights per account; "admin" holds every right, as with
+// roles.Service.
+type fakeRights map[string][]string
+
+func (f fakeRights) HasRight(_ context.Context, id string, r access.Right) (bool, error) {
+	if id == "admin" {
+		return true, nil
+	}
+	return slices.Contains(f[id], string(r)), nil
+}
+
+func testModules() []Module {
+	return []Module{
+		{ID: "kasse", Name: map[string]string{"de": "Kasse", "en": "Cash desk"}, URL: kasseURL, Rights: []string{"kasse.buchen"}},
+		{ID: "imkerei", Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, URL: imkereiURL, Rights: []string{"imkerei.voelker.lesen", "imkerei.voelker.schreiben"}},
+		{ID: "offen", Name: map[string]string{"en": "Open board"}, URL: offenURL},
+	}
+}
+
+func newTestHandler(t *testing.T, mods []Module) *Handler {
+	t.Helper()
+	h, err := NewHandler(Options{
+		CoreURL:    coreURL + "/",
+		Modules:    mods,
+		Identifier: fakeIdentifier{},
+		Accounts:   fakeAccounts{"erika": "Erika Mustermann", "admin": "Vorstand", "klaus": "Klaus"},
+		Rights:     fakeRights{"erika": {"imkerei.voelker.lesen"}},
+		Logger:     slog.New(slog.DiscardHandler),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func get(h http.Handler, account string, mods ...func(*http.Request)) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, Prefix, nil)
+	if account != "" {
+		req.Header.Set("X-Test-Account", account)
+	}
+	for _, m := range mods {
+		m(req)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func decode(t *testing.T, rec *httptest.ResponseRecorder) Response {
+	t.Helper()
+	var r Response
+	if err := json.Unmarshal(rec.Body.Bytes(), &r); err != nil {
+		t.Fatalf("body %q: %v", rec.Body, err)
+	}
+	return r
+}
+
+func TestSessionRequired(t *testing.T) {
+	h := newTestHandler(t, testModules())
+	rec := get(h, "")
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("without session: %d", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "Imkerei") {
+		t.Fatalf("401 leaks modules: %s", rec.Body)
+	}
+	// A session of an account that is gone counts as none.
+	if rec := get(h, "gone"); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("gone account: %d", rec.Code)
+	}
+
+	rec = get(h, "erika")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("with session: %d %s", rec.Code, rec.Body)
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Errorf("Cache-Control %q", cc)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Errorf("Content-Type %q", ct)
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if string(raw["counters"]) != "{}" {
+		t.Errorf("counters = %s, want {}", raw["counters"])
+	}
+	r := decode(t, rec)
+	if r.Account.DisplayName != "Erika Mustermann" || r.CoreURL != coreURL {
+		t.Errorf("answer = %+v", r)
+	}
+	// Nothing about the account beyond its display name.
+	for _, leak := range []string{"erika\"", "imkerei.voelker"} {
+		if strings.Contains(rec.Body.String(), leak) {
+			t.Errorf("answer contains %q: %s", leak, rec.Body)
+		}
+	}
+}
+
+func TestVisibleModules(t *testing.T) {
+	tests := []struct {
+		name    string
+		account string
+		mods    []Module
+		want    []string
+	}{
+		{"right of the module", "erika", testModules(), []string{"imkerei", "offen"}},
+		{"without module right", "klaus", testModules(), []string{"offen"}},
+		{"admin sees all", "admin", testModules(), []string{"imkerei", "kasse", "offen"}},
+		{"module without rights for everyone", "klaus", []Module{{ID: "offen", Name: map[string]string{"en": "Open"}, URL: offenURL}}, []string{"offen"}},
+		{"no modules", "admin", nil, []string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := decode(t, get(newTestHandler(t, tt.mods), tt.account))
+			got := []string{}
+			for _, m := range r.Modules {
+				got = append(got, m.ID)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("modules = %v, want %v", got, tt.want)
+			}
+		})
+	}
+	r := decode(t, get(newTestHandler(t, testModules()), "erika"))
+	if m := r.Modules[0]; m.Name["de"] != "Imkerei" || m.Name["en"] != "Beekeeping" || m.URL != imkereiURL {
+		t.Fatalf("entry = %+v", m)
+	}
+}
+
+func TestNewHandlerRejectsBadURLs(t *testing.T) {
+	ok := Options{CoreURL: coreURL, Identifier: fakeIdentifier{}, Accounts: fakeAccounts{}, Rights: fakeRights{}}
+	for name, mod := range map[string]func(*Options){
+		"core url":    func(o *Options) { o.CoreURL = "verein.example" },
+		"module url":  func(o *Options) { o.Modules = []Module{{ID: "x", URL: "javascript:alert(1)"}} },
+		"no rights":   func(o *Options) { o.Rights = nil },
+		"no accounts": func(o *Options) { o.Accounts = nil },
+	} {
+		o := ok
+		mod(&o)
+		if _, err := NewHandler(o); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}
+
+func corsHeaders(h http.Header) []string {
+	var out []string
+	for k := range h {
+		if strings.HasPrefix(k, "Access-Control-") {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func TestCORS(t *testing.T) {
+	h := newTestHandler(t, testModules())
+	withOrigin := func(o string) func(*http.Request) {
+		return func(r *http.Request) { r.Header.Set("Origin", o) }
+	}
+	for _, o := range []string{"https://imkerei-k7m2qx9a.verein.example", "https://IMKEREI-k7m2qx9a.verein.example:443"} {
+		rec := get(h, "erika", withOrigin(o))
+		hd := rec.Header()
+		if rec.Code != http.StatusOK || hd.Get("Access-Control-Allow-Origin") != "https://imkerei-k7m2qx9a.verein.example" ||
+			hd.Get("Access-Control-Allow-Credentials") != "true" || !slices.Contains(hd.Values("Vary"), "Origin") {
+			t.Errorf("Origin %s: %d %v", o, rec.Code, hd)
+		}
+	}
+	// Without a session the browser must still be able to read the 401.
+	if rec := get(h, "", withOrigin("https://imkerei-k7m2qx9a.verein.example")); rec.Code != http.StatusUnauthorized || rec.Header().Get("Access-Control-Allow-Origin") == "" {
+		t.Errorf("401 for a module origin: %d %v", rec.Code, rec.Header())
+	}
+	for _, o := range []string{
+		"https://evil.example",
+		"null",
+		"https://imkerei.verein.example",
+		"https://imkerei-k7m2qx9a.verein.example:8443",
+		"http://imkerei-k7m2qx9a.verein.example",
+		"https://imkerei-k7m2qx9a.verein.example/",
+		"https://imkerei-k7m2qx9a.verein.example.evil.example",
+		"https://verein.example",
+		"https://user@imkerei-k7m2qx9a.verein.example",
+	} {
+		rec := get(h, "erika", withOrigin(o))
+		if rec.Code != http.StatusOK || len(corsHeaders(rec.Header())) != 0 {
+			t.Errorf("Origin %s: %d, CORS headers %v", o, rec.Code, corsHeaders(rec.Header()))
+		}
+	}
+	rec := get(h, "erika", func(r *http.Request) {
+		r.Header.Add("Origin", "https://imkerei-k7m2qx9a.verein.example")
+		r.Header.Add("Origin", "https://imkerei-k7m2qx9a.verein.example")
+	})
+	if len(corsHeaders(rec.Header())) != 0 {
+		t.Errorf("two Origin headers: %v", rec.Header())
+	}
+}
+
+func TestPreflightAndMethods(t *testing.T) {
+	h := newTestHandler(t, testModules())
+	preflight := func(origin, method, headers string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodOptions, Prefix, nil)
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Access-Control-Request-Method", method)
+		if headers != "" {
+			req.Header.Set("Access-Control-Request-Headers", headers)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	const mod = "https://imkerei-k7m2qx9a.verein.example"
+	rec := preflight(mod, "GET", "")
+	if rec.Code != http.StatusNoContent || rec.Header().Get("Access-Control-Allow-Origin") != mod || rec.Header().Get("Access-Control-Allow-Methods") != "GET" {
+		t.Fatalf("preflight GET: %d %v", rec.Code, rec.Header())
+	}
+	for _, tc := range []struct{ origin, method, headers string }{
+		{mod, "POST", ""},
+		{mod, "GET", "authorization"},
+		{mod, "GET", "x-custom"},
+		{"https://evil.example", "GET", ""},
+	} {
+		if rec := preflight(tc.origin, tc.method, tc.headers); len(corsHeaders(rec.Header())) != 0 {
+			t.Errorf("preflight %+v: CORS headers %v", tc, rec.Header())
+		}
+	}
+	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch, http.MethodHead} {
+		req := httptest.NewRequest(m, Prefix, nil)
+		req.Header.Set("X-Test-Account", "erika")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Errorf("%s: %d, want 405", m, rec.Code)
+		}
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, Prefix+"/x", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("GET %s/x: %d", Prefix, rec.Code)
+	}
+}
+
+type testCounter struct {
+	key   string
+	count Count
+	err   error
+	delay time.Duration
+	// ignoreCtx makes the counter sleep its delay whatever ctx says.
+	ignoreCtx bool
+	panics    bool
+}
+
+func (c testCounter) Key() string { return c.key }
+
+func (c testCounter) Count(ctx context.Context, _ string) (Count, error) {
+	if c.panics {
+		panic("boom")
+	}
+	if c.ignoreCtx {
+		time.Sleep(c.delay)
+	} else if c.delay > 0 {
+		select {
+		case <-time.After(c.delay):
+		case <-ctx.Done():
+			return Count{}, ctx.Err()
+		}
+	}
+	return c.count, c.err
+}
+
+func TestCounters(t *testing.T) {
+	h := newTestHandler(t, nil)
+	h.Register(testCounter{key: KeyNotifications, count: Count{Unread: 3, URL: coreURL + "/benachrichtigungen"}})
+	h.Register(testCounter{key: KeyInbox, delay: 2 * time.Second, ignoreCtx: true, count: Count{Unread: 1, URL: coreURL}})
+	h.Register(testCounter{key: KeyChat, err: errors.New("down")})
+	start := time.Now()
+	rec := get(h, "erika")
+	if d := time.Since(start); d >= time.Second {
+		t.Fatalf("answer took %v", d)
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	r := decode(t, rec)
+	if len(r.Counters) != 1 || r.Counters[KeyNotifications] != (Count{Unread: 3, URL: coreURL + "/benachrichtigungen"}) {
+		t.Fatalf("counters = %+v", r.Counters)
+	}
+	if !strings.Contains(rec.Body.String(), `"notifications":{"unread":3,"url":"https://verein.example/benachrichtigungen"}`) {
+		t.Fatalf("body %s", rec.Body)
+	}
+}
+
+func TestCounterOutcomes(t *testing.T) {
+	for name, c := range map[string]testCounter{
+		"honours the deadline": {key: KeyInbox, delay: 2 * time.Second, count: Count{Unread: 1, URL: coreURL}},
+		"panics":               {key: KeyInbox, panics: true},
+		"invalid url":          {key: KeyInbox, count: Count{Unread: 1, URL: "javascript:alert(1)"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newTestHandler(t, nil)
+			h.Register(c)
+			start := time.Now()
+			r := decode(t, get(h, "erika"))
+			if len(r.Counters) != 0 || time.Since(start) >= time.Second {
+				t.Fatalf("counters = %+v after %v", r.Counters, time.Since(start))
+			}
+		})
+	}
+	h := newTestHandler(t, nil)
+	h.Register(testCounter{key: KeyChat, count: Count{Unread: -4, URL: coreURL}})
+	if r := decode(t, get(h, "erika")); r.Counters[KeyChat].Unread != 0 {
+		t.Fatalf("negative count: %+v", r.Counters)
+	}
+}
+
+func TestRegisterPanics(t *testing.T) {
+	for name, keys := range map[string][]string{
+		"unknown key": {"desk"},
+		"empty key":   {""},
+		"twice":       {KeyChat, KeyChat},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newTestHandler(t, nil)
+			defer func() {
+				if recover() == nil {
+					t.Fatal("no panic")
+				}
+			}()
+			for _, k := range keys {
+				h.Register(testCounter{key: k})
+			}
+		})
+	}
+}
+
+func TestOrigin(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://Verein.Example./":      "https://verein.example",
+		"https://verein.example:443/x":  "https://verein.example",
+		"http://localhost:8300/":        "http://localhost:8300",
+		"http://localhost:80":           "http://localhost",
+		"https://[2001:db8::1]:8443/":   "https://[2001:db8::1]:8443",
+		"https://[2001:db8::1]/":        "https://[2001:db8::1]",
+		"https://imkerei-a.example:444": "https://imkerei-a.example:444",
+	} {
+		if got, err := origin(in); err != nil || got != want {
+			t.Errorf("origin(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", "null", "ftp://x", "/relative", "https://", "javascript:alert(1)"} {
+		if _, err := origin(in); err == nil {
+			t.Errorf("origin(%q): no error", in)
+		}
+	}
+}

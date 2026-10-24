@@ -1,0 +1,19 @@
+{
+  "apps": "Apps",
+  "core": "Verein",
+  "noApps": "Noch keine weiteren Apps",
+  "notifications": "Benachrichtigungen",
+  "notificationsUnread_one": "{count} ungelesene Benachrichtigung",
+  "notificationsUnread_other": "{count} ungelesene Benachrichtigungen",
+  "inbox": "Postfach",
+  "inboxUnread_one": "{count} ungelesene Nachricht im Postfach",
+  "inboxUnread_other": "{count} ungelesene Nachrichten im Postfach",
+  "chat": "Chat",
+  "chatUnread_one": "{count} ungelesene Chat-Nachricht",
+  "chatUnread_other": "{count} ungelesene Chat-Nachrichten",
+  "profile": "Profil",
+  "profileOf": "Profil von {name}",
+  "security": "Konto und Sicherheit",
+  "toCore": "Zur Vereinsverwaltung",
+  "signIn": "Anmelden"
+}

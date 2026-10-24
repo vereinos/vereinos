@@ -9,6 +9,7 @@ import {
   SIGNED_IN,
   SIGNED_OUT,
   stubApi,
+  settingsButton,
 } from '@/test/render';
 import { notAllowed, stubWebAuthn } from '@/test/webauthn';
 import { act } from 'react';
@@ -317,7 +318,7 @@ describe('sign out', () => {
     });
     const { container } = await renderApp();
     await flush();
-    await click(container.querySelector('button[aria-expanded]'));
+    await click(settingsButton(container));
     expect(container.textContent).toContain('Angemeldet als Erika');
     await click(button(container, label));
     await flush();
@@ -329,7 +330,7 @@ describe('sign out', () => {
     stubApi({ routes: { 'POST /api/v1/auth/logout': () => Promise.reject(new TypeError('offline')) } });
     const { container } = await renderApp();
     await flush();
-    await click(container.querySelector('button[aria-expanded]'));
+    await click(settingsButton(container));
     await click(button(container, 'Abmelden'));
     await flush();
     expect(liveText(container)).toContain('VereinOS ist gerade nicht erreichbar');

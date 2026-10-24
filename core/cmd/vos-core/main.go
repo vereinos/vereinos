@@ -55,6 +55,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/server"
 	"codeberg.org/oerm/vereinos/core/internal/setupdomain"
 	"codeberg.org/oerm/vereinos/core/internal/store"
+	"codeberg.org/oerm/vereinos/core/internal/topbar"
 	"codeberg.org/oerm/vereinos/core/internal/version"
 	"codeberg.org/oerm/vereinos/docs/hilfe"
 )
@@ -421,6 +422,9 @@ type core struct {
 	ingress *ingress.Proxy
 	// oidc signs accounts in to modules.
 	oidc *oidc.Provider
+	// topbarModules are the modules of the app grid of the top bar: those
+	// the ingress serves.
+	topbarModules []topbar.Module
 	// publicURL and tlsMode are public_url and tls of the configuration.
 	publicURL, tlsMode string
 	// certMgr orders the certificates with tls "acme"; nil with tls "off".
@@ -510,8 +514,46 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
+	barModules, err := topbarModules(ingressModules, cfg.PublicURL)
+	if err != nil {
+		return nil, err
+	}
 	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
-		publicURL: cfg.PublicURL, tlsMode: cfg.TLS}, nil
+		topbarModules: barModules, publicURL: cfg.PublicURL, tlsMode: cfg.TLS}, nil
+}
+
+// topbarModules returns the app grid entries of the modules the ingress
+// serves: none when public_url is an IP address (no subdomains).
+func topbarModules(mods []ingress.Module, publicURL string) ([]topbar.Module, error) {
+	if ip, err := ingress.PublicIP(publicURL); err != nil || ip {
+		return nil, err
+	}
+	out := make([]topbar.Module, 0, len(mods))
+	for _, m := range mods {
+		u, err := ingress.ModuleURL(publicURL, m.Label)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, topbar.Module{ID: m.ID, Name: m.Name, URL: u, Rights: m.Rights})
+	}
+	return out, nil
+}
+
+// topbarAccounts tells the top bar the display name of an account, without
+// topbar importing auth.
+type topbarAccounts struct{ a *auth.Service }
+
+var _ topbar.Accounts = topbarAccounts{}
+
+func (t topbarAccounts) DisplayName(ctx context.Context, id string) (string, error) {
+	acc, err := t.a.Account(ctx, id)
+	if errors.Is(err, auth.ErrNotFound) {
+		return "", access.ErrUnauthenticated
+	}
+	if err != nil {
+		return "", err
+	}
+	return acc.DisplayName, nil
 }
 
 // oidcAccounts tells the OIDC provider display name and lock state of an
@@ -643,6 +685,13 @@ func newHandler(c *core) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	topbarAPI, err := topbar.NewHandler(topbar.Options{
+		CoreURL: c.publicURL, Modules: c.topbarModules,
+		Identifier: c.auth, Accounts: topbarAccounts{c.auth}, Rights: c.roles,
+	})
+	if err != nil {
+		return nil, err
+	}
 	oidcAPI := c.oidc.Handler()
 	// The ingress wraps the core handler, so the security headers of the
 	// core UI never land on module answers.
@@ -653,6 +702,7 @@ func newHandler(c *core) (http.Handler, error) {
 		server.WithAPI(auth.AccountsPrefix, accountsAPI),
 		server.WithAPI(club.Prefix, clubAPI),
 		server.WithAPI(setupdomain.Prefix, domainAPI),
+		server.WithAPI(topbar.Prefix, topbarAPI),
 		server.WithAPI(oidc.Prefix, oidcAPI),
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),

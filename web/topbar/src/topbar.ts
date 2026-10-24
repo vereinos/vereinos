@@ -1,0 +1,445 @@
+import { badge, type CounterKey, initials, moduleName, parseTopbar, safeUrl, type TopbarData } from './data';
+import { languageOf, type Language, plural, type PluralBase, translate } from './i18n';
+import { SHEET_BELOW, STYLES } from './styles';
+
+/** Event the bar fires when the profile button is used. The core cancels it and opens its own menu. */
+export const PROFILE_EVENT = 'vos-topbar-profile';
+
+/** Least time between two loads when the tab becomes visible again. */
+export const REFRESH_MS = 60_000;
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+// Material Symbols (Apache 2.0), 24px grid.
+const ICONS = {
+  apps: 'M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z',
+  notifications:
+    'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z',
+  inbox:
+    'M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z',
+  chat: 'M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z',
+  person:
+    'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z',
+} as const;
+
+const COUNTERS: { key: CounterKey; label: 'notifications' | 'inbox' | 'chat'; unread: PluralBase }[] = [
+  { key: 'notifications', label: 'notifications', unread: 'notificationsUnread' },
+  { key: 'inbox', label: 'inbox', unread: 'inboxUnread' },
+  { key: 'chat', label: 'chat', unread: 'chatUnread' },
+];
+
+/** Columns of the app grid; arrow keys move by this much up and down. */
+const COLUMNS = 3;
+
+const APPS_ID = 'vos-topbar-apps';
+const APPS_TITLE_ID = 'vos-topbar-apps-title';
+const PROFILE_ID = 'vos-topbar-profile-menu';
+const PROFILE_TITLE_ID = 'vos-topbar-profile-title';
+
+type State = 'loading' | 'ready' | 'signed-out' | 'failed';
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string | undefined> = {},
+  ...children: (Node | string)[]
+): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v !== undefined) e.setAttribute(k, v);
+  }
+  e.append(...children);
+  return e;
+}
+
+function icon(name: keyof typeof ICONS): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.setAttribute('class', 'icon');
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
+function adoptStyles(root: ShadowRoot) {
+  // Constructed style sheets: allowed by a CSP without 'unsafe-inline',
+  // unlike a <style> element.
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(STYLES);
+    root.adoptedStyleSheets = [sheet];
+    return;
+  } catch {
+    // Older engines (and jsdom): a <style> element.
+  }
+  root.append(el('style', {}, STYLES));
+}
+
+/**
+ * <vos-topbar core="https://<core>" current="<module id>">: the shared top
+ * bar of the core and all modules (sdk/topbar.md). It never throws and never
+ * blocks the page; without a session it shows the app name and "Sign in".
+ */
+export class VosTopbar extends HTMLElement {
+  static observedAttributes = ['core', 'current', 'lang', 'app-name', 'display-name', 'profile-expanded'];
+
+  private readonly root: ShadowRoot;
+  private readonly content: HTMLElement;
+  private state: State = 'loading';
+  private data: TopbarData | undefined;
+  private appsOpen = false;
+  private profileOpen = false;
+  private lastLoad = Number.NEGATIVE_INFINITY;
+  private loading: AbortController | undefined;
+  private langObserver: MutationObserver | undefined;
+
+  constructor() {
+    super();
+    this.root = this.attachShadow({ mode: 'open' });
+    adoptStyles(this.root);
+    this.content = el('div');
+    this.root.append(this.content);
+  }
+
+  connectedCallback() {
+    document.addEventListener('visibilitychange', this.onVisibility);
+    document.addEventListener('keydown', this.onDocumentKey);
+    document.addEventListener('pointerdown', this.onDocumentPointer);
+    if (typeof MutationObserver === 'function') {
+      this.langObserver = new MutationObserver(() => this.render());
+      this.langObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    }
+    this.render();
+    void this.load();
+  }
+
+  disconnectedCallback() {
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    document.removeEventListener('keydown', this.onDocumentKey);
+    document.removeEventListener('pointerdown', this.onDocumentPointer);
+    this.langObserver?.disconnect();
+    this.loading?.abort();
+  }
+
+  attributeChangedCallback(name: string, old: string | null, value: string | null) {
+    if (old === value || !this.isConnected) return;
+    const profile = this.root.querySelector('.profile-btn');
+    if (name === 'profile-expanded' && profile && old !== null && value !== null) {
+      // The page opened or closed its own menu: keep the button, so focus and
+      // references stay.
+      profile.setAttribute('aria-expanded', String(value === 'true'));
+      return;
+    }
+    this.render();
+    if (name === 'core') void this.load();
+  }
+
+  /** Moves the focus to the profile button, e.g. when the core closes its menu. */
+  focusProfile() {
+    this.root.querySelector<HTMLElement>('.profile-btn')?.focus();
+  }
+
+  /** Whether event e (a click, a pointer) hit the profile button, for a menu the page opens itself. */
+  isProfileTarget(e: Event): boolean {
+    const b = this.root.querySelector('.profile-btn');
+    return !!b && e.composedPath().includes(b);
+  }
+
+  /** Loads the bar data again; failures end in the signed-out or failed view. */
+  async load(): Promise<void> {
+    this.lastLoad = Date.now();
+    this.loading?.abort();
+    const controller = new AbortController();
+    this.loading = controller;
+    let state: State = 'failed';
+    let data: TopbarData | undefined;
+    try {
+      const res = await fetch(`${this.coreBase()}/api/v1/topbar`, {
+        credentials: 'include',
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (res.status === 401) {
+        state = 'signed-out';
+      } else if (res.ok) {
+        data = parseTopbar(await res.json());
+        if (data) state = 'ready';
+      }
+    } catch {
+      // Offline, blocked by CSP or CORS, invalid JSON: the failed view.
+    }
+    if (controller.signal.aborted) return;
+    // A later failure keeps what the bar already shows; only 401 clears it.
+    if (state === 'ready' || state === 'signed-out' || !this.data) {
+      this.state = state;
+      this.data = data;
+    }
+    if (this.state !== 'ready') this.appsOpen = this.profileOpen = false;
+    this.render();
+  }
+
+  private readonly onVisibility = () => {
+    if (document.visibilityState === 'visible' && Date.now() - this.lastLoad >= REFRESH_MS) void this.load();
+  };
+
+  private readonly onDocumentKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    if (this.appsOpen) this.closeApps(true);
+    else if (this.profileOpen) this.closeProfile(true);
+  };
+
+  private readonly onDocumentPointer = (e: PointerEvent) => {
+    if (!this.appsOpen && !this.profileOpen) return;
+    const path = e.composedPath();
+    const inside = (sel: string) => {
+      const n = this.root.querySelector(sel);
+      return !!n && path.includes(n);
+    };
+    if (this.appsOpen && !inside('.apps') && !inside('.grid-btn')) this.closeApps(false);
+    if (this.profileOpen && !inside('.profile') && !inside('.profile-btn')) this.closeProfile(false);
+  };
+
+  private language(): Language {
+    return languageOf(this);
+  }
+
+  /** The core attribute without a trailing slash; "" means this origin (the core itself). */
+  private coreBase(): string {
+    const raw = this.getAttribute('core')?.trim() ?? '';
+    return raw.replace(/\/+$/, '');
+  }
+
+  /** Base of links into the core. */
+  private coreLink(path: string): string {
+    const base = this.coreBase() || (this.data?.coreUrl ?? '').replace(/\/+$/, '');
+    return `${base}${path}`;
+  }
+
+  private current(): string | undefined {
+    return this.getAttribute('current') || undefined;
+  }
+
+  private appName(lang: Language): string {
+    const current = this.current();
+    if (!current) return translate(lang, 'core');
+    const m = this.data?.modules.find((x) => x.id === current);
+    return m ? moduleName(m, lang) : this.getAttribute('app-name') || current;
+  }
+
+  /** Display name for the profile button: from the data, else the core's display-name attribute. */
+  private displayName(): string | undefined {
+    if (this.state === 'ready') return this.data?.displayName;
+    if (this.state === 'signed-out') return undefined;
+    return this.getAttribute('display-name') ?? undefined;
+  }
+
+  private render() {
+    const lang = this.language();
+    const focused = (this.root.activeElement as HTMLElement | null)?.dataset.focus;
+
+    const start = el('div', { class: 'start' });
+    if (this.state === 'ready') start.append(this.gridButton(lang));
+    start.append(el('span', { class: 'app-name' }, this.appName(lang)));
+
+    const end = el('div', { class: 'end' });
+    if (this.state === 'ready') {
+      for (const c of COUNTERS) {
+        const count = this.data?.counters[c.key];
+        if (count) end.append(this.counterLink(lang, c, count.unread, count.url));
+      }
+    }
+    const name = this.displayName();
+    if (name !== undefined) {
+      end.append(this.profileButton(lang, name));
+    } else if (this.state === 'signed-out' || this.state === 'failed') {
+      end.append(el('a', { class: 'sign-in', href: this.coreLink('/anmelden'), 'data-focus': 'sign-in' }, translate(lang, 'signIn')));
+    }
+
+    const parts: Node[] = [el('header', { class: 'bar', part: 'bar' }, start, end)];
+    if (this.state === 'ready') parts.push(...this.appsPanel(lang));
+    if (this.state === 'ready' && this.data) parts.push(this.profileMenu(lang, this.data.displayName));
+    this.content.replaceChildren(...parts);
+
+    if (focused) {
+      for (const n of this.root.querySelectorAll<HTMLElement>('[data-focus]')) {
+        if (n.dataset.focus === focused) n.focus();
+      }
+    }
+  }
+
+  private gridButton(lang: Language): HTMLButtonElement {
+    const b = el('button', {
+      type: 'button',
+      class: 'icon-btn grid-btn',
+      'aria-label': translate(lang, 'apps'),
+      'aria-haspopup': 'dialog',
+      'aria-expanded': String(this.appsOpen),
+      'aria-controls': APPS_ID,
+      'data-focus': 'grid',
+    });
+    b.append(icon('apps'));
+    b.addEventListener('click', () => (this.appsOpen ? this.closeApps(false) : this.openApps()));
+    // Enter and Space open the grid and focus its first tile; the click
+    // that would follow is cancelled, so it does not close it again.
+    b.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      if (this.appsOpen) this.closeApps(true);
+      else this.openApps();
+    });
+    b.addEventListener('keyup', (e) => {
+      if (e.key === ' ') e.preventDefault();
+    });
+    return b;
+  }
+
+  private counterLink(lang: Language, c: (typeof COUNTERS)[number], unread: number, url: string): HTMLAnchorElement {
+    const label = unread > 0 ? plural(lang, c.unread, unread) : translate(lang, c.label);
+    const a = el('a', { class: 'icon-btn counter', href: url, 'aria-label': label, 'data-counter': c.key, 'data-focus': c.key });
+    a.append(icon(c.key));
+    if (unread > 0) a.append(el('span', { class: 'badge', 'aria-hidden': 'true' }, badge(unread)));
+    return a;
+  }
+
+  private profileButton(lang: Language, name: string): HTMLButtonElement {
+    const external = this.getAttribute('profile-expanded');
+    const expanded = external !== null ? external === 'true' : this.profileOpen;
+    const b = el('button', {
+      type: 'button',
+      class: 'profile-btn',
+      'aria-label': name ? translate(lang, 'profileOf', { name }) : translate(lang, 'profile'),
+      'aria-haspopup': 'dialog',
+      'aria-expanded': String(expanded),
+      // The core's menu lives outside the shadow root, where IDs do not reach.
+      'aria-controls': external === null ? PROFILE_ID : undefined,
+      'data-focus': 'profile',
+    });
+    const letters = initials(name);
+    b.append(letters ? el('span', { class: 'avatar', 'aria-hidden': 'true' }, letters) : icon('person'));
+    b.addEventListener('click', () => this.onProfile());
+    return b;
+  }
+
+  private onProfile() {
+    this.closeApps(false);
+    const ev = new CustomEvent(PROFILE_EVENT, { bubbles: true, composed: true, cancelable: true });
+    if (!this.dispatchEvent(ev)) return;
+    if (this.state !== 'ready') return;
+    if (this.profileOpen) {
+      this.closeProfile(false);
+      return;
+    }
+    this.profileOpen = true;
+    this.render();
+    this.root.querySelector<HTMLElement>('.profile .menu-link')?.focus();
+  }
+
+  private appsPanel(lang: Language): Node[] {
+    const current = this.current();
+    const sheet = this.appsOpen && !wideWindow();
+    const tiles = el('ul', { class: 'tiles', role: 'list' });
+    tiles.append(el('li', {}, this.tile(this.coreLink('/'), translate(lang, 'core'), !current, 'tile:core')));
+    const mods = [...(this.data?.modules ?? [])].sort((a, b) => moduleName(a, lang).localeCompare(moduleName(b, lang), lang));
+    for (const m of mods) {
+      const url = safeUrl(m.url);
+      if (url) tiles.append(el('li', {}, this.tile(url, moduleName(m, lang), m.id === current, `tile:${m.id}`)));
+    }
+    tiles.addEventListener('keydown', (e) => this.onTileKey(e));
+    const panel = el(
+      'div',
+      {
+        id: APPS_ID,
+        class: 'panel apps',
+        role: 'dialog',
+        'aria-labelledby': APPS_TITLE_ID,
+        'data-layout': sheet ? 'sheet' : 'panel',
+      },
+      el('h2', { id: APPS_TITLE_ID, class: 'panel-title' }, translate(lang, 'apps')),
+      tiles,
+    );
+    if (mods.length === 0) panel.append(el('p', { class: 'empty' }, translate(lang, 'noApps')));
+    panel.hidden = !this.appsOpen;
+    const scrim = el('div', { class: 'scrim', 'aria-hidden': 'true' });
+    scrim.hidden = !sheet;
+    return [scrim, panel];
+  }
+
+  private tile(href: string, name: string, current: boolean, focus: string): HTMLAnchorElement {
+    return el(
+      'a',
+      { class: 'tile', href, 'aria-current': current ? 'page' : undefined, 'data-focus': focus },
+      el('span', { class: 'tile-icon', 'aria-hidden': 'true' }, (Array.from(name)[0] ?? '').toLocaleUpperCase()),
+      el('span', { class: 'tile-name' }, name),
+    );
+  }
+
+  private onTileKey(e: KeyboardEvent) {
+    const tiles = [...this.root.querySelectorAll<HTMLElement>('.tile')];
+    const i = tiles.indexOf(this.root.activeElement as HTMLElement);
+    if (i < 0) return;
+    const rtl = getComputedStyle(this).direction === 'rtl';
+    const step: Record<string, number> = {
+      ArrowRight: rtl ? -1 : 1,
+      ArrowLeft: rtl ? 1 : -1,
+      ArrowDown: COLUMNS,
+      ArrowUp: -COLUMNS,
+    };
+    let next: number | undefined;
+    if (e.key in step) next = Math.min(tiles.length - 1, Math.max(0, i + (step[e.key] ?? 0)));
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = tiles.length - 1;
+    if (next === undefined) return;
+    e.preventDefault();
+    tiles[next]?.focus();
+  }
+
+  private profileMenu(lang: Language, name: string): HTMLElement {
+    const menu = el(
+      'div',
+      { id: PROFILE_ID, class: 'panel profile', role: 'dialog', 'aria-labelledby': PROFILE_TITLE_ID },
+      el('p', { id: PROFILE_TITLE_ID, class: 'profile-name' }, name || translate(lang, 'profile')),
+      el('a', { class: 'menu-link', href: this.coreLink('/konto/sicherheit'), 'data-focus': 'security' }, translate(lang, 'security')),
+      el('a', { class: 'menu-link', href: this.coreLink('/'), 'data-focus': 'to-core' }, translate(lang, 'toCore')),
+    );
+    menu.hidden = !this.profileOpen;
+    return menu;
+  }
+
+  private openApps() {
+    this.profileOpen = false;
+    this.appsOpen = true;
+    this.render();
+    this.root.querySelector<HTMLElement>('.tile')?.focus();
+  }
+
+  private closeApps(returnFocus: boolean) {
+    if (!this.appsOpen) return;
+    this.appsOpen = false;
+    this.render();
+    if (returnFocus) this.root.querySelector<HTMLElement>('.grid-btn')?.focus();
+  }
+
+  private closeProfile(returnFocus: boolean) {
+    if (!this.profileOpen) return;
+    this.profileOpen = false;
+    this.render();
+    if (returnFocus) this.focusProfile();
+  }
+}
+
+function wideWindow(): boolean {
+  try {
+    return typeof matchMedia !== 'function' || matchMedia(`(min-width: ${SHEET_BELOW}px)`).matches;
+  } catch {
+    return true;
+  }
+}
+
+/** Registers <vos-topbar> once, whoever loads the script first. */
+export function defineTopbar() {
+  if (typeof customElements !== 'undefined' && !customElements.get('vos-topbar')) {
+    customElements.define('vos-topbar', VosTopbar);
+  }
+}

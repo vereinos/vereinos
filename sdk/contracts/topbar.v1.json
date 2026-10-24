@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/topbar.v1.json",
+  "title": "VereinOS top bar data (topbar.v1)",
+  "description": "Answer of GET <core>/api/v1/topbar for the shared top bar <vos-topbar> (sdk/topbar.md). Readers ignore unknown properties and unknown counter keys; a missing counter key means the button is hidden. Incompatible changes get topbar.v2 beside this one.",
+  "type": "object",
+  "required": ["account", "coreUrl", "modules", "counters"],
+  "properties": {
+    "account": {
+      "type": "object",
+      "required": ["displayName"],
+      "properties": {
+        "displayName": { "type": "string", "description": "Display name of the signed-in account. No e-mail, no account ID, no rights." }
+      }
+    },
+    "coreUrl": {
+      "type": "string",
+      "format": "uri",
+      "description": "Origin of the core (scheme, host, port of public_url), without trailing slash."
+    },
+    "modules": {
+      "type": "array",
+      "description": "Module surfaces the core serves and the account may see, sorted by their German name.",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "url"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+          "name": {
+            "type": "object",
+            "description": "Name of the manifest by language.",
+            "additionalProperties": { "type": "string" }
+          },
+          "url": { "type": "string", "format": "uri", "pattern": "^https?://" }
+        }
+      }
+    },
+    "counters": {
+      "type": "object",
+      "description": "Unread items per button. Only these keys; each is missing when no counter is registered, it failed or took longer than 300 ms.",
+      "propertyNames": { "enum": ["notifications", "inbox", "chat"] },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["unread", "url"],
+        "properties": {
+          "unread": { "type": "integer", "minimum": 0 },
+          "url": { "type": "string", "format": "uri", "pattern": "^https?://" }
+        }
+      }
+    }
+  }
+}

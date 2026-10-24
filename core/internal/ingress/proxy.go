@@ -31,9 +31,14 @@ const (
 	idleTimeout    = 90 * time.Second
 	maxIdlePerHost = 8
 	retryAfter     = "30"
-	// defaultCSP applies to module answers without a CSP of their own.
-	defaultCSP = "default-src 'self'; frame-ancestors 'none'"
 )
+
+// defaultCSP applies to module answers without a CSP of their own. Scripts
+// and requests may also go to the core: the top bar loads
+// <core>/sdk/topbar.v1.js and fetches <core>/api/v1/topbar (sdk/topbar.md).
+func defaultCSP(coreOrigin string) string {
+	return "default-src 'self'; script-src 'self' " + coreOrigin + "; connect-src 'self' " + coreOrigin + "; frame-ancestors 'none'"
+}
 
 // coreCookiePrefixes are the namespace of the core's cookies, lowercased:
 // modules neither get nor set them. Other __Host- and __Secure- cookies
@@ -76,6 +81,7 @@ type module struct {
 	id    string
 	path  string
 	home  string
+	csp   string
 	proxy *httputil.ReverseProxy
 	tr    *http.Transport
 	br    *breaker
@@ -119,6 +125,7 @@ func New(mods []Module, opts Options) (*Proxy, error) {
 			id:   md.ID,
 			path: md.Path,
 			home: core.home,
+			csp:  defaultCSP(strings.TrimSuffix(core.home, "/")),
 			tr:   newTransport(up, orDefault(opts.DialTimeout, DialTimeout), orDefault(opts.ResponseHeaderTimeout, ResponseHeaderTimeout)),
 			br:   &breaker{module: md.ID, now: now, log: logger},
 			log:  logger,
@@ -494,7 +501,7 @@ func (m *module) modifyResponse(resp *http.Response) error {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "DENY")
 	if h.Get("Content-Security-Policy") == "" {
-		h.Set("Content-Security-Policy", defaultCSP)
+		h.Set("Content-Security-Policy", m.csp)
 	}
 	if h.Get("Referrer-Policy") == "" {
 		h.Set("Referrer-Policy", "no-referrer")

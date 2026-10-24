@@ -168,6 +168,9 @@ importers:
 
   app:
     dependencies:
+      '@vereinos/topbar':
+        specifier: workspace:*
+        version: link:../topbar
       '@vereinos/ui':
         specifier: workspace:*
         version: link:../ui
@@ -208,6 +211,24 @@ importers:
       tailwindcss:
         specifier: 4.3.3
         version: 4.3.3
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vite:
+        specifier: 8.3.5
+        version: 8.3.5(jiti@2.7.0)
+      vitest:
+        specifier: 5.0.5
+        version: 5.0.5(jsdom@30.1.3)(vite@8.3.5(jiti@2.7.0))
+
+  topbar:
+    devDependencies:
+      '@vereinos/ui':
+        specifier: workspace:*
+        version: link:../ui
+      jsdom:
+        specifier: 30.1.3
+        version: 30.1.3
       typescript:
         specifier: 5.9.3
         version: 5.9.3

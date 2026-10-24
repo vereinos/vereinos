@@ -15,7 +15,7 @@ import {
   retryCommand,
   stateKey,
 } from '@/lib/domain';
-import { calls, click, flush, jsonResponse, renderApp, stubApi } from '@/test/render';
+import { calls, click, flush, jsonResponse, renderApp, stubApi, settingsButton } from '@/test/render';
 import { clock, resetAutoCheck } from './domain-setup';
 
 const DOMAIN = '/api/v1/setup/domain';
@@ -372,7 +372,7 @@ describe('setup step "Domain"', () => {
     // The menu has the wizard entry (core.club.write), but no domain entry.
     const home = await renderApp();
     await flush();
-    await click(home.container.querySelector('button[aria-expanded]'));
+    await click(settingsButton(home.container));
     await flush();
     expect(findButton(home.container, 'Verein einrichten')).toBeTruthy();
     expect(findButton(home.container, 'Domain und Zertifikate')).toBeNull();
@@ -382,7 +382,7 @@ describe('setup step "Domain"', () => {
     stubApi({ routes: api().routes });
     const app = await renderApp();
     await flush();
-    await click(app.container.querySelector('button[aria-expanded]'));
+    await click(settingsButton(app.container));
     await flush();
     const entry = button(app.container, 'Domain und Zertifikate');
     expect(entry.getAttribute('href')).toBe(DOMAIN_PATH);
@@ -404,7 +404,7 @@ describe('setup step "Domain"', () => {
     stubApi({ routes });
     const app = await renderApp();
     await flush();
-    const toggle = app.container.querySelector('button[aria-expanded]');
+    const toggle = settingsButton(app.container);
     await click(toggle);
     await flush();
     expect(findButton(app.container, 'Domain und Zertifikate')).toBeNull();
@@ -425,7 +425,7 @@ describe('setup step "Domain"', () => {
     stubApi({ routes: denied });
     const other = await renderApp();
     await flush();
-    const t2 = other.container.querySelector('button[aria-expanded]');
+    const t2 = settingsButton(other.container);
     await click(t2);
     await flush();
     await click(t2);
@@ -635,7 +635,7 @@ describe('help links', () => {
     stubApi({ routes: api({ domainStatus: 403 }).routes });
     const app = await renderApp();
     await flush();
-    await click(app.container.querySelector('button[aria-expanded]'));
+    await click(settingsButton(app.container));
     await flush();
     expect(findButton(app.container, 'Domain und Zertifikate')).toBeNull();
     const entry = button(app.container, 'Hilfe');
