@@ -972,3 +972,76 @@ func TestMigration0015ModuleIngress(t *testing.T) {
 		t.Fatalf("%d entries left after the client was removed", n)
 	}
 }
+
+// Migration 0016 on a core at 0015 with an ingress entry: the entry stays
+// as it is, no address is made (labels need crypto random, vos-core makes
+// them), labels are DNS labels, unique, and go with the client.
+func TestMigration0016ModuleAddress(t *testing.T) {
+	const now = `'2026-10-24T09:00:00Z'`
+	ctx := context.Background()
+	db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+	if err := migrate(ctx, db, migrationsBefore(t, "0016")); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	client := func(id string) string {
+		return `INSERT INTO oidc_clients (id, manifest, redirect_uris, secret_sha256, created_at, updated_at)
+			VALUES ('` + id + `', '{}', '["https://` + id + `.verein.example/callback"]', zeroblob(32), ` + now + `, ` + now + `)`
+	}
+	exec(client("imkerei"))
+	exec(`INSERT INTO module_ingress (module_id, upstream, created_at, updated_at) VALUES ('imkerei', 'http://imkerei:3000', ` + now + `, ` + now + `)`)
+	if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+		t.Fatal(err)
+	}
+	var upstream, created, updated string
+	if err := db.QueryRow(`SELECT upstream, created_at, updated_at FROM module_ingress WHERE module_id = 'imkerei'`).Scan(&upstream, &created, &updated); err != nil ||
+		upstream != "http://imkerei:3000" || created != "2026-10-24T09:00:00Z" || updated != created {
+		t.Fatalf("module_ingress changed: %q %q %q, %v", upstream, created, updated, err)
+	}
+	if n := countRows(t, db, "module_addresses"); n != 0 {
+		t.Fatalf("module_addresses has %d rows, want 0", n)
+	}
+	address := func(id, label string) string {
+		return `INSERT INTO module_addresses (module_id, label, created_at) VALUES ('` + id + `', '` + label + `', ` + now + `)`
+	}
+	for _, q := range []string{
+		address("imkerei", "Imkerei-k7m2qx9a"),
+		address("imkerei", "imkerei.k7m2qx9a"),
+		address("imkerei", "-imkerei"),
+		address("imkerei", "imkerei-"),
+		address("imkerei", "abc"),
+		address("imkerei", strings.Repeat("a", 64)),
+		address("i", "imkerei-k7m2qx9a"),
+		address(strings.Repeat("a", 33), "imkerei-k7m2qx9a"),
+		`INSERT INTO module_addresses (module_id, label) VALUES ('imkerei', 'imkerei-k7m2qx9a')`,
+	} {
+		if _, err := db.Exec(q); err == nil {
+			t.Errorf("not refused: %s", q)
+		}
+	}
+	exec(address("imkerei", "imkerei-k7m2qx9a"))
+	if _, err := db.Exec(address("imkerei", "imkerei-23456789")); err == nil {
+		t.Fatal("second address for one module")
+	}
+	if _, err := db.Exec(address("kasse", "imkerei-k7m2qx9a")); err == nil {
+		t.Fatal("one label for two modules")
+	}
+	// No foreign key: the address may come before the client.
+	exec(address("kasse", "kasse-23456789"))
+	// Updating a client keeps its address; removing it removes the address.
+	exec(`UPDATE oidc_clients SET updated_at = '2026-10-25T09:00:00Z' WHERE id = 'imkerei'`)
+	if n := countRows(t, db, "module_addresses"); n != 2 {
+		t.Fatalf("%d addresses after updating a client, want 2", n)
+	}
+	exec(client("kasse"))
+	exec(`DELETE FROM oidc_clients WHERE id = 'imkerei'`)
+	var left string
+	if err := db.QueryRow(`SELECT group_concat(module_id) FROM module_addresses`).Scan(&left); err != nil || left != "kasse" {
+		t.Fatalf("addresses left: %q, %v; want kasse", left, err)
+	}
+}

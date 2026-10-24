@@ -24,7 +24,7 @@ Der Standard für `addr` lauscht nur lokal. Wer den Kern im Netz erreichbar mach
 - **Passkeys (WebAuthn):** Ursprung (`https://verein.example`) und Relying-Party-ID (der Hostname `verein.example`). Ein Passkey gilt nur für diesen Hostnamen. Wer die Adresse später ändert, braucht neue Passkeys.
 - **Sitzungs-Cookie:** bei `https://` heißt es `__Host-vos_session`, bei `http://localhost` `vos_session`. Es ist immer `Secure`, `HttpOnly` und `SameSite=Strict`.
 - **CSRF-Schutz:** Schreibende Anfragen (POST, PUT, PATCH, DELETE) aus dem Browser müssen genau diesen Ursprung im `Origin`-Header tragen.
-- **Modul-Oberflächen:** Jedes Modul mit Oberfläche läuft unter `<id>.<hostname>` mit gleichem Schema und Port, etwa `https://imkerei.verein.example` oder lokal `http://imkerei.localhost:8300`. Dafür braucht es DNS-Einträge für die Subdomains, am einfachsten einen Wildcard-Eintrag `*.verein.example` (siehe [Ingress](ingress.md)).
+- **Modul-Oberflächen:** Jedes Modul mit Oberfläche läuft unter `<id>-<zufall>.<hostname>` mit gleichem Schema und Port, etwa `https://imkerei-k7m2qx9a.verein.example` oder lokal `http://imkerei-k7m2qx9a.localhost:8300`. Dafür braucht es einen Wildcard-Eintrag `*.verein.example` im DNS (siehe [Ingress](ingress.md)).
 
 Zulässig sind nur:
 

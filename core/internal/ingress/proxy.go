@@ -45,7 +45,7 @@ var coreCookiePrefixes = []string{"vos_", "__host-vos_", "__secure-vos_"}
 // shorten them.
 type Options struct {
 	// PublicURL is the address of the core (config public_url). Module
-	// surfaces live under <id>.<its host>, with the same scheme and port.
+	// surfaces live under <label>.<its host>, with the same scheme and port.
 	PublicURL string
 	Logger    *slog.Logger
 	// Now is the clock of the circuit breakers; nil means time.Now.
@@ -59,7 +59,7 @@ type Options struct {
 // Proxy serves the surfaces of the modules it was built with, each under
 // its own subdomain of the core host.
 type Proxy struct {
-	// modules by module ID, the leftmost label of the module host.
+	// modules by address label, the leftmost label of the module host.
 	modules map[string]*module
 	// host is the lowercased host name of the core, empty when it is an IP
 	// address (no subdomains then); port is its effective port and
@@ -105,8 +105,8 @@ func New(mods []Module, opts Options) (*Proxy, error) {
 	}
 	p.host = core.host
 	for _, md := range mods {
-		if !ValidLabel(md.ID) {
-			return nil, fmt.Errorf("ingress: module ID %q is not a DNS label", md.ID)
+		if !ValidAddress(md.ID, md.Label) {
+			return nil, fmt.Errorf("ingress: module %q: %q is not an address of the module", md.ID, md.Label)
 		}
 		up, err := ParseUpstream(md.Upstream)
 		if err != nil {
@@ -133,7 +133,7 @@ func New(mods []Module, opts Options) (*Proxy, error) {
 			// must not reach the log.
 			ErrorLog: log.New(io.Discard, "", 0),
 		}
-		p.modules[md.ID] = m
+		p.modules[md.Label] = m
 	}
 	return p, nil
 }
@@ -174,7 +174,7 @@ func (p *Proxy) Close() {
 	}
 }
 
-// Wrap sends requests for <id>.<core host> to the module and answers
+// Wrap sends requests for <label>.<core host> to the module and answers
 // other subdomains of the core host with 404; all other hosts go to next.
 // It decides by r.Host alone, never by X-Forwarded-Host. It belongs
 // outside server.NewHandler, so the security headers of the core UI do not

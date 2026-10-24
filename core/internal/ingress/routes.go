@@ -1,5 +1,6 @@
 // Package ingress makes the user interfaces of modules reachable under a
-// subdomain of the core, <id>.<host of public_url> (issue #15,
+// subdomain of the core, <label>.<host of public_url> with label =
+// <id>-<random part>, new for every installation (issue #15,
 // docs/ingress.md). The module gets its own origin on the same site as
 // the core: sign-in with prompt=none works, while the host-only session
 // cookie and the API of the core stay out of its reach. The proxy keeps
@@ -91,7 +92,10 @@ func ParseUpstream(raw string) (Upstream, error) {
 
 // Route is a stored ingress entry.
 type Route struct {
-	ModuleID  string
+	ModuleID string
+	// Label is the address of the module (see EnsureAddress), empty if it
+	// has none yet.
+	Label     string
 	Upstream  string
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -99,7 +103,9 @@ type Route struct {
 
 // Module is what the proxy needs to know about one module.
 type Module struct {
-	ID       string
+	ID string
+	// Label is the leftmost label of the module host, <id>-<random part>.
+	Label    string
 	Upstream string
 	// Path is ingress.path of the manifest: where GET / on the module host
 	// leads.
@@ -107,16 +113,23 @@ type Module struct {
 }
 
 // Set stores the upstream of a registered module whose manifest declares
-// ingress, or replaces it, and writes ingress.set to the audit log. The
-// upstream is not in the details of the audit entry.
-func Set(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, id, upstream string, now time.Time) error {
+// ingress, or replaces it, makes the address of the module if it has none
+// (entries from before migration 0016) and writes ingress.set to the audit
+// log with the label as detail host. The upstream is not in the details.
+// It returns the label.
+func Set(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, id, upstream string, now time.Time) (string, error) {
+	return set(ctx, st, log, by, id, upstream, now, randomSuffix)
+}
+
+func set(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, id, upstream string, now time.Time, suffix func() (string, error)) (string, error) {
 	if !ValidLabel(id) {
-		return ErrNotDNSLabel
+		return "", ErrNotDNSLabel
 	}
 	if _, err := ParseUpstream(upstream); err != nil {
-		return err
+		return "", err
 	}
 	ts := now.UTC().Format(time.RFC3339)
+	var label string
 	err := st.Tx(ctx, func(tx *sql.Tx) error {
 		var raw string
 		err := tx.QueryRowContext(ctx, `SELECT manifest FROM oidc_clients WHERE id = ?`, id).Scan(&raw)
@@ -133,21 +146,25 @@ func Set(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, i
 		if m.Ingress == nil {
 			return ErrNoIngress
 		}
+		if label, err = ensureAddressTx(ctx, tx, id, suffix, now); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO module_ingress (module_id, upstream, created_at, updated_at) VALUES (?, ?, ?, ?)
 			ON CONFLICT (module_id) DO UPDATE SET upstream = excluded.upstream, updated_at = excluded.updated_at`,
 			id, upstream, ts, ts); err != nil {
 			return err
 		}
-		_, err = log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionSet, Target: audit.Target{Type: TargetModule, ID: id}})
+		_, err = log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionSet, Target: audit.Target{Type: TargetModule, ID: id},
+			Details: map[string]string{"host": label}})
 		return err
 	})
-	if errors.Is(err, ErrUnknownClient) || errors.Is(err, ErrNoIngress) {
-		return err
+	if errors.Is(err, ErrUnknownClient) || errors.Is(err, ErrNoIngress) || errors.Is(err, ErrAddressCollision) {
+		return "", err
 	}
 	if err != nil {
-		return fmt.Errorf("ingress: set: %w", err)
+		return "", fmt.Errorf("ingress: set: %w", err)
 	}
-	return nil
+	return label, nil
 }
 
 // Remove deletes the entry of a module and writes ingress.remove to the
@@ -177,7 +194,8 @@ func Remove(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor
 
 // List returns all entries, ordered by module ID.
 func List(ctx context.Context, st *store.Store) ([]Route, error) {
-	rows, err := st.DB().QueryContext(ctx, `SELECT module_id, upstream, created_at, updated_at FROM module_ingress ORDER BY module_id`)
+	rows, err := st.DB().QueryContext(ctx, `SELECT i.module_id, coalesce(a.label, ''), i.upstream, i.created_at, i.updated_at
+		FROM module_ingress i LEFT JOIN module_addresses a ON a.module_id = i.module_id ORDER BY i.module_id`)
 	if err != nil {
 		return nil, fmt.Errorf("ingress: list: %w", err)
 	}
@@ -186,7 +204,7 @@ func List(ctx context.Context, st *store.Store) ([]Route, error) {
 	for rows.Next() {
 		var r Route
 		var created, updated string
-		if err := rows.Scan(&r.ModuleID, &r.Upstream, &created, &updated); err != nil {
+		if err := rows.Scan(&r.ModuleID, &r.Label, &r.Upstream, &created, &updated); err != nil {
 			return nil, fmt.Errorf("ingress: list: %w", err)
 		}
 		if r.CreatedAt, err = time.Parse(time.RFC3339, created); err != nil {
@@ -204,19 +222,21 @@ func List(ctx context.Context, st *store.Store) ([]Route, error) {
 }
 
 // Load returns the modules the proxy serves: entries whose client has a
-// valid manifest with ingress and whose upstream is valid. Others are left
-// out with a warning, so one bad entry does not stop the core.
+// valid manifest with ingress, whose module has an address and whose
+// upstream is valid. Others are left out with a warning, so one bad entry
+// does not stop the core.
 func Load(ctx context.Context, st *store.Store, logger *slog.Logger) ([]Module, error) {
-	rows, err := st.DB().QueryContext(ctx, `SELECT i.module_id, i.upstream, c.manifest
-		FROM module_ingress i JOIN oidc_clients c ON c.id = i.module_id ORDER BY i.module_id`)
+	rows, err := st.DB().QueryContext(ctx, `SELECT i.module_id, coalesce(a.label, ''), i.upstream, c.manifest
+		FROM module_ingress i JOIN oidc_clients c ON c.id = i.module_id
+		LEFT JOIN module_addresses a ON a.module_id = i.module_id ORDER BY i.module_id`)
 	if err != nil {
 		return nil, fmt.Errorf("ingress: load: %w", err)
 	}
 	defer rows.Close()
 	var out []Module
 	for rows.Next() {
-		var id, upstream, raw string
-		if err := rows.Scan(&id, &upstream, &raw); err != nil {
+		var id, label, upstream, raw string
+		if err := rows.Scan(&id, &label, &upstream, &raw); err != nil {
 			return nil, fmt.Errorf("ingress: load: %w", err)
 		}
 		m, err := manifest.Parse([]byte(raw))
@@ -228,11 +248,15 @@ func Load(ctx context.Context, st *store.Store, logger *slog.Logger) ([]Module, 
 			logger.WarnContext(ctx, "ingress: a module ID is not a DNS label; its surface is not served. Run `vos-core ingress remove`.", "module", id)
 			continue
 		}
+		if !ValidAddress(id, label) {
+			logger.WarnContext(ctx, "ingress: a module has no address yet; its surface is not served. Run `vos-core ingress set` again.", "module", id)
+			continue
+		}
 		if _, err := ParseUpstream(upstream); err != nil {
 			logger.WarnContext(ctx, "ingress: the stored upstream of a module is invalid; its surface is not served. Run `vos-core ingress set` again.", "module", id)
 			continue
 		}
-		out = append(out, Module{ID: id, Upstream: upstream, Path: m.Ingress.Path})
+		out = append(out, Module{ID: id, Label: label, Upstream: upstream, Path: m.Ingress.Path})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("ingress: load: %w", err)

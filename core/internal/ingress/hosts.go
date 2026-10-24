@@ -55,14 +55,15 @@ func PublicIP(publicURL string) (bool, error) {
 	return a.ip, err
 }
 
-// ModuleURL is where the surface of module id opens in the browser:
-// <scheme>://<id>.<host>[:port]/ with scheme and port of publicURL.
-func ModuleURL(publicURL, id string) (string, error) {
+// ModuleURL is where the surface of the module with address label opens
+// in the browser: <scheme>://<label>.<host>[:port]/ with scheme and port
+// of publicURL.
+func ModuleURL(publicURL, label string) (string, error) {
 	u, err := url.Parse(publicURL)
 	if err != nil || u.Host == "" {
 		return "", fmt.Errorf("ingress: public URL %q is not an absolute http(s) URL", publicURL)
 	}
-	host := id + "." + strings.ToLower(u.Hostname())
+	host := label + "." + strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	if p := u.Port(); p != "" {
 		host = net.JoinHostPort(host, p)
 	}
@@ -70,7 +71,7 @@ func ModuleURL(publicURL, id string) (string, error) {
 }
 
 // Hosts returns the host names the core answers for: its own host and
-// <id>.<host> of every ingress entry, lowercased, without port, sorted.
+// <label>.<host> of every ingress entry with an address, lowercased, without port, sorted.
 // It reads the current entries from the database, so it sees changes
 // before the next restart (for the TLS certificates of the hosts). If the
 // host of the core is an IP address, it is the only one.
@@ -83,18 +84,18 @@ func Hosts(ctx context.Context, st *store.Store, publicURL string) ([]string, er
 	if a.ip {
 		return hosts, nil
 	}
-	rows, err := st.DB().QueryContext(ctx, `SELECT module_id FROM module_ingress`)
+	rows, err := st.DB().QueryContext(ctx, `SELECT i.module_id, a.label FROM module_ingress i JOIN module_addresses a ON a.module_id = i.module_id`)
 	if err != nil {
 		return nil, fmt.Errorf("ingress: hosts: %w", err)
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var id, label string
+		if err := rows.Scan(&id, &label); err != nil {
 			return nil, fmt.Errorf("ingress: hosts: %w", err)
 		}
-		if ValidLabel(id) {
-			hosts = append(hosts, id+"."+a.host)
+		if ValidAddress(id, label) {
+			hosts = append(hosts, label+"."+a.host)
 		}
 	}
 	if err := rows.Err(); err != nil {

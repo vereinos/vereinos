@@ -91,7 +91,7 @@ vos-core external-login identities --account <konto-id>   # Verknüpfungen eines
 
 ## Server-Befehl: Modul-Oberflächen
 
-Ebenfalls Teil des Kerns: `vos-core ingress` trägt ein, wo der Kern die Oberfläche eines Moduls erreicht. Sie öffnet sich dann unter `<id>.<host aus public_url>`, etwa `https://imkerei.verein.example`. Alle Unterbefehle laufen wie `vos-core oidc-client` auf dem Server als Besitzer der Datenbank. Die Einrichtung Schritt für Schritt (DNS, vorgelagerter Proxy, Neustart, Test) und die Fehlersuche stehen in [Ingress](ingress.md).
+Ebenfalls Teil des Kerns: `vos-core ingress` trägt ein, wo der Kern die Oberfläche eines Moduls erreicht. Sie öffnet sich dann unter der Adresse des Moduls, `<id>-<zufall>.<host aus public_url>`, etwa `https://imkerei-k7m2qx9a.verein.example`. Alle Unterbefehle laufen wie `vos-core oidc-client` auf dem Server als Besitzer der Datenbank. Die Einrichtung Schritt für Schritt (DNS, vorgelagerter Proxy, Neustart, Test) und die Fehlersuche stehen in [Ingress](ingress.md).
 
 ```sh
 sudo -u vereinos vos-core ingress set imkerei --upstream http://imkerei:3000

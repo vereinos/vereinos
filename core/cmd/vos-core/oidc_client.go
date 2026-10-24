@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
@@ -39,10 +41,12 @@ func (l *stringList) Set(v string) error { *l = append(*l, v); return nil }
 func runOIDCClient(ctx context.Context, args []string, env recoverEnv) int {
 	errf := func(format string, a ...any) { fmt.Fprintf(env.stderr, "vos-core oidc-client: "+format+"\n", a...) }
 	usage := func() {
-		fmt.Fprintln(env.stderr, "usage: vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri <url> [--redirect-uri <url> …]")
+		fmt.Fprintln(env.stderr, "usage: vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri </path>|<url> [--redirect-uri … ]")
 		fmt.Fprintln(env.stderr, "       vos-core oidc-client list")
 		fmt.Fprintln(env.stderr, "       vos-core oidc-client remove <id>")
 		fmt.Fprintln(env.stderr, "Registers a module for sign-in through the core (OpenID Connect).")
+		fmt.Fprintln(env.stderr, "For a module with a web surface give the callback path, e.g. --redirect-uri /callback:")
+		fmt.Fprintln(env.stderr, "the core puts it on the address of the module (docs/ingress.md).")
 	}
 	if len(args) == 0 {
 		usage()
@@ -77,7 +81,7 @@ func oidcClientSet(ctx context.Context, args []string, env recoverEnv, errf func
 	fset.SetOutput(env.stderr)
 	path := fset.String("manifest", "", "path of the module manifest (modules/<id>/module.json)")
 	var uris stringList
-	fset.Var(&uris, "redirect-uri", "redirect URI of the module, exactly as it sends it (https; http only for localhost); repeat for several")
+	fset.Var(&uris, "redirect-uri", "redirect URI of the module: a path like /callback on the address of the module (needs ingress in module.json), or a full URL exactly as the module sends it (https; http only for localhost); repeat for several")
 	if err := fset.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -94,8 +98,14 @@ func oidcClientSet(ctx context.Context, args []string, env recoverEnv, errf func
 		return exitConfig
 	}
 	var bad []error
+	paths := false
 	for _, u := range uris {
-		if err := oidc.CheckRedirectURI(u); err != nil {
+		if strings.HasPrefix(u, "/") {
+			paths = true
+			if err := checkRedirectPath(u); err != nil {
+				bad = append(bad, err)
+			}
+		} else if err := oidc.CheckRedirectURI(u); err != nil {
 			bad = append(bad, err)
 		}
 	}
@@ -125,7 +135,48 @@ func oidcClientSet(ctx context.Context, args []string, env recoverEnv, errf func
 		errf("%v", err)
 		return exitRuntime
 	}
-	secret, err := oidc.SetClient(ctx, st, log, cliActor, m, uris, env.now())
+	// The redirect URIs of a module with a surface live on its address,
+	// so the address comes first.
+	ip, err := ingress.PublicIP(cfg.PublicURL)
+	if err != nil {
+		errf("%v", err)
+		return exitConfig
+	}
+	var moduleURL string
+	if m.Ingress != nil && ingress.ValidLabel(m.ID) && !ip {
+		label, err := ingress.EnsureAddress(ctx, st, m.ID)
+		if err != nil {
+			errf("%v", err)
+			return exitRuntime
+		}
+		if moduleURL, err = ingress.ModuleURL(cfg.PublicURL, label); err != nil {
+			errf("%v", err)
+			return exitConfig
+		}
+	}
+	// A failed registration leaves no address behind.
+	dropAddress := func() {
+		if err := ingress.DropUnusedAddress(ctx, st, m.ID); err != nil {
+			errf("%v", err)
+		}
+	}
+	if paths && moduleURL == "" {
+		dropAddress()
+		errf("a redirect URI path like /callback needs a module with a web surface (\"ingress\" in module.json) and a public_url with a host name; give the full URL instead.")
+		return exitConfig
+	}
+	resolved, bad := resolveRedirectURIs(cfg.PublicURL, moduleURL, uris)
+	if len(bad) > 0 {
+		dropAddress()
+		for _, err := range bad {
+			errf("%v", err)
+		}
+		return exitConfig
+	}
+	secret, err := oidc.SetClient(ctx, st, log, cliActor, m, resolved, env.now())
+	if err != nil {
+		dropAddress()
+	}
 	if errors.Is(err, oidc.ErrInvalidRedirectURI) {
 		errf("%v", err)
 		return exitConfig
@@ -138,12 +189,61 @@ func oidcClientSet(ctx context.Context, args []string, env recoverEnv, errf func
 	fmt.Fprintf(env.stderr, "Client %q is registered. Give the module these settings:\n", m.ID)
 	fmt.Fprintf(env.stderr, "  issuer:        %s (discovery: %s%s)\n", issuer, issuer, oidc.DiscoveryPath)
 	fmt.Fprintf(env.stderr, "  client_id:     %s\n", m.ID)
+	if moduleURL != "" {
+		fmt.Fprintf(env.stderr, "  module_url:    %s\n", moduleURL)
+	}
 	fmt.Fprintln(env.stderr, "  client_secret: the line on stdout. It is shown only now; `set` again makes a new one and the old one stops working.")
 	if len(m.Provides.Rights) > 0 {
 		fmt.Fprintln(env.stderr, "Restart vos-core so that roles can grant the rights of the module.")
 	}
 	fmt.Fprintln(env.stdout, secret)
 	return 0
+}
+
+// checkRedirectPath accepts the path form of --redirect-uri: one leading
+// slash, no backslash, fragment or control character. The full URI is
+// checked once the address of the module is known.
+func checkRedirectPath(p string) error {
+	if strings.HasPrefix(p, "//") || strings.ContainsAny(p, `\#`) || strings.ContainsFunc(p, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return fmt.Errorf("%w %q: a path must start with a single / and contain no backslash, # or control characters", oidc.ErrInvalidRedirectURI, p)
+	}
+	return nil
+}
+
+// resolveRedirectURIs puts paths on moduleURL and refuses absolute URIs on
+// another subdomain of the core host than the module host, such as the
+// address <id>.<host> of earlier versions. moduleURL is empty for a module
+// without surface; then nothing is refused here.
+func resolveRedirectURIs(publicURL, moduleURL string, uris []string) ([]string, []error) {
+	out := make([]string, 0, len(uris))
+	var bad []error
+	coreHost, moduleHost := hostOf(publicURL), hostOf(moduleURL)
+	for _, u := range uris {
+		if strings.HasPrefix(u, "/") {
+			u = moduleURL + strings.TrimPrefix(u, "/")
+		}
+		if err := oidc.CheckRedirectURI(u); err != nil {
+			bad = append(bad, err)
+			continue
+		}
+		if h := hostOf(u); moduleURL != "" && coreHost != "" && strings.HasSuffix(h, "."+coreHost) && h != moduleHost {
+			bad = append(bad, fmt.Errorf("%w %q: the module opens under %s, not on %s. Give the path instead, e.g. --redirect-uri /callback",
+				oidc.ErrInvalidRedirectURI, u, moduleURL, h))
+			continue
+		}
+		out = append(out, u)
+	}
+	return out, bad
+}
+
+// hostOf returns the host name of raw, lowercased and without trailing
+// dot, or "".
+func hostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 }
 
 // errCatalog marks a manifest the roles catalog would refuse.
@@ -166,7 +266,7 @@ func checkCatalog(ctx context.Context, st *store.Store, m *manifest.Manifest) er
 }
 
 func oidcClientList(ctx context.Context, env recoverEnv, errf func(string, ...any)) int {
-	_, _, st, code := openCoreStore(ctx, env, "oidc-client list", false, errf)
+	cfg, _, st, code := openCoreStore(ctx, env, "oidc-client list", false, errf)
 	if code != 0 {
 		return code
 	}
@@ -176,19 +276,32 @@ func oidcClientList(ctx context.Context, env recoverEnv, errf func(string, ...an
 		errf("%v", err)
 		return exitRuntime
 	}
-	printClients(env.stdout, clients)
+	addrs, err := ingress.Addresses(ctx, st)
+	if err != nil {
+		errf("%v", err)
+		return exitRuntime
+	}
+	printClients(env.stdout, cfg.PublicURL, clients, addrs)
 	return 0
 }
 
-func printClients(w io.Writer, clients []oidc.Client) {
+// printClients lists the clients with the URL of their surface, "-" for
+// modules without address.
+func printClients(w io.Writer, publicURL string, clients []oidc.Client, addrs map[string]string) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tREDIRECT_URIS\tUPDATED")
+	fmt.Fprintln(tw, "ID\tURL\tREDIRECT_URIS\tUPDATED")
 	for _, c := range clients {
 		id := c.ID
 		if c.Manifest == nil {
 			id += " (invalid manifest: set again or remove)"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\n", id, strings.Join(c.RedirectURIs, " "), c.UpdatedAt.UTC().Format(time.RFC3339))
+		u := "-"
+		if label, ok := addrs[c.ID]; ok {
+			if mu, err := ingress.ModuleURL(publicURL, label); err == nil {
+				u = mu
+			}
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", id, u, strings.Join(c.RedirectURIs, " "), c.UpdatedAt.UTC().Format(time.RFC3339))
 	}
 	_ = tw.Flush()
 }
@@ -212,6 +325,6 @@ func oidcClientRemove(ctx context.Context, id string, env recoverEnv, errf func(
 		errf("%v", err)
 		return exitRuntime
 	}
-	fmt.Fprintf(env.stderr, "Client %q is removed with its open codes and tokens. The module can no longer sign anyone in.\n", id)
+	fmt.Fprintf(env.stderr, "Client %q is removed with its open codes, tokens and its address. The module can no longer sign anyone in; registered again, it gets a new address.\n", id)
 	return 0
 }
