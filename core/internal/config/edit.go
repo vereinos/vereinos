@@ -2,6 +2,8 @@ package config
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -98,10 +100,11 @@ func Get(path, key string) (value string, inFile bool, err error) {
 	if !ok {
 		return "", false, fmt.Errorf("%w %q", ErrUnknownKey, key)
 	}
-	f, err := readEditable(path)
+	f, err := readEditable(path, false)
 	if err != nil {
 		return "", false, err
 	}
+	defer f.close()
 	cfg := Defaults()
 	if f.exists {
 		fc, err := parse(f.encode())
@@ -117,7 +120,9 @@ func Get(path, key string) (value string, inFile bool, err error) {
 // keeping mode and owner; a missing file is created (mode 0644). The
 // result must pass Validate as the file alone (defaults < file); the
 // environment is not taken into account, see EnvOverride. changed is
-// false when the file already had this value.
+// false when the file already had this value. Run as root, Set and Unset
+// only write into a directory that belongs to root and that nobody else may
+// write to.
 func Set(path, key, value string) (changed bool, err error) {
 	k, ok := editKeys[key]
 	if !ok {
@@ -146,11 +151,20 @@ func Unset(path, key string) (changed bool, err error) {
 	return edit(path, func(f *editable) { f.drop(key, 0) })
 }
 
+// beforeWrite runs between reading the file and creating the temporary
+// file; tests use it to swap the directory in that moment.
+var beforeWrite = func() {}
+
+// afterMkdir runs in makeDir between creating a directory and opening it;
+// tests use it to swap the new directory in that moment.
+var afterMkdir = func() {}
+
 func edit(path string, change func(*editable)) (bool, error) {
-	f, err := readEditable(path)
+	f, err := readEditable(path, true)
 	if err != nil {
 		return false, err
 	}
+	defer f.close()
 	before := f.encode()
 	change(f)
 	after := f.encode()
@@ -166,7 +180,13 @@ func edit(path string, change func(*editable)) (bool, error) {
 	if err := cfg.Validate(); err != nil {
 		return false, &InvalidError{err}
 	}
-	if err := writeAtomic(f.path, after, f.info); err != nil {
+	if f.root == nil {
+		if f.root, err = makeDir(f.dir); err != nil {
+			return false, fmt.Errorf("config file %s: %w", path, err)
+		}
+	}
+	beforeWrite()
+	if err := writeAtomic(f.root, f.base, after, f.info); err != nil {
 		return false, fmt.Errorf("config file %s: %w", path, err)
 	}
 	return true, nil
@@ -182,7 +202,11 @@ func encodeValue(key string, kind keyKind, value string) (json.RawMessage, error
 		}
 		v = n
 	case kindList:
-		v = splitList(value)
+		list := splitList(value)
+		if list == nil {
+			list = []string{} // [] trusts no proxy; null would only look like a value
+		}
+		v = list
 	}
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
@@ -199,11 +223,21 @@ type member struct {
 }
 
 // editable is the configuration file as an ordered list of its keys.
+// After reading, every access to its directory goes through root, which
+// holds the directory open: swapping the path for a link in between has no
+// effect.
 type editable struct {
-	path    string // with symbolic links resolved, so they stay links
-	exists  bool
-	info    fs.FileInfo
-	members []member
+	dir, base string   // with symbolic links resolved, so they stay links
+	root      *os.Root // nil while the directory does not exist
+	exists    bool
+	info      fs.FileInfo
+	members   []member
+}
+
+func (f *editable) close() {
+	if f.root != nil {
+		f.root.Close()
+	}
 }
 
 func (f *editable) index(key string) int {
@@ -241,14 +275,27 @@ func (f *editable) encode() []byte {
 
 // readEditable reads the file with the checks of a start, except the
 // owner: root may edit a file that belongs to the service user. An empty
-// file counts as an empty object.
-func readEditable(path string) (*editable, error) {
-	f := &editable{path: path}
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		f.path = resolved
+// file counts as an empty object, a missing directory as a missing file.
+// With check (set, unset) the directory must pass checkDirOwner. The
+// caller closes f.
+func readEditable(path string, check bool) (f *editable, err error) {
+	resolved := path
+	if r, err := filepath.EvalSymlinks(path); err == nil {
+		resolved = r
 	}
-	fail := func(err error) (*editable, error) { return nil, fmt.Errorf("config file %s: %w", path, err) }
-	file, err := os.Open(f.path)
+	f = &editable{dir: filepath.Dir(resolved), base: filepath.Base(resolved)}
+	fail := func(err error) (*editable, error) {
+		f.close()
+		return nil, fmt.Errorf("config file %s: %w", path, err)
+	}
+	f.root, err = openDir(f.dir, check)
+	if errors.Is(err, fs.ErrNotExist) {
+		return f, nil
+	}
+	if err != nil {
+		return fail(err)
+	}
+	file, err := f.root.Open(f.base)
 	if errors.Is(err, fs.ErrNotExist) {
 		return f, nil
 	}
@@ -297,26 +344,105 @@ func readEditable(path string) (*editable, error) {
 	return f, nil
 }
 
-// writeAtomic replaces path by a new file with data: written to a
+// openDir opens dir once for every later access. With check it applies
+// checkDirOwner to the opened directory, not to the path.
+func openDir(dir string, check bool) (*os.Root, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, unwrapPath(err)
+	}
+	if check {
+		if err := checkRoot(root, dir); err != nil {
+			root.Close()
+			return nil, err
+		}
+	}
+	return root, nil
+}
+
+// checkRoot applies checkDirOwner to the directory root holds open.
+func checkRoot(root *os.Root, dir string) error {
+	info, err := root.Stat(".")
+	if err == nil {
+		err = checkDirOwner(dir, info, geteuid())
+	}
+	if err != nil {
+		return fmt.Errorf("directory %s: %w", dir, unwrapPath(err))
+	}
+	return nil
+}
+
+// makeDir creates the missing directories of dir and returns dir opened
+// and checked like openDir. It starts at the nearest existing ancestor and
+// creates each level through the handle of its parent. Every directory
+// this call creates gets mode 0755 through its own handle, whatever the
+// umask; directories that already exist, including one that another
+// process creates in between, keep their mode. So does a directory that
+// someone swaps in before it is opened: ownFreshDir finds it not empty or
+// not ours.
+func makeDir(dir string) (*os.Root, error) {
+	base, missing := dir, []string(nil)
+	for {
+		_, err := os.Stat(base)
+		if err == nil {
+			break
+		}
+		parent := filepath.Dir(base)
+		if !errors.Is(err, fs.ErrNotExist) || parent == base {
+			return nil, unwrapPath(err)
+		}
+		missing = append(missing, filepath.Base(base))
+		base = parent
+	}
+	root, err := os.OpenRoot(base)
+	if err != nil {
+		return nil, unwrapPath(err)
+	}
+	for i := len(missing) - 1; i >= 0; i-- {
+		err := root.Mkdir(missing[i], 0o755)
+		created := err == nil
+		if err != nil && !errors.Is(err, fs.ErrExist) {
+			root.Close()
+			return nil, unwrapPath(err)
+		}
+		afterMkdir()
+		child, err := root.OpenRoot(missing[i])
+		root.Close()
+		if err != nil {
+			return nil, unwrapPath(err)
+		}
+		root = child
+		if created && ownFreshDir(root) {
+			if err := root.Chmod(".", 0o755); err != nil {
+				root.Close()
+				return nil, unwrapPath(err)
+			}
+		}
+	}
+	if err := checkRoot(root, dir); err != nil {
+		root.Close()
+		return nil, err
+	}
+	return root, nil
+}
+
+// writeAtomic replaces base in root by a new file with data: written to a
 // temporary file in the same directory, then renamed, so the core never
 // reads half a file. Mode and owner come from info; without info (new
-// file) the directory is created and the mode is 0644.
-func writeAtomic(path string, data []byte, info fs.FileInfo) (err error) {
-	dir := filepath.Dir(path)
+// file) the mode is 0644.
+func writeAtomic(root *os.Root, base string, data []byte, info fs.FileInfo) (err error) {
 	perm := fs.FileMode(0o644)
 	if info != nil {
 		perm = info.Mode().Perm()
-	} else if err := os.MkdirAll(dir, 0o755); err != nil {
-		return unwrapPath(err)
 	}
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	tmp, name, err := createTemp(root, base)
 	if err != nil {
 		return unwrapPath(err)
 	}
 	defer func() {
 		if err != nil {
 			tmp.Close()
-			os.Remove(tmp.Name())
+			root.Remove(name)
 		}
 	}()
 	if _, err := tmp.Write(data); err != nil {
@@ -336,9 +462,25 @@ func writeAtomic(path string, data []byte, info fs.FileInfo) (err error) {
 	if err := tmp.Close(); err != nil {
 		return unwrapPath(err)
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := root.Rename(name, base); err != nil {
 		return unwrapPath(err)
 	}
-	syncDir(dir)
+	syncDir(root)
 	return nil
+}
+
+// createTemp creates the new file .<base>.tmp-<random> with mode 0600 in
+// root; os.Root has no CreateTemp.
+func createTemp(root *os.Root, base string) (*os.File, string, error) {
+	for range 5 {
+		b := make([]byte, 8)
+		rand.Read(b)
+		name := "." + base + ".tmp-" + hex.EncodeToString(b)
+		f, err := root.OpenFile(name, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		return f, name, err
+	}
+	return nil, "", errors.New("cannot create a temporary file")
 }

@@ -123,6 +123,7 @@ sudo systemctl restart vereinos                              # erst der Neustart
 - Erlaubt sind alle Schlüssel aus [Einstellungen](konfiguration.md#einstellungen). Ein ungültiges Ergebnis (auch die Regeln für `"tls": "acme"`) ändert nichts und nennt jeden Fehler.
 - Ist ein Schlüssel zusätzlich per `VOS_*`-Variable gesetzt, warnt der Befehl, dass der Wert in der Datei dann nicht wirkt.
 - Exit-Codes: `0` Erfolg (auch wenn der Wert schon gesetzt war), `2` bei jedem Fehler.
+- Als `root` schreibt der Befehl nur in einen Ordner, der `root` gehört und für niemanden sonst schreibbar ist (Standard `/etc/vereinos` mit `0755` passt); eine leere Liste wird als `[]` geschrieben.
 - Einzelheiten (atomares Schreiben, Rechte, Besitzer): [Konfiguration](konfiguration.md#ändern-ohne-texteditor).
 
 ## Server-Befehl: TLS-Zertifikate

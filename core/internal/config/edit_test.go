@@ -2,9 +2,11 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -82,7 +84,12 @@ func TestSetCreatesMissingFile(t *testing.T) {
 		if err != nil || info.Mode().Perm() != 0o644 {
 			t.Fatalf("mode %v, err %v; want 0644", info.Mode(), err)
 		}
+		info, err = os.Stat(filepath.Dir(path))
+		if err != nil || info.Mode().Perm() != 0o755 {
+			t.Fatalf("directory mode %v, err %v; want 0755", info.Mode(), err)
+		}
 	}
+	noTempFiles(t, filepath.Dir(path))
 }
 
 func TestSetEmptyFile(t *testing.T) {
@@ -298,5 +305,162 @@ func TestEditUnixFile(t *testing.T) {
 	}
 	if _, err := Set(open, "tls", "off"); err == nil || !strings.Contains(err.Error(), "world-writable") {
 		t.Fatalf("world-writable: %v", err)
+	}
+}
+
+func TestSetEmptyList(t *testing.T) {
+	for _, value := range []string{"", " ", ",", " , "} {
+		t.Run(strconv.Quote(value), func(t *testing.T) {
+			path := writeConfig(t, `{"trusted_proxies": ["127.0.0.1"]}`)
+			if _, err := Set(path, "trusted_proxies", value); err != nil {
+				t.Fatal(err)
+			}
+			got := readConfig(t, path)
+			if got != "{\n  \"trusted_proxies\": []\n}\n" || strings.Contains(got, "null") {
+				t.Fatalf("file:\n%s", got)
+			}
+			if v, in, err := Get(path, "trusted_proxies"); err != nil || !in || v != "" {
+				t.Fatalf("Get = %q, %v, %v; want \"\", true", v, in, err)
+			}
+		})
+	}
+}
+
+func TestWriteAtomicRemovesTempFile(t *testing.T) {
+	// The rename fails because core.json is a non-empty directory; the
+	// temporary file must not stay behind.
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "core.json", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := writeAtomic(root, "core.json", []byte("{}\n"), nil); err == nil {
+		t.Fatal("writeAtomic over a directory: no error")
+	}
+	noTempFiles(t, dir)
+}
+
+// configDir creates a directory with mode perm and a core.json in it.
+func configDir(t *testing.T, perm os.FileMode, content string) (dir, path string) {
+	t.Helper()
+	dir = filepath.Join(t.TempDir(), "conf")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path = filepath.Join(dir, "core.json")
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, perm); err != nil {
+		t.Fatal(err)
+	}
+	if dir, err := filepath.EvalSymlinks(dir); err == nil {
+		return dir, filepath.Join(dir, "core.json")
+	}
+	return dir, path
+}
+
+func TestSetDirRuleAsRoot(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("directory owner and mode are Unix")
+	}
+	useEUID(t, 0)
+	const content = `{"tls": "off"}`
+	for _, perm := range []os.FileMode{0o775, 0o757} {
+		t.Run(fmt.Sprintf("%04o", perm), func(t *testing.T) {
+			dir, path := configDir(t, perm, content)
+			for _, f := range []func() error{
+				func() error { _, err := Set(path, "log_level", "debug"); return err },
+				func() error { _, err := Unset(path, "tls"); return err },
+			} {
+				err := f()
+				if err == nil || !strings.Contains(err.Error(), "writable") || !strings.Contains(err.Error(), dir) ||
+					!strings.Contains(err.Error(), "chmod go-w") {
+					t.Fatalf("err %v; want writable directory %s", err, dir)
+				}
+			}
+			if got := readConfig(t, path); got != content {
+				t.Fatalf("file changed: %q", got)
+			}
+			noTempFiles(t, dir)
+			// get only reads and does not check the directory
+			if v, in, err := Get(path, "tls"); err != nil || !in || v != TLSOff {
+				t.Fatalf("Get: %q, %v, %v", v, in, err)
+			}
+		})
+	}
+	t.Run("0755", func(t *testing.T) {
+		dir, path := configDir(t, 0o755, content)
+		_, err := Set(path, "log_level", "debug")
+		if os.Geteuid() == 0 {
+			if err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		// Not really root: the directory belongs to the test user.
+		if err == nil || !strings.Contains(err.Error(), "not root") || !strings.Contains(err.Error(), dir) ||
+			!strings.Contains(err.Error(), "chown root") {
+			t.Fatalf("err %v; want directory %s not owned by root", err, dir)
+		}
+		if got := readConfig(t, path); got != content {
+			t.Fatalf("file changed: %q", got)
+		}
+	})
+}
+
+func TestSetDirRuleOnlyForRoot(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("directory owner and mode are Unix")
+	}
+	if os.Geteuid() == 0 {
+		useEUID(t, 1000) // tests run as root in a container
+	}
+	_, path := configDir(t, 0o775, `{}`)
+	if _, err := Set(path, "tls", "off"); err != nil {
+		t.Fatalf("Set as non-root in a 0775 directory: %v", err)
+	}
+}
+
+func TestSetDirSwappedForLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links are Unix")
+	}
+	base := t.TempDir()
+	conf, other := filepath.Join(base, "conf"), filepath.Join(base, "other")
+	for _, d := range []string{conf, other} {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(conf, "core.json")
+	if err := os.WriteFile(path, []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := beforeWrite
+	t.Cleanup(func() { beforeWrite = old })
+	beforeWrite = func() {
+		if err := os.Rename(conf, conf+".old"); err != nil {
+			t.Error(err)
+		}
+		if err := os.Symlink(other, conf); err != nil {
+			t.Error(err)
+		}
+	}
+	if _, err := Set(path, "tls", "off"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readConfig(t, filepath.Join(conf+".old", "core.json")); !strings.Contains(got, `"tls": "off"`) {
+		t.Fatalf("conf.old/core.json: %q", got)
+	}
+	if entries, err := os.ReadDir(other); err != nil || len(entries) > 0 {
+		t.Fatalf("other/ not empty: %v, %v", entries, err)
 	}
 }
