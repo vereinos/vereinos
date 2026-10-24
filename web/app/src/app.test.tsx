@@ -2,7 +2,7 @@ import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { STORAGE_KEY } from '@/lib/settings';
 import { setSystemDark } from '@/test/media';
-import { click, flush, renderApp, stubApi } from '@/test/render';
+import { click, flush, jsonResponse, renderApp, settingsButton, stubApi } from '@/test/render';
 
 function stubHealth() {
   stubApi();
@@ -39,12 +39,90 @@ describe('app shell', () => {
   });
 });
 
+describe('top bar', () => {
+  it('sits above the content and replaces the settings entry of the navigation', async () => {
+    stubHealth();
+    const { container } = await renderApp();
+    await flush();
+    const bar = container.querySelector('vos-topbar');
+    expect(bar).not.toBeNull();
+    expect(bar!.compareDocumentPosition(container.querySelector('main')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const nav = container.querySelector('nav')!;
+    expect(nav.textContent).not.toContain('Einstellungen');
+    expect(nav.querySelector('button')).toBeNull();
+    expect(settingsButton(container)?.getAttribute('aria-label')).toBe('Profil und Einstellungen');
+  });
+
+  it('has a button found by the name "Einstellungen", with a tooltip, that opens the settings', async () => {
+    stubHealth();
+    const { container } = await renderApp();
+    await flush();
+    const shadow = container.querySelector('vos-topbar')!.shadowRoot!;
+    const named = [...shadow.querySelectorAll('button')].filter((b) =>
+      (b.getAttribute('aria-label') ?? b.textContent ?? '').includes('Einstellungen'),
+    );
+    expect(named).toHaveLength(1);
+    expect(named[0]!.getAttribute('title')).toBe('Profil und Einstellungen');
+    await click(named[0]!);
+    expect(container.querySelector<HTMLElement>('[role="dialog"]')!.hidden).toBe(false);
+  });
+
+  it('shows the app grid from the core API and opens the settings menu from the profile button', async () => {
+    stubApi({
+      routes: {
+        'GET /api/v1/topbar': () =>
+          jsonResponse({
+            account: { displayName: 'Erika' },
+            coreUrl: 'http://localhost:8300',
+            modules: [{ id: 'imkerei', name: { de: 'Imkerei', en: 'Beekeeping' }, url: 'http://imkerei-k7m2qx9a.localhost:8300/' }],
+            counters: {},
+          }),
+      },
+    });
+    const { container } = await renderApp();
+    await flush();
+    const shadow = container.querySelector('vos-topbar')!.shadowRoot!;
+    expect(shadow.querySelector('.app-name')?.textContent).toBe('Verein');
+    expect(shadow.querySelector('.grid-btn')).not.toBeNull();
+    expect(shadow.querySelector('.tile[aria-current="page"]')?.textContent).toContain('Verein');
+
+    const panel = container.querySelector<HTMLElement>('[role="dialog"]')!;
+    await click(settingsButton(container));
+    expect(panel.hidden).toBe(false);
+    expect(panel.querySelector('h2')?.textContent).toBe('Einstellungen');
+    // The small menu of modules stays closed in the core.
+    expect(shadow.querySelector<HTMLElement>('.profile')!.hidden).toBe(true);
+
+    // A second press on the profile button closes the menu again.
+    await act(async () => {
+      settingsButton(container)!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    });
+    expect(panel.hidden).toBe(false);
+    await click(settingsButton(container));
+    expect(panel.hidden).toBe(true);
+    expect(settingsButton(container)!.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('closes the settings menu on a pointer outside', async () => {
+    stubHealth();
+    const { container } = await renderApp();
+    await flush();
+    await click(settingsButton(container));
+    const panel = container.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(panel.hidden).toBe(false);
+    await act(async () => {
+      container.querySelector('main')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    });
+    expect(panel.hidden).toBe(true);
+  });
+});
+
 describe('settings menu', () => {
   it('opens, closes with Escape and returns focus', async () => {
     stubHealth();
     const { container } = await renderApp();
     await flush();
-    const trigger = container.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+    const trigger = settingsButton(container)!;
     const panel = container.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(panel.hidden).toBe(true);
 
@@ -57,7 +135,7 @@ describe('settings menu', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     });
     expect(panel.hidden).toBe(true);
-    expect(document.activeElement).toBe(trigger);
+    expect((trigger.getRootNode() as ShadowRoot).activeElement).toBe(trigger);
   });
 
   it('switches to dark at once and remembers it', async () => {
@@ -67,7 +145,7 @@ describe('settings menu', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     const lightSurface = document.documentElement.style.getPropertyValue('--md-sys-color-surface');
 
-    await click(container.querySelector('button[aria-expanded]'));
+    await click(settingsButton(container));
     await click(radio(container, 'vos-scheme', 'dark'));
 
     expect(document.documentElement.classList.contains('dark')).toBe(true);
@@ -94,7 +172,7 @@ describe('settings menu', () => {
     await flush();
     expect(text()).toContain('Willkommen');
 
-    await click(container.querySelector('button[aria-expanded]'));
+    await click(settingsButton(container));
     await click(radio(container, 'vos-language', 'en'));
 
     expect(text()).toContain('Welcome');

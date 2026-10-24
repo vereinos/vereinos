@@ -296,7 +296,7 @@
       "loginsLeft_one": "Noch {{count}} Anmeldung ohne zweiten Faktor",
       "loginsLeft_other": "Noch {{count}} Anmeldungen ohne zweiten Faktor",
       "lastLogin": "Das war deine letzte Anmeldung ohne zweiten Faktor.",
-      "securityPlace": "Einstellungen → Sicherheit",
+      "securityPlace": "„Profil und Einstellungen → Sicherheit“ oben rechts",
       "explain": "Ein zweiter Faktor ist ein zusätzlicher Schutz neben der Anmeldung beim Anbieter: ein Passkey auf deinem Gerät oder eine Authenticator-App, also eine App auf dem Handy, die wechselnde Codes zum Abtippen anzeigt.",
       "recommended": "Wir empfehlen den Passkey: Du bestätigst dann einfach mit Fingerabdruck, Gesicht oder der Displaysperre deines Geräts.",
       "notice": {
@@ -587,7 +587,7 @@
     "finish": "Fertig",
     "later": "Später",
     "notNow": "Jetzt nicht",
-    "skipHint": "„Später“ merkt sich den Schritt und deine Angaben, die Startseite erinnert dich. „Jetzt nicht“ blendet die Erinnerung aus; über die Einstellungen startest du den Assistenten jederzeit wieder.",
+    "skipHint": "„Später“ merkt sich den Schritt und deine Angaben, die Startseite erinnert dich. „Jetzt nicht“ blendet die Erinnerung aus; über „Profil und Einstellungen“ oben rechts startest du den Assistenten jederzeit wieder.",
     "loading": "Einrichtung wird geladen …",
     "forbidden": "Den Verein einrichten darf nur, wer das Recht „Verein einrichten“ hat. Frag die Administration.",
     "error": "Das hat nicht geklappt. Bitte versuche es erneut.",
@@ -595,7 +595,7 @@
     "saving": "Wird gespeichert …",
     "language": {
       "title": "Sprache wählen",
-      "intro": "In welcher Sprache möchtest du VereinOS nutzen? Die Wahl gilt für diesen Browser, ändern kannst du sie jederzeit in den Einstellungen.",
+      "intro": "In welcher Sprache möchtest du VereinOS nutzen? Die Wahl gilt für diesen Browser, ändern kannst du sie jederzeit unter „Profil und Einstellungen“ oben rechts.",
       "label": "Sprache"
     },
     "club": {
@@ -626,7 +626,7 @@
     },
     "domain": {
       "title": "Domain",
-      "intro": "Damit VereinOS und seine Module unter einer eigenen Adresse erreichbar sind, braucht der Verein eine Domain mit zwei Einträgen bei ihrem Anbieter. Hier siehst du, was dafür noch zu tun ist, und kannst prüfen, ob alles stimmt. Du kannst den Schritt auch überspringen und später unter „Einstellungen → Domain und Zertifikate“ weitermachen."
+      "intro": "Damit VereinOS und seine Module unter einer eigenen Adresse erreichbar sind, braucht der Verein eine Domain mit zwei Einträgen bei ihrem Anbieter. Hier siehst du, was dafür noch zu tun ist, und kannst prüfen, ob alles stimmt. Du kannst den Schritt auch überspringen und später oben rechts unter „Profil und Einstellungen → Domain und Zertifikate“ weitermachen."
     },
     "security": {
       "title": "Zugang absichern",
@@ -673,7 +673,7 @@
         "set": "Trage deine Domain ein. Ersetze dafür im Befehl {{placeholder}} durch deine Domain aus Schritt 1, etwa verein.de, und drücke dann Eingabe:"
       },
       "later": "Bis dahin läuft VereinOS weiter unter der IP-Adresse.",
-      "laterWizard": "Bis dahin läuft VereinOS weiter unter der IP-Adresse. Du kannst mit „Weiter“ fortfahren und diesen Schritt später unter „Einstellungen → Domain und Zertifikate“ wieder öffnen.",
+      "laterWizard": "Bis dahin läuft VereinOS weiter unter der IP-Adresse. Du kannst mit „Weiter“ fortfahren und diesen Schritt später oben rechts unter „Profil und Einstellungen → Domain und Zertifikate“ wieder öffnen.",
       "placeholder": "<deine-domain>"
     },
     "records": {

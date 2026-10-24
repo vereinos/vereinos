@@ -118,3 +118,11 @@ export function stubApi({
 export function calls(mock: ReturnType<typeof stubApi>): string[] {
   return mock.mock.calls.map(([input, init]) => `${init?.method ?? 'GET'} ${String(input)}`);
 }
+
+/**
+ * The profile button of the top bar, which opens the settings menu. It lives
+ * in the shadow root of <vos-topbar>.
+ */
+export function settingsButton(container: ParentNode): HTMLButtonElement | null {
+  return container.querySelector('vos-topbar')?.shadowRoot?.querySelector<HTMLButtonElement>('.profile-btn') ?? null;
+}

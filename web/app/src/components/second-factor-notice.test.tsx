@@ -48,7 +48,7 @@ describe('second factor notice', () => {
     expect(dialog!.getAttribute('aria-labelledby')).toBe(title?.id);
     expect(document.activeElement).toBe(title);
     expect(dialog!.textContent).toContain('Noch 3 Anmeldungen ohne zweiten Faktor');
-    expect(dialog!.textContent).toContain('Einstellungen → Sicherheit');
+    expect(dialog!.textContent).toContain('„Profil und Einstellungen → Sicherheit“ oben rechts');
     expect(dialog!.textContent).toContain('bis zur nächsten Anmeldung');
     for (const text of ['Passkey einrichten', 'Authenticator-App einrichten', 'Später', 'Jetzt nicht']) {
       expect(button(dialog!, text).tabIndex).toBe(0);

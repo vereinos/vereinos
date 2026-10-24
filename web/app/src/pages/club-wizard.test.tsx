@@ -4,7 +4,7 @@ import { buildTheme, DEFAULT_SEED, SEED_SUGGESTIONS } from '@vereinos/ui/theme';
 import { CLUB_STORAGE_KEY, CLUB_WIZARD_PATH, type Club, type Wizard } from '@/lib/club';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { SECURITY_PATH } from '@/pages/security';
-import { calls, click, flush, jsonResponse, NO_ACCOUNT, renderApp, SIGNED_IN, stubApi } from '@/test/render';
+import { calls, click, flush, jsonResponse, NO_ACCOUNT, renderApp, SIGNED_IN, stubApi, settingsButton } from '@/test/render';
 import { stubWebAuthn } from '@/test/webauthn';
 
 const WIZARD = '/api/v1/club/wizard';
@@ -175,7 +175,7 @@ describe('club wizard', () => {
     await flush();
     expect(again.container.querySelector('section[aria-labelledby="home-wizard-title"]')).toBeNull();
 
-    await click(again.container.querySelector('button[aria-expanded]'));
+    await click(settingsButton(again.container));
     const entry = button(again.container, 'Verein einrichten');
     expect(entry.getAttribute('href')).toBe(CLUB_WIZARD_PATH);
     await click(entry);
@@ -409,7 +409,7 @@ describe('club wizard', () => {
     const app = await renderApp({ path: CLUB_WIZARD_PATH });
     await flush();
     expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('Recht „Verein einrichten“');
-    await click(app.container.querySelector('button[aria-expanded]'));
+    await click(settingsButton(app.container));
     expect(findButton(app.container, 'Verein einrichten')).toBeNull();
   });
 });
@@ -451,7 +451,7 @@ describe('home page and club', () => {
     const app = await renderApp();
     await flush();
     expect(app.container.querySelector('section[aria-labelledby="home-wizard-title"]')).toBeTruthy();
-    await click(app.container.querySelector('button[aria-expanded]'));
+    await click(settingsButton(app.container));
     expect(findButton(app.container, 'Verein einrichten')).toBeTruthy();
     expect(calls(fetchMock).filter((c) => c === `GET ${WIZARD}`)).toHaveLength(1);
   });

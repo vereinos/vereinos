@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { groupSecret } from '@/components/totp-dialog';
 import { goTo } from '@/lib/reload';
 import { renderMembersApp } from '@/test/members';
-import { calls, click, flush, jsonResponse, renderApp, SIGNED_IN, SIGNED_OUT, stubApi } from '@/test/render';
+import { calls, click, flush, jsonResponse, renderApp, SIGNED_IN, SIGNED_OUT, stubApi, settingsButton } from '@/test/render';
 import { stubWebAuthn } from '@/test/webauthn';
 
 vi.mock('@/lib/reload', () => ({ reloadPage: vi.fn(), goTo: vi.fn() }));
@@ -53,7 +53,7 @@ describe('security page', () => {
     stubApi({ status: WITH_FACTORS(1, false), routes: { 'GET /api/v1/auth/passkeys': () => jsonResponse({ passkeys: [KEY_A] }) } });
     const { container } = await renderApp();
     await flush();
-    await click(container.querySelector('button[aria-expanded]'));
+    await click(settingsButton(container));
     const link = [...container.querySelectorAll('a')].find((a) => a.textContent === 'Sicherheit');
     expect(link?.getAttribute('href')).toBe('/konto/sicherheit');
     await click(link!);

@@ -1,0 +1,408 @@
+// Package topbar serves GET /api/v1/topbar, the data of the shared top bar
+// <vos-topbar> (sdk/topbar.md, contract sdk/contracts/topbar.v1.json):
+// display name of the signed-in account, the module surfaces the account
+// may see and the counters of notifications, inbox and chat.
+//
+// The bar runs on module hosts as well, so this endpoint, and only this
+// one, answers CORS requests with credentials from the origins of the
+// module hosts the ingress serves. The origin is never mirrored: it must
+// equal one of those origins after normalization.
+package topbar
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+)
+
+// Prefix is where the handler is mounted.
+const Prefix = "/api/v1/topbar"
+
+// CounterTimeout is how long one counter may take before its key is left
+// out of the answer.
+const CounterTimeout = 300 * time.Millisecond
+
+// Counter keys the bar knows. Other keys are a programming error.
+const (
+	KeyNotifications = "notifications"
+	KeyInbox         = "inbox"
+	KeyChat          = "chat"
+)
+
+var allowedKeys = []string{KeyNotifications, KeyInbox, KeyChat}
+
+// Count is what a counter reports for one account.
+type Count struct {
+	// Unread is the number of unread items; negative values count as 0.
+	Unread int `json:"unread"`
+	// URL is where the button of the counter leads (absolute http(s) URL).
+	URL string `json:"url"`
+}
+
+// Counter fills one button of the bar (notifications, inbox or chat).
+// Count must honour ctx: after CounterTimeout its answer is dropped.
+type Counter interface {
+	Key() string
+	Count(ctx context.Context, accountID string) (Count, error)
+}
+
+// Module is one module surface the ingress serves.
+type Module struct {
+	ID string
+	// Name is the name of the manifest by language ("de", "en", …).
+	Name map[string]string
+	// URL is where the surface opens (ingress.ModuleURL).
+	URL string
+	// Rights are provides.rights of the manifest. Without rights every
+	// signed-in account sees the module.
+	Rights []string
+}
+
+// Accounts tells the display name of an account.
+type Accounts interface {
+	// DisplayName returns access.ErrUnauthenticated (possibly wrapped) if
+	// the account no longer exists.
+	DisplayName(ctx context.Context, accountID string) (string, error)
+}
+
+// Rights tells whether an account holds a right (roles.Service).
+type Rights interface {
+	HasRight(ctx context.Context, principalID string, right access.Right) (bool, error)
+}
+
+// Identifier finds the account of a request (auth.Service). IdentifyQuiet
+// does so without counting the request as activity of the session.
+type Identifier interface {
+	access.Identifier
+	IdentifyQuiet(r *http.Request) (access.Principal, error)
+}
+
+// Options configures NewHandler.
+type Options struct {
+	// CoreURL is public_url; the answer carries its origin as coreUrl.
+	CoreURL    string
+	Modules    []Module
+	Identifier Identifier
+	Accounts   Accounts
+	Rights     Rights
+	Logger     *slog.Logger
+	// CounterTimeout replaces the package default; tests shorten it.
+	CounterTimeout time.Duration
+}
+
+// Handler answers GET /api/v1/topbar. Register counters before serving.
+type Handler struct {
+	coreURL  string
+	modules  []Module
+	origins  map[string]bool
+	id       Identifier
+	accounts Accounts
+	rights   Rights
+	log      *slog.Logger
+	timeout  time.Duration
+
+	mu       sync.RWMutex
+	counters []keyedCounter
+}
+
+// keyedCounter keeps the key Register checked, so Key is called only once.
+type keyedCounter struct {
+	key string
+	c   Counter
+}
+
+// NewHandler builds the handler. Modules are sorted by their German name
+// (English, then the ID if there is none).
+func NewHandler(opts Options) (*Handler, error) {
+	if opts.Identifier == nil || opts.Accounts == nil || opts.Rights == nil {
+		return nil, errors.New("topbar: identifier, accounts and rights are required")
+	}
+	core, err := origin(opts.CoreURL)
+	if err != nil {
+		return nil, fmt.Errorf("topbar: public URL: %w", err)
+	}
+	h := &Handler{
+		coreURL: core, origins: map[string]bool{},
+		id: opts.Identifier, accounts: opts.Accounts, rights: opts.Rights,
+		log: opts.Logger, timeout: opts.CounterTimeout,
+	}
+	if h.log == nil {
+		h.log = slog.Default()
+	}
+	if h.timeout <= 0 {
+		h.timeout = CounterTimeout
+	}
+	for _, m := range opts.Modules {
+		o, err := origin(m.URL)
+		if err != nil {
+			return nil, fmt.Errorf("topbar: module %s: %w", m.ID, err)
+		}
+		h.origins[o] = true
+		h.modules = append(h.modules, m)
+	}
+	slices.SortStableFunc(h.modules, func(a, b Module) int { return strings.Compare(sortName(a), sortName(b)) })
+	return h, nil
+}
+
+func sortName(m Module) string {
+	for _, l := range []string{"de", "en"} {
+		if n := m.Name[l]; n != "" {
+			return strings.ToLower(n)
+		}
+	}
+	return m.ID
+}
+
+// Register adds a counter. A key other than notifications, inbox or chat,
+// or a key registered twice, is a programming error and panics.
+func (h *Handler) Register(c Counter) {
+	if c == nil {
+		panic("topbar: nil counter")
+	}
+	key := c.Key()
+	if !slices.Contains(allowedKeys, key) {
+		panic(fmt.Sprintf("topbar: counter key %q is not one of %v", key, allowedKeys))
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if slices.ContainsFunc(h.counters, func(o keyedCounter) bool { return o.key == key }) {
+		panic(fmt.Sprintf("topbar: counter key %q registered twice", key))
+	}
+	h.counters = append(h.counters, keyedCounter{key: key, c: c})
+}
+
+// origin returns scheme://host[:port] of an absolute http(s) URL,
+// lowercased, without a trailing dot of the host and without the default
+// port of the scheme.
+func origin(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.Opaque != "" {
+		return "", fmt.Errorf("%q is not an absolute http(s) URL", raw)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	port := u.Port()
+	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
+		port = ""
+	}
+	switch {
+	case port != "":
+		host = net.JoinHostPort(host, port)
+	case strings.Contains(host, ":"):
+		host = "[" + host + "]"
+	}
+	return scheme + "://" + host, nil
+}
+
+// allowedOrigin returns the Origin header, exactly as the browser sent
+// it, if it is byte for byte the origin of a served module host. The
+// served origins are in the form browsers send (lowercase, no default
+// port, no trailing dot); any other spelling, a path, "null" and every
+// other value is refused rather than answered with a value the browser
+// would not accept.
+func (h *Handler) allowedOrigin(r *http.Request) (string, bool) {
+	vals := r.Header.Values("Origin")
+	if len(vals) != 1 || !h.origins[vals[0]] {
+		return "", false
+	}
+	return vals[0], true
+}
+
+// ServeHTTP answers GET with the bar data and OPTIONS with the CORS
+// preflight; other methods get 405.
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	hd := w.Header()
+	hd.Add("Vary", "Origin")
+	hd.Set("Cache-Control", "no-store")
+	if r.URL.Path != Prefix {
+		http.NotFound(w, r)
+		return
+	}
+	o, cors := h.allowedOrigin(r)
+	switch r.Method {
+	case http.MethodOptions:
+		// Only a plain GET: no extra request headers, so no Authorization
+		// either.
+		if cors && r.Header.Get("Access-Control-Request-Method") == http.MethodGet && r.Header.Get("Access-Control-Request-Headers") == "" {
+			setCORS(hd, o)
+			hd.Set("Access-Control-Allow-Methods", http.MethodGet)
+			hd.Set("Access-Control-Max-Age", "600")
+		}
+		hd.Set("Allow", "GET, OPTIONS")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	case http.MethodGet:
+	default:
+		hd.Set("Allow", "GET, OPTIONS")
+		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+		return
+	}
+	if cors {
+		setCORS(hd, o)
+	}
+	// A request from another page (a module) reads quietly: the bar of an
+	// open module tab must not keep the core session from going idle.
+	// This covers the bar only: other requests a module sends to the core
+	// without an Origin header (no-cors fetch, <img>) still count as
+	// activity; stopping that is planned, not done here.
+	identify := h.id.Identify
+	if r.Header.Get("Origin") != "" {
+		identify = h.id.IdentifyQuiet
+	}
+	p, err := identify(r)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	name, err := h.accounts.DisplayName(r.Context(), p.ID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	mods, err := h.visible(r.Context(), p.ID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, Response{
+		Account:  Account{DisplayName: name},
+		CoreURL:  h.coreURL,
+		Modules:  mods,
+		Counters: h.count(r.Context(), p.ID),
+	})
+}
+
+func setCORS(h http.Header, origin string) {
+	h.Set("Access-Control-Allow-Origin", origin)
+	h.Set("Access-Control-Allow-Credentials", "true")
+}
+
+func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, access.ErrUnauthenticated) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthenticated"})
+		return
+	}
+	h.log.ErrorContext(r.Context(), "topbar: request failed", "err", err)
+	writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
+}
+
+// Response is the answer of GET /api/v1/topbar (topbar.v1).
+type Response struct {
+	Account  Account          `json:"account"`
+	CoreURL  string           `json:"coreUrl"`
+	Modules  []ModuleEntry    `json:"modules"`
+	Counters map[string]Count `json:"counters"`
+}
+
+// Account is what the bar shows of the signed-in account.
+type Account struct {
+	DisplayName string `json:"displayName"`
+}
+
+// ModuleEntry is one tile of the app grid.
+type ModuleEntry struct {
+	ID   string            `json:"id"`
+	Name map[string]string `json:"name"`
+	URL  string            `json:"url"`
+}
+
+// visible returns the modules accountID may see, in the order of h.modules.
+func (h *Handler) visible(ctx context.Context, accountID string) ([]ModuleEntry, error) {
+	out := []ModuleEntry{}
+	for _, m := range h.modules {
+		ok := len(m.Rights) == 0
+		for _, right := range m.Rights {
+			if ok {
+				break
+			}
+			has, err := h.rights.HasRight(ctx, accountID, access.Right(right))
+			if err != nil {
+				return nil, fmt.Errorf("topbar: rights of module %s: %w", m.ID, err)
+			}
+			ok = has
+		}
+		if ok {
+			out = append(out, ModuleEntry{ID: m.ID, Name: m.Name, URL: m.URL})
+		}
+	}
+	return out, nil
+}
+
+type counted struct {
+	key   string
+	count Count
+	ok    bool
+}
+
+// count asks all counters at once, each with the time limit. A counter
+// that fails, panics, reports an invalid URL or is too late is left out;
+// count does not wait for it beyond the limit.
+func (h *Handler) count(ctx context.Context, accountID string) map[string]Count {
+	h.mu.RLock()
+	counters := slices.Clone(h.counters)
+	h.mu.RUnlock()
+	out := map[string]Count{}
+	if len(counters) == 0 {
+		return out
+	}
+	ctx, cancel := context.WithTimeout(ctx, h.timeout)
+	defer cancel()
+	// Buffered: a late counter can still deliver and end.
+	results := make(chan counted, len(counters))
+	for _, c := range counters {
+		go func() {
+			res := counted{key: c.key}
+			defer func() {
+				if v := recover(); v != nil {
+					h.log.Error("topbar: counter panicked", "counter", res.key)
+					res.ok = false
+				}
+				results <- res
+			}()
+			n, err := c.c.Count(ctx, accountID)
+			if err != nil {
+				h.log.Warn("topbar: counter failed", "counter", res.key, "err", err)
+				return
+			}
+			if !validURL(n.URL) {
+				h.log.Warn("topbar: counter reported an invalid URL", "counter", res.key)
+				return
+			}
+			n.Unread = max(n.Unread, 0)
+			res.count, res.ok = n, true
+		}()
+	}
+	for range counters {
+		select {
+		case res := <-results:
+			if res.ok {
+				out[res.key] = res.count
+			}
+		case <-ctx.Done():
+			return out
+		}
+	}
+	return out
+}
+
+func validURL(raw string) bool {
+	_, err := origin(raw)
+	return err == nil
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}

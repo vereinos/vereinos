@@ -1,0 +1,22 @@
+{
+  "apps": "Apps",
+  "core": "Club",
+  "noApps": "No other apps yet",
+  "notifications": "Notifications",
+  "notificationsUnread_one": "{count} unread notification",
+  "notificationsUnread_other": "{count} unread notifications",
+  "inbox": "Inbox",
+  "inboxUnread_one": "{count} unread message in the inbox",
+  "inboxUnread_other": "{count} unread messages in the inbox",
+  "chat": "Chat",
+  "chatUnread_one": "{count} unread chat message",
+  "chatUnread_other": "{count} unread chat messages",
+  "profile": "Profile",
+  "profileOf": "Profile of {name}",
+  "profileSettings": "Profile and settings",
+  "security": "Account and security",
+  "toCore": "Go to club administration",
+  "signIn": "Sign in",
+  "failed": "Connection problem",
+  "reload": "Reload"
+}

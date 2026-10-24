@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -28,6 +29,9 @@ const (
 	testLabel     = "imkerei-k7m2qx9a"
 	moduleOrigin  = "http://" + testLabel + ".localhost:8300"
 	coreCSP       = "default-src 'self'; frame-ancestors 'none'"
+	// defaultModuleCSP is the CSP of module answers without their own: the
+	// top bar script and its API come from the core.
+	defaultModuleCSP = "default-src 'self'; script-src 'self' http://localhost:8300; connect-src 'self' http://localhost:8300; frame-ancestors 'none'"
 )
 
 var quiet = slog.New(slog.DiscardHandler)
@@ -274,7 +278,7 @@ func TestResponseHeaders(t *testing.T) {
 		csp, refr string
 	}{
 		{true, moduleCSP, "same-origin"},
-		{false, coreCSP, "no-referrer"},
+		{false, defaultModuleCSP, "no-referrer"},
 	} {
 		own.Store(tc.own)
 		rec := do(h, at("GET", "/login"))
@@ -737,5 +741,23 @@ func TestErrorPages(t *testing.T) {
 	}
 	if strings.Contains(pageTooLarge.De, "MiB") || !strings.Contains(pageTooLarge.De, "10 Megabyte") {
 		t.Errorf("413 text: %q", pageTooLarge.De)
+	}
+}
+
+// The default CSP names the origin of the core, with scheme and port of
+// public_url, so the top bar of the core runs on module pages.
+func TestDefaultCSPNamesCore(t *testing.T) {
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
+	for pub, want := range map[string]string{
+		"https://verein.example":      "default-src 'self'; script-src 'self' https://verein.example; connect-src 'self' https://verein.example; frame-ancestors 'none'",
+		"https://verein.example:8443": "default-src 'self'; script-src 'self' https://verein.example:8443; connect-src 'self' https://verein.example:8443; frame-ancestors 'none'",
+	} {
+		h := core(t, imkerei(up), Options{PublicURL: pub})
+		u, _ := url.Parse(pub)
+		host := testLabel + "." + u.Host
+		rec := do(h, httptest.NewRequest("GET", u.Scheme+"://"+host+"/", nil))
+		if csp := rec.Header().Values("Content-Security-Policy"); rec.Code != http.StatusOK || len(csp) != 1 || csp[0] != want {
+			t.Errorf("%s: %d, CSP %q, want %q", pub, rec.Code, csp, want)
+		}
 	}
 }

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@vereinos/topbar": "workspace:*",
     "@vereinos/ui": "workspace:*",
     "i18next": "26.5.4",
     "lucide-react": "1.61.0",
