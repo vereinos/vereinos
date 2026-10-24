@@ -1,6 +1,8 @@
 package supervisor
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +21,8 @@ type State struct {
 	Image       string    `json:"image"`
 	Digest      string    `json:"digest"`
 	InstalledAt time.Time `json:"installed_at"`
+	// Database is "postgres" if the module has a db service; empty otherwise.
+	Database string `json:"database,omitempty"`
 }
 
 const (
@@ -26,14 +30,22 @@ const (
 	composeName  = "compose.json"
 	manifestName = "module.json"
 	lockName     = "lock"
+	// initScriptName is the copy of initScript the db service mounts.
+	initScriptName = "initdb.sql"
 )
 
-func modulesDir(dir string) string       { return filepath.Join(dir, "modules") }
-func moduleDir(dir, id string) string    { return filepath.Join(modulesDir(dir), id) }
-func composePath(dir, id string) string  { return filepath.Join(moduleDir(dir, id), composeName) }
-func statePath(moduleDir string) string  { return filepath.Join(moduleDir, stateFile) }
-func manifestPath(dir, id string) string { return filepath.Join(moduleDir(dir, id), manifestName) }
-func lockPath(dir string) string         { return filepath.Join(dir, lockName) }
+func modulesDir(dir string) string         { return filepath.Join(dir, "modules") }
+func moduleDir(dir, id string) string      { return filepath.Join(modulesDir(dir), id) }
+func composePath(dir, id string) string    { return filepath.Join(moduleDir(dir, id), composeName) }
+func statePath(moduleDir string) string    { return filepath.Join(moduleDir, stateFile) }
+func manifestPath(dir, id string) string   { return filepath.Join(moduleDir(dir, id), manifestName) }
+func lockPath(dir string) string           { return filepath.Join(dir, lockName) }
+func initScriptPath(dir, id string) string { return filepath.Join(moduleDir(dir, id), initScriptName) }
+
+// secretsDir holds one directory of database credentials per module, outside
+// modules/<id>, so remove without --purge keeps them for the kept database.
+func secretsDir(dir string) string           { return filepath.Join(dir, "secrets") }
+func moduleSecretsDir(dir, id string) string { return filepath.Join(secretsDir(dir), id) }
 
 // ensurePrivateDir creates path with mode 0700 if needed and checks that it
 // is a real directory (no symlink) that only the current user can use, so
@@ -76,25 +88,36 @@ func existingPrivateDir(path string) (bool, error) {
 	return true, checkOwner(path, fi, os.Getuid())
 }
 
+// moduleFiles are the files the supervisor writes into modules/<id>,
+// state.json first: removeModuleDir deletes them in this order, so an
+// interrupted run never leaves a module that looks installed without its
+// compose file.
+var moduleFiles = []string{stateFile, composeName, manifestName, initScriptName}
+
+// secretFiles are the files the supervisor writes into secrets/<id>.
+var secretFiles = []string{adminPasswordName, passwordName}
+
 // removeModuleDir deletes the files the supervisor writes into a module
-// directory, state.json first so an interrupted run never leaves a module
-// that looks installed without its compose file, then the directory. Files
-// it does not know are left alone: the directory then stays and the error
-// names it.
-func removeModuleDir(mdir string) error {
-	for _, name := range []string{stateFile, composeName, manifestName} {
-		if err := removeFile(filepath.Join(mdir, name)); err != nil {
+// directory, then the directory.
+func removeModuleDir(mdir string) error { return removeOwnDir(mdir, moduleFiles) }
+
+// removeOwnDir deletes the files named in known, their temporary files and
+// then the directory. Files it does not know are left alone: the directory
+// then stays and the error names it.
+func removeOwnDir(path string, known []string) error {
+	for _, name := range known {
+		if err := removeFile(filepath.Join(path, name)); err != nil {
 			return err
 		}
 	}
-	entries, err := os.ReadDir(mdir)
+	entries, err := os.ReadDir(path)
 	if err != nil {
 		return err
 	}
 	var foreign []string
 	for _, e := range entries {
-		if !e.IsDir() && isTempName(e.Name()) {
-			if err := removeFile(filepath.Join(mdir, e.Name())); err != nil {
+		if !e.IsDir() && isTempName(e.Name(), known) {
+			if err := removeFile(filepath.Join(path, e.Name())); err != nil {
 				return err
 			}
 			continue
@@ -102,20 +125,90 @@ func removeModuleDir(mdir string) error {
 		foreign = append(foreign, e.Name())
 	}
 	if len(foreign) > 0 {
-		return fmt.Errorf("%s still contains files the supervisor did not write (%s); the containers are removed, the directory was left in place: check and delete it by hand", mdir, strings.Join(foreign, ", "))
+		return fmt.Errorf("%s still contains files the supervisor did not write (%s); the containers are removed, the directory was left in place: check and delete it by hand", path, strings.Join(foreign, ", "))
 	}
-	return os.Remove(mdir)
+	return os.Remove(path)
 }
 
 // isTempName reports whether name is a temporary file of writeFileAtomic
-// for one of the module files, left behind by an interrupted run.
-func isTempName(name string) bool {
-	for _, f := range []string{stateFile, composeName, manifestName} {
+// for one of the files in known, left behind by an interrupted run.
+func isTempName(name string, known []string) bool {
+	for _, f := range known {
 		if strings.HasPrefix(name, "."+f+".") {
 			return true
 		}
 	}
 	return false
+}
+
+// existingSecretsDir reports whether secrets/<id> exists and applies the
+// checks of ensurePrivateDir to it and to secrets/, creating nothing.
+func existingSecretsDir(dir, id string) (bool, error) {
+	exists, err := existingPrivateDir(secretsDir(dir))
+	if err != nil || !exists {
+		return false, err
+	}
+	return existingPrivateDir(moduleSecretsDir(dir, id))
+}
+
+// removeSecretsDir deletes secrets/<id> with the credentials in it; a
+// directory that is already gone is no error.
+func removeSecretsDir(dir, id string) error {
+	path := moduleSecretsDir(dir, id)
+	exists, err := existingPrivateDir(path)
+	if err != nil || !exists {
+		return err
+	}
+	return removeOwnDir(path, secretFiles)
+}
+
+// ensureCredentials makes sure secrets/<id> holds both passwords of the
+// module's database. Existing files are kept and never read. Missing ones
+// are created, unless the database volume already exists: a new password
+// would not match the role in it (exit 1).
+func ensureCredentials(sdir, id string, volumeExists bool) error {
+	var missing []string
+	for _, name := range secretFiles {
+		path := filepath.Join(sdir, name)
+		fi, err := os.Lstat(path)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			missing = append(missing, name)
+		case err != nil:
+			return err
+		case !fi.Mode().IsRegular():
+			return usagef("%s must be a regular file, not a symlink or directory", path)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	if volumeExists {
+		return fmt.Errorf("module %s: the database volume %s exists, but its credentials in %s are missing (%s), so the database cannot be used. To start anew, run vos-supervisor remove %s --purge; this deletes the module's database and all data in it",
+			id, DBVolume(id), sdir, strings.Join(missing, ", "), id)
+	}
+	for _, name := range missing {
+		pw, err := newPassword()
+		if err != nil {
+			return err
+		}
+		// 0644: the container user (70 for db, 65532 for the module) reads
+		// the bind mount, and under rootless Docker the file belongs to root
+		// in the container. The 0700 directory protects it on the host.
+		if err := writeFileAtomicMode(filepath.Join(sdir, name), pw, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// newPassword returns 32 random bytes, hex-encoded (64 characters).
+func newPassword() ([]byte, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return nil, fmt.Errorf("generate password: %w", err)
+	}
+	return []byte(hex.EncodeToString(b)), nil
 }
 
 func removeFile(path string) error {
@@ -159,6 +252,11 @@ func writeState(moduleDir string, s State) error {
 // writeFileAtomic writes data to path with mode 0600 through a temporary
 // file in the same directory, so readers see the old or the new content.
 func writeFileAtomic(path string, data []byte) error {
+	return writeFileAtomicMode(path, data, 0o600)
+}
+
+// writeFileAtomicMode is writeFileAtomic with the given mode.
+func writeFileAtomicMode(path string, data []byte, mode os.FileMode) error {
 	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
 		return err
@@ -166,6 +264,12 @@ func writeFileAtomic(path string, data []byte) error {
 	tmp := f.Name()
 	// After a successful rename the temporary name is gone; Remove then fails harmlessly.
 	defer func() { _ = os.Remove(tmp) }()
+	if mode != 0o600 {
+		if err := f.Chmod(mode); err != nil {
+			_ = f.Close()
+			return err
+		}
+	}
 	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
 		return err

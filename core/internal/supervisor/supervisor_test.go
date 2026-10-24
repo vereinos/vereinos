@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,12 +25,28 @@ type fakeDocker struct {
 	pullErr    error
 	image      Image
 	inspectErr error
-	upErr      error
-	psState    string // state of the one container; "" means none
-	psErr      error
-	stopErr    error
-	downErr    error
-	volumeErr  error
+	// inspectErrs fails image inspect for single references.
+	inspectErrs map[string]error
+	upErr       error
+	psState     string // state of the module's container; "" means none
+	psErr       error
+	// dbState and dbHealth describe the db container, if the compose file
+	// has one; "" means running and healthy.
+	dbState, dbHealth string
+	stopErr           error
+	downErr           error
+	volumeErr         error
+	// volumeErrs fails volume rm for single volumes.
+	volumeErrs map[string]error
+	// volumes are volumes Compose created for their module's project.
+	volumes map[string]bool
+	// objects are other networks and volumes, as "<kind> <name>", with
+	// their Compose project label.
+	objects map[string]string
+	// objectErr fails ComposeProject.
+	objectErr error
+	// objectCalls records the ComposeProject calls as "<kind> <name>".
+	objectCalls []string
 
 	pulls, inspects []string
 	ups             int
@@ -49,6 +66,7 @@ func newFake() *fakeDocker {
 		info:    Info{SecurityOptions: []string{"name=seccomp,profile=builtin", "name=rootless", "name=cgroupns"}},
 		image:   Image{ID: otherDigest, RepoDigests: []string{"codeberg.org/oerm/vereinos-imkerei@" + testDigest}},
 		psState: "running",
+		volumes: map[string]bool{},
 	}
 }
 
@@ -65,7 +83,7 @@ func (f *fakeDocker) ImageInspect(_ context.Context, ref string) (Image, error) 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.inspects = append(f.inspects, ref)
-	return f.image, f.inspectErr
+	return f.image, cmp.Or(f.inspectErrs[ref], f.inspectErr)
 }
 
 func (f *fakeDocker) ComposeUp(_ context.Context, project, file string) error {
@@ -76,16 +94,33 @@ func (f *fakeDocker) ComposeUp(_ context.Context, project, file string) error {
 	return f.upErr
 }
 
-func (f *fakeDocker) ComposePS(context.Context, string, string) ([]Container, error) {
+// ComposePS reports a container for each service of file: the module's
+// with psState, db with dbState and dbHealth.
+func (f *fakeDocker) ComposePS(_ context.Context, project, file string) ([]Container, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.psErr != nil {
 		return nil, f.psErr
 	}
-	if f.psState == "" {
-		return nil, nil
+	var cf struct{ Services map[string]json.RawMessage }
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, fmt.Errorf("fake ps: %w", err)
 	}
-	return []Container{{Name: "vos-imkerei-imkerei-1", Service: "imkerei", State: f.psState}}, nil
+	if err := json.Unmarshal(data, &cf); err != nil {
+		return nil, fmt.Errorf("fake ps: %w", err)
+	}
+	var cs []Container
+	for s := range cf.Services {
+		c := Container{Name: project + "-" + s + "-1", Service: s, State: f.psState}
+		if s == dbService {
+			c.State, c.Health = cmp.Or(f.dbState, "running"), cmp.Or(f.dbHealth, "healthy")
+		}
+		if c.State != "" {
+			cs = append(cs, c)
+		}
+	}
+	return cs, nil
 }
 
 func (f *fakeDocker) ComposeStop(_ context.Context, project, file string) error {
@@ -114,7 +149,31 @@ func (f *fakeDocker) VolumeRemove(_ context.Context, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "volume rm "+name)
-	return f.volumeErr
+	if err := cmp.Or(f.volumeErrs[name], f.volumeErr); err != nil {
+		return err
+	}
+	delete(f.volumes, name)
+	return nil
+}
+
+func (f *fakeDocker) ComposeProject(_ context.Context, kind, name string) (string, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.objectCalls = append(f.objectCalls, kind+" "+name)
+	if f.objectErr != nil {
+		return "", false, f.objectErr
+	}
+	if p, ok := f.objects[kind+" "+name]; ok {
+		return p, true, nil
+	}
+	if kind == kindVolume && f.volumes[name] {
+		id, ok := strings.CutPrefix(name, "vos-db-")
+		if !ok {
+			id = strings.TrimSuffix(strings.TrimPrefix(name, "vos-mod-"), "-data")
+		}
+		return Project(id), true, nil
+	}
+	return "", false, nil
 }
 
 type result struct {
@@ -248,7 +307,7 @@ func TestInstallFailures(t *testing.T) {
 			code: 2, wantErr: "rootless"},
 		{name: "digest mismatch", args: []string{"--digest", otherDigest}, code: 2, wantErr: "expected " + otherDigest},
 		{name: "malformed digest", args: []string{"--digest", "sha256:xyz"}, code: 2, wantErr: "--digest"},
-		{name: "postgres", manifest: []byte(strings.Replace(string(imkerei(t)), `"sqlite"`, `"postgres"`, 1)), code: 2, wantErr: "postgres"},
+		{name: "postgres, reserved name", manifest: []byte(strings.ReplaceAll(string(imkereiPG(t)), "imkerei", "pg-x")), code: 2, wantErr: "cannot be the name of a PostgreSQL role"},
 		{name: "invalid manifest", manifest: []byte(`{"id": "X"}`), code: 2, wantErr: "manifest"},
 		{name: "image with tag", manifest: []byte(strings.Replace(string(imkerei(t)), `vereinos-imkerei"`, `vereinos-imkerei:latest"`, 1)), code: 2, wantErr: "tag"},
 		{name: "image looks like an option", manifest: []byte(strings.Replace(string(imkerei(t)), `"codeberg.org/oerm/vereinos-imkerei"`, `"--format={{.}}"`, 1)), code: 2, wantErr: "image \"--format"},

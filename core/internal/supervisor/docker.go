@@ -27,6 +27,9 @@ type Docker interface {
 	ComposeDown(ctx context.Context, project, file string) error
 	// VolumeRemove deletes a volume; a volume that does not exist is no error.
 	VolumeRemove(ctx context.Context, name string) error
+	// ComposeProject reports whether the network or volume (kind) name
+	// exists and, if so, its Compose project label ("" if it has none).
+	ComposeProject(ctx context.Context, kind, name string) (project string, exists bool, err error)
 }
 
 // Info is the part of `docker info` the supervisor checks.
@@ -57,6 +60,9 @@ type Container struct {
 	Name    string `json:"Name"`
 	Service string `json:"Service"`
 	State   string `json:"State"`
+	// Health is "healthy", "unhealthy" or "starting" for a service with a
+	// healthcheck, empty otherwise.
+	Health string `json:"Health"`
 }
 
 // CLI runs the docker command line without a shell. The process inherits
@@ -198,6 +204,35 @@ func (c *CLI) VolumeRemove(ctx context.Context, name string) error {
 		return nil
 	}
 	return err
+}
+
+// Kinds of Docker objects for ComposeProject.
+const (
+	kindNetwork = "network"
+	kindVolume  = "volume"
+)
+
+// composeProjectLabel is the label Compose puts on what it creates.
+const composeProjectLabel = "com.docker.compose.project"
+
+func (c *CLI) ComposeProject(ctx context.Context, kind, name string) (string, bool, error) {
+	if kind != kindNetwork && kind != kindVolume {
+		return "", false, fmt.Errorf("docker inspect: unknown kind %q", kind)
+	}
+	out, err := c.run(ctx, orDefault(c.Timeout, 30*time.Second), kind, "inspect", "--format", "{{json .Labels}}", "--", name)
+	if err != nil {
+		msg := strings.ToLower(err.Error())
+		gone := strings.Contains(msg, "no such "+kind) || kind == kindNetwork && strings.Contains(msg, "network "+name+" not found")
+		if gone && !errors.Is(err, context.DeadlineExceeded) {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	var labels map[string]string
+	if err := json.Unmarshal(bytes.TrimSpace(out), &labels); err != nil {
+		return "", false, fmt.Errorf("docker %s inspect: unexpected output: %w", kind, err)
+	}
+	return labels[composeProjectLabel], true, nil
 }
 
 // withoutEnv returns env without the variable key.

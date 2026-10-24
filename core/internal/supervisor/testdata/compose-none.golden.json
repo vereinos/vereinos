@@ -1,0 +1,49 @@
+{
+  "name": "vos-imkerei",
+  "services": {
+    "imkerei": {
+      "image": "codeberg.org/oerm/vereinos-imkerei@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "user": "65532:65532",
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "pids_limit": 256,
+      "init": true,
+      "mem_limit": 402653184,
+      "memswap_limit": 402653184,
+      "cpus": 1,
+      "tmpfs": [
+        "/tmp:size=16m,noexec,nosuid,nodev"
+      ],
+      "networks": [
+        "vos-mod-imkerei"
+      ],
+      "restart": "unless-stopped",
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-file": "3",
+          "max-size": "10m"
+        }
+      },
+      "labels": {
+        "org.vereinos.module": "imkerei",
+        "org.vereinos.version": "2026.10.0"
+      },
+      "environment": {
+        "VOS_MODULE_ID": "imkerei",
+        "VOS_MODULE_VERSION": "2026.10.0"
+      }
+    }
+  },
+  "networks": {
+    "vos-mod-imkerei": {
+      "name": "vos-mod-imkerei",
+      "internal": false
+    }
+  }
+}

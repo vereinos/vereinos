@@ -20,13 +20,15 @@ func TestMain(m *testing.M) {
 	case "echo":
 		args := os.Args[1:]
 		// An image reference must follow "--", so it is never read as an option.
-		if len(args) > 0 && (args[0] == "pull" || args[0] == "image" || args[0] == "volume") && (len(args) < 2 || args[len(args)-2] != "--") {
+		if len(args) > 0 && (args[0] == "pull" || args[0] == "image" || args[0] == "volume" || args[0] == "network") && (len(args) < 2 || args[len(args)-2] != "--") {
 			fmt.Fprintln(os.Stderr, "image reference without --:", strings.Join(args, " "))
 			os.Exit(1)
 		}
 		switch {
 		case len(args) > 0 && args[0] == "info":
 			fmt.Println(`["name=seccomp,profile=builtin","name=rootless"]`)
+		case len(args) > 1 && (args[0] == "volume" || args[0] == "network") && args[1] == "inspect":
+			fmt.Println(`{"com.docker.compose.project":"vos-a","com.docker.compose.network":"x"}`)
 		case len(args) > 1 && args[0] == "image":
 			fmt.Println(`{"Id":"sha256:1","RepoDigests":["a@sha256:2"],"Size":1}`)
 		case len(args) > 0 && args[0] == "compose" && strings.Contains(strings.Join(args, " "), " ps "):
@@ -40,10 +42,17 @@ func TestMain(m *testing.M) {
 		if err := os.WriteFile(os.Getenv("VOS_FAKE_DOCKER_OUT"), []byte(out), 0o600); err != nil {
 			os.Exit(4)
 		}
+		fmt.Println("{}") // labels for inspect; the other calls ignore stdout
 		os.Exit(0)
 	case "novolume":
 		fmt.Fprintln(os.Stderr, "Error response from daemon: get vos-mod-a-data: no such volume")
 		os.Exit(1)
+	case "nonetwork":
+		fmt.Fprintln(os.Stderr, "Error response from daemon: network vos-db-a not found")
+		os.Exit(1)
+	case "nolabels":
+		fmt.Println("null")
+		os.Exit(0)
 	case "fail":
 		fmt.Fprintln(os.Stderr, "Cannot connect to the Docker daemon")
 		os.Exit(1)
@@ -124,6 +133,30 @@ func TestCLIStopDownVolume(t *testing.T) {
 	if err := c.VolumeRemove(ctx, "vos-mod-a-data"); err != nil {
 		t.Fatal(err)
 	}
+	for _, kind := range []string{kindNetwork, kindVolume} {
+		if p, ok, err := fakeCLI(t, "echo").ComposeProject(ctx, kind, "vos-db-a"); err != nil || !ok || p != "vos-a" {
+			t.Fatalf("%s exists: %q %v %v", kind, p, ok, err)
+		}
+		if p, ok, err := fakeCLI(t, "nolabels").ComposeProject(ctx, kind, "vos-db-a"); err != nil || !ok || p != "" {
+			t.Fatalf("%s without labels: %q %v %v", kind, p, ok, err)
+		}
+		if _, _, err := fakeCLI(t, "fail").ComposeProject(ctx, kind, "vos-db-a"); err == nil || !strings.Contains(err.Error(), "Cannot connect") {
+			t.Fatalf("daemon down: %v", err)
+		}
+	}
+	if _, ok, err := fakeCLI(t, "novolume").ComposeProject(ctx, kindVolume, "vos-db-a"); err != nil || ok {
+		t.Fatalf("missing volume: %v %v", ok, err)
+	}
+	if _, ok, err := fakeCLI(t, "nonetwork").ComposeProject(ctx, kindNetwork, "vos-db-a"); err != nil || ok {
+		t.Fatalf("missing network: %v %v", ok, err)
+	}
+	// Another network being missing says nothing about this one.
+	if _, _, err := fakeCLI(t, "nonetwork").ComposeProject(ctx, kindNetwork, "vos-db-b"); err == nil {
+		t.Fatal("error about another network taken as missing")
+	}
+	if _, _, err := c.ComposeProject(ctx, "container", "x"); err == nil {
+		t.Fatal("unknown kind accepted")
+	}
 	if err := fakeCLI(t, "novolume").VolumeRemove(ctx, "vos-mod-a-data"); err != nil {
 		t.Fatalf("missing volume: %v", err)
 	}
@@ -171,6 +204,9 @@ func TestCLIArguments(t *testing.T) {
 		{"stop", func(c *CLI) error { return c.ComposeStop(ctx, "vos-a", "/x/compose.json") }, "compose -p vos-a -f /x/compose.json stop", ""},
 		{"down", func(c *CLI) error { return c.ComposeDown(ctx, "vos-a", file) }, "compose -p vos-a -f " + file + " down --remove-orphans", private},
 		{"volume rm", func(c *CLI) error { return c.VolumeRemove(ctx, "vos-mod-a-data") }, "volume rm -- vos-mod-a-data", ""},
+		{"volume inspect", func(c *CLI) error { _, _, err := c.ComposeProject(ctx, kindVolume, "vos-db-a"); return err }, "volume inspect --format {{json .Labels}} -- vos-db-a", ""},
+		{"network inspect", func(c *CLI) error { _, _, err := c.ComposeProject(ctx, kindNetwork, "vos-db-a"); return err }, "network inspect --format {{json .Labels}} -- vos-db-a", ""},
+		{"pull postgres", func(c *CLI) error { return c.Pull(ctx, postgresPullRef) }, "pull --quiet -- " + postgresPullRef, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

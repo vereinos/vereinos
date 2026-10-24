@@ -20,33 +20,10 @@ import (
 // CLI and checks the hardening on the running container. It needs a
 // reachable Docker daemon and is skipped with -short.
 func TestIntegrationDocker(t *testing.T) {
-	if testing.Short() {
-		t.Skip("integration test, skipped with -short")
-	}
-	docker := func(ctx context.Context, stdin string, args ...string) (string, error) {
-		cmd := exec.CommandContext(ctx, "docker", args...)
-		if stdin != "" {
-			cmd.Stdin = strings.NewReader(stdin)
-		}
-		var stdout, stderr bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &stdout, &stderr
-		if err := cmd.Run(); err != nil {
-			return "", fmt.Errorf("docker %s: %w: %s", strings.Join(args, " "), err, stderr.String())
-		}
-		return strings.TrimSpace(stdout.String()), nil
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	infoCtx, infoCancel := context.WithTimeout(ctx, 20*time.Second)
-	_, err := docker(infoCtx, "", "info", "--format", "{{.ServerVersion}}")
-	infoCancel()
-	if err != nil {
-		t.Skipf("no Docker daemon: %v", err)
-	}
+	docker := dockerRun
+	ctx := requireDocker(t)
 
-	suffix := make([]byte, 4)
-	_, _ = rand.Read(suffix)
-	id := "it-" + hex.EncodeToString(suffix)
+	id := testID()
 	image := "vos-test-" + id
 	version := "2026.1.0"
 	tag := image + ":" + version
@@ -297,4 +274,42 @@ func TestIntegrationDocker(t *testing.T) {
 	if volumeExists() {
 		t.Fatal("remove --purge kept the data volume")
 	}
+}
+
+// dockerRun runs the real docker CLI and returns its trimmed stdout.
+func dockerRun(ctx context.Context, stdin string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("docker %s: %w: %s", strings.Join(args, " "), err, stderr.String())
+	}
+	return strings.TrimSpace(stdout.String()), nil
+}
+
+// requireDocker skips the test with -short or without a reachable Docker
+// daemon and returns a context for it (5 minutes).
+func requireDocker(t *testing.T) context.Context {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("integration test, skipped with -short")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	t.Cleanup(cancel)
+	infoCtx, infoCancel := context.WithTimeout(ctx, 20*time.Second)
+	defer infoCancel()
+	if _, err := dockerRun(infoCtx, "", "info", "--format", "{{.ServerVersion}}"); err != nil {
+		t.Skipf("no Docker daemon: %v", err)
+	}
+	return ctx
+}
+
+// testID returns a random module ID for an integration test.
+func testID() string {
+	suffix := make([]byte, 4)
+	_, _ = rand.Read(suffix)
+	return "it-" + hex.EncodeToString(suffix)
 }
