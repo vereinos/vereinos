@@ -41,15 +41,17 @@ export const PROVIDER_GUIDES = [
 ] as const;
 
 /**
- * Commands and lines the step shows for the server (docs/tls.md#einrichten,
+ * Commands the step shows for the server (docs/tls.md#einrichten,
  * docs/konfiguration.md): not translated, they are typed as they are.
+ * `vos-core config` runs with sudo because the configuration file belongs
+ * to root; it validates the value like a start, so nobody edits JSON.
  */
-export const CONFIG_FILE = '/etc/vereinos/core.json';
-export const EDIT_CONFIG_COMMAND = `sudo nano ${CONFIG_FILE}`;
+export const setPublicURLCommand = (host: string) => `sudo vos-core config set public_url https://${host}`;
+export const SET_TLS_COMMAND = 'sudo vos-core config set tls acme';
+export const UNSET_ADDR_COMMAND = 'sudo vos-core config unset addr';
+// The unit comes with the Debian package; the steps say to use another name if it differs.
 export const RESTART_COMMAND = 'sudo systemctl restart vereinos';
 export const retryCommand = (host: string) => `sudo -u vereinos vos-core tls retry ${host}`;
-export const publicURLLine = (host: string) => `"public_url": "https://${host}",`;
-export const tlsACMELines = (host: string) => `${publicURLLine(host)}\n"tls": "acme",`;
 
 export interface DnsRecord {
   type: 'A' | 'AAAA';

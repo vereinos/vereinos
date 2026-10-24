@@ -5,19 +5,37 @@ import en from '@/locales/en.json';
 import { CLUB_WIZARD_PATH, type Wizard } from '@/lib/club';
 import {
   DOMAIN_PATH,
-  EDIT_CONFIG_COMMAND,
   HOST_STATES,
   PROVIDER_GUIDES,
   REASON_CODES,
   reasonKey,
   RESTART_COMMAND,
+  SET_TLS_COMMAND,
+  UNSET_ADDR_COMMAND,
   retryCommand,
   stateKey,
 } from '@/lib/domain';
 import { calls, click, flush, jsonResponse, renderApp, stubApi } from '@/test/render';
-import { resetAutoCheck } from './domain-setup';
+import { clock, resetAutoCheck } from './domain-setup';
 
 const DOMAIN = '/api/v1/setup/domain';
+const IP_COMMAND = 'sudo vos-core config set public_url https://<deine-domain>';
+
+/**
+ * The steps keep their numbers: every child of the <ol> is a plain <li>
+ * (a flex <li> is no list item, gets no number and does not count).
+ */
+function expectNumbered(section: Element) {
+  const lists = section.querySelectorAll('ol');
+  expect(lists.length).toBeGreaterThan(0);
+  for (const ol of lists) {
+    expect(ol.className).toContain('list-decimal');
+    for (const li of ol.children) {
+      expect(li.tagName).toBe('LI');
+      expect(li.className.split(/\s+/)).not.toContain('flex');
+    }
+  }
+}
 const CHECK = `${DOMAIN}/check`;
 const WIZARD = '/api/v1/club/wizard';
 
@@ -213,12 +231,20 @@ describe('setup step "Domain"', () => {
     const steps = [...tls.querySelectorAll('ol > li')].map((li) => li.textContent ?? '');
     expect(steps).toHaveLength(5);
     expect(steps[1]).toContain('Port 80 und 443');
-    expect(steps[2]).toContain(EDIT_CONFIG_COMMAND);
-    expect(steps[3]).toContain('"public_url": "https://verein.example",');
-    expect(steps[3]).toContain('"tls": "acme",');
+    expect(steps[2]).toContain('Konsole');
+    expect(steps[2]).toContain('gib diese Schritte an die Person weiter, die den Server betreut');
+    // No text editor and no JSON to type: commands that check the value.
+    expect(steps[3]).toContain('sudo vos-core config set public_url https://verein.example');
+    expect(steps[3]).toContain(SET_TLS_COMMAND);
+    expect(steps[3]).toContain(UNSET_ADDR_COMMAND);
+    expect(steps[3]).toContain('Beim Tippen erscheint nichts');
+    expect(tls.textContent).not.toMatch(/nano|"tls":|core\.json/);
     expect(steps[4]).toContain(RESTART_COMMAND);
+    expect(steps[4]).toContain('Heißt der Dienst bei dir anders');
+    expect(steps[4]).toContain('Eingänge für Webseiten (Port 80 und 443)');
+    expectNumbered(tls);
     expect(tls.querySelectorAll('input, select, [role="switch"]')).toHaveLength(0);
-    expect([...tls.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Kopieren', 'Kopieren', 'Kopieren']);
+    expect([...tls.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Kopieren', 'Kopieren', 'Kopieren', 'Kopieren']);
     await click(tls.querySelector(`button[aria-label="${RESTART_COMMAND} kopieren"]`));
     await flush();
     expect(writeText).toHaveBeenCalledWith(RESTART_COMMAND);
@@ -277,6 +303,13 @@ describe('setup step "Domain"', () => {
     await flush();
     expect(posts).toBe(2);
     expect(politeTexts(app.container).join(' ')).toContain('verein.example: Alles richtig eingetragen.');
+  });
+
+  it('tells the time of day in 24 hours in both languages', () => {
+    const afternoon = new Date(2026, 9, 24, 14, 5).getTime();
+    expect(clock(afternoon, 'de')).toBe('14:05');
+    expect(clock(afternoon, 'en')).toBe('14:05');
+    expect(clock(new Date(2026, 9, 24, 0, 7).getTime(), 'en')).toBe('00:07');
   });
 
   it('a long wait is told in minutes with the time, a running check with its own text', async () => {
@@ -419,15 +452,22 @@ describe('setup step "Domain"', () => {
     expect(steps[0]).toContain('Besorge eine Domain');
     expect(steps[1]).toContain('„@“');
     expect(steps[1]).toContain('203.0.113.10');
-    expect(steps[2]).toContain('sudo nano /etc/vereinos/core.json');
-    expect(steps[3]).toContain('"public_url": "https://verein.de",');
+    expect(steps[2]).toContain('Web-Konsole');
+    expect(steps[2]).toContain('gib diese Schritte an die Person weiter, die den Server betreut');
+    expect(steps[3]).toContain(IP_COMMAND);
+    expect(steps[3]).toContain('Ersetze dafür im Befehl <deine-domain> durch deine Domain');
+    expect(steps[3]).toContain('Beim Tippen erscheint nichts');
     expect(steps[4]).toContain('sudo systemctl restart vereinos');
+    expect(steps[4]).toContain('Heißt der Dienst bei dir anders');
+    expect(steps[5]).toContain('https://<deine-domain>');
+    expect(app.text()).not.toMatch(/nano|"public_url":|core\.json/);
+    expectNumbered(app.container.querySelector('section[aria-labelledby="domain-ip-title"]')!);
     expect(app.container.querySelector('section[aria-labelledby="domain-ip-title"] a')).toBeNull();
     expect(app.container.querySelector('table')).toBeNull();
     expect(calls(fetchMock)).not.toContain(`POST ${CHECK}`);
-    await click(app.container.querySelector(`button[aria-label="${EDIT_CONFIG_COMMAND} kopieren"]`));
+    await click(app.container.querySelector(`button[aria-label="${IP_COMMAND} kopieren"]`));
     await flush();
-    expect(writeText).toHaveBeenCalledWith(EDIT_CONFIG_COMMAND);
+    expect(writeText).toHaveBeenCalledWith(IP_COMMAND);
     expect(app.container.querySelector('[role="status"]')?.textContent).toBe('Kopiert.');
   });
 

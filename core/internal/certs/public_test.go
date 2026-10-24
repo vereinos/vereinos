@@ -177,7 +177,10 @@ func TestIsPublic(t *testing.T) {
 		{"64:ff9b:1::7f00:1", false}, {"64:ff9b:1::509:a0a", false}, // NAT64 local use
 		{"2002:a00:5::1", false}, {"2002:c0a8:101::1", false}, {"2002:7f00:1::", false}, // 6to4 of internal IPv4
 		{"fec0::1", false}, {"feff::1", false}, // site-local
-		{"100::1", false},                                  // discard
+		{"100::1", false},                               // discard
+		{"100:0:0:1::1", false}, {"100:0:0:2::1", true}, // dummy prefix (RFC 9780)
+		{"3fff::1", false}, {"3fff:fff::1", false}, {"3fff:1000::1", true}, // documentation (RFC 9637)
+		{"5f00::1", false}, {"5f00:ffff::1", false}, // SRv6 SIDs (RFC 9602)
 		{"2001::1", false}, {"2001:0:4136:e378::1", false}, // Teredo
 		{"2001:20::1", false}, {"2001:2f:ffff::1", false}, // ORCHIDv2
 		{"2001:1ff::1", false},                               // rest of 2001::/23

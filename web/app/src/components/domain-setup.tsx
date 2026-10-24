@@ -6,15 +6,15 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
 import {
   checkDomain,
-  EDIT_CONFIG_COMMAND,
   getDomain,
   PROVIDER_GUIDES,
-  publicURLLine,
   reasonKey,
   RESTART_COMMAND,
   retryCommand,
+  SET_TLS_COMMAND,
+  setPublicURLCommand,
   stateKey,
-  tlsACMELines,
+  UNSET_ADDR_COMMAND,
   type CheckOutcome,
   type Domain,
   type DomainCheck,
@@ -43,6 +43,8 @@ const summaryClass =
   'flex min-h-12 cursor-pointer items-center rounded-small px-3 text-title-small hover:bg-on-surface/8 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring';
 const monoClass = 'font-mono text-body-medium break-all';
 const stepsClass = 'flex list-decimal flex-col gap-3 pl-6 text-body-large marker:text-on-surface-variant';
+// Inside the <li>, never on it: a flex <li> is no list item and loses its number.
+const stepClass = 'flex flex-col gap-2';
 
 // The core allows one check per account every 10 seconds.
 const AUTO_CHECK_GAP_MS = 10_000;
@@ -189,19 +191,21 @@ function NoDomain({ domain, inWizard }: { domain: Domain; inWizard: boolean }) {
             t('domain.ip.steps.recordsNAT')
           )}
         </li>
-        <li className="flex flex-col gap-2">
-          <span>{t('domain.ip.steps.open')}</span>
-          <CodeBlock code={EDIT_CONFIG_COMMAND} copy={copy} />
+        <li>{t('domain.terminal.open')}</li>
+        <li>
+          <div className={stepClass}>
+            <span>{t('domain.ip.steps.set', { placeholder: t('domain.ip.placeholder') })}</span>
+            <CodeBlock code={setPublicURLCommand(t('domain.ip.placeholder'))} copy={copy} />
+            <span className="text-body-medium text-on-surface-variant">{t('domain.terminal.sudo')}</span>
+          </div>
         </li>
-        <li className="flex flex-col gap-2">
-          <span>{t('domain.ip.steps.edit')}</span>
-          <CodeBlock code={publicURLLine(t('domain.ip.example'))} />
+        <li>
+          <div className={stepClass}>
+            <span>{t('domain.ip.steps.restart')}</span>
+            <CodeBlock code={RESTART_COMMAND} copy={copy} />
+          </div>
         </li>
-        <li className="flex flex-col gap-2">
-          <span>{t('domain.ip.steps.restart')}</span>
-          <CodeBlock code={RESTART_COMMAND} copy={copy} />
-        </li>
-        <li>{t('domain.ip.steps.done')}</li>
+        <li>{t('domain.ip.steps.done', { placeholder: t('domain.ip.placeholder') })}</li>
       </ol>
       <CopyStatus copy={copy} />
       <p className="text-body-medium text-on-surface-variant">{t(inWizard ? 'domain.ip.laterWizard' : 'domain.ip.later')}</p>
@@ -398,9 +402,9 @@ function Records({ domain }: { domain: Domain }) {
   );
 }
 
-/** The time of day `ms` in the language, e.g. "14:05". */
-function clock(ms: number, language: string) {
-  return new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
+/** The time of day `ms` in the language, always 24 hours, e.g. "14:05". */
+export function clock(ms: number, language: string) {
+  return new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms));
 }
 
 function CheckSection({ domain, check, onCheck }: { domain: Domain; check: Check; onCheck: () => void }) {
@@ -495,17 +499,23 @@ function TLSSection({ domain }: { domain: Domain }) {
         <ol className={stepsClass}>
           <li>{t('domain.tls.offSteps.records')}</li>
           <li>{t('domain.tls.offSteps.ports')}</li>
-          <li className="flex flex-col gap-2">
-            <span>{t('domain.tls.offSteps.open')}</span>
-            <CodeBlock code={EDIT_CONFIG_COMMAND} copy={copy} />
+          <li>{t('domain.terminal.open')}</li>
+          <li>
+            <div className={stepClass}>
+              <span>{t('domain.tls.offSteps.set')}</span>
+              <CodeBlock code={setPublicURLCommand(domain.host)} copy={copy} />
+              <CodeBlock code={SET_TLS_COMMAND} copy={copy} />
+              <span className="text-body-medium text-on-surface-variant">{t('domain.terminal.sudo')}</span>
+              <span className="text-body-medium text-on-surface-variant">{t('domain.tls.offSteps.addr')}</span>
+              <CodeBlock code={UNSET_ADDR_COMMAND} copy={copy} />
+            </div>
           </li>
-          <li className="flex flex-col gap-2">
-            <span>{t('domain.tls.offSteps.edit')}</span>
-            <CodeBlock code={tlsACMELines(domain.host)} copy={copy} />
-          </li>
-          <li className="flex flex-col gap-2">
-            <span>{t('domain.tls.offSteps.restart')}</span>
-            <CodeBlock code={RESTART_COMMAND} copy={copy} />
+          <li>
+            <div className={stepClass}>
+              <span>{t('domain.tls.offSteps.restart')}</span>
+              <CodeBlock code={RESTART_COMMAND} copy={copy} />
+              <span className="text-body-medium text-on-surface-variant">{t('domain.tls.offSteps.ports80')}</span>
+            </div>
           </li>
         </ol>
         <CopyStatus copy={copy} />

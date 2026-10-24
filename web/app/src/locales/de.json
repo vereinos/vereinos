@@ -663,18 +663,17 @@
     "ip": {
       "title": "Eine Domain fehlt noch",
       "text": "VereinOS läuft im Moment unter der IP-Adresse {{host}}. Für die verschlüsselte Verbindung (https) und für Module mit eigener Oberfläche braucht es eine Domain, etwa verein.de. So richtest du sie ein; betreut jemand anderes den Server, gib ihm diese Schritte weiter:",
-      "example": "verein.de",
       "steps": {
         "get": "Besorge eine Domain bei einem Anbieter wie IONOS, STRATO, Hetzner oder netcup. Eine Unteradresse einer Domain, die der Verein schon hat (etwa verein.example.de), geht auch.",
         "records": "Lege beim Anbieter zwei A-Einträge an: einen mit dem Namen „@“ (die Domain selbst) und einen mit „*“ (alle Namen darunter), beide mit diesem Wert:",
         "recordsNAT": "Lege beim Anbieter zwei A-Einträge an: einen mit dem Namen „@“ (die Domain selbst) und einen mit „*“ (alle Namen darunter), beide mit der öffentlichen IP-Adresse des Servers als Wert. Du findest sie im Kundenmenü deines Anbieters.",
-        "open": "Öffne auf dem Server ein Terminal (etwa per SSH) und dort die Einstellungsdatei von VereinOS:",
-        "edit": "Ändere die Zeile mit „public_url“, sodass deine Domain darin steht, und speichere (in nano mit Strg+O, Eingabe, Strg+X):",
-        "restart": "Starte VereinOS neu, damit es die Domain übernimmt:",
-        "done": "Öffne danach diese Seite wieder. Dann stehen hier die Einträge zum Kopieren, und du kannst prüfen, ob sie stimmen."
+        "restart": "Starte VereinOS neu, damit es die Domain übernimmt. Heißt der Dienst bei dir anders als „vereinos“, nimm dessen Namen:",
+        "done": "Öffne VereinOS danach unter deiner Domain (https://{{placeholder}}) und diesen Schritt wieder. Dann stehen hier die Einträge zum Kopieren, und du kannst prüfen, ob sie stimmen.",
+        "set": "Trage deine Domain ein. Ersetze dafür im Befehl {{placeholder}} durch deine Domain aus Schritt 1, etwa verein.de, und drücke dann Eingabe:"
       },
       "later": "Bis dahin läuft VereinOS weiter unter der IP-Adresse.",
-      "laterWizard": "Bis dahin läuft VereinOS weiter unter der IP-Adresse. Du kannst mit „Weiter“ fortfahren und diesen Schritt später unter „Einstellungen → Domain und Zertifikate“ wieder öffnen."
+      "laterWizard": "Bis dahin läuft VereinOS weiter unter der IP-Adresse. Du kannst mit „Weiter“ fortfahren und diesen Schritt später unter „Einstellungen → Domain und Zertifikate“ wieder öffnen.",
+      "placeholder": "<deine-domain>"
     },
     "records": {
       "title": "Einträge bei deinem Anbieter",
@@ -728,9 +727,10 @@
       "offSteps": {
         "records": "Die Einträge oben müssen stimmen: Die Prüfung zeigt dann bei beiden „Alles richtig eingetragen“.",
         "ports": "Öffne Port 80 und 443 (TCP) in der Firewall des Servers und in der Firewall im Kundenmenü deines Anbieters. Port 80 bleibt dauerhaft nötig, dort prüft Let’s Encrypt bei jeder Erneuerung. Läuft auf dem Server schon ein anderes Webprogramm wie Apache oder nginx, schalte es ab.",
-        "open": "Öffne auf dem Server ein Terminal (etwa per SSH) und dort die Einstellungsdatei von VereinOS:",
-        "edit": "Setze dort diese zwei Zeilen und speichere (in nano mit Strg+O, Eingabe, Strg+X). Steht dort eine Zeile mit „addr“, lösche sie:",
-        "restart": "Starte VereinOS neu. Nach ein bis zwei Minuten steht hier „Aktiv“. Startet VereinOS nicht, darf es die Ports 80 und 443 noch nicht öffnen; mit dem Debian-Paket ist das schon eingerichtet, sonst hilft die Person, die den Server betreut."
+        "restart": "Starte VereinOS neu. Heißt der Dienst bei dir anders als „vereinos“, nimm dessen Namen. Nach ein bis zwei Minuten steht hier „Aktiv“.",
+        "set": "Stelle VereinOS mit diesen zwei Befehlen auf deine Domain und schalte TLS ein, in dieser Reihenfolge:",
+        "addr": "Meldet der zweite Befehl, dass „addr“ stört, lass diesen Befehl laufen und danach den zweiten noch einmal:",
+        "ports80": "Startet VereinOS danach nicht, darf es die Eingänge für Webseiten (Port 80 und 443) noch nicht benutzen. Mit dem Debian-Paket ist das schon eingerichtet. Sonst bitte die Person, die den Server betreut, das einzurichten."
       },
       "pausedHead": "Pausiert: VereinOS versucht es für {{host}} nicht mehr von selbst. Behebe zuerst die Ursache, sie steht unten beim Namen. Lass danach auf dem Server diesen Befehl laufen, oder bitte die Person, die den Server betreut, darum:"
     },
@@ -765,6 +765,10 @@
     "code": {
       "copyLabel": "{{code}} kopieren",
       "copied": "Kopiert."
+    },
+    "terminal": {
+      "open": "Öffne auf dem Server ein Terminal. Das ist ein Fenster, in das du Befehle tippst. Du findest es im Kundenmenü deines Anbieters unter „Konsole“ oder „Web-Konsole“, oder du verbindest dich per SSH. Hast du das noch nie gemacht oder betreut jemand anderes den Server, gib diese Schritte an die Person weiter, die den Server betreut.",
+      "sudo": "„sudo“ am Anfang heißt: als Administrator des Servers ausführen, denn nur er darf die Einstellungen von VereinOS ändern. Der Server fragt dann nach deinem Passwort. Beim Tippen erscheint nichts, auch keine Sternchen – das ist normal. Tippe es trotzdem und drücke Eingabe. Der Befehl prüft den Wert und sagt dir, wenn etwas nicht passt; dann bleibt alles, wie es war."
     }
   }
 }

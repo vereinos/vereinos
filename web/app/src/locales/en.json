@@ -663,18 +663,17 @@
     "ip": {
       "title": "A domain is still missing",
       "text": "At the moment VereinOS runs at the IP address {{host}}. The encrypted connection (https) and modules with their own interface need a domain, such as myclub.org. This is how to set it up; if someone else looks after the server, pass these steps on:",
-      "example": "myclub.org",
       "steps": {
         "get": "Get a domain from a provider such as IONOS, STRATO, Hetzner or netcup. A sub-address of a domain the club already has (such as club.example.org) works too.",
         "records": "At the provider, create two A records: one with the name “@” (the domain itself) and one with “*” (all names below it), both with this value:",
         "recordsNAT": "At the provider, create two A records: one with the name “@” (the domain itself) and one with “*” (all names below it), both with the public IP address of the server as the value. You find it in the customer menu of your provider.",
-        "open": "Open a terminal on the server (for example via SSH) and there the settings file of VereinOS:",
-        "edit": "Change the line with “public_url” so that it holds your domain, and save (in nano with Ctrl+O, Enter, Ctrl+X):",
-        "restart": "Restart VereinOS so that it takes the domain:",
-        "done": "Then open this page again. It shows the records to copy, and you can check whether they are right."
+        "restart": "Restart VereinOS so that it takes the domain. If the service has another name than “vereinos” on your server, use that name:",
+        "done": "Then open VereinOS at your domain (https://{{placeholder}}) and this step again. It shows the records to copy, and you can check whether they are right.",
+        "set": "Enter your domain. In the command, replace {{placeholder}} with your domain from step 1, such as myclub.org, then press Enter:"
       },
       "later": "Until then VereinOS keeps running at the IP address.",
-      "laterWizard": "Until then VereinOS keeps running at the IP address. You can go on with “Next” and open this step again later under “Settings → Domain and certificates”."
+      "laterWizard": "Until then VereinOS keeps running at the IP address. You can go on with “Next” and open this step again later under “Settings → Domain and certificates”.",
+      "placeholder": "<your-domain>"
     },
     "records": {
       "title": "Records at your provider",
@@ -728,9 +727,10 @@
       "offSteps": {
         "records": "The records above must be right: the check then shows “Everything is set up correctly” for both.",
         "ports": "Open ports 80 and 443 (TCP) in the firewall of the server and in the firewall in the customer menu of your provider. Port 80 stays necessary: Let’s Encrypt checks there at every renewal. If another web program such as Apache or nginx already runs on the server, switch it off.",
-        "open": "Open a terminal on the server (for example via SSH) and there the settings file of VereinOS:",
-        "edit": "Set these two lines there and save (in nano with Ctrl+O, Enter, Ctrl+X). If there is a line with “addr”, delete it:",
-        "restart": "Restart VereinOS. After one or two minutes this page shows “Active”. If VereinOS does not start, it may not open ports 80 and 443 yet; the Debian package sets this up, otherwise the person looking after the server can help."
+        "restart": "Restart VereinOS. If the service has another name than “vereinos” on your server, use that name. After one or two minutes this page shows “Active”.",
+        "set": "With these two commands, set VereinOS to your domain and switch TLS on, in this order:",
+        "addr": "If the second command says that “addr” is in the way, run this command and then the second one again:",
+        "ports80": "If VereinOS does not start afterwards, it may not use the entrances for web pages (ports 80 and 443) yet. The Debian package sets this up. Otherwise ask the person who looks after the server to set it up."
       },
       "pausedHead": "Paused: VereinOS no longer tries by itself for {{host}}. First fix the cause, it is shown below with the name. Then run this command on the server, or ask the person looking after the server to do so:"
     },
@@ -765,6 +765,10 @@
     "code": {
       "copyLabel": "Copy {{code}}",
       "copied": "Copied."
+    },
+    "terminal": {
+      "open": "Open a terminal on the server. That is a window where you type commands. You find it in the customer menu of your provider under “Console” or “Web console”, or you connect via SSH. If you have never done this, or someone else looks after the server, pass these steps on to the person who looks after the server.",
+      "sudo": "“sudo” at the start means: run as the administrator of the server, because only the administrator may change the settings of VereinOS. The server then asks for your password. Nothing appears while you type, not even asterisks – that is normal. Type it anyway and press Enter. The command checks the value and tells you if something is wrong; then everything stays as it was."
     }
   }
 }

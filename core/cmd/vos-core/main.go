@@ -14,6 +14,9 @@
 //
 // `vos-core tls status|retry` shows and resets the certificates the core
 // orders itself with tls "acme" (see tls.go).
+//
+// `vos-core config set|unset|get` changes one key of the configuration file
+// (see configcmd.go).
 package main
 
 import (
@@ -80,6 +83,8 @@ func main() {
 			os.Exit(runExternalLogin(context.Background(), os.Args[2:], env))
 		case "tls":
 			os.Exit(runTLS(context.Background(), os.Args[2:], env))
+		case "config":
+			os.Exit(runConfig(os.Args[2:], env))
 		}
 	}
 	cfg, err := config.Load(os.Environ())

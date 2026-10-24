@@ -108,6 +108,23 @@ sudo -u vereinos vos-core ingress remove imkerei
 - `set` und `remove` schreiben ins Prüfprotokoll (`ingress.set`, `ingress.remove`, Akteur `system/cli`, Ziel `module/<id>`) und brauchen die vorhandene `core.key`, `list` nicht.
 - Exit-Codes: `0` Erfolg, `1` Datenbankfehler, `2` falscher Aufruf, unbekannter Client, Manifest ohne `ingress`, ungültiger Upstream, ungültige Modul-ID, `public_url` mit IP-Adresse, kein Eintrag bei `remove`, fehlende `core.key` oder falscher Benutzer.
 
+## Server-Befehl: Konfiguration ändern
+
+`vos-core config` ändert einzelne Schlüssel der Konfigurationsdatei des Kerns ohne Texteditor. Die Datei gehört `root`, deshalb läuft der Befehl mit `sudo` (nicht als Dienstbenutzer):
+
+```sh
+sudo vos-core config set public_url https://verein.example   # prüft den Wert wie ein Start, legt die Datei bei Bedarf an
+sudo vos-core config set tls acme
+sudo vos-core config unset addr                              # Schlüssel entfernen, Standard gilt
+vos-core config get public_url                               # Wert aus der Datei oder Standard
+sudo systemctl restart vereinos                              # erst der Neustart übernimmt die Änderung
+```
+
+- Erlaubt sind alle Schlüssel aus [Einstellungen](konfiguration.md#einstellungen). Ein ungültiges Ergebnis (auch die Regeln für `"tls": "acme"`) ändert nichts und nennt jeden Fehler.
+- Ist ein Schlüssel zusätzlich per `VOS_*`-Variable gesetzt, warnt der Befehl, dass der Wert in der Datei dann nicht wirkt.
+- Exit-Codes: `0` Erfolg (auch wenn der Wert schon gesetzt war), `2` bei jedem Fehler.
+- Einzelheiten (atomares Schreiben, Rechte, Besitzer): [Konfiguration](konfiguration.md#ändern-ohne-texteditor).
+
 ## Server-Befehl: TLS-Zertifikate
 
 Mit `"tls": "acme"` holt der Kern die Zertifikate seiner Hosts selbst (siehe [TLS mit ACME](tls.md)). `vos-core tls` zeigt den Stand und hebt Wartezeiten auf. Die Befehle laufen wie `vos-core ingress` auf dem Server als Besitzer der Datenbank.

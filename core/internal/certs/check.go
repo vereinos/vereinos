@@ -203,8 +203,11 @@ var (
 		netip.MustParsePrefix("::ffff:0:0:0/96"), // IPv4-translated (RFC 2765)
 		netip.MustParsePrefix("64:ff9b:1::/48"),  // NAT64 local use (RFC 8215), may map to private IPv4
 		netip.MustParsePrefix("100::/64"),        // discard (RFC 6666)
+		netip.MustParsePrefix("100:0:0:1::/64"),  // dummy prefix (RFC 9780)
 		netip.MustParsePrefix("2001::/23"),       // IETF protocols: Teredo 2001::/32, ORCHIDv2 2001:20::/28, …
 		netip.MustParsePrefix("2001:db8::/32"),   // documentation (RFC 3849)
+		netip.MustParsePrefix("3fff::/20"),       // documentation (RFC 9637)
+		netip.MustParsePrefix("5f00::/16"),       // SRv6 SIDs (RFC 9602)
 		netip.MustParsePrefix("fec0::/10"),       // site-local (RFC 3879, deprecated)
 	}
 	nat64  = netip.MustParsePrefix("64:ff9b::/96") // NAT64 well-known prefix (RFC 6052)

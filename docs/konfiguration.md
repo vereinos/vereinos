@@ -293,6 +293,27 @@ Beispiel `/etc/vereinos/core.json`:
 }
 ```
 
+## Ändern ohne Texteditor
+
+Einzelne Schlüssel ändert `vos-core config`, ohne dass jemand JSON von Hand schreibt (fehlende Kommas oder Anführungszeichen würden den Start verhindern):
+
+```sh
+sudo vos-core config set public_url https://verein.example
+sudo vos-core config set tls acme
+sudo vos-core config unset addr          # Schlüssel entfernen, dann gilt der Standard
+vos-core config get tls                  # Wert aus der Datei, sonst der Standard (Hinweis auf stderr)
+sudo systemctl restart vereinos          # der Kern liest die Datei nur beim Start
+```
+
+- **Datei:** dieselbe wie beim Start, also `VOS_CONFIG`, sonst `/etc/vereinos/core.json`. Fehlt sie, legt `set` sie an (samt Ordner, Modus `0644`, Besitzer ist der aufrufende Benutzer, mit `sudo` also `root` wie empfohlen).
+- **Benutzer:** Die Datei gehört `root` (empfohlen) und ist nur für ihn schreibbar, daher `sudo vos-core config …` – nicht `sudo -u vereinos` wie bei `tls` oder `ingress`, denn die Datenbank wird nicht angefasst. Ohne Schreibrecht nennt der Befehl genau das und schlägt `sudo` vor.
+- **Prüfung:** Nach der Änderung muss die Datei dieselbe Prüfung bestehen wie beim Start (Standardwerte < Datei), einschließlich der Regeln für `"tls": "acme"` (z. B. `public_url` mit `https://` ohne Port, kein `addr`). Sonst ändert sich nichts, und jeder Fehler steht mit Schlüssel und Wert da. Ist `addr` der Grund, nennt der Befehl `sudo vos-core config unset addr`. Reihenfolge beim Umstieg auf ACME deshalb: erst `public_url`, dann `tls`.
+- **Schreiben:** in eine temporäre Datei im selben Ordner, dann umbenennen. Der Kern liest so nie eine halbe Datei. Modus, Besitzer und Gruppe der alten Datei bleiben, ein symbolischer Link bleibt ein Link (geschrieben wird sein Ziel). Alle anderen Schlüssel behalten Wert und Reihenfolge; die Datei wird einheitlich mit zwei Leerzeichen eingerückt. Ein doppelt vorhandener Schlüssel bleibt nur einmal stehen.
+- **Werte:** Zahlen (`member_retention_years`) als ganze Zahl, Listen (`trusted_proxies`) durch Komma getrennt wie in `VOS_TRUSTED_PROXIES`, alles andere als Text.
+- **Umgebung:** Die Prüfung nutzt nur die Datei. Setzt die Umgebung des aufrufenden Befehls den Schlüssel (etwa `VOS_PUBLIC_URL`, `VOS_TLS`), warnt `vos-core config` deutlich: Die Variable hat [Vorrang](#vorrang), der Wert in der Datei wirkt nicht, solange sie gesetzt ist. Variablen aus `Environment=` der systemd-Unit sieht der Befehl nicht; dort selbst nachsehen.
+- **Ausgabe:** neuer Wert und Datei, danach der Hinweis auf den Neustart mit `sudo systemctl restart vereinos` (heißt der Dienst anders, dessen Name). Ist der Wert schon gesetzt, ändert sich nichts und es folgt kein Neustart-Hinweis.
+- **Exit-Codes:** `0` Erfolg (auch ohne Änderung), `2` bei jedem Fehler (falscher Aufruf, unbekannter Schlüssel, ungültiger Wert, kaputte oder für alle schreibbare Datei, fehlendes Schreibrecht). Dann bleibt die Datei unverändert.
+
 ## Vorrang
 
 Standardwert < Datei < Umgebungsvariable. Eine gesetzte, aber leere Variable (`VOS_ADDR=`) gilt als nicht gesetzt.
