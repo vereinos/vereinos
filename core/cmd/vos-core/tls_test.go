@@ -152,6 +152,10 @@ func TestHSTSOnCoreAndModuleHosts(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(c.ingress.Close)
+	// As in run: with tls "acme" the setup step "Domain" checks through the manager (no I/O here).
+	if c.certMgr, err = newCertManager(f.st, cfg, testKey); err != nil {
+		t.Fatal(err)
+	}
 	h, err := newHandler(c)
 	if err != nil {
 		t.Fatal(err)

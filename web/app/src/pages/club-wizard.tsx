@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { KeyRound, UserPlus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { DEFAULT_SEED, SEED_SUGGESTIONS } from '@vereinos/ui/theme';
+import { DomainSetup } from '@/components/domain-setup';
 import { PageHeading } from '@/components/page-heading';
 import { TextField } from '@/components/text-field';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -31,7 +32,7 @@ export interface ClubWizardState {
 
 
 const LAST_STEP = WIZARD_STEPS - 1;
-const STEP_KEYS = ['language', 'club', 'security'] as const;
+const STEP_KEYS = ['language', 'club', 'domain', 'security'] as const;
 
 const optionClass =
   'flex min-h-12 cursor-pointer items-center gap-3 rounded-small px-3 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:outline-ring';
@@ -42,7 +43,7 @@ type StoreResult = 'saved' | 'invalid' | 'failed' | 'unauthenticated';
 
 /**
  * Setup wizard after the first setup: language, name and colour of the
- * club, security tips. Every step can be left with "Later" (remembers the
+ * club, the DNS records of the domain, security tips. Every step can be left with "Later" (remembers the
  * step, the home page reminds) or "Not now" (no reminder; the settings menu
  * starts it again). Name and colour typed in are saved when leaving; if
  * that is not possible, the wizard says so and leaves only on a second
@@ -209,6 +210,7 @@ export function ClubWizardPage() {
     if (busy) return;
     if (step === 0) goTo(1);
     else if (step === 1) void saveClubStep();
+    else if (step === 2) goTo(3);
     else void leave('done', t('clubWizard.finish'));
   }
 
@@ -330,7 +332,9 @@ export function ClubWizardPage() {
         </>
       )}
 
-      {step === 2 && (
+      {step === 2 && <DomainSetup inWizard />}
+
+      {step === 3 && (
         <div className="flex flex-col gap-4">
           <section aria-labelledby="wizard-reserve-title" className={cardClass}>
             <h2 id="wizard-reserve-title" className="text-title-medium">

@@ -1,5 +1,5 @@
 // JSON requests to the admin APIs of the core (members, accounts).
-import { ApiError } from './auth';
+import { ApiError, parseRetryAfter } from './auth';
 
 const TIMEOUT_MS = 15_000;
 
@@ -8,14 +8,20 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /**
  * Sends one request and returns the parsed JSON answer, or null for 204.
  * Throws ApiError with the core's error code, 'network', 'aborted' (signal)
- * or 'invalid_response'. Times out after 15 seconds.
+ * or 'invalid_response'. Times out after timeoutMs (15 seconds by default).
  */
-export async function apiCall(method: Method, url: string, body?: unknown, signal?: AbortSignal): Promise<unknown> {
+export async function apiCall(
+  method: Method,
+  url: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  timeoutMs = TIMEOUT_MS,
+): Promise<unknown> {
   // An abort that already happened fires no event, so the listener below would miss it.
   if (signal?.aborted) throw new ApiError(0, 'aborted');
   // Own controller instead of AbortSignal.any, which not every supported browser has.
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   const abort = () => controller.abort();
   signal?.addEventListener('abort', abort);
   try {
@@ -47,6 +53,7 @@ export async function apiCall(method: Method, url: string, body?: unknown, signa
         res.status,
         typeof err.error === 'string' ? err.error : 'http',
         typeof err.fields === 'object' && err.fields !== null ? (err.fields as Record<string, string>) : {},
+        parseRetryAfter(res.headers?.get('Retry-After')),
       );
     }
     if (data === null) throw new ApiError(res.status, 'invalid_response');

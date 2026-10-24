@@ -33,10 +33,10 @@ const (
 	CodeInvalid      = "invalid"
 )
 
-// Steps of the wizard: language, club, security.
+// Steps of the wizard: language, club, domain, security.
 const (
 	FirstStep = 0
-	LastStep  = 2
+	LastStep  = 3
 )
 
 // WizardState says whether the setup wizard is still offered.

@@ -806,7 +806,7 @@ func TestMigration0011Club(t *testing.T) {
 				`UPDATE club SET color = '#1234567'`,
 				`UPDATE club SET name = '` + strings.Repeat("x", 101) + `'`,
 				`UPDATE club SET wizard = 'gone'`,
-				`UPDATE club SET wizard_step = 3`,
+				`UPDATE club SET wizard_step = 4`,
 				`UPDATE club SET wizard_step = -1`,
 				`UPDATE club SET updated_at = 'yesterday'`,
 			} {
@@ -1043,5 +1043,57 @@ func TestMigration0016ModuleAddress(t *testing.T) {
 	var left string
 	if err := db.QueryRow(`SELECT group_concat(module_id) FROM module_addresses`).Scan(&left); err != nil || left != "kasse" {
 		t.Fatalf("addresses left: %q, %v; want kasse", left, err)
+	}
+}
+
+// Migration 0018 (setup step "Domain") on a core at 0017: the wizard has
+// four steps, a stored step 2 (security) becomes 3, the other columns
+// stay, and the row still cannot be deleted.
+func TestMigration0018ClubDomainStep(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct{ before, after int }{{0, 0}, {1, 1}, {2, 3}} {
+		t.Run(fmt.Sprintf("step %d", tc.before), func(t *testing.T) {
+			db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+			if err := migrate(ctx, db, migrationsBefore(t, "0018")); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(`UPDATE club SET name = 'TSV', color = '#1e6b52', wizard = 'later', wizard_step = ?, updated_at = '2026-10-23T08:00:00Z'`, tc.before); err != nil {
+				t.Fatal(err)
+			}
+			if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+				t.Fatal(err)
+			}
+			var (
+				name, color, wizard, updated string
+				step                         int
+			)
+			if err := db.QueryRow(`SELECT name, color, wizard, wizard_step, updated_at FROM club WHERE id = 1`).Scan(&name, &color, &wizard, &step, &updated); err != nil {
+				t.Fatal(err)
+			}
+			if name != "TSV" || color != "#1e6b52" || wizard != "later" || step != tc.after || updated != "2026-10-23T08:00:00Z" {
+				t.Fatalf("club = (%q, %q, %q, %d, %q), want step %d and the rest unchanged", name, color, wizard, step, updated, tc.after)
+			}
+			if _, err := db.Exec(`UPDATE club SET wizard_step = 3`); err != nil {
+				t.Fatalf("step 3 refused: %v", err)
+			}
+			for _, q := range []string{
+				`UPDATE club SET wizard_step = 4`,
+				`UPDATE club SET wizard_step = -1`,
+				`DELETE FROM club`,
+				`INSERT INTO club (id, updated_at) VALUES (2, '2026-10-23T08:00:00Z')`,
+				`UPDATE club SET color = 'red'`,
+			} {
+				if _, err := db.Exec(q); err == nil {
+					t.Errorf("not refused: %s", q)
+				}
+			}
+			if n := countRows(t, db, "club"); n != 1 {
+				t.Fatalf("club rows = %d, want 1", n)
+			}
+			var leftover int
+			if err := db.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE name = 'club_new'`).Scan(&leftover); err != nil || leftover != 0 {
+				t.Fatalf("club_new left behind: %d, %v", leftover, err)
+			}
+		})
 	}
 }
