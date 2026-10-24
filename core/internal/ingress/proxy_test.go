@@ -25,7 +25,8 @@ import (
 
 const (
 	testPublicURL = "http://localhost:8300"
-	moduleOrigin  = "http://imkerei.localhost:8300"
+	testLabel     = "imkerei-k7m2qx9a"
+	moduleOrigin  = "http://" + testLabel + ".localhost:8300"
 	coreCSP       = "default-src 'self'; frame-ancestors 'none'"
 )
 
@@ -69,9 +70,11 @@ func core(t *testing.T, mods []Module, opts Options) http.Handler {
 	return clientaddr.New(nil).Middleware(p.Wrap(server.NewHandler("test")))
 }
 
-func imkerei(up string) []Module { return []Module{{ID: "imkerei", Upstream: up, Path: "/"}} }
+func imkerei(up string) []Module {
+	return []Module{{ID: "imkerei", Label: testLabel, Upstream: up, Path: "/"}}
+}
 
-// at is a request to the module host imkerei.localhost:8300.
+// at is a request to the module host imkerei-k7m2qx9a.localhost:8300.
 func at(method, target string) *http.Request {
 	return httptest.NewRequest(method, moduleOrigin+target, nil)
 }
@@ -95,12 +98,12 @@ func TestRequestRewrite(t *testing.T) {
 	})
 	h := core(t, imkerei(up), Options{})
 	for _, tc := range []struct{ host, path, want string }{
-		{"imkerei.localhost:8300", "/x?y=1", "/x?y=1"},
-		{"imkerei.localhost:8300", "/", "/"},
-		{"imkerei.localhost:8300", "/a/b/", "/a/b/"},
-		{"imkerei.localhost:8300", "/a/./c/../b", "/a/b"},
-		{"imkerei.localhost:8300", "/a%20b", "/a%20b"},
-		{"IMKEREI.localhost:8300", "/m/imkerei/x", "/m/imkerei/x"},
+		{"imkerei-k7m2qx9a.localhost:8300", "/x?y=1", "/x?y=1"},
+		{"imkerei-k7m2qx9a.localhost:8300", "/", "/"},
+		{"imkerei-k7m2qx9a.localhost:8300", "/a/b/", "/a/b/"},
+		{"imkerei-k7m2qx9a.localhost:8300", "/a/./c/../b", "/a/b"},
+		{"imkerei-k7m2qx9a.localhost:8300", "/a%20b", "/a%20b"},
+		{"IMKEREI-K7M2QX9A.localhost:8300", "/m/imkerei/x", "/m/imkerei/x"},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			req := httptest.NewRequest("GET", "http://"+tc.host+tc.path, nil)
@@ -116,11 +119,11 @@ func TestRequestRewrite(t *testing.T) {
 			if got.uri != tc.want {
 				t.Fatalf("upstream got %q, want %q", got.uri, tc.want)
 			}
-			if got.host != "imkerei.localhost:8300" {
+			if got.host != "imkerei-k7m2qx9a.localhost:8300" {
 				t.Errorf("Host = %q, want the module host", got.host)
 			}
 			want := map[string]string{
-				"X-Forwarded-For": "192.0.2.1", "X-Forwarded-Host": "imkerei.localhost:8300", "X-Forwarded-Proto": "http",
+				"X-Forwarded-For": "192.0.2.1", "X-Forwarded-Host": "imkerei-k7m2qx9a.localhost:8300", "X-Forwarded-Proto": "http",
 				"X-Forwarded-Prefix": "", "X-Forwarded-Port": "", "Forwarded": "", "X-Real-Ip": "",
 			}
 			for k, v := range want {
@@ -338,7 +341,7 @@ func TestDefaultLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := p.modules["imkerei"]
+	m := p.modules[testLabel]
 	if m.tr.ResponseHeaderTimeout != 15*time.Second || m.tr.IdleConnTimeout != 90*time.Second ||
 		m.tr.MaxIdleConnsPerHost != 8 || m.tr.Proxy != nil || p.total != 30*time.Second {
 		t.Fatalf("transport %+v, total %v", m.tr, p.total)
@@ -485,18 +488,18 @@ func TestHangingModuleIsolated(t *testing.T) {
 		}
 	})
 	b := upstream(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "b") })
-	h := core(t, []Module{{ID: "aaa", Upstream: a, Path: "/"}, {ID: "bbb", Upstream: b, Path: "/"}}, Options{})
+	h := core(t, []Module{{ID: "aaa", Label: "aaa-aaaaaaaa", Upstream: a, Path: "/"}, {ID: "bbb", Label: "bbb-bbbbbbbb", Upstream: b, Path: "/"}}, Options{})
 	var wg sync.WaitGroup
 	defer func() { close(release); wg.Wait() }()
 	for range 3 {
-		wg.Go(func() { do(h, httptest.NewRequest("GET", "http://aaa.localhost:8300/", nil)) })
+		wg.Go(func() { do(h, httptest.NewRequest("GET", "http://aaa-aaaaaaaa.localhost:8300/", nil)) })
 	}
 	<-arrived
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	results := make(chan string, 2)
 	go func() {
-		results <- do(h, httptest.NewRequest("GET", "http://bbb.localhost:8300/", nil)).Body.String()
+		results <- do(h, httptest.NewRequest("GET", "http://bbb-bbbbbbbb.localhost:8300/", nil)).Body.String()
 	}()
 	go func() {
 		results <- do(h, httptest.NewRequest("GET", "http://localhost:8300/vos/health", nil)).Body.String()
@@ -562,7 +565,7 @@ func TestRouting(t *testing.T) {
 		calls.Add(1)
 		io.WriteString(w, "module")
 	})
-	mods := []Module{{ID: "imkerei", Upstream: up, Path: "/app/"}}
+	mods := []Module{{ID: "imkerei", Label: testLabel, Upstream: up, Path: "/app/"}}
 	const (
 		toModule = "module"
 		toCore   = "core"
@@ -574,27 +577,35 @@ func TestRouting(t *testing.T) {
 		want             string
 		location         string
 	}{
-		{testPublicURL, "GET", "http://imkerei.localhost:8300/app/", "", toModule, ""},
-		{testPublicURL, "GET", "http://IMKEREI.LocalHost:8300/app/", "", toModule, ""},
-		{testPublicURL, "GET", "http://imkerei.localhost.:8300/app/", "", toModule, ""},
-		{testPublicURL, "POST", "http://imkerei.localhost:8300/", "", toModule, ""},
-		{testPublicURL, "GET", "http://imkerei.localhost:8300/", "", "302", "/app/"},
-		{testPublicURL, "GET", "http://imkerei.localhost:8300/?a=1", "", "302", "/app/"},
+		{testPublicURL, "GET", "http://imkerei-k7m2qx9a.localhost:8300/app/", "", toModule, ""},
+		{testPublicURL, "GET", "http://IMKEREI-K7M2QX9A.LocalHost:8300/app/", "", toModule, ""},
+		{testPublicURL, "GET", "http://imkerei-k7m2qx9a.localhost.:8300/app/", "", toModule, ""},
+		{testPublicURL, "POST", "http://imkerei-k7m2qx9a.localhost:8300/", "", toModule, ""},
+		{testPublicURL, "GET", "http://imkerei-k7m2qx9a.localhost:8300/", "", "302", "/app/"},
+		{testPublicURL, "GET", "http://imkerei-k7m2qx9a.localhost:8300/?a=1", "", "302", "/app/"},
+		{testPublicURL, "GET", "http://IMKEREI-K7M2QX9A.LOCALHOST.:8300/app/", "", toModule, ""},
+		// The module ID alone, the address of earlier versions, and a
+		// wrong random part lead nowhere.
+		{testPublicURL, "GET", "http://imkerei.localhost:8300/app/", "", notFound, ""},
+		{testPublicURL, "GET", "http://imkerei.localhost:8300/", "", notFound, ""},
+		{testPublicURL, "GET", "http://imkerei-falsch.localhost:8300/app/", "", notFound, ""},
+		{testPublicURL, "GET", "http://imkerei-k7m2qx9b.localhost:8300/app/", "", notFound, ""},
+		{"https://verein.example", "GET", "https://imkerei.verein.example/app/", "", notFound, ""},
 		{testPublicURL, "GET", "http://foo.localhost:8300/", "", notFound, ""},
-		{testPublicURL, "GET", "http://a.imkerei.localhost:8300/", "", notFound, ""},
+		{testPublicURL, "GET", "http://a.imkerei-k7m2qx9a.localhost:8300/", "", notFound, ""},
 		{testPublicURL, "GET", "http://foo.localhost:8300/vos/health", "", notFound, ""},
-		{testPublicURL, "GET", "http://imkerei.localhost:9999/app/", "", toCore, ""},
-		{testPublicURL, "GET", "http://imkerei.localhost/app/", "", toCore, ""},
+		{testPublicURL, "GET", "http://imkerei-k7m2qx9a.localhost:9999/app/", "", toCore, ""},
+		{testPublicURL, "GET", "http://imkerei-k7m2qx9a.localhost/app/", "", toCore, ""},
 		{testPublicURL, "GET", "http://localhost:8300/", "", toCore, ""},
 		{testPublicURL, "GET", "http://localhost:8300/m/imkerei/", "", toCore, ""},
-		{testPublicURL, "GET", "http://localhost:8300/app/", "imkerei.localhost:8300", toCore, ""},
+		{testPublicURL, "GET", "http://localhost:8300/app/", "imkerei-k7m2qx9a.localhost:8300", toCore, ""},
 		{testPublicURL, "GET", "http://imkereilocalhost:8300/app/", "", toCore, ""},
 		{testPublicURL, "GET", "http://other.example:8300/app/", "", toCore, ""},
-		{"https://verein.example", "GET", "https://imkerei.verein.example/app/", "", toModule, ""},
-		{"https://verein.example", "GET", "https://imkerei.verein.example:443/app/", "", toModule, ""},
-		{"https://verein.example", "GET", "https://imkerei.verein.example:8443/app/", "", toCore, ""},
-		{"https://verein.example:8443", "GET", "https://imkerei.verein.example:8443/app/", "", toModule, ""},
-		{"https://verein.example:8443", "GET", "https://imkerei.verein.example/app/", "", toCore, ""},
+		{"https://verein.example", "GET", "https://imkerei-k7m2qx9a.verein.example/app/", "", toModule, ""},
+		{"https://verein.example", "GET", "https://imkerei-k7m2qx9a.verein.example:443/app/", "", toModule, ""},
+		{"https://verein.example", "GET", "https://imkerei-k7m2qx9a.verein.example:8443/app/", "", toCore, ""},
+		{"https://verein.example:8443", "GET", "https://imkerei-k7m2qx9a.verein.example:8443/app/", "", toModule, ""},
+		{"https://verein.example:8443", "GET", "https://imkerei-k7m2qx9a.verein.example/app/", "", toCore, ""},
 		{"https://10.0.0.2", "GET", "https://imkerei.10.0.0.2/app/", "", toCore, ""},
 	} {
 		h := core(t, mods, Options{PublicURL: tc.pub})
@@ -648,7 +659,7 @@ func TestUnixSocketUpstream(t *testing.T) {
 	go srv.Serve(l)
 	t.Cleanup(func() { srv.Close() })
 	rec := do(core(t, imkerei("unix:"+sock), Options{}), at("GET", "/x?y=1"))
-	if rec.Code != http.StatusOK || rec.Body.String() != "/x?y=1 imkerei.localhost:8300 192.0.2.1" || rec.Header().Get("X-Frame-Options") != "DENY" {
+	if rec.Code != http.StatusOK || rec.Body.String() != "/x?y=1 imkerei-k7m2qx9a.localhost:8300 192.0.2.1" || rec.Header().Get("X-Frame-Options") != "DENY" {
 		t.Fatalf("%d %q", rec.Code, rec.Body)
 	}
 }
@@ -660,11 +671,14 @@ func TestNewRejects(t *testing.T) {
 	}{
 		"bad public URL":         {imkerei("http://imkerei:3000"), "verein.example"},
 		"bad upstream":           {imkerei("https://imkerei:3000"), testPublicURL},
-		"bad path":               {[]Module{{ID: "imkerei", Upstream: "http://imkerei:3000", Path: "app"}}, testPublicURL},
-		"protocol-relative path": {[]Module{{ID: "imkerei", Upstream: "http://imkerei:3000", Path: "//evil.example"}}, testPublicURL},
-		"backslash path":         {[]Module{{ID: "imkerei", Upstream: "http://imkerei:3000", Path: `/\evil.example`}}, testPublicURL},
-		"control in path":        {[]Module{{ID: "imkerei", Upstream: "http://imkerei:3000", Path: "/a\r\nb"}}, testPublicURL},
-		"no DNS label":           {[]Module{{ID: "ab-", Upstream: "http://imkerei:3000", Path: "/"}}, testPublicURL},
+		"bad path":               {[]Module{{ID: "imkerei", Label: testLabel, Upstream: "http://imkerei:3000", Path: "app"}}, testPublicURL},
+		"protocol-relative path": {[]Module{{ID: "imkerei", Label: testLabel, Upstream: "http://imkerei:3000", Path: "//evil.example"}}, testPublicURL},
+		"backslash path":         {[]Module{{ID: "imkerei", Label: testLabel, Upstream: "http://imkerei:3000", Path: `/\evil.example`}}, testPublicURL},
+		"control in path":        {[]Module{{ID: "imkerei", Label: testLabel, Upstream: "http://imkerei:3000", Path: "/a\r\nb"}}, testPublicURL},
+		"no DNS label":           {[]Module{{ID: "ab-", Label: "ab--k7m2qx9a", Upstream: "http://imkerei:3000", Path: "/"}}, testPublicURL},
+		"no label":               {[]Module{{ID: "imkerei", Upstream: "http://imkerei:3000", Path: "/"}}, testPublicURL},
+		"label is the ID":        {[]Module{{ID: "imkerei", Label: "imkerei", Upstream: "http://imkerei:3000", Path: "/"}}, testPublicURL},
+		"label of another ID":    {[]Module{{ID: "imkerei", Label: "kasse-k7m2qx9a", Upstream: "http://imkerei:3000", Path: "/"}}, testPublicURL},
 	} {
 		if _, err := New(tc.mods, Options{PublicURL: tc.pub, Logger: quiet}); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -692,11 +706,11 @@ func TestErrorPages(t *testing.T) {
 		admin    bool
 	}{
 		{testPublicURL, "http://foo.localhost:8300/", 404, "http://localhost:8300/", true},
-		{testPublicURL, "http://imkerei.localhost:8300/vos/export", 404, "http://localhost:8300/", false},
-		{testPublicURL, "http://imkerei.localhost:8300/x", 502, "http://localhost:8300/", false},
-		{testPublicURL, "http://imkerei.localhost:8300/a%00", 400, "http://localhost:8300/", false},
+		{testPublicURL, "http://imkerei-k7m2qx9a.localhost:8300/vos/export", 404, "http://localhost:8300/", false},
+		{testPublicURL, "http://imkerei-k7m2qx9a.localhost:8300/x", 502, "http://localhost:8300/", false},
+		{testPublicURL, "http://imkerei-k7m2qx9a.localhost:8300/a%00", 400, "http://localhost:8300/", false},
 		{"https://verein.example", "https://foo.verein.example/", 404, "https://verein.example/", true},
-		{"https://verein.example:8443/", "https://imkerei.verein.example:8443/x", 502, "https://verein.example:8443/", false},
+		{"https://verein.example:8443/", "https://imkerei-k7m2qx9a.verein.example:8443/x", 502, "https://verein.example:8443/", false},
 	} {
 		h := core(t, imkerei(dead), Options{PublicURL: tc.pub})
 		rec := do(h, httptest.NewRequest("GET", tc.url, nil))

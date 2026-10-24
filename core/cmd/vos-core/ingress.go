@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -13,11 +14,14 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
 // runIngress is `vos-core ingress set|list|remove`: it tells the core
 // where it reaches the surface of a module, which then opens under the
-// subdomain <id>.<host of public_url> (docs/ingress.md). Like oidc-client
+// address of the module, <id>-<random part>.<host of public_url>
+// (docs/ingress.md). Like oidc-client
 // it runs on the server as the owner of the database; hints and errors go
 // to stderr, the list to stdout. Exit codes: 0 on success, 1 if the
 // database fails, 2 for invalid usage or configuration, a module that is
@@ -62,10 +66,12 @@ func runIngress(ctx context.Context, args []string, env recoverEnv) int {
 const ingressUsage = `usage: vos-core ingress set <id> --upstream http://<host>:<port>|unix:<absolute path>
        vos-core ingress list
        vos-core ingress remove <id>
-Makes the web surface of a module reachable under <id>.<host of public_url>.
+Makes the web surface of a module reachable under its address,
+<id>-<random part>.<host of public_url>; set prints it.
 <id> is the module ID from module.json (2-32 characters: lowercase letters,
 digits and dashes, starting with a letter, not ending with a dash). The
-module must be registered with vos-core oidc-client set first.
+module must be registered first:
+  sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri /callback
 Example:
   sudo -u vereinos vos-core ingress set imkerei --upstream http://imkerei:3000
 vos-core reads the entries at start: restart it after set and remove,
@@ -114,7 +120,7 @@ func ingressSet(ctx context.Context, args []string, env recoverEnv, errf func(st
 		return exitConfig
 	}
 	if !ingress.ValidLabel(id) {
-		errf("%q cannot be part of a host name (it ends with \"-\"); the surface opens under <id>.<host of public_url>.", id)
+		errf("%q cannot be part of a host name (it ends with \"-\"); the surface opens under <id>-<random part>.<host of public_url>.", id)
 		return exitConfig
 	}
 	cfg, key, st, code := openCoreStore(ctx, env, "ingress set", true, errf)
@@ -125,12 +131,7 @@ func ingressSet(ctx context.Context, args []string, env recoverEnv, errf func(st
 	// The config check refuses IP addresses as well; the ingress does not
 	// rely on that: an IP address has no subdomains.
 	if ip, err := ingress.PublicIP(cfg.PublicURL); err != nil || ip {
-		errf("public_url %q needs a host name: module surfaces open under <id>.<host>, and an IP address has no subdomains.", cfg.PublicURL)
-		return exitConfig
-	}
-	moduleURL, err := ingress.ModuleURL(cfg.PublicURL, id)
-	if err != nil {
-		errf("%v", err)
+		errf("public_url %q needs a host name: module surfaces open under a subdomain of it, and an IP address has no subdomains.", cfg.PublicURL)
 		return exitConfig
 	}
 	log, err := audit.New(st, audit.Options{Key: key})
@@ -138,10 +139,11 @@ func ingressSet(ctx context.Context, args []string, env recoverEnv, errf func(st
 		errf("%v", err)
 		return exitRuntime
 	}
-	switch err := ingress.Set(ctx, st, log, cliActor, id, *upstream, env.now()); {
+	label, err := ingress.Set(ctx, st, log, cliActor, id, *upstream, env.now())
+	switch {
 	case errors.Is(err, ingress.ErrUnknownClient):
-		errf("module %q is not registered for sign-in. Run `vos-core oidc-client set --manifest modules/%s/module.json --redirect-uri %scallback` (or the callback path of the module) first.",
-			id, id, moduleURL)
+		errf("module %q is not registered for sign-in. Run `vos-core oidc-client set --manifest modules/%s/module.json --redirect-uri /callback` (or the callback path of the module) first.",
+			id, id)
 		return exitConfig
 	case errors.Is(err, ingress.ErrNoIngress):
 		errf("%v: module %q has no web surface (no \"ingress\" in module.json).", err, id)
@@ -153,8 +155,35 @@ func ingressSet(ctx context.Context, args []string, env recoverEnv, errf func(st
 		errf("%v", err)
 		return exitRuntime
 	}
+	moduleURL, err := ingress.ModuleURL(cfg.PublicURL, label)
+	if err != nil {
+		errf("%v", err)
+		return exitConfig
+	}
 	fmt.Fprintf(env.stderr, "Module %q is set. %s; then it opens under %s (the host name needs DNS, see docs/ingress.md).\n", id, restartHint, moduleURL)
+	switch ok, err := redirectOnHost(ctx, st, id, hostOf(moduleURL)); {
+	case err != nil:
+		errf("%v", err)
+		return exitRuntime
+	case !ok:
+		fmt.Fprintf(env.stderr, "No redirect URI of the module is on %s, so sign-in fails there. Run `vos-core oidc-client set --manifest modules/%s/module.json --redirect-uri /callback` (or the callback path of the module) and give the module the new client_secret.\n",
+			hostOf(moduleURL), id)
+	}
 	return 0
+}
+
+// redirectOnHost reports whether a redirect URI of client id is on host.
+func redirectOnHost(ctx context.Context, st *store.Store, id, host string) (bool, error) {
+	clients, err := oidc.ListClients(ctx, st)
+	if err != nil {
+		return false, err
+	}
+	for _, c := range clients {
+		if c.ID == id {
+			return slices.ContainsFunc(c.RedirectURIs, func(u string) bool { return hostOf(u) == host }), nil
+		}
+	}
+	return false, nil
 }
 
 func ingressList(ctx context.Context, env recoverEnv, errf func(string, ...any)) int {
@@ -176,9 +205,11 @@ func printRoutes(w io.Writer, publicURL string, routes []ingress.Route) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "ID\tURL\tUPSTREAM\tUPDATED")
 	for _, r := range routes {
-		u, err := ingress.ModuleURL(publicURL, r.ModuleID)
-		if err != nil {
-			u = "-"
+		u := "- (run vos-core ingress set again)"
+		if r.Label != "" {
+			if mu, err := ingress.ModuleURL(publicURL, r.Label); err == nil {
+				u = mu
+			}
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", r.ModuleID, u, r.Upstream, r.UpdatedAt.UTC().Format(time.RFC3339))
 	}

@@ -1,11 +1,12 @@
 # Modul-Oberflächen unter eigener Subdomain (Ingress)
 
-Module haben eine eigene Oberfläche, laufen aber nur im internen Netz. Der Kern reicht sie unter einer Subdomain seiner eigenen Adresse weiter: Ist `public_url` `https://verein.example`, öffnet sich die Imkerei unter `https://imkerei.verein.example`, lokal unter `http://imkerei.localhost:8300`. Vorbild ist der Ingress von Home Assistant (Issue #15), die Trennung je App übernehmen wir von Sandstorm.
+Module haben eine eigene Oberfläche, laufen aber nur im internen Netz. Der Kern reicht sie unter einer Subdomain seiner eigenen Adresse weiter: Ist `public_url` `https://verein.example`, öffnet sich die Imkerei etwa unter `https://imkerei-k7m2qx9a.verein.example`, lokal unter `http://imkerei-k7m2qx9a.localhost:8300`. Vorbild ist der Ingress von Home Assistant (Issue #15), die Trennung je App und den Zufallsteil im Hostnamen übernehmen wir von Sandstorm. Anders als bei Sandstorm bleibt der Zufallsteil gleich, solange das Modul installiert ist.
 
 Begriffe in dieser Seite:
 
 - **Kern-Host:** der Hostname aus `public_url`, etwa `verein.example`.
-- **Modul-Host:** `<modul-id>.<kern-host>`, etwa `imkerei.verein.example`. Die Modul-ID ist die `id` aus `module.json`.
+- **Modul-Host:** `<modul-id>-<zufall>.<kern-host>`, etwa `imkerei-k7m2qx9a.verein.example`. Die Modul-ID ist die `id` aus `module.json`. Der Zufallsteil hat 8 Zeichen aus `a–z` und `2–9` ohne die leicht verwechselbaren `0 o 1 l i`.
+- **Adresse eines Moduls:** der linke Teil des Modul-Hosts, `<modul-id>-<zufall>`. Jede Installation bekommt eine neue (siehe [Warum ein Zufallsteil](#warum-ein-zufallsteil)). Installation heißt hier: die Registrierung als OIDC-Client. `vos-core oidc-client set` legt die Adresse an, `vos-core oidc-client remove` löscht sie. Ein erneutes `oidc-client set`, `ingress set` oder `ingress remove` behält sie.
 - **Upstream:** die interne Adresse, unter der der Kern das Modul erreicht, etwa `http://imkerei:3000`. Der Browser sieht sie nie.
 - **Vorgelagerter Proxy:** der Webserver vor dem Kern (Caddy, nginx), der HTTPS annimmt und an `vos-core` weiterreicht.
 - Die CLI ist englisch und nennt die Oberfläche eines Moduls *web surface*.
@@ -14,12 +15,14 @@ Begriffe in dieser Seite:
 
 Die Befehle laufen auf dem Server als Eigentümer der Datenbank (`sudo -u vereinos`), wie `vos-core oidc-client`. Das Beispiel nutzt `public_url = https://verein.example` und das Modul `imkerei`.
 
-1. **Modul für die Anmeldung registrieren.** Nur Module, die als OIDC-Client registriert sind und in `module.json` einen Eintrag `ingress` haben, bekommen eine Oberfläche. Die Redirect-URI liegt auf dem Modul-Host:
+1. **Modul für die Anmeldung registrieren.** Nur Module, die als OIDC-Client registriert sind und in `module.json` einen Eintrag `ingress` haben, bekommen eine Oberfläche. Dabei entsteht die Adresse des Moduls. Die Redirect-URI liegt auf dem Modul-Host, du gibst nur den Callback-Pfad an:
 
    ```sh
    sudo -u vereinos vos-core oidc-client set --manifest modules/imkerei/module.json \
-     --redirect-uri https://imkerei.verein.example/callback
+     --redirect-uri /callback
    ```
+
+   Der Kern speichert `https://imkerei-k7m2qx9a.verein.example/callback` und nennt den Modul-Host als `module_url`. Diesen Wert und `client_secret` bekommt das Modul.
 
 2. **Upstream eintragen.** `--upstream` ist `http://<host>:<port>` (ohne Pfad, Query und Zugangsdaten) oder `unix:<absoluter Pfad>` zu einem Unix-Socket (höchstens 103 Byte):
 
@@ -27,9 +30,9 @@ Die Befehle laufen auf dem Server als Eigentümer der Datenbank (`sudo -u verein
    sudo -u vereinos vos-core ingress set imkerei --upstream http://imkerei:3000
    ```
 
-   Der Befehl nennt die Adresse im Browser und erinnert an den Neustart.
+   Der Befehl nennt die Adresse im Browser und erinnert an den Neustart. Liegt keine Redirect-URI des Moduls auf seinem Modul-Host, nennt er den passenden `oidc-client set`-Befehl.
 
-3. **DNS einrichten.** Jeder Modul-Host muss auf den Server zeigen. Am einfachsten ist ein Wildcard-Eintrag `*.verein.example` (A bzw. AAAA, dieselbe Adresse wie `verein.example`). Sonst braucht jedes Modul einen eigenen Eintrag. Lokal ist nichts zu tun: Browser lösen `*.localhost` von selbst auf.
+3. **DNS einrichten.** Jeder Modul-Host muss auf den Server zeigen. Nötig ist ein Wildcard-Eintrag `*.verein.example` (A bzw. AAAA, dieselbe Adresse wie `verein.example`), denn der Zufallsteil ändert sich bei jeder Neuinstallation. Einzelne Einträge gehen auch, dann muss nach jeder Neuinstallation ein neuer her. Lokal ist nichts zu tun: Browser lösen `*.localhost` von selbst auf.
 
 4. **Vorgelagerten Proxy einrichten.** Er muss auch die Modul-Hosts an den Kern weiterreichen und dabei den `Host`-Header **unverändert** lassen. Der Kern erkennt das Modul nur am `Host`, `X-Forwarded-Host` wertet er nicht aus.
    - Caddy (lässt `Host` von selbst unverändert):
@@ -47,10 +50,10 @@ Die Befehle laufen auf dem Server als Eigentümer der Datenbank (`sudo -u verein
 
 6. **Testen.**
    - `sudo -u vereinos vos-core ingress list` zeigt je Modul die Adresse im Browser (Spalte `URL`).
-   - `https://imkerei.verein.example` im Browser öffnen: Die Oberfläche des Moduls erscheint.
-   - Prüfen, ob der Proxy den Host richtig weitergibt: `curl -s -o /dev/null -w '%{http_code}\n' https://imkerei.verein.example/vos/health` muss `404` ergeben (der Kern sperrt diesen Pfad am Modul-Host). `200` heißt: Die Anfrage kam beim Kern selbst an, der Proxy hat den `Host` umgeschrieben.
+   - Die Adresse aus der Spalte `URL` (etwa `https://imkerei-k7m2qx9a.verein.example`) im Browser öffnen: Die Oberfläche des Moduls erscheint.
+   - Prüfen, ob der Proxy den Host richtig weitergibt: `curl -s -o /dev/null -w '%{http_code}\n' https://imkerei-k7m2qx9a.verein.example/vos/health` muss `404` ergeben (der Kern sperrt diesen Pfad am Modul-Host). `200` heißt: Die Anfrage kam beim Kern selbst an, der Proxy hat den `Host` umgeschrieben.
 
-Nach `vos-core ingress remove imkerei` und einem Neustart antwortet der Modul-Host mit `404`. `vos-core oidc-client remove` löscht den Eintrag mit.
+Nach `vos-core ingress remove imkerei` und einem Neustart antwortet der Modul-Host mit `404`, die Adresse bleibt aber reserviert: Ein späteres `ingress set` öffnet das Modul wieder unter demselben Modul-Host. `vos-core oidc-client remove` löscht Eintrag und Adresse. Wird das Modul danach wieder registriert, bekommt es eine neue Adresse.
 
 ## Fehlersuche
 
@@ -58,13 +61,17 @@ Nach `vos-core ingress remove imkerei` und einem Neustart antwortet der Modul-Ho
 | --- | --- | --- |
 | Unter der Modul-Adresse erscheint die Startseite oder Anmeldung des Kerns | Der vorgelagerte Proxy schreibt `Host` um (etwa auf `127.0.0.1:8300`), der Kern hält die Anfrage für seine eigene | Proxy so einstellen, dass er `Host` unverändert lässt (nginx: `proxy_set_header Host $host;`), siehe Schritt 4 und den `curl`-Test in Schritt 6 |
 | Wie oben, obwohl der Proxy `Host` durchreicht | Der Port im Browser passt nicht zu `public_url` (etwa `public_url` mit `:8300`, der Browser nutzt `443`) | `public_url` muss die Adresse sein, die Mitglieder im Browser sehen, siehe [Konfiguration](konfiguration.md#öffentliche-adresse) |
-| „Seite nicht gefunden – Diese Adresse gehört zu keinem Modul“ | Kein Eintrag für diese ID, Tippfehler in der Adresse, oder `vos-core` wurde nach `ingress set` nicht neu gestartet | `vos-core ingress list` prüfen, dann den Kern neu starten (Schritt 5) |
-| Der Browser findet den Server nicht | DNS-Eintrag für den Modul-Host fehlt | Wildcard-Eintrag anlegen (Schritt 3), mit `dig imkerei.verein.example` prüfen |
+| „Seite nicht gefunden – Diese Adresse gehört zu keinem Modul“ | Kein Eintrag für dieses Modul, Tippfehler in der Adresse, oder `vos-core` wurde nach `ingress set` nicht neu gestartet | `vos-core ingress list` prüfen, dann den Kern neu starten (Schritt 5) |
+| „Seite nicht gefunden“ unter `imkerei.verein.example` (ohne Zufallsteil) | Das ist die Adresse früherer Versionen. Sie führt zu keinem Modul, eine Weiterleitung gibt es nicht | Die Adresse aus `vos-core ingress list` (Spalte `URL`) verwenden und Lesezeichen anpassen |
+| „Seite nicht gefunden“ nach Entfernen und Neuinstallation | Die neue Installation hat eine neue Adresse | Neue Adresse aus `vos-core ingress list` verwenden |
+| Modul fehlt nach dem Update, im Log steht „has no address yet … Run `vos-core ingress set` again“ | Der Eintrag stammt aus der Zeit vor den Adressen mit Zufallsteil | `vos-core ingress set <id> --upstream …` wiederholen, danach `oidc-client set … --redirect-uri /callback` (der Befehl weist darauf hin) und den Kern neu starten |
+| Der Browser findet den Server nicht | DNS-Eintrag für den Modul-Host fehlt | Wildcard-Eintrag anlegen (Schritt 3), mit `dig imkerei-k7m2qx9a.verein.example` prüfen |
 | Zertifikatsfehler im Browser | Der vorgelagerte Proxy hat kein Zertifikat für den Modul-Host | Siehe [Zertifikate](#zertifikate) |
 | `502` „Modul nicht erreichbar“ | Das Modul läuft nicht, oder der Upstream ist falsch | `vos-supervisor list` zeigt, ob das Modul läuft; Upstream mit `vos-core ingress list` prüfen und bei Bedarf neu setzen |
 | `504` „Modul antwortet nicht“ | Das Modul braucht länger als 15 Sekunden für die Antwort | Logs des Moduls prüfen |
 | `503` „Modul gestört“ | Nach 5 Fehlern in Folge fragt der Kern das Modul 30 Sekunden lang nicht (siehe [Störungen](#zeitlimits-und-störungen)) | Ursache wie bei `502`/`504` beheben; im Log des Kerns stehen `ingress: request to a module failed` und der Zustand `open` |
-| Anmeldung am Modul scheitert mit „redirect_uri“ | Die Redirect-URI aus Schritt 1 liegt nicht auf dem Modul-Host | `oidc-client set` mit der Adresse aus `ingress list` plus Callback-Pfad wiederholen |
+| Anmeldung am Modul scheitert mit „redirect_uri“ | Die Redirect-URI aus Schritt 1 liegt nicht auf dem Modul-Host | `oidc-client set … --redirect-uri /callback` wiederholen und dem Modul das neue `client_secret` geben |
+| `oidc-client set` endet mit Exit-Code 2 und „the module opens under …“ | Die Redirect-URI liegt auf einer anderen Subdomain des Kern-Hosts, etwa der alten Adresse `imkerei.verein.example` | Nur den Pfad angeben: `--redirect-uri /callback` |
 | `ingress set` endet mit Exit-Code 2 und „not registered for sign-in“ | Schritt 1 fehlt | Erst `vos-core oidc-client set`, die Meldung nennt den Befehl |
 
 ## Zertifikate
@@ -94,24 +101,34 @@ sudo -u vereinos vos-core ingress remove imkerei
 - Alle drei Befehle laufen als Eigentümer der Datenbank (`vereinos`), sonst Exit-Code 2 mit dem passenden `sudo -u`-Befehl.
 - **Modul-ID:** 2–32 Zeichen, Kleinbuchstaben, Ziffern und `-`, beginnt mit einem Buchstaben, endet nicht auf `-` (sonst ist sie kein gültiger Teil eines Hostnamens). `core` ist reserviert.
 - `set` legt den Eintrag an oder ersetzt ihn. Ohne Argumente oder mit `--help` zeigt der Befehl Aufruf und Beispiel.
-- `set` und `remove` schreiben ins Prüfprotokoll: `ingress.set` bzw. `ingress.remove`, Akteur `system/cli`, Ziel `module/<id>`, ohne den Upstream. Sie brauchen dafür die vorhandene `core.key`, `list` nicht.
+- `set` legt die Adresse an, falls das Modul noch keine hat (Einträge aus der Zeit vor den Adressen mit Zufallsteil).
+- `set` und `remove` schreiben ins Prüfprotokoll: `ingress.set` (Detail `host`: die Adresse, etwa `imkerei-k7m2qx9a`) bzw. `ingress.remove`, Akteur `system/cli`, Ziel `module/<id>`, ohne den Upstream. Sie brauchen dafür die vorhandene `core.key`, `list` nicht.
 - Wie der Upstream im Betrieb entsteht, regelt ein späterer Ausbau des Supervisors.
 - Exit-Codes: `0` Erfolg, `1` Datenbankfehler, `2` falscher Aufruf, Modul nicht als OIDC-Client registriert, Manifest ohne `ingress`, ungültiger Upstream, ungültige Modul-ID, `public_url` mit IP-Adresse, kein Eintrag bei `remove`, fehlende `core.key` oder falscher Benutzer.
 
 ## Hintergrund: Warum eine Subdomain
 
-- **Gleiche Site:** `verein.example` und `imkerei.verein.example` gehören zur selben registrierbaren Domain („Site“). Beim Sprung vom Modul zu `/oidc/authorize` schickt der Browser das Sitzungs-Cookie des Kerns (`SameSite=Strict`) mit. Die Anmeldung am Modul klappt ohne zweite Anmeldung, auch mit `prompt=none` (siehe [Anmeldung an Modulen](module-anmeldung.md)).
+- **Gleiche Site:** `verein.example` und `imkerei-k7m2qx9a.verein.example` gehören zur selben registrierbaren Domain („Site“). Beim Sprung vom Modul zu `/oidc/authorize` schickt der Browser das Sitzungs-Cookie des Kerns (`SameSite=Strict`) mit. Die Anmeldung am Modul klappt ohne zweite Anmeldung, auch mit `prompt=none` (siehe [Anmeldung an Modulen](module-anmeldung.md)).
 - **Andere Origin:** Eine Origin ist Schema, Host und Port. Weil der Modul-Host eine andere Origin ist, kommt JavaScript des Moduls nicht an Sitzung, Web Storage und Seiten des Kerns.
   - Das Sitzungs-Cookie ist host-only (`Path=/`, kein `Domain`, unter HTTPS `__Host-vos_session`). Eine Subdomain sieht es nicht und kann es nicht überschreiben.
   - Schreibende Anfragen an die Kern-API mit fremdem `Origin` lehnt der Kern ab (CSRF-Prüfung), lesende verhindert der Browser (kein CORS).
 - **Module untereinander:** Jedes Modul hat seine eigene Origin, Seiten und Web Storage eines anderen Moduls erreicht es nicht. Bei Cookies sind Module aber nicht vollständig getrennt, siehe [Restrisiko](#restrisiko).
 
+## Warum ein Zufallsteil
+
+Browser speichern Cookies, Web Storage, IndexedDB und Service Worker je Origin. Hieße der Modul-Host nur `<id>.<kern-host>`, erbte ein Modul, das nach dem Entfernen eines anderen mit derselben ID installiert wird, dessen Browserdaten: alte Sitzungs-Cookies, zwischengespeicherte Daten, einen Service Worker, der Anfragen abfängt. Mit dem Zufallsteil hat jede Installation eine eigene Origin. Die alte Origin bleibt im Browser liegen, wird aber nie wieder aufgerufen.
+
+- **Kein Geheimnis:** Die Adresse steht im DNS, in den öffentlichen Logs der Zertifikate (Certificate Transparency) und in Lesezeichen. Sie trennt Browserdaten zwischen Installationen, sie schützt nicht den Zugang. Wer die Oberfläche nutzen darf, prüft das Modul über OIDC.
+- **Nicht vorhersagbar:** Der Zufallsteil kommt aus dem Kryptozufall des Betriebssystems, etwa 39 Bit. So kann niemand eine künftige Adresse im Voraus erraten und etwa ein Zertifikat oder einen DNS-Eintrag dafür vorbereiten.
+- **Stabil je Installation:** Die Adresse bleibt, solange das Modul registriert ist, auch über Updates, Neustarts und `ingress remove` hinweg. Lesezeichen und Redirect-URIs bleiben gültig.
+
 ## Für Entwickler: Was der Proxy tut
 
 ### Zuordnung
 
-- `<id>.<kern-host>` mit Eintrag geht an das Modul. Groß- und Kleinschreibung zählen nicht, ein Punkt am Ende auch nicht. Der Port muss der von `public_url` sein (fehlt er im `Host`, gilt der Standard-Port des Schemas).
-- Jede andere Subdomain des Kern-Hosts (unbekanntes Modul, `a.imkerei.verein.example`) bekommt `404` mit einer schlichten Seite, nie die Oberfläche des Kerns.
+- `<adresse>.<kern-host>` mit Eintrag geht an das Modul. Groß- und Kleinschreibung zählen nicht, ein Punkt am Ende auch nicht. Der Port muss der von `public_url` sein (fehlt er im `Host`, gilt der Standard-Port des Schemas).
+- Jede andere Subdomain des Kern-Hosts (unbekanntes Modul, `<id>.<kern-host>` ohne Zufallsteil, falscher Zufallsteil, `a.imkerei-k7m2qx9a.verein.example`) bekommt `404` mit einer schlichten Seite, nie die Oberfläche des Kerns.
+- Ein Eintrag ohne Adresse (aus der Zeit vor Migration `0016`) wird nicht ausgeliefert. Der Kern warnt beim Start mit der Modul-ID und „Run `vos-core ingress set` again“.
 - Alle anderen Hosts, auch der Kern-Host selbst, gehen unverändert an den Kern.
 - `GET /` am Modul-Host leitet mit `302` auf `ingress.path` aus dem Manifest weiter, wenn dieser nicht `/` ist. `ingress.path` muss mit genau einem `/` beginnen (nicht `//` oder `/\`, das wäre eine Weiterleitung auf einen fremden Host) und darf keine Steuerzeichen enthalten.
 - Pfade gehen ohne Präfix weiter. Vorher bereinigt der Proxy sie (`.`, `..`, doppelte `/`, `\` als `/`). Das Modul bekommt genau den Pfad, den der Proxy geprüft hat.
@@ -120,7 +137,7 @@ sudo -u vereinos vos-core ingress remove imkerei
 
 - **Pflicht-Endpunkte gesperrt:** `/vos` und `/vos/*` jedes Moduls sind nur für den Kern da. Von außen antwortet der Proxy darauf mit `404` und fragt das Modul nicht. Er prüft dabei so, wie ein großzügiger Server den Pfad lesen könnte: nochmals bis zu dreimal dekodiert (gegen doppelte Kodierung wie `%252e`), `\` als `/`, Pfad-Parameter (`;…`) je Segment abgeschnitten (wie bei Servlet-Servern, `/vos;x/export`), Punkte und Leerraum am Ende eines Segments entfernt (`/vos./export`, `/vos%20/export`), Groß- und Kleinschreibung egal.
 - **Steuerzeichen:** Pfade mit Steuerzeichen (`%00`–`%1F`, `%7F`), auch mehrfach kodiert (`%2500`), weist der Proxy mit `400` ab.
-- `Host` bleibt der Modul-Host, etwa `imkerei.verein.example`.
+- `Host` bleibt der Modul-Host, etwa `imkerei-k7m2qx9a.verein.example`.
 - `X-Forwarded-For` mit der Adresse des Browsers (so wie der Kern sie bestimmt, siehe [Reverse-Proxy](konfiguration.md#reverse-proxy)), `X-Forwarded-Proto` aus `public_url` und `X-Forwarded-Host` (der Modul-Host). Mitgeschickte `Forwarded`, `X-Forwarded-*` und `X-Real-IP` verwirft der Proxy vorher.
 - Keine Angaben zur Person: Wer angemeldet ist, erfährt das Modul nur über OIDC.
 - **Cookies:** Der Proxy entfernt nur Cookies im Namensraum des Kerns, also Namen, die ohne Rücksicht auf Groß- und Kleinschreibung mit `vos_`, `__Host-vos_` oder `__Secure-vos_` beginnen, falls ein Browser sie doch mitschickt. Alle anderen Cookies, auch `__Host-` und `__Secure-`, bekommt das Modul. Bleibt nichts übrig, fehlt der `Cookie`-Header ganz.
@@ -165,4 +182,7 @@ Module sollten ihre Cookies, vor allem das Sitzungs-Cookie, mit dem Präfix `__H
 
 ## Daten
 
-Tabelle `module_ingress` (Migration `0015_module_ingress.sql`): Modul-ID, Upstream, Zeitpunkte von Anlage und letzter Änderung. Sie enthält keine personenbezogenen Daten und braucht keine Löschfrist. Einen HTTP-Endpunkt zum Ändern gibt es nicht.
+- Tabelle `module_ingress` (Migration `0015_module_ingress.sql`): Modul-ID, Upstream, Zeitpunkte von Anlage und letzter Änderung.
+- Tabelle `module_addresses` (Migration `0016_module_address.sql`): Modul-ID, Adresse (`<id>-<zufall>`), Zeitpunkt der Anlage. Die Adresse lebt so lange wie die Registrierung als OIDC-Client: Ein Trigger löscht sie mit dem Client. Bestehende Einträge bekommen ihre Adresse erst beim nächsten `vos-core ingress set`, weil SQL keinen Kryptozufall hat.
+
+Beide enthalten keine personenbezogenen Daten und brauchen keine eigene Löschfrist. Einen HTTP-Endpunkt zum Ändern gibt es nicht.

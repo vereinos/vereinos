@@ -237,7 +237,7 @@ func TestOIDCClientSetBesideBadStoredClient(t *testing.T) {
 // list marks a client whose stored manifest no longer validates.
 func TestPrintClientsMarksInvalidManifest(t *testing.T) {
 	var out bytes.Buffer
-	printClients(&out, []oidc.Client{{ID: "core", RedirectURIs: []string{wiredRedirect}}, {ID: "imkerei", Manifest: imkereiManifest()}})
+	printClients(&out, "http://localhost:8300", []oidc.Client{{ID: "core", RedirectURIs: []string{wiredRedirect}}, {ID: "imkerei", Manifest: imkereiManifest()}}, nil)
 	lines := strings.Split(out.String(), "\n")
 	if !strings.Contains(lines[1], "core (invalid manifest") || strings.Contains(lines[2], "invalid") {
 		t.Fatalf("list:\n%s", out.String())

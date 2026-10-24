@@ -57,7 +57,8 @@ type Client struct {
 }
 
 // CheckRedirectURI accepts an absolute https URI without fragment or user
-// info; plain http only for localhost, 127.0.0.1 and ::1 (RFC 8252 §7.3).
+// info; plain http only for localhost and its subdomains (module hosts of
+// a local core, RFC 6761 §6.3), 127.0.0.1 and ::1 (RFC 8252 §7.3).
 func CheckRedirectURI(raw string) error {
 	fail := func(problem string) error { return fmt.Errorf("%w %q: %s", ErrInvalidRedirectURI, raw, problem) }
 	if raw == "" || len(raw) > maxRedirectURILen {
@@ -77,7 +78,7 @@ func CheckRedirectURI(raw string) error {
 	case "https":
 	case "http":
 		if !loopback(u.Hostname()) {
-			return fail("must use https:// (plain http only for localhost, 127.0.0.1 and ::1)")
+			return fail("must use https:// (plain http only for localhost, *.localhost, 127.0.0.1 and ::1)")
 		}
 	default:
 		return fail("must use https://")
@@ -86,11 +87,34 @@ func CheckRedirectURI(raw string) error {
 }
 
 func loopback(host string) bool {
-	if strings.EqualFold(host, "localhost") {
+	host = strings.ToLower(host)
+	if host == "localhost" {
 		return true
+	}
+	if sub, ok := strings.CutSuffix(host, ".localhost"); ok {
+		return dnsLabels(sub)
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && (ip.Equal(net.IPv4(127, 0, 0, 1)) || ip.Equal(net.IPv6loopback))
+}
+
+// dnsLabels reports whether name is one or more dot-separated DNS labels:
+// 1–63 characters a–z, 0–9 and '-', not starting or ending with '-'.
+func dnsLabels(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, l := range strings.Split(name, ".") {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+			return false
+		}
+		for _, c := range l {
+			if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // SetClient registers the module of m as client with the given redirect

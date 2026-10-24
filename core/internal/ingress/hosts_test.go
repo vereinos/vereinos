@@ -26,17 +26,19 @@ func TestValidLabel(t *testing.T) {
 
 func TestModuleURL(t *testing.T) {
 	for pub, want := range map[string]string{
-		"http://localhost:8300":       "http://imkerei.localhost:8300/",
-		"https://verein.example":      "https://imkerei.verein.example/",
-		"https://Verein.Example:8443": "https://imkerei.verein.example:8443/",
+		"http://localhost:8300":       "http://imkerei-k7m2qx9a.localhost:8300/",
+		"https://verein.example":      "https://imkerei-k7m2qx9a.verein.example/",
+		"https://Verein.Example:8443": "https://imkerei-k7m2qx9a.verein.example:8443/",
+		"https://verein.example./":    "https://imkerei-k7m2qx9a.verein.example/",
 	} {
-		if got, err := ModuleURL(pub, "imkerei"); err != nil || got != want {
+		if got, err := ModuleURL(pub, "imkerei-k7m2qx9a"); err != nil || got != want {
 			t.Errorf("ModuleURL(%q) = %q, %v; want %q", pub, got, err, want)
 		}
 	}
 }
 
-// Hosts reads the current entries, without a restart.
+// Hosts reads the current entries, without a restart, and lists only
+// addresses with their random part.
 func TestHosts(t *testing.T) {
 	ctx := context.Background()
 	st := storetest.New(t)
@@ -45,13 +47,17 @@ func TestHosts(t *testing.T) {
 		t.Fatal(err)
 	}
 	const pub = "https://Verein.Example:8443"
-	check := func(want ...string) {
+	check := func(label string, want ...string) {
 		t.Helper()
 		got, err := Hosts(ctx, st, pub)
 		if err != nil || !slices.Equal(got, want) {
 			t.Fatalf("Hosts = %q, %v; want %q", got, err, want)
 		}
-		for _, h := range []string{"imkerei.verein.example", "IMKEREI.verein.example.", "kasse.verein.example", "verein.example", "evil.example", "x.imkerei.verein.example"} {
+		probes := []string{"imkerei.verein.example", "IMKEREI.verein.example.", "kasse.verein.example", "verein.example", "evil.example"}
+		if label != "" {
+			probes = append(probes, label+".verein.example", strings.ToUpper(label)+".verein.example.", "x."+label+".verein.example")
+		}
+		for _, h := range probes {
 			ok, err := HostAllowed(ctx, st, pub, h)
 			// Case and a trailing dot do not matter.
 			wantOK := slices.Contains(want, strings.TrimSuffix(strings.ToLower(h), "."))
@@ -60,25 +66,42 @@ func TestHosts(t *testing.T) {
 			}
 		}
 	}
-	check("verein.example")
+	check("", "verein.example")
 	addClient(t, st, testManifest("imkerei", &manifest.Ingress{Port: 3000, Path: "/"}))
-	if err := Set(ctx, st, log, cli, "imkerei", "http://imkerei:3000", time.Now()); err != nil {
+	label, err := Set(ctx, st, log, cli, "imkerei", "http://imkerei:3000", time.Now())
+	if err != nil {
 		t.Fatal(err)
 	}
-	check("imkerei.verein.example", "verein.example")
+	check(label, label+".verein.example", "verein.example")
+	if ok, _ := HostAllowed(ctx, st, pub, "IMKEREI.verein.example"); ok {
+		t.Fatal("the module ID alone is allowed")
+	}
+	if ok, _ := HostAllowed(ctx, st, pub, strings.ToUpper(label)+".verein.example."); !ok {
+		t.Fatal("the address in capitals with trailing dot is not allowed")
+	}
 	if err := Remove(ctx, st, log, cli, "imkerei"); err != nil {
 		t.Fatal(err)
 	}
-	check("verein.example")
+	check(label, "verein.example")
 
-	if err := Set(ctx, st, log, cli, "imkerei", "http://imkerei:3000", time.Now()); err != nil {
+	// An entry without address (from before 0016) has no host.
+	if _, err := Set(ctx, st, log, cli, "imkerei", "http://imkerei:3000", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	check("imkerei.verein.example", "verein.example")
+	if _, err := st.DB().Exec(`DELETE FROM module_addresses`); err != nil {
+		t.Fatal(err)
+	}
+	check(label, "verein.example")
+
+	label, err = Set(ctx, st, log, cli, "imkerei", "http://imkerei:3000", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(label, label+".verein.example", "verein.example")
 	if _, err := st.DB().Exec(`DELETE FROM oidc_clients WHERE id = 'imkerei'`); err != nil {
 		t.Fatal(err)
 	}
-	check("verein.example")
+	check(label, "verein.example")
 
 	// An IP address has no subdomains.
 	if got, err := Hosts(ctx, st, "https://10.0.0.2"); err != nil || !slices.Equal(got, []string{"10.0.0.2"}) {
@@ -86,6 +109,29 @@ func TestHosts(t *testing.T) {
 	}
 	if _, err := Hosts(ctx, st, "verein.example"); err == nil {
 		t.Fatal("accepted a public URL without scheme")
+	}
+}
+
+// Hosts are sorted across several modules.
+func TestHostsSorted(t *testing.T) {
+	ctx := context.Background()
+	st := storetest.New(t)
+	log, err := audit.New(st, audit.Options{Key: testKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"verein.example"}
+	for _, id := range []string{"zoo", "imkerei", "kasse"} {
+		addClient(t, st, testManifest(id, &manifest.Ingress{Port: 3000, Path: "/"}))
+		label, err := Set(ctx, st, log, cli, id, "http://"+id+":3000", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		want = append(want, label+".verein.example")
+	}
+	slices.Sort(want)
+	if got, err := Hosts(ctx, st, "https://verein.example"); err != nil || !slices.Equal(got, want) {
+		t.Fatalf("Hosts = %q, %v; want %q", got, err, want)
 	}
 }
 
@@ -97,7 +143,7 @@ func TestSetRefusesNonLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 	addClient(t, st, testManifest("ab-", &manifest.Ingress{Port: 3000, Path: "/"}))
-	if err := Set(ctx, st, log, cli, "ab-", "http://ab:3000", time.Now()); !errors.Is(err, ErrNotDNSLabel) {
+	if _, err := Set(ctx, st, log, cli, "ab-", "http://ab:3000", time.Now()); !errors.Is(err, ErrNotDNSLabel) {
 		t.Fatalf("Set: %v", err)
 	}
 }
