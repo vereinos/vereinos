@@ -188,7 +188,7 @@ func TestComposePostgres(t *testing.T) {
 		{"db memswap_limit", dbSvc["memswap_limit"], float64(256 << 20)},
 		{"db cpus", dbSvc["cpus"], 0.5},
 		{"db tmpfs", dbSvc["tmpfs"], []any{"/tmp:size=16m,noexec,nosuid,nodev", "/var/run/postgresql:size=1m,noexec,nosuid,nodev"}},
-		{"db networks", dbSvc["networks"], []any{"vos-mod-imkerei-db"}},
+		{"db networks", dbSvc["networks"], []any{"vos-db-imkerei"}},
 		{"db volumes", dbSvc["volumes"], []any{map[string]any{"type": "volume", "source": "pg", "target": "/var/lib/postgresql"}}},
 		{"db restart", dbSvc["restart"], "unless-stopped"},
 		{"db logging", dbSvc["logging"], logging},
@@ -207,7 +207,7 @@ func TestComposePostgres(t *testing.T) {
 		{"db ports", dbSvc["ports"], nil},
 		{"db depends_on", dbSvc["depends_on"], nil},
 		{"module user", mod["user"], "65532:65532"},
-		{"module networks", mod["networks"], []any{"vos-mod-imkerei", "vos-mod-imkerei-db"}},
+		{"module networks", mod["networks"], []any{"vos-mod-imkerei", "vos-db-imkerei"}},
 		{"module secrets", mod["secrets"], []any{"db_password"}},
 		{"module depends_on", mod["depends_on"], map[string]any{"db": map[string]any{"condition": "service_healthy"}}},
 		{"module volumes", mod["volumes"], nil},
@@ -222,10 +222,10 @@ func TestComposePostgres(t *testing.T) {
 			"VOS_DB_PASSWORD_FILE": "/run/secrets/db_password",
 		}},
 		{"networks", f["networks"], map[string]any{
-			"vos-mod-imkerei":    map[string]any{"name": "vos-mod-imkerei", "internal": true},
-			"vos-mod-imkerei-db": map[string]any{"name": "vos-mod-imkerei-db", "internal": true},
+			"vos-mod-imkerei": map[string]any{"name": "vos-mod-imkerei", "internal": true},
+			"vos-db-imkerei":  map[string]any{"name": "vos-db-imkerei", "internal": true},
 		}},
-		{"volumes", f["volumes"], map[string]any{"pg": map[string]any{"name": "vos-mod-imkerei-pg"}}},
+		{"volumes", f["volumes"], map[string]any{"pg": map[string]any{"name": "vos-db-imkerei"}}},
 		{"secrets", f["secrets"], map[string]any{
 			"db_admin_password": map[string]any{"file": db.AdminPassword},
 			"db_password":       map[string]any{"file": db.Password},
@@ -264,7 +264,7 @@ func TestComposePostgres(t *testing.T) {
 	if err := json.Unmarshal(out, &eg); err != nil {
 		t.Fatal(err)
 	}
-	if eg.Networks["vos-mod-imkerei"].Internal || !eg.Networks["vos-mod-imkerei-db"].Internal {
+	if eg.Networks["vos-mod-imkerei"].Internal || !eg.Networks["vos-db-imkerei"].Internal {
 		t.Fatalf("egress networks: %+v", eg.Networks)
 	}
 }
@@ -352,4 +352,15 @@ func TestDownStubNamesBothNetworks(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertDownStub(t, string(out))
+}
+
+// A failing CREATE ROLE must not log the statement with the password.
+func TestInitScriptHidesPassword(t *testing.T) {
+	set := strings.Index(initScript, "SET log_min_error_statement = panic;")
+	create := strings.Index(initScript, "CREATE ROLE")
+	reset := strings.Index(initScript, "RESET log_min_error_statement;")
+	unset := strings.Index(initScript, `\unset pw`)
+	if set < 0 || create < set || unset < create || reset < unset {
+		t.Fatalf("init script: SET %d, CREATE ROLE %d, unset %d, RESET %d", set, create, unset, reset)
+	}
 }

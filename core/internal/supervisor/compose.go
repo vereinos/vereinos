@@ -57,8 +57,10 @@ SELECT :'name' ~ '^[a-z][a-z0-9_]{1,31}$' AND :'name' !~ '^pg_'
 \else
 DO 'BEGIN RAISE EXCEPTION ''VOS_DB_NAME is not a valid database name''; END';
 \endif
+SET log_min_error_statement = panic;
 CREATE ROLE :"name" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'pw';
 \unset pw
+RESET log_min_error_statement;
 CREATE DATABASE :"name" OWNER :"name";
 REVOKE CONNECT ON DATABASE :"name" FROM PUBLIC;
 REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
@@ -69,6 +71,14 @@ var (
 	dbNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
 )
 
+// Docker names. Module IDs contain dashes, so no name of one module may
+// equal a name of another module with a longer ID (foo and foo-db): each
+// kind of object of the database has its own prefix ("vos-db-", modules
+// keep "vos-mod-"), and after the ID comes nothing or a fixed suffix that
+// no other name of the same kind ends with. Compose names containers
+// <project>-<service>-<n>; the db container gets a name of its own that
+// does not end in a number. docs/supervisor.md ("Namen") lists them all.
+
 // Project is the Compose project name of a module.
 func Project(id string) string { return "vos-" + id }
 
@@ -76,13 +86,16 @@ func Project(id string) string { return "vos-" + id }
 func Network(id string) string { return "vos-mod-" + id }
 
 // DBNetwork is the internal network between a module and its database.
-func DBNetwork(id string) string { return "vos-mod-" + id + "-db" }
+func DBNetwork(id string) string { return "vos-db-" + id }
 
 // Volume is the name of the module's data volume (database "sqlite").
 func Volume(id string) string { return "vos-mod-" + id + "-data" }
 
 // DBVolume is the name of the volume of the module's PostgreSQL instance.
-func DBVolume(id string) string { return "vos-mod-" + id + "-pg" }
+func DBVolume(id string) string { return "vos-db-" + id }
+
+// DBContainer is the container name of the module's db service.
+func DBContainer(id string) string { return "vos-db-" + id + "-postgres" }
 
 // dbName is the name of the module's PostgreSQL role and database. Module
 // IDs make safe identifiers; names PostgreSQL reserves or already uses
@@ -116,23 +129,25 @@ type composeFile struct {
 }
 
 type composeService struct {
-	Image        string            `json:"image"`
-	User         string            `json:"user"`
-	ReadOnly     bool              `json:"read_only"`
-	CapDrop      []string          `json:"cap_drop"`
-	SecurityOpt  []string          `json:"security_opt"`
-	PidsLimit    int               `json:"pids_limit"`
-	Init         bool              `json:"init"`
-	MemLimit     int64             `json:"mem_limit"`
-	MemswapLimit int64             `json:"memswap_limit"`
-	CPUs         float64           `json:"cpus"`
-	Tmpfs        []string          `json:"tmpfs"`
-	Networks     []string          `json:"networks"`
-	Volumes      []composeMount    `json:"volumes,omitempty"`
-	Restart      string            `json:"restart"`
-	Logging      composeLogging    `json:"logging"`
-	Labels       map[string]string `json:"labels"`
-	Environment  map[string]string `json:"environment"`
+	Image string `json:"image"`
+	// ContainerName is set only for the db service (DBContainer).
+	ContainerName string            `json:"container_name,omitempty"`
+	User          string            `json:"user"`
+	ReadOnly      bool              `json:"read_only"`
+	CapDrop       []string          `json:"cap_drop"`
+	SecurityOpt   []string          `json:"security_opt"`
+	PidsLimit     int               `json:"pids_limit"`
+	Init          bool              `json:"init"`
+	MemLimit      int64             `json:"mem_limit"`
+	MemswapLimit  int64             `json:"memswap_limit"`
+	CPUs          float64           `json:"cpus"`
+	Tmpfs         []string          `json:"tmpfs"`
+	Networks      []string          `json:"networks"`
+	Volumes       []composeMount    `json:"volumes,omitempty"`
+	Restart       string            `json:"restart"`
+	Logging       composeLogging    `json:"logging"`
+	Labels        map[string]string `json:"labels"`
+	Environment   map[string]string `json:"environment"`
 	// Only for "postgres" modules; empty fields are left out, so the
 	// Compose file of other modules stays as it was.
 	Command     []string                  `json:"command,omitempty"`
@@ -268,16 +283,17 @@ func addPostgres(f *composeFile, svc *composeService, m *manifest.Manifest, db D
 	}
 	net := DBNetwork(m.ID)
 	f.Services[dbService] = composeService{
-		Image:        PostgresImage,
-		User:         dbUser,
-		ReadOnly:     true,
-		CapDrop:      []string{"ALL"},
-		SecurityOpt:  []string{"no-new-privileges:true"},
-		PidsLimit:    128,
-		Init:         true,
-		MemLimit:     dbMemory,
-		MemswapLimit: dbMemory,
-		CPUs:         0.5,
+		Image:         PostgresImage,
+		ContainerName: DBContainer(m.ID),
+		User:          dbUser,
+		ReadOnly:      true,
+		CapDrop:       []string{"ALL"},
+		SecurityOpt:   []string{"no-new-privileges:true"},
+		PidsLimit:     128,
+		Init:          true,
+		MemLimit:      dbMemory,
+		MemswapLimit:  dbMemory,
+		CPUs:          0.5,
 		Tmpfs: []string{
 			"/tmp:size=16m,noexec,nosuid,nodev",
 			"/var/run/postgresql:size=1m,noexec,nosuid,nodev",
@@ -350,11 +366,16 @@ func pinned(ref string) bool {
 // checkDatabase refuses a database the supervisor cannot set up: for
 // "postgres" the module ID must give a usable role and database name.
 func checkDatabase(m *manifest.Manifest) error {
-	if m.Database == "postgres" {
-		_, err := dbName(m.ID)
-		return err
+	if m.Database != "postgres" {
+		return nil
 	}
-	return nil
+	// The module's service is named after its ID; "db" would replace the
+	// database service.
+	if m.ID == dbService {
+		return usagef("module %s: a module with database \"postgres\" cannot have the ID %q, its database service has that name; choose another module ID", m.ID, dbService)
+	}
+	_, err := dbName(m.ID)
+	return err
 }
 
 // downStub returns the Compose file (JSON) remove passes with -f when the

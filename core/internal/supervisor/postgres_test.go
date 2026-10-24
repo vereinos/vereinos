@@ -186,7 +186,8 @@ func TestInstallPostgresVolumeWithoutCredentials(t *testing.T) {
 		}
 		ups := d.ups
 		r := runMain(t, d, "install", "--manifest", writeManifest(t, imkereiPG(t)), "--dir", dir)
-		if r.code != 1 || !strings.Contains(r.stderr, "vos-supervisor remove imkerei --purge") || !strings.Contains(r.stderr, "vos-mod-imkerei-pg") || d.ups != ups {
+		if r.code != 1 || !strings.Contains(r.stderr, "vos-supervisor remove imkerei --purge") || !strings.Contains(r.stderr, "vos-db-imkerei") ||
+			!strings.Contains(r.stderr, "this deletes the module's database") || d.ups != ups {
 			t.Fatalf("%v: exit %d, ups %d, stderr %s", missing, r.code, d.ups, r.stderr)
 		}
 		for _, n := range missing {
@@ -273,6 +274,14 @@ func TestListPostgres(t *testing.T) {
 	if got := row(); !slices.Equal(got, []string{"running"}) {
 		t.Fatalf("state %v", got)
 	}
+	d.dbHealth = "starting"
+	if got := row(); !slices.Equal(got, []string{"running", "(db:", "running,", "starting)"}) {
+		t.Fatalf("state %v", got)
+	}
+	d.dbHealth = "unhealthy"
+	if got := row(); !slices.Equal(got, []string{"running", "(db:", "running,", "unhealthy)"}) {
+		t.Fatalf("state %v", got)
+	}
 	d.dbState = "exited"
 	if got := row(); !slices.Equal(got, []string{"running", "(db:", "exited)"}) {
 		t.Fatalf("state %v", got)
@@ -280,5 +289,95 @@ func TestListPostgres(t *testing.T) {
 	d.psState, d.dbState = "exited", "exited"
 	if got := row(); !slices.Equal(got, []string{"exited", "(db:", "exited)"}) {
 		t.Fatalf("state %v", got)
+	}
+}
+
+// TestInstallForeignObjects: a network or volume of the module that exists
+// but was not created by Compose for vos-<id> stops install (exit 2)
+// before anything is written or started.
+func TestInstallForeignObjects(t *testing.T) {
+	cases := []struct {
+		name     string
+		manifest func(*testing.T) []byte
+		object   string // "<kind> <name>"
+		project  string // its Compose project label
+	}{
+		{"db network of foo-db style neighbour", imkereiPG, "network vos-db-imkerei", "vos-imkerei-db"},
+		{"db network without label", imkereiPG, "network vos-db-imkerei", ""},
+		{"db volume of another project", imkereiPG, "volume vos-db-imkerei", "vos-other"},
+		{"module network", imkereiPG, "network vos-mod-imkerei", "vos-other"},
+		{"sqlite volume without label", imkerei, "volume vos-mod-imkerei-data", ""},
+		{"module network, no database", noDatabase, "network vos-mod-imkerei", "vos-x"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := privateDir(t)
+			d := newFake()
+			d.objects = map[string]string{tc.object: tc.project}
+			r := runMain(t, d, "install", "--manifest", writeManifest(t, tc.manifest(t)), "--dir", dir)
+			kind, name, _ := strings.Cut(tc.object, " ")
+			if r.code != 2 || !strings.Contains(r.stderr, "the "+kind+" "+name+" already exists") || !strings.Contains(r.stderr, "not to vos-imkerei") {
+				t.Fatalf("exit %d, stderr %s", r.code, r.stderr)
+			}
+			if tc.project == "" && !strings.Contains(r.stderr, "belongs to no Compose project") {
+				t.Errorf("stderr %s", r.stderr)
+			}
+			if d.ups != 0 || exists(filepath.Join(dir, "secrets", "imkerei", "db_password")) || exists(filepath.Join(dir, "modules", "imkerei", "compose.json")) {
+				t.Fatalf("ups %d; credentials or compose.json written", d.ups)
+			}
+			assertNoLock(t, dir)
+		})
+	}
+}
+
+// Objects of its own project are fine, and their existence counts: an
+// own database volume without credentials is the known exit 1.
+func TestInstallOwnObjects(t *testing.T) {
+	dir := privateDir(t)
+	d := newFake()
+	d.objects = map[string]string{
+		"network vos-mod-imkerei": "vos-imkerei",
+		"network vos-db-imkerei":  "vos-imkerei",
+	}
+	path := writeManifest(t, imkereiPG(t))
+	if r := runMain(t, d, "install", "--manifest", path, "--dir", dir); r.code != 0 {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+	want := []string{"network vos-mod-imkerei", "network vos-db-imkerei", "volume vos-db-imkerei"}
+	if !slices.Equal(d.objectCalls, want) {
+		t.Fatalf("checked %v, want %v", d.objectCalls, want)
+	}
+
+	dir = privateDir(t)
+	d = newFake()
+	d.objects = map[string]string{"volume vos-db-imkerei": "vos-imkerei"}
+	if r := runMain(t, d, "install", "--manifest", path, "--dir", dir); r.code != 1 || !strings.Contains(r.stderr, "credentials") {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+
+	d = newFake()
+	d.objectErr = errors.New("Cannot connect to the Docker daemon")
+	if r := runMain(t, d, "install", "--manifest", path, "--dir", privateDir(t)); r.code != 1 || !strings.Contains(r.stderr, "Cannot connect") || d.ups != 0 {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+}
+
+// A "postgres" module named db would replace its own database service.
+func TestInstallPostgresIDdb(t *testing.T) {
+	raw := strings.ReplaceAll(strings.Replace(string(imkereiPG(t)), `"id": "imkerei"`, `"id": "db"`, 1), `"imkerei.`, `"db.`)
+	if !strings.Contains(raw, `"id": "db"`) {
+		t.Fatal("id not replaced")
+	}
+	d := newFake()
+	r := runMain(t, d, "install", "--manifest", writeManifest(t, []byte(raw)), "--dir", privateDir(t))
+	if r.code != 2 || !strings.Contains(r.stderr, "database service") || len(d.pulls) != 0 {
+		t.Fatalf("exit %d, pulls %v: %s", r.code, d.pulls, r.stderr)
+	}
+	if _, err := Compose(parseManifest(t, []byte(raw)), testDigest, DBFiles{}); err == nil {
+		t.Fatal("Compose accepted a postgres module with ID db")
+	}
+	sqlite := strings.Replace(raw, `"database": "postgres"`, `"database": "sqlite"`, 1)
+	if _, err := Compose(parseManifest(t, []byte(sqlite)), testDigest, DBFiles{}); err != nil {
+		t.Fatalf("sqlite module db: %v", err)
 	}
 }

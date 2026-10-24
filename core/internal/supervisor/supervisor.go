@@ -277,9 +277,13 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) (err
 		return usagef("module %s %s is installed with image %s, but %s now has digest %s; a changed image is an update, and updating modules is not supported yet (planned in #20)", m.ID, m.Version, prev.Digest, ref, digest)
 	}
 
+	existing, err := checkOwnership(ctx, env.Docker, m)
+	if err != nil {
+		return err
+	}
 	var db DBFiles
 	if pg {
-		if db, err = preparePostgres(ctx, env, log, dir, m.ID, o.noPull); err != nil {
+		if db, err = preparePostgres(ctx, env, log, dir, m.ID, o.noPull, existing[dockerObject{kindVolume, DBVolume(m.ID)}]); err != nil {
 			return err
 		}
 	}
@@ -358,10 +362,52 @@ func normalizeRepo(name string) string {
 	return name
 }
 
+// dockerObject is a network or volume a module's Compose file names.
+type dockerObject struct{ kind, name string }
+
+// moduleObjects lists the networks and volumes of module m.
+func moduleObjects(m *manifest.Manifest) []dockerObject {
+	objs := []dockerObject{{kindNetwork, Network(m.ID)}}
+	switch m.Database {
+	case "sqlite":
+		objs = append(objs, dockerObject{kindVolume, Volume(m.ID)})
+	case "postgres":
+		objs = append(objs, dockerObject{kindNetwork, DBNetwork(m.ID)}, dockerObject{kindVolume, DBVolume(m.ID)})
+	}
+	return objs
+}
+
+// checkOwnership refuses (exit 2) a network or volume of module m that
+// already exists but does not belong to its Compose project: Compose would
+// only warn and use it, and the module would share it with whoever made
+// it. It returns the objects that exist.
+func checkOwnership(ctx context.Context, d Docker, m *manifest.Manifest) (map[dockerObject]bool, error) {
+	want := Project(m.ID)
+	existing := map[dockerObject]bool{}
+	for _, o := range moduleObjects(m) {
+		project, exists, err := d.ComposeProject(ctx, o.kind, o.name)
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
+			continue
+		}
+		if project != want {
+			owner := "no Compose project"
+			if project != "" {
+				owner = "Compose project " + project
+			}
+			return nil, usagef("module %s: the %s %s already exists, but belongs to %s, not to %s; nothing was changed. Remove or rename that %s, then install again", m.ID, o.kind, o.name, owner, want, o.kind)
+		}
+		existing[o] = true
+	}
+	return existing, nil
+}
+
 // preparePostgres gets everything the db service of module id needs before
 // Compose starts it: the pinned PostgreSQL image, the credentials and the
 // init script.
-func preparePostgres(ctx context.Context, env Env, log *slog.Logger, dir, id string, noPull bool) (DBFiles, error) {
+func preparePostgres(ctx context.Context, env Env, log *slog.Logger, dir, id string, noPull, volumeExists bool) (DBFiles, error) {
 	if noPull {
 		if _, err := env.Docker.ImageInspect(ctx, postgresPullRef); err != nil {
 			return DBFiles{}, fmt.Errorf("%w\nWith --no-pull the PostgreSQL image must be present: docker pull %s", err, postgresPullRef)
@@ -372,12 +418,8 @@ func preparePostgres(ctx context.Context, env Env, log *slog.Logger, dir, id str
 			return DBFiles{}, err
 		}
 	}
-	exists, err := env.Docker.VolumeExists(ctx, DBVolume(id))
-	if err != nil {
-		return DBFiles{}, err
-	}
 	sdir := moduleSecretsDir(dir, id)
-	if err := ensureCredentials(sdir, id, exists); err != nil {
+	if err := ensureCredentials(sdir, id, volumeExists); err != nil {
 		return DBFiles{}, err
 	}
 	script := initScriptPath(dir, id)
@@ -485,8 +527,14 @@ func list(ctx context.Context, args []string, env Env, log *slog.Logger) error {
 			failed = errors.New("could not read the state of every module")
 		default:
 			state = serviceState(cs, s.ID).State
-			if db := serviceState(cs, dbService); s.Database == "postgres" && db.State != "running" {
-				state += " (db: " + db.State + ")"
+			if s.Database == "postgres" {
+				// A running db is shown only while it is not healthy (yet).
+				switch db := serviceState(cs, dbService); {
+				case db.State != "running":
+					state += " (db: " + db.State + ")"
+				case db.Health != "" && db.Health != "healthy":
+					state += " (db: " + describe(db) + ")"
+				}
 			}
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", s.ID, s.Version, s.Digest, state)

@@ -184,7 +184,7 @@ func ensureCredentials(sdir, id string, volumeExists bool) error {
 		return nil
 	}
 	if volumeExists {
-		return fmt.Errorf("module %s: the database volume %s exists, but its credentials in %s are missing (%s), so the database cannot be used; to delete the database and start anew, run: vos-supervisor remove %s --purge",
+		return fmt.Errorf("module %s: the database volume %s exists, but its credentials in %s are missing (%s), so the database cannot be used. To start anew, run vos-supervisor remove %s --purge; this deletes the module's database and all data in it",
 			id, DBVolume(id), sdir, strings.Join(missing, ", "), id)
 	}
 	for _, name := range missing {

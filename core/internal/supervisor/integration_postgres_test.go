@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -173,6 +174,7 @@ func TestIntegrationPostgres(t *testing.T) {
 			nets = append(nets, n)
 		}
 		slices.Sort(nets)
+		slices.Sort(tc.networks)
 		if !slices.Equal(nets, tc.networks) {
 			t.Errorf("%s: networks %v, want %v", tc.user, nets, tc.networks)
 		}
@@ -221,6 +223,23 @@ func TestIntegrationPostgres(t *testing.T) {
 	}
 	if _, err := docker(ctx, "", "exec", dbCID, "sh", "-c", `PGPASSWORD=wrong psql -h 127.0.0.1 -U "$VOS_DB_NAME" -d "$VOS_DB_NAME" -tAc "SELECT 1"`); err == nil {
 		t.Error("log-in with a wrong password succeeded")
+	}
+	// The init script once more: CREATE ROLE fails (the role exists), and
+	// the server logs the error, but not the statement with the password.
+	if out, err := docker(ctx, "", "exec", dbCID, "psql", "-U", "postgres", "-d", "postgres", "-f", initScriptTarget); err == nil {
+		t.Errorf("init script ran twice without error: %s", out)
+	}
+	logs, err := exec.CommandContext(ctx, "docker", "logs", dbCID).CombinedOutput()
+	if err != nil {
+		t.Fatalf("docker logs: %v", err)
+	}
+	if !bytes.Contains(logs, []byte("already exists")) {
+		t.Errorf("db log lacks the failed CREATE ROLE:\n%s", logs)
+	}
+	for n, p := range passwords {
+		if bytes.Contains(logs, []byte(p)) {
+			t.Errorf("%s in the db log", n)
+		}
 	}
 	if _, err := psql(dbCID, name, "CREATE TABLE probe (v text); INSERT INTO probe VALUES ('kept')"); err != nil {
 		t.Fatal(err)

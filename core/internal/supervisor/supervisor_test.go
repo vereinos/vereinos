@@ -38,8 +38,15 @@ type fakeDocker struct {
 	volumeErr         error
 	// volumeErrs fails volume rm for single volumes.
 	volumeErrs map[string]error
-	// volumes are the volumes VolumeExists reports.
+	// volumes are volumes Compose created for their module's project.
 	volumes map[string]bool
+	// objects are other networks and volumes, as "<kind> <name>", with
+	// their Compose project label.
+	objects map[string]string
+	// objectErr fails ComposeProject.
+	objectErr error
+	// objectCalls records the ComposeProject calls as "<kind> <name>".
+	objectCalls []string
 
 	pulls, inspects []string
 	ups             int
@@ -149,10 +156,24 @@ func (f *fakeDocker) VolumeRemove(_ context.Context, name string) error {
 	return nil
 }
 
-func (f *fakeDocker) VolumeExists(_ context.Context, name string) (bool, error) {
+func (f *fakeDocker) ComposeProject(_ context.Context, kind, name string) (string, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.volumes[name], nil
+	f.objectCalls = append(f.objectCalls, kind+" "+name)
+	if f.objectErr != nil {
+		return "", false, f.objectErr
+	}
+	if p, ok := f.objects[kind+" "+name]; ok {
+		return p, true, nil
+	}
+	if kind == kindVolume && f.volumes[name] {
+		id, ok := strings.CutPrefix(name, "vos-db-")
+		if !ok {
+			id = strings.TrimSuffix(strings.TrimPrefix(name, "vos-mod-"), "-data")
+		}
+		return Project(id), true, nil
+	}
+	return "", false, nil
 }
 
 type result struct {

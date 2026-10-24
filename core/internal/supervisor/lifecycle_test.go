@@ -223,7 +223,7 @@ func TestRemove(t *testing.T) {
 }
 
 // purgeCalls are the Docker calls of remove --purge after compose down.
-var purgeCalls = []string{"volume rm vos-mod-imkerei-data", "volume rm vos-mod-imkerei-pg"}
+var purgeCalls = []string{"volume rm vos-mod-imkerei-data", "volume rm vos-db-imkerei"}
 
 // assertDownStub checks the Compose file remove passes when compose.json
 // is gone: no service that could start, both module networks to remove.
@@ -243,9 +243,9 @@ func assertDownStub(t *testing.T, content string) {
 	}
 	svc, ok := f.Services["down"]
 	if f.Name != "vos-imkerei" || len(f.Services) != 1 || !ok || svc.Scale == nil || *svc.Scale != 0 ||
-		!slices.Equal(svc.Networks, []string{"vos-mod-imkerei", "vos-mod-imkerei-db"}) ||
+		!slices.Equal(svc.Networks, []string{"vos-mod-imkerei", "vos-db-imkerei"}) ||
 		len(f.Networks) != 2 || f.Networks["vos-mod-imkerei"].Name != "vos-mod-imkerei" ||
-		f.Networks["vos-mod-imkerei-db"].Name != "vos-mod-imkerei-db" {
+		f.Networks["vos-db-imkerei"].Name != "vos-db-imkerei" {
 		t.Fatalf("stub:\n%s", content)
 	}
 }
@@ -284,7 +284,7 @@ func TestRemovePostgres(t *testing.T) {
 		dir, d := installedPG(t)
 		sdir := filepath.Join(dir, "secrets", "imkerei")
 		r := runMain(t, d, "remove", "imkerei", "--dir", dir)
-		want := "Module imkerei removed; its database was kept (volume vos-mod-imkerei-pg, credentials in " + sdir +
+		want := "Module imkerei removed; its database was kept (volume vos-db-imkerei, credentials in " + sdir +
 			"). Delete them with: vos-supervisor remove imkerei --purge\n"
 		if r.code != 0 || !strings.HasPrefix(r.stdout, want) {
 			t.Fatalf("exit %d, stdout %q, stderr %s", r.code, r.stdout, r.stderr)

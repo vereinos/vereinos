@@ -26,17 +26,18 @@ vos-supervisor remove <id> [--purge] [--yes] [--dir <ordner>]
 
 `install` geht so vor:
 
-1. Manifest prüfen. Bei `database: "postgres"` muss die Modul-ID einen brauchbaren Namen für Rolle und Datenbank ergeben (siehe unten), sonst Exit-Code 2. `image` muss ein Repository-Name nach der Docker-Grammatik sein (z. B. `codeberg.org/oerm/vereinos-imkerei`, klein geschrieben, ohne Tag und Digest; der Tag ist immer die `version`). Das prüft schon `vos module validate`. Der Supervisor übergibt den Namen außerdem hinter `--` an `docker pull` und `docker image inspect`.
+1. Manifest prüfen. Bei `database: "postgres"` muss die Modul-ID einen brauchbaren Namen für Rolle und Datenbank ergeben (siehe unten) und darf nicht `db` sein (so heißt schon der Datenbankdienst), sonst Exit-Code 2. `image` muss ein Repository-Name nach der Docker-Grammatik sein (z. B. `codeberg.org/oerm/vereinos-imkerei`, klein geschrieben, ohne Tag und Digest; der Tag ist immer die `version`). Das prüft schon `vos module validate`. Der Supervisor übergibt den Namen außerdem hinter `--` an `docker pull` und `docker image inspect`.
 2. Zustandsordner prüfen (siehe unten, bei `postgres` auch `secrets/` und `secrets/<id>`) und Sperrdatei `<dir>/lock` anlegen.
 3. Ist das Modul schon installiert, muss die Version gleich sein; dann wird es einfach erneut gestartet. Eine andere Version wäre ein Update; Updates kann der Supervisor noch nicht (geplant in #20), darum Abbruch mit Exit-Code 2.
 4. `docker info`: Der Daemon muss rootless laufen, sonst Abbruch (außer mit `--allow-rootful`). Fehlt `docker` oder antwortet der Daemon nicht, endet `install` mit Exit-Code 1 und dem Hinweis, Docker und `DOCKER_HOST` zu prüfen.
 5. `docker pull <image>:<version>` (außer mit `--no-pull`), dann `docker image inspect`: Der Repo-Digest legt das Image fest. Hat das Image keinen Repo-Digest (nur lokal gebaut), gilt die Image-ID. Mit `--digest` muss er übereinstimmen. Bei einer erneuten Installation muss er dem gespeicherten Digest entsprechen: Ein verschobener Tag gilt als Update und wird abgelehnt.
-6. Nur bei `postgres`: das gepinnte PostgreSQL-Image per Digest ziehen (mit `--no-pull` muss es lokal vorhanden sein), die Zugangsdaten beim ersten Mal erzeugen und das Init-Skript schreiben (siehe [PostgreSQL je Modul](#postgresql-je-modul)).
-7. `compose.json` schreiben und `docker compose -p vos-<id> -f <dir>/modules/<id>/compose.json up -d --no-build` ausführen.
-8. Höchstens 30 Sekunden warten, bis der Container läuft (bei `postgres` auch der Container `db`, und zwar `healthy`). Sonst endet `install` mit Exit-Code 1 und nennt den Befehl `docker compose … logs`. Die Logs des Moduls gibt der Supervisor selbst nicht aus.
-9. `state.json` schreiben und auf stdout `Module <id> <version> is running.` ausgeben. Hat das Modul eine Oberfläche (`ingress`), folgt der Hinweis auf `vos-core oidc-client set --manifest … --redirect-uri …` (siehe [Anmeldung für Module](module-anmeldung.md)); die Redirect-URI steht erst mit dem Ingress (#15) fest, darum legt der Supervisor den Client nicht selbst an.
+6. Netze und Volumes prüfen, die `compose.json` nennt (siehe [Namen](#namen)): Gibt es eines davon schon, muss es das Label `com.docker.compose.project=vos-<id>` tragen, also von Compose für genau dieses Modul angelegt sein. Sonst endet `install` mit Exit-Code 2, ohne etwas zu schreiben oder zu starten, und nennt das Objekt. Compose selbst würde ein fremdes Netz nur mit einer Warnung übernehmen.
+7. Nur bei `postgres`: das gepinnte PostgreSQL-Image per Digest ziehen (mit `--no-pull` muss es lokal vorhanden sein), die Zugangsdaten beim ersten Mal erzeugen und das Init-Skript schreiben (siehe [PostgreSQL je Modul](#postgresql-je-modul)).
+8. `compose.json` schreiben und `docker compose -p vos-<id> -f <dir>/modules/<id>/compose.json up -d --no-build` ausführen.
+9. Höchstens 30 Sekunden warten, bis der Container läuft (bei `postgres` auch der Container `db`, und zwar `healthy`). Sonst endet `install` mit Exit-Code 1 und nennt den Befehl `docker compose … logs`. Die Logs des Moduls gibt der Supervisor selbst nicht aus.
+10. `state.json` schreiben und auf stdout `Module <id> <version> is running.` ausgeben. Hat das Modul eine Oberfläche (`ingress`), folgt der Hinweis auf `vos-core oidc-client set --manifest … --redirect-uri …` (siehe [Anmeldung für Module](module-anmeldung.md)); die Redirect-URI steht erst mit dem Ingress (#15) fest, darum legt der Supervisor den Client nicht selbst an.
 
-`list` zeigt je installiertem Modul ID, Version, Image-Digest und den Containerzustand aus `docker compose ps` (`running`, `exited`, `restarting`, …; `not created`, wenn es keinen Container gibt; `unknown` mit Exit-Code 1, wenn Docker nicht antwortet). Bei einem Modul mit `postgres` steht dort der Zustand des Moduls; läuft `db` nicht, folgt `(db: <zustand>)`, etwa `running (db: exited)`.
+`list` zeigt je installiertem Modul ID, Version, Image-Digest und den Containerzustand aus `docker compose ps` (`running`, `exited`, `restarting`, …; `not created`, wenn es keinen Container gibt; `unknown` mit Exit-Code 1, wenn Docker nicht antwortet). Bei einem Modul mit `postgres` steht dort der Zustand des Moduls; läuft `db` nicht, folgt `(db: <zustand>)`, etwa `running (db: exited)`, läuft es, ist aber (noch) nicht `healthy`, auch das, etwa `running (db: running, starting)`.
 
 ### Anhalten und wieder starten
 
@@ -50,16 +51,16 @@ Beide brauchen ein installiertes Modul (`state.json`), sonst Exit-Code 2 „modu
 
 ### Entfernen
 
-`remove <id>` entfernt Container, Netze und Zustand eines Moduls. **Die Daten bleiben** im Volume `vos-mod-<id>-data` bzw. bei `postgres` im Volume `vos-mod-<id>-pg` samt den Zugangsdaten in `<dir>/secrets/<id>/`; eine spätere Installation desselben Moduls findet sie wieder. Erst `remove <id> --purge` löscht auch die Daten, unwiederbringlich. Ein Backup davor gibt es noch nicht.
+`remove <id>` entfernt Container, Netze und Zustand eines Moduls. **Die Daten bleiben** im Volume `vos-mod-<id>-data` bzw. bei `postgres` im Volume `vos-db-<id>` samt den Zugangsdaten in `<dir>/secrets/<id>/`; eine spätere Installation desselben Moduls findet sie wieder. Erst `remove <id> --purge` löscht auch die Daten, unwiederbringlich. Ein Backup davor gibt es noch nicht.
 
 1. Die ID muss eine gültige Modul-ID sein (wie im Manifest, nicht `core`), sonst Exit-Code 2. So gelangt kein `../` in einen Pfad.
 2. Nur mit `--purge` und ohne `--yes`: Sicherheitsabfrage auf stderr „This permanently deletes the data of module <id>. Type the module ID to confirm:“. Nur die genaue ID bestätigt; jede andere Eingabe endet mit Exit-Code 2, ohne dass etwas geändert wurde. Ist stdin kein Terminal (Skript, Pipe), gibt es keine Abfrage, sondern Exit-Code 2 mit dem Hinweis auf `--yes`. Die Abfrage kommt vor der Sperrdatei und vor jedem Docker-Aufruf.
 3. Zustandsordner und `modules/` prüfen wie bei `install`, Sperrdatei anlegen. `modules/<id>` wird nicht angelegt; gibt es den Ordner (oder `secrets/` und `secrets/<id>`), muss er dieselben Prüfungen bestehen (kein Symlink, `0700`, eigener Benutzer), sonst Exit-Code 2 und nichts wird gelöscht.
 4. Gibt es weder `modules/<id>` noch `--purge`, ist das Modul nicht installiert: Exit-Code 2.
-5. `docker compose -p vos-<id> -f <datei> down --remove-orphans` entfernt Container und Netz. `<datei>` ist `compose.json`, wenn es sie gibt. Sonst schreibt der Supervisor für diesen einen Aufruf eine Ersatzdatei `<dir>/.down-<id>.json` (`0600`, im geprüften privaten Zustandsordner): Sie nennt nur die Netze `vos-mod-<id>` und `vos-mod-<id>-db` und einen Dienst mit `scale: 0`, der nie angelegt wird (Compose entfernt nur Netze, die ein Dienst nutzt). `--remove-orphans` findet die Container über das Projekt-Label. Danach löscht er die Datei wieder. `down` läuft immer mit `-f`, im Ordner dieser Datei und ohne `COMPOSE_FILE`: Ohne `-f` sucht Compose eine `compose.yaml` auch im Arbeitsordner und dessen Elternordnern (etwa in `/tmp`, wo jeder Benutzer schreiben darf); so liest es weder eine fremde Compose-Datei noch eine fremde `.env`. Gibt es keinen Container und kein Netz mehr, gilt das als Erfolg.
-6. Nur mit `--purge`: die Daten löschen, Schritt für Schritt je Datenart, in dieser Reihenfolge: `docker volume rm -- vos-mod-<id>-data`, `docker volume rm -- vos-mod-<id>-pg` (damit sind Datenbank und Rolle weg), zuletzt `<dir>/secrets/<id>/` mit beiden Passwortdateien. Jeder Schritt gilt als erledigt, wenn es die Daten schon nicht mehr gibt. Schlägt einer fehl, bleiben die späteren Schritte und der Zustand erhalten; so gibt es nie eine Datenbank ohne ihre Zugangsdaten.
+5. `docker compose -p vos-<id> -f <datei> down --remove-orphans` entfernt Container und Netz. `<datei>` ist `compose.json`, wenn es sie gibt. Sonst schreibt der Supervisor für diesen einen Aufruf eine Ersatzdatei `<dir>/.down-<id>.json` (`0600`, im geprüften privaten Zustandsordner): Sie nennt nur die Netze `vos-mod-<id>` und `vos-db-<id>` und einen Dienst mit `scale: 0`, der nie angelegt wird (Compose entfernt nur Netze, die ein Dienst nutzt). `--remove-orphans` findet die Container über das Projekt-Label. Danach löscht er die Datei wieder. `down` läuft immer mit `-f`, im Ordner dieser Datei und ohne `COMPOSE_FILE`: Ohne `-f` sucht Compose eine `compose.yaml` auch im Arbeitsordner und dessen Elternordnern (etwa in `/tmp`, wo jeder Benutzer schreiben darf); so liest es weder eine fremde Compose-Datei noch eine fremde `.env`. Gibt es keinen Container und kein Netz mehr, gilt das als Erfolg.
+6. Nur mit `--purge`: die Daten löschen, Schritt für Schritt je Datenart, in dieser Reihenfolge: `docker volume rm -- vos-mod-<id>-data`, `docker volume rm -- vos-db-<id>` (damit sind Datenbank und Rolle weg), zuletzt `<dir>/secrets/<id>/` mit beiden Passwortdateien. Jeder Schritt gilt als erledigt, wenn es die Daten schon nicht mehr gibt. Schlägt einer fehl, bleiben die späteren Schritte und der Zustand erhalten; so gibt es nie eine Datenbank ohne ihre Zugangsdaten.
 7. Erst danach die Zustandsdateien löschen: `state.json` zuerst, dann `compose.json`, `module.json`, `initdb.sql` und liegengebliebene temporäre Dateien (`.state.json.*` usw.), zuletzt den leeren Ordner. Andere Dateien löscht der Supervisor nicht: Liegen fremde Dateien im Ordner, bleibt er stehen, und `remove` endet mit Exit-Code 1 und nennt den Pfad.
-8. Ausgabe auf stdout: `Module <id> removed; its data was kept (volume vos-mod-<id>-data). Delete it with: vos-supervisor remove <id> --purge`, bei `postgres` (es gibt `secrets/<id>`) `Module <id> removed; its database was kept (volume vos-mod-<id>-pg, credentials in <dir>/secrets/<id>). Delete them with: vos-supervisor remove <id> --purge`, bzw. mit `--purge` `Module <id> and its data removed.` Danach folgt, auf stdout und als slog-Zeile, der Hinweis `If the module was registered for sign-in, also remove its client in the core: vos-core oidc-client remove <id>`: War das Modul zur Anmeldung registriert, muss der Admin den Client im Kern selbst entfernen; der Supervisor fasst den Kern nicht an.
+8. Ausgabe auf stdout: `Module <id> removed; its data was kept (volume vos-mod-<id>-data). Delete it with: vos-supervisor remove <id> --purge`, bei `postgres` (es gibt `secrets/<id>`) `Module <id> removed; its database was kept (volume vos-db-<id>, credentials in <dir>/secrets/<id>). Delete them with: vos-supervisor remove <id> --purge`, bzw. mit `--purge` `Module <id> and its data removed.` Danach folgt, auf stdout und als slog-Zeile, der Hinweis `If the module was registered for sign-in, also remove its client in the core: vos-core oidc-client remove <id>`: War das Modul zur Anmeldung registriert, muss der Admin den Client im Kern selbst entfernen; der Supervisor fasst den Kern nicht an.
 
 **Teilzustand:** `remove` braucht kein `state.json`. Es räumt auch die Reste einer fehlgeschlagenen ersten Installation auf (nur `compose.json` und `module.json`, ein leerer Ordner, ein Ordner ohne `compose.json`). Antwortet Docker nicht oder schlägt `down` oder `volume rm` fehl, endet `remove` mit Exit-Code 1, und der Zustand bleibt unverändert: Ein erneutes `remove` setzt fort; die Fehlermeldung sagt das und nennt den Befehl (`run vos-supervisor remove <id> [--purge] again to continue`). `remove <id> --purge` auf ein schon entferntes Modul (Ordner weg, Volume noch da) löscht das Volume.
 
@@ -109,13 +110,14 @@ Ein Modul mit `database: "postgres"` (zuerst Imkerei) bekommt eine **eigene Post
 | Einstellung | Wert |
 | --- | --- |
 | `image` | `docker.io/library/postgres:18-alpine@sha256:898c60cb…d6a5`, im Code als Konstante gepinnt (Index-Digest, multi-arch). `install` zieht es per Digest (`docker pull -- docker.io/library/postgres@sha256:…`); mit `--no-pull` muss es lokal vorhanden sein (`docker image inspect`). Ein neuer Digest kommt nur mit einer Code-Änderung. |
+| `container_name` | `vos-db-<id>-postgres`, siehe [Namen](#namen) |
 | `user` | `70:70`, der Benutzer `postgres` im Alpine-Image. Das Entrypoint-Skript läuft so ohne root und ohne Capabilities. |
 | `read_only`, `cap_drop`, `security_opt`, `init` | `true`, `ALL`, `no-new-privileges:true`, `true` wie beim Modul |
 | `tmpfs` | `/tmp` (16 MiB) und `/var/run/postgresql` (1 MiB, für den Socket), beide `noexec,nosuid,nodev` |
 | Limits | fest: `mem_limit` = `memswap_limit` = 256 MiB, `cpus: 0.5`, `pids_limit: 128`; Start mit `-c shared_buffers=32MB -c max_connections=20` |
 | `healthcheck` | `pg_isready` über TCP (`127.0.0.1:5432`) alle 2 Sekunden. Über TCP, weil der Entrypoint beim ersten Start einen vorläufigen Server nur am Socket startet: `healthy` heißt so, dass Rolle und Datenbank angelegt sind. |
-| Volume | `vos-mod-<id>-pg` unter `/var/lib/postgresql`, dem Datenpfad des Images ab Version 18 (`PGDATA` liegt darunter) |
-| Netz | nur `vos-mod-<id>-db`, siehe unten |
+| Volume | `vos-db-<id>` unter `/var/lib/postgresql`, dem Datenpfad des Images ab Version 18 (`PGDATA` liegt darunter) |
+| Netz | nur `vos-db-<id>`, siehe unten |
 | `ports` | keine |
 | `restart`, Logging | `unless-stopped`; `json-file`, `max-size: 10m`, `max-file: 3` |
 | Labels | wie beim Modul plus `org.vereinos.role=db` |
@@ -127,13 +129,17 @@ Das Modul hängt mit `depends_on: {db: {condition: service_healthy}}` an `db`: C
 
 ### Netz
 
-Das Netz `vos-mod-<id>-db` ist immer `internal: true` und verbindet nur `db` und das Modul. `db` hängt **nicht** am Netz `vos-mod-<id>`. So erreichen weder der Ingress (#15, im Netz `vos-mod-<id>`) noch das Internet (bei `egress: true`) die Datenbank. Das Netz `vos-mod-<id>` bleibt, wie es ist. Die Ersatzdatei `.down-<id>.json` von `remove` nennt beide Netze.
+Das Netz `vos-db-<id>` ist immer `internal: true` und verbindet nur `db` und das Modul. `db` hängt **nicht** am Netz `vos-mod-<id>`. So erreichen weder der Ingress (#15, im Netz `vos-mod-<id>`) noch das Internet (bei `egress: true`) die Datenbank. Das Netz `vos-mod-<id>` bleibt, wie es ist. Die Ersatzdatei `.down-<id>.json` von `remove` nennt beide Netze.
+
+Die Vorsilbe `vos-db-` statt `vos-mod-` ist Absicht: Hieße das Netz `vos-mod-<id>-db`, wäre es zugleich das Modulnetz eines Moduls `<id>-db` (eine gültige ID). Das fremde Modul und später der Ingress hingen dann im Datenbanknetz, oder `db` in einem Netz mit Internet. Siehe [Namen](#namen).
 
 ### Rolle und Datenbank
 
 Rolle und Datenbank heißen wie die Modul-ID, mit `_` statt `-` (`imkerei`, `kasse_2`). Wegen des Musters der Modul-ID ist das ein sicherer Bezeichner; der Supervisor prüft ihn trotzdem und lehnt Namen ab, die PostgreSQL reserviert oder selbst nutzt (`pg_…`, `postgres`, `public`, `none`, `template0`, `template1`; Exit-Code 2).
 
-Ein konstantes Init-Skript im Supervisor (`<dir>/modules/<id>/initdb.sql`, eingebunden unter `/docker-entrypoint-initdb.d/`) läuft nur beim ersten Start, solange das Volume leer ist. Es liest den Namen aus `VOS_DB_NAME` und das Passwort aus `/run/secrets/db_password` in eine psql-Variable (`:'pw'`), nie über argv. Es legt die Rolle mit `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS` an, dann die Datenbank mit dieser Rolle als Eigentümer, und entzieht `PUBLIC` das `CONNECT` an dieser Datenbank und an `postgres`.
+Ein konstantes Init-Skript im Supervisor (`<dir>/modules/<id>/initdb.sql`, eingebunden unter `/docker-entrypoint-initdb.d/`) läuft nur beim ersten Start, solange das Volume leer ist. Es liest den Namen aus `VOS_DB_NAME` und das Passwort aus `/run/secrets/db_password` in eine psql-Variable (`:'pw'`), nie über argv. Es legt die Rolle mit `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS` an, dann die Datenbank mit dieser Rolle als Eigentümer, und entzieht `PUBLIC` das `CONNECT` an dieser Datenbank und an `postgres`. Vor `CREATE ROLE` setzt es für seine Sitzung `log_min_error_statement = panic` (danach wieder zurück): Schlägt die Anweisung fehl, protokolliert PostgreSQL nur den Fehler, nicht die Anweisung mit dem Passwort.
+
+**Scheitert das Init-Skript beim ersten Start** (der Container `db` bricht ab, `install` endet mit Exit-Code 1), liegt im Volume schon ein Datenverzeichnis. Das Image führt das Skript dann nie wieder aus; Rolle und Datenbank fehlen, auch wenn `db` später `healthy` wird, und das Modul kann sich nicht anmelden. Abhilfe: `vos-supervisor remove <id> --purge` (löscht das Volume samt Zugangsdaten) und neu installieren. Die Logs zeigt `docker compose -p vos-<id> -f <dir>/modules/<id>/compose.json logs db`.
 
 ### Zugangsdaten
 
@@ -145,7 +151,9 @@ Der Ordner liegt bewusst außerhalb von `modules/<id>`: `remove` ohne `--purge` 
 
 **Übergabe** über Compose-`secrets` (`file:`), nie über Umgebungsvariablen: `db` bekommt beide Dateien unter `/run/secrets/`, das Modul nur `db_password`. Passwörter stehen weder in `compose.json` noch in `state.json`, in Logs, auf stdout oder in einem Aufruf von `docker`.
 
-Gibt es das Volume `vos-mod-<id>-pg`, aber die Zugangsdaten (oder eine der beiden Dateien) nicht mehr, endet `install` mit Exit-Code 1: Ein neues Passwort passte nicht zur Rolle in der Datenbank. Die Meldung nennt `vos-supervisor remove <id> --purge`, um die Datenbank zu löschen und neu zu beginnen.
+**Bekannte Eigenschaft des Images:** Das Entrypoint-Skript von `postgres` liest `POSTGRES_PASSWORD_FILE` und exportiert den Inhalt als `POSTGRES_PASSWORD`. Diese Variable bleibt in der Prozessumgebung des Servers im Container `db` (lesbar über `/proc/<pid>/environ`, nur im Container `db`). Das Modul kommt daran nicht heran, und `docker inspect` zeigt sie nicht, weil sie nicht in der Container-Konfiguration steht. Ein eigenes Wrapper-Skript mit `unset` vor dem Start lohnt den Aufwand nicht.
+
+Gibt es das Volume `vos-db-<id>`, aber die Zugangsdaten (oder eine der beiden Dateien) nicht mehr, endet `install` mit Exit-Code 1: Ein neues Passwort passte nicht zur Rolle in der Datenbank. Die Meldung nennt `vos-supervisor remove <id> --purge`, um neu zu beginnen, und sagt dazu, dass das die Datenbank des Moduls samt allen Daten löscht.
 
 ### Umgebung des Moduls
 
@@ -161,11 +169,37 @@ Das Modul liest das Passwort aus der Datei. Den Vertrag für `VOS_DB_*` beschrei
 ### Lebenszyklus
 
 - `install`, `stop` und `start` behandeln beide Dienste. `install` und `start` warten, bis das Modul läuft und `db` `healthy` ist.
-- `list` zeigt den Zustand des Moduls; läuft `db` nicht, hängt es `(db: <zustand>)` an.
-- `remove` ohne `--purge` behält das Volume `vos-mod-<id>-pg` und `secrets/<id>` und nennt beide in der Ausgabe. Eine erneute Installation findet Datenbank und Zugangsdaten wieder.
-- `remove --purge` löscht nach `down` das Daten-Volume, dann `vos-mod-<id>-pg` (damit sind Datenbank und Rolle weg) und zuletzt `secrets/<id>`. Jeder Schritt ist wiederholbar; schlägt einer fehl, bleiben die späteren Schritte und der Zustand erhalten, und ein erneutes `remove <id> --purge` setzt fort. Die Moduldaten in PostgreSQL sind personenbezogen; sie werden nur so gelöscht, mit der Sicherheitsabfrage. Löschfristen bleiben Sache des Moduls (`/vos/erase`).
+- `list` zeigt den Zustand des Moduls; läuft `db` nicht oder ist nicht `healthy`, hängt es `(db: <zustand>)` an.
+- `remove` ohne `--purge` behält das Volume `vos-db-<id>` und `secrets/<id>` und nennt beide in der Ausgabe. Eine erneute Installation findet Datenbank und Zugangsdaten wieder.
+- `remove --purge` löscht nach `down` das Daten-Volume, dann `vos-db-<id>` (damit sind Datenbank und Rolle weg) und zuletzt `secrets/<id>`. Jeder Schritt ist wiederholbar; schlägt einer fehl, bleiben die späteren Schritte und der Zustand erhalten, und ein erneutes `remove <id> --purge` setzt fort. Die Moduldaten in PostgreSQL sind personenbezogen; sie werden nur so gelöscht, mit der Sicherheitsabfrage. Löschfristen bleiben Sache des Moduls (`/vos/erase`).
 
 Backups (#17), Major-Upgrades von PostgreSQL, Rotation der Passwörter und Limits für `db` aus dem Manifest gibt es noch nicht.
+
+## Namen
+
+Modul-IDs dürfen Bindestriche enthalten (`^[a-z][a-z0-9-]{1,31}$`). Darum darf kein Name eines Moduls gleich einem Namen eines anderen Moduls sein, dessen ID nur länger ist (`foo` und `foo-db`, `foo-data`, `foo-pg`). Die Regel: Jede Art von Objekt der Datenbank hat eine eigene Vorsilbe (`vos-db-`, die Modulobjekte behalten `vos-mod-`), und nach der ID folgt nichts oder eine feste Endung, mit der kein anderer Name derselben Art endet.
+
+| Objekt | Name | bei |
+| --- | --- | --- |
+| Compose-Projekt | `vos-<id>` | allen |
+| Netz des Moduls | `vos-mod-<id>` | allen |
+| Netz der Datenbank | `vos-db-<id>` | `postgres` |
+| Volume des Moduls | `vos-mod-<id>-data` | `sqlite` |
+| Volume der Datenbank | `vos-db-<id>` | `postgres` |
+| Container des Moduls | `vos-<id>-<id>-1` (von Compose: Projekt, Dienst, Nummer) | allen |
+| Container `db` | `vos-db-<id>-postgres` (`container_name`) | `postgres` |
+| Compose-Secrets, -Configs | Schlüssel in `compose.json` des Projekts; Dateien unter `secrets/<id>/` und `modules/<id>/` | `postgres` |
+| Ersatzdatei, Ordner | `<dir>/.down-<id>.json`, `<dir>/modules/<id>/`, `<dir>/secrets/<id>/` | allen |
+
+Docker trennt Netze, Volumes und Container; gleiche Namen verschiedener Arten (Netz und Volume `vos-db-<id>`) stören sich nicht. Warum es kollisionsfrei ist:
+
+- `vos-mod-<a>` und `vos-db-<b>` unterscheiden sich schon in der Vorsilbe; `vos-mod-<a>-data` und `vos-db-<b>` ebenso. Innerhalb einer Vorsilbe ist der Name nur für dieselbe ID gleich.
+- Compose benennt Container `<projekt>-<dienst>-<nummer>`; der Dienst des Moduls heißt wie seine ID. `vos-<a>-<a>-1` ist nur für dieselbe ID gleich. Ohne eigenen Namen hieße der Container `db` von `c-db-c` wie der Modulcontainer von `c-db` (`vos-c-db-c-db-1`); darum bekommt `db` einen Namen, der nicht auf eine Nummer endet. Aus demselben Grund darf ein Modul mit `postgres` nicht `db` heißen.
+- Compose-Secrets und -Configs mit `file:` sind keine Docker-Objekte, sondern Bind-Mounts innerhalb des Projekts.
+
+Zusätzlich prüft `install` vor `compose up`, ob ein vorhandenes Netz oder Volume mit dem Zielnamen das Projekt-Label `vos-<id>` trägt (Exit-Code 2 sonst, siehe oben). Ein Unit-Test prüft alle Namen paarweise über viele IDs aus Teilen wie `foo`, `db`, `data`, `pg`; ein Integrationstest installiert `<id>-db` und `<id>` nebeneinander.
+
+**Bestand:** Für Module ohne `postgres` (aus #13 und #14 installiert) ändert sich kein Name: Projekt, Netz `vos-mod-<id>`, Volume `vos-mod-<id>-data` und Container bleiben, ihre `compose.json` ist byte-gleich. Nur die Ersatzdatei von `remove` nennt als zweites Netz jetzt `vos-db-<id>` statt `vos-mod-<id>-db`; solche Netze gab es ohne `postgres` nie. Module mit `postgres` gab es vor dieser Benennung nicht.
 
 ## Zustandsordner
 
@@ -212,4 +246,4 @@ Mit `--no-pull` muss bei einem Modul mit `postgres` auch das PostgreSQL-Image lo
 
 Aufräumen: `vos-supervisor remove <id> --dir ./.supervisor`, mit `--purge --yes` samt Daten. Das Image löscht der Supervisor nicht (`docker image rm`).
 
-Die Integrationstests (`go test ./core/internal/supervisor/`, nicht mit `-short`) bauen ein kleines Image aus `busybox`, installieren es so und prüfen die Härtung an den laufenden Containern. Der erste prüft danach `stop`, `start`, `remove` (Daten in `/data` überleben eine erneute Installation; `remove` auch ohne `compose.json`, während kaputte `compose.yaml` und `.env` im Arbeitsordner, in `$TMPDIR` und über dem Zustandsordner liegen) und `remove --purge`. Der zweite installiert das Image als Modul mit `database: "postgres"` und prüft: beide Container gehärtet (Benutzer, read-only, `cap_drop`, keine Ports, Netze), `db:5432` aus dem Modul erreichbar, aus einem Container nur im Netz `vos-mod-<id>` weder über den Namen noch über die Adresse, Anmeldung per TCP als Modulrolle (kein Superuser, nicht an der Datenbank `postgres`, falsches Passwort abgelehnt), eine Tabelle übersteht `stop`/`start` sowie `remove` und erneutes `install` (mit denselben Zugangsdaten), und nach `remove --purge --yes` sind Container, beide Netze, beide Volumes und `secrets/<id>` weg. Ohne erreichbaren Docker-Daemon werden sie übersprungen; der zweite auch, wenn sich das PostgreSQL-Image nicht ziehen lässt.
+Die Integrationstests (`go test ./core/internal/supervisor/`, nicht mit `-short`) bauen ein kleines Image aus `busybox`, installieren es so und prüfen die Härtung an den laufenden Containern. Der erste prüft danach `stop`, `start`, `remove` (Daten in `/data` überleben eine erneute Installation; `remove` auch ohne `compose.json`, während kaputte `compose.yaml` und `.env` im Arbeitsordner, in `$TMPDIR` und über dem Zustandsordner liegen) und `remove --purge`. Der zweite installiert das Image als Modul mit `database: "postgres"` und prüft: beide Container gehärtet (Benutzer, read-only, `cap_drop`, keine Ports, Netze), `db:5432` aus dem Modul erreichbar, aus einem Container nur im Netz `vos-mod-<id>` weder über den Namen noch über die Adresse, Anmeldung per TCP als Modulrolle (kein Superuser, nicht an der Datenbank `postgres`, falsches Passwort abgelehnt), eine Tabelle übersteht `stop`/`start` sowie `remove` und erneutes `install` (mit denselben Zugangsdaten), ein zweiter Lauf des Init-Skripts scheitert, ohne dass ein Passwort im Log von `db` steht, und nach `remove --purge --yes` sind Container, beide Netze, beide Volumes und `secrets/<id>` weg. Der dritte installiert ein Modul `<id>-db` mit `egress: true` und daneben `<id>` mit `postgres`: Die Netze sind getrennt, `<id>-db` erreicht `db` von `<id>` weder über `db`, den Containernamen noch die Adresse, `remove <id>-db --purge` lässt `<id>` laufen, und `install` mit einem fremden Netz `vos-db-<id>` endet mit Exit-Code 2. Ohne erreichbaren Docker-Daemon werden sie übersprungen; der zweite und dritte auch, wenn sich das PostgreSQL-Image nicht ziehen lässt.
