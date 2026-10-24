@@ -50,6 +50,7 @@ export function HelpPage() {
   const [attempt, setAttempt] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const languageButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -77,6 +78,8 @@ export function HelpPage() {
   // Focus on the section of the link, else on the title, once the content is there.
   useEffect(() => {
     if (load.state === 'loading') return;
+    // After a language change the focus stays on the language button.
+    if (languageButton.current !== null && document.activeElement === languageButton.current) return;
     const m = SECTION.exec(hash);
     const target = m ? body.current?.querySelector<HTMLElement>(`[id="${m[1]}"]`) : null;
     if (target) {
@@ -110,7 +113,8 @@ export function HelpPage() {
         <div className="flex flex-wrap items-center gap-x-4">
           {/* Signed out there is no settings menu: the language is switched here. */}
           {LANGUAGES.filter((l) => l !== lang).map((l) => (
-            <Button key={l} type="button" variant="ghost" lang={l} onClick={() => update({ language: l })}>
+            // One stable key keeps the same button, and with it the focus.
+            <Button key="language" ref={languageButton} type="button" variant="ghost" lang={l} onClick={() => update({ language: l })}>
               {t(`language.${l}`, { lng: l })}
             </Button>
           ))}
@@ -122,7 +126,7 @@ export function HelpPage() {
       </header>
       <main id="main" className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pt-4 pb-12">
         {load.state === 'page' ? (
-          <article lang={load.page.lang} className="flex flex-col gap-4">
+          <article lang={load.page.lang} className="flex flex-col gap-4 break-words">
             <h1 ref={heading} tabIndex={-1} className="text-headline-small focus:outline-hidden medium:text-headline-medium">
               {load.page.title}
             </h1>

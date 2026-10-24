@@ -166,7 +166,7 @@ func TestContent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if n := strings.Count(string(b), "\n"); n > 70 {
+			if n := strings.Count(string(b), "\n"); n > 60 {
 				t.Errorf("%s: %d lines, keep it short", f, n)
 			}
 			all = append(all, src{lang, strings.TrimSuffix(path.Base(f), ".md"), render(b)})
@@ -266,6 +266,9 @@ func TestContent(t *testing.T) {
 
 // Links to help pages in the UI: /hilfe/<id>[#section] and
 // helpHref('<id>'[, '<section>']).
+// Known gap: only literals are found. Built targets such as
+// `${HELP_PATH}/${p.id}` or helpHref(variable) are not checked here; today
+// they only use page IDs from the core or the typed HelpPageId.
 var (
 	// Not inside another URL (e.g. https://www.ionos.de/hilfe/domains/…).
 	pathLink = regexp.MustCompile(`(?:^|[^\w./:-])/hilfe/([a-z0-9-]+)(?:#([a-z0-9-]+))?(?:[^\w/#-]|$)`)

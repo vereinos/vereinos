@@ -64,9 +64,14 @@ describe('help page', () => {
     await flush();
     const english = [...app.container.querySelectorAll('button')].find((b) => b.textContent === 'English');
     expect(english?.getAttribute('lang')).toBe('en');
+    english!.focus();
     await click(english!);
     await flush();
     expect(app.container.querySelector('h1')?.textContent).toBe('Domain and certificates');
+    // The focus stays on the language button, which now offers German.
+    expect(document.activeElement).toBe(english);
+    expect(english?.textContent).toBe('Deutsch');
+    expect(english?.getAttribute('lang')).toBe('de');
     expect(app.container.querySelector('article')?.getAttribute('lang')).toBe('en');
     expect(app.container.querySelector('#dns')?.textContent).toBe('DNS records');
     expect(app.text()).toContain('Back to the interface');
