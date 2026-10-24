@@ -3,6 +3,7 @@ package supervisor
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -13,7 +14,60 @@ import (
 // user of distroless images).
 const moduleUser = "65532:65532"
 
-var digestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+// The PostgreSQL image of the db service, pinned to its multi-arch index
+// digest. A new digest comes only with a code change.
+const (
+	postgresRepo   = "docker.io/library/postgres"
+	postgresDigest = "sha256:898c60cb390d1085bc97bdd6a1ae968757421df394b071848b52b1c09c89d6a5"
+	// PostgresImage is the reference the db service starts.
+	PostgresImage = postgresRepo + ":18-alpine@" + postgresDigest
+	// postgresPullRef is what install pulls and, with --no-pull, inspects.
+	postgresPullRef = postgresRepo + "@" + postgresDigest
+	// dbUser is the postgres user of the Alpine image; its entrypoint runs
+	// without root and without capabilities.
+	dbUser = "70:70"
+	// dbDataDir is the volume of the image, PGDATA lies below it (18 and later).
+	dbDataDir = "/var/lib/postgresql"
+	dbMemory  = 256 * 1024 * 1024
+	// dbService is the Compose service name of the database; the module
+	// reaches it under this host name.
+	dbService = "db"
+)
+
+// Names of the credential files in <dir>/secrets/<id>/ and of the Compose
+// secrets that carry them.
+const (
+	adminPasswordName = "db_admin_password"
+	passwordName      = "db_password"
+)
+
+// initScriptTarget is where the db service finds initScript; the image's
+// entrypoint runs it once, when the data directory is still empty.
+const initScriptTarget = "/docker-entrypoint-initdb.d/vos-init.sql"
+
+// initScript creates the module's role and database. It reads the name
+// from VOS_DB_NAME and the password from the secret file, so the password
+// never appears in argv or the environment. psql runs it with ON_ERROR_STOP.
+const initScript = `\set ON_ERROR_STOP on
+\getenv name VOS_DB_NAME
+\set pw ` + "`cat /run/secrets/" + passwordName + "`" + `
+SELECT :'name' ~ '^[a-z][a-z0-9_]{1,31}$' AND :'name' !~ '^pg_'
+  AND :'name' NOT IN ('postgres', 'public', 'none', 'template0', 'template1') AS name_ok \gset
+\if :name_ok
+\else
+DO 'BEGIN RAISE EXCEPTION ''VOS_DB_NAME is not a valid database name''; END';
+\endif
+CREATE ROLE :"name" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'pw';
+\unset pw
+CREATE DATABASE :"name" OWNER :"name";
+REVOKE CONNECT ON DATABASE :"name" FROM PUBLIC;
+REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
+`
+
+var (
+	digestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	dbNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
+)
 
 // Project is the Compose project name of a module.
 func Project(id string) string { return "vos-" + id }
@@ -21,14 +75,44 @@ func Project(id string) string { return "vos-" + id }
 // Network is the name of the module's own network.
 func Network(id string) string { return "vos-mod-" + id }
 
+// DBNetwork is the internal network between a module and its database.
+func DBNetwork(id string) string { return "vos-mod-" + id + "-db" }
+
 // Volume is the name of the module's data volume (database "sqlite").
 func Volume(id string) string { return "vos-mod-" + id + "-data" }
+
+// DBVolume is the name of the volume of the module's PostgreSQL instance.
+func DBVolume(id string) string { return "vos-mod-" + id + "-pg" }
+
+// dbName is the name of the module's PostgreSQL role and database. Module
+// IDs make safe identifiers; names PostgreSQL reserves or already uses
+// are refused anyway.
+func dbName(id string) (string, error) {
+	name := strings.ReplaceAll(id, "-", "_")
+	switch {
+	case !dbNamePattern.MatchString(name), strings.HasPrefix(name, "pg_"):
+	case name == "postgres", name == "public", name == "none", name == "template0", name == "template1":
+	default:
+		return name, nil
+	}
+	return "", usagef("module %s: %q cannot be the name of a PostgreSQL role and database; choose another module ID", id, name)
+}
+
+// DBFiles are the host files the db service of a "postgres" module
+// mounts, all absolute paths.
+type DBFiles struct {
+	AdminPassword string // superuser password, only for the db service
+	Password      string // password of the module's role, for both services
+	InitScript    string // a copy of initScript
+}
 
 type composeFile struct {
 	Name     string                    `json:"name"`
 	Services map[string]composeService `json:"services"`
 	Networks map[string]composeNetwork `json:"networks"`
 	Volumes  map[string]composeVolume  `json:"volumes,omitempty"`
+	Secrets  map[string]composeSource  `json:"secrets,omitempty"`
+	Configs  map[string]composeSource  `json:"configs,omitempty"`
 }
 
 type composeService struct {
@@ -49,6 +133,13 @@ type composeService struct {
 	Logging      composeLogging    `json:"logging"`
 	Labels       map[string]string `json:"labels"`
 	Environment  map[string]string `json:"environment"`
+	// Only for "postgres" modules; empty fields are left out, so the
+	// Compose file of other modules stays as it was.
+	Command     []string                  `json:"command,omitempty"`
+	Secrets     []string                  `json:"secrets,omitempty"`
+	Configs     []composeConfigRef        `json:"configs,omitempty"`
+	Healthcheck *composeHealthcheck       `json:"healthcheck,omitempty"`
+	DependsOn   map[string]composeDepends `json:"depends_on,omitempty"`
 }
 
 type composeMount struct {
@@ -71,11 +162,36 @@ type composeVolume struct {
 	Name string `json:"name"`
 }
 
+// composeSource is a top-level secret or config read from a host file.
+// Compose bind-mounts it read-only (the only kind a read-only service
+// accepts).
+type composeSource struct {
+	File string `json:"file"`
+}
+
+type composeConfigRef struct {
+	Source string `json:"source"`
+	Target string `json:"target"`
+}
+
+type composeHealthcheck struct {
+	Test        []string `json:"test"`
+	Interval    string   `json:"interval"`
+	Timeout     string   `json:"timeout"`
+	Retries     int      `json:"retries"`
+	StartPeriod string   `json:"start_period"`
+}
+
+type composeDepends struct {
+	Condition string `json:"condition"`
+}
+
 // Compose returns the hardened Compose file (JSON) for a module whose image
 // is pinned to image, a reference with a digest ("repo@sha256:…") or an
-// image ID ("sha256:…"). It refuses a database the supervisor cannot set up
-// yet and an image reference without a digest.
-func Compose(m *manifest.Manifest, image string) ([]byte, error) {
+// image ID ("sha256:…"). A "postgres" module gets a second service db with
+// its own PostgreSQL instance, using the files in db; other modules ignore
+// db. It refuses an image reference without a digest.
+func Compose(m *manifest.Manifest, image string, db DBFiles) ([]byte, error) {
 	if err := checkDatabase(m); err != nil {
 		return nil, err
 	}
@@ -97,10 +213,7 @@ func Compose(m *manifest.Manifest, image string) ([]byte, error) {
 		Tmpfs:        []string{"/tmp:size=16m,noexec,nosuid,nodev"},
 		Networks:     []string{Network(m.ID)},
 		Restart:      "unless-stopped",
-		Logging: composeLogging{
-			Driver:  "json-file",
-			Options: map[string]string{"max-size": "10m", "max-file": "3"},
-		},
+		Logging:      moduleLogging(),
 		Labels: map[string]string{
 			"org.vereinos.module":  m.ID,
 			"org.vereinos.version": m.Version,
@@ -112,22 +225,118 @@ func Compose(m *manifest.Manifest, image string) ([]byte, error) {
 	}
 	f := composeFile{
 		Name:     Project(m.ID),
-		Services: map[string]composeService{m.ID: svc},
+		Services: map[string]composeService{},
 		Networks: map[string]composeNetwork{
 			Network(m.ID): {Name: Network(m.ID), Internal: !m.Egress},
 		},
 	}
-	if m.Database == "sqlite" {
+	switch m.Database {
+	case "sqlite":
 		svc.Volumes = []composeMount{{Type: "volume", Source: "data", Target: "/data"}}
-		f.Services[m.ID] = svc
 		f.Volumes = map[string]composeVolume{"data": {Name: Volume(m.ID)}}
+	case "postgres":
+		if err := addPostgres(&f, &svc, m, db); err != nil {
+			return nil, err
+		}
 	}
+	f.Services[m.ID] = svc
 	out, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return nil, err
 	}
 	return append(out, '\n'), nil
 }
+
+func moduleLogging() composeLogging {
+	return composeLogging{
+		Driver:  "json-file",
+		Options: map[string]string{"max-size": "10m", "max-file": "3"},
+	}
+}
+
+// addPostgres adds the db service, its network, volume, secrets and init
+// script to f and connects the module service svc to it.
+func addPostgres(f *composeFile, svc *composeService, m *manifest.Manifest, db DBFiles) error {
+	name, err := dbName(m.ID)
+	if err != nil {
+		return err
+	}
+	for _, p := range []string{db.AdminPassword, db.Password, db.InitScript} {
+		if !filepath.IsAbs(p) {
+			return fmt.Errorf("module %s: database file %q is not an absolute path", m.ID, p)
+		}
+	}
+	net := DBNetwork(m.ID)
+	f.Services[dbService] = composeService{
+		Image:        PostgresImage,
+		User:         dbUser,
+		ReadOnly:     true,
+		CapDrop:      []string{"ALL"},
+		SecurityOpt:  []string{"no-new-privileges:true"},
+		PidsLimit:    128,
+		Init:         true,
+		MemLimit:     dbMemory,
+		MemswapLimit: dbMemory,
+		CPUs:         0.5,
+		Tmpfs: []string{
+			"/tmp:size=16m,noexec,nosuid,nodev",
+			"/var/run/postgresql:size=1m,noexec,nosuid,nodev",
+		},
+		// Only the database network: neither the ingress nor the internet
+		// (egress) reaches the database.
+		Networks: []string{net},
+		Volumes:  []composeMount{{Type: "volume", Source: "pg", Target: dbDataDir}},
+		Restart:  "unless-stopped",
+		Logging:  moduleLogging(),
+		Labels: map[string]string{
+			"org.vereinos.module":  m.ID,
+			"org.vereinos.version": m.Version,
+			"org.vereinos.role":    "db",
+		},
+		Environment: map[string]string{
+			"POSTGRES_PASSWORD_FILE":    "/run/secrets/" + adminPasswordName,
+			"POSTGRES_HOST_AUTH_METHOD": "scram-sha-256",
+			// The socket inside the container accepts only the OS user of
+			// the same name (the entrypoint and pg_isready); TCP needs a password.
+			"POSTGRES_INITDB_ARGS": "--auth-local=peer --auth-host=scram-sha-256",
+			"VOS_DB_NAME":          name,
+		},
+		Command: []string{"postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=20"},
+		Secrets: []string{adminPasswordName, passwordName},
+		Configs: []composeConfigRef{{Source: "initdb", Target: initScriptTarget}},
+		// Over TCP: while the entrypoint initialises the database, its
+		// temporary server listens only on the socket, so the module waits
+		// until role and database exist.
+		Healthcheck: &composeHealthcheck{
+			Test:        []string{"CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-p", "5432", "-U", "postgres", "-d", "postgres"},
+			Interval:    "2s",
+			Timeout:     "5s",
+			Retries:     5,
+			StartPeriod: "120s",
+		},
+	}
+	f.Networks[net] = composeNetwork{Name: net, Internal: true}
+	f.Volumes = map[string]composeVolume{"pg": {Name: DBVolume(m.ID)}}
+	f.Secrets = map[string]composeSource{
+		adminPasswordName: {File: composeLiteral(db.AdminPassword)},
+		passwordName:      {File: composeLiteral(db.Password)},
+	}
+	f.Configs = map[string]composeSource{"initdb": {File: composeLiteral(db.InitScript)}}
+
+	svc.Networks = append(svc.Networks, net)
+	svc.Secrets = []string{passwordName}
+	svc.DependsOn = map[string]composeDepends{dbService: {Condition: "service_healthy"}}
+	svc.Environment["VOS_DB_HOST"] = dbService
+	svc.Environment["VOS_DB_PORT"] = "5432"
+	svc.Environment["VOS_DB_NAME"] = name
+	svc.Environment["VOS_DB_USER"] = name
+	svc.Environment["VOS_DB_PASSWORD_FILE"] = "/run/secrets/" + passwordName
+	return nil
+}
+
+// composeLiteral escapes s against Compose's variable interpolation, so a
+// "$" in a path stays a "$".
+func composeLiteral(s string) string { return strings.ReplaceAll(s, "$", "$$") }
 
 // pinned reports whether ref names an image by digest or by image ID.
 func pinned(ref string) bool {
@@ -138,10 +347,12 @@ func pinned(ref string) bool {
 	return i > 0 && digestPattern.MatchString(ref[i+1:])
 }
 
-// checkDatabase refuses a database the supervisor cannot set up yet.
+// checkDatabase refuses a database the supervisor cannot set up: for
+// "postgres" the module ID must give a usable role and database name.
 func checkDatabase(m *manifest.Manifest) error {
 	if m.Database == "postgres" {
-		return usagef("module %s: database \"postgres\" is not supported by the supervisor yet; use \"sqlite\" or none", m.ID)
+		_, err := dbName(m.ID)
+		return err
 	}
 	return nil
 }
@@ -149,16 +360,19 @@ func checkDatabase(m *manifest.Manifest) error {
 // downStub returns the Compose file (JSON) remove passes with -f when the
 // module's compose.json is gone. Compose then never looks for a compose
 // file or .env elsewhere: `down --remove-orphans` finds the containers by
-// the project label and removes the module network. Compose removes only
+// the project label and removes the module networks. Compose removes only
 // networks a service uses, hence the service; it has scale 0 and is never
 // created, its image is never pulled.
 func downStub(id string) ([]byte, error) {
 	out, err := json.MarshalIndent(map[string]any{
 		"name": Project(id),
 		"services": map[string]any{
-			"down": map[string]any{"image": "vos-supervisor-down", "scale": 0, "networks": []string{Network(id)}},
+			"down": map[string]any{"image": "vos-supervisor-down", "scale": 0, "networks": []string{Network(id), DBNetwork(id)}},
 		},
-		"networks": map[string]any{Network(id): map[string]any{"name": Network(id)}},
+		"networks": map[string]any{
+			Network(id):   map[string]any{"name": Network(id)},
+			DBNetwork(id): map[string]any{"name": DBNetwork(id), "internal": true},
+		},
 	}, "", "  ")
 	if err != nil {
 		return nil, err

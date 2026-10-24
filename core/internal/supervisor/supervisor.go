@@ -38,7 +38,8 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
   vos-supervisor install --manifest <module.json> [--digest sha256:…]
                          [--no-pull] [--allow-rootful] [--dir <dir>]
       Pulls the module's image, pins it to its digest, writes a hardened
-      Compose file and starts the container.
+      Compose file and starts the container. A module with database
+      "postgres" also gets its own PostgreSQL container and credentials.
   vos-supervisor list [--dir <dir>]
       Shows the installed modules and the state of their containers.
   vos-supervisor stop <id> [--dir <dir>]
@@ -46,9 +47,9 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
   vos-supervisor start <id> [--dir <dir>]
       Starts a stopped module again.
   vos-supervisor remove <id> [--purge] [--yes] [--dir <dir>]
-      Removes the module's container, network and state. Its data volume
-      is kept, so installing the module again finds the data, unless
-      --purge deletes it too.
+      Removes the module's containers, networks and state. Its data volume
+      (or database and credentials) is kept, so installing the module again
+      finds the data, unless --purge deletes it too.
 
 Flags:
   --manifest <file>  the module manifest (module.json) to install
@@ -224,7 +225,13 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) (err
 	}()
 
 	mdir := moduleDir(dir, m.ID)
-	for _, d := range []string{modulesDir(dir), mdir} {
+	pg := m.Database == "postgres"
+	dirs := []string{modulesDir(dir), mdir}
+	sdir := moduleSecretsDir(dir, m.ID)
+	if pg {
+		dirs = append(dirs, secretsDir(dir), sdir)
+	}
+	for _, d := range dirs {
 		if err := ensurePrivateDir(d); err != nil {
 			return err
 		}
@@ -270,7 +277,14 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) (err
 		return usagef("module %s %s is installed with image %s, but %s now has digest %s; a changed image is an update, and updating modules is not supported yet (planned in #20)", m.ID, m.Version, prev.Digest, ref, digest)
 	}
 
-	compose, err := Compose(m, pinnedRef)
+	var db DBFiles
+	if pg {
+		if db, err = preparePostgres(ctx, env, log, dir, m.ID, o.noPull); err != nil {
+			return err
+		}
+	}
+
+	compose, err := Compose(m, pinnedRef, db)
 	if err != nil {
 		return err
 	}
@@ -290,11 +304,14 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) (err
 	if err := env.Docker.ComposeUp(ctx, project, file); err != nil {
 		return err
 	}
-	if err := waitRunning(ctx, env, project, file); err != nil {
+	if err := waitRunning(ctx, env, project, file, m.ID, pg); err != nil {
 		return fmt.Errorf("%w; see docker compose -p %s -f %s logs", err, project, file)
 	}
 
 	st := State{ID: m.ID, Version: m.Version, Image: pinnedRef, Digest: digest, InstalledAt: env.Now().UTC().Truncate(time.Second)}
+	if pg {
+		st.Database = m.Database
+	}
 	if prev != nil {
 		st.InstalledAt = prev.InstalledAt
 	}
@@ -341,29 +358,87 @@ func normalizeRepo(name string) string {
 	return name
 }
 
-func waitRunning(ctx context.Context, env Env, project, file string) error {
+// preparePostgres gets everything the db service of module id needs before
+// Compose starts it: the pinned PostgreSQL image, the credentials and the
+// init script.
+func preparePostgres(ctx context.Context, env Env, log *slog.Logger, dir, id string, noPull bool) (DBFiles, error) {
+	if noPull {
+		if _, err := env.Docker.ImageInspect(ctx, postgresPullRef); err != nil {
+			return DBFiles{}, fmt.Errorf("%w\nWith --no-pull the PostgreSQL image must be present: docker pull %s", err, postgresPullRef)
+		}
+	} else {
+		log.Info("pulling image", "image", postgresPullRef)
+		if err := env.Docker.Pull(ctx, postgresPullRef); err != nil {
+			return DBFiles{}, err
+		}
+	}
+	exists, err := env.Docker.VolumeExists(ctx, DBVolume(id))
+	if err != nil {
+		return DBFiles{}, err
+	}
+	sdir := moduleSecretsDir(dir, id)
+	if err := ensureCredentials(sdir, id, exists); err != nil {
+		return DBFiles{}, err
+	}
+	script := initScriptPath(dir, id)
+	// 0644 like the credentials: the db container reads the bind mount.
+	if err := writeFileAtomicMode(script, []byte(initScript), 0o644); err != nil {
+		return DBFiles{}, err
+	}
+	return DBFiles{
+		AdminPassword: filepath.Join(sdir, adminPasswordName),
+		Password:      filepath.Join(sdir, passwordName),
+		InitScript:    script,
+	}, nil
+}
+
+// serviceState returns the state of service in cs, "not created" if it
+// has no container.
+func serviceState(cs []Container, service string) Container {
+	for _, c := range cs {
+		if c.Service == service {
+			return c
+		}
+	}
+	return Container{Service: service, State: "not created"}
+}
+
+// waitRunning waits until the module's container runs and, with withDB,
+// its db container runs and is healthy.
+func waitRunning(ctx context.Context, env Env, project, file, id string, withDB bool) error {
 	timeout := orDefault(env.WaitTimeout, defaultWait)
 	poll := orDefault(env.PollInterval, defaultPoll)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	last := "not created"
+	mod, db := Container{State: "not created"}, Container{State: "not created"}
 	for {
 		cs, err := env.Docker.ComposePS(ctx, project, file)
 		if err != nil && ctx.Err() == nil {
 			return err
 		}
-		if len(cs) > 0 {
-			last = cs[0].State
-			if last == "running" {
+		if err == nil {
+			mod, db = serviceState(cs, id), serviceState(cs, dbService)
+			if mod.State == "running" && (!withDB || db.State == "running" && db.Health == "healthy") {
 				return nil
 			}
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("container not running after %s (state: %s)", timeout, last)
+			if withDB {
+				return fmt.Errorf("containers not running after %s (module: %s, db: %s)", timeout, mod.State, describe(db))
+			}
+			return fmt.Errorf("container not running after %s (state: %s)", timeout, mod.State)
 		case <-time.After(poll):
 		}
 	}
+}
+
+// describe returns the state of c with its health, if it has one.
+func describe(c Container) string {
+	if c.Health != "" {
+		return c.State + ", " + c.Health
+	}
+	return c.State
 }
 
 func list(ctx context.Context, args []string, env Env, log *slog.Logger) error {
@@ -408,8 +483,11 @@ func list(ctx context.Context, args []string, env Env, log *slog.Logger) error {
 			state = "unknown"
 			log.Error("container state unknown", "module", s.ID, "err", err)
 			failed = errors.New("could not read the state of every module")
-		case len(cs) > 0:
-			state = cs[0].State
+		default:
+			state = serviceState(cs, s.ID).State
+			if db := serviceState(cs, dbService); s.Database == "postgres" && db.State != "running" {
+				state += " (db: " + db.State + ")"
+			}
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", s.ID, s.Version, s.Digest, state)
 	}
@@ -543,7 +621,7 @@ func start(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 	if err := env.Docker.ComposeUp(ctx, project, file); err != nil {
 		return err
 	}
-	if err := waitRunning(ctx, env, project, file); err != nil {
+	if err := waitRunning(ctx, env, project, file, st.ID, st.Database == "postgres"); err != nil {
 		return fmt.Errorf("%w; see docker compose -p %s -f %s logs", err, project, file)
 	}
 	fmt.Fprintf(env.Stdout, "Module %s %s is running.\n", st.ID, st.Version)
@@ -555,14 +633,21 @@ func start(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 // so an interrupted remove can be repeated.
 type purgeStep struct {
 	what string
-	run  func(ctx context.Context, d Docker, id string) error
+	run  func(ctx context.Context, d Docker, dir, id string) error
 }
 
-// purgeSteps lists every kind of module data. A PostgreSQL database and
-// role will be one more step once the supervisor creates them.
+// purgeSteps lists every kind of module data. The database volume holds
+// the PostgreSQL database and role; its credentials go last, so a failed
+// step never leaves a database without them.
 var purgeSteps = []purgeStep{
-	{what: "data volume", run: func(ctx context.Context, d Docker, id string) error {
+	{what: "data volume", run: func(ctx context.Context, d Docker, _, id string) error {
 		return d.VolumeRemove(ctx, Volume(id))
+	}},
+	{what: "database volume", run: func(ctx context.Context, d Docker, _, id string) error {
+		return d.VolumeRemove(ctx, DBVolume(id))
+	}},
+	{what: "database credentials", run: func(_ context.Context, _ Docker, dir, id string) error {
+		return removeSecretsDir(dir, id)
 	}},
 }
 
@@ -592,6 +677,11 @@ func remove(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 	defer releaseLock(unlock, &err)
 	if !exists && !*purge {
 		return usagef("module %s is not installed (installed modules: vos-supervisor list)", id)
+	}
+	// Checked before anything is deleted, like modules/<id>.
+	hasSecrets, err := existingSecretsDir(dir, id)
+	if err != nil {
+		return err
 	}
 
 	mdir := moduleDir(dir, id)
@@ -623,7 +713,7 @@ func remove(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 	if *purge {
 		for _, s := range purgeSteps {
 			log.Info("deleting module data", "module", id, "data", s.what)
-			if err := s.run(ctx, env.Docker, id); err != nil {
+			if err := s.run(ctx, env.Docker, dir, id); err != nil {
 				return fmt.Errorf("delete %s of module %s: %w\nThe containers are removed, the state directory is unchanged; run %s again to continue", s.what, id, err, retry)
 			}
 		}
@@ -634,9 +724,12 @@ func remove(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 		}
 	}
 
-	if *purge {
+	switch {
+	case *purge:
 		fmt.Fprintf(env.Stdout, "Module %s and its data removed.\n", id)
-	} else {
+	case hasSecrets:
+		fmt.Fprintf(env.Stdout, "Module %s removed; its database was kept (volume %s, credentials in %s). Delete them with: vos-supervisor remove %s --purge\n", id, DBVolume(id), moduleSecretsDir(dir, id), id)
+	default:
 		fmt.Fprintf(env.Stdout, "Module %s removed; its data was kept (volume %s). Delete it with: vos-supervisor remove %s --purge\n", id, Volume(id), id)
 	}
 	fmt.Fprintf(env.Stdout, "If the module was registered for sign-in, also remove its client in the core: vos-core oidc-client remove %s\n", id)

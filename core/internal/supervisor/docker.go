@@ -27,6 +27,8 @@ type Docker interface {
 	ComposeDown(ctx context.Context, project, file string) error
 	// VolumeRemove deletes a volume; a volume that does not exist is no error.
 	VolumeRemove(ctx context.Context, name string) error
+	// VolumeExists reports whether a volume exists.
+	VolumeExists(ctx context.Context, name string) (bool, error)
 }
 
 // Info is the part of `docker info` the supervisor checks.
@@ -57,6 +59,9 @@ type Container struct {
 	Name    string `json:"Name"`
 	Service string `json:"Service"`
 	State   string `json:"State"`
+	// Health is "healthy", "unhealthy" or "starting" for a service with a
+	// healthcheck, empty otherwise.
+	Health string `json:"Health"`
 }
 
 // CLI runs the docker command line without a shell. The process inherits
@@ -198,6 +203,18 @@ func (c *CLI) VolumeRemove(ctx context.Context, name string) error {
 		return nil
 	}
 	return err
+}
+
+// VolumeExists reports whether a volume exists.
+func (c *CLI) VolumeExists(ctx context.Context, name string) (bool, error) {
+	_, err := c.run(ctx, orDefault(c.Timeout, 30*time.Second), "volume", "inspect", "--", name)
+	if err == nil {
+		return true, nil
+	}
+	if !errors.Is(err, context.DeadlineExceeded) && strings.Contains(strings.ToLower(err.Error()), "no such volume") {
+		return false, nil
+	}
+	return false, err
 }
 
 // withoutEnv returns env without the variable key.

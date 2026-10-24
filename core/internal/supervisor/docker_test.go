@@ -124,6 +124,15 @@ func TestCLIStopDownVolume(t *testing.T) {
 	if err := c.VolumeRemove(ctx, "vos-mod-a-data"); err != nil {
 		t.Fatal(err)
 	}
+	if ok, err := c.VolumeExists(ctx, "vos-mod-a-pg"); err != nil || !ok {
+		t.Fatalf("volume exists: %v %v", ok, err)
+	}
+	if ok, err := fakeCLI(t, "novolume").VolumeExists(ctx, "vos-mod-a-pg"); err != nil || ok {
+		t.Fatalf("missing volume: %v %v", ok, err)
+	}
+	if _, err := fakeCLI(t, "fail").VolumeExists(ctx, "vos-mod-a-pg"); err == nil || !strings.Contains(err.Error(), "Cannot connect") {
+		t.Fatalf("daemon down: %v", err)
+	}
 	if err := fakeCLI(t, "novolume").VolumeRemove(ctx, "vos-mod-a-data"); err != nil {
 		t.Fatalf("missing volume: %v", err)
 	}
@@ -171,6 +180,8 @@ func TestCLIArguments(t *testing.T) {
 		{"stop", func(c *CLI) error { return c.ComposeStop(ctx, "vos-a", "/x/compose.json") }, "compose -p vos-a -f /x/compose.json stop", ""},
 		{"down", func(c *CLI) error { return c.ComposeDown(ctx, "vos-a", file) }, "compose -p vos-a -f " + file + " down --remove-orphans", private},
 		{"volume rm", func(c *CLI) error { return c.VolumeRemove(ctx, "vos-mod-a-data") }, "volume rm -- vos-mod-a-data", ""},
+		{"volume inspect", func(c *CLI) error { _, err := c.VolumeExists(ctx, "vos-mod-a-pg"); return err }, "volume inspect -- vos-mod-a-pg", ""},
+		{"pull postgres", func(c *CLI) error { return c.Pull(ctx, postgresPullRef) }, "pull --quiet -- " + postgresPullRef, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
