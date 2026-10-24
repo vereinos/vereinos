@@ -123,3 +123,21 @@ func TestDBNamesOwnPrefix(t *testing.T) {
 		t.Fatal("names of existing modules changed")
 	}
 }
+
+// The hint for a foreign volume must not send the admin to delete data
+// first: Docker cannot rename volumes, so it points to copying instead.
+func TestOwnershipHint(t *testing.T) {
+	vol := ownershipHint(dockerObject{kindVolume, "vos-db-foo"})
+	for _, want := range []string{"cannot rename", "Fremdes Volume", "docker volume rm -- vos-db-foo"} {
+		if !strings.Contains(vol, want) {
+			t.Errorf("volume hint %q lacks %q", vol, want)
+		}
+	}
+	if strings.Contains(strings.ToLower(vol), "rename that") {
+		t.Errorf("volume hint suggests renaming: %q", vol)
+	}
+	net := ownershipHint(dockerObject{kindNetwork, "vos-db-foo"})
+	if !strings.Contains(net, "docker network rm -- vos-db-foo") {
+		t.Errorf("network hint %q lacks the rm command", net)
+	}
+}

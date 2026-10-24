@@ -397,11 +397,21 @@ func checkOwnership(ctx context.Context, d Docker, m *manifest.Manifest) (map[do
 			if project != "" {
 				owner = "Compose project " + project
 			}
-			return nil, usagef("module %s: the %s %s already exists, but belongs to %s, not to %s; nothing was changed. Remove or rename that %s, then install again", m.ID, o.kind, o.name, owner, want, o.kind)
+			return nil, usagef("module %s: the %s %s already exists, but belongs to %s, not to %s; nothing was changed. %s", m.ID, o.kind, o.name, owner, want, ownershipHint(o))
 		}
 		existing[o] = true
 	}
 	return existing, nil
+}
+
+// ownershipHint tells how to clear a foreign network or volume. Docker cannot
+// rename volumes, and a volume may hold data the admin wants to keep, so the
+// hint for a volume points to copying before anything is deleted.
+func ownershipHint(o dockerObject) string {
+	if o.kind == kindVolume {
+		return fmt.Sprintf("Docker cannot rename volumes. If it holds data you need, do not delete it yet: copy the data out first, see \"Fremdes Volume\" in docs/supervisor.md. If it is not needed, remove it with docker volume rm -- %s, then install again", o.name)
+	}
+	return fmt.Sprintf("If nothing uses it, remove it with docker network rm -- %s, then install again", o.name)
 }
 
 // preparePostgres gets everything the db service of module id needs before

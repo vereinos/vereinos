@@ -199,6 +199,17 @@ Docker trennt Netze, Volumes und Container; gleiche Namen verschiedener Arten (N
 
 Zusätzlich prüft `install` vor `compose up`, ob ein vorhandenes Netz oder Volume mit dem Zielnamen das Projekt-Label `vos-<id>` trägt (Exit-Code 2 sonst, siehe oben). Ein Unit-Test prüft alle Namen paarweise über viele IDs aus Teilen wie `foo`, `db`, `data`, `pg`; ein Integrationstest installiert `<id>-db` und `<id>` nebeneinander.
 
+### Fremdes Volume
+
+Bricht `install` ab, weil ein Volume mit dem Zielnamen ohne passendes Label existiert (etwa von Hand angelegt, um Daten zurückzuspielen), hilft Umbenennen nicht: Docker kann Volumes nicht umbenennen, und Labels lassen sich nachträglich nicht setzen. Hat das Volume keine Daten, die du brauchst, reicht `docker volume rm -- <name>`. Sonst die Daten erst sichern:
+
+1. `docker volume create vos-sicherung-<id>` und kopieren: `docker run --rm -v <name>:/von:ro -v vos-sicherung-<id>:/nach busybox cp -a /von/. /nach/`
+2. Prüfen, dass die Kopie vollständig ist, dann `docker volume rm -- <name>`.
+3. `vos-supervisor install …` legt das Volume neu und mit Label an; danach `vos-supervisor stop <id>`.
+4. Zurückkopieren: `docker run --rm -v vos-sicherung-<id>:/von:ro -v <name>:/nach busybox cp -a /von/. /nach/`, dann `vos-supervisor start <id>` und `docker volume rm -- vos-sicherung-<id>`.
+
+Beim Volume `vos-db-<id>` passt das nur zu Daten desselben Moduls mit denselben Zugangsdaten in `<dir>/secrets/<id>/`; sonst kann sich das Modul nicht an seiner Datenbank anmelden.
+
 **Bestand:** Für Module ohne `postgres` (aus #13 und #14 installiert) ändert sich kein Name: Projekt, Netz `vos-mod-<id>`, Volume `vos-mod-<id>-data` und Container bleiben, ihre `compose.json` ist byte-gleich. Nur die Ersatzdatei von `remove` nennt als zweites Netz jetzt `vos-db-<id>` statt `vos-mod-<id>-db`; solche Netze gab es ohne `postgres` nie. Module mit `postgres` gab es vor dieser Benennung nicht.
 
 ## Zustandsordner
