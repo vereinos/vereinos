@@ -253,6 +253,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// A request from another page (a module) reads quietly: the bar of an
 	// open module tab must not keep the core session from going idle.
+	// This covers the bar only: other requests a module sends to the core
+	// without an Origin header (no-cors fetch, <img>) still count as
+	// activity; stopping that is planned, not done here.
 	identify := h.id.Identify
 	if r.Header.Get("Origin") != "" {
 		identify = h.id.IdentifyQuiet
