@@ -60,12 +60,21 @@ var acmeDelays = []time.Duration{time.Hour, 6 * time.Hour}
 
 // Budget of an ACME account, well below the limits of Let's Encrypt
 // (300 new orders per 3 hours, 50 certificates per registered domain per
-// 7 days).
+// 7 days, 10 accounts per IP address per 3 hours).
 const (
-	orderBudget       = 10
-	orderBudgetWindow = time.Hour
-	certBudget        = 40
-	certBudgetWindow  = 7 * 24 * time.Hour
+	orderBudget         = 10
+	orderBudgetWindow   = time.Hour
+	certBudget          = 40
+	certBudgetWindow    = 7 * 24 * time.Hour
+	accountBudget       = 3
+	accountBudgetWindow = 3 * time.Hour
+)
+
+// storeHold is the least wait after the own database failed once the CA
+// was asked; holdPaused stands in for a pause that could not be stored.
+const (
+	storeHold  = time.Hour
+	holdPaused = 24 * time.Hour
 )
 
 // Options configures New.
@@ -126,6 +135,10 @@ type Manager struct {
 	// Loop state, only touched by the goroutine of Tick.
 	nextSync, nextRenew time.Time
 	clients             map[string]*acme.Client
+	// hold keeps hosts from being attempted before a time when their row
+	// could not be saved, so a broken database does not turn the backoff
+	// into an attempt every minute.
+	hold map[string]time.Time
 }
 
 // New returns a Manager; it does no I/O until Sync or Tick.
@@ -149,7 +162,7 @@ func New(opts Options) (*Manager, error) {
 		checkTimeout: orDefault(opts.CheckTimeout, defaultCheckTimeout),
 		orderTimeout: orDefault(opts.OrderTimeout, defaultOrderTTL),
 		known:        map[string]bool{}, certs: map[string]*tls.Certificate{}, tokens: map[string]string{},
-		clients: map[string]*acme.Client{},
+		clients: map[string]*acme.Client{}, hold: map[string]time.Time{},
 	}
 	if opts.StagingURL != opts.DirectoryURL {
 		m.staging = opts.StagingURL
@@ -222,9 +235,10 @@ func (m *Manager) Tick(ctx context.Context) {
 
 // Sync reads the host list, adds new hosts as pending, deletes the rows of
 // hosts no longer listed (their address never comes back) and loads the
-// stored certificates into memory. A certificate whose key does not
-// decrypt (core.key was replaced) is dropped with a warning and ordered
-// anew.
+// stored certificates not yet in memory (all of them at the first call;
+// later the manager keeps memory up to date itself). A certificate whose
+// key does not decrypt (core.key was replaced) is dropped with a warning
+// and ordered anew.
 func (m *Manager) Sync(ctx context.Context) error {
 	list, err := m.hosts(ctx)
 	if err != nil {
@@ -273,7 +287,12 @@ func (m *Manager) Sync(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("certs: sync: %w", err)
 	}
-	loaded, err := m.loadCerts(ctx, now)
+	for h := range m.hold {
+		if !known[h] {
+			delete(m.hold, h)
+		}
+	}
+	loaded, err := m.loadCerts(ctx, now, known)
 	if err != nil {
 		return err
 	}
@@ -283,7 +302,17 @@ func (m *Manager) Sync(ctx context.Context) error {
 	return nil
 }
 
-func (m *Manager) loadCerts(ctx context.Context, now time.Time) (map[string]*tls.Certificate, error) {
+// loadCerts returns the certificates in memory of the hosts in known plus
+// the stored ones not yet in memory; only those are decrypted and parsed.
+func (m *Manager) loadCerts(ctx context.Context, now time.Time, known map[string]bool) (map[string]*tls.Certificate, error) {
+	out := map[string]*tls.Certificate{}
+	m.mu.RLock()
+	for h, c := range m.certs {
+		if known[h] {
+			out[h] = c
+		}
+	}
+	m.mu.RUnlock()
 	rows, err := m.st.DB().QueryContext(ctx, `SELECT host, chain_pem, key_enc FROM tls_certs`)
 	if err != nil {
 		return nil, fmt.Errorf("certs: load: %w", err)
@@ -299,13 +328,14 @@ func (m *Manager) loadCerts(ctx context.Context, now time.Time) (map[string]*tls
 			rows.Close()
 			return nil, fmt.Errorf("certs: load: %w", err)
 		}
-		all = append(all, s)
+		if out[s.host] == nil {
+			all = append(all, s)
+		}
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("certs: load: %w", err)
 	}
-	out := make(map[string]*tls.Certificate, len(all))
 	for _, s := range all {
 		c, err := m.parseStored(s.host, s.chain, s.sealed)
 		if err == nil {
@@ -415,7 +445,7 @@ func (m *Manager) processDue(ctx context.Context) error {
 		m.mu.RLock()
 		known := m.known[h.host]
 		m.mu.RUnlock()
-		if !known {
+		if !known || now.Before(m.hold[h.host]) {
 			continue
 		}
 		if err := m.attempt(ctx, h); err != nil {
@@ -430,8 +460,18 @@ func (m *Manager) processDue(ctx context.Context) error {
 // error is returned; the outcome lands in the row of the host.
 func (m *Manager) attempt(ctx context.Context, h hostRow) error {
 	now := m.now()
+	m.mu.RLock()
+	c := m.certs[h.host]
+	m.mu.RUnlock()
+	hasCert := c != nil && now.Before(c.Leaf.NotAfter)
+	if hasCert && !renewalDue(c.Leaf.NotBefore, c.Leaf.NotAfter, now) {
+		// The certificate in memory is good (e.g. its row could not be
+		// saved before): ordering again would only spend the limits of
+		// the CA. The row catches up.
+		h.state, h.reason, h.checkFailures, h.acmeFailures, h.next = stateValid, ReasonOK, 0, 0, time.Time{}
+		return m.finish(ctx, h, slog.LevelInfo, "tls: certificate in memory is valid, nothing ordered")
+	}
 	h.last = now
-	hasCert := m.validCert(h.host, now)
 	if r := m.Check(ctx, h.host); !r.OK() {
 		if ctx.Err() != nil {
 			return nil
@@ -470,8 +510,15 @@ func (m *Manager) failed(ctx context.Context, h hostRow, err error, reason strin
 		return m.finish(ctx, h, slog.LevelWarn, "tls: budget of the ACME account used up, order not sent")
 	}
 	var se *storeError
-	if errors.As(err, &se) {
+	if errors.As(err, &se) && !se.afterCA {
 		return se.err
+	}
+	if se != nil {
+		// The CA has registered or issued, but core.db could not keep it.
+		// Count it like a failure at the CA (1 h, 6 h, then paused), so
+		// the core does not register or order again every minute.
+		m.log.ErrorContext(ctx, "tls: storing after ordering failed", "host", h.host, "err", se.err)
+		reason = ReasonStoreFailed
 	}
 	h.reason = reason
 	h.acmeFailures++
@@ -488,19 +535,24 @@ func (m *Manager) failed(ctx context.Context, h hostRow, err error, reason strin
 
 // finish stores h and logs host, state and reason only: no addresses,
 // paths, tokens or error texts of the CA (they can carry addresses).
+// If the row cannot be saved, the host is held in memory until its next
+// attempt, at least storeHold (holdPaused for a pause).
 func (m *Manager) finish(ctx context.Context, h hostRow, level slog.Level, msg string) error {
+	m.log.Log(ctx, level, msg, "host", h.host, "state", h.state, "reason", h.reason)
 	if err := saveHost(ctx, m.st.DB(), h); err != nil {
+		now := m.now()
+		until := now.Add(storeHold)
+		if h.next.After(until) {
+			until = h.next
+		}
+		if h.state == statePaused {
+			until = now.Add(holdPaused)
+		}
+		m.hold[h.host] = until
 		return fmt.Errorf("certs: save host: %w", err)
 	}
-	m.log.Log(ctx, level, msg, "host", h.host, "state", h.state, "reason", h.reason)
+	delete(m.hold, h.host)
 	return nil
-}
-
-func (m *Manager) validCert(host string, now time.Time) bool {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	c := m.certs[host]
-	return c != nil && now.Before(c.Leaf.NotAfter)
 }
 
 func (m *Manager) setCert(host string, c *tls.Certificate) {

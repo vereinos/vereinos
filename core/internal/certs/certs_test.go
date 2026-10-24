@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -101,23 +102,25 @@ func TestCheck(t *testing.T) {
 		name  string
 		addrs []netip.Addr
 		want  string
+		bad   []netip.Addr
 	}{
-		{"no records", nil, ReasonDNSMissing},
-		{"own address", []netip.Addr{ourIP}, ReasonOK},
-		{"own IPv4 and IPv6", []netip.Addr{ourIP, ourIP6}, ReasonOK},
-		{"IPv4-mapped own address", []netip.Addr{netip.AddrFrom16(ourIP.As16())}, ReasonOK},
-		{"foreign address", []netip.Addr{foreignIP}, ReasonDNSOtherHost},
-		{"own A, foreign AAAA", []netip.Addr{ourIP, ourIP6, foreignIP6}, ReasonDNSOtherHost},
-		{"port 80 closed", []netip.Addr{deadIP}, ReasonPort80Unreachable},
-		{"no answer", []netip.Addr{slowIP}, ReasonTimeout},
+		{"no records", nil, ReasonDNSMissing, nil},
+		{"own address", []netip.Addr{ourIP}, ReasonOK, nil},
+		{"own IPv4 and IPv6", []netip.Addr{ourIP, ourIP6}, ReasonOK, nil},
+		{"IPv4-mapped own address", []netip.Addr{netip.AddrFrom16(ourIP.As16())}, ReasonOK, nil},
+		{"foreign address", []netip.Addr{foreignIP}, ReasonDNSOtherHost, []netip.Addr{foreignIP}},
+		{"own A, foreign AAAA", []netip.Addr{ourIP, ourIP6, foreignIP6}, ReasonDNSOtherHost, []netip.Addr{foreignIP6}},
+		{"foreign and closed", []netip.Addr{deadIP, foreignIP, foreignIP6}, ReasonDNSOtherHost, []netip.Addr{foreignIP, foreignIP6}},
+		{"port 80 closed", []netip.Addr{deadIP}, ReasonPort80Unreachable, []netip.Addr{deadIP}},
+		{"no answer", []netip.Addr{slowIP}, ReasonTimeout, []netip.Addr{slowIP}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			host := strings.NewReplacer(" ", "-", ",", "").Replace(strings.ToLower(tc.name)) + ".verein.example"
 			if tc.addrs != nil {
 				f.setDNS(host, tc.addrs...)
 			}
-			if got := f.manager().Check(context.Background(), host); got.Reason != tc.want {
-				t.Fatalf("Check = %q, want %q", got.Reason, tc.want)
+			if got := f.manager().Check(context.Background(), host); got.Reason != tc.want || !slices.Equal(got.Addrs, tc.bad) {
+				t.Fatalf("Check = %q %v, want %q %v", got.Reason, got.Addrs, tc.want, tc.bad)
 			}
 		})
 	}
@@ -197,8 +200,8 @@ func TestACMEBackoffPauseRestartRetry(t *testing.T) {
 	if _, err := Retry(context.Background(), f.st, log, by, "nope.example", f.clock.Now()); !errors.Is(err, ErrUnknownHost) {
 		t.Fatalf("retry unknown host: %v", err)
 	}
-	if n, err := Retry(context.Background(), f.st, log, by, coreHost, f.clock.Now()); err != nil || n != 1 {
-		t.Fatalf("retry = %d, %v", n, err)
+	if r, err := Retry(context.Background(), f.st, log, by, coreHost, f.clock.Now()); err != nil || !slices.Equal(r.Due, []string{coreHost}) || len(r.Valid) != 0 {
+		t.Fatalf("retry = %+v, %v", r, err)
 	}
 	recs, err := log.List(context.Background(), audit.Filter{Action: ActionRetry})
 	if err != nil || len(recs) != 1 || recs[0].Details["host"] != coreHost || recs[0].Actor != by {
@@ -491,9 +494,9 @@ func TestRetryAll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := Retry(context.Background(), f.st, log, audit.Actor{Type: audit.ActorSystem, ID: "cli"}, "", f.clock.Now())
-	if err != nil || n != 2 {
-		t.Fatalf("retry = %d, %v", n, err)
+	r, err := Retry(context.Background(), f.st, log, audit.Actor{Type: audit.ActorSystem, ID: "cli"}, "", f.clock.Now())
+	if err != nil || !slices.Equal(r.Due, []string{"a.verein.example"}) || !slices.Equal(r.Valid, []string{coreHost}) {
+		t.Fatalf("retry = %+v, %v", r, err)
 	}
 	// The valid host with a fresh certificate waits for renewal; the other
 	// is due now.

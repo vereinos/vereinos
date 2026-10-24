@@ -29,6 +29,9 @@ const (
 	ReasonStagingFailed = "staging_failed"
 	// ReasonACMEFailed: the order at the CA failed.
 	ReasonACMEFailed = "acme_failed"
+	// ReasonStoreFailed: the own database failed after the CA was asked
+	// (account registered or certificate issued, but not stored).
+	ReasonStoreFailed = "store_failed"
 )
 
 // challengePath is where HTTP-01 tokens are served (RFC 8555 §8.3).
@@ -44,9 +47,15 @@ type Resolver interface {
 
 // Result is the outcome of Check.
 type Result struct {
-	// Reason is ReasonOK or the first problem found: ReasonDNSMissing,
-	// ReasonDNSOtherHost, ReasonPort80Unreachable or ReasonTimeout.
+	// Reason is ReasonOK or the most telling problem found:
+	// ReasonDNSMissing, ReasonDNSOtherHost, ReasonPort80Unreachable or
+	// ReasonTimeout.
 	Reason string
+	// Addrs are the resolved addresses that failed with Reason, sorted;
+	// empty for ReasonOK, ReasonDNSMissing and a DNS timeout. They let a
+	// caller say which record is wrong ("the AAAA record 2001:db8::1
+	// points at another server"). They do not go into logs.
+	Addrs []netip.Addr
 }
 
 // OK reports whether the check passed.
@@ -62,6 +71,16 @@ var rank = map[string]int{ReasonOK: 0, ReasonTimeout: 1, ReasonPort80Unreachable
 // Host: host must return the token the core just made up. That shows DNS
 // points at this core and its port 80 listener answers. Redirects are not
 // followed; the whole check is bounded by a time limit.
+//
+// Every resolved address is probed, loopback and private ones included:
+// today the hosts come from ingress.Hosts only (public_url and labels the
+// core makes), and on Debian /etc/hosts often maps the own name to
+// 127.0.1.1, which must not fail the check. A caller that checks a host
+// someone typed in (the planned setup step "Domain") must probe global
+// unicast addresses only — skip loopback, private, link-local,
+// unspecified and multicast addresses with a reason code of its own —,
+// check the right of the caller and limit the requests. Otherwise the
+// reason codes scan port 80 of the internal network.
 func (m *Manager) Check(ctx context.Context, host string) Result {
 	host = normalize(host)
 	ctx, cancel := context.WithTimeout(ctx, m.checkTimeout)
@@ -69,9 +88,9 @@ func (m *Manager) Check(ctx context.Context, host string) Result {
 	addrs, err := m.resolver.LookupNetIP(ctx, "ip", host)
 	if err != nil {
 		if isTimeout(ctx, err) {
-			return Result{ReasonTimeout}
+			return Result{Reason: ReasonTimeout}
 		}
-		return Result{ReasonDNSMissing}
+		return Result{Reason: ReasonDNSMissing}
 	}
 	for i, a := range addrs {
 		addrs[i] = a.Unmap()
@@ -79,18 +98,22 @@ func (m *Manager) Check(ctx context.Context, host string) Result {
 	slices.SortFunc(addrs, func(a, b netip.Addr) int { return a.Compare(b) })
 	addrs = slices.Compact(addrs)
 	if len(addrs) == 0 {
-		return Result{ReasonDNSMissing}
+		return Result{Reason: ReasonDNSMissing}
 	}
 	token, content := randomToken(), randomToken()
 	m.addToken(host, token, content)
 	defer m.removeToken(host, token)
-	worst := ReasonOK
+	res := Result{Reason: ReasonOK}
 	for _, a := range addrs {
-		if r := m.probe(ctx, a, host, token, content); rank[r] > rank[worst] {
-			worst = r
+		switch r := m.probe(ctx, a, host, token, content); {
+		case r == ReasonOK:
+		case rank[r] > rank[res.Reason]:
+			res = Result{Reason: r, Addrs: []netip.Addr{a}}
+		case r == res.Reason:
+			res.Addrs = append(res.Addrs, a)
 		}
 	}
-	return Result{worst}
+	return res
 }
 
 func (m *Manager) probe(ctx context.Context, addr netip.Addr, host, token, content string) string {

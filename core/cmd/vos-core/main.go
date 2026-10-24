@@ -26,6 +26,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -151,7 +152,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 		slog.Info("vos-core listening", "http_addr", cfg.TLSHTTPAddr, "https_addr", cfg.TLSHTTPSAddr, "tls", cfg.TLS, "version", version.Version)
 	} else {
 		srv := newServer(cfg.Addr, handler)
-		ln, err := listen(cfg.Addr)
+		ln, err := listen("addr", cfg.Addr)
 		if err != nil {
 			return err
 		}
@@ -185,21 +186,29 @@ type listener struct {
 	ln  net.Listener
 }
 
-// listen opens addr. Binding a port below 1024 without the capability
-// gets a message that says what to do.
-func listen(addr string) (net.Listener, error) {
+// listen opens addr, the value of the setting key. A port below 1024
+// without the capability and a port in use get a message that says what
+// to do.
+func listen(key, addr string) (net.Listener, error) {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return nil, listenError(addr, err)
+		return nil, listenError(key, addr, err)
 	}
 	return ln, nil
 }
 
-func listenError(addr string, err error) error {
-	if errors.Is(err, syscall.EACCES) {
-		return fmt.Errorf("listen on %s: permission denied. Ports below 1024 need the capability CAP_NET_BIND_SERVICE: run vos-core as its own user (not root) with AmbientCapabilities=CAP_NET_BIND_SERVICE in the systemd unit, see docs/konfiguration.md: %w", addr, err)
+func listenError(key, addr string, err error) error {
+	port := addr
+	if _, p, err := net.SplitHostPort(addr); err == nil {
+		port = p
 	}
-	return fmt.Errorf("listen on %s: %w", addr, err)
+	switch {
+	case errors.Is(err, syscall.EACCES):
+		return fmt.Errorf("listen on %s (%s): permission denied. The service may not open port %s: on Linux only root may open ports below 1024, or a program with the capability (a single special right) CAP_NET_BIND_SERVICE. Run vos-core as its own user (not root) with AmbientCapabilities=CAP_NET_BIND_SERVICE in the systemd unit, see docs/konfiguration.md: %w", addr, key, port, err)
+	case errors.Is(err, syscall.EADDRINUSE):
+		return fmt.Errorf("listen on %s (%s): port %s is already in use, often by another web server such as Apache or nginx. Show which program: ss -ltnp 'sport = :%s'. Stop it for good (e.g. systemctl disable --now apache2 or nginx) or set another %s, see docs/tls.md#fehlersuche: %w", addr, key, port, port, key, err)
+	}
+	return fmt.Errorf("listen on %s (%s): %w", addr, key, err)
 }
 
 // serveAll serves on all listeners until ctx ends or one server fails,
@@ -268,11 +277,11 @@ func acmeServers(ctx context.Context, wg *sync.WaitGroup, st *store.Store, cfg c
 	httpsSrv := newServer(cfg.TLSHTTPSAddr, hsts(handler))
 	httpsSrv.TLSConfig = &tls.Config{GetCertificate: mgr.GetCertificate, MinVersion: tls.VersionTLS12}
 	httpSrv.ErrorLog, httpsSrv.ErrorLog = connErrorLog(slog.Default()), connErrorLog(slog.Default())
-	lnHTTP, err := listen(cfg.TLSHTTPAddr)
+	lnHTTP, err := listen("tls_http_addr", cfg.TLSHTTPAddr)
 	if err != nil {
 		return nil, err
 	}
-	lnHTTPS, err := listen(cfg.TLSHTTPSAddr)
+	lnHTTPS, err := listen("tls_https_addr", cfg.TLSHTTPSAddr)
 	if err != nil {
 		_ = lnHTTP.Close()
 		return nil, err
@@ -299,25 +308,67 @@ func hsts(next http.Handler) http.Handler {
 	})
 }
 
-// clientAddr matches the client address net/http puts into its log lines
-// ("TLS handshake error from 192.0.2.1:4711: …", "panic serving …").
-var clientAddr = regexp.MustCompile(`\b(from|serving) (\[[^\]]*\]|[^\s:\[]+):\d+`)
-
 // connErrorLog is the ErrorLog of the servers with tls "acme". Failed
-// handshakes (scanners, unknown names) are dropped; client addresses in
-// other lines are removed: they must not reach the log.
+// handshakes (scanners, unknown names) and lines that quote bytes of a
+// request are dropped; every IP address in other lines (IPv4 or IPv6, with
+// or without brackets and port) is replaced, whatever word comes before
+// it: client addresses must not reach the log.
 func connErrorLog(l *slog.Logger) *log.Logger {
 	return log.New(connLogWriter{l}, "", 0)
 }
 
 type connLogWriter struct{ l *slog.Logger }
 
+// droppedLines mark lines of net/http and its HTTP/2 server that are
+// noise from scanners or carry bytes a client sent ("bogus greeting").
+var droppedLines = []string{"TLS handshake error", "error reading preface", "bogus greeting"}
+
 func (w connLogWriter) Write(p []byte) (int, error) {
 	line := strings.TrimSpace(string(p))
-	if !strings.Contains(line, "TLS handshake error") {
-		w.l.Warn("vos-core: http server", "line", clientAddr.ReplaceAllString(line, "$1 <client>"))
+	for _, d := range droppedLines {
+		if strings.Contains(line, d) {
+			return len(p), nil
+		}
 	}
+	w.l.Warn("vos-core: http server", "line", scrubAddrs(line))
 	return len(p), nil
+}
+
+// addrCandidate matches runs that may hold an IP address: bracketed, or
+// hex digits, dots and colons with at least one dot or colon.
+var addrCandidate = regexp.MustCompile(`\[[0-9A-Za-z:.%_-]+\](:[0-9]+)?|[0-9A-Fa-f:.]*[:.][0-9A-Fa-f:.]*(%[0-9A-Za-z_.-]+)?`)
+
+// maxAddrRun bounds the runs scrubAddrs takes apart; a longer one is
+// replaced as a whole. The longest address with zone and port is shorter.
+const maxAddrRun = 80
+
+// scrubAddrs replaces every IP address in s, with port if there is one,
+// by <client>. Runs that only look like addresses ("http2:", "1.2") stay.
+func scrubAddrs(s string) string {
+	return addrCandidate.ReplaceAllStringFunc(s, scrubRun)
+}
+
+func scrubRun(run string) string {
+	if len(run) > maxAddrRun {
+		return "<client>"
+	}
+	for i := range len(run) {
+		for j := len(run); j > i; j-- {
+			if isAddr(run[i:j]) {
+				return run[:i] + "<client>" + scrubRun(run[j:])
+			}
+		}
+	}
+	return run
+}
+
+func isAddr(s string) bool {
+	if _, err := netip.ParseAddrPort(s); err == nil {
+		return true
+	}
+	s = strings.TrimSuffix(strings.TrimPrefix(s, "["), "]")
+	_, err := netip.ParseAddr(s)
+	return err == nil
 }
 
 // The sign-in service is what tells roles who made a request.

@@ -23,31 +23,43 @@ Der Standard für `addr` lauscht nur lokal. Wer den Kern im Netz erreichbar mach
 
 ## TLS mit ACME und systemd
 
-Mit `"tls": "acme"` lauscht der Kern selbst auf `tls_http_addr` und `tls_https_addr` und holt die Zertifikate bei Let's Encrypt (Ablauf, Zustände und Fehlersuche: [TLS mit ACME](tls.md)). Der Standard im Code bleibt `off`. Die Konfigurationsdatei des späteren Debian-Pakets setzt `acme`, das ist also der Standard auf einem VPS. Mit `acme` lehnt der Kern beim Start mit Exit-Code 2 ab, jeweils mit eigener Meldung:
+Mit `"tls": "acme"` lauscht der Kern selbst auf `tls_http_addr` und `tls_https_addr` und holt die Zertifikate bei Let's Encrypt (Ablauf, Zustände und Fehlersuche: [TLS mit ACME](tls.md)).
+
+**Standard:** Die Programmdatei `vos-core` nutzt ohne Konfiguration `"tls": "off"`. Das geplante Debian-Paket installiert eine Konfigurationsdatei mit `"tls": "acme"`; wer das Paket nutzt, muss TLS also nicht selbst einschalten. DNS-Einträge und Firewall richtet in jedem Fall die Administration ein (siehe [Einrichten](tls.md#einrichten)).
+
+Mit `acme` lehnt der Kern beim Start mit Exit-Code 2 ab, jeweils mit eigener Meldung:
 
 - ein `public_url`, das nicht `https://<hostname>` ohne Port (oder mit `:443`) ist, etwa `https://verein.example:8443`,
 - `localhost` (auch `*.localhost`) als Host: Für ihn gibt es kein Zertifikat,
-- ein ausdrücklich gesetztes `addr` (in Datei oder `VOS_ADDR`): Es gilt dann nicht, gemeint ist meist `tls_https_addr`.
+- ein ausdrücklich gesetztes `addr` (in Datei oder `VOS_ADDR`): Es gilt dann nicht. Entfernen, oder `tls_https_addr` setzen.
 
 Die Warnung „reachable from the network“ entfällt mit `acme`: Der Kern spricht dann selbst TLS.
 
-Port 80 und 443 darf unter Linux nur root öffnen oder ein Prozess mit der Capability `CAP_NET_BIND_SERVICE`. Der Kern läuft **nie als root**, sondern als eigener Benutzer mit genau dieser Capability. Ausschnitt einer systemd-Unit (die fertige Unit folgt mit dem Debian-Paket):
+Unter Linux darf nur root Ports unter 1024 öffnen, also auch 80 und 443, oder ein Programm mit der Capability `CAP_NET_BIND_SERVICE`. Eine Capability ist ein einzelnes Sonderrecht von root, hier nur dieses eine. Der Kern läuft **nie als root**, sondern als eigener Benutzer mit genau diesem Recht. Ausschnitt einer systemd-Unit (die fertige Unit folgt mit dem Debian-Paket):
 
 ```ini
 [Service]
 User=vereinos
 Group=vereinos
 ExecStart=/usr/bin/vos-core
+# Nur das Recht, Ports unter 1024 zu öffnen, und keines dazu:
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 NoNewPrivileges=true
+# Exit-Code 2 heißt falsche Konfiguration: nicht endlos neu starten.
 RestartPreventExitStatus=2
 ```
 
-Fehlt die Capability, bricht der Start mit Exit-Code 1 ab:
+Fehlt das Recht, bricht der Start mit Exit-Code 1 ab:
 
 ```
-ERROR vos-core stopped err="listen on :443: permission denied. Ports below 1024 need the capability CAP_NET_BIND_SERVICE: …"
+ERROR vos-core stopped err="listen on :80 (tls_http_addr): permission denied. The service may not open port 80: on Linux only root may open ports below 1024, or a program with the capability (a single special right) CAP_NET_BIND_SERVICE. …"
+```
+
+Belegt schon ein anderes Programm den Port, meist ein Webserver wie Apache oder nginx, bricht der Start ebenfalls mit Exit-Code 1 ab und nennt den Befehl, der das Programm zeigt:
+
+```
+ERROR vos-core stopped err="listen on :80 (tls_http_addr): port 80 is already in use, often by another web server such as Apache or nginx. Show which program: ss -ltnp 'sport = :80'. Stop it for good (e.g. systemctl disable --now apache2 or nginx) or set another tls_http_addr, …"
 ```
 
 ## Öffentliche Adresse

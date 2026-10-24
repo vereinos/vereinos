@@ -16,12 +16,12 @@ CREATE TABLE acme_accounts (
 	created_at    TEXT NOT NULL
 ) STRICT;
 
--- New orders and certificates per account, for the budget below the
--- limits of Let's Encrypt. Kept for 7 days, so the budget survives a
--- restart.
+-- New orders, certificates and account registrations per directory, for
+-- the budget below the limits of Let's Encrypt. Kept for 7 days, so the
+-- budget survives a restart.
 CREATE TABLE acme_orders (
 	directory_url TEXT NOT NULL,
-	kind          TEXT NOT NULL CHECK (kind IN ('order', 'cert')),
+	kind          TEXT NOT NULL CHECK (kind IN ('order', 'cert', 'account')),
 	-- Time the request was sent (RFC 3339, UTC, whole seconds).
 	at            TEXT NOT NULL
 ) STRICT;

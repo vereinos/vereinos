@@ -174,20 +174,31 @@ func Status(ctx context.Context, st *store.Store) ([]HostStatus, error) {
 	return out, nil
 }
 
+// RetryResult tells what Retry did.
+type RetryResult struct {
+	// Due are the hosts the running core tries at its next tick: without
+	// a valid certificate or with one due for renewal.
+	Due []string
+	// Valid are the hosts with a valid certificate not yet due for
+	// renewal; nothing is ordered for them now.
+	Valid []string
+}
+
 // Retry clears backoff and pause of host, or of all hosts if host is "",
 // and records ActionRetry. A host without a valid certificate (or with one
 // due for renewal) is tried at the next tick of the running core; others
-// wait for the renewal check. It returns the number of hosts reset.
-func Retry(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, host string, now time.Time) (int, error) {
-	var n int
+// wait for the renewal check.
+func Retry(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, host string, now time.Time) (RetryResult, error) {
+	var res RetryResult
 	err := st.Tx(ctx, func(tx *sql.Tx) error {
+		res = RetryResult{}
 		q := `SELECT h.host, c.issued_at, c.not_after FROM tls_hosts h LEFT JOIN tls_certs c ON c.host = h.host`
 		var args []any
 		if host != "" {
 			q += ` WHERE h.host = ?`
 			args = append(args, host)
 		}
-		rows, err := tx.QueryContext(ctx, q, args...)
+		rows, err := tx.QueryContext(ctx, q+` ORDER BY h.host`, args...)
 		if err != nil {
 			return err
 		}
@@ -230,9 +241,13 @@ func Retry(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor,
 				state, nullTime(next), t.host); err != nil {
 				return err
 			}
+			if next.IsZero() {
+				res.Valid = append(res.Valid, t.host)
+			} else {
+				res.Due = append(res.Due, t.host)
+			}
 		}
-		n = len(targets)
-		details := map[string]string{"hosts": strconv.Itoa(n)}
+		details := map[string]string{"hosts": strconv.Itoa(len(targets))}
 		if host != "" && utf8.RuneCountInString(host) <= 128 {
 			details["host"] = host
 		}
@@ -240,12 +255,12 @@ func Retry(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor,
 		return err
 	})
 	if errors.Is(err, ErrUnknownHost) {
-		return 0, ErrUnknownHost
+		return RetryResult{}, ErrUnknownHost
 	}
 	if err != nil {
-		return 0, fmt.Errorf("certs: retry: %w", err)
+		return RetryResult{}, fmt.Errorf("certs: retry: %w", err)
 	}
-	return n, nil
+	return res, nil
 }
 
 // renewalDue reports whether less than a third of the lifetime of a

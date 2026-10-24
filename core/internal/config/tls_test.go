@@ -25,7 +25,7 @@ func TestLoadTLS(t *testing.T) {
 		{"unknown mode", `{"tls": "on"}`, nil, []string{`tls: "on" is not one of "off", "acme" (from FILE)`}},
 		{"unknown mode from env", `{}`, []string{"VOS_TLS=ACME"}, []string{`tls: "ACME" is not one of "off", "acme" (from VOS_TLS)`}},
 		{"acme with http://localhost", `{"tls": "acme"}`, []string{"VOS_PUBLIC_URL=http://localhost"}, []string{
-			`public_url: "http://localhost" must be https://<host name> without port (or with :443) with tls "acme" (from VOS_PUBLIC_URL)`,
+			`public_url: "http://localhost" must be https://<host name> without port with tls "acme", e.g. https://verein.example (from VOS_PUBLIC_URL)`,
 			`public_url: "http://localhost" must not be localhost with tls "acme"`,
 		}},
 		{"acme with default public_url", `{"tls": "acme"}`, nil, []string{
@@ -36,10 +36,10 @@ func TestLoadTLS(t *testing.T) {
 			`public_url: "https://x.localhost" must not be localhost with tls "acme"; a certificate needs a public host name (from FILE)`,
 		}},
 		{"acme with port 8443", `{"tls": "acme", "public_url": "https://verein.example:8443"}`, nil, []string{
-			`public_url: "https://verein.example:8443" must be https://<host name> without port (or with :443) with tls "acme" (from FILE)`,
+			`public_url: "https://verein.example:8443" must be https://<host name> without port with tls "acme", e.g. https://verein.example (from FILE)`,
 		}},
 		{"acme with addr from file", `{"tls": "acme", "addr": "0.0.0.0:443"}`, []string{pub}, []string{
-			`addr: "0.0.0.0:443" must not be set with tls "acme"; the core listens on tls_http_addr and tls_https_addr, set tls_https_addr instead (from FILE)`,
+			`addr: "0.0.0.0:443" must not be set with tls "acme": remove it, or set tls_https_addr (from FILE)`,
 		}},
 		{"acme with addr from env", `{"tls": "acme"}`, []string{pub, "VOS_ADDR=127.0.0.1:8300"}, []string{
 			`addr: "127.0.0.1:8300" must not be set with tls "acme"`,

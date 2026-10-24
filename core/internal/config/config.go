@@ -426,7 +426,7 @@ func (c Config) Validate() error {
 // browsers open on the default https port.
 func (c Config) validateACME(fail, checkAddr func(key, val, src, s string)) {
 	if c.src.addr != "" {
-		fail("addr", c.Addr, c.src.addr, `must not be set with tls "acme"; the core listens on tls_http_addr and tls_https_addr, set tls_https_addr instead`)
+		fail("addr", c.Addr, c.src.addr, `must not be set with tls "acme": remove it, or set tls_https_addr`)
 	}
 	checkAddr("tls_http_addr", c.TLSHTTPAddr, c.src.httpAddr, ":80")
 	checkAddr("tls_https_addr", c.TLSHTTPSAddr, c.src.httpsAddr, ":443")
@@ -438,7 +438,7 @@ func (c Config) validateACME(fail, checkAddr func(key, val, src, s string)) {
 		return // reported by Validate
 	}
 	if u.Scheme != "https" || u.Port() != "" {
-		fail("public_url", c.PublicURL, c.src.publicURL, `must be https://<host name> without port (or with :443) with tls "acme"`)
+		fail("public_url", c.PublicURL, c.src.publicURL, `must be https://<host name> without port with tls "acme", e.g. https://verein.example`)
 	}
 	if h := u.Hostname(); h == "localhost" || strings.HasSuffix(h, ".localhost") {
 		fail("public_url", c.PublicURL, c.src.publicURL, `must not be localhost with tls "acme"; a certificate needs a public host name`)

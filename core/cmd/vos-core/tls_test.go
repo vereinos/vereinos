@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -49,15 +50,27 @@ func TestTLSStatusRetry(t *testing.T) {
 	}
 	code, out, stderr := f.runTLSCmd("status")
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if code != 0 || stderr != "" || len(lines) != 3 || !strings.HasPrefix(lines[0], "HOST") ||
-		!strings.Contains(lines[1], "imkerei-k7m2qx9a.verein.example  pending  dns_missing  -") || !strings.Contains(lines[1], "2026-10-22T10:00:00Z") ||
+	if code != 0 || len(lines) != 3 || !strings.HasPrefix(lines[0], "HOST") ||
+		!strings.Contains(lines[1], "imkerei-k7m2qx9a.verein.example  pending  dns_missing  -") || !strings.Contains(lines[1], "2026-10-22T10:00:00Z (in 60 min)") ||
 		!strings.Contains(lines[2], "verein.example") || !strings.Contains(lines[2], "paused   acme_failed") {
 		t.Fatalf("status: exit %d, stderr %q:\n%s", code, stderr, out)
+	}
+	// Under the table: a hint per problem, from the central table.
+	for _, want := range []string{
+		"imkerei-k7m2qx9a.verein.example: " + strings.ReplaceAll(certs.Hints[certs.ReasonDNSMissing], "<host>", "imkerei-k7m2qx9a.verein.example"),
+		"verein.example: " + certs.Hints[certs.ReasonACMEFailed],
+		"verein.example: Paused: no automatic attempt any more. Fix the cause first, then run: sudo -u vereinos vos-core tls retry verein.example",
+		"docs/tls.md#fehlersuche",
+		"state stored in the database",
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("status hints lack %q:\n%s", want, stderr)
+		}
 	}
 	if code, _, stderr := f.runTLSCmd("retry", "nope.example"); code != exitConfig || !strings.Contains(stderr, "not known") {
 		t.Fatalf("retry unknown: exit %d, %s", code, stderr)
 	}
-	if code, stdout, stderr := f.runTLSCmd("retry", "Verein.Example."); code != 0 || stdout != "" || !strings.Contains(stderr, "Reset 1 host") {
+	if code, stdout, stderr := f.runTLSCmd("retry", "Verein.Example."); code != 0 || stdout != "" || !strings.Contains(stderr, "Reset 1 host(s): verein.example.") {
 		t.Fatalf("retry: exit %d, %s", code, stderr)
 	}
 	recs := f.auditActions(certs.ActionRetry)
@@ -70,6 +83,22 @@ func TestTLSStatusRetry(t *testing.T) {
 	}
 	if code, _, stderr := f.runTLSCmd("retry"); code != 0 || !strings.Contains(stderr, "Reset 2 host") {
 		t.Fatalf("retry all: exit %d, %s", code, stderr)
+	}
+	// A host with a fresh certificate is named apart: nothing is ordered.
+	if _, err := db.Exec(`INSERT INTO tls_certs (host, chain_pem, key_enc, not_after, issued_at) VALUES ('verein.example', '', X'00', '2027-01-20T09:00:00Z', '2026-10-22T09:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr = f.runTLSCmd("retry")
+	if code != 0 || !strings.Contains(stderr, "Reset 1 host(s): imkerei-k7m2qx9a.verein.example.") ||
+		!strings.Contains(stderr, "Valid certificate, not due for renewal: verein.example. Nothing is ordered now") {
+		t.Fatalf("retry with a valid host: exit %d, %s", code, stderr)
+	}
+	// Without hosts there is nothing to reset.
+	if _, err := db.Exec(`DELETE FROM tls_hosts`); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := f.runTLSCmd("retry"); code != 0 || !strings.Contains(stderr, "No hosts yet, nothing to reset") || strings.Contains(stderr, "Reset") {
+		t.Fatalf("retry without hosts: exit %d, %s", code, stderr)
 	}
 }
 
@@ -146,25 +175,79 @@ func TestHSTSOnCoreAndModuleHosts(t *testing.T) {
 func slicesEqual(a, b []string) bool { return strings.Join(a, "\x00") == strings.Join(b, "\x00") }
 
 func TestListenError(t *testing.T) {
-	denied := listenError(":443", &net.OpError{Op: "listen", Net: "tcp", Err: os.NewSyscallError("bind", syscall.EACCES)})
-	if !strings.Contains(denied.Error(), "CAP_NET_BIND_SERVICE") || !strings.Contains(denied.Error(), "not root") || !errors.Is(denied, syscall.EACCES) {
-		t.Fatalf("EACCES: %v", denied)
+	bindErr := func(errno syscall.Errno) error {
+		return &net.OpError{Op: "listen", Net: "tcp", Err: os.NewSyscallError("bind", errno)}
 	}
-	if other := listenError(":443", errors.New("address already in use")); strings.Contains(other.Error(), "CAP_NET_BIND_SERVICE") {
-		t.Fatalf("other error: %v", other)
+	for _, tc := range []struct {
+		name, key, addr string
+		err             error
+		want            []string
+		not             []string
+	}{
+		{"no capability", "tls_https_addr", ":443", bindErr(syscall.EACCES),
+			[]string{"(tls_https_addr)", "may not open port 443", "only root", "CAP_NET_BIND_SERVICE", "not root", "AmbientCapabilities"}, []string{"in use"}},
+		{"port in use", "tls_http_addr", ":80", bindErr(syscall.EADDRINUSE),
+			[]string{"(tls_http_addr)", "port 80 is already in use", "Apache or nginx", "ss -ltnp 'sport = :80'", "systemctl disable --now", "another tls_http_addr"}, []string{"CAP_NET_BIND_SERVICE"}},
+		{"other", "addr", "127.0.0.1:8300", errors.New("no such device"),
+			[]string{"listen on 127.0.0.1:8300 (addr): no such device"}, []string{"CAP_NET_BIND_SERVICE", "in use"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := listenError(tc.key, tc.addr, tc.err)
+			if !errors.Is(got, tc.err) {
+				t.Errorf("%v does not wrap %v", got, tc.err)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(got.Error(), w) {
+					t.Errorf("lacks %q: %v", w, got)
+				}
+			}
+			for _, n := range tc.not {
+				if strings.Contains(got.Error(), n) {
+					t.Errorf("has %q: %v", n, got)
+				}
+			}
+		})
 	}
 }
 
+// Lines as net/http and its HTTP/2 server write them to ErrorLog: no
+// client address and no bytes of a request reach the log.
 func TestConnErrorLogHidesClients(t *testing.T) {
-	var b bytes.Buffer
-	l := connErrorLog(slog.New(slog.NewTextHandler(&b, nil)))
-	l.Printf("http: TLS handshake error from 192.0.2.1:4711: no certificate")
-	l.Printf("http: panic serving [2001:db8::1]:4711: boom")
-	l.Printf("http: Accept error: x from 192.0.2.7:80 y")
-	out := b.String()
-	if strings.Contains(out, "handshake") || strings.Contains(out, "192.0.2") || strings.Contains(out, "2001:db8") ||
-		!strings.Contains(out, "panic serving <client>: boom") || !strings.Contains(out, "from <client> y") {
-		t.Fatalf("log:\n%s", out)
+	for _, tc := range []struct {
+		line string
+		want string // "" means dropped
+	}{
+		{"http: TLS handshake error from 198.51.100.7:4711: remote error: tls: unknown certificate", ""},
+		{"http: TLS handshake error from [2001:db8::7]:4711: EOF", ""},
+		{`http2: server: error reading preface from client 198.51.100.7:4711: bogus greeting "GET /mitglieder?name=x HTT"`, ""},
+		{`http2: server: error reading preface from client [2001:db8::7]:4711: bogus greeting "GET / HTTP/1.1\r\nHost: v"`, ""},
+		{"http2: server: error reading preface from client [2001:db8::7]:4711: timeout waiting for client preface", ""},
+		{"http2: timeout waiting for SETTINGS frames from 198.51.100.7:4711", "http2: timeout waiting for SETTINGS frames from <client>"},
+		{"http2: server connection error from [2001:db8::7]:4711: connection error: PROTOCOL_ERROR", "http2: server connection error from <client>: connection error: PROTOCOL_ERROR"},
+		{"http2: server: client [fe80::1%eth0]:4711 said hello", "http2: server: client <client> said hello"},
+		{"http: panic serving 198.51.100.7:4711: boom\ngoroutine 7 [running]:", "http: panic serving <client>: boom\ngoroutine 7 [running]:"},
+		{"http: panic serving 2001:db8::7: boom", "http: panic serving <client>: boom"},
+		{"http: Accept error: accept tcp [::]:443: accept4: too many open files; retrying in 5ms", "http: Accept error: accept tcp <client>: accept4: too many open files; retrying in 5ms"},
+		{"proxy said 198.51.100.7 and ::ffff:198.51.100.8 were there", "proxy said <client> and <client> were there"},
+		{"http: superfluous response.WriteHeader call from main.handler (main.go:12)", "http: superfluous response.WriteHeader call from main.handler (main.go:12)"},
+		{"http2: Framer 0xc000123: wrote SETTINGS len=18, settings: MAX_FRAME_SIZE=1048576", "http2: Framer 0xc000123: wrote SETTINGS len=18, settings: MAX_FRAME_SIZE=1048576"},
+	} {
+		var b bytes.Buffer
+		l := connErrorLog(slog.New(slog.NewJSONHandler(&b, nil)))
+		l.Print(tc.line)
+		if tc.want == "" {
+			if b.Len() != 0 {
+				t.Errorf("%q not dropped: %s", tc.line, b.String())
+			}
+			continue
+		}
+		var rec struct{ Line string }
+		if err := json.Unmarshal(b.Bytes(), &rec); err != nil {
+			t.Fatalf("%q: %v (%s)", tc.line, err, b.String())
+		}
+		if rec.Line != tc.want {
+			t.Errorf("%q\n got %q\nwant %q", tc.line, rec.Line, tc.want)
+		}
 	}
 }
 

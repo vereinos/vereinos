@@ -118,5 +118,6 @@ sudo -u vereinos vos-core tls retry verein.example   # Wartezeit und Pause eines
 sudo -u vereinos vos-core tls retry                  # … aller Hosts
 ```
 
-- `retry` schreibt ins Prüfprotokoll (`tls.retry`, Akteur `system/cli`) und braucht die vorhandene `core.key`, `status` nicht.
+- `status` zeigt den Stand in der Datenbank, wie ihn der laufende Kern zuletzt geschrieben hat, und unter der Tabelle zu jedem Problem einen Hinweis mit Abhilfe.
+- `retry` schreibt ins Prüfprotokoll (`tls.retry`, Akteur `system/cli`) und braucht die vorhandene `core.key`, `status` nicht. Es nennt die Hosts, die der Kern innerhalb einer Minute neu versucht, und getrennt die Hosts mit gültigem Zertifikat, für die nichts bestellt wird.
 - Exit-Codes: `0` Erfolg, `1` Datenbankfehler, `2` falscher Aufruf, ungültige Konfiguration, unbekannter Host, fehlende `core.key` oder falscher Benutzer.
