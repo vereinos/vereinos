@@ -241,6 +241,10 @@ func TestInstallPostgresFailures(t *testing.T) {
 			if r.code != 1 || !strings.Contains(r.stderr, tc.wantErr) || (d.ups > 0) != tc.wantUp {
 				t.Fatalf("exit %d, ups %d, stderr %q (want %q)", r.code, d.ups, r.stderr, tc.wantErr)
 			}
+			// A container that does not come up points to its logs.
+			if strings.Contains(tc.wantErr, "db: ") && !strings.Contains(r.stderr, "see docker compose -p vos-imkerei -f ") {
+				t.Errorf("no hint to the logs: %s", r.stderr)
+			}
 			if exists(filepath.Join(dir, "modules", "imkerei", "state.json")) {
 				t.Fatal("state.json written")
 			}
