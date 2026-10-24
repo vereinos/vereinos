@@ -17,7 +17,7 @@ Discovery: `GET /.well-known/openid-configuration`, Schlüssel: `GET /oidc/jwks`
 
 ### Sitzungs-Cookie und gleiche Site
 
-Das Sitzungs-Cookie des Kerns ist `SameSite=Strict`. Der Browser schickt es nur mit, wenn die Navigation zu `/oidc/authorize` von derselben Site kommt (gleiche registrierbare Domain, etwa `verein.example` und `imkerei.verein.example`). Module sollen deshalb hinter dem Ingress des Kerns laufen, also unter seiner Domain (#15, #35). Dann meldet sich niemand doppelt an, und `prompt=none` funktioniert.
+Das Sitzungs-Cookie des Kerns ist `SameSite=Strict`. Der Browser schickt es nur mit, wenn die Navigation zu `/oidc/authorize` von derselben Site kommt (gleiche registrierbare Domain). Module laufen deshalb hinter dem Ingress des Kerns unter `/m/<id>/` auf seiner Adresse, etwa `https://verein.example/m/imkerei/` (siehe [Ingress](ingress.md)). Dann meldet sich niemand doppelt an, und `prompt=none` funktioniert.
 
 Läuft ein Modul auf einer fremden Domain, fehlt das Cookie beim Sprung vom Modul zum Kern. Der Kern sieht dann keine Sitzung und schickt zur Anmeldung, jedes Mal von vorn. `prompt=none` liefert dort immer `login_required`. Das ist gewollt: `Strict` schützt die Sitzung des Kerns vor Cross-Site-Anfragen, und der Kern lockert es für Module nicht.
 
@@ -42,7 +42,7 @@ Bis der Supervisor (#13) das beim Installieren übernimmt, registriert die Admin
 
 ```sh
 sudo -u vereinos vos-core oidc-client set --manifest modules/imkerei/module.json \
-  --redirect-uri https://imkerei.verein.example/callback
+  --redirect-uri https://verein.example/m/imkerei/callback
 vos-core oidc-client list            # ID, Redirect-URIs, letzte Änderung – kein Secret
 vos-core oidc-client remove imkerei  # löscht den Client samt offenen Codes und Tokens
 ```

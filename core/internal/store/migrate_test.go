@@ -929,3 +929,46 @@ func TestMigration0014ExternalLogin(t *testing.T) {
 		t.Fatalf("%d identities left", n)
 	}
 }
+
+// Migration 0015 on a core at 0014 with an OIDC client: entries need a
+// client and a plausible upstream, and go with the client.
+func TestMigration0015ModuleIngress(t *testing.T) {
+	const now = `'2026-10-24T09:00:00Z'`
+	ctx := context.Background()
+	db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+	if err := migrate(ctx, db, migrationsBefore(t, "0015")); err != nil {
+		t.Fatal(err)
+	}
+	exec := func(q string) {
+		t.Helper()
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO oidc_clients (id, manifest, redirect_uris, secret_sha256, created_at, updated_at)
+		VALUES ('imkerei', '{}', '["https://verein.example/m/imkerei/callback"]', zeroblob(32), ` + now + `, ` + now + `)`)
+	if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+		t.Fatal(err)
+	}
+	entry := func(id, upstream string) string {
+		return `INSERT INTO module_ingress (module_id, upstream, created_at, updated_at) VALUES ('` + id + `', '` + upstream + `', ` + now + `, ` + now + `)`
+	}
+	for _, q := range []string{
+		entry("nope", "http://imkerei:3000"),
+		entry("imkerei", "https://imkerei:3000"),
+		entry("imkerei", "unix:relative.sock"),
+		entry("imkerei", ""),
+	} {
+		if _, err := db.Exec(q); err == nil {
+			t.Errorf("not refused: %s", q)
+		}
+	}
+	exec(entry("imkerei", "unix:/run/vereinos/ingress/imkerei.sock"))
+	if _, err := db.Exec(entry("imkerei", "http://imkerei:3000")); err == nil {
+		t.Fatal("second entry for one module")
+	}
+	exec(`DELETE FROM oidc_clients WHERE id = 'imkerei'`)
+	if n := countRows(t, db, "module_ingress"); n != 0 {
+		t.Fatalf("%d entries left after the client was removed", n)
+	}
+}

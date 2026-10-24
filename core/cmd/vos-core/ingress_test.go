@@ -1,0 +1,217 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/ingress"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
+)
+
+// runIngressCmd runs `vos-core ingress args…` as the owner of core.db.
+func (f *recoverFixture) runIngressCmd(args ...string) (int, string, string) {
+	var out, errOut bytes.Buffer
+	code := runIngress(context.Background(), args, recoverEnv{
+		environ: f.environ,
+		stdout:  &out,
+		stderr:  &errOut,
+		euid:    os.Geteuid,
+		now:     func() time.Time { return f.now },
+	})
+	return code, out.String(), errOut.String()
+}
+
+func surfaceManifest() *manifest.Manifest {
+	m := imkereiManifest()
+	m.Ingress = &manifest.Ingress{Port: 3000, Path: "/"}
+	return m
+}
+
+// registerSurface registers imkerei with ingress as OIDC client.
+func (f *recoverFixture) registerSurface() {
+	f.t.Helper()
+	if code, _, stderr := f.runOIDC("set", "--manifest", f.writeManifest(surfaceManifest()), "--redirect-uri", "https://verein.example/m/imkerei/callback"); code != 0 {
+		f.t.Fatalf("oidc-client set: %s", stderr)
+	}
+}
+
+func TestIngressSetListRemove(t *testing.T) {
+	f := newRecoverFixture(t, accountA)
+	f.registerSurface()
+	code, stdout, stderr := f.runIngressCmd("set", "imkerei", "--upstream", "http://imkerei:3000")
+	if code != 0 || stdout != "" || !strings.Contains(stderr, "Restart vos-core") || !strings.Contains(stderr, "/m/imkerei/") {
+		t.Fatalf("set: exit %d, stdout %q, stderr %s", code, stdout, stderr)
+	}
+	// Options before the ID work as well and replace the entry.
+	if code, _, stderr := f.runIngressCmd("set", "--upstream", "unix:/run/vereinos/ingress/imkerei.sock", "imkerei"); code != 0 {
+		t.Fatalf("second set: %s", stderr)
+	}
+	code, list, _ := f.runIngressCmd("list")
+	if code != 0 || !strings.Contains(list, "imkerei") || !strings.Contains(list, "/m/imkerei/") ||
+		!strings.Contains(list, "unix:/run/vereinos/ingress/imkerei.sock") || strings.Contains(list, "imkerei:3000") {
+		t.Fatalf("list (exit %d):\n%s", code, list)
+	}
+	recs := f.auditActions(ingress.ActionSet)
+	if len(recs) != 2 || recs[0].Actor != cliActor || recs[0].Target != (audit.Target{Type: ingress.TargetModule, ID: "imkerei"}) {
+		t.Fatalf("audit set = %+v", recs)
+	}
+	code, stdout, stderr = f.runIngressCmd("remove", "imkerei")
+	if code != 0 || stdout != "" || !strings.Contains(stderr, "removed") {
+		t.Fatalf("remove: exit %d, %s", code, stderr)
+	}
+	if recs := f.auditActions(ingress.ActionRemove); len(recs) != 1 || recs[0].Target.ID != "imkerei" || recs[0].Actor != cliActor {
+		t.Fatalf("audit remove = %+v", recs)
+	}
+	if code, _, stderr := f.runIngressCmd("remove", "imkerei"); code != exitConfig || !strings.Contains(stderr, "no ingress entry") {
+		t.Fatalf("second remove: exit %d, %s", code, stderr)
+	}
+}
+
+func TestIngressRejects(t *testing.T) {
+	f := newRecoverFixture(t, accountA)
+	f.registerSurface()
+	plain := imkereiManifest()
+	plain.ID = "kasse"
+	plain.Provides.Rights = nil
+	if code, _, stderr := f.runOIDC("set", "--manifest", f.writeManifest(plain), "--redirect-uri", wiredRedirect); code != 0 {
+		t.Fatalf("oidc-client set: %s", stderr)
+	}
+	for name, tc := range map[string]struct {
+		args []string
+		msg  string
+	}{
+		"unknown client":        {[]string{"set", "nope", "--upstream", "http://nope:3000"}, "not registered"},
+		"invalid id":            {[]string{"set", "Nope!", "--upstream", "http://nope:3000"}, "not a module ID"},
+		"manifest no ingress":   {[]string{"set", "kasse", "--upstream", "http://kasse:3000"}, "no surface"},
+		"upstream with path":    {[]string{"set", "imkerei", "--upstream", "http://imkerei:3000/app"}, "invalid upstream"},
+		"upstream without port": {[]string{"set", "imkerei", "--upstream", "http://imkerei"}, "invalid upstream"},
+		"upstream https":        {[]string{"set", "imkerei", "--upstream", "https://imkerei:3000"}, "invalid upstream"},
+		"relative socket":       {[]string{"set", "imkerei", "--upstream", "unix:imkerei.sock"}, "invalid upstream"},
+		"no upstream":           {[]string{"set", "imkerei"}, "--upstream"},
+		"no id":                 {[]string{"set", "--upstream", "http://imkerei:3000"}, "module ID"},
+		"two ids":               {[]string{"set", "imkerei", "--upstream", "http://imkerei:3000", "kasse"}, "module ID"},
+		"no subcommand":         {nil, "usage"},
+		"unknown subcommand":    {[]string{"reload"}, "usage"},
+		"remove without id":     {[]string{"remove"}, "usage"},
+		"remove unknown":        {[]string{"remove", "kasse"}, "no ingress entry"},
+		"list with argument":    {[]string{"list", "x"}, "usage"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			code, stdout, stderr := f.runIngressCmd(tc.args...)
+			if code != exitConfig || stdout != "" || !strings.Contains(stderr, tc.msg) {
+				t.Fatalf("exit %d, stdout %q, stderr:\n%s\nwant 2 and %q", code, stdout, stderr, tc.msg)
+			}
+		})
+	}
+	if n := countIngress(t, f); n != 0 {
+		t.Fatalf("%d entries stored", n)
+	}
+	if recs := f.auditActions(ingress.ActionSet); len(recs) != 0 {
+		t.Fatalf("audit = %+v", recs)
+	}
+}
+
+func countIngress(t *testing.T, f *recoverFixture) int {
+	t.Helper()
+	var n int
+	if err := f.st.DB().QueryRow(`SELECT COUNT(*) FROM module_ingress`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// set and remove need the existing core.key; list does not.
+func TestIngressNeedsCoreKey(t *testing.T) {
+	f := newRecoverFixture(t, accountA)
+	f.registerSurface()
+	if code, _, stderr := f.runIngressCmd("set", "imkerei", "--upstream", "http://imkerei:3000"); code != 0 {
+		t.Fatalf("set: %s", stderr)
+	}
+	if err := os.Remove(filepath.Join(f.dir, auth.KeyFile)); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"set", "imkerei", "--upstream", "http://imkerei:3001"}, {"remove", "imkerei"}} {
+		if code, _, stderr := f.runIngressCmd(args...); code != exitConfig || !strings.Contains(stderr, "core.key") {
+			t.Fatalf("%s: exit %d, %s", args[0], code, stderr)
+		}
+	}
+	if code, stdout, _ := f.runIngressCmd("list"); code != 0 || !strings.Contains(stdout, "imkerei:3000") {
+		t.Fatalf("list: exit %d, %s", code, stdout)
+	}
+}
+
+func TestIngressNeedsDatabase(t *testing.T) {
+	f := newRecoverFixture(t)
+	f.environ = []string{f.environ[0], "VOS_DATA_DIR=" + t.TempDir()}
+	if code, _, stderr := f.runIngressCmd("list"); code != exitRuntime || !strings.Contains(stderr, "there is no database") {
+		t.Fatalf("exit %d, %s", code, stderr)
+	}
+}
+
+// oidc-client remove takes the ingress entry with it.
+func TestOIDCClientRemoveRemovesIngress(t *testing.T) {
+	f := newRecoverFixture(t, accountA)
+	f.registerSurface()
+	if code, _, stderr := f.runIngressCmd("set", "imkerei", "--upstream", "http://imkerei:3000"); code != 0 {
+		t.Fatalf("set: %s", stderr)
+	}
+	if code, _, stderr := f.runOIDC("remove", "imkerei"); code != 0 {
+		t.Fatalf("oidc-client remove: %s", stderr)
+	}
+	if n := countIngress(t, f); n != 0 {
+		t.Fatalf("%d entries left", n)
+	}
+}
+
+// A core started with an entry serves the module under /m/<id>/ without
+// the security headers of the core UI, and the core itself as before.
+func TestIngressWiring(t *testing.T) {
+	f := newRecoverFixture(t, accountA)
+	f.registerSurface()
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, r.URL.Path+" "+r.Header.Get("X-Forwarded-Prefix")+" "+r.Header.Get("X-Forwarded-For"))
+	}))
+	t.Cleanup(up.Close)
+	if code, _, stderr := f.runIngressCmd("set", "imkerei", "--upstream", up.URL); code != 0 {
+		t.Fatalf("set: %s", stderr)
+	}
+	c, err := newCore(f.st, config.Defaults(), testKey, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.ingress.Close)
+	h, err := newHandler(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("GET", "/m/imkerei/stock", nil)
+	req.Header.Set("Cookie", "__Host-vos_session=secret")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.String() != "/stock /m/imkerei 192.0.2.1" {
+		t.Fatalf("module: %d %q", rec.Code, rec.Body)
+	}
+	csp := rec.Header().Values("Content-Security-Policy")
+	if len(csp) != 1 || strings.Contains(csp[0], "default-src 'self'") || !strings.Contains(csp[0], "connect-src http://localhost:8300/m/imkerei/") {
+		t.Fatalf("CSP of the module answer = %q", csp)
+	}
+	for path, status := range map[string]int{"/vos/health": http.StatusOK, "/m/unbekannt/": http.StatusNotFound, "/m/imkerei/vos/export": http.StatusNotFound} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		if rec.Code != status {
+			t.Errorf("%s: %d, want %d", path, rec.Code, status)
+		}
+	}
+}
