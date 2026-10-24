@@ -107,3 +107,16 @@ sudo -u vereinos vos-core ingress remove imkerei
 - `set` ohne Argumente oder mit `--help` zeigt Aufruf und Beispiel.
 - `set` und `remove` schreiben ins Prüfprotokoll (`ingress.set`, `ingress.remove`, Akteur `system/cli`, Ziel `module/<id>`) und brauchen die vorhandene `core.key`, `list` nicht.
 - Exit-Codes: `0` Erfolg, `1` Datenbankfehler, `2` falscher Aufruf, unbekannter Client, Manifest ohne `ingress`, ungültiger Upstream, ungültige Modul-ID, `public_url` mit IP-Adresse, kein Eintrag bei `remove`, fehlende `core.key` oder falscher Benutzer.
+
+## Server-Befehl: TLS-Zertifikate
+
+Mit `"tls": "acme"` holt der Kern die Zertifikate seiner Hosts selbst (siehe [TLS mit ACME](tls.md)). `vos-core tls` zeigt den Stand und hebt Wartezeiten auf. Die Befehle laufen wie `vos-core ingress` auf dem Server als Besitzer der Datenbank.
+
+```sh
+sudo -u vereinos vos-core tls status                 # Host, Zustand, Grund, gültig bis, nächster Versuch
+sudo -u vereinos vos-core tls retry verein.example   # Wartezeit und Pause eines Hosts aufheben
+sudo -u vereinos vos-core tls retry                  # … aller Hosts
+```
+
+- `retry` schreibt ins Prüfprotokoll (`tls.retry`, Akteur `system/cli`) und braucht die vorhandene `core.key`, `status` nicht.
+- Exit-Codes: `0` Erfolg, `1` Datenbankfehler, `2` falscher Aufruf, ungültige Konfiguration, unbekannter Host, fehlende `core.key` oder falscher Benutzer.

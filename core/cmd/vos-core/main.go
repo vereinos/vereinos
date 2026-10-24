@@ -11,19 +11,27 @@
 //
 // `vos-core audit verify` checks the HMAC chain of the audit log (see
 // auditverify.go).
+//
+// `vos-core tls status|retry` shows and resets the certificates the core
+// orders itself with tls "acme" (see tls.go).
 package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -31,6 +39,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/certs"
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
 	"codeberg.org/oerm/vereinos/core/internal/club"
 	"codeberg.org/oerm/vereinos/core/internal/config"
@@ -67,6 +76,8 @@ func main() {
 			os.Exit(runIngress(context.Background(), os.Args[2:], env))
 		case "external-login":
 			os.Exit(runExternalLogin(context.Background(), os.Args[2:], env))
+		case "tls":
+			os.Exit(runTLS(context.Background(), os.Args[2:], env))
 		}
 	}
 	cfg, err := config.Load(os.Environ())
@@ -131,38 +142,182 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	wg.Go(func() { purgeLoop(ctx, purgeInterval, purgeJobs(c.members, c.auth, c.audit, c.oidc)) })
 	wg.Go(func() { c.auth.RunFailCounter(ctx) })
 
-	srv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           handler,
+	var servers []listener
+	if cfg.TLS == config.TLSACME {
+		servers, err = acmeServers(ctx, &wg, st, cfg, key, handler)
+		if err != nil {
+			return err
+		}
+		slog.Info("vos-core listening", "http_addr", cfg.TLSHTTPAddr, "https_addr", cfg.TLSHTTPSAddr, "tls", cfg.TLS, "version", version.Version)
+	} else {
+		srv := newServer(cfg.Addr, handler)
+		ln, err := listen(cfg.Addr)
+		if err != nil {
+			return err
+		}
+		servers = []listener{{srv: srv, ln: ln}}
+		slog.Info("vos-core listening", "addr", cfg.Addr, "version", version.Version)
+	}
+	err = serveAll(ctx, cancel, servers)
+	// No request can fail a sign-in any more: write the open counts.
+	flush, cancelFlush := context.WithTimeout(context.Background(), 5*time.Second)
+	c.auth.FlushFailures(flush)
+	cancelFlush()
+	return err
+}
+
+// newServer returns a server with the time limits of vos-core.
+func newServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           h,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    64 << 10,
 	}
+}
+
+// listener is a server with its open socket; TLS servers have a TLSConfig.
+type listener struct {
+	srv *http.Server
+	ln  net.Listener
+}
+
+// listen opens addr. Binding a port below 1024 without the capability
+// gets a message that says what to do.
+func listen(addr string) (net.Listener, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, listenError(addr, err)
+	}
+	return ln, nil
+}
+
+func listenError(addr string, err error) error {
+	if errors.Is(err, syscall.EACCES) {
+		return fmt.Errorf("listen on %s: permission denied. Ports below 1024 need the capability CAP_NET_BIND_SERVICE: run vos-core as its own user (not root) with AmbientCapabilities=CAP_NET_BIND_SERVICE in the systemd unit, see docs/konfiguration.md: %w", addr, err)
+	}
+	return fmt.Errorf("listen on %s: %w", addr, err)
+}
+
+// serveAll serves on all listeners until ctx ends or one server fails,
+// then shuts all of them down. It returns after open requests are done,
+// so the store can close afterwards.
+func serveAll(ctx context.Context, cancel context.CancelFunc, servers []listener) error {
 	shutdownDone := make(chan struct{})
 	go func() {
 		defer close(shutdownDone)
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = srv.Shutdown(shutdown)
+		var wg sync.WaitGroup
+		for _, s := range servers {
+			wg.Go(func() { _ = s.srv.Shutdown(shutdown) })
+		}
+		wg.Wait()
 	}()
-
-	slog.Info("vos-core listening", "addr", cfg.Addr, "version", version.Version)
-	err = srv.ListenAndServe()
-	cancel()
-	// ListenAndServe returns as soon as Shutdown starts; wait until open
-	// requests are done before the store closes.
-	<-shutdownDone
-	// No request can fail a sign-in any more: write the open counts.
-	flush, cancelFlush := context.WithTimeout(context.Background(), 5*time.Second)
-	c.auth.FlushFailures(flush)
-	cancelFlush()
-	if err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return err
+	errc := make(chan error, len(servers))
+	for _, s := range servers {
+		go func() {
+			if s.srv.TLSConfig != nil {
+				errc <- s.srv.ServeTLS(s.ln, "", "")
+			} else {
+				errc <- s.srv.Serve(s.ln)
+			}
+		}()
 	}
-	return nil
+	var first error
+	for range servers {
+		err := <-errc
+		// Serve returns as soon as Shutdown starts; the first return ends
+		// all servers.
+		cancel()
+		if first == nil && err != nil && !errors.Is(err, http.ErrServerClosed) {
+			first = err
+		}
+	}
+	<-shutdownDone
+	return first
+}
+
+// acmeServers starts the certificate manager and returns the port 80
+// server (ACME challenges, redirects) and the https server with HSTS.
+func acmeServers(ctx context.Context, wg *sync.WaitGroup, st *store.Store, cfg config.Config, key []byte, handler http.Handler) ([]listener, error) {
+	staging := ""
+	if cfg.ACMEDirectoryURL == config.LetsEncryptURL {
+		staging = config.LetsEncryptStagingURL
+	}
+	opts := certs.Options{
+		Store: st, Key: key, DirectoryURL: cfg.ACMEDirectoryURL, StagingURL: staging,
+		Hosts: func(ctx context.Context) ([]string, error) { return ingress.Hosts(ctx, st, cfg.PublicURL) },
+	}
+	if certTestOptions != nil {
+		certTestOptions(&opts)
+	}
+	mgr, err := certs.New(opts)
+	if err != nil {
+		return nil, err
+	}
+	// Certificates from earlier runs are served from the first handshake.
+	if err := mgr.Sync(ctx); err != nil {
+		return nil, err
+	}
+	httpSrv := newServer(cfg.TLSHTTPAddr, mgr.HTTPHandler())
+	httpsSrv := newServer(cfg.TLSHTTPSAddr, hsts(handler))
+	httpsSrv.TLSConfig = &tls.Config{GetCertificate: mgr.GetCertificate, MinVersion: tls.VersionTLS12}
+	httpSrv.ErrorLog, httpsSrv.ErrorLog = connErrorLog(slog.Default()), connErrorLog(slog.Default())
+	lnHTTP, err := listen(cfg.TLSHTTPAddr)
+	if err != nil {
+		return nil, err
+	}
+	lnHTTPS, err := listen(cfg.TLSHTTPSAddr)
+	if err != nil {
+		_ = lnHTTP.Close()
+		return nil, err
+	}
+	wg.Go(func() { mgr.Run(ctx) })
+	return []listener{{srv: httpSrv, ln: lnHTTP}, {srv: httpsSrv, ln: lnHTTPS}}, nil
+}
+
+// certTestOptions lets tests point resolver, dialer and ACME client of
+// the certificate manager at fakes; nil in production.
+var certTestOptions func(*certs.Options)
+
+// hstsValue tells browsers to use https for a year; without
+// includeSubDomains (module hosts get their own) and without preload.
+const hstsValue = "max-age=31536000"
+
+// hsts sets Strict-Transport-Security on every answer of the https
+// server, core and module hosts alike. The ingress drops the header of
+// modules, so this one stays.
+func hsts(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Strict-Transport-Security", hstsValue)
+		next.ServeHTTP(w, r)
+	})
+}
+
+// clientAddr matches the client address net/http puts into its log lines
+// ("TLS handshake error from 192.0.2.1:4711: …", "panic serving …").
+var clientAddr = regexp.MustCompile(`\b(from|serving) (\[[^\]]*\]|[^\s:\[]+):\d+`)
+
+// connErrorLog is the ErrorLog of the servers with tls "acme". Failed
+// handshakes (scanners, unknown names) are dropped; client addresses in
+// other lines are removed: they must not reach the log.
+func connErrorLog(l *slog.Logger) *log.Logger {
+	return log.New(connLogWriter{l}, "", 0)
+}
+
+type connLogWriter struct{ l *slog.Logger }
+
+func (w connLogWriter) Write(p []byte) (int, error) {
+	line := strings.TrimSpace(string(p))
+	if !strings.Contains(line, "TLS handshake error") {
+		w.l.Warn("vos-core: http server", "line", clientAddr.ReplaceAllString(line, "$1 <client>"))
+	}
+	return len(p), nil
 }
 
 // The sign-in service is what tells roles who made a request.
@@ -472,7 +627,7 @@ func purgeLoop(ctx context.Context, interval time.Duration, jobs []purgeJob) {
 // a core reachable from the network or a mistyped VOS_ variable must never go
 // unnoticed. The configuration summary follows the configured level.
 func logStartup(l *slog.Logger, setLevel func(slog.Level), cfg config.Config) {
-	if !cfg.LoopbackOnly() {
+	if cfg.TLS != config.TLSACME && !cfg.LoopbackOnly() {
 		l.Warn("vos-core is reachable from the network; securing it (TLS via reverse proxy, firewall, access restrictions) is the administrator's responsibility", "addr", cfg.Addr)
 	}
 	if len(cfg.UnknownEnv) > 0 {
@@ -483,6 +638,13 @@ func logStartup(l *slog.Logger, setLevel func(slog.Level), cfg config.Config) {
 	file := cfg.File
 	if file == "" {
 		file = "none"
+	}
+	if cfg.TLS == config.TLSACME {
+		// addr is not used then; with tls "off" the line stays as it was.
+		l.Info("vos-core configuration", "tls", cfg.TLS, "tls_http_addr", cfg.TLSHTTPAddr, "tls_https_addr", cfg.TLSHTTPSAddr, "acme_directory_url", cfg.ACMEDirectoryURL,
+			"data_dir", cfg.DataDir, "log_level", cfg.LogLevel, "member_retention_years", cfg.MemberRetentionYears, "public_url", cfg.PublicURL,
+			"trusted_proxies", cfg.TrustedProxies, "config_file", file)
+		return
 	}
 	l.Info("vos-core configuration", "addr", cfg.Addr, "data_dir", cfg.DataDir, "log_level", cfg.LogLevel,
 		"member_retention_years", cfg.MemberRetentionYears, "public_url", cfg.PublicURL, "trusted_proxies", cfg.TrustedProxies, "config_file", file)
