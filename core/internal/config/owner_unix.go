@@ -38,10 +38,10 @@ func keepOwner(f *os.File, old fs.FileInfo) error {
 }
 
 // checkDirOwner applies only when vos-core config runs as root (euid 0):
-// the directory of the file must belong to root and must not be writable by
-// group or others. Otherwise someone else could swap the file for a link
-// and let root write elsewhere. The sticky bit is no exception.
-func checkDirOwner(info fs.FileInfo, euid int) error {
+// the directory dir of the file must belong to root and must not be
+// writable by group or others. Otherwise someone else could swap the file
+// for a link and let root write elsewhere. The sticky bit is no exception.
+func checkDirOwner(dir string, info fs.FileInfo, euid int) error {
 	if euid != 0 {
 		return nil
 	}
@@ -55,14 +55,25 @@ func checkDirOwner(info fs.FileInfo, euid int) error {
 		problems = append(problems, fmt.Sprintf("owned by uid %d, not root", st.Uid))
 	}
 	if perm&0o022 != 0 {
-		problems = append(problems, "writable by group or others")
+		problems = append(problems, fmt.Sprintf("writable by group or others (mode %04o)", perm))
 	}
 	if len(problems) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%s (uid %d, mode %04o); as root, vos-core config only writes into a directory "+
-		"that belongs to root and that nobody else may write to, fix with chown root and chmod go-w on the directory",
-		strings.Join(problems, " and "), st.Uid, perm)
+	q := shellQuote(dir)
+	return fmt.Errorf("%s; as root, vos-core config only writes into a directory "+
+		"that belongs to root and that nobody else may write to, fix: sudo chown root %s && sudo chmod go-w %s",
+		strings.Join(problems, " and "), q, q)
+}
+
+// shellQuote returns s as one word for a POSIX shell: unchanged when it
+// has only safe characters, else in single quotes.
+func shellQuote(s string) string {
+	const safe = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-+=:,@%"
+	if s != "" && strings.Trim(s, safe) == "" {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // syncDir makes the rename durable; a failure only costs durability.

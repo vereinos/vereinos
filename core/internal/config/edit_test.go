@@ -344,14 +344,6 @@ func TestWriteAtomicRemovesTempFile(t *testing.T) {
 	noTempFiles(t, dir)
 }
 
-// fakeEuid makes the directory rule see euid until the test ends.
-func fakeEuid(t *testing.T, euid int) {
-	t.Helper()
-	old := geteuid
-	geteuid = func() int { return euid }
-	t.Cleanup(func() { geteuid = old })
-}
-
 // configDir creates a directory with mode perm and a core.json in it.
 func configDir(t *testing.T, perm os.FileMode, content string) (dir, path string) {
 	t.Helper()
@@ -376,7 +368,7 @@ func TestSetDirRuleAsRoot(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("directory owner and mode are Unix")
 	}
-	fakeEuid(t, 0)
+	useEUID(t, 0)
 	const content = `{"tls": "off"}`
 	for _, perm := range []os.FileMode{0o775, 0o757} {
 		t.Run(fmt.Sprintf("%04o", perm), func(t *testing.T) {
@@ -426,7 +418,7 @@ func TestSetDirRuleOnlyForRoot(t *testing.T) {
 		t.Skip("directory owner and mode are Unix")
 	}
 	if os.Geteuid() == 0 {
-		fakeEuid(t, 1000) // tests run as root in a container
+		useEUID(t, 1000) // tests run as root in a container
 	}
 	_, path := configDir(t, 0o775, `{}`)
 	if _, err := Set(path, "tls", "off"); err != nil {

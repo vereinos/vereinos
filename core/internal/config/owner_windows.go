@@ -18,4 +18,4 @@ func keepOwner(*os.File, fs.FileInfo) error { return nil }
 func syncDir(*os.Root) {}
 
 // checkDirOwner does nothing on Windows, like checkFileOwner.
-func checkDirOwner(fs.FileInfo, int) error { return nil }
+func checkDirOwner(string, fs.FileInfo, int) error { return nil }

@@ -177,10 +177,7 @@ func edit(path string, change func(*editable)) (bool, error) {
 		return false, &InvalidError{err}
 	}
 	if f.root == nil {
-		if err := os.MkdirAll(f.dir, 0o755); err != nil {
-			return false, fmt.Errorf("config file %s: %w", path, unwrapPath(err))
-		}
-		if f.root, err = openDir(f.dir, true); err != nil {
+		if f.root, err = makeDir(f.dir); err != nil {
 			return false, fmt.Errorf("config file %s: %w", path, err)
 		}
 	}
@@ -351,14 +348,73 @@ func openDir(dir string, check bool) (*os.Root, error) {
 		return nil, unwrapPath(err)
 	}
 	if check {
-		info, err := root.Stat(".")
-		if err == nil {
-			err = checkDirOwner(info, geteuid())
-		}
-		if err != nil {
+		if err := checkRoot(root, dir); err != nil {
 			root.Close()
-			return nil, fmt.Errorf("directory %s: %w", dir, unwrapPath(err))
+			return nil, err
 		}
+	}
+	return root, nil
+}
+
+// checkRoot applies checkDirOwner to the directory root holds open.
+func checkRoot(root *os.Root, dir string) error {
+	info, err := root.Stat(".")
+	if err == nil {
+		err = checkDirOwner(dir, info, geteuid())
+	}
+	if err != nil {
+		return fmt.Errorf("directory %s: %w", dir, unwrapPath(err))
+	}
+	return nil
+}
+
+// makeDir creates the missing directories of dir and returns dir opened
+// and checked like openDir. It starts at the nearest existing ancestor and
+// creates each level through the handle of its parent. Every directory
+// this call creates gets mode 0755 through its own handle, whatever the
+// umask; directories that already exist, including one that another
+// process creates in between, keep their mode.
+func makeDir(dir string) (*os.Root, error) {
+	base, missing := dir, []string(nil)
+	for {
+		_, err := os.Stat(base)
+		if err == nil {
+			break
+		}
+		parent := filepath.Dir(base)
+		if !errors.Is(err, fs.ErrNotExist) || parent == base {
+			return nil, unwrapPath(err)
+		}
+		missing = append(missing, filepath.Base(base))
+		base = parent
+	}
+	root, err := os.OpenRoot(base)
+	if err != nil {
+		return nil, unwrapPath(err)
+	}
+	for i := len(missing) - 1; i >= 0; i-- {
+		err := root.Mkdir(missing[i], 0o755)
+		created := err == nil
+		if err != nil && !errors.Is(err, fs.ErrExist) {
+			root.Close()
+			return nil, unwrapPath(err)
+		}
+		child, err := root.OpenRoot(missing[i])
+		root.Close()
+		if err != nil {
+			return nil, unwrapPath(err)
+		}
+		root = child
+		if created {
+			if err := root.Chmod(".", 0o755); err != nil {
+				root.Close()
+				return nil, unwrapPath(err)
+			}
+		}
+	}
+	if err := checkRoot(root, dir); err != nil {
+		root.Close()
+		return nil, err
 	}
 	return root, nil
 }
