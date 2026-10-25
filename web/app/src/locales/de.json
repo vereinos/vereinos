@@ -640,11 +640,6 @@
     },
     "menu": "Verein einrichten",
     "resume": {
-      "title": "Verein fertig einrichten",
-      "text": "Name, Farbe, die Einträge für deine Domain und zwei Sicherheitstipps fehlen noch. Das dauert nur ein paar Minuten.",
-      "textDomain": "Es fehlen nur noch die Einträge für deine Domain und zwei Sicherheitstipps.",
-      "textSecurity": "Es fehlen nur noch zwei Sicherheitstipps. Das dauert nur einen Moment.",
-      "continue": "Einrichtung fortsetzen",
       "notNow": "Jetzt nicht",
       "dismissed": "Die Erinnerung ist ausgeblendet. Den Assistenten findest du jederzeit im Menü „{{settings}}“ unter „{{entry}}“."
     }
@@ -788,6 +783,55 @@
       "certificate": "Hilfe: So kommt das Zertifikat",
       "paused": "Hilfe: Was tun bei „pausiert“",
       "publicUrl": "Hilfe: Die öffentliche Adresse"
+    }
+  },
+  "desk": {
+    "loading": "Der Schreibtisch wird geladen …",
+    "error": "Der Schreibtisch lässt sich gerade nicht laden.",
+    "reload": "Schreibtisch neu laden",
+    "unavailable": "Ein Teil der Inhalte fehlt gerade. Versuch es später noch einmal.",
+    "wizards": {
+      "title": "Offene Assistenten",
+      "continue": "Weiter",
+      "progress": "{{done}} von {{total}} Schritten erledigt"
+    },
+    "today": {
+      "title": "Heute",
+      "soon": "Diese Ansicht kommt bald: Termine und Aufgaben erscheinen hier, sobald es sie gibt.",
+      "empty": "Heute steht nichts an."
+    },
+    "new": {
+      "title": "Neu",
+      "soon": "Diese Ansicht kommt bald: Benachrichtigungen und Nachrichten erscheinen hier, sobald es sie gibt.",
+      "empty": "Gerade steht nichts an."
+    },
+    "tiles": {
+      "title": "Kacheln",
+      "customize": "Kacheln anpassen",
+      "empty": "Noch keine Module. Installierte Module erscheinen hier als Kacheln.",
+      "toHelp": "Mehr dazu in der Hilfe",
+      "allHidden": "Alle Kacheln sind ausgeblendet. Über „Kacheln anpassen“ holst du sie zurück.",
+      "error": "Die Kacheln lassen sich gerade nicht laden.",
+      "count": "{{count}} offen",
+      "dialogIntro": "Wähle, welche Kacheln du siehst und in welcher Reihenfolge. Das gilt auf allen deinen Geräten.",
+      "show": "Anzeigen",
+      "showName": "„{{name}}“ anzeigen",
+      "up": "Nach oben",
+      "down": "Nach unten",
+      "upName": "„{{name}}“ nach oben",
+      "downName": "„{{name}}“ nach unten",
+      "moved": "„{{name}}“ steht jetzt an Stelle {{position}} von {{total}}.",
+      "save": "Speichern",
+      "cancel": "Abbrechen",
+      "saveError": "Die Kacheln ließen sich nicht speichern. Versuch es noch einmal."
+    },
+    "text": {
+      "setup": {
+        "title": "Verein fertig einrichten",
+        "text": "Name, Farbe, die Einträge für deine Domain und zwei Sicherheitstipps fehlen noch. Das dauert nur ein paar Minuten.",
+        "textDomain": "Es fehlen nur noch die Einträge für deine Domain und zwei Sicherheitstipps.",
+        "textSecurity": "Es fehlen nur noch zwei Sicherheitstipps. Das dauert nur einen Moment."
+      }
     }
   }
 }

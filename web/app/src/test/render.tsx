@@ -104,7 +104,8 @@ export function stubApi({
   const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url;
     const method = init?.method ?? 'GET';
-    const route = routes[`${method} ${url}`];
+    // A route without a query also answers the path with one (e.g. GET /api/v1/desk?tz=…).
+    const route = routes[`${method} ${url}`] ?? routes[`${method} ${url.split('?')[0]}`];
     if (route) return route(init);
     if (url === '/api/v1/auth/status') return jsonResponse(status);
     if (url === '/vos/health') return jsonResponse(health);

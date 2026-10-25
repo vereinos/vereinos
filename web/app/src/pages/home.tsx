@@ -1,18 +1,114 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
+import type { ModuleEntry } from '@vereinos/topbar/data';
+import { DeskItems } from '@/components/desk-items';
+import { DeskTiles } from '@/components/desk-tiles';
+import { DeskWizards } from '@/components/desk-wizards';
 import { SecondFactorReminder } from '@/components/second-factor-notice';
+import { wrapButtonClass } from '@/components/wrap-button';
 import { ACCOUNTS_PATH, listNotices, type Notice } from '@/lib/accounts';
-import { CLUB_WIZARD_PATH, saveWizard, WIZARD_STEPS, wizardPending } from '@/lib/club';
-import { useClubWizard } from '@/lib/club-wizard-context';
+import { getDesk, getModules, mergeTiles, type Desk } from '@/lib/desk';
 import { fetchHealth, type Health } from '@/lib/health';
 import { useSettings } from '@/lib/settings-context';
-import { wrapButtonClass } from '@/components/wrap-button';
 
+/**
+ * The desk, the start page: notices, open assistants, today, new, tiles
+ * and, small at the end, the state of the core (docs/schreibtisch.md).
+ */
 export function HomePage() {
   const { t } = useTranslation();
   const { club } = useSettings();
+
+  return (
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-col gap-2">
+        <h1 className="text-headline-medium wrap-anywhere medium:text-headline-large">
+          {club?.name ? t('home.titleClub', { name: club.name }) : t('home.title')}
+        </h1>
+        <p className="text-body-large text-on-surface-variant">{t('home.intro')}</p>
+      </header>
+
+      <Notices />
+
+      <SecondFactorReminder />
+
+      <DeskSections />
+
+      <CoreStatus />
+    </div>
+  );
+}
+
+type DeskState = { state: 'loading' } | { state: 'ok'; desk: Desk } | { state: 'error' };
+
+/** Mobile one column, from medium two: assistants, today | new, tiles. */
+function DeskSections() {
+  const { t, i18n } = useTranslation();
+  const [desk, setDesk] = useState<DeskState>({ state: 'loading' });
+  const [modules, setModules] = useState<ModuleEntry[] | null | undefined>(undefined);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setDesk({ state: 'loading' });
+    getDesk(controller.signal).then(
+      (d) => {
+        if (!controller.signal.aborted) setDesk({ state: 'ok', desk: d });
+      },
+      () => {
+        if (!controller.signal.aborted) setDesk({ state: 'error' });
+      },
+    );
+    getModules(controller.signal).then(
+      (m) => {
+        if (!controller.signal.aborted) setModules(m);
+      },
+      () => {
+        if (!controller.signal.aborted) setModules(null);
+      },
+    );
+    return () => controller.abort();
+  }, [attempt]);
+
+  if (desk.state === 'loading') {
+    return (
+      <p role="status" className="text-body-large text-on-surface-variant">
+        {t('desk.loading')}
+      </p>
+    );
+  }
+  if (desk.state === 'error') {
+    return (
+      <div className="flex flex-col items-start gap-3 rounded-large bg-surface-container-low p-4">
+        <p role="status" className="text-body-large">
+          {t('desk.error')}
+        </p>
+        <Button variant="outline" className={wrapButtonClass} onClick={() => setAttempt((n) => n + 1)}>
+          {t('desk.reload')}
+        </Button>
+      </div>
+    );
+  }
+  const d = desk.desk;
+  const tiles = modules ? mergeTiles(modules, d.tiles, d.sections.tiles, i18n.language) : modules;
+  return (
+    <div className="grid grid-cols-1 gap-6 medium:grid-cols-2">
+      <DeskWizards items={d.sections.wizards} unavailable={d.unavailableSections.includes('wizards')} />
+      <DeskItems section="today" desk={d} />
+      <DeskItems section="new" desk={d} />
+      <DeskTiles
+        tiles={tiles}
+        unavailable={d.unavailableSections.includes('tiles')}
+        onSaved={(saved) => setDesk({ state: 'ok', desk: { ...d, tiles: saved } })}
+      />
+    </div>
+  );
+}
+
+function CoreStatus() {
+  const { t } = useTranslation();
   const [health, setHealth] = useState<Health>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -28,35 +124,20 @@ export function HomePage() {
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-headline-medium wrap-anywhere medium:text-headline-large">
-          {club?.name ? t('home.titleClub', { name: club.name }) : t('home.title')}
-        </h1>
-        <p className="text-body-large text-on-surface-variant">{t('home.intro')}</p>
-      </header>
-
-      <Notices />
-
-      <SecondFactorReminder />
-
-      <ResumeWizard />
-
-      <section
-        aria-labelledby="core-status-title"
-        className="flex flex-col items-start gap-3 rounded-large bg-surface-container-low p-4"
-      >
-        <h2 id="core-status-title" className="text-title-medium">
-          {t('home.status.title')}
-        </h2>
-        <p role="status" className="text-body-large" data-state={health.state}>
-          {health.state === 'loading' && t('home.status.loading')}
-          {health.state === 'ok' && t('home.status.ok', { version: health.version })}
-          {health.state === 'error' && t('home.status.error')}
-        </p>
-        {health.state === 'error' && <Button onClick={retry}>{t('home.status.retry')}</Button>}
-      </section>
-    </div>
+    <section
+      aria-labelledby="core-status-title"
+      className="flex flex-col items-start gap-2 rounded-large bg-surface-container-lowest p-4"
+    >
+      <h2 id="core-status-title" className="text-title-small">
+        {t('home.status.title')}
+      </h2>
+      <p role="status" className="text-body-medium text-on-surface-variant" data-state={health.state}>
+        {health.state === 'loading' && t('home.status.loading')}
+        {health.state === 'ok' && t('home.status.ok', { version: health.version })}
+        {health.state === 'error' && t('home.status.error')}
+      </p>
+      {health.state === 'error' && <Button onClick={retry}>{t('home.status.retry')}</Button>}
+    </section>
   );
 }
 
@@ -100,84 +181,6 @@ function Notices() {
       <Button asChild>
         <Link to={ACCOUNTS_PATH}>{t('home.notice.toAccounts')}</Link>
       </Button>
-    </section>
-  );
-}
-
-/**
- * Reminder to finish the setup wizard while it is open or postponed with
- * "Later". "Not now" hides it for good and says where the wizard is found
- * again (settings menu). Without core.club.write (403), signed out or
- * offline there is no card.
- */
-function ResumeWizard() {
-  const { t } = useTranslation();
-  const { wizard, setWizard } = useClubWizard();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [dismissed, setDismissed] = useState(false);
-  const noteRef = useRef<HTMLParagraphElement>(null);
-
-  // The "Not now" button is gone: the focus goes to the note that replaces the card.
-  useEffect(() => {
-    if (dismissed) noteRef.current?.focus();
-  }, [dismissed]);
-
-  async function dismiss() {
-    if (!wizard || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      setWizard(await saveWizard({ state: 'dismissed', step: wizard.step }));
-      setDismissed(true);
-    } catch {
-      setError(t('clubWizard.error'));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (dismissed) {
-    return (
-      <p ref={noteRef} role="status" tabIndex={-1} className="text-body-large focus:outline-hidden">
-        {t('clubWizard.resume.dismissed', { settings: t('nav.settings'), entry: t('clubWizard.menu') })}
-      </p>
-    );
-  }
-  if (!wizard || !wizardPending(wizard)) return null;
-  return (
-    <section
-      aria-labelledby="home-wizard-title"
-      className="flex flex-col items-start gap-3 rounded-large bg-secondary-container p-4 text-on-secondary-container"
-    >
-      <h2 id="home-wizard-title" className="text-title-medium">
-        {t('clubWizard.resume.title')}
-      </h2>
-      <p className="text-body-large">
-        {t(
-          wizard.step === WIZARD_STEPS - 1
-            ? 'clubWizard.resume.textSecurity'
-            : wizard.step === WIZARD_STEPS - 2
-              ? 'clubWizard.resume.textDomain'
-              : 'clubWizard.resume.text',
-        )}
-      </p>
-      <div className="flex max-w-full flex-wrap gap-2">
-        <Button asChild className={wrapButtonClass}>
-          <Link to={CLUB_WIZARD_PATH}>{t('clubWizard.resume.continue')}</Link>
-        </Button>
-        <Button
-          variant="ghost"
-          className={wrapButtonClass}
-          aria-disabled={busy || undefined}
-          onClick={() => void dismiss()}
-        >
-          {t('clubWizard.resume.notNow')}
-        </Button>
-      </div>
-      <div aria-live="assertive" className="text-body-medium text-error empty:hidden">
-        {error}
-      </div>
     </section>
   );
 }

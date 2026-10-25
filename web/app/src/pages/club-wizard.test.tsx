@@ -5,6 +5,7 @@ import { CLUB_STORAGE_KEY, CLUB_WIZARD_PATH, type Club, type Wizard } from '@/li
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { SECURITY_PATH } from '@/pages/security';
 import { calls, click, flush, jsonResponse, NO_ACCOUNT, renderApp, SIGNED_IN, stubApi, settingsButton } from '@/test/render';
+import { SETUP_CARD, setupDesk } from '@/test/desk';
 import { stubWebAuthn } from '@/test/webauthn';
 
 const WIZARD = '/api/v1/club/wizard';
@@ -30,6 +31,8 @@ function clubApi({
       return jsonResponse(state.club);
     },
     [`GET ${WIZARD}`]: () => (forbidden ? deny() : jsonResponse(state.wizard)),
+    // The source core.setup of the desk reads the same wizard state.
+    'GET /api/v1/desk': () => jsonResponse(setupDesk(forbidden ? null : state.wizard)),
     [`PUT ${WIZARD}`]: (init?: RequestInit) => {
       if (forbidden) return deny();
       const body = JSON.parse(String(init?.body)) as Wizard;
@@ -149,9 +152,9 @@ describe('club wizard', () => {
     expect(api.state.clubPuts).toEqual([]);
 
     expect(heading(app.container)?.textContent).toBe('Willkommen bei VereinOS');
-    const card = app.container.querySelector('section[aria-labelledby="home-wizard-title"]');
+    const card = app.container.querySelector(SETUP_CARD);
     expect(card?.textContent).toContain('Verein fertig einrichten');
-    const resume = button(card!, 'Einrichtung fortsetzen');
+    const resume = button(card!, 'Weiter');
     expect(resume.getAttribute('href')).toBe(CLUB_WIZARD_PATH);
     await click(resume);
     await flush();
@@ -164,16 +167,16 @@ describe('club wizard', () => {
     stubApi({ routes: api.routes });
     const app = await renderApp();
     await flush();
-    const card = app.container.querySelector('section[aria-labelledby="home-wizard-title"]')!;
+    const card = app.container.querySelector(SETUP_CARD)!;
     await click(button(card, 'Jetzt nicht'));
     await flush();
     expect(api.state.puts).toEqual([{ state: 'dismissed', step: 2 }]);
-    expect(app.container.querySelector('section[aria-labelledby="home-wizard-title"]')).toBeNull();
+    expect(app.container.querySelector(SETUP_CARD)).toBeNull();
 
     // A new visit: still no card.
     const again = await renderApp();
     await flush();
-    expect(again.container.querySelector('section[aria-labelledby="home-wizard-title"]')).toBeNull();
+    expect(again.container.querySelector(SETUP_CARD)).toBeNull();
 
     await click(settingsButton(again.container));
     const entry = button(again.container, 'Verein einrichten');
@@ -194,7 +197,7 @@ describe('club wizard', () => {
     await flush();
     expect(api.state.puts).toEqual([{ state: 'dismissed', step: 3 }]);
     expect(heading(app.container)?.textContent).toBe('Willkommen bei VereinOS');
-    expect(app.container.querySelector('section[aria-labelledby="home-wizard-title"]')).toBeNull();
+    expect(app.container.querySelector(SETUP_CARD)).toBeNull();
   });
 
   it('previews a chosen colour at once, saves it with Next and remembers it', async () => {
@@ -338,9 +341,9 @@ describe('club wizard', () => {
     await flush();
     const home = await renderApp();
     await flush();
-    const card = home.container.querySelector('section[aria-labelledby="home-wizard-title"]')!;
+    const card = home.container.querySelector(SETUP_CARD)!;
     expect(card.textContent).toContain('Es fehlen nur noch zwei Sicherheitstipps.');
-    await click(button(card, 'Einrichtung fortsetzen'));
+    await click(button(card, 'Weiter'));
     await flush();
     expect(heading(home.container)?.textContent).toBe('Zugang absichern');
     expect(progress(home.container)).toBe('Schritt 4 von 4');
@@ -425,7 +428,7 @@ describe('home page and club', () => {
     stubApi({ routes: api.routes });
     const app = await renderApp();
     await flush();
-    expect(!!app.container.querySelector('section[aria-labelledby="home-wizard-title"]')).toBe(shown);
+    expect(!!app.container.querySelector(SETUP_CARD)).toBe(shown);
   });
 
   it.each([
@@ -436,10 +439,10 @@ describe('home page and club', () => {
     stubApi({ routes: api.routes });
     const app = await renderApp({ settings: { scheme: 'system', language } });
     await flush();
-    const card = app.container.querySelector('section[aria-labelledby="home-wizard-title"]')!;
+    const card = app.container.querySelector(SETUP_CARD)!;
     await click(button(card, label));
     await flush();
-    expect(app.container.querySelector('section[aria-labelledby="home-wizard-title"]')).toBeNull();
+    expect(app.container.querySelector(SETUP_CARD)).toBeNull();
     const status = [...app.container.querySelectorAll('[role="status"]')].find((e) => e.textContent === note);
     expect(status).toBeTruthy();
     expect(document.activeElement).toBe(status);
@@ -450,7 +453,7 @@ describe('home page and club', () => {
     const fetchMock = stubApi({ routes: api.routes });
     const app = await renderApp();
     await flush();
-    expect(app.container.querySelector('section[aria-labelledby="home-wizard-title"]')).toBeTruthy();
+    expect(app.container.querySelector(SETUP_CARD)).toBeTruthy();
     await click(settingsButton(app.container));
     expect(findButton(app.container, 'Verein einrichten')).toBeTruthy();
     expect(calls(fetchMock).filter((c) => c === `GET ${WIZARD}`)).toHaveLength(1);
@@ -461,8 +464,8 @@ describe('home page and club', () => {
     stubApi({ routes: api.routes });
     const app = await renderApp();
     await flush();
-    const card = app.container.querySelector('section[aria-labelledby="home-wizard-title"]')!;
-    for (const label of ['Einrichtung fortsetzen', 'Jetzt nicht']) {
+    const card = app.container.querySelector(SETUP_CARD)!;
+    for (const label of ['Weiter', 'Jetzt nicht']) {
       expect(button(card, label).className).toContain('whitespace-normal');
     }
   });
@@ -473,8 +476,8 @@ describe('home page and club', () => {
     const app = await renderApp();
     await flush();
     expect(calls(fetchMock)).toContain(`GET ${WIZARD}`);
-    expect(app.container.querySelector('section[aria-labelledby="home-wizard-title"]')).toBeNull();
-    expect(app.text()).not.toContain('Einrichtung fortsetzen');
+    expect(app.container.querySelector(SETUP_CARD)).toBeNull();
+    expect(app.text()).not.toContain('Verein fertig einrichten');
   });
 
   it('names the club in the title and colours the app with its colour', async () => {

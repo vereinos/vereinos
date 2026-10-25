@@ -640,11 +640,6 @@
     },
     "menu": "Set up the club",
     "resume": {
-      "title": "Finish setting up the club",
-      "text": "The name, colour, the records for your domain and two security tips are still missing. It only takes a few minutes.",
-      "textDomain": "Only the records for your domain and two security tips are missing.",
-      "textSecurity": "Only two security tips are left. It only takes a moment.",
-      "continue": "Continue setup",
       "notNow": "Not now",
       "dismissed": "The reminder is hidden. You can find the wizard at any time in the “{{settings}}” menu under “{{entry}}”."
     }
@@ -788,6 +783,55 @@
       "certificate": "Help: How the certificate comes",
       "paused": "Help: What to do when \"paused\"",
       "publicUrl": "Help: The public address"
+    }
+  },
+  "desk": {
+    "loading": "Loading the desk …",
+    "error": "The desk cannot be loaded right now.",
+    "reload": "Reload the desk",
+    "unavailable": "Some content is missing right now. Please try again later.",
+    "wizards": {
+      "title": "Open assistants",
+      "continue": "Continue",
+      "progress": "{{done}} of {{total}} steps done"
+    },
+    "today": {
+      "title": "Today",
+      "soon": "Coming soon: appointments and tasks will appear here as soon as there are any.",
+      "empty": "Nothing is due today."
+    },
+    "new": {
+      "title": "New",
+      "soon": "Coming soon: notifications and messages will appear here as soon as there are any.",
+      "empty": "Nothing new right now."
+    },
+    "tiles": {
+      "title": "Tiles",
+      "customize": "Customize tiles",
+      "empty": "No modules yet. Installed modules appear here as tiles.",
+      "toHelp": "Learn more in the help",
+      "allHidden": "All tiles are hidden. Use “Customize tiles” to bring them back.",
+      "error": "The tiles cannot be loaded right now.",
+      "count": "{{count}} open",
+      "dialogIntro": "Choose which tiles you see and in which order. This applies on all your devices.",
+      "show": "Show",
+      "showName": "Show “{{name}}”",
+      "up": "Move up",
+      "down": "Move down",
+      "upName": "Move “{{name}}” up",
+      "downName": "Move “{{name}}” down",
+      "moved": "“{{name}}” is now at position {{position}} of {{total}}.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "saveError": "The tiles could not be saved. Please try again."
+    },
+    "text": {
+      "setup": {
+        "title": "Finish setting up the club",
+        "text": "The name, colour, the records for your domain and two security tips are still missing. It only takes a few minutes.",
+        "textDomain": "Only the records for your domain and two security tips are missing.",
+        "textSecurity": "Only two security tips are left. It only takes a moment."
+      }
     }
   }
 }
