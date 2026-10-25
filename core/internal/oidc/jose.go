@@ -3,15 +3,15 @@ package oidc
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
+
+	"codeberg.org/oerm/vereinos/core/internal/jws"
 )
 
 // The JOSE subset the provider needs: ES256 (ECDSA P-256 with SHA-256,
-// RFC 7518 §3.4), compact JWS (RFC 7515) and EC JWKs (RFC 7517). Built on
+// RFC 7518 §3.4), compact JWS (RFC 7515, package jws) and EC JWKs (RFC 7517). Built on
 // the standard library only, see docs/module-anmeldung.md.
 
 var b64 = base64.RawURLEncoding
@@ -71,29 +71,11 @@ func (k *signingKey) jwk() (jwk, error) {
 	return jwk{Kty: "EC", Crv: "P-256", X: b64.EncodeToString(x), Y: b64.EncodeToString(y), Use: "sig", Alg: "ES256", Kid: k.kid}, nil
 }
 
-// sign returns claims as compact JWS with ES256: the signature is R ‖ S,
-// 32 bytes each (RFC 7518 §3.4), not ASN.1.
+// sign returns claims as compact JWS with ES256 (jws.SignES256).
 func (k *signingKey) sign(claims any) (string, error) {
-	header, err := json.Marshal(struct {
-		Alg string `json:"alg"`
-		Typ string `json:"typ"`
-		Kid string `json:"kid"`
-	}{"ES256", "JWT", k.kid})
+	tok, err := jws.SignES256(k.priv, k.kid, claims)
 	if err != nil {
-		return "", fmt.Errorf("oidc: encode header: %w", err)
+		return "", fmt.Errorf("oidc: %w", err)
 	}
-	payload, err := json.Marshal(claims)
-	if err != nil {
-		return "", fmt.Errorf("oidc: encode claims: %w", err)
-	}
-	input := b64.EncodeToString(header) + "." + b64.EncodeToString(payload)
-	sum := sha256.Sum256([]byte(input))
-	r, s, err := ecdsa.Sign(rand.Reader, k.priv, sum[:])
-	if err != nil {
-		return "", fmt.Errorf("oidc: sign: %w", err)
-	}
-	sig := make([]byte, 64)
-	r.FillBytes(sig[:32])
-	s.FillBytes(sig[32:])
-	return input + "." + b64.EncodeToString(sig), nil
+	return tok, nil
 }
