@@ -144,3 +144,11 @@ func validURL(raw string) bool {
 	// well, so "HTTPS://…" and the like are not passed on unchecked.
 	return strings.HasPrefix(raw, u.Scheme+"://")
 }
+
+// ValidText reports whether t follows the rules of an entry text with at
+// most maxLen characters per language, for other packages that store
+// texts which later become entries (notifications).
+func ValidText(t Text, maxLen int) bool { return validText(t, maxLen) }
+
+// ValidURL reports whether raw follows the rules of Item.URL.
+func ValidURL(raw string) bool { return validURL(raw) }

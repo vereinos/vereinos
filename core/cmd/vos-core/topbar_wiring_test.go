@@ -76,7 +76,8 @@ func TestTopbarWiring(t *testing.T) {
 	if acc["displayName"] != "Vorstand" || r.str("coreUrl") != "http://localhost:8300" || r.header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("admin answer: %v %v", r.body, r.header)
 	}
-	if counters, ok := r.body["counters"].(map[string]any); !ok || len(counters) != 0 {
+	// Only the bell has a counter so far (notify_wiring.go).
+	if counters, ok := r.body["counters"].(map[string]any); !ok || len(counters) != 1 || counters["notifications"] == nil {
 		t.Fatalf("counters = %v", r.body["counters"])
 	}
 	// Sorted by German name: "Imkerei" before "Notice board".

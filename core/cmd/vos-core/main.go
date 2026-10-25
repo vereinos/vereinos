@@ -51,6 +51,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/notify"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/server"
@@ -155,7 +156,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	defer wg.Wait()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	wg.Go(func() { purgeLoop(ctx, purgeInterval, purgeJobs(c.members, c.auth, c.audit, c.oidc)) })
+	wg.Go(func() { purgeLoop(ctx, purgeInterval, purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify)) })
 	wg.Go(func() { c.auth.RunFailCounter(ctx) })
 
 	var servers []listener
@@ -423,6 +424,8 @@ type core struct {
 	ingress *ingress.Proxy
 	// oidc signs accounts in to modules.
 	oidc *oidc.Provider
+	// notify keeps the notifications of the accounts.
+	notify *notify.Service
 	// topbarModules are the modules of the app grid of the top bar: those
 	// the ingress serves.
 	topbarModules []topbar.Module
@@ -519,8 +522,12 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
+	notifySvc, err := newNotify(st, rolesSvc, barModules)
+	if err != nil {
+		return nil, err
+	}
 	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
-		topbarModules: barModules, publicURL: cfg.PublicURL, tlsMode: cfg.TLS}, nil
+		notify: notifySvc, topbarModules: barModules, publicURL: cfg.PublicURL, tlsMode: cfg.TLS}, nil
 }
 
 // topbarModules returns the app grid entries of the modules the ingress
@@ -693,7 +700,16 @@ func newHandler(c *core) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	topbarAPI.Register(newNotifyCounter(c.notify, c.publicURL))
 	deskAPI, err := newDesk(c)
+	if err != nil {
+		return nil, err
+	}
+	notifyAPI, err := notify.NewHandler(c.notify, c.auth)
+	if err != nil {
+		return nil, err
+	}
+	moduleNotifyAPI, err := notify.NewModuleHandler(c.notify, c.oidc)
 	if err != nil {
 		return nil, err
 	}
@@ -709,6 +725,8 @@ func newHandler(c *core) (http.Handler, error) {
 		server.WithAPI(setupdomain.Prefix, domainAPI),
 		server.WithAPI(topbar.Prefix, topbarAPI),
 		server.WithAPI(desk.Prefix, deskAPI),
+		server.WithAPI(notify.Prefix, notifyAPI),
+		server.WithAPI(notify.ModulePath, moduleNotifyAPI),
 		server.WithAPI(oidc.Prefix, oidcAPI),
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
@@ -732,14 +750,16 @@ type purgeJob struct {
 // who left, erase members past their retention, then expired sessions,
 // recovery tokens and invitations and the accounts of erased members (in
 // the same run as their member), expired OIDC codes and tokens, and audit
-// entries past their retention.
-func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log, o *oidc.Provider) []purgeJob {
+// entries past their retention, and notifications and their idempotency
+// keys past theirs.
+func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log, o *oidc.Provider, n *notify.Service) []purgeJob {
 	return []purgeJob{
 		{"accounts of members who left", func(ctx context.Context) error { _, err := a.LockLeftMembers(ctx); return err }},
 		{"members", func(ctx context.Context) error { _, err := m.PurgeExpired(ctx); return err }},
 		{"sessions, recovery tokens, invitations and accounts of erased members", func(ctx context.Context) error { _, err := a.PurgeExpired(ctx); return err }},
 		{"oidc codes and tokens", func(ctx context.Context) error { _, err := o.PurgeExpired(ctx); return err }},
 		{"audit log", func(ctx context.Context) error { _, err := l.Purge(ctx); return err }},
+		{"notifications", func(ctx context.Context) error { _, err := n.Purge(ctx); return err }},
 	}
 }
 

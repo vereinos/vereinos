@@ -833,5 +833,36 @@
         "textSecurity": "Es fehlen nur noch zwei Sicherheitstipps. Das dauert nur einen Moment."
       }
     }
+  },
+  "notifications": {
+    "title": "Benachrichtigungen",
+    "intro": "Hier steht, was der Verein und die Module dir mitteilen. Tippe auf eine Benachrichtigung, um sie zu öffnen.",
+    "loading": "Benachrichtigungen werden geladen …",
+    "loadError": "Die Benachrichtigungen lassen sich gerade nicht laden.",
+    "retry": "Erneut versuchen",
+    "empty": "Gerade gibt es nichts Neues.",
+    "readAll": "Alle als gelesen markieren",
+    "readAllDone": "Alle Benachrichtigungen sind jetzt gelesen.",
+    "readAllError": "Das hat nicht geklappt. Versuch es noch einmal.",
+    "more": "Mehr laden",
+    "moreError": "Weitere Benachrichtigungen lassen sich gerade nicht laden.",
+    "unread": "Ungelesen",
+    "important": "Wichtig",
+    "core": "Verein",
+    "toSettings": "Einstellungen",
+    "settings": {
+      "title": "Benachrichtigungen einstellen",
+      "menu": "Benachrichtigungen",
+      "intro": "Wähle für jedes Modul, was du bekommen möchtest. Jede Änderung gilt sofort.",
+      "loading": "Einstellungen werden geladen …",
+      "loadError": "Die Einstellungen lassen sich gerade nicht laden.",
+      "empty": "Noch schickt kein Modul Benachrichtigungen. Sobald eins es tut, kannst du es hier ein- und ausschalten.",
+      "source": "Benachrichtigungen von {{name}}",
+      "kinds": "Arten",
+      "offHint": "Aus: Du bekommst von {{name}} gar nichts.",
+      "saved": "Gespeichert.",
+      "saveError": "Die Einstellung ließ sich nicht speichern. Versuch es noch einmal.",
+      "toList": "Zu den Benachrichtigungen"
+    }
   }
 }

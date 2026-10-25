@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { CircleHelp, Flag, Globe, LogOut, ShieldCheck, X } from 'lucide-react';
+import { Bell, CircleHelp, Flag, Globe, LogOut, ShieldCheck, X } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { LANGUAGES } from '@/i18n';
@@ -11,6 +11,7 @@ import { CLUB_WIZARD_PATH } from '@/lib/club';
 import { useClubWizard } from '@/lib/club-wizard-context';
 import { DOMAIN_PATH, getDomain } from '@/lib/domain';
 import { HELP_PATH } from '@/lib/help';
+import { NOTIFICATION_SETTINGS_PATH } from '@/lib/notifications';
 import { COLOR_SCHEMES } from '@/lib/settings';
 import { useSettings } from '@/lib/settings-context';
 import type { ClubWizardState } from '@/pages/club-wizard';
@@ -204,6 +205,14 @@ export function SettingsMenu({
         >
           <ShieldCheck aria-hidden="true" />
           {t('auth.account.security')}
+        </Link>
+        <Link
+          to={NOTIFICATION_SETTINGS_PATH}
+          onClick={() => onClose(false)}
+          className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
+        >
+          <Bell aria-hidden="true" />
+          {t('notifications.settings.menu')}
         </Link>
         <Button variant="outline" className="justify-start" aria-disabled={signingOut || undefined} onClick={() => void leave(false)}>
           <LogOut aria-hidden="true" />

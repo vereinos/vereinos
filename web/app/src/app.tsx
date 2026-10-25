@@ -6,6 +6,7 @@ import { AuthProvider } from '@/lib/auth-context';
 import { CLUB_WIZARD_PATH } from '@/lib/club';
 import { DOMAIN_PATH } from '@/lib/domain';
 import { HELP_PATH } from '@/lib/help';
+import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notifications';
 import { ROLES_PATH } from '@/lib/roles';
 import { AccountsPage } from '@/pages/accounts';
 import { ClubWizardPage } from '@/pages/club-wizard';
@@ -17,6 +18,8 @@ import { MemberEditPage } from '@/pages/member-edit';
 import { MemberNewPage } from '@/pages/member-new';
 import { MembersPage } from '@/pages/members';
 import { NotFoundPage } from '@/pages/not-found';
+import { NotificationSettingsPage } from '@/pages/notification-settings';
+import { NotificationsPage } from '@/pages/notifications';
 import { RECOVER_PATH, RecoverPage } from '@/pages/recover';
 import { RolesPage } from '@/pages/roles';
 import { SECURITY_PATH, SecurityPage } from '@/pages/security';
@@ -57,6 +60,8 @@ export function App() {
             <Route path={SECURITY_PATH} element={<SecurityPage />} />
             <Route path={CLUB_WIZARD_PATH} element={<ClubWizardPage />} />
             <Route path={DOMAIN_PATH} element={<DomainPage />} />
+            <Route path={NOTIFICATIONS_PATH} element={<NotificationsPage />} />
+            <Route path={NOTIFICATION_SETTINGS_PATH} element={<NotificationSettingsPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Route>
