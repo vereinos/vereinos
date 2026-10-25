@@ -21,6 +21,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
@@ -262,7 +263,25 @@ func TestPurgeJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs := purgeJobs(svc, a, log, o, n)
+	// Calendar events of a registered module: one ended 91 days ago, one
+	// lies ahead; and one of a module that is gone.
+	m := imkereiManifest()
+	m.Permissions = []string{manifest.CalendarWrite}
+	if _, err := oidc.SetClient(ctx, st, log, cliActor, m, []string{wiredRedirect}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for i, ev := range []struct{ source, end string }{{"imkerei", time.Now().AddDate(0, 0, -91).UTC().Format(time.RFC3339)}, {"imkerei", "2099-01-01T00:00:00Z"}, {"weg", "2099-01-01T00:00:00Z"}} {
+		if _, err := db.Exec(`INSERT INTO calendar_events (id, source, key, title, location, url, all_day, starts_at, ends_at, audience, updated_at)
+			VALUES (?, ?, ?, '{"de":"x"}', '', '', 0, '2000-01-01T00:00:00Z', ?, 'all', '2026-01-01T00:00:00Z')`,
+			fmt.Sprintf("00000000-0000-4000-8000-1000000000%02d", i), ev.source, fmt.Sprint(i), ev.end); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := newCalendar(st, rolesSvc, nil, config.Defaults().PublicURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := purgeJobs(svc, a, log, o, n, c)
 	var names []string
 	for _, j := range jobs {
 		names = append(names, j.name)
@@ -270,10 +289,10 @@ func TestPurgeJobs(t *testing.T) {
 			t.Fatalf("%s: %v", j.name, err)
 		}
 	}
-	if want := "accounts of members who left|members|sessions, recovery tokens, invitations and accounts of erased members|oidc codes and tokens|audit log|notifications"; strings.Join(names, "|") != want {
+	if want := "accounts of members who left|members|sessions, recovery tokens, invitations and accounts of erased members|oidc codes and tokens|audit log|notifications|calendar"; strings.Join(names, "|") != want {
 		t.Fatalf("jobs = %v, want %s", names, want)
 	}
-	for table, want := range map[string]int{"members": 1, "sessions": 0, "recovery_tokens": 0, "invitations": 0, "accounts": 1, "notifications": 0, "notification_keys": 0} {
+	for table, want := range map[string]int{"members": 1, "sessions": 0, "recovery_tokens": 0, "invitations": 0, "accounts": 1, "notifications": 0, "notification_keys": 0, "calendar_events": 1} {
 		var n int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil || n != want {
 			t.Errorf("%s: %d rows left (%v), want %d", table, n, err, want)

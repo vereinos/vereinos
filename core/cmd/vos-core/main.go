@@ -43,6 +43,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/certs"
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
 	"codeberg.org/oerm/vereinos/core/internal/club"
@@ -156,7 +157,9 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	defer wg.Wait()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	wg.Go(func() { purgeLoop(ctx, purgeInterval, purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify)) })
+	wg.Go(func() {
+		purgeLoop(ctx, purgeInterval, purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar))
+	})
 	wg.Go(func() { c.auth.RunFailCounter(ctx) })
 
 	var servers []listener
@@ -426,6 +429,9 @@ type core struct {
 	oidc *oidc.Provider
 	// notify keeps the notifications of the accounts.
 	notify *notify.Service
+	// calendar keeps the events of the modules; wireCalendar sets it in
+	// newHandler, before the purge loop starts.
+	calendar *calendar.Service
 	// topbarModules are the modules of the app grid of the top bar: those
 	// the ingress serves.
 	topbarModules []topbar.Module
@@ -719,9 +725,13 @@ func newHandler(c *core) (http.Handler, error) {
 		return nil, err
 	}
 	oidcAPI := c.oidc.Handler()
+	calendarAPIs, err := wireCalendar(c, deskAPI)
+	if err != nil {
+		return nil, err
+	}
 	// The ingress wraps the core handler, so the security headers of the
 	// core UI never land on module answers.
-	return c.clients.Middleware(c.ingress.Wrap(server.NewHandler(version.Version,
+	return c.clients.Middleware(c.ingress.Wrap(server.NewHandler(version.Version, append([]server.Option{
 		server.WithAPI(members.Prefix, membersAPI),
 		server.WithAPI(roles.Prefix, rolesAPI),
 		server.WithAPI(roles.MeRightsPath, meRightsAPI),
@@ -736,7 +746,7 @@ func newHandler(c *core) (http.Handler, error) {
 		server.WithAPI(oidc.Prefix, oidcAPI),
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
-	))), nil
+	}, calendarAPIs...)...))), nil
 }
 
 // setupCodeLogger is where the one-time setup code and the missing admin
@@ -756,9 +766,9 @@ type purgeJob struct {
 // who left, erase members past their retention, then expired sessions,
 // recovery tokens and invitations and the accounts of erased members (in
 // the same run as their member), expired OIDC codes and tokens, and audit
-// entries past their retention, and notifications and their idempotency
-// keys past theirs.
-func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log, o *oidc.Provider, n *notify.Service) []purgeJob {
+// entries past their retention, notifications and their idempotency
+// keys past theirs, and calendar events past theirs or of removed modules.
+func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log, o *oidc.Provider, n *notify.Service, cal *calendar.Service) []purgeJob {
 	return []purgeJob{
 		{"accounts of members who left", func(ctx context.Context) error { _, err := a.LockLeftMembers(ctx); return err }},
 		{"members", func(ctx context.Context) error { _, err := m.PurgeExpired(ctx); return err }},
@@ -766,6 +776,7 @@ func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log, o *oidc.Provid
 		{"oidc codes and tokens", func(ctx context.Context) error { _, err := o.PurgeExpired(ctx); return err }},
 		{"audit log", func(ctx context.Context) error { _, err := l.Purge(ctx); return err }},
 		{"notifications", func(ctx context.Context) error { _, err := n.Purge(ctx); return err }},
+		{"calendar", func(ctx context.Context) error { _, err := cal.Purge(ctx); return err }},
 	}
 }
 

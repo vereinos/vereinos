@@ -201,3 +201,58 @@ func TestNotificationKinds(t *testing.T) {
 		})
 	}
 }
+
+const withCalendar = `{
+  "id": "imkerei",
+  "version": "2026.10.0",
+  "name": {"de": "Imkerei", "en": "Beekeeping"},
+  "image": "codeberg.org/oerm/vereinos-imkerei",
+  "permissions": ["core.calendar.write"],
+  "provides": {"rights": [], "calendar": {"name": {"de": "Imkertermine", "en": "Beekeeping dates"}}},
+  "resources": {"memory_mb": 256, "cpu": 0.5}
+}`
+
+func TestCalendarSource(t *testing.T) {
+	m, err := Parse([]byte(withCalendar))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Provides.Calendar == nil || m.Provides.Calendar.Name["de"] != "Imkertermine" {
+		t.Fatalf("calendar = %+v", m.Provides.Calendar)
+	}
+	data, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse(data); err != nil {
+		t.Fatalf("round trip: %v", err)
+	}
+	plain, err := Parse([]byte(valid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := json.Marshal(plain); strings.Contains(string(data), "calendar") {
+		t.Fatalf("stored manifest without calendar: %s", data)
+	}
+	// The permission alone is fine: the module is then named by its name.
+	if _, err := Parse([]byte(strings.Replace(withCalendar, `, "calendar": {"name": {"de": "Imkertermine", "en": "Beekeeping dates"}}`, ``, 1))); err != nil {
+		t.Fatalf("permission without provides.calendar: %v", err)
+	}
+	for _, tc := range []struct {
+		name, from, to, wantErr string
+	}{
+		{"without permission", `["core.calendar.write"]`, `[]`, `provides.calendar: needs the permission "core.calendar.write"`},
+		{"missing german name", `"de": "Imkertermine", `, ``, `provides.calendar: a name in "de" is required`},
+		{"missing english name", `, "en": "Beekeeping dates"`, ``, `provides.calendar: a name in "en" is required`},
+		{"too long name", `"Beekeeping dates"`, `"` + strings.Repeat("x", 61) + `"`, `at most 60 characters`},
+		{"control character", `"Beekeeping dates"`, `"Bee\tkeeping"`, `no control characters`},
+		{"unknown field", `{"name": {"de"`, `{"color": "red", "name": {"de"`, `unknown field`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Parse([]byte(strings.Replace(withCalendar, tc.from, tc.to, 1)))
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("want error containing %q, got %v", tc.wantErr, err)
+			}
+		})
+	}
+}

@@ -24,7 +24,16 @@ var CorePermissions = map[string]bool{
 	"core.ai.use":           true,
 	"core.mail.send":        true,
 	NotificationsSend:       true,
+	CalendarWrite:           true,
 }
+
+// CalendarWrite lets a module report events to the calendar of the core
+// (PUT /api/v1/module/calendar/events/{key}, docs/kalender.md).
+const CalendarWrite = "core.calendar.write"
+
+// maxCalendarNameLen is the length limit of the calendar name per
+// language, in characters.
+const maxCalendarNameLen = 60
 
 // NotificationsSend lets a module send notifications to accounts
 // (POST /api/v1/module/notifications, docs/benachrichtigungen.md).
@@ -84,6 +93,14 @@ type Provides struct {
 	// Notifications are the kinds of notifications the module sends; the
 	// core refuses any other kind (docs/benachrichtigungen.md).
 	Notifications []NotificationKind `json:"notifications,omitempty"`
+	// Calendar names the events of the module in the calendar of the core:
+	// the label of its filter (docs/kalender.md).
+	Calendar *CalendarSource `json:"calendar,omitempty"`
+}
+
+// CalendarSource is how the calendar of the core names a module.
+type CalendarSource struct {
+	Name map[string]string `json:"name"`
 }
 
 // NotificationKind is one kind of notification a module sends, with its
@@ -192,6 +209,7 @@ func (m *Manifest) Validate() error {
 		}
 	}
 	m.validateNotifications(fail)
+	m.validateCalendar(fail)
 	switch m.Database {
 	case "", "postgres", "sqlite":
 	default:
@@ -239,6 +257,28 @@ func (m *Manifest) validateNotifications(fail func(format string, args ...any)) 
 	}
 }
 
-func validKindName(n string) bool {
-	return utf8.ValidString(n) && utf8.RuneCountInString(n) <= maxKindNameLen && !strings.ContainsFunc(n, unicode.IsControl)
+func validKindName(n string) bool { return validName(n, maxKindNameLen) }
+
+func validName(n string, maxLen int) bool {
+	return utf8.ValidString(n) && utf8.RuneCountInString(n) <= maxLen && !strings.ContainsFunc(n, unicode.IsControl)
+}
+
+func (m *Manifest) validateCalendar(fail func(format string, args ...any)) {
+	c := m.Provides.Calendar
+	if c == nil {
+		return
+	}
+	if !slices.Contains(m.Permissions, CalendarWrite) {
+		fail("provides.calendar: needs the permission %q", CalendarWrite)
+	}
+	for _, lang := range []string{"de", "en"} {
+		if c.Name[lang] == "" {
+			fail("provides.calendar: a name in %q is required", lang)
+		}
+	}
+	for lang, n := range c.Name {
+		if n != "" && !validName(n, maxCalendarNameLen) {
+			fail("provides.calendar: the name in %q must have at most %d characters and no control characters", lang, maxCalendarNameLen)
+		}
+	}
 }
