@@ -55,15 +55,12 @@ type ModuleHandler struct {
 	floor *pace.Floor
 }
 
-// newFloor makes the floor of a new ModuleHandler; tests replace it.
-var newFloor = func(log *slog.Logger) *pace.Floor { return pace.New(pace.Module, pace.WithLogger(log)) }
-
 // NewModuleHandler builds the module endpoint on s.
 func NewModuleHandler(s *Service, clients Clients) (*ModuleHandler, error) {
 	if s == nil || clients == nil {
 		return nil, errors.New("inbox: service and clients are required")
 	}
-	return &ModuleHandler{s: s, clients: clients, log: s.log, floor: newFloor(s.log)}, nil
+	return &ModuleHandler{s: s, clients: clients, log: s.log, floor: pace.New(pace.Module, pace.WithLogger(s.log))}, nil
 }
 
 // metaRequest is the part meta (inbox-document.v1).

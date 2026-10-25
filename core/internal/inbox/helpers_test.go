@@ -28,6 +28,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/notify"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/pace/pacetest"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
@@ -246,6 +247,7 @@ func (e *env) moduleHandler() http.Handler {
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	h.floor = pacetest.None()
 	return h
 }
 

@@ -2,12 +2,10 @@ package inbox
 
 import (
 	"bytes"
-	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/pace"
 	"codeberg.org/oerm/vereinos/core/internal/pace/pacetest"
 )
 
@@ -244,12 +242,6 @@ func TestModuleRejectsFiles(t *testing.T) {
 	if e.count(`SELECT count(*) FROM inbox_documents`) != 2 {
 		t.Fatal("same content refused by the quota")
 	}
-}
-
-// The tests of this package run without the floor; TestModuleFloor puts
-// in a recording one.
-func init() {
-	newFloor = func(*slog.Logger) *pace.Floor { return pacetest.None() }
 }
 
 // Acceptance 4 and 5: after the module is known, every answer waits for
