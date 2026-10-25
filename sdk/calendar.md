@@ -62,7 +62,7 @@ Löscht den Termin. Immer **`204`**, auch für einen unbekannten Schlüssel. Ein
 | 401 | `invalid_client` | Client-ID oder Secret falsch; mit `WWW-Authenticate: Basic` |
 | 403 | `forbidden` | Manifest ohne `core.calendar.write` |
 | 405 | `method_not_allowed` | anderes Verfahren als `PUT`/`DELETE` |
-| 409 | `too_many` | das Modul hat schon 5 000 Termine, auch wenn `to.subject` niemanden bezeichnet; Ersetzen und Entfernen bestehender Schlüssel gehen weiter |
+| 409 | `too_many` | das Modul hat schon 5 000 Termine (das gilt auch, wenn `to.subject` niemanden erreicht: Der Kern antwortet dann genauso); Ersetzen und Entfernen bestehender Schlüssel gehen weiter |
 | 413 | `too_large` | Body über 16 KiB |
 | 415 | `unsupported_media_type` | `Content-Type` nicht `application/json` |
 
