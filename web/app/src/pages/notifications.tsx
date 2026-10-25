@@ -5,6 +5,7 @@ import { CheckCheck, Settings } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { PageHeading } from '@/components/page-heading';
+import { PushHint } from '@/components/push';
 import { wrapButtonClass } from '@/components/wrap-button';
 import {
   inLang,
@@ -90,6 +91,8 @@ export function NotificationsPage() {
         <PageHeading>{t('notifications.title')}</PageHeading>
         <p className="text-body-large text-on-surface-variant">{t('notifications.intro')}</p>
       </header>
+
+      <PushHint />
 
       <div className="flex flex-wrap gap-2">
         <Button

@@ -1,8 +1,12 @@
 package webui
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -12,13 +16,15 @@ const indexHTML = `<!doctype html><html><head><script type="module" src="/assets
 
 func builtFS() fstest.MapFS {
 	return fstest.MapFS{
-		".gitkeep":         {},
-		"index.html":       {Data: []byte(indexHTML)},
-		"assets/x.js":      {Data: []byte("console.log(1)")},
-		"assets/x.css":     {Data: []byte("body{}")},
-		"robots.txt":       {Data: []byte("User-agent: *")},
-		"assets/sub/y.svg": {Data: []byte("<svg/>")},
-		"sdk/topbar.v1.js": {Data: []byte("customElements.define('vos-topbar', X)")},
+		".gitkeep":             {},
+		"index.html":           {Data: []byte(indexHTML)},
+		"assets/x.js":          {Data: []byte("console.log(1)")},
+		"assets/x.css":         {Data: []byte("body{}")},
+		"robots.txt":           {Data: []byte("User-agent: *")},
+		"assets/sub/y.svg":     {Data: []byte("<svg/>")},
+		"sdk/topbar.v1.js":     {Data: []byte("customElements.define('vos-topbar', X)")},
+		"sw.js":                {Data: []byte("self.addEventListener('push', f)")},
+		"manifest.webmanifest": {Data: []byte(`{"name":"VereinOS"}`)},
 	}
 }
 
@@ -43,6 +49,10 @@ func TestHandler(t *testing.T) {
 		// The top bar for modules: a fixed, versioned URL, revalidated so a
 		// new core takes effect at once (sdk/topbar.md).
 		{"topbar script", http.MethodGet, "/sdk/topbar.v1.js", builtFS(), 200, "text/javascript", "no-cache", "vos-topbar"},
+		// Web push: the service worker is revalidated on every check, the
+		// manifest has its own type (docs/benachrichtigungen.md#push).
+		{"service worker", http.MethodGet, "/sw.js", builtFS(), 200, "text/javascript", "no-cache", "addEventListener"},
+		{"web app manifest", http.MethodGet, "/manifest.webmanifest", builtFS(), 200, "application/manifest+json", "no-cache", "VereinOS"},
 		{"other file is revalidated", http.MethodGet, "/robots.txt", builtFS(), 200, "text/plain", "no-cache", "User-agent"},
 		{"spa route", http.MethodGet, "/mitglieder", builtFS(), 200, "text/html", "no-store", `<div id="root">`},
 		{"nested spa route", http.MethodGet, "/mitglieder/42/bearbeiten", builtFS(), 200, "text/html", "no-store", `<div id="root">`},
@@ -116,5 +126,48 @@ func TestEmbeddedTopbarScript(t *testing.T) {
 	Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sdk/topbar.v1.js", nil))
 	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") || !strings.Contains(rec.Body.String(), "vos-topbar") {
 		t.Fatalf("GET /sdk/topbar.v1.js: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+}
+
+// The service worker of the app (web/app/public/sw.js) handles web push
+// only: no fetch handler, no cache, so nothing is ever served past the
+// core (docs/benachrichtigungen.md#push).
+func TestServiceWorkerSourceHasNoFetchHandler(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "app", "public", "sw.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(src)
+	for _, re := range []string{`addEventListener\(\s*['"]fetch['"]`, `\bonfetch\b`, `\bcaches\b`, `importScripts`} {
+		if regexp.MustCompile(re).MatchString(s) {
+			t.Errorf("sw.js matches %s", re)
+		}
+	}
+	for _, want := range []string{"'push'", "'notificationclick'", "'pushsubscriptionchange'"} {
+		if !strings.Contains(s, "addEventListener("+want) {
+			t.Errorf("sw.js has no listener %s", want)
+		}
+	}
+	listeners := regexp.MustCompile(`addEventListener\(\s*'([a-z]+)'`).FindAllStringSubmatch(s, -1)
+	if len(listeners) != 3 {
+		t.Errorf("sw.js has %d listeners, want 3: %v", len(listeners), listeners)
+	}
+	manifest, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "app", "public", "manifest.webmanifest"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		Name     string `json:"name"`
+		Display  string `json:"display"`
+		StartURL string `json:"start_url"`
+		Icons    []struct {
+			Src, Type string
+		} `json:"icons"`
+	}
+	if err := json.Unmarshal(manifest, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.Name != "VereinOS" || m.Display != "standalone" || m.StartURL != "/" || len(m.Icons) != 1 || m.Icons[0].Type != "image/svg+xml" {
+		t.Errorf("manifest %+v", m)
 	}
 }

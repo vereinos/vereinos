@@ -9,6 +9,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/notify"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/push"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/topbar"
 )
@@ -19,18 +20,25 @@ const NotificationsPath = "/benachrichtigungen"
 // newNotify builds the notification service: senders are the registered
 // OIDC clients, read at every call, so a module set later can send and
 // shows up in the settings without a restart; a module links only to the
-// address the ingress serves it under since the start.
-func newNotify(st *store.Store, rights notify.Rights, mods []topbar.Module) (*notify.Service, error) {
+// address the ingress serves it under since the start. Every stored
+// notification also goes to web push, built here as well (newPush).
+func newNotify(st *store.Store, rights notify.Rights, mods []topbar.Module, key []byte, publicURL string) (*notify.Service, *push.Service, error) {
+	p, err := newPush(st, key, publicURL)
+	if err != nil {
+		return nil, nil, err
+	}
 	urls := map[string]string{}
 	for _, m := range mods {
 		urls[m.ID] = m.URL
 	}
-	return notify.New(notify.Options{
+	n, err := notify.New(notify.Options{
 		Store:      st,
 		Rights:     rights,
 		Modules:    func(ctx context.Context) ([]*manifest.Manifest, error) { return clientManifests(ctx, st) },
 		ModuleURLs: urls,
+		Push:       p,
 	})
+	return n, p, err
 }
 
 // clientManifests returns the valid manifests of the OIDC clients. Unlike

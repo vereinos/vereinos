@@ -58,6 +58,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/notify"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/push"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/server"
 	"codeberg.org/oerm/vereinos/core/internal/setupdomain"
@@ -165,10 +166,11 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	wg.Go(func() {
-		purgeLoop(ctx, purgeInterval, purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.inbox, c.st))
+		purgeLoop(ctx, purgeInterval, append(purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.inbox, c.st), pushPurgeJob(c.push)))
 	})
-	// Hints committed before a crash go out with its first round.
+	// Hints and pushes committed before a crash go out with the first round.
 	wg.Go(func() { c.inbox.RunOutbox(ctx) })
+	wg.Go(func() { c.push.Run(ctx) })
 	wg.Go(func() { c.auth.RunFailCounter(ctx) })
 
 	var servers []listener
@@ -438,6 +440,8 @@ type core struct {
 	oidc *oidc.Provider
 	// notify keeps the notifications of the accounts.
 	notify *notify.Service
+	// push sends the notifications to the devices (push_wiring.go).
+	push *push.Service
 	// inbox keeps the documents with proof of delivery.
 	inbox *inbox.Service
 	// calendar keeps the events of the modules; wireCalendar sets it in
@@ -538,7 +542,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	notifySvc, err := newNotify(st, rolesSvc, barModules)
+	notifySvc, pushSvc, err := newNotify(st, rolesSvc, barModules, key, cfg.PublicURL)
 	if err != nil {
 		return nil, err
 	}
@@ -548,7 +552,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	}
 	membersSvc.SetBeforeErase(eraseHooks(authSvc, inboxSvc))
 	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
-		notify: notifySvc, inbox: inboxSvc, topbarModules: barModules, publicURL: cfg.PublicURL, tlsMode: cfg.TLS}, nil
+		notify: notifySvc, push: pushSvc, inbox: inboxSvc, topbarModules: barModules, publicURL: cfg.PublicURL, tlsMode: cfg.TLS}, nil
 }
 
 // topbarModules returns the app grid entries of the modules the ingress
@@ -748,6 +752,10 @@ func newHandler(c *core) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	pushAPIs, err := wirePush(c)
+	if err != nil {
+		return nil, err
+	}
 	// The ingress wraps the core handler, so the security headers of the
 	// core UI never land on module answers.
 	return c.clients.Middleware(c.ingress.Wrap(server.NewHandler(version.Version, append([]server.Option{
@@ -766,7 +774,7 @@ func newHandler(c *core) (http.Handler, error) {
 		server.WithAPI(oidc.Prefix, oidcAPI),
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
-	}, append(calendarAPIs, inboxAPIs...)...)...))), nil
+	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs)...)...))), nil
 }
 
 // setupCodeLogger is where the one-time setup code and the missing admin

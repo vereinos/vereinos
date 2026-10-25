@@ -8,7 +8,9 @@ Kern und Module geben einem Konto Bescheid, dass etwas ansteht: „Varroa-Kontro
 
 Jedes Konto stellt unter „Profil und Einstellungen“ → „Benachrichtigungen“ (`/einstellungen/benachrichtigungen`) ein, was es von welchem Modul bekommen will. Vorbild sind Home Assistant `persistent_notification` (eine ID ersetzt Doppelte, bei uns der Idempotenz-Schlüssel) und die Notifications-API von Nextcloud (Apps senden über eine Server-API, Glocke, Stummschalten je App).
 
-Nicht enthalten (eigene Jobs): Web-Push, E-Mail-Hinweis, Live-Aktualisierung der Glocke, Empfänger „Recht“, Senden per CLI, Aufnahme in die DSGVO-Auskunft.
+Dazu kann jedes Konto auf jedem Gerät nach ausdrücklicher Zustimmung **Web-Push** einschalten (siehe [Push](#push)).
+
+Nicht enthalten (eigene Jobs): Push-Einstellungen je Modul oder Art, E-Mail-Hinweis, Live-Aktualisierung der Glocke, Empfänger „Recht“, Senden per CLI, Aufnahme in die DSGVO-Auskunft.
 
 ## Bedienung
 
@@ -122,8 +124,55 @@ Antwort `204`. Eine fremde oder unbekannte ID: `404 not_found`. Nochmals lesen �
 
 `PUT` nimmt dieselbe Form (Namen werden ignoriert) und ersetzt für jede genannte Quelle, was das Konto von ihr stummgeschaltet hat: die Quelle selbst bei `muted: true`, die Arten mit `muted: true`. Nicht genannte Arten einer genannten Quelle sind danach nicht mehr stummgeschaltet; nicht genannte Quellen bleiben, wie sie sind. Antwort `200` mit dem neuen Stand. Fehler (es ändert sich nichts): `400 invalid` mit `sources: required` oder `too_large` (Body über 16 KiB), `sources.<n>.source: required | unknown | duplicate` (`unknown` auch für ein Modul, das das Konto nicht sehen darf), `sources.<n>.kinds.<m>.kind: required | unknown | duplicate`; `400 invalid_body` bei unbekannten Feldern oder kaputtem JSON; `415` ohne JSON.
 
+## Push
+
+Ein Gerät mit Push meldet sich, wenn eine Benachrichtigung eingeht, auch wenn VereinOS gerade nicht offen ist. Es zeigt **nur den Titel**, nie den Text; Tippen öffnet VereinOS (ein offenes Fenster wird nach vorn geholt und zum Link geführt, sonst öffnet sich der Link). Den Inhalt sieht man erst nach der Anmeldung. Vorbild: Home Assistant Companion bzw. `html5`-Notify (Abo je Gerät, Löschen bei `410`) und die PWA von Stockkarte.
+
+**Bedienung**
+
+- **Hinweis** oben in `/benachrichtigungen`, wenn der Browser Push kann, noch nichts erlaubt oder verboten ist und dieses Gerät kein Abo hat: „Auf diesem Gerät Bescheid bekommen?“ mit „Einschalten“, „Später“ (ausgeblendet bis zur nächsten Anmeldung) und „Jetzt nicht“ (auf diesem Gerät dauerhaft ausgeblendet, `localStorage`). Darunter der Satz, dass es jederzeit unter „Profil und Einstellungen → Benachrichtigungen“ geht.
+- **Zustimmungsdialog** nach „Einschalten“: Erklärung (nur der Titel erscheint, der Push-Dienst des Browser-Herstellers leitet verschlüsselt weiter, ggf. außerhalb der EU, Abmelden jederzeit) mit „Erlauben“ und „Jetzt nicht“. Erst „Erlauben“ ruft `Notification.requestPermission` auf, direkt im Klick. Sagt der Browser „nein“, erklärt der Dialog, wie man es in den Website-Einstellungen freigibt.
+- **Einstellungen** (`/einstellungen/benachrichtigungen`, Abschnitt „Push auf diesen Geräten“): die Geräte des Kontos mit Bezeichnung (z. B. „Firefox auf Android“), „Dieses Gerät“ für das eigene, Datum des Einschaltens bzw. der letzten Zustellung und je Gerät „Abmelden“; „Auf diesem Gerät einschalten“ öffnet denselben Dialog. Kann der Browser kein Push, steht dort ein Hinweis statt des Knopfs; auf iPhone und iPad außerhalb der Home-Bildschirm-App der Hinweis „Zum Home-Bildschirm hinzufügen“.
+- Beim **Start der App** mit Erlaubnis meldet sie das vorhandene Abo erneut (`last_seen_at`; bei neuem Schlüssel des Kerns ein neues Abo). Ein abgemeldetes Gerät bleibt abgemeldet. Beim **Abmelden aus VereinOS** löscht die App das Abo dieses Geräts beim Kern und im Browser (Fehler werden ignoriert).
+
+**Was gesendet wird:** `importance: low` erzeugt keinen Push; Stummgeschaltetes kommt wie bisher gar nicht an. Für jede gespeicherte Benachrichtigung legt der Kern **in derselben Transaktion** je Gerät des Kontos einen Eintrag in der Warteschlange an. Der Inhalt ist nur
+
+```json
+{"title": "Varroa-Kontrolle", "url": "/benachrichtigungen", "tag": "<ID der Benachrichtigung>"}
+```
+
+Der Titel kommt in der Sprache des Geräts, sonst Deutsch, Englisch oder der ersten vorhandenen; `url` ist der Link der Benachrichtigung oder `/benachrichtigungen`. Postfach-Hinweise gehen mit ihrem neutralen Titel „Neues Dokument im Postfach“; der Dokumenttitel steht in ihrem Text und geht nicht mit.
+
+**Versand:** Ein Hintergrundlauf (geweckt nach jedem Senden, sonst alle 30 Sekunden, je Runde höchstens 100, 4 parallel) verschlüsselt nach RFC 8291 (`aes128gcm`, ein Datensatz) und sendet mit VAPID (RFC 8292, ES256, `aud` = Ursprung des Push-Dienstes, `exp` = 12 Stunden, `sub` = `public_url`), `TTL: 86400`, `Urgency: high` für wichtige, sonst `normal`, ohne Weiterleitungen, 10 Sekunden Zeitlimit, höchstens 4 KiB Antwort gelesen.
+
+| Antwort | Folge |
+| --- | --- |
+| `201`/`202` | erledigt, `last_success_at` des Geräts |
+| `404`/`410` | Gerät gelöscht (der Push-Dienst kennt es nicht mehr) |
+| `429`, `5xx`, Netzfehler | neuer Versuch nach 1 Minute, dann doppelt so lang, höchstens 1 Stunde; ein längeres `Retry-After` gilt |
+| andere | verworfen |
+
+Nach 24 Stunden wird ein Push verworfen, ebenso ohne Senden, wenn die Benachrichtigung schon gelesen oder das Konto gesperrt ist.
+
+**Schutz:** Endpunkte nur mit `https`, Port 443 und einem Host der Push-Dienste der Browser (`fcm.googleapis.com`, `*.push.apple.com`, `updates.push.services.mozilla.com`, `*.notify.windows.com`), geprüft beim Anlegen und beim Senden. Beim Anlegen muss der Host auf öffentliche Adressen auflösen; beim Senden verbindet sich der Kern nur mit öffentlichen Adressen (geprüft nach der Namensauflösung, ohne Proxy). Der private VAPID-Schlüssel liegt nur verschlüsselt in der Datenbank (AES-256-GCM, Schlüssel per HKDF aus `core.key`). Lässt er sich nicht mehr entschlüsseln (`core.key` getauscht), entsteht ein neuer, und **alle Geräte werden gelöscht**; sie melden sich beim nächsten Start der App neu an.
+
+**Grenzen:** höchstens 10 Geräte je Konto (ein elftes verdrängt das älteste); derselbe Endpunkt aktualisiert das Gerät, auch wenn sich ein anderes Konto darauf anmeldet (das Gerät geht dann auf das neue Konto über, Wartendes des alten wird verworfen); Bezeichnung höchstens 64 Zeichen.
+
+**Sitzungs-API** (Sitzung Pflicht, nur eigener Ursprung, nur eigene Geräte, `Cache-Control: no-store`):
+
+- `GET /api/v1/notifications/push/key` → `{"key": "<öffentlicher VAPID-Schlüssel, base64url>"}`
+- `GET /api/v1/notifications/push/devices` → `{"devices": [{"id", "label", "createdAt", "lastSuccessAt"?}]}`, neueste zuerst, nie mit Endpunkt.
+- `POST /api/v1/notifications/push/devices` mit `{"endpoint", "keys": {"p256dh", "auth"}, "lang", "label"}` → `200 {"id"}`. Fehler: `400 invalid` mit `endpoint`, `keys.p256dh`, `keys.auth`, `lang` oder `label: invalid`.
+- `DELETE /api/v1/notifications/push/devices/{id}` → `204`; fremdes oder unbekanntes Gerät `404`.
+
+**Oberfläche:** `web/app/public/sw.js` kennt nur `push`, `notificationclick` und `pushsubscriptionchange`, **keinen `fetch`-Handler und keinen Cache**; Links öffnet er nur mit `http(s)`. `manifest.webmanifest` (Name „VereinOS“, `display: standalone`, SVG-Symbol) liefert der Kern als `application/manifest+json`, `sw.js` mit `no-cache`.
+
+Datenschutz: [Verarbeitungsverzeichnis Push](datenschutz/push.md).
+
 ## Technik
 
+- Paket `core/internal/push`: Verschlüsselung (`ece.go`), VAPID (`vapid.go`, signiert mit `core/internal/jws`, das auch die ID-Tokens von OIDC signiert), Geräte (`subscriptions.go`), Warteschlange und Versand (`sender.go`), Sitzungs-API (`http.go`). `notify` übergibt über `notify.Options.Push` (`Enqueue` in der Transaktion, danach `Wake`). Verdrahtung in `core/cmd/vos-core/push_wiring.go`, Job „push devices and queue“ der täglichen Bereinigung (Geräte 180 Tage nicht gemeldet, Warteschlange älter als 24 Stunden). Tabellen `push_vapid_keys`, `push_subscriptions`, `push_queue` (Migration `0025_push.sql`).
+- Logs des Versands nennen nur Ergebnis, Status-Code und Host des Push-Dienstes, nie Endpunkt, Konto-ID oder Titel.
 - Paket `core/internal/notify`: `Service` (Senden, Liste, Einstellungen, Bereinigung), `Handler` (Sitzungs-API), `ModuleHandler` (Modul-Endpunkt). Es prüft Texte und Links mit den Regeln von `desk.Item` (`desk.ValidText`, `desk.ValidURL`) und Module mit `oidc.Provider.VerifyClient` (SHA-256 des Secrets, Vergleich in konstanter Zeit) und `Subject`.
 - Verdrahtung in `core/cmd/vos-core/notify_wiring.go`: Schreibtisch-Quelle `core.notifications` (Abschnitt `new`, die 20 neuesten ungelesenen, `at` = Erstellzeit, Link der Benachrichtigung oder sonst `/benachrichtigungen`), Zähler `notifications` der Leiste (`unread`, `url` = `<public_url>/benachrichtigungen`) und der Job „notifications“ der täglichen Bereinigung.
 - Tabellen `notifications`, `notification_keys`, `notification_mutes` (Migration `0020_notifications.sql`). Die ID einer Benachrichtigung ist eine zufällige UUID; die Reihenfolge kommt aus einer internen laufenden Nummer, die nie nach außen geht.

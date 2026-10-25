@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { fetchStatus, signOut as apiSignOut, type AuthStatus } from './auth';
+import { clearLater, forgetThisDevice } from './push';
 import { clearNotice } from './second-factor-notice';
 
 export type AuthState =
@@ -20,9 +21,15 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [auth, setAuth] = useState<AuthState>({ state: 'loading' });
 
+  const signedIn = useRef(false);
+  signedIn.current = auth.state === 'ready' && auth.status.authenticated;
+
   const refresh = useCallback(async () => {
     try {
-      setAuth({ state: 'ready', status: await fetchStatus() });
+      const status = await fetchStatus();
+      // A new sign-in: "Later" in the push hint is over.
+      if (status.authenticated && !signedIn.current) clearLater();
+      setAuth({ state: 'ready', status });
     } catch {
       setAuth({ state: 'error' });
     }
@@ -40,6 +47,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async (everywhere = false) => {
+    // While the session still holds: this device gets no push any more.
+    await forgetThisDevice();
     await apiSignOut(everywhere);
     clearNotice();
     setAuth({ state: 'ready', status: { setupRequired: false, authenticated: false } });
