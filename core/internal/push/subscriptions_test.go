@@ -330,3 +330,135 @@ func TestPublicDialerRefusesLoopback(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// PUT …/devices/{id} confirms only a device the account still has; it
+// never creates one.
+func TestConfirmNeverCreates(t *testing.T) {
+	e := newEnv(t)
+	alice, bob := e.account(), e.account()
+	d := e.subscribe(alice, "de")
+	e.now = e.now.Add(time.Hour)
+
+	rec, _ := e.do("PUT", DevicesPath+"/"+d.id, alice, subscribeBody(d, d.endpoint))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("confirm: %d", rec.Code)
+	}
+	if n := e.count(`SELECT count(*) FROM push_subscriptions WHERE id = ? AND last_seen_at = ?`, d.id, formatTime(e.now)); n != 1 {
+		t.Fatal("last_seen_at not updated")
+	}
+
+	// Another account with the ID stored on this device: 404, nothing
+	// changes hands.
+	if rec, _ := e.do("PUT", DevicesPath+"/"+d.id, bob, subscribeBody(d, d.endpoint)); rec.Code != http.StatusNotFound {
+		t.Fatalf("bob: %d", rec.Code)
+	}
+	if list, _ := e.s.Devices(context.Background(), bob); len(list) != 0 {
+		t.Fatalf("bob got %v", list)
+	}
+
+	// Signed off on another device: it stays off.
+	if rec, _ := e.do("DELETE", DevicesPath+"/"+d.id, alice, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d", rec.Code)
+	}
+	if rec, _ := e.do("PUT", DevicesPath+"/"+d.id, alice, subscribeBody(d, d.endpoint)); rec.Code != http.StatusNotFound {
+		t.Fatalf("confirm after sign-off: %d", rec.Code)
+	}
+	if n := e.count(`SELECT count(*) FROM push_subscriptions`); n != 0 {
+		t.Fatalf("%d devices", n)
+	}
+
+	body := subscribeBody(d, d.endpoint)
+	body["replaces"] = d.endpoint
+	if rec, _ := e.do("PUT", DevicesPath+"/x", alice, body); rec.Code != http.StatusBadRequest {
+		t.Fatalf("replaces on PUT: %d", rec.Code)
+	}
+	if rec, _ := e.do("PUT", DevicesPath+"/x", "", body); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("without session: %d", rec.Code)
+	}
+}
+
+// A confirm with a new endpoint (the browser renewed it) moves the device
+// there; a second row of the same browser goes.
+func TestConfirmNewEndpointMergesDuplicate(t *testing.T) {
+	e := newEnv(t)
+	alice := e.account()
+	d := e.subscribe(alice, "de")
+	renewed := e.subscribe(alice, "de") // what the service worker reported
+	if rec, _ := e.do("PUT", DevicesPath+"/"+d.id, alice, subscribeBody(renewed, renewed.endpoint)); rec.Code != http.StatusNoContent {
+		t.Fatalf("confirm: %d", rec.Code)
+	}
+	var endpoint string
+	if err := e.st.DB().QueryRow(`SELECT endpoint FROM push_subscriptions WHERE id = ?`, d.id).Scan(&endpoint); err != nil {
+		t.Fatal(err)
+	}
+	if endpoint != renewed.endpoint || e.count(`SELECT count(*) FROM push_subscriptions`) != 1 {
+		t.Fatalf("endpoint %s, %d devices", endpoint, e.count(`SELECT count(*) FROM push_subscriptions`))
+	}
+
+	// The endpoint of another account's device: not this account's.
+	bob := e.account()
+	b := e.subscribe(bob, "de")
+	if rec, _ := e.do("PUT", DevicesPath+"/"+d.id, alice, subscribeBody(b, b.endpoint)); rec.Code != http.StatusNotFound {
+		t.Fatalf("foreign endpoint: %d", rec.Code)
+	}
+}
+
+// The service worker renews by the old endpoint; an unknown one creates
+// nothing, the stored label stays.
+func TestRenewByOldEndpoint(t *testing.T) {
+	e := newEnv(t)
+	alice, bob := e.account(), e.account()
+	d := e.subscribe(alice, "de")
+	n := e.newDevice("fcm.googleapis.com")
+	body := subscribeBody(n, n.endpoint)
+	body["replaces"] = d.endpoint
+	body["label"] = ""
+	rec, out := e.do("POST", DevicesPath, alice, body)
+	if rec.Code != http.StatusOK || out["id"] != d.id {
+		t.Fatalf("renew: %d %v", rec.Code, out)
+	}
+	var endpoint, label string
+	if err := e.st.DB().QueryRow(`SELECT endpoint, label FROM push_subscriptions WHERE id = ?`, d.id).Scan(&endpoint, &label); err != nil {
+		t.Fatal(err)
+	}
+	if endpoint != n.endpoint || label != "Firefox auf Android" {
+		t.Fatalf("%s %q", endpoint, label)
+	}
+	// Bob cannot renew Alice's device, nor anyone an unknown one.
+	body["replaces"] = n.endpoint
+	if rec, _ := e.do("POST", DevicesPath, bob, body); rec.Code != http.StatusNotFound {
+		t.Fatalf("bob: %d", rec.Code)
+	}
+	body["replaces"] = "https://fcm.googleapis.com/fcm/send/unknown"
+	if rec, _ := e.do("POST", DevicesPath, alice, body); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown: %d", rec.Code)
+	}
+	if n := e.count(`SELECT count(*) FROM push_subscriptions`); n != 1 {
+		t.Fatalf("%d devices", n)
+	}
+}
+
+// DELETE …/devices signs off every device of the account, only of it.
+func TestUnsubscribeAll(t *testing.T) {
+	e := newEnv(t)
+	alice, bob := e.account(), e.account()
+	e.subscribe(alice, "de")
+	e.subscribe(alice, "de")
+	e.subscribe(bob, "de")
+	e.send(alice, "normal", "k1")
+	if rec, _ := e.do("DELETE", DevicesPath, alice, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete all: %d", rec.Code)
+	}
+	if list, _ := e.s.Devices(context.Background(), alice); len(list) != 0 {
+		t.Fatalf("alice keeps %v", list)
+	}
+	if list, _ := e.s.Devices(context.Background(), bob); len(list) != 1 {
+		t.Fatalf("bob has %v", list)
+	}
+	if e.queued() != 0 {
+		t.Fatal("queue left")
+	}
+	if rec, _ := e.do("DELETE", DevicesPath, "", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("without session: %d", rec.Code)
+	}
+}

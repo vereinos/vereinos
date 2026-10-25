@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BellRing, Smartphone } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
@@ -27,9 +27,10 @@ export function useDeviceLabel(): string {
 }
 
 /**
- * Reports the subscription of this device again when the app starts with
- * permission "granted" (last seen, a new key of the core). Failures stay
- * silent: the next start tries again.
+ * Confirms the device of this browser when the app starts with permission
+ * "granted" (last seen, a renewed subscription, a new key of the core); a
+ * device the account does not have any more stays off (syncPush). Failures
+ * stay silent: the next start tries again.
  */
 export function usePushSync() {
   const label = useDeviceLabel();
@@ -40,13 +41,39 @@ export function usePushSync() {
   }, []);
 }
 
+/**
+ * Moves the focus to the returned ref after the render that follows a
+ * call of focus(): when the focused button goes away, the focus does not
+ * fall to body. It runs after the effects of the children, so after
+ * Dialog gave the focus back to its (maybe vanished) opener.
+ */
+function useFocusAfter<T extends HTMLElement>(): [RefObject<T | null>, () => void] {
+  const ref = useRef<T>(null);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (n > 0) ref.current?.focus();
+  }, [n]);
+  return [ref, () => setN((x) => x + 1)];
+}
+
 type DialogState = 'idle' | 'asking' | 'denied' | 'error';
 
 /**
  * Explains push before the browser asks: only "Allow" calls
- * Notification.requestPermission, right in its click handler.
+ * Notification.requestPermission, right in its click handler. "Not now"
+ * is remembered like in the hint (onClose(true)). After a refusal or an
+ * error the dialog offers "Try again" and "Close"; closing remembers
+ * nothing.
  */
-export function PushConsentDialog({ open, onClose, onEnabled }: { open: boolean; onClose: () => void; onEnabled: () => void }) {
+export function PushConsentDialog({
+  open,
+  onClose,
+  onEnabled,
+}: {
+  open: boolean;
+  onClose: (notNow?: boolean) => void;
+  onEnabled: () => void;
+}) {
   const { t } = useTranslation();
   const label = useDeviceLabel();
   const [state, setState] = useState<DialogState>('idle');
@@ -68,51 +95,72 @@ export function PushConsentDialog({ open, onClose, onEnabled }: { open: boolean;
     );
   }
 
+  function notNow() {
+    setHintChoice('notNow');
+    onClose(true);
+  }
+
+  const decided = state === 'denied' || state === 'error';
   return (
-    <Dialog open={open} title={t('notifications.push.dialog.title')} onClose={onClose}>
+    <Dialog open={open} title={t('notifications.push.dialog.title')} onClose={() => onClose()}>
       <p className="text-body-medium">{t('notifications.push.dialog.titleOnly')}</p>
       <p className="text-body-medium">{t('notifications.push.dialog.service')}</p>
       <p className="text-body-medium">{t('notifications.push.dialog.revoke')}</p>
       <p className="text-body-medium text-on-surface-variant">{t('notifications.push.dialog.browser')}</p>
+      <div aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden">
+        {state === 'asking' ? t('notifications.push.dialog.asking') : ''}
+      </div>
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
         {state === 'denied' ? t('notifications.push.denied') : state === 'error' ? t('notifications.push.enableError') : ''}
       </div>
       <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" className={wrapButtonClass} onClick={onClose}>
-          {t('notifications.push.dialog.notNow')}
-        </Button>
-        {state !== 'denied' && (
-          <Button className={wrapButtonClass} aria-disabled={state === 'asking' || undefined} onClick={allow}>
-            {t('notifications.push.dialog.allow')}
+        {decided ? (
+          <Button variant="ghost" className={wrapButtonClass} onClick={() => onClose()}>
+            {t('notifications.push.dialog.close')}
+          </Button>
+        ) : (
+          <Button variant="ghost" className={wrapButtonClass} onClick={notNow}>
+            {t('notifications.push.dialog.notNow')}
           </Button>
         )}
+        <Button className={wrapButtonClass} aria-disabled={state === 'asking' || undefined} onClick={allow}>
+          {decided ? t('notifications.push.dialog.retry') : t('notifications.push.dialog.allow')}
+        </Button>
       </div>
     </Dialog>
   );
 }
 
 /**
- * The hint on top of the list: only where push works, nothing was decided
- * in the browser and this device has no subscription. "Later" hides it
- * until the next sign-in, "Not now" on this device for good.
+ * The hint on top of the list: only where push works (or would from the
+ * home screen on iPhone and iPad), nothing was decided in the browser and
+ * this device has no subscription. "Later" hides it until the next
+ * sign-in, "Not now" on this device for good.
  */
 export function PushHint() {
   const { t } = useTranslation();
   const titleId = useId();
+  const [support] = useState(pushSupport);
   const [visible, setVisible] = useState(
-    () => pushSupport() === 'supported' && permission() === 'default' && thisDeviceId() === null && hintChoice() === null,
+    () =>
+      ((support === 'supported' && permission() === 'default') || support === 'ios-install') &&
+      thisDeviceId() === null &&
+      hintChoice() === null,
   );
   const [dialog, setDialog] = useState(false);
   const [status, setStatus] = useState('');
+  const [statusRef, focusStatus] = useFocusAfter<HTMLDivElement>();
 
   function choose(choice: 'later' | 'notNow') {
     setHintChoice(choice);
     setVisible(false);
+    setStatus(t('notifications.push.hint.chosen'));
+    focusStatus();
   }
 
   return (
     <>
-      <div aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden">
+      <div ref={statusRef} tabIndex={-1} aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden focus:outline-hidden">
         {status}
       </div>
       {visible && (
@@ -122,15 +170,17 @@ export function PushHint() {
             {t('notifications.push.hint.title')}
           </h2>
           <p className="text-body-large">{t('notifications.push.hint.text')}</p>
-          <p className="text-body-medium">{t('notifications.push.hint.where')}</p>
+          <p className="text-body-medium">{support === 'ios-install' ? t('notifications.push.hint.iosText') : t('notifications.push.hint.where')}</p>
           <div className="flex flex-wrap gap-2">
-            <Button className={wrapButtonClass} onClick={() => setDialog(true)}>
-              {t('notifications.push.hint.enable')}
-            </Button>
-            <Button variant="ghost" className={wrapButtonClass} onClick={() => choose('later')}>
+            {support === 'supported' && (
+              <Button className={wrapButtonClass} onClick={() => setDialog(true)}>
+                {t('notifications.push.hint.enable')}
+              </Button>
+            )}
+            <Button variant="ghost" className={wrapButtonClass + ' text-on-secondary-container'} onClick={() => choose('later')}>
               {t('notifications.push.hint.later')}
             </Button>
-            <Button variant="ghost" className={wrapButtonClass} onClick={() => choose('notNow')}>
+            <Button variant="ghost" className={wrapButtonClass + ' text-on-secondary-container'} onClick={() => choose('notNow')}>
               {t('notifications.push.hint.notNow')}
             </Button>
           </div>
@@ -138,11 +188,15 @@ export function PushHint() {
       )}
       <PushConsentDialog
         open={dialog}
-        onClose={() => setDialog(false)}
+        onClose={(notNow) => {
+          setDialog(false);
+          if (notNow) choose('notNow');
+        }}
         onEnabled={() => {
           setDialog(false);
           setVisible(false);
           setStatus(t('notifications.push.enabled'));
+          focusStatus();
         }}
       />
     </>
@@ -151,7 +205,7 @@ export function PushHint() {
 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; devices: Device[] };
 
-/** Section "Push on these devices" of the notification settings. */
+/** Section "Alerts on these devices" (push) of the notification settings. */
 export function PushDevices() {
   const { t, i18n } = useTranslation();
   const titleId = useId();
@@ -163,6 +217,7 @@ export function PushDevices() {
   const [dialog, setDialog] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [headingRef, focusHeading] = useFocusAfter<HTMLHeadingElement>();
   const day = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' });
 
   const reload = useCallback(async (signal?: AbortSignal) => {
@@ -180,6 +235,43 @@ export function PushDevices() {
     return () => controller.abort();
   }, [reload]);
 
+  // Allowed in the site settings meanwhile: back in the tab, or when the
+  // browser reports the change, the button to turn it on comes back.
+  useEffect(() => {
+    if (support !== 'supported') return;
+    const update = () => setPerm(permission());
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') update();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    let watched: PermissionStatus | undefined;
+    let gone = false;
+    try {
+      navigator.permissions
+        ?.query({ name: 'notifications' })
+        .then((s) => {
+          if (gone) return;
+          watched = s;
+          s.addEventListener('change', update);
+        })
+        .catch(() => undefined);
+    } catch {
+      // no Permissions API: coming back to the tab is enough
+    }
+    return () => {
+      gone = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      watched?.removeEventListener('change', update);
+    };
+  }, [support]);
+
+  function retryPermission() {
+    const p = permission();
+    setPerm(p);
+    setError('');
+    setStatus(p === 'denied' ? t('notifications.push.stillDenied') : '');
+  }
+
   async function signOff(d: Device, name: string) {
     if (busy) return;
     setBusy(d.id);
@@ -190,6 +282,7 @@ export function PushDevices() {
       setMine(thisDeviceId());
       setLoad((l) => (l.state === 'ready' ? { state: 'ready', devices: l.devices.filter((o) => o.id !== d.id) } : l));
       setStatus(t('notifications.push.signedOff', { name }));
+      focusHeading();
     } catch {
       setError(t('notifications.push.signOffError'));
     } finally {
@@ -202,7 +295,7 @@ export function PushDevices() {
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-large bg-surface-container-low p-4">
-      <h2 id={titleId} className="text-title-large">
+      <h2 ref={headingRef} id={titleId} tabIndex={-1} className="text-title-large focus:outline-hidden">
         {t('notifications.push.title')}
       </h2>
       <p className="text-body-large text-on-surface-variant">{t('notifications.push.intro')}</p>
@@ -216,7 +309,14 @@ export function PushDevices() {
 
       {support === 'unsupported' && <p className="text-body-medium">{t('notifications.push.unsupported')}</p>}
       {support === 'ios-install' && <p className="text-body-medium">{t('notifications.push.iosInstall')}</p>}
-      {support === 'supported' && perm === 'denied' && <p className="text-body-medium">{t('notifications.push.denied')}</p>}
+      {support === 'supported' && perm === 'denied' && (
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-body-medium">{t('notifications.push.denied')}</p>
+          <Button variant="outline" className={wrapButtonClass} onClick={retryPermission}>
+            {t('notifications.push.retry')}
+          </Button>
+        </div>
+      )}
       {support === 'supported' && perm !== 'denied' && load.state === 'ready' && !thisOn && (
         <Button className={wrapButtonClass + ' self-start'} onClick={() => setDialog(true)}>
           <Smartphone aria-hidden="true" />
@@ -285,6 +385,7 @@ export function PushDevices() {
           setMine(thisDeviceId());
           setPerm(permission());
           setStatus(t('notifications.push.enabled'));
+          focusHeading();
           void reload();
         }}
       />

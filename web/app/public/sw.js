@@ -5,6 +5,7 @@
 
 const FALLBACK = '/benachrichtigungen';
 const DEVICES = '/api/v1/notifications/push/devices';
+const ICON = '/icon.svg';
 
 /** The URL to open, absolute; only http(s), else null. */
 function safeUrl(raw) {
@@ -26,7 +27,9 @@ self.addEventListener('push', (event) => {
     data = {};
   }
   const title = typeof data.title === 'string' && data.title !== '' ? data.title : 'VereinOS';
-  const options = { data: { url: safeUrl(data.url) || safeUrl(FALLBACK) } };
+  // The icon of VereinOS where the system shows an SVG (desktop); Android
+  // shows the browser's own until PNG icons exist.
+  const options = { icon: ICON, data: { url: safeUrl(data.url) || safeUrl(FALLBACK) } };
   if (typeof data.tag === 'string' && data.tag !== '') options.tag = data.tag;
   event.waitUntil(self.registration.showNotification(title, options));
 });
@@ -58,21 +61,25 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
-// The browser renewed the subscription: report the new one. The session
-// cookie goes along; without a session the app reports it at its next start.
+// The browser renewed the subscription: the device with the old endpoint
+// gets the new one. The core never creates a device here: one signed off
+// meanwhile, or now of another account, answers 404 and the new
+// subscription ends. Without the old endpoint, or without a session, the
+// app confirms the device at its next start.
 self.addEventListener('pushsubscriptionchange', (event) => {
   event.waitUntil(
     (async () => {
       const old = event.oldSubscription;
+      if (!old || !old.endpoint) return;
       const sub =
         event.newSubscription ||
-        (old && old.options && old.options.applicationServerKey
+        (old.options && old.options.applicationServerKey
           ? await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: old.options.applicationServerKey })
           : null);
       if (!sub) return;
       const json = sub.toJSON();
       try {
-        await fetch(DEVICES, {
+        const res = await fetch(DEVICES, {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -81,10 +88,12 @@ self.addEventListener('pushsubscriptionchange', (event) => {
             keys: { p256dh: json.keys && json.keys.p256dh, auth: json.keys && json.keys.auth },
             lang: (self.navigator.language || 'de').toLowerCase(),
             label: '',
+            replaces: old.endpoint,
           }),
         });
+        if (res.status === 404) await sub.unsubscribe();
       } catch {
-        // offline or signed out: the app reports it at its next start
+        // offline: the app confirms the device at its next start
       }
     })(),
   );

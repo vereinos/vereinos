@@ -165,15 +165,19 @@ function lang(): string {
   return (document.documentElement.lang || 'de').toLowerCase();
 }
 
-/** Reports sub to the core and keeps the ID of this device. */
-async function report(sub: PushSubscription, label: string): Promise<string> {
+function subscriptionBody(sub: PushSubscription, label: string) {
   const json = sub.toJSON();
-  const body = await apiCall('POST', `${BASE}/devices`, {
+  return {
     endpoint: sub.endpoint,
     keys: { p256dh: json.keys?.p256dh ?? encodeKey(sub.getKey('p256dh')), auth: json.keys?.auth ?? encodeKey(sub.getKey('auth')) },
     lang: lang(),
     label: label.slice(0, 64),
-  });
+  };
+}
+
+/** Reports sub to the core as a device (after consent) and keeps its ID. */
+async function report(sub: PushSubscription, label: string): Promise<string> {
+  const body = await apiCall('POST', `${BASE}/devices`, subscriptionBody(sub, label));
   if (!isRecord(body) || typeof body.id !== 'string') throw new ApiError(200, 'invalid_response');
   write(DEVICE_KEY, body.id);
   return body.id;
@@ -206,21 +210,39 @@ export async function enablePush(label: string): Promise<NotificationPermission>
 }
 
 /**
- * At the start of the app with permission "granted": reports the
- * subscription of this device again (last seen, a new key of the core).
- * A device signed off stays off: without a subscription nothing happens.
+ * At the start of the app with permission "granted": confirms this device
+ * at the core again (last seen, a renewed subscription, a new key of the
+ * core) with PUT …/devices/{id}. It never creates a device: only the
+ * consent dialog does (enablePush). If the signed-in account does not have
+ * the stored ID (signed off on another device, another account signed in
+ * here, a new key of the core dropped every device), or no ID is stored,
+ * the browser subscription ends and the device stays off.
  */
 export async function syncPush(label: string): Promise<void> {
   if (permission() !== 'granted') return;
   const reg = await navigator.serviceWorker.getRegistration('/');
   let sub = await reg?.pushManager.getSubscription();
   if (!reg || !sub) return;
+  const id = thisDeviceId();
+  if (id === null) {
+    await sub.unsubscribe();
+    return;
+  }
   const raw = decodeKey(await serverKey());
   if (!sameKey(sub.options.applicationServerKey, raw)) {
     await sub.unsubscribe();
     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
   }
-  await report(sub, label);
+  try {
+    await apiCall('PUT', `${BASE}/devices/${encodeURIComponent(id)}`, subscriptionBody(sub, label));
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) {
+      write(DEVICE_KEY, null);
+      await sub.unsubscribe();
+      return;
+    }
+    throw e;
+  }
 }
 
 async function unsubscribeBrowser(): Promise<void> {
@@ -259,6 +281,18 @@ export async function forgetThisDevice(): Promise<void> {
     }
   }
   await unsubscribeBrowser();
+}
+
+/**
+ * When signing out everywhere: no device of the account gets push any
+ * more, the lost phone included. Errors are ignored; signing out goes on.
+ */
+export async function forgetAllDevices(): Promise<void> {
+  try {
+    await apiCall('DELETE', `${BASE}/devices`, undefined, undefined, 5_000);
+  } catch {
+    // offline or the session ended: the devices stay in the list
+  }
 }
 
 /** A name for this device from the browser, e.g. ["Firefox", "Android"]. */

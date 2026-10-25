@@ -190,6 +190,101 @@ func check(sub *Subscription) (*url.URL, map[string]string) {
 	return u, fields
 }
 
+// validate checks sub with check and resolves the push service; it
+// returns a *ValidationError for an invalid sub.
+func (s *Service) validate(ctx context.Context, sub *Subscription) error {
+	u, fields := check(sub)
+	if len(fields) == 0 && !s.checkAddrs(ctx, u.Hostname()) {
+		fields["endpoint"] = "invalid"
+	}
+	if len(fields) > 0 {
+		s.log.WarnContext(ctx, "push: subscription refused", "reason", "invalid", "fields", len(fields))
+		return &ValidationError{Fields: fields}
+	}
+	return nil
+}
+
+// Confirm reports the device id of accountID again, with its current
+// subscription sub (a renewed one may have a new endpoint). It never
+// creates a device: for an ID the account does not have (signed off on
+// another device, or another account signed in here) it returns
+// ErrNotFound, and the app then ends the subscription in the browser.
+// An empty label keeps the stored one.
+func (s *Service) Confirm(ctx context.Context, accountID, id string, sub Subscription) error {
+	_, err := s.refresh(ctx, accountID, `id`, id, sub)
+	return err
+}
+
+// Renew replaces the subscription with oldEndpoint of accountID by sub,
+// when the browser renewed it (pushsubscriptionchange), and returns the ID
+// of the device. Like Confirm it never creates a device: ErrNotFound if
+// the account has no device with oldEndpoint.
+func (s *Service) Renew(ctx context.Context, accountID, oldEndpoint string, sub Subscription) (string, error) {
+	return s.refresh(ctx, accountID, `endpoint`, oldEndpoint, sub)
+}
+
+// refresh updates the device of accountID whose column col (id or
+// endpoint) is value with sub and returns its ID.
+func (s *Service) refresh(ctx context.Context, accountID, col, value string, sub Subscription) (string, error) {
+	if err := s.validate(ctx, &sub); err != nil {
+		return "", err
+	}
+	ts := formatTime(s.now())
+	var id string
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		// col is one of two constants of this file, never input.
+		err := tx.QueryRowContext(ctx, `SELECT id FROM push_subscriptions WHERE `+col+` = ? AND account_id = ?`, value, accountID).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		var other, owner string
+		err = tx.QueryRowContext(ctx, `SELECT id, account_id FROM push_subscriptions WHERE endpoint = ? AND id != ?`, sub.Endpoint, id).Scan(&other, &owner)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+		case err != nil:
+			return err
+		case owner != accountID:
+			// The browser subscription belongs to another account now:
+			// this device is not the account's any more.
+			return ErrNotFound
+		default:
+			// The same browser reported twice (e.g. the service worker
+			// after a renewal): one device stays.
+			if _, err := tx.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE id = ?`, other); err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE push_subscriptions SET endpoint = ?, p256dh = ?, auth = ?, lang = ?,
+			label = CASE WHEN ? = '' THEN label ELSE ? END, last_seen_at = ? WHERE id = ?`,
+			sub.Endpoint, sub.P256dh, sub.Auth, sub.Lang, sub.Label, sub.Label, ts, id)
+		return err
+	})
+	if errors.Is(err, ErrNotFound) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("push: refresh: %w", err)
+	}
+	return id, nil
+}
+
+// UnsubscribeAll deletes every device of accountID, and what waits for
+// them; "sign out everywhere" calls it. It returns how many went.
+func (s *Service) UnsubscribeAll(ctx context.Context, accountID string) (int, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE account_id = ?`, accountID)
+	if err != nil {
+		return 0, fmt.Errorf("push: unsubscribe all: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("push: unsubscribe all: %w", err)
+	}
+	return int(n), nil
+}
+
 // Subscribe stores the device of accountID and returns its ID. The same
 // endpoint again updates it (and last_seen_at); on an account change the
 // device goes to accountID, with what was waiting for the old account
@@ -197,13 +292,8 @@ func check(sub *Subscription) (*url.URL, map[string]string) {
 // returns a *ValidationError for an invalid sub, also for a push service
 // that resolves to an address that is not public.
 func (s *Service) Subscribe(ctx context.Context, accountID string, sub Subscription) (string, error) {
-	u, fields := check(&sub)
-	if len(fields) == 0 && !s.checkAddrs(ctx, u.Hostname()) {
-		fields["endpoint"] = "invalid"
-	}
-	if len(fields) > 0 {
-		s.log.WarnContext(ctx, "push: subscription refused", "reason", "invalid", "fields", len(fields))
-		return "", &ValidationError{Fields: fields}
+	if err := s.validate(ctx, &sub); err != nil {
+		return "", err
 	}
 	ts := formatTime(s.now())
 	var id string

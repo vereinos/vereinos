@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -82,8 +83,14 @@ func (s *Service) Run(ctx context.Context) {
 	t := time.NewTicker(SendInterval)
 	defer t.Stop()
 	for {
-		if _, err := s.SendDue(ctx); err != nil && ctx.Err() == nil {
+		_, full, err := s.sendRound(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.log.ErrorContext(ctx, "push: round failed", "err", err)
+		}
+		if full && err == nil && ctx.Err() == nil {
+			// More may be due: a backlog beyond one batch goes on at
+			// once, not one batch per SendInterval.
+			continue
 		}
 		select {
 		case <-ctx.Done():
@@ -124,9 +131,15 @@ const (
 // notifications, locked accounts and pushes older than QueueTTL go without
 // a request. It returns how many pushes a push service accepted.
 func (s *Service) SendDue(ctx context.Context) (int, error) {
+	n, _, err := s.sendRound(ctx)
+	return n, err
+}
+
+// sendRound is SendDue; full reports whether the batch was full.
+func (s *Service) sendRound(ctx context.Context) (n int, full bool, err error) {
 	jobs, err := s.due(ctx)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	var mu sync.Mutex
 	counts := map[outcome]int{}
@@ -154,7 +167,7 @@ func (s *Service) SendDue(ctx context.Context) (int, error) {
 		s.log.InfoContext(ctx, "push: round", "sent", counts[sent], "retry", counts[retry], "gone", counts[gone],
 			"dropped", counts[dropped], "skipped", counts[skipped])
 	}
-	return counts[sent], firstErr
+	return counts[sent], len(jobs) == sendBatch, firstErr
 }
 
 // due reads the due pushes, oldest first. A push whose notification
@@ -250,7 +263,8 @@ func (s *Service) process(ctx context.Context, j job) (outcome, error) {
 	}
 	authz, err := s.authorization(origin)
 	if err != nil {
-		return retry, err
+		// Backoff as for any failure, so the push is not due again at once.
+		return retry, errors.Join(err, s.retryLater(ctx, j, 0))
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, j.endpoint, bytes.NewReader(body))
 	if err != nil {

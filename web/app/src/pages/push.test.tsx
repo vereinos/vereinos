@@ -82,6 +82,7 @@ function listRoutes(extra: Record<string, (init?: RequestInit) => Response | Pro
     [`GET ${LIST}`]: () => jsonResponse({ items: [], more: false }),
     [`GET ${BASE}/key`]: () => jsonResponse({ key: KEY }),
     [`POST ${BASE}/devices`]: () => jsonResponse({ id: 'dev-1' }),
+    [`PUT ${BASE}/devices/dev-1`]: () => new Response(null, { status: 204 }),
     [`GET ${BASE}/devices`]: () => jsonResponse({ devices: [] }),
     [`GET ${SETTINGS}`]: () => jsonResponse({ sources: [] }),
     ...extra,
@@ -113,19 +114,49 @@ describe('push hint in the list', () => {
     expect(body.lang).toBe('de');
     expect(window.localStorage.getItem(DEVICE_KEY)).toBe('dev-1');
     expect(app.text()).not.toContain('Auf diesem Gerät Bescheid bekommen?');
-    expect(live()).toContain('Push ist auf diesem Gerät eingeschaltet.');
+    expect(live()).toContain('Mitteilungen sind auf diesem Gerät eingeschaltet.');
   });
 
-  it('"Jetzt nicht" in the dialog closes it without asking the browser', async () => {
+  it('"Jetzt nicht" in the dialog closes it without asking the browser and is remembered like in the hint', async () => {
     const fake = fakePush();
     stubApi({ routes: listRoutes() });
     const app = await renderApp({ path: NOTIFICATIONS_PATH });
     await flush();
     await click(button(app.container, 'Einschalten'));
     await click(button(document.querySelector('dialog[open]')!, 'Jetzt nicht'));
+    await flush();
     expect(document.querySelector('dialog[open]')).toBeNull();
     expect(fake.requestPermission).not.toHaveBeenCalled();
+    expect(app.text()).not.toContain('Auf diesem Gerät Bescheid bekommen?');
+    expect(window.localStorage.getItem(HINT_KEY)).toBe('notNow');
+    expect(live()).toContain('Profil und Einstellungen → Benachrichtigungen');
+  });
+
+  it('Escape only closes the dialog and remembers nothing', async () => {
+    fakePush();
+    stubApi({ routes: listRoutes() });
+    const app = await renderApp({ path: NOTIFICATIONS_PATH });
+    await flush();
+    await click(button(app.container, 'Einschalten'));
+    document.querySelector('dialog[open]')!.dispatchEvent(new Event('cancel', { cancelable: true }));
+    await flush();
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(window.localStorage.getItem(HINT_KEY)).toBeNull();
     expect(app.text()).toContain('Auf diesem Gerät Bescheid bekommen?');
+  });
+
+  it('says what happens while the browser asks', async () => {
+    const fake = fakePush();
+    let answer: (p: NotificationPermission) => void = () => undefined;
+    fake.requestPermission.mockImplementation(() => new Promise<NotificationPermission>((r) => (answer = r)));
+    stubApi({ routes: listRoutes() });
+    const app = await renderApp({ path: NOTIFICATIONS_PATH });
+    await flush();
+    await click(button(app.container, 'Einschalten'));
+    await click(button(document.querySelector('dialog[open]')!, 'Erlauben'));
+    expect(live()).toContain('Dein Browser fragt jetzt nach.');
+    answer('default');
+    await flush();
   });
 
   it.each([
@@ -137,8 +168,12 @@ describe('push hint in the list', () => {
     const app = await renderApp({ path: NOTIFICATIONS_PATH });
     await flush();
     await click(button(app.container, label));
+    await flush();
     expect(app.text()).not.toContain('Auf diesem Gerät Bescheid bekommen?');
     expect(window.localStorage.getItem(HINT_KEY)).toBe(stored);
+    // It says where to find it, and the focus does not fall to body.
+    expect(live()).toContain('In Ordnung.');
+    expect(document.activeElement?.textContent).toContain('In Ordnung.');
     expect(fake.requestPermission).not.toHaveBeenCalled();
     const again = await renderApp({ path: NOTIFICATIONS_PATH });
     await flush();
@@ -162,7 +197,31 @@ describe('push hint in the list', () => {
     await click(button(app.container, 'Einschalten'));
     await click(button(document.querySelector('dialog[open]')!, 'Erlauben'));
     await flush();
-    expect(document.querySelector('dialog[open]')?.textContent).toContain('Website-Einstellungen des Browsers');
+    const dialog = document.querySelector('dialog[open]')!;
+    expect(dialog.textContent).toContain('Website-Einstellungen des Browsers');
+    // The decision fell: "Schließen", not "Jetzt nicht"; trying again stays.
+    expect(hasButton(dialog, 'Jetzt nicht')).toBe(false);
+    expect(hasButton(dialog, 'Noch einmal versuchen')).toBe(true);
+    await click(button(dialog, 'Schließen'));
+    await flush();
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(window.localStorage.getItem(HINT_KEY)).toBeNull();
+  });
+
+  it('tells iPhone users in Safari how to get it', async () => {
+    const ua = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+    );
+    try {
+      stubApi({ routes: listRoutes() });
+      const app = await renderApp({ path: NOTIFICATIONS_PATH });
+      await flush();
+      expect(app.text()).toContain('Auf diesem Gerät Bescheid bekommen?');
+      expect(app.text()).toContain('Home-Bildschirm');
+      expect(hasButton(app.container, 'Einschalten')).toBe(false);
+    } finally {
+      ua.mockRestore();
+    }
   });
 
   it('is not shown without PushManager, once decided in the browser or with a subscription', async () => {
@@ -203,14 +262,14 @@ describe('push devices in the settings', () => {
     await flush();
     expect(calls(fetchMock)).toContain(`DELETE ${BASE}/devices/dev-2`);
     expect(fake.unsubscribe).not.toHaveBeenCalled();
-    expect(live()).toContain('Unbekanntes Gerät bekommt keine Push-Nachrichten mehr.');
+    expect(live()).toContain('Unbekanntes Gerät bekommt keine Mitteilungen mehr.');
 
     await click(app.container.querySelector('main li button'));
     await flush();
     expect(calls(fetchMock)).toContain(`DELETE ${BASE}/devices/dev-1`);
     expect(fake.unsubscribe).toHaveBeenCalledTimes(1);
     expect(window.localStorage.getItem(DEVICE_KEY)).toBeNull();
-    expect(app.text()).toContain('Noch bekommt kein Gerät Push-Nachrichten.');
+    expect(app.text()).toContain('Noch bekommt kein Gerät Mitteilungen.');
     expect(hasButton(app.container, 'Auf diesem Gerät einschalten')).toBe(true);
   });
 
@@ -218,8 +277,24 @@ describe('push devices in the settings', () => {
     stubApi({ routes: listRoutes() });
     const app = await renderApp({ path: NOTIFICATION_SETTINGS_PATH });
     await flush();
-    expect(app.text()).toContain('Dieser Browser kann keine Push-Nachrichten empfangen.');
+    expect(app.text()).toContain('Dieser Browser kann keine Mitteilungen anzeigen.');
     expect(hasButton(app.container, 'Auf diesem Gerät einschalten')).toBe(false);
+  });
+
+  it('reads the permission again when the person comes back to the tab', async () => {
+    fakePush({ perm: 'denied' });
+    stubApi({ routes: listRoutes() });
+    const app = await renderApp({ path: NOTIFICATION_SETTINGS_PATH });
+    await flush();
+    expect(app.text()).toContain('Website-Einstellungen des Browsers');
+    expect(hasButton(app.container, 'Auf diesem Gerät einschalten')).toBe(false);
+    await click(button(app.container, 'Noch einmal versuchen'));
+    expect(live()).toContain('Dein Browser blockiert sie noch.');
+    // Allowed in the site settings, then back in the tab.
+    (Notification as unknown as { permission: NotificationPermission }).permission = 'default';
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flush();
+    expect(hasButton(app.container, 'Auf diesem Gerät einschalten')).toBe(true);
   });
 
   it('turns push on from the settings through the same dialog', async () => {
@@ -232,28 +307,91 @@ describe('push devices in the settings', () => {
     await click(button(document.querySelector('dialog[open]')!, 'Erlauben'));
     await flush();
     expect(fake.inClick).toEqual([true]);
-    expect(live()).toContain('Push ist auf diesem Gerät eingeschaltet.');
+    expect(live()).toContain('Mitteilungen sind auf diesem Gerät eingeschaltet.');
+    // The button is gone: the focus is on the heading of the section.
+    expect(document.activeElement?.textContent).toBe('Mitteilungen auf diesen Geräten');
   });
 });
 
 describe('push and the app', () => {
-  it('reports the subscription again at the start with permission granted', async () => {
-    fakePush({ perm: 'granted', subscribed: true });
+  it('confirms this device at the start with PUT, never with POST', async () => {
+    const fake = fakePush({ perm: 'granted', subscribed: true });
+    window.localStorage.setItem(DEVICE_KEY, 'dev-1');
     const fetchMock = stubApi({ routes: listRoutes() });
     await renderApp();
     await flush();
-    expect(calls(fetchMock)).toContain(`POST ${BASE}/devices`);
+    const put = fetchMock.mock.calls.find(([u, i]) => u === `${BASE}/devices/dev-1` && i?.method === 'PUT');
+    expect(JSON.parse(String(put?.[1]?.body))).toMatchObject({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', lang: 'de' });
+    expect(calls(fetchMock)).not.toContain(`POST ${BASE}/devices`);
+    expect(fake.unsubscribe).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(DEVICE_KEY)).toBe('dev-1');
   });
 
-  it('subscribes anew when the key of the core changed', async () => {
+  it('a device signed off on another device stays off', async () => {
     const fake = fakePush({ perm: 'granted', subscribed: true });
-    stubApi({ routes: listRoutes({ [`GET ${BASE}/key`]: () => jsonResponse({ key: 'B' + 'Q'.repeat(86) }) }) });
+    window.localStorage.setItem(DEVICE_KEY, 'dev-1');
+    const fetchMock = stubApi({ routes: listRoutes({ [`PUT ${BASE}/devices/dev-1`]: () => jsonResponse({ error: 'not_found' }, 404) }) });
+    await renderApp();
+    await flush();
+    expect(calls(fetchMock)).toContain(`PUT ${BASE}/devices/dev-1`);
+    expect(calls(fetchMock)).not.toContain(`POST ${BASE}/devices`);
+    expect(fake.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(fake.subscribe).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(DEVICE_KEY)).toBeNull();
+  });
+
+  it('another account signed in here gets no subscription without the dialog', async () => {
+    // The ID belongs to the account before; the core answers 404 for the new one.
+    const fake = fakePush({ perm: 'granted', subscribed: true });
+    window.localStorage.setItem(DEVICE_KEY, 'dev-of-alice');
+    const fetchMock = stubApi({ routes: listRoutes() });
+    await renderApp();
+    await flush();
+    expect(calls(fetchMock)).toContain(`PUT ${BASE}/devices/dev-of-alice`);
+    expect(calls(fetchMock)).not.toContain(`POST ${BASE}/devices`);
+    expect(fake.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem(DEVICE_KEY)).toBeNull();
+  });
+
+  it('a subscription without a stored device ends', async () => {
+    const fake = fakePush({ perm: 'granted', subscribed: true });
+    const fetchMock = stubApi({ routes: listRoutes() });
+    await renderApp();
+    await flush();
+    expect(fake.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(calls(fetchMock).some((c) => c.includes(`${BASE}/devices`))).toBe(false);
+  });
+
+  it('subscribes anew when the key of the core changed and confirms the device', async () => {
+    const fake = fakePush({ perm: 'granted', subscribed: true });
+    window.localStorage.setItem(DEVICE_KEY, 'dev-1');
+    const fetchMock = stubApi({ routes: listRoutes({ [`GET ${BASE}/key`]: () => jsonResponse({ key: 'B' + 'Q'.repeat(86) }) }) });
     await renderApp();
     await flush();
     expect(fake.unsubscribe).toHaveBeenCalledTimes(1);
     expect(fake.subscribe).toHaveBeenCalledTimes(1);
+    expect(calls(fetchMock)).toContain(`PUT ${BASE}/devices/dev-1`);
     expect(window.localStorage.getItem(DEVICE_KEY)).toBe('dev-1');
+  });
+
+  it('signing out everywhere signs off every device of the account first', async () => {
+    fakePush({ perm: 'granted', subscribed: true });
+    window.localStorage.setItem(DEVICE_KEY, 'dev-1');
+    const fetchMock = stubApi({
+      routes: listRoutes({
+        [`DELETE ${BASE}/devices`]: () => new Response(null, { status: 204 }),
+        'POST /api/v1/auth/logout-all': () => jsonResponse({}),
+      }),
+    });
+    const { container } = await renderApp();
+    await flush();
+    await click(settingsButton(container));
+    await click(button(container, 'Überall abmelden'));
+    await flush();
+    const order = calls(fetchMock);
+    expect(order.indexOf(`DELETE ${BASE}/devices`)).toBeGreaterThan(-1);
+    expect(order.indexOf(`DELETE ${BASE}/devices`)).toBeLessThan(order.indexOf('POST /api/v1/auth/logout-all'));
+    expect(window.localStorage.getItem(DEVICE_KEY)).toBeNull();
   });
 
   it('does not subscribe a device that was signed off', async () => {
@@ -308,7 +446,7 @@ describe('push and the app', () => {
 describe('sw.js', () => {
   type Listener = (e: Record<string, unknown>) => void;
 
-  function loadWorker() {
+  function loadWorker(fetchMock: ReturnType<typeof vi.fn> = vi.fn()) {
     const listeners: Record<string, Listener> = {};
     const shown: { title: string; options: Record<string, unknown> }[] = [];
     const opened: string[] = [];
@@ -332,7 +470,7 @@ describe('sw.js', () => {
         },
       },
     };
-    new Function('self', 'fetch', swSource)(self, vi.fn());
+    new Function('self', 'fetch', swSource)(self, fetchMock);
     return { listeners, shown, opened, windows };
   }
 
@@ -351,7 +489,9 @@ describe('sw.js', () => {
   it('shows only the title, with the notification ID as tag', async () => {
     const w = loadWorker();
     await fire(w.listeners.push, { data: { json: () => ({ title: 'Neues Dokument im Postfach', url: '/postfach/x', tag: 'n-1', text: 'nie' }) } });
-    expect(w.shown).toEqual([{ title: 'Neues Dokument im Postfach', options: { tag: 'n-1', data: { url: 'https://verein.example/postfach/x' } } }]);
+    expect(w.shown).toEqual([
+      { title: 'Neues Dokument im Postfach', options: { icon: '/icon.svg', tag: 'n-1', data: { url: 'https://verein.example/postfach/x' } } },
+    ]);
   });
 
   it('a tap focuses an open window and leads it to the link, else opens it; only http(s)', async () => {
@@ -371,5 +511,28 @@ describe('sw.js', () => {
 
     await fire(w.listeners.notificationclick, { notification: { close, data: { url: 'javascript:alert(1)' } } });
     expect(w.opened).toHaveLength(1);
+  });
+
+  it('a renewed subscription replaces the old endpoint; a device the core does not know ends', async () => {
+    const unsubscribe = vi.fn(async () => true);
+    const sub = { toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/new', keys: { p256dh: KEY, auth: 'AAAAAAAAAAAAAAAAAAAAAA' } }), unsubscribe };
+    let answer = 200;
+    const fetchMock = vi.fn(async () => ({ status: answer }));
+    const w = loadWorker(fetchMock);
+    const old = { endpoint: 'https://fcm.googleapis.com/fcm/send/old', options: { applicationServerKey: keyBytes().buffer } };
+    await fire(w.listeners.pushsubscriptionchange, { oldSubscription: old, newSubscription: sub });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(BASE + '/devices');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toMatchObject({ endpoint: 'https://fcm.googleapis.com/fcm/send/new', replaces: 'https://fcm.googleapis.com/fcm/send/old', label: '' });
+    expect(unsubscribe).not.toHaveBeenCalled();
+
+    answer = 404;
+    await fire(w.listeners.pushsubscriptionchange, { oldSubscription: old, newSubscription: sub });
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+
+    // Without the old endpoint the app confirms the device at its next start.
+    await fire(w.listeners.pushsubscriptionchange, { oldSubscription: null, newSubscription: sub });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

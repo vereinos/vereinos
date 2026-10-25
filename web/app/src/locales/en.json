@@ -102,7 +102,7 @@
       "signedInAs": "Signed in as {{name}}",
       "signOut": "Sign out",
       "signOutEverywhere": "Sign out everywhere",
-      "signOutEverywhereHint": "Ends your sign-in on all devices, including this one.",
+      "signOutEverywhereHint": "Ends your sign-in on all devices, including this one. None of your devices gets alerts after that.",
       "security": "Security"
     },
     "error": {
@@ -961,8 +961,8 @@
     "core": "Club",
     "toSettings": "Settings",
     "push": {
-      "title": "Push on these devices",
-      "intro": "A device with push lets you know when there is something new for you. It shows only the title; you see the content in VereinOS.",
+      "title": "Alerts on these devices",
+      "intro": "A device with alerts on lets you know when there is something new for you, for example on the lock screen. It shows only the title; you see the content in VereinOS.",
       "enable": "Turn on for this device",
       "thisDevice": "This device",
       "unknownDevice": "Unknown device",
@@ -970,16 +970,16 @@
       "lastSuccess": "Last delivered on {{date}}",
       "signOff": "Sign off",
       "signOffNamed": "Sign off {{name}}",
-      "signedOff": "{{name}} gets no more push messages.",
+      "signedOff": "{{name}} gets no more alerts.",
       "signOffError": "The device could not be signed off. Please try again.",
-      "empty": "No device gets push messages yet.",
+      "empty": "No device gets alerts yet.",
       "loading": "Loading devices …",
       "loadError": "The devices cannot be loaded right now.",
-      "unsupported": "This browser cannot receive push messages. You still find your notifications here in VereinOS.",
-      "iosInstall": "On iPhone and iPad push works only when VereinOS is on the home screen: in Safari tap “Share” and then “Add to Home Screen”. Then open VereinOS from there and turn push on here.",
+      "unsupported": "This browser cannot show alerts. You still find your notifications here in VereinOS.",
+      "iosInstall": "On iPhone and iPad alerts work only when VereinOS is on the home screen. Open VereinOS in Safari, tap “Share” and then “Add to Home Screen”. Then open VereinOS from there and turn alerts on here.",
       "denied": "Your browser blocks notifications from VereinOS. Allow them in the site settings of the browser (usually through the icon left of the address) and then try again.",
-      "enabled": "Push is on for this device.",
-      "enableError": "Push could not be turned on. Please try again.",
+      "enabled": "Alerts are on for this device.",
+      "enableError": "Alerts could not be turned on. Please try again.",
       "label": "{{browser}} on {{system}}",
       "hint": {
         "title": "Get told on this device?",
@@ -987,17 +987,24 @@
         "where": "You can also do this any time under “Profile and settings → Notifications”.",
         "enable": "Turn on",
         "later": "Later",
-        "notNow": "Not now"
+        "notNow": "Not now",
+        "iosText": "On iPhone and iPad this works when VereinOS is on the home screen. How is under “Profile and settings → Notifications”.",
+        "chosen": "All right. You can turn alerts on any time under “Profile and settings → Notifications”."
       },
       "dialog": {
-        "title": "Allow push messages?",
+        "title": "Allow alerts on this device?",
         "titleOnly": "The device shows only the title, for example “New document in your inbox”. You see the content only when you open VereinOS and are signed in.",
-        "service": "The message travels encrypted through the push service of your browser maker (Google, Apple, Mozilla or Microsoft), possibly also outside the EU. The service cannot read the title.",
-        "revoke": "You can sign the device off any time under “Profile and settings → Notifications”.",
-        "browser": "Your browser then asks whether VereinOS may show notifications.",
+        "service": "The alert travels encrypted through the alert service of your browser maker (Google, Apple, Mozilla or Microsoft), possibly also outside the EU. It cannot read the title.",
+        "revoke": "You can turn them off any time under “Profile and settings → Notifications”.",
+        "browser": "After “Allow” your browser asks whether VereinOS may show notifications.",
         "allow": "Allow",
-        "notNow": "Not now"
-      }
+        "notNow": "Not now",
+        "asking": "Your browser is asking now. Then alerts are turned on …",
+        "retry": "Try again",
+        "close": "Close"
+      },
+      "stillDenied": "Your browser still blocks them.",
+      "retry": "Try again"
     },
     "settings": {
       "title": "Notification settings",

@@ -45,6 +45,8 @@ func NewHandler(s *Service, id access.Identifier) (*Handler, error) {
 	h.mux.HandleFunc("GET "+KeyPath, h.key)
 	h.mux.HandleFunc("GET "+DevicesPath, h.devices)
 	h.mux.HandleFunc("POST "+DevicesPath, h.subscribe)
+	h.mux.HandleFunc("DELETE "+DevicesPath, h.unsubscribeAll)
+	h.mux.HandleFunc("PUT "+DevicesPath+"/{id}", h.confirm)
 	h.mux.HandleFunc("DELETE "+DevicesPath+"/{id}", h.unsubscribe)
 	return h, nil
 }
@@ -87,16 +89,20 @@ func (h *Handler) devices(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"devices": out})
 }
 
-// subscribeRequest is the body of POST DevicesPath, the fields of
-// PushSubscription.toJSON() the core needs plus language and name.
+// subscribeRequest is the body of POST DevicesPath and PUT
+// DevicesPath/{id}, the fields of PushSubscription.toJSON() the core needs
+// plus language and name. Replaces (POST only) is the endpoint of the
+// subscription the browser renewed: then the device with it is updated and
+// none is created.
 type subscribeRequest struct {
 	Endpoint string `json:"endpoint"`
 	Keys     struct {
 		P256dh string `json:"p256dh"`
 		Auth   string `json:"auth"`
 	} `json:"keys"`
-	Lang  string `json:"lang"`
-	Label string `json:"label"`
+	Lang     string `json:"lang"`
+	Label    string `json:"label"`
+	Replaces string `json:"replaces"`
 }
 
 // decodeKey reads base64url with or without padding.
@@ -119,18 +125,74 @@ func (h *Handler) subscribe(w http.ResponseWriter, r *http.Request) {
 		writeError(w, status, code, nil)
 		return
 	}
-	id, err := h.s.Subscribe(r.Context(), p.ID, Subscription{
-		Endpoint: body.Endpoint, P256dh: decodeKey(body.Keys.P256dh), Auth: decodeKey(body.Keys.Auth), Lang: body.Lang, Label: body.Label,
-	})
-	if verr := (*ValidationError)(nil); errors.As(err, &verr) {
-		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)
+	var id string
+	if body.Replaces != "" {
+		id, err = h.s.Renew(r.Context(), p.ID, body.Replaces, body.subscription())
+	} else {
+		id, err = h.s.Subscribe(r.Context(), p.ID, body.subscription())
+	}
+	if h.writeErr(w, r, err) {
 		return
 	}
+	writeJSON(w, http.StatusOK, map[string]string{"id": id})
+}
+
+func (b *subscribeRequest) subscription() Subscription {
+	return Subscription{Endpoint: b.Endpoint, P256dh: decodeKey(b.Keys.P256dh), Auth: decodeKey(b.Keys.Auth), Lang: b.Lang, Label: b.Label}
+}
+
+// confirm answers PUT DevicesPath/{id}: the app reports its device again
+// at the start. 404 if the account does not have it (any more).
+func (h *Handler) confirm(w http.ResponseWriter, r *http.Request) {
+	p, err := h.id.Identify(r)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"id": id})
+	var body subscribeRequest
+	if status, code := decodeJSON(w, r, &body); status != 0 {
+		writeError(w, status, code, nil)
+		return
+	}
+	if body.Replaces != "" {
+		writeError(w, http.StatusBadRequest, "invalid", map[string]string{"replaces": "invalid"})
+		return
+	}
+	if h.writeErr(w, r, h.s.Confirm(r.Context(), p.ID, r.PathValue("id"), body.subscription())) {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// unsubscribeAll answers DELETE DevicesPath: every device of the account
+// goes, as when signing out everywhere.
+func (h *Handler) unsubscribeAll(w http.ResponseWriter, r *http.Request) {
+	p, err := h.id.Identify(r)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if _, err := h.s.UnsubscribeAll(r.Context(), p.ID); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// writeErr answers err of Subscribe, Renew or Confirm and reports whether
+// it did.
+func (h *Handler) writeErr(w http.ResponseWriter, r *http.Request, err error) bool {
+	if err == nil {
+		return false
+	}
+	if verr := (*ValidationError)(nil); errors.As(err, &verr) {
+		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)
+	} else if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", nil)
+	} else {
+		h.fail(w, r, err)
+	}
+	return true
 }
 
 func (h *Handler) unsubscribe(w http.ResponseWriter, r *http.Request) {

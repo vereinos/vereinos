@@ -3,12 +3,17 @@ package push
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -406,3 +411,80 @@ func TestInboxHintIsPushedWithoutDocumentTitle(t *testing.T) {
 }
 
 func discard() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+// One round sends at most sendBatch pushes and never more than parallel
+// at once.
+func TestRoundLimits(t *testing.T) {
+	e := newEnv(t)
+	acc := e.account()
+	e.subscribe(acc, "de")
+	for i := range sendBatch + 10 {
+		e.send(acc, notify.Normal, fmt.Sprintf("k%d", i))
+	}
+	var mu sync.Mutex
+	active, most := 0, 0
+	e.answer(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		active++
+		most = max(most, active)
+		mu.Unlock()
+		time.Sleep(5 * time.Millisecond)
+		mu.Lock()
+		active--
+		mu.Unlock()
+		w.WriteHeader(http.StatusCreated)
+	})
+	if n := e.round(); n != sendBatch {
+		t.Fatalf("first round sent %d", n)
+	}
+	if most > parallel || most < 2 {
+		t.Fatalf("%d requests at once", most)
+	}
+	if e.queued() != 10 {
+		t.Fatalf("left %d", e.queued())
+	}
+}
+
+// After a full round Run goes on at once instead of waiting SendInterval.
+func TestRunDrainsBacklog(t *testing.T) {
+	e := newEnv(t)
+	acc := e.account()
+	e.subscribe(acc, "de")
+	for i := range 2*sendBatch + 5 {
+		e.send(acc, notify.Normal, fmt.Sprintf("k%d", i))
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { e.s.Run(ctx); close(done) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for len(e.ps.requests()) < 2*sendBatch+5 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	if n := len(e.ps.requests()); n != 2*sendBatch+5 {
+		t.Fatalf("%d requests within 5 s", n)
+	}
+}
+
+// A token that cannot be signed backs off like any failure.
+func TestAuthorizationFailureBacksOff(t *testing.T) {
+	e := newEnv(t)
+	acc := e.account()
+	e.subscribe(acc, "de")
+	e.send(acc, notify.Normal, "k1")
+	bad, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.s.key = bad
+	if _, err := e.s.SendDue(context.Background()); err == nil {
+		t.Fatal("no error")
+	}
+	if attempts, next := e.nextAt(); attempts != 1 || !next.Equal(e.now.Add(firstBackoff)) {
+		t.Fatalf("attempts %d, next %v", attempts, next)
+	}
+	if len(e.ps.requests()) != 0 {
+		t.Fatal("sent without a token")
+	}
+}

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { fetchStatus, signOut as apiSignOut, type AuthStatus } from './auth';
-import { clearLater, forgetThisDevice } from './push';
+import { clearLater, forgetAllDevices, forgetThisDevice } from './push';
 import { clearNotice } from './second-factor-notice';
 
 export type AuthState =
@@ -47,7 +47,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async (everywhere = false) => {
-    // While the session still holds: this device gets no push any more.
+    // While the session still holds: this device gets no push any more;
+    // signing out everywhere signs off every device of the account.
+    if (everywhere) await forgetAllDevices();
     await forgetThisDevice();
     await apiSignOut(everywhere);
     clearNotice();
