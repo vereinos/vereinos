@@ -131,7 +131,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := statusJSON{SetupRequired: setup}
-	sess, err := h.s.session(r)
+	sess, err := h.s.findSession(r)
 	switch {
 	case errors.Is(err, access.ErrUnauthenticated):
 	case err != nil:

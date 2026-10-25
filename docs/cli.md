@@ -20,7 +20,7 @@ Anmelden geht weiterhin nur mit Passkey, im Browser. Daraus entsteht der Code f�
    vos login --url https://verein.example
    ```
 
-Danach hat die CLI eine eigene Sitzung (2 Stunden ohne Anfrage, höchstens 12 Stunden). Pro Gerät gibt es eine CLI-Sitzung: `vos login` ersetzt eine gespeicherte Sitzung, auch eine für eine andere Adresse, ohne Rückfrage (die alte Sitzung endet im Kern dann nach ihrer Frist oder über *Sicherheit → Sitzungen*). `vos` speichert `{url, token, expires_at}` in `<Konfigurationsordner>/vereinos/session.json` (Linux `~/.config`, macOS `~/Library/Application Support`, Windows `%AppData%`), Datei mit Rechten `0600`, Ordner `0700`. Spätere Befehle senden das Token als `Authorization: Bearer …` und nur an die Adresse, zu der die Sitzung gehört.
+Danach hat die CLI eine eigene Sitzung (endet 2 Stunden nach dem letzten Befehl, höchstens 12 Stunden nach der Anmeldung). Pro Gerät gibt es eine CLI-Sitzung: `vos login` ersetzt eine gespeicherte Sitzung, auch eine für eine andere Adresse, ohne Rückfrage (die alte Sitzung endet im Kern dann nach ihrer Frist oder über *Sicherheit → Sitzungen*). `vos` speichert `{url, token, expires_at}` in `<Konfigurationsordner>/vereinos/session.json` (Linux `~/.config`, macOS `~/Library/Application Support`, Windows `%AppData%`), Datei mit Rechten `0600`, Ordner `0700`. Spätere Befehle senden das Token als `Authorization: Bearer …` und nur an die Adresse, zu der die Sitzung gehört.
 
 `vos logout` beendet die Sitzung im Kern und löscht die Datei, die Datei auch dann, wenn der Kern nicht erreichbar ist (die Sitzung endet dort dann spätestens nach ihrer Frist).
 

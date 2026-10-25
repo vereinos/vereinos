@@ -160,7 +160,7 @@ func (h *handler) externalUnlink(w http.ResponseWriter, r *http.Request) {
 // that is restricted to setting up a second factor. Only signing out and
 // adding a passkey or the authenticator app use it.
 func (h *handler) currentSetup(w http.ResponseWriter, r *http.Request) (Session, bool) {
-	sess, err := h.s.session(r)
+	sess, err := h.s.findSession(r)
 	switch {
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
