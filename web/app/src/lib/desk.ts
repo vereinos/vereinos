@@ -1,0 +1,197 @@
+// The desk, the start page (/api/v1/desk, docs/schreibtisch.md): entries of
+// the sections from the sources of the core, and the tiles of the account.
+// Tiles are, for now, the modules the account may see (GET /api/v1/topbar).
+import { moduleName, parseTopbar, type ModuleEntry } from '@vereinos/topbar/data';
+import { apiCall } from './api';
+import { ApiError } from './auth';
+
+const BASE = '/api/v1/desk';
+const TOPBAR = '/api/v1/topbar';
+
+export const SECTIONS = ['today', 'new', 'tiles', 'wizards'] as const;
+export type Section = (typeof SECTIONS)[number];
+
+/** An i18n key below desk.text (core sources only) or texts by language. */
+export type DeskText = { key: string } | { byLang: Record<string, string> };
+
+export interface DeskItem {
+  source: string;
+  id: string;
+  title: DeskText;
+  text?: DeskText;
+  /** A core path ("/…") or an absolute http(s) URL; checked again here. */
+  url: string;
+  at?: Date;
+  count?: number;
+  step?: { done: number; total: number };
+}
+
+export interface TileSetting {
+  id: string;
+  hidden: boolean;
+}
+
+export interface Desk {
+  sections: Record<Section, DeskItem[]>;
+  /** Sections at least one source is registered for. */
+  active: Section[];
+  /** Keys of the sources that did not answer this time. */
+  unavailable: string[];
+  /** Sections of those sources. */
+  unavailableSections: Section[];
+  tiles: TileSetting[];
+}
+
+const ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** A core path (not "//") or an absolute http(s) URL; anything else is undefined. */
+export function safeHref(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || raw === '' || /[\s\\]/.test(raw)) return undefined;
+  if (raw.startsWith('/')) return raw.startsWith('//') ? undefined : raw;
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function toText(v: unknown): DeskText | undefined {
+  if (!isRecord(v)) return undefined;
+  if (typeof v.key === 'string' && v.key !== '') return { key: v.key };
+  if (!isRecord(v.byLang)) return undefined;
+  const byLang: Record<string, string> = {};
+  for (const [lang, s] of Object.entries(v.byLang)) {
+    if (typeof s === 'string' && s !== '') byLang[lang] = s;
+  }
+  return Object.keys(byLang).length > 0 ? { byLang } : undefined;
+}
+
+const count = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : undefined);
+
+function toItem(v: unknown): DeskItem | undefined {
+  if (!isRecord(v) || typeof v.source !== 'string' || typeof v.id !== 'string') return undefined;
+  const title = toText(v.title);
+  const url = safeHref(v.url);
+  if (!title || !url) return undefined;
+  const item: DeskItem = { source: v.source, id: v.id, title, url };
+  const text = toText(v.text);
+  if (text) item.text = text;
+  if (typeof v.at === 'string') {
+    const at = new Date(v.at);
+    if (!Number.isNaN(at.getTime())) item.at = at;
+  }
+  const n = count(v.count);
+  if (n !== undefined) item.count = n;
+  if (isRecord(v.step)) {
+    const done = count(v.step.done);
+    const total = count(v.step.total);
+    if (done !== undefined && total !== undefined && total > 0 && done <= total) item.step = { done, total };
+  }
+  return item;
+}
+
+const isSection = (v: unknown): v is Section => SECTIONS.includes(v as Section);
+
+/** Reads an answer of GET /api/v1/desk; entries that do not fit are left out. */
+export function parseDesk(body: unknown): Desk {
+  if (!isRecord(body) || !isRecord(body.sections)) throw new ApiError(200, 'invalid_response');
+  const sections = { today: [], new: [], tiles: [], wizards: [] } as Record<Section, DeskItem[]>;
+  for (const s of SECTIONS) {
+    const list = body.sections[s];
+    for (const v of Array.isArray(list) ? list : []) {
+      const item = toItem(v);
+      if (item) sections[s].push(item);
+    }
+  }
+  const sectionList = (v: unknown) => (Array.isArray(v) ? v.filter(isSection) : []);
+  const tiles: TileSetting[] = [];
+  for (const v of Array.isArray(body.tiles) ? body.tiles : []) {
+    if (isRecord(v) && typeof v.id === 'string' && ID.test(v.id)) tiles.push({ id: v.id, hidden: v.hidden === true });
+  }
+  return {
+    sections,
+    active: sectionList(body.active),
+    unavailable: Array.isArray(body.unavailable) ? body.unavailable.filter((k) => typeof k === 'string') : [],
+    unavailableSections: sectionList(body.unavailableSections),
+    tiles,
+  };
+}
+
+/** The IANA time zone of the browser, for the "today" of the account. */
+export function timeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export async function getDesk(signal?: AbortSignal): Promise<Desk> {
+  const tz = timeZone();
+  const url = tz ? `${BASE}?tz=${encodeURIComponent(tz)}` : BASE;
+  return parseDesk(await apiCall('GET', url, undefined, signal));
+}
+
+/** Replaces the tile list of the account; returns what the core stored. */
+export async function saveTiles(tiles: TileSetting[]): Promise<TileSetting[]> {
+  const body = await apiCall('PUT', `${BASE}/tiles`, { tiles: tiles.map(({ id, hidden }) => ({ id, hidden })) });
+  return parseDesk({ sections: {}, tiles: isRecord(body) ? body.tiles : [] }).tiles;
+}
+
+/** The modules the account may see, in the order of the top bar. */
+export async function getModules(signal?: AbortSignal): Promise<ModuleEntry[]> {
+  const data = parseTopbar(await apiCall('GET', TOPBAR, undefined, signal));
+  if (!data) throw new ApiError(200, 'invalid_response');
+  return data.modules;
+}
+
+export interface Tile {
+  id: string;
+  name: string;
+  url: string;
+  hidden: boolean;
+  /** From a tiles source with the same ID. */
+  count?: number;
+  text?: DeskText;
+}
+
+/**
+ * The tiles in the order of the account: stored ones first, as stored;
+ * modules without a stored place visible at the end, in the order of the
+ * bar. Stored IDs of modules that are gone are left out (and drop out on
+ * the next save).
+ */
+export function mergeTiles(modules: ModuleEntry[], settings: TileSetting[], data: DeskItem[], lang: string): Tile[] {
+  const byId = new Map(modules.map((m) => [m.id, m]));
+  const extra = new Map(data.map((d) => [d.id, d]));
+  const out: Tile[] = [];
+  const seen = new Set<string>();
+  const add = (m: ModuleEntry, hidden: boolean) => {
+    seen.add(m.id);
+    const tile: Tile = { id: m.id, name: moduleName(m, lang), url: m.url, hidden };
+    const d = extra.get(m.id);
+    if (d?.count !== undefined) tile.count = d.count;
+    if (d?.text) tile.text = d.text;
+    out.push(tile);
+  };
+  for (const s of settings) {
+    const m = byId.get(s.id);
+    if (m && !seen.has(m.id)) add(m, s.hidden);
+  }
+  for (const m of modules) {
+    if (!seen.has(m.id)) add(m, false);
+  }
+  return out;
+}
+
+/** The text in lang, else English, German or any; keys go through t. */
+export function deskText(text: DeskText, lang: string, t: (key: string) => string): string {
+  if ('key' in text) return t(`desk.text.${text.key}`);
+  const b = text.byLang;
+  return b[lang] || b.en || b.de || Object.values(b).find(Boolean) || '';
+}

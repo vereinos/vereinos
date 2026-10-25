@@ -47,6 +47,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
 	"codeberg.org/oerm/vereinos/core/internal/club"
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
@@ -692,6 +693,10 @@ func newHandler(c *core) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	deskAPI, err := newDesk(c)
+	if err != nil {
+		return nil, err
+	}
 	oidcAPI := c.oidc.Handler()
 	// The ingress wraps the core handler, so the security headers of the
 	// core UI never land on module answers.
@@ -703,6 +708,7 @@ func newHandler(c *core) (http.Handler, error) {
 		server.WithAPI(club.Prefix, clubAPI),
 		server.WithAPI(setupdomain.Prefix, domainAPI),
 		server.WithAPI(topbar.Prefix, topbarAPI),
+		server.WithAPI(desk.Prefix, deskAPI),
 		server.WithAPI(oidc.Prefix, oidcAPI),
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),

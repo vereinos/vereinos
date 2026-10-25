@@ -4,6 +4,7 @@ import de from './locales/de.json';
 import en from './locales/en.json';
 import { detectLanguage, LANGUAGES } from './i18n';
 import { click, flush, jsonResponse, NO_ACCOUNT, renderApp, settingsButton, SIGNED_IN, SIGNED_OUT, stubApi } from './test/render';
+import { setupDesk } from './test/desk';
 import { stubWebAuthn } from './test/webauthn';
 
 function keys(obj: object, prefix = ''): string[] {
@@ -349,6 +350,7 @@ describe('club wizard translations', () => {
         routes: {
           'GET /api/v1/club': () => jsonResponse({ name: '', color: null }),
           'GET /api/v1/club/wizard': () => jsonResponse({ state: 'open', step: 0 }),
+          'GET /api/v1/desk': () => jsonResponse(setupDesk({ state: 'open', step: 0 })),
           'PUT /api/v1/club': () => jsonResponse({ error: 'invalid', fields: { name: 'too_long', color: 'invalid' } }, 400),
         },
       });
@@ -383,7 +385,8 @@ describe('club wizard translations', () => {
       await flush();
 
       expect(missing).toEqual([]);
-      expect(home.text()).toContain(de ? 'Einrichtung fortsetzen' : 'Continue setup');
+      expect(home.text()).toContain(de ? 'Verein fertig einrichten' : 'Finish setting up the club');
+      expect(home.text()).toContain(de ? '0 von 4 Schritten erledigt' : '0 of 4 steps done');
       expect(home.text()).toContain(de ? 'Verein einrichten' : 'Set up the club');
       expect(texts[0]).toContain(de ? 'Sprache wählen' : 'Choose a language');
       expect(texts[1]).toContain(de ? 'Bitte gib den Namen des Vereins ein.' : 'Please enter the name of the club.');
