@@ -131,7 +131,7 @@ describe('an account with only core.members.read', () => {
 });
 
 describe('admin', () => {
-  it('sees all five targets, both club links and the marked tile "Verwaltung"', async () => {
+  it('sees all five targets, all three club links and the marked tile "Verwaltung"', async () => {
     stubApi({ rights: RIGHTS_ADMIN, routes: { 'GET /api/v1/topbar': topbar(true) } });
     const app = await renderApp({ path: '/verwaltung' });
     await flush();
@@ -151,7 +151,7 @@ describe('admin', () => {
     await flush();
     expect(app.container.querySelector('h1')?.textContent).toBe('Verein');
     const links = [...app.container.querySelectorAll('main ul a')].map((a) => a.getAttribute('href'));
-    expect(links).toEqual(['/verwaltung/verein/einrichten', '/verwaltung/verein/domain']);
+    expect(links).toEqual(['/verwaltung/verein/einrichten', '/verwaltung/verein/e-mail', '/verwaltung/verein/domain']);
   });
 
   it("in the members' area the bar names the club and marks its tile", async () => {

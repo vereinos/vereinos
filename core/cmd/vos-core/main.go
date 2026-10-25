@@ -54,6 +54,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
+	"codeberg.org/oerm/vereinos/core/internal/mail"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/notify"
@@ -430,6 +431,8 @@ type core struct {
 	auth    *auth.Service
 	// club holds name and colour of the club and the setup wizard.
 	club *club.Service
+	// mail is the mailbox of the club (SMTP sender).
+	mail *mail.Service
 	// clients finds the client address of requests (trusted_proxies).
 	clients *clientaddr.Resolver
 	// ingress serves the surfaces of modules under <id>-<random part>.<host>.
@@ -514,6 +517,10 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
+	mailSvc, err := mail.New(st, auditLog, mail.Options{Key: key})
+	if err != nil {
+		return nil, err
+	}
 	oidcProvider, err := oidc.New(context.Background(), st, auditLog, oidc.Options{
 		Issuer:   cfg.PublicURL,
 		Key:      key,
@@ -547,7 +554,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return nil, err
 	}
 	membersSvc.SetBeforeErase(eraseHooks(authSvc, inboxSvc))
-	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
+	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
 		notify: notifySvc, inbox: inboxSvc, topbarModules: barModules, publicURL: cfg.PublicURL, tlsMode: cfg.TLS}, nil
 }
 
@@ -703,6 +710,10 @@ func newHandler(c *core) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	mailAPI, err := mail.NewHandler(c.mail, authz)
+	if err != nil {
+		return nil, err
+	}
 	domainOpts := setupdomain.Options{
 		PublicURL: c.publicURL, TLS: c.tlsMode,
 		Status: func(ctx context.Context) ([]certs.HostStatus, error) { return certs.Status(ctx, c.st) },
@@ -757,6 +768,7 @@ func newHandler(c *core) (http.Handler, error) {
 		server.WithAPI(auth.Prefix, auth.NewHandler(c.auth)),
 		server.WithAPI(auth.AccountsPrefix, accountsAPI),
 		server.WithAPI(club.Prefix, clubAPI),
+		server.WithAPI(mail.Prefix, mailAPI),
 		server.WithAPI(setupdomain.Prefix, domainAPI),
 		server.WithAPI(topbar.Prefix, topbarAPI),
 		server.WithAPI(desk.Prefix, deskAPI),

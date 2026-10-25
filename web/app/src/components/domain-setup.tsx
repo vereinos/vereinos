@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CircleCheck, CircleHelp, Clock, Copy, ExternalLink, Info, ShieldCheck, ShieldOff, TriangleAlert } from 'lucide-react';
+import { CircleCheck, Clock, Copy, ExternalLink, Info, ShieldCheck, ShieldOff, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
@@ -22,6 +22,7 @@ import {
 } from '@/lib/domain';
 import { helpHref } from '@/lib/help';
 import { useApiError } from '@/lib/use-api-error';
+import { HelpLink } from './help-link';
 import { formatDateTime } from './invite-dialog';
 import { wrapButtonClass } from './wrap-button';
 
@@ -230,23 +231,6 @@ function ExternalDoc({ href, children }: { href: string; children: ReactNode }) 
       <ExternalLink aria-hidden="true" className="ml-1 inline size-4 align-text-bottom" />
       <span className="sr-only">{` (${t('domain.newTab')})`}</span>
     </a>
-  );
-}
-
-/**
- * A link to a section of the built-in help. It opens in a new tab, so the
- * step keeps its state; the Go test in docs/hilfe checks every target.
- */
-function HelpLink({ href, children }: { href: string; children: ReactNode }) {
-  const { t } = useTranslation();
-  return (
-    <p className="text-body-medium">
-      <a href={href} target="_blank" rel="noopener noreferrer" className={linkClass}>
-        <CircleHelp aria-hidden="true" className="mr-1 inline size-4 align-text-bottom" />
-        {children}
-        <span className="sr-only">{` (${t('help.newTab')})`}</span>
-      </a>
-    </p>
   );
 }
 
