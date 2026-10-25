@@ -64,7 +64,11 @@ Beim Sperren und beim Löschen eines Kontos (`RemovePrincipal`) entfallen alle R
 
 ## In der Oberfläche
 
-**Konten** (`/konten`): Wer `core.roles.read` hat, sieht bei jedem Konto dessen Rollen als Chips; ein Konto ohne Rolle trägt den Hinweis „Keine Rolle – kann nichts sehen oder ändern“. Ohne das Recht erscheinen die Konten wie bisher, ohne Rollen und ohne Fehlermeldung. Mit `core.roles.write` kommen „Rolle vergeben“ (Auswahl der Rollen, die das Konto noch nicht hat) und je Chip „Entziehen“ dazu. Rollen, die man nach den Regeln oben nicht vergeben oder entziehen darf (`admin` ohne eigene Administration, Rollen mit Rechten, die man selbst nicht hat), sind deaktiviert und tragen die Begründung. Die Oberfläche erklärt die Regeln nur; entscheidend bleibt die Prüfung im Kern. Bei einem gesperrten Konto sind die Rollen nur zu sehen.
+**Zwei Bereiche.** Die Oberfläche hat einen Bereich für alle Mitglieder (Schreibtisch `/`, Benachrichtigungen) und die **Verwaltung** unter `/verwaltung`. Die Verwaltung ist eine eigene App im Raster der oberen Leiste („Verwaltung“ direkt nach „Verein“) und im Einstellungsmenü. Beide Einträge erscheinen nur, wenn das Konto mindestens ein Verwaltungsrecht hat: eines der Kern-Rechte oben (`access.AdminRights`), `admin` hat alle; Modul-Rechte zählen nicht. Die Navigation der Verwaltung zeigt Übersicht, Mitglieder (`core.members.read`), Konten (`core.accounts.read`), Rollen (`core.roles.read`) und Verein (`core.club.write` oder `core.system.read`), jeweils nur mit dem Recht. Ruft jemand eine Seite ohne das Recht direkt auf, oder antwortet die API beim Laden mit `403 forbidden`, steht dort „Dafür fehlt dir die Berechtigung“ mit dem Rat, jemanden aus dem Vorstand zu fragen, und dem Knopf „Zum Schreibtisch“. Die Trennung dient nur der Bedienung; jede API prüft ihr Recht weiter selbst.
+
+**Eigene Rechte.** Welche Kern-Rechte das eigene Konto hat, liest die Oberfläche aus `GET /api/v1/me/rights` (siehe [API](#api)), neu bei Anmeldung, Abmeldung und Kontowechsel, außerdem, sobald das Fenster wieder sichtbar wird und sobald „Dafür fehlt dir die Berechtigung“ erscheint (auch nach einem `403` einer API). So folgen Navigation und Wächter einer geänderten Rolle ohne Neuladen. Dabei bleiben die bekannten Rechte stehen, bis die Antwort da ist, und auch, wenn sie ausbleibt. Konnten die Rechte gar nicht geladen werden, oder bleibt auf der Startseite der Verwaltung keine Kachel übrig, zeigt sie das mit „Erneut versuchen“. Ein Link „Zum Schreibtisch“ am Ende der Startseite führt zurück in den Mitgliederbereich; der Menüpunkt der oberen Leiste in Modulen heißt ebenso.
+
+**Konten** (`/verwaltung/konten`): Wer `core.roles.read` hat, sieht bei jedem Konto dessen Rollen als Chips; ein Konto ohne Rolle trägt den Hinweis „Keine Rolle – kann nichts sehen oder ändern“. Ohne das Recht erscheinen die Konten wie bisher, ohne Rollen und ohne Fehlermeldung. Mit `core.roles.write` kommen „Rolle vergeben“ (Auswahl der Rollen, die das Konto noch nicht hat) und je Chip „Entziehen“ dazu. Rollen, die man nach den Regeln oben nicht vergeben oder entziehen darf (`admin` ohne eigene Administration, Rollen mit Rechten, die man selbst nicht hat), sind deaktiviert und tragen die Begründung. Die Oberfläche erklärt die Regeln nur; entscheidend bleibt die Prüfung im Kern. Bei einem gesperrten Konto sind die Rollen nur zu sehen.
 
 **Rückfragen.** Entziehen fragt immer nach („Abbrechen“ hat den Fokus). Wer `admin` vergibt, sieht vorher den Hinweis, dass die Person alle Rechte erhält, auch die künftig installierter Module. Wer sich selbst eine Rolle entzieht, wird gewarnt, dass er die Rechte sofort verliert; danach lädt die Seite neu. Alle Änderungen laufen über die frische Bestätigung mit Passkey oder Code, sobald der Kern sie verlangt (`403 reauth_required`).
 
@@ -74,7 +78,7 @@ Beim Sperren und beim Löschen eines Kontos (`RemovePrincipal`) entfallen alle R
 
 **Laden.** Die Seite liest alle Rollen, dann je Rolle ihre Konten (parallel) und dazu die eigenen Rollen: Rollen + 2 Aufrufe, unabhängig von der Zahl der Konten. Gespeichert wird im Browser nichts.
 
-**Rollen** (`/rollen`): zeigt nur lesend jede Rolle mit Name, Kennung, Kennzeichen „Eingebaut“ und ihren Rechten; Kern-Rechte mit Bezeichnung, Modul-Rechte als Kennung, `admin` mit „Alle Rechte, auch die künftig installierter Module“. Ohne `core.roles.read` steht dort derselbe Hinweis wie auf `/konten` ohne Recht.
+**Rollen** (`/verwaltung/rollen`): zeigt nur lesend jede Rolle mit Name, Kennung, Kennzeichen „Eingebaut“ und ihren Rechten; Kern-Rechte mit Bezeichnung, Modul-Rechte als Kennung, `admin` mit „Alle Rechte, auch die künftig installierter Module“. Ohne `core.roles.read` steht dort „Dafür fehlt dir die Berechtigung“, wie auf den Konten ohne `core.accounts.read`.
 
 ## API
 
@@ -141,6 +145,10 @@ Fehler kommen als `{"error": "<code>", "fields": {...}}`; `fields` gibt es nur b
 - **Anlegen** (`POST /api/v1/roles`): Die Rechteausweitung (`403`) wird **vor** der Frage geprüft, ob die Kennung schon vergeben ist (`409 exists`). So erfährt niemand, der die Rolle nicht anlegen dürfte, welche Kennungen es gibt.
 - **Rechte setzen** (`PUT …/rights`): `unknown_right` (`400`) wird erst nach der Rollensuche geprüft, weil bereits gespeicherte Rechte entfernter Module stehen bleiben dürfen.
 - **Zuweisen** (`PUT …/principals/{principal}`): Format der Kennung (`400 invalid`) → Rolle vorhanden (`404`) → Rechteausweitung (`403`) → Konto vorhanden (`400 unknown_account`). Wer die Rolle nicht zuweisen darf, erfährt so nicht, welche Konten es gibt.
+
+### Eigene Rechte: `GET /api/v1/me/rights`
+
+Die Kern-Rechte des angemeldeten Kontos, für die Oberfläche: `{"admin": false, "rights": ["core.members.read"]}`. `rights` ist sortiert und enthält nur Kern-Rechte (`core.*`), nie Modul-Rechte; bei `admin` ist `admin` `true` und `rights` enthält alle Kern-Rechte. Der Aufruf braucht nur eine Anmeldung, kein Recht: `GET /api/v1/roles?principal=` verlangt `core.roles.read`, damit könnte ein Konto mit nur `core.members.read` seine eigenen Rechte nicht lesen. Ohne Anmeldung `401 unauthenticated`, andere Methoden `405`. Die Antwort trägt `Cache-Control: no-store` und **keine** CORS-Header, auch nicht für Modul-Hosts: Module können sie nicht lesen. Lesezugriffe werden nicht protokolliert.
 
 ## Prüfprotokoll
 

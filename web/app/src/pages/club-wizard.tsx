@@ -5,6 +5,7 @@ import { KeyRound, UserPlus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { DEFAULT_SEED, SEED_SUGGESTIONS } from '@vereinos/ui/theme';
 import { DomainSetup } from '@/components/domain-setup';
+import { Forbidden } from '@/components/forbidden';
 import { PageHeading } from '@/components/page-heading';
 import { TextField } from '@/components/text-field';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -44,7 +45,7 @@ type StoreResult = 'saved' | 'invalid' | 'failed' | 'unauthenticated';
 /**
  * Setup wizard after the first setup: language, name and colour of the
  * club, the DNS records of the domain, security tips. Every step can be left with "Later" (remembers the
- * step, the home page reminds) or "Not now" (no reminder; the settings menu
+ * step, the home page reminds) or "Not now" (no reminder; Verwaltung → Verein
  * starts it again). Name and colour typed in are saved when leaving; if
  * that is not possible, the wizard says so and leaves only on a second
  * click, so nothing is lost silently.
@@ -221,18 +222,17 @@ export function ClubWizardPage() {
       </p>
     );
   }
-  if (view === 'forbidden' || view === 'error') {
+  if (view === 'forbidden') return <Forbidden />;
+  if (view === 'error') {
     return (
       <div className="flex flex-col items-start gap-4">
         <PageHeading>{t('clubWizard.menu')}</PageHeading>
         <p role="alert" className="text-body-large">
-          {t(view === 'forbidden' ? 'clubWizard.forbidden' : 'clubWizard.error')}
+          {t('clubWizard.error')}
         </p>
-        {view === 'error' && (
-          <Button className={wrapButtonClass} onClick={() => setAttempt((n) => n + 1)}>
-            {t('clubWizard.retry')}
-          </Button>
-        )}
+        <Button className={wrapButtonClass} onClick={() => setAttempt((n) => n + 1)}>
+          {t('clubWizard.retry')}
+        </Button>
       </div>
     );
   }

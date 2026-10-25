@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { click, flush, jsonResponse } from '@/test/render';
+import { click, expectForbidden, flush, jsonResponse } from '@/test/render';
 import {
   apiMember,
   byText,
@@ -30,7 +30,7 @@ function live(root: Element) {
 describe('new member', () => {
   it('marks empty fields as required without asking the core', async () => {
     const { mock } = stubMembersApi();
-    const app = await renderMembersApp({ path: '/mitglieder/neu' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
     await flush();
     expect(document.activeElement).toBe(app.container.querySelector('h1'));
     expect(input(app.container, 'joined_on').type).toBe('date');
@@ -50,7 +50,7 @@ describe('new member', () => {
 
   it('keeps the browser from suggesting or storing names', async () => {
     stubMembersApi();
-    const app = await renderMembersApp({ path: '/mitglieder/neu' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
     await flush();
     for (const name of ['given_name', 'family_name']) {
       expect(input(app.container, name).getAttribute('autocomplete')).toBe('off');
@@ -65,7 +65,7 @@ describe('new member', () => {
           ? jsonResponse({ error: 'invalid', fields: { family_name: 'invalid_chars' } }, 400)
           : undefined,
     });
-    const app = await renderMembersApp({ path: '/mitglieder/neu' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
     await flush();
     await type(input(app.container, 'given_name'), 'Ada');
     await type(input(app.container, 'family_name'), '​');
@@ -92,7 +92,7 @@ describe('new member', () => {
       override: (method) =>
         method === 'POST' ? jsonResponse({ error: 'invalid', fields: { joined_on: code } }, 400) : undefined,
     });
-    const app = await renderMembersApp({ path: '/mitglieder/neu' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
     await flush();
     await type(input(app.container, 'given_name'), 'Ada');
     await type(input(app.container, 'family_name'), 'Lovelace');
@@ -103,7 +103,7 @@ describe('new member', () => {
 
   it('goes to the list and says "Mitglied angelegt"', async () => {
     const { mock } = stubMembersApi();
-    const app = await renderMembersApp({ path: '/mitglieder/neu' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
     await flush();
     await type(input(app.container, 'given_name'), 'Ada');
     await type(input(app.container, 'family_name'), 'Lovelace');
@@ -117,7 +117,7 @@ describe('new member', () => {
       family_name: 'Lovelace',
       joined_on: '2021-04-01',
     });
-    expect(app.current().pathname).toBe('/mitglieder');
+    expect(app.current().pathname).toBe('/verwaltung/mitglieder');
     expect(byText(app.container, '[role="status"]', 'Mitglied angelegt.')).toBeTruthy();
     expect(app.container.querySelector('main ul')?.textContent).toContain('Lovelace, Ada');
     expect(app.container.querySelector('main ul')?.textContent).toContain('Mitglied seit 01.04.2021');
@@ -129,7 +129,7 @@ describe('new member', () => {
     stubMembersApi({
       override: (method) => (method === 'POST' ? jsonResponse({ error: 'forbidden' }, 403) : undefined),
     });
-    const app = await renderMembersApp({ path: '/mitglieder/neu' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
     await flush();
     await type(input(app.container, 'given_name'), 'Ada');
     await type(input(app.container, 'family_name'), 'Lovelace');
@@ -137,14 +137,14 @@ describe('new member', () => {
     await flush();
     expect(live(app.container)).toContain('Keine Berechtigung zum Ändern');
     expect(input(app.container, 'family_name').value).toBe('Lovelace');
-    expect(app.current().pathname).toBe('/mitglieder/neu');
+    expect(app.current().pathname).toBe('/verwaltung/mitglieder/neu');
   });
 
   it('"Abbrechen" leads back to the list', async () => {
     stubMembersApi();
-    const app = await renderMembersApp({ path: '/mitglieder/neu' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
     await flush();
-    expect(byText(app.container, 'main a', 'Abbrechen').getAttribute('href')).toBe('/mitglieder');
+    expect(byText(app.container, 'main a', 'Abbrechen').getAttribute('href')).toBe('/verwaltung/mitglieder');
   });
 });
 
@@ -152,7 +152,7 @@ describe('edit member', () => {
   it('sends only the changed fields; "Speichern" is disabled without a change', async () => {
     const m = apiMember('Ada', 'Lovelace', { joined_on: '2021-04-01' });
     const { mock } = stubMembersApi({ members: [m] });
-    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     expect(input(app.container, 'given_name').value).toBe('Ada');
     const save = byText<HTMLButtonElement>(app.container, 'button', 'Speichern');
@@ -175,10 +175,10 @@ describe('edit member', () => {
 
   it('shows "Mitglied nicht gefunden" with a link to the list on 404', async () => {
     stubMembersApi();
-    const app = await renderMembersApp({ path: '/mitglieder/00000000-0000-4000-8000-00000000dead' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder/00000000-0000-4000-8000-00000000dead' });
     await flush();
     expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('Mitglied nicht gefunden');
-    expect(byText(app.container, 'main a', 'Zur Mitgliederliste').getAttribute('href')).toBe('/mitglieder');
+    expect(byText(app.container, 'main a', 'Zur Mitgliederliste').getAttribute('href')).toBe('/verwaltung/mitglieder');
   });
 
   it('explains a missing permission on load, without error colours', async () => {
@@ -188,11 +188,9 @@ describe('edit member', () => {
       override: (method, url) =>
         method === 'GET' && url.startsWith('/api/v1/members') ? jsonResponse({ error: 'forbidden' }, 403) : undefined,
     });
-    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
-    const alert = app.container.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('Keine Berechtigung, Mitglieder zu sehen');
-    expect(alert?.className).not.toMatch(/error/);
+    expectForbidden(app.container);
     expect(app.container.querySelector('form')).toBeNull();
   });
 
@@ -202,7 +200,7 @@ describe('edit member', () => {
       members: [m],
       override: (method) => (method === 'PATCH' ? jsonResponse({ error: 'forbidden' }, 403) : undefined),
     });
-    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     await type(input(app.container, 'given_name'), 'Augusta Ada');
     await click(byText(app.container, 'button', 'Speichern'));
@@ -219,7 +217,7 @@ describe('edit member', () => {
       override: (method, url) =>
         fail && method === 'GET' && url.startsWith('/api/v1/members') ? Promise.reject(new TypeError('offline')) : undefined,
     });
-    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     expect(app.container.querySelector('[role="alert"]')?.textContent).toContain(
       'Das Mitglied konnte nicht geladen werden',
@@ -233,11 +231,11 @@ describe('edit member', () => {
   it('"Abbrechen" returns to the filter the person came from', async () => {
     const m = apiMember('Carl', 'Weg', { left_on: '2025-06-30' });
     stubMembersApi({ members: [m] });
-    const app = await renderMembersApp({ path: '/mitglieder?status=left' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder?status=left' });
     await flush();
     await click(app.container.querySelector('main ul a'));
     await flush();
-    expect(byText(app.container, 'main a', 'Abbrechen').getAttribute('href')).toBe('/mitglieder?status=left');
+    expect(byText(app.container, 'main a', 'Abbrechen').getAttribute('href')).toBe('/verwaltung/mitglieder?status=left');
   });
 });
 
@@ -245,7 +243,7 @@ describe('leaving', () => {
   it('records the date, then shows the status and until when the data is kept', async () => {
     const m = apiMember('Ada', 'Lovelace', { joined_on: '2021-04-01' });
     const { mock } = stubMembersApi({ members: [m] });
-    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     const section = byText(app.container, 'section', 'Austrittsdatum');
     expect(section.textContent).toContain('automatisch und endgültig gelöscht');
@@ -272,7 +270,7 @@ describe('leaving', () => {
   it('a leaving date in the future keeps the member active', async () => {
     const m = apiMember('Ada', 'Lovelace');
     stubMembersApi({ members: [m] });
-    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     await type(input(app.container, 'left_on'), '2026-12-31');
     await click(byText(app.container, 'button', 'Austritt erfassen'));
@@ -286,7 +284,7 @@ describe('leaving', () => {
   it('shows before_joined at the field', async () => {
     const m = apiMember('Ada', 'Lovelace', { joined_on: '2021-04-01' });
     stubMembersApi({ members: [m] });
-    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     await type(input(app.container, 'left_on'), '2020-01-01');
     await click(byText(app.container, 'button', 'Austritt erfassen'));
@@ -300,7 +298,7 @@ describe('leaving', () => {
   it('asks for a date before recording', async () => {
     const m = apiMember('Ada', 'Lovelace');
     const { mock } = stubMembersApi({ members: [m] });
-    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     await click(byText(app.container, 'button', 'Austritt erfassen'));
     expect(input(app.container, 'left_on').getAttribute('aria-invalid')).toBe('true');
@@ -310,7 +308,7 @@ describe('leaving', () => {
   it('changes an existing leaving date and keeps unsaved form input', async () => {
     const m = apiMember('Ada', 'Lovelace', { left_on: '2026-12-31' });
     const { mock } = stubMembersApi({ members: [m] });
-    const app = await renderMembersApp({ path: `/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     expect(input(app.container, 'left_on').value).toBe('2026-12-31');
     const change = byText(app.container, 'button', 'Austrittsdatum ändern');
@@ -331,7 +329,7 @@ describe('privacy', () => {
     const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m));
     const existing = apiMember('Grace', 'Hopper', { joined_on: '2019-05-06' });
     const { mock } = stubMembersApi({ members: [existing] });
-    const app = await renderMembersApp({ path: '/mitglieder' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder' });
     await flush();
 
     // Create
@@ -368,7 +366,7 @@ describe('privacy', () => {
     }
     // Only ids and the status filter appear in the addresses.
     for (const loc of app.locations) {
-      expect(`${loc.pathname}${loc.search}`).toMatch(/^\/mitglieder(?:\/neu|\/[0-9a-f-]{36})?(?:\?status=(?:left|all))?$/);
+      expect(`${loc.pathname}${loc.search}`).toMatch(/^\/verwaltung\/mitglieder(?:\/neu|\/[0-9a-f-]{36})?(?:\?status=(?:left|all))?$/);
     }
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
   });

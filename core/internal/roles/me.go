@@ -1,0 +1,94 @@
+package roles
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"slices"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+)
+
+// MeRightsPath is where the own core rights of the signed-in account are
+// served (NewMeHandler).
+const MeRightsPath = "/api/v1/me/rights"
+
+// CoreGrants returns whether principalID holds the role admin and the core
+// rights it holds, sorted. Admin holds every core right. Module rights are
+// never part of the answer.
+func (s *Service) CoreGrants(ctx context.Context, principalID string) (admin bool, rights []access.Right, err error) {
+	rs, err := s.RolesOf(ctx, principalID)
+	if err != nil {
+		return false, nil, fmt.Errorf("roles: core grants: %w", err)
+	}
+	core := access.CoreRights()
+	held := map[access.Right]bool{}
+	for _, r := range rs {
+		if r.ID == AdminRole {
+			admin = true
+		}
+		for _, right := range r.Rights {
+			held[right] = true
+		}
+	}
+	rights = []access.Right{}
+	for _, right := range core {
+		if admin || held[right] {
+			rights = append(rights, right)
+		}
+	}
+	slices.Sort(rights)
+	return admin, rights, nil
+}
+
+type meHandler struct {
+	svc *Service
+	id  access.Identifier
+}
+
+// NewMeHandler serves GET MeRightsPath: the core rights of the signed-in
+// account, so the UI can show what the account may use. It needs only a
+// session, never a right: an account that may read members but not roles
+// still learns its own rights. It sends no CORS headers, so modules cannot
+// read it.
+func NewMeHandler(svc *Service, id access.Identifier) (http.Handler, error) {
+	if svc == nil || id == nil {
+		return nil, errors.New("roles: me handler needs a service and an identifier")
+	}
+	return &meHandler{svc: svc, id: id}, nil
+}
+
+func (h *meHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.URL.Path != MeRightsPath {
+		writeError(w, http.StatusNotFound, "not_found", nil)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", nil)
+		return
+	}
+	p, err := h.id.Identify(r)
+	if errors.Is(err, access.ErrUnauthenticated) {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
+		return
+	}
+	if err != nil {
+		slog.ErrorContext(r.Context(), "me rights: identify failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal", nil)
+		return
+	}
+	admin, rights, err := h.svc.CoreGrants(r.Context(), p.ID)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "me rights: request failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal", nil)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Admin  bool     `json:"admin"`
+		Rights []string `json:"rights"`
+	}{admin, rightStrings(rights)})
+}

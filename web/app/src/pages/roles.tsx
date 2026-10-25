@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
+import { Forbidden } from '@/components/forbidden';
 import { PageHeading } from '@/components/page-heading';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { isAdminRole, listRoles, rightLabelKey, type Role } from '@/lib/roles';
@@ -9,7 +10,7 @@ import { useApiError } from '@/lib/use-api-error';
 
 type PageState = { state: 'loading' } | { state: 'ready'; roles: Role[] } | { state: 'forbidden' } | { state: 'error' };
 
-/** Which role bundles which rights; read only. Roles are given on /konten. */
+/** Which role bundles which rights; read only. Roles are given on the accounts page. */
 export function RolesPage() {
   const { t } = useTranslation();
   const handleError = useApiError();
@@ -32,6 +33,8 @@ export function RolesPage() {
     return () => controller.abort();
   }, [attempt, handleError]);
 
+  if (page.state === 'forbidden') return <Forbidden />;
+
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
@@ -42,12 +45,6 @@ export function RolesPage() {
       {page.state === 'loading' && (
         <p role="status" className="text-body-large">
           {t('roles.list.loading')}
-        </p>
-      )}
-
-      {page.state === 'forbidden' && (
-        <p role="alert" className="rounded-large bg-surface-container-high p-4 text-body-large text-on-surface">
-          {t('roles.list.forbidden')}
         </p>
       )}
 

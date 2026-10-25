@@ -78,7 +78,7 @@ Vor dem Wechsel: `git status` sauber und `git push`. Auf dem anderen Rechner: `g
 
 ## Oberfläche
 
-Die Verwaltungsoberfläche liegt in `web/` (pnpm-Workspace: `web/app` ist die App, `web/ui` das gemeinsame UI-Paket mit Material-3-Tokens). Go-Entwicklung braucht kein Node: Ohne Build liefert der Kern unter `/` eine Hinweisseite, und `./scripts/check` überspringt den Web-Schritt.
+Die Oberfläche liegt in `web/` (pnpm-Workspace: `web/app` ist die App, `web/ui` das gemeinsame UI-Paket mit Material-3-Tokens). Go-Entwicklung braucht kein Node: Ohne Build liefert der Kern unter `/` eine Hinweisseite, und `./scripts/check` überspringt den Web-Schritt.
 
 Voraussetzung: Node 22 und pnpm (`corepack enable` aktiviert die in `web/package.json` festgelegte pnpm-Version; alternativ `npm install -g pnpm`).
 

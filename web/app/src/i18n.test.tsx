@@ -254,9 +254,9 @@ describe('accounts and invitation translations', () => {
             jsonResponse({ ...invite, link: 'http://localhost:8300/einladung#t', qr: { size: 1, modules: 'AA==' } }, 201),
         },
       });
-      const accounts = await renderApp({ path: '/konten', settings, i18nOptions });
+      const accounts = await renderApp({ path: '/verwaltung/konten', settings, i18nOptions });
       await flush();
-      const memberPage = await renderApp({ path: `/mitglieder/${member.id}`, settings, i18nOptions });
+      const memberPage = await renderApp({ path: `/verwaltung/mitglieder/${member.id}`, settings, i18nOptions });
       await flush();
       const newLink = [...memberPage.container.querySelectorAll('button')].find(
         (b) => b.textContent === (de ? 'Neuen Link erzeugen' : 'Create new link'),
@@ -357,7 +357,7 @@ describe('club wizard translations', () => {
       const home = await renderApp({ settings, i18nOptions });
       await flush();
       await click(settingsButton(home.container));
-      const wizard = await renderApp({ path: '/verein/einrichten', settings, i18nOptions });
+      const wizard = await renderApp({ path: '/verwaltung/verein/einrichten', settings, i18nOptions });
       await flush();
       const texts = [wizard.text()];
       const submit = () => wizard.container.querySelector<HTMLButtonElement>('button[type="submit"]');
@@ -378,16 +378,21 @@ describe('club wizard translations', () => {
           'GET /api/v1/club/wizard': () => jsonResponse({ state: 'open', step: 3 }),
         },
       });
-      const security = await renderApp({ path: '/verein/einrichten', settings, i18nOptions });
+      const security = await renderApp({ path: '/verwaltung/verein/einrichten', settings, i18nOptions });
       await flush();
       stubApi({ routes: { 'GET /api/v1/club/wizard': () => jsonResponse({ error: 'forbidden' }, 403) } });
-      const forbidden = await renderApp({ path: '/verein/einrichten', settings, i18nOptions });
+      const forbidden = await renderApp({ path: '/verwaltung/verein/einrichten', settings, i18nOptions });
+      await flush();
+      stubApi({ routes: { 'GET /api/v1/club/wizard': () => jsonResponse({ state: 'later', step: 1 }) } });
+      const admin = await renderApp({ path: '/verwaltung', settings, i18nOptions });
+      await flush();
+      const club = await renderApp({ path: '/verwaltung/verein', settings, i18nOptions });
       await flush();
 
       expect(missing).toEqual([]);
       expect(home.text()).toContain(de ? 'Verein fertig einrichten' : 'Finish setting up the club');
       expect(home.text()).toContain(de ? '0 von 4 Schritten erledigt' : '0 of 4 steps done');
-      expect(home.text()).toContain(de ? 'Verein einrichten' : 'Set up the club');
+      expect(home.text()).toContain(de ? 'Verwaltung' : 'Administration');
       expect(texts[0]).toContain(de ? 'Sprache wählen' : 'Choose a language');
       expect(texts[1]).toContain(de ? 'Bitte gib den Namen des Vereins ein.' : 'Please enter the name of the club.');
       expect(texts[1]).toContain('Petrol');
@@ -395,7 +400,12 @@ describe('club wizard translations', () => {
       expect(texts[2]).toContain(de ? 'lässt sich nicht speichern' : 'cannot be saved');
       expect(security.text()).toContain(de ? 'Zweiten Admin einladen' : 'Invite a second admin');
       expect(security.text()).toContain(de ? 'Fertig' : 'Finish');
-      expect(forbidden.text()).toContain(de ? 'Frag die Administration' : 'Ask the administration');
+      expect(forbidden.text()).toContain(de ? 'Frag jemanden aus dem Vorstand' : 'Ask someone on the board');
+      expect(admin.text()).toContain(de ? 'Der Verein ist noch nicht fertig eingerichtet' : 'The club is not fully set up yet');
+      expect(admin.text()).toContain(de ? 'Übersicht' : 'Overview');
+      expect(admin.text()).toContain(de ? 'Welche Rolle welche Rechte hat.' : 'Which role holds which rights.');
+      expect(club.text()).toContain(de ? 'Verein einrichten' : 'Set up the club');
+      expect(club.text()).toContain(de ? 'Domain und Zertifikate' : 'Domain and certificates');
     });
   }
 });

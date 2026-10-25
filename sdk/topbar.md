@@ -19,6 +19,7 @@ Weitere Attribute, alle freiwillig:
 | Attribut | Wirkung |
 | --- | --- |
 | `lang` | Sprache der Leiste (`de`, `en`). Ohne Attribut gilt `<html lang>`, sonst Deutsch. Ändert sich `<html lang>`, folgt die Leiste. |
+| `area` | Nur für den Kern: `area="verwaltung"` setzt er in seinem Verwaltungsbereich (`/verwaltung/…`). Die Kachel „Verwaltung“ ist dann markiert und der App-Name heißt „Verwaltung“. Neben `current` wirkt das Attribut nicht; Module setzen es nicht. |
 | `app-name` | Empfohlen. Name der App, solange die Leiste keine Daten hat (beim Laden, ohne Sitzung, bei einem Fehler). Ohne das Attribut bleibt der Titel dann leer; die technische ID aus `current` zeigt die Leiste nie. |
 
 `v1` in der Adresse ist die Version des Vertrags. Eine inkompatible Änderung kommt als `topbar.v2.js` daneben; `topbar.v1.js` bleibt.
@@ -26,9 +27,9 @@ Weitere Attribute, alle freiwillig:
 ## Was die Leiste tut
 
 - Beim Laden und wenn der Tab wieder sichtbar wird (höchstens einmal je Minute) holt sie `GET <kern>/api/v1/topbar` mit `fetch(…, {credentials: "include"})`. Modul-Host und Kern gehören zur selben Site, deshalb schickt der Browser das Sitzungs-Cookie des Kerns mit. Das Modul sieht dieses Cookie nie: Es ist ein Host-Cookie des Kerns und gilt nur für dessen Host.
-- **Raster („Apps“):** zuerst „Verein“ (der Kern), dann die Module, die das Konto sehen darf, nach Namen sortiert, jeweils mit dem Anfangsbuchstaben als Symbol. Unter 600 px Breite öffnet es als Fläche von unten, sonst als Panel unter dem Knopf. Bedienung mit Tastatur: Enter oder Leertaste öffnet, Pfeiltasten wandern, Escape schließt.
+- **Raster („Apps“):** zuerst „Verein“ (der Kern), direkt danach „Verwaltung“ (der Verwaltungsbereich des Kerns, nur für Konten mit einem Verwaltungsrecht), dann die Module, die das Konto sehen darf, nach Namen sortiert, jeweils mit dem Anfangsbuchstaben als Symbol. Unter 600 px Breite öffnet es als Fläche von unten, sonst als Panel unter dem Knopf. Bedienung mit Tastatur: Enter oder Leertaste öffnet, Pfeiltasten wandern, Escape schließt.
 - **Glocke, Chat, Postfach** erscheinen nur, wenn der Kern dafür einen Zähler liefert, mit Abzeichen (ab 100 „99+“). Ohne Zähler gibt es keinen Knopf.
-- **Profil:** Die Leiste löst das abbrechbare Ereignis `vos-topbar-profile` aus. Bricht niemand es ab (`preventDefault()`), zeigt sie ein kleines Menü: Anzeigename, „Konto und Sicherheit“ und „Zur Vereinsverwaltung“, beide im Kern. Der Kern selbst bricht es ab und öffnet sein Einstellungsmenü; er setzt dafür das Attribut `profile-settings`, und der Knopf heißt dann „Profil und Einstellungen“. Abmelden aus einem Modul heraus gibt es noch nicht.
+- **Profil:** Die Leiste löst das abbrechbare Ereignis `vos-topbar-profile` aus. Bricht niemand es ab (`preventDefault()`), zeigt sie ein kleines Menü: Anzeigename, „Konto und Sicherheit“ und „Zum Schreibtisch“, beide im Kern. Der Kern selbst bricht es ab und öffnet sein Einstellungsmenü; er setzt dafür das Attribut `profile-settings`, und der Knopf heißt dann „Profil und Einstellungen“. Abmelden aus einem Modul heraus gibt es noch nicht.
 - **Ohne Sitzung** (Antwort `401`) zeigt die Leiste nur den Namen der App und den Link „Anmelden“ zum Kern.
 - **Bei einem Netz- oder Serverfehler** zeigt sie den Namen der App, den Hinweis „Verbindung gestört“ mit dem Knopf „Neu laden“ (lädt die Leiste erneut) und einen Profil-Knopf mit den beiden Links in den Kern. „Anmelden“ erscheint dann nicht, denn die Sitzung besteht vermutlich noch. Scheitert nur ein späteres Auffrischen, bleibt die bisherige Anzeige.
 - Während des Ladens hält die Leiste den Platz für Raster und Profil frei, damit nichts springt. Sie wirft nie und hält die Seite nicht auf.
@@ -56,12 +57,14 @@ Schema: [contracts/topbar.v1.json](contracts/topbar.v1.json).
   "modules": [
     { "id": "imkerei", "name": { "de": "Imkerei", "en": "Beekeeping" }, "url": "https://imkerei-k7m2qx9a.verein.example/" }
   ],
+  "admin": { "url": "https://verein.example/verwaltung" },
   "counters": {}
 }
 ```
 
 - Ohne gültige Sitzung des Kerns `401`. Ein bestimmtes Recht ist nicht nötig. Die Antwort trägt `Cache-Control: no-store`.
 - `modules`: die Module, deren Oberfläche der Kern seit dem Start ausliefert (Ingress-Eintrag und Adresse). Sichtbar ist ein Modul, wenn das Konto mindestens ein Recht aus `provides.rights` des Manifests hat (`admin` hat alle); ein Modul ohne `provides.rights` sehen alle angemeldeten Konten.
+- `admin` (seit dem Verwaltungsbereich, additiv): `{"url": "<public_url>/verwaltung"}`, nur wenn das Konto mindestens ein Verwaltungsrecht des Kerns hat (eines der Kern-Rechte `core.members.*`, `core.accounts.*`, `core.roles.*`, `core.club.write`, `core.system.read`; `admin` hat alle). Modul-Rechte zählen nicht. Sonst fehlt das Feld. Welche Rechte das Konto hat, steht nicht in der Antwort. Die Leiste zeigt dafür die Kachel „Verwaltung“; eine URL, die nicht absolut `http(s)` ist, verwirft sie wie bei Modulen. Ältere Leisten ignorieren das Feld.
 - `counters`: Schlüssel `notifications`, `inbox`, `chat`, je `{"unread": <Anzahl>, "url": "<Ziel>"}`. Ein Schlüssel fehlt, wenn es keinen Zähler gibt, er fehlschlägt oder länger als 300 ms braucht. Unbekannte Schlüssel ignoriert die Leiste.
   `notifications` liefert der Kern selbst: die ungelesenen [Benachrichtigungen](../docs/benachrichtigungen.md) des Kontos, `url` ist `<public_url>/benachrichtigungen`. Module senden Benachrichtigungen über [`POST /api/v1/module/notifications`](notifications.md), nicht über die Leiste.
 - **CORS** gilt nur für diesen Endpunkt und nur für die Origins der ausgelieferten Modul-Hosts (Schema, Host und Port, exakter Vergleich): `Access-Control-Allow-Origin: <Modul-Origin>`, `Access-Control-Allow-Credentials: true`, `Vary: Origin`. Eine Vorabanfrage (`OPTIONS`) ist nur für `GET` ohne zusätzliche Header erlaubt, also auch ohne `Authorization`. Der Kern gibt den `Origin`-Header genau so zurück, wie der Browser ihn geschickt hat, und nur, wenn er Zeichen für Zeichen einer Modul-Origin entspricht (so, wie Browser sie senden: klein geschrieben, ohne Standard-Port, ohne Punkt am Ende). Alle anderen Origins und Schreibweisen, `null` eingeschlossen, bekommen keine CORS-Header; alle anderen Kern-APIs nie.
@@ -69,6 +72,6 @@ Schema: [contracts/topbar.v1.json](contracts/topbar.v1.json).
 
 ## Datenschutz und Sicherheit
 
-Jedes Modul, also auch ein kompromittiertes, kann über die Leiste für das angemeldete Konto lesen: den Anzeigenamen (den es über OIDC ohnehin bekommt), Namen und Adressen der Module, die das Konto sehen darf, und die Zähler. Keine E-Mail-Adresse, keine Konto-ID, keine Rechte. Das ist bewusst so in Kauf genommen. Schreiben kann ein Modul über diesen Weg nichts: Der Endpunkt liest nur, und die schreibenden APIs des Kerns prüfen weiter die Origin.
+Jedes Modul, also auch ein kompromittiertes, kann über die Leiste für das angemeldete Konto lesen: den Anzeigenamen (den es über OIDC ohnehin bekommt), Namen und Adressen der Module, die das Konto sehen darf, die Zähler und, über das Feld `admin`, ob das Konto die Verwaltung sehen darf, also überhaupt ein Verwaltungsrecht hat. Welche Rechte das sind, erfährt es nicht. Keine E-Mail-Adresse, keine Konto-ID, keine Rechte. Das ist bewusst so in Kauf genommen. Die eigenen Rechte liest nur die Oberfläche des Kerns (`GET /api/v1/me/rights`, ohne CORS-Header, für Module also nicht lesbar). Schreiben kann ein Modul über diesen Weg nichts: Der Endpunkt liest nur, und die schreibenden APIs des Kerns prüfen weiter die Origin.
 
 Der Kern speichert dafür nichts Neues und protokolliert keine Abrufe.

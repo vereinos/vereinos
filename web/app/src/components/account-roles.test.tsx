@@ -38,7 +38,7 @@ function stub(options: RolesOptions & { status?: unknown; extra?: (method: strin
 
 async function open(options: RolesOptions & { status?: unknown; extra?: (method: string, url: string) => Response | undefined } = {}) {
   const s = stub(options);
-  const app = await renderMembersApp({ path: '/konten' });
+  const app = await renderMembersApp({ path: '/verwaltung/konten' });
   await flush();
   return { ...s, app };
 }

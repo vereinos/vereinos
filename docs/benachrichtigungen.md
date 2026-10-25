@@ -55,7 +55,7 @@ err := notifySvc.Send(ctx, notify.Notification{
 	Source: "core.members",                       // "core.<name>"
 	Kind:   "invite.expiring",
 	Title:  map[string]string{"de": "Einladung läuft ab", "en": "Invitation expires"},
-	URL:    "/konten",
+	URL:    "/verwaltung/konten",
 	Key:    "invite-expiring-" + inviteID,
 })
 ```

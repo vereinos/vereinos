@@ -274,7 +274,7 @@ describe('desk tiles', () => {
 
 describe('desk data', () => {
   it.each([
-    ['/verein/einrichten', '/verein/einrichten'],
+    ['/verwaltung/verein/einrichten', '/verwaltung/verein/einrichten'],
     ['https://a.example/x', 'https://a.example/x'],
     ['//evil.example', undefined],
     ['/\\evil.example', undefined],

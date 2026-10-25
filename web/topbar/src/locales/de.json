@@ -1,6 +1,7 @@
 {
   "apps": "Apps",
   "core": "Verein",
+  "admin": "Verwaltung",
   "noApps": "Noch keine weiteren Apps",
   "notifications": "Benachrichtigungen",
   "notificationsUnread_one": "{count} ungelesene Benachrichtigung",
@@ -15,7 +16,7 @@
   "profileOf": "Profil von {name}",
   "profileSettings": "Profil und Einstellungen",
   "security": "Konto und Sicherheit",
-  "toCore": "Zur Vereinsverwaltung",
+  "toCore": "Zum Schreibtisch",
   "signIn": "Anmelden",
   "failed": "Verbindung gestört",
   "reload": "Neu laden"

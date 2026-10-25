@@ -14,7 +14,7 @@ export const SETUP_SOURCE = 'core.setup';
 /**
  * Open assistants: one card each, with "Continue". The setup wizard also
  * has "Not now", which hides it for good and says where it is found again
- * (settings menu). Without entries and without a failed source the
+ * (Verwaltung → Verein). Without entries and without a failed source the
  * section is not there.
  */
 export function DeskWizards({ items, unavailable }: { items: DeskItem[]; unavailable: boolean }) {
@@ -33,7 +33,7 @@ export function DeskWizards({ items, unavailable }: { items: DeskItem[]; unavail
     <>
       {noted && (
         <p ref={noteRef} role="status" tabIndex={-1} className="text-body-large focus:outline-hidden medium:col-span-2">
-          {t('clubWizard.resume.dismissed', { settings: t('nav.settings'), entry: t('clubWizard.menu') })}
+          {t('clubWizard.resume.dismissed')}
         </p>
       )}
       {(shown.length > 0 || unavailable) && (

@@ -1,6 +1,7 @@
 {
   "apps": "Apps",
   "core": "Club",
+  "admin": "Administration",
   "noApps": "No other apps yet",
   "notifications": "Notifications",
   "notificationsUnread_one": "{count} unread notification",
@@ -15,7 +16,7 @@
   "profileOf": "Profile of {name}",
   "profileSettings": "Profile and settings",
   "security": "Account and security",
-  "toCore": "Go to club administration",
+  "toCore": "Go to the desk",
   "signIn": "Sign in",
   "failed": "Connection problem",
   "reload": "Reload"

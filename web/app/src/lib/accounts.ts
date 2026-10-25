@@ -1,12 +1,13 @@
 // Account administration of the core (/api/v1/accounts): accounts, locking,
 // unlocking and deleting them, invitations and notices. An invitation link
 // holds a token; it lives only in memory and in the dialog that shows it once.
+import { ADMIN_PATH } from './admin';
 import { apiCall } from './api';
 import { ApiError } from './auth';
 
 const BASE = '/api/v1/accounts';
 
-export const ACCOUNTS_PATH = '/konten';
+export const ACCOUNTS_PATH = `${ADMIN_PATH}/konten`;
 
 export interface AdminAccount {
   id: string;

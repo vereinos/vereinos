@@ -1,20 +1,18 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Bell, CircleHelp, Flag, Globe, LogOut, ShieldCheck, X } from 'lucide-react';
+import { Bell, CircleHelp, LogOut, ShieldCheck, Wrench, X } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { LANGUAGES } from '@/i18n';
-import { ApiError, errorKind } from '@/lib/auth';
+import { ADMIN_PATH, ADMIN_RIGHTS, hasAnyRight } from '@/lib/admin';
+import { errorKind } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
-import { CLUB_WIZARD_PATH } from '@/lib/club';
-import { useClubWizard } from '@/lib/club-wizard-context';
-import { DOMAIN_PATH, getDomain } from '@/lib/domain';
+import { useGrants } from '@/lib/grants-context';
 import { HELP_PATH } from '@/lib/help';
 import { NOTIFICATION_SETTINGS_PATH } from '@/lib/notifications';
 import { COLOR_SCHEMES } from '@/lib/settings';
 import { useSettings } from '@/lib/settings-context';
-import type { ClubWizardState } from '@/pages/club-wizard';
 import { SECURITY_PATH } from '@/pages/security';
 
 const optionClass =
@@ -44,27 +42,9 @@ export function SettingsMenu({
   const [signOutError, setSignOutError] = useState('');
   const account = auth.state === 'ready' ? auth.status.account : undefined;
   const accountTitleId = useId();
-  // Reading the wizard state needs core.club.write: a 403 (or any failure)
-  // hides the entry. The own roles are no help, reading them needs
-  // core.roles.read. The answer is shared with the home page.
-  const canSetUpClub = !!useClubWizard().wizard;
-  // "Domain and certificates" needs core.system.read: asked when the menu
-  // opens until the answer is known. A 403 hides the entry for good; after
-  // any other failure (offline, time-out) it stays hidden and the next
-  // opening asks again.
-  const [canSeeDomain, setCanSeeDomain] = useState<boolean | undefined>(undefined);
-
-  useEffect(() => {
-    if (!open || canSeeDomain !== undefined) return;
-    const controller = new AbortController();
-    getDomain(controller.signal).then(
-      () => setCanSeeDomain(true),
-      (err: unknown) => {
-        if (!controller.signal.aborted && err instanceof ApiError && err.status === 403) setCanSeeDomain(false);
-      },
-    );
-    return () => controller.abort();
-  }, [open, canSeeDomain]);
+  // Setup wizard and domain live in the administration now (Verwaltung → Verein).
+  const grants = useGrants();
+  const canAdminister = grants.state === 'ready' && hasAnyRight(grants.grants, ADMIN_RIGHTS);
 
   async function leave(everywhere: boolean) {
     if (signingOut) return;
@@ -159,25 +139,14 @@ export function SettingsMenu({
       </fieldset>
 
       <div className="mt-3 flex flex-col gap-2 border-t border-outline-variant pt-3">
-        {canSetUpClub && (
+        {canAdminister && (
           <Link
-            to={CLUB_WIZARD_PATH}
-            state={{ restart: true } satisfies ClubWizardState}
+            to={ADMIN_PATH}
             onClick={() => onClose(false)}
             className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
           >
-            <Flag aria-hidden="true" />
-            {t('clubWizard.menu')}
-          </Link>
-        )}
-        {canSeeDomain && (
-          <Link
-            to={DOMAIN_PATH}
-            onClick={() => onClose(false)}
-            className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
-          >
-            <Globe aria-hidden="true" />
-            {t('domain.menu')}
+            <Wrench aria-hidden="true" />
+            {t('nav.admin')}
           </Link>
         )}
         {/* For everyone: the help pages are public. */}

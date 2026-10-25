@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Outlet } from 'react-router';
+import { Outlet, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { VosTopbar } from '@vereinos/topbar';
+import { isAdminPath } from '@/lib/admin';
 import { useAuth } from '@/lib/auth-context';
 import { ClubWizardProvider } from '@/lib/club-wizard-context';
 import { reloadPage } from '@/lib/reload';
@@ -14,6 +15,7 @@ export function AppShell() {
   const { t } = useTranslation();
   const { auth } = useAuth();
   const displayName = auth.state === 'ready' ? auth.status.account?.displayName : undefined;
+  const admin = isAdminPath(useLocation().pathname);
   const bar = useRef<VosTopbar>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const toggleSettings = useCallback(() => setSettingsOpen((o) => !o), []);
@@ -49,7 +51,7 @@ export function AppShell() {
           >
             {t('shell.skipToContent')}
           </a>
-          <TopBar barRef={bar} displayName={displayName} profileExpanded={settingsOpen} onProfile={toggleSettings} />
+          <TopBar barRef={bar} admin={admin} displayName={displayName} profileExpanded={settingsOpen} onProfile={toggleSettings} />
           <SettingsMenu open={settingsOpen} onClose={closeSettings} isTrigger={isTrigger} />
           <Navigation />
           <main

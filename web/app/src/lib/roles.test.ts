@@ -7,6 +7,7 @@ import {
   listRights,
   listRoles,
   mayManage,
+  ownGrants,
   principalsOf,
   rightLabelKey,
   rolesOf,
@@ -39,6 +40,26 @@ describe('effectiveGrants', () => {
     const g = effectiveGrants(roles);
     expect(g.admin).toBe(admin);
     expect([...g.rights].sort()).toEqual([...rights].sort());
+  });
+});
+
+describe('ownGrants', () => {
+  it('reads GET /api/v1/me/rights', async () => {
+    const mock = stubFetch(() => jsonResponse({ admin: false, rights: ['core.members.read'] }));
+    const g = await ownGrants();
+    expect(mock.mock.calls[0]![0]).toBe('/api/v1/me/rights');
+    expect(g.admin).toBe(false);
+    expect([...g.rights]).toEqual(['core.members.read']);
+  });
+
+  it.each([{}, { admin: 'yes', rights: [] }, { admin: true }, { admin: false, rights: [1] }])('refuses %j', async (body) => {
+    stubFetch(() => jsonResponse(body));
+    await expect(ownGrants()).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+
+  it('passes a 401 on', async () => {
+    stubFetch(() => jsonResponse({ error: 'unauthenticated' }, 401));
+    await expect(ownGrants()).rejects.toBeInstanceOf(ApiError);
   });
 });
 

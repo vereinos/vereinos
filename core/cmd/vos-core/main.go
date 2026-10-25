@@ -694,9 +694,14 @@ func newHandler(c *core) (http.Handler, error) {
 		return nil, err
 	}
 	topbarAPI, err := topbar.NewHandler(topbar.Options{
-		CoreURL: c.publicURL, Modules: c.topbarModules,
+		CoreURL: c.publicURL, AdminURL: strings.TrimSuffix(c.publicURL, "/") + AdminPath,
+		Modules:    c.topbarModules,
 		Identifier: c.auth, Accounts: topbarAccounts{c.auth}, Rights: c.roles,
 	})
+	if err != nil {
+		return nil, err
+	}
+	meRightsAPI, err := roles.NewMeHandler(c.roles, c.auth)
 	if err != nil {
 		return nil, err
 	}
@@ -719,6 +724,7 @@ func newHandler(c *core) (http.Handler, error) {
 	return c.clients.Middleware(c.ingress.Wrap(server.NewHandler(version.Version,
 		server.WithAPI(members.Prefix, membersAPI),
 		server.WithAPI(roles.Prefix, rolesAPI),
+		server.WithAPI(roles.MeRightsPath, meRightsAPI),
 		server.WithAPI(auth.Prefix, auth.NewHandler(c.auth)),
 		server.WithAPI(auth.AccountsPrefix, accountsAPI),
 		server.WithAPI(club.Prefix, clubAPI),

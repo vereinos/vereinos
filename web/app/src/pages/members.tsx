@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, UserPlus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { Forbidden } from '@/components/forbidden';
 import { PageHeading } from '@/components/page-heading';
 import {
   filterMembers,
@@ -105,6 +106,8 @@ export function MembersPage() {
     setShown((n) => n + STEP);
   }
 
+  if (list.state === 'forbidden') return <Forbidden />;
+
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
@@ -126,12 +129,6 @@ export function MembersPage() {
       {list.state === 'loading' && (
         <p role="status" className="text-body-large">
           {t('members.list.loading')}
-        </p>
-      )}
-
-      {list.state === 'forbidden' && (
-        <p role="alert" className="rounded-large bg-surface-container-high p-4 text-body-large text-on-surface">
-          {t('members.list.forbidden')}
         </p>
       )}
 

@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { buildTheme, DEFAULT_SEED, SEED_SUGGESTIONS } from '@vereinos/ui/theme';
 import { CLUB_STORAGE_KEY, CLUB_WIZARD_PATH, type Club, type Wizard } from '@/lib/club';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
+import { CLUB_PATH } from '@/lib/admin';
 import { SECURITY_PATH } from '@/pages/security';
-import { calls, click, flush, jsonResponse, NO_ACCOUNT, renderApp, SIGNED_IN, stubApi, settingsButton } from '@/test/render';
+import { calls, click, expectForbidden, flush, jsonResponse, NO_ACCOUNT, renderApp, rightsOnly, SIGNED_IN, stubApi, settingsButton } from '@/test/render';
 import { SETUP_CARD, setupDesk } from '@/test/desk';
 import { stubWebAuthn } from '@/test/webauthn';
 
@@ -50,8 +51,12 @@ function button(container: ParentNode, text: string) {
   return b as HTMLElement;
 }
 
-const findButton = (container: ParentNode, text: string) =>
-  [...container.querySelectorAll('button, a')].find((e) => e.textContent?.trim() === text) ?? null;
+/** A tile of the administration: a link whose name (first line) is text. */
+function areaLink(container: ParentNode, text: string) {
+  const a = [...container.querySelectorAll<HTMLAnchorElement>('main a')].find((e) => e.querySelector('.text-title-medium')?.textContent === text);
+  if (!a) throw new Error(`no tile "${text}"`);
+  return a;
+}
 
 async function type(input: HTMLInputElement | null, value: string) {
   if (!input) throw new Error('input not found');
@@ -162,7 +167,7 @@ describe('club wizard', () => {
     expect(progress(app.container)).toBe('Schritt 2 von 4');
   });
 
-  it('"Not now" sends dismissed; no card, but the menu starts the wizard at step 1', async () => {
+  it('"Not now" sends dismissed; no card, but Verwaltung → Verein starts the wizard at step 1', async () => {
     const api = clubApi({ wizard: { state: 'later', step: 2 } });
     stubApi({ routes: api.routes });
     const app = await renderApp();
@@ -178,13 +183,14 @@ describe('club wizard', () => {
     await flush();
     expect(again.container.querySelector(SETUP_CARD)).toBeNull();
 
-    await click(settingsButton(again.container));
-    const entry = button(again.container, 'Verein einrichten');
+    const club = await renderApp({ path: CLUB_PATH });
+    await flush();
+    const entry = areaLink(club.container, 'Verein einrichten');
     expect(entry.getAttribute('href')).toBe(CLUB_WIZARD_PATH);
     await click(entry);
     await flush();
-    expect(heading(again.container)?.textContent).toBe('Sprache wählen');
-    expect(progress(again.container)).toBe('Schritt 1 von 4');
+    expect(heading(club.container)?.textContent).toBe('Sprache wählen');
+    expect(progress(club.container)).toBe('Schritt 1 von 4');
   });
 
   it('"Not now" in the wizard sends dismissed with the step and goes home', async () => {
@@ -406,14 +412,25 @@ describe('club wizard', () => {
     expect(heading(app.container)?.textContent).toBe('Willkommen bei TSV');
   });
 
-  it('says so without the right, and the menu has no entry', async () => {
+  it('shows Forbidden when the API refuses the wizard on loading', async () => {
     const api = clubApi({ forbidden: true });
     stubApi({ routes: api.routes });
     const app = await renderApp({ path: CLUB_WIZARD_PATH });
     await flush();
-    expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('Recht „Verein einrichten“');
-    await click(settingsButton(app.container));
-    expect(findButton(app.container, 'Verein einrichten')).toBeNull();
+    expectForbidden(app.container);
+  });
+
+  it('shows Forbidden without core.club.write, and Verwaltung → Verein has no wizard', async () => {
+    const api = clubApi();
+    stubApi({ routes: api.routes, rights: rightsOnly('core.system.read') });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH });
+    await flush();
+    expectForbidden(app.container);
+    expect(app.text()).not.toContain('Sprache wählen');
+    const club = await renderApp({ path: CLUB_PATH });
+    await flush();
+    expect(club.container.querySelector('main a[href="' + CLUB_WIZARD_PATH + '"]')).toBeNull();
+    expect(areaLink(club.container, 'Domain und Zertifikate')).toBeTruthy();
   });
 });
 
@@ -432,8 +449,8 @@ describe('home page and club', () => {
   });
 
   it.each([
-    ['de', 'Jetzt nicht', 'Die Erinnerung ist ausgeblendet. Den Assistenten findest du jederzeit im Menü „Einstellungen“ unter „Verein einrichten“.'],
-    ['en', 'Not now', 'The reminder is hidden. You can find the wizard at any time in the “Settings” menu under “Set up the club”.'],
+    ['de', 'Jetzt nicht', 'Die Erinnerung ist ausgeblendet. Den Assistenten findest du jederzeit wieder unter „Verwaltung → Verein“.'],
+    ['en', 'Not now', 'The reminder is hidden. You can find the wizard again at any time under “Administration → Club”.'],
   ] as const)('"Not now" on the card says where the wizard is (%s)', async (language, label, note) => {
     const api = clubApi({ wizard: { state: 'open', step: 0 } });
     stubApi({ routes: api.routes });
@@ -448,14 +465,19 @@ describe('home page and club', () => {
     expect(document.activeElement).toBe(status);
   });
 
-  it('asks the core once for the wizard, for card and menu together', async () => {
+  it('asks the core once for the wizard, for the desk card and the start page of the administration', async () => {
     const api = clubApi({ wizard: { state: 'later', step: 1 } });
     const fetchMock = stubApi({ routes: api.routes });
     const app = await renderApp();
     await flush();
     expect(app.container.querySelector(SETUP_CARD)).toBeTruthy();
     await click(settingsButton(app.container));
-    expect(findButton(app.container, 'Verein einrichten')).toBeTruthy();
+    await click(button(app.container, 'Verwaltung'));
+    await flush();
+    expect(heading(app.container)?.textContent).toBe('Verwaltung');
+    const hint = app.container.querySelector('main section[aria-labelledby="admin-wizard-title"]');
+    expect(hint?.textContent).toContain('Der Verein ist noch nicht fertig eingerichtet');
+    expect(hint?.querySelector('a')?.getAttribute('href')).toBe(CLUB_WIZARD_PATH);
     expect(calls(fetchMock).filter((c) => c === `GET ${WIZARD}`)).toHaveLength(1);
   });
 

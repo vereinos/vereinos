@@ -7,12 +7,16 @@
   },
   "nav": {
     "label": "Main navigation",
-    "start": "Home",
     "members": "Members",
     "accounts": "Accounts",
     "roles": "Roles",
-    "settings": "Settings",
-    "help": "Help"
+    "help": "Help",
+    "desk": "Desk",
+    "notifications": "Notifications",
+    "overview": "Overview",
+    "club": "Club",
+    "admin": "Administration",
+    "adminLabel": "Administration navigation"
   },
   "settings": {
     "title": "Settings",
@@ -33,7 +37,7 @@
   },
   "home": {
     "title": "Welcome to VereinOS",
-    "intro": "This is where you will manage your club: members, events and modules.",
+    "intro": "Here you can see at a glance what is coming up for you.",
     "status": {
       "title": "Core status",
       "loading": "Loading status …",
@@ -325,7 +329,6 @@
       "loading": "Loading members …",
       "error": "The member list could not be loaded. Please check the connection and try again.",
       "retry": "Try again",
-      "forbidden": "No permission to see members. Please ask the person who assigns roles in your club.",
       "empty": "This is where your member list will be. A member only needs a given name, family name and joining date.",
       "emptyFilter": {
         "active": "No active members.",
@@ -411,7 +414,6 @@
       "intro": "Who can sign in to VereinOS, and which invitations are still open.",
       "loading": "Loading accounts …",
       "error": "The accounts could not be loaded. Please check the connection and try again.",
-      "forbidden": "You are not allowed to see accounts. Please ask the person who runs VereinOS in your club.",
       "accountsTitle": "Accounts",
       "invitesTitle": "Open invitations",
       "noMember": "Not linked to a member",
@@ -522,7 +524,6 @@
       "toAccounts": "Go to accounts",
       "loading": "Loading roles …",
       "error": "The roles could not be loaded. Please check the connection and try again.",
-      "forbidden": "You are not allowed to see roles. Please contact the person who manages VereinOS in your association.",
       "retry": "Try again",
       "id": "ID:",
       "builtin": "Built-in",
@@ -587,9 +588,8 @@
     "finish": "Finish",
     "later": "Later",
     "notNow": "Not now",
-    "skipHint": "“Later” remembers the step and your entries, and the home page reminds you. “Not now” hides the reminder; you can start the wizard again at any time from “Profile and settings” at the top right.",
+    "skipHint": "“Later” remembers the step and your entries, and the home page reminds you. “Not now” hides the reminder; you can start the wizard again at any time under “Administration → Club”.",
     "loading": "Loading the setup …",
-    "forbidden": "Only someone with the right “Set up the club” may do this. Ask the administration.",
     "error": "That did not work. Please try again.",
     "retry": "Try again",
     "saving": "Saving …",
@@ -626,7 +626,7 @@
     },
     "domain": {
       "title": "Domain",
-      "intro": "For VereinOS and its modules to be reachable at an address of your own, the club needs a domain with two records at its provider. Here you see what is still to do and can check whether everything is right. You can also skip this step and continue later at the top right under “Profile and settings → Domain and certificates”."
+      "intro": "For VereinOS and its modules to be reachable at an address of your own, the club needs a domain with two records at its provider. Here you see what is still to do and can check whether everything is right. You can also skip this step and continue later under “Administration → Club → Domain and certificates”."
     },
     "security": {
       "title": "Secure the access",
@@ -641,7 +641,7 @@
     "menu": "Set up the club",
     "resume": {
       "notNow": "Not now",
-      "dismissed": "The reminder is hidden. You can find the wizard at any time in the “{{settings}}” menu under “{{entry}}”."
+      "dismissed": "The reminder is hidden. You can find the wizard again at any time under “Administration → Club”."
     }
   },
   "domain": {
@@ -653,7 +653,6 @@
     "loading": "Loading the domain …",
     "error": "That did not work. Please try again.",
     "retry": "Try again",
-    "forbidden": "Only administrators see the domain and certificates (right “View and check the domain and certificates”). Ask the administration.",
     "forbiddenWizard": "Only administrators see the domain and certificates (right “View and check the domain and certificates”). You can go on with “Next”; the administration takes care of the records.",
     "newTab": "opens in a new tab",
     "ip": {
@@ -668,7 +667,7 @@
         "set": "Enter your domain. In the command, replace {{placeholder}} with your domain from step 1, such as myclub.org, then press Enter:"
       },
       "later": "Until then VereinOS keeps running at the IP address.",
-      "laterWizard": "Until then VereinOS keeps running at the IP address. You can go on with “Next” and open this step again later at the top right under “Profile and settings → Domain and certificates”.",
+      "laterWizard": "Until then VereinOS keeps running at the IP address. You can go on with “Next” and open this step again later under “Administration → Club → Domain and certificates”.",
       "placeholder": "<your-domain>"
     },
     "records": {
@@ -864,5 +863,34 @@
       "saveError": "The setting could not be saved. Please try again.",
       "toList": "To the notifications"
     }
+  },
+  "admin": {
+    "loading": "Loading …",
+    "home": {
+      "title": "Administration",
+      "intro": "This is where you look after the club. You only see the areas you have a right for.",
+      "members": "Who is in the club, with joining and leaving.",
+      "accounts": "Who can sign in, invitations and locked accounts.",
+      "roles": "Which role holds which rights.",
+      "club": "Set up the club, domain and certificates.",
+      "wizardTitle": "The club is not fully set up yet",
+      "wizardText": "Continue with the wizard where you left off.",
+      "wizardContinue": "Continue",
+      "error": "Your rights could not be loaded. Please check the connection and try again.",
+      "empty": "There is no area for you here right now. If you were just given a right, load your rights again.",
+      "retry": "Try again",
+      "toDesk": "Go to the desk"
+    },
+    "club": {
+      "title": "Club",
+      "intro": "The basic settings of the club.",
+      "wizard": "Language, name and colour, domain and security, step by step.",
+      "domain": "Which records the domain needs and how the certificates are doing."
+    }
+  },
+  "forbidden": {
+    "title": "You do not have permission for this",
+    "text": "Ask someone on the board who hands out the roles.",
+    "toDesk": "Go to the desk"
   }
 }

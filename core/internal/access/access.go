@@ -42,6 +42,14 @@ func CoreRights() []Right {
 	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead}
 }
 
+// AdminRights returns the rights that open the administration area of the
+// core UI (/verwaltung), in a new slice. Holding any one of them is enough;
+// module rights never count. The UI only follows this list: every API still
+// checks its own right.
+func AdminRights() []Right {
+	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead}
+}
+
 // Principal is who made the request. The audit log will need it for "who".
 type Principal struct {
 	ID string

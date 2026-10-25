@@ -84,21 +84,43 @@ export const SIGNED_IN = {
   expires_at: '2026-10-22T21:00:00Z',
 };
 export const SIGNED_OUT = { setup_required: false, authenticated: false };
+
+/** Answers of GET /api/v1/me/rights. Tests sign in as admin unless they say otherwise. */
+export const RIGHTS_ADMIN = {
+  admin: true,
+  rights: [
+    'core.accounts.invite',
+    'core.accounts.manage',
+    'core.accounts.read',
+    'core.club.write',
+    'core.members.read',
+    'core.members.write',
+    'core.roles.read',
+    'core.roles.write',
+    'core.system.read',
+  ],
+};
+export const RIGHTS_NONE = { admin: false, rights: [] as string[] };
+export const rightsOnly = (...rights: string[]) => ({ admin: false, rights });
+export const ME_RIGHTS = '/api/v1/me/rights';
 export const NO_ACCOUNT = { setup_required: true, authenticated: false };
 
 type Handler = (init?: RequestInit) => Response | Promise<Response>;
 
 /**
  * Stubs fetch by path. GET /api/v1/auth/status answers `status` unless a
- * route for it is given; /vos/health answers `health`; other paths 404.
+ * route for it is given; /vos/health answers `health`; GET /api/v1/me/rights
+ * answers `rights` (admin by default); other paths 404.
  */
 export function stubApi({
   status = SIGNED_IN,
   health = { status: 'ok', version: 'v' },
+  rights = RIGHTS_ADMIN,
   routes = {},
 }: {
   status?: unknown;
   health?: unknown;
+  rights?: unknown;
   routes?: Record<string, Handler>;
 } = {}) {
   const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -109,6 +131,7 @@ export function stubApi({
     if (route) return route(init);
     if (url === '/api/v1/auth/status') return jsonResponse(status);
     if (url === '/vos/health') return jsonResponse(health);
+    if (url === ME_RIGHTS && method === 'GET') return jsonResponse(rights);
     return jsonResponse({ error: 'not_found' }, 404);
   });
   vi.stubGlobal('fetch', mock);
@@ -126,4 +149,20 @@ export function calls(mock: ReturnType<typeof stubApi>): string[] {
  */
 export function settingsButton(container: ParentNode): HTMLButtonElement | null {
   return container.querySelector('vos-topbar')?.shadowRoot?.querySelector<HTMLButtonElement>('.profile-btn') ?? null;
+}
+
+/**
+ * Asserts the page "Dafür fehlt dir die Berechtigung" (Forbidden): its
+ * heading has the focus, it links to the desk and uses no error colours.
+ */
+export function expectForbidden(container: HTMLElement) {
+  const box = container.querySelector<HTMLElement>('main [data-forbidden]');
+  if (!box) throw new Error(`no Forbidden page in: ${container.textContent}`);
+  const h1 = box.querySelector('h1');
+  if (h1?.textContent !== 'Dafür fehlt dir die Berechtigung') throw new Error(`heading: ${h1?.textContent}`);
+  if (document.activeElement !== h1) throw new Error('the heading has no focus');
+  if (!box.textContent?.includes('Frag jemanden aus dem Vorstand, der die Rollen vergibt.')) throw new Error('text missing');
+  const link = box.querySelector('a');
+  if (link?.getAttribute('href') !== '/' || link.textContent !== 'Zum Schreibtisch') throw new Error('no link to the desk');
+  if (/error/.test(box.innerHTML)) throw new Error('error colours');
 }

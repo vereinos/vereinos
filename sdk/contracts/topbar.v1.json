@@ -35,6 +35,14 @@
         }
       }
     },
+    "admin": {
+      "type": "object",
+      "description": "The tile \"Verwaltung\" (administration area of the core). Only present when the account holds at least one administration right of the core; it says nothing about which. Readers that do not know it ignore it.",
+      "required": ["url"],
+      "properties": {
+        "url": { "type": "string", "format": "uri", "pattern": "^https?://", "description": "<public_url>/verwaltung" }
+      }
+    },
     "counters": {
       "type": "object",
       "description": "Unread items per button. Only these keys; each is missing when no counter is registered, it failed or took longer than 300 ms.",

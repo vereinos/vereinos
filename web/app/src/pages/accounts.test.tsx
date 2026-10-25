@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
-import { click, flush, jsonResponse, SIGNED_IN } from '@/test/render';
+import { click, expectForbidden, flush, jsonResponse, SIGNED_IN } from '@/test/render';
 import { apiMember, renderMembersApp, requests, stubMembersApi } from '@/test/members';
 import { ADMIN, apiRole, KASSE, LESER, rolesApi } from '@/test/roles';
 import { stubWebAuthn } from '@/test/webauthn';
@@ -41,10 +41,10 @@ function section(root: Element, title: string): HTMLElement {
 describe('accounts page', () => {
   it('is in the navigation and lists accounts and invitations with member names', async () => {
     stub();
-    const app = await renderMembersApp({ path: '/' });
+    const app = await renderMembersApp({ path: '/verwaltung' });
     await flush();
     const nav = [...app.container.querySelectorAll('nav a')].find((a) => a.textContent === 'Konten');
-    expect(nav?.getAttribute('href')).toBe('/konten');
+    expect(nav?.getAttribute('href')).toBe('/verwaltung/konten');
     await click(nav!);
     await flush();
     expect(app.container.querySelector('h1')?.textContent).toBe('Konten');
@@ -56,7 +56,7 @@ describe('accounts page', () => {
     expect(rows[0]).toContain('Mit keinem Mitglied verknüpft');
     expect(rows[1]).toContain('Kassenwart');
     expect(rows[1]).toContain('Mitglied: Kasse, Klaus');
-    expect(accounts.querySelector('a')?.getAttribute('href')).toBe(`/mitglieder/${kasse.id}`);
+    expect(accounts.querySelector('a')?.getAttribute('href')).toBe(`/verwaltung/mitglieder/${kasse.id}`);
 
     const invites = section(app.container, 'Offene Einladungen');
     expect(invites.textContent).toContain('Schrift, Sabine');
@@ -65,7 +65,7 @@ describe('accounts page', () => {
 
   it('revokes an invitation', async () => {
     const mock = stub();
-    const app = await renderMembersApp({ path: '/konten' });
+    const app = await renderMembersApp({ path: '/verwaltung/konten' });
     await flush();
     const invites = section(app.container, 'Offene Einladungen');
     const revoke = invites.querySelector('button')!;
@@ -79,7 +79,7 @@ describe('accounts page', () => {
 
   it('shows no names without the right to read members', async () => {
     stub({ members: false });
-    const app = await renderMembersApp({ path: '/konten' });
+    const app = await renderMembersApp({ path: '/verwaltung/konten' });
     await flush();
     expect(section(app.container, 'Konten').textContent).toContain('Mit einem Mitglied verknüpft');
     expect(section(app.container, 'Offene Einladungen').textContent).toContain('Eingeladenes Mitglied');
@@ -88,9 +88,9 @@ describe('accounts page', () => {
 
   it('says so without the right to read accounts', async () => {
     stub({ accounts: 403 });
-    const app = await renderMembersApp({ path: '/konten' });
+    const app = await renderMembersApp({ path: '/verwaltung/konten' });
     await flush();
-    expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('Keine Berechtigung, Konten zu sehen');
+    expectForbidden(app.container);
     expect(app.container.querySelectorAll('main section')).toHaveLength(0);
   });
 });
@@ -192,7 +192,7 @@ describe('locking, unlocking and deleting accounts', () => {
 
   async function open(options: Parameters<typeof manage>[0] = {}) {
     const s = manage(options);
-    const app = await renderMembersApp({ path: '/konten' });
+    const app = await renderMembersApp({ path: '/verwaltung/konten' });
     await flush();
     return { ...s, app };
   }

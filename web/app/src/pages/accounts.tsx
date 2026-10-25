@@ -5,6 +5,7 @@ import { Link2Off } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { AccountActionButtons, useAccountActions } from '@/components/account-actions';
 import { AccountRoles, useRoleAssignments } from '@/components/account-roles';
+import { Forbidden } from '@/components/forbidden';
 import { formatDateTime } from '@/components/invite-dialog';
 import { PageHeading } from '@/components/page-heading';
 import { listAccounts, listInvites, revokeInvite, type AdminAccount, type Invite } from '@/lib/accounts';
@@ -95,6 +96,8 @@ export function AccountsPage() {
     }
   }
 
+  if (page.state === 'forbidden') return <Forbidden />;
+
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
@@ -114,12 +117,6 @@ export function AccountsPage() {
       {page.state === 'loading' && (
         <p role="status" className="text-body-large">
           {t('accounts.list.loading')}
-        </p>
-      )}
-
-      {page.state === 'forbidden' && (
-        <p role="alert" className="rounded-large bg-surface-container-high p-4 text-body-large text-on-surface">
-          {t('accounts.list.forbidden')}
         </p>
       )}
 

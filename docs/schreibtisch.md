@@ -1,6 +1,6 @@
 # Schreibtisch
 
-Der **Schreibtisch** ist die Startseite der Verwaltungsoberfläche (`/`). Er zeigt auf einen Blick, was für das angemeldete Konto ansteht. Die Inhalte kommen aus **Quellen**, die sich im Kern registrieren. Der Schreibtisch selbst kennt weder Termine noch Nachrichten; spätere Funktionen (Benachrichtigungen, Postfach, Kalender, Kachel-Daten) müssen sich nur noch als Quelle anmelden.
+Der **Schreibtisch** ist die Startseite der Oberfläche (`/`), im Bereich für alle Mitglieder; die Verwaltung hat unter `/verwaltung` eine eigene Startseite (siehe [Rollen](rollen.md#in-der-oberfläche)). Er zeigt auf einen Blick, was für das angemeldete Konto ansteht. Die Inhalte kommen aus **Quellen**, die sich im Kern registrieren. Der Schreibtisch selbst kennt weder Termine noch Nachrichten; spätere Funktionen (Benachrichtigungen, Postfach, Kalender, Kachel-Daten) müssen sich nur noch als Quelle anmelden.
 
 Das Bedienmuster stammt von Home Assistant (Dashboard mit Karten, je Benutzer ausblenden und ordnen). Technisch arbeitet die Registry wie die Zähler der [oberen Leiste](../sdk/topbar.md) (`core/internal/topbar`).
 
@@ -44,7 +44,7 @@ Beide Aufrufe brauchen eine Sitzung (sonst `401 unauthenticated`), tragen `Cache
       {
         "source": "core.setup", "id": "setup",
         "title": {"key": "setup.title"}, "text": {"key": "setup.textDomain"},
-        "url": "/verein/einrichten", "step": {"done": 2, "total": 4}
+        "url": "/verwaltung/verein/einrichten", "step": {"done": 2, "total": 4}
       }
     ]
   },
@@ -92,7 +92,7 @@ Registriert wird beim Start (`(*desk.Handler).Register`); die Verdrahtung der Ke
 
 ### `core.setup`
 
-Die erste Quelle (Abschnitt Assistenten): Ein Eintrag erscheint, wenn der [Einrichtungsassistent](verein.md) `open` oder `later` ist **und** das Konto `core.club.write` hat. URL `/verein/einrichten`, `step` = `{done: wizard_step, total: 4}`, Text je nach Schritt `setup.text`, `setup.textDomain` (Schritt 3, Domain) oder `setup.textSecurity` (Schritt 4, Sicherheit). „Weiter“ öffnet den Assistenten dort, wo er stehen geblieben ist. „Jetzt nicht“ setzt ihn über `PUT /api/v1/club/wizard` auf `dismissed` und sagt, wo er wieder zu finden ist (Menü „Einstellungen“ → „Verein einrichten“).
+Die erste Quelle (Abschnitt Assistenten): Ein Eintrag erscheint, wenn der [Einrichtungsassistent](verein.md) `open` oder `later` ist **und** das Konto `core.club.write` hat. URL `/verwaltung/verein/einrichten`, `step` = `{done: wizard_step, total: 4}`, Text je nach Schritt `setup.text`, `setup.textDomain` (Schritt 3, Domain) oder `setup.textSecurity` (Schritt 4, Sicherheit). „Weiter“ öffnet den Assistenten dort, wo er stehen geblieben ist. „Jetzt nicht“ setzt ihn über `PUT /api/v1/club/wizard` auf `dismissed` und sagt, wo er wieder zu finden ist (Verwaltung → Verein).
 
 ### `core.notifications`
 

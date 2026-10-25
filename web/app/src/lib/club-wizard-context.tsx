@@ -14,9 +14,9 @@ interface ClubWizardContextValue {
 const ClubWizardContext = createContext<ClubWizardContextValue | null>(null);
 
 /**
- * Loads GET /api/v1/club/wizard once for the signed-in shell. The settings
- * menu (entry only with the right) and the home page (reminder card) share
- * the answer instead of asking the core each.
+ * Loads GET /api/v1/club/wizard once for the signed-in shell. The desk
+ * ('Not now' of its card) and the start page of the administration (its
+ * reminder) share the answer instead of asking the core each.
  */
 export function ClubWizardProvider({ children }: { children: ReactNode }) {
   const [wizard, setWizardState] = useState<Wizard | null | undefined>(undefined);

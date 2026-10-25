@@ -31,7 +31,7 @@ Läuft auf Linux, macOS und Windows (Git Bash). Einrichtung je System: `CONTRIBU
 ```
 core/cmd/vos-core      Kern-Server            core/internal/<paket>   Kern-Pakete (nicht von Modulen importierbar)
 core/cmd/vos           CLI                    sdk/                    Modul-Vertrag (Schema, Verträge)
-modules/<id>/          ein Modul je Ordner    web/                    Verwaltungsoberfläche (React), gemeinsames UI
+modules/<id>/          ein Modul je Ordner    web/                    Oberfläche (React), gemeinsames UI
 factory/               Softwarefabrik         docs/                   Architektur, Wiki-Quellen
 ```
 

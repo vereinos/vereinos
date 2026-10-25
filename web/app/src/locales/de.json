@@ -7,12 +7,16 @@
   },
   "nav": {
     "label": "Hauptnavigation",
-    "start": "Start",
     "members": "Mitglieder",
     "accounts": "Konten",
     "roles": "Rollen",
-    "settings": "Einstellungen",
-    "help": "Hilfe"
+    "help": "Hilfe",
+    "desk": "Schreibtisch",
+    "notifications": "Benachrichtigungen",
+    "overview": "Übersicht",
+    "club": "Verein",
+    "admin": "Verwaltung",
+    "adminLabel": "Navigation der Verwaltung"
   },
   "settings": {
     "title": "Einstellungen",
@@ -33,7 +37,7 @@
   },
   "home": {
     "title": "Willkommen bei VereinOS",
-    "intro": "Hier verwaltest du künftig deinen Verein: Mitglieder, Termine und Module.",
+    "intro": "Hier siehst du auf einen Blick, was für dich ansteht.",
     "status": {
       "title": "Zustand des Kerns",
       "loading": "Zustand wird geladen …",
@@ -325,7 +329,6 @@
       "loading": "Mitglieder werden geladen …",
       "error": "Die Mitgliederliste konnte nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
       "retry": "Erneut versuchen",
-      "forbidden": "Keine Berechtigung, Mitglieder zu sehen. Bitte wende dich an die Person, die in deinem Verein die Rollen vergibt.",
       "empty": "Hier steht bald die Mitgliederliste. Für ein Mitglied brauchst du nur Vorname, Nachname und Eintrittsdatum.",
       "emptyFilter": {
         "active": "Keine aktiven Mitglieder.",
@@ -411,7 +414,6 @@
       "intro": "Wer sich bei VereinOS anmelden kann, und welche Einladungen noch offen sind.",
       "loading": "Konten werden geladen …",
       "error": "Die Konten konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
-      "forbidden": "Keine Berechtigung, Konten zu sehen. Bitte wende dich an die Person, die in deinem Verein VereinOS verwaltet.",
       "accountsTitle": "Konten",
       "invitesTitle": "Offene Einladungen",
       "noMember": "Mit keinem Mitglied verknüpft",
@@ -522,7 +524,6 @@
       "toAccounts": "Zu den Konten",
       "loading": "Rollen werden geladen …",
       "error": "Die Rollen konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
-      "forbidden": "Keine Berechtigung, Rollen zu sehen. Bitte wende dich an die Person, die in deinem Verein VereinOS verwaltet.",
       "retry": "Erneut versuchen",
       "id": "Kennung:",
       "builtin": "Eingebaut",
@@ -587,9 +588,8 @@
     "finish": "Fertig",
     "later": "Später",
     "notNow": "Jetzt nicht",
-    "skipHint": "„Später“ merkt sich den Schritt und deine Angaben, die Startseite erinnert dich. „Jetzt nicht“ blendet die Erinnerung aus; über „Profil und Einstellungen“ oben rechts startest du den Assistenten jederzeit wieder.",
+    "skipHint": "„Später“ merkt sich den Schritt und deine Angaben, die Startseite erinnert dich. „Jetzt nicht“ blendet die Erinnerung aus; unter „Verwaltung → Verein“ startest du den Assistenten jederzeit wieder.",
     "loading": "Einrichtung wird geladen …",
-    "forbidden": "Den Verein einrichten darf nur, wer das Recht „Verein einrichten“ hat. Frag die Administration.",
     "error": "Das hat nicht geklappt. Bitte versuche es erneut.",
     "retry": "Erneut versuchen",
     "saving": "Wird gespeichert …",
@@ -626,7 +626,7 @@
     },
     "domain": {
       "title": "Domain",
-      "intro": "Damit VereinOS und seine Module unter einer eigenen Adresse erreichbar sind, braucht der Verein eine Domain mit zwei Einträgen bei ihrem Anbieter. Hier siehst du, was dafür noch zu tun ist, und kannst prüfen, ob alles stimmt. Du kannst den Schritt auch überspringen und später oben rechts unter „Profil und Einstellungen → Domain und Zertifikate“ weitermachen."
+      "intro": "Damit VereinOS und seine Module unter einer eigenen Adresse erreichbar sind, braucht der Verein eine Domain mit zwei Einträgen bei ihrem Anbieter. Hier siehst du, was dafür noch zu tun ist, und kannst prüfen, ob alles stimmt. Du kannst den Schritt auch überspringen und später unter „Verwaltung → Verein → Domain und Zertifikate“ weitermachen."
     },
     "security": {
       "title": "Zugang absichern",
@@ -641,7 +641,7 @@
     "menu": "Verein einrichten",
     "resume": {
       "notNow": "Jetzt nicht",
-      "dismissed": "Die Erinnerung ist ausgeblendet. Den Assistenten findest du jederzeit im Menü „{{settings}}“ unter „{{entry}}“."
+      "dismissed": "Die Erinnerung ist ausgeblendet. Den Assistenten findest du jederzeit wieder unter „Verwaltung → Verein“."
     }
   },
   "domain": {
@@ -653,7 +653,6 @@
     "loading": "Domain wird geladen …",
     "error": "Das hat nicht geklappt. Bitte versuche es erneut.",
     "retry": "Erneut versuchen",
-    "forbidden": "Domain und Zertifikate sehen nur Administratoren (Recht „Domain und Zertifikate ansehen und prüfen“). Frag die Administration.",
     "forbiddenWizard": "Domain und Zertifikate sehen nur Administratoren (Recht „Domain und Zertifikate ansehen und prüfen“). Du kannst mit „Weiter“ fortfahren; die Administration kümmert sich um die Einträge.",
     "newTab": "öffnet in neuem Tab",
     "ip": {
@@ -668,7 +667,7 @@
         "set": "Trage deine Domain ein. Ersetze dafür im Befehl {{placeholder}} durch deine Domain aus Schritt 1, etwa verein.de, und drücke dann Eingabe:"
       },
       "later": "Bis dahin läuft VereinOS weiter unter der IP-Adresse.",
-      "laterWizard": "Bis dahin läuft VereinOS weiter unter der IP-Adresse. Du kannst mit „Weiter“ fortfahren und diesen Schritt später oben rechts unter „Profil und Einstellungen → Domain und Zertifikate“ wieder öffnen.",
+      "laterWizard": "Bis dahin läuft VereinOS weiter unter der IP-Adresse. Du kannst mit „Weiter“ fortfahren und diesen Schritt später unter „Verwaltung → Verein → Domain und Zertifikate“ wieder öffnen.",
       "placeholder": "<deine-domain>"
     },
     "records": {
@@ -864,5 +863,34 @@
       "saveError": "Die Einstellung ließ sich nicht speichern. Versuch es noch einmal.",
       "toList": "Zu den Benachrichtigungen"
     }
+  },
+  "admin": {
+    "loading": "Wird geladen …",
+    "home": {
+      "title": "Verwaltung",
+      "intro": "Hier kümmerst du dich um den Verein. Du siehst nur die Bereiche, für die du ein Recht hast.",
+      "members": "Wer im Verein ist, mit Eintritt und Austritt.",
+      "accounts": "Wer sich anmelden kann, Einladungen und gesperrte Konten.",
+      "roles": "Welche Rolle welche Rechte hat.",
+      "club": "Verein einrichten, Domain und Zertifikate.",
+      "wizardTitle": "Der Verein ist noch nicht fertig eingerichtet",
+      "wizardText": "Mach mit dem Assistenten dort weiter, wo du aufgehört hast.",
+      "wizardContinue": "Weiter",
+      "error": "Deine Rechte konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
+      "empty": "Für dich gibt es hier gerade keinen Bereich. Wurde dir eben ein Recht gegeben, lade deine Rechte neu.",
+      "retry": "Erneut versuchen",
+      "toDesk": "Zum Schreibtisch"
+    },
+    "club": {
+      "title": "Verein",
+      "intro": "Die Grundeinstellungen des Vereins.",
+      "wizard": "Sprache, Name und Farbe, Domain und Sicherheit, Schritt für Schritt.",
+      "domain": "Welche Einträge die Domain braucht und wie es um die Zertifikate steht."
+    }
+  },
+  "forbidden": {
+    "title": "Dafür fehlt dir die Berechtigung",
+    "text": "Frag jemanden aus dem Vorstand, der die Rollen vergibt.",
+    "toDesk": "Zum Schreibtisch"
   }
 }

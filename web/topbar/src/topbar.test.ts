@@ -267,6 +267,94 @@ describe('app grid', () => {
   });
 });
 
+describe('administration', () => {
+  const ADMIN = { ...DATA, admin: { url: `${CORE}/verwaltung` } };
+  const names = (bar: VosTopbar) => $$(bar, '.tile').map((t) => t.querySelector('.tile-name')?.textContent);
+
+  it('has no tile without admin in the data', async () => {
+    stubFetch(() => json(DATA));
+    const bar = await mount();
+    $(bar, '.grid-btn')!.click();
+    expect(names(bar)).toEqual(['Verein', 'Imkerei', 'Kasse']);
+    expect(bar.shadowRoot!.innerHTML).not.toContain('Verwaltung');
+  });
+
+  it('shows the tile second, right after the club', async () => {
+    stubFetch(() => json(ADMIN));
+    const bar = await mount();
+    $(bar, '.grid-btn')!.click();
+    expect(names(bar)).toEqual(['Verein', 'Verwaltung', 'Imkerei', 'Kasse']);
+    expect($$(bar, '.tile')[1]!.getAttribute('href')).toBe(`${CORE}/verwaltung`);
+    // In a module the module stays marked.
+    expect($$(bar, '.tile').filter((t) => t.hasAttribute('aria-current')).map((t) => t.textContent)).toEqual(['IImkerei']);
+  });
+
+  it('marks the tile and names the app with area="verwaltung"', async () => {
+    stubFetch(() => json({ ...ADMIN, modules: [] }));
+    const bar = await mount({ area: 'verwaltung' });
+    expect($(bar, '.app-name')?.textContent).toBe('Verwaltung');
+    $(bar, '.grid-btn')!.click();
+    const tiles = $$(bar, '.tile');
+    expect(tiles[0]!.hasAttribute('aria-current')).toBe(false);
+    expect(tiles[1]!.getAttribute('aria-current')).toBe('page');
+    // The tile counts as an app: no "no other apps yet".
+    expect($(bar, '.empty')).toBeNull();
+  });
+
+  it('marks the tile "Verwaltung" by more than colour, and only it', async () => {
+    stubFetch(() => json(ADMIN));
+    const bar = await mount({ area: 'verwaltung' });
+    $(bar, '.grid-btn')!.click();
+    const marked = $$(bar, '.tile').filter((t) => t.getAttribute('aria-current') === 'page');
+    expect(marked.map((t) => t.querySelector('.tile-name')?.textContent)).toEqual(['Verwaltung']);
+    expect(marked[0]!.getAttribute('href')).toBe(`${CORE}/verwaltung`);
+    // Bold name and filled symbol besides the colours, so it shows without colour too.
+    expect(STYLES).toMatch(/\.tile\[aria-current='page'\] \{[^}]*font-weight: 700/);
+    expect(STYLES).toMatch(/\.tile\[aria-current='page'\] \.tile-icon \{[^}]*background:/);
+  });
+
+  it('ignores area in a module: the module stays marked', async () => {
+    stubFetch(() => json(ADMIN));
+    const bar = await mount({ core: CORE, current: 'imkerei', area: 'verwaltung' });
+    expect($(bar, '.app-name')?.textContent).toBe('Imkerei');
+    $(bar, '.grid-btn')!.click();
+    const marked = $$(bar, '.tile').filter((t) => t.hasAttribute('aria-current'));
+    expect(marked.map((t) => t.querySelector('.tile-name')?.textContent)).toEqual(['Imkerei']);
+  });
+
+  it('says it in English', async () => {
+    stubFetch(() => json(ADMIN));
+    const bar = await mount({ area: 'verwaltung', lang: 'en' });
+    expect($(bar, '.app-name')?.textContent).toBe('Administration');
+  });
+
+  it('keeps the club marked without area', async () => {
+    stubFetch(() => json(ADMIN));
+    const bar = await mount({});
+    expect($(bar, '.app-name')?.textContent).toBe('Verein');
+    $(bar, '.grid-btn')!.click();
+    expect($$(bar, '.tile')[0]!.getAttribute('aria-current')).toBe('page');
+    expect($$(bar, '.tile')[1]!.hasAttribute('aria-current')).toBe(false);
+  });
+
+  it('drops an unsafe admin URL, as for modules', async () => {
+    stubFetch(() => json({ ...DATA, admin: { url: 'javascript:alert(1)' } }));
+    const bar = await mount();
+    $(bar, '.grid-btn')!.click();
+    expect(names(bar)).not.toContain('Verwaltung');
+    expect(bar.shadowRoot!.innerHTML).not.toContain('javascript:');
+  });
+
+  it('follows a change of the area attribute', async () => {
+    stubFetch(() => json(ADMIN));
+    const bar = await mount({});
+    bar.setAttribute('area', 'verwaltung');
+    expect($(bar, '.app-name')?.textContent).toBe('Verwaltung');
+    bar.removeAttribute('area');
+    expect($(bar, '.app-name')?.textContent).toBe('Verein');
+  });
+});
+
 describe('profile', () => {
   it('fires a cancelable event; the core cancels it and nothing opens', async () => {
     stubFetch(() => json(DATA));
@@ -304,9 +392,10 @@ describe('profile', () => {
     const links = [...menu.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
     expect(links).toEqual([
       ['Konto und Sicherheit', `${CORE}/konto/sicherheit`],
-      ['Zur Vereinsverwaltung', `${CORE}/`],
+      ['Zum Schreibtisch', `${CORE}/`],
     ]);
     expect(active(bar)).toBe(menu.querySelector('a'));
+    expect(MESSAGES.en.toCore).toBe('Go to the desk');
     key(document, 'Escape');
     expect($(bar, '.profile')!.hidden).toBe(true);
     expect(active(bar)).toBe($(bar, '.profile-btn'));

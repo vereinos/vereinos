@@ -14,6 +14,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 	"codeberg.org/oerm/vereinos/core/internal/topbar"
 )
@@ -91,6 +92,13 @@ func TestTopbarWiring(t *testing.T) {
 	if ids := gridIDs(klaus.want(klaus.do("GET", topbar.Prefix, nil), http.StatusOK)); !slices.Equal(ids, []string{"brett"}) {
 		t.Fatalf("grid without module right = %v", ids)
 	}
+	// The tile "Verwaltung": admin yes, an account without roles no.
+	if a, _ := r.body["admin"].(map[string]any); a["url"] != "http://localhost:8300/verwaltung" {
+		t.Fatalf("admin tile = %v", r.body["admin"])
+	}
+	if r := klaus.want(klaus.do("GET", topbar.Prefix, nil), http.StatusOK); r.body["admin"] != nil {
+		t.Fatalf("admin tile without rights: %v", r.body["admin"])
+	}
 	by := audit.Actor{Type: audit.ActorUser, ID: adminID}
 	if _, err := c.roles.CreateRole(ctx, by, "imker", "Imker", []access.Right{"imkerei.staende.lesen"}); err != nil {
 		t.Fatal(err)
@@ -101,6 +109,31 @@ func TestTopbarWiring(t *testing.T) {
 	if ids := gridIDs(klaus.want(klaus.do("GET", topbar.Prefix, nil), http.StatusOK)); !slices.Equal(ids, []string{"imkerei", "brett"}) {
 		t.Fatalf("grid with module right = %v", ids)
 	}
+	// A module right opens no administration.
+	if r := klaus.want(klaus.do("GET", topbar.Prefix, nil), http.StatusOK); r.body["admin"] != nil {
+		t.Fatalf("admin tile with a module right: %v", r.body["admin"])
+	}
+	me := klaus.want(klaus.do("GET", roles.MeRightsPath, nil), http.StatusOK)
+	if me.body["admin"] != false || len(me.body["rights"].([]any)) != 0 {
+		t.Fatalf("own rights with a module right: %v", me.body)
+	}
+	if _, err := c.roles.CreateRole(ctx, by, "leser", "Leser", []access.Right{access.MembersRead}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.roles.AssignAs(ctx, by, klausID, "leser"); err != nil {
+		t.Fatal(err)
+	}
+	if r := klaus.want(klaus.do("GET", topbar.Prefix, nil), http.StatusOK); r.body["admin"] == nil {
+		t.Fatalf("no admin tile with core.members.read: %v", r.body)
+	}
+	me = klaus.want(klaus.do("GET", roles.MeRightsPath, nil), http.StatusOK)
+	if rs, _ := me.body["rights"].([]any); me.body["admin"] != false || len(rs) != 1 || rs[0] != "core.members.read" || me.header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("own rights with core.members.read: %v %v", me.body, me.header)
+	}
+	if me := admin.want(admin.do("GET", roles.MeRightsPath, nil), http.StatusOK); me.body["admin"] != true || len(me.body["rights"].([]any)) != len(access.CoreRights()) {
+		t.Fatalf("own rights of admin: %v", me.body)
+	}
+	anon.want(anon.do("GET", roles.MeRightsPath, nil), http.StatusUnauthorized)
 
 	moduleOrigin := "http://" + labels["imkerei"] + ".localhost:8300"
 	fromModule := func(r *http.Request) { r.Header.Set("Origin", moduleOrigin) }
@@ -108,7 +141,10 @@ func TestTopbarWiring(t *testing.T) {
 	if r.status != http.StatusOK || r.header.Get("Access-Control-Allow-Origin") != moduleOrigin || r.header.Get("Access-Control-Allow-Credentials") != "true" {
 		t.Fatalf("topbar from module: %d %v", r.status, r.header)
 	}
-	for _, path := range []string{members.Prefix, "/api/v1/auth/status", "/api/v1/roles"} {
+	if r.body["admin"] == nil {
+		t.Fatalf("no admin tile from a module origin: %v", r.body)
+	}
+	for _, path := range []string{members.Prefix, "/api/v1/auth/status", "/api/v1/roles", roles.MeRightsPath} {
 		for _, method := range []string{"GET", "OPTIONS"} {
 			r := admin.do(method, path, nil, fromModule, func(r *http.Request) { r.Header.Set("Access-Control-Request-Method", "GET") })
 			for k := range r.header {

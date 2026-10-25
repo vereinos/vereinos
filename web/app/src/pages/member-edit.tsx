@@ -6,6 +6,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { formatDateTime, InviteDialog } from '@/components/invite-dialog';
 import { LeaveSection, MemberForm, useSubmitError } from '@/components/member-form';
+import { Forbidden } from '@/components/forbidden';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import {
@@ -112,6 +113,8 @@ export function MemberEditPage() {
     }
   }
 
+  if (page.state === 'forbidden') return <Forbidden />;
+
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <PageHeading>{t('members.edit.title')}</PageHeading>
@@ -136,12 +139,6 @@ export function MemberEditPage() {
             <Link to={listPath}>{t('members.notFound.back')}</Link>
           </Button>
         </div>
-      )}
-
-      {page.state === 'forbidden' && (
-        <p role="alert" className="rounded-large bg-surface-container-high p-4 text-body-large text-on-surface">
-          {t('members.list.forbidden')}
-        </p>
       )}
 
       {page.state === 'error' && (

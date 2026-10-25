@@ -1,11 +1,12 @@
 // The club itself (/api/v1/club): name and colour, public; the state of the
 // setup wizard, which needs core.club.write (docs/verein.md).
+import { CLUB_PATH } from './admin';
 import { apiCall } from './api';
 import { ApiError } from './auth';
 
 const BASE = '/api/v1/club';
 
-export const CLUB_WIZARD_PATH = '/verein/einrichten';
+export const CLUB_WIZARD_PATH = `${CLUB_PATH}/einrichten`;
 
 export const RIGHT_CLUB_WRITE = 'core.club.write';
 

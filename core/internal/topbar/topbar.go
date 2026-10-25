@@ -1,7 +1,8 @@
 // Package topbar serves GET /api/v1/topbar, the data of the shared top bar
 // <vos-topbar> (sdk/topbar.md, contract sdk/contracts/topbar.v1.json):
 // display name of the signed-in account, the module surfaces the account
-// may see and the counters of notifications, inbox and chat.
+// may see, the link to the administration area if the account holds an
+// administration right, and the counters of notifications, inbox and chat.
 //
 // The bar runs on module hosts as well, so this endpoint, and only this
 // one, answers CORS requests with credentials from the origins of the
@@ -91,7 +92,12 @@ type Identifier interface {
 // Options configures NewHandler.
 type Options struct {
 	// CoreURL is public_url; the answer carries its origin as coreUrl.
-	CoreURL    string
+	CoreURL string
+	// AdminURL is where the administration area of the core opens
+	// (<public_url>/verwaltung). The answer carries it as admin.url for
+	// accounts that hold at least one of access.AdminRights; empty leaves
+	// the field out for everyone.
+	AdminURL   string
 	Modules    []Module
 	Identifier Identifier
 	Accounts   Accounts
@@ -104,6 +110,7 @@ type Options struct {
 // Handler answers GET /api/v1/topbar. Register counters before serving.
 type Handler struct {
 	coreURL  string
+	adminURL string
 	modules  []Module
 	origins  map[string]bool
 	id       Identifier
@@ -142,6 +149,12 @@ func NewHandler(opts Options) (*Handler, error) {
 	}
 	if h.timeout <= 0 {
 		h.timeout = CounterTimeout
+	}
+	if opts.AdminURL != "" {
+		if _, err := origin(opts.AdminURL); err != nil {
+			return nil, fmt.Errorf("topbar: admin URL: %w", err)
+		}
+		h.adminURL = opts.AdminURL
 	}
 	for _, m := range opts.Modules {
 		o, err := origin(m.URL)
@@ -275,10 +288,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	admin, err := h.admin(r.Context(), p.ID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, Response{
 		Account:  Account{DisplayName: name},
 		CoreURL:  h.coreURL,
 		Modules:  mods,
+		Admin:    admin,
 		Counters: h.count(r.Context(), p.ID),
 	})
 }
@@ -299,10 +318,18 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 
 // Response is the answer of GET /api/v1/topbar (topbar.v1).
 type Response struct {
-	Account  Account          `json:"account"`
-	CoreURL  string           `json:"coreUrl"`
-	Modules  []ModuleEntry    `json:"modules"`
+	Account Account       `json:"account"`
+	CoreURL string        `json:"coreUrl"`
+	Modules []ModuleEntry `json:"modules"`
+	// Admin is nil unless the account holds an administration right. A
+	// module learns only that, never which rights.
+	Admin    *AdminEntry      `json:"admin,omitempty"`
 	Counters map[string]Count `json:"counters"`
+}
+
+// AdminEntry is the tile of the administration area in the app grid.
+type AdminEntry struct {
+	URL string `json:"url"`
 }
 
 // Account is what the bar shows of the signed-in account.
@@ -337,6 +364,24 @@ func (h *Handler) visible(ctx context.Context, accountID string) ([]ModuleEntry,
 		}
 	}
 	return out, nil
+}
+
+// admin returns the administration tile if accountID holds any of
+// access.AdminRights, else nil.
+func (h *Handler) admin(ctx context.Context, accountID string) (*AdminEntry, error) {
+	if h.adminURL == "" {
+		return nil, nil
+	}
+	for _, right := range access.AdminRights() {
+		has, err := h.rights.HasRight(ctx, accountID, right)
+		if err != nil {
+			return nil, fmt.Errorf("topbar: administration rights: %w", err)
+		}
+		if has {
+			return &AdminEntry{URL: h.adminURL}, nil
+		}
+	}
+	return nil, nil
 }
 
 type counted struct {

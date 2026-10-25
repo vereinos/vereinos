@@ -1,0 +1,31 @@
+// The administration area of the app (/verwaltung): which rights open it
+// and where its pages live. Only the UI follows these rules; every API of
+// the core checks its own right.
+// No value import of ./roles: it takes ADMIN_PATH from here.
+import type { Grants } from './roles';
+
+export const ADMIN_PATH = '/verwaltung';
+/** Overview of the club settings: setup wizard and domain. */
+export const CLUB_PATH = `${ADMIN_PATH}/verein`;
+
+/** Rights that open the administration area; access.AdminRights in the core. Module rights never count. */
+export const ADMIN_RIGHTS = [
+  'core.members.read',
+  'core.members.write',
+  'core.accounts.read',
+  'core.accounts.invite',
+  'core.accounts.manage',
+  'core.roles.read',
+  'core.roles.write',
+  'core.club.write',
+  'core.system.read',
+] as const;
+
+export function hasAnyRight(grants: Grants, rights: readonly string[]): boolean {
+  return grants.admin || rights.some((r) => grants.rights.has(r));
+}
+
+/** Whether pathname lies in the administration area. */
+export function isAdminPath(pathname: string): boolean {
+  return pathname === ADMIN_PATH || pathname.startsWith(`${ADMIN_PATH}/`);
+}

@@ -1,6 +1,6 @@
 # Verarbeitungsverzeichnis: Benachrichtigungen (Kern)
 
-**Zweck:** Hinweis an ein Konto, dass etwas ansteht (eine fällige Kontrolle, eine neue Einladung), in der Glocke, auf dem Schreibtisch und in der Liste der Verwaltungsoberfläche. Siehe [Benachrichtigungen](../benachrichtigungen.md).
+**Zweck:** Hinweis an ein Konto, dass etwas ansteht (eine fällige Kontrolle, eine neue Einladung), in der Glocke, auf dem Schreibtisch und in der Liste der Oberfläche. Siehe [Benachrichtigungen](../benachrichtigungen.md).
 
 **Betroffene:** Personen mit einem Konto in VereinOS.
 

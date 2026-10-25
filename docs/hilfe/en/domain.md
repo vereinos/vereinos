@@ -1,6 +1,6 @@
 # Domain and certificates
 
-For members to open VereinOS in the browser under an address of your own, three things are needed: a domain that points to your server, a certificate for the encrypted connection, and a little patience the first time. The page "Domain and certificates" shows how far you are. You find it at the top right under "Profile and settings → Domain and certificates".
+For members to open VereinOS in the browser under an address of your own, three things are needed: a domain that points to your server, a certificate for the encrypted connection, and a little patience the first time. The page "Domain and certificates" shows how far you are. You find it under "Administration → Club → Domain and certificates": the tile "Administration" in the app grid at the top left, then "Club" in its navigation.
 
 ## DNS records {#dns}
 
