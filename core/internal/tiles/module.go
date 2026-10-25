@@ -90,6 +90,10 @@ func (h moduleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_client", nil)
 		return
 	}
+	// raw only limits the body: http.MaxBytesReader marks the connection
+	// for closing on 413 only through the server's own writer.
+	raw := w
+	w = s.floor.Writer(ctx, w, c.ID)
 	m := c.Manifest
 	if m == nil || !slices.Contains(m.Permissions, manifest.TilesWrite) {
 		s.log.WarnContext(ctx, "tiles: module: tile refused", "module", c.ID, "reason", "no_permission")
@@ -97,7 +101,7 @@ func (h moduleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body request
-	if status, code := decodeJSON(w, r, &body); status != 0 {
+	if status, code := decodeJSON(raw, r, &body); status != 0 {
 		s.log.WarnContext(ctx, "tiles: module: tile refused", "module", m.ID, "reason", code)
 		writeError(w, status, code, nil)
 		return
@@ -141,7 +145,11 @@ func (h moduleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	accountID, err := s.account(ctx, m, *body.To.Subject)
-	if err == nil && accountID != "" {
+	if err == nil {
+		// A miss (unknown subject, locked account, no right) runs the same
+		// statement with the account ID "", which no account has: it changes
+		// nothing, but waits for the write lock like a hit, so a busy
+		// database does not tell them apart.
 		if remove {
 			err = s.remove(ctx, accountID, m.ID)
 		} else {
@@ -257,7 +265,9 @@ func (s *Service) account(ctx context.Context, m *manifest.Manifest, sub string)
 		if err := rows.Scan(&id); err != nil {
 			return "", err
 		}
-		if found == "" && s.clients.Subject(m.ID, id) == sub {
+		// Every account is compared, so the time says nothing about where
+		// the subject is.
+		if s.clients.Subject(m.ID, id) == sub && found == "" {
 			found = id
 		}
 	}
@@ -283,7 +293,8 @@ func clientForLog(id string) string {
 }
 
 // decodeJSON reads one JSON value of at most maxBody bytes without unknown
-// fields into v. It returns 0 on success, else the status and error code:
+// fields into v. w must be the server's own writer, not one of pace, so a
+// body over the limit closes the connection. It returns 0 on success, else the status and error code:
 // 415 for another Content-Type, 413 "too_large", 400 "invalid_body".
 func decodeJSON(w http.ResponseWriter, r *http.Request, v any) (int, string) {
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))

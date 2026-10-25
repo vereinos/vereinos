@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"codeberg.org/oerm/vereinos/core/internal/pace/pacetest"
 )
 
 // Acceptance 2: PUT creates, a second PUT with the same key replaces the
@@ -235,5 +237,58 @@ func TestModuleOnlyOwnEvents(t *testing.T) {
 	}
 	if n := e.count(`SELECT count(DISTINCT source) FROM calendar_events WHERE key = 'gemeinsam'`); n != 2 {
 		t.Fatalf("sources = %d, want 2", n)
+	}
+}
+
+// Acceptance 4 and 5: after the module is known, every answer waits for
+// the floor once before its first byte, whatever happened to the subject;
+// a wrong secret does not wait.
+func TestModuleFloor(t *testing.T) {
+	e := newEnv(t)
+	hit := e.account()
+	locked := e.account()
+	e.lock(locked)
+	h, err := NewModuleHandler(e.s, fakeClients{e})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &pacetest.Recorder{}
+	h.floor = rec.Floor()
+	to := func(sub string) map[string]any {
+		return eventBody(map[string]any{"to": map[string]any{"subject": sub}})
+	}
+	for i, tc := range []struct {
+		name   string
+		method string
+		body   any
+		auth   func(*http.Request)
+		status int
+	}{
+		{"hit", "PUT", to(subject("imkerei", hit)), imkerAuth, 200},
+		{"unknown subject", "PUT", to(strings.Repeat("A", 43)), imkerAuth, 200},
+		{"locked account", "PUT", to(subject("imkerei", locked)), imkerAuth, 200},
+		{"invalid body", "PUT", "kaputt", imkerAuth, 400},
+		{"invalid field", "PUT", eventBody(map[string]any{"title": nil}), imkerAuth, 400},
+		{"delete", "DELETE", nil, imkerAuth, 204},
+		{"forbidden", "PUT", to(subject("imkerei", hit)), basic("still", "secret-still"), 403},
+		{"wrong secret", "PUT", to(subject("imkerei", hit)), basic("imkerei", "falsch"), 401},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec.Reset()
+			r := serve(t, rec.Wrap(h), tc.method, fmt.Sprintf("%s/k-%d", EventsPath, i), "", tc.body, tc.auth)
+			if r.status != tc.status {
+				t.Fatalf("%d %s", r.status, r.raw)
+			}
+			check := rec.CheckOnce
+			if tc.status == http.StatusUnauthorized {
+				check = rec.CheckNone
+			}
+			if err := check(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	if n := e.count(`SELECT count(*) FROM calendar_events`); n != 1 {
+		t.Fatalf("events = %d, want 1", n)
 	}
 }
