@@ -8,7 +8,10 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // CorePermissions are the core API capabilities a module may request.
@@ -20,7 +23,18 @@ var CorePermissions = map[string]bool{
 	"core.events.subscribe": true,
 	"core.ai.use":           true,
 	"core.mail.send":        true,
+	NotificationsSend:       true,
 }
+
+// NotificationsSend lets a module send notifications to accounts
+// (POST /api/v1/module/notifications, docs/benachrichtigungen.md).
+const NotificationsSend = "core.notifications.send"
+
+// MaxNotificationKinds is how many kinds provides.notifications may list.
+const MaxNotificationKinds = 50
+
+// maxKindNameLen is the length limit of a kind name per language, in characters.
+const maxKindNameLen = 64
 
 // ReservedIDs are module IDs no manifest may use: the core owns the
 // namespace of its rights and permissions ("core.*").
@@ -67,6 +81,21 @@ type Ingress struct {
 
 type Provides struct {
 	Rights []string `json:"rights"`
+	// Notifications are the kinds of notifications the module sends; the
+	// core refuses any other kind (docs/benachrichtigungen.md).
+	Notifications []NotificationKind `json:"notifications,omitempty"`
+}
+
+// NotificationKind is one kind of notification a module sends, with its
+// name for the settings page of the accounts.
+type NotificationKind struct {
+	Kind string            `json:"kind"`
+	Name map[string]string `json:"name"`
+}
+
+// HasNotificationKind reports whether provides.notifications lists kind.
+func (m *Manifest) HasNotificationKind(kind string) bool {
+	return slices.ContainsFunc(m.Provides.Notifications, func(k NotificationKind) bool { return k.Kind == kind })
 }
 
 type Resources struct {
@@ -78,6 +107,8 @@ var (
 	idPattern      = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
 	versionPattern = regexp.MustCompile(`^\d{4}\.\d{1,2}\.\d+$`)
 	rightPattern   = regexp.MustCompile(`^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$`)
+	// KindPattern is the pattern of a notification kind.
+	KindPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,63}$`)
 	// imagePattern is a repository name of the Docker reference grammar
 	// (distribution/reference): an optional registry host with port, then
 	// lowercase path components. Tag and digest are not allowed, the
@@ -160,6 +191,7 @@ func (m *Manifest) Validate() error {
 			fail("provides.rights: %q must be lowercase and start with %q", r, m.ID+".")
 		}
 	}
+	m.validateNotifications(fail)
 	switch m.Database {
 	case "", "postgres", "sqlite":
 	default:
@@ -172,4 +204,41 @@ func (m *Manifest) Validate() error {
 		fail("resources.cpu %g: must be greater than 0 and at most 4", m.Resources.CPU)
 	}
 	return errors.Join(errs...)
+}
+
+func (m *Manifest) validateNotifications(fail func(format string, args ...any)) {
+	kinds := m.Provides.Notifications
+	if len(kinds) == 0 {
+		return
+	}
+	if !slices.Contains(m.Permissions, NotificationsSend) {
+		fail("provides.notifications: needs the permission %q", NotificationsSend)
+	}
+	if len(kinds) > MaxNotificationKinds {
+		fail("provides.notifications: at most %d kinds, got %d", MaxNotificationKinds, len(kinds))
+	}
+	seen := make(map[string]bool, len(kinds))
+	for _, k := range kinds {
+		switch {
+		case !KindPattern.MatchString(k.Kind):
+			fail("provides.notifications: kind %q: 1–64 characters, lowercase letters, digits, dots and dashes, starting with a letter or digit", k.Kind)
+		case seen[k.Kind]:
+			fail("provides.notifications: kind %q is listed twice", k.Kind)
+		}
+		seen[k.Kind] = true
+		for _, lang := range []string{"de", "en"} {
+			if k.Name[lang] == "" {
+				fail("provides.notifications: kind %q: a name in %q is required", k.Kind, lang)
+			}
+		}
+		for lang, n := range k.Name {
+			if n != "" && !validKindName(n) {
+				fail("provides.notifications: kind %q: the name in %q must have at most %d characters and no control characters", k.Kind, lang, maxKindNameLen)
+			}
+		}
+	}
+}
+
+func validKindName(n string) bool {
+	return utf8.ValidString(n) && utf8.RuneCountInString(n) <= maxKindNameLen && !strings.ContainsFunc(n, unicode.IsControl)
 }

@@ -94,6 +94,10 @@ Registriert wird beim Start (`(*desk.Handler).Register`); die Verdrahtung der Ke
 
 Die erste Quelle (Abschnitt Assistenten): Ein Eintrag erscheint, wenn der [Einrichtungsassistent](verein.md) `open` oder `later` ist **und** das Konto `core.club.write` hat. URL `/verein/einrichten`, `step` = `{done: wizard_step, total: 4}`, Text je nach Schritt `setup.text`, `setup.textDomain` (Schritt 3, Domain) oder `setup.textSecurity` (Schritt 4, Sicherheit). „Weiter“ öffnet den Assistenten dort, wo er stehen geblieben ist. „Jetzt nicht“ setzt ihn über `PUT /api/v1/club/wizard` auf `dismissed` und sagt, wo er wieder zu finden ist (Menü „Einstellungen“ → „Verein einrichten“).
 
+### `core.notifications`
+
+Die [Benachrichtigungen](benachrichtigungen.md) des Kontos (Abschnitt Neu): die 20 neuesten ungelesenen, `at` ist der Eingang, Titel und Text kommen als `byLang`. Der Link ist der der Benachrichtigung, ohne Link die Liste `/benachrichtigungen`. Gelesen wird eine Benachrichtigung erst in der Liste; der Schreibtisch markiert nichts. Seit es diese Quelle gibt, ist `new` immer in `active`.
+
 ## Daten und Datenschutz
 
 Tabelle `desk_tiles` (Migration `0019_desk_tiles.sql`): Konto-UUID, Kachel-ID (Modul-ID), Stelle und Ausblende-Kennzeichen, Primärschlüssel Konto + Kachel. Zweck ist allein die Anzeige der Startseite. Die Zeilen werden mit dem Konto gelöscht (`ON DELETE CASCADE`), eine weitere Frist gibt es nicht. Das Ändern ist eine persönliche Einstellung und kommt deshalb nicht ins Prüfprotokoll. Einträge der Quellen speichert der Kern nicht. Siehe [Verarbeitungsverzeichnis: Anmeldung](datenschutz/anmeldung.md).

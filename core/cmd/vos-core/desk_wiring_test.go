@@ -47,7 +47,7 @@ func TestDeskWiring(t *testing.T) {
 	klaus, klausID, _ := invited(t, h, admin, "Klaus")
 
 	r := admin.want(admin.do("GET", desk.Prefix+"?tz=Europe/Berlin", nil), http.StatusOK)
-	if r.header.Get("Cache-Control") != "no-store" || fmt.Sprint(r.body["active"]) != "[wizards]" || fmt.Sprint(r.body["unavailable"]) != "[]" {
+	if r.header.Get("Cache-Control") != "no-store" || fmt.Sprint(r.body["active"]) != "[new wizards]" || fmt.Sprint(r.body["unavailable"]) != "[]" {
 		t.Fatalf("admin desk: %v %v", r.body, r.header)
 	}
 	if w := wizards(t, r); len(w) != 1 || w[0]["source"] != "core.setup" {

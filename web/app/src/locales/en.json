@@ -833,5 +833,36 @@
         "textSecurity": "Only two security tips are left. It only takes a moment."
       }
     }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "intro": "What the club and the modules tell you. Tap a notification to open it.",
+    "loading": "Loading notifications …",
+    "loadError": "The notifications cannot be loaded right now.",
+    "retry": "Try again",
+    "empty": "Nothing new right now.",
+    "readAll": "Mark all as read",
+    "readAllDone": "All notifications are read now.",
+    "readAllError": "That did not work. Please try again.",
+    "more": "Load more",
+    "moreError": "More notifications cannot be loaded right now.",
+    "unread": "Unread",
+    "important": "Important",
+    "core": "Club",
+    "toSettings": "Settings",
+    "settings": {
+      "title": "Notification settings",
+      "menu": "Notifications",
+      "intro": "Choose for each module what you want to get. Every change applies at once.",
+      "loading": "Loading settings …",
+      "loadError": "The settings cannot be loaded right now.",
+      "empty": "No module sends notifications yet. As soon as one does, you can switch it on and off here.",
+      "source": "Notifications from {{name}}",
+      "kinds": "Kinds",
+      "offHint": "Off: you get nothing from {{name}}.",
+      "saved": "Saved.",
+      "saveError": "The setting could not be saved. Please try again.",
+      "toList": "To the notifications"
+    }
   }
 }

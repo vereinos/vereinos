@@ -2,6 +2,7 @@ package oidc
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
@@ -246,7 +247,7 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, oauthError{Error: "invalid_request"})
 			return
 		}
-		if !errors.Is(err, errInvalidClient) {
+		if !errors.Is(err, ErrInvalidClient) {
 			slog.ErrorContext(ctx, "oidc: token: client", "err", err)
 			writeJSON(w, http.StatusInternalServerError, oauthError{Error: "server_error"})
 			return
@@ -345,48 +346,84 @@ func (p *Provider) token(w http.ResponseWriter, r *http.Request) {
 }
 
 var (
-	errInvalidClient  = errors.New("invalid client")
+	// ErrInvalidClient means the client is unknown, its stored manifest is
+	// invalid or the secret does not match (OAuth "invalid_client").
+	ErrInvalidClient  = errors.New("oidc: invalid client")
 	errInvalidRequest = errors.New("invalid request")
 )
+
+// BasicCredentials returns client_id and client_secret of the
+// Authorization header with the Basic scheme, both form-decoded as
+// client_secret_basic requires (RFC 6749 §2.3.1). ok is false without the
+// header or if a part does not decode.
+func BasicCredentials(r *http.Request) (id, secret string, ok bool) {
+	id, secret, ok = r.BasicAuth()
+	if !ok {
+		return "", "", false
+	}
+	var err1, err2 error
+	id, err1 = url.QueryUnescape(id)
+	secret, err2 = url.QueryUnescape(secret)
+	if err1 != nil || err2 != nil {
+		return "", "", false
+	}
+	return id, secret, true
+}
+
+// VerifyClient returns the client id if secret is its client secret, and
+// ErrInvalidClient otherwise. The secret is compared as SHA-256 in
+// constant time; an unknown client costs the same comparison, so the
+// answer time says little about whether the ID exists. Other modules of
+// the core (POST /api/v1/module/notifications) authenticate modules with it.
+func (p *Provider) VerifyClient(ctx context.Context, id, secret string) (Client, error) {
+	if id == "" || secret == "" {
+		return Client{}, ErrInvalidClient
+	}
+	c, err := getClient(ctx, p.db, id)
+	if errors.Is(err, ErrUnknownClient) {
+		subtle.ConstantTimeCompare(hashSecret(secret), make([]byte, sha256.Size))
+		return Client{}, ErrInvalidClient
+	}
+	if err != nil {
+		return Client{}, err
+	}
+	if subtle.ConstantTimeCompare(hashSecret(secret), c.secretHash) != 1 {
+		return Client{}, ErrInvalidClient
+	}
+	return c, nil
+}
+
+// Subject returns the pairwise subject (claim "sub") of accountID for the
+// module clientID, the same the module gets at sign-in.
+func (p *Provider) Subject(clientID, accountID string) string {
+	return pairwise(p.subKey, clientID, accountID)
+}
 
 // authenticateClient checks client_secret_basic or client_secret_post
 // (RFC 6749 §2.3.1); using both at once is an invalid request. basic
 // reports whether the client tried the Authorization header.
 func (p *Provider) authenticateClient(ctx context.Context, r *http.Request, form map[string]string) (c Client, basic bool, err error) {
-	id, secret, basic := r.BasicAuth()
+	_, _, basic = r.BasicAuth()
+	var id, secret string
 	if basic {
 		if _, posted := form["client_secret"]; posted {
 			return Client{}, true, errInvalidRequest
 		}
-		var err1, err2 error
-		id, err1 = url.QueryUnescape(id)
-		secret, err2 = url.QueryUnescape(secret)
-		if err1 != nil || err2 != nil {
-			return Client{}, true, errInvalidClient
+		var ok bool
+		if id, secret, ok = BasicCredentials(r); !ok {
+			return Client{}, true, ErrInvalidClient
 		}
 		if formID, ok := form["client_id"]; ok && formID != id {
 			return Client{}, true, errInvalidRequest
 		}
 	} else {
 		if r.Header.Get("Authorization") != "" {
-			return Client{}, false, errInvalidClient
+			return Client{}, false, ErrInvalidClient
 		}
 		id, secret = form["client_id"], form["client_secret"]
 	}
-	if id == "" || secret == "" {
-		return Client{}, basic, errInvalidClient
-	}
-	c, err = getClient(ctx, p.db, id)
-	if errors.Is(err, ErrUnknownClient) {
-		return Client{}, basic, errInvalidClient
-	}
-	if err != nil {
-		return Client{}, basic, err
-	}
-	if subtle.ConstantTimeCompare(hashSecret(secret), c.secretHash) != 1 {
-		return Client{}, basic, errInvalidClient
-	}
-	return c, basic, nil
+	c, err = p.VerifyClient(ctx, id, secret)
+	return c, basic, err
 }
 
 // readForm parses an application/x-www-form-urlencoded body of at most

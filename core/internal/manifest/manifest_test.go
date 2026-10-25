@@ -1,6 +1,8 @@
 package manifest
 
 import (
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -132,5 +134,70 @@ func TestValidIngressPath(t *testing.T) {
 		if got := ValidIngressPath(p); got != want {
 			t.Errorf("ValidIngressPath(%q) = %v, want %v", p, got, want)
 		}
+	}
+}
+
+const withNotifications = `{
+  "id": "imkerei",
+  "version": "2026.10.0",
+  "name": {"de": "Imkerei", "en": "Beekeeping"},
+  "image": "codeberg.org/oerm/vereinos-imkerei",
+  "permissions": ["core.notifications.send"],
+  "provides": {"rights": [], "notifications": [
+    {"kind": "varroa.check", "name": {"de": "Varroa-Kontrolle", "en": "Varroa check"}},
+    {"kind": "feed", "name": {"de": "Füttern", "en": "Feeding"}}
+  ]},
+  "resources": {"memory_mb": 256, "cpu": 0.5}
+}`
+
+func TestNotificationKinds(t *testing.T) {
+	m, err := Parse([]byte(withNotifications))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !m.HasNotificationKind("feed") || m.HasNotificationKind("other") || len(m.Provides.Notifications) != 2 {
+		t.Fatalf("kinds = %+v", m.Provides.Notifications)
+	}
+	// A manifest stored as JSON (oidc_clients) parses again.
+	data, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse(data); err != nil {
+		t.Fatalf("round trip: %v", err)
+	}
+	// Without kinds the field stays out of the stored JSON.
+	plain, err := Parse([]byte(valid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := json.Marshal(plain); strings.Contains(string(data), "notifications") {
+		t.Fatalf("stored manifest without kinds: %s", data)
+	}
+
+	many := make([]string, MaxNotificationKinds+1)
+	for i := range many {
+		many[i] = fmt.Sprintf(`{"kind": "k%d", "name": {"de": "K", "en": "K"}}`, i)
+	}
+	for _, tc := range []struct {
+		name, from, to, wantErr string
+	}{
+		{"duplicate kind", `"kind": "feed"`, `"kind": "varroa.check"`, `kind "varroa.check" is listed twice`},
+		{"invalid kind", `"kind": "feed"`, `"kind": "Feed"`, `kind "Feed": 1–64 characters`},
+		{"kind with slash", `"kind": "feed"`, `"kind": "a/b"`, `kind "a/b"`},
+		{"too long kind", `"kind": "feed"`, `"kind": "` + strings.Repeat("a", 65) + `"`, `1–64 characters`},
+		{"missing german name", `"de": "Füttern", `, ``, `kind "feed": a name in "de" is required`},
+		{"missing english name", `, "en": "Feeding"`, ``, `kind "feed": a name in "en" is required`},
+		{"control character in name", `"Feeding"`, `"Fee\nding"`, `no control characters`},
+		{"too long name", `"Feeding"`, `"` + strings.Repeat("x", 65) + `"`, `at most 64 characters`},
+		{"without permission", `["core.notifications.send"]`, `[]`, `needs the permission "core.notifications.send"`},
+		{"too many kinds", `{"kind": "feed", "name": {"de": "Füttern", "en": "Feeding"}}`, strings.Join(many, ","), "at most 50 kinds"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Parse([]byte(strings.Replace(withNotifications, tc.from, tc.to, 1)))
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("want error containing %q, got %v", tc.wantErr, err)
+			}
+		})
 	}
 }
