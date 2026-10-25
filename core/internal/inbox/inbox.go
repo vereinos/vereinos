@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -182,6 +183,9 @@ type Service struct {
 	// afterCommit runs in tests between moving the file and storing the
 	// document.
 	afterCommit func()
+	// touch renews the modification time of a stored file; tests replace
+	// it to make it fail.
+	touch func(name string, atime, mtime time.Time) error
 }
 
 // New builds the service.
@@ -201,7 +205,8 @@ func New(opts Options) (*Service, error) {
 		return nil, errors.New("inbox: quota must not be negative")
 	}
 	s := &Service{st: opts.Store, db: opts.Store.DB(), audit: opts.Audit, key: key, dir: opts.Dir, quota: int64(quota) << 20,
-		sender: opts.Sender, now: opts.Now, log: opts.Logger, wake: make(chan struct{}, 1)}
+		sender: opts.Sender, now: opts.Now, log: opts.Logger, wake: make(chan struct{}, 1),
+		touch: os.Chtimes}
 	if s.now == nil {
 		s.now = time.Now
 	}

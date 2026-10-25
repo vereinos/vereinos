@@ -27,7 +27,7 @@ Die Druckliste und das Zustellprotokoll des Vorstands zeigen dazu Vor- und Nachn
 - Der Hinweis geht als [Benachrichtigung](benachrichtigungen.md) an das Konto des Mitglieds (Titel des Dokuments als Text).
 - **Module** erfahren nur die ID des eigenen Dokuments: weder Empfänger noch Wege, Zahlen oder Öffnungen.
 
-**Nicht** gespeichert oder protokolliert: Anschriften (der Kern kennt keine); Pseudonyme (`sub`), mit denen Module Konten ansprechen – der Kern berechnet sie bei jedem Aufruf neu; Abrufe, die nicht vollständig waren. Logs enthalten nur Zahlen und Modul-IDs, bei einem beschädigten PDF die Dokument-ID – nie Titel, Namen oder Mitglieds-IDs.
+**Nicht** gespeichert oder protokolliert: Anschriften (der Kern kennt keine); Pseudonyme (`sub`), mit denen Module Konten ansprechen – der Kern berechnet sie bei jedem Aufruf neu; Abrufe, die nicht vollständig waren. Logs enthalten nur Zahlen und Modul-IDs, bei einem beschädigten PDF die Dokument-ID oder den SHA-256 der Datei – nie Titel, Namen oder Mitglieds-IDs.
 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft: Zustellung der Vereinsdokumente) und lit. c bzw. f (Nachweis der Zustellung; gesetzliche Aufbewahrung bei steuerlich relevanten Dokumenten). Die Einwilligung in die digitale Zustellung ist **keine Einwilligung im Sinne der DSGVO**: Sie legt fest, auf welchem Weg zugestellt wird. Ohne sie kommt Post.
 
@@ -40,3 +40,5 @@ Die Druckliste und das Zustellprotokoll des Vorstands zeigen dazu Vor- und Nachn
 **Auskunft (Art. 15):** Ausgetretene sehen ihr Postfach nicht mehr, weil ihr Konto gesperrt ist. Sie bekommen Auskunft über den Vorstand (Zustellprotokoll und PDF über die Verwaltungs-API).
 
 **Sicherung:** Das Verzeichnis `<data_dir>/inbox` gehört zur Sicherung wie `core.db`; ohne die Dateien meldet `vos-core inbox verify` `file_missing`.
+
+**Beschädigte Dateien:** Passt eine gespeicherte PDF-Datei bei einer erneuten Zustellung desselben Inhalts nicht mehr zu ihrem Hash, verschiebt der Kern sie nach `<data_dir>/inbox/damaged/` (nur für den Dienstbenutzer lesbar) und legt die richtige Datei neu an. Diese Dateien können personenbezogene Inhalte enthalten. Die Bereinigung löscht sie nicht automatisch, damit die Spur erhalten bleibt; der Vorstand prüft sie und löscht sie nach der Klärung von Hand, spätestens zum Fristende des Dokuments (siehe [Was tun bei Bruch?](../postfach.md#was-tun-bei-bruch)).

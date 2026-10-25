@@ -153,6 +153,8 @@ Exit-Codes, Benutzer und Hinweise zu Migrationen und Kopien wie bei `vos-core au
 
 Eine Kopie von `core.db`, `core.key` und dem Verzeichnis `inbox/` sichern und nichts ändern oder löschen, auch keine Sicherung zurückspielen. Dann den Vorstand informieren; er entscheidet über das weitere Vorgehen (etwa, ob betroffene Dokumente erneut per Post zugestellt werden).
 
+**Verzeichnis `inbox/damaged/`:** Stellt ein Modul ein Dokument zu, dessen Inhalt schon gespeichert ist, prüft der Kern die vorhandene Datei. Passt sie nicht mehr zu ihrem Hash (sie wurde also verändert oder ist kaputt), löscht er sie nicht, sondern verschiebt sie schreibgeschützt nach `<data_dir>/inbox/damaged/<sha256>-<zeitstempel>.pdf` und legt die neue, richtige Datei an ihre Stelle. Im Log steht dann die Warnung `stored file does not match its hash, moved to damaged/` mit dem SHA-256 (ohne Titel oder Namen). Danach meldet `vos-core inbox verify` wieder `inbox intact`, weil der Inhalt wieder stimmt – die veränderte Datei ist aber die Spur, wie es dazu kam. Liegt dort eine Datei, ist das ein Bruch wie oben: das Verzeichnis mitsichern, den Vorstand informieren und klären lassen, wer oder was die Datei verändert hat. Weder die tägliche Bereinigung noch `inbox verify` fassen das Verzeichnis an; der Vorstand löscht die Dateien erst nach der Klärung von Hand, spätestens mit dem Fristende des Dokuments (sie enthalten den Inhalt des Dokuments).
+
 **Grenzen:** Wer nur die neuesten Ereignisse löscht, fällt nicht auf. Wer den laufenden Server samt Datenordner übernimmt, kann die Kette neu berechnen.
 
 ## Mustertexte

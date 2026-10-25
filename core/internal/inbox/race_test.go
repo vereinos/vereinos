@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -91,8 +92,73 @@ func TestDedupReplacesDamagedFile(t *testing.T) {
 	if r := e.get(AdminPrefix+"/documents/"+first+"/file", board, string(Manage)); r.status != http.StatusOK || !bytes.Equal(r.raw, content) {
 		t.Fatalf("after the new upload: %d", r.status)
 	}
-	if !strings.Contains(e.logs.String(), "replaced by the upload") {
-		t.Fatal("replacement not logged")
+	sha := strings.TrimSuffix(files[0], ".pdf")
+	if logs := e.logs.String(); !strings.Contains(logs, "replaced by the upload") || !strings.Contains(logs, "sha256="+sha) {
+		t.Fatalf("replacement not logged with the hash: %s", logs)
+	}
+
+	// The damaged file is kept, read-only, for the board.
+	damaged := filepath.Join(e.dir, damagedDir)
+	if info, err := os.Stat(damaged); err != nil || !info.IsDir() || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o700) {
+		t.Fatalf("damaged directory: %v, %v", info, err)
+	}
+	kept, err := os.ReadDir(damaged)
+	if err != nil || len(kept) != 1 {
+		t.Fatalf("damaged files = %v, %v", kept, err)
+	}
+	name := kept[0].Name()
+	if !strings.HasPrefix(name, sha+"-") || !strings.HasSuffix(name, ".pdf") {
+		t.Fatalf("damaged file name %q", name)
+	}
+	keptPath := filepath.Join(damaged, name)
+	if got, err := os.ReadFile(keptPath); err != nil || !bytes.Equal(got, pdf("kaputt")) {
+		t.Fatalf("damaged content lost: %v", err)
+	}
+	info, err := os.Stat(keptPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := os.FileMode(0o400); runtime.GOOS != "windows" && info.Mode().Perm() != want {
+		t.Fatalf("damaged file mode %v", info.Mode().Perm())
+	}
+	if info.Mode().Perm()&0o200 != 0 {
+		t.Fatalf("damaged file is writable: %v", info.Mode().Perm())
+	}
+	if rep := e.verify(); rep.Break != nil {
+		t.Fatalf("verify: %+v", rep.Break)
+	}
+
+	// Neither the purge nor verify removes it, however old it is.
+	past := e.now.Add(-48 * time.Hour)
+	if err := os.Chtimes(keptPath, past, past); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.Purge(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(keptPath); err != nil {
+		t.Fatalf("purge removed the damaged file: %v", err)
+	}
+}
+
+// A stored file whose time cannot be renewed still serves a delivery of
+// the same content; the lock already protects it from the purge.
+func TestDedupTouchFails(t *testing.T) {
+	e := newEnv(t)
+	e.person(true)
+	content := pdf("Satzung")
+	e.deliver(nil, content)
+	e.s.touch = func(string, time.Time, time.Time) error { return os.ErrPermission }
+	doc := e.deliver(map[string]any{"key": "satzung-2"}, content)
+	if files := e.files(); len(files) != 1 {
+		t.Fatalf("files = %v", files)
+	}
+	r := e.get(AdminPrefix+"/documents/"+doc+"/file", e.account(""), string(Manage))
+	if r.status != http.StatusOK || !bytes.Equal(r.raw, content) {
+		t.Fatalf("second document: %d", r.status)
+	}
+	if !strings.Contains(e.logs.String(), "could not renew the time") {
+		t.Fatal("failure not logged")
 	}
 }
 

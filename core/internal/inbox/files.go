@@ -104,17 +104,21 @@ func (s *Service) discard(u upload) {
 // there already and still matches hash and size, the upload goes and the
 // stored file stays (one file per content); its modification time is
 // renewed, so fileGrace protects it as a file just stored. A damaged file
-// is replaced by the upload. The caller holds s.files for reading until
-// the document is stored, so the purge cannot remove the file in between.
+// is moved to damaged/ for the board to inspect and replaced by the
+// upload. The caller holds s.files for reading until the document is
+// stored, so the purge cannot remove the file in between.
 func (s *Service) commit(u *upload) error {
 	final := filePath(s.dir, u.sha)
 	if _, err := os.Stat(final); err == nil {
 		f, err := s.openChecked(u.sha, u.size)
 		if err == nil {
 			_ = f.Close()
+			// Only a second guard: the lock already keeps the purge away,
+			// so a file whose time cannot be set (say, owned by an earlier
+			// service account) does not stop the delivery.
 			now := s.now()
-			if err := os.Chtimes(final, now, now); err != nil {
-				return fmt.Errorf("inbox: renew file: %w", err)
+			if err := s.touch(final, now, now); err != nil {
+				s.log.Warn("inbox: could not renew the time of a stored file", "sha256", u.sha, "error", err)
 			}
 			s.discard(*u)
 			u.tmp = ""
@@ -123,10 +127,13 @@ func (s *Service) commit(u *upload) error {
 		if !errors.Is(err, ErrFileCorrupt) {
 			return err
 		}
-		s.log.Warn("inbox: stored file does not match its hash, replaced by the upload")
-		// Windows does not rename over a read-only file.
-		if err := removeFile(final); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("inbox: replace file: %w", err)
+		name, err := s.quarantine(final, u.sha)
+		if err != nil {
+			return err
+		}
+		if name != "" {
+			s.log.Warn("inbox: stored file does not match its hash, moved to damaged/ and replaced by the upload",
+				"sha256", u.sha, "damaged", name)
 		}
 	}
 	if err := os.Rename(u.tmp, final); err != nil {
@@ -142,6 +149,44 @@ func (s *Service) commit(u *upload) error {
 	}
 	u.tmp = ""
 	return syncDir(s.dir)
+}
+
+// damagedDir, below the inbox directory, keeps stored files that no longer
+// matched their hash. Neither the purge nor verify looks into it; the
+// board inspects its files and removes them by hand.
+const damagedDir = "damaged"
+
+// quarantine moves the damaged file at path to
+// damaged/<sha256>-<time>.pdf, read-only, and returns the new file name.
+// It returns "" if the file is gone already (a delivery at the same time
+// moved it).
+func (s *Service) quarantine(path, sha string) (string, error) {
+	dir := filepath.Join(s.dir, damagedDir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("inbox: damaged directory: %w", err)
+	}
+	stamp := s.now().UTC().Format("20060102T150405.000000000Z")
+	name := sha + "-" + stamp + ".pdf"
+	for i := 1; ; i++ {
+		if _, err := os.Lstat(filepath.Join(dir, name)); errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		name = fmt.Sprintf("%s-%s-%d.pdf", sha, stamp, i)
+	}
+	target := filepath.Join(dir, name)
+	if err := os.Rename(path, target); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", nil
+		}
+		return "", fmt.Errorf("inbox: move damaged file: %w", err)
+	}
+	if err := os.Chmod(target, 0o400); err != nil {
+		return "", fmt.Errorf("inbox: protect damaged file: %w", err)
+	}
+	if err := syncDir(dir); err != nil {
+		return "", err
+	}
+	return name, nil
 }
 
 // syncDir makes the rename durable. Windows cannot sync a directory; its
