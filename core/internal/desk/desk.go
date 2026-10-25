@@ -68,6 +68,24 @@ type Item struct {
 	At    *time.Time `json:"at,omitempty"`    // start or due time (today), arrival (new)
 	Count *int       `json:"count,omitempty"` // number on a tile or badge, >= 0
 	Step  *Progress  `json:"step,omitempty"`  // wizards only
+	// Kind and Rows are for tiles only: how the UI draws the tile data.
+	Kind TileKind `json:"kind,omitempty"`
+	Rows []Row    `json:"rows,omitempty"` // kind list, 1 to MaxRows
+}
+
+// TileKind is how the UI draws the data of a tile.
+type TileKind string
+
+const (
+	KindCount TileKind = "count" // Count with Title as its label
+	KindList  TileKind = "list"  // Rows below the module name
+	KindEvent TileKind = "event" // the next appointment: Title at At
+)
+
+// Row is one line of a list tile; URL is optional.
+type Row struct {
+	Title Text   `json:"title"`
+	URL   string `json:"url,omitempty"`
 }
 
 type Progress struct{ Done, Total int }
@@ -195,6 +213,8 @@ type Entry struct {
 	At     *time.Time    `json:"at,omitempty"`
 	Count  *int          `json:"count,omitempty"`
 	Step   *ProgressJSON `json:"step,omitempty"`
+	Kind   TileKind      `json:"kind,omitempty"`
+	Rows   []Row         `json:"rows,omitempty"`
 }
 
 // ProgressJSON is Progress in the answer.

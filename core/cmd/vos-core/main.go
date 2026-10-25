@@ -57,6 +57,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/server"
 	"codeberg.org/oerm/vereinos/core/internal/setupdomain"
 	"codeberg.org/oerm/vereinos/core/internal/store"
+	"codeberg.org/oerm/vereinos/core/internal/tiles"
 	"codeberg.org/oerm/vereinos/core/internal/topbar"
 	"codeberg.org/oerm/vereinos/core/internal/version"
 	"codeberg.org/oerm/vereinos/docs/hilfe"
@@ -156,7 +157,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	defer wg.Wait()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	wg.Go(func() { purgeLoop(ctx, purgeInterval, purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify)) })
+	wg.Go(func() { purgeLoop(ctx, purgeInterval, purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.st)) })
 	wg.Go(func() { c.auth.RunFailCounter(ctx) })
 
 	var servers []listener
@@ -733,6 +734,7 @@ func newHandler(c *core) (http.Handler, error) {
 		server.WithAPI(desk.Prefix, deskAPI),
 		server.WithAPI(notify.Prefix, notifyAPI),
 		server.WithAPI(notify.ModulePath, moduleNotifyAPI),
+		server.WithAPI(tiles.ModulePath, newTiles(c, deskAPI)),
 		server.WithAPI(oidc.Prefix, oidcAPI),
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
@@ -756,9 +758,9 @@ type purgeJob struct {
 // who left, erase members past their retention, then expired sessions,
 // recovery tokens and invitations and the accounts of erased members (in
 // the same run as their member), expired OIDC codes and tokens, and audit
-// entries past their retention, and notifications and their idempotency
-// keys past theirs.
-func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log, o *oidc.Provider, n *notify.Service) []purgeJob {
+// entries past their retention, notifications and their idempotency keys
+// past theirs, and tile data past its end.
+func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log, o *oidc.Provider, n *notify.Service, st *store.Store) []purgeJob {
 	return []purgeJob{
 		{"accounts of members who left", func(ctx context.Context) error { _, err := a.LockLeftMembers(ctx); return err }},
 		{"members", func(ctx context.Context) error { _, err := m.PurgeExpired(ctx); return err }},
@@ -766,6 +768,7 @@ func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log, o *oidc.Provid
 		{"oidc codes and tokens", func(ctx context.Context) error { _, err := o.PurgeExpired(ctx); return err }},
 		{"audit log", func(ctx context.Context) error { _, err := l.Purge(ctx); return err }},
 		{"notifications", func(ctx context.Context) error { _, err := n.Purge(ctx); return err }},
+		{"tile data", func(ctx context.Context) error { _, err := tiles.Purge(ctx, st, time.Now()); return err }},
 	}
 }
 

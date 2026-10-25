@@ -249,6 +249,12 @@ func TestPurgeJobs(t *testing.T) {
 		`INSERT INTO notifications (id, account_id, source, kind, importance, title, url, created_at)
 		 VALUES ('00000000-0000-4000-8000-000000000007', '00000000-0000-4000-8000-000000000006', 'core.test', 'hint', 'normal', '{"de":"x"}', '', '2000-01-01T00:00:00Z')`,
 		`INSERT INTO notification_keys (source, key, created_at) VALUES ('core.test', 'k', '2000-01-01T00:00:00Z')`,
+		// Tile data past its end and tile data still valid, of the account
+		// that stays.
+		`INSERT INTO module_tiles (account_id, module_id, type, content, updated_at, expires_at)
+		 VALUES ('00000000-0000-4000-8000-000000000006', 'imkerei', 'count', '{"title":{"de":"x"},"count":1}', '2000-01-01T00:00:00Z', '2000-01-02T00:00:00Z')`,
+		`INSERT INTO module_tiles (account_id, module_id, type, content, updated_at, expires_at)
+		 VALUES ('00000000-0000-4000-8000-000000000006', 'brett', 'count', '{"title":{"de":"x"},"count":1}', '2000-01-01T00:00:00Z', '2999-01-01T00:00:00Z')`,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -262,7 +268,7 @@ func TestPurgeJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs := purgeJobs(svc, a, log, o, n)
+	jobs := purgeJobs(svc, a, log, o, n, st)
 	var names []string
 	for _, j := range jobs {
 		names = append(names, j.name)
@@ -270,10 +276,10 @@ func TestPurgeJobs(t *testing.T) {
 			t.Fatalf("%s: %v", j.name, err)
 		}
 	}
-	if want := "accounts of members who left|members|sessions, recovery tokens, invitations and accounts of erased members|oidc codes and tokens|audit log|notifications"; strings.Join(names, "|") != want {
+	if want := "accounts of members who left|members|sessions, recovery tokens, invitations and accounts of erased members|oidc codes and tokens|audit log|notifications|tile data"; strings.Join(names, "|") != want {
 		t.Fatalf("jobs = %v, want %s", names, want)
 	}
-	for table, want := range map[string]int{"members": 1, "sessions": 0, "recovery_tokens": 0, "invitations": 0, "accounts": 1, "notifications": 0, "notification_keys": 0} {
+	for table, want := range map[string]int{"members": 1, "sessions": 0, "recovery_tokens": 0, "invitations": 0, "accounts": 1, "notifications": 0, "notification_keys": 0, "module_tiles": 1} {
 		var n int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil || n != want {
 			t.Errorf("%s: %d rows left (%v), want %d", table, n, err, want)
