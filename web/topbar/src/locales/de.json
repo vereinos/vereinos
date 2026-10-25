@@ -1,6 +1,7 @@
 {
   "apps": "Apps",
   "core": "Verein",
+  "admin": "Verwaltung",
   "noApps": "Noch keine weiteren Apps",
   "notifications": "Benachrichtigungen",
   "notificationsUnread_one": "{count} ungelesene Benachrichtigung",

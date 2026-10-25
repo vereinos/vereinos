@@ -3,6 +3,8 @@ package access
 import (
 	"errors"
 	"net/http/httptest"
+	"os"
+	"regexp"
 	"slices"
 	"testing"
 )
@@ -48,5 +50,48 @@ func TestCoreRights(t *testing.T) {
 	got[0] = "changed"
 	if CoreRights()[0] != MembersRead {
 		t.Fatal("CoreRights returns a shared slice")
+	}
+}
+
+func TestAdminRights(t *testing.T) {
+	got := AdminRights()
+	if len(got) == 0 {
+		t.Fatal("no admin rights")
+	}
+	for _, r := range got {
+		if !slices.Contains(CoreRights(), r) {
+			t.Errorf("admin right %q is not a core right", r)
+		}
+	}
+	// A new slice each call: a caller cannot change the list.
+	got[0] = "changed"
+	if AdminRights()[0] == "changed" {
+		t.Fatal("AdminRights shares its slice")
+	}
+}
+
+// The web UI opens its administration with the same rights: ADMIN_RIGHTS
+// in web/app/src/lib/admin.ts equals AdminRights.
+func TestAdminRightsMatchWebUI(t *testing.T) {
+	src, err := os.ReadFile("../../../web/app/src/lib/admin.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?s)export const ADMIN_RIGHTS = \[(.*?)\] as const;`).FindSubmatch(src)
+	if m == nil {
+		t.Fatal("ADMIN_RIGHTS not found in admin.ts")
+	}
+	var web []string
+	for _, q := range regexp.MustCompile(`'([a-z0-9_.]+)'`).FindAllSubmatch(m[1], -1) {
+		web = append(web, string(q[1]))
+	}
+	var want []string
+	for _, r := range AdminRights() {
+		want = append(want, string(r))
+	}
+	slices.Sort(web)
+	slices.Sort(want)
+	if !slices.Equal(web, want) {
+		t.Fatalf("ADMIN_RIGHTS = %v, want %v", web, want)
 	}
 }

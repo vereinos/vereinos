@@ -82,7 +82,7 @@ func TestDeskWiring(t *testing.T) {
 		text, _ := e["text"].(map[string]any)
 		title, _ := e["title"].(map[string]any)
 		step, _ := e["step"].(map[string]any)
-		if e["id"] != "setup" || e["url"] != "/verein/einrichten" || text["key"] != tt.text || title["key"] != "setup.title" ||
+		if e["id"] != "setup" || e["url"] != "/verwaltung/verein/einrichten" || text["key"] != tt.text || title["key"] != "setup.title" ||
 			step["done"] != float64(tt.step) || step["total"] != 4.0 {
 			t.Errorf("%s/%d: entry %v", tt.state, tt.step, e)
 		}

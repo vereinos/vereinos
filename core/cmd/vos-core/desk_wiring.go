@@ -8,6 +8,13 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 )
 
+// AdminPath is the administration area of the web UI, the tile
+// "Verwaltung" of the top bar.
+const AdminPath = "/verwaltung"
+
+// ClubWizardPath is the page of the setup wizard in the web UI.
+const ClubWizardPath = AdminPath + "/verein/einrichten"
+
 // rightChecker tells whether an account holds a right (roles.Service).
 type rightChecker interface {
 	HasRight(ctx context.Context, principalID string, right access.Right) (bool, error)
@@ -54,7 +61,7 @@ func (s setupSource) Items(ctx context.Context, req desk.Request) ([]desk.Item, 
 		ID:    "setup",
 		Title: desk.Text{Key: "setup.title"},
 		Text:  &desk.Text{Key: text},
-		URL:   "/verein/einrichten",
+		URL:   ClubWizardPath,
 		Step:  &desk.Progress{Done: w.Step, Total: club.LastStep + 1},
 	}}, nil
 }

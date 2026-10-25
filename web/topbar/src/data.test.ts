@@ -21,6 +21,14 @@ describe('parseTopbar', () => {
     });
   });
 
+  it('reads admin only with a safe URL', () => {
+    const base = { account: { displayName: 'Erika' }, coreUrl: 'https://verein.example', modules: [], counters: {} };
+    expect(parseTopbar({ ...base, admin: { url: 'https://verein.example/verwaltung' } })?.admin).toEqual({ url: 'https://verein.example/verwaltung' });
+    for (const admin of [undefined, null, true, {}, { url: 3 }, { url: 'javascript:alert(1)' }, { url: '/verwaltung' }]) {
+      expect(parseTopbar({ ...base, admin })).not.toHaveProperty('admin');
+    }
+  });
+
   it.each([null, [], 'x', {}, { account: {} }, { account: { displayName: 1 } }])('refuses %j', (body) => {
     expect(parseTopbar(body)).toBeUndefined();
   });

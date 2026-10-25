@@ -36,6 +36,9 @@ const APPS_TITLE_ID = 'vos-topbar-apps-title';
 const PROFILE_ID = 'vos-topbar-profile-menu';
 const PROFILE_TITLE_ID = 'vos-topbar-profile-title';
 
+/** Value of the area attribute the core sets inside its administration area. */
+export const ADMIN_AREA = 'verwaltung';
+
 type State = 'loading' | 'ready' | 'signed-out' | 'failed';
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -83,7 +86,7 @@ function adoptStyles(root: ShadowRoot) {
  * blocks the page; without a session it shows the app name and "Sign in".
  */
 export class VosTopbar extends HTMLElement {
-  static observedAttributes = ['core', 'current', 'lang', 'app-name', 'display-name', 'profile-expanded', 'profile-settings'];
+  static observedAttributes = ['core', 'current', 'area', 'lang', 'app-name', 'display-name', 'profile-expanded', 'profile-settings'];
 
   private readonly root: ShadowRoot;
   private readonly content: HTMLElement;
@@ -231,9 +234,14 @@ export class VosTopbar extends HTMLElement {
     return this.getAttribute('current') || undefined;
   }
 
+  /** Whether the core shows its administration area (area="verwaltung"); modules never do. */
+  private inAdminArea(): boolean {
+    return !this.current() && this.getAttribute('area') === ADMIN_AREA;
+  }
+
   private appName(lang: Language): string {
     const current = this.current();
-    if (!current) return translate(lang, 'core');
+    if (!current) return translate(lang, this.inAdminArea() ? 'admin' : 'core');
     const m = this.data?.modules.find((x) => x.id === current);
     // Never the technical module ID: without app-name the title stays empty
     // until the data names the module.
@@ -384,7 +392,11 @@ export class VosTopbar extends HTMLElement {
     const current = this.current();
     const sheet = this.appsOpen && !wideWindow();
     const tiles = el('ul', { class: 'tiles', role: 'list' });
-    tiles.append(el('li', {}, this.tile(this.coreLink('/'), translate(lang, 'core'), !current, 'tile:core')));
+    const adminArea = this.inAdminArea();
+    tiles.append(el('li', {}, this.tile(this.coreLink('/'), translate(lang, 'core'), !current && !adminArea, 'tile:core')));
+    // Right after the club: only for accounts with an administration right.
+    const adminUrl = safeUrl(this.data?.admin?.url);
+    if (adminUrl) tiles.append(el('li', {}, this.tile(adminUrl, translate(lang, 'admin'), adminArea, 'tile:admin')));
     const mods = [...(this.data?.modules ?? [])].sort((a, b) => moduleName(a, lang).localeCompare(moduleName(b, lang), lang));
     for (const m of mods) {
       const url = safeUrl(m.url);
@@ -405,7 +417,7 @@ export class VosTopbar extends HTMLElement {
       el('h2', { id: APPS_TITLE_ID, class: 'panel-title' }, translate(lang, 'apps')),
       tiles,
     );
-    if (mods.length === 0) panel.append(el('p', { class: 'empty' }, translate(lang, 'noApps')));
+    if (mods.length === 0 && !adminUrl) panel.append(el('p', { class: 'empty' }, translate(lang, 'noApps')));
     panel.hidden = !this.appsOpen;
     panel.addEventListener('keydown', (e) => this.onSheetTab(e, panel));
     const scrim = el('div', { class: 'scrim', 'aria-hidden': 'true' });

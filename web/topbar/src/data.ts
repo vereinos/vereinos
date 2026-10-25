@@ -18,6 +18,8 @@ export interface TopbarData {
   displayName: string;
   coreUrl: string;
   modules: ModuleEntry[];
+  /** The administration area of the core; only for accounts with an administration right. */
+  admin?: { url: string };
   counters: Partial<Record<CounterKey, Count>>;
 }
 
@@ -64,10 +66,12 @@ export function parseTopbar(body: unknown): TopbarData | undefined {
       }
     }
   }
+  const adminUrl = isRecord(body.admin) ? safeUrl(body.admin.url) : undefined;
   return {
     displayName: body.account.displayName,
     coreUrl: typeof body.coreUrl === 'string' ? body.coreUrl : '',
     modules,
+    ...(adminUrl ? { admin: { url: adminUrl } } : {}),
     counters,
   };
 }
