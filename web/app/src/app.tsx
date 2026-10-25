@@ -11,6 +11,7 @@ import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { GrantsProvider } from '@/lib/grants-context';
 import { HELP_PATH } from '@/lib/help';
 import { INBOX_PATH } from '@/lib/inbox';
+import { MAIL_PATH } from '@/lib/mail';
 import { DELIVER_PATH, INBOX_ADMIN_PATH, PRINT_LIST_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
 import { MEMBERS_PATH } from '@/lib/members';
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notifications';
@@ -21,6 +22,7 @@ import { AdminHomePage } from '@/pages/admin-home';
 import { AdminInboxPage } from '@/pages/admin-inbox';
 import { AdminInboxDeliverPage } from '@/pages/admin-inbox-deliver';
 import { AdminInboxProtocolPage } from '@/pages/admin-inbox-protocol';
+import { AdminMailPage } from '@/pages/admin-mail';
 import { AdminPrintListPage } from '@/pages/admin-print-list';
 import { CalendarPage } from '@/pages/calendar';
 import { ClubWizardPage } from '@/pages/club-wizard';
@@ -118,6 +120,7 @@ export function App() {
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_CLUB_WRITE]} />}>
                 <Route path={CLUB_WIZARD_PATH} element={<ClubWizardPage />} />
+                <Route path={MAIL_PATH} element={<AdminMailPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_SYSTEM_READ]} />}>
                 <Route path={DOMAIN_PATH} element={<DomainPage />} />

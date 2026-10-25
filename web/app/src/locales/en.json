@@ -1000,7 +1000,8 @@
       "title": "Club",
       "intro": "The basic settings of the club.",
       "wizard": "Language, name and colour, domain and security, step by step.",
-      "domain": "Which records the domain needs and how the certificates are doing."
+      "domain": "Which records the domain needs and how the certificates are doing.",
+      "mail": "The mailbox VereinOS sends email through, and a test email."
     }
   },
   "forbidden": {
@@ -1209,6 +1210,98 @@
       "resume": "Continue draft",
       "saved": "Your draft is kept while this tab is open. You find it here under “Continue draft”.",
       "discarded": "Your input is discarded. Nothing was delivered."
+    }
+  },
+  "mail": {
+    "menu": "Email",
+    "title": "Email mailbox",
+    "intro": "Here you store the mailbox of your club that VereinOS will later use to send notices by email. You do not need a mail server of your own.",
+    "loading": "Loading the settings …",
+    "retry": "Try again",
+    "back": "Back to club",
+    "server": "Server",
+    "host": "Server (host)",
+    "hostHint": "For example smtp.example.org – you find it in the customer menu of your provider.",
+    "security": "Encryption",
+    "securityOption": {
+      "starttls": "STARTTLS (usually port 587)",
+      "tls": "TLS (usually port 465)"
+    },
+    "port": "Port",
+    "username": "User",
+    "usernameHint": "Often the full email address. Leave empty only for a relay without sign-in.",
+    "password": "Password",
+    "passwordSet": "Set. Leave empty to keep it.",
+    "passwordNotSet": "No password stored yet.",
+    "passwordSetBadge": "Password set",
+    "sender": "Sender",
+    "senderName": "Sender name",
+    "senderNameHint": "How the sender shows to the recipient, e.g. the name of the club.",
+    "senderAddress": "Sender address",
+    "save": "Save",
+    "saved": "Saved.",
+    "remove": "Remove setup",
+    "removed": "The setup is removed.",
+    "removeTitle": "Remove setup?",
+    "removeText": "Server, login and sender are deleted at once, the password too. VereinOS can then no longer send email.",
+    "removeConfirm": "Remove",
+    "cancel": "Cancel",
+    "code": {
+      "required": "Please fill this in.",
+      "too_long": "This is too long.",
+      "invalid": "This does not look right.",
+      "invalid_chars": "This contains characters that are not allowed."
+    },
+    "field": {
+      "host": {
+        "invalid": "Only the name or IP address of the server, without port or https://."
+      },
+      "port": {
+        "invalid": "Please a number from 1 to 65535."
+      },
+      "sender_address": {
+        "invalid": "Please an email address like club@example.org.",
+        "invalid_chars": "Only the address, without name, spaces or accented letters."
+      },
+      "password": {
+        "required": "Please enter the password.",
+        "invalid": "A password needs a user as well."
+      }
+    },
+    "error": {
+      "load": "The settings cannot be loaded right now. Check the connection and try again.",
+      "forbidden": "You do not have permission for this.",
+      "network": "The core cannot be reached right now. Check the connection and try again.",
+      "fields": "Please check the marked fields.",
+      "generic": "That did not work. Please try again."
+    },
+    "help": {
+      "providers": "Help: login details of your provider",
+      "encryption": "Help: which encryption?",
+      "test": "Help: the test email",
+      "errors": "Help: if it does not work"
+    },
+    "test": {
+      "title": "Send a test email",
+      "intro": "VereinOS sends a short, neutral message to the address. It is not stored.",
+      "to": "To",
+      "send": "Send test email",
+      "sending": "Sending …",
+      "sent": "The test email is on its way. Check the mailbox, the spam folder too.",
+      "required": "Please enter an address.",
+      "invalidAddress": "Please an email address like name@example.org.",
+      "rateLimited": "You have just sent many test emails. Please try again later.",
+      "notConfigured": "Save the setup first.",
+      "error": {
+        "unreachable": "The server cannot be reached. Check server and port.",
+        "timeout": "The server did not answer in time. Check port and encryption.",
+        "certificate_invalid": "The certificate of the server is invalid or does not match the server name.",
+        "starttls_unsupported": "The server does not offer STARTTLS. Try TLS with port 465.",
+        "auth_failed": "The sign-in was rejected. Check user and password; some providers need an app password.",
+        "sender_rejected": "The server rejects the sender address. It should belong to this mailbox.",
+        "recipient_rejected": "The server rejects the recipient address.",
+        "failed": "Sending did not work."
+      }
     }
   }
 }
