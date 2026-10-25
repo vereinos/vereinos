@@ -22,7 +22,17 @@ Fällt eine Quelle aus, steht im Abschnitt ein ruhiger Hinweis („Ein Teil der 
 
 ### Kacheln
 
-Solange Module keine eigenen Kachel-Daten liefern, ist eine Kachel ein Modul, das das Konto sehen darf, mit Name und Adresse aus `GET /api/v1/topbar`. Die Modulliste wird nicht dupliziert. Die Kachel-ID ist die Modul-ID. Liefert eine Quelle im Abschnitt `tiles` einen Eintrag mit derselben ID, ergänzt die Oberfläche die Kachel um `count` und `text`.
+Eine Kachel ist ein Modul, das das Konto sehen darf, mit Name und Adresse aus `GET /api/v1/topbar`. Die Modulliste wird nicht dupliziert. Die Kachel-ID ist die Modul-ID. Liefert eine Quelle im Abschnitt `tiles` einen Eintrag mit derselben ID, zeichnet die Oberfläche die Kachel mit seinen Daten.
+
+Module schicken diese Daten selbst, je Konto und mit Ablaufzeit (`POST /api/v1/module/tiles`, siehe [sdk/tiles.md](../sdk/tiles.md)); der Kern speichert sie, und die Quelle `core.tiles` liest sie nur aus der eigenen Datenbank. Der Schreibtisch ruft also kein Modul auf: Er hängt nicht an dessen Laufzeit, und das Modul erfährt nicht, wann jemand ihn öffnet. Es gibt drei Arten (`kind`), Module liefern kein HTML und keine Bilder:
+
+| Art | Darstellung |
+|-----|-------------|
+| `count` | Modulname, darunter groß die Zahl (`text-display-small`) und ihre Beschriftung. Der zugängliche Name ist ein Satz wie „Imkerei: 3 Offene Kontrollen“, die Zahl steht also immer auch als Text da. |
+| `list` | Der Modulname als Link, darunter die Überschrift und bis zu 5 Zeilen, jede mit eigenem Link oder als reiner Text. Es gibt keine Links in Links. |
+| `event` | Modulname, „Nächster Termin“, der Name des Termins und ein `<time datetime>` mit „Heute, 18:30“, „Morgen, 18:30“, dem Wochentag innerhalb einer Woche oder sonst dem Datum, über `Intl` in der Zone des Browsers. Hat der Termin begonnen, liefert die Quelle nichts mehr. |
+
+Ohne Daten, nach Ablauf oder wenn die Daten nicht zu ihrer Art passen, zeigt die Kachel wie bisher nur den Modulnamen. Einträge ohne `kind` (andere Quellen) ergänzen die Kachel wie bisher um `count` und `text`. Die Kachel führt zu `url` des Eintrags; schickt das Modul keinen Link, ist das die Adresse des Moduls.
 
 „Kacheln anpassen“ öffnet einen Dialog: Jede Zeile hat einen Schalter „Anzeigen“ und die Schaltflächen „Nach oben“ und „Nach unten“ (WCAG 2.5.7, Ziehen ist nicht nötig). „Speichern“ legt die Liste im Kern ab, sie gilt also auf allen Geräten; „Abbrechen“ und Escape verwerfen die Änderungen. Nur Modul-Kacheln lassen sich ausblenden und verschieben, die Abschnitte des Kerns nicht, damit zum Beispiel ein mit „Später“ zurückgestellter Assistent nicht verloren geht. Neue Module ohne gespeicherte Stelle erscheinen sichtbar am Ende, in der Reihenfolge der Leiste. Gespeicherte IDs von entfernten Modulen werden ignoriert und fallen beim nächsten Speichern weg.
 
@@ -85,6 +95,7 @@ Registriert wird beim Start (`(*desk.Handler).Register`); die Verdrahtung der Ke
 - **Rechte selbst prüfen:** `Items` liefert nur, was das Konto sehen darf. Der Schreibtisch gibt Einträge nur weiter und speichert keine.
 - **Zeitlimit:** Alle Quellen laufen parallel, jede höchstens 500 ms (`SourceTimeout`). `Items` muss `ctx` beachten. Ist eine Quelle zu spät, liefert sie einen Fehler oder gerät sie in Panik, steht ihr Schlüssel in `unavailable`; die anderen liefern normal.
 - **Einträge:** `id` eindeutig je Quelle (`^[a-z0-9][a-z0-9.-]{0,63}$`), `title` höchstens 120 und `text` höchstens 300 Zeichen je Sprache, ohne Steuerzeichen. `url` ist ein Kern-Pfad (`/…`, nicht `//`, ohne Backslash) oder eine absolute `http(s)`-URL ohne Benutzerangabe; `javascript:` und protokoll-relative Links werden verworfen. `count` und `step` nicht negativ, `step` nur bei Assistenten und höchstens `total`.
+- **Kachel-Daten:** `kind` (`count`, `list`, `event`) und `rows` (`[{title, url?}]`) nur im Abschnitt `tiles`. `count` braucht `count`, `event` braucht `at`, `list` braucht 1–5 `rows`; `rows` gibt es nur bei `list`. Jede Zeile hat einen `title` nach den Regeln oben und optional eine `url` nach den Regeln oben.
 - **Texte:** entweder `byLang` (`{"de": "…", "en": "…"}`) oder `key`, ein i18n-Schlüssel der Oberfläche unter `desk.text.<key>`. Schlüssel dürfen nur Quellen, deren Schlüssel mit `core.` beginnt; Module liefern ihre Texte selbst. Die Oberfläche zeigt Texte nur als Text, nie als HTML.
 - **Höchstens 20 Einträge** je Quelle; weitere fallen weg.
 - **Sortierung:** Heute nach `at` aufsteigend, Neu nach `at` absteigend (Einträge ohne `at` jeweils am Ende), Assistenten und Kacheln in der Reihenfolge der Registrierung.
@@ -102,6 +113,14 @@ Die [Benachrichtigungen](benachrichtigungen.md) des Kontos (Abschnitt Neu): die 
 
 Die Termine des [Kalenders](kalender.md) (Abschnitt Heute): was heute in der Zeitzone aus `?tz=` stattfindet und das Konto sehen darf, höchstens 20, nach Beginn. `at` ist der Beginn, ganztägige Termine haben kein `at` und stehen deshalb am Ende. Titel und Text kommen als `byLang`. Der Link ist der des Termins, ohne Link der Tag im Kalender (`/kalender?datum=YYYY-MM-DD`). Seit es diese Quelle gibt, ist `today` immer in `active`.
 
+### `core.tiles`
+
+Die [Kachel-Daten](#kacheln) der Module (Abschnitt Kacheln), aus der Tabelle `module_tiles`: je Modul mit gültigen, nicht abgelaufenen Daten ein Eintrag mit `id` = Modul-ID, `kind`, `title` als `byLang` und je nach Art `count`, `rows` oder `at`. Sie liefert nur Module, deren Client mit `core.tiles.write` und der gespeicherten Art noch registriert ist und die das Konto sehen darf (Rechte aus `provides.rights`, geprüft bei jedem Lesen). Die Reihenfolge ist die der Registrierung; es gelten die 20 Einträge je Quelle (mehr Module mit Daten je Konto sind nicht zu erwarten). Seit es diese Quelle gibt, ist `tiles` immer in `active`.
+
 ## Daten und Datenschutz
 
-Tabelle `desk_tiles` (Migration `0019_desk_tiles.sql`): Konto-UUID, Kachel-ID (Modul-ID), Stelle und Ausblende-Kennzeichen, Primärschlüssel Konto + Kachel. Zweck ist allein die Anzeige der Startseite. Die Zeilen werden mit dem Konto gelöscht (`ON DELETE CASCADE`), eine weitere Frist gibt es nicht. Das Ändern ist eine persönliche Einstellung und kommt deshalb nicht ins Prüfprotokoll. Einträge der Quellen speichert der Kern nicht. Siehe [Verarbeitungsverzeichnis: Anmeldung](datenschutz/anmeldung.md).
+Tabelle `desk_tiles` (Migration `0019_desk_tiles.sql`): Konto-UUID, Kachel-ID (Modul-ID), Stelle und Ausblende-Kennzeichen, Primärschlüssel Konto + Kachel. Zweck ist allein die Anzeige der Startseite. Die Zeilen werden mit dem Konto gelöscht (`ON DELETE CASCADE`), eine weitere Frist gibt es nicht. Das Ändern ist eine persönliche Einstellung und kommt deshalb nicht ins Prüfprotokoll. Siehe [Verarbeitungsverzeichnis: Anmeldung](datenschutz/anmeldung.md).
+
+Tabelle `module_tiles` (Migration `0022_tiles.sql`): die Kachel-Daten der Module, je Konto und Modul eine Zeile mit Art, Inhalt (JSON, höchstens 8 KiB), letztem Aufruf und Ablaufzeit, Primärschlüssel Konto + Modul, Index auf der Ablaufzeit. Das `sub`, mit dem das Modul das Konto adressiert, wird nicht gespeichert. Zweck ist die Anzeige auf dem eigenen Schreibtisch. Gelesen wird nur, was noch nicht abgelaufen ist; die tägliche Bereinigung (`purgeJobs`) löscht abgelaufene Zeilen, das Konto nimmt seine Zeilen sofort mit (`ON DELETE CASCADE`). Nicht im Prüfprotokoll, nicht in Logs; Auskunft über `GET /api/v1/desk`. Siehe [Verarbeitungsverzeichnis: Kachel-Daten](datenschutz/kacheln.md).
+
+Andere Einträge der Quellen (Assistenten, Benachrichtigungen) speichert der Schreibtisch nicht; sie gehören den Quellen.

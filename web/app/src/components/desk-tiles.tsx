@@ -4,9 +4,10 @@ import { Link } from 'react-router';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { deskText, saveTiles, type Tile, type TileSetting } from '@/lib/desk';
+import { deskText, saveTiles, type Tile, type TileData, type TileSetting } from '@/lib/desk';
 import { HELP_PATH } from '@/lib/help';
 import { Dialog } from './dialog';
+import { DeskLink } from './desk-items';
 import { DeskSection } from './desk-section';
 import { wrapButtonClass } from './wrap-button';
 
@@ -52,16 +53,20 @@ export function DeskTiles({ tiles, unavailable, onSaved }: DeskTilesProps) {
     body = (
       <ul className="grid grid-cols-1 gap-3 medium:grid-cols-2 expanded:grid-cols-3">
         {visible.map((tile) => (
-          <li key={tile.id} className="flex flex-col">
-            <a href={tile.url} className={tileClass}>
-              <span className="text-title-medium wrap-anywhere">{tile.name}</span>
-              {tile.count !== undefined && (
-                <span className="text-label-large text-primary">{t('desk.tiles.count', { count: tile.count })}</span>
-              )}
-              {tile.text && (
-                <span className="text-body-medium text-on-surface-variant wrap-anywhere">{deskText(tile.text, i18n.language, tr)}</span>
-              )}
-            </a>
+          <li key={tile.id} className="flex flex-col" data-tile={tile.id}>
+            {tile.data ? (
+              <TileWithData tile={tile} data={tile.data} />
+            ) : (
+              <a href={tile.url} className={tileClass}>
+                <span className="text-title-medium wrap-anywhere">{tile.name}</span>
+                {tile.count !== undefined && (
+                  <span className="text-label-large text-primary">{t('desk.tiles.count', { count: tile.count })}</span>
+                )}
+                {tile.text && (
+                  <span className="text-body-medium text-on-surface-variant wrap-anywhere">{deskText(tile.text, i18n.language, tr)}</span>
+                )}
+              </a>
+            )}
           </li>
         ))}
       </ul>
@@ -97,6 +102,90 @@ export function DeskTiles({ tiles, unavailable, onSaved }: DeskTilesProps) {
       )}
     </DeskSection>
   );
+}
+
+/** Links inside a list tile: at least 48 px high, a row link as wide as its row, so they are easy to hit on a phone. */
+const rowLinkClass =
+  'flex min-h-12 w-full items-center rounded-small text-body-large text-primary underline-offset-4 wrap-anywhere hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
+const nameLinkClass =
+  'inline-flex min-h-12 items-center self-start rounded-small text-title-medium underline-offset-4 wrap-anywhere hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
+
+/**
+ * A tile with the data its module sent: a number with its label, a list
+ * whose rows are links of their own (so no link inside a link), or the
+ * next appointment. Texts are shown as text only.
+ */
+function TileWithData({ tile, data }: { tile: Tile; data: TileData }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const tr = (k: string) => t(k);
+  const title = deskText(data.title, lang, tr);
+
+  if (data.kind === 'count') {
+    const number = new Intl.NumberFormat(lang).format(data.count);
+    return (
+      <DeskLink href={data.url} className={tileClass} aria-label={t('desk.tiles.countLabel', { name: tile.name, number, title })}>
+        <span className="text-title-medium wrap-anywhere">{tile.name}</span>
+        <span className="text-display-small text-primary">{number}</span>
+        <span className="text-body-medium text-on-surface-variant wrap-anywhere">{title}</span>
+      </DeskLink>
+    );
+  }
+  if (data.kind === 'event') {
+    const when = eventTime(data.at, new Date(), lang, (k, o) => t(k, o));
+    return (
+      <DeskLink href={data.url} className={tileClass} aria-label={t('desk.tiles.eventLabel', { name: tile.name, title, when })}>
+        <span className="text-title-medium wrap-anywhere">{tile.name}</span>
+        <span className="text-label-medium text-on-surface-variant">{t('desk.tiles.nextEvent')}</span>
+        <span className="text-title-small wrap-anywhere">{title}</span>
+        <time dateTime={data.at.toISOString()} className="text-label-large text-primary">
+          {when}
+        </time>
+      </DeskLink>
+    );
+  }
+  return (
+    <div className="flex min-h-24 flex-col gap-1 rounded-medium bg-surface-container p-4 text-on-surface">
+      <DeskLink href={data.url} className={nameLinkClass}>
+        <span>{tile.name}</span>
+      </DeskLink>
+      <p className="text-body-medium text-on-surface-variant wrap-anywhere">{title}</p>
+      <ul className="flex flex-col" aria-label={t('desk.tiles.rowsLabel', { name: tile.name })}>
+        {data.rows.map((row, i) => (
+          <li key={i} className="flex min-h-12 items-center">
+            {row.url ? (
+              <DeskLink href={row.url} className={rowLinkClass}>
+                {deskText(row.title, lang, tr)}
+              </DeskLink>
+            ) : (
+              <span className="text-body-large wrap-anywhere">{deskText(row.title, lang, tr)}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Same calendar day in the zone of the browser (the same zone the desk sends to the core, see timeZone in lib/desk). */
+const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+/**
+ * When an appointment is, in the zone of the browser: "today" or
+ * "tomorrow" with the time, the weekday within a week, else the date.
+ */
+export function eventTime(at: Date, now: Date, lang: string, t: (key: string, opts?: Record<string, string>) => string): string {
+  const time = new Intl.DateTimeFormat(lang, { timeStyle: 'short' }).format(at);
+  if (sameDay(at, now)) return t('desk.tiles.eventToday', { time });
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  if (sameDay(at, tomorrow)) return t('desk.tiles.eventTomorrow', { time });
+  const week = new Date(now);
+  week.setDate(now.getDate() + 6);
+  if (at > now && (at < week || sameDay(at, week))) {
+    return new Intl.DateTimeFormat(lang, { weekday: 'long', hour: 'numeric', minute: '2-digit' }).format(at);
+  }
+  return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(at);
 }
 
 /** The list in the dialog; it works on a copy until "Save". */

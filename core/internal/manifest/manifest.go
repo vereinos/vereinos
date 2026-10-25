@@ -25,6 +25,7 @@ var CorePermissions = map[string]bool{
 	"core.mail.send":        true,
 	NotificationsSend:       true,
 	CalendarWrite:           true,
+	TilesWrite:              true,
 }
 
 // CalendarWrite lets a module report events to the calendar of the core
@@ -38,6 +39,13 @@ const maxCalendarNameLen = 60
 // NotificationsSend lets a module send notifications to accounts
 // (POST /api/v1/module/notifications, docs/benachrichtigungen.md).
 const NotificationsSend = "core.notifications.send"
+
+// TilesWrite lets a module send what its desk tile shows for an account
+// (POST /api/v1/module/tiles, sdk/tiles.md).
+const TilesWrite = "core.tiles.write"
+
+// TileTypes are the kinds of tile data the core draws (provides.tiles).
+var TileTypes = []string{"count", "list", "event"}
 
 // MaxNotificationKinds is how many kinds provides.notifications may list.
 const MaxNotificationKinds = 50
@@ -96,11 +104,24 @@ type Provides struct {
 	// Calendar names the events of the module in the calendar of the core:
 	// the label of its filter (docs/kalender.md).
 	Calendar *CalendarSource `json:"calendar,omitempty"`
+	// Tiles declares the kinds of tile data the module sends; the core
+	// refuses any other (sdk/tiles.md).
+	Tiles *TilesProvides `json:"tiles,omitempty"`
 }
 
 // CalendarSource is how the calendar of the core names a module.
 type CalendarSource struct {
 	Name map[string]string `json:"name"`
+}
+
+// TilesProvides is provides.tiles.
+type TilesProvides struct {
+	Types []string `json:"types"`
+}
+
+// HasTileType reports whether provides.tiles lists typ.
+func (m *Manifest) HasTileType(typ string) bool {
+	return m.Provides.Tiles != nil && slices.Contains(m.Provides.Tiles.Types, typ)
 }
 
 // NotificationKind is one kind of notification a module sends, with its
@@ -210,6 +231,7 @@ func (m *Manifest) Validate() error {
 	}
 	m.validateNotifications(fail)
 	m.validateCalendar(fail)
+	m.validateTiles(fail)
 	switch m.Database {
 	case "", "postgres", "sqlite":
 	default:
@@ -254,6 +276,29 @@ func (m *Manifest) validateNotifications(fail func(format string, args ...any)) 
 				fail("provides.notifications: kind %q: the name in %q must have at most %d characters and no control characters", k.Kind, lang, maxKindNameLen)
 			}
 		}
+	}
+}
+
+func (m *Manifest) validateTiles(fail func(format string, args ...any)) {
+	t := m.Provides.Tiles
+	if t == nil {
+		return
+	}
+	if !slices.Contains(m.Permissions, TilesWrite) {
+		fail("provides.tiles: needs the permission %q", TilesWrite)
+	}
+	if len(t.Types) == 0 {
+		fail("provides.tiles.types: at least one of %s", strings.Join(TileTypes, ", "))
+	}
+	seen := make(map[string]bool, len(t.Types))
+	for _, typ := range t.Types {
+		switch {
+		case !slices.Contains(TileTypes, typ):
+			fail("provides.tiles.types: unknown type %q, one of %s", typ, strings.Join(TileTypes, ", "))
+		case seen[typ]:
+			fail("provides.tiles.types: %q is listed twice", typ)
+		}
+		seen[typ] = true
 	}
 }
 

@@ -11,6 +11,13 @@ const TOPBAR = '/api/v1/topbar';
 export const SECTIONS = ['today', 'new', 'tiles', 'wizards'] as const;
 export type Section = (typeof SECTIONS)[number];
 
+/** How a tile draws its data (tiles section only). */
+export const TILE_KINDS = ['count', 'list', 'event'] as const;
+export type TileKind = (typeof TILE_KINDS)[number];
+
+/** At most this many rows of a list tile are shown. */
+export const MAX_ROWS = 5;
+
 /** An i18n key below desk.text (core sources only) or texts by language. */
 export type DeskText = { key: string } | { byLang: Record<string, string> };
 
@@ -24,6 +31,15 @@ export interface DeskItem {
   at?: Date;
   count?: number;
   step?: { done: number; total: number };
+  /** Tiles only: how to draw the entry. */
+  kind?: TileKind;
+  /** Tiles only, kind list: the rows, each with its own optional link. */
+  rows?: DeskRow[];
+}
+
+export interface DeskRow {
+  title: DeskText;
+  url?: string;
 }
 
 export interface TileSetting {
@@ -92,7 +108,24 @@ function toItem(v: unknown): DeskItem | undefined {
     const total = count(v.step.total);
     if (done !== undefined && total !== undefined && total > 0 && done <= total) item.step = { done, total };
   }
+  if (TILE_KINDS.includes(v.kind as TileKind)) item.kind = v.kind as TileKind;
+  const rows = toRows(v.rows);
+  if (rows.length > 0) item.rows = rows;
   return item;
+}
+
+/** The rows of a list tile with a title; a link that is not safe is left out. */
+function toRows(v: unknown): DeskRow[] {
+  const out: DeskRow[] = [];
+  for (const r of Array.isArray(v) ? v : []) {
+    const title = isRecord(r) ? toText(r.title) : undefined;
+    if (!isRecord(r) || !title) continue;
+    const row: DeskRow = { title };
+    const url = safeHref(r.url);
+    if (url) row.url = url;
+    out.push(row);
+  }
+  return out.slice(0, MAX_ROWS);
 }
 
 const isSection = (v: unknown): v is Section => SECTIONS.includes(v as Section);
@@ -158,6 +191,29 @@ export interface Tile {
   /** From a tiles source with the same ID. */
   count?: number;
   text?: DeskText;
+  /** Data a module sent for the tile (source core.tiles), if any. */
+  data?: TileData;
+}
+
+/** What a tile with data shows; url is where the tile leads. */
+export type TileData =
+  | { kind: 'count'; title: DeskText; count: number; url: string }
+  | { kind: 'list'; title: DeskText; rows: DeskRow[]; url: string }
+  | { kind: 'event'; title: DeskText; at: Date; url: string };
+
+/** The tile data of an entry, if its kind has what it needs. */
+export function tileData(d: DeskItem): TileData | undefined {
+  const base = { title: d.title, url: d.url };
+  switch (d.kind) {
+    case 'count':
+      return d.count !== undefined ? { ...base, kind: 'count', count: d.count } : undefined;
+    case 'list':
+      return d.rows && d.rows.length > 0 ? { ...base, kind: 'list', rows: d.rows } : undefined;
+    case 'event':
+      return d.at ? { ...base, kind: 'event', at: d.at } : undefined;
+    default:
+      return undefined;
+  }
 }
 
 /**
@@ -175,8 +231,12 @@ export function mergeTiles(modules: ModuleEntry[], settings: TileSetting[], data
     seen.add(m.id);
     const tile: Tile = { id: m.id, name: moduleName(m, lang), url: m.url, hidden };
     const d = extra.get(m.id);
-    if (d?.count !== undefined) tile.count = d.count;
-    if (d?.text) tile.text = d.text;
+    const td = d && tileData(d);
+    if (td) tile.data = td;
+    else {
+      if (d?.count !== undefined) tile.count = d.count;
+      if (d?.text) tile.text = d.text;
+    }
     out.push(tile);
   };
   for (const s of settings) {

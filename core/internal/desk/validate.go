@@ -13,6 +13,7 @@ import (
 const (
 	MaxTitleLen = 120 // characters per language
 	MaxTextLen  = 300 // characters per language
+	MaxRows     = 5   // rows of a list tile
 	maxURLLen   = 2048
 	maxLangs    = 32
 )
@@ -39,6 +40,9 @@ const (
 	reasonStep     = "invalid_step"
 	reasonTooMany  = "too_many_items"
 	reasonStepElse = "step_outside_wizards"
+	reasonTileElse = "tile_data_outside_tiles"
+	reasonKind     = "invalid_kind"
+	reasonRows     = "invalid_rows"
 )
 
 // valid returns the valid items of s as entries, at most
@@ -70,7 +74,7 @@ func (h *Handler) valid(s registered, items []Item, loc *time.Location) []Entry 
 }
 
 func entry(source string, it Item, loc *time.Location) Entry {
-	e := Entry{Source: source, ID: it.ID, Title: it.Title, Text: it.Text, URL: it.URL, Count: it.Count}
+	e := Entry{Source: source, ID: it.ID, Title: it.Title, Text: it.Text, URL: it.URL, Count: it.Count, Kind: it.Kind, Rows: it.Rows}
 	if it.At != nil {
 		at := it.At.In(loc)
 		e.At = &at
@@ -101,6 +105,12 @@ func check(s registered, it Item) string {
 		return reasonStepElse
 	case it.Step != nil && (it.Step.Done < 0 || it.Step.Total < 1 || it.Step.Done > it.Step.Total):
 		return reasonStep
+	case (it.Kind != "" || it.Rows != nil) && s.section != SectionTiles:
+		return reasonTileElse
+	case !validKind(it):
+		return reasonKind
+	case !validRows(it.Rows, core):
+		return reasonRows
 	}
 	return ""
 }
@@ -152,3 +162,33 @@ func ValidText(t Text, maxLen int) bool { return validText(t, maxLen) }
 
 // ValidURL reports whether raw follows the rules of Item.URL.
 func ValidURL(raw string) bool { return validURL(raw) }
+
+// validKind: no kind, or one of the kinds with what it needs: count a
+// Count, list Rows, event At. Rows come only with list.
+func validKind(it Item) bool {
+	switch it.Kind {
+	case "":
+		return it.Rows == nil
+	case KindCount:
+		return it.Count != nil && it.Rows == nil
+	case KindList:
+		return len(it.Rows) > 0
+	case KindEvent:
+		return it.At != nil && it.Rows == nil
+	}
+	return false
+}
+
+// validRows: at most MaxRows, each with a title of an entry and an
+// optional link of an entry; keys only for core sources.
+func validRows(rows []Row, core bool) bool {
+	if len(rows) > MaxRows {
+		return false
+	}
+	for _, r := range rows {
+		if (r.Title.Key != "" && !core) || !validText(r.Title, MaxTitleLen) || (r.URL != "" && !validURL(r.URL)) {
+			return false
+		}
+	}
+	return true
+}

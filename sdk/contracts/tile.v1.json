@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/tile.v1.json",
+  "title": "VereinOS desk tile data from a module (tile.v1)",
+  "description": "Body of POST <core>/api/v1/module/tiles (sdk/tiles.md), sent with HTTP Basic client_id:client_secret of the module's OIDC client. The core answers 202 {} whatever happened to the account. Unknown properties are refused; incompatible changes get tile.v2 beside this one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["to", "tile"],
+  "properties": {
+    "to": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subject"],
+      "properties": {
+        "subject": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$", "description": "The pairwise sub the module got for the account at sign-in." }
+      }
+    },
+    "ttl": { "type": "integer", "minimum": 300, "maximum": 604800, "default": 86400, "description": "Seconds until the data ends." },
+    "tile": {
+      "description": "The data of the tile, or null to delete it.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "title", "count"],
+          "properties": {
+            "type": { "const": "count" },
+            "title": { "$ref": "#/$defs/title", "description": "The label of the number." },
+            "count": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+            "url": { "$ref": "#/$defs/url" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "title", "rows"],
+          "properties": {
+            "type": { "const": "list" },
+            "title": { "$ref": "#/$defs/title" },
+            "rows": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["title"],
+                "properties": { "title": { "$ref": "#/$defs/title" }, "url": { "$ref": "#/$defs/url" } }
+              }
+            },
+            "url": { "$ref": "#/$defs/url" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "title", "at"],
+          "properties": {
+            "type": { "const": "event" },
+            "title": { "$ref": "#/$defs/title", "description": "The name of the appointment." },
+            "at": { "type": "string", "format": "date-time", "description": "Start, RFC 3339 with a time zone. Once it has begun the tile shows its name only." },
+            "url": { "$ref": "#/$defs/url" }
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "title": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 32,
+      "propertyNames": { "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$" },
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 120 },
+      "description": "Texts by language, no control characters."
+    },
+    "url": {
+      "type": "string",
+      "maxLength": 2048,
+      "description": "Optional: a core path (\"/…\", not \"//\") or an absolute http(s) URL on the module's own host. No other host, no javascript:, no whitespace or backslash."
+    }
+  }
+}
