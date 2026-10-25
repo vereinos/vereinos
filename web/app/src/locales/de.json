@@ -871,7 +871,8 @@
     "consent": {
       "title": "Dokumente digital empfangen",
       "what": "Der Verein kann dir Einladungen, Bescheide und andere wichtige Dokumente hier ins Postfach legen, statt sie per Post zu schicken.",
-      "rule": "Dokumente des Vereins gelten als zugestellt, wenn sie hier liegen und du benachrichtigt wurdest.",
+      "rule": "Dokumente des Vereins gelten als zugestellt, wenn sie hier liegen und du darauf hingewiesen wurdest. Den Hinweis bekommst du als Benachrichtigung hier im Portal (die Glocke oben), nicht per E-Mail.",
+      "post": "Schau deshalb regelmäßig ins Portal. Öffnest du ein Dokument nicht, schickt der Verein es dir in der Regel nach 7 Tagen zusätzlich per Post.",
       "withdraw": "Du kannst das hier jederzeit widerrufen. Dann kommen die Dokumente wieder per Post.",
       "agree": "Einwilligen",
       "later": "Später",
@@ -890,8 +891,11 @@
       "cancel": "Abbrechen",
       "withdrawn": "Widerrufen. Wichtige Dokumente kommen wieder per Post.",
       "inactive": "Ausgeschaltet. Wichtige Dokumente kommen per Post.",
+      "inactiveLater": "Noch nicht eingerichtet. Bis dahin kommen wichtige Dokumente per Post.",
       "start": "Digitale Zustellung einrichten",
-      "menu": "Digitale Zustellung"
+      "menu": "Digitale Zustellung",
+      "noMember": "Digitale Zustellung gibt es für Mitglieder des Vereins. Dein Konto gehört zu keinem aktiven Mitglied. Wenn das nicht stimmt, wende dich an den Vorstand.",
+      "loadError": "Ob die digitale Zustellung eingerichtet ist, lässt sich gerade nicht laden."
     }
   },
   "calendar": {

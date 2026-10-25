@@ -26,6 +26,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
@@ -174,6 +175,13 @@ type Service struct {
 	log    *slog.Logger
 	// wake tells RunOutbox that a hint waits.
 	wake chan struct{}
+	// files: Deliver holds it for reading from moving the file until the
+	// document is stored, the purge for writing while it removes files
+	// without document.
+	files sync.RWMutex
+	// afterCommit runs in tests between moving the file and storing the
+	// document.
+	afterCommit func()
 }
 
 // New builds the service.

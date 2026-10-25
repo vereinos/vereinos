@@ -56,4 +56,4 @@ func runInbox(ctx context.Context, args []string, env recoverEnv) int {
 
 // inboxBreakHint is the next step after a broken proof.
 const inboxBreakHint = `Next: keep a copy of core.db, core.key and the directory inbox and change or delete nothing. ` +
-	`See docs/postfach.md, section "Prüfen".`
+	`See docs/postfach.md, section "Was tun bei Bruch?".`

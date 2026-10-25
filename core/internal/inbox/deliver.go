@@ -157,8 +157,15 @@ func (s *Service) Deliver(ctx context.Context, in Input, file io.Reader) (string
 	if err := s.checkQuota(ctx, s.db, u); err != nil {
 		return "", err
 	}
+	// The purge removes files without document; it waits until the
+	// document naming this file is committed (or has failed).
+	s.files.RLock()
+	defer s.files.RUnlock()
 	if err := s.commit(&u); err != nil {
 		return "", err
+	}
+	if s.afterCommit != nil {
+		s.afterCommit()
 	}
 	id, digital, err := s.store(ctx, in, u)
 	if err != nil {

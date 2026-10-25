@@ -86,15 +86,23 @@ func (s *Service) Purge(ctx context.Context) (int, error) {
 			return docs + events, fmt.Errorf("inbox: purge: checkpoint: %w", err)
 		}
 	}
-	referenced, err := s.storedHashes(ctx)
-	if err != nil {
-		return docs + events, err
-	}
-	files, err := s.removeOrphans(referenced)
+	files, err := s.sweepFiles(ctx)
 	if files > 0 {
 		s.log.InfoContext(ctx, "inbox: removed files without document", "count", files)
 	}
 	return docs + events, err
+}
+
+// sweepFiles removes the files without document. Deliveries wait
+// meanwhile, so no file goes whose document is about to be committed.
+func (s *Service) sweepFiles(ctx context.Context) (int, error) {
+	s.files.Lock()
+	defer s.files.Unlock()
+	referenced, err := s.storedHashes(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return s.removeOrphans(referenced)
 }
 
 func (s *Service) storedHashes(ctx context.Context) (map[string]bool, error) {

@@ -44,16 +44,28 @@ export function InboxPage() {
     }
   }, []);
 
+  const reloadConsent = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const value = await getConsent(signal);
+      if (!signal?.aborted) setConsentState({ state: 'ready', value });
+    } catch {
+      if (!signal?.aborted) setConsentState({ state: 'error' });
+    }
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     void reload(controller.signal);
-    getConsent(controller.signal).then(
-      (value) => setConsentState({ state: 'ready', value }),
-      () => {
-        if (!controller.signal.aborted) setConsentState({ state: 'error' });
-      },
-    );
+    void reloadConsent(controller.signal);
     return () => controller.abort();
+  }, [reload, reloadConsent]);
+
+  // A download finishes outside the page (slow on a phone): coming back
+  // to the page reads "opened" again.
+  useEffect(() => {
+    const onFocus = () => void reload();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, [reload]);
 
   useEffect(() => {
@@ -100,6 +112,34 @@ export function InboxPage() {
             setStarted(true);
           }}
         />
+      )}
+      {c && !c.member && (
+        <section aria-labelledby="inbox-consent" className="flex flex-col items-start gap-2 rounded-large bg-surface-container-low p-4">
+          <h2 id="inbox-consent" className="text-title-medium">
+            {t('inbox.consent.stateTitle')}
+          </h2>
+          <p className="text-body-large">{t('inbox.consent.noMember')}</p>
+        </section>
+      )}
+      {consent.state === 'error' && (
+        <section aria-labelledby="inbox-consent" className="flex flex-col items-start gap-2 rounded-large bg-surface-container-low p-4">
+          <h2 id="inbox-consent" className="text-title-medium">
+            {t('inbox.consent.stateTitle')}
+          </h2>
+          <p role="alert" className="text-body-large text-error">
+            {t('inbox.consent.loadError')}
+          </p>
+          <Button
+            variant="outline"
+            className={wrapButtonClass}
+            onClick={() => {
+              setConsentState({ state: 'loading' });
+              void reloadConsent();
+            }}
+          >
+            {t('inbox.retry')}
+          </Button>
+        </section>
       )}
 
       <section aria-labelledby="inbox-documents" className="flex flex-col gap-3">
@@ -175,6 +215,7 @@ function ConsentWizard({ onDone }: { onDone: (c: Consent, message: string) => vo
       </h2>
       <p className="text-body-large">{t('inbox.consent.what')}</p>
       <p className="text-body-large">{t('inbox.consent.rule')}</p>
+      <p className="text-body-large">{t('inbox.consent.post')}</p>
       <p className="text-body-medium">{t('inbox.consent.withdraw')}</p>
       <div className="flex max-w-full flex-wrap gap-2">
         <Button className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => void run(() => setConsent(true), t('inbox.consent.given'))}>
@@ -198,7 +239,7 @@ function ConsentWizard({ onDone }: { onDone: (c: Consent, message: string) => vo
           {t('inbox.consent.notNow')}
         </Button>
       </div>
-      <div aria-live="assertive" className="text-body-medium text-error empty:hidden">
+      <div aria-live="polite" className="text-body-medium text-error empty:hidden">
         {error}
       </div>
     </section>
@@ -267,13 +308,13 @@ function ConsentState({
         </>
       ) : (
         <>
-          <p className="text-body-large">{t('inbox.consent.inactive')}</p>
+          <p className="text-body-large">{t(consent.prompt === 'later' ? 'inbox.consent.inactiveLater' : 'inbox.consent.inactive')}</p>
           <Button variant="outline" className={wrapButtonClass} onClick={onStart}>
             {t('inbox.consent.start')}
           </Button>
         </>
       )}
-      <div aria-live="assertive" className="text-body-medium text-error empty:hidden">
+      <div aria-live="polite" className="text-body-medium text-error empty:hidden">
         {error}
       </div>
     </section>

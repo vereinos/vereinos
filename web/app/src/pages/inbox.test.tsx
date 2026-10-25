@@ -112,7 +112,10 @@ describe('inbox page', () => {
     const app = await renderApp({ path: INBOX_PATH });
     await flush();
     const w = wizard(app.container);
-    expect(w?.textContent).toContain('Dokumente des Vereins gelten als zugestellt, wenn sie hier liegen und du benachrichtigt wurdest.');
+    expect(w?.textContent).toContain('Dokumente des Vereins gelten als zugestellt, wenn sie hier liegen und du darauf hingewiesen wurdest.');
+    // How the notice comes and what follows without opening.
+    expect(w?.textContent).toContain('als Benachrichtigung hier im Portal (die Glocke oben), nicht per E-Mail');
+    expect(w?.textContent).toContain('in der Regel nach 7 Tagen zusätzlich per Post');
     expect([...(w?.querySelectorAll('button') ?? [])].map((b) => b.textContent)).toEqual(['Einwilligen', 'Später', 'Jetzt nicht']);
     await click(button(app.container, 'Einwilligen'));
     await flush();
@@ -132,6 +135,9 @@ describe('inbox page', () => {
     expect(api.s.puts).toEqual([{ prompt: 'later' }]);
     expect(wizard(app.container)).toBeNull();
     expect(app.text()).toContain('Dein Schreibtisch erinnert dich daran.');
+    // Undecided, not switched off.
+    expect(app.text()).toContain('Noch nicht eingerichtet.');
+    expect(app.text()).not.toContain('Ausgeschaltet');
 
     const api2 = inboxApi();
     stubApi({ routes: api2.routes });
@@ -173,12 +179,31 @@ describe('inbox page', () => {
     expect(app.text()).toContain('Widerrufen. Wichtige Dokumente kommen wieder per Post.');
   });
 
-  it('without a member there is no wizard', async () => {
+  it('without a member there is no wizard, but an explanation', async () => {
     stubApi({ routes: inboxApi({ items: [], state: consent({ member: false }) }).routes });
-    const app = await renderApp({ path: INBOX_PATH });
+    const app = await renderApp({ path: `${INBOX_PATH}?einwilligung` });
     await flush();
     expect(wizard(app.container)).toBeNull();
-    expect(app.container.querySelector('main')?.textContent).not.toContain('Digitale Zustellung');
+    const main = app.container.querySelector('main');
+    expect(main?.textContent).toContain('Digitale Zustellung gibt es für Mitglieder des Vereins.');
+    expect(main?.textContent).not.toContain('Digitale Zustellung einrichten');
+  });
+
+  it('a failed load of the consent says so and tries again', async () => {
+    const api = inboxApi();
+    let fail = true;
+    const get = api.routes[`GET ${CONSENT}`];
+    api.routes[`GET ${CONSENT}`] = () => (fail ? jsonResponse({ error: 'internal' }, 500) : get());
+    stubApi({ routes: api.routes });
+    const app = await renderApp({ path: INBOX_PATH });
+    await flush();
+    expect(app.text()).toContain('Ob die digitale Zustellung eingerichtet ist, lässt sich gerade nicht laden.');
+    fail = false;
+    const section = app.container.querySelector('section[aria-labelledby="inbox-consent"]');
+    await click(button(section ?? app.container, 'Erneut versuchen'));
+    await flush();
+    expect(app.text()).not.toContain('lässt sich gerade nicht laden.');
+    expect(wizard(app.container)).not.toBeNull();
   });
 
   it('a failed choice keeps the wizard with an error', async () => {

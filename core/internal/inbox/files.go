@@ -101,16 +101,43 @@ func (s *Service) discard(u upload) {
 }
 
 // commit moves the upload to <sha256>.pdf. If a file with that content is
-// there already, the upload goes and the stored file stays: one file per
-// content.
+// there already and still matches hash and size, the upload goes and the
+// stored file stays (one file per content); its modification time is
+// renewed, so fileGrace protects it as a file just stored. A damaged file
+// is replaced by the upload. The caller holds s.files for reading until
+// the document is stored, so the purge cannot remove the file in between.
 func (s *Service) commit(u *upload) error {
 	final := filePath(s.dir, u.sha)
 	if _, err := os.Stat(final); err == nil {
-		s.discard(*u)
-		u.tmp = ""
-		return nil
+		f, err := s.openChecked(u.sha, u.size)
+		if err == nil {
+			_ = f.Close()
+			now := s.now()
+			if err := os.Chtimes(final, now, now); err != nil {
+				return fmt.Errorf("inbox: renew file: %w", err)
+			}
+			s.discard(*u)
+			u.tmp = ""
+			return nil
+		}
+		if !errors.Is(err, ErrFileCorrupt) {
+			return err
+		}
+		s.log.Warn("inbox: stored file does not match its hash, replaced by the upload")
+		// Windows does not rename over a read-only file.
+		if err := removeFile(final); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("inbox: replace file: %w", err)
+		}
 	}
 	if err := os.Rename(u.tmp, final); err != nil {
+		// A delivery of the same content at the same time may have
+		// stored it first; Windows then refuses the rename.
+		if f, cerr := s.openChecked(u.sha, u.size); cerr == nil {
+			_ = f.Close()
+			s.discard(*u)
+			u.tmp = ""
+			return nil
+		}
 		return fmt.Errorf("inbox: store file: %w", err)
 	}
 	u.tmp = ""

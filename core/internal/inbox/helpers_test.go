@@ -45,11 +45,16 @@ type sender struct {
 	mu   sync.Mutex
 	fail error
 	sent int
+	// during runs at the start of every send.
+	during func()
 }
 
 func (s *sender) Send(ctx context.Context, n notify.Notification) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.during != nil {
+		s.during()
+	}
 	if s.fail != nil {
 		return s.fail
 	}

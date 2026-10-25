@@ -4,6 +4,12 @@ Der Verein muss Mitgliedern rechtlich wichtige Dokumente zustellen – die Einla
 
 Vorbild ist das elektronische Postfach im Online-Banking: Laut EuGH (C-375/15, BAWAG) gilt eine Ablage im Portal nur dann als übermittelt, wenn der Absender aktiv darauf hinweist. Daraus folgen der eigene Schritt „Hinweis versandt“ und die Druckliste für ungeöffnete Dokumente.
 
+> **Stand für den Vorstand:** Die Verwaltungsoberfläche für das Postfach kommt in einem späteren Schritt. Bis dahin gibt es die **Druckliste** und das **Eintragen von Papier-Einwilligungen** nur über die API, also per Kommandozeile (siehe [Für den Vorstand](#für-den-vorstand), mit Beispielaufrufen). Das heißt:
+>
+> - Jemand im Vorstand (oder die Administration) muss die Druckliste **regelmäßig abrufen**, etwa einmal pro Woche und vor jeder Frist. Sonst bleibt das Versprechen „niemand bleibt ohne Dokument“ auf dem Papier: Die Liste füllt sich, aber niemand verschickt die Briefe.
+> - Eine Papier-Einwilligung gilt erst, wenn sie eingetragen ist. Kann sie gerade niemand eintragen, die Formulare sammeln und bis dahin wie „keine Einwilligung“ behandeln (das Mitglied bekommt Post).
+> - Module sollten bis dahin fristgebundene Dokumente (etwa die Einladung zur Mitgliederversammlung) nicht nur über das Postfach verschicken, solange niemand die Druckliste abarbeitet.
+
 Datenschutz: [Verarbeitungsverzeichnis Postfach](datenschutz/postfach.md). Für Modul-Entwickler: [sdk/inbox.md](../sdk/inbox.md).
 
 ## Ablauf
@@ -23,17 +29,58 @@ Ein Mitglied ohne Einwilligung, aber mit Konto sieht seine Dokumente trotzdem im
 
 - **Postfach** (`/postfach`, Navigationspunkt „Postfach“): die Dokumente, neueste zuerst, mit „Herunterladen“ und je Dokument einem kleinen Protokoll (zugestellt, Hinweis versandt, geöffnet). Ungeöffnete tragen „Neu“. Der Link aus dem Hinweis (`/postfach/<id>`) öffnet das Dokument mit seinem Protokoll.
 - **Zähler** in der oberen Leiste (Postfach-Symbol) und Abschnitt **Neu** des Schreibtischs: die ungeöffneten Dokumente.
-- **Einwilligungs-Assistent:** Solange keine Einwilligung vorliegt, steht er oben im Postfach. Er erklärt: „Dokumente des Vereins gelten als zugestellt, wenn sie hier liegen und du benachrichtigt wurdest.“ Knöpfe:
+- **Einwilligungs-Assistent:** Solange keine Einwilligung vorliegt, steht er oben im Postfach. Er erklärt: „Dokumente des Vereins gelten als zugestellt, wenn sie hier liegen und du darauf hingewiesen wurdest. Den Hinweis bekommst du als Benachrichtigung hier im Portal (die Glocke oben), nicht per E-Mail. Schau deshalb regelmäßig ins Portal. Öffnest du ein Dokument nicht, schickt der Verein es dir in der Regel nach 7 Tagen zusätzlich per Post.“ (Die 7 Tage sind die Voreinstellung; ein Modul kann für ein Dokument 0 bis 30 Tage wählen.) Knöpfe:
   - **Einwilligen** – ab jetzt digitale Zustellung.
   - **Später** – der Schreibtisch erinnert unter „Offene Assistenten“ daran.
   - **Jetzt nicht** – kein Hinweis mehr. Jederzeit wieder startbar im Menü (Profil → „Digitale Zustellung“) oder im Postfach mit „Digitale Zustellung einrichten“.
+- Nach **Später** zeigt das Postfach „Noch nicht eingerichtet“. Konten ohne Mitglied sehen unter „Digitale Zustellung“ nur eine kurze Erklärung, dass es die digitale Zustellung für Mitglieder gibt.
 - **Widerruf** im Postfach unter „Digitale Zustellung“ (mit Rückfrage). Danach kommt wieder Post. Bereits zugestellte Dokumente bleiben zugestellt.
 
 Ausgetretene sehen ihr Postfach nicht mehr, weil ihr Konto gesperrt ist. Auskunft (Art. 15 DSGVO) bekommen sie über den Vorstand.
 
 ## Für den Vorstand
 
-Die Verwaltungsoberfläche (Druckliste, Zustellprotokoll, Einwilligung vom Papierformular) folgt in einem eigenen Schritt. Die APIs gibt es schon; sie brauchen das Recht `core.inbox.manage` (Standard: `admin`, siehe [Rollen](rollen.md)):
+Die Verwaltungsoberfläche (Druckliste, Zustellprotokoll, Einwilligung vom Papierformular) folgt in einem eigenen Schritt. **Bis dahin geht das nur über die API**, am einfachsten mit `curl` und der Sitzung der Kommandozeile `vos`. Die Aufrufe brauchen das Recht `core.inbox.manage` (Standard: `admin`, siehe [Rollen](rollen.md)).
+
+### Die Gründe auf der Druckliste
+
+| Grund | Was er im Alltag heißt |
+| --- | --- |
+| `no_account` | Das Mitglied hat kein Konto im Portal (oder sein Konto ist gesperrt). Es kann gar nichts digital bekommen, darum geht das Dokument immer per Post. |
+| `no_consent` | Das Mitglied hat ein Konto, aber nicht eingewilligt, Dokumente digital zu bekommen. Es sieht das Dokument zwar im Portal, zugestellt wird ihm aber per Post. Der Posten bleibt offen, bis der Postversand vermerkt ist, auch wenn das Mitglied das Dokument im Portal öffnet. |
+| `unopened` | Das Mitglied hat eingewilligt, das Dokument aber nach der Frist (meist 7 Tage) noch nicht geöffnet. Es bekommt es zusätzlich per Post. Öffnet es das Dokument vorher doch noch, fällt der Posten weg. |
+
+### Beispielaufrufe
+
+Einmal anmelden (siehe [Kommandozeile](cli.md#anmelden)), dann liegt das Token in der Sitzungsdatei von `vos`:
+
+```sh
+vos login --url https://verein.example
+TOKEN=$(jq -r .token ~/.config/vereinos/session.json)   # macOS: ~/Library/Application Support/vereinos/session.json
+VEREIN=https://verein.example
+```
+
+Druckliste abrufen (offene Posten mit Name, Dokument und Grund, älteste zuerst):
+
+```sh
+curl -s -H "Authorization: Bearer $TOKEN" "$VEREIN/api/v1/inbox/admin/print-list" \
+  | jq -r '.items[] | [.id, .familyName, .givenName, .title.de, .reason] | @tsv'
+```
+
+Nach dem Verschicken des Briefs den Postversand vermerken (die erste Spalte ist die ID des Postens):
+
+```sh
+curl -s -X POST -H "Authorization: Bearer $TOKEN" "$VEREIN/api/v1/inbox/admin/deliveries/<posten-id>/postal"
+```
+
+Eine Papier-Einwilligung eintragen (die Mitglieds-ID zeigt `vos members list`); mit `false` statt `true` einen Widerruf auf Papier:
+
+```sh
+curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"given": true}' "$VEREIN/api/v1/inbox/admin/members/<mitglieds-id>/consent"
+```
+
+Alle Aufrufe:
 
 | Aufruf | Wirkung |
 | --- | --- |
@@ -74,6 +121,8 @@ Danach löscht die tägliche Bereinigung Dokument, Zustellungen, Ereignisse und 
 
 ## Prüfen
 
+**Was bedeutet das für den Vorstand?** Mit einer Prüfung lässt sich zeigen, dass der Zustellnachweis vollständig und unverändert ist: Kein Dokument, keine Datei und kein Eintrag „zugestellt“, „Hinweis versandt“ oder „geöffnet“ wurde nachträglich geändert, eingeschoben oder (außer durch die reguläre Bereinigung) gelöscht. Meldet die Prüfung `inbox intact`, ist alles in Ordnung. Meldet sie `inbox broken`, nichts löschen oder ändern und die Administration anrufen (siehe [Was tun bei Bruch?](#was-tun-bei-bruch)). Die Prüfung startet die Administration auf dem Server; die technischen Einzelheiten folgen hier.
+
 Jedes Ereignis (`delivered`, `hint_sent`, `opened`, `print_listed`, `postal_sent`, `consent_given`, `consent_withdrawn`, `purge`) trägt einen HMAC-SHA256 über seinen Inhalt, den Hash des Dokuments und den Prüfwert seines Vorgängers; jede Dokumentzeile trägt einen eigenen. Der Schlüssel kommt per HKDF aus `core.key` (Info `vereinos inbox v1`) und liegt nicht in der Datenbank. Geprüft wird lokal auf dem Server, als Dienstbenutzer:
 
 ```
@@ -85,7 +134,7 @@ Der Befehl prüft jede Dokumentzeile, jede PDF-Datei gegen ihren Hash, die Kette
 
 ```
 inbox broken at event 2001: mac_mismatch
-Next: keep a copy of core.db, core.key and the directory inbox and change or delete nothing. See docs/postfach.md, section "Prüfen".
+Next: keep a copy of core.db, core.key and the directory inbox and change or delete nothing. See docs/postfach.md, section "Was tun bei Bruch?".
 ```
 
 | Grund | Bedeutung |
@@ -98,7 +147,13 @@ Next: keep a copy of core.db, core.key and the directory inbox and change or del
 | `file_missing`, `file_changed` | Das PDF fehlt oder sein Inhalt passt nicht zum gespeicherten Hash. |
 | `delivery_mismatch` | Eine Zustellung passt nicht zu ihren Ereignissen (Mitglied, Weg oder ein Zeitpunkt geändert, ein Ereignis fehlt). |
 
-Exit-Codes, Benutzer und Hinweise zu Migrationen und Kopien wie bei `vos-core audit verify` (siehe [Prüfprotokoll prüfen](konfiguration.md#prüfprotokoll-prüfen)). Was tun bei Bruch: Kopie von `core.db`, `core.key` und `inbox/` sichern und nichts ändern; der Vorstand entscheidet über das weitere Vorgehen. **Grenzen:** Wer nur die neuesten Ereignisse löscht, fällt nicht auf. Wer den laufenden Server samt Datenordner übernimmt, kann die Kette neu berechnen.
+Exit-Codes, Benutzer und Hinweise zu Migrationen und Kopien wie bei `vos-core audit verify` (siehe [Prüfprotokoll prüfen](konfiguration.md#prüfprotokoll-prüfen)).
+
+### Was tun bei Bruch?
+
+Eine Kopie von `core.db`, `core.key` und dem Verzeichnis `inbox/` sichern und nichts ändern oder löschen, auch keine Sicherung zurückspielen. Dann den Vorstand informieren; er entscheidet über das weitere Vorgehen (etwa, ob betroffene Dokumente erneut per Post zugestellt werden).
+
+**Grenzen:** Wer nur die neuesten Ereignisse löscht, fällt nicht auf. Wer den laufenden Server samt Datenordner übernimmt, kann die Kette neu berechnen.
 
 ## Mustertexte
 
@@ -106,13 +161,15 @@ Vor Gebrauch rechtlich prüfen lassen. Der Verein hat entschieden: Die Satzung e
 
 **Satzung** (von der Mitgliederversammlung zu beschließen, § 58 Nr. 4 BGB):
 
-> Der Verein kann Mitgliedern, die dem zugestimmt haben, Mitteilungen und Einladungen auch zur Mitgliederversammlung in Textform über das Mitgliederportal zustellen. Ein Dokument gilt als zugegangen, sobald es im Postfach des Mitglieds abrufbar ist und das Mitglied darauf hingewiesen wurde. Die Zustimmung kann jederzeit widerrufen werden.
+> Der Verein kann Mitgliedern, die dem zugestimmt haben, Mitteilungen und Einladungen, auch zur Mitgliederversammlung, in Textform über das Mitgliederportal zustellen. Ein Dokument gilt als zugegangen, sobald es im Postfach des Mitglieds abrufbar ist und der Verein das Mitglied darauf hingewiesen hat (etwa durch eine Benachrichtigung im Mitgliederportal). Die Zustimmung kann jederzeit widerrufen werden.
 
-**Einwilligung auf Papier** (für Mitglieder ohne Portal-Zugang oder als Beleg; der Vorstand trägt sie danach ein):
+Zum Hinweis: Solange es keinen Hinweis per E-Mail gibt, ist der Hinweis eine Benachrichtigung im Portal (die Glocke oben und die Karte auf dem Schreibtisch). Das Mitglied sieht sie, wenn es sich anmeldet. Kommt später ein Hinweis per E-Mail dazu, passt der Satzungstext weiterhin; den Text der Einwilligung dann um „und per E-Mail“ ergänzen.
 
-> Ich bin damit einverstanden, dass mir der Verein Mitteilungen, Bescheide und Einladungen, auch zur Mitgliederversammlung, über mein Postfach im Mitgliederportal zustellt. Ein Dokument gilt als zugegangen, sobald es dort abrufbar ist und ich darauf hingewiesen wurde. Ich kann diese Einwilligung jederzeit im Portal oder gegenüber dem Vorstand widerrufen; danach erhalte ich die Dokumente wieder per Post.
+**Einwilligung auf Papier** (für Mitglieder mit Portal-Konto, die ihre Zustimmung lieber auf Papier geben, statt im Portal auf „Einwilligen“ zu klicken; der Vorstand trägt sie danach ein, siehe [Für den Vorstand](#für-den-vorstand)). Für Mitglieder ohne Portal-Konto ist der Bogen nicht gedacht: Sie können nichts digital empfangen und bekommen ihre Dokumente immer per Post (Grund `no_account`).
+
+> Ich habe ein Konto im Mitgliederportal des Vereins und bin damit einverstanden, dass mir der Verein Mitteilungen, Bescheide und Einladungen, auch zur Mitgliederversammlung, über mein Postfach im Mitgliederportal zustellt. Ein Dokument gilt als zugegangen, sobald es dort abrufbar ist und der Verein mich darauf hingewiesen hat. Den Hinweis bekomme ich als Benachrichtigung im Mitgliederportal; ich sehe ihn, wenn ich mich dort anmelde. Öffne ich ein Dokument nicht, schickt mir der Verein es in der Regel nach 7 Tagen zusätzlich per Post. Ich kann diese Einwilligung jederzeit im Portal oder gegenüber dem Vorstand widerrufen; danach erhalte ich die Dokumente wieder per Post.
 >
-> Name, Mitgliedsnummer, Ort, Datum, Unterschrift
+> Name, Mitgliedsnummer (falls vorhanden) oder Anschrift, Ort, Datum, Unterschrift
 
 Hinweis: Diese Einwilligung ist keine Einwilligung im Sinne der DSGVO. Sie legt nur fest, auf welchem Weg zugestellt wird; die Verarbeitung beruht auf der Mitgliedschaft (Art. 6 Abs. 1 lit. b DSGVO).
 

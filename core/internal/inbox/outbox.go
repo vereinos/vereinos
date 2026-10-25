@@ -101,6 +101,10 @@ func (s *Service) SendHints(ctx context.Context) (int, error) {
 		}
 		ok, err := s.sendHint(ctx, d)
 		switch {
+		case err != nil && ctx.Err() != nil:
+			// Shutting down is no failed attempt: the row stays as it
+			// is and goes after the next start (the key keeps it once).
+			return sent, nil
 		case err != nil:
 			failed++
 			s.log.WarnContext(ctx, "inbox: hint failed, will retry", "attempts", d.attempts+1, "err", err)

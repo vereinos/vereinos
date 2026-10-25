@@ -871,7 +871,8 @@
     "consent": {
       "title": "Receive documents digitally",
       "what": "The club can put invitations, notices and other important documents into your inbox here instead of sending them by post.",
-      "rule": "Documents of the club count as delivered once they are here and you have been notified.",
+      "rule": "Documents of the club count as delivered once they are here and you have been notified. You get the notice as a notification here in the portal (the bell at the top), not by email.",
+      "post": "So check the portal regularly. If you do not open a document, the club usually also sends it to you by post after 7 days.",
       "withdraw": "You can withdraw this here at any time. Then documents come by post again.",
       "agree": "Agree",
       "later": "Later",
@@ -890,8 +891,11 @@
       "cancel": "Cancel",
       "withdrawn": "Withdrawn. Important documents come by post again.",
       "inactive": "Off. Important documents come by post.",
+      "inactiveLater": "Not set up yet. Until then, important documents come by post.",
       "start": "Set up digital delivery",
-      "menu": "Digital delivery"
+      "menu": "Digital delivery",
+      "noMember": "Digital delivery is for members of the club. Your account does not belong to an active member. If that is wrong, please contact the board.",
+      "loadError": "Whether digital delivery is set up cannot be loaded right now."
     }
   },
   "calendar": {
