@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"bytes"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"strings"
@@ -200,12 +201,18 @@ func TestModuleAnswerSaysNothingAboutRecipients(t *testing.T) {
 	}
 }
 
+// fill gives imkerei n events with keys k1 … kn, straight through SQL.
+func (e *env) fill(n int) {
+	e.t.Helper()
+	e.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO calendar_events (id, source, key, title, location, url, all_day, start_date, end_date, audience, updated_at)
+		SELECT printf('00000000-0000-4000-8000-%012d', i), 'imkerei', 'k' || i, '{"de":"x"}', '', '', 1, '2026-11-01', '2026-11-02', 'all', '2026-10-25T08:00:00Z' FROM n`, n)
+}
+
 // A module keeps at most MaxPerSource events; replacing one still works.
 func TestModuleLimit(t *testing.T) {
 	e := newEnv(t)
-	e.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
-		INSERT INTO calendar_events (id, source, key, title, location, url, all_day, start_date, end_date, audience, updated_at)
-		SELECT printf('00000000-0000-4000-8000-%012d', i), 'imkerei', 'k' || i, '{"de":"x"}', '', '', 1, '2026-11-01', '2026-11-02', 'all', '2026-10-25T08:00:00Z' FROM n`, MaxPerSource)
+	e.fill(MaxPerSource)
 	h := e.moduleHandler()
 	if r := serve(t, h, "PUT", EventsPath+"/neu", "", eventBody(nil), imkerAuth); r.status != http.StatusConflict || r.body["error"] != "too_many" {
 		t.Fatalf("new event: %d %s", r.status, r.raw)
@@ -217,6 +224,73 @@ func TestModuleLimit(t *testing.T) {
 	brett := basic("brett", "secret-brett")
 	if r := serve(t, h, "PUT", EventsPath+"/neu", "", eventBody(map[string]any{"url": nil}), brett); r.status != http.StatusOK {
 		t.Fatalf("other module: %d %s", r.status, r.raw)
+	}
+}
+
+// At the limit the answer depends on source, key and count only: a subject
+// that names nobody gets the same answer as one of an active account, so
+// the limit does not tell whether a subject belongs to someone.
+func TestModuleLimitSameForHitAndMiss(t *testing.T) {
+	unknown := strings.Repeat("A", 43)
+	for _, tc := range []struct {
+		name   string
+		fill   int
+		method string
+		key    string
+		to     map[string]any // nil: DELETE without body
+		status int
+		rows   int    // events of imkerei afterwards
+		want   string // "" (key absent) or "hit" (event for the hit)
+	}{
+		{"1 new key, hit", MaxPerSource, "PUT", "neu", map[string]any{"subject": "hit"}, 409, MaxPerSource, ""},
+		{"2 new key, unknown subject", MaxPerSource, "PUT", "neu", map[string]any{"subject": unknown}, 409, MaxPerSource, ""},
+		{"2 new key, locked account", MaxPerSource, "PUT", "neu", map[string]any{"subject": "locked"}, 409, MaxPerSource, ""},
+		{"3 existing key, hit", MaxPerSource, "PUT", "k7", map[string]any{"subject": "hit"}, 200, MaxPerSource, "hit"},
+		{"4 existing key, unknown subject", MaxPerSource, "PUT", "k7", map[string]any{"subject": unknown}, 200, MaxPerSource - 1, ""},
+		{"5 below the limit, new key, unknown subject", MaxPerSource - 1, "PUT", "neu", map[string]any{"subject": unknown}, 200, MaxPerSource - 1, ""},
+		{"6 new key, role", MaxPerSource, "PUT", "neu", map[string]any{"role": "imker"}, 409, MaxPerSource, ""},
+		{"6 new key, all", MaxPerSource, "PUT", "neu", map[string]any{"all": true}, 409, MaxPerSource, ""},
+		{"6 delete existing key", MaxPerSource, "DELETE", "k7", nil, 204, MaxPerSource - 1, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			hit, locked := e.account(), e.account()
+			e.lock(locked)
+			e.fill(tc.fill)
+			var body any
+			if tc.to != nil {
+				to := map[string]any{}
+				for k, v := range tc.to {
+					switch v {
+					case "hit":
+						v = subject("imkerei", hit)
+					case "locked":
+						v = subject("imkerei", locked)
+					}
+					to[k] = v
+				}
+				body = eventBody(map[string]any{"to": to})
+			}
+			r := serve(t, e.moduleHandler(), tc.method, EventsPath+"/"+tc.key, "", body, imkerAuth)
+			if r.status != tc.status {
+				t.Fatalf("status %d %s, want %d", r.status, r.raw, tc.status)
+			}
+			if tc.status == http.StatusConflict && string(r.raw) != "{\"error\":\"too_many\"}\n" {
+				t.Fatalf("body %q", r.raw)
+			}
+			if n := e.count(`SELECT count(*) FROM calendar_events WHERE source = 'imkerei'`); n != tc.rows {
+				t.Fatalf("events = %d, want %d", n, tc.rows)
+			}
+			var audience string
+			var account sql.NullString
+			err := e.st.DB().QueryRow(`SELECT audience, account_id FROM calendar_events WHERE source = 'imkerei' AND key = ?`, tc.key).Scan(&audience, &account)
+			switch {
+			case tc.want == "" && err == nil:
+				t.Fatalf("event %s still there (%s)", tc.key, audience)
+			case tc.want == "hit" && (err != nil || audience != "account" || account.String != hit):
+				t.Fatalf("event %s: %s %q %v, want account %s", tc.key, audience, account.String, err, hit)
+			}
+		})
 	}
 }
 
