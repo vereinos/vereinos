@@ -4,7 +4,7 @@ Der Verein muss Mitgliedern rechtlich wichtige Dokumente zustellen – die Einla
 
 Vorbild ist das elektronische Postfach im Online-Banking: Laut EuGH (C-375/15, BAWAG) gilt eine Ablage im Portal nur dann als übermittelt, wenn der Absender aktiv darauf hinweist. Daraus folgen der eigene Schritt „Hinweis versandt“ und die Druckliste für ungeöffnete Dokumente.
 
-> **Stand für den Vorstand:** Das Postfach hat eine eigene Seite in der Verwaltung (**Verwaltung → Postfach**, für alle mit dem Recht `core.inbox.manage`). Dort arbeitest du die **Druckliste** ab, siehst je Dokument das **Zustellprotokoll**, stellst selbst ein PDF zu und trägst auf der Seite des Mitglieds **Papier-Einwilligungen** ein (Schritt für Schritt unter [Für den Vorstand](#für-den-vorstand)). Wichtig bleibt:
+> **Stand für den Vorstand:** Das Postfach hat eine eigene Seite in der Verwaltung (**Verwaltung → Postfach**, für alle mit dem Recht „Postfach verwalten“). Dort arbeitest du die **Druckliste** ab, siehst je Dokument das **Zustellprotokoll**, stellst selbst ein PDF zu und trägst auf der Seite des Mitglieds **Papier-Einwilligungen** ein (Schritt für Schritt unter [Für den Vorstand](#für-den-vorstand)). Wichtig bleibt:
 >
 > - Jemand im Vorstand muss die Druckliste **regelmäßig ansehen**, etwa einmal pro Woche und vor jeder Frist. Die Kachel „Postfach“ auf der Startseite der Verwaltung zeigt, wie viele Briefe offen sind. Sonst bleibt das Versprechen „niemand bleibt ohne Dokument“ auf dem Papier: Die Liste füllt sich, aber niemand verschickt die Briefe.
 > - Eine Papier-Einwilligung gilt erst, wenn sie eingetragen ist. Bis dahin bekommt das Mitglied Post.
@@ -39,25 +39,25 @@ Ausgetretene sehen ihr Postfach nicht mehr, weil ihr Konto gesperrt ist. Auskunf
 
 ## Für den Vorstand
 
-Alles Folgende steht in der Verwaltung unter **Postfach** (Kachel auf der Startseite der Verwaltung, Adresse `/verwaltung/postfach`). Dafür brauchst du das Recht `core.inbox.manage` (Standard: `admin`, siehe [Rollen](rollen.md)). Der Kern prüft das Recht bei jedem Aufruf selbst, nicht nur die Oberfläche.
+Alles Folgende steht in der Verwaltung unter **Postfach** (Kachel auf der Startseite der Verwaltung, Adresse `/verwaltung/postfach`). Dafür brauchst du das Recht „Postfach verwalten“ (standardmäßig hat es die Rolle „admin“, siehe [Rollen](rollen.md)). Das System prüft das Recht bei jedem Schritt selbst, nicht nur die Anzeige im Browser.
 
 Die Seite **Postfach** zeigt oben den Knopf **Dokument zustellen**, darunter, wie viele Briefe auf der **Druckliste** warten, und darunter die **Dokumente** (neueste zuerst, höchstens 200) mit ihren Zahlen: Empfänger, digital, per Post, geöffnet und noch offene Briefe. Ein Tipp auf ein Dokument öffnet sein Zustellprotokoll.
 
 ### Druckliste abarbeiten
 
-1. **Postfach → Druckliste öffnen.** Die offenen Posten stehen nach Dokument geordnet, je Posten mit Name und Grund (siehe Tabelle unten). Gelöschte Mitglieder erscheinen als „Gelöschtes Mitglied“.
-2. Je Dokument **PDF zum Drucken herunterladen** und die Briefe drucken. Der Abruf steht im Prüfprotokoll (`inbox.document_read`) und zählt nicht als „geöffnet“.
+1. **Postfach → Druckliste öffnen.** Die offenen Posten stehen nach Dokument geordnet, je Posten mit Name und Grund (siehe Tabelle unten). Gelöschte Mitglieder erscheinen als „Gelöschtes Mitglied“. Anschriften kennt VereinOS noch nicht: Nimm sie aus eurer eigenen Adressliste.
+2. Je Dokument **PDF zum Drucken herunterladen** und die Briefe drucken. Der Abruf wird im Prüfprotokoll vermerkt und zählt nicht als „geöffnet“.
 3. Mit **Liste drucken** druckst du die Liste selbst: nur Name, Dokument und Grund, ohne Knöpfe und Navigation. So kannst du beim Eintüten abhaken.
 4. Die Briefe verschicken.
-5. Die verschickten Posten auswählen (oder **Alle auswählen**) und **Als per Post versandt markieren**. Die Oberfläche vermerkt die Posten nacheinander. Klappt einer nicht, etwa weil er schon nicht mehr auf der Liste steht, steht die Meldung an diesem Posten; die anderen werden trotzdem vermerkt.
+5. Die verschickten Posten auswählen (oder **Alle auswählen**) und **Als per Post versandt markieren**. Eine Rückfrage nennt die Zahl der Briefe, denn das lässt sich nicht zurücknehmen: Die Posten verschwinden danach von der Druckliste. Nach dem Bestätigen werden die Posten nacheinander vermerkt. Klappt einer nicht, etwa weil er schon nicht mehr auf der Liste steht, steht die Meldung an diesem Posten; die anderen werden trotzdem vermerkt.
 
 ### Die Gründe auf der Druckliste
 
 | Grund | Was er im Alltag heißt |
 | --- | --- |
-| `no_account` | Das Mitglied hat kein Konto im Portal (oder sein Konto ist gesperrt). Es kann gar nichts digital bekommen, darum geht das Dokument immer per Post. |
-| `no_consent` | Das Mitglied hat ein Konto, aber nicht eingewilligt, Dokumente digital zu bekommen. Es sieht das Dokument zwar im Portal, zugestellt wird ihm aber per Post. Der Posten bleibt offen, bis der Postversand vermerkt ist, auch wenn das Mitglied das Dokument im Portal öffnet. |
-| `unopened` | Das Mitglied hat eingewilligt, das Dokument aber nach der Frist (meist 7 Tage) noch nicht geöffnet. Es bekommt es zusätzlich per Post. Öffnet es das Dokument vorher doch noch, fällt der Posten weg. |
+| Kein Konto | Das Mitglied hat kein Konto im Portal (oder sein Konto ist gesperrt). Es kann gar nichts digital bekommen, darum geht das Dokument immer per Post. |
+| Keine Einwilligung | Das Mitglied hat ein Konto, aber nicht eingewilligt, Dokumente digital zu bekommen. Es sieht das Dokument zwar im Portal, zugestellt wird ihm aber per Post. Der Posten bleibt offen, bis der Postversand vermerkt ist, auch wenn das Mitglied das Dokument im Portal öffnet. |
+| Nicht geöffnet | Das Mitglied hat eingewilligt, das Dokument aber nach der Frist (meist 7 Tage) noch nicht geöffnet. Es bekommt es zusätzlich per Post. Öffnet es das Dokument vorher doch noch, fällt der Posten weg. |
 
 ### Zustellprotokoll ansehen
 
@@ -65,26 +65,31 @@ Die Seite **Postfach** zeigt oben den Knopf **Dokument zustellen**, darunter, wi
 
 ### Dokument zustellen
 
-Der Vorstand kann selbst ein PDF zustellen, an alle aktiven Mitglieder oder an ein einzelnes Mitglied. Absender ist dann „Vorstand“ (Quelle `core.board`); im Postfach der Mitglieder steht „Vom Vorstand“.
+Der Vorstand kann selbst ein PDF zustellen, an alle aktiven Mitglieder oder an ein einzelnes Mitglied. Absender ist dann „Vorstand“; im Postfach der Mitglieder steht „Vom Vorstand“.
 
-1. **Postfach → Dokument zustellen** (oder auf der Seite eines Mitglieds **Dokument an dieses Mitglied zustellen**).
+1. **Postfach → Dokument zustellen** an alle aktiven Mitglieder. Für ein einzelnes Mitglied: **Mitglieder → das Mitglied öffnen → Dokument an dieses Mitglied zustellen**.
 2. **PDF wählen.** Nur PDF, höchstens 10 MB; der Browser prüft das vorab.
 3. **Titel und Art** (Einladung, Mitteilung, Bestätigung, Sonstiges). Den Titel sehen die Mitglieder im Postfach.
-4. **Empfänger:** alle aktiven Mitglieder oder, wenn du von der Seite eines Mitglieds kommst, nur dieses. Unter **Mehr Optionen** wählst du, wie lange der Nachweis aufbewahrt wird (3 Jahre Standard, 6 oder 10 Jahre nur für steuerlich oder handelsrechtlich aufzubewahrende Dokumente) und nach wie vielen Tagen ein ungeöffnetes Dokument per Post geht (Standard 7, 0 bis 30).
-5. **Zusammenfassung:** Der Kern zählt vorab, wer das Dokument wie bekommt, z. B. „12 bekommen es digital, 5 per Post (3 ohne Konto, 2 ohne Einwilligung)“. Die Vorschau nennt nur Zahlen, keine Namen. Darunter steht: „Zugestellt ist zugestellt: Das Dokument lässt sich danach nicht mehr ändern.“
-6. **Jetzt zustellen.** Weil die Zustellung an viele Personen rechtlich wirksam ist, fragt der Kern nach einer frischen Bestätigung (Passkey oder Code), wenn die letzte länger her ist. Danach erscheint die Bestätigung mit dem Link zum Zustellprotokoll; die Briefe stehen sofort auf der Druckliste.
+4. **Empfänger:** alle aktiven Mitglieder oder, wenn du von der Seite eines Mitglieds kommst, nur dieses (vorgewählt). Unter **Mehr Optionen** wählst du, wie lange der Nachweis aufbewahrt wird (3 Jahre Standard, 6 oder 10 Jahre nur für steuerlich oder handelsrechtlich aufzubewahrende Dokumente) und nach wie vielen Tagen ein ungeöffnetes Dokument per Post geht (Standard 7, 0 bis 30).
+5. **Zusammenfassung:** Das System zählt vorab, wer das Dokument wie bekommt, z. B. „12 bekommen es digital, 5 per Post (3 ohne Konto, 2 ohne Einwilligung)“. Die Vorschau nennt nur Zahlen, keine Namen. Darunter steht: „Zugestellt ist zugestellt: Das Dokument lässt sich danach nicht mehr ändern.“ Klappt das Zählen nicht, gibt es **Erneut versuchen**; würde niemand das Dokument bekommen, führt **Zurück zu Empfänger** zurück.
+6. **Jetzt zustellen.** Weil die Zustellung an viele Personen rechtlich wirksam ist, fragt das System nach einer frischen Bestätigung (Passkey oder Code), wenn die letzte länger her ist. Danach erscheint die Bestätigung mit dem Link zum Zustellprotokoll. Gehen Briefe per Post, stehen sie sofort auf der Druckliste, und ein Link führt direkt dorthin.
 
-In jedem Schritt gibt es **Später** (der Entwurf bleibt nur in diesem Browser-Tab, die Datei nicht; beim nächsten Öffnen wählst du die Datei noch einmal) und **Jetzt nicht** (Entwurf verwerfen). Ein Doppelklick oder ein erneuter Versuch nach einem Fehler stellt nichts doppelt zu. Jede Zustellung durch den Vorstand steht im Prüfprotokoll (`inbox.board_delivered`, nur mit den Zahlen digital und per Post).
+In jedem Schritt gibt es **Später** und **Jetzt nicht**:
+
+- **Später** merkt Titel und Auswahl, solange dieser Browser-Tab offen ist; die PDF-Datei nicht. Auf der Seite **Postfach** steht dann **Entwurf fortsetzen**, dort wählst du die Datei noch einmal. Ein Entwurf für ein einzelnes Mitglied öffnet wieder für dieses Mitglied, nie für alle.
+- **Jetzt nicht** verwirft deine Eingaben. Zugestellt wird in beiden Fällen nichts.
+
+Ein Doppelklick oder ein erneuter Versuch nach einem Fehler stellt nichts doppelt zu. Jede Zustellung durch den Vorstand wird im Prüfprotokoll vermerkt, nur mit den Zahlen digital und per Post, ohne Titel und Namen.
 
 ### Papier-Einwilligung eintragen
 
 1. **Mitglieder → das Mitglied öffnen.** Der Abschnitt **Digitale Zustellung** zeigt den Stand: ausgeschaltet (Dokumente kommen per Post) oder eingeschaltet, mit Datum und ob die Einwilligung **im Portal** oder **auf Papier** gegeben wurde.
-2. Liegt der unterschriebene Bogen vor (siehe [Mustertexte](#mustertexte)): **Papier-Einwilligung eintragen** und die Rückfrage bestätigen. Danach steht dort „auf Papier seit …“.
+2. Liegt der unterschriebene Bogen vor (siehe [Mustertexte](#mustertexte)): **Papier-Einwilligung eintragen** und die Rückfrage bestätigen. Danach steht dort „auf Papier seit …“. Digital bekommt das Mitglied Dokumente aber nur, wenn es auch ein Konto im Portal hat; ohne Konto kommt weiter Post (Grund „Kein Konto“ auf der Druckliste).
 3. Widerruft ein Mitglied auf Papier: **Einwilligung widerrufen** und bestätigen. Danach kommt wieder Post; bereits zugestellte Dokumente bleiben zugestellt.
 
-Eintragen geht nur für aktive Mitglieder. Beides steht im Prüfprotokoll (`inbox.consent_set`).
+Eintragen geht nur für aktive Mitglieder. Beides wird im Prüfprotokoll vermerkt.
 
-Ohne Oberfläche geht alles auch über die API, siehe [Ohne Oberfläche (API)](#ohne-oberfläche-api).
+Ohne Oberfläche geht alles auch über die API, siehe [Ohne Oberfläche (API)](#ohne-oberfläche-api). Dort stehen auch die technischen Namen (Gründe `no_account`, `no_consent`, `unopened`, Quelle `core.board`, Prüfprotokoll-Aktionen `inbox.document_read`, `inbox.board_delivered`, `inbox.consent_set`).
 
 ## Mitglieder-API
 

@@ -10,7 +10,7 @@ import { wrapButtonClass } from '@/components/wrap-button';
 import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
 import { useClubWizard } from '@/lib/club-wizard-context';
 import { grantsHave, useGrants, useReloadGrants } from '@/lib/grants-context';
-import { getPrintList, INBOX_ADMIN_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
+import { countPrintOpen, INBOX_ADMIN_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
 
 export const adminTileClass =
   'flex min-h-24 items-start gap-4 rounded-medium bg-surface-container p-4 text-on-surface hover:bg-surface-container-high focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
@@ -22,7 +22,8 @@ export const adminTileClass =
  * right, unless the rights could not be loaded: then, and if no tile is
  * left, a message offers to load them again. A link at the end leads back
  * to the desk; the navigation keeps its five targets. The inbox tile tells
- * how many entries of the print list are open.
+ * how many entries of the print list are open, or quietly that it could
+ * not count them.
  */
 export function AdminHomePage() {
   const { t } = useTranslation();
@@ -64,7 +65,12 @@ export function AdminHomePage() {
       {grants.state === 'ready' && areas.length > 0 ? (
         <AreaTiles
           areas={areas}
-          badges={printOpen > 0 ? { [INBOX_ADMIN_PATH]: t('admin.home.printOpen', { count: printOpen }) } : undefined}
+          badges={
+            typeof printOpen === 'number' && printOpen > 0
+              ? { [INBOX_ADMIN_PATH]: t('admin.home.printOpen', { count: printOpen }) }
+              : undefined
+          }
+          notes={printOpen === 'error' ? { [INBOX_ADMIN_PATH]: t('admin.home.printOpenError') } : undefined}
         />
       ) : (
         <div className="flex flex-col items-start gap-3 rounded-large bg-surface-container-low p-4" data-rights-problem="">
@@ -84,15 +90,19 @@ export function AdminHomePage() {
   );
 }
 
-/** The number of open entries of the print list; 0 without the right or if it cannot be read. */
-function usePrintOpen(allowed: boolean): number {
-  const [open, setOpen] = useState(0);
+/**
+ * The number of open entries of the print list, from the counts of the
+ * documents (no names travel for a number); 0 without the right, "error" if
+ * it cannot be read.
+ */
+function usePrintOpen(allowed: boolean): number | 'error' {
+  const [open, setOpen] = useState<number | 'error'>(0);
   useEffect(() => {
     if (!allowed) return;
     const controller = new AbortController();
-    getPrintList(controller.signal).then(
-      (items) => !controller.signal.aborted && setOpen(items.length),
-      () => undefined,
+    countPrintOpen(controller.signal).then(
+      (n) => !controller.signal.aborted && setOpen(n),
+      () => !controller.signal.aborted && setOpen('error'),
     );
     return () => controller.abort();
   }, [allowed]);
@@ -101,9 +111,18 @@ function usePrintOpen(allowed: boolean): number {
 
 /**
  * Links with symbol, name and a sentence; one column on phones, two from
- * 600px. badges adds a short note to the tile of a path, e.g. a count.
+ * 600px. badges adds a short note to the tile of a path, e.g. a count;
+ * notes a quiet line, e.g. that the count is missing.
  */
-export function AreaTiles({ areas, badges }: { areas: Destination[]; badges?: Record<string, string> }) {
+export function AreaTiles({
+  areas,
+  badges,
+  notes,
+}: {
+  areas: Destination[];
+  badges?: Record<string, string>;
+  notes?: Record<string, string>;
+}) {
   const { t } = useTranslation();
   return (
     <ul className="grid grid-cols-1 gap-3 medium:grid-cols-2">
@@ -119,6 +138,7 @@ export function AreaTiles({ areas, badges }: { areas: Destination[]; badges?: Re
                   {badges[to]}
                 </span>
               )}
+              {notes?.[to] && <span className="text-body-small text-on-surface-variant">{notes[to]}</span>}
             </span>
           </Link>
         </li>

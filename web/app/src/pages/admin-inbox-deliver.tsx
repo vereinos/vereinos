@@ -21,9 +21,12 @@ import {
   MEMBER_PARAM,
   newKey,
   previewRecipients,
+  PRINT_LIST_PATH,
   protocolPath,
+  readDraft,
   RETAIN_YEARS,
   uploadFilename,
+  writeDraft,
   type Delivered,
   type Kind,
   type Preview,
@@ -33,43 +36,9 @@ import { getMember } from '@/lib/members';
 import { RIGHT_MEMBERS_READ } from '@/lib/roles';
 import { useAdminErrorText } from './admin-inbox';
 
-/** The draft of "Later": only in the session of this tab, never the file. */
-export const DRAFT_KEY = 'vos.inbox-deliver.draft';
-
-interface Draft {
-  title: string;
-  kind: Kind;
-  all: boolean;
-  retainYears: number;
-  printAfterDays: number;
-}
-
-function readDraft(): Partial<Draft> | undefined {
-  try {
-    const raw = window.sessionStorage.getItem(DRAFT_KEY);
-    if (!raw) return undefined;
-    const v = JSON.parse(raw) as Record<string, unknown>;
-    const d: Partial<Draft> = {};
-    if (typeof v.title === 'string') d.title = v.title.slice(0, MAX_TITLE_LENGTH);
-    if (KINDS.includes(v.kind as Kind)) d.kind = v.kind as Kind;
-    if (typeof v.all === 'boolean') d.all = v.all;
-    if (RETAIN_YEARS.includes(v.retainYears as (typeof RETAIN_YEARS)[number])) d.retainYears = v.retainYears as number;
-    if (typeof v.printAfterDays === 'number' && v.printAfterDays >= 0 && v.printAfterDays <= MAX_PRINT_AFTER_DAYS) {
-      d.printAfterDays = Math.trunc(v.printAfterDays);
-    }
-    return d;
-  } catch {
-    return undefined;
-  }
-}
-
-function writeDraft(d: Draft | null) {
-  try {
-    if (d) window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d));
-    else window.sessionStorage.removeItem(DRAFT_KEY);
-  } catch {
-    // Without storage the draft is just gone.
-  }
+/** What the inbox page says after leaving the wizard (location state). */
+export interface LeaveState {
+  draft: 'saved' | 'discarded';
 }
 
 type Step = 1 | 2 | 3 | 4;
@@ -94,26 +63,32 @@ export function AdminInboxDeliverPage() {
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
   const { withReauth, dialog } = useReauth(totp);
   const errorText = useAdminErrorText();
-  const [draft] = useState(readDraft);
+  // A draft comes back only for the same target: a draft for all never
+  // turns a delivery to one member into one to all members, nor the reverse.
+  const [draft] = useState(() => {
+    const d = readDraft();
+    return d && d.memberId === memberId ? d : undefined;
+  });
 
   const [step, setStep] = useState<Step>(1);
   const [file, setFile] = useState<File | null>(null);
   const [key, setKey] = useState('');
   const [title, setTitle] = useState(draft?.title ?? '');
   const [kind, setKind] = useState<Kind>(draft?.kind ?? 'invitation');
-  const [all, setAll] = useState(memberId === '' || (draft?.all ?? false));
+  const [all, setAll] = useState(memberId === '');
   const [retainYears, setRetainYears] = useState(draft?.retainYears ?? RETAIN_YEARS[0]);
   const [printAfterDays, setPrintAfterDays] = useState(String(draft?.printAfterDays ?? DEFAULT_PRINT_AFTER_DAYS));
   const [memberName, setMemberName] = useState('');
   const [error, setError] = useState('');
   const [preview, setPreview] = useState<PreviewState>({ state: 'loading' });
+  const [previewAttempt, setPreviewAttempt] = useState(0);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
   const [done, setDone] = useState<Delivered | null>(null);
   const inFlight = useRef(false);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
-  const ids = { file: useId(), kind: useId(), to: useId(), retain: useId(), days: useId(), daysHint: useId() };
+  const ids = { file: useId(), kind: useId(), to: useId(), retain: useId(), leaveHint: useId() };
 
   const to: Recipients = all || memberId === '' ? { members: 'active' } : { member: memberId };
   const days = Number(printAfterDays);
@@ -150,11 +125,15 @@ export function AdminInboxDeliverPage() {
     );
     return () => controller.abort();
     // to is a new object each render; all and memberId decide it.
-  }, [step, all, memberId, errorText]);
+  }, [step, all, memberId, errorText, previewAttempt]);
 
+  // "Later" keeps the draft for this target; "Not now" drops it, but not a
+  // draft for another target that this run did not take up.
   function leave(keep: boolean) {
-    writeDraft(keep ? { title, kind, all, retainYears, printAfterDays: daysValid ? days : DEFAULT_PRINT_AFTER_DAYS } : null);
-    void navigate(INBOX_ADMIN_PATH);
+    if (keep) writeDraft({ title, kind, memberId, retainYears, printAfterDays: daysValid ? days : DEFAULT_PRINT_AFTER_DAYS });
+    else if (readDraft()?.memberId === memberId) writeDraft(null);
+    const state: LeaveState = { draft: keep ? 'saved' : 'discarded' };
+    void navigate(INBOX_ADMIN_PATH, { state });
   }
 
   function chooseFile(e: ChangeEvent<HTMLInputElement>) {
@@ -229,10 +208,16 @@ export function AdminInboxDeliverPage() {
             {t('inboxAdmin.deliverWizard.done.title')}
           </h2>
           <p className="text-body-large">{t('inboxAdmin.deliverWizard.done.text', { digital: done.digital, print: done.print })}</p>
+          {done.print > 0 && <p className="text-body-large">{t('inboxAdmin.deliverWizard.done.printHint')}</p>}
           <div className="flex max-w-full flex-wrap gap-2">
             <Button asChild className={wrapButtonClass}>
               <Link to={protocolPath(done.id)}>{t('inboxAdmin.deliverWizard.done.protocol')}</Link>
             </Button>
+            {done.print > 0 && (
+              <Button asChild variant="outline" className={wrapButtonClass}>
+                <Link to={PRINT_LIST_PATH}>{t('inboxAdmin.deliverWizard.done.toPrintList')}</Link>
+              </Button>
+            )}
             <Button asChild variant="outline" className={wrapButtonClass}>
               <Link to={INBOX_ADMIN_PATH}>{t('inboxAdmin.back')}</Link>
             </Button>
@@ -316,6 +301,7 @@ export function AdminInboxDeliverPage() {
                 </label>
               )}
             </fieldset>
+            {!memberId && <p className="text-body-medium text-on-surface-variant">{t('inboxAdmin.deliverWizard.to.oneMemberHint')}</p>}
             <details className="text-body-large">
               <summary className="min-h-12 cursor-pointer content-center rounded-small text-label-large focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring">
                 {t('inboxAdmin.deliverWizard.more')}
@@ -375,14 +361,29 @@ export function AdminInboxDeliverPage() {
               </p>
             )}
             {preview.state === 'error' && (
-              <p role="alert" className="text-body-large text-error">
-                {preview.message}
-              </p>
+              <div className="flex flex-col items-start gap-2">
+                <p role="alert" className="text-body-large text-error">
+                  {preview.message}
+                </p>
+                <div className="flex max-w-full flex-wrap gap-2">
+                  <Button variant="outline" className={wrapButtonClass} onClick={() => setPreviewAttempt((n) => n + 1)}>
+                    {t('inboxAdmin.retry')}
+                  </Button>
+                  <Button variant="ghost" className={wrapButtonClass} onClick={() => setStep(3)}>
+                    {t('inboxAdmin.deliverWizard.toRecipients')}
+                  </Button>
+                </div>
+              </div>
             )}
             {preview.state === 'ready' && (
               <p className="text-title-medium" data-preview="">
                 {total === 0 ? t('inboxAdmin.deliverWizard.preview.nobody') : previewText(t, preview.value)}
               </p>
+            )}
+            {preview.state === 'ready' && total === 0 && (
+              <Button variant="outline" className={cn('self-start', wrapButtonClass)} onClick={() => setStep(3)}>
+                {t('inboxAdmin.deliverWizard.toRecipients')}
+              </Button>
             )}
             <p className="text-body-large">{t('inboxAdmin.deliverWizard.final')}</p>
           </div>
@@ -407,18 +408,27 @@ export function AdminInboxDeliverPage() {
             total > 0 && (
               <Button className={wrapButtonClass} aria-disabled={sending || undefined} onClick={() => void send()}>
                 <Send aria-hidden="true" />
-                {t('inboxAdmin.deliverWizard.send')}
+                {sending ? t('inboxAdmin.deliverWizard.sending') : t('inboxAdmin.deliverWizard.send')}
               </Button>
             )
           )}
         </div>
-        <div className={cn('flex max-w-full flex-wrap gap-2 border-t border-outline-variant pt-3')}>
-          <Button variant="ghost" className={wrapButtonClass} onClick={() => leave(true)}>
-            {t('inboxAdmin.deliverWizard.later')}
-          </Button>
-          <Button variant="ghost" className={wrapButtonClass} onClick={() => leave(false)}>
-            {t('inboxAdmin.deliverWizard.notNow')}
-          </Button>
+        <div role="status" className="sr-only">
+          {sending ? t('inboxAdmin.deliverWizard.sending') : ''}
+        </div>
+        <div className="flex flex-col gap-2 border-t border-outline-variant pt-3">
+          <div className="flex max-w-full flex-wrap gap-2">
+            <Button variant="ghost" className={wrapButtonClass} aria-describedby={ids.leaveHint} onClick={() => leave(true)}>
+              {t('inboxAdmin.deliverWizard.later')}
+            </Button>
+            <Button variant="ghost" className={wrapButtonClass} aria-describedby={ids.leaveHint} onClick={() => leave(false)}>
+              {t('inboxAdmin.deliverWizard.notNow')}
+            </Button>
+          </div>
+          <div id={ids.leaveHint} className="flex flex-col gap-1 text-body-medium text-on-surface-variant">
+            <p>{t('inboxAdmin.deliverWizard.laterHint')}</p>
+            <p>{t('inboxAdmin.deliverWizard.notNowHint')}</p>
+          </div>
         </div>
       </section>
       {dialog}

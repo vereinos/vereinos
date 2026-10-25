@@ -993,7 +993,8 @@
       "toDesk": "Zum Schreibtisch",
       "inbox": "Druckliste, Zustellprotokolle und Dokumente zustellen.",
       "printOpen_one": "{{count}} Brief offen",
-      "printOpen_other": "{{count}} Briefe offen"
+      "printOpen_other": "{{count}} Briefe offen",
+      "printOpenError": "Offene Briefe konnten nicht gezählt werden."
     },
     "club": {
       "title": "Verein",
@@ -1031,7 +1032,7 @@
     },
     "printList": {
       "title": "Druckliste",
-      "intro": "Diese Briefe musst du per Post verschicken. Drucke das PDF, schick die Briefe und markiere die Posten danach als versandt.",
+      "intro": "Diese Briefe musst du per Post verschicken. Drucke das PDF, schick die Briefe und markiere die Posten danach als versandt. Anschriften stehen noch nicht in VereinOS: Nimm sie aus eurer eigenen Adressliste.",
       "loading": "Die Druckliste wird geladen …",
       "loadError": "Die Druckliste lässt sich gerade nicht laden.",
       "empty": "Die Druckliste ist leer. Gerade gibt es nichts per Post zu verschicken.",
@@ -1046,7 +1047,13 @@
       "marked_one": "{{count}} Posten als versandt markiert.",
       "marked_other": "{{count}} Posten als versandt markiert.",
       "partly_one": "{{count}} Posten als versandt markiert, {{failed}} nicht. Die Gründe stehen am Posten.",
-      "partly_other": "{{count}} Posten als versandt markiert, {{failed}} nicht. Die Gründe stehen am Posten."
+      "partly_other": "{{count}} Posten als versandt markiert, {{failed}} nicht. Die Gründe stehen am Posten.",
+      "confirmTitle": "Als versandt markieren?",
+      "confirmText_one": "{{count}} Brief als per Post verschickt markieren? Das lässt sich nicht zurücknehmen: Der Posten verschwindet von der Druckliste.",
+      "confirmText_other": "{{count}} Briefe als per Post verschickt markieren? Das lässt sich nicht zurücknehmen: Die Posten verschwinden von der Druckliste.",
+      "confirmYes_one": "Ja, {{count}} Brief markieren",
+      "confirmYes_other": "Ja, {{count}} Briefe markieren",
+      "confirmCancel": "Abbrechen"
     },
     "documents": {
       "title": "Dokumente",
@@ -1114,7 +1121,8 @@
         "label": "An wen?",
         "all": "Alle aktiven Mitglieder",
         "member": "Das ausgewählte Mitglied",
-        "memberNamed": "Nur an {{name}}"
+        "memberNamed": "Nur an {{name}}",
+        "oneMemberHint": "Für ein einzelnes Mitglied öffne das Mitglied unter „Mitglieder“ und wähle dort „Dokument an dieses Mitglied zustellen“."
       },
       "more": "Mehr Optionen",
       "retainLabel": "Aufbewahrung des Nachweises",
@@ -1124,7 +1132,7 @@
         "6": "6 Jahre",
         "10": "10 Jahre"
       },
-      "daysLabel": "Per Post, wenn nach so vielen Tagen nicht geöffnet",
+      "daysLabel": "Zusätzlich per Post, wenn nach … Tagen nicht geöffnet",
       "daysHint": "0 bis 30 Tage, Standard 7. Bei Fristen früher zustellen.",
       "daysInvalid": "Gib eine Zahl von 0 bis 30 ein.",
       "summary": {
@@ -1154,19 +1162,25 @@
       "notNow": "Jetzt nicht",
       "done": {
         "title": "Zugestellt",
-        "text": "{{digital}} digital, {{print}} per Post. Die Briefe stehen auf der Druckliste.",
-        "protocol": "Zum Zustellprotokoll"
-      }
+        "text": "{{digital}} digital, {{print}} per Post.",
+        "protocol": "Zum Zustellprotokoll",
+        "printHint": "Die Briefe stehen auf der Druckliste.",
+        "toPrintList": "Zur Druckliste"
+      },
+      "toRecipients": "Zurück zu Empfänger",
+      "sending": "Wird zugestellt …",
+      "laterHint": "Später: Titel und Auswahl bleiben in diesem Tab gemerkt, die PDF-Datei wählst du dann neu.",
+      "notNowHint": "Jetzt nicht: verwirft deine Eingaben."
     },
     "member": {
       "title": "Digitale Zustellung",
       "loading": "Der Stand wird geladen …",
       "loadError": "Der Stand der digitalen Zustellung lässt sich gerade nicht laden.",
       "inPortal": "Eingeschaltet, im Portal seit {{date}}. Dokumente kommen ins Postfach.",
-      "onPaper": "Eingeschaltet, auf Papier seit {{date}}. Dokumente kommen ins Postfach.",
+      "onPaper": "Eingeschaltet, auf Papier seit {{date}}. Hat das Mitglied ein Konto im Portal, kommen Dokumente ins Postfach, sonst weiter per Post.",
       "off": "Ausgeschaltet. Dokumente kommen per Post.",
       "enter": "Papier-Einwilligung eintragen",
-      "enterConfirm": "Liegt dir die unterschriebene Einwilligung auf Papier vor? Danach bekommt das Mitglied Dokumente ins Postfach statt per Post.",
+      "enterConfirm": "Liegt dir die unterschriebene Einwilligung auf Papier vor? Danach bekommt das Mitglied Dokumente ins Postfach statt per Post, sofern es ein Konto im Portal hat. Ohne Konto kommt weiter Post.",
       "enterYes": "Ja, eintragen",
       "enteredDone": "Die Papier-Einwilligung ist eingetragen.",
       "withdraw": "Einwilligung widerrufen",
@@ -1183,10 +1197,18 @@
       "notPdf": "Die Datei ist kein PDF. Wähl eine andere Datei.",
       "tooLarge": "Die Datei ist größer als 10 MB.",
       "quota": "Der Speicher für Dokumente ist voll. Die Administration muss ihn vergrößern.",
-      "keyConflict": "Dieser Durchlauf gehört schon zu einer anderen Datei. Fang bitte neu an.",
+      "keyConflict": "Das Dokument wurde schon mit einer anderen Datei begonnen. Starte bitte neu.",
       "noRecipients": "Niemand würde dieses Dokument bekommen.",
-      "network": "Keine Verbindung zum Kern. Prüf die Verbindung und versuch es noch einmal.",
+      "network": "Keine Verbindung zum Server. Prüf deine Internetverbindung und versuch es noch einmal.",
       "generic": "Das hat nicht geklappt. Versuch es noch einmal."
+    },
+    "draft": {
+      "title": "Angefangener Entwurf",
+      "text": "Du hast einen Entwurf gemerkt. Die PDF-Datei wählst du beim Fortsetzen noch einmal aus.",
+      "textNamed": "Du hast den Entwurf „{{title}}“ gemerkt. Die PDF-Datei wählst du beim Fortsetzen noch einmal aus.",
+      "resume": "Entwurf fortsetzen",
+      "saved": "Dein Entwurf ist gemerkt, solange dieser Tab offen ist. Du findest ihn hier unter „Entwurf fortsetzen“.",
+      "discarded": "Deine Eingaben sind verworfen. Es wurde nichts zugestellt."
     }
   }
 }

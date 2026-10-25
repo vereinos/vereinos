@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, FilePlus2, Printer } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
@@ -10,15 +10,18 @@ import { ApiError } from '@/lib/auth';
 import {
   BOARD_SOURCE,
   DELIVER_PATH,
+  draftPath,
   getPrintList,
   listDocuments,
   PRINT_LIST_PATH,
   protocolPath,
+  readDraft,
   type AdminDelivery,
   type DocumentSummary,
 } from '@/lib/inbox-admin';
 import { inLang } from '@/lib/notifications';
 import { useApiError } from '@/lib/use-api-error';
+import type { LeaveState } from './admin-inbox-deliver';
 
 export type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'forbidden' } | { state: 'ready'; value: T };
 
@@ -86,6 +89,8 @@ export function AdminInboxPage() {
   const { t } = useTranslation();
   const [printList, retryPrintList] = useLoad(getPrintList, []);
   const [docs, retryDocs] = useLoad(listDocuments, []);
+  const left = (useLocation().state as Partial<LeaveState> | null)?.draft;
+  const [draft] = useState(readDraft);
 
   if (printList.state === 'forbidden' || docs.state === 'forbidden') return <Forbidden />;
 
@@ -96,7 +101,25 @@ export function AdminInboxPage() {
         <p className="text-body-large text-on-surface-variant">{t('inboxAdmin.intro')}</p>
       </header>
 
-      <Button asChild className={`self-start ${wrapButtonClass}`}>
+      <div role="status" aria-live="polite" className="text-body-large empty:hidden">
+        {left === 'saved' && draft ? t('inboxAdmin.draft.saved') : left === 'discarded' ? t('inboxAdmin.draft.discarded') : ''}
+      </div>
+
+      {draft && (
+        <section aria-labelledby="inbox-admin-draft" className="flex flex-col items-start gap-3 rounded-large bg-secondary-container p-4 text-on-secondary-container" data-draft="">
+          <h2 id="inbox-admin-draft" className="text-title-large">
+            {t('inboxAdmin.draft.title')}
+          </h2>
+          <p className="text-body-large wrap-anywhere">
+            {draft.title.trim() ? t('inboxAdmin.draft.textNamed', { title: draft.title.trim() }) : t('inboxAdmin.draft.text')}
+          </p>
+          <Button asChild className={wrapButtonClass}>
+            <Link to={draftPath(draft)}>{t('inboxAdmin.draft.resume')}</Link>
+          </Button>
+        </section>
+      )}
+
+      <Button asChild variant={draft ? 'outline' : 'default'} className={`self-start ${wrapButtonClass}`}>
         <Link to={DELIVER_PATH}>
           <FilePlus2 aria-hidden="true" />
           {t('inboxAdmin.deliver')}

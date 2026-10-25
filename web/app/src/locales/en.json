@@ -993,7 +993,8 @@
       "toDesk": "Go to the desk",
       "inbox": "Print list, delivery records and delivering documents.",
       "printOpen_one": "{{count}} letter open",
-      "printOpen_other": "{{count}} letters open"
+      "printOpen_other": "{{count}} letters open",
+      "printOpenError": "Open letters could not be counted."
     },
     "club": {
       "title": "Club",
@@ -1031,7 +1032,7 @@
     },
     "printList": {
       "title": "Print list",
-      "intro": "You need to send these letters by post. Print the PDF, send the letters and then mark the entries as sent.",
+      "intro": "You need to send these letters by post. Print the PDF, send the letters and then mark the entries as sent. Addresses are not in VereinOS yet: take them from your own address list.",
       "loading": "Loading the print list …",
       "loadError": "The print list cannot be loaded right now.",
       "empty": "The print list is empty. There is nothing to send by post right now.",
@@ -1046,7 +1047,13 @@
       "marked_one": "{{count}} entry marked as sent.",
       "marked_other": "{{count}} entries marked as sent.",
       "partly_one": "{{count}} entry marked as sent, {{failed}} not. The reasons are shown at the entries.",
-      "partly_other": "{{count}} entries marked as sent, {{failed}} not. The reasons are shown at the entries."
+      "partly_other": "{{count}} entries marked as sent, {{failed}} not. The reasons are shown at the entries.",
+      "confirmTitle": "Mark as sent?",
+      "confirmText_one": "Mark {{count}} letter as sent by post? This cannot be undone: the entry leaves the print list.",
+      "confirmText_other": "Mark {{count}} letters as sent by post? This cannot be undone: the entries leave the print list.",
+      "confirmYes_one": "Yes, mark {{count}} letter",
+      "confirmYes_other": "Yes, mark {{count}} letters",
+      "confirmCancel": "Cancel"
     },
     "documents": {
       "title": "Documents",
@@ -1114,7 +1121,8 @@
         "label": "To whom?",
         "all": "All active members",
         "member": "The chosen member",
-        "memberNamed": "Only to {{name}}"
+        "memberNamed": "Only to {{name}}",
+        "oneMemberHint": "For a single member, open the member under “Members” and choose “Deliver a document to this member” there."
       },
       "more": "More options",
       "retainLabel": "How long to keep the proof",
@@ -1124,7 +1132,7 @@
         "6": "6 years",
         "10": "10 years"
       },
-      "daysLabel": "By post if not opened after this many days",
+      "daysLabel": "Also by post if not opened after … days",
       "daysHint": "0 to 30 days, default 7. Deliver earlier when there is a deadline.",
       "daysInvalid": "Enter a number from 0 to 30.",
       "summary": {
@@ -1154,19 +1162,25 @@
       "notNow": "Not now",
       "done": {
         "title": "Delivered",
-        "text": "{{digital}} digital, {{print}} by post. The letters are on the print list.",
-        "protocol": "To the delivery record"
-      }
+        "text": "{{digital}} digital, {{print}} by post.",
+        "protocol": "To the delivery record",
+        "printHint": "The letters are on the print list.",
+        "toPrintList": "To the print list"
+      },
+      "toRecipients": "Back to recipients",
+      "sending": "Delivering …",
+      "laterHint": "Later: title and choices are kept in this tab; you choose the PDF file again.",
+      "notNowHint": "Not now: discards your input."
     },
     "member": {
       "title": "Digital delivery",
       "loading": "Loading the state …",
       "loadError": "The state of digital delivery cannot be loaded right now.",
       "inPortal": "On, in the portal since {{date}}. Documents go to the inbox.",
-      "onPaper": "On, on paper since {{date}}. Documents go to the inbox.",
+      "onPaper": "On, on paper since {{date}}. If the member has an account in the portal, documents go to the inbox; otherwise they still come by post.",
       "off": "Off. Documents come by post.",
       "enter": "Enter paper consent",
-      "enterConfirm": "Do you have the signed consent on paper? Then the member gets documents in the inbox instead of by post.",
+      "enterConfirm": "Do you have the signed consent on paper? Then the member gets documents in the inbox instead of by post, as long as they have an account in the portal. Without an account, post continues.",
       "enterYes": "Yes, enter it",
       "enteredDone": "The paper consent is entered.",
       "withdraw": "Withdraw consent",
@@ -1183,10 +1197,18 @@
       "notPdf": "The file is not a PDF. Choose another file.",
       "tooLarge": "The file is larger than 10 MB.",
       "quota": "The storage for documents is full. The administration has to enlarge it.",
-      "keyConflict": "This run already belongs to another file. Please start again.",
+      "keyConflict": "This document was already started with another file. Please start again.",
       "noRecipients": "Nobody would get this document.",
-      "network": "No connection to the core. Check the connection and try again.",
+      "network": "No connection to the server. Check your internet connection and try again.",
       "generic": "That did not work. Please try again."
+    },
+    "draft": {
+      "title": "Unfinished draft",
+      "text": "You have kept a draft. Choose the PDF file again when you continue.",
+      "textNamed": "You have kept the draft “{{title}}”. Choose the PDF file again when you continue.",
+      "resume": "Continue draft",
+      "saved": "Your draft is kept while this tab is open. You find it here under “Continue draft”.",
+      "discarded": "Your input is discarded. Nothing was delivered."
     }
   }
 }

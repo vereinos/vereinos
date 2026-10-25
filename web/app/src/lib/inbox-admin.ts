@@ -362,3 +362,56 @@ export async function deliverDocument(meta: DeliverMeta, file: Blob): Promise<De
     clearTimeout(timer);
   }
 }
+
+/** The draft of "Later": only in the session of this tab, never the file or the key. */
+export const DRAFT_KEY = 'vos.inbox-deliver.draft';
+
+export interface Draft {
+  title: string;
+  kind: Kind;
+  /** The member the wizard was opened for; "" for all active members. */
+  memberId: string;
+  retainYears: number;
+  printAfterDays: number;
+}
+
+/** The draft, checked again; undefined if there is none or it is unusable. */
+export function readDraft(): Draft | undefined {
+  try {
+    const raw = window.sessionStorage.getItem(DRAFT_KEY);
+    if (!raw) return undefined;
+    const v = JSON.parse(raw) as Record<string, unknown>;
+    if (typeof v !== 'object' || v === null) return undefined;
+    const days = typeof v.printAfterDays === 'number' ? Math.trunc(v.printAfterDays) : DEFAULT_PRINT_AFTER_DAYS;
+    return {
+      title: typeof v.title === 'string' ? v.title.slice(0, MAX_TITLE_LENGTH) : '',
+      kind: KINDS.includes(v.kind as Kind) ? (v.kind as Kind) : 'invitation',
+      memberId: typeof v.memberId === 'string' ? v.memberId : '',
+      retainYears: RETAIN_YEARS.includes(v.retainYears as (typeof RETAIN_YEARS)[number]) ? (v.retainYears as number) : RETAIN_YEARS[0],
+      printAfterDays: days >= 0 && days <= MAX_PRINT_AFTER_DAYS ? days : DEFAULT_PRINT_AFTER_DAYS,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keeps the draft, or drops it with null. */
+export function writeDraft(d: Draft | null): void {
+  try {
+    if (d) window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+    else window.sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // Without storage the draft is just gone.
+  }
+}
+
+/** The wizard for the target of a draft: the same member, or all. */
+export function draftPath(d: Pick<Draft, 'memberId'>): string {
+  return d.memberId ? `${DELIVER_PATH}?${MEMBER_PARAM}=${encodeURIComponent(d.memberId)}` : DELIVER_PATH;
+}
+
+/** The open letters of the print list from the counts of the documents, without names. */
+export async function countPrintOpen(signal?: AbortSignal): Promise<number> {
+  const docs = await listDocuments(signal);
+  return docs.reduce((n, d) => n + d.postalOpen, 0);
+}

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ADMIN_DESTINATIONS } from '@/components/destinations';
 import { apiMember, byText, renderMembersApp, type } from '@/test/members';
 import { calls, click, flush, jsonResponse, rightsOnly, stubApi } from '@/test/render';
-import { DRAFT_KEY } from './admin-inbox-deliver';
+import { DRAFT_KEY } from '@/lib/inbox-admin';
 
 const ADMIN = '/api/v1/inbox/admin';
 const INBOX_ONLY = rightsOnly('core.inbox.manage');
@@ -27,16 +27,30 @@ function entry(id: string, doc: string, given: string, family: string, reason: s
 const live = (root: Element) => [...root.querySelectorAll('main [aria-live]')].map((e) => e.textContent).join(' ');
 
 describe('start page of the administration', () => {
+  const docSummary = (id: string, postalOpen: number) => ({
+    id,
+    source: 'core.board',
+    kind: 'notice',
+    title: { de: id },
+    createdAt: '2026-10-20T08:00:00Z',
+    recipients: 3,
+    digital: 2,
+    print: 1,
+    opened: 0,
+    postalOpen,
+  });
+
   it('shows the inbox tile with the open letters to an account with only core.inbox.manage', async () => {
-    stubApi({
+    const mock = stubApi({
       rights: INBOX_ONLY,
       routes: {
-        [`GET ${ADMIN}/print-list`]: () =>
-          jsonResponse({ items: [entry('d1', 'doc1', 'Anna', 'A', 'no_account'), entry('d2', 'doc1', 'Bea', 'B', 'no_consent')] }),
+        [`GET ${ADMIN}/documents`]: () => jsonResponse({ items: [docSummary('doc1', 1), docSummary('doc2', 0), docSummary('doc3', 1)] }),
       },
     });
     const app = await renderMembersApp({ path: '/verwaltung' });
     await flush();
+    // The count comes from the numbers of the documents: no names travel for it.
+    expect(calls(mock).filter((c) => c.includes('/print-list'))).toEqual([]);
     const tiles = [...app.container.querySelectorAll<HTMLAnchorElement>('main ul a')];
     expect(tiles.map((a) => a.getAttribute('href'))).toEqual(['/verwaltung/postfach']);
     expect(tiles[0]!.textContent).toContain('Postfach');
@@ -50,12 +64,22 @@ describe('start page of the administration', () => {
   });
 
   it('keeps the inbox tile without a count when the print list is empty', async () => {
-    stubApi({ rights: INBOX_ONLY, routes: { [`GET ${ADMIN}/print-list`]: () => jsonResponse({ items: [] }) } });
+    stubApi({ rights: INBOX_ONLY, routes: { [`GET ${ADMIN}/documents`]: () => jsonResponse({ items: [docSummary('doc1', 0)] }) } });
     const app = await renderMembersApp({ path: '/verwaltung' });
     await flush();
     const tile = app.container.querySelector('main ul a');
     expect(tile?.textContent).toContain('Postfach');
     expect(tile?.textContent).not.toContain('offen');
+    expect(tile?.textContent).not.toContain('gezählt');
+  });
+
+  it('says quietly on the tile when the open letters cannot be counted', async () => {
+    stubApi({ rights: INBOX_ONLY, routes: { [`GET ${ADMIN}/documents`]: () => jsonResponse({ error: 'internal' }, 500) } });
+    const app = await renderMembersApp({ path: '/verwaltung' });
+    await flush();
+    const tile = app.container.querySelector('main ul a');
+    expect(tile?.textContent).toContain('Postfach');
+    expect(tile?.textContent).toContain('Offene Briefe konnten nicht gezählt werden.');
   });
 
   it('has no inbox tile without the right', async () => {
@@ -149,11 +173,30 @@ describe('print list', () => {
     expect(download.getAttribute('href')).toBe(`${ADMIN}/documents/doc1/file`);
   });
 
+  it('tells where the addresses come from', async () => {
+    const { app } = await open(() => jsonResponse({}));
+    expect(app.text()).toContain('Anschriften stehen noch nicht in VereinOS');
+  });
+
+  it('asks with the number of letters before marking, and Cancel marks nothing', async () => {
+    const { app, mock } = await open(() => jsonResponse({}));
+    await click(box(app.container, 'd1'));
+    await click(box(app.container, 'd3'));
+    await click(byText(app.container, 'main button', 'Als per Post versandt markieren'));
+    const dialog = app.container.querySelector<HTMLDialogElement>('dialog')!;
+    expect(dialog.textContent).toContain('2 Briefe als per Post verschickt markieren? Das lässt sich nicht zurücknehmen');
+    await click(byText(dialog, 'button', 'Abbrechen'));
+    await flush();
+    expect(calls(mock).filter((c) => c.startsWith('POST'))).toEqual([]);
+    expect(entries(app.container)).toEqual(['d1', 'd2', 'd3']);
+  });
+
   it('marks two chosen entries one after the other, and they are gone', async () => {
     const { app, mock } = await open(() => jsonResponse({}));
     await click(box(app.container, 'd1'));
     await click(box(app.container, 'd3'));
     await click(byText(app.container, 'main button', 'Als per Post versandt markieren'));
+    await click(byText(app.container, 'dialog button', 'Ja, 2 Briefe markieren'));
     await flush();
     expect(calls(mock).filter((c) => c.startsWith('POST'))).toEqual([
       `POST ${ADMIN}/deliveries/d1/postal`,
@@ -168,6 +211,7 @@ describe('print list', () => {
     await click(app.container.querySelector('main label input[type="checkbox"]')); // "Alle auswählen"
     expect(box(app.container, 'd2').checked).toBe(true);
     await click(byText(app.container, 'main button', 'Als per Post versandt markieren'));
+    await click(byText(app.container, 'dialog button', 'Ja, 3 Briefe markieren'));
     await flush();
     expect(calls(mock).filter((c) => c.startsWith('POST'))).toHaveLength(3);
     expect(entries(app.container)).toEqual(['d1']);
@@ -256,11 +300,14 @@ describe('wizard "Dokument zustellen"', () => {
 
   const next = (root: Element) => click(byText(root, 'main button', 'Weiter'));
 
-  function stub(deliver: () => Response | Promise<Response> = () => jsonResponse({ id: 'doc9', digital: 12, print: 5 }, 201)) {
+  function stub(
+    deliver: () => Response | Promise<Response> = () => jsonResponse({ id: 'doc9', digital: 12, print: 5 }, 201),
+    recipients: () => Response | Promise<Response> = () => jsonResponse({ digital: 12, noAccount: 3, noConsent: 2 }),
+  ) {
     return stubApi({
       rights: INBOX_ONLY,
       routes: {
-        [`POST ${ADMIN}/recipients`]: () => jsonResponse({ digital: 12, noAccount: 3, noConsent: 2 }),
+        [`POST ${ADMIN}/recipients`]: recipients,
         [`POST ${ADMIN}/documents`]: deliver,
         [`GET ${ADMIN}/print-list`]: () => jsonResponse({ items: [] }),
         [`GET ${ADMIN}/documents`]: () => jsonResponse({ items: [] }),
@@ -337,7 +384,65 @@ describe('wizard "Dokument zustellen"', () => {
       print_after_days: 7,
     });
     expect(app.text()).toContain('12 digital, 5 per Post.');
+    expect(app.text()).toContain('Die Briefe stehen auf der Druckliste.');
     expect(app.container.querySelector('main a[href="/verwaltung/postfach/doc9"]')?.textContent).toBe('Zum Zustellprotokoll');
+    expect(app.container.querySelector('main a[href="/verwaltung/postfach/druckliste"]')?.textContent).toBe('Zur Druckliste');
+  });
+
+  it('says nothing about the print list when no letter goes by post', async () => {
+    stub(() => jsonResponse({ id: 'doc9', digital: 12, print: 0 }, 201));
+    const app = await toSummary();
+    await click(byText(app.container, 'main button', 'Jetzt zustellen'));
+    await flush();
+    expect(app.text()).toContain('12 digital, 0 per Post.');
+    expect(app.text()).not.toContain('Druckliste');
+  });
+
+  it('shows "Wird zugestellt …" while sending', async () => {
+    let release: (r: Response) => void = () => undefined;
+    stub(() => new Promise<Response>((resolve) => (release = resolve)));
+    const app = await toSummary();
+    await click(byText(app.container, 'main button', 'Jetzt zustellen'));
+    expect(byText(app.container, 'main button', 'Wird zugestellt …').getAttribute('aria-disabled')).toBe('true');
+    expect(app.container.querySelector('main [role="status"].sr-only')?.textContent).toBe('Wird zugestellt …');
+    await act(async () => release(jsonResponse({ id: 'doc9', digital: 12, print: 5 }, 201)));
+    await flush();
+    expect(app.text()).toContain('12 digital, 5 per Post.');
+  });
+
+  it('offers "Erneut versuchen" and "Zurück zu Empfänger" when the preview fails', async () => {
+    let attempt = 0;
+    const mock = stub(undefined, () =>
+      ++attempt === 1 ? jsonResponse({ error: 'internal' }, 500) : jsonResponse({ digital: 1, noAccount: 0, noConsent: 0 }),
+    );
+    const app = await toSummary();
+    expect(live(app.container) + app.text()).toContain('Das hat nicht geklappt.');
+    expect(app.container.querySelector('[data-preview]')).toBeNull();
+    await click(byText(app.container, 'main button', 'Erneut versuchen'));
+    await flush();
+    expect(calls(mock).filter((c) => c === `POST ${ADMIN}/recipients`)).toHaveLength(2);
+    expect(app.container.querySelector('[data-preview]')?.textContent).toBe('1 bekommt es digital');
+    expect(byText(app.container, 'main button', 'Jetzt zustellen')).toBeTruthy();
+  });
+
+  it('leads back to the recipients when nobody would get the document', async () => {
+    stub(undefined, () => jsonResponse({ digital: 0, noAccount: 0, noConsent: 0 }));
+    const app = await toSummary();
+    expect(app.text()).toContain('Niemand würde dieses Dokument bekommen.');
+    expect(app.container.querySelector('main button')?.textContent).not.toContain('Jetzt zustellen');
+    await click(byText(app.container, 'main button', 'Zurück zu Empfänger'));
+    expect(app.text()).toContain('Schritt 3 von 4');
+  });
+
+  it('tells how to deliver to a single member', async () => {
+    stub();
+    const app = await renderMembersApp({ path: '/verwaltung/postfach/zustellen' });
+    await flush();
+    await chooseFile(app.container, pdfFile());
+    await next(app.container);
+    await type(app.container.querySelector('main input[name="title"]'), 'Einladung');
+    await next(app.container);
+    expect(app.text()).toContain('Für ein einzelnes Mitglied öffne das Mitglied');
   });
 
   it.each([
@@ -355,8 +460,64 @@ describe('wizard "Dokument zustellen"', () => {
     expect(app.current().pathname).toBe('/verwaltung/postfach');
     expect(calls(mock).filter((c) => c.startsWith('POST'))).toEqual([]);
     const draft = window.sessionStorage.getItem(DRAFT_KEY);
-    if (keeps) expect(JSON.parse(draft ?? '{}')).toMatchObject({ title: 'Entwurf' });
-    else expect(draft).toBeNull();
+    if (keeps) {
+      expect(JSON.parse(draft ?? '{}')).toMatchObject({ title: 'Entwurf', memberId: '' });
+      expect(live(app.container)).toContain('Dein Entwurf ist gemerkt');
+      const resume = app.container.querySelector<HTMLAnchorElement>('[data-draft] a');
+      expect(resume?.textContent).toBe('Entwurf fortsetzen');
+      expect(resume?.getAttribute('href')).toBe('/verwaltung/postfach/zustellen');
+      expect(app.container.querySelector('[data-draft]')?.textContent).toContain('„Entwurf“');
+    } else {
+      expect(draft).toBeNull();
+      expect(live(app.container)).toContain('Deine Eingaben sind verworfen.');
+      expect(app.container.querySelector('[data-draft]')).toBeNull();
+    }
+    window.sessionStorage.clear();
+  });
+
+  it('explains "Später" and "Jetzt nicht" in the wizard', async () => {
+    stub();
+    const app = await renderMembersApp({ path: '/verwaltung/postfach/zustellen' });
+    await flush();
+    expect(app.text()).toContain('Später: Titel und Auswahl bleiben in diesem Tab gemerkt');
+    expect(app.text()).toContain('Jetzt nicht: verwirft deine Eingaben.');
+  });
+
+  it('never takes "all" from a draft into a delivery to one member', async () => {
+    window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ title: 'An alle', kind: 'notice', memberId: '', all: true, retainYears: 3, printAfterDays: 7 }));
+    const mock = stub();
+    const app = await renderMembersApp({ path: '/verwaltung/postfach/zustellen?mitglied=m-7' });
+    await flush();
+    expect(app.text()).not.toContain('Dein Entwurf ist wieder da.');
+    await chooseFile(app.container, pdfFile());
+    await next(app.container);
+    expect(app.container.querySelector<HTMLInputElement>('main input[name="title"]')?.value).toBe('');
+    await type(app.container.querySelector('main input[name="title"]'), 'Bestätigung');
+    await next(app.container);
+    const radios = [...app.container.querySelectorAll<HTMLInputElement>('main input[type="radio"]')];
+    expect(radios.map((r) => r.checked)).toEqual([false, true]);
+    await next(app.container);
+    await flush();
+    const preview = mock.mock.calls.find(([url]) => String(url) === `${ADMIN}/recipients`);
+    expect(JSON.parse(String(preview?.[1]?.body))).toEqual({ member: 'm-7' });
+    // "Jetzt nicht" here leaves the draft for all alone.
+    await click(byText(app.container, 'main button', 'Jetzt nicht'));
+    await flush();
+    expect(JSON.parse(window.sessionStorage.getItem(DRAFT_KEY) ?? '{}')).toMatchObject({ title: 'An alle' });
+    window.sessionStorage.clear();
+  });
+
+  it('resumes a draft for one member with that member', async () => {
+    window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ title: 'Für Erika', kind: 'confirmation', memberId: 'm-7', retainYears: 3, printAfterDays: 7 }));
+    stub();
+    const app = await renderMembersApp({ path: '/verwaltung/postfach' });
+    await flush();
+    const resume = app.container.querySelector<HTMLAnchorElement>('[data-draft] a');
+    expect(resume?.getAttribute('href')).toBe('/verwaltung/postfach/zustellen?mitglied=m-7');
+    await click(resume!);
+    await flush();
+    expect(app.text()).toContain('Dein Entwurf ist wieder da.');
+    window.sessionStorage.clear();
   });
 
   it('brings the draft of "Später" back, without the file', async () => {
@@ -423,12 +584,14 @@ describe('member detail', () => {
     await click(byText(section, 'button', 'Papier-Einwilligung eintragen'));
     expect(calls(mock).filter((c) => c.startsWith('PUT'))).toEqual([]);
     expect(section.textContent).toContain('Liegt dir die unterschriebene Einwilligung auf Papier vor?');
+    expect(section.textContent).toContain('sofern es ein Konto im Portal hat. Ohne Konto kommt weiter Post.');
     await click(byText(section, 'button', 'Ja, eintragen'));
     await flush();
     const put = mock.mock.calls.find(([, init]) => init?.method === 'PUT');
     expect(String(put?.[0])).toBe(consentPath);
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ given: true });
     expect(section.textContent).toContain('auf Papier seit 25. Oktober 2026');
+    expect(section.textContent).toContain('sonst weiter per Post');
     expect(byText(section, 'button', 'Einwilligung widerrufen')).toBeTruthy();
   });
 });

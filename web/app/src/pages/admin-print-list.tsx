@@ -1,9 +1,10 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Download, MailCheck, Printer } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { Dialog } from '@/components/dialog';
 import { Forbidden } from '@/components/forbidden';
 import { PageHeading } from '@/components/page-heading';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -38,8 +39,9 @@ function groupByDocument(items: AdminDelivery[], lang: string): Group[] {
  * The print list (/verwaltung/postfach/druckliste): the open entries by
  * document, with name and reason in everyday words, the PDF to print and
  * "Mark as sent by post" for the chosen entries, one after the other. An
- * entry that fails keeps its message; the others go on. "Print list"
- * prints names, documents and reasons only.
+ * entry that fails keeps its message; the others go on. Marking cannot be
+ * taken back, so it asks once more with the number of letters. "Print
+ * list" prints names, documents and reasons only.
  */
 export function AdminPrintListPage() {
   const { t, i18n } = useTranslation();
@@ -50,9 +52,16 @@ export function AdminPrintListPage() {
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(0);
+  const cancel = useRef<HTMLButtonElement>(null);
   const inFlight = useRef(false);
   const items = useMemo(() => (list.state === 'ready' ? list.value : []), [list]);
   const groups = useMemo(() => groupByDocument(items, i18n.language), [items, i18n.language]);
+
+  // Runs after Dialog has focused its heading: Cancel has the focus.
+  useEffect(() => {
+    if (asking > 0) cancel.current?.focus();
+  }, [asking]);
 
   if (list.state === 'forbidden') return <Forbidden />;
 
@@ -67,13 +76,22 @@ export function AdminPrintListPage() {
     });
   }
 
-  async function markSelected() {
+  function ask() {
     if (inFlight.current) return;
-    const chosen = items.filter((it) => selected.has(it.id));
-    if (chosen.length === 0) {
+    const count = items.filter((it) => selected.has(it.id)).length;
+    if (count === 0) {
       setStatus(t('inboxAdmin.printList.noneSelected'));
       return;
     }
+    setStatus('');
+    setAsking(count);
+  }
+
+  async function markSelected() {
+    setAsking(0);
+    if (inFlight.current) return;
+    const chosen = items.filter((it) => selected.has(it.id));
+    if (chosen.length === 0) return;
     inFlight.current = true;
     setBusy(true);
     setStatus('');
@@ -137,7 +155,7 @@ export function AdminPrintListPage() {
               />
               {t('inboxAdmin.printList.selectAll')}
             </label>
-            <Button className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => void markSelected()}>
+            <Button className={wrapButtonClass} aria-disabled={busy || undefined} onClick={ask}>
               <MailCheck aria-hidden="true" />
               {t('inboxAdmin.printList.mark')}
             </Button>
@@ -156,6 +174,18 @@ export function AdminPrintListPage() {
       <Button asChild variant="ghost" className={cn('self-start print:hidden', wrapButtonClass)}>
         <Link to={INBOX_ADMIN_PATH}>{t('inboxAdmin.back')}</Link>
       </Button>
+
+      <Dialog open={asking > 0} title={t('inboxAdmin.printList.confirmTitle')} onClose={() => setAsking(0)}>
+        <p className="text-body-large">{t('inboxAdmin.printList.confirmText', { count: asking })}</p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button ref={cancel} variant="ghost" className={wrapButtonClass} onClick={() => setAsking(0)}>
+            {t('inboxAdmin.printList.confirmCancel')}
+          </Button>
+          <Button className={wrapButtonClass} onClick={() => void markSelected()}>
+            {t('inboxAdmin.printList.confirmYes', { count: asking })}
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }
@@ -191,7 +221,7 @@ function DocumentGroup({
       <ul className="flex flex-col gap-2">
         {group.items.map((it) => (
           <li key={it.id} data-entry={it.id} className="flex flex-col gap-1 rounded-medium bg-surface-container p-3 print:p-0">
-            <label className="flex min-h-12 cursor-pointer items-start gap-3">
+            <label className="flex min-h-12 w-full cursor-pointer items-start gap-3">
               <input
                 type="checkbox"
                 className="mt-1 size-5 shrink-0 accent-primary print:hidden"
