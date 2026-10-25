@@ -13,6 +13,7 @@
     "help": "Hilfe",
     "desk": "Schreibtisch",
     "calendar": "Kalender",
+    "inbox": "Postfach",
     "notifications": "Benachrichtigungen",
     "overview": "Übersicht",
     "club": "Verein",
@@ -541,7 +542,8 @@
       "core_accounts_invite": "Mitglieder einladen und Einladungen widerrufen",
       "core_accounts_manage": "Konten sperren, entsperren und löschen (Löschen ist endgültig)",
       "core_club_write": "Verein einrichten: Name, Farbe und Einrichtungsassistent",
-      "core_system_read": "Domain und Zertifikate ansehen und prüfen"
+      "core_system_read": "Domain und Zertifikate ansehen und prüfen",
+      "core_inbox_manage": "Postfach verwalten: Druckliste, Zustellprotokolle, Dokumente und Einwilligungen vom Papierformular"
     },
     "account": {
       "label": "Rollen",
@@ -837,7 +839,59 @@
         "text": "Name, Farbe, die Einträge für deine Domain und zwei Sicherheitstipps fehlen noch. Das dauert nur ein paar Minuten.",
         "textDomain": "Es fehlen nur noch die Einträge für deine Domain und zwei Sicherheitstipps.",
         "textSecurity": "Es fehlen nur noch zwei Sicherheitstipps. Das dauert nur einen Moment."
+      },
+      "inbox": {
+        "unopened": "Neues Dokument im Postfach"
+      },
+      "inboxConsent": {
+        "title": "Dokumente digital empfangen",
+        "text": "Willige ein, dann legt der Verein wichtige Dokumente in dein Postfach, statt sie per Post zu schicken."
       }
+    }
+  },
+  "inbox": {
+    "title": "Postfach",
+    "intro": "Hier legt der Verein dir wichtige Dokumente ab, zum Beispiel Einladungen zur Mitgliederversammlung oder Beitragsbescheide.",
+    "documents": "Dokumente",
+    "loading": "Das Postfach wird geladen …",
+    "loadError": "Das Postfach lässt sich gerade nicht laden.",
+    "retry": "Erneut versuchen",
+    "empty": "Noch keine Dokumente. Was der Verein dir schickt, findest du hier.",
+    "notFound": "Dieses Dokument liegt nicht (mehr) in deinem Postfach.",
+    "unopened": "Neu",
+    "byPost": "Dieses Dokument bekommst du auch per Post, weil keine digitale Zustellung eingerichtet war.",
+    "download": "Herunterladen",
+    "protocol": {
+      "title": "Protokoll",
+      "delivered": "Zugestellt:",
+      "hint": "Hinweis versandt:",
+      "opened": "Geöffnet:",
+      "notYet": "noch nicht"
+    },
+    "consent": {
+      "title": "Dokumente digital empfangen",
+      "what": "Der Verein kann dir Einladungen, Bescheide und andere wichtige Dokumente hier ins Postfach legen, statt sie per Post zu schicken.",
+      "rule": "Dokumente des Vereins gelten als zugestellt, wenn sie hier liegen und du benachrichtigt wurdest.",
+      "withdraw": "Du kannst das hier jederzeit widerrufen. Dann kommen die Dokumente wieder per Post.",
+      "agree": "Einwilligen",
+      "later": "Später",
+      "notNow": "Jetzt nicht",
+      "given": "Danke! Dokumente des Vereins kommen ab jetzt in dein Postfach.",
+      "laterDone": "In Ordnung. Dein Schreibtisch erinnert dich daran.",
+      "dismissedDone": "In Ordnung, kein Hinweis mehr. Du kannst jederzeit im Menü unter „Digitale Zustellung“ einwilligen.",
+      "error": "Das hat nicht geklappt. Versuch es noch einmal.",
+      "stateTitle": "Digitale Zustellung",
+      "active": "Eingeschaltet seit {{date}}. Dokumente des Vereins kommen in dein Postfach.",
+      "activeAdmin": "Eingeschaltet seit {{date}} (vom Vorstand nach deinem Formular eingetragen). Dokumente des Vereins kommen in dein Postfach.",
+      "activeNoDate": "Eingeschaltet. Dokumente des Vereins kommen in dein Postfach.",
+      "withdrawButton": "Widerrufen",
+      "withdrawConfirm": "Wirklich widerrufen? Dann schickt der Verein dir wichtige Dokumente wieder per Post.",
+      "withdrawYes": "Ja, widerrufen",
+      "cancel": "Abbrechen",
+      "withdrawn": "Widerrufen. Wichtige Dokumente kommen wieder per Post.",
+      "inactive": "Ausgeschaltet. Wichtige Dokumente kommen per Post.",
+      "start": "Digitale Zustellung einrichten",
+      "menu": "Digitale Zustellung"
     }
   },
   "calendar": {

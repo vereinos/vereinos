@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Bell, CircleHelp, LogOut, ShieldCheck, Wrench, X } from 'lucide-react';
+import { Bell, CircleHelp, LogOut, MailCheck, ShieldCheck, Wrench, X } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { LANGUAGES } from '@/i18n';
@@ -10,6 +10,7 @@ import { errorKind } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { useGrants } from '@/lib/grants-context';
 import { HELP_PATH } from '@/lib/help';
+import { CONSENT_PARAM, INBOX_PATH } from '@/lib/inbox';
 import { NOTIFICATION_SETTINGS_PATH } from '@/lib/notifications';
 import { COLOR_SCHEMES } from '@/lib/settings';
 import { useSettings } from '@/lib/settings-context';
@@ -182,6 +183,14 @@ export function SettingsMenu({
         >
           <Bell aria-hidden="true" />
           {t('notifications.settings.menu')}
+        </Link>
+        <Link
+          to={{ pathname: INBOX_PATH, search: `?${CONSENT_PARAM}` }}
+          onClick={() => onClose(false)}
+          className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
+        >
+          <MailCheck aria-hidden="true" />
+          {t('inbox.consent.menu')}
         </Link>
         <Button variant="outline" className="justify-start" aria-disabled={signingOut || undefined} onClick={() => void leave(false)}>
           <LogOut aria-hidden="true" />

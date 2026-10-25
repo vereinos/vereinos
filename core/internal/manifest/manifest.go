@@ -26,6 +26,7 @@ var CorePermissions = map[string]bool{
 	NotificationsSend:       true,
 	CalendarWrite:           true,
 	TilesWrite:              true,
+	InboxDeliver:            true,
 }
 
 // CalendarWrite lets a module report events to the calendar of the core
@@ -43,6 +44,10 @@ const NotificationsSend = "core.notifications.send"
 // TilesWrite lets a module send what its desk tile shows for an account
 // (POST /api/v1/module/tiles, sdk/tiles.md).
 const TilesWrite = "core.tiles.write"
+
+// InboxDeliver lets a module put PDFs into the inbox of members, with
+// proof of delivery (POST /api/v1/module/inbox/documents, docs/postfach.md).
+const InboxDeliver = "core.inbox.deliver"
 
 // TileTypes are the kinds of tile data the core draws (provides.tiles).
 var TileTypes = []string{"count", "list", "event"}

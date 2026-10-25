@@ -12,6 +12,9 @@
 // `vos-core audit verify` checks the HMAC chain of the audit log (see
 // auditverify.go).
 //
+// `vos-core inbox verify` checks the proof of the inbox: chain, document
+// rows and PDFs (see inboxverify.go).
+//
 // `vos-core tls status|retry` shows and resets the certificates the core
 // orders itself with tls "acme" (see tls.go).
 //
@@ -49,6 +52,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/club"
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
+	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
@@ -83,6 +87,8 @@ func main() {
 			os.Exit(runOIDCClient(context.Background(), os.Args[2:], env))
 		case "audit":
 			os.Exit(runAudit(context.Background(), os.Args[2:], env))
+		case "inbox":
+			os.Exit(runInbox(context.Background(), os.Args[2:], env))
 		case "ingress":
 			os.Exit(runIngress(context.Background(), os.Args[2:], env))
 		case "external-login":
@@ -159,8 +165,10 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	wg.Go(func() {
-		purgeLoop(ctx, purgeInterval, purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.st))
+		purgeLoop(ctx, purgeInterval, purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.inbox, c.st))
 	})
+	// Hints committed before a crash go out with its first round.
+	wg.Go(func() { c.inbox.RunOutbox(ctx) })
 	wg.Go(func() { c.auth.RunFailCounter(ctx) })
 
 	var servers []listener
@@ -430,6 +438,8 @@ type core struct {
 	oidc *oidc.Provider
 	// notify keeps the notifications of the accounts.
 	notify *notify.Service
+	// inbox keeps the documents with proof of delivery.
+	inbox *inbox.Service
 	// calendar keeps the events of the modules; wireCalendar sets it in
 	// newHandler, before the purge loop starts.
 	calendar *calendar.Service
@@ -500,7 +510,6 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		_, err := authSvc.LockLeftMembers(ctx)
 		return err
 	})
-	membersSvc.SetBeforeErase(authSvc.MemberErasedTx)
 	clubSvc, err := club.New(st, auditLog)
 	if err != nil {
 		return nil, err
@@ -533,8 +542,13 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
+	inboxSvc, err := newInbox(st, auditLog, key, cfg.DataDir, cfg.InboxQuotaMB, notifySvc)
+	if err != nil {
+		return nil, err
+	}
+	membersSvc.SetBeforeErase(eraseHooks(authSvc, inboxSvc))
 	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
-		notify: notifySvc, topbarModules: barModules, publicURL: cfg.PublicURL, tlsMode: cfg.TLS}, nil
+		notify: notifySvc, inbox: inboxSvc, topbarModules: barModules, publicURL: cfg.PublicURL, tlsMode: cfg.TLS}, nil
 }
 
 // topbarModules returns the app grid entries of the modules the ingress
@@ -730,6 +744,10 @@ func newHandler(c *core) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	inboxAPIs, err := wireInbox(c, authz, deskAPI, topbarAPI)
+	if err != nil {
+		return nil, err
+	}
 	// The ingress wraps the core handler, so the security headers of the
 	// core UI never land on module answers.
 	return c.clients.Middleware(c.ingress.Wrap(server.NewHandler(version.Version, append([]server.Option{
@@ -748,7 +766,7 @@ func newHandler(c *core) (http.Handler, error) {
 		server.WithAPI(oidc.Prefix, oidcAPI),
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
-	}, calendarAPIs...)...))), nil
+	}, append(calendarAPIs, inboxAPIs...)...)...))), nil
 }
 
 // setupCodeLogger is where the one-time setup code and the missing admin
@@ -770,8 +788,9 @@ type purgeJob struct {
 // the same run as their member), expired OIDC codes and tokens, and audit
 // entries past their retention, notifications and their idempotency
 // keys past theirs, calendar events past theirs or of removed modules,
-// and tile data past its end.
-func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log, o *oidc.Provider, n *notify.Service, cal *calendar.Service, st *store.Store) []purgeJob {
+// tile data past its end, and inbox documents and events past their
+// retain_until with the PDFs nobody names any more.
+func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log, o *oidc.Provider, n *notify.Service, cal *calendar.Service, ib *inbox.Service, st *store.Store) []purgeJob {
 	return []purgeJob{
 		{"accounts of members who left", func(ctx context.Context) error { _, err := a.LockLeftMembers(ctx); return err }},
 		{"members", func(ctx context.Context) error { _, err := m.PurgeExpired(ctx); return err }},
@@ -781,6 +800,7 @@ func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log, o *oidc.Provid
 		{"notifications", func(ctx context.Context) error { _, err := n.Purge(ctx); return err }},
 		{"calendar", func(ctx context.Context) error { _, err := cal.Purge(ctx); return err }},
 		{"tile data", func(ctx context.Context) error { _, err := tiles.Purge(ctx, st, time.Now()); return err }},
+		{"inbox", func(ctx context.Context) error { _, err := ib.Purge(ctx); return err }},
 	}
 }
 

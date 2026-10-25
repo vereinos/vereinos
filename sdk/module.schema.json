@@ -51,7 +51,8 @@
           "core.mail.send",
           "core.notifications.send",
           "core.calendar.write",
-          "core.tiles.write"
+          "core.tiles.write",
+          "core.inbox.deliver"
         ]
       }
     },

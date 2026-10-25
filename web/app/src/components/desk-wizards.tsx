@@ -4,6 +4,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { saveWizard } from '@/lib/club';
 import { useClubWizard } from '@/lib/club-wizard-context';
 import { deskText, type DeskItem } from '@/lib/desk';
+import { CONSENT_SOURCE, setPrompt } from '@/lib/inbox';
 import { DeskLink } from './desk-items';
 import { DeskSection } from './desk-section';
 import { wrapButtonClass } from './wrap-button';
@@ -11,16 +12,22 @@ import { wrapButtonClass } from './wrap-button';
 /** The source of the setup wizard of the club; its card has "Not now". */
 export const SETUP_SOURCE = 'core.setup';
 
+/** Where a dismissed assistant is found again, by source. */
+const DISMISSED_NOTE: Record<string, string> = {
+  [SETUP_SOURCE]: 'clubWizard.resume.dismissed',
+  [CONSENT_SOURCE]: 'inbox.consent.dismissedDone',
+};
+
 /**
- * Open assistants: one card each, with "Continue". The setup wizard also
- * has "Not now", which hides it for good and says where it is found again
- * (Verwaltung → Verein). Without entries and without a failed source the
- * section is not there.
+ * Open assistants: one card each, with "Continue". The setup wizard and the
+ * consent of the inbox also have "Not now", which hides them for good and
+ * says where they are found again (Verwaltung → Verein; the menu). Without
+ * entries and without a failed source the section is not there.
  */
 export function DeskWizards({ items, unavailable }: { items: DeskItem[]; unavailable: boolean }) {
   const { t } = useTranslation();
   const [dismissed, setDismissed] = useState<string[]>([]);
-  const [noted, setNoted] = useState(false);
+  const [noted, setNoted] = useState('');
   const noteRef = useRef<HTMLParagraphElement>(null);
 
   // The "Not now" button is gone: the focus goes to the note that replaces the card.
@@ -33,7 +40,7 @@ export function DeskWizards({ items, unavailable }: { items: DeskItem[]; unavail
     <>
       {noted && (
         <p ref={noteRef} role="status" tabIndex={-1} className="text-body-large focus:outline-hidden medium:col-span-2">
-          {t('clubWizard.resume.dismissed')}
+          {t(noted)}
         </p>
       )}
       {(shown.length > 0 || unavailable) && (
@@ -46,7 +53,7 @@ export function DeskWizards({ items, unavailable }: { items: DeskItem[]; unavail
                     item={item}
                     onDismissed={() => {
                       setDismissed((d) => [...d, `${item.source}/${item.id}`]);
-                      setNoted(true);
+                      setNoted(DISMISSED_NOTE[item.source] ?? '');
                     }}
                   />
                 </li>
@@ -67,16 +74,18 @@ function WizardCard({ item, onDismissed }: { item: DeskItem; onDismissed: () => 
   const tr = (k: string) => t(k);
   const titleId = `desk-wizard-${item.source}-${item.id}-title`;
   const setup = item.source === SETUP_SOURCE;
+  const dismissable = setup || item.source === CONSENT_SOURCE;
 
   async function dismiss() {
     if (busy) return;
     setBusy(true);
     setError('');
     try {
-      setWizard(await saveWizard({ state: 'dismissed', step: item.step?.done ?? 0 }));
+      if (setup) setWizard(await saveWizard({ state: 'dismissed', step: item.step?.done ?? 0 }));
+      else await setPrompt('dismissed');
       onDismissed();
     } catch {
-      setError(t('clubWizard.error'));
+      setError(t(setup ? 'clubWizard.error' : 'inbox.consent.error'));
     } finally {
       setBusy(false);
     }
@@ -101,7 +110,7 @@ function WizardCard({ item, onDismissed }: { item: DeskItem; onDismissed: () => 
             {t('desk.wizards.continue')}
           </DeskLink>
         </Button>
-        {setup && (
+        {dismissable && (
           <Button
             variant="ghost"
             className={wrapButtonClass}

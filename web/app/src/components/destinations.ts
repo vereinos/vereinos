@@ -1,7 +1,8 @@
-import { Bell, Building2, CalendarDays, House, KeyRound, LayoutGrid, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Bell, Building2, CalendarDays, House, Inbox, KeyRound, LayoutGrid, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
 import { CALENDAR_PATH } from '@/lib/calendar';
+import { INBOX_PATH } from '@/lib/inbox';
 import { RIGHT_CLUB_WRITE } from '@/lib/club';
 import { RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { MEMBERS_PATH } from '@/lib/members';
@@ -25,6 +26,7 @@ export interface Destination {
 export const MEMBER_DESTINATIONS: Destination[] = [
   { to: '/', label: 'nav.desk', icon: House },
   { to: CALENDAR_PATH, label: 'nav.calendar', icon: CalendarDays },
+  { to: INBOX_PATH, label: 'nav.inbox', icon: Inbox },
   { to: NOTIFICATIONS_PATH, label: 'nav.notifications', icon: Bell },
 ];
 

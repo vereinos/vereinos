@@ -34,11 +34,15 @@ const (
 	envHTTPAddr  = "VOS_TLS_HTTP_ADDR"
 	envHTTPSAddr = "VOS_TLS_HTTPS_ADDR"
 	envACMEDir   = "VOS_ACME_DIRECTORY_URL"
+	envQuota     = "VOS_INBOX_QUOTA_MB"
 
 	maxFileSize = 1 << 20
 
 	// maxRetentionYears bounds member_retention_years; see docs/mitglieder.md.
 	maxRetentionYears = 10
+
+	// maxInboxQuotaMB bounds inbox_quota_mb (1 TiB); see docs/postfach.md.
+	maxInboxQuotaMB = 1 << 20
 )
 
 // TLS modes.
@@ -86,6 +90,8 @@ type Config struct {
 	TLSHTTPSAddr string `json:"tls_https_addr"`
 	// ACMEDirectoryURL is the ACME directory certificates come from.
 	ACMEDirectoryURL string `json:"acme_directory_url"`
+	// InboxQuotaMB limits all PDFs of the inbox together, in MiB.
+	InboxQuotaMB int `json:"inbox_quota_mb"`
 
 	// File is the configuration file that was read, or "" if none was used.
 	File string `json:"-"`
@@ -100,6 +106,7 @@ type Config struct {
 type sources struct {
 	addr, dataDir, logLevel, retention, publicURL, trustedProxies string
 	tls, httpAddr, httpsAddr, acmeDir                             string
+	quota                                                         string
 }
 
 // fileConfig uses pointers to tell a missing key from an empty value.
@@ -114,6 +121,7 @@ type fileConfig struct {
 	TLSHTTPAddr          *string   `json:"tls_http_addr"`
 	TLSHTTPSAddr         *string   `json:"tls_https_addr"`
 	ACMEDirectoryURL     *string   `json:"acme_directory_url"`
+	InboxQuotaMB         *int      `json:"inbox_quota_mb"`
 }
 
 var logLevels = map[string]slog.Level{
@@ -137,6 +145,7 @@ func Defaults() Config {
 		TLSHTTPAddr:          ":80",
 		TLSHTTPSAddr:         ":443",
 		ACMEDirectoryURL:     LetsEncryptURL,
+		InboxQuotaMB:         2048,
 	}
 }
 
@@ -193,6 +202,15 @@ func Load(environ []string) (Config, error) {
 		}
 	}
 
+	if v, ok := env[envQuota]; ok {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			envErr = errors.Join(envErr, fmt.Errorf("inbox_quota_mb: %q is not a whole number from 1 to %d (from %s)", v, maxInboxQuotaMB, envQuota))
+		} else {
+			cfg.InboxQuotaMB, cfg.src.quota = n, envQuota
+		}
+	}
+
 	if err := errors.Join(fileErr, envErr, cfg.Validate()); err != nil {
 		return Config{}, err
 	}
@@ -215,6 +233,9 @@ func (c *Config) applyFile(fc fileConfig, path string) {
 	}
 	if fc.MemberRetentionYears != nil {
 		c.MemberRetentionYears, c.src.retention = *fc.MemberRetentionYears, path
+	}
+	if fc.InboxQuotaMB != nil {
+		c.InboxQuotaMB, c.src.quota = *fc.InboxQuotaMB, path
 	}
 }
 
@@ -248,7 +269,7 @@ func parseEnv(environ []string) (known map[string]string, unknown []string) {
 		}
 		switch name {
 		case envConfig, envAddr, envDataDir, envLogLevel, envRetention, envPublicURL, envProxies,
-			envTLS, envHTTPAddr, envHTTPSAddr, envACMEDir:
+			envTLS, envHTTPAddr, envHTTPSAddr, envACMEDir, envQuota:
 			known[name] = val
 		default:
 			if !seen[name] {
@@ -406,6 +427,10 @@ func (c Config) Validate() error {
 	if c.MemberRetentionYears < 0 || c.MemberRetentionYears > maxRetentionYears {
 		fail("member_retention_years", strconv.Itoa(c.MemberRetentionYears), c.src.retention,
 			fmt.Sprintf("is not a whole number from 0 to %d", maxRetentionYears))
+	}
+	if c.InboxQuotaMB < 1 || c.InboxQuotaMB > maxInboxQuotaMB {
+		fail("inbox_quota_mb", strconv.Itoa(c.InboxQuotaMB), c.src.quota,
+			fmt.Sprintf("is not a whole number from 1 to %d", maxInboxQuotaMB))
 	}
 	if _, err := ParsePublicURL(c.PublicURL); err != nil {
 		fail("public_url", c.PublicURL, c.src.publicURL, err.Error())

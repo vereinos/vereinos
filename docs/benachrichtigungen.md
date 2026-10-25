@@ -60,7 +60,7 @@ err := notifySvc.Send(ctx, notify.Notification{
 })
 ```
 
-`Send` gibt einen `*notify.ValidationError` mit den ungültigen Feldern zurück, `notify.ErrTooManyRecipients` oder einen Datenbankfehler. Arten des Kerns stehen (noch) nicht in den Einstellungen und lassen sich daher nicht stummschalten.
+`Send` gibt einen `*notify.ValidationError` mit den ungültigen Feldern zurück, `notify.ErrTooManyRecipients` oder einen Datenbankfehler. Arten des Kerns stehen (noch) nicht in den Einstellungen und lassen sich daher nicht stummschalten. Das gilt bewusst für die Hinweise des [Postfachs](postfach.md) (Quelle `core.inbox`, Art `document`): Ohne Hinweis gilt ein Dokument nicht als zugestellt.
 
 ## Senden aus einem Modul
 

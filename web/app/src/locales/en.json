@@ -13,6 +13,7 @@
     "help": "Help",
     "desk": "Desk",
     "calendar": "Calendar",
+    "inbox": "Inbox",
     "notifications": "Notifications",
     "overview": "Overview",
     "club": "Club",
@@ -541,7 +542,8 @@
       "core_accounts_invite": "Invite members and revoke invitations",
       "core_accounts_manage": "Lock, unlock and delete accounts (deleting is permanent)",
       "core_club_write": "Set up the club: name, colour and setup wizard",
-      "core_system_read": "View and check the domain and certificates"
+      "core_system_read": "View and check the domain and certificates",
+      "core_inbox_manage": "Manage the inbox: print list, delivery records, documents and consents from paper forms"
     },
     "account": {
       "label": "Roles",
@@ -837,7 +839,59 @@
         "text": "The name, colour, the records for your domain and two security tips are still missing. It only takes a few minutes.",
         "textDomain": "Only the records for your domain and two security tips are missing.",
         "textSecurity": "Only two security tips are left. It only takes a moment."
+      },
+      "inbox": {
+        "unopened": "New document in your inbox"
+      },
+      "inboxConsent": {
+        "title": "Receive documents digitally",
+        "text": "Agree, and the club puts important documents into your inbox instead of sending them by post."
       }
+    }
+  },
+  "inbox": {
+    "title": "Inbox",
+    "intro": "This is where the club puts important documents for you, such as invitations to the general meeting or membership fee notices.",
+    "documents": "Documents",
+    "loading": "Loading the inbox …",
+    "loadError": "The inbox cannot be loaded right now.",
+    "retry": "Try again",
+    "empty": "No documents yet. What the club sends you will show up here.",
+    "notFound": "This document is not (or no longer) in your inbox.",
+    "unopened": "New",
+    "byPost": "You also get this document by post, because digital delivery was not set up.",
+    "download": "Download",
+    "protocol": {
+      "title": "Record",
+      "delivered": "Delivered:",
+      "hint": "Notice sent:",
+      "opened": "Opened:",
+      "notYet": "not yet"
+    },
+    "consent": {
+      "title": "Receive documents digitally",
+      "what": "The club can put invitations, notices and other important documents into your inbox here instead of sending them by post.",
+      "rule": "Documents of the club count as delivered once they are here and you have been notified.",
+      "withdraw": "You can withdraw this here at any time. Then documents come by post again.",
+      "agree": "Agree",
+      "later": "Later",
+      "notNow": "Not now",
+      "given": "Thank you! Documents of the club now come to your inbox.",
+      "laterDone": "All right. Your desk will remind you.",
+      "dismissedDone": "All right, no more reminders. You can agree at any time in the menu under “Digital delivery”.",
+      "error": "That did not work. Please try again.",
+      "stateTitle": "Digital delivery",
+      "active": "On since {{date}}. Documents of the club come to your inbox.",
+      "activeAdmin": "On since {{date}} (entered by the board from your form). Documents of the club come to your inbox.",
+      "activeNoDate": "On. Documents of the club come to your inbox.",
+      "withdrawButton": "Withdraw",
+      "withdrawConfirm": "Really withdraw? Then the club sends you important documents by post again.",
+      "withdrawYes": "Yes, withdraw",
+      "cancel": "Cancel",
+      "withdrawn": "Withdrawn. Important documents come by post again.",
+      "inactive": "Off. Important documents come by post.",
+      "start": "Set up digital delivery",
+      "menu": "Digital delivery"
     }
   },
   "calendar": {
