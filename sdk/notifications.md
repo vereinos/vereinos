@@ -66,6 +66,8 @@ Das Modul sendet immer unter seiner eigenen ID: die Quelle kommt aus der Anmeldu
 
 Bei jedem Fehler wird nichts gespeichert. Wiederholen nach `5xx` oder Zeitüberschreitung ist mit demselben `key` sicher.
 
+Nach erfolgreicher Prüfung der Client-Zugangsdaten antwortet der Kern frühestens nach 50 ms. Das ist Absicht: So lässt sich aus der Antwortzeit nicht ablesen, ob es Empfänger gab. Die 50 ms liegen weit unter den üblichen Zeitgrenzen von HTTP-Clients, eine eingestellte Zeitgrenze muss deshalb nicht erhöht werden. Wer viele Aufrufe sendet, schickt sie parallel oder seltener, damit sich die Wartezeit nicht aufsummiert.
+
 ## Empfänger
 
 - **subject:** Der Kern rechnet für jedes aktive Konto das `sub` dieses Moduls aus und vergleicht. Ein `sub`, das ein anderes Modul kennt, passt nie: Die Kennungen sind je Modul verschieden.

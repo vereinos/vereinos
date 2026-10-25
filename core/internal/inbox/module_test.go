@@ -2,9 +2,13 @@ package inbox
 
 import (
 	"bytes"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
+
+	"codeberg.org/oerm/vereinos/core/internal/pace"
+	"codeberg.org/oerm/vereinos/core/internal/pace/pacetest"
 )
 
 // Acceptance 1: the ways per member, and who may deliver at all.
@@ -239,5 +243,62 @@ func TestModuleRejectsFiles(t *testing.T) {
 	e.deliver(map[string]any{"key": "c"}, half)
 	if e.count(`SELECT count(*) FROM inbox_documents`) != 2 {
 		t.Fatal("same content refused by the quota")
+	}
+}
+
+// The tests of this package run without the floor; TestModuleFloor puts
+// in a recording one.
+func init() {
+	newFloor = func(*slog.Logger) *pace.Floor { return pacetest.None() }
+}
+
+// Acceptance 4 and 5: after the module is known, every answer waits for
+// the floor once before its first byte, whatever happened to the subject;
+// a wrong secret does not wait.
+func TestModuleFloor(t *testing.T) {
+	e := newEnv(t)
+	_, hit := e.person(true)
+	_, locked := e.person(true)
+	e.lock(locked)
+	h, err := NewModuleHandler(e.s, fakeClients{e})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &pacetest.Recorder{}
+	h.floor = rec.Floor()
+	to := func(sub string, key string) map[string]any {
+		return meta(map[string]any{"to": map[string]any{"subject": sub}, "key": key})
+	}
+	for _, tc := range []struct {
+		name   string
+		meta   any
+		file   []byte
+		auth   func(*http.Request)
+		status int
+	}{
+		{"hit", to(subject("verwaltung", hit), "k1"), pdf("a"), moduleAuth, 202},
+		{"unknown subject", to(strings.Repeat("A", 43), "k2"), pdf("b"), moduleAuth, 202},
+		{"locked account", to(subject("verwaltung", locked), "k3"), pdf("c"), moduleAuth, 202},
+		{"invalid body", "{", pdf("x"), moduleAuth, 400},
+		{"invalid field", meta(map[string]any{"title": nil}), pdf("x"), moduleAuth, 400},
+		{"not a PDF", to(subject("verwaltung", hit), "k4"), []byte("<html>"), moduleAuth, 400},
+		{"key conflict", to(subject("verwaltung", hit), "k1"), pdf("other"), moduleAuth, 409},
+		{"forbidden", to(subject("verwaltung", hit), "k5"), pdf("x"), basic("still", "secret-still"), 403},
+		{"wrong secret", to(subject("verwaltung", hit), "k6"), pdf("x"), basic("verwaltung", "falsch"), 401},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec.Reset()
+			r := do(t, rec.Wrap(h), uploadReq(t, tc.meta, tc.file, tc.auth))
+			if r.status != tc.status {
+				t.Fatalf("%d %s", r.status, r.raw)
+			}
+			check := rec.CheckOnce
+			if tc.status == http.StatusUnauthorized {
+				check = rec.CheckNone
+			}
+			if err := check(); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

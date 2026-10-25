@@ -1,13 +1,17 @@
 package tiles
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/desk"
+	"codeberg.org/oerm/vereinos/core/internal/pace/pacetest"
 )
 
 // Acceptance 2: credentials, permission, size and Content-Type.
@@ -403,5 +407,63 @@ func TestNewNeedsDependencies(t *testing.T) {
 	// to the core.
 	if _, ok := e.s.urls["kaputt"]; ok {
 		t.Fatal("invalid module address kept")
+	}
+}
+
+// Acceptance 4 and 5: after the module is known, every answer waits for
+// the floor once before its first byte, whatever happened to the subject;
+// a wrong secret does not wait.
+func TestModuleFloor(t *testing.T) {
+	e := newEnv(t)
+	seeing := e.beekeeper()
+	blind := e.account()
+	locked := e.beekeeper()
+	e.lock(locked)
+	rec := &pacetest.Recorder{}
+	e.s.floor = rec.Floor()
+	h := rec.Wrap(e.s.ModuleHandler())
+	for _, tc := range []struct {
+		name   string
+		body   any
+		auth   func(*http.Request)
+		status int
+	}{
+		{"hit", countBody(seeing, nil), auth, 202},
+		{"unknown subject", countBody(seeing, map[string]any{"to": map[string]any{"subject": strings.Repeat("A", 43)}}), auth, 202},
+		{"locked account", countBody(locked, nil), auth, 202},
+		{"no module right", countBody(blind, nil), auth, 202},
+		{"invalid body", "kaputt", auth, 400},
+		{"invalid field", tileWith(seeing, map[string]any{"count": -1}), auth, 400},
+		{"too large", tileWith(seeing, map[string]any{"url": "/" + strings.Repeat("x", 17<<10)}), auth, 413},
+		{"forbidden", countBody(seeing, nil), basic("still", "secret-still"), 403},
+		{"wrong secret", countBody(seeing, nil), basic("imkerei", "falsch"), 401},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec.Reset()
+			var data []byte
+			if s, ok := tc.body.(string); ok {
+				data = []byte(s)
+			} else {
+				data, _ = json.Marshal(tc.body)
+			}
+			req := httptest.NewRequest("POST", ModulePath, bytes.NewReader(data))
+			req.Header.Set("Content-Type", "application/json")
+			tc.auth(req)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if w.Code != tc.status {
+				t.Fatalf("%d %s", w.Code, w.Body)
+			}
+			check := rec.CheckOnce
+			if tc.status == http.StatusUnauthorized {
+				check = rec.CheckNone
+			}
+			if err := check(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	if e.rows(seeing) != 1 || e.rows("") != 1 {
+		t.Fatalf("rows %d of %d", e.rows(seeing), e.rows(""))
 	}
 }

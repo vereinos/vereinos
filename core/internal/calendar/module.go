@@ -11,6 +11,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/pace"
 )
 
 // ModulePrefix is where modules put and cancel events (sdk/calendar.md).
@@ -38,6 +39,9 @@ type ModuleHandler struct {
 	clients Clients
 	log     *slog.Logger
 	mux     *http.ServeMux
+	// floor gives every authenticated answer the same minimum duration,
+	// so the time says nothing about the recipient.
+	floor *pace.Floor
 }
 
 // NewModuleHandler builds the module endpoint on s.
@@ -45,7 +49,7 @@ func NewModuleHandler(s *Service, clients Clients) (*ModuleHandler, error) {
 	if s == nil || clients == nil {
 		return nil, errors.New("calendar: service and clients are required")
 	}
-	h := &ModuleHandler{s: s, clients: clients, log: s.log, mux: http.NewServeMux()}
+	h := &ModuleHandler{s: s, clients: clients, log: s.log, mux: http.NewServeMux(), floor: pace.New(pace.Module, pace.WithLogger(s.log))}
 	h.mux.HandleFunc(EventsPath+"/{key}", h.event)
 	return h, nil
 }
@@ -97,6 +101,10 @@ func (h *ModuleHandler) event(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_client", nil)
 		return
 	}
+	// raw only limits the body: http.MaxBytesReader marks the connection
+	// for closing on 413 only through the server's own writer.
+	raw := w
+	w = h.floor.Writer(ctx, w, c.ID)
 	m := c.Manifest
 	if m == nil || !slices.Contains(m.Permissions, manifest.CalendarWrite) {
 		h.log.WarnContext(ctx, "calendar: module: event refused", "source", c.ID, "reason", "no_permission")
@@ -118,13 +126,14 @@ func (h *ModuleHandler) event(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	h.put(w, r, m, key)
+	h.put(w, raw, r, m, key)
 }
 
-func (h *ModuleHandler) put(w http.ResponseWriter, r *http.Request, m *manifest.Manifest, key string) {
+// put stores the event; raw is the server's own writer, for the body limit.
+func (h *ModuleHandler) put(w, raw http.ResponseWriter, r *http.Request, m *manifest.Manifest, key string) {
 	ctx := r.Context()
 	var body eventRequest
-	if status, code := decodeJSON(w, r, &body); status != 0 {
+	if status, code := decodeJSON(raw, r, &body); status != 0 {
 		h.log.WarnContext(ctx, "calendar: module: event refused", "source", m.ID, "reason", code)
 		writeError(w, status, code, nil)
 		return
@@ -270,7 +279,9 @@ func (h *ModuleHandler) subject(ctx context.Context, moduleID, sub string) (stri
 		if err := rows.Scan(&id); err != nil {
 			return "", fmt.Errorf("calendar: accounts: %w", err)
 		}
-		if found == "" && h.clients.Subject(moduleID, id) == sub {
+		// Every account is compared, so the time says nothing about where
+		// the subject is.
+		if h.clients.Subject(moduleID, id) == sub && found == "" {
 			found = id
 		}
 	}

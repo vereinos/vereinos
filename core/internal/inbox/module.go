@@ -13,6 +13,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/pace"
 )
 
 // Paths of the module API (sdk/inbox.md).
@@ -49,14 +50,20 @@ type ModuleHandler struct {
 	s       *Service
 	clients Clients
 	log     *slog.Logger
+	// floor gives every authenticated answer the same minimum duration,
+	// so the time says nothing about the recipient.
+	floor *pace.Floor
 }
+
+// newFloor makes the floor of a new ModuleHandler; tests replace it.
+var newFloor = func(log *slog.Logger) *pace.Floor { return pace.New(pace.Module, pace.WithLogger(log)) }
 
 // NewModuleHandler builds the module endpoint on s.
 func NewModuleHandler(s *Service, clients Clients) (*ModuleHandler, error) {
 	if s == nil || clients == nil {
 		return nil, errors.New("inbox: service and clients are required")
 	}
-	return &ModuleHandler{s: s, clients: clients, log: s.log}, nil
+	return &ModuleHandler{s: s, clients: clients, log: s.log, floor: newFloor(s.log)}, nil
 }
 
 // metaRequest is the part meta (inbox-document.v1).
@@ -102,13 +109,17 @@ func (h *ModuleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_client", nil)
 		return
 	}
+	// raw only limits the body: http.MaxBytesReader marks the connection
+	// for closing on 413 only through the server's own writer.
+	raw := w
+	w = h.floor.Writer(ctx, w, c.ID)
 	m := c.Manifest
 	if m == nil || !slices.Contains(m.Permissions, manifest.InboxDeliver) {
 		h.log.WarnContext(ctx, "inbox: module: document refused", "source", c.ID, "reason", "no_permission")
 		writeError(w, http.StatusForbidden, "forbidden", nil)
 		return
 	}
-	status, code, fields, docID := h.deliver(w, r, m)
+	status, code, fields, docID := h.deliver(raw, r, m)
 	if status != http.StatusAccepted {
 		if status != http.StatusInternalServerError {
 			h.log.WarnContext(ctx, "inbox: module: document refused", "source", m.ID, "reason", code, "fields", len(fields))
@@ -122,14 +133,15 @@ func (h *ModuleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // deliver reads the multipart body (meta first, then file) and delivers.
-// It returns the status and, unless 202, the error code and fields.
-func (h *ModuleHandler) deliver(w http.ResponseWriter, r *http.Request, m *manifest.Manifest) (int, string, map[string]string, string) {
+// It returns the status and, unless 202, the error code and fields. raw is
+// the server's own writer and only limits the body; deliver writes nothing.
+func (h *ModuleHandler) deliver(raw http.ResponseWriter, r *http.Request, m *manifest.Manifest) (int, string, map[string]string, string) {
 	ctx := r.Context()
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mt != "multipart/form-data" {
 		return http.StatusUnsupportedMediaType, "unsupported_media_type", nil, ""
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
+	r.Body = http.MaxBytesReader(raw, r.Body, maxUpload)
 	mr, err := r.MultipartReader()
 	if err != nil {
 		return http.StatusBadRequest, "invalid_body", nil, ""

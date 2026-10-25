@@ -27,6 +27,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/pace"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
@@ -93,6 +94,9 @@ type Service struct {
 	origins map[string]string
 	now     func() time.Time
 	log     *slog.Logger
+	// floor gives every authenticated module call the same minimum
+	// duration, so the time says nothing about the recipient.
+	floor *pace.Floor
 }
 
 // New builds the service.
@@ -113,6 +117,7 @@ func New(opts Options) (*Service, error) {
 	if s.log == nil {
 		s.log = slog.Default()
 	}
+	s.floor = pace.New(pace.Module, pace.WithLogger(s.log))
 	return s, nil
 }
 

@@ -71,6 +71,8 @@ Antwort **`202 {"id": "<uuid>"}`**, ohne Zahlen über Empfänger, Wege oder Öff
 
 Gründe in `fields`: `required`, `invalid`. Nach einem Fehler bleibt keine Datei liegen. Bei `500` oder einem Netzfehler einfach mit demselben `key` wiederholen.
 
+Nach erfolgreicher Prüfung der Client-Zugangsdaten antwortet der Kern frühestens nach 50 ms. Das ist Absicht: So lässt sich aus der Antwortzeit nicht ablesen, ob es Empfänger gab. Die 50 ms liegen weit unter den üblichen Zeitgrenzen von HTTP-Clients, eine eingestellte Zeitgrenze muss deshalb nicht erhöht werden. Wer viele Aufrufe sendet, schickt sie parallel oder seltener, damit sich die Wartezeit nicht aufsummiert.
+
 ## Reservierte Quelle `core.board`
 
 Dokumente, die der Vorstand in der Verwaltung zustellt, haben die Quelle `core.board` („Vom Vorstand“). Sie ist keine Modul-ID (Modul-IDs haben keinen Punkt), darum kann kein Modul unter ihr zustellen. Ihre Schlüssel (`key`) liegen in einem eigenen Namensraum: Derselbe `key` eines Moduls trifft nie ein Dokument des Vorstands und umgekehrt.
