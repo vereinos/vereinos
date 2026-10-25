@@ -1046,7 +1046,8 @@
       "title": "Club",
       "intro": "The basic settings of the club.",
       "wizard": "Language, name and colour, domain and security, step by step.",
-      "domain": "Which records the domain needs and how the certificates are doing."
+      "domain": "Which records the domain needs and how the certificates are doing.",
+      "mail": "The mailbox VereinOS sends email through, and a test email."
     }
   },
   "forbidden": {
@@ -1256,5 +1257,120 @@
       "saved": "Your draft is kept while this tab is open. You find it here under “Continue draft”.",
       "discarded": "Your input is discarded. Nothing was delivered."
     }
+  },
+  "mail": {
+    "menu": "Email",
+    "title": "Email mailbox",
+    "intro": "Here you store the mailbox of your club that VereinOS will later use to send notices by email. You do not need a mail server of your own.",
+    "loading": "Loading the settings …",
+    "retry": "Try again",
+    "back": "Back to club",
+    "server": "Server",
+    "host": "Server (outgoing mail, SMTP)",
+    "hostHint": "For example smtp.example.org – you find it in the customer menu of your provider under outgoing mail.",
+    "security": "Encryption",
+    "securityOption": {
+      "starttls": "STARTTLS (usually port 587)",
+      "tls": "TLS (usually port 465)"
+    },
+    "port": "Port",
+    "username": "User",
+    "usernameHint": "Often the full email address. Leave empty only if your provider does not ask for a sign-in, e.g. a mail server of your own in the club network.",
+    "password": "Password",
+    "passwordSet": "Leave empty to keep the stored password.",
+    "passwordNotSet": "No password stored yet.",
+    "passwordSetBadge": "Password set",
+    "sender": "Sender",
+    "senderName": "Sender name",
+    "senderNameHint": "How the sender shows to the recipient, e.g. the name of the club.",
+    "senderAddress": "Sender address",
+    "save": "Save",
+    "saved": "Saved. Now send a test email to check it.",
+    "remove": "Remove setup",
+    "removed": "The setup is removed.",
+    "removeTitle": "Remove setup?",
+    "removeText": "Server, login and sender are deleted at once, the password too. VereinOS can then no longer send email.",
+    "removeConfirm": "Remove",
+    "cancel": "Cancel",
+    "code": {
+      "required": "Please fill this in.",
+      "too_long": "This is too long. Please shorten it.",
+      "invalid": "This does not look right. Please check the spelling.",
+      "invalid_chars": "This contains characters that are not allowed, such as line breaks. Please remove them."
+    },
+    "field": {
+      "host": {
+        "invalid": "Only the name or IP address of the server, without port or https://.",
+        "required": "Please enter the server of your provider, e.g. smtp.example.org.",
+        "too_long": "At most 253 characters, please."
+      },
+      "port": {
+        "invalid": "Please a number from 1 to 65535."
+      },
+      "sender_address": {
+        "invalid": "Please an email address like club@example.org.",
+        "invalid_chars": "Only the address, without name, spaces or accented letters.",
+        "required": "Please enter the address VereinOS sends from.",
+        "too_long": "At most 254 characters, please."
+      },
+      "password": {
+        "required": "Please enter the password.",
+        "invalid": "A password needs a user as well.",
+        "too_long": "At most 1024 characters, please.",
+        "invalid_chars": "Please without line breaks."
+      },
+      "security": {
+        "required": "Please choose an encryption.",
+        "invalid": "Please choose an encryption."
+      },
+      "username": {
+        "too_long": "At most 254 characters, please.",
+        "invalid_chars": "Please without line breaks or control characters."
+      },
+      "sender_name": {
+        "too_long": "At most 100 characters, please.",
+        "invalid_chars": "Please without line breaks or control characters."
+      }
+    },
+    "error": {
+      "load": "The settings cannot be loaded right now. Check the connection and try again.",
+      "forbidden": "You do not have permission for this. Please ask an admin of your club for help.",
+      "network": "VereinOS cannot be reached right now. Check your internet connection and try again.",
+      "fields": "Please check the marked fields.",
+      "generic": "That did not work. Please try again."
+    },
+    "help": {
+      "providers": "Help: login details of your provider",
+      "encryption": "Help: which encryption?",
+      "test": "Help: the test email",
+      "errors": "Help: if it does not work"
+    },
+    "test": {
+      "title": "Send a test email",
+      "intro": "VereinOS sends a short, neutral message to the address. It is not stored. The test uses the saved details – save changes first.",
+      "to": "To",
+      "send": "Send test email",
+      "sending": "Sending …",
+      "sent": "The test email is on its way. Check the mailbox, the spam folder too.",
+      "required": "Please enter an address.",
+      "invalidAddress": "Please an email address like name@example.org.",
+      "rateLimited": "You can send up to five test emails per hour. Please try again in an hour.",
+      "notConfigured": "Save the setup first.",
+      "error": {
+        "unreachable": "The server cannot be reached. Check server and port.",
+        "timeout": "The server did not answer in time. Check port and encryption.",
+        "certificate_invalid": "VereinOS could not check safely that the server is genuine. Check that the server name is spelled exactly as your provider gives it.",
+        "starttls_unsupported": "This server does not support the chosen encryption. Choose “TLS (usually port 465)” or ask your provider.",
+        "auth_failed": "The sign-in was rejected. Check user and password; some providers need an app password.",
+        "sender_rejected": "The server rejects the sender address. It should belong to this mailbox.",
+        "recipient_rejected": "The server rejects the recipient address.",
+        "failed": "Sending did not work. Please try again later or look at the help."
+      },
+      "unsaved": "You have changes that are not saved yet. The test email still uses the old details.",
+      "afterSave": "The test email is available after saving.",
+      "passwordMissing": "The stored password can no longer be read. Enter it again above, save, and send the test email once more."
+    },
+    "empty": "Nothing set up yet. You get the details from your email provider, usually in the customer menu under “Email” or “Mailbox”.",
+    "saveHint": "When you save, VereinOS asks for your passkey or code once more."
   }
 }

@@ -3,6 +3,7 @@ package calendar
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -476,6 +477,40 @@ func TestLogsHoldNoContent(t *testing.T) {
 		if strings.Contains(logs, secret) {
 			t.Errorf("logs contain %q:\n%s", secret, logs)
 		}
+	}
+}
+
+// Withdraw keeps to the limit like Put: at the limit a new key is refused,
+// an existing one is deleted; below it an unknown key changes nothing.
+func TestWithdraw(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fill int
+		key  string
+		err  error
+		rows int
+	}{
+		{"at the limit, key missing", MaxPerSource, "neu", ErrTooMany, MaxPerSource},
+		{"at the limit, key present", MaxPerSource, "k7", nil, MaxPerSource - 1},
+		{"below the limit, key missing", 3, "neu", nil, 3},
+		{"below the limit, key present", 3, "k2", nil, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.fill(tc.fill)
+			if err := e.s.Withdraw(context.Background(), "imkerei", tc.key); !errors.Is(err, tc.err) || (tc.err == nil && err != nil) {
+				t.Fatalf("err = %v, want %v", err, tc.err)
+			}
+			if n := e.events(); n != tc.rows {
+				t.Fatalf("events = %d, want %d", n, tc.rows)
+			}
+			if n := e.count(`SELECT count(*) FROM calendar_events WHERE key = ?`, tc.key); n != 0 {
+				t.Fatalf("event %s still there", tc.key)
+			}
+			if tc.err != nil && !strings.Contains(e.logs.String(), "source=imkerei reason=too_many") {
+				t.Fatalf("no too_many log line:\n%s", e.logs)
+			}
+		})
 	}
 }
 

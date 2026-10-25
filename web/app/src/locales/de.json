@@ -1046,7 +1046,8 @@
       "title": "Verein",
       "intro": "Die Grundeinstellungen des Vereins.",
       "wizard": "Sprache, Name und Farbe, Domain und Sicherheit, Schritt für Schritt.",
-      "domain": "Welche Einträge die Domain braucht und wie es um die Zertifikate steht."
+      "domain": "Welche Einträge die Domain braucht und wie es um die Zertifikate steht.",
+      "mail": "Das Postfach, über das VereinOS E-Mails sendet, und eine Test-Mail."
     }
   },
   "forbidden": {
@@ -1256,5 +1257,120 @@
       "saved": "Dein Entwurf ist gemerkt, solange dieser Tab offen ist. Du findest ihn hier unter „Entwurf fortsetzen“.",
       "discarded": "Deine Eingaben sind verworfen. Es wurde nichts zugestellt."
     }
+  },
+  "mail": {
+    "menu": "E-Mail",
+    "title": "E-Mail-Postfach",
+    "intro": "Hier hinterlegst du das Postfach deines Vereins, über das VereinOS später Hinweise per E-Mail sendet. Einen eigenen Mailserver braucht es nicht.",
+    "loading": "Die Einstellungen werden geladen …",
+    "retry": "Erneut versuchen",
+    "back": "Zurück zu Verein",
+    "server": "Server",
+    "host": "Server (Postausgang, SMTP)",
+    "hostHint": "Zum Beispiel smtp.example.org – steht im Kundenmenü deines Anbieters beim Postausgang.",
+    "security": "Verschlüsselung",
+    "securityOption": {
+      "starttls": "STARTTLS (meist Port 587)",
+      "tls": "TLS (meist Port 465)"
+    },
+    "port": "Port",
+    "username": "Benutzer",
+    "usernameHint": "Oft die ganze E-Mail-Adresse. Leer lassen nur, wenn dein Anbieter keine Anmeldung verlangt, etwa bei einem eigenen Mailserver im Vereinsnetz.",
+    "password": "Passwort",
+    "passwordSet": "Leer lassen, um das gespeicherte Passwort zu behalten.",
+    "passwordNotSet": "Noch kein Passwort gespeichert.",
+    "passwordSetBadge": "Passwort gesetzt",
+    "sender": "Absender",
+    "senderName": "Absendername",
+    "senderNameHint": "So erscheint der Absender beim Empfänger, z. B. der Name des Vereins.",
+    "senderAddress": "Absenderadresse",
+    "save": "Speichern",
+    "saved": "Gespeichert. Schicke jetzt eine Test-Mail, um es zu prüfen.",
+    "remove": "Einrichtung entfernen",
+    "removed": "Die Einrichtung ist entfernt.",
+    "removeTitle": "Einrichtung entfernen?",
+    "removeText": "Server, Zugang und Absender werden sofort gelöscht, auch das Passwort. VereinOS kann danach keine E-Mails mehr senden.",
+    "removeConfirm": "Entfernen",
+    "cancel": "Abbrechen",
+    "code": {
+      "required": "Bitte ausfüllen.",
+      "too_long": "Das ist zu lang. Bitte kürze es.",
+      "invalid": "Das sieht nicht richtig aus. Bitte prüfe die Schreibweise.",
+      "invalid_chars": "Hier sind Zeichen enthalten, die nicht erlaubt sind, etwa Zeilenumbrüche. Bitte entferne sie."
+    },
+    "field": {
+      "host": {
+        "invalid": "Bitte nur den Namen oder die IP-Adresse des Servers, ohne Port oder https://.",
+        "required": "Bitte gib den Server deines Anbieters ein, z. B. smtp.example.org.",
+        "too_long": "Bitte höchstens 253 Zeichen."
+      },
+      "port": {
+        "invalid": "Bitte eine Zahl von 1 bis 65535."
+      },
+      "sender_address": {
+        "invalid": "Bitte eine E-Mail-Adresse wie verein@example.org.",
+        "invalid_chars": "Bitte nur die Adresse, ohne Namen, Leerzeichen oder Umlaute.",
+        "required": "Bitte gib die Adresse ein, von der VereinOS sendet.",
+        "too_long": "Bitte höchstens 254 Zeichen."
+      },
+      "password": {
+        "required": "Bitte gib das Passwort ein.",
+        "invalid": "Ein Passwort braucht auch einen Benutzer.",
+        "too_long": "Bitte höchstens 1024 Zeichen.",
+        "invalid_chars": "Bitte ohne Zeilenumbrüche."
+      },
+      "security": {
+        "required": "Bitte wähle eine Verschlüsselung.",
+        "invalid": "Bitte wähle eine Verschlüsselung."
+      },
+      "username": {
+        "too_long": "Bitte höchstens 254 Zeichen.",
+        "invalid_chars": "Bitte ohne Zeilenumbrüche oder Steuerzeichen."
+      },
+      "sender_name": {
+        "too_long": "Bitte höchstens 100 Zeichen.",
+        "invalid_chars": "Bitte ohne Zeilenumbrüche oder Steuerzeichen."
+      }
+    },
+    "error": {
+      "load": "Die Einstellungen lassen sich gerade nicht laden. Prüfe die Verbindung und versuche es noch einmal.",
+      "forbidden": "Dafür fehlt dir die Berechtigung. Bitte einen Admin deines Vereins um Hilfe.",
+      "network": "VereinOS ist gerade nicht erreichbar. Prüfe deine Internetverbindung und versuche es noch einmal.",
+      "fields": "Bitte prüfe die markierten Felder.",
+      "generic": "Das hat nicht geklappt. Versuche es noch einmal."
+    },
+    "help": {
+      "providers": "Hilfe: Zugangsdaten deines Anbieters",
+      "encryption": "Hilfe: Welche Verschlüsselung?",
+      "test": "Hilfe: Die Test-Mail",
+      "errors": "Hilfe: Wenn es nicht klappt"
+    },
+    "test": {
+      "title": "Test-Mail senden",
+      "intro": "VereinOS schickt eine kurze, neutrale Nachricht an die Adresse. Sie wird nicht gespeichert. Getestet wird mit den gespeicherten Angaben – speichere Änderungen zuerst.",
+      "to": "An",
+      "send": "Test-Mail senden",
+      "sending": "Wird gesendet …",
+      "sent": "Die Test-Mail ist unterwegs. Schau im Postfach nach, auch im Spam-Ordner.",
+      "required": "Bitte gib eine Adresse ein.",
+      "invalidAddress": "Bitte eine E-Mail-Adresse wie name@example.org.",
+      "rateLimited": "Du kannst pro Stunde bis zu fünf Test-Mails senden. Versuche es in einer Stunde wieder.",
+      "notConfigured": "Speichere zuerst die Einrichtung.",
+      "error": {
+        "unreachable": "Der Server ist nicht erreichbar. Prüfe Server und Port.",
+        "timeout": "Der Server hat nicht rechtzeitig geantwortet. Prüfe Port und Verschlüsselung.",
+        "certificate_invalid": "VereinOS konnte nicht sicher prüfen, ob der Server echt ist. Prüfe, ob der Servername genau so geschrieben ist, wie ihn dein Anbieter nennt.",
+        "starttls_unsupported": "Dieser Server unterstützt die gewählte Verschlüsselung nicht. Wähle „TLS (meist Port 465)“ oder frag deinen Anbieter.",
+        "auth_failed": "Die Anmeldung wurde abgelehnt. Prüfe Benutzer und Passwort, bei manchen Anbietern brauchst du ein App-Passwort.",
+        "sender_rejected": "Der Server lehnt die Absenderadresse ab. Sie sollte zu diesem Postfach gehören.",
+        "recipient_rejected": "Der Server lehnt die Empfängeradresse ab.",
+        "failed": "Das Senden hat nicht geklappt. Versuche es später noch einmal oder schau in die Hilfe."
+      },
+      "unsaved": "Du hast Änderungen, die noch nicht gespeichert sind. Die Test-Mail nutzt noch die alten Angaben.",
+      "afterSave": "Die Test-Mail gibt es nach dem Speichern.",
+      "passwordMissing": "Das gespeicherte Passwort lässt sich nicht mehr lesen. Gib es oben neu ein, speichere und sende die Test-Mail noch einmal."
+    },
+    "empty": "Noch nichts eingerichtet. Die Angaben bekommst du von deinem E-Mail-Anbieter, meist im Kundenmenü unter „E-Mail“ oder „Postfach“.",
+    "saveHint": "Beim Speichern fragt VereinOS noch einmal nach deinem Passkey oder Code."
   }
 }

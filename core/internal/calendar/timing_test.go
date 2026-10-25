@@ -50,7 +50,7 @@ func TestModuleSubjectComparesAll(t *testing.T) {
 	}
 }
 
-// A hit (Put) and a miss (Delete) both wait for the write lock, so a busy
+// A hit (Put) and a miss (Withdraw) both wait for the write lock, so a busy
 // database does not tell them apart.
 func TestModuleMissWaitsForWriteLock(t *testing.T) {
 	e := newEnv(t)

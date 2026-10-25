@@ -184,9 +184,9 @@ func (h *ModuleHandler) put(w, raw http.ResponseWriter, r *http.Request, m *mani
 	case err != nil:
 	case in.To.AccountID == "" && subject != "":
 		// Nobody has this subject: the event reaches nobody, so an older
-		// version must not stay with its former recipient. The answer is
-		// the same as for a hit.
-		err = h.s.Delete(ctx, m.ID, key)
+		// version must not stay with its former recipient. Withdraw keeps
+		// to the limit like Put, so the answer is the same as for a hit.
+		err = h.s.Withdraw(ctx, m.ID, key)
 	default:
 		err = h.s.Put(ctx, in)
 	}
