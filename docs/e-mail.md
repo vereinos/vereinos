@@ -19,7 +19,7 @@ Eine Tabelle `mail_settings` mit höchstens einer Zeile (Migration `0024_mail.sq
 | `password_enc` | Passwort, verschlüsselt (AES-GCM) | Anmeldung |
 | `updated_at` | letzte Änderung (UTC) | Betrieb und Support |
 
-**Passwort:** Der Kern speichert nur das Chiffrat. Der Schlüssel wird per HKDF-SHA256 aus `core.key` abgeleitet, mit eigenem Label `vereinos smtp password v1`; Zusatzdaten sind `mail_settings`. Es erscheint nie in einer Antwort, einem Log, einer Fehlermeldung oder dem Prüfprotokoll. Wird `core.key` ersetzt, lässt es sich nicht mehr entschlüsseln: Es gilt dann als nicht gesetzt (`password_set: false`), der Kern schreibt eine Warnung ohne Inhalt ins Log, und der Admin gibt es neu ein. Ohne Benutzername wird kein Passwort aufbewahrt.
+**Passwort:** Der Kern speichert nur das Chiffrat. Der Schlüssel wird per HKDF-SHA256 aus `core.key` abgeleitet, mit eigenem Label `vereinos smtp password v1`; Zusatzdaten sind `mail_settings`. Es erscheint nie in einer Antwort, einem Log, einer Fehlermeldung oder dem Prüfprotokoll. Wird `core.key` ersetzt, lässt es sich nicht mehr entschlüsseln: Es gilt dann als nicht gesetzt (`password_set: false`), der Kern schreibt eine Warnung ohne Inhalt ins Log, und der Admin gibt es neu ein. Bis dahin bricht ein Versand mit gesetztem Benutzer vor dem Verbindungsaufbau ab (`ErrPasswordMissing`, Test-Mail `409 password_missing`). Ohne Benutzername wird kein Passwort aufbewahrt.
 
 Benutzername und Absenderadresse können eine Person nennen (z. B. `vorstand.mueller@…`). Zweck, Frist und Rechte: [Verarbeitungsverzeichnis](datenschutz/e-mail.md). `DELETE` löscht die Zeile samt Passwort sofort.
 
@@ -28,6 +28,7 @@ Benutzername und Absenderadresse können eine Person nennen (z. B. `vorstand.mue
 - Nur verschlüsselt, das Zertifikat wird **immer** geprüft (`ServerName` = Host, mindestens TLS 1.2, Systemzertifikate). `tls` spricht TLS ab dem ersten Byte; `starttls` verbindet im Klartext und verlangt STARTTLS: Bietet der Server es nicht an, bricht der Kern vor jeder Anmeldung ab.
 - Anmeldung mit `AUTH PLAIN`, nur über die verschlüsselte Verbindung.
 - Zeitlimits: Verbindungsaufbau 10 s, ganze Sitzung 30 s (`SetDeadline`), dazu der Kontext der Anfrage.
+- Antwortgröße: Eine Sitzung liest höchstens 64 KiB vom Server (bei STARTTLS samt TLS-Handshake), danach bricht sie mit `failed` ab. `net/smtp` begrenzt Antwortzeilen selbst nicht.
 - Nachricht: ein Empfänger, nur Text, UTF-8, quoted-printable; Kopfzeilen `From` (Name und Adresse), `To`, `Subject` (RFC 2047), `Date`, `Message-ID`, `MIME-Version`. Zeilenumbrüche in Adressen oder Betreff werden vor dem Verbindungsaufbau abgelehnt (Header-Injection).
 - Bibliothek: `net/smtp` der Go-Standardbibliothek, keine zusätzliche Abhängigkeit.
 
@@ -59,7 +60,7 @@ Alle Antworten tragen `Cache-Control: no-store`. Bodies sind höchstens 4 KiB gr
 | `GET /api/v1/mail` | `200 {"configured": true, "host", "port", "security", "username", "sender_address", "sender_name", "password_set": bool, "updated_at"}`; ohne Einrichtung `200 {"configured": false}` |
 | `PUT /api/v1/mail` mit `host`, `port`, `security`, `sender_address` (Pflicht), `username`, `sender_name`, `password` | `200` mit dem gespeicherten Stand. `password` fehlt = unverändert, String = neu setzen, `""` ist ungültig |
 | `DELETE /api/v1/mail` | `204`, auch wenn nichts eingerichtet war |
-| `POST /api/v1/mail/test?lang=de\|en` mit `{"to": "…"}` | `204` gesendet; `502 {"error": "<code>"}`; `409 not_configured`; `429 too_many_requests` mit `Retry-After` |
+| `POST /api/v1/mail/test?lang=de\|en` mit `{"to": "…"}` | `204` gesendet; `502 {"error": "<code>"}`; `409 not_configured`; `409 password_missing` (Benutzer gesetzt, Passwort nicht lesbar, es wird nichts verbunden); `429 too_many_requests` mit `Retry-After` |
 
 Feldfehler: `400 {"error": "invalid", "fields": {...}}` mit `required`, `too_long`, `invalid` oder `invalid_chars`. Ein Passwort ohne Benutzername ist `invalid`; ein Benutzername ohne gespeichertes Passwort verlangt eines (`password: required`).
 

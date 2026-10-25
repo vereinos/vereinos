@@ -198,6 +198,8 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)
 	case errors.Is(err, ErrNotConfigured):
 		writeError(w, http.StatusConflict, "not_configured", nil)
+	case errors.Is(err, ErrPasswordMissing):
+		writeError(w, http.StatusConflict, "password_missing", nil)
 	case errors.Is(err, ErrInvalidMessage):
 		writeError(w, http.StatusBadRequest, "invalid", nil)
 	default:

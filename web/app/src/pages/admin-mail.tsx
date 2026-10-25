@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { CircleCheck, Send } from 'lucide-react';
+import { CircleCheck, Info, Send, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { Dialog } from '@/components/dialog';
 import { HelpLink } from '@/components/help-link';
@@ -72,10 +72,26 @@ const FIELD: Record<string, keyof Form> = {
   sender_address: 'senderAddress',
 };
 
+/** Form fields in the order of the page, with their input names. */
+const ORDER: [keyof Form, string][] = [
+  ['host', 'host'],
+  ['security', 'security'],
+  ['port', 'port'],
+  ['username', 'username'],
+  ['password', 'password'],
+  ['senderName', 'sender_name'],
+  ['senderAddress', 'sender_address'],
+];
+
 const FIELD_CODES = ['required', 'too_long', 'invalid', 'invalid_chars'] as const;
 
+/** The look of TextField's input, for the select. */
 const selectClass =
-  'min-h-14 w-full rounded-extra-small border border-outline bg-transparent px-4 text-body-large text-on-surface focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-primary';
+  'min-h-14 w-full rounded-extra-small border border-outline bg-transparent px-4 text-body-large text-on-surface hover:border-on-surface focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-primary aria-invalid:border-error aria-invalid:focus-visible:outline-error';
+
+function sameForm(a: Form, b: Form): boolean {
+  return ORDER.every(([key]) => a[key] === b[key]);
+}
 
 /**
  * Verwaltung → Verein → E-Mail (/verwaltung/verein/e-mail): the mailbox the
@@ -97,6 +113,7 @@ export function AdminMailPage() {
   const [error, setError] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
   const inFlight = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const securityId = useId();
 
   const failed = useCallback(
@@ -153,6 +170,14 @@ export function AdminMailPage() {
     return t(`mail.code.${(FIELD_CODES as readonly string[]).includes(code) ? code : 'invalid'}`);
   }
 
+  /** Shows the field errors and moves the focus to the first one. */
+  function showFieldErrors(next: Partial<Record<keyof Form, string>>) {
+    setFieldErrors(next);
+    setError(t('mail.error.fields'));
+    const first = ORDER.find(([key]) => next[key]);
+    if (first) formRef.current?.querySelector<HTMLElement>(`[name="${first[1]}"]`)?.focus();
+  }
+
   async function run(action: () => Promise<void>) {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -169,8 +194,7 @@ export function AdminMailPage() {
           const key = FIELD[field];
           if (key) next[key] = fieldText(field, code);
         }
-        setFieldErrors(next);
-        setError(t('mail.error.fields'));
+        showFieldErrors(next);
         return;
       }
       setError(errorText(err));
@@ -184,8 +208,7 @@ export function AdminMailPage() {
     e.preventDefault();
     const port = Number(form.port);
     if (!/^\d{1,5}$/.test(form.port) || port < 1 || port > 65535) {
-      setFieldErrors({ port: t('mail.code.invalid') });
-      setError(t('mail.error.fields'));
+      showFieldErrors({ port: t('mail.field.port.invalid') });
       return;
     }
     void run(async () => {
@@ -241,15 +264,23 @@ export function AdminMailPage() {
   }
 
   const settings = load.settings;
+  const unsaved = settings !== null && !sameForm(form, toForm(settings));
+  const securityErrorId = `${securityId}-error`;
   return (
     <div className="flex max-w-2xl flex-col gap-8">
       <header className="flex flex-col gap-2">
         <PageHeading>{t('mail.title')}</PageHeading>
         <p className="text-body-large text-on-surface-variant">{t('mail.intro')}</p>
+        {!settings && (
+          <p className="flex items-start gap-2 text-body-large" data-empty>
+            <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
+            {t('mail.empty')}
+          </p>
+        )}
         <HelpLink href={helpHref('e-mail', 'anbieter')}>{t('mail.help.providers')}</HelpLink>
       </header>
 
-      <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+      <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-4">
         <h2 className="text-title-large">{t('mail.server')}</h2>
         <TextField
           label={t('mail.host')}
@@ -271,6 +302,8 @@ export function AdminMailPage() {
             name="security"
             value={form.security}
             onChange={(e) => changeSecurity(e.target.value as Security)}
+            aria-invalid={fieldErrors.security ? true : undefined}
+            aria-describedby={fieldErrors.security ? securityErrorId : undefined}
             className={selectClass}
           >
             {SECURITIES.map((s) => (
@@ -279,7 +312,11 @@ export function AdminMailPage() {
               </option>
             ))}
           </select>
-          {fieldErrors.security && <p className="text-body-small text-error">{fieldErrors.security}</p>}
+          {fieldErrors.security && (
+            <p id={securityErrorId} className="text-body-small text-error">
+              {fieldErrors.security}
+            </p>
+          )}
         </div>
         <HelpLink href={helpHref('e-mail', 'verschluesselung')}>{t('mail.help.encryption')}</HelpLink>
         <TextField
@@ -346,6 +383,7 @@ export function AdminMailPage() {
         <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
           {error}
         </div>
+        <p className="text-body-medium text-on-surface-variant">{t('mail.saveHint')}</p>
         <div className="flex flex-wrap gap-3">
           <Button type="submit" aria-disabled={saving || undefined}>
             {t('mail.save')}
@@ -358,10 +396,16 @@ export function AdminMailPage() {
         </div>
       </form>
 
-      {settings && <TestSection language={i18n.language as Language} withReauth={withReauth} />}
+      {settings ? (
+        <TestSection language={i18n.language as Language} withReauth={withReauth} unsaved={unsaved} />
+      ) : (
+        <p className="text-body-medium text-on-surface-variant" data-test-later>
+          {t('mail.test.afterSave')}
+        </p>
+      )}
 
       <p className="text-body-medium">
-        <Link to={CLUB_PATH} className="text-primary underline underline-offset-4">
+        <Link to={CLUB_PATH} className="inline-flex min-h-12 items-center text-primary underline underline-offset-4">
           {t('mail.back')}
         </Link>
       </p>
@@ -385,9 +429,12 @@ export function AdminMailPage() {
 function TestSection({
   language,
   withReauth,
+  unsaved,
 }: {
   language: Language;
   withReauth: <T>(action: () => Promise<T>) => Promise<T>;
+  /** The form differs from the saved settings, which the test uses. */
+  unsaved: boolean;
 }) {
   const { t } = useTranslation();
   const handleError = useApiError();
@@ -422,6 +469,8 @@ function TestSection({
         setResult({ ok: false, text: t('mail.test.rateLimited') });
       } else if (err instanceof ApiError && err.code === 'not_configured') {
         setResult({ ok: false, text: t('mail.test.notConfigured') });
+      } else if (err instanceof ApiError && err.code === 'password_missing') {
+        setResult({ ok: false, text: t('mail.test.passwordMissing') });
       } else if (err instanceof ApiError && err.status === 400) {
         setResult({ ok: false, text: t('mail.test.invalidAddress') });
       } else {
@@ -440,6 +489,12 @@ function TestSection({
         {t('mail.test.title')}
       </h2>
       <p className="text-body-medium text-on-surface-variant">{t('mail.test.intro')}</p>
+      {unsaved && (
+        <p className="flex items-start gap-2 text-body-medium" data-unsaved>
+          <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
+          {t('mail.test.unsaved')}
+        </p>
+      )}
       <form noValidate onSubmit={send} className="flex flex-col gap-4">
         <TextField
           label={t('mail.test.to')}
@@ -456,8 +511,19 @@ function TestSection({
           {sending ? t('mail.test.sending') : t('mail.test.send')}
         </Button>
       </form>
-      <div aria-live="polite" aria-atomic="true" className={result?.ok === false ? 'text-body-medium text-error' : 'text-body-medium'} data-test-result>
-        {result?.text}
+      <div
+        aria-live="polite"
+        aria-atomic="true"
+        className={`flex items-start gap-2 text-body-medium ${result?.ok === false ? 'text-error' : ''}`}
+        data-test-result
+      >
+        {result &&
+          (result.ok ? (
+            <CircleCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
+          ) : (
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+          ))}
+        {result && <span>{result.text}</span>}
       </div>
       {failedCode && <HelpLink href={helpHref('e-mail', 'fehler')}>{t('mail.help.errors')}</HelpLink>}
       <HelpLink href={helpHref('e-mail', 'test')}>{t('mail.help.test')}</HelpLink>

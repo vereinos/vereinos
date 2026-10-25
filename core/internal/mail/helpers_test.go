@@ -74,6 +74,7 @@ type fakeSMTP struct {
 	implicitTLS bool // TLS from the start (port 465 style)
 	starttls    bool // advertise STARTTLS
 	silent      bool // accept, then never answer
+	flood       bool // greet with an endless multi-line answer
 	authCode    int
 	mailCode    int
 	rcptCode    int
@@ -151,6 +152,14 @@ func (f *fakeSMTP) serve(c net.Conn) {
 	}
 	tp := textproto.NewConn(c)
 	reply := func(s string) { _ = tp.PrintfLine("%s", s) }
+	if f.flood {
+		line := "220-" + strings.Repeat("x", 1000)
+		for range 1000 { // about 1 MB, far above maxResponse
+			if tp.PrintfLine("%s", line) != nil {
+				return
+			}
+		}
+	}
 	reply("220 fake ESMTP")
 	for {
 		line, err := tp.ReadLine()

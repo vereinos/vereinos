@@ -100,7 +100,8 @@ export async function deleteMail(): Promise<void> {
 /**
  * Sends the test mail in lang. Resolves when the server took it; throws
  * ApiError with status 502 and one of SEND_ERRORS when it did not. The
- * SMTP session may take up to 30 seconds, so the timeout is longer.
+ * SMTP session may take up to 30 seconds, so the timeout is longer. 409
+ * not_configured or password_missing come before anything connects.
  */
 export async function sendTestMail(to: string, lang: Language): Promise<void> {
   await apiCall('POST', `${BASE}/test?lang=${lang}`, { to }, undefined, 45_000);

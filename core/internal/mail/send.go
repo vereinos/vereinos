@@ -49,8 +49,9 @@ type Message struct {
 }
 
 // Sender sends mail through the mailbox of the club. Send returns
-// ErrNotConfigured without one, ErrInvalidMessage (wrapped) for a message
-// that cannot be sent as given and a *SendError if the server fails.
+// ErrNotConfigured without one, ErrPasswordMissing if the stored password
+// cannot be used, ErrInvalidMessage (wrapped) for a message that cannot be
+// sent as given and a *SendError if the server fails.
 type Sender interface {
 	Send(ctx context.Context, m Message) error
 }
@@ -79,16 +80,33 @@ func (s *Service) Send(ctx context.Context, m Message) error {
 	if err != nil {
 		return err
 	}
-	return s.send(ctx, r, m)
+	password, err := s.credentials(ctx, r)
+	if err != nil {
+		return err
+	}
+	return s.send(ctx, r, password, m)
 }
 
-func (s *Service) send(ctx context.Context, r stored, m Message) error {
+// credentials returns the password for AUTH, or ErrPasswordMissing if a
+// user name is set but the password cannot be used: then nothing connects.
+// Without a user name there is no AUTH and the password is empty.
+func (s *Service) credentials(ctx context.Context, r stored) (string, error) {
+	if r.Username == "" {
+		return "", nil
+	}
+	password, ok := s.password(ctx, r)
+	if !ok {
+		return "", ErrPasswordMissing
+	}
+	return password, nil
+}
+
+func (s *Service) send(ctx context.Context, r stored, password string, m Message) error {
 	from := mail.Address{Name: r.SenderName, Address: r.SenderAddress}
 	msg, err := buildMessage(from, m, s.now())
 	if err != nil {
 		return err
 	}
-	password, _ := s.password(ctx, r)
 	return s.deliver(ctx, r.Settings, password, r.SenderAddress, m.To, msg)
 }
 
@@ -110,6 +128,10 @@ func (s *Service) SendTest(ctx context.Context, by audit.Actor, to, lang string)
 	if err != nil {
 		return err
 	}
+	password, err := s.credentials(ctx, r)
+	if err != nil {
+		return err
+	}
 	if ok, wait := s.limit.allow(by.ID); !ok {
 		return &RateLimitError{Wait: wait}
 	}
@@ -117,7 +139,7 @@ func (s *Service) SendTest(ctx context.Context, by audit.Actor, to, lang string)
 	if !ok {
 		text = testTexts["de"]
 	}
-	sendErr := s.send(ctx, r, Message{To: to, Subject: text[0], Text: text[1]})
+	sendErr := s.send(ctx, r, password, Message{To: to, Subject: text[0], Text: text[1]})
 	result := "ok"
 	if sendErr != nil {
 		result = CodeFailed
@@ -208,6 +230,9 @@ func (s *Service) deliver(ctx context.Context, cfg Settings, password, from, to 
 		}
 		conn = tc
 	}
+	// net/smtp reads lines and multi-line answers without a limit; a hostile
+	// server must not fill the memory of the core.
+	conn = &limitedConn{Conn: conn, left: maxResponse}
 	defer conn.Close()
 	deadline, _ := ctx.Deadline()
 	_ = conn.SetDeadline(deadline)
@@ -257,6 +282,32 @@ func (s *Service) deliver(ctx context.Context, cfg Settings, password, from, to 
 	return nil
 }
 
+// maxResponse is how many bytes one SMTP session may read from the server
+// in all (with STARTTLS including the TLS handshake). Real sessions read a
+// few KiB.
+const maxResponse = 64 << 10
+
+var errResponseTooLarge = errors.New("mail: server sent too much data")
+
+// limitedConn fails reads once left bytes have been read. Reads of one
+// session are sequential, so it needs no lock.
+type limitedConn struct {
+	net.Conn
+	left int64
+}
+
+func (c *limitedConn) Read(p []byte) (int, error) {
+	if c.left <= 0 {
+		return 0, errResponseTooLarge
+	}
+	if int64(len(p)) > c.left {
+		p = p[:c.left]
+	}
+	n, err := c.Conn.Read(p)
+	c.left -= int64(n)
+	return n, err
+}
+
 // fail classifies err into a SendError.
 func fail(ctx context.Context, st stage, err error) *SendError {
 	return &SendError{Code: classify(ctx, st, err), err: err}
@@ -273,6 +324,8 @@ func classify(ctx context.Context, st stage, err error) string {
 		dnsErr   *net.DNSError
 	)
 	switch {
+	case errors.Is(err, errResponseTooLarge):
+		return CodeFailed
 	case errors.As(err, &certErr), errors.As(err, &unknown), errors.As(err, &hostErr), errors.As(err, &invalid):
 		return CodeCertificateInvalid
 	case errors.Is(err, context.DeadlineExceeded), ctx.Err() != nil,

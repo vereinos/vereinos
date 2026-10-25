@@ -111,6 +111,12 @@ describe('admin mail page', () => {
     expect(main().querySelector('h1')?.textContent).toBe('E-Mail-Postfach');
     expect(field('port')?.value).toBe('587');
     expect(main().textContent).not.toContain('Test-Mail senden');
+    // The empty page explains itself and where the test mail went.
+    expect(main().querySelector('[data-empty]')?.textContent).toContain('Noch nichts eingerichtet.');
+    expect(main().querySelector('[data-test-later]')?.textContent).toBe('Die Test-Mail gibt es nach dem Speichern.');
+    expect(main().textContent).toContain('Beim Speichern fragt VereinOS noch einmal nach deinem Passkey oder Code.');
+    expect(main().textContent).not.toContain('Relay');
+    expect(main().textContent).not.toContain('Kern');
 
     await type(field('host'), 'smtp.verein.example');
     await type(field('username'), 'verein@verein.example');
@@ -134,7 +140,7 @@ describe('admin mail page', () => {
       sender_name: 'TSV',
       password: PASSWORD,
     });
-    expect(main().textContent).toContain('Gespeichert.');
+    expect(main().textContent).toContain('Gespeichert. Schicke jetzt eine Test-Mail');
     expect(main().querySelector('[data-password-set]')?.textContent).toBe('Passwort gesetzt');
     expect(field('password')?.value).toBe('');
     expect(main().innerHTML).not.toContain(PASSWORD);
@@ -145,7 +151,7 @@ describe('admin mail page', () => {
     const { bodies } = setup({ settings: CONFIGURED });
     await open();
     expect(field('host')?.value).toBe('smtp.verein.example');
-    expect(main().textContent).toContain('Gesetzt. Leer lassen, um es zu behalten.');
+    expect(main().textContent).toContain('Leer lassen, um das gespeicherte Passwort zu behalten.');
 
     const select = main().querySelector<HTMLSelectElement>('select[name="security"]');
     expect([...select!.options].map((o) => o.textContent)).toEqual(['STARTTLS (meist Port 587)', 'TLS (meist Port 465)']);
@@ -170,6 +176,56 @@ describe('admin mail page', () => {
     expect(main().textContent).toContain('Bitte prüfe die markierten Felder.');
     expect(main().textContent).toContain('Bitte nur den Namen oder die IP-Adresse des Servers');
     expect(field('host')?.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(field('host'));
+  });
+
+  it('names the limit, links the select error and focuses the first marked field', async () => {
+    stubApi({
+      status: STATUS,
+      routes: {
+        'GET /api/v1/mail': () => jsonResponse(CONFIGURED),
+        'PUT /api/v1/mail': () =>
+          jsonResponse({ error: 'invalid', fields: { sender_name: 'too_long', security: 'invalid' } }, 400),
+      },
+    });
+    await open();
+    await submit(field('host')?.form);
+    const select = main().querySelector<HTMLSelectElement>('select[name="security"]')!;
+    expect(select.getAttribute('aria-invalid')).toBe('true');
+    const describedBy = select.getAttribute('aria-describedby');
+    expect(describedBy && document.getElementById(describedBy)?.textContent).toBe('Bitte wähle eine Verschlüsselung.');
+    expect(main().textContent).toContain('Bitte höchstens 100 Zeichen.');
+    expect(document.activeElement).toBe(select);
+  });
+
+  it('focuses the port when it is not a number', async () => {
+    setup({ settings: CONFIGURED });
+    await open();
+    await type(field('port'), 'abc');
+    await submit(field('host')?.form);
+    expect(main().textContent).toContain('Bitte eine Zahl von 1 bis 65535.');
+    expect(document.activeElement).toBe(field('port'));
+  });
+
+  it('says that the test mail uses the saved details', async () => {
+    setup({ settings: CONFIGURED });
+    await open();
+    expect(main().textContent).toContain('Getestet wird mit den gespeicherten Angaben');
+    expect(main().querySelector('[data-unsaved]')).toBeNull();
+    await type(field('host'), 'smtp2.verein.example');
+    expect(main().querySelector('[data-unsaved]')?.textContent).toContain('noch nicht gespeichert');
+    await type(field('host'), 'smtp.verein.example');
+    expect(main().querySelector('[data-unsaved]')).toBeNull();
+  });
+
+  it('asks for the password again when the core cannot read it', async () => {
+    setup({ settings: CONFIGURED, test: () => jsonResponse({ error: 'password_missing' }, 409) });
+    await open();
+    await type(field('to'), 'test@example.net');
+    await submit(field('to')?.form);
+    const result = main().querySelector('[data-test-result]');
+    expect(result?.textContent).toContain('Gib es oben neu ein');
+    expect(result?.querySelector('svg')).not.toBeNull();
   });
 
   it('sends a test mail in the language of the admin', async () => {
@@ -185,8 +241,8 @@ describe('admin mail page', () => {
   it.each([
     ['unreachable', 'Der Server ist nicht erreichbar.'],
     ['timeout', 'nicht rechtzeitig geantwortet'],
-    ['certificate_invalid', 'Zertifikat des Servers ist ungültig'],
-    ['starttls_unsupported', 'kein STARTTLS'],
+    ['certificate_invalid', 'nicht sicher prüfen, ob der Server echt ist'],
+    ['starttls_unsupported', 'unterstützt die gewählte Verschlüsselung nicht'],
     ['auth_failed', 'Anmeldung wurde abgelehnt'],
     ['sender_rejected', 'lehnt die Absenderadresse ab'],
     ['recipient_rejected', 'lehnt die Empfängeradresse ab'],
@@ -206,7 +262,7 @@ describe('admin mail page', () => {
     await open();
     await type(field('to'), 'test@example.net');
     await submit(field('to')?.form);
-    expect(main().querySelector('[data-test-result]')?.textContent).toContain('viele Test-Mails');
+    expect(main().querySelector('[data-test-result]')?.textContent).toContain('pro Stunde bis zu fünf Test-Mails');
   });
 
   it('removes the setup after asking', async () => {

@@ -107,6 +107,10 @@ var (
 	// ErrInvalidMessage means a message cannot be sent as given, e.g. a line
 	// break in the subject or an invalid recipient. Nothing was sent.
 	ErrInvalidMessage = errors.New("mail: invalid message")
+	// ErrPasswordMissing means a user name is set but the stored password
+	// cannot be used (none stored, or core.key was replaced). Nothing
+	// connected; the admin enters the password again.
+	ErrPasswordMissing = errors.New("mail: password missing")
 )
 
 // ValidationError lists the invalid fields with a code each. It never

@@ -38,6 +38,9 @@ func TestDeliver(t *testing.T) {
 		{name: "closed port", sec: StartTLS, closed: true, wantCode: CodeUnreachable},
 		{name: "server silent", sec: StartTLS, setup: func(s *fakeSMTP) { s.silent = true }, wantCode: CodeTimeout, noAuth: true},
 		{name: "server silent tls", sec: TLS, setup: func(s *fakeSMTP) { s.silent = true }, wantCode: CodeTimeout, noAuth: true},
+		{name: "endless answer", sec: StartTLS, setup: func(s *fakeSMTP) { s.flood = true }, wantCode: CodeFailed, noAuth: true},
+		{name: "endless answer tls", sec: TLS, setup: func(s *fakeSMTP) { s.implicitTLS, s.flood = true, true },
+			wantCode: CodeFailed, noAuth: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)

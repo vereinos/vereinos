@@ -3,6 +3,7 @@ package mail
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -284,5 +285,41 @@ func TestHTTPTestMail(t *testing.T) {
 	}
 	if !strings.Contains(f.logs.String(), "code="+CodeUnreachable) {
 		t.Errorf("failure not logged:\n%s", f.logs)
+	}
+}
+
+// A user name with a password the core cannot decrypt (core.key replaced)
+// stops before anything connects: 409 password_missing, no rate limit
+// token used, no audit entry.
+func TestHTTPTestMailPasswordMissing(t *testing.T) {
+	f := newFixture(t)
+	srv := f.server()
+	f.configure(srv.start(), StartTLS)
+	other, err := New(f.svc.st, f.log, Options{Key: testKey(2), Logger: f.svc.logger})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.rootCAs = f.pool
+	if err := other.Send(t.Context(), Message{To: testRecipient, Subject: "x", Text: "x"}); !errors.Is(err, ErrPasswordMissing) {
+		t.Fatalf("Send: %v", err)
+	}
+	f.h, err = NewHandler(other, f.auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 6 {
+		rec := f.do(http.MethodPost, TestPath, `{"to":"`+testRecipient+`"}`)
+		if code, _ := errorCode(t, rec); rec.Code != http.StatusConflict || code != "password_missing" {
+			t.Fatalf("test: %d %s", rec.Code, rec.Body)
+		}
+	}
+	srv.mu.Lock()
+	conns := srv.conns
+	srv.mu.Unlock()
+	if conns != 0 {
+		t.Errorf("%d connections, want none", conns)
+	}
+	if n := len(f.entries(ActionTest)); n != 0 {
+		t.Errorf("%d test entries, want none", n)
 	}
 }
