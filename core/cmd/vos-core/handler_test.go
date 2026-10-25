@@ -287,7 +287,11 @@ func TestPurgeJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs := purgeJobs(svc, a, log, o, n, c, st)
+	ib, err := newInbox(st, log, testKey, t.TempDir(), 0, n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := purgeJobs(svc, a, log, o, n, c, ib, st)
 	var names []string
 	for _, j := range jobs {
 		names = append(names, j.name)
@@ -295,7 +299,7 @@ func TestPurgeJobs(t *testing.T) {
 			t.Fatalf("%s: %v", j.name, err)
 		}
 	}
-	if want := "accounts of members who left|members|sessions, recovery tokens, invitations and accounts of erased members|oidc codes and tokens|audit log|notifications|calendar|tile data"; strings.Join(names, "|") != want {
+	if want := "accounts of members who left|members|sessions, recovery tokens, invitations and accounts of erased members|oidc codes and tokens|audit log|notifications|calendar|tile data|inbox"; strings.Join(names, "|") != want {
 		t.Fatalf("jobs = %v, want %s", names, want)
 	}
 	for table, want := range map[string]int{"members": 1, "sessions": 0, "recovery_tokens": 0, "invitations": 0, "accounts": 1, "notifications": 0, "notification_keys": 0, "calendar_events": 1, "module_tiles": 1} {

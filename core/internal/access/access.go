@@ -35,11 +35,15 @@ const (
 	// runs the rate-limited DNS self-test of the setup step "Domain"
 	// (docs/tls.md). It changes nothing.
 	SystemRead Right = "core.system.read"
+	// InboxManage shows the print list and the delivery protocols, reads
+	// the PDFs of the inbox (recorded in the audit log), records postal
+	// delivery and consents from paper forms (docs/postfach.md).
+	InboxManage Right = "core.inbox.manage"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage}
 }
 
 // AdminRights returns the rights that open the administration area of the
@@ -47,7 +51,7 @@ func CoreRights() []Right {
 // module rights never count. The UI only follows this list: every API still
 // checks its own right.
 func AdminRights() []Right {
-	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead}
+	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage}
 }
 
 // Principal is who made the request. The audit log will need it for "who".

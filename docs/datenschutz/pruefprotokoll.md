@@ -41,6 +41,8 @@ Mitgliederänderungen und ihr Eintrag werden in einer Transaktion gespeichert: o
 
 **Aktion der Vereinsdaten:** `club.update` (Auslöser: Person, Ziel `club/club`, Detail `fields` = Namen der geänderten Felder `name`/`color`, nie die Werte), in derselben Transaktion wie die Änderung; ein Aufruf ohne Änderung und der Stand des Einrichtungsassistenten erzeugen keinen Eintrag. Siehe [Verein](../verein.md).
 
+**Aktionen des Postfachs** (Auslöser: Person mit `core.inbox.manage`, siehe [Postfach](../postfach.md)): `inbox.document_read` (Ziel `inbox_document/<id>`, der Vorstand hat das PDF abgerufen; vor der Auslieferung geschrieben), `inbox.postal_sent` (Ziel `inbox_delivery/<id>`, Detail `document`; Postversand vermerkt, in derselben Transaktion), `inbox.consent_set` (Ziel `member/<id>`, Detail `consent` = `given` oder `withdrawn`; Einwilligung vom Papierformular, in derselben Transaktion). Was Mitglieder selbst tun (herunterladen, einwilligen), steht nicht hier, sondern in der Nachweiskette des Postfachs.
+
 Fehlgeschlagene Anmeldungen ohne Konto (`auth.login_failed`, Auslöser System `auth`) werden je Grund und Minute gezählt: der erste Fehlschlag sofort als eigener Eintrag (`count=1`), alle weiteren derselben Minute danach als ein Sammeleintrag mit `count` und `minute` (siehe [Anmeldung](anmeldung.md)). So kann niemand das Protokoll mit anonymen Anfragen fluten.
 
 **Technik:** Tabelle `audit_log` in der Kern-Datenbank (Migrationen `0003_audit_log.sql`, `0012_audit_chain.sql`), Paket `core/internal/audit`. Auskünfte nach Art. 15 laufen über die Indizes auf Auslöser und Ziel, ohne die ganze Tabelle zu lesen.

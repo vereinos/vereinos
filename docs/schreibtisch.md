@@ -109,6 +109,14 @@ Die erste Quelle (Abschnitt Assistenten): Ein Eintrag erscheint, wenn der [Einri
 
 Die [Benachrichtigungen](benachrichtigungen.md) des Kontos (Abschnitt Neu): die 20 neuesten ungelesenen, `at` ist der Eingang, Titel und Text kommen als `byLang`. Der Link ist der der Benachrichtigung, ohne Link die Liste `/benachrichtigungen`. Gelesen wird eine Benachrichtigung erst in der Liste; der Schreibtisch markiert nichts. Seit es diese Quelle gibt, ist `new` immer in `active`.
 
+### `core.inbox`
+
+Die ungeöffneten Dokumente im [Postfach](postfach.md) des Mitglieds (Abschnitt Neu): höchstens 20, das Neueste zuerst, `at` ist die Zustellung, der Titel kommt als `byLang`, der Text ist der Schlüssel `inbox.unopened` („Neues Dokument im Postfach“). Der Link öffnet das Dokument im Postfach (`/postfach/<id>`). Geöffnet ist ein Dokument erst nach dem vollständigen Herunterladen; der Schreibtisch markiert nichts.
+
+### `core.inbox-consent`
+
+Die Erinnerung an die Einwilligung in die digitale Zustellung (Abschnitt Assistenten): ein Eintrag, wenn das Konto zu einem aktiven Mitglied ohne Einwilligung gehört und im Assistenten des Postfachs „Später“ gewählt hat. URL `/postfach`, Titel und Text `inboxConsent.title` und `inboxConsent.text`. „Jetzt nicht“ setzt ihn über `PUT /api/v1/inbox/consent` mit `{"prompt": "dismissed"}` ab und sagt, wo er wieder zu finden ist (Menü → „Digitale Zustellung“).
+
 ### `core.calendar`
 
 Die Termine des [Kalenders](kalender.md) (Abschnitt Heute): was heute in der Zeitzone aus `?tz=` stattfindet und das Konto sehen darf, höchstens 20, nach Beginn. `at` ist der Beginn, ganztägige Termine haben kein `at` und stehen deshalb am Ende. Titel und Text kommen als `byLang`. Der Link ist der des Termins, ohne Link der Tag im Kalender (`/kalender?datum=YYYY-MM-DD`). Seit es diese Quelle gibt, ist `today` immer in `active`.

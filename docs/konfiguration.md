@@ -8,6 +8,7 @@
 |-------------------|-----------------|---------------------|----------------------------------------------------------------|
 | `addr`            | `VOS_ADDR`      | `127.0.0.1:8300`    | `host:port`, Port 1–65535; Host darf leer sein (`:8300` = alle Schnittstellen) |
 | `data_dir`        | `VOS_DATA_DIR`  | `/var/lib/vereinos` | nicht leer (Existenz und Rechte werden hier nicht geprüft)     |
+| `inbox_quota_mb` | `VOS_INBOX_QUOTA_MB` | `2048` | ganze Zahl von 1 bis 1048576 (MiB) |
 | `log_level`       | `VOS_LOG_LEVEL` | `info`              | `debug`, `info`, `warn` oder `error`                           |
 | `member_retention_years` | `VOS_MEMBER_RETENTION_YEARS` | `3` | ganze Zahl von 0 bis 10 |
 | `public_url`      | `VOS_PUBLIC_URL` | `http://localhost:8300` | `https://<hostname>[:port]` oder `http://localhost[:port]`, ohne Pfad; keine IP-Adresse (siehe [Öffentliche Adresse](#öffentliche-adresse)) |
@@ -18,6 +19,8 @@
 | `acme_directory_url` | `VOS_ACME_DIRECTORY_URL` | `https://acme-v02.api.letsencrypt.org/directory` | nur bei `acme`: `https://`-URL des ACME-Verzeichnisses, für Tests z. B. Let's Encrypt Staging |
 
 `member_retention_years` ist die Löschfrist für ausgetretene Mitglieder: so viele volle Kalenderjahre nach dem Jahr des Austritts bleiben die Daten erhalten, danach löscht der Kern sie selbst. Begründung des Standards und Beispiele: [Mitglieder](mitglieder.md#löschfrist). Der Kern liest die Frist nur beim Start. Eine geänderte Frist gilt deshalb erst nach einem Neustart von `vos-core`; eine kürzere Frist wirkt dann gleich beim Löschlauf direkt nach dem Start, auch für früher Ausgetretene. Ohne Neustart rechnen die Läufe alle 24 Stunden weiter mit der alten Frist.
+
+`inbox_quota_mb` begrenzt den Platz aller PDFs im [Postfach](postfach.md) zusammen (Verzeichnis `<data_dir>/inbox`); gleicher Inhalt zählt einmal. Darüber lehnt der Kern neue Dokumente mit `507 quota_exceeded` ab. Das Verzeichnis gehört zur Sicherung wie `core.db` und `core.key`. Der Wert gilt ab dem nächsten Start.
 
 Der Standard für `addr` lauscht nur lokal. Wer den Kern im Netz erreichbar machen will, muss das ausdrücklich einstellen (siehe [Erreichbarkeit im Netz](#erreichbarkeit-im-netz)).
 
@@ -227,6 +230,8 @@ Next: keep a copy of core.db and core.key and change or delete nothing. See docs
 | 1 | Laufzeitfehler, z. B. keine `<data_dir>/core.db` |
 | 2 | falscher Aufruf, ungültige Konfiguration, `core.key` fehlt oder ist unbrauchbar, falscher Benutzer |
 | 3 | Kette gebrochen |
+
+Das [Postfach](postfach.md#prüfen) hat eine eigene Kette mit eigenem Befehl: `vos-core inbox verify` (gleiche Exit-Codes, prüft zusätzlich Dokumentzeilen und PDF-Dateien).
 
 ### Was tun bei Bruch?
 

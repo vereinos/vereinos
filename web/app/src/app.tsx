@@ -10,6 +10,7 @@ import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
 import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { GrantsProvider } from '@/lib/grants-context';
 import { HELP_PATH } from '@/lib/help';
+import { INBOX_PATH } from '@/lib/inbox';
 import { MEMBERS_PATH } from '@/lib/members';
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notifications';
 import { RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
@@ -21,6 +22,7 @@ import { ClubWizardPage } from '@/pages/club-wizard';
 import { DomainPage } from '@/pages/domain';
 import { HelpPage } from '@/pages/help';
 import { HomePage } from '@/pages/home';
+import { InboxPage } from '@/pages/inbox';
 import { INVITE_PATH, InvitePage } from '@/pages/invite';
 import { MemberEditPage } from '@/pages/member-edit';
 import { MemberNewPage } from '@/pages/member-new';
@@ -87,6 +89,8 @@ export function App() {
               <Route index element={<HomePage />} />
               <Route path={SECURITY_PATH} element={<SecurityPage />} />
               <Route path={CALENDAR_PATH} element={<CalendarPage />} />
+              <Route path={INBOX_PATH} element={<InboxPage />} />
+              <Route path={`${INBOX_PATH}/:id`} element={<InboxPage />} />
               <Route path={NOTIFICATIONS_PATH} element={<NotificationsPage />} />
               <Route path={NOTIFICATION_SETTINGS_PATH} element={<NotificationSettingsPage />} />
               {/* Administration: each route with its right; the APIs check again. */}
