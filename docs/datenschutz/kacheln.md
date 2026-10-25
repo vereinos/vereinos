@@ -18,8 +18,10 @@ Die Inhalte sind personenbezogen, sobald sie einem Konto zugeordnet sind, und k�
 
 **Nicht** gespeichert oder protokolliert: das Pseudonym (`sub`), mit dem das Modul das Konto adressiert (der Kern berechnet es bei jedem Aufruf neu und speichert nur die Konto-Kennung); Aufrufe, die nichts speichern; das Secret des Moduls im Klartext. Logs nennen nur Modul-ID bzw. die angegebene `client_id`, Grund und Anzahl der fehlerhaften Felder, nie `subject`, Konto-ID, Titel, Links oder Inhalt. Schreiben und Lesen kommen nicht ins Prüfprotokoll: Es sind Anzeigedaten des Kontos, keine Aktion der Administration.
 
-**Auskunft (Art. 15):** `GET /api/v1/desk` liefert im Abschnitt `tiles` alle gültigen Kachel-Daten des Kontos (Quelle `core.tiles`).
+**Auskunft (Art. 15):** `GET /api/v1/desk` liefert im Abschnitt `tiles` alle gültigen Kachel-Daten des Kontos (Quelle `core.tiles`), die das Konto gerade sehen darf.
+
+**Ausgeblendete Zeilen:** Verliert das Konto das Recht auf ein Modul, entfernt die Administration den OIDC-Client oder nimmt das Manifest `core.tiles.write` bzw. die Art zurück, zeigt der Kern die Zeilen sofort nicht mehr an, löscht sie aber nicht sofort. Sie bleiben bis zu ihrer Ablaufzeit gespeichert (höchstens 7 Tage nach dem letzten Aufruf des Moduls) und werden dann von der täglichen Bereinigung gelöscht. In dieser Zeit stehen sie in keiner Auskunft über `GET /api/v1/desk`; niemand liest sie, auch das Modul nicht (es hat keinen Lesezugriff). Bekommt das Konto das Recht vor Ablauf zurück, erscheinen sie wieder. Eine vollständige Auskunft in dieser Zeit erteilt die Administration aus der Datenbank (Tabelle `module_tiles`, Konto-Kennung).
 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft: Information über Vereinsangelegenheiten) bzw. lit. f (berechtigtes Interesse des Vereins an einer übersichtlichen Startseite). Die Person kann die Kachel ausblenden („Kacheln anpassen“); die Daten laufen dann trotzdem nach ihrer Frist ab.
 
-**Löschung:** automatisch nach der Ablaufzeit (tägliche Bereinigung, also spätestens etwa einen Tag danach); mit dem Konto sofort und vollständig (Fremdschlüssel mit `ON DELETE CASCADE`). `secure_delete` der Datenbank überschreibt gelöschte Inhalte.
+**Löschung:** automatisch nach der Ablaufzeit (tägliche Bereinigung, also spätestens etwa einen Tag danach), auch für ausgeblendete Zeilen (siehe oben); mit dem Konto sofort und vollständig (Fremdschlüssel mit `ON DELETE CASCADE`). `secure_delete` der Datenbank überschreibt gelöschte Inhalte.

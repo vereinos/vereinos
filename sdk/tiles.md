@@ -54,6 +54,10 @@ Schema: [contracts/tile.v1.json](contracts/tile.v1.json). Client-ID und Secret w
 
 Je Konto und Modul gibt es **eine** Kachel. Ein neuer Aufruf ersetzt die alten Daten ganz, einen Idempotenz-Schlüssel braucht es nicht. Das Modul schreibt immer unter seiner eigenen ID, ein Feld `source` gibt es nicht. Wer viele Konten versorgt, ruft je Konto einmal auf, am besten dann, wenn sich etwas ändert, und spätestens vor Ablauf von `ttl`.
 
+**Titel bei `count`:** Der Titel beschreibt die Zahl als Etikett, kein Satz und kein Doppelpunkt: „Offene Kontrollen“, „Neue Anmeldungen“, nicht „Es gibt offen:“ oder „Kontrollen, die offen sind“. Die Kachel zeigt die Zahl groß und den Titel darunter; Screenreader lesen „Imkerei: 3 Offene Kontrollen“.
+
+**Zeilen ohne `url` (bei `list`):** Eine Zeile ohne `url` steht als reiner Text da und ist nicht anklickbar. Der Modulname über der Liste führt immer zu `tile.url` bzw. zur Adresse des Moduls. Gib `url` also für jede Zeile an, die eine eigene Seite im Modul hat; lass sie weg, wenn die Zeile nur informiert.
+
 Beispiele für die anderen Arten:
 
 ```json
@@ -77,6 +81,17 @@ Beispiele für die anderen Arten:
 | `415` | `{"error":"unsupported_media_type"}` | kein `Content-Type: application/json` |
 
 Bei jedem Fehler wird nichts gespeichert. Wiederholen ist immer sicher.
+
+### Codes in `fields` und was zu tun ist
+
+| Code | Bedeutung | Was tun |
+| --- | --- | --- |
+| `required` | Pflichtfeld fehlt (z. B. `to.subject`, `tile.type`, `tile.title`, `tile.count` bei `count`, `tile.rows` bei `list`, `tile.at` bei `event`) | Feld ergänzen. Zum Löschen der Kachel `"tile": null` senden, nicht `tile` weglassen. |
+| `invalid` | Wert hat die falsche Form oder liegt außerhalb der Grenzen: `subject` passt nicht, `ttl` nicht zwischen 300 und 604 800, Zahl nicht 0 bis 1 000 000, mehr als 5 oder keine Zeilen, Text leer, über 120 Zeichen oder mit Steuerzeichen, `at` ohne Zeitzone, `url` auf fremden Host, `javascript:` oder `//…`, unbekannter `tile.type`, oder ein Feld, das nicht zur Art gehört (`count` bei `list` usw.) | Wert nach der Feldtabelle oben korrigieren. Ein `invalid` geht nicht durch Wiederholen weg. |
+| `unknown` | `tile.type` ist eine bekannte Art, steht aber nicht in `provides.tiles.types` des gespeicherten Manifests | Art im Manifest anmelden und das Manifest neu registrieren lassen, oder eine angemeldete Art senden. |
+| `too_large` | `tile` ergibt gespeichert mehr als 8 KiB | Weniger Sprachen oder kürzere Titel senden; meist reichen `de` und `en`. |
+
+Die anderen Antworten: `invalid_body` heißt, den Body als genau ein JSON-Objekt ohne zusätzliche Felder senden. `invalid_client` heißt, `client_id` und Secret prüfen (Administration: `vos-core oidc-client set`). `forbidden` heißt, `core.tiles.write` ins Manifest aufnehmen und neu registrieren lassen. `too_large` (413) heißt, den Body unter 16 KiB halten. `unsupported_media_type` heißt, `Content-Type: application/json` setzen. Erst bei `5xx` oder Netzfehlern später mit Pause wiederholen.
 
 ## Wer die Kachel sieht
 

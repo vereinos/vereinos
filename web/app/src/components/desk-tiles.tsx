@@ -104,8 +104,11 @@ export function DeskTiles({ tiles, unavailable, onSaved }: DeskTilesProps) {
   );
 }
 
+/** Links inside a list tile: at least 48 px high, a row link as wide as its row, so they are easy to hit on a phone. */
 const rowLinkClass =
-  'rounded-small text-body-large text-primary underline-offset-4 wrap-anywhere hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
+  'flex min-h-12 w-full items-center rounded-small text-body-large text-primary underline-offset-4 wrap-anywhere hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
+const nameLinkClass =
+  'inline-flex min-h-12 items-center self-start rounded-small text-title-medium underline-offset-4 wrap-anywhere hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
 
 /**
  * A tile with the data its module sent: a number with its label, a list
@@ -143,13 +146,13 @@ function TileWithData({ tile, data }: { tile: Tile; data: TileData }) {
   }
   return (
     <div className="flex min-h-24 flex-col gap-1 rounded-medium bg-surface-container p-4 text-on-surface">
-      <DeskLink href={data.url} className="rounded-small text-title-medium underline-offset-4 wrap-anywhere hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
+      <DeskLink href={data.url} className={nameLinkClass}>
         <span>{tile.name}</span>
       </DeskLink>
       <p className="text-body-medium text-on-surface-variant wrap-anywhere">{title}</p>
-      <ul className="flex flex-col gap-1" aria-label={t('desk.tiles.rowsLabel', { name: tile.name })}>
+      <ul className="flex flex-col" aria-label={t('desk.tiles.rowsLabel', { name: tile.name })}>
         {data.rows.map((row, i) => (
-          <li key={i} className="flex min-h-8 items-center">
+          <li key={i} className="flex min-h-12 items-center">
             {row.url ? (
               <DeskLink href={row.url} className={rowLinkClass}>
                 {deskText(row.title, lang, tr)}
@@ -164,11 +167,11 @@ function TileWithData({ tile, data }: { tile: Tile; data: TileData }) {
   );
 }
 
-/** Same calendar day in the zone of the browser, which is the zone the desk asks with. */
+/** Same calendar day in the zone of the browser (the same zone the desk sends to the core, see timeZone in lib/desk). */
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 /**
- * When an appointment is, in the zone of the account: "today" or
+ * When an appointment is, in the zone of the browser: "today" or
  * "tomorrow" with the time, the weekday within a week, else the date.
  */
 export function eventTime(at: Date, now: Date, lang: string, t: (key: string, opts?: Record<string, string>) => string): string {

@@ -62,6 +62,10 @@ describe('desk tiles with data', () => {
       ['Stand 1', 'https://imkerei.verein.example/staende/1'],
     ]);
     expect(tile.querySelectorAll('a a')).toHaveLength(0);
+    // 48 px targets: the module name and each row link, the row link as wide as its row.
+    for (const a of links) expect(a.className).toContain('min-h-12');
+    expect(links[1]!.className).toContain('w-full');
+    for (const li of tile.querySelectorAll('ul li')) expect(li.className).toContain('min-h-12');
     const rows = [...tile.querySelectorAll('ul li')].map((li) => li.textContent);
     // An unsafe link is dropped, the row stays as text; HTML is text too.
     expect(rows).toEqual(['Stand 1', 'Stand 2', '<b>Stand 3</b>']);

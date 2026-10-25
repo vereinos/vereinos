@@ -39,6 +39,9 @@ describe('buildTheme', () => {
         expect(contrast(theme.primary, theme['on-primary'])).toBeGreaterThanOrEqual(4.5);
         expect(contrast(theme.surface, theme['on-surface'])).toBeGreaterThanOrEqual(4.5);
         expect(contrast(theme.error, theme['on-error'])).toBeGreaterThanOrEqual(4.5);
+        // Primary text on tiles (desk), also on their hover colour.
+        expect(contrast(theme.primary, theme['surface-container'])).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(theme.primary, theme['surface-container-high'])).toBeGreaterThanOrEqual(4.5);
       });
     }
 
