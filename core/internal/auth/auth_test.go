@@ -630,40 +630,96 @@ func TestIdentifyWritesLastSeenAtMostOncePerMinute(t *testing.T) {
 	}
 }
 
-// IdentifyQuiet finds the same account but never moves last_seen_at, so
-// it cannot hold off the idle timeout.
-func TestIdentifyQuietLeavesLastSeen(t *testing.T) {
+// lastSeenOf returns last_seen_at of the session with the given token.
+func (e *env) lastSeenOf(token string) string {
+	e.t.Helper()
+	hash, ok := hashToken(token)
+	if !ok {
+		e.t.Fatalf("bad token %q", token)
+	}
+	var s string
+	if err := e.st.DB().QueryRow(`SELECT last_seen_at FROM sessions WHERE token_hash = ?`, hash[:]).Scan(&s); err != nil {
+		e.t.Fatal(err)
+	}
+	return s
+}
+
+func header(name, value string) func(*http.Request) {
+	return func(r *http.Request) { r.Header.Set(name, value) }
+}
+
+// Only requests of the person count as activity: the core's own pages
+// (same-origin), the person's own navigation (none) and clients without
+// fetch metadata unless a foreign Origin marks another page. Every
+// request is identified all the same while the session is valid.
+func TestIdentifyActivity(t *testing.T) {
+	const foreign = "https://imkerei-k7m2qx9a.verein.example"
+	for _, tc := range []struct {
+		name   string
+		cli    bool
+		mods   []func(*http.Request)
+		counts bool
+	}{
+		{name: "same-origin", mods: []func(*http.Request){header("Sec-Fetch-Site", "same-origin")}, counts: true},
+		{name: "none", mods: []func(*http.Request){header("Sec-Fetch-Site", "none")}, counts: true},
+		{name: "same-site", mods: []func(*http.Request){header("Sec-Fetch-Site", "same-site")}},
+		{name: "cross-site", mods: []func(*http.Request){header("Sec-Fetch-Site", "cross-site")}},
+		{name: "unknown value", mods: []func(*http.Request){header("Sec-Fetch-Site", "same-planet")}},
+		{name: "missing", counts: true},
+		{name: "missing, foreign origin", mods: []func(*http.Request){header("Origin", foreign)}},
+		{name: "missing, own origin", mods: []func(*http.Request){header("Origin", testOrigin)}, counts: true},
+		// The own Origin does not outweigh what Sec-Fetch-Site says.
+		{name: "same-site, own origin", mods: []func(*http.Request){header("Sec-Fetch-Site", "same-site"), header("Origin", testOrigin)}},
+		{name: "bearer without headers", cli: true, counts: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			c, id := e.setup()
+			token, mods := c.Value, append([]func(*http.Request){}, tc.mods...)
+			if tc.cli {
+				token = e.cliLogin(e.cliCode(c)).str("token")
+				mods = append(mods, withBearer(token))
+				c = nil
+			}
+			start := e.lastSeenOf(token)
+			e.clock.advance(2 * time.Minute)
+			if got, err := e.identify(c, mods...); err != nil || got != id {
+				t.Fatalf("Identify = %q, %v; want %q", got, err, id)
+			}
+			got := e.lastSeenOf(token)
+			if tc.counts && got != formatTime(e.clock.now()) {
+				t.Fatalf("last_seen_at = %s, want %s", got, formatTime(e.clock.now()))
+			}
+			if !tc.counts && got != start {
+				t.Fatalf("last_seen_at moved from %s to %s", start, got)
+			}
+		})
+	}
+}
+
+// Requests that are no activity cannot hold off the idle timeout, however
+// many there are; afterwards even the core's own request is turned away.
+func TestForeignRequestsDoNotHoldOffIdleTimeout(t *testing.T) {
 	e := newEnv(t)
 	c, id := e.setup()
-	lastSeen := func() string {
-		var s string
-		if err := e.st.DB().QueryRow(`SELECT last_seen_at FROM sessions`).Scan(&s); err != nil {
-			t.Fatal(err)
-		}
-		return s
+	start := e.lastSeenOf(c.Value)
+	foreign := []func(*http.Request){
+		header("Sec-Fetch-Site", "same-site"),
+		header("Sec-Fetch-Site", "cross-site"),
+		header("Sec-Fetch-Site", "same-planet"),
+		header("Origin", "https://imkerei-k7m2qx9a.verein.example"),
 	}
-	start := lastSeen()
-	quiet := func() (access.Principal, error) {
-		req := httptest.NewRequest("GET", "/api/v1/topbar", nil)
-		withCookie(c)(req)
-		return e.svc.IdentifyQuiet(req)
-	}
-	// Three quiet requests spread over almost the whole idle timeout.
-	for range 3 {
-		e.clock.advance(IdleTimeout/3 - time.Second)
-		if p, err := quiet(); err != nil || p.ID != id {
-			t.Fatalf("IdentifyQuiet = %q, %v; want %q", p.ID, err, id)
-		}
-		if got := lastSeen(); got != start {
-			t.Fatalf("last_seen_at moved from %s to %s", start, got)
+	for _, mod := range foreign {
+		e.clock.advance(IdleTimeout/time.Duration(len(foreign)) - time.Second)
+		if got, err := e.identify(c, mod); err != nil || got != id {
+			t.Fatalf("Identify = %q, %v; want %q", got, err, id)
 		}
 	}
-	// They did not count: the session is idle now, for both variants.
-	e.clock.advance(3 * time.Second)
-	if _, err := quiet(); !errors.Is(err, access.ErrUnauthenticated) {
-		t.Fatalf("IdentifyQuiet after IdleTimeout = %v; want ErrUnauthenticated", err)
+	if got := e.lastSeenOf(c.Value); got != start {
+		t.Fatalf("last_seen_at moved from %s to %s", start, got)
 	}
-	if _, err := e.identify(c); !errors.Is(err, access.ErrUnauthenticated) {
+	e.clock.advance(time.Duration(len(foreign)) * time.Second)
+	if _, err := e.identify(c, header("Sec-Fetch-Site", "same-origin")); !errors.Is(err, access.ErrUnauthenticated) {
 		t.Fatalf("Identify after IdleTimeout = %v; want ErrUnauthenticated", err)
 	}
 }

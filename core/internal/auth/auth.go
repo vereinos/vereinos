@@ -55,8 +55,9 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
-// Session lifetimes. A session ends after IdleTimeout without a request or
-// AbsoluteTimeout after sign-in, whichever comes first.
+// Session lifetimes. A session ends after IdleTimeout without activity
+// (see Service.activity) or AbsoluteTimeout after sign-in, whichever
+// comes first.
 const (
 	IdleTimeout     = 2 * time.Hour
 	AbsoluteTimeout = 12 * time.Hour
@@ -374,19 +375,7 @@ func (s *Service) SetupRequired(ctx context.Context) (bool, error) {
 // restricted to setting up a second factor and for an unsafe method from a
 // foreign origin, and a wrapped error if the database fails.
 func (s *Service) Identify(r *http.Request) (access.Principal, error) {
-	return s.identify(r, true)
-}
-
-// IdentifyQuiet is Identify without counting the request as activity:
-// last_seen_at stays, so the request does not hold off IdleTimeout. For
-// reads that a page other than the core may repeat on its own, such as
-// the top bar in a module.
-func (s *Service) IdentifyQuiet(r *http.Request) (access.Principal, error) {
-	return s.identify(r, false)
-}
-
-func (s *Service) identify(r *http.Request, touch bool) (access.Principal, error) {
-	sess, err := s.findSession(r, touch)
+	sess, err := s.findSession(r)
 	if err != nil {
 		return access.Principal{}, err
 	}
@@ -396,15 +385,12 @@ func (s *Service) identify(r *http.Request, touch bool) (access.Principal, error
 	return access.Principal{ID: sess.AccountID, Fresh: s.fresh(sess), SignedInAt: sess.CreatedAt}, nil
 }
 
-// session finds the valid session of r, refreshes last_seen_at and fills
-// its factor state: one query for factors and count, the roles only for
-// an account without a factor.
-func (s *Service) session(r *http.Request) (Session, error) {
-	return s.findSession(r, true)
-}
-
-// findSession is session; with touch false it leaves last_seen_at alone.
-func (s *Service) findSession(r *http.Request, touch bool) (Session, error) {
+// findSession finds the valid session of r, refreshes last_seen_at if r
+// counts as activity (see activity) and fills its factor state: one query
+// for factors and count, the roles only for an account without a factor.
+// A request that is no activity is checked against both timeouts all the
+// same; it only leaves last_seen_at alone.
+func (s *Service) findSession(r *http.Request) (Session, error) {
 	if unsafeMethod(r.Method) && !s.sameOrigin(r) {
 		return Session{}, access.ErrUnauthenticated
 	}
@@ -444,7 +430,7 @@ func (s *Service) findSession(r *http.Request, touch bool) (Session, error) {
 			return Session{}, fmt.Errorf("auth: identify: %w", err)
 		}
 	}
-	if touch && now.Sub(sess.LastSeenAt) >= lastSeenInterval {
+	if s.activity(r) && now.Sub(sess.LastSeenAt) >= lastSeenInterval {
 		if _, err := s.db.ExecContext(ctx, `UPDATE sessions SET last_seen_at = ? WHERE id = ?`, formatTime(now), sess.ID); err != nil {
 			return Session{}, fmt.Errorf("auth: identify: %w", err)
 		}
@@ -490,6 +476,24 @@ func (s *Service) sameOrigin(r *http.Request) bool {
 		return site == "same-origin"
 	}
 	return true
+}
+
+// activity reports whether r counts as activity of its session, that is
+// whether it may move last_seen_at and so hold off IdleTimeout. Only the
+// person counts: requests of the core's own pages (Sec-Fetch-Site
+// same-origin), navigations the person started (none: address bar or
+// bookmark, which no page can cause) and clients without a browser such
+// as the CLI. Requests that another page causes (same-site, cross-site or
+// any other value) do not, so an open module tab cannot keep the core
+// session alive with fetch, <img> or a jump to /oidc/authorize. Without
+// Sec-Fetch-Site (old browsers, the CLI) a foreign Origin still marks a
+// request of another page.
+func (s *Service) activity(r *http.Request) bool {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
+		return site == "same-origin" || site == "none"
+	}
+	o := r.Header.Get("Origin")
+	return o == "" || o == s.origin
 }
 
 func unsafeMethod(m string) bool {

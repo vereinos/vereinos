@@ -82,13 +82,6 @@ type Rights interface {
 	HasRight(ctx context.Context, principalID string, right access.Right) (bool, error)
 }
 
-// Identifier finds the account of a request (auth.Service). IdentifyQuiet
-// does so without counting the request as activity of the session.
-type Identifier interface {
-	access.Identifier
-	IdentifyQuiet(r *http.Request) (access.Principal, error)
-}
-
 // Options configures NewHandler.
 type Options struct {
 	// CoreURL is public_url; the answer carries its origin as coreUrl.
@@ -99,7 +92,7 @@ type Options struct {
 	// the field out for everyone.
 	AdminURL   string
 	Modules    []Module
-	Identifier Identifier
+	Identifier access.Identifier
 	Accounts   Accounts
 	Rights     Rights
 	Logger     *slog.Logger
@@ -113,7 +106,7 @@ type Handler struct {
 	adminURL string
 	modules  []Module
 	origins  map[string]bool
-	id       Identifier
+	id       access.Identifier
 	accounts Accounts
 	rights   Rights
 	log      *slog.Logger
@@ -264,16 +257,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if cors {
 		setCORS(hd, o)
 	}
-	// A request from another page (a module) reads quietly: the bar of an
-	// open module tab must not keep the core session from going idle.
-	// This covers the bar only: other requests a module sends to the core
-	// without an Origin header (no-cors fetch, <img>) still count as
-	// activity; stopping that is planned, not done here.
-	identify := h.id.Identify
-	if r.Header.Get("Origin") != "" {
-		identify = h.id.IdentifyQuiet
-	}
-	p, err := identify(r)
+	// Whether the request counts as activity of the core session is up to
+	// the Identifier (auth.Service decides by Sec-Fetch-Site and Origin):
+	// the bar of an open module tab does not keep the session from going
+	// idle, the bar of the core's own pages does.
+	p, err := h.id.Identify(r)
 	if err != nil {
 		h.fail(w, r, err)
 		return

@@ -34,23 +34,14 @@ func (fakeIdentifier) Identify(r *http.Request) (access.Principal, error) {
 	return access.Principal{ID: id}, nil
 }
 
-func (f fakeIdentifier) IdentifyQuiet(r *http.Request) (access.Principal, error) {
-	return f.Identify(r)
-}
-
-// countingIdentifier counts which variant the handler used.
+// countingIdentifier counts the requests the handler identified.
 type countingIdentifier struct {
 	fakeIdentifier
-	loud, quiet int
+	calls int
 }
 
 func (c *countingIdentifier) Identify(r *http.Request) (access.Principal, error) {
-	c.loud++
-	return c.fakeIdentifier.Identify(r)
-}
-
-func (c *countingIdentifier) IdentifyQuiet(r *http.Request) (access.Principal, error) {
-	c.quiet++
+	c.calls++
 	return c.fakeIdentifier.Identify(r)
 }
 
@@ -429,9 +420,11 @@ func TestOrigin(t *testing.T) {
 	}
 }
 
-// A request from a module origin does not count as activity of the core
-// session; the core's own request (without Origin) does.
-func TestModuleRequestsDoNotExtendTheSession(t *testing.T) {
+// The handler leaves the question of activity to the Identifier: every
+// request, from a module or from the core, goes through Identify once.
+// Whether it extends the session is tested with the real auth in
+// cmd/vos-core (TestTopbarActivity).
+func TestHandlerAlwaysIdentifies(t *testing.T) {
 	id := &countingIdentifier{}
 	h, err := NewHandler(Options{
 		CoreURL: coreURL, Modules: testModules(), Identifier: id,
@@ -440,18 +433,12 @@ func TestModuleRequestsDoNotExtendTheSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec := get(h, "erika", func(r *http.Request) { r.Header.Set("Origin", "https://imkerei-k7m2qx9a.verein.example") }); rec.Code != http.StatusOK {
-		t.Fatalf("module request: %d", rec.Code)
+	const module = "https://imkerei-k7m2qx9a.verein.example"
+	rec := get(h, "erika", func(r *http.Request) { r.Header.Set("Origin", module); r.Header.Set("Sec-Fetch-Site", "same-site") })
+	if rec.Code != http.StatusOK || rec.Header().Get("Access-Control-Allow-Origin") != module || id.calls != 1 {
+		t.Fatalf("module request: %d, CORS %q, calls %d; want 200, %q, 1", rec.Code, rec.Header().Get("Access-Control-Allow-Origin"), id.calls, module)
 	}
-	if id.quiet != 1 || id.loud != 0 {
-		t.Fatalf("module request: quiet %d, loud %d; want 1, 0", id.quiet, id.loud)
-	}
-	// Any foreign Origin reads quietly as well.
-	get(h, "erika", func(r *http.Request) { r.Header.Set("Origin", "https://evil.example") })
-	if id.quiet != 2 || id.loud != 0 {
-		t.Fatalf("foreign request: quiet %d, loud %d; want 2, 0", id.quiet, id.loud)
-	}
-	if rec := get(h, "erika"); rec.Code != http.StatusOK || id.loud != 1 {
-		t.Fatalf("core request: %d, loud %d; want 200, 1", rec.Code, id.loud)
+	if rec := get(h, "erika", func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "same-origin") }); rec.Code != http.StatusOK || id.calls != 2 {
+		t.Fatalf("core request: %d, calls %d; want 200, 2", rec.Code, id.calls)
 	}
 }

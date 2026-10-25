@@ -181,7 +181,7 @@ func (h *accountsHandler) deleteAccount(w http.ResponseWriter, r *http.Request) 
 // confirmation; the authorizer found it a moment ago. On failure it has
 // written the response.
 func (h *accountsHandler) session(w http.ResponseWriter, r *http.Request) (Session, bool) {
-	sess, err := h.s.session(r)
+	sess, err := h.s.findSession(r)
 	if err != nil {
 		if errors.Is(err, access.ErrUnauthenticated) {
 			writeError(w, http.StatusUnauthorized, "unauthenticated", nil)

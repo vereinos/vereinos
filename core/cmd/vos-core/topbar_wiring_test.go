@@ -156,3 +156,62 @@ func TestTopbarWiring(t *testing.T) {
 	}
 	admin.want(admin.do("POST", topbar.Prefix, nil), http.StatusMethodNotAllowed)
 }
+
+// With the real auth: the top bar from a module (foreign Origin,
+// Sec-Fetch-Site same-site) answers with CORS headers but does not extend
+// the core session; the core's own request (same-origin) does.
+func TestTopbarActivity(t *testing.T) {
+	ctx := context.Background()
+	st := storetest.New(t)
+	log, err := audit.New(st, audit.Options{Key: testKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	m := imkereiManifest()
+	m.Ingress = &manifest.Ingress{Port: 3000, Path: "/"}
+	if _, err := oidc.SetClient(ctx, st, log, cliActor, m, []string{wiredRedirect}, now); err != nil {
+		t.Fatal(err)
+	}
+	label, err := ingress.Set(ctx, st, log, cliActor, "imkerei", "http://imkerei:3000", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, h, code := newWiredCore(t, st)
+	t.Cleanup(c.ingress.Close)
+	admin := newBrowser(t, h)
+	adminID := admin.setup(code)
+
+	// Half an hour without activity: the next activity moves last_seen_at.
+	earlier := now.Add(-30 * time.Minute).UTC().Format(time.RFC3339)
+	if _, err := st.DB().ExecContext(ctx, `UPDATE sessions SET last_seen_at = ? WHERE account_id = ?`, earlier, adminID); err != nil {
+		t.Fatal(err)
+	}
+	lastSeen := func() string {
+		t.Helper()
+		var s string
+		if err := st.DB().QueryRowContext(ctx, `SELECT last_seen_at FROM sessions WHERE account_id = ?`, adminID).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+
+	moduleOrigin := "http://" + label + ".localhost:8300"
+	r := admin.do("GET", topbar.Prefix, nil, func(r *http.Request) {
+		r.Header.Set("Origin", moduleOrigin)
+		r.Header.Set("Sec-Fetch-Site", "same-site")
+	})
+	if r.status != http.StatusOK || r.header.Get("Access-Control-Allow-Origin") != moduleOrigin {
+		t.Fatalf("topbar from module: %d %v", r.status, r.header)
+	}
+	if got := lastSeen(); got != earlier {
+		t.Fatalf("topbar from module moved last_seen_at from %s to %s", earlier, got)
+	}
+	admin.want(admin.do("GET", topbar.Prefix, nil, func(r *http.Request) {
+		r.Header.Del("Origin")
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+	}), http.StatusOK)
+	if got := lastSeen(); got == earlier {
+		t.Fatal("topbar from the core left last_seen_at")
+	}
+}
