@@ -20,6 +20,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/pace/pacetest"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
@@ -112,6 +113,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.floor = pacetest.None()
 	e.s = s
 	return e
 }

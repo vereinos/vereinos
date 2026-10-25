@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/pace/pacetest"
 )
 
 func (e *env) moduleHandler() http.Handler {
@@ -15,6 +16,7 @@ func (e *env) moduleHandler() http.Handler {
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	h.floor = pacetest.None()
 	return h
 }
 
@@ -209,5 +211,99 @@ func TestModuleRecipients(t *testing.T) {
 	var source string
 	if err := e.st.DB().QueryRow(`SELECT source FROM notifications WHERE account_id = ?`, blind).Scan(&source); err != nil || source != "brett" {
 		t.Fatalf("source = %q (%v), want the authenticated module", source, err)
+	}
+}
+
+// Acceptance 4 and 5: after the module is known, every answer waits for
+// the floor once before its first byte, whatever happened to the subject;
+// a wrong secret does not wait.
+func TestModuleFloor(t *testing.T) {
+	e := newEnv(t)
+	seeing, _ := e.account(false)
+	blind, _ := e.account(false)
+	locked, _ := e.account(false)
+	e.rights[seeing] = []access.Right{"imkerei.staende.lesen"}
+	e.rights[locked] = []access.Right{"imkerei.staende.lesen"}
+	e.lock(locked)
+	h, err := NewModuleHandler(e.s, fakeClients{e})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &pacetest.Recorder{}
+	h.floor = rec.Floor()
+	auth := basic("imkerei", "secret-imkerei")
+	to := func(sub string) map[string]any { return map[string]any{"subject": sub} }
+	for i, tc := range []struct {
+		name   string
+		body   any
+		auth   func(*http.Request)
+		status int
+	}{
+		{"hit", moduleBody(map[string]any{"to": to(subject("imkerei", seeing))}), auth, 202},
+		{"unknown subject", moduleBody(map[string]any{"to": to(strings.Repeat("A", 43))}), auth, 202},
+		{"locked account", moduleBody(map[string]any{"to": to(subject("imkerei", locked))}), auth, 202},
+		{"no module right", moduleBody(map[string]any{"to": to(subject("imkerei", blind))}), auth, 202},
+		{"invalid body", "kaputt", auth, 400},
+		{"forbidden", moduleBody(nil), basic("still", "secret-still"), 403},
+		{"wrong secret", moduleBody(nil), basic("imkerei", "falsch"), 401},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec.Reset()
+			body := tc.body
+			if m, ok := body.(map[string]any); ok {
+				m["key"] = strings.Repeat("k", i+1)
+			}
+			r := serve(t, rec.Wrap(h), "POST", ModulePath, "", body, tc.auth)
+			if r.status != tc.status {
+				t.Fatalf("%d %v", r.status, r.body)
+			}
+			check := rec.CheckOnce
+			if tc.status == http.StatusUnauthorized {
+				check = rec.CheckNone
+			}
+			if err := check(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	if e.count(seeing) != 1 || e.count("") != 1 {
+		t.Fatalf("rows %d of %d", e.count(seeing), e.count(""))
+	}
+}
+
+// countingClients counts the subjects computed.
+type countingClients struct {
+	fakeClients
+	n int
+}
+
+func (c *countingClients) Subject(clientID, accountID string) string {
+	c.n++
+	return c.fakeClients.Subject(clientID, accountID)
+}
+
+// Acceptance 6: the subject is computed for every active account, even if
+// the first one is the hit.
+func TestModuleSubjectComparesAll(t *testing.T) {
+	e := newEnv(t)
+	first, _ := e.account(false)
+	e.rights[first] = []access.Right{"imkerei.staende.lesen"}
+	for range 4 {
+		e.account(false)
+	}
+	locked, _ := e.account(false)
+	e.lock(locked)
+	c := &countingClients{fakeClients: fakeClients{e}}
+	h, err := NewModuleHandler(e.s, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.floor = pacetest.None()
+	r := serve(t, h, "POST", ModulePath, "", moduleBody(map[string]any{"to": map[string]any{"subject": subject("imkerei", first)}}), basic("imkerei", "secret-imkerei"))
+	if r.status != http.StatusAccepted || e.count(first) != 1 {
+		t.Fatalf("%d %v, rows %d", r.status, r.body, e.count(first))
+	}
+	if c.n != 5 {
+		t.Fatalf("subjects computed: %d, want 5 (all active accounts)", c.n)
 	}
 }

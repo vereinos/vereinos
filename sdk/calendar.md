@@ -68,6 +68,8 @@ Löscht den Termin. Immer **`204`**, auch für einen unbekannten Schlüssel. Ein
 
 Gründe in `fields`: `required`, `invalid`, `not_allowed` (z. B. `start` bei `allDay`), `before_start`, `too_long`, `too_late`.
 
+Nach erfolgreicher Anmeldung antwortet der Kern frühestens nach 50 ms. Das ist Absicht: Die Zeit verrät nichts über Empfänger. Viele Aufrufe besser parallel oder seltener senden.
+
 ## Aufbewahrung
 
 Der Kern löscht Termine 90 Tage nach ihrem Ende, Termine eines Kontos mit dem Konto und alle Termine eines Moduls, dessen OIDC-Client entfernt wurde, bei der nächsten täglichen Bereinigung. Termine sind kein Speicher: Das Modul bleibt die Quelle und meldet geänderte Termine erneut.

@@ -13,6 +13,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/pace"
 )
 
 // Paths of the module API (sdk/inbox.md).
@@ -49,14 +50,20 @@ type ModuleHandler struct {
 	s       *Service
 	clients Clients
 	log     *slog.Logger
+	// floor gives every authenticated answer the same minimum duration,
+	// so the time says nothing about the recipient.
+	floor *pace.Floor
 }
+
+// newFloor makes the floor of a new ModuleHandler; tests replace it.
+var newFloor = func(log *slog.Logger) *pace.Floor { return pace.New(pace.Module, pace.WithLogger(log)) }
 
 // NewModuleHandler builds the module endpoint on s.
 func NewModuleHandler(s *Service, clients Clients) (*ModuleHandler, error) {
 	if s == nil || clients == nil {
 		return nil, errors.New("inbox: service and clients are required")
 	}
-	return &ModuleHandler{s: s, clients: clients, log: s.log}, nil
+	return &ModuleHandler{s: s, clients: clients, log: s.log, floor: newFloor(s.log)}, nil
 }
 
 // metaRequest is the part meta (inbox-document.v1).
@@ -102,6 +109,7 @@ func (h *ModuleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_client", nil)
 		return
 	}
+	w = h.floor.Writer(ctx, w, c.ID)
 	m := c.Manifest
 	if m == nil || !slices.Contains(m.Permissions, manifest.InboxDeliver) {
 		h.log.WarnContext(ctx, "inbox: module: document refused", "source", c.ID, "reason", "no_permission")

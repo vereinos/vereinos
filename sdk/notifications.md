@@ -66,6 +66,8 @@ Das Modul sendet immer unter seiner eigenen ID: die Quelle kommt aus der Anmeldu
 
 Bei jedem Fehler wird nichts gespeichert. Wiederholen nach `5xx` oder Zeitüberschreitung ist mit demselben `key` sicher.
 
+Nach erfolgreicher Anmeldung antwortet der Kern frühestens nach 50 ms. Das ist Absicht: Die Zeit verrät nichts über Empfänger. Viele Aufrufe besser parallel oder seltener senden.
+
 ## Empfänger
 
 - **subject:** Der Kern rechnet für jedes aktive Konto das `sub` dieses Moduls aus und vergleicht. Ein `sub`, das ein anderes Modul kennt, passt nie: Die Kennungen sind je Modul verschieden.

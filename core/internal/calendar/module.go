@@ -11,6 +11,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/pace"
 )
 
 // ModulePrefix is where modules put and cancel events (sdk/calendar.md).
@@ -38,6 +39,9 @@ type ModuleHandler struct {
 	clients Clients
 	log     *slog.Logger
 	mux     *http.ServeMux
+	// floor gives every authenticated answer the same minimum duration,
+	// so the time says nothing about the recipient.
+	floor *pace.Floor
 }
 
 // NewModuleHandler builds the module endpoint on s.
@@ -45,7 +49,7 @@ func NewModuleHandler(s *Service, clients Clients) (*ModuleHandler, error) {
 	if s == nil || clients == nil {
 		return nil, errors.New("calendar: service and clients are required")
 	}
-	h := &ModuleHandler{s: s, clients: clients, log: s.log, mux: http.NewServeMux()}
+	h := &ModuleHandler{s: s, clients: clients, log: s.log, mux: http.NewServeMux(), floor: pace.New(pace.Module, pace.WithLogger(s.log))}
 	h.mux.HandleFunc(EventsPath+"/{key}", h.event)
 	return h, nil
 }
@@ -97,6 +101,7 @@ func (h *ModuleHandler) event(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_client", nil)
 		return
 	}
+	w = h.floor.Writer(ctx, w, c.ID)
 	m := c.Manifest
 	if m == nil || !slices.Contains(m.Permissions, manifest.CalendarWrite) {
 		h.log.WarnContext(ctx, "calendar: module: event refused", "source", c.ID, "reason", "no_permission")

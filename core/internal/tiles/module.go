@@ -90,6 +90,7 @@ func (h moduleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_client", nil)
 		return
 	}
+	w = s.floor.Writer(ctx, w, c.ID)
 	m := c.Manifest
 	if m == nil || !slices.Contains(m.Permissions, manifest.TilesWrite) {
 		s.log.WarnContext(ctx, "tiles: module: tile refused", "module", c.ID, "reason", "no_permission")

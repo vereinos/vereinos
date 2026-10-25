@@ -82,6 +82,8 @@ Beispiele für die anderen Arten:
 
 Bei jedem Fehler wird nichts gespeichert. Wiederholen ist immer sicher.
 
+Nach erfolgreicher Anmeldung antwortet der Kern frühestens nach 50 ms. Das ist Absicht: Die Zeit verrät nichts über Empfänger. Viele Aufrufe besser parallel oder seltener senden.
+
 ### Codes in `fields` und was zu tun ist
 
 | Code | Bedeutung | Was tun |

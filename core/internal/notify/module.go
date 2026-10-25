@@ -10,6 +10,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/pace"
 )
 
 // ModulePath is where modules send notifications (sdk/notifications.md).
@@ -40,6 +41,9 @@ type ModuleHandler struct {
 	s       *Service
 	clients Clients
 	log     *slog.Logger
+	// floor gives every authenticated answer the same minimum duration,
+	// so the time says nothing about the recipient.
+	floor *pace.Floor
 }
 
 // NewModuleHandler builds the module endpoint on s.
@@ -47,7 +51,7 @@ func NewModuleHandler(s *Service, clients Clients) (*ModuleHandler, error) {
 	if s == nil || clients == nil {
 		return nil, errors.New("notify: service and clients are required")
 	}
-	return &ModuleHandler{s: s, clients: clients, log: s.log}, nil
+	return &ModuleHandler{s: s, clients: clients, log: s.log, floor: pace.New(pace.Module, pace.WithLogger(s.log))}, nil
 }
 
 // moduleRequest is the body of POST ModulePath (notification.v1).
@@ -93,6 +97,7 @@ func (h *ModuleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_client", nil)
 		return
 	}
+	w = h.floor.Writer(ctx, w, c.ID)
 	m := c.Manifest
 	if m == nil || !slices.Contains(m.Permissions, manifest.NotificationsSend) {
 		h.log.WarnContext(ctx, "notify: module: notification refused", "source", c.ID, "reason", "no_permission")
@@ -160,12 +165,18 @@ func (h *ModuleHandler) subject(ctx context.Context, m *manifest.Manifest, sub s
 	if err != nil {
 		return nil, err
 	}
+	found := ""
 	for _, acc := range all {
-		if h.clients.Subject(m.ID, acc) == sub {
-			return h.s.visibleOnly(ctx, m, []string{acc})
+		// Every account is compared, so the time says nothing about where
+		// the subject is.
+		if h.clients.Subject(m.ID, acc) == sub && found == "" {
+			found = acc
 		}
 	}
-	return nil, nil
+	if found == "" {
+		return nil, nil
+	}
+	return h.s.visibleOnly(ctx, m, []string{found})
 }
 
 // role returns the active accounts holding role that may see m.

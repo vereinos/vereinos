@@ -71,6 +71,8 @@ Antwort **`202 {"id": "<uuid>"}`**, ohne Zahlen über Empfänger, Wege oder Öff
 
 Gründe in `fields`: `required`, `invalid`. Nach einem Fehler bleibt keine Datei liegen. Bei `500` oder einem Netzfehler einfach mit demselben `key` wiederholen.
 
+Nach erfolgreicher Anmeldung antwortet der Kern frühestens nach 50 ms. Das ist Absicht: Die Zeit verrät nichts über Empfänger. Viele Aufrufe besser parallel oder seltener senden.
+
 ## Was das Modul nicht erfährt
 
 Wer das Dokument bekommen hat, auf welchem Weg, ob es geöffnet oder per Post verschickt wurde: Das sieht nur der Vorstand im Kern. Ein Modul kann Dokumente weder lesen noch zurückziehen.
