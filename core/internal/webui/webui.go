@@ -50,7 +50,13 @@ func newHandler(files fs.FS) http.Handler {
 			case strings.HasPrefix(name, "assets/"):
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			default:
+				// Among them sw.js: browsers check the service worker for
+				// updates anyway, no-cache keeps every cache in step.
 				w.Header().Set("Cache-Control", "no-cache")
+			}
+			if path.Ext(name) == ".webmanifest" {
+				// Not in every mime table; browsers need it for the manifest.
+				w.Header().Set("Content-Type", "application/manifest+json")
 			}
 			serveFile(w, r, files, name)
 			return

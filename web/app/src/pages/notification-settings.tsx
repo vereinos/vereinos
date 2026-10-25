@@ -5,6 +5,7 @@ import { Bell } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { PageHeading } from '@/components/page-heading';
+import { PushDevices } from '@/components/push';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { getSettings, inLang, NOTIFICATIONS_PATH, saveSource, type SourceSetting } from '@/lib/notifications';
 
@@ -97,6 +98,8 @@ export function NotificationSettingsPage() {
       )}
       {load.state === 'ready' &&
         load.sources.map((s) => <SourceCard key={s.source} source={s} busy={saving !== null} onChange={(next) => void change(next)} />)}
+
+      <PushDevices />
     </div>
   );
 }

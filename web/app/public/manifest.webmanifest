@@ -1,0 +1,11 @@
+{
+  "name": "VereinOS",
+  "short_name": "VereinOS",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#2b5ea7",
+  "background_color": "#ffffff",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

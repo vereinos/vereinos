@@ -180,6 +180,11 @@ type Options struct {
 	// RecoveredHook runs after an account got a new passkey through a
 	// recovery link, e.g. to make it an admin when no account is one.
 	RecoveredHook func(ctx context.Context, accountID string) error
+	// LoggedOutAllHook runs after LogoutAll ended every session of an
+	// account, e.g. to delete its push devices. It runs even when the
+	// caller stopped waiting; an error is logged (without the account) and
+	// neither undoes nor fails the logout.
+	LoggedOutAllHook func(ctx context.Context, accountID string) error
 	// Roles withdraws the roles of an account before it is locked or
 	// deleted and gives remembered roles back on unlock. Without it, Lock,
 	// Unlock, DeleteAccount and LockLeftMembers fail.
@@ -263,6 +268,7 @@ type Service struct {
 	host       string
 	hook       func(ctx context.Context, accountID string) error
 	recovered  func(ctx context.Context, accountID string) error
+	loggedOut  func(ctx context.Context, accountID string) error
 	roles      RoleManager
 	now        func() time.Time
 	ceremonies *ceremonies
@@ -329,6 +335,7 @@ func New(st *store.Store, log *audit.Log, opts Options) (*Service, error) {
 		host:       u.Hostname(),
 		hook:       opts.FirstAccountHook,
 		recovered:  opts.RecoveredHook,
+		loggedOut:  opts.LoggedOutAllHook,
 		roles:      opts.Roles,
 		now:        now,
 		ceremonies: newCeremonies(),
@@ -663,7 +670,8 @@ func (s *Service) Logout(ctx context.Context, sess Session) error {
 	return nil
 }
 
-// LogoutAll ends every session of an account and returns how many.
+// LogoutAll ends every session of an account and returns how many. Then
+// LoggedOutAllHook runs; its error is logged, not returned.
 func (s *Service) LogoutAll(ctx context.Context, accountID string) (int, error) {
 	var n int64
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
@@ -679,6 +687,11 @@ func (s *Service) LogoutAll(ctx context.Context, accountID string) (int, error) 
 	})
 	if err != nil {
 		return 0, fmt.Errorf("auth: logout all: %w", err)
+	}
+	if s.loggedOut != nil {
+		if err := s.loggedOut(context.WithoutCancel(ctx), accountID); err != nil {
+			slog.WarnContext(ctx, "auth: the sessions are ended, but the logged-out-all hook failed", "err", err)
+		}
 	}
 	return int(n), nil
 }

@@ -256,6 +256,10 @@ func TestPurgeJobs(t *testing.T) {
 		 VALUES ('00000000-0000-4000-8000-000000000006', 'imkerei', 'count', '{"title":{"de":"x"},"count":1}', '2000-01-01T00:00:00Z', '2000-01-02T00:00:00Z')`,
 		`INSERT INTO module_tiles (account_id, module_id, type, content, updated_at, expires_at)
 		 VALUES ('00000000-0000-4000-8000-000000000006', 'brett', 'count', '{"title":{"de":"x"},"count":1}', '2000-01-01T00:00:00Z', '2999-01-01T00:00:00Z')`,
+		// A push device not seen for 180 days, of the account that stays.
+		`INSERT INTO push_subscriptions (id, account_id, endpoint, p256dh, auth, lang, label, created_at, last_seen_at)
+		 VALUES ('00000000-0000-4000-8000-000000000008', '00000000-0000-4000-8000-000000000006', 'https://fcm.googleapis.com/fcm/send/x',
+		 zeroblob(65), zeroblob(16), 'de', '', '2000-01-01T00:00:00Z', '2000-01-01T00:00:00Z')`,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -265,7 +269,11 @@ func TestPurgeJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := newNotify(st, rolesSvc, nil)
+	p, err := newPush(st, testKey, config.Defaults().PublicURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := newNotify(st, rolesSvc, nil, p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +299,7 @@ func TestPurgeJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs := purgeJobs(svc, a, log, o, n, c, ib, st)
+	jobs := append(purgeJobs(svc, a, log, o, n, c, ib, st), pushPurgeJob(p))
 	var names []string
 	for _, j := range jobs {
 		names = append(names, j.name)
@@ -299,10 +307,10 @@ func TestPurgeJobs(t *testing.T) {
 			t.Fatalf("%s: %v", j.name, err)
 		}
 	}
-	if want := "accounts of members who left|members|sessions, recovery tokens, invitations and accounts of erased members|oidc codes and tokens|audit log|notifications|calendar|tile data|inbox"; strings.Join(names, "|") != want {
+	if want := "accounts of members who left|members|sessions, recovery tokens, invitations and accounts of erased members|oidc codes and tokens|audit log|notifications|calendar|tile data|inbox|push devices and queue"; strings.Join(names, "|") != want {
 		t.Fatalf("jobs = %v, want %s", names, want)
 	}
-	for table, want := range map[string]int{"members": 1, "sessions": 0, "recovery_tokens": 0, "invitations": 0, "accounts": 1, "notifications": 0, "notification_keys": 0, "calendar_events": 1, "module_tiles": 1} {
+	for table, want := range map[string]int{"members": 1, "sessions": 0, "recovery_tokens": 0, "invitations": 0, "accounts": 1, "notifications": 0, "notification_keys": 0, "calendar_events": 1, "module_tiles": 1, "push_subscriptions": 0} {
 		var n int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil || n != want {
 			t.Errorf("%s: %d rows left (%v), want %d", table, n, err, want)

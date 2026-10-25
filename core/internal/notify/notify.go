@@ -122,9 +122,21 @@ type Options struct {
 	// ModuleURLs are the addresses of the module surfaces by module ID
 	// (ingress.ModuleURL); a module may link only there or to the core.
 	ModuleURLs map[string]string
+	// Push, if set, gets every stored notification for the devices of its
+	// account (package push).
+	Push Push
 	// Now replaces time.Now; tests move the clock.
 	Now    func() time.Time
 	Logger *slog.Logger
+}
+
+// Push hands stored notifications on as web push.
+type Push interface {
+	// Enqueue queues the notification seq of accountID in tx, the
+	// transaction that stored it; importance is low, normal or high.
+	Enqueue(ctx context.Context, tx *sql.Tx, accountID string, seq int64, importance string) error
+	// Wake starts sending after the transaction committed; it never blocks.
+	Wake()
 }
 
 // Service stores, lists and purges notifications. It is safe for
@@ -135,6 +147,7 @@ type Service struct {
 	rights     Rights
 	modules    func(ctx context.Context) ([]*manifest.Manifest, error)
 	moduleURLs map[string]string
+	push       Push
 	now        func() time.Time
 	log        *slog.Logger
 }
@@ -144,7 +157,7 @@ func New(opts Options) (*Service, error) {
 	if opts.Store == nil || opts.Rights == nil {
 		return nil, errors.New("notify: store and rights are required")
 	}
-	s := &Service{st: opts.Store, db: opts.Store.DB(), rights: opts.Rights, modules: opts.Modules, now: opts.Now, log: opts.Logger,
+	s := &Service{st: opts.Store, db: opts.Store.DB(), rights: opts.Rights, modules: opts.Modules, push: opts.Push, now: opts.Now, log: opts.Logger,
 		moduleURLs: map[string]string{}}
 	for id, u := range opts.ModuleURLs {
 		o, ok := origin(u)
@@ -360,8 +373,9 @@ func (s *Service) visible(ctx context.Context, accountID string, m *manifest.Man
 // deliver stores the valid notification n for accounts in one
 // transaction: nothing if source and key were used within KeyTTL, nothing
 // at all if there are too many accounts, otherwise one row per active
-// account that has not muted it, and the oldest rows beyond MaxPerAccount
-// go. The key is remembered only if at least one row was stored.
+// account that has not muted it, each handed to Push in the same
+// transaction, and the oldest rows beyond MaxPerAccount go. The key is
+// remembered only if at least one row was stored.
 func (s *Service) deliver(ctx context.Context, n Notification, accounts []string) error {
 	accounts = slices.Compact(slices.Sorted(slices.Values(accounts)))
 	if len(accounts) > MaxRecipients {
@@ -412,6 +426,15 @@ func (s *Service) deliver(ctx context.Context, n Notification, accounts []string
 				continue
 			}
 			stored++
+			if s.push != nil {
+				seq, err := res.LastInsertId()
+				if err != nil {
+					return err
+				}
+				if err := s.push.Enqueue(ctx, tx, acc, seq, string(n.Importance)); err != nil {
+					return err
+				}
+			}
 			if _, err := tx.ExecContext(ctx, `DELETE FROM notifications WHERE account_id = ? AND seq <= (
 				SELECT seq FROM notifications WHERE account_id = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`, acc, acc, MaxPerAccount); err != nil {
 				return err
@@ -435,6 +458,9 @@ func (s *Service) deliver(ctx context.Context, n Notification, accounts []string
 	if duplicate {
 		s.log.DebugContext(ctx, "notify: key used already", "source", n.Source, "kind", n.Kind)
 		return nil
+	}
+	if s.push != nil && stored > 0 {
+		s.push.Wake()
 	}
 	s.log.DebugContext(ctx, "notify: sent", "source", n.Source, "kind", n.Kind, "count", stored)
 	return nil
