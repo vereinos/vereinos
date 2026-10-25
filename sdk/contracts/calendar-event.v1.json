@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/calendar-event.v1.json",
+  "title": "VereinOS calendar event from a module (calendar-event.v1)",
+  "description": "Body of PUT <core>/api/v1/module/calendar/events/{key} (sdk/calendar.md), sent with HTTP Basic client_id:client_secret of the module's OIDC client. The key in the path (^[A-Za-z0-9._-]{1,128}$, no personal data) makes the call idempotent: the same key replaces the event. The core answers 200 {} whatever the recipient resolves to. Unknown properties are refused; incompatible changes get calendar-event.v2 beside this one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["to", "title"],
+  "properties": {
+    "to": {
+      "description": "Exactly one audience.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["subject"],
+          "properties": {
+            "subject": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$", "description": "The pairwise sub the module got for the account at sign-in." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["role"],
+          "properties": {
+            "role": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "Key of a role; every account holding it when reading." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["all"],
+          "properties": {
+            "all": { "const": true, "description": "Every account that may see the module." }
+          }
+        }
+      ]
+    },
+    "title": { "$ref": "#/$defs/byLang", "description": "Required; at most 120 characters per language, no control characters." },
+    "text": { "$ref": "#/$defs/byLang", "description": "Optional; at most 300 characters per language, no control characters." },
+    "location": { "type": "string", "maxLength": 200, "description": "Optional; no control characters." },
+    "url": {
+      "type": "string",
+      "maxLength": 2048,
+      "description": "Optional: a core path (\"/…\", not \"//\") or an absolute http(s) URL on the module's own host. No other host, no javascript:, no whitespace or backslash."
+    },
+    "start": { "type": "string", "format": "date-time", "description": "Timed events: RFC 3339 with offset. At most 2 years ahead." },
+    "end": { "type": "string", "format": "date-time", "description": "Timed events: after start, at most 31 days later." },
+    "allDay": { "type": "boolean", "default": false, "description": "true: startDate and endDate instead of start and end." },
+    "startDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "All-day events: the first day." },
+    "endDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "All-day events: the day after the last (exclusive, RFC 5545), at most 31 days after startDate." }
+  },
+  "oneOf": [
+    { "required": ["start", "end"], "properties": { "allDay": { "const": false } }, "not": { "anyOf": [{ "required": ["startDate"] }, { "required": ["endDate"] }] } },
+    { "required": ["allDay", "startDate", "endDate"], "properties": { "allDay": { "const": true } }, "not": { "anyOf": [{ "required": ["start"] }, { "required": ["end"] }] } }
+  ],
+  "$defs": {
+    "byLang": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 32,
+      "propertyNames": { "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$" },
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    }
+  }
+}

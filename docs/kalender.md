@@ -1,0 +1,76 @@
+# Kalender
+
+Der **Kalender** sammelt die Termine aller Module an einer Stelle. Module melden ihre Termine beim Kern an ([sdk/calendar.md](../sdk/calendar.md)); jedes Konto sieht auf der Seite **Kalender** (`/kalender`) alle Termine, die es sehen darf, heute fällige auch auf dem [Schreibtisch](schreibtisch.md), und auf Wunsch in der eigenen Kalender-App über einen geheimen Abo-Link. Das Vorbild ist Home Assistant (Kalender verschiedener Integrationen in einer Ansicht) und die „geheime iCal-Adresse“ von Nextcloud und Google mit Zurücksetzen.
+
+Nicht enthalten (noch): Wiederholungen, Einladungen und Zusagen, eigene Termine von Mitgliedern, Monats- oder Wochenraster, Erinnerungen, CalDAV.
+
+## Wer was sieht
+
+Der Kern prüft bei **jedem Lesen** (Liste, Schreibtisch, Abo):
+
+1. Das Konto ist aktiv (nicht gesperrt).
+2. Das Konto darf das Modul sehen, wie in der [oberen Leiste](../sdk/topbar.md): ein Recht aus `provides.rights` des Moduls, `admin` alle, ohne `provides.rights` jedes Konto. Das Modul ist als OIDC-Client registriert und hat `core.calendar.write`.
+3. Die Zielgruppe passt: `account` (genau dieses Konto), `role` (das Konto hat die Rolle **jetzt**) oder `all`.
+
+Bekommt ein Konto später eine Rolle, sieht es deren Termine sofort; verliert es sie, sind sie weg.
+
+## Oberfläche
+
+Die Seite **Kalender** steht in der Navigation des Mitgliederbereichs (Symbol Kalender). Sie zeigt eine Woche als Agenda, einspaltig nach Tagen; ein mehrtägiger Termin steht an jedem seiner Tage. „Vorherige Woche“, „Heute“ und „Nächste Woche“ blättern. Hat das Konto Termine aus mehreren Modulen, filtern Chips je Modul („Alle“ hebt den Filter auf).
+
+- `?quelle=<modul-id>` setzt den Filter. Module verlinken so auf „ihre“ Termine im Kalender.
+- `?datum=YYYY-MM-DD` zeigt die Woche dieses Tages; der Schreibtisch verlinkt Termine ohne eigenen Link so.
+- Leerzustand: „In dieser Woche steht nichts an.“
+
+### Kalender-Abo
+
+Die Karte „Kalender-Abo“ auf derselben Seite erzeugt einen geheimen Link für Kalender-Apps (iCal). Der Link erscheint **nur einmal**, mit „Kopieren“; danach zeigt die Karte nur noch, seit wann das Abo besteht. „Neu erzeugen“ macht einen neuen Link, der alte ist sofort tot; „Abo beenden“ widerruft ihn. Beides fragt vorher nach. Hinweis auf der Karte: „Mit diesem Link zeigt deine Kalender-App deine Vereinstermine. Wer den Link hat, sieht sie auch. Gib ihn nicht weiter.“
+
+## API
+
+Alle Aufrufe unter `/api/v1/calendar` außer dem Abruf des Abos brauchen eine Sitzung (`401 unauthenticated`), tragen `Cache-Control: no-store` und keine CORS-Header; Schreiben geht nur vom eigenen Ursprung.
+
+### `GET /api/v1/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD&source=<modul-id>&tz=<IANA>`
+
+Die Termine der Tage `from` (einschließlich) bis `to` (ausschließlich) in der Zone `tz`, aufsteigend nach Beginn (ganztägige zuerst), höchstens 1 000 (`more: true`, wenn es mehr gibt). Fehlen `from`/`to`, gilt die Woche ab heute. Der Zeitraum ist höchstens 92 Tage. `tz` fehlt oder ist unbekannt: **Europe/Berlin** (Standard des Vereins). `source` beschränkt auf ein Modul.
+
+```json
+{
+  "events": [
+    {
+      "id": "6f1c…", "source": "imkerei",
+      "title": {"de": "Honig schleudern", "en": "Honey extraction"},
+      "location": "Lehrbienenstand", "url": "https://imkerei-k7m2qx9a.verein.example/termine/12",
+      "allDay": false, "start": "2026-11-01T09:00:00Z", "end": "2026-11-01T12:00:00Z"
+    },
+    {"id": "…", "source": "brett", "title": {"de": "Flohmarkt"}, "allDay": true, "startDate": "2026-11-07", "endDate": "2026-11-08"}
+  ],
+  "sources": [{"id": "brett", "name": {"de": "Aushang", "en": "Notice board"}}, {"id": "imkerei", "name": {"de": "Imkertermine", "en": "Beekeeping dates"}}],
+  "more": false,
+  "tz": "Europe/Berlin"
+}
+```
+
+`sources` sind die Module, deren Termine das Konto sehen darf, mit dem Namen aus `provides.calendar` (sonst dem Modulnamen), für die Filter. Fehler: `400 invalid` mit `fields` (`from`, `to`: `invalid`, `before_from`, `too_long`; `source`: `invalid`).
+
+### `GET | POST | DELETE /api/v1/calendar/feed`
+
+- `GET` → `{"active": true, "createdAt": "2026-10-25T08:00:00Z"}` bzw. `{"active": false}`. Nie der Link.
+- `POST` erzeugt einen neuen Link (ein älterer ist sofort ungültig) und liefert ihn **einmalig**: `{"active": true, "createdAt": "…", "url": "https://verein.example/api/v1/calendar/ics/<token>"}`.
+- `DELETE` widerruft den Link, `204`.
+
+### `GET /api/v1/calendar/ics/<token>`
+
+Ohne Sitzung: Das Token ist der Schlüssel (32 Zufallsbytes, base64url). Antwort `text/calendar` (iCalendar 2.0, RFC 5545) mit den Terminen von 30 Tagen zurück bis 365 Tage voraus, höchstens 1 000. Je Termin `UID` = `<termin-id>@<host>`, `DTSTAMP` (letzte Änderung), `DTSTART`/`DTEND` in UTC bzw. als `VALUE=DATE`, `SUMMARY`, wenn vorhanden `DESCRIPTION`, `LOCATION`, `URL`. Texte auf Deutsch, mit `?lang=en` auf Englisch (fehlt eine Sprache, die andere). Zeilen mit CRLF, gefaltet bei 75 Oktetten, Texte maskiert.
+
+Unbekanntes, widerrufenes oder kaputtes Token, gesperrtes oder gelöschtes Konto: dasselbe `404`. Höchstens 6 Abrufe je Minute und Token und 60 je Minute und Client-Adresse, sonst `429` mit `Retry-After`. Kalender-Apps rufen weit seltener ab.
+
+## Schreibtisch
+
+Die Quelle `core.calendar` füllt den Abschnitt **Heute**: Termine, die heute (in der Zeitzone des Browsers) stattfinden, höchstens 20. `at` ist der Beginn, ganztägige Termine haben keins. Der Link ist der des Termins, sonst `/kalender?datum=<heute>`. Siehe [Schreibtisch](schreibtisch.md#corecalendar).
+
+## Daten und Datenschutz
+
+Tabellen `calendar_events` und `calendar_feeds` (Migration `0021_calendar.sql`). Zweck, Fristen und Empfänger: [Verarbeitungsverzeichnis: Kalender](datenschutz/kalender.md). Die tägliche Bereinigung des Kerns löscht Termine 90 Tage nach ihrem Ende und Termine von Modulen ohne OIDC-Client. Feed-Aktionen kommen nicht ins Prüfprotokoll (persönliche Einstellung, wie die Kacheln des Schreibtischs).
+
+Technisch: Paket `core/internal/calendar`, Verdrahtung in `core/cmd/vos-core/calendar_wiring.go`.

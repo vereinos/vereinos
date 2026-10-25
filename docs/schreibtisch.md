@@ -98,6 +98,10 @@ Die erste Quelle (Abschnitt Assistenten): Ein Eintrag erscheint, wenn der [Einri
 
 Die [Benachrichtigungen](benachrichtigungen.md) des Kontos (Abschnitt Neu): die 20 neuesten ungelesenen, `at` ist der Eingang, Titel und Text kommen als `byLang`. Der Link ist der der Benachrichtigung, ohne Link die Liste `/benachrichtigungen`. Gelesen wird eine Benachrichtigung erst in der Liste; der Schreibtisch markiert nichts. Seit es diese Quelle gibt, ist `new` immer in `active`.
 
+### `core.calendar`
+
+Die Termine des [Kalenders](kalender.md) (Abschnitt Heute): was heute in der Zeitzone aus `?tz=` stattfindet und das Konto sehen darf, höchstens 20, nach Beginn. `at` ist der Beginn, ganztägige Termine haben kein `at` und stehen deshalb am Ende. Titel und Text kommen als `byLang`. Der Link ist der des Termins, ohne Link der Tag im Kalender (`/kalender?datum=YYYY-MM-DD`). Seit es diese Quelle gibt, ist `today` immer in `active`.
+
 ## Daten und Datenschutz
 
 Tabelle `desk_tiles` (Migration `0019_desk_tiles.sql`): Konto-UUID, Kachel-ID (Modul-ID), Stelle und Ausblende-Kennzeichen, Primärschlüssel Konto + Kachel. Zweck ist allein die Anzeige der Startseite. Die Zeilen werden mit dem Konto gelöscht (`ON DELETE CASCADE`), eine weitere Frist gibt es nicht. Das Ändern ist eine persönliche Einstellung und kommt deshalb nicht ins Prüfprotokoll. Einträge der Quellen speichert der Kern nicht. Siehe [Verarbeitungsverzeichnis: Anmeldung](datenschutz/anmeldung.md).

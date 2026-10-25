@@ -61,7 +61,7 @@ describe('an account without roles', () => {
     stubApi({ rights: RIGHTS_NONE, routes: { 'GET /api/v1/topbar': topbar(false) } });
     const app = await renderApp();
     await flush();
-    expect(navLabels(app.container)).toEqual(['Schreibtisch', 'Benachrichtigungen']);
+    expect(navLabels(app.container)).toEqual(['Schreibtisch', 'Kalender', 'Benachrichtigungen']);
     const tiles = await gridTiles(app.container);
     expect(tiles.map((t) => t.querySelector('.tile-name')?.textContent)).toEqual(['Verein']);
     const entries = await menuEntries(app.container);
@@ -92,7 +92,7 @@ describe('an account without roles', () => {
     await click(app.container.querySelector('main [data-forbidden] a'));
     await flush();
     expect(app.container.querySelector('h1')?.textContent).toBe('Willkommen bei VereinOS');
-    expect(navLabels(app.container)).toEqual(['Schreibtisch', 'Benachrichtigungen']);
+    expect(navLabels(app.container)).toEqual(['Schreibtisch', 'Kalender', 'Benachrichtigungen']);
   });
 });
 
@@ -163,7 +163,7 @@ describe('admin', () => {
     const tiles = await gridTiles(app.container);
     expect(tiles[0]!.getAttribute('aria-current')).toBe('page');
     expect(tiles[1]!.getAttribute('href')).toBe(`${CORE}/verwaltung`);
-    expect(navLabels(app.container)).toEqual(['Schreibtisch', 'Benachrichtigungen']);
+    expect(navLabels(app.container)).toEqual(['Schreibtisch', 'Kalender', 'Benachrichtigungen']);
   });
 });
 
@@ -328,7 +328,7 @@ describe('the way back to the desk', () => {
     await click(link);
     await flush();
     expect(app.container.querySelector('h1')?.textContent).toBe('Willkommen bei VereinOS');
-    expect(navLabels(app.container)).toEqual(['Schreibtisch', 'Benachrichtigungen']);
+    expect(navLabels(app.container)).toEqual(['Schreibtisch', 'Kalender', 'Benachrichtigungen']);
   });
 });
 
