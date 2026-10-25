@@ -1,16 +1,20 @@
 // Roles of the core (/api/v1/roles): which role bundles which rights and
 // which account holds which role. The rules in mayManage only explain what
 // the core will refuse; the core decides (docs/rollen.md).
+import { ADMIN_PATH } from './admin';
 import { apiCall } from './api';
 import { ApiError } from './auth';
 
 const BASE = '/api/v1/roles';
+const ME_RIGHTS = '/api/v1/me/rights';
 
-export const ROLES_PATH = '/rollen';
+export const ROLES_PATH = `${ADMIN_PATH}/rollen`;
 
 /** The built-in role with every right, also those of modules installed later. */
 export const ADMIN_ROLE = 'admin';
 
+export const RIGHT_MEMBERS_READ = 'core.members.read';
+export const RIGHT_ACCOUNTS_READ = 'core.accounts.read';
 export const RIGHT_ROLES_READ = 'core.roles.read';
 export const RIGHT_ROLES_WRITE = 'core.roles.write';
 export const RIGHT_ACCOUNTS_MANAGE = 'core.accounts.manage';
@@ -101,6 +105,16 @@ export async function assignRole(roleId: string, principal: string): Promise<voi
 /** Takes the role from the account; doing it twice changes nothing. */
 export async function unassignRole(roleId: string, principal: string): Promise<void> {
   await apiCall('DELETE', principalPath(roleId, principal));
+}
+
+/**
+ * The core rights of the signed-in account (GET /api/v1/me/rights). Unlike
+ * rolesOf it needs no right, so every account can learn what it may use.
+ */
+export async function ownGrants(signal?: AbortSignal): Promise<Grants> {
+  const b = ((await apiCall('GET', ME_RIGHTS, undefined, signal)) ?? {}) as Record<string, unknown>;
+  if (typeof b.admin !== 'boolean') throw new ApiError(200, 'invalid_response');
+  return { admin: b.admin, rights: new Set(toStrings(b, 'rights')) };
 }
 
 /** admin holds every right; otherwise the union of the rights of the roles. */

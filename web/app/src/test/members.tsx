@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 import { App } from '@/app';
 import { createI18n, type Language } from '@/i18n';
 import { SettingsProvider } from '@/lib/settings-context';
-import { jsonResponse, render, SIGNED_IN } from './render';
+import { jsonResponse, ME_RIGHTS, render, RIGHTS_ADMIN, SIGNED_IN } from './render';
 
 /** A member as the API sends it. */
 export interface ApiMember {
@@ -55,8 +55,9 @@ type Override = (method: string, url: string, init?: RequestInit) => Response | 
 export function stubMembersApi({
   members = [],
   status = SIGNED_IN,
+  rights = RIGHTS_ADMIN,
   override,
-}: { members?: ApiMember[]; status?: unknown; override?: Override } = {}) {
+}: { members?: ApiMember[]; status?: unknown; rights?: unknown; override?: Override } = {}) {
   const db = new Map(members.map((m) => [m.id, { ...m }]));
   const created = { n: 900 };
   const body = (init?: RequestInit) => JSON.parse(String(init?.body ?? '{}')) as Record<string, string>;
@@ -68,6 +69,7 @@ export function stubMembersApi({
     if (answer) return answer;
     if (url === '/api/v1/auth/status') return jsonResponse(status);
     if (url === '/vos/health') return jsonResponse({ status: 'ok', version: 'v' });
+    if (url === ME_RIGHTS && method === 'GET') return jsonResponse(rights);
 
     const u = new URL(url, 'http://localhost');
     if (u.pathname === '/api/v1/members' && method === 'GET') {

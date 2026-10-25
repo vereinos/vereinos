@@ -2,6 +2,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import de from '@/locales/de.json';
 import en from '@/locales/en.json';
+import { CLUB_PATH } from '@/lib/admin';
 import { CLUB_WIZARD_PATH, type Wizard } from '@/lib/club';
 import {
   DOMAIN_PATH,
@@ -15,7 +16,7 @@ import {
   retryCommand,
   stateKey,
 } from '@/lib/domain';
-import { calls, click, flush, jsonResponse, renderApp, stubApi, settingsButton } from '@/test/render';
+import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, settingsButton, stubApi } from '@/test/render';
 import { clock, resetAutoCheck } from './domain-setup';
 
 const DOMAIN = '/api/v1/setup/domain';
@@ -98,6 +99,10 @@ function button(container: ParentNode, text: string) {
 
 const findButton = (container: ParentNode, text: string) =>
   [...container.querySelectorAll('button, a')].find((e) => e.textContent?.trim() === text) ?? null;
+
+/** A tile of the administration: a link whose name (first line) is text. */
+const areaLink = (container: ParentNode, text: string) =>
+  [...container.querySelectorAll<HTMLAnchorElement>('main a')].find((a) => a.querySelector('.text-title-medium')?.textContent === text) ?? null;
 
 beforeEach(() => resetAutoCheck());
 afterEach(() => {
@@ -345,7 +350,7 @@ describe('setup step "Domain"', () => {
 
   it('without core.system.read says "nur Administratoren" and the wizard goes on', async () => {
     const a = api({ domainStatus: 403 });
-    const fetchMock = stubApi({ routes: a.routes });
+    const fetchMock = stubApi({ routes: a.routes, rights: rightsOnly('core.club.write') });
     const app = await renderApp({ path: CLUB_WIZARD_PATH });
     await flush();
     expect(heading(app.container)?.textContent).toBe('Domain');
@@ -369,23 +374,25 @@ describe('setup step "Domain"', () => {
       { state: 'dismissed', step: 2 },
     ]);
 
-    // The menu has the wizard entry (core.club.write), but no domain entry.
-    const home = await renderApp();
+    // Verwaltung → Verein has the wizard (core.club.write), but no domain entry.
+    const club = await renderApp({ path: CLUB_PATH });
     await flush();
-    await click(settingsButton(home.container));
+    expect(areaLink(club.container, 'Verein einrichten')).toBeTruthy();
+    expect(areaLink(club.container, 'Domain und Zertifikate')).toBeNull();
+    // Called directly, the page says the right is missing, without asking the API.
+    const direct = await renderApp({ path: DOMAIN_PATH });
     await flush();
-    expect(findButton(home.container, 'Verein einrichten')).toBeTruthy();
-    expect(findButton(home.container, 'Domain und Zertifikate')).toBeNull();
+    expectForbidden(direct.container);
   });
 
-  it('the menu entry leads to the settings page', async () => {
+  it('Verwaltung → Verein → "Domain und Zertifikate" leads to the page', async () => {
     stubApi({ routes: api().routes });
-    const app = await renderApp();
+    const app = await renderApp({ path: CLUB_PATH });
     await flush();
-    await click(settingsButton(app.container));
-    await flush();
-    const entry = button(app.container, 'Domain und Zertifikate');
+    expect(heading(app.container)?.textContent).toBe('Verein');
+    const entry = areaLink(app.container, 'Domain und Zertifikate')!;
     expect(entry.getAttribute('href')).toBe(DOMAIN_PATH);
+    expect(areaLink(app.container, 'Verein einrichten')).toBeTruthy();
     await click(entry);
     await flush();
     await flush();
@@ -393,47 +400,13 @@ describe('setup step "Domain"', () => {
     expect(app.container.querySelectorAll('tbody tr')).toHaveLength(4);
   });
 
-  it('the menu entry comes back after a network failure, but not after a 403', async () => {
-    let gets = 0;
-    const routes = api().routes;
-    const ok = routes[`GET ${DOMAIN}`]!;
-    routes[`GET ${DOMAIN}`] = (init) => {
-      gets++;
-      return gets === 1 ? Promise.reject(new TypeError('Failed to fetch')) : ok(init);
-    };
-    stubApi({ routes });
-    const app = await renderApp();
+  it('shows Forbidden when the API answers 403 on loading the page', async () => {
+    stubApi({ routes: api({ domainStatus: 403 }).routes });
+    const app = await renderApp({ path: DOMAIN_PATH });
     await flush();
-    const toggle = settingsButton(app.container);
-    await click(toggle);
     await flush();
-    expect(findButton(app.container, 'Domain und Zertifikate')).toBeNull();
-    await click(toggle);
-    await flush();
-    await click(toggle);
-    await flush();
-    expect(gets).toBe(2);
-    expect(findButton(app.container, 'Domain und Zertifikate')).toBeTruthy();
-
-    let forbidden = 0;
-    const denied = api({ domainStatus: 403 }).routes;
-    const deny = denied[`GET ${DOMAIN}`]!;
-    denied[`GET ${DOMAIN}`] = (init) => {
-      forbidden++;
-      return deny(init);
-    };
-    stubApi({ routes: denied });
-    const other = await renderApp();
-    await flush();
-    const t2 = settingsButton(other.container);
-    await click(t2);
-    await flush();
-    await click(t2);
-    await flush();
-    await click(t2);
-    await flush();
-    expect(forbidden).toBe(1);
-    expect(findButton(other.container, 'Domain und Zertifikate')).toBeNull();
+    expectForbidden(app.container);
+    expect(app.text()).not.toContain('nur Administratoren');
   });
 
   it('with an IP address as public_url shows the steps to a domain right here', async () => {

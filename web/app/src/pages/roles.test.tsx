@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LANGUAGES } from '@/i18n';
-import { click, flush, jsonResponse } from '@/test/render';
+import { click, expectForbidden, flush, jsonResponse } from '@/test/render';
 import { renderMembersApp, stubMembersApi } from '@/test/members';
 import { ADMIN, apiRole, KASSE, rolesApi } from '@/test/roles';
 
@@ -21,10 +21,10 @@ function card(root: Element, name: string): HTMLElement {
 describe('roles page', () => {
   it('is in the navigation and lists every role with its rights', async () => {
     stub();
-    const app = await renderMembersApp({ path: '/' });
+    const app = await renderMembersApp({ path: '/verwaltung' });
     await flush();
     const nav = [...app.container.querySelectorAll('nav a')].find((a) => a.textContent === 'Rollen');
-    expect(nav?.getAttribute('href')).toBe('/rollen');
+    expect(nav?.getAttribute('href')).toBe('/verwaltung/rollen');
     await click(nav!);
     await flush();
     expect(app.container.querySelector('h1')?.textContent).toBe('Rollen');
@@ -48,16 +48,16 @@ describe('roles page', () => {
     expect(rights[1]?.querySelector('code')?.textContent).toBe('imkerei.staende.lesen');
 
     expect(card(app.container, 'Neu').textContent).toContain('Keine Rechte');
-    expect(app.container.querySelector('main a[href="/konten"]')?.textContent).toBe('Zu den Konten');
+    expect(app.container.querySelector('main a[href="/verwaltung/konten"]')?.textContent).toBe('Zu den Konten');
     // Read only: nothing to press but the link.
     expect(app.container.querySelectorAll('main button')).toHaveLength(0);
   });
 
   it('says so without the right to read roles', async () => {
     stub(403);
-    const app = await renderMembersApp({ path: '/rollen' });
+    const app = await renderMembersApp({ path: '/verwaltung/rollen' });
     await flush();
-    expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('Keine Berechtigung, Rollen zu sehen');
+    expectForbidden(app.container);
     expect(app.container.querySelectorAll('main section')).toHaveLength(0);
   });
 
@@ -67,7 +67,7 @@ describe('roles page', () => {
     stubMembersApi({
       override: (method, url) => (fail && url === '/api/v1/roles' ? jsonResponse({ error: 'internal' }, 500) : api.handle(method, url)),
     });
-    const app = await renderMembersApp({ path: '/rollen' });
+    const app = await renderMembersApp({ path: '/verwaltung/rollen' });
     await flush();
     expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('Die Rollen konnten nicht geladen werden');
     fail = false;
@@ -104,9 +104,9 @@ describe('roles translations', () => {
           return api.handle(method, url);
         },
       });
-      const roles = await renderMembersApp({ path: '/rollen', language, i18nOptions });
+      const roles = await renderMembersApp({ path: '/verwaltung/rollen', language, i18nOptions });
       await flush();
-      const accounts = await renderMembersApp({ path: '/konten', language, i18nOptions });
+      const accounts = await renderMembersApp({ path: '/verwaltung/konten', language, i18nOptions });
       await flush();
       const buttons = [...accounts.container.querySelectorAll('main button')];
       // Give a role (admin, with its hint), then the question before taking one from oneself.

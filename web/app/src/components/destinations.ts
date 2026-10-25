@@ -1,16 +1,40 @@
-import { House, KeyRound, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Bell, Building2, House, KeyRound, LayoutGrid, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { ACCOUNTS_PATH } from '@/lib/accounts';
+import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
+import { RIGHT_CLUB_WRITE } from '@/lib/club';
+import { RIGHT_SYSTEM_READ } from '@/lib/domain';
+import { MEMBERS_PATH } from '@/lib/members';
+import { NOTIFICATIONS_PATH } from '@/lib/notifications';
+import { RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
 
 export interface Destination {
   to: string;
   /** i18n key of the label */
   label: string;
   icon: LucideIcon;
+  /** Shown only with at least one of these rights; without anyOf for every signed-in account. */
+  anyOf?: readonly string[];
+  /** i18n key of a sentence for the tile on the start page of the administration. */
+  hint?: string;
+  /** Router state of the link, e.g. to start the setup wizard again. */
+  linkState?: unknown;
 }
 
-/** Navigation targets; modules and core pages add theirs here. */
-export const DESTINATIONS: Destination[] = [
-  { to: '/', label: 'nav.start', icon: House },
-  { to: '/mitglieder', label: 'nav.members', icon: Users },
-  { to: '/konten', label: 'nav.accounts', icon: KeyRound },
-  { to: '/rollen', label: 'nav.roles', icon: ShieldCheck },
+/** The members' area: for every signed-in account. */
+export const MEMBER_DESTINATIONS: Destination[] = [
+  { to: '/', label: 'nav.desk', icon: House },
+  { to: NOTIFICATIONS_PATH, label: 'nav.notifications', icon: Bell },
+];
+
+/**
+ * The administration area under /verwaltung. At most five: the M3
+ * navigation bar below 600px holds no more. Room for later (modules,
+ * operations, terminal) is planned, but they are no destinations yet.
+ */
+export const ADMIN_DESTINATIONS: Destination[] = [
+  { to: ADMIN_PATH, label: 'nav.overview', icon: LayoutGrid },
+  { to: MEMBERS_PATH, label: 'nav.members', icon: Users, anyOf: [RIGHT_MEMBERS_READ], hint: 'admin.home.members' },
+  { to: ACCOUNTS_PATH, label: 'nav.accounts', icon: KeyRound, anyOf: [RIGHT_ACCOUNTS_READ], hint: 'admin.home.accounts' },
+  { to: ROLES_PATH, label: 'nav.roles', icon: ShieldCheck, anyOf: [RIGHT_ROLES_READ], hint: 'admin.home.roles' },
+  { to: CLUB_PATH, label: 'nav.club', icon: Building2, anyOf: [RIGHT_CLUB_WRITE, RIGHT_SYSTEM_READ], hint: 'admin.home.club' },
 ];

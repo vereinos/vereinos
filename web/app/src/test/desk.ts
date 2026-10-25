@@ -20,7 +20,7 @@ export function setupEntry(w: Wizard) {
     id: 'setup',
     title: { key: 'setup.title' },
     text: { key: text },
-    url: '/verein/einrichten',
+    url: '/verwaltung/verein/einrichten',
     step: { done: w.step, total: 4 },
   };
 }

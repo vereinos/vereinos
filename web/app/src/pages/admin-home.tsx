@@ -1,0 +1,75 @@
+import { Link } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import { Button } from '@vereinos/ui/components/button';
+import { ADMIN_DESTINATIONS, type Destination } from '@/components/destinations';
+import { allowedDestinations } from '@/components/navigation';
+import { PageHeading } from '@/components/page-heading';
+import { wrapButtonClass } from '@/components/wrap-button';
+import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
+import { useClubWizard } from '@/lib/club-wizard-context';
+import { grantsHave, useGrants } from '@/lib/grants-context';
+
+export const adminTileClass =
+  'flex min-h-24 items-start gap-4 rounded-medium bg-surface-container p-4 text-on-surface hover:bg-surface-container-high focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
+
+/**
+ * Start page of the administration: one tile for each area the account
+ * may use and, while the setup wizard is open or postponed, a reminder for
+ * whoever may run it. The guard has already checked for an administration right.
+ */
+export function AdminHomePage() {
+  const { t } = useTranslation();
+  const grants = useGrants();
+  const { wizard } = useClubWizard();
+  const areas = allowedDestinations(ADMIN_DESTINATIONS, grants).filter((d) => d.hint);
+  const remind =
+    grantsHave(grants, RIGHT_CLUB_WRITE) && (wizard?.state === 'open' || wizard?.state === 'later');
+
+  return (
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-col gap-2">
+        <PageHeading>{t('admin.home.title')}</PageHeading>
+        <p className="text-body-large text-on-surface-variant">{t('admin.home.intro')}</p>
+      </header>
+
+      {remind && (
+        <section
+          aria-labelledby="admin-wizard-title"
+          className="flex flex-col items-start gap-3 rounded-medium bg-secondary-container p-4 text-on-secondary-container"
+        >
+          <h2 id="admin-wizard-title" className="text-title-medium">
+            {t('admin.home.wizardTitle')}
+          </h2>
+          <p className="text-body-large">{t('admin.home.wizardText')}</p>
+          <Button asChild className={wrapButtonClass}>
+            <Link to={CLUB_WIZARD_PATH} aria-describedby="admin-wizard-title">
+              {t('admin.home.wizardContinue')}
+            </Link>
+          </Button>
+        </section>
+      )}
+
+      <AreaTiles areas={areas} />
+    </div>
+  );
+}
+
+/** Links with symbol, name and a sentence; one column on phones, two from 600px. */
+export function AreaTiles({ areas }: { areas: Destination[] }) {
+  const { t } = useTranslation();
+  return (
+    <ul className="grid grid-cols-1 gap-3 medium:grid-cols-2">
+      {areas.map(({ to, label, icon: Icon, hint, linkState }) => (
+        <li key={to} className="flex flex-col">
+          <Link to={to} state={linkState} className={adminTileClass}>
+            <Icon aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-primary" />
+            <span className="flex min-w-0 flex-col gap-1">
+              <span className="text-title-medium wrap-anywhere">{t(label)}</span>
+              {hint && <span className="text-body-medium text-on-surface-variant">{t(hint)}</span>}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}

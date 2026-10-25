@@ -1,0 +1,41 @@
+import { useTranslation } from 'react-i18next';
+import { Flag, Globe } from 'lucide-react';
+import type { Destination } from '@/components/destinations';
+import { allowedDestinations } from '@/components/navigation';
+import { PageHeading } from '@/components/page-heading';
+import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
+import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
+import { useGrants } from '@/lib/grants-context';
+import type { ClubWizardState } from './club-wizard';
+import { AreaTiles } from './admin-home';
+
+const CLUB_AREAS: Destination[] = [
+  {
+    to: CLUB_WIZARD_PATH,
+    label: 'clubWizard.menu',
+    icon: Flag,
+    anyOf: [RIGHT_CLUB_WRITE],
+    hint: 'admin.club.wizard',
+    // From the first step, as the entry in the settings menu used to.
+    linkState: { restart: true } satisfies ClubWizardState,
+  },
+  { to: DOMAIN_PATH, label: 'domain.menu', icon: Globe, anyOf: [RIGHT_SYSTEM_READ], hint: 'admin.club.domain' },
+];
+
+/** Verwaltung → Verein: the setup wizard and domain and certificates, each with its right. */
+export function AdminClubPage() {
+  const { t } = useTranslation();
+  const grants = useGrants();
+  // The guard let the page open with one of the rights. If the rights could
+  // not be loaded, both links show, and the pages behind them ask the API.
+  const areas = grants.state === 'ready' ? allowedDestinations(CLUB_AREAS, grants) : CLUB_AREAS;
+  return (
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-col gap-2">
+        <PageHeading>{t('admin.club.title')}</PageHeading>
+        <p className="text-body-large text-on-surface-variant">{t('admin.club.intro')}</p>
+      </header>
+      <AreaTiles areas={areas} />
+    </div>
+  );
+}

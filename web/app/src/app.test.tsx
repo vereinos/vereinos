@@ -26,7 +26,7 @@ describe('app shell', () => {
     expect(nav?.getAttribute('aria-label')).toBe('Hauptnavigation');
     const current = nav?.querySelector('[aria-current="page"]');
     expect(current?.getAttribute('href')).toBe('/');
-    expect(current?.textContent).toContain('Start');
+    expect(current?.textContent).toContain('Schreibtisch');
   });
 
   it('shows "not found" for unknown routes, with no nav item current', async () => {

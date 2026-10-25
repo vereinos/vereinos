@@ -30,7 +30,7 @@ function button(root: ParentNode, text: string) {
 describe('enforced second factor', () => {
   it('shows only the setup page, also for /mitglieder', async () => {
     const mock = stubApi({ status: ENFORCED });
-    const { container } = await renderApp({ path: '/mitglieder' });
+    const { container } = await renderApp({ path: '/verwaltung/mitglieder' });
     await flush();
     expect(container.querySelector('h1')?.textContent).toBe('Zweiten Faktor einrichten');
     expect(document.activeElement).toBe(container.querySelector('h1'));
@@ -124,7 +124,7 @@ describe('enforced second factor', () => {
         return jsonResponse({ error: 'not_found' }, 404);
       }),
     );
-    const app = await renderMembersApp({ path: '/mitglieder' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder' });
     await flush();
     await flush();
     expect(app.container.querySelector('h1')?.textContent).toBe('Zweiten Faktor einrichten');

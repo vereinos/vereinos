@@ -1,14 +1,20 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { AppShell } from '@/components/app-shell';
 import { AuthGate, SETUP_PATH, SIGN_IN_PATH } from '@/components/auth-gate';
+import { RequireRight } from '@/components/require-right';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
+import { ADMIN_PATH, ADMIN_RIGHTS, CLUB_PATH } from '@/lib/admin';
 import { AuthProvider } from '@/lib/auth-context';
-import { CLUB_WIZARD_PATH } from '@/lib/club';
-import { DOMAIN_PATH } from '@/lib/domain';
+import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
+import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
+import { GrantsProvider } from '@/lib/grants-context';
 import { HELP_PATH } from '@/lib/help';
+import { MEMBERS_PATH } from '@/lib/members';
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notifications';
-import { ROLES_PATH } from '@/lib/roles';
+import { RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
 import { AccountsPage } from '@/pages/accounts';
+import { AdminClubPage } from '@/pages/admin-club';
+import { AdminHomePage } from '@/pages/admin-home';
 import { ClubWizardPage } from '@/pages/club-wizard';
 import { DomainPage } from '@/pages/domain';
 import { HelpPage } from '@/pages/help';
@@ -35,37 +41,81 @@ function ToSecurity() {
   return <Navigate to={{ pathname: SECURITY_PATH, search }} replace />;
 }
 
+/**
+ * An old path of the administration (before /verwaltung) sends on to the new
+ * one, with the rest of the path, query and fragment, so stored links such
+ * as notification URLs keep working. replace: "Back" skips the old path.
+ */
+function Moved({ from, to }: { from: string; to: string }) {
+  const { pathname, search, hash, state } = useLocation();
+  const rest = pathname.startsWith(from) ? pathname.slice(from.length) : '';
+  return <Navigate to={{ pathname: to + rest, search, hash }} state={state} replace />;
+}
+
+/** Old path → new path; /mitglieder takes its subpages along. */
+const MOVED: { path: string; from: string; to: string }[] = [
+  { path: '/mitglieder/*', from: '/mitglieder', to: MEMBERS_PATH },
+  { path: '/konten', from: '/konten', to: ACCOUNTS_PATH },
+  { path: '/rollen', from: '/rollen', to: ROLES_PATH },
+  { path: '/verein/einrichten', from: '/verein/einrichten', to: CLUB_WIZARD_PATH },
+  { path: '/einstellungen/domain', from: '/einstellungen/domain', to: DOMAIN_PATH },
+];
+
 export function App() {
   return (
     <AuthProvider>
-      <Routes>
-        {/* Reachable with and without a session: the link comes from vos-core recover. */}
-        <Route path={RECOVER_PATH} element={<RecoverPage />} />
-        {/* Outside the guard: the link is for someone without an account; whoever is signed in is asked to sign out first. */}
-        <Route path={INVITE_PATH} element={<InvitePage />} />
-        {/* Outside the guard: the help is needed when signing in does not work yet (domain, certificate). */}
-        <Route path={HELP_PATH} element={<HelpPage />} />
-        <Route path={`${HELP_PATH}/:id`} element={<HelpPage />} />
-        <Route path="/sicherheit" element={<ToSecurity />} />
-        <Route element={<AuthGate />}>
-          <Route path={SETUP_PATH} element={<SetupPage />} />
-          <Route path={SIGN_IN_PATH} element={<SignInPage />} />
-          <Route element={<AppShell />}>
-            <Route index element={<HomePage />} />
-            <Route path="/mitglieder" element={<MembersPage />} />
-            <Route path="/mitglieder/neu" element={<MemberNewPage />} />
-            <Route path="/mitglieder/:id" element={<MemberEditPage />} />
-            <Route path={ACCOUNTS_PATH} element={<AccountsPage />} />
-            <Route path={ROLES_PATH} element={<RolesPage />} />
-            <Route path={SECURITY_PATH} element={<SecurityPage />} />
-            <Route path={CLUB_WIZARD_PATH} element={<ClubWizardPage />} />
-            <Route path={DOMAIN_PATH} element={<DomainPage />} />
-            <Route path={NOTIFICATIONS_PATH} element={<NotificationsPage />} />
-            <Route path={NOTIFICATION_SETTINGS_PATH} element={<NotificationSettingsPage />} />
-            <Route path="*" element={<NotFoundPage />} />
+      <GrantsProvider>
+        <Routes>
+          {/* Reachable with and without a session: the link comes from vos-core recover. */}
+          <Route path={RECOVER_PATH} element={<RecoverPage />} />
+          {/* Outside the guard: the link is for someone without an account; whoever is signed in is asked to sign out first. */}
+          <Route path={INVITE_PATH} element={<InvitePage />} />
+          {/* Outside the guard: the help is needed when signing in does not work yet (domain, certificate). */}
+          <Route path={HELP_PATH} element={<HelpPage />} />
+          <Route path={`${HELP_PATH}/:id`} element={<HelpPage />} />
+          <Route path="/sicherheit" element={<ToSecurity />} />
+          {MOVED.map((m) => (
+            <Route key={m.path} path={m.path} element={<Moved from={m.from} to={m.to} />} />
+          ))}
+          <Route element={<AuthGate />}>
+            <Route path={SETUP_PATH} element={<SetupPage />} />
+            <Route path={SIGN_IN_PATH} element={<SignInPage />} />
+            <Route element={<AppShell />}>
+              {/* Members' area: every signed-in account. */}
+              <Route index element={<HomePage />} />
+              <Route path={SECURITY_PATH} element={<SecurityPage />} />
+              <Route path={NOTIFICATIONS_PATH} element={<NotificationsPage />} />
+              <Route path={NOTIFICATION_SETTINGS_PATH} element={<NotificationSettingsPage />} />
+              {/* Administration: each route with its right; the APIs check again. */}
+              <Route element={<RequireRight anyOf={ADMIN_RIGHTS} />}>
+                <Route path={ADMIN_PATH} element={<AdminHomePage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_READ]} />}>
+                <Route path={MEMBERS_PATH} element={<MembersPage />} />
+                <Route path={`${MEMBERS_PATH}/neu`} element={<MemberNewPage />} />
+                <Route path={`${MEMBERS_PATH}/:id`} element={<MemberEditPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_ACCOUNTS_READ]} />}>
+                <Route path={ACCOUNTS_PATH} element={<AccountsPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_ROLES_READ]} />}>
+                <Route path={ROLES_PATH} element={<RolesPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_CLUB_WRITE, RIGHT_SYSTEM_READ]} />}>
+                <Route path={CLUB_PATH} element={<AdminClubPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_CLUB_WRITE]} />}>
+                <Route path={CLUB_WIZARD_PATH} element={<ClubWizardPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_SYSTEM_READ]} />}>
+                <Route path={DOMAIN_PATH} element={<DomainPage />} />
+              </Route>
+              {/* Later in the administration: modules, operations, web terminal. */}
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
           </Route>
-        </Route>
-      </Routes>
+        </Routes>
+      </GrantsProvider>
     </AuthProvider>
   );
 }

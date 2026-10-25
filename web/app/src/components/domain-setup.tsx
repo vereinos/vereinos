@@ -63,7 +63,7 @@ export function resetAutoCheck() {
  * on stays in the configuration, so the steps for it are shown here. The
  * check runs on opening and on request, never in intervals.
  */
-export function DomainSetup({ inWizard = false }: { inWizard?: boolean }) {
+export function DomainSetup({ inWizard = false, onForbidden }: { inWizard?: boolean; onForbidden?: () => void }) {
   const { t } = useTranslation();
   const onError = useApiError();
   const [load, setLoad] = useState<Load>({ state: 'loading' });
@@ -119,6 +119,12 @@ export function DomainSetup({ inWizard = false }: { inWizard?: boolean }) {
     return () => controller.abort();
   }, [attempt, onError, runCheck]);
 
+  // Outside the wizard the page shows Forbidden instead (onForbidden).
+  const forbidden = load.state === 'forbidden';
+  useEffect(() => {
+    if (forbidden && !inWizard) onForbidden?.();
+  }, [forbidden, inWizard, onForbidden]);
+
   // After a 429 the button waits as long as the core asked, then says it works again.
   useEffect(() => {
     if (check.state !== 'wait') return;
@@ -134,10 +140,11 @@ export function DomainSetup({ inWizard = false }: { inWizard?: boolean }) {
     );
   }
   if (load.state === 'forbidden') {
+    if (!inWizard) return null;
     return (
       <p role="note" className="flex gap-3 rounded-large bg-surface-container-low p-4 text-body-large">
         <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-        <span>{t(inWizard ? 'domain.forbiddenWizard' : 'domain.forbidden')}</span>
+        <span>{t('domain.forbiddenWizard')}</span>
       </p>
     );
   }

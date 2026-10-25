@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { click, flush, jsonResponse, SIGNED_IN, SIGNED_OUT } from '@/test/render';
+import { click, expectForbidden, flush, jsonResponse, SIGNED_IN, SIGNED_OUT } from '@/test/render';
 import {
   apiMember,
   byText,
@@ -31,7 +31,7 @@ describe('member list', () => {
         apiMember('Anton', 'Becker'),
       ],
     });
-    const app = await renderMembersApp({ path: '/mitglieder' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder' });
     await flush();
     expect(rowNames(app.container)).toEqual([
       'Becker, Anton',
@@ -52,7 +52,7 @@ describe('member list', () => {
         apiMember('Dora', 'Bald', { left_on: '2027-01-31' }),
       ],
     });
-    const app = await renderMembersApp({ path: '/mitglieder' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder' });
     await flush();
     const before = memberRequests(mock).length;
     expect(before).toBe(1);
@@ -78,7 +78,7 @@ describe('member list', () => {
 
   it('opens with the filter from the URL', async () => {
     stubMembersApi({ members: [apiMember('Carl', 'Weg', { left_on: '2025-06-30' }), apiMember('Anna', 'Da')] });
-    const app = await renderMembersApp({ path: '/mitglieder?status=left' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder?status=left' });
     await flush();
     expect(radio(app.container, 'left')?.checked).toBe(true);
     expect(rowNames(app.container)).toEqual(['Weg, Carl']);
@@ -88,7 +88,7 @@ describe('member list', () => {
     const members = Array.from({ length: 120 }, (_, i) => apiMember('Vorname', `Name ${i + 1}`));
     members.push(apiMember('Alt', 'Ausgetreten', { left_on: '2024-01-01' }));
     stubMembersApi({ members });
-    const app = await renderMembersApp({ path: '/mitglieder' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder' });
     await flush();
     const rows = () => app.container.querySelectorAll('main ul > li > a');
     expect(rows()).toHaveLength(50);
@@ -111,13 +111,13 @@ describe('member list', () => {
   it('links each row to the member, with only id and filter in URL and state', async () => {
     const m = apiMember('Anna', 'Aktiv');
     stubMembersApi({ members: [m] });
-    const app = await renderMembersApp({ path: '/mitglieder' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder' });
     await flush();
     const link = app.container.querySelector<HTMLAnchorElement>('main ul a')!;
-    expect(link.getAttribute('href')).toBe(`/mitglieder/${m.id}`);
+    expect(link.getAttribute('href')).toBe(`/verwaltung/mitglieder/${m.id}`);
     await click(link);
     await flush();
-    expect(app.current()).toMatchObject({ pathname: `/mitglieder/${m.id}`, state: { status: 'active' } });
+    expect(app.current()).toMatchObject({ pathname: `/verwaltung/mitglieder/${m.id}`, state: { status: 'active' } });
     expect(app.container.querySelector('h1')?.textContent).toBe('Mitglied bearbeiten');
     expect(app.container.querySelector('nav [aria-current="page"]')?.textContent).toContain('Mitglieder');
   });
@@ -126,7 +126,7 @@ describe('member list', () => {
 describe('member list states', () => {
   it('loading: role="status"', async () => {
     stubMembersApi({ override: (_, url) => (url.startsWith('/api/v1/members') ? new Promise<Response>(() => {}) : undefined) });
-    const app = await renderMembersApp({ path: '/mitglieder' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder' });
     await flush();
     expect(byText(app.container, '[role="status"]', 'Mitglieder werden geladen').tagName).toBe('P');
     expect(document.activeElement).toBe(app.container.querySelector('h1'));
@@ -135,16 +135,16 @@ describe('member list states', () => {
 
   it('empty register: explains and offers the first member', async () => {
     stubMembersApi();
-    const app = await renderMembersApp({ path: '/mitglieder' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder' });
     await flush();
     expect(app.text()).toContain('Für ein Mitglied brauchst du nur Vorname, Nachname und Eintrittsdatum');
-    expect(byText(app.container, 'a', 'Erstes Mitglied anlegen').getAttribute('href')).toBe('/mitglieder/neu');
+    expect(byText(app.container, 'a', 'Erstes Mitglied anlegen').getAttribute('href')).toBe('/verwaltung/mitglieder/neu');
     expect(app.container.querySelector('main ul')).toBeNull();
   });
 
   it('empty filter: own text', async () => {
     stubMembersApi({ members: [apiMember('Anna', 'Aktiv')] });
-    const app = await renderMembersApp({ path: '/mitglieder?status=left' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder?status=left' });
     await flush();
     expect(countText(app.container)).toBe('Keine ausgetretenen Mitglieder.');
     expect(app.text()).not.toContain('Erstes Mitglied anlegen');
@@ -157,7 +157,7 @@ describe('member list states', () => {
       override: (_, url) =>
         fail && url.startsWith('/api/v1/members') ? jsonResponse({ error: 'internal' }, 500) : undefined,
     });
-    const app = await renderMembersApp({ path: '/mitglieder' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder' });
     await flush();
     expect(app.container.querySelector('[role="alert"]')?.textContent).toContain(
       'Die Mitgliederliste konnte nicht geladen werden',
@@ -173,13 +173,10 @@ describe('member list states', () => {
     stubMembersApi({
       override: (_, url) => (url.startsWith('/api/v1/members') ? jsonResponse({ error: 'forbidden' }, 403) : undefined),
     });
-    const app = await renderMembersApp({ path: '/mitglieder' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder' });
     await flush();
-    expect(app.container.querySelector('[role="alert"]')?.textContent).toContain(
-      'Keine Berechtigung, Mitglieder zu sehen',
-    );
     // A missing permission is an expected state, not a system error: no error colours.
-    expect(app.container.querySelector('[role="alert"]')?.className).not.toMatch(/error/);
+    expectForbidden(app.container);
   });
 
   it('401: reads the session again and shows the sign-in page', async () => {
@@ -194,7 +191,7 @@ describe('member list states', () => {
         return undefined;
       },
     });
-    const app = await renderMembersApp({ path: '/mitglieder' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder' });
     await flush();
     await flush();
     expect(requests(mock).filter((r) => r === 'GET /api/v1/auth/status')).toHaveLength(2);
@@ -209,7 +206,7 @@ describe('member list states', () => {
           ? jsonResponse({ members: Array.from({ length: 500 }, (_, i) => apiMember('A', `N${i}`)) })
           : undefined,
     });
-    const app = await renderMembersApp({ path: '/mitglieder' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder' });
     await flush();
     expect(app.container.querySelector('[role="note"]')?.textContent).toBe(
       'Liste unvollständig: Es werden nur die ersten 10.000 Mitglieder angezeigt.',
@@ -223,7 +220,7 @@ describe('member list layout', () => {
 
   it('rows, filter segments and buttons are at least 48px high', async () => {
     stubMembersApi({ members: Array.from({ length: 60 }, (_, i) => apiMember('A', `N${i}`)) });
-    const app = await renderMembersApp({ path: '/mitglieder' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder' });
     await flush();
     const targets = [
       ...app.container.querySelectorAll('main ul a, main [role="radiogroup"] label, main button, main a'),
@@ -235,7 +232,7 @@ describe('member list layout', () => {
 
   it('nothing is wider than a 360px screen: no fixed widths, long names wrap', async () => {
     stubMembersApi({ members: [apiMember('A', 'X'.repeat(100))] });
-    const app = await renderMembersApp({ path: '/mitglieder' });
+    const app = await renderMembersApp({ path: '/verwaltung/mitglieder' });
     await flush();
     const html = app.container.querySelector('main')!.innerHTML;
     expect(html).not.toMatch(/\b(?:min-)?w-(?:\[|\d{2,})/);
@@ -258,11 +255,11 @@ describe('member pages in both languages', () => {
       };
       const left = apiMember('Carl', 'Weg', { left_on: '2025-06-30' });
       stubMembersApi({ members: [apiMember('Anna', 'Aktiv'), apiMember('Dora', 'Bald', { left_on: '2027-01-31' }), left] });
-      const list = await renderMembersApp({ path: '/mitglieder?status=all', language, i18nOptions });
+      const list = await renderMembersApp({ path: '/verwaltung/mitglieder?status=all', language, i18nOptions });
       await flush();
-      const edit = await renderMembersApp({ path: `/mitglieder/${left.id}`, language, i18nOptions });
+      const edit = await renderMembersApp({ path: `/verwaltung/mitglieder/${left.id}`, language, i18nOptions });
       await flush();
-      const create = await renderMembersApp({ path: '/mitglieder/neu', language, i18nOptions });
+      const create = await renderMembersApp({ path: '/verwaltung/mitglieder/neu', language, i18nOptions });
       await flush();
       await type(create.container.querySelector('input[name="joined_on"]'), '');
       await click(create.container.querySelector('button[type="submit"]'));

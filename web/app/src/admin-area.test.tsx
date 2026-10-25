@@ -1,0 +1,328 @@
+import { act } from 'react';
+import { I18nextProvider } from 'react-i18next';
+import { MemoryRouter, useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router';
+import { describe, expect, it } from 'vitest';
+import { App } from '@/app';
+import { createI18n } from '@/i18n';
+import { AuthProvider, useAuth } from '@/lib/auth-context';
+import { GrantsProvider, useGrants } from '@/lib/grants-context';
+import { SettingsProvider } from '@/lib/settings-context';
+import { apiMember, renderMembersApp, rowNames, stubMembersApi, type } from '@/test/members';
+import {
+  calls,
+  click,
+  expectForbidden,
+  flush,
+  jsonResponse,
+  ME_RIGHTS,
+  NO_ACCOUNT,
+  render,
+  renderApp,
+  RIGHTS_ADMIN,
+  RIGHTS_NONE,
+  rightsOnly,
+  settingsButton,
+  SIGNED_IN,
+  SIGNED_OUT,
+  stubApi,
+} from '@/test/render';
+import { stubWebAuthn } from '@/test/webauthn';
+
+const CORE = 'http://localhost:8300';
+
+function topbar(admin: boolean) {
+  return () =>
+    jsonResponse({
+      account: { displayName: 'Erika' },
+      coreUrl: CORE,
+      modules: [],
+      ...(admin ? { admin: { url: `${CORE}/verwaltung` } } : {}),
+      counters: {},
+    });
+}
+
+const navLabels = (c: HTMLElement) => [...c.querySelectorAll('nav li')].map((li) => li.textContent);
+const shadow = (c: HTMLElement) => c.querySelector('vos-topbar')!.shadowRoot!;
+
+async function gridTiles(c: HTMLElement) {
+  await click(shadow(c).querySelector('.grid-btn'));
+  return [...shadow(c).querySelectorAll<HTMLAnchorElement>('.tile')];
+}
+
+/** Texts of the links in the settings menu, once opened. */
+async function menuEntries(c: HTMLElement) {
+  await click(settingsButton(c));
+  const menu = c.querySelector<HTMLElement>('[role="dialog"]')!;
+  return [...menu.querySelectorAll('a')].map((a) => a.textContent ?? '');
+}
+
+describe('an account without roles', () => {
+  it('sees only desk and notifications, no "Verwaltung" in the grid or the menu', async () => {
+    stubApi({ rights: RIGHTS_NONE, routes: { 'GET /api/v1/topbar': topbar(false) } });
+    const app = await renderApp();
+    await flush();
+    expect(navLabels(app.container)).toEqual(['Schreibtisch', 'Benachrichtigungen']);
+    const tiles = await gridTiles(app.container);
+    expect(tiles.map((t) => t.querySelector('.tile-name')?.textContent)).toEqual(['Verein']);
+    const entries = await menuEntries(app.container);
+    for (const gone of ['Verwaltung', 'Verein einrichten', 'Domain und Zertifikate']) {
+      expect(entries).not.toContain(gone);
+    }
+    expect(entries).toContain('Hilfe');
+  });
+
+  it.each(['/verwaltung', '/verwaltung/konten', '/mitglieder/abc', '/verwaltung/verein', '/verwaltung/verein/domain'])(
+    'gets "Dafür fehlt dir die Berechtigung" on %s, without asking the API',
+    async (path) => {
+      const mock = stubApi({ rights: RIGHTS_NONE });
+      const app = await renderApp({ path });
+      await flush();
+      expectForbidden(app.container);
+      expect(document.title).toBe('Dafür fehlt dir die Berechtigung – VereinOS');
+      expect(calls(mock).filter((c) => /\/api\/v1\/(accounts|members|roles|setup)/.test(c))).toEqual([]);
+      // The administration keeps its own navigation, without targets the account may not use.
+      expect(navLabels(app.container)).toEqual(['Übersicht']);
+    },
+  );
+
+  it('the link of Forbidden leads to the desk', async () => {
+    stubApi({ rights: RIGHTS_NONE });
+    const app = await renderApp({ path: '/verwaltung/rollen' });
+    await flush();
+    await click(app.container.querySelector('main [data-forbidden] a'));
+    await flush();
+    expect(app.container.querySelector('h1')?.textContent).toBe('Willkommen bei VereinOS');
+    expect(navLabels(app.container)).toEqual(['Schreibtisch', 'Benachrichtigungen']);
+  });
+});
+
+describe('an account with only core.members.read', () => {
+  it('sees overview and members, only the members tile, and the list loads', async () => {
+    stubMembersApi({ members: [apiMember('Anna', 'Aktiv')], rights: rightsOnly('core.members.read') });
+    const app = await renderApp({ path: '/verwaltung' });
+    await flush();
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder']);
+    expect(app.container.querySelector('h1')?.textContent).toBe('Verwaltung');
+    const tiles = [...app.container.querySelectorAll<HTMLAnchorElement>('main ul a')];
+    expect(tiles.map((a) => a.getAttribute('href'))).toEqual(['/verwaltung/mitglieder']);
+    expect(app.text()).not.toContain('noch nicht fertig eingerichtet');
+    await click(tiles[0]!);
+    await flush();
+    expect(app.container.querySelector('h1')?.textContent).toBe('Mitglieder');
+    expect(rowNames(app.container)).toEqual(['Aktiv, Anna']);
+  });
+
+  it('the settings menu leads to the administration', async () => {
+    stubApi({ rights: rightsOnly('core.members.read') });
+    const app = await renderApp();
+    await flush();
+    const entries = await menuEntries(app.container);
+    expect(entries).toContain('Verwaltung');
+    expect(entries).not.toContain('Verein einrichten');
+    expect(entries).not.toContain('Domain und Zertifikate');
+  });
+
+  it('a module right alone opens no administration', async () => {
+    stubApi({ rights: RIGHTS_NONE, routes: { 'GET /api/v1/topbar': topbar(false) } });
+    const app = await renderApp({ path: '/verwaltung' });
+    await flush();
+    expectForbidden(app.container);
+  });
+});
+
+describe('admin', () => {
+  it('sees all five targets, both club links and the marked tile "Verwaltung"', async () => {
+    stubApi({ rights: RIGHTS_ADMIN, routes: { 'GET /api/v1/topbar': topbar(true) } });
+    const app = await renderApp({ path: '/verwaltung' });
+    await flush();
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Konten', 'Rollen', 'Verein']);
+    expect(app.container.querySelector('nav')?.getAttribute('aria-label')).toBe('Navigation der Verwaltung');
+    expect(app.container.querySelector('nav [aria-current="page"]')?.textContent).toBe('Übersicht');
+
+    const bar = app.container.querySelector('vos-topbar')!;
+    expect(bar.getAttribute('area')).toBe('verwaltung');
+    expect(shadow(app.container).querySelector('.app-name')?.textContent).toBe('Verwaltung');
+    const tiles = await gridTiles(app.container);
+    expect(tiles.map((t) => t.querySelector('.tile-name')?.textContent)).toEqual(['Verein', 'Verwaltung']);
+    expect(tiles[1]!.getAttribute('aria-current')).toBe('page');
+    expect(tiles[0]!.hasAttribute('aria-current')).toBe(false);
+
+    await click(app.container.querySelector('nav a[href="/verwaltung/verein"]'));
+    await flush();
+    expect(app.container.querySelector('h1')?.textContent).toBe('Verein');
+    const links = [...app.container.querySelectorAll('main ul a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/verwaltung/verein/einrichten', '/verwaltung/verein/domain']);
+  });
+
+  it("in the members' area the bar names the club and marks its tile", async () => {
+    stubApi({ rights: RIGHTS_ADMIN, routes: { 'GET /api/v1/topbar': topbar(true) } });
+    const app = await renderApp({ path: '/' });
+    await flush();
+    expect(app.container.querySelector('vos-topbar')!.hasAttribute('area')).toBe(false);
+    expect(shadow(app.container).querySelector('.app-name')?.textContent).toBe('Verein');
+    const tiles = await gridTiles(app.container);
+    expect(tiles[0]!.getAttribute('aria-current')).toBe('page');
+    expect(tiles[1]!.getAttribute('href')).toBe(`${CORE}/verwaltung`);
+    expect(navLabels(app.container)).toEqual(['Schreibtisch', 'Benachrichtigungen']);
+  });
+});
+
+describe('while the rights load or fail', () => {
+  it('shows only targets without a right before the answer', async () => {
+    let answer: (r: Response) => void = () => {};
+    stubApi({ routes: { [`GET ${ME_RIGHTS}`]: () => new Promise<Response>((r) => (answer = r)) } });
+    const app = await renderApp({ path: '/verwaltung' });
+    await flush();
+    expect(navLabels(app.container)).toEqual(['Übersicht']);
+    expect(app.container.querySelector('main [role="status"]')?.textContent).toBe('Wird geladen …');
+    await act(async () => answer(jsonResponse(RIGHTS_ADMIN)));
+    await flush();
+    expect(navLabels(app.container)).toHaveLength(5);
+  });
+
+  it('lets the API decide when the rights cannot be loaded', async () => {
+    stubMembersApi({
+      members: [apiMember('Berta', 'Bauer')],
+      override: (_, url) => (url === ME_RIGHTS ? jsonResponse({ error: 'internal' }, 500) : undefined),
+    });
+    const app = await renderApp({ path: '/verwaltung/mitglieder' });
+    await flush();
+    expect(rowNames(app.container)).toEqual(['Bauer, Berta']);
+    expect(navLabels(app.container)).toEqual(['Übersicht']);
+  });
+
+  it('shows Forbidden when the API answers 403 forbidden on loading, though the rights said yes', async () => {
+    stubMembersApi({
+      override: (_, url) => (url.startsWith('/api/v1/members') ? jsonResponse({ error: 'forbidden' }, 403) : undefined),
+    });
+    const app = await renderApp({ path: '/verwaltung/mitglieder' });
+    await flush();
+    expectForbidden(app.container);
+  });
+});
+
+describe('old paths', () => {
+  function renderAt(entries: string[]) {
+    const seen: Location[] = [];
+    const nav: { go?: NavigateFunction } = {};
+    function Spy() {
+      const location = useLocation();
+      nav.go = useNavigate();
+      if (seen[seen.length - 1] !== location) seen.push(location);
+      return null;
+    }
+    return render(
+      <I18nextProvider i18n={createI18n('de')}>
+        <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
+          <SettingsProvider initial={{ scheme: 'system', language: 'de' }}>
+            <App />
+            <Spy />
+          </SettingsProvider>
+        </MemoryRouter>
+      </I18nextProvider>,
+    ).then((r) => ({ ...r, seen, nav, at: () => seen[seen.length - 1]! }));
+  }
+  const where = (l: Location) => `${l.pathname}${l.search}${l.hash}`;
+
+  it.each([
+    ['/mitglieder', '/verwaltung/mitglieder'],
+    ['/mitglieder/abc?status=left', '/verwaltung/mitglieder/abc?status=left'],
+    ['/mitglieder/neu', '/verwaltung/mitglieder/neu'],
+    ['/konten?x=1#einladungen', '/verwaltung/konten?x=1#einladungen'],
+    ['/rollen', '/verwaltung/rollen'],
+    ['/verein/einrichten', '/verwaltung/verein/einrichten'],
+    ['/einstellungen/domain?a=b', '/verwaltung/verein/domain?a=b'],
+  ])('%s → %s, and "Back" does not return to the old path', async (old, now) => {
+    stubMembersApi();
+    const app = await renderAt(['/benachrichtigungen', old]);
+    await flush();
+    expect(where(app.at())).toBe(now);
+    await act(async () => {
+      await app.nav.go!(-1);
+    });
+    await flush();
+    expect(app.at().pathname).toBe('/benachrichtigungen');
+  });
+
+  it('keeps notification settings where they are', async () => {
+    stubApi();
+    const app = await renderAt(['/einstellungen/benachrichtigungen']);
+    await flush();
+    expect(app.at().pathname).toBe('/einstellungen/benachrichtigungen');
+  });
+});
+
+describe('GrantsProvider', () => {
+  it('loads the rights again on signing in, signing out and another account', async () => {
+    let status: unknown = SIGNED_IN;
+    const mock = stubApi({
+      routes: {
+        'GET /api/v1/auth/status': () => jsonResponse(status),
+        [`GET ${ME_RIGHTS}`]: () => jsonResponse(rightsOnly('core.roles.read')),
+      },
+    });
+    let refresh: () => Promise<void> = async () => {};
+    function Probe() {
+      const grants = useGrants();
+      refresh = useAuth().refresh;
+      return <p id="probe">{grants.state === 'ready' ? [...grants.grants.rights].join(',') : grants.state}</p>;
+    }
+    const app = await render(
+      <AuthProvider>
+        <GrantsProvider>
+          <Probe />
+        </GrantsProvider>
+      </AuthProvider>,
+    );
+    await flush();
+    const probe = () => app.container.querySelector('#probe')?.textContent;
+    const asked = () => calls(mock).filter((c) => c === `GET ${ME_RIGHTS}`).length;
+    expect(probe()).toBe('core.roles.read');
+    expect(asked()).toBe(1);
+
+    await act(() => refresh());
+    expect(asked()).toBe(1);
+
+    status = SIGNED_OUT;
+    await act(() => refresh());
+    expect(probe()).toBe('loading');
+
+    status = SIGNED_IN;
+    await act(() => refresh());
+    await flush();
+    expect(asked()).toBe(2);
+
+    status = { ...SIGNED_IN, account: { id: 'acc-2', display_name: 'Klaus' } };
+    await act(() => refresh());
+    await flush();
+    expect(asked()).toBe(3);
+    expect(probe()).toBe('core.roles.read');
+  });
+});
+
+describe('first setup', () => {
+  it('sends the first admin on to /verwaltung/verein/einrichten', async () => {
+    let status: unknown = NO_ACCOUNT;
+    stubApi({
+      routes: {
+        'GET /api/v1/auth/status': () => jsonResponse(status),
+        'POST /api/v1/auth/setup/begin': () => jsonResponse({ ceremony: 'c1', options: { challenge: 'a' } }),
+        'POST /api/v1/auth/setup/finish': () => {
+          status = SIGNED_IN;
+          return jsonResponse({ account: { id: 'acc-1', display_name: 'Erika' } });
+        },
+        'GET /api/v1/club/wizard': () => jsonResponse({ state: 'open', step: 0 }),
+        'GET /api/v1/club': () => jsonResponse({ name: '', color: null }),
+      },
+    });
+    stubWebAuthn();
+    const app = await renderMembersApp({ path: '/einrichten' });
+    await flush();
+    await type(app.container.querySelector('input[name="code"]'), 'abcde-fghij-klmno-pqrst');
+    await type(app.container.querySelector('input[name="display_name"]'), 'Erika');
+    await click([...app.container.querySelectorAll('button')].find((b) => b.textContent === 'Passkey erstellen') ?? null);
+    await flush();
+    expect(app.current().pathname).toBe('/verwaltung/verein/einrichten');
+    expect(app.container.querySelector('h1')?.textContent).toBe('Sprache wählen');
+  });
+});

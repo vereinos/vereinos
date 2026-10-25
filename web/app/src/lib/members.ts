@@ -1,11 +1,12 @@
 // Member API of the core (/api/v1/members). Names and dates are personal
 // data: they stay in memory and never go into URLs, storage or logs.
+import { ADMIN_PATH } from './admin';
 import { apiCall } from './api';
 import { ApiError } from './auth';
 
 const BASE = '/api/v1/members';
 
-export const MEMBERS_PATH = '/mitglieder';
+export const MEMBERS_PATH = `${ADMIN_PATH}/mitglieder`;
 /** Largest page the API serves. */
 export const PAGE_SIZE = 500;
 /** listAllMembers stops after this many pages (10 000 members). */

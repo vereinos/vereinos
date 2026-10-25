@@ -1,12 +1,13 @@
 // The setup step "Domain" (/api/v1/setup/domain): the DNS records the
 // server needs, the certificate state and a self-test of the records.
 // Needs core.system.read (docs/tls.md).
+import { CLUB_PATH } from './admin';
 import { apiCall } from './api';
 import { ApiError } from './auth';
 
 const BASE = '/api/v1/setup/domain';
 
-export const DOMAIN_PATH = '/einstellungen/domain';
+export const DOMAIN_PATH = `${CLUB_PATH}/domain`;
 
 export const RIGHT_SYSTEM_READ = 'core.system.read';
 
