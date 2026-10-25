@@ -37,7 +37,7 @@
   },
   "home": {
     "title": "Willkommen bei VereinOS",
-    "intro": "Hier verwaltest du künftig deinen Verein: Mitglieder, Termine und Module.",
+    "intro": "Hier siehst du auf einen Blick, was für dich ansteht.",
     "status": {
       "title": "Zustand des Kerns",
       "loading": "Zustand wird geladen …",

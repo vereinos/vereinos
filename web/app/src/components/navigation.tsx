@@ -52,7 +52,13 @@ export function Navigation() {
                   >
                     <Icon aria-hidden="true" className="size-6" />
                   </span>
-                  <span className={cn('text-label-medium', isActive && 'font-bold')}>
+                  <span
+                    className={cn(
+                      // Long labels ("Benachrichtigungen") hyphenate instead of overflowing the 96px rail.
+                      'w-full px-1 text-center text-label-medium hyphens-auto wrap-break-word',
+                      isActive && 'font-bold',
+                    )}
+                  >
                     {t(label)}
                   </span>
                 </>

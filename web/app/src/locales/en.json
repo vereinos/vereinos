@@ -37,7 +37,7 @@
   },
   "home": {
     "title": "Welcome to VereinOS",
-    "intro": "This is where you will manage your club: members, events and modules.",
+    "intro": "Here you can see at a glance what is coming up for you.",
     "status": {
       "title": "Core status",
       "loading": "Loading status …",
