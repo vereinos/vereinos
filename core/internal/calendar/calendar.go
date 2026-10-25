@@ -354,18 +354,8 @@ func (s *Service) Put(ctx context.Context, in Input) error {
 		audience, roleID = "role", nullString(in.To.Role)
 	}
 	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
-		var exists bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM calendar_events WHERE source = ? AND key = ?)`, in.Source, in.Key).Scan(&exists); err != nil {
+		if err := checkRoom(ctx, tx, in.Source, in.Key); err != nil {
 			return err
-		}
-		if !exists {
-			var n int
-			if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM calendar_events WHERE source = ?`, in.Source).Scan(&n); err != nil {
-				return err
-			}
-			if n >= MaxPerSource {
-				return ErrTooMany
-			}
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO calendar_events (id, source, key, title, text, location, url, all_day,
 				starts_at, ends_at, start_date, end_date, audience, account_id, role_id, updated_at)
@@ -386,6 +376,55 @@ func (s *Service) Put(ctx context.Context, in Input) error {
 		return fmt.Errorf("calendar: put: %w", err)
 	}
 	s.log.DebugContext(ctx, "calendar: event stored", "source", in.Source, "audience", audience)
+	return nil
+}
+
+// checkRoom returns ErrTooMany if source has no event with key yet and
+// keeps MaxPerSource events already; replacing an event is always allowed.
+func checkRoom(ctx context.Context, tx *sql.Tx, source, key string) error {
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM calendar_events WHERE source = ? AND key = ?)`, source, key).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM calendar_events WHERE source = ?`, source).Scan(&n); err != nil {
+		return err
+	}
+	if n >= MaxPerSource {
+		return ErrTooMany
+	}
+	return nil
+}
+
+// Withdraw removes the event of source with key for a PUT whose subject
+// names nobody. It checks the limit like Put, so the answer depends only
+// on source, key and count, never on the recipient: ErrTooMany if key is
+// new and source keeps MaxPerSource events, else the event (if any) is
+// gone.
+func (s *Service) Withdraw(ctx context.Context, source, key string) error {
+	var n int64
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		if err := checkRoom(ctx, tx, source, key); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `DELETE FROM calendar_events WHERE source = ? AND key = ?`, source, key)
+		if err != nil {
+			return err
+		}
+		n, _ = res.RowsAffected()
+		return nil
+	})
+	if errors.Is(err, ErrTooMany) {
+		s.log.WarnContext(ctx, "calendar: event refused", "source", source, "reason", "too_many")
+		return ErrTooMany
+	}
+	if err != nil {
+		return fmt.Errorf("calendar: withdraw: %w", err)
+	}
+	s.log.DebugContext(ctx, "calendar: event deleted", "source", source, "count", n)
 	return nil
 }
 
