@@ -26,8 +26,8 @@ const (
 	AdminPrefix = Prefix + "/admin"
 )
 
-// Manage is the right of the board API (print list, postal, protocols,
-// files, consents from paper forms).
+// Manage is the right of the board API (print list, postal, documents and
+// their protocols, files, delivering documents, consents from paper forms).
 const Manage = access.InboxManage
 
 // maxBody is the size limit of a JSON request body.
@@ -61,6 +61,10 @@ func NewHandler(s *Service, id access.Identifier, authz access.Authorizer) (*Han
 	h.mux.HandleFunc("GET "+AdminPrefix+"/documents/{id}/protocol", h.admin(h.documentProtocol))
 	h.mux.HandleFunc("GET "+AdminPrefix+"/documents/{id}/file", h.admin(h.documentFile))
 	h.mux.HandleFunc("PUT "+AdminPrefix+"/members/{id}/consent", h.admin(h.memberConsent))
+	h.mux.HandleFunc("GET "+AdminPrefix+"/members/{id}/consent", h.admin(h.memberConsentState))
+	h.mux.HandleFunc("GET "+AdminPrefix+"/documents", h.admin(h.documents))
+	h.mux.HandleFunc("POST "+AdminPrefix+"/documents", h.admin(h.deliver))
+	h.mux.HandleFunc("POST "+AdminPrefix+"/recipients", h.admin(h.recipients))
 	return h, nil
 }
 
@@ -413,16 +417,7 @@ func (h *Handler) memberConsent(w http.ResponseWriter, r *http.Request, p access
 		h.fail(w, r, err)
 		return
 	}
-	out := struct {
-		Given bool       `json:"given"`
-		Since *time.Time `json:"since,omitempty"`
-		By    string     `json:"by,omitempty"`
-	}{Given: c.Given}
-	if c.Given {
-		t := c.Since
-		out.Since, out.By = &t, c.By
-	}
-	writeJSON(w, http.StatusOK, out)
+	writeMemberConsent(w, c)
 }
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {

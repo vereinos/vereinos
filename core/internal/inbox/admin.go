@@ -274,14 +274,5 @@ func (s *Service) SetMemberConsent(ctx context.Context, by audit.Actor, memberID
 	if err != nil {
 		return MemberConsent{}, fmt.Errorf("inbox: consent: %w", err)
 	}
-	var c MemberConsent
-	var since string
-	err = s.db.QueryRowContext(ctx, `SELECT since, recorded_by FROM inbox_consents WHERE member_id = ?`, memberID).Scan(&since, &c.By)
-	switch {
-	case err == nil:
-		c.Given, c.Since = true, parseTime(since)
-	case !errors.Is(err, sql.ErrNoRows):
-		return MemberConsent{}, fmt.Errorf("inbox: consent: %w", err)
-	}
-	return c, nil
+	return s.memberConsent(ctx, memberID)
 }

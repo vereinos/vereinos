@@ -1,9 +1,10 @@
 // Package inbox is the inbox of the members with proof of delivery
 // (docs/postfach.md): modules put PDFs into it that the club must be able
 // to prove it delivered (POST /api/v1/module/inbox/documents,
-// NewModuleHandler). Each member gets the document digitally, if the
-// member has an account that is not locked and agreed to digital
-// delivery, or else on the print list of the board. A hint goes out
+// NewModuleHandler), and so does the board in the web UI under
+// BoardSource (POST /api/v1/inbox/admin/documents). Each member gets the
+// document digitally, if the member has an account that is not locked and
+// agreed to digital delivery, or else on the print list of the board. A hint goes out
 // through the notifications (the outbox, RunOutbox), and the first complete
 // download by the member's own account counts as opened. A digital
 // delivery that stays unopened for print_after_days days goes on the

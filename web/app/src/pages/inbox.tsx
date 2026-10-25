@@ -16,6 +16,7 @@ import {
   type Consent,
   type InboxDocument,
 } from '@/lib/inbox';
+import { BOARD_SOURCE } from '@/lib/inbox-admin';
 import { inLang } from '@/lib/notifications';
 
 type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ready'; value: T };
@@ -377,6 +378,7 @@ function DocumentCard({ doc, selected, onDownloaded }: { doc: InboxDocument; sel
       <h3 id={titleId} className={cn('text-title-medium wrap-anywhere', !doc.openedAt && 'font-bold')}>
         {inLang(doc.title, lang)}
       </h3>
+      {doc.source === BOARD_SOURCE && <p className="text-body-medium text-on-surface-variant">{t('inbox.fromBoard')}</p>}
       {doc.way === 'print' && <p className="text-body-medium text-on-surface-variant">{t('inbox.byPost')}</p>}
       <a
         href={fileUrl(doc.id)}

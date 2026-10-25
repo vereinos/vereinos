@@ -3,6 +3,7 @@ import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
 import { CALENDAR_PATH } from '@/lib/calendar';
 import { INBOX_PATH } from '@/lib/inbox';
+import { INBOX_ADMIN_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
 import { RIGHT_CLUB_WRITE } from '@/lib/club';
 import { RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { MEMBERS_PATH } from '@/lib/members';
@@ -41,4 +42,13 @@ export const ADMIN_DESTINATIONS: Destination[] = [
   { to: ACCOUNTS_PATH, label: 'nav.accounts', icon: KeyRound, anyOf: [RIGHT_ACCOUNTS_READ], hint: 'admin.home.accounts' },
   { to: ROLES_PATH, label: 'nav.roles', icon: ShieldCheck, anyOf: [RIGHT_ROLES_READ], hint: 'admin.home.roles' },
   { to: CLUB_PATH, label: 'nav.club', icon: Building2, anyOf: [RIGHT_CLUB_WRITE, RIGHT_SYSTEM_READ], hint: 'admin.home.club' },
+];
+
+/**
+ * Further tiles on the start page of the administration, without a place in
+ * the navigation (it holds five at most). The tiles are the destinations
+ * with a hint and these.
+ */
+export const ADMIN_TILES: Destination[] = [
+  { to: INBOX_ADMIN_PATH, label: 'nav.inbox', icon: Inbox, anyOf: [RIGHT_INBOX_MANAGE], hint: 'admin.home.inbox' },
 ];

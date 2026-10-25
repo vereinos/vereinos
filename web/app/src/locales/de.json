@@ -896,7 +896,8 @@
       "menu": "Digitale Zustellung",
       "noMember": "Digitale Zustellung gibt es für Mitglieder des Vereins. Dein Konto gehört zu keinem aktiven Mitglied. Wenn das nicht stimmt, wende dich an den Vorstand.",
       "loadError": "Ob die digitale Zustellung eingerichtet ist, lässt sich gerade nicht laden."
-    }
+    },
+    "fromBoard": "Vom Vorstand"
   },
   "calendar": {
     "title": "Kalender",
@@ -989,7 +990,11 @@
       "error": "Deine Rechte konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
       "empty": "Für dich gibt es hier gerade keinen Bereich. Wurde dir eben ein Recht gegeben, lade deine Rechte neu.",
       "retry": "Erneut versuchen",
-      "toDesk": "Zum Schreibtisch"
+      "toDesk": "Zum Schreibtisch",
+      "inbox": "Druckliste, Zustellprotokolle und Dokumente zustellen.",
+      "printOpen_one": "{{count}} Brief offen",
+      "printOpen_other": "{{count}} Briefe offen",
+      "printOpenError": "Offene Briefe konnten nicht gezählt werden."
     },
     "club": {
       "title": "Verein",
@@ -1002,5 +1007,208 @@
     "title": "Dafür fehlt dir die Berechtigung",
     "text": "Frag jemanden aus dem Vorstand, der die Rollen vergibt.",
     "toDesk": "Zum Schreibtisch"
+  },
+  "inboxAdmin": {
+    "title": "Postfach",
+    "intro": "Hier stellst du Dokumente nachweisbar zu, arbeitest die Druckliste ab und siehst je Dokument, wer es wie bekommen hat.",
+    "deliver": "Dokument zustellen",
+    "back": "Zurück zum Postfach",
+    "retry": "Erneut versuchen",
+    "erased": "Gelöschtes Mitglied",
+    "source": {
+      "board": "Vorstand",
+      "core": "Verein"
+    },
+    "kind": {
+      "invitation": "Einladung",
+      "notice": "Mitteilung",
+      "confirmation": "Bestätigung",
+      "other": "Sonstiges"
+    },
+    "reason": {
+      "no_account": "Hat kein Konto im Portal (oder das Konto ist gesperrt) und bekommt Dokumente darum immer per Post.",
+      "no_consent": "Hat ein Konto, aber nicht in die digitale Zustellung eingewilligt. Bekommt das Dokument per Post.",
+      "unopened": "Hat das Dokument nach der Frist nicht geöffnet und bekommt es zusätzlich per Post."
+    },
+    "printList": {
+      "title": "Druckliste",
+      "intro": "Diese Briefe musst du per Post verschicken. Drucke das PDF, schick die Briefe und markiere die Posten danach als versandt. Anschriften stehen noch nicht in VereinOS: Nimm sie aus eurer eigenen Adressliste.",
+      "loading": "Die Druckliste wird geladen …",
+      "loadError": "Die Druckliste lässt sich gerade nicht laden.",
+      "empty": "Die Druckliste ist leer. Gerade gibt es nichts per Post zu verschicken.",
+      "open_one": "{{count}} Brief wartet darauf, per Post verschickt zu werden.",
+      "open_other": "{{count}} Briefe warten darauf, per Post verschickt zu werden.",
+      "toList": "Druckliste öffnen",
+      "selectAll": "Alle auswählen",
+      "mark": "Als per Post versandt markieren",
+      "print": "Liste drucken",
+      "download": "PDF zum Drucken herunterladen",
+      "noneSelected": "Wähle zuerst die Posten aus, die du verschickt hast.",
+      "marked_one": "{{count}} Posten als versandt markiert.",
+      "marked_other": "{{count}} Posten als versandt markiert.",
+      "partly_one": "{{count}} Posten als versandt markiert, {{failed}} nicht. Die Gründe stehen am Posten.",
+      "partly_other": "{{count}} Posten als versandt markiert, {{failed}} nicht. Die Gründe stehen am Posten.",
+      "confirmTitle": "Als versandt markieren?",
+      "confirmText_one": "{{count}} Brief als per Post verschickt markieren? Das lässt sich nicht zurücknehmen: Der Posten verschwindet von der Druckliste.",
+      "confirmText_other": "{{count}} Briefe als per Post verschickt markieren? Das lässt sich nicht zurücknehmen: Die Posten verschwinden von der Druckliste.",
+      "confirmYes_one": "Ja, {{count}} Brief markieren",
+      "confirmYes_other": "Ja, {{count}} Briefe markieren",
+      "confirmCancel": "Abbrechen"
+    },
+    "documents": {
+      "title": "Dokumente",
+      "loading": "Die Dokumente werden geladen …",
+      "loadError": "Die Dokumente lassen sich gerade nicht laden.",
+      "empty": "Noch keine Dokumente zugestellt.",
+      "meta": "{{date}} · von {{source}}",
+      "counts_one": "{{count}} Empfänger: {{digital}} digital, {{print}} per Post, {{opened}} geöffnet.",
+      "counts_other": "{{count}} Empfänger: {{digital}} digital, {{print}} per Post, {{opened}} geöffnet.",
+      "postalOpen_one": "{{count}} Brief noch offen.",
+      "postalOpen_other": "{{count}} Briefe noch offen.",
+      "protocol": "Zustellprotokoll ansehen"
+    },
+    "protocol": {
+      "title": "Zustellprotokoll",
+      "loading": "Das Protokoll wird geladen …",
+      "loadError": "Das Protokoll lässt sich gerade nicht laden.",
+      "delivered": "Zugestellt am {{date}}",
+      "from": "Von: {{source}}",
+      "retainUntil": "Aufbewahrt bis {{date}}",
+      "checksum": "Prüfsumme (SHA-256)",
+      "download": "PDF herunterladen",
+      "recipients_one": "{{count}} Empfänger",
+      "recipients_other": "{{count}} Empfänger",
+      "none": "Dieses Dokument hat niemanden erreicht.",
+      "wayDigital": "Digital im Postfach",
+      "wayPrint": {
+        "no_account": "Per Post: kein Konto im Portal",
+        "no_consent": "Per Post: keine Einwilligung",
+        "unopened": "Per Post"
+      },
+      "step": {
+        "delivered": "Zugestellt",
+        "hint": "Hinweis versandt",
+        "opened": "Geöffnet",
+        "listed": "Auf der Druckliste",
+        "postal": "Per Post verschickt"
+      },
+      "missing": "–"
+    },
+    "deliverWizard": {
+      "title": "Dokument zustellen",
+      "draftBack": "Dein Entwurf ist wieder da. Wähl die PDF-Datei bitte noch einmal aus.",
+      "step": "Schritt {{step}} von 4: {{title}}",
+      "steps": {
+        "1": "PDF wählen",
+        "2": "Titel und Art",
+        "3": "Empfänger",
+        "4": "Zusammenfassung"
+      },
+      "file": {
+        "label": "PDF-Datei",
+        "hint": "Nur PDF, höchstens 10 MB.",
+        "chosen": "Gewählt: {{name}}",
+        "required": "Wähl zuerst eine PDF-Datei aus.",
+        "type": "Das ist keine PDF-Datei. Wähl eine Datei, die auf .pdf endet.",
+        "size": "Die Datei ist größer als 10 MB. Verkleinere sie oder teile sie auf.",
+        "empty": "Die Datei ist leer."
+      },
+      "titleLabel": "Titel",
+      "titleHint": "So sehen die Mitglieder das Dokument im Postfach, z. B. „Einladung zur Mitgliederversammlung 2027“.",
+      "titleRequired": "Gib dem Dokument einen Titel.",
+      "kindLabel": "Art des Dokuments",
+      "to": {
+        "label": "An wen?",
+        "all": "Alle aktiven Mitglieder",
+        "member": "Das ausgewählte Mitglied",
+        "memberNamed": "Nur an {{name}}",
+        "oneMemberHint": "Für ein einzelnes Mitglied öffne das Mitglied unter „Mitglieder“ und wähle dort „Dokument an dieses Mitglied zustellen“."
+      },
+      "more": "Mehr Optionen",
+      "retainLabel": "Aufbewahrung des Nachweises",
+      "retainHint": "Länger als 3 Jahre nur, wenn das Dokument steuerlich oder handelsrechtlich aufzubewahren ist.",
+      "retain": {
+        "3": "3 Jahre (Standard)",
+        "6": "6 Jahre",
+        "10": "10 Jahre"
+      },
+      "daysLabel": "Zusätzlich per Post, wenn nach … Tagen nicht geöffnet",
+      "daysHint": "0 bis 30 Tage, Standard 7. Bei Fristen früher zustellen.",
+      "daysInvalid": "Gib eine Zahl von 0 bis 30 ein.",
+      "summary": {
+        "file": "Datei",
+        "title": "Titel",
+        "kind": "Art",
+        "to": "Empfänger",
+        "retain": "Aufbewahrung",
+        "days": "Per Post, wenn ungeöffnet",
+        "daysValue_one": "nach {{count}} Tag",
+        "daysValue_other": "nach {{count}} Tagen"
+      },
+      "preview": {
+        "loading": "Die Empfänger werden gezählt …",
+        "digital_one": "{{count}} bekommt es digital",
+        "digital_other": "{{count}} bekommen es digital",
+        "post_one": "{{count}} per Post",
+        "post_other": "{{count}} per Post",
+        "withPost": "{{digital}}, {{post}} ({{noAccount}} ohne Konto, {{noConsent}} ohne Einwilligung)",
+        "nobody": "Niemand würde dieses Dokument bekommen. Prüf die Empfänger."
+      },
+      "final": "Zugestellt ist zugestellt: Das Dokument lässt sich danach nicht mehr ändern.",
+      "back": "Zurück",
+      "next": "Weiter",
+      "send": "Jetzt zustellen",
+      "later": "Später",
+      "notNow": "Jetzt nicht",
+      "done": {
+        "title": "Zugestellt",
+        "text": "{{digital}} digital, {{print}} per Post.",
+        "protocol": "Zum Zustellprotokoll",
+        "printHint": "Die Briefe stehen auf der Druckliste.",
+        "toPrintList": "Zur Druckliste"
+      },
+      "toRecipients": "Zurück zu Empfänger",
+      "sending": "Wird zugestellt …",
+      "laterHint": "Später: Titel und Auswahl bleiben in diesem Tab gemerkt, die PDF-Datei wählst du dann neu.",
+      "notNowHint": "Jetzt nicht: verwirft deine Eingaben."
+    },
+    "member": {
+      "title": "Digitale Zustellung",
+      "loading": "Der Stand wird geladen …",
+      "loadError": "Der Stand der digitalen Zustellung lässt sich gerade nicht laden.",
+      "inPortal": "Eingeschaltet, im Portal seit {{date}}. Dokumente kommen ins Postfach.",
+      "onPaper": "Eingeschaltet, auf Papier seit {{date}}. Hat das Mitglied ein Konto im Portal, kommen Dokumente ins Postfach, sonst weiter per Post.",
+      "off": "Ausgeschaltet. Dokumente kommen per Post.",
+      "enter": "Papier-Einwilligung eintragen",
+      "enterConfirm": "Liegt dir die unterschriebene Einwilligung auf Papier vor? Danach bekommt das Mitglied Dokumente ins Postfach statt per Post, sofern es ein Konto im Portal hat. Ohne Konto kommt weiter Post.",
+      "enterYes": "Ja, eintragen",
+      "enteredDone": "Die Papier-Einwilligung ist eingetragen.",
+      "withdraw": "Einwilligung widerrufen",
+      "withdrawConfirm": "Wirklich widerrufen? Danach bekommt das Mitglied wichtige Dokumente wieder per Post.",
+      "withdrawYes": "Ja, widerrufen",
+      "withdrawnDone": "Die Einwilligung ist widerrufen. Dokumente kommen wieder per Post.",
+      "cancel": "Abbrechen",
+      "deliver": "Dokument an dieses Mitglied zustellen"
+    },
+    "error": {
+      "forbidden": "Dafür fehlt dir die Berechtigung.",
+      "notListed": "Dieser Posten steht nicht mehr auf der Druckliste.",
+      "notFound": "Das gibt es nicht mehr.",
+      "notPdf": "Die Datei ist kein PDF. Wähl eine andere Datei.",
+      "tooLarge": "Die Datei ist größer als 10 MB.",
+      "quota": "Der Speicher für Dokumente ist voll. Die Administration muss ihn vergrößern.",
+      "keyConflict": "Das Dokument wurde schon mit einer anderen Datei begonnen. Starte bitte neu.",
+      "noRecipients": "Niemand würde dieses Dokument bekommen.",
+      "network": "Keine Verbindung zum Server. Prüf deine Internetverbindung und versuch es noch einmal.",
+      "generic": "Das hat nicht geklappt. Versuch es noch einmal."
+    },
+    "draft": {
+      "title": "Angefangener Entwurf",
+      "text": "Du hast einen Entwurf gemerkt. Die PDF-Datei wählst du beim Fortsetzen noch einmal aus.",
+      "textNamed": "Du hast den Entwurf „{{title}}“ gemerkt. Die PDF-Datei wählst du beim Fortsetzen noch einmal aus.",
+      "resume": "Entwurf fortsetzen",
+      "saved": "Dein Entwurf ist gemerkt, solange dieser Tab offen ist. Du findest ihn hier unter „Entwurf fortsetzen“.",
+      "discarded": "Deine Eingaben sind verworfen. Es wurde nichts zugestellt."
+    }
   }
 }

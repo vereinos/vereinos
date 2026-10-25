@@ -10,10 +10,12 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 )
@@ -39,6 +41,9 @@ type Input struct {
 	// them that are active. Neither: the document reaches nobody.
 	AllActive bool
 	Members   []string
+	// Actor, if set, is the person of the board who delivers; the audit
+	// log gets ActionBoardDelivered in the same transaction.
+	Actor *audit.Actor
 }
 
 var sourcePattern = regexp.MustCompile(`^(core\.[a-z][a-z0-9-]{0,31}|[a-z][a-z0-9-]{1,31})$`)
@@ -182,6 +187,11 @@ type queryer interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
+// rowsQueryer is a *sql.DB or a *sql.Tx.
+type rowsQueryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
 // keyHit returns the document of source and key if it has hash sha,
 // ErrKeyConflict if it has another, or "" if the key is unused.
 func (s *Service) keyHit(ctx context.Context, q queryer, source, key, sha string) (string, error) {
@@ -264,7 +274,13 @@ func (s *Service) store(ctx context.Context, in Input, u upload) (string, int, e
 				printed++
 			}
 		}
-		return nil
+		if in.Actor == nil {
+			return nil
+		}
+		_, err = s.audit.AppendTx(ctx, tx, audit.Entry{Actor: *in.Actor, Action: ActionBoardDelivered,
+			Target:  audit.Target{Type: TargetDocument, ID: d.id},
+			Details: map[string]string{"digital": strconv.Itoa(digital), "print": strconv.Itoa(printed)}})
+		return err
 	})
 	if err != nil {
 		if errors.Is(err, ErrQuota) || errors.Is(err, ErrKeyConflict) {
@@ -281,9 +297,10 @@ func (s *Service) store(ctx context.Context, in Input, u upload) (string, int, e
 }
 
 // recipients returns the active members of in with whether they have an
-// account that is not locked and a consent.
-func (s *Service) recipients(ctx context.Context, tx *sql.Tx, in Input) ([]recipient, error) {
-	const q = `SELECT m.id,
+// account that is not locked and a consent. Deliver reads them in its
+// transaction, Preview outside of one.
+func (s *Service) recipients(ctx context.Context, q rowsQueryer, in Input) ([]recipient, error) {
+	const query = `SELECT m.id,
 		EXISTS (SELECT 1 FROM accounts a WHERE a.member_id = m.id AND a.disabled_at IS NULL),
 		EXISTS (SELECT 1 FROM inbox_consents c WHERE c.member_id = m.id)
 		FROM members m WHERE (m.left_on IS NULL OR m.left_on > ?)`
@@ -301,7 +318,7 @@ func (s *Service) recipients(ctx context.Context, tx *sql.Tx, in Input) ([]recip
 	}
 	today := s.today()
 	if in.AllActive {
-		rows, err := tx.QueryContext(ctx, q+` ORDER BY m.id`, today)
+		rows, err := q.QueryContext(ctx, query+` ORDER BY m.id`, today)
 		if err != nil {
 			return nil, err
 		}
@@ -313,7 +330,7 @@ func (s *Service) recipients(ctx context.Context, tx *sql.Tx, in Input) ([]recip
 			continue
 		}
 		seen[m] = true
-		rows, err := tx.QueryContext(ctx, q+` AND m.id = ?`, today, m)
+		rows, err := q.QueryContext(ctx, query+` AND m.id = ?`, today, m)
 		if err != nil {
 			return nil, err
 		}

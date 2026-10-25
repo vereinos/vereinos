@@ -62,12 +62,13 @@ func (s *sender) Send(ctx context.Context, n notify.Notification) error {
 	return s.n.Send(ctx, n)
 }
 
-// headerID identifies the account named in X-Test-Account.
+// headerID identifies the account named in X-Test-Account; its session is
+// fresh unless X-Test-Stale is set.
 type headerID struct{}
 
 func (headerID) Identify(r *http.Request) (access.Principal, error) {
 	if id := r.Header.Get("X-Test-Account"); id != "" {
-		return access.Principal{ID: id, Fresh: true}, nil
+		return access.Principal{ID: id, Fresh: r.Header.Get("X-Test-Stale") == ""}, nil
 	}
 	return access.Principal{}, access.ErrUnauthenticated
 }

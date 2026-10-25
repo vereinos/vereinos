@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Link2Off, Send, UserCheck } from 'lucide-react';
+import { FileText, Link2Off, Send, UserCheck } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { formatDateTime, InviteDialog } from '@/components/invite-dialog';
@@ -20,6 +20,15 @@ import {
 } from '@/lib/accounts';
 import { ApiError, errorKind } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
+import { grantsHave, useGrants } from '@/lib/grants-context';
+import {
+  DELIVER_PATH,
+  getMemberConsent,
+  MEMBER_PARAM,
+  RIGHT_INBOX_MANAGE,
+  setMemberConsent,
+  type MemberConsent,
+} from '@/lib/inbox-admin';
 import {
   changedFields,
   formatDate,
@@ -32,6 +41,7 @@ import {
   type MemberInput,
 } from '@/lib/members';
 import { useApiError } from '@/lib/use-api-error';
+import { wrapButtonClass } from '@/components/wrap-button';
 
 type PageState =
   | { state: 'loading' }
@@ -162,6 +172,7 @@ export function MemberEditPage() {
           />
           <LeaveSection leftOn={member.leftOn} onLeave={leave} />
           <AccessSection member={member} />
+          <DeliverySection member={member} />
         </>
       )}
     </div>
@@ -387,6 +398,134 @@ function AccessSection({ member }: { member: Member }) {
       </div>
       <InviteDialog invite={issued} onClose={() => setIssued(null)} />
       {dialog}
+    </section>
+  );
+}
+
+type ConsentLoad = { state: 'loading' } | { state: 'error' } | { state: 'ready'; consent: MemberConsent };
+
+/**
+ * "Digital delivery": whether the member gets documents in the portal, since
+ * when and whether the consent came from the portal or a paper form, with
+ * entering a paper consent or its withdrawal (each asked once more) and a
+ * link to deliver a document to this member. Only with core.inbox.manage.
+ */
+function DeliverySection({ member }: { member: Member }) {
+  const grants = useGrants();
+  if (!grantsHave(grants, RIGHT_INBOX_MANAGE)) return null;
+  return <DeliveryState member={member} />;
+}
+
+function DeliveryState({ member }: { member: Member }) {
+  const { t, i18n } = useTranslation();
+  const handleError = useApiError();
+  const titleId = useId();
+  const [load, setLoad] = useState<ConsentLoad>({ state: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoad({ state: 'loading' });
+    getMemberConsent(member.id, controller.signal).then(
+      (consent) => !controller.signal.aborted && setLoad({ state: 'ready', consent }),
+      (err: unknown) => {
+        if (controller.signal.aborted) return;
+        handleError(err);
+        setLoad({ state: 'error' });
+      },
+    );
+    return () => controller.abort();
+  }, [member.id, attempt, handleError]);
+
+  async function change(given: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setStatus('');
+    setError('');
+    try {
+      const consent = await setMemberConsent(member.id, given);
+      setLoad({ state: 'ready', consent });
+      setConfirming(false);
+      setStatus(t(given ? 'inboxAdmin.member.enteredDone' : 'inboxAdmin.member.withdrawnDone'));
+    } catch (err) {
+      handleError(err);
+      setError(t(err instanceof ApiError && err.status === 403 ? 'inboxAdmin.error.forbidden' : 'inboxAdmin.error.generic'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const left = member.status === 'left';
+  const day = (d: Date) => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'long' }).format(d);
+  const consent = load.state === 'ready' ? load.consent : undefined;
+
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col items-start gap-3 rounded-large bg-surface-container-low p-4" data-delivery-section="">
+      <h2 id={titleId} className="text-title-large">
+        {t('inboxAdmin.member.title')}
+      </h2>
+      {load.state === 'loading' && (
+        <p role="status" className="text-body-medium">
+          {t('inboxAdmin.member.loading')}
+        </p>
+      )}
+      {load.state === 'error' && (
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-body-medium">
+            {t('inboxAdmin.member.loadError')}
+          </p>
+          <Button variant="outline" onClick={() => setAttempt((n) => n + 1)}>
+            {t('members.list.retry')}
+          </Button>
+        </div>
+      )}
+      {consent && (
+        <p className="text-body-large">
+          {consent.given
+            ? t(consent.by === 'admin' ? 'inboxAdmin.member.onPaper' : 'inboxAdmin.member.inPortal', {
+                date: consent.since ? day(consent.since) : '–',
+              })
+            : t('inboxAdmin.member.off')}
+        </p>
+      )}
+      {consent && !confirming && (consent.given || !left) && (
+        <Button variant="outline" className={wrapButtonClass} onClick={() => setConfirming(true)}>
+          {t(consent.given ? 'inboxAdmin.member.withdraw' : 'inboxAdmin.member.enter')}
+        </Button>
+      )}
+      {consent && confirming && (
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-body-large">
+            {t(consent.given ? 'inboxAdmin.member.withdrawConfirm' : 'inboxAdmin.member.enterConfirm')}
+          </p>
+          <div className="flex max-w-full flex-wrap gap-2">
+            <Button className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => void change(!consent.given)}>
+              {t(consent.given ? 'inboxAdmin.member.withdrawYes' : 'inboxAdmin.member.enterYes')}
+            </Button>
+            <Button variant="ghost" className={wrapButtonClass} onClick={() => setConfirming(false)}>
+              {t('inboxAdmin.member.cancel')}
+            </Button>
+          </div>
+        </div>
+      )}
+      {!left && (
+        <Button asChild variant="ghost" className={wrapButtonClass}>
+          <Link to={`${DELIVER_PATH}?${MEMBER_PARAM}=${encodeURIComponent(member.id)}`}>
+            <FileText aria-hidden="true" />
+            {t('inboxAdmin.member.deliver')}
+          </Link>
+        </Button>
+      )}
+      <div aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden">
+        {status}
+      </div>
+      <div aria-live="polite" aria-atomic="true" className="text-body-medium text-error empty:hidden">
+        {error}
+      </div>
     </section>
   );
 }

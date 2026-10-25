@@ -3,3 +3,36 @@
 
 /* web/ui is linked through node_modules, which Tailwind skips by default. */
 @source '../../ui/src';
+
+/*
+ * The print list prints names, documents and reasons only: no bars around
+ * it, no room left for the navigation rail, and dark on light in every
+ * theme. Browsers leave out backgrounds when printing, so the light text of
+ * the dark theme would vanish on paper: the system colours Canvas and
+ * CanvasText (with a light colour scheme) take over, and the surfaces of
+ * the sections and entries go. Unlayered, so it wins over the utilities.
+ */
+@media print {
+  :root:has([data-print-list]) {
+    color-scheme: light;
+  }
+  body:has([data-print-list]) nav,
+  body:has([data-print-list]) vos-topbar {
+    display: none;
+  }
+  body:has([data-print-list]),
+  body:has([data-print-list]) :has(#main),
+  body:has([data-print-list]) #main,
+  body:has([data-print-list]) #main * {
+    background: transparent;
+    color: CanvasText;
+    box-shadow: none;
+  }
+  body:has([data-print-list]) {
+    background: Canvas;
+  }
+  body:has([data-print-list]) #main {
+    max-width: none;
+    padding: 0;
+  }
+}
