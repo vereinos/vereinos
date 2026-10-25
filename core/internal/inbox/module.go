@@ -109,6 +109,9 @@ func (h *ModuleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_client", nil)
 		return
 	}
+	// raw only limits the body: http.MaxBytesReader marks the connection
+	// for closing on 413 only through the server's own writer.
+	raw := w
 	w = h.floor.Writer(ctx, w, c.ID)
 	m := c.Manifest
 	if m == nil || !slices.Contains(m.Permissions, manifest.InboxDeliver) {
@@ -116,7 +119,7 @@ func (h *ModuleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden", nil)
 		return
 	}
-	status, code, fields, docID := h.deliver(w, r, m)
+	status, code, fields, docID := h.deliver(raw, r, m)
 	if status != http.StatusAccepted {
 		if status != http.StatusInternalServerError {
 			h.log.WarnContext(ctx, "inbox: module: document refused", "source", m.ID, "reason", code, "fields", len(fields))
@@ -130,14 +133,15 @@ func (h *ModuleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // deliver reads the multipart body (meta first, then file) and delivers.
-// It returns the status and, unless 202, the error code and fields.
-func (h *ModuleHandler) deliver(w http.ResponseWriter, r *http.Request, m *manifest.Manifest) (int, string, map[string]string, string) {
+// It returns the status and, unless 202, the error code and fields. raw is
+// the server's own writer and only limits the body; deliver writes nothing.
+func (h *ModuleHandler) deliver(raw http.ResponseWriter, r *http.Request, m *manifest.Manifest) (int, string, map[string]string, string) {
 	ctx := r.Context()
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mt != "multipart/form-data" {
 		return http.StatusUnsupportedMediaType, "unsupported_media_type", nil, ""
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
+	r.Body = http.MaxBytesReader(raw, r.Body, maxUpload)
 	mr, err := r.MultipartReader()
 	if err != nil {
 		return http.StatusBadRequest, "invalid_body", nil, ""

@@ -97,6 +97,9 @@ func (h *ModuleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid_client", nil)
 		return
 	}
+	// raw only limits the body: http.MaxBytesReader marks the connection
+	// for closing on 413 only through the server's own writer.
+	raw := w
 	w = h.floor.Writer(ctx, w, c.ID)
 	m := c.Manifest
 	if m == nil || !slices.Contains(m.Permissions, manifest.NotificationsSend) {
@@ -105,7 +108,7 @@ func (h *ModuleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body moduleRequest
-	if status, code := decodeJSON(w, r, &body); status != 0 {
+	if status, code := decodeJSON(raw, r, &body); status != 0 {
 		h.log.WarnContext(ctx, "notify: module: notification refused", "source", m.ID, "reason", code)
 		writeError(w, status, code, nil)
 		return

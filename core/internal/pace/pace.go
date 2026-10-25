@@ -118,5 +118,10 @@ func (w *writer) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
-// Unwrap lets http.ResponseController and http.MaxBytesReader reach w.
+// Unwrap lets http.ResponseController reach w; a Flush through it sends
+// the header without waiting, and no module handler flushes.
+//
+// http.MaxBytesReader does not unwrap: given this writer it cannot mark
+// the connection for closing on a body over the limit. Handlers pass it
+// the server's own writer instead.
 func (w *writer) Unwrap() http.ResponseWriter { return w.ResponseWriter }

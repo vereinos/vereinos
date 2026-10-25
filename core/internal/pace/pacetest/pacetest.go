@@ -1,12 +1,18 @@
-// Package pacetest provides floors for tests: one that never waits and one
-// that records when it would have waited.
+// Package pacetest provides floors for tests, one that never waits and one
+// that records when it would have waited, and checks that a handler behind
+// a floor keeps the body limit and waits for the write lock on every path.
 package pacetest
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/pace"
@@ -109,3 +115,65 @@ func (w *writer) Write(b []byte) (int, error) {
 }
 
 func (w *writer) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// CheckTooLargeCloses sends a JSON body of more than size bytes to h
+// through a real server and fails unless the answer is 413 and closes the
+// connection. http.MaxBytesReader marks the connection only through the
+// server's own writer, not through one of pace.
+func CheckTooLargeCloses(t testing.TB, h http.Handler, method, path string, size int, prepare func(*http.Request)) {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	body := `{"x":"` + strings.Repeat("x", size) + `"}`
+	req, err := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if prepare != nil {
+		prepare(req)
+	}
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	if resp.StatusCode != http.StatusRequestEntityTooLarge || !resp.Close {
+		t.Fatalf("status %d, close %v; want 413 and close", resp.StatusCode, resp.Close)
+	}
+}
+
+// CheckWaitsForWriteLock serves req with h while a transaction on db holds
+// the write lock (the store begins every transaction IMMEDIATE). It fails
+// if the answer comes before the lock is released or is not status.
+func CheckWaitsForWriteLock(t testing.TB, db *sql.DB, h http.Handler, req *http.Request, status int) {
+	t.Helper()
+	tx, err := db.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan int, 1)
+	go func() {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		done <- w.Code
+	}()
+	select {
+	case code := <-done:
+		_ = tx.Rollback()
+		t.Fatalf("answered %d while the write lock was held", code)
+	case <-time.After(150 * time.Millisecond):
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case code := <-done:
+		if code != status {
+			t.Fatalf("status %d, want %d", code, status)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("no answer after the lock was released")
+	}
+}

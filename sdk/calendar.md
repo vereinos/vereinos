@@ -68,7 +68,7 @@ Löscht den Termin. Immer **`204`**, auch für einen unbekannten Schlüssel. Ein
 
 Gründe in `fields`: `required`, `invalid`, `not_allowed` (z. B. `start` bei `allDay`), `before_start`, `too_long`, `too_late`.
 
-Nach erfolgreicher Anmeldung antwortet der Kern frühestens nach 50 ms. Das ist Absicht: Die Zeit verrät nichts über Empfänger. Viele Aufrufe besser parallel oder seltener senden.
+Nach erfolgreicher Prüfung der Client-Zugangsdaten antwortet der Kern frühestens nach 50 ms. Das ist Absicht: So lässt sich aus der Antwortzeit nicht ablesen, ob es Empfänger gab. Die 50 ms liegen weit unter den üblichen Zeitgrenzen von HTTP-Clients, eine eingestellte Zeitgrenze muss deshalb nicht erhöht werden. Wer viele Aufrufe sendet, schickt sie parallel oder seltener, damit sich die Wartezeit nicht aufsummiert.
 
 ## Aufbewahrung
 

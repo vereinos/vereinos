@@ -71,7 +71,7 @@ Antwort **`202 {"id": "<uuid>"}`**, ohne Zahlen über Empfänger, Wege oder Öff
 
 Gründe in `fields`: `required`, `invalid`. Nach einem Fehler bleibt keine Datei liegen. Bei `500` oder einem Netzfehler einfach mit demselben `key` wiederholen.
 
-Nach erfolgreicher Anmeldung antwortet der Kern frühestens nach 50 ms. Das ist Absicht: Die Zeit verrät nichts über Empfänger. Viele Aufrufe besser parallel oder seltener senden.
+Nach erfolgreicher Prüfung der Client-Zugangsdaten antwortet der Kern frühestens nach 50 ms. Das ist Absicht: So lässt sich aus der Antwortzeit nicht ablesen, ob es Empfänger gab. Die 50 ms liegen weit unter den üblichen Zeitgrenzen von HTTP-Clients, eine eingestellte Zeitgrenze muss deshalb nicht erhöht werden. Wer viele Aufrufe sendet, schickt sie parallel oder seltener, damit sich die Wartezeit nicht aufsummiert.
 
 ## Was das Modul nicht erfährt
 
