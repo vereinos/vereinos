@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -769,6 +770,58 @@ func TestLogout(t *testing.T) {
 	got := e.actions()
 	if !slices.Contains(got, "user/"+id+" auth.logout principal/"+id) || got[len(got)-1] != "user/"+id+" auth.logout_all principal/"+id+" count=2" {
 		t.Fatalf("audit = %q", got)
+	}
+}
+
+// LoggedOutAllHook runs once, with the account, after its sessions are
+// gone, and with a context that the request ending does not cancel.
+func TestLogoutAllRunsHook(t *testing.T) {
+	var e *env
+	var hooked []string
+	e = newEnv(t, func(o *Options) {
+		o.LoggedOutAllHook = func(ctx context.Context, id string) error {
+			if ctx.Done() != nil {
+				t.Error("hook context can be cancelled")
+			}
+			if n := e.count("sessions"); n != 0 {
+				t.Errorf("hook ran with %d sessions left", n)
+			}
+			hooked = append(hooked, id)
+			return nil
+		}
+	})
+	c, id := e.setup()
+	wantStatus(t, e.request("POST", "/logout", nil, withCookie(e.login())), http.StatusOK, "")
+	if len(hooked) != 0 {
+		t.Fatalf("logout ran the logout-all hook: %q", hooked)
+	}
+	wantStatus(t, e.request("POST", "/logout-all", nil, withCookie(c)), http.StatusOK, "")
+	if !slices.Equal(hooked, []string{id}) {
+		t.Fatalf("hook ran for %q, want [%s]", hooked, id)
+	}
+}
+
+// A failing LoggedOutAllHook neither fails nor undoes logout-all; the log
+// line leaves out the account.
+func TestLogoutAllHookFailure(t *testing.T) {
+	var logs strings.Builder
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	e := newEnv(t, func(o *Options) {
+		o.LoggedOutAllHook = func(context.Context, string) error { return errors.New("push down") }
+	})
+	c, id := e.setup()
+	r := e.request("POST", "/logout-all", nil, withCookie(c))
+	wantStatus(t, r, http.StatusOK, "")
+	if cl := r.cookie("vos_session"); cl == nil || cl.MaxAge >= 0 {
+		t.Fatalf("logout-all did not clear the cookie: %+v", cl)
+	}
+	if e.count("sessions") != 0 {
+		t.Fatalf("%d sessions left", e.count("sessions"))
+	}
+	if !strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), "push down") || strings.Contains(logs.String(), id) {
+		t.Fatalf("log = %q", logs.String())
 	}
 }
 

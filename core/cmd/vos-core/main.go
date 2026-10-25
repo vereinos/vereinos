@@ -489,6 +489,12 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
+	// Push comes before auth: ending every session of an account also
+	// deletes its push devices.
+	pushSvc, err := newPush(st, key, cfg.PublicURL)
+	if err != nil {
+		return nil, err
+	}
 	authSvc, err := auth.New(st, auditLog, auth.Options{
 		PublicURL: cfg.PublicURL,
 		Key:       key,
@@ -496,14 +502,20 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 			return rolesSvc.Assign(ctx, accountID, roles.AdminRole)
 		},
 		RecoveredHook: func(ctx context.Context, accountID string) error {
+			// A failure must not stop the recovery; like auth, the log
+			// line leaves out the account.
+			if err := forgetDevices(pushSvc)(ctx, accountID); err != nil {
+				slog.WarnContext(ctx, "vos-core: recovered an account, but deleting its push devices failed; remove them in the device list", "err", err)
+			}
 			missing, err := adminMissing(ctx, st, rolesSvc)
 			if err != nil || !missing {
 				return err
 			}
 			return rolesSvc.Assign(ctx, accountID, roles.AdminRole)
 		},
-		Roles:  accountRoles{rolesSvc},
-		Logger: setupLog,
+		LoggedOutAllHook: forgetDevices(pushSvc),
+		Roles:            accountRoles{rolesSvc},
+		Logger:           setupLog,
 	})
 	if err != nil {
 		return nil, err
@@ -542,7 +554,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	notifySvc, pushSvc, err := newNotify(st, rolesSvc, barModules, key, cfg.PublicURL)
+	notifySvc, err := newNotify(st, rolesSvc, barModules, pushSvc)
 	if err != nil {
 		return nil, err
 	}

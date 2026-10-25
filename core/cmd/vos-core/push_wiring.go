@@ -15,6 +15,17 @@ func newPush(st *store.Store, key []byte, publicURL string) (*push.Service, erro
 	return push.New(context.Background(), push.Options{Store: st, Key: key, PublicURL: publicURL})
 }
 
+// forgetDevices deletes the push devices of an account whose sessions all
+// ended (recovery link, logout-all), so that a lost phone shows no more
+// titles on its lock screen. It runs even when the caller stopped
+// waiting. auth calls it through its hooks and does not import push.
+func forgetDevices(p *push.Service) func(ctx context.Context, accountID string) error {
+	return func(ctx context.Context, accountID string) error {
+		_, err := p.UnsubscribeAll(context.WithoutCancel(ctx), accountID)
+		return err
+	}
+}
+
 // wirePush returns the mount of the session API of the devices; it lies
 // below the notifications and has its own handler.
 func wirePush(c *core) ([]server.Option, error) {

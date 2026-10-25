@@ -269,7 +269,11 @@ func TestPurgeJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, p, err := newNotify(st, rolesSvc, nil, testKey, config.Defaults().PublicURL)
+	p, err := newPush(st, testKey, config.Defaults().PublicURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := newNotify(st, rolesSvc, nil, p)
 	if err != nil {
 		t.Fatal(err)
 	}
