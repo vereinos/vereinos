@@ -47,7 +47,7 @@ Schema: [contracts/notification.v1.json](contracts/notification.v1.json). Client
 | `title` | Pflicht, Texte je Sprache, je 1–120 Zeichen, keine Steuerzeichen |
 | `text` | freiwillig, je Sprache 1–300 Zeichen |
 | `url` | freiwillig: ein Pfad des Kerns (`/…`) oder eine Adresse auf dem eigenen Modul-Host (`https://<id>-<zufall>.<kern-host>/…`); andere Hosts, `javascript:` und protokoll-relative Links werden abgelehnt |
-| `key` | Pflicht, 1–128 druckbare ASCII-Zeichen. Derselbe `key` innerhalb von 7 Tagen legt nichts an. **Keine Personendaten** in den Schlüssel: keine Namen, keine E-Mail, kein `subject`. Gut ist etwas wie `varroa-stand-3-2026-10-25`. |
+| `key` | Pflicht, 1–128 druckbare ASCII-Zeichen. Derselbe `key` innerhalb von 7 Tagen legt nichts an. Ein Aufruf, der niemanden erreicht, wird nicht gemerkt; ein erneuter Aufruf mit demselben `key` kann später zustellen, wenn es dann Empfänger gibt. **Keine Personendaten** in den Schlüssel: keine Namen, keine E-Mail, kein `subject`. Gut ist etwas wie `varroa-stand-3-2026-10-25`. |
 
 Das Modul sendet immer unter seiner eigenen ID: die Quelle kommt aus der Anmeldung, ein Feld `source` gibt es nicht.
 

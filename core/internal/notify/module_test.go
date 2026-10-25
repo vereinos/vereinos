@@ -190,8 +190,8 @@ func TestModuleRecipients(t *testing.T) {
 	send(map[string]any{"subject": subject("imkerei", locked)})
 	send(map[string]any{"subject": strings.Repeat("A", 43)})
 	send(map[string]any{"role": "gibt-es-nicht"})
-	if e.count("") != 0 {
-		t.Fatalf("%d rows stored", e.count(""))
+	if e.count("") != 0 || e.keys() != 0 {
+		t.Fatalf("%d rows and %d keys stored", e.count(""), e.keys())
 	}
 	send(map[string]any{"subject": subject("imkerei", seeing)})
 	if e.count(seeing) != 1 {

@@ -361,7 +361,7 @@ func (s *Service) visible(ctx context.Context, accountID string, m *manifest.Man
 // transaction: nothing if source and key were used within KeyTTL, nothing
 // at all if there are too many accounts, otherwise one row per active
 // account that has not muted it, and the oldest rows beyond MaxPerAccount
-// go.
+// go. The key is remembered only if at least one row was stored.
 func (s *Service) deliver(ctx context.Context, n Notification, accounts []string) error {
 	accounts = slices.Compact(slices.Sorted(slices.Values(accounts)))
 	if len(accounts) > MaxRecipients {
@@ -414,6 +414,16 @@ func (s *Service) deliver(ctx context.Context, n Notification, accounts []string
 			stored++
 			if _, err := tx.ExecContext(ctx, `DELETE FROM notifications WHERE account_id = ? AND seq <= (
 				SELECT seq FROM notifications WHERE account_id = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`, acc, acc, MaxPerAccount); err != nil {
+				return err
+			}
+		}
+		if stored == 0 {
+			// Nobody reached (unknown, invisible, locked or muted): do not
+			// remember the key, so a module cannot fill notification_keys
+			// with calls that store nothing, and a later call with the same
+			// key may deliver once there are recipients. The caller's
+			// answer stays the same.
+			if _, err := tx.ExecContext(ctx, `DELETE FROM notification_keys WHERE source = ? AND key = ?`, n.Source, n.Key); err != nil {
 				return err
 			}
 		}

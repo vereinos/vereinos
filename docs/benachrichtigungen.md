@@ -45,7 +45,7 @@ Je Konto entsteht genau eine Zeile. Nichts bekommen, ohne Fehler und ohne dass e
 | Aufbewahrung | 90 Tage ab Erstellung, gelesen oder nicht |
 | Idempotenz | `(source, key)` 7 Tage |
 
-**Idempotenz:** Derselbe Absender mit demselben `key` innerhalb von 7 Tagen legt nichts an; die Antwort ist dieselbe wie beim ersten Mal. Ein abgelehnter Aufruf (etwa `too_many_recipients`) merkt sich den Schlüssel nicht.
+**Idempotenz:** Derselbe Absender mit demselben `key` innerhalb von 7 Tagen legt nichts an; die Antwort ist dieselbe wie beim ersten Mal. Ein abgelehnter Aufruf (etwa `too_many_recipients`) merkt sich den Schlüssel nicht. Ein Aufruf, der niemanden erreicht (alle Empfänger unbekannt, ohne Sicht auf das Modul, gesperrt oder stummgeschaltet), wird ebenfalls nicht gemerkt; ein erneuter Aufruf mit demselben Schlüssel kann später zustellen, wenn es dann Empfänger gibt. So füllen Aufrufe ohne Empfänger die Tabelle `notification_keys` nicht. Die Antwort an ein Modul ist in jedem Fall `202 {}`.
 
 ## Senden aus dem Kern
 

@@ -179,6 +179,44 @@ func TestIdempotency(t *testing.T) {
 	}
 }
 
+// A send that reaches nobody does not remember its key (review-security-1,
+// finding 1): no row in notification_keys, and the same key delivers later
+// once there is a recipient.
+func TestNoRecipientNoKey(t *testing.T) {
+	e := newEnv(t)
+	locked, lockedMember := e.account(true)
+	e.lock(locked)
+	muted, _ := e.account(false)
+	e.mute(muted, "core.test", "*")
+	for _, to := range []Recipient{
+		{Role: "gibt-es-nicht"},
+		{MemberID: e.member()},
+		{MemberID: lockedMember},
+		{AccountID: locked},
+		{AccountID: muted},
+		{AccountID: "00000000-0000-4000-8000-999999999999"},
+	} {
+		e.send(note(to, "spaeter"))
+	}
+	if e.count("") != 0 || e.keys() != 0 {
+		t.Fatalf("send without recipients stored %d rows and %d keys", e.count(""), e.keys())
+	}
+	// An expired key that is reused without recipients goes as well.
+	a, _ := e.account(false)
+	e.role("vorstand", a)
+	e.send(note(Recipient{Role: "vorstand"}, "alt"))
+	e.now = e.now.Add(KeyTTL)
+	e.send(note(Recipient{Role: "leer"}, "alt"))
+	if e.keys() != 0 {
+		t.Fatalf("%d keys after a reused key reached nobody", e.keys())
+	}
+	e.role("leer", a)
+	e.send(note(Recipient{Role: "leer"}, "spaeter"))
+	if e.count(a) != 2 || e.keys() != 1 {
+		t.Fatalf("later send with the same key: %d rows, %d keys", e.count(a), e.keys())
+	}
+}
+
 // Acceptance 8: muting a source or a kind stops new rows for that account;
 // other accounts keep getting them.
 func TestMutes(t *testing.T) {
