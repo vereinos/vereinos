@@ -3,3 +3,11 @@
 
 /* web/ui is linked through node_modules, which Tailwind skips by default. */
 @source '../../ui/src';
+
+/* The print list prints names, documents and reasons only: no bars around it. */
+@media print {
+  body:has([data-print-list]) nav,
+  body:has([data-print-list]) vos-topbar {
+    display: none;
+  }
+}

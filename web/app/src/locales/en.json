@@ -896,7 +896,8 @@
       "menu": "Digital delivery",
       "noMember": "Digital delivery is for members of the club. Your account does not belong to an active member. If that is wrong, please contact the board.",
       "loadError": "Whether digital delivery is set up cannot be loaded right now."
-    }
+    },
+    "fromBoard": "From the board"
   },
   "calendar": {
     "title": "Calendar",
@@ -989,7 +990,10 @@
       "error": "Your rights could not be loaded. Please check the connection and try again.",
       "empty": "There is no area for you here right now. If you were just given a right, load your rights again.",
       "retry": "Try again",
-      "toDesk": "Go to the desk"
+      "toDesk": "Go to the desk",
+      "inbox": "Print list, delivery records and delivering documents.",
+      "printOpen_one": "{{count}} letter open",
+      "printOpen_other": "{{count}} letters open"
     },
     "club": {
       "title": "Club",
@@ -1002,5 +1006,187 @@
     "title": "You do not have permission for this",
     "text": "Ask someone on the board who hands out the roles.",
     "toDesk": "Go to the desk"
+  },
+  "inboxAdmin": {
+    "title": "Inbox",
+    "intro": "Here you deliver documents with proof, work through the print list and see for each document who got it and how.",
+    "deliver": "Deliver document",
+    "back": "Back to the inbox",
+    "retry": "Try again",
+    "erased": "Erased member",
+    "source": {
+      "board": "Board",
+      "core": "Club"
+    },
+    "kind": {
+      "invitation": "Invitation",
+      "notice": "Notice",
+      "confirmation": "Confirmation",
+      "other": "Other"
+    },
+    "reason": {
+      "no_account": "Has no account in the portal (or the account is locked), so always gets documents by post.",
+      "no_consent": "Has an account but did not agree to digital delivery. Gets the document by post.",
+      "unopened": "Did not open the document in time and gets it by post as well."
+    },
+    "printList": {
+      "title": "Print list",
+      "intro": "You need to send these letters by post. Print the PDF, send the letters and then mark the entries as sent.",
+      "loading": "Loading the print list …",
+      "loadError": "The print list cannot be loaded right now.",
+      "empty": "The print list is empty. There is nothing to send by post right now.",
+      "open_one": "{{count}} letter is waiting to be sent by post.",
+      "open_other": "{{count}} letters are waiting to be sent by post.",
+      "toList": "Open print list",
+      "selectAll": "Select all",
+      "mark": "Mark as sent by post",
+      "print": "Print list",
+      "download": "Download PDF to print",
+      "noneSelected": "First select the entries you have sent.",
+      "marked_one": "{{count}} entry marked as sent.",
+      "marked_other": "{{count}} entries marked as sent.",
+      "partly_one": "{{count}} entry marked as sent, {{failed}} not. The reasons are shown at the entries.",
+      "partly_other": "{{count}} entries marked as sent, {{failed}} not. The reasons are shown at the entries."
+    },
+    "documents": {
+      "title": "Documents",
+      "loading": "Loading the documents …",
+      "loadError": "The documents cannot be loaded right now.",
+      "empty": "No documents delivered yet.",
+      "meta": "{{date}} · from {{source}}",
+      "counts_one": "{{count}} recipient: {{digital}} digital, {{print}} by post, {{opened}} opened.",
+      "counts_other": "{{count}} recipients: {{digital}} digital, {{print}} by post, {{opened}} opened.",
+      "postalOpen_one": "{{count}} letter still to send.",
+      "postalOpen_other": "{{count}} letters still to send.",
+      "protocol": "View delivery record"
+    },
+    "protocol": {
+      "title": "Delivery record",
+      "loading": "Loading the record …",
+      "loadError": "The record cannot be loaded right now.",
+      "delivered": "Delivered on {{date}}",
+      "from": "From: {{source}}",
+      "retainUntil": "Kept until {{date}}",
+      "checksum": "Checksum (SHA-256)",
+      "download": "Download PDF",
+      "recipients_one": "{{count}} recipient",
+      "recipients_other": "{{count}} recipients",
+      "none": "This document reached nobody.",
+      "wayDigital": "Digitally in the inbox",
+      "wayPrint": {
+        "no_account": "By post: no account in the portal",
+        "no_consent": "By post: no consent",
+        "unopened": "By post"
+      },
+      "step": {
+        "delivered": "Delivered",
+        "hint": "Notice sent",
+        "opened": "Opened",
+        "listed": "On the print list",
+        "postal": "Sent by post"
+      },
+      "missing": "–"
+    },
+    "deliverWizard": {
+      "title": "Deliver document",
+      "draftBack": "Your draft is back. Please choose the PDF file again.",
+      "step": "Step {{step}} of 4: {{title}}",
+      "steps": {
+        "1": "Choose PDF",
+        "2": "Title and kind",
+        "3": "Recipients",
+        "4": "Summary"
+      },
+      "file": {
+        "label": "PDF file",
+        "hint": "PDF only, at most 10 MB.",
+        "chosen": "Chosen: {{name}}",
+        "required": "First choose a PDF file.",
+        "type": "This is not a PDF file. Choose a file ending in .pdf.",
+        "size": "The file is larger than 10 MB. Make it smaller or split it.",
+        "empty": "The file is empty."
+      },
+      "titleLabel": "Title",
+      "titleHint": "Members see the document under this title in their inbox, e.g. “Invitation to the general meeting 2027”.",
+      "titleRequired": "Give the document a title.",
+      "kindLabel": "Kind of document",
+      "to": {
+        "label": "To whom?",
+        "all": "All active members",
+        "member": "The chosen member",
+        "memberNamed": "Only to {{name}}"
+      },
+      "more": "More options",
+      "retainLabel": "How long to keep the proof",
+      "retainHint": "Longer than 3 years only if the document must be kept for tax or commercial law.",
+      "retain": {
+        "3": "3 years (default)",
+        "6": "6 years",
+        "10": "10 years"
+      },
+      "daysLabel": "By post if not opened after this many days",
+      "daysHint": "0 to 30 days, default 7. Deliver earlier when there is a deadline.",
+      "daysInvalid": "Enter a number from 0 to 30.",
+      "summary": {
+        "file": "File",
+        "title": "Title",
+        "kind": "Kind",
+        "to": "Recipients",
+        "retain": "Kept for",
+        "days": "By post if unopened",
+        "daysValue_one": "after {{count}} day",
+        "daysValue_other": "after {{count}} days"
+      },
+      "preview": {
+        "loading": "Counting the recipients …",
+        "digital_one": "{{count}} gets it digitally",
+        "digital_other": "{{count}} get it digitally",
+        "post_one": "{{count}} by post",
+        "post_other": "{{count}} by post",
+        "withPost": "{{digital}}, {{post}} ({{noAccount}} without account, {{noConsent}} without consent)",
+        "nobody": "Nobody would get this document. Check the recipients."
+      },
+      "final": "Delivered is delivered: the document cannot be changed afterwards.",
+      "back": "Back",
+      "next": "Next",
+      "send": "Deliver now",
+      "later": "Later",
+      "notNow": "Not now",
+      "done": {
+        "title": "Delivered",
+        "text": "{{digital}} digital, {{print}} by post. The letters are on the print list.",
+        "protocol": "To the delivery record"
+      }
+    },
+    "member": {
+      "title": "Digital delivery",
+      "loading": "Loading the state …",
+      "loadError": "The state of digital delivery cannot be loaded right now.",
+      "inPortal": "On, in the portal since {{date}}. Documents go to the inbox.",
+      "onPaper": "On, on paper since {{date}}. Documents go to the inbox.",
+      "off": "Off. Documents come by post.",
+      "enter": "Enter paper consent",
+      "enterConfirm": "Do you have the signed consent on paper? Then the member gets documents in the inbox instead of by post.",
+      "enterYes": "Yes, enter it",
+      "enteredDone": "The paper consent is entered.",
+      "withdraw": "Withdraw consent",
+      "withdrawConfirm": "Really withdraw? Then the member gets important documents by post again.",
+      "withdrawYes": "Yes, withdraw",
+      "withdrawnDone": "The consent is withdrawn. Documents come by post again.",
+      "cancel": "Cancel",
+      "deliver": "Deliver a document to this member"
+    },
+    "error": {
+      "forbidden": "You do not have the permission for this.",
+      "notListed": "This entry is no longer on the print list.",
+      "notFound": "This no longer exists.",
+      "notPdf": "The file is not a PDF. Choose another file.",
+      "tooLarge": "The file is larger than 10 MB.",
+      "quota": "The storage for documents is full. The administration has to enlarge it.",
+      "keyConflict": "This run already belongs to another file. Please start again.",
+      "noRecipients": "Nobody would get this document.",
+      "network": "No connection to the core. Check the connection and try again.",
+      "generic": "That did not work. Please try again."
+    }
   }
 }

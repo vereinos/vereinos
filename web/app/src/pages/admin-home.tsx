@@ -1,14 +1,16 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { ADMIN_DESTINATIONS, type Destination } from '@/components/destinations';
+import { ADMIN_DESTINATIONS, ADMIN_TILES, type Destination } from '@/components/destinations';
 import { allowedDestinations } from '@/components/navigation';
 import { PageHeading } from '@/components/page-heading';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
 import { useClubWizard } from '@/lib/club-wizard-context';
 import { grantsHave, useGrants, useReloadGrants } from '@/lib/grants-context';
+import { getPrintList, INBOX_ADMIN_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
 
 export const adminTileClass =
   'flex min-h-24 items-start gap-4 rounded-medium bg-surface-container p-4 text-on-surface hover:bg-surface-container-high focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
@@ -19,14 +21,19 @@ export const adminTileClass =
  * whoever may run it. The guard has already checked for an administration
  * right, unless the rights could not be loaded: then, and if no tile is
  * left, a message offers to load them again. A link at the end leads back
- * to the desk; the navigation keeps its five targets.
+ * to the desk; the navigation keeps its five targets. The inbox tile tells
+ * how many entries of the print list are open.
  */
 export function AdminHomePage() {
   const { t } = useTranslation();
   const grants = useGrants();
   const reload = useReloadGrants();
   const { wizard } = useClubWizard();
-  const areas = allowedDestinations(ADMIN_DESTINATIONS, grants).filter((d) => d.hint);
+  const areas = [
+    ...allowedDestinations(ADMIN_DESTINATIONS, grants).filter((d) => d.hint),
+    ...allowedDestinations(ADMIN_TILES, grants),
+  ];
+  const printOpen = usePrintOpen(grantsHave(grants, RIGHT_INBOX_MANAGE));
   const remind =
     grantsHave(grants, RIGHT_CLUB_WRITE) && (wizard?.state === 'open' || wizard?.state === 'later');
 
@@ -55,7 +62,10 @@ export function AdminHomePage() {
       )}
 
       {grants.state === 'ready' && areas.length > 0 ? (
-        <AreaTiles areas={areas} />
+        <AreaTiles
+          areas={areas}
+          badges={printOpen > 0 ? { [INBOX_ADMIN_PATH]: t('admin.home.printOpen', { count: printOpen }) } : undefined}
+        />
       ) : (
         <div className="flex flex-col items-start gap-3 rounded-large bg-surface-container-low p-4" data-rights-problem="">
           <p role="alert" className="text-body-large">
@@ -74,8 +84,26 @@ export function AdminHomePage() {
   );
 }
 
-/** Links with symbol, name and a sentence; one column on phones, two from 600px. */
-export function AreaTiles({ areas }: { areas: Destination[] }) {
+/** The number of open entries of the print list; 0 without the right or if it cannot be read. */
+function usePrintOpen(allowed: boolean): number {
+  const [open, setOpen] = useState(0);
+  useEffect(() => {
+    if (!allowed) return;
+    const controller = new AbortController();
+    getPrintList(controller.signal).then(
+      (items) => !controller.signal.aborted && setOpen(items.length),
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [allowed]);
+  return allowed ? open : 0;
+}
+
+/**
+ * Links with symbol, name and a sentence; one column on phones, two from
+ * 600px. badges adds a short note to the tile of a path, e.g. a count.
+ */
+export function AreaTiles({ areas, badges }: { areas: Destination[]; badges?: Record<string, string> }) {
   const { t } = useTranslation();
   return (
     <ul className="grid grid-cols-1 gap-3 medium:grid-cols-2">
@@ -86,6 +114,11 @@ export function AreaTiles({ areas }: { areas: Destination[] }) {
             <span className="flex min-w-0 flex-col gap-1">
               <span className="text-title-medium wrap-anywhere">{t(label)}</span>
               {hint && <span className="text-body-medium text-on-surface-variant">{t(hint)}</span>}
+              {badges?.[to] && (
+                <span className="self-start rounded-small bg-secondary-container px-2 py-0.5 text-label-large text-on-secondary-container">
+                  {badges[to]}
+                </span>
+              )}
             </span>
           </Link>
         </li>

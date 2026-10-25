@@ -71,6 +71,10 @@ Antwort **`202 {"id": "<uuid>"}`**, ohne Zahlen über Empfänger, Wege oder Öff
 
 Gründe in `fields`: `required`, `invalid`. Nach einem Fehler bleibt keine Datei liegen. Bei `500` oder einem Netzfehler einfach mit demselben `key` wiederholen.
 
+## Reservierte Quelle `core.board`
+
+Dokumente, die der Vorstand in der Verwaltung zustellt, haben die Quelle `core.board` („Vom Vorstand“). Sie ist keine Modul-ID (Modul-IDs haben keinen Punkt), darum kann kein Modul unter ihr zustellen. Ihre Schlüssel (`key`) liegen in einem eigenen Namensraum: Derselbe `key` eines Moduls trifft nie ein Dokument des Vorstands und umgekehrt.
+
 ## Was das Modul nicht erfährt
 
 Wer das Dokument bekommen hat, auf welchem Weg, ob es geöffnet oder per Post verschickt wurde: Das sieht nur der Vorstand im Kern. Ein Modul kann Dokumente weder lesen noch zurückziehen.

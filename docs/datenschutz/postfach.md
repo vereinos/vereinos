@@ -18,7 +18,7 @@
 
 Die Druckliste und das Zustellprotokoll des Vorstands zeigen dazu Vor- und Nachnamen aus dem [Mitgliederverzeichnis](../mitglieder.md); das Postfach speichert keine Namen und **keine Anschriften**.
 
-**Herkunft:** Module mit dem Recht `core.inbox.deliver`, die die Administration als OIDC-Client registriert hat. Weg und Zeitpunkte bestimmt der Kern. Die Einwilligung gibt das Mitglied im Portal oder der Vorstand vom Papierformular.
+**Herkunft:** Module mit dem Recht `core.inbox.deliver`, die die Administration als OIDC-Client registriert hat, und der Vorstand mit `core.inbox.manage` in der Verwaltung (Quelle `core.board`, gleiche Fristen, keine neue Datenart). Weg und Zeitpunkte bestimmt der Kern. Die Einwilligung gibt das Mitglied im Portal oder der Vorstand vom Papierformular.
 
 **Empfänger:**
 
@@ -37,7 +37,7 @@ Die Druckliste und das Zustellprotokoll des Vorstands zeigen dazu Vor- und Nachn
 - Danach löscht die tägliche Bereinigung Dokument, Zustellungen, Ereignisse, Schlüssel und – wenn kein anderes Dokument denselben Inhalt hat – die Datei. `secure_delete` überschreibt gelöschte Inhalte in der Datenbank, ein Checkpoint leert das WAL. In der Kette bleibt ein Bereinigungseintrag mit Anzahl und Nummern der gelöschten Ereignisse.
 - Datenbank-Trigger verhindern Änderungen an Dokumenten und Ereignissen und jedes Löschen vor der Frist.
 
-**Auskunft (Art. 15):** Ausgetretene sehen ihr Postfach nicht mehr, weil ihr Konto gesperrt ist. Sie bekommen Auskunft über den Vorstand (Zustellprotokoll und PDF über die Verwaltungs-API).
+**Auskunft (Art. 15):** Ausgetretene sehen ihr Postfach nicht mehr, weil ihr Konto gesperrt ist. Sie bekommen Auskunft über den Vorstand (Zustellprotokoll und PDF in der Verwaltung unter Postfach).
 
 **Sicherung:** Das Verzeichnis `<data_dir>/inbox` gehört zur Sicherung wie `core.db`; ohne die Dateien meldet `vos-core inbox verify` `file_missing`.
 
