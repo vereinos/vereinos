@@ -875,7 +875,11 @@
       "club": "Set up the club, domain and certificates.",
       "wizardTitle": "The club is not fully set up yet",
       "wizardText": "Continue with the wizard where you left off.",
-      "wizardContinue": "Continue"
+      "wizardContinue": "Continue",
+      "error": "Your rights could not be loaded. Please check the connection and try again.",
+      "empty": "There is no area for you here right now. If you were just given a right, load your rights again.",
+      "retry": "Try again",
+      "toDesk": "Go to the desk"
     },
     "club": {
       "title": "Club",

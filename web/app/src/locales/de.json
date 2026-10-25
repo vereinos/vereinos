@@ -875,7 +875,11 @@
       "club": "Verein einrichten, Domain und Zertifikate.",
       "wizardTitle": "Der Verein ist noch nicht fertig eingerichtet",
       "wizardText": "Mach mit dem Assistenten dort weiter, wo du aufgehört hast.",
-      "wizardContinue": "Weiter"
+      "wizardContinue": "Weiter",
+      "error": "Deine Rechte konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
+      "empty": "Für dich gibt es hier gerade keinen Bereich. Wurde dir eben ein Recht gegeben, lade deine Rechte neu.",
+      "retry": "Erneut versuchen",
+      "toDesk": "Zum Schreibtisch"
     },
     "club": {
       "title": "Verein",

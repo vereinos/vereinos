@@ -1,13 +1,14 @@
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
+import { cn } from '@vereinos/ui/lib/utils';
 import { ADMIN_DESTINATIONS, type Destination } from '@/components/destinations';
 import { allowedDestinations } from '@/components/navigation';
 import { PageHeading } from '@/components/page-heading';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
 import { useClubWizard } from '@/lib/club-wizard-context';
-import { grantsHave, useGrants } from '@/lib/grants-context';
+import { grantsHave, useGrants, useReloadGrants } from '@/lib/grants-context';
 
 export const adminTileClass =
   'flex min-h-24 items-start gap-4 rounded-medium bg-surface-container p-4 text-on-surface hover:bg-surface-container-high focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
@@ -15,11 +16,15 @@ export const adminTileClass =
 /**
  * Start page of the administration: one tile for each area the account
  * may use and, while the setup wizard is open or postponed, a reminder for
- * whoever may run it. The guard has already checked for an administration right.
+ * whoever may run it. The guard has already checked for an administration
+ * right, unless the rights could not be loaded: then, and if no tile is
+ * left, a message offers to load them again. A link at the end leads back
+ * to the desk; the navigation keeps its five targets.
  */
 export function AdminHomePage() {
   const { t } = useTranslation();
   const grants = useGrants();
+  const reload = useReloadGrants();
   const { wizard } = useClubWizard();
   const areas = allowedDestinations(ADMIN_DESTINATIONS, grants).filter((d) => d.hint);
   const remind =
@@ -49,7 +54,22 @@ export function AdminHomePage() {
         </section>
       )}
 
-      <AreaTiles areas={areas} />
+      {grants.state === 'ready' && areas.length > 0 ? (
+        <AreaTiles areas={areas} />
+      ) : (
+        <div className="flex flex-col items-start gap-3 rounded-large bg-surface-container-low p-4" data-rights-problem="">
+          <p role="alert" className="text-body-large">
+            {t(grants.state === 'error' ? 'admin.home.error' : 'admin.home.empty')}
+          </p>
+          <Button variant="outline" className={wrapButtonClass} onClick={() => reload(true)}>
+            {t('admin.home.retry')}
+          </Button>
+        </div>
+      )}
+
+      <Button asChild variant="ghost" className={cn('self-start', wrapButtonClass)}>
+        <Link to="/">{t('admin.home.toDesk')}</Link>
+      </Button>
     </div>
   );
 }

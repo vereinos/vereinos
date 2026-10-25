@@ -301,6 +301,27 @@ describe('administration', () => {
     expect($(bar, '.empty')).toBeNull();
   });
 
+  it('marks the tile "Verwaltung" by more than colour, and only it', async () => {
+    stubFetch(() => json(ADMIN));
+    const bar = await mount({ area: 'verwaltung' });
+    $(bar, '.grid-btn')!.click();
+    const marked = $$(bar, '.tile').filter((t) => t.getAttribute('aria-current') === 'page');
+    expect(marked.map((t) => t.querySelector('.tile-name')?.textContent)).toEqual(['Verwaltung']);
+    expect(marked[0]!.getAttribute('href')).toBe(`${CORE}/verwaltung`);
+    // Bold name and filled symbol besides the colours, so it shows without colour too.
+    expect(STYLES).toMatch(/\.tile\[aria-current='page'\] \{[^}]*font-weight: 700/);
+    expect(STYLES).toMatch(/\.tile\[aria-current='page'\] \.tile-icon \{[^}]*background:/);
+  });
+
+  it('ignores area in a module: the module stays marked', async () => {
+    stubFetch(() => json(ADMIN));
+    const bar = await mount({ core: CORE, current: 'imkerei', area: 'verwaltung' });
+    expect($(bar, '.app-name')?.textContent).toBe('Imkerei');
+    $(bar, '.grid-btn')!.click();
+    const marked = $$(bar, '.tile').filter((t) => t.hasAttribute('aria-current'));
+    expect(marked.map((t) => t.querySelector('.tile-name')?.textContent)).toEqual(['Imkerei']);
+  });
+
   it('says it in English', async () => {
     stubFetch(() => json(ADMIN));
     const bar = await mount({ area: 'verwaltung', lang: 'en' });
@@ -371,9 +392,10 @@ describe('profile', () => {
     const links = [...menu.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
     expect(links).toEqual([
       ['Konto und Sicherheit', `${CORE}/konto/sicherheit`],
-      ['Zur Vereinsverwaltung', `${CORE}/`],
+      ['Zum Schreibtisch', `${CORE}/`],
     ]);
     expect(active(bar)).toBe(menu.querySelector('a'));
+    expect(MESSAGES.en.toCore).toBe('Go to the desk');
     key(document, 'Escape');
     expect($(bar, '.profile')!.hidden).toBe(true);
     expect(active(bar)).toBe($(bar, '.profile-btn'));

@@ -7,7 +7,7 @@ import { createI18n } from '@/i18n';
 import { AuthProvider, useAuth } from '@/lib/auth-context';
 import { GrantsProvider, useGrants } from '@/lib/grants-context';
 import { SettingsProvider } from '@/lib/settings-context';
-import { apiMember, renderMembersApp, rowNames, stubMembersApi, type } from '@/test/members';
+import { apiMember, renderMembersApp, requests, rowNames, stubMembersApi, type } from '@/test/members';
 import {
   calls,
   click,
@@ -198,6 +198,137 @@ describe('while the rights load or fail', () => {
     const app = await renderApp({ path: '/verwaltung/mitglieder' });
     await flush();
     expectForbidden(app.container);
+  });
+
+  it('offers "Erneut versuchen" on the start page when the rights fail, and loads them again', async () => {
+    let fail = true;
+    const mock = stubApi({
+      routes: {
+        [`GET ${ME_RIGHTS}`]: () => (fail ? jsonResponse({ error: 'internal' }, 500) : jsonResponse(RIGHTS_ADMIN)),
+      },
+    });
+    const app = await renderApp({ path: '/verwaltung' });
+    await flush();
+    expect(app.container.querySelector('main [role="alert"]')?.textContent).toBe(
+      'Deine Rechte konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.',
+    );
+    expect(app.container.querySelectorAll('main ul a')).toHaveLength(0);
+    const retry = [...app.container.querySelectorAll('main button')].find((b) => b.textContent === 'Erneut versuchen');
+    const asked = () => calls(mock).filter((c) => c === `GET ${ME_RIGHTS}`).length;
+    const before = asked();
+
+    // Fails again: the message stays.
+    await click(retry ?? null);
+    await flush();
+    expect(asked()).toBe(before + 1);
+    expect(app.container.querySelector('main [role="alert"]')).not.toBeNull();
+
+    fail = false;
+    await click([...app.container.querySelectorAll('main button')].find((b) => b.textContent === 'Erneut versuchen') ?? null);
+    await flush();
+    expect(app.container.querySelector('main [role="alert"]')).toBeNull();
+    expect(app.container.querySelectorAll('main ul a')).toHaveLength(4);
+    expect(navLabels(app.container)).toHaveLength(5);
+  });
+
+  it('says it in English', async () => {
+    stubApi({ routes: { [`GET ${ME_RIGHTS}`]: () => jsonResponse({ error: 'internal' }, 500) } });
+    const app = await renderApp({ path: '/verwaltung', settings: { scheme: 'system', language: 'en' } });
+    await flush();
+    expect(app.container.querySelector('main [role="alert"]')?.textContent).toBe(
+      'Your rights could not be loaded. Please check the connection and try again.',
+    );
+    expect([...app.container.querySelectorAll('main button')].map((b) => b.textContent)).toContain('Try again');
+    expect(app.container.querySelector('main a[href="/"]')?.textContent).toBe('Go to the desk');
+  });
+
+  it('explains an empty start page and offers to load the rights again', async () => {
+    stubApi({ rights: rightsOnly('core.accounts.invite') });
+    const app = await renderApp({ path: '/verwaltung' });
+    await flush();
+    expect(app.container.querySelector('h1')?.textContent).toBe('Verwaltung');
+    expect(app.container.querySelector('main [role="alert"]')?.textContent).toContain('Für dich gibt es hier gerade keinen Bereich');
+    expect([...app.container.querySelectorAll('main button')].map((b) => b.textContent)).toContain('Erneut versuchen');
+  });
+
+  it('loads the rights again when the window becomes visible, and keeps them if that fails', async () => {
+    let rights: unknown = rightsOnly('core.members.read');
+    let fail = false;
+    stubMembersApi({
+      override: (_, url) =>
+        url === ME_RIGHTS ? (fail ? jsonResponse({ error: 'internal' }, 500) : jsonResponse(rights)) : undefined,
+    });
+    const app = await renderApp({ path: '/verwaltung' });
+    await flush();
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder']);
+
+    const visible = async () => {
+      await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+      await flush();
+    };
+    rights = RIGHTS_ADMIN;
+    await visible();
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Konten', 'Rollen', 'Verein']);
+
+    fail = true;
+    await visible();
+    expect(navLabels(app.container)).toHaveLength(5);
+    expect(app.container.querySelector('main [role="alert"]')).toBeNull();
+  });
+
+  it('loads the rights again after a 403 and then follows them, without asking on and on', async () => {
+    let rights: unknown = RIGHTS_ADMIN;
+    const { mock } = stubMembersApi({
+      override: (_, url) => {
+        if (url === ME_RIGHTS) return jsonResponse(rights);
+        if (url.startsWith('/api/v1/members')) {
+          // The role was taken away meanwhile.
+          rights = rightsOnly('core.roles.read');
+          return jsonResponse({ error: 'forbidden' }, 403);
+        }
+        return undefined;
+      },
+    });
+    const app = await renderApp({ path: '/verwaltung/mitglieder' });
+    await flush();
+    await flush();
+    expectForbidden(app.container);
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Rollen']);
+    // On start, for the Forbidden of the page, for the one of the guard; then it rests.
+    const asked = () => requests(mock).filter((c) => c === `GET ${ME_RIGHTS}`).length;
+    expect(asked()).toBe(3);
+    await flush();
+    expect(asked()).toBe(3);
+  });
+
+  it('asks only once more after a 403 while the rights cannot be loaded', async () => {
+    const { mock } = stubMembersApi({
+      override: (_, url) => {
+        if (url === ME_RIGHTS) return jsonResponse({ error: 'internal' }, 500);
+        if (url.startsWith('/api/v1/members')) return jsonResponse({ error: 'forbidden' }, 403);
+        return undefined;
+      },
+    });
+    const app = await renderApp({ path: '/verwaltung/mitglieder' });
+    await flush();
+    await flush();
+    expectForbidden(app.container);
+    expect(requests(mock).filter((c) => c === `GET ${ME_RIGHTS}`)).toHaveLength(2);
+  });
+});
+
+describe('the way back to the desk', () => {
+  it('the start page of the administration links to the desk, beside the five targets', async () => {
+    stubApi();
+    const app = await renderApp({ path: '/verwaltung' });
+    await flush();
+    expect(navLabels(app.container)).toHaveLength(5);
+    const link = app.container.querySelector<HTMLAnchorElement>('main a[href="/"]');
+    expect(link?.textContent).toBe('Zum Schreibtisch');
+    await click(link);
+    await flush();
+    expect(app.container.querySelector('h1')?.textContent).toBe('Willkommen bei VereinOS');
+    expect(navLabels(app.container)).toEqual(['Schreibtisch', 'Benachrichtigungen']);
   });
 });
 
