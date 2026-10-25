@@ -181,10 +181,17 @@ func (h *Handler) feed(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toFeedJSON(f, ""))
 }
 
+// newFeed answers POST FeedPath. A link reads the events for as long as it
+// lives, even after signing out, so making one needs a freshly confirmed
+// session (403 reauth_required, as roles for RolesWrite).
 func (h *Handler) newFeed(w http.ResponseWriter, r *http.Request) {
 	p, err := h.id.Identify(r)
 	if err != nil {
 		h.fail(w, r, err)
+		return
+	}
+	if !p.Fresh {
+		writeError(w, http.StatusForbidden, "reauth_required", nil)
 		return
 	}
 	url, f, err := h.s.NewFeed(r.Context(), p.ID)
@@ -210,7 +217,8 @@ func (h *Handler) deleteFeed(w http.ResponseWriter, r *http.Request) {
 
 // ics answers GET ICSPrefix/{token}. Unknown, revoked and malformed tokens
 // and those of locked or deleted accounts get the same 404. The token
-// never reaches a log: only its bucket, by hash, lives in memory.
+// never reaches a log: only the bucket of a known token, by hash, lives
+// in memory.
 func (h *Handler) ics(w http.ResponseWriter, r *http.Request) {
 	if ok, wait := h.addrs.allow(addrKey(clientaddr.From(r))); !ok {
 		h.tooMany(w, r, wait, "address")
@@ -218,10 +226,6 @@ func (h *Handler) ics(w http.ResponseWriter, r *http.Request) {
 	}
 	token := r.PathValue("token")
 	hash := sha256.Sum256([]byte(token))
-	if ok, wait := h.tokens.allow(hex.EncodeToString(hash[:])); !ok {
-		h.tooMany(w, r, wait, "token")
-		return
-	}
 	accountID, err := "", ErrNotFound
 	if len(token) == tokenLen {
 		accountID, err = h.s.feedAccount(r.Context(), hash)
@@ -232,6 +236,13 @@ func (h *Handler) ics(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		h.fail(w, r, err)
+		return
+	}
+	// Only known tokens get a bucket: every guess is a new hash, so buckets
+	// for unknown ones would not slow guessing (the address limit does),
+	// but random tokens could fill the limiter and lock out every feed.
+	if ok, wait := h.tokens.allow(hex.EncodeToString(hash[:])); !ok {
+		h.tooMany(w, r, wait, "token")
 		return
 	}
 	events, err := h.s.feedEvents(r.Context(), accountID)

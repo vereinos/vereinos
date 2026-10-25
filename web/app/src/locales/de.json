@@ -849,6 +849,8 @@
     "loadError": "Die Termine lassen sich gerade nicht laden.",
     "retry": "Erneut versuchen",
     "empty": "In dieser Woche steht nichts an.",
+    "emptySource": "In dieser Woche gibt es von „{{source}}“ keine Termine.",
+    "showAll": "Alle anzeigen",
     "more": "In dieser Woche gibt es mehr Termine, als hier Platz haben.",
     "allDay": "Ganztägig",
     "location": "Ort: {{location}}",
@@ -864,6 +866,7 @@
       "copied": "Kopiert.",
       "copyFailed": "Kopieren hat nicht geklappt. Markiere den Link und kopiere ihn selbst.",
       "once": "Der Link erscheint nur jetzt. Füg ihn in deiner Kalender-App als Kalender-Abo ein.",
+      "where": "So trägst du ihn ein: Such in deiner Kalender-App nach „Kalender abonnieren“ oder „Kalender per Link hinzufügen“ und füg den Link dort ein.",
       "active": "Dein Abo besteht seit {{date}}. Den Link zeigen wir nur einmal; brauchst du ihn wieder, erzeuge einen neuen.",
       "renew": "Neu erzeugen",
       "renewTitle": "Neuen Link erzeugen?",
@@ -871,7 +874,9 @@
       "stop": "Abo beenden",
       "stopTitle": "Abo beenden?",
       "stopText": "Der Link funktioniert dann nicht mehr, und deine Kalender-App bekommt keine Vereinstermine mehr.",
-      "stopError": "Das Abo ließ sich nicht beenden. Versuch es noch einmal."
+      "stopError": "Das Abo ließ sich nicht beenden. Versuch es noch einmal.",
+      "ready": "Dein Abo-Link ist erzeugt.",
+      "stopped": "Das Abo ist beendet."
     }
   },
   "notifications": {

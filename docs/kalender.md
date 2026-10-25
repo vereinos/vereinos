@@ -20,11 +20,12 @@ Die Seite **Kalender** steht in der Navigation des Mitgliederbereichs (Symbol Ka
 
 - `?quelle=<modul-id>` setzt den Filter. Module verlinken so auf „ihre“ Termine im Kalender.
 - `?datum=YYYY-MM-DD` zeigt die Woche dieses Tages; der Schreibtisch verlinkt Termine ohne eigenen Link so.
-- Leerzustand: „In dieser Woche steht nichts an.“
+- Leerzustand: „In dieser Woche steht nichts an.“ Ist ein Filter gewählt, steht dort „In dieser Woche gibt es von „<Modul>“ keine Termine.“ mit dem Knopf „Alle anzeigen“.
+- Der gewählte Chip zeigt ein Häkchen (nicht nur eine andere Farbe); Terminlinks sind mindestens 48 px hoch, Links auf andere Seiten tragen `rel="noopener noreferrer"`.
 
 ### Kalender-Abo
 
-Die Karte „Kalender-Abo“ auf derselben Seite erzeugt einen geheimen Link für Kalender-Apps (iCal). Der Link erscheint **nur einmal**, mit „Kopieren“; danach zeigt die Karte nur noch, seit wann das Abo besteht. „Neu erzeugen“ macht einen neuen Link, der alte ist sofort tot; „Abo beenden“ widerruft ihn. Beides fragt vorher nach. Hinweis auf der Karte: „Mit diesem Link zeigt deine Kalender-App deine Vereinstermine. Wer den Link hat, sieht sie auch. Gib ihn nicht weiter.“
+Die Karte „Kalender-Abo“ auf derselben Seite erzeugt einen geheimen Link für Kalender-Apps (iCal). Der Link erscheint **nur einmal**, mit „Kopieren“; danach zeigt die Karte nur noch, seit wann das Abo besteht. „Neu erzeugen“ macht einen neuen Link, der alte ist sofort tot; „Abo beenden“ widerruft ihn. Beides fragt vorher nach. Einen Link zu erzeugen braucht eine frische Bestätigung mit Passkey oder Code (wie beim Vergeben von Rollen); die Karte fragt danach, wenn der Kern sie verlangt. Nach dem Erzeugen steht der Fokus im Link-Feld und eine Statusmeldung sagt „Dein Abo-Link ist erzeugt.“; nach „Abo beenden“ steht er auf „Abo-Link erzeugen“. Unter dem Link steht, wo man ihn einträgt („Kalender abonnieren“ bzw. „Kalender per Link hinzufügen“ in der Kalender-App). Hinweis auf der Karte: „Mit diesem Link zeigt deine Kalender-App deine Vereinstermine. Wer den Link hat, sieht sie auch. Gib ihn nicht weiter.“
 
 ## API
 
@@ -56,14 +57,14 @@ Die Termine der Tage `from` (einschließlich) bis `to` (ausschließlich) in der 
 ### `GET | POST | DELETE /api/v1/calendar/feed`
 
 - `GET` → `{"active": true, "createdAt": "2026-10-25T08:00:00Z"}` bzw. `{"active": false}`. Nie der Link.
-- `POST` erzeugt einen neuen Link (ein älterer ist sofort ungültig) und liefert ihn **einmalig**: `{"active": true, "createdAt": "…", "url": "https://verein.example/api/v1/calendar/ics/<token>"}`.
+- `POST` erzeugt einen neuen Link (ein älterer ist sofort ungültig) und liefert ihn **einmalig**: `{"active": true, "createdAt": "…", "url": "https://verein.example/api/v1/calendar/ics/<token>"}`. Braucht eine frische Bestätigung (Anmeldung oder Bestätigung mit Passkey oder Code aus den letzten 10 Minuten, wie die Rollen-API), sonst `403 reauth_required` und nichts ändert sich. Grund: Der Link liest die Termine, solange er lebt, auch nach Abmelden oder Passwortwechsel; wer eine Sitzung kurz übernimmt, soll sich so keinen dauerhaften Zugang verschaffen. `GET` und `DELETE` brauchen keine Bestätigung.
 - `DELETE` widerruft den Link, `204`.
 
 ### `GET /api/v1/calendar/ics/<token>`
 
 Ohne Sitzung: Das Token ist der Schlüssel (32 Zufallsbytes, base64url). Antwort `text/calendar` (iCalendar 2.0, RFC 5545) mit den Terminen von 30 Tagen zurück bis 365 Tage voraus, höchstens 1 000. Je Termin `UID` = `<termin-id>@<host>`, `DTSTAMP` (letzte Änderung), `DTSTART`/`DTEND` in UTC bzw. als `VALUE=DATE`, `SUMMARY`, wenn vorhanden `DESCRIPTION`, `LOCATION`, `URL`. Texte auf Deutsch, mit `?lang=en` auf Englisch (fehlt eine Sprache, die andere). Zeilen mit CRLF, gefaltet bei 75 Oktetten, Texte maskiert.
 
-Unbekanntes, widerrufenes oder kaputtes Token, gesperrtes oder gelöschtes Konto: dasselbe `404`. Höchstens 6 Abrufe je Minute und Token und 60 je Minute und Client-Adresse, sonst `429` mit `Retry-After`. Kalender-Apps rufen weit seltener ab.
+Unbekanntes, widerrufenes oder kaputtes Token, gesperrtes oder gelöschtes Konto: dasselbe `404`. Höchstens 60 Abrufe je Minute und Client-Adresse und 6 je Minute und gültigem Token, sonst `429` mit `Retry-After`. Kalender-Apps rufen weit seltener ab. Die Begrenzung je Token zählt erst, wenn das Token bekannt ist: Jeder Rateversuch ist ein neues Token, eine eigene Begrenzung dafür bremst das Raten nicht (das tut die je Adresse), ließe aber zufällige Tokens den Speicher der Begrenzung füllen und alle Abos sperren.
 
 ## Schreibtisch
 

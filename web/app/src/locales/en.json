@@ -849,6 +849,8 @@
     "loadError": "The events cannot be loaded right now.",
     "retry": "Try again",
     "empty": "Nothing is planned for this week.",
+    "emptySource": "There are no events from “{{source}}” this week.",
+    "showAll": "Show all",
     "more": "There are more events this week than fit here.",
     "allDay": "All day",
     "location": "Place: {{location}}",
@@ -864,6 +866,7 @@
       "copied": "Copied.",
       "copyFailed": "Copying did not work. Select the link and copy it yourself.",
       "once": "The link is shown only now. Add it to your calendar app as a subscribed calendar.",
+      "where": "How to add it: in your calendar app, look for “Subscribe to calendar” or “Add calendar from URL” and paste the link there.",
       "active": "Your subscription exists since {{date}}. The link is shown only once; if you need it again, create a new one.",
       "renew": "Create new link",
       "renewTitle": "Create a new link?",
@@ -871,7 +874,9 @@
       "stop": "End subscription",
       "stopTitle": "End the subscription?",
       "stopText": "The link stops working, and your calendar app gets no more club events.",
-      "stopError": "The subscription could not be ended. Please try again."
+      "stopError": "The subscription could not be ended. Please try again.",
+      "ready": "Your subscription link has been created.",
+      "stopped": "The subscription has ended."
     }
   },
   "notifications": {

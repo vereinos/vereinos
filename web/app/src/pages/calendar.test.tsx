@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CALENDAR_PATH, onDay, parseCalendar, weekStart } from '@/lib/calendar';
 import { calls, click, flush, jsonResponse, renderApp, stubApi } from '@/test/render';
+import { stubWebAuthn } from '@/test/webauthn';
 
 const LIST = '/api/v1/calendar';
 const FEED = '/api/v1/calendar/feed';
@@ -41,7 +42,7 @@ function button(container: ParentNode, text: string) {
 function stubCalendar({
   events = WEEK as unknown[],
   feed = { active: false } as Record<string, unknown>,
-  routes = {} as Record<string, (init?: RequestInit) => Response>,
+  routes = {} as Record<string, (init?: RequestInit) => Response | Promise<Response>>,
 } = {}) {
   return stubApi({
     routes: {
@@ -91,9 +92,55 @@ describe('calendar page', () => {
     expect(button(app.container, 'Imkertermine').getAttribute('aria-pressed')).toBe('true');
     expect(titles(app.container)).toEqual(['Titel a']);
     expect(days(app.container)).toEqual(['2026-10-27']);
+    // Chosen is not only a colour: the chip shows a check mark.
+    expect(button(app.container, 'Imkertermine').querySelector('svg')).not.toBeNull();
+    expect(button(app.container, 'Alle').querySelector('svg')).toBeNull();
     await click(button(app.container, 'Alle'));
     await flush();
     expect(titles(app.container)).toEqual(['Titel a', 'Titel b', 'Titel c']);
+  });
+
+  it('event links are at least 48 px high; links to other sites carry noopener noreferrer', async () => {
+    stubCalendar();
+    const app = await renderApp({ path: CALENDAR_PATH });
+    await flush();
+    const link = app.container.querySelector<HTMLAnchorElement>('main section[data-day] li a')!;
+    expect(link.className).toContain('min-h-12');
+    expect(link.rel.split(' ')).toEqual(['noopener', 'noreferrer']);
+  });
+
+  it('an empty week with a filter says so for the module and offers "Alle anzeigen"', async () => {
+    stubCalendar({ events: [WEEK[1]] });
+    const app = await renderApp({ path: `${CALENDAR_PATH}?quelle=imkerei` });
+    await flush();
+    expect(app.text()).toContain('In dieser Woche gibt es von „Imkertermine“ keine Termine.');
+    expect(app.text()).not.toContain('In dieser Woche steht nichts an.');
+    await click(button(app.container, 'Alle anzeigen'));
+    await flush();
+    expect(titles(app.container)).toEqual(['Titel b']);
+    expect(button(app.container, 'Alle').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps the chips while the next week loads', async () => {
+    let release: () => void = () => {};
+    let first = true;
+    stubCalendar({
+      routes: {
+        [`GET ${LIST}`]: async () => {
+          if (!first) await new Promise<void>((r) => (release = r));
+          first = false;
+          return jsonResponse({ events: WEEK, sources: SOURCES, more: false });
+        },
+      },
+    });
+    const app = await renderApp({ path: CALENDAR_PATH });
+    await flush();
+    await click(button(app.container, 'Nächste Woche'));
+    await flush();
+    expect(app.text()).toContain('Termine werden geladen');
+    expect(button(app.container, 'Imkertermine')).toBeTruthy();
+    release();
+    await flush();
   });
 
   it('?quelle= sets the filter (deep link of a module), an unknown one shows all', async () => {
@@ -147,6 +194,7 @@ describe('calendar page', () => {
 
 describe('subscription card', () => {
   const card = (c: ParentNode) => c.querySelector<HTMLElement>('main [data-feed]')!;
+  const status = (c: ParentNode) => card(c).querySelector('[role="status"]')?.textContent;
   const dialog = () => [...document.querySelectorAll('dialog')].find((d) => d.hasAttribute('open'));
 
   it('shows the link once with "Kopieren"; renewing and ending ask first', async () => {
@@ -165,7 +213,12 @@ describe('subscription card', () => {
 
     await click(button(card(app.container), 'Abo-Link erzeugen'));
     await flush();
-    expect(card(app.container).querySelector('input')?.value).toBe(FEED_URL);
+    const input = card(app.container).querySelector('input');
+    expect(input?.value).toBe(FEED_URL);
+    // The focus moves to the link, the status region says it is there.
+    expect(document.activeElement).toBe(input);
+    expect(status(app.container)).toBe('Dein Abo-Link ist erzeugt.');
+    expect(card(app.container).textContent).toContain('Such in deiner Kalender-App nach „Kalender abonnieren“');
     await click(button(card(app.container), 'Kopieren'));
     await flush();
     expect(writeText).toHaveBeenCalledWith(FEED_URL);
@@ -182,6 +235,7 @@ describe('subscription card', () => {
     await click(button(dialog()!, 'Neu erzeugen'));
     await flush();
     expect(posts()).toBe(2);
+    expect(document.activeElement).toBe(card(app.container).querySelector('input'));
 
     // End: asks, then DELETE; the card offers a new link again.
     await click(button(card(app.container), 'Abo beenden'));
@@ -191,7 +245,48 @@ describe('subscription card', () => {
     await flush();
     expect(calls(fetchMock)).toContain(`DELETE ${FEED}`);
     expect(card(app.container).querySelector('input')).toBeNull();
-    expect(button(card(app.container), 'Abo-Link erzeugen')).toBeTruthy();
+    expect(document.activeElement).toBe(button(card(app.container), 'Abo-Link erzeugen'));
+    expect(status(app.container)).toBe('Das Abo ist beendet.');
+  });
+
+  it('asks for a fresh confirmation when the core wants one, then makes the link', async () => {
+    stubWebAuthn();
+    let fresh = false;
+    const fetchMock = stubCalendar({
+      routes: {
+        [`POST ${FEED}`]: () =>
+          fresh ? jsonResponse({ active: true, createdAt: '2026-10-28T09:00:00Z', url: FEED_URL }) : jsonResponse({ error: 'reauth_required' }, 403),
+        'POST /api/v1/auth/reauth/begin': () => jsonResponse({ ceremony: 'r1', options: { challenge: 'r' } }),
+        'POST /api/v1/auth/reauth/finish': () => {
+          fresh = true;
+          return jsonResponse({});
+        },
+      },
+    });
+    const app = await renderApp({ path: CALENDAR_PATH });
+    await flush();
+    await click(button(card(app.container), 'Abo-Link erzeugen'));
+    await flush();
+    expect(dialog()?.textContent).toContain('Bitte bestätigen');
+    await click(button(dialog()!, 'Mit Passkey bestätigen'));
+    await flush();
+    expect(calls(fetchMock).filter((c) => c === `POST ${FEED}`)).toHaveLength(2);
+    expect(card(app.container).querySelector('input')?.value).toBe(FEED_URL);
+    expect(card(app.container).querySelector('[aria-live="assertive"]')?.textContent).toBe('');
+  });
+
+  it('cancelling the confirmation makes no link and shows no error', async () => {
+    stubWebAuthn();
+    const fetchMock = stubCalendar({ routes: { [`POST ${FEED}`]: () => jsonResponse({ error: 'reauth_required' }, 403) } });
+    const app = await renderApp({ path: CALENDAR_PATH });
+    await flush();
+    await click(button(card(app.container), 'Abo-Link erzeugen'));
+    await flush();
+    await click(button(dialog()!, 'Abbrechen'));
+    await flush();
+    expect(calls(fetchMock).filter((c) => c === `POST ${FEED}`)).toHaveLength(1);
+    expect(card(app.container).querySelector('input')).toBeNull();
+    expect(card(app.container).querySelector('[aria-live="assertive"]')?.textContent).toBe('');
   });
 
   it('an existing subscription shows no link, only since when', async () => {

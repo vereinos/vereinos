@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
-import { ChevronLeft, ChevronRight, Copy } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { Dialog } from '@/components/dialog';
 import { PageHeading } from '@/components/page-heading';
+import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
 import {
   addDays,
@@ -21,16 +22,22 @@ import {
   weekStart,
   type CalendarEvent,
   type CalendarPage as Page,
+  type CalendarSource,
   type Feed,
 } from '@/lib/calendar';
+import { useAuth } from '@/lib/auth-context';
 import { inLang } from '@/lib/notifications';
 
-type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; page: Page };
+// While a week loads (or failed), the chips of the last one stay, so the page does not jump.
+type Load = { state: 'loading'; sources?: CalendarSource[] } | { state: 'error'; sources?: CalendarSource[] } | { state: 'ready'; page: Page };
+
+const lastSources = (l: Load) => (l.state === 'ready' ? l.page.sources : l.sources);
 
 const chipClass =
   'inline-flex min-h-12 items-center rounded-small border px-4 text-label-large focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
+// At least 48 px high, like the links of the desk tiles.
 const linkClass =
-  'rounded-small text-title-medium text-primary underline-offset-4 wrap-anywhere hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
+  'inline-flex min-h-12 items-center self-start rounded-small text-title-medium text-primary underline-offset-4 wrap-anywhere hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
 
 /** The events of the account, one week as an agenda by days, and the subscription link (docs/kalender.md). */
 export function CalendarPage() {
@@ -44,12 +51,12 @@ export function CalendarPage() {
   const wanted = params.get(SOURCE_PARAM);
 
   const reload = useCallback(async (from: Date, signal?: AbortSignal) => {
-    setLoad({ state: 'loading' });
+    setLoad((l) => ({ state: 'loading', sources: lastSources(l) }));
     try {
       const page = await listEvents(from, addDays(from, 7), signal);
       if (!signal?.aborted) setLoad({ state: 'ready', page });
     } catch {
-      if (!signal?.aborted) setLoad({ state: 'error' });
+      if (!signal?.aborted) setLoad((l) => ({ state: 'error', sources: lastSources(l) }));
     }
   }, []);
 
@@ -60,9 +67,10 @@ export function CalendarPage() {
   }, [reload, mondayKey]);
 
   const page = load.state === 'ready' ? load.page : undefined;
+  const sources = lastSources(load);
   // A filter for a source the account does not see (any more) shows all.
-  const source = page && wanted && !page.sources.some((s) => s.id === wanted) ? null : wanted;
-  const names = useMemo(() => new Map(page?.sources.map((s) => [s.id, inLang(s.name, lang) || s.id])), [page, lang]);
+  const source = sources && wanted && !sources.some((s) => s.id === wanted) ? null : wanted;
+  const names = useMemo(() => new Map(sources?.map((s) => [s.id, inLang(s.name, lang) || s.id])), [sources, lang]);
 
   function update(change: (p: URLSearchParams) => void) {
     const next = new URLSearchParams(params);
@@ -112,12 +120,12 @@ export function CalendarPage() {
         </div>
       </nav>
 
-      {page && page.sources.length > 0 && (
+      {sources && sources.length > 0 && (
         <div role="group" aria-label={t('calendar.filter')} className="flex flex-wrap gap-2">
           <Chip pressed={!source} onClick={() => toSource(null)}>
             {t('calendar.all')}
           </Chip>
-          {page.sources.map((s) => (
+          {sources.map((s) => (
             <Chip key={s.id} pressed={source === s.id} onClick={() => toSource(source === s.id ? null : s.id)}>
               {names.get(s.id) ?? s.id}
             </Chip>
@@ -135,12 +143,20 @@ export function CalendarPage() {
           <p role="alert" className="text-body-large text-error">
             {t('calendar.loadError')}
           </p>
-          <Button variant="outline" onClick={() => void reload(monday)}>
+          <Button variant="outline" className={wrapButtonClass} onClick={() => void reload(monday)}>
             {t('calendar.retry')}
           </Button>
         </div>
       )}
-      {page && agenda.length === 0 && <p className="text-body-large text-on-surface-variant">{t('calendar.empty')}</p>}
+      {page && agenda.length === 0 && !source && <p className="text-body-large text-on-surface-variant">{t('calendar.empty')}</p>}
+      {page && agenda.length === 0 && source && (
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-body-large text-on-surface-variant">{t('calendar.emptySource', { source: names.get(source) ?? source })}</p>
+          <Button variant="outline" className={wrapButtonClass} onClick={() => toSource(null)}>
+            {t('calendar.showAll')}
+          </Button>
+        </div>
+      )}
       {page && agenda.length > 0 && (
         <div className="flex flex-col gap-4">
           {agenda.map(({ day, events }) => (
@@ -176,10 +192,12 @@ function Chip({ pressed, onClick, children }: { pressed: boolean; onClick: () =>
       className={cn(
         chipClass,
         pressed
-          ? 'border-transparent bg-secondary-container text-on-secondary-container'
+          ? 'gap-2 border-transparent bg-secondary-container pl-2 text-on-secondary-container'
           : 'border-outline-variant text-on-surface-variant hover:bg-on-surface/8',
       )}
     >
+      {/* As the M3 filter chip: a chosen chip shows a check mark, not only a colour. */}
+      {pressed && <Check aria-hidden="true" className="size-[18px]" />}
       {children}
     </button>
   );
@@ -208,7 +226,7 @@ function EventEntry({ event: e, day, sourceName }: { event: CalendarEvent; day: 
             {title}
           </Link>
         ) : (
-          <a href={e.url} className={linkClass}>
+          <a href={e.url} rel="noopener noreferrer" className={linkClass}>
             {title}
           </a>
         )
@@ -227,8 +245,15 @@ type Ask = 'none' | 'renew' | 'stop';
 /** "Kalender-Abo": the secret iCal link, shown once, with renewing and ending (both ask first). */
 function FeedCard() {
   const { t, i18n } = useTranslation();
+  const { auth } = useAuth();
+  const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
+  const { withReauth, dialog: reauthDialog } = useReauth(totp);
   const headingId = useId();
   const linkId = useId();
+  const linkRef = useRef<HTMLInputElement>(null);
+  const createRef = useRef<HTMLButtonElement>(null);
+  // Where the focus goes once the card shows the result of an action.
+  const [focusNext, setFocusNext] = useState<'link' | 'create' | null>(null);
   const [load, setLoad] = useState<FeedLoad>({ state: 'loading' });
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<Ask>('none');
@@ -251,25 +276,40 @@ function FeedCard() {
     return () => controller.abort();
   }, [reload]);
 
-  async function run(action: () => Promise<Feed>, failed: string) {
+  useEffect(() => {
+    if (!focusNext) return;
+    (focusNext === 'link' ? linkRef : createRef).current?.focus();
+    setFocusNext(null);
+  }, [focusNext, load]);
+
+  const announce = (text: string) => setStatus((s) => ({ text, n: s.n + 1 }));
+
+  async function run(action: () => Promise<Feed>, failed: string, done: { focus: 'link' | 'create'; say: string }) {
     if (busy) return;
     setAsk('none');
     setBusy(true);
     setError('');
     try {
       setLoad({ state: 'ready', feed: await action() });
-    } catch {
-      setError(t(failed));
+      setFocusNext(done.focus);
+      announce(t(done.say));
+    } catch (err) {
+      if (!(err instanceof ReauthCancelled)) setError(t(failed));
     } finally {
       setBusy(false);
     }
   }
-  const create = () => run(createFeed, 'calendar.feed.createError');
+  // A new link needs a freshly confirmed sign-in (403 reauth_required).
+  const create = () => run(() => withReauth(createFeed), 'calendar.feed.createError', { focus: 'link', say: 'calendar.feed.ready' });
   const stop = () =>
-    run(async () => {
-      await deleteFeed();
-      return { active: false };
-    }, 'calendar.feed.stopError');
+    run(
+      async () => {
+        await deleteFeed();
+        return { active: false };
+      },
+      'calendar.feed.stopError',
+      { focus: 'create', say: 'calendar.feed.stopped' },
+    );
 
   async function copy(url: string) {
     let text: string;
@@ -279,7 +319,7 @@ function FeedCard() {
     } catch {
       text = t('calendar.feed.copyFailed');
     }
-    setStatus((s) => ({ text, n: s.n + 1 }));
+    announce(text);
   }
 
   const feed = load.state === 'ready' ? load.feed : undefined;
@@ -301,13 +341,13 @@ function FeedCard() {
           <p role="alert" className="text-body-medium text-error">
             {t('calendar.feed.loadError')}
           </p>
-          <Button variant="outline" onClick={() => void reload()}>
+          <Button variant="outline" className={wrapButtonClass} onClick={() => void reload()}>
             {t('calendar.retry')}
           </Button>
         </div>
       )}
       {feed && !feed.active && (
-        <Button className={cn('self-start', wrapButtonClass)} aria-disabled={busy || undefined} onClick={() => void create()}>
+        <Button ref={createRef} className={cn('self-start', wrapButtonClass)} aria-disabled={busy || undefined} onClick={() => void create()}>
           {t('calendar.feed.create')}
         </Button>
       )}
@@ -318,6 +358,7 @@ function FeedCard() {
           </label>
           <div className="flex flex-col items-start gap-2 medium:flex-row medium:items-center">
             <input
+              ref={linkRef}
               id={linkId}
               readOnly
               value={feed.url}
@@ -331,6 +372,7 @@ function FeedCard() {
             </Button>
           </div>
           <p className="text-body-medium text-on-surface-variant">{t('calendar.feed.once')}</p>
+          <p className="text-body-medium text-on-surface-variant">{t('calendar.feed.where')}</p>
         </div>
       )}
       <p role="status" aria-live="polite" className={cn('text-body-medium text-on-surface-variant', !status.text && 'sr-only')}>
@@ -366,6 +408,7 @@ function FeedCard() {
         onClose={() => setAsk('none')}
         onConfirm={() => void stop()}
       />
+      {reauthDialog}
     </section>
   );
 }
@@ -395,10 +438,10 @@ function Confirm({
     <Dialog open={open} title={title} onClose={onClose}>
       <p className="text-body-medium">{text}</p>
       <div className="flex flex-wrap justify-end gap-2">
-        <Button ref={cancel} variant="ghost" onClick={onClose}>
+        <Button ref={cancel} variant="ghost" className={wrapButtonClass} onClick={onClose}>
           {t('auth.cancel')}
         </Button>
-        <Button variant="destructive" onClick={onConfirm}>
+        <Button variant="destructive" className={wrapButtonClass} onClick={onConfirm}>
           {confirm}
         </Button>
       </div>

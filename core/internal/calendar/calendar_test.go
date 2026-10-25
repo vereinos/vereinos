@@ -3,6 +3,7 @@ package calendar
 import (
 	"context"
 	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -398,6 +399,52 @@ func TestFeedRateLimit(t *testing.T) {
 	}
 	if codes[404] != 60 || codes[429] != 1 {
 		t.Fatalf("codes = %v", codes)
+	}
+}
+
+// Unknown tokens get no bucket of their own: 10 000 random tokens, sent
+// from 167 addresses within their limit of 60 per minute (the clock
+// stands still, so no bucket empties), cannot fill the token limiter; a
+// real feed still answers.
+func TestUnknownTokensDoNotFillLimiter(t *testing.T) {
+	e := newEnv(t)
+	acc := e.account()
+	feed := e.newFeed(acc)
+	h := e.handler()
+	for i := range maxLimiterKeys {
+		token := fmt.Sprintf("%043d", i)
+		r := serve(t, h, "GET", ICSPrefix+"/"+token, "", nil, func(r *http.Request) {
+			r.RemoteAddr = fmt.Sprintf("10.0.%d.%d:1234", i/addrRatePerMin/256, i/addrRatePerMin%256)
+		})
+		if r.status != http.StatusNotFound {
+			t.Fatalf("unknown token %d: %d", i, r.status)
+		}
+	}
+	if r := serve(t, h, "GET", feed, "", nil); r.status != http.StatusOK {
+		t.Fatalf("real feed after %d unknown tokens: %d", maxLimiterKeys, r.status)
+	}
+}
+
+// Making a link needs a freshly confirmed session; reading the state and
+// ending the subscription do not.
+func TestNewFeedNeedsFreshSession(t *testing.T) {
+	e := newEnv(t)
+	acc := e.account()
+	h := e.handler()
+	stale := func(r *http.Request) { r.Header.Set("X-Test-Stale", "1") }
+	r := serve(t, h, "POST", FeedPath, acc, nil, stale)
+	if r.status != http.StatusForbidden || r.body["error"] != "reauth_required" || r.body["url"] != nil {
+		t.Fatalf("POST with a stale session: %d %s", r.status, r.raw)
+	}
+	if n := e.count(`SELECT count(*) FROM calendar_feeds`); n != 0 {
+		t.Fatalf("%d feeds after a refused POST", n)
+	}
+	e.newFeed(acc)
+	if r := serve(t, h, "GET", FeedPath, acc, nil, stale); r.status != http.StatusOK || r.body["active"] != true {
+		t.Fatalf("GET with a stale session: %d %s", r.status, r.raw)
+	}
+	if r := serve(t, h, "DELETE", FeedPath, acc, nil, stale); r.status != http.StatusNoContent {
+		t.Fatalf("DELETE with a stale session: %d", r.status)
 	}
 }
 
