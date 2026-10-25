@@ -109,6 +109,10 @@ Die erste Quelle (Abschnitt Assistenten): Ein Eintrag erscheint, wenn der [Einri
 
 Die [Benachrichtigungen](benachrichtigungen.md) des Kontos (Abschnitt Neu): die 20 neuesten ungelesenen, `at` ist der Eingang, Titel und Text kommen als `byLang`. Der Link ist der der Benachrichtigung, ohne Link die Liste `/benachrichtigungen`. Gelesen wird eine Benachrichtigung erst in der Liste; der Schreibtisch markiert nichts. Seit es diese Quelle gibt, ist `new` immer in `active`.
 
+### `core.calendar`
+
+Die Termine des [Kalenders](kalender.md) (Abschnitt Heute): was heute in der Zeitzone aus `?tz=` stattfindet und das Konto sehen darf, höchstens 20, nach Beginn. `at` ist der Beginn, ganztägige Termine haben kein `at` und stehen deshalb am Ende. Titel und Text kommen als `byLang`. Der Link ist der des Termins, ohne Link der Tag im Kalender (`/kalender?datum=YYYY-MM-DD`). Seit es diese Quelle gibt, ist `today` immer in `active`.
+
 ### `core.tiles`
 
 Die [Kachel-Daten](#kacheln) der Module (Abschnitt Kacheln), aus der Tabelle `module_tiles`: je Modul mit gültigen, nicht abgelaufenen Daten ein Eintrag mit `id` = Modul-ID, `kind`, `title` als `byLang` und je nach Art `count`, `rows` oder `at`. Sie liefert nur Module, deren Client mit `core.tiles.write` und der gespeicherten Art noch registriert ist und die das Konto sehen darf (Rechte aus `provides.rights`, geprüft bei jedem Lesen). Die Reihenfolge ist die der Registrierung; es gelten die 20 Einträge je Quelle (mehr Module mit Daten je Konto sind nicht zu erwarten). Seit es diese Quelle gibt, ist `tiles` immer in `active`.

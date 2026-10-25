@@ -50,6 +50,7 @@
           "core.ai.use",
           "core.mail.send",
           "core.notifications.send",
+          "core.calendar.write",
           "core.tiles.write"
         ]
       }
@@ -74,6 +75,19 @@
                 "required": ["de", "en"],
                 "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 64 }
               }
+            }
+          }
+        },
+        "calendar": {
+          "type": "object",
+          "description": "Name of the module's events in the calendar of the core, the label of its filter (needs core.calendar.write).",
+          "additionalProperties": false,
+          "required": ["name"],
+          "properties": {
+            "name": {
+              "type": "object",
+              "required": ["de", "en"],
+              "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 60 }
             }
           }
         },

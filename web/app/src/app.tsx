@@ -5,6 +5,7 @@ import { RequireRight } from '@/components/require-right';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, ADMIN_RIGHTS, CLUB_PATH } from '@/lib/admin';
 import { AuthProvider } from '@/lib/auth-context';
+import { CALENDAR_PATH } from '@/lib/calendar';
 import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
 import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { GrantsProvider } from '@/lib/grants-context';
@@ -15,6 +16,7 @@ import { RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_ROLES_READ, ROLES_PATH }
 import { AccountsPage } from '@/pages/accounts';
 import { AdminClubPage } from '@/pages/admin-club';
 import { AdminHomePage } from '@/pages/admin-home';
+import { CalendarPage } from '@/pages/calendar';
 import { ClubWizardPage } from '@/pages/club-wizard';
 import { DomainPage } from '@/pages/domain';
 import { HelpPage } from '@/pages/help';
@@ -84,6 +86,7 @@ export function App() {
               {/* Members' area: every signed-in account. */}
               <Route index element={<HomePage />} />
               <Route path={SECURITY_PATH} element={<SecurityPage />} />
+              <Route path={CALENDAR_PATH} element={<CalendarPage />} />
               <Route path={NOTIFICATIONS_PATH} element={<NotificationsPage />} />
               <Route path={NOTIFICATION_SETTINGS_PATH} element={<NotificationSettingsPage />} />
               {/* Administration: each route with its right; the APIs check again. */}
