@@ -24,6 +24,8 @@ if [ "$1" = purge ]; then
 		# shellcheck disable=SC2086
 		deb-systemd-helper unmask $UNITS >/dev/null || true
 	fi
+	# Persistent=true remembers the last run here; systemd state, no data.
+	rm -f /var/lib/systemd/timers/stamp-vos-core-backup.timer /var/lib/systemd/timers/stamp-vos-supervisor-backup.timer
 	kept=""
 	for path in /var/lib/vereinos /var/lib/vereinos-supervisor /var/lib/vereinos-docker /var/cache/vereinos-supervisor /var/backups/vereinos /etc/vereinos; do
 		if [ -e "$path" ]; then
