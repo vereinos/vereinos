@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vosauth"
@@ -41,6 +42,9 @@ var (
 	readWrite = []string{api.RightRead, api.RightWrite}
 	anna      = user{"sub-anna-Xy3", "Anna Imkerin", readWrite}
 	bernd     = user{"sub-bernd-Q9z", "Bernd Bienenfreund", readWrite}
+	clara     = user{"sub-clara-K2w", "Clara Wabenfee", readWrite}
+	dieter    = user{"sub-dieter-P7r", "Dieter Drohne", readWrite}
+	erika     = user{"sub-erika-M4t", "Erika Schwarmfang", readWrite}
 )
 
 // grant is a code the fake core handed out.
@@ -56,7 +60,9 @@ type env struct {
 	core     *httptest.Server
 	h        http.Handler
 	st       *store.Store
+	dbPath   string
 	sessions *session.Manager
+	dir      *directory.Client
 	now      time.Time
 	logs     *bytes.Buffer
 
@@ -70,21 +76,29 @@ type env struct {
 	tokenCalls int
 	// issued holds every ID token the fake core signed.
 	issued []string
+	// directory is what the fake core lists in its member directory;
+	// dirStatus, if set, is its answer instead; dirCalls counts the
+	// calls with the right credentials.
+	directory []user
+	dirStatus int
+	dirCalls  int
 }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{
-		t:     t,
-		key:   vostest.NewKey(t, "k-core"),
-		now:   time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC),
-		codes: map[string]grant{},
-		logs:  &bytes.Buffer{},
+		t:         t,
+		key:       vostest.NewKey(t, "k-core"),
+		now:       time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC),
+		codes:     map[string]grant{},
+		logs:      &bytes.Buffer{},
+		directory: []user{anna, bernd, clara, dieter, erika},
 	}
 	e.core = httptest.NewServer(http.HandlerFunc(e.serveCore))
 	t.Cleanup(e.core.Close)
 	clock := func() time.Time { return e.now }
-	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "imkerei.db"), store.Options{
+	e.dbPath = filepath.Join(t.TempDir(), "imkerei.db")
+	st, err := store.Open(t.Context(), e.dbPath, store.Options{
 		Now: clock,
 		NewID: func() string {
 			e.mu.Lock()
@@ -104,8 +118,12 @@ func newEnv(t *testing.T) *env {
 		Issuer: issuer, CoreURL: e.core.URL, ModuleURL: moduleURL, ClientID: clientID, ClientSecret: secret,
 		Keys: keys, Client: e.core.Client(), Now: clock, Logger: log,
 	})
+	e.dir = directory.New(directory.Config{
+		CoreURL: e.core.URL, ClientID: clientID, ClientSecret: secret, Client: e.core.Client(),
+		Reconcile: api.ReconcileShares(st, log), Now: clock, Logger: log,
+	})
 	e.h = api.New(api.Config{
-		Store: st, Sessions: e.sessions, ModuleID: clientID, Version: "2026.10.0", Logger: log,
+		Store: st, Sessions: e.sessions, Directory: e.dir, ModuleID: clientID, Version: "2026.10.0", Logger: log,
 		Calls: vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: clientID, Now: clock},
 	})
 	return e
@@ -122,9 +140,35 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	return l.w.Write(p)
 }
 
-// serveCore is the fake core: JWKS and token endpoint.
+// serveCore is the fake core: JWKS, token endpoint and member directory.
 func (e *env) serveCore(w http.ResponseWriter, r *http.Request) {
 	switch r.Method + " " + r.URL.Path {
+	case "GET /api/v1/module/members":
+		id, sec, ok := r.BasicAuth()
+		id, _ = url.QueryUnescape(id)
+		sec, _ = url.QueryUnescape(sec)
+		if !ok || id != clientID || sec != secret || r.URL.RawQuery != "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		e.dirCalls++
+		if e.dirStatus != 0 {
+			w.WriteHeader(e.dirStatus)
+			_, _ = io.WriteString(w, `{"error":"forbidden"}`)
+			return
+		}
+		type entry struct {
+			Sub  string `json:"sub"`
+			Name string `json:"name"`
+		}
+		list := []entry{}
+		for _, u := range e.directory {
+			list = append(list, entry{u.sub, u.name})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"members": list})
 	case "GET /oidc/jwks":
 		_, _ = w.Write(vostest.JWKS(e.t, e.key))
 	case "POST /oidc/token":
@@ -293,4 +337,19 @@ func mustStatus(t *testing.T, w *httptest.ResponseRecorder, status int) {
 	if w.Code != status {
 		t.Fatalf("status %d, want %d; body %s", w.Code, status, w.Body.String())
 	}
+}
+
+// setDirectory changes what the fake core lists in its directory.
+func (e *env) setDirectory(users ...user) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.directory = users
+}
+
+// setDirStatus makes the directory of the fake core answer status (0: the
+// directory again).
+func (e *env) setDirStatus(status int) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.dirStatus = status
 }

@@ -1,0 +1,696 @@
+package api_test
+
+import (
+	"database/sql"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+)
+
+// shared is Anna's apiary A with hive H, shared with Bernd (EDITOR) and
+// Clara (VIEWER); Dieter has an apiary B of his own and no share.
+type shared struct {
+	*env
+	anna, bernd, clara, dieter *http.Cookie
+	a, b, h                    idJSON
+	berndM, claraM             memberIDJSON
+}
+
+type memberIDJSON struct {
+	ID       string  `json:"id"`
+	UserID   string  `json:"userId"`
+	UserName *string `json:"userName"`
+	Role     string  `json:"role"`
+	Status   string  `json:"status"`
+}
+
+func newShared(t *testing.T) *shared {
+	t.Helper()
+	s := &shared{env: newEnv(t)}
+	s.anna, s.bernd, s.clara, s.dieter = s.signIn(anna), s.signIn(bernd), s.signIn(clara), s.signIn(dieter)
+	w := s.call(s.anna, "POST", "/api/apiaries", map[string]any{"name": "Garten am Bach", "location": "Chemnitz", "latitude": 50.83, "longitude": 12.92})
+	mustStatus(t, w, http.StatusCreated)
+	decodeBody(t, w, &s.a)
+	w = s.call(s.dieter, "POST", "/api/apiaries", map[string]any{"name": "Waldrand"})
+	mustStatus(t, w, http.StatusCreated)
+	decodeBody(t, w, &s.b)
+	w = s.call(s.anna, "POST", "/api/hives", map[string]any{"name": "Volk 1", "apiaryId": s.a.ID})
+	mustStatus(t, w, http.StatusCreated)
+	decodeBody(t, w, &s.h)
+	s.berndM = s.share(s.a.ID, bernd, "EDITOR")
+	s.claraM = s.share(s.a.ID, clara, "VIEWER")
+	return s
+}
+
+// share lets Anna share apiary id with u in role.
+func (s *shared) share(id string, u user, role string) memberIDJSON {
+	s.t.Helper()
+	w := s.call(s.anna, "POST", "/api/apiaries/"+id+"/members", map[string]any{"userId": u.sub, "role": role})
+	mustStatus(s.t, w, http.StatusCreated)
+	var m memberIDJSON
+	decodeBody(s.t, w, &m)
+	return m
+}
+
+// TestRoleMatrix: every endpoint of the rights per role, for the owner,
+// an editor, a viewer and a stranger. A stranger always gets 404, never
+// 403.
+func TestRoleMatrix(t *testing.T) {
+	type expect struct{ owner, editor, viewer int }
+	cases := []struct {
+		name         string
+		method, path string
+		body         func(s *shared) any
+		want         expect
+	}{
+		{"read apiary", "GET", "/api/apiaries/{a}", nil, expect{200, 200, 200}},
+		{"read hives of apiary", "GET", "/api/hives?apiaryId={a}", nil, expect{200, 200, 200}},
+		{"read hive", "GET", "/api/hives/{h}", nil, expect{200, 200, 200}},
+		{"create hive", "POST", "/api/hives", func(s *shared) any { return map[string]any{"name": "Neu", "apiaryId": s.a.ID} }, expect{201, 201, 403}},
+		{"change hive", "PATCH", "/api/hives/{h}", func(*shared) any { return map[string]any{"notes": "ruhig"} }, expect{200, 200, 403}},
+		{"archive hive", "DELETE", "/api/hives/{h}", nil, expect{200, 200, 403}},
+		{"change apiary", "PATCH", "/api/apiaries/{a}", func(*shared) any { return map[string]any{"name": "Neu"} }, expect{200, 403, 403}},
+		{"delete apiary", "DELETE", "/api/apiaries/{a}", nil, expect{200, 403, 403}},
+		{"delete hive for good", "DELETE", "/api/hives/{h}/permanent", nil, expect{204, 403, 403}},
+		{"list members", "GET", "/api/apiaries/{a}/members", nil, expect{200, 403, 403}},
+		{"add member", "POST", "/api/apiaries/{a}/members", func(*shared) any { return map[string]any{"userId": erika.sub, "role": "VIEWER"} }, expect{201, 403, 403}},
+		{"change member", "PATCH", "/api/apiaries/{a}/members/{m}", func(*shared) any { return map[string]any{"role": "VIEWER"} }, expect{200, 403, 403}},
+		{"remove member", "DELETE", "/api/apiaries/{a}/members/{m}", nil, expect{204, 403, 403}},
+	}
+	for _, tc := range cases {
+		for _, who := range []string{"owner", "editor", "viewer", "stranger"} {
+			t.Run(tc.name+"/"+who, func(t *testing.T) {
+				s := newShared(t)
+				path := strings.NewReplacer("{a}", s.a.ID, "{h}", s.h.ID, "{m}", s.berndM.ID).Replace(tc.path)
+				var body any
+				if tc.body != nil {
+					body = tc.body(s)
+				}
+				c, want := s.anna, tc.want.owner
+				switch who {
+				case "editor":
+					c, want = s.bernd, tc.want.editor
+				case "viewer":
+					c, want = s.clara, tc.want.viewer
+				case "stranger":
+					c, want = s.dieter, http.StatusNotFound
+				}
+				w := s.call(c, tc.method, path, body)
+				mustStatus(t, w, want)
+				if want == http.StatusForbidden {
+					var e struct {
+						Message string `json:"message"`
+					}
+					decodeBody(t, w, &e)
+					if who == "viewer" && e.Message != "You have view-only access to this apiary" {
+						t.Errorf("message %q", e.Message)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestSharedLists(t *testing.T) {
+	s := newShared(t)
+	var list struct {
+		Apiaries []struct {
+			ID       string `json:"id"`
+			Role     string `json:"role"`
+			IsShared bool   `json:"isShared"`
+		} `json:"apiaries"`
+		PendingMemberships int `json:"pendingMemberships"`
+	}
+	for _, tc := range []struct {
+		c      *http.Cookie
+		role   string
+		shared bool
+	}{{s.anna, "OWNER", false}, {s.bernd, "EDITOR", true}, {s.clara, "VIEWER", true}} {
+		decodeBody(t, s.call(tc.c, "GET", "/api/apiaries", nil), &list)
+		if len(list.Apiaries) != 1 || list.Apiaries[0].ID != s.a.ID || list.Apiaries[0].Role != tc.role || list.Apiaries[0].IsShared != tc.shared || list.PendingMemberships != 0 {
+			t.Errorf("%s: %+v", tc.role, list)
+		}
+		var hives []idJSON
+		decodeBody(t, s.call(tc.c, "GET", "/api/hives", nil), &hives)
+		if len(hives) != 1 || hives[0].ID != s.h.ID {
+			t.Errorf("%s hives: %+v", tc.role, hives)
+		}
+	}
+	// Dieter sees only his own.
+	decodeBody(t, s.call(s.dieter, "GET", "/api/apiaries", nil), &list)
+	if len(list.Apiaries) != 1 || list.Apiaries[0].ID != s.b.ID || list.Apiaries[0].Role != "OWNER" {
+		t.Errorf("Dieter: %+v", list)
+	}
+	// The members list has names from the directory.
+	var members []memberIDJSON
+	decodeBody(t, s.call(s.anna, "GET", "/api/apiaries/"+s.a.ID+"/members", nil), &members)
+	names := map[string]string{}
+	for _, m := range members {
+		if m.UserName == nil || m.Status != "ACTIVE" {
+			t.Errorf("member %+v", m)
+			continue
+		}
+		names[m.UserID] = *m.UserName + "/" + m.Role
+	}
+	if len(members) != 2 || names[bernd.sub] != bernd.name+"/EDITOR" || names[clara.sub] != clara.name+"/VIEWER" {
+		t.Errorf("members: %v", names)
+	}
+}
+
+// TestLeave: a helper leaves; someone who is no helper gets 404. The read
+// right is enough to leave.
+func TestLeave(t *testing.T) {
+	s := newShared(t)
+	readOnly := s.signIn(user{clara.sub, clara.name, []string{api.RightRead}})
+	mustStatus(t, s.call(readOnly, "DELETE", "/api/apiaries/"+s.a.ID+"/members/me", nil), http.StatusNoContent)
+	mustStatus(t, s.call(s.clara, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusNotFound)
+	mustStatus(t, s.call(s.clara, "DELETE", "/api/apiaries/"+s.a.ID+"/members/me", nil), http.StatusNotFound)
+	mustStatus(t, s.call(s.anna, "DELETE", "/api/apiaries/"+s.a.ID+"/members/me", nil), http.StatusNotFound)
+	mustStatus(t, s.call(s.dieter, "DELETE", "/api/apiaries/"+s.a.ID+"/members/me", nil), http.StatusNotFound)
+	mustStatus(t, s.call(s.bernd, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusOK)
+	noRight := s.signIn(user{bernd.sub, bernd.name, nil})
+	mustStatus(t, s.call(noRight, "DELETE", "/api/apiaries/"+s.a.ID+"/members/me", nil), http.StatusForbidden)
+}
+
+func TestIDOR(t *testing.T) {
+	s := newShared(t)
+	// Anna has a second apiary C where Bernd only views.
+	var c idJSON
+	decodeBody(t, s.call(s.anna, "POST", "/api/apiaries", map[string]any{"name": "Obstwiese"}), &c)
+	s.share(c.ID, bernd, "VIEWER")
+
+	// Bernd (editor of A) creates no hive in Dieter's B and moves none
+	// there, even with its ID.
+	mustStatus(t, s.call(s.bernd, "POST", "/api/hives", map[string]any{"name": "Kuckuck", "apiaryId": s.b.ID}), http.StatusNotFound)
+	mustStatus(t, s.call(s.bernd, "PATCH", "/api/hives/"+s.h.ID, map[string]any{"apiaryId": s.b.ID}), http.StatusNotFound)
+	// To C, where he only views, he moves nothing either.
+	mustStatus(t, s.call(s.bernd, "PATCH", "/api/hives/"+s.h.ID, map[string]any{"apiaryId": c.ID}), http.StatusForbidden)
+	// Anna may move it to C.
+	mustStatus(t, s.call(s.anna, "PATCH", "/api/hives/"+s.h.ID, map[string]any{"apiaryId": c.ID}), http.StatusOK)
+	mustStatus(t, s.call(s.anna, "PATCH", "/api/hives/"+s.h.ID, map[string]any{"apiaryId": s.a.ID}), http.StatusOK)
+
+	// A member ID of A changes nothing over B, not even for B's owner.
+	for _, tc := range []struct {
+		method string
+		body   any
+	}{{"PATCH", map[string]any{"role": "VIEWER"}}, {"DELETE", nil}} {
+		mustStatus(t, s.call(s.dieter, tc.method, "/api/apiaries/"+s.b.ID+"/members/"+s.berndM.ID, tc.body), http.StatusNotFound)
+	}
+	var members []memberIDJSON
+	decodeBody(t, s.call(s.anna, "GET", "/api/apiaries/"+s.a.ID+"/members", nil), &members)
+	if len(members) != 2 {
+		t.Fatalf("members of A: %+v", members)
+	}
+	// The filter by a foreign apiary: 404, in the query and the header.
+	mustStatus(t, s.call(s.bernd, "GET", "/api/hives?apiaryId="+s.b.ID, nil), http.StatusNotFound)
+	r := httptest.NewRequest("GET", "/api/hives", nil)
+	r.AddCookie(s.bernd)
+	r.Header.Set("X-Apiary-Id", s.b.ID)
+	mustStatus(t, s.do(r), http.StatusNotFound)
+	mustStatus(t, s.call(s.dieter, "GET", "/api/hives?apiaryId="+s.a.ID, nil), http.StatusNotFound)
+}
+
+// TestMoveHive: a hive moves only between apiaries of the same owner, so
+// that neither a helper nor an owner hands it to someone else.
+func TestMoveHive(t *testing.T) {
+	s := newShared(t)
+	create := func(c *http.Cookie, name string) idJSON {
+		t.Helper()
+		w := s.call(c, "POST", "/api/apiaries", map[string]any{"name": name})
+		mustStatus(t, w, http.StatusCreated)
+		var a idJSON
+		decodeBody(t, w, &a)
+		return a
+	}
+	own := create(s.bernd, "Bernds Garten")
+	w := s.call(s.dieter, "POST", "/api/apiaries/"+s.b.ID+"/members", map[string]any{"userId": bernd.sub, "role": "EDITOR"})
+	mustStatus(t, w, http.StatusCreated)
+	w = s.call(s.dieter, "POST", "/api/apiaries/"+s.b.ID+"/members", map[string]any{"userId": anna.sub, "role": "EDITOR"})
+	mustStatus(t, w, http.StatusCreated)
+	c := create(s.anna, "Obstwiese")
+	s.share(c.ID, bernd, "EDITOR")
+	var bh idJSON
+	w = s.call(s.bernd, "POST", "/api/hives", map[string]any{"name": "Bernds Volk", "apiaryId": own.ID})
+	mustStatus(t, w, http.StatusCreated)
+	decodeBody(t, w, &bh)
+
+	apiaryOf := func(c *http.Cookie, hive string) string {
+		t.Helper()
+		w := s.call(c, "GET", "/api/hives/"+hive, nil)
+		mustStatus(t, w, http.StatusOK)
+		var h struct {
+			ApiaryID string `json:"apiaryId"`
+		}
+		decodeBody(t, w, &h)
+		return h.ApiaryID
+	}
+	for _, tc := range []struct {
+		name   string
+		who    *http.Cookie
+		hive   string
+		to     string
+		status int
+	}{
+		{"editor to his own apiary", s.bernd, s.h.ID, own.ID, http.StatusForbidden},
+		{"editor between two owners", s.bernd, s.h.ID, s.b.ID, http.StatusForbidden},
+		{"editor into the owner's apiary", s.bernd, bh.ID, s.a.ID, http.StatusForbidden},
+		{"owner to an apiary where she edits", s.anna, s.h.ID, s.b.ID, http.StatusForbidden},
+		{"owner between her apiaries", s.anna, s.h.ID, c.ID, http.StatusOK},
+		{"editor between apiaries of one owner", s.bernd, s.h.ID, s.a.ID, http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := apiaryOf(tc.who, tc.hive)
+			w := s.call(tc.who, "PATCH", "/api/hives/"+tc.hive, map[string]any{"apiaryId": tc.to, "notes": "umgezogen"})
+			mustStatus(t, w, tc.status)
+			after := apiaryOf(tc.who, tc.hive)
+			if tc.status != http.StatusOK {
+				if !strings.Contains(w.Body.String(), "same owner") {
+					t.Fatalf("body %s", w.Body.String())
+				}
+				if after != before {
+					t.Fatalf("hive moved from %s to %s", before, after)
+				}
+				return
+			}
+			if after != tc.to {
+				t.Fatalf("hive in %s, want %s", after, tc.to)
+			}
+		})
+	}
+	// Anna still owns her hive: she reaches it, and Bernd cannot delete it.
+	if got := apiaryOf(s.anna, s.h.ID); got != s.a.ID {
+		t.Fatalf("Anna's hive in %s", got)
+	}
+	mustStatus(t, s.call(s.bernd, "DELETE", "/api/hives/"+s.h.ID+"/permanent", nil), http.StatusForbidden)
+	var dieters []struct {
+		ID string `json:"id"`
+	}
+	decodeBody(t, s.call(s.dieter, "GET", "/api/hives?apiaryId="+s.b.ID, nil), &dieters)
+	if len(dieters) != 0 {
+		t.Fatalf("hives in Dieter's apiary: %+v", dieters)
+	}
+}
+
+// TestShareNeedsCoreRight: the rights of the core come first.
+func TestShareNeedsCoreRight(t *testing.T) {
+	s := newShared(t)
+	viewerNoRead := s.signIn(user{clara.sub, clara.name, []string{api.RightWrite}})
+	mustStatus(t, s.call(viewerNoRead, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusForbidden)
+	mustStatus(t, s.call(viewerNoRead, "GET", "/api/hives/"+s.h.ID, nil), http.StatusForbidden)
+	editorReadOnly := s.signIn(user{bernd.sub, bernd.name, []string{api.RightRead}})
+	mustStatus(t, s.call(editorReadOnly, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusOK)
+	mustStatus(t, s.call(editorReadOnly, "GET", "/api/hives/"+s.h.ID, nil), http.StatusOK)
+	mustStatus(t, s.call(editorReadOnly, "PATCH", "/api/hives/"+s.h.ID, map[string]any{"notes": "x"}), http.StatusForbidden)
+	mustStatus(t, s.call(editorReadOnly, "POST", "/api/hives", map[string]any{"name": "x", "apiaryId": s.a.ID}), http.StatusForbidden)
+	mustStatus(t, s.call(editorReadOnly, "GET", "/api/directory", nil), http.StatusForbidden)
+}
+
+// TestVanishing: a helper missing from the directory loses access at once,
+// the row stays with missing_since, access comes back with the helper, and
+// after 30 days the row is gone.
+func TestVanishing(t *testing.T) {
+	s := newShared(t)
+	ctx := t.Context()
+	s.setDirectory(anna, clara, dieter, erika)
+	s.now = s.now.Add(directory.RefreshEvery)
+	mustStatus(t, s.call(s.bernd, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusNotFound)
+	mustStatus(t, s.call(s.bernd, "GET", "/api/hives/"+s.h.ID, nil), http.StatusNotFound)
+	mustStatus(t, s.call(s.clara, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusOK)
+	var members []memberIDJSON
+	decodeBody(t, s.call(s.anna, "GET", "/api/apiaries/"+s.a.ID+"/members", nil), &members)
+	if len(members) != 1 || members[0].UserID != clara.sub {
+		t.Fatalf("members while Bernd is missing: %+v", members)
+	}
+	mustStatus(t, s.call(s.anna, "PATCH", "/api/apiaries/"+s.a.ID+"/members/"+s.berndM.ID, map[string]any{"role": "VIEWER"}), http.StatusNotFound)
+	if ids := directoryIDs(t, s.env, s.anna); slices.Contains(ids, bernd.sub) {
+		t.Fatalf("Bernd in the directory: %v", ids)
+	}
+	var ex struct {
+		Memberships []struct {
+			ApiaryID     string  `json:"apiaryId"`
+			MissingSince *string `json:"missingSince"`
+		} `json:"memberships"`
+	}
+	decodeBody(t, s.vosCall("GET", "/vos/export?subject="+bernd.sub), &ex)
+	if len(ex.Memberships) != 1 || ex.Memberships[0].MissingSince == nil {
+		t.Fatalf("Bernd's row while missing: %+v", ex)
+	}
+
+	// Back: access again.
+	s.setDirectory(anna, bernd, clara, dieter, erika)
+	s.now = s.now.Add(directory.RefreshEvery)
+	mustStatus(t, s.call(s.bernd, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusOK)
+	decodeBody(t, s.vosCall("GET", "/vos/export?subject="+bernd.sub), &ex)
+	if len(ex.Memberships) != 1 || ex.Memberships[0].MissingSince != nil {
+		t.Fatalf("Bernd's row when back: %+v", ex)
+	}
+
+	// Missing for 30 days: the background reconciliation deletes the row,
+	// without any request.
+	s.setDirectory(anna, clara, dieter, erika)
+	s.now = s.now.Add(directory.RefreshEvery)
+	s.dir.Refresh(ctx)
+	s.now = s.now.Add(store.MissingRetention - time.Minute)
+	s.dir.Refresh(ctx)
+	decodeBody(t, s.vosCall("GET", "/vos/export?subject="+bernd.sub), &ex)
+	if len(ex.Memberships) != 1 {
+		t.Fatalf("row deleted before 30 days: %+v", ex)
+	}
+	s.now = s.now.Add(directory.RefreshEvery)
+	s.dir.Refresh(ctx)
+	decodeBody(t, s.vosCall("GET", "/vos/export?subject="+bernd.sub), &ex)
+	if len(ex.Memberships) != 0 {
+		t.Fatalf("row after 30 days: %+v", ex)
+	}
+	decodeBody(t, s.vosCall("GET", "/vos/export?subject="+clara.sub), &ex)
+	if len(ex.Memberships) != 1 {
+		t.Fatalf("Clara's row: %+v", ex)
+	}
+}
+
+// TestFailClosedAPI: without a fresh directory, shares do not count; owners
+// go on.
+func TestFailClosedAPI(t *testing.T) {
+	s := newShared(t)
+	s.setDirStatus(http.StatusInternalServerError)
+	s.now = s.now.Add(directory.RefreshEvery)
+	mustStatus(t, s.call(s.bernd, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusOK)
+	s.now = s.now.Add(directory.MaxAge)
+	for _, c := range []*http.Cookie{s.bernd, s.clara} {
+		mustStatus(t, s.call(c, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusNotFound)
+		mustStatus(t, s.call(c, "GET", "/api/hives/"+s.h.ID, nil), http.StatusNotFound)
+	}
+	mustStatus(t, s.call(s.anna, "PATCH", "/api/hives/"+s.h.ID, map[string]any{"notes": "allein"}), http.StatusOK)
+	mustStatus(t, s.call(s.anna, "GET", "/api/directory", nil), http.StatusServiceUnavailable)
+	w := s.call(s.anna, "POST", "/api/apiaries/"+s.a.ID+"/members", map[string]any{"userId": erika.sub, "role": "VIEWER"})
+	mustStatus(t, w, http.StatusServiceUnavailable)
+	if !strings.Contains(w.Body.String(), "directory_unavailable") {
+		t.Fatalf("body %s", w.Body.String())
+	}
+	// The owner still sees and removes shares.
+	var members []memberIDJSON
+	decodeBody(t, s.call(s.anna, "GET", "/api/apiaries/"+s.a.ID+"/members", nil), &members)
+	if len(members) != 2 {
+		t.Fatalf("members: %+v", members)
+	}
+	// The names went with the directory.
+	for _, m := range members {
+		if m.UserName != nil {
+			t.Fatalf("name of a stale directory: %+v", m)
+		}
+	}
+	mustStatus(t, s.call(s.anna, "DELETE", "/api/apiaries/"+s.a.ID+"/members/"+s.claraM.ID, nil), http.StatusNoContent)
+	// The core is back.
+	s.setDirStatus(0)
+	s.now = s.now.Add(directory.RefreshEvery)
+	mustStatus(t, s.call(s.bernd, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusOK)
+	mustStatus(t, s.call(s.clara, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusNotFound)
+}
+
+// TestCoreRefusesDirectory: a 401 or 403 of the core ends shares and drops
+// the names at once, not after MaxAge.
+func TestCoreRefusesDirectory(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			s := newShared(t)
+			s.setDirStatus(status)
+			s.now = s.now.Add(directory.RefreshEvery)
+			mustStatus(t, s.call(s.bernd, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusNotFound)
+			var members []memberIDJSON
+			decodeBody(t, s.call(s.anna, "GET", "/api/apiaries/"+s.a.ID+"/members", nil), &members)
+			if len(members) != 2 {
+				t.Fatalf("members: %+v", members)
+			}
+			for _, m := range members {
+				if m.UserName != nil {
+					t.Fatalf("name after %d: %+v", status, m)
+				}
+			}
+			s.setDirStatus(0)
+			s.now = s.now.Add(directory.RefreshEvery)
+			mustStatus(t, s.call(s.bernd, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusOK)
+		})
+	}
+}
+
+func TestAddMember(t *testing.T) {
+	s := newShared(t)
+	path := "/api/apiaries/" + s.a.ID + "/members"
+	for _, tc := range []struct {
+		name string
+		body any
+		want int
+	}{
+		{"not in the directory", map[string]any{"userId": "sub-nobody", "role": "VIEWER"}, http.StatusBadRequest},
+		{"self", map[string]any{"userId": anna.sub, "role": "EDITOR"}, http.StatusConflict},
+		{"twice", map[string]any{"userId": bernd.sub, "role": "VIEWER"}, http.StatusConflict},
+		{"owner role", map[string]any{"userId": erika.sub, "role": "OWNER"}, http.StatusBadRequest},
+		{"unknown field", map[string]any{"userId": erika.sub, "role": "VIEWER", "email": "e@example.org"}, http.StatusBadRequest},
+		{"no role", map[string]any{"userId": erika.sub}, http.StatusBadRequest},
+		{"no user", map[string]any{"role": "VIEWER"}, http.StatusBadRequest},
+		{"null user", map[string]any{"userId": nil, "role": "VIEWER"}, http.StatusBadRequest},
+		{"too long", map[string]any{"userId": strings.Repeat("x", 257), "role": "VIEWER"}, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mustStatus(t, s.call(s.anna, "POST", path, tc.body), tc.want)
+		})
+	}
+	// PATCH: role and status ACTIVE only.
+	mpath := path + "/" + s.claraM.ID
+	for _, tc := range []struct {
+		name string
+		body any
+		want int
+	}{
+		{"owner role", map[string]any{"role": "OWNER"}, http.StatusBadRequest},
+		{"pending", map[string]any{"status": "PENDING"}, http.StatusBadRequest},
+		{"unknown field", map[string]any{"userId": erika.sub}, http.StatusBadRequest},
+		{"active", map[string]any{"status": "ACTIVE"}, http.StatusOK},
+		{"editor", map[string]any{"role": "EDITOR", "status": "ACTIVE"}, http.StatusOK},
+		{"unknown member", map[string]any{"role": "EDITOR"}, http.StatusNotFound},
+	} {
+		t.Run("patch "+tc.name, func(t *testing.T) {
+			p := mpath
+			if tc.name == "unknown member" {
+				p = path + "/00000000-0000-4000-8000-999999999999"
+			}
+			mustStatus(t, s.call(s.anna, "PATCH", p, tc.body), tc.want)
+		})
+	}
+	mustStatus(t, s.call(s.clara, "POST", "/api/hives", map[string]any{"name": "Von Clara", "apiaryId": s.a.ID}), http.StatusCreated)
+
+	// A member who joins the club later: the unknown sub forces a fetch,
+	// at most every 30 seconds.
+	newcomer := user{"sub-fritz-Z1", "Fritz Neu", readWrite}
+	s.setDirectory(anna, bernd, clara, dieter, erika, newcomer)
+	s.now = s.now.Add(directory.ForceEvery - time.Second)
+	mustStatus(t, s.call(s.anna, "POST", path, map[string]any{"userId": newcomer.sub, "role": "VIEWER"}), http.StatusBadRequest)
+	s.now = s.now.Add(time.Second)
+	mustStatus(t, s.call(s.anna, "POST", path, map[string]any{"userId": newcomer.sub, "role": "VIEWER"}), http.StatusCreated)
+}
+
+func directoryIDs(t *testing.T, e *env, c *http.Cookie) []string {
+	t.Helper()
+	w := e.call(c, "GET", "/api/directory", nil)
+	mustStatus(t, w, http.StatusOK)
+	var out struct {
+		Members []struct {
+			UserID string `json:"userId"`
+			Name   string `json:"name"`
+		} `json:"members"`
+	}
+	decodeBody(t, w, &out)
+	var ids []string
+	for _, m := range out.Members {
+		ids = append(ids, m.UserID)
+	}
+	return ids
+}
+
+func TestDirectory(t *testing.T) {
+	e := newEnv(t)
+	c := e.signIn(clara)
+	// By name, without the caller.
+	if got, want := directoryIDs(t, e, c), []string{anna.sub, bernd.sub, dieter.sub, erika.sub}; !slices.Equal(got, want) {
+		t.Fatalf("directory = %v, want %v", got, want)
+	}
+	readOnly := e.signIn(user{clara.sub, clara.name, []string{api.RightRead}})
+	mustStatus(t, e.call(readOnly, "GET", "/api/directory", nil), http.StatusForbidden)
+	// Many requests, one fetch.
+	for range 5 {
+		directoryIDs(t, e, c)
+	}
+	e.mu.Lock()
+	calls := e.dirCalls
+	e.mu.Unlock()
+	if calls != 1 {
+		t.Fatalf("directory fetched %d times", calls)
+	}
+}
+
+// TestNoNamesInDatabase: no column of the database holds a display name.
+func TestNoNamesInDatabase(t *testing.T) {
+	s := newShared(t)
+	mustStatus(t, s.call(s.anna, "GET", "/api/apiaries/"+s.a.ID+"/members", nil), http.StatusOK)
+	mustStatus(t, s.call(s.anna, "PATCH", "/api/apiaries/"+s.a.ID+"/members/"+s.claraM.ID, map[string]any{"role": "EDITOR"}), http.StatusOK)
+	mustStatus(t, s.call(s.anna, "GET", "/api/directory", nil), http.StatusOK)
+	s.share(s.a.ID, erika, "VIEWER")
+
+	db, err := sql.Open("sqlite", s.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tables, err := s.st.Tables(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	searched := 0
+	for _, table := range tables {
+		rows, err := db.Query(`SELECT name FROM pragma_table_info(?) WHERE type = 'TEXT'`, table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cols []string
+		for rows.Next() {
+			var col string
+			if err := rows.Scan(&col); err != nil {
+				t.Fatal(err)
+			}
+			cols = append(cols, col)
+		}
+		rows.Close()
+		for _, col := range cols {
+			for _, u := range []user{anna, bernd, clara, dieter, erika} {
+				// The full name and the family name; LIKE ignores case, and
+				// the first names are part of the test subjects.
+				fields := strings.Fields(u.name)
+				for _, part := range []string{u.name, fields[len(fields)-1]} {
+					var n int
+					// Table and column names come from the schema.
+					q := `SELECT count(*) FROM "` + table + `" WHERE "` + col + `" LIKE ?`
+					if err := db.QueryRow(q, "%"+part+"%").Scan(&n); err != nil {
+						t.Fatal(err)
+					}
+					searched++
+					if n != 0 {
+						t.Errorf("%s.%s holds %q", table, col, part)
+					}
+				}
+			}
+		}
+	}
+	if searched == 0 || !slices.Contains(tables, "apiary_members") {
+		t.Fatalf("nothing searched in %v", tables)
+	}
+}
+
+func TestGoldenSharing(t *testing.T) {
+	e := newEnv(t)
+	ca, cb := e.signIn(anna), e.signIn(bernd)
+	var a idJSON
+	decodeBody(t, e.call(ca, "POST", "/api/apiaries", map[string]any{"name": "Garten am Bach", "location": "Chemnitz"}), &a)
+	mustStatus(t, e.call(ca, "POST", "/api/hives", map[string]any{"name": "Volk 1", "apiaryId": a.ID}), http.StatusCreated)
+	w := e.call(ca, "POST", "/api/apiaries/"+a.ID+"/members", map[string]any{"userId": bernd.sub, "role": "EDITOR"})
+	mustStatus(t, w, http.StatusCreated)
+	golden(t, "member-add", w)
+	e.now = e.now.Add(time.Minute)
+	mustStatus(t, e.call(ca, "POST", "/api/apiaries/"+a.ID+"/members", map[string]any{"userId": clara.sub, "role": "VIEWER"}), http.StatusCreated)
+	w = e.call(ca, "GET", "/api/apiaries/"+a.ID+"/members", nil)
+	mustStatus(t, w, http.StatusOK)
+	golden(t, "member-list", w)
+	w = e.call(cb, "GET", "/api/apiaries", nil)
+	mustStatus(t, w, http.StatusOK)
+	golden(t, "apiary-list-shared", w)
+	w = e.call(ca, "GET", "/api/directory", nil)
+	mustStatus(t, w, http.StatusOK)
+	golden(t, "directory", w)
+	w = e.vosCall("GET", "/vos/export?subject="+bernd.sub)
+	mustStatus(t, w, http.StatusOK)
+	golden(t, "vos-export-helper", w)
+}
+
+// TestVosSharing: export and erase with shares, and the records.
+func TestVosSharing(t *testing.T) {
+	s := newShared(t)
+	type exportJSON struct {
+		Apiaries []struct {
+			ID      string           `json:"id"`
+			Members []map[string]any `json:"members"`
+		} `json:"apiaries"`
+		Memberships []map[string]any `json:"memberships"`
+	}
+	export := func(u user) (exportJSON, string) {
+		t.Helper()
+		w := s.vosCall("GET", "/vos/export?subject="+u.sub)
+		mustStatus(t, w, http.StatusOK)
+		var ex exportJSON
+		decodeBody(t, w, &ex)
+		return ex, w.Body.String()
+	}
+	ex, body := export(anna)
+	if len(ex.Apiaries) != 1 || len(ex.Apiaries[0].Members) != 2 || len(ex.Memberships) != 0 {
+		t.Fatalf("export of the owner: %s", body)
+	}
+	for _, word := range []string{bernd.sub, clara.sub, bernd.name, s.berndM.ID} {
+		if strings.Contains(body, word) {
+			t.Errorf("export of the owner holds %q", word)
+		}
+	}
+	for _, m := range ex.Apiaries[0].Members {
+		if len(m) != 3 || m["role"] == nil || m["status"] != "ACTIVE" || m["joinedAt"] == nil {
+			t.Errorf("member in the export: %v", m)
+		}
+	}
+	ex, body = export(bernd)
+	if len(ex.Apiaries) != 0 || len(ex.Memberships) != 1 || ex.Memberships[0]["apiaryId"] != s.a.ID || ex.Memberships[0]["role"] != "EDITOR" {
+		t.Fatalf("export of the helper: %s", body)
+	}
+	if strings.Contains(body, anna.sub) {
+		t.Errorf("export of the helper holds the owner")
+	}
+
+	// Erasing the helper removes his shares only.
+	mustStatus(t, s.vosCall("POST", "/vos/erase?subject="+bernd.sub), http.StatusOK)
+	if ex, body = export(bernd); len(ex.Memberships) != 0 {
+		t.Fatalf("helper after erase: %s", body)
+	}
+	if ex, body = export(anna); len(ex.Apiaries) != 1 || len(ex.Apiaries[0].Members) != 1 {
+		t.Fatalf("owner after erasing the helper: %s", body)
+	}
+	// Erasing the owner removes the apiary with its shares.
+	mustStatus(t, s.vosCall("POST", "/vos/erase?subject="+anna.sub), http.StatusOK)
+	if ex, body = export(clara); len(ex.Memberships) != 0 {
+		t.Fatalf("Clara after erasing the owner: %s", body)
+	}
+	if ex, _ = export(dieter); len(ex.Apiaries) != 1 {
+		t.Fatalf("Dieter's apiary after erasing Anna: %+v", ex)
+	}
+
+	w := s.vosCall("GET", "/vos/records")
+	var rec struct {
+		Records []struct {
+			ID         string            `json:"id"`
+			Storage    string            `json:"storage"`
+			Recipients map[string]string `json:"recipients"`
+		} `json:"records"`
+	}
+	decodeBody(t, w, &rec)
+	got := map[string]string{}
+	for _, r := range rec.Records {
+		got[r.ID] = r.Storage
+		if (r.ID == "apiaries" || r.ID == "hives") && !strings.Contains(r.Recipients["de"], "Helfer") {
+			t.Errorf("recipients of %s: %v", r.ID, r.Recipients)
+		}
+	}
+	if got["apiary_members"] != "apiary_members" || got["directory"] != "memory" {
+		t.Fatalf("records: %v", got)
+	}
+}
