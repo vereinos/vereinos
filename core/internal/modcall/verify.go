@@ -27,6 +27,10 @@ const (
 	MaxTokenLen = 4096
 	// RejectBody is the body of every refusal, whatever the reason.
 	RejectBody = "unauthorized\n"
+	// MaxSafeInt (2^53 − 1, Number.MAX_SAFE_INTEGER) bounds exp. With
+	// 0 ≤ iat, exp − iat cannot overflow, and every accepted time is exact
+	// in JavaScript, so a module in TypeScript decides the same.
+	MaxSafeInt = 1<<53 - 1
 )
 
 // ErrInvalidToken wraps every reason Verify refuses a request.
@@ -169,6 +173,9 @@ func Verify(r *http.Request, keys KeySet, issuer, moduleID string, now time.Time
 	}
 
 	// 4. Time, with ClockSkew for the clocks of core and module.
+	if c.Iat < 0 || c.Exp > MaxSafeInt {
+		return fail("time out of range")
+	}
 	if c.Exp <= c.Iat || c.Exp-c.Iat > int64(MaxLifetime/time.Second) {
 		return fail("lifetime out of range")
 	}

@@ -15,6 +15,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/version"
 )
 
 const testToken = "tok-0123456789"
@@ -523,7 +525,22 @@ func TestVersionAndModules(t *testing.T) {
 	if r := runCLI(t, nil, "", "version"); r.code != 0 || r.stdout == "" {
 		t.Fatalf("version = %+v", r)
 	}
-	if r := runCLI(t, nil, ""); r.code != 2 || !strings.Contains(r.stderr, "vos login") {
+	if r := runCLI(t, nil, ""); r.code != 2 || !strings.Contains(r.stderr, "vos login") || r.stdout != "" {
 		t.Fatalf("usage = %+v", r)
+	}
+	for _, args := range [][]string{{"version"}, {"--version"}} {
+		if r := runCLI(t, nil, "", args...); r.code != 0 || r.stdout != version.Version+"\n" || r.stderr != "" {
+			t.Errorf("%v = %+v", args, r)
+		}
+	}
+	for _, arg := range []string{"help", "-h", "--help"} {
+		if r := runCLI(t, nil, "", arg); r.code != 0 || r.stdout != usage || r.stderr != "" {
+			t.Errorf("%s = %+v, want the usage on stdout", arg, r)
+		}
+	}
+	for _, args := range [][]string{{"--version", "x"}, {"help", "members"}, {"bakup"}} {
+		if r := runCLI(t, nil, "", args...); r.code != 2 || r.stdout != "" || !strings.Contains(r.stderr, "vos login") {
+			t.Errorf("%v = %+v, want exit 2 with the usage on stderr", args, r)
+		}
 	}
 }
