@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -181,11 +182,15 @@ func TestInstallIngress(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("exit %d: %s", r.code, r.stderr)
 	}
-	for p, mode := range map[string]os.FileMode{idir: 0o750, filepath.Join(idir, "imkerei"): 0o713} {
-		if fi, err := os.Lstat(p); err != nil || !fi.IsDir() || fi.Mode().Perm() != mode {
-			t.Errorf("%s: %v %v, want %04o", p, fi.Mode(), err, mode)
+	modes := func() {
+		t.Helper()
+		for p, mode := range map[string]os.FileMode{idir: 0o750, filepath.Join(idir, "imkerei"): 0o713} {
+			if fi, err := os.Lstat(p); err != nil || !fi.IsDir() || fi.Mode().Perm() != mode || fi.Mode()&os.ModeSetgid != 0 {
+				t.Errorf("%s: %v %v, want %04o", p, fi.Mode(), err, mode)
+			}
 		}
 	}
+	modes()
 	compose, err := os.ReadFile(composePath(dir, "imkerei"))
 	if err != nil {
 		t.Fatal(err)
@@ -224,11 +229,16 @@ func TestInstallIngress(t *testing.T) {
 	if r := runMain(t, d, "start", "imkerei", "--dir", dir); r.code == 0 || !strings.Contains(r.stderr, "relay: restarting") {
 		t.Fatalf("start with a failing relay: exit %d %s", r.code, r.stderr)
 	}
-	// A second install uses the imported image.
+	// A second install uses the imported image and lets the group in
+	// again, as after an aborted run.
 	d.psState = "running"
+	if err := os.Chmod(idir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if r := runMain(t, d, "install", "--manifest", path, "--dir", dir, "--ingress-dir", idir); r.code != 0 || len(d.imports) != 1 {
 		t.Fatalf("again: exit %d, imports %v: %s", r.code, d.imports, r.stderr)
 	}
+	modes()
 }
 
 func TestIngressDirRefused(t *testing.T) {
@@ -481,8 +491,9 @@ func TestServeCatalogEntry(t *testing.T) {
 	}
 }
 
-// The limits of the relay count towards the module, so its usage does too.
-func TestCollectCountsRelay(t *testing.T) {
+// The relay belongs to the platform: neither its limits nor its usage
+// count towards the module, so the numbers match the manifest.
+func TestCollectLeavesOutRelay(t *testing.T) {
 	d := newFake()
 	dir, _ := installWithSignIn(t, d, imkereiIngress(t))
 	mods, complete, err := collect(t.Context(), d, dir, true, slog.New(slog.DiscardHandler))
@@ -491,10 +502,70 @@ func TestCollectCountsRelay(t *testing.T) {
 	}
 	m := mods[0]
 	names := d.statsCalls[len(d.statsCalls)-1]
-	if !slices.Contains(names, "vos-imkerei-vos_relay-1") || len(names) != 2 {
+	if !slices.Equal(names, []string{"vos-imkerei-imkerei-1"}) {
 		t.Fatalf("stats for %v", names)
 	}
-	if m.Resources.MemoryLimitMB != 384+32 || m.Resources.CPULimit != 1.25 || *m.Resources.MemoryUsedBytes != 2*64<<20 || m.State != "running" {
+	if m.Resources.MemoryLimitMB != 384 || m.Resources.CPULimit != 1 || *m.Resources.MemoryUsedBytes != 64<<20 || m.State != "running" {
 		t.Fatalf("module: %+v", m.Resources)
 	}
+}
+
+// After a reboot /run is empty: serve makes the socket directories of the
+// relays again and starts the relays of running modules; start does the
+// same for its module.
+func TestRestoreRelaysAfterReboot(t *testing.T) {
+	for name, tc := range map[string]struct {
+		module string
+		wantUp bool
+	}{
+		"running module": {"running", true},
+		"stopped module": {"exited", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newFake()
+			dir, idir := installWithSignIn(t, d, imkereiIngress(t))
+			if err := os.RemoveAll(idir); err != nil {
+				t.Fatal(err)
+			}
+			d.psState = tc.module
+			d.serviceStates = map[string]string{relayService: "exited"}
+			s := startServe(t, d, dir, newClock().now)
+			up := "up " + Project("imkerei") + " " + composePath(dir, "imkerei") + " " + relayService
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				d.mu.Lock()
+				called := slices.Contains(d.calls, up)
+				d.mu.Unlock()
+				fi, err := os.Lstat(filepath.Join(idir, "imkerei"))
+				if err == nil && fi.Mode().Perm() == 0o713 && (called || !tc.wantUp) {
+					if called != tc.wantUp {
+						t.Fatalf("relay started: %v", called)
+					}
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("not restored: dir %v %v, calls %v", fi, err, d.calls)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			res := s.stop()
+			assertNoLock(t, dir)
+			if tc.wantUp && !strings.Contains(res.stderr, "relay started again") {
+				t.Errorf("log: %s", res.stderr)
+			}
+		})
+	}
+	t.Run("start", func(t *testing.T) {
+		d := newFake()
+		dir, idir := installWithSignIn(t, d, imkereiIngress(t))
+		if err := os.RemoveAll(idir); err != nil {
+			t.Fatal(err)
+		}
+		if r := runMain(t, d, "start", "imkerei", "--dir", dir); r.code != 0 {
+			t.Fatalf("start: exit %d %s", r.code, r.stderr)
+		}
+		if fi, err := os.Lstat(filepath.Join(idir, "imkerei")); err != nil || fi.Mode().Perm() != 0o713 {
+			t.Fatalf("socket directory: %v %v", fi, err)
+		}
+	})
 }

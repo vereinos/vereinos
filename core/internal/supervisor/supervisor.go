@@ -798,6 +798,12 @@ func start(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 	}
 	defer releaseLock(unlock, &err)
 	project, file := Project(st.ID), composePath(dir, st.ID)
+	// After a reboot the socket directory of the relay is gone.
+	if st.Ingress {
+		if err := ensureRelayDir(dir, st.ID); err != nil {
+			return err
+		}
+	}
 	log.Info("starting module", "module", st.ID, "version", st.Version)
 	if err := env.Docker.ComposeUp(ctx, project, file); err != nil {
 		return err

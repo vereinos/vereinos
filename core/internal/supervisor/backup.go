@@ -523,6 +523,11 @@ func psql(ctx context.Context, env Env, id string, statements ...string) error {
 // startModule starts the module of st again and waits like start.
 func startModule(ctx context.Context, env Env, dir string, st *State) error {
 	project, file := Project(st.ID), composePath(dir, st.ID)
+	if st.Ingress {
+		if err := ensureRelayDir(dir, st.ID); err != nil {
+			return err
+		}
+	}
 	if err := env.Docker.ComposeUp(ctx, project, file); err != nil {
 		return err
 	}

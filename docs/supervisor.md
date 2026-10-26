@@ -57,7 +57,7 @@ vos-supervisor relay --listen <socket> --to <host>:<port>     # intern: läuft i
 
 `stop <id>` führt `docker compose -p vos-<id> -f <dir>/modules/<id>/compose.json stop` aus und gibt `Module <id> is stopped.` aus. Container, Netz, Volume und Zustand bleiben; `list` zeigt `exited`. Wegen `restart: unless-stopped` bleibt das Modul auch nach einem Neustart des Docker-Daemons aus.
 
-`start <id>` startet es mit der gespeicherten `compose.json` wieder (`up -d --no-build`), wartet wie `install` höchstens 30 Sekunden, bis der Container läuft, und gibt `Module <id> <version> is running.` aus. Weil `start` nur die schon gehärtete `compose.json` nutzt und kein neues Image zieht, prüfen `stop` und `start` nicht auf rootless Docker.
+`start <id>` legt bei einem Modul mit Relay erst dessen Socket-Ordner wieder an (siehe [Relay](#relay)) und startet es dann mit der gespeicherten `compose.json` wieder (`up -d --no-build`), wartet wie `install` höchstens 30 Sekunden, bis der Container läuft, und gibt `Module <id> <version> is running.` aus. Weil `start` nur die schon gehärtete `compose.json` nutzt und kein neues Image zieht, prüfen `stop` und `start` nicht auf rootless Docker.
 
 Bei einem Modul mit `postgres` gelten `stop` und `start` für beide Dienste, Modul und `db`; `start` wartet auch, bis `db` `healthy` ist (Compose startet das Modul ohnehin erst danach).
 
@@ -131,8 +131,8 @@ Erreichbar ist der Supervisor so nur für Prozesse mit Zugriff auf die Socket-Da
 | `name` | gespeicherte `module.json`; `null`, wenn sie nicht mehr gültig ist |
 | `state`, `health` | `docker compose ps` wie bei `list`: Containerzustand (`running`, `exited`, `restarting`, …, `not created`, `unknown`, wenn Docker nicht antwortet) und Health (`healthy`, `unhealthy`, `starting` oder `""`) |
 | `db_state`, `db_health` | dasselbe für den Dienst `db`, sonst `""` |
-| `memory_limit_mb`, `cpu_limit` | gespeicherte `compose.json`: `mem_limit` (in MiB) und `cpus` aller Dienste addiert, also Modul, `db` und `vos_relay` |
-| `memory_used_bytes`, `cpu_percent` | `docker stats`, Modul, `db` und `vos_relay` addiert; `cpu_percent` bezogen auf einen Kern wie bei Docker. Ein angehaltener Container zählt `0`. `null`, wenn ein Wert fehlt oder Docker nicht antwortet |
+| `memory_limit_mb`, `cpu_limit` | gespeicherte `compose.json`: `mem_limit` (in MiB) und `cpus` von Modul und `db` addiert (ohne `vos_relay`) |
+| `memory_used_bytes`, `cpu_percent` | `docker stats`, Modul und `db` addiert (ohne `vos_relay`); `cpu_percent` bezogen auf einen Kern wie bei Docker. Ein angehaltener Container zählt `0`. `null`, wenn ein Wert fehlt oder Docker nicht antwortet |
 
 Logs, Umgebungsvariablen, Pfade der Zugangsdaten und Inhalte der Compose-Datei gibt `serve` nie heraus.
 
@@ -283,7 +283,9 @@ Ein Modul mit Oberfläche (`ingress`) lauscht in seinem eigenen Netz auf `ingres
 
 **Warum ein Socket und kein Port:** Docker veröffentlicht keine Ports von Containern, die nur in `internal`-Netzen hängen (moby#36174), und so sind Module mit `egress: false` angebunden. Ein Port auf 127.0.0.1 wäre außerdem für jeden lokalen Benutzer erreichbar, an der `/vos`-Sperre und der Header-Bereinigung des Ingress vorbei. Den Pfad des Sockets leitet der Kern ab, er wird nicht gemeldet.
 
-**Ordner.** `<ingress_dir>` ist bei `serve` `dirname(--socket)/ingress`, im Paket also `/run/vereinos-supervisor/ingress`; das ist auch der Standard von `--ingress-dir`. `install` legt ihn mit `0750` an (die Gruppe `vereinos` kommt über das setgid-Bit des Elternordners) und prüft ihn wie den Socket-Ordner: echtes Verzeichnis, eigener Benutzer, für die Gruppe nicht schreibbar, kein Zugriff für andere, sonst Exit-Code 2. `<id>/` bekommt `0713`: Das Relay (UID 65532, am Host unter rootless Docker eine Sub-UID, also „andere“) darf darin seinen Socket anlegen, der Kern (Gruppe) nur hindurchgehen. Andere lokale Benutzer hält der Elternordner fern. Das Relay sieht nur den Ordner seines Moduls, das Modul gar keinen.
+**Ordner.** `<ingress_dir>` ist bei `serve` `dirname(--socket)/ingress`, im Paket also `/run/vereinos-supervisor/ingress`; das ist auch der Standard von `--ingress-dir`. `install` legt ihn mit `0750` an (die Gruppe `vereinos` kommt beim Anlegen über das setgid-Bit des Elternordners; selbst setzt der Supervisor kein setgid-Bit, das verbietet `RestrictSUIDSGID=` der Unit) und prüft ihn wie den Socket-Ordner: echtes Verzeichnis, eigener Benutzer, für die Gruppe nicht schreibbar, kein Zugriff für andere, sonst Exit-Code 2. `<id>/` bekommt `0713`: Das Relay (UID 65532, am Host unter rootless Docker eine Sub-UID, also „andere“) darf darin seinen Socket anlegen, der Kern (Gruppe) nur hindurchgehen. Andere lokale Benutzer hält der Elternordner fern. Das Relay sieht nur den Ordner seines Moduls, das Modul gar keinen.
+
+**Nach einem Neustart des Servers** ist `/run` leer: tmpfiles legt `/run/vereinos-supervisor` neu an, die Socket-Ordner fehlen aber, und Docker kann die Relays nicht starten („no such file or directory“). Darum legt `serve` beim Start für jedes installierte Modul mit Relay `<ingress_dir>/<id>` wieder an (Pfad aus seiner `compose.json`) und startet das Relay neu (`docker compose … up -d --no-deps vos_relay`), wenn das Modul läuft und sein Relay nicht. Ein angehaltenes Modul bleibt angehalten. Dasselbe macht `start` für sein Modul. Unter rootless Docker sieht `dockerd` neue Ordner unter `/run/vereinos-supervisor`, weil es den Ordner beim Start (`--copy-up=/run` von rootlesskit) schon gibt; Änderungen an den Units waren dafür nicht nötig.
 
 **Programm.** Das Relay ist das Programm `vos-supervisor` selbst mit dem internen Befehl `relay --listen /run/vos-ingress/http.sock --to <id>:<port>`:
 
@@ -305,7 +307,7 @@ Ein Modul mit Oberfläche (`ingress`) lauscht in seinem eigenen Netz auf `ingres
 | Mount | genau einer: `<ingress_dir>/<id>` nach `/run/vos-ingress` |
 | Labels | `org.vereinos.module`, `org.vereinos.version`, `org.vereinos.role=ingress` |
 
-Der Name `vos_relay` enthält einen Unterstrich, kann also nie eine Modul-ID sein, und der Containername `vos-<id>-vos_relay-1` keinem Modul gehören. `install` und `start` warten auch, bis `vos_relay` läuft; seine Grenzen und sein Verbrauch zählen zum Modul.
+Der Name `vos_relay` enthält einen Unterstrich, kann also nie eine Modul-ID sein, und der Containername `vos-<id>-vos_relay-1` keinem Modul gehören. `install` und `start` warten auch, bis `vos_relay` läuft. Seine Grenzen und sein Verbrauch zählen in der Übersicht nicht zum Modul: Das Relay gehört zur Plattform wie der Ingress, und die Zahlen bleiben die aus dem Manifest.
 
 **Anmeldung.** Kommt der Auftrag mit Anmeldung vom Kern, bekommt das Modul:
 

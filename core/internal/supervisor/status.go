@@ -105,10 +105,6 @@ func collect(ctx context.Context, d Docker, dir string, withStats bool, log *slo
 				running = append(running, c.Name)
 			}
 		}
-		// The relay counts towards the usage, as its limits count.
-		if c := serviceState(cs, relayService); c.State == "running" {
-			running = append(running, c.Name)
-		}
 		containers[s.ID] = running
 		mods = append(mods, m)
 	}
@@ -179,8 +175,10 @@ func storedName(dir, id string, log *slog.Logger) map[string]string {
 	return m.Name
 }
 
-// limits returns memory and CPU limits from the stored compose.json, all
-// services added up; zero if the file cannot be read.
+// limits returns memory and CPU limits from the stored compose.json, the
+// services of the module added up (not the relay, which belongs to the
+// platform like the ingress, so the numbers match the manifest); zero if
+// the file cannot be read.
 func limits(dir, id string, log *slog.Logger) Resources {
 	raw, err := os.ReadFile(composePath(dir, id))
 	if err != nil {
@@ -199,7 +197,10 @@ func limits(dir, id string, log *slog.Logger) Resources {
 	}
 	var r Resources
 	var mem int64
-	for _, s := range f.Services {
+	for name, s := range f.Services {
+		if name == relayService {
+			continue
+		}
 		mem += max(s.MemLimit, 0)
 		r.CPULimit += max(s.CPUs, 0)
 	}

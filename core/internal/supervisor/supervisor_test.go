@@ -35,7 +35,9 @@ type fakeDocker struct {
 	inspectErrs map[string]error
 	upErr       error
 	psState     string // state of the module's container; "" means none
-	psErr       error
+	// serviceStates overrides psState for single services.
+	serviceStates map[string]string
+	psErr         error
 	// dbState and dbHealth describe the db container, if the compose file
 	// has one; "" means running and healthy.
 	dbState, dbHealth string
@@ -192,6 +194,9 @@ func (f *fakeDocker) ComposePS(_ context.Context, project, file string) ([]Conta
 	var cs []Container
 	for s := range cf.Services {
 		c := Container{Name: project + "-" + s + "-1", Service: s, State: f.psState}
+		if st, ok := f.serviceStates[s]; ok {
+			c.State = st
+		}
 		if s == dbService {
 			c.State, c.Health = cmp.Or(f.dbState, "running"), cmp.Or(f.dbHealth, "healthy")
 		}
@@ -283,6 +288,13 @@ func (f *fakeDocker) ComposeStopService(_ context.Context, project, file, servic
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "stop "+project+" "+file+" "+service)
 	return f.stopErr
+}
+
+func (f *fakeDocker) ComposeUpService(_ context.Context, project, file, service string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "up "+project+" "+file+" "+service)
+	return f.upErr
 }
 
 func (f *fakeDocker) Stats(_ context.Context, names []string) (map[string]Usage, error) {

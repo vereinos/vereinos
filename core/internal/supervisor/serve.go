@@ -124,6 +124,14 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 	srv := newServer(api, log)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
+	restored := make(chan struct{})
+	go func() {
+		defer close(restored)
+		rctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+		restoreRelays(rctx, env, dir, log)
+	}()
+	defer func() { <-restored }()
 	log.Info("serving the module state and jobs", "socket", o.socket, "catalog", catalog)
 	select {
 	case err = <-served:

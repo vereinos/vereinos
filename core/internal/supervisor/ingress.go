@@ -1,10 +1,13 @@
 package supervisor
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -200,22 +203,23 @@ func moduleIngressDir(ingressDir, id string) string { return filepath.Join(ingre
 func ensureIngressDir(ingressDir, id string) (string, error) {
 	fi, err := os.Lstat(ingressDir)
 	if errors.Is(err, os.ErrNotExist) {
+		// The group (vos-core's) comes from the setgid bit of the parent.
 		if err := os.Mkdir(ingressDir, ingressDirMode); err != nil {
 			return "", usagef("ingress directory %s: %v; its parent must exist (the directory of the socket, or --ingress-dir)", ingressDir, err)
 		}
-		if fi, err = os.Lstat(ingressDir); err == nil {
-			// Mkdir applies the umask; the setgid bit came from the parent.
-			err = os.Chmod(ingressDir, ingressDirMode|fi.Mode()&os.ModeSetgid)
-		}
-		if err == nil {
-			fi, err = os.Lstat(ingressDir)
-		}
+		fi, err = os.Lstat(ingressDir)
 	}
 	if err != nil {
 		return "", fmt.Errorf("ingress directory: %w", err)
 	}
 	if err := checkIngressDir(ingressDir, fi); err != nil {
 		return "", err
+	}
+	// Mkdir applies the umask (0077 in the unit), and a directory left by
+	// an aborted run may be 0700: the group must get in. Without the
+	// setgid bit, which RestrictSUIDSGID= of the unit forbids to set.
+	if err := os.Chmod(ingressDir, ingressDirMode); err != nil {
+		return "", fmt.Errorf("ingress directory: %w", err)
 	}
 	path := moduleIngressDir(ingressDir, id)
 	fi, err = os.Lstat(path)
@@ -289,4 +293,96 @@ func removeSignInSecret(dir, id string) error {
 		return os.Remove(sdir)
 	}
 	return nil
+}
+
+// relayDirOf returns <ingress_dir>/<id> as the stored compose.json of
+// module id mounts it into the relay, "" if it has no relay.
+func relayDirOf(dir, id string) (string, error) {
+	raw, err := os.ReadFile(composePath(dir, id))
+	if err != nil {
+		return "", err
+	}
+	var f composeFile
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return "", fmt.Errorf("%s: %w", composePath(dir, id), err)
+	}
+	rel, ok := f.Services[relayService]
+	if !ok {
+		return "", nil
+	}
+	if len(rel.Volumes) != 1 || rel.Volumes[0].Target != relayMount {
+		return "", fmt.Errorf("%s: the relay has no socket directory", composePath(dir, id))
+	}
+	return strings.ReplaceAll(rel.Volumes[0].Source, "$$", "$"), nil
+}
+
+// ensureRelayDir makes the socket directory of the relay of module id
+// again, at the path its compose.json names: /run is a tmpfs, so after a
+// reboot it is gone, and the relay cannot start without it.
+func ensureRelayDir(dir, id string) error {
+	path, err := relayDirOf(dir, id)
+	if err != nil || path == "" {
+		return err
+	}
+	if filepath.Base(path) != id || !filepath.IsAbs(path) {
+		return fmt.Errorf("%s: unexpected socket directory of the relay %q", composePath(dir, id), path)
+	}
+	_, err = ensureIngressDir(filepath.Dir(path), id)
+	return err
+}
+
+// restoreRelays runs when serve starts: after a reboot the socket
+// directories of the relays are gone and Docker could not start the
+// relays. For every installed module with a relay it makes the directory
+// again and starts the relay if the module runs and its relay does not.
+// A module someone stopped stays stopped. Failures are logged; serve
+// answers anyway.
+func restoreRelays(ctx context.Context, env Env, dir string, log *slog.Logger) {
+	entries, err := os.ReadDir(modulesDir(dir))
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			log.Error("restoring the relays failed", "err", err)
+		}
+		return
+	}
+	var mods []*State
+	for _, e := range entries {
+		st, err := readState(filepath.Join(modulesDir(dir), e.Name()))
+		if err == nil && st != nil && st.Ingress && manifest.ValidID(st.ID) {
+			mods = append(mods, st)
+		}
+	}
+	if len(mods) == 0 {
+		return
+	}
+	unlock, err := lock(dir)
+	if err != nil {
+		log.Warn("restoring the relays skipped; vos-supervisor start <id> restores one", "err", err)
+		return
+	}
+	defer func() {
+		if err := unlock(); err != nil {
+			log.Error("remove lock", "err", err)
+		}
+	}()
+	for _, st := range mods {
+		if err := ensureRelayDir(dir, st.ID); err != nil {
+			log.Error("restoring the socket directory of a relay failed", "module", st.ID, "err", err)
+			continue
+		}
+		project, file := Project(st.ID), composePath(dir, st.ID)
+		cs, err := env.Docker.ComposePS(ctx, project, file)
+		if err != nil {
+			log.Error("restoring a relay failed: container state unknown", "module", st.ID, "err", err)
+			continue
+		}
+		if serviceState(cs, st.ID).State != "running" || serviceState(cs, relayService).State == "running" {
+			continue
+		}
+		if err := env.Docker.ComposeUpService(ctx, project, file, relayService); err != nil {
+			log.Error("starting a relay again failed", "module", st.ID, "err", err)
+			continue
+		}
+		log.Info("relay started again", "module", st.ID)
+	}
 }

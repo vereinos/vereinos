@@ -48,6 +48,9 @@ type Docker interface {
 	Exec(ctx context.Context, container string, env []string, stdin io.Reader, stdout io.Writer, timeout time.Duration, args ...string) error
 	// ComposeStopService stops one service of project; the others keep running.
 	ComposeStopService(ctx context.Context, project, file, service string) error
+	// ComposeUpService starts one service of project without its
+	// dependencies (compose up -d --no-deps).
+	ComposeUpService(ctx context.Context, project, file, service string) error
 }
 
 // ExecError is a command of Exec that failed. Error leaves out what the
@@ -257,6 +260,11 @@ func (c *CLI) VolumeRemove(ctx context.Context, name string) error {
 
 func (c *CLI) ComposeStopService(ctx context.Context, project, file, service string) error {
 	_, err := c.run(ctx, orDefault(c.StopTimeout, 2*time.Minute), "compose", "-p", project, "-f", file, "stop", service)
+	return err
+}
+
+func (c *CLI) ComposeUpService(ctx context.Context, project, file, service string) error {
+	_, err := c.run(ctx, orDefault(c.UpTimeout, 2*time.Minute), "compose", "-p", project, "-f", file, "up", "-d", "--no-build", "--no-deps", service)
 	return err
 }
 
