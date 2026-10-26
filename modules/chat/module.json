@@ -1,0 +1,11 @@
+{
+  "id": "chat",
+  "version": "2026.10.0",
+  "name": { "de": "Chat", "en": "Chat" },
+  "image": "codeberg.org/oerm/vereinos-chat",
+  "ingress": { "port": 8080, "path": "/" },
+  "permissions": [],
+  "database": "sqlite",
+  "resources": { "memory_mb": 96, "cpu": 0.5 },
+  "egress": false
+}

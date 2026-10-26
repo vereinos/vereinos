@@ -1,0 +1,248 @@
+package events
+
+import (
+	"bufio"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+type sseEvent struct{ id, typ, data string }
+
+type sseStream struct {
+	retry  string
+	lastID string // last id: line seen, also without data
+	events []sseEvent
+	status int
+}
+
+// read reads the stream at url as subject until it ends.
+func read(t *testing.T, srv *httptest.Server, subject, lastID string) sseStream {
+	t.Helper()
+	req, _ := http.NewRequest("GET", srv.URL+"/?s="+subject, nil)
+	if lastID != "" {
+		req.Header.Set("Last-Event-ID", lastID)
+	}
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Error(err) // may run in a goroutine
+		return sseStream{}
+	}
+	defer resp.Body.Close()
+	out := sseStream{status: resp.StatusCode}
+	if resp.StatusCode != 200 {
+		return out
+	}
+	sc := bufio.NewScanner(resp.Body)
+	var cur sseEvent
+	for sc.Scan() {
+		line := sc.Text()
+		k, v, _ := strings.Cut(line, ": ")
+		switch k {
+		case "retry":
+			out.retry = v
+		case "id":
+			cur.id, out.lastID = v, v
+		case "event":
+			cur.typ = v
+		case "data":
+			cur.data = v
+		case "":
+			if cur.typ != "" {
+				out.events = append(out.events, cur)
+			}
+			cur = sseEvent{}
+		}
+	}
+	return out
+}
+
+func newServer(t *testing.T, h *Hub) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.Serve(w, r, r.URL.Query().Get("s"))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// waitStreams waits until n streams are open.
+func waitStreams(t *testing.T, h *Hub, n int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		h.mu.Lock()
+		total := h.total
+		h.mu.Unlock()
+		if total == n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d streams open, want %d", total, n)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func TestLiveEventsOnlyToRecipients(t *testing.T) {
+	h := NewHub(Options{StreamDuration: 300 * time.Millisecond})
+	srv := newServer(t, h)
+	var wg sync.WaitGroup
+	got := map[string]sseStream{}
+	var mu sync.Mutex
+	for _, s := range []string{"a", "b"} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			st := read(t, srv, s, "")
+			mu.Lock()
+			got[s] = st
+			mu.Unlock()
+		}()
+	}
+	waitStreams(t, h, 2)
+	h.Publish(MessageCreated, map[string]int{"id": 1}, []string{"a"})
+	h.Publish(MessageCreated, map[string]int{"id": 2}, []string{"a", "b"})
+	wg.Wait()
+	if a := got["a"]; a.retry != "1000" || len(a.events) != 2 || a.events[1].data != `{"id":2}` || a.events[1].id != h.boot+".2" {
+		t.Fatalf("a got %+v", a)
+	}
+	if b := got["b"]; len(b.events) != 1 || b.events[0].data != `{"id":2}` {
+		t.Fatalf("b got %+v", b)
+	}
+}
+
+func TestLastEventID(t *testing.T) {
+	h := NewHub(Options{Buffer: 4, StreamDuration: 50 * time.Millisecond})
+	srv := newServer(t, h)
+	first := read(t, srv, "a", "")
+	if first.lastID != h.boot+".0" || len(first.events) != 0 {
+		t.Fatalf("empty stream %+v", first)
+	}
+	h.Publish(MessageCreated, 1, []string{"a"})
+	h.Publish(MessageCreated, 2, []string{"b"})
+	h.Publish(MessageCreated, 3, []string{"a"})
+
+	tests := []struct {
+		name   string
+		lastID string
+		want   []string // data, or "reset"
+	}{
+		{"missed events of a", first.lastID, []string{"1", "3"}},
+		{"from the middle", h.boot + ".1", []string{"3"}},
+		{"up to date", h.boot + ".3", nil},
+		{"other boot", "000000000000.1", []string{"reset"}},
+		{"from the future", h.boot + ".9", []string{"reset"}},
+		{"garbage", "x", []string{"reset"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			st := read(t, srv, "a", tc.lastID)
+			var got []string
+			for _, ev := range st.events {
+				if ev.typ == Reset {
+					got = append(got, "reset")
+					if ev.id != h.boot+".3" {
+						t.Fatalf("reset id %s", ev.id)
+					}
+					continue
+				}
+				got = append(got, ev.data)
+			}
+			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+			if st.lastID != h.boot+".3" {
+				t.Fatalf("last id %s", st.lastID)
+			}
+		})
+	}
+
+	// Push seq 1 out of the buffer of 4: ID 0 is too old now.
+	for i := 4; i <= 6; i++ {
+		h.Publish(MessageCreated, i, []string{"a"})
+	}
+	if st := read(t, srv, "a", first.lastID); len(st.events) != 1 || st.events[0].typ != Reset {
+		t.Fatalf("too old: %+v", st.events)
+	}
+	if st := read(t, srv, "a", h.boot+".2"); len(st.events) != 4 {
+		t.Fatalf("oldest in buffer: %+v", st.events)
+	}
+}
+
+func TestStreamEndsByItself(t *testing.T) {
+	h := NewHub(Options{StreamDuration: 100 * time.Millisecond})
+	srv := newServer(t, h)
+	start := time.Now()
+	st := read(t, srv, "a", "")
+	if d := time.Since(start); d < 100*time.Millisecond || d > 3*time.Second {
+		t.Fatalf("stream took %v", d)
+	}
+	if st.retry != "1000" {
+		t.Fatalf("no retry: %+v", st)
+	}
+	if NewHub(Options{}).opts.StreamDuration != 25*time.Second {
+		t.Fatal("default duration")
+	}
+}
+
+func TestStreamLimits(t *testing.T) {
+	h := NewHub(Options{StreamDuration: 2 * time.Second, PerSubject: 8, Total: 10})
+	srv := newServer(t, h)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() { defer wg.Done(); read(t, srv, "a", "") }()
+	}
+	waitStreams(t, h, 8)
+	if st := read(t, srv, "a", ""); st.status != http.StatusServiceUnavailable {
+		t.Fatalf("9th stream of a: %d", st.status)
+	}
+	for range 2 {
+		wg.Add(1)
+		go func() { defer wg.Done(); read(t, srv, "b", "") }()
+	}
+	waitStreams(t, h, 10)
+	if st := read(t, srv, "c", ""); st.status != http.StatusServiceUnavailable {
+		t.Fatalf("stream over the total: %d", st.status)
+	}
+	h.Close()
+	wg.Wait()
+	waitStreams(t, h, 0)
+}
+
+func TestSlowStreamGetsReset(t *testing.T) {
+	h := NewHub(Options{StreamDuration: 5 * time.Second})
+	st, _, _, _, ok := h.open("a", "")
+	if !ok {
+		t.Fatal("not opened")
+	}
+	for i := range queue + 1 {
+		h.Publish(MessageCreated, i, []string{"a"})
+	}
+	select {
+	case <-st.done:
+	default:
+		t.Fatal("overflowing stream not ended")
+	}
+	if !st.reset {
+		t.Fatal("no reset")
+	}
+}
+
+func TestDisconnect(t *testing.T) {
+	h := NewHub(Options{StreamDuration: 5 * time.Second})
+	srv := newServer(t, h)
+	done := make(chan sseStream)
+	go func() { done <- read(t, srv, "a", "") }()
+	waitStreams(t, h, 1)
+	h.Disconnect("a")
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("stream not ended")
+	}
+}

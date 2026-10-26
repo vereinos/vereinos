@@ -1,6 +1,6 @@
 # Konzept: Chat-Modul (Entwurf)
 
-Stand 2026-10-26, alle offenen Fragen entschieden (siehe unten); Grundlage für den Fabrik-Job. Entscheidungen des Maintainers: kleine, selbst programmierte Variante als eigenes, optionales Modul (statt Synapse + MAS); intern; Einzel- und Gruppenchats; Links und Dateien; **keine** Anrufe oder Videocalls; wenig Systemressourcen; vor allem eine einfache, schnelle Art, sich im Verein abzustimmen.
+Stand 2026-10-26, alle offenen Fragen entschieden (siehe unten); Grundlage für den Fabrik-Job. Teil 1 steht: der Go-Server ohne Oberfläche mit Anmeldung über den Kern, Gesprächen, Nachrichten (API und Server-Sent Events), Pflicht-Endpunkten und Löschfrist, siehe [Modul Chat](../modules/chat/README.md) und [Verarbeitungsverzeichnis](datenschutz/chat.md). Entscheidungen des Maintainers: kleine, selbst programmierte Variante als eigenes, optionales Modul (statt Synapse + MAS); intern; Einzel- und Gruppenchats; Links und Dateien; **keine** Anrufe oder Videocalls; wenig Systemressourcen; vor allem eine einfache, schnelle Art, sich im Verein abzustimmen.
 
 ## Ziel und Grenzen
 
