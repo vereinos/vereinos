@@ -42,10 +42,13 @@ func TestRightNames(t *testing.T) {
 	if InboxManage != "core.inbox.manage" {
 		t.Fatalf("right name changed: %q", InboxManage)
 	}
+	if ModulesManage != "core.modules.manage" {
+		t.Fatalf("right name changed: %q", ModulesManage)
+	}
 }
 
 func TestCoreRights(t *testing.T) {
-	want := []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage}
+	want := []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage}
 	got := CoreRights()
 	if !slices.Equal(got, want) {
 		t.Fatalf("CoreRights() = %v, want %v", got, want)

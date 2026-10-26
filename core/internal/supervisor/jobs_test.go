@@ -1,0 +1,350 @@
+package supervisor
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func (s served) post(t *testing.T, path, body string) (int, []byte) {
+	t.Helper()
+	resp, err := s.client.Post("http://supervisor"+path, "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	out, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, out
+}
+
+// startJob posts body and expects 202 with a running job.
+func (s served) startJob(t *testing.T, body string) Job {
+	t.Helper()
+	code, out := s.post(t, JobsPath, body)
+	if code != http.StatusAccepted {
+		t.Fatalf("POST %s: %d %s", body, code, out)
+	}
+	var res struct{ Job Job }
+	if err := json.Unmarshal(out, &res); err != nil {
+		t.Fatal(err)
+	}
+	j := res.Job
+	if !regexp.MustCompile(`^[0-9a-f]{32}$`).MatchString(j.ID) || j.State != JobRunning || j.Code != "" || j.FinishedAt != nil || j.StartedAt.IsZero() {
+		t.Fatalf("new job: %+v", j)
+	}
+	return j
+}
+
+func (s served) jobs(t *testing.T) ([]Job, string) {
+	t.Helper()
+	code, h, body := s.do(t, http.MethodGet, JobsPath)
+	if code != http.StatusOK || h.Get("Cache-Control") != "no-store" {
+		t.Fatalf("GET jobs: %d %s", code, body)
+	}
+	var res struct{ Jobs []Job }
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&res); err != nil {
+		t.Fatalf("jobs: %v: %s", err, body)
+	}
+	return res.Jobs, string(body)
+}
+
+// waitJob waits until job id is no longer running and returns it with the
+// raw answer of GET /v1/jobs.
+func (s served) waitJob(t *testing.T, id string) (Job, string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		jobs, raw := s.jobs(t)
+		for _, j := range jobs {
+			if j.ID == id && j.State != JobRunning {
+				return j, raw
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("job %s still running: %s", id, raw)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func (s served) catalog(t *testing.T) []CatalogModule {
+	t.Helper()
+	code, _, body := s.do(t, http.MethodGet, CatalogPath)
+	if code != http.StatusOK {
+		t.Fatalf("GET catalog: %d %s", code, body)
+	}
+	if bytes.Contains(body, []byte("image")) || bytes.Contains(body, []byte("codeberg.org")) || bytes.Contains(body, []byte("module.json")) {
+		t.Fatalf("catalog shows image or path: %s", body)
+	}
+	var res struct{ Modules []CatalogModule }
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&res); err != nil {
+		t.Fatalf("catalog: %v: %s", err, body)
+	}
+	return res.Modules
+}
+
+// serveWithCatalog runs serve on an empty state directory with a catalog
+// holding the imkerei module (sqlite).
+func serveWithCatalog(t *testing.T, d *fakeDocker, extra ...string) (served, string) {
+	t.Helper()
+	dir := filepath.Join(privateDir(t), "state")
+	args := append([]string{"--catalog", catalogDir(t, imkerei(t))}, extra...)
+	return startServe(t, d, dir, newClock().now, args...), dir
+}
+
+func TestServeJobInstallAndRemove(t *testing.T) {
+	d := newFake()
+	s, dir := serveWithCatalog(t, d)
+	if mods := s.modules(t); len(mods) != 0 {
+		t.Fatalf("modules before: %+v", mods)
+	}
+	if c := s.catalog(t); len(c) != 1 || c[0].ID != "imkerei" || c[0].Installed {
+		t.Fatalf("catalog: %+v", c)
+	}
+
+	j := s.startJob(t, `{"action":"install","module":"imkerei"}`)
+	if j.Action != ActionInstall || j.Module != "imkerei" || j.Purge {
+		t.Fatalf("job: %+v", j)
+	}
+	done, _ := s.waitJob(t, j.ID)
+	if done.State != JobSucceeded || done.Code != "" || done.FinishedAt == nil {
+		t.Fatalf("install: %+v", done)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "modules", "imkerei", "state.json")); err != nil {
+		t.Fatalf("state.json: %v", err)
+	}
+	// The catalog said nothing about pulls: the operator decides.
+	if len(d.pulls) != 1 || d.ups != 1 {
+		t.Fatalf("pulls %v, ups %d", d.pulls, d.ups)
+	}
+	if c := s.catalog(t); !c[0].Installed {
+		t.Fatalf("catalog after install: %+v", c)
+	}
+	// The cached state (empty, same clock) was dropped.
+	if mods := s.modules(t); len(mods) != 1 || mods[0].ID != "imkerei" || mods[0].State != "running" {
+		t.Fatalf("modules after install: %+v", mods)
+	}
+	assertNoLock(t, dir)
+
+	// remove keeps the data volume.
+	j = s.startJob(t, `{"action":"remove","module":"imkerei","purge":false}`)
+	if done, _ = s.waitJob(t, j.ID); done.State != JobSucceeded {
+		t.Fatalf("remove: %+v", done)
+	}
+	if slices.ContainsFunc(d.calls, func(c string) bool { return strings.HasPrefix(c, "volume rm") }) {
+		t.Fatalf("remove without purge deleted a volume: %v", d.calls)
+	}
+	if exists(filepath.Join(dir, "modules", "imkerei")) {
+		t.Fatal("module directory left")
+	}
+	if mods := s.modules(t); len(mods) != 0 {
+		t.Fatalf("modules after remove: %+v", mods)
+	}
+
+	// With purge and the right confirmation the data goes too.
+	j = s.startJob(t, `{"action":"remove","module":"imkerei","purge":true,"confirm":"imkerei"}`)
+	if done, _ = s.waitJob(t, j.ID); done.State != JobSucceeded || !done.Purge {
+		t.Fatalf("purge: %+v", done)
+	}
+	if !slices.Contains(d.calls, "volume rm "+Volume("imkerei")) {
+		t.Fatalf("purge kept the volume: %v", d.calls)
+	}
+
+	jobs, _ := s.jobs(t)
+	if len(jobs) != 3 || jobs[0].ID != j.ID || jobs[2].Action != ActionInstall {
+		t.Fatalf("jobs, newest first: %+v", jobs)
+	}
+	res := s.stop()
+	for _, want := range []string{"job started", "job succeeded", "module=imkerei", "purge=true"} {
+		if !strings.Contains(res.stderr, want) {
+			t.Errorf("log lacks %q", want)
+		}
+	}
+}
+
+func TestServeJobRefused(t *testing.T) {
+	d := newFake()
+	s, _ := serveWithCatalog(t, d)
+	for _, tc := range []struct {
+		name, body string
+		status     int
+		code       string
+	}{
+		{"not in catalog", `{"action":"install","module":"kasse"}`, http.StatusNotFound, "not_in_catalog"},
+		{"manifest in the body", `{"action":"install","module":"imkerei","manifest":{"image":"evil"}}`, http.StatusBadRequest, "invalid_request"},
+		{"image in the body", `{"action":"install","module":"imkerei","image":"evil/x"}`, http.StatusBadRequest, "invalid_request"},
+		{"purge for install", `{"action":"install","module":"imkerei","purge":false}`, http.StatusBadRequest, "invalid_request"},
+		{"confirm for install", `{"action":"install","module":"imkerei","confirm":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
+		{"purge with wrong confirm", `{"action":"remove","module":"imkerei","purge":true,"confirm":"imkere"}`, http.StatusBadRequest, "confirm_mismatch"},
+		{"purge without confirm", `{"action":"remove","module":"imkerei","purge":true}`, http.StatusBadRequest, "confirm_mismatch"},
+		{"purge missing", `{"action":"remove","module":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
+		{"confirm without purge", `{"action":"remove","module":"imkerei","confirm":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
+		{"unknown action", `{"action":"start","module":"imkerei"}`, http.StatusBadRequest, "invalid_action"},
+		{"invalid module", `{"action":"remove","module":"../etc","purge":false}`, http.StatusBadRequest, "invalid_module"},
+		{"reserved module", `{"action":"remove","module":"core","purge":false}`, http.StatusBadRequest, "invalid_module"},
+		{"two objects", `{"action":"remove","module":"imkerei"}{}`, http.StatusBadRequest, "invalid_request"},
+		{"no JSON", `action=install`, http.StatusBadRequest, "invalid_request"},
+		{"too large", `{"action":"install","module":"imkerei","x":"` + strings.Repeat("a", 1100) + `"}`, http.StatusRequestEntityTooLarge, "too_large"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, body := s.post(t, JobsPath, tc.body)
+			var e struct{ Error string }
+			if code != tc.status || json.Unmarshal(body, &e) != nil || e.Error != tc.code {
+				t.Fatalf("%d %s, want %d %s", code, body, tc.status, tc.code)
+			}
+		})
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.calls) != 0 || len(d.pulls) != 0 || d.ups != 0 || len(d.objectCalls) != 0 {
+		t.Fatalf("Docker was asked: calls %v, pulls %v, ups %d", d.calls, d.pulls, d.ups)
+	}
+	if jobs, _ := s.jobs(t); len(jobs) != 0 {
+		t.Fatalf("jobs: %+v", jobs)
+	}
+}
+
+func TestServeOneJobAtATime(t *testing.T) {
+	d := newFake()
+	d.pullStarted, d.pullRelease = make(chan struct{}, 1), make(chan struct{})
+	s, dir := serveWithCatalog(t, d)
+	first := s.startJob(t, `{"action":"install","module":"imkerei"}`)
+	<-d.pullStarted
+	if code, body := s.post(t, JobsPath, `{"action":"remove","module":"imkerei","purge":false}`); code != http.StatusConflict || !strings.Contains(string(body), `"busy"`) {
+		t.Fatalf("second job: %d %s", code, body)
+	}
+	if jobs, _ := s.jobs(t); len(jobs) != 1 || jobs[0].State != JobRunning {
+		t.Fatalf("jobs while running: %+v", jobs)
+	}
+	close(d.pullRelease)
+	if j, _ := s.waitJob(t, first.ID); j.State != JobSucceeded {
+		t.Fatalf("first job: %+v", j)
+	}
+	// Free again.
+	j := s.startJob(t, `{"action":"remove","module":"imkerei","purge":false}`)
+	s.waitJob(t, j.ID)
+
+	// A CLI run holds the lock file: the job fails with locked.
+	if err := os.WriteFile(filepath.Join(dir, "lock"), []byte("1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	j = s.startJob(t, `{"action":"install","module":"imkerei"}`)
+	if j, _ = s.waitJob(t, j.ID); j.State != JobFailed || j.Code != CodeLocked {
+		t.Fatalf("locked: %+v", j)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "lock")); err != nil {
+		t.Fatalf("the job took the lock of another run: %v", err)
+	}
+}
+
+func TestServeJobCodesHideErrors(t *testing.T) {
+	const secret = "/run/user/1000/docker.sock"
+	for _, tc := range []struct {
+		name  string
+		body  string
+		setup func(*fakeDocker)
+		code  string
+	}{
+		{"docker down", `{"action":"install","module":"imkerei"}`, func(d *fakeDocker) {
+			d.infoErr = errors.New("docker info: Cannot connect to the Docker daemon at unix://" + secret)
+		}, CodeDockerUnavailable},
+		{"rootful", `{"action":"install","module":"imkerei"}`, func(d *fakeDocker) { d.info.SecurityOptions = nil }, CodeRootful},
+		{"pull", `{"action":"install","module":"imkerei"}`, func(d *fakeDocker) {
+			d.pullErr = errors.New("docker pull: open " + secret + ": permission denied")
+		}, CodePullFailed},
+		{"foreign volume", `{"action":"install","module":"imkerei"}`, func(d *fakeDocker) {
+			d.objects = map[string]string{kindVolume + " " + Volume("imkerei"): ""}
+		}, CodeForeignObject},
+		{"not running", `{"action":"install","module":"imkerei"}`, func(d *fakeDocker) { d.psState = "restarting" }, CodeStartTimeout},
+		{"up fails", `{"action":"install","module":"imkerei"}`, func(d *fakeDocker) { d.upErr = errors.New("compose up " + secret) }, CodeFailed},
+		{"not installed", `{"action":"remove","module":"imkerei","purge":false}`, nil, CodeNotInstalled},
+		{"down fails", `{"action":"remove","module":"imkerei","purge":true,"confirm":"imkerei"}`, func(d *fakeDocker) {
+			d.downErr = errors.New("compose down " + secret)
+		}, CodeFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newFake()
+			if tc.setup != nil {
+				tc.setup(d)
+			}
+			// A short wait: "not running" ends after the 30 s of install otherwise.
+			dir := filepath.Join(privateDir(t), "state")
+			s := startServeEnv(t, d, dir, Env{WaitTimeout: 100 * time.Millisecond, PollInterval: 10 * time.Millisecond},
+				"--catalog", catalogDir(t, imkerei(t)))
+			j := s.startJob(t, tc.body)
+			got, raw := s.waitJob(t, j.ID)
+			if got.State != JobFailed || got.Code != tc.code {
+				t.Fatalf("job %+v, want code %s", got, tc.code)
+			}
+			if strings.ContainsAny(raw, "/ ") || strings.Contains(raw, "Cannot") || strings.Contains(raw, "permission") {
+				t.Fatalf("answer shows an error text or path: %s", raw)
+			}
+			res := s.stop()
+			if !strings.Contains(res.stderr, "job failed") || !strings.Contains(res.stderr, "code="+tc.code) {
+				t.Fatalf("log: %s", res.stderr)
+			}
+			assertNoLock(t, dir)
+		})
+	}
+}
+
+func TestServeJobInterrupted(t *testing.T) {
+	d := newFake()
+	d.pullStarted, d.pullRelease = make(chan struct{}, 1), make(chan struct{})
+	s, dir := serveWithCatalog(t, d)
+	s.startJob(t, `{"action":"install","module":"imkerei"}`)
+	<-d.pullStarted
+	res := s.stop()
+	if res.code != 0 || !strings.Contains(res.stderr, "code="+CodeInterrupted) {
+		t.Fatalf("exit %d: %s", res.code, res.stderr)
+	}
+	assertNoLock(t, dir)
+	if exists(filepath.Join(dir, "modules", "imkerei", "state.json")) {
+		t.Fatal("interrupted install wrote state.json")
+	}
+}
+
+func TestServeKeepsTenJobs(t *testing.T) {
+	s, _ := serveWithCatalog(t, newFake())
+	var ids []string
+	for range maxJobs + 2 {
+		j := s.startJob(t, `{"action":"remove","module":"imkerei","purge":false}`)
+		s.waitJob(t, j.ID)
+		ids = append(ids, j.ID)
+	}
+	jobs, _ := s.jobs(t)
+	if len(jobs) != maxJobs {
+		t.Fatalf("%d jobs", len(jobs))
+	}
+	for i, j := range jobs {
+		if j.ID != ids[len(ids)-1-i] || j.Code != CodeNotInstalled {
+			t.Fatalf("job %d: %+v", i, j)
+		}
+	}
+}
+
+func TestServeAllowUnverifiedPeerOnlyWithoutPeerCheck(t *testing.T) {
+	if !peerCheck {
+		t.Skip("this system cannot tell the peer")
+	}
+	r := runServe(t, "--socket", filepath.Join(socketDir(t), "s.sock"), "--dir", privateDir(t), "--allow-unverified-peer")
+	if r.code != 2 || !strings.Contains(r.stderr, "SO_PEERCRED") {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+}

@@ -546,7 +546,8 @@
       "core_accounts_manage": "Lock, unlock and delete accounts (deleting is permanent)",
       "core_club_write": "Set up the club: name, colour and setup wizard",
       "core_system_read": "View and check the domain and certificates",
-      "core_inbox_manage": "Manage the inbox: print list, delivery records, documents and consents from paper forms"
+      "core_inbox_manage": "Manage the inbox: print list, delivery records, documents and consents from paper forms",
+      "core_modules_manage": "Install and remove modules, with their data if asked"
     },
     "account": {
       "label": "Roles",
@@ -1421,6 +1422,90 @@
     "unmanaged": "Not installed through the supervisor, so its state is unknown.",
     "signInMissing": "Sign-in not set up yet",
     "signInHelp": "Help: Set up sign-in",
-    "open": "Open"
+    "open": "Open",
+    "add": "Add module",
+    "addDialog": {
+      "title": "Add module",
+      "intro": "These modules belong to VereinOS. The supervisor installs them on the server; this mostly takes one or two minutes.",
+      "loading": "Loading the catalog …",
+      "error": "The catalog cannot be loaded right now.",
+      "empty": "All modules of the catalog are installed already.",
+      "install": "Install",
+      "memory": "Memory up to {{limit}} MB",
+      "cpu_one": "Computing time up to {{cores}} core",
+      "cpu_other": "Computing time up to {{cores}} cores",
+      "database": {
+        "none": "No database of its own",
+        "sqlite": "Database of its own (file)",
+        "postgres": "Database of its own (PostgreSQL)"
+      },
+      "egress": "Needs the internet",
+      "permissions": "May in VereinOS:",
+      "noPermissions": "Needs no rights in VereinOS.",
+      "help": "Help: Install a module"
+    },
+    "menu": "More actions for {{name}}",
+    "remove": {
+      "action": "Remove",
+      "title": "Remove {{name}}",
+      "intro": "The module is stopped and removed from the server.",
+      "dataLegend": "What happens to the data?",
+      "keep": "Keep the data",
+      "keepHint": "If you install the module again later, it finds its data.",
+      "purge": "Delete the data irrevocably",
+      "purgeWarning": "All data of {{name}} is deleted, including details about members in it. This cannot be undone, and there is no backup beforehand yet.",
+      "confirmLabel": "Type the module ID to confirm: {{id}}",
+      "submit": "Remove",
+      "submitPurge": "Remove and delete the data",
+      "help": "Help: Remove a module"
+    },
+    "job": {
+      "install": "Installing {{name}} …",
+      "remove": "Removing {{name}} …",
+      "hint": "You may leave the page; the supervisor keeps working.",
+      "installed": "{{name}} is installed.",
+      "removed": "{{name}} is removed. Its data is still there.",
+      "removedData": "{{name}} and its data are removed.",
+      "removedHint": "Sign-in and address of the module stay registered in the core until you remove them on the server.",
+      "installFailed": "{{name}} could not be installed. {{reason}}",
+      "removeFailed": "{{name}} could not be removed. {{reason}}",
+      "dismiss": "Dismiss"
+    },
+    "jobCodes": {
+      "locked": "Another task of the supervisor is running on the server. Try again in a few minutes.",
+      "docker_unavailable": "Docker is not answering on the server.",
+      "rootful": "Docker runs with administrator rights on the server. The supervisor needs Docker without them (rootless).",
+      "pull_failed": "The module could not be downloaded. Check the internet connection of the server.",
+      "update_not_supported": "Another version of the module is installed already. Updates are not available yet.",
+      "foreign_object": "The server already has a network or data store with the module's name that the supervisor did not create.",
+      "start_timeout": "The module did not start in time.",
+      "not_installed": "The module is not installed.",
+      "interrupted": "The supervisor was stopped before it was done. Try again; it continues where it stopped.",
+      "failed": "An error occurred on the server. The log of the supervisor has the details."
+    },
+    "errors": {
+      "busy": "The supervisor is busy with another module. Wait until it is done.",
+      "not_in_catalog": "This module is no longer in the catalog.",
+      "supervisor_off": "The supervisor is not connected.",
+      "supervisor_unavailable": "The supervisor is not answering right now. Try again in a moment.",
+      "confirm_mismatch": "The module ID does not match.",
+      "forbidden": "You lack the permission for this.",
+      "generic": "That did not work. Try again."
+    },
+    "notReachable": "Installed, but not reachable yet. For now you set up sign-in and address on the server (vos-core oidc-client set, vos-core ingress set). Both take effect only after a restart of the core.",
+    "notReachableHelp": "Help: After installing",
+    "permissions": {
+      "core_members_read": "Read members",
+      "core_members_write": "Change members",
+      "core_roles_read": "Read roles",
+      "core_events_publish": "Report events",
+      "core_events_subscribe": "Receive events",
+      "core_ai_use": "Use AI (pseudonymised)",
+      "core_mail_send": "Send e-mails",
+      "core_notifications_send": "Send notifications",
+      "core_calendar_write": "Add dates to the calendar",
+      "core_tiles_write": "Show tiles on the desk",
+      "core_inbox_deliver": "Deliver documents to the inbox"
+    }
   }
 }

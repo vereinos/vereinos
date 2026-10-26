@@ -6,18 +6,21 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
 
-// ModulesPath is the only endpoint of serve.
+// ModulesPath is the endpoint with the state of the installed modules.
 const ModulesPath = "/v1/modules"
 
 const (
@@ -30,41 +33,70 @@ const (
 	maxSocketPath = 103
 )
 
-// serve answers GET /v1/modules on a unix socket until ctx ends. It reads
-// like list and changes nothing; it never listens on TCP.
+// serveOptions are the flags of serve.
+type serveOptions struct {
+	socket, group, dir, catalog string
+	noPull, allowRootful        bool
+	allowUnverifiedPeer         bool
+}
+
+// serve answers on a unix socket until ctx ends, never on TCP: the state
+// of the modules, the catalog, and jobs that install a module of the
+// catalog or remove one (docs/supervisor.md, "Schnittstelle für den Kern").
 func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err error) {
+	var o serveOptions
 	fs := newFlags("serve")
-	socket := fs.String("socket", "", "path of the unix socket")
-	group := fs.String("socket-group", "", "group that may connect (the group of vos-core)")
-	dirFlag := fs.String("dir", "", "state directory")
+	fs.StringVar(&o.socket, "socket", "", "path of the unix socket")
+	fs.StringVar(&o.group, "socket-group", "", "group that may connect (the group of vos-core)")
+	fs.StringVar(&o.dir, "dir", "", "state directory")
+	fs.StringVar(&o.catalog, "catalog", DefaultCatalog, "directory of the module catalog")
+	fs.BoolVar(&o.noPull, "no-pull", false, "jobs use the local image, do not pull (development only)")
+	fs.BoolVar(&o.allowRootful, "allow-rootful", false, "jobs accept a Docker daemon running as root (development only)")
+	fs.BoolVar(&o.allowUnverifiedPeer, "allow-unverified-peer", false, "accept jobs without knowing the peer (only without SO_PEERCRED, development only)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
 	switch {
-	case *socket == "":
+	case o.socket == "":
 		return usagef("serve: --socket is required, e.g. --socket /run/vereinos-supervisor/supervisor.sock")
-	case !filepath.IsAbs(*socket) || filepath.Clean(*socket) != *socket:
-		return usagef("serve: --socket %q must be an absolute, clean path", *socket)
-	case len(*socket) > maxSocketPath:
-		return usagef("serve: --socket %q is longer than %d bytes, the limit of unix sockets", *socket, maxSocketPath)
+	case !filepath.IsAbs(o.socket) || filepath.Clean(o.socket) != o.socket:
+		return usagef("serve: --socket %q must be an absolute, clean path", o.socket)
+	case len(o.socket) > maxSocketPath:
+		return usagef("serve: --socket %q is longer than %d bytes, the limit of unix sockets", o.socket, maxSocketPath)
+	case o.allowUnverifiedPeer && peerCheck:
+		return usagef("serve: --allow-unverified-peer is only for systems that cannot tell the peer of a socket; this one checks it with SO_PEERCRED")
 	}
-	dir, err := stateDir(*dirFlag, env)
+	dir, err := stateDir(o.dir, env)
 	if err != nil {
 		return err
 	}
-	// Checked, not created: serve only reads. A missing directory means no
-	// module is installed yet.
+	catalog, err := filepath.Abs(o.catalog)
+	if err != nil {
+		return usagef("--catalog %q: %v", o.catalog, err)
+	}
+	// Checked, not created: a missing directory means no module is
+	// installed yet; the first install job creates it.
 	if _, err := existingPrivateDir(dir); err != nil {
 		return err
 	}
 	if _, err := existingPrivateDir(modulesDir(dir)); err != nil {
 		return err
 	}
-	ln, err := listenSocket(*socket, *group)
+	gid, err := socketGroup(o.group)
 	if err != nil {
 		return err
 	}
-	h := &statusHandler{
+	ln, err := listenSocket(o.socket, gid)
+	if err != nil {
+		return err
+	}
+	if o.allowRootful {
+		log.Warn("jobs accept a Docker daemon running as root (--allow-rootful); use this only for development")
+	}
+	if o.allowUnverifiedPeer {
+		log.Warn("jobs are accepted from every process that can open the socket (--allow-unverified-peer); use this only for development")
+	}
+	status := &statusHandler{
 		ttl: cacheFor,
 		now: env.Now,
 		log: log,
@@ -78,18 +110,21 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 			}{mods})
 		},
 	}
-	srv := &http.Server{
-		Handler:           h,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       5 * time.Second,
-		WriteTimeout:      15 * time.Second,
-		IdleTimeout:       60 * time.Second,
-		MaxHeaderBytes:    8 << 10,
-		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	runner := &jobRunner{base: ctx, timeout: jobTimeout, now: env.Now, log: log, finished: status.invalidate}
+	// Jobs write nothing to the terminal of serve and never ask.
+	jobEnv := env
+	jobEnv.Stdout, jobEnv.Stdin, jobEnv.Interactive = io.Discard, nil, false
+	api := &serveAPI{
+		status: status,
+		jobs: &jobsHandler{runner: runner, catalog: catalog, dir: dir, noPull: o.noPull, allowRootful: o.allowRootful,
+			env: jobEnv, log: log},
+		peers: peerPolicy{verify: peerCheck, allowUnverified: o.allowUnverifiedPeer, ownUID: os.Getuid(), socketGID: gid},
+		log:   log,
 	}
+	srv := newServer(api, log)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
-	log.Info("serving the module state", "socket", *socket)
+	log.Info("serving the module state and jobs", "socket", o.socket, "catalog", catalog)
 	select {
 	case err = <-served:
 	case <-ctx.Done():
@@ -98,28 +133,133 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 		err = srv.Shutdown(shutdown)
 		<-served
 	}
+	// A running job ends with ctx (code interrupted) and releases its lock.
+	runner.wait()
 	// Closing the listener removes the socket; this covers a failed Serve.
-	if rerr := removeSocket(*socket); rerr != nil {
+	if rerr := removeSocket(o.socket); rerr != nil {
 		err = errors.Join(err, rerr)
 	}
 	if errors.Is(err, http.ErrServerClosed) {
 		err = nil
 	}
 	if err == nil {
-		log.Info("stopped serving the module state")
+		log.Info("stopped serving")
 	}
 	return err
 }
 
+// newServer returns the HTTP server of serve. ConnContext records the
+// credentials of each connecting process for the peer check.
+func newServer(h http.Handler, log *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:           h,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       5 * time.Second,
+		// POST /v1/jobs answers at once; the job runs on.
+		WriteTimeout:   15 * time.Second,
+		IdleTimeout:    60 * time.Second,
+		MaxHeaderBytes: 8 << 10,
+		ErrorLog:       slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
+			if p, ok := peerOf(c); ok {
+				return context.WithValue(ctx, peerKey{}, p)
+			}
+			return ctx
+		},
+	}
+}
+
+// peerCred is who connected to the socket, as the kernel tells it.
+type peerCred struct{ UID, GID, PID int }
+
+type peerKey struct{}
+
+// peerPolicy decides which processes serve answers.
+type peerPolicy struct {
+	// verify: the system tells the peer (Linux); every request needs an
+	// allowed one. Without it GET is open and POST needs allowUnverified.
+	verify          bool
+	allowUnverified bool
+	ownUID          int
+	// socketGID is the group of --socket-group, -1 without.
+	socketGID int
+}
+
+// peerAllowed reports whether a process with p may use serve: one of the
+// supervisor's own user or, with --socket-group, one whose effective group
+// is that group (the core).
+func peerAllowed(p peerCred, ownUID, socketGID int) bool {
+	return p.UID == ownUID || (socketGID >= 0 && p.GID == socketGID)
+}
+
+// serveAPI routes the requests of serve. Paths must match exactly: no
+// cleaning, so "/v1/../v1/modules" is 404, not a redirect.
+type serveAPI struct {
+	status *statusHandler
+	jobs   *jobsHandler
+	peers  peerPolicy
+	log    *slog.Logger
+}
+
+func (a *serveAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if a.peers.verify {
+		p, ok := r.Context().Value(peerKey{}).(peerCred)
+		if !ok || !peerAllowed(p, a.peers.ownUID, a.peers.socketGID) {
+			if !ok {
+				p = peerCred{UID: -1, GID: -1, PID: -1}
+			}
+			a.log.Warn("request refused: the connecting process may not use the supervisor", "uid", p.UID, "gid", p.GID, "pid", p.PID)
+			writeStatusError(w, http.StatusForbidden, "peer_not_allowed")
+			return
+		}
+	}
+	if r.URL.RawPath != "" {
+		writeStatusError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	switch r.URL.Path {
+	case ModulesPath:
+		if allowMethods(w, r, http.MethodGet) {
+			a.status.ServeHTTP(w, r)
+		}
+	case CatalogPath:
+		if allowMethods(w, r, http.MethodGet) {
+			a.jobs.catalogList(w, r)
+		}
+	case JobsPath:
+		if !allowMethods(w, r, http.MethodGet, http.MethodPost) {
+			return
+		}
+		if r.Method == http.MethodGet {
+			a.jobs.list(w, r)
+			return
+		}
+		if !a.peers.verify && !a.peers.allowUnverified {
+			a.log.Warn("job refused: this system cannot tell who connected; see --allow-unverified-peer")
+			writeStatusError(w, http.StatusForbidden, "peer_unverified")
+			return
+		}
+		a.jobs.create(w, r)
+	default:
+		writeStatusError(w, http.StatusNotFound, "not_found")
+	}
+}
+
+// allowMethods answers 405 with Allow unless r uses one of methods.
+func allowMethods(w http.ResponseWriter, r *http.Request, methods ...string) bool {
+	if slices.Contains(methods, r.Method) {
+		return true
+	}
+	w.Header().Set("Allow", strings.Join(methods, ", "))
+	writeStatusError(w, http.StatusMethodNotAllowed, "method_not_allowed")
+	return false
+}
+
 // listenSocket checks the directory of path, replaces a leftover socket
 // (never another kind of file), listens and makes the socket 0660, owned
-// by group if one is given.
-func listenSocket(path, group string) (net.Listener, error) {
+// by group gid if it is not -1.
+func listenSocket(path string, gid int) (net.Listener, error) {
 	if err := checkSocketDir(filepath.Dir(path)); err != nil {
-		return nil, err
-	}
-	gid, err := socketGroup(group)
-	if err != nil {
 		return nil, err
 	}
 	fi, err := os.Lstat(path)
@@ -197,16 +337,6 @@ type statusHandler struct {
 }
 
 func (h *statusHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// Exact path only: no cleaning, so "/v1/../v1/modules" is 404, not a redirect.
-	if r.URL.Path != ModulesPath || r.URL.RawPath != "" {
-		writeStatusError(w, http.StatusNotFound, "not_found")
-		return
-	}
-	if r.Method != http.MethodGet {
-		w.Header().Set("Allow", http.MethodGet)
-		writeStatusError(w, http.StatusMethodNotAllowed, "method_not_allowed")
-		return
-	}
 	body, err := h.get(r.Context())
 	if err != nil {
 		h.log.Error("reading the module state failed", "err", err)
@@ -216,6 +346,13 @@ func (h *statusHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(body)
+}
+
+// invalidate drops the cached answer, e.g. after a job changed modules.
+func (h *statusHandler) invalidate() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.body = nil
 }
 
 func (h *statusHandler) get(ctx context.Context) ([]byte, error) {
@@ -238,6 +375,7 @@ func (h *statusHandler) get(ctx context.Context) ([]byte, error) {
 
 func writeStatusError(w http.ResponseWriter, status int, code string) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = fmt.Fprintf(w, "{\"error\":%q}\n", code)
 }

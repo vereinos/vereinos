@@ -1,0 +1,260 @@
+package supervisor
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
+)
+
+// Endpoints of serve besides ModulesPath.
+const (
+	CatalogPath = "/v1/catalog"
+	JobsPath    = "/v1/jobs"
+)
+
+// Actions and states of a job.
+const (
+	ActionInstall = "install"
+	ActionRemove  = "remove"
+
+	JobRunning   = "running"
+	JobSucceeded = "succeeded"
+	JobFailed    = "failed"
+)
+
+const (
+	// jobTimeout bounds one job; a pull may take minutes.
+	jobTimeout = 15 * time.Minute
+	// maxJobs is how many jobs GET /v1/jobs lists, the newest.
+	maxJobs = 10
+	// maxJobBody is the largest body POST /v1/jobs reads.
+	maxJobBody = 1 << 10
+)
+
+// Job is one install or remove started through POST /v1/jobs. It holds
+// no error message and no path: Code tells the kind of failure.
+type Job struct {
+	ID     string `json:"id"`
+	Action string `json:"action"`
+	Module string `json:"module"`
+	Purge  bool   `json:"purge"`
+	State  string `json:"state"`
+	// Code is one of JobCodes for a failed job, "" otherwise.
+	Code       string     `json:"code"`
+	StartedAt  time.Time  `json:"started_at"`
+	FinishedAt *time.Time `json:"finished_at"`
+}
+
+// jobRunner runs one job at a time and remembers the last maxJobs, in
+// memory only.
+type jobRunner struct {
+	// base ends when serve stops (SIGTERM); a running job is then cancelled.
+	base    context.Context
+	timeout time.Duration
+	now     func() time.Time
+	log     *slog.Logger
+	// finished runs after every job, e.g. to drop the cached module state.
+	finished func()
+
+	mu      sync.Mutex
+	running bool
+	jobs    []Job // newest first
+	wg      sync.WaitGroup
+}
+
+var errBusy = errors.New("another job is running")
+
+// start runs work for j in its own goroutine unless a job is running.
+func (jr *jobRunner) start(j Job, work func(ctx context.Context) error) (Job, error) {
+	id, err := newJobID()
+	if err != nil {
+		return Job{}, err
+	}
+	jr.mu.Lock()
+	defer jr.mu.Unlock()
+	if jr.running {
+		return Job{}, errBusy
+	}
+	j.ID, j.State, j.Code, j.StartedAt, j.FinishedAt = id, JobRunning, "", jr.now().UTC().Truncate(time.Second), nil
+	jr.running = true
+	jr.jobs = append([]Job{j}, jr.jobs...)
+	if len(jr.jobs) > maxJobs {
+		jr.jobs = jr.jobs[:maxJobs]
+	}
+	jr.wg.Add(1)
+	go jr.run(j, work)
+	return j, nil
+}
+
+func (jr *jobRunner) run(j Job, work func(ctx context.Context) error) {
+	defer jr.wg.Done()
+	ctx, cancel := context.WithTimeout(jr.base, jr.timeout)
+	defer cancel()
+	jr.log.Info("job started", "job", j.ID, "action", j.Action, "module", j.Module, "purge", j.Purge)
+	err := work(ctx)
+	state, code := JobSucceeded, ""
+	if err != nil {
+		state, code = JobFailed, jobCode(ctx, err)
+		// The message may name paths: it goes to the log only.
+		jr.log.Error("job failed", "job", j.ID, "action", j.Action, "module", j.Module, "purge", j.Purge, "code", code, "err", err)
+	} else {
+		jr.log.Info("job succeeded", "job", j.ID, "action", j.Action, "module", j.Module, "purge", j.Purge)
+	}
+	if jr.finished != nil {
+		jr.finished()
+	}
+	at := jr.now().UTC().Truncate(time.Second)
+	jr.mu.Lock()
+	defer jr.mu.Unlock()
+	for i := range jr.jobs {
+		if jr.jobs[i].ID == j.ID {
+			jr.jobs[i].State, jr.jobs[i].Code, jr.jobs[i].FinishedAt = state, code, &at
+		}
+	}
+	jr.running = false
+}
+
+// list returns the remembered jobs, newest first.
+func (jr *jobRunner) list() []Job {
+	jr.mu.Lock()
+	defer jr.mu.Unlock()
+	out := make([]Job, len(jr.jobs))
+	copy(out, jr.jobs)
+	return out
+}
+
+// wait returns when no job runs any more; serve calls it after base ended.
+func (jr *jobRunner) wait() { jr.wg.Wait() }
+
+// newJobID returns 16 random bytes, hex-encoded.
+func newJobID() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// jobRequest is the body of POST /v1/jobs. Purge and Confirm are pointers
+// to tell a missing field from false or "".
+type jobRequest struct {
+	Action  string  `json:"action"`
+	Module  string  `json:"module"`
+	Purge   *bool   `json:"purge"`
+	Confirm *string `json:"confirm"`
+}
+
+// jobsHandler answers GET and POST /v1/jobs and GET /v1/catalog.
+type jobsHandler struct {
+	runner *jobRunner
+	// catalog is the catalog directory; dir the state directory (absolute).
+	catalog, dir string
+	// noPull and allowRootful are what the operator gave serve; a request
+	// never sets them.
+	noPull, allowRootful bool
+	env                  Env
+	log                  *slog.Logger
+}
+
+func (h *jobsHandler) catalogList(w http.ResponseWriter, _ *http.Request) {
+	mods := catalogModules(readCatalog(h.catalog, h.log), h.dir, h.log)
+	writeStatusJSON(w, http.StatusOK, struct {
+		Modules []CatalogModule `json:"modules"`
+	}{mods})
+}
+
+func (h *jobsHandler) list(w http.ResponseWriter, _ *http.Request) {
+	writeStatusJSON(w, http.StatusOK, struct {
+		Jobs []Job `json:"jobs"`
+	}{h.runner.list()})
+}
+
+func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
+	in, status, code := decodeJobRequest(w, r)
+	if code != "" {
+		writeStatusError(w, status, code)
+		return
+	}
+	j := Job{Action: in.Action, Module: in.Module}
+	var work func(ctx context.Context) error
+	switch in.Action {
+	case ActionInstall:
+		entry, ok := findCatalog(readCatalog(h.catalog, h.log), in.Module)
+		if !ok {
+			writeStatusError(w, http.StatusNotFound, "not_in_catalog")
+			return
+		}
+		opts := installOptions{manifest: entry.path, noPull: h.noPull, allowRootful: h.allowRootful, dir: h.dir}
+		work = func(ctx context.Context) error { return installFromManifest(ctx, h.env, h.log, entry.raw, opts) }
+	case ActionRemove:
+		j.Purge = *in.Purge
+		id, purge := in.Module, j.Purge
+		work = func(ctx context.Context) error { return removeModule(ctx, h.env, h.log, h.dir, id, purge) }
+	}
+	started, err := h.runner.start(j, work)
+	switch {
+	case errors.Is(err, errBusy):
+		writeStatusError(w, http.StatusConflict, "busy")
+		return
+	case err != nil:
+		h.log.Error("starting a job failed", "err", err)
+		writeStatusError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	writeStatusJSON(w, http.StatusAccepted, struct {
+		Job Job `json:"job"`
+	}{started})
+}
+
+// decodeJobRequest reads and checks the body of POST /v1/jobs; code is ""
+// when it is fine.
+func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, string) {
+	var in jobRequest
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxJobBody))
+	if err != nil {
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			return in, http.StatusRequestEntityTooLarge, "too_large"
+		}
+		return in, http.StatusBadRequest, "invalid_request"
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		return in, http.StatusBadRequest, "invalid_request"
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return in, http.StatusBadRequest, "invalid_request"
+	}
+	switch {
+	case in.Action != ActionInstall && in.Action != ActionRemove:
+		return in, http.StatusBadRequest, "invalid_action"
+	case !manifest.ValidID(in.Module):
+		return in, http.StatusBadRequest, "invalid_module"
+	case in.Action == ActionInstall && (in.Purge != nil || in.Confirm != nil):
+		return in, http.StatusBadRequest, "invalid_request"
+	// A missing purge must not silently mean "keep the data".
+	case in.Action == ActionRemove && in.Purge == nil:
+		return in, http.StatusBadRequest, "invalid_request"
+	case in.Purge != nil && *in.Purge && (in.Confirm == nil || *in.Confirm != in.Module):
+		return in, http.StatusBadRequest, "confirm_mismatch"
+	}
+	return in, 0, ""
+}
+
+func writeStatusJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}

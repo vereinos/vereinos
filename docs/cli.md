@@ -54,6 +54,20 @@ Optionen dürfen auch nach den Argumenten stehen. Mitgliederdaten gibt `vos` nur
 - `POST /api/v1/auth/cli/login` `{"code"}`: Antwort `200 {"token", "expires_at", "account": {"id", "display_name"}}` ohne Cookie. Ein falscher, abgelaufener, benutzter oder ersetzter Code, ein Code, dessen ausstellende Sitzung beendet ist, und ein gesperrtes Konto ergeben `401 invalid_token`. Prüfprotokoll `auth.login` mit `via=cli_code`, Fehlschläge `auth.login_failed` mit `reason=cli_code` bzw. `account_disabled`, je Grund und Minute zusammengefasst: der erste sofort mit `count=1`, die weiteren nach Ablauf der Minute als ein Sammeleintrag mit `count` und `minute`. Es gilt das Rate-Limit aller Anmeldeanfragen.
 - Jede Anfrage an den Kern darf statt des Cookies `Authorization: Bearer <token>` senden. Ist der Header da, gilt nur er. Die Prüfung des `Origin` bleibt davor; Browser senden den Header nicht von selbst.
 
+## Server-Programm `vos-supervisor`
+
+`vos-supervisor` betreibt die Module als Container und ist das einzige Programm mit Zugriff auf Docker. Es läuft unter einem eigenen Benutzer (`vereinos-supervisor`) neben dem Kern; die Einzelheiten stehen in [Supervisor](supervisor.md).
+
+```sh
+vos-supervisor serve --socket /run/vereinos-supervisor/supervisor.sock --socket-group vereinos   # für den Kern, bis SIGTERM
+vos-supervisor stop <id>     # Modul anhalten
+vos-supervisor start <id>    # wieder starten
+```
+
+- `serve` beantwortet den Kern über einen Unix-Socket: Zustand und Verbrauch der Module, den [Katalog](supervisor.md#katalog) unter `/usr/share/vereinos/catalog` (`--catalog` ändert das) und Aufträge zum Installieren und Entfernen aus der Oberfläche. Nur der eigene Benutzer und die Gruppe aus `--socket-group` dürfen ihn nutzen.
+- `install --manifest …`, `list` und `remove <id> [--purge]` gibt es weiter auf der Kommandozeile, siehe [Befehle](supervisor.md#befehle).
+- Ein `serve` und ein Befehl auf der Kommandozeile schließen sich über die Sperrdatei gegenseitig aus: Der zweite endet mit Exit-Code 1 bzw. einem Auftrag `locked`.
+
 ## Server-Befehl: externe Anmeldung
 
 Nicht Teil von `vos`, sondern des Kerns: `vos-core external-login` schaltet die Anmeldung über einen externen OpenID-Anbieter frei (Google, Microsoft oder ein anderer OIDC-Anbieter). Er läuft wie `vos-core recover` auf dem Server als Besitzer der Datenbank, liest dieselbe Konfiguration und schreibt ins Prüfprotokoll mit dem Akteur `system/cli` (braucht also die vorhandene `core.key`). Datenschutz und API: [Anmeldung](datenschutz/anmeldung.md), Abschnitt „Externe Anbieter“; ausgehende Verbindungen: [Konfiguration](konfiguration.md#ausgehende-verbindungen).
