@@ -4,7 +4,7 @@
   "name": { "de": "Imkerei", "en": "Beekeeping" },
   "image": "codeberg.org/oerm/vereinos-imkerei",
   "ingress": { "port": 8080, "path": "/" },
-  "permissions": [],
+  "permissions": ["core.members.read"],
   "provides": {
     "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken"]
   },

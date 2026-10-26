@@ -27,8 +27,8 @@ const (
 	// exitCorrupt is the exit code for a damaged backup.
 	exitCorrupt = 3
 
-	// backupTmpName is the private directory for the plain dump while it
-	// is encrypted; the dump never stays.
+	// backupTmpName is the private directory for the plain dump or volume
+	// copy while it is encrypted; neither ever stays.
 	backupTmpName = "backup-tmp"
 	// dumpEntry is the name of the pg_dump file in a module backup.
 	dumpEntry = "database.pgdump"
@@ -68,7 +68,7 @@ func fromBackup(err error) error {
 
 func backupCreate(ctx context.Context, args []string, env Env, log *slog.Logger) error {
 	fs := newFlags("backup create")
-	all := fs.Bool("all", false, `every installed module with database "postgres"`)
+	all := fs.Bool("all", false, "every installed module with a database of its own")
 	outFlag := fs.String("out-dir", "", "backup directory")
 	keepDays := fs.Int("keep-days", backup.DefaultKeepDays, "delete backups older than this many days")
 	recipients := fs.String("recipients", backup.DefaultRecipients, "recipients file")
@@ -93,18 +93,11 @@ func backupCreate(ctx context.Context, args []string, env Env, log *slog.Logger)
 		return err
 	}
 	// Recipients and backup directory are checked once, before any module.
-	rs, err := backup.ReadRecipients(*recipients)
+	t, err := newBackupTarget(dir, *outFlag, *recipients, env)
 	if err != nil {
-		return fromBackup(err)
+		return err
 	}
-	outDir, err := backup.OutDir(*outFlag, env.Getenv, backup.DefaultModulesDir)
-	if err == nil {
-		err = backup.CheckDir(outDir, os.Getuid())
-	}
-	if err != nil {
-		return fromBackup(err)
-	}
-	t := backupTarget{dir: dir, outDir: outDir, recipients: rs, keepDays: *keepDays}
+	t.keepDays = *keepDays
 	if *all {
 		return backupAll(ctx, env, log, t)
 	}
@@ -116,16 +109,38 @@ type backupTarget struct {
 	dir, outDir string
 	recipients  []age.Recipient
 	keepDays    int
+	// rotated: outDir is the directory create uses without --out-dir, so
+	// the nightly run deletes old backups there.
+	rotated bool
+}
+
+// newBackupTarget reads the recipients file and checks the backup
+// directory (exit 2 if either is wrong).
+func newBackupTarget(dir, outFlag, recipients string, env Env) (backupTarget, error) {
+	rs, err := backup.ReadRecipients(recipients)
+	if err != nil {
+		return backupTarget{}, fromBackup(err)
+	}
+	outDir, err := backup.OutDir(outFlag, env.Getenv, backup.DefaultModulesDir)
+	if err == nil {
+		err = backup.CheckDir(outDir, os.Getuid())
+	}
+	if err != nil {
+		return backupTarget{}, fromBackup(err)
+	}
+	def, err := backup.OutDir("", env.Getenv, backup.DefaultModulesDir)
+	return backupTarget{dir: dir, outDir: outDir, recipients: rs, rotated: err == nil && def == outDir}, nil
 }
 
 // errModuleGone is the "not installed" error of backupAll: the module was
 // removed after the list was read.
 var errModuleGone = errors.New("module removed meanwhile")
 
-// backupAll backs up every installed module with database "postgres", one
-// after the other, each like backup create <id>. Modules without a
-// database of their own, of another kind and with a stopped db are
-// skipped; a failure does not stop the others but ends with exit 1.
+// backupAll backs up every installed module with a database of its own,
+// one after the other, each like backup create <id>; sqlite modules also
+// when they are stopped. Modules without a database of their own and
+// postgres modules with a stopped db are skipped; a failure does not stop
+// the others but ends with exit 1.
 func backupAll(ctx context.Context, env Env, log *slog.Logger, t backupTarget) error {
 	var mods []State
 	for _, d := range []string{t.dir, modulesDir(t.dir)} {
@@ -165,16 +180,19 @@ func backupAll(ctx context.Context, env Env, log *slog.Logger, t backupTarget) e
 		if st.Database != "postgres" {
 			// state.json names postgres only; the kind of the others is in
 			// the stored module.json.
-			switch db, err := storedDatabase(t.dir, id); {
+			db, err := storedDatabase(t.dir, id)
+			switch {
 			case err != nil:
 				log.Warn("stored module.json unreadable, so the kind of database is unknown; skipped", "module", id, "err", err)
 			case db == "":
 				log.Info("module has no database of its own, skipped", "module", id)
-			default:
+			case db != "sqlite":
 				log.Warn("backups of this kind of database are not supported yet, skipped", "module", id, "database", db)
 			}
-			skipped++
-			continue
+			if err != nil || db != "sqlite" {
+				skipped++
+				continue
+			}
 		}
 		err := backupModule(ctx, env, log, t, id, errModuleGone)
 		var nr *dbNotReadyError
@@ -225,9 +243,18 @@ func backupModule(ctx context.Context, env Env, log *slog.Logger, t backupTarget
 	if err := removeStaleDumps(t.dir); err != nil {
 		return err
 	}
-	st, err := postgresModule(t.dir, id, exists, notInstalled)
+	st, kind, err := backupState(t.dir, id, exists, notInstalled)
 	if err != nil {
 		return err
+	}
+	if kind == "sqlite" {
+		// A failed start does not hold up the backup; the run still fails.
+		rerr := restartIfLeftStopped(ctx, env, log, t.dir, id)
+		res, err := backupVolume(ctx, env, log, t, st, true)
+		if res.Path == "" {
+			return errors.Join(rerr, err)
+		}
+		return errors.Join(rerr, err, rotate(env, log, t, id, res))
 	}
 	name, err := dbName(id)
 	if err != nil {
@@ -269,12 +296,21 @@ func backupModule(ctx context.Context, env Env, log *slog.Logger, t backupTarget
 	if err != nil {
 		return fromBackup(err)
 	}
-	removed, rerr := backup.Rotate(t.outDir, m.Kind, env.Now(), t.keepDays)
 	log.Info("backup written", "module", id, "file", filepath.Base(res.Path), "size", res.Size,
-		"duration", time.Since(start).Round(time.Millisecond).String(), "deleted_old", len(removed))
+		"duration", time.Since(start).Round(time.Millisecond).String())
+	return rotate(env, log, t, id, res)
+}
+
+// rotate prints the path of the new backup res of module id and deletes
+// the module's old backups.
+func rotate(env Env, log *slog.Logger, t backupTarget, id string, res backup.Result) error {
 	fmt.Fprintln(env.Stdout, res.Path)
-	if rerr != nil {
-		return fmt.Errorf("the backup is complete, but deleting old backups failed: %w", rerr)
+	removed, err := backup.Rotate(t.outDir, backup.ModuleKind(id), env.Now(), t.keepDays)
+	if len(removed) > 0 {
+		log.Info("old backups deleted", "module", id, "deleted_old", len(removed))
+	}
+	if err != nil {
+		return fmt.Errorf("the backup is complete, but deleting old backups failed: %w", err)
 	}
 	return nil
 }
@@ -290,28 +326,36 @@ func withStderr(err, cause error) error {
 	return err
 }
 
-// postgresModule returns the state of module id, which must be installed
-// with database "postgres". notInstalled is the error if it is not
+// backupState returns the state of module id and the kind of its
+// database, "postgres" or "sqlite"; a module without a database of its
+// own is refused (exit 2). notInstalled is the error if it is not
 // installed at all.
-func postgresModule(dir, id string, exists bool, notInstalled error) (*State, error) {
+func backupState(dir, id string, exists bool, notInstalled error) (*State, string, error) {
 	var st *State
 	var err error
 	if exists {
 		if st, err = readState(moduleDir(dir, id)); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 	}
 	if st == nil {
-		return nil, notInstalled
+		return nil, "", notInstalled
 	}
-	switch st.Database {
-	case "postgres":
-		return st, nil
-	case "":
-		return nil, usagef("module %s has no database of its own; backups of such modules are not supported yet", id)
-	default:
-		return nil, usagef("module %s keeps its data in a %s volume; backups of such modules are not supported yet", id, st.Database)
+	if st.Database == "postgres" {
+		return st, st.Database, nil
 	}
+	// state.json names postgres only; the kind of the others is in the
+	// stored module.json.
+	db, err := storedDatabase(dir, id)
+	switch {
+	case err != nil:
+		return nil, "", fmt.Errorf("module %s: the stored module.json is unreadable, so the kind of its database is unknown: %w", id, err)
+	case db == "sqlite":
+		return st, db, nil
+	case db == "":
+		return nil, "", usagef("module %s has no database of its own; backups of such modules are not supported yet", id)
+	}
+	return nil, "", usagef("module %s keeps its data in a %s database; backups of such modules are not supported yet", id, db)
 }
 
 // dbNotReadyError means the db container of a module does not run or is
@@ -379,7 +423,20 @@ func backupVerify(args []string, env Env) error {
 	if err != nil {
 		return fromBackup(err)
 	}
-	m, sums, err := backup.ReadFile(path, ids, backup.Handler{})
+	var module bool
+	m, sums, err := backup.ReadFile(path, ids, backup.Handler{
+		Manifest: func(m backup.Manifest) error {
+			_, module = backup.ModuleID(m.Kind)
+			return nil
+		},
+		Entry: func(n string, _ int64, r io.Reader) error {
+			if module && n == volumeEntry {
+				_, err := filterVolume(r, nil, tarFromBackup)
+				return err
+			}
+			return nil
+		},
+	})
 	if err != nil {
 		return fromBackup(err)
 	}
@@ -397,8 +454,10 @@ func backupVerify(args []string, env Env) error {
 func backupRestore(ctx context.Context, args []string, env Env, log *slog.Logger) (err error) {
 	fs := newFlags("backup restore")
 	identity := fs.String("identity", "", "identity file, or - for stdin")
-	yes := fs.Bool("yes", false, "do not ask before replacing the database")
+	yes := fs.Bool("yes", false, "do not ask before replacing the data")
 	dirFlag := fs.String("dir", "", "state directory")
+	outFlag := fs.String("out-dir", "", "backup directory for the backup of the current data (sqlite modules)")
+	recipients := fs.String("recipients", backup.DefaultRecipients, "recipients file for the backup of the current data (sqlite modules)")
 	path, err := parseWithFile(fs, args)
 	if err != nil {
 		return err
@@ -442,10 +501,17 @@ func backupRestore(ctx context.Context, args []string, env Env, log *slog.Logger
 	if err := removeStaleDumps(dir); err != nil {
 		return err
 	}
-	st, err := postgresModule(dir, id, exists,
+	st, kind, err := backupState(dir, id, exists,
 		usagef("module %s is not installed; install version %s first: vos-supervisor install --manifest <module.json of %s %s>, then restore", id, m.Version, id, m.Version))
 	if err != nil {
 		return err
+	}
+	var t backupTarget
+	if kind == "sqlite" {
+		// Before any change: the restore backs up the current data first.
+		if t, err = newBackupTarget(dir, *outFlag, *recipients, env); err != nil {
+			return err
+		}
 	}
 	switch c, cerr := compareVersions(st.Version, m.Version); {
 	case cerr != nil:
@@ -455,18 +521,16 @@ func backupRestore(ctx context.Context, args []string, env Env, log *slog.Logger
 	case c > 0:
 		log.Warn("the backup is of an older version of the module; the module migrates its data forward when it starts", "module", id, "backup_version", m.Version, "installed_version", st.Version)
 	}
+	if kind == "sqlite" {
+		return restoreVolume(ctx, env, log, t, st, path, ids, m)
+	}
 	name, err := dbName(id)
 	if err != nil {
 		return err
 	}
 
 	log.Info("checking backup", "module", id, "file", filepath.Base(path))
-	_, sums, err := backup.ReadFile(path, ids, backup.Handler{Entry: func(n string, _ int64, _ io.Reader) error {
-		if n != dumpEntry {
-			return fmt.Errorf("%w: unexpected entry %q in a module backup", backup.ErrCorrupt, n)
-		}
-		return nil
-	}})
+	_, sums, err := backup.ReadFile(path, ids, backup.Handler{Entry: checkModuleEntry(id, kind)})
 	if err != nil {
 		return fromBackup(err)
 	}
@@ -603,20 +667,23 @@ func modulePassword(dir, id string) (string, error) {
 	return pw, nil
 }
 
-// removeStaleDumps deletes plain dumps that a run killed in the middle of
-// pg_dump left in backup-tmp/. The caller holds the lock of the state
-// directory, so no other run is using them.
+// removeStaleDumps deletes plain dumps and volume copies that a run
+// killed in the middle of pg_dump or docker cp left in backup-tmp/. The
+// caller holds the lock of the state directory, so no other run is using
+// them.
 func removeStaleDumps(dir string) error {
 	if exists, err := existingPrivateDir(backupTmpDir(dir)); err != nil || !exists {
 		return err
 	}
-	left, err := filepath.Glob(filepath.Join(backupTmpDir(dir), "dump-*"))
-	if err != nil {
-		return err
-	}
-	for _, p := range left {
-		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("remove the leftover plain dump %s: %w", p, err)
+	for _, pattern := range []string{"dump-*", volumeTmpPattern} {
+		left, err := filepath.Glob(filepath.Join(backupTmpDir(dir), pattern))
+		if err != nil {
+			return err
+		}
+		for _, p := range left {
+			if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("remove the leftover plain copy %s: %w", p, err)
+			}
 		}
 	}
 	return nil
@@ -655,18 +722,18 @@ func startModule(ctx context.Context, env Env, dir string, st *State) error {
 	if err := env.Docker.ComposeUp(ctx, project, file); err != nil {
 		return err
 	}
-	if err := waitRunning(ctx, env, project, file, st.ID, true, st.Ingress); err != nil {
+	if err := waitRunning(ctx, env, project, file, st.ID, st.Database == "postgres", st.Ingress); err != nil {
 		return fmt.Errorf("%w; see docker compose -p %s -f %s logs", err, project, file)
 	}
 	return nil
 }
 
-// confirmRestore asks for the module ID on stdin before its database is replaced.
+// confirmRestore asks for the module ID on stdin before its data is replaced.
 func confirmRestore(id string, m backup.Manifest, env Env) error {
 	if !env.Interactive || env.Stdin == nil {
-		return usagef("backup restore replaces the database of module %s; stdin is not a terminal to confirm it, pass --yes to confirm", id)
+		return usagef("backup restore replaces the data of module %s; stdin is not a terminal to confirm it, pass --yes to confirm", id)
 	}
-	fmt.Fprintf(env.Stderr, "This replaces the database of module %s with the backup of %s; changes since then are lost. Type the module ID to confirm: ",
+	fmt.Fprintf(env.Stderr, "This replaces the data of module %s with the backup of %s; changes since then are lost. Type the module ID to confirm: ",
 		id, m.CreatedAt.UTC().Format(time.RFC3339))
 	line, err := bufio.NewReader(env.Stdin).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {

@@ -2,17 +2,22 @@ package api_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
 )
 
-// TestLogsHoldNoPersonalData runs a whole flow (sign-in, CRUD, export,
-// erase, refused calls) and checks the log: method, route, status and
-// duration only, no subject, name, token, coordinates, notes or names of
-// apiaries.
+// TestLogsHoldNoPersonalData runs a whole flow (sign-in, CRUD, shares,
+// the member directory and its reconciliation, export, erase, refused
+// calls) and checks the log: method, route, status and duration only, no
+// subject, name, token, member ID, credentials, coordinates, notes or
+// names of apiaries.
 func TestLogsHoldNoPersonalData(t *testing.T) {
 	// Lines written to the default logger by mistake land here too.
 	var fallback bytes.Buffer
@@ -25,6 +30,8 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	secretWords := []string{
 		anna.sub, anna.name, "Anna", "Imkerin", c.Value, secret,
 		"Lindenhof", "50.8312", "12.9255", "aggressiv", "Ostvolk", "Königin",
+		bernd.sub, bernd.name, "Bernd", "Bienenfreund", clara.sub, "Clara", "sub-nobody-Lq8",
+		url.QueryEscape(secret), base64.StdEncoding.EncodeToString([]byte(clientID + ":" + url.QueryEscape(secret))),
 	}
 	var a idJSON
 	decodeBody(t, e.call(c, "POST", "/api/apiaries", map[string]any{"name": "Lindenhof", "location": "Lindenhof", "latitude": 50.8312, "longitude": 12.9255}), &a)
@@ -38,6 +45,32 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	e.call(c, "PATCH", "/api/hives/"+h.ID, map[string]any{"notes": "aggressiv"})
 	e.call(c, "POST", "/api/hives", map[string]any{"name": "Ostvolk", "apiaryId": a.ID, "notes": "aggressiv", "oops": 1})
 	e.call(c, "DELETE", "/api/hives/"+h.ID, nil)
+	// Shares: add, list, change, the directory, a helper who goes
+	// missing and comes back, a failing directory, leaving.
+	cb := e.signIn(bernd)
+	var m idJSON
+	decodeBody(t, e.call(c, "POST", "/api/apiaries/"+a.ID+"/members", map[string]any{"userId": bernd.sub, "role": "EDITOR"}), &m)
+	e.call(c, "POST", "/api/apiaries/"+a.ID+"/members", map[string]any{"userId": "sub-nobody-Lq8", "role": "VIEWER"})
+	e.call(c, "POST", "/api/apiaries/"+a.ID+"/members", map[string]any{"userId": bernd.sub, "role": "VIEWER"})
+	e.call(c, "GET", "/api/apiaries/"+a.ID+"/members", nil)
+	e.call(c, "PATCH", "/api/apiaries/"+a.ID+"/members/"+m.ID, map[string]any{"role": "VIEWER"})
+	e.call(c, "GET", "/api/directory", nil)
+	e.call(cb, "GET", "/api/apiaries", nil)
+	e.call(cb, "PATCH", "/api/hives/"+h.ID, map[string]any{"notes": "aggressiv"})
+	e.setDirectory(anna, clara)
+	e.now = e.now.Add(directory.RefreshEvery)
+	mustStatus(t, e.call(cb, "GET", "/api/apiaries/"+a.ID, nil), http.StatusNotFound)
+	e.setDirectory(anna, bernd, clara)
+	e.now = e.now.Add(directory.RefreshEvery)
+	mustStatus(t, e.call(cb, "GET", "/api/apiaries/"+a.ID, nil), http.StatusOK)
+	e.setDirStatus(http.StatusForbidden)
+	e.now = e.now.Add(directory.RefreshEvery)
+	e.call(cb, "GET", "/api/apiaries/"+a.ID, nil)
+	e.setDirStatus(0)
+	e.now = e.now.Add(directory.RefreshEvery)
+	mustStatus(t, e.call(cb, "DELETE", "/api/apiaries/"+a.ID+"/members/me", nil), http.StatusNoContent)
+	e.vosCall("GET", "/vos/export?subject="+bernd.sub)
+	e.vosCall("POST", "/vos/erase?subject="+bernd.sub)
 	e.vosCall("GET", "/vos/export?subject="+anna.sub)
 	e.vosCall("GET", "/vos/records")
 	e.vosCall("GET", "/vos/health")
@@ -56,6 +89,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	r.Header.Set("Origin", moduleURL)
 	e.do(r)
 	secretWords = append(secretWords, e.issued...)
+	secretWords = append(secretWords, m.ID, cb.Value)
 	secretWords = append(secretWords, loc.Query().Get("state"), loc.Query().Get("nonce"), login.Value)
 
 	logs := e.logs.String() + fallback.String()
@@ -68,7 +102,11 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	if strings.Contains(logs, a.ID) || strings.Contains(logs, "subject=") {
 		t.Error("log holds a path instead of its pattern")
 	}
-	for _, want := range []string{"route=/api/apiaries", "route=/api/hives/{id}", "route=/vos/export", "status=401", "route=/callback"} {
+	for _, want := range []string{
+		"route=/api/apiaries", "route=/api/hives/{id}", "route=/vos/export", "status=401", "route=/callback",
+		"route=/api/apiaries/{id}/members/{memberId}", "route=/api/directory", "route=/api/apiaries/{id}/members/me",
+		"shares reconciled", "missing=1", "back=1", "fetching the member directory failed", "403",
+	} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("log lacks %q", want)
 		}

@@ -14,7 +14,7 @@ const (
 	InspectionDataDriven = "data_driven"
 )
 
-// Apiary is a Stand of one owner.
+// Apiary is a Stand, as one actor sees it.
 type Apiary struct {
 	ID        string
 	Name      string
@@ -25,12 +25,16 @@ type Apiary struct {
 	InspectionType string
 	// HiveCount counts all hives of the apiary, archived ones included.
 	HiveCount int
+	// Role is the role of the actor that read the apiary.
+	Role      Role
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
 
+// apiaryColumns need the aliases a (apiaries) and x (access, or a
+// constant role).
 const apiaryColumns = `a.id, a.name, a.location, a.latitude, a.longitude, a.inspection_type, a.created_at, a.updated_at,
-	(SELECT count(*) FROM hives h WHERE h.apiary_id = a.id)`
+	(SELECT count(*) FROM hives h WHERE h.apiary_id = a.id), x.role`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -39,7 +43,7 @@ func scanApiary(row scanner) (Apiary, error) {
 	var loc sql.NullString
 	var lat, lon sql.NullFloat64
 	var created, updated string
-	if err := row.Scan(&a.ID, &a.Name, &loc, &lat, &lon, &a.InspectionType, &created, &updated, &a.HiveCount); err != nil {
+	if err := row.Scan(&a.ID, &a.Name, &loc, &lat, &lon, &a.InspectionType, &created, &updated, &a.HiveCount, &a.Role); err != nil {
 		return Apiary{}, err
 	}
 	if loc.Valid {
@@ -61,9 +65,15 @@ func scanApiary(row scanner) (Apiary, error) {
 	return a, nil
 }
 
-// Apiaries returns the apiaries of owner by name.
-func (s *Store) Apiaries(ctx context.Context, owner string) ([]Apiary, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+apiaryColumns+` FROM apiaries a WHERE a.owner_sub = ? ORDER BY a.name, a.id`, owner)
+// Apiaries returns the apiaries actor reaches, its own and shared ones, by
+// name.
+func (s *Store) Apiaries(ctx context.Context, actor Actor) ([]Apiary, error) {
+	return s.queryApiaries(ctx, accessCTE+`SELECT `+apiaryColumns+` FROM apiaries a JOIN access x ON x.apiary_id = a.id
+		ORDER BY a.name, a.id`, actor.args()...)
+}
+
+func (s *Store) queryApiaries(ctx context.Context, q string, args ...any) ([]Apiary, error) {
+	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: apiaries: %w", err)
 	}
@@ -82,17 +92,18 @@ func (s *Store) Apiaries(ctx context.Context, owner string) ([]Apiary, error) {
 	return list, nil
 }
 
-// Apiary returns apiary id of owner, or ErrNotFound.
-func (s *Store) Apiary(ctx context.Context, owner, id string) (Apiary, error) {
-	return getApiary(ctx, s.db, owner, id)
+// Apiary returns apiary id as actor sees it, or ErrNotFound.
+func (s *Store) Apiary(ctx context.Context, actor Actor, id string) (Apiary, error) {
+	return getApiary(ctx, s.db, actor, id)
 }
 
 type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-func getApiary(ctx context.Context, q querier, owner, id string) (Apiary, error) {
-	a, err := scanApiary(q.QueryRowContext(ctx, `SELECT `+apiaryColumns+` FROM apiaries a WHERE a.id = ? AND a.owner_sub = ?`, id, owner))
+func getApiary(ctx context.Context, q querier, actor Actor, id string) (Apiary, error) {
+	a, err := scanApiary(q.QueryRowContext(ctx, accessCTE+`SELECT `+apiaryColumns+` FROM apiaries a JOIN access x ON x.apiary_id = a.id
+		WHERE a.id = :id`, actor.args(sql.Named("id", id))...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Apiary{}, ErrNotFound
 	}
@@ -102,28 +113,41 @@ func getApiary(ctx context.Context, q querier, owner, id string) (Apiary, error)
 	return a, nil
 }
 
-// CreateApiary stores a new apiary of owner with the fields of a; ID and
-// times are set here.
-func (s *Store) CreateApiary(ctx context.Context, owner string, a Apiary) (Apiary, error) {
+// ownApiary returns apiary id if actor reaches it as owner: ErrNotFound if
+// it does not reach it at all, a *ForbiddenError for a helper.
+func ownApiary(ctx context.Context, q querier, actor Actor, id string) (Apiary, error) {
+	a, err := getApiary(ctx, q, actor, id)
+	if err != nil {
+		return Apiary{}, err
+	}
+	if a.Role != RoleOwner {
+		return Apiary{}, &ForbiddenError{Role: a.Role}
+	}
+	return a, nil
+}
+
+// CreateApiary stores a new apiary owned by actor with the fields of a; ID
+// and times are set here.
+func (s *Store) CreateApiary(ctx context.Context, actor Actor, a Apiary) (Apiary, error) {
 	a.ID = s.newID()
 	now := FormatTime(s.now())
 	if a.InspectionType == "" {
 		a.InspectionType = InspectionDataDriven
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO apiaries (id, owner_sub, name, location, latitude, longitude, inspection_type, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, a.ID, owner, a.Name, a.Location, a.Latitude, a.Longitude, a.InspectionType, now, now)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, a.ID, actor.Sub, a.Name, a.Location, a.Latitude, a.Longitude, a.InspectionType, now, now)
 	if err != nil {
 		return Apiary{}, fmt.Errorf("store: create apiary: %w", err)
 	}
-	return s.Apiary(ctx, owner, a.ID)
+	return s.Apiary(ctx, actor, a.ID)
 }
 
-// UpdateApiary loads apiary id of owner, lets change edit name, location,
-// coordinates and inspection type, and stores the result. An error of
-// change is returned as it is and nothing is stored.
-func (s *Store) UpdateApiary(ctx context.Context, owner, id string, change func(*Apiary) error) (Apiary, error) {
+// UpdateApiary loads apiary id, which actor must own, lets change edit
+// name, location, coordinates and inspection type, and stores the result.
+// An error of change is returned as it is and nothing is stored.
+func (s *Store) UpdateApiary(ctx context.Context, actor Actor, id string, change func(*Apiary) error) (Apiary, error) {
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		a, err := getApiary(ctx, tx, owner, id)
+		a, err := ownApiary(ctx, tx, actor, id)
 		if err != nil {
 			return err
 		}
@@ -131,7 +155,7 @@ func (s *Store) UpdateApiary(ctx context.Context, owner, id string, change func(
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE apiaries SET name = ?, location = ?, latitude = ?, longitude = ?, inspection_type = ?, updated_at = ?
-			WHERE id = ? AND owner_sub = ?`, a.Name, a.Location, a.Latitude, a.Longitude, a.InspectionType, FormatTime(s.now()), id, owner)
+			WHERE id = ? AND owner_sub = ?`, a.Name, a.Location, a.Latitude, a.Longitude, a.InspectionType, FormatTime(s.now()), id, actor.Sub)
 		if err != nil {
 			return fmt.Errorf("store: update apiary: %w", err)
 		}
@@ -140,19 +164,19 @@ func (s *Store) UpdateApiary(ctx context.Context, owner, id string, change func(
 	if err != nil {
 		return Apiary{}, err
 	}
-	return s.Apiary(ctx, owner, id)
+	return s.Apiary(ctx, actor, id)
 }
 
-// DeleteApiary deletes apiary id of owner together with its hives and
-// returns it as it was.
-func (s *Store) DeleteApiary(ctx context.Context, owner, id string) (Apiary, error) {
+// DeleteApiary deletes apiary id, which actor must own, together with its
+// hives and shares, and returns it as it was.
+func (s *Store) DeleteApiary(ctx context.Context, actor Actor, id string) (Apiary, error) {
 	var a Apiary
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
-		if a, err = getApiary(ctx, tx, owner, id); err != nil {
+		if a, err = ownApiary(ctx, tx, actor, id); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM apiaries WHERE id = ? AND owner_sub = ?`, id, owner); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM apiaries WHERE id = ? AND owner_sub = ?`, id, actor.Sub); err != nil {
 			return fmt.Errorf("store: delete apiary: %w", err)
 		}
 		return nil

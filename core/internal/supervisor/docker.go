@@ -51,6 +51,17 @@ type Docker interface {
 	// ComposeUpService starts one service of project without its
 	// dependencies (compose up -d --no-deps).
 	ComposeUpService(ctx context.Context, project, file, service string) error
+	// ComposeCreate creates the containers, networks and volumes of
+	// project without starting them (compose up --no-start --no-build).
+	ComposeCreate(ctx context.Context, project, file string) error
+	// CopyFrom writes path of container as a tar stream to w (docker cp
+	// <container>:<path> -); the container may be stopped. A failure gives
+	// an *ExecError: docker's messages may name files inside the container.
+	CopyFrom(ctx context.Context, container, path string, w io.Writer, timeout time.Duration) error
+	// CopyTo unpacks the tar stream r into the directory path of container
+	// (docker cp -a - <container>:<path>), owned by the container's user.
+	// The container may be created but not started. Errors as CopyFrom.
+	CopyTo(ctx context.Context, container, path string, r io.Reader, timeout time.Duration) error
 }
 
 // ExecError is a command of Exec that failed. Error leaves out what the
@@ -266,6 +277,40 @@ func (c *CLI) ComposeStopService(ctx context.Context, project, file, service str
 func (c *CLI) ComposeUpService(ctx context.Context, project, file, service string) error {
 	_, err := c.run(ctx, orDefault(c.UpTimeout, 2*time.Minute), "compose", "-p", project, "-f", file, "up", "-d", "--no-build", "--no-deps", service)
 	return err
+}
+
+func (c *CLI) ComposeCreate(ctx context.Context, project, file string) error {
+	_, err := c.run(ctx, orDefault(c.UpTimeout, 2*time.Minute), "compose", "-p", project, "-f", file, "up", "--no-start", "--no-build")
+	return err
+}
+
+func (c *CLI) CopyFrom(ctx context.Context, container, path string, w io.Writer, timeout time.Duration) error {
+	return c.stream(ctx, timeout, nil, w, "cp", "--", container+":"+path, "-")
+}
+
+func (c *CLI) CopyTo(ctx context.Context, container, path string, r io.Reader, timeout time.Duration) error {
+	return c.stream(ctx, timeout, r, nil, "cp", "-a", "--", "-", container+":"+path)
+}
+
+// stream runs docker with stdin and stdout connected to r and w. Like
+// Exec it keeps docker's stderr out of the error message.
+func (c *CLI) stream(ctx context.Context, timeout time.Duration, r io.Reader, w io.Writer, args ...string) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, c.bin(), args...)
+	cmd.WaitDelay = 5 * time.Second
+	cmd.Stdin, cmd.Stdout = r, w
+	stderr := &tailBuffer{max: maxStderr}
+	cmd.Stderr = stderr
+	err := cmd.Run()
+	name := "docker " + args[0]
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("%s: no answer within %s: %w", name, timeout, context.DeadlineExceeded)
+	}
+	if err != nil {
+		return &ExecError{Name: name, Err: err, Stderr: strings.TrimSpace(stderr.String())}
+	}
+	return nil
 }
 
 func (c *CLI) Exec(ctx context.Context, container string, env []string, stdin io.Reader, stdout io.Writer, timeout time.Duration, args ...string) error {
