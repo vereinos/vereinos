@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 	"text/tabwriter"
@@ -135,11 +137,18 @@ func (c *cli) membersLeave(args []string) error {
 	body := map[string]string{"left_on": *on}
 	path := membersPath + "/" + url.PathEscape(pos[0]) + "/leave"
 	if err := cl.do(c.ctx, "POST", path, body, &m); err != nil {
+		if isAPIError(err, http.StatusForbidden, "forbidden") {
+			return errLeaveForbidden
+		}
 		return err
 	}
 	fmt.Fprintf(c.stdout, "Member %s leaves on %s (status: %s).\n", m.ID, *on, m.Status)
 	return nil
 }
+
+// errLeaveForbidden explains a 403 of leaving: besides the right, the core
+// asks that the actor may withdraw every role of the member's account.
+var errLeaveForbidden = errors.New("not allowed: leaving needs core.members.write, and the member's account must not hold roles you may not withdraw yourself (an admin account only by an administrator)")
 
 func checkDate(flag, v string) error {
 	if _, err := time.Parse(time.DateOnly, v); err != nil {

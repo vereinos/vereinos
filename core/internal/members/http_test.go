@@ -1,6 +1,7 @@
 package members
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 )
 
 // fakeAuth records the rights it was asked for and answers with err or
@@ -422,6 +424,40 @@ func TestAPIAuditFailure(t *testing.T) {
 			// Reading needs no audit log entry and still works.
 			if rec := a.do("GET", self, ""); rec.Code != http.StatusOK {
 				t.Fatalf("get: %d", rec.Code)
+			}
+		})
+	}
+}
+
+// A refusal of the leave guard is 403 forbidden, any other error of it 500
+// internal without details; the date stays as it was.
+func TestAPILeaveGuard(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		guardErr error
+		status   int
+		body     string
+	}{
+		{"refused", fmt.Errorf("vos-core: %w", access.ErrForbidden), http.StatusForbidden, `{"error":"forbidden"}`},
+		{"fails", errors.New("auth: account of member: database is locked"), http.StatusInternalServerError, `{"error":"internal"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newAPI(t)
+			m := mustCreate(t, a.svc, "Erika", "Mustermann", "2020-01-01")
+			var by string
+			a.svc.SetLeaveGuard(func(_ context.Context, actor audit.Actor, _ string) error {
+				by = actor.Type + "/" + actor.ID
+				return tc.guardErr
+			})
+			rec := a.do("POST", Prefix+"/"+m.ID+"/leave", `{"left_on":"2026-06-30"}`)
+			if rec.Code != tc.status || strings.TrimSpace(rec.Body.String()) != tc.body {
+				t.Fatalf("leave = %d %s, want %d %s", rec.Code, rec.Body, tc.status, tc.body)
+			}
+			if by != "user/p1" {
+				t.Fatalf("guard got actor %q, want user/p1", by)
+			}
+			if stored, _ := a.svc.Get(context.Background(), m.ID); stored.LeftOn != "" {
+				t.Fatalf("left_on = %q after the refused leave", stored.LeftOn)
 			}
 		})
 	}

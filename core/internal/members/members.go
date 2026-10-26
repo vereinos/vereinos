@@ -120,6 +120,8 @@ type Service struct {
 	log       *audit.Log
 	retention int
 	now       func() time.Time
+	// leaveGuard runs before Leave changes anything, see SetLeaveGuard.
+	leaveGuard func(ctx context.Context, by audit.Actor, memberID string) error
 	// afterLeave runs after a committed Leave, see SetAfterLeave.
 	afterLeave func(ctx context.Context, memberID string) error
 	// beforeErase runs inside the purge transaction, see SetBeforeErase.
@@ -146,6 +148,17 @@ func New(st *store.Store, log *audit.Log, retentionYears int) (*Service, error) 
 // logged: Leave still succeeds. Call it before the service is used.
 func (s *Service) SetAfterLeave(hook func(ctx context.Context, memberID string) error) {
 	s.afterLeave = hook
+}
+
+// SetLeaveGuard sets a hook that every Leave runs with the actor and the
+// member id after checking date and id, before it changes anything, also
+// when it replaces a date. An error stops Leave: nothing is stored or
+// recorded and the hook of SetAfterLeave does not run; Leave returns the
+// error wrapped. vos-core uses it to check that by may withdraw the roles
+// of the member's account (access.ErrForbidden, HTTP 403). Call it before
+// the service is used.
+func (s *Service) SetLeaveGuard(hook func(ctx context.Context, by audit.Actor, memberID string) error) {
+	s.leaveGuard = hook
 }
 
 // SetBeforeErase sets a hook that PurgeExpired runs for every member it
@@ -347,8 +360,8 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Chang
 }
 
 // Leave sets the leaving date; a second call replaces it. leftOn may lie in
-// the future but not before the joining date. Afterwards the hook set with
-// SetAfterLeave runs.
+// the future but not before the joining date. The hook set with
+// SetLeaveGuard runs first, the one set with SetAfterLeave afterwards.
 func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) (Member, error) {
 	if err := checkActor(by); err != nil {
 		return Member{}, err
@@ -360,6 +373,11 @@ func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) 
 	}
 	if !validID(id) {
 		return Member{}, ErrNotFound
+	}
+	if s.leaveGuard != nil {
+		if err := s.leaveGuard(ctx, by, id); err != nil {
+			return Member{}, fmt.Errorf("members: leave %s: %w", id, err)
+		}
 	}
 	var m Member
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {

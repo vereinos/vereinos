@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
@@ -1005,5 +1006,87 @@ func TestAfterLeaveHook(t *testing.T) {
 	}
 	if fmt.Sprint(calls) != fmt.Sprint([]string{m.ID, m.ID}) {
 		t.Fatalf("hook calls = %v, want twice %s", calls, m.ID)
+	}
+}
+
+// The leave guard gets actor and member id before anything changes; its
+// error stops Leave: no new date, no member.leave entry, no after-leave
+// hook. Without an error Leave goes on as without a guard.
+func TestLeaveGuard(t *testing.T) {
+	errBoom := errors.New("boom")
+	cases := []struct {
+		name     string
+		previous string // leaving date before the call, "" for none
+		guardErr error
+	}{
+		{"refused, new date", "", access.ErrForbidden},
+		{"refused, replacing", "2026-12-31", access.ErrForbidden},
+		{"fails, new date", "", errBoom},
+		{"fails, replacing", "2026-12-31", errBoom},
+		{"allowed, new date", "", nil},
+		{"allowed, replacing", "2026-12-31", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			svc, _, _ := newService(t, 3, "2026-05-01")
+			m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
+			if tc.previous != "" {
+				m = mustLeave(t, svc, m.ID, tc.previous)
+			}
+			before := records(t, svc)
+			var guarded []string
+			svc.SetLeaveGuard(func(_ context.Context, by audit.Actor, id string) error {
+				guarded = append(guarded, by.Type+"/"+by.ID+" "+id)
+				return tc.guardErr
+			})
+			var after int
+			svc.SetAfterLeave(func(context.Context, string) error { after++; return nil })
+
+			got, err := svc.Leave(ctx, testActor, m.ID, "2026-06-30")
+			if want := []string{"user/test-admin " + m.ID}; !slices.Equal(guarded, want) {
+				t.Fatalf("guard calls = %q, want %q", guarded, want)
+			}
+			stored, _ := svc.Get(ctx, m.ID)
+			if tc.guardErr != nil {
+				if !errors.Is(err, tc.guardErr) {
+					t.Fatalf("Leave = %v, want %v", err, tc.guardErr)
+				}
+				if stored != m || stored.LeftOn != tc.previous {
+					t.Fatalf("refused leave changed the row: %+v, want %+v", stored, m)
+				}
+				if got := records(t, svc); !slices.Equal(got, before) {
+					t.Fatalf("refused leave recorded %q", got[len(before):])
+				}
+				if after != 0 {
+					t.Fatalf("after-leave hook ran %d times", after)
+				}
+				return
+			}
+			if err != nil || got.LeftOn != "2026-06-30" || stored != got {
+				t.Fatalf("Leave = %+v, %v; stored %+v", got, err, stored)
+			}
+			if n := len(records(t, svc)) - len(before); n != 1 || after != 1 {
+				t.Fatalf("new entries = %d, after-leave calls = %d, want 1 and 1", n, after)
+			}
+		})
+	}
+}
+
+// The guard runs only after date and id are checked.
+func TestLeaveGuardAfterChecks(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := newService(t, 3, "2026-05-01")
+	m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
+	var calls int
+	svc.SetLeaveGuard(func(context.Context, audit.Actor, string) error { calls++; return nil })
+	if _, err := svc.Leave(ctx, testActor, m.ID, "2026-02-30"); err == nil {
+		t.Fatal("Leave with an invalid date succeeded")
+	}
+	if _, err := svc.Leave(ctx, testActor, "not-an-id", "2026-01-01"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Leave(bad id) = %v", err)
+	}
+	if calls != 0 {
+		t.Fatalf("guard ran %d times before the checks passed", calls)
 	}
 }

@@ -515,3 +515,23 @@ func TestRolesDetails(t *testing.T) {
 		t.Fatalf("audit refuses the details: %v", err)
 	}
 }
+
+// AccountOfMember finds the account by its member, with the remembered
+// roles; a member without an account is ErrNotFound.
+func TestAccountOfMember(t *testing.T) {
+	ctx := context.Background()
+	e := newLockEnv(t)
+	e.addAccount(accK, memberA, "kasse")
+	if _, err := e.svc.AccountOfMember(ctx, memberB); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("member without account = %v, want ErrNotFound", err)
+	}
+	acc, err := e.svc.AccountOfMember(ctx, memberA)
+	if err != nil || acc.ID != accK || acc.MemberID != memberA || acc.Disabled() || fmt.Sprint(acc.LockedRoles) != "[]" {
+		t.Fatalf("active account = %+v, %v", acc, err)
+	}
+	wantStatus(t, e.accounts("POST", "/"+accK+"/lock", nil, e.admin), http.StatusOK, "")
+	acc, err = e.svc.AccountOfMember(ctx, memberA)
+	if err != nil || acc.DisabledReason != DisabledAdmin || fmt.Sprint(acc.LockedRoles) != "[kasse]" {
+		t.Fatalf("locked account = %+v, %v", acc, err)
+	}
+}

@@ -387,7 +387,8 @@
       "date": "Austrittsdatum",
       "hint": "Ab diesem Tag gilt die Person als ausgetreten. Danach bleiben die Daten nur bis zum Ende der Aufbewahrungsfrist gespeichert und werden dann automatisch und endgültig gelöscht. Das Datum kannst du später ändern, den Austritt aber nicht zurücknehmen.",
       "submit": "Austritt erfassen",
-      "change": "Austrittsdatum ändern"
+      "change": "Austrittsdatum ändern",
+      "forbidden": "Austritt nicht gespeichert: Das Konto dieser Person hat Rollen, die du nicht entziehen darfst, zum Beispiel die Administration. Bitte eine Person mit Administration, den Austritt einzutragen."
     },
     "fieldErrors": {
       "required": "Bitte fülle dieses Feld aus.",
