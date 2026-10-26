@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
@@ -134,11 +135,14 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, st: storetest.New(t), dir: filepath.Join(t.TempDir(), "inbox"), now: time.Date(2026, 10, 25, 8, 0, 0, 0, time.UTC),
 		logs: &bytes.Buffer{}}
 	// Files are read-only; Windows does not remove those with the directory.
+	// Only files: a directory without its execute bit cannot be emptied.
 	t.Cleanup(func() {
-		entries, _ := os.ReadDir(e.dir)
-		for _, en := range entries {
-			_ = os.Chmod(filepath.Join(e.dir, en.Name()), 0o600)
-		}
+		_ = filepath.WalkDir(e.dir, func(path string, d fs.DirEntry, err error) error {
+			if err == nil && d.Type().IsRegular() {
+				_ = os.Chmod(path, 0o600)
+			}
+			return nil
+		})
 	})
 	quiet := verein()
 	quiet.ID, quiet.Permissions = "still", []string{manifest.NotificationsSend}
