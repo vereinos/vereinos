@@ -3,6 +3,7 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"strings"
 )
 
 // Codes of a failed job (GET /v1/jobs). They are the only thing serve
@@ -12,6 +13,7 @@ const (
 	CodeDockerUnavailable  = "docker_unavailable"
 	CodeRootful            = "rootful"
 	CodePullFailed         = "pull_failed"
+	CodeImageNotFound      = "image_not_found"
 	CodeUpdateNotSupported = "update_not_supported"
 	CodeForeignObject      = "foreign_object"
 	CodeStartTimeout       = "start_timeout"
@@ -22,8 +24,31 @@ const (
 
 // JobCodes lists every code a failed job can have.
 var JobCodes = []string{
-	CodeLocked, CodeDockerUnavailable, CodeRootful, CodePullFailed, CodeUpdateNotSupported,
-	CodeForeignObject, CodeStartTimeout, CodeNotInstalled, CodeInterrupted, CodeFailed,
+	CodeLocked, CodeDockerUnavailable, CodeRootful, CodePullFailed, CodeImageNotFound,
+	CodeUpdateNotSupported, CodeForeignObject, CodeStartTimeout, CodeNotInstalled, CodeInterrupted, CodeFailed,
+}
+
+// imageMissing are parts of the messages a registry answers with when the
+// image or its tag does not exist (OCI distribution MANIFEST_UNKNOWN,
+// NAME_UNKNOWN, DENIED); Docker passes them on only as text. A bare
+// "not found" would also match network and file errors.
+var imageMissing = []string{
+	"manifest unknown", "name unknown", "not found: manifest", "pull access denied", "repository does not exist",
+}
+
+// pullCode returns the code of a failed pull of a module's image: a
+// missing version is not a problem of the server's connection.
+func pullCode(err error) string {
+	if err == nil {
+		return CodePullFailed
+	}
+	msg := strings.ToLower(err.Error())
+	for _, s := range imageMissing {
+		if strings.Contains(msg, s) {
+			return CodeImageNotFound
+		}
+	}
+	return CodePullFailed
 }
 
 // codeError gives an error the code a job reports for it. Message and

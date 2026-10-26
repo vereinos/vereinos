@@ -2,7 +2,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { calls, click, flush, jsonResponse, renderApp, rightsOnly, stubApi } from '@/test/render';
 import { type } from '@/test/members';
-import { removeModule, toCatalog, toJob, toJobs } from '@/lib/modules';
+import { JOB_CODES, removeModule, toCatalog, toJob, toJobs } from '@/lib/modules';
 
 const PATH = '/verwaltung/module';
 const OVERVIEW = 'GET /api/v1/modules';
@@ -282,6 +282,23 @@ describe('installing a module', () => {
     await click(outcome.querySelector('button[aria-label="Ausblenden"]'));
     expect(main().querySelector('[data-outcome]')).toBeNull();
   });
+
+  it('says that a version is missing, not that the internet connection is', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })],
+      [JOBS]: [
+        () => jsonResponse({ jobs: [job()] }),
+        () => jsonResponse({ jobs: [job({ state: 'failed', code: 'image_not_found', finished_at: '2026-10-26T09:01:00Z' })] }),
+      ],
+    });
+    await open();
+    await flush();
+    await tick();
+    const text = norm(main().querySelector('[data-outcome="failed"]')?.textContent);
+    expect(text).toContain('kasse ließ sich nicht installieren. Diese Version des Moduls gibt es (noch) nicht zum Herunterladen.');
+    expect(text).not.toContain('Prüfe die Internetverbindung');
+  });
 });
 
 describe('removing a module', () => {
@@ -385,6 +402,7 @@ describe('removing a module', () => {
         () => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_READY] }),
       ],
       [JOBS]: [() => jsonResponse({ jobs: [] }), () => jsonResponse({ jobs: [done()] })],
+      [CATALOG]: [() => jsonResponse(CATALOG_BODY)],
       'POST /api/v1/modules/kasse/install': [
         () => {
           n++;
@@ -495,18 +513,8 @@ describe('module management translations', () => {
           return key;
         },
       };
-      const codes = [
-        'locked',
-        'docker_unavailable',
-        'rootful',
-        'pull_failed',
-        'update_not_supported',
-        'foreign_object',
-        'start_timeout',
-        'not_installed',
-        'interrupted',
-        'failed',
-      ];
+      const codes: readonly string[] = JOB_CODES;
+      expect(codes).toContain('image_not_found');
       const finished = codes.map((code, i) =>
         job({ id: String(i).padStart(32, '0'), state: 'failed', code, finished_at: '2026-10-26T09:01:00Z', action: i % 2 ? 'remove' : 'install' }),
       );
