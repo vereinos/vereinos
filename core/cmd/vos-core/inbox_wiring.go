@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/http"
 	"path/filepath"
 	"strings"
 
@@ -42,23 +43,23 @@ func eraseHooks(a *auth.Service, ib *inbox.Service) func(ctx context.Context, tx
 
 // wireInbox registers the desk sources and the counter of the top bar and
 // returns the mounts of the member and board API and of the module
-// endpoint.
-func wireInbox(c *core, authz access.Authorizer, deskAPI *desk.Handler, bar *topbar.Handler) ([]server.Option, error) {
+// endpoint, and the module endpoint for the back channel.
+func wireInbox(c *core, authz access.Authorizer, deskAPI *desk.Handler, bar *topbar.Handler) ([]server.Option, http.Handler, error) {
 	deskAPI.Register(c.inbox.DeskSource())
 	deskAPI.Register(c.inbox.ConsentSource())
 	bar.Register(newInboxCounter(c.inbox, c.publicURL))
 	api, err := inbox.NewHandler(c.inbox, c.auth, authz)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	moduleAPI, err := inbox.NewModuleHandler(c.inbox, c.oidc)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	return []server.Option{
 		server.WithAPI(inbox.Prefix, api),
 		server.WithAPI(inbox.ModulePrefix, moduleAPI),
-	}, nil
+	}, moduleAPI, nil
 }
 
 // inboxCounter is the inbox of the top bar: the unopened documents,

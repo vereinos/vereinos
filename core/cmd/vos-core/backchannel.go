@@ -1,0 +1,110 @@
+package main
+
+import (
+	"fmt"
+	"log/slog"
+	"net/http"
+	"path/filepath"
+	"slices"
+
+	"codeberg.org/oerm/vereinos/core/internal/backchannel"
+	"codeberg.org/oerm/vereinos/core/internal/calendar"
+	"codeberg.org/oerm/vereinos/core/internal/inbox"
+	"codeberg.org/oerm/vereinos/core/internal/notify"
+	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/tiles"
+)
+
+// backRoutes are the handlers a module reaches over the back channel,
+// the same instances the main handler mounts.
+type backRoutes struct {
+	oidc, notify, tiles, calendar, inbox http.Handler
+}
+
+// newBackHandler is the allowlist of the back channel: the endpoints of
+// the sign-in a module calls itself (never authorize, which needs the
+// browser) and the module APIs. Everything else, the administration UI,
+// the admin API and /vos/* included, is 404. Unlike the main handler it
+// passes neither clientaddr nor the ingress nor the security headers of
+// the UI.
+func newBackHandler(r backRoutes) http.Handler {
+	mux := http.NewServeMux()
+	for _, pattern := range []string{
+		"GET " + oidc.DiscoveryPath,
+		"GET " + oidc.JWKSPath,
+		"POST " + oidc.TokenPath,
+		"GET " + oidc.UserInfoPath,
+		"POST " + oidc.UserInfoPath,
+	} {
+		mux.Handle(pattern, r.oidc)
+	}
+	for _, m := range []struct {
+		prefix string
+		h      http.Handler
+	}{
+		{notify.ModulePath, r.notify},
+		{tiles.ModulePath, r.tiles},
+		{calendar.ModulePrefix, r.calendar},
+		{inbox.ModulePrefix, r.inbox},
+	} {
+		mux.Handle(m.prefix, m.h)
+		mux.Handle(m.prefix+"/", m.h)
+	}
+	mux.HandleFunc("/", backchannel.NotFound)
+	return mux
+}
+
+// ingressDirOf is <directory of supervisor_socket>/ingress, where the
+// supervisor puts the socket directories of the relays.
+func ingressDirOf(supervisorSocket string) string {
+	return filepath.Join(filepath.Dir(supervisorSocket), "ingress")
+}
+
+// startBackchannel listens on the back channel for the modules served now;
+// reloadModules keeps the set up to date. Without supervisor_socket there
+// is no relay and nothing to do. tune lets tests change the options.
+func (c *core) startBackchannel(h http.Handler, tune func(*backchannel.Options)) error {
+	if c.supervisorSocket == "" {
+		return nil
+	}
+	opts := backchannel.Options{Dir: ingressDirOf(c.supervisorSocket), Handler: h, Logger: slog.Default()}
+	if tune != nil {
+		tune(&opts)
+	}
+	m, err := backchannel.New(opts)
+	if err != nil {
+		return fmt.Errorf("back channel: %w", err)
+	}
+	c.mods.mu.Lock()
+	defer c.mods.mu.Unlock()
+	c.back = m
+	m.Sync(c.relayedModules(c.mods.load()))
+	return nil
+}
+
+// stopBackchannel closes the sockets of the back channel.
+func (c *core) stopBackchannel() {
+	c.mods.mu.Lock()
+	m := c.back
+	c.back = nil
+	c.mods.mu.Unlock()
+	if m != nil {
+		_ = m.Close()
+	}
+}
+
+// relayedModules returns the modules of snap whose upstream is the socket
+// of their relay as the core derives it (provisioner.upstream). An
+// upstream set by hand elsewhere gets no back channel: there is no relay
+// of the supervisor that would pass it on.
+func (c *core) relayedModules(snap *moduleSnapshot) []string {
+	p := provisioner{c: c, ingressDir: ingressDirOf(c.supervisorSocket)}
+	var ids []string
+	for id, up := range snap.upstreams {
+		if want, err := p.upstream(id); err == nil && up == want {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}

@@ -19,6 +19,10 @@ UMask=0077
 # StateDirectory (with core.db and core.lock) stays read-only. "-": a
 # missing directory fails the backup, not the start.
 ReadWritePaths=-/var/backups/vereinos/core
+# The sockets of the back channel of the modules (docs/ingress.md,
+# "Rückweg"). The file modes leave vos-core only <id>/ below ingress/ of
+# vos-supervisor; without vos-supervisor the directory is missing.
+ReadWritePaths=-/run/vereinos-supervisor
 # Always, not only with tls "acme": only the right to open ports below
 # 1024, so a drop-in never has to follow the tls setting in core.json.
 AmbientCapabilities=CAP_NET_BIND_SERVICE

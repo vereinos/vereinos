@@ -18,6 +18,8 @@ Ein Modul meldet seine Termine beim Kern an. Sie erscheinen im [Kalender](../doc
 
 ## Anlegen oder ersetzen
 
+Basis-URL ist `VOS_CORE_URL` (`http://core:8080`), also `http://core:8080/api/v1/module/calendar/events/{key}`: Der [Rückweg](kern-erreichen.md) erreicht den Kern auch mit `egress: false`.
+
 ```http
 PUT /api/v1/module/calendar/events/schleudern-2026-11-01 HTTP/1.1
 Host: verein.example

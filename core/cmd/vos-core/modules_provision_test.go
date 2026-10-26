@@ -53,7 +53,7 @@ func newProvisionFixture(t *testing.T) *provisionFixture {
 
 func (f *provisionFixture) rebuild() {
 	f.t.Helper()
-	h, err := newHandler(f.c)
+	h, _, err := newHandler(f.c)
 	if err != nil {
 		f.t.Fatal(err)
 	}

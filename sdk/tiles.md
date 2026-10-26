@@ -20,6 +20,8 @@ Module liefern nur Daten, kein HTML, keine Bilder und keinen Code. Ohne Daten (o
 
 ## Aufruf
 
+Basis-URL ist `VOS_CORE_URL` (`http://core:8080`), also `http://core:8080/api/v1/module/tiles`: Der [Rückweg](kern-erreichen.md) erreicht den Kern auch mit `egress: false`.
+
 ```http
 POST /api/v1/module/tiles HTTP/1.1
 Host: verein.example

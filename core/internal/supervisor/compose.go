@@ -3,8 +3,10 @@ package supervisor
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
@@ -142,7 +144,7 @@ type composeService struct {
 	MemswapLimit  int64             `json:"memswap_limit"`
 	CPUs          float64           `json:"cpus"`
 	Tmpfs         []string          `json:"tmpfs,omitempty"`
-	Networks      []string          `json:"networks"`
+	Networks      composeNetworks   `json:"networks"`
 	Volumes       []composeMount    `json:"volumes,omitempty"`
 	Restart       string            `json:"restart"`
 	Logging       composeLogging    `json:"logging"`
@@ -155,6 +157,64 @@ type composeService struct {
 	Configs     []composeConfigRef        `json:"configs,omitempty"`
 	Healthcheck *composeHealthcheck       `json:"healthcheck,omitempty"`
 	DependsOn   map[string]composeDepends `json:"depends_on,omitempty"`
+	// Only for modules with ingress (addRelay).
+	DNSSearch []string `json:"dns_search,omitempty"`
+	DNSOpt    []string `json:"dns_opt,omitempty"`
+}
+
+// composeNetworks are the networks of a service. Compose takes a list of
+// names or a map with options per network; the map is written only when
+// a network has aliases, so the file of a service without stays as it was.
+type composeNetworks struct {
+	Names []string
+	// Aliases are further host names of the service, by network.
+	Aliases map[string][]string
+}
+
+func networks(names ...string) composeNetworks { return composeNetworks{Names: names} }
+
+type composeNetworkOptions struct {
+	Aliases []string `json:"aliases,omitempty"`
+}
+
+func (n composeNetworks) MarshalJSON() ([]byte, error) {
+	if len(n.Aliases) == 0 {
+		if n.Names == nil {
+			return []byte("[]"), nil
+		}
+		return json.Marshal(n.Names)
+	}
+	m := make(map[string]composeNetworkOptions, len(n.Names))
+	for _, name := range n.Names {
+		m[name] = composeNetworkOptions{Aliases: n.Aliases[name]}
+	}
+	for name := range n.Aliases {
+		if _, ok := m[name]; !ok {
+			return nil, fmt.Errorf("aliases for network %s the service is not in", name)
+		}
+	}
+	return json.Marshal(m)
+}
+
+func (n *composeNetworks) UnmarshalJSON(b []byte) error {
+	*n = composeNetworks{}
+	if err := json.Unmarshal(b, &n.Names); err == nil {
+		return nil
+	}
+	var m map[string]composeNetworkOptions
+	if err := json.Unmarshal(b, &m); err != nil {
+		return err
+	}
+	n.Names = slices.Sorted(maps.Keys(m))
+	for name, o := range m {
+		if len(o.Aliases) > 0 {
+			if n.Aliases == nil {
+				n.Aliases = map[string][]string{}
+			}
+			n.Aliases[name] = o.Aliases
+		}
+	}
+	return nil
 }
 
 type composeMount struct {
@@ -231,7 +291,7 @@ func Compose(m *manifest.Manifest, image string, db DBFiles, ing *Ingress) ([]by
 		MemswapLimit: mem,
 		CPUs:         m.Resources.CPU,
 		Tmpfs:        []string{"/tmp:size=16m,noexec,nosuid,nodev"},
-		Networks:     []string{Network(m.ID)},
+		Networks:     networks(Network(m.ID)),
 		Restart:      "unless-stopped",
 		Logging:      moduleLogging(),
 		Labels: map[string]string{
@@ -310,7 +370,7 @@ func addPostgres(f *composeFile, svc *composeService, m *manifest.Manifest, db D
 		},
 		// Only the database network: neither the ingress nor the internet
 		// (egress) reaches the database.
-		Networks: []string{net},
+		Networks: networks(net),
 		Volumes:  []composeMount{{Type: "volume", Source: "pg", Target: dbDataDir}},
 		Restart:  "unless-stopped",
 		Logging:  moduleLogging(),
@@ -349,7 +409,7 @@ func addPostgres(f *composeFile, svc *composeService, m *manifest.Manifest, db D
 	}
 	f.Configs = map[string]composeSource{"initdb": {File: composeLiteral(db.InitScript)}}
 
-	svc.Networks = append(svc.Networks, net)
+	svc.Networks.Names = append(svc.Networks.Names, net)
 	svc.Secrets = []string{passwordName}
 	svc.DependsOn = map[string]composeDepends{dbService: {Condition: "service_healthy"}}
 	svc.Environment["VOS_DB_HOST"] = dbService

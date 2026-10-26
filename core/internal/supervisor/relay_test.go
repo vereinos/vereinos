@@ -104,15 +104,15 @@ func TestRelayImage(t *testing.T) {
 func relaySocketDir(t *testing.T) string { return socketDir(t) }
 
 // startRelay runs the relay command on a new socket to the TCP address
-// to; stop cancels it and returns the exit code.
-func startRelay(t *testing.T, to string) (socket string, stderr *lockedBuffer, stop func() int) {
+// to, with further flags extra; stop cancels it and returns the exit code.
+func startRelay(t *testing.T, to string, extra ...string) (socket string, stderr *lockedBuffer, stop func() int) {
 	t.Helper()
 	socket = filepath.Join(relaySocketDir(t), "http.sock")
 	ctx, cancel := context.WithCancel(context.Background())
 	stderr = &lockedBuffer{}
 	done := make(chan int, 1)
 	go func() {
-		done <- Main(ctx, []string{"relay", "--listen", socket, "--to", to}, Env{Stdout: io.Discard, Stderr: stderr})
+		done <- Main(ctx, append([]string{"relay", "--listen", socket, "--to", to}, extra...), Env{Stdout: io.Discard, Stderr: stderr})
 	}()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -338,13 +338,19 @@ func TestRelayRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, args := range map[string][]string{
-		"regular file":  {"--listen", file, "--to", "imkerei:3000"},
-		"relative path": {"--listen", "http.sock", "--to", "imkerei:3000"},
-		"unclean path":  {"--listen", dir + "/../http.sock", "--to", "imkerei:3000"},
-		"no port":       {"--listen", filepath.Join(dir, "a.sock"), "--to", "imkerei"},
-		"port 0":        {"--listen", filepath.Join(dir, "a.sock"), "--to", "imkerei:0"},
-		"no host":       {"--listen", filepath.Join(dir, "a.sock"), "--to", ":3000"},
-		"too long":      {"--listen", "/" + strings.Repeat("a", 110), "--to", "imkerei:3000"},
+		"regular file":      {"--listen", file, "--to", "imkerei:3000"},
+		"relative path":     {"--listen", "http.sock", "--to", "imkerei:3000"},
+		"unclean path":      {"--listen", dir + "/../http.sock", "--to", "imkerei:3000"},
+		"no port":           {"--listen", filepath.Join(dir, "a.sock"), "--to", "imkerei"},
+		"port 0":            {"--listen", filepath.Join(dir, "a.sock"), "--to", "imkerei:0"},
+		"no host":           {"--listen", filepath.Join(dir, "a.sock"), "--to", ":3000"},
+		"too long":          {"--listen", "/" + strings.Repeat("a", 110), "--to", "imkerei:3000"},
+		"core-listen alone": {"--listen", filepath.Join(dir, "a.sock"), "--to", "imkerei:3000", "--core-listen", ":8080"},
+		"core-to alone":     {"--listen", filepath.Join(dir, "a.sock"), "--to", "imkerei:3000", "--core-to", filepath.Join(dir, "core.sock")},
+		"core-listen port":  {"--listen", filepath.Join(dir, "a.sock"), "--to", "imkerei:3000", "--core-listen", ":0", "--core-to", filepath.Join(dir, "core.sock")},
+		"core-listen form":  {"--listen", filepath.Join(dir, "a.sock"), "--to", "imkerei:3000", "--core-listen", "8080", "--core-to", filepath.Join(dir, "core.sock")},
+		"core-to relative":  {"--listen", filepath.Join(dir, "a.sock"), "--to", "imkerei:3000", "--core-listen", ":8080", "--core-to", "core.sock"},
+		"core-to unclean":   {"--listen", filepath.Join(dir, "a.sock"), "--to", "imkerei:3000", "--core-listen", ":8080", "--core-to", dir + "/../core.sock"},
 	} {
 		var stderr bytes.Buffer
 		if code := Main(context.Background(), append([]string{"relay"}, args...), Env{Stdout: io.Discard, Stderr: &stderr}); code != 2 {
@@ -389,5 +395,191 @@ func TestRelayReplacesOldSocket(t *testing.T) {
 	cancel()
 	if code := <-done; code != 0 {
 		t.Fatalf("exit %d", code)
+	}
+}
+
+// freeAddr returns a TCP address on the loopback that was free a moment ago.
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+	return addr
+}
+
+// startRelayCore runs the relay with the way back to the core: it listens
+// on the returned TCP address and passes on to coreSock, which the test
+// creates or not.
+func startRelayCore(t *testing.T) (addr, coreSock string, stderr *lockedBuffer, stop func() int) {
+	t.Helper()
+	to, _ := upstream(t)
+	coreSock = filepath.Join(relaySocketDir(t), "core.sock")
+	addr = freeAddr(t)
+	_, stderr, stop = startRelay(t, to, "--core-listen", addr, "--core-to", coreSock)
+	return addr, coreSock, stderr, stop
+}
+
+// dialCore connects to the TCP side of the relay, waiting for it to listen.
+func dialCore(t *testing.T, addr string) net.Conn {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		c, err := net.Dial("tcp", addr)
+		if err == nil {
+			t.Cleanup(func() { _ = c.Close() })
+			return c
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("relay does not listen for the core: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// coreServer listens on path as the core would and hands every accepted
+// connection to the test.
+func coreServer(t *testing.T, path string) chan net.Conn {
+	t.Helper()
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conns := make(chan net.Conn, 100)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			conns <- c
+		}
+	}()
+	t.Cleanup(func() {
+		_ = ln.Close()
+		for {
+			select {
+			case c := <-conns:
+				_ = c.Close()
+			default:
+				return
+			}
+		}
+	})
+	return conns
+}
+
+func TestRelayCorePassesBytesAndHalfClose(t *testing.T) {
+	addr, coreSock, stderr, stop := startRelayCore(t)
+	conns := coreServer(t, coreSock)
+	c := dialCore(t, addr)
+	if _, err := c.Write([]byte("GET /oidc/jwks HTTP/1.0\r\n\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.(*net.TCPConn).CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	core := accepted(t, conns)
+	defer core.Close()
+	_ = core.SetDeadline(time.Now().Add(5 * time.Second))
+	got, err := io.ReadAll(core)
+	if err != nil || string(got) != "GET /oidc/jwks HTTP/1.0\r\n\r\n" {
+		t.Fatalf("core read %q %v", got, err)
+	}
+	if _, err := core.Write([]byte("HTTP/1.0 200 OK\r\n\r\nkeys")); err != nil {
+		t.Fatal(err)
+	}
+	_ = core.(*net.UnixConn).CloseWrite()
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	answer, err := io.ReadAll(c)
+	if err != nil || string(answer) != "HTTP/1.0 200 OK\r\n\r\nkeys" {
+		t.Fatalf("module read %q %v", answer, err)
+	}
+	if code := stop(); code != 0 {
+		t.Fatalf("relay exit %d: %s", code, stderr.String())
+	}
+	// SIGTERM ends the way back as well.
+	if c, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
+		_ = c.Close()
+		t.Fatal("still listening for the core after SIGTERM")
+	}
+	for _, s := range []string{coreSock, "jwks", "keys", "127.0.0.1"} {
+		if strings.Contains(stderr.String(), s) {
+			t.Errorf("log shows %q:\n%s", s, stderr.String())
+		}
+	}
+}
+
+// Without the socket of the core the connection is closed and the relay
+// goes on; the next connection after the core came up goes through.
+func TestRelayCoreMissingSocket(t *testing.T) {
+	addr, coreSock, stderr, _ := startRelayCore(t)
+	c := dialCore(t, addr)
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.ReadAll(c); err != nil {
+		t.Fatalf("connection not closed: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(stderr.String(), "the core did not accept") && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if log := stderr.String(); !strings.Contains(log, "no such file or directory") || strings.Contains(log, coreSock) {
+		t.Fatalf("log: %s", log)
+	}
+	conns := coreServer(t, coreSock)
+	c = dialCore(t, addr)
+	if _, err := c.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	accepted(t, conns).Close()
+}
+
+func TestRelayCoreLimitsConnections(t *testing.T) {
+	addr, coreSock, _, stop := startRelayCore(t)
+	conns := coreServer(t, coreSock)
+	var clients []net.Conn
+	dial := func(i int) {
+		c := dialCore(t, addr)
+		clients = append(clients, c)
+		if _, err := fmt.Fprintf(c, "%03d", i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(c net.Conn) string {
+		t.Helper()
+		_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+		b := make([]byte, 3)
+		if _, err := io.ReadFull(c, b); err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	cores := map[string]net.Conn{}
+	for i := range relayCoreMaxConns {
+		dial(i)
+		c := accepted(t, conns)
+		cores[read(c)] = c
+	}
+	if relayCoreMaxConns != 16 || len(cores) != 16 {
+		t.Fatalf("%d connections, limit %d", len(cores), relayCoreMaxConns)
+	}
+	// The 17th waits: the core sees nothing of it.
+	dial(relayCoreMaxConns)
+	select {
+	case c := <-conns:
+		_ = c.Close()
+		t.Fatal("a 17th connection reached the core")
+	case <-time.After(300 * time.Millisecond):
+	}
+	_ = clients[0].Close()
+	_ = cores["000"].Close()
+	if got := read(accepted(t, conns)); got != fmt.Sprintf("%03d", relayCoreMaxConns) {
+		t.Fatalf("waiting connection sent %q", got)
+	}
+	start := time.Now()
+	if code := stop(); code != 0 || time.Since(start) > relayDrain+3*time.Second {
+		t.Fatalf("stop: exit %d after %s", code, time.Since(start))
 	}
 }

@@ -197,6 +197,26 @@ func TestBackupTimers(t *testing.T) {
 	}
 }
 
+// vos-core writes only its state, its backups and, for the back channel
+// of the modules, below the runtime directory of vos-supervisor, which
+// tmpfiles makes with the group of vos-core. Each with "-": the start
+// does not depend on them.
+func TestCoreUnitPaths(t *testing.T) {
+	u := unit(t, "vos-core.service")
+	if got := u["Service.ReadWritePaths"]; !slices.Equal(got, []string{"-/var/backups/vereinos/core", "-/run/vereinos-supervisor"}) {
+		t.Errorf("ReadWritePaths=%q", got)
+	}
+	if !slices.Equal(u["Service.ProtectSystem"], []string{"strict"}) || !slices.Equal(u["Service.RestrictSUIDSGID"], []string{"yes"}) {
+		t.Errorf("ProtectSystem=%q RestrictSUIDSGID=%q", u["Service.ProtectSystem"], u["Service.RestrictSUIDSGID"])
+	}
+	if !strings.Contains(read(t, "tmpfiles.conf"), "d /run/vereinos-supervisor 2750 vereinos-supervisor vereinos -") {
+		t.Error("tmpfiles.conf: /run/vereinos-supervisor is not 2750 with group vereinos")
+	}
+	if !strings.Contains(read(t, "systemd/vos-supervisor.service"), "--socket /run/vereinos-supervisor/supervisor.sock") {
+		t.Error("vos-supervisor.service: the socket is no longer in /run/vereinos-supervisor")
+	}
+}
+
 // Every unit in systemd/ goes into the package and into the maintainer
 // scripts.
 func TestUnitsInPackage(t *testing.T) {

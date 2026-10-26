@@ -136,7 +136,7 @@ func newWiredCore(t *testing.T, st *store.Store) (*core, http.Handler, string) {
 	if m == nil {
 		t.Fatalf("no setup code logged:\n%s", logs.String())
 	}
-	h, err := newHandler(c)
+	h, _, err := newHandler(c)
 	if err != nil {
 		t.Fatal(err)
 	}

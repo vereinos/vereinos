@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 )
 
 const (
@@ -53,14 +55,19 @@ func TestComposeRelay(t *testing.T) {
 		"mem_limit":     float64(32 << 20),
 		"memswap_limit": float64(32 << 20),
 		"cpus":          0.25,
-		"networks":      []any{"vos-mod-imkerei"},
+		// The alias "core" only in the module's network.
+		"networks": map[string]any{"vos-mod-imkerei": map[string]any{"aliases": []any{"core"}}},
+		// The module's name never goes to the host's DNS.
+		"dns_search": []any{"."},
+		"dns_opt":    []any{"ndots:1"},
 		// Exactly one bind mount: the module's own socket directory.
 		"volumes": []any{map[string]any{"type": "bind", "source": ing.Dir, "target": "/run/vos-ingress"}},
 		"restart": "unless-stopped",
 		"logging": map[string]any{"driver": "json-file", "options": map[string]any{"max-size": "10m", "max-file": "3"}},
 		"labels": map[string]any{"org.vereinos.module": "imkerei", "org.vereinos.version": "2026.10.0",
 			"org.vereinos.role": "ingress"},
-		"command": []any{"relay", "--listen", "/run/vos-ingress/http.sock", "--to", "imkerei:3000"},
+		"command": []any{"relay", "--listen", "/run/vos-ingress/http.sock", "--to", "imkerei:3000",
+			"--core-listen", ":8080", "--core-to", "/run/vos-ingress/core.sock"},
 	}
 	// Exactly these keys: no ports, environment, secrets or other mounts.
 	if !reflect.DeepEqual(relay, want) {
@@ -76,6 +83,28 @@ func TestComposeRelay(t *testing.T) {
 	if !reflect.DeepEqual(mod["networks"], []any{"vos-mod-imkerei"}) || mod["volumes"] == nil {
 		t.Errorf("module service: %v", mod)
 	}
+	// The core under manifest.CoreURL, without sign-in as well.
+	if env := mod["environment"].(map[string]any); env["VOS_CORE_URL"] != "http://core:8080" {
+		t.Errorf("module environment: %v", env)
+	}
+	// "core" never goes to the host's DNS, and the relay starts first.
+	if !reflect.DeepEqual(mod["dns_search"], []any{"."}) || !reflect.DeepEqual(mod["dns_opt"], []any{"ndots:1"}) ||
+		!reflect.DeepEqual(mod["depends_on"], map[string]any{"vos_relay": map[string]any{"condition": "service_started"}}) {
+		t.Errorf("module DNS and order: %v %v %v", mod["dns_search"], mod["dns_opt"], mod["depends_on"])
+	}
+	// The relay reads its own file back (relayDirOf).
+	var cf composeFile
+	if err := json.Unmarshal(out, &cf); err != nil {
+		t.Fatal(err)
+	}
+	if rel := cf.Services["vos_relay"]; !slices.Equal(rel.Networks.Names, []string{"vos-mod-imkerei"}) ||
+		!reflect.DeepEqual(rel.Networks.Aliases, map[string][]string{"vos-mod-imkerei": {"core"}}) {
+		t.Errorf("relay networks read back: %+v", rel.Networks)
+	}
+	again, err := json.MarshalIndent(cf, "", "  ")
+	if err != nil || string(append(again, '\n')) != string(out) {
+		t.Errorf("compose.json does not survive a round trip: %v\n%s", err, again)
+	}
 	if _, ok := f["secrets"]; ok {
 		t.Error("secrets without sign-in")
 	}
@@ -89,6 +118,64 @@ func TestComposeRelay(t *testing.T) {
 	}
 	if _, err := Compose(m, m.Image+"@"+testDigest, DBFiles{}, &Ingress{RelayImage: "vos-relay:abc", Dir: ing.Dir}); err == nil {
 		t.Error("relay image without ID: want error")
+	}
+}
+
+// The back channel does not depend on egress or sign-in: every module
+// with ingress gets VOS_CORE_URL, and its relay the way to the core.
+func TestComposeCoreURL(t *testing.T) {
+	for name, raw := range map[string][]byte{
+		"egress":   []byte(strings.Replace(string(imkereiIngress(t)), `"egress": false`, `"egress": true`, 1)),
+		"postgres": imkereiPGIngress(t),
+	} {
+		m := parseManifest(t, raw)
+		out, err := Compose(m, m.Image+"@"+testDigest, testDBFiles(t), testIngress(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var f composeFile
+		if err := json.Unmarshal(out, &f); err != nil {
+			t.Fatal(err)
+		}
+		mod, rel := f.Services["imkerei"], f.Services["vos_relay"]
+		if mod.Environment["VOS_CORE_URL"] != manifest.CoreURL || len(mod.Networks.Aliases) != 0 {
+			t.Errorf("%s: module %v %+v", name, mod.Environment, mod.Networks)
+		}
+		if !slices.Contains(rel.Command, "--core-listen") || len(rel.Volumes) != 1 || len(rel.Networks.Names) != 1 {
+			t.Errorf("%s: relay %+v", name, rel)
+		}
+		if db, ok := f.Services["db"]; ok && (len(db.Networks.Aliases) != 0 || slices.Contains(db.Networks.Names, Network(m.ID))) {
+			t.Errorf("%s: db networks %+v", name, db.Networks)
+		}
+		// Egress is where the host's DNS would get the name; postgres
+		// keeps waiting for db.
+		if !slices.Equal(mod.DNSSearch, []string{"."}) || !slices.Equal(mod.DNSOpt, []string{"ndots:1"}) ||
+			mod.DependsOn[relayService].Condition != "service_started" {
+			t.Errorf("%s: module DNS and order %v %v %v", name, mod.DNSSearch, mod.DNSOpt, mod.DependsOn)
+		}
+		if _, pg := f.Services["db"]; pg && mod.DependsOn[dbService].Condition != "service_healthy" {
+			t.Errorf("%s: module no longer waits for db: %v", name, mod.DependsOn)
+		}
+		if !slices.Equal(rel.DNSSearch, []string{"."}) || !slices.Equal(rel.DNSOpt, []string{"ndots:1"}) || len(rel.DependsOn) != 0 {
+			t.Errorf("%s: relay DNS and order %+v", name, rel)
+		}
+		if db, ok := f.Services["db"]; ok && len(db.DNSSearch)+len(db.DNSOpt) != 0 {
+			t.Errorf("%s: db DNS %+v", name, db)
+		}
+		if !strings.Contains(string(out), `"core"`) || strings.Count(string(out), `"aliases"`) != 1 {
+			t.Errorf("%s: alias core not exactly once", name)
+		}
+	}
+	// Without ingress nothing of it.
+	plain := parseManifest(t, imkerei(t))
+	out, err := Compose(plain, plain.Image+"@"+testDigest, DBFiles{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"VOS_CORE_URL", "aliases", "dns_search", "dns_opt", "depends_on"} {
+		if strings.Contains(string(out), k) {
+			t.Errorf("module without ingress has %s:\n%s", k, out)
+		}
 	}
 }
 
@@ -184,9 +271,9 @@ func TestInstallIngress(t *testing.T) {
 	}
 	modes := func() {
 		t.Helper()
-		for p, mode := range map[string]os.FileMode{idir: 0o750, filepath.Join(idir, "imkerei"): 0o713} {
-			if fi, err := os.Lstat(p); err != nil || !fi.IsDir() || fi.Mode().Perm() != mode || fi.Mode()&os.ModeSetgid != 0 {
-				t.Errorf("%s: %v %v, want %04o", p, fi.Mode(), err, mode)
+		for p, mode := range map[string]os.FileMode{idir: os.ModeDir | 0o750, filepath.Join(idir, "imkerei"): os.ModeDir | os.ModeSticky | 0o733} {
+			if fi, err := os.Lstat(p); err != nil || fi.Mode() != mode {
+				t.Errorf("%s: %v %v, want %v", p, fi.Mode(), err, mode)
 			}
 		}
 	}
@@ -230,9 +317,13 @@ func TestInstallIngress(t *testing.T) {
 		t.Fatalf("start with a failing relay: exit %d %s", r.code, r.stderr)
 	}
 	// A second install uses the imported image and lets the group in
-	// again, as after an aborted run.
+	// again, as after an aborted run; the module directory of an older
+	// supervisor (0713) gets the sticky bit.
 	d.psState = "running"
 	if err := os.Chmod(idir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(idir, "imkerei"), 0o713); err != nil {
 		t.Fatal(err)
 	}
 	if r := runMain(t, d, "install", "--manifest", path, "--dir", dir, "--ingress-dir", idir); r.code != 0 || len(d.imports) != 1 {
@@ -337,12 +428,14 @@ func TestRemoveIngress(t *testing.T) {
 			if fi, err := os.Stat(secret); err != nil || fi.Mode().Perm() != 0o644 {
 				t.Fatalf("secret: %v %v", fi, err)
 			}
-			// The relay's socket, as the relay would leave it.
-			if err := os.WriteFile(filepath.Join(idir, "imkerei", "http.sock"), nil, 0o666); err != nil {
-				t.Fatal(err)
+			// The sockets of relay and core, as they would leave them.
+			for _, name := range []string{"http.sock", "core.sock"} {
+				if err := os.WriteFile(filepath.Join(idir, "imkerei", name), nil, 0o666); err != nil {
+					t.Fatal(err)
+				}
 			}
 			r := runMain(t, d, append([]string{"remove", "imkerei", "--dir", dir, "--ingress-dir", idir}, tc.args...)...)
-			if r.code != 0 {
+			if r.code != 0 || strings.Contains(r.stderr, "did not write") || strings.Contains(r.stdout, "did not write") {
 				t.Fatalf("exit %d: %s", r.code, r.stderr)
 			}
 			if exists(filepath.Join(idir, "imkerei")) || exists(secret) {
@@ -537,7 +630,7 @@ func TestRestoreRelaysAfterReboot(t *testing.T) {
 				called := slices.Contains(d.calls, up)
 				d.mu.Unlock()
 				fi, err := os.Lstat(filepath.Join(idir, "imkerei"))
-				if err == nil && fi.Mode().Perm() == 0o713 && (called || !tc.wantUp) {
+				if err == nil && fi.Mode()&os.ModeSticky != 0 && fi.Mode().Perm() == 0o733 && (called || !tc.wantUp) {
 					if called != tc.wantUp {
 						t.Fatalf("relay started: %v", called)
 					}
@@ -564,8 +657,52 @@ func TestRestoreRelaysAfterReboot(t *testing.T) {
 		if r := runMain(t, d, "start", "imkerei", "--dir", dir); r.code != 0 {
 			t.Fatalf("start: exit %d %s", r.code, r.stderr)
 		}
-		if fi, err := os.Lstat(filepath.Join(idir, "imkerei")); err != nil || fi.Mode().Perm() != 0o713 {
+		if fi, err := os.Lstat(filepath.Join(idir, "imkerei")); err != nil || fi.Mode() != os.ModeDir|os.ModeSticky|0o733 {
 			t.Fatalf("socket directory: %v %v", fi, err)
 		}
+	})
+}
+
+// A socket directory of an older supervisor (0713) gets the sticky bit
+// with the next start and when serve starts, so vos-core can create its
+// socket next to the relay's.
+func TestOldModuleIngressDirGetsSticky(t *testing.T) {
+	want := os.ModeDir | os.ModeSticky | 0o733
+	old := func(t *testing.T, idir string) string {
+		t.Helper()
+		path := filepath.Join(idir, "imkerei")
+		if err := os.Chmod(path, 0o713); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	t.Run("start", func(t *testing.T) {
+		d := newFake()
+		dir, idir := installWithSignIn(t, d, imkereiIngress(t))
+		path := old(t, idir)
+		if r := runMain(t, d, "start", "imkerei", "--dir", dir); r.code != 0 {
+			t.Fatalf("start: exit %d %s", r.code, r.stderr)
+		}
+		if fi, err := os.Lstat(path); err != nil || fi.Mode() != want {
+			t.Fatalf("socket directory: %v %v", fi.Mode(), err)
+		}
+	})
+	t.Run("serve", func(t *testing.T) {
+		d := newFake()
+		dir, idir := installWithSignIn(t, d, imkereiIngress(t))
+		path := old(t, idir)
+		s := startServe(t, d, dir, newClock().now)
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			fi, err := os.Lstat(path)
+			if err == nil && fi.Mode() == want {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("socket directory: %v %v", fi, err)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		s.stop()
 	})
 }

@@ -3,6 +3,7 @@ package manifest
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -254,5 +255,17 @@ func TestCalendarSource(t *testing.T) {
 				t.Fatalf("want error containing %q, got %v", tc.wantErr, err)
 			}
 		})
+	}
+}
+
+// The host of CoreURL is the alias of the relay in every module network;
+// no module may take that name.
+func TestCoreURLHostIsReserved(t *testing.T) {
+	u, err := url.Parse(CoreURL)
+	if err != nil || u.Scheme != "http" || u.Port() != "8080" || u.Path != "" {
+		t.Fatalf("CoreURL %q: %v", CoreURL, err)
+	}
+	if ValidID(u.Hostname()) || !ReservedIDs[u.Hostname()] {
+		t.Fatalf("%q is a valid module ID", u.Hostname())
 	}
 }

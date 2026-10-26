@@ -152,7 +152,7 @@ func TestRecoverDeletesPushDevices(t *testing.T) {
 	f := newRecoverFixture(t, accountA, accountB)
 	f.now = time.Now() // the server checks the token with the real clock
 	c := newTestCore(t, f.st, nil)
-	h, err := newHandler(c)
+	h, _, err := newHandler(c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestRecoverWithBrokenPush(t *testing.T) {
 	f := newRecoverFixture(t, accountA, accountB)
 	f.now = time.Now()
 	c := newTestCore(t, f.st, nil)
-	h, err := newHandler(c)
+	h, _, err := newHandler(c)
 	if err != nil {
 		t.Fatal(err)
 	}
