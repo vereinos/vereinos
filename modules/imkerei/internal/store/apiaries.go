@@ -97,8 +97,10 @@ func (s *Store) Apiary(ctx context.Context, actor Actor, id string) (Apiary, err
 	return getApiary(ctx, s.db, actor, id)
 }
 
+// querier is *sql.DB or *sql.Tx.
 type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
 func getApiary(ctx context.Context, q querier, actor Actor, id string) (Apiary, error) {
