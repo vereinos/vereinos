@@ -108,6 +108,21 @@ sudo -u vereinos vos-core ingress remove imkerei
 - `set` und `remove` schreiben ins Prüfprotokoll (`ingress.set`, `ingress.remove`, Akteur `system/cli`, Ziel `module/<id>`) und brauchen die vorhandene `core.key`, `list` nicht.
 - Exit-Codes: `0` Erfolg, `1` Datenbankfehler, `2` falscher Aufruf, unbekannter Client, Manifest ohne `ingress`, ungültiger Upstream, ungültige Modul-ID, `public_url` mit IP-Adresse, kein Eintrag bei `remove`, fehlende `core.key` oder falscher Benutzer.
 
+## Server-Befehl: Modul prüfen
+
+`vos-core module-health <id>` ruft `GET /vos/health` eines Moduls an seinem Upstream auf (eingetragen mit `vos-core ingress set`), mit einem Aufruf-Token des Kerns wie bei jedem Aufruf der Pflicht-Endpunkte (siehe [Pflicht-Endpunkte](../sdk/pflicht-endpunkte.md)). So lässt sich prüfen, ob das Modul läuft und das Token annimmt.
+
+```sh
+sudo -u vereinos vos-core module-health imkerei   # z. B. "imkerei: 200 OK in 12ms"
+```
+
+- Läuft wie `vos-core oidc-client` auf dem Server als Besitzer der Datenbank und braucht die vorhandene `core.key` und `public_url`: Das Token ist mit dem Signaturschlüssel der Anmeldung signiert. Fehlt `core.key`, endet der Befehl mit Exit-Code 2 und legt keine an.
+- Der Befehl legt nie einen Signaturschlüssel an. Gibt es noch keinen (der Kern ist noch nie gestartet) oder passt er nicht zur `core.key`, endet er mit Exit-Code 1 und dem Hinweis, den Kern einmal zu starten.
+- Ausgabe auf stdout: Modul-ID, Statuscode und Dauer. Die Antwort des Moduls selbst zeigt der Befehl nicht; sie darf höchstens 1 MiB groß sein. Zeitlimits wie beim Ingress: Verbindung 2 Sekunden, Antwort-Header 15 Sekunden, gesamt 30 Sekunden. Weiterleitungen verfolgt er nicht.
+- Antwortet das Modul mit `401`, nennt der Befehl die üblichen Ursachen: Uhrzeit von Server und Modul (höchstens 30 Sekunden auseinander), der Aussteller und die Modul-ID, die das Modul erwartet, und der JWKS unter `<public_url>/oidc/jwks`.
+- Schreibt nichts ins Prüfprotokoll. Das Token erscheint weder in der Ausgabe noch in einem Log.
+- Exit-Codes: `0` Antwort `2xx`, `1` jede andere Antwort, Modul nicht erreichbar oder zu langsam, kein Signaturschlüssel, Datenbankfehler, `2` falscher Aufruf, unbekanntes Modul, Modul ohne Upstream, Konfiguration, fehlende `core.key` oder falscher Benutzer.
+
 ## Server-Befehl: Konfiguration ändern
 
 `vos-core config` ändert einzelne Schlüssel der Konfigurationsdatei des Kerns ohne Texteditor. Die Datei gehört `root`, deshalb läuft der Befehl mit `sudo` (nicht als Dienstbenutzer):

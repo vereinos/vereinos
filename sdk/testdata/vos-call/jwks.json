@@ -1,0 +1,22 @@
+{
+  "keys": [
+    {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "tdHuT8LyksoULchrDD9IiEpl3JyW2Mj-2bscItDW618",
+      "y": "EB8xNiFLJvqzuJEgB646m0FAisVGK6Rx5rAyWq-h43M",
+      "use": "sig",
+      "alg": "ES256",
+      "kid": "k-main"
+    },
+    {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "3xp3x185UDLYEOSC8eU9Xp2uw1tLsxr4fx4Qoy2z5ho",
+      "y": "wAmLfzSUxCO9ODwJdb8JdPe2f5n2lBBvOJe3IXKznDg",
+      "use": "sig",
+      "alg": "ES256",
+      "kid": "k-second"
+    }
+  ]
+}
