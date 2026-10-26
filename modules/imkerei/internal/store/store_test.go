@@ -49,7 +49,7 @@ func schema(t *testing.T, s *Store) string {
 func TestMigrations(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "imkerei.db")
 	s := open(t, path)
-	want := 1
+	want := 2
 	if v := userVersion(t, s); v != want {
 		t.Fatalf("user_version = %d, want %d", v, want)
 	}
@@ -100,48 +100,48 @@ func TestSettings(t *testing.T) {
 func TestOwnerScope(t *testing.T) {
 	ctx := context.Background()
 	s := open(t, filepath.Join(t.TempDir(), "imkerei.db"))
-	a, err := s.CreateApiary(ctx, "sub-a", Apiary{Name: "Garten"})
+	a, err := s.CreateApiary(ctx, Owner("sub-a"), Apiary{Name: "Garten"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !IsUUID(a.ID) || a.InspectionType != InspectionDataDriven {
 		t.Fatalf("apiary = %+v", a)
 	}
-	b, err := s.CreateApiary(ctx, "sub-b", Apiary{Name: "Wald"})
+	b, err := s.CreateApiary(ctx, Owner("sub-b"), Apiary{Name: "Wald"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := s.CreateHive(ctx, "sub-a", Hive{ApiaryID: a.ID, Name: "Volk 1"})
+	h, err := s.CreateHive(ctx, Owner("sub-a"), Hive{ApiaryID: a.ID, Name: "Volk 1"})
 	if err != nil || h.Status != StatusActive {
 		t.Fatalf("hive = %+v, %v", h, err)
 	}
 	// B cannot read, change or put hives into A's apiary, nor see A's hive.
-	if _, err := s.Apiary(ctx, "sub-b", a.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Apiary(ctx, Owner("sub-b"), a.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("B reads A's apiary: %v", err)
 	}
-	if _, err := s.UpdateApiary(ctx, "sub-b", a.ID, func(*Apiary) error { return nil }); !errors.Is(err, ErrNotFound) {
+	if _, err := s.UpdateApiary(ctx, Owner("sub-b"), a.ID, func(*Apiary) error { return nil }); !errors.Is(err, ErrNotFound) {
 		t.Errorf("B updates A's apiary: %v", err)
 	}
-	if _, err := s.DeleteApiary(ctx, "sub-b", a.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := s.DeleteApiary(ctx, Owner("sub-b"), a.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("B deletes A's apiary: %v", err)
 	}
-	if _, err := s.CreateHive(ctx, "sub-b", Hive{ApiaryID: a.ID, Name: "x"}); !errors.Is(err, ErrNotFound) {
+	if _, err := s.CreateHive(ctx, Owner("sub-b"), Hive{ApiaryID: a.ID, Name: "x"}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("B creates a hive in A's apiary: %v", err)
 	}
-	if _, err := s.Hive(ctx, "sub-b", h.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Hive(ctx, Owner("sub-b"), h.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("B reads A's hive: %v", err)
 	}
-	if err := s.DeleteHive(ctx, "sub-b", h.ID); !errors.Is(err, ErrNotFound) {
+	if err := s.DeleteHive(ctx, Owner("sub-b"), h.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("B deletes A's hive: %v", err)
 	}
-	if _, err := s.Hives(ctx, "sub-b", HiveFilter{ApiaryID: a.ID}); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Hives(ctx, Owner("sub-b"), HiveFilter{ApiaryID: a.ID}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("B lists A's apiary: %v", err)
 	}
 	// A cannot move a hive into B's apiary.
-	if _, err := s.UpdateHive(ctx, "sub-a", h.ID, func(h *Hive) error { h.ApiaryID = b.ID; return nil }); !errors.Is(err, ErrNotFound) {
+	if _, err := s.UpdateHive(ctx, Owner("sub-a"), h.ID, func(h *Hive) error { h.ApiaryID = b.ID; return nil }); !errors.Is(err, ErrNotFound) {
 		t.Errorf("A moves a hive to B: %v", err)
 	}
-	list, err := s.Hives(ctx, "sub-b", HiveFilter{})
+	list, err := s.Hives(ctx, Owner("sub-b"), HiveFilter{})
 	if err != nil || len(list) != 0 {
 		t.Errorf("B's hives = %v, %v", list, err)
 	}
@@ -149,10 +149,10 @@ func TestOwnerScope(t *testing.T) {
 	if err := s.Erase(ctx, "sub-a"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Hive(ctx, "sub-a", h.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Hive(ctx, Owner("sub-a"), h.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("hive after erase: %v", err)
 	}
-	if got, _ := s.Apiaries(ctx, "sub-b"); len(got) != 1 {
+	if got, _ := s.Apiaries(ctx, Owner("sub-b")); len(got) != 1 {
 		t.Errorf("B's apiaries after erasing A: %v", got)
 	}
 	if err := s.Erase(ctx, "sub-a"); err != nil {
@@ -168,28 +168,28 @@ func TestCascadeAndChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	a, _ := s.CreateApiary(ctx, "o", Apiary{Name: "Garten"})
-	h, err := s.CreateHive(ctx, "o", Hive{ApiaryID: a.ID, Name: "Volk", Settings: HiveSettings{Inspection: &InspectionSettings{FrequencyDays: 7}}})
+	a, _ := s.CreateApiary(ctx, Owner("o"), Apiary{Name: "Garten"})
+	h, err := s.CreateHive(ctx, Owner("o"), Hive{ApiaryID: a.ID, Name: "Volk", Settings: HiveSettings{Inspection: &InspectionSettings{FrequencyDays: 7}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a, _ = s.Apiary(ctx, "o", a.ID); a.HiveCount != 1 {
+	if a, _ = s.Apiary(ctx, Owner("o"), a.ID); a.HiveCount != 1 {
 		t.Fatalf("hiveCount = %d", a.HiveCount)
 	}
 	// An error of change stores nothing.
 	boom := errors.New("boom")
-	if _, err := s.UpdateHive(ctx, "o", h.ID, func(h *Hive) error { h.Name = "neu"; return boom }); !errors.Is(err, boom) {
+	if _, err := s.UpdateHive(ctx, Owner("o"), h.ID, func(h *Hive) error { h.Name = "neu"; return boom }); !errors.Is(err, boom) {
 		t.Fatalf("err = %v", err)
 	}
 	now = now.Add(time.Minute)
-	h2, err := s.UpdateHive(ctx, "o", h.ID, func(h *Hive) error { h.Status = StatusArchived; return nil })
+	h2, err := s.UpdateHive(ctx, Owner("o"), h.ID, func(h *Hive) error { h.Status = StatusArchived; return nil })
 	if err != nil || h2.Name != "Volk" || h2.Status != StatusArchived || !h2.UpdatedAt.Equal(now) || h2.Settings.Inspection.FrequencyDays != 7 {
 		t.Fatalf("after update: %+v, %v", h2, err)
 	}
-	if _, err := s.UpdateHive(ctx, "o", h.ID, func(h *Hive) error { h.Status = "GONE"; return nil }); err == nil {
+	if _, err := s.UpdateHive(ctx, Owner("o"), h.ID, func(h *Hive) error { h.Status = "GONE"; return nil }); err == nil {
 		t.Fatal("invalid status stored")
 	}
-	if _, err := s.DeleteApiary(ctx, "o", a.ID); err != nil {
+	if _, err := s.DeleteApiary(ctx, Owner("o"), a.ID); err != nil {
 		t.Fatal(err)
 	}
 	var n int

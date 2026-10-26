@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vosauth"
@@ -123,12 +124,17 @@ func run(log *slog.Logger) error {
 				Issuer: cfg.issuer, CoreURL: cfg.coreURL, ModuleURL: cfg.moduleURL,
 				ClientID: cfg.clientID, ClientSecret: secret, Keys: keys, Client: client, Logger: log,
 			})
+			apiCfg.Directory = directory.New(directory.Config{
+				CoreURL: cfg.coreURL, ClientID: cfg.clientID, ClientSecret: secret, Client: client,
+				Reconcile: api.ReconcileShares(st, log), Logger: log,
+			})
+			go apiCfg.Directory.Run(ctx)
 		}
 	} else {
 		log.Warn("imkerei: VOS_CORE_URL or VOS_OIDC_ISSUER missing, /vos/* refuses every call")
 	}
 	if apiCfg.Sessions == nil {
-		log.Warn("imkerei: sign-in is not configured, /login and /api answer 503")
+		log.Warn("imkerei: sign-in is not configured, /login and /api answer 503, shares never count")
 	}
 
 	srv := &http.Server{

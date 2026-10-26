@@ -27,36 +27,52 @@ func (f failingStore) touched() error {
 }
 
 func (f failingStore) Ping(context.Context) error { return f.touched() }
-func (f failingStore) Apiaries(context.Context, string) ([]store.Apiary, error) {
+func (f failingStore) Role(context.Context, store.Actor, string) (store.Role, error) {
+	return "", f.touched()
+}
+func (f failingStore) Apiaries(context.Context, store.Actor) ([]store.Apiary, error) {
 	return nil, f.touched()
 }
-func (f failingStore) Apiary(context.Context, string, string) (store.Apiary, error) {
+func (f failingStore) Apiary(context.Context, store.Actor, string) (store.Apiary, error) {
 	return store.Apiary{}, f.touched()
 }
-func (f failingStore) CreateApiary(context.Context, string, store.Apiary) (store.Apiary, error) {
+func (f failingStore) CreateApiary(context.Context, store.Actor, store.Apiary) (store.Apiary, error) {
 	return store.Apiary{}, f.touched()
 }
-func (f failingStore) UpdateApiary(context.Context, string, string, func(*store.Apiary) error) (store.Apiary, error) {
+func (f failingStore) UpdateApiary(context.Context, store.Actor, string, func(*store.Apiary) error) (store.Apiary, error) {
 	return store.Apiary{}, f.touched()
 }
-func (f failingStore) DeleteApiary(context.Context, string, string) (store.Apiary, error) {
+func (f failingStore) DeleteApiary(context.Context, store.Actor, string) (store.Apiary, error) {
 	return store.Apiary{}, f.touched()
 }
-func (f failingStore) Hives(context.Context, string, store.HiveFilter) ([]store.Hive, error) {
+func (f failingStore) Hives(context.Context, store.Actor, store.HiveFilter) ([]store.Hive, error) {
 	return nil, f.touched()
 }
-func (f failingStore) Hive(context.Context, string, string) (store.Hive, error) {
+func (f failingStore) Hive(context.Context, store.Actor, string) (store.Hive, error) {
 	return store.Hive{}, f.touched()
 }
-func (f failingStore) CreateHive(context.Context, string, store.Hive) (store.Hive, error) {
+func (f failingStore) CreateHive(context.Context, store.Actor, store.Hive) (store.Hive, error) {
 	return store.Hive{}, f.touched()
 }
-func (f failingStore) UpdateHive(context.Context, string, string, func(*store.Hive) error) (store.Hive, error) {
+func (f failingStore) UpdateHive(context.Context, store.Actor, string, func(*store.Hive) error) (store.Hive, error) {
 	return store.Hive{}, f.touched()
 }
-func (f failingStore) DeleteHive(context.Context, string, string) error { return f.touched() }
-func (f failingStore) Export(context.Context, string) ([]store.ApiaryExport, error) {
+func (f failingStore) DeleteHive(context.Context, store.Actor, string) error { return f.touched() }
+func (f failingStore) Members(context.Context, store.Actor, string) ([]store.Member, error) {
 	return nil, f.touched()
+}
+func (f failingStore) AddMember(context.Context, store.Actor, string, string, store.Role) (store.Member, error) {
+	return store.Member{}, f.touched()
+}
+func (f failingStore) UpdateMember(context.Context, store.Actor, string, string, store.Role) (store.Member, error) {
+	return store.Member{}, f.touched()
+}
+func (f failingStore) RemoveMember(context.Context, store.Actor, string, string) error {
+	return f.touched()
+}
+func (f failingStore) LeaveApiary(context.Context, string, string) error { return f.touched() }
+func (f failingStore) Export(context.Context, string) (store.Export, error) {
+	return store.Export{}, f.touched()
 }
 func (f failingStore) Erase(context.Context, string) error { return f.touched() }
 
@@ -159,7 +175,7 @@ func TestVosExportErase(t *testing.T) {
 	// Unknown subject: same status and form, empty list.
 	w = e.vosCall("GET", "/vos/export?subject=unknown")
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[]}`+"\n" {
+	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[],"memberships":[]}`+"\n" {
 		t.Fatalf("export of an unknown subject: %s", got)
 	}
 	mustStatus(t, e.vosCall("GET", "/vos/export"), http.StatusBadRequest)

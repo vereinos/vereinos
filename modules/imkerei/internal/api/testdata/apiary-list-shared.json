@@ -1,0 +1,20 @@
+{
+  "apiaries": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Garten am Bach",
+      "location": "Chemnitz",
+      "latitude": null,
+      "longitude": null,
+      "settings": {
+        "inspectionType": "data_driven"
+      },
+      "hiveCount": 1,
+      "featurePhotoId": null,
+      "featurePhotoUrl": null,
+      "role": "EDITOR",
+      "isShared": true
+    }
+  ],
+  "pendingMemberships": 0
+}

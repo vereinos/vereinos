@@ -48,6 +48,25 @@ type apiaryExportJSON struct {
 	CreatedAt string             `json:"createdAt"`
 	UpdatedAt string             `json:"updatedAt"`
 	Hives     []hiveExportJSON   `json:"hives"`
+	// Members are the shares of the apiary, without the subjects of the
+	// helpers: they are data of others.
+	Members []shareExportJSON `json:"members"`
+}
+
+type shareExportJSON struct {
+	Role     string `json:"role"`
+	Status   string `json:"status"`
+	JoinedAt string `json:"joinedAt"`
+}
+
+// membershipExportJSON is a share of an apiary of someone else with the
+// subject. missingSince is set while the subject is not in the directory.
+type membershipExportJSON struct {
+	ApiaryID     string  `json:"apiaryId"`
+	Role         string  `json:"role"`
+	Status       string  `json:"status"`
+	JoinedAt     string  `json:"joinedAt"`
+	MissingSince *string `json:"missingSince"`
 }
 
 type hiveExportJSON struct {
@@ -63,8 +82,9 @@ type hiveExportJSON struct {
 	UpdatedAt        string             `json:"updatedAt"`
 }
 
-// export is GET /vos/export?subject=: everything stored for the subject.
-// An unknown subject gets the same form with an empty list.
+// export is GET /vos/export?subject=: everything stored for the subject,
+// its own apiaries and its shares of apiaries of others. An unknown
+// subject gets the same form with empty lists.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
 	if !ok {
@@ -76,15 +96,21 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := struct {
-		Module   string             `json:"module"`
-		Apiaries []apiaryExportJSON `json:"apiaries"`
-	}{Module: s.ModuleID, Apiaries: make([]apiaryExportJSON, 0, len(data))}
-	for _, a := range data {
+		Module      string                 `json:"module"`
+		Apiaries    []apiaryExportJSON     `json:"apiaries"`
+		Memberships []membershipExportJSON `json:"memberships"`
+	}{
+		Module:      s.ModuleID,
+		Apiaries:    make([]apiaryExportJSON, 0, len(data.Apiaries)),
+		Memberships: make([]membershipExportJSON, 0, len(data.Memberships)),
+	}
+	for _, a := range data.Apiaries {
 		e := apiaryExportJSON{
 			ID: a.ID, Name: a.Name, Location: a.Location, Latitude: a.Latitude, Longitude: a.Longitude,
 			Settings:  apiarySettingsJSON{InspectionType: a.InspectionType},
 			CreatedAt: store.FormatTime(a.CreatedAt), UpdatedAt: store.FormatTime(a.UpdatedAt),
-			Hives: make([]hiveExportJSON, 0, len(a.Hives)),
+			Hives:   make([]hiveExportJSON, 0, len(a.Hives)),
+			Members: make([]shareExportJSON, 0, len(a.Members)),
 		}
 		for _, h := range a.Hives {
 			he := hiveExportJSON{
@@ -97,13 +123,25 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 			}
 			e.Hives = append(e.Hives, he)
 		}
+		for _, m := range a.Members {
+			e.Members = append(e.Members, shareExportJSON{Role: string(m.Role), Status: m.Status, JoinedAt: store.FormatTime(m.JoinedAt)})
+		}
 		out.Apiaries = append(out.Apiaries, e)
+	}
+	for _, m := range data.Memberships {
+		me := membershipExportJSON{ApiaryID: m.ApiaryID, Role: string(m.Role), Status: m.Status, JoinedAt: store.FormatTime(m.JoinedAt)}
+		if m.MissingSince != nil {
+			t := store.FormatTime(*m.MissingSince)
+			me.MissingSince = &t
+		}
+		out.Memberships = append(out.Memberships, me)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 // erase is POST /vos/erase?subject=: deletes every apiary of the subject
-// with its hives and ends the subject's sessions. It is idempotent and
+// with its hives and shares, and its shares of apiaries of others, and ends
+// the subject's sessions. It is idempotent and
 // always answers the same.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
@@ -160,23 +198,65 @@ var (
 		De: "Bis die Halterin oder der Halter die Daten löscht oder der Kern sie beim Austritt löscht (/vos/erase, Art. 17 DSGVO)",
 		En: "Until the keeper deletes them or the core erases them when the member leaves (/vos/erase, Art. 17 GDPR)",
 	}
-	ownerOnly = i18n{
-		De: "Nur die Halterin oder der Halter selbst; Auskunft über den Kern (/vos/export)",
-		En: "Only the keeper; access requests through the core (/vos/export)",
+	keeperAndHelpers = i18n{
+		De: "Die Halterin oder der Halter und die von ihr oder ihm freigegebenen Helfer (Vereinsmitglieder); Auskunft über den Kern (/vos/export)",
+		En: "The keeper and the helpers the keeper shared the apiary with (members of the club); access requests through the core (/vos/export)",
 	}
 	processing = []record{
 		{
-			ID: "apiaries", Storage: "apiaries", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted, Recipients: ownerOnly,
+			ID: "apiaries", Storage: "apiaries", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted, Recipients: keeperAndHelpers,
 			Categories: i18n{
 				De: "Pseudonyme Kennung der Halterin oder des Halters (je Modul), Name und Ort des Stands, Koordinaten (oft der Wohnort), Einstellungen, Zeitstempel",
 				En: "Pseudonymous identifier of the keeper (per module), name and place of the apiary, coordinates (often the home address), settings, timestamps",
 			},
 		},
 		{
-			ID: "hives", Storage: "hives", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted, Recipients: ownerOnly,
+			ID: "hives", Storage: "hives", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted, Recipients: keeperAndHelpers,
 			Categories: i18n{
 				De: "Völker eines Stands: Name, Notizen (Freitext), Aufstellungsdatum, Status, Position, Einstellungen, Zeitstempel",
 				En: "Hives of an apiary: name, notes (free text), installation date, status, position, settings, timestamps",
+			},
+		},
+		{
+			ID: "apiary_members", Storage: "apiary_members", Subjects: members, LegalBasis: contract,
+			Purpose: i18n{
+				De: "Freigabe eines Stands an Helfer: Wer einen fremden Stand sehen (VIEWER) oder seine Völker pflegen (EDITOR) darf",
+				En: "Sharing an apiary with helpers: who may see an apiary of someone else (VIEWER) or keep its hives (EDITOR)",
+			},
+			Categories: i18n{
+				De: "Pseudonyme Kennung des Helfers (je Modul), Stand, Rolle, Status, Zeitpunkt der Freigabe, Zeitpunkt des Fehlens im Mitgliederverzeichnis; kein Name, keine E-Mail",
+				En: "Pseudonymous identifier of the helper (per module), apiary, role, status, time of sharing, time the helper went missing from the member directory; no name, no e-mail",
+			},
+			Retention: i18n{
+				De: "Bis die Halterin oder der Halter die Freigabe entfernt, der Helfer den Stand verlässt, der Stand gelöscht wird oder /vos/erase läuft (sofort); 30 Tage, nachdem das Konto im Mitgliederverzeichnis fehlt (die Freigabe wirkt ab dem Fehlen nicht mehr)",
+				En: "Until the keeper removes the share, the helper leaves the apiary, the apiary is deleted or /vos/erase runs (at once); 30 days after the account went missing from the member directory (the share stops working when it goes missing)",
+			},
+			Recipients: i18n{
+				De: "Die Halterin oder der Halter des Stands; der Helfer über /vos/export",
+				En: "The keeper of the apiary; the helper through /vos/export",
+			},
+		},
+		{
+			ID: "directory", Storage: "memory", LegalBasis: contract,
+			Subjects: i18n{
+				De: "Alle Konten des Vereins, die sich gerade anmelden können",
+				En: "All accounts of the club that can sign in right now",
+			},
+			Purpose: i18n{
+				De: "Helfer zur Auswahl anbieten, Namen der Helfer anzeigen, Freigaben ausgeschiedener Konten beenden (Mitgliederverzeichnis des Kerns)",
+				En: "Offering helpers to choose, showing the names of helpers, ending shares of accounts that left (member directory of the core)",
+			},
+			Categories: i18n{
+				De: "Pseudonyme Kennung (je Modul) und Anzeigename aller aktiven Konten, nur im Arbeitsspeicher",
+				En: "Pseudonymous identifier (per module) and display name of every active account, in memory only",
+			},
+			Retention: i18n{
+				De: "Bis zum nächsten Abruf (höchstens alle 5 Minuten) oder Neustart; nie in der Datenbank",
+				En: "Until the next fetch (at most every 5 minutes) or restart; never in the database",
+			},
+			Recipients: i18n{
+				De: "Mitglieder mit dem Recht imkerei.staende.schreiben (Auswahl beim Freigeben); Halterinnen und Halter (Namen ihrer Helfer)",
+				En: "Members with the right imkerei.staende.schreiben (the choice when sharing); keepers (the names of their helpers)",
 			},
 		},
 		{

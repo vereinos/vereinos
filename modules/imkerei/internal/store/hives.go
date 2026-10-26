@@ -43,7 +43,7 @@ type InspectionSettings struct {
 	CalendarEnabled bool `json:"calendarEnabled"`
 }
 
-// Hive is a Volk in an apiary of its owner.
+// Hive is a Volk in an apiary, as one actor sees it.
 type Hive struct {
 	ID               string
 	ApiaryID         string
@@ -56,19 +56,26 @@ type Hive struct {
 	Settings         HiveSettings
 	// InspectionType is the one of the apiary (read only).
 	InspectionType string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// Role is the role of the actor in the apiary of the hive (read only).
+	Role      Role
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
+// hiveColumns need the aliases h (hives), a (apiaries) and x (access, or
+// a constant role).
 const hiveColumns = `h.id, h.apiary_id, h.name, h.notes, h.installation_date, h.status, h.position_row, h.position_col, h.settings,
-	a.inspection_type, h.created_at, h.updated_at`
+	a.inspection_type, x.role, h.created_at, h.updated_at`
+
+// hivesFrom joins hives with their apiary and the access of the actor.
+const hivesFrom = ` FROM hives h JOIN apiaries a ON a.id = h.apiary_id JOIN access x ON x.apiary_id = a.id `
 
 func scanHive(row scanner) (Hive, error) {
 	var h Hive
 	var inst sql.NullString
 	var posRow, col sql.NullInt64
 	var settings, created, updated string
-	if err := row.Scan(&h.ID, &h.ApiaryID, &h.Name, &h.Notes, &inst, &h.Status, &posRow, &col, &settings, &h.InspectionType, &created, &updated); err != nil {
+	if err := row.Scan(&h.ID, &h.ApiaryID, &h.Name, &h.Notes, &inst, &h.Status, &posRow, &col, &settings, &h.InspectionType, &h.Role, &created, &updated); err != nil {
 		return Hive{}, err
 	}
 	if inst.Valid {
@@ -99,29 +106,30 @@ func scanHive(row scanner) (Hive, error) {
 	return h, nil
 }
 
-// HiveFilter selects hives of an owner.
+// HiveFilter selects hives an actor reaches.
 type HiveFilter struct {
-	// ApiaryID limits the list to one apiary; it must belong to the owner,
+	// ApiaryID limits the list to one apiary; the actor must reach it,
 	// else Hives fails with ErrNotFound. Empty means all apiaries.
 	ApiaryID string
 	// Status limits the list to one status; empty means all.
 	Status string
 }
 
-// Hives returns the hives of owner that match f, by apiary and name.
-func (s *Store) Hives(ctx context.Context, owner string, f HiveFilter) ([]Hive, error) {
-	q := `SELECT ` + hiveColumns + ` FROM hives h JOIN apiaries a ON a.id = h.apiary_id WHERE a.owner_sub = ?`
-	args := []any{owner}
+// Hives returns the hives of the apiaries actor reaches that match f, by
+// apiary and name.
+func (s *Store) Hives(ctx context.Context, actor Actor, f HiveFilter) ([]Hive, error) {
+	q := accessCTE + `SELECT ` + hiveColumns + hivesFrom + `WHERE 1 = 1`
+	args := actor.args()
 	if f.ApiaryID != "" {
-		if _, err := s.Apiary(ctx, owner, f.ApiaryID); err != nil {
+		if _, err := requireRole(ctx, s.db, actor, f.ApiaryID, RoleViewer); err != nil {
 			return nil, err
 		}
-		q += ` AND h.apiary_id = ?`
-		args = append(args, f.ApiaryID)
+		q += ` AND h.apiary_id = :apiary`
+		args = append(args, sql.Named("apiary", f.ApiaryID))
 	}
 	if f.Status != "" {
-		q += ` AND h.status = ?`
-		args = append(args, f.Status)
+		q += ` AND h.status = :status`
+		args = append(args, sql.Named("status", f.Status))
 	}
 	return s.queryHives(ctx, q+` ORDER BY a.name, a.id, h.name, h.id`, args...)
 }
@@ -146,14 +154,14 @@ func (s *Store) queryHives(ctx context.Context, q string, args ...any) ([]Hive, 
 	return list, nil
 }
 
-// Hive returns hive id of owner, or ErrNotFound.
-func (s *Store) Hive(ctx context.Context, owner, id string) (Hive, error) {
-	return getHive(ctx, s.db, owner, id)
+// Hive returns hive id if actor reaches its apiary, or ErrNotFound.
+func (s *Store) Hive(ctx context.Context, actor Actor, id string) (Hive, error) {
+	return getHive(ctx, s.db, actor, id)
 }
 
-func getHive(ctx context.Context, q querier, owner, id string) (Hive, error) {
-	h, err := scanHive(q.QueryRowContext(ctx, `SELECT `+hiveColumns+` FROM hives h JOIN apiaries a ON a.id = h.apiary_id
-		WHERE h.id = ? AND a.owner_sub = ?`, id, owner))
+func getHive(ctx context.Context, q querier, actor Actor, id string) (Hive, error) {
+	h, err := scanHive(q.QueryRowContext(ctx, accessCTE+`SELECT `+hiveColumns+hivesFrom+`WHERE h.id = :id`,
+		actor.args(sql.Named("id", id))...))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Hive{}, ErrNotFound
 	}
@@ -163,17 +171,18 @@ func getHive(ctx context.Context, q querier, owner, id string) (Hive, error) {
 	return h, nil
 }
 
-// ownsApiary checks that apiary id belongs to owner, ErrNotFound if not.
-func ownsApiary(ctx context.Context, q querier, owner, id string) error {
-	var one int
-	err := q.QueryRowContext(ctx, `SELECT 1 FROM apiaries WHERE id = ? AND owner_sub = ?`, id, owner).Scan(&one)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
+// writableHive returns hive id if actor's role in its apiary is at least
+// need: ErrNotFound if the actor does not reach it, else a
+// *ForbiddenError.
+func writableHive(ctx context.Context, q querier, actor Actor, id string, need Role) (Hive, error) {
+	h, err := getHive(ctx, q, actor, id)
 	if err != nil {
-		return fmt.Errorf("store: apiary: %w", err)
+		return Hive{}, err
 	}
-	return nil
+	if !h.Role.allows(need) {
+		return Hive{}, &ForbiddenError{Role: h.Role}
+	}
+	return h, nil
 }
 
 func validStatus(s string) error {
@@ -183,10 +192,11 @@ func validStatus(s string) error {
 	return nil
 }
 
-// CreateHive stores a new hive of owner with the fields of h in apiary
-// h.ApiaryID, which must belong to owner (else ErrNotFound). ID and times
-// are set here; an empty status becomes StatusActive.
-func (s *Store) CreateHive(ctx context.Context, owner string, h Hive) (Hive, error) {
+// CreateHive stores a new hive with the fields of h in apiary h.ApiaryID,
+// where actor must be owner or editor (ErrNotFound if it does not reach the
+// apiary, else a *ForbiddenError). ID and times are set here; an empty
+// status becomes StatusActive.
+func (s *Store) CreateHive(ctx context.Context, actor Actor, h Hive) (Hive, error) {
 	h.ID = s.newID()
 	if h.Status == "" {
 		h.Status = StatusActive
@@ -200,7 +210,7 @@ func (s *Store) CreateHive(ctx context.Context, owner string, h Hive) (Hive, err
 	}
 	now := FormatTime(s.now())
 	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
-		if err := ownsApiary(ctx, tx, owner, h.ApiaryID); err != nil {
+		if _, err := requireRole(ctx, tx, actor, h.ApiaryID, RoleEditor); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO hives (id, apiary_id, name, notes, installation_date, status, position_row, position_col, settings, created_at, updated_at)
@@ -214,15 +224,17 @@ func (s *Store) CreateHive(ctx context.Context, owner string, h Hive) (Hive, err
 	if err != nil {
 		return Hive{}, err
 	}
-	return s.Hive(ctx, owner, h.ID)
+	return s.Hive(ctx, actor, h.ID)
 }
 
-// UpdateHive loads hive id of owner, lets change edit it and stores the
-// result. A new ApiaryID must belong to owner as well (else ErrNotFound).
-// An error of change is returned as it is and nothing is stored.
-func (s *Store) UpdateHive(ctx context.Context, owner, id string, change func(*Hive) error) (Hive, error) {
+// UpdateHive loads hive id, where actor must be owner or editor, lets
+// change edit it and stores the result. A new ApiaryID needs the same role
+// there (ErrNotFound if the actor does not reach it, else a
+// *ForbiddenError). An error of change is returned as it is and nothing
+// is stored.
+func (s *Store) UpdateHive(ctx context.Context, actor Actor, id string, change func(*Hive) error) (Hive, error) {
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		h, err := getHive(ctx, tx, owner, id)
+		h, err := writableHive(ctx, tx, actor, id, RoleEditor)
 		if err != nil {
 			return err
 		}
@@ -231,7 +243,7 @@ func (s *Store) UpdateHive(ctx context.Context, owner, id string, change func(*H
 			return err
 		}
 		if h.ApiaryID != apiary {
-			if err := ownsApiary(ctx, tx, owner, h.ApiaryID); err != nil {
+			if _, err := requireRole(ctx, tx, actor, h.ApiaryID, RoleEditor); err != nil {
 				return err
 			}
 		}
@@ -253,13 +265,14 @@ func (s *Store) UpdateHive(ctx context.Context, owner, id string, change func(*H
 	if err != nil {
 		return Hive{}, err
 	}
-	return s.Hive(ctx, owner, id)
+	return s.Hive(ctx, actor, id)
 }
 
-// DeleteHive removes hive id of owner for good.
-func (s *Store) DeleteHive(ctx context.Context, owner, id string) error {
+// DeleteHive removes hive id for good. Only the owner of the apiary may:
+// it cannot be undone (stricter than Stockkarte, where editors may).
+func (s *Store) DeleteHive(ctx context.Context, actor Actor, id string) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := getHive(ctx, tx, owner, id); err != nil {
+		if _, err := writableHive(ctx, tx, actor, id, RoleOwner); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM hives WHERE id = ?`, id); err != nil {
@@ -267,45 +280,6 @@ func (s *Store) DeleteHive(ctx context.Context, owner, id string) error {
 		}
 		return nil
 	})
-}
-
-// ApiaryExport is an apiary with all its hives.
-type ApiaryExport struct {
-	Apiary
-	Hives []Hive
-}
-
-// Export returns everything stored for owner (/vos/export).
-func (s *Store) Export(ctx context.Context, owner string) ([]ApiaryExport, error) {
-	apiaries, err := s.Apiaries(ctx, owner)
-	if err != nil {
-		return nil, err
-	}
-	hives, err := s.queryHives(ctx, `SELECT `+hiveColumns+` FROM hives h JOIN apiaries a ON a.id = h.apiary_id
-		WHERE a.owner_sub = ? ORDER BY h.name, h.id`, owner)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]ApiaryExport, 0, len(apiaries))
-	for _, a := range apiaries {
-		e := ApiaryExport{Apiary: a, Hives: []Hive{}}
-		for _, h := range hives {
-			if h.ApiaryID == a.ID {
-				e.Hives = append(e.Hives, h)
-			}
-		}
-		out = append(out, e)
-	}
-	return out, nil
-}
-
-// Erase deletes every apiary of owner and with them their hives
-// (/vos/erase). Erasing an owner without data is no error.
-func (s *Store) Erase(ctx context.Context, owner string) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM apiaries WHERE owner_sub = ?`, owner); err != nil {
-		return fmt.Errorf("store: erase: %w", err)
-	}
-	return nil
 }
 
 func optTime(t *time.Time) any {

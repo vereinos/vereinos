@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/ui"
@@ -28,18 +29,24 @@ const MaxBody = 64 << 10
 // Store is what the handlers need from the database (*store.Store).
 type Store interface {
 	Ping(ctx context.Context) error
-	Apiaries(ctx context.Context, owner string) ([]store.Apiary, error)
-	Apiary(ctx context.Context, owner, id string) (store.Apiary, error)
-	CreateApiary(ctx context.Context, owner string, a store.Apiary) (store.Apiary, error)
-	UpdateApiary(ctx context.Context, owner, id string, change func(*store.Apiary) error) (store.Apiary, error)
-	DeleteApiary(ctx context.Context, owner, id string) (store.Apiary, error)
-	Hives(ctx context.Context, owner string, f store.HiveFilter) ([]store.Hive, error)
-	Hive(ctx context.Context, owner, id string) (store.Hive, error)
-	CreateHive(ctx context.Context, owner string, h store.Hive) (store.Hive, error)
-	UpdateHive(ctx context.Context, owner, id string, change func(*store.Hive) error) (store.Hive, error)
-	DeleteHive(ctx context.Context, owner, id string) error
-	Export(ctx context.Context, owner string) ([]store.ApiaryExport, error)
-	Erase(ctx context.Context, owner string) error
+	Role(ctx context.Context, actor store.Actor, id string) (store.Role, error)
+	Apiaries(ctx context.Context, actor store.Actor) ([]store.Apiary, error)
+	Apiary(ctx context.Context, actor store.Actor, id string) (store.Apiary, error)
+	CreateApiary(ctx context.Context, actor store.Actor, a store.Apiary) (store.Apiary, error)
+	UpdateApiary(ctx context.Context, actor store.Actor, id string, change func(*store.Apiary) error) (store.Apiary, error)
+	DeleteApiary(ctx context.Context, actor store.Actor, id string) (store.Apiary, error)
+	Hives(ctx context.Context, actor store.Actor, f store.HiveFilter) ([]store.Hive, error)
+	Hive(ctx context.Context, actor store.Actor, id string) (store.Hive, error)
+	CreateHive(ctx context.Context, actor store.Actor, h store.Hive) (store.Hive, error)
+	UpdateHive(ctx context.Context, actor store.Actor, id string, change func(*store.Hive) error) (store.Hive, error)
+	DeleteHive(ctx context.Context, actor store.Actor, id string) error
+	Members(ctx context.Context, actor store.Actor, id string) ([]store.Member, error)
+	AddMember(ctx context.Context, actor store.Actor, id, sub string, role store.Role) (store.Member, error)
+	UpdateMember(ctx context.Context, actor store.Actor, id, memberID string, role store.Role) (store.Member, error)
+	RemoveMember(ctx context.Context, actor store.Actor, id, memberID string) error
+	LeaveApiary(ctx context.Context, sub, id string) error
+	Export(ctx context.Context, sub string) (store.Export, error)
+	Erase(ctx context.Context, sub string) error
 }
 
 // Config wires the handler.
@@ -48,6 +55,9 @@ type Config struct {
 	// Sessions is nil when sign-in is not configured; /login and /api/*
 	// then answer 503.
 	Sessions *session.Manager
+	// Directory is the member directory of the core; nil when sign-in is
+	// not configured, and then shares never count.
+	Directory *directory.Client
 	// Calls guards /vos/*.
 	Calls    vosauth.CallGuard
 	ModuleID string
@@ -89,6 +99,14 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("PATCH /api/hives/{id}", s.api(s.updateHive))
 	mux.HandleFunc("DELETE /api/hives/{id}", s.api(s.archiveHive))
 	mux.HandleFunc("DELETE /api/hives/{id}/permanent", s.api(s.deleteHive))
+	mux.HandleFunc("GET /api/apiaries/{id}/members", s.api(s.listMembers))
+	mux.HandleFunc("POST /api/apiaries/{id}/members", s.api(s.addMember))
+	mux.HandleFunc("PATCH /api/apiaries/{id}/members/{memberId}", s.api(s.updateMember))
+	mux.HandleFunc("DELETE /api/apiaries/{id}/members/{memberId}", s.api(s.removeMember))
+	// Leaving only takes access away; the read right is enough.
+	mux.HandleFunc("DELETE /api/apiaries/{id}/members/me", s.apiRight(RightRead, s.leaveApiary))
+	// The choice of helpers is for those who may share apiaries.
+	mux.HandleFunc("GET /api/directory", s.apiRight(RightWrite, s.listDirectory))
 
 	// The token is checked before any routing below /vos/, so wrong
 	// methods and unknown paths get the same 401 as everything else.
@@ -185,6 +203,12 @@ const codeNotConfigured = "sign_in_not_configured"
 // Origin of writing requests (403, CSRF), right for the method (403),
 // JSON body for POST and PATCH (415) at most MaxBody long.
 func (s *server) api(h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
+	return s.apiRight("", h)
+}
+
+// apiRight is api with the right given instead of taken from the method;
+// "" takes it from the method.
+func (s *server) apiRight(need string, h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.Sessions == nil {
 			writeError(w, http.StatusServiceUnavailable, codeNotConfigured)
@@ -203,6 +227,9 @@ func (s *server) api(h func(http.ResponseWriter, *http.Request, *session.Session
 				return
 			}
 		}
+		if need != "" {
+			right = need
+		}
 		if !sess.Has(right) {
 			writeError(w, http.StatusForbidden, "Forbidden resource")
 			return
@@ -216,4 +243,11 @@ func (s *server) api(h func(http.ResponseWriter, *http.Request, *session.Session
 		}
 		h(w, r, sess)
 	}
+}
+
+// actor is the session as the store sees it: shares count only while the
+// member directory is fresh (fail closed).
+func (s *server) actor(r *http.Request, sess *session.Session) store.Actor {
+	_, fresh := s.Directory.Current(r.Context())
+	return store.Actor{Sub: sess.Sub, Shares: fresh}
 }

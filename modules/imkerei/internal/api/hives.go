@@ -229,7 +229,7 @@ func position(in opt[int], field string, dst **int) error {
 
 // listHives is findAll of Stockkarte's hive.service.ts: the apiary from
 // the header x-apiary-id or the query apiaryId ("all" or none: every
-// apiary of the owner), then status if given, else only ACTIVE hives
+// apiary the caller reaches), then status if given, else only ACTIVE hives
 // unless includeInactive.
 func (s *server) listHives(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	q := r.URL.Query()
@@ -264,7 +264,7 @@ func (s *server) listHives(w http.ResponseWriter, r *http.Request, sess *session
 	case !includeInactive:
 		f.Status = store.StatusActive
 	}
-	list, err := s.Store.Hives(r.Context(), sess.Sub, f)
+	list, err := s.Store.Hives(r.Context(), s.actor(r, sess), f)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -300,7 +300,7 @@ func (s *server) createHive(w http.ResponseWriter, r *http.Request, sess *sessio
 		s.fail(w, r, err)
 		return
 	}
-	h, err := s.Store.CreateHive(r.Context(), sess.Sub, h)
+	h, err := s.Store.CreateHive(r.Context(), s.actor(r, sess), h)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -312,7 +312,7 @@ func (s *server) createHive(w http.ResponseWriter, r *http.Request, sess *sessio
 }
 
 func (s *server) getHive(w http.ResponseWriter, r *http.Request, sess *session.Session) {
-	h, err := s.Store.Hive(r.Context(), sess.Sub, r.PathValue("id"))
+	h, err := s.Store.Hive(r.Context(), s.actor(r, sess), r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -333,7 +333,7 @@ func (s *server) updateHive(w http.ResponseWriter, r *http.Request, sess *sessio
 		s.fail(w, r, badRequest("id does not match the path"))
 		return
 	}
-	h, err := s.Store.UpdateHive(r.Context(), sess.Sub, id, in.apply)
+	h, err := s.Store.UpdateHive(r.Context(), s.actor(r, sess), id, in.apply)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -343,7 +343,7 @@ func (s *server) updateHive(w http.ResponseWriter, r *http.Request, sess *sessio
 
 // archiveHive is DELETE /api/hives/{id}: the hive stays, as ARCHIVED.
 func (s *server) archiveHive(w http.ResponseWriter, r *http.Request, sess *session.Session) {
-	h, err := s.Store.UpdateHive(r.Context(), sess.Sub, r.PathValue("id"), func(h *store.Hive) error {
+	h, err := s.Store.UpdateHive(r.Context(), s.actor(r, sess), r.PathValue("id"), func(h *store.Hive) error {
 		h.Status = store.StatusArchived
 		return nil
 	})
@@ -355,7 +355,7 @@ func (s *server) archiveHive(w http.ResponseWriter, r *http.Request, sess *sessi
 }
 
 func (s *server) deleteHive(w http.ResponseWriter, r *http.Request, sess *session.Session) {
-	if err := s.Store.DeleteHive(r.Context(), sess.Sub, r.PathValue("id")); err != nil {
+	if err := s.Store.DeleteHive(r.Context(), s.actor(r, sess), r.PathValue("id")); err != nil {
 		s.fail(w, r, err)
 		return
 	}

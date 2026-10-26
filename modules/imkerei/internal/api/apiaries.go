@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 )
@@ -19,8 +20,9 @@ const (
 	maxNotesLen    = 10000
 )
 
-// apiaryJSON is apiaryResponseSchema of Stockkarte. Sharing and photos come
-// later: role is always OWNER, isShared false, the photo null.
+// apiaryJSON is apiaryResponseSchema of Stockkarte: role is the role of the
+// caller, isShared tells an apiary shared with the caller from an own one.
+// Photos come later and are null.
 type apiaryJSON struct {
 	ID              string             `json:"id"`
 	Name            string             `json:"name"`
@@ -43,7 +45,7 @@ func apiaryOut(a store.Apiary) apiaryJSON {
 	return apiaryJSON{
 		ID: a.ID, Name: a.Name, Location: a.Location, Latitude: a.Latitude, Longitude: a.Longitude,
 		Settings:  apiarySettingsJSON{InspectionType: a.InspectionType},
-		HiveCount: a.HiveCount, Role: "OWNER",
+		HiveCount: a.HiveCount, Role: string(a.Role), IsShared: a.Role != store.RoleOwner,
 	}
 }
 
@@ -134,7 +136,7 @@ func text(field, s string, limit int, required bool) (string, error) {
 }
 
 func (s *server) listApiaries(w http.ResponseWriter, r *http.Request, sess *session.Session) {
-	list, err := s.Store.Apiaries(r.Context(), sess.Sub)
+	list, err := s.Store.Apiaries(r.Context(), s.actor(r, sess))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -164,7 +166,7 @@ func (s *server) createApiary(w http.ResponseWriter, r *http.Request, sess *sess
 		s.fail(w, r, err)
 		return
 	}
-	a, err := s.Store.CreateApiary(r.Context(), sess.Sub, a)
+	a, err := s.Store.CreateApiary(r.Context(), store.Owner(sess.Sub), a)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -173,7 +175,7 @@ func (s *server) createApiary(w http.ResponseWriter, r *http.Request, sess *sess
 }
 
 func (s *server) getApiary(w http.ResponseWriter, r *http.Request, sess *session.Session) {
-	a, err := s.Store.Apiary(r.Context(), sess.Sub, r.PathValue("id"))
+	a, err := s.Store.Apiary(r.Context(), s.actor(r, sess), r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -187,7 +189,7 @@ func (s *server) updateApiary(w http.ResponseWriter, r *http.Request, sess *sess
 		s.fail(w, r, err)
 		return
 	}
-	a, err := s.Store.UpdateApiary(r.Context(), sess.Sub, r.PathValue("id"), in.apply)
+	a, err := s.Store.UpdateApiary(r.Context(), s.actor(r, sess), r.PathValue("id"), in.apply)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -196,7 +198,7 @@ func (s *server) updateApiary(w http.ResponseWriter, r *http.Request, sess *sess
 }
 
 func (s *server) deleteApiary(w http.ResponseWriter, r *http.Request, sess *session.Session) {
-	a, err := s.Store.DeleteApiary(r.Context(), sess.Sub, r.PathValue("id"))
+	a, err := s.Store.DeleteApiary(r.Context(), s.actor(r, sess), r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -216,16 +218,31 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 	}{sess.Name, rights})
 }
 
-// fail answers err: 400 for validation, 404 for rows of others or none,
-// 413 for a body too large, 500 (logged) for the rest.
+// fail answers err: 400 for validation, 404 for rows out of reach or none,
+// 403 when the role is not enough, 409 for a share that cannot be, 503
+// without a directory, 413 for a body too large, 500 (logged) for the
+// rest.
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var bad badRequest
 	var tooLarge *http.MaxBytesError
+	var forbidden *store.ForbiddenError
 	switch {
 	case errors.As(err, &bad):
 		writeError(w, http.StatusBadRequest, string(bad))
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, "Not Found")
+	case errors.As(err, &forbidden):
+		if forbidden.Role == store.RoleViewer {
+			writeError(w, http.StatusForbidden, "You have view-only access to this apiary")
+		} else {
+			writeError(w, http.StatusForbidden, "Only the owner of this apiary can do this")
+		}
+	case errors.Is(err, store.ErrSelf):
+		writeError(w, http.StatusConflict, "You own this apiary")
+	case errors.Is(err, store.ErrAlreadyMember):
+		writeError(w, http.StatusConflict, "User is already a member of this apiary")
+	case errors.Is(err, directory.ErrUnavailable):
+		writeError(w, http.StatusServiceUnavailable, codeDirectoryUnavailable)
 	case errors.As(err, &tooLarge):
 		writeError(w, http.StatusRequestEntityTooLarge, "Payload Too Large")
 	default:
