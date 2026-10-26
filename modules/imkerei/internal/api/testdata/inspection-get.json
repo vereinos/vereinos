@@ -55,9 +55,11 @@
     "overallScore": 8,
     "populationScore": 7.5,
     "storesScore": 6,
-    "queenScore": null,
-    "warnings": [],
-    "confidence": 0
+    "queenScore": 6.22,
+    "warnings": [
+      "supersedure"
+    ],
+    "confidence": 1
   },
   "actions": [
     {

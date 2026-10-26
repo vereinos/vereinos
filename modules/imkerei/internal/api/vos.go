@@ -337,8 +337,8 @@ var (
 		{
 			ID: "inspections", Storage: "inspections", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Recipients: keeperAndHelpers,
 			Categories: i18n{
-				De: "Durchsichten eines Volks (Stockkarte): Datum, Status, Temperatur, Wetter, Notizen (Freitext, kann Personenbezug enthalten), Bewertung, Zeitstempel; pseudonyme Kennung (je Modul) der Person, die die Durchsicht angelegt hat, kein Name",
-				En: "Inspections of a hive (hive record): date, status, temperature, weather, notes (free text, may hold personal data), scores, timestamps; pseudonymous identifier (per module) of the person who created the inspection, no name",
+				De: "Durchsichten eines Volks (Stockkarte): Datum, Status, Temperatur, Wetter, Notizen (Freitext, kann Personenbezug enthalten), Bewertung (nur von Hand gesetzte Werte), Zeitstempel; pseudonyme Kennung (je Modul) der Person, die die Durchsicht angelegt hat, kein Name",
+				En: "Inspections of a hive (hive record): date, status, temperature, weather, notes (free text, may hold personal data), scores (only those set by hand), timestamps; pseudonymous identifier (per module) of the person who created the inspection, no name",
 			},
 			Retention: i18n{
 				De: "Bis die Halterin oder der Halter die Durchsicht löscht, das Volk oder der Stand endgültig gelöscht wird oder /vos/erase der Halterin oder des Halters läuft. Die Kennung der Verfasserin oder des Verfassers an fremden Ständen endet mit ihrem oder seinem /vos/erase (Austritt) oder 30 Tage nach dem Fehlen im Mitgliederverzeichnis, sobald keine Freigabe mehr besteht, auch nach Verlassen des Stands, Entfernen durch die Halterin oder den Halter oder Umzug des Volks; an eigenen Ständen mit dem /vos/erase. Notizen eines Helfers bleiben Teil der Stockkarte der Halterin oder des Halters; Berichtigung und Löschung über sie oder ihn",

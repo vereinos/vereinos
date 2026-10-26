@@ -18,7 +18,7 @@ const maxPosition = 1000
 // hiveDetailResponseSchema for one hive, updateHiveResponseSchema after a
 // change) in one form. boxes is missing in a list without includeBoxes.
 // What this module does not have yet comes empty: no queen, alerts,
-// score, photo or offspring.
+// photo or offspring.
 type hiveJSON struct {
 	ID                         string             `json:"id"`
 	Name                       string             `json:"name"`
@@ -33,7 +33,7 @@ type hiveJSON struct {
 	Boxes                      *[]boxJSON         `json:"boxes,omitempty"`
 	Alerts                     []struct{}         `json:"alerts"`
 	ActiveQueen                *struct{}          `json:"activeQueen"`
-	HiveScore                  *struct{}          `json:"hiveScore"`
+	HiveScore                  scoreJSON          `json:"hiveScore"`
 	Offspring                  []struct{}         `json:"offspring"`
 	LastInspectionDate         *string            `json:"lastInspectionDate,omitempty"`
 	LastInspectionStrength     *float64           `json:"lastInspectionStrength"`
@@ -52,8 +52,14 @@ func hiveOut(h store.Hive) hiveJSON {
 		PositionRow: h.PositionRow, PositionCol: h.PositionCol, Settings: h.Settings, InspectionType: h.InspectionType,
 		Alerts: []struct{}{}, Offspring: []struct{}{}, LastInspectionWarnings: []string{},
 		LastInspectionStrength: h.Last.Strength, LastInspectionTotalFrames: h.Last.TotalFrames,
-		LastInspectionOverallScore: h.Last.OverallScore, PreviousInspectionStrength: h.Last.PreviousStrength,
-		UpdatedAt: store.FormatTime(h.UpdatedAt),
+		LastInspectionOverallScore: h.Last.Scores.Overall, PreviousInspectionStrength: h.Last.PreviousStrength,
+		HiveScore: noScore(), UpdatedAt: store.FormatTime(h.UpdatedAt),
+	}
+	// The score is the one of the last completed inspection, none at a
+	// subjective apiary; there the stored overall score still shows.
+	if h.Last.Date != nil && h.InspectionType != store.InspectionSubjective {
+		r := effectiveScore(h.Last.Scores, observationsOut(h.Last.Observations).metrics())
+		out.HiveScore, out.LastInspectionOverallScore, out.LastInspectionWarnings = scoreOut(r), r.Overall, r.Warnings
 	}
 	if h.InstallationDate != nil {
 		d := store.FormatTime(*h.InstallationDate)

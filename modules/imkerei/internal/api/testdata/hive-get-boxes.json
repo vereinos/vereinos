@@ -68,14 +68,25 @@
   ],
   "alerts": [],
   "activeQueen": null,
-  "hiveScore": null,
+  "hiveScore": {
+    "overallScore": 8,
+    "populationScore": 7.5,
+    "storesScore": 6,
+    "queenScore": 6.22,
+    "warnings": [
+      "supersedure"
+    ],
+    "confidence": 1
+  },
   "offspring": [],
   "lastInspectionDate": "2026-10-25T12:00:00.000Z",
   "lastInspectionStrength": 12,
   "lastInspectionTotalFrames": 20,
   "lastInspectionOverallScore": 8,
   "previousInspectionStrength": 9,
-  "lastInspectionWarnings": [],
+  "lastInspectionWarnings": [
+    "supersedure"
+  ],
   "featurePhotoId": null,
   "featurePhotoUrl": null,
   "updatedAt": "2026-10-26T12:00:00.000Z"
