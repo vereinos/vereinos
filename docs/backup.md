@@ -3,7 +3,7 @@
 Ein Plattenschaden, ein Bedienfehler oder ein missglücktes Update dürfen den Verein nicht alle Daten kosten. VereinOS sichert deshalb mit je einem Befehl:
 
 - **den Kern** (`vos-core backup …`): die Datenbank `core.db` mit Mitgliedern, Konten, Rollen und Prüfprotokoll, den Schlüssel `core.key` und die PDFs im [Postfach](postfach.md);
-- **jedes Modul mit eigener Datenbank** (`vos-supervisor backup …`): die PostgreSQL-Datenbank des Moduls.
+- **jedes Modul mit eigener Datenbank** (`vos-supervisor backup …`): bei `database: "postgres"` die PostgreSQL-Datenbank des Moduls, bei `database: "sqlite"` das ganze Datenvolume (Datenbank samt WAL und die Dateien daneben, etwa Anhänge).
 
 Die Sicherungen sind **verschlüsselt**, und der Server selbst kann sie nicht entschlüsseln. Dafür gibt es ein Schlüsselpaar: Mit dem öffentlichen Teil (Empfänger, `age1pq1…`) verschlüsselt der Server; den geheimen Teil (Identität, `AGE-SECRET-KEY-PQ-1…`) bewahrt der Vorstand auf, **nie auf dem Server**. Wer den Server übernimmt, kann also auch keine alten Sicherungen lesen.
 
@@ -63,25 +63,34 @@ Mit dem Paket genügt `sudo systemctl start vos-core-backup vos-supervisor-backu
 
 ```sh
 sudo -u vereinos vos-core backup create
-sudo -u vereinos-supervisor vos-supervisor backup create imkerei     # ein Modul mit PostgreSQL
-sudo -u vereinos-supervisor vos-supervisor backup create --all       # alle Module mit PostgreSQL
+sudo -u vereinos-supervisor vos-supervisor backup create imkerei     # ein Modul
+sudo -u vereinos-supervisor vos-supervisor backup create --all       # alle Module mit eigener Datenbank
 ```
 
 Auf der Standardausgabe steht nur der Pfad der neuen Datei (bei `--all` eine Zeile je Modul), z. B. `/var/backups/vereinos/core/vereinos-core-20261026T031500Z.tar.age` (Zeit in UTC). Daneben liegt `…tar.age.sha256`. Der Supervisor braucht wie bei allen Befehlen `DOCKER_HOST` für rootless Docker (siehe [Supervisor](supervisor.md)).
 
 | Option | Wirkung |
 | --- | --- |
-| `--out-dir <ordner>` | Zielordner, sonst `VOS_BACKUP_DIR`, sonst die Ordner oben |
+| `--out-dir <ordner>` | Zielordner, sonst `VOS_BACKUP_DIR`, sonst die Ordner oben; bei `vos-supervisor backup restore` der Ordner für das Vorher-Backup eines SQLite-Moduls |
 | `--keep-days N` | Backups älter als N Tage löschen (Standard 14, 1 bis 3650) |
-| `--recipients <datei>` | Empfängerdatei, sonst `/etc/vereinos/backup-recipients.txt` |
+| `--recipients <datei>` | Empfängerdatei, sonst `/etc/vereinos/backup-recipients.txt`; auch bei `vos-supervisor backup restore` (Vorher-Backup) |
 | `--dir <ordner>` | nur `vos-supervisor`: Zustandsordner wie bei den anderen Befehlen |
-| `--all` | nur `vos-supervisor`: alle installierten Module mit PostgreSQL statt einer `<id>` |
+| `--all` | nur `vos-supervisor`: alle installierten Module mit eigener Datenbank statt einer `<id>` |
 
 **Kern:** Der Befehl läuft als Besitzer von `core.db` (sonst Exit-Code 2 mit dem passenden `sudo -u`, wie bei `vos-core recover`), auch während der Kern läuft. Er öffnet die Datenbank ohne Migrationen (ist ihr Schema neuer als das Programm: Exit-Code 2), schreibt mit `VACUUM INTO` einen konsistenten Schnappschuss in einen privaten Ordner `<data_dir>/.backup-<zeit>-…/` (`0700`) und packt ihn zusammen mit `core.key` und genau den PDFs, die der Schnappschuss in `inbox_documents` nennt. Der Schnappschuss enthält keine freien Seiten, also auch keine Reste gelöschter Daten. Der private Ordner wird immer gelöscht, auch nach einem Fehler; Reste eines abgebrochenen Laufs entfernt der nächste. Verschwindet währenddessen ein PDF (Frist abgelaufen), versucht der Befehl es einmal neu, sonst Exit-Code 1. Danach steht `backup.create` im [Prüfprotokoll](datenschutz/pruefprotokoll.md) (Akteur `system/cli`, Ziel `backup/<dateiname>`, Details `size`, `schema_version`); dieser Eintrag liegt naturgemäß nicht im Backup selbst. Zwei gleichzeitige Läufe verhindert die Sperre `<data_dir>/backup.lock`.
 
-**Modul:** Nur für Module mit `database: "postgres"`; bei `sqlite`-Modulen (und Modulen ohne Datenbank) Exit-Code 2 „not supported yet“. Das Modul muss installiert sein und sein Dienst `db` laufen und `healthy` sein, sonst Exit-Code 1 mit dem Hinweis `vos-supervisor start <id>`. Der Supervisor nimmt seine Sperrdatei und ruft `pg_dump --format=custom` im Container `vos-db-<id>-postgres` auf (Anmeldung als `postgres` am Socket im Container, ohne Passwort; höchstens 30 Minuten). Der Abzug liegt kurz unverschlüsselt in `<dir>/backup-tmp/` (`0700`) und wird danach immer gelöscht. Die Zugangsdaten aus `secrets/<id>` kommen nie ins Backup: Bei einer Neuinstallation entstehen neue, und die Rolle legt das Init-Skript an. Das Modul läuft während des Backups weiter.
+**Modul mit PostgreSQL:** Das Modul muss installiert sein und sein Dienst `db` laufen und `healthy` sein, sonst Exit-Code 1 mit dem Hinweis `vos-supervisor start <id>`. Der Supervisor nimmt seine Sperrdatei und ruft `pg_dump --format=custom` im Container `vos-db-<id>-postgres` auf (Anmeldung als `postgres` am Socket im Container, ohne Passwort; höchstens 30 Minuten). Der Abzug liegt kurz unverschlüsselt in `<dir>/backup-tmp/` (`0700`) und wird danach immer gelöscht. Die Zugangsdaten aus `secrets/<id>` kommen nie ins Backup: Bei einer Neuinstallation entstehen neue, und die Rolle legt das Init-Skript an. Das Modul läuft während des Backups weiter.
 
-**Alle Module (`--all`):** Empfängerdatei und Zielordner prüft der Befehl einmal vorab; ist dort etwas falsch, endet er mit Exit-Code 2, bevor er ein Modul anfasst. Dann sichert er jedes installierte Modul mit `database: "postgres"` nacheinander, genau wie `create <id>` (Sperrdatei und Rotation je Modul). Übersprungen werden Module ohne eigene Datenbank (Log `info`), `sqlite`-Module (Log `warn` „not supported yet“) und Module, deren `db` nicht läuft, etwa nach `vos-supervisor stop` (Log `warn` „db not running, skipped; older backups kept“): Die Rotation läuft nur nach einem erfolgreichen Backup, also bleiben deren alte Backups liegen. Läuft `db`, ist aber nicht `healthy`, oder scheitern Sperrdatei oder `pg_dump`, ist das ein Fehler; die übrigen Module werden trotzdem gesichert. Am Ende steht auf stderr `backed up N, skipped M, failed: <ids>` (ohne Fehler `failed: none`), Exit-Code `0` ohne Fehler, sonst `1`. Ohne installierte Module: Exit-Code `0` mit Hinweis.
+**Modul mit SQLite** („cold backup“ wie beim Home Assistant Supervisor): Ein solches Modul legt alles in sein Volume `vos-mod-<id>-data` unter `/data`, die SQLite-Datei samt `-wal`/`-shm` und Dateien daneben. Der Supervisor sichert das ganze Volume:
+
+1. Sperrdatei nehmen, Reste eines abgebrochenen Laufs in `<dir>/backup-tmp/` löschen.
+2. Läuft das Modul, hält er nur dessen Dienst an (ein Relay für die Oberfläche läuft weiter) und prüft, dass er steht. Ein angehaltenes Modul bleibt, wie es ist.
+3. `docker cp` liest `/data` aus dem angehaltenen Container in eine Datei `<dir>/backup-tmp/volume-*` (`0600`, höchstens 30 Minuten). Ein Filter nimmt dabei nur Ordner und reguläre Dateien, setzt den Besitzer auf `65532:65532` und entfernt setuid-, setgid- und sticky-Bits. Symlinks, Hardlinks und Geräte gehören nicht in ein Modulvolume und fallen weg; das Log nennt nur ihre Anzahl.
+4. War das Modul an, startet er dessen Dienst wieder und wartet, bis er läuft (auch nach Strg+C oder `SIGTERM`). Erst danach verschlüsselt er die Kopie als Eintrag `volume.tar` und löscht sie.
+
+Das Modul ist also für die Dauer der lokalen Kopie nicht erreichbar, bei 5 GB (Höchstmenge des Chats) etwa eine Minute, mit dem Zeitplan nachts. Dafür sind Datenbank, WAL und Anhänge im selben Stand; selbst wenn das Modul beim Anhalten hart beendet wurde, ist die Kopie absturzkonsistent, und SQLite spielt das WAL beim nächsten Öffnen nach. Ein Online-Backup mit `VACUUM INTO` ginge nur mit `sqlite3` im Container, den die schlanken Modul-Images nicht haben, und erfasste die Anhänge nicht. Der Supervisor öffnet die Moduldatenbank nie selbst. Scheitert die Kopie, startet das Modul wieder und es entsteht keine Datei (Exit-Code 1). Scheitert nur der Neustart, ist das Backup trotzdem geschrieben; Exit-Code 1 mit „module did not start“.
+
+**Alle Module (`--all`):** Empfängerdatei und Zielordner prüft der Befehl einmal vorab; ist dort etwas falsch, endet er mit Exit-Code 2, bevor er ein Modul anfasst. Dann sichert er jedes installierte Modul mit `database: "postgres"` oder `"sqlite"` nacheinander, genau wie `create <id>` (Sperrdatei und Rotation je Modul); SQLite-Module auch, wenn sie angehalten sind. Übersprungen werden Module ohne eigene Datenbank (Log `info`) und PostgreSQL-Module, deren `db` nicht läuft, etwa nach `vos-supervisor stop` (Log `warn` „db not running, skipped; older backups kept“): Die Rotation läuft nur nach einem erfolgreichen Backup, also bleiben deren alte Backups liegen. Läuft `db`, ist aber nicht `healthy`, oder scheitern Sperrdatei, `pg_dump` oder `docker cp`, ist das ein Fehler; die übrigen Module werden trotzdem gesichert. Am Ende steht auf stderr `backed up N, skipped M, failed: <ids>` (ohne Fehler `failed: none`), Exit-Code `0` ohne Fehler, sonst `1`. Ohne installierte Module: Exit-Code `0` mit Hinweis.
 
 **Aufräumen (Rotation):** Nach jedem erfolgreichen Backup löscht der Befehl im Zielordner Backups derselben Art (Kern, bzw. genau dieses Modul) samt `.sha256`, die älter als `--keep-days` Tage sind; maßgeblich ist die Zeit im Dateinamen. Die **3 neuesten bleiben immer**, auch wenn sie älter sind (etwa nach einer längeren Pause). Andere Module und fremde Dateien im Ordner fasst er nie an.
 
@@ -141,7 +150,7 @@ vos-supervisor backup verify <datei> --identity -        # Identität einfügen,
 ```
 
 - **Ohne Identität** prüft der Befehl nur die `.sha256` und sagt dazu, dass der Inhalt ungeprüft ist. Gibt es keine `.sha256`, endet er mit Exit-Code 2.
-- **Mit Identität** entschlüsselt er alles und prüft: Authentisierung jedes Blocks durch age (auch ein abgeschnittenes Ende), Aufbau des Archivs und die SHA-256 jedes Eintrags. Beim Kern schreibt er die Datenbankkopie in einen privaten Temp-Ordner, prüft sie mit `PRAGMA integrity_check`, gibt die Schemaversion aus und löscht die Kopie wieder. Er verändert nichts und braucht weder Dienstbenutzer noch Konfiguration.
+- **Mit Identität** entschlüsselt er alles und prüft: Authentisierung jedes Blocks durch age (auch ein abgeschnittenes Ende), Aufbau des Archivs und die SHA-256 jedes Eintrags. Beim Kern schreibt er die Datenbankkopie in einen privaten Temp-Ordner, prüft sie mit `PRAGMA integrity_check`, gibt die Schemaversion aus und löscht die Kopie wieder. Bei einem SQLite-Modul prüft `vos-supervisor` auch den inneren Aufbau von `volume.tar` wie beim Wiederherstellen (sonst Exit-Code 3); die Datenbank darin öffnet er nicht. Er verändert nichts und braucht weder Dienstbenutzer noch Konfiguration.
 
 Am besten einmal im Monat ein Backup auf dem Laptop mit der Identität prüfen: Nur ein geprüftes Backup ist ein Backup.
 
@@ -181,6 +190,16 @@ sudo -u vereinos-supervisor vos-supervisor backup restore /var/backups/vereinos/
 - **Schlägt das fehl**, löscht er `<name>_restore`, startet das Modul wieder und endet mit Exit-Code 1: Die alten Daten bleiben unverändert. Die Meldungen von `pg_restore` gibt er nicht aus (sie können Datensätze zitieren); sie stehen im Log der Datenbank (`docker logs vos-db-<id>-postgres`).
 - **Sonst** benennt er in einem Schritt `<name>` in `<name>_old` und `<name>_restore` in `<name>` um, löscht `<name>_old`, startet das Modul und wartet wie `start` höchstens 30 Sekunden.
 
+**Modul mit SQLite:** Version, Sicherheitsabfrage, Sperrdatei wie oben. Weil der Befehl vorher den aktuellen Stand sichert, braucht er Empfängerdatei und Zielordner wie `create` (`--recipients`, `--out-dir`); fehlen sie oder sind sie falsch, endet er gleich mit Exit-Code 2.
+
+1. **Prüfen:** vollständig wie bei `verify`, dazu der innere Aufbau von `volume.tar`: nur Ordner und reguläre Dateien, keine Namen mit `..` oder `/` am Anfang, keine doppelten Einträge, jeder Ordner vor seinem Inhalt. Sonst Exit-Code 3, nichts geändert. Weil age nicht beweist, wer ein Backup erstellt hat, schreibt der Befehl das Archiv beim Einspielen ohnehin neu (Besitzer `65532`, keine setuid-Bits), damit `docker cp` nichts außerhalb von `/data` anlegen kann.
+2. **Vorher-Backup:** Er sichert das aktuelle Volume wie `create` in den Zielordner, ohne alte Backups zu löschen; das Modul bleibt danach angehalten. Scheitert das, startet das Modul wieder (Exit-Code 1, nichts geändert).
+3. **Volume ersetzen:** `docker compose down`, `docker volume rm vos-mod-<id>-data`, dann legt `docker compose up --no-start` Container und Volume neu an. Docker füllt das leere Volume wie bei der Installation aus dem Image; Dateien, die das Image in `/data` mitbringt, sind danach also wieder da.
+4. **Einspielen:** Ein zweiter Lesedurchgang schreibt `volume.tar` direkt aus dem entschlüsselten Strom per `docker cp -a` nach `/data`; unverschlüsselt liegt dabei nichts auf der Platte. Die SHA-256 muss zur Prüfsumme im Backup passen.
+5. **Starten:** Das Modul startet; die Ausgabe nennt die Datei des Vorher-Backups. Es ist ein normales Backup des Moduls und fällt mit `--keep-days` wie die anderen weg.
+
+**Fehler nach dem Löschen des Volumes** (Schritte 3 und 4): Exit-Code 1, und das Modul **bleibt aus**, damit es nicht mit leeren Daten startet. Die Meldung nennt das Vorher-Backup und den Befehl, es einzuspielen. Denselben Restore noch einmal auszuführen ist gefahrlos. Ein PostgreSQL-Backup lässt sich nicht auf ein SQLite-Modul einspielen und umgekehrt (Exit-Code 2).
+
 Auch hier fehlt alles nach dem Zeitpunkt des Backups, und Löschungen seit damals müssen im Modul erneut ausgeführt werden.
 
 ### Auf einem leeren System
@@ -200,7 +219,8 @@ Ohne VereinOS lässt sich ein Backup im Notfall mit dem Programm [age](https://a
 ## Format
 
 - Dateiname `vereinos-<art>-<UTC-Zeit>.tar.age`, Art `core` oder `module-<id>`, Zeit wie `20261026T031500Z`.
-- Inhalt: ein unkomprimiertes tar, verschlüsselt mit [age](https://age-encryption.org) (Spezifikation C2SP) an alle Empfänger der Empfängerdatei. Zuerst `manifest.json` (`format: 1`, `kind`, `created_at`, `program_version`; beim Kern `schema_version`; beim Modul `id`, `version`, `digest` und `postgres_digest`), dann die Daten (`core.db`, `core.key`, `inbox/<sha256>.pdf` bzw. `database.pgdump`), zuletzt `checksums.json` mit der SHA-256 jedes Eintrags.
+- Inhalt: ein unkomprimiertes tar, verschlüsselt mit [age](https://age-encryption.org) (Spezifikation C2SP) an alle Empfänger der Empfängerdatei. Zuerst `manifest.json` (`format: 1`, `kind`, `created_at`, `program_version`; beim Kern `schema_version`; beim Modul `id`, `version`, `digest` und bei PostgreSQL `postgres_digest`), dann die Daten (`core.db`, `core.key`, `inbox/<sha256>.pdf` bzw. `database.pgdump` oder bei SQLite-Modulen `volume.tar`), zuletzt `checksums.json` mit der SHA-256 jedes Eintrags. Das Format bleibt `1`; die Art eines Modul-Backups erkennt man am Eintrag.
+- `volume.tar` ist ein unkomprimiertes tar des Volumes mit Namen relativ zu `/data`: nur Ordner und reguläre Dateien, jeder Ordner vor seinem Inhalt, Besitzer `65532:65532`, ohne setuid-, setgid- und sticky-Bits. Im Notfall entpackt `tar x` es ohne VereinOS.
 - Daneben `<datei>.sha256` im Format von `sha256sum`.
 - Geschrieben wird über `.part`-Dateien mit `fsync` und Umbenennen; Rechte `0600`. Ein abgebrochener Lauf hinterlässt keine `.part`-Datei.
 
@@ -214,4 +234,4 @@ Wie bei `vos-core audit verify`: `0` Erfolg, `1` Laufzeitfehler (Docker, Platte,
 
 ## Logs
 
-Ins Log (stderr) kommen nur Art, Modul-ID, Dateiname, Größe, Dauer und die Art eines Fehlers, nie Inhalte, Pfade von Zugangsdaten oder Schlüssel. Die Identität steht in keiner Datei, die die Befehle schreiben, in keinem Log und nicht auf stderr. Datenschutz: [Verarbeitungsverzeichnis Backup](datenschutz/backup.md).
+Ins Log (stderr) kommen nur Art, Modul-ID, Dateiname, Größe, Dauer, bei SQLite-Modulen die Ausfalldauer (`downtime`) und die Anzahl übersprungener Einträge, und die Art eines Fehlers; nie Inhalte, Pfade oder Dateinamen aus einem Volume, Pfade von Zugangsdaten oder Schlüssel. Meldungen von `docker cp` gibt der Supervisor darum nicht aus. Die Identität steht in keiner Datei, die die Befehle schreiben, in keinem Log und nicht auf stderr. Datenschutz: [Verarbeitungsverzeichnis Backup](datenschutz/backup.md).

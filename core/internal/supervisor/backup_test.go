@@ -50,7 +50,7 @@ func (e *backupEnv) create(t *testing.T, args ...string) result {
 
 func (e *backupEnv) restore(t *testing.T, path string, args ...string) result {
 	t.Helper()
-	r := runMain(t, e.d, append([]string{"backup", "restore", path, "--dir", e.dir, "--identity", e.identity}, args...)...)
+	r := runMain(t, e.d, append([]string{"backup", "restore", path, "--dir", e.dir, "--identity", e.identity, "--recipients", e.recipients, "--out-dir", e.out}, args...)...)
 	e.assertClean(t)
 	return r
 }
@@ -160,7 +160,6 @@ func TestBackupCreateRefuses(t *testing.T) {
 		want     int
 		stderr   string
 	}{
-		{"sqlite module", imkerei, nil, exitUsage, "not supported yet"},
 		{"module without database", noDatabase, nil, exitUsage, "not supported yet"},
 		{"not installed", imkereiPG, func(e *backupEnv) []string {
 			return []string{"backup", "create", "other", "--dir", e.dir, "--out-dir", e.out, "--recipients", e.recipients}
@@ -324,11 +323,15 @@ func TestBackupRestoreRefuses(t *testing.T) {
 	if r := e.restore(t, res.Path, "--yes"); r.code != exitUsage || !strings.Contains(r.stderr, "vos-core backup restore") {
 		t.Fatalf("core backup: %d %s", r.code, r.stderr)
 	}
-	// sqlite modules have no restore yet.
+	// A PostgreSQL backup does not fit a sqlite module.
 	s := newBackupEnv(t, imkerei(t))
 	s.recipients, s.identity = e.recipients, e.identity
-	if r := s.restore(t, good, "--yes"); r.code != exitUsage || !strings.Contains(r.stderr, "not supported yet") {
+	s.d.seq = nil
+	if r := s.restore(t, good, "--yes"); r.code != exitUsage || !strings.Contains(r.stderr, "backup of a PostgreSQL database") {
 		t.Fatalf("sqlite module: %d %s", r.code, r.stderr)
+	}
+	if slices.ContainsFunc(s.d.seq, isChange) {
+		t.Fatalf("docker changed something: %v", s.d.seq)
 	}
 	// Not installed: the hint names the version to install.
 	n := &backupEnv{dir: privateDir(t), out: privateDir(t), d: newFake(), recipients: e.recipients, identity: e.identity}

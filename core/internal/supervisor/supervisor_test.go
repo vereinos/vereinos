@@ -103,6 +103,26 @@ type fakeDocker struct {
 	// waits for pullRelease or the end of its context.
 	pullStarted chan struct{}
 	pullRelease chan struct{}
+
+	// seq records the calls that change something, in order: "stop
+	// <service>", "up", "up <service>", "create", "down", "volume rm
+	// <name>", "cp from <container> <path>" and "cp to <container> <path>".
+	seq []string
+	// stopped are services ComposeStopService stopped; ComposePS reports
+	// them as exited until the next ComposeUp. With stopIgnored a stop
+	// leaves them as they are.
+	stopped     map[string]bool
+	stopIgnored bool
+	// volumeTar is what CopyFrom writes; copyFrom, if set, answers instead.
+	volumeTar []byte
+	copyFrom  func(ctx context.Context, w io.Writer) error
+	// copied holds what the last CopyTo read; copyTo, if set, answers instead.
+	copied []byte
+	copyTo func(ctx context.Context, r io.Reader) error
+	// createErr fails ComposeCreate.
+	createErr error
+	// afterUp, if set, runs at the end of ComposeUp and ComposeUpService.
+	afterUp func()
 }
 
 // fakeDump is what pg_dump of the fake writes.
@@ -115,6 +135,7 @@ func newFake() *fakeDocker {
 		psState:     "running",
 		volumes:     map[string]bool{},
 		relayImages: map[string]string{},
+		volumeTar:   defaultVolumeTar,
 	}
 }
 
@@ -177,6 +198,13 @@ func (f *fakeDocker) ComposeUp(_ context.Context, project, file string) error {
 	defer f.mu.Unlock()
 	f.ups++
 	f.upFiles = append(f.upFiles, project+" "+file)
+	f.seq = append(f.seq, "up")
+	if f.upErr == nil {
+		clear(f.stopped)
+	}
+	if f.afterUp != nil {
+		f.afterUp()
+	}
 	return f.upErr
 }
 
@@ -204,6 +232,9 @@ func (f *fakeDocker) ComposePS(_ context.Context, project, file string) ([]Conta
 		if st, ok := f.serviceStates[s]; ok {
 			c.State = st
 		}
+		if f.stopped[s] {
+			c.State = "exited"
+		}
 		if s == dbService {
 			c.State, c.Health = cmp.Or(f.dbStates[project], f.dbState, "running"), cmp.Or(f.dbHealth, "healthy")
 		}
@@ -225,6 +256,7 @@ func (f *fakeDocker) ComposeDown(_ context.Context, project, file string) error 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "down "+project+" "+file)
+	f.seq = append(f.seq, "down")
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return fmt.Errorf("fake down: %w", err)
@@ -240,6 +272,7 @@ func (f *fakeDocker) VolumeRemove(_ context.Context, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "volume rm "+name)
+	f.seq = append(f.seq, "volume rm "+name)
 	if err := cmp.Or(f.volumeErrs[name], f.volumeErr); err != nil {
 		return err
 	}
@@ -294,13 +327,73 @@ func (f *fakeDocker) ComposeStopService(_ context.Context, project, file, servic
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "stop "+project+" "+file+" "+service)
+	f.seq = append(f.seq, "stop "+service)
+	if f.stopErr == nil && !f.stopIgnored {
+		if f.stopped == nil {
+			f.stopped = map[string]bool{}
+		}
+		f.stopped[service] = true
+	}
 	return f.stopErr
+}
+
+// ComposeCreate turns services without a container into created ones.
+func (f *fakeDocker) ComposeCreate(_ context.Context, _, _ string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.seq = append(f.seq, "create")
+	if f.createErr != nil {
+		return f.createErr
+	}
+	if f.psState == "" {
+		f.psState = "created"
+	}
+	for s, st := range f.serviceStates {
+		if st == "" {
+			f.serviceStates[s] = "created"
+		}
+	}
+	return nil
+}
+
+func (f *fakeDocker) CopyFrom(ctx context.Context, container, path string, w io.Writer, _ time.Duration) error {
+	f.mu.Lock()
+	f.seq = append(f.seq, "cp from "+container+" "+path)
+	fn, data := f.copyFrom, f.volumeTar
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, w)
+	}
+	_, err := w.Write(data)
+	return err
+}
+
+func (f *fakeDocker) CopyTo(ctx context.Context, container, path string, r io.Reader, _ time.Duration) error {
+	f.mu.Lock()
+	f.seq = append(f.seq, "cp to "+container+" "+path)
+	fn := f.copyTo
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, r)
+	}
+	data, err := io.ReadAll(r)
+	f.mu.Lock()
+	f.copied = data
+	f.mu.Unlock()
+	return err
 }
 
 func (f *fakeDocker) ComposeUpService(_ context.Context, project, file, service string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "up "+project+" "+file+" "+service)
+	f.seq = append(f.seq, "up "+service)
+	if f.upErr == nil {
+		delete(f.stopped, service)
+	}
+	if f.afterUp != nil {
+		f.afterUp()
+	}
 	return f.upErr
 }
 
