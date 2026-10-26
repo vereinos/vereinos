@@ -19,6 +19,7 @@ import (
 	"filippo.io/age"
 
 	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/version"
 )
 
@@ -65,14 +66,23 @@ func fromBackup(err error) error {
 	return err
 }
 
-func backupCreate(ctx context.Context, args []string, env Env, log *slog.Logger) (err error) {
+func backupCreate(ctx context.Context, args []string, env Env, log *slog.Logger) error {
 	fs := newFlags("backup create")
+	all := fs.Bool("all", false, `every installed module with database "postgres"`)
 	outFlag := fs.String("out-dir", "", "backup directory")
 	keepDays := fs.Int("keep-days", backup.DefaultKeepDays, "delete backups older than this many days")
 	recipients := fs.String("recipients", backup.DefaultRecipients, "recipients file")
 	dirFlag := fs.String("dir", "", "state directory")
-	id, err := parseWithID(fs, args)
+	ids, err := parseArgs(fs, args)
 	if err != nil {
+		return err
+	}
+	var id string
+	if *all {
+		if len(ids) > 0 {
+			return usagef("backup create: either --all or one module ID, not both")
+		}
+	} else if id, err = oneID(fs, ids); err != nil {
 		return err
 	}
 	if *keepDays < 1 || *keepDays > backup.MaxKeepDays {
@@ -82,6 +92,7 @@ func backupCreate(ctx context.Context, args []string, env Env, log *slog.Logger)
 	if err != nil {
 		return err
 	}
+	// Recipients and backup directory are checked once, before any module.
 	rs, err := backup.ReadRecipients(*recipients)
 	if err != nil {
 		return fromBackup(err)
@@ -93,16 +104,128 @@ func backupCreate(ctx context.Context, args []string, env Env, log *slog.Logger)
 	if err != nil {
 		return fromBackup(err)
 	}
+	t := backupTarget{dir: dir, outDir: outDir, recipients: rs, keepDays: *keepDays}
+	if *all {
+		return backupAll(ctx, env, log, t)
+	}
+	return backupModule(ctx, env, log, t, id, usagef("module %s is not installed (installed modules: vos-supervisor list)", id))
+}
 
-	exists, unlock, err := lockModule(dir, id)
+// backupTarget is what every module backup of one run shares.
+type backupTarget struct {
+	dir, outDir string
+	recipients  []age.Recipient
+	keepDays    int
+}
+
+// errModuleGone is the "not installed" error of backupAll: the module was
+// removed after the list was read.
+var errModuleGone = errors.New("module removed meanwhile")
+
+// backupAll backs up every installed module with database "postgres", one
+// after the other, each like backup create <id>. Modules without a
+// database of their own, of another kind and with a stopped db are
+// skipped; a failure does not stop the others but ends with exit 1.
+func backupAll(ctx context.Context, env Env, log *slog.Logger, t backupTarget) error {
+	var mods []State
+	for _, d := range []string{t.dir, modulesDir(t.dir)} {
+		if exists, err := existingPrivateDir(d); err != nil || !exists {
+			if err == nil {
+				fmt.Fprintln(env.Stderr, "vos-supervisor: no modules installed, nothing to back up")
+			}
+			return err
+		}
+	}
+	entries, err := os.ReadDir(modulesDir(t.dir))
+	if err != nil {
+		return fmt.Errorf("backup: %w", err)
+	}
+	var failed []string
+	for _, e := range entries {
+		if !e.IsDir() || !manifest.ValidID(e.Name()) {
+			continue
+		}
+		st, err := readState(moduleDir(t.dir, e.Name()))
+		if err != nil {
+			log.Error("module backup failed", "module", e.Name(), "err", err)
+			failed = append(failed, e.Name())
+			continue
+		}
+		if st != nil {
+			mods = append(mods, *st)
+		}
+	}
+	if len(mods) == 0 && len(failed) == 0 {
+		fmt.Fprintln(env.Stderr, "vos-supervisor: no modules installed, nothing to back up")
+		return nil
+	}
+	done, skipped := 0, 0
+	for _, st := range mods {
+		id := st.ID
+		if st.Database != "postgres" {
+			// state.json names postgres only; the kind of the others is in
+			// the stored module.json.
+			switch db, err := storedDatabase(t.dir, id); {
+			case err != nil:
+				log.Warn("stored module.json unreadable, so the kind of database is unknown; skipped", "module", id, "err", err)
+			case db == "":
+				log.Info("module has no database of its own, skipped", "module", id)
+			default:
+				log.Warn("backups of this kind of database are not supported yet, skipped", "module", id, "database", db)
+			}
+			skipped++
+			continue
+		}
+		err := backupModule(ctx, env, log, t, id, errModuleGone)
+		var nr *dbNotReadyError
+		switch {
+		case err == nil:
+			done++
+		case errors.As(err, &nr) && nr.db.State != "running":
+			log.Warn("db not running, skipped; older backups kept", "module", id, "db", nr.db.State)
+			skipped++
+		case errors.Is(err, errModuleGone):
+			log.Info("module removed meanwhile, skipped", "module", id)
+			skipped++
+		default:
+			log.Error("module backup failed", "module", id, "err", err)
+			failed = append(failed, id)
+		}
+	}
+	summary := fmt.Sprintf("backed up %d, skipped %d, failed: ", done, skipped)
+	if len(failed) > 0 {
+		return errors.New(summary + strings.Join(failed, ", "))
+	}
+	fmt.Fprintf(env.Stderr, "vos-supervisor: %snone\n", summary)
+	return nil
+}
+
+// storedDatabase returns the database of the module.json install stored.
+func storedDatabase(dir, id string) (string, error) {
+	raw, err := os.ReadFile(manifestPath(dir, id))
+	if err != nil {
+		return "", err
+	}
+	m, err := manifest.Parse(raw)
+	if err != nil {
+		return "", errors.New("it does not validate")
+	}
+	return m.Database, nil
+}
+
+// backupModule backs up module id into t.outDir, prints the path of the
+// new file on stdout and deletes its old backups. notInstalled is the
+// error if id is not installed.
+func backupModule(ctx context.Context, env Env, log *slog.Logger, t backupTarget, id string, notInstalled error) (err error) {
+	exists, unlock, err := lockModule(t.dir, id)
 	if err != nil {
 		return err
 	}
 	defer releaseLock(unlock, &err)
-	if err := removeStaleDumps(dir); err != nil {
+	if err := removeStaleDumps(t.dir); err != nil {
 		return err
 	}
-	st, err := postgresModule(dir, id, exists, usagef("module %s is not installed (installed modules: vos-supervisor list)", id))
+	st, err := postgresModule(t.dir, id, exists, notInstalled)
 	if err != nil {
 		return err
 	}
@@ -110,11 +233,11 @@ func backupCreate(ctx context.Context, args []string, env Env, log *slog.Logger)
 	if err != nil {
 		return err
 	}
-	if err := dbReady(ctx, env, dir, id); err != nil {
+	if err := dbReady(ctx, env, t.dir, id); err != nil {
 		return err
 	}
 
-	tmp := backupTmpDir(dir)
+	tmp := backupTmpDir(t.dir)
 	if err := ensurePrivateDir(tmp); err != nil {
 		return err
 	}
@@ -142,11 +265,11 @@ func backupCreate(ctx context.Context, args []string, env Env, log *slog.Logger)
 	}
 	m := backup.Manifest{Kind: backup.ModuleKind(id), CreatedAt: createdAt, Program: version.Version,
 		ID: id, Version: st.Version, Digest: st.Digest, PostgresDigest: postgresDigest}
-	res, err := backup.Create(outDir, rs, m, []backup.Entry{{Name: dumpEntry, Path: f.Name()}})
+	res, err := backup.Create(t.outDir, t.recipients, m, []backup.Entry{{Name: dumpEntry, Path: f.Name()}})
 	if err != nil {
 		return fromBackup(err)
 	}
-	removed, rerr := backup.Rotate(outDir, m.Kind, env.Now(), *keepDays)
+	removed, rerr := backup.Rotate(t.outDir, m.Kind, env.Now(), t.keepDays)
 	log.Info("backup written", "module", id, "file", filepath.Base(res.Path), "size", res.Size,
 		"duration", time.Since(start).Round(time.Millisecond).String(), "deleted_old", len(removed))
 	fmt.Fprintln(env.Stdout, res.Path)
@@ -191,6 +314,17 @@ func postgresModule(dir, id string, exists bool, notInstalled error) (*State, er
 	}
 }
 
+// dbNotReadyError means the db container of a module does not run or is
+// not healthy.
+type dbNotReadyError struct {
+	id string
+	db Container
+}
+
+func (e *dbNotReadyError) Error() string {
+	return fmt.Sprintf("module %s: its database is not ready (%s); start the module first: vos-supervisor start %s", e.id, describe(e.db), e.id)
+}
+
 // dbReady requires the db container of module id to run and be healthy.
 func dbReady(ctx context.Context, env Env, dir, id string) error {
 	cs, err := env.Docker.ComposePS(ctx, Project(id), composePath(dir, id))
@@ -198,7 +332,7 @@ func dbReady(ctx context.Context, env Env, dir, id string) error {
 		return err
 	}
 	if db := serviceState(cs, dbService); db.State != "running" || db.Health != "healthy" {
-		return fmt.Errorf("module %s: its database is not ready (%s); start the module first: vos-supervisor start %s", id, describe(db), id)
+		return &dbNotReadyError{id: id, db: db}
 	}
 	return nil
 }
@@ -206,19 +340,9 @@ func dbReady(ctx context.Context, env Env, dir, id string) error {
 // parseWithFile parses flags that may come before or after the one
 // positional argument, a backup file.
 func parseWithFile(fs *flag.FlagSet, args []string) (string, error) {
-	var files []string
-	for {
-		if err := fs.Parse(args); err != nil {
-			if errors.Is(err, flag.ErrHelp) {
-				return "", err
-			}
-			return "", usagef("%s: %v", fs.Name(), err)
-		}
-		if fs.NArg() == 0 {
-			break
-		}
-		files = append(files, fs.Arg(0))
-		args = fs.Args()[1:]
+	files, err := parseArgs(fs, args)
+	if err != nil {
+		return "", err
 	}
 	if len(files) != 1 {
 		return "", usagef("%s: exactly one backup file expected, e.g. vos-supervisor %s <file>", fs.Name(), fs.Name())

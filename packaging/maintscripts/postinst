@@ -1,7 +1,7 @@
 #!/bin/sh
 # postinst of vereinos: users, directories, subordinate IDs for rootless
-# Docker, a first core.json and the three services. Idempotent; never
-# changes an existing core.json.
+# Docker, a first core.json, the three services and the two backup
+# timers. Idempotent; never changes an existing core.json.
 set -e
 
 CONFIG=/etc/vereinos/core.json
@@ -28,6 +28,17 @@ configure)
 	systemd-tmpfiles --create vereinos.conf
 	add_subids /etc/subuid --add-subuids
 	add_subids /etc/subgid --add-subgids
+	# The system-wide Docker of docker.io runs as root and is not needed;
+	# install.sh switches it off itself, so it gives no second hint.
+	if [ -z "${VOS_INSTALL_SH:-}" ] && [ -d /run/systemd/system ] &&
+		systemctl -q is-active docker.service docker.socket 2>/dev/null; then
+		cat >&2 <<'DOCKER'
+vereinos: warning: the system-wide Docker daemon (docker.service) is running as
+root. VereinOS does not need it (it runs its own rootless Docker, vos-docker).
+If /var/lib/docker/containers is empty, switch it off:
+  sudo systemctl disable --now docker.socket docker.service
+DOCKER
+	fi
 	if [ ! -e "$CONFIG" ] && [ ! -L "$CONFIG" ]; then
 		# Only what the package knows for sure. public_url and tls stay
 		# unset: "acme" without a domain would stop the start (exit 2).
@@ -42,7 +53,11 @@ abort-upgrade | abort-deconfigure | abort-remove) ;;
 esac
 
 if [ "$1" = configure ] || [ "$1" = abort-upgrade ] || [ "$1" = abort-deconfigure ] || [ "$1" = abort-remove ]; then
-	for unit in vos-docker.service vos-supervisor.service vos-core.service; do
+	# Static units (no [Install], started by their timers): postrm masked
+	# them on remove.
+	deb-systemd-helper unmask vos-core-backup.service >/dev/null || true
+	deb-systemd-helper unmask vos-supervisor-backup.service >/dev/null || true
+	for unit in vos-docker.service vos-supervisor.service vos-core.service vos-core-backup.timer vos-supervisor-backup.timer; do
 		deb-systemd-helper unmask "$unit" >/dev/null || true
 		# was-enabled is true on a first installation, so enable runs once
 		# and a unit the administration disabled stays disabled.
@@ -61,6 +76,9 @@ if [ "$1" = configure ] || [ "$1" = abort-upgrade ] || [ "$1" = abort-deconfigur
 		elif ! deb-systemd-invoke start vos-docker.service vos-supervisor.service vos-core.service >/dev/null; then
 			echo "vereinos: a service did not start; see: systemctl status vos-docker vos-supervisor vos-core" >&2
 		fi
+		# Install and update: a timer the administration disabled stays off
+		# (deb-systemd-invoke starts enabled units only).
+		deb-systemd-invoke start vos-core-backup.timer vos-supervisor-backup.timer >/dev/null || true
 	fi
 fi
 
@@ -74,6 +92,9 @@ VereinOS is installed. Next steps:
        sudo systemctl restart vereinos
   2. One-time code for the setup page /einrichten (valid 60 minutes):
        sudo journalctl -u vos-core
+  3. Backups (nightly once a key exists):
+       sudo vos-core backup keygen
+     Keep the identity it prints off this server (password manager, paper).
   Guide: https://codeberg.org/oerm/vereinos/src/branch/main/docs/installation.md
 
 NEXT

@@ -637,14 +637,18 @@
       "intro": "For VereinOS and its modules to be reachable at an address of your own, the club needs a domain with two records at its provider. Here you see what is still to do and can check whether everything is right. You can also skip this step and continue later under “Administration → Club → Domain and certificates”."
     },
     "security": {
-      "title": "Secure the access",
-      "intro": "Two recommendations so the club does not lock itself out. Both are optional and can be done later.",
+      "title": "Secure the club",
+      "intro": "Three recommendations so the club does not lock itself out or lose data. All are optional and can be done later.",
       "reserveTitle": "Set up a second way to sign in",
       "reserveText": "If you lose your device, you can still get in: with a second passkey, for example on another device, or with a code from an authenticator app.",
       "reserveLink": "Go to security",
       "adminTitle": "Invite a second admin",
       "adminText": "If only one account has the role admin and that person is unavailable, nobody can reach the administration. Invite a second person and give them the role admin.",
-      "adminLink": "Go to accounts"
+      "adminLink": "Go to accounts",
+      "backupTitle": "Set up backups",
+      "backupText": "VereinOS backs up all data every night, encrypted, as soon as there is a key. Someone with access to the server creates it once, with this command in the terminal:",
+      "backupKeep": "The command shows the secret key (the identity) only once. Keep it in the club's password manager and on paper with the board, never on the server. Without it, no backup can be opened.",
+      "backupHelp": "Help: Setting up and checking backups"
     },
     "menu": "Set up the club",
     "resume": {
@@ -841,9 +845,9 @@
     "text": {
       "setup": {
         "title": "Finish setting up the club",
-        "text": "The name, colour, the records for your domain and two security tips are still missing. It only takes a few minutes.",
-        "textDomain": "Only the records for your domain and two security tips are missing.",
-        "textSecurity": "Only two security tips are left. It only takes a moment."
+        "text": "The name, colour, the records for your domain and three security tips are still missing. It only takes a few minutes.",
+        "textDomain": "Only the records for your domain and three security tips are missing.",
+        "textSecurity": "Only three security tips are left. It only takes a moment."
       },
       "inbox": {
         "unopened": "New document in your inbox"

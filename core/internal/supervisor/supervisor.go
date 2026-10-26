@@ -63,12 +63,15 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       relay and its client secret. Its data volume (or database and
       credentials) is kept, so installing the module again finds the data,
       unless --purge deletes it too.
-  vos-supervisor backup create <id> [--out-dir <dir>] [--keep-days N]
+  vos-supervisor backup create <id>|--all [--out-dir <dir>] [--keep-days N]
                         [--recipients <file>] [--dir <dir>]
       Dumps the PostgreSQL database of the module (pg_dump in its db
       container), encrypts it to the keys in the recipients file and
       deletes its backups older than N days (default 14; the 3 newest
-      stay). Prints the path of the new file.
+      stay). Prints the path of the new file. --all does this for every
+      installed module with database "postgres", one after the other;
+      a module whose db is stopped is skipped, a failure does not stop
+      the others.
   vos-supervisor backup verify <file> [--identity <file>|-]
       Checks the .sha256 file; with the identity the whole backup.
   vos-supervisor backup restore <file> --identity <file>|- [--yes] [--dir <dir>]
@@ -89,6 +92,8 @@ Flags:
   --yes              remove --purge, backup restore: do not ask for confirmation
   --out-dir <dir>    backup: directory of the backups (or VOS_BACKUP_DIR),
                      default /var/backups/vereinos/modules; mode 0700
+  --all              backup create: every installed module with database
+                     "postgres" instead of one <id>
   --keep-days N      backup create: delete backups older than N days
   --recipients <f>   backup create: public keys, default
                      /etc/vereinos/backup-recipients.txt
@@ -682,20 +687,34 @@ func list(ctx context.Context, args []string, env Env, log *slog.Logger) error {
 // ID and checks the ID, so it can safely become part of a path or a
 // Docker name.
 func parseWithID(fs *flag.FlagSet, args []string) (string, error) {
-	var ids []string
+	ids, err := parseArgs(fs, args)
+	if err != nil {
+		return "", err
+	}
+	return oneID(fs, ids)
+}
+
+// parseArgs parses flags that may come before or after the positional
+// arguments and returns those.
+func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
+	var rest []string
 	for {
 		if err := fs.Parse(args); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
-				return "", err
+				return nil, err
 			}
-			return "", usagef("%s: %v", fs.Name(), err)
+			return nil, usagef("%s: %v", fs.Name(), err)
 		}
 		if fs.NArg() == 0 {
-			break
+			return rest, nil
 		}
-		ids = append(ids, fs.Arg(0))
+		rest = append(rest, fs.Arg(0))
 		args = fs.Args()[1:]
 	}
+}
+
+// oneID requires exactly one valid module ID in ids.
+func oneID(fs *flag.FlagSet, ids []string) (string, error) {
 	if len(ids) != 1 {
 		return "", usagef("%s: exactly one module ID expected, e.g. vos-supervisor %s <id>", fs.Name(), fs.Name())
 	}

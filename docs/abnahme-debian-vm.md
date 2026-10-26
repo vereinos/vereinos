@@ -1,0 +1,144 @@
+# Abnahme auf einer Debian-13-VM
+
+Schritt-für-Schritt-Anleitung für den Test vor dem ersten Release (Akzeptanzkriterium 11 aus dem Job `debian-paket-ad94`). Sie prüft, was im Container nicht geht: rootless Docker mit `overlay2`, echte Ports 80/443 und ein Zertifikat von Let's Encrypt. Dauer: etwa eine Stunde. Das Ergebnis kommt als Protokoll in [Installation, Abnahme](installation.md#abnahme).
+
+## 1. Server besorgen
+
+Eine von zwei Möglichkeiten:
+
+- **VPS (empfohlen, prüft alles):** ein KVM-Server mit Debian 13, 2 GB Arbeitsspeicher, 20 GB Platte, öffentliche IPv4 (IPv6 gern dazu), z. B. bei Hetzner, netcup oder IONOS – Kosten wenige Euro im Monat, nach dem Test kündbar. **Kein** Container-VPS (OpenVZ, LXC): Rootless Docker braucht unprivilegierte User-Namespaces.
+- **Lokale VM (ohne Zertifikat):** Debian 13 netinst in VirtualBox, Hyper-V (Windows 11) oder virt-manager/KVM (Linux), 2 GB RAM, Netzwerk „NAT“ mit Portweiterleitung für SSH. Ohne öffentliche Adresse gibt es kein Let's-Encrypt-Zertifikat; Schritt 6 entfällt dann, die Einrichtung läuft über einen SSH-Tunnel.
+
+Bei der Debian-Installation nur „SSH-Server“ und „Standard-Systemwerkzeuge“ wählen, keinen Webserver und keine Desktop-Umgebung.
+
+## 2. Domain vorbereiten (nur VPS)
+
+Eine Test-Domain oder Subdomain, bei der du DNS-Einträge anlegen kannst, z. B. `test.verein.example`. Noch nichts eintragen – die genauen Einträge nennt `install.sh` am Ende. Wer Let's-Encrypt-Limits schonen will, testet zuerst mit dem Staging-Server (siehe Schritt 6).
+
+## 3. Paket bauen und hochladen
+
+Ein Release auf Codeberg gibt es noch nicht, deshalb auf dem eigenen Rechner im Repository (braucht nur Docker und Git, Stand sauber):
+
+```sh
+git pull
+./scripts/release 2026.10.0
+ls dist/2026.10.0/        # vereinos_2026.10.0_amd64.deb, …_arm64.deb, install.sh, SHA256SUMS, BUILDINFO
+```
+
+Die Version ist nur eine Bezeichnung für den Test; ein Tag ist nicht nötig. Dann die drei Dateien auf den Server kopieren (`arm64` statt `amd64` bei einem ARM-Server, `dpkg --print-architecture` zeigt es):
+
+```sh
+cd dist/2026.10.0
+scp install.sh SHA256SUMS vereinos_2026.10.0_amd64.deb <benutzer>@<server>:~
+```
+
+## 4. Vorab auf dem Server prüfen
+
+Per SSH anmelden und festhalten (gehört ins Protokoll):
+
+```sh
+cat /etc/os-release | head -3          # Debian GNU/Linux 13 (trixie)
+uname -r; nproc; free -h
+stat -fc %T /sys/fs/cgroup             # cgroup2fs
+sysctl kernel.unprivileged_userns_clone 2>/dev/null; cat /proc/sys/user/max_user_namespaces
+timedatectl | grep synchronized        # yes
+ss -ltn '( sport = :80 or sport = :443 )'   # keine Ausgabe
+```
+
+## 5. Installieren
+
+```sh
+sha256sum -c --ignore-missing SHA256SUMS          # beide Zeilen OK
+sudo sh install.sh --deb vereinos_2026.10.0_amd64.deb --domain test.verein.example
+```
+
+Ohne Domain (lokale VM) `--domain …` weglassen.
+
+**Erwartet:** Exit-Code 0, am Ende die DNS-Einträge (`test.verein.example` und `*.test.verein.example`, A bzw. AAAA), die Adresse `https://test.verein.example/einrichten` und der Einmal-Code. Ein zweiter Aufruf desselben Befehls ändert nichts und zeigt die Angaben erneut.
+
+Prüfen:
+
+```sh
+systemctl status vereinos vos-supervisor vos-docker --no-pager
+sudo -u vereinos-supervisor env DOCKER_HOST=unix:///run/vereinos-docker/docker.sock \
+  HOME=/var/cache/vereinos-supervisor docker info --format '{{.SecurityOptions}} {{.Driver}} {{.CgroupDriver}}'
+#  → enthält name=rootless, Treiber overlay2, Cgroup systemd
+id vereinos; id vereinos-supervisor     # keine Gruppe docker
+ls -ld /run/vereinos-supervisor /var/lib/vereinos /var/lib/vereinos-supervisor
+sudo cat /etc/vereinos/core.json        # supervisor_socket, public_url, "tls": "acme"
+systemd-analyze security vos-core vos-supervisor --no-pager | tail -2
+```
+
+## 6. DNS und Zertifikat (nur VPS)
+
+1. Beim Domain-Anbieter die zwei Einträge aus der Ausgabe anlegen (A-Eintrag, bei IPv6 zusätzlich AAAA), TTL möglichst kurz.
+2. Warten, bis `dig +short test.verein.example` und `dig +short x.test.verein.example` die Server-Adresse zeigen.
+3. **Optional zuerst Staging** (schont die Limits, Zertifikat ist im Browser „nicht vertrauenswürdig“):
+   ```sh
+   sudo vos-core config set acme_directory_url https://acme-staging-v02.api.letsencrypt.org/directory
+   sudo systemctl restart vereinos
+   ```
+   Klappt es, mit `sudo vos-core config unset acme_directory_url` und Neustart auf die Produktion umstellen.
+4. `https://test.verein.example/einrichten` im Browser öffnen. Erwartet: gültiges Zertifikat (Schloss), Einrichtungsseite.
+5. Bei Problemen: `sudo journalctl -u vos-core -e` und [TLS, Fehlersuche](tls.md#fehlersuche).
+
+**Lokale VM ohne Domain:** Tunnel vom eigenen Rechner `ssh -L 8300:localhost:8300 <benutzer>@<vm>`, dann `http://localhost:8300/einrichten`.
+
+## 7. Einrichten und Grundfunktionen
+
+Im Browser:
+
+1. Einmal-Code eingeben, Admin-Konto mit Passkey anlegen, TOTP einrichten.
+2. Einrichtungsassistent: Verein, Sprache; Schritt „Domain“ prüft die DNS-Einträge live.
+3. Ein Mitglied anlegen, einladen (Link in privatem Fenster annehmen), Rolle vergeben, abmelden und wieder anmelden.
+4. `/verwaltung/module` öffnen: Banner „Supervisor aus“ darf **nicht** erscheinen, der Katalog listet die Module.
+
+## 8. Modul installieren
+
+**Stand 2026-10-26:** Der Katalog enthält nur die Imkerei, deren Image es noch nicht gibt – eine Installation endet mit „Image konnte nicht geladen werden“. Das ist für diesen Test in Ordnung (Fehlerweg geprüft). Sobald ein lauffähiges Modul im Katalog ist:
+
+1. In `/verwaltung/module` „Modul hinzufügen“, frische Bestätigung, Fortschritt bis „läuft“.
+2. Grenzen prüfen:
+   ```sh
+   sudo -u vereinos-supervisor env DOCKER_HOST=unix:///run/vereinos-docker/docker.sock HOME=/var/cache/vereinos-supervisor \
+     docker stats --no-stream
+   ```
+   Speicher- und CPU-Grenze müssen den Werten im Manifest entsprechen.
+3. Modul über seine Adresse `https://<id>-<zufall>.test.verein.example` öffnen (erst nach dem Job „Module nach der Installation erreichbar“ ohne Kern-Neustart).
+4. Entfernen mit „Daten behalten“, dann erneut installieren und mit Löschen entfernen; im Prüfprotokoll stehen alle Schritte.
+
+## 9. Backup und Wiederherstellung
+
+```sh
+sudo vos-core backup keygen > ~/backup-identitaet.txt   # schreibt /etc/vereinos/backup-recipients.txt; Identität sofort vom Server holen und dort löschen!
+sudo -u vereinos vos-core backup create
+sudo ls -l /var/backups/vereinos/core/
+sudo -u vereinos vos-core backup verify /var/backups/vereinos/core/<datei>.tar.age   # ohne Identität: Prüfsumme
+scp <benutzer>@<server>:~/backup-identitaet.txt .   # auf dem eigenen Rechner
+ssh <benutzer>@<server> shred -u ~/backup-identitaet.txt
+```
+
+Wiederherstellung auf der VM (Kern vorher anhalten; die Identität nur für diesen Schritt kurz auf den Server legen oder per Pipe übergeben, siehe [Backup](backup.md)):
+
+```sh
+scp backup-identitaet.txt <benutzer>@<server>:~          # vom eigenen Rechner, nur für diesen Schritt
+# auf dem Server:
+sudo systemctl stop vereinos
+sudo -u vereinos vos-core backup restore /var/backups/vereinos/core/<datei>.tar.age --identity - --replace < ~/backup-identitaet.txt
+shred -u ~/backup-identitaet.txt
+sudo systemctl start vereinos
+sudo -u vereinos vos-core audit verify
+```
+
+Erwartet: Anmeldung wie vorher, alle Mitglieder da, `audit verify` ohne Bruch.
+
+## 10. Neustart, Update, Entfernen
+
+1. `sudo reboot` – danach laufen alle drei Dienste, die Oberfläche ist erreichbar.
+2. Update: mit `./scripts/release 2026.10.1` ein zweites Paket bauen, hochladen, `sudo apt-get install ./vereinos_2026.10.1_amd64.deb`. `vos-docker` läuft dabei weiter, Daten bleiben.
+3. `sudo apt-get purge vereinos` – Daten, `core.json` und Benutzer bleiben, die Ausgabe nennt sie.
+4. Danach den Server löschen bzw. kündigen; die DNS-Einträge entfernen.
+
+## Protokoll
+
+In [Installation, Abnahme](installation.md#abnahme) unter „VM“ eintragen: Datum, Anbieter oder Hypervisor, Architektur, Kernel, Ergebnis je Schritt (OK oder Meldung), Werte aus `docker info` und `systemd-analyze security`. Fehler als Einträge in `factory/backlog.md` (oder Codeberg-Issue) mit Schritt und Meldung.

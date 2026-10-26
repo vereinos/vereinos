@@ -637,14 +637,18 @@
       "intro": "Damit VereinOS und seine Module unter einer eigenen Adresse erreichbar sind, braucht der Verein eine Domain mit zwei Einträgen bei ihrem Anbieter. Hier siehst du, was dafür noch zu tun ist, und kannst prüfen, ob alles stimmt. Du kannst den Schritt auch überspringen und später unter „Verwaltung → Verein → Domain und Zertifikate“ weitermachen."
     },
     "security": {
-      "title": "Zugang absichern",
-      "intro": "Zwei Empfehlungen, damit sich der Verein nicht aussperrt. Beides ist freiwillig und geht auch später.",
+      "title": "Verein absichern",
+      "intro": "Drei Empfehlungen, damit sich der Verein nicht aussperrt und keine Daten verliert. Alles ist freiwillig und geht auch später.",
       "reserveTitle": "Zweite Anmeldemöglichkeit einrichten",
       "reserveText": "Geht dein Gerät verloren, kommst du trotzdem hinein: mit einem zweiten Passkey, etwa auf einem anderen Gerät, oder mit einem Code aus einer Authenticator-App.",
       "reserveLink": "Zur Sicherheit",
       "adminTitle": "Zweiten Admin einladen",
       "adminText": "Hat nur ein Konto die Rolle admin und fällt diese Person aus, kommt niemand mehr an die Verwaltung. Lade eine zweite Person ein und gib ihr die Rolle admin.",
-      "adminLink": "Zu den Konten"
+      "adminLink": "Zu den Konten",
+      "backupTitle": "Backups einrichten",
+      "backupText": "VereinOS sichert jede Nacht alle Daten verschlüsselt, sobald es einen Schlüssel gibt. Den legt einmal jemand mit Zugang zum Server an, mit diesem Befehl im Terminal:",
+      "backupKeep": "Der Befehl zeigt den geheimen Schlüssel (die Identität) nur ein einziges Mal. Bewahre ihn im Passwortmanager des Vereins und auf Papier beim Vorstand auf, nie auf dem Server. Ohne ihn lässt sich kein Backup öffnen.",
+      "backupHelp": "Hilfe: Backups einrichten und prüfen"
     },
     "menu": "Verein einrichten",
     "resume": {
@@ -841,9 +845,9 @@
     "text": {
       "setup": {
         "title": "Verein fertig einrichten",
-        "text": "Name, Farbe, die Einträge für deine Domain und zwei Sicherheitstipps fehlen noch. Das dauert nur ein paar Minuten.",
-        "textDomain": "Es fehlen nur noch die Einträge für deine Domain und zwei Sicherheitstipps.",
-        "textSecurity": "Es fehlen nur noch zwei Sicherheitstipps. Das dauert nur einen Moment."
+        "text": "Name, Farbe, die Einträge für deine Domain und drei Sicherheitstipps fehlen noch. Das dauert nur ein paar Minuten.",
+        "textDomain": "Es fehlen nur noch die Einträge für deine Domain und drei Sicherheitstipps.",
+        "textSecurity": "Es fehlen nur noch drei Sicherheitstipps. Das dauert nur einen Moment."
       },
       "inbox": {
         "unopened": "Neues Dokument im Postfach"

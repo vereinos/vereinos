@@ -5,13 +5,13 @@ set -eu
 cd "$(dirname "$0")/.."
 run=./scripts/go-run
 
-echo "→ gofmt";  out=$($run gofmt -l core); [ -z "$out" ] || { echo "gofmt needed:"; echo "$out"; exit 1; }
+echo "→ gofmt";  out=$($run gofmt -l core packaging); [ -z "$out" ] || { echo "gofmt needed:"; echo "$out"; exit 1; }
 echo "→ vet";    $run go vet ./...
 echo "→ test";   $run go test ./...
 echo "→ module manifests"
 $run go run ./core/cmd/vos module validate modules/*/module.json
 # Shell scripts: local shellcheck, else the pinned image when Docker runs.
-scripts="scripts/check scripts/go-run scripts/release packaging/build-deb packaging/install.sh packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
+scripts="scripts/check scripts/go-run scripts/release packaging/build-deb packaging/check-units packaging/install.sh packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
 if command -v shellcheck >/dev/null 2>&1; then
   echo "→ shellcheck"
   # shellcheck disable=SC2086

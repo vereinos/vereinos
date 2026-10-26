@@ -2,7 +2,7 @@ package version
 
 import "runtime/debug"
 
-// Version is set at build time with -ldflags "-X codeberg.org/oerm/vereinos/core/internal/version.Version=v2026.10.0".
+// Version is set at build time with -ldflags "-X codeberg.org/oerm/vereinos/core/internal/version.Version=2026.10.0".
 // Without it, development builds report "dev+<commit>" (".dirty" with uncommitted changes) so testers can tell
 // which state they run. Go stamps the commit for go build and for go run -buildvcs=true.
 var Version = "dev"

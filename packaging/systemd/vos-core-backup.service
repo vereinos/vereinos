@@ -1,0 +1,58 @@
+[Unit]
+Description=VereinOS backup of the core (encrypted, nightly)
+Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md
+# Started by vos-core-backup.timer; by hand: systemctl start vos-core-backup
+
+[Service]
+Type=oneshot
+User=vereinos
+Group=vereinos
+# Change the retention with a drop-in (systemctl edit vos-core-backup):
+# [Service] Environment=VOS_BACKUP_KEEP_DAYS=30
+Environment=VOS_BACKUP_KEEP_DAYS=14
+# Without recipients the run is "skipped", not "failed": a fresh server
+# shows no error every night, but the journal says why nothing was saved.
+# A file that exists but is wrong (rights, format) fails the run (exit 2).
+ExecCondition=/bin/sh -c 'test -s /etc/vereinos/backup-recipients.txt || { echo "backups are off: no recipients in /etc/vereinos/backup-recipients.txt; set them up with: sudo vos-core backup keygen (docs/backup.md)" >&2; exit 1; }'
+ExecStart=/usr/bin/vos-core backup create --keep-days ${VOS_BACKUP_KEEP_DAYS}
+SyslogIdentifier=vos-core-backup
+TimeoutStartSec=1h
+# Small servers: the backup gives way to the running services.
+Nice=10
+IOSchedulingClass=idle
+CPUWeight=20
+UMask=0077
+# core.db (snapshot, audit log, backup.lock) and the backups; no "-": a
+# missing directory fails the run instead of hiding it.
+ReadWritePaths=/var/lib/vereinos /var/backups/vereinos/core
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+# Maps root and vereinos to themselves: the recipients file stays owned
+# by root, as the backup command requires.
+PrivateUsers=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+KeyringMode=private
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=AF_UNIX

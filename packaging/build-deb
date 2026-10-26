@@ -45,7 +45,8 @@ for manifest in "$root"/modules/*/module.json; do
 done
 
 install -d -m 0755 "$pkg/usr/lib/systemd/system" "$pkg/usr/lib/sysusers.d" "$pkg/usr/lib/tmpfiles.d"
-for unit in vos-core.service vos-supervisor.service vos-docker.service; do
+for unit in vos-core.service vos-supervisor.service vos-docker.service \
+	vos-core-backup.service vos-core-backup.timer vos-supervisor-backup.service vos-supervisor-backup.timer; do
 	install -m 0644 "$here/systemd/$unit" "$pkg/usr/lib/systemd/system/$unit"
 done
 install -m 0644 "$here/sysusers.conf" "$pkg/usr/lib/sysusers.d/vereinos.conf"

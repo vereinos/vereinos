@@ -4,21 +4,23 @@ Modules extend VereinOS, for example with beekeeping. Under **Administration →
 
 ## Connect the supervisor {#verbinden}
 
-The **supervisor** is the program that starts and stops the modules on the server. VereinOS asks it through a file on the server, a so-called socket. While it is not connected, the page only shows the modules registered for sign-in, with the state “unknown”. To connect it, you type commands in the terminal of the server (how: [Changing a setting](/hilfe/konfiguration#config-set)). Here `vos-supervisor` is the user the supervisor runs as, `vereinos` the one of VereinOS. If they have other names on your server, use those.
+The **supervisor** is the program that starts and stops the modules on the server. VereinOS asks it through a file on the server, a so-called socket. While it is not connected, the page only shows the modules registered for sign-in, with the state “unknown”. With the Debian package it runs as the service `vos-supervisor` under the user `vereinos-supervisor`, and the socket is registered already. You check this in the terminal of the server (how: [Changing a setting](/hilfe/konfiguration#config-set)):
 
 ```
-sudo install -d -m 0750 -o vos-supervisor -g vereinos /run/vereinos-supervisor
-sudo -u vos-supervisor vos-supervisor serve --socket /run/vereinos-supervisor/supervisor.sock --socket-group vereinos
+systemctl status vos-supervisor
+sudo vos-core config get supervisor_socket
 ```
 
-The second command runs until you end it. Leave it running and enter the socket in a second terminal:
+The first command should show “active (running)” (otherwise `sudo systemctl start vos-supervisor`), the second `/run/vereinos-supervisor/supervisor.sock`. Only if VereinOS does not come from the package, you start the supervisor yourself and register the socket. `vereinos-supervisor` and `vereinos` are the users of the supervisor and of VereinOS; if they have other names on your server, use those:
 
 ```
+sudo install -d -m 0750 -o vereinos-supervisor -g vereinos /run/vereinos-supervisor
+sudo -u vereinos-supervisor vos-supervisor serve --socket /run/vereinos-supervisor/supervisor.sock --socket-group vereinos
 sudo vos-core config set supervisor_socket /run/vereinos-supervisor/supervisor.sock
 sudo systemctl restart vereinos
 ```
 
-Then reload the page. If it says “State not available right now”, the supervisor is not running, or VereinOS may not open the socket.
+The second command runs until you end it; type the last two in a second terminal. Then reload the page. If it says “State not available right now”, the supervisor is not running, or VereinOS may not open the socket.
 
 ## What the states mean {#zustaende}
 
@@ -54,4 +56,4 @@ VereinOS sets up the module's address and sign-in by itself. As soon as the job 
 
 ## Remove a module {#entfernen}
 
-In the menu of the card (⋮) choose **Remove**. With **Keep the data** the module finds its data again if you install it later. **Delete the data irrevocably** also removes all data of the module, including details about members; for that you type the module ID. There is no backup beforehand yet. Sign-in and address stay registered in the core until you remove them with `vos-core oidc-client remove <id>` and `vos-core ingress remove <id>`. Every task is recorded in the audit log.
+In the menu of the card (⋮) choose **Remove**. With **Keep the data** the module finds its data again if you install it later. **Delete the data irrevocably** also removes all data of the module, including details about members; for that you type the module ID. Back up the data first with `sudo systemctl start vos-supervisor-backup`, see [Back up now](/hilfe/backup#jetzt-sichern). VereinOS deletes the module's sign-in and address by itself; if you install it again later, it gets a new address. Every task is recorded in the audit log.

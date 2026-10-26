@@ -6,6 +6,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { DEFAULT_SEED, SEED_SUGGESTIONS } from '@vereinos/ui/theme';
 import { DomainSetup } from '@/components/domain-setup';
 import { Forbidden } from '@/components/forbidden';
+import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { TextField } from '@/components/text-field';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -22,6 +23,7 @@ import {
   type WizardState,
 } from '@/lib/club';
 import { useClubWizard } from '@/lib/club-wizard-context';
+import { helpHref } from '@/lib/help';
 import { useSettings } from '@/lib/settings-context';
 import { useApiError } from '@/lib/use-api-error';
 import { SECURITY_PATH } from '@/pages/security';
@@ -33,6 +35,8 @@ export interface ClubWizardState {
 
 
 const LAST_STEP = WIZARD_STEPS - 1;
+/** Run once on the server; the wizard cannot check it (no API). */
+const BACKUP_KEYGEN = 'sudo vos-core backup keygen';
 const STEP_KEYS = ['language', 'club', 'domain', 'security'] as const;
 
 const optionClass =
@@ -44,7 +48,8 @@ type StoreResult = 'saved' | 'invalid' | 'failed' | 'unauthenticated';
 
 /**
  * Setup wizard after the first setup: language, name and colour of the
- * club, the DNS records of the domain, security tips. Every step can be left with "Later" (remembers the
+ * club, the DNS records of the domain, security tips (second sign-in,
+ * second admin, backup key). Every step can be left with "Later" (remembers the
  * step, the home page reminds) or "Not now" (no reminder; Verwaltung → Verein
  * starts it again). Name and colour typed in are saved when leaving; if
  * that is not possible, the wizard says so and leaves only on a second
@@ -359,6 +364,17 @@ export function ClubWizardPage() {
                 {t('clubWizard.security.adminLink')}
               </Link>
             </Button>
+          </section>
+          <section aria-labelledby="wizard-backup-title" className={cardClass}>
+            <h2 id="wizard-backup-title" className="text-title-medium">
+              {t('clubWizard.security.backupTitle')}
+            </h2>
+            <p className="text-body-large">{t('clubWizard.security.backupText')}</p>
+            <pre className="max-w-full rounded-small bg-surface-container-high px-3 py-2 whitespace-pre-wrap" translate="no">
+              <code className="font-mono text-body-medium break-all">{BACKUP_KEYGEN}</code>
+            </pre>
+            <p className="text-body-large">{t('clubWizard.security.backupKeep')}</p>
+            <HelpLink href={helpHref('backup')}>{t('clubWizard.security.backupHelp')}</HelpLink>
           </section>
         </div>
       )}
