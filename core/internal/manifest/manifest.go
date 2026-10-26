@@ -59,8 +59,15 @@ const MaxNotificationKinds = 50
 const maxKindNameLen = 64
 
 // ReservedIDs are module IDs no manifest may use: the core owns the
-// namespace of its rights and permissions ("core.*").
+// namespace of its rights and permissions ("core.*"), and "core" is the
+// host name of CoreURL in the network of every module.
 var ReservedIDs = map[string]bool{"core": true}
+
+// CoreURL is where a module with ingress reaches the core: the relay of
+// the module listens under the network alias "core" and passes the
+// connection on to the socket of the core for that module (the back
+// channel, sdk/kern-erreichen.md). Modules get it as VOS_CORE_URL.
+const CoreURL = "http://core:8080"
 
 // ValidID reports whether id is a module ID a manifest may use: it matches
 // the ID pattern and is not reserved. Callers that build paths or Docker

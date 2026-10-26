@@ -145,11 +145,48 @@ func TestIntegrationRelay(t *testing.T) {
 	if len(mounts) != 1 || mounts[0] != filepath.Join(idir, id)+":"+relayMount || len(nets) != 1 || len(ports) != 0 {
 		t.Errorf("relay: mounts %v, networks %v, ports %v", mounts, nets, ports)
 	}
+	// The module reaches the core under the alias of the relay.
+	if n, _ := nets[Network(id)].(map[string]any); !containsAny(n["Aliases"], relayCoreAlias) {
+		t.Errorf("relay aliases: %v", nets[Network(id)])
+	}
 	// No internet for the module.
 	if out, err := dockerRun(ctx, "", "compose", "-p", Project(id), "-f", composePath(dir, id), "exec", "-T", id,
 		"wget", "-q", "-T", "3", "-O", "-", "http://1.1.1.1/"); err == nil {
 		t.Errorf("module reached the internet: %q", out)
 	}
+
+	// The way back: a server on core.sock, as vos-core would listen, is
+	// what the module reaches under VOS_CORE_URL.
+	coreSock := filepath.Join(idir, id, CoreSocketName)
+	ln, err := net.Listen("unix", coreSock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(coreSock, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "core answers "+r.URL.Path)
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	defer srv.Close()
+	if env, err := dockerRun(ctx, "", "compose", "-p", Project(id), "-f", composePath(dir, id), "exec", "-T", id, "printenv", "VOS_CORE_URL"); err != nil || env != "http://core:8080" {
+		t.Errorf("VOS_CORE_URL in the module: %q %v", env, err)
+	}
+	var out string
+	deadline = time.Now().Add(30 * time.Second)
+	for {
+		out, err = dockerRun(ctx, "", "compose", "-p", Project(id), "-f", composePath(dir, id), "exec", "-T", id,
+			"wget", "-q", "-T", "3", "-O", "-", "http://core:8080/x")
+		if err == nil || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if err != nil || out != "core answers /x" {
+		t.Fatalf("module to core: %q %v", out, err)
+	}
+	_ = srv.Close()
 
 	if code := run("remove", id); code != 0 {
 		t.Fatalf("remove: exit %d", code)
@@ -160,6 +197,17 @@ func TestIntegrationRelay(t *testing.T) {
 	if out, err := dockerRun(ctx, "", "ps", "-aq", "--filter", "label=com.docker.compose.project="+Project(id)); err != nil || out != "" {
 		t.Errorf("containers left: %q %v", out, err)
 	}
+}
+
+// containsAny reports whether v, a JSON array, holds s.
+func containsAny(v any, s string) bool {
+	list, _ := v.([]any)
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 // buildSupervisor builds vos-supervisor without cgo, as the release does.

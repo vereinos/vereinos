@@ -40,9 +40,18 @@ const (
 	// parent gives the directory that group.
 	ingressDirMode = 0o750
 	// moduleIngressMode lets the relay (UID 65532, on the host another
-	// user) create its socket and the group only pass through. The parent
-	// keeps all other local users out.
-	moduleIngressMode = 0o713
+	// user) and vos-core (the group, or another user as well) create
+	// their sockets. The sticky bit keeps each from removing or renaming
+	// the socket of the other; only the supervisor, the owner, removes
+	// both. The parent keeps all other local users out.
+	moduleIngressMode = os.ModeSticky | 0o733
+	// CoreSocketName is the socket vos-core creates in <ingress_dir>/<id>
+	// for the back channel of the module; the relay connects to it.
+	CoreSocketName = "core.sock"
+	// relayCoreListen is where the relay listens for the module's
+	// connections to manifest.CoreURL, under the network alias "core".
+	relayCoreListen = ":8080"
+	relayCoreAlias  = "core"
 )
 
 // Names of the client secret file in <dir>/secrets/<id>/ and of the Compose
@@ -151,8 +160,10 @@ func addRelay(f *composeFile, svc *composeService, m *manifest.Manifest, ing *In
 		MemswapLimit: relayMemory,
 		CPUs:         relayCPUs,
 		// Only the module's network: the relay reaches the module and
-		// nothing else, and publishes no port.
-		Networks: []string{Network(m.ID)},
+		// nothing else, and publishes no port. There the module reaches
+		// the core under the alias "core" (manifest.CoreURL); module IDs
+		// never take that name.
+		Networks: composeNetworks{Names: []string{Network(m.ID)}, Aliases: map[string][]string{Network(m.ID): {relayCoreAlias}}},
 		Volumes:  []composeMount{{Type: "bind", Source: composeLiteral(ing.Dir), Target: relayMount}},
 		Restart:  "unless-stopped",
 		Logging:  moduleLogging(),
@@ -161,8 +172,10 @@ func addRelay(f *composeFile, svc *composeService, m *manifest.Manifest, ing *In
 			"org.vereinos.version": m.Version,
 			"org.vereinos.role":    "ingress",
 		},
-		Command: []string{"relay", "--listen", relayMount + "/" + RelaySocketName, "--to", to},
+		Command: []string{"relay", "--listen", relayMount + "/" + RelaySocketName, "--to", to,
+			"--core-listen", relayCoreListen, "--core-to", relayMount + "/" + CoreSocketName},
 	}
+	svc.Environment["VOS_CORE_URL"] = manifest.CoreURL
 	s := ing.SignIn
 	if s == nil {
 		return nil
@@ -199,7 +212,7 @@ func moduleIngressDir(ingressDir, id string) string { return filepath.Join(ingre
 
 // ensureIngressDir creates <ingress_dir> if needed (its parent must
 // exist), checks it like the socket directory and creates or fixes
-// <ingress_dir>/<id> with mode 0713. It returns <ingress_dir>/<id>.
+// <ingress_dir>/<id> with mode 01733. It returns <ingress_dir>/<id>.
 func ensureIngressDir(ingressDir, id string) (string, error) {
 	fi, err := os.Lstat(ingressDir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -241,7 +254,7 @@ func ensureIngressDir(ingressDir, id string) (string, error) {
 	return path, nil
 }
 
-// removeIngressDir deletes <ingress_dir>/<id> with the socket in it; a
+// removeIngressDir deletes <ingress_dir>/<id> with the sockets in it; a
 // directory that is not there is no error, so <ingress_dir> is checked
 // only when it holds one for the module.
 func removeIngressDir(ingressDir, id string) error {
@@ -263,7 +276,9 @@ func removeIngressDir(ingressDir, id string) error {
 	if err := checkModuleIngressDir(path, mfi); err != nil {
 		return err
 	}
-	return removeOwnDir(path, []string{RelaySocketName})
+	// As the owner of the directory the supervisor may remove the socket
+	// of the core despite the sticky bit.
+	return removeOwnDir(path, []string{RelaySocketName, CoreSocketName})
 }
 
 // checkModuleIngressDir requires a real directory of the own user.

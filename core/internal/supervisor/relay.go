@@ -21,28 +21,46 @@ const (
 	// relayMaxConns is how many connections the relay passes on at once;
 	// the next one waits in the backlog of the socket until one ends.
 	relayMaxConns = 64
+	// relayCoreMaxConns is the same for the way back to the core; the
+	// core serves at most as many per module.
+	relayCoreMaxConns = 16
 	// relayDrain is how long the relay lets open connections finish after
 	// SIGTERM; Docker kills it after 10 seconds anyway.
 	relayDrain = 5 * time.Second
 )
 
 // relay is the internal command `vos-supervisor relay --listen <socket>
-// --to <host>:<port>` that the service vos_relay runs: it passes every
-// connection to the socket on to the module. Its log names neither
-// addresses nor content, only the kind of a failure.
+// --to <host>:<port> [--core-listen <addr> --core-to <socket>]` that the
+// service vos_relay runs: it passes every connection to the socket on to
+// the module and, with the core flags, every TCP connection from the
+// module's network on to the socket of the core (the back channel). Its
+// log names neither addresses nor content, only the kind of a failure.
 func relay(ctx context.Context, args []string, _ Env, log *slog.Logger) error {
 	fs := newFlags("relay")
 	listen := fs.String("listen", "", "path of the unix socket")
 	to := fs.String("to", "", "address of the module, <host>:<port>")
+	coreListen := fs.String("core-listen", "", "TCP address the module reaches the core at, [<host>]:<port>")
+	coreTo := fs.String("core-to", "", "path of the unix socket of the core")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
-	if *listen == "" || !filepath.IsAbs(*listen) || filepath.Clean(*listen) != *listen || len(*listen) > maxSocketPath {
+	if !socketPathOK(*listen) {
 		return usagef("relay: --listen must be an absolute, clean path of at most %d bytes", maxSocketPath)
 	}
 	host, port, err := net.SplitHostPort(*to)
-	if n, perr := strconv.ParseUint(port, 10, 16); err != nil || host == "" || perr != nil || n == 0 {
+	if err != nil || host == "" || !portOK(port) {
 		return usagef("relay: --to must be <host>:<port>")
+	}
+	if (*coreListen == "") != (*coreTo == "") {
+		return usagef("relay: --core-listen and --core-to go together")
+	}
+	if *coreListen != "" {
+		if _, port, err := net.SplitHostPort(*coreListen); err != nil || !portOK(port) {
+			return usagef("relay: --core-listen must be [<host>]:<port>")
+		}
+		if !socketPathOK(*coreTo) {
+			return usagef("relay: --core-to must be an absolute, clean path of at most %d bytes", maxSocketPath)
+		}
 	}
 	fi, err := os.Lstat(*listen)
 	switch {
@@ -61,17 +79,54 @@ func relay(ctx context.Context, args []string, _ Env, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("relay: listen: %s", errKind(err))
 	}
-	log.Info("relay ready")
-	serveRelay(ctx, ln, *to, relayDialTimeout, relayMaxConns, log)
+	var coreLn net.Listener
+	if *coreListen != "" {
+		if coreLn, err = net.Listen("tcp", *coreListen); err != nil {
+			_ = ln.Close()
+			return fmt.Errorf("relay: listen for the core: %s", errKind(err))
+		}
+	}
+	log.Info("relay ready", "back_channel", coreLn != nil)
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		serveRelay(ctx, ln, dialTo("tcp", *to), relayMaxConns, "relay: the module did not accept the connection", log)
+	})
+	if coreLn != nil {
+		wg.Go(func() {
+			serveRelay(ctx, coreLn, dialTo("unix", *coreTo), relayCoreMaxConns, "relay: the core did not accept the connection", log)
+		})
+	}
+	wg.Wait()
 	log.Info("relay stopped")
 	return nil
 }
 
-// serveRelay passes the connections of ln on to the TCP address to, at
-// most max at once, until ctx ends. Then it closes ln (Go removes the
+func socketPathOK(p string) bool {
+	return p != "" && filepath.IsAbs(p) && filepath.Clean(p) == p && len(p) <= maxSocketPath
+}
+
+func portOK(port string) bool {
+	n, err := strconv.ParseUint(port, 10, 16)
+	return err == nil && n != 0
+}
+
+// dialFunc opens the connection a relayed one is passed on to; it gives
+// up when ctx ends.
+type dialFunc func(ctx context.Context) (net.Conn, error)
+
+// dialTo dials the one fixed address of a way of the relay, with
+// relayDialTimeout.
+func dialTo(network, addr string) dialFunc {
+	d := net.Dialer{Timeout: relayDialTimeout}
+	return func(ctx context.Context) (net.Conn, error) { return d.DialContext(ctx, network, addr) }
+}
+
+// serveRelay passes the connections of ln on to what dial opens, at most
+// max at once, until ctx ends. Then it closes ln (Go removes a unix
 // socket file) and gives open connections relayDrain to finish before it
-// closes them.
-func serveRelay(ctx context.Context, ln net.Listener, to string, dial time.Duration, max int, log *slog.Logger) {
+// closes them. A connection dial cannot pass on is closed and logged with
+// failMsg; the next one tries again.
+func serveRelay(ctx context.Context, ln net.Listener, dial dialFunc, max int, failMsg string, log *slog.Logger) {
 	stop := context.AfterFunc(ctx, func() { _ = ln.Close() })
 	defer stop()
 	defer ln.Close()
@@ -100,7 +155,7 @@ func serveRelay(ctx context.Context, ln net.Listener, to string, dial time.Durat
 		}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			relayConn(kill, c, to, dial, log)
+			relayConn(kill, c, dial, failMsg, log)
 		})
 	}
 	done := make(chan struct{})
@@ -113,15 +168,14 @@ func serveRelay(ctx context.Context, ln net.Listener, to string, dial time.Durat
 	}
 }
 
-// relayConn connects c to the module and copies in both directions until
-// both ends are done or kill ends. The end of one direction is passed on
-// as a half-close; an error ends both.
-func relayConn(kill context.Context, c net.Conn, to string, dial time.Duration, log *slog.Logger) {
+// relayConn connects c to what dial opens and copies in both directions
+// until both ends are done or kill ends. The end of one direction is
+// passed on as a half-close; an error ends both.
+func relayConn(kill context.Context, c net.Conn, dial dialFunc, failMsg string, log *slog.Logger) {
 	defer c.Close()
-	d := net.Dialer{Timeout: dial}
-	up, err := d.DialContext(kill, "tcp", to)
+	up, err := dial(kill)
 	if err != nil {
-		log.Warn("relay: the module did not accept the connection", "err", errKind(err))
+		log.Warn(failMsg, "err", errKind(err))
 		return
 	}
 	defer up.Close()
