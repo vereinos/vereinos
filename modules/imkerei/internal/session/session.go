@@ -151,6 +151,18 @@ func (m *Manager) Lookup(r *http.Request) (*Session, bool) {
 	return s, true
 }
 
+// DropSubject ends every session of the subject sub. /vos/erase calls it
+// first, so a member who left cannot go on writing with an open tab.
+func (m *Manager) DropSubject(sub string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, s := range m.sessions {
+		if s.Sub == sub {
+			delete(m.sessions, id)
+		}
+	}
+}
+
 // Len returns the number of sessions kept (for tests).
 func (m *Manager) Len() int {
 	m.mu.Lock()

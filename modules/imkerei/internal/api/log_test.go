@@ -47,8 +47,10 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	mustStatus(t, e.do(r), http.StatusUnauthorized)
 	loc, login := e.startLogin()
 	e.callback(login, e.authorize(loc, anna), "forged", issuer)
-	e.vosCall("POST", "/vos/erase?subject="+anna.sub)
 	e.call(c, "DELETE", "/api/apiaries/"+a.ID, nil)
+	e.vosCall("POST", "/vos/erase?subject="+anna.sub)
+	// Erase ended the session.
+	mustStatus(t, e.call(c, "GET", "/api/apiaries", nil), http.StatusUnauthorized)
 	r = httptest.NewRequest("POST", "/logout", nil)
 	r.AddCookie(c)
 	r.Header.Set("Origin", moduleURL)

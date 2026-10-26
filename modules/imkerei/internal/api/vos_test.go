@@ -172,6 +172,11 @@ func TestVosExportErase(t *testing.T) {
 			t.Fatalf("erase: %s", w.Body.String())
 		}
 	}
+	// Erase ends Anna's sessions: her open tab can neither read nor write
+	// again. Bernd's session stays.
+	mustStatus(t, e.call(ca, "GET", "/api/me", nil), http.StatusUnauthorized)
+	mustStatus(t, e.call(ca, "POST", "/api/apiaries", map[string]any{"name": "Neu", "latitude": 50.9}), http.StatusUnauthorized)
+	mustStatus(t, e.call(cb, "GET", "/api/me", nil), http.StatusOK)
 	w = e.vosCall("POST", "/vos/erase?subject=unknown")
 	if w.Code != http.StatusOK || w.Body.String() != `{"status":"ok"}`+"\n" {
 		t.Fatalf("erase of an unknown subject: %d %s", w.Code, w.Body.String())

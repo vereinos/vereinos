@@ -103,11 +103,17 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 }
 
 // erase is POST /vos/erase?subject=: deletes every apiary of the subject
-// with its hives. It is idempotent and always answers the same.
+// with its hives and ends the subject's sessions. It is idempotent and
+// always answers the same.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
 	if !ok {
 		return
+	}
+	// Sessions go first: an open tab must not write new data after the
+	// rows are gone.
+	if s.Sessions != nil {
+		s.Sessions.DropSubject(sub)
 	}
 	if err := s.Store.Erase(r.Context(), sub); err != nil {
 		s.fail(w, r, err)
@@ -184,8 +190,8 @@ var (
 				En: "Pseudonymous identifier, display name and rights of the account, in memory only",
 			},
 			Retention: i18n{
-				De: "Höchstens 60 Minuten, bei Abmeldung oder Neustart sofort",
-				En: "At most 60 minutes, at once on sign-out or restart",
+				De: "Höchstens 60 Minuten, bei Abmeldung, Löschung (Austritt) oder Neustart sofort",
+				En: "At most 60 minutes, at once on sign-out, erasure (leaving the club) or restart",
 			},
 			Recipients: i18n{De: "Niemand", En: "Nobody"},
 		},

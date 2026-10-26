@@ -33,7 +33,7 @@ Go-Pakete im Wurzel-`go.mod` (`codeberg.org/oerm/vereinos/modules/imkerei/...`);
 
 **Datenbank:** `<IMKEREI_DATA>/imkerei.db` mit WAL, `foreign_keys=ON`, `busy_timeout=5000` und `secure_delete` (gelöschte Daten bleiben nicht in der Datei). Migrationen liegen als SQL in `internal/store/migrations/NNNN_name.sql`, laufen nur vorwärts und werden über `PRAGMA user_version` gezählt. Ist die Datenbank neuer als das Programm, bricht der Start mit einer klaren Meldung ab.
 
-**Image:** `docker build -f modules/imkerei/Dockerfile .` aus der Wurzel des Repositorys. Mehrstufig von `golang:1-alpine` nach `scratch`, ohne cgo, `-trimpath`, Benutzer `65532`, `/data` gehört `65532`, `GOMEMLIMIT=32MiB`. Läuft mit `--read-only` und dem Volume des Supervisors unter `/data`.
+**Image:** `docker build -f modules/imkerei/Dockerfile .` aus der Wurzel des Repositorys. Mehrstufig von `golang:1-alpine` (per Digest festgeschrieben, Go 1.27.3; Aktualisieren siehe Kommentar im `Dockerfile`) nach `scratch`, ohne cgo, `-trimpath`, Benutzer `65532`, `/data` gehört `65532`, `GOMEMLIMIT=32MiB`. Läuft mit `--read-only` und dem Volume des Supervisors unter `/data`.
 
 ## Umgebung
 
@@ -55,7 +55,7 @@ Fehlt eine der `VOS_OIDC_*`-Variablen oder `VOS_MODULE_URL`, ist die Anmeldung n
 
 Authorization Code Flow mit PKCE (`S256`) gegen den Kern ([Anmeldung an Modulen](../../docs/module-anmeldung.md)): `/login` merkt sich `state`, `nonce` und Verifier unter einem eigenen Cookie (10 Minuten) und leitet auf `<VOS_OIDC_ISSUER>/oidc/authorize`. `/callback` prüft Cookie und `state`, löst den Code mit HTTP Basic an `<VOS_CORE_URL>/oidc/token` ein und prüft das ID-Token (ES256, Schlüssel nur aus dem JWKS, `iss`, `aud`, `nonce`, Zeit).
 
-Die Sitzung liegt nur im Speicher: Kennung aus 32 Byte Zufall, Cookie `__Host-imkerei` (`HttpOnly`, `Secure`, `SameSite=Lax`), höchstens 60 Minuten, höchstens 10 000 Sitzungen. Über `http://` (lokale Entwicklung) heißt das Cookie `imkerei`, weil Browser ein `__Host-`-Cookie ohne `Secure` verwerfen. Anzeigename und Rechte stehen nur in der Sitzung. Nach Ablauf antwortet `/api` mit `401`; der nächste `/login` geht mit Sitzung im Kern ohne Zutun durch. `POST /logout` beendet die Sitzung.
+Die Sitzung liegt nur im Speicher: Kennung aus 32 Byte Zufall, Cookie `__Host-imkerei` (`HttpOnly`, `Secure`, `SameSite=Lax`), höchstens 60 Minuten, höchstens 10 000 Sitzungen. Über `http://` (lokale Entwicklung) heißt das Cookie `imkerei`, weil Browser ein `__Host-`-Cookie ohne `Secure` verwerfen. Anzeigename und Rechte stehen nur in der Sitzung. Nach Ablauf antwortet `/api` mit `401`; der nächste `/login` geht mit Sitzung im Kern ohne Zutun durch. `POST /logout` beendet die Sitzung, `/vos/erase` alle Sitzungen des Subjects.
 
 Den JWKS lädt das Modul einmal und bei unbekanntem `kid` erneut, höchstens einmal je 60 Sekunden.
 
@@ -92,7 +92,7 @@ Alle prüfen zuerst das Aufruf-Token nach [Pflicht-Endpunkte](../../sdk/pflicht-
 | --- | --- |
 | `GET /vos/health` | `{"status":"ok","version":…}`, `503` mit `"status":"unavailable"`, wenn die Datenbank nicht antwortet |
 | `GET /vos/export?subject=` | `{"module":"imkerei","apiaries":[{…,"hives":[…]}]}` mit allen Feldern und Zeitstempeln |
-| `POST /vos/erase?subject=` | löscht alle Stände samt Völkern des Subjects; idempotent, immer `{"status":"ok"}` |
+| `POST /vos/erase?subject=` | beendet alle Sitzungen des Subjects und löscht danach alle seine Stände samt Völkern; idempotent, immer `{"status":"ok"}` |
 | `GET /vos/records` | `{"module":"imkerei","records":[…]}`: je Verarbeitung `id`, `storage` (Tabelle oder `memory`), `purpose`, `data_categories`, `data_subjects`, `legal_basis`, `retention`, `recipients`, jeweils `de` und `en` |
 
 Ein unbekanntes Subject ergibt dieselbe Form mit leeren Listen.
@@ -103,6 +103,6 @@ Ein unbekanntes Subject ergibt dieselbe Form mit leeren Listen.
 | --- | --- | --- | --- |
 | Tabelle `apiaries` | `owner_sub` (pseudonyme Kennung je Modul aus der Anmeldung, nie Konto- oder Mitglieds-ID), Name, Ort, Koordinaten, Prüfart, Zeitstempel | Bestandsführung der eigenen Bienenhaltung; Art. 6 Abs. 1 lit. b und f DSGVO | durch die Halterin oder den Halter oder `/vos/erase` (Austritt, Art. 17) |
 | Tabelle `hives` | Name, Notizen, Aufstellungsdatum, Status, Position, Einstellungen, Zeitstempel | wie oben | mit dem Stand oder einzeln |
-| Speicher | Sitzung: pseudonyme Kennung, Anzeigename, Rechte | Anmeldung und Rechteprüfung | nach höchstens 60 Minuten, bei Abmeldung oder Neustart |
+| Speicher | Sitzung: pseudonyme Kennung, Anzeigename, Rechte | Anmeldung und Rechteprüfung | nach höchstens 60 Minuten, bei Abmeldung, `/vos/erase` oder Neustart |
 
 Koordinaten sind oft der Wohnort; sie gehen nur an den Eigentümer und an `/vos/export`. Logs enthalten nur Methode, Routenmuster (ohne IDs und Query), Status und Dauer: kein Token, kein Subject, kein Name, kein Inhalt. Es gibt keine Fremdschlüssel über Modulgrenzen.

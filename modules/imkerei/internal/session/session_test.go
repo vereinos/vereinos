@@ -124,3 +124,29 @@ func TestSessionHas(t *testing.T) {
 		t.Fatal("Has")
 	}
 }
+
+func TestDropSubject(t *testing.T) {
+	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
+	m := New(Config{ModuleURL: "https://m.example", Now: func() time.Time { return now }})
+	lookup := func(id string) bool {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.AddCookie(&http.Cookie{Name: m.CookieName(), Value: id})
+		_, ok := m.Lookup(r)
+		return ok
+	}
+	m.mu.Lock()
+	a1 := m.add(&Session{Sub: "a", Expires: now.Add(TTL)})
+	a2 := m.add(&Session{Sub: "a", Expires: now.Add(TTL)})
+	b := m.add(&Session{Sub: "b", Expires: now.Add(TTL)})
+	m.mu.Unlock()
+
+	m.DropSubject("a")
+	if lookup(a1) || lookup(a2) || !lookup(b) || m.Len() != 1 {
+		t.Fatalf("after dropping a: %d sessions", m.Len())
+	}
+	m.DropSubject("unknown")
+	m.DropSubject("")
+	if !lookup(b) {
+		t.Fatal("session of b lost")
+	}
+}

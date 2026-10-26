@@ -251,6 +251,96 @@ func TestCacheRefetch(t *testing.T) {
 	}
 }
 
+// TestCacheConcurrent: while a load is under way, known kids are answered
+// at once, callers with an unknown kid share the one load, and the first
+// caller going away does not cancel it.
+func TestCacheConcurrent(t *testing.T) {
+	k1 := vostest.NewKey(t, "k1")
+	k2 := vostest.NewKey(t, "k2")
+	var loads atomic.Int32
+	var block atomic.Bool
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		loads.Add(1)
+		if block.Load() {
+			started <- struct{}{}
+			<-release
+			_, _ = w.Write(vostest.JWKS(t, k1, k2))
+			return
+		}
+		_, _ = w.Write(vostest.JWKS(t, k1))
+	}))
+	defer srv.Close()
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}()
+	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
+	c := vosauth.NewCache(srv.URL, srv.Client(), func() time.Time { return now }, func(err error) { t.Errorf("load failed: %v", err) })
+	if c.Key(context.Background(), "k1") == nil {
+		t.Fatal("k1 not found after first load")
+	}
+	now = now.Add(vosauth.RefetchInterval)
+	block.Store(true)
+
+	within := func(what string, f func()) {
+		t.Helper()
+		done := make(chan struct{})
+		go func() { f(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s blocks while the JWKS loads", what)
+		}
+	}
+
+	// The first caller with an unknown kid starts the load and then goes
+	// away.
+	firstCtx, cancelFirst := context.WithCancel(context.Background())
+	results := make(chan bool, 9)
+	go func() { results <- c.Key(firstCtx, "k2") != nil }()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("load did not start")
+	}
+	cancelFirst()
+
+	within("a known kid", func() {
+		if c.Key(context.Background(), "k1") == nil {
+			t.Error("k1 lost during the load")
+		}
+	})
+	within("a caller that gave up", func() {
+		gone, cancel := context.WithCancel(context.Background())
+		cancel()
+		if c.Key(gone, "k2") != nil {
+			t.Error("key for a caller that gave up")
+		}
+	})
+	for range 8 {
+		go func() { results <- c.Key(context.Background(), "k2") != nil }()
+	}
+	close(release)
+	for range 9 {
+		select {
+		case ok := <-results:
+			if !ok {
+				t.Error("k2 not found by a concurrent caller")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("concurrent caller did not return")
+		}
+	}
+	if loads.Load() != 2 {
+		t.Fatalf("loads = %d, want 2", loads.Load())
+	}
+}
+
 func TestCallGuard(t *testing.T) {
 	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 	k := vostest.NewKey(t, "k1")
