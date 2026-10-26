@@ -1,0 +1,213 @@
+// Package fakecore is a stand-in for the VereinOS core in tests: an
+// httptest server with its own ES256 keys that serves the JWKS, the
+// discovery document and the token endpoint, and signs ID and call tokens
+// like the core does. Only tests import it.
+package fakecore
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+	"time"
+)
+
+var b64 = base64.RawURLEncoding
+
+// Key is a signing key of the fake core.
+type Key struct {
+	Kid  string
+	Priv *ecdsa.PrivateKey
+}
+
+type code struct {
+	challenge, redirectURI, idToken string
+}
+
+// Core is the fake core.
+type Core struct {
+	Server   *httptest.Server
+	Issuer   string
+	ModuleID string
+	Secret   string
+
+	mu          sync.Mutex
+	keys        []Key // served in the JWKS
+	jwksFetches int
+	codes       map[string]code
+}
+
+// New starts a fake core for module moduleID whose client secret is
+// secret. Its issuer is the public address issuer, distinct from the URL
+// of the server like in production.
+func New(t testing.TB, issuer, moduleID, secret string) *Core {
+	t.Helper()
+	c := &Core{Issuer: issuer, ModuleID: moduleID, Secret: secret, codes: map[string]code{}}
+	c.keys = []Key{NewKey(t, "k-1")}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /oidc/jwks", c.jwks)
+	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{
+			"issuer":         c.Issuer,
+			"token_endpoint": c.Server.URL + "/oidc/token",
+			"jwks_uri":       c.Server.URL + "/oidc/jwks",
+		})
+	})
+	mux.HandleFunc("POST /oidc/token", c.token)
+	c.Server = httptest.NewServer(mux)
+	t.Cleanup(c.Server.Close)
+	return c
+}
+
+// NewKey returns a fresh P-256 key.
+func NewKey(t testing.TB, kid string) Key {
+	t.Helper()
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Key{Kid: kid, Priv: priv}
+}
+
+// URL is the back channel address, the module's VOS_CORE_URL.
+func (c *Core) URL() string { return c.Server.URL }
+
+// SetKeys replaces the keys of the JWKS.
+func (c *Core) SetKeys(keys ...Key) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.keys = keys
+}
+
+// Key returns the first key of the JWKS.
+func (c *Core) Key() Key {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.keys[0]
+}
+
+// JWKSFetches counts the requests to the JWKS.
+func (c *Core) JWKSFetches() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.jwksFetches
+}
+
+func (c *Core) jwks(w http.ResponseWriter, _ *http.Request) {
+	c.mu.Lock()
+	c.jwksFetches++
+	keys := append([]Key(nil), c.keys...)
+	c.mu.Unlock()
+	writeJSON(w, http.StatusOK, JWKS(keys...))
+}
+
+// JWKS returns the public JWKS of keys.
+func JWKS(keys ...Key) map[string]any {
+	var list []map[string]string
+	for _, k := range keys {
+		pub, err := k.Priv.PublicKey.Bytes()
+		if err != nil {
+			panic(err)
+		}
+		list = append(list, map[string]string{
+			"kty": "EC", "crv": "P-256", "use": "sig", "alg": "ES256", "kid": k.Kid,
+			"x": b64.EncodeToString(pub[1:33]), "y": b64.EncodeToString(pub[33:65]),
+		})
+	}
+	return map[string]any{"keys": list}
+}
+
+// Sign returns a compact JWS of claims with header, signed by key.
+func Sign(key Key, header, claims map[string]any) string {
+	h, err := json.Marshal(header)
+	if err != nil {
+		panic(err)
+	}
+	p, err := json.Marshal(claims)
+	if err != nil {
+		panic(err)
+	}
+	input := b64.EncodeToString(h) + "." + b64.EncodeToString(p)
+	sum := sha256.Sum256([]byte(input))
+	r, s, err := ecdsa.Sign(rand.Reader, key.Priv, sum[:])
+	if err != nil {
+		panic(err)
+	}
+	sig := make([]byte, 64)
+	r.FillBytes(sig[:32])
+	s.FillBytes(sig[32:])
+	return input + "." + b64.EncodeToString(sig)
+}
+
+// IDClaims returns the claims of an ID token for sub and nonce, issued at
+// now and valid for 5 minutes like the core's.
+func (c *Core) IDClaims(sub, nonce string, now time.Time) map[string]any {
+	return map[string]any{
+		"iss": c.Issuer, "aud": c.ModuleID, "sub": sub, "nonce": nonce,
+		"iat": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(), "auth_time": now.Unix(), "name": "Ada",
+	}
+}
+
+// IDToken signs claims as ID token with the first key.
+func (c *Core) IDToken(claims map[string]any) string {
+	k := c.Key()
+	return Sign(k, map[string]any{"alg": "ES256", "typ": "JWT", "kid": k.Kid}, claims)
+}
+
+// CallToken returns a call token for method and target, issued at now.
+func (c *Core) CallToken(method, target string, now time.Time) string {
+	k := c.Key()
+	return Sign(k, map[string]any{"alg": "ES256", "typ": "vos-call+jwt", "kid": k.Kid}, map[string]any{
+		"iss": c.Issuer, "aud": c.ModuleID, "iat": now.Unix(), "exp": now.Add(time.Minute).Unix(),
+		"jti": "AAECAwQFBgcICQoLDA0ODw", "htm": method, "vos_path": target,
+	})
+}
+
+// IssueCode registers a code the token endpoint exchanges for idToken
+// when the client sends the verifier of challenge and redirectURI.
+func (c *Core) IssueCode(challenge, redirectURI, idToken string) string {
+	buf := make([]byte, 16)
+	_, _ = rand.Read(buf)
+	cd := b64.EncodeToString(buf)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.codes[cd] = code{challenge: challenge, redirectURI: redirectURI, idToken: idToken}
+	return cd
+}
+
+func (c *Core) token(w http.ResponseWriter, r *http.Request) {
+	id, secret, ok := r.BasicAuth()
+	if !ok || id != c.ModuleID || secret != c.Secret {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
+	if err := r.ParseForm(); err != nil || r.PostForm.Get("grant_type") != "authorization_code" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+		return
+	}
+	c.mu.Lock()
+	cd, found := c.codes[r.PostForm.Get("code")]
+	delete(c.codes, r.PostForm.Get("code"))
+	c.mu.Unlock()
+	sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
+	if !found || b64.EncodeToString(sum[:]) != cd.challenge || r.PostForm.Get("redirect_uri") != cd.redirectURI {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"access_token": "at", "token_type": "Bearer", "expires_in": 600, "id_token": cd.idToken, "scope": "openid",
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
