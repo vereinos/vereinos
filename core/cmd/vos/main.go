@@ -18,7 +18,8 @@ import (
 
 const usage = `vos – VereinOS administration
 
-  vos version                       show the version
+  vos version                       show the version (also --version)
+  vos help                          show this help (also -h, --help)
   vos module validate <file>...     check module manifests (module.json)
 
   vos login                         sign in with a code from the browser
@@ -60,8 +61,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, env func(stri
 	c := &cli{ctx: context.Background(), in: bufio.NewReader(stdin), stdout: stdout, stderr: stderr, getenv: env}
 	var err error
 	switch {
-	case len(args) == 1 && args[0] == "version":
+	case len(args) == 1 && (args[0] == "version" || args[0] == "--version"):
 		fmt.Fprintln(stdout, version.Version)
+		return 0
+	case len(args) == 1 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help"):
+		fmt.Fprint(stdout, usage)
 		return 0
 	case len(args) >= 3 && args[0] == "module" && args[1] == "validate":
 		return validateModules(args[2:], stdout, stderr)

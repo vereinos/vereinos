@@ -366,6 +366,8 @@ vos-core: invalid configuration:
 | 1         | Laufzeitfehler, z. B. Adresse bereits belegt, Datenbank `<data_dir>/core.db` nicht zu öffnen oder `<data_dir>/core.lock` belegt (ein zweiter Kern oder `vos-core backup restore` läuft auf demselben Datenordner, siehe [Backup](backup.md)) |
 | 2         | ungültige Konfiguration oder unbrauchbare `core.key`, Server wurde nicht gestartet |
 
+Einen unbekannten Befehl (etwa `vos-core bakup`) meldet der Kern ebenfalls mit Exit-Code 2 und einer kurzen Hilfe, ohne die Konfiguration zu laden oder den Server zu starten; `vos-core version` (oder `--version`) gibt nur die Version aus, `vos-core help` die Hilfe, beide mit Exit-Code 0.
+
 Exit-Code 2 heißt: Konfiguration korrigieren, ein Neustart ist zwecklos. Dienst-Manager sollten den Dienst dann nicht ständig neu starten (bei systemd z. B. `RestartPreventExitStatus=2`).
 
 Hinweis: `go run` meldet den Exit-Code des Programms als `exit status 2` und beendet sich selbst mit 1. Das gebaute Programm liefert 2.
