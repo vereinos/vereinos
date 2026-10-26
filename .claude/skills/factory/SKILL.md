@@ -38,7 +38,7 @@ Fehlt die Datei, lege `{"jobs": []}` an. Ein Job:
   "round": 1,
   "branch": "factory/mitglieder-anlegen-3f9a",
   "worktree": ".worktrees/mitglieder-anlegen-3f9a",
-  "reviews": { "security": "ok | changes | null", "ux": null, "ui": null, "code": null },
+  "reviews": { "security": "ok | changes | skip | null", "ux": null, "ui": null, "code": null },
   "decision": "merge | human | null",
   "note": "kurzer Grund bei needs-human, sonst leer",
   "backlog": "Originalzeile aus backlog.md oder null",
@@ -61,12 +61,15 @@ Aktualisiere `status` und `updated` **vor** jedem Agentenstart, damit das Dashbo
 
 1. **spec** → Agent `spec-writer` (Feature-Text, `WT`, `JOB`). Ergebnis `JOB/spec.md`. Enthält die Spec einen Abschnitt `## Offene Fragen` mit blockierenden Fragen → `needs-human`, Note „Spec hat offene Fragen“, Ende.
 2. **build** → Agent `builder` (`WT`, `JOB`, Runde `r`). Er committet auf `factory/<id>` und schreibt `JOB/build.md`. Meldet er `Status: FEHLGESCHLAGEN` → `needs-human`, Ende.
-3. **review** → die vier Reviewer **parallel in einer Nachricht** starten: `reviewer-security`, `reviewer-ux`, `reviewer-ui`, `reviewer-code` (je `WT`, `JOB`, Runde `r`). Jeder schreibt `JOB/review-<lens>-<r>.md`, letzte Zeile `Urteil: OK` oder `Urteil: ÄNDERUNGEN`. Trage die Urteile in `reviews` ein.
-4. Verlangt mindestens ein Review Änderungen und ist `r < 3` (höchstens **2 Nacharbeitsrunden**) → `r = r + 1`, zurück zu Schritt 2 (der builder liest die Reviews der Vorrunde).
-5. **approve** → Agent `approver` (`WT`, `JOB`). Ergebnis `JOB/decision.md` mit Zeile `Entscheidung: MERGE` oder `Entscheidung: MENSCH`.
+3. **review** → die passenden Reviewer **parallel in einer Nachricht** starten (je `WT`, `JOB`, Runde `r`). Jeder schreibt `JOB/review-<lens>-<r>.md`, letzte Zeile `Urteil: OK` oder `Urteil: ÄNDERUNGEN`. Trage die Urteile in `reviews` ein, nicht gestartete Linsen als `"skip"`. Welche Linsen, entscheidet `git -C WT diff --name-only main...HEAD`:
+   - `reviewer-security` und `reviewer-code`: immer.
+   - `reviewer-ui`: nur wenn sich Dateien unter `web/` ändern, die keine reinen Übersetzungen (`locales/*.json`) oder Tests sind.
+   - `reviewer-ux`: nur wenn sich `web/`, die CLI (`core/cmd/vos/`) oder die Hilfe (`docs/hilfe/`) ändern.
+4. Verlangt mindestens ein Review Änderungen und ist `r < 3` (höchstens **2 Nacharbeitsrunden**) → `r = r + 1`, zurück zu Schritt 2 (der builder liest die Reviews der Vorrunde). In der neuen Runde prüfen nur: die Linsen, die Änderungen verlangt haben, dazu immer `reviewer-code`, dazu `reviewer-security`, wenn die Nacharbeit Code unter `core/` oder `sdk/` ändert, und `reviewer-ui`/`reviewer-ux` nach den Regeln aus Schritt 3, wenn die Nacharbeit neue Dateien in ihrem Bereich berührt. Linsen mit `OK` aus der Vorrunde bleiben sonst `OK`.
+5. **approve** – zuerst selbst prüfen, ob der Job eskalieren muss. Eskalation, wenn der Diff berührt: Migrationen (`core/internal/store/migrations/`), Zugang und Rechte (`core/internal/{access,auth,roles}/`, `core/internal/oidc/`), Nutzerdaten (`core/internal/members/`, Lösch- und Exportwege), Bezahlung, Deployment (`scripts/`, `.forgejo/`, Paketierung, `core/internal/supervisor/`) oder neue Abhängigkeiten (`go.mod`, `package.json`, Lockfile). Dann **ohne** Agent `approver`: `needs-human`, `decision: "human"`, Note = die betroffenen Bereiche. Hat der Mensch den Job vorab freigegeben (Note enthält „vorab freigegeben“), stattdessen direkt **Merge-Ablauf**, sofern alle Reviews `OK`/`skip` sind. Nur wenn keine dieser Kategorien zutrifft → Agent `approver` (`WT`, `JOB`), Ergebnis `JOB/decision.md` mit Zeile `Entscheidung: MERGE` oder `Entscheidung: MENSCH`.
 6. `MERGE` → **Merge-Ablauf**. `MENSCH` → `status: "needs-human"`, `decision: "human"`, Note = Grund aus `decision.md`. Worktree bleibt für die Prüfung stehen.
 
-Sind nach Runde 3 noch Änderungen offen, geht der Job trotzdem zum approver – er eskaliert dann.
+Sind nach Runde 3 noch Änderungen offen, geht der Job immer an den Menschen (`needs-human`, Note „Reviews nach 3 Runden offen“).
 
 ## Mehrere Jobs gleichzeitig
 
@@ -82,7 +85,7 @@ Sind nach Runde 3 noch Änderungen offen, geht der Job trotzdem zum approver –
 2. **Auf main aktualisieren:** `git -C WT merge main --no-edit`. Bei Konflikt: `builder` einmal mit dem Auftrag „Merge-Konflikt mit main auflösen“ starten. Gelingt es nicht → `git -C WT merge --abort`, `needs-human`, Note „Konflikt mit main“, Ende.
 3. **Prüfen:** `cd WT && ./scripts/check`. Schlägt es fehl → `needs-human`, Note „Prüfungen nach Merge von main rot“, Ende.
 4. **Mergen:** `git -C ROOT merge --no-ff factory/<id> -m "factory: <title> (<id>)"`. Nur `factory/backlog.md` darf dabei lokal geändert sein; bei Problemen `git -C ROOT merge --abort` und `needs-human`.
-5. **Aufräumen:** `chmod -R u+w ROOT/.worktrees/<id>/.cache 2>/dev/null` (Go legt den Modul-Cache schreibgeschützt an), dann `git -C ROOT worktree remove .worktrees/<id>` und `git -C ROOT branch -d factory/<id>`. Die Arbeitsdateien in `JOB` bleiben fürs Dashboard.
+5. **Aufräumen:** `chmod -R u+w ROOT/.worktrees/<id>/.cache 2>/dev/null` (nur falls ein Agent dort doch einen Go-Cache angelegt hat; `scripts/go-run` nutzt den gemeinsamen Cache `~/.cache/vereinos/go`), dann `git -C ROOT worktree remove .worktrees/<id>` und `git -C ROOT branch -d factory/<id>`. Die Arbeitsdateien in `JOB` bleiben fürs Dashboard.
 6. `status: "merged"`, `merge_commit` = `git -C ROOT rev-parse --short HEAD`. Stammt der Job aus dem Backlog: dort `- [~]` → `- [x]`.
 
 ## /factory next [n]

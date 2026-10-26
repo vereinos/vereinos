@@ -102,9 +102,9 @@ Entscheidung 2026-10-25 (Maintainer, Chat als Modul): Der Chat gehört nicht in 
 - [ ] Modul Chat: Teil 2 – Räume für Rollen und Abteilungen automatisch über einen Application Service; Folgejob zum Modul Chat
 - [ ] Modul Chat: Teil 3 – Element Web selbst gehostet; Folgejob zum Modul Chat
 - [ ] Modul Chat: Teil 4 – Ungelesen-Zähler in der Leiste und Push; Folgejob zum Modul Chat
-- [ ] Kern: Pflicht-Endpunkte der Module (`/vos/health`, `/vos/export`, `/vos/erase`) verlangen ein Token des Kerns – heute schützt sie nach außen nur die Pfadsperre im Ingress (Restrisiko Unicode-Varianten, Kodierungstiefe); Folgejob aus kern-ingress-6184
+- [~] Kern: Pflicht-Endpunkte der Module (`/vos/health`, `/vos/export`, `/vos/erase`) verlangen ein Token des Kerns – heute schützt sie nach außen nur die Pfadsperre im Ingress (Restrisiko Unicode-Varianten, Kodierungstiefe); Folgejob aus kern-ingress-6184 (job kern-modul-endpunkte-token-076c)
 - [ ] Doku: `docs/architektur.md` an PostgreSQL-Container je Modul, Subdomain-Ingress mit eindeutiger Modul-Adresse und TLS per ACME auf 80/443 anpassen (braucht zweite Person)
-- [ ] Oberfläche: Modulübersicht (installieren, entfernen, Zustand, Ressourcen) – ohne Modul-Einstellungen (#16)
+- [~] Oberfläche: Modulübersicht (installieren, entfernen, Zustand, Ressourcen) – ohne Modul-Einstellungen (#16) (job web-moduluebersicht-5db5)
 - [ ] Supervisor: Backup und Wiederherstellung (Kern + Module), verschlüsselt (#17)
 - [ ] Betrieb: „Stand“-Datei (Versionen + Konfiguration), `vos stand diff test prod` (#18)
 - [ ] Betrieb: Transport Test → Produktion mit Freigabe, Backup vorher, Gesundheitsprüfung und automatischem Rollback (#19)

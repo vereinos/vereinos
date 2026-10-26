@@ -9,7 +9,11 @@ if command -v "$tool.exe" >/dev/null 2>&1; then exec "$tool.exe" "$@"; fi
 # Git Bash on Windows: keep /src paths as they are and hand Docker a Windows path.
 export MSYS_NO_PATHCONV=1
 root=$(cd "$(dirname "$0")/.." && { pwd -W 2>/dev/null || pwd; })
-mkdir -p "$(dirname "$0")/../.cache/go"
+# One cache for the main checkout and all factory worktrees: otherwise every
+# worktree compiles the dependencies (modernc.org/sqlite) from scratch.
+cache="${VOS_GO_CACHE:-$HOME/.cache/vereinos/go}"
+mkdir -p "$cache"
+cache=$(cd "$cache" && { pwd -W 2>/dev/null || pwd; })
 user=""
 case "$(uname -s)" in
   Linux*|Darwin*) user="-u $(id -u):$(id -g)" ;;
@@ -17,6 +21,6 @@ esac
 # shellcheck disable=SC2086
 exec docker run --rm $user \
   -v "$root":/src -w /src \
-  -v "$root/.cache/go":/cache \
+  -v "$cache":/cache \
   -e GOCACHE=/cache/build -e GOMODCACHE=/cache/mod -e GOFLAGS=-buildvcs=false -e HOME=/tmp \
   golang:1-alpine "$tool" "$@"
