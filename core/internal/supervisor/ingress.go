@@ -176,6 +176,17 @@ func addRelay(f *composeFile, svc *composeService, m *manifest.Manifest, ing *In
 			"--core-listen", relayCoreListen, "--core-to", relayMount + "/" + CoreSocketName},
 	}
 	svc.Environment["VOS_CORE_URL"] = manifest.CoreURL
+	// The name "core" must never reach the host's DNS, where a search
+	// domain would turn it into core.<domain> and the client secret would
+	// go there: no search domains, and with ndots set Docker's resolver
+	// answers single-label names itself instead of forwarding them (moby
+	// libnetwork). The relay starts first, so the alias is there.
+	svc.DNSSearch = []string{"."}
+	svc.DNSOpt = []string{"ndots:1"}
+	if svc.DependsOn == nil {
+		svc.DependsOn = map[string]composeDepends{}
+	}
+	svc.DependsOn[relayService] = composeDepends{Condition: "service_started"}
 	s := ing.SignIn
 	if s == nil {
 		return nil

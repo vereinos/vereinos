@@ -84,6 +84,11 @@ func TestComposeRelay(t *testing.T) {
 	if env := mod["environment"].(map[string]any); env["VOS_CORE_URL"] != "http://core:8080" {
 		t.Errorf("module environment: %v", env)
 	}
+	// "core" never goes to the host's DNS, and the relay starts first.
+	if !reflect.DeepEqual(mod["dns_search"], []any{"."}) || !reflect.DeepEqual(mod["dns_opt"], []any{"ndots:1"}) ||
+		!reflect.DeepEqual(mod["depends_on"], map[string]any{"vos_relay": map[string]any{"condition": "service_started"}}) {
+		t.Errorf("module DNS and order: %v %v %v", mod["dns_search"], mod["dns_opt"], mod["depends_on"])
+	}
 	// The relay reads its own file back (relayDirOf).
 	var cf composeFile
 	if err := json.Unmarshal(out, &cf); err != nil {
@@ -139,6 +144,18 @@ func TestComposeCoreURL(t *testing.T) {
 		if db, ok := f.Services["db"]; ok && (len(db.Networks.Aliases) != 0 || slices.Contains(db.Networks.Names, Network(m.ID))) {
 			t.Errorf("%s: db networks %+v", name, db.Networks)
 		}
+		// Egress is where the host's DNS would get the name; postgres
+		// keeps waiting for db.
+		if !slices.Equal(mod.DNSSearch, []string{"."}) || !slices.Equal(mod.DNSOpt, []string{"ndots:1"}) ||
+			mod.DependsOn[relayService].Condition != "service_started" {
+			t.Errorf("%s: module DNS and order %v %v %v", name, mod.DNSSearch, mod.DNSOpt, mod.DependsOn)
+		}
+		if _, pg := f.Services["db"]; pg && mod.DependsOn[dbService].Condition != "service_healthy" {
+			t.Errorf("%s: module no longer waits for db: %v", name, mod.DependsOn)
+		}
+		if len(rel.DNSSearch)+len(rel.DNSOpt)+len(rel.DependsOn) != 0 {
+			t.Errorf("%s: relay %+v", name, rel)
+		}
 		if !strings.Contains(string(out), `"core"`) || strings.Count(string(out), `"aliases"`) != 1 {
 			t.Errorf("%s: alias core not exactly once", name)
 		}
@@ -149,8 +166,10 @@ func TestComposeCoreURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(out), "VOS_CORE_URL") || strings.Contains(string(out), "aliases") {
-		t.Errorf("module without ingress:\n%s", out)
+	for _, k := range []string{"VOS_CORE_URL", "aliases", "dns_search", "dns_opt", "depends_on"} {
+		if strings.Contains(string(out), k) {
+			t.Errorf("module without ingress has %s:\n%s", k, out)
+		}
 	}
 }
 

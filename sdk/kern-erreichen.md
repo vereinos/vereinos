@@ -6,7 +6,7 @@ Ein Modul mit Oberfläche (`ingress`) erreicht den Kern unter
 VOS_CORE_URL=http://core:8080
 ```
 
-Die Variable setzt der Supervisor in jedes Modul mit `ingress`, unabhängig von `egress` und davon, ob die Anmeldung eingerichtet ist. Der Weg funktioniert auch mit `egress: false`, also ohne Internet. Ein Modul liest die Adresse aus der Umgebung und baut sie nicht selbst zusammen.
+Die Variable setzt der Supervisor in jedes Modul mit `ingress`, unabhängig von `egress` und davon, ob die Anmeldung eingerichtet ist. Der Weg funktioniert auch mit `egress: false`, also ohne Internet. Ein Modul liest die Adresse aus der Umgebung und baut sie nicht selbst zusammen. Den Namen `core` löst nur Docker im Netz des Moduls auf; der Supervisor schaltet dafür Suchdomänen ab und lässt Namen ohne Punkt nicht nach außen. Ein Modul setzt also keinen eigenen DNS-Server und keine eigenen Suchdomänen und fragt nie einen externen Resolver nach `core` (etwa über DNS-over-HTTPS): Dort könnte ein fremder Rechner antworten und Client-Secret und Codes bekommen.
 
 ## Was dort erreichbar ist
 

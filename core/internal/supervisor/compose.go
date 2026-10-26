@@ -157,6 +157,9 @@ type composeService struct {
 	Configs     []composeConfigRef        `json:"configs,omitempty"`
 	Healthcheck *composeHealthcheck       `json:"healthcheck,omitempty"`
 	DependsOn   map[string]composeDepends `json:"depends_on,omitempty"`
+	// Only for modules with ingress (addRelay).
+	DNSSearch []string `json:"dns_search,omitempty"`
+	DNSOpt    []string `json:"dns_opt,omitempty"`
 }
 
 // composeNetworks are the networks of a service. Compose takes a list of

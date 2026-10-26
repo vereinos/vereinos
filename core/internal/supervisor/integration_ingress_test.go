@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -172,6 +173,11 @@ func TestIntegrationRelay(t *testing.T) {
 	defer srv.Close()
 	if env, err := dockerRun(ctx, "", "compose", "-p", Project(id), "-f", composePath(dir, id), "exec", "-T", id, "printenv", "VOS_CORE_URL"); err != nil || env != "http://core:8080" {
 		t.Errorf("VOS_CORE_URL in the module: %q %v", env, err)
+	}
+	// No search domain of the host, and Docker's resolver keeps "core".
+	if rc, err := dockerRun(ctx, "", "compose", "-p", Project(id), "-f", composePath(dir, id), "exec", "-T", id, "cat", "/etc/resolv.conf"); err != nil ||
+		regexp.MustCompile(`(?m)^\s*(search|domain)\s`).MatchString(rc) || !regexp.MustCompile(`(?m)^options .*\bndots:1\b`).MatchString(rc) {
+		t.Errorf("resolv.conf of the module: %v\n%s", err, rc)
 	}
 	var out string
 	deadline = time.Now().Add(30 * time.Second)
