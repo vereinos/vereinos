@@ -1,0 +1,237 @@
+package api_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vosauth"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vostest"
+)
+
+// failingStore fails the test at the first access.
+type failingStore struct{ t *testing.T }
+
+var errTouched = errors.New("store touched")
+
+func (f failingStore) touched() error {
+	f.t.Helper()
+	f.t.Error("the store was touched")
+	return errTouched
+}
+
+func (f failingStore) Ping(context.Context) error { return f.touched() }
+func (f failingStore) Apiaries(context.Context, string) ([]store.Apiary, error) {
+	return nil, f.touched()
+}
+func (f failingStore) Apiary(context.Context, string, string) (store.Apiary, error) {
+	return store.Apiary{}, f.touched()
+}
+func (f failingStore) CreateApiary(context.Context, string, store.Apiary) (store.Apiary, error) {
+	return store.Apiary{}, f.touched()
+}
+func (f failingStore) UpdateApiary(context.Context, string, string, func(*store.Apiary) error) (store.Apiary, error) {
+	return store.Apiary{}, f.touched()
+}
+func (f failingStore) DeleteApiary(context.Context, string, string) (store.Apiary, error) {
+	return store.Apiary{}, f.touched()
+}
+func (f failingStore) Hives(context.Context, string, store.HiveFilter) ([]store.Hive, error) {
+	return nil, f.touched()
+}
+func (f failingStore) Hive(context.Context, string, string) (store.Hive, error) {
+	return store.Hive{}, f.touched()
+}
+func (f failingStore) CreateHive(context.Context, string, store.Hive) (store.Hive, error) {
+	return store.Hive{}, f.touched()
+}
+func (f failingStore) UpdateHive(context.Context, string, string, func(*store.Hive) error) (store.Hive, error) {
+	return store.Hive{}, f.touched()
+}
+func (f failingStore) DeleteHive(context.Context, string, string) error { return f.touched() }
+func (f failingStore) Export(context.Context, string) ([]store.ApiaryExport, error) {
+	return nil, f.touched()
+}
+func (f failingStore) Erase(context.Context, string) error { return f.touched() }
+
+// TestVosRejects: every refused call gets exactly the answer of
+// sdk/pflicht-endpunkte.md, before the store is touched.
+func TestVosRejects(t *testing.T) {
+	e := newEnv(t)
+	other := vostest.NewKey(t, "k-core")
+	keys, err := vosauth.ParseJWKS(vostest.JWKS(t, e.key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := api.New(api.Config{
+		Store: failingStore{t: t}, ModuleID: clientID, Version: "x",
+		Calls: vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: clientID, Now: func() time.Time { return e.now }},
+	})
+	idToken := e.key.Sign(t, e.key.IDHeader(), vostest.IDClaims(issuer, clientID, anna.sub, anna.name, "n", anna.rights, e.now))
+	cases := []struct {
+		name, method, target, auth string
+	}{
+		{"no token", "GET", "/vos/export?subject=s-1", ""},
+		{"ID token instead of call token", "GET", "/vos/export?subject=s-1", "Bearer " + idToken},
+		{"wrong vos_path", "GET", "/vos/export?subject=s-2", "Bearer " + e.key.CallToken(t, issuer, clientID, "GET", "/vos/export?subject=s-1", e.now)},
+		{"wrong method", "POST", "/vos/erase?subject=s-1", "Bearer " + e.key.CallToken(t, issuer, clientID, "GET", "/vos/erase?subject=s-1", e.now)},
+		{"method not routed", "DELETE", "/vos/health", "Bearer " + e.key.CallToken(t, issuer, clientID, "GET", "/vos/health", e.now)},
+		{"other key", "GET", "/vos/health", "Bearer " + other.CallToken(t, issuer, clientID, "GET", "/vos/health", e.now)},
+		{"other module", "GET", "/vos/health", "Bearer " + e.key.CallToken(t, issuer, "kasse", "GET", "/vos/health", e.now)},
+		{"unknown path", "GET", "/vos/nope", ""},
+		{"records without token", "GET", "/vos/records", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest(tc.method, tc.target, nil)
+			if tc.auth != "" {
+				r.Header.Set("Authorization", tc.auth)
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != http.StatusUnauthorized || w.Body.String() != "unauthorized\n" {
+				t.Fatalf("got %d %q", w.Code, w.Body.String())
+			}
+			want := map[string]string{"Www-Authenticate": "Bearer", "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8"}
+			for k, v := range want {
+				if got := w.Header().Values(k); len(got) != 1 || got[0] != v {
+					t.Errorf("%s = %q, want %q", k, got, v)
+				}
+			}
+		})
+	}
+}
+
+func TestVosHealth(t *testing.T) {
+	e := newEnv(t)
+	w := e.vosCall("GET", "/vos/health")
+	mustStatus(t, w, http.StatusOK)
+	var health map[string]string
+	decodeBody(t, w, &health)
+	if health["status"] != "ok" || health["version"] != "2026.10.0" {
+		t.Fatalf("health = %v", health)
+	}
+	_ = e.st.Close()
+	w = e.vosCall("GET", "/vos/health")
+	mustStatus(t, w, http.StatusServiceUnavailable)
+}
+
+type exportJSON struct {
+	Module   string `json:"module"`
+	Apiaries []struct {
+		ID        string   `json:"id"`
+		Name      string   `json:"name"`
+		Latitude  *float64 `json:"latitude"`
+		CreatedAt string   `json:"createdAt"`
+		Hives     []struct {
+			ID    string `json:"id"`
+			Notes string `json:"notes"`
+		} `json:"hives"`
+	} `json:"apiaries"`
+}
+
+func TestVosExportErase(t *testing.T) {
+	e := newEnv(t)
+	ca, cb := e.signIn(anna), e.signIn(bernd)
+	var a, b struct {
+		ID string `json:"id"`
+	}
+	decodeBody(t, e.call(ca, "POST", "/api/apiaries", map[string]any{"name": "Garten", "latitude": 50.83}), &a)
+	decodeBody(t, e.call(cb, "POST", "/api/apiaries", map[string]any{"name": "Wald"}), &b)
+	mustStatus(t, e.call(ca, "POST", "/api/hives", map[string]any{"name": "Volk 1", "apiaryId": a.ID, "notes": "sanft"}), http.StatusCreated)
+	mustStatus(t, e.call(cb, "POST", "/api/hives", map[string]any{"name": "Volk B", "apiaryId": b.ID}), http.StatusCreated)
+
+	w := e.vosCall("GET", "/vos/export?subject="+anna.sub)
+	mustStatus(t, w, http.StatusOK)
+	var ex exportJSON
+	decodeBody(t, w, &ex)
+	if ex.Module != "imkerei" || len(ex.Apiaries) != 1 || ex.Apiaries[0].Name != "Garten" || *ex.Apiaries[0].Latitude != 50.83 ||
+		len(ex.Apiaries[0].Hives) != 1 || ex.Apiaries[0].Hives[0].Notes != "sanft" || ex.Apiaries[0].CreatedAt == "" {
+		t.Fatalf("export of Anna: %s", w.Body.String())
+	}
+
+	// Unknown subject: same status and form, empty list.
+	w = e.vosCall("GET", "/vos/export?subject=unknown")
+	mustStatus(t, w, http.StatusOK)
+	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[]}`+"\n" {
+		t.Fatalf("export of an unknown subject: %s", got)
+	}
+	mustStatus(t, e.vosCall("GET", "/vos/export"), http.StatusBadRequest)
+
+	// Erase removes Anna's data only, and answers the same again.
+	for range 2 {
+		w = e.vosCall("POST", "/vos/erase?subject="+anna.sub)
+		mustStatus(t, w, http.StatusOK)
+		if w.Body.String() != `{"status":"ok"}`+"\n" {
+			t.Fatalf("erase: %s", w.Body.String())
+		}
+	}
+	// Erase ends Anna's sessions: her open tab can neither read nor write
+	// again. Bernd's session stays.
+	mustStatus(t, e.call(ca, "GET", "/api/me", nil), http.StatusUnauthorized)
+	mustStatus(t, e.call(ca, "POST", "/api/apiaries", map[string]any{"name": "Neu", "latitude": 50.9}), http.StatusUnauthorized)
+	mustStatus(t, e.call(cb, "GET", "/api/me", nil), http.StatusOK)
+	w = e.vosCall("POST", "/vos/erase?subject=unknown")
+	if w.Code != http.StatusOK || w.Body.String() != `{"status":"ok"}`+"\n" {
+		t.Fatalf("erase of an unknown subject: %d %s", w.Code, w.Body.String())
+	}
+	decodeBody(t, e.vosCall("GET", "/vos/export?subject="+anna.sub), &ex)
+	if len(ex.Apiaries) != 0 {
+		t.Fatalf("Anna's data after erase: %+v", ex)
+	}
+	decodeBody(t, e.vosCall("GET", "/vos/export?subject="+bernd.sub), &ex)
+	if len(ex.Apiaries) != 1 || len(ex.Apiaries[0].Hives) != 1 {
+		t.Fatalf("Bernd's data after erasing Anna: %+v", ex)
+	}
+}
+
+// TestVosRecords: every table of the database is named in /vos/records,
+// with all texts in German and English.
+func TestVosRecords(t *testing.T) {
+	e := newEnv(t)
+	w := e.vosCall("GET", "/vos/records")
+	mustStatus(t, w, http.StatusOK)
+	var out struct {
+		Module  string `json:"module"`
+		Records []struct {
+			ID      string `json:"id"`
+			Storage string `json:"storage"`
+		} `json:"records"`
+	}
+	decodeBody(t, w, &out)
+	var raw struct {
+		Records []map[string]any `json:"records"`
+	}
+	decodeBody(t, w, &raw)
+	var storages []string
+	for i, rec := range out.Records {
+		storages = append(storages, rec.Storage)
+		for _, field := range []string{"purpose", "data_categories", "data_subjects", "legal_basis", "retention", "recipients"} {
+			text, ok := raw.Records[i][field].(map[string]any)
+			if !ok || text["de"] == "" || text["en"] == "" || text["de"] == nil || text["en"] == nil {
+				t.Errorf("record %s: %s is not in de and en: %v", rec.ID, field, raw.Records[i][field])
+			}
+		}
+	}
+	tables, err := e.st.Tables(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tables) == 0 {
+		t.Fatal("no tables")
+	}
+	for _, table := range tables {
+		if !slices.Contains(storages, table) {
+			t.Errorf("table %s is not in /vos/records", table)
+		}
+	}
+	if !slices.Contains(storages, "memory") {
+		t.Error("the sessions in memory are not in /vos/records")
+	}
+}
