@@ -1,6 +1,6 @@
 # Konzept: Chat-Modul (Entwurf)
 
-Stand 2026-10-26, Entwurf zur Abstimmung – noch kein Fabrik-Job. Entschieden: Go, Verlauf für neue Gruppenmitglieder sichtbar; Fragen 2–4 und 6 entscheidet der Maintainer später. Entscheidungen des Maintainers: kleine, selbst programmierte Variante als eigenes, optionales Modul (statt Synapse + MAS); intern; Einzel- und Gruppenchats; Links und Dateien; **keine** Anrufe oder Videocalls; wenig Systemressourcen; vor allem eine einfache, schnelle Art, sich im Verein abzustimmen.
+Stand 2026-10-26, alle offenen Fragen entschieden (siehe unten); Grundlage für den Fabrik-Job. Entscheidungen des Maintainers: kleine, selbst programmierte Variante als eigenes, optionales Modul (statt Synapse + MAS); intern; Einzel- und Gruppenchats; Links und Dateien; **keine** Anrufe oder Videocalls; wenig Systemressourcen; vor allem eine einfache, schnelle Art, sich im Verein abzustimmen.
 
 ## Ziel und Grenzen
 
@@ -15,11 +15,11 @@ Stand 2026-10-26, Entwurf zur Abstimmung – noch kein Fabrik-Job. Entschieden: 
 | Bereich | Umfang |
 | --- | --- |
 | Gespräche | **Zu zweit** (zwischen zwei Konten, höchstens eines je Paar) und **Gruppen** (Name, optional Beschreibung, Mitgliederliste). Wer neu in eine Gruppe kommt, sieht den ganzen bisherigen Verlauf (Entscheidung 2026-10-26). |
-| Gruppen anlegen | Jedes Konto mit dem Modul-Recht `chat.gruppen.anlegen` (Standard: Administration und Vorstand, frei vergebbar). Wer anlegt, ist Gruppenleitung und kann Mitglieder hinzufügen und entfernen. |
+| Gruppen anlegen | Jedes Konto im Verein (Entscheidung 2026-10-26). Wer anlegt, ist Gruppenleitung und kann Mitglieder hinzufügen und entfernen. |
 | Gruppen aus Rollen | Optional: eine Gruppe ist an eine Rolle gebunden („Alle mit Rolle Trainer“), die Mitglieder kommen und gehen mit der Rolle. Grundlage ist die Rollen-API des Kerns. |
 | Nachrichten | Text bis 4 000 Zeichen, Zeilenumbrüche, einfache Hervorhebung (fett, kursiv, Code) ohne HTML. Eigene Nachrichten bearbeiten und löschen („Nachricht gelöscht“ bleibt als Platzhalter). Antworten mit Zitat einer früheren Nachricht. |
 | Links | Werden klickbar gemacht und öffnen mit `noopener noreferrer`. **Keine Vorschau** vom Server: Der Server müsste dafür fremde Seiten abrufen (Datenabfluss, Missbrauch als Proxy) – das Modul läuft mit `"egress": false`. |
-| Dateien | Bis 10 MB je Datei (einstellbar), je Gruppe ein Kontingent. Bilder (JPEG, PNG, WebP) als Vorschau im Verlauf, alles andere als Datei-Karte zum Herunterladen. Ausgeliefert nur an Mitglieder des Gesprächs, mit `Content-Disposition: attachment` (Bilder inline) und eigener Prüfung des Dateityps. Vorschaubilder erzeugt der Browser beim Hochladen, nicht der Server. |
+| Dateien | Bis 25 MB je Datei, 5 GB für den ganzen Verein (beides einstellbar, Entscheidung 2026-10-26). Bilder (JPEG, PNG, WebP) als Vorschau im Verlauf, alles andere als Datei-Karte zum Herunterladen. Ausgeliefert nur an Mitglieder des Gesprächs, mit `Content-Disposition: attachment` (Bilder inline) und eigener Prüfung des Dateityps. Vorschaubilder erzeugt der Browser beim Hochladen, nicht der Server. |
 | Ungelesen | Je Gespräch Zähler und Markierung „neu ab hier“; Summe als Zähler in der [oberen Leiste](../sdk/topbar.md) (Chat-Symbol nur, wenn das Modul installiert ist). |
 | Hinweise | Ist man nicht im Chat, kommt eine [Benachrichtigung](benachrichtigungen.md) über den Kern (Glocke, Web-Push) – höchstens eine je Gespräch und 10 Minuten, ohne Nachrichtentext im Push („Neue Nachricht in Vorstand“). Je Gespräch stummschaltbar. |
 | Lesebestätigung | Keine „gelesen“-Häkchen für andere (Datensparsamkeit, kein Druck). Nur der eigene Ungelesen-Stand. |
@@ -50,7 +50,7 @@ attachments(id, message_id, sha256, name, type, size)
 ## Datenschutz
 
 - **Zweck:** interne Abstimmung im Verein. Rechtsgrundlage je nach Satzung Mitgliedschaft (Art. 6 Abs. 1 b) bzw. berechtigtes Interesse; Eintrag im Verarbeitungsverzeichnis über den Modulbeitrag.
-- **Löschfrist:** Nachrichten und Dateien werden nach einer einstellbaren Frist gelöscht (Vorschlag: 12 Monate nach dem Senden; Gruppen können kürzer). Leere, verwaiste Gespräche werden entfernt.
+- **Löschfrist:** Nachrichten und Dateien werden nach einer einstellbaren Frist gelöscht (12 Monate nach dem Senden, einstellbar; Gruppen können kürzer – Entscheidung 2026-10-26). Leere, verwaiste Gespräche werden entfernt.
 - **Austritt:** Mit dem Austritt endet der Zugang. Die Nachrichten bleiben für die anderen sichtbar, der Name wird beim Anzeigen durch „Ehemaliges Mitglied“ ersetzt, sobald der Kern das Konto löscht.
 - **Kein Mitlesen durch den Kern:** Der Kern sieht keine Inhalte, nur Zähler und Benachrichtigungen ohne Text.
 - **Backups:** Das Modul-Volume ist Teil der Modul-Backups (Folgejob: Backup für SQLite-Module).
@@ -66,8 +66,8 @@ Reaktionen (Daumen), Nachrichten anheften, Erwähnungen mit @, Weiterleiten, Spr
 ## Offene Fragen
 
 1. ~~Laufzeit~~ – entschieden 2026-10-26: **Go**.
-2. **Löschfrist:** Standard 12 Monate – passt das?
-3. **Dateigröße:** 10 MB je Datei, 1 GB je Verein – passt das?
-4. **Wer darf Gruppen anlegen:** nur mit Modul-Recht (Vorschlag) oder alle Mitglieder?
+2. ~~Löschfrist~~ – entschieden 2026-10-26: **12 Monate**, einstellbar.
+3. ~~Dateigröße~~ – entschieden 2026-10-26: **25 MB je Datei, 5 GB je Verein**, einstellbar.
+4. ~~Wer darf Gruppen anlegen~~ – entschieden 2026-10-26: **alle Mitglieder** (alle Konten im Verein).
 5. ~~Neue Gruppenmitglieder~~ – entschieden 2026-10-26: sehen den **ganzen Verlauf** der Gruppe.
-6. **Gespräche zu zweit:** mit allen Konten im Verein möglich (Vorschlag) oder nur innerhalb gemeinsamer Gruppen?
+6. ~~Gespräche zu zweit~~ – entschieden 2026-10-26: **mit allen Konten im Verein**.

@@ -118,7 +118,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Kern: Modul-Endpunkte (Benachrichtigungen, Kacheln, Kalender) ohne Laufzeit-Seitenkanal – gleiche Antwortzeit unabhängig davon, ob ein Konto erreicht wurde (z. B. feste Mindestlaufzeit oder Arbeit immer gleich), damit ein Modul nicht über die Zeit erkennt, ob ein ihm bekanntes Pseudonym gesperrt ist oder Rechte verloren hat; Folgejob aus kern-kacheln-fbfc (Security niedrig) (job kern-modul-laufzeit-171f)
 - [x] Kern: Kalender-Modul-Endpunkt verrät über das Kontingent, ob ein `subject` existiert – `Put` mit neuem Schlüssel bei vollem `MaxPerSource` antwortet bei Treffer `409 too_many`, bei Fehltreffer `200`; Kontingent unabhängig vom Empfänger prüfen oder gleich antworten; Folgejob aus kern-modul-laufzeit-171f (job kern-kalender-kontingent-20f4)
 - [ ] Kern: Benachrichtigungen – Idempotenz-Schlüssel verrät mit Hilfe eines zweiten Kontos, ob ein `subject` aktiv ist (Treffer merkt den Schlüssel, Fehltreffer löscht ihn wieder); Abwägung gegen den früheren Befund „Schlüssel ohne Empfänger füllen die Tabelle“ (z. B. Schlüssel immer merken, aber je Quelle begrenzen); allgemeine Prüfung „Treffer = Fehltreffer“ für alle Modul-Endpunkte; Folgejob aus kern-kalender-kontingent-20f4 (Security niedrig)
-- [ ] Modul: Chat als kleine, selbst programmierte Variante (Entscheidung 2026-10-26, ersetzt Synapse + MAS) – eigenes, optionales Modul über die normale Modul-Schnittstelle (Supervisor, Ingress, OIDC-Client), Gespräche zu zweit und in Gruppen (Rollen/Abteilungen), Ungelesen-Zähler in der Leiste und Hinweis per Web-Push über den Kern; Entwurf mit offenen Fragen: `docs/konzept-chat.md`
+- [~] Modul: Chat als kleine, selbst programmierte Variante (Entscheidung 2026-10-26, ersetzt Synapse + MAS) – eigenes, optionales Modul über die normale Modul-Schnittstelle (Supervisor, Ingress, OIDC-Client), Gespräche zu zweit und in Gruppen (Rollen/Abteilungen), Ungelesen-Zähler in der Leiste und Hinweis per Web-Push über den Kern; Entwurf mit offenen Fragen: `docs/konzept-chat.md` (job chat-modul-05ce)
 - [x] Kern: Pflicht-Endpunkte der Module (`/vos/health`, `/vos/export`, `/vos/erase`) verlangen ein Token des Kerns – heute schützt sie nach außen nur die Pfadsperre im Ingress (Restrisiko Unicode-Varianten, Kodierungstiefe); Folgejob aus kern-ingress-6184 (job kern-modul-endpunkte-token-076c)
 - [x] Kern: Referenzprüfung `modcall.Verify` – `iat`/`exp` auf einen sicheren Bereich begrenzen (0 ≤ iat, exp ≤ 2^53−1), damit `exp−iat` nicht überläuft und eine TypeScript-Umsetzung gleich entscheidet; Testvektor mit `valid: false` (Befund niedrig aus kern-modul-endpunkte-token-076c) (job kern-cli-modcall-d73a)
 - [ ] CLI: Folgen aus kern-cli-modcall-d73a – `vos` meldet unbekannte Befehle wie `vos-core` mit „unknown command“; `vos-supervisor --help` mit Exit 0; gemeinsame `--help`-Regel für Unterbefehle; Testvektor und SDK-Hinweis für `iat`/`exp` als `1.0`/`1e3` (Go lehnt ab, JavaScript nicht) (Befunde niedrig)
@@ -162,8 +162,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 
 ## Modul Imkerei (aus Stockkarte)
 
-- [ ] Imkerei: Stockkarte-Quellcode als Modul übernehmen (Herkunft und MIT-Lizenz vermerken), läuft eigenständig im Modul-Container (#31)
+- [~] Imkerei: Stockkarte-Quellcode als Modul übernehmen (Herkunft und MIT-Lizenz vermerken), läuft eigenständig im Modul-Container (#31) (job imkerei-modul-8dd4)
 - [ ] Imkerei: Anmeldung über den OIDC-Provider des Kerns statt eigener Konten (#32)
 - [ ] Imkerei: Halter und Helfer aus den Mitgliedern des Kerns (#33)
-- [ ] Imkerei: Pflicht-Endpunkte `/vos/health`, `/vos/export`, `/vos/erase`, `/vos/records` (#34)
+- [~] Imkerei: Pflicht-Endpunkte `/vos/health`, `/vos/export`, `/vos/erase`, `/vos/records` (#34) (job imkerei-modul-8dd4)
 - [ ] Imkerei: Oberfläche hinter dem Ingress (Pfad-Präfix) mit Design-Tokens aus `web/ui` (#35)
