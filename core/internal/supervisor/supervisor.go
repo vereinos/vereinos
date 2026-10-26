@@ -854,6 +854,10 @@ func stop(ctx context.Context, args []string, env Env, log *slog.Logger) (err er
 	if err := env.Docker.ComposeStop(ctx, Project(st.ID), composePath(dir, st.ID)); err != nil {
 		return err
 	}
+	// Stopped on purpose: an interrupted backup's mark must not start it.
+	if err := clearStopMark(dir, st.ID); err != nil {
+		return err
+	}
 	fmt.Fprintf(env.Stdout, "Module %s is stopped.\n", st.ID)
 	return nil
 }
@@ -989,6 +993,9 @@ func removeModule(ctx context.Context, env Env, log *slog.Logger, dir, ingressDi
 		return err
 	}
 	if err := removeSignInSecret(dir, id); err != nil {
+		return err
+	}
+	if err := clearStopMark(dir, id); err != nil {
 		return err
 	}
 	if purge {

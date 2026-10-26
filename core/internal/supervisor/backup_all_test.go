@@ -16,7 +16,7 @@ import (
 
 // allEnv is a state directory with the modules of TestBackupCreateAll:
 // imkerei and kasse with postgres, archiv with postgres whose db is
-// stopped, chor with sqlite and info without a database.
+// stopped, chor with sqlite (running) and info without a database.
 func allEnv(t *testing.T) *backupEnv {
 	t.Helper()
 	e := newBackupEnv(t, imkereiPG(t))
@@ -68,23 +68,22 @@ func TestBackupCreateAll(t *testing.T) {
 		backedUp []string
 		stderr   []string
 	}{
-		{"mixed modules", nil, 0, []string{"imkerei", "kasse"}, []string{
+		{"mixed modules", nil, 0, []string{"chor", "imkerei", "kasse"}, []string{
 			`msg="db not running, skipped; older backups kept" module=archiv db=exited`,
-			`msg="backups of this kind of database are not supported yet, skipped" module=chor database=sqlite`,
 			`msg="module has no database of its own, skipped" module=info`,
-			"vos-supervisor: backed up 2, skipped 3, failed: none",
+			"vos-supervisor: backed up 3, skipped 2, failed: none",
 		}},
 		{"pg_dump of one module fails", func(e *backupEnv) []string {
 			e.d.exec = pgDumpFails("imkerei")
 			return nil
-		}, exitRuntime, []string{"kasse"}, []string{
+		}, exitRuntime, []string{"chor", "kasse"}, []string{
 			"module=imkerei", "connection failed",
-			"vos-supervisor: backed up 1, skipped 3, failed: imkerei",
+			"vos-supervisor: backed up 2, skipped 2, failed: imkerei",
 		}},
 		{"db running but not healthy", func(e *backupEnv) []string {
 			e.d.dbHealth = "starting"
 			return nil
-		}, exitRuntime, nil, []string{"vos-supervisor: backed up 0, skipped 3, failed: imkerei, kasse"}},
+		}, exitRuntime, []string{"chor"}, []string{"vos-supervisor: backed up 1, skipped 2, failed: imkerei, kasse"}},
 		{"module locked", func(e *backupEnv) []string {
 			// The lock of the state directory belongs to another run.
 			if err := os.WriteFile(lockPath(e.dir), []byte("1\n"), 0o600); err != nil {
@@ -92,7 +91,7 @@ func TestBackupCreateAll(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = os.Remove(lockPath(e.dir)) })
 			return nil
-		}, exitRuntime, nil, []string{"another vos-supervisor run is active", "backed up 0, skipped 2, failed: archiv, imkerei, kasse"}},
+		}, exitRuntime, nil, []string{"another vos-supervisor run is active", "backed up 0, skipped 1, failed: archiv, chor, imkerei, kasse"}},
 		{"missing recipients file", func(e *backupEnv) []string {
 			return []string{"--recipients", filepath.Join(e.out, "none.txt")}
 		}, exitUsage, nil, []string{"keygen"}},
