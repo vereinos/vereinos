@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -70,11 +71,24 @@ type fakeDocker struct {
 	statsErr error
 	// psDelay makes ComposePS slow, to let parallel requests meet.
 	psDelay time.Duration
+
+	// execs records Exec calls as "<container> <args…>"; exec answers them
+	// (nil: pg_dump writes fakeDump, a command with stdin reads it all).
+	execs []string
+	// execEnv records the environment of each Exec call, in the order of execs.
+	execEnv [][]string
+	exec    func(container string, stdin io.Reader, stdout io.Writer, args []string) error
+	// restored holds what the last pg_restore read from stdin.
+	restored []byte
+
 	// pullStarted, if set, gets a value when Pull is called; Pull then
 	// waits for pullRelease or the end of its context.
 	pullStarted chan struct{}
 	pullRelease chan struct{}
 }
+
+// fakeDump is what pg_dump of the fake writes.
+const fakeDump = "PGDMP fake dump of the module database"
 
 func newFake() *fakeDocker {
 	return &fakeDocker{
@@ -200,6 +214,36 @@ func (f *fakeDocker) ComposeProject(_ context.Context, kind, name string) (strin
 		return Project(id), true, nil
 	}
 	return "", false, nil
+}
+
+func (f *fakeDocker) Exec(_ context.Context, container string, env []string, stdin io.Reader, stdout io.Writer, _ time.Duration, args ...string) error {
+	f.mu.Lock()
+	f.execs = append(f.execs, container+" "+strings.Join(args, " "))
+	f.execEnv = append(f.execEnv, env)
+	fn := f.exec
+	f.mu.Unlock()
+	if fn != nil {
+		return fn(container, stdin, stdout, args)
+	}
+	switch {
+	case args[0] == "pg_dump":
+		_, err := io.WriteString(stdout, fakeDump)
+		return err
+	case stdin != nil:
+		data, err := io.ReadAll(stdin)
+		f.mu.Lock()
+		f.restored = data
+		f.mu.Unlock()
+		return err
+	}
+	return nil
+}
+
+func (f *fakeDocker) ComposeStopService(_ context.Context, project, file, service string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "stop "+project+" "+file+" "+service)
+	return f.stopErr
 }
 
 func (f *fakeDocker) Stats(_ context.Context, names []string) (map[string]Usage, error) {

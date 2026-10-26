@@ -13,7 +13,9 @@ import (
 // OIDC packages (docs/supervisor.md).
 func TestNoCoreImports(t *testing.T) {
 	const internal = "codeberg.org/oerm/vereinos/core/internal/"
-	allowed := map[string]bool{internal + "manifest": true, internal + "supervisor": true}
+	allowed := map[string]bool{internal + "manifest": true, internal + "supervisor": true,
+		// Format and keys of backups; it imports neither store nor auth.
+		internal + "backup": true, internal + "version": true}
 	for _, pattern := range []string{"*.go", "../../cmd/vos-supervisor/*.go"} {
 		files, err := filepath.Glob(pattern)
 		if err != nil || len(files) == 0 {

@@ -424,6 +424,8 @@ func TestLoadCollectsUnknownEnv(t *testing.T) {
 	noDefaultFile(t)
 	cfg, err := Load([]string{
 		"VOS_ADRR=x", "VOS_ZZZ=1", "VOS_ADRR=y", "VOS_EMPTY=", "VOS_ADDR=:8300", "OTHER=1", "VOSX=1",
+		// Read by vos-core backup create, not unknown.
+		"VOS_BACKUP_DIR=/var/backups/vereinos/core",
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

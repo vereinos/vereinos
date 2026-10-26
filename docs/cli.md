@@ -168,3 +168,22 @@ sudo -u vereinos vos-core tls retry                  # … aller Hosts
 - `status` zeigt den Stand in der Datenbank, wie ihn der laufende Kern zuletzt geschrieben hat, und unter der Tabelle zu jedem Problem einen Hinweis mit Abhilfe.
 - `retry` schreibt ins Prüfprotokoll (`tls.retry`, Akteur `system/cli`) und braucht die vorhandene `core.key`, `status` nicht. Es nennt die Hosts, die der Kern innerhalb einer Minute neu versucht, und getrennt die Hosts mit gültigem Zertifikat, für die nichts bestellt wird.
 - Exit-Codes: `0` Erfolg, `1` Datenbankfehler, `2` falscher Aufruf, ungültige Konfiguration, unbekannter Host, fehlende `core.key` oder falscher Benutzer.
+
+## Server-Befehl: Backup
+
+`vos-core backup` sichert die Daten des Kerns (`core.db`, `core.key`, Postfach-PDFs) verschlüsselt und spielt sie wieder ein; die Moduldatenbanken sichert `vos-supervisor backup` (siehe [Supervisor](supervisor.md#backup)). Schlüssel, Ablageorte, Rotation und die Wiederherstellung auf einem leeren System: [Backup und Wiederherstellung](backup.md).
+
+```sh
+sudo vos-core backup keygen                                    # einmalig; Identität nur auf dem Bildschirm, sofort sicher aufbewahren
+sudo -u vereinos vos-core backup create                        # Pfad der neuen Datei auf stdout
+vos-core backup verify <datei>                                 # nur die .sha256
+vos-core backup verify <datei> --identity <datei>              # alles, auch integrity_check der Datenbank
+sudo systemctl stop vereinos
+sudo -u vereinos vos-core backup restore <datei> --identity - --replace
+sudo systemctl start vereinos
+```
+
+- `create` läuft als Besitzer von `core.db` (wie `vos-core recover`), auch während der Kern läuft, und schreibt `backup.create` ins Prüfprotokoll (Akteur `system/cli`, Ziel `backup/<dateiname>`). Optionen: `--out-dir`, `--keep-days` (Standard 14; die 3 neuesten bleiben), `--recipients` (Standard `/etc/vereinos/backup-recipients.txt`).
+- `restore` braucht einen angehaltenen Kern (sonst Exit-Code 1), bei vorhandenen Daten `--replace`; der bisherige Stand wandert nach `<data_dir>/before-restore-<zeit>/`. Danach steht `backup.restore` im Prüfprotokoll.
+- `--identity -` liest die Identität von stdin; sie wird nirgends gespeichert und erscheint in keiner Ausgabe.
+- Exit-Codes: `0` Erfolg, `1` Laufzeitfehler (Platte, Kern läuft), `2` Aufruf, Konfiguration, Benutzer, Rechte, Version, keine passende Identität, fehlende oder leere Empfängerdatei, `3` Backup beschädigt.
