@@ -2,7 +2,7 @@
 
 Kurz Bescheid sagen im Verein, ohne WhatsApp-Gruppe: Gespräche zu zweit und in Gruppen zwischen Konten des Vereins. Grundlage ist das [Konzept](../../docs/konzept-chat.md), der Datenschutz steht im [Verarbeitungsverzeichnis](../../docs/datenschutz/chat.md).
 
-**Stand: Teil 2a.** Ein Go-Server mit Oberfläche (PWA): Anmeldung über den Kern, Gespräche zu zweit mit jedem aktiven Konto, Nachrichten live über eine JSON-API und Server-Sent Events, Anzeigenamen aus dem Mitgliederverzeichnis des Kerns, die Pflicht-Endpunkte `/vos/*` und die Löschfrist. Gruppen anlegen und verwalten, Bearbeiten und Löschen in der Oberfläche kommen mit Teil 2b; Dateien, Zähler in der oberen Leiste, Benachrichtigungen, Suche und Gruppen aus Rollen mit Teil 3.
+**Stand: Teil 3a.** Ein Go-Server mit Oberfläche (PWA): Anmeldung über den Kern, Gespräche zu zweit mit jedem aktiven Konto, Nachrichten live über eine JSON-API und Server-Sent Events, Anzeigenamen aus dem Mitgliederverzeichnis des Kerns, **Dateien an Nachrichten** (bis zu 10 je Nachricht, Bilder mit Vorschau), die Pflicht-Endpunkte `/vos/*` und die Löschfrist. Gruppen anlegen und verwalten, Bearbeiten und Löschen in der Oberfläche kommen mit Teil 2b; Zähler in der oberen Leiste, Benachrichtigungen, Suche und Gruppen aus Rollen mit Teil 3.
 
 > **Nach dem Update auf 2026.10.1:** Das Modul braucht jetzt die Berechtigung `core.members.read` (Namen, Gespräche mit Konten, die den Chat noch nie geöffnet haben). Sie gilt erst, wenn die Administration den Chat entfernt und neu installiert und dabei „Mitglieder lesen“ bestätigt. Bis dahin läuft der Chat wie in Teil 1: ohne Namen („Name nicht verfügbar“), Gespräche nur mit Konten, die sich schon angemeldet haben.
 
@@ -19,6 +19,7 @@ Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standa
 | `internal/directory` | Mitgliederverzeichnis des Kerns (Anzeigenamen), nur im Arbeitsspeicher |
 | `internal/webui` | eingebettete Oberfläche aus `static/` (Build von `web/chat`) |
 | `internal/store` | SQLite mit Migrationen (`migrations/NNNN_*.sql`) |
+| `internal/files` | Ablage der Dateien im Volume, Typprüfung, Auslieferung, Aufräumen |
 | `internal/api` | JSON-API unter `/api/v1` |
 | `internal/events` | Server-Sent Events |
 | `internal/vos` | Pflicht-Endpunkte |
@@ -28,12 +29,12 @@ Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standa
 ## Bauen
 
 ```sh
-docker build -f modules/chat/Dockerfile -t codeberg.org/oerm/vereinos-chat:2026.10.1 .
+docker build -f modules/chat/Dockerfile -t codeberg.org/oerm/vereinos-chat:2026.10.2 .
 ```
 
 Build-Kontext ist die Wurzel des Repositorys; `Dockerfile.dockerignore` lässt nur durch, was der Bau braucht (`go.mod`, `go.sum`, `modules/chat`, die Workspace-Dateien unter `web/`, `web/*/package.json`, `web/ui/src`, `web/chat`, ohne `node_modules` und Tests). Zwei Bau-Stufen, beide per Digest gepinnt: `node:22-alpine` installiert mit Corepack und `pnpm install --frozen-lockfile --filter @vereinos/chat...` nur, was die Oberfläche braucht, und baut sie; `golang:1.27` übersetzt das Programm mit der eingebetteten Oberfläche. Das Image ist `scratch` mit einem statischen Programm (etwa 5,5 MB), läuft als `65532:65532` und hat `GOMEMLIMIT=64MiB`. `/data` gehört 65532; ein neues Volume übernimmt das.
 
-Tests: `./scripts/check` prüft den Chat mit (gofmt, vet, Go-Tests, Manifest und über `pnpm -r` Typen und Tests von `web/chat`). Den Bau des Images prüft ein Test nur auf Wunsch, weil sonst jeder Lauf ein Image baut; er startet das Image auch und ruft `/` ab:
+Tests: `./scripts/check` prüft den Chat mit (gofmt, vet, Go-Tests, Manifest und über `pnpm -r` Typen und Tests von `web/chat`). Den Bau des Images prüft ein Test nur auf Wunsch, weil sonst jeder Lauf ein Image baut; er startet das Image auch, ruft `/` ab und lädt danach mit einem nachgebauten Kern eine Datei in ein frisches Volume hoch (als Nutzer `65532`, Rechte `0700`/`0600`; dafür `--network host`, also Linux):
 
 ```sh
 VOS_CHAT_IMAGE_TEST=1 go test ./modules/chat/cmd/vos-chat -run TestImage   # braucht lokales Go und Docker
@@ -54,6 +55,8 @@ Ab 840 px Breite (Material 3 „expanded“) stehen Liste (360 px) und Verlauf n
 **Live:** `EventSource('/api/v1/events')` pflegt neue, geänderte und gelöschte Nachrichten, Gespräche und Lesezeiger ein; `reset` lädt Liste und offenen Verlauf neu. Gibt der Browser den Stream auf, fragt die Seite `GET /api/v1/me`: bei `401` erneuert sie die Sitzung, sonst verbindet sie neu nach 2 s, dann doppelt so lange bis höchstens 60 s. Der Lesezeiger wandert, wenn der Tab sichtbar ist und die neueste Nachricht im Blick, höchstens einmal je Sekunde und Gespräch.
 
 **Stille Erneuerung:** Eine Sitzung gilt genau 1 Stunde. Bei `401` merkt sich die Seite Route und Entwurf des offenen Gesprächs in `sessionStorage` und geht nach `/login?silent=1` (nur bei sichtbarem Tab, sonst sobald er sichtbar wird); nach der Rückkehr stellt sie beides wieder her und löscht die Einträge sofort. Höchstens ein Versuch je 2 Minuten und Tab (die Zeit des Versuchs bleibt dafür in `sessionStorage`), danach die Seite „Sitzung abgelaufen“ mit „Anmelden“. Sonst speichert die Seite nichts im Browser: keine Nachrichten, keine Namen.
+
+**Dateien:** Die Büroklammer neben dem Eingabefeld wählt bis zu 10 Dateien. Je Datei erscheint ein Chip mit Name, Größe, Fortschritt (`role="progressbar"`) und „Entfernen“; Dateien über der Grenze aus `GET /me` lehnt schon die Seite ab. Die Seite lädt eine Datei nach der anderen in Stücken hoch (siehe [Dateien](#dateien)) und setzt nach `409` beim Stand des Servers fort; bei `429` oder abgebrochener Verbindung versucht sie es bis zu fünfmal. „Senden“ ist gesperrt, bis alle Dateien oben sind und keine mehr einen Fehler hat (ein Hinweis sagt, die Datei zu entfernen oder noch einmal hochzuladen), damit keine Datei unbemerkt wegfällt; mit Dateien darf der Text leer sein. Von Bildern macht der Browser ein Vorschaubild (`createImageBitmap`, Canvas, längste Seite 480 px, WebP, sonst JPEG) und lädt es nach. Im Verlauf erscheint ein Bild mit Vorschaubild als `<img loading="lazy" alt="Dateiname">`; ein Klick öffnet das Original in einem neuen Tab (`rel="noopener"`). Bilder ohne Vorschaubild und alle anderen Dateien erscheinen als Karte mit Symbol, Name und Größe, die die Datei herunterlädt (`download`). Fehlertexte gibt es für „zu groß“, „Speicher des Vereins voll“ und „keine Verbindung“. Nach Fehlern, die ein neuer Versuch beheben kann (keine Verbindung, zu viele Uploads, sonstige), bietet der Chip „Noch einmal hochladen“, ohne die Datei neu zu wählen. Passen nicht alle gewählten Dateien in die 10, kommen die ersten dazu, und ein Hinweis nennt, wie viele nicht angehängt wurden. Der Hinweis zu EXIF-Daten erscheint nur, wenn ein Bild dabei ist: am Typ, den der Browser meldet (`image/*`), oder, wenn er keinen oder nur `application/octet-stream` meldet (manche Handys bei HEIC), an der Endung (`.heic`, `.heif`, `.jpg`, `.jpeg`, `.png`, `.webp`, `.avif`, `.tif`, `.tiff`). Endet die Sitzung während des Hochladens, zeigt der Chip das an. Das Bild im Verlauf hat Breite und Höhe des Vorschaubilds (höchstens 288 px hoch), so springt der Verlauf beim Laden nicht. Eine Bildvorschau vor dem Senden gibt es nicht: Sie bräuchte `img-src blob:` und damit eine eigene CSP.
 
 **Abmelden** (Menü ⋮ über der Liste) schließt den Stream, setzt `chat.signedOut` in `localStorage` und ruft `POST /logout`. Danach erneuert kein Tab die Sitzung still, bis `/api/v1/me` wieder klappt; offene Tabs zeigen sofort „Abgemeldet aus dem Chat. Im Verein bist du weiter angemeldet.“ mit „Wieder anmelden“.
 
@@ -88,10 +91,14 @@ Eigene Variablen, nur für Entwicklung und Tests (der Supervisor reicht keine du
 | Variable | Standard | Bedeutung |
 | --- | --- | --- |
 | `VOS_CHAT_ADDR` | `:8080` | Adresse des Servers |
-| `VOS_CHAT_DATA_DIR` | `/data` | Ordner der Datenbank `chat.db` (Ordner `0700`, Datei `0600`) |
+| `VOS_CHAT_DATA_DIR` | `/data` | Ordner der Datenbank `chat.db` und der Dateien unter `files/` (Ordner `0700`, Dateien `0600`) |
 | `VOS_CHAT_RETENTION_DAYS` | `365` | Löschfrist in Tagen, 1 bis 3650 |
+| `VOS_CHAT_MAX_FILE_MB` | `25` | größte Datei in MiB, 1 bis 100 |
+| `VOS_CHAT_QUOTA_MB` | `5120` | Kontingent aller Dateien des Vereins in MiB, 100 bis 1 048 576 |
 
-Logs gehen als JSON (`slog`) auf stdout, ohne Kennungen, Nachrichtentexte, Tokens, Cookies, Secret und Query-Strings. Nach SIGTERM beendet sich der Server in höchstens 10 Sekunden; offene Event-Streams enden sofort.
+Einstellungen für Dateien in der Verwaltung kommen später.
+
+Logs gehen als JSON (`slog`) auf stdout, ohne Kennungen, Nachrichtentexte, Dateinamen, Hashes, Tokens, Cookies, Secret und Query-Strings; Fehler aus dem Dateisystem verlieren vor dem Loggen den Pfad (er enthält den Hash). Nach SIGTERM beendet sich der Server in höchstens 10 Sekunden; offene Event-Streams enden sofort.
 
 ## Anmeldung
 
@@ -106,11 +113,11 @@ Die Sitzung ist das Cookie `__Host-chat_session` (unter `http://` ohne Präfix),
 
 ## API
 
-JSON unter `/api/v1`, nur mit Sitzung (`401 not_signed_in`). **Schreibende Aufrufe** (`POST`, `PATCH`, `DELETE`) brauchen `Content-Type: application/json` und `Origin` = `VOS_MODULE_URL` (sonst `403`), höchstens 16 KiB Body (`413`) und höchstens 10 je Sekunde und Konto, kurzzeitig 30 (`429` mit `Retry-After: 1`). Wer nicht Mitglied eines Gesprächs ist, bekommt dafür `404`. Fehler kommen als `{"error":"<code>"}`, ohne Texte.
+JSON unter `/api/v1`, nur mit Sitzung (`401 not_signed_in`). **Schreibende Aufrufe** (`POST`, `PATCH`, `DELETE`) brauchen `Content-Type: application/json` und `Origin` = `VOS_MODULE_URL` (sonst `403`), höchstens 16 KiB Body (`413`) und höchstens 10 je Sekunde und Konto, kurzzeitig 30 (`429` mit `Retry-After: 1`). Die Stücke eines Uploads (`PUT`) kommen als `application/octet-stream`, sonst gelten dieselben Regeln. Wer nicht Mitglied eines Gesprächs ist, bekommt dafür `404`. Fehler kommen als `{"error":"<code>"}`, ohne Texte.
 
 | Aufruf | Wirkung |
 | --- | --- |
-| `GET /me` | `{"subject":"…","name":"…","core_url":"…"}`: `name` aus dem Mitgliederverzeichnis, `null` ohne Treffer; `core_url` ist `VOS_OIDC_ISSUER` (für die obere Leiste) |
+| `GET /me` | `{"subject":"…","name":"…","core_url":"…","files":{"max_bytes":…,"chunk_bytes":…}}`: `name` aus dem Mitgliederverzeichnis, `null` ohne Treffer; `core_url` ist `VOS_OIDC_ISSUER` (für die obere Leiste); `files` die größte Datei und die Stückgröße der Uploads |
 | `GET /people` | `{"people":[{"subject","name"}]}`: alle aktiven Konten des Vereins mit Anzeigenamen, sortiert nach Kennung; `503 {"error":"directory_unavailable"}`, wenn das Verzeichnis nicht verfügbar ist |
 | `GET /conversations` | `{"conversations":[…]}`: je Gespräch `id`, `kind` (`direct`, `group`), `name`, `description`, `members` (`subject`, `role`), `last_message` (`id`, `created_at`) oder `null`, `last_read_message_id`, `unread` |
 | `POST /conversations/direct {subject}` | Gespräch zu zweit: `201` neu, `200` vorhanden (höchstens eines je Paar; wer es verlassen hatte, ist wieder drin). Wen man hinzufügen darf, siehe unten (sonst `400 unknown_subject`), nicht sich selbst (`400 self`) |
@@ -119,10 +126,15 @@ JSON unter `/api/v1`, nur mit Sitzung (`401 not_signed_in`). **Schreibende Aufru
 | `POST /conversations/{id}/members {subject}` | nur Leitung; neue Mitglieder sehen den ganzen Verlauf |
 | `DELETE /conversations/{id}/members/{subject}` | Leitung entfernt, jede Person kann sich selbst entfernen (Verlassen). Geht die letzte Leitung, wird das am längsten anwesende Mitglied Leitung; ohne Mitglieder verschwindet das Gespräch. `204` |
 | `GET /conversations/{id}/messages?before=&after=&limit=` | `{"messages":[…]}`, älteste zuerst. Ohne `before`/`after` die neuesten; `after=0` von Anfang an; `limit` Standard 50, höchstens 200 |
-| `POST /conversations/{id}/messages {body, reply_to?}` | `body` 1–4000 Zeichen, gültiges UTF-8, keine Steuerzeichen außer Zeilenumbruch und Tab, nicht nur Leerraum; `reply_to` aus demselben Gespräch. `201` |
+| `POST /conversations/{id}/messages {body, reply_to?, attachments?}` | `body` 1–4000 Zeichen, gültiges UTF-8, keine Steuerzeichen außer Zeilenumbruch und Tab, nicht nur Leerraum; mit Anhängen darf er leer sein. `reply_to` aus demselben Gespräch. `attachments`: höchstens 10 Upload-IDs (`400 too_many_attachments`), jede eigen, fertig, nicht gesendet, aus diesem Gespräch und nur einmal (sonst `400 invalid_attachments`). `201` |
 | `PATCH /messages/{id} {body}` | nur eigene, nicht gelöschte (`409 message_deleted`) |
-| `DELETE /messages/{id}` | nur eigene; leert `body`, setzt `deleted_at`, die Nachricht bleibt als Platzhalter |
+| `DELETE /messages/{id}` | nur eigene; leert `body`, setzt `deleted_at`, die Nachricht bleibt als Platzhalter; ihre Anhänge sind sofort weg |
 | `POST /conversations/{id}/read {message_id}` | Lesezeiger, geht nur vorwärts und höchstens bis zur neuesten Nachricht; Antwort `conversation_id`, `last_read_message_id`, `unread` |
+| `POST /conversations/{id}/uploads {name, size}` | beginnt einen Upload und reserviert `size` Byte: `201 {"id":…,"chunk_bytes":2097152}`. `413 file_too_large` über `VOS_CHAT_MAX_FILE_MB`, `507 quota_exceeded` über dem Kontingent, `429 too_many_uploads` ab 3 offenen (unfertigen) oder 20 nicht gesendeten (offen oder fertig) Uploads des Kontos |
+| `PUT /uploads/{id}?offset=N` | ein Stück, `application/octet-stream`, höchstens 4 MiB und nie über `size` hinaus (sonst `413`, der Upload ist verworfen). `200 {"received":…}`, beim letzten Stück `200 {"attachment":{…}}`. Falscher `offset` → `409 {"error":"offset_mismatch","received":…}`, danach geht es ab `received` weiter. Volle Platte → `507 storage_full`, der Upload ist verworfen |
+| `PUT /uploads/{id}/thumbnail` | Vorschaubild eines fertigen, nicht gesendeten Bildes: höchstens 256 KiB, JPEG, PNG oder WebP, dessen Größe der Kopf des Bildes nennt (PNG IHDR, JPEG SOF, WebP VP8/VP8L/VP8X; beide Seiten 1–2048 px), sonst `415 unsupported_type`. Passt es nicht mehr ins Kontingent, `507 quota_exceeded`, auch wenn der Inhalt schon gespeichert ist (die Antwort verrät nicht, ob es ihn gibt). `204` |
+| `DELETE /uploads/{id}` | bricht einen eigenen, nicht gesendeten Upload ab. `204` |
+| `GET /files/{id}`, `GET /files/{id}/thumbnail` | Inhalt bzw. Vorschaubild, siehe [Dateien](#dateien) |
 | `GET /events` | Server-Sent Events, siehe unten |
 
 **Wen man hinzufügen darf** (Gespräch zu zweit, `members` einer neuen Gruppe, neues Mitglied): Ist das Mitgliederverzeichnis verfügbar, muss die Kennung dort stehen, also ein aktives Konto sein; fehlt ihr noch die Zeile in `accounts` (die Person hat den Chat nie geöffnet), legt der Chat sie an (`first_seen` = `last_seen` = jetzt). Eine Kennung nur in `accounts` (etwa ein gesperrtes Konto) ergibt dann `400 unknown_subject`. Ohne Verzeichnis gilt die Regel aus Teil 1: nur Konten, die sich schon angemeldet haben.
@@ -131,7 +143,7 @@ JSON unter `/api/v1`, nur mit Sitzung (`401 not_signed_in`). **Schreibende Aufru
 
 Mit der Berechtigung `core.members.read` holt der Chat `GET <VOS_CORE_URL>/api/v1/module/members` (Basic Auth mit Client-ID und Secret, siehe [Den Kern erreichen](../../sdk/kern-erreichen.md#mitgliederverzeichnis)): nur bei Bedarf (`/me`, `/people`, Hinzufügen) und höchstens alle 5 Minuten, mit `If-None-Match`; `304` behält die Daten. Eine Kennung, die beim Hinzufügen fehlt, erzwingt höchstens alle 30 Sekunden einen neuen Abruf (das Konto kann ganz neu sein). Gleichzeitige Abrufe werden zusammengefasst, jeder hat 5 Sekunden Zeit und höchstens 4 MiB. Die Namen liegen **nur im Arbeitsspeicher**; ist der letzte erfolgreiche Abruf älter als 15 Minuten, gilt das Verzeichnis als nicht verfügbar und die Namen werden verworfen. Ohne Berechtigung (`403` vom Kern) läuft der Chat wie in Teil 1.
 
-Eine Nachricht hat `id`, `conversation_id`, `author` (Kennung, `null` nach einer Löschung der Person), `body`, `reply_to`, `edited_at`, `deleted_at`, `created_at`. `unread` zählt fremde, nicht gelöschte Nachrichten hinter dem Lesezeiger.
+Eine Nachricht hat `id`, `conversation_id`, `author` (Kennung, `null` nach einer Löschung der Person), `body`, `reply_to`, `edited_at`, `deleted_at`, `created_at` und `attachments` (je Datei `id`, `name`, `type`, `size`, `image`, `thumbnail` und mit Vorschaubild dessen Größe `thumbnail_width`, `thumbnail_height` in Pixeln; `[]` ohne Dateien). `unread` zählt fremde, nicht gelöschte Nachrichten hinter dem Lesezeiger.
 
 ### Ereignisse (`GET /api/v1/events`)
 
@@ -149,6 +161,23 @@ Eine Nachricht hat `id`, `conversation_id`, `author` (Kennung, `null` nach einer
 - **Jeder Stream endet nach 25 Sekunden** von selbst, der Browser verbindet sich nach 1 Sekunde neu. Der Ingress des Kerns bricht Anfragen nach 30 Sekunden ab und zählt abgebrochene gegen das Modul.
 - Höchstens 8 Streams je Konto und 256 insgesamt, sonst `503 too_many_streams`. Kommt ein Stream mit dem Lesen nicht nach, bekommt er `reset` und endet.
 
+## Dateien
+
+Vorbilder: Ablage nach Inhalt, `inline` nur für wenige Bildtypen, Sandbox-CSP und `nosniff` wie im Media-Repository von Matrix/Synapse; Upload in Stücken mit Offset und Fortsetzen nach `409` wie bei tus.
+
+- **In Stücken:** Der Ingress des Kerns lässt höchstens 10 MiB und 30 Sekunden je Anfrage zu ([Ingress](../../docs/ingress.md)). Die Oberfläche schickt deshalb 2 MiB je Stück (geht auch noch mit etwa 1 Mbit/s), der Server nimmt höchstens 4 MiB. Er streamt jedes Stück mit `io.CopyBuffer` (32 KiB, aus einem Pool) und `http.MaxBytesReader` in die Zwischendatei, synchronisiert sie und merkt sich erst danach, wie viel da ist. Ein Upload von 25 MB kostet den Server weniger als 8 MiB Allokationen (Test). Höchstens 16 Upload-Anfragen gleichzeitig im ganzen Modul, 2 je Konto und eine je Upload (sonst `429 too_many_requests` mit `Retry-After: 1`).
+- **Ablage:** `<data>/files/<ab>/<sha256>` (Ordner `0700`, Dateien `0600`), jeder Inhalt einmal; Zwischendateien unter `<data>/files/tmp/` (das Image hat kein `/tmp`). Fertig wird ein Upload so: Hash und Typ aus der Zwischendatei, dann `rename` an den Platz (gibt es den Inhalt schon, fällt die Zwischendatei weg), `fsync` des Ordners, dann erst die Transaktion. Einlagern und Löschen von Inhalten schützt eine Sperre im Prozess: Ohne sie könnte eine Dublette den Inhalt vorfinden und die Bereinigung ihn vor dem Commit der Dublette löschen (Test mit Wettlauf). Gelöscht wird eine Datei erst nach dem Commit, der ihre Zeile entfernt hat.
+- **Tabellen** (Migration `0002_files.sql`): `attachments` (Upload und später Anhang: Gespräch, hochladende Kennung, Nachricht oder `NULL`, Name, angemeldete Größe, angekommene Bytes, SHA-256 oder `NULL` bis fertig, Typ, Bild ja/nein, Vorschaubild mit Breite und Höhe, Zeit) und `blobs` (SHA-256, Größe, Zeit).
+- **Kontingent** (`VOS_CHAT_QUOTA_MB`): jeder gespeicherte Inhalt einmal (auch Vorschaubilder) plus die angemeldete Größe aller unfertigen Uploads, gezählt über Abfragen, nicht über einen Zähler. Prüfen und Reservieren geschehen in derselben Schreibtransaktion; gleichzeitige Uploads überbuchen nie. Ein Vorschaubild wird in der Transaktion geprüft, die es einträgt, und zwar immer: Eine Ausnahme für schon gespeicherte Inhalte wäre bei vollem Kontingent ein Orakel dafür, ob es einen Inhalt im Verein gibt. Je Konto warten höchstens 20 nicht gesendete Uploads. Nach Abbruch oder Ablauf ist der Platz wieder frei.
+- **Größe der Vorschaubilder:** Breite und Höhe liest der Server nur aus dem Kopf des Bildes (`png.DecodeConfig`, `jpeg.DecodeConfig`, für WebP die ersten Bytes des Chunks `VP8 `, `VP8L` oder `VP8X`), ohne die Pixel zu dekodieren. Die Oberfläche hält damit den Platz frei, bevor das Bild geladen ist; der Verlauf springt nicht.
+- **Dubletten verraten nichts:** Kein Hash verlässt das Modul, die Antworten sind gleich, ob es den Inhalt schon gab oder nicht; das Kontingent bleibt intern. Auch eine Dublette synchronisiert den Ordner, damit die Antwortzeit kaum abweicht (Restrisiko im Verarbeitungsverzeichnis). Scheitert die Transaktion nach dem `rename`, wird ein neuer Inhalt sofort wieder gelöscht, falls keine Zeile auf ihn zeigt.
+- **Typ:** nur aus dem Inhalt (`http.DetectContentType` auf den ersten 512 Byte); Endung und vom Browser genannter Typ zählen nicht. **Nur JPEG, PNG und WebP** sind Bilder; alles andere, auch SVG, HTML und PDF, ist eine Datei.
+- **Dateiname:** gültiges UTF-8 ohne Steuerzeichen (sonst `400 invalid_name`), `/`, `\` und Steuerzeichen der Schreibrichtung werden zu `_`, höchstens 255 Byte (gekürzt vor der Endung), leer wird `datei`.
+- **Auslieferung** (`GET /files/{id}`, `/files/{id}/thumbnail`, `/vos/export/files/{id}`): `http.ServeContent` direkt aus der Datei (Range, nichts im Arbeitsspeicher), dazu `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: private, no-cache`, `ETag` aus der Anhang-ID (nie aus dem Hash) und `Content-Disposition` über `mime.FormatMediaType` (RFC 2231 für Umlaute). Bilder kommen mit ihrem Typ und `inline`, alles andere als `application/octet-stream` und `attachment`; so läuft kein hochgeladenes HTML oder SVG im Origin des Chats. Gesendete Dateien sehen nur die Mitglieder des Gesprächs, solange sie Mitglied sind; nicht gesendete nur, wer sie hochlädt. Alle anderen bekommen `404`.
+- **Fristen:** Nicht gesendete Uploads (offen oder fertig) gehen nach **1 Stunde**, gesendete mit ihrer Nachricht (Löschfrist) oder sofort, wenn die Autorin sie löscht. Ein Inhalt verschwindet erst mit seinem letzten Verweis.
+- **Backup:** `files/` liegt im selben Volume wie `chat.db`. Beim Sichern erst die Datenbank, dann `files/` kopieren: Inhalte ändern sich nie, und was dann zu viel da ist, räumt die Bereinigung auf.
+- **Downloads über 30 Sekunden** bricht der Ingress ab; mit Range lässt sich ein Download fortsetzen.
+
 ## Pflicht-Endpunkte
 
 Nur für den Kern, jeweils mit [Aufruf-Token](../../sdk/pflicht-endpunkte.md), geprüft vor jedem Datenzugriff. Ohne gültiges Token gibt es für jeden Pfad unter `/vos` dieselbe `401`-Antwort.
@@ -156,13 +185,14 @@ Nur für den Kern, jeweils mit [Aufruf-Token](../../sdk/pflicht-endpunkte.md), g
 | Aufruf | Antwort |
 | --- | --- |
 | `GET /vos/health` | `200 {"status":"ok"}`, `503`, wenn die Datenbank nicht antwortet |
-| `GET /vos/export?subject=` | `{"module":"chat","data":{"account":…,"memberships":[…],"messages":[…]}}`: Konto, Mitgliedschaften (Gespräch, Art, Gruppenname, Rolle, Beitritt, Lesezeiger), eigene Nachrichten mit Zeiten, laufende Sitzungen (Beginn, Ende; ohne Hash) |
-| `POST /vos/erase?subject=` | `200 {"status":"erased"}`, gleich für unbekannte Kennungen und bei Wiederholung. Eigene Nachrichten verlieren Text und Autor, Mitgliedschaften, Konto und alle Sitzungen gehen (die Person ist sofort überall abgemeldet, offene Streams enden), danach `wal_checkpoint(TRUNCATE)` und ein leerer Ereignis-Puffer |
+| `GET /vos/export?subject=` | `{"module":"chat","data":{"account":…,"memberships":[…],"messages":[…],"sessions":[…],"attachments":[…]}}`: Konto, Mitgliedschaften (Gespräch, Art, Gruppenname, Rolle, Beitritt, Lesezeiger), eigene Nachrichten mit Zeiten, laufende Sitzungen (Beginn, Ende; ohne Hash), Metadaten der eigenen Uploads (`id`, Gespräch, Nachricht, Name, Typ, Größe, Bild, fertig, Zeit) |
+| `GET /vos/export/files/{id}?subject=` | Inhalt einer Datei, die die Person hochgeladen hat (Header wie unter [Dateien](#dateien)); jede andere `404`. Erster Vorschlag, bis `sdk/` einen Vertrag hat und der Kern ein Export-ZIP baut |
+| `POST /vos/erase?subject=` | `200 {"status":"erased"}`, gleich für unbekannte Kennungen und bei Wiederholung. Eigene Uploads und Anhänge gehen samt Zwischendateien, eigene Nachrichten verlieren Text und Autor, Mitgliedschaften, Konto und alle Sitzungen gehen (die Person ist sofort überall abgemeldet, offene Streams enden). Danach werden Inhalte ohne Verweis gelöscht (eine Dublette, die auch jemand anderes hochgeladen hat, bleibt), `wal_checkpoint(TRUNCATE)`, ein leerer Ereignis-Puffer. Ein Test sucht danach byteweise in `chat.db`, WAL und `files/` |
 | `GET /vos/records` | Beitrag zum Verarbeitungsverzeichnis (de/en): Zweck, Rechtsgrundlage, Datenarten mit Fristen, Empfänger (keine). Erster Vorschlag, bis `sdk/` einen Vertrag hat |
 
 ## Löschfrist
 
-Beim Start und dann stündlich, in Stapeln zu 1000 Zeilen: Nachrichten älter als die Frist (ein `reply_to` darf danach ins Leere zeigen), Gespräche ohne Mitglieder und Gespräche ohne Nachrichten, die älter als die Frist sind, abgelaufene Sitzungen und begonnene Anmeldungen, Konten ohne Gespräch, deren letzte Anmeldung älter als die Frist ist. Wurde etwas gelöscht, folgt `wal_checkpoint(TRUNCATE)`; gingen Nachrichten oder Gespräche, leert der Server auch den Ereignis-Puffer. Offene Clients erfahren davon nichts, bis sie neu laden.
+Beim Start und dann stündlich, in Stapeln zu 1000 Zeilen: Nachrichten älter als die Frist mit ihren Anhängen (ein `reply_to` darf danach ins Leere zeigen), Uploads, die seit 1 Stunde nicht gesendet wurden, Gespräche ohne Mitglieder und Gespräche ohne Nachrichten, die älter als die Frist sind, abgelaufene Sitzungen und begonnene Anmeldungen, Konten ohne Gespräch, deren letzte Anmeldung älter als die Frist ist. Danach die Dateien: Inhalte ohne Verweis (Zeile und Datei), Zwischendateien ohne offenen Upload und Dateien ohne Zeile, die älter als 1 Stunde sind (Reste nach einem Absturz). Wurde etwas gelöscht, folgt `wal_checkpoint(TRUNCATE)`; gingen Nachrichten oder Gespräche, leert der Server auch den Ereignis-Puffer. Offene Clients erfahren davon nichts, bis sie neu laden.
 
 ## Lokal ausprobieren
 
@@ -196,4 +226,6 @@ und den Kern mit `VOS_SUPERVISOR_SOCKET=/tmp/vs/s.sock` starten (siehe [Supervis
 - Jedes angemeldete Konto sieht die Namen aller aktiven Konten (`/people`); das folgt aus „Gespräche zu zweit mit allen Konten“ (Entscheidung 2026-10-26).
 - Ohne `core.members.read` keine Namen und Gespräche zu zweit nur mit Konten, die sich schon einmal am Chat angemeldet haben.
 - Wer im Kern austritt, bleibt bis zum Abgleich (Teil 3) in seinen Gruppen eingetragen, kommt aber nach höchstens einer Stunde nicht mehr hinein.
-- Keine Ende-zu-Ende-Verschlüsselung (siehe Konzept).
+- Keine Ende-zu-Ende-Verschlüsselung (siehe Konzept), auch keine Verschlüsselung der Dateien im Ruhezustand.
+- Fotos behalten ihre EXIF-Daten (Ort, Gerät); der Server verkleinert nichts und sucht nicht nach Viren. Keine Vorschau vor dem Senden, kein Drag & Drop oder Einfügen, keine Galerie.
+- Uploads und Downloads, die länger als 30 Sekunden je Anfrage brauchen, bricht der Ingress ab (Stücke von 2 MiB halten das bis etwa 1 Mbit/s ein; Downloads lassen sich mit Range fortsetzen).

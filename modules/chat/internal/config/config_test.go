@@ -39,7 +39,8 @@ func TestLoad(t *testing.T) {
 		check  func(t *testing.T, c Config)
 	}{
 		{"nothing set: defaults, no sign-in", map[string]string{}, true, false, func(t *testing.T, c Config) {
-			if c.ModuleID != "chat" || c.Addr != ":8080" || c.DataDir != "/data" || c.RetentionDays != 365 {
+			if c.ModuleID != "chat" || c.Addr != ":8080" || c.DataDir != "/data" || c.RetentionDays != 365 ||
+				c.MaxFileBytes != 25<<20 || c.QuotaBytes != 5120<<20 {
 				t.Fatalf("defaults %+v", c)
 			}
 		}},
@@ -63,6 +64,21 @@ func TestLoad(t *testing.T) {
 				t.Fatal("secure cookies on http")
 			}
 		}},
+		{"file limits", with(signIn, "VOS_CHAT_MAX_FILE_MB", "100", "VOS_CHAT_QUOTA_MB", "100"), true, true, func(t *testing.T, c Config) {
+			if c.MaxFileBytes != 100<<20 || c.QuotaBytes != 100<<20 {
+				t.Fatalf("%+v", c)
+			}
+		}},
+		{"largest quota", with(signIn, "VOS_CHAT_MAX_FILE_MB", "1", "VOS_CHAT_QUOTA_MB", "1048576"), true, true, func(t *testing.T, c Config) {
+			if c.MaxFileBytes != 1<<20 || c.QuotaBytes != 1<<40 {
+				t.Fatalf("%+v", c)
+			}
+		}},
+		{"file 0 MB", with(signIn, "VOS_CHAT_MAX_FILE_MB", "0"), false, false, nil},
+		{"file 101 MB", with(signIn, "VOS_CHAT_MAX_FILE_MB", "101"), false, false, nil},
+		{"quota 99 MB", with(signIn, "VOS_CHAT_QUOTA_MB", "99"), false, false, nil},
+		{"quota too large", with(signIn, "VOS_CHAT_QUOTA_MB", "1048577"), false, false, nil},
+		{"quota text", with(signIn, "VOS_CHAT_QUOTA_MB", "5 GB"), false, false, nil},
 		{"retention 0", with(signIn, "VOS_CHAT_RETENTION_DAYS", "0"), false, false, nil},
 		{"retention 3651", with(signIn, "VOS_CHAT_RETENTION_DAYS", "3651"), false, false, nil},
 		{"retention text", with(signIn, "VOS_CHAT_RETENTION_DAYS", "ein Jahr"), false, false, nil},

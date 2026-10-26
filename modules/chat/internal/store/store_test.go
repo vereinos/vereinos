@@ -57,7 +57,7 @@ func TestMigrations(t *testing.T) {
 		return b.String()
 	}
 	first := schema(s)
-	for _, table := range []string{"accounts", "conversations", "members", "messages", "sessions", "login_states"} {
+	for _, table := range []string{"accounts", "conversations", "members", "messages", "sessions", "login_states", "blobs", "attachments"} {
 		if !strings.Contains(first, "table "+table+" CREATE TABLE "+table) || !strings.Contains(first, "STRICT") {
 			t.Fatalf("table %s missing or not STRICT:\n%s", table, first)
 		}
@@ -80,7 +80,7 @@ func TestMigrations(t *testing.T) {
 	if err := s.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil {
 		t.Fatal(err)
 	}
-	if again := schema(s); again != first || applied != 1 {
+	if again := schema(s); again != first || applied != 2 {
 		t.Fatalf("reopen changed the schema (%d migrations)", applied)
 	}
 	_ = s.Close()
@@ -97,6 +97,57 @@ func TestMigrations(t *testing.T) {
 	// A database from a newer binary as well.
 	if _, err := open(ctx, path, fstest.MapFS{}); !errors.Is(err, ErrSchemaTooNew) {
 		t.Fatalf("err = %v, want ErrSchemaTooNew", err)
+	}
+}
+
+// TestUpgrade: a database from before the files (only 0001) gets 0002
+// on the next start and keeps its content.
+func TestUpgrade(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "db", FileName)
+	first, err := migrationFiles.ReadFile("migrations/0001_init.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := open(ctx, path, fstest.MapFS{"0001_init.sql": {Data: first}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signIn(t, old, "ada", t0)
+	signIn(t, old, "bob", t0)
+	if _, err := old.w.ExecContext(ctx, `INSERT INTO conversations (kind, name, created_at) VALUES ('group', 'Vorstand', ?)`, FormatTime(t0)); err != nil {
+		t.Fatal(err)
+	}
+	_ = old.Close()
+
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var applied, accounts, conversations int
+	if err := s.r.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM schema_migrations), (SELECT COUNT(*) FROM accounts),
+		(SELECT COUNT(*) FROM conversations)`).Scan(&applied, &accounts, &conversations); err != nil {
+		t.Fatal(err)
+	}
+	if applied != 2 || accounts != 2 || conversations != 1 {
+		t.Fatalf("after upgrade: %d migrations, %d accounts, %d conversations", applied, accounts, conversations)
+	}
+	// The new tables work with the old rows.
+	g, err := s.CreateGroup(ctx, "ada", "Arbeitseinsatz", "", []string{"bob"}, t0, KnownOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.CreateUpload(ctx, "ada", g.ID, "foto.jpg", 3, 1<<20, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CompleteUpload(ctx, "ada", id, Blob{SHA256: strings.Repeat("a", 64), Size: 3}, "image/jpeg", true, t0); err != nil {
+		t.Fatal(err)
+	}
+	m, _, err := s.PostMessage(ctx, "ada", g.ID, "", 0, t0, id)
+	if err != nil || len(m.Attachments) != 1 {
+		t.Fatalf("message %+v %v", m, err)
 	}
 }
 

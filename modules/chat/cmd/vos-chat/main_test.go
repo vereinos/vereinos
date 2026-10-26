@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -143,6 +145,52 @@ func TestFlowAndLogs(t *testing.T) {
 	if resp.StatusCode != 201 {
 		t.Fatalf("message: %d", resp.StatusCode)
 	}
+	// A file: upload in two pieces (one with a wrong offset), send,
+	// download, and failures around it.
+	const fileName, fileBody = "Geheimplan-Kassenpruefung.pdf", "%PDF-1.7 Inhalt der Kassenpruefung"
+	sum := sha256.Sum256([]byte(fileBody))
+	leaks = append(leaks, hex.EncodeToString(sum[:]), hex.EncodeToString(sum[:])[:16])
+	resp = c.do("POST", fmt.Sprintf("/api/v1/conversations/%d/uploads", g.ID), map[string]any{"name": fileName, "size": len(fileBody)}, []*http.Cookie{ada})
+	var up struct {
+		ID int64 `json:"id"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&up)
+	resp.Body.Close()
+	if resp.StatusCode != 201 {
+		t.Fatalf("upload: %d", resp.StatusCode)
+	}
+	piece := func(offset int, data string, ck *http.Cookie) int {
+		req, _ := http.NewRequest("PUT", fmt.Sprintf("%s/api/v1/uploads/%d?offset=%d", c.base, up.ID, offset), strings.NewReader(data))
+		req.Header.Set("Origin", moduleURL)
+		req.Header.Set("Content-Type", "application/octet-stream")
+		req.AddCookie(ck)
+		resp, err := c.hc.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if piece(0, fileBody[:10], ada) != 200 || piece(3, fileBody[10:], ada) != 409 || piece(0, fileBody, bob) != 404 || piece(10, fileBody[10:], ada) != 200 {
+		t.Fatal("upload pieces")
+	}
+	resp = c.do("POST", fmt.Sprintf("/api/v1/conversations/%d/messages", g.ID), map[string]any{"body": "", "attachments": []int64{up.ID}}, []*http.Cookie{ada})
+	resp.Body.Close()
+	if resp.StatusCode != 201 {
+		t.Fatalf("message with file: %d", resp.StatusCode)
+	}
+	for _, ck := range []*http.Cookie{bob, ada} {
+		resp = c.do("GET", fmt.Sprintf("/api/v1/files/%d", up.ID), nil, []*http.Cookie{ck})
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != 200 || string(raw) != fileBody {
+			t.Fatalf("download: %d", resp.StatusCode)
+		}
+	}
+	c.do("GET", fmt.Sprintf("/api/v1/files/%d/thumbnail", up.ID), nil, []*http.Cookie{bob}).Body.Close()
+	c.do("DELETE", fmt.Sprintf("/api/v1/uploads/%d", up.ID), nil, []*http.Cookie{bob}).Body.Close()
+
 	// Errors are logged too: a forged session, a wrong Origin, a refused
 	// call token with the subject in the query.
 	c.do("GET", "/api/v1/me", nil, []*http.Cookie{{Name: "__Host-chat_session", Value: "forged-cookie-value"}}).Body.Close()
@@ -154,6 +202,7 @@ func TestFlowAndLogs(t *testing.T) {
 
 	for _, step := range []struct{ method, target string }{
 		{"GET", "/vos/export?subject=pairwise-ada-Qw3"},
+		{"GET", fmt.Sprintf("/vos/export/files/%d?subject=pairwise-ada-Qw3", up.ID)},
 		{"POST", "/vos/erase?subject=pairwise-ada-Qw3"},
 		{"GET", "/vos/health"},
 	} {
@@ -165,7 +214,7 @@ func TestFlowAndLogs(t *testing.T) {
 		if resp.StatusCode != 200 {
 			t.Fatalf("%s %s: %d %s", step.method, step.target, resp.StatusCode, raw)
 		}
-		if strings.HasPrefix(step.target, "/vos/export") && !strings.Contains(string(raw), body) {
+		if strings.HasPrefix(step.target, "/vos/export?") && (!strings.Contains(string(raw), body) || !strings.Contains(string(raw), fileName)) {
 			t.Fatalf("export without the message: %s", raw)
 		}
 	}
@@ -181,6 +230,13 @@ func TestFlowAndLogs(t *testing.T) {
 		t.Fatalf("session of bob after erase: %d", resp.StatusCode)
 	} else {
 		resp.Body.Close()
+	}
+
+	// After the erase the file is gone.
+	resp = c.do("GET", fmt.Sprintf("/api/v1/files/%d", up.ID), nil, []*http.Cookie{bob})
+	resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Fatalf("file after erase: %d", resp.StatusCode)
 	}
 
 	start := time.Now()
@@ -204,7 +260,7 @@ func TestFlowAndLogs(t *testing.T) {
 	if !strings.Contains(out, "signed in") || !strings.Contains(out, "erase done") || !strings.Contains(out, "call token refused") {
 		t.Fatalf("expected log lines missing:\n%s", out)
 	}
-	leaks = append(leaks, body, "Geheimrat", secret, "forged-cookie-value", "forged.token.value", "subject=", "state=", "code=", "?")
+	leaks = append(leaks, body, "Geheimrat", fileName, "Geheimplan", fileBody, secret, "forged-cookie-value", "forged.token.value", "subject=", "state=", "code=", "?")
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		for _, l := range leaks {
 			if l != "" && strings.Contains(line, l) {
@@ -293,7 +349,7 @@ func TestUIDirectoryLogout(t *testing.T) {
 		resp.Body.Close()
 		return resp.StatusCode, strings.TrimSpace(string(raw))
 	}
-	if status, body := get("/api/v1/me", session); status != 200 || body != `{"subject":"`+ada+`","name":"Ada Lovelace","core_url":"`+issuer+`"}` {
+	if status, body := get("/api/v1/me", session); status != 200 || body != `{"subject":"`+ada+`","name":"Ada Lovelace","core_url":"`+issuer+`","files":{"max_bytes":26214400,"chunk_bytes":2097152}}` {
 		t.Fatalf("/me: %d %s", status, body)
 	}
 	if status, body := get("/api/v1/people", session); status != 200 || !strings.Contains(body, "Carl Geheimname") {

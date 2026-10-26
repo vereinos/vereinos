@@ -1,7 +1,7 @@
 // Command vos-chat is the chat module of VereinOS: sign-in through the
-// core, direct and group conversations, messages over a JSON API and
-// Server-Sent Events, the web UI, the mandatory endpoints /vos/* and the
-// retention.
+// core, direct and group conversations, messages with files over a JSON
+// API and Server-Sent Events, the web UI, the mandatory endpoints /vos/*
+// and the retention.
 // Configuration comes from the environment (modules/chat/README.md).
 package main
 
@@ -23,6 +23,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/chat/internal/config"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/login"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/retention"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
@@ -63,6 +64,7 @@ type app struct {
 	handler http.Handler
 	store   *store.Store
 	hub     *events.Hub
+	files   *files.Dir
 }
 
 func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
@@ -73,22 +75,30 @@ func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
 	if err != nil {
 		return nil, err
 	}
+	dir, err := files.Open(cfg.DataDir)
+	if err != nil {
+		_ = st.Close()
+		return nil, err
+	}
 	hub := events.NewHub(events.Options{StreamDuration: o.streamDuration})
 	keys := vostoken.NewKeys(o.client, cfg.CoreURL, cfg.Issuer, o.now)
 	verifier := &vostoken.Verifier{Keys: keys, ModuleID: cfg.ModuleID}
 
 	mux := http.NewServeMux()
-	(&vos.Handler{Store: st, Hub: hub, Verifier: verifier, Now: o.now, RetentionDays: cfg.RetentionDays}).Register(mux)
+	(&vos.Handler{Store: st, Hub: hub, Verifier: verifier, Files: dir, Now: o.now, RetentionDays: cfg.RetentionDays}).Register(mux)
 	if cfg.SignIn() {
 		lg := login.New(login.Settings{
 			ModuleURL: cfg.ModuleURL, Issuer: cfg.Issuer, ClientID: cfg.ClientID,
 			ClientSecret: cfg.ClientSecret, CoreURL: cfg.CoreURL,
 		}, st, verifier, o.client, o.now)
 		lg.Register(mux)
-		dir := directory.New(directory.Options{
+		people := directory.New(directory.Options{
 			CoreURL: cfg.CoreURL, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Client: o.client, Now: o.now,
 		})
-		api.New(st, hub, lg, api.Options{ModuleURL: cfg.ModuleURL, CoreURL: cfg.Issuer, Directory: dir, Now: o.now}).Register(mux)
+		api.New(st, hub, lg, api.Options{
+			ModuleURL: cfg.ModuleURL, CoreURL: cfg.Issuer, Directory: people, Now: o.now,
+			Files: dir, MaxFileBytes: cfg.MaxFileBytes, QuotaBytes: cfg.QuotaBytes,
+		}).Register(mux)
 		ui := o.ui
 		if ui == nil {
 			ui = webui.Handler()
@@ -104,7 +114,7 @@ func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
 		}
 		mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusNotFound, "not_found") })
 	}
-	return &app{handler: mux, store: st, hub: hub}, nil
+	return &app{handler: mux, store: st, hub: hub, files: dir}, nil
 }
 
 func run(ctx context.Context, cfg config.Config, o options) error {
@@ -144,7 +154,7 @@ func run(ctx context.Context, cfg config.Config, o options) error {
 	retentionDone := make(chan struct{})
 	go func() {
 		defer close(retentionDone)
-		retention.Run(rctx, a.store, a.hub, cfg.RetentionDays, o.now)
+		retention.Run(rctx, a.store, a.hub, a.files, cfg.RetentionDays, o.now)
 	}()
 
 	served := make(chan error, 1)

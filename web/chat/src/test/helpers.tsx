@@ -10,7 +10,12 @@ import type { Conversation, Message } from '@/lib/api';
 import { ChatStore } from '@/lib/chat';
 import { ChatProvider } from '@/lib/context';
 
-export const ME = { subject: 'sub-me', name: 'Erika', core_url: 'https://verein.example' };
+export const ME = {
+  subject: 'sub-me',
+  name: 'Erika',
+  core_url: 'https://verein.example',
+  files: { max_bytes: 25 << 20, chunk_bytes: 2 << 20 },
+};
 export const PEOPLE = [
   { subject: 'sub-me', name: 'Erika' },
   { subject: 'sub-max', name: 'Max' },
@@ -44,6 +49,7 @@ export function message(over: Partial<Message> & { id: number }): Message {
     edited_at: null,
     deleted_at: null,
     created_at: '2026-10-26T09:00:00Z',
+    attachments: [],
     ...over,
   };
 }

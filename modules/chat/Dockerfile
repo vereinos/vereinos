@@ -1,5 +1,5 @@
 # Image of the chat module. Build context is the repository root:
-#   docker build -f modules/chat/Dockerfile -t codeberg.org/oerm/vereinos-chat:2026.10.1 .
+#   docker build -f modules/chat/Dockerfile -t codeberg.org/oerm/vereinos-chat:2026.10.2 .
 # Dockerfile.dockerignore keeps the context to what the build needs.
 # The build images are pinned by digest, so a moved tag cannot change the
 # image unnoticed. To update one: docker pull <image:tag>, then

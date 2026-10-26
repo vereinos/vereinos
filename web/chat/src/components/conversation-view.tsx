@@ -7,6 +7,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import type { Message } from '@/lib/api';
 import { useChat } from '@/lib/context';
 import { dayKey, dayLabel, messageTime } from '@/lib/format';
+import { Attachments } from './attachments';
 import { Composer } from './composer';
 import { useTitle } from './conversation-list';
 import { MessageText } from './message-text';
@@ -173,9 +174,14 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
                         {t('history.deleted')}
                       </p>
                     ) : (
-                      <p className="text-body-large break-words whitespace-pre-wrap" data-body>
-                        <MessageText body={m.body} />
-                      </p>
+                      <>
+                        <Attachments items={m.attachments ?? []} />
+                        {m.body !== '' && (
+                          <p className="text-body-large break-words whitespace-pre-wrap" data-body>
+                            <MessageText body={m.body} />
+                          </p>
+                        )}
+                      </>
                     )}
                     <p className="text-label-small text-on-surface-variant text-end">
                       <time dateTime={m.created_at}>{messageTime(m.created_at, i18n.language)}</time>

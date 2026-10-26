@@ -1,15 +1,18 @@
 // Package retention deletes what is older than the retention period: at
-// start and then every hour (see store.Purge for what goes). When messages
-// or conversations went, the event buffer forgets what it kept, so no
-// replay hands out a purged text.
+// start and then every hour (see store.Purge for what goes), then the
+// files no row uses any more (files.Collect and files.Sweep). When
+// messages or conversations went, the event buffer forgets what it kept,
+// so no replay hands out a purged text.
 package retention
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 )
 
@@ -17,11 +20,11 @@ import (
 const Interval = time.Hour
 
 // Run purges once now and then every Interval until ctx ends.
-func Run(ctx context.Context, st *store.Store, hub *events.Hub, days int, now func() time.Time) {
+func Run(ctx context.Context, st *store.Store, hub *events.Hub, dir *files.Dir, days int, now func() time.Time) {
 	t := time.NewTicker(Interval)
 	defer t.Stop()
 	for {
-		Once(ctx, st, hub, days, now())
+		Once(ctx, st, hub, dir, days, now())
 		select {
 		case <-ctx.Done():
 			return
@@ -30,9 +33,27 @@ func Run(ctx context.Context, st *store.Store, hub *events.Hub, days int, now fu
 	}
 }
 
+// Counts tells what one run deleted.
+type Counts struct {
+	store.PurgeCounts
+	// Blobs are contents whose last reference went, Swept files without
+	// any row (left by an interruption).
+	Blobs, Swept int
+}
+
 // Once purges with a retention of days, counted back from now.
-func Once(ctx context.Context, st *store.Store, hub *events.Hub, days int, now time.Time) store.PurgeCounts {
-	c, err := st.Purge(ctx, now, time.Duration(days)*24*time.Hour)
+func Once(ctx context.Context, st *store.Store, hub *events.Hub, dir *files.Dir, days int, now time.Time) Counts {
+	pc, err := st.Purge(ctx, now, time.Duration(days)*24*time.Hour)
+	c := Counts{PurgeCounts: pc}
+	if err == nil {
+		var cerr, serr error
+		c.Blobs, cerr = dir.Collect(ctx, st)
+		c.Swept, serr = dir.Sweep(ctx, st, now)
+		err = errors.Join(cerr, serr)
+		if c.Blobs > 0 {
+			err = errors.Join(err, st.Checkpoint(ctx))
+		}
+	}
 	if c.Messages > 0 || c.Conversations > 0 {
 		// Inside InOrder: a write that committed before the purge has
 		// published by then, and its event is forgotten too.
@@ -44,10 +65,10 @@ func Once(ctx context.Context, st *store.Store, hub *events.Hub, days int, now t
 		}
 		return c
 	}
-	if c.Total() > 0 {
+	if c.Total() > 0 || c.Blobs > 0 || c.Swept > 0 {
 		slog.InfoContext(ctx, "retention deleted",
-			"messages", c.Messages, "conversations", c.Conversations, "accounts", c.Accounts,
-			"sessions", c.Sessions, "login_states", c.LoginStates)
+			"messages", c.Messages, "uploads", c.Uploads, "conversations", c.Conversations, "accounts", c.Accounts,
+			"sessions", c.Sessions, "login_states", c.LoginStates, "blobs", c.Blobs, "swept_files", c.Swept)
 	}
 	return c
 }
