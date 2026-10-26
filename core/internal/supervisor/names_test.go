@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,9 +19,9 @@ func moduleNames(dir, id string) map[string][]string {
 		"volume":  {Volume(id), DBVolume(id)},
 		// Compose names the module container <project>-<service>-1; the db
 		// container has its own name.
-		"container": {Project(id) + "-" + id + "-1", DBContainer(id)},
+		"container": {Project(id) + "-" + id + "-1", DBContainer(id), Project(id) + "-" + relayService + "-1"},
 		"path": {
-			moduleDir(dir, id), moduleSecretsDir(dir, id), downStubPath(dir, id),
+			moduleDir(dir, id), moduleSecretsDir(dir, id), downStubPath(dir, id), moduleIngressDir(filepath.Join(dir, "ingress"), id),
 		},
 	}
 }
@@ -95,10 +96,15 @@ func TestDockerNamesDisjoint(t *testing.T) {
 	// Within one module, too, the names of one kind differ.
 	for _, id := range ids {
 		for ns, names := range moduleNames(dir, id) {
-			if len(names) == 2 && names[0] == names[1] {
-				t.Errorf("%s: %s %s twice", id, ns, names[0])
+			if len(slices.Compact(slices.Sorted(slices.Values(names)))) != len(names) {
+				t.Errorf("%s: %s %v twice", id, ns, names)
 			}
 		}
+	}
+	// No module ID is the relay's service name, so no module service
+	// replaces it.
+	if manifest.ValidID(relayService) {
+		t.Fatalf("%s is a module ID", relayService)
 	}
 }
 

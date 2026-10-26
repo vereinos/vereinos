@@ -36,6 +36,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -131,8 +132,9 @@ type Role struct {
 type Service struct {
 	st  *store.Store
 	log *audit.Log
-	cat Catalog
-	now func() time.Time
+	// catalog is swapped as a whole when modules come or go (SetCatalog).
+	catalog atomic.Pointer[Catalog]
+	now     func() time.Time
 }
 
 // New returns a service on st that records changes in log and accepts the
@@ -147,11 +149,24 @@ func New(st *store.Store, log *audit.Log, cat Catalog) (*Service, error) {
 	if cat.set == nil {
 		return nil, errNoCatalog
 	}
-	return &Service{st: st, log: log, cat: cat, now: time.Now}, nil
+	s := &Service{st: st, log: log, now: time.Now}
+	s.catalog.Store(&cat)
+	return s, nil
 }
 
 // Catalog returns the rights roles may grant.
-func (s *Service) Catalog() Catalog { return s.cat }
+func (s *Service) Catalog() Catalog { return *s.catalog.Load() }
+
+// SetCatalog replaces the rights roles may grant, for modules installed or
+// removed while the core runs. Stored rights outside the new catalog stay
+// stored but have no effect, as after a restart.
+func (s *Service) SetCatalog(cat Catalog) error {
+	if cat.set == nil {
+		return errNoCatalog
+	}
+	s.catalog.Store(&cat)
+	return nil
+}
 
 func (s *Service) timestamp() string { return s.now().UTC().Format(time.RFC3339) }
 
@@ -219,7 +234,7 @@ func principalsOf(ctx context.Context, q querier, id string) ([]string, error) {
 // HasRight reports whether principalID holds right through one of its
 // roles. A right outside the catalog is never held, not even by admin.
 func (s *Service) HasRight(ctx context.Context, principalID string, right access.Right) (bool, error) {
-	if !s.cat.Has(right) || !validPrincipal(principalID) {
+	if !s.Catalog().Has(right) || !validPrincipal(principalID) {
 		return false, nil
 	}
 	var ok bool
@@ -247,8 +262,9 @@ func (s *Service) CreateRole(ctx context.Context, by audit.Actor, id, name strin
 	checkRoleID(fields, id)
 	name = checkName(fields, name)
 	rights = normRights(rights)
+	cat := s.Catalog()
 	for _, r := range rights {
-		if !s.cat.Has(r) {
+		if !cat.Has(r) {
 			fields["rights"] = CodeUnknownRight
 		}
 	}
@@ -341,8 +357,9 @@ func (s *Service) SetRights(ctx context.Context, by audit.Actor, id string, righ
 		if role.Builtin {
 			return ErrBuiltin
 		}
+		cat := s.Catalog()
 		for _, r := range rights {
-			if !s.cat.Has(r) && !slices.Contains(role.Rights, r) {
+			if !cat.Has(r) && !slices.Contains(role.Rights, r) {
 				return &ValidationError{Fields: map[string]string{"rights": CodeUnknownRight}}
 			}
 		}
@@ -729,6 +746,7 @@ func (s *Service) grantsOf(ctx context.Context, tx *sql.Tx, by audit.Actor) (gra
 		return grants{}, err
 	}
 	defer rows.Close()
+	cat := s.Catalog()
 	for rows.Next() {
 		var roleID, right string
 		if err := rows.Scan(&roleID, &right); err != nil {
@@ -737,7 +755,7 @@ func (s *Service) grantsOf(ctx context.Context, tx *sql.Tx, by audit.Actor) (gra
 		if roleID == AdminRole {
 			g.admin = true
 		}
-		if r := access.Right(right); s.cat.Has(r) {
+		if r := access.Right(right); cat.Has(r) {
 			g.rights[r] = true
 		}
 	}

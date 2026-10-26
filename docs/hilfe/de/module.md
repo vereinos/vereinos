@@ -36,24 +36,24 @@ Der Supervisor fragt höchstens alle 10 Sekunden nach. Nach einer Änderung kann
 
 Jedes Modul bringt feste Grenzen mit. Der Balken zeigt, wie viel Speicher es gerade belegt, verglichen mit seiner Grenze. Hat das Modul eine eigene Datenbank, zählt sie mit. Die Rechenzeit ist der Anteil an den Prozessorkernen, die das Modul nutzen darf. Ist ein Wert gerade nicht bekannt, steht dort nur die Grenze.
 
-## Anmeldung einrichten {#anmeldung}
-
-Steht bei einem Modul „Anmeldung noch nicht eingerichtet“, können sich Mitglieder dort noch nicht mit ihrem VereinOS-Konto anmelden. Das holst du im Terminal nach:
-
-```
-sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri /callback
-```
-
-`<id>` ist der Kurzname des Moduls. Danach VereinOS neu starten, siehe [Neu starten](/hilfe/konfiguration#neustart).
-
 ## Modul installieren {#installieren}
 
 **Modul hinzufügen** zeigt die Module, die mit VereinOS ausgeliefert werden, mit ihren Grenzen, ihrer Datenbank und den Rechten, die sie in VereinOS bekommen. „Braucht Internet“ heißt: Das Modul darf Verbindungen nach außen aufbauen. Nach **Installieren** bestätigst du mit deinem Passkey. Der Supervisor lädt das Modul dann herunter und startet es; das dauert meist ein bis zwei Minuten. Du kannst die Seite währenddessen verlassen. Es läuft immer nur ein Vorgang.
 
 ## Nach dem Installieren {#nach-dem-installieren}
 
-Steht auf der Karte „Installiert, aber noch nicht erreichbar“, fehlen noch Anmeldung und Adresse. Beides richtest du derzeit im Terminal ein: die Anmeldung wie unter [Anmeldung einrichten](#anmeldung), die Adresse mit `sudo -u vereinos vos-core ingress set <id> --upstream http://<id>:<port>`. Wirksam wird beides erst nach einem Neustart von VereinOS.
+VereinOS richtet Adresse und Anmeldung des Moduls selbst ein. Sobald der Vorgang fertig ist, erscheint auf der Karte **Öffnen**, ohne Neustart. Steht dort „Anmeldung nicht eingerichtet“, etwa weil das Modul im Terminal installiert wurde, wähle **Einrichten** und bestätige mit deinem Passkey; das Modul startet dafür kurz neu. Öffnet sich die Adresse im Browser nicht, fehlt meist der DNS-Eintrag für die Adressen der Module (`*.` vor deiner Domain).
+
+## Anmeldung einrichten {#anmeldung}
+
+Steht auf der Karte „Anmeldung nicht eingerichtet“, genügt der Knopf **Einrichten**, siehe [Nach dem Installieren](/hilfe/module#nach-dem-installieren); VereinOS muss dafür nicht neu starten. Das Terminal brauchst du nur für ein Modul ohne eigene Oberfläche, wenn die Adresse von VereinOS eine IP-Adresse ist oder wenn du ohne die Verwaltungsoberfläche arbeitest:
+
+```
+sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri /callback
+```
+
+`<id>` ist der Kurzname des Moduls. Gib dem Modul das ausgegebene `client_secret` und starte VereinOS danach neu, siehe [Neu starten](/hilfe/konfiguration#neustart).
 
 ## Modul entfernen {#entfernen}
 
-Im Menü der Karte (⋮) wählst du **Entfernen**. Mit **Daten behalten** findet das Modul seine Daten wieder, wenn du es später neu installierst. **Daten unwiderruflich löschen** entfernt auch alle Daten des Moduls, darunter Angaben über Mitglieder; dafür tippst du die Modul-ID ein. Sichere die Daten vorher mit `sudo systemctl start vos-supervisor-backup`, siehe [Jetzt sichern](/hilfe/backup#jetzt-sichern). Anmeldung und Adresse bleiben im Kern eingetragen, bis du sie mit `vos-core oidc-client remove <id>` und `vos-core ingress remove <id>` entfernst. Jeder Vorgang steht im Prüfprotokoll.
+Im Menü der Karte (⋮) wählst du **Entfernen**. Mit **Daten behalten** findet das Modul seine Daten wieder, wenn du es später neu installierst. **Daten unwiderruflich löschen** entfernt auch alle Daten des Moduls, darunter Angaben über Mitglieder; dafür tippst du die Modul-ID ein. Sichere die Daten vorher mit `sudo systemctl start vos-supervisor-backup`, siehe [Jetzt sichern](/hilfe/backup#jetzt-sichern). Anmeldung und Adresse des Moduls löscht VereinOS dabei selbst; installierst du es später neu, bekommt es eine neue Adresse. Jeder Vorgang steht im Prüfprotokoll.

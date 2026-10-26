@@ -141,13 +141,13 @@ type composeService struct {
 	MemLimit      int64             `json:"mem_limit"`
 	MemswapLimit  int64             `json:"memswap_limit"`
 	CPUs          float64           `json:"cpus"`
-	Tmpfs         []string          `json:"tmpfs"`
+	Tmpfs         []string          `json:"tmpfs,omitempty"`
 	Networks      []string          `json:"networks"`
 	Volumes       []composeMount    `json:"volumes,omitempty"`
 	Restart       string            `json:"restart"`
 	Logging       composeLogging    `json:"logging"`
 	Labels        map[string]string `json:"labels"`
-	Environment   map[string]string `json:"environment"`
+	Environment   map[string]string `json:"environment,omitempty"`
 	// Only for "postgres" modules; empty fields are left out, so the
 	// Compose file of other modules stays as it was.
 	Command     []string                  `json:"command,omitempty"`
@@ -205,13 +205,18 @@ type composeDepends struct {
 // is pinned to image, a reference with a digest ("repo@sha256:…") or an
 // image ID ("sha256:…"). A "postgres" module gets a second service db with
 // its own PostgreSQL instance, using the files in db; other modules ignore
-// db. It refuses an image reference without a digest.
-func Compose(m *manifest.Manifest, image string, db DBFiles) ([]byte, error) {
+// db. A module with a surface (ingress) gets the relay service vos_relay
+// described by ing, which it requires; a module without one must get nil.
+// It refuses an image reference without a digest.
+func Compose(m *manifest.Manifest, image string, db DBFiles, ing *Ingress) ([]byte, error) {
 	if err := checkDatabase(m); err != nil {
 		return nil, err
 	}
 	if !pinned(image) {
 		return nil, fmt.Errorf("image %q is not pinned to a digest", image)
+	}
+	if (m.Ingress != nil) != (ing != nil) {
+		return nil, fmt.Errorf("module %s: the relay of the surface (ingress) must be given exactly for a module with ingress", m.ID)
 	}
 	mem := int64(m.Resources.MemoryMB) * 1024 * 1024
 	svc := composeService{
@@ -251,6 +256,11 @@ func Compose(m *manifest.Manifest, image string, db DBFiles) ([]byte, error) {
 		f.Volumes = map[string]composeVolume{"data": {Name: Volume(m.ID)}}
 	case "postgres":
 		if err := addPostgres(&f, &svc, m, db); err != nil {
+			return nil, err
+		}
+	}
+	if ing != nil {
+		if err := addRelay(&f, &svc, m, ing); err != nil {
 			return nil, err
 		}
 	}

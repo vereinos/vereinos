@@ -18,22 +18,18 @@ import (
 // at d and returns the module endpoint (POST /api/v1/module/tiles).
 // Modules are the registered OIDC clients, read at every desk request, so
 // a removed client no longer shows its data; a module links only to the
-// address the ingress serves it under since the start. A nil argument is
+// address the ingress serves it under now. A nil argument is
 // a programming error and panics, as desk.Handler.Register does.
 func newTiles(c *core, d *desk.Handler) http.Handler {
 	if c == nil || d == nil {
 		panic("tiles: core and desk handler are required")
-	}
-	urls := map[string]string{}
-	for _, m := range c.topbarModules {
-		urls[m.ID] = m.URL
 	}
 	s, err := tiles.New(tiles.Options{
 		Store:      c.st,
 		Rights:     c.roles,
 		Clients:    c.oidc,
 		Modules:    func(ctx context.Context) ([]*manifest.Manifest, error) { return registeredManifests(ctx, c.st) },
-		ModuleURLs: urls,
+		ModuleURLs: c.mods.urls,
 	})
 	if err != nil {
 		panic(fmt.Sprintf("tiles: %v", err))

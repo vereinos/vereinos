@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -440,5 +441,41 @@ func TestHandlerAlwaysIdentifies(t *testing.T) {
 	}
 	if rec := get(h, "erika", func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "same-origin") }); rec.Code != http.StatusOK || id.calls != 2 {
 		t.Fatalf("core request: %d, calls %d; want 200, 2", rec.Code, id.calls)
+	}
+}
+
+// With Current the app grid and the CORS origins follow the modules
+// installed or removed while the core runs.
+func TestCurrentModules(t *testing.T) {
+	all, err := NewModuleSet(testModules())
+	if err != nil {
+		t.Fatal(err)
+	}
+	none, err := NewModuleSet(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cur atomic.Pointer[ModuleSet]
+	cur.Store(none)
+	h, err := NewHandler(Options{
+		CoreURL: coreURL + "/", Current: cur.Load,
+		Identifier: fakeIdentifier{}, Accounts: fakeAccounts{"admin": "Vorstand"}, Rights: fakeRights{},
+		Logger: slog.New(slog.DiscardHandler),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin := func(r *http.Request) { r.Header.Set("Origin", "https://imkerei-k7m2qx9a.verein.example") }
+	rec := get(h, "admin", origin)
+	if r := decode(t, rec); len(r.Modules) != 0 || rec.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("before: %+v %v", r.Modules, rec.Header())
+	}
+	cur.Store(all)
+	rec = get(h, "admin", origin)
+	if r := decode(t, rec); len(r.Modules) != 3 || r.Modules[0].ID != "imkerei" || rec.Header().Get("Access-Control-Allow-Origin") == "" {
+		t.Fatalf("after: %+v %v", r.Modules, rec.Header())
+	}
+	if _, err := NewModuleSet([]Module{{ID: "x", URL: "javascript:alert(1)"}}); err == nil {
+		t.Fatal("NewModuleSet accepted an invalid address")
 	}
 }

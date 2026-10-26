@@ -36,24 +36,24 @@ The supervisor checks at most every 10 seconds. After a change it can take a mom
 
 Every module comes with fixed limits. The bar shows how much memory it uses right now, compared with its limit. If the module has its own database, that counts too. Computing time is the share of the processor cores the module may use. If a value is not known right now, only the limit is shown.
 
-## Set up sign-in {#anmeldung}
-
-If a module says “Sign-in not set up yet”, members cannot sign in to it with their VereinOS account yet. You catch up on that in the terminal:
-
-```
-sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri /callback
-```
-
-`<id>` is the short name of the module. Then restart VereinOS, see [Restarting](/hilfe/konfiguration#neustart).
-
 ## Install a module {#installieren}
 
 **Add module** shows the modules that come with VereinOS, with their limits, their database and the rights they get in VereinOS. “Needs the internet” means the module may connect to the outside. After **Install** you confirm with your passkey. The supervisor then downloads the module and starts it; this mostly takes one or two minutes. You may leave the page meanwhile. Only one task runs at a time.
 
 ## After installing {#nach-dem-installieren}
 
-If the card says “Installed, but not reachable yet”, sign-in and address are still missing. For now you set both up in the terminal: sign-in as in [Set up sign-in](#anmeldung), the address with `sudo -u vereinos vos-core ingress set <id> --upstream http://<id>:<port>`. Both take effect only after a restart of VereinOS.
+VereinOS sets up the module's address and sign-in by itself. As soon as the job is done, the card shows **Open**, without a restart. If it says “Sign-in not set up”, for example because the module was installed in the terminal, choose **Set up** and confirm with your passkey; the module restarts briefly for that. If the address does not open in the browser, the DNS entry for the module addresses (`*.` in front of your domain) is usually missing.
+
+## Set up sign-in {#anmeldung}
+
+If the card says “Sign-in not set up”, the button **Set up** is enough, see [After installing](/hilfe/module#nach-dem-installieren); VereinOS does not need a restart for that. You only need the terminal for a module without its own surface, if the address of VereinOS is an IP address, or if you work without the administration surface:
+
+```
+sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri /callback
+```
+
+`<id>` is the short name of the module. Give the module the `client_secret` it prints, then restart VereinOS, see [Restarting](/hilfe/konfiguration#neustart).
 
 ## Remove a module {#entfernen}
 
-In the menu of the card (⋮) choose **Remove**. With **Keep the data** the module finds its data again if you install it later. **Delete the data irrevocably** also removes all data of the module, including details about members; for that you type the module ID. Back up the data first with `sudo systemctl start vos-supervisor-backup`, see [Back up now](/hilfe/backup#jetzt-sichern). Sign-in and address stay registered in the core until you remove them with `vos-core oidc-client remove <id>` and `vos-core ingress remove <id>`. Every task is recorded in the audit log.
+In the menu of the card (⋮) choose **Remove**. With **Keep the data** the module finds its data again if you install it later. **Delete the data irrevocably** also removes all data of the module, including details about members; for that you type the module ID. Back up the data first with `sudo systemctl start vos-supervisor-backup`, see [Back up now](/hilfe/backup#jetzt-sichern). VereinOS deletes the module's sign-in and address by itself; if you install it again later, it gets a new address. Every task is recorded in the audit log.

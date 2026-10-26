@@ -54,7 +54,7 @@ func withID(t *testing.T, id string) []byte {
 }
 
 func TestReadCatalog(t *testing.T) {
-	dir := catalogDir(t, imkerei(t))
+	dir := catalogDir(t, imkereiIngress(t))
 	addCatalogEntry(t, dir, "kasse", withID(t, "kasse"))
 
 	// A symlinked module.json and a symlinked entry directory.

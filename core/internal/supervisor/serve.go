@@ -116,14 +116,22 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 	jobEnv.Stdout, jobEnv.Stdin, jobEnv.Interactive = io.Discard, nil, false
 	api := &serveAPI{
 		status: status,
-		jobs: &jobsHandler{runner: runner, catalog: catalog, dir: dir, noPull: o.noPull, allowRootful: o.allowRootful,
-			env: jobEnv, log: log},
+		jobs: &jobsHandler{runner: runner, catalog: catalog, dir: dir, ingressDir: serveIngressDir(o.socket), noPull: o.noPull,
+			allowRootful: o.allowRootful, env: jobEnv, log: log},
 		peers: peerPolicy{verify: peerCheck, allowUnverified: o.allowUnverifiedPeer, ownUID: os.Getuid(), socketGID: gid},
 		log:   log,
 	}
 	srv := newServer(api, log)
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
+	restored := make(chan struct{})
+	go func() {
+		defer close(restored)
+		rctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer cancel()
+		restoreRelays(rctx, env, dir, log)
+	}()
+	defer func() { <-restored }()
 	log.Info("serving the module state and jobs", "socket", o.socket, "catalog", catalog)
 	select {
 	case err = <-served:
@@ -213,6 +221,11 @@ func (a *serveAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !fromCore(r) {
+		a.log.Warn("request refused: not addressed to the supervisor or forwarded by a proxy")
+		writeStatusError(w, http.StatusForbidden, "not_for_supervisor")
+		return
+	}
 	if r.URL.RawPath != "" {
 		writeStatusError(w, http.StatusNotFound, "not_found")
 		return
@@ -241,8 +254,29 @@ func (a *serveAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		a.jobs.create(w, r)
 	default:
-		writeStatusError(w, http.StatusNotFound, "not_found")
+		id, ok := strings.CutPrefix(r.URL.Path, CatalogPath+"/")
+		if !ok {
+			writeStatusError(w, http.StatusNotFound, "not_found")
+			return
+		}
+		if allowMethods(w, r, http.MethodGet) {
+			a.jobs.catalogEntry(w, id)
+		}
 	}
+}
+
+// Host is the host every client of serve names; the core uses
+// http://supervisor/… and so do the examples in the docs.
+const Host = "supervisor"
+
+// fromCore reports whether r looks like a call of the core and not like a
+// request of the core's ingress that reached this socket instead of a
+// module's (a symlink swapped in by a taken-over relay): the ingress keeps
+// the visitor's host and always sets X-Forwarded-Proto and -Host.
+func fromCore(r *http.Request) bool {
+	_, proto := r.Header["X-Forwarded-Proto"]
+	_, host := r.Header["X-Forwarded-Host"]
+	return r.Host == Host && !proto && !host
 }
 
 // allowMethods answers 405 with Allow unless r uses one of methods.

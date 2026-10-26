@@ -22,6 +22,9 @@ type Docker interface {
 	Info(ctx context.Context) (Info, error)
 	Pull(ctx context.Context, ref string) error
 	ImageInspect(ctx context.Context, ref string) (Image, error)
+	// ImageImport makes the image ref from the tar archive r (docker
+	// import), with Dockerfile instructions such as ENTRYPOINT in changes.
+	ImageImport(ctx context.Context, r io.Reader, ref string, changes []string) error
 	ComposeUp(ctx context.Context, project, file string) error
 	ComposePS(ctx context.Context, project, file string) ([]Container, error)
 	ComposeStop(ctx context.Context, project, file string) error
@@ -45,6 +48,9 @@ type Docker interface {
 	Exec(ctx context.Context, container string, env []string, stdin io.Reader, stdout io.Writer, timeout time.Duration, args ...string) error
 	// ComposeStopService stops one service of project; the others keep running.
 	ComposeStopService(ctx context.Context, project, file, service string) error
+	// ComposeUpService starts one service of project without its
+	// dependencies (compose up -d --no-deps).
+	ComposeUpService(ctx context.Context, project, file, service string) error
 }
 
 // ExecError is a command of Exec that failed. Error leaves out what the
@@ -197,6 +203,16 @@ func (c *CLI) ImageInspect(ctx context.Context, ref string) (Image, error) {
 	return img, nil
 }
 
+func (c *CLI) ImageImport(ctx context.Context, r io.Reader, ref string, changes []string) error {
+	args := []string{"import"}
+	for _, ch := range changes {
+		args = append(args, "--change", ch)
+	}
+	args = append(args, "--", "-", ref)
+	_, err := c.runIn(ctx, orDefault(c.UpTimeout, 2*time.Minute), func(cmd *exec.Cmd) { cmd.Stdin = r }, args...)
+	return err
+}
+
 func (c *CLI) ComposeUp(ctx context.Context, project, file string) error {
 	_, err := c.run(ctx, orDefault(c.UpTimeout, 2*time.Minute), "compose", "-p", project, "-f", file, "up", "-d", "--no-build")
 	return err
@@ -244,6 +260,11 @@ func (c *CLI) VolumeRemove(ctx context.Context, name string) error {
 
 func (c *CLI) ComposeStopService(ctx context.Context, project, file, service string) error {
 	_, err := c.run(ctx, orDefault(c.StopTimeout, 2*time.Minute), "compose", "-p", project, "-f", file, "stop", service)
+	return err
+}
+
+func (c *CLI) ComposeUpService(ctx context.Context, project, file, service string) error {
+	_, err := c.run(ctx, orDefault(c.UpTimeout, 2*time.Minute), "compose", "-p", project, "-f", file, "up", "-d", "--no-build", "--no-deps", service)
 	return err
 }
 

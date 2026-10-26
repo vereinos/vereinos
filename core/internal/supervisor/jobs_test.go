@@ -176,6 +176,10 @@ func TestServeJobInstallAndRemove(t *testing.T) {
 			t.Errorf("log lacks %q", want)
 		}
 	}
+	// The core removes the client itself after a job; no hint to do it.
+	if strings.Contains(res.stderr, "oidc-client remove") {
+		t.Errorf("log tells to remove the client: %s", res.stderr)
+	}
 }
 
 func TestServeJobRefused(t *testing.T) {
@@ -200,7 +204,7 @@ func TestServeJobRefused(t *testing.T) {
 		{"reserved module", `{"action":"remove","module":"core","purge":false}`, http.StatusBadRequest, "invalid_module"},
 		{"two objects", `{"action":"remove","module":"imkerei"}{}`, http.StatusBadRequest, "invalid_request"},
 		{"no JSON", `action=install`, http.StatusBadRequest, "invalid_request"},
-		{"too large", `{"action":"install","module":"imkerei","x":"` + strings.Repeat("a", 1100) + `"}`, http.StatusRequestEntityTooLarge, "too_large"},
+		{"too large", `{"action":"install","module":"imkerei","x":"` + strings.Repeat("a", 2100) + `"}`, http.StatusRequestEntityTooLarge, "too_large"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			code, body := s.post(t, JobsPath, tc.body)
@@ -217,6 +221,59 @@ func TestServeJobRefused(t *testing.T) {
 	}
 	if jobs, _ := s.jobs(t); len(jobs) != 0 {
 		t.Fatalf("jobs: %+v", jobs)
+	}
+}
+
+// A request of the core's ingress that reached the supervisor socket (a
+// visitor's host, X-Forwarded-*) never starts a job or reads anything.
+func TestServeRefusesIngressRequests(t *testing.T) {
+	d := newFake()
+	s, _ := serveWithCatalog(t, d)
+	body := `{"action":"remove","module":"imkerei","purge":true,"confirm":"imkerei"}`
+	for _, tc := range []struct {
+		name, method, host string
+		header             map[string]string
+	}{
+		{"module host", http.MethodPost, "imkerei-a1b2c3d4.verein.example", nil},
+		{"localhost", http.MethodPost, "localhost", nil},
+		{"host with port", http.MethodPost, "supervisor:80", nil},
+		{"forwarded proto", http.MethodPost, Host, map[string]string{"X-Forwarded-Proto": "https"}},
+		{"forwarded host", http.MethodPost, Host, map[string]string{"X-Forwarded-Host": "imkerei-a1b2c3d4.verein.example"}},
+		{"empty forwarded proto", http.MethodPost, Host, map[string]string{"X-Forwarded-Proto": ""}},
+		{"read with module host", http.MethodGet, "imkerei-a1b2c3d4.verein.example", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := JobsPath
+			if tc.method == http.MethodGet {
+				path = ModulesPath
+			}
+			req, err := http.NewRequest(tc.method, "http://supervisor"+path, strings.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Host = tc.host
+			for k, v := range tc.header {
+				req.Header[k] = []string{v}
+			}
+			resp, err := s.client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+			out, _ := io.ReadAll(resp.Body)
+			var e struct{ Error string }
+			if resp.StatusCode != http.StatusForbidden || json.Unmarshal(out, &e) != nil || e.Error != "not_for_supervisor" {
+				t.Fatalf("%d %s", resp.StatusCode, out)
+			}
+		})
+	}
+	if jobs, _ := s.jobs(t); len(jobs) != 0 {
+		t.Fatalf("jobs: %+v", jobs)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.calls) != 0 || d.ups != 0 || len(d.objectCalls) != 0 {
+		t.Fatalf("Docker was asked: calls %v, ups %d", d.calls, d.ups)
 	}
 }
 

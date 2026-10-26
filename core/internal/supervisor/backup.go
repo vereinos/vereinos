@@ -647,10 +647,15 @@ func psql(ctx context.Context, env Env, id string, statements ...string) error {
 // startModule starts the module of st again and waits like start.
 func startModule(ctx context.Context, env Env, dir string, st *State) error {
 	project, file := Project(st.ID), composePath(dir, st.ID)
+	if st.Ingress {
+		if err := ensureRelayDir(dir, st.ID); err != nil {
+			return err
+		}
+	}
 	if err := env.Docker.ComposeUp(ctx, project, file); err != nil {
 		return err
 	}
-	if err := waitRunning(ctx, env, project, file, st.ID, true); err != nil {
+	if err := waitRunning(ctx, env, project, file, st.ID, true, st.Ingress); err != nil {
 		return fmt.Errorf("%w; see docker compose -p %s -f %s logs", err, project, file)
 	}
 	return nil

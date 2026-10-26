@@ -36,9 +36,24 @@ Passen Client oder `redirect_uri` nicht (Schritt 2), bekommt ein Browser (`Accep
 
 Keine E-Mail-Adresse: Der Kern speichert keine. Konto- und Mitglieds-ID verlassen den Kern nie.
 
-## Module registrieren
+## Was ein Modul bekommt
 
-Bis der Supervisor (#13) das beim Installieren übernimmt, registriert die Administration ein Modul auf dem Server, als Eigentümer der Datenbank (wie `vos-core recover`):
+Installiert die Administration ein Modul mit Oberfläche (`ingress`) unter **Verwaltung → Module**, registriert der Kern es selbst als Client (siehe [Supervisor](supervisor.md#verwaltung-im-kern)). Der Supervisor gibt dem Modul dann:
+
+| Variable | Wert |
+| --- | --- |
+| `VOS_MODULE_URL` | seine Adresse ohne `/` am Ende, z. B. `https://imkerei-k7m2qx9a.verein.example` |
+| `VOS_OIDC_ISSUER` | der Issuer, also `public_url` ohne `/` am Ende; Discovery unter `<Issuer>/.well-known/openid-configuration` |
+| `VOS_OIDC_CLIENT_ID` | die Modul-ID |
+| `VOS_OIDC_CLIENT_SECRET_FILE` | `/run/secrets/oidc_client_secret`: eine Datei mit dem Secret (43 Zeichen base64url, ohne Zeilenende) |
+
+Die **Redirect-URI ist fest** `<VOS_MODULE_URL>/callback`; das Modul muss seinen Callback unter `/callback` anbieten. Das Secret liest das Modul beim Start aus der Datei, nie aus der Umgebung. Ein neues Secret (etwa nach „Einrichten“ in der Oberfläche) bekommt das Modul mit einem Neustart seines Containers; der Kern speichert es erst, wenn der Supervisor den Auftrag angenommen hat. Fehlen die Variablen, ist die Anmeldung nicht eingerichtet (Installation auf der Kommandozeile oder ohne Hostnamen in `public_url`).
+
+**Grenze:** Ein Modul mit `egress: false` erreicht den Kern noch nicht, auch nicht dessen Token-Endpunkt; den Rückweg Modul → Kern bringt Teil 4 der Modulübersicht. Bis dahin kann ein solches Modul den Code nicht selbst einlösen.
+
+## Module von Hand registrieren
+
+Ohne Oberfläche, etwa für ein Modul, das auf der Kommandozeile oder nicht vom Supervisor installiert wurde, registriert die Administration es auf dem Server, als Eigentümer der Datenbank (wie `vos-core recover`):
 
 ```sh
 sudo -u vereinos vos-core oidc-client set --manifest modules/imkerei/module.json \
@@ -56,7 +71,7 @@ vos-core oidc-client remove imkerei  # löscht den Client samt offenen Codes, To
 - Ist ein gespeichertes Manifest ungültig geworden (zum Beispiel ein Client `core` aus der Zeit vor der Reservierung) oder passen seine Rechte nicht in den Katalog, startet der Kern trotzdem. Er lässt die Rechte dieses Moduls weg und warnt im Log. Mit ungültigem Manifest kann das Modul niemanden anmelden (`invalid_client`); `list` markiert es. Abhilfe: `set` mit korrigiertem Manifest oder `remove`.
 - Exit-Codes: `0` Erfolg, `1` Datenbankfehler oder unbekannter Client bei `remove`, `2` falscher Aufruf, ungültiges Manifest oder ungültige Redirect-URI, falscher Benutzer, `core.key` fehlt oder ist unbrauchbar.
 - `set` und `remove` schreiben ins Prüfprotokoll (Akteur `system/cli`) und brauchen deshalb wie `vos-core recover` die vorhandene `<data_dir>/core.key`; fehlt sie, enden sie mit Exit-Code 2 und legen keine an. `list` kommt ohne sie aus.
-- Die Rechte des Moduls (`provides.rights`) nimmt der Kern beim Start in seinen Rechte-Katalog auf. Nach `set` mit neuen Rechten muss `vos-core` neu starten, erst dann lassen sie sich in Rollen vergeben. `set` weist darauf hin.
+- Die Rechte des Moduls (`provides.rights`) nimmt der Kern beim Start in seinen Rechte-Katalog auf. Nach `set` mit neuen Rechten muss `vos-core` neu starten, erst dann lassen sie sich in Rollen vergeben. `set` weist darauf hin. Bei einem Modul, das die Oberfläche installiert, lädt der Kern den Katalog sofort neu; nach dem Entfernen zählen die Rechte nicht mehr (gespeicherte Rechte in Rollen bleiben stehen, ohne Wirkung).
 
 ## Technik
 
@@ -65,7 +80,7 @@ vos-core oidc-client remove imkerei  # löscht den Client samt offenen Codes, To
 - Aufruf-Token: Mit demselben Signaturschlüssel signiert der Kern die Aufrufe der Pflicht-Endpunkte `/vos/*` eines Moduls, mit eigenem `typ` (`vos-call+jwt`), ohne `sub` und nur 60 Sekunden gültig. Ein ID-Token ist dort nicht gültig und ein Aufruf-Token kein ID-Token. Prüfregeln und Testvektoren: [Pflicht-Endpunkte](../sdk/pflicht-endpunkte.md).
 - Signaturschlüssel: Beim ersten Start erzeugt, `kid` ist der Thumbprint nach RFC 7638. Er liegt nur verschlüsselt in der Datenbank (AES-256-GCM, Schlüssel per HKDF aus `core.key`, wie TOTP). Lässt er sich nicht entschlüsseln, weil `core.key` ersetzt wurde, erzeugt der Kern einen neuen und warnt. Module holen ihn dann neu aus dem JWKS. Rotation folgt später.
 - Code: 32 Byte Zufall, 60 Sekunden gültig, nur einmal einlösbar (beim Einlösen gelöscht, auch wenn danach eine Prüfung scheitert). Access-Token: 32 Byte Zufall, 10 Minuten. Beide liegen nur als SHA-256 in der Datenbank. Die tägliche Bereinigung löscht abgelaufene.
-- Prüfprotokoll: `oidc.client_set` (Details: Zahl der Redirect-URIs und Rechte) und `oidc.client_remove` mit Akteur `system/cli`, `oidc.login` beim Ausstellen der Tokens mit Akteur `user/<konto-id>`. Ziel ist jeweils `oidc_client/<modul-id>`. Keine Namen, Codes, Tokens oder Secrets, auch nicht in Logs.
+- Prüfprotokoll: `oidc.client_set` (Details: Zahl der Redirect-URIs und Rechte) und `oidc.client_remove` mit Akteur `system/cli` (Kommandozeile), dem Konto (Installieren und Entfernen in der Oberfläche) oder `system/modules` mit Detail `requested_by` (Aufräumen nach einer fehlgeschlagenen Installation), `oidc.login` beim Ausstellen der Tokens mit Akteur `user/<konto-id>`. Ziel ist jeweils `oidc_client/<modul-id>`. Keine Namen, Codes, Tokens oder Secrets, auch nicht in Logs.
 
 ## Nicht enthalten (später)
 

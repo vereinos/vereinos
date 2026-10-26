@@ -1424,8 +1424,10 @@
     "cpuUnknown_one": "Use not known right now, limit {{cores}} core",
     "cpuUnknown_other": "Use not known right now, limit {{cores}} cores",
     "unmanaged": "Not installed through the supervisor, so its state is unknown.",
-    "signInMissing": "Sign-in not set up yet",
-    "signInHelp": "Help: Set up sign-in",
+    "signInMissing": "Sign-in not set up",
+    "setUp": "Set up",
+    "setUpHint": "Sets up address and sign-in of the module and restarts it for that.",
+    "setUpHelp": "Help: After installing",
     "open": "Open",
     "add": "Add module",
     "addDialog": {
@@ -1470,7 +1472,6 @@
       "installed": "{{name}} is installed.",
       "removed": "{{name}} is removed. Its data is still there.",
       "removedData": "{{name}} and its data are removed.",
-      "removedHint": "Sign-in and address of the module stay registered in the core until you remove them on the server.",
       "installFailed": "{{name}} could not be installed. {{reason}}",
       "removeFailed": "{{name}} could not be removed. {{reason}}",
       "dismiss": "Dismiss"
@@ -1496,8 +1497,6 @@
       "forbidden": "You lack the permission for this.",
       "generic": "That did not work. Try again."
     },
-    "notReachable": "Installed, but not reachable yet. For now you set up sign-in and address on the server (vos-core oidc-client set, vos-core ingress set). Both take effect only after a restart of the core.",
-    "notReachableHelp": "Help: After installing",
     "permissions": {
       "core_members_read": "Read members",
       "core_members_write": "Change members",

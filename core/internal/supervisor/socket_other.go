@@ -29,3 +29,15 @@ func secureSocket(path string, gid int) error {
 	}
 	return nil
 }
+
+// checkIngressDir checks less outside Unix, like checkSocketDir.
+func checkIngressDir(path string, fi os.FileInfo) error {
+	if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
+		return usagef("ingress directory %s must be a directory, not a symlink or file", path)
+	}
+	return nil
+}
+
+func checkOwnerOnly(string, os.FileInfo) error { return nil }
+
+func listenRelay(path string) (net.Listener, error) { return net.Listen("unix", path) }

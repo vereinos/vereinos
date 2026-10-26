@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"os"
 	"path"
 	"strings"
 	"sync/atomic"
@@ -61,31 +62,43 @@ type Options struct {
 	TotalTimeout          time.Duration
 }
 
-// Proxy serves the surfaces of the modules it was built with, each under
-// its own subdomain of the core host.
+// Proxy serves the surfaces of the modules, each under its own subdomain
+// of the core host. The modules are a Routes table: the one New built, or
+// the one the function given to Use returns at every request.
 type Proxy struct {
-	// modules by address label, the leftmost label of the module host.
-	modules map[string]*module
 	// host is the lowercased host name of the core, empty when it is an IP
 	// address (no subdomains then); port is its effective port and
 	// defaultPort the port of its scheme, meant by a Host without port.
 	host        string
 	port        string
 	defaultPort string
+	scheme      string
 	total       time.Duration
+	dial        time.Duration
+	header      time.Duration
 	// home is the start page of the core, the way back on error pages.
-	home string
+	home    string
+	now     func() time.Time
+	log     *slog.Logger
+	current func() *Routes
+}
+
+// Routes are the modules the proxy serves, by address label, the leftmost
+// label of the module host. A table never changes; Build makes a new one.
+type Routes struct {
+	byLabel map[string]*module
 }
 
 type module struct {
-	id    string
-	path  string
-	home  string
-	csp   string
-	proxy *httputil.ReverseProxy
-	tr    *http.Transport
-	br    *breaker
-	log   *slog.Logger
+	id       string
+	path     string
+	upstream string
+	home     string
+	csp      string
+	proxy    *httputil.ReverseProxy
+	tr       *http.Transport
+	br       *breaker
+	log      *slog.Logger
 }
 
 // New builds the proxy for mods (see Load).
@@ -102,14 +115,37 @@ func New(mods []Module, opts Options) (*Proxy, error) {
 	if now == nil {
 		now = time.Now
 	}
-	p := &Proxy{modules: make(map[string]*module, len(mods)), port: core.port, defaultPort: core.defaultPort, total: orDefault(opts.TotalTimeout, TotalTimeout), home: core.home}
-	if core.ip {
-		if len(mods) > 0 {
-			logger.Warn("ingress: public_url uses an IP address, which has no subdomains; module surfaces are not served")
-		}
-		return p, nil
+	p := &Proxy{port: core.port, defaultPort: core.defaultPort, scheme: core.scheme, total: orDefault(opts.TotalTimeout, TotalTimeout),
+		dial: orDefault(opts.DialTimeout, DialTimeout), header: orDefault(opts.ResponseHeaderTimeout, ResponseHeaderTimeout),
+		home: core.home, now: now, log: logger}
+	if !core.ip {
+		p.host = core.host
 	}
-	p.host = core.host
+	r, err := p.Build(mods, nil)
+	if err != nil {
+		return nil, err
+	}
+	p.current = func() *Routes { return r }
+	return p, nil
+}
+
+// Use makes the proxy take its table from current at every request
+// instead of the one New built. Call it before the proxy serves.
+func (p *Proxy) Use(current func() *Routes) { p.current = current }
+
+func (p *Proxy) routes() *Routes { return p.current() }
+
+// Build returns the table for mods. A module of prev with the same ID,
+// address, upstream and path is taken over with its transport and
+// circuit breaker; all others are new. prev may be nil.
+func (p *Proxy) Build(mods []Module, prev *Routes) (*Routes, error) {
+	r := &Routes{byLabel: make(map[string]*module, len(mods))}
+	if p.host == "" {
+		if len(mods) > 0 {
+			p.log.Warn("ingress: public_url uses an IP address, which has no subdomains; module surfaces are not served")
+		}
+		return r, nil
+	}
 	for _, md := range mods {
 		if !ValidAddress(md.ID, md.Label) {
 			return nil, fmt.Errorf("ingress: module %q: %q is not an address of the module", md.ID, md.Label)
@@ -121,16 +157,21 @@ func New(mods []Module, opts Options) (*Proxy, error) {
 		if !manifest.ValidIngressPath(md.Path) {
 			return nil, fmt.Errorf("ingress: module %s: path %q must start with a single / and contain no control characters", md.ID, md.Path)
 		}
-		m := &module{
-			id:   md.ID,
-			path: md.Path,
-			home: core.home,
-			csp:  defaultCSP(strings.TrimSuffix(core.home, "/")),
-			tr:   newTransport(up, orDefault(opts.DialTimeout, DialTimeout), orDefault(opts.ResponseHeaderTimeout, ResponseHeaderTimeout)),
-			br:   &breaker{module: md.ID, now: now, log: logger},
-			log:  logger,
+		if old := prev.module(md.Label); old != nil && old.id == md.ID && old.upstream == md.Upstream && old.path == md.Path {
+			r.byLabel[md.Label] = old
+			continue
 		}
-		scheme := core.scheme
+		m := &module{
+			id:       md.ID,
+			path:     md.Path,
+			upstream: md.Upstream,
+			home:     p.home,
+			csp:      defaultCSP(strings.TrimSuffix(p.home, "/")),
+			tr:       newTransport(up, p.dial, p.header),
+			br:       &breaker{module: md.ID, now: p.now, log: p.log},
+			log:      p.log,
+		}
+		scheme := p.scheme
 		m.proxy = &httputil.ReverseProxy{
 			Rewrite:        func(pr *httputil.ProxyRequest) { rewrite(pr, up, scheme) },
 			Transport:      m.tr,
@@ -140,9 +181,29 @@ func New(mods []Module, opts Options) (*Proxy, error) {
 			// must not reach the log.
 			ErrorLog: log.New(io.Discard, "", 0),
 		}
-		p.modules[md.Label] = m
+		r.byLabel[md.Label] = m
 	}
-	return p, nil
+	return r, nil
+}
+
+func (r *Routes) module(label string) *module {
+	if r == nil {
+		return nil
+	}
+	return r.byLabel[label]
+}
+
+// Retire closes the idle connections of the modules of r that next does
+// not serve any more; requests still running finish.
+func (r *Routes) Retire(next *Routes) {
+	if r == nil {
+		return
+	}
+	for label, m := range r.byLabel {
+		if next.module(label) != m {
+			m.tr.CloseIdleConnections()
+		}
+	}
 }
 
 func orDefault(d, def time.Duration) time.Duration {
@@ -159,6 +220,14 @@ func newTransport(up Upstream, dial, header time.Duration) *http.Transport {
 		Proxy: nil,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			if up.Socket != "" {
+				// The directory of a relay socket is writable for the relay:
+				// a symlink there must not lead the core to another socket,
+				// such as the supervisor's.
+				if fi, err := os.Lstat(up.Socket); err != nil {
+					return nil, err
+				} else if fi.Mode()&os.ModeSocket == 0 {
+					return nil, errNotSocket
+				}
 				return d.DialContext(ctx, "unix", up.Socket)
 			}
 			return d.DialContext(ctx, network, addr)
@@ -176,7 +245,7 @@ func newTransport(up Upstream, dial, header time.Duration) *http.Transport {
 
 // Close closes idle connections to the modules.
 func (p *Proxy) Close() {
-	for _, m := range p.modules {
+	for _, m := range p.routes().byLabel {
 		m.tr.CloseIdleConnections()
 	}
 }
@@ -185,7 +254,7 @@ func (p *Proxy) Close() {
 // half-open: the module failed several times in a row and has not
 // answered well since. A module the proxy does not serve is not disturbed.
 func (p *Proxy) Disturbed(id string) bool {
-	for _, m := range p.modules {
+	for _, m := range p.routes().byLabel {
 		if m.id == id {
 			return m.br.tripped()
 		}
@@ -205,7 +274,7 @@ func (p *Proxy) Wrap(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		m := p.modules[strings.TrimSuffix(host, "."+p.host)]
+		m := p.routes().module(strings.TrimSuffix(host, "."+p.host))
 		if m == nil {
 			writePage(w, r, http.StatusNotFound, pageNoModule, p.home)
 			return
@@ -558,7 +627,10 @@ func isTimeout(err error) bool {
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
-var errTooLarge = errors.New("ingress: request body too large")
+var (
+	errTooLarge  = errors.New("ingress: request body too large")
+	errNotSocket = errors.New("ingress: the upstream is not a socket")
+)
 
 // limitedBody passes at most left bytes of a request body and remembers
 // when the body was longer.

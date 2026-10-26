@@ -14,6 +14,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 )
 
 // fakeAuth lets the request through by its header X-Test: "admin" has
@@ -60,6 +61,9 @@ type fakeSup struct {
 	startErr   error
 	// started records the job requests.
 	started []JobRequest
+	// manifests answer CatalogManifest; manifestErr fails it.
+	manifests   map[string]*manifest.Manifest
+	manifestErr error
 }
 
 func (f *fakeSup) Modules(context.Context) ([]Status, error) {
@@ -74,6 +78,20 @@ func (f *fakeSup) Catalog(context.Context) ([]CatalogModule, error) {
 	defer f.mu.Unlock()
 	f.calls++
 	return f.catalog, f.catalogErr
+}
+
+func (f *fakeSup) CatalogManifest(_ context.Context, id string) (*manifest.Manifest, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	if f.manifestErr != nil {
+		return nil, f.manifestErr
+	}
+	m, ok := f.manifests[id]
+	if !ok {
+		return nil, ErrNotInCatalog
+	}
+	return m, nil
 }
 
 func (f *fakeSup) StartJob(_ context.Context, in JobRequest) (Job, error) {
@@ -232,7 +250,7 @@ func TestHandlerRights(t *testing.T) {
 }
 
 func TestHandlerWithoutSupervisor(t *testing.T) {
-	h := newTestHandler(t, Options{URLs: map[string]string{"termine": "https://termine-x.verein.example/"}})
+	h := newTestHandler(t, Options{URLs: func() map[string]string { return map[string]string{"termine": "https://termine-x.verein.example/"} }})
 	rec, out := get(t, h, "admin")
 	if rec.Code != http.StatusOK || out.Supervisor != SupervisorOff || len(out.Modules) != 3 {
 		t.Fatalf("%d %+v", rec.Code, out)
@@ -269,8 +287,10 @@ func TestHandlerMerges(t *testing.T) {
 	disturbed := map[string]bool{"imkerei": true}
 	h := newTestHandler(t, Options{
 		Supervisor: sup,
-		URLs:       map[string]string{"imkerei": "https://imkerei-k7m2qx9a.verein.example/"},
-		Disturbed:  func(id string) bool { return disturbed[id] },
+		URLs: func() map[string]string {
+			return map[string]string{"imkerei": "https://imkerei-k7m2qx9a.verein.example/"}
+		},
+		Disturbed: func(id string) bool { return disturbed[id] },
 	})
 	rec, out := get(t, h, "admin")
 	if rec.Code != http.StatusOK || out.Supervisor != SupervisorOK || len(out.Modules) != 4 {

@@ -104,7 +104,7 @@ func newEnv(t *testing.T) *env {
 			}
 			return out, nil
 		},
-		ModuleURLs: map[string]string{"imkerei": moduleURL},
+		ModuleURLs: func() map[string]string { return map[string]string{"imkerei": moduleURL} },
 		PublicURL:  publicURL,
 		Now:        func() time.Time { return e.now },
 		Logger:     slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),

@@ -146,8 +146,13 @@ func TestModuleURL(t *testing.T) {
 	if e.s.validURL("brett", "https://brett.verein.example/") || !e.s.validURL("brett", "/") {
 		t.Error("brett without address")
 	}
-	if _, err := New(Options{Store: e.st, Rights: e.rights, ModuleURLs: map[string]string{"x": "kaputt"}}); err == nil {
-		t.Error("New accepted an invalid module address")
+	// An address that is no URL lets the module link only to the core.
+	s, err := New(Options{Store: e.st, Rights: e.rights, ModuleURLs: func() map[string]string { return map[string]string{"x": "kaputt"} }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.validURL("x", "https://kaputt/") || s.validURL("x", "kaputt") || !s.validURL("x", "/") {
+		t.Error("invalid module address taken as one")
 	}
 }
 

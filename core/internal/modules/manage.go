@@ -2,10 +2,12 @@ package modules
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -48,7 +50,11 @@ type pendingJobs struct {
 }
 
 // pendingJob remembers who asked for the job: job_finished names them.
-type pendingJob struct{ id, module, action, requestedBy string }
+// rekeyed: the core stored a new client secret for the job.
+type pendingJob struct {
+	id, module, action, requestedBy string
+	rekeyed                         bool
+}
 
 func (p *pendingJobs) add(j pendingJob) {
 	p.mu.Lock()
@@ -208,6 +214,33 @@ func (h *handler) recordEnd(r *http.Request, j Job) {
 		Target: audit.Target{Type: "module", ID: j.Module}, Details: details}); err != nil {
 		h.log.ErrorContext(r.Context(), "modules api: recording the end of a job failed; trying again on the next request", "job", j.ID, "err", err)
 		h.pending.add(p)
+		return
+	}
+	if j.Action == ActionInstall && j.State == JobFailed && h.opts.Provisioner != nil {
+		h.cleanUpFailedInstall(context.WithoutCancel(r.Context()), j, p)
+	}
+}
+
+// cleanUpFailedInstall removes client and address of a module whose
+// install failed. A module the supervisor still runs (an earlier install
+// of the same version) keeps them only if the job left its client as it
+// was: after a new secret nobody knows whether the module got it, so the
+// overview says "not set up" and "Set up" makes a new one. Without an
+// answer of the supervisor an unchanged client stays until the next
+// install or remove of the module.
+func (h *handler) cleanUpFailedInstall(ctx context.Context, j Job, p pendingJob) {
+	if !p.rekeyed {
+		mods, err := h.opts.Supervisor.Modules(ctx)
+		if err != nil {
+			h.log.WarnContext(ctx, "modules api: a failed install left sign-in and address of the module; the next install or remove cleans them up", "module", j.Module, "err", err)
+			return
+		}
+		if slices.ContainsFunc(mods, func(s Status) bool { return s.ID == j.Module }) {
+			return
+		}
+	}
+	if err := h.opts.Provisioner.Unregister(ctx, systemActor, j.Module, map[string]string{"job": j.ID, "requested_by": p.requestedBy}); err != nil {
+		h.log.ErrorContext(ctx, "modules api: removing sign-in and address after a failed install failed; the next install or remove cleans them up", "module", j.Module, "err", err)
 	}
 }
 
@@ -298,7 +331,27 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request, p access.Princip
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
+	prov := h.opts.Provisioner
+	var m *manifest.Manifest
+	if in.Action == ActionInstall && prov != nil {
+		if m, err = sup.CatalogManifest(r.Context(), in.Module); errors.Is(err, ErrNotInCatalog) {
+			writeError(w, http.StatusNotFound, "not_in_catalog")
+			return
+		} else if err != nil {
+			h.unavailable(w, r, "reading the manifest of the module", err)
+			return
+		}
+		if in.SignIn, err = prov.Prepare(r.Context(), m); err != nil {
+			h.log.ErrorContext(r.Context(), "modules api: preparing the address of a module failed; the job was not started", "module", in.Module, "err", err)
+			h.abort(r, in.Module)
+			writeError(w, http.StatusInternalServerError, "internal")
+			return
+		}
+	}
 	j, err := sup.StartJob(r.Context(), in)
+	if err != nil && in.SignIn != nil {
+		h.abort(r, in.Module)
+	}
 	switch {
 	case errors.Is(err, ErrBusy):
 		writeError(w, http.StatusConflict, "busy")
@@ -318,9 +371,36 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request, p access.Princip
 		Details: map[string]string{"job": j.ID, "action": in.Action, "purge": purge, "request": strconv.FormatInt(seq, 10)}}); err != nil {
 		h.log.ErrorContext(r.Context(), "modules api: recording a started job failed", "job", j.ID, "module", in.Module, "action", in.Action, "err", err)
 	}
-	h.pending.add(pendingJob{id: j.ID, module: j.Module, action: j.Action, requestedBy: p.ID})
+	// The job runs: what the core keeps of the module follows it, even if
+	// the client goes away now.
+	ctx := context.WithoutCancel(r.Context())
+	signInFailed := false
+	switch {
+	case in.SignIn != nil:
+		if err := prov.Register(ctx, actor, m, *in.SignIn); err != nil {
+			h.log.ErrorContext(ctx, "modules api: storing sign-in and upstream of a module failed; install it again to set them up", "module", in.Module, "err", err)
+			signInFailed = true
+			h.abort(r, in.Module)
+		}
+	case in.Action == ActionRemove && prov != nil:
+		if err := prov.Unregister(ctx, actor, in.Module, nil); err != nil {
+			h.log.ErrorContext(ctx, "modules api: removing sign-in and address of a module failed", "module", in.Module, "err", err)
+		}
+	}
+	h.pending.add(pendingJob{id: j.ID, module: j.Module, action: j.Action, requestedBy: p.ID,
+		rekeyed: in.SignIn != nil && !signInFailed})
 	h.log.InfoContext(r.Context(), "modules api: job started", "job", j.ID, "module", in.Module, "action", in.Action, "purge", in.Purge)
 	writeJSON(w, http.StatusAccepted, struct {
 		Job jobJSON `json:"job"`
-	}{toJobJSON(j)})
+		// SignInFailed: the module installs, but the core could not store
+		// its sign-in; installing it again sets it up.
+		SignInFailed bool `json:"sign_in_failed,omitempty"`
+	}{toJobJSON(j), signInFailed})
+}
+
+// abort drops the address made for module id if nothing uses it.
+func (h *handler) abort(r *http.Request, id string) {
+	if err := h.opts.Provisioner.Abort(context.WithoutCancel(r.Context()), id); err != nil {
+		h.log.ErrorContext(r.Context(), "modules api: deleting an unused module address failed", "module", id, "err", err)
+	}
 }

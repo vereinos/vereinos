@@ -1424,8 +1424,10 @@
     "cpuUnknown_one": "Verbrauch gerade nicht bekannt, Grenze {{cores}} Kern",
     "cpuUnknown_other": "Verbrauch gerade nicht bekannt, Grenze {{cores}} Kerne",
     "unmanaged": "Nicht über den Supervisor installiert, deshalb ist der Zustand unbekannt.",
-    "signInMissing": "Anmeldung noch nicht eingerichtet",
-    "signInHelp": "Hilfe: Anmeldung einrichten",
+    "signInMissing": "Anmeldung nicht eingerichtet",
+    "setUp": "Einrichten",
+    "setUpHint": "Richtet Adresse und Anmeldung des Moduls ein und startet es dafür neu.",
+    "setUpHelp": "Hilfe: Nach dem Installieren",
     "open": "Öffnen",
     "add": "Modul hinzufügen",
     "addDialog": {
@@ -1470,7 +1472,6 @@
       "installed": "{{name}} ist installiert.",
       "removed": "{{name}} ist entfernt. Seine Daten sind noch da.",
       "removedData": "{{name}} und seine Daten sind entfernt.",
-      "removedHint": "Anmeldung und Adresse des Moduls bleiben im Kern eingetragen, bis du sie auf dem Server entfernst.",
       "installFailed": "{{name}} ließ sich nicht installieren. {{reason}}",
       "removeFailed": "{{name}} ließ sich nicht entfernen. {{reason}}",
       "dismiss": "Ausblenden"
@@ -1496,8 +1497,6 @@
       "forbidden": "Dafür fehlt dir die Berechtigung.",
       "generic": "Das hat nicht geklappt. Versuche es noch einmal."
     },
-    "notReachable": "Installiert, aber noch nicht erreichbar. Anmeldung und Adresse richtest du derzeit auf dem Server ein (vos-core oidc-client set, vos-core ingress set). Wirksam wird beides erst nach einem Neustart des Kerns.",
-    "notReachableHelp": "Hilfe: Nach dem Installieren",
     "permissions": {
       "core_members_read": "Mitglieder lesen",
       "core_members_write": "Mitglieder ändern",

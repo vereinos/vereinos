@@ -84,12 +84,21 @@ type Job struct {
 }
 
 // JobRequest asks the supervisor to install or remove a module. Confirm
-// must be the module ID when Purge is set.
+// must be the module ID when Purge is set. SignIn, only for install, is
+// what the module gets to sign members in.
 type JobRequest struct {
 	Action  string
 	Module  string
 	Purge   bool
 	Confirm string
+	SignIn  *SignIn
+}
+
+// SignIn is what the supervisor hands a module so that it can sign
+// members in through the core: its address (without trailing slash), the
+// issuer and its client secret. The secret goes to the supervisor only.
+type SignIn struct {
+	ModuleURL, Issuer, ClientSecret string
 }
 
 // call sends one request to the supervisor and returns status and body,
@@ -215,6 +224,9 @@ func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 			req["confirm"] = in.Confirm
 		}
 	}
+	if in.Action == ActionInstall && in.SignIn != nil {
+		req["module_url"], req["issuer"], req["client_secret"] = in.SignIn.ModuleURL, in.SignIn.Issuer, in.SignIn.ClientSecret
+	}
 	body, err := json.Marshal(req)
 	if err != nil {
 		return Job{}, err
@@ -254,6 +266,47 @@ func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 		return Job{}, ErrInvalid
 	}
 	return j, nil
+}
+
+// maxManifest is the largest manifest of the catalog the core takes, as
+// the supervisor reads it.
+const maxManifest = 64 << 10
+
+// CatalogManifest returns the manifest of module id in the catalog,
+// checked like any answer: it must validate and name id.
+func (c *Client) CatalogManifest(ctx context.Context, id string) (*manifest.Manifest, error) {
+	if !manifest.ValidID(id) {
+		return nil, ErrNotInCatalog
+	}
+	status, body, err := c.call(ctx, http.MethodGet, catalogURL+"/"+id, nil)
+	if err != nil {
+		return nil, err
+	}
+	switch status {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		var e struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(body, &e) == nil && e.Error == "not_in_catalog" {
+			return nil, ErrNotInCatalog
+		}
+		return nil, fmt.Errorf("%w %d", ErrStatus, status)
+	default:
+		return nil, fmt.Errorf("%w %d", ErrStatus, status)
+	}
+	var res struct {
+		Manifest json.RawMessage `json:"manifest"`
+	}
+	if err := json.Unmarshal(body, &res); err != nil || len(res.Manifest) == 0 || len(res.Manifest) > maxManifest {
+		return nil, ErrInvalid
+	}
+	m, err := manifest.Parse(res.Manifest)
+	if err != nil || m.ID != id {
+		c.drop(id, "catalog manifest")
+		return nil, ErrInvalid
+	}
+	return m, nil
 }
 
 // Jobs returns the last jobs of the supervisor, newest first. Entries that

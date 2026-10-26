@@ -345,7 +345,7 @@ func TestDefaultLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := p.modules[testLabel]
+	m := p.routes().module(testLabel)
 	if m.tr.ResponseHeaderTimeout != 15*time.Second || m.tr.IdleConnTimeout != 90*time.Second ||
 		m.tr.MaxIdleConnsPerHost != 8 || m.tr.Proxy != nil || p.total != 30*time.Second {
 		t.Fatalf("transport %+v, total %v", m.tr, p.total)
@@ -665,6 +665,36 @@ func TestUnixSocketUpstream(t *testing.T) {
 	rec := do(core(t, imkerei("unix:"+sock), Options{}), at("GET", "/x?y=1"))
 	if rec.Code != http.StatusOK || rec.Body.String() != "/x?y=1 imkerei-k7m2qx9a.localhost:8300 192.0.2.1" || rec.Header().Get("X-Frame-Options") != "DENY" {
 		t.Fatalf("%d %q", rec.Code, rec.Body)
+	}
+}
+
+// A symlink at the socket path is not followed: the relay may write to
+// the directory of its socket, and must not point the core elsewhere.
+func TestUnixSocketSymlinkRefused(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix sockets are for Linux and macOS servers")
+	}
+	dir, err := os.MkdirTemp("", "ingress")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	target := filepath.Join(dir, "other.sock")
+	l, err := net.Listen("unix", target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reached atomic.Bool
+	srv := &http.Server{Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Store(true) }), ReadHeaderTimeout: time.Second}
+	go srv.Serve(l)
+	t.Cleanup(func() { srv.Close() })
+	link := filepath.Join(dir, "http.sock")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	rec := do(core(t, imkerei("unix:"+link), Options{}), at("GET", "/"))
+	if rec.Code != http.StatusBadGateway || reached.Load() {
+		t.Fatalf("%d, reached %v", rec.Code, reached.Load())
 	}
 }
 

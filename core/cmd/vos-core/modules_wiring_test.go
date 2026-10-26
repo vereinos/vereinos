@@ -138,17 +138,42 @@ func TestModulesWiring(t *testing.T) {
 	}
 }
 
-// fakeJobSupervisor answers the catalog and jobs of vos-supervisor serve:
-// POST /v1/jobs starts a running job, done ends it as failed.
+// fakeJobSupervisor answers the catalog, jobs and modules of
+// vos-supervisor serve: POST /v1/jobs starts a running job (or answers 409
+// while busy), done ends it as failed. installed are the modules
+// GET /v1/modules lists; bodies are the bodies of POST /v1/jobs.
 type fakeJobSupervisor struct {
-	mu   sync.Mutex
-	jobs []map[string]any
+	mu        sync.Mutex
+	jobs      []map[string]any
+	bodies    []map[string]any
+	installed []string
+	busy      bool
+	// manifest is the catalog entry of imkerei, nil for the real one.
+	manifest []byte
+	// dir is the directory of the socket; ingress/ is next to it.
+	dir string
 }
 
 func (f *fakeJobSupervisor) done(code string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.jobs[0]["state"], f.jobs[0]["code"], f.jobs[0]["finished_at"] = "failed", code, "2026-10-26T09:01:00Z"
+}
+
+func (f *fakeJobSupervisor) set(fn func(f *fakeJobSupervisor)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fn(f)
+}
+
+// lastBody returns the body of the last POST /v1/jobs.
+func (f *fakeJobSupervisor) lastBody() map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.bodies) == 0 {
+		return nil
+	}
+	return f.bodies[len(f.bodies)-1]
 }
 
 func (f *fakeJobSupervisor) serve(t *testing.T) string {
@@ -162,6 +187,13 @@ func (f *fakeJobSupervisor) serve(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	f.dir = dir
+	manifestJSON := f.manifest
+	if manifestJSON == nil {
+		if manifestJSON, err = os.ReadFile("../../../modules/imkerei/module.json"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	path := filepath.Join(dir, "s.sock")
 	ln, err := net.Listen("unix", path)
 	if err != nil {
@@ -175,11 +207,27 @@ func (f *fakeJobSupervisor) serve(t *testing.T) string {
 		case "GET /v1/catalog":
 			fmt.Fprint(w, `{"modules":[{"id":"imkerei","name":{"en":"Beekeeping"},"version":"2026.10.0","database":"sqlite","egress":false,
 				"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read"],"installed":false}]}`)
+		case "GET /v1/catalog/imkerei":
+			_ = json.NewEncoder(w).Encode(map[string]any{"manifest": json.RawMessage(manifestJSON)})
 		case "GET /v1/jobs":
 			_ = json.NewEncoder(w).Encode(map[string]any{"jobs": f.jobs})
+		case "GET /v1/modules":
+			mods := []map[string]any{}
+			for _, id := range f.installed {
+				mods = append(mods, map[string]any{"id": id, "name": map[string]string{"en": "Beekeeping"}, "version": "2026.10.0",
+					"installed_at": "2026-10-26T09:00:00Z", "database": "", "state": "running", "health": "", "db_state": "", "db_health": "",
+					"resources": map[string]any{"memory_limit_mb": 416, "cpu_limit": 1.25, "memory_used_bytes": nil, "cpu_percent": nil}})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"modules": mods})
 		case "POST /v1/jobs":
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
+			f.bodies = append(f.bodies, in)
+			if f.busy {
+				w.WriteHeader(http.StatusConflict)
+				fmt.Fprint(w, `{"error":"busy"}`)
+				return
+			}
 			purge, _ := in["purge"].(bool)
 			j := map[string]any{"id": fmt.Sprintf("%032x", len(f.jobs)+1), "action": in["action"], "module": in["module"], "purge": purge,
 				"state": "running", "code": "", "started_at": "2026-10-26T09:00:00Z", "finished_at": nil}

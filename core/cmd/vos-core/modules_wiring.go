@@ -2,31 +2,39 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"path/filepath"
+	"strings"
+	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/ingress"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 )
 
 // newModulesAPI builds /api/v1/modules: the modules of the supervisor (if
 // supervisor_socket is set) joined with the OIDC clients, the addresses
-// the ingress serves since the start and its circuit breakers; and the
-// catalog and jobs of the supervisor, recorded in the audit log.
+// the ingress serves now and its circuit breakers; and the catalog and
+// jobs of the supervisor, recorded in the audit log. With the supervisor
+// the core sets up address, sign-in and upstream of the modules it
+// installs and drops them when it removes one.
 func newModulesAPI(c *core, authz access.Authorizer) (http.Handler, error) {
-	urls := map[string]string{}
-	for _, m := range c.topbarModules {
-		urls[m.ID] = m.URL
-	}
 	opts := modules.Options{
 		Registered: func(ctx context.Context) ([]modules.Registered, error) { return registeredModules(ctx, c) },
-		URLs:       urls,
+		URLs:       c.mods.urls,
 		Disturbed:  c.ingress.Disturbed,
 		Audit:      c.audit,
 	}
 	if c.supervisorSocket != "" {
 		opts.Supervisor = modules.NewClient(c.supervisorSocket, slog.Default())
+		opts.Provisioner = provisioner{c: c, ingressDir: filepath.Join(filepath.Dir(c.supervisorSocket), "ingress")}
 	}
 	return modules.NewHandler(opts, authz)
 }
@@ -47,4 +55,110 @@ func registeredModules(ctx context.Context, c *core) ([]modules.Registered, erro
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+// callbackPath is where a module installed through the core receives the
+// answer of the sign-in (docs/module-anmeldung.md).
+const callbackPath = "/callback"
+
+// provisioner keeps in the core what a module installed through the
+// supervisor needs: its address, its OIDC client and its upstream, the
+// socket of its relay.
+type provisioner struct {
+	c *core
+	// ingressDir is <directory of supervisor_socket>/ingress, where the
+	// supervisor puts the sockets of the relays.
+	ingressDir string
+}
+
+var _ modules.Provisioner = provisioner{}
+
+// upstream derives the socket of the relay of module id; the core never
+// takes one from an answer of the supervisor, so no path it reports can
+// lead to the supervisor's own socket.
+func (p provisioner) upstream(id string) (string, error) {
+	if !manifest.ValidID(id) {
+		return "", fmt.Errorf("modules: %q is not a module ID", id)
+	}
+	up := "unix:" + filepath.Join(p.ingressDir, id, "http.sock")
+	if _, err := ingress.ParseUpstream(up); err != nil {
+		return "", fmt.Errorf("modules: the socket of the relay of %s: %w; choose a shorter supervisor_socket", id, err)
+	}
+	return up, nil
+}
+
+func (p provisioner) Prepare(ctx context.Context, m *manifest.Manifest) (*modules.SignIn, error) {
+	if m.Ingress == nil || !ingress.ValidLabel(m.ID) {
+		return nil, nil
+	}
+	ip, err := ingress.PublicIP(p.c.publicURL)
+	if err != nil || ip {
+		return nil, err
+	}
+	if _, err := p.upstream(m.ID); err != nil {
+		return nil, err
+	}
+	label, err := ingress.EnsureAddress(ctx, p.c.st, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	u, err := ingress.ModuleURL(p.c.publicURL, label)
+	if err != nil {
+		return nil, err
+	}
+	return &modules.SignIn{ModuleURL: strings.TrimSuffix(u, "/"), Issuer: p.c.oidc.Issuer(), ClientSecret: oidc.NewClientSecret()}, nil
+}
+
+// errAddressChanged means the address of a module changed between
+// Prepare and Register; the module got the old one.
+var errAddressChanged = errors.New("modules: the address of the module changed while it was installed")
+
+func (p provisioner) Register(ctx context.Context, by audit.Actor, m *manifest.Manifest, s modules.SignIn) error {
+	up, err := p.upstream(m.ID)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	err = p.c.st.Tx(ctx, func(tx *sql.Tx) error {
+		if err := oidc.SetClientTx(ctx, tx, p.c.audit, by, m, []string{s.ModuleURL + callbackPath}, s.ClientSecret, now); err != nil {
+			return err
+		}
+		label, err := ingress.SetTx(ctx, tx, p.c.audit, by, m.ID, up, now)
+		if err != nil {
+			return err
+		}
+		if u, err := ingress.ModuleURL(p.c.publicURL, label); err != nil || strings.TrimSuffix(u, "/") != s.ModuleURL {
+			return errAddressChanged
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("modules: register %s: %w", m.ID, err)
+	}
+	p.reload(ctx)
+	return nil
+}
+
+func (p provisioner) Abort(ctx context.Context, id string) error {
+	return ingress.DropUnusedAddress(ctx, p.c.st, id)
+}
+
+func (p provisioner) Unregister(ctx context.Context, by audit.Actor, id string, details map[string]string) error {
+	// The client takes its upstream and address along (cascade).
+	if err := oidc.RemoveClientWith(ctx, p.c.st, p.c.audit, by, id, details); err != nil && !errors.Is(err, oidc.ErrUnknownClient) {
+		return err
+	}
+	if err := ingress.DropUnusedAddress(ctx, p.c.st, id); err != nil {
+		return err
+	}
+	p.reload(ctx)
+	return nil
+}
+
+// reload logs a failed reload: what is stored stays and counts from the
+// next reload or start.
+func (p provisioner) reload(ctx context.Context) {
+	if err := p.c.reloadModules(ctx); err != nil {
+		slog.ErrorContext(ctx, "vos-core: reloading the modules failed; the change takes effect with the next restart", "err", err)
+	}
 }
