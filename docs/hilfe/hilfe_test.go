@@ -19,6 +19,7 @@ import (
 
 // Section IDs every page must have; the UI links to them.
 var required = map[string][]string{
+	"backup":        {"schluessel", "aufbewahren", "zeitplan", "jetzt-sichern", "stand", "wiederherstellen"},
 	"domain":        {"dns", "warten", "zertifikat", "pausiert"},
 	"e-mail":        {"verschluesselung", "anbieter", "test", "fehler"},
 	"konfiguration": {"config-set", "public-url", "umgebung", "neustart"},
@@ -82,7 +83,7 @@ func TestPageAPI(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	want := []Summary{{"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"konfiguration", "Changing the configuration"}, {"module", "Modules"}}
+	want := []Summary{{"backup", "Backups"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"konfiguration", "Changing the configuration"}, {"module", "Modules"}}
 	if !slices.Equal(list.Pages, want) {
 		t.Errorf("list = %v, want %v", list.Pages, want)
 	}

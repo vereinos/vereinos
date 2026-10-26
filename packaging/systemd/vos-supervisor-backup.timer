@@ -1,0 +1,16 @@
+[Unit]
+Description=Nightly backup of the module databases of VereinOS
+Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md
+
+[Timer]
+# Local time of the server. The random delay is fixed per server, so the
+# servers of one provider do not all back up at the same minute.
+OnCalendar=*-*-* 03:30
+RandomizedDelaySec=1h
+FixedRandomDelay=yes
+AccuracySec=1min
+# Catch up on a run missed while the server was off.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

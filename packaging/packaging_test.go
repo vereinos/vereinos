@@ -1,0 +1,242 @@
+// Package packaging holds the Debian package (build-deb, maintainer
+// scripts, systemd units, install.sh). These tests check what can be
+// checked without root, systemd or Docker; scripts/release runs
+// systemd-analyze (check-units) and lintian on the built package.
+package packaging
+
+import (
+	"bufio"
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const recipients = "/etc/vereinos/backup-recipients.txt"
+
+// unit returns the directives of a unit file as "Section.Key" → values,
+// in order; comments and blank lines are left out.
+func unit(t *testing.T, name string) map[string][]string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("systemd", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string][]string{}
+	section := ""
+	sc := bufio.NewScanner(bytes.NewReader(data))
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		switch {
+		case line == "" || strings.HasPrefix(line, "#"):
+		case strings.HasPrefix(line, "["):
+			section = strings.Trim(line, "[]")
+		default:
+			k, v, ok := strings.Cut(line, "=")
+			if !ok {
+				t.Fatalf("%s: no key=value: %q", name, line)
+			}
+			out[section+"."+k] = append(out[section+"."+k], v)
+		}
+	}
+	return out
+}
+
+func read(t *testing.T, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestBackupUnits(t *testing.T) {
+	common := map[string]string{
+		"Service.Type":                    "oneshot",
+		"Service.Environment":             "VOS_BACKUP_KEEP_DAYS=14",
+		"Service.CapabilityBoundingSet":   "",
+		"Service.NoNewPrivileges":         "yes",
+		"Service.ProtectSystem":           "strict",
+		"Service.PrivateNetwork":          "yes",
+		"Service.IPAddressDeny":           "any",
+		"Service.RestrictAddressFamilies": "AF_UNIX",
+		"Service.Nice":                    "10",
+		"Service.IOSchedulingClass":       "idle",
+		"Service.CPUWeight":               "20",
+		"Service.UMask":                   "0077",
+	}
+	for _, tc := range []struct {
+		name, user, start, timeout string
+		writable                   []string
+		docker                     bool
+	}{
+		{"vos-core-backup.service", "vereinos", "/usr/bin/vos-core backup create --keep-days ${VOS_BACKUP_KEEP_DAYS}", "1h",
+			[]string{"/var/lib/vereinos", "/var/backups/vereinos/core"}, false},
+		{"vos-supervisor-backup.service", "vereinos-supervisor", "/usr/bin/vos-supervisor backup create --all --keep-days ${VOS_BACKUP_KEEP_DAYS}", "3h",
+			[]string{"/var/lib/vereinos-supervisor", "/var/cache/vereinos-supervisor", "/var/backups/vereinos/modules"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u := unit(t, tc.name)
+			for k, v := range common {
+				if !slices.Contains(u[k], v) {
+					t.Errorf("%s=%s missing, have %q", k, v, u[k])
+				}
+			}
+			if got := u["Service.User"]; !slices.Equal(got, []string{tc.user}) {
+				t.Errorf("User=%q", got)
+			}
+			if got := u["Service.ExecStart"]; !slices.Equal(got, []string{tc.start}) {
+				t.Errorf("ExecStart=%q", got)
+			}
+			if got := u["Service.TimeoutStartSec"]; !slices.Equal(got, []string{tc.timeout}) {
+				t.Errorf("TimeoutStartSec=%q", got)
+			}
+			if got := strings.Fields(strings.Join(u["Service.ReadWritePaths"], " ")); !slices.Equal(got, tc.writable) {
+				t.Errorf("ReadWritePaths=%q, want %q (without -)", got, tc.writable)
+			}
+			for _, k := range []string{"Service.AmbientCapabilities", "Install.WantedBy", "Unit.Wants", "Unit.Requires"} {
+				if len(u[k]) > 0 {
+					t.Errorf("%s=%q", k, u[k])
+				}
+			}
+			if tc.docker {
+				// The same Docker as vos-supervisor, never started for a backup.
+				sup := unit(t, "vos-supervisor.service")
+				for _, env := range sup["Service.Environment"] {
+					if !slices.Contains(u["Service.Environment"], env) {
+						t.Errorf("Environment=%s of vos-supervisor.service missing", env)
+					}
+				}
+				if !slices.Equal(u["Unit.Requisite"], []string{"vos-docker.service"}) || !slices.Equal(u["Unit.After"], []string{"vos-docker.service"}) {
+					t.Errorf("Requisite=%q After=%q", u["Unit.Requisite"], u["Unit.After"])
+				}
+			}
+			conds := u["Service.ExecCondition"]
+			if len(conds) != 1 {
+				t.Fatalf("ExecCondition=%q", conds)
+			}
+			testCondition(t, conds[0])
+		})
+	}
+}
+
+// testCondition runs the shell of ExecCondition against a recipients file
+// in a temporary directory: exit 0 only for a file with content, exit 1
+// (systemd: skipped, not failed) with the keygen hint otherwise.
+func testCondition(t *testing.T, cond string) {
+	t.Helper()
+	script, ok := strings.CutPrefix(cond, "/bin/sh -c '")
+	script, ok2 := strings.CutSuffix(script, "'")
+	if !ok || !ok2 || strings.Contains(script, "'") || strings.ContainsAny(script, "$%\\") {
+		t.Fatalf("ExecCondition is not /bin/sh -c '<script without quotes, $, %% or \\>': %s", cond)
+	}
+	if !strings.Contains(script, "backups are off: no recipients in "+recipients+"; set them up with: sudo vos-core backup keygen (docs/backup.md)") {
+		t.Errorf("hint missing: %s", script)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	file := filepath.Join(t.TempDir(), "recipients.txt")
+	script = strings.ReplaceAll(script, recipients, file)
+	for _, tc := range []struct {
+		name    string
+		content *string
+		code    int
+	}{
+		{"missing", nil, 1},
+		{"empty", new(""), 1},
+		{"with a key", new("age1pq1example\n"), 0},
+	} {
+		_ = os.Remove(file)
+		if tc.content != nil {
+			if err := os.WriteFile(file, []byte(*tc.content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var stderr bytes.Buffer
+		cmd := exec.Command("sh", "-c", script)
+		cmd.Stderr = &stderr
+		err := cmd.Run()
+		code := 0
+		if ee, ok := err.(*exec.ExitError); ok {
+			code = ee.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		if code != tc.code || (code != 0) != strings.Contains(stderr.String(), "sudo vos-core backup keygen") {
+			t.Errorf("%s: exit %d, want %d; stderr %q", tc.name, code, tc.code, stderr.String())
+		}
+	}
+}
+
+func TestBackupTimers(t *testing.T) {
+	for name, at := range map[string]string{"vos-core-backup.timer": "*-*-* 03:00", "vos-supervisor-backup.timer": "*-*-* 03:30"} {
+		u := unit(t, name)
+		want := map[string]string{
+			"Timer.OnCalendar":         at,
+			"Timer.RandomizedDelaySec": "1h",
+			"Timer.FixedRandomDelay":   "yes",
+			"Timer.Persistent":         "true",
+			"Timer.AccuracySec":        "1min",
+			"Install.WantedBy":         "timers.target",
+		}
+		for k, v := range want {
+			if !slices.Equal(u[k], []string{v}) {
+				t.Errorf("%s: %s=%q, want %s", name, k, u[k], v)
+			}
+		}
+		if len(u["Timer.Unit"]) > 0 {
+			t.Errorf("%s: Unit=%q; the service of the same name is meant", name, u["Timer.Unit"])
+		}
+	}
+}
+
+// Every unit in systemd/ goes into the package and into the maintainer
+// scripts.
+func TestUnitsInPackage(t *testing.T) {
+	files, err := filepath.Glob("systemd/*")
+	if err != nil || len(files) != 7 {
+		t.Fatalf("units: %v %v", files, err)
+	}
+	buildDeb, postinst, prerm, postrm := read(t, "build-deb"), read(t, "maintscripts/postinst"), read(t, "maintscripts/prerm"), read(t, "maintscripts/postrm")
+	for _, f := range files {
+		name := filepath.Base(f)
+		for script, content := range map[string]string{"build-deb": buildDeb, "postinst": postinst, "prerm": prerm, "postrm": postrm} {
+			if !strings.Contains(content, name) {
+				t.Errorf("%s does not name %s", script, name)
+			}
+		}
+	}
+	if !strings.Contains(postinst, "deb-systemd-invoke start vos-core-backup.timer vos-supervisor-backup.timer") {
+		t.Error("postinst does not start the timers")
+	}
+}
+
+// install.sh looks into the package (dpkg-deb) only after the checksum
+// matched, and tells postinst that it handles the system-wide Docker.
+func TestInstallShOrder(t *testing.T) {
+	var code []string
+	for _, line := range strings.Split(read(t, "install.sh"), "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "#") {
+			code = append(code, line)
+		}
+	}
+	first := func(s string) int {
+		i := slices.IndexFunc(code, func(l string) bool { return strings.Contains(l, s) })
+		if i < 0 {
+			t.Fatalf("install.sh has no %q", s)
+		}
+		return i
+	}
+	if sum, deb := first(`sha256sum "$deb"`), first("dpkg-deb"); sum > deb {
+		t.Errorf("checksum in line %d, dpkg-deb already in line %d", sum+1, deb+1)
+	}
+	if first("export VOS_INSTALL_SH=1") > first(`apt-get install -y -q "$deb"`) {
+		t.Error("VOS_INSTALL_SH is exported after apt-get install")
+	}
+}

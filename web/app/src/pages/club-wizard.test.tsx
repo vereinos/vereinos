@@ -198,7 +198,7 @@ describe('club wizard', () => {
     stubApi({ routes: api.routes });
     const app = await renderApp({ path: CLUB_WIZARD_PATH });
     await flush();
-    expect(heading(app.container)?.textContent).toBe('Zugang absichern');
+    expect(heading(app.container)?.textContent).toBe('Verein absichern');
     await click(button(app.container, 'Jetzt nicht'));
     await flush();
     expect(api.state.puts).toEqual([{ state: 'dismissed', step: 3 }]);
@@ -330,7 +330,7 @@ describe('club wizard', () => {
     stubApi({ routes: api.routes });
     const app = await renderApp({ path: CLUB_WIZARD_PATH });
     await flush();
-    expect(heading(app.container)?.textContent).toBe('Zugang absichern');
+    expect(heading(app.container)?.textContent).toBe('Verein absichern');
     const a = button(app.container.querySelector('main')!, link);
     expect(a.getAttribute('href')).toBe(path);
     await click(a);
@@ -348,10 +348,10 @@ describe('club wizard', () => {
     const home = await renderApp();
     await flush();
     const card = home.container.querySelector(SETUP_CARD)!;
-    expect(card.textContent).toContain('Es fehlen nur noch zwei Sicherheitstipps.');
+    expect(card.textContent).toContain('Es fehlen nur noch drei Sicherheitstipps.');
     await click(button(card, 'Weiter'));
     await flush();
-    expect(heading(home.container)?.textContent).toBe('Zugang absichern');
+    expect(heading(home.container)?.textContent).toBe('Verein absichern');
     expect(progress(home.container)).toBe('Schritt 4 von 4');
   });
 
@@ -409,6 +409,45 @@ describe('club wizard', () => {
     await click(button(app.container, 'Fertig'));
     await flush();
     expect(api.state.puts).toEqual([{ state: 'done', step: 3 }]);
+    expect(heading(app.container)?.textContent).toBe('Willkommen bei TSV');
+  });
+
+  it.each([
+    ['de', 'Backups einrichten', 'nie auf dem Server', 'Hilfe: Backups einrichten und prüfen'],
+    ['en', 'Set up backups', 'never on the server', 'Help: Setting up and checking backups'],
+  ] as const)('step 4 shows the backup card with the command and the help (%s)', async (language, title, keep, help) => {
+    const api = clubApi({ club: { name: 'TSV', color: null }, wizard: { state: 'open', step: 3 } });
+    stubApi({ routes: api.routes });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH, settings: { scheme: 'light', language } });
+    await flush();
+    const card = app.container.querySelector('main section[aria-labelledby="wizard-backup-title"]')!;
+    expect(card.querySelector('h2')?.textContent).toBe(title);
+    const code = card.querySelector('pre code');
+    expect(code?.textContent).toBe('sudo vos-core backup keygen');
+    expect(code?.className).toContain('font-mono');
+    expect(card.querySelector('pre')?.getAttribute('translate')).toBe('no');
+    expect(card.textContent).toContain(keep);
+    const link = card.querySelector<HTMLAnchorElement>('a[href="/hilfe/backup"]');
+    expect(link?.textContent).toContain(help);
+    expect(link?.target).toBe('_blank');
+    // Still the last of four steps, with three cards.
+    expect(progress(app.container)).toBe(language === 'de' ? 'Schritt 4 von 4' : 'Step 4 of 4');
+    expect(app.container.querySelectorAll('main section[aria-labelledby^="wizard-"]')).toHaveLength(3);
+    expect(api.state.puts).toEqual([]);
+  });
+
+  it.each([
+    ['Später', 'later'],
+    ['Jetzt nicht', 'dismissed'],
+  ] as const)('"%s" in step 4 leaves the wizard as before', async (label, state) => {
+    const api = clubApi({ club: { name: 'TSV', color: null }, wizard: { state: 'open', step: 3 } });
+    stubApi({ routes: api.routes });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH });
+    await flush();
+    expect(app.container.querySelector('section[aria-labelledby="wizard-backup-title"]')).toBeTruthy();
+    await click(button(app.container, label));
+    await flush();
+    expect(api.state.puts).toEqual([{ state, step: 3 }]);
     expect(heading(app.container)?.textContent).toBe('Willkommen bei TSV');
   });
 

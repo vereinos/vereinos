@@ -3,6 +3,9 @@
 # purge: that is up to the administration, after a backup.
 set -e
 
+# Every unit of the package, the backup services without [Install] too.
+UNITS="vos-core.service vos-supervisor.service vos-docker.service vos-core-backup.service vos-core-backup.timer vos-supervisor-backup.service vos-supervisor-backup.timer"
+
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
 	systemctl --system daemon-reload >/dev/null || true
 fi
@@ -10,13 +13,16 @@ fi
 if [ "$1" = remove ] && command -v deb-systemd-helper >/dev/null 2>&1; then
 	# The unit files are gone; mask keeps the enable links inert until the
 	# package comes back (unmask in postinst) or is purged.
-	deb-systemd-helper mask vos-core.service vos-supervisor.service vos-docker.service >/dev/null || true
+	# shellcheck disable=SC2086
+	deb-systemd-helper mask $UNITS >/dev/null || true
 fi
 
 if [ "$1" = purge ]; then
 	if command -v deb-systemd-helper >/dev/null 2>&1; then
-		deb-systemd-helper purge vos-core.service vos-supervisor.service vos-docker.service >/dev/null || true
-		deb-systemd-helper unmask vos-core.service vos-supervisor.service vos-docker.service >/dev/null || true
+		# shellcheck disable=SC2086
+		deb-systemd-helper purge $UNITS >/dev/null || true
+		# shellcheck disable=SC2086
+		deb-systemd-helper unmask $UNITS >/dev/null || true
 	fi
 	kept=""
 	for path in /var/lib/vereinos /var/lib/vereinos-supervisor /var/lib/vereinos-docker /var/cache/vereinos-supervisor /var/backups/vereinos /etc/vereinos; do

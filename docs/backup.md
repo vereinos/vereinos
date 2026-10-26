@@ -7,7 +7,7 @@ Ein Plattenschaden, ein Bedienfehler oder ein missglücktes Update dürfen den V
 
 Die Sicherungen sind **verschlüsselt**, und der Server selbst kann sie nicht entschlüsseln. Dafür gibt es ein Schlüsselpaar: Mit dem öffentlichen Teil (Empfänger, `age1pq1…`) verschlüsselt der Server; den geheimen Teil (Identität, `AGE-SECRET-KEY-PQ-1…`) bewahrt der Vorstand auf, **nie auf dem Server**. Wer den Server übernimmt, kann also auch keine alten Sicherungen lesen.
 
-Zeitplan (systemd-Timer), Ablage außer Haus (SFTP, S3) und eine Oberfläche folgen später. Bis dahin: die Befehle von Hand oder per eigenem Cron-Eintrag ausführen und die Dateien von Hand außer Haus kopieren (siehe unten).
+Mit dem Debian-Paket sichern zwei systemd-Timer Kern und Module jede Nacht (siehe [Zeitplan](#zeitplan)); dafür braucht es nur einmal den Schlüssel. Ablage außer Haus (SFTP, S3) und eine Anzeige in der Oberfläche folgen später. Bis dahin die Dateien von Hand außer Haus kopieren (siehe unten).
 
 ## Einmalig: Schlüssel einrichten
 
@@ -47,7 +47,7 @@ Kern und Supervisor laufen unter verschiedenen Benutzern und sehen die Daten des
 | `/var/backups/vereinos/core` | `vereinos` (Dienstbenutzer des Kerns) | `vos-core backup create` |
 | `/var/backups/vereinos/modules` | `vereinos-supervisor` | `vos-supervisor backup create` |
 
-Beide brauchen Rechte `0700`. Das Debian-Paket legt sie künftig an; bis dahin von Hand:
+Beide brauchen Rechte `0700`. Das Debian-Paket legt sie an; bei anderen Installationen von Hand:
 
 ```sh
 sudo install -d -m 0755 /var/backups/vereinos
@@ -59,12 +59,15 @@ Ein anderer Ordner geht mit `--out-dir <ordner>` oder der Umgebungsvariable `VOS
 
 ## Sichern
 
+Mit dem Paket genügt `sudo systemctl start vos-core-backup vos-supervisor-backup` (siehe [Zeitplan](#zeitplan)). Die Befehle darunter sind dieselben, von Hand:
+
 ```sh
 sudo -u vereinos vos-core backup create
-sudo -u vereinos-supervisor vos-supervisor backup create imkerei     # je Modul mit PostgreSQL
+sudo -u vereinos-supervisor vos-supervisor backup create imkerei     # ein Modul mit PostgreSQL
+sudo -u vereinos-supervisor vos-supervisor backup create --all       # alle Module mit PostgreSQL
 ```
 
-Auf der Standardausgabe steht nur der Pfad der neuen Datei, z. B. `/var/backups/vereinos/core/vereinos-core-20261026T031500Z.tar.age` (Zeit in UTC). Daneben liegt `…tar.age.sha256`. Der Supervisor braucht wie bei allen Befehlen `DOCKER_HOST` für rootless Docker (siehe [Supervisor](supervisor.md)).
+Auf der Standardausgabe steht nur der Pfad der neuen Datei (bei `--all` eine Zeile je Modul), z. B. `/var/backups/vereinos/core/vereinos-core-20261026T031500Z.tar.age` (Zeit in UTC). Daneben liegt `…tar.age.sha256`. Der Supervisor braucht wie bei allen Befehlen `DOCKER_HOST` für rootless Docker (siehe [Supervisor](supervisor.md)).
 
 | Option | Wirkung |
 | --- | --- |
@@ -72,19 +75,50 @@ Auf der Standardausgabe steht nur der Pfad der neuen Datei, z. B. `/var/backups/
 | `--keep-days N` | Backups älter als N Tage löschen (Standard 14, 1 bis 3650) |
 | `--recipients <datei>` | Empfängerdatei, sonst `/etc/vereinos/backup-recipients.txt` |
 | `--dir <ordner>` | nur `vos-supervisor`: Zustandsordner wie bei den anderen Befehlen |
+| `--all` | nur `vos-supervisor`: alle installierten Module mit PostgreSQL statt einer `<id>` |
 
 **Kern:** Der Befehl läuft als Besitzer von `core.db` (sonst Exit-Code 2 mit dem passenden `sudo -u`, wie bei `vos-core recover`), auch während der Kern läuft. Er öffnet die Datenbank ohne Migrationen (ist ihr Schema neuer als das Programm: Exit-Code 2), schreibt mit `VACUUM INTO` einen konsistenten Schnappschuss in einen privaten Ordner `<data_dir>/.backup-<zeit>-…/` (`0700`) und packt ihn zusammen mit `core.key` und genau den PDFs, die der Schnappschuss in `inbox_documents` nennt. Der Schnappschuss enthält keine freien Seiten, also auch keine Reste gelöschter Daten. Der private Ordner wird immer gelöscht, auch nach einem Fehler; Reste eines abgebrochenen Laufs entfernt der nächste. Verschwindet währenddessen ein PDF (Frist abgelaufen), versucht der Befehl es einmal neu, sonst Exit-Code 1. Danach steht `backup.create` im [Prüfprotokoll](datenschutz/pruefprotokoll.md) (Akteur `system/cli`, Ziel `backup/<dateiname>`, Details `size`, `schema_version`); dieser Eintrag liegt naturgemäß nicht im Backup selbst. Zwei gleichzeitige Läufe verhindert die Sperre `<data_dir>/backup.lock`.
 
 **Modul:** Nur für Module mit `database: "postgres"`; bei `sqlite`-Modulen (und Modulen ohne Datenbank) Exit-Code 2 „not supported yet“. Das Modul muss installiert sein und sein Dienst `db` laufen und `healthy` sein, sonst Exit-Code 1 mit dem Hinweis `vos-supervisor start <id>`. Der Supervisor nimmt seine Sperrdatei und ruft `pg_dump --format=custom` im Container `vos-db-<id>-postgres` auf (Anmeldung als `postgres` am Socket im Container, ohne Passwort; höchstens 30 Minuten). Der Abzug liegt kurz unverschlüsselt in `<dir>/backup-tmp/` (`0700`) und wird danach immer gelöscht. Die Zugangsdaten aus `secrets/<id>` kommen nie ins Backup: Bei einer Neuinstallation entstehen neue, und die Rolle legt das Init-Skript an. Das Modul läuft während des Backups weiter.
 
+**Alle Module (`--all`):** Empfängerdatei und Zielordner prüft der Befehl einmal vorab; ist dort etwas falsch, endet er mit Exit-Code 2, bevor er ein Modul anfasst. Dann sichert er jedes installierte Modul mit `database: "postgres"` nacheinander, genau wie `create <id>` (Sperrdatei und Rotation je Modul). Übersprungen werden Module ohne eigene Datenbank (Log `info`), `sqlite`-Module (Log `warn` „not supported yet“) und Module, deren `db` nicht läuft, etwa nach `vos-supervisor stop` (Log `warn` „db not running, skipped; older backups kept“): Die Rotation läuft nur nach einem erfolgreichen Backup, also bleiben deren alte Backups liegen. Läuft `db`, ist aber nicht `healthy`, oder scheitern Sperrdatei oder `pg_dump`, ist das ein Fehler; die übrigen Module werden trotzdem gesichert. Am Ende steht auf stderr `backed up N, skipped M, failed: <ids>` (ohne Fehler `failed: none`), Exit-Code `0` ohne Fehler, sonst `1`. Ohne installierte Module: Exit-Code `0` mit Hinweis.
+
 **Aufräumen (Rotation):** Nach jedem erfolgreichen Backup löscht der Befehl im Zielordner Backups derselben Art (Kern, bzw. genau dieses Modul) samt `.sha256`, die älter als `--keep-days` Tage sind; maßgeblich ist die Zeit im Dateinamen. Die **3 neuesten bleiben immer**, auch wenn sie älter sind (etwa nach einer längeren Pause). Andere Module und fremde Dateien im Ordner fasst er nie an.
 
-Ein Beispiel für einen täglichen Lauf um 3:15 Uhr bis zum systemd-Timer (`sudo crontab -e`):
+## Zeitplan
 
+Das Debian-Paket bringt zwei Timer mit, die bei der Installation eingeschaltet werden:
+
+| Timer | startet | Uhrzeit (Ortszeit des Servers) |
+| --- | --- | --- |
+| `vos-core-backup.timer` | `vos-core-backup.service`: `vos-core backup create` als `vereinos` | 3:00 bis 4:00 |
+| `vos-supervisor-backup.timer` | `vos-supervisor-backup.service`: `vos-supervisor backup create --all` als `vereinos-supervisor` | 3:30 bis 4:30 |
+
+Jeder Server wartet nach der vollen Stunde eine feste, zufällige Zeit bis zu einer Stunde (`RandomizedDelaySec=1h`, `FixedRandomDelay=yes`), damit nicht alle Server eines Anbieters in derselben Minute sichern. War der Server zur geplanten Zeit aus, holt systemd den Lauf nach dem Start nach (`Persistent=true`). Die Läufe geben dem Betrieb Vorrang (`Nice=10`, `IOSchedulingClass=idle`, `CPUWeight=20`).
+
+**Ohne Schlüssel** (`/etc/vereinos/backup-recipients.txt` fehlt oder ist leer) gilt ein Lauf als übersprungen, nicht als fehlgeschlagen. Im Journal steht dann jede Nacht `backups are off: no recipients in /etc/vereinos/backup-recipients.txt; set them up with: sudo vos-core backup keygen (docs/backup.md)`. Ist die Datei da, aber falsch (Rechte, Format), endet der Lauf mit Exit-Code 2 und gilt als fehlgeschlagen. `vos-supervisor-backup` braucht einen laufenden `vos-docker` und startet ihn nie selbst; läuft er nicht, schlägt der Lauf sichtbar fehl.
+
+```sh
+sudo systemctl start vos-core-backup vos-supervisor-backup   # jetzt sichern, kehrt nach dem Lauf zurück
+systemctl list-timers 'vos-*'                                # nächster und letzter Lauf
+sudo journalctl -u vos-core-backup -u vos-supervisor-backup  # Dateien, Übersprungenes, Fehler
+sudo systemctl disable --now vos-supervisor-backup.timer     # Zeitplan abschalten; bleibt auch nach Updates aus
 ```
-15 3 * * * runuser -u vereinos -- vos-core backup create >/dev/null
-20 3 * * * runuser -u vereinos-supervisor -- env DOCKER_HOST=unix:///run/user/<uid>/docker.sock vos-supervisor backup create imkerei >/dev/null
+
+**Aufbewahrung ändern** (Standard 14 Tage) mit einem Drop-in, ohne die Unit neu zu schreiben:
+
+```sh
+sudo systemctl edit vos-core-backup        # ebenso vos-supervisor-backup
 ```
+
+```ini
+[Service]
+Environment=VOS_BACKUP_KEEP_DAYS=30
+```
+
+Eine andere Uhrzeit geht ebenso mit `sudo systemctl edit vos-core-backup.timer` (`[Timer]`, `OnCalendar=` leer und dann neu setzen). Liegt `data_dir` des Kerns nicht in `/var/lib/vereinos`, braucht `vos-core-backup` per Drop-in `ReadWritePaths=<data_dir>`.
+
+Bei anderen Installationen (ohne Paket) die Befehle oben per eigenem Timer oder Cron-Eintrag aufrufen, als die jeweiligen Dienstbenutzer.
 
 ## Kopie außer Haus
 

@@ -66,13 +66,9 @@ case $arch in amd64 | arm64) ;; *) fail "architecture $arch is not supported, on
 
 [ -f "$deb" ] || fail "package $deb not found"
 case $deb in /*) ;; *) deb=$(pwd)/$deb ;; esac
-[ "$(dpkg-deb --field "$deb" Package 2>/dev/null)" = vereinos ] || fail "$deb is not the package vereinos"
-deb_arch=$(dpkg-deb --field "$deb" Architecture)
-[ "$deb_arch" = "$arch" ] || fail "$deb is for $deb_arch, this server is $arch: download vereinos_*_$arch.deb"
-deb_version=$(dpkg-deb --field "$deb" Version)
-
-# The checksum protects against broken downloads, not against a tampered
-# server: signatures come later (docs/installation.md).
+# The checksum first, so the fields below come from the checked download.
+# It protects against broken downloads, not against a tampered server:
+# signatures come later (docs/installation.md).
 sums=$(dirname "$deb")/SHA256SUMS
 [ -f "$sums" ] || fail "SHA256SUMS is missing next to $deb; download it from the same release"
 name=$(basename "$deb")
@@ -80,6 +76,11 @@ want=$(awk -v f="$name" '$2 == f || $2 == "*" f { print $1; exit }' "$sums")
 [ -n "$want" ] || fail "SHA256SUMS has no entry for $name"
 have=$(sha256sum "$deb" | cut -d' ' -f1)
 [ "$have" = "$want" ] || fail "checksum of $name does not match SHA256SUMS: the download is broken, download it again"
+[ "$(dpkg-deb --field "$deb" Package 2>/dev/null)" = vereinos ] || fail "$deb is not the package vereinos"
+deb_arch=$(dpkg-deb --field "$deb" Architecture)
+[ "$deb_arch" = "$arch" ] || fail "$deb is for $deb_arch, this server is $arch: download vereinos_*_$arch.deb"
+deb_version=$(dpkg-deb --field "$deb" Version)
+
 
 [ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] && [ -d /run/systemd/system ] ||
 	fail "systemd is not running as PID 1 (containers without systemd are not supported)"
@@ -148,6 +149,8 @@ fi
 
 step "Installing vereinos $deb_version"
 export DEBIAN_FRONTEND=noninteractive
+# postinst then leaves the hint about the system-wide Docker to this script.
+export VOS_INSTALL_SH=1
 apt-get update -q >/dev/null || { echo "install.sh: apt-get update failed" >&2; exit 1; }
 apt-get install -y -q "$deb" || { echo "install.sh: apt-get install failed" >&2; exit 1; }
 
@@ -231,3 +234,8 @@ else
 	echo "No one-time code: an administrator exists already, or vos-core has not started."
 	echo "See: sudo journalctl -u vos-core   (a restart gives a new code while there is no administrator)"
 fi
+
+echo
+echo "Backups run every night as soon as there is a key. Create it with"
+echo "  sudo vos-core backup keygen"
+echo "and keep the identity it prints off this server (password manager, paper)."
