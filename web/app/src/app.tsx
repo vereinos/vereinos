@@ -14,6 +14,7 @@ import { INBOX_PATH } from '@/lib/inbox';
 import { MAIL_PATH } from '@/lib/mail';
 import { DELIVER_PATH, INBOX_ADMIN_PATH, PRINT_LIST_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
 import { MEMBERS_PATH } from '@/lib/members';
+import { MODULES_PATH } from '@/lib/modules';
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notifications';
 import { RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
 import { AccountsPage } from '@/pages/accounts';
@@ -23,6 +24,7 @@ import { AdminInboxPage } from '@/pages/admin-inbox';
 import { AdminInboxDeliverPage } from '@/pages/admin-inbox-deliver';
 import { AdminInboxProtocolPage } from '@/pages/admin-inbox-protocol';
 import { AdminMailPage } from '@/pages/admin-mail';
+import { AdminModulesPage } from '@/pages/admin-modules';
 import { AdminPrintListPage } from '@/pages/admin-print-list';
 import { CalendarPage } from '@/pages/calendar';
 import { ClubWizardPage } from '@/pages/club-wizard';
@@ -124,6 +126,7 @@ export function App() {
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_SYSTEM_READ]} />}>
                 <Route path={DOMAIN_PATH} element={<DomainPage />} />
+                <Route path={MODULES_PATH} element={<AdminModulesPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_INBOX_MANAGE]} />}>
                 <Route path={INBOX_ADMIN_PATH} element={<AdminInboxPage />} />
@@ -131,7 +134,7 @@ export function App() {
                 <Route path={DELIVER_PATH} element={<AdminInboxDeliverPage />} />
                 <Route path={`${INBOX_ADMIN_PATH}/:id`} element={<AdminInboxProtocolPage />} />
               </Route>
-              {/* Later in the administration: modules, operations, web terminal. */}
+              {/* Later in the administration: operations, web terminal. */}
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Route>

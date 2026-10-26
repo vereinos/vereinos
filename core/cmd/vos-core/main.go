@@ -58,6 +58,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/modcall"
+	"codeberg.org/oerm/vereinos/core/internal/modules"
 	"codeberg.org/oerm/vereinos/core/internal/notify"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/push"
@@ -458,6 +459,9 @@ type core struct {
 	topbarModules []topbar.Module
 	// publicURL and tlsMode are public_url and tls of the configuration.
 	publicURL, tlsMode string
+	// supervisorSocket is supervisor_socket of the configuration; empty
+	// means the core does not ask vos-supervisor.
+	supervisorSocket string
 	// certMgr orders the certificates with tls "acme"; nil with tls "off".
 	// run sets it before newHandler.
 	certMgr *certs.Manager
@@ -576,7 +580,8 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	}
 	membersSvc.SetBeforeErase(eraseHooks(authSvc, inboxSvc))
 	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
-		notify: notifySvc, push: pushSvc, inbox: inboxSvc, topbarModules: barModules, publicURL: cfg.PublicURL, tlsMode: cfg.TLS}, nil
+		notify: notifySvc, push: pushSvc, inbox: inboxSvc, topbarModules: barModules, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
+		supervisorSocket: cfg.SupervisorSocket}, nil
 }
 
 // topbarModules returns the app grid entries of the modules the ingress
@@ -784,6 +789,10 @@ func newHandler(c *core) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	modulesAPI, err := newModulesAPI(c, authz)
+	if err != nil {
+		return nil, err
+	}
 	// The ingress wraps the core handler, so the security headers of the
 	// core UI never land on module answers.
 	return c.clients.Middleware(c.ingress.Wrap(server.NewHandler(version.Version, append([]server.Option{
@@ -795,6 +804,7 @@ func newHandler(c *core) (http.Handler, error) {
 		server.WithAPI(club.Prefix, clubAPI),
 		server.WithAPI(mail.Prefix, mailAPI),
 		server.WithAPI(setupdomain.Prefix, domainAPI),
+		server.WithAPI(modules.Prefix, modulesAPI),
 		server.WithAPI(topbar.Prefix, topbarAPI),
 		server.WithAPI(desk.Prefix, deskAPI),
 		server.WithAPI(notify.Prefix, notifyAPI),
@@ -882,11 +892,12 @@ func logStartup(l *slog.Logger, setLevel func(slog.Level), cfg config.Config) {
 		// addr is not used then; with tls "off" the line stays as it was.
 		l.Info("vos-core configuration", "tls", cfg.TLS, "tls_http_addr", cfg.TLSHTTPAddr, "tls_https_addr", cfg.TLSHTTPSAddr, "acme_directory_url", cfg.ACMEDirectoryURL,
 			"data_dir", cfg.DataDir, "log_level", cfg.LogLevel, "member_retention_years", cfg.MemberRetentionYears, "public_url", cfg.PublicURL,
-			"trusted_proxies", cfg.TrustedProxies, "config_file", file)
+			"trusted_proxies", cfg.TrustedProxies, "supervisor_socket", cfg.SupervisorSocket, "config_file", file)
 		return
 	}
 	l.Info("vos-core configuration", "addr", cfg.Addr, "data_dir", cfg.DataDir, "log_level", cfg.LogLevel,
-		"member_retention_years", cfg.MemberRetentionYears, "public_url", cfg.PublicURL, "trusted_proxies", cfg.TrustedProxies, "config_file", file)
+		"member_retention_years", cfg.MemberRetentionYears, "public_url", cfg.PublicURL, "trusted_proxies", cfg.TrustedProxies,
+		"supervisor_socket", cfg.SupervisorSocket, "config_file", file)
 }
 
 // printConfigErrors writes one line per problem so operators can fix all of them in one pass.

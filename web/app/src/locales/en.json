@@ -18,7 +18,8 @@
     "overview": "Overview",
     "club": "Club",
     "admin": "Administration",
-    "adminLabel": "Administration navigation"
+    "adminLabel": "Administration navigation",
+    "modules": "Modules"
   },
   "settings": {
     "title": "Settings",
@@ -1043,7 +1044,8 @@
       "inbox": "Print list, delivery records and delivering documents.",
       "printOpen_one": "{{count}} letter open",
       "printOpen_other": "{{count}} letters open",
-      "printOpenError": "Open letters could not be counted."
+      "printOpenError": "Open letters could not be counted.",
+      "modules": "Which modules run, with memory and computing time."
     },
     "club": {
       "title": "Club",
@@ -1375,5 +1377,50 @@
     },
     "empty": "Nothing set up yet. You get the details from your email provider, usually in the customer menu under “Email” or “Mailbox”.",
     "saveHint": "When you save, VereinOS asks for your passkey or code once more."
+  },
+  "modules": {
+    "title": "Modules",
+    "intro": "Which modules run and how much memory and computing time they use.",
+    "loading": "Loading modules …",
+    "error": "The modules cannot be loaded right now. Check the connection and try again.",
+    "retry": "Try again",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing …",
+    "updated": "As of {{time}}",
+    "refreshError": "Refreshing did not work. You see the previous state.",
+    "empty": "No modules installed yet.",
+    "emptyHelp": "Help: Modules and supervisor",
+    "statesHelp": "Help: What the states mean",
+    "off": {
+      "title": "Supervisor not connected",
+      "text": "So VereinOS does not know whether the modules run and how much they use. You only see the modules registered for sign-in.",
+      "help": "Help: Connect the supervisor"
+    },
+    "unavailable": {
+      "title": "State not available right now",
+      "text": "The supervisor is not answering right now. Try again in a few seconds with “Refresh”."
+    },
+    "states": {
+      "running": "running",
+      "starting": "starting",
+      "stopped": "stopped",
+      "failing": "disturbed",
+      "unknown": "unknown"
+    },
+    "version": "Version {{version}}",
+    "since": "since {{date}}",
+    "disturbed": "Its surface did not answer several times. VereinOS tries again shortly.",
+    "memoryLabel": "Memory",
+    "memory": "{{used}} MB of {{limit}} MB",
+    "memoryUnknown": "Use not known right now, limit {{limit}} MB",
+    "cpuLabel": "Computing time",
+    "cpu_one": "{{percent}} of {{cores}} core",
+    "cpu_other": "{{percent}} of {{cores}} cores",
+    "cpuUnknown_one": "Use not known right now, limit {{cores}} core",
+    "cpuUnknown_other": "Use not known right now, limit {{cores}} cores",
+    "unmanaged": "Not installed through the supervisor, so its state is unknown.",
+    "signInMissing": "Sign-in not set up yet",
+    "signInHelp": "Help: Set up sign-in",
+    "open": "Open"
   }
 }

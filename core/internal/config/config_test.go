@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -716,4 +717,49 @@ func TestTrustedProxies(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSupervisorSocket(t *testing.T) {
+	abs := filepath.Join(t.TempDir(), "s.sock")
+	if Defaults().SupervisorSocket != "" {
+		t.Fatal("the core must not be connected to a supervisor by default")
+	}
+	noDefaultFile(t)
+	quoted, _ := json.Marshal(abs)
+	path := writeFile(t, `{"supervisor_socket": `+string(quoted)+`}`)
+	cfg, err := Load([]string{"VOS_CONFIG=" + path})
+	if err != nil || cfg.SupervisorSocket != abs {
+		t.Fatalf("from file: %q, %v", cfg.SupervisorSocket, err)
+	}
+	other := abs + "2"
+	if cfg, err = Load([]string{"VOS_CONFIG=" + path, "VOS_SUPERVISOR_SOCKET=" + other}); err != nil || cfg.SupervisorSocket != other || len(cfg.UnknownEnv) != 0 {
+		t.Fatalf("env over file: %+v, %v", cfg, err)
+	}
+
+	for _, tc := range []struct {
+		name, value string
+		ok          bool
+	}{
+		{"empty is off", "", true},
+		{"absolute", abs, true},
+		{"relative", "run/s.sock", false},
+		{"dot", "./s.sock", false},
+		{"unclean", abs + "/../s.sock", false},
+		{"too long", filepath.Join(abs, strings.Repeat("s", 120)), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := Defaults()
+			c.SupervisorSocket = tc.value
+			err := c.Validate()
+			if tc.ok {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			wantErrContaining(t, err, `supervisor_socket: `, "is not an absolute, clean path")
+		})
+	}
+	_, err = Load([]string{"VOS_CONFIG=" + path, "VOS_SUPERVISOR_SOCKET=run/s.sock"})
+	wantErrContaining(t, err, `supervisor_socket: "run/s.sock" is not an absolute`, "(from VOS_SUPERVISOR_SOCKET)")
 }

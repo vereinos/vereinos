@@ -181,6 +181,18 @@ func (p *Proxy) Close() {
 	}
 }
 
+// Disturbed reports whether the circuit breaker of module id is open or
+// half-open: the module failed several times in a row and has not
+// answered well since. A module the proxy does not serve is not disturbed.
+func (p *Proxy) Disturbed(id string) bool {
+	for _, m := range p.modules {
+		if m.id == id {
+			return m.br.tripped()
+		}
+	}
+	return false
+}
+
 // Wrap sends requests for <label>.<core host> to the module and answers
 // other subdomains of the core host with 404; all other hosts go to next.
 // It decides by r.Host alone, never by X-Forwarded-Host. It belongs

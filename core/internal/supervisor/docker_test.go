@@ -24,6 +24,11 @@ func TestMain(m *testing.M) {
 			fmt.Fprintln(os.Stderr, "image reference without --:", strings.Join(args, " "))
 			os.Exit(1)
 		}
+		// Container names must follow "--" as well.
+		if len(args) > 0 && args[0] == "stats" && (len(args) < 6 || args[4] != "--") {
+			fmt.Fprintln(os.Stderr, "container names without --:", strings.Join(args, " "))
+			os.Exit(1)
+		}
 		switch {
 		case len(args) > 0 && args[0] == "info":
 			fmt.Println(`["name=seccomp,profile=builtin","name=rootless"]`)
@@ -31,6 +36,9 @@ func TestMain(m *testing.M) {
 			fmt.Println(`{"com.docker.compose.project":"vos-a","com.docker.compose.network":"x"}`)
 		case len(args) > 1 && args[0] == "image":
 			fmt.Println(`{"Id":"sha256:1","RepoDigests":["a@sha256:2"],"Size":1}`)
+		case len(args) > 0 && args[0] == "stats":
+			fmt.Println(`{"BlockIO":"0B / 0B","CPUPerc":"0.25%","Container":"vos-a-a-1","ID":"abc","MemPerc":"0.59%","MemUsage":"1.5MiB / 256MiB","Name":"vos-a-a-1","NetIO":"0B / 0B","PIDs":"3"}`)
+			fmt.Println(`{"CPUPerc":"--","Container":"vos-db-a-postgres","MemUsage":"-- / --","Name":"vos-db-a-postgres"}`)
 		case len(args) > 0 && args[0] == "compose" && strings.Contains(strings.Join(args, " "), " ps "):
 			fmt.Println(`{"Name":"n","Service":"s","State":"running"}`)
 		}
@@ -207,6 +215,8 @@ func TestCLIArguments(t *testing.T) {
 		{"volume inspect", func(c *CLI) error { _, _, err := c.ComposeProject(ctx, kindVolume, "vos-db-a"); return err }, "volume inspect --format {{json .Labels}} -- vos-db-a", ""},
 		{"network inspect", func(c *CLI) error { _, _, err := c.ComposeProject(ctx, kindNetwork, "vos-db-a"); return err }, "network inspect --format {{json .Labels}} -- vos-db-a", ""},
 		{"pull postgres", func(c *CLI) error { return c.Pull(ctx, postgresPullRef) }, "pull --quiet -- " + postgresPullRef, ""},
+		{"stats", func(c *CLI) error { _, err := c.Stats(ctx, []string{"vos-a-a-1", "vos-db-a-postgres"}); return err },
+			"stats --no-stream --format {{json .}} -- vos-a-a-1 vos-db-a-postgres", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

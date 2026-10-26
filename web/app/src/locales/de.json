@@ -18,7 +18,8 @@
     "overview": "Übersicht",
     "club": "Verein",
     "admin": "Verwaltung",
-    "adminLabel": "Navigation der Verwaltung"
+    "adminLabel": "Navigation der Verwaltung",
+    "modules": "Module"
   },
   "settings": {
     "title": "Einstellungen",
@@ -1043,7 +1044,8 @@
       "inbox": "Druckliste, Zustellprotokolle und Dokumente zustellen.",
       "printOpen_one": "{{count}} Brief offen",
       "printOpen_other": "{{count}} Briefe offen",
-      "printOpenError": "Offene Briefe konnten nicht gezählt werden."
+      "printOpenError": "Offene Briefe konnten nicht gezählt werden.",
+      "modules": "Welche Module laufen, mit Speicher und Rechenzeit."
     },
     "club": {
       "title": "Verein",
@@ -1375,5 +1377,50 @@
     },
     "empty": "Noch nichts eingerichtet. Die Angaben bekommst du von deinem E-Mail-Anbieter, meist im Kundenmenü unter „E-Mail“ oder „Postfach“.",
     "saveHint": "Beim Speichern fragt VereinOS noch einmal nach deinem Passkey oder Code."
+  },
+  "modules": {
+    "title": "Module",
+    "intro": "Welche Module laufen und wie viel Speicher und Rechenzeit sie brauchen.",
+    "loading": "Module werden geladen …",
+    "error": "Die Module lassen sich gerade nicht laden. Prüfe die Verbindung und versuche es erneut.",
+    "retry": "Erneut versuchen",
+    "refresh": "Aktualisieren",
+    "refreshing": "Wird aktualisiert …",
+    "updated": "Stand: {{time}} Uhr",
+    "refreshError": "Aktualisieren hat nicht geklappt. Du siehst den Stand von vorher.",
+    "empty": "Noch keine Module installiert.",
+    "emptyHelp": "Hilfe: Module und Supervisor",
+    "statesHelp": "Hilfe: Was die Zustände bedeuten",
+    "off": {
+      "title": "Supervisor nicht verbunden",
+      "text": "VereinOS weiß deshalb nicht, ob die Module laufen und wie viel sie brauchen. Du siehst nur die Module, die für die Anmeldung eingetragen sind.",
+      "help": "Hilfe: Supervisor verbinden"
+    },
+    "unavailable": {
+      "title": "Zustand gerade nicht abrufbar",
+      "text": "Der Supervisor antwortet gerade nicht. Versuche es in ein paar Sekunden noch einmal mit „Aktualisieren“."
+    },
+    "states": {
+      "running": "läuft",
+      "starting": "startet",
+      "stopped": "angehalten",
+      "failing": "gestört",
+      "unknown": "unbekannt"
+    },
+    "version": "Version {{version}}",
+    "since": "seit {{date}}",
+    "disturbed": "Die Oberfläche hat mehrmals nicht geantwortet. VereinOS versucht es in Kürze wieder.",
+    "memoryLabel": "Speicher",
+    "memory": "{{used}} MB von {{limit}} MB",
+    "memoryUnknown": "Verbrauch gerade nicht bekannt, Grenze {{limit}} MB",
+    "cpuLabel": "Rechenzeit",
+    "cpu_one": "{{percent}} von {{cores}} Kern",
+    "cpu_other": "{{percent}} von {{cores}} Kernen",
+    "cpuUnknown_one": "Verbrauch gerade nicht bekannt, Grenze {{cores}} Kern",
+    "cpuUnknown_other": "Verbrauch gerade nicht bekannt, Grenze {{cores}} Kerne",
+    "unmanaged": "Nicht über den Supervisor installiert, deshalb ist der Zustand unbekannt.",
+    "signInMissing": "Anmeldung noch nicht eingerichtet",
+    "signInHelp": "Hilfe: Anmeldung einrichten",
+    "open": "Öffnen"
   }
 }
