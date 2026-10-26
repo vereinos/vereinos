@@ -523,8 +523,10 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	// A member who leaves today loses access at once; for a later date the
-	// daily purge locks the account.
+	// Only someone who may withdraw the roles of the member's account
+	// records a leaving. A member who leaves today loses access at once;
+	// for a later date the daily purge locks the account.
+	membersSvc.SetLeaveGuard(leaveGuard(authSvc, rolesSvc))
 	membersSvc.SetAfterLeave(func(ctx context.Context, _ string) error {
 		_, err := authSvc.LockLeftMembers(ctx)
 		return err

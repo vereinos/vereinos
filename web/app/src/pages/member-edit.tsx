@@ -119,6 +119,11 @@ export function MemberEditPage() {
     } catch (err) {
       const { problem, result } = submitError(err);
       if (problem === 'notFound') setPage({ state: 'notFound' });
+      // The core also refuses when the member's account holds roles the
+      // person may not withdraw; it does not say which case it is.
+      if (err instanceof ApiError && err.status === 403 && err.code === 'forbidden') {
+        return { message: t('members.leave.forbidden') };
+      }
       return result;
     }
   }

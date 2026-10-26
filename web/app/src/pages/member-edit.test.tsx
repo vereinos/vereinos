@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import de from '@/locales/de.json';
+import en from '@/locales/en.json';
 import { click, expectForbidden, flush, jsonResponse } from '@/test/render';
 import {
   apiMember,
@@ -321,6 +323,33 @@ describe('leaving', () => {
     expect(body(mock, 'POST', `/api/v1/members/${m.id}/leave`)).toEqual({ left_on: '2027-03-31' });
     expect(app.text()).toContain('Austritt zum 31.03.2027');
     expect(input(app.container, 'given_name').value).toBe('Augusta');
+  });
+});
+
+describe('leaving refused for the account roles', () => {
+  it('says why on 403 forbidden and keeps the date', async () => {
+    const m = apiMember('Ada', 'Lovelace');
+    stubMembersApi({
+      members: [m],
+      override: (method, url) =>
+        method === 'POST' && url.endsWith('/leave') ? jsonResponse({ error: 'forbidden' }, 403) : undefined,
+    });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    await flush();
+    const section = byText(app.container, 'section', 'Austrittsdatum');
+    await type(input(app.container, 'left_on'), '2026-12-31');
+    await click(byText(section, 'button', 'Austritt erfassen'));
+    await flush();
+    const message = section.querySelector('[aria-live]')?.textContent ?? '';
+    expect(message).toBe(de.members.leave.forbidden);
+    expect(message).not.toBe(de.members.form.forbidden);
+    expect(input(app.container, 'left_on').value).toBe('2026-12-31');
+    expect(app.text()).not.toContain('Austritt zum');
+  });
+
+  it('has the text in de and en', () => {
+    expect(de.members.leave.forbidden).toContain('Rollen, die du nicht entziehen darfst');
+    expect(en.members.leave.forbidden).toContain('roles you may not withdraw');
   });
 });
 

@@ -55,6 +55,10 @@ const (
 	// delete accounts of members who left or were erased.
 	accountsActorID = "accounts"
 
+	// codeMemberLeaving (restore_roles): the member has a leaving date,
+	// so the account gets no role back (as roles.CodeMemberLeaving).
+	codeMemberLeaving = "member_leaving"
+
 	// maxRestoreRoles limits restore_roles, so the account.unlock entry
 	// stays within the size of an audit entry.
 	maxRestoreRoles = 16
@@ -362,7 +366,10 @@ func (s *Service) allLockedRoles(ctx context.Context, accountID string) (map[str
 // account.unlock with the requested roles, (3) assigns the roles and (4)
 // forgets the remembered roles. If (3) fails, the account is active with
 // fewer rights than requested, the list stays and the error is returned.
-// An active account is returned unchanged, without an entry. An account
+// If the member has a leaving date in the future, restore must be empty
+// (a ValidationError with restore_roles=member_leaving after the rights
+// check, the account stays locked): its roles would end on that day
+// without a further check (migration 0026). An active account is returned unchanged, without an entry. An account
 // locked because its member left, or whose member has left, stays locked
 // (ErrMemberLeft). It fails like Lock with ErrReauthRequired, ErrNotFound
 // and ErrSelf.
@@ -380,12 +387,16 @@ func (s *Service) Unlock(ctx context.Context, sess Session, id string, restore [
 	if acc.DisabledReason == DisabledMemberLeft {
 		return Account{}, ErrMemberLeft
 	}
+	var leaving bool
 	if acc.MemberID != "" {
-		if left, err := s.memberLeft(ctx, acc.MemberID); err != nil {
+		leftOn, err := s.memberLeftOn(ctx, acc.MemberID)
+		if err != nil {
 			return Account{}, fmt.Errorf("auth: unlock account: %w", err)
-		} else if left {
+		}
+		if s.hasLeft(leftOn) {
 			return Account{}, ErrMemberLeft
 		}
+		leaving = leftOn.Valid
 	}
 	locked, err := s.lockedRoles(ctx, acc.ID)
 	if err != nil {
@@ -403,6 +414,9 @@ func (s *Service) Unlock(ctx context.Context, sess Session, id string, restore [
 	by := audit.Actor{Type: audit.ActorUser, ID: sess.AccountID}
 	if err := s.roles.MayAssign(ctx, by, restore); err != nil {
 		return Account{}, err
+	}
+	if leaving && len(restore) > 0 {
+		return Account{}, &ValidationError{Fields: map[string]string{"restore_roles": codeMemberLeaving}}
 	}
 	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE accounts SET disabled_at = NULL, disabled_reason = NULL WHERE id = ? AND disabled_reason = ?`,
@@ -446,18 +460,21 @@ func (s *Service) Unlock(ctx context.Context, sess Session, id string, restore [
 	return acc, nil
 }
 
-// memberLeft reports whether the member has left by today. It reads only
-// left_on of members.
+// memberLeft reports whether the member has left by today.
 func (s *Service) memberLeft(ctx context.Context, memberID string) (bool, error) {
+	leftOn, err := s.memberLeftOn(ctx, memberID)
+	return s.hasLeft(leftOn), err
+}
+
+// memberLeftOn returns the leaving date of the member, invalid without one
+// or for an unknown member. It reads only left_on of members.
+func (s *Service) memberLeftOn(ctx context.Context, memberID string) (sql.NullString, error) {
 	var leftOn sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT left_on FROM members WHERE id = ?`, memberID).Scan(&leftOn)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return sql.NullString{}, nil
 	}
-	if err != nil {
-		return false, err
-	}
-	return s.hasLeft(leftOn), nil
+	return leftOn, err
 }
 
 // rolesDetails lists role ids for an audit entry: "roles" holds as many

@@ -416,6 +416,10 @@ func TestUnassignAndErrors(t *testing.T) {
 		"GET /api/v1/roles": reply(http.StatusForbidden, map[string]string{"error": "forbidden"}),
 		// The core asks no confirmation for members; vos must not try one.
 		"POST /api/v1/members/m-1/leave": reply(http.StatusForbidden, map[string]string{"error": "reauth_required"}),
+		"POST /api/v1/members/m-2/leave": reply(http.StatusForbidden, map[string]string{"error": "forbidden"}),
+		"PUT /api/v1/roles/kasse/principals/acc-2": func(w http.ResponseWriter, _ *http.Request) {
+			writeJSONResponse(w, http.StatusBadRequest, map[string]any{"error": "invalid", "fields": map[string]string{"principal": "member_leaving"}})
+		},
 	})
 	env := signIn(t, f)
 	for _, tc := range []struct {
@@ -429,6 +433,8 @@ func TestUnassignAndErrors(t *testing.T) {
 		{[]string{"roles", "rights"}, 1, "try again in 42 seconds"},
 		{[]string{"roles", "list"}, 1, "not allowed: your roles do not permit this; ask an administrator"},
 		{[]string{"members", "leave", "m-1", "--on", "2026-10-01"}, 1, "needs a fresh confirmation"},
+		{[]string{"members", "leave", "m-2", "--on", "2026-10-01"}, 1, "vos: not allowed: you may be missing the right to edit members, or this person's account holds roles you may not withdraw (such as administration); ask an administrator to record the leaving\n"},
+		{[]string{"roles", "assign", "kasse", "acc-2"}, 1, "vos: not assigned: this person has a leaving date; their account gets no new role, because its roles end on that day\n"},
 		{[]string{"roles", "assign", "kasse"}, 2, "want 2 argument(s)"},
 		{[]string{"roles", "create", "x"}, 2, "unknown command"},
 		{[]string{"nothing"}, 2, "vos – VereinOS administration"},

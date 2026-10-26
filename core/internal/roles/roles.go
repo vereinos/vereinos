@@ -15,10 +15,11 @@
 // says so (Assign, RemovePrincipal). The last account holding "admin"
 // cannot lose it.
 //
-// Principals are account IDs, and roles are only assigned to existing
-// accounts. The check reads the accounts table of the same database in the
-// assigning transaction, without importing package auth; triggers from
-// migration 0007 back it. Assignments from older databases whose principal
+// Principals are account IDs, and roles are only assigned to existing,
+// active accounts whose member has no leaving date. The check reads the
+// accounts table and left_on of members in the assigning transaction,
+// without importing package auth or members; triggers from migrations
+// 0007, 0009 and 0026 back it. Assignments from older databases whose principal
 // has no account grant nothing, never count as an administrator and can
 // still be withdrawn.
 //
@@ -61,6 +62,10 @@ const (
 	CodeUnknownAccount = "unknown_account"
 	// CodeAccountDisabled means the account is locked and gets no role.
 	CodeAccountDisabled = "account_disabled"
+	// CodeMemberLeaving means the account's member has a leaving date and
+	// the account gets no new role: on that day its roles end without a
+	// further check (auth.LockLeftMembers).
+	CodeMemberLeaving = "member_leaving"
 )
 
 // Audit actions.
@@ -409,8 +414,10 @@ func (s *Service) Assign(ctx context.Context, principalID, role string) error {
 
 // AssignAs gives principalID the role on behalf of by. Assigning a role
 // the principal already holds changes nothing. principalID must be an
-// account; that is checked after the rights of by, so an actor who may
-// not assign the role does not learn which accounts exist.
+// account (CodeUnknownAccount), not locked (CodeAccountDisabled) and its
+// member must have no leaving date (CodeMemberLeaving); that is checked
+// after the rights of by, so an actor who may not assign the role does not
+// learn which accounts exist.
 func (s *Service) AssignAs(ctx context.Context, by audit.Actor, principalID, role string) error {
 	if err := checkActor(by); err != nil {
 		return err
@@ -432,15 +439,17 @@ func (s *Service) assign(ctx context.Context, by audit.Actor, principalID, roleI
 				return err
 			}
 		}
-		ok, disabled, err := accountState(ctx, tx, principalID)
+		st, err := accountState(ctx, tx, principalID)
 		if err != nil {
 			return err
 		}
 		switch {
-		case !ok:
+		case !st.exists:
 			return &ValidationError{Fields: map[string]string{"principal": CodeUnknownAccount}}
-		case disabled:
+		case st.disabled:
 			return &ValidationError{Fields: map[string]string{"principal": CodeAccountDisabled}}
+		case st.leaving:
+			return &ValidationError{Fields: map[string]string{"principal": CodeMemberLeaving}}
 		}
 		res, err := tx.ExecContext(ctx,
 			`INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES (?, ?, ?)
@@ -756,17 +765,32 @@ func keepAnAdmin(ctx context.Context, tx *sql.Tx, principalID string) error {
 	return nil
 }
 
-// accountState reports whether principalID is the id of an account and
-// whether that account is locked. Only the columns id and disabled_at of
-// the accounts table (package auth) are used; the id never changes (see
-// store/doc.go and the trigger accounts_id_fixed), and a locked account
-// gets no role (trigger role_assignments_no_disabled_account, 0009).
-func accountState(ctx context.Context, q querier, principalID string) (exists, disabled bool, err error) {
-	err = q.QueryRowContext(ctx, `SELECT disabled_at IS NOT NULL FROM accounts WHERE id = ?`, principalID).Scan(&disabled)
+// accountInfo is what assign needs to know about a principal's account.
+type accountInfo struct {
+	exists   bool
+	disabled bool // locked
+	leaving  bool // the member has a leaving date, past, today or future
+}
+
+// accountState reads the account principalID. Only the columns id,
+// disabled_at and member_id of accounts (package auth) and id and left_on
+// of members (package members) are used; the id never changes (see
+// store/doc.go and the trigger accounts_id_fixed). A locked account gets
+// no role (trigger role_assignments_no_disabled_account, 0009), nor does
+// one whose member is leaving (role_assignments_no_leaving_member, 0026).
+func accountState(ctx context.Context, q querier, principalID string) (accountInfo, error) {
+	a := accountInfo{exists: true}
+	err := q.QueryRowContext(ctx,
+		`SELECT a.disabled_at IS NOT NULL,
+			EXISTS (SELECT 1 FROM members m WHERE m.id = a.member_id AND m.left_on IS NOT NULL)
+		 FROM accounts a WHERE a.id = ?`, principalID).Scan(&a.disabled, &a.leaving)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, false, nil
+		return accountInfo{}, nil
 	}
-	return err == nil, disabled, err
+	if err != nil {
+		return accountInfo{}, err
+	}
+	return a, nil
 }
 
 type querier interface {

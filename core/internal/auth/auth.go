@@ -215,7 +215,8 @@ type Account struct {
 	// DisabledMemberLeft), "" while it is active.
 	DisabledReason string
 	// LockedRoles are the roles remembered when the administration locked
-	// the account, sorted; filled only by Accounts, Lock and Unlock.
+	// the account, sorted; filled only by Accounts, AccountOfMember, Lock
+	// and Unlock.
 	LockedRoles []string
 	// memberErased: the account is active and its member was erased
 	// (accounts.member_erased_at); LockLeftMembers locks it once another
@@ -519,6 +520,22 @@ func (s *Service) Account(ctx context.Context, id string) (Account, error) {
 	}
 	if err != nil {
 		return Account{}, fmt.Errorf("auth: account: %w", err)
+	}
+	return a, nil
+}
+
+// AccountOfMember returns the account of the member memberID with its
+// remembered roles (LockedRoles), ErrNotFound if the member has none.
+func (s *Service) AccountOfMember(ctx context.Context, memberID string) (Account, error) {
+	a, err := scanAccount(s.db.QueryRowContext(ctx, selectAccount+` WHERE member_id = ?`, memberID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Account{}, ErrNotFound
+	}
+	if err != nil {
+		return Account{}, fmt.Errorf("auth: account of member: %w", err)
+	}
+	if a.LockedRoles, err = s.lockedRoles(ctx, a.ID); err != nil {
+		return Account{}, err
 	}
 	return a, nil
 }

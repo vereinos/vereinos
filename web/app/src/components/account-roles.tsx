@@ -161,6 +161,7 @@ export function useRoleAssignments(onAccountsStale?: () => void): RoleAssignment
         stale.current?.();
         return { text: t('roles.error.unknownAccount') };
       }
+      if (err.status === 400 && err.fields.principal === 'member_leaving') return { text: t('roles.error.memberLeaving') };
       if (err.status === 403 && err.code === 'forbidden') return { text: t('roles.error.forbidden') };
       if (err.status === 404) {
         reload();

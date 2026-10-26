@@ -397,6 +397,24 @@ func TestAPIAssignDisabledAccount(t *testing.T) {
 	}
 }
 
+func TestAPIAssignLeavingMember(t *testing.T) {
+	a := newAPI(t)
+	for _, q := range []string{
+		`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at)
+		 VALUES ('m2', 'P', 'Zwei', '2020-01-01', '2099-12-31', '2026-10-22T09:00:00Z', '2026-10-22T09:00:00Z')`,
+		`UPDATE accounts SET member_id = 'm2' WHERE id = '` + acct("p2") + `'`,
+	} {
+		if _, err := a.st.DB().ExecContext(a.ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := len(a.entries())
+	a.wantError(a.do(acct("root"), "PUT", Prefix+"/lesen/principals/"+acct("p2"), ""), 400, "invalid", map[string]string{"principal": "member_leaving"})
+	if n := len(a.entries()); n != before {
+		t.Fatalf("audit entries = %d, want %d", n, before)
+	}
+}
+
 func stale(r *http.Request) { r.Header.Set("X-Test-Stale", "1") }
 
 func (a *apiTest) doStale(principal, method, path, body string) *httptest.ResponseRecorder {

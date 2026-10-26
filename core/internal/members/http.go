@@ -220,6 +220,10 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, id string, err er
 		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)
 	case errors.Is(err, ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", nil)
+	case errors.Is(err, access.ErrForbidden):
+		// Leave guard: the same code as a missing right, so nobody
+		// learns that the member's account holds roles.
+		writeError(w, http.StatusForbidden, "forbidden", nil)
 	default:
 		slog.ErrorContext(r.Context(), "members api: request failed", "method", r.Method, "id", id, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal", nil)
