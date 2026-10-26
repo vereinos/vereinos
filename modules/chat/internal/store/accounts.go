@@ -89,3 +89,14 @@ func (s *Store) SessionSubject(ctx context.Context, tokenHash string, now time.T
 	}
 	return subject, nil
 }
+
+// DeleteSession removes the session with tokenHash (sign-out). An unknown
+// hash changes nothing.
+func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, tokenHash); err != nil {
+			return fmt.Errorf("store: delete session: %w", err)
+		}
+		return nil
+	})
+}

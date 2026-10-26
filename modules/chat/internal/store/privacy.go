@@ -166,6 +166,10 @@ type Erasure struct {
 // (with hand-over of the lead, empty conversations are deleted), then
 // direct keys, account and sessions. A TRUNCATE checkpoint follows, so no
 // copy stays in the WAL. Unknown subjects change nothing.
+//
+// If the checkpoint fails after the commit, Erase returns the Erasure
+// together with the error: the data is gone from the tables, and the
+// caller must still end streams and tell the others.
 func (s *Store) Erase(ctx context.Context, subject string, now time.Time) (Erasure, error) {
 	out := Erasure{Recipients: map[int64][]string{}}
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -253,7 +257,7 @@ func (s *Store) Erase(ctx context.Context, subject string, now time.Time) (Erasu
 		return Erasure{}, err
 	}
 	if err := s.Checkpoint(ctx); err != nil {
-		return Erasure{}, err
+		return out, err
 	}
 	return out, nil
 }

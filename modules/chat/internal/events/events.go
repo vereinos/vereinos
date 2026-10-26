@@ -202,6 +202,15 @@ func (h *Hub) drop(st *stream) {
 	}
 	h.total--
 	close(st.done)
+	// Free the queued events now, not when the stream's goroutine gets
+	// round to it: a stuck stream must not keep up to 64 events alive.
+	for {
+		select {
+		case <-st.ch:
+		default:
+			return
+		}
+	}
 }
 
 // Disconnect ends all streams of subject, e.g. after its erasure.

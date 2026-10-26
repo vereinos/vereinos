@@ -9,6 +9,9 @@ dist/
 # UI build output: embedded into vos-core, built with `cd web && pnpm build`
 /core/internal/webui/static/*
 !/core/internal/webui/static/.gitkeep
+# Chat UI: embedded into vos-chat, built from web/chat
+/modules/chat/internal/webui/static/*
+!/modules/chat/internal/webui/static/.gitkeep
 
 # Software factory: local state per developer
 /.worktrees/

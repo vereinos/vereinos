@@ -75,6 +75,9 @@ func ParseTime(s string) (time.Time, error) { return time.Parse(time.RFC3339, s)
 type Store struct {
 	w *sql.DB // one connection, all writes
 	r *sql.DB // readers
+
+	// checkpointErr, if set, makes Checkpoint fail (tests only).
+	checkpointErr error
 }
 
 // Open opens or creates the database at path (directory 0700, file 0600)
@@ -160,6 +163,9 @@ func (s *Store) Ping(ctx context.Context) error {
 // Checkpoint copies the WAL into the database file and truncates it to
 // zero bytes, so deleted content leaves no copy there.
 func (s *Store) Checkpoint(ctx context.Context) error {
+	if s.checkpointErr != nil {
+		return s.checkpointErr
+	}
 	for attempt := 0; ; attempt++ {
 		var busy, logFrames, done int
 		if err := s.w.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &done); err != nil {

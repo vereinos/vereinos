@@ -2,18 +2,22 @@
 
 Kurz Bescheid sagen im Verein, ohne WhatsApp-Gruppe: Gespräche zu zweit und in Gruppen zwischen Konten des Vereins. Grundlage ist das [Konzept](../../docs/konzept-chat.md), der Datenschutz steht im [Verarbeitungsverzeichnis](../../docs/datenschutz/chat.md).
 
-**Stand: Teil 1.** Ein Go-Server ohne Oberfläche: Anmeldung über den Kern, Gespräche, Nachrichten über eine JSON-API und Server-Sent Events, die Pflicht-Endpunkte `/vos/*` und die Löschfrist. Die Oberfläche (PWA) kommt mit Teil 2, Dateien, Zähler in der oberen Leiste, Benachrichtigungen, Suche und Gruppen aus Rollen mit Teil 3.
+**Stand: Teil 2a.** Ein Go-Server mit Oberfläche (PWA): Anmeldung über den Kern, Gespräche zu zweit mit jedem aktiven Konto, Nachrichten live über eine JSON-API und Server-Sent Events, Anzeigenamen aus dem Mitgliederverzeichnis des Kerns, die Pflicht-Endpunkte `/vos/*` und die Löschfrist. Gruppen anlegen und verwalten, Bearbeiten und Löschen in der Oberfläche kommen mit Teil 2b; Dateien, Zähler in der oberen Leiste, Benachrichtigungen, Suche und Gruppen aus Rollen mit Teil 3.
+
+> **Nach dem Update auf 2026.10.1:** Das Modul braucht jetzt die Berechtigung `core.members.read` (Namen, Gespräche mit Konten, die den Chat noch nie geöffnet haben). Sie gilt erst, wenn die Administration den Chat entfernt und neu installiert und dabei „Mitglieder lesen“ bestätigt. Bis dahin läuft der Chat wie in Teil 1: ohne Namen („Name nicht verfügbar“), Gespräche nur mit Konten, die sich schon angemeldet haben.
 
 ## Aufbau
 
-Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standardbibliothek und `modernc.org/sqlite`. Aus `core/` importiert der Chat nichts (ein Test prüft das); mit dem Kern spricht er nur über `VOS_CORE_URL`.
+Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standardbibliothek und `modernc.org/sqlite`. Aus `core/` importiert der Chat nichts (ein Test prüft das); mit dem Kern spricht er nur über `VOS_CORE_URL`. Die Oberfläche ist das Paket `web/chat` (`@vereinos/chat`) im pnpm-Workspace unter `web/`, React mit `web/ui` wie die Oberfläche des Kerns; ihr Build wird ins Programm eingebettet.
 
 | Paket | Aufgabe |
 | --- | --- |
 | `cmd/vos-chat` | Programm: Konfiguration, Server, Herunterfahren |
 | `internal/config` | Umgebungsvariablen |
 | `internal/vostoken` | Prüfung von Aufruf-Token und ID-Token (ES256), JWKS-Cache |
-| `internal/login` | Anmeldung (OIDC Code-Flow mit PKCE), Sitzungen |
+| `internal/login` | Anmeldung (OIDC Code-Flow mit PKCE), Sitzungen, Abmelden |
+| `internal/directory` | Mitgliederverzeichnis des Kerns (Anzeigenamen), nur im Arbeitsspeicher |
+| `internal/webui` | eingebettete Oberfläche aus `static/` (Build von `web/chat`) |
 | `internal/store` | SQLite mit Migrationen (`migrations/NNNN_*.sql`) |
 | `internal/api` | JSON-API unter `/api/v1` |
 | `internal/events` | Server-Sent Events |
@@ -24,16 +28,45 @@ Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standa
 ## Bauen
 
 ```sh
-docker build -f modules/chat/Dockerfile -t codeberg.org/oerm/vereinos-chat:2026.10.0 .
+docker build -f modules/chat/Dockerfile -t codeberg.org/oerm/vereinos-chat:2026.10.1 .
 ```
 
-Build-Kontext ist die Wurzel des Repositorys; das Dockerfile kopiert nur `go.mod`, `go.sum` und `modules/chat`. Das Image ist `scratch` mit einem statischen Programm (etwa 5 MB), läuft als `65532:65532` und hat `GOMEMLIMIT=64MiB`. `/data` gehört 65532; ein neues Volume übernimmt das.
+Build-Kontext ist die Wurzel des Repositorys; `Dockerfile.dockerignore` lässt nur durch, was der Bau braucht (`go.mod`, `go.sum`, `modules/chat`, die Workspace-Dateien unter `web/`, `web/*/package.json`, `web/ui/src`, `web/chat`, ohne `node_modules` und Tests). Zwei Bau-Stufen, beide per Digest gepinnt: `node:22-alpine` installiert mit Corepack und `pnpm install --frozen-lockfile --filter @vereinos/chat...` nur, was die Oberfläche braucht, und baut sie; `golang:1.27` übersetzt das Programm mit der eingebetteten Oberfläche. Das Image ist `scratch` mit einem statischen Programm (etwa 5,5 MB), läuft als `65532:65532` und hat `GOMEMLIMIT=64MiB`. `/data` gehört 65532; ein neues Volume übernimmt das.
 
-Tests: `./scripts/check` prüft den Chat mit (gofmt, vet, Tests, Manifest). Den Bau des Images prüft ein Test nur auf Wunsch, weil sonst jeder Lauf ein Image baut:
+Tests: `./scripts/check` prüft den Chat mit (gofmt, vet, Go-Tests, Manifest und über `pnpm -r` Typen und Tests von `web/chat`). Den Bau des Images prüft ein Test nur auf Wunsch, weil sonst jeder Lauf ein Image baut; er startet das Image auch und ruft `/` ab:
 
 ```sh
 VOS_CHAT_IMAGE_TEST=1 go test ./modules/chat/cmd/vos-chat -run TestImage   # braucht lokales Go und Docker
 ```
+
+## Oberfläche
+
+Eine PWA (Manifest und Symbol, **kein Service Worker**: nichts wird offline gespeichert, Push kommt mit Teil 3 über den Kern) mit der gemeinsamen [oberen Leiste](../../sdk/topbar.md): Die Seite lädt `<core_url>/sdk/topbar.v1.js`, sobald `GET /api/v1/me` die Adresse des Kerns geliefert hat, und nur, wenn sie eine absolute `http(s)`-Adresse ist. Eine eigene CSP setzt der Chat nicht; die Standard-CSP des Ingress erlaubt Skripte vom Kern. Farben kommen aus den Material-3-Tokens von `web/ui` mit der Standardfarbe, hell oder dunkel nach dem System; die Sprache (de, en) nach dem Browser.
+
+| Weg | Inhalt |
+| --- | --- |
+| `/` | Gesprächsliste: Gruppenname oder Name der anderen Person, Zeit der letzten Nachricht, Zahl der ungelesenen; die neueste zuerst. Leer: „Neues Gespräch“ und ein Satz zu Verschlüsselung und Löschfrist |
+| `/c/:id` | Verlauf: die neuesten 50 Nachrichten, ältere beim Hochscrollen (oder mit „Ältere Nachrichten laden“). Eigene rechts, in Gruppen der Name über fremden Nachrichten, Tagestrenner, „(bearbeitet)“, „Nachricht gelöscht“. Text erscheint nur als Text; nur `http(s)`-Adressen werden zu Links (`target="_blank"`, `rel="noopener noreferrer"`) |
+| `/neu` | Person wählen (ohne einen selbst), Suche ohne Rücksicht auf Groß- und Kleinschreibung und Akzente; ein Klick öffnet das Gespräch zu zweit |
+
+Ab 840 px Breite (Material 3 „expanded“) stehen Liste (360 px) und Verlauf nebeneinander, darunter nur eines von beiden, im Verlauf mit Zurück-Knopf. Am Rechner sendet Enter, Umschalt+Enter macht eine neue Zeile; auf Touch-Geräten sendet nur der Knopf. Ab 3800 Zeichen zeigt das Feld einen Zähler, über 4000 ist Senden gesperrt; schlägt Senden fehl, bleibt der Text im Feld.
+
+**Live:** `EventSource('/api/v1/events')` pflegt neue, geänderte und gelöschte Nachrichten, Gespräche und Lesezeiger ein; `reset` lädt Liste und offenen Verlauf neu. Gibt der Browser den Stream auf, fragt die Seite `GET /api/v1/me`: bei `401` erneuert sie die Sitzung, sonst verbindet sie neu nach 2 s, dann doppelt so lange bis höchstens 60 s. Der Lesezeiger wandert, wenn der Tab sichtbar ist und die neueste Nachricht im Blick, höchstens einmal je Sekunde und Gespräch.
+
+**Stille Erneuerung:** Eine Sitzung gilt genau 1 Stunde. Bei `401` merkt sich die Seite Route und Entwurf des offenen Gesprächs in `sessionStorage` und geht nach `/login?silent=1` (nur bei sichtbarem Tab, sonst sobald er sichtbar wird); nach der Rückkehr stellt sie beides wieder her und löscht die Einträge sofort. Höchstens ein Versuch je 2 Minuten und Tab (die Zeit des Versuchs bleibt dafür in `sessionStorage`), danach die Seite „Sitzung abgelaufen“ mit „Anmelden“. Sonst speichert die Seite nichts im Browser: keine Nachrichten, keine Namen.
+
+**Abmelden** (Menü ⋮ über der Liste) schließt den Stream, setzt `chat.signedOut` in `localStorage` und ruft `POST /logout`. Danach erneuert kein Tab die Sitzung still, bis `/api/v1/me` wieder klappt; offene Tabs zeigen sofort „Abgemeldet aus dem Chat. Im Verein bist du weiter angemeldet.“ mit „Wieder anmelden“.
+
+## Entwicklung der Oberfläche
+
+```sh
+cd web && pnpm install                    # einmalig, Workspace mit web/chat
+cd web/chat && pnpm dev                   # Vite auf http://localhost:5174, /api, /login, /callback, /logout an den Chat
+cd web/chat && pnpm test                  # vitest; pnpm typecheck für TypeScript
+cd web && pnpm build                      # baut auch nach modules/chat/internal/webui/static/ (nicht in Git)
+```
+
+Der Vite-Server leitet an den Chat auf `127.0.0.1:8080` weiter (`VOS_CHAT_DEV_SERVER` ändert das). Die Anmeldung braucht die Adresse, die der Kern für den Chat kennt; für Änderungen an der Oberfläche ist es meist einfacher, nach `pnpm build` den Chat neu zu starten und ihn über den Kern zu öffnen (siehe „Lokal ausprobieren“). Ohne Build übersetzt Go trotzdem, `/` antwortet dann `404 {"error":"ui_not_built"}`.
 
 ## Umgebung
 
@@ -66,9 +99,10 @@ Logs gehen als JSON (`slog`) auf stdout, ohne Kennungen, Nachrichtentexte, Token
 | --- | --- |
 | `GET /login` | startet die Anmeldung am Kern (Code-Flow, PKCE `S256`, `state`, `nonce`; 10 Minuten gültig, nur einmal nutzbar; an den Browser gebunden über das Cookie `__Host-chat_login`). `?silent=1` fragt mit `prompt=none` |
 | `GET /callback` | prüft `state`, Browser-Bindung und `iss`, löst den Code am Kern ein (`client_secret_basic`), prüft das ID-Token (ES256, `iss`, `aud` = Modul-ID, `exp`/`iat` mit 30 s Toleranz, `nonce`), legt Konto und Sitzung an und leitet auf `/`. `login_required` bei `silent` leitet auf `/login`, andere Fehler ergeben `400 {"error":"…"}` |
-| `GET /` | ohne Sitzung auf `/login`, mit Sitzung auf `/api/v1/me` |
+| `POST /logout` | nur mit `Origin` = `VOS_MODULE_URL` (sonst `403`): löscht die Sitzung zum Cookie, setzt das Cookie mit `Max-Age=0` und antwortet `204`, auch ohne oder mit ungültigem Cookie. Die Anmeldung am Kern bleibt |
+| `GET /`, `/c/…`, `/neu` | die Oberfläche (`index.html`, `Cache-Control: no-store`), auch ohne Sitzung: Die Hülle enthält keine Daten. Dateien unter `/assets/` sind `immutable`. `/api`, `/vos`, `/login`, `/callback`, `/logout` und Punkt-Dateien bekommen nie die Oberfläche |
 
-Die Sitzung ist das Cookie `__Host-chat_session` (unter `http://` ohne Präfix), `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` unter https. Sie gilt **genau 1 Stunde** ab der Anmeldung und wird nicht verlängert; Teil 2 erneuert sie still mit `/login?silent=1`. In der Datenbank steht nur der SHA-256 des Cookie-Werts. Bei einem unbekannten `kid` lädt der Chat den JWKS höchstens einmal je 60 Sekunden neu.
+Die Sitzung ist das Cookie `__Host-chat_session` (unter `http://` ohne Präfix), `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` unter https. Sie gilt **genau 1 Stunde** ab der Anmeldung und wird nicht verlängert; die Oberfläche erneuert sie still mit `/login?silent=1`. In der Datenbank steht nur der SHA-256 des Cookie-Werts. Bei einem unbekannten `kid` lädt der Chat den JWKS höchstens einmal je 60 Sekunden neu.
 
 ## API
 
@@ -76,9 +110,10 @@ JSON unter `/api/v1`, nur mit Sitzung (`401 not_signed_in`). **Schreibende Aufru
 
 | Aufruf | Wirkung |
 | --- | --- |
-| `GET /me` | `{"subject":"…"}` |
+| `GET /me` | `{"subject":"…","name":"…","core_url":"…"}`: `name` aus dem Mitgliederverzeichnis, `null` ohne Treffer; `core_url` ist `VOS_OIDC_ISSUER` (für die obere Leiste) |
+| `GET /people` | `{"people":[{"subject","name"}]}`: alle aktiven Konten des Vereins mit Anzeigenamen, sortiert nach Kennung; `503 {"error":"directory_unavailable"}`, wenn das Verzeichnis nicht verfügbar ist |
 | `GET /conversations` | `{"conversations":[…]}`: je Gespräch `id`, `kind` (`direct`, `group`), `name`, `description`, `members` (`subject`, `role`), `last_message` (`id`, `created_at`) oder `null`, `last_read_message_id`, `unread` |
-| `POST /conversations/direct {subject}` | Gespräch zu zweit: `201` neu, `200` vorhanden (höchstens eines je Paar; wer es verlassen hatte, ist wieder drin). Partner muss sich schon angemeldet haben (`400 unknown_subject`), nicht man selbst (`400 self`) |
+| `POST /conversations/direct {subject}` | Gespräch zu zweit: `201` neu, `200` vorhanden (höchstens eines je Paar; wer es verlassen hatte, ist wieder drin). Wen man hinzufügen darf, siehe unten (sonst `400 unknown_subject`), nicht sich selbst (`400 self`) |
 | `POST /conversations/groups {name, description?, members?}` | Gruppe, `name` 1–80 Zeichen, `description` bis 500, `members` bis 1000 Kennungen; wer anlegt, ist Leitung. `201` |
 | `PATCH /conversations/{id} {name?, description?}` | nur Leitung |
 | `POST /conversations/{id}/members {subject}` | nur Leitung; neue Mitglieder sehen den ganzen Verlauf |
@@ -89,6 +124,12 @@ JSON unter `/api/v1`, nur mit Sitzung (`401 not_signed_in`). **Schreibende Aufru
 | `DELETE /messages/{id}` | nur eigene; leert `body`, setzt `deleted_at`, die Nachricht bleibt als Platzhalter |
 | `POST /conversations/{id}/read {message_id}` | Lesezeiger, geht nur vorwärts und höchstens bis zur neuesten Nachricht; Antwort `conversation_id`, `last_read_message_id`, `unread` |
 | `GET /events` | Server-Sent Events, siehe unten |
+
+**Wen man hinzufügen darf** (Gespräch zu zweit, `members` einer neuen Gruppe, neues Mitglied): Ist das Mitgliederverzeichnis verfügbar, muss die Kennung dort stehen, also ein aktives Konto sein; fehlt ihr noch die Zeile in `accounts` (die Person hat den Chat nie geöffnet), legt der Chat sie an (`first_seen` = `last_seen` = jetzt). Eine Kennung nur in `accounts` (etwa ein gesperrtes Konto) ergibt dann `400 unknown_subject`. Ohne Verzeichnis gilt die Regel aus Teil 1: nur Konten, die sich schon angemeldet haben.
+
+### Mitgliederverzeichnis
+
+Mit der Berechtigung `core.members.read` holt der Chat `GET <VOS_CORE_URL>/api/v1/module/members` (Basic Auth mit Client-ID und Secret, siehe [Den Kern erreichen](../../sdk/kern-erreichen.md#mitgliederverzeichnis)): nur bei Bedarf (`/me`, `/people`, Hinzufügen) und höchstens alle 5 Minuten, mit `If-None-Match`; `304` behält die Daten. Eine Kennung, die beim Hinzufügen fehlt, erzwingt höchstens alle 30 Sekunden einen neuen Abruf (das Konto kann ganz neu sein). Gleichzeitige Abrufe werden zusammengefasst, jeder hat 5 Sekunden Zeit und höchstens 4 MiB. Die Namen liegen **nur im Arbeitsspeicher**; ist der letzte erfolgreiche Abruf älter als 15 Minuten, gilt das Verzeichnis als nicht verfügbar und die Namen werden verworfen. Ohne Berechtigung (`403` vom Kern) läuft der Chat wie in Teil 1.
 
 Eine Nachricht hat `id`, `conversation_id`, `author` (Kennung, `null` nach einer Löschung der Person), `body`, `reply_to`, `edited_at`, `deleted_at`, `created_at`. `unread` zählt fremde, nicht gelöschte Nachrichten hinter dem Lesezeiger.
 
@@ -137,7 +178,7 @@ VOS_OIDC_CLIENT_ID=chat VOS_OIDC_CLIENT_SECRET_FILE=/tmp/chat-secret VOS_CORE_UR
 VOS_CHAT_ADDR=127.0.0.1:8080 VOS_CHAT_DATA_DIR=/tmp/chat-data go run ./modules/chat/cmd/vos-chat
 ```
 
-Danach `http://chat-<zufall>.localhost:8300/` im Browser öffnen: Anmeldung am Kern, dann `{"subject":"…"}`. `vos-core module-health chat` muss `200` ergeben.
+Vorher einmal `cd web && pnpm build`, dann `http://chat-<zufall>.localhost:8300/` im Browser öffnen: Anmeldung am Kern, dann die Gesprächsliste. Für Namen und Gespräche mit Konten, die den Chat noch nie geöffnet haben, muss `oidc-client set` die Berechtigung `core.members.read` aus dem Manifest übernehmen. `vos-core module-health chat` muss `200` ergeben.
 
 **Im Container über den Supervisor:** Image wie oben bauen, dann
 
@@ -149,9 +190,10 @@ und den Kern mit `VOS_SUPERVISOR_SOCKET=/tmp/vs/s.sock` starten (siehe [Supervis
 
 `docker stats` zeigt im Leerlauf etwa 5 MB.
 
-## Grenzen von Teil 1
+## Grenzen
 
-- Keine Namen: Die API kennt nur Kennungen. Anzeigenamen kommen mit dem Konto-Verzeichnis des Kerns (Teil 2).
-- Direktgespräche nur mit Konten, die sich schon einmal am Chat angemeldet haben.
+- Die Oberfläche kann noch keine Gruppen anlegen oder verwalten und eigene Nachrichten nicht bearbeiten oder löschen (die API kann es; Teil 2b).
+- Jedes angemeldete Konto sieht die Namen aller aktiven Konten (`/people`); das folgt aus „Gespräche zu zweit mit allen Konten“ (Entscheidung 2026-10-26).
+- Ohne `core.members.read` keine Namen und Gespräche zu zweit nur mit Konten, die sich schon einmal am Chat angemeldet haben.
 - Wer im Kern austritt, bleibt bis zum Abgleich (Teil 3) in seinen Gruppen eingetragen, kommt aber nach höchstens einer Stunde nicht mehr hinein.
 - Keine Ende-zu-Ende-Verschlüsselung (siehe Konzept).

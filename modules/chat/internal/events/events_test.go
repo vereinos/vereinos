@@ -233,6 +233,10 @@ func TestSlowStreamGetsReset(t *testing.T) {
 	if !st.reset {
 		t.Fatal("no reset")
 	}
+	// The queue is freed at once, not when a reader comes.
+	if n := len(st.ch); n != 0 {
+		t.Fatalf("%d events still queued", n)
+	}
 }
 
 func TestDisconnect(t *testing.T) {

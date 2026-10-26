@@ -1,0 +1,598 @@
+import {
+  api,
+  ApiError,
+  type Conversation,
+  type ConversationCore,
+  type Me,
+  type Message,
+  PAGE,
+  type Person,
+  type ReadState,
+} from './api';
+import { goTo } from './navigate';
+import * as renew from './renew';
+
+/**
+ * State of the chat in this tab, held in memory only, and the live
+ * connection: the conversations, the open histories, the names of the
+ * directory, Server-Sent Events and the silent renewal of the session.
+ */
+
+export type Phase = 'loading' | 'ready' | 'signed-out' | 'expired' | 'failed';
+
+export type People =
+  | { status: 'loading' }
+  | { status: 'ok'; list: Person[]; names: ReadonlyMap<string, string> }
+  | { status: 'unavailable' };
+
+export interface History {
+  messages: Message[];
+  loaded: boolean;
+  hasOlder: boolean;
+  loadingOlder: boolean;
+}
+
+export interface ChatState {
+  phase: Phase;
+  me: Me | null;
+  /** Conversations of the person, the latest message first. */
+  conversations: Conversation[];
+  conversationsLoaded: boolean;
+  histories: ReadonlyMap<number, History>;
+  people: People;
+}
+
+/** What to show for a person. */
+export type Name =
+  | { kind: 'name'; name: string }
+  | { kind: 'former' } // not in the directory (anymore), or erased
+  | { kind: 'unavailable' } // directory not reachable
+  | { kind: 'loading' };
+
+/** Least time between two read pointers of one conversation. */
+export const READ_INTERVAL = 1000;
+/** Least time between two loads of the directory for an unknown subject. */
+export const PEOPLE_INTERVAL = 60_000;
+/** Reconnect delays of the event stream after it was closed. */
+export const BACKOFF_FIRST = 2000;
+export const BACKOFF_MAX = 60_000;
+
+const EVENTS_URL = '/api/v1/events';
+const CLOSED = 2; // EventSource.CLOSED
+const EVENT_TYPES = [
+  'message.created',
+  'message.updated',
+  'message.deleted',
+  'conversation.updated',
+  'conversation.removed',
+  'read',
+  'reset',
+] as const;
+
+const initialState: ChatState = {
+  phase: 'loading',
+  me: null,
+  conversations: [],
+  conversationsLoaded: false,
+  histories: new Map(),
+  people: { status: 'loading' },
+};
+
+function sortConversations(list: Conversation[]): Conversation[] {
+  return [...list].sort((a, b) => (b.last_message?.id ?? 0) - (a.last_message?.id ?? 0) || b.id - a.id);
+}
+
+export interface ChatOptions {
+  now?: () => number;
+}
+
+export class ChatStore {
+  private state: ChatState = initialState;
+  private readonly listeners = new Set<() => void>();
+  private readonly now: () => number;
+
+  private source: EventSource | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+  private backoff = 0;
+
+  private readonly readAt = new Map<number, number>();
+  private readonly readTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  private peopleAt = 0;
+  private peopleLoading: Promise<void> | null = null;
+
+  /** Unsent texts per conversation, in memory only. */
+  private readonly drafts = new Map<number, string>();
+  private route = '/';
+  private renewing = false;
+  private waitForVisible: (() => void) | null = null;
+  private disposed = false;
+
+  constructor(options: ChatOptions = {}) {
+    this.now = options.now ?? (() => Date.now());
+    window.addEventListener('storage', this.onStorage);
+  }
+
+  // --- React binding ---
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  getState = () => this.state;
+
+  private set(patch: Partial<ChatState>) {
+    if (this.disposed) return;
+    this.state = { ...this.state, ...patch };
+    for (const l of this.listeners) l();
+  }
+
+  // --- start and stop ---
+
+  private started: Promise<string | null> | null = null;
+
+  /**
+   * Loads everything and connects, once (React may call it twice). Returns
+   * the route to go back to after a silent renewal, if any.
+   */
+  start(): Promise<string | null> {
+    this.started ??= this.run();
+    return this.started;
+  }
+
+  private async run(): Promise<string | null> {
+    const back = renew.take(this.now());
+    if (back.draft) this.drafts.set(back.draft.conversation, back.draft.text);
+    let me: Me;
+    try {
+      me = await api.me();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) this.unauthorized();
+      else this.set({ phase: 'failed' });
+      return back.route;
+    }
+    renew.clearSignedOut();
+    this.set({ me, phase: 'ready' });
+    void this.loadPeople();
+    await this.loadConversations();
+    this.connect();
+    return back.route;
+  }
+
+  /** Tries again after "failed". */
+  retry() {
+    this.started = null;
+    this.set({ phase: 'loading' });
+    void this.start();
+  }
+
+  dispose() {
+    this.closeStream();
+    for (const t of this.readTimers.values()) clearTimeout(t);
+    this.readTimers.clear();
+    window.removeEventListener('storage', this.onStorage);
+    if (this.waitForVisible) document.removeEventListener('visibilitychange', this.waitForVisible);
+    this.disposed = true;
+  }
+
+  // --- names ---
+
+  nameOf(subject: string | null): Name {
+    if (subject === null) return { kind: 'former' };
+    const { me, people } = this.state;
+    if (me && subject === me.subject && me.name) return { kind: 'name', name: me.name };
+    switch (people.status) {
+      case 'loading':
+        return { kind: 'loading' };
+      case 'unavailable':
+        return { kind: 'unavailable' };
+      case 'ok': {
+        const name = people.names.get(subject);
+        return name === undefined ? { kind: 'former' } : { kind: 'name', name };
+      }
+    }
+  }
+
+  /** The other person of a direct conversation; null if there is none left. */
+  partnerOf(c: Pick<Conversation, 'members'>): string | null {
+    const me = this.state.me?.subject;
+    return c.members.find((m) => m.subject !== me)?.subject ?? null;
+  }
+
+  loadPeople(): Promise<void> {
+    if (this.peopleLoading) return this.peopleLoading;
+    this.peopleAt = this.now();
+    this.peopleLoading = (async () => {
+      try {
+        const { people } = await api.people();
+        this.set({ people: { status: 'ok', list: people, names: new Map(people.map((p) => [p.subject, p.name])) } });
+      } catch (e) {
+        if (this.isUnauthorized(e)) return;
+        // 503 directory_unavailable and anything else: names not available.
+        this.set({ people: { status: 'unavailable' } });
+      } finally {
+        this.peopleLoading = null;
+      }
+    })();
+    return this.peopleLoading;
+  }
+
+  private loadPeopleForUnknown(subjects: string[]) {
+    const { people } = this.state;
+    if (people.status === 'loading') return;
+    if (people.status === 'ok' && subjects.every((s) => people.names.has(s))) return;
+    if (this.now() - this.peopleAt < PEOPLE_INTERVAL) return;
+    void this.loadPeople();
+  }
+
+  // --- conversations and messages ---
+
+  conversation(id: number): Conversation | undefined {
+    return this.state.conversations.find((c) => c.id === id);
+  }
+
+  async loadConversations() {
+    try {
+      const { conversations } = await api.conversations();
+      this.set({ conversations: sortConversations(conversations), conversationsLoaded: true });
+    } catch (e) {
+      if (this.isUnauthorized(e)) return;
+      this.set({ conversationsLoaded: true });
+    }
+  }
+
+  private setConversation(id: number, change: (c: Conversation) => Conversation) {
+    const list = this.state.conversations.map((c) => (c.id === id ? change(c) : c));
+    this.set({ conversations: sortConversations(list) });
+  }
+
+  private setHistory(id: number, history: History | null) {
+    const next = new Map(this.state.histories);
+    if (history) next.set(id, history);
+    else next.delete(id);
+    this.set({ histories: next });
+  }
+
+  private readonly historyLoading = new Set<number>();
+
+  async loadHistory(id: number) {
+    if (this.historyLoading.has(id)) return;
+    this.historyLoading.add(id);
+    try {
+      const { messages } = await api.messages(id);
+      this.setHistory(id, { messages, loaded: true, hasOlder: messages.length >= PAGE, loadingOlder: false });
+    } catch (e) {
+      if (this.isUnauthorized(e)) return;
+      if (e instanceof ApiError && e.status === 404) {
+        this.forget(id);
+        return;
+      }
+      this.setHistory(id, { messages: [], loaded: true, hasOlder: false, loadingOlder: false });
+    } finally {
+      this.historyLoading.delete(id);
+    }
+  }
+
+  async loadOlder(id: number) {
+    const h = this.state.histories.get(id);
+    const first = h?.messages[0];
+    if (!h || !first || !h.hasOlder || h.loadingOlder) return;
+    this.setHistory(id, { ...h, loadingOlder: true });
+    try {
+      const { messages } = await api.messages(id, first.id);
+      const cur = this.state.histories.get(id);
+      if (!cur) return;
+      const known = new Set(cur.messages.map((m) => m.id));
+      this.setHistory(id, {
+        ...cur,
+        messages: [...messages.filter((m) => !known.has(m.id)), ...cur.messages],
+        hasOlder: messages.length >= PAGE,
+        loadingOlder: false,
+      });
+    } catch (e) {
+      if (this.isUnauthorized(e)) return;
+      const cur = this.state.histories.get(id);
+      if (cur) this.setHistory(id, { ...cur, loadingOlder: false });
+    }
+  }
+
+  /** Sends text; returns null or the error code. The draft stays on failure. */
+  async send(id: number, text: string): Promise<string | null> {
+    try {
+      const m = await api.send(id, text);
+      this.drafts.delete(id);
+      this.addMessage(m);
+      return null;
+    } catch (e) {
+      if (this.isUnauthorized(e)) return 'not_signed_in';
+      return e instanceof ApiError ? e.code : 'internal';
+    }
+  }
+
+  /** Opens (or finds) the direct conversation with subject; returns its id or the error code. */
+  async startDirect(subject: string): Promise<{ id: number } | { error: string }> {
+    try {
+      const c = await api.direct(subject);
+      this.upsert(c);
+      return { id: c.id };
+    } catch (e) {
+      if (this.isUnauthorized(e)) return { error: 'not_signed_in' };
+      return { error: e instanceof ApiError ? e.code : 'internal' };
+    }
+  }
+
+  draft(id: number): string {
+    return this.drafts.get(id) ?? '';
+  }
+
+  setDraft(id: number, text: string) {
+    if (text === '') this.drafts.delete(id);
+    else this.drafts.set(id, text);
+  }
+
+  setRoute(route: string) {
+    this.route = route;
+  }
+
+  /**
+   * Moves the read pointer of conversation id to its newest message, if
+   * something is unread; at most once per READ_INTERVAL, the last call
+   * within it runs when the interval is over. The caller checks that the
+   * tab is visible and the newest message in view.
+   */
+  markRead(id: number) {
+    const c = this.conversation(id);
+    const newest = this.state.histories.get(id)?.messages.at(-1);
+    if (!c || !newest || c.unread === 0 || newest.id <= c.last_read_message_id) return;
+    const wait = (this.readAt.get(id) ?? -Infinity) + READ_INTERVAL - this.now();
+    if (wait > 0) {
+      if (!this.readTimers.has(id)) {
+        this.readTimers.set(
+          id,
+          setTimeout(() => {
+            this.readTimers.delete(id);
+            if (document.visibilityState === 'visible') this.markRead(id);
+          }, wait),
+        );
+      }
+      return;
+    }
+    this.readAt.set(id, this.now());
+    api.read(id, newest.id).then(
+      (st) => this.applyRead(st),
+      (e: unknown) => void this.isUnauthorized(e),
+    );
+  }
+
+  private applyRead(st: ReadState) {
+    this.setConversation(st.conversation_id, (c) => ({
+      ...c,
+      last_read_message_id: Math.max(c.last_read_message_id, st.last_read_message_id),
+      unread: st.unread,
+    }));
+  }
+
+  private addMessage(m: Message) {
+    const h = this.state.histories.get(m.conversation_id);
+    if (h && !h.messages.some((x) => x.id === m.id)) {
+      const messages = [...h.messages, m].sort((a, b) => a.id - b.id);
+      this.setHistory(m.conversation_id, { ...h, messages });
+    }
+  }
+
+  private replaceMessage(m: Message) {
+    const h = this.state.histories.get(m.conversation_id);
+    if (h && h.messages.some((x) => x.id === m.id)) {
+      this.setHistory(m.conversation_id, { ...h, messages: h.messages.map((x) => (x.id === m.id ? m : x)) });
+    }
+  }
+
+  private upsert(c: ConversationCore) {
+    const known = this.conversation(c.id);
+    if (known) {
+      this.setConversation(c.id, (old) => ({ ...old, ...c }));
+      return;
+    }
+    this.set({
+      conversations: sortConversations([
+        ...this.state.conversations,
+        { ...c, last_message: null, last_read_message_id: 0, unread: 0 },
+      ]),
+    });
+    // New to this tab, maybe with history (a group one was added to, a
+    // direct conversation one had left): the list knows latest and unread.
+    void this.loadConversations();
+  }
+
+  private forget(id: number) {
+    this.set({ conversations: this.state.conversations.filter((c) => c.id !== id) });
+    this.setHistory(id, null);
+    this.drafts.delete(id);
+  }
+
+  // --- events ---
+
+  private connect() {
+    if (this.source || this.disposed || this.state.phase !== 'ready') return;
+    const es = new EventSource(EVENTS_URL);
+    this.source = es;
+    es.addEventListener('open', () => {
+      this.backoff = 0;
+    });
+    for (const type of EVENT_TYPES) {
+      es.addEventListener(type, (ev) => {
+        if (this.source !== es) return;
+        let data: unknown;
+        try {
+          data = JSON.parse((ev as MessageEvent<string>).data);
+        } catch {
+          return;
+        }
+        this.onEvent(type, data);
+      });
+    }
+    // The server ends every stream after 25 s; the browser reconnects by
+    // itself (CONNECTING). CLOSED means it gave up: 401, 503 or no network.
+    es.addEventListener('error', () => {
+      if (es.readyState === CLOSED) void this.onClosed(es);
+    });
+  }
+
+  private closeStream() {
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = undefined;
+    this.source?.close();
+    this.source = null;
+  }
+
+  private async onClosed(es: EventSource) {
+    if (this.source !== es) return;
+    this.closeStream();
+    try {
+      const me = await api.me();
+      this.set({ me });
+    } catch (e) {
+      if (this.isUnauthorized(e)) return;
+    }
+    this.backoff = this.backoff === 0 ? BACKOFF_FIRST : Math.min(this.backoff * 2, BACKOFF_MAX);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = undefined;
+      this.connect();
+    }, this.backoff);
+  }
+
+  private onEvent(type: (typeof EVENT_TYPES)[number], data: unknown) {
+    switch (type) {
+      case 'message.created': {
+        const m = data as Message;
+        const c = this.conversation(m.conversation_id);
+        if (!c) {
+          void this.loadConversations();
+          return;
+        }
+        this.addMessage(m);
+        const foreign = m.author !== this.state.me?.subject && m.deleted_at === null;
+        this.setConversation(c.id, (old) => ({
+          ...old,
+          last_message:
+            old.last_message && old.last_message.id >= m.id ? old.last_message : { id: m.id, created_at: m.created_at },
+          unread: foreign && m.id > old.last_read_message_id ? old.unread + 1 : old.unread,
+        }));
+        return;
+      }
+      case 'message.updated':
+        this.replaceMessage(data as Message);
+        return;
+      case 'message.deleted': {
+        const m = data as Message;
+        const before = this.state.histories.get(m.conversation_id)?.messages.find((x) => x.id === m.id);
+        this.replaceMessage(m);
+        // A deleted unread message no longer counts (the server agrees on reload).
+        if (before && before.deleted_at === null && m.author !== this.state.me?.subject) {
+          this.setConversation(m.conversation_id, (c) => ({
+            ...c,
+            unread: m.id > c.last_read_message_id ? Math.max(0, c.unread - 1) : c.unread,
+          }));
+        }
+        return;
+      }
+      case 'conversation.updated': {
+        const c = data as ConversationCore;
+        this.upsert(c);
+        this.loadPeopleForUnknown(c.members.map((m) => m.subject));
+        return;
+      }
+      case 'conversation.removed':
+        this.forget((data as { id: number }).id);
+        return;
+      case 'read':
+        this.applyRead(data as ReadState);
+        return;
+      case 'reset':
+        // Too much missed (or something deleted): load anew, like Zulip.
+        this.set({ histories: new Map() });
+        void this.loadConversations();
+        return;
+    }
+  }
+
+  // --- session ---
+
+  private isUnauthorized(e: unknown): boolean {
+    if (e instanceof ApiError && e.status === 401) {
+      this.unauthorized();
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * The session is over (it lives one hour). Renew it silently through
+   * /login?silent=1, unless the person signed out, this tab tried within
+   * the last two minutes (then "session expired") or the tab is hidden
+   * (then when it becomes visible).
+   */
+  unauthorized() {
+    this.closeStream();
+    if (this.renewing || this.disposed) return;
+    if (renew.isSignedOut()) {
+      this.set({ phase: 'signed-out' });
+      return;
+    }
+    if (renew.triedRecently(this.now())) {
+      this.set({ phase: 'expired' });
+      return;
+    }
+    if (document.visibilityState === 'visible') {
+      this.renewNow();
+      return;
+    }
+    if (this.waitForVisible) return;
+    this.waitForVisible = () => {
+      if (document.visibilityState !== 'visible' || !this.waitForVisible) return;
+      document.removeEventListener('visibilitychange', this.waitForVisible);
+      this.waitForVisible = null;
+      this.unauthorized();
+    };
+    document.addEventListener('visibilitychange', this.waitForVisible);
+  }
+
+  private renewNow() {
+    this.renewing = true;
+    const open = /^\/c\/(\d+)$/.exec(this.route);
+    const id = open ? Number(open[1]) : 0;
+    const text = id ? this.draft(id) : '';
+    renew.save(this.now(), this.route, text ? { conversation: id, text } : null);
+    goTo('/login?silent=1');
+  }
+
+  /** Signs out of the chat (not of the club): no silent renewal in any tab until the next sign-in. */
+  async logout() {
+    this.closeStream();
+    // Before the request, so no other tab renews in between.
+    renew.setSignedOut();
+    try {
+      await api.logout();
+    } catch {
+      // The cookie ends within the hour anyway.
+    }
+    this.signedOut();
+  }
+
+  private signedOut() {
+    this.closeStream();
+    this.drafts.clear();
+    this.set({
+      phase: 'signed-out',
+      conversations: [],
+      histories: new Map(),
+      people: { status: 'loading' },
+    });
+  }
+
+  private onStorage = (e: StorageEvent) => {
+    if (e.key === renew.KEYS.signedOut && e.newValue !== null && this.state.phase !== 'signed-out') this.signedOut();
+  };
+}
