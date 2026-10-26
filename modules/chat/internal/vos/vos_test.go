@@ -1,6 +1,7 @@
 package vos
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -161,9 +162,9 @@ func TestExportAndErase(t *testing.T) {
 	if err := e.st.SignIn(ctx, ada, store.HashToken("ada-2"), t0.Add(time.Minute), t0.Add(time.Hour+time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	g, _ := e.st.CreateGroup(ctx, ada, "Vorstand", "", []string{bob}, t0)
+	g, _ := e.st.CreateGroup(ctx, ada, "Vorstand", "", []string{bob}, t0, store.KnownOnly)
 	e.hub.Publish(events.ConversationUpdated, g, g.Subjects())
-	d, _, _, _ := e.st.CreateDirect(ctx, bob, ada, t0)
+	d, _, _, _ := e.st.CreateDirect(ctx, bob, ada, t0, store.KnownOnly)
 	e.hub.Publish(events.ConversationUpdated, d, d.Subjects())
 	for _, w := range []struct {
 		author string
@@ -284,4 +285,128 @@ func readStream(t *testing.T, url, lastID string) string {
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
 	return string(raw)
+}
+
+// failingCheckpoint erases like the store, then reports the checkpoint
+// after the commit as failed.
+type failingCheckpoint struct{ *store.Store }
+
+func (f failingCheckpoint) Erase(ctx context.Context, subject string, now time.Time) (store.Erasure, error) {
+	er, err := f.Store.Erase(ctx, subject, now)
+	if err != nil {
+		return er, err
+	}
+	return er, errors.New("store: checkpoint: injected")
+}
+
+// TestEraseCheckpointFails: a failing checkpoint gives 500, but the
+// person's streams end, the buffer is empty and the others hear of it.
+func TestEraseCheckpointFails(t *testing.T) {
+	core := fakecore.New(t, "https://verein.example", "chat", "secret")
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), store.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	hub := events.NewHub(events.Options{StreamDuration: 10 * time.Second})
+	t.Cleanup(hub.Close)
+	now := func() time.Time { return t0 }
+	mux := http.NewServeMux()
+	(&Handler{
+		Store: failingCheckpoint{st}, Hub: hub, Now: now, RetentionDays: 365,
+		Verifier: &vostoken.Verifier{Keys: vostoken.NewKeys(core.Server.Client(), core.URL(), "", now), ModuleID: "chat"},
+	}).Register(mux)
+	mux.HandleFunc("GET /events/{subject}", func(w http.ResponseWriter, r *http.Request) { hub.Serve(w, r, r.PathValue("subject")) })
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	const ada, bob = "pairwise-ada-Xk2", "pairwise-bob-Lm7"
+	for _, s := range []string{ada, bob} {
+		if err := st.SignIn(ctx, s, store.HashToken(s), t0, t0.Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g, err := st.CreateGroup(ctx, ada, "Vorstand", "", []string{bob}, t0, store.KnownOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, to, err := st.PostMessage(ctx, ada, g.ID, "ada-writes", 0, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub.Publish(events.MessageCreated, m, to)
+	before := readUntil(t, srv.URL+"/events/"+bob, "", "id: ")
+	// The ID before ada's message: a replay from there would hand it out.
+	boot, _, _ := strings.Cut(before[strings.Index(before, "id: ")+4:], ".")
+	lastID := boot + ".0"
+	if text := readUntil(t, srv.URL+"/events/"+bob, lastID, "ada-writes"); !strings.Contains(text, "ada-writes") {
+		t.Fatalf("replay before the erase: %s", text)
+	}
+
+	// Live streams of both: ada's must end by itself, bob's must hear of
+	// the deleted message.
+	adaDone := make(chan string, 1)
+	bobGot := make(chan string, 1)
+	go func() { adaDone <- readStream(t, srv.URL+"/events/"+ada, "") }()
+	go func() { bobGot <- readUntil(t, srv.URL+"/events/"+bob, "", "event: message.deleted") }()
+	deadline := time.Now().Add(5 * time.Second)
+	for hub.Streams() != 2 {
+		if time.Now().After(deadline) {
+			t.Fatal("streams not open")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	target := "/vos/erase?subject=" + ada
+	req, _ := http.NewRequest("POST", srv.URL+target, nil)
+	req.Header.Set("Authorization", "Bearer "+core.CallToken("POST", target, t0))
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 500 {
+		t.Fatalf("erase: %d", resp.StatusCode)
+	}
+
+	select {
+	case <-adaDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("ada's stream still open after the erase")
+	}
+	if text := <-bobGot; !strings.Contains(text, "event: message.deleted") || strings.Contains(text, "ada-writes") || strings.Contains(text, ada) {
+		t.Fatalf("bob's stream: %s", text)
+	}
+	// The buffer was emptied: the old ID gets reset.
+	if text := readUntil(t, srv.URL+"/events/"+bob, lastID, "event: reset"); !strings.Contains(text, "event: reset") || strings.Contains(text, "ada-writes") {
+		t.Fatalf("replay from %s: %s", lastID, text)
+	}
+}
+
+// readUntil reads an event stream until a line holds want, the stream
+// ends or 5 seconds pass, and returns what it read.
+func readUntil(t *testing.T, url, lastID, want string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
+	if lastID != "" {
+		req.Header.Set("Last-Event-ID", lastID)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Error(err)
+		return ""
+	}
+	defer resp.Body.Close()
+	var b strings.Builder
+	sc := bufio.NewScanner(resp.Body)
+	for sc.Scan() {
+		b.WriteString(sc.Text() + "\n")
+		if strings.Contains(sc.Text(), want) {
+			break
+		}
+	}
+	return b.String()
 }

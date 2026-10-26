@@ -23,7 +23,7 @@ func TestOnceAndRun(t *testing.T) {
 	if err := st.SignIn(ctx, "a", store.HashToken("a"), old, old.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	g, err := st.CreateGroup(ctx, "a", "g", "", nil, old)
+	g, err := st.CreateGroup(ctx, "a", "g", "", nil, old, store.KnownOnly)
 	if err != nil {
 		t.Fatal(err)
 	}

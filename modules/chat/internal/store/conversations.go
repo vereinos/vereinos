@@ -93,6 +93,41 @@ func membership(ctx context.Context, q querier, id int64, subject string) (role,
 	return role, kind, nil
 }
 
+// Accounts says what happens to a subject being added that has no row in
+// accounts yet.
+type Accounts int
+
+const (
+	// KnownOnly refuses it with ErrUnknownSubject: only people who signed
+	// in once can be added (part 1, and whenever the directory of the core
+	// is not available).
+	KnownOnly Accounts = iota
+	// CreateMissing creates the row (first_seen = last_seen = now), which
+	// the foreign key of members needs. The caller has checked the subject
+	// against the directory of the core.
+	CreateMissing
+)
+
+// ensureAccount makes sure subject has an account row, after mode.
+func ensureAccount(ctx context.Context, tx *sql.Tx, subject string, mode Accounts, now time.Time) error {
+	if mode == CreateMissing {
+		n := FormatTime(now)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO accounts (subject, first_seen, last_seen) VALUES (?, ?, ?)
+			ON CONFLICT (subject) DO NOTHING`, subject, n, n); err != nil {
+			return fmt.Errorf("store: account: %w", err)
+		}
+		return nil
+	}
+	ok, err := accountExists(ctx, tx, subject)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrUnknownSubject
+	}
+	return nil
+}
+
 func accountExists(ctx context.Context, q querier, subject string) (bool, error) {
 	var one int
 	err := q.QueryRowContext(ctx, `SELECT 1 FROM accounts WHERE subject = ?`, subject).Scan(&one)
@@ -183,18 +218,14 @@ func removeMembership(ctx context.Context, tx *sql.Tx, id int64, subject string)
 
 // CreateDirect returns the direct conversation of a and b, created if it
 // does not exist (created = true). If one of the two had left it, they are
-// back in (changed = true). b must have an account.
-func (s *Store) CreateDirect(ctx context.Context, a, b string, now time.Time) (c Conversation, created, changed bool, err error) {
+// back in (changed = true). mode decides about b without account.
+func (s *Store) CreateDirect(ctx context.Context, a, b string, now time.Time, mode Accounts) (c Conversation, created, changed bool, err error) {
 	if a == b {
 		return Conversation{}, false, false, ErrSelf
 	}
 	err = s.tx(ctx, func(tx *sql.Tx) error {
-		ok, err := accountExists(ctx, tx, b)
-		if err != nil {
+		if err := ensureAccount(ctx, tx, b, mode, now); err != nil {
 			return err
-		}
-		if !ok {
-			return ErrUnknownSubject
 		}
 		var id int64
 		err = tx.QueryRowContext(ctx, `INSERT INTO conversations (kind, direct_key, created_at) VALUES ('direct', ?, ?)
@@ -222,9 +253,9 @@ func (s *Store) CreateDirect(ctx context.Context, a, b string, now time.Time) (c
 	return c, created, changed, err
 }
 
-// CreateGroup creates a group led by creator, with members (who must have
-// accounts) as members.
-func (s *Store) CreateGroup(ctx context.Context, creator, name, description string, members []string, now time.Time) (Conversation, error) {
+// CreateGroup creates a group led by creator, with members as members;
+// mode decides about members without account.
+func (s *Store) CreateGroup(ctx context.Context, creator, name, description string, members []string, now time.Time, mode Accounts) (Conversation, error) {
 	var c Conversation
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		var id int64
@@ -239,12 +270,8 @@ func (s *Store) CreateGroup(ctx context.Context, creator, name, description stri
 			if m == creator {
 				continue
 			}
-			ok, err := accountExists(ctx, tx, m)
-			if err != nil {
+			if err := ensureAccount(ctx, tx, m, mode, now); err != nil {
 				return err
-			}
-			if !ok {
-				return ErrUnknownSubject
 			}
 			if _, err := addMember(ctx, tx, id, m, RoleMember, now); err != nil {
 				return err
@@ -296,19 +323,17 @@ func mayLead(ctx context.Context, q querier, id int64, actor string) error {
 }
 
 // AddMember adds subject to group id; only a lead may. added is false if
-// subject was a member already.
-func (s *Store) AddMember(ctx context.Context, actor string, id int64, subject string, now time.Time) (c Conversation, added bool, err error) {
+// subject was a member already; mode decides about a subject without
+// account.
+func (s *Store) AddMember(ctx context.Context, actor string, id int64, subject string, now time.Time, mode Accounts) (c Conversation, added bool, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		if err := mayLead(ctx, tx, id, actor); err != nil {
 			return err
 		}
-		ok, err := accountExists(ctx, tx, subject)
-		if err != nil {
+		if err := ensureAccount(ctx, tx, subject, mode, now); err != nil {
 			return err
 		}
-		if !ok {
-			return ErrUnknownSubject
-		}
+		var err error
 		if added, err = addMember(ctx, tx, id, subject, RoleMember, now); err != nil {
 			return err
 		}

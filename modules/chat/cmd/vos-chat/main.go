@@ -1,6 +1,7 @@
 // Command vos-chat is the chat module of VereinOS: sign-in through the
 // core, direct and group conversations, messages over a JSON API and
-// Server-Sent Events, the mandatory endpoints /vos/* and the retention.
+// Server-Sent Events, the web UI, the mandatory endpoints /vos/* and the
+// retention.
 // Configuration comes from the environment (modules/chat/README.md).
 package main
 
@@ -20,12 +21,14 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/chat/internal/api"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/config"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/login"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/retention"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/vos"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/webui"
 )
 
 // shutdownTimeout bounds the shutdown after SIGTERM; Docker kills after 10 s.
@@ -52,6 +55,7 @@ type options struct {
 	streamDuration time.Duration
 	client         *http.Client
 	listener       net.Listener
+	ui             http.Handler // nil: the embedded build
 }
 
 // app is the wired module.
@@ -81,16 +85,25 @@ func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
 			ClientSecret: cfg.ClientSecret, CoreURL: cfg.CoreURL,
 		}, st, verifier, o.client, o.now)
 		lg.Register(mux)
-		api.New(st, hub, lg, api.Options{ModuleURL: cfg.ModuleURL, Now: o.now}).Register(mux)
+		dir := directory.New(directory.Options{
+			CoreURL: cfg.CoreURL, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Client: o.client, Now: o.now,
+		})
+		api.New(st, hub, lg, api.Options{ModuleURL: cfg.ModuleURL, CoreURL: cfg.Issuer, Directory: dir, Now: o.now}).Register(mux)
+		ui := o.ui
+		if ui == nil {
+			ui = webui.Handler()
+		}
+		// Every other path: the UI, which answers 404 for what is not its.
+		mux.Handle("/", ui)
 	} else {
 		notConfigured := func(w http.ResponseWriter, _ *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, "sign_in_not_configured")
 		}
-		for _, p := range []string{"/login", "/callback", "/{$}", "/api/"} {
+		for _, p := range []string{"/login", "/callback", "/logout", "/{$}", "/api/"} {
 			mux.HandleFunc(p, notConfigured)
 		}
+		mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusNotFound, "not_found") })
 	}
-	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusNotFound, "not_found") })
 	return &app{handler: mux, store: st, hub: hub}, nil
 }
 

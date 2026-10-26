@@ -7,6 +7,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -20,6 +21,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"codeberg.org/oerm/vereinos/modules/chat/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
@@ -41,9 +43,18 @@ type Authenticator interface {
 	Subject(r *http.Request) (string, bool)
 }
 
+// Directory is the member directory of the core (*directory.Directory).
+type Directory interface {
+	People(ctx context.Context) ([]directory.Person, bool)
+	Name(ctx context.Context, subject string) (name string, found, available bool)
+	Check(ctx context.Context, subjects []string) (found, available bool)
+}
+
 // Options of the API; zero values take the defaults.
 type Options struct {
-	ModuleURL string // the only Origin allowed to write
+	ModuleURL string    // the only Origin allowed to write
+	CoreURL   string    // public address of the core, for the top bar (GET /me)
+	Directory Directory // nil: no directory, only accounts that signed in can be added
 	Now       func() time.Time
 	Rate      float64 // writes per second and subject, default 10
 	Burst     int     // default 30
@@ -77,6 +88,7 @@ type handler func(w http.ResponseWriter, r *http.Request, subject string)
 // Register adds the routes to mux.
 func (a *API) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/me", a.read(a.me))
+	mux.Handle("GET /api/v1/people", a.read(a.people))
 	mux.Handle("GET /api/v1/conversations", a.read(a.conversations))
 	mux.Handle("POST /api/v1/conversations/direct", a.write(a.createDirect))
 	mux.Handle("POST /api/v1/conversations/groups", a.write(a.createGroup))
@@ -222,8 +234,53 @@ func writeError(w http.ResponseWriter, status int, code string) {
 
 // --- handlers ---
 
-func (a *API) me(w http.ResponseWriter, _ *http.Request, subject string) {
-	writeJSON(w, http.StatusOK, map[string]string{"subject": subject})
+func (a *API) me(w http.ResponseWriter, r *http.Request, subject string) {
+	var name *string
+	if a.opts.Directory != nil {
+		if n, found, _ := a.opts.Directory.Name(r.Context(), subject); found {
+			name = &n
+		}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Subject string  `json:"subject"`
+		Name    *string `json:"name"`
+		CoreURL string  `json:"core_url"`
+	}{subject, name, a.opts.CoreURL})
+}
+
+// people lists the active accounts of the club with their display names.
+// Every signed-in account sees all of them: anyone may start a direct
+// conversation with anyone (docs/datenschutz/chat.md).
+func (a *API) people(w http.ResponseWriter, r *http.Request, _ string) {
+	if a.opts.Directory == nil {
+		writeError(w, http.StatusServiceUnavailable, "directory_unavailable")
+		return
+	}
+	people, ok := a.opts.Directory.People(r.Context())
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "directory_unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"people": people})
+}
+
+// admit decides how subjects being added to a conversation are checked.
+// With an available directory they must be in it, and a missing account
+// row is created; without one only accounts that signed in count (part
+// 1). ok is false if a subject is not in the available directory. It asks
+// the core and so must run outside InOrder.
+func (a *API) admit(ctx context.Context, subjects []string) (mode store.Accounts, ok bool) {
+	if a.opts.Directory == nil || len(subjects) == 0 {
+		return store.KnownOnly, true
+	}
+	found, available := a.opts.Directory.Check(ctx, subjects)
+	switch {
+	case !available:
+		return store.KnownOnly, true
+	case !found:
+		return store.KnownOnly, false
+	}
+	return store.CreateMissing, true
 }
 
 func (a *API) conversations(w http.ResponseWriter, r *http.Request, subject string) {
@@ -246,12 +303,21 @@ func (a *API) createDirect(w http.ResponseWriter, r *http.Request, subject strin
 		writeError(w, http.StatusBadRequest, "invalid_subject")
 		return
 	}
+	if in.Subject == subject {
+		writeError(w, http.StatusBadRequest, "self")
+		return
+	}
+	mode, ok := a.admit(r.Context(), []string{in.Subject})
+	if !ok {
+		writeError(w, http.StatusBadRequest, "unknown_subject")
+		return
+	}
 	var c store.Conversation
 	var created bool
 	err := a.hub.InOrder(func() error {
 		var changed bool
 		var err error
-		c, created, changed, err = a.store.CreateDirect(r.Context(), subject, in.Subject, a.opts.Now())
+		c, created, changed, err = a.store.CreateDirect(r.Context(), subject, in.Subject, a.opts.Now(), mode)
 		if err == nil && changed {
 			a.hub.Publish(events.ConversationUpdated, c, c.Subjects())
 		}
@@ -288,16 +354,25 @@ func (a *API) createGroup(w http.ResponseWriter, r *http.Request, subject string
 		writeError(w, http.StatusBadRequest, "too_many_members")
 		return
 	}
+	others := make([]string, 0, len(in.Members))
 	for _, m := range in.Members {
 		if !vostoken.ValidSubject(m) {
 			writeError(w, http.StatusBadRequest, "invalid_subject")
 			return
 		}
+		if m != subject {
+			others = append(others, m)
+		}
+	}
+	mode, ok := a.admit(r.Context(), others)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "unknown_subject")
+		return
 	}
 	var c store.Conversation
 	err := a.hub.InOrder(func() error {
 		var err error
-		c, err = a.store.CreateGroup(r.Context(), subject, in.Name, in.Description, in.Members, a.opts.Now())
+		c, err = a.store.CreateGroup(r.Context(), subject, in.Name, in.Description, in.Members, a.opts.Now(), mode)
 		if err == nil {
 			a.hub.Publish(events.ConversationUpdated, c, c.Subjects())
 		}
@@ -366,11 +441,16 @@ func (a *API) addMember(w http.ResponseWriter, r *http.Request, subject string) 
 		writeError(w, http.StatusBadRequest, "invalid_subject")
 		return
 	}
+	mode, ok := a.admit(r.Context(), []string{in.Subject})
+	if !ok {
+		writeError(w, http.StatusBadRequest, "unknown_subject")
+		return
+	}
 	var c store.Conversation
 	err := a.hub.InOrder(func() error {
 		var added bool
 		var err error
-		c, added, err = a.store.AddMember(r.Context(), subject, id, in.Subject, a.opts.Now())
+		c, added, err = a.store.AddMember(r.Context(), subject, id, in.Subject, a.opts.Now(), mode)
 		if err == nil && added {
 			a.hub.Publish(events.ConversationUpdated, c, c.Subjects())
 		}

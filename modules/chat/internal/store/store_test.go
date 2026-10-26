@@ -136,11 +136,11 @@ func TestEraseLeavesNoBytes(t *testing.T) {
 	for _, sub := range []string{alice, bob, carol} {
 		signIn(t, s, sub, t0)
 	}
-	g, err := s.CreateGroup(ctx, alice, "Vorstand", "", []string{bob, carol}, t0)
+	g, err := s.CreateGroup(ctx, alice, "Vorstand", "", []string{bob, carol}, t0, KnownOnly)
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, _, _, err := s.CreateDirect(ctx, alice, bob, t0)
+	d, _, _, err := s.CreateDirect(ctx, alice, bob, t0, KnownOnly)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestEraseLeavesNoBytes(t *testing.T) {
 	}
 	// Alice also left a direct conversation with carol before: the key
 	// still names her.
-	dc, _, _, err := s.CreateDirect(ctx, alice, carol, t0)
+	dc, _, _, err := s.CreateDirect(ctx, alice, carol, t0, KnownOnly)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,17 +225,17 @@ func TestPurge(t *testing.T) {
 	signIn(t, s, "lonely-young", young)
 
 	// Group with an old and a young message.
-	g, err := s.CreateGroup(ctx, "a", "g", "", []string{"b"}, old)
+	g, err := s.CreateGroup(ctx, "a", "g", "", []string{"b"}, old, KnownOnly)
 	if err != nil {
 		t.Fatal(err)
 	}
 	oldMsg, _, _ := s.PostMessage(ctx, "a", g.ID, "old", 0, old)
 	youngMsg, _, _ := s.PostMessage(ctx, "b", g.ID, "young", oldMsg.ID, young)
 	// Old group whose only message is old: goes completely.
-	g2, _ := s.CreateGroup(ctx, "a", "g2", "", nil, old)
+	g2, _ := s.CreateGroup(ctx, "a", "g2", "", nil, old, KnownOnly)
 	_, _, _ = s.PostMessage(ctx, "a", g2.ID, "old too", 0, old)
 	// Young group without messages stays.
-	g3, _ := s.CreateGroup(ctx, "a", "g3", "", nil, young)
+	g3, _ := s.CreateGroup(ctx, "a", "g3", "", nil, young, KnownOnly)
 
 	c, err := s.Purge(ctx, t0, year)
 	if err != nil {
@@ -275,7 +275,7 @@ func TestPurgeBatches(t *testing.T) {
 	ctx := context.Background()
 	s, _ := openTest(t)
 	signIn(t, s, "a", t0)
-	g, err := s.CreateGroup(ctx, "a", "g", "", nil, t0)
+	g, err := s.CreateGroup(ctx, "a", "g", "", nil, t0, KnownOnly)
 	if err != nil {
 		t.Fatal(err)
 	}
