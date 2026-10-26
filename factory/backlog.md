@@ -27,6 +27,7 @@ Entscheidung 2026-10-26 (Maintainer, Chat klein): Synapse + MAS sind für den Ve
 Entscheidung 2026-10-26 (Maintainer, Backup): Backups werden mit age (`filippo.io/age`, Post-Quanten-Empfänger als Standard) verschlüsselt; `core.key` liegt standardmäßig im verschlüsselten Kern-Backup, damit ein Backup allein zur Wiederherstellung reicht. Die Identität zum Entschlüsseln liegt nie auf dem Server.
 Entscheidung 2026-10-26 (Maintainer, Paket): Das Debian-Paket heißt `vereinos` (`apt install vereinos`), Dienste `vos-core` (Alias `vereinos.service`) und `vos-supervisor`. Docker läuft auf dem Server rootless als eigener Dienst `vos-docker.service` unter `vereinos-supervisor`; keine Gruppe `docker` (die wäre root-gleich).
 Entscheidung 2026-10-26 (Maintainer, Chat-Technik): Das Chat-Modul wird in Go geschrieben (Ausnahme von „Module in TypeScript“ wegen des Ressourcen-Budgets), die Oberfläche bleibt React. Neue Gruppenmitglieder sehen den ganzen bisherigen Verlauf. Übrige Fragen in `docs/konzept-chat.md` später.
+Entscheidung 2026-10-26 (Maintainer, Imkerei): Stockkarte wird perspektivisch ein Modul von VereinOS. Das Backend wird in Go neu gebaut (Ressourcen, Lieferkette, kein doppelter Ballast wie Konten, Admin, Mail, Monitoring, Transportweg), mit Stockkarte als fachlicher Vorlage; die React-Oberfläche wird übernommen und entschlackt; Ausbau in Etappen. Chat-Details: Löschfrist 12 Monate, Dateien 25 MB / 5 GB, Gruppen dürfen alle Mitglieder anlegen, Direktgespräche mit allen Konten.
 
 ## Nachträglich prüfen
 
@@ -162,8 +163,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 
 ## Modul Imkerei (aus Stockkarte)
 
-- [~] Imkerei: Stockkarte-Quellcode als Modul übernehmen (Herkunft und MIT-Lizenz vermerken), läuft eigenständig im Modul-Container (#31) (job imkerei-modul-8dd4)
-- [ ] Imkerei: Anmeldung über den OIDC-Provider des Kerns statt eigener Konten (#32)
-- [ ] Imkerei: Halter und Helfer aus den Mitgliedern des Kerns (#33)
-- [~] Imkerei: Pflicht-Endpunkte `/vos/health`, `/vos/export`, `/vos/erase`, `/vos/records` (#34) (job imkerei-modul-8dd4)
-- [ ] Imkerei: Oberfläche hinter dem Ingress (Pfad-Präfix) mit Design-Tokens aus `web/ui` (#35)
+- [~] Imkerei Etappe 1: Go-Backend in `modules/imkerei` nach dem Vorbild von Stockkarte (Herkunft und MIT-Lizenz vermerken) – Anmeldung über den OIDC-Provider des Kerns, Halter und Helfer aus den Mitgliedern des Kerns, Rechte `imkerei.*` aus dem Kern, Pflicht-Endpunkte `/vos/health`, `/vos/export`, `/vos/erase`, `/vos/records`; fachlich zuerst Stände, Völker, Durchsichten, Behandlungen und Bestandsbuch (#31, #32, #33, #34) (job imkerei-modul-8dd4)
+- [ ] Imkerei Etappe 2: React-Oberfläche aus Stockkarte übernehmen und entschlacken (ohne Konten, Admin, eigene Einstellungen), Design-Tokens aus `web/ui`, obere Leiste des Kerns, PWA (#35)
+- [ ] Imkerei Etappe 3: Lager, Honig, Verkauf, Nachweise vollständig (Bestandsregister, Wanderschild, Stockkarte je Volk), Kalender, Königinnen, Ernten
+- [ ] Imkerei Etappe 4: KI-Funktionen (Diktat, Wabenfoto) über das KI-Gateway des Kerns (#26), Daten aus Stockkarte importieren (Umzug bestehender Installationen)
+- [ ] Supervisor: Backup und Wiederherstellung für Module mit `database: sqlite` (Volume konsistent sichern, z. B. SQLite-Backup-API oder kurzes Anhalten) – Voraussetzung für Chat und Imkerei mit SQLite
