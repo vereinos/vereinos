@@ -139,7 +139,7 @@ function render() {
         <div class="id">${esc(j.id)} · Runde ${esc(j.round ?? 1)}</div>
         <div class="chips">${LENSES.map(l => {
           const v = j.reviews?.[l];
-          return `<span class="chip ${v === "ok" ? "ok" : v === "changes" ? "changes" : ""}">${l}${v === "ok" ? " ✓" : v === "changes" ? " ✎" : ""}</span>`;
+          return `<span class="chip ${v === "ok" ? "ok" : v === "changes" ? "changes" : ""}">${l}${v === "ok" ? " ✓" : v === "changes" ? " ✎" : v === "skip" ? " –" : ""}</span>`;
         }).join("")}</div>
         ${j.note ? `<div class="note">${esc(j.note)}</div>` : ""}
       </button>`).join("");

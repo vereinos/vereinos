@@ -23,7 +23,6 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
@@ -114,15 +113,15 @@ func New(ctx context.Context, st *store.Store, log *audit.Log, opts Options) (*P
 	if opts.Sessions == nil || opts.Accounts == nil || opts.Rights == nil {
 		return nil, errors.New("oidc: sessions, accounts and rights are required")
 	}
-	u, err := config.ParsePublicURL(opts.Issuer)
+	iss, err := issuerOf(opts.Issuer)
 	if err != nil {
-		return nil, fmt.Errorf("oidc: public_url %q %w", opts.Issuer, err)
+		return nil, err
 	}
 	p := &Provider{
 		st:       st,
 		db:       st.DB(),
 		log:      log,
-		issuer:   u.Scheme + "://" + u.Host,
+		issuer:   iss,
 		sessions: opts.Sessions,
 		accounts: opts.Accounts,
 		rights:   opts.Rights,

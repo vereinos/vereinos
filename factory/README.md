@@ -38,5 +38,5 @@ Dashboard: `go run ./factory/serve` im Repo-Wurzelverzeichnis (Linux, macOS, Win
 
 - Jeder Job hat Branch `factory/<id>` und Worktree `.worktrees/<id>`; nach dem Merge wird beides entfernt. So laufen mehrere Jobs gleichzeitig, ohne sich zu stören.
 - Gemergt wird nur auf sauberes `main` (Änderungen an `backlog.md` sind erlaubt), nacheinander, nach erneuter Prüfung mit dem aktuellen `main`.
-- Der approver eskaliert alles zu Bezahlung, Zugangsrechten, Nutzerdaten und Deployment an einen Menschen.
+- Gemergt wird automatisch, sobald kein Review-Befund „hoch“ oder „mittel“ offen ist (Entscheidung 2026-10-26). Berührt ein Job Bezahlung, Zugangsrechte, Nutzerdaten, Migrationen, Deployment oder Abhängigkeiten, steht er danach unter „Nachträglich prüfen“ in `backlog.md`, bis ein Mensch ihn abhakt. Offene Spec-Fragen, ein gescheiterter Build, rote Prüfungen nach dem Merge von `main` und offene Befunde nach drei Runden gehen weiter vorher an einen Menschen.
 - Die Fabrik pusht nie. Nach dem Merge entscheidet ein Mensch über `git push`.

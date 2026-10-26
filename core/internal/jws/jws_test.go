@@ -53,6 +53,24 @@ func TestSignES256(t *testing.T) {
 	}
 }
 
+func TestSignES256Typed(t *testing.T) {
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := SignES256Typed(priv, "vos-call+jwt", "k1", struct{}{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, _ := b64.DecodeString(strings.Split(tok, ".")[0])
+	if string(h) != `{"alg":"ES256","typ":"vos-call+jwt","kid":"k1"}` {
+		t.Fatalf("header = %s", h)
+	}
+	if _, err := SignES256Typed(priv, "", "k1", struct{}{}); err == nil {
+		t.Fatal("signed without typ")
+	}
+}
+
 func TestSignES256RefusesOtherCurves(t *testing.T) {
 	priv, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {

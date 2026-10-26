@@ -24,6 +24,11 @@ Entscheidung 2026-10-25 (Maintainer, Mitglieder- und Verwaltungsoberfläche): Ei
 Entscheidung 2026-10-25 (Maintainer, Chat): Homeserver ist Synapse mit Matrix Authentication Service (MAS), nicht Tuwunel – die Wahl ist praktisch endgültig (Matrix-IDs, kein Umzug ohne Verlust des Verlaufs), Reife, Element-X-Kompatibilität und die REST-Admin-API zum Sperren/Löschen wiegen schwerer als der höhere Speicherbedarf; Federation aus; der Kern liest keine Nachrichten.
 Entscheidung 2026-10-25 (Maintainer, Chat als Modul): Der Chat gehört nicht in den Kern, sondern wird ein eigenes, optionales Modul (Synapse + MAS bleiben die Wahl). Es läuft als eigene Container über die normale Modul-Schnittstelle (Supervisor, Ingress, OIDC-Client wie jedes Modul, Leisten-Eintrag nur wenn installiert); der Kern bekommt keinen Chat-Code, keine Chat-Migration und keine Chat-Sonderwege in Ingress, OIDC oder Supervisor. Grund: Der Kern soll schlank und schnell bleiben, wer keinen Chat braucht, zahlt keinen Speicher dafür. Der erste Versuch im Kern (rund 6 700 Zeilen) liegt nur lokal als Branch `archiv/chat-im-kern-dfb4` zum Nachschlagen.
 
+## Nachträglich prüfen
+
+Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployment oder Abhängigkeiten berühren (Regel vom 2026-10-26). Ein Mensch sieht sich den Merge-Commit an und hakt ab; Funde werden neue Einträge.
+- [ ] Kern: Pflicht-Endpunkte der Module nur mit Token des Kerns – abb3c89 – Zugang (oidc: Aufruf-Token mit dem OIDC-Signaturschlüssel)
+
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
 - Codeberg-Token anlegen (repository + issue, Lesen/Schreiben) und als `CODEBERG_TOKEN` bereitstellen
@@ -102,9 +107,10 @@ Entscheidung 2026-10-25 (Maintainer, Chat als Modul): Der Chat gehört nicht in 
 - [ ] Modul Chat: Teil 2 – Räume für Rollen und Abteilungen automatisch über einen Application Service; Folgejob zum Modul Chat
 - [ ] Modul Chat: Teil 3 – Element Web selbst gehostet; Folgejob zum Modul Chat
 - [ ] Modul Chat: Teil 4 – Ungelesen-Zähler in der Leiste und Push; Folgejob zum Modul Chat
-- [ ] Kern: Pflicht-Endpunkte der Module (`/vos/health`, `/vos/export`, `/vos/erase`) verlangen ein Token des Kerns – heute schützt sie nach außen nur die Pfadsperre im Ingress (Restrisiko Unicode-Varianten, Kodierungstiefe); Folgejob aus kern-ingress-6184
+- [x] Kern: Pflicht-Endpunkte der Module (`/vos/health`, `/vos/export`, `/vos/erase`) verlangen ein Token des Kerns – heute schützt sie nach außen nur die Pfadsperre im Ingress (Restrisiko Unicode-Varianten, Kodierungstiefe); Folgejob aus kern-ingress-6184 (job kern-modul-endpunkte-token-076c)
+- [ ] Kern: Referenzprüfung `modcall.Verify` – `iat`/`exp` auf einen sicheren Bereich begrenzen (0 ≤ iat, exp ≤ 2^53−1), damit `exp−iat` nicht überläuft und eine TypeScript-Umsetzung gleich entscheidet; Testvektor mit `valid: false` (Befund niedrig aus kern-modul-endpunkte-token-076c)
 - [ ] Doku: `docs/architektur.md` an PostgreSQL-Container je Modul, Subdomain-Ingress mit eindeutiger Modul-Adresse und TLS per ACME auf 80/443 anpassen (braucht zweite Person)
-- [ ] Oberfläche: Modulübersicht (installieren, entfernen, Zustand, Ressourcen) – ohne Modul-Einstellungen (#16)
+- [~] Oberfläche: Modulübersicht (installieren, entfernen, Zustand, Ressourcen) – ohne Modul-Einstellungen (#16) (job web-moduluebersicht-5db5)
 - [ ] Supervisor: Backup und Wiederherstellung (Kern + Module), verschlüsselt (#17)
 - [ ] Betrieb: „Stand“-Datei (Versionen + Konfiguration), `vos stand diff test prod` (#18)
 - [ ] Betrieb: Transport Test → Produktion mit Freigabe, Backup vorher, Gesundheitsprüfung und automatischem Rollback (#19)
