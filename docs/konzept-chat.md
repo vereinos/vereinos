@@ -20,7 +20,7 @@ Stand 2026-10-26, Entwurf zur Abstimmung – noch kein Fabrik-Job. Entscheidunge
 | Nachrichten | Text bis 4 000 Zeichen, Zeilenumbrüche, einfache Hervorhebung (fett, kursiv, Code) ohne HTML. Eigene Nachrichten bearbeiten und löschen („Nachricht gelöscht“ bleibt als Platzhalter). Antworten mit Zitat einer früheren Nachricht. |
 | Links | Werden klickbar gemacht und öffnen mit `noopener noreferrer`. **Keine Vorschau** vom Server: Der Server müsste dafür fremde Seiten abrufen (Datenabfluss, Missbrauch als Proxy) – das Modul läuft mit `"egress": false`. |
 | Dateien | Bis 10 MB je Datei (einstellbar), je Gruppe ein Kontingent. Bilder (JPEG, PNG, WebP) als Vorschau im Verlauf, alles andere als Datei-Karte zum Herunterladen. Ausgeliefert nur an Mitglieder des Gesprächs, mit `Content-Disposition: attachment` (Bilder inline) und eigener Prüfung des Dateityps. Vorschaubilder erzeugt der Browser beim Hochladen, nicht der Server. |
-| Ungelesen | Je Gespräch Zähler und Markierung „neu ab hier“; Summe als Zähler in der [oberen Leiste](../sdk/) (Chat-Symbol nur, wenn das Modul installiert ist). |
+| Ungelesen | Je Gespräch Zähler und Markierung „neu ab hier“; Summe als Zähler in der [oberen Leiste](../sdk/topbar.md) (Chat-Symbol nur, wenn das Modul installiert ist). |
 | Hinweise | Ist man nicht im Chat, kommt eine [Benachrichtigung](benachrichtigungen.md) über den Kern (Glocke, Web-Push) – höchstens eine je Gespräch und 10 Minuten, ohne Nachrichtentext im Push („Neue Nachricht in Vorstand“). Je Gespräch stummschaltbar. |
 | Lesebestätigung | Keine „gelesen“-Häkchen für andere (Datensparsamkeit, kein Druck). Nur der eigene Ungelesen-Stand. |
 | Suche | Einfache Suche in den eigenen Gesprächen (SQLite FTS5). |
@@ -65,7 +65,7 @@ Reaktionen (Daumen), Nachrichten anheften, Erwähnungen mit @, Weiterleiten, Spr
 
 ## Offene Fragen
 
-1. **Laufzeit:** (a) TypeScript auf Node 22 wie geplant für Module – etwa 40–60 MB Leerlauf, gleiche Sprache wie die Oberfläche; oder (b) Go wie der Kern – etwa 10–20 MB, ein einziges statisches Programm, Bibliotheken des Kerns (SQLite, JWS-Prüfung) wiederverwendbar. **Vorschlag: Go** als begründete Ausnahme, weil das Ressourcen-Budget hier die wichtigste Anforderung ist; die Oberfläche bleibt TypeScript/React mit `web/ui`.
+1. **Laufzeit:** (a) TypeScript auf Node 22 wie geplant für Module – etwa 40–60 MB Leerlauf, gleiche Sprache wie die Oberfläche; oder (b) Go wie der Kern – etwa 10–20 MB, ein einziges statisches Programm mit denselben Werkzeugen wie der Kern (Standardbibliothek, `modernc.org/sqlite`); Kern-Pakete importiert es trotzdem nicht, es spricht nur über die Kern-API. **Vorschlag: Go** als begründete Ausnahme, weil das Ressourcen-Budget hier die wichtigste Anforderung ist; die Oberfläche bleibt TypeScript/React mit `web/ui`.
 2. **Löschfrist:** Standard 12 Monate – passt das?
 3. **Dateigröße:** 10 MB je Datei, 1 GB je Verein – passt das?
 4. **Wer darf Gruppen anlegen:** nur mit Modul-Recht (Vorschlag) oder alle Mitglieder?
