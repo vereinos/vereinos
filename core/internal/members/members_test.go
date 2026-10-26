@@ -812,13 +812,17 @@ func TestAuditFailureRollsBack(t *testing.T) {
 			_, err := svc.Leave(context.Background(), by, id, "2026-06-30")
 			return err
 		}},
+		{"cancel leave", func(svc *Service, by audit.Actor, id string) error {
+			_, err := svc.CancelLeave(context.Background(), by, id)
+			return err
+		}},
 	}
 	for _, a := range actors {
 		for _, c := range calls {
 			t.Run(a.name+"/"+c.name, func(t *testing.T) {
 				svc, _, st := newService(t, 3, "2026-05-01")
 				m := mustCreate(t, svc, "Max", "Muster", "2010-01-01")
-				if c.name == "leave again" {
+				if c.name == "leave again" || c.name == "cancel leave" {
 					mustLeave(t, svc, m.ID, "2027-12-31")
 				}
 				before, entries := snapshot(t, st), records(t, svc)
@@ -1088,5 +1092,94 @@ func TestLeaveGuardAfterChecks(t *testing.T) {
 	}
 	if calls != 0 {
 		t.Fatalf("guard ran %d times before the checks passed", calls)
+	}
+}
+
+// CancelLeave removes only a leaving date after today. The guard gets actor
+// and id after the id check and before anything changes; its error stops
+// the call. The after-leave hook never runs.
+func TestCancelLeave(t *testing.T) {
+	errBoom := errors.New("boom")
+	cases := []struct {
+		name      string
+		left      string // leaving date before the call, "" for none
+		id        string // "" for the member's id
+		guardErr  error
+		wantErr   error
+		wantGuard bool
+		wantEntry bool
+	}{
+		{"future date", "2026-12-31", "", nil, nil, true, true},
+		{"tomorrow", "2026-05-02", "", nil, nil, true, true},
+		{"no date", "", "", nil, nil, true, false},
+		{"today", "2026-05-01", "", nil, ErrAlreadyLeft, true, false},
+		{"past date", "2025-12-31", "", nil, ErrAlreadyLeft, true, false},
+		{"malformed id", "2026-12-31", "not-an-id", nil, ErrNotFound, false, false},
+		{"unknown id", "2026-12-31", newID(), nil, ErrNotFound, true, false},
+		{"guard refuses", "2026-12-31", "", access.ErrForbidden, access.ErrForbidden, true, false},
+		{"guard fails", "2026-12-31", "", errBoom, errBoom, true, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			svc, c, _ := newService(t, 3, "2026-04-01")
+			m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
+			if tc.left != "" {
+				m = mustLeave(t, svc, m.ID, tc.left)
+			}
+			c.set(t, "2026-05-01T21:00:00Z")
+			id := tc.id
+			if id == "" {
+				id = m.ID
+			}
+			before := records(t, svc)
+			var guarded []string
+			svc.SetLeaveGuard(func(_ context.Context, by audit.Actor, gid string) error {
+				guarded = append(guarded, by.Type+"/"+by.ID+" "+gid)
+				return tc.guardErr
+			})
+			var after int
+			svc.SetAfterLeave(func(context.Context, string) error { after++; return nil })
+
+			got, err := svc.CancelLeave(ctx, testActor, id)
+			stored, _ := svc.Get(ctx, m.ID)
+			if after != 0 {
+				t.Fatalf("after-leave hook ran %d times", after)
+			}
+			var wantGuarded []string
+			if tc.wantGuard {
+				wantGuarded = []string{"user/test-admin " + id}
+			}
+			if !slices.Equal(guarded, wantGuarded) {
+				t.Fatalf("guard calls = %q, want %q", guarded, wantGuarded)
+			}
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("CancelLeave = %v, want %v", err, tc.wantErr)
+				}
+				if stored != m {
+					t.Fatalf("failed cancel changed the row: %+v, want %+v", stored, m)
+				}
+				wantRecords(t, svc, before...)
+				return
+			}
+			if err != nil {
+				t.Fatalf("CancelLeave: %v", err)
+			}
+			if got != stored || got.LeftOn != "" || svc.Status(got) != StatusActive {
+				t.Fatalf("returned %+v, stored %+v", got, stored)
+			}
+			if !tc.wantEntry {
+				if stored != m {
+					t.Fatalf("cancel without a date changed the row: %+v, want %+v", stored, m)
+				}
+				wantRecords(t, svc, before...)
+				return
+			}
+			if !got.UpdatedAt.Equal(c.t) {
+				t.Fatalf("updated_at = %v, want %v", got.UpdatedAt, c.t)
+			}
+			wantRecords(t, svc, append(slices.Clip(before), "user/test-admin member.leave_cancel member/"+m.ID+" map[]")...)
+		})
 	}
 }

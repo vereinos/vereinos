@@ -23,6 +23,11 @@ export interface AdminAccount {
   disabledReason: 'admin' | 'member_left' | null;
   /** Role ids taken on locking, offered again on unlocking; [] while active. */
   lockedRoles: string[];
+  /**
+   * Leaving date of the member (YYYY-MM-DD), ahead or past; null without a
+   * member or date. While it is set, the account gets no new role.
+   */
+  memberLeftOn: string | null;
 }
 
 export interface Invite {
@@ -43,6 +48,7 @@ export interface IssuedInvite extends Invite {
 const isString = (v: unknown): v is string => typeof v === 'string';
 const isStatus = (v: unknown): v is AdminAccount['status'] => v === 'active' || v === 'disabled';
 const isReason = (v: unknown): v is AdminAccount['disabledReason'] => v === null || v === 'admin' || v === 'member_left';
+const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 function toAccount(v: unknown): AdminAccount {
   const a = (v ?? {}) as Record<string, unknown>;
@@ -55,7 +61,9 @@ function toAccount(v: unknown): AdminAccount {
     !(a.disabled_at === null || isString(a.disabled_at)) ||
     !isReason(a.disabled_reason) ||
     !Array.isArray(a.locked_roles) ||
-    !a.locked_roles.every(isString)
+    !a.locked_roles.every(isString) ||
+    // A core from before member_left_on sends none.
+    !(a.member_left_on === undefined || a.member_left_on === null || isDate(a.member_left_on))
   ) {
     throw new ApiError(200, 'invalid_response');
   }
@@ -68,6 +76,7 @@ function toAccount(v: unknown): AdminAccount {
     disabledAt: a.disabled_at,
     disabledReason: a.disabled_reason,
     lockedRoles: a.locked_roles,
+    memberLeftOn: a.member_left_on ?? null,
   };
 }
 

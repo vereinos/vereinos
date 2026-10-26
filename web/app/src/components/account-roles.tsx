@@ -6,6 +6,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import type { AdminAccount } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
+import { formatDate } from '@/lib/members';
 import { reloadPage } from '@/lib/reload';
 import {
   assignRole,
@@ -27,9 +28,13 @@ import { ReauthCancelled, useReauth } from './reauth-dialog';
 
 /**
  * The account as this component needs it. `status` comes with account
- * locking (#42); a missing status means active.
+ * locking (#42); a missing status means active. An active account with
+ * `memberLeftOn` gets no new role: the core refuses it (member_leaving).
  */
-export type RoleAccount = Pick<AdminAccount, 'id' | 'displayName'> & { status?: string };
+export type RoleAccount = Pick<AdminAccount, 'id' | 'displayName'> & {
+  status?: string;
+  memberLeftOn?: string | null;
+};
 
 type View =
   | { state: 'loading' }
@@ -293,7 +298,7 @@ const chipClass =
  * without the right to read roles.
  */
 export function AccountRoles({ account, roles }: { account: RoleAccount; roles: RoleAssignments }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const baseId = useId();
   const { view, grants, canWrite, busy, register } = roles;
   const ref = useCallback((el: HTMLElement | null) => register(account.id, el), [register, account.id]);
@@ -305,6 +310,8 @@ export function AccountRoles({ account, roles }: { account: RoleAccount; roles: 
   const reasons = editable ? [...new Set(held.map((r) => reasonFor(grants, r)).filter((r): r is Reason => r !== null))] : [];
   const reasonId = (r: Reason) => `${baseId}-${r}`;
   const assignable = view.roles.some((r) => !held.includes(r));
+  const leavingOn = isDisabled(account) ? null : (account.memberLeftOn ?? null);
+  const leavingId = `${baseId}-leaving`;
 
   return (
     <div
@@ -359,16 +366,22 @@ export function AccountRoles({ account, roles }: { account: RoleAccount; roles: 
       {editable && assignable && (
         <Button
           variant="outline"
-          className="self-start"
+          className={cn('self-start', leavingOn && 'opacity-38')}
           aria-label={t('roles.account.assignLabel', { name: account.displayName })}
-          aria-disabled={busy || undefined}
+          aria-disabled={busy || leavingOn !== null || undefined}
+          aria-describedby={leavingOn ? leavingId : undefined}
           onClick={() => {
-            if (!busy) roles.requestAssign(account);
+            if (!busy && !leavingOn) roles.requestAssign(account);
           }}
         >
           <Plus aria-hidden="true" />
           {t('roles.account.assign')}
         </Button>
+      )}
+      {canWrite && leavingOn && (
+        <p id={leavingId} className="text-body-small text-on-surface-variant">
+          {t('roles.account.leaving', { date: formatDate(leavingOn, i18n.language) })}
+        </p>
       )}
     </div>
   );

@@ -135,8 +135,13 @@ func TestAPIEndpoints(t *testing.T) {
 		{"patch cannot set left_on", "PATCH", self, `{"left_on":"2026-01-01"}`, 400, `{"error":"invalid_body"}`},
 		{"leave in future", "POST", self + "/leave", `{"left_on":"2026-12-31"}`, 200,
 			`"left_on":"2026-12-31","status":"active","erase_after":"2029-12-31"`},
+		{"cancel leave", "DELETE", self + "/leave", "", 200, `"left_on":null,"status":"active"}`},
+		{"cancel leave without date", "DELETE", self + "/leave", "", 200, `"left_on":null,"status":"active"}`},
 		{"leave again", "POST", self + "/leave", `{"left_on":"2026-04-30"}`, 200,
 			`"left_on":"2026-04-30","status":"left","erase_after":"2029-12-31"`},
+		{"cancel effective leave", "DELETE", self + "/leave", "", 409, `{"error":"member_left"}`},
+		{"cancel leave unknown", "DELETE", unknown + "/leave", "", 404, `{"error":"not_found"}`},
+		{"cancel leave malformed id", "DELETE", Prefix + "/1/leave", "", 404, `{"error":"not_found"}`},
 		{"leave before joined", "POST", self + "/leave", `{"left_on":"2019-12-31"}`, 400,
 			`{"error":"invalid","fields":{"left_on":"before_joined"}}`},
 		{"leave unknown", "POST", unknown + "/leave", `{"left_on":"2026-01-01"}`, 404, `{"error":"not_found"}`},
@@ -257,6 +262,8 @@ func allRequests(id string) []struct{ method, path, body string } {
 		{"POST", self + "/leave", `{"left_on":"2026-01-01"}`},
 		{"POST", unknown + "/leave", `{"left_on":"2026-01-01"}`},
 		{"POST", self + "/leave", `[`},
+		{"DELETE", self + "/leave", ""},
+		{"DELETE", unknown + "/leave", ""},
 		{"DELETE", self, ""},
 		{"GET", self + "/deeper", ""},
 	}
@@ -357,6 +364,13 @@ func TestAPIAudit(t *testing.T) {
 		{"patch unknown", "p1", "PATCH", Prefix + "/" + newID(), `{"given_name":"X"}`, 404, ""},
 		{"leave invalid", "p1", "POST", self + "/leave", `{"left_on":"2010-01-01"}`, 400, ""},
 		{"leave unknown", "p1", "POST", Prefix + "/" + newID() + "/leave", `{"left_on":"2026-01-01"}`, 404, ""},
+		{"cancel leave", "p2", "DELETE", self + "/leave", "", 200,
+			"user/p2 member.leave_cancel" + target + "map[]"},
+		{"cancel leave without date", "p1", "DELETE", self + "/leave", "", 200, ""},
+		{"cancel leave unknown", "p1", "DELETE", Prefix + "/" + newID() + "/leave", "", 404, ""},
+		{"leave in the past", "p1", "POST", self + "/leave", `{"left_on":"2026-04-30"}`, 200,
+			"user/p1 member.leave" + target + "map[]"},
+		{"cancel effective leave", "p1", "DELETE", self + "/leave", "", 409, ""},
 		{"get", "p1", "GET", self, "", 200, ""},
 		{"list", "p1", "GET", Prefix + "?status=all", "", 200, ""},
 	}
@@ -458,6 +472,72 @@ func TestAPILeaveGuard(t *testing.T) {
 			}
 			if stored, _ := a.svc.Get(context.Background(), m.ID); stored.LeftOn != "" {
 				t.Fatalf("left_on = %q after the refused leave", stored.LeftOn)
+			}
+		})
+	}
+}
+
+// rightsAuth grants exactly the given rights.
+type rightsAuth struct{ rights []access.Right }
+
+func (a rightsAuth) Authorize(_ *http.Request, right access.Right) (access.Principal, error) {
+	if !slices.Contains(a.rights, right) {
+		return access.Principal{}, access.ErrForbidden
+	}
+	return access.Principal{ID: "p1"}, nil
+}
+
+// DELETE …/leave answers like the other writing calls: the leave guard and
+// a missing right look the same (403 forbidden), other guard errors are
+// 500 internal without details.
+func TestAPICancelLeave(t *testing.T) {
+	cases := []struct {
+		name     string
+		rights   []access.Right
+		left     string
+		id       string // "" for the member's id
+		guardErr error
+		status   int
+		body     string
+		wantLeft string // leaving date afterwards
+	}{
+		{"cancelled", []access.Right{access.MembersWrite}, "2026-12-31", "", nil, 200, "", ""},
+		{"read only", []access.Right{access.MembersRead}, "2026-12-31", "", nil, 403, `{"error":"forbidden"}`, "2026-12-31"},
+		{"guard refuses", []access.Right{access.MembersWrite}, "2026-12-31", "", fmt.Errorf("vos-core: %w", access.ErrForbidden), 403, `{"error":"forbidden"}`, "2026-12-31"},
+		{"guard fails", []access.Right{access.MembersWrite}, "2026-12-31", "", errors.New("auth: account of member: database is locked"), 500, `{"error":"internal"}`, "2026-12-31"},
+		{"already left", []access.Right{access.MembersWrite}, "2026-05-01", "", nil, 409, `{"error":"member_left"}`, "2026-05-01"},
+		{"unknown", []access.Right{access.MembersWrite}, "2026-12-31", newID(), nil, 404, `{"error":"not_found"}`, "2026-12-31"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _, _ := newService(t, 3, "2026-05-01")
+			h, err := NewHandler(svc, rightsAuth{tc.rights})
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
+			mustLeave(t, svc, m.ID, tc.left)
+			svc.SetLeaveGuard(func(context.Context, audit.Actor, string) error { return tc.guardErr })
+			id := tc.id
+			if id == "" {
+				id = m.ID
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest("DELETE", Prefix+"/"+id+"/leave", nil))
+			if rec.Code != tc.status {
+				t.Fatalf("status %d, want %d: %s", rec.Code, tc.status, rec.Body)
+			}
+			if tc.body != "" && strings.TrimSpace(rec.Body.String()) != tc.body {
+				t.Fatalf("body %s, want %s", rec.Body, tc.body)
+			}
+			if tc.status == 200 {
+				got := decodeBody[map[string]any](t, rec)
+				if v, ok := got["left_on"]; !ok || v != nil || got["id"] != m.ID || got["status"] != "active" {
+					t.Fatalf("body = %v, want left_on null", got)
+				}
+			}
+			if stored, _ := svc.Get(context.Background(), m.ID); stored.LeftOn != tc.wantLeft {
+				t.Fatalf("left_on = %q, want %q", stored.LeftOn, tc.wantLeft)
 			}
 		})
 	}

@@ -105,6 +105,12 @@ export function stubMembersApi({
       db.set(m.id, updated);
       return jsonResponse(updated);
     }
+    if (method === 'DELETE' && match[2]) {
+      if (m.status === 'left') return jsonResponse({ error: 'member_left' }, 409);
+      const updated = withStatus({ ...m, left_on: null });
+      db.set(m.id, updated);
+      return jsonResponse(updated);
+    }
     if (method === 'POST' && match[2]) {
       const leftOn = body(init).left_on ?? '';
       if (leftOn < m.joined_on) return jsonResponse({ error: 'invalid', fields: { left_on: 'before_joined' } }, 400);

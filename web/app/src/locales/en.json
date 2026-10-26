@@ -386,10 +386,17 @@
     "leave": {
       "title": "Leaving",
       "date": "Leaving date",
-      "hint": "From this day on, the person counts as having left. After that the data is only kept until the retention period ends, then it is erased automatically and permanently. You can change the date later, but not undo the leaving.",
+      "hint": "From this day on, the person counts as having left. After that the data is only kept until the retention period ends, then it is erased automatically and permanently. You can change the date later. The leaving can only be undone until the day before.",
       "submit": "Record leaving",
       "change": "Change leaving date",
-      "forbidden": "Leaving not saved: this person's account holds roles you may not withdraw, such as administration. Ask an administrator to record the leaving."
+      "forbidden": "Leaving not saved: this person's account holds roles you may not withdraw, such as administration. Ask an administrator to record the leaving.",
+      "cancel": "Undo leaving",
+      "cancelTitle": "Undo leaving?",
+      "cancelText": "The leaving on {{date}} will be removed. The account stays active and can get roles again.",
+      "cancelConfirm": "Undo",
+      "cancelDone": "Leaving undone. The person stays a member.",
+      "cancelForbidden": "Leaving not undone: this person's account holds roles you may not withdraw, such as administration. Ask an administrator to undo the leaving.",
+      "cancelLeft": "The leaving has already taken effect and can no longer be undone. The details are now up to date."
     },
     "fieldErrors": {
       "required": "Please fill in this field.",
@@ -556,7 +563,8 @@
       "assign": "Give role",
       "assignLabel": "Give a role to {{name}}",
       "disabled": "The account is locked. Its roles can only be changed after unlocking it.",
-      "loadError": "The roles of the accounts could not be loaded."
+      "loadError": "The roles of the accounts could not be loaded.",
+      "leaving": "No new role: this person has a leaving date of {{date}}. Their roles end when they leave. Once the leaving is undone, roles can be given again."
     },
     "reason": {
       "onlyAdmin": "Only someone with administration can give or take administration.",

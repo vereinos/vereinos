@@ -194,7 +194,7 @@ https://verein.example/wiederherstellen#…
 
 - `vos-core recover` liest dieselbe Konfiguration wie der Kern (Datei und `VOS_*`-Variablen) und braucht die vorhandene `<data_dir>/core.db`. Fehlt sie, bricht der Befehl ab und legt nichts an – meist stimmt dann `data_dir` nicht.
 - Er muss unter dem Benutzer laufen, dem `core.db` gehört (dem Dienstbenutzer), sonst endet er mit Exit-Code 2 und nennt den passenden `sudo -u <besitzer> vos-core recover`. Als `root` gestartet würden sonst Hilfsdateien der Datenbank `root` gehören und der Dienst käme nicht mehr an seine Daten.
-- Gibt es genau ein Konto, gilt der Link für dieses. Bei mehreren listet der Befehl Kennung, Anzeigename, Anlage, Zahl der Passkeys und TOTP ja/nein auf und endet mit Exit-Code 1; dann `vos-core recover --account <kennung>`.
+- Gibt es genau ein Konto, gilt der Link für dieses. Bei mehreren listet der Befehl Kennung, Anzeigename, Anlage, Zahl der Passkeys und TOTP ja/nein auf und endet mit Exit-Code 1; dann `vos-core recover --account <kennung>`. Die Spalte STATUS zeigt `active`, `locked` oder `leaving` (aktives Konto, für dessen Mitglied ein Austritt eingetragen ist).
 - Der Link steht **nur** auf der Standardausgabe, nie im Log oder Journal. Das Token steht hinter `#` und erreicht so weder Server-Logs noch den Referer. In der Datenbank liegt nur sein SHA-256.
 - Er gilt 30 Minuten und einmal. Ein neuer Aufruf macht den vorigen Link ungültig. Läuft der Kern gerade nicht, gilt der Link ab dem nächsten Start (bis zum Ablauf).
 - Auf der Seite `/wiederherstellen` erstellt man einen neuen Passkey. Dabei endet **jede** Sitzung des Kontos, und man ist mit einer neuen Sitzung angemeldet. Danach verlorene Passkeys unter *Sicherheit* entfernen.
@@ -202,6 +202,7 @@ https://verein.example/wiederherstellen#…
   ```
   WARN msg="vos-core: no account holds the admin role, so nobody can manage roles and rights. Run `vos-core recover` on the server as the service user: …"
   ```
+- Hat kein Konto `admin` und ist für das Mitglied des gewählten Kontos ein Austritt eingetragen (künftig oder schon erreicht), stellt der Befehl keinen Link aus und endet mit Exit-Code 1, ohne Eintrag `auth.recover_issued`: Das Konto könnte `admin` nicht bekommen (siehe [Rollen](rollen.md#rechtemodell), „Keine neue Rolle nach eingetragenem Austritt“), das Einlösen würde scheitern. Die Meldung nennt nur die Konto-Kennung, weder Namen noch Datum. Dann ein anderes Konto mit `--account <kennung>` wählen oder den künftigen Austritt von jemandem mit `core.members.write` zurücknehmen lassen (siehe [Mitglieder](mitglieder.md#api)). Hat schon ein Konto `admin`, stellt der Befehl den Link wie gewohnt aus.
 - Ausstellen und Einlösen stehen im Prüfprotokoll (`auth.recover_issued` mit Akteur `system/cli`, `auth.recover_used`). Deshalb braucht der Befehl die vorhandene `<data_dir>/core.key`; fehlt sie, endet er mit Exit-Code 2 und legt keine an.
 
 ## Prüfprotokoll prüfen

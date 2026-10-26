@@ -6,6 +6,7 @@ import {
   createMember,
   filterMembers,
   formatDate,
+  cancelLeave,
   getMember,
   leaveMember,
   listAllMembers,
@@ -143,6 +144,20 @@ describe('writes', () => {
     ]);
     expect(new Headers(mock.mock.calls[1]![1]?.headers).get('Content-Type')).toBe('application/json');
     expect(left).toMatchObject({ leftOn: '2026-12-31', eraseAfter: '2036-12-31' });
+  });
+
+  it('cancels a leaving with DELETE and reads the member without date', async () => {
+    const mock = stubFetch(() => jsonResponse(api(1)));
+    const m = await cancelLeave('id 1/x');
+    expect(mock.mock.calls[0]![0]).toBe('/api/v1/members/id%201%2Fx/leave');
+    expect(mock.mock.calls[0]![1]?.method).toBe('DELETE');
+    expect(mock.mock.calls[0]![1]?.body).toBeUndefined();
+    expect(m).toMatchObject({ leftOn: null, status: 'active' });
+  });
+
+  it('passes on member_left when the leaving has taken effect', async () => {
+    stubFetch(() => jsonResponse({ error: 'member_left' }, 409));
+    await expect(cancelLeave('id-1')).rejects.toMatchObject({ status: 409, code: 'member_left' });
   });
 
   it('changedFields keeps only what differs', () => {

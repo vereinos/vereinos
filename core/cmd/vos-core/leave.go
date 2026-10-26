@@ -9,12 +9,14 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 )
 
-// leaveGuard returns the leave guard of members (SetLeaveGuard). Leaving
+// leaveGuard returns the leave guard of members (SetLeaveGuard), which
+// runs when a leaving date is recorded, replaced or cancelled. Leaving
 // locks the member's account and withdraws its roles as the system
 // (auth.LockLeftMembers), which skips the escalation rules. So by must be
 // allowed to withdraw those roles itself, under the rules of
 // roles.Service.RemovePrincipal, as when locking the account through the
-// account API; access.ErrForbidden otherwise. A member without an account,
+// account API; access.ErrForbidden otherwise. Cancelling keeps those roles
+// from ending, so it needs the same right. A member without an account,
 // the system and the account itself pass.
 func leaveGuard(a *auth.Service, r *roles.Service) func(ctx context.Context, by audit.Actor, memberID string) error {
 	return func(ctx context.Context, by audit.Actor, memberID string) error {

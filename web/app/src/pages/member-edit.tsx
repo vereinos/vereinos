@@ -30,6 +30,7 @@ import {
   type MemberConsent,
 } from '@/lib/inbox-admin';
 import {
+  cancelLeave,
   changedFields,
   formatDate,
   getMember,
@@ -128,6 +129,32 @@ export function MemberEditPage() {
     }
   }
 
+  async function cancel() {
+    if (!member) return;
+    setNotice('');
+    try {
+      setPage({ state: 'ready', member: await cancelLeave(member.id) });
+      setNotice(t('members.leave.cancelDone'));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && err.code === 'member_left') {
+        // The leaving day has come meanwhile: show the member as it is now.
+        getMember(member.id).then(
+          (m) => setPage({ state: 'ready', member: m }),
+          () => setAttempt((n) => n + 1),
+        );
+        return { message: t('members.leave.cancelLeft') };
+      }
+      const { problem, result } = submitError(err);
+      if (problem === 'notFound') setPage({ state: 'notFound' });
+      // As when recording: the core does not say whether the right is
+      // missing or the account holds roles the person may not withdraw.
+      if (err instanceof ApiError && err.status === 403 && err.code === 'forbidden') {
+        return { message: t('members.leave.cancelForbidden') };
+      }
+      return result;
+    }
+  }
+
   if (page.state === 'forbidden') return <Forbidden />;
 
   return (
@@ -175,7 +202,7 @@ export function MemberEditPage() {
             cancelTo={listPath}
             onSubmit={save}
           />
-          <LeaveSection leftOn={member.leftOn} onLeave={leave} />
+          <LeaveSection leftOn={member.leftOn} status={member.status} onLeave={leave} onCancelLeave={cancel} />
           <AccessSection member={member} />
           <DeliverySection member={member} />
         </>

@@ -94,6 +94,9 @@ type adminAccountJSON struct {
 	DisabledAt     *string  `json:"disabled_at"`
 	DisabledReason *string  `json:"disabled_reason"`
 	LockedRoles    []string `json:"locked_roles"`
+	// MemberLeftOn is personal data of the member; it is only shown here
+	// (no-store) and never stored with the account or logged.
+	MemberLeftOn *string `json:"member_left_on"`
 }
 
 func toAdminAccountJSON(a Account) adminAccountJSON {
@@ -103,6 +106,9 @@ func toAdminAccountJSON(a Account) adminAccountJSON {
 	}
 	if a.MemberID != "" {
 		j.MemberID = &a.MemberID
+		if a.MemberLeftOn != "" {
+			j.MemberLeftOn = &a.MemberLeftOn
+		}
 	}
 	if a.Disabled() {
 		at, reason := formatTime(a.DisabledAt), a.DisabledReason

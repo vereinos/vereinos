@@ -573,3 +573,65 @@ func TestAccountOfMember(t *testing.T) {
 		t.Fatalf("locked account = %+v, %v", acc, err)
 	}
 }
+
+// Every account answer carries member_left_on: null without a member or a
+// leaving date, the date otherwise, ahead or past. ListAccounts (recover)
+// reads it the same way.
+func TestAccountsMemberLeftOn(t *testing.T) {
+	ctx := context.Background()
+	e := newLockEnv(t)
+	const memberC = "aaaaaaaa-0000-4000-8000-000000000003"
+	const accM = "bbbbbbbb-0000-4000-8000-000000000003"
+	e.addMember(memberC, "2026-01-31")
+	e.exec(`UPDATE members SET left_on = '2026-12-31' WHERE id = ?`, memberB)
+	e.addAccount(accK, memberA)
+	e.addAccount(accL, memberB)
+	e.addAccount(accM, memberC)
+	want := map[string]any{e.id: nil, accK: nil, accL: "2026-12-31", accM: "2026-01-31"}
+
+	r := e.accounts("GET", "", nil, e.admin)
+	wantStatus(t, r, http.StatusOK, "")
+	got := map[string]any{}
+	for _, a := range r.body["accounts"].([]any) {
+		m := a.(map[string]any)
+		v, ok := m["member_left_on"]
+		if !ok {
+			t.Fatalf("account %v has no member_left_on", m["id"])
+		}
+		got[m["id"].(string)] = v
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("member_left_on = %v, want %v", got, want)
+	}
+	if r.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("Cache-Control = %q", r.Header().Get("Cache-Control"))
+	}
+
+	infos, err := ListAccounts(ctx, e.st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]any{}
+	for _, a := range infos {
+		listed[a.ID] = a.MemberLeftOn
+		if a.MemberLeftOn == "" {
+			listed[a.ID] = nil
+		}
+	}
+	if fmt.Sprint(listed) != fmt.Sprint(want) {
+		t.Fatalf("ListAccounts member_left_on = %v, want %v", listed, want)
+	}
+
+	for _, path := range []string{"/lock", "/unlock"} {
+		r := e.accounts("POST", "/"+accL+path, nil, e.admin)
+		wantStatus(t, r, http.StatusOK, "")
+		if r.body["member_left_on"] != "2026-12-31" {
+			t.Fatalf("%s: member_left_on = %v", path, r.body["member_left_on"])
+		}
+		r = e.accounts("POST", "/"+accK+path, nil, e.admin)
+		wantStatus(t, r, http.StatusOK, "")
+		if v, ok := r.body["member_left_on"]; !ok || v != nil {
+			t.Fatalf("%s without date: member_left_on = %v (present %v)", path, v, ok)
+		}
+	}
+}
