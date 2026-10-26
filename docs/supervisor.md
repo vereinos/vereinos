@@ -594,10 +594,11 @@ Antwortet das nicht, geht der Rückweg so nicht (die Oberfläche schon). Austaus
 
 **Sicherheit und Grenzen** (nur Entwicklung):
 
-- **127.0.0.1 ist für jeden lokalen Prozess offen.** Über `h` erreicht er die Oberfläche eines Moduls an der `/vos`-Sperre und der Header-Bereinigung des Kerns vorbei. Über `h+1` erreicht er nur die Allowlist des Rückwegs; Token und Modul-APIs brauchen weiter das Client-Secret.
+- **127.0.0.1 ist für jeden lokalen Prozess offen – auch für Webseiten im Browser des Entwicklers.** Niemand prüft dort den `Host`-Header; eine fremde Seite kann per DNS-Rebinding Antworten von `h` lesen. Deshalb den Entwicklungsmodus nur mit Testdaten nutzen und beim Surfen nebenher vorsichtig sein.
+- **127.0.0.1, lokale Prozesse:** Über `h` erreicht er die Oberfläche eines Moduls an der `/vos`-Sperre und der Header-Bereinigung des Kerns vorbei. Über `h+1` erreicht er nur die Allowlist des Rückwegs; Token und Modul-APIs brauchen weiter das Client-Secret.
 - Sind Kern bzw. Relay aus, kann ein lokaler Prozess `h+1` bzw. `h` belegen und bekommt dann Token-Anfragen samt Client-Secret bzw. die Anfragen der Besucher. Belegt jemand `h+1`, warnt der Kern mit Modul-ID und Port und versucht es beim nächsten Abgleich (alle 5 Sekunden) erneut.
 - **Modulgrenzen:** Unter Docker Desktop erreichen Module mit `egress: true` jeden Loopback-Port des Hosts, auch `h+1` fremder Module. Die Bindung an den Port gilt dort nur für Module ohne `egress`; sonst schützt das Client-Secret, denn der Kern prüft auch über den Rückweg, dass die Client-ID das Modul des Ports ist (ein fremdes Secret ergibt `401 invalid_client`).
-- Das Relay bekommt mit `vos-relay-<id>` ein Netz mit Internet, verbindet aber nur fest zu `<id>:<port>` und `host.docker.internal:<h+1>`. Das Modul bleibt im `internal`-Netz.
+- Das Relay bekommt mit `vos-relay-<id>` ein Netz mit Internet, verbindet nur zu `<id>:<port>` und `host.docker.internal:<h+1>`. Läuft der Modul-Container nicht, fragt Docker den Namen `<id>` aber beim DNS des Rechners nach; meldet das lokale Netz (z. B. ein Router) ein Gerät dieses Namens, gingen Anfragen der Besucher dorthin. Darum Modul-IDs wählen, die im eigenen Netz nicht als Gerätename vorkommen. Das Modul bleibt im `internal`-Netz.
 - Die Architektur der Relay-Datei prüft der Supervisor nicht gegen `docker info`: Sie muss zu Docker Desktop passen. `go build` nimmt ohne `GOARCH` die des Rechners, und die passt.
 - Logs nennen nur Modul-ID, Port und Fehlerart.
 
