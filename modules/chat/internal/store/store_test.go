@@ -57,7 +57,7 @@ func TestMigrations(t *testing.T) {
 		return b.String()
 	}
 	first := schema(s)
-	for _, table := range []string{"accounts", "conversations", "members", "messages", "sessions", "login_states"} {
+	for _, table := range []string{"accounts", "conversations", "members", "messages", "sessions", "login_states", "blobs", "attachments"} {
 		if !strings.Contains(first, "table "+table+" CREATE TABLE "+table) || !strings.Contains(first, "STRICT") {
 			t.Fatalf("table %s missing or not STRICT:\n%s", table, first)
 		}
@@ -80,7 +80,7 @@ func TestMigrations(t *testing.T) {
 	if err := s.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil {
 		t.Fatal(err)
 	}
-	if again := schema(s); again != first || applied != 1 {
+	if again := schema(s); again != first || applied != 2 {
 		t.Fatalf("reopen changed the schema (%d migrations)", applied)
 	}
 	_ = s.Close()

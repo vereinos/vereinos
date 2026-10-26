@@ -1,30 +1,45 @@
-import { SendHorizontal } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { Paperclip, SendHorizontal } from 'lucide-react';
+import { type ChangeEvent, type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { length, MAX_MESSAGE } from '@/lib/api';
-import { useStore } from '@/lib/context';
+import { length, MAX_ATTACHMENTS, MAX_MESSAGE } from '@/lib/api';
+import { useChat } from '@/lib/context';
 import { matches, TOUCH } from '@/lib/media';
+import { FileChips } from './file-chips';
 
 /** From this length on the field shows a counter. */
 export const COUNTER_FROM = 3800;
 
-const ERRORS = new Set(['invalid_body', 'too_large', 'rate_limited', 'not_found', 'network', 'not_signed_in']);
+const ERRORS = new Set([
+  'invalid_body',
+  'too_large',
+  'rate_limited',
+  'not_found',
+  'network',
+  'not_signed_in',
+  'too_many_files',
+  'invalid_attachments',
+]);
 
 /**
- * Text field and send button. On a desktop Enter sends and Shift+Enter
- * starts a new line; on touch screens only the button sends. A failed send
- * keeps the text.
+ * Text field, paper clip and send button. On a desktop Enter sends and
+ * Shift+Enter starts a new line; on touch screens only the button sends.
+ * Up to MAX_ATTACHMENTS files go along; sending waits until all are
+ * uploaded. A failed send keeps text and files.
  */
 export function Composer({ conversation }: { conversation: number }) {
   const { t } = useTranslation();
-  const store = useStore();
+  const [state, store] = useChat();
   const [text, setText] = useState(() => store.draft(conversation));
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const ids = useId();
+  const files = state.uploads.get(conversation) ?? [];
+  const uploading = files.some((f) => f.status === 'queued' || f.status === 'uploading');
+  const ready = files.some((f) => f.status === 'done');
 
   // Opening a conversation puts the cursor here.
   useEffect(() => {
@@ -33,15 +48,16 @@ export function Composer({ conversation }: { conversation: number }) {
 
   const count = length(text);
   const tooLong = count > MAX_MESSAGE;
-  const empty = text.trim() === '';
+  const empty = text.trim() === '' && !ready;
   const touch = matches(TOUCH);
+  const blocked = empty || tooLong || sending || uploading;
 
   const send = async () => {
-    if (empty || tooLong || sending) return;
+    if (blocked) return;
     const sent = text;
     setSending(true);
     setError(null);
-    const code = await store.send(conversation, sent);
+    const code = await store.send(conversation, text.trim() === '' ? '' : sent);
     setSending(false);
     if (code) {
       setError(ERRORS.has(code) ? code : 'generic');
@@ -62,7 +78,19 @@ export function Composer({ conversation }: { conversation: number }) {
     void send();
   };
 
-  const described = [!touch && `${ids}-hint`, count >= COUNTER_FROM && `${ids}-counter`, error && `${ids}-error`]
+  const pick = (e: ChangeEvent<HTMLInputElement>) => {
+    const picked = [...(e.target.files ?? [])];
+    e.target.value = ''; // the same file can be picked again
+    if (picked.length === 0) return;
+    setError(store.attach(conversation, picked));
+  };
+
+  const described = [
+    !touch && `${ids}-hint`,
+    count >= COUNTER_FROM && `${ids}-counter`,
+    error && `${ids}-error`,
+    uploading && `${ids}-wait`,
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -70,10 +98,22 @@ export function Composer({ conversation }: { conversation: number }) {
     <form onSubmit={onSubmit} className="border-outline-variant flex flex-col gap-1 border-t px-3 py-2">
       {error && (
         <p id={`${ids}-error`} role="alert" className="text-error text-body-medium px-1">
-          {t(`errors.${error}`)}
+          {t(`errors.${error}`, { max: MAX_ATTACHMENTS })}
         </p>
       )}
-      <div className="flex items-end gap-2">
+      <FileChips conversation={conversation} files={files} />
+      <div className="flex items-end gap-1">
+        <input ref={picker} type="file" multiple hidden onChange={pick} data-file-input />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t('files.attach', { max: MAX_ATTACHMENTS })}
+          disabled={files.length >= MAX_ATTACHMENTS}
+          onClick={() => picker.current?.click()}
+        >
+          <Paperclip aria-hidden="true" />
+        </Button>
         <label htmlFor={`${ids}-field`} className="sr-only">
           {t('composer.label')}
         </label>
@@ -96,10 +136,15 @@ export function Composer({ conversation }: { conversation: number }) {
             tooLong && 'outline-2 outline-solid outline-error',
           )}
         />
-        <Button type="submit" size="icon" aria-label={t('composer.send')} disabled={empty || tooLong || sending}>
+        <Button type="submit" size="icon" aria-label={t('composer.send')} disabled={blocked}>
           <SendHorizontal aria-hidden="true" />
         </Button>
       </div>
+      {uploading && (
+        <p id={`${ids}-wait`} className="text-body-small text-on-surface-variant px-1">
+          {t('files.wait')}
+        </p>
+      )}
       {!touch && (
         <p id={`${ids}-hint`} className="sr-only">
           {t('composer.hintDesktop')}

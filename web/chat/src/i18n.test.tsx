@@ -60,7 +60,14 @@ describe('screens', () => {
         'GET /api/v1/conversations/1/messages': () =>
           json({
             messages: [
-              message({ id: 1, edited_at: '2026-10-26T09:01:00Z' }),
+              message({
+                id: 1,
+                edited_at: '2026-10-26T09:01:00Z',
+                attachments: [
+                  { id: 1, name: 'a.jpg', type: 'image/jpeg', size: 2048, image: true, thumbnail: true },
+                  { id: 2, name: 'b.pdf', type: 'application/pdf', size: 20, image: false, thumbnail: false },
+                ],
+              }),
               message({ id: 2, deleted_at: '2026-10-26T09:02:00Z', body: '' }),
               message({ id: 3, author: null }),
             ],

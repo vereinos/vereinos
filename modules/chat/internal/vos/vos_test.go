@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/fakecore"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
 )
@@ -25,12 +27,13 @@ import (
 var t0 = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 
 type env struct {
-	t    *testing.T
-	core *fakecore.Core
-	st   *store.Store
-	hub  *events.Hub
-	db   string
-	srv  *httptest.Server
+	t     *testing.T
+	core  *fakecore.Core
+	st    *store.Store
+	hub   *events.Hub
+	db    string
+	srv   *httptest.Server
+	files *files.Dir
 }
 
 func newEnv(t *testing.T) *env {
@@ -46,8 +49,13 @@ func newEnv(t *testing.T) *env {
 	e.hub = events.NewHub(events.Options{StreamDuration: 100 * time.Millisecond})
 	t.Cleanup(e.hub.Close)
 	now := func() time.Time { return t0 }
+	dir, err := files.Open(filepath.Dir(e.db))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.files = dir
 	h := &Handler{
-		Store: st, Hub: e.hub, Now: now, RetentionDays: 365,
+		Store: st, Hub: e.hub, Now: now, RetentionDays: 365, Files: dir,
 		Verifier: &vostoken.Verifier{Keys: vostoken.NewKeys(e.core.Server.Client(), e.core.URL(), "", now), ModuleID: "chat"},
 	}
 	mux := http.NewServeMux()
@@ -313,8 +321,12 @@ func TestEraseCheckpointFails(t *testing.T) {
 	t.Cleanup(hub.Close)
 	now := func() time.Time { return t0 }
 	mux := http.NewServeMux()
+	dir, err := files.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	(&Handler{
-		Store: failingCheckpoint{st}, Hub: hub, Now: now, RetentionDays: 365,
+		Store: failingCheckpoint{st}, Hub: hub, Now: now, RetentionDays: 365, Files: dir,
 		Verifier: &vostoken.Verifier{Keys: vostoken.NewKeys(core.Server.Client(), core.URL(), "", now), ModuleID: "chat"},
 	}).Register(mux)
 	mux.HandleFunc("GET /events/{subject}", func(w http.ResponseWriter, r *http.Request) { hub.Serve(w, r, r.PathValue("subject")) })
@@ -409,4 +421,151 @@ func readUntil(t *testing.T, url, lastID, want string) string {
 		}
 	}
 	return b.String()
+}
+
+// put stores content as a complete upload of subject in conversation
+// conv, the way the API does, and returns its ID.
+func (e *env) put(subject string, conv int64, name, content string) int64 {
+	e.t.Helper()
+	ctx := context.Background()
+	id, err := e.st.CreateUpload(ctx, subject, conv, name, int64(len(content)), 1<<40, t0)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if _, err := e.files.WriteAt(id, 0, strings.NewReader(content)); err != nil {
+		e.t.Fatal(err)
+	}
+	c, err := files.Inspect(e.files.TempPath(id))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if err := e.files.Keep(e.files.TempPath(id), c.SHA256, func() error {
+		_, err := e.st.CompleteUpload(ctx, subject, id, store.Blob{SHA256: c.SHA256, Size: c.Size}, c.Type, c.Image, t0)
+		return err
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+	return id
+}
+
+// volume is everything the module keeps on disk: database, WAL and files.
+func (e *env) volume() []byte {
+	e.t.Helper()
+	var all []byte
+	err := filepath.WalkDir(filepath.Dir(e.db), func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, err := os.ReadFile(p)
+		all = append(all, raw...)
+		return err
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return all
+}
+
+func TestFilesExportAndErase(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	const ada, bob = "pairwise-ada-Xk2", "pairwise-bob-Lm7"
+	for _, s := range []string{ada, bob} {
+		if err := e.st.SignIn(ctx, s, store.HashToken(s), t0, t0.Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g, err := e.st.CreateGroup(ctx, ada, "Vorstand", "", []string{bob}, t0, store.KnownOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const (
+		adaOnly = "Adas-geheime-Datei-7f3a"
+		shared  = "Gemeinsames-Protokoll-91c"
+		bobOnly = "Bobs-eigene-Datei-2d8e"
+		adaOpen = "Adas-halber-Upload-55b"
+	)
+	adaFile := e.put(ada, g.ID, "Ada-Kasse.pdf", adaOnly)
+	adaShared := e.put(ada, g.ID, "Protokoll.txt", shared)
+	bobShared := e.put(bob, g.ID, "Protokoll.txt", shared)
+	bobFile := e.put(bob, g.ID, "Bob.txt", bobOnly)
+	if _, _, err := e.st.PostMessage(ctx, ada, g.ID, "ada-writes", 0, t0, adaFile, adaShared); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.st.PostMessage(ctx, bob, g.ID, "bob-writes", 0, t0, bobShared, bobFile); err != nil {
+		t.Fatal(err)
+	}
+	open, err := e.st.CreateUpload(ctx, ada, g.ID, "halb.bin", 1000, 1<<40, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.files.WriteAt(open, 0, strings.NewReader(adaOpen)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Export: metadata of own uploads, content of own files only.
+	a := e.signed("GET", "/vos/export?subject="+ada)
+	var ex struct {
+		Data store.Export `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(a.body), &ex); err != nil || len(ex.Data.Attachments) != 3 {
+		t.Fatalf("export: %s", a.body)
+	}
+	if at := ex.Data.Attachments[0]; at.ID != adaFile || at.Name != "Ada-Kasse.pdf" || at.MessageID == nil || !at.Complete ||
+		at.Size != int64(len(adaOnly)) || ex.Data.Attachments[2].Complete || ex.Data.Attachments[2].MessageID != nil {
+		t.Fatalf("attachments %+v", ex.Data.Attachments)
+	}
+	if strings.Contains(a.body, "Bob.txt") || strings.Contains(a.body, "sha") {
+		t.Fatalf("export holds more than ada's metadata: %s", a.body)
+	}
+	file := func(id int64, subject string) string {
+		return fmt.Sprintf("/vos/export/files/%d?subject=%s", id, subject)
+	}
+	if f := e.signed("GET", file(adaFile, ada)); f.status != 200 || f.body != adaOnly ||
+		f.header.Get("Content-Type") != "application/octet-stream" || f.header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("own file: %d %v %q", f.status, f.header, f.body)
+	}
+	for _, target := range []string{file(bobFile, ada), file(open, ada), file(9999, ada), file(adaFile, "never-seen"), "/vos/export/files/x?subject=" + ada} {
+		if f := e.signed("GET", target); f.status != 404 || strings.Contains(f.body, "Datei") {
+			t.Fatalf("%s: %d %s", target, f.status, f.body)
+		}
+	}
+	if f := e.call("GET", file(adaFile, ada), ""); !isSDKRejection(f) {
+		t.Fatalf("without token: %d %s", f.status, f.body)
+	}
+	if f := e.call("GET", file(adaFile, ada), "Bearer "+e.core.CallToken("GET", file(adaFile, bob), t0)); !isSDKRejection(f) {
+		t.Fatalf("token for another subject: %d", f.status)
+	}
+
+	before := e.volume()
+	for _, s := range []string{adaOnly, shared, bobOnly, adaOpen, "Ada-Kasse.pdf"} {
+		if !bytes.Contains(before, []byte(s)) {
+			t.Fatalf("%q not in the volume before the erase", s)
+		}
+	}
+	first := e.signed("POST", "/vos/erase?subject="+ada)
+	if first.status != 200 {
+		t.Fatalf("erase: %d %s", first.status, first.body)
+	}
+	after := e.volume()
+	for _, gone := range []string{adaOnly, adaOpen, "Ada-Kasse.pdf", ada} {
+		if bytes.Contains(after, []byte(gone)) {
+			t.Fatalf("%q still in database, WAL or files", gone)
+		}
+	}
+	for _, kept := range []string{shared, bobOnly, "bob-writes"} {
+		if !bytes.Contains(after, []byte(kept)) {
+			t.Fatalf("%q is gone", kept)
+		}
+	}
+	msgs, err := e.st.Messages(ctx, bob, g.ID, store.Page{Limit: 10})
+	if err != nil || len(msgs) != 2 || len(msgs[0].Attachments) != 0 || len(msgs[1].Attachments) != 2 {
+		t.Fatalf("messages after erase %+v %v", msgs, err)
+	}
+	if second := e.signed("POST", "/vos/erase?subject="+ada); second.status != first.status || second.body != first.body {
+		t.Fatalf("second erase: %d %s", second.status, second.body)
+	}
+	if f := e.signed("GET", file(adaFile, ada)); f.status != 404 {
+		t.Fatalf("file after erase: %d", f.status)
+	}
 }

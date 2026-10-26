@@ -4,6 +4,7 @@
 // cross-site requests), may carry at most 16 KiB and at most 10 per second
 // and subject (burst 30). Who is not a member of a conversation gets 404
 // for it, as if it did not exist. Answers carry error codes, no texts.
+// Files come in pieces as application/octet-stream (files.go).
 package api
 
 import (
@@ -23,6 +24,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/chat/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
 )
@@ -58,6 +60,10 @@ type Options struct {
 	Now       func() time.Time
 	Rate      float64 // writes per second and subject, default 10
 	Burst     int     // default 30
+	// Files is the storage of attachments (required).
+	Files        *files.Dir
+	MaxFileBytes int64 // largest file, default DefaultMaxFileBytes
+	QuotaBytes   int64 // all files together, default DefaultQuotaBytes
 }
 
 // API serves /api/v1.
@@ -67,6 +73,7 @@ type API struct {
 	auth  Authenticator
 	opts  Options
 	limit *limiter
+	slots *uploadSlots
 }
 
 // New returns the API.
@@ -80,7 +87,16 @@ func New(st *store.Store, hub *events.Hub, auth Authenticator, opts Options) *AP
 	if opts.Burst <= 0 {
 		opts.Burst = 30
 	}
-	return &API{store: st, hub: hub, auth: auth, opts: opts, limit: newLimiter(opts.Rate, opts.Burst, opts.Now)}
+	if opts.MaxFileBytes <= 0 {
+		opts.MaxFileBytes = DefaultMaxFileBytes
+	}
+	if opts.QuotaBytes <= 0 {
+		opts.QuotaBytes = DefaultQuotaBytes
+	}
+	return &API{
+		store: st, hub: hub, auth: auth, opts: opts,
+		limit: newLimiter(opts.Rate, opts.Burst, opts.Now), slots: newUploadSlots(),
+	}
 }
 
 type handler func(w http.ResponseWriter, r *http.Request, subject string)
@@ -100,6 +116,12 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/v1/conversations/{id}/read", a.write(a.markRead))
 	mux.Handle("PATCH /api/v1/messages/{id}", a.write(a.editMessage))
 	mux.Handle("DELETE /api/v1/messages/{id}", a.write(a.deleteMessage))
+	mux.Handle("POST /api/v1/conversations/{id}/uploads", a.write(a.createUpload))
+	mux.Handle("PUT /api/v1/uploads/{id}", a.upload(a.putChunk))
+	mux.Handle("PUT /api/v1/uploads/{id}/thumbnail", a.upload(a.putThumbnail))
+	mux.Handle("DELETE /api/v1/uploads/{id}", a.write(a.deleteUpload))
+	mux.Handle("GET /api/v1/files/{id}", a.read(a.getFile(false)))
+	mux.Handle("GET /api/v1/files/{id}/thumbnail", a.read(a.getFile(true)))
 	mux.Handle("GET /api/v1/events", a.read(func(w http.ResponseWriter, r *http.Request, subject string) {
 		a.hub.Serve(w, r, subject)
 	}))
@@ -213,6 +235,16 @@ func storeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "invalid_reply_to")
 	case errors.Is(err, store.ErrDeleted):
 		writeError(w, http.StatusConflict, "message_deleted")
+	case errors.Is(err, store.ErrQuota):
+		writeError(w, http.StatusInsufficientStorage, "quota_exceeded")
+	case errors.Is(err, store.ErrTooManyUploads):
+		writeError(w, http.StatusTooManyRequests, "too_many_uploads")
+	case errors.Is(err, store.ErrAttachments):
+		writeError(w, http.StatusBadRequest, "invalid_attachments")
+	case errors.Is(err, store.ErrNotImage):
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_type")
+	case errors.Is(err, store.ErrIncomplete):
+		writeError(w, http.StatusConflict, "upload_incomplete")
 	default:
 		slog.ErrorContext(r.Context(), "api: store", "route", r.Pattern, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal")
@@ -241,11 +273,16 @@ func (a *API) me(w http.ResponseWriter, r *http.Request, subject string) {
 			name = &n
 		}
 	}
+	type limits struct {
+		MaxBytes   int64 `json:"max_bytes"`
+		ChunkBytes int64 `json:"chunk_bytes"`
+	}
 	writeJSON(w, http.StatusOK, struct {
 		Subject string  `json:"subject"`
 		Name    *string `json:"name"`
 		CoreURL string  `json:"core_url"`
-	}{subject, name, a.opts.CoreURL})
+		Files   limits  `json:"files"`
+	}{subject, name, a.opts.CoreURL, limits{a.opts.MaxFileBytes, ChunkBytes}})
 }
 
 // people lists the active accounts of the club with their display names.
@@ -544,14 +581,24 @@ func (a *API) postMessage(w http.ResponseWriter, r *http.Request, subject string
 		return
 	}
 	var in struct {
-		Body    string `json:"body"`
-		ReplyTo *int64 `json:"reply_to"`
+		Body        string  `json:"body"`
+		ReplyTo     *int64  `json:"reply_to"`
+		Attachments []int64 `json:"attachments"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
-	if !validText(in.Body, 1, MaxMessage, true) {
+	// With attachments the text may be empty.
+	least := 1
+	if len(in.Attachments) > 0 {
+		least = 0
+	}
+	if !validText(in.Body, least, MaxMessage, true) {
 		writeError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if len(in.Attachments) > store.MaxAttachments {
+		writeError(w, http.StatusBadRequest, "too_many_attachments")
 		return
 	}
 	var replyTo int64
@@ -566,7 +613,7 @@ func (a *API) postMessage(w http.ResponseWriter, r *http.Request, subject string
 	err := a.hub.InOrder(func() error {
 		var to []string
 		var err error
-		m, to, err = a.store.PostMessage(r.Context(), subject, id, in.Body, replyTo, a.opts.Now())
+		m, to, err = a.store.PostMessage(r.Context(), subject, id, in.Body, replyTo, a.opts.Now(), in.Attachments...)
 		if err == nil {
 			a.hub.Publish(events.MessageCreated, m, to)
 		}
@@ -637,6 +684,7 @@ func (a *API) deleteMessage(w http.ResponseWriter, r *http.Request, subject stri
 		storeError(w, r, err)
 		return
 	}
+	a.collect(r)
 	writeJSON(w, http.StatusOK, m)
 }
 

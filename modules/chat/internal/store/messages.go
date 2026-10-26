@@ -19,6 +19,9 @@ type Message struct {
 	EditedAt       *time.Time `json:"edited_at"`
 	DeletedAt      *time.Time `json:"deleted_at"`
 	CreatedAt      time.Time  `json:"created_at"`
+	// Attachments in the order they were uploaded; empty, never nil, once
+	// loaded (none after a deletion).
+	Attachments []Attachment `json:"attachments"`
 }
 
 const messageColumns = `id, conversation_id, author_subject, body, reply_to, edited_at, deleted_at, created_at`
@@ -66,7 +69,11 @@ func loadMessage(ctx context.Context, q querier, id int64) (Message, error) {
 	if err != nil {
 		return Message{}, fmt.Errorf("store: message: %w", err)
 	}
-	return m, nil
+	one := []Message{m}
+	if err := withAttachments(ctx, q, one); err != nil {
+		return Message{}, err
+	}
+	return one[0], nil
 }
 
 // Page selects messages: the ones after After (exclusive; 0 = from the
@@ -113,16 +120,22 @@ func (s *Store) Messages(ctx context.Context, subject string, id int64, p Page) 
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("store: messages: %w", err)
 	}
+	rows.Close()
 	if p.After == nil {
 		slices.Reverse(out)
+	}
+	if err := withAttachments(ctx, tx, out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
 
 // PostMessage adds a message of author to conversation id. replyTo (0 =
-// none) must be a message of the same conversation. It returns the
-// message and the members to tell.
-func (s *Store) PostMessage(ctx context.Context, author string, id int64, body string, replyTo int64, now time.Time) (Message, []string, error) {
+// none) must be a message of the same conversation; attachments must be
+// author's own complete, unsent uploads into that conversation
+// (ErrAttachments otherwise). It returns the message and the members to
+// tell.
+func (s *Store) PostMessage(ctx context.Context, author string, id int64, body string, replyTo int64, now time.Time, attachments ...int64) (Message, []string, error) {
 	var m Message
 	var to []string
 	err := s.tx(ctx, func(tx *sql.Tx) error {
@@ -145,6 +158,9 @@ func (s *Store) PostMessage(ctx context.Context, author string, id int64, body s
 		if err := tx.QueryRowContext(ctx, `INSERT INTO messages (conversation_id, author_subject, body, reply_to, created_at)
 			VALUES (?, ?, ?, ?, ?) RETURNING id`, id, author, body, reply, FormatTime(now)).Scan(&mid); err != nil {
 			return fmt.Errorf("store: post message: %w", err)
+		}
+		if err := attach(ctx, tx, author, id, mid, attachments); err != nil {
+			return err
 		}
 		var err error
 		if m, err = loadMessage(ctx, tx, mid); err != nil {
@@ -197,7 +213,8 @@ func (s *Store) EditMessage(ctx context.Context, author string, id int64, body s
 }
 
 // DeleteMessage empties an own message and marks it deleted; the row stays
-// as placeholder. Deleting again changes nothing (changed = false).
+// as placeholder, its attachments go (their contents are left to the
+// caller's Collect). Deleting again changes nothing (changed = false).
 func (s *Store) DeleteMessage(ctx context.Context, author string, id int64, now time.Time) (m Message, to []string, changed bool, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		old, err := ownMessage(ctx, tx, author, id)
@@ -206,6 +223,9 @@ func (s *Store) DeleteMessage(ctx context.Context, author string, id int64, now 
 		}
 		if old.DeletedAt == nil {
 			if _, err := tx.ExecContext(ctx, `UPDATE messages SET body = '', deleted_at = ? WHERE id = ?`, FormatTime(now), id); err != nil {
+				return fmt.Errorf("store: delete message: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM attachments WHERE message_id = ?`, id); err != nil {
 				return fmt.Errorf("store: delete message: %w", err)
 			}
 			changed = true

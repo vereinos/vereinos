@@ -18,6 +18,8 @@ const (
 	DefaultDataDir       = "/data"
 	DefaultRetentionDays = 365
 	DefaultModuleID      = "chat"
+	DefaultMaxFileMB     = 25
+	DefaultQuotaMB       = 5120
 )
 
 // Config holds the settings. The client secret is read from its file and
@@ -32,6 +34,11 @@ type Config struct {
 	Addr          string
 	DataDir       string
 	RetentionDays int
+	// MaxFileBytes is the largest file one may attach, QuotaBytes what all
+	// files of the club may take together (both from MiB in the
+	// environment).
+	MaxFileBytes int64
+	QuotaBytes   int64
 }
 
 // SignIn reports whether sign-in through the core is configured.
@@ -55,6 +62,8 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 		Addr:          getenv("VOS_CHAT_ADDR"),
 		DataDir:       getenv("VOS_CHAT_DATA_DIR"),
 		RetentionDays: DefaultRetentionDays,
+		MaxFileBytes:  DefaultMaxFileMB << 20,
+		QuotaBytes:    DefaultQuotaMB << 20,
 	}
 	if c.ModuleID == "" {
 		c.ModuleID = DefaultModuleID
@@ -71,6 +80,22 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 			return Config{}, errors.New("config: VOS_CHAT_RETENTION_DAYS must be a whole number from 1 to 3650")
 		}
 		c.RetentionDays = n
+	}
+	for _, n := range []struct {
+		key      string
+		min, max int64
+		dst      *int64
+	}{
+		{"VOS_CHAT_MAX_FILE_MB", 1, 100, &c.MaxFileBytes},
+		{"VOS_CHAT_QUOTA_MB", 100, 1 << 20, &c.QuotaBytes},
+	} {
+		if v := getenv(n.key); v != "" {
+			mb, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || mb < n.min || mb > n.max {
+				return Config{}, fmt.Errorf("config: %s must be a whole number from %d to %d", n.key, n.min, n.max)
+			}
+			*n.dst = mb << 20
+		}
 	}
 	if v := getenv("VOS_CORE_URL"); v != "" {
 		u, err := baseURL(v)

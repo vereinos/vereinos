@@ -1,5 +1,7 @@
 // Package vos serves the mandatory endpoints /vos/health, /vos/export,
-// /vos/erase and /vos/records. Only the core calls them, each time with a
+// /vos/erase and /vos/records, plus /vos/export/files/{id} for the
+// content of a file (a first proposal until sdk/ has a contract). Only
+// the core calls them, each time with a
 // call token (sdk/pflicht-endpunkte.md) that is checked before anything
 // else; every other request to /vos gets the one 401 answer of the SDK.
 package vos
@@ -7,11 +9,15 @@ package vos
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
 )
@@ -21,6 +27,9 @@ type Store interface {
 	Ping(ctx context.Context) error
 	Export(ctx context.Context, subject string) (store.Export, error)
 	Erase(ctx context.Context, subject string, now time.Time) (store.Erasure, error)
+	ExportFile(ctx context.Context, subject string, id int64) (store.File, error)
+	Checkpoint(ctx context.Context) error
+	files.Store
 }
 
 // Handler serves /vos and /vos/*.
@@ -28,6 +37,7 @@ type Handler struct {
 	Store         Store
 	Hub           *events.Hub
 	Verifier      *vostoken.Verifier
+	Files         *files.Dir
 	Now           func() time.Time
 	RetentionDays int
 }
@@ -50,6 +60,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.health(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/vos/export":
 		h.export(w, r)
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, exportFiles):
+		h.exportFile(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/vos/erase":
 		h.erase(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/vos/records":
@@ -98,6 +110,34 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"module": "chat", "data": ex})
 }
 
+const exportFiles = "/vos/export/files/"
+
+// exportFile hands out the content of a file the subject uploaded; any
+// other gets 404.
+func (h *Handler) exportFile(w http.ResponseWriter, r *http.Request) {
+	s, valid, ok := subject(w, r)
+	if !ok {
+		return
+	}
+	id, err := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, exportFiles), 10, 64)
+	if !valid || err != nil || id < 1 {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
+		return
+	}
+	f, err := h.Store.ExportFile(r.Context(), s, id)
+	if errors.Is(err, store.ErrNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
+		return
+	}
+	if err == nil {
+		err = h.Files.Serve(w, r, files.Download{ID: f.ID, SHA256: f.SHA256, Name: f.Name})
+	}
+	if err != nil {
+		slog.ErrorContext(r.Context(), "export file failed", "err", err)
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
+	}
+}
+
 // erase gives the same answer for every subject, known or not, first or
 // second time.
 func (h *Handler) erase(w http.ResponseWriter, r *http.Request) {
@@ -124,7 +164,18 @@ func (h *Handler) erase(w http.ResponseWriter, r *http.Request) {
 		for _, c := range er.Updated {
 			h.Hub.Publish(events.ConversationUpdated, c, c.Subjects())
 		}
-		return err
+		// Then the files: temporary ones of open uploads, and contents
+		// nobody else uses (a duplicate of someone else's stays).
+		var errs []error
+		for _, id := range er.Uploads {
+			errs = append(errs, h.Files.RemoveTemp(id))
+		}
+		n, cerr := h.Files.Collect(r.Context(), h.Store)
+		errs = append(errs, cerr)
+		if n > 0 {
+			errs = append(errs, h.Store.Checkpoint(r.Context()))
+		}
+		return errors.Join(err, errors.Join(errs...))
 	})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "erase failed", "err", err)
@@ -183,6 +234,16 @@ func Records(days int) RecordsDoc {
 				Name:          Text{De: "Nachrichten: Text, Antwort auf, Zeiten von Senden, Bearbeiten und Löschen, pseudonyme Kennung des Autors", En: "Messages: text, reply to, times of sending, editing and deleting, pseudonymous ID of the author"},
 				RetentionDays: days,
 				Retention:     Text{De: "ab dem Senden", En: "from sending"},
+			},
+			{
+				Name:          Text{De: "Dateien an Nachrichten: Inhalt, Name, Typ, Größe, Zeit des Hochladens, Vorschaubild, pseudonyme Kennung der hochladenden Person", En: "Files attached to messages: content, name, type, size, time of upload, preview image, pseudonymous ID of the uploader"},
+				RetentionDays: days,
+				Retention:     Text{De: "mit der Nachricht ab dem Senden; löscht die Person die Nachricht, sofort", En: "with the message, from sending; at once when the person deletes the message"},
+			},
+			{
+				Name:          Text{De: "Nicht gesendete Dateien (Upload begonnen oder fertig, nicht gesendet)", En: "Unsent files (upload started or finished, not sent)"},
+				RetentionDays: 0,
+				Retention:     Text{De: "1 Stunde ab dem Beginn des Uploads", En: "1 hour from the start of the upload"},
 			},
 			{
 				Name:          Text{De: "Mitgliedschaften: Gespräch, Rolle, Beitritt, Lesezeiger, pseudonyme Kennung", En: "Memberships: conversation, role, joining, read pointer, pseudonymous ID"},

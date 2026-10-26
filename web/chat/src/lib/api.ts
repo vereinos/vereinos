@@ -20,6 +20,16 @@ export interface Conversation {
 /** A conversation as events and POST answers carry it, without the per-person fields. */
 export type ConversationCore = Omit<Conversation, 'last_message' | 'last_read_message_id' | 'unread'>;
 
+/** A file of a message. Only JPEG, PNG and WebP count as image. */
+export interface Attachment {
+  id: number;
+  name: string;
+  type: string;
+  size: number;
+  image: boolean;
+  thumbnail: boolean;
+}
+
 export interface Message {
   id: number;
   conversation_id: number;
@@ -29,12 +39,14 @@ export interface Message {
   edited_at: string | null;
   deleted_at: string | null;
   created_at: string;
+  attachments: Attachment[];
 }
 
 export interface Me {
   subject: string;
   name: string | null;
   core_url: string;
+  files: { max_bytes: number; chunk_bytes: number };
 }
 
 export interface Person {
@@ -52,26 +64,36 @@ export interface ReadState {
 export const PAGE = 50;
 /** Longest message the server takes, in characters (code points). */
 export const MAX_MESSAGE = 4000;
+/** Most files of one message. */
+export const MAX_ATTACHMENTS = 10;
 
 /** A failed call: HTTP status (0 without answer) and the server's error code. */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    /** Bytes the server has of an upload (409 offset_mismatch). */
+    readonly received?: number,
   ) {
     super(code);
   }
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  // Writing calls need the JSON type even without a body (DELETE).
+  const json = body !== undefined || method !== 'GET';
+  return send<T>(path, {
+    method,
+    headers: json ? { 'Content-Type': 'application/json' } : { Accept: 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+/** Sends one request and turns errors into ApiError; `received` comes along with 409. */
+async function send<T>(path: string, init: RequestInit): Promise<T> {
   let resp: Response;
   try {
-    resp = await fetch(path, {
-      method,
-      credentials: 'same-origin',
-      headers: body === undefined ? { Accept: 'application/json' } : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    resp = await fetch(path, { credentials: 'same-origin', ...init });
   } catch {
     throw new ApiError(0, 'network');
   }
@@ -83,10 +105,22 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     // no JSON body
   }
   if (!resp.ok) {
-    const code = (data as { error?: unknown } | null)?.error;
-    throw new ApiError(resp.status, typeof code === 'string' ? code : 'internal');
+    const d = data as { error?: unknown; received?: unknown } | null;
+    const code = d?.error;
+    throw new ApiError(
+      resp.status,
+      typeof code === 'string' ? code : 'internal',
+      typeof d?.received === 'number' ? d.received : undefined,
+    );
   }
   return data as T;
+}
+
+/** Answer to a piece of an upload: what arrived, or the finished attachment. */
+export type PieceResult = { received: number } | { attachment: Attachment };
+
+function put(body: Blob): RequestInit {
+  return { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body };
 }
 
 export const api = {
@@ -98,12 +132,31 @@ export const api = {
       'GET',
       `/api/v1/conversations/${id}/messages?limit=${PAGE}${before ? `&before=${before}` : ''}`,
     ),
-  send: (id: number, body: string) => request<Message>('POST', `/api/v1/conversations/${id}/messages`, { body }),
+  send: (id: number, body: string, attachments: number[] = []) =>
+    request<Message>(
+      'POST',
+      `/api/v1/conversations/${id}/messages`,
+      attachments.length ? { body, attachments } : { body },
+    ),
+  createUpload: (conversation: number, name: string, size: number) =>
+    request<{ id: number; chunk_bytes: number }>('POST', `/api/v1/conversations/${conversation}/uploads`, {
+      name,
+      size,
+    }),
+  putPiece: (id: number, offset: number, piece: Blob, signal?: AbortSignal) =>
+    send<PieceResult>(`/api/v1/uploads/${id}?offset=${offset}`, { ...put(piece), signal }),
+  putThumbnail: (id: number, image: Blob) => send<void>(`/api/v1/uploads/${id}/thumbnail`, put(image)),
+  cancelUpload: (id: number) => request<void>('DELETE', `/api/v1/uploads/${id}`),
   read: (id: number, messageId: number) =>
     request<ReadState>('POST', `/api/v1/conversations/${id}/read`, { message_id: messageId }),
   direct: (subject: string) => request<ConversationCore>('POST', '/api/v1/conversations/direct', { subject }),
   logout: () => request<void>('POST', '/logout'),
 };
+
+/** Where a file and its preview image are downloaded. */
+export function fileUrl(id: number, thumbnail = false): string {
+  return `/api/v1/files/${id}${thumbnail ? '/thumbnail' : ''}`;
+}
 
 /** Length as the server counts it: code points, not UTF-16 units. */
 export function length(text: string): number {

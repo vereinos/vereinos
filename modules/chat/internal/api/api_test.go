@@ -16,6 +16,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/chat/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 )
 
@@ -34,36 +35,53 @@ func (cookieAuth) Subject(r *http.Request) (string, bool) {
 }
 
 type env struct {
-	t   *testing.T
-	srv *httptest.Server
-	st  *store.Store
-	hub *events.Hub
-	api *API
-	mu  sync.Mutex
-	now time.Time
+	t    *testing.T
+	srv  *httptest.Server
+	st   *store.Store
+	hub  *events.Hub
+	api  *API
+	opts Options
+	data string // data directory: chat.db and files/
+	dir  *files.Dir
+	mu   sync.Mutex
+	now  time.Time
 }
 
 // newEnv starts the API; burst is the rate limit burst (0: high enough
 // to stay out of the way).
 func newEnv(t *testing.T, hubOpts events.Options, burst ...int) *env {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), store.FileName))
+	data := t.TempDir()
+	st, err := store.Open(context.Background(), filepath.Join(data, store.FileName))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	e := &env{t: t, st: st, hub: events.NewHub(hubOpts), now: time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)}
+	dir, err := files.Open(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{t: t, st: st, hub: events.NewHub(hubOpts), data: data, dir: dir, now: time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)}
 	b := 100000
 	if len(burst) > 0 {
 		b = burst[0]
 	}
-	e.api = New(st, e.hub, cookieAuth{}, Options{ModuleURL: moduleURL, Now: e.clock, Burst: b})
+	t.Cleanup(e.hub.Close)
+	e.restart(Options{ModuleURL: moduleURL, Now: e.clock, Burst: b, Files: dir})
+	return e
+}
+
+// restart serves a new API of e with opts.
+func (e *env) restart(opts Options) {
+	if e.srv != nil {
+		e.srv.Close()
+	}
+	e.opts = opts
+	e.api = New(e.st, e.hub, cookieAuth{}, opts)
 	mux := http.NewServeMux()
 	e.api.Register(mux)
 	e.srv = httptest.NewServer(mux)
-	t.Cleanup(e.srv.Close)
-	t.Cleanup(e.hub.Close)
-	return e
+	e.t.Cleanup(e.srv.Close)
 }
 
 // clock advances by a millisecond per call, so writes never share a time
@@ -241,25 +259,23 @@ func (d *fakeDirectory) set(available bool, people ...directory.Person) {
 
 // withDirectory restarts the API of e with dir and the core address.
 func (e *env) withDirectory(dir *fakeDirectory) {
-	e.api = New(e.st, e.hub, cookieAuth{}, Options{ModuleURL: moduleURL, CoreURL: "https://verein.example", Directory: dir, Now: e.clock, Burst: 100000})
-	mux := http.NewServeMux()
-	e.api.Register(mux)
-	e.srv = httptest.NewServer(mux)
-	e.t.Cleanup(e.srv.Close)
+	opts := e.opts
+	opts.CoreURL, opts.Directory = "https://verein.example", dir
+	e.restart(opts)
 }
 
 func TestMe(t *testing.T) {
 	e := newEnv(t, events.Options{})
 	e.account("a", "b")
 	r := e.call("a", "GET", "/api/v1/me", nil)
-	if r.status != 200 || strings.TrimSpace(string(r.body)) != `{"subject":"a","name":null,"core_url":""}` {
+	if r.status != 200 || strings.TrimSpace(string(r.body)) != `{"subject":"a","name":null,"core_url":"","files":{"max_bytes":26214400,"chunk_bytes":2097152}}` {
 		t.Fatalf("%d %s", r.status, r.body)
 	}
 	dir := &fakeDirectory{}
 	dir.set(true, directory.Person{Subject: "a", Name: "Ada"})
 	e.withDirectory(dir)
 	r = e.call("a", "GET", "/api/v1/me", nil)
-	if r.status != 200 || strings.TrimSpace(string(r.body)) != `{"subject":"a","name":"Ada","core_url":"https://verein.example"}` {
+	if r.status != 200 || strings.TrimSpace(string(r.body)) != `{"subject":"a","name":"Ada","core_url":"https://verein.example","files":{"max_bytes":26214400,"chunk_bytes":2097152}}` {
 		t.Fatalf("%d %s", r.status, r.body)
 	}
 	// Not in the directory, or no directory: name is null.

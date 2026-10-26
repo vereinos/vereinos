@@ -42,6 +42,27 @@
     "counter": "{{count}} of {{max}} characters",
     "tooLong": "The message is too long: {{max}} characters at most."
   },
+  "files": {
+    "attach": "Attach files ({{max}} at most)",
+    "list": "Attached files",
+    "remove": "Remove {{name}}",
+    "progress": "Uploading {{name}}",
+    "queued": "waiting",
+    "done": "ready",
+    "wait": "You can send once all files are uploaded.",
+    "exif": "Photos may contain where they were taken and the device. Everyone in the conversation sees the file as it is.",
+    "open": "Open {{name}} in a new tab",
+    "download": "Download {{name}}, {{size}}",
+    "errors": {
+      "file_too_large": "Too large: {{max}} per file at most.",
+      "quota_exceeded": "The club's storage is full. The file was not uploaded.",
+      "storage_full": "The club's storage is full. The file was not uploaded.",
+      "network": "No connection. Remove the file and attach it again.",
+      "too_many_uploads": "Too many uploads at once. Remove the file and try again in a moment.",
+      "not_signed_in": "Your sign-in is being renewed. Attach the file again afterwards.",
+      "generic": "The upload did not work. Remove the file and try again."
+    }
+  },
   "newConversation": {
     "title": "New conversation",
     "search": "Search for a person",
@@ -58,6 +79,8 @@
     "unknown_subject": "This person cannot be written to right now.",
     "network": "No connection. The message is still in the field; send it again in a moment.",
     "not_signed_in": "Your sign-in is being renewed. The message stays in the field.",
+    "too_many_files": "{{max}} files per message at most.",
+    "invalid_attachments": "A file is no longer there. Remove it and attach it again.",
     "generic": "That did not work. Please try again."
   },
   "session": {

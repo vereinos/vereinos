@@ -42,6 +42,27 @@
     "counter": "{{count}} von {{max}} Zeichen",
     "tooLong": "Die Nachricht ist zu lang: höchstens {{max}} Zeichen."
   },
+  "files": {
+    "attach": "Dateien anhängen (höchstens {{max}})",
+    "list": "Angehängte Dateien",
+    "remove": "{{name}} entfernen",
+    "progress": "{{name}} wird hochgeladen",
+    "queued": "wartet",
+    "done": "bereit",
+    "wait": "Senden geht, sobald alle Dateien hochgeladen sind.",
+    "exif": "Fotos können Aufnahmeort und Gerät enthalten. Alle im Gespräch sehen die Datei, wie sie ist.",
+    "open": "{{name}} in neuem Tab öffnen",
+    "download": "{{name}} herunterladen, {{size}}",
+    "errors": {
+      "file_too_large": "Zu groß: höchstens {{max}} je Datei.",
+      "quota_exceeded": "Der Speicher des Vereins ist voll. Die Datei wurde nicht hochgeladen.",
+      "storage_full": "Der Speicher des Vereins ist voll. Die Datei wurde nicht hochgeladen.",
+      "network": "Keine Verbindung. Entferne die Datei und hänge sie noch einmal an.",
+      "too_many_uploads": "Zu viele Uploads auf einmal. Entferne die Datei und versuche es gleich noch einmal.",
+      "not_signed_in": "Die Anmeldung wird erneuert. Hänge die Datei danach noch einmal an.",
+      "generic": "Das Hochladen hat nicht geklappt. Entferne die Datei und versuche es noch einmal."
+    }
+  },
   "newConversation": {
     "title": "Neues Gespräch",
     "search": "Person suchen",
@@ -58,6 +79,8 @@
     "unknown_subject": "Diese Person kann gerade nicht angeschrieben werden.",
     "network": "Keine Verbindung. Die Nachricht ist noch im Feld; sende sie gleich noch einmal.",
     "not_signed_in": "Die Anmeldung wird erneuert. Die Nachricht bleibt im Feld.",
+    "too_many_files": "Höchstens {{max}} Dateien je Nachricht.",
+    "invalid_attachments": "Eine Datei ist nicht mehr da. Entferne sie und hänge sie noch einmal an.",
     "generic": "Das hat nicht geklappt. Versuche es noch einmal."
   },
   "session": {

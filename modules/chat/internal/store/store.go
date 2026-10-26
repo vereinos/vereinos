@@ -5,8 +5,8 @@
 // transaction each, forward only, after the rules of the core's store:
 // every table is STRICT, times are TEXT in UTC (RFC 3339 with fixed
 // milliseconds, so they compare as text), and an applied migration is
-// never edited (Open fails with ErrMigrationChanged). Files, role binding
-// and muting come later as further migrations.
+// never edited (Open fails with ErrMigrationChanged). 0002 adds files;
+// role binding and muting come later as further migrations.
 //
 // Writes go through a single connection, so writers queue in Go instead
 // of meeting SQLITE_BUSY; reads use a small pool of their own (WAL).

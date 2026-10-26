@@ -14,11 +14,16 @@ type Export struct {
 	Memberships []ExportMembership `json:"memberships"`
 	Messages    []ExportMessage    `json:"messages"`
 	Sessions    []ExportSession    `json:"sessions"`
+	// Attachments are the files the subject uploaded, metadata only.
+	Attachments []ExportAttachment `json:"attachments"`
 }
 
 // NewExport returns an export with empty lists, nothing stored.
 func NewExport() Export {
-	return Export{Memberships: []ExportMembership{}, Messages: []ExportMessage{}, Sessions: []ExportSession{}}
+	return Export{
+		Memberships: []ExportMembership{}, Messages: []ExportMessage{}, Sessions: []ExportSession{},
+		Attachments: []ExportAttachment{},
+	}
 }
 
 // ExportSession is one running browser session, without its token hash.
@@ -56,7 +61,8 @@ type ExportMessage struct {
 }
 
 // Export collects the data of subject: account, memberships with read
-// pointer, own messages (nothing written by others) and sessions.
+// pointer, own messages (nothing written by others), sessions and the
+// metadata of own uploads.
 func (s *Store) Export(ctx context.Context, subject string) (Export, error) {
 	out := NewExport()
 	tx, err := s.r.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -148,6 +154,10 @@ func (s *Store) Export(ctx context.Context, subject string) (Export, error) {
 	if err := srows.Err(); err != nil {
 		return Export{}, fmt.Errorf("store: export: %w", err)
 	}
+	srows.Close()
+	if out.Attachments, err = exportAttachments(ctx, tx, subject); err != nil {
+		return Export{}, err
+	}
 	return out, nil
 }
 
@@ -159,10 +169,15 @@ type Erasure struct {
 	Recipients map[int64][]string
 	// Conversations the subject left that still exist.
 	Updated []Conversation
+	// Uploads of the subject that were still incomplete; their temporary
+	// files are the caller's to delete.
+	Uploads []int64
 }
 
 // Erase removes the data of subject (Art. 17) in one transaction: own
-// messages lose body and author and stay as placeholders, memberships go
+// uploads and attachments go (their contents are left to the caller's
+// Collect), own messages lose body and author and stay as placeholders,
+// memberships go
 // (with hand-over of the lead, empty conversations are deleted), then
 // direct keys, account and sessions. A TRUNCATE checkpoint follows, so no
 // copy stays in the WAL. Unknown subjects change nothing.
@@ -173,6 +188,26 @@ type Erasure struct {
 func (s *Store) Erase(ctx context.Context, subject string, now time.Time) (Erasure, error) {
 	out := Erasure{Recipients: map[int64][]string{}}
 	err := s.tx(ctx, func(tx *sql.Tx) error {
+		arows, err := tx.QueryContext(ctx, `DELETE FROM attachments WHERE uploader_subject = ? RETURNING id, sha256 IS NULL`, subject)
+		if err != nil {
+			return fmt.Errorf("store: erase attachments: %w", err)
+		}
+		for arows.Next() {
+			var id int64
+			var open bool
+			if err := arows.Scan(&id, &open); err != nil {
+				arows.Close()
+				return fmt.Errorf("store: erase attachments: %w", err)
+			}
+			if open {
+				out.Uploads = append(out.Uploads, id)
+			}
+		}
+		arows.Close()
+		if err := arows.Err(); err != nil {
+			return fmt.Errorf("store: erase attachments: %w", err)
+		}
+
 		rows, err := tx.QueryContext(ctx, `UPDATE messages SET body = '', author_subject = NULL, deleted_at = COALESCE(deleted_at, ?)
 			WHERE author_subject = ? RETURNING id`, FormatTime(now), subject)
 		if err != nil {
@@ -264,23 +299,25 @@ func (s *Store) Erase(ctx context.Context, subject string, now time.Time) (Erasu
 
 // PurgeCounts tells how many rows the retention deleted.
 type PurgeCounts struct {
-	Messages, Conversations, Sessions, LoginStates, Accounts int64
+	Messages, Uploads, Conversations, Sessions, LoginStates, Accounts int64
 }
 
 // Total is the sum of all counts.
 func (c PurgeCounts) Total() int64 {
-	return c.Messages + c.Conversations + c.Sessions + c.LoginStates + c.Accounts
+	return c.Messages + c.Uploads + c.Conversations + c.Sessions + c.LoginStates + c.Accounts
 }
 
 // PurgeBatch is the number of rows one delete statement takes; between
 // two batches other writers get their turn.
 const PurgeBatch = 1000
 
-// Purge applies the retention: messages older than retention go (a
-// reply_to may then point nowhere), conversations without members or
+// Purge applies the retention: messages older than retention go with
+// their attachments (a reply_to may then point nowhere), uploads unsent
+// for UploadTTL, conversations without members or
 // without messages and older than retention, expired sessions and sign-in
 // states, and accounts without conversation whose last sign-in is older
 // than retention. A TRUNCATE checkpoint follows if anything was deleted.
+// Contents no longer used are left to the caller's Collect.
 func (s *Store) Purge(ctx context.Context, now time.Time, retention time.Duration) (PurgeCounts, error) {
 	n := FormatTime(now)
 	cutoff := FormatTime(now.Add(-retention))
@@ -291,6 +328,8 @@ func (s *Store) Purge(ctx context.Context, now time.Time, retention time.Duratio
 		arg   string
 	}{
 		{&c.Messages, `DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE created_at < ? LIMIT ?)`, cutoff},
+		{&c.Uploads, `DELETE FROM attachments WHERE id IN (SELECT id FROM attachments
+			WHERE message_id IS NULL AND created_at < ? LIMIT ?)`, FormatTime(now.Add(-UploadTTL))},
 		{&c.Conversations, `DELETE FROM conversations WHERE id IN (SELECT c.id FROM conversations c
 			WHERE NOT EXISTS (SELECT 1 FROM members m WHERE m.conversation_id = c.id)
 				OR (c.created_at < ?1 AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.conversation_id = c.id))
