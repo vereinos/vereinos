@@ -43,6 +43,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Modulverwaltung: Folgen und Meldung bei fehlendem Image – e165bad – Nutzerdaten (Prüfprotokoll: Akteur `user/<konto>` statt `system/modules` bei `job_finished` und Aufräumen, Art. 15)
 - [ ] Austritt zurücknehmen, recover-Hinweis, member_left_on – 4fe5900 – Zugang und Nutzerdaten (neuer Endpunkt `DELETE /api/v1/members/{id}/leave` mit Leave-Guard, `member_left_on` in der Konten-API nur mit `core.accounts.read`, Prüfprotokoll `member.leave_cancel`)
 - [ ] Module unter Docker Desktop erreichbar – ed62906 – Deployment (neuer Kern-Schlüssel `dev_relay_ports`, Supervisor-Flags `--dev-relay-ports`/`--dev-relay-port`/`--relay-binary` nur mit `--allow-rootful`, Relay-Netz `vos-relay-<id>` mit Port auf 127.0.0.1; `TestNoDevelopmentFlags` hält sie aus dem Paket)
+- [ ] Kern: Mitgliederverzeichnis für Module – 8ec921d – Nutzerdaten und Zugang (neuer Endpunkt `GET /api/v1/module/members` nur über den Rückweg mit `core.members.read`: Anzeigename + `sub` je Modul aller aktiven Konten; Prüfprotokoll `oidc.client_set` mit Detail `permissions`; Verarbeitungsverzeichnis `docs/datenschutz/mitgliederverzeichnis.md`)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -167,4 +168,6 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei Etappe 2: React-Oberfläche aus Stockkarte übernehmen und entschlacken (ohne Konten, Admin, eigene Einstellungen), Design-Tokens aus `web/ui`, obere Leiste des Kerns, PWA (#35)
 - [ ] Imkerei Etappe 3: Lager, Honig, Verkauf, Nachweise vollständig (Bestandsregister, Wanderschild, Stockkarte je Volk), Kalender, Königinnen, Ernten
 - [ ] Imkerei Etappe 4: KI-Funktionen (Diktat, Wabenfoto) über das KI-Gateway des Kerns (#26), Daten aus Stockkarte importieren (Umzug bestehender Installationen)
-- [ ] Supervisor: Backup und Wiederherstellung für Module mit `database: sqlite` (Volume konsistent sichern, z. B. SQLite-Backup-API oder kurzes Anhalten) – Voraussetzung für Chat und Imkerei mit SQLite
+- [~] Supervisor: Backup und Wiederherstellung für Module mit `database: sqlite` (Volume konsistent sichern, z. B. SQLite-Backup-API oder kurzes Anhalten) – Voraussetzung für Chat und Imkerei mit SQLite (job sqlite-backup-0f24)
+- [x] Kern: Mitglieder- und Kontoverzeichnis für Module – `GET /api/v1/module/members` über den Rückweg (nur mit `core.members.read` im Manifest), pseudonyme Kennung je Modul, Anzeigename, Status; Voraussetzung für Direktgespräche im Chat und Halter/Helfer in der Imkerei (job modul-mitglieder-api-b8d8)
+- [ ] Kern: Folgen aus modul-mitglieder-api-b8d8 – enger Endpunkt für Name und Anschrift des Halters (Imkerei-Bestandsbuch, Zweckbindung, Prüfprotokoll je Abruf); `leaving` und Modul-Rechte je Konto im Verzeichnis; Ereignisse statt Abgleich; genauerer Text der Berechtigung „Mitglieder lesen“ im Installationsdialog (Später)
