@@ -15,14 +15,15 @@ import (
 
 const testDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-// ingressLine is the surface of modules/imkerei.
+// ingressLine is the surface of the frozen imkerei manifest.
 const ingressLine = `  "ingress": { "port": 3000, "path": "/" },` + "\n"
 
-// imkereiPGIngress returns the manifest of modules/imkerei (database
+// imkereiPGIngress returns the imkerei manifest as it was before the
+// module moved to SQLite (testdata/imkerei-postgres.json; database
 // postgres, with a surface).
 func imkereiPGIngress(t *testing.T) []byte {
 	t.Helper()
-	raw, err := os.ReadFile("../../../modules/imkerei/module.json")
+	raw, err := os.ReadFile("testdata/imkerei-postgres.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +33,7 @@ func imkereiPGIngress(t *testing.T) []byte {
 	return raw
 }
 
-// imkereiPG returns the manifest of modules/imkerei without its surface:
+// imkereiPG returns that manifest without its surface:
 // most tests are about everything else, and a module with ingress also
 // needs a relay (relay_test.go).
 func imkereiPG(t *testing.T) []byte {
