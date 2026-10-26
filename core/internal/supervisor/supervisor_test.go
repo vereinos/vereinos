@@ -35,9 +35,11 @@ type fakeDocker struct {
 	// dbState and dbHealth describe the db container, if the compose file
 	// has one; "" means running and healthy.
 	dbState, dbHealth string
-	stopErr           error
-	downErr           error
-	volumeErr         error
+	// dbStates overrides dbState per Compose project.
+	dbStates  map[string]string
+	stopErr   error
+	downErr   error
+	volumeErr error
 	// volumeErrs fails volume rm for single volumes.
 	volumeErrs map[string]error
 	// volumes are volumes Compose created for their module's project.
@@ -154,7 +156,7 @@ func (f *fakeDocker) ComposePS(_ context.Context, project, file string) ([]Conta
 	for s := range cf.Services {
 		c := Container{Name: project + "-" + s + "-1", Service: s, State: f.psState}
 		if s == dbService {
-			c.State, c.Health = cmp.Or(f.dbState, "running"), cmp.Or(f.dbHealth, "healthy")
+			c.State, c.Health = cmp.Or(f.dbStates[project], f.dbState, "running"), cmp.Or(f.dbHealth, "healthy")
 		}
 		if c.State != "" {
 			cs = append(cs, c)

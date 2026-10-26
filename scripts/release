@@ -116,6 +116,16 @@ docker run --rm -v "$src:/src:ro" -w /src "$DEBIAN_IMAGE" sh -euc '
 		lintian --fail-on error,warning --suppress-tags-from-file packaging/lintian-overrides .dist/*.deb' ||
 	die "lintian found errors or warnings (justified warnings belong in packaging/lintian-overrides)"
 
+echo "→ systemd units ($DEBIAN_IMAGE)"
+# The units are the same in both packages; check-units unpacks one into /
+# of this throwaway container.
+docker run --rm -v "$src:/src:ro" -w /src -e VERSION="$version" "$DEBIAN_IMAGE" sh -euc '
+	export DEBIAN_FRONTEND=noninteractive
+	apt-get update -qq
+	apt-get install -y -qq --no-install-recommends systemd procps >/dev/null
+	packaging/check-units ".dist/vereinos_${VERSION}_amd64.deb"' ||
+	die "the systemd units do not pass systemd-analyze (see above)"
+
 sha256() {
 	if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
 }

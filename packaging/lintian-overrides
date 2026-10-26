@@ -10,3 +10,10 @@ statically-linked-binary
 # vos-core, vos and vos-supervisor print their help with --help; the guides
 # are built into vos-core (docs/hilfe) and in docs/. Manual pages follow later.
 no-manual-page
+
+# postinst asks systemctl -q is-active docker.service docker.socket, only to
+# warn that the system-wide Docker runs; it never starts, stops or enables a
+# unit with systemctl (that goes through deb-systemd-helper/-invoke).
+# packaging_test.go allows no other systemctl call than this query and
+# daemon-reload in the maintainer scripts.
+maintainer-script-calls-systemctl

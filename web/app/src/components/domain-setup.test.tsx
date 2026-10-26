@@ -358,7 +358,7 @@ describe('setup step "Domain"', () => {
     expect(calls(fetchMock)).not.toContain(`POST ${CHECK}`);
     await click(button(app.container, 'Weiter'));
     await flush();
-    expect(heading(app.container)?.textContent).toBe('Zugang absichern');
+    expect(heading(app.container)?.textContent).toBe('Verein absichern');
     await click(button(app.container, 'Zurück'));
     await flush();
     await click(button(app.container, 'Später'));
@@ -458,7 +458,7 @@ describe('setup step "Domain"', () => {
     expect(app.text()).toContain('Du kannst mit „Weiter“ fortfahren');
     await click(button(app.container, 'Weiter'));
     await flush();
-    expect(heading(app.container)?.textContent).toBe('Zugang absichern');
+    expect(heading(app.container)?.textContent).toBe('Verein absichern');
   });
 
   it('behind NAT asks for the IP from the provider instead of a value to copy', async () => {

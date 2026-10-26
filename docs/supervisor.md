@@ -14,7 +14,7 @@ vos-supervisor serve --socket <pfad> [--socket-group <gruppe>] [--dir <ordner>] 
 vos-supervisor stop <id> [--dir <ordner>]
 vos-supervisor start <id> [--dir <ordner>]
 vos-supervisor remove <id> [--purge] [--yes] [--dir <ordner>]
-vos-supervisor backup create <id> [--out-dir <ordner>] [--keep-days N] [--recipients <datei>] [--dir <ordner>]
+vos-supervisor backup create <id>|--all [--out-dir <ordner>] [--keep-days N] [--recipients <datei>] [--dir <ordner>]
 vos-supervisor backup verify <datei> [--identity <datei>|-]
 vos-supervisor backup restore <datei> --identity <datei>|- [--yes] [--dir <ordner>]
 ```
@@ -27,7 +27,7 @@ vos-supervisor backup restore <datei> --identity <datei>|- [--yes] [--dir <ordne
 | `--allow-rootful` | erlaubt einen Docker-Daemon, der als root läuft, mit Warnung. **Nur für die Entwicklung**, etwa mit Docker Desktop. Bei `serve` gilt es für jeden Auftrag. |
 | `--purge` | nur `remove`: auch die Daten des Moduls löschen, unwiederbringlich. |
 | `--yes` | nur `remove --purge` und `backup restore`: ohne Sicherheitsabfrage. |
-| `--out-dir`, `--keep-days`, `--recipients`, `--identity` | nur `backup`, siehe [Backup](#backup). |
+| `--out-dir`, `--keep-days`, `--recipients`, `--identity`, `--all` | nur `backup`, siehe [Backup](#backup). |
 | `--socket` | nur `serve`: absoluter Pfad des Unix-Sockets, höchstens 103 Byte. |
 | `--socket-group` | nur `serve`: Gruppe des Sockets, in der Regel die Gruppe, unter der `vos-core` läuft; Name oder numerische Gruppen-ID. |
 | `--catalog` | nur `serve`: Ordner des [Katalogs](#katalog), Standard `/usr/share/vereinos/catalog`; in der Entwicklung `--catalog modules`. |
@@ -336,6 +336,7 @@ Major-Upgrades von PostgreSQL, Rotation der Passwörter und Limits für `db` aus
 
 ```sh
 vos-supervisor backup create imkerei                       # Pfad der neuen Datei auf stdout
+vos-supervisor backup create --all                         # alle Module mit PostgreSQL, ein Pfad je Zeile
 vos-supervisor backup verify <datei> --identity <datei>
 vos-supervisor backup restore <datei> --identity <datei>   # fragt nach der Modul-ID
 ```
@@ -343,6 +344,7 @@ vos-supervisor backup restore <datei> --identity <datei>   # fragt nach der Modu
 - **Wer sichert was:** Der Supervisor sichert als sein eigener Benutzer nur die Moduldatenbanken, per `pg_dump` im Container `db`; die Kerndatenbank öffnet er nie. Den Kern sichert `vos-core backup create`, das nie mit Docker spricht. Darum entstehen je Lauf getrennte Dateien.
 - **Nur `postgres`:** Module mit `sqlite`-Volume (und ohne Datenbank) enden mit Exit-Code 2 „not supported yet“; `docker cp` bei angehaltenem Modul folgt später.
 - **create:** Sperrdatei; Reste `backup-tmp/dump-*` eines abgebrochenen Laufs (z. B. nach `SIGKILL` mitten im `pg_dump`) löscht jeder `create`- und `restore`-Lauf gleich nach der Sperre. `db` muss laufen und `healthy` sein (sonst Exit-Code 1 mit `vos-supervisor start <id>`). Dann `docker exec vos-db-<id>-postgres pg_dump --format=custom -U postgres -d <name>` (Peer-Anmeldung am Socket, kein Passwort, Zeitlimit 30 Minuten) in eine Datei unter `<dir>/backup-tmp/` (`0700`), die nach dem Verschlüsseln gelöscht wird. Zugangsdaten aus `secrets/<id>` kommen nie ins Backup. Zielordner `--out-dir`, sonst `VOS_BACKUP_DIR`, sonst `/var/backups/vereinos/modules` (`0700`, eigener Benutzer). Danach löscht er Backups dieses Moduls, die älter als `--keep-days` (Standard 14) sind; die 3 neuesten bleiben.
+- **create --all:** prüft Empfängerdatei und Zielordner einmal vorab (Fehler: Exit-Code 2, kein Modul angefasst) und sichert dann jedes installierte Modul mit `postgres` nacheinander wie `create <id>`, jedes mit eigener Sperrdatei und Rotation. Module ohne Datenbank, `sqlite`-Module und Module mit angehaltenem `db` überspringt er mit einer Log-Zeile (bei angehaltenen bleiben die alten Backups, weil die Rotation nur nach einem Erfolg läuft). Ein Fehler bei einem Modul (`db` nicht `healthy`, Sperrdatei, `pg_dump`) hält die übrigen nicht auf. Schluss auf stderr: `backed up N, skipped M, failed: <ids>`; Exit-Code `1`, sobald ein Modul fehlschlug. Das Debian-Paket ruft das jede Nacht über `vos-supervisor-backup.timer` auf (siehe [Backup und Wiederherstellung](backup.md#zeitplan)).
 - **restore:** Das Modul muss installiert sein, in der Version des Backups oder einer neueren (sonst Exit-Code 2 mit dem passenden `install`-Hinweis; ein älteres Backup geht mit Warnung). Ablauf: Sicherheitsabfrage wie bei `remove --purge` (mit `--identity -` oder ohne Terminal nur mit `--yes`), Sperrdatei, vollständige Prüfung (beschädigt: Exit-Code 3, nichts geändert), Dienst `<id>` anhalten (`db` läuft weiter), neue Datenbank `<name>_restore` (Eigentümer `<name>`, `REVOKE CONNECT … FROM PUBLIC`), `docker exec -i -e PGPASSWORD … pg_restore --single-transaction --exit-on-error --no-password -h 127.0.0.1 -p 5432 -U <name> -d <name>_restore` aus dem entschlüsselten Strom: angemeldet als Modulrolle über TCP mit `scram-sha-256`, nicht als Superuser (`--role` wäre nur `SET ROLE` und ließe sich mit `RESET ROLE` zurücknehmen). Das Passwort aus `secrets/<id>/db_password` steht nur in der Umgebung des `docker`-Aufrufs, nicht in den Argumenten. Bei einem Fehler: `<name>_restore` löschen, Modul starten, Exit-Code 1, alte Daten unverändert. Sonst in einer Transaktion `<name>` → `<name>_old` und `<name>_restore` → `<name>` umbenennen, `<name>_old` löschen, Modul starten und wie `start` höchstens 30 Sekunden warten.
 - **Logs:** Modul-ID, Dateiname, Größe, Dauer, Fehlerart. Die Meldungen von `pg_restore` gibt der Supervisor nicht aus, weil sie Datensätze zitieren können; sie stehen im Log von `db`.
 - **Prüfprotokoll:** Der Supervisor erreicht das Prüfprotokoll des Kerns nicht; Modul-Backups stehen nur in seinem Log.

@@ -1,0 +1,62 @@
+[Unit]
+Description=VereinOS backup of the module databases (encrypted, nightly)
+Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md
+# Started by vos-supervisor-backup.timer. Never starts Docker for a
+# backup: if vos-docker is not running, the run fails visibly.
+Requisite=vos-docker.service
+After=vos-docker.service
+
+[Service]
+Type=oneshot
+User=vereinos-supervisor
+Group=vereinos-supervisor
+# Change the retention with a drop-in (systemctl edit vos-supervisor-backup):
+# [Service] Environment=VOS_BACKUP_KEEP_DAYS=30
+Environment=VOS_BACKUP_KEEP_DAYS=14
+# As in vos-supervisor.service.
+Environment=DOCKER_HOST=unix:///run/vereinos-docker/docker.sock
+Environment=HOME=/var/cache/vereinos-supervisor
+Environment=DOCKER_CONFIG=/var/cache/vereinos-supervisor/docker
+# Without recipients the run is "skipped", see vos-core-backup.service.
+ExecCondition=/bin/sh -c 'test -s /etc/vereinos/backup-recipients.txt || { echo "backups are off: no recipients in /etc/vereinos/backup-recipients.txt; set them up with: sudo vos-core backup keygen (docs/backup.md)" >&2; exit 1; }'
+ExecStart=/usr/bin/vos-supervisor backup create --all --keep-days ${VOS_BACKUP_KEEP_DAYS}
+SyslogIdentifier=vos-supervisor-backup
+TimeoutStartSec=3h
+# Small servers: the backup gives way to the running services.
+Nice=10
+IOSchedulingClass=idle
+CPUWeight=20
+UMask=0077
+# State directory (lock, backup-tmp), docker CLI configuration and the
+# backups; no "-": a missing directory fails the run instead of hiding it.
+ReadWritePaths=/var/lib/vereinos-supervisor /var/cache/vereinos-supervisor /var/backups/vereinos/modules
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+# The docker socket is a file: it works without network.
+PrivateNetwork=yes
+IPAddressDeny=any
+PrivateUsers=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+KeyringMode=private
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=AF_UNIX
