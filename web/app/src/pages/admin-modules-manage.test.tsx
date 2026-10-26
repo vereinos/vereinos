@@ -32,6 +32,7 @@ const KASSE_NEW = {
   disturbed: false,
   resources: { memory_limit_mb: 256, cpu_limit: 0.5, memory_used_bytes: null, cpu_percent: null },
 };
+const KASSE_READY = { ...KASSE_NEW, sign_in: true, url: 'https://kasse-abcdefgh.verein.example/' };
 const CATALOG_BODY = {
   modules: [
     {
@@ -152,7 +153,7 @@ describe('installing a module', () => {
     const mock = setup({
       [OVERVIEW]: [
         () => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] }),
-        () => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_NEW] }),
+        () => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_READY] }),
       ],
       [JOBS]: [() => jsonResponse({ jobs: [] }), () => jsonResponse({ jobs: [job()] }), () => jsonResponse({ jobs: [done()] })],
       [CATALOG]: [() => jsonResponse(CATALOG_BODY)],
@@ -204,8 +205,9 @@ describe('installing a module', () => {
     expect(outcome.textContent).toContain('Vereinskasse ist installiert.');
     expect(outcome.closest('[aria-live="polite"]')).not.toBeNull();
     expect(calls(mock).filter((c) => c === OVERVIEW)).toHaveLength(2);
-    // The new module: not reachable until set up on the server.
-    expect(card('kasse')?.querySelector('[data-not-reachable]')?.textContent).toContain('Installiert, aber noch nicht erreichbar.');
+    // The new module opens at once, without a restart of the core.
+    expect(card('kasse')?.querySelector('a[href="https://kasse-abcdefgh.verein.example/"]')).not.toBeNull();
+    expect(card('kasse')?.querySelector('[data-sign-in-missing]')).toBeNull();
     await tick();
     expect(calls(mock).filter((c) => c === JOBS)).toHaveLength(3);
   });
@@ -342,7 +344,7 @@ describe('removing a module', () => {
     expect(main().querySelector('[data-job="running"]')?.textContent).toContain('Imkerei wird entfernt …');
   });
 
-  it('removes without the data and says that sign-in and address stay', async () => {
+  it('removes without the data, and sign-in and address go with it', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     let body: unknown;
     const removeJob = job({ action: 'remove', module: 'imkerei' });
@@ -369,9 +371,61 @@ describe('removing a module', () => {
     await tick();
     const outcome = main().querySelector('[data-outcome="succeeded"]')!;
     expect(outcome.textContent).toContain('Imkerei ist entfernt. Seine Daten sind noch da.');
-    expect(outcome.textContent).toContain('Anmeldung und Adresse des Moduls bleiben im Kern eingetragen');
-    expect(outcome.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module#entfernen');
+    expect(outcome.textContent).not.toContain('Anmeldung');
+    expect(outcome.querySelector('a')).toBeNull();
     expect(calls(mock).filter((c) => c === OVERVIEW)).toHaveLength(2);
+  });
+
+  it('sets up the sign-in of a module with "Set up", after a confirmation', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let n = 0;
+    const mock = setup({
+      [OVERVIEW]: [
+        () => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_NEW] }),
+        () => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_READY] }),
+      ],
+      [JOBS]: [() => jsonResponse({ jobs: [] }), () => jsonResponse({ jobs: [done()] })],
+      'POST /api/v1/modules/kasse/install': [
+        () => {
+          n++;
+          if (n === 1) return jsonResponse({ error: 'reauth_required' }, 403);
+          if (n === 2) return jsonResponse({ error: 'busy' }, 409);
+          return jsonResponse({ job: job() }, 202);
+        },
+      ],
+    });
+    await open();
+    expect(card('imkerei')?.querySelector('[data-set-up]')).toBeNull();
+    const setUp = () => card('kasse')!.querySelector<HTMLButtonElement>('[data-set-up]')!;
+    expect(setUp().getAttribute('aria-describedby')).toBe(card('kasse')!.querySelector('h2')!.id);
+    expect(card('kasse')!.textContent).toContain('startet es dafür neu');
+
+    // A stale session: the confirmation dialog; cancelled, nothing runs.
+    await click(setUp());
+    await flush();
+    const reauth = openDialog()!;
+    expect(reauth.querySelector('h2')?.textContent).toBe('Bitte bestätigen');
+    await click(button(reauth, 'Abbrechen')!);
+    await flush();
+    expect(card('kasse')!.querySelector('[data-set-up-error]')?.textContent).toBe('');
+    expect(main().querySelector('[data-job]')).toBeNull();
+
+    // Busy: said on the card.
+    await click(setUp());
+    await flush();
+    expect(card('kasse')!.querySelector('[data-set-up-error]')?.textContent).toBe(
+      'Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.',
+    );
+
+    await click(setUp());
+    await flush();
+    expect(main().querySelector('[data-job="running"]')?.textContent).toContain('Vereinskasse wird installiert …');
+    expect(card('kasse')?.querySelector('[data-set-up]')).toBeNull();
+    await tick();
+    expect(main().querySelector('[data-outcome="succeeded"]')?.textContent).toContain('Vereinskasse ist installiert.');
+    expect(card('kasse')?.querySelector('[data-sign-in-missing]')).toBeNull();
+    expect(card('kasse')?.querySelector('a[href="https://kasse-abcdefgh.verein.example/"]')).not.toBeNull();
+    expect(calls(mock).filter((c) => c === 'POST /api/v1/modules/kasse/install')).toHaveLength(3);
   });
 
   it('closes the menu with Escape and gives the focus back', async () => {

@@ -106,9 +106,11 @@ func newEnv(t *testing.T) *env {
 			}
 			return out, nil
 		},
-		ModuleURLs: map[string]string{"imkerei": moduleURL, "brett": "https://brett-a1b2c3d4.verein.example/", "kaputt": "nicht da"},
-		Now:        func() time.Time { return e.now },
-		Logger:     slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		ModuleURLs: func() map[string]string {
+			return map[string]string{"imkerei": moduleURL, "brett": "https://brett-a1b2c3d4.verein.example/", "kaputt": "nicht da"}
+		},
+		Now:    func() time.Time { return e.now },
+		Logger: slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	})
 	if err != nil {
 		t.Fatal(err)

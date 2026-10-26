@@ -37,10 +37,13 @@ const (
 const usage = `vos-supervisor – runs VereinOS modules as containers
 
   vos-supervisor install --manifest <module.json> [--digest sha256:…]
-                         [--no-pull] [--allow-rootful] [--dir <dir>]
+                         [--no-pull] [--allow-rootful] [--ingress-dir <dir>]
+                         [--dir <dir>]
       Pulls the module's image, pins it to its digest, writes a hardened
       Compose file and starts the container. A module with database
-      "postgres" also gets its own PostgreSQL container and credentials.
+      "postgres" also gets its own PostgreSQL container and credentials. A
+      module with a surface (ingress) also gets its relay, which makes it
+      reachable at <ingress-dir>/<id>/http.sock.
   vos-supervisor list [--dir <dir>]
       Shows the installed modules and the state of their containers.
   vos-supervisor serve --socket <path> [--socket-group <group>] [--dir <dir>]
@@ -55,10 +58,11 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       Stops the module's container; it stays stopped until start.
   vos-supervisor start <id> [--dir <dir>]
       Starts a stopped module again.
-  vos-supervisor remove <id> [--purge] [--yes] [--dir <dir>]
-      Removes the module's containers, networks and state. Its data volume
-      (or database and credentials) is kept, so installing the module again
-      finds the data, unless --purge deletes it too.
+  vos-supervisor remove <id> [--purge] [--yes] [--ingress-dir <dir>] [--dir <dir>]
+      Removes the module's containers, networks, state, the socket of its
+      relay and its client secret. Its data volume (or database and
+      credentials) is kept, so installing the module again finds the data,
+      unless --purge deletes it too.
   vos-supervisor backup create <id> [--out-dir <dir>] [--keep-days N]
                         [--recipients <file>] [--dir <dir>]
       Dumps the PostgreSQL database of the module (pg_dump in its db
@@ -70,6 +74,9 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
   vos-supervisor backup restore <file> --identity <file>|- [--yes] [--dir <dir>]
       Replaces the module's database with the backup. The module must be
       installed, in the version of the backup or a newer one.
+  vos-supervisor relay --listen <socket> --to <host>:<port>
+      Internal: what the relay container of a module runs. Passes the
+      connections of the socket on to the module.
 
 Flags:
   --manifest <file>  the module manifest (module.json) to install
@@ -92,6 +99,9 @@ Flags:
                      vos-core runs as; a name or the numeric group ID
   --catalog <dir>    serve: the module catalog, <dir>/<id>/module.json,
                      default /usr/share/vereinos/catalog
+  --ingress-dir <d>  install, remove: directory of the relay sockets, default
+                     /run/vereinos-supervisor/ingress (serve: next to its
+                     socket); its parent must exist
   --allow-unverified-peer
                      serve: accept jobs on systems without SO_PEERCRED
                      (not Linux), development only
@@ -120,6 +130,9 @@ type Env struct {
 	// zero means 30 seconds. PollInterval is the pause between checks.
 	WaitTimeout  time.Duration
 	PollInterval time.Duration
+	// Executable returns the path of the own binary, which install imports
+	// as the relay image; nil means os.Executable.
+	Executable func() (string, error)
 }
 
 // usageError marks a wrong call, an invalid manifest or configuration (exit 2).
@@ -156,6 +169,8 @@ func Main(ctx context.Context, args []string, env Env) int {
 		err = remove(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "backup":
 		err = backupCmd(ctx, args[1:], env, log)
+	case len(args) >= 1 && args[0] == "relay":
+		err = relay(ctx, args[1:], env, log)
 	default:
 		fmt.Fprint(env.Stderr, usage)
 		return exitUsage
@@ -220,6 +235,11 @@ type installOptions struct {
 	noPull       bool
 	allowRootful bool
 	dir          string
+	// ingressDir is <ingress_dir> (absolute): the relay of a module with
+	// ingress gets <ingressDir>/<id>.
+	ingressDir string
+	// signIn is set by serve when the core set up sign-in; never by the CLI.
+	signIn *SignIn
 }
 
 func install(ctx context.Context, args []string, env Env, log *slog.Logger) error {
@@ -230,6 +250,7 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) erro
 	fs.BoolVar(&o.noPull, "no-pull", false, "use the local image, do not pull")
 	fs.BoolVar(&o.allowRootful, "allow-rootful", false, "accept a Docker daemon running as root (development only)")
 	fs.StringVar(&o.dir, "dir", "", "state directory")
+	fs.StringVar(&o.ingressDir, "ingress-dir", DefaultIngressDir, "directory of the relay sockets")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -244,6 +265,9 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) erro
 		return err
 	}
 	o.dir = dir
+	if o.ingressDir, err = absDir("--ingress-dir", o.ingressDir); err != nil {
+		return err
+	}
 	raw, err := os.ReadFile(o.manifest)
 	if err != nil {
 		return usagef("manifest %s: %v", o.manifest, err)
@@ -264,6 +288,15 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	if err := checkDatabase(m); err != nil {
 		return err
 	}
+	var relayBin relayBinary
+	switch {
+	case m.Ingress != nil:
+		if relayBin, err = checkRelayBinary(env); err != nil {
+			return err
+		}
+	case o.signIn != nil:
+		return usagef("module %s has no surface (ingress); sign-in cannot be set up for it", m.ID)
+	}
 
 	if err := ensurePrivateDir(dir); err != nil {
 		return err
@@ -282,13 +315,21 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	pg := m.Database == "postgres"
 	dirs := []string{modulesDir(dir), mdir}
 	sdir := moduleSecretsDir(dir, m.ID)
-	if pg {
+	if pg || o.signIn != nil {
 		dirs = append(dirs, secretsDir(dir), sdir)
 	}
 	for _, d := range dirs {
 		if err := ensurePrivateDir(d); err != nil {
 			return err
 		}
+	}
+	var ing *Ingress
+	if m.Ingress != nil {
+		idir, err := ensureIngressDir(o.ingressDir, m.ID)
+		if err != nil {
+			return err
+		}
+		ing = &Ingress{Dir: idir}
 	}
 	prev, err := readState(mdir)
 	if err != nil {
@@ -342,7 +383,16 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 		}
 	}
 
-	compose, err := Compose(m, pinnedRef, db)
+	if ing != nil {
+		if ing.RelayImage, err = relayImage(ctx, env.Docker, relayBin, log); err != nil {
+			return err
+		}
+		if ing.SignIn, err = writeSignIn(dir, m.ID, o.signIn); err != nil {
+			return err
+		}
+	}
+
+	compose, err := Compose(m, pinnedRef, db, ing)
 	if err != nil {
 		return err
 	}
@@ -362,11 +412,11 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	if err := env.Docker.ComposeUp(ctx, project, file); err != nil {
 		return err
 	}
-	if err := waitRunning(ctx, env, project, file, m.ID, pg); err != nil {
+	if err := waitRunning(ctx, env, project, file, m.ID, pg, ing != nil); err != nil {
 		return withCode(CodeStartTimeout, fmt.Errorf("%w; see docker compose -p %s -f %s logs", err, project, file))
 	}
 
-	st := State{ID: m.ID, Version: m.Version, Image: pinnedRef, Digest: digest, InstalledAt: env.Now().UTC().Truncate(time.Second)}
+	st := State{ID: m.ID, Version: m.Version, Image: pinnedRef, Digest: digest, InstalledAt: env.Now().UTC().Truncate(time.Second), Ingress: ing != nil}
 	if pg {
 		st.Database = m.Database
 	}
@@ -378,11 +428,41 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	}
 	log.Info("module running", "module", m.ID, "version", m.Version, "digest", digest)
 	fmt.Fprintf(env.Stdout, "Module %s %s is running.\n", m.ID, m.Version)
-	if m.Ingress != nil {
-		log.Info("next step: register the module for sign-in once its address is known",
-			"command", "vos-core oidc-client set --manifest "+o.manifest+" --redirect-uri <url>")
+	if m.Ingress != nil && o.signIn == nil {
+		log.Info("next step: register the module for sign-in and make its surface reachable in the core",
+			"command", "vos-core oidc-client set --manifest "+o.manifest+" --redirect-uri /callback",
+			"then", "vos-core ingress set "+m.ID+" --upstream unix:"+filepath.Join(ing.Dir, RelaySocketName))
 	}
 	return nil
+}
+
+// writeSignIn writes the client secret of s for module id, or deletes an
+// old one when s is nil (an install without the core). It returns what
+// the Compose file needs.
+func writeSignIn(dir, id string, s *SignIn) (*SignInFiles, error) {
+	if s == nil {
+		return nil, removeSignInSecret(dir, id)
+	}
+	rev, err := newRev()
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.Join(moduleSecretsDir(dir, id), oidcSecretName)
+	// 0644 like db_password: the module reads the bind mount; the 0700
+	// directory protects it on the host.
+	if err := writeFileAtomicMode(path, []byte(s.ClientSecret), 0o644); err != nil {
+		return nil, err
+	}
+	return &SignInFiles{ModuleURL: s.ModuleURL, Issuer: s.Issuer, SecretFile: path, Rev: rev}, nil
+}
+
+// absDir makes the directory of flag name absolute.
+func absDir(name, dir string) (string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", usagef("%s %q: %v", name, dir, err)
+	}
+	return abs, nil
 }
 
 // pin returns the reference to start (repo@sha256:… or, for an image built
@@ -510,30 +590,38 @@ func serviceState(cs []Container, service string) Container {
 }
 
 // waitRunning waits until the module's container runs and, with withDB,
-// its db container runs and is healthy.
-func waitRunning(ctx context.Context, env Env, project, file, id string, withDB bool) error {
+// its db container runs and is healthy, and with withRelay, its relay runs.
+func waitRunning(ctx context.Context, env Env, project, file, id string, withDB, withRelay bool) error {
 	timeout := orDefault(env.WaitTimeout, defaultWait)
 	poll := orDefault(env.PollInterval, defaultPoll)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	mod, db := Container{State: "not created"}, Container{State: "not created"}
+	notCreated := Container{State: "not created"}
+	mod, db, rel := notCreated, notCreated, notCreated
 	for {
 		cs, err := env.Docker.ComposePS(ctx, project, file)
 		if err != nil && ctx.Err() == nil {
 			return err
 		}
 		if err == nil {
-			mod, db = serviceState(cs, id), serviceState(cs, dbService)
-			if mod.State == "running" && (!withDB || db.State == "running" && db.Health == "healthy") {
+			mod, db, rel = serviceState(cs, id), serviceState(cs, dbService), serviceState(cs, relayService)
+			if mod.State == "running" && (!withDB || db.State == "running" && db.Health == "healthy") && (!withRelay || rel.State == "running") {
 				return nil
 			}
 		}
 		select {
 		case <-ctx.Done():
-			if withDB {
-				return fmt.Errorf("containers not running after %s (module: %s, db: %s)", timeout, mod.State, describe(db))
+			if !withDB && !withRelay {
+				return fmt.Errorf("container not running after %s (state: %s)", timeout, mod.State)
 			}
-			return fmt.Errorf("container not running after %s (state: %s)", timeout, mod.State)
+			msg := fmt.Sprintf("containers not running after %s (module: %s", timeout, mod.State)
+			if withDB {
+				msg += ", db: " + describe(db)
+			}
+			if withRelay {
+				msg += ", relay: " + rel.State
+			}
+			return errors.New(msg + ")")
 		case <-time.After(poll):
 		}
 	}
@@ -714,7 +802,7 @@ func start(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 	if err := env.Docker.ComposeUp(ctx, project, file); err != nil {
 		return err
 	}
-	if err := waitRunning(ctx, env, project, file, st.ID, st.Database == "postgres"); err != nil {
+	if err := waitRunning(ctx, env, project, file, st.ID, st.Database == "postgres", st.Ingress); err != nil {
 		return fmt.Errorf("%w; see docker compose -p %s -f %s logs", err, project, file)
 	}
 	fmt.Fprintf(env.Stdout, "Module %s %s is running.\n", st.ID, st.Version)
@@ -749,6 +837,7 @@ func remove(ctx context.Context, args []string, env Env, log *slog.Logger) error
 	purge := fs.Bool("purge", false, "also delete the module's data")
 	yes := fs.Bool("yes", false, "do not ask before deleting data")
 	dirFlag := fs.String("dir", "", "state directory")
+	ingressFlag := fs.String("ingress-dir", DefaultIngressDir, "directory of the relay sockets")
 	id, err := parseWithID(fs, args)
 	if err != nil {
 		return err
@@ -757,18 +846,24 @@ func remove(ctx context.Context, args []string, env Env, log *slog.Logger) error
 	if err != nil {
 		return err
 	}
+	ingressDir, err := absDir("--ingress-dir", *ingressFlag)
+	if err != nil {
+		return err
+	}
 	if *purge && !*yes {
 		if err := confirmPurge(id, env); err != nil {
 			return err
 		}
 	}
-	return removeModule(ctx, env, log, dir, id, *purge)
+	return removeModule(ctx, env, log, dir, ingressDir, id, *purge)
 }
 
 // removeModule removes module id from the state directory dir (absolute)
-// and, with purge, its data. The caller has checked id and, for purge, the
-// confirmation. remove and the jobs of serve share it.
-func removeModule(ctx context.Context, env Env, log *slog.Logger, dir, id string, purge bool) (err error) {
+// and, with purge, its data. The socket of its relay in ingressDir
+// (absolute) and its client secret go in any case: they are no data of
+// the module. The caller has checked id and, for purge, the confirmation.
+// remove and the jobs of serve share it.
+func removeModule(ctx context.Context, env Env, log *slog.Logger, dir, ingressDir, id string, purge bool) (err error) {
 	exists, unlock, err := lockModule(dir, id)
 	if err != nil {
 		return err
@@ -778,7 +873,7 @@ func removeModule(ctx context.Context, env Env, log *slog.Logger, dir, id string
 		return withCode(CodeNotInstalled, usagef("module %s is not installed (installed modules: vos-supervisor list)", id))
 	}
 	// Checked before anything is deleted, like modules/<id>.
-	hasSecrets, err := existingSecretsDir(dir, id)
+	hasDB, err := hasDBCredentials(dir, id)
 	if err != nil {
 		return err
 	}
@@ -809,6 +904,12 @@ func removeModule(ctx context.Context, env Env, log *slog.Logger, dir, id string
 	if err := env.Docker.ComposeDown(ctx, Project(id), file); err != nil {
 		return fmt.Errorf("%w\nNothing was deleted from the state directory; once Docker works, run %s again to continue", err, retry)
 	}
+	if err := removeIngressDir(ingressDir, id); err != nil {
+		return err
+	}
+	if err := removeSignInSecret(dir, id); err != nil {
+		return err
+	}
 	if purge {
 		for _, s := range purgeSteps {
 			log.Info("deleting module data", "module", id, "data", s.what)
@@ -826,7 +927,7 @@ func removeModule(ctx context.Context, env Env, log *slog.Logger, dir, id string
 	switch {
 	case purge:
 		fmt.Fprintf(env.Stdout, "Module %s and its data removed.\n", id)
-	case hasSecrets:
+	case hasDB:
 		fmt.Fprintf(env.Stdout, "Module %s removed; its database was kept (volume %s, credentials in %s). Delete them with: vos-supervisor remove %s --purge\n", id, DBVolume(id), moduleSecretsDir(dir, id), id)
 	default:
 		fmt.Fprintf(env.Stdout, "Module %s removed; its data was kept (volume %s). Delete it with: vos-supervisor remove %s --purge\n", id, Volume(id), id)

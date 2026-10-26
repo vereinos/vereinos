@@ -35,6 +35,12 @@ func imkereiManifest() *manifest.Manifest {
 // through the real handler and returns the UserInfo claims.
 func signInModule(t *testing.T, h http.Handler, b *browser, secret string) map[string]any {
 	t.Helper()
+	return signInModuleAt(t, h, b, secret, wiredRedirect)
+}
+
+// signInModuleAt is signInModule with another redirect URI.
+func signInModuleAt(t *testing.T, h http.Handler, b *browser, secret, wiredRedirect string) map[string]any {
+	t.Helper()
 	verifier := strings.Repeat("v", 43)
 	sum := sha256.Sum256([]byte(verifier))
 	q := url.Values{

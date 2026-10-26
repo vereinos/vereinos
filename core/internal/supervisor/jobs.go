@@ -38,7 +38,7 @@ const (
 	// maxJobs is how many jobs GET /v1/jobs lists, the newest.
 	maxJobs = 10
 	// maxJobBody is the largest body POST /v1/jobs reads.
-	maxJobBody = 1 << 10
+	maxJobBody = 2 << 10
 )
 
 // Job is one install or remove started through POST /v1/jobs. It holds
@@ -146,19 +146,32 @@ func newJobID() (string, error) {
 }
 
 // jobRequest is the body of POST /v1/jobs. Purge and Confirm are pointers
-// to tell a missing field from false or "".
+// to tell a missing field from false or "". ModuleURL, Issuer and
+// ClientSecret come together or not at all, only for install.
 type jobRequest struct {
-	Action  string  `json:"action"`
-	Module  string  `json:"module"`
-	Purge   *bool   `json:"purge"`
-	Confirm *string `json:"confirm"`
+	Action       string  `json:"action"`
+	Module       string  `json:"module"`
+	Purge        *bool   `json:"purge"`
+	Confirm      *string `json:"confirm"`
+	ModuleURL    *string `json:"module_url"`
+	Issuer       *string `json:"issuer"`
+	ClientSecret *string `json:"client_secret"`
+}
+
+// signIn returns the sign-in of an install request, nil without one.
+func (in jobRequest) signIn() *SignIn {
+	if in.ModuleURL == nil {
+		return nil
+	}
+	return &SignIn{ModuleURL: *in.ModuleURL, Issuer: *in.Issuer, ClientSecret: *in.ClientSecret}
 }
 
 // jobsHandler answers GET and POST /v1/jobs and GET /v1/catalog.
 type jobsHandler struct {
 	runner *jobRunner
-	// catalog is the catalog directory; dir the state directory (absolute).
-	catalog, dir string
+	// catalog is the catalog directory; dir the state directory and
+	// ingressDir <ingress_dir> (both absolute).
+	catalog, dir, ingressDir string
 	// noPull and allowRootful are what the operator gave serve; a request
 	// never sets them.
 	noPull, allowRootful bool
@@ -171,6 +184,23 @@ func (h *jobsHandler) catalogList(w http.ResponseWriter, _ *http.Request) {
 	writeStatusJSON(w, http.StatusOK, struct {
 		Modules []CatalogModule `json:"modules"`
 	}{mods})
+}
+
+// catalogEntry answers GET /v1/catalog/{id} with the manifest of module
+// id as the catalog holds it (at most maxCatalogFile bytes, no path).
+func (h *jobsHandler) catalogEntry(w http.ResponseWriter, id string) {
+	if !manifest.ValidID(id) {
+		writeStatusError(w, http.StatusNotFound, "not_in_catalog")
+		return
+	}
+	entry, ok := findCatalog(readCatalog(h.catalog, h.log), id)
+	if !ok {
+		writeStatusError(w, http.StatusNotFound, "not_in_catalog")
+		return
+	}
+	writeStatusJSON(w, http.StatusOK, struct {
+		Manifest json.RawMessage `json:"manifest"`
+	}{json.RawMessage(entry.raw)})
 }
 
 func (h *jobsHandler) list(w http.ResponseWriter, _ *http.Request) {
@@ -194,12 +224,21 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 			writeStatusError(w, http.StatusNotFound, "not_in_catalog")
 			return
 		}
-		opts := installOptions{manifest: entry.path, noPull: h.noPull, allowRootful: h.allowRootful, dir: h.dir}
+		signIn := in.signIn()
+		// Sign-in needs a surface: the module opens at module_url.
+		if signIn != nil && entry.m.Ingress == nil {
+			writeStatusError(w, http.StatusBadRequest, "invalid_request")
+			return
+		}
+		opts := installOptions{manifest: entry.path, noPull: h.noPull, allowRootful: h.allowRootful, dir: h.dir,
+			ingressDir: h.ingressDir, signIn: signIn}
 		work = func(ctx context.Context) error { return installFromManifest(ctx, h.env, h.log, entry.raw, opts) }
 	case ActionRemove:
 		j.Purge = *in.Purge
 		id, purge := in.Module, j.Purge
-		work = func(ctx context.Context) error { return removeModule(ctx, h.env, h.log, h.dir, id, purge) }
+		work = func(ctx context.Context) error {
+			return removeModule(ctx, h.env, h.log, h.dir, h.ingressDir, id, purge)
+		}
 	}
 	started, err := h.runner.start(j, work)
 	switch {
@@ -248,6 +287,17 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, 
 		return in, http.StatusBadRequest, "invalid_request"
 	case in.Purge != nil && *in.Purge && (in.Confirm == nil || *in.Confirm != in.Module):
 		return in, http.StatusBadRequest, "confirm_mismatch"
+	}
+	n := 0
+	for _, f := range []*string{in.ModuleURL, in.Issuer, in.ClientSecret} {
+		if f != nil {
+			n++
+		}
+	}
+	switch {
+	case n == 0:
+	case n != 3, in.Action != ActionInstall, !checkSignIn(in.Module, *in.signIn()):
+		return in, http.StatusBadRequest, "invalid_request"
 	}
 	return in, 0, ""
 }

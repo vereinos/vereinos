@@ -105,6 +105,10 @@ func collect(ctx context.Context, d Docker, dir string, withStats bool, log *slo
 				running = append(running, c.Name)
 			}
 		}
+		// The relay counts towards the usage, as its limits count.
+		if c := serviceState(cs, relayService); c.State == "running" {
+			running = append(running, c.Name)
+		}
 		containers[s.ID] = running
 		mods = append(mods, m)
 	}

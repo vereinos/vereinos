@@ -839,7 +839,7 @@ func TestRightsOfRemovedModule(t *testing.T) {
 	f.must(f.svc.AssignAs(f.ctx, root, acct("beekeeper"), "imker"))
 	// The catalog without the module, as after removing it.
 	core, _ := NewCatalog()
-	f.svc.cat = core
+	f.must(f.svc.SetCatalog(core))
 	if f.has(acct("beekeeper"), rStaendeLesen) || f.has(acct("root"), rStaendeLesen) {
 		t.Fatal("right of a removed module still works")
 	}
@@ -857,6 +857,33 @@ func TestRightsOfRemovedModule(t *testing.T) {
 	// Non-admins cannot manage a role with a right they do not hold.
 	if err := f.svc.AssignAs(f.ctx, user(acct("kw")), "x", "imker"); !errors.Is(err, access.ErrForbidden) {
 		t.Fatalf("AssignAs stale role by kw = %v, want ErrForbidden", err)
+	}
+}
+
+// A module installed while the core runs: its rights can be granted as
+// soon as the catalog has them, without a new service.
+func TestSetCatalogAddsModuleRights(t *testing.T) {
+	f := newFixture(t)
+	f.setup()
+	core, _ := NewCatalog()
+	f.must(f.svc.SetCatalog(core))
+	if _, err := f.svc.CreateRole(f.ctx, root, "neu", "Neu", []access.Right{rStaendeLesen}); !isField(err, "rights", CodeUnknownRight) {
+		t.Fatalf("right before the module = %v", err)
+	}
+	with, err := NewCatalog(imkerei(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.must(f.svc.SetCatalog(with))
+	if _, err := f.svc.CreateRole(f.ctx, root, "neu", "Neu", []access.Right{rStaendeLesen}); err != nil {
+		t.Fatalf("right after the module = %v", err)
+	}
+	f.must(f.svc.AssignAs(f.ctx, root, acct("reader"), "neu"))
+	if !f.has(acct("reader"), rStaendeLesen) {
+		t.Fatal("granted module right not held")
+	}
+	if err := f.svc.SetCatalog(Catalog{}); !errors.Is(err, errNoCatalog) {
+		t.Fatalf("empty catalog = %v", err)
 	}
 }
 

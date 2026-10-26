@@ -50,7 +50,7 @@ sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --
 
 ## Nach dem Installieren {#nach-dem-installieren}
 
-Steht auf der Karte „Installiert, aber noch nicht erreichbar“, fehlen noch Anmeldung und Adresse. Beides richtest du derzeit im Terminal ein: die Anmeldung wie unter [Anmeldung einrichten](#anmeldung), die Adresse mit `sudo -u vereinos vos-core ingress set <id> --upstream http://<id>:<port>`. Wirksam wird beides erst nach einem Neustart von VereinOS.
+VereinOS richtet Adresse und Anmeldung des Moduls selbst ein. Sobald der Vorgang fertig ist, erscheint auf der Karte **Öffnen**, ohne Neustart. Steht dort „Anmeldung nicht eingerichtet“, etwa weil das Modul im Terminal installiert wurde, wähle **Einrichten** und bestätige mit deinem Passkey; das Modul startet dafür kurz neu. Öffnet sich die Adresse im Browser nicht, fehlt meist der DNS-Eintrag für die Adressen der Module (`*.` vor deiner Domain).
 
 ## Modul entfernen {#entfernen}
 

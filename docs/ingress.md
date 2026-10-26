@@ -7,13 +7,17 @@ Begriffe in dieser Seite:
 - **Kern-Host:** der Hostname aus `public_url`, etwa `verein.example`.
 - **Modul-Host:** `<modul-id>-<zufall>.<kern-host>`, etwa `imkerei-k7m2qx9a.verein.example`. Die Modul-ID ist die `id` aus `module.json`. Der Zufallsteil hat 8 Zeichen aus `a–z` und `2–9` ohne die leicht verwechselbaren `0 o 1 l i`.
 - **Adresse eines Moduls:** der linke Teil des Modul-Hosts, `<modul-id>-<zufall>`. Jede Installation bekommt eine neue (siehe [Warum ein Zufallsteil](#warum-ein-zufallsteil)). Installation heißt hier: die Registrierung als OIDC-Client. `vos-core oidc-client set` legt die Adresse an, `vos-core oidc-client remove` löscht sie. Ein erneutes `oidc-client set`, `ingress set` oder `ingress remove` behält sie.
-- **Upstream:** die interne Adresse, unter der der Kern das Modul erreicht, etwa `http://imkerei:3000`. Der Browser sieht sie nie.
+- **Upstream:** die interne Adresse, unter der der Kern das Modul erreicht, etwa `http://imkerei:3000` oder `unix:/run/vereinos-supervisor/ingress/imkerei/http.sock`. Der Browser sieht sie nie.
 - **Vorgelagerter Proxy:** der Webserver vor dem Kern (Caddy, nginx), der HTTPS annimmt und an `vos-core` weiterreicht.
 - Die CLI ist englisch und nennt die Oberfläche eines Moduls *web surface*.
 
-## Einrichten in 6 Schritten
+## Im Betrieb: über die Oberfläche
 
-Die Befehle laufen auf dem Server als Eigentümer der Datenbank (`sudo -u vereinos`), wie `vos-core oidc-client`. Das Beispiel nutzt `public_url = https://verein.example` und das Modul `imkerei`.
+Wer ein Modul unter **Verwaltung → Module** installiert (siehe [Supervisor](supervisor.md#verwaltung-im-kern)), braucht die Schritte 1, 2 und 5 unten nicht: Der Kern legt Adresse, OIDC-Client (Redirect-URI `<Modul-Host>/callback`) und Upstream selbst an und lädt den Ingress ohne Neustart neu. Der Upstream ist dann der Socket des [Relays](supervisor.md#relay), `unix:<Ordner von supervisor_socket>/ingress/<id>/http.sock`, im Paket also `unix:/run/vereinos-supervisor/ingress/<id>/http.sock`. Den Pfad leitet der Kern selbst aus der Modul-ID ab, nie aus einer Antwort des Supervisors. Beim Entfernen über die Oberfläche löscht der Kern Client, Upstream und Adresse; der Modul-Host antwortet sofort mit `404`, eine neue Installation bekommt eine neue Adresse. DNS (Schritt 3) und Proxy (Schritt 4) bleiben Sache der Administration.
+
+## Einrichten von Hand in 6 Schritten
+
+Ohne Oberfläche, etwa für ein Modul, das nicht der Supervisor betreibt. Die Befehle laufen auf dem Server als Eigentümer der Datenbank (`sudo -u vereinos`), wie `vos-core oidc-client`. Das Beispiel nutzt `public_url = https://verein.example` und das Modul `imkerei`.
 
 1. **Modul für die Anmeldung registrieren.** Nur Module, die als OIDC-Client registriert sind und in `module.json` einen Eintrag `ingress` haben, bekommen eine Oberfläche. Dabei entsteht die Adresse des Moduls. Die Redirect-URI liegt auf dem Modul-Host, du gibst nur den Callback-Pfad an:
 
@@ -29,6 +33,8 @@ Die Befehle laufen auf dem Server als Eigentümer der Datenbank (`sudo -u verein
    ```sh
    sudo -u vereinos vos-core ingress set imkerei --upstream http://imkerei:3000
    ```
+
+   Hat `vos-supervisor install` das Modul auf der Kommandozeile installiert, ist der Upstream der Socket seines Relays: `--upstream unix:/run/vereinos-supervisor/ingress/imkerei/http.sock` (die Ausgabe von `install` nennt den Pfad).
 
    Der Befehl nennt die Adresse im Browser und erinnert an den Neustart. Liegt keine Redirect-URI des Moduls auf seinem Modul-Host, nennt er den passenden `oidc-client set`-Befehl.
 
@@ -46,7 +52,7 @@ Die Befehle laufen auf dem Server als Eigentümer der Datenbank (`sudo -u verein
      Für `*.verein.example` braucht Caddy ein Zertifikat je Host oder ein Wildcard-Zertifikat, siehe [Zertifikate](#zertifikate).
    - nginx: `server_name verein.example *.verein.example;` und im `location`-Block `proxy_set_header Host $host;` (ohne diese Zeile schickt nginx den Host aus `proxy_pass`).
 
-5. **Kern neu starten.** Der Kern liest die Einträge nur beim Start. Läuft er als systemd-Dienst: `sudo systemctl restart vereinos` (so heißt der Dienst im Debian-Paket, siehe [Installation](installation.md)). In der Entwicklung `vos-core` mit Strg+C beenden und wieder starten (`./scripts/go-run go run ./core/cmd/vos-core`).
+5. **Kern neu starten.** Änderungen über die Kommandozeile liest der Kern nur beim Start. Läuft er als systemd-Dienst: `sudo systemctl restart vereinos` (so heißt der Dienst im Debian-Paket, siehe [Installation](installation.md)). In der Entwicklung `vos-core` mit Strg+C beenden und wieder starten (`./scripts/go-run go run ./core/cmd/vos-core`).
 
 6. **Testen.**
    - `sudo -u vereinos vos-core ingress list` zeigt je Modul die Adresse im Browser (Spalte `URL`).
@@ -61,13 +67,13 @@ Nach `vos-core ingress remove imkerei` und einem Neustart antwortet der Modul-Ho
 | --- | --- | --- |
 | Unter der Modul-Adresse erscheint die Startseite oder Anmeldung des Kerns | Der vorgelagerte Proxy schreibt `Host` um (etwa auf `127.0.0.1:8300`), der Kern hält die Anfrage für seine eigene | Proxy so einstellen, dass er `Host` unverändert lässt (nginx: `proxy_set_header Host $host;`), siehe Schritt 4 und den `curl`-Test in Schritt 6 |
 | Wie oben, obwohl der Proxy `Host` durchreicht | Der Port im Browser passt nicht zu `public_url` (etwa `public_url` mit `:8300`, der Browser nutzt `443`) | `public_url` muss die Adresse sein, die Mitglieder im Browser sehen, siehe [Konfiguration](konfiguration.md#öffentliche-adresse) |
-| „Seite nicht gefunden – Diese Adresse gehört zu keinem Modul“ | Kein Eintrag für dieses Modul, Tippfehler in der Adresse, oder `vos-core` wurde nach `ingress set` nicht neu gestartet | `vos-core ingress list` prüfen, dann den Kern neu starten (Schritt 5) |
+| „Seite nicht gefunden – Diese Adresse gehört zu keinem Modul“ | Kein Eintrag für dieses Modul, Tippfehler in der Adresse, oder `vos-core` wurde nach `ingress set` auf der Kommandozeile nicht neu gestartet | `vos-core ingress list` prüfen, dann den Kern neu starten (Schritt 5) |
 | „Seite nicht gefunden“ unter `imkerei.verein.example` (ohne Zufallsteil) | Das ist die Adresse früherer Versionen. Sie führt zu keinem Modul, eine Weiterleitung gibt es nicht | Die Adresse aus `vos-core ingress list` (Spalte `URL`) verwenden und Lesezeichen anpassen |
 | „Seite nicht gefunden“ nach Entfernen und Neuinstallation | Die neue Installation hat eine neue Adresse | Neue Adresse aus `vos-core ingress list` verwenden |
 | Modul fehlt nach dem Update, im Log steht „has no address yet … Run `vos-core ingress set` again“ | Der Eintrag stammt aus der Zeit vor den Adressen mit Zufallsteil | `vos-core ingress set <id> --upstream …` wiederholen, danach `oidc-client set … --redirect-uri /callback` (der Befehl weist darauf hin) und den Kern neu starten |
 | Der Browser findet den Server nicht | DNS-Eintrag für den Modul-Host fehlt | Wildcard-Eintrag anlegen (Schritt 3), mit `dig imkerei-k7m2qx9a.verein.example` prüfen |
 | Zertifikatsfehler im Browser | Für den Modul-Host gibt es noch kein Zertifikat (beim Kern mit `"tls": "acme"` oder beim vorgelagerten Proxy) | Siehe [Zertifikate](#zertifikate) |
-| `502` „Modul nicht erreichbar“ | Das Modul läuft nicht, oder der Upstream ist falsch | `vos-supervisor list` zeigt, ob das Modul läuft; Upstream mit `vos-core ingress list` prüfen und bei Bedarf neu setzen |
+| `502` „Modul nicht erreichbar“ | Das Modul oder sein Relay läuft nicht, oder der Upstream ist falsch | `vos-supervisor list` zeigt, ob das Modul läuft (`docker compose … ps` auch `vos_relay`); Upstream mit `vos-core ingress list` prüfen. Über die Oberfläche: auf der Karte „Einrichten“ |
 | `504` „Modul antwortet nicht“ | Das Modul braucht länger als 15 Sekunden für die Antwort | Logs des Moduls prüfen |
 | `503` „Modul gestört“ | Nach 5 Fehlern in Folge fragt der Kern das Modul 30 Sekunden lang nicht (siehe [Störungen](#zeitlimits-und-störungen)) | Ursache wie bei `502`/`504` beheben; im Log des Kerns stehen `ingress: request to a module failed` und der Zustand `open` |
 | Anmeldung am Modul scheitert mit „redirect_uri“ | Die Redirect-URI aus Schritt 1 liegt nicht auf dem Modul-Host | `oidc-client set … --redirect-uri /callback` wiederholen und dem Modul das neue `client_secret` geben |
@@ -81,11 +87,11 @@ Ein Wildcard-Zertifikat ist nicht nötig, jeder Host bekommt sein eigenes.
 - **Mit `"tls": "acme"`** holt der Kern die Zertifikate selbst bei Let's Encrypt, für den Kern-Host und jeden Modul-Host (siehe [TLS mit ACME](tls.md)). Einen vorgelagerten Proxy braucht es dann nicht, Schritt 4 entfällt. Der Kern liest die Hosts alle 5 Minuten neu aus der Datenbank. Nach `ingress set` liegt das Zertifikat des neuen Modul-Hosts deshalb meist schon bereit, bevor der Kern neu startet. Nach `remove` und dem nächsten Abgleich liefert er es nicht mehr aus und löscht es. `sudo -u vereinos vos-core tls status` zeigt den Stand je Host.
 - **Mit `"tls": "off"`** hinter einem eigenen Proxy braucht dieser für jeden Modul-Host ein Zertifikat, etwa über die automatische Zertifikatsverwaltung von Caddy oder ein Wildcard-Zertifikat.
 
-Welche Hosts das sind, zeigt `vos-core ingress list` in der Spalte `URL`, dazu kommt der Kern-Host. Die Liste zeigt den gespeicherten Stand sofort nach `set` oder `remove`. Der laufende Kern leitet ein Modul aber erst nach dem nächsten Neustart weiter bzw. nicht mehr weiter. Ein Zertifikat kann also schon vor dem Neustart bereitliegen.
+Welche Hosts das sind, zeigt `vos-core ingress list` in der Spalte `URL`, dazu kommt der Kern-Host. Die Liste zeigt den gespeicherten Stand sofort nach `set` oder `remove`. Nach `set` und `remove` auf der Kommandozeile leitet der laufende Kern ein Modul aber erst nach dem nächsten Neustart weiter bzw. nicht mehr weiter; ein Zertifikat kann also schon vor dem Neustart bereitliegen. Über die Oberfläche wirkt beides sofort.
 
 ## Grenzen
 
-- **Ein Neustart ist nötig** nach `set` und `remove`.
+- **Ein Neustart ist nötig** nach `ingress set` und `ingress remove` auf der Kommandozeile. Installieren und Entfernen über die Oberfläche lädt den Ingress ohne Neustart neu.
 - **Keine IP-Adresse:** Mit `public_url` auf eine IP-Adresse gibt es keine Subdomains und damit keine Modul-Oberflächen. Der Kern lehnt eine IP-Adresse dort ohnehin ab. Abhilfe: einen Hostnamen verwenden (siehe [Konfiguration](konfiguration.md#öffentliche-adresse)).
 - **Kein Pfad-Modus:** `https://verein.example/m/imkerei/` gibt es nicht, jedes Modul braucht seinen Modul-Host.
 - **Keine WebSockets:** Anfragen mit `Connection: Upgrade` ergeben `501`.

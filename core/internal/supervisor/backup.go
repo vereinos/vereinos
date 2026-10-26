@@ -526,7 +526,7 @@ func startModule(ctx context.Context, env Env, dir string, st *State) error {
 	if err := env.Docker.ComposeUp(ctx, project, file); err != nil {
 		return err
 	}
-	if err := waitRunning(ctx, env, project, file, st.ID, true); err != nil {
+	if err := waitRunning(ctx, env, project, file, st.ID, true, st.Ingress); err != nil {
 		return fmt.Errorf("%w; see docker compose -p %s -f %s logs", err, project, file)
 	}
 	return nil

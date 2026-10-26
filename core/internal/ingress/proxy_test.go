@@ -345,7 +345,7 @@ func TestDefaultLimits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := p.modules[testLabel]
+	m := p.routes().module(testLabel)
 	if m.tr.ResponseHeaderTimeout != 15*time.Second || m.tr.IdleConnTimeout != 90*time.Second ||
 		m.tr.MaxIdleConnsPerHost != 8 || m.tr.Proxy != nil || p.total != 30*time.Second {
 		t.Fatalf("transport %+v, total %v", m.tr, p.total)

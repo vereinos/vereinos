@@ -1,0 +1,292 @@
+package supervisor
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
+)
+
+// The surface of a module (ingress) is reached through its relay: the
+// service vos_relay listens on <ingress_dir>/<id>/http.sock and connects
+// to <id>:<ingress.port> in the module's own network. The name holds an
+// underscore, so it never equals a module ID, and neither does its
+// container name (docs/supervisor.md, "Relay").
+const (
+	relayService = "vos_relay"
+	// relayMount is where the relay sees <ingress_dir>/<id>.
+	relayMount = "/run/vos-ingress"
+	// RelaySocketName is the name of the socket in <ingress_dir>/<id>.
+	RelaySocketName = "http.sock"
+	relayMemory     = 32 * 1024 * 1024
+	relayCPUs       = 0.25
+	relayPids       = 32
+
+	// DefaultIngressDir is <ingress_dir> unless --ingress-dir says
+	// otherwise; serve takes the directory of its socket instead.
+	DefaultIngressDir = "/run/vereinos-supervisor/ingress"
+	// ingressDirMode lets the group (vos-core) in; the setgid bit of the
+	// parent gives the directory that group.
+	ingressDirMode = 0o750
+	// moduleIngressMode lets the relay (UID 65532, on the host another
+	// user) create its socket and the group only pass through. The parent
+	// keeps all other local users out.
+	moduleIngressMode = 0o713
+)
+
+// Names of the client secret file in <dir>/secrets/<id>/ and of the Compose
+// secret that carries it.
+const oidcSecretName = "oidc_client_secret"
+
+// Ingress is what a module with a surface adds to its Compose file.
+type Ingress struct {
+	// RelayImage is the image ID (sha256:…) of the relay.
+	RelayImage string
+	// Dir is <ingress_dir>/<id>, absolute; the relay gets it as relayMount.
+	Dir string
+	// SignIn is set when the core set up sign-in for the module.
+	SignIn *SignInFiles
+}
+
+// SignInFiles is the sign-in of a module as its Compose file carries it.
+type SignInFiles struct {
+	ModuleURL, Issuer string
+	// SecretFile is secrets/<id>/oidc_client_secret, absolute.
+	SecretFile string
+	// Rev changes with every new secret, so Compose recreates the module
+	// and it reads the new one; the bind mount of the old file would keep
+	// the old content.
+	Rev string
+}
+
+// SignIn is what the core hands a module through an install job: where
+// it opens, the issuer and its client secret.
+type SignIn struct {
+	ModuleURL, Issuer, ClientSecret string
+}
+
+var (
+	clientSecretPattern  = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+	addressSuffixPattern = regexp.MustCompile(`^[a-z0-9]{8}$`)
+)
+
+// maxSignInURL bounds module_url and issuer.
+const maxSignInURL = 255
+
+// checkSignIn reports whether s fits module id: issuer is an http(s) base
+// URL, module_url has the same scheme and port, the host
+// <id>-<8 characters>.<host of the issuer> and nothing else, and the
+// secret is 32 bytes in base64url.
+func checkSignIn(id string, s SignIn) bool {
+	iss, ok := baseURL(s.Issuer)
+	if !ok {
+		return false
+	}
+	mod, ok := baseURL(s.ModuleURL)
+	if !ok || mod.Scheme != iss.Scheme || mod.Port() != iss.Port() {
+		return false
+	}
+	label, ok := strings.CutSuffix(mod.Hostname(), "."+iss.Hostname())
+	if !ok {
+		return false
+	}
+	suffix, ok := strings.CutPrefix(label, id+"-")
+	return ok && addressSuffixPattern.MatchString(suffix) && clientSecretPattern.MatchString(s.ClientSecret)
+}
+
+// baseURL parses an http(s) URL of only scheme, lowercase host and port.
+func baseURL(raw string) (*url.URL, bool) {
+	if raw == "" || len(raw) > maxSignInURL || strings.ContainsAny(raw, "#?@\\") {
+		return nil, false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Opaque != "" || u.User != nil ||
+		u.Path != "" || u.RawPath != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return nil, false
+	}
+	host := u.Hostname()
+	if host == "" || host != strings.ToLower(host) || strings.HasSuffix(host, ".") || strings.Contains(host, ":") {
+		return nil, false
+	}
+	if p := u.Port(); p != "" {
+		if n, err := strconv.ParseUint(p, 10, 16); err != nil || n == 0 {
+			return nil, false
+		}
+	} else if strings.HasSuffix(u.Host, ":") {
+		return nil, false
+	}
+	return u, true
+}
+
+// addRelay adds the relay of the surface, and the sign-in if there is
+// one, to f and the module service svc.
+func addRelay(f *composeFile, svc *composeService, m *manifest.Manifest, ing *Ingress) error {
+	if !digestPattern.MatchString(ing.RelayImage) {
+		return fmt.Errorf("module %s: relay image %q is not an image ID", m.ID, ing.RelayImage)
+	}
+	if !filepath.IsAbs(ing.Dir) {
+		return fmt.Errorf("module %s: ingress directory %q is not an absolute path", m.ID, ing.Dir)
+	}
+	to := m.ID + ":" + strconv.Itoa(m.Ingress.Port)
+	f.Services[relayService] = composeService{
+		Image:        ing.RelayImage,
+		User:         moduleUser,
+		ReadOnly:     true,
+		CapDrop:      []string{"ALL"},
+		SecurityOpt:  []string{"no-new-privileges:true"},
+		PidsLimit:    relayPids,
+		Init:         true,
+		MemLimit:     relayMemory,
+		MemswapLimit: relayMemory,
+		CPUs:         relayCPUs,
+		// Only the module's network: the relay reaches the module and
+		// nothing else, and publishes no port.
+		Networks: []string{Network(m.ID)},
+		Volumes:  []composeMount{{Type: "bind", Source: composeLiteral(ing.Dir), Target: relayMount}},
+		Restart:  "unless-stopped",
+		Logging:  moduleLogging(),
+		Labels: map[string]string{
+			"org.vereinos.module":  m.ID,
+			"org.vereinos.version": m.Version,
+			"org.vereinos.role":    "ingress",
+		},
+		Command: []string{"relay", "--listen", relayMount + "/" + RelaySocketName, "--to", to},
+	}
+	s := ing.SignIn
+	if s == nil {
+		return nil
+	}
+	if !filepath.IsAbs(s.SecretFile) {
+		return fmt.Errorf("module %s: secret file %q is not an absolute path", m.ID, s.SecretFile)
+	}
+	if f.Secrets == nil {
+		f.Secrets = map[string]composeSource{}
+	}
+	f.Secrets[oidcSecretName] = composeSource{File: composeLiteral(s.SecretFile)}
+	svc.Secrets = append(svc.Secrets, oidcSecretName)
+	svc.Environment["VOS_MODULE_URL"] = s.ModuleURL
+	svc.Environment["VOS_OIDC_ISSUER"] = s.Issuer
+	svc.Environment["VOS_OIDC_CLIENT_ID"] = m.ID
+	svc.Environment["VOS_OIDC_CLIENT_SECRET_FILE"] = "/run/secrets/" + oidcSecretName
+	svc.Labels["org.vereinos.sign-in"] = s.Rev
+	return nil
+}
+
+// newRev returns 8 random bytes, hex-encoded.
+func newRev() (string, error) {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("generate revision: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// serveIngressDir is <ingress_dir> of serve: next to its socket.
+func serveIngressDir(socket string) string { return filepath.Join(filepath.Dir(socket), "ingress") }
+
+func moduleIngressDir(ingressDir, id string) string { return filepath.Join(ingressDir, id) }
+
+// ensureIngressDir creates <ingress_dir> if needed (its parent must
+// exist), checks it like the socket directory and creates or fixes
+// <ingress_dir>/<id> with mode 0713. It returns <ingress_dir>/<id>.
+func ensureIngressDir(ingressDir, id string) (string, error) {
+	fi, err := os.Lstat(ingressDir)
+	if errors.Is(err, os.ErrNotExist) {
+		if err := os.Mkdir(ingressDir, ingressDirMode); err != nil {
+			return "", usagef("ingress directory %s: %v; its parent must exist (the directory of the socket, or --ingress-dir)", ingressDir, err)
+		}
+		if fi, err = os.Lstat(ingressDir); err == nil {
+			// Mkdir applies the umask; the setgid bit came from the parent.
+			err = os.Chmod(ingressDir, ingressDirMode|fi.Mode()&os.ModeSetgid)
+		}
+		if err == nil {
+			fi, err = os.Lstat(ingressDir)
+		}
+	}
+	if err != nil {
+		return "", fmt.Errorf("ingress directory: %w", err)
+	}
+	if err := checkIngressDir(ingressDir, fi); err != nil {
+		return "", err
+	}
+	path := moduleIngressDir(ingressDir, id)
+	fi, err = os.Lstat(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		if err := os.Mkdir(path, 0o700); err != nil {
+			return "", fmt.Errorf("ingress directory: %w", err)
+		}
+	case err != nil:
+		return "", fmt.Errorf("ingress directory: %w", err)
+	default:
+		if err := checkModuleIngressDir(path, fi); err != nil {
+			return "", err
+		}
+	}
+	if err := os.Chmod(path, moduleIngressMode); err != nil {
+		return "", fmt.Errorf("ingress directory: %w", err)
+	}
+	return path, nil
+}
+
+// removeIngressDir deletes <ingress_dir>/<id> with the socket in it; a
+// directory that is not there is no error, so <ingress_dir> is checked
+// only when it holds one for the module.
+func removeIngressDir(ingressDir, id string) error {
+	path := moduleIngressDir(ingressDir, id)
+	mfi, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("ingress directory: %w", err)
+	}
+	fi, err := os.Lstat(ingressDir)
+	if err != nil {
+		return fmt.Errorf("ingress directory: %w", err)
+	}
+	if err := checkIngressDir(ingressDir, fi); err != nil {
+		return err
+	}
+	if err := checkModuleIngressDir(path, mfi); err != nil {
+		return err
+	}
+	return removeOwnDir(path, []string{RelaySocketName})
+}
+
+// checkModuleIngressDir requires a real directory of the own user.
+func checkModuleIngressDir(path string, fi os.FileInfo) error {
+	if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
+		return usagef("ingress directory %s must be a directory, not a symlink or file", path)
+	}
+	return checkOwnerOnly(path, fi)
+}
+
+// removeSignInSecret deletes secrets/<id>/oidc_client_secret and then
+// secrets/<id> if nothing else is left in it.
+func removeSignInSecret(dir, id string) error {
+	exists, err := existingSecretsDir(dir, id)
+	if err != nil || !exists {
+		return err
+	}
+	sdir := moduleSecretsDir(dir, id)
+	if err := removeFile(filepath.Join(sdir, oidcSecretName)); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(sdir)
+	if err != nil {
+		return err
+	}
+	if len(entries) == 0 {
+		return os.Remove(sdir)
+	}
+	return nil
+}

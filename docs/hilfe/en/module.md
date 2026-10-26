@@ -50,7 +50,7 @@ sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --
 
 ## After installing {#nach-dem-installieren}
 
-If the card says “Installed, but not reachable yet”, sign-in and address are still missing. For now you set both up in the terminal: sign-in as in [Set up sign-in](#anmeldung), the address with `sudo -u vereinos vos-core ingress set <id> --upstream http://<id>:<port>`. Both take effect only after a restart of VereinOS.
+VereinOS sets up the module's address and sign-in by itself. As soon as the job is done, the card shows **Open**, without a restart. If it says “Sign-in not set up”, for example because the module was installed in the terminal, choose **Set up** and confirm with your passkey; the module restarts briefly for that. If the address does not open in the browser, the DNS entry for the module addresses (`*.` in front of your domain) is usually missing.
 
 ## Remove a module {#entfernen}
 

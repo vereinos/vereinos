@@ -22,6 +22,9 @@ type Docker interface {
 	Info(ctx context.Context) (Info, error)
 	Pull(ctx context.Context, ref string) error
 	ImageInspect(ctx context.Context, ref string) (Image, error)
+	// ImageImport makes the image ref from the tar archive r (docker
+	// import), with Dockerfile instructions such as ENTRYPOINT in changes.
+	ImageImport(ctx context.Context, r io.Reader, ref string, changes []string) error
 	ComposeUp(ctx context.Context, project, file string) error
 	ComposePS(ctx context.Context, project, file string) ([]Container, error)
 	ComposeStop(ctx context.Context, project, file string) error
@@ -195,6 +198,16 @@ func (c *CLI) ImageInspect(ctx context.Context, ref string) (Image, error) {
 		return Image{}, fmt.Errorf("docker image inspect: unexpected output: %w", err)
 	}
 	return img, nil
+}
+
+func (c *CLI) ImageImport(ctx context.Context, r io.Reader, ref string, changes []string) error {
+	args := []string{"import"}
+	for _, ch := range changes {
+		args = append(args, "--change", ch)
+	}
+	args = append(args, "--", "-", ref)
+	_, err := c.runIn(ctx, orDefault(c.UpTimeout, 2*time.Minute), func(cmd *exec.Cmd) { cmd.Stdin = r }, args...)
+	return err
 }
 
 func (c *CLI) ComposeUp(ctx context.Context, project, file string) error {

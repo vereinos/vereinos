@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Hourglass,
   Info,
+  KeyRound,
   Plus,
   RefreshCw,
   TriangleAlert,
@@ -17,7 +18,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
-import { AddModuleDialog, ModuleMenu, RemoveModuleDialog } from '@/components/module-dialogs';
+import { AddModuleDialog, ModuleMenu, RemoveModuleDialog, useManageErrorText } from '@/components/module-dialogs';
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -72,8 +73,10 @@ type Tracked = { job: ModuleJob; name: Record<string, string> };
  * memory and CPU against its limits, and a link to open it. The state
  * comes from vos-supervisor through the core and is loaded on opening and
  * on "Refresh". With core.modules.manage the page also installs modules of
- * the catalog and removes modules; while such a job runs, it asks for its
- * state every two seconds and loads the list again when it is done.
+ * the catalog, sets up the sign-in of an installed module again and
+ * removes modules; while such a job runs, it asks for its state every two
+ * seconds and loads the list again when it is done, so "Open" appears
+ * without a restart of the core.
  */
 export function AdminModulesPage() {
   const { t, i18n } = useTranslation();
@@ -183,6 +186,17 @@ export function AdminModulesPage() {
     [withReauth],
   );
 
+  // Installing again in the same version restarts the module with a new
+  // sign-in; the core sets up address and client with the job.
+  const setUp = useCallback(
+    async (m: ModuleInfo) => {
+      const job = await withReauth(() => installModule(m.id));
+      setOutcome(null);
+      setRunning({ job, name: m.name });
+    },
+    [withReauth],
+  );
+
   const remove = useCallback(
     async (purge: boolean, confirm: string) => {
       if (!removing) return;
@@ -286,6 +300,7 @@ export function AdminModulesPage() {
                     module={m}
                     supervisor={load.data.supervisor}
                     onRemove={canManage && m.managed && !running ? () => setRemoving(m) : undefined}
+                    onSetUp={canManage && m.managed && !running ? () => setUp(m) : undefined}
                   />
                 </li>
               ))}
@@ -347,15 +362,7 @@ function JobOutcome({ job, name, onDismiss }: { job: ModuleJob; name: string; on
       data-outcome={job.state}
     >
       <Icon aria-hidden="true" className="mt-0.5 size-6 shrink-0" />
-      <div className="flex min-w-0 grow flex-col gap-2">
-        <p className="text-body-large">{text}</p>
-        {!failed && job.action === 'remove' && (
-          <>
-            <p className="text-body-medium">{t('modules.job.removedHint')}</p>
-            <HelpLink href={helpHref('module', 'entfernen')}>{t('modules.remove.help')}</HelpLink>
-          </>
-        )}
-      </div>
+      <p className="min-w-0 grow text-body-large">{text}</p>
       <Button variant="ghost" size="icon" aria-label={t('modules.job.dismiss')} onClick={onDismiss}>
         <X aria-hidden="true" />
       </Button>
@@ -390,11 +397,14 @@ function ModuleCard({
   module: m,
   supervisor,
   onRemove,
+  onSetUp,
 }: {
   module: ModuleInfo;
   supervisor: ModuleOverview['supervisor'];
   /** Set when the account may remove the module now. */
   onRemove?: () => void;
+  /** Set when the account may set up the sign-in of the module now. */
+  onSetUp?: () => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
@@ -438,25 +448,7 @@ function ModuleCard({
         <p className="text-body-medium text-on-surface-variant">{t('modules.unmanaged')}</p>
       )}
 
-      {/* Until the core sets sign-in and address up itself, a new module needs the server. */}
-      {m.managed && (!m.signIn || !m.url) ? (
-        <div className="flex flex-col gap-1" data-not-reachable="">
-          {!m.signIn && (
-            <p className="text-body-medium" data-sign-in-missing="">
-              {t('modules.signInMissing')}
-            </p>
-          )}
-          <p className="text-body-medium">{t('modules.notReachable')}</p>
-          <HelpLink href={helpHref('module', 'nach-dem-installieren')}>{t('modules.notReachableHelp')}</HelpLink>
-        </div>
-      ) : (
-        !m.signIn && (
-          <div className="flex flex-col gap-1" data-sign-in-missing="">
-            <p className="text-body-medium">{t('modules.signInMissing')}</p>
-            <HelpLink href={helpHref('module', 'anmeldung')}>{t('modules.signInHelp')}</HelpLink>
-          </div>
-        )
-      )}
+      {!m.signIn && <SignInMissing titleId={titleId} onSetUp={onSetUp} />}
 
       {m.url && (
         <Button asChild variant="outline" className={cn('self-start', wrapButtonClass)}>
@@ -468,6 +460,60 @@ function ModuleCard({
         </Button>
       )}
     </article>
+  );
+}
+
+/**
+ * A module the core has not set up for sign-in (installed elsewhere, or
+ * storing it failed): with the right "Set up", which installs it again.
+ */
+function SignInMissing({ titleId, onSetUp }: { titleId: string; onSetUp?: () => Promise<void> }) {
+  const { t } = useTranslation();
+  const errorText = useManageErrorText();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+
+  async function setUp() {
+    if (!onSetUp || pending) return;
+    setPending(true);
+    setError('');
+    try {
+      await onSetUp();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-2" data-sign-in-missing="">
+      <p className="flex items-start gap-2 text-body-medium">
+        <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-on-surface-variant" />
+        <span>{t('modules.signInMissing')}</span>
+      </p>
+      {onSetUp ? (
+        <>
+          <p className="text-body-medium text-on-surface-variant">{t('modules.setUpHint')}</p>
+          <Button
+            variant="outline"
+            className={wrapButtonClass}
+            onClick={setUp}
+            aria-disabled={pending || undefined}
+            aria-describedby={titleId}
+            data-set-up=""
+          >
+            <KeyRound aria-hidden="true" />
+            {t('modules.setUp')}
+          </Button>
+          <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-set-up-error="">
+            {error}
+          </div>
+        </>
+      ) : (
+        <HelpLink href={helpHref('module', 'nach-dem-installieren')}>{t('modules.setUpHelp')}</HelpLink>
+      )}
+    </div>
   );
 }
 

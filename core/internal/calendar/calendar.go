@@ -102,9 +102,11 @@ type Options struct {
 	// Clients returns the registered OIDC clients, the modules: only their
 	// events are shown, and the purge deletes those of removed ones.
 	Clients func(ctx context.Context) ([]oidc.Client, error)
-	// ModuleURLs are the addresses of the module surfaces by module ID
-	// (ingress.ModuleURL); a module may link only there or to the core.
-	ModuleURLs map[string]string
+	// ModuleURLs returns the addresses of the module surfaces by module
+	// ID (ingress.ModuleURL), read at every call; a module may link only
+	// there or to the core. A value that is no absolute http(s) URL is
+	// left out; nil means none.
+	ModuleURLs func() map[string]string
 	// PublicURL is public_url: the host of the UIDs and the start of the
 	// feed links.
 	PublicURL string
@@ -120,7 +122,7 @@ type Service struct {
 	db         *sql.DB
 	rights     Rights
 	clients    func(ctx context.Context) ([]oidc.Client, error)
-	moduleURLs map[string]string
+	moduleURLs func() map[string]string
 	publicURL  string
 	host       string
 	berlin     *time.Location
@@ -142,14 +144,10 @@ func New(opts Options) (*Service, error) {
 		return nil, fmt.Errorf("calendar: time zone %s: %w", DefaultZone, err)
 	}
 	s := &Service{st: opts.Store, db: opts.Store.DB(), rights: opts.Rights, clients: opts.Clients,
-		moduleURLs: map[string]string{}, publicURL: strings.TrimSuffix(opts.PublicURL, "/"), host: strings.ToLower(pub.Hostname()),
+		moduleURLs: opts.ModuleURLs, publicURL: strings.TrimSuffix(opts.PublicURL, "/"), host: strings.ToLower(pub.Hostname()),
 		berlin: berlin, now: opts.Now, log: opts.Logger}
-	for id, u := range opts.ModuleURLs {
-		o, ok := origin(u)
-		if !ok {
-			return nil, fmt.Errorf("calendar: address of module %s: %q is not an absolute http(s) URL", id, u)
-		}
-		s.moduleURLs[id] = o
+	if s.moduleURLs == nil {
+		s.moduleURLs = func() map[string]string { return nil }
 	}
 	if s.now == nil {
 		s.now = time.Now
@@ -289,7 +287,7 @@ func (s *Service) validURL(source, raw string) bool {
 	if strings.HasPrefix(raw, "/") {
 		return true
 	}
-	own, ok := s.moduleURLs[source]
+	own, ok := origin(s.moduleURLs()[source])
 	if !ok {
 		return false
 	}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,8 @@ type State struct {
 	InstalledAt time.Time `json:"installed_at"`
 	// Database is "postgres" if the module has a db service; empty otherwise.
 	Database string `json:"database,omitempty"`
+	// Ingress is true if the module has the relay service vos_relay.
+	Ingress bool `json:"ingress,omitempty"`
 }
 
 const (
@@ -151,15 +154,32 @@ func existingSecretsDir(dir, id string) (bool, error) {
 	return existingPrivateDir(moduleSecretsDir(dir, id))
 }
 
-// removeSecretsDir deletes secrets/<id> with the credentials in it; a
-// directory that is already gone is no error.
+// removeSecretsDir deletes secrets/<id> with the credentials and the
+// client secret in it; a directory that is already gone is no error.
 func removeSecretsDir(dir, id string) error {
 	path := moduleSecretsDir(dir, id)
 	exists, err := existingPrivateDir(path)
 	if err != nil || !exists {
 		return err
 	}
-	return removeOwnDir(path, secretFiles)
+	return removeOwnDir(path, append(slices.Clone(secretFiles), oidcSecretName))
+}
+
+// hasDBCredentials reports whether secrets/<id> holds credentials of a
+// database, checking the directories like existingSecretsDir.
+func hasDBCredentials(dir, id string) (bool, error) {
+	exists, err := existingSecretsDir(dir, id)
+	if err != nil || !exists {
+		return false, err
+	}
+	for _, name := range secretFiles {
+		if _, err := os.Lstat(filepath.Join(moduleSecretsDir(dir, id), name)); err == nil {
+			return true, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return false, err
+		}
+	}
+	return false, nil
 }
 
 // ensureCredentials makes sure secrets/<id> holds both passwords of the

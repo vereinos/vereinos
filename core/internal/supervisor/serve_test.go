@@ -87,6 +87,9 @@ func startServeEnv(t *testing.T, d Docker, dir string, env Env, extra ...string)
 	done := make(chan int, 1)
 	args := append([]string{"serve", "--socket", socket, "--dir", dir}, extra...)
 	env.Docker, env.Stdout, env.Stderr, env.Getenv = d, &stdout, &stderr, func(string) string { return "" }
+	if env.Executable == nil {
+		env.Executable = fakeExecutable(t)
+	}
 	go func() {
 		done <- Main(ctx, args, env)
 	}()

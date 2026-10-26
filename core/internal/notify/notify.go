@@ -119,9 +119,11 @@ type Options struct {
 	// Modules returns the manifests of the registered modules: the senders
 	// the settings page offers and the names in the list.
 	Modules func(ctx context.Context) ([]*manifest.Manifest, error)
-	// ModuleURLs are the addresses of the module surfaces by module ID
-	// (ingress.ModuleURL); a module may link only there or to the core.
-	ModuleURLs map[string]string
+	// ModuleURLs returns the addresses of the module surfaces by module
+	// ID (ingress.ModuleURL), read at every call; a module may link only
+	// there or to the core. A value that is no absolute http(s) URL is
+	// left out; nil means none.
+	ModuleURLs func() map[string]string
 	// Push, if set, gets every stored notification for the devices of its
 	// account (package push).
 	Push Push
@@ -146,7 +148,7 @@ type Service struct {
 	db         *sql.DB
 	rights     Rights
 	modules    func(ctx context.Context) ([]*manifest.Manifest, error)
-	moduleURLs map[string]string
+	moduleURLs func() map[string]string
 	push       Push
 	now        func() time.Time
 	log        *slog.Logger
@@ -158,13 +160,9 @@ func New(opts Options) (*Service, error) {
 		return nil, errors.New("notify: store and rights are required")
 	}
 	s := &Service{st: opts.Store, db: opts.Store.DB(), rights: opts.Rights, modules: opts.Modules, push: opts.Push, now: opts.Now, log: opts.Logger,
-		moduleURLs: map[string]string{}}
-	for id, u := range opts.ModuleURLs {
-		o, ok := origin(u)
-		if !ok {
-			return nil, fmt.Errorf("notify: address of module %s: %q is not an absolute http(s) URL", id, u)
-		}
-		s.moduleURLs[id] = o
+		moduleURLs: opts.ModuleURLs}
+	if s.moduleURLs == nil {
+		s.moduleURLs = func() map[string]string { return nil }
 	}
 	if s.modules == nil {
 		s.modules = func(context.Context) ([]*manifest.Manifest, error) { return nil, nil }
@@ -271,7 +269,7 @@ func (s *Service) validURL(source, raw string) bool {
 	if isCore(source) || strings.HasPrefix(raw, "/") {
 		return true
 	}
-	own, ok := s.moduleURLs[source]
+	own, ok := origin(s.moduleURLs()[source])
 	if !ok {
 		return false
 	}

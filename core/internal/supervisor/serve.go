@@ -116,8 +116,8 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 	jobEnv.Stdout, jobEnv.Stdin, jobEnv.Interactive = io.Discard, nil, false
 	api := &serveAPI{
 		status: status,
-		jobs: &jobsHandler{runner: runner, catalog: catalog, dir: dir, noPull: o.noPull, allowRootful: o.allowRootful,
-			env: jobEnv, log: log},
+		jobs: &jobsHandler{runner: runner, catalog: catalog, dir: dir, ingressDir: serveIngressDir(o.socket), noPull: o.noPull,
+			allowRootful: o.allowRootful, env: jobEnv, log: log},
 		peers: peerPolicy{verify: peerCheck, allowUnverified: o.allowUnverifiedPeer, ownUID: os.Getuid(), socketGID: gid},
 		log:   log,
 	}
@@ -241,7 +241,14 @@ func (a *serveAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		a.jobs.create(w, r)
 	default:
-		writeStatusError(w, http.StatusNotFound, "not_found")
+		id, ok := strings.CutPrefix(r.URL.Path, CatalogPath+"/")
+		if !ok {
+			writeStatusError(w, http.StatusNotFound, "not_found")
+			return
+		}
+		if allowMethods(w, r, http.MethodGet) {
+			a.jobs.catalogEntry(w, id)
+		}
 	}
 }
 

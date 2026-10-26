@@ -4,6 +4,10 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"debug/elf"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -81,6 +85,14 @@ type fakeDocker struct {
 	// restored holds what the last pg_restore read from stdin.
 	restored []byte
 
+	// relayImages are the relay images by tag; imports records the
+	// ImageImport calls as "<ref> <changes…>", imported holds the last
+	// archive. importErr fails ImageImport.
+	relayImages map[string]string
+	imports     []string
+	imported    []byte
+	importErr   error
+
 	// pullStarted, if set, gets a value when Pull is called; Pull then
 	// waits for pullRelease or the end of its context.
 	pullStarted chan struct{}
@@ -92,10 +104,11 @@ const fakeDump = "PGDMP fake dump of the module database"
 
 func newFake() *fakeDocker {
 	return &fakeDocker{
-		info:    Info{SecurityOptions: []string{"name=seccomp,profile=builtin", "name=rootless", "name=cgroupns"}},
-		image:   Image{ID: otherDigest, RepoDigests: []string{"codeberg.org/oerm/vereinos-imkerei@" + testDigest}},
-		psState: "running",
-		volumes: map[string]bool{},
+		info:        Info{SecurityOptions: []string{"name=seccomp,profile=builtin", "name=rootless", "name=cgroupns"}},
+		image:       Image{ID: otherDigest, RepoDigests: []string{"codeberg.org/oerm/vereinos-imkerei@" + testDigest}},
+		psState:     "running",
+		volumes:     map[string]bool{},
+		relayImages: map[string]string{},
 	}
 }
 
@@ -121,7 +134,33 @@ func (f *fakeDocker) ImageInspect(_ context.Context, ref string) (Image, error) 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.inspects = append(f.inspects, ref)
+	if strings.HasPrefix(ref, relayRepo+":") {
+		id, ok := f.relayImages[ref]
+		if !ok {
+			return Image{}, errors.New("Error: No such image: " + ref)
+		}
+		return Image{ID: id}, nil
+	}
 	return f.image, cmp.Or(f.inspectErrs[ref], f.inspectErr)
+}
+
+// ImageInspect of a relay image answers from relayImages; ImageImport
+// adds the image there, with an ID made from the archive.
+func (f *fakeDocker) ImageImport(_ context.Context, r io.Reader, ref string, changes []string) error {
+	data, err := io.ReadAll(r)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.imports = append(f.imports, ref+" "+strings.Join(changes, " "))
+	if err != nil {
+		return err
+	}
+	if f.importErr != nil {
+		return f.importErr
+	}
+	f.imported = data
+	sum := sha256.Sum256(data)
+	f.relayImages[ref] = "sha256:" + hex.EncodeToString(sum[:])
+	return nil
 }
 
 func (f *fakeDocker) ComposeUp(_ context.Context, project, file string) error {
@@ -289,6 +328,7 @@ func runMainWithInput(t *testing.T, d Docker, stdin string, interactive bool, ar
 		Now:          func() time.Time { return time.Date(2026, 10, 23, 12, 0, 0, 0, time.FixedZone("CEST", 2*3600)) },
 		WaitTimeout:  200 * time.Millisecond,
 		PollInterval: 10 * time.Millisecond,
+		Executable:   fakeExecutable(t),
 	})
 	return result{code, stdout.String(), stderr.String()}
 }
@@ -362,8 +402,8 @@ func TestInstallSuccess(t *testing.T) {
 	if r.stdout != "Module imkerei 2026.10.0 is running.\n" {
 		t.Fatalf("stdout: %q", r.stdout)
 	}
-	if !strings.Contains(r.stderr, "vos-core oidc-client set --manifest ") {
-		t.Fatalf("no OIDC hint for a module with ingress: %s", r.stderr)
+	if strings.Contains(r.stderr, "oidc-client") {
+		t.Fatalf("OIDC hint for a module without ingress: %s", r.stderr)
 	}
 	if runtime.GOOS != "windows" {
 		for _, name := range []string{"state.json", "compose.json", "module.json"} {
@@ -720,4 +760,37 @@ func TestParseComposePS(t *testing.T) {
 	if _, err := parseComposePS([]byte("{")); err == nil {
 		t.Error("want error for broken output")
 	}
+}
+
+// fakeELF writes a minimal ELF file: without program headers (static) or
+// with a PT_INTERP header (dynamically linked).
+func fakeELF(t *testing.T, interp bool) string {
+	t.Helper()
+	var buf bytes.Buffer
+	h := elf.Header64{Type: uint16(elf.ET_EXEC), Machine: uint16(elf.EM_X86_64), Version: uint32(elf.EV_CURRENT), Ehsize: 64}
+	copy(h.Ident[:], elf.ELFMAG)
+	h.Ident[elf.EI_CLASS], h.Ident[elf.EI_DATA], h.Ident[elf.EI_VERSION] = byte(elf.ELFCLASS64), byte(elf.ELFDATA2LSB), byte(elf.EV_CURRENT)
+	if interp {
+		h.Phoff, h.Phentsize, h.Phnum = 64, 56, 1
+	}
+	if err := binary.Write(&buf, binary.LittleEndian, h); err != nil {
+		t.Fatal(err)
+	}
+	if interp {
+		if err := binary.Write(&buf, binary.LittleEndian, elf.Prog64{Type: uint32(elf.PT_INTERP), Off: 120}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	buf.WriteString("the relay binary of the test")
+	path := filepath.Join(t.TempDir(), "vos-supervisor")
+	if err := os.WriteFile(path, buf.Bytes(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// fakeExecutable returns an Env.Executable with a static fakeELF.
+func fakeExecutable(t *testing.T) func() (string, error) {
+	path := fakeELF(t, false)
+	return func() (string, error) { return path, nil }
 }

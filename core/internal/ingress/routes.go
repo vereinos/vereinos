@@ -126,6 +126,29 @@ func Set(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, i
 }
 
 func set(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, id, upstream string, now time.Time, suffix func() (string, error)) (string, error) {
+	var label string
+	err := st.Tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		label, err = setTx(ctx, tx, log, by, id, upstream, now, suffix)
+		return err
+	})
+	if errors.Is(err, ErrNotDNSLabel) || errors.Is(err, ErrInvalidUpstream) || errors.Is(err, ErrUnknownClient) ||
+		errors.Is(err, ErrNoIngress) || errors.Is(err, ErrAddressCollision) {
+		return "", err
+	}
+	if err != nil {
+		return "", fmt.Errorf("ingress: set: %w", err)
+	}
+	return label, nil
+}
+
+// SetTx is Set in the transaction tx, which may have stored the OIDC
+// client of the module just before.
+func SetTx(ctx context.Context, tx *sql.Tx, log *audit.Log, by audit.Actor, id, upstream string, now time.Time) (string, error) {
+	return setTx(ctx, tx, log, by, id, upstream, now, randomSuffix)
+}
+
+func setTx(ctx context.Context, tx *sql.Tx, log *audit.Log, by audit.Actor, id, upstream string, now time.Time, suffix func() (string, error)) (string, error) {
 	if !ValidLabel(id) {
 		return "", ErrNotDNSLabel
 	}
@@ -133,42 +156,33 @@ func set(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, i
 		return "", err
 	}
 	ts := now.UTC().Format(time.RFC3339)
-	var label string
-	err := st.Tx(ctx, func(tx *sql.Tx) error {
-		var raw string
-		err := tx.QueryRowContext(ctx, `SELECT manifest FROM oidc_clients WHERE id = ?`, id).Scan(&raw)
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrUnknownClient
-		}
-		if err != nil {
-			return err
-		}
-		m, err := manifest.Parse([]byte(raw))
-		if err != nil || m.ID != id {
-			return fmt.Errorf("%w (the stored manifest is invalid; run `vos-core oidc-client set` again)", ErrNoIngress)
-		}
-		if m.Ingress == nil {
-			return ErrNoIngress
-		}
-		if label, err = ensureAddressTx(ctx, tx, id, suffix, now); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO module_ingress (module_id, upstream, created_at, updated_at) VALUES (?, ?, ?, ?)
-			ON CONFLICT (module_id) DO UPDATE SET upstream = excluded.upstream, updated_at = excluded.updated_at`,
-			id, upstream, ts, ts); err != nil {
-			return err
-		}
-		_, err = log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionSet, Target: audit.Target{Type: TargetModule, ID: id},
-			Details: map[string]string{"host": label}})
-		return err
-	})
-	if errors.Is(err, ErrUnknownClient) || errors.Is(err, ErrNoIngress) || errors.Is(err, ErrAddressCollision) {
-		return "", err
+	var raw string
+	err := tx.QueryRowContext(ctx, `SELECT manifest FROM oidc_clients WHERE id = ?`, id).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrUnknownClient
 	}
 	if err != nil {
-		return "", fmt.Errorf("ingress: set: %w", err)
+		return "", err
 	}
-	return label, nil
+	m, err := manifest.Parse([]byte(raw))
+	if err != nil || m.ID != id {
+		return "", fmt.Errorf("%w (the stored manifest is invalid; run `vos-core oidc-client set` again)", ErrNoIngress)
+	}
+	if m.Ingress == nil {
+		return "", ErrNoIngress
+	}
+	label, err := ensureAddressTx(ctx, tx, id, suffix, now)
+	if err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO module_ingress (module_id, upstream, created_at, updated_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT (module_id) DO UPDATE SET upstream = excluded.upstream, updated_at = excluded.updated_at`,
+		id, upstream, ts, ts); err != nil {
+		return "", err
+	}
+	_, err = log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionSet, Target: audit.Target{Type: TargetModule, ID: id},
+		Details: map[string]string{"host": label}})
+	return label, err
 }
 
 // Remove deletes the entry of a module and writes ingress.remove to the

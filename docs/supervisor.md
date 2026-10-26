@@ -2,21 +2,23 @@
 
 Der Supervisor betreibt Module als Container. Er ist ein eigenes Programm neben dem Kern und das einzige in VereinOS, das mit Docker spricht (siehe [Architektur](architektur.md), Abschnitt 2). Der Kern kennt Docker nicht und läuft auch ohne Supervisor.
 
-In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten**, die installierten Module **auflisten**, dem Kern ihren Zustand und Verbrauch über einen Unix-Socket **melden** (siehe [Schnittstelle für den Kern](#schnittstelle-für-den-kern)) und ein Modul **anhalten, wieder starten und entfernen** – wahlweise mit seinen Daten. Über denselben Socket installiert und entfernt er im Auftrag des Kerns Module aus dem [Katalog](#katalog), den das Paket mitbringt; so geht das auch in der Oberfläche. Ein Modul mit `database: "postgres"` bekommt dabei eine eigene PostgreSQL-Instanz (siehe [PostgreSQL je Modul](#postgresql-je-modul)), deren Datenbank der Supervisor verschlüsselt **sichern und wiederherstellen** kann (siehe [Backup](#backup)). Ingress (#15), die Oberfläche (#16) und Updates mit Signaturprüfung (#20) folgen.
+In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten** und seine Oberfläche über ein [Relay](#relay) an einem Unix-Socket erreichbar machen, die installierten Module **auflisten**, dem Kern ihren Zustand und Verbrauch über einen Unix-Socket **melden** (siehe [Schnittstelle für den Kern](#schnittstelle-für-den-kern)) und ein Modul **anhalten, wieder starten und entfernen** – wahlweise mit seinen Daten. Über denselben Socket installiert und entfernt er im Auftrag des Kerns Module aus dem [Katalog](#katalog), den das Paket mitbringt; so geht das auch in der Oberfläche. Ein Modul mit `database: "postgres"` bekommt dabei eine eigene PostgreSQL-Instanz (siehe [PostgreSQL je Modul](#postgresql-je-modul)), deren Datenbank der Supervisor verschlüsselt **sichern und wiederherstellen** kann (siehe [Backup](#backup)). Ingress (#15), die Oberfläche (#16) und Updates mit Signaturprüfung (#20) folgen.
 
 ## Befehle
 
 ```sh
-vos-supervisor install --manifest modules/<id>/module.json [--digest sha256:…] [--no-pull] [--allow-rootful] [--dir <ordner>]
+vos-supervisor install --manifest modules/<id>/module.json [--digest sha256:…] [--no-pull] [--allow-rootful]
+                       [--ingress-dir <ordner>] [--dir <ordner>]
 vos-supervisor list [--dir <ordner>]
 vos-supervisor serve --socket <pfad> [--socket-group <gruppe>] [--dir <ordner>] [--catalog <ordner>]
                      [--no-pull] [--allow-rootful] [--allow-unverified-peer]
 vos-supervisor stop <id> [--dir <ordner>]
 vos-supervisor start <id> [--dir <ordner>]
-vos-supervisor remove <id> [--purge] [--yes] [--dir <ordner>]
+vos-supervisor remove <id> [--purge] [--yes] [--ingress-dir <ordner>] [--dir <ordner>]
 vos-supervisor backup create <id> [--out-dir <ordner>] [--keep-days N] [--recipients <datei>] [--dir <ordner>]
 vos-supervisor backup verify <datei> [--identity <datei>|-]
 vos-supervisor backup restore <datei> --identity <datei>|- [--yes] [--dir <ordner>]
+vos-supervisor relay --listen <socket> --to <host>:<port>     # intern: läuft im Relay-Container
 ```
 
 | Option | Wirkung |
@@ -32,20 +34,22 @@ vos-supervisor backup restore <datei> --identity <datei>|- [--yes] [--dir <ordne
 | `--socket-group` | nur `serve`: Gruppe des Sockets, in der Regel die Gruppe, unter der `vos-core` läuft; Name oder numerische Gruppen-ID. |
 | `--catalog` | nur `serve`: Ordner des [Katalogs](#katalog), Standard `/usr/share/vereinos/catalog`; in der Entwicklung `--catalog modules`. |
 | `--allow-unverified-peer` | nur `serve` und nur außerhalb von Linux: nimmt Aufträge an, obwohl das System den verbundenen Prozess nicht nennt (siehe [Wer den Socket nutzen darf](#wer-den-socket-nutzen-darf)). **Nur für die Entwicklung**, mit Warnung; unter Linux Exit-Code 2. |
+| `--ingress-dir` | nur `install` und `remove`: Ordner der Relay-Sockets (`<ingress_dir>`, siehe [Relay](#relay)), Standard `/run/vereinos-supervisor/ingress`. Sein Elternordner muss existieren. Bei `serve` liegt er immer neben dem Socket. |
 | `--dir` | Zustandsordner, sonst `VOS_SUPERVISOR_DIR`, sonst `/var/lib/vereinos-supervisor`. |
 
 `install` geht so vor:
 
-1. Manifest prüfen. Bei `database: "postgres"` muss die Modul-ID einen brauchbaren Namen für Rolle und Datenbank ergeben (siehe unten) und darf nicht `db` sein (so heißt schon der Datenbankdienst), sonst Exit-Code 2. `image` muss ein Repository-Name nach der Docker-Grammatik sein (z. B. `codeberg.org/oerm/vereinos-imkerei`, klein geschrieben, ohne Tag und Digest; der Tag ist immer die `version`). Das prüft schon `vos module validate`. Der Supervisor übergibt den Namen außerdem hinter `--` an `docker pull` und `docker image inspect`.
-2. Zustandsordner prüfen (siehe unten, bei `postgres` auch `secrets/` und `secrets/<id>`) und Sperrdatei `<dir>/lock` anlegen.
+1. Manifest prüfen. Bei `database: "postgres"` muss die Modul-ID einen brauchbaren Namen für Rolle und Datenbank ergeben (siehe unten) und darf nicht `db` sein (so heißt schon der Datenbankdienst), sonst Exit-Code 2. `image` muss ein Repository-Name nach der Docker-Grammatik sein (z. B. `codeberg.org/oerm/vereinos-imkerei`, klein geschrieben, ohne Tag und Digest; der Tag ist immer die `version`). Das prüft schon `vos module validate`. Der Supervisor übergibt den Namen außerdem hinter `--` an `docker pull` und `docker image inspect`. Hat das Modul eine Oberfläche (`ingress`), muss das eigene Programm statisch gebunden sein (ELF ohne `PT_INTERP`), denn es läuft auch als [Relay](#relay); sonst Exit-Code 2 mit dem Hinweis `CGO_ENABLED=0`.
+2. Zustandsordner prüfen (siehe unten, bei `postgres` und mit Anmeldung auch `secrets/` und `secrets/<id>`) und Sperrdatei `<dir>/lock` anlegen. Bei `ingress` `<ingress_dir>` und `<ingress_dir>/<id>` anlegen bzw. prüfen (siehe [Relay](#relay)).
 3. Ist das Modul schon installiert, muss die Version gleich sein; dann wird es einfach erneut gestartet. Eine andere Version wäre ein Update; Updates kann der Supervisor noch nicht (geplant in #20), darum Abbruch mit Exit-Code 2.
 4. `docker info`: Der Daemon muss rootless laufen, sonst Abbruch (außer mit `--allow-rootful`). Fehlt `docker` oder antwortet der Daemon nicht, endet `install` mit Exit-Code 1 und dem Hinweis, Docker und `DOCKER_HOST` zu prüfen.
 5. `docker pull <image>:<version>` (außer mit `--no-pull`), dann `docker image inspect`: Der Repo-Digest legt das Image fest. Hat das Image keinen Repo-Digest (nur lokal gebaut), gilt die Image-ID. Mit `--digest` muss er übereinstimmen. Bei einer erneuten Installation muss er dem gespeicherten Digest entsprechen: Ein verschobener Tag gilt als Update und wird abgelehnt.
 6. Netze und Volumes prüfen, die `compose.json` nennt (siehe [Namen](#namen)): Gibt es eines davon schon, muss es das Label `com.docker.compose.project=vos-<id>` tragen, also von Compose für genau dieses Modul angelegt sein. Sonst endet `install` mit Exit-Code 2, ohne etwas zu schreiben oder zu starten, und nennt das Objekt. Compose selbst würde ein fremdes Netz nur mit einer Warnung übernehmen.
 7. Nur bei `postgres`: das gepinnte PostgreSQL-Image per Digest ziehen (mit `--no-pull` muss es lokal vorhanden sein), die Zugangsdaten beim ersten Mal erzeugen und das Init-Skript schreiben (siehe [PostgreSQL je Modul](#postgresql-je-modul)).
-8. `compose.json` schreiben und `docker compose -p vos-<id> -f <dir>/modules/<id>/compose.json up -d --no-build` ausführen.
-9. Höchstens 30 Sekunden warten, bis der Container läuft (bei `postgres` auch der Container `db`, und zwar `healthy`). Sonst endet `install` mit Exit-Code 1 und nennt den Befehl `docker compose … logs`. Die Logs des Moduls gibt der Supervisor selbst nicht aus.
-10. `state.json` schreiben und auf stdout `Module <id> <version> is running.` ausgeben. Hat das Modul eine Oberfläche (`ingress`), folgt der Hinweis auf `vos-core oidc-client set --manifest … --redirect-uri …` (siehe [Anmeldung für Module](module-anmeldung.md)); die Redirect-URI steht erst mit dem Ingress (#15) fest, darum legt der Supervisor den Client nicht selbst an.
+8. Nur bei `ingress`: das Relay-Image `vos-relay:<12 Hex-Zeichen des SHA-256>` aus dem eigenen Programm importieren, falls es fehlt (siehe [Relay](#relay)). Kommt der Auftrag mit Anmeldung vom Kern, das Client-Secret nach `secrets/<id>/oidc_client_secret` schreiben (`0644` im `0700`-Ordner wie `db_password`); ohne Anmeldung (Kommandozeile) ein altes Secret löschen.
+9. `compose.json` schreiben und `docker compose -p vos-<id> -f <dir>/modules/<id>/compose.json up -d --no-build` ausführen.
+10. Höchstens 30 Sekunden warten, bis der Container läuft (bei `postgres` auch der Container `db`, und zwar `healthy`, bei `ingress` auch `vos_relay`). Sonst endet `install` mit Exit-Code 1 und nennt den Befehl `docker compose … logs`. Die Logs des Moduls gibt der Supervisor selbst nicht aus.
+11. `state.json` schreiben und auf stdout `Module <id> <version> is running.` ausgeben. Hat das Modul eine Oberfläche und kam die Anmeldung nicht vom Kern (Kommandozeile), folgt der Hinweis auf `vos-core oidc-client set --manifest … --redirect-uri /callback` und `vos-core ingress set <id> --upstream unix:<ingress_dir>/<id>/http.sock` (siehe [Anmeldung für Module](module-anmeldung.md)). Über die Oberfläche richtet der Kern beides selbst ein (siehe [Verwaltung im Kern](#verwaltung-im-kern)).
 
 `list` zeigt je installiertem Modul ID, Version, Image-Digest und den Containerzustand aus `docker compose ps` (`running`, `exited`, `restarting`, …; `not created`, wenn es keinen Container gibt; `unknown` mit Exit-Code 1, wenn Docker nicht antwortet). Bei einem Modul mit `postgres` steht dort der Zustand des Moduls; läuft `db` nicht, folgt `(db: <zustand>)`, etwa `running (db: exited)`, läuft es, ist aber (noch) nicht `healthy`, auch das, etwa `running (db: running, starting)`.
 
@@ -68,9 +72,10 @@ Beide brauchen ein installiertes Modul (`state.json`), sonst Exit-Code 2 „modu
 3. Zustandsordner und `modules/` prüfen wie bei `install`, Sperrdatei anlegen. `modules/<id>` wird nicht angelegt; gibt es den Ordner (oder `secrets/` und `secrets/<id>`), muss er dieselben Prüfungen bestehen (kein Symlink, `0700`, eigener Benutzer), sonst Exit-Code 2 und nichts wird gelöscht.
 4. Gibt es weder `modules/<id>` noch `--purge`, ist das Modul nicht installiert: Exit-Code 2.
 5. `docker compose -p vos-<id> -f <datei> down --remove-orphans` entfernt Container und Netz. `<datei>` ist `compose.json`, wenn es sie gibt. Sonst schreibt der Supervisor für diesen einen Aufruf eine Ersatzdatei `<dir>/.down-<id>.json` (`0600`, im geprüften privaten Zustandsordner): Sie nennt nur die Netze `vos-mod-<id>` und `vos-db-<id>` und einen Dienst mit `scale: 0`, der nie angelegt wird (Compose entfernt nur Netze, die ein Dienst nutzt). `--remove-orphans` findet die Container über das Projekt-Label. Danach löscht er die Datei wieder. `down` läuft immer mit `-f`, im Ordner dieser Datei und ohne `COMPOSE_FILE`: Ohne `-f` sucht Compose eine `compose.yaml` auch im Arbeitsordner und dessen Elternordnern (etwa in `/tmp`, wo jeder Benutzer schreiben darf); so liest es weder eine fremde Compose-Datei noch eine fremde `.env`. Gibt es keinen Container und kein Netz mehr, gilt das als Erfolg.
-6. Nur mit `--purge`: die Daten löschen, Schritt für Schritt je Datenart, in dieser Reihenfolge: `docker volume rm -- vos-mod-<id>-data`, `docker volume rm -- vos-db-<id>` (damit sind Datenbank und Rolle weg), zuletzt `<dir>/secrets/<id>/` mit beiden Passwortdateien. Jeder Schritt gilt als erledigt, wenn es die Daten schon nicht mehr gibt. Schlägt einer fehl, bleiben die späteren Schritte und der Zustand erhalten; so gibt es nie eine Datenbank ohne ihre Zugangsdaten.
-7. Erst danach die Zustandsdateien löschen: `state.json` zuerst, dann `compose.json`, `module.json`, `initdb.sql` und liegengebliebene temporäre Dateien (`.state.json.*` usw.), zuletzt den leeren Ordner. Andere Dateien löscht der Supervisor nicht: Liegen fremde Dateien im Ordner, bleibt er stehen, und `remove` endet mit Exit-Code 1 und nennt den Pfad.
-8. Ausgabe auf stdout: `Module <id> removed; its data was kept (volume vos-mod-<id>-data). Delete it with: vos-supervisor remove <id> --purge`, bei `postgres` (es gibt `secrets/<id>`) `Module <id> removed; its database was kept (volume vos-db-<id>, credentials in <dir>/secrets/<id>). Delete them with: vos-supervisor remove <id> --purge`, bzw. mit `--purge` `Module <id> and its data removed.` Danach folgt, auf stdout und als slog-Zeile, der Hinweis `If the module was registered for sign-in, also remove its client in the core: vos-core oidc-client remove <id>`: War das Modul zur Anmeldung registriert, muss der Admin den Client im Kern selbst entfernen; der Supervisor fasst den Kern nicht an.
+6. Immer, auch ohne `--purge`: `<ingress_dir>/<id>/` mit dem Socket des Relays und `secrets/<id>/oidc_client_secret` löschen (ist `secrets/<id>` danach leer, auch den Ordner). Beides sind keine Daten des Moduls.
+7. Nur mit `--purge`: die Daten löschen, Schritt für Schritt je Datenart, in dieser Reihenfolge: `docker volume rm -- vos-mod-<id>-data`, `docker volume rm -- vos-db-<id>` (damit sind Datenbank und Rolle weg), zuletzt `<dir>/secrets/<id>/` mit beiden Passwortdateien. Jeder Schritt gilt als erledigt, wenn es die Daten schon nicht mehr gibt. Schlägt einer fehl, bleiben die späteren Schritte und der Zustand erhalten; so gibt es nie eine Datenbank ohne ihre Zugangsdaten.
+8. Erst danach die Zustandsdateien löschen: `state.json` zuerst, dann `compose.json`, `module.json`, `initdb.sql` und liegengebliebene temporäre Dateien (`.state.json.*` usw.), zuletzt den leeren Ordner. Andere Dateien löscht der Supervisor nicht: Liegen fremde Dateien im Ordner, bleibt er stehen, und `remove` endet mit Exit-Code 1 und nennt den Pfad.
+9. Ausgabe auf stdout: `Module <id> removed; its data was kept (volume vos-mod-<id>-data). Delete it with: vos-supervisor remove <id> --purge`, bei `postgres` (es gibt Zugangsdaten in `secrets/<id>`) `Module <id> removed; its database was kept (volume vos-db-<id>, credentials in <dir>/secrets/<id>). Delete them with: vos-supervisor remove <id> --purge`, bzw. mit `--purge` `Module <id> and its data removed.` Danach folgt, auf stdout und als slog-Zeile, der Hinweis `If the module was registered for sign-in, also remove its client in the core: vos-core oidc-client remove <id>`: War das Modul auf der Kommandozeile zur Anmeldung registriert, muss der Admin den Client im Kern selbst entfernen; der Supervisor fasst den Kern nicht an. Ein Auftrag aus der Oberfläche erledigt das im Kern (siehe [Verwaltung im Kern](#verwaltung-im-kern)).
 
 **Teilzustand:** `remove` braucht kein `state.json`. Es räumt auch die Reste einer fehlgeschlagenen ersten Installation auf (nur `compose.json` und `module.json`, ein leerer Ordner, ein Ordner ohne `compose.json`). Antwortet Docker nicht oder schlägt `down` oder `volume rm` fehl, endet `remove` mit Exit-Code 1, und der Zustand bleibt unverändert: Ein erneutes `remove` setzt fort; die Fehlermeldung sagt das und nennt den Befehl (`run vos-supervisor remove <id> [--purge] again to continue`). `remove <id> --purge` auf ein schon entferntes Modul (Ordner weg, Volume noch da) löscht das Volume.
 
@@ -109,7 +114,7 @@ Erreichbar ist der Supervisor so nur für Prozesse mit Zugriff auf die Socket-Da
 
 **Was ein übernommener Kern tun kann** (Restrisiko): Zustand und Verbrauch lesen, Module aus dem Katalog installieren (root-eigene Dateien aus dem Paket), Module entfernen und dabei ihre Daten löschen. Images, Manifeste, Pfade, Compose-Optionen, `--allow-rootful` oder `--no-pull` kann er nicht vorgeben. Gegen das Löschen der Daten hilft erst das Backup (#17).
 
-**Endpunkte.** `GET /v1/modules` (Zustand, unten), `GET /v1/catalog` (siehe [Katalog](#katalog)), `GET` und `POST /v1/jobs` (siehe [Aufträge](#aufträge-installieren-und-entfernen)). Pfade müssen genau stimmen (kein Bereinigen, `/v1/../v1/modules` oder `%2e%2e` ergeben `404`, keine Weiterleitung); andere Pfade `404`, andere Methoden `405` mit `Allow` (`GET` bzw. `GET, POST`). Fehler sind JSON (`{"error":"not_found"}`). Jede Antwort hat `Cache-Control: no-store`. `GET /v1/modules`:
+**Endpunkte.** `GET /v1/modules` (Zustand, unten), `GET /v1/catalog` und `GET /v1/catalog/{id}` (siehe [Katalog](#katalog)), `GET` und `POST /v1/jobs` (siehe [Aufträge](#aufträge-installieren-und-entfernen)). Pfade müssen genau stimmen (kein Bereinigen, `/v1/../v1/modules` oder `%2e%2e` ergeben `404`, keine Weiterleitung); andere Pfade `404`, andere Methoden `405` mit `Allow` (`GET` bzw. `GET, POST`). Fehler sind JSON (`{"error":"not_found"}`). Jede Antwort hat `Cache-Control: no-store`. `GET /v1/modules`:
 
 ```json
 {"modules": [{
@@ -126,8 +131,8 @@ Erreichbar ist der Supervisor so nur für Prozesse mit Zugriff auf die Socket-Da
 | `name` | gespeicherte `module.json`; `null`, wenn sie nicht mehr gültig ist |
 | `state`, `health` | `docker compose ps` wie bei `list`: Containerzustand (`running`, `exited`, `restarting`, …, `not created`, `unknown`, wenn Docker nicht antwortet) und Health (`healthy`, `unhealthy`, `starting` oder `""`) |
 | `db_state`, `db_health` | dasselbe für den Dienst `db`, sonst `""` |
-| `memory_limit_mb`, `cpu_limit` | gespeicherte `compose.json`: `mem_limit` (in MiB) und `cpus` aller Dienste addiert, also Modul und `db` |
-| `memory_used_bytes`, `cpu_percent` | `docker stats`, Modul und `db` addiert; `cpu_percent` bezogen auf einen Kern wie bei Docker. Ein angehaltener Container zählt `0`. `null`, wenn ein Wert fehlt oder Docker nicht antwortet |
+| `memory_limit_mb`, `cpu_limit` | gespeicherte `compose.json`: `mem_limit` (in MiB) und `cpus` aller Dienste addiert, also Modul, `db` und `vos_relay` |
+| `memory_used_bytes`, `cpu_percent` | `docker stats`, Modul, `db` und `vos_relay` addiert; `cpu_percent` bezogen auf einen Kern wie bei Docker. Ein angehaltener Container zählt `0`. `null`, wenn ein Wert fehlt oder Docker nicht antwortet |
 
 Logs, Umgebungsvariablen, Pfade der Zugangsdaten und Inhalte der Compose-Datei gibt `serve` nie heraus.
 
@@ -144,7 +149,7 @@ Logs, Umgebungsvariablen, Pfade der Zugangsdaten und Inhalte der Compose-Datei g
 }]}
 ```
 
-`supervisor` ist `ok`, `off` (kein `supervisor_socket`) oder `unavailable`. Der Kern ergänzt je Modul `sign_in` (es gibt einen OIDC-Client), `url` (nur, wenn der Ingress das Modul seit dem Start bedient) und `disturbed` (Circuit-Breaker des Ingress offen oder halb offen). Module, die nur im Kern als OIDC-Client eingetragen sind, erscheinen mit `managed: false`, Zustand `unknown` und `resources: null`. Den Zustand fasst der Kern so zusammen:
+`supervisor` ist `ok`, `off` (kein `supervisor_socket`) oder `unavailable`. Der Kern ergänzt je Modul `sign_in` (es gibt einen OIDC-Client), `url` (nur, wenn der Ingress das Modul gerade bedient) und `disturbed` (Circuit-Breaker des Ingress offen oder halb offen). Module, die nur im Kern als OIDC-Client eingetragen sind, erscheinen mit `managed: false`, Zustand `unknown` und `resources: null`. Den Zustand fasst der Kern so zusammen:
 
 | `state` | Container |
 | --- | --- |
@@ -177,15 +182,20 @@ Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige M
 
 `installed` heißt: Im Zustandsordner gibt es `modules/<id>/state.json`.
 
+`GET /v1/catalog/{id}` liefert das Manifest eines Eintrags so, wie es im Katalog steht (höchstens 64 KiB, ohne Pfad), als `{"manifest": {…}}`; gibt es den Eintrag nicht, `404 not_in_catalog`. Der Kern braucht es, um vor dem Auftrag Adresse und Anmeldung vorzubereiten, und prüft es wie jede Antwort (`manifest.Parse`, gleiche `id`).
+
 ### Aufträge: Installieren und Entfernen
 
-`POST /v1/jobs` nimmt höchstens 1 KiB JSON an, unbekannte Felder ergeben `400`:
+`POST /v1/jobs` nimmt höchstens 2 KiB JSON an, unbekannte Felder ergeben `400`:
 
 ```json
 {"action": "install", "module": "imkerei"}
+{"action": "install", "module": "imkerei", "module_url": "https://imkerei-k7m2qx9a.verein.example",
+ "issuer": "https://verein.example", "client_secret": "<43 Zeichen base64url>"}
 {"action": "remove", "module": "imkerei", "purge": true, "confirm": "imkerei"}
 ```
 
+- `module_url`, `issuer` und `client_secret` gibt es nur zusammen, nur bei `install` und nur für Module mit `ingress`, sonst `400 invalid_request`. `issuer` ist eine http(s)-Basis-URL (Schema, Host, Port, ohne Pfad); `module_url` hat dasselbe Schema und denselben Port und als Host `<id>-<8 Zeichen>.<Host des Issuers>`, ohne Pfad, Query und Zugangsdaten. `client_secret` passt auf `^[A-Za-z0-9_-]{43}$`. Das Secret landet nur in `secrets/<id>/oidc_client_secret` und erreicht das Modul als Compose-Secret; es steht nie in einer Antwort, im Log, in `GET /v1/jobs`, in `compose.json`, in der Umgebung oder in einem Backup.
 - `purge` und `confirm` gibt es nur bei `remove` (sonst `400 invalid_request`). Bei `remove` ist `purge` Pflicht (sonst `400 invalid_request`), damit ein fehlendes Feld nie still „Daten behalten“ heißt. Mit `"purge": true` muss `confirm` gleich `module` sein, sonst `400 confirm_mismatch`, und Docker wird nicht gefragt.
 - `install` nur für Katalog-IDs (sonst `404 not_in_catalog`). Das Manifest kommt ausschließlich aus dem Katalog. `--no-pull` und `--allow-rootful` gelten so, wie der Betreiber `serve` gestartet hat.
 - Ein zu großer Body ergibt `413 too_large`, eine ungültige Aktion `400 invalid_action`, eine ungültige Modul-ID `400 invalid_module`.
@@ -217,7 +227,7 @@ Die Oberfläche (**Verwaltung → Module**) nutzt diese Endpunkte des Kerns, all
 | `POST /api/v1/modules/{id}/install` | Auftrag `install`, leerer Body |
 | `POST /api/v1/modules/{id}/remove` | Auftrag `remove`, Body `{"purge": false}` oder `{"purge": true, "confirm": "<id>"}` |
 
-Die `POST`-Endpunkte verlangen eine frische Bestätigung (`403 reauth_required`), dann prüft der Kern ID und `confirm` (`400 invalid_module`, `400 confirm_mismatch`). Ohne `supervisor_socket` antworten alle vier mit `503 supervisor_off`, antwortet der Supervisor nicht oder falsch, mit `503 supervisor_unavailable`; `409 busy` und `404 not_in_catalog` reicht der Kern durch. Antworten des Supervisors prüft er wie oben: höchstens 256 KiB und 3 Sekunden, IDs als Modul-IDs, Rechte nach Muster, Zustände und Codes aus festen Listen.
+Die `POST`-Endpunkte verlangen eine frische Bestätigung (`403 reauth_required`), dann prüft der Kern ID und `confirm` (`400 invalid_module`, `400 confirm_mismatch`). Die Antwort auf `install` hat zusätzlich `"sign_in_failed": true`, wenn der Kern die Anmeldung nicht speichern konnte (siehe unten). Ohne `supervisor_socket` antworten alle vier mit `503 supervisor_off`, antwortet der Supervisor nicht oder falsch, mit `503 supervisor_unavailable`; `409 busy` und `404 not_in_catalog` reicht der Kern durch. Antworten des Supervisors prüft er wie oben: höchstens 256 KiB und 3 Sekunden, IDs als Modul-IDs, Rechte nach Muster, Zustände und Codes aus festen Listen.
 
 **Prüfprotokoll:** Der Kern schreibt drei Einträge je Auftrag, alle mit Ziel `module/<id>`:
 
@@ -226,6 +236,19 @@ Die `POST`-Endpunkte verlangen eine frische Bestätigung (`403 reauth_required`)
 3. `module.job_finished` (Akteur `system/modules`, Details `job`, `action`, `purge`, `result`, `code` und `requested_by` = Konto aus 1.), sobald `GET /api/v1/modules/jobs` das Ergebnis zum ersten Mal sieht, genau einmal.
 
 Steht ein `*_requested` ohne `module.job_started` im Protokoll, hat der Supervisor abgelehnt (`busy`, `not_in_catalog`, `confirm_mismatch`) oder nicht rechtzeitig geantwortet (`supervisor_unavailable`). Im zweiten Fall kann er den Auftrag trotzdem angenommen haben; ob er lief, zeigen `GET /v1/jobs` und das Log des Supervisors, ein `job_finished` schreibt der Kern dafür nicht. Welche Aufträge offen sind, hält der Kern nur im Arbeitsspeicher; nach einem Neustart des Kerns fehlt also nur `module.job_finished`.
+
+**Adresse, Anmeldung und Upstream.** Für ein Modul mit `ingress` (und einen Hostnamen in `public_url`) richtet der Kern bei `install` alles selbst ein, ohne Neustart:
+
+1. Nach `module.install_requested` holt er das Manifest über `GET /v1/catalog/{id}` und prüft es.
+2. Er legt die Adresse `<id>-<zufall>` an, falls es noch keine gibt, und erzeugt ein neues Client-Secret.
+3. Er startet den Auftrag mit `module_url`, `issuer` (= `public_url`) und `client_secret`.
+4. Erst nach `202` speichert er in **einer** Transaktion den OIDC-Client mit diesem Secret (Redirect-URI `<module_url>/callback`) und den Upstream `unix:<Ordner von supervisor_socket>/ingress/<id>/http.sock` (Einträge `oidc.client_set` und `ingress.set`, Akteur das Konto) und lädt dann Ingress, Rechte-Katalog und Übersicht neu. So bekommt ein Client nie ein neues Secret, ohne dass das laufende Modul es auch bekommt. Bei `busy` und jedem anderen Fehler vor `202` löscht er die eben angelegte Adresse wieder, ein vorhandenes Secret bleibt.
+
+Den Upstream leitet der Kern selbst ab (Modul-ID nach dem Manifest-Muster, Pfad höchstens 103 Byte), nie aus einer Antwort des Supervisors: Ein falscher Pfad kann so nicht auf `supervisor.sock` zeigen. **Teilzustände:** Scheitert die Transaktion nach `202`, bleibt die Antwort `202` mit `sign_in_failed: true`, der Fehler steht im Log, und die Adresse wird wieder gelöscht. Ein erneutes `install` (gleiche Version) startet das Modul mit neuem Secret neu und richtet alles ein; dafür hat die Karte den Knopf „Einrichten“. Meldet `GET /api/v1/modules/jobs` eine fehlgeschlagene Installation und führt der Supervisor das Modul nicht als installiert, entfernt der Kern Client und Adresse (`oidc.client_remove`, Akteur `system/modules`, Detail `requested_by`) und lädt neu. Sieht niemand das Ergebnis, bleiben die Einträge bis zum nächsten `install` oder `remove` des Moduls; beide räumen auf.
+
+Bei `remove` löscht der Kern nach `202` den Client (mit Upstream, Codes, Tokens und Adresse, Eintrag `oidc.client_remove`, Akteur das Konto) und lädt neu: Die Adresse antwortet sofort mit `404`, und eine neue Installation bekommt eine neue Adresse.
+
+**Neu laden** (`reloadModules`): Der Kern liest Ingress-Einträge und OIDC-Clients, baut Rechte-Katalog, Routen, Topbar und Adressen vollständig neu und tauscht erst dann: zuerst den Rechte-Katalog, dann einen gemeinsamen Schnappschuss für Proxy, Topbar, Kacheln, Kalender, Benachrichtigungen und `GET /api/v1/modules`. Schlägt etwas fehl, bleibt der alte Stand. Unveränderte Module behalten Verbindungen und Circuit-Breaker; bei entfernten werden die freien Verbindungen geschlossen, laufende Anfragen laufen zu Ende. Änderungen über `vos-core oidc-client set` und `vos-core ingress set` brauchen weiter einen Neustart.
 
 **Prüfen von Hand:** `vos-supervisor serve --socket /tmp/vs/s.sock --dir ./.supervisor --catalog modules --no-pull --allow-rootful` (Ordner `/tmp/vs` mit `0700`; außerhalb von Linux zusätzlich `--allow-unverified-peer`), Kern mit `VOS_SUPERVISOR_SOCKET=/tmp/vs/s.sock` starten. Auf der Seite **Verwaltung → Module** ein Modul hinzufügen; es zeigt „läuft“ und den Verbrauch, nach `vos-supervisor stop <id>` und „Aktualisieren“ (spätestens nach 10 Sekunden) „angehalten“. Mit `curl --unix-socket /tmp/vs/s.sock http://x/v1/jobs` lassen sich die Antworten direkt ansehen.
 
@@ -245,14 +268,57 @@ Jedes Modul ist ein eigenes Compose-Projekt `vos-<id>` mit einem Dienst, bei `da
 | `cpus` | `resources.cpu` |
 | `tmpfs` | `/tmp`, 16 MiB, `noexec,nosuid,nodev` |
 | Netz | eigenes Netz `vos-mod-<id>`, `internal: true` bei `egress: false`. Bei `egress: true` darf das Modul ins Internet; `install` warnt dann. Kein Netz zu anderen Modulen oder zum Kern. |
-| `ports` | keine: Am Host wird nichts veröffentlicht (Zugriff kommt mit dem Ingress, #15) |
+| `ports` | keine: Am Host wird nichts veröffentlicht. Die Oberfläche erreicht der Kern über das [Relay](#relay) und einen Unix-Socket. |
 | Volume | nur bei `database: "sqlite"`: `vos-mod-<id>-data` unter `/data`. Das Image sollte `/data` mit Eigentümer `65532` anlegen, damit das Modul hineinschreiben kann. |
 | `restart` | `unless-stopped` |
 | Logging | `json-file`, `max-size: 10m`, `max-file: 3` |
 | Labels | `org.vereinos.module=<id>`, `org.vereinos.version=<version>` |
-| Umgebung | `VOS_MODULE_ID` und `VOS_MODULE_VERSION`, bei `postgres` zusätzlich `VOS_DB_*` (siehe unten). Passwörter stehen nie in der Umgebung. |
+| Umgebung | `VOS_MODULE_ID` und `VOS_MODULE_VERSION`, bei `postgres` zusätzlich `VOS_DB_*` (siehe unten), mit Anmeldung `VOS_MODULE_URL`, `VOS_OIDC_*` (siehe [Relay](#relay)). Passwörter und Secrets stehen nie in der Umgebung. |
 
-Module erhalten weder den Docker-Socket noch Ordner des Hosts; bei `postgres` einzig die eine Datei `db_password`, read-only.
+Module erhalten weder den Docker-Socket noch Ordner des Hosts; bei `postgres` die Datei `db_password` und mit Anmeldung `oidc_client_secret`, beide read-only.
+
+## Relay
+
+Ein Modul mit Oberfläche (`ingress`) lauscht in seinem eigenen Netz auf `ingress.port`; daran ändert sich nichts. Damit der Kern es erreicht, bekommt das Compose-Projekt einen zweiten Dienst **`vos_relay`**: Er lauscht auf `<ingress_dir>/<id>/http.sock` und reicht jede Verbindung an `<id>:<ingress.port>` weiter. Der Kern spricht den Socket als Upstream an (Vorbild: Ingress des Supervisors von Home Assistant, Socket-Aktivierung bei Podman rootless).
+
+**Warum ein Socket und kein Port:** Docker veröffentlicht keine Ports von Containern, die nur in `internal`-Netzen hängen (moby#36174), und so sind Module mit `egress: false` angebunden. Ein Port auf 127.0.0.1 wäre außerdem für jeden lokalen Benutzer erreichbar, an der `/vos`-Sperre und der Header-Bereinigung des Ingress vorbei. Den Pfad des Sockets leitet der Kern ab, er wird nicht gemeldet.
+
+**Ordner.** `<ingress_dir>` ist bei `serve` `dirname(--socket)/ingress`, im Paket also `/run/vereinos-supervisor/ingress`; das ist auch der Standard von `--ingress-dir`. `install` legt ihn mit `0750` an (die Gruppe `vereinos` kommt über das setgid-Bit des Elternordners) und prüft ihn wie den Socket-Ordner: echtes Verzeichnis, eigener Benutzer, für die Gruppe nicht schreibbar, kein Zugriff für andere, sonst Exit-Code 2. `<id>/` bekommt `0713`: Das Relay (UID 65532, am Host unter rootless Docker eine Sub-UID, also „andere“) darf darin seinen Socket anlegen, der Kern (Gruppe) nur hindurchgehen. Andere lokale Benutzer hält der Elternordner fern. Das Relay sieht nur den Ordner seines Moduls, das Modul gar keinen.
+
+**Programm.** Das Relay ist das Programm `vos-supervisor` selbst mit dem internen Befehl `relay --listen /run/vos-ingress/http.sock --to <id>:<port>`:
+
+- Umask 0, der Socket bekommt `0666` (der Kern ist für den Container ein fremder Benutzer; den Zugriff regeln die Ordner). Eine alte Datei am Pfad ersetzt es nur, wenn sie ein Socket ist; sonst Exit-Code 2.
+- Je Verbindung: Verbindungsaufbau zum Modul mit 2 Sekunden Zeitlimit, Kopieren in beide Richtungen mit Half-Close, höchstens 64 Verbindungen zugleich (die 65. wartet). SIGTERM schließt den Socket (die Datei verschwindet) und lässt laufende Verbindungen bis zu 5 Sekunden zu Ende laufen.
+- Ins Log kommen weder Adressen noch Inhalte, nur die Art eines Fehlers (etwa `connection refused`).
+
+**Image.** `install` importiert das eigene, statisch gebundene Programm (`os.Executable()`) per `docker import` als Image aus genau einer Datei `/vos-supervisor` (Eigentümer root, `0755`, `ENTRYPOINT ["/vos-supervisor"]`) mit dem Tag `vos-relay:<12 Hex-Zeichen des SHA-256>`. Gibt es das Image schon, nutzt er es wieder. Kein Pull, keine fremde Lieferkette. Alte `vos-relay`-Images räumt er noch nicht auf.
+
+**Härtung von `vos_relay`:**
+
+| Einstellung | Wert |
+| --- | --- |
+| `image` | die Image-ID (`sha256:…`) |
+| `user`, `read_only`, `cap_drop`, `security_opt`, `init` | wie beim Modul: `65532:65532`, `true`, `ALL`, `no-new-privileges:true`, `true` |
+| `mem_limit` = `memswap_limit`, `cpus`, `pids_limit` | 32 MiB, `0.25`, `32` |
+| Netz | nur `vos-mod-<id>`; das Relay verbindet nur fest zu `<id>:<port>` |
+| `ports` | keine |
+| Mount | genau einer: `<ingress_dir>/<id>` nach `/run/vos-ingress` |
+| Labels | `org.vereinos.module`, `org.vereinos.version`, `org.vereinos.role=ingress` |
+
+Der Name `vos_relay` enthält einen Unterstrich, kann also nie eine Modul-ID sein, und der Containername `vos-<id>-vos_relay-1` keinem Modul gehören. `install` und `start` warten auch, bis `vos_relay` läuft; seine Grenzen und sein Verbrauch zählen zum Modul.
+
+**Anmeldung.** Kommt der Auftrag mit Anmeldung vom Kern, bekommt das Modul:
+
+| Variable | Wert |
+| --- | --- |
+| `VOS_MODULE_URL` | seine Adresse, z. B. `https://imkerei-k7m2qx9a.verein.example` |
+| `VOS_OIDC_ISSUER` | `public_url` des Kerns |
+| `VOS_OIDC_CLIENT_ID` | die Modul-ID |
+| `VOS_OIDC_CLIENT_SECRET_FILE` | `/run/secrets/oidc_client_secret` (Compose-Secret aus `secrets/<id>/oidc_client_secret`) |
+
+Ein neues Secret ändert das Label `org.vereinos.sign-in` (eine Zufallszahl, nicht aus dem Secret abgeleitet), damit Compose das Modul neu erzeugt und es das neue Secret liest. Was das Modul damit tut, beschreibt [Anmeldung für Module](module-anmeldung.md).
+
+**Grenzen:** Den Rückweg vom Modul zum Kern (Token-Endpunkt, JWKS, Modul-APIs) gibt es aus einem `internal`-Netz noch nicht (Teil 4). Unter Docker Desktop (macOS, Windows) gehen Unix-Sockets nicht über die Grenze der VM; unter Linux geht es auch mit rootful Docker und `--allow-rootful`.
 
 ## PostgreSQL je Modul
 
@@ -360,6 +426,8 @@ Modul-IDs dürfen Bindestriche enthalten (`^[a-z][a-z0-9-]{1,31}$`). Darum darf 
 | Volume der Datenbank | `vos-db-<id>` | `postgres` |
 | Container des Moduls | `vos-<id>-<id>-1` (von Compose: Projekt, Dienst, Nummer) | allen |
 | Container `db` | `vos-db-<id>-postgres` (`container_name`) | `postgres` |
+| Container des Relays | `vos-<id>-vos_relay-1` (Dienst `vos_relay`) | `ingress` |
+| Socket-Ordner | `<ingress_dir>/<id>/` | `ingress` |
 | Compose-Secrets, -Configs | Schlüssel in `compose.json` des Projekts; Dateien unter `secrets/<id>/` und `modules/<id>/` | `postgres` |
 | Ersatzdatei, Ordner | `<dir>/.down-<id>.json`, `<dir>/modules/<id>/`, `<dir>/secrets/<id>/` | allen |
 
@@ -392,10 +460,12 @@ Beim Volume `vos-db-<id>` passt das nur zu Daten desselben Moduls mit denselben 
 <dir>/.down-<id>.json               Ersatz-Compose-Datei, nur während remove ohne compose.json
 <dir>/modules/<id>/module.json      Kopie des installierten Manifests
 <dir>/modules/<id>/compose.json     erzeugte Compose-Datei
-<dir>/modules/<id>/state.json       {id, version, image, digest, installed_at, database}; database nur bei postgres
+<dir>/modules/<id>/state.json       {id, version, image, digest, installed_at, database, ingress}; database nur bei postgres, ingress nur mit Relay
 <dir>/modules/<id>/initdb.sql       Init-Skript der Datenbank, nur bei postgres (0644)
 <dir>/secrets/<id>/db_admin_password  Passwort des Superusers postgres, nur bei postgres (0644)
 <dir>/secrets/<id>/db_password      Passwort der Modulrolle, nur bei postgres (0644)
+<dir>/secrets/<id>/oidc_client_secret  Client-Secret, nur mit Anmeldung durch den Kern (0644)
+<ingress_dir>/<id>/http.sock        Socket des Relays, nur bei ingress (Ordner 0713, siehe Relay)
 ```
 
 Ordner haben Rechte `0700`, Dateien `0600` (Ausnahmen bei `postgres`, siehe [Zugangsdaten](#zugangsdaten)). Vor jedem Zugriff prüft `install` den Zustandsordner, `modules/` und `modules/<id>`, bei `postgres` auch `secrets/` und `secrets/<id>`: Jeder muss ein echtes Verzeichnis sein (kein Symlink), unter Unix dem eigenen Benutzer gehören und darf Gruppe und anderen keine Rechte geben. Sonst endet `install` mit Exit-Code 2 und nennt den Ordner (etwa mit `chmod 700 <ordner>`); der Supervisor ändert nichts still. Fehlende Ordner legt er selbst mit `0700` an. `stop`, `start` und `remove` prüfen genauso, legen `modules/<id>` aber nie an. Unter Windows wird nur auf Verzeichnis und Symlink geprüft. Jede Datei wird über eine temporäre Datei und Umbenennen geschrieben, also nie halb. `installed_at` ist RFC 3339 in UTC und bleibt bei einer erneuten Installation derselben Version erhalten. Schlägt die erste Installation fehl, gibt es kein `state.json`, und `list` zeigt das Modul nicht.
@@ -453,4 +523,4 @@ Mit `--no-pull` muss bei einem Modul mit `postgres` auch das PostgreSQL-Image lo
 
 Aufräumen: `vos-supervisor remove <id> --dir ./.supervisor`, mit `--purge --yes` samt Daten. Das Image löscht der Supervisor nicht (`docker image rm`).
 
-Die Integrationstests (`go test ./core/internal/supervisor/`, nicht mit `-short`) bauen ein kleines Image aus `busybox`, installieren es so und prüfen die Härtung an den laufenden Containern. Der erste prüft danach `stop`, `start`, `remove` (Daten in `/data` überleben eine erneute Installation; `remove` auch ohne `compose.json`, während kaputte `compose.yaml` und `.env` im Arbeitsordner, in `$TMPDIR` und über dem Zustandsordner liegen) und `remove --purge`. Der zweite installiert das Image als Modul mit `database: "postgres"` und prüft: beide Container gehärtet (Benutzer, read-only, `cap_drop`, keine Ports, Netze), `db:5432` aus dem Modul erreichbar, aus einem Container nur im Netz `vos-mod-<id>` weder über den Namen noch über die Adresse, Anmeldung per TCP als Modulrolle (kein Superuser, nicht an der Datenbank `postgres`, falsches Passwort abgelehnt), eine Tabelle übersteht `stop`/`start` sowie `remove` und erneutes `install` (mit denselben Zugangsdaten), ein zweiter Lauf des Init-Skripts scheitert, ohne dass ein Passwort im Log von `db` steht, und nach `remove --purge --yes` sind Container, beide Netze, beide Volumes und `secrets/<id>` weg. Der dritte installiert ein Modul `<id>-db` mit `egress: true` und daneben `<id>` mit `postgres`: Die Netze sind getrennt, `<id>-db` erreicht `db` von `<id>` weder über `db`, den Containernamen noch die Adresse, `remove <id>-db --purge` lässt `<id>` laufen, und `install` mit einem fremden Netz `vos-db-<id>` endet mit Exit-Code 2. Der vierte installiert ein Modul mit `postgres`, legt eine Tabelle mit Zeilen an, sichert, löscht eine Zeile und stellt mit `backup restore --yes` wieder her: Die Zeile ist zurück, nur die Datenbank `<name>` bleibt (gehört der Modulrolle, kein `CONNECT` für andere), das Modul läuft und schreibt als Modulrolle. Ein beschädigtes Backup endet mit Exit-Code 3, ein Abzug, an dem `pg_restore` scheitert, mit Exit-Code 1; beide Male bleiben die Daten unverändert, und das Modul läuft. Nach jedem Lauf ist `backup-tmp/` leer. Ohne erreichbaren Docker-Daemon werden sie übersprungen; der zweite bis vierte auch, wenn sich das PostgreSQL-Image nicht ziehen lässt.
+Die Integrationstests (`go test ./core/internal/supervisor/`, nicht mit `-short`) bauen ein kleines Image aus `busybox`, installieren es so und prüfen die Härtung an den laufenden Containern. Der erste prüft danach `stop`, `start`, `remove` (Daten in `/data` überleben eine erneute Installation; `remove` auch ohne `compose.json`, während kaputte `compose.yaml` und `.env` im Arbeitsordner, in `$TMPDIR` und über dem Zustandsordner liegen) und `remove --purge`. Der zweite installiert das Image als Modul mit `database: "postgres"` und prüft: beide Container gehärtet (Benutzer, read-only, `cap_drop`, keine Ports, Netze), `db:5432` aus dem Modul erreichbar, aus einem Container nur im Netz `vos-mod-<id>` weder über den Namen noch über die Adresse, Anmeldung per TCP als Modulrolle (kein Superuser, nicht an der Datenbank `postgres`, falsches Passwort abgelehnt), eine Tabelle übersteht `stop`/`start` sowie `remove` und erneutes `install` (mit denselben Zugangsdaten), ein zweiter Lauf des Init-Skripts scheitert, ohne dass ein Passwort im Log von `db` steht, und nach `remove --purge --yes` sind Container, beide Netze, beide Volumes und `secrets/<id>` weg. Der dritte installiert ein Modul `<id>-db` mit `egress: true` und daneben `<id>` mit `postgres`: Die Netze sind getrennt, `<id>-db` erreicht `db` von `<id>` weder über `db`, den Containernamen noch die Adresse, `remove <id>-db --purge` lässt `<id>` laufen, und `install` mit einem fremden Netz `vos-db-<id>` endet mit Exit-Code 2. Der vierte installiert ein Modul mit `postgres`, legt eine Tabelle mit Zeilen an, sichert, löscht eine Zeile und stellt mit `backup restore --yes` wieder her: Die Zeile ist zurück, nur die Datenbank `<name>` bleibt (gehört der Modulrolle, kein `CONNECT` für andere), das Modul läuft und schreibt als Modulrolle. Ein beschädigtes Backup endet mit Exit-Code 3, ein Abzug, an dem `pg_restore` scheitert, mit Exit-Code 1; beide Male bleiben die Daten unverändert, und das Modul läuft. Nach jedem Lauf ist `backup-tmp/` leer. Der fünfte baut `vos-supervisor` mit `CGO_ENABLED=0` und installiert ein busybox-Modul mit `ingress` und `egress: false`: Über `<ingress_dir>/<id>/http.sock` antwortet das Modul, es hat keinen Mount, nur sein `internal`-Netz und kein Internet, das Relay genau seinen einen Mount und keine Ports; nach `remove` ist der Socket-Ordner weg. Er braucht den Befehl `go`, und die Pfade müssen für den Daemon dieselben sein (auf dem Host laufen lassen oder `TMPDIR` mit demselben Pfad einbinden). Ohne erreichbaren Docker-Daemon werden sie übersprungen; der zweite bis vierte auch, wenn sich das PostgreSQL-Image nicht ziehen lässt.

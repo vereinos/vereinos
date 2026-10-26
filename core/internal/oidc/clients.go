@@ -123,58 +123,84 @@ func dnsLabels(name string) bool {
 // makes the previous secret invalid. Codes and tokens already issued stay
 // valid until they expire.
 func SetClient(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, m *manifest.Manifest, redirectURIs []string, now time.Time) (string, error) {
-	if m == nil {
-		return "", errors.New("oidc: manifest is nil")
-	}
-	if err := m.Validate(); err != nil {
-		return "", fmt.Errorf("oidc: manifest: %w", err)
-	}
-	if len(redirectURIs) == 0 || len(redirectURIs) > maxRedirectURIs {
-		return "", fmt.Errorf("%w: give 1–%d redirect URIs", ErrInvalidRedirectURI, maxRedirectURIs)
-	}
-	var errs []error
-	for _, u := range redirectURIs {
-		errs = append(errs, CheckRedirectURI(u))
-	}
-	if err := errors.Join(errs...); err != nil {
+	secret := NewClientSecret()
+	err := st.Tx(ctx, func(tx *sql.Tx) error {
+		return SetClientTx(ctx, tx, log, by, m, redirectURIs, secret, now)
+	})
+	if errors.Is(err, ErrInvalidRedirectURI) || errors.Is(err, errInvalidClient) {
 		return "", err
 	}
-	uris := slices.Compact(slices.Sorted(slices.Values(redirectURIs)))
-	manifestJSON, err := json.Marshal(m)
-	if err != nil {
-		return "", fmt.Errorf("oidc: encode manifest: %w", err)
-	}
-	urisJSON, err := json.Marshal(uris)
-	if err != nil {
-		return "", fmt.Errorf("oidc: encode redirect URIs: %w", err)
-	}
-	secret := newSecret()
-	hash := sha256.Sum256([]byte(secret))
-	ts := formatTime(now)
-	err = st.Tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO oidc_clients (id, manifest, redirect_uris, secret_sha256, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?)
-			ON CONFLICT (id) DO UPDATE SET manifest = excluded.manifest, redirect_uris = excluded.redirect_uris,
-				secret_sha256 = excluded.secret_sha256, updated_at = excluded.updated_at`,
-			m.ID, string(manifestJSON), string(urisJSON), hash[:], ts, ts); err != nil {
-			return err
-		}
-		_, err := log.AppendTx(ctx, tx, audit.Entry{
-			Actor:   by,
-			Action:  ActionClientSet,
-			Target:  audit.Target{Type: TargetClient, ID: m.ID},
-			Details: map[string]string{"redirect_uris": strconv.Itoa(len(uris)), "rights": strconv.Itoa(len(m.Provides.Rights))},
-		})
-		return err
-	})
 	if err != nil {
 		return "", fmt.Errorf("oidc: set client: %w", err)
 	}
 	return secret, nil
 }
 
+// errInvalidClient marks a manifest or secret SetClientTx refuses.
+var errInvalidClient = errors.New("oidc: invalid client")
+
+// NewClientSecret returns a new client secret: 32 random bytes, base64url
+// without padding (43 characters).
+func NewClientSecret() string { return newSecret() }
+
+// SetClientTx is SetClient in the transaction tx with a secret the caller
+// made with NewClientSecret, so it can hand the secret on before the
+// registration is stored (the supervisor gives it to the module).
+func SetClientTx(ctx context.Context, tx *sql.Tx, log *audit.Log, by audit.Actor, m *manifest.Manifest, redirectURIs []string, secret string, now time.Time) error {
+	if m == nil {
+		return fmt.Errorf("%w: manifest is nil", errInvalidClient)
+	}
+	if err := m.Validate(); err != nil {
+		return fmt.Errorf("%w: manifest: %w", errInvalidClient, err)
+	}
+	if raw, err := b64.DecodeString(secret); err != nil || len(raw) != 32 {
+		return fmt.Errorf("%w: the secret is not 32 bytes in base64url", errInvalidClient)
+	}
+	if len(redirectURIs) == 0 || len(redirectURIs) > maxRedirectURIs {
+		return fmt.Errorf("%w: give 1–%d redirect URIs", ErrInvalidRedirectURI, maxRedirectURIs)
+	}
+	var errs []error
+	for _, u := range redirectURIs {
+		errs = append(errs, CheckRedirectURI(u))
+	}
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+	uris := slices.Compact(slices.Sorted(slices.Values(redirectURIs)))
+	manifestJSON, err := json.Marshal(m)
+	if err != nil {
+		return fmt.Errorf("oidc: encode manifest: %w", err)
+	}
+	urisJSON, err := json.Marshal(uris)
+	if err != nil {
+		return fmt.Errorf("oidc: encode redirect URIs: %w", err)
+	}
+	hash := sha256.Sum256([]byte(secret))
+	ts := formatTime(now)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO oidc_clients (id, manifest, redirect_uris, secret_sha256, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET manifest = excluded.manifest, redirect_uris = excluded.redirect_uris,
+			secret_sha256 = excluded.secret_sha256, updated_at = excluded.updated_at`,
+		m.ID, string(manifestJSON), string(urisJSON), hash[:], ts, ts); err != nil {
+		return err
+	}
+	_, err = log.AppendTx(ctx, tx, audit.Entry{
+		Actor:   by,
+		Action:  ActionClientSet,
+		Target:  audit.Target{Type: TargetClient, ID: m.ID},
+		Details: map[string]string{"redirect_uris": strconv.Itoa(len(uris)), "rights": strconv.Itoa(len(m.Provides.Rights))},
+	})
+	return err
+}
+
 // RemoveClient deletes a client with its codes and tokens (cascade).
 func RemoveClient(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, id string) error {
+	return RemoveClientWith(ctx, st, log, by, id, nil)
+}
+
+// RemoveClientWith is RemoveClient with details for its audit entry, such
+// as who asked for the job when the core cleans up by itself.
+func RemoveClientWith(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, id string, details map[string]string) error {
 	err := st.Tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM oidc_clients WHERE id = ?`, id)
 		if err != nil {
@@ -185,7 +211,7 @@ func RemoveClient(ctx context.Context, st *store.Store, log *audit.Log, by audit
 		} else if n == 0 {
 			return ErrUnknownClient
 		}
-		_, err = log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionClientRemove, Target: audit.Target{Type: TargetClient, ID: id}})
+		_, err = log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionClientRemove, Target: audit.Target{Type: TargetClient, ID: id}, Details: details})
 		return err
 	})
 	if errors.Is(err, ErrUnknownClient) {

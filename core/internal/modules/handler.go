@@ -12,6 +12,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 )
 
 // Prefix is where the API is mounted.
@@ -38,8 +39,32 @@ const (
 type Supervisor interface {
 	Modules(ctx context.Context) ([]Status, error)
 	Catalog(ctx context.Context) ([]CatalogModule, error)
+	// CatalogManifest returns the manifest of module id in the catalog,
+	// checked; ErrNotInCatalog if it has none.
+	CatalogManifest(ctx context.Context, id string) (*manifest.Manifest, error)
 	StartJob(ctx context.Context, in JobRequest) (Job, error)
 	Jobs(ctx context.Context) ([]Job, error)
+}
+
+// Provisioner sets up what the core keeps for a module it installs
+// through the supervisor: address, OIDC client and upstream. vos-core
+// implements it (modules_wiring.go).
+type Provisioner interface {
+	// Prepare makes the address of m if it has none and a new client
+	// secret. It returns nil when the core sets up nothing for m (no
+	// surface, or public_url without host name).
+	Prepare(ctx context.Context, m *manifest.Manifest) (*SignIn, error)
+	// Register stores client and upstream of m with s in one transaction,
+	// recorded as by, and reloads the modules of the core.
+	Register(ctx context.Context, by audit.Actor, m *manifest.Manifest, s SignIn) error
+	// Abort deletes the address of module id if no client uses it, after
+	// a job that did not start or a failed Register.
+	Abort(ctx context.Context, id string) error
+	// Unregister deletes the client of module id (with its upstream and
+	// address) and its address if it had no client, recorded as by with
+	// details, and reloads the modules of the core. A module without
+	// client is no error.
+	Unregister(ctx context.Context, by audit.Actor, id string, details map[string]string) error
 }
 
 // Auditor records an entry in the audit log; *audit.Log is one.
@@ -62,8 +87,12 @@ type Options struct {
 	Supervisor Supervisor
 	// Registered lists the modules registered in the core; required.
 	Registered func(ctx context.Context) ([]Registered, error)
-	// URLs are the addresses the ingress serves modules under, by ID.
-	URLs map[string]string
+	// URLs returns the addresses the ingress serves modules under, by ID;
+	// nil means none.
+	URLs func() map[string]string
+	// Provisioner sets up address, sign-in and upstream of the modules
+	// the handler installs; nil means the core sets up nothing.
+	Provisioner Provisioner
 	// Disturbed reports whether the circuit breaker of a module is open;
 	// nil means never.
 	Disturbed func(id string) bool
@@ -94,6 +123,9 @@ func NewHandler(opts Options, auth access.Authorizer) (http.Handler, error) {
 	}
 	if opts.Audit == nil {
 		return nil, errors.New("modules: handler needs the audit log")
+	}
+	if opts.URLs == nil {
+		opts.URLs = func() map[string]string { return nil }
 	}
 	h := &handler{opts: opts, auth: auth, log: cmp.Or(opts.Logger, slog.Default()), mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET "+Prefix, h.list)
@@ -173,13 +205,13 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 			out.Supervisor = SupervisorOK
 		}
 	}
-	out.Modules = h.merge(installed, registered)
+	out.Modules = h.merge(installed, registered, h.opts.URLs())
 	writeJSON(w, http.StatusOK, out)
 }
 
 // merge joins the modules of the supervisor with those registered in the
 // core, sorted by ID.
-func (h *handler) merge(installed []Status, registered []Registered) []moduleJSON {
+func (h *handler) merge(installed []Status, registered []Registered, urls map[string]string) []moduleJSON {
 	reg := make(map[string]Registered, len(registered))
 	for _, m := range registered {
 		reg[m.ID] = m
@@ -188,7 +220,7 @@ func (h *handler) merge(installed []Status, registered []Registered) []moduleJSO
 	seen := map[string]bool{}
 	for _, s := range installed {
 		seen[s.ID] = true
-		m := h.module(s.ID, reg)
+		m := h.module(s.ID, reg, urls)
 		m.Managed = true
 		if len(s.Name) > 0 {
 			m.Name = s.Name
@@ -204,7 +236,7 @@ func (h *handler) merge(installed []Status, registered []Registered) []moduleJSO
 	}
 	for _, r := range registered {
 		if !seen[r.ID] {
-			out = append(out, h.module(r.ID, reg))
+			out = append(out, h.module(r.ID, reg, urls))
 		}
 	}
 	slices.SortFunc(out, func(a, b moduleJSON) int { return cmp.Compare(a.ID, b.ID) })
@@ -212,8 +244,8 @@ func (h *handler) merge(installed []Status, registered []Registered) []moduleJSO
 }
 
 // module returns what the core itself knows about module id.
-func (h *handler) module(id string, reg map[string]Registered) moduleJSON {
-	m := moduleJSON{ID: id, Name: map[string]string{}, State: StateUnknown, URL: h.opts.URLs[id]}
+func (h *handler) module(id string, reg map[string]Registered, urls map[string]string) moduleJSON {
+	m := moduleJSON{ID: id, Name: map[string]string{}, State: StateUnknown, URL: urls[id]}
 	if r, ok := reg[id]; ok {
 		m.SignIn = true
 		m.Version = r.Version

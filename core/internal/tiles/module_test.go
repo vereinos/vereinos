@@ -405,7 +405,7 @@ func TestNewNeedsDependencies(t *testing.T) {
 	}
 	// An address that is no URL is left out: the module may then link only
 	// to the core.
-	if _, ok := e.s.urls["kaputt"]; ok {
+	if _, _, ok := e.s.moduleURL("kaputt"); ok || e.s.validURL("kaputt", "https://kaputt/") {
 		t.Fatal("invalid module address kept")
 	}
 }

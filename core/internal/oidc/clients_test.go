@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -202,5 +203,50 @@ func TestReservedCoreClient(t *testing.T) {
 	q.Set("client_id", "core")
 	if rec := e.authorize(accMember, q); rec.Code != http.StatusBadRequest || decodeJSON(t, rec.Body)["error"] != "invalid_client" {
 		t.Fatalf("authorize as core: %d", rec.Code)
+	}
+}
+
+// SetClientTx takes the secret of the caller: the core hands it to the
+// supervisor before the client is stored. Only a secret NewClientSecret
+// could have made is accepted, and the audit entry does not hold it.
+func TestSetClientTx(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	secret := NewClientSecret()
+	if len(secret) != 43 {
+		t.Fatalf("secret %q", secret)
+	}
+	for _, bad := range []string{"", "short", secret[1:], secret + "x", strings.Repeat("+", 43)} {
+		err := e.st.Tx(ctx, func(tx *sql.Tx) error {
+			return SetClientTx(ctx, tx, e.log, cliActor, testManifest("neu"), []string{imkereiRedirect}, bad, e.now)
+		})
+		if err == nil {
+			t.Errorf("secret %q accepted", bad)
+		}
+	}
+	if err := e.st.Tx(ctx, func(tx *sql.Tx) error {
+		return SetClientTx(ctx, tx, e.log, cliActor, testManifest("neu"), []string{imkereiRedirect}, secret, e.now)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := getClient(ctx, e.st.DB(), "neu")
+	if sum := sha256.Sum256([]byte(secret)); err != nil || !bytes.Equal(c.secretHash, sum[:]) {
+		t.Fatalf("client: %+v %v", c, err)
+	}
+	recs, err := e.log.List(ctx, audit.Filter{TargetID: "neu"})
+	if err != nil || len(recs) != 1 {
+		t.Fatalf("audit: %+v %v", recs, err)
+	}
+	for _, v := range recs[0].Details {
+		if strings.Contains(v, secret) {
+			t.Fatal("audit entry holds the secret")
+		}
+	}
+	// RemoveClientWith records its details.
+	if err := RemoveClientWith(ctx, e.st, e.log, cliActor, "neu", map[string]string{"requested_by": "a"}); err != nil {
+		t.Fatal(err)
+	}
+	if recs, _ := e.log.List(ctx, audit.Filter{TargetID: "neu", Action: ActionClientRemove}); len(recs) != 1 || recs[0].Details["requested_by"] != "a" {
+		t.Fatalf("remove entry: %+v", recs)
 	}
 }

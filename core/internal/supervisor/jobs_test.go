@@ -200,7 +200,7 @@ func TestServeJobRefused(t *testing.T) {
 		{"reserved module", `{"action":"remove","module":"core","purge":false}`, http.StatusBadRequest, "invalid_module"},
 		{"two objects", `{"action":"remove","module":"imkerei"}{}`, http.StatusBadRequest, "invalid_request"},
 		{"no JSON", `action=install`, http.StatusBadRequest, "invalid_request"},
-		{"too large", `{"action":"install","module":"imkerei","x":"` + strings.Repeat("a", 1100) + `"}`, http.StatusRequestEntityTooLarge, "too_large"},
+		{"too large", `{"action":"install","module":"imkerei","x":"` + strings.Repeat("a", 2100) + `"}`, http.StatusRequestEntityTooLarge, "too_large"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			code, body := s.post(t, JobsPath, tc.body)

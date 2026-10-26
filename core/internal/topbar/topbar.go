@@ -90,8 +90,12 @@ type Options struct {
 	// (<public_url>/verwaltung). The answer carries it as admin.url for
 	// accounts that hold at least one of access.AdminRights; empty leaves
 	// the field out for everyone.
-	AdminURL   string
+	AdminURL string
+	// Modules are the modules of the app grid, unless Current is set:
+	// then the handler asks it at every request, for modules installed or
+	// removed while the core runs.
 	Modules    []Module
+	Current    func() *ModuleSet
 	Identifier access.Identifier
 	Accounts   Accounts
 	Rights     Rights
@@ -104,8 +108,7 @@ type Options struct {
 type Handler struct {
 	coreURL  string
 	adminURL string
-	modules  []Module
-	origins  map[string]bool
+	modules  func() *ModuleSet
 	id       access.Identifier
 	accounts Accounts
 	rights   Rights
@@ -133,8 +136,8 @@ func NewHandler(opts Options) (*Handler, error) {
 		return nil, fmt.Errorf("topbar: public URL: %w", err)
 	}
 	h := &Handler{
-		coreURL: core, origins: map[string]bool{},
-		id: opts.Identifier, accounts: opts.Accounts, rights: opts.Rights,
+		coreURL: core,
+		id:      opts.Identifier, accounts: opts.Accounts, rights: opts.Rights,
 		log: opts.Logger, timeout: opts.CounterTimeout,
 	}
 	if h.log == nil {
@@ -149,16 +152,38 @@ func NewHandler(opts Options) (*Handler, error) {
 		}
 		h.adminURL = opts.AdminURL
 	}
-	for _, m := range opts.Modules {
+	h.modules = opts.Current
+	if h.modules == nil {
+		set, err := NewModuleSet(opts.Modules)
+		if err != nil {
+			return nil, err
+		}
+		h.modules = func() *ModuleSet { return set }
+	}
+	return h, nil
+}
+
+// ModuleSet is the app grid: the modules sorted by their German name
+// (English, then the ID if there is none) with the origins of their hosts,
+// the only ones that get CORS answers. It never changes.
+type ModuleSet struct {
+	modules []Module
+	origins map[string]bool
+}
+
+// NewModuleSet checks the addresses of mods and sorts them.
+func NewModuleSet(mods []Module) (*ModuleSet, error) {
+	set := &ModuleSet{origins: map[string]bool{}}
+	for _, m := range mods {
 		o, err := origin(m.URL)
 		if err != nil {
 			return nil, fmt.Errorf("topbar: module %s: %w", m.ID, err)
 		}
-		h.origins[o] = true
-		h.modules = append(h.modules, m)
+		set.origins[o] = true
+		set.modules = append(set.modules, m)
 	}
-	slices.SortStableFunc(h.modules, func(a, b Module) int { return strings.Compare(sortName(a), sortName(b)) })
-	return h, nil
+	slices.SortStableFunc(set.modules, func(a, b Module) int { return strings.Compare(sortName(a), sortName(b)) })
+	return set, nil
 }
 
 func sortName(m Module) string {
@@ -217,9 +242,9 @@ func origin(raw string) (string, error) {
 // port, no trailing dot); any other spelling, a path, "null" and every
 // other value is refused rather than answered with a value the browser
 // would not accept.
-func (h *Handler) allowedOrigin(r *http.Request) (string, bool) {
+func (h *Handler) allowedOrigin(r *http.Request, set *ModuleSet) (string, bool) {
 	vals := r.Header.Values("Origin")
-	if len(vals) != 1 || !h.origins[vals[0]] {
+	if len(vals) != 1 || !set.origins[vals[0]] {
 		return "", false
 	}
 	return vals[0], true
@@ -235,7 +260,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	o, cors := h.allowedOrigin(r)
+	set := h.modules()
+	o, cors := h.allowedOrigin(r, set)
 	switch r.Method {
 	case http.MethodOptions:
 		// Only a plain GET: no extra request headers, so no Authorization
@@ -271,7 +297,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	mods, err := h.visible(r.Context(), p.ID)
+	mods, err := h.visible(r.Context(), set, p.ID)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -332,10 +358,10 @@ type ModuleEntry struct {
 	URL  string            `json:"url"`
 }
 
-// visible returns the modules accountID may see, in the order of h.modules.
-func (h *Handler) visible(ctx context.Context, accountID string) ([]ModuleEntry, error) {
+// visible returns the modules of set accountID may see, in their order.
+func (h *Handler) visible(ctx context.Context, set *ModuleSet, accountID string) ([]ModuleEntry, error) {
 	out := []ModuleEntry{}
-	for _, m := range h.modules {
+	for _, m := range set.modules {
 		ok := len(m.Rights) == 0
 		for _, right := range m.Rights {
 			if ok {

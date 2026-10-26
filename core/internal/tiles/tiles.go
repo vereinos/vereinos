@@ -72,11 +72,12 @@ type Options struct {
 	// clients) in the order of their registration, read at every desk
 	// request: a module removed since no longer shows its data.
 	Modules func(ctx context.Context) ([]*manifest.Manifest, error)
-	// ModuleURLs are the addresses of the module surfaces by module ID
-	// (ingress.ModuleURL): where a tile without its own link leads, and
-	// the only host a module may link to besides the core. A value that is
-	// no absolute http(s) URL is left out.
-	ModuleURLs map[string]string
+	// ModuleURLs returns the addresses of the module surfaces by module ID
+	// (ingress.ModuleURL), read at every call: where a tile without its
+	// own link leads, and the only host a module may link to besides the
+	// core. A value that is no absolute http(s) URL is left out; nil means
+	// none.
+	ModuleURLs func() map[string]string
 	// Now replaces time.Now; tests fix the clock.
 	Now    func() time.Time
 	Logger *slog.Logger
@@ -89,9 +90,7 @@ type Service struct {
 	rights  Rights
 	clients Clients
 	modules func(ctx context.Context) ([]*manifest.Manifest, error)
-	// urls are the module addresses, origins their scheme://host[:port].
-	urls    map[string]string
-	origins map[string]string
+	urls    func() map[string]string
 	now     func() time.Time
 	log     *slog.Logger
 	// floor gives every authenticated module call the same minimum
@@ -105,11 +104,9 @@ func New(opts Options) (*Service, error) {
 		return nil, errors.New("tiles: store, rights, clients and modules are required")
 	}
 	s := &Service{st: opts.Store, db: opts.Store.DB(), rights: opts.Rights, clients: opts.Clients, modules: opts.Modules,
-		urls: map[string]string{}, origins: map[string]string{}, now: opts.Now, log: opts.Logger}
-	for id, u := range opts.ModuleURLs {
-		if o, ok := origin(u); ok && desk.ValidURL(u) {
-			s.urls[id], s.origins[id] = u, o
-		}
+		urls: opts.ModuleURLs, now: opts.Now, log: opts.Logger}
+	if s.urls == nil {
+		s.urls = func() map[string]string { return nil }
 	}
 	if s.now == nil {
 		s.now = time.Now
@@ -198,12 +195,25 @@ func (s *Service) validURL(module, raw string) bool {
 	if strings.HasPrefix(raw, "/") {
 		return true
 	}
-	own, ok := s.origins[module]
+	_, own, ok := s.moduleURL(module)
 	if !ok {
 		return false
 	}
 	o, ok := origin(raw)
 	return ok && o == own
+}
+
+// moduleURL returns the address of module and its scheme://host[:port],
+// if it has a valid one.
+func (s *Service) moduleURL(module string) (u, o string, ok bool) {
+	u, ok = s.urls()[module]
+	if !ok || !desk.ValidURL(u) {
+		return "", "", false
+	}
+	if o, ok = origin(u); !ok {
+		return "", "", false
+	}
+	return u, o, true
 }
 
 // origin returns scheme://host[:port] of an absolute http(s) URL,
@@ -303,7 +313,7 @@ func (s *Service) item(module string, t stored, now time.Time) (desk.Item, bool)
 	// The address of a module can change with a restart; a link to an old
 	// one falls back to the current address.
 	if u == "" || !s.validURL(module, u) {
-		u = s.urls[module]
+		u, _, _ = s.moduleURL(module)
 	}
 	if u == "" {
 		return desk.Item{}, false

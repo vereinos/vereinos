@@ -99,14 +99,14 @@ describe('module overview', () => {
     expect(kasse.querySelector('[role="progressbar"]')?.hasAttribute('aria-valuenow')).toBe(false);
     expect(norm(kasse.querySelector('[data-cpu]')?.textContent)).toBe('Verbrauch gerade nicht bekannt, Grenze 0,5 Kerne');
     expect(kasse.textContent).not.toContain('Öffnen');
-    expect(kasse.querySelector('[data-sign-in-missing]')?.textContent).toContain('Anmeldung noch nicht eingerichtet');
-    // Part 3 is missing: the hint names the commands and the restart.
-    const hint = kasse.querySelector('[data-not-reachable]')!;
-    expect(norm(hint.textContent)).toContain('Installiert, aber noch nicht erreichbar.');
-    expect(hint.textContent).toContain('vos-core oidc-client set, vos-core ingress set');
-    expect(hint.textContent).toContain('erst nach einem Neustart des Kerns');
-    expect(hint.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module#nach-dem-installieren');
-    expect(imk.querySelector('[data-not-reachable]')).toBeNull();
+    // Sign-in missing: text with a symbol and "Set up"; no restart, no commands.
+    const missing = kasse.querySelector('[data-sign-in-missing]')!;
+    expect(missing.textContent).toContain('Anmeldung nicht eingerichtet');
+    expect(missing.querySelector('svg')).not.toBeNull();
+    expect(norm(missing.querySelector('[data-set-up]')?.textContent)).toBe('Einrichten');
+    expect(main().textContent).not.toContain('Neustart');
+    expect(main().textContent).not.toContain('vos-core');
+    expect(main().querySelector('[data-not-reachable]')).toBeNull();
 
     const termine = card('termine')!;
     expect(termine.querySelector('[data-state]')?.textContent).toBe('unbekannt');
@@ -118,6 +118,15 @@ describe('module overview', () => {
     expect(main().querySelector('[data-banner]')).toBeNull();
     expect(main().querySelector('a[href="/hilfe/module#zustaende"]')).not.toBeNull();
     expect(norm(main().querySelector('[role="status"]')?.textContent)).toMatch(/^Stand: \d{1,2}:\d{2} Uhr$/);
+  });
+
+  it('points to the help instead of "Set up" without core.modules.manage', async () => {
+    setup([() => jsonResponse({ supervisor: 'ok', modules: [KASSE] })], rightsOnly('core.system.read'));
+    await open();
+    const missing = card('kasse')!.querySelector('[data-sign-in-missing]')!;
+    expect(missing.textContent).toContain('Anmeldung nicht eingerichtet');
+    expect(missing.querySelector('[data-set-up]')).toBeNull();
+    expect(missing.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module#nach-dem-installieren');
   });
 
   it('marks a disturbed module and a full memory', async () => {
@@ -233,7 +242,8 @@ describe('module overview', () => {
     expect(norm(kasse.querySelector('[data-memory]')?.textContent)).toBe('1,536 MB of 640 MB');
     expect(kasse.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('100');
     expect(norm(kasse.querySelector('[data-cpu]')?.textContent)).toBe('50% of 0.5 cores');
-    expect(kasse.textContent).toContain('Sign-in not set up yet');
+    expect(kasse.textContent).toContain('Sign-in not set up');
+    expect(kasse.textContent).toContain('Set up');
   });
 });
 

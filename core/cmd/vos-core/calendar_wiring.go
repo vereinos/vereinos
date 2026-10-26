@@ -8,7 +8,6 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/server"
 	"codeberg.org/oerm/vereinos/core/internal/store"
-	"codeberg.org/oerm/vereinos/core/internal/topbar"
 )
 
 // wireCalendar builds the calendar (docs/kalender.md), keeps the service in
@@ -16,7 +15,7 @@ import (
 // returns the mounts of the session API with the feed and of the module
 // endpoint.
 func wireCalendar(c *core, deskAPI *desk.Handler) ([]server.Option, error) {
-	svc, err := newCalendar(c.st, c.roles, c.topbarModules, c.publicURL)
+	svc, err := newCalendar(c.st, c.roles, c.mods.urls, c.publicURL)
 	if err != nil {
 		return nil, err
 	}
@@ -38,13 +37,8 @@ func wireCalendar(c *core, deskAPI *desk.Handler) ([]server.Option, error) {
 
 // newCalendar builds the calendar service: its sources are the registered
 // OIDC clients, read at every call, so a module set later shows up without
-// a restart; a module links only to the address the ingress serves it
-// under since the start.
-func newCalendar(st *store.Store, rights calendar.Rights, mods []topbar.Module, publicURL string) (*calendar.Service, error) {
-	urls := map[string]string{}
-	for _, m := range mods {
-		urls[m.ID] = m.URL
-	}
+// a restart; a module links only to the address urls returns for it.
+func newCalendar(st *store.Store, rights calendar.Rights, urls func() map[string]string, publicURL string) (*calendar.Service, error) {
 	return calendar.New(calendar.Options{
 		Store:      st,
 		Rights:     rights,

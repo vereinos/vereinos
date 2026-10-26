@@ -488,9 +488,9 @@ type core struct {
 	// calendar keeps the events of the modules; wireCalendar sets it in
 	// newHandler, before the purge loop starts.
 	calendar *calendar.Service
-	// topbarModules are the modules of the app grid of the top bar: those
-	// the ingress serves.
-	topbarModules []topbar.Module
+	// mods are the modules the ingress serves, with the app grid of the
+	// top bar and their addresses; reloadModules swaps them.
+	mods *moduleState
 	// publicURL and tlsMode are public_url and tls of the configuration.
 	publicURL, tlsMode string
 	// supervisorSocket is supervisor_socket of the configuration; empty
@@ -503,7 +503,8 @@ type core struct {
 
 // newCore builds the services on st. The roles catalog holds the core
 // rights and those of the modules registered as OIDC clients; rights of a
-// module registered later count from the next start. The first account
+// module registered later with the CLI count from the next start, those of
+// a module installed through the core at once (reloadModules). The first account
 // becomes admin; if that fails, auth takes the account back. An account
 // recovered while no account holds admin becomes admin as well. setupLog
 // receives the one-time setup code while no account exists; key is the
@@ -591,20 +592,24 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	// Entries set later count from the next start.
+	// Entries the CLI sets later count from the next start; modules the
+	// core installs itself come with reloadModules.
 	ingressModules, err := ingress.Load(context.Background(), st, setupLog)
 	if err != nil {
 		return nil, err
 	}
-	ingressProxy, err := ingress.New(ingressModules, ingress.Options{PublicURL: cfg.PublicURL})
+	ingressProxy, err := ingress.New(nil, ingress.Options{PublicURL: cfg.PublicURL})
 	if err != nil {
 		return nil, err
 	}
-	barModules, err := topbarModules(ingressModules, cfg.PublicURL)
+	snap, err := buildSnapshot(ingressProxy, ingressModules, nil, cfg.PublicURL)
 	if err != nil {
 		return nil, err
 	}
-	notifySvc, err := newNotify(st, rolesSvc, barModules, pushSvc)
+	mods := &moduleState{}
+	mods.store(snap)
+	ingressProxy.Use(mods.routes)
+	notifySvc, err := newNotify(st, rolesSvc, mods.urls, pushSvc)
 	if err != nil {
 		return nil, err
 	}
@@ -614,7 +619,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	}
 	membersSvc.SetBeforeErase(eraseHooks(authSvc, inboxSvc))
 	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
-		notify: notifySvc, push: pushSvc, inbox: inboxSvc, topbarModules: barModules, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
+		notify: notifySvc, push: pushSvc, inbox: inboxSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket}, nil
 }
 
@@ -787,7 +792,7 @@ func newHandler(c *core) (http.Handler, error) {
 	}
 	topbarAPI, err := topbar.NewHandler(topbar.Options{
 		CoreURL: c.publicURL, AdminURL: strings.TrimSuffix(c.publicURL, "/") + AdminPath,
-		Modules:    c.topbarModules,
+		Current:    c.mods.bar,
 		Identifier: c.auth, Accounts: topbarAccounts{c.auth}, Rights: c.roles,
 	})
 	if err != nil {
