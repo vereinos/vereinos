@@ -20,12 +20,47 @@ Die Variable setzt der Supervisor in jedes Modul mit `ingress`, unabhängig von 
 | `POST /api/v1/module/tiles` | [Kachel-Daten](tiles.md) |
 | `/api/v1/module/calendar/…` | [Termine](calendar.md) |
 | `/api/v1/module/inbox/…` | [Postfach](inbox.md) |
+| `GET /api/v1/module/members` | [Mitgliederverzeichnis](#mitgliederverzeichnis) (nur hier, nicht über die öffentliche Adresse) |
 
 Alles andere ergibt `404` mit `{"error":"not_found"}`: `/oidc/authorize` (dorthin geht der Browser über die öffentliche Adresse), die Verwaltung, die übrige API des Kerns und `/vos/*`.
 
 ## Wer fragt
 
 Der Kern erkennt das Modul an der Verbindung, nicht an dem, was es schickt: Jedes Modul hat seinen eigenen Weg zum Kern. An den Modul-APIs und am Token-Endpunkt meldet sich das Modul wie gewohnt mit `client_id` und `client_secret` an (HTTP Basic); die Client-Daten eines anderen Moduls ergeben dort `401 invalid_client`, dessen Access-Token am UserInfo-Endpunkt `401 invalid_token`. Cookies und `X-Forwarded-*` entfernt der Kern, sie zählen nicht.
+
+## Mitgliederverzeichnis
+
+Ein Modul, das Personen auswählen lässt (etwa ein Direktgespräch im Chat oder Halter und Helfer in der Imkerei), kennt sonst nur die Person, die sich gerade anmeldet. Mit der Berechtigung `core.members.read` im Manifest holt es die Liste aller aktiven Konten:
+
+```
+GET http://core:8080/api/v1/module/members
+Authorization: Basic <client_id:client_secret>
+```
+
+```json
+{"members":[{"sub":"3q2-…","name":"Erika"},{"sub":"Zk9…","name":"Max"}]}
+```
+
+- **`sub`** ist dieselbe pseudonyme Kennung wie im ID-Token des Moduls (je Modul verschieden). Über sie ordnet das Modul Einträge den angemeldeten Personen zu. Zwei Module bekommen für dieselbe Person verschiedene `sub`.
+- **`name`** ist der Anzeigename des Kontos (Claim `name`), selbst gewählt und womöglich ein Pseudonym. Weitere Angaben (E-Mail, Anschrift, Mitglieds- oder Konto-ID, Rollen, Rechte) gibt es nicht.
+- **Welche Konten:** alle, die sich gerade anmelden können. Gesperrte, ausgetretene und gelöschte Konten fehlen einfach; das Modul erfährt nicht, warum.
+- **Reihenfolge:** sortiert nach `sub`. Sie sagt nichts über Name oder Anlagezeit.
+- **Vollständig:** Die Antwort enthält immer alle Konten, ohne Seiten, Suche oder `since`. Jeder Query-Parameter ergibt `400 invalid_request`.
+
+**ETag.** Die Antwort trägt ein starkes `ETag` und `Cache-Control: private, no-cache`. Schickt das Modul es beim nächsten Abruf in `If-None-Match` mit, antwortet der Kern mit `304 Not Modified` ohne Body, solange sich nichts geändert hat. Das Modul ruft das Verzeichnis **höchstens alle 5 Minuten** ab oder wenn es gebraucht wird (etwa beim Öffnen einer Auswahl), nicht bei jeder Anfrage.
+
+**Abgleich.** Fehlt ein `sub`, das das Modul kennt, ist das Konto nicht mehr aktiv. Das Modul löscht beim nächsten Abgleich den gespeicherten Namen dazu und zeigt die Person nicht mehr zur Auswahl an. Behalten darf es Namen oder Einträge nur für einen eigenen, dokumentierten Zweck, den es unter `/vos/records` ausweist (etwa Beiträge im Chat, die stehen bleiben). `/vos/erase` gilt weiter. Taucht ein `sub` wieder auf (Konto entsperrt), ist es dieselbe Person.
+
+**Fehler** (Body `{"error":"…"}`):
+
+| Status | Wann |
+| --- | --- |
+| `401 invalid_client` | Basic-Auth fehlt, ist falsch oder gehört zu einem anderen Modul (mit `WWW-Authenticate`) |
+| `403 forbidden` | `core.members.read` steht nicht im Manifest, das der Kern zum Client gespeichert hat |
+| `400 invalid_request` | ein Query-Parameter |
+| `405` | andere Methode als `GET` oder `HEAD` (mit `Allow: GET, HEAD`) |
+
+Die Berechtigung erteilt die Administration bei der Installation (der Dialog zeigt „Mitglieder lesen“); das Prüfprotokoll hält sie als `oidc.client_set` mit dem Manifest fest. Einzelne Abrufe kommen nicht ins Prüfprotokoll. Datenschutz: [Verarbeitungsverzeichnis Mitgliederverzeichnis](../docs/datenschutz/mitgliederverzeichnis.md).
 
 ## Anmeldung mit Discovery
 

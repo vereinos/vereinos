@@ -16,7 +16,7 @@ import (
 
 // CorePermissions are the core API capabilities a module may request.
 var CorePermissions = map[string]bool{
-	"core.members.read":     true,
+	MembersRead:             true,
 	"core.members.write":    true,
 	"core.roles.read":       true,
 	"core.events.publish":   true,
@@ -28,6 +28,10 @@ var CorePermissions = map[string]bool{
 	TilesWrite:              true,
 	InboxDeliver:            true,
 }
+
+// MembersRead lets a module read the member directory over the back
+// channel (GET /api/v1/module/members, sdk/kern-erreichen.md).
+const MembersRead = "core.members.read"
 
 // CalendarWrite lets a module report events to the calendar of the core
 // (PUT /api/v1/module/calendar/events/{key}, docs/kalender.md).
