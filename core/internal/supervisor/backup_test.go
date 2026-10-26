@@ -109,7 +109,7 @@ func TestBackupCreateAndRestore(t *testing.T) {
 	}
 
 	ups := e.d.ups
-	e.d.execs = nil
+	e.d.execs, e.d.execEnv = nil, nil
 	r = e.restore(t, path, "--yes")
 	if r.code != 0 || !strings.Contains(r.stdout, "Module imkerei restored from the backup of 2026-10-23T10:00:00Z") {
 		t.Fatalf("restore: %d %s %s", r.code, r.stdout, r.stderr)
@@ -120,12 +120,31 @@ func TestBackupCreateAndRestore(t *testing.T) {
 	c := DBContainer("imkerei") + " psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres -c "
 	want := []string{
 		c + `DROP DATABASE IF EXISTS "imkerei_restore" -c CREATE DATABASE "imkerei_restore" OWNER "imkerei" -c REVOKE CONNECT ON DATABASE "imkerei_restore" FROM PUBLIC`,
-		DBContainer("imkerei") + " pg_restore --single-transaction --exit-on-error -U postgres --role=imkerei -d imkerei_restore",
+		DBContainer("imkerei") + " pg_restore --single-transaction --exit-on-error --no-password -h 127.0.0.1 -p 5432 -U imkerei -d imkerei_restore",
 		c + `DROP DATABASE IF EXISTS "imkerei_old" -c ALTER DATABASE "imkerei" RENAME TO "imkerei_old"; ALTER DATABASE "imkerei_restore" RENAME TO "imkerei"`,
 		c + `DROP DATABASE "imkerei_old"`,
 	}
 	if !slices.Equal(e.d.execs, want) {
 		t.Fatalf("execs:\n%s\nwant:\n%s", strings.Join(e.d.execs, "\n"), strings.Join(want, "\n"))
+	}
+	// pg_restore logs in as the module role; its password travels only in
+	// the environment, never in the arguments or the log.
+	pw, err := os.ReadFile(filepath.Join(moduleSecretsDir(e.dir, "imkerei"), passwordName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	password := strings.TrimSpace(string(pw))
+	for i, env := range e.d.execEnv {
+		wantEnv := []string(nil)
+		if i == 1 {
+			wantEnv = []string{"PGPASSWORD=" + password}
+		}
+		if !slices.Equal(env, wantEnv) {
+			t.Fatalf("environment of %q: %q, want %q", e.d.execs[i], env, wantEnv)
+		}
+	}
+	if strings.Contains(strings.Join(e.d.execs, " "), password) || strings.Contains(r.stderr+r.stdout, password) {
+		t.Fatal("password in the arguments or the output")
 	}
 	compose := composePath(e.dir, "imkerei")
 	if !slices.Contains(e.d.calls, "stop vos-imkerei "+compose+" imkerei") || e.d.ups != ups+1 {
@@ -369,5 +388,48 @@ func TestCompareVersions(t *testing.T) {
 	}
 	if _, err := compareVersions("2026.10", "2026.10.0"); err == nil {
 		t.Error("invalid version accepted")
+	}
+}
+
+// A run killed in the middle of pg_dump leaves the plain dump behind; the
+// next create or restore deletes it right after taking the lock.
+func TestBackupRemovesStaleDumps(t *testing.T) {
+	e := newBackupEnv(t, imkereiPG(t))
+	stale := func() {
+		t.Helper()
+		tmp := backupTmpDir(e.dir)
+		if err := os.MkdirAll(tmp, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tmp, "dump-x"), []byte(fakeDump), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stale()
+	r := e.create(t) // assertClean: backup-tmp is empty
+	if r.code != 0 {
+		t.Fatalf("create: %d %s", r.code, r.stderr)
+	}
+	stale()
+	if r := e.restore(t, strings.TrimSpace(r.stdout), "--yes"); r.code != 0 {
+		t.Fatalf("restore: %d %s", r.code, r.stderr)
+	}
+}
+
+// Without the password of the module role pg_restore cannot log in as it;
+// restore stops before it touches the module.
+func TestBackupRestoreNeedsPassword(t *testing.T) {
+	e := newBackupEnv(t, imkereiPG(t))
+	path := moduleBackup(t, e, "2026.10.0", []byte(fakeDump))
+	if err := os.Remove(filepath.Join(moduleSecretsDir(e.dir, "imkerei"), passwordName)); err != nil {
+		t.Fatal(err)
+	}
+	e.d.execs, e.d.calls = nil, nil
+	r := e.restore(t, path, "--yes")
+	if r.code != exitRuntime || !strings.Contains(r.stderr, "database password") {
+		t.Fatalf("restore: %d %s", r.code, r.stderr)
+	}
+	if len(e.d.execs) != 0 || slices.ContainsFunc(e.d.calls, func(c string) bool { return strings.HasPrefix(c, "stop ") }) {
+		t.Fatalf("docker touched: %v %v", e.d.execs, e.d.calls)
 	}
 }

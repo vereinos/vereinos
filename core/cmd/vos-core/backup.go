@@ -8,12 +8,14 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/signal"
 	"os/user"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"filippo.io/age"
@@ -66,6 +68,17 @@ Exit codes: 0 success, 1 runtime error (disk, vos-core running), 2 usage,
 configuration, user, rights, version or no matching identity, 3 damaged
 backup. See docs/backup.md.
 `
+
+// runBackupMain runs runBackup with Ctrl+C and SIGTERM ending ctx, so a
+// cancelled run still removes its plain text. SIGPIPE is ignored: a closed
+// stdout then gives keygen a write error instead of killing it after the
+// recipients file is written.
+func runBackupMain(args []string, env recoverEnv) int {
+	signal.Ignore(syscall.SIGPIPE)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return runBackup(ctx, args, env)
+}
 
 // runBackup is `vos-core backup keygen|create|verify|restore`.
 func runBackup(ctx context.Context, args []string, env recoverEnv) int {
@@ -148,7 +161,16 @@ func runBackupKeygen(args []string, env recoverEnv) int {
 		errf("%v", err)
 		return exitFor(err)
 	}
-	fmt.Fprint(env.stdout, identity)
+	if _, err := io.WriteString(env.stdout, identity); err != nil {
+		// The identity is lost: a recipients file without it would make
+		// every backup unreadable.
+		if rerr := os.Remove(*recipients); rerr != nil {
+			errf("printing the identity failed (%v), and removing %s failed too: delete it by hand, then run keygen again: %v", err, *recipients, rerr)
+		} else {
+			errf("printing the identity failed, %s was removed again; run keygen again with a working stdout: %v", *recipients, err)
+		}
+		return exitRuntime
+	}
 	fmt.Fprintf(env.stderr, `Wrote the public key (age1pq1…) to %s.
 The identity (private key) above was printed to stdout only and is stored nowhere.
 Keep it now in the password manager of the club and on paper with the board (see docs/backup.md),
@@ -462,7 +484,7 @@ func runBackupVerify(ctx context.Context, args []string, env recoverEnv) int {
 		return exitRuntime
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
-	m, files, err := extractBackup(path, ids, tmp, func(name string) bool { return name == "core.db" }, nil)
+	m, files, err := extractBackup(ctx, path, ids, tmp, func(name string) bool { return name == "core.db" }, nil)
 	if err == nil && m.Kind == backup.KindCore {
 		var schema int
 		schema, err = checkCoreCopy(ctx, tmp)
@@ -497,7 +519,8 @@ func runBackupVerify(ctx context.Context, args []string, env recoverEnv) int {
 // every name must be one coreEntry accepts and core.key must have the
 // right size. manifest, if set, sees the manifest before any data. It
 // returns the manifest and the number of data entries.
-func extractBackup(path string, ids []age.Identity, dst string, keep func(string) bool, manifest func(backup.Manifest) error) (backup.Manifest, int, error) {
+// It stops when ctx ends.
+func extractBackup(ctx context.Context, path string, ids []age.Identity, dst string, keep func(string) bool, manifest func(backup.Manifest) error) (backup.Manifest, int, error) {
 	var kind string
 	files := 0
 	m, _, err := backup.ReadFile(path, ids, backup.Handler{
@@ -518,13 +541,28 @@ func extractBackup(path string, ids []age.Identity, dst string, keep func(string
 					return kindErrorf(backup.ErrCorrupt, "backup is damaged: %s has %d bytes, not %d", auth.KeyFile, size, auth.KeySize)
 				}
 			}
+			r = ctxReader{ctx: ctx, r: r}
 			if !keep(name) {
-				return nil
+				_, err := io.Copy(io.Discard, r)
+				return err
 			}
 			return writeEntry(filepath.Join(dst, filepath.FromSlash(name)), r)
 		},
 	})
 	return m, files, err
+}
+
+// ctxReader fails with the error of ctx once it ends.
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
 }
 
 func writeEntry(target string, r io.Reader) error {
@@ -631,6 +669,18 @@ func runBackupRestore(ctx context.Context, args []string, env recoverEnv) int {
 	if !backup.LockSupported {
 		fmt.Fprintln(env.stderr, "vos-core backup restore: this system cannot tell whether vos-core runs; make sure it is stopped.")
 	}
+	// A backup create running now would read the old core.db and perhaps
+	// the new core.key.
+	unlockBackup, err := backup.TryLock(filepath.Join(dataDir, backupLockFile))
+	if errors.Is(err, backup.ErrLocked) {
+		errf("a vos-core backup create is running on %s; wait until it is done, then restore", dataDir)
+		return exitRuntime
+	}
+	if err != nil {
+		errf("%v", err)
+		return exitRuntime
+	}
+	defer func() { _ = unlockBackup() }()
 
 	if _, err := backup.SumFile(path); err != nil {
 		errf("%v", err)
@@ -643,7 +693,7 @@ func runBackupRestore(ctx context.Context, args []string, env recoverEnv) int {
 		return exitRuntime
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
-	m, _, err := extractBackup(path, ids, tmp, func(string) bool { return true }, func(m backup.Manifest) error {
+	m, _, err := extractBackup(ctx, path, ids, tmp, func(string) bool { return true }, func(m backup.Manifest) error {
 		if m.Kind != backup.KindCore {
 			return kindErrorf(backup.ErrUsage, "this is a backup of %s, not of the core; restore it with vos-supervisor backup restore", m.Kind)
 		}
@@ -670,6 +720,13 @@ func runBackupRestore(ctx context.Context, args []string, env recoverEnv) int {
 		}
 	}
 	stamp := env.now().UTC().Format("20060102T150405Z")
+	if ctx.Err() != nil {
+		errf("interrupted; nothing was changed")
+		return exitRuntime
+	}
+	// From here on a signal must not stop the run halfway: the data is
+	// moved, opened and the restore recorded.
+	ctx = context.WithoutCancel(ctx)
 
 	var before string
 	if len(existing) > 0 {

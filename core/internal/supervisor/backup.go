@@ -99,6 +99,9 @@ func backupCreate(ctx context.Context, args []string, env Env, log *slog.Logger)
 		return err
 	}
 	defer releaseLock(unlock, &err)
+	if err := removeStaleDumps(dir); err != nil {
+		return err
+	}
 	st, err := postgresModule(dir, id, exists, usagef("module %s is not installed (installed modules: vos-supervisor list)", id))
 	if err != nil {
 		return err
@@ -131,7 +134,7 @@ func backupCreate(ctx context.Context, args []string, env Env, log *slog.Logger)
 	log.Info("dumping module database", "module", id)
 	// Peer authentication at the socket inside the container: docker exec
 	// runs as the postgres user of the image, no password is needed.
-	if err := env.Docker.Exec(ctx, DBContainer(id), nil, f, dumpTimeout, "pg_dump", "--format=custom", "-U", "postgres", "-d", name); err != nil {
+	if err := env.Docker.Exec(ctx, DBContainer(id), nil, nil, f, dumpTimeout, "pg_dump", "--format=custom", "-U", "postgres", "-d", name); err != nil {
 		return withStderr(fmt.Errorf("module %s: pg_dump failed: %w", id, err), err)
 	}
 	if err := f.Close(); err != nil {
@@ -312,6 +315,9 @@ func backupRestore(ctx context.Context, args []string, env Env, log *slog.Logger
 		return err
 	}
 	defer releaseLock(unlock, &err)
+	if err := removeStaleDumps(dir); err != nil {
+		return err
+	}
 	st, err := postgresModule(dir, id, exists,
 		usagef("module %s is not installed; install version %s first: vos-supervisor install --manifest <module.json of %s %s>, then restore", id, m.Version, id, m.Version))
 	if err != nil {
@@ -344,6 +350,10 @@ func backupRestore(ctx context.Context, args []string, env Env, log *slog.Logger
 	if !ok {
 		return fmt.Errorf("%w: the backup holds no database dump", backup.ErrCorrupt)
 	}
+	password, err := modulePassword(dir, id)
+	if err != nil {
+		return err
+	}
 	if err := dbReady(ctx, env, dir, id); err != nil {
 		return err
 	}
@@ -354,7 +364,7 @@ func backupRestore(ctx context.Context, args []string, env Env, log *slog.Logger
 		return err
 	}
 	start := time.Now()
-	if err := restoreDatabase(ctx, env, id, name, path, ids, want); err != nil {
+	if err := restoreDatabase(ctx, env, id, name, password, path, ids, want); err != nil {
 		// Cleanup runs even if ctx ended (SIGTERM), with its own time limits.
 		cctx := context.WithoutCancel(ctx)
 		cleanup := psql(cctx, env, id, `DROP DATABASE IF EXISTS "`+name+`_restore"`)
@@ -388,7 +398,7 @@ func readManifest(path string, ids []age.Identity) (backup.Manifest, error) {
 // was read to its end with the checksum want of the dump. The module must
 // be stopped. On error <name> is unchanged; the caller drops
 // <name>_restore.
-func restoreDatabase(ctx context.Context, env Env, id, name, path string, ids []age.Identity, want string) error {
+func restoreDatabase(ctx context.Context, env Env, id, name, password, path string, ids []age.Identity, want string) error {
 	restoreDB, oldDB := name+"_restore", name+"_old"
 	if err := psql(ctx, env, id,
 		`DROP DATABASE IF EXISTS "`+restoreDB+`"`,
@@ -399,10 +409,13 @@ func restoreDatabase(ctx context.Context, env Env, id, name, path string, ids []
 	_, _, err := backup.ReadFile(path, ids, backup.Handler{Entry: func(n string, _ int64, r io.Reader) error {
 		h := sha256.New()
 		in := io.TeeReader(r, h)
-		// --role: after connecting, everything runs as the module role, so
-		// a crafted dump gets no superuser rights (COPY … PROGRAM and the like).
-		if err := env.Docker.Exec(ctx, DBContainer(id), in, io.Discard, dumpTimeout,
-			"pg_restore", "--single-transaction", "--exit-on-error", "-U", "postgres", "--role="+name, "-d", restoreDB); err != nil {
+		// Logged in as the module role over TCP, not as postgres with
+		// --role: SET ROLE is no boundary, a crafted dump could RESET ROLE
+		// and run COPY … PROGRAM as superuser. The password goes only into
+		// the environment, never into argv.
+		if err := env.Docker.Exec(ctx, DBContainer(id), []string{"PGPASSWORD=" + password}, in, io.Discard, dumpTimeout,
+			"pg_restore", "--single-transaction", "--exit-on-error", "--no-password",
+			"-h", "127.0.0.1", "-p", "5432", "-U", name, "-d", restoreDB); err != nil {
 			// Not the messages of pg_restore: they may quote rows.
 			return fmt.Errorf("pg_restore failed (%w); the log of the database tells why: docker logs %s", unwrapExec(err), DBContainer(id))
 		}
@@ -431,6 +444,60 @@ func restoreDatabase(ctx context.Context, env Env, id, name, path string, ids []
 	return nil
 }
 
+// modulePassword reads the password of the module role from
+// secrets/<id>/db_password. It is never logged and goes to the database
+// only through the environment of docker exec.
+func modulePassword(dir, id string) (string, error) {
+	missing := fmt.Errorf("module %s: its database password %s is missing, so the backup cannot be restored as the module role; reinstall the module (vos-supervisor install) or put the file back",
+		id, filepath.Join(moduleSecretsDir(dir, id), passwordName))
+	exists, err := existingSecretsDir(dir, id)
+	if err != nil {
+		return "", err
+	}
+	if !exists {
+		return "", missing
+	}
+	path := filepath.Join(moduleSecretsDir(dir, id), passwordName)
+	fi, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", missing
+	}
+	if err != nil {
+		return "", err
+	}
+	if !fi.Mode().IsRegular() || fi.Size() > 1024 {
+		return "", usagef("%s must be a regular file with the password of the module role", path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	pw := strings.TrimSpace(string(data))
+	if pw == "" || strings.ContainsAny(pw, "\x00\n\r") {
+		return "", usagef("%s holds no valid password", path)
+	}
+	return pw, nil
+}
+
+// removeStaleDumps deletes plain dumps that a run killed in the middle of
+// pg_dump left in backup-tmp/. The caller holds the lock of the state
+// directory, so no other run is using them.
+func removeStaleDumps(dir string) error {
+	if exists, err := existingPrivateDir(backupTmpDir(dir)); err != nil || !exists {
+		return err
+	}
+	left, err := filepath.Glob(filepath.Join(backupTmpDir(dir), "dump-*"))
+	if err != nil {
+		return err
+	}
+	for _, p := range left {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove the leftover plain dump %s: %w", p, err)
+		}
+	}
+	return nil
+}
+
 // unwrapExec returns the exit status of a failed command without its stderr.
 func unwrapExec(err error) error {
 	var ee *ExecError
@@ -447,7 +514,7 @@ func psql(ctx context.Context, env Env, id string, statements ...string) error {
 	for _, s := range statements {
 		args = append(args, "-c", s)
 	}
-	if err := env.Docker.Exec(ctx, DBContainer(id), nil, io.Discard, psqlTimeout, args...); err != nil {
+	if err := env.Docker.Exec(ctx, DBContainer(id), nil, nil, io.Discard, psqlTimeout, args...); err != nil {
 		return withStderr(fmt.Errorf("psql: %w", err), err)
 	}
 	return nil

@@ -11,6 +11,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -770,7 +771,99 @@ func TestBackupDamagedDatabase(t *testing.T) {
 	f.assertNoLeftovers()
 	after := snapshotDir(t, f.dataDir)
 	delete(after, filepath.Join(f.dataDir, coreLockFile))
+	delete(after, filepath.Join(f.dataDir, backupLockFile))
 	if !mapsEqual(before, after) {
 		t.Fatalf("data_dir changed:\nbefore %v\nafter  %v", before, after)
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("no space left on device") }
+
+// If the identity cannot be printed it is lost; the recipients file must
+// not stay, or every later backup would be unreadable.
+func TestBackupKeygenStdoutFails(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "backup-recipients.txt")
+	var errOut bytes.Buffer
+	code := runBackup(context.Background(), []string{"keygen", "--recipients", path}, recoverEnv{
+		stdout: failingWriter{}, stderr: &errOut, euid: os.Geteuid, now: time.Now,
+	})
+	if code != exitRuntime || !strings.Contains(errOut.String(), "was removed again") || strings.Contains(errOut.String(), "AGE-SECRET-KEY") {
+		t.Fatalf("keygen: %d %s", code, errOut.String())
+	}
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("recipients file still there: %v", err)
+	}
+}
+
+// restore and create exclude each other through backup.lock.
+func TestBackupLockExcludes(t *testing.T) {
+	if !backup.LockSupported {
+		t.Skip("no flock on this system")
+	}
+	f := newBackupFixture(t)
+	path := f.create()
+	touchLock(t, filepath.Join(f.dataDir, coreLockFile))
+	before := snapshotDir(t, f.dataDir)
+	unlock, err := backup.TryLock(filepath.Join(f.dataDir, backupLockFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr := f.run("", "restore", path, "--identity", f.identity, "--replace")
+	if code != exitRuntime || !strings.Contains(stderr, "backup create is running") {
+		t.Fatalf("restore during create: %d %s", code, stderr)
+	}
+	code, _, stderr = f.run("", "create", "--recipients", f.recipients)
+	if code != exitRuntime || !strings.Contains(stderr, "another vos-core backup create") {
+		t.Fatalf("second create: %d %s", code, stderr)
+	}
+	if err := unlock(); err != nil {
+		t.Fatal(err)
+	}
+	if after := snapshotDir(t, f.dataDir); !mapsEqual(before, after) {
+		t.Fatalf("data_dir changed:\n%v\n%v", before, after)
+	}
+	f.assertNoLeftovers()
+}
+
+// A cancelled run (Ctrl+C, SIGTERM) removes its plain text and changes nothing.
+func TestBackupCancelled(t *testing.T) {
+	f := newBackupFixture(t)
+	path := f.create()
+	tmp := privateTempDir(t)
+	t.Setenv("TMPDIR", tmp)
+	touchLock(t, filepath.Join(f.dataDir, coreLockFile))
+	before := snapshotDir(t, f.dataDir)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, args := range [][]string{
+		{"verify", path, "--identity", f.identity},
+		{"restore", path, "--identity", f.identity, "--replace"},
+	} {
+		var out, errOut bytes.Buffer
+		code := runBackup(ctx, args, recoverEnv{environ: f.environ, stdout: &out, stderr: &errOut, euid: os.Geteuid, now: time.Now})
+		if code != exitRuntime || !strings.Contains(errOut.String(), "canceled") {
+			t.Fatalf("%s: %d %s%s", args[0], code, out.String(), errOut.String())
+		}
+		if left, _ := os.ReadDir(tmp); len(left) > 0 {
+			t.Fatalf("%s left %v in the temp directory", args[0], left)
+		}
+		f.assertNoLeftovers()
+	}
+	if after := snapshotDir(t, f.dataDir); !mapsEqual(before, after) {
+		t.Fatalf("data_dir changed:\n%v\n%v", before, after)
+	}
+}
+
+// touchLock creates the lock file at path, as a first run would.
+func touchLock(t *testing.T, path string) {
+	t.Helper()
+	unlock, err := backup.TryLock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := unlock(); err != nil {
+		t.Fatal(err)
 	}
 }

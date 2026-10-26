@@ -8,4 +8,6 @@ import "os"
 // keeps ownership in ACLs; the directory and symlink check still applies.
 func checkOwner(string, os.FileInfo, int) error { return nil }
 
+func checkFileOwner(string, os.FileInfo, int) error { return nil }
+
 func writableModes() bool { return false }

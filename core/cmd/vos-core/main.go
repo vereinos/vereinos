@@ -108,7 +108,7 @@ func main() {
 		case "config":
 			os.Exit(runConfig(os.Args[2:], env))
 		case "backup":
-			os.Exit(runBackup(context.Background(), os.Args[2:], env))
+			os.Exit(runBackupMain(os.Args[2:], env))
 		}
 	}
 	cfg, err := config.Load(os.Environ())

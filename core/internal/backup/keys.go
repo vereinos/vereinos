@@ -23,8 +23,13 @@ const maxKeyFile = 1 << 20
 // one per line, empty lines and lines starting with "#" are ignored. Both
 // post-quantum (age1pq1…) and X25519 (age1…) keys are accepted, but not
 // mixed: age refuses to encrypt to both. A missing or empty file, a file
-// others may change and an invalid line give an error wrapping ErrUsage.
+// others may change, a file of another user than root or this one and an
+// invalid line give an error wrapping ErrUsage.
 func ReadRecipients(path string) ([]age.Recipient, error) {
+	return readRecipients(path, os.Geteuid())
+}
+
+func readRecipients(path string, euid int) ([]age.Recipient, error) {
 	hint := fmt.Sprintf("create it with: sudo vos-core backup keygen --recipients %s (see docs/backup.md)", path)
 	info, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -38,6 +43,9 @@ func ReadRecipients(path string) ([]age.Recipient, error) {
 	}
 	if perm := info.Mode().Perm(); perm&0o022 != 0 && writableModes() {
 		return nil, usagef("recipients file %s has mode %04o: others could add their own key and read every backup; run: sudo chmod 644 %s", path, perm, path)
+	}
+	if err := checkFileOwner(path, info, euid); err != nil {
+		return nil, err
 	}
 	data, err := readLimited(path)
 	if err != nil {

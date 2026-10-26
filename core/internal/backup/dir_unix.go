@@ -17,5 +17,14 @@ func checkOwner(path string, info os.FileInfo, uid int) error {
 	return nil
 }
 
+// checkFileOwner requires that the recipients file belongs to root or to
+// euid: its owner could add a key and read every later backup.
+func checkFileOwner(path string, info os.FileInfo, euid int) error {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok && st.Uid != 0 && int(st.Uid) != euid {
+		return usagef("recipients file %s belongs to user %d, neither root nor the user %d this runs as: that user could add their own key and read every backup; run: sudo chown root %s", path, st.Uid, euid, path)
+	}
+	return nil
+}
+
 // writableModes reports whether mode bits tell who may change a file.
 func writableModes() bool { return true }

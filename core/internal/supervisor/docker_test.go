@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,6 +52,12 @@ func TestMain(m *testing.M) {
 			os.Exit(4)
 		}
 		fmt.Println("{}") // labels for inspect; the other calls ignore stdout
+		os.Exit(0)
+	case "execenv":
+		out := strings.Join(os.Args[1:], " ") + "\nPGPASSWORD=" + os.Getenv("PGPASSWORD") + "\n"
+		if err := os.WriteFile(os.Getenv("VOS_FAKE_DOCKER_OUT"), []byte(out), 0o600); err != nil {
+			os.Exit(4)
+		}
 		os.Exit(0)
 	case "novolume":
 		fmt.Fprintln(os.Stderr, "Error response from daemon: get vos-mod-a-data: no such volume")
@@ -255,4 +262,28 @@ func sameDir(t *testing.T, a, b string) bool {
 		t.Fatal(err)
 	}
 	return os.SameFile(fa, fb)
+}
+
+// Exec hands values of env to docker through its environment; the
+// arguments carry only the names.
+func TestCLIExecEnv(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "argv")
+	t.Setenv("VOS_FAKE_DOCKER_OUT", out)
+	t.Setenv("PGPASSWORD", "from the parent")
+	c := fakeCLI(t, "execenv")
+	err := c.Exec(context.Background(), "vos-db-a-postgres", []string{"PGPASSWORD=s3cret"}, strings.NewReader(""), io.Discard, 10*time.Second, "pg_restore", "-U", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "exec -i -e PGPASSWORD vos-db-a-postgres pg_restore -U a\nPGPASSWORD=s3cret\n"
+	if string(data) != want {
+		t.Fatalf("got %q, want %q", data, want)
+	}
+	if err := c.Exec(context.Background(), "c", []string{"novalue"}, nil, io.Discard, time.Second, "true"); err == nil {
+		t.Fatal("entry without = accepted")
+	}
 }

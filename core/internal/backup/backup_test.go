@@ -6,11 +6,13 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -769,5 +771,172 @@ func TestMkdirPrivate(t *testing.T) {
 		if fi, _ := os.Stat(dir); fi.Mode().Perm() != 0o700 {
 			t.Fatalf("mode %v", fi.Mode())
 		}
+	}
+}
+
+// rawHeader is a ustar header block, for entries archive/tar does not write.
+func rawHeader(name string, typeflag byte, size int64) []byte {
+	b := make([]byte, 512)
+	copy(b[0:100], name)
+	copy(b[100:108], "0000600\x00")
+	copy(b[108:116], "0000000\x00")
+	copy(b[116:124], "0000000\x00")
+	copy(b[124:136], fmt.Sprintf("%011o\x00", size))
+	copy(b[136:148], "00000000000\x00")
+	b[156] = typeflag
+	copy(b[257:263], "ustar\x00")
+	copy(b[263:265], "00")
+	for i := 148; i < 156; i++ {
+		b[i] = ' '
+	}
+	var s int
+	for _, c := range b {
+		s += int(c)
+	}
+	copy(b[148:156], fmt.Sprintf("%06o\x00 ", s))
+	return b
+}
+
+func padBlock(data []byte) []byte {
+	if r := len(data) % 512; r != 0 {
+		data = append(data, make([]byte, 512-r)...)
+	}
+	return data
+}
+
+func paxRecord(k, v string) string {
+	rest := " " + k + "=" + v + "\n"
+	n := len(rest)
+	for len(strconv.Itoa(n))+len(rest) != n {
+		n = len(strconv.Itoa(n)) + len(rest)
+	}
+	return strconv.Itoa(n) + rest
+}
+
+// encryptRaw encrypts a hand-made tar like craft.
+func encryptRaw(t *testing.T, rcpt age.Recipient, tarData []byte) string {
+	t.Helper()
+	var buf bytes.Buffer
+	aw, err := age.Encrypt(&buf, rcpt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := aw.Write(tarData); err != nil {
+		t.Fatal(err)
+	}
+	if err := aw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "crafted.tar.age")
+	put(t, p, buf.Bytes())
+	return p
+}
+
+// A few KiB must not unpack into terabytes: archive/tar fills the holes of
+// a PAX sparse entry with zeros, and a header may claim any size.
+func TestSizeBombs(t *testing.T) {
+	id, rcpt := keypair(t)
+	man, _ := json.Marshal(Manifest{Format: Format, Kind: KindCore, CreatedAt: created})
+	start := append(rawHeader(ManifestName, tar.TypeReg, int64(len(man))), padBlock(append([]byte(nil), man...))...)
+	end := make([]byte, 1024)
+
+	pax := paxRecord("GNU.sparse.major", "1") + paxRecord("GNU.sparse.minor", "0") +
+		paxRecord("GNU.sparse.name", "core.db") + paxRecord("GNU.sparse.realsize", "1099511627776")
+	sparseMap := padBlock([]byte("1\n0\n0\n"))
+	var sparse []byte
+	sparse = append(sparse, start...)
+	sparse = append(sparse, rawHeader("PaxHeaders/core.db", tar.TypeXHeader, int64(len(pax)))...)
+	sparse = append(sparse, padBlock([]byte(pax))...)
+	sparse = append(sparse, rawHeader("GNUSparseFile.0/core.db", tar.TypeReg, int64(len(sparseMap)))...)
+	sparse = append(sparse, sparseMap...)
+	sparse = append(sparse, end...)
+
+	var huge []byte
+	huge = append(huge, start...)
+	huge = append(huge, rawHeader("core.db", tar.TypeReg, 1<<30)...)
+	huge = append(huge, make([]byte, 4096)...)
+	huge = append(huge, end...)
+
+	cases := []struct {
+		name, tar, want string
+		fromFile        bool
+	}{
+		{"sparse from file", string(sparse), "sparse file", true},
+		{"sparse from stream", string(sparse), "sparse file", false},
+		{"size larger than the file", string(huge), "claims more bytes", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := encryptRaw(t, rcpt, []byte(tc.tar))
+			var got int64
+			h := Handler{Entry: func(_ string, _ int64, r io.Reader) error {
+				n, err := io.Copy(io.Discard, r)
+				got += n
+				return err
+			}}
+			var err error
+			if tc.fromFile {
+				_, _, err = ReadFile(p, []age.Identity{id}, h)
+			} else {
+				f, ferr := os.Open(p)
+				if ferr != nil {
+					t.Fatal(ferr)
+				}
+				defer f.Close()
+				_, _, err = Read(f, []age.Identity{id}, h)
+			}
+			if !errors.Is(err, ErrCorrupt) || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err %v, want ErrCorrupt with %q", err, tc.want)
+			}
+			if got > 0 {
+				t.Fatalf("handler read %d bytes", got)
+			}
+		})
+	}
+}
+
+// An entry may not hand on more bytes than tar read from the backup.
+func TestRecordReaderLimit(t *testing.T) {
+	c := &countReader{r: strings.NewReader(strings.Repeat("h", 512))}
+	if _, err := io.Copy(io.Discard, c); err != nil {
+		t.Fatal(err)
+	}
+	rec := &recordReader{r: bytes.NewReader(make([]byte, 600)), counted: c}
+	n, _ := io.Copy(io.Discard, rec)
+	if rec.err == nil || n > 600 {
+		t.Fatalf("read %d bytes, err %v", n, rec.err)
+	}
+	ok := &recordReader{r: bytes.NewReader(make([]byte, 100)), counted: &countReader{n: 512}}
+	if _, err := io.Copy(io.Discard, ok); err != nil || ok.err != nil {
+		t.Fatalf("err %v %v", err, ok.err)
+	}
+}
+
+// The recipients file must belong to root or to the user this runs as.
+func TestRecipientsOwner(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no owner check on Windows")
+	}
+	_, pq := keypair(t)
+	p := filepath.Join(t.TempDir(), "backup-recipients.txt")
+	put(t, p, []byte(pq.(*age.HybridRecipient).String()+"\n"))
+	if err := os.Chmod(p, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	euid := os.Geteuid()
+	if _, err := readRecipients(p, euid); err != nil {
+		t.Fatalf("own file: %v", err)
+	}
+	other := euid + 1
+	if euid == 0 {
+		// As root, give the file to someone else.
+		if err := os.Chown(p, 4242, -1); err != nil {
+			t.Fatal(err)
+		}
+		other = 0
+	}
+	_, err := readRecipients(p, other)
+	if !errors.Is(err, ErrUsage) || !strings.Contains(err.Error(), "chown root") {
+		t.Fatalf("file of another user: %v, want ErrUsage with chown", err)
 	}
 }

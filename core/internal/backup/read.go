@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"slices"
+	"strings"
 
 	"filippo.io/age"
 )
@@ -33,14 +34,20 @@ type Handler struct {
 	Entry func(name string, size int64, r io.Reader) error
 }
 
-// ReadFile is Read on the file at path.
+// ReadFile is Read on the file at path. The entries of the tar may not
+// claim more bytes than the file has: an uncompressed tar inside age is
+// never larger than the file.
 func ReadFile(path string, ids []age.Identity, h Handler) (Manifest, map[string]string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return Manifest{}, nil, err
 	}
 	defer f.Close()
-	return Read(f, ids, h)
+	info, err := f.Stat()
+	if err != nil {
+		return Manifest{}, nil, err
+	}
+	return read(f, info.Size(), ids, h)
 }
 
 // Read decrypts the backup from src with one of ids and checks it in one
@@ -51,6 +58,12 @@ func ReadFile(path string, ids []age.Identity, h Handler) (Manifest, map[string]
 // ErrCorrupt, no matching identity ErrWrongIdentity. Read never writes
 // anything itself; h decides what happens with the content.
 func Read(src io.Reader, ids []age.Identity, h Handler) (Manifest, map[string]string, error) {
+	return read(src, -1, ids, h)
+}
+
+// read is Read; srcSize, if not negative, is the size of src and bounds
+// the sizes the tar headers claim.
+func read(src io.Reader, srcSize int64, ids []age.Identity, h Handler) (Manifest, map[string]string, error) {
 	if len(ids) == 0 {
 		return Manifest{}, nil, usagef("no identity given")
 	}
@@ -62,7 +75,11 @@ func Read(src io.Reader, ids []age.Identity, h Handler) (Manifest, map[string]st
 		}
 		return Manifest{}, nil, corruptf("cannot read the encryption header: %v", err)
 	}
-	tr := tar.NewReader(plain)
+	// tar may hand out bytes it never read (sparse files): what the
+	// entries deliver is checked against what tar took from age.
+	counted := &countReader{r: plain}
+	tr := tar.NewReader(counted)
+	var claimed int64
 	next := func() (*tar.Header, error) {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -73,6 +90,17 @@ func Read(src io.Reader, ids []age.Identity, h Handler) (Manifest, map[string]st
 		}
 		if hdr.Typeflag != tar.TypeReg || !fs.ValidPath(hdr.Name) || hdr.Name == "." || hdr.Size < 0 {
 			return nil, corruptf("unexpected entry %q", hdr.Name)
+		}
+		// archive/tar turns PAX sparse files into regular entries whose
+		// holes it fills with zeros: a few bytes could claim terabytes.
+		for k := range hdr.PAXRecords {
+			if strings.HasPrefix(k, "GNU.sparse.") {
+				return nil, corruptf("entry %q is a sparse file", hdr.Name)
+			}
+		}
+		claimed += hdr.Size
+		if srcSize >= 0 && (hdr.Size > srcSize || claimed > srcSize) {
+			return nil, corruptf("entry %q claims more bytes than the backup has", hdr.Name)
 		}
 		return hdr, nil
 	}
@@ -122,7 +150,7 @@ func Read(src io.Reader, ids []age.Identity, h Handler) (Manifest, map[string]st
 			return m, nil, corruptf("entry %q appears twice", hdr.Name)
 		}
 		hash := sha256.New()
-		rec := &recordReader{r: tr}
+		rec := &recordReader{r: tr, counted: counted}
 		in := io.TeeReader(rec, hash)
 		var herr error
 		if h.Entry != nil {
@@ -209,15 +237,35 @@ func sum(data []byte) string {
 }
 
 // recordReader keeps the first error other than io.EOF that r returns.
+// It also fails once the entries together delivered more bytes than tar
+// read from counted, which only an entry without real data can do.
 type recordReader struct {
-	r   io.Reader
-	err error
+	r       io.Reader
+	counted *countReader
+	err     error
 }
 
 func (r *recordReader) Read(p []byte) (int, error) {
 	n, err := r.r.Read(p)
+	r.counted.delivered += int64(n)
+	if r.counted.delivered > r.counted.n && err == nil {
+		err = errors.New("an entry yields more bytes than the backup holds")
+	}
 	if err != nil && !errors.Is(err, io.EOF) && r.err == nil {
 		r.err = err
 	}
+	return n, err
+}
+
+// countReader counts the bytes read from r (n) and those the entries
+// handed on (delivered).
+type countReader struct {
+	r            io.Reader
+	n, delivered int64
+}
+
+func (c *countReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
 	return n, err
 }

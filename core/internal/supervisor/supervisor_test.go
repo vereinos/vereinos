@@ -75,7 +75,9 @@ type fakeDocker struct {
 	// execs records Exec calls as "<container> <args…>"; exec answers them
 	// (nil: pg_dump writes fakeDump, a command with stdin reads it all).
 	execs []string
-	exec  func(container string, stdin io.Reader, stdout io.Writer, args []string) error
+	// execEnv records the environment of each Exec call, in the order of execs.
+	execEnv [][]string
+	exec    func(container string, stdin io.Reader, stdout io.Writer, args []string) error
 	// restored holds what the last pg_restore read from stdin.
 	restored []byte
 }
@@ -200,9 +202,10 @@ func (f *fakeDocker) ComposeProject(_ context.Context, kind, name string) (strin
 	return "", false, nil
 }
 
-func (f *fakeDocker) Exec(_ context.Context, container string, stdin io.Reader, stdout io.Writer, _ time.Duration, args ...string) error {
+func (f *fakeDocker) Exec(_ context.Context, container string, env []string, stdin io.Reader, stdout io.Writer, _ time.Duration, args ...string) error {
 	f.mu.Lock()
 	f.execs = append(f.execs, container+" "+strings.Join(args, " "))
+	f.execEnv = append(f.execEnv, env)
 	fn := f.exec
 	f.mu.Unlock()
 	if fn != nil {

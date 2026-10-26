@@ -39,8 +39,10 @@ type Docker interface {
 	Stats(ctx context.Context, names []string) (map[string]Usage, error)
 	// Exec runs args in the running container (docker exec, with -i when
 	// stdin is not nil) and writes its standard output to stdout; timeout
-	// limits the call. A failed command gives an *ExecError.
-	Exec(ctx context.Context, container string, stdin io.Reader, stdout io.Writer, timeout time.Duration, args ...string) error
+	// limits the call. env holds NAME=value pairs for the command: only the
+	// names go into docker's arguments, the values travel in the
+	// environment of the docker CLI. A failed command gives an *ExecError.
+	Exec(ctx context.Context, container string, env []string, stdin io.Reader, stdout io.Writer, timeout time.Duration, args ...string) error
 	// ComposeStopService stops one service of project; the others keep running.
 	ComposeStopService(ctx context.Context, project, file, service string) error
 }
@@ -245,19 +247,30 @@ func (c *CLI) ComposeStopService(ctx context.Context, project, file, service str
 	return err
 }
 
-func (c *CLI) Exec(ctx context.Context, container string, stdin io.Reader, stdout io.Writer, timeout time.Duration, args ...string) error {
+func (c *CLI) Exec(ctx context.Context, container string, env []string, stdin io.Reader, stdout io.Writer, timeout time.Duration, args ...string) error {
 	if len(args) == 0 {
 		return errors.New("docker exec: no command")
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
 	full := []string{"exec"}
 	if stdin != nil {
 		full = append(full, "-i")
 	}
+	for _, kv := range env {
+		name, _, ok := strings.Cut(kv, "=")
+		if !ok || name == "" {
+			return errors.New("docker exec: environment entry without NAME=")
+		}
+		// "-e NAME" without a value: docker takes it from its own environment.
+		full = append(full, "-e", name)
+	}
 	full = append(append(full, container), args...)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, c.bin(), full...)
 	cmd.WaitDelay = 5 * time.Second
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	cmd.Stdin, cmd.Stdout = stdin, stdout
 	stderr := &tailBuffer{max: maxStderr}
 	cmd.Stderr = stderr
