@@ -1,6 +1,6 @@
 [
   {
-    "id": "00000000-0000-4000-8000-000000000009",
+    "id": "00000000-0000-4000-8000-000000000010",
     "hiveId": "00000000-0000-4000-8000-000000000002",
     "date": "2026-10-25T12:00:00.000Z",
     "isAllDay": false,
@@ -60,11 +60,76 @@
       "warnings": [],
       "confidence": 0
     },
-    "actions": [],
+    "actions": [
+      {
+        "id": "00000000-0000-4000-8000-000000000049",
+        "hiveId": "00000000-0000-4000-8000-000000000002",
+        "inspectionId": "00000000-0000-4000-8000-000000000010",
+        "harvestId": null,
+        "date": "2026-10-25T12:00:00.000Z",
+        "type": "FEEDING",
+        "notes": "Futter für den Winter",
+        "details": {
+          "type": "FEEDING",
+          "feedType": "Syrup 2:1",
+          "amount": 2,
+          "unit": "l",
+          "feedTypeId": "SYRUP_2_1",
+          "enteredAmount": 2,
+          "enteredUnit": "l",
+          "amountG": 2660,
+          "density": 1.33,
+          "sugarContent": 66.7,
+          "sugarG": 1774.22
+        },
+        "createdByUserName": "Anna Imkerin"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000050",
+        "hiveId": "00000000-0000-4000-8000-000000000002",
+        "inspectionId": "00000000-0000-4000-8000-000000000010",
+        "harvestId": null,
+        "date": "2026-10-25T12:00:00.000Z",
+        "type": "FRAME",
+        "details": {
+          "type": "FRAME",
+          "quantity": 1
+        },
+        "createdByUserName": "Anna Imkerin"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000051",
+        "hiveId": "00000000-0000-4000-8000-000000000002",
+        "inspectionId": "00000000-0000-4000-8000-000000000010",
+        "harvestId": null,
+        "date": "2026-10-25T12:00:00.000Z",
+        "type": "MAINTENANCE",
+        "details": {
+          "type": "MAINTENANCE",
+          "component": "COVER",
+          "status": "REPLACED"
+        },
+        "createdByUserName": "Anna Imkerin"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000052",
+        "hiveId": "00000000-0000-4000-8000-000000000002",
+        "inspectionId": "00000000-0000-4000-8000-000000000010",
+        "harvestId": null,
+        "date": "2026-10-25T12:00:00.000Z",
+        "type": "NOTE",
+        "notes": "Weiselzelle gebrochen",
+        "details": {
+          "type": "NOTE",
+          "content": "Weiselzelle gebrochen"
+        },
+        "createdByUserName": "Anna Imkerin"
+      }
+    ],
     "createdByUserName": "Anna Imkerin"
   },
   {
-    "id": "00000000-0000-4000-8000-000000000006",
+    "id": "00000000-0000-4000-8000-000000000007",
     "hiveId": "00000000-0000-4000-8000-000000000002",
     "date": "2026-10-19T09:30:00.000Z",
     "isAllDay": true,

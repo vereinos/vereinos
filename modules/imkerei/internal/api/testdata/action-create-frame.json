@@ -1,0 +1,13 @@
+{
+  "id": "00000000-0000-4000-8000-000000000004",
+  "hiveId": "00000000-0000-4000-8000-000000000002",
+  "inspectionId": null,
+  "harvestId": null,
+  "date": "2026-10-20T15:00:00.000Z",
+  "type": "FRAME",
+  "details": {
+    "type": "FRAME",
+    "quantity": -2
+  },
+  "createdByUserName": "Anna Imkerin"
+}

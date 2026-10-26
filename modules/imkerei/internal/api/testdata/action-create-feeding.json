@@ -1,0 +1,25 @@
+{
+  "id": "00000000-0000-4000-8000-000000000003",
+  "hiveId": "00000000-0000-4000-8000-000000000002",
+  "inspectionId": null,
+  "harvestId": null,
+  "date": "2026-10-20T15:00:00.000Z",
+  "type": "FEEDING",
+  "notes": "abends",
+  "details": {
+    "type": "FEEDING",
+    "feedType": "Syrup 3:2",
+    "amount": 500,
+    "unit": "ml",
+    "concentration": "3:2",
+    "feedTypeId": "SYRUP_3_2",
+    "enteredAmount": 0.5,
+    "enteredUnit": "l",
+    "amountG": 655,
+    "density": 1.31,
+    "sugarContent": 61.5,
+    "sugarG": 402.825,
+    "waterAddedMl": 100
+  },
+  "createdByUserName": "Anna Imkerin"
+}

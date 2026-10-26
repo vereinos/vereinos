@@ -1,0 +1,23 @@
+{
+  "id": "00000000-0000-4000-8000-000000000003",
+  "hiveId": "00000000-0000-4000-8000-000000000002",
+  "inspectionId": null,
+  "harvestId": null,
+  "date": "2026-10-22T08:00:00.000Z",
+  "type": "FEEDING",
+  "notes": "abends",
+  "details": {
+    "type": "FEEDING",
+    "feedType": "Zuckerwasser",
+    "amount": 2,
+    "unit": "l",
+    "feedTypeId": "SYRUP_2_1",
+    "enteredAmount": 2,
+    "enteredUnit": "l",
+    "amountG": 2660,
+    "density": 1.33,
+    "sugarContent": 66.7,
+    "sugarG": 1774.22
+  },
+  "createdByUserName": "Anna Imkerin"
+}

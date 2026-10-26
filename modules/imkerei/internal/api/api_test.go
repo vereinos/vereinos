@@ -85,6 +85,8 @@ func TestGolden(t *testing.T) {
 	})
 	mustStatus(t, w, http.StatusOK)
 	golden(t, "hive-update", w)
+	mustStatus(t, e.call(c, "POST", "/api/actions", map[string]any{"hiveId": h.ID, "date": "2026-10-20T17:00:00.000Z", "type": "FEEDING",
+		"notes": "abends", "details": map[string]any{"type": "FEEDING", "feedType": "Syrup 1:1", "amount": 0.5, "unit": "L"}}), http.StatusCreated)
 	w = e.vosCall("GET", "/vos/export?subject="+anna.sub)
 	mustStatus(t, w, http.StatusOK)
 	golden(t, "vos-export", w)

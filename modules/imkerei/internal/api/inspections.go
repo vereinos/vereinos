@@ -213,8 +213,8 @@ type scoreJSON struct {
 	Confidence      float64  `json:"confidence"`
 }
 
-// inspectionJSON is inspectionResponseSchema of Stockkarte. Actions come
-// with stage 1c-ii and are empty.
+// inspectionJSON is inspectionResponseSchema of Stockkarte, with the
+// actions oldest first.
 type inspectionJSON struct {
 	ID                string           `json:"id"`
 	HiveID            string           `json:"hiveId"`
@@ -226,7 +226,7 @@ type inspectionJSON struct {
 	Observations      observationsJSON `json:"observations"`
 	Status            string           `json:"status"`
 	Score             *scoreJSON       `json:"score,omitempty"`
-	Actions           []struct{}       `json:"actions"`
+	Actions           []actionJSON     `json:"actions"`
 	CreatedByUserName *string          `json:"createdByUserName"`
 }
 
@@ -256,7 +256,7 @@ func inspectionOut(in store.Inspection, a author) inspectionJSON {
 	out := inspectionJSON{
 		ID: in.ID, HiveID: in.HiveID, Date: store.FormatTime(in.Date), IsAllDay: in.IsAllDay, Temperature: in.Temperature,
 		WeatherConditions: in.WeatherConditions, Notes: in.Notes, Observations: observationsOut(in.Observations),
-		Status: in.Status, Actions: []struct{}{}, CreatedByUserName: a.name(in.CreatedBy),
+		Status: in.Status, Actions: actionsOut(in.Actions, a), CreatedByUserName: a.name(in.CreatedBy),
 	}
 	if in.Scores.Any() && in.InspectionType != store.InspectionSubjective {
 		out.Score = &scoreJSON{
@@ -278,17 +278,24 @@ type inspectionInput struct {
 	WeatherConditions opt[string]            `json:"weatherConditions"`
 	Notes             opt[string]            `json:"notes"`
 	Observations      opt[observationsJSON]  `json:"observations"`
-	Actions           opt[[]json.RawMessage] `json:"actions"`
+	Actions           opt[[]actionInput]     `json:"actions"`
 	Weights           opt[[]json.RawMessage] `json:"weights"`
 	Status            opt[string]            `json:"status"`
 	Score             opt[scoreInput]        `json:"score"`
 }
 
 // apply validates in and copies its fields onto dst; id is left to the
-// caller. Errors name fields, never values: notes may hold anything.
+// caller. actions replace all actions of the inspection. Errors name
+// fields, never values: notes may hold anything.
 func (in inspectionInput) apply(dst *store.Inspection) error {
-	if in.Actions.Set && len(in.Actions.V) > 0 {
-		return badRequest("actions are not supported yet")
+	if in.Actions.Set {
+		list, err := in.Actions.value("actions")
+		if err != nil {
+			return err
+		}
+		if dst.Actions, err = inspectionActions(list); err != nil {
+			return err
+		}
 	}
 	if in.Weights.Set && len(in.Weights.V) > 0 {
 		return badRequest("weights are not supported yet")
@@ -564,11 +571,13 @@ func (s *server) updateInspection(w http.ResponseWriter, r *http.Request, sess *
 	}{insp.ID, insp.HiveID, insp.Status, store.FormatTime(insp.Date), insp.IsAllDay})
 }
 
-// deleteInspection answers with the text of Stockkarte; revertFrames is
-// ignored until there are frame actions.
+// deleteInspection answers with the text of Stockkarte. With
+// revertFrames=true the frames of its actions are taken back from the
+// brood boxes, else the boxes stay.
 func (s *server) deleteInspection(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	id := r.PathValue("id")
-	if err := s.Store.DeleteInspection(r.Context(), s.actor(r, sess), id); err != nil {
+	revert := r.URL.Query().Get("revertFrames") == "true"
+	if err := s.Store.DeleteInspection(r.Context(), s.actor(r, sess), id, revert); err != nil {
 		s.fail(w, r, err)
 		return
 	}
