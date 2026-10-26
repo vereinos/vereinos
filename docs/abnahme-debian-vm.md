@@ -11,6 +11,8 @@ Eine von zwei Möglichkeiten:
 
 Bei der Debian-Installation nur „SSH-Server“ und „Standard-Systemwerkzeuge“ wählen, keinen Webserver und keine Desktop-Umgebung.
 
+**Schneller mit dem Cloud-Image (lokale VM):** `debian-13-genericcloud-amd64.qcow2` von <https://cloud.debian.org/images/cloud/trixie/latest/> (Prüfsumme aus `SHA512SUMS`), auf 20 GB vergrößern (`qemu-img resize`) und mit einer cloud-init-Datei (Benutzer, SSH-Schlüssel, `sudo`) als Seed-ISO starten. Die VM braucht eine **Grafikkarte** (`virt-install --video vga`): Ohne startet das Image auf manchen Rechnern direkt nach GRUB immer wieder neu. Das Paket für `dig` heißt in Debian 13 `bind9-dnsutils`.
+
 ## 2. Domain vorbereiten (nur VPS)
 
 Eine Test-Domain oder Subdomain, bei der du DNS-Einträge anlegen kannst, z. B. `test.verein.example`. Noch nichts eintragen – die genauen Einträge nennt `install.sh` am Ende. Wer Let's-Encrypt-Limits schonen will, testet zuerst mit dem Staging-Server (siehe Schritt 6).
@@ -52,7 +54,7 @@ sha256sum -c --ignore-missing SHA256SUMS          # beide Zeilen OK
 sudo sh install.sh --deb vereinos_2026.10.0_amd64.deb --domain test.verein.example
 ```
 
-Ohne Domain (lokale VM) `--domain …` weglassen.
+Ohne Domain (lokale VM) `--domain …` weglassen. Auf einem frischen Cloud-Image fragt `install.sh` nach `--yes`, weil es den systemweiten Docker-Dienst abschaltet.
 
 **Erwartet:** Exit-Code 0, am Ende die DNS-Einträge (`test.verein.example` und `*.test.verein.example`, A bzw. AAAA), die Adresse `https://test.verein.example/einrichten` und der Einmal-Code. Ein zweiter Aufruf desselben Befehls ändert nichts und zeigt die Angaben erneut.
 
@@ -82,7 +84,7 @@ systemd-analyze security vos-core vos-supervisor --no-pager | tail -2
 4. `https://test.verein.example/einrichten` im Browser öffnen. Erwartet: gültiges Zertifikat (Schloss), Einrichtungsseite.
 5. Bei Problemen: `sudo journalctl -u vos-core -e` und [TLS, Fehlersuche](tls.md#fehlersuche).
 
-**Lokale VM ohne Domain:** Tunnel vom eigenen Rechner `ssh -L 8300:localhost:8300 <benutzer>@<vm>`, dann `http://localhost:8300/einrichten`.
+**Lokale VM ohne Domain:** Tunnel vom eigenen Rechner `ssh -L 8300:localhost:8300 <benutzer>@<vm>`, dann `http://localhost:8300/einrichten`. Läuft auf dem eigenen Rechner schon ein Kern auf 8300, in der VM `sudo vos-core config set public_url http://localhost:8301` und Neustart, dann `ssh -N -L 8301:localhost:8300 …` und `http://localhost:8301/einrichten` (die Adresse muss zum Tunnel passen, sonst scheitert der Passkey).
 
 ## 7. Einrichten und Grundfunktionen
 

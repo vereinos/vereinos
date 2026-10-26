@@ -205,4 +205,14 @@ Nicht enthalten: Signatur und SBOM (#30), APT-Repository und Upload auf Codeberg
 - `systemctl disable --now vos-core-backup.timer`, dann Update auf 2026.10.2: der Timer bleibt `disabled`/`inactive`, der andere läuft. `apt-get remove` stoppt beide Timer und alle Dienste; erneutes `install` hebt die Masken auf und startet die Timer; `purge` hinterlässt weder Verknüpfungen in `/etc/systemd/system` noch Zeitstempel.
 - `install.sh` mit kaputtem `.deb` und falscher Summe: „checksum of … does not match SHA256SUMS“, Exit-Code 2. Mit dem echten Paket: kein Docker-Hinweis von `postinst`, am Ende der Schritt `sudo vos-core backup keygen`, beide Timer aktiv.
 
-**VM vor dem ersten Release: offen** – Anleitung: [Abnahme auf einer Debian-13-VM](abnahme-debian-vm.md). Auf einer echten Debian-13-VM (KVM) von Hand: `install.sh --domain` → `vos-docker` läuft rootless (`docker info` zeigt `rootless`, Speichertreiber `overlay2`) → `vos-supervisor install` eines Testmoduls mit Speicher- und CPU-Grenzen → Zertifikat von Let's Encrypt. Das Protokoll kommt hierher.
+**VM, lokal (2026-10-26, Maintainer):** KVM/libvirt unter Cockpit, Debian 13 aus dem Cloud-Image `debian-13-genericcloud-amd64` (Kernel 6.12.113+deb13-cloud-amd64), 2 vCPU, 4 GB, 20 GB, NAT ohne öffentliche Adresse, Paket `amd64` 2026.10.0 bzw. 2026.10.1:
+
+- Vorab: `cgroup2fs`, `max_user_namespaces` 15589, Zeit synchronisiert, 80/443 frei.
+- `install.sh --deb … --yes` (ohne Domain): Exit-Code 0, Einmal-Code im Journal. Ohne `--yes` Exit-Code 2 „docker.service will be switched off“, nichts geändert.
+- `vereinos`, `vos-supervisor`, `vos-docker` aktiv; `docker info`: `name=rootless`, `overlay2`, `systemd`. Beide Benutzer ohne Zusatzgruppen; `systemd-analyze security`: `vos-core` 1.5 OK, `vos-supervisor` 1.1 OK.
+- Einrichtung im Browser über SSH-Tunnel (`public_url` `http://localhost:8301`): Einmal-Code (nach Ablauf neuer Code per `systemctl restart vereinos`), Admin mit Passkey und TOTP, Anmeldung. `/verwaltung/module` ohne Banner „Supervisor aus“; Imkerei installieren endet wie erwartet mit `pull_failed` („manifest unknown“, Image gibt es noch nicht).
+- Backup: `keygen`, `create` (0600 `vereinos`), `verify` mit und ohne Identität intakt; `restore --replace` bei gestopptem Kern, danach `audit verify` intakt und Anmeldung wie vorher.
+- `reboot`: alle drei Dienste laufen wieder. Update auf 2026.10.1 mit `apt-get install`: `vos-docker` läuft weiter (gleiche PID), Daten und Prüfprotokoll intakt, Anmeldung gelingt.
+- `apt-get purge vereinos`: Ordner, `core.json` und Benutzer bleiben und werden genannt; erneutes `install` startet mit den alten Daten.
+
+**Noch offen:** Zertifikat von Let's Encrypt mit echter Domain (VPS), ein lauffähiges Modul mit Speicher- und CPU-Grenzen und der Rückweg zum Kern (Schritt 8 der [Anleitung](abnahme-debian-vm.md)) – sobald ein Modul-Image im Katalog ist.
