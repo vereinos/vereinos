@@ -13,6 +13,7 @@ import { toOverview } from '@/lib/modules';
 
 const PATH = '/verwaltung/module';
 const API = 'GET /api/v1/modules';
+const CATALOG = 'GET /api/v1/modules/catalog';
 
 const IMKEREI = {
   id: 'imkerei',
@@ -49,15 +50,29 @@ const TERMINE = {
   resources: null,
 };
 
+/** A catalog entry of module id; ingress: it has a surface of its own. */
+const entry = (id: string, ingress: boolean) => ({
+  id,
+  name: { en: id },
+  version: '2026.10.1',
+  database: 'sqlite',
+  egress: false,
+  ingress,
+  resources: { memory_mb: 256, cpu: 0.5 },
+  permissions: [],
+  installed: true,
+});
+const CATALOG_BODY = { modules: [entry('kasse', true), entry('imkerei', true)] };
+
 const main = () => document.querySelector('main')!;
 const card = (id: string) => main().querySelector<HTMLElement>(`article[data-module="${id}"]`);
 const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 
-function setup(answers: (() => Response)[], rights?: unknown) {
+function setup(answers: (() => Response)[], rights?: unknown, catalog: () => Response = () => jsonResponse(CATALOG_BODY)) {
   let n = 0;
   return stubApi({
     rights,
-    routes: { [API]: () => answers[Math.min(n++, answers.length - 1)]!() },
+    routes: { [API]: () => answers[Math.min(n++, answers.length - 1)]!(), [CATALOG]: catalog },
   });
 }
 
@@ -121,10 +136,49 @@ describe('module overview', () => {
   });
 
   it('points to the help instead of "Set up" without core.modules.manage', async () => {
-    setup([() => jsonResponse({ supervisor: 'ok', modules: [KASSE] })], rightsOnly('core.system.read'));
+    const mock = setup([() => jsonResponse({ supervisor: 'ok', modules: [KASSE] })], rightsOnly('core.system.read'));
     await open();
+    expect(calls(mock)).not.toContain(CATALOG);
     const missing = card('kasse')!.querySelector('[data-sign-in-missing]')!;
     expect(missing.textContent).toContain('Anmeldung nicht eingerichtet');
+    expect(missing.querySelector('[data-set-up]')).toBeNull();
+    expect(missing.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module#nach-dem-installieren');
+  });
+
+  it('offers "Set up" only for a module whose catalog entry has a surface', async () => {
+    const mock = setup(
+      [() => jsonResponse({ supervisor: 'ok', modules: [KASSE, { ...IMKEREI, sign_in: false, url: undefined }] })],
+      undefined,
+      () => jsonResponse({ modules: [entry('kasse', true), entry('imkerei', false)] }),
+    );
+    await open();
+    expect(calls(mock).filter((c) => c === CATALOG)).toHaveLength(1);
+    expect(norm(card('kasse')!.querySelector('[data-set-up]')?.textContent)).toBe('Einrichten');
+    expect(card('kasse')!.querySelector('a[href^="/hilfe"]')).toBeNull();
+    // Without a surface "Set up" would do nothing: the help on the sign-in instead.
+    const missing = card('imkerei')!.querySelector('[data-sign-in-missing]')!;
+    expect(missing.querySelector('[data-set-up]')).toBeNull();
+    const help = missing.querySelector('a')!;
+    expect(help.getAttribute('href')).toBe('/hilfe/module#anmeldung');
+    expect(norm(help.textContent)).toContain('Hilfe: Anmeldung einrichten');
+  });
+
+  it('keeps the help link, without an error, when the catalog cannot be read or lacks the module', async () => {
+    setup([() => jsonResponse({ supervisor: 'ok', modules: [KASSE] })], undefined, () =>
+      jsonResponse({ error: 'supervisor_unavailable' }, 503),
+    );
+    await open();
+    let missing = card('kasse')!.querySelector('[data-sign-in-missing]')!;
+    expect(missing.querySelector('[data-set-up]')).toBeNull();
+    expect(missing.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module#nach-dem-installieren');
+    expect(main().querySelector('[role="alert"]')).toBeNull();
+    expect(main().querySelector('[data-refresh-failed]')).toBeNull();
+
+    setup([() => jsonResponse({ supervisor: 'ok', modules: [KASSE] })], undefined, () =>
+      jsonResponse({ modules: [entry('imkerei', true)] }),
+    );
+    const app = await open();
+    missing = app.container.querySelector('article[data-module="kasse"] [data-sign-in-missing]')!;
     expect(missing.querySelector('[data-set-up]')).toBeNull();
     expect(missing.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module#nach-dem-installieren');
   });
@@ -287,10 +341,14 @@ describe('module overview translations', () => {
         sign_in: i % 2 === 0,
         disturbed: i === 4,
       }));
-      setup([
-        () => jsonResponse({ supervisor: 'ok', modules: [...states, KASSE, { ...TERMINE, id: 'solo' }] }),
-        () => jsonResponse({ error: 'internal' }, 500),
-      ]);
+      setup(
+        [
+          () => jsonResponse({ supervisor: 'ok', modules: [...states, KASSE, { ...TERMINE, id: 'solo' }] }),
+          () => jsonResponse({ error: 'internal' }, 500),
+        ],
+        undefined,
+        () => jsonResponse({ modules: [entry('kasse', true), entry('m1', false)] }),
+      );
       const ok = await renderApp({ path: PATH, settings, i18nOptions });
       await flush();
       await click(ok.container.querySelector('[data-refresh]'));

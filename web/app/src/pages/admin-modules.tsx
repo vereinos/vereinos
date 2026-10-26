@@ -26,6 +26,7 @@ import { useAuth } from '@/lib/auth-context';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import {
+  getCatalog,
   getJobs,
   getModules,
   installModule,
@@ -93,7 +94,10 @@ export function AdminModulesPage() {
   const [removing, setRemoving] = useState<ModuleInfo | null>(null);
   const [running, setRunning] = useState<Tracked | null>(null);
   const [outcome, setOutcome] = useState<Tracked | null>(null);
+  // The manifests the core installs with; null until known.
+  const [catalog, setCatalog] = useState<CatalogModule[] | null>(null);
   const looked = useRef(false);
+  const catalogAsked = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -141,6 +145,30 @@ export function AdminModulesPage() {
       () => undefined,
     );
     return () => controller.abort();
+  }, [canManage]);
+
+  // "Set up" helps only a module with its own surface (ingress); the core
+  // takes the catalog's manifest for it. Without the catalog the card
+  // keeps its help link, without an error.
+  useEffect(() => {
+    if (!canManage || catalogAsked.current) return;
+    catalogAsked.current = true;
+    let settled = false;
+    const controller = new AbortController();
+    getCatalog(controller.signal).then(
+      (mods) => {
+        settled = true;
+        if (!controller.signal.aborted) setCatalog(mods);
+      },
+      () => {
+        settled = true;
+      },
+    );
+    return () => {
+      controller.abort();
+      // Asked again if the answer did not come (e.g. a second mount).
+      if (!settled) catalogAsked.current = false;
+    };
   }, [canManage]);
 
   const runningID = running?.job.id;
@@ -294,16 +322,20 @@ export function AdminModulesPage() {
             </div>
           ) : (
             <ul className="grid grid-cols-1 gap-3 medium:grid-cols-2">
-              {modules.map((m) => (
-                <li key={m.id} className="flex flex-col">
-                  <ModuleCard
-                    module={m}
-                    supervisor={load.data.supervisor}
-                    onRemove={canManage && m.managed && !running ? () => setRemoving(m) : undefined}
-                    onSetUp={canManage && m.managed && !running ? () => setUp(m) : undefined}
-                  />
-                </li>
-              ))}
+              {modules.map((m) => {
+                const ingress = catalog?.find((c) => c.id === m.id)?.ingress;
+                return (
+                  <li key={m.id} className="flex flex-col">
+                    <ModuleCard
+                      module={m}
+                      supervisor={load.data.supervisor}
+                      noSurface={ingress === false}
+                      onRemove={canManage && m.managed && !running ? () => setRemoving(m) : undefined}
+                      onSetUp={canManage && m.managed && !running && ingress === true ? () => setUp(m) : undefined}
+                    />
+                  </li>
+                );
+              })}
             </ul>
           )}
 
@@ -396,11 +428,14 @@ function SupervisorBanner({ state }: { state: ModuleOverview['supervisor'] }) {
 function ModuleCard({
   module: m,
   supervisor,
+  noSurface,
   onRemove,
   onSetUp,
 }: {
   module: ModuleInfo;
   supervisor: ModuleOverview['supervisor'];
+  /** The catalog says the module has no surface of its own: "Set up" would do nothing. */
+  noSurface: boolean;
   /** Set when the account may remove the module now. */
   onRemove?: () => void;
   /** Set when the account may set up the sign-in of the module now. */
@@ -448,7 +483,7 @@ function ModuleCard({
         <p className="text-body-medium text-on-surface-variant">{t('modules.unmanaged')}</p>
       )}
 
-      {!m.signIn && <SignInMissing titleId={titleId} onSetUp={onSetUp} />}
+      {!m.signIn && <SignInMissing titleId={titleId} noSurface={noSurface} onSetUp={onSetUp} />}
 
       {m.url && (
         <Button asChild variant="outline" className={cn('self-start', wrapButtonClass)}>
@@ -466,8 +501,17 @@ function ModuleCard({
 /**
  * A module the core has not set up for sign-in (installed elsewhere, or
  * storing it failed): with the right "Set up", which installs it again.
+ * A module without a surface gets the help on setting up its sign-in.
  */
-function SignInMissing({ titleId, onSetUp }: { titleId: string; onSetUp?: () => Promise<void> }) {
+function SignInMissing({
+  titleId,
+  noSurface,
+  onSetUp,
+}: {
+  titleId: string;
+  noSurface: boolean;
+  onSetUp?: () => Promise<void>;
+}) {
   const { t } = useTranslation();
   const errorText = useManageErrorText();
   const [pending, setPending] = useState(false);
@@ -510,6 +554,8 @@ function SignInMissing({ titleId, onSetUp }: { titleId: string; onSetUp?: () => 
             {error}
           </div>
         </>
+      ) : noSurface ? (
+        <HelpLink href={helpHref('module', 'anmeldung')}>{t('modules.signInHelp')}</HelpLink>
       ) : (
         <HelpLink href={helpHref('module', 'nach-dem-installieren')}>{t('modules.setUpHelp')}</HelpLink>
       )}

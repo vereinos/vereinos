@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -211,7 +212,7 @@ func TestManageJobStartedFails(t *testing.T) {
 	do(t, h, "admin", http.MethodGet, JobsPath, "")
 	e := a.all()
 	if len(e) != 2 || e[0].Action != ActionRemoveRequested || e[0].Actor.ID != "a" || e[0].Details["purge"] != "true" ||
-		e[1].Action != ActionJobFinished || e[1].Details["job"] != res.Job.ID || e[1].Details["requested_by"] != "a" {
+		e[1].Action != ActionJobFinished || e[1].Details["job"] != res.Job.ID || e[1].Actor != (audit.Actor{Type: audit.ActorUser, ID: "a"}) {
 		t.Fatalf("audit: %+v", e)
 	}
 }
@@ -295,13 +296,84 @@ func TestManageRecordsJobEndOnce(t *testing.T) {
 	if len(f) != 1 {
 		t.Fatalf("job_finished %d times: %+v", len(f), f)
 	}
-	if f[0].Actor.Type != audit.ActorSystem || f[0].Target != (audit.Target{Type: "module", ID: "imkerei"}) ||
-		f[0].Details["result"] != JobFailed || f[0].Details["code"] != "pull_failed" || f[0].Details["job"] != res.Job.ID || f[0].Details["requested_by"] != "a" {
+	if _, ok := f[0].Details["requested_by"]; ok || f[0].Actor != (audit.Actor{Type: audit.ActorUser, ID: "a"}) || f[0].Details["reported_by"] != "system" ||
+		f[0].Target != (audit.Target{Type: "module", ID: "imkerei"}) ||
+		f[0].Details["result"] != JobFailed || f[0].Details["code"] != "pull_failed" || f[0].Details["job"] != res.Job.ID {
 		t.Fatalf("entry: %+v", f[0])
 	}
 
 	sup.jobsErr = ErrStatus
 	if rec = do(t, h, "admin", http.MethodGet, JobsPath, ""); rec.Code != http.StatusServiceUnavailable || errorCode(t, rec) != "supervisor_unavailable" {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+// cancelingSup gives up the request, as a client that closes its tab,
+// while the supervisor accepts the job.
+type cancelingSup struct {
+	*fakeSup
+	cancel context.CancelFunc
+	ctxErr error
+}
+
+func (s *cancelingSup) StartJob(ctx context.Context, in JobRequest) (Job, error) {
+	s.cancel()
+	s.ctxErr = ctx.Err()
+	return s.fakeSup.StartJob(ctx, in)
+}
+
+// ctxAudit records the state of the context of each action.
+type ctxAudit struct {
+	*fakeAudit
+	ctxErrs map[string]error
+}
+
+func (a *ctxAudit) Append(ctx context.Context, e audit.Entry) (int64, error) {
+	a.mu.Lock()
+	a.ctxErrs[e.Action] = ctx.Err()
+	a.mu.Unlock()
+	return a.fakeAudit.Append(ctx, e)
+}
+
+// A closed tab leaves no job without its entries: from StartJob on, the
+// core does not use the context of the request any more.
+func TestManageStartOutlivesRequest(t *testing.T) {
+	inner, prov, _, _ := provisionSetup(t)
+	sup := &cancelingSup{fakeSup: inner}
+	a := &ctxAudit{fakeAudit: &fakeAudit{}, ctxErrs: map[string]error{}}
+	h := newTestHandler(t, Options{Supervisor: sup, Provisioner: prov, Audit: a})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sup.cancel = cancel
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, Prefix+"/imkerei/install", strings.NewReader(""))
+	req.Header.Set("X-Test", "admin")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusAccepted || ctx.Err() == nil {
+		t.Fatalf("%d %s, request context %v", rec.Code, rec.Body, ctx.Err())
+	}
+	if sup.ctxErr != nil {
+		t.Fatalf("StartJob ran with a canceled context: %v", sup.ctxErr)
+	}
+	if err, ok := a.ctxErrs[ActionJobStarted]; !ok || err != nil {
+		t.Fatalf("job_started: recorded %t, context %v", ok, err)
+	}
+	if got := prov.list(); !strings.Contains(got, "register imkerei") {
+		t.Fatalf("calls: %s", got)
+	}
+
+	sup.finish(inner.jobs[0].ID, JobSucceeded, "")
+	for range 2 {
+		do(t, h, "admin", http.MethodGet, JobsPath, "")
+	}
+	n := 0
+	for _, e := range a.all() {
+		if e.Action == ActionJobFinished {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("job_finished %d times: %+v", n, a.all())
 	}
 }
