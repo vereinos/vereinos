@@ -14,6 +14,8 @@ Ein Modul legt ein PDF, das der Verein nachweisbar zustellen muss – eine Einla
 
 ## Zustellen
 
+Basis-URL ist `VOS_CORE_URL` (`http://core:8080`), also `http://core:8080/api/v1/module/inbox/documents`: Der [Rückweg](kern-erreichen.md) erreicht den Kern auch mit `egress: false`.
+
 `multipart/form-data` mit zwei Teilen in dieser Reihenfolge: `meta` (JSON) und `file` (das PDF).
 
 ```http

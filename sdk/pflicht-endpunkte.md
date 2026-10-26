@@ -9,8 +9,8 @@ Das Token ist kein neues Geheimnis: Es ist mit dem Signaturschlüssel der Anmeld
 
 ## Was das Modul braucht
 
-- den **Aussteller** (`iss`): die Adresse des Kerns, dieselbe wie für die Anmeldung, etwa `https://verein.example` (ohne `/` am Ende),
-- dessen **JWKS**: `<aussteller>/oidc/jwks` (`jwks_uri` der Discovery),
+- den **Aussteller** (`iss`): die Adresse des Kerns, dieselbe wie für die Anmeldung, etwa `https://verein.example` (ohne `/` am Ende), als `VOS_OIDC_ISSUER`,
+- dessen **JWKS**: `<VOS_CORE_URL>/oidc/jwks`, also `http://core:8080/oidc/jwks` (`jwks_uri` der Discovery über den [Rückweg](kern-erreichen.md)). Das Modul lädt ihn über den Rückweg, nicht über die öffentliche Adresse: Mit `egress: false` erreicht es nur diesen Weg. Der Aussteller im Token bleibt trotzdem die öffentliche Adresse.
 - die eigene **Modul-ID** aus dem Manifest, als `VOS_MODULE_ID`.
 
 ## Das Aufruf-Token

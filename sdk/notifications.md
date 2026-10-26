@@ -20,6 +20,8 @@ Ein Modul gibt Konten Bescheid, dass etwas ansteht. Die Benachrichtigung erschei
 
 ## Aufruf
 
+Basis-URL ist `VOS_CORE_URL` (`http://core:8080`), also `http://core:8080/api/v1/module/notifications`: Der [Rückweg](kern-erreichen.md) erreicht den Kern auch mit `egress: false`.
+
 ```http
 POST /api/v1/module/notifications HTTP/1.1
 Host: verein.example

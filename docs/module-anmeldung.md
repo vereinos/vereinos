@@ -46,10 +46,17 @@ Installiert die Administration ein Modul mit Oberfläche (`ingress`) unter **Ver
 | `VOS_OIDC_ISSUER` | der Issuer, also `public_url` ohne `/` am Ende; Discovery unter `<Issuer>/.well-known/openid-configuration` |
 | `VOS_OIDC_CLIENT_ID` | die Modul-ID |
 | `VOS_OIDC_CLIENT_SECRET_FILE` | `/run/secrets/oidc_client_secret`: eine Datei mit dem Secret (43 Zeichen base64url, ohne Zeilenende) |
+| `VOS_CORE_URL` | `http://core:8080`: wo das Modul den Kern selbst erreicht (Token, UserInfo, JWKS, Modul-APIs); jedes Modul mit `ingress` hat sie, auch ohne Anmeldung |
 
 Die **Redirect-URI ist fest** `<VOS_MODULE_URL>/callback`; das Modul muss seinen Callback unter `/callback` anbieten. Das Secret liest das Modul beim Start aus der Datei, nie aus der Umgebung. Ein neues Secret (etwa nach „Einrichten“ in der Oberfläche) bekommt das Modul mit einem Neustart seines Containers; der Kern speichert es erst, wenn der Supervisor den Auftrag angenommen hat. Fehlen die Variablen, ist die Anmeldung nicht eingerichtet (Installation auf der Kommandozeile oder ohne Hostnamen in `public_url`).
 
-**Grenze:** Ein Modul mit `egress: false` erreicht den Kern noch nicht, auch nicht dessen Token-Endpunkt; den Rückweg Modul → Kern bringt Teil 4 der Modulübersicht. Bis dahin kann ein solches Modul den Code nicht selbst einlösen.
+**Zwei Adressen, ein Issuer:** Der Browser geht über `VOS_OIDC_ISSUER` (öffentlich) zu `/oidc/authorize`. Alles, was das Modul selbst aufruft, geht über `VOS_CORE_URL` und damit über den [Rückweg](ingress.md#rückweg) – auch mit `egress: false`. Die Discovery holt das Modul unter `<VOS_CORE_URL>/.well-known/openid-configuration`: Dort stehen `issuer` und `authorization_endpoint` öffentlich, `token_endpoint`, `userinfo_endpoint` und `jwks_uri` unter `http://core:8080`. Weil der `issuer` dann nicht zur Adresse der Discovery passt, muss das Modul den erwarteten Issuer ausdrücklich angeben, die meisten Bibliotheken können das:
+
+- Go, `github.com/coreos/go-oidc/v3`: `oidc.NewProvider(oidc.InsecureIssuerURLContext(ctx, issuer), coreURL)`. Der Name klingt gefährlich, prüft aber weiter: Das ID-Token muss `iss` = `VOS_OIDC_ISSUER` tragen.
+- JavaScript, `oauth4webapi`: `discoveryRequest(new URL(coreURL), …)` und danach `processDiscoveryResponse(new URL(issuer), response)` – das zweite Argument ist der erwartete Issuer.
+- Ohne Discovery: Endpunkte fest aus `VOS_CORE_URL` bilden (`/oidc/token`, `/oidc/userinfo`, `/oidc/jwks`) und `iss` gegen `VOS_OIDC_ISSUER` prüfen.
+
+Der Kern erkennt das Modul am Socket, auf dem die Anfrage ankommt: Mit den Client-Daten eines anderen Moduls gibt es über den Rückweg `401 invalid_client`, und der Code bleibt für das richtige Modul gültig. Über die öffentliche Adresse (`/oidc/token` am Kern-Host) ändert sich nichts. Unter Docker Desktop (macOS, Windows) gibt es den Rückweg nicht (siehe [Ingress](ingress.md#rückweg)).
 
 ## Module von Hand registrieren
 
