@@ -19,6 +19,7 @@ import (
 	"filippo.io/age"
 
 	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/version"
 )
 
@@ -38,6 +39,12 @@ const (
 	// volumeTmpPattern names the plain copy of a volume in backup-tmp/.
 	volumeTmpPattern = "volume-*"
 	copyTimeout      = 30 * time.Minute
+	// stopMarkPrefix names the marks in backup-tmp/: stopped-<id> says that
+	// a backup stopped the running module id and has not started it yet.
+	// A run killed in between (SIGKILL, power cut) leaves the mark; Docker
+	// keeps the stopped container off (restart: unless-stopped), so the
+	// next backup run and serve start the module (restartIfLeftStopped).
+	stopMarkPrefix = "stopped-"
 )
 
 // stoppedStates are container states in which nothing writes to /data.
@@ -111,11 +118,115 @@ func startService(ctx context.Context, env Env, dir, id string) error {
 	return nil
 }
 
+func stopMarkPath(dir, id string) string {
+	return filepath.Join(backupTmpDir(dir), stopMarkPrefix+id)
+}
+
+// markStopped writes the mark of module id before a backup stops it; the
+// caller made backup-tmp/.
+func markStopped(dir, id string, now time.Time) error {
+	if err := os.WriteFile(stopMarkPath(dir, id), []byte(now.UTC().Format(time.RFC3339)+"\n"), 0o600); err != nil {
+		return fmt.Errorf("backup: %w", err)
+	}
+	return nil
+}
+
+// stopMarked reports whether the mark of module id is there.
+func stopMarked(dir, id string) (bool, error) {
+	if exists, err := existingPrivateDir(backupTmpDir(dir)); err != nil || !exists {
+		return false, err
+	}
+	_, err := os.Lstat(stopMarkPath(dir, id))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("backup: %w", err)
+	}
+	return true, nil
+}
+
+// clearStopMark deletes the mark of module id, if there is one.
+func clearStopMark(dir, id string) error {
+	if exists, err := existingPrivateDir(backupTmpDir(dir)); err != nil || !exists {
+		return err
+	}
+	if err := os.Remove(stopMarkPath(dir, id)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("backup: %w", err)
+	}
+	return nil
+}
+
+// restartIfLeftStopped starts module id again if a backup run that was
+// killed left its mark, and deletes the mark. The caller holds the lock.
+func restartIfLeftStopped(ctx context.Context, env Env, log *slog.Logger, dir, id string) error {
+	marked, err := stopMarked(dir, id)
+	if err != nil || !marked {
+		return err
+	}
+	project, file := Project(id), composePath(dir, id)
+	cs, err := env.Docker.ComposePS(ctx, project, file)
+	if err != nil {
+		return fmt.Errorf("module %s: an interrupted backup left it stopped, and its state is unknown: %w", id, err)
+	}
+	if serviceState(cs, id).State != "running" {
+		log.Warn("an interrupted backup left the module stopped; starting it again", "module", id)
+		if err := startService(ctx, env, dir, id); err != nil {
+			return fmt.Errorf("module %s: an interrupted backup left it stopped, and it did not start again (vos-supervisor start %s): %w", id, id, err)
+		}
+		log.Info("module started again", "module", id)
+	}
+	return clearStopMark(dir, id)
+}
+
+// restartLeftStopped runs restartIfLeftStopped for every mark, at the
+// start of serve: after a reboot no backup may run for a day. Modules
+// that are no longer installed only lose their mark.
+func restartLeftStopped(ctx context.Context, env Env, dir string, log *slog.Logger) {
+	tmp := backupTmpDir(dir)
+	if exists, err := existingPrivateDir(tmp); err != nil || !exists {
+		if err != nil {
+			log.Error("starting modules an interrupted backup left stopped failed", "err", err)
+		}
+		return
+	}
+	marks, err := filepath.Glob(filepath.Join(tmp, stopMarkPrefix+"*"))
+	if err != nil || len(marks) == 0 {
+		return
+	}
+	unlock, err := lock(dir)
+	if err != nil {
+		log.Warn("starting modules an interrupted backup left stopped skipped; the next backup run or vos-supervisor start <id> starts them", "err", err)
+		return
+	}
+	defer func() {
+		if err := unlock(); err != nil {
+			log.Error("remove lock", "err", err)
+		}
+	}()
+	for _, m := range marks {
+		id := strings.TrimPrefix(filepath.Base(m), stopMarkPrefix)
+		if !manifest.ValidID(id) {
+			continue
+		}
+		st, err := readState(moduleDir(dir, id))
+		if err == nil && st == nil {
+			err = clearStopMark(dir, id)
+		} else if err == nil {
+			err = restartIfLeftStopped(ctx, env, log, dir, id)
+		}
+		if err != nil {
+			log.Error("starting a module an interrupted backup left stopped failed", "module", id, "err", err)
+		}
+	}
+}
+
 // backupVolume writes a backup of the data volume of the sqlite module st
 // into t.outDir. A running module is stopped for the copy. With restart it
 // starts again right after the copy, before the encryption; without, it
-// stays stopped if the backup is written (restore replaces the volume
-// next). After any failure a module that was running starts again. If
+// stays stopped and marked (stopMarkPrefix) if the backup is written
+// (restore replaces the volume next). After any failure a module that was
+// running starts again. If
 // only that start fails, the backup is written: res is set and err says
 // "did not start". The caller holds the lock and rotates.
 func backupVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarget, st *State, restart bool) (res backup.Result, err error) {
@@ -141,7 +252,8 @@ func backupVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarget
 
 	running := !stoppedStates[c.State]
 	var down time.Time
-	started := !running
+	// started turns false once the module is marked and about to stop.
+	started := true
 	// startAgain runs even if ctx ended (SIGTERM): the module must not stay
 	// off because of a backup.
 	startAgain := func() error {
@@ -150,9 +262,14 @@ func backupVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarget
 		}
 		started = true
 		if err := startService(context.WithoutCancel(ctx), env, t.dir, id); err != nil {
+			// The mark stays: the next run tries again.
 			return err
 		}
 		log.Info("module started again", "module", id, "downtime", time.Since(down).Round(time.Millisecond).String())
+		if err := clearStopMark(t.dir, id); err != nil {
+			// The next run sees the module running and deletes it.
+			log.Warn("the mark of the stopped module stays", "module", id, "err", err)
+		}
 		return nil
 	}
 	defer func() {
@@ -166,6 +283,10 @@ func backupVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarget
 	start := time.Now()
 	createdAt := env.Now()
 	if running {
+		if err := markStopped(t.dir, id, createdAt); err != nil {
+			return backup.Result{}, err
+		}
+		started = false
 		log.Info("stopping module for the backup", "module", id)
 		down = time.Now()
 		if err := stopService(ctx, env, t.dir, id); err != nil {
@@ -480,10 +601,23 @@ func restoreVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarge
 	if err != nil {
 		return fmt.Errorf("restore of module %s stopped before any change: backing up its current data failed: %w", id, err)
 	}
-	project, file := Project(id), composePath(t.dir, id)
-	if err := env.Docker.ComposeDown(ctx, project, file); err != nil {
-		return errors.Join(fmt.Errorf("restore of module %s failed; its data is unchanged: %w", id, err),
-			startModule(context.WithoutCancel(ctx), env, t.dir, st))
+	// The mark is there if the module ran before (or an interrupted backup
+	// stopped it): only then does it start again after a failure here. It
+	// goes before compose down, so that a run killed after the volume is
+	// removed does not lead to a start with empty data.
+	wasRunning, err := stopMarked(t.dir, id)
+	if err == nil {
+		err = clearStopMark(t.dir, id)
+	}
+	if err == nil {
+		err = env.Docker.ComposeDown(ctx, Project(id), composePath(t.dir, id))
+	}
+	if err != nil {
+		err = fmt.Errorf("restore of module %s failed; its data is unchanged: %w", id, err)
+		if !wasRunning {
+			return fmt.Errorf("%w; the module was stopped before and stays stopped", err)
+		}
+		return errors.Join(err, startModule(context.WithoutCancel(ctx), env, t.dir, st))
 	}
 	if err := replaceVolume(ctx, env, t.dir, st, path, ids, want); err != nil {
 		// %v, not %w: whatever the cause, the module now needs a restore
@@ -498,7 +632,11 @@ func restoreVolume(ctx context.Context, env Env, log *slog.Logger, t backupTarge
 	log.Info("module restored", "module", id, "file", filepath.Base(path), "duration", time.Since(start).Round(time.Millisecond).String())
 	fmt.Fprintf(env.Stdout, "Module %s restored from the backup of %s; it is running.\n", id, created)
 	fmt.Fprintf(env.Stdout, "Everything changed or deleted in the module after %s is missing. Delete again what was deleted since then (docs/backup.md).\n", created)
-	fmt.Fprintf(env.Stdout, "The data from before the restore is in %s; it goes with the other backups after --keep-days.\n", before.Path)
+	if t.rotated {
+		fmt.Fprintf(env.Stdout, "The data from before the restore is in %s; it goes with the other backups after --keep-days.\n", before.Path)
+	} else {
+		fmt.Fprintf(env.Stdout, "The data from before the restore is in %s. The nightly backups do not delete anything in that directory: delete the file once you no longer need it.\n", before.Path)
+	}
 	return nil
 }
 

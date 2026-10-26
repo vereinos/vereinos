@@ -109,6 +109,9 @@ type backupTarget struct {
 	dir, outDir string
 	recipients  []age.Recipient
 	keepDays    int
+	// rotated: outDir is the directory create uses without --out-dir, so
+	// the nightly run deletes old backups there.
+	rotated bool
 }
 
 // newBackupTarget reads the recipients file and checks the backup
@@ -125,7 +128,8 @@ func newBackupTarget(dir, outFlag, recipients string, env Env) (backupTarget, er
 	if err != nil {
 		return backupTarget{}, fromBackup(err)
 	}
-	return backupTarget{dir: dir, outDir: outDir, recipients: rs}, nil
+	def, err := backup.OutDir("", env.Getenv, backup.DefaultModulesDir)
+	return backupTarget{dir: dir, outDir: outDir, recipients: rs, rotated: err == nil && def == outDir}, nil
 }
 
 // errModuleGone is the "not installed" error of backupAll: the module was
@@ -244,11 +248,13 @@ func backupModule(ctx context.Context, env Env, log *slog.Logger, t backupTarget
 		return err
 	}
 	if kind == "sqlite" {
+		// A failed start does not hold up the backup; the run still fails.
+		rerr := restartIfLeftStopped(ctx, env, log, t.dir, id)
 		res, err := backupVolume(ctx, env, log, t, st, true)
 		if res.Path == "" {
-			return err
+			return errors.Join(rerr, err)
 		}
-		return errors.Join(err, rotate(env, log, t, id, res))
+		return errors.Join(rerr, err, rotate(env, log, t, id, res))
 	}
 	name, err := dbName(id)
 	if err != nil {

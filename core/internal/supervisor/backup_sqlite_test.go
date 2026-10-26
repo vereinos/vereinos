@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -319,6 +320,13 @@ func TestSQLiteBackupCreateFails(t *testing.T) {
 			e.d.seq = nil
 			r := runAt(t, ctx, e.d, time.Date(2026, 10, 23, 10, 0, 0, 0, time.UTC),
 				"backup", "create", "imkerei", "--dir", e.dir, "--out-dir", e.out, "--recipients", e.recipients)
+			// Only a module that did not start again keeps its mark, for the
+			// next run.
+			mark := stopMarkPath(e.dir, "imkerei")
+			if _, err := os.Stat(mark); (err == nil) != (tc.name == "only the start fails") {
+				t.Fatalf("mark: %v", err)
+			}
+			_ = os.Remove(mark)
 			e.assertClean(t)
 			if r.code != exitRuntime || !strings.Contains(r.stderr, tc.stderr) {
 				t.Fatalf("exit %d, want 1 with %q\n%s", r.code, tc.stderr, r.stderr)
@@ -567,30 +575,167 @@ func TestSQLiteRestoreCopyFails(t *testing.T) {
 }
 
 // Failures before the volume is removed leave the data as it is and start
-// the module again.
+// the module again, unless it was stopped before the restore.
 func TestSQLiteRestoreFailsBeforeChange(t *testing.T) {
+	failCopy := func(d *fakeDocker) {
+		d.copyFrom = func(context.Context, io.Writer) error { return errors.New("docker cp: exit status 1") }
+	}
+	failDown := func(d *fakeDocker) { d.downErr = errors.New("docker compose down: boom") }
+	stopped := func(d *fakeDocker) { d.serviceStates = map[string]string{"imkerei": "exited"} }
 	cases := []struct {
 		name   string
-		setup  func(d *fakeDocker)
+		setup  []func(d *fakeDocker)
 		stderr string
+		// started: the last call starts the module.
+		started bool
 	}{
-		{"backup of the data before fails", func(d *fakeDocker) {
-			d.copyFrom = func(context.Context, io.Writer) error { return errors.New("docker cp: exit status 1") }
-		}, "stopped before any change"},
-		{"compose down fails", func(d *fakeDocker) { d.downErr = errors.New("docker compose down: boom") }, "its data is unchanged"},
+		{"backup of the data before fails", []func(*fakeDocker){failCopy}, "stopped before any change", true},
+		{"compose down fails", []func(*fakeDocker){failDown}, "its data is unchanged", true},
+		{"backup of the data before fails, module was stopped", []func(*fakeDocker){stopped, failCopy}, "stopped before any change", false},
+		{"compose down fails, module was stopped", []func(*fakeDocker){stopped, failDown}, "the module was stopped before and stays stopped", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newBackupEnv(t, imkerei(t))
 			path := volumeBackup(t, e, "2026.10.0", normalized(t), time.Date(2026, 10, 1, 3, 0, 0, 0, time.UTC))
-			tc.setup(e.d)
+			for _, f := range tc.setup {
+				f(e.d)
+			}
 			e.d.seq = nil
 			r := e.restore(t, path, "--yes")
 			if r.code != exitRuntime || !strings.Contains(r.stderr, tc.stderr) {
 				t.Fatalf("exit %d\n%s", r.code, r.stderr)
 			}
-			if slices.Contains(e.d.seq, "volume rm vos-mod-imkerei-data") || !strings.HasPrefix(e.d.seq[len(e.d.seq)-1], "up") {
+			if slices.Contains(e.d.seq, "volume rm vos-mod-imkerei-data") {
 				t.Fatalf("calls %q", e.d.seq)
+			}
+			upped := slices.ContainsFunc(e.d.seq, func(c string) bool { return strings.HasPrefix(c, "up") })
+			if upped != tc.started || tc.started && !strings.HasPrefix(e.d.seq[len(e.d.seq)-1], "up") {
+				t.Fatalf("calls %q, module started: %v", e.d.seq, upped)
+			}
+		})
+	}
+}
+
+// The backup of the data before a restore goes into the backup directory;
+// only the default one is rotated by the nightly run, so for another the
+// output asks to delete the file.
+func TestSQLiteRestoreBeforeBackupDirectory(t *testing.T) {
+	cases := []struct {
+		name   string
+		env    string // VOS_BACKUP_DIR
+		outDir bool   // pass --out-dir
+		want   string
+	}{
+		{"other directory", "", true, "delete the file once you no longer need it"},
+		{"VOS_BACKUP_DIR", "out", false, "it goes with the other backups after --keep-days"},
+		{"--out-dir is VOS_BACKUP_DIR", "out", true, "it goes with the other backups after --keep-days"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newBackupEnv(t, imkerei(t))
+			path := volumeBackup(t, e, "2026.10.0", normalized(t), time.Date(2026, 10, 1, 3, 0, 0, 0, time.UTC))
+			args := []string{"backup", "restore", path, "--yes", "--dir", e.dir, "--identity", e.identity, "--recipients", e.recipients}
+			if tc.outDir {
+				args = append(args, "--out-dir", e.out)
+			}
+			var stdout, stderr bytes.Buffer
+			code := Main(context.Background(), args, Env{
+				Docker: e.d, Stdout: &stdout, Stderr: &stderr, Stdin: strings.NewReader(""),
+				Getenv: func(k string) string {
+					if k == "VOS_BACKUP_DIR" && tc.env != "" {
+						return e.out
+					}
+					return ""
+				},
+				Now:          func() time.Time { return time.Date(2026, 10, 23, 10, 0, 0, 0, time.UTC) },
+				WaitTimeout:  200 * time.Millisecond,
+				PollInterval: 10 * time.Millisecond,
+				Executable:   fakeExecutable(t),
+			})
+			e.assertClean(t)
+			before := filepath.Join(e.out, "vereinos-module-imkerei-20261023T100000Z.tar.age")
+			if code != 0 || !strings.Contains(stdout.String(), before) || !strings.Contains(stdout.String(), tc.want) {
+				t.Fatalf("exit %d, want %q\n%s%s", code, tc.want, stdout.String(), stderr.String())
+			}
+		})
+	}
+}
+
+// A backup marks the module before it stops it and deletes the mark once
+// it runs again. A run killed in between leaves the mark (and the module
+// stopped); the next backup of the module starts it again, unless the
+// administration stopped it meanwhile.
+func TestSQLiteBackupStopMark(t *testing.T) {
+	cp := "cp from " + sqliteContainer + " /data"
+	cases := []struct {
+		name string
+		// setup runs after a killed run left the module stopped and marked.
+		setup  func(t *testing.T, e *backupEnv)
+		code   int
+		seq    []string
+		stderr string
+		// marked: the mark is still there after the run.
+		marked bool
+	}{
+		{"started again", nil, 0, []string{"up imkerei", "stop imkerei", cp, "up imkerei"},
+			"an interrupted backup left the module stopped; starting it again", false},
+		{"running again meanwhile", func(t *testing.T, e *backupEnv) { e.d.stopped = nil },
+			0, []string{"stop imkerei", cp, "up imkerei"}, "", false},
+		{"start fails", func(t *testing.T, e *backupEnv) { e.d.upErr = errors.New("docker compose up: boom") },
+			exitRuntime, []string{"up imkerei", cp}, "did not start again (vos-supervisor start imkerei)", true},
+		{"stopped by the administration", func(t *testing.T, e *backupEnv) {
+			if r := runMain(t, e.d, "stop", "imkerei", "--dir", e.dir); r.code != 0 {
+				t.Fatalf("stop: %d %s", r.code, r.stderr)
+			}
+			e.d.serviceStates = map[string]string{"imkerei": "exited"}
+		}, 0, []string{cp}, "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newBackupEnv(t, imkerei(t))
+			mark := stopMarkPath(e.dir, "imkerei")
+			// The killed run: the mark is there, 0600, while the module is
+			// stopped.
+			e.d.copyFrom = func(_ context.Context, w io.Writer) error {
+				fi, err := os.Stat(mark)
+				if err != nil {
+					return err
+				}
+				if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
+					return fmt.Errorf("mark has mode %o", fi.Mode().Perm())
+				}
+				_, err = w.Write(defaultVolumeTar)
+				return err
+			}
+			if r := e.create(t); r.code != 0 {
+				t.Fatalf("create: %d %s", r.code, r.stderr)
+			}
+			e.d.copyFrom = nil
+			e.d.stopped = map[string]bool{"imkerei": true}
+			if err := markStopped(e.dir, "imkerei", time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			if tc.setup != nil {
+				tc.setup(t, e)
+			}
+			e.d.seq = nil
+			r := runAt(t, context.Background(), e.d, time.Date(2026, 10, 23, 11, 0, 0, 0, time.UTC),
+				"backup", "create", "imkerei", "--dir", e.dir, "--out-dir", e.out, "--recipients", e.recipients)
+			if _, err := os.Stat(mark); (err == nil) != tc.marked {
+				t.Fatalf("mark there: %v, want %v", err == nil, tc.marked)
+			}
+			_ = os.Remove(mark)
+			e.assertClean(t)
+			if r.code != tc.code || !strings.Contains(r.stderr, tc.stderr) {
+				t.Fatalf("exit %d, want %d with %q\n%s", r.code, tc.code, tc.stderr, r.stderr)
+			}
+			if !slices.Equal(e.d.seq, tc.seq) {
+				t.Fatalf("calls %q, want %q", e.d.seq, tc.seq)
+			}
+			// The backup is written in any case.
+			if len(listBackups(t, e.out)) != 4 {
+				t.Fatalf("backups: %v", listBackups(t, e.out))
 			}
 		})
 	}
@@ -847,7 +992,12 @@ func TestCLICopyArguments(t *testing.T) {
 		call func(c *CLI) error
 		args string
 	}{
-		{"compose create", func(c *CLI) error { return c.ComposeCreate(ctx, "vos-a", "/x/compose.json") }, "compose -p vos-a -f /x/compose.json up --no-start --no-build"},
+		{"compose create", func(c *CLI) error {
+			// ComposeCreate runs with UpTimeout; fakeCLI's 300ms is for the
+			// tests of the timeout and too short under -race.
+			c.UpTimeout = 10 * time.Second
+			return c.ComposeCreate(ctx, "vos-a", "/x/compose.json")
+		}, "compose -p vos-a -f /x/compose.json up --no-start --no-build"},
 		{"copy from", func(c *CLI) error {
 			var buf bytes.Buffer
 			err := c.CopyFrom(ctx, "vos-a-a-1", "/data", &buf, 10*time.Second)
@@ -885,4 +1035,59 @@ func TestCLICopyArguments(t *testing.T) {
 	if err := c.CopyFrom(ctx, "vos-a-a-1", "/data", io.Discard, 200*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("timeout: %v", err)
 	}
+}
+
+// serve starts modules an interrupted backup left stopped when it starts,
+// e.g. after the reboot that killed the backup; a mark of a module that is
+// no longer installed only goes.
+func TestServeRestartsModulesLeftStopped(t *testing.T) {
+	e := newBackupEnv(t, imkerei(t))
+	if err := os.MkdirAll(backupTmpDir(e.dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"imkerei", "chor"} {
+		if err := markStopped(e.dir, id, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.d.stopped = map[string]bool{"imkerei": true}
+	e.d.seq = nil
+	s := startServeEnv(t, e.d, e.dir, Env{Now: time.Now, WaitTimeout: time.Second, PollInterval: 10 * time.Millisecond})
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		left, _ := filepath.Glob(filepath.Join(backupTmpDir(e.dir), stopMarkPrefix+"*"))
+		if len(left) == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("marks left: %v\n%s", left, s.stop().stderr)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	r := s.stop()
+	e.d.mu.Lock()
+	seq := slices.Clone(e.d.seq)
+	e.d.mu.Unlock()
+	if !slices.Equal(seq, []string{"up imkerei"}) {
+		t.Fatalf("calls %q\n%s", seq, r.stderr)
+	}
+	if !strings.Contains(r.stderr, "an interrupted backup left the module stopped; starting it again") || strings.Contains(r.stderr, "level=ERROR") {
+		t.Fatalf("log:\n%s", r.stderr)
+	}
+	assertNoLock(t, e.dir)
+}
+
+// remove deletes the mark of its module: it would otherwise stay forever.
+func TestRemoveClearsStopMark(t *testing.T) {
+	e := newBackupEnv(t, imkerei(t))
+	if err := os.MkdirAll(backupTmpDir(e.dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := markStopped(e.dir, "imkerei", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if r := runMain(t, e.d, "remove", "imkerei", "--dir", e.dir, "--ingress-dir", t.TempDir()); r.code != 0 {
+		t.Fatalf("remove: %d %s", r.code, r.stderr)
+	}
+	e.assertClean(t)
 }
