@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/score"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 )
@@ -202,8 +203,7 @@ func (in scoreInput) scores() (store.Scores, error) {
 	return store.Scores{Overall: in.OverallScore, Population: in.PopulationScore, Stores: in.StoresScore, Queen: in.QueenScore}, nil
 }
 
-// scoreJSON is scoreSchema of Stockkarte with the stored values; nothing
-// is calculated yet.
+// scoreJSON is scoreSchema of Stockkarte, also hiveScore of a hive.
 type scoreJSON struct {
 	OverallScore    *float64 `json:"overallScore"`
 	PopulationScore *float64 `json:"populationScore"`
@@ -211,6 +211,36 @@ type scoreJSON struct {
 	QueenScore      *float64 `json:"queenScore"`
 	Warnings        []string `json:"warnings"`
 	Confidence      float64  `json:"confidence"`
+}
+
+// noScore is the score of nothing observed and stored, the default
+// hiveScore of Stockkarte.
+func noScore() scoreJSON {
+	return scoreOut(score.Calculate(score.Metrics{}))
+}
+
+func scoreOut(r score.Result) scoreJSON {
+	return scoreJSON{
+		OverallScore: r.Overall, PopulationScore: r.Population, StoresScore: r.Stores, QueenScore: r.Queen,
+		Warnings: r.Warnings, Confidence: r.Confidence,
+	}
+}
+
+// effectiveScore is the score of an inspection: the scores stored by hand
+// before those calculated from its observations m.
+func effectiveScore(stored store.Scores, m score.Metrics) score.Result {
+	return score.Effective([4]*float64{stored.Overall, stored.Population, stored.Stores, stored.Queen}, m)
+}
+
+// metrics are the observations that count for the score.
+func (o observationsJSON) metrics() score.Metrics {
+	return score.Metrics{
+		Strength: o.Strength, CappedBrood: o.CappedBrood, UncappedBrood: o.UncappedBrood, HoneyStores: o.HoneyStores,
+		PollenStores: o.PollenStores, QueenCells: o.QueenCells,
+		SwarmCells: o.SwarmCells, SupersedureCells: o.SupersedureCells, QueenSeen: o.QueenSeen,
+		TotalFrames: o.TotalFrames, EggsFrames: o.EggsFrames, UncappedBroodFrames: o.UncappedBroodFrames,
+		CappedBroodFrames: o.CappedBroodFrames, PollenFrames: o.PollenFrames, NectarFrames: o.NectarFrames, HoneyFrames: o.HoneyFrames,
+	}
 }
 
 // inspectionJSON is inspectionResponseSchema of Stockkarte, with the
@@ -258,11 +288,9 @@ func inspectionOut(in store.Inspection, a author) inspectionJSON {
 		WeatherConditions: in.WeatherConditions, Notes: in.Notes, Observations: observationsOut(in.Observations),
 		Status: in.Status, Actions: actionsOut(in.Actions, a), CreatedByUserName: a.name(in.CreatedBy),
 	}
-	if in.Scores.Any() && in.InspectionType != store.InspectionSubjective {
-		out.Score = &scoreJSON{
-			OverallScore: in.Scores.Overall, PopulationScore: in.Scores.Population, StoresScore: in.Scores.Stores,
-			QueenScore: in.Scores.Queen, Warnings: []string{},
-		}
+	if in.InspectionType != store.InspectionSubjective {
+		sc := scoreOut(effectiveScore(in.Scores, out.Observations.metrics()))
+		out.Score = &sc
 	}
 	return out
 }
@@ -362,6 +390,12 @@ func (in inspectionInput) apply(dst *store.Inspection) error {
 		}
 		if dst.Observations, err = obs.rows(); err != nil {
 			return err
+		}
+		// New observations without a score drop the scores set by hand,
+		// as getScoreData of Stockkarte does: the score is calculated
+		// again. A subjective apiary has no calculated score to go back to.
+		if !in.Score.Set && dst.InspectionType != store.InspectionSubjective {
+			dst.Scores = store.Scores{}
 		}
 	}
 	if in.Status.Set {

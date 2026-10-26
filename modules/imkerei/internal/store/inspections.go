@@ -39,14 +39,10 @@ type Observation struct {
 	Flag   *bool
 }
 
-// Scores are the scores of an inspection, each 0 to 10 or nil.
+// Scores are the scores of an inspection set by hand, each 0 to 10 or
+// nil. Calculated scores are never stored.
 type Scores struct {
 	Overall, Population, Stores, Queen *float64
-}
-
-// Any reports whether a score is stored.
-func (s Scores) Any() bool {
-	return s.Overall != nil || s.Population != nil || s.Stores != nil || s.Queen != nil
 }
 
 // Inspection is a Durchsicht of a hive, as one actor sees it.
@@ -147,17 +143,32 @@ func loadObservations(ctx context.Context, db querier, list []Inspection) error 
 		return nil
 	}
 	ids := make([]string, len(list))
-	index := make(map[string]int, len(list))
 	for i, in := range list {
-		ids[i], index[in.ID] = in.ID, i
-		list[i].Observations = []Observation{}
+		ids[i] = in.ID
 	}
+	obs, err := observationsOf(ctx, db, ids)
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		list[i].Observations = obs[list[i].ID]
+		if list[i].Observations == nil {
+			list[i].Observations = []Observation{}
+		}
+	}
+	return nil
+}
+
+// observationsOf returns the observations of the inspections ids by
+// inspection, each by type, with one query.
+func observationsOf(ctx context.Context, db querier, ids []string) (map[string][]Observation, error) {
 	rows, err := db.QueryContext(ctx, `SELECT inspection_id, type, numeric_value, text_value, boolean_value FROM inspection_observations
 		WHERE inspection_id IN (SELECT value FROM json_each(?)) ORDER BY inspection_id, type`, idList(ids))
 	if err != nil {
-		return fmt.Errorf("store: observations: %w", err)
+		return nil, fmt.Errorf("store: observations: %w", err)
 	}
 	defer rows.Close()
+	out := map[string][]Observation{}
 	for rows.Next() {
 		var id string
 		var o Observation
@@ -165,19 +176,18 @@ func loadObservations(ctx context.Context, db querier, list []Inspection) error 
 		var text sql.NullString
 		var flag sql.NullBool
 		if err := rows.Scan(&id, &o.Type, &num, &text, &flag); err != nil {
-			return fmt.Errorf("store: observations: %w", err)
+			return nil, fmt.Errorf("store: observations: %w", err)
 		}
 		o.Number, o.Text = optFloat(num), optString(text)
 		if flag.Valid {
 			o.Flag = &flag.Bool
 		}
-		i := index[id]
-		list[i].Observations = append(list[i].Observations, o)
+		out[id] = append(out[id], o)
 	}
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("store: observations: %w", err)
+		return nil, fmt.Errorf("store: observations: %w", err)
 	}
-	return nil
+	return out, nil
 }
 
 func (s *Store) insertObservations(ctx context.Context, tx *sql.Tx, id string, obs []Observation) error {

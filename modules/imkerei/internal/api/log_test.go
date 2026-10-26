@@ -20,7 +20,8 @@ var durations = regexp.MustCompile(`duration_ms=\d+`)
 // inspections, shares, the member directory and its reconciliation,
 // export, erase, refused calls) and checks the log: method, route, status
 // and duration only, no subject, name, token, member ID, credentials,
-// coordinates, notes, observed values or names of apiaries.
+// coordinates, notes, observed values, scores, warnings or names of
+// apiaries.
 func TestLogsHoldNoPersonalData(t *testing.T) {
 	// Lines written to the default logger by mistake land here too.
 	var fallback bytes.Buffer
@@ -35,6 +36,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		"Lindenhof", "50.8312", "12.9255", "aggressiv", "Ostvolk", "Königin",
 		"Weiselnäpfchen", "bestiftet", "23.75", "Nieselregen", "913", "scattered", "Lindgrün", "#abcdef",
 		"Futterkranz", "Zuckerwasser", "Drohnenrahmen", "Rapshonig", "4711",
+		"456.5", "304.58", "0.75", "4.75", "no_brood", "swarm_preparation", "supersedure",
 		bernd.sub, bernd.name, "Bernd", "Bienenfreund", clara.sub, "Clara", "sub-nobody-Lq8",
 		url.QueryEscape(secret), base64.StdEncoding.EncodeToString([]byte(clientID + ":" + url.QueryEscape(secret))),
 	}
@@ -67,6 +69,21 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	e.call(c, "GET", "/api/inspections", nil)
 	e.call(c, "GET", "/api/inspections/"+in.ID, nil)
 	e.call(c, "PATCH", "/api/inspections/"+in.ID, map[string]any{"notes": "Weiselnäpfchen bestiftet", "temperature": 23.75})
+	// Scores: neither calculated nor stored values nor warnings.
+	e.call(c, "PATCH", "/api/inspections/"+in.ID, map[string]any{"observations": map[string]any{"strength": 913, "queenCells": 7,
+		"swarmCells": true, "supersedureCells": true, "cappedBrood": 0, "uncappedBrood": 0}})
+	w = e.call(c, "GET", "/api/inspections/"+in.ID, nil)
+	for _, v := range []string{"456.5", "304.58", "0.75", "no_brood", "swarm_preparation", "supersedure"} {
+		if !strings.Contains(w.Body.String(), v) {
+			t.Fatalf("the score lacks %s: %s", v, w.Body.String())
+		}
+	}
+	e.call(c, "PATCH", "/api/inspections/"+in.ID, map[string]any{"score": map[string]any{"overallScore": 4.75}})
+	e.call(c, "GET", "/api/inspections", nil)
+	e.call(c, "GET", "/api/hives", nil)
+	if w = e.call(c, "GET", "/api/hives/"+h.ID, nil); !strings.Contains(w.Body.String(), "4.75") {
+		t.Fatalf("the hive lacks its score: %s", w.Body.String())
+	}
 	// Actions: notes, feedType, the content of a NOTE and values, also in
 	// refused requests.
 	e.call(c, "PATCH", "/api/inspections/"+in.ID, map[string]any{"actions": []any{

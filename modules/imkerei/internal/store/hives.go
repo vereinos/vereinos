@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 )
@@ -70,10 +71,13 @@ type Hive struct {
 // InspectionStats sums up the last two completed inspections of a hive.
 // Every field is nil without such an inspection or value.
 type InspectionStats struct {
-	Date             *time.Time
-	Strength         *float64
-	TotalFrames      *float64
-	OverallScore     *float64
+	Date        *time.Time
+	Strength    *float64
+	TotalFrames *float64
+	// Scores are the scores stored with the last one, Observations all of
+	// its observations: the score is calculated from them when read.
+	Scores           Scores
+	Observations     []Observation
 	PreviousStrength *float64
 }
 
@@ -192,41 +196,60 @@ func fillHives(ctx context.Context, q querier, hives []Hive, boxes bool) error {
 }
 
 // statsOf returns the stats of the last two completed inspections of the
-// hives ids.
+// hives ids, with two queries however many hives there are.
 func statsOf(ctx context.Context, q querier, ids []string) (map[string]InspectionStats, error) {
-	rows, err := q.QueryContext(ctx, `SELECT t.hive_id, t.rn, t.date, t.overall_score,
+	rows, err := q.QueryContext(ctx, `SELECT t.id, t.hive_id, t.rn, t.date, t.overall_score, t.population_score, t.stores_score, t.queen_score,
 		(SELECT o.numeric_value FROM inspection_observations o WHERE o.inspection_id = t.id AND o.type = 'strength'),
 		(SELECT o.numeric_value FROM inspection_observations o WHERE o.inspection_id = t.id AND o.type = 'total_frames')
-		FROM (SELECT i.id, i.hive_id, i.date, i.overall_score,
+		FROM (SELECT i.id, i.hive_id, i.date, i.overall_score, i.population_score, i.stores_score, i.queen_score,
 			row_number() OVER (PARTITION BY i.hive_id ORDER BY i.date DESC, i.id DESC) AS rn
 			FROM inspections i WHERE i.status = 'COMPLETED' AND i.hive_id IN (SELECT value FROM json_each(?))) t
 		WHERE t.rn <= 2`, idList(ids))
 	if err != nil {
 		return nil, fmt.Errorf("store: inspection stats: %w", err)
 	}
-	defer rows.Close()
 	out := map[string]InspectionStats{}
+	last := map[string]string{} // inspection → hive
 	for rows.Next() {
-		var hive, date string
+		var id, hive, date string
 		var rn int
-		var score, strength, frames sql.NullFloat64
-		if err := rows.Scan(&hive, &rn, &date, &score, &strength, &frames); err != nil {
+		var overall, population, stores, queen, strength, frames sql.NullFloat64
+		if err := rows.Scan(&id, &hive, &rn, &date, &overall, &population, &stores, &queen, &strength, &frames); err != nil {
+			rows.Close()
 			return nil, fmt.Errorf("store: inspection stats: %w", err)
 		}
 		st := out[hive]
 		if rn == 1 {
 			t, err := parseTime(date)
 			if err != nil {
+				rows.Close()
 				return nil, err
 			}
-			st.Date, st.OverallScore, st.Strength, st.TotalFrames = &t, optFloat(score), optFloat(strength), optFloat(frames)
+			st.Date, st.Strength, st.TotalFrames = &t, optFloat(strength), optFloat(frames)
+			st.Scores = Scores{optFloat(overall), optFloat(population), optFloat(stores), optFloat(queen)}
+			st.Observations = []Observation{}
+			last[id] = hive
 		} else {
 			st.PreviousStrength = optFloat(strength)
 		}
 		out[hive] = st
 	}
-	if err := rows.Err(); err != nil {
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
 		return nil, fmt.Errorf("store: inspection stats: %w", err)
+	}
+	if len(last) == 0 {
+		return out, nil
+	}
+	obs, err := observationsOf(ctx, q, slices.Sorted(maps.Keys(last)))
+	if err != nil {
+		return nil, err
+	}
+	for id, list := range obs {
+		st := out[last[id]]
+		st.Observations = list
+		out[last[id]] = st
 	}
 	return out, nil
 }
