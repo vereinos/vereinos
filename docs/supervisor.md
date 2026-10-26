@@ -87,6 +87,8 @@ vos-supervisor serve --socket /run/vereinos-supervisor/supervisor.sock --socket-
 sudo vos-core config set supervisor_socket /run/vereinos-supervisor/supervisor.sock   # dann Kern neu starten
 ```
 
+Das Debian-Paket erledigt diese drei Schritte selbst: den Ordner legt tmpfiles an (2750, Gruppe `vereinos`), `serve` läuft als `vos-supervisor.service`, und `supervisor_socket` steht in der ersten `core.json` (siehe [Installation](installation.md#was-das-paket-einrichtet)).
+
 **Socket statt Port.** `serve` spricht HTTP/1.1 nur über einen Unix-Socket, nie über TCP. Vor dem Start prüft es:
 
 - Der Elternordner des Sockets muss ein echtes Verzeichnis sein (kein Symlink), dem eigenen Benutzer gehören und darf für Gruppe und andere nicht schreibbar sein (wie beim [Zustandsordner](#zustandsordner), aber ohne `0700`, denn die Gruppe des Kerns muss hinein). Fehlt er, legt `serve` ihn nicht an. Sonst Exit-Code 2 mit dem passenden `chmod` oder `install -d`.
@@ -306,14 +308,37 @@ Der Zustand liegt bewusst beim Supervisor und nicht in der Kerndatenbank: Superv
 
 ## Betrieb mit rootless Docker (Debian 13)
 
-Im Betrieb läuft Docker rootless unter einem eigenen Benutzer, damit ein Ausbruch aus einem Container keine Root-Rechte am Host bringt. Die Einrichtung beschreibt die Docker-Dokumentation unter [Rootless mode](https://docs.docker.com/engine/security/rootless/) (Pakete `uidmap`, `dbus-user-session`, dann `dockerd-rootless-setuptool.sh install` als dieser Benutzer und `loginctl enable-linger`). Danach:
+Im Betrieb läuft Docker rootless unter einem eigenen Benutzer, damit ein Ausbruch aus einem Container keine Root-Rechte am Host bringt. Der Supervisor ist **nicht** in der Gruppe `docker`: Die Gruppe gäbe Root-Rechte am Host, und `install` lehnt den systemweiten (rootful) Daemon ohne `--allow-rootful` ohnehin ab.
+
+### Im Debian-Paket
+
+Das Paket `vereinos` (siehe [Installation](installation.md)) richtet das selbst ein:
+
+- **`vos-docker.service`** startet `dockerd-rootless.sh` aus `docker.io` als Systemdienst unter `vereinos-supervisor`, ohne Linger (`loginctl enable-linger` ist nicht nötig). Daten in `/var/lib/vereinos-docker`, der Socket ist `/run/vereinos-docker/docker.sock`. Der Ordner `/run/vereinos-docker` hat 0700: Nur `vereinos-supervisor` erreicht Docker, der Kern nicht. Die untergeordneten IDs (`/etc/subuid`, `/etc/subgid`) trägt das Paket ein. Die Unit: [`packaging/systemd/vos-docker.service`](../packaging/systemd/vos-docker.service).
+- **Grenzen der Module:** Rootless Docker setzt Speicher- und CPU-Grenzen nur mit dem Cgroup-Treiber `systemd`, und der fragt den User-Manager des Docker-Benutzers über dessen Sitzungsbus (Paket `dbus-user-session`). Mit dem Treiber `cgroupfs` oder einer an den Systemdienst delegierten Cgroup ignoriert Docker 26.1 jede Grenze („Running in rootless-mode without cgroups“). Deshalb startet `vos-docker` vor `dockerd` den User-Manager `user@<uid>.service` von `vereinos-supervisor` (als root, nur dieser eine Befehl). Ohne Linger läuft er nur, solange er gebraucht wird; beim Entfernen des Pakets hält `prerm` ihn an. Die Container liegen dann in dessen Cgroup (`user@<uid>.service`), die die Controller `cpu`, `memory` und `pids` hat; `docker info` zeigt `Cgroup Driver: systemd` und `rootless`.
+- **`vos-supervisor.service`** (`serve`) läuft mit `DOCKER_HOST=unix:///run/vereinos-docker/docker.sock`, `Requires=` und `After=vos-docker.service`. `HOME` und `DOCKER_CONFIG` zeigen auf `/var/cache/vereinos-supervisor`, damit die Docker-CLI nichts in den Zustandsordner schreibt.
+
+Ein Modul installiert die Administration (bis die Oberfläche das übernimmt) als `vereinos-supervisor` mit derselben Umgebung:
+
+```sh
+cd /    # docker build braucht einen lesbaren Arbeitsordner; install selbst nicht
+sudo -u vereinos-supervisor env DOCKER_HOST=unix:///run/vereinos-docker/docker.sock \
+  HOME=/var/cache/vereinos-supervisor DOCKER_CONFIG=/var/cache/vereinos-supervisor/docker \
+  vos-supervisor install --manifest /usr/share/vereinos/catalog/<id>/module.json
+```
+
+`vos-docker` startet bei einem Update von `vereinos` nicht neu, damit die Module weiterlaufen. Nach einem Update von `docker.io` oder `rootlesskit` aus Debian: `sudo systemctl restart vos-docker`.
+
+### Ohne Paket
+
+Von Hand nach der Docker-Dokumentation [Rootless mode](https://docs.docker.com/engine/security/rootless/) (Pakete `uidmap`, `dbus-user-session`, dann `dockerd-rootless-setuptool.sh install` als dieser Benutzer und `loginctl enable-linger`). Danach:
 
 ```sh
 export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
 vos-supervisor install --manifest modules/<id>/module.json --dir /var/lib/vereinos-supervisor
 ```
 
-Der Supervisor erkennt rootless Docker an `name=rootless` in `docker info` (SecurityOptions). Eine systemd-Unit für den Dauerbetrieb folgt später.
+Der Supervisor erkennt rootless Docker an `name=rootless` in `docker info` (SecurityOptions).
 
 ## Entwicklung mit Docker Desktop
 

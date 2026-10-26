@@ -1,0 +1,140 @@
+#!/bin/sh
+# Builds a release from the current commit, reproducibly and with Docker as
+# the only tool: the web UI (node), vos-core, vos and vos-supervisor for
+# amd64 and arm64 (go), one .deb per architecture plus lintian (debian).
+# Two runs on the same commit give the same bytes.
+#
+# Usage: scripts/release <YYYY.M.N>    e.g. scripts/release 2026.10.0
+# Output: dist/<version>/ with vereinos_<version>_{amd64,arm64}.deb,
+# install.sh, SHA256SUMS and BUILDINFO. The tag v<version> is set by the
+# maintainer; this script does not touch Git.
+set -eu
+
+# Images pinned by digest (multi-arch index); update them on purpose only.
+NODE_IMAGE=docker.io/library/node:22@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384
+GO_IMAGE=docker.io/library/golang:1.27@sha256:f20d83a83e18dbd2a4714b8ffd4b30b287b6243962dd75608e86abcc63ba4efc
+DEBIAN_IMAGE=docker.io/library/debian:13@sha256:4c25275446ca371766b8b093c696782eabce06263fccacb8d5d813b3dc44b308
+ARCHES="amd64 arm64"
+PROGRAMS="vos-core vos vos-supervisor"
+
+die() {
+	echo "release: $*" >&2
+	exit 1
+}
+
+[ $# -eq 1 ] || { echo "usage: scripts/release <YYYY.M.N>, e.g. scripts/release 2026.10.0" >&2; exit 2; }
+version=$1
+# Calendar version as in CLAUDE.md: year, month 1-12, number; no leading zeros.
+if ! printf '%s\n' "$version" | grep -Eq '^20[0-9]{2}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)$'; then
+	echo "release: $version is not a version YYYY.M.N (e.g. 2026.10.0, without v and without leading zeros)" >&2
+	exit 2
+fi
+
+command -v docker >/dev/null 2>&1 || die "docker is needed (nothing else)"
+command -v git >/dev/null 2>&1 || die "git is needed"
+cd "$(dirname "$0")/.."
+git rev-parse --verify -q HEAD >/dev/null || die "not in a Git repository with a commit"
+if [ -n "$(git status --porcelain)" ]; then
+	die "the working tree is not clean (see git status): a release is built from a commit only, commit or stash the changes first"
+fi
+commit=$(git rev-parse HEAD)
+if tagged=$(git rev-parse -q --verify "refs/tags/v$version^{commit}"); then
+	[ "$tagged" = "$commit" ] || die "tag v$version points to $tagged, not to HEAD $commit"
+fi
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct HEAD)
+export SOURCE_DATE_EPOCH
+
+# Git Bash on Windows: keep /src paths as they are and hand Docker a Windows path.
+export MSYS_NO_PATHCONV=1
+hostpath() { (cd "$1" && { pwd -W 2>/dev/null || pwd; }); }
+user=""
+case "$(uname -s)" in
+	Linux* | Darwin*) user="-u $(id -u):$(id -g)" ;;
+esac
+
+out=dist/$version
+work=dist/.work-$version
+rm -rf "$work"
+mkdir -p "$work/src"
+trap 'rm -rf "$work"' EXIT
+# Build from the commit only, never from ignored files in the checkout
+# (an old UI build, node_modules, caches).
+git archive --format=tar HEAD | (cd "$work/src" && tar -xf -)
+src=$(hostpath "$work/src")
+cache="${VOS_GO_CACHE:-$HOME/.cache/vereinos/go}"
+mkdir -p "$cache"
+cache=$(hostpath "$cache")
+
+echo "→ web UI ($NODE_IMAGE)"
+# shellcheck disable=SC2086
+docker run --rm $user -v "$src:/src" -w /src/web \
+	-e HOME=/tmp -e COREPACK_HOME=/tmp/corepack -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 -e CI=true \
+	"$NODE_IMAGE" sh -euc '
+		mkdir -p /tmp/bin
+		corepack enable --install-directory /tmp/bin
+		export PATH=/tmp/bin:$PATH
+		pnpm install --frozen-lockfile
+		pnpm build
+		node --version >/src/.node-version
+		pnpm --version >/src/.pnpm-version'
+[ -f "$work/src/core/internal/webui/static/index.html" ] ||
+	die "the web UI was not built: core/internal/webui/static/index.html is missing after pnpm build; vos-core would only show \"User interface not built\""
+
+echo "→ programs ($GO_IMAGE)"
+# shellcheck disable=SC2086
+docker run --rm $user -v "$src:/src" -w /src -v "$cache:/cache" \
+	-e HOME=/tmp -e GOCACHE=/cache/build -e GOMODCACHE=/cache/mod -e GOFLAGS=-mod=readonly -e GOTOOLCHAIN=local \
+	-e CGO_ENABLED=0 -e VERSION="$version" -e ARCHES="$ARCHES" -e PROGRAMS="$PROGRAMS" \
+	"$GO_IMAGE" sh -euc '
+		for arch in $ARCHES; do
+			for p in $PROGRAMS; do
+				GOOS=linux GOARCH=$arch go build -trimpath -buildvcs=false \
+					-ldflags "-s -w -buildid= -X codeberg.org/oerm/vereinos/core/internal/version.Version=$VERSION" \
+					-o "/src/.bin/$arch/$p" "./core/cmd/$p"
+			done
+		done
+		go version >/src/.go-version'
+
+echo "→ packages ($DEBIAN_IMAGE)"
+# shellcheck disable=SC2086
+docker run --rm $user -v "$src:/src" -w /src -e SOURCE_DATE_EPOCH -e VERSION="$version" -e ARCHES="$ARCHES" \
+	"$DEBIAN_IMAGE" sh -euc '
+		for arch in $ARCHES; do
+			packaging/build-deb "$VERSION" "$arch" ".bin/$arch" .dist
+		done
+		install -m 0755 packaging/install.sh .dist/install.sh
+		cd .dist
+		sha256sum vereinos_*.deb install.sh >SHA256SUMS'
+
+echo "→ lintian ($DEBIAN_IMAGE)"
+# Root only for apt-get; the sources are mounted read-only.
+docker run --rm -v "$src:/src:ro" -w /src "$DEBIAN_IMAGE" sh -euc '
+	export DEBIAN_FRONTEND=noninteractive
+	apt-get update -qq
+	apt-get install -y -qq --no-install-recommends lintian >/dev/null
+	HOME=/tmp setpriv --reuid=65534 --regid=65534 --clear-groups \
+		lintian --fail-on error,warning --suppress-tags-from-file packaging/lintian-overrides .dist/*.deb' ||
+	die "lintian found errors or warnings (justified warnings belong in packaging/lintian-overrides)"
+
+sha256() {
+	if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
+}
+{
+	echo "Version: $version"
+	echo "Commit: $commit"
+	echo "Source-Date-Epoch: $SOURCE_DATE_EPOCH"
+	echo "Go: $(cat "$work/src/.go-version")"
+	echo "Node: $(cat "$work/src/.node-version")"
+	echo "Pnpm: $(cat "$work/src/.pnpm-version")"
+	echo "Image-Node: $NODE_IMAGE"
+	echo "Image-Go: $GO_IMAGE"
+	echo "Image-Debian: $DEBIAN_IMAGE"
+	echo "Sha256-web/pnpm-lock.yaml: $(sha256 "$work/src/web/pnpm-lock.yaml")"
+	echo "Sha256-go.sum: $(sha256 "$work/src/go.sum")"
+} >"$work/src/.dist/BUILDINFO"
+printf '%s  %s\n' "$(sha256 "$work/src/.dist/BUILDINFO")" BUILDINFO >>"$work/src/.dist/SHA256SUMS"
+
+rm -rf "$out"
+mv "$work/src/.dist" "$out"
+echo "✓ release $version in $out:"
+(cd "$out" && cat SHA256SUMS)

@@ -6,7 +6,7 @@ Vorbild sind die Zustände und Wiederholungen von Caddy/certmagic und der Probel
 
 ## Einrichten
 
-> **Standard und Debian-Paket:** Die Programmdatei `vos-core` startet ohne Konfiguration mit `"tls": "off"` (für Entwicklung und Betrieb hinter einem Proxy). Das geplante Debian-Paket installiert eine Konfiguration mit `"tls": "acme"` und eine passende systemd-Unit. Damit sind die Schritte 3 und 4 erledigt. **DNS (1) und Firewall (2) bleiben immer Sache der Administration**, das kann kein Paket übernehmen. Bis es das Paket gibt, gelten alle Schritte von Hand.
+> **Standard und Debian-Paket:** Die Programmdatei `vos-core` startet ohne Konfiguration mit `"tls": "off"` (für Entwicklung und Betrieb hinter einem Proxy). Auch das Debian-Paket setzt `tls` nicht von selbst: Ohne Domain würde `"tls": "acme"` den Start verhindern. ACME schaltet erst `install.sh --domain verein.example` ein, das die Schritte 3 und 4 erledigt (siehe [Installation](installation.md)); die systemd-Unit mit `CAP_NET_BIND_SERVICE` bringt das Paket mit. **DNS (1) und Firewall (2) bleiben immer Sache der Administration**, das kann kein Paket übernehmen. Ohne Paket gelten alle Schritte von Hand.
 
 1. **DNS:** `verein.example` und `*.verein.example` zeigen (A und/oder AAAA) auf den Server. Gibt es einen AAAA-Eintrag, muss auch IPv6 bis zum Server durchgehen. Let's Encrypt fragt bevorzugt über IPv6.
 2. **Firewall:** Port 80 und 443 (TCP) von außen offen, auch in der Firewall im Kundenmenü des Anbieters. Port 80 bleibt dauerhaft nötig: Let's Encrypt prüft dort bei jeder Erneuerung.
@@ -27,7 +27,7 @@ Vorbild sind die Zustände und Wiederholungen von Caddy/certmagic und der Probel
    ```
 
    `addr` bleibt dabei ungesetzt (`sudo vos-core config unset addr`). Weitere Schlüssel (`tls_http_addr`, `tls_https_addr`, `acme_directory_url`) stehen in [Konfiguration](konfiguration.md#einstellungen).
-4. **Dienst** ohne root, nur mit dem Sonderrecht `CAP_NET_BIND_SERVICE` (Ausschnitt in [Konfiguration](konfiguration.md#tls-mit-acme-und-systemd)), dann starten. Läuft auf dem Server schon ein anderer Webserver (Apache, nginx), muss er vorher aus, siehe [Fehlersuche](#fehlersuche).
+4. **Dienst** ohne root, nur mit dem Sonderrecht `CAP_NET_BIND_SERVICE` (die Unit des Pakets: [`packaging/systemd/vos-core.service`](../packaging/systemd/vos-core.service), Erklärung in [Konfiguration](konfiguration.md#tls-mit-acme-und-systemd)), dann starten (`sudo systemctl restart vereinos`). Läuft auf dem Server schon ein anderer Webserver (Apache, nginx), muss er vorher aus, siehe [Fehlersuche](#fehlersuche).
 5. **Prüfen:** `sudo -u vereinos vos-core tls status`, oder ohne Terminal in der Oberfläche unter Einstellungen → „Domain und Zertifikate“ (siehe [In der Oberfläche](#in-der-oberfläche)). Nach ein bis zwei Minuten steht der Kern-Host auf `valid`. Bleibt er auf `pending`, steht die Ursache in der Spalte `REASON` und als Hinweis unter der Tabelle; Abhilfe in der [Fehlersuche](#fehlersuche).
 
 Mit `"tls": "acme"` gelten die [Nutzungsbedingungen von Let's Encrypt](https://letsencrypt.org/repository/) als angenommen. Das Konto bei Let's Encrypt hat keine Kontakt-E-Mail.

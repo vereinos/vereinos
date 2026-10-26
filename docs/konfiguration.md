@@ -37,7 +37,7 @@ Der Standard für `addr` lauscht nur lokal. Wer den Kern im Netz erreichbar mach
 
 Mit `"tls": "acme"` lauscht der Kern selbst auf `tls_http_addr` und `tls_https_addr` und holt die Zertifikate bei Let's Encrypt (Ablauf, Zustände und Fehlersuche: [TLS mit ACME](tls.md)).
 
-**Standard:** Die Programmdatei `vos-core` nutzt ohne Konfiguration `"tls": "off"`. Das geplante Debian-Paket installiert eine Konfigurationsdatei mit `"tls": "acme"`; wer das Paket nutzt, muss TLS also nicht selbst einschalten. DNS-Einträge und Firewall richtet in jedem Fall die Administration ein (siehe [Einrichten](tls.md#einrichten)).
+**Standard:** Die Programmdatei `vos-core` nutzt ohne Konfiguration `"tls": "off"`. Auch das Debian-Paket schaltet ACME nicht von selbst ein: Seine erste `core.json` enthält nur `supervisor_socket`, denn `"tls": "acme"` ohne Domain würde den Start mit Exit-Code 2 verhindern. `public_url` und `"tls": "acme"` setzt erst `install.sh --domain verein.example` (siehe [Installation](installation.md)) oder die Administration mit `vos-core config set`. DNS-Einträge und Firewall richtet in jedem Fall die Administration ein (siehe [Einrichten](tls.md#einrichten)).
 
 Mit `acme` lehnt der Kern beim Start mit Exit-Code 2 ab, jeweils mit eigener Meldung:
 
@@ -47,7 +47,7 @@ Mit `acme` lehnt der Kern beim Start mit Exit-Code 2 ab, jeweils mit eigener Mel
 
 Die Warnung „reachable from the network“ entfällt mit `acme`: Der Kern spricht dann selbst TLS.
 
-Unter Linux darf nur root Ports unter 1024 öffnen, also auch 80 und 443, oder ein Programm mit der Capability `CAP_NET_BIND_SERVICE`. Eine Capability ist ein einzelnes Sonderrecht von root, hier nur dieses eine. Der Kern läuft **nie als root**, sondern als eigener Benutzer mit genau diesem Recht. Ausschnitt einer systemd-Unit (die fertige Unit folgt mit dem Debian-Paket):
+Unter Linux darf nur root Ports unter 1024 öffnen, also auch 80 und 443, oder ein Programm mit der Capability `CAP_NET_BIND_SERVICE`. Eine Capability ist ein einzelnes Sonderrecht von root, hier nur dieses eine. Der Kern läuft **nie als root**, sondern als eigener Benutzer mit genau diesem Recht. Ausschnitt der systemd-Unit (die fertige Unit des Debian-Pakets mit allen Sperren: [`packaging/systemd/vos-core.service`](../packaging/systemd/vos-core.service); sie gibt das Recht immer, auch mit `"tls": "off"`):
 
 ```ini
 [Service]
@@ -377,4 +377,4 @@ Alle Meldungen des Kerns – Startprotokoll, Warnungen und Konfigurationsfehler 
 - Im Terminal erscheinen sie direkt.
 - Läuft der Kern als systemd-Dienst, stehen sie im Journal: `journalctl -u <dienst>` (mit `-f` laufend, mit `-b` seit dem letzten Systemstart).
 
-Die fertige Dienst-Einrichtung (systemd-Unit) folgt mit dem Supervisor bzw. dem Debian-Paket.
+Mit dem Debian-Paket heißt der Dienst `vos-core` (Alias `vereinos`): `sudo journalctl -u vos-core`. Die Units stehen in [`packaging/systemd/`](../packaging/systemd/), die Einrichtung in [Installation](installation.md).

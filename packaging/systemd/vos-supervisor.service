@@ -1,0 +1,57 @@
+[Unit]
+Description=VereinOS supervisor (state of the modules for vos-core)
+Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/supervisor.md
+Requires=vos-docker.service
+After=vos-docker.service
+
+[Service]
+Type=exec
+User=vereinos-supervisor
+Group=vereinos-supervisor
+ExecStart=/usr/bin/vos-supervisor serve --socket /run/vereinos-supervisor/supervisor.sock --socket-group vereinos
+Restart=on-failure
+RestartPreventExitStatus=2
+Environment=DOCKER_HOST=unix:///run/vereinos-docker/docker.sock
+# The docker CLI writes its configuration below HOME: keep it out of the
+# state directory, which holds only modules/ and secrets/.
+Environment=HOME=/var/cache/vereinos-supervisor
+Environment=DOCKER_CONFIG=/var/cache/vereinos-supervisor/docker
+CacheDirectory=vereinos-supervisor
+CacheDirectoryMode=0700
+StateDirectory=vereinos-supervisor
+StateDirectoryMode=0700
+UMask=0077
+# /run/vereinos-supervisor comes from tmpfiles (mode 2750, group vereinos).
+ReadWritePaths=/run/vereinos-supervisor -/var/backups/vereinos/modules
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+KeyringMode=private
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+# chown is in @privileged, and --socket-group needs it.
+SystemCallFilter=@chown
+SystemCallErrorNumber=EPERM
+# Only the docker socket and its own socket, no network.
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

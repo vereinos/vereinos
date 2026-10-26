@@ -10,6 +10,20 @@ echo "→ vet";    $run go vet ./...
 echo "→ test";   $run go test ./...
 echo "→ module manifests"
 $run go run ./core/cmd/vos module validate modules/*/module.json
+# Shell scripts: local shellcheck, else the pinned image when Docker runs.
+scripts="scripts/check scripts/go-run scripts/release packaging/build-deb packaging/install.sh packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
+if command -v shellcheck >/dev/null 2>&1; then
+  echo "→ shellcheck"
+  # shellcheck disable=SC2086
+  shellcheck $scripts
+elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  echo "→ shellcheck (Docker)"
+  # shellcheck disable=SC2086
+  MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/mnt:ro" -w /mnt \
+    docker.io/koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d $scripts
+else
+  echo "→ shellcheck: übersprungen (weder shellcheck noch Docker)"
+fi
 if command -v pnpm >/dev/null 2>&1 && [ -d web/node_modules ]; then
   echo "→ web"
   (cd web && pnpm typecheck && pnpm test)

@@ -1,0 +1,43 @@
+#!/bin/sh
+# postrm of vereinos. Data is never deleted by the package, not even on
+# purge: that is up to the administration, after a backup.
+set -e
+
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+	systemctl --system daemon-reload >/dev/null || true
+fi
+
+if [ "$1" = remove ] && command -v deb-systemd-helper >/dev/null 2>&1; then
+	# The unit files are gone; mask keeps the enable links inert until the
+	# package comes back (unmask in postinst) or is purged.
+	deb-systemd-helper mask vos-core.service vos-supervisor.service vos-docker.service >/dev/null || true
+fi
+
+if [ "$1" = purge ]; then
+	if command -v deb-systemd-helper >/dev/null 2>&1; then
+		deb-systemd-helper purge vos-core.service vos-supervisor.service vos-docker.service >/dev/null || true
+		deb-systemd-helper unmask vos-core.service vos-supervisor.service vos-docker.service >/dev/null || true
+	fi
+	kept=""
+	for path in /var/lib/vereinos /var/lib/vereinos-supervisor /var/lib/vereinos-docker /var/cache/vereinos-supervisor /var/backups/vereinos /etc/vereinos; do
+		if [ -e "$path" ]; then
+			kept="$kept $path"
+		fi
+	done
+	cat <<KEPT
+
+vereinos was purged. Kept on purpose, the package never deletes data:
+  directories:$kept
+  (core.json and backup-recipients.txt are in /etc/vereinos)
+  users vereinos and vereinos-supervisor, their entries in /etc/subuid and /etc/subgid
+KEPT
+	echo "After a backup, delete them by hand:"
+	if [ -n "$kept" ]; then
+		echo "  sudo rm -rf$kept"
+	fi
+	echo "  sudo userdel vereinos && sudo userdel vereinos-supervisor"
+	echo "  (userdel also removes the entries in /etc/subuid and /etc/subgid)"
+	echo
+fi
+
+exit 0

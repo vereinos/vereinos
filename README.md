@@ -12,6 +12,10 @@ Open-Source-Plattform für Vereine in Europa: ein schlanker, stabiler Kern und v
 
 Details: [`docs/architektur.md`](docs/architektur.md).
 
+## Installation
+
+Auf einem eigenen Server mit Debian 13: Paket `vereinos` und `install.sh` laden, Prüfsumme prüfen, Skript starten, zwei DNS-Einträge anlegen, im Browser einrichten. Schritt für Schritt: [`docs/installation.md`](docs/installation.md).
+
 ## Mitmachen
 
 ```sh

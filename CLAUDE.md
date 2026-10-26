@@ -15,6 +15,7 @@ VereinOS: Open-Source-Plattform für Vereine in Europa. Schlanker Go-Kern, viele
 ./scripts/go-run go run ./core/cmd/vos-core          # Kern starten (127.0.0.1:8300, VOS_ADDR ändert das); mit lokalem Go: go run -buildvcs=true … zeigt den Commit als Version (dev+<commit>)
 ./scripts/go-run go run ./core/cmd/vos module validate modules/*/module.json
 go run ./factory/serve              # Fabrik-Dashboard auf http://127.0.0.1:8765/dashboard.html
+./scripts/release 2026.10.0         # Release bauen (nur Docker): .deb für amd64/arm64, install.sh, SHA256SUMS in dist/<version>/ (docs/installation.md)
 
 # Oberfläche (Node 22, pnpm; Workspace in web/, Details in CONTRIBUTING.md)
 # pnpm immer in web/ aufrufen, nicht mit -C web: sonst nimmt Corepack die falsche pnpm-Version
@@ -33,6 +34,7 @@ core/cmd/vos-core      Kern-Server            core/internal/<paket>   Kern-Paket
 core/cmd/vos           CLI                    sdk/                    Modul-Vertrag (Schema, Verträge)
 modules/<id>/          ein Modul je Ordner    web/                    Oberfläche (React), gemeinsames UI
 factory/               Softwarefabrik         docs/                   Architektur, Wiki-Quellen
+packaging/             Debian-Paket, systemd-Units, install.sh
 ```
 
 ## Konventionen

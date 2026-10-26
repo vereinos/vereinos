@@ -1,0 +1,82 @@
+#!/bin/sh
+# postinst of vereinos: users, directories, subordinate IDs for rootless
+# Docker, a first core.json and the three services. Idempotent; never
+# changes an existing core.json.
+set -e
+
+CONFIG=/etc/vereinos/core.json
+SOCKET=/run/vereinos-supervisor/supervisor.sock
+
+# add_subids <file> <usermod option>: give vereinos-supervisor 65536
+# subordinate IDs after the highest range in use (at least from 100000,
+# like useradd), unless it has an entry already (by name or UID).
+add_subids() {
+	file=$1
+	opt=$2
+	uid=$(id -u vereinos-supervisor)
+	[ -e "$file" ] || install -m 0644 /dev/null "$file"
+	if awk -F: -v n=vereinos-supervisor -v u="$uid" '$1 == n || $1 == u { found = 1 } END { exit !found }' "$file"; then
+		return 0
+	fi
+	start=$(awk -F: 'BEGIN { m = 100000 } $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ { e = $2 + $3; if (e > m) m = e } END { printf "%d\n", m }' "$file")
+	usermod "$opt" "$start-$((start + 65535))" vereinos-supervisor
+}
+
+case "$1" in
+configure)
+	systemd-sysusers vereinos.conf
+	systemd-tmpfiles --create vereinos.conf
+	add_subids /etc/subuid --add-subuids
+	add_subids /etc/subgid --add-subgids
+	if [ ! -e "$CONFIG" ] && [ ! -L "$CONFIG" ]; then
+		# Only what the package knows for sure. public_url and tls stay
+		# unset: "acme" without a domain would stop the start (exit 2).
+		env -u VOS_CONFIG vos-core config set supervisor_socket "$SOCKET" >/dev/null
+	fi
+	;;
+abort-upgrade | abort-deconfigure | abort-remove) ;;
+*)
+	echo "postinst called with unknown argument '$1'" >&2
+	exit 1
+	;;
+esac
+
+if [ "$1" = configure ] || [ "$1" = abort-upgrade ] || [ "$1" = abort-deconfigure ] || [ "$1" = abort-remove ]; then
+	for unit in vos-docker.service vos-supervisor.service vos-core.service; do
+		deb-systemd-helper unmask "$unit" >/dev/null || true
+		# was-enabled is true on a first installation, so enable runs once
+		# and a unit the administration disabled stays disabled.
+		if deb-systemd-helper --quiet was-enabled "$unit"; then
+			deb-systemd-helper enable "$unit" >/dev/null || true
+		else
+			deb-systemd-helper update-state "$unit" >/dev/null || true
+		fi
+	done
+	if [ -d /run/systemd/system ]; then
+		systemctl --system daemon-reload >/dev/null || true
+		if [ -n "$2" ]; then
+			# Update: restart what runs. vos-docker keeps running, so the
+			# modules do not stop with every update of the core.
+			deb-systemd-invoke try-restart vos-supervisor.service vos-core.service >/dev/null || true
+		elif ! deb-systemd-invoke start vos-docker.service vos-supervisor.service vos-core.service >/dev/null; then
+			echo "vereinos: a service did not start; see: systemctl status vos-docker vos-supervisor vos-core" >&2
+		fi
+	fi
+fi
+
+if [ "$1" = configure ] && [ -z "$2" ]; then
+	cat <<'NEXT'
+
+VereinOS is installed. Next steps:
+  1. Domain (DNS records for verein.example and *.verein.example first):
+       sudo vos-core config set public_url https://verein.example
+       sudo vos-core config set tls acme
+       sudo systemctl restart vereinos
+  2. One-time code for the setup page /einrichten (valid 60 minutes):
+       sudo journalctl -u vos-core
+  Guide: https://codeberg.org/oerm/vereinos/src/branch/main/docs/installation.md
+
+NEXT
+fi
+
+exit 0

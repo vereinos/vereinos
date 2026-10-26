@@ -1,0 +1,12 @@
+# Lintian tags that scripts/release suppresses (lintian --suppress-tags-from-file),
+# each with its reason. One tag per line; lines starting with # are comments.
+
+# Go programs built with CGO_ENABLED=0 are static on purpose: no C library
+# at run time, the same file on every Debian. Lintian accepts static Go
+# programs only from Debian's golang source packages (Built-Using: golang-*),
+# and this package does not use them (Go comes from the pinned golang image).
+statically-linked-binary
+
+# vos-core, vos and vos-supervisor print their help with --help; the guides
+# are built into vos-core (docs/hilfe) and in docs/. Manual pages follow later.
+no-manual-page

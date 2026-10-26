@@ -1,0 +1,14 @@
+#!/bin/sh
+# prerm of vereinos: stop the services before removal. Updates restart
+# them in postinst instead.
+set -e
+
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+	deb-systemd-invoke stop vos-core.service vos-supervisor.service vos-docker.service >/dev/null || true
+	# vos-docker started the user manager of vereinos-supervisor (see the unit).
+	if uid=$(id -u vereinos-supervisor 2>/dev/null); then
+		deb-systemd-invoke stop "user@$uid.service" >/dev/null 2>&1 || true
+	fi
+fi
+
+exit 0
