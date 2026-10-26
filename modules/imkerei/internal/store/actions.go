@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"time"
 )
@@ -105,6 +106,14 @@ func (a Action) frameDelta() int {
 		return *a.Frames
 	}
 	return 0
+}
+
+// sameAction reports whether a and b say the same: type, notes and
+// details. ID, hive, date, creator and what is read only do not count.
+func sameAction(a, b Action) bool {
+	return a.Type == b.Type && reflect.DeepEqual(a.Notes, b.Notes) && reflect.DeepEqual(a.Feeding, b.Feeding) &&
+		reflect.DeepEqual(a.Frames, b.Frames) && reflect.DeepEqual(a.BoxConfiguration, b.BoxConfiguration) &&
+		reflect.DeepEqual(a.Maintenance, b.Maintenance)
 }
 
 func validAction(a Action) error {
@@ -375,8 +384,10 @@ func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action
 // UpdateAction loads action id, where actor must be owner or editor, lets
 // change edit date, type, notes and details and stores the result; the
 // details are replaced. Hive, inspection and creator stay. An error of
-// change is returned as it is and nothing is stored. The boxes do not
-// change.
+// change is returned as it is and nothing is stored. For an action at an
+// inspection the change of its frames goes to the brood boxes, as a PATCH
+// of the inspection would do, so the frames of the stored actions stay
+// what the boxes got; an action of its own leaves the boxes alone.
 func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change func(*Action) error) (Action, error) {
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		a, err := getAction(ctx, tx, actor, id, RoleEditor)
@@ -390,6 +401,11 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 		a.ID, a.HiveID, a.InspectionID, a.CreatedBy = old.ID, old.HiveID, old.InspectionID, old.CreatedBy
 		if err := validAction(a); err != nil {
 			return err
+		}
+		if a.InspectionID != nil {
+			if err := applyFrameDelta(ctx, tx, a.HiveID, a.frameDelta()-old.frameDelta()); err != nil {
+				return err
+			}
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE actions SET type = ?, notes = ?, date = ?, updated_at = ? WHERE id = ?`,
 			a.Type, a.Notes, FormatTime(a.Date), FormatTime(s.now()), id)
@@ -418,11 +434,19 @@ func deleteActionDetails(ctx context.Context, tx *sql.Tx, id string) error {
 }
 
 // DeleteAction removes action id with its details, where actor must be
-// owner or editor. The boxes do not change.
+// owner or editor. The frames of an action at an inspection are taken back
+// from the brood boxes, as a PATCH of the inspection without it would do;
+// an action of its own leaves the boxes alone.
 func (s *Store) DeleteAction(ctx context.Context, actor Actor, id string) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := getAction(ctx, tx, actor, id, RoleEditor); err != nil {
+		a, err := getAction(ctx, tx, actor, id, RoleEditor)
+		if err != nil {
 			return err
+		}
+		if a.InspectionID != nil {
+			if err := applyFrameDelta(ctx, tx, a.HiveID, -a.frameDelta()); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM actions WHERE id = ?`, id); err != nil {
 			return fmt.Errorf("store: delete action: %w", err)

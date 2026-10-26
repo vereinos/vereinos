@@ -7,11 +7,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
 )
+
+var durations = regexp.MustCompile(`duration_ms=\d+`)
 
 // TestLogsHoldNoPersonalData runs a whole flow (sign-in, CRUD, boxes,
 // inspections, shares, the member directory and its reconciliation,
@@ -22,7 +25,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	// Lines written to the default logger by mistake land here too.
 	var fallback bytes.Buffer
 	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&fallback, nil)))
+	slog.SetDefault(slog.New(slog.NewTextHandler(&fallback, logOptions)))
 	t.Cleanup(func() { slog.SetDefault(old) })
 
 	e := newEnv(t)
@@ -137,7 +140,8 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	secretWords = append(secretWords, m.ID, cb.Value)
 	secretWords = append(secretWords, loc.Query().Get("state"), loc.Query().Get("nonce"), login.Value)
 
-	logs := e.logs.String() + fallback.String()
+	// A slow request could take as many milliseconds as a marker says.
+	logs := durations.ReplaceAllString(e.logs.String()+fallback.String(), "duration_ms=")
 	for _, word := range secretWords {
 		if word != "" && strings.Contains(logs, word) {
 			t.Errorf("log holds %q", word)

@@ -482,7 +482,8 @@ func applyDate(in opt[string], dst *store.Action) error {
 }
 
 // updateAction is PUT /api/actions/{id}: date, type, notes and details
-// change, details replace the old ones. The boxes do not change.
+// change, details replace the old ones. Frames of an action at an
+// inspection follow to the brood boxes (store.UpdateAction).
 func (s *server) updateAction(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	var in actionUpdateInput
 	if err := decode(r, &in); err != nil {

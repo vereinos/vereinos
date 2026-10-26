@@ -341,6 +341,118 @@ func TestFrameActions(t *testing.T) {
 	expect("new hive after the move", h2, 7)
 }
 
+// TestFrameActionsAtInspectionEdited: PUT and DELETE /api/actions/{id} on
+// an action of an inspection move the brood boxes as a PATCH of the
+// inspection would, so the FRAME actions of an inspection always add up
+// to what the boxes got, and revertFrames restores the start.
+func TestFrameActionsAtInspectionEdited(t *testing.T) {
+	e := newEnv(t)
+	c := e.signIn(anna)
+	var a, h idJSON
+	decodeBody(t, e.call(c, "POST", "/api/apiaries", map[string]any{"name": "Garten"}), &a)
+	decodeBody(t, e.call(c, "POST", "/api/hives", map[string]any{"name": "Volk", "apiaryId": a.ID}), &h)
+	// Room for 10 frames either way: nothing is cut at 0 or the capacity.
+	total := func() int {
+		t.Helper()
+		n := 0
+		for _, f := range e.frames(c, h.ID) {
+			n += f
+		}
+		return n
+	}
+	note := action("NOTE", map[string]any{"content": "Windel"}, nil)
+	put := func(ids []string, i int, body map[string]any) {
+		t.Helper()
+		mustStatus(t, e.call(c, "PUT", "/api/actions/"+ids[i], body), http.StatusOK)
+	}
+	del := func(ids []string, i int) {
+		t.Helper()
+		mustStatus(t, e.call(c, "DELETE", "/api/actions/"+ids[i], nil), http.StatusOK)
+	}
+	patch := func(id string, actions ...any) {
+		t.Helper()
+		mustStatus(t, e.call(c, "PATCH", "/api/inspections/"+id, map[string]any{"actions": actions}), http.StatusOK)
+	}
+	for _, tc := range []struct {
+		name    string
+		actions []any
+		// edit changes the actions of inspection id, ids oldest first.
+		edit func(id string, ids []string)
+		// moved is how many frames the boxes got after edit.
+		moved int
+	}{
+		{"PUT +3 to +1", []any{frame(3)}, func(_ string, ids []string) { put(ids, 0, frame(1)) }, 1},
+		{"PUT -4 to +2", []any{frame(-4)}, func(_ string, ids []string) { put(ids, 0, frame(2)) }, 2},
+		{"PUT FRAME to NOTE", []any{frame(2), frame(1)}, func(_ string, ids []string) { put(ids, 0, note) }, 1},
+		{"PUT NOTE to FRAME", []any{note}, func(_ string, ids []string) { put(ids, 0, frame(4)) }, 4},
+		{"PUT only the date", []any{frame(2)}, func(_ string, ids []string) {
+			put(ids, 0, map[string]any{"date": "2026-10-21T10:00:00.000Z"})
+		}, 2},
+		{"PUT only the notes", []any{frame(-2)}, func(_ string, ids []string) { put(ids, 0, map[string]any{"notes": "zwei raus"}) }, -2},
+		{"DELETE +3 of +3 and -1", []any{frame(3), frame(-1)}, func(_ string, ids []string) { del(ids, 0) }, -1},
+		{"DELETE the only one", []any{frame(-3)}, func(_ string, ids []string) { del(ids, 0) }, 0},
+		{"DELETE a NOTE", []any{frame(2), note}, func(_ string, ids []string) { del(ids, 1) }, 2},
+		{"PUT, then PATCH", []any{frame(3), frame(1)}, func(id string, ids []string) {
+			put(ids, 0, frame(5))
+			patch(id, frame(5), frame(-2))
+		}, 3},
+		{"PATCH, then PUT and DELETE", []any{frame(1)}, func(id string, _ []string) {
+			patch(id, frame(1), frame(2), frame(4))
+			ids := e.inspectionActionIDs(c, id)
+			put(ids, 1, frame(-1))
+			del(ids, 2)
+		}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mustStatus(t, e.call(c, "PUT", "/api/hives/"+h.ID+"/boxes", map[string]any{"boxes": []any{
+				box(0, 5, "BROOD", nil), box(1, 5, "BROOD", nil), box(2, 5, "HONEY", nil),
+			}}), http.StatusOK)
+			before := total()
+			w := e.call(c, "POST", "/api/inspections", map[string]any{"hiveId": h.ID, "date": "2026-10-20T10:00:00.000Z", "actions": tc.actions})
+			mustStatus(t, w, http.StatusCreated)
+			var in idJSON
+			decodeBody(t, w, &in)
+			tc.edit(in.ID, e.inspectionActionIDs(c, in.ID))
+			sum := 0
+			for _, x := range e.inspectionActions(c, in.ID) {
+				if x.Type == "FRAME" {
+					sum += int(x.Details["quantity"].(float64))
+				}
+			}
+			if got := total() - before; got != sum || got != tc.moved {
+				t.Fatalf("boxes got %d frames, the FRAME actions say %d, want %d", got, sum, tc.moved)
+			}
+			mustStatus(t, e.call(c, "DELETE", "/api/inspections/"+in.ID+"?revertFrames=true", nil), http.StatusOK)
+			// The total comes back; which brood box holds the frames
+			// depends on the order of the steps, as in Stockkarte.
+			if got := total(); got != before {
+				t.Fatalf("after revertFrames: %d frames %v, want %d", got, e.frames(c, h.ID), before)
+			}
+		})
+	}
+}
+
+// inspectionActions returns the actions of inspection id, oldest first.
+func (e *env) inspectionActions(c *http.Cookie, id string) []actionJSON {
+	e.t.Helper()
+	w := e.call(c, "GET", "/api/inspections/"+id, nil)
+	mustStatus(e.t, w, http.StatusOK)
+	var in struct {
+		Actions []actionJSON `json:"actions"`
+	}
+	decodeBody(e.t, w, &in)
+	return in.Actions
+}
+
+func (e *env) inspectionActionIDs(c *http.Cookie, id string) []string {
+	e.t.Helper()
+	var ids []string
+	for _, x := range e.inspectionActions(c, id) {
+		ids = append(ids, x.ID)
+	}
+	return ids
+}
+
 // TestBoxConfigurationActions: PUT …/boxes logs a change of the number of
 // boxes or frames in one BOX_CONFIGURATION action.
 func TestBoxConfigurationActions(t *testing.T) {
@@ -769,6 +881,68 @@ func TestActionAuthor(t *testing.T) {
 		if s.count("actions", "created_by_sub = ?", bernd.sub) != 0 || s.count("actions", "id IN (?, ?) AND created_by_sub IS NULL", own, at) != 2 ||
 			s.count("feeding_actions", "action_id = ?", own) != 1 {
 			t.Error("the link stayed, or the action went")
+		}
+	})
+
+	t.Run("PATCH with the same actions keeps them", func(t *testing.T) {
+		s := newShared(t)
+		list := []any{
+			action("FEEDING", map[string]any{"feedTypeId": "SYRUP_2_1", "feedType": "Sirup", "amount": 0.5, "unit": "L"},
+				map[string]any{"notes": "abends"}),
+			frame(1),
+			action("MAINTENANCE", map[string]any{"component": "BOX", "status": "REPLACED"}, nil),
+			action("NOTE", map[string]any{"content": "ruhig"}, nil),
+			action("OTHER", nil, nil),
+		}
+		mustStatus(t, s.call(s.anna, "PATCH", "/api/inspections/"+s.i.ID, map[string]any{"actions": list}), http.StatusOK)
+		authors := func() map[string]*string {
+			out := map[string]*string{}
+			for _, x := range s.inspectionActions(s.anna, s.i.ID) {
+				out[x.ID] = x.CreatedByUserName
+			}
+			return out
+		}
+		was := authors()
+		if len(was) != len(list) {
+			t.Fatalf("actions: %v", was)
+		}
+		reversed := slices.Clone(list)
+		slices.Reverse(reversed)
+		for _, body := range []map[string]any{{"actions": list}, {"actions": reversed}, {"notes": "nur die Notiz"}} {
+			mustStatus(t, s.call(s.bernd, "PATCH", "/api/inspections/"+s.i.ID, body), http.StatusOK)
+			now := authors()
+			if len(now) != len(was) {
+				t.Fatalf("%v: actions %v, want %v", body, now, was)
+			}
+			for id := range was {
+				if !is(now[id], anna.name) {
+					t.Fatalf("%v: action %s now by %v, want Anna", body, id, now[id])
+				}
+			}
+		}
+		if s.count("actions", "inspection_id = ? AND created_by_sub = ?", s.i.ID, anna.sub) != len(list) {
+			t.Error("created_by_sub changed")
+		}
+
+		// One changed and one new: only those are Bernd's, the one left
+		// out goes.
+		changed := slices.Clone(list[:4])
+		changed[1] = frame(2)
+		changed = append(changed, action("NOTE", map[string]any{"content": "neu"}, nil))
+		mustStatus(t, s.call(s.bernd, "PATCH", "/api/inspections/"+s.i.ID, map[string]any{"actions": changed}), http.StatusOK)
+		annas, bernds := 0, 0
+		for id, by := range authors() {
+			switch {
+			case is(by, anna.name) && was[id] != nil:
+				annas++
+			case is(by, bernd.name) && was[id] == nil:
+				bernds++
+			default:
+				t.Errorf("action %s by %v", id, by)
+			}
+		}
+		if annas != 3 || bernds != 2 {
+			t.Errorf("Anna's %d, want 3; Bernd's %d, want 2", annas, bernds)
 		}
 	})
 

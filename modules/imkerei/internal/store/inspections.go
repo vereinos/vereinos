@@ -383,11 +383,12 @@ func (s *Store) CreateInspection(ctx context.Context, actor Actor, in Inspection
 
 // UpdateInspection loads inspection id, where actor must be owner or
 // editor, lets change edit it and stores the result; the observations are
-// replaced by those change leaves. Actions that change leaves different
-// replace the old ones (updateActions of Stockkarte), with the actor as
-// their creator, and only the difference of their frames goes to the brood
-// boxes of the hive the inspection has afterwards. Its actions follow a
-// new hive or date. A new HiveID needs the same role at the
+// replaced by those change leaves. The actions change leaves replace the
+// old ones (updateActions of Stockkarte): an old action with the same
+// type, notes and details stays with its ID and creator, the others go,
+// and new ones get the actor as their creator. Only the difference of
+// their frames goes to the brood boxes of the hive the inspection has
+// afterwards. Its actions follow a new hive or date. A new HiveID needs the same role at the
 // apiary of that hive (ErrNotFound if the actor does not reach it, else a
 // *ForbiddenError) and the same owner (else ErrInspectionOtherOwner). An
 // error of change is returned as it is and nothing is stored.
@@ -432,25 +433,37 @@ func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, ch
 				return err
 			}
 		}
-		if reflect.DeepEqual(actions, in.Actions) {
-			_, err := tx.ExecContext(ctx, `UPDATE actions SET hive_id = ?, date = ? WHERE inspection_id = ?`, in.HiveID, FormatTime(in.Date), id)
-			if err != nil {
+		kept := make([]bool, len(actions))
+		var added []Action
+	next:
+		for _, a := range in.Actions {
+			for i, old := range actions {
+				if !kept[i] && sameAction(old, a) {
+					kept[i] = true
+					continue next
+				}
+			}
+			added = append(added, a)
+		}
+		delta := 0
+		for i, old := range actions {
+			if kept[i] {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM actions WHERE id = ?`, old.ID); err != nil {
 				return fmt.Errorf("store: update inspection: %w", err)
 			}
-			return nil
+			delta -= old.frameDelta()
 		}
-		before, err := inspectionFrames(ctx, tx, id)
+		_, err = tx.ExecContext(ctx, `UPDATE actions SET hive_id = ?, date = ? WHERE inspection_id = ?`, in.HiveID, FormatTime(in.Date), id)
 		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM actions WHERE inspection_id = ?`, id); err != nil {
 			return fmt.Errorf("store: update inspection: %w", err)
 		}
-		after, err := s.insertInspectionActions(ctx, tx, actor, in, in.Actions)
+		frames, err := s.insertInspectionActions(ctx, tx, actor, in, added)
 		if err != nil {
 			return err
 		}
-		return applyFrameDelta(ctx, tx, in.HiveID, after-before)
+		return applyFrameDelta(ctx, tx, in.HiveID, delta+frames)
 	})
 	if err != nil {
 		return Inspection{}, err

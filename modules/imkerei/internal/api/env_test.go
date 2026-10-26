@@ -112,7 +112,7 @@ func newEnv(t *testing.T) *env {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	e.st = st
-	log := slog.New(slog.NewTextHandler(&lockedWriter{w: e.logs}, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	log := slog.New(slog.NewTextHandler(&lockedWriter{w: e.logs}, logOptions))
 	keys := vosauth.NewCache(e.core.URL+"/oidc/jwks", e.core.Client(), clock, nil)
 	e.sessions = session.New(session.Config{
 		Issuer: issuer, CoreURL: e.core.URL, ModuleURL: moduleURL, ClientID: clientID, ClientSecret: secret,
@@ -127,6 +127,18 @@ func newEnv(t *testing.T) *env {
 		Calls: vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: clientID, Now: clock},
 	})
 	return e
+}
+
+// logOptions leave out the time of the wall clock: its milliseconds
+// would now and then match a number the log tests look for.
+var logOptions = &slog.HandlerOptions{
+	Level: slog.LevelDebug,
+	ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+		if len(groups) == 0 && a.Key == slog.TimeKey {
+			return slog.Attr{}
+		}
+		return a
+	},
 }
 
 type lockedWriter struct {
