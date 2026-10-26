@@ -24,6 +24,10 @@ Entscheidung 2026-10-25 (Maintainer, Mitglieder- und Verwaltungsoberfläche): Ei
 Entscheidung 2026-10-25 (Maintainer, Chat): Homeserver ist Synapse mit Matrix Authentication Service (MAS), nicht Tuwunel – die Wahl ist praktisch endgültig (Matrix-IDs, kein Umzug ohne Verlust des Verlaufs), Reife, Element-X-Kompatibilität und die REST-Admin-API zum Sperren/Löschen wiegen schwerer als der höhere Speicherbedarf; Federation aus; der Kern liest keine Nachrichten.
 Entscheidung 2026-10-25 (Maintainer, Chat als Modul): Der Chat gehört nicht in den Kern, sondern wird ein eigenes, optionales Modul (Synapse + MAS bleiben die Wahl). Es läuft als eigene Container über die normale Modul-Schnittstelle (Supervisor, Ingress, OIDC-Client wie jedes Modul, Leisten-Eintrag nur wenn installiert); der Kern bekommt keinen Chat-Code, keine Chat-Migration und keine Chat-Sonderwege in Ingress, OIDC oder Supervisor. Grund: Der Kern soll schlank und schnell bleiben, wer keinen Chat braucht, zahlt keinen Speicher dafür. Der erste Versuch im Kern (rund 6 700 Zeilen) liegt nur lokal als Branch `archiv/chat-im-kern-dfb4` zum Nachschlagen.
 
+## Nachträglich prüfen
+
+Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployment oder Abhängigkeiten berühren (Regel vom 2026-10-26). Ein Mensch sieht sich den Merge-Commit an und hakt ab; Funde werden neue Einträge.
+
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
 - Codeberg-Token anlegen (repository + issue, Lesen/Schreiben) und als `CODEBERG_TOKEN` bereitstellen

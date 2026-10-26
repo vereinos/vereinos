@@ -114,7 +114,7 @@ Jeder nutzt sein eigenes Claude-Konto; Schlüssel und Zugangsdaten gehören nie 
 
 1. **Issue** auf Codeberg – oder ein Eintrag in `factory/backlog.md`.
 2. **Bauen** mit der Softwarefabrik (`/factory <feature>`, siehe `factory/README.md`) oder von Hand auf einem eigenen Branch.
-3. **Prüfen:** Was die Fabrik eskaliert (Bezahlung, Zugangsrechte, Nutzerdaten, Deployment), sieht sich ein Mensch an und gibt es mit `/factory approve <id>` frei.
+3. **Prüfen:** Die Fabrik mergt, sobald kein Review-Befund „hoch“ oder „mittel“ offen ist. Was Bezahlung, Zugangsrechte, Nutzerdaten, Migrationen, Deployment oder Abhängigkeiten berührt, steht danach unter „Nachträglich prüfen“ in `factory/backlog.md` – ein Mensch sieht es sich an und hakt es ab. Was die Fabrik vorher anhält (`needs-human`), gibt ein Mensch mit `/factory approve <id>` frei.
 4. **Teilen:** `main` pushen bzw. Pull Request auf Codeberg. Arbeiten mehrere parallel, vorher `git pull --rebase`.
 
 Änderungen an `docs/architektur.md`, `LICENSE`, `SECURITY.md` und `.claude/` brauchen immer eine zweite Person.
