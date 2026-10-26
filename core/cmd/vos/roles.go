@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"text/tabwriter"
@@ -89,6 +91,10 @@ func (c *cli) rolesRights(args []string) error {
 	return nil
 }
 
+// errAssignLeaving explains why a person with a leaving date gets no new
+// role, in the words of the web interface.
+var errAssignLeaving = errors.New("not assigned: this person has a leaving date; their account gets no new role, because its roles end on that day")
+
 // rolesAssign gives (PUT) or takes (DELETE) a role.
 func (c *cli) rolesAssign(args []string, method string) error {
 	name := "roles assign"
@@ -106,6 +112,10 @@ func (c *cli) rolesAssign(args []string, method string) error {
 	}
 	path := rolesPath + "/" + url.PathEscape(pos[0]) + "/principals/" + url.PathEscape(pos[1])
 	if err := c.withReauth(cl, func() error { return cl.do(c.ctx, method, path, nil, nil) }); err != nil {
+		var ae *apiError
+		if errors.As(err, &ae) && ae.status == http.StatusBadRequest && ae.fields["principal"] == "member_leaving" {
+			return errAssignLeaving
+		}
 		return err
 	}
 	if method == "DELETE" {

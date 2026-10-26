@@ -474,6 +474,7 @@
       "self": "You cannot lock or delete your own account.",
       "lastAdmin": "This is the last account with administration. Appoint another administration first.",
       "unlockLeft": "The member has left, so the account stays locked. Please contact the board; after the member rejoins, you can invite them again.",
+      "unlockLeaving": "This person has a leaving date, so the account gets no roles back. Clear the roles to unlock it without roles.",
       "notLocked": "The remembered roles have changed in the meantime. The list is up to date now, please unlock again.",
       "general": "That did not work. Please check the connection and try again."
     },
@@ -579,6 +580,7 @@
     "error": {
       "lastAdmin": "Last account with administration – give administration to a second account first, then you can take it here.",
       "unknownAccount": "This account no longer exists. The list is up to date now.",
+      "memberLeaving": "No role given: this person has a leaving date. Their roles end when they leave, so the account gets no new one.",
       "forbidden": "You are not allowed to do that. Nobody gives or takes more than they have: roles only if you hold all their rights yourself, and administration only if you hold it yourself.",
       "roleGone": "This role no longer exists. The view is up to date now.",
       "general": "That did not work. Please check the connection and try again.",

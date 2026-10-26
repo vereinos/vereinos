@@ -474,6 +474,7 @@
       "self": "Dein eigenes Konto kannst du nicht sperren oder löschen.",
       "lastAdmin": "Das ist das letzte Konto mit Administration. Ernenne zuerst eine weitere Administration.",
       "unlockLeft": "Das Mitglied ist ausgetreten, deshalb bleibt das Konto gesperrt. Wende dich an den Vorstand; nach einer Neuaufnahme kannst du das Mitglied neu einladen.",
+      "unlockLeaving": "Für diese Person ist ein Austritt eingetragen, deshalb bekommt das Konto keine Rollen zurück. Nimm die Häkchen bei den Rollen weg, um es ohne Rollen zu entsperren.",
       "notLocked": "Die gemerkten Rollen haben sich inzwischen geändert. Die Liste ist jetzt aktuell, bitte entsperre noch einmal.",
       "general": "Das hat nicht geklappt. Bitte prüfe die Verbindung und versuche es erneut."
     },
@@ -579,6 +580,7 @@
     "error": {
       "lastAdmin": "Letztes Konto mit Administration – erst einem zweiten Konto die Administration vergeben, dann kannst du sie hier entziehen.",
       "unknownAccount": "Dieses Konto gibt es nicht mehr. Die Liste ist jetzt aktuell.",
+      "memberLeaving": "Keine Rolle vergeben: Für diese Person ist ein Austritt eingetragen. Mit dem Austritt enden ihre Rollen, deshalb bekommt das Konto keine neue.",
       "forbidden": "Das darfst du nicht. Niemand vergibt oder entzieht mehr, als er selbst hat: Rollen nur, wenn du alle ihre Rechte selbst hast, und die Administration nur, wenn du sie selbst hast.",
       "roleGone": "Diese Rolle gibt es nicht mehr. Die Anzeige ist jetzt aktuell.",
       "general": "Das hat nicht geklappt. Bitte prüfe die Verbindung und versuche es erneut.",

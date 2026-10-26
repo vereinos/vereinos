@@ -305,6 +305,44 @@ func TestUnlockMemberLeft(t *testing.T) {
 	}
 }
 
+// An account whose member leaves in the future can be unlocked, but gets
+// no role back: on the leaving day its roles would end without a further
+// check (migration 0026). The rights check comes first; a refusal changes
+// nothing.
+func TestUnlockMemberLeaving(t *testing.T) {
+	ctx := context.Background()
+	e := newLockEnv(t)
+	e.addAccount(accK, memberA, "kasse")
+	wantStatus(t, e.accounts("POST", "/"+accK+"/lock", nil, e.admin), http.StatusOK, "")
+	e.exec(`UPDATE members SET left_on = '2026-12-31' WHERE id = ?`, memberA)
+	before := len(e.entries("account."))
+
+	e.roles.mayErr = access.ErrForbidden
+	wantStatus(t, e.accounts("POST", "/"+accK+"/unlock", map[string]any{"restore_roles": []string{"kasse"}}, e.admin), http.StatusForbidden, "forbidden")
+	e.roles.mayErr = nil
+	r := e.accounts("POST", "/"+accK+"/unlock", map[string]any{"restore_roles": []string{"kasse"}}, e.admin)
+	wantStatus(t, r, http.StatusBadRequest, "invalid")
+	if fmt.Sprint(r.body["fields"]) != "map[restore_roles:member_leaving]" {
+		t.Fatalf("fields = %v", r.body["fields"])
+	}
+	if !e.account(accK).Disabled() || len(e.entries("account.")) != before {
+		t.Fatal("refused unlock changed something")
+	}
+	if got, _ := e.svc.lockedRoles(ctx, accK); fmt.Sprint(got) != "[kasse]" {
+		t.Fatalf("locked roles after refused unlock = %v, want kept", got)
+	}
+
+	// Without roles the account is unlocked.
+	r = e.accounts("POST", "/"+accK+"/unlock", nil, e.admin)
+	wantStatus(t, r, http.StatusOK, "")
+	if r.str("status") != "active" {
+		t.Fatalf("unlock answer = %v", r.body)
+	}
+	if held, _ := e.roles.RolesOf(ctx, accK); len(held) != 0 {
+		t.Fatalf("roles after unlock = %v", held)
+	}
+}
+
 // Leaving locks accounts from the leaving day on, with a fixed clock; an
 // account locked by the administration turns into member_left and forgets
 // its roles; the last admin account is skipped without an ID in the log.

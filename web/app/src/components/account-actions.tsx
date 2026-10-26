@@ -117,6 +117,7 @@ export function useAccountActions({ accounts, roles, onUpdated, onDeleted, onSta
         reload();
         return { text: t('accounts.error.gone') };
       }
+      if (err.status === 400 && err.fields.restore_roles === 'member_leaving') return { text: t('accounts.error.unlockLeaving') };
       if (err.status === 400 && err.fields.restore_roles === 'not_locked') {
         onStale();
         reload();

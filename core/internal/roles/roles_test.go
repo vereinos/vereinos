@@ -900,6 +900,72 @@ func TestAssignToDisabledAccount(t *testing.T) {
 	}
 }
 
+// An account whose member has a leaving date gets no new role, whether
+// the date lies in the past, today or the future: on that day its roles
+// end without a further check. The service answers before the trigger
+// (migration 0026), without an audit entry; roles held already stay.
+func TestAssignToLeavingMember(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		leftOn any // nil: no leaving date
+		want   string
+	}{
+		{"no leaving date", nil, ""},
+		{"past", "2026-01-31", CodeMemberLeaving},
+		{"today", "2026-10-22", CodeMemberLeaving},
+		{"future", "2027-01-01", CodeMemberLeaving},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.setup()
+			f.must(f.svc.AssignAs(f.ctx, root, acct("p1"), "lesen"))
+			for _, q := range []struct {
+				sql  string
+				args []any
+			}{
+				{`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at)
+				  VALUES ('m1', 'P', 'Eins', '2020-01-01', ?, '2026-10-22T09:00:00Z', '2026-10-22T09:00:00Z')`, []any{tc.leftOn}},
+				{`UPDATE accounts SET member_id = 'm1' WHERE id = ?`, []any{acct("p1")}},
+			} {
+				if _, err := f.st.DB().ExecContext(f.ctx, q.sql, q.args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := len(f.entries())
+			err := f.svc.AssignAs(f.ctx, root, acct("p1"), "kassenwart")
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("AssignAs = %v", err)
+				}
+				return
+			}
+			if !isField(err, "principal", tc.want) {
+				t.Errorf("AssignAs = %v, want %s", err, tc.want)
+			}
+			if err := f.svc.Assign(f.ctx, acct("p1"), AdminRole); !isField(err, "principal", tc.want) {
+				t.Errorf("Assign = %v, want %s", err, tc.want)
+			}
+			// The rights check still comes first.
+			if err := f.svc.AssignAs(f.ctx, user(acct("leser")), acct("p1"), "lesen"); !errors.Is(err, access.ErrForbidden) {
+				t.Errorf("AssignAs without rights = %v, want ErrForbidden", err)
+			}
+			if n := len(f.entries()); n != before {
+				t.Errorf("audit entries = %d, want %d", n, before)
+			}
+			if rs, err := f.svc.RolesOf(f.ctx, acct("p1")); err != nil || len(rs) != 1 || rs[0].ID != "lesen" {
+				t.Errorf("RolesOf = %v, %v, want lesen only", rs, err)
+			}
+			// The trigger backs the service.
+			if _, err := f.st.DB().ExecContext(f.ctx,
+				`INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES (?, 'kassenwart', '2026-10-22T09:00:00Z')`, acct("p1")); err == nil {
+				t.Error("insert past the service succeeded, want the trigger to abort it")
+			}
+			// Withdrawing stays possible.
+			f.must(f.svc.UnassignAs(f.ctx, root, acct("p1"), "lesen"))
+		})
+	}
+}
+
 func TestMayAssign(t *testing.T) {
 	f := newFixture(t)
 	before := f.setup()

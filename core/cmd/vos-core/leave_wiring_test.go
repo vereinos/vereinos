@@ -313,3 +313,65 @@ func TestTwoAdminsLeaveSameDay(t *testing.T) {
 		t.Fatalf("lock_skipped entries = %+v (%v)", skipped, err)
 	}
 }
+
+// The leave guard checks the roles an account holds when the date is
+// recorded; the sweep on the day withdraws them as the system. So an
+// account whose member has a leaving date gets no new role (security
+// review, round 1): otherwise someone with core.members.write could have
+// an admin account locked by recording a future leaving before it became
+// one. Nor does unlocking give remembered roles back.
+func TestNoRoleForLeavingMember(t *testing.T) {
+	ctx := context.Background()
+	e := newLeaveEnv(t)
+	e.role("mitglieder", access.MembersRead, access.MembersWrite)
+	e.role("kasse", access.MembersRead)
+	mgr, _, _ := e.account("Mara", "mitglieder")
+	_, bertID, bertMember := e.account("Bert")
+	_, klausID, klausMember := e.account("Klaus", "kasse")
+
+	// Bert holds no role yet, so Mara may record his leaving.
+	mgr.want(e.leave(mgr, bertMember, day(30)), http.StatusOK)
+	r := e.admin.do("PUT", roles.Prefix+"/"+roles.AdminRole+"/principals/"+bertID, nil)
+	if fields, _ := r.body["fields"].(map[string]any); r.status != http.StatusBadRequest || r.str("error") != "invalid" || fields["principal"] != "member_leaving" {
+		t.Fatalf("assign admin to a leaving member = %d %v", r.status, r.body)
+	}
+	if got := e.rolesOf(bertID); len(got) != 0 {
+		t.Fatalf("roles of a leaving member = %v", got)
+	}
+
+	// The day comes: Bert is locked, and no admin assignment ends unchecked.
+	if _, err := e.c.st.DB().Exec(`UPDATE members SET left_on = ? WHERE id = ?`, day(0), bertMember); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.auth.LockLeftMembers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.active(bertID) {
+		t.Fatal("account of a member who left today is active")
+	}
+	unassigned, err := e.c.audit.List(ctx, audit.Filter{Action: roles.ActionUnassign, Limit: audit.MaxLimit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rec := range unassigned {
+		if rec.Target.ID == bertID {
+			t.Fatalf("a role of the leaving member was withdrawn: %+v", rec)
+		}
+	}
+
+	// Locked by the administration, then a leaving date: unlocking works,
+	// but without the remembered roles.
+	e.admin.want(e.admin.do("POST", auth.AccountsPrefix+"/"+klausID+"/lock", nil), http.StatusOK)
+	e.admin.want(e.leave(e.admin, klausMember, day(30)), http.StatusOK)
+	r = e.admin.do("POST", auth.AccountsPrefix+"/"+klausID+"/unlock", map[string]any{"restore_roles": []string{"kasse"}})
+	if fields, _ := r.body["fields"].(map[string]any); r.status != http.StatusBadRequest || fields["restore_roles"] != "member_leaving" {
+		t.Fatalf("unlock with roles of a leaving member = %d %v", r.status, r.body)
+	}
+	if e.active(klausID) || fmt.Sprint(accountsOf(t, e.admin)[klausID]["locked_roles"]) != "[kasse]" {
+		t.Fatal("refused unlock changed the account")
+	}
+	e.admin.want(e.admin.do("POST", auth.AccountsPrefix+"/"+klausID+"/unlock", nil), http.StatusOK)
+	if !e.active(klausID) || len(e.rolesOf(klausID)) != 0 {
+		t.Fatalf("after unlock without roles: active %v, roles %v", e.active(klausID), e.rolesOf(klausID))
+	}
+}

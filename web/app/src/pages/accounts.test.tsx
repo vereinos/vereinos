@@ -457,6 +457,22 @@ describe('locking, unlocking and deleting accounts', () => {
     expect(count(mock, 'GET /api/v1/accounts')).toBe(listBefore + 1);
   });
 
+  it('explains that a leaving member gets no roles back', async () => {
+    const { mock } = await open({
+      answer: (k) =>
+        k === 'unlock' ? jsonResponse({ error: 'invalid', fields: { restore_roles: 'member_leaving' } }, 400) : undefined,
+    });
+    const listBefore = count(mock, 'GET /api/v1/accounts');
+    await click(button(row('Sabine'), 'Konto Sabine entsperren'));
+    await click(button(openDialog(), 'Entsperren'));
+    await flush();
+    expect(alertText()).toContain('Für diese Person ist ein Austritt eingetragen');
+    expect(alertText()).toContain('ohne Rollen zu entsperren');
+    expect(document.querySelector('main')?.textContent).not.toContain('Erneut versuchen');
+    expect(count(mock, 'GET /api/v1/accounts')).toBe(listBefore);
+    expect(row('Sabine').textContent).toContain('Gesperrt');
+  });
+
   it('offers to try again after other errors', async () => {
     let fail = true;
     const { mock } = await open({

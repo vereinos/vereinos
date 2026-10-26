@@ -262,6 +262,20 @@ describe('roles on the accounts page', () => {
       expect(requests(mock).filter((r) => r === 'GET /api/v1/roles')).toHaveLength(2);
     });
 
+    it('an account whose member is leaving', async () => {
+      const { mock } = await open({
+        held: { admin: [ME] },
+        write: () => jsonResponse({ error: 'invalid', fields: { principal: 'member_leaving' } }, 400),
+      });
+      await click(button(row('Klaus'), 'Rolle an Klaus vergeben'));
+      await choose(openDialog(), 'Leser');
+      await submitDialog(openDialog());
+      expect(alertText()).toContain('Für diese Person ist ein Austritt eingetragen.');
+      expect(document.querySelector('main')?.textContent).not.toContain('Erneut versuchen');
+      expect(chips(row('Klaus'))).toEqual([]);
+      expect(requests(mock).filter((r) => r === 'GET /api/v1/roles')).toHaveLength(1);
+    });
+
     it('an expired session', async () => {
       let signedIn = true;
       const { app } = await open({

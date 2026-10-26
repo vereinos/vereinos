@@ -146,9 +146,10 @@ func (c *cli) membersLeave(args []string) error {
 	return nil
 }
 
-// errLeaveForbidden explains a 403 of leaving: besides the right, the core
-// asks that the actor may withdraw every role of the member's account.
-var errLeaveForbidden = errors.New("not allowed: leaving needs core.members.write, and the member's account must not hold roles you may not withdraw yourself (an admin account only by an administrator)")
+// errLeaveForbidden explains a 403 of leaving in the words of the web
+// interface: besides the right, the core asks that the actor may withdraw
+// every role of the member's account.
+var errLeaveForbidden = errors.New("not allowed: you may be missing the right to edit members, or this person's account holds roles you may not withdraw (such as administration); ask an administrator to record the leaving")
 
 func checkDate(flag, v string) error {
 	if _, err := time.Parse(time.DateOnly, v); err != nil {
