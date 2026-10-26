@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -238,5 +239,25 @@ func TestInstallShOrder(t *testing.T) {
 	}
 	if first("export VOS_INSTALL_SH=1") > first(`apt-get install -y -q "$deb"`) {
 		t.Error("VOS_INSTALL_SH is exported after apt-get install")
+	}
+}
+
+// Maintainer scripts start, stop and enable units only through
+// deb-systemd-helper and deb-systemd-invoke (policy-rc.d, disabled units).
+// systemctl is allowed for daemon-reload and the read-only query of the
+// system-wide Docker; lintian-overrides relies on this.
+var systemctlCall = regexp.MustCompile(`(^|[;&|!]|\bif|\bthen)\s*systemctl\s`)
+
+func TestMaintainerScriptsSystemctl(t *testing.T) {
+	for _, name := range []string{"postinst", "prerm", "postrm"} {
+		for i, line := range strings.Split(read(t, filepath.Join("maintscripts", name)), "\n") {
+			code, _, _ := strings.Cut(line, "#")
+			if !systemctlCall.MatchString(code) {
+				continue
+			}
+			if !strings.Contains(code, "systemctl --system daemon-reload") && !strings.Contains(code, "systemctl -q is-active docker.service docker.socket") {
+				t.Errorf("%s:%d: %s", name, i+1, strings.TrimSpace(line))
+			}
+		}
 	}
 }
