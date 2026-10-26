@@ -13,6 +13,18 @@ type Export struct {
 	Account     *ExportAccount     `json:"account"`
 	Memberships []ExportMembership `json:"memberships"`
 	Messages    []ExportMessage    `json:"messages"`
+	Sessions    []ExportSession    `json:"sessions"`
+}
+
+// NewExport returns an export with empty lists, nothing stored.
+func NewExport() Export {
+	return Export{Memberships: []ExportMembership{}, Messages: []ExportMessage{}, Sessions: []ExportSession{}}
+}
+
+// ExportSession is one running browser session, without its token hash.
+type ExportSession struct {
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 // ExportAccount holds the times of first and last sign-in.
@@ -28,6 +40,8 @@ type ExportMembership struct {
 	Name           string    `json:"name,omitempty"`
 	Role           string    `json:"role"`
 	JoinedAt       time.Time `json:"joined_at"`
+	// LastReadMessageID is the read pointer, 0 if nothing was read.
+	LastReadMessageID int64 `json:"last_read_message_id"`
 }
 
 // ExportMessage is one message the subject wrote.
@@ -41,10 +55,10 @@ type ExportMessage struct {
 	DeletedAt      *time.Time `json:"deleted_at"`
 }
 
-// Export collects the data of subject: account, memberships and own
-// messages, nothing written by others.
+// Export collects the data of subject: account, memberships with read
+// pointer, own messages (nothing written by others) and sessions.
 func (s *Store) Export(ctx context.Context, subject string) (Export, error) {
-	out := Export{Memberships: []ExportMembership{}, Messages: []ExportMessage{}}
+	out := NewExport()
 	tx, err := s.r.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return Export{}, fmt.Errorf("store: export: %w", err)
@@ -67,7 +81,7 @@ func (s *Store) Export(ctx context.Context, subject string) (Export, error) {
 		return Export{}, fmt.Errorf("store: export: %w", err)
 	}
 
-	rows, err := tx.QueryContext(ctx, `SELECT c.id, c.kind, c.name, m.role, m.joined_at FROM members m
+	rows, err := tx.QueryContext(ctx, `SELECT c.id, c.kind, c.name, m.role, m.joined_at, m.last_read_message_id FROM members m
 		JOIN conversations c ON c.id = m.conversation_id WHERE m.subject = ? ORDER BY c.id`, subject)
 	if err != nil {
 		return Export{}, fmt.Errorf("store: export: %w", err)
@@ -76,7 +90,7 @@ func (s *Store) Export(ctx context.Context, subject string) (Export, error) {
 	for rows.Next() {
 		var m ExportMembership
 		var joined string
-		if err := rows.Scan(&m.ConversationID, &m.Kind, &m.Name, &m.Role, &joined); err != nil {
+		if err := rows.Scan(&m.ConversationID, &m.Kind, &m.Name, &m.Role, &joined, &m.LastReadMessageID); err != nil {
 			return Export{}, fmt.Errorf("store: export: %w", err)
 		}
 		if m.JoinedAt, err = ParseTime(joined); err != nil {
@@ -108,6 +122,30 @@ func (s *Store) Export(ctx context.Context, subject string) (Export, error) {
 		})
 	}
 	if err := mrows.Err(); err != nil {
+		return Export{}, fmt.Errorf("store: export: %w", err)
+	}
+	mrows.Close()
+
+	srows, err := tx.QueryContext(ctx, `SELECT created_at, expires_at FROM sessions WHERE subject = ? ORDER BY created_at, expires_at`, subject)
+	if err != nil {
+		return Export{}, fmt.Errorf("store: export: %w", err)
+	}
+	defer srows.Close()
+	for srows.Next() {
+		var created, expires string
+		if err := srows.Scan(&created, &expires); err != nil {
+			return Export{}, fmt.Errorf("store: export: %w", err)
+		}
+		var se ExportSession
+		if se.CreatedAt, err = ParseTime(created); err != nil {
+			return Export{}, fmt.Errorf("store: export: %w", err)
+		}
+		if se.ExpiresAt, err = ParseTime(expires); err != nil {
+			return Export{}, fmt.Errorf("store: export: %w", err)
+		}
+		out.Sessions = append(out.Sessions, se)
+	}
+	if err := srows.Err(); err != nil {
 		return Export{}, fmt.Errorf("store: export: %w", err)
 	}
 	return out, nil

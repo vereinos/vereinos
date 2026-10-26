@@ -56,8 +56,6 @@ type API struct {
 	auth  Authenticator
 	opts  Options
 	limit *limiter
-	// pub keeps the order of events equal to the order of the writes.
-	pub sync.Mutex
 }
 
 // New returns the API.
@@ -248,15 +246,20 @@ func (a *API) createDirect(w http.ResponseWriter, r *http.Request, subject strin
 		writeError(w, http.StatusBadRequest, "invalid_subject")
 		return
 	}
-	a.pub.Lock()
-	defer a.pub.Unlock()
-	c, created, changed, err := a.store.CreateDirect(r.Context(), subject, in.Subject, a.opts.Now())
+	var c store.Conversation
+	var created bool
+	err := a.hub.InOrder(func() error {
+		var changed bool
+		var err error
+		c, created, changed, err = a.store.CreateDirect(r.Context(), subject, in.Subject, a.opts.Now())
+		if err == nil && changed {
+			a.hub.Publish(events.ConversationUpdated, c, c.Subjects())
+		}
+		return err
+	})
 	if err != nil {
 		storeError(w, r, err)
 		return
-	}
-	if changed {
-		a.hub.Publish(events.ConversationUpdated, c, c.Subjects())
 	}
 	status := http.StatusOK
 	if created {
@@ -291,14 +294,19 @@ func (a *API) createGroup(w http.ResponseWriter, r *http.Request, subject string
 			return
 		}
 	}
-	a.pub.Lock()
-	defer a.pub.Unlock()
-	c, err := a.store.CreateGroup(r.Context(), subject, in.Name, in.Description, in.Members, a.opts.Now())
+	var c store.Conversation
+	err := a.hub.InOrder(func() error {
+		var err error
+		c, err = a.store.CreateGroup(r.Context(), subject, in.Name, in.Description, in.Members, a.opts.Now())
+		if err == nil {
+			a.hub.Publish(events.ConversationUpdated, c, c.Subjects())
+		}
+		return err
+	})
 	if err != nil {
 		storeError(w, r, err)
 		return
 	}
-	a.hub.Publish(events.ConversationUpdated, c, c.Subjects())
 	writeJSON(w, http.StatusCreated, c)
 }
 
@@ -326,14 +334,19 @@ func (a *API) updateGroup(w http.ResponseWriter, r *http.Request, subject string
 		writeError(w, http.StatusBadRequest, "invalid_description")
 		return
 	}
-	a.pub.Lock()
-	defer a.pub.Unlock()
-	c, err := a.store.UpdateGroup(r.Context(), subject, id, in.Name, in.Description)
+	var c store.Conversation
+	err := a.hub.InOrder(func() error {
+		var err error
+		c, err = a.store.UpdateGroup(r.Context(), subject, id, in.Name, in.Description)
+		if err == nil {
+			a.hub.Publish(events.ConversationUpdated, c, c.Subjects())
+		}
+		return err
+	})
 	if err != nil {
 		storeError(w, r, err)
 		return
 	}
-	a.hub.Publish(events.ConversationUpdated, c, c.Subjects())
 	writeJSON(w, http.StatusOK, c)
 }
 
@@ -353,15 +366,19 @@ func (a *API) addMember(w http.ResponseWriter, r *http.Request, subject string) 
 		writeError(w, http.StatusBadRequest, "invalid_subject")
 		return
 	}
-	a.pub.Lock()
-	defer a.pub.Unlock()
-	c, added, err := a.store.AddMember(r.Context(), subject, id, in.Subject, a.opts.Now())
+	var c store.Conversation
+	err := a.hub.InOrder(func() error {
+		var added bool
+		var err error
+		c, added, err = a.store.AddMember(r.Context(), subject, id, in.Subject, a.opts.Now())
+		if err == nil && added {
+			a.hub.Publish(events.ConversationUpdated, c, c.Subjects())
+		}
+		return err
+	})
 	if err != nil {
 		storeError(w, r, err)
 		return
-	}
-	if added {
-		a.hub.Publish(events.ConversationUpdated, c, c.Subjects())
 	}
 	writeJSON(w, http.StatusOK, c)
 }
@@ -377,16 +394,20 @@ func (a *API) removeMember(w http.ResponseWriter, r *http.Request, subject strin
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	a.pub.Lock()
-	defer a.pub.Unlock()
-	res, err := a.store.RemoveMember(r.Context(), subject, id, target)
+	err := a.hub.InOrder(func() error {
+		res, err := a.store.RemoveMember(r.Context(), subject, id, target)
+		if err != nil {
+			return err
+		}
+		a.hub.Publish(events.ConversationRemoved, map[string]int64{"id": id}, []string{target})
+		if !res.Deleted {
+			a.hub.Publish(events.ConversationUpdated, res.Conversation, res.Conversation.Subjects())
+		}
+		return nil
+	})
 	if err != nil {
 		storeError(w, r, err)
 		return
-	}
-	a.hub.Publish(events.ConversationRemoved, map[string]int64{"id": id}, []string{target})
-	if !res.Deleted {
-		a.hub.Publish(events.ConversationUpdated, res.Conversation, res.Conversation.Subjects())
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNoContent)
@@ -461,14 +482,20 @@ func (a *API) postMessage(w http.ResponseWriter, r *http.Request, subject string
 		}
 		replyTo = *in.ReplyTo
 	}
-	a.pub.Lock()
-	defer a.pub.Unlock()
-	m, to, err := a.store.PostMessage(r.Context(), subject, id, in.Body, replyTo, a.opts.Now())
+	var m store.Message
+	err := a.hub.InOrder(func() error {
+		var to []string
+		var err error
+		m, to, err = a.store.PostMessage(r.Context(), subject, id, in.Body, replyTo, a.opts.Now())
+		if err == nil {
+			a.hub.Publish(events.MessageCreated, m, to)
+		}
+		return err
+	})
 	if err != nil {
 		storeError(w, r, err)
 		return
 	}
-	a.hub.Publish(events.MessageCreated, m, to)
 	writeJSON(w, http.StatusCreated, m)
 }
 
@@ -488,14 +515,22 @@ func (a *API) editMessage(w http.ResponseWriter, r *http.Request, subject string
 		writeError(w, http.StatusBadRequest, "invalid_body")
 		return
 	}
-	a.pub.Lock()
-	defer a.pub.Unlock()
-	m, to, err := a.store.EditMessage(r.Context(), subject, id, in.Body, a.opts.Now())
+	var m store.Message
+	err := a.hub.InOrder(func() error {
+		var to []string
+		var err error
+		m, to, err = a.store.EditMessage(r.Context(), subject, id, in.Body, a.opts.Now())
+		if err == nil {
+			// The old text must not come back in a replay.
+			a.hub.Forget()
+			a.hub.Publish(events.MessageUpdated, m, to)
+		}
+		return err
+	})
 	if err != nil {
 		storeError(w, r, err)
 		return
 	}
-	a.hub.Publish(events.MessageUpdated, m, to)
 	writeJSON(w, http.StatusOK, m)
 }
 
@@ -505,15 +540,22 @@ func (a *API) deleteMessage(w http.ResponseWriter, r *http.Request, subject stri
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	a.pub.Lock()
-	defer a.pub.Unlock()
-	m, to, changed, err := a.store.DeleteMessage(r.Context(), subject, id, a.opts.Now())
+	var m store.Message
+	err := a.hub.InOrder(func() error {
+		var to []string
+		var changed bool
+		var err error
+		m, to, changed, err = a.store.DeleteMessage(r.Context(), subject, id, a.opts.Now())
+		if err == nil && changed {
+			// The deleted text must not come back in a replay.
+			a.hub.Forget()
+			a.hub.Publish(events.MessageDeleted, m, to)
+		}
+		return err
+	})
 	if err != nil {
 		storeError(w, r, err)
 		return
-	}
-	if changed {
-		a.hub.Publish(events.MessageDeleted, m, to)
 	}
 	writeJSON(w, http.StatusOK, m)
 }
@@ -534,15 +576,19 @@ func (a *API) markRead(w http.ResponseWriter, r *http.Request, subject string) {
 		writeError(w, http.StatusBadRequest, "invalid_message_id")
 		return
 	}
-	a.pub.Lock()
-	defer a.pub.Unlock()
-	st, changed, err := a.store.MarkRead(r.Context(), subject, id, in.MessageID)
+	var st store.ReadState
+	err := a.hub.InOrder(func() error {
+		var changed bool
+		var err error
+		st, changed, err = a.store.MarkRead(r.Context(), subject, id, in.MessageID)
+		if err == nil && changed {
+			a.hub.Publish(events.Read, st, []string{subject})
+		}
+		return err
+	})
 	if err != nil {
 		storeError(w, r, err)
 		return
-	}
-	if changed {
-		a.hub.Publish(events.Read, st, []string{subject})
 	}
 	writeJSON(w, http.StatusOK, st)
 }

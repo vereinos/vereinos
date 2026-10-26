@@ -145,6 +145,7 @@ func TestFlowAndLogs(t *testing.T) {
 		return session
 	}
 	ada := signIn("pairwise-ada-Qw3")
+	adaPhone := signIn("pairwise-ada-Qw3") // a second browser
 	bob := signIn("pairwise-bob-Zt8")
 
 	resp := c.do("POST", "/api/v1/conversations/groups", map[string]any{"name": "Geheimrat", "members": []string{"pairwise-bob-Zt8"}}, []*http.Cookie{ada})
@@ -188,9 +189,18 @@ func TestFlowAndLogs(t *testing.T) {
 			t.Fatalf("export without the message: %s", raw)
 		}
 	}
-	// The erased session is gone.
-	if resp := c.do("GET", "/api/v1/me", nil, []*http.Cookie{ada}); resp.StatusCode != 401 {
-		t.Fatalf("session after erase: %d", resp.StatusCode)
+	// Every session of the erased person is gone at once.
+	for _, ck := range []*http.Cookie{ada, adaPhone} {
+		resp := c.do("GET", "/api/v1/me", nil, []*http.Cookie{ck})
+		resp.Body.Close()
+		if resp.StatusCode != 401 {
+			t.Fatalf("session after erase: %d", resp.StatusCode)
+		}
+	}
+	if resp := c.do("GET", "/api/v1/me", nil, []*http.Cookie{bob}); resp.StatusCode != 200 {
+		t.Fatalf("session of bob after erase: %d", resp.StatusCode)
+	} else {
+		resp.Body.Close()
 	}
 
 	start := time.Now()

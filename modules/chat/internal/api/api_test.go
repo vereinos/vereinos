@@ -648,3 +648,133 @@ func TestRateLimit(t *testing.T) {
 		t.Fatalf("after a second: %d", r.status)
 	}
 }
+
+// stuckWriter stands for a client that does not read its answer: the
+// first WriteHeader or Write blocks until release is closed.
+type stuckWriter struct {
+	header  http.Header
+	once    sync.Once
+	writing chan struct{}
+	release chan struct{}
+}
+
+func (w *stuckWriter) Header() http.Header { return w.header }
+
+func (w *stuckWriter) block() {
+	w.once.Do(func() { close(w.writing) })
+	<-w.release
+}
+
+func (w *stuckWriter) WriteHeader(int) { w.block() }
+
+func (w *stuckWriter) Write(p []byte) (int, error) { w.block(); return len(p), nil }
+
+// TestStuckClientDoesNotBlockWrites holds the answer of every writing
+// call in turn and checks that a write of someone else still goes through.
+func TestStuckClientDoesNotBlockWrites(t *testing.T) {
+	e := newEnv(t, events.Options{})
+	e.account("a", "b", "c", "d")
+	g := e.group("a", "b")
+	m := e.post("a", g.ID, "first")
+	mux := http.NewServeMux()
+	e.api.Register(mux)
+
+	tests := []struct {
+		name, method, path, body string
+	}{
+		{"direct", "POST", "/api/v1/conversations/direct", `{"subject":"d"}`},
+		{"group", "POST", "/api/v1/conversations/groups", `{"name":"Kasse","members":["b"]}`},
+		{"rename", "PATCH", fmt.Sprintf("/api/v1/conversations/%d", g.ID), `{"name":"Neu"}`},
+		{"add member", "POST", fmt.Sprintf("/api/v1/conversations/%d/members", g.ID), `{"subject":"c"}`},
+		{"remove member", "DELETE", fmt.Sprintf("/api/v1/conversations/%d/members/c", g.ID), ``},
+		{"post", "POST", fmt.Sprintf("/api/v1/conversations/%d/messages", g.ID), `{"body":"hi"}`},
+		{"read", "POST", fmt.Sprintf("/api/v1/conversations/%d/read", g.ID), fmt.Sprintf(`{"message_id":%d}`, m.ID)},
+		{"edit", "PATCH", fmt.Sprintf("/api/v1/messages/%d", m.ID), `{"body":"edited"}`},
+		{"delete", "DELETE", fmt.Sprintf("/api/v1/messages/%d", m.ID), ``},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Origin", moduleURL)
+			req.Header.Set("Content-Type", "application/json")
+			req.AddCookie(&http.Cookie{Name: "s", Value: "a"})
+			w := &stuckWriter{header: http.Header{}, writing: make(chan struct{}), release: make(chan struct{})}
+			served := make(chan struct{})
+			go func() {
+				defer close(served)
+				mux.ServeHTTP(w, req)
+			}()
+			defer func() { close(w.release); <-served }()
+			select {
+			case <-w.writing:
+			case <-time.After(5 * time.Second):
+				t.Fatal("handler did not answer")
+			}
+
+			done := make(chan reply, 1)
+			go func() {
+				done <- e.call("b", "POST", fmt.Sprintf("/api/v1/conversations/%d/messages", g.ID), map[string]any{"body": "still going"})
+			}()
+			select {
+			case r := <-done:
+				if r.status != 201 {
+					t.Fatalf("write of b: %d %s", r.status, r.body)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("write of b blocked by the stuck answer of a")
+			}
+		})
+	}
+}
+
+// TestReplayAfterEditAndDelete checks that a reconnect from before an
+// edit or deletion gets reset, never the old text.
+func TestReplayAfterEditAndDelete(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(e *env, m store.Message) reply
+		want   string // event on reconnect from just before the change
+	}{
+		{"edit", func(e *env, m store.Message) reply {
+			return e.call("a", "PATCH", fmt.Sprintf("/api/v1/messages/%d", m.ID), map[string]string{"body": "NEW-TEXT"})
+		}, events.MessageUpdated},
+		{"delete", func(e *env, m store.Message) reply {
+			return e.call("a", "DELETE", fmt.Sprintf("/api/v1/messages/%d", m.ID), nil)
+		}, events.MessageDeleted},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, events.Options{StreamDuration: 300 * time.Millisecond})
+			e.account("a", "b")
+			g := e.group("a", "b")
+			wait := e.listen("b", "")
+			e.waitStreams(1)
+			m := e.post("a", g.ID, "OLD-SECRET-TEXT")
+			e.post("a", g.ID, "second")
+			_, live := wait()
+			if types(live) != "message.created,message.created" {
+				t.Fatalf("live: %q", types(live))
+			}
+			boot, _, _ := strings.Cut(live[0].id, ".")
+			if r := tc.change(e, m); r.status != 200 {
+				t.Fatalf("change: %d %s", r.status, r.body)
+			}
+
+			for _, rc := range []struct{ lastID, want string }{
+				{boot + ".0", events.Reset},
+				{live[0].id, events.Reset},
+				{live[1].id, tc.want},
+			} {
+				_, evs := e.listen("b", rc.lastID)()
+				if types(evs) != rc.want {
+					t.Fatalf("from %s: %q, want %q", rc.lastID, types(evs), rc.want)
+				}
+				for _, ev := range evs {
+					if strings.Contains(ev.data, "OLD-SECRET-TEXT") {
+						t.Fatalf("replay from %s holds the old text: %s", rc.lastID, ev.data)
+					}
+				}
+			}
+		})
+	}
+}

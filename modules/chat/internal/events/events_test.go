@@ -2,8 +2,10 @@ package events
 
 import (
 	"bufio"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -244,5 +246,97 @@ func TestDisconnect(t *testing.T) {
 	case <-done:
 	case <-time.After(3 * time.Second):
 		t.Fatal("stream not ended")
+	}
+}
+
+// replay reads the stream of subject from lastID and returns the event
+// types and all data, joined.
+func replay(t *testing.T, srv *httptest.Server, subject, lastID string) (types, data string) {
+	t.Helper()
+	st := read(t, srv, subject, lastID)
+	var ty, da []string
+	for _, ev := range st.events {
+		ty = append(ty, ev.typ)
+		da = append(da, ev.data)
+	}
+	return strings.Join(ty, ","), strings.Join(da, "\n")
+}
+
+func TestForget(t *testing.T) {
+	h := NewHub(Options{StreamDuration: 50 * time.Millisecond})
+	srv := newServer(t, h)
+	h.Publish(MessageCreated, map[string]string{"body": "SECRET-BODY", "author": "alice-subject"}, []string{"a", "b"})
+	h.Publish(MessageCreated, map[string]string{"body": "other"}, []string{"b"})
+	h.Forget()
+	if h.BufferedBytes() != 0 {
+		t.Fatalf("%d bytes kept after Forget", h.BufferedBytes())
+	}
+	h.Publish(MessageDeleted, map[string]string{"body": ""}, []string{"b"})
+
+	tests := []struct {
+		name, lastID, want string
+	}{
+		{"before the forgotten events", h.boot + ".0", Reset},
+		{"between them", h.boot + ".1", Reset},
+		{"at Forget", h.boot + ".2", MessageDeleted},
+		{"up to date", h.boot + ".3", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			types, data := replay(t, srv, "b", tc.lastID)
+			if types != tc.want {
+				t.Fatalf("got %q, want %q", types, tc.want)
+			}
+			for _, gone := range []string{"SECRET-BODY", "alice-subject", "other"} {
+				if strings.Contains(data, gone) {
+					t.Fatalf("replay holds %q: %s", gone, data)
+				}
+			}
+		})
+	}
+}
+
+// TestBufferBytes publishes events of a group with 1000 members, the
+// largest the API allows: the buffer stays within its bytes, and so does
+// the heap.
+func TestBufferBytes(t *testing.T) {
+	const members, limit = 1000, 2 << 20
+	h := NewHub(Options{BufferBytes: limit, StreamDuration: 50 * time.Millisecond})
+	srv := newServer(t, h)
+
+	var before runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	for i := range 1024 {
+		to := make([]string, members)
+		for j := range to {
+			to[j] = fmt.Sprintf("pairwise-subject-%04d-%06d-padding-to-a-realistic-length", j, i)
+		}
+		h.Publish(ConversationUpdated, map[string]any{"id": i, "members": to}, to)
+		if b := h.BufferedBytes(); b > limit {
+			t.Fatalf("event %d: buffer %d bytes > %d", i, b, limit)
+		}
+	}
+	var after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	// Unbounded, the 1024 events would hold about 200 MiB.
+	if grown := int64(after.HeapAlloc) - int64(before.HeapAlloc); grown > 3*limit {
+		t.Fatalf("heap grew by %d bytes, limit %d", grown, limit)
+	}
+
+	h.mu.Lock()
+	kept, oldest := len(h.buf), h.buf[0].seq
+	h.mu.Unlock()
+	if kept < 2 || kept >= 1024 {
+		t.Fatalf("%d events kept", kept)
+	}
+	// Older than the buffer: reset; from the oldest kept on: the rest.
+	if types, _ := replay(t, srv, "pairwise-subject-0000-000000-padding-to-a-realistic-length", fmt.Sprintf("%s.%d", h.boot, oldest-2)); types != Reset {
+		t.Fatalf("too old: %q", types)
+	}
+	sub := fmt.Sprintf("pairwise-subject-0001-%06d-padding-to-a-realistic-length", oldest-1)
+	if types, _ := replay(t, srv, sub, fmt.Sprintf("%s.%d", h.boot, oldest-1)); types != ConversationUpdated {
+		t.Fatalf("oldest kept: %q", types)
 	}
 }

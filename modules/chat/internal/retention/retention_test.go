@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 )
 
@@ -32,16 +33,27 @@ func TestOnceAndRun(t *testing.T) {
 	if _, _, err := st.PostMessage(ctx, "a", g.ID, "young", 0, now.Add(-29*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	// 30 days: the old message and the session go, the rest stays.
-	if c := Once(ctx, st, 30, now); c.Messages != 1 || c.Sessions != 1 || c.Conversations != 0 || c.Accounts != 0 {
+	hub := events.NewHub(events.Options{})
+	defer hub.Close()
+	hub.Publish(events.MessageCreated, map[string]string{"body": "old"}, []string{"a"})
+	// 60 days: only the expired session goes, no message: the buffer stays.
+	if c := Once(ctx, st, hub, 60, now); c.Sessions != 1 || c.Messages != 0 || c.Conversations != 0 || hub.BufferedBytes() == 0 {
+		t.Fatalf("counts %+v, buffer %d", c, hub.BufferedBytes())
+	}
+	// 30 days: the old message goes, the rest stays, and the buffer
+	// forgets the old message.
+	if c := Once(ctx, st, hub, 30, now); c.Messages != 1 || c.Sessions != 0 || c.Conversations != 0 || c.Accounts != 0 {
 		t.Fatalf("counts %+v", c)
+	}
+	if b := hub.BufferedBytes(); b != 0 {
+		t.Fatalf("buffer keeps %d bytes after the purge", b)
 	}
 
 	// Run purges at once and stops with its context.
 	rctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
-		Run(rctx, st, 1, func() time.Time { return now })
+		Run(rctx, st, hub, 1, func() time.Time { return now })
 		close(done)
 	}()
 	deadline := time.Now().Add(5 * time.Second)

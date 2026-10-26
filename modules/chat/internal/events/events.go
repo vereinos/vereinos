@@ -2,10 +2,12 @@
 // Events. Every event goes only to the subjects named when it is
 // published, the members of the conversation at that moment.
 //
-// Event IDs are <boot>.<seq>. The last events stay in a ring buffer, so a
+// Event IDs are <boot>.<seq>. The last events stay in a buffer, so a
 // client that reconnects with Last-Event-ID gets what it missed; if the
 // ID is from another boot or older than the buffer, it gets "reset" and
-// loads anew (after the event queue of Zulip). Every stream ends by itself
+// loads anew (after the event queue of Zulip). The buffer is bounded by
+// count and by bytes, and Forget empties it when something was deleted,
+// so a replay never hands out a deleted text. Every stream ends by itself
 // after Options.StreamDuration: the ingress of the core cuts requests
 // after 30 seconds and counts cut ones against the module.
 package events
@@ -37,6 +39,7 @@ const (
 // Options of a Hub; zero values take the defaults.
 type Options struct {
 	Buffer         int           // events kept for Last-Event-ID, default 1024
+	BufferBytes    int           // their size at most (data and recipients), default 8 MiB
 	StreamDuration time.Duration // default 25 s
 	PerSubject     int           // open streams per subject, default 8
 	Total          int           // open streams overall, default 256
@@ -50,6 +53,18 @@ type event struct {
 	typ  string
 	data []byte
 	to   []string
+	size int
+}
+
+// eventOverhead approximates the bytes of an event beyond data and
+// recipients: the struct, its slice and string headers.
+const eventOverhead = 128
+
+func (ev *event) measure() {
+	ev.size = eventOverhead + len(ev.typ) + len(ev.data)
+	for _, s := range ev.to {
+		ev.size += 16 + len(s) // string header and bytes
+	}
 }
 
 type stream struct {
@@ -64,9 +79,13 @@ type Hub struct {
 	opts Options
 	boot string
 
+	// order serializes InOrder: commit and publish of one write.
+	order sync.Mutex
+
 	mu      sync.Mutex
 	seq     uint64
-	ring    []*event // ring[i%len] holds seq i+1 … ; only the last len(ring)
+	buf     []*event // the kept events, seq h.seq-len(buf)+1 … h.seq
+	bytes   int      // sum of their sizes
 	streams map[string]map[*stream]struct{}
 	total   int
 	closed  bool
@@ -76,6 +95,9 @@ type Hub struct {
 func NewHub(opts Options) *Hub {
 	if opts.Buffer <= 0 {
 		opts.Buffer = 1024
+	}
+	if opts.BufferBytes <= 0 {
+		opts.BufferBytes = 8 << 20
 	}
 	if opts.StreamDuration <= 0 {
 		opts.StreamDuration = 25 * time.Second
@@ -91,7 +113,50 @@ func NewHub(opts Options) *Hub {
 	}
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	return &Hub{opts: opts, boot: hex.EncodeToString(b), ring: make([]*event, opts.Buffer), streams: map[string]map[*stream]struct{}{}}
+	return &Hub{opts: opts, boot: hex.EncodeToString(b), streams: map[string]map[*stream]struct{}{}}
+}
+
+// InOrder runs fn while no other InOrder runs. A write that commits to
+// the database and then publishes does both inside, so the order of the
+// event IDs is the order of the commits. Nothing slow belongs inside, in
+// particular no writing to a client: every other write waits for it.
+func (h *Hub) InOrder(fn func() error) error {
+	h.order.Lock()
+	defer h.order.Unlock()
+	return fn()
+}
+
+// Forget empties the buffer: a reconnect with an older Last-Event-ID gets
+// reset. Call it inside InOrder after deleting or changing something whose
+// old content may still be in published events (erasure, deleted or edited
+// message, retention), and before publishing the change itself.
+func (h *Hub) Forget() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	clear(h.buf)
+	h.buf = nil
+	h.bytes = 0
+}
+
+// keep adds ev to the buffer and drops the oldest events beyond the
+// limits; h.mu must be held.
+func (h *Hub) keep(ev *event) {
+	h.buf = append(h.buf, ev)
+	h.bytes += ev.size
+	drop := 0
+	for drop < len(h.buf) && (len(h.buf)-drop > h.opts.Buffer || h.bytes > h.opts.BufferBytes) {
+		h.bytes -= h.buf[drop].size
+		h.buf[drop] = nil
+		drop++
+	}
+	h.buf = h.buf[drop:]
+}
+
+// BufferedBytes returns the size of the kept events.
+func (h *Hub) BufferedBytes() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.bytes
 }
 
 func (h *Hub) id(seq uint64) string { return h.boot + "." + strconv.FormatUint(seq, 10) }
@@ -111,7 +176,8 @@ func (h *Hub) Publish(typ string, data any, to []string) {
 	}
 	h.seq++
 	ev := &event{seq: h.seq, typ: typ, data: raw, to: append([]string(nil), to...)}
-	h.ring[(h.seq-1)%uint64(len(h.ring))] = ev
+	ev.measure()
+	h.keep(ev)
 	for _, sub := range ev.to {
 		for st := range h.streams[sub] {
 			select {
@@ -183,7 +249,8 @@ func (h *Hub) open(subject, lastID string) (st *stream, backlog []*event, reset 
 }
 
 // since returns the events for subject after lastID; known is false if
-// lastID is from another boot or no longer in the buffer.
+// lastID is from another boot or events after it are no longer in the
+// buffer (dropped or forgotten).
 func (h *Hub) since(subject, lastID string) (out []*event, known bool) {
 	boot, seqText, found := strings.Cut(lastID, ".")
 	if !found || boot != h.boot {
@@ -193,15 +260,11 @@ func (h *Hub) since(subject, lastID string) (out []*event, known bool) {
 	if err != nil || seq > h.seq {
 		return nil, false
 	}
-	oldest := uint64(1)
-	if n := uint64(len(h.ring)); h.seq > n {
-		oldest = h.seq - n + 1
-	}
+	oldest := h.seq + 1 - uint64(len(h.buf))
 	if seq+1 < oldest {
 		return nil, false
 	}
-	for s := seq + 1; s <= h.seq; s++ {
-		ev := h.ring[(s-1)%uint64(len(h.ring))]
+	for _, ev := range h.buf[seq+1-oldest:] {
 		for _, to := range ev.to {
 			if to == subject {
 				out = append(out, ev)

@@ -78,7 +78,7 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !valid {
-		writeJSON(w, http.StatusOK, map[string]any{"module": "chat", "data": store.Export{Memberships: []store.ExportMembership{}, Messages: []store.ExportMessage{}}})
+		writeJSON(w, http.StatusOK, map[string]any{"module": "chat", "data": store.NewExport()})
 		return
 	}
 	ex, err := h.Store.Export(r.Context(), s)
@@ -101,18 +101,27 @@ func (h *Handler) erase(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "erased"})
 		return
 	}
-	er, err := h.Store.Erase(r.Context(), s, h.Now())
+	err := h.Hub.InOrder(func() error {
+		er, err := h.Store.Erase(r.Context(), s, h.Now())
+		if err != nil {
+			return err
+		}
+		// Open streams end, and no replay hands out the person's texts or
+		// subject from events published before.
+		h.Hub.Disconnect(s)
+		h.Hub.Forget()
+		for _, m := range er.Messages {
+			h.Hub.Publish(events.MessageDeleted, m, er.Recipients[m.ConversationID])
+		}
+		for _, c := range er.Updated {
+			h.Hub.Publish(events.ConversationUpdated, c, c.Subjects())
+		}
+		return nil
+	})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "erase failed", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
 		return
-	}
-	h.Hub.Disconnect(s)
-	for _, m := range er.Messages {
-		h.Hub.Publish(events.MessageDeleted, m, er.Recipients[m.ConversationID])
-	}
-	for _, c := range er.Updated {
-		h.Hub.Publish(events.ConversationUpdated, c, c.Subjects())
 	}
 	slog.InfoContext(r.Context(), "erase done")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "erased"})

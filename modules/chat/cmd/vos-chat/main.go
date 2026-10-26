@@ -131,7 +131,7 @@ func run(ctx context.Context, cfg config.Config, o options) error {
 	retentionDone := make(chan struct{})
 	go func() {
 		defer close(retentionDone)
-		retention.Run(rctx, a.store, cfg.RetentionDays, o.now)
+		retention.Run(rctx, a.store, a.hub, cfg.RetentionDays, o.now)
 	}()
 
 	served := make(chan error, 1)

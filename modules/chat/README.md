@@ -104,7 +104,7 @@ Eine Nachricht hat `id`, `conversation_id`, `author` (Kennung, `null` nach einer
 | `read` | Lesezeiger wie bei `POST …/read` | die lesende Person (andere Tabs) |
 | `reset` | `{}` | der Client hat zu viel verpasst und lädt neu |
 
-- Die `id` ist `<boot>.<seq>`. Mit `Last-Event-ID` liefert der Server, was seit dieser ID kam, aus einem Puffer der letzten 1024 Ereignisse. Ist die ID von einem früheren Start oder zu alt, kommt `reset` (Vorbild: Zulip). Der Stream beginnt mit `retry: 1000` und einer `id` ohne Daten, damit auch ein ruhiger Stream die Position weitergibt.
+- Die `id` ist `<boot>.<seq>`. Mit `Last-Event-ID` liefert der Server, was seit dieser ID kam, aus einem Puffer der letzten 1024 Ereignisse, höchstens 8 MiB (Daten und Empfänger). Ist die ID von einem früheren Start oder zu alt, kommt `reset` (Vorbild: Zulip). Nach dem Bearbeiten oder Löschen einer Nachricht, einer Löschung nach Art. 17 und einer Löschfrist, die Nachrichten oder Gespräche gelöscht hat, leert der Server den Puffer: Wer mit einer älteren ID kommt, bekommt `reset` und lädt neu, aber nie einen gelöschten oder alten Text. Der Stream beginnt mit `retry: 1000` und einer `id` ohne Daten, damit auch ein ruhiger Stream die Position weitergibt.
 - **Jeder Stream endet nach 25 Sekunden** von selbst, der Browser verbindet sich nach 1 Sekunde neu. Der Ingress des Kerns bricht Anfragen nach 30 Sekunden ab und zählt abgebrochene gegen das Modul.
 - Höchstens 8 Streams je Konto und 256 insgesamt, sonst `503 too_many_streams`. Kommt ein Stream mit dem Lesen nicht nach, bekommt er `reset` und endet.
 
@@ -115,21 +115,21 @@ Nur für den Kern, jeweils mit [Aufruf-Token](../../sdk/pflicht-endpunkte.md), g
 | Aufruf | Antwort |
 | --- | --- |
 | `GET /vos/health` | `200 {"status":"ok"}`, `503`, wenn die Datenbank nicht antwortet |
-| `GET /vos/export?subject=` | `{"module":"chat","data":{"account":…,"memberships":[…],"messages":[…]}}`: Konto, Mitgliedschaften (Gespräch, Art, Gruppenname, Rolle, Beitritt), eigene Nachrichten mit Zeiten |
-| `POST /vos/erase?subject=` | `200 {"status":"erased"}`, gleich für unbekannte Kennungen und bei Wiederholung. Eigene Nachrichten verlieren Text und Autor, Mitgliedschaften, Konto und Sitzungen gehen, danach `wal_checkpoint(TRUNCATE)` |
+| `GET /vos/export?subject=` | `{"module":"chat","data":{"account":…,"memberships":[…],"messages":[…]}}`: Konto, Mitgliedschaften (Gespräch, Art, Gruppenname, Rolle, Beitritt, Lesezeiger), eigene Nachrichten mit Zeiten, laufende Sitzungen (Beginn, Ende; ohne Hash) |
+| `POST /vos/erase?subject=` | `200 {"status":"erased"}`, gleich für unbekannte Kennungen und bei Wiederholung. Eigene Nachrichten verlieren Text und Autor, Mitgliedschaften, Konto und alle Sitzungen gehen (die Person ist sofort überall abgemeldet, offene Streams enden), danach `wal_checkpoint(TRUNCATE)` und ein leerer Ereignis-Puffer |
 | `GET /vos/records` | Beitrag zum Verarbeitungsverzeichnis (de/en): Zweck, Rechtsgrundlage, Datenarten mit Fristen, Empfänger (keine). Erster Vorschlag, bis `sdk/` einen Vertrag hat |
 
 ## Löschfrist
 
-Beim Start und dann stündlich, in Stapeln zu 1000 Zeilen: Nachrichten älter als die Frist (ein `reply_to` darf danach ins Leere zeigen), Gespräche ohne Mitglieder und Gespräche ohne Nachrichten, die älter als die Frist sind, abgelaufene Sitzungen und begonnene Anmeldungen, Konten ohne Gespräch, deren letzte Anmeldung älter als die Frist ist. Wurde etwas gelöscht, folgt `wal_checkpoint(TRUNCATE)`. Offene Clients erfahren davon nichts, bis sie neu laden.
+Beim Start und dann stündlich, in Stapeln zu 1000 Zeilen: Nachrichten älter als die Frist (ein `reply_to` darf danach ins Leere zeigen), Gespräche ohne Mitglieder und Gespräche ohne Nachrichten, die älter als die Frist sind, abgelaufene Sitzungen und begonnene Anmeldungen, Konten ohne Gespräch, deren letzte Anmeldung älter als die Frist ist. Wurde etwas gelöscht, folgt `wal_checkpoint(TRUNCATE)`; gingen Nachrichten oder Gespräche, leert der Server auch den Ereignis-Puffer. Offene Clients erfahren davon nichts, bis sie neu laden.
 
 ## Lokal ausprobieren
 
 **Ohne Container**, Kern lokal auf `127.0.0.1:8300` (`public_url` `http://localhost:8300`):
 
 ```sh
-go run ./core/cmd/vos-core oidc-client set --manifest modules/chat/module.json \
-  --redirect-uri /callback > /tmp/chat-secret      # Secret auf stdout, module_url auf stderr
+(umask 077; go run ./core/cmd/vos-core oidc-client set --manifest modules/chat/module.json \
+  --redirect-uri /callback > /tmp/chat-secret)     # Secret auf stdout (Datei nur für dich lesbar), module_url auf stderr
 go run ./core/cmd/vos-core ingress set chat --upstream http://127.0.0.1:8080
 # Kern neu starten, dann:
 VOS_MODULE_URL=http://chat-<zufall>.localhost:8300 VOS_OIDC_ISSUER=http://localhost:8300 \

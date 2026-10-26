@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -26,6 +27,7 @@ type env struct {
 	t    *testing.T
 	core *fakecore.Core
 	st   *store.Store
+	hub  *events.Hub
 	db   string
 	srv  *httptest.Server
 }
@@ -40,9 +42,11 @@ func newEnv(t *testing.T) *env {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	e.st = st
+	e.hub = events.NewHub(events.Options{StreamDuration: 100 * time.Millisecond})
+	t.Cleanup(e.hub.Close)
 	now := func() time.Time { return t0 }
 	h := &Handler{
-		Store: st, Hub: events.NewHub(events.Options{}), Now: now, RetentionDays: 365,
+		Store: st, Hub: e.hub, Now: now, RetentionDays: 365,
 		Verifier: &vostoken.Verifier{Keys: vostoken.NewKeys(e.core.Server.Client(), e.core.URL(), "", now), ModuleID: "chat"},
 	}
 	mux := http.NewServeMux()
@@ -153,11 +157,36 @@ func TestExportAndErase(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A second browser of ada.
+	if err := e.st.SignIn(ctx, ada, store.HashToken("ada-2"), t0.Add(time.Minute), t0.Add(time.Hour+time.Minute)); err != nil {
+		t.Fatal(err)
+	}
 	g, _ := e.st.CreateGroup(ctx, ada, "Vorstand", "", []string{bob}, t0)
+	e.hub.Publish(events.ConversationUpdated, g, g.Subjects())
 	d, _, _, _ := e.st.CreateDirect(ctx, bob, ada, t0)
-	_, _, _ = e.st.PostMessage(ctx, ada, g.ID, "ada-writes-in-group", 0, t0)
-	_, _, _ = e.st.PostMessage(ctx, ada, d.ID, "ada-writes-to-bob", 0, t0)
-	_, _, _ = e.st.PostMessage(ctx, bob, g.ID, "bob-writes", 0, t0)
+	e.hub.Publish(events.ConversationUpdated, d, d.Subjects())
+	for _, w := range []struct {
+		author string
+		conv   int64
+		body   string
+	}{{ada, g.ID, "ada-writes-in-group"}, {ada, d.ID, "ada-writes-to-bob"}, {bob, g.ID, "bob-writes"}} {
+		m, to, err := e.st.PostMessage(ctx, w.author, w.conv, w.body, 0, t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.hub.Publish(events.MessageCreated, m, to)
+	}
+	if _, _, err := e.st.MarkRead(ctx, ada, g.ID, 3); err != nil {
+		t.Fatal(err)
+	}
+	// bob's stream before the erasure shows the boot ID and ada's text.
+	stream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { e.hub.Serve(w, r, bob) }))
+	defer stream.Close()
+	before := readStream(t, stream.URL, "")
+	boot, _, _ := strings.Cut(strings.TrimPrefix(before[strings.Index(before, "id: "):], "id: "), ".")
+	if all := readStream(t, stream.URL, boot+".0"); !strings.Contains(all, "ada-writes-to-bob") || !strings.Contains(all, ada) {
+		t.Fatalf("replay before erase: %s", all)
+	}
 
 	a := e.signed("GET", "/vos/export?subject="+ada)
 	var ex struct {
@@ -170,6 +199,18 @@ func TestExportAndErase(t *testing.T) {
 	if len(ex.Data.Messages) != 2 || len(ex.Data.Memberships) != 2 || ex.Data.Account == nil ||
 		ex.Data.Memberships[0].Name != "Vorstand" || ex.Data.Memberships[0].Role != "lead" || ex.Data.Memberships[1].Kind != "direct" {
 		t.Fatalf("export %+v", ex.Data)
+	}
+	if ex.Data.Memberships[0].LastReadMessageID != 3 || ex.Data.Memberships[1].LastReadMessageID != 0 ||
+		!strings.Contains(a.body, `"last_read_message_id":3`) {
+		t.Fatalf("read pointers %+v", ex.Data.Memberships)
+	}
+	if len(ex.Data.Sessions) != 2 || !ex.Data.Sessions[0].CreatedAt.Equal(t0) || !ex.Data.Sessions[1].ExpiresAt.Equal(t0.Add(time.Hour+time.Minute)) {
+		t.Fatalf("sessions %+v", ex.Data.Sessions)
+	}
+	for _, secret := range []string{store.HashToken(ada), store.HashToken("ada-2"), "token_hash"} {
+		if strings.Contains(a.body, secret) {
+			t.Fatalf("export holds %q", secret)
+		}
 	}
 	if strings.Contains(a.body, "bob-writes") {
 		t.Fatal("export holds a message of someone else")
@@ -192,6 +233,24 @@ func TestExportAndErase(t *testing.T) {
 	if !bytes.Contains(files, []byte("bob-writes")) {
 		t.Fatal("message of bob is gone")
 	}
+	// Both sessions of ada are gone: the cookie lookup finds nothing.
+	for _, tok := range []string{ada, "ada-2"} {
+		if _, err := e.st.SessionSubject(ctx, store.HashToken(tok), t0); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("session %s after erase: %v", tok, err)
+		}
+	}
+	// No replay hands out ada's texts or subject, from whatever ID.
+	for _, from := range []string{boot + ".0", boot + ".3"} {
+		all := readStream(t, stream.URL, from)
+		if !strings.Contains(all, "event: reset") {
+			t.Fatalf("replay from %s after erase without reset: %s", from, all)
+		}
+		for _, gone := range []string{ada, "ada-writes"} {
+			if strings.Contains(all, gone) {
+				t.Fatalf("replay from %s after erase holds %q: %s", from, gone, all)
+			}
+		}
+	}
 	second := e.signed("POST", "/vos/erase?subject="+ada)
 	unknown := e.signed("POST", "/vos/erase?subject=never-seen")
 	invalid := e.signed("POST", "/vos/erase?subject="+url.QueryEscape(bob+"\n"+ada))
@@ -209,4 +268,20 @@ func TestExportAndErase(t *testing.T) {
 	if a := e.signed("GET", "/vos/export?subject="+bob); !strings.Contains(a.body, "bob-writes") {
 		t.Fatalf("bob after erase: %s", a.body)
 	}
+}
+
+// readStream reads an event stream until it ends and returns it as text.
+func readStream(t *testing.T, url, lastID string) string {
+	t.Helper()
+	req, _ := http.NewRequest("GET", url, nil)
+	if lastID != "" {
+		req.Header.Set("Last-Event-ID", lastID)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	return string(raw)
 }
