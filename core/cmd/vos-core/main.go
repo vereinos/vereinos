@@ -907,7 +907,8 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		return nil, nil, err
 	}
 	moduleTilesAPI := newTiles(c, deskAPI)
-	back = newBackHandler(backRoutes{oidc: oidcAPI, notify: moduleNotifyAPI, tiles: moduleTilesAPI, calendar: moduleCalendarAPI, inbox: moduleInboxAPI})
+	back = newBackHandler(backRoutes{oidc: oidcAPI, notify: moduleNotifyAPI, tiles: moduleTilesAPI, calendar: moduleCalendarAPI, inbox: moduleInboxAPI,
+		members: newMemberDir(c)})
 	// The ingress wraps the core handler, so the security headers of the
 	// core UI never land on module answers.
 	h = c.clients.Middleware(c.ingress.Wrap(server.NewHandler(version.Version, append([]server.Option{
