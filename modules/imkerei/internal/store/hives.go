@@ -60,6 +60,21 @@ type Hive struct {
 	Role      Role
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// Boxes are the boxes by position; nil where they were not loaded. On
+	// CreateHive they are the boxes of the new hive.
+	Boxes []Box
+	// Last is what the last two completed inspections tell (read only).
+	Last InspectionStats
+}
+
+// InspectionStats sums up the last two completed inspections of a hive.
+// Every field is nil without such an inspection or value.
+type InspectionStats struct {
+	Date             *time.Time
+	Strength         *float64
+	TotalFrames      *float64
+	OverallScore     *float64
+	PreviousStrength *float64
 }
 
 // hiveColumns need the aliases h (hives), a (apiaries) and x (access, or
@@ -113,6 +128,8 @@ type HiveFilter struct {
 	ApiaryID string
 	// Status limits the list to one status; empty means all.
 	Status string
+	// WithBoxes loads the boxes of every hive.
+	WithBoxes bool
 }
 
 // Hives returns the hives of the apiaries actor reaches that match f, by
@@ -131,7 +148,94 @@ func (s *Store) Hives(ctx context.Context, actor Actor, f HiveFilter) ([]Hive, e
 		q += ` AND h.status = :status`
 		args = append(args, sql.Named("status", f.Status))
 	}
-	return s.queryHives(ctx, q+` ORDER BY a.name, a.id, h.name, h.id`, args...)
+	list, err := s.queryHives(ctx, q+` ORDER BY a.name, a.id, h.name, h.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	if err := fillHives(ctx, s.db, list, f.WithBoxes); err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+// fillHives loads the inspection stats and, if boxes, the boxes of
+// hives, with a constant number of queries.
+func fillHives(ctx context.Context, q querier, hives []Hive, boxes bool) error {
+	if len(hives) == 0 {
+		return nil
+	}
+	ids := make([]string, len(hives))
+	for i, h := range hives {
+		ids[i] = h.ID
+	}
+	stats, err := statsOf(ctx, q, ids)
+	if err != nil {
+		return err
+	}
+	var byHive map[string][]Box
+	if boxes {
+		if byHive, err = boxesOf(ctx, q, ids); err != nil {
+			return err
+		}
+	}
+	for i := range hives {
+		h := &hives[i]
+		h.Last = stats[h.ID]
+		if boxes {
+			h.Boxes = byHive[h.ID]
+			if h.Boxes == nil {
+				h.Boxes = []Box{}
+			}
+		}
+	}
+	return nil
+}
+
+// statsOf returns the stats of the last two completed inspections of the
+// hives ids.
+func statsOf(ctx context.Context, q querier, ids []string) (map[string]InspectionStats, error) {
+	rows, err := q.QueryContext(ctx, `SELECT t.hive_id, t.rn, t.date, t.overall_score,
+		(SELECT o.numeric_value FROM inspection_observations o WHERE o.inspection_id = t.id AND o.type = 'strength'),
+		(SELECT o.numeric_value FROM inspection_observations o WHERE o.inspection_id = t.id AND o.type = 'total_frames')
+		FROM (SELECT i.id, i.hive_id, i.date, i.overall_score,
+			row_number() OVER (PARTITION BY i.hive_id ORDER BY i.date DESC, i.id DESC) AS rn
+			FROM inspections i WHERE i.status = 'COMPLETED' AND i.hive_id IN (SELECT value FROM json_each(?))) t
+		WHERE t.rn <= 2`, idList(ids))
+	if err != nil {
+		return nil, fmt.Errorf("store: inspection stats: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]InspectionStats{}
+	for rows.Next() {
+		var hive, date string
+		var rn int
+		var score, strength, frames sql.NullFloat64
+		if err := rows.Scan(&hive, &rn, &date, &score, &strength, &frames); err != nil {
+			return nil, fmt.Errorf("store: inspection stats: %w", err)
+		}
+		st := out[hive]
+		if rn == 1 {
+			t, err := parseTime(date)
+			if err != nil {
+				return nil, err
+			}
+			st.Date, st.OverallScore, st.Strength, st.TotalFrames = &t, optFloat(score), optFloat(strength), optFloat(frames)
+		} else {
+			st.PreviousStrength = optFloat(strength)
+		}
+		out[hive] = st
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: inspection stats: %w", err)
+	}
+	return out, nil
+}
+
+func optFloat(f sql.NullFloat64) *float64 {
+	if !f.Valid {
+		return nil
+	}
+	return &f.Float64
 }
 
 func (s *Store) queryHives(ctx context.Context, q string, args ...any) ([]Hive, error) {
@@ -154,9 +258,18 @@ func (s *Store) queryHives(ctx context.Context, q string, args ...any) ([]Hive, 
 	return list, nil
 }
 
-// Hive returns hive id if actor reaches its apiary, or ErrNotFound.
+// Hive returns hive id with its boxes if actor reaches its apiary, or
+// ErrNotFound.
 func (s *Store) Hive(ctx context.Context, actor Actor, id string) (Hive, error) {
-	return getHive(ctx, s.db, actor, id)
+	h, err := getHive(ctx, s.db, actor, id)
+	if err != nil {
+		return Hive{}, err
+	}
+	list := []Hive{h}
+	if err := fillHives(ctx, s.db, list, true); err != nil {
+		return Hive{}, err
+	}
+	return list[0], nil
 }
 
 func getHive(ctx context.Context, q querier, actor Actor, id string) (Hive, error) {
@@ -195,7 +308,8 @@ func validStatus(s string) error {
 // CreateHive stores a new hive with the fields of h in apiary h.ApiaryID,
 // where actor must be owner or editor (ErrNotFound if it does not reach the
 // apiary, else a *ForbiddenError). ID and times are set here; an empty
-// status becomes StatusActive.
+// status becomes StatusActive. h.Boxes are stored with new IDs; the caller
+// validates them.
 func (s *Store) CreateHive(ctx context.Context, actor Actor, h Hive) (Hive, error) {
 	h.ID = s.newID()
 	if h.Status == "" {
@@ -219,7 +333,15 @@ func (s *Store) CreateHive(ctx context.Context, actor Actor, h Hive) (Hive, erro
 		if err != nil {
 			return fmt.Errorf("store: create hive: %w", err)
 		}
-		return nil
+		boxes := make([]Box, len(h.Boxes))
+		for i, b := range h.Boxes {
+			b.ID = s.newID()
+			if b.AddedAt.IsZero() {
+				b.AddedAt = s.now()
+			}
+			boxes[i] = b
+		}
+		return insertBoxes(ctx, tx, h.ID, boxes)
 	})
 	if err != nil {
 		return Hive{}, err
@@ -279,15 +401,24 @@ var ErrOtherOwner = fmt.Errorf("store: hive would change its owner: %w", ErrForb
 // people the owner never shared it with, and a helper who owns the target
 // could delete it for good.
 func sameOwner(ctx context.Context, tx *sql.Tx, from, to string) error {
-	var same bool
-	err := tx.QueryRowContext(ctx, `SELECT f.owner_sub = t.owner_sub FROM apiaries f, apiaries t WHERE f.id = ? AND t.id = ?`, from, to).Scan(&same)
+	same, err := ownersMatch(ctx, tx, from, to)
 	if err != nil {
-		return fmt.Errorf("store: owner of apiaries: %w", err)
+		return err
 	}
 	if !same {
 		return ErrOtherOwner
 	}
 	return nil
+}
+
+// ownersMatch reports whether apiaries from and to have the same owner.
+func ownersMatch(ctx context.Context, tx *sql.Tx, from, to string) (bool, error) {
+	var same bool
+	err := tx.QueryRowContext(ctx, `SELECT f.owner_sub = t.owner_sub FROM apiaries f, apiaries t WHERE f.id = ? AND t.id = ?`, from, to).Scan(&same)
+	if err != nil {
+		return false, fmt.Errorf("store: owner of apiaries: %w", err)
+	}
+	return same, nil
 }
 
 // DeleteHive removes hive id for good. Only the owner of the apiary may:

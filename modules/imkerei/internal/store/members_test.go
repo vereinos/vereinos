@@ -92,7 +92,7 @@ func TestMigration0002(t *testing.T) {
 	_ = db.Close()
 
 	s := open(t, path)
-	if v := userVersion(t, s); v != 2 {
+	if v := userVersion(t, s); v != 3 {
 		t.Fatalf("user_version after migration = %d", v)
 	}
 	if got := dump(t, s, "apiaries"); got != apiaries {

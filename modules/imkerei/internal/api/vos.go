@@ -80,10 +80,42 @@ type hiveExportJSON struct {
 	Settings         store.HiveSettings `json:"settings"`
 	CreatedAt        string             `json:"createdAt"`
 	UpdatedAt        string             `json:"updatedAt"`
+	Boxes            []boxJSON          `json:"boxes"`
+	// Inspections are the stockkarte of the hive, oldest first.
+	Inspections []inspectionExportJSON `json:"inspections"`
+}
+
+// inspectionExportJSON is an inspection with every stored field. Instead
+// of the subject of its creator it tells whether the subject of the export
+// created it: other creators are data of others.
+type inspectionExportJSON struct {
+	ID                string           `json:"id"`
+	Date              string           `json:"date"`
+	IsAllDay          bool             `json:"isAllDay"`
+	Temperature       *float64         `json:"temperature"`
+	WeatherConditions *string          `json:"weatherConditions"`
+	Notes             *string          `json:"notes"`
+	Status            string           `json:"status"`
+	Observations      observationsJSON `json:"observations"`
+	Score             scoreInput       `json:"score"`
+	CreatedBySubject  bool             `json:"createdBySubject"`
+	CreatedAt         string           `json:"createdAt"`
+	UpdatedAt         string           `json:"updatedAt"`
+}
+
+// authoredJSON is an inspection the subject created at an apiary of
+// someone else: the link only, the content belongs to the keeper.
+type authoredJSON struct {
+	ID       string `json:"id"`
+	ApiaryID string `json:"apiaryId"`
+	HiveID   string `json:"hiveId"`
+	Date     string `json:"date"`
+	Status   string `json:"status"`
 }
 
 // export is GET /vos/export?subject=: everything stored for the subject,
-// its own apiaries and its shares of apiaries of others. An unknown
+// its own apiaries with hives, boxes and inspections, its shares of
+// apiaries of others and the inspections it created there. An unknown
 // subject gets the same form with empty lists.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
@@ -96,13 +128,15 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := struct {
-		Module      string                 `json:"module"`
-		Apiaries    []apiaryExportJSON     `json:"apiaries"`
-		Memberships []membershipExportJSON `json:"memberships"`
+		Module              string                 `json:"module"`
+		Apiaries            []apiaryExportJSON     `json:"apiaries"`
+		Memberships         []membershipExportJSON `json:"memberships"`
+		AuthoredInspections []authoredJSON         `json:"authoredInspections"`
 	}{
-		Module:      s.ModuleID,
-		Apiaries:    make([]apiaryExportJSON, 0, len(data.Apiaries)),
-		Memberships: make([]membershipExportJSON, 0, len(data.Memberships)),
+		Module:              s.ModuleID,
+		Apiaries:            make([]apiaryExportJSON, 0, len(data.Apiaries)),
+		Memberships:         make([]membershipExportJSON, 0, len(data.Memberships)),
+		AuthoredInspections: make([]authoredJSON, 0, len(data.Authored)),
 	}
 	for _, a := range data.Apiaries {
 		e := apiaryExportJSON{
@@ -116,10 +150,24 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 			he := hiveExportJSON{
 				ID: h.ID, Name: h.Name, Notes: h.Notes, Status: h.Status, PositionRow: h.PositionRow, PositionCol: h.PositionCol,
 				Settings: h.Settings, CreatedAt: store.FormatTime(h.CreatedAt), UpdatedAt: store.FormatTime(h.UpdatedAt),
+				Boxes: boxesOut(h.Boxes, false), Inspections: make([]inspectionExportJSON, 0, len(h.Inspections)),
 			}
 			if h.InstallationDate != nil {
 				d := store.FormatTime(*h.InstallationDate)
 				he.InstallationDate = &d
+			}
+			for _, in := range h.Inspections {
+				he.Inspections = append(he.Inspections, inspectionExportJSON{
+					ID: in.ID, Date: store.FormatTime(in.Date), IsAllDay: in.IsAllDay, Temperature: in.Temperature,
+					WeatherConditions: in.WeatherConditions, Notes: in.Notes, Status: in.Status,
+					Observations: observationsOut(in.Observations),
+					Score: scoreInput{
+						OverallScore: in.Scores.Overall, PopulationScore: in.Scores.Population,
+						StoresScore: in.Scores.Stores, QueenScore: in.Scores.Queen,
+					},
+					CreatedBySubject: in.CreatedBy != nil && *in.CreatedBy == sub,
+					CreatedAt:        store.FormatTime(in.CreatedAt), UpdatedAt: store.FormatTime(in.UpdatedAt),
+				})
 			}
 			e.Hives = append(e.Hives, he)
 		}
@@ -136,13 +184,18 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Memberships = append(out.Memberships, me)
 	}
+	for _, a := range data.Authored {
+		out.AuthoredInspections = append(out.AuthoredInspections, authoredJSON{
+			ID: a.ID, ApiaryID: a.ApiaryID, HiveID: a.HiveID, Date: store.FormatTime(a.Date), Status: a.Status,
+		})
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 // erase is POST /vos/erase?subject=: deletes every apiary of the subject
-// with its hives and shares, and its shares of apiaries of others, and ends
-// the subject's sessions. It is idempotent and
-// always answers the same.
+// with its hives, boxes, inspections and shares, its shares of apiaries of
+// others and its link as the creator of inspections there, and ends the
+// subject's sessions. It is idempotent and always answers the same.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
 	if !ok {
@@ -215,6 +268,32 @@ var (
 			Categories: i18n{
 				De: "Völker eines Stands: Name, Notizen (Freitext), Aufstellungsdatum, Status, Position, Einstellungen, Zeitstempel",
 				En: "Hives of an apiary: name, notes (free text), installation date, status, position, settings, timestamps",
+			},
+		},
+		{
+			ID: "boxes", Storage: "boxes", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted, Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Zargen eines Volks: Position, Rähmchenzahl, Absperrgitter, Art, Bauform, Rähmchenmaß, Farbe, Zeitpunkt des Aufsetzens, Einwinterung; Personenbezug nur über den Stand",
+				En: "Boxes of a hive: position, number of frames, queen excluder, type, variant, frame size, colour, time added, winterised; personal only through the apiary",
+			},
+		},
+		{
+			ID: "inspections", Storage: "inspections", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Durchsichten eines Volks (Stockkarte): Datum, Status, Temperatur, Wetter, Notizen (Freitext, kann Personenbezug enthalten), Bewertung, Zeitstempel; pseudonyme Kennung (je Modul) der Person, die die Durchsicht angelegt hat, kein Name",
+				En: "Inspections of a hive (hive record): date, status, temperature, weather, notes (free text, may hold personal data), scores, timestamps; pseudonymous identifier (per module) of the person who created the inspection, no name",
+			},
+			Retention: i18n{
+				De: "Bis die Halterin oder der Halter die Durchsicht löscht, das Volk oder der Stand endgültig gelöscht wird oder /vos/erase der Halterin oder des Halters läuft. Die Kennung der Verfasserin oder des Verfassers endet mit ihrem oder seinem /vos/erase (Austritt) oder 30 Tage nach dem Fehlen im Mitgliederverzeichnis, mit der Freigabe am Stand. Notizen eines Helfers bleiben Teil der Stockkarte der Halterin oder des Halters; Berichtigung und Löschung über sie oder ihn",
+				En: "Until the keeper deletes the inspection, the hive or the apiary is deleted for good, or /vos/erase of the keeper runs. The identifier of the creator ends with the creator's /vos/erase (leaving the club) or 30 days after going missing from the member directory, together with the share of the apiary. Notes of a helper stay part of the keeper's hive record; correction and erasure through the keeper",
+			},
+		},
+		{
+			ID: "inspection_observations", Storage: "inspection_observations", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			Retention: untilDeleted, Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Beobachtungen einer Durchsicht als Typ und Wert: Stärke, Brut, Futter, Pollen, Weiselzellen, Rähmchenzahlen, Brutbild, Merkmale und Erinnerungen",
+				En: "Observations of an inspection as type and value: strength, brood, stores, pollen, queen cells, frame counts, brood pattern, badges and reminders",
 			},
 		},
 		{

@@ -1,0 +1,81 @@
+{
+  "id": "00000000-0000-4000-8000-000000000002",
+  "name": "Volk 1",
+  "apiaryId": "00000000-0000-4000-8000-000000000001",
+  "status": "ACTIVE",
+  "settings": {
+    "autumnFeeding": {
+      "startMonth": 8,
+      "endMonth": 10,
+      "amountKg": 12
+    },
+    "inspection": {
+      "frequencyDays": 7,
+      "calendarEnabled": true
+    }
+  },
+  "inspectionType": "data_driven",
+  "boxes": [
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "position": 0,
+      "frameCount": 10,
+      "maxFrameCount": 10,
+      "hasExcluder": false,
+      "color": "#ffcc00",
+      "addedAt": "2026-10-26T12:00:00.000Z",
+      "type": "BROOD",
+      "variant": "ZANDER",
+      "frameSizeId": "f5a1e000-0000-4000-8000-000000000015",
+      "frameSize": {
+        "id": "f5a1e000-0000-4000-8000-000000000015",
+        "name": "Zander",
+        "width": 420,
+        "height": 220,
+        "depth": 35,
+        "isBuiltIn": true,
+        "status": "APPROVED",
+        "createdByUserId": null,
+        "createdAt": "2026-10-21T12:00:00.000Z",
+        "updatedAt": "2026-10-21T12:00:00.000Z"
+      },
+      "winterized": false
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "position": 1,
+      "frameCount": 9,
+      "maxFrameCount": 9,
+      "hasExcluder": true,
+      "addedAt": "2026-05-01T06:00:00.000Z",
+      "type": "HONEY",
+      "variant": "ZANDER_FLAT",
+      "frameSizeId": "f5a1e000-0000-4000-8000-000000000017",
+      "frameSize": {
+        "id": "f5a1e000-0000-4000-8000-000000000017",
+        "name": "Zander flach",
+        "width": 420,
+        "height": 159,
+        "depth": 35,
+        "isBuiltIn": true,
+        "status": "APPROVED",
+        "createdByUserId": null,
+        "createdAt": "2026-10-21T12:00:00.000Z",
+        "updatedAt": "2026-10-21T12:00:00.000Z"
+      },
+      "winterized": true
+    }
+  ],
+  "alerts": [],
+  "activeQueen": null,
+  "hiveScore": null,
+  "offspring": [],
+  "lastInspectionStrength": null,
+  "lastInspectionTotalFrames": null,
+  "lastInspectionOverallScore": null,
+  "previousInspectionStrength": null,
+  "lastInspectionWarnings": [],
+  "featurePhotoId": null,
+  "featurePhotoUrl": null,
+  "updatedAt": "2026-10-26T12:00:00.000Z"
+}

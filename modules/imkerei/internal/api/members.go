@@ -200,7 +200,7 @@ func ReconcileShares(st *store.Store, log *slog.Logger) func(context.Context, fu
 		}
 		if r != (store.Reconciled{}) {
 			log.InfoContext(ctx, "imkerei: shares reconciled with the member directory",
-				"missing", r.Missing, "back", r.Back, "deleted", r.Deleted)
+				"missing", r.Missing, "back", r.Back, "deleted", r.Deleted, "unlinked", r.Unlinked)
 		}
 		return nil
 	}

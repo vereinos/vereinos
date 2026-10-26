@@ -49,7 +49,7 @@ func schema(t *testing.T, s *Store) string {
 func TestMigrations(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "imkerei.db")
 	s := open(t, path)
-	want := 2
+	want := 3
 	if v := userVersion(t, s); v != want {
 		t.Fatalf("user_version = %d, want %d", v, want)
 	}

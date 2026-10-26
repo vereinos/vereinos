@@ -1,0 +1,196 @@
+{
+  "module": "imkerei",
+  "apiaries": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Garten am Bach",
+      "location": null,
+      "latitude": null,
+      "longitude": null,
+      "settings": {
+        "inspectionType": "data_driven"
+      },
+      "createdAt": "2026-10-26T12:00:00.000Z",
+      "updatedAt": "2026-10-26T12:00:00.000Z",
+      "hives": [
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "name": "Volk 1",
+          "notes": "",
+          "installationDate": null,
+          "status": "ACTIVE",
+          "positionRow": null,
+          "positionCol": null,
+          "settings": {
+            "autumnFeeding": {
+              "startMonth": 8,
+              "endMonth": 10,
+              "amountKg": 12
+            },
+            "inspection": {
+              "frequencyDays": 7,
+              "calendarEnabled": true
+            }
+          },
+          "createdAt": "2026-10-26T12:00:00.000Z",
+          "updatedAt": "2026-10-26T12:00:00.000Z",
+          "boxes": [
+            {
+              "id": "00000000-0000-4000-8000-000000000003",
+              "position": 0,
+              "frameCount": 10,
+              "maxFrameCount": 10,
+              "hasExcluder": false,
+              "color": "#ffcc00",
+              "addedAt": "2026-10-26T12:00:00.000Z",
+              "type": "BROOD",
+              "variant": "ZANDER",
+              "frameSizeId": "f5a1e000-0000-4000-8000-000000000015",
+              "winterized": false
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000004",
+              "position": 1,
+              "frameCount": 9,
+              "maxFrameCount": 9,
+              "hasExcluder": true,
+              "addedAt": "2026-05-01T06:00:00.000Z",
+              "type": "HONEY",
+              "variant": "ZANDER_FLAT",
+              "frameSizeId": "f5a1e000-0000-4000-8000-000000000017",
+              "winterized": true
+            }
+          ],
+          "inspections": [
+            {
+              "id": "00000000-0000-4000-8000-000000000006",
+              "date": "2026-10-19T09:30:00.000Z",
+              "isAllDay": true,
+              "temperature": null,
+              "weatherConditions": null,
+              "notes": "Bernd war da",
+              "status": "COMPLETED",
+              "observations": {
+                "strength": 9,
+                "uncappedBrood": null,
+                "cappedBrood": null,
+                "honeyStores": null,
+                "pollenStores": null,
+                "queenCells": null,
+                "swarmCells": null,
+                "supersedureCells": null,
+                "queenSeen": null,
+                "totalFrames": 16,
+                "eggsFrames": null,
+                "uncappedBroodFrames": null,
+                "cappedBroodFrames": null,
+                "droneBroodFrames": null,
+                "pollenFrames": null,
+                "nectarFrames": null,
+                "honeyFrames": null,
+                "emptyFrames": null,
+                "broodPattern": null
+              },
+              "score": {
+                "overallScore": null,
+                "populationScore": null,
+                "storesScore": null,
+                "queenScore": null
+              },
+              "createdBySubject": false,
+              "createdAt": "2026-10-26T12:30:00.000Z",
+              "updatedAt": "2026-10-26T12:30:00.000Z"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000009",
+              "date": "2026-10-25T12:00:00.000Z",
+              "isAllDay": false,
+              "temperature": 18.5,
+              "weatherConditions": "sonnig",
+              "notes": "Weiselzelle gefunden",
+              "status": "COMPLETED",
+              "observations": {
+                "strength": 12,
+                "uncappedBrood": 4,
+                "cappedBrood": 6,
+                "honeyStores": 7,
+                "pollenStores": 3,
+                "queenCells": 2,
+                "swarmCells": false,
+                "supersedureCells": true,
+                "queenSeen": true,
+                "totalFrames": 20,
+                "eggsFrames": 3,
+                "uncappedBroodFrames": 4,
+                "cappedBroodFrames": 5,
+                "droneBroodFrames": 1,
+                "pollenFrames": 2,
+                "nectarFrames": 3,
+                "honeyFrames": 6,
+                "emptyFrames": 1,
+                "broodPattern": "solid",
+                "additionalObservations": [
+                  "calm",
+                  "defensive",
+                  "aggressive",
+                  "nervous",
+                  "varroa_present",
+                  "small_hive_beetle",
+                  "wax_moths",
+                  "ants_present",
+                  "healthy",
+                  "active",
+                  "sluggish",
+                  "thriving"
+                ],
+                "reminderObservations": [
+                  "honey_bound",
+                  "overcrowded",
+                  "needs_super",
+                  "queen_issues",
+                  "requires_treatment",
+                  "low_stores",
+                  "prepare_for_winter"
+                ]
+              },
+              "score": {
+                "overallScore": 8,
+                "populationScore": 7.5,
+                "storesScore": 6,
+                "queenScore": null
+              },
+              "createdBySubject": true,
+              "createdAt": "2026-10-26T12:31:00.000Z",
+              "updatedAt": "2026-10-26T12:31:00.000Z"
+            }
+          ]
+        }
+      ],
+      "members": [
+        {
+          "role": "EDITOR",
+          "status": "ACTIVE",
+          "joinedAt": "2026-10-26T12:30:00.000Z"
+        }
+      ]
+    }
+  ],
+  "memberships": [
+    {
+      "apiaryId": "00000000-0000-4000-8000-000000000048",
+      "role": "EDITOR",
+      "status": "ACTIVE",
+      "joinedAt": "2026-10-26T12:31:00.000Z",
+      "missingSince": null
+    }
+  ],
+  "authoredInspections": [
+    {
+      "id": "00000000-0000-4000-8000-000000000051",
+      "apiaryId": "00000000-0000-4000-8000-000000000048",
+      "hiveId": "00000000-0000-4000-8000-000000000049",
+      "date": "2026-10-24T10:00:00.000Z",
+      "status": "COMPLETED"
+    }
+  ]
+}
