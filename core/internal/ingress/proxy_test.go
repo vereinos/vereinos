@@ -668,6 +668,36 @@ func TestUnixSocketUpstream(t *testing.T) {
 	}
 }
 
+// A symlink at the socket path is not followed: the relay may write to
+// the directory of its socket, and must not point the core elsewhere.
+func TestUnixSocketSymlinkRefused(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix sockets are for Linux and macOS servers")
+	}
+	dir, err := os.MkdirTemp("", "ingress")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	target := filepath.Join(dir, "other.sock")
+	l, err := net.Listen("unix", target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reached atomic.Bool
+	srv := &http.Server{Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Store(true) }), ReadHeaderTimeout: time.Second}
+	go srv.Serve(l)
+	t.Cleanup(func() { srv.Close() })
+	link := filepath.Join(dir, "http.sock")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	rec := do(core(t, imkerei("unix:"+link), Options{}), at("GET", "/"))
+	if rec.Code != http.StatusBadGateway || reached.Load() {
+		t.Fatalf("%d, reached %v", rec.Code, reached.Load())
+	}
+}
+
 func TestNewRejects(t *testing.T) {
 	for name, tc := range map[string]struct {
 		mods []Module

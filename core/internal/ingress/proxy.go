@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"os"
 	"path"
 	"strings"
 	"sync/atomic"
@@ -219,6 +220,14 @@ func newTransport(up Upstream, dial, header time.Duration) *http.Transport {
 		Proxy: nil,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			if up.Socket != "" {
+				// The directory of a relay socket is writable for the relay:
+				// a symlink there must not lead the core to another socket,
+				// such as the supervisor's.
+				if fi, err := os.Lstat(up.Socket); err != nil {
+					return nil, err
+				} else if fi.Mode()&os.ModeSocket == 0 {
+					return nil, errNotSocket
+				}
 				return d.DialContext(ctx, "unix", up.Socket)
 			}
 			return d.DialContext(ctx, network, addr)
@@ -618,7 +627,10 @@ func isTimeout(err error) bool {
 	return errors.As(err, &ne) && ne.Timeout()
 }
 
-var errTooLarge = errors.New("ingress: request body too large")
+var (
+	errTooLarge  = errors.New("ingress: request body too large")
+	errNotSocket = errors.New("ingress: the upstream is not a socket")
+)
 
 // limitedBody passes at most left bytes of a request body and remembers
 // when the body was longer.

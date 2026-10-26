@@ -28,7 +28,7 @@ Ohne Oberfläche, etwa für ein Modul, das nicht der Supervisor betreibt. Die Be
 
    Der Kern speichert `https://imkerei-k7m2qx9a.verein.example/callback` und nennt den Modul-Host als `module_url`. Diesen Wert und `client_secret` bekommt das Modul.
 
-2. **Upstream eintragen.** `--upstream` ist `http://<host>:<port>` (ohne Pfad, Query und Zugangsdaten) oder `unix:<absoluter Pfad>` zu einem Unix-Socket (höchstens 103 Byte):
+2. **Upstream eintragen.** `--upstream` ist `http://<host>:<port>` (ohne Pfad, Query und Zugangsdaten) oder `unix:<absoluter Pfad>` zu einem Unix-Socket (höchstens 103 Byte; am Pfad muss der Socket selbst liegen, einem Symlink folgt der Kern nicht):
 
    ```sh
    sudo -u vereinos vos-core ingress set imkerei --upstream http://imkerei:3000
