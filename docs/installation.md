@@ -1,0 +1,186 @@
+# Installation auf Debian 13
+
+VereinOS kommt als Debian-Paket `vereinos` (amd64, arm64) mit einem Installationsskript `install.sh`. Der Ablauf für Laien:
+
+1. **Server bestellen:** ein VPS mit Debian 13, mindestens 2 GB Arbeitsspeicher, dazu eine eigene Domain (z. B. `verein.example`).
+2. **Skript ausführen:** drei Dateien laden, prüfen, `install.sh` starten. Es prüft den Server, installiert alles und nennt am Ende die DNS-Einträge, die Adresse der Einrichtung und den Einmal-Code.
+3. **DNS eintragen:** zwei Einträge beim Anbieter der Domain.
+4. **Browser:** `https://verein.example/einrichten` öffnen und den Einmal-Code eingeben.
+
+Daten löscht das Paket nie, auch nicht beim Entfernen. Kein Dienst läuft als root.
+
+## Voraussetzungen
+
+- Debian 13 (trixie), amd64 oder arm64, mit systemd. Ein frischer Server ist am besten: Auf Port 80 und 443 darf noch nichts laufen (kein Apache, kein nginx), und Docker darf noch keine Container haben.
+- Zugang als root oder mit `sudo` über SSH.
+- Mindestens 2 GB Arbeitsspeicher (bei weniger warnt das Skript).
+- cgroup v2 und unprivilegierte User-Namespaces (bei Debian 13 Standard), für rootless Docker.
+- Eine Domain, bei der man zwei DNS-Einträge anlegen kann. Ohne Domain läuft VereinOS nur auf dem Server selbst (Zugriff über einen SSH-Tunnel, siehe unten).
+
+## Schritt für Schritt
+
+Auf dem Server, als normaler Benutzer mit `sudo` (oder als root ohne `sudo`). `<version>` ist die Version des Release, z. B. `2026.10.0`; `amd64` bei arm64-Servern durch `arm64` ersetzen (`dpkg --print-architecture` zeigt es).
+
+```sh
+v=<version>
+curl -LO https://codeberg.org/oerm/vereinos/releases/download/v$v/install.sh
+curl -LO https://codeberg.org/oerm/vereinos/releases/download/v$v/vereinos_${v}_amd64.deb
+curl -LO https://codeberg.org/oerm/vereinos/releases/download/v$v/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS     # beide Zeilen müssen auf OK enden
+sudo sh install.sh --deb vereinos_${v}_amd64.deb --domain verein.example
+```
+
+Bewusst nicht `curl … | sh`: So liegt das Skript vor dem Start auf der Platte, man kann es lesen, und die Prüfsumme ist vorher geprüft. `install.sh` prüft die Prüfsumme des Pakets noch einmal (`SHA256SUMS` muss daneben liegen).
+
+> **Was die Prüfsumme schützt:** Sie erkennt kaputte oder abgebrochene Downloads. Gegen einen manipulierten Server schützt sie nicht: Wer das Paket austauschen kann, kann auch `SHA256SUMS` austauschen. Das leistet erst eine Signatur, die mit einem späteren Release kommt (#30, zusammen mit der SBOM).
+
+### Was `install.sh` tut
+
+Aufruf: `sudo sh install.sh --deb <datei> [--domain verein.example] [--yes]`
+
+**Zuerst nur prüfen.** Schlägt eine Prüfung fehl, endet das Skript mit Exit-Code 2 und der Meldung „Nothing was changed.“; am Server hat sich dann nichts geändert:
+
+- läuft als root, `/etc/os-release` ist Debian 13, Architektur amd64 oder arm64 und passend zum Paket,
+- `SHA256SUMS` liegt neben dem Paket, und die Prüfsumme stimmt,
+- systemd ist PID 1, cgroup v2, unprivilegierte User-Namespaces erlaubt,
+- Port 80 und 443 sind frei (`ss`; belegt sie schon `vos-core` aus einem früheren Lauf, ist das in Ordnung),
+- die Domain ist ein Hostname (ohne `https://`, ohne Pfad, keine IP-Adresse) und `public_url` ist nicht schon auf eine andere Domain gesetzt,
+- der systemweite Docker-Daemon (`docker.service` aus dem Paket `docker.io`) hat keine Container. Hat er welche, bricht das Skript ab: VereinOS braucht einen eigenen Server. Sonst fragt es, ob es ihn abschalten darf (`--yes` beantwortet die Frage; ohne Terminal ist `--yes` nötig).
+
+Warnungen (ohne Abbruch) gibt es bei weniger als 2 GB Arbeitsspeicher und bei nicht synchronisierter Uhr (`timedatectl`): Passkeys und Zertifikate brauchen die richtige Zeit.
+
+**Dann installieren:** `apt-get update` und `apt-get install ./<paket>` (holt Docker und die übrigen Abhängigkeiten aus Debian), danach `systemctl disable --now docker.socket docker.service`. Mit `--domain` setzt es per `vos-core config set` erst `public_url https://<domain>`, dann `tls acme`, und startet `vos-core` neu. Ist beides schon so gesetzt, ändert es nichts.
+
+**Am Ende zeigt es:**
+
+- die DNS-Einträge: `<domain>` und `*.<domain>` je öffentlicher Adresse der eigenen Netzwerkschnittstellen (A für IPv4, AAAA für IPv6). Steht keine öffentliche Adresse auf den Schnittstellen (NAT), nimmt man die Adresse aus dem Kundenmenü des Anbieters. Den genauen Abgleich macht der Schritt „Domain“ der Einrichtung (siehe [TLS](tls.md#in-der-oberfläche)).
+- die Adresse der Einrichtung (`https://<domain>/einrichten`),
+- den Einmal-Code aus dem Journal von `vos-core` (es wartet darauf höchstens 30 Sekunden). Der Code steht nur auf dem Terminal und im Journal, in keiner Datei; das Skript schreibt kein eigenes Protokoll. Er gilt 60 Minuten und einmal; nach Ablauf gibt ein `sudo systemctl restart vereinos` einen neuen, solange es noch keine Administration gibt.
+
+Ein zweiter Lauf ändert nichts, was schon eingerichtet ist, und zeigt die Angaben erneut.
+
+**Ohne `--domain`** lauscht der Kern nur auf `127.0.0.1:8300`. Entweder das Skript später mit `--domain` noch einmal starten, oder die Einrichtung über einen SSH-Tunnel öffnen: `ssh -L 8300:localhost:8300 <benutzer>@<server>`, dann im eigenen Browser `http://localhost:8300/einrichten`. Eine Domain lässt sich auch danach im Schritt „Domain“ der Einrichtung setzen.
+
+Exit-Codes: `0` fertig, `1` ein Schritt ist fehlgeschlagen (`apt-get`, `systemctl`), `2` eine Prüfung ist fehlgeschlagen oder der Aufruf ist falsch, nichts wurde geändert.
+
+## Was das Paket einrichtet
+
+| Was | Wo |
+| --- | --- |
+| Programme | `/usr/bin/vos-core`, `/usr/bin/vos`, `/usr/bin/vos-supervisor` |
+| Modulkatalog | `/usr/share/vereinos/catalog/<id>/module.json` (die Manifeste aus `modules/`) |
+| Dienste | `vos-core.service` (Alias `vereinos.service`), `vos-supervisor.service`, `vos-docker.service` in `/usr/lib/systemd/system/` |
+| Benutzer | `vereinos` (Kern) und `vereinos-supervisor` (Supervisor und Docker), aus `/usr/lib/sysusers.d/vereinos.conf`; ohne Login-Shell, in keiner weiteren Gruppe, auch nicht in `docker` |
+| Ordner | aus `/usr/lib/tmpfiles.d/vereinos.conf`: `/run/vereinos-supervisor` (2750, `vereinos-supervisor:vereinos`), `/var/backups/vereinos` (0755 root), darin `core` (0700 `vereinos`) und `modules` (0700 `vereinos-supervisor`); von systemd: `/var/lib/vereinos`, `/var/lib/vereinos-supervisor`, `/var/cache/vereinos-supervisor` (je 0700) und `/var/lib/vereinos-docker` (0700, Docker selbst setzt 0710) |
+| Konfiguration | `/etc/vereinos/core.json` (root, 0644), nur wenn sie fehlt, und dann nur mit `supervisor_socket` |
+| Untergeordnete IDs | je 65536 in `/etc/subuid` und `/etc/subgid` für `vereinos-supervisor` (für rootless Docker), hinter dem höchsten belegten Bereich, nur wenn noch kein Eintrag da ist |
+
+Das Paket setzt `public_url` und `tls` nicht: `"tls": "acme"` ohne Domain würde den Start des Kerns mit Exit-Code 2 verhindern. ACME schaltet `install.sh --domain` ein (oder die Administration von Hand, siehe [TLS](tls.md#einrichten)).
+
+Docker kommt aus Debian (`docker.io`, `docker-cli`, `docker-compose`, `rootlesskit`), nicht aus dem Repository von Docker: Sicherheitsupdates kommen über Debian, es braucht keinen fremden APT-Schlüssel, und die Versionen reichen (Docker 26.1, Compose 2.26).
+
+### Die Dienste
+
+- **`vos-core`** läuft als `vereinos`, Daten in `/var/lib/vereinos` (`StateDirectory`, 0700). Er hat nur das Sonderrecht `CAP_NET_BIND_SERVICE` (Ports unter 1024, für ACME auf 80/443), immer, auch ohne ACME: So muss nie ein Drop-in zur Einstellung `tls` passen. Schreiben darf er sonst nur nach `/var/backups/vereinos/core`. Exit-Code 2 (falsche Konfiguration) startet ihn nicht endlos neu. Die fertige Unit: [`packaging/systemd/vos-core.service`](../packaging/systemd/vos-core.service).
+- **`vos-supervisor`** läuft als `vereinos-supervisor` ohne Capabilities, nur mit Unix-Sockets (`RestrictAddressFamilies=AF_UNIX`), und beantwortet über `/run/vereinos-supervisor/supervisor.sock` (0660, Gruppe `vereinos`) die Fragen des Kerns (siehe [Supervisor](supervisor.md#schnittstelle-für-den-kern)). Er braucht `vos-docker`.
+- **`vos-docker`** ist rootless Docker als Systemdienst unter `vereinos-supervisor`, Socket `/run/vereinos-docker/docker.sock` in einem Ordner mit 0700: Der Kern kommt nicht an Docker, und `/run/docker.sock` des systemweiten Daemons nutzt niemand. Details in [Supervisor](supervisor.md#betrieb-mit-rootless-docker-debian-13).
+
+Bewertung mit `systemd-analyze security --offline=true` (Debian 13, systemd 257):
+
+| Unit | Wert |
+| --- | --- |
+| `vos-core.service` | 1,5 OK |
+| `vos-supervisor.service` | 1,1 OK |
+| `vos-docker.service` | 9,2 UNSAFE |
+
+Der hohe Wert von `vos-docker` ist erwartet: rootless Docker muss Namespaces anlegen und die setuid-Programme `newuidmap`/`newgidmap` aufrufen, verträgt also kaum eine der Sperren. Der Daemon läuft trotzdem als `vereinos-supervisor`, nicht als root.
+
+Nützliche Befehle:
+
+```sh
+systemctl status vereinos vos-supervisor vos-docker
+sudo journalctl -u vos-core -f            # Meldungen des Kerns, auch der Einmal-Code
+sudo systemctl restart vereinos           # nach einer Änderung an core.json
+```
+
+## Update
+
+Neue Version wie oben laden und prüfen, dann:
+
+```sh
+sudo apt-get install ./vereinos_<neu>_amd64.deb
+```
+
+Das Update startet `vos-core` und `vos-supervisor` neu (`try-restart`: nur was läuft). `vos-docker` und damit die Module laufen weiter, damit nicht jedes Update des Kerns alle Module anhält. `core.json` und alle Daten bleiben, wie sie sind; auch ein zweites `apt-get install` oder `dpkg-reconfigure vereinos` ändert sie nicht. Einen Dienst, den die Administration abgeschaltet hat (`systemctl disable`), schaltet das Update nicht wieder ein.
+
+Aktualisiert Debian Docker selbst (`docker.io`, `rootlesskit`), läuft `vos-docker` bis zum nächsten Neustart mit den alten Programmen weiter (`needrestart` zeigt das an). Dann `sudo systemctl restart vos-docker`; die Module starten danach von selbst wieder.
+
+Ein Backup vor dem Update und ein Backup-Timer kommen mit einem eigenen Job; bis dahin vor dem Update von Hand sichern.
+
+## Entfernen und purge
+
+```sh
+sudo apt-get remove vereinos    # stoppt und deaktiviert die Dienste, alle Daten bleiben
+sudo apt-get purge vereinos     # löscht ebenfalls keine Daten und nennt, was übrig ist
+```
+
+`purge` entfernt die Einträge des Pakets (Dienst-Verknüpfungen), aber nie Daten: `/var/lib/vereinos`, `/var/lib/vereinos-supervisor`, `/var/lib/vereinos-docker`, `/var/cache/vereinos-supervisor`, `/var/backups/vereinos`, `/etc/vereinos` (mit `core.json` und der `backup-recipients.txt`, die nur die Administration anlegt), die Benutzer und ihre Einträge in `/etc/subuid` und `/etc/subgid` bleiben. Die Ausgabe nennt die verbliebenen Ordner und die Befehle zum Löschen. Wer wirklich alles entfernen will, macht **erst ein Backup** und dann von Hand:
+
+```sh
+sudo rm -rf /var/lib/vereinos /var/lib/vereinos-supervisor /var/lib/vereinos-docker /var/cache/vereinos-supervisor /var/backups/vereinos /etc/vereinos
+sudo userdel vereinos && sudo userdel vereinos-supervisor   # entfernt auch die Einträge in /etc/subuid und /etc/subgid
+```
+
+Vorbild ist YunoHost: Daten gehen nur mit ausdrücklicher Löschung.
+
+## Fehlersuche
+
+| Meldung oder Zustand | Abhilfe |
+| --- | --- |
+| `this is debian 12; VereinOS needs Debian 13` | Server mit Debian 13 neu aufsetzen; ein Upgrade von Debian 12 geht auch, ist aber Sache der Administration. |
+| `checksum of … does not match SHA256SUMS` | Download kaputt: alle drei Dateien neu laden. |
+| `port 80 is in use` | Ein anderer Webserver läuft, meist Apache oder nginx: `ss -ltnp 'sport = :80'` zeigt ihn, `sudo systemctl disable --now apache2` (oder `nginx`) schaltet ihn ab. |
+| `the system-wide Docker daemon has containers` | Auf dem Server laufen schon Container. VereinOS braucht einen eigenen Server. |
+| `user namespaces are off` | Beim Anbieter nachfragen; manche Container-VPS (OpenVZ, LXC) erlauben sie nicht. Dann einen KVM-Server nehmen. |
+| `vos-docker` startet nicht | `sudo journalctl -u vos-docker`. Fehlt der Eintrag in `/etc/subuid`, `sudo dpkg-reconfigure vereinos`. |
+| `vos-supervisor` startet nicht | Er braucht `vos-docker`: erst den reparieren, dann `sudo systemctl restart vos-supervisor`. |
+| Kein Einmal-Code | `sudo journalctl -u vos-core`. Gibt es schon ein Administrationskonto, gibt es keinen Code; sonst `sudo systemctl restart vereinos` für einen neuen. |
+| `vos-core` startet nicht, Exit-Code 2 | Konfiguration falsch, die Meldung nennt Schlüssel und Wert (siehe [Konfiguration](konfiguration.md#fehlermeldungen-und-exit-codes)). |
+| Zertifikat kommt nicht | Siehe [TLS, Fehlersuche](tls.md#fehlersuche); meist DNS oder die Firewall beim Anbieter. |
+
+## Test- und Produktionsinstanz
+
+Eine Testinstanz ist vorerst ein eigener Server mit eigener Domain (z. B. `test.verein.example`) und einer ganz normalen Installation wie oben. Mehrere Instanzen auf einem Server (`vos-core@test`) kommen später: Mit ACME braucht jeder Kern Port 80 und 443 für sich, und einen gemeinsamen Eingang oder eine SNI-Weiterleitung gibt es noch nicht. Die rote Markierung der Testinstanz und der Transport Test → Produktion gehören zu #19.
+
+## Release bauen (Maintainer)
+
+```sh
+./scripts/release 2026.10.0
+```
+
+Braucht nur Docker (und Git). Das Skript
+
+- verlangt eine Version `YYYY.M.N` und einen sauberen Git-Stand (`git status` leer), sonst bricht es ab. Gibt es schon das Tag `v<version>`, muss es auf den aktuellen Commit zeigen; das Tag selbst setzt der Maintainer, die Paketversion ist `<version>` ohne `v`;
+- baut aus `git archive HEAD` (nie aus ignorierten Dateien des Checkouts) die Oberfläche in `node:22` (`pnpm install --frozen-lockfile && pnpm build`) und bricht ab, wenn danach `core/internal/webui/static/index.html` fehlt;
+- baut `vos-core`, `vos` und `vos-supervisor` für amd64 und arm64 in `golang:1.27` mit `CGO_ENABLED=0 -trimpath -buildvcs=false -ldflags "-s -w -buildid= -X …/internal/version.Version=<version>"`;
+- packt je Architektur ein `.deb` mit [`packaging/build-deb`](../packaging/build-deb) in `debian:13` (`dpkg-deb --root-owner-group`, kein weiteres Werkzeug in der Lieferkette) und prüft beide mit `lintian` (Fehler und Warnungen brechen ab; begründete Ausnahmen in [`packaging/lintian-overrides`](../packaging/lintian-overrides));
+- legt alles in `dist/<version>/` ab: `vereinos_<version>_{amd64,arm64}.deb`, `install.sh`, `SHA256SUMS` und `BUILDINFO` (Commit, Versionen von Go, Node und pnpm, Digests der Bilder, Prüfsummen von `web/pnpm-lock.yaml` und `go.sum`).
+
+Alle Zeitstempel kommen aus `SOURCE_DATE_EPOCH` = Zeit des Commits, die Bilder sind per Digest im Skript gepinnt. Zwei Läufe auf demselben Commit ergeben byte-gleiche Pakete; prüfen mit einem zweiten Lauf und `diff` der beiden `SHA256SUMS`. Neue Bilder (etwa für ein Go-Update) trägt man bewusst mit neuem Digest im Skript ein.
+
+Nicht enthalten: Signatur und SBOM (#30), APT-Repository und Upload auf Codeberg.
+
+## Abnahme
+
+**Container (2026-10-26, Job debian-paket-ad94):** In `debian:13` mit systemd als PID 1 (privilegierter Container, Docker als Speichertreiber nur `vfs`, weil verschachtelt):
+
+- `scripts/release 2026.10.0` zweimal: gleiche `SHA256SUMS`; `lintian` ohne Fehler und Warnungen; `systemd-analyze verify` ohne Meldung für alle drei Units.
+- `apt-get install ./vereinos_2026.10.0_amd64.deb`: beide Benutzer ohne Zusatzgruppen, `vereinos-supervisor:100000:65536` in `/etc/subuid` und `/etc/subgid`, Ordner mit den Rechten wie oben, `core.json` nur mit `supervisor_socket`, `vos version` zeigt `2026.10.0`.
+- Socket `0660 vereinos-supervisor:vereinos` (auch mit `vos-supervisor serve` von Hand als `vereinos-supervisor` gestartet); `curl --unix-socket … /v1/modules` gelingt als `vereinos`, nicht als `nobody`. `vereinos` kommt nicht in `/run/vereinos-docker`, `vereinos-supervisor` nicht in `/var/lib/vereinos`.
+- `vos-core` schreibt den Einmal-Code ins Journal, `GET /` liefert die gebaute Oberfläche.
+- `docker info` zeigt `rootless` und den Cgroup-Treiber `systemd`. `vos-supervisor install` eines Testmoduls (busybox, 64 MB, 0,5 CPU): `memory.max` 67108864 und `cpu.max` `50000 100000` im Container; `vos-supervisor serve` liefert Verbrauch und Grenzen. Nach einem Neustart des Containers (systemd bootet neu) laufen alle drei Dienste und das Modul wieder.
+- Zweites `apt-get install`, `--reinstall` und `dpkg-reconfigure vereinos` lassen eine geänderte `core.json` unverändert; ein Update auf 2026.10.1 startet `vos-core` und `vos-supervisor` neu, `vos-docker` und das Modul laufen weiter.
+- `apt-get purge vereinos` lässt Ordner, `core.json` und Benutzer stehen und nennt sie.
+- `install.sh` endet mit Exit-Code 2 und ohne Änderung auf Debian 12, bei falscher oder fehlender `SHA256SUMS`, bei belegtem Port 80 und bei einer Domain mit `https://`; mit `--domain test.verein.example` stehen danach `public_url` und `"tls": "acme"` in `core.json`, ein zweiter Lauf ändert nichts.
+
+**VM vor dem ersten Release: offen.** Auf einer echten Debian-13-VM (KVM) von Hand: `install.sh --domain` → `vos-docker` läuft rootless (`docker info` zeigt `rootless`, Speichertreiber `overlay2`) → `vos-supervisor install` eines Testmoduls mit Speicher- und CPU-Grenzen → Zertifikat von Let's Encrypt. Das Protokoll kommt hierher.

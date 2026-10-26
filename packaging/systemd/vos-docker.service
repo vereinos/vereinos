@@ -1,0 +1,43 @@
+[Unit]
+Description=VereinOS rootless Docker daemon for modules
+Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/installation.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=all
+User=vereinos-supervisor
+Group=vereinos-supervisor
+# Rootless dockerd as a system service, without lingering. Its socket is
+# /run/vereinos-docker/docker.sock in a directory with mode 0700: only
+# vereinos-supervisor reaches it, never vos-core.
+RuntimeDirectory=vereinos-docker
+RuntimeDirectoryMode=0700
+StateDirectory=vereinos-docker
+StateDirectoryMode=0700
+Environment=XDG_RUNTIME_DIR=/run/vereinos-docker
+Environment=HOME=/var/lib/vereinos-docker
+# Rootless Docker applies memory and CPU limits only through the systemd
+# cgroup driver, and that asks the user manager of vereinos-supervisor
+# over its user bus (package dbus-user-session); with the cgroupfs driver
+# or a delegated cgroup of this service it ignores every limit. So start
+# that user manager before dockerd (as root, "+"), without lingering.
+# The UID comes from systemd-sysusers and is not known in advance.
+ExecStartPre=+/bin/sh -c 'exec systemctl start "user@$$(id -u vereinos-supervisor).service"'
+ExecStart=/bin/sh -c 'DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$$(id -u)/bus" exec /usr/share/docker.io/contrib/dockerd-rootless.sh --data-root /var/lib/vereinos-docker'
+ExecReload=/bin/kill -s HUP $MAINPID
+KillMode=mixed
+TimeoutStartSec=120
+TimeoutStopSec=120
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=1048576
+TasksMax=infinity
+# No NoNewPrivileges=: rootlesskit maps the subordinate IDs with newuidmap
+# and newgidmap, which are setuid root, and NoNewPrivileges would stop them.
+# dockerd itself runs as vereinos-supervisor, never as root.
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

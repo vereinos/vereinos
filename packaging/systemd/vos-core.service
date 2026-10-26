@@ -1,0 +1,55 @@
+[Unit]
+Description=VereinOS core
+Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/installation.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=vereinos
+Group=vereinos
+ExecStart=/usr/bin/vos-core
+Restart=on-failure
+# Exit code 2 means invalid configuration: restarting does not help.
+RestartPreventExitStatus=2
+StateDirectory=vereinos
+StateDirectoryMode=0700
+UMask=0077
+# Backups that the running service writes; everything else but the
+# StateDirectory (with core.db and core.lock) stays read-only. "-": a
+# missing directory fails the backup, not the start.
+ReadWritePaths=-/var/backups/vereinos/core
+# Always, not only with tls "acme": only the right to open ports below
+# 1024, so a drop-in never has to follow the tls setting in core.json.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+KeyringMode=private
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+# Netlink: the setup step "Domain" reads the own addresses.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target
+Alias=vereinos.service

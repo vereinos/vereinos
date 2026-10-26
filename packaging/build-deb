@@ -1,0 +1,129 @@
+#!/bin/sh
+# Builds the package vereinos_<version>_<arch>.deb from built programs, with
+# dpkg-deb only (part of every Debian), reproducibly: same input and
+# SOURCE_DATE_EPOCH, same bytes. Runs in debian:13 (scripts/release), also
+# as a normal user thanks to --root-owner-group.
+#
+# Usage: SOURCE_DATE_EPOCH=<t> packaging/build-deb <version> <arch> <bindir> <outdir>
+#   <bindir> holds vos-core, vos and vos-supervisor for <arch>.
+set -eu
+
+usage() {
+	echo "usage: SOURCE_DATE_EPOCH=<t> packaging/build-deb <version> <amd64|arm64> <bindir> <outdir>" >&2
+	exit 2
+}
+[ $# -eq 4 ] || usage
+version=$1
+arch=$2
+bindir=$3
+outdir=$4
+case $arch in amd64 | arm64) ;; *) usage ;; esac
+case ${SOURCE_DATE_EPOCH:-} in '' | *[!0-9]*) usage ;; esac
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(dirname "$here")
+# The module catalog: the only place that names this path.
+catalog=/usr/share/vereinos/catalog
+maintainer="VereinOS <oerm@noreply.codeberg.org>"
+depends="systemd, init-system-helpers (>= 1.66), ca-certificates, docker.io (>= 26.1), docker-cli, docker-compose (>= 2.26), rootlesskit, uidmap, slirp4netns, dbus-user-session"
+
+umask 022
+export LC_ALL=C.UTF-8 TZ=UTC
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+pkg=$work/vereinos
+
+for p in vos-core vos vos-supervisor; do
+	[ -f "$bindir/$p" ] || { echo "build-deb: $bindir/$p is missing" >&2; exit 1; }
+	install -D -m 0755 "$bindir/$p" "$pkg/usr/bin/$p"
+done
+
+for manifest in "$root"/modules/*/module.json; do
+	id=$(basename "$(dirname "$manifest")")
+	install -d -m 0755 "$pkg$catalog/$id"
+	install -m 0644 "$manifest" "$pkg$catalog/$id/module.json"
+done
+
+install -d -m 0755 "$pkg/usr/lib/systemd/system" "$pkg/usr/lib/sysusers.d" "$pkg/usr/lib/tmpfiles.d"
+for unit in vos-core.service vos-supervisor.service vos-docker.service; do
+	install -m 0644 "$here/systemd/$unit" "$pkg/usr/lib/systemd/system/$unit"
+done
+install -m 0644 "$here/sysusers.conf" "$pkg/usr/lib/sysusers.d/vereinos.conf"
+install -m 0644 "$here/tmpfiles.conf" "$pkg/usr/lib/tmpfiles.d/vereinos.conf"
+
+doc=$pkg/usr/share/doc/vereinos
+install -d -m 0755 "$doc"
+{
+	cat <<EOF
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: VereinOS
+Upstream-Contact: https://codeberg.org/oerm/vereinos
+Source: https://codeberg.org/oerm/vereinos
+
+Files: *
+Copyright: 2026 VereinOS contributors
+License: EUPL-1.2
+Comment: The programs in /usr/bin are statically linked Go programs. They
+ contain the Go standard library (BSD-3-Clause) and the Go modules in go.sum
+ of the release commit, vos-core also the web interface built from the npm
+ packages in web/pnpm-lock.yaml, each under its own licence (MIT,
+ BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC). BUILDINFO of the release
+ names the commit.
+
+License: EUPL-1.2
+EOF
+	sed -e 's/[[:space:]]*$//' -e 's/^$/./' -e 's/^/ /' "$root/LICENSE"
+} >"$doc/copyright"
+chmod 0644 "$doc/copyright"
+
+date=$(date -u -R -d "@$SOURCE_DATE_EPOCH")
+cat >"$work/changelog" <<EOF
+vereinos ($version) unstable; urgency=medium
+
+  * Release $version, notes at
+    https://codeberg.org/oerm/vereinos/releases/tag/v$version
+
+ -- $maintainer  $date
+EOF
+touch -d "@$SOURCE_DATE_EPOCH" "$work/changelog"
+gzip -9nc "$work/changelog" >"$doc/changelog.gz"
+chmod 0644 "$doc/changelog.gz"
+
+install -d -m 0755 "$pkg/DEBIAN"
+for script in postinst prerm postrm; do
+	install -m 0755 "$here/maintscripts/$script" "$pkg/DEBIAN/$script"
+done
+
+# Installed-Size from file sizes (KiB per file, rounded up, one per
+# directory), not from du: that depends on the file system.
+size=$(cd "$pkg" && find . -path ./DEBIAN -prune -o \( -type f -printf '%s\n' \) -o \( -type d -printf '1024\n' \) |
+	awk '{ s += int(($1 + 1023) / 1024) } END { print s }')
+cat >"$pkg/DEBIAN/control" <<EOF
+Package: vereinos
+Version: $version
+Architecture: $arch
+Maintainer: $maintainer
+Installed-Size: $size
+Depends: $depends
+Section: admin
+Priority: optional
+Homepage: https://codeberg.org/oerm/vereinos
+Description: platform for clubs and associations
+ VereinOS runs the administration of a club on its own Debian server: a
+ small core (vos-core) with members, roles, calendar and inbox, modules as
+ hardened containers in rootless Docker (vos-supervisor, vos-docker) and
+ the command line client vos.
+ .
+ The services run as the system users vereinos and vereinos-supervisor,
+ never as root. Removing or purging the package keeps all data.
+EOF
+chmod 0644 "$pkg/DEBIAN/control"
+
+(cd "$pkg" && find . -path ./DEBIAN -prune -o -type f -printf '%P\0' | sort -z | xargs -0 md5sum) >"$pkg/DEBIAN/md5sums"
+chmod 0644 "$pkg/DEBIAN/md5sums"
+
+find "$pkg" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+mkdir -p "$outdir"
+deb="$outdir/vereinos_${version}_$arch.deb"
+dpkg-deb --root-owner-group --threads-max=1 -Zxz --build "$pkg" "$deb" >/dev/null
+echo "$deb"
