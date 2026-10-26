@@ -21,7 +21,7 @@
 
 `member_retention_years` ist die Löschfrist für ausgetretene Mitglieder: so viele volle Kalenderjahre nach dem Jahr des Austritts bleiben die Daten erhalten, danach löscht der Kern sie selbst. Begründung des Standards und Beispiele: [Mitglieder](mitglieder.md#löschfrist). Der Kern liest die Frist nur beim Start. Eine geänderte Frist gilt deshalb erst nach einem Neustart von `vos-core`; eine kürzere Frist wirkt dann gleich beim Löschlauf direkt nach dem Start, auch für früher Ausgetretene. Ohne Neustart rechnen die Läufe alle 24 Stunden weiter mit der alten Frist.
 
-`inbox_quota_mb` begrenzt den Platz aller PDFs im [Postfach](postfach.md) zusammen (Verzeichnis `<data_dir>/inbox`); gleicher Inhalt zählt einmal. Darüber lehnt der Kern neue Dokumente mit `507 quota_exceeded` ab. Das Verzeichnis gehört zur Sicherung wie `core.db` und `core.key`. Der Wert gilt ab dem nächsten Start.
+`inbox_quota_mb` begrenzt den Platz aller PDFs im [Postfach](postfach.md) zusammen (Verzeichnis `<data_dir>/inbox`); gleicher Inhalt zählt einmal. Darüber lehnt der Kern neue Dokumente mit `507 quota_exceeded` ab. Das Verzeichnis gehört zur Sicherung wie `core.db` und `core.key`; `vos-core backup create` nimmt es mit (siehe [Backup](backup.md)). Der Wert gilt ab dem nächsten Start.
 
 ## Supervisor verbinden
 
@@ -173,9 +173,9 @@ Hat die Datei eine andere Größe als 32 Bytes oder dürfen andere als der Besit
 vos-core: /var/lib/vereinos/core.key: is accessible by others (mode 0644), allow only the owner (chmod 600)
 ```
 
-Behebung: `chmod 600 /var/lib/vereinos/core.key`. Eine Datei mit falscher Größe aus dem Backup zurückholen; einen neuen Schlüssel erzeugt der Kern nur, wenn die Datei fehlt.
+Behebung: `chmod 600 /var/lib/vereinos/core.key`. Eine Datei mit falscher Größe aus dem Backup zurückholen (`vos-core backup restore`, siehe [Backup](backup.md)); einen neuen Schlüssel erzeugt der Kern nur, wenn die Datei fehlt.
 
-**Backup:** `core.key` gehört zusammen mit `core.db` ins Backup, aber möglichst getrennt davon aufbewahrt (z. B. einmalig auf einem verschlüsselten Datenträger), damit ein abhandengekommenes Datenbank-Backup die TOTP-Geheimnisse nicht preisgibt. Der Schlüssel erscheint nie im Log und gehört nicht in Git.
+**Backup:** `vos-core backup create` sichert `core.key` zusammen mit `core.db` und dem Postfach in **einer verschlüsselten Datei** (siehe [Backup und Wiederherstellung](backup.md)). So ist ein Backup vollständig wiederherstellbar oder gar nicht; eine getrennte Kopie des Schlüssels, die man vergessen könnte, ist nicht mehr nötig. Den Schutz, den früher die getrennte Aufbewahrung bot, übernimmt die Verschlüsselung: Ein abhandengekommenes Backup gibt ohne die Identität, die nur der Vorstand außerhalb des Servers hat, weder die Datenbank noch die TOTP-Geheimnisse preis. Eine Kopie von `core.db` ohne Verschlüsselung (etwa für den Support) enthält den Schlüssel weiterhin nicht. Der Schlüssel erscheint nie im Log und gehört nicht in Git.
 
 **Schlüssel verloren:** Passkeys, Sitzungen und alle übrigen Daten sind nicht betroffen. Nur die Codes der Authenticator-Apps passen dann nicht mehr; der Kern meldet einmal `a TOTP secret cannot be decrypted` und lehnt die Codes ab. Abhilfe: unter *Einstellungen → Konto → Sicherheit* die Authenticator-App entfernen (Bestätigung mit Passkey) und neu einrichten. Außerdem lässt sich der bisherige Bestand des Prüfprotokolls nicht mehr prüfen: Der Kern legt einen neuen Schlüssel an, und `vos-core audit verify` meldet einen Bruch schon am ältesten Eintrag, der noch mit dem alten Schlüssel verkettet ist (`mac_mismatch` oder `head_not_anchored`), bis dieser Bestand mit der Frist wegfällt. Die gemeldete Nummer ist also nicht der Zeitpunkt des Schlüsselwechsels.
 
@@ -363,7 +363,7 @@ vos-core: invalid configuration:
 | Exit-Code | Bedeutung                                                    |
 |-----------|--------------------------------------------------------------|
 | 0         | regulär beendet (z. B. nach SIGTERM)                         |
-| 1         | Laufzeitfehler, z. B. Adresse bereits belegt oder Datenbank `<data_dir>/core.db` nicht zu öffnen |
+| 1         | Laufzeitfehler, z. B. Adresse bereits belegt, Datenbank `<data_dir>/core.db` nicht zu öffnen oder `<data_dir>/core.lock` belegt (ein zweiter Kern oder `vos-core backup restore` läuft auf demselben Datenordner, siehe [Backup](backup.md)) |
 | 2         | ungültige Konfiguration oder unbrauchbare `core.key`, Server wurde nicht gestartet |
 
 Exit-Code 2 heißt: Konfiguration korrigieren, ein Neustart ist zwecklos. Dienst-Manager sollten den Dienst dann nicht ständig neu starten (bei systemd z. B. `RestartPreventExitStatus=2`).

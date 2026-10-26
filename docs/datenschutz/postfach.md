@@ -39,6 +39,6 @@ Die Druckliste und das Zustellprotokoll des Vorstands zeigen dazu Vor- und Nachn
 
 **Auskunft (Art. 15):** Ausgetretene sehen ihr Postfach nicht mehr, weil ihr Konto gesperrt ist. Sie bekommen Auskunft über den Vorstand (Zustellprotokoll und PDF in der Verwaltung unter Postfach).
 
-**Sicherung:** Das Verzeichnis `<data_dir>/inbox` gehört zur Sicherung wie `core.db`; ohne die Dateien meldet `vos-core inbox verify` `file_missing`.
+**Sicherung:** Das Verzeichnis `<data_dir>/inbox` gehört zur Sicherung wie `core.db`; ohne die Dateien meldet `vos-core inbox verify` `file_missing`. `vos-core backup create` nimmt genau die PDFs mit, die die Datenbank nennt (siehe [Verarbeitungsverzeichnis Backup](backup.md)).
 
 **Beschädigte Dateien:** Passt eine gespeicherte PDF-Datei bei einer erneuten Zustellung desselben Inhalts nicht mehr zu ihrem Hash, verschiebt der Kern sie nach `<data_dir>/inbox/damaged/` (nur für den Dienstbenutzer lesbar) und legt die richtige Datei neu an. Diese Dateien können personenbezogene Inhalte enthalten. Die Bereinigung löscht sie nicht automatisch, damit die Spur erhalten bleibt; der Vorstand prüft sie und löscht sie nach der Klärung von Hand, spätestens zum Fristende des Dokuments (siehe [Was tun bei Bruch?](../postfach.md#was-tun-bei-bruch)).

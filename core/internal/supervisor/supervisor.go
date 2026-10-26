@@ -18,6 +18,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/backup"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 )
 
@@ -54,6 +55,17 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       Removes the module's containers, networks and state. Its data volume
       (or database and credentials) is kept, so installing the module again
       finds the data, unless --purge deletes it too.
+  vos-supervisor backup create <id> [--out-dir <dir>] [--keep-days N]
+                        [--recipients <file>] [--dir <dir>]
+      Dumps the PostgreSQL database of the module (pg_dump in its db
+      container), encrypts it to the keys in the recipients file and
+      deletes its backups older than N days (default 14; the 3 newest
+      stay). Prints the path of the new file.
+  vos-supervisor backup verify <file> [--identity <file>|-]
+      Checks the .sha256 file; with the identity the whole backup.
+  vos-supervisor backup restore <file> --identity <file>|- [--yes] [--dir <dir>]
+      Replaces the module's database with the backup. The module must be
+      installed, in the version of the backup or a newer one.
 
 Flags:
   --manifest <file>  the module manifest (module.json) to install
@@ -61,7 +73,13 @@ Flags:
   --no-pull          use the image already present locally, do not pull
   --allow-rootful    accept a Docker daemon running as root (development only)
   --purge            remove: also delete the module's data, irrevocably
-  --yes              remove --purge: do not ask for confirmation
+  --yes              remove --purge, backup restore: do not ask for confirmation
+  --out-dir <dir>    backup: directory of the backups (or VOS_BACKUP_DIR),
+                     default /var/backups/vereinos/modules; mode 0700
+  --keep-days N      backup create: delete backups older than N days
+  --recipients <f>   backup create: public keys, default
+                     /etc/vereinos/backup-recipients.txt
+  --identity <f>|-   backup verify, restore: private key file, - for stdin
   --socket <path>    serve: absolute path of the socket; its directory must
                      belong to you and not be writable by group or others
   --socket-group <g> serve: group of the socket (mode 0660), e.g. the group
@@ -73,7 +91,7 @@ Docker is called through the docker CLI; DOCKER_HOST selects the daemon
 (e.g. the rootless socket). See docs/supervisor.md.
 
 Exit codes: 0 success, 1 Docker or runtime error, 2 wrong usage, invalid
-manifest or configuration.
+manifest or configuration, no matching identity, 3 damaged backup.
 `
 
 // Env is what a command needs from its surroundings.
@@ -125,6 +143,8 @@ func Main(ctx context.Context, args []string, env Env) int {
 		err = start(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "remove":
 		err = remove(ctx, args[1:], env, log)
+	case len(args) >= 1 && args[0] == "backup":
+		err = backupCmd(ctx, args[1:], env, log)
 	default:
 		fmt.Fprint(env.Stderr, usage)
 		return exitUsage
@@ -136,6 +156,9 @@ func Main(ctx context.Context, args []string, env Env) int {
 	case errors.Is(err, flag.ErrHelp):
 		fmt.Fprint(env.Stderr, usage)
 		return exitOK
+	case errors.Is(err, backup.ErrCorrupt):
+		fmt.Fprintf(env.Stderr, "vos-supervisor: %s\n", err)
+		return exitCorrupt
 	case errors.As(err, &ue):
 		fmt.Fprintf(env.Stderr, "vos-supervisor: %s\n", err)
 		return exitUsage

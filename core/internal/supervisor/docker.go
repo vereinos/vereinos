@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -36,7 +37,25 @@ type Docker interface {
 	// keyed by container name. A container missing in the answer has no
 	// usage; a value docker cannot tell is nil.
 	Stats(ctx context.Context, names []string) (map[string]Usage, error)
+	// Exec runs args in the running container (docker exec, with -i when
+	// stdin is not nil) and writes its standard output to stdout; timeout
+	// limits the call. A failed command gives an *ExecError.
+	Exec(ctx context.Context, container string, stdin io.Reader, stdout io.Writer, timeout time.Duration, args ...string) error
+	// ComposeStopService stops one service of project; the others keep running.
+	ComposeStopService(ctx context.Context, project, file, service string) error
 }
+
+// ExecError is a command of Exec that failed. Error leaves out what the
+// command wrote to stderr, since tools such as pg_restore may quote data
+// there; Stderr holds its end for callers that know it is safe to show.
+type ExecError struct {
+	Name   string
+	Err    error
+	Stderr string
+}
+
+func (e *ExecError) Error() string { return e.Name + ": " + e.Err.Error() }
+func (e *ExecError) Unwrap() error { return e.Err }
 
 // Usage is what `docker stats` reports for one container; nil means unknown.
 type Usage struct {
@@ -220,6 +239,54 @@ func (c *CLI) VolumeRemove(ctx context.Context, name string) error {
 	}
 	return err
 }
+
+func (c *CLI) ComposeStopService(ctx context.Context, project, file, service string) error {
+	_, err := c.run(ctx, orDefault(c.StopTimeout, 2*time.Minute), "compose", "-p", project, "-f", file, "stop", service)
+	return err
+}
+
+func (c *CLI) Exec(ctx context.Context, container string, stdin io.Reader, stdout io.Writer, timeout time.Duration, args ...string) error {
+	if len(args) == 0 {
+		return errors.New("docker exec: no command")
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	full := []string{"exec"}
+	if stdin != nil {
+		full = append(full, "-i")
+	}
+	full = append(append(full, container), args...)
+	cmd := exec.CommandContext(ctx, c.bin(), full...)
+	cmd.WaitDelay = 5 * time.Second
+	cmd.Stdin, cmd.Stdout = stdin, stdout
+	stderr := &tailBuffer{max: maxStderr}
+	cmd.Stderr = stderr
+	err := cmd.Run()
+	name := "docker exec " + args[0]
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Errorf("%s: no answer within %s: %w", name, timeout, context.DeadlineExceeded)
+	}
+	if err != nil {
+		return &ExecError{Name: name, Err: err, Stderr: strings.TrimSpace(stderr.String())}
+	}
+	return nil
+}
+
+// tailBuffer keeps the last max bytes written to it.
+type tailBuffer struct {
+	max int
+	b   []byte
+}
+
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.b = append(t.b, p...)
+	if over := len(t.b) - t.max; over > 0 {
+		t.b = append(t.b[:0], t.b[over:]...)
+	}
+	return len(p), nil
+}
+
+func (t *tailBuffer) String() string { return string(t.b) }
 
 // Kinds of Docker objects for ComposeProject.
 const (

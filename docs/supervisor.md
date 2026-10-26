@@ -2,7 +2,7 @@
 
 Der Supervisor betreibt Module als Container. Er ist ein eigenes Programm neben dem Kern und das einzige in VereinOS, das mit Docker spricht (siehe [Architektur](architektur.md), Abschnitt 2). Der Kern kennt Docker nicht und läuft auch ohne Supervisor.
 
-In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten**, die installierten Module **auflisten**, dem Kern ihren Zustand und Verbrauch über einen Unix-Socket **melden** (siehe [Schnittstelle für den Kern](#schnittstelle-für-den-kern)) und ein Modul **anhalten, wieder starten und entfernen** – wahlweise mit seinen Daten. Ein Modul mit `database: "postgres"` bekommt dabei eine eigene PostgreSQL-Instanz (siehe [PostgreSQL je Modul](#postgresql-je-modul)). Ingress (#15), die Oberfläche (#16) und Updates mit Signaturprüfung (#20) folgen.
+In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten**, die installierten Module **auflisten**, dem Kern ihren Zustand und Verbrauch über einen Unix-Socket **melden** (siehe [Schnittstelle für den Kern](#schnittstelle-für-den-kern)) und ein Modul **anhalten, wieder starten und entfernen** – wahlweise mit seinen Daten. Ein Modul mit `database: "postgres"` bekommt dabei eine eigene PostgreSQL-Instanz (siehe [PostgreSQL je Modul](#postgresql-je-modul)), deren Datenbank der Supervisor verschlüsselt **sichern und wiederherstellen** kann (siehe [Backup](#backup)). Ingress (#15), die Oberfläche (#16) und Updates mit Signaturprüfung (#20) folgen.
 
 ## Befehle
 
@@ -13,6 +13,9 @@ vos-supervisor serve --socket <pfad> [--socket-group <gruppe>] [--dir <ordner>]
 vos-supervisor stop <id> [--dir <ordner>]
 vos-supervisor start <id> [--dir <ordner>]
 vos-supervisor remove <id> [--purge] [--yes] [--dir <ordner>]
+vos-supervisor backup create <id> [--out-dir <ordner>] [--keep-days N] [--recipients <datei>] [--dir <ordner>]
+vos-supervisor backup verify <datei> [--identity <datei>|-]
+vos-supervisor backup restore <datei> --identity <datei>|- [--yes] [--dir <ordner>]
 ```
 
 | Option | Wirkung |
@@ -22,7 +25,8 @@ vos-supervisor remove <id> [--purge] [--yes] [--dir <ordner>]
 | `--no-pull` | kein `docker pull`; das Image `<image>:<version>` muss lokal vorhanden sein (Entwicklung). |
 | `--allow-rootful` | erlaubt einen Docker-Daemon, der als root läuft, mit Warnung. **Nur für die Entwicklung**, etwa mit Docker Desktop. |
 | `--purge` | nur `remove`: auch die Daten des Moduls löschen, unwiederbringlich. |
-| `--yes` | nur `remove --purge`: ohne Sicherheitsabfrage. |
+| `--yes` | nur `remove --purge` und `backup restore`: ohne Sicherheitsabfrage. |
+| `--out-dir`, `--keep-days`, `--recipients`, `--identity` | nur `backup`, siehe [Backup](#backup). |
 | `--socket` | nur `serve`: absoluter Pfad des Unix-Sockets, höchstens 103 Byte. |
 | `--socket-group` | nur `serve`: Gruppe des Sockets, in der Regel die Gruppe, unter der `vos-core` läuft; Name oder numerische Gruppen-ID. |
 | `--dir` | Zustandsordner, sonst `VOS_SUPERVISOR_DIR`, sonst `/var/lib/vereinos-supervisor`. |
@@ -54,7 +58,7 @@ Beide brauchen ein installiertes Modul (`state.json`), sonst Exit-Code 2 „modu
 
 ### Entfernen
 
-`remove <id>` entfernt Container, Netze und Zustand eines Moduls. **Die Daten bleiben** im Volume `vos-mod-<id>-data` bzw. bei `postgres` im Volume `vos-db-<id>` samt den Zugangsdaten in `<dir>/secrets/<id>/`; eine spätere Installation desselben Moduls findet sie wieder. Erst `remove <id> --purge` löscht auch die Daten, unwiederbringlich. Ein Backup davor gibt es noch nicht.
+`remove <id>` entfernt Container, Netze und Zustand eines Moduls. **Die Daten bleiben** im Volume `vos-mod-<id>-data` bzw. bei `postgres` im Volume `vos-db-<id>` samt den Zugangsdaten in `<dir>/secrets/<id>/`; eine spätere Installation desselben Moduls findet sie wieder. Erst `remove <id> --purge` löscht auch die Daten, unwiederbringlich. Bei `postgres` vorher sichern: `vos-supervisor backup create <id>` (siehe [Backup](#backup)).
 
 1. Die ID muss eine gültige Modul-ID sein (wie im Manifest, nicht `core`), sonst Exit-Code 2. So gelangt kein `../` in einen Pfad.
 2. Nur mit `--purge` und ohne `--yes`: Sicherheitsabfrage auf stderr „This permanently deletes the data of module <id>. Type the module ID to confirm:“. Nur die genaue ID bestätigt; jede andere Eingabe endet mit Exit-Code 2, ohne dass etwas geändert wurde. Ist stdin kein Terminal (Skript, Pipe), gibt es keine Abfrage, sondern Exit-Code 2 mit dem Hinweis auf `--yes`. Die Abfrage kommt vor der Sperrdatei und vor jedem Docker-Aufruf.
@@ -71,7 +75,7 @@ Ins Log schreibt der Supervisor nur Modul-ID, Aktion und `purge=true/false`, kei
 
 Meldungen gehen über `log/slog` nach stderr, die Tabelle von `list` nach stdout. Die Texte sind englisch.
 
-**Exit-Codes** wie beim Kern: `0` Erfolg, `1` Laufzeitfehler (Docker, Zeitüberschreitung, Dateien, Sperrdatei), `2` falscher Aufruf, ungültiges Manifest oder Konfiguration (rootful ohne `--allow-rootful`, abweichender Digest, Modul-ID ohne brauchbaren Datenbanknamen, Symlink oder fremde Rechte an `secrets/<id>`, Versionswechsel, ungültige Modul-ID, Modul nicht installiert, Sicherheitsabfrage nicht bestätigt).
+**Exit-Codes** wie beim Kern: `0` Erfolg, `1` Laufzeitfehler (Docker, Zeitüberschreitung, Dateien, Sperrdatei), `2` falscher Aufruf, ungültiges Manifest oder Konfiguration (rootful ohne `--allow-rootful`, abweichender Digest, Modul-ID ohne brauchbaren Datenbanknamen, Symlink oder fremde Rechte an `secrets/<id>`, Versionswechsel, ungültige Modul-ID, Modul nicht installiert, Sicherheitsabfrage nicht bestätigt, bei `backup` auch Empfängerdatei, Zielordner, Identität oder Version), `3` beschädigtes Backup.
 
 ## Docker-Zugriff
 
@@ -246,7 +250,24 @@ Das Modul liest das Passwort aus der Datei. Den Vertrag für `VOS_DB_*` beschrei
 - `remove` ohne `--purge` behält das Volume `vos-db-<id>` und `secrets/<id>` und nennt beide in der Ausgabe. Eine erneute Installation findet Datenbank und Zugangsdaten wieder.
 - `remove --purge` löscht nach `down` das Daten-Volume, dann `vos-db-<id>` (damit sind Datenbank und Rolle weg) und zuletzt `secrets/<id>`. Jeder Schritt ist wiederholbar; schlägt einer fehl, bleiben die späteren Schritte und der Zustand erhalten, und ein erneutes `remove <id> --purge` setzt fort. Die Moduldaten in PostgreSQL sind personenbezogen; sie werden nur so gelöscht, mit der Sicherheitsabfrage. Löschfristen bleiben Sache des Moduls (`/vos/erase`).
 
-Backups (#17), Major-Upgrades von PostgreSQL, Rotation der Passwörter und Limits für `db` aus dem Manifest gibt es noch nicht.
+Major-Upgrades von PostgreSQL, Rotation der Passwörter und Limits für `db` aus dem Manifest gibt es noch nicht. Backups: siehe [Backup](#backup).
+
+## Backup
+
+`vos-supervisor backup` sichert die PostgreSQL-Datenbank eines Moduls verschlüsselt und spielt sie wieder ein. Schlüssel, Ablageorte, Rotation, Format und die Wiederherstellung auf einem leeren System beschreibt [Backup und Wiederherstellung](backup.md); hier das Wichtigste für den Supervisor.
+
+```sh
+vos-supervisor backup create imkerei                       # Pfad der neuen Datei auf stdout
+vos-supervisor backup verify <datei> --identity <datei>
+vos-supervisor backup restore <datei> --identity <datei>   # fragt nach der Modul-ID
+```
+
+- **Wer sichert was:** Der Supervisor sichert als sein eigener Benutzer nur die Moduldatenbanken, per `pg_dump` im Container `db`; die Kerndatenbank öffnet er nie. Den Kern sichert `vos-core backup create`, das nie mit Docker spricht. Darum entstehen je Lauf getrennte Dateien.
+- **Nur `postgres`:** Module mit `sqlite`-Volume (und ohne Datenbank) enden mit Exit-Code 2 „not supported yet“; `docker cp` bei angehaltenem Modul folgt später.
+- **create:** Sperrdatei, `db` muss laufen und `healthy` sein (sonst Exit-Code 1 mit `vos-supervisor start <id>`). Dann `docker exec vos-db-<id>-postgres pg_dump --format=custom -U postgres -d <name>` (Peer-Anmeldung am Socket, kein Passwort, Zeitlimit 30 Minuten) in eine Datei unter `<dir>/backup-tmp/` (`0700`), die nach dem Verschlüsseln gelöscht wird. Zugangsdaten aus `secrets/<id>` kommen nie ins Backup. Zielordner `--out-dir`, sonst `VOS_BACKUP_DIR`, sonst `/var/backups/vereinos/modules` (`0700`, eigener Benutzer). Danach löscht er Backups dieses Moduls, die älter als `--keep-days` (Standard 14) sind; die 3 neuesten bleiben.
+- **restore:** Das Modul muss installiert sein, in der Version des Backups oder einer neueren (sonst Exit-Code 2 mit dem passenden `install`-Hinweis; ein älteres Backup geht mit Warnung). Ablauf: Sicherheitsabfrage wie bei `remove --purge` (mit `--identity -` oder ohne Terminal nur mit `--yes`), Sperrdatei, vollständige Prüfung (beschädigt: Exit-Code 3, nichts geändert), Dienst `<id>` anhalten (`db` läuft weiter), neue Datenbank `<name>_restore` (Eigentümer `<name>`, `REVOKE CONNECT … FROM PUBLIC`), `docker exec -i … pg_restore --single-transaction --exit-on-error --role=<name>` aus dem entschlüsselten Strom (mit den Rechten der Modulrolle, nicht als Superuser). Bei einem Fehler: `<name>_restore` löschen, Modul starten, Exit-Code 1, alte Daten unverändert. Sonst in einer Transaktion `<name>` → `<name>_old` und `<name>_restore` → `<name>` umbenennen, `<name>_old` löschen, Modul starten und wie `start` höchstens 30 Sekunden warten.
+- **Logs:** Modul-ID, Dateiname, Größe, Dauer, Fehlerart. Die Meldungen von `pg_restore` gibt der Supervisor nicht aus, weil sie Datensätze zitieren können; sie stehen im Log von `db`.
+- **Prüfprotokoll:** Der Supervisor erreicht das Prüfprotokoll des Kerns nicht; Modul-Backups stehen nur in seinem Log.
 
 ## Namen
 
@@ -288,7 +309,8 @@ Beim Volume `vos-db-<id>` passt das nur zu Daten desselben Moduls mit denselben 
 ## Zustandsordner
 
 ```
-<dir>/lock                          Sperrdatei während install, stop, start, remove
+<dir>/lock                          Sperrdatei während install, stop, start, remove, backup create und restore
+<dir>/backup-tmp/                   unverschlüsselter Abzug, nur während backup create (0700)
 <dir>/.down-<id>.json               Ersatz-Compose-Datei, nur während remove ohne compose.json
 <dir>/modules/<id>/module.json      Kopie des installierten Manifests
 <dir>/modules/<id>/compose.json     erzeugte Compose-Datei
@@ -302,7 +324,7 @@ Ordner haben Rechte `0700`, Dateien `0600` (Ausnahmen bei `postgres`, siehe [Zug
 
 Der Zustand liegt bewusst beim Supervisor und nicht in der Kerndatenbank: Supervisor und Kern laufen unter verschiedenen Benutzern, der Supervisor öffnet die Kerndatenbank nicht, und der Kern soll ohne Wissen über Docker laufen.
 
-**Sperrdatei:** `install`, `stop`, `start` und `remove` legen `<dir>/lock` exklusiv an und löschen sie am Ende. Gibt es sie schon, enden sie mit Exit-Code 1 und nennen den Pfad. Läuft kein anderer `vos-supervisor` mehr (etwa nach einem Absturz), die Datei von Hand löschen; der Supervisor übernimmt sie nie still.
+**Sperrdatei:** `install`, `stop`, `start`, `remove`, `backup create` und `backup restore` legen `<dir>/lock` exklusiv an und löschen sie am Ende. Gibt es sie schon, enden sie mit Exit-Code 1 und nennen den Pfad. Läuft kein anderer `vos-supervisor` mehr (etwa nach einem Absturz), die Datei von Hand löschen; der Supervisor übernimmt sie nie still.
 
 ## Betrieb mit rootless Docker (Debian 13)
 
@@ -330,4 +352,4 @@ Mit `--no-pull` muss bei einem Modul mit `postgres` auch das PostgreSQL-Image lo
 
 Aufräumen: `vos-supervisor remove <id> --dir ./.supervisor`, mit `--purge --yes` samt Daten. Das Image löscht der Supervisor nicht (`docker image rm`).
 
-Die Integrationstests (`go test ./core/internal/supervisor/`, nicht mit `-short`) bauen ein kleines Image aus `busybox`, installieren es so und prüfen die Härtung an den laufenden Containern. Der erste prüft danach `stop`, `start`, `remove` (Daten in `/data` überleben eine erneute Installation; `remove` auch ohne `compose.json`, während kaputte `compose.yaml` und `.env` im Arbeitsordner, in `$TMPDIR` und über dem Zustandsordner liegen) und `remove --purge`. Der zweite installiert das Image als Modul mit `database: "postgres"` und prüft: beide Container gehärtet (Benutzer, read-only, `cap_drop`, keine Ports, Netze), `db:5432` aus dem Modul erreichbar, aus einem Container nur im Netz `vos-mod-<id>` weder über den Namen noch über die Adresse, Anmeldung per TCP als Modulrolle (kein Superuser, nicht an der Datenbank `postgres`, falsches Passwort abgelehnt), eine Tabelle übersteht `stop`/`start` sowie `remove` und erneutes `install` (mit denselben Zugangsdaten), ein zweiter Lauf des Init-Skripts scheitert, ohne dass ein Passwort im Log von `db` steht, und nach `remove --purge --yes` sind Container, beide Netze, beide Volumes und `secrets/<id>` weg. Der dritte installiert ein Modul `<id>-db` mit `egress: true` und daneben `<id>` mit `postgres`: Die Netze sind getrennt, `<id>-db` erreicht `db` von `<id>` weder über `db`, den Containernamen noch die Adresse, `remove <id>-db --purge` lässt `<id>` laufen, und `install` mit einem fremden Netz `vos-db-<id>` endet mit Exit-Code 2. Ohne erreichbaren Docker-Daemon werden sie übersprungen; der zweite und dritte auch, wenn sich das PostgreSQL-Image nicht ziehen lässt.
+Die Integrationstests (`go test ./core/internal/supervisor/`, nicht mit `-short`) bauen ein kleines Image aus `busybox`, installieren es so und prüfen die Härtung an den laufenden Containern. Der erste prüft danach `stop`, `start`, `remove` (Daten in `/data` überleben eine erneute Installation; `remove` auch ohne `compose.json`, während kaputte `compose.yaml` und `.env` im Arbeitsordner, in `$TMPDIR` und über dem Zustandsordner liegen) und `remove --purge`. Der zweite installiert das Image als Modul mit `database: "postgres"` und prüft: beide Container gehärtet (Benutzer, read-only, `cap_drop`, keine Ports, Netze), `db:5432` aus dem Modul erreichbar, aus einem Container nur im Netz `vos-mod-<id>` weder über den Namen noch über die Adresse, Anmeldung per TCP als Modulrolle (kein Superuser, nicht an der Datenbank `postgres`, falsches Passwort abgelehnt), eine Tabelle übersteht `stop`/`start` sowie `remove` und erneutes `install` (mit denselben Zugangsdaten), ein zweiter Lauf des Init-Skripts scheitert, ohne dass ein Passwort im Log von `db` steht, und nach `remove --purge --yes` sind Container, beide Netze, beide Volumes und `secrets/<id>` weg. Der dritte installiert ein Modul `<id>-db` mit `egress: true` und daneben `<id>` mit `postgres`: Die Netze sind getrennt, `<id>-db` erreicht `db` von `<id>` weder über `db`, den Containernamen noch die Adresse, `remove <id>-db --purge` lässt `<id>` laufen, und `install` mit einem fremden Netz `vos-db-<id>` endet mit Exit-Code 2. Der vierte installiert ein Modul mit `postgres`, legt eine Tabelle mit Zeilen an, sichert, löscht eine Zeile und stellt mit `backup restore --yes` wieder her: Die Zeile ist zurück, nur die Datenbank `<name>` bleibt (gehört der Modulrolle, kein `CONNECT` für andere), das Modul läuft und schreibt als Modulrolle. Ein beschädigtes Backup endet mit Exit-Code 3, ein Abzug, an dem `pg_restore` scheitert, mit Exit-Code 1; beide Male bleiben die Daten unverändert, und das Modul läuft. Nach jedem Lauf ist `backup-tmp/` leer. Ohne erreichbaren Docker-Daemon werden sie übersprungen; der zweite bis vierte auch, wenn sich das PostgreSQL-Image nicht ziehen lässt.
