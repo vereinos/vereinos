@@ -1,7 +1,8 @@
 // Package jws signs compact JSON Web Signatures with ES256 (ECDSA P-256
 // with SHA-256, RFC 7518 §3.4; compact serialisation, RFC 7515), on the
-// standard library only. The OIDC provider signs ID tokens with it, web
-// push its VAPID tokens (RFC 8292).
+// standard library only. The OIDC provider signs ID tokens and the call
+// tokens of the module endpoints with it, web push its VAPID tokens
+// (RFC 8292).
 package jws
 
 import (
@@ -28,10 +29,20 @@ type header struct {
 // The signature is R ‖ S, 32 bytes each (RFC 7518 §3.4), not ASN.1. kid
 // goes into the header unless it is empty.
 func SignES256(priv *ecdsa.PrivateKey, kid string, claims any) (string, error) {
+	return SignES256Typed(priv, "JWT", kid, claims)
+}
+
+// SignES256Typed is SignES256 with typ in the header instead of JWT, for
+// explicitly typed tokens (RFC 8725 §3.11) that must not pass for another
+// kind of JWT signed with the same key.
+func SignES256Typed(priv *ecdsa.PrivateKey, typ, kid string, claims any) (string, error) {
 	if priv == nil || priv.Curve != elliptic.P256() {
 		return "", errors.New("jws: key is not on P-256")
 	}
-	h, err := json.Marshal(header{Alg: "ES256", Typ: "JWT", Kid: kid})
+	if typ == "" {
+		return "", errors.New("jws: typ is empty")
+	}
+	h, err := json.Marshal(header{Alg: "ES256", Typ: typ, Kid: kid})
 	if err != nil {
 		return "", fmt.Errorf("jws: encode header: %w", err)
 	}

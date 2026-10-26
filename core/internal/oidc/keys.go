@@ -64,6 +64,9 @@ func newKeyCipher(coreKey []byte) (cipher.AEAD, error) {
 	return cipher.NewGCM(block)
 }
 
+// newestKeyQuery selects the active signing key.
+const newestKeyQuery = `SELECT kid, private_enc FROM oidc_signing_keys ORDER BY created_at DESC, kid LIMIT 1`
+
 // loadSigningKey returns the newest signing key. Without one, or if it
 // does not decrypt (core.key was replaced), it creates a new key; modules
 // then fetch it from the JWKS. Two processes starting at once serialise on
@@ -73,7 +76,7 @@ func loadSigningKey(ctx context.Context, st *store.Store, aead cipher.AEAD, now 
 	err := st.Tx(ctx, func(tx *sql.Tx) error {
 		var kid string
 		var sealed []byte
-		err := tx.QueryRowContext(ctx, `SELECT kid, private_enc FROM oidc_signing_keys ORDER BY created_at DESC, kid LIMIT 1`).Scan(&kid, &sealed)
+		err := tx.QueryRowContext(ctx, newestKeyQuery).Scan(&kid, &sealed)
 		switch {
 		case err == nil:
 			priv, err := openKey(aead, kid, sealed)

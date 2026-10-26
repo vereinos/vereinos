@@ -57,6 +57,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/mail"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/modcall"
 	"codeberg.org/oerm/vereinos/core/internal/notify"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/push"
@@ -93,6 +94,8 @@ func main() {
 			os.Exit(runInbox(context.Background(), os.Args[2:], env))
 		case "ingress":
 			os.Exit(runIngress(context.Background(), os.Args[2:], env))
+		case "module-health":
+			os.Exit(runModuleHealth(context.Background(), os.Args[2:], env, modcall.Options{}))
 		case "external-login":
 			os.Exit(runExternalLogin(context.Background(), os.Args[2:], env))
 		case "tls":
