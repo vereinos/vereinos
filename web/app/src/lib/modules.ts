@@ -310,8 +310,11 @@ export async function installModule(id: string): Promise<ModuleJob> {
   return jobOf(await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/install`));
 }
 
-/** Starts removing a module; with purge its data too, confirmed by its ID. */
-export async function removeModule(id: string, purge: boolean): Promise<ModuleJob> {
-  const body = purge ? { purge, confirm: id } : { purge };
+/**
+ * Starts removing a module; with purge its data too. confirm is what the
+ * person typed, sent unchanged: the core checks it against the ID.
+ */
+export async function removeModule(id: string, purge: boolean, confirm = ''): Promise<ModuleJob> {
+  const body = purge ? { purge, confirm } : { purge };
   return jobOf(await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/remove`, body));
 }

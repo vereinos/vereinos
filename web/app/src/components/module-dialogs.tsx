@@ -215,7 +215,7 @@ export function RemoveModuleDialog({
 }: {
   module: { id: string; name: Record<string, string> } | null;
   onClose: () => void;
-  onRemove: (purge: boolean) => Promise<void>;
+  onRemove: (purge: boolean, confirm: string) => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const errorText = useManageErrorText();
@@ -242,7 +242,7 @@ export function RemoveModuleDialog({
     setBusy(true);
     setError('');
     try {
-      await onRemove(purge);
+      await onRemove(purge, purge ? confirm : '');
     } catch (err) {
       setError(errorText(err));
     } finally {

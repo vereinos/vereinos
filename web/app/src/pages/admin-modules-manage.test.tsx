@@ -2,7 +2,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { calls, click, flush, jsonResponse, renderApp, rightsOnly, stubApi } from '@/test/render';
 import { type } from '@/test/members';
-import { toCatalog, toJob, toJobs } from '@/lib/modules';
+import { removeModule, toCatalog, toJob, toJobs } from '@/lib/modules';
 
 const PATH = '/verwaltung/module';
 const OVERVIEW = 'GET /api/v1/modules';
@@ -392,6 +392,26 @@ describe('removing a module', () => {
     await click(dialog.querySelector('[data-remove-submit]'));
     await flush();
     expect(dialog.querySelector('[data-remove-error]')?.textContent).toBe('Die Modul-ID stimmt nicht.');
+  });
+});
+
+describe('removeModule', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('sends the typed confirmation unchanged, never the ID', async () => {
+    const bodies: unknown[] = [];
+    stubApi({
+      routes: {
+        'POST /api/v1/modules/imkerei/remove': (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return jsonResponse({ error: 'confirm_mismatch' }, 400);
+        },
+      },
+    });
+    await expect(removeModule('imkerei', true, 'Imkerei ')).rejects.toThrow();
+    await expect(removeModule('imkerei', true)).rejects.toThrow();
+    await expect(removeModule('imkerei', false, 'imkerei')).rejects.toThrow();
+    expect(bodies).toEqual([{ purge: true, confirm: 'Imkerei ' }, { purge: true, confirm: '' }, { purge: false }]);
   });
 });
 

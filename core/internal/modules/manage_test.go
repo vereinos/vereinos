@@ -126,10 +126,16 @@ func TestManageInstallAndRemove(t *testing.T) {
 	if res.Job["state"] != JobRunning || res.Job["action"] != ActionInstall || res.Job["finished_at"] != nil || res.Job["started_at"] != "2026-10-26T09:00:00Z" {
 		t.Fatalf("job: %v", res.Job)
 	}
+	admin := audit.Actor{Type: audit.ActorUser, ID: "a"}
+	target := audit.Target{Type: "module", ID: "imkerei"}
 	e := a.all()
-	if len(e) != 1 || e[0].Action != ActionInstallRequested || e[0].Actor != (audit.Actor{Type: audit.ActorUser, ID: "a"}) ||
-		e[0].Target != (audit.Target{Type: "module", ID: "imkerei"}) || e[0].Details["purge"] != "false" || e[0].Details["job"] != installJob {
-		t.Fatalf("audit: %+v", e)
+	if len(e) != 2 || e[0].Action != ActionInstallRequested || e[0].Actor != admin || e[0].Target != target ||
+		len(e[0].Details) != 1 || e[0].Details["purge"] != "false" {
+		t.Fatalf("requested: %+v", e)
+	}
+	if e[1].Action != ActionJobStarted || e[1].Actor != admin || e[1].Target != target || e[1].Details["job"] != installJob ||
+		e[1].Details["action"] != ActionInstall || e[1].Details["purge"] != "false" || e[1].Details["request"] != "1" {
+		t.Fatalf("started: %+v", e)
 	}
 
 	for _, tc := range []struct {
@@ -164,7 +170,48 @@ func TestManageInstallAndRemove(t *testing.T) {
 		t.Fatalf("request: %+v", got)
 	}
 	e = a.all()
-	if len(e) != 2 || e[1].Action != ActionRemoveRequested || e[1].Details["purge"] != "true" || e[1].Details["job"] == "" {
+	if len(e) != 4 || e[2].Action != ActionRemoveRequested || e[2].Details["purge"] != "true" ||
+		e[3].Action != ActionJobStarted || e[3].Details["action"] != ActionRemove || e[3].Details["purge"] != "true" || e[3].Details["job"] == "" {
+		t.Fatalf("audit: %+v", e)
+	}
+}
+
+// Without the request entry no job is started: nothing runs unrecorded.
+func TestManageAuditFailsBeforeJob(t *testing.T) {
+	for _, req := range []struct{ path, body string }{
+		{Prefix + "/imkerei/install", ""},
+		{Prefix + "/imkerei/remove", `{"purge":false}`},
+		{Prefix + "/imkerei/remove", `{"purge":true,"confirm":"imkerei"}`},
+	} {
+		sup := &fakeSup{}
+		a := &fakeAudit{err: errors.New("disk full")}
+		h := newTestHandler(t, Options{Supervisor: sup, Audit: a})
+		rec := do(t, h, "admin", http.MethodPost, req.path, req.body)
+		if rec.Code != http.StatusInternalServerError || errorCode(t, rec) != "internal" {
+			t.Errorf("%s %s: %d %s", req.path, req.body, rec.Code, rec.Body)
+		}
+		if sup.calls != 0 || len(sup.started) != 0 {
+			t.Errorf("%s %s: the supervisor was called: %+v", req.path, req.body, sup.started)
+		}
+	}
+}
+
+// Once the supervisor accepted, a failed job_started entry keeps the 202,
+// and job_finished still names who asked.
+func TestManageJobStartedFails(t *testing.T) {
+	sup := &fakeSup{}
+	a := &fakeAudit{err: errors.New("database is locked"), failAction: ActionJobStarted}
+	h := newTestHandler(t, Options{Supervisor: sup, Audit: a})
+	rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/remove", `{"purge":true,"confirm":"imkerei"}`)
+	var res struct{ Job struct{ ID string } }
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || rec.Code != http.StatusAccepted {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	sup.finish(res.Job.ID, JobSucceeded, "")
+	do(t, h, "admin", http.MethodGet, JobsPath, "")
+	e := a.all()
+	if len(e) != 2 || e[0].Action != ActionRemoveRequested || e[0].Actor.ID != "a" || e[0].Details["purge"] != "true" ||
+		e[1].Action != ActionJobFinished || e[1].Details["job"] != res.Job.ID || e[1].Details["requested_by"] != "a" {
 		t.Fatalf("audit: %+v", e)
 	}
 }
@@ -188,8 +235,9 @@ func TestManagePassesSupervisorErrors(t *testing.T) {
 		if rec.Code != tc.status || errorCode(t, rec) != tc.code {
 			t.Errorf("%v: %d %s", tc.err, rec.Code, rec.Body)
 		}
-		if len(a.all()) != 0 {
-			t.Errorf("%v: audit %+v", tc.err, a.all())
+		// The request stays recorded: after a timeout the job may run anyway.
+		if e := a.all(); len(e) != 1 || e[0].Action != ActionInstallRequested {
+			t.Errorf("%v: audit %+v", tc.err, e)
 		}
 	}
 }
@@ -248,7 +296,7 @@ func TestManageRecordsJobEndOnce(t *testing.T) {
 		t.Fatalf("job_finished %d times: %+v", len(f), f)
 	}
 	if f[0].Actor.Type != audit.ActorSystem || f[0].Target != (audit.Target{Type: "module", ID: "imkerei"}) ||
-		f[0].Details["result"] != JobFailed || f[0].Details["code"] != "pull_failed" || f[0].Details["job"] != res.Job.ID {
+		f[0].Details["result"] != JobFailed || f[0].Details["code"] != "pull_failed" || f[0].Details["job"] != res.Job.ID || f[0].Details["requested_by"] != "a" {
 		t.Fatalf("entry: %+v", f[0])
 	}
 

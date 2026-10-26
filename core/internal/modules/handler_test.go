@@ -109,17 +109,19 @@ func (f *fakeSup) finish(id, state, code string) {
 	}
 }
 
-// fakeAudit keeps the entries; err fails Append.
+// fakeAudit keeps the entries; err fails Append, for every action or only
+// for failAction.
 type fakeAudit struct {
-	mu      sync.Mutex
-	entries []audit.Entry
-	err     error
+	mu         sync.Mutex
+	entries    []audit.Entry
+	err        error
+	failAction string
 }
 
 func (a *fakeAudit) Append(_ context.Context, e audit.Entry) (int64, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.err != nil {
+	if a.err != nil && (a.failAction == "" || a.failAction == e.Action) {
 		return 0, a.err
 	}
 	a.entries = append(a.entries, e)

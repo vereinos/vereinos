@@ -184,10 +184,10 @@ export function AdminModulesPage() {
   );
 
   const remove = useCallback(
-    async (purge: boolean) => {
+    async (purge: boolean, confirm: string) => {
       if (!removing) return;
       const target = removing;
-      const job = await withReauth(() => removeModule(target.id, purge));
+      const job = await withReauth(() => removeModule(target.id, purge, confirm));
       setOutcome(null);
       setRunning({ job, name: target.name });
       setRemoving(null);

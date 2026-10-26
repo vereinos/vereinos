@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -259,8 +260,13 @@ func TestModulesManageWiring(t *testing.T) {
 		return es
 	}
 	if es := entries(modules.ActionInstallRequested); len(es) != 1 || es[0].Actor.ID != adminID || es[0].Target.ID != "imkerei" ||
-		es[0].Target.Type != "module" || es[0].Details["job"] != jobID || es[0].Details["purge"] != "false" {
+		es[0].Target.Type != "module" || es[0].Details["purge"] != "false" {
 		t.Fatalf("install_requested: %+v", es)
+	}
+	requested := entries(modules.ActionInstallRequested)[0].Seq
+	if es := entries(modules.ActionJobStarted); len(es) != 1 || es[0].Actor.ID != adminID || es[0].Target.ID != "imkerei" ||
+		es[0].Details["job"] != jobID || es[0].Details["action"] != "install" || es[0].Details["request"] != strconv.FormatInt(requested, 10) {
+		t.Fatalf("job_started: %+v", es)
 	}
 
 	admin.want(admin.do("GET", modules.JobsPath, nil), http.StatusOK)
@@ -271,7 +277,8 @@ func TestModulesManageWiring(t *testing.T) {
 	for range 3 {
 		admin.want(admin.do("GET", modules.JobsPath, nil), http.StatusOK)
 	}
-	if es := entries(modules.ActionJobFinished); len(es) != 1 || es[0].Details["result"] != "failed" || es[0].Details["code"] != "pull_failed" || es[0].Details["job"] != jobID {
+	if es := entries(modules.ActionJobFinished); len(es) != 1 || es[0].Details["result"] != "failed" || es[0].Details["code"] != "pull_failed" ||
+		es[0].Details["job"] != jobID || es[0].Details["requested_by"] != adminID {
 		t.Fatalf("job_finished: %+v", es)
 	}
 

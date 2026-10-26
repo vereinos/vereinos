@@ -197,7 +197,7 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 		opts := installOptions{manifest: entry.path, noPull: h.noPull, allowRootful: h.allowRootful, dir: h.dir}
 		work = func(ctx context.Context) error { return installFromManifest(ctx, h.env, h.log, entry.raw, opts) }
 	case ActionRemove:
-		j.Purge = in.Purge != nil && *in.Purge
+		j.Purge = *in.Purge
 		id, purge := in.Module, j.Purge
 		work = func(ctx context.Context) error { return removeModule(ctx, h.env, h.log, h.dir, id, purge) }
 	}
@@ -242,6 +242,9 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, 
 	case !manifest.ValidID(in.Module):
 		return in, http.StatusBadRequest, "invalid_module"
 	case in.Action == ActionInstall && (in.Purge != nil || in.Confirm != nil):
+		return in, http.StatusBadRequest, "invalid_request"
+	// A missing purge must not silently mean "keep the data".
+	case in.Action == ActionRemove && in.Purge == nil:
 		return in, http.StatusBadRequest, "invalid_request"
 	case in.Purge != nil && *in.Purge && (in.Confirm == nil || *in.Confirm != in.Module):
 		return in, http.StatusBadRequest, "confirm_mismatch"

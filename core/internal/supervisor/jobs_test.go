@@ -193,9 +193,11 @@ func TestServeJobRefused(t *testing.T) {
 		{"confirm for install", `{"action":"install","module":"imkerei","confirm":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
 		{"purge with wrong confirm", `{"action":"remove","module":"imkerei","purge":true,"confirm":"imkere"}`, http.StatusBadRequest, "confirm_mismatch"},
 		{"purge without confirm", `{"action":"remove","module":"imkerei","purge":true}`, http.StatusBadRequest, "confirm_mismatch"},
+		{"purge missing", `{"action":"remove","module":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
+		{"confirm without purge", `{"action":"remove","module":"imkerei","confirm":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
 		{"unknown action", `{"action":"start","module":"imkerei"}`, http.StatusBadRequest, "invalid_action"},
-		{"invalid module", `{"action":"remove","module":"../etc"}`, http.StatusBadRequest, "invalid_module"},
-		{"reserved module", `{"action":"remove","module":"core"}`, http.StatusBadRequest, "invalid_module"},
+		{"invalid module", `{"action":"remove","module":"../etc","purge":false}`, http.StatusBadRequest, "invalid_module"},
+		{"reserved module", `{"action":"remove","module":"core","purge":false}`, http.StatusBadRequest, "invalid_module"},
 		{"two objects", `{"action":"remove","module":"imkerei"}{}`, http.StatusBadRequest, "invalid_request"},
 		{"no JSON", `action=install`, http.StatusBadRequest, "invalid_request"},
 		{"too large", `{"action":"install","module":"imkerei","x":"` + strings.Repeat("a", 1100) + `"}`, http.StatusRequestEntityTooLarge, "too_large"},
@@ -224,7 +226,7 @@ func TestServeOneJobAtATime(t *testing.T) {
 	s, dir := serveWithCatalog(t, d)
 	first := s.startJob(t, `{"action":"install","module":"imkerei"}`)
 	<-d.pullStarted
-	if code, body := s.post(t, JobsPath, `{"action":"remove","module":"imkerei"}`); code != http.StatusConflict || !strings.Contains(string(body), `"busy"`) {
+	if code, body := s.post(t, JobsPath, `{"action":"remove","module":"imkerei","purge":false}`); code != http.StatusConflict || !strings.Contains(string(body), `"busy"`) {
 		t.Fatalf("second job: %d %s", code, body)
 	}
 	if jobs, _ := s.jobs(t); len(jobs) != 1 || jobs[0].State != JobRunning {
@@ -235,7 +237,7 @@ func TestServeOneJobAtATime(t *testing.T) {
 		t.Fatalf("first job: %+v", j)
 	}
 	// Free again.
-	j := s.startJob(t, `{"action":"remove","module":"imkerei"}`)
+	j := s.startJob(t, `{"action":"remove","module":"imkerei","purge":false}`)
 	s.waitJob(t, j.ID)
 
 	// A CLI run holds the lock file: the job fails with locked.
@@ -271,7 +273,7 @@ func TestServeJobCodesHideErrors(t *testing.T) {
 		}, CodeForeignObject},
 		{"not running", `{"action":"install","module":"imkerei"}`, func(d *fakeDocker) { d.psState = "restarting" }, CodeStartTimeout},
 		{"up fails", `{"action":"install","module":"imkerei"}`, func(d *fakeDocker) { d.upErr = errors.New("compose up " + secret) }, CodeFailed},
-		{"not installed", `{"action":"remove","module":"imkerei"}`, nil, CodeNotInstalled},
+		{"not installed", `{"action":"remove","module":"imkerei","purge":false}`, nil, CodeNotInstalled},
 		{"down fails", `{"action":"remove","module":"imkerei","purge":true,"confirm":"imkerei"}`, func(d *fakeDocker) {
 			d.downErr = errors.New("compose down " + secret)
 		}, CodeFailed},
@@ -322,7 +324,7 @@ func TestServeKeepsTenJobs(t *testing.T) {
 	s, _ := serveWithCatalog(t, newFake())
 	var ids []string
 	for range maxJobs + 2 {
-		j := s.startJob(t, `{"action":"remove","module":"imkerei"}`)
+		j := s.startJob(t, `{"action":"remove","module":"imkerei","purge":false}`)
 		s.waitJob(t, j.ID)
 		ids = append(ids, j.ID)
 	}

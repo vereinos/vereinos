@@ -93,7 +93,7 @@ func TestServeRefusesForeignPeer(t *testing.T) {
 			for _, req := range []struct{ method, path, body string }{
 				{http.MethodGet, ModulesPath, ""},
 				{http.MethodGet, JobsPath, ""},
-				{http.MethodPost, JobsPath, `{"action":"remove","module":"imkerei"}`},
+				{http.MethodPost, JobsPath, `{"action":"remove","module":"imkerei","purge":false}`},
 			} {
 				r, _ := http.NewRequest(req.method, "http://supervisor"+req.path, strings.NewReader(req.body))
 				resp, err := client.Do(r)

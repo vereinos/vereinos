@@ -180,7 +180,7 @@ Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige M
 {"action": "remove", "module": "imkerei", "purge": true, "confirm": "imkerei"}
 ```
 
-- `purge` und `confirm` gibt es nur bei `remove` (sonst `400 invalid_request`). Mit `"purge": true` muss `confirm` gleich `module` sein, sonst `400 confirm_mismatch`, und Docker wird nicht gefragt.
+- `purge` und `confirm` gibt es nur bei `remove` (sonst `400 invalid_request`). Bei `remove` ist `purge` Pflicht (sonst `400 invalid_request`), damit ein fehlendes Feld nie still „Daten behalten“ heißt. Mit `"purge": true` muss `confirm` gleich `module` sein, sonst `400 confirm_mismatch`, und Docker wird nicht gefragt.
 - `install` nur für Katalog-IDs (sonst `404 not_in_catalog`). Das Manifest kommt ausschließlich aus dem Katalog. `--no-pull` und `--allow-rootful` gelten so, wie der Betreiber `serve` gestartet hat.
 - Ein zu großer Body ergibt `413 too_large`, eine ungültige Aktion `400 invalid_action`, eine ungültige Modul-ID `400 invalid_module`.
 - Antwort `202 {"job": {…}}`. Läuft schon ein Auftrag: `409 busy`. Gegen eine gleichzeitige Kommandozeile schützt die Sperrdatei; ein solcher Auftrag endet mit `locked`.
@@ -213,7 +213,13 @@ Die Oberfläche (**Verwaltung → Module**) nutzt diese Endpunkte des Kerns, all
 
 Die `POST`-Endpunkte verlangen eine frische Bestätigung (`403 reauth_required`), dann prüft der Kern ID und `confirm` (`400 invalid_module`, `400 confirm_mismatch`). Ohne `supervisor_socket` antworten alle vier mit `503 supervisor_off`, antwortet der Supervisor nicht oder falsch, mit `503 supervisor_unavailable`; `409 busy` und `404 not_in_catalog` reicht der Kern durch. Antworten des Supervisors prüft er wie oben: höchstens 256 KiB und 3 Sekunden, IDs als Modul-IDs, Rechte nach Muster, Zustände und Codes aus festen Listen.
 
-**Prüfprotokoll:** `module.install_requested` bzw. `module.remove_requested` (Akteur das Konto, Ziel `module/<id>`, Details `purge` und `job`) schreibt der Kern, sobald der Supervisor den Auftrag angenommen hat. Das Ergebnis steht als `module.job_finished` (Akteur `system/modules`, Details `job`, `action`, `purge`, `result`, `code`) im Protokoll, sobald `GET /api/v1/modules/jobs` es zum ersten Mal sieht, genau einmal. Welche Aufträge offen sind, hält der Kern nur im Arbeitsspeicher; nach einem Neustart des Kerns fehlt also nur dieser Eintrag.
+**Prüfprotokoll:** Der Kern schreibt drei Einträge je Auftrag, alle mit Ziel `module/<id>`:
+
+1. `module.install_requested` bzw. `module.remove_requested` (Akteur das Konto, Detail `purge`), **bevor** er den Supervisor fragt. Lässt sich der Eintrag nicht schreiben, antwortet er `500 internal` und ruft den Supervisor gar nicht auf: Kein Auftrag läuft ohne Eintrag mit Akteur.
+2. `module.job_started` (Akteur das Konto, Details `job`, `action`, `purge` und `request` = Nummer des Eintrags aus 1.), sobald der Supervisor mit `202` angenommen hat. Scheitert nur dieser Eintrag, bleibt die Antwort `202` (der Auftrag läuft schon), der Fehler steht im Log.
+3. `module.job_finished` (Akteur `system/modules`, Details `job`, `action`, `purge`, `result`, `code` und `requested_by` = Konto aus 1.), sobald `GET /api/v1/modules/jobs` das Ergebnis zum ersten Mal sieht, genau einmal.
+
+Steht ein `*_requested` ohne `module.job_started` im Protokoll, hat der Supervisor abgelehnt (`busy`, `not_in_catalog`, `confirm_mismatch`) oder nicht rechtzeitig geantwortet (`supervisor_unavailable`). Im zweiten Fall kann er den Auftrag trotzdem angenommen haben; ob er lief, zeigen `GET /v1/jobs` und das Log des Supervisors, ein `job_finished` schreibt der Kern dafür nicht. Welche Aufträge offen sind, hält der Kern nur im Arbeitsspeicher; nach einem Neustart des Kerns fehlt also nur `module.job_finished`.
 
 **Prüfen von Hand:** `vos-supervisor serve --socket /tmp/vs/s.sock --dir ./.supervisor --catalog modules --no-pull --allow-rootful` (Ordner `/tmp/vs` mit `0700`; außerhalb von Linux zusätzlich `--allow-unverified-peer`), Kern mit `VOS_SUPERVISOR_SOCKET=/tmp/vs/s.sock` starten. Auf der Seite **Verwaltung → Module** ein Modul hinzufügen; es zeigt „läuft“ und den Verbrauch, nach `vos-supervisor stop <id>` und „Aktualisieren“ (spätestens nach 10 Sekunden) „angehalten“. Mit `curl --unix-socket /tmp/vs/s.sock http://x/v1/jobs` lassen sich die Antworten direkt ansehen.
 

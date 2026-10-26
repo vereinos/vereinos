@@ -25,6 +25,7 @@ const (
 const (
 	ActionInstallRequested = "module.install_requested"
 	ActionRemoveRequested  = "module.remove_requested"
+	ActionJobStarted       = "module.job_started"
 	ActionJobFinished      = "module.job_finished"
 )
 
@@ -46,7 +47,8 @@ type pendingJobs struct {
 	jobs []pendingJob // oldest first
 }
 
-type pendingJob struct{ id, module, action string }
+// pendingJob remembers who asked for the job: job_finished names them.
+type pendingJob struct{ id, module, action, requestedBy string }
 
 func (p *pendingJobs) add(j pendingJob) {
 	p.mu.Lock()
@@ -200,7 +202,8 @@ func (h *handler) recordEnd(r *http.Request, j Job) {
 		}
 		return
 	}
-	details := map[string]string{"job": j.ID, "action": j.Action, "result": j.State, "code": j.Code, "purge": strconv.FormatBool(j.Purge)}
+	details := map[string]string{"job": j.ID, "action": j.Action, "result": j.State, "code": j.Code, "purge": strconv.FormatBool(j.Purge),
+		"requested_by": p.requestedBy}
 	if _, err := h.opts.Audit.Append(r.Context(), audit.Entry{Actor: systemActor, Action: ActionJobFinished,
 		Target: audit.Target{Type: "module", ID: j.Module}, Details: details}); err != nil {
 		h.log.ErrorContext(r.Context(), "modules api: recording the end of a job failed; trying again on the next request", "job", j.ID, "err", err)
@@ -272,11 +275,27 @@ func readManageBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	return body, true
 }
 
-// start asks the supervisor for the job, records the request in the audit
-// log and remembers the job to record its end.
+// start records the request in the audit log, asks the supervisor for the
+// job, records its ID and remembers the job to record its end. Without the
+// request entry the supervisor is not called: no job runs unrecorded, and
+// one that the supervisor accepted after the client gave up still has it.
 func (h *handler) start(w http.ResponseWriter, r *http.Request, p access.Principal, in JobRequest) {
 	sup := h.supervisor(w)
 	if sup == nil {
+		return
+	}
+	actor := audit.Actor{Type: audit.ActorUser, ID: p.ID}
+	target := audit.Target{Type: "module", ID: in.Module}
+	purge := strconv.FormatBool(in.Purge)
+	action := ActionInstallRequested
+	if in.Action == ActionRemove {
+		action = ActionRemoveRequested
+	}
+	seq, err := h.opts.Audit.Append(r.Context(), audit.Entry{Actor: actor, Action: action, Target: target,
+		Details: map[string]string{"purge": purge}})
+	if err != nil {
+		h.log.ErrorContext(r.Context(), "modules api: recording a job request failed; the job was not started", "module", in.Module, "action", in.Action, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
 	j, err := sup.StartJob(r.Context(), in)
@@ -294,18 +313,12 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request, p access.Princip
 		h.unavailable(w, r, "starting a job", err)
 		return
 	}
-	action := ActionInstallRequested
-	if in.Action == ActionRemove {
-		action = ActionRemoveRequested
-	}
 	// The job runs already: a failed entry is logged, the answer stays 202.
-	if _, err := h.opts.Audit.Append(r.Context(), audit.Entry{
-		Actor: audit.Actor{Type: audit.ActorUser, ID: p.ID}, Action: action, Target: audit.Target{Type: "module", ID: in.Module},
-		Details: map[string]string{"purge": strconv.FormatBool(in.Purge), "job": j.ID},
-	}); err != nil {
-		h.log.ErrorContext(r.Context(), "modules api: recording a job request failed", "job", j.ID, "module", in.Module, "action", in.Action, "err", err)
+	if _, err := h.opts.Audit.Append(r.Context(), audit.Entry{Actor: actor, Action: ActionJobStarted, Target: target,
+		Details: map[string]string{"job": j.ID, "action": in.Action, "purge": purge, "request": strconv.FormatInt(seq, 10)}}); err != nil {
+		h.log.ErrorContext(r.Context(), "modules api: recording a started job failed", "job", j.ID, "module", in.Module, "action", in.Action, "err", err)
 	}
-	h.pending.add(pendingJob{id: j.ID, module: j.Module, action: j.Action})
+	h.pending.add(pendingJob{id: j.ID, module: j.Module, action: j.Action, requestedBy: p.ID})
 	h.log.InfoContext(r.Context(), "modules api: job started", "job", j.ID, "module", in.Module, "action", in.Action, "purge", in.Purge)
 	writeJSON(w, http.StatusAccepted, struct {
 		Job jobJSON `json:"job"`
