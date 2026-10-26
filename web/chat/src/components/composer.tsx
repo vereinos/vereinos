@@ -27,7 +27,8 @@ const ERRORS = new Set([
  * Text field, paper clip and send button. On a desktop Enter sends and
  * Shift+Enter starts a new line; on touch screens only the button sends.
  * Up to MAX_ATTACHMENTS files go along; sending waits until all are
- * uploaded. A failed send keeps text and files.
+ * uploaded, and a file that failed must be removed or tried again first,
+ * so none is left out unnoticed. A failed send keeps text and files.
  */
 export function Composer({ conversation }: { conversation: number }) {
   const { t } = useTranslation();
@@ -41,6 +42,7 @@ export function Composer({ conversation }: { conversation: number }) {
   const files = state.uploads.get(conversation) ?? [];
   const uploading = files.some((f) => f.status === 'queued' || f.status === 'uploading');
   const ready = files.some((f) => f.status === 'done');
+  const failed = files.filter((f) => f.status === 'error');
 
   // Opening a conversation puts the cursor here.
   useEffect(() => {
@@ -51,7 +53,7 @@ export function Composer({ conversation }: { conversation: number }) {
   const tooLong = count > MAX_MESSAGE;
   const empty = text.trim() === '' && !ready;
   const touch = matches(TOUCH);
-  const blocked = empty || tooLong || sending || uploading;
+  const blocked = empty || tooLong || sending || uploading || failed.length > 0;
 
   const send = async () => {
     if (blocked) return;
@@ -91,6 +93,7 @@ export function Composer({ conversation }: { conversation: number }) {
     count >= COUNTER_FROM && `${ids}-counter`,
     error && `${ids}-error`,
     uploading && `${ids}-wait`,
+    failed.length > 0 && `${ids}-failed`,
   ]
     .filter(Boolean)
     .join(' ');
@@ -144,6 +147,11 @@ export function Composer({ conversation }: { conversation: number }) {
       {uploading && (
         <p id={`${ids}-wait`} className="text-body-small text-on-surface-variant px-1">
           {t('files.wait')}
+        </p>
+      )}
+      {failed.length > 0 && (
+        <p id={`${ids}-failed`} className="text-body-small text-error px-1" data-failed>
+          {t(failed.some((f) => f.retry) ? 'files.failedRetry' : 'files.failed', { count: failed.length })}
         </p>
       )}
       {!touch && (

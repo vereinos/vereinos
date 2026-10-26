@@ -237,9 +237,10 @@ type Preview struct {
 }
 
 // SetThumbnail makes p the preview image of the complete, unsent image
-// upload id of subject. A content no attachment uses yet counts against
-// quota like an upload (ErrQuota), in the same transaction. A replaced
-// preview is left to Collect.
+// upload id of subject. It must fit into quota (ErrQuota), checked in the
+// same transaction, even if p is stored already: otherwise the answer at
+// a full quota would tell whether anyone in the club has that content.
+// A replaced preview is left to Collect.
 func (s *Store) SetThumbnail(ctx context.Context, subject string, id int64, p Preview, quota int64, now time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var complete, image bool
@@ -256,19 +257,12 @@ func (s *Store) SetThumbnail(ctx context.Context, subject string, id int64, p Pr
 		case !image:
 			return ErrNotImage
 		}
-		var counted bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE sha256 = ?)
-			OR EXISTS (SELECT 1 FROM attachments WHERE thumb_sha256 = ?)`, p.SHA256, p.SHA256).Scan(&counted); err != nil {
-			return fmt.Errorf("store: thumbnail: %w", err)
+		used, err := usedBytes(ctx, tx)
+		if err != nil {
+			return err
 		}
-		if !counted {
-			used, err := usedBytes(ctx, tx)
-			if err != nil {
-				return err
-			}
-			if used+p.Size > quota {
-				return ErrQuota
-			}
+		if used+p.Size > quota {
+			return ErrQuota
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO blobs (sha256, size, created_at) VALUES (?, ?, ?)
 			ON CONFLICT (sha256) DO NOTHING`, p.SHA256, p.Size, FormatTime(now)); err != nil {

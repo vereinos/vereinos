@@ -449,26 +449,40 @@ func TestOpenUploadsPerAccount(t *testing.T) {
 func TestPreviewQuota(t *testing.T) {
 	e := newEnv(t, events.Options{})
 	opts := e.opts
-	opts.QuotaBytes = int64(len(pngData)) + 10
+	opts.QuotaBytes = int64(len(pngData)+len(jpegData)) + 10
 	e.restart(opts)
-	e.account("a")
+	e.account("a", "b")
 	g := e.group("a")
+	e.upload("b", e.group("b").ID, "y.jpg", jpegData)
 	att, _ := e.upload("a", g.ID, "x.png", pngData)
 	thumb := fmt.Sprintf("/api/v1/uploads/%d/thumbnail", att.ID)
-	if r := e.raw("a", "PUT", thumb, bytes.NewReader(jpegData), int64(len(jpegData))); r.status != 507 || r.errCode() != "quota_exceeded" {
-		t.Fatalf("preview over the quota: %d %s", r.status, r.body)
+	// At a full quota every preview is refused alike, whether its content
+	// is new, someone else's or one's own: the answer tells nothing.
+	var first reply
+	for i, data := range [][]byte{webpData, jpegData, pngData} {
+		r := e.raw("a", "PUT", thumb, bytes.NewReader(data), int64(len(data)))
+		if r.status != 507 || r.errCode() != "quota_exceeded" {
+			t.Fatalf("preview %d over the quota: %d %s", i, r.status, r.body)
+		}
+		if i == 0 {
+			first = r
+		} else if string(r.body) != string(first.body) {
+			t.Fatalf("answers differ: %s / %s", first.body, r.body)
+		}
 	}
-	if f := e.blobFiles(); len(f) != 1 {
-		t.Fatalf("%d contents after a refused preview", len(f))
+	if f := e.blobFiles(); len(f) != 2 {
+		t.Fatalf("%d contents after refused previews", len(f))
 	}
 	if f := e.tempFiles(); len(f) != 0 {
 		t.Fatalf("temporary files left: %v", f)
 	}
-	// A content that counts already costs nothing more.
+	opts.QuotaBytes += int64(len(pngData))
+	e.restart(opts)
 	if r := e.raw("a", "PUT", thumb, bytes.NewReader(pngData), int64(len(pngData))); r.status != 204 {
-		t.Fatalf("preview of a counted content: %d %s", r.status, r.body)
+		t.Fatalf("preview within the quota: %d %s", r.status, r.body)
 	}
-	if used, err := e.st.UsedBytes(context.Background()); err != nil || used != int64(len(pngData)) {
+	// A content that is stored already takes no more room.
+	if used, err := e.st.UsedBytes(context.Background()); err != nil || used != int64(len(pngData)+len(jpegData)) {
 		t.Fatalf("used %d %v", used, err)
 	}
 	// A preview without readable size is no preview.

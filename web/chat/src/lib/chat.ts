@@ -48,9 +48,23 @@ export interface PendingFile {
   error?: string;
   /** After an error: the upload can start again (retryFile) without picking the file anew. */
   retry?: boolean;
-  /** The browser takes it for an image (photos may carry place and device). */
+  /** It looks like an image (photos may carry place and device), see isImage. */
   image: boolean;
   attachment?: Attachment;
+}
+
+/** Endings of picture formats that may carry EXIF data. */
+const IMAGE_ENDING = /\.(heic|heif|jpe?g|png|webp|avif|tiff?)$/i;
+
+/**
+ * Whether file looks like an image: by the type the browser reports, or,
+ * where it reports none or a generic one (some phones do for HEIC photos
+ * from the gallery), by the ending of its name.
+ */
+export function isImage(file: Pick<File, 'name' | 'type'>): boolean {
+  if (file.type.startsWith('image/')) return true;
+  if (file.type !== '' && file.type !== 'application/octet-stream') return false;
+  return IMAGE_ENDING.test(file.name);
 }
 
 /** What attach could not do: count files did not fit in the message. */
@@ -340,11 +354,14 @@ export class ChatStore {
 
   /**
    * Sends text with the uploaded files of the conversation; returns null
-   * or the error code. Draft and files stay on failure.
+   * or the error code. Draft and files stay on failure. While a file is
+   * uploading or has failed nothing is sent, so no file is left out
+   * unnoticed: a failed one must be removed or tried again first.
    */
   async send(id: number, text: string): Promise<string | null> {
     const files = this.state.uploads.get(id) ?? [];
     if (files.some((f) => f.status === 'queued' || f.status === 'uploading')) return 'uploading';
+    if (files.some((f) => f.status === 'error')) return 'failed_files';
     const ids = files.flatMap((f) => (f.status === 'done' && f.attachment ? [f.attachment.id] : []));
     try {
       const m = await api.send(id, text, ids);
@@ -396,7 +413,7 @@ export class ChatStore {
     const max = this.state.me?.files?.max_bytes ?? Infinity;
     const added = taken.map((file): PendingFile => {
       const key = ++this.fileKey;
-      const base = { key, name: file.name, size: file.size, received: 0, image: file.type.startsWith('image/') };
+      const base = { key, name: file.name, size: file.size, received: 0, image: isImage(file) };
       if (file.size > max) return { ...base, status: 'error', error: 'file_too_large' };
       this.picked.set(key, file);
       return { ...base, status: 'queued' };

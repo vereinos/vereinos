@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Attachment } from './lib/api';
+import { isImage } from './lib/chat';
 import { goTo } from './lib/navigate';
 import { body, calls, click, flush, json, ME, message, renderApp, stubApi, type } from './test/helpers';
 
@@ -50,6 +51,31 @@ function uploadServer(size: number, opts: { chunk?: number; conflictAt?: number;
   };
   return { routes, offsets, pieces };
 }
+
+const FAILED = {
+  de: 'Eine Datei wurde nicht hochgeladen. Entferne sie, dann kannst du senden.',
+  en: 'A file was not uploaded. Remove it, then you can send.',
+};
+
+describe('isImage', () => {
+  it.each([
+    ['foto.jpg', 'image/jpeg', true],
+    ['ohne-endung', 'image/heic', true],
+    ['IMG_0001.HEIC', '', true],
+    ['IMG_0001.heif', 'application/octet-stream', true],
+    ['bild.jpeg', '', true],
+    ['bild.png', 'application/octet-stream', true],
+    ['bild.webp', '', true],
+    ['scan.tif', '', true],
+    ['liste.txt', '', false],
+    ['daten.bin', 'application/octet-stream', false],
+    ['heic.pdf', '', false],
+    // A specific type the browser knows wins over the ending.
+    ['Rechnung.jpg', 'application/pdf', false],
+  ] as const)('%s (%s): %s', (name, type, image) => {
+    expect(isImage({ name, type })).toBe(image);
+  });
+});
 
 describe('files', () => {
   it('uploads in pieces with the right offsets and sends once all are up', async () => {
@@ -124,9 +150,15 @@ describe('files', () => {
     expect(chip.querySelector('[data-retry]')).toBeNull();
     // What was reserved goes at once.
     if (method === 'PUT') expect(calls(mock)).toContain('DELETE /api/v1/uploads/7');
-    // A failed file does not block sending a text.
-    expect(sendButton(container).disabled).toBe(true);
+    // A failed file blocks sending, so it is not left out unnoticed; the
+    // hint says what to do. Once it is removed, the text goes.
     await type(container.querySelector('textarea'), 'Hallo');
+    expect(sendButton(container).disabled).toBe(true);
+    const hint = container.querySelector('[data-failed]');
+    expect(hint?.textContent).toBe(FAILED[language]);
+    expect(container.querySelector('textarea')?.getAttribute('aria-describedby')).toContain(hint?.id);
+    await click(chip.querySelector('button[aria-label$="entfernen"], button[aria-label^="Remove"]') as HTMLButtonElement);
+    expect(container.querySelector('[data-failed]')).toBeNull();
     expect(sendButton(container).disabled).toBe(false);
   });
 
@@ -207,6 +239,59 @@ describe('files', () => {
     expect(container.querySelector('[data-chip]')?.getAttribute('data-chip')).toBe('done');
     expect(server.offsets).toEqual([0, 4, 8]);
     expect(calls(mock).filter((c) => c === 'POST /api/v1/conversations/1/uploads')).toHaveLength(2);
+  });
+
+  it('blocks sending while a file can be tried again, and sends all after the retry', async () => {
+    const server = uploadServer(10);
+    let refuse = true;
+    const mock = stubApi({
+      ...server.routes,
+      'POST /api/v1/conversations/1/uploads': () => {
+        if (!refuse) return server.routes['POST /api/v1/conversations/1/uploads']();
+        refuse = false;
+        return json({ error: 'network' }, 503);
+      },
+      'POST /api/v1/conversations/1/messages': () =>
+        json(message({ id: 5, author: 'sub-me', body: 'Fotos', attachments: [attachment({ id: 7 })] }), 201),
+    });
+    const { container } = await renderApp({ path: '/c/1', language: 'en' });
+    await pick(container, [new File(['0123456789'], 'a.txt')]);
+    await type(container.querySelector('textarea'), 'Fotos');
+    expect(sendButton(container).disabled).toBe(true);
+    expect(container.querySelector('[data-failed]')?.textContent).toBe(
+      'A file was not uploaded. Upload it again or remove it, then you can send.',
+    );
+    // Enter does not send around the disabled button either.
+    await act(async () => {
+      container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(calls(mock)).not.toContain('POST /api/v1/conversations/1/messages');
+
+    await click(container.querySelector('[data-retry]') as HTMLButtonElement);
+    expect(container.querySelector('[data-failed]')).toBeNull();
+    expect(sendButton(container).disabled).toBe(false);
+    await click(sendButton(container));
+    const sent = mock.mock.calls.find(([u, i]) => String(u) === '/api/v1/conversations/1/messages' && i?.method === 'POST');
+    expect(body(sent?.[1])).toEqual({ body: 'Fotos', attachments: [7] });
+  });
+
+  it('counts the failed files in the hint', async () => {
+    const mock = stubApi({ 'GET /api/v1/me': () => json({ ...ME, files: { max_bytes: 5, chunk_bytes: 4 } }) });
+    const { container } = await renderApp({ path: '/c/1' });
+    await pick(container, [new File(['0123456789'], 'a.bin'), new File(['0123456789'], 'b.bin')]);
+    expect(calls(mock).some((c) => c.includes('/uploads'))).toBe(false);
+    expect(container.querySelector('[data-failed]')?.textContent).toBe(
+      '2 Dateien wurden nicht hochgeladen. Entferne sie, dann kannst du senden.',
+    );
+  });
+
+  it('shows the hint about place and device for photos without a type from the browser', async () => {
+    stubApi({ 'POST /api/v1/conversations/1/uploads': () => new Promise<Response>(() => {}) });
+    const { container } = await renderApp({ path: '/c/1' });
+    await pick(container, [new File(['x'], 'liste.txt', { type: '' })]);
+    expect(container.querySelector('[data-exif]')).toBeNull();
+    await pick(container, [new File(['x'], 'IMG_0042.HEIC', { type: '' })]);
+    expect(container.querySelector('[data-exif]')).not.toBeNull();
   });
 
   it('marks the file when the session ends during the upload', async () => {
