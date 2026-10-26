@@ -18,6 +18,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/backup"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 )
 
@@ -43,9 +44,13 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
   vos-supervisor list [--dir <dir>]
       Shows the installed modules and the state of their containers.
   vos-supervisor serve --socket <path> [--socket-group <group>] [--dir <dir>]
-      Answers GET /v1/modules on a unix socket (never TCP) with the state
-      and resource usage of the installed modules, for vos-core. Reads
-      only; stops on SIGTERM and removes the socket.
+                       [--catalog <dir>] [--no-pull] [--allow-rootful]
+                       [--allow-unverified-peer]
+      Answers vos-core on a unix socket (never TCP): the state and resource
+      usage of the installed modules, the module catalog, and jobs that
+      install a module of the catalog or remove one, one at a time. Only
+      the own user and the --socket-group may connect (SO_PEERCRED on
+      Linux). Stops on SIGTERM, cancels a running job, removes the socket.
   vos-supervisor stop <id> [--dir <dir>]
       Stops the module's container; it stays stopped until start.
   vos-supervisor start <id> [--dir <dir>]
@@ -54,18 +59,42 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       Removes the module's containers, networks and state. Its data volume
       (or database and credentials) is kept, so installing the module again
       finds the data, unless --purge deletes it too.
+  vos-supervisor backup create <id> [--out-dir <dir>] [--keep-days N]
+                        [--recipients <file>] [--dir <dir>]
+      Dumps the PostgreSQL database of the module (pg_dump in its db
+      container), encrypts it to the keys in the recipients file and
+      deletes its backups older than N days (default 14; the 3 newest
+      stay). Prints the path of the new file.
+  vos-supervisor backup verify <file> [--identity <file>|-]
+      Checks the .sha256 file; with the identity the whole backup.
+  vos-supervisor backup restore <file> --identity <file>|- [--yes] [--dir <dir>]
+      Replaces the module's database with the backup. The module must be
+      installed, in the version of the backup or a newer one.
 
 Flags:
   --manifest <file>  the module manifest (module.json) to install
   --digest sha256:…  refuse the image unless it has exactly this digest
   --no-pull          use the image already present locally, do not pull
-  --allow-rootful    accept a Docker daemon running as root (development only)
+                     (serve: for every job)
+  --allow-rootful    accept a Docker daemon running as root (development
+                     only; serve: for every job)
   --purge            remove: also delete the module's data, irrevocably
-  --yes              remove --purge: do not ask for confirmation
+  --yes              remove --purge, backup restore: do not ask for confirmation
+  --out-dir <dir>    backup: directory of the backups (or VOS_BACKUP_DIR),
+                     default /var/backups/vereinos/modules; mode 0700
+  --keep-days N      backup create: delete backups older than N days
+  --recipients <f>   backup create: public keys, default
+                     /etc/vereinos/backup-recipients.txt
+  --identity <f>|-   backup verify, restore: private key file, - for stdin
   --socket <path>    serve: absolute path of the socket; its directory must
                      belong to you and not be writable by group or others
   --socket-group <g> serve: group of the socket (mode 0660), e.g. the group
                      vos-core runs as; a name or the numeric group ID
+  --catalog <dir>    serve: the module catalog, <dir>/<id>/module.json,
+                     default /usr/share/vereinos/catalog
+  --allow-unverified-peer
+                     serve: accept jobs on systems without SO_PEERCRED
+                     (not Linux), development only
   --dir <dir>        state directory (or VOS_SUPERVISOR_DIR), default
                      /var/lib/vereinos-supervisor; must belong to you, mode 0700
 
@@ -73,7 +102,7 @@ Docker is called through the docker CLI; DOCKER_HOST selects the daemon
 (e.g. the rootless socket). See docs/supervisor.md.
 
 Exit codes: 0 success, 1 Docker or runtime error, 2 wrong usage, invalid
-manifest or configuration.
+manifest or configuration, no matching identity, 3 damaged backup.
 `
 
 // Env is what a command needs from its surroundings.
@@ -125,6 +154,8 @@ func Main(ctx context.Context, args []string, env Env) int {
 		err = start(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "remove":
 		err = remove(ctx, args[1:], env, log)
+	case len(args) >= 1 && args[0] == "backup":
+		err = backupCmd(ctx, args[1:], env, log)
 	default:
 		fmt.Fprint(env.Stderr, usage)
 		return exitUsage
@@ -136,6 +167,9 @@ func Main(ctx context.Context, args []string, env Env) int {
 	case errors.Is(err, flag.ErrHelp):
 		fmt.Fprint(env.Stderr, usage)
 		return exitOK
+	case errors.Is(err, backup.ErrCorrupt):
+		fmt.Fprintf(env.Stderr, "vos-supervisor: %s\n", err)
+		return exitCorrupt
 	case errors.As(err, &ue):
 		fmt.Fprintf(env.Stderr, "vos-supervisor: %s\n", err)
 		return exitUsage
@@ -180,6 +214,7 @@ func stateDir(flagDir string, env Env) (string, error) {
 }
 
 type installOptions struct {
+	// manifest is the path of module.json, only for the sign-in hint.
 	manifest     string
 	digest       string
 	noPull       bool
@@ -187,7 +222,7 @@ type installOptions struct {
 	dir          string
 }
 
-func install(ctx context.Context, args []string, env Env, log *slog.Logger) (err error) {
+func install(ctx context.Context, args []string, env Env, log *slog.Logger) error {
 	var o installOptions
 	fs := newFlags("install")
 	fs.StringVar(&o.manifest, "manifest", "", "path of the module manifest (module.json)")
@@ -208,10 +243,19 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) (err
 	if err != nil {
 		return err
 	}
+	o.dir = dir
 	raw, err := os.ReadFile(o.manifest)
 	if err != nil {
 		return usagef("manifest %s: %v", o.manifest, err)
 	}
+	return installFromManifest(ctx, env, log, raw, o)
+}
+
+// installFromManifest installs the module of the manifest raw into the
+// state directory o.dir (absolute). install and the jobs of serve share it;
+// serve takes raw only from its catalog.
+func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []byte, o installOptions) (err error) {
+	dir := o.dir
 	m, err := manifest.Parse(raw)
 	if err != nil {
 		return usagef("manifest %s: %v", o.manifest, err)
@@ -251,16 +295,16 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) (err
 		return err
 	}
 	if prev != nil && prev.Version != m.Version {
-		return usagef("module %s: version %s is installed; installing %s would be an update, and updating modules is not supported yet (planned in #20)", m.ID, prev.Version, m.Version)
+		return withCode(CodeUpdateNotSupported, usagef("module %s: version %s is installed; installing %s would be an update, and updating modules is not supported yet (planned in #20)", m.ID, prev.Version, m.Version))
 	}
 
 	info, err := env.Docker.Info(ctx)
 	if err != nil {
-		return fmt.Errorf("%w\nIs Docker installed and running? DOCKER_HOST selects the daemon, e.g. the rootless socket (docs/supervisor.md)", err)
+		return withCode(CodeDockerUnavailable, fmt.Errorf("%w\nIs Docker installed and running? DOCKER_HOST selects the daemon, e.g. the rootless socket (docs/supervisor.md)", err))
 	}
 	if !info.Rootless() {
 		if !o.allowRootful {
-			return usagef("the Docker daemon runs as root; the supervisor needs rootless Docker (docs/supervisor.md). For development only: --allow-rootful")
+			return withCode(CodeRootful, usagef("the Docker daemon runs as root; the supervisor needs rootless Docker (docs/supervisor.md). For development only: --allow-rootful"))
 		}
 		log.Warn("Docker daemon runs as root; allowed by --allow-rootful, use this only for development")
 	}
@@ -269,12 +313,12 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) (err
 	if !o.noPull {
 		log.Info("pulling image", "image", ref)
 		if err := env.Docker.Pull(ctx, ref); err != nil {
-			return err
+			return withCode(CodePullFailed, err)
 		}
 	}
 	img, err := env.Docker.ImageInspect(ctx, ref)
 	if err != nil {
-		return err
+		return withCode(CodePullFailed, err)
 	}
 	pinnedRef, digest, err := pin(m.Image, img)
 	if err != nil {
@@ -284,7 +328,7 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) (err
 		return usagef("image %s has digest %s, expected %s", ref, digest, o.digest)
 	}
 	if prev != nil && prev.Digest != digest {
-		return usagef("module %s %s is installed with image %s, but %s now has digest %s; a changed image is an update, and updating modules is not supported yet (planned in #20)", m.ID, m.Version, prev.Digest, ref, digest)
+		return withCode(CodeUpdateNotSupported, usagef("module %s %s is installed with image %s, but %s now has digest %s; a changed image is an update, and updating modules is not supported yet (planned in #20)", m.ID, m.Version, prev.Digest, ref, digest))
 	}
 
 	existing, err := checkOwnership(ctx, env.Docker, m)
@@ -319,7 +363,7 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) (err
 		return err
 	}
 	if err := waitRunning(ctx, env, project, file, m.ID, pg); err != nil {
-		return fmt.Errorf("%w; see docker compose -p %s -f %s logs", err, project, file)
+		return withCode(CodeStartTimeout, fmt.Errorf("%w; see docker compose -p %s -f %s logs", err, project, file))
 	}
 
 	st := State{ID: m.ID, Version: m.Version, Image: pinnedRef, Digest: digest, InstalledAt: env.Now().UTC().Truncate(time.Second)}
@@ -407,7 +451,7 @@ func checkOwnership(ctx context.Context, d Docker, m *manifest.Manifest) (map[do
 			if project != "" {
 				owner = "Compose project " + project
 			}
-			return nil, usagef("module %s: the %s %s already exists, but belongs to %s, not to %s; nothing was changed. %s", m.ID, o.kind, o.name, owner, want, ownershipHint(o))
+			return nil, withCode(CodeForeignObject, usagef("module %s: the %s %s already exists, but belongs to %s, not to %s; nothing was changed. %s", m.ID, o.kind, o.name, owner, want, ownershipHint(o)))
 		}
 		existing[o] = true
 	}
@@ -430,12 +474,12 @@ func ownershipHint(o dockerObject) string {
 func preparePostgres(ctx context.Context, env Env, log *slog.Logger, dir, id string, noPull, volumeExists bool) (DBFiles, error) {
 	if noPull {
 		if _, err := env.Docker.ImageInspect(ctx, postgresPullRef); err != nil {
-			return DBFiles{}, fmt.Errorf("%w\nWith --no-pull the PostgreSQL image must be present: docker pull %s", err, postgresPullRef)
+			return DBFiles{}, withCode(CodePullFailed, fmt.Errorf("%w\nWith --no-pull the PostgreSQL image must be present: docker pull %s", err, postgresPullRef))
 		}
 	} else {
 		log.Info("pulling image", "image", postgresPullRef)
 		if err := env.Docker.Pull(ctx, postgresPullRef); err != nil {
-			return DBFiles{}, err
+			return DBFiles{}, withCode(CodePullFailed, err)
 		}
 	}
 	sdir := moduleSecretsDir(dir, id)
@@ -700,7 +744,7 @@ var purgeSteps = []purgeStep{
 	}},
 }
 
-func remove(ctx context.Context, args []string, env Env, log *slog.Logger) (err error) {
+func remove(ctx context.Context, args []string, env Env, log *slog.Logger) error {
 	fs := newFlags("remove")
 	purge := fs.Bool("purge", false, "also delete the module's data")
 	yes := fs.Bool("yes", false, "do not ask before deleting data")
@@ -718,14 +762,20 @@ func remove(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 			return err
 		}
 	}
+	return removeModule(ctx, env, log, dir, id, *purge)
+}
 
+// removeModule removes module id from the state directory dir (absolute)
+// and, with purge, its data. The caller has checked id and, for purge, the
+// confirmation. remove and the jobs of serve share it.
+func removeModule(ctx context.Context, env Env, log *slog.Logger, dir, id string, purge bool) (err error) {
 	exists, unlock, err := lockModule(dir, id)
 	if err != nil {
 		return err
 	}
 	defer releaseLock(unlock, &err)
-	if !exists && !*purge {
-		return usagef("module %s is not installed (installed modules: vos-supervisor list)", id)
+	if !exists && !purge {
+		return withCode(CodeNotInstalled, usagef("module %s is not installed (installed modules: vos-supervisor list)", id))
 	}
 	// Checked before anything is deleted, like modules/<id>.
 	hasSecrets, err := existingSecretsDir(dir, id)
@@ -752,14 +802,14 @@ func remove(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 		defer removeStub(file, &err)
 	}
 	retry := "vos-supervisor remove " + id
-	if *purge {
+	if purge {
 		retry += " --purge"
 	}
-	log.Info("removing module", "module", id, "purge", *purge)
+	log.Info("removing module", "module", id, "purge", purge)
 	if err := env.Docker.ComposeDown(ctx, Project(id), file); err != nil {
 		return fmt.Errorf("%w\nNothing was deleted from the state directory; once Docker works, run %s again to continue", err, retry)
 	}
-	if *purge {
+	if purge {
 		for _, s := range purgeSteps {
 			log.Info("deleting module data", "module", id, "data", s.what)
 			if err := s.run(ctx, env.Docker, dir, id); err != nil {
@@ -774,7 +824,7 @@ func remove(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 	}
 
 	switch {
-	case *purge:
+	case purge:
 		fmt.Fprintf(env.Stdout, "Module %s and its data removed.\n", id)
 	case hasSecrets:
 		fmt.Fprintf(env.Stdout, "Module %s removed; its database was kept (volume %s, credentials in %s). Delete them with: vos-supervisor remove %s --purge\n", id, DBVolume(id), moduleSecretsDir(dir, id), id)
@@ -782,7 +832,7 @@ func remove(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 		fmt.Fprintf(env.Stdout, "Module %s removed; its data was kept (volume %s). Delete it with: vos-supervisor remove %s --purge\n", id, Volume(id), id)
 	}
 	fmt.Fprintf(env.Stdout, "If the module was registered for sign-in, also remove its client in the core: vos-core oidc-client remove %s\n", id)
-	log.Info("module removed", "module", id, "purge", *purge)
+	log.Info("module removed", "module", id, "purge", purge)
 	log.Info("if the module was registered for sign-in, remove its client in the core",
 		"command", "vos-core oidc-client remove "+id)
 	return nil

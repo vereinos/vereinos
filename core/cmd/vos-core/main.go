@@ -20,6 +20,9 @@
 //
 // `vos-core config set|unset|get` changes one key of the configuration file
 // (see configcmd.go).
+//
+// `vos-core backup keygen|create|verify|restore` backs up and restores the
+// core data, encrypted (see backup.go).
 package main
 
 import (
@@ -46,6 +49,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/backup"
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/certs"
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
@@ -103,6 +107,8 @@ func main() {
 			os.Exit(runTLS(context.Background(), os.Args[2:], env))
 		case "config":
 			os.Exit(runConfig(os.Args[2:], env))
+		case "backup":
+			os.Exit(runBackupMain(os.Args[2:], env))
 		}
 	}
 	cfg, err := config.Load(os.Environ())
@@ -112,6 +118,12 @@ func main() {
 	}
 	logStartup(slog.Default(), func(l slog.Level) { slog.SetLogLoggerLevel(l) }, cfg)
 
+	// Before core.key: a restore running at the same time may just be
+	// moving it.
+	unlock, code := lockDataDir(cfg.DataDir, os.Stderr)
+	if code != 0 {
+		os.Exit(code)
+	}
 	key, err := auth.LoadKey(cfg.DataDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "vos-core: %v\n", err)
@@ -124,10 +136,32 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	err = run(ctx, cfg, key)
 	stop()
+	_ = unlock()
 	if err != nil {
 		slog.Error("vos-core stopped", "err", err)
 		os.Exit(exitRuntime)
 	}
+}
+
+// lockDataDir creates data_dir if needed and holds <data_dir>/core.lock
+// until unlock, so `vos-core backup restore` and a second vos-core cannot
+// run on the same data at the same time. It returns an exit code other
+// than 0 after a message on w.
+func lockDataDir(dataDir string, w io.Writer) (unlock func() error, code int) {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		fmt.Fprintf(w, "vos-core: create data directory: %v\n", err)
+		return nil, exitRuntime
+	}
+	unlock, err := backup.TryLock(filepath.Join(dataDir, coreLockFile))
+	if errors.Is(err, backup.ErrLocked) {
+		fmt.Fprintf(w, "vos-core: %s is in use: another vos-core or `vos-core backup restore` runs on this data directory\n", filepath.Join(dataDir, coreLockFile))
+		return nil, exitRuntime
+	}
+	if err != nil {
+		fmt.Fprintf(w, "vos-core: %v\n", err)
+		return nil, exitRuntime
+	}
+	return unlock, 0
 }
 
 // run opens the store, starts the purge loop and serves until ctx ends or

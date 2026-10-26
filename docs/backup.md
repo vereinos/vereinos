@@ -1,0 +1,183 @@
+# Backup und Wiederherstellung
+
+Ein Plattenschaden, ein Bedienfehler oder ein missglücktes Update dürfen den Verein nicht alle Daten kosten. VereinOS sichert deshalb mit je einem Befehl:
+
+- **den Kern** (`vos-core backup …`): die Datenbank `core.db` mit Mitgliedern, Konten, Rollen und Prüfprotokoll, den Schlüssel `core.key` und die PDFs im [Postfach](postfach.md);
+- **jedes Modul mit eigener Datenbank** (`vos-supervisor backup …`): die PostgreSQL-Datenbank des Moduls.
+
+Die Sicherungen sind **verschlüsselt**, und der Server selbst kann sie nicht entschlüsseln. Dafür gibt es ein Schlüsselpaar: Mit dem öffentlichen Teil (Empfänger, `age1pq1…`) verschlüsselt der Server; den geheimen Teil (Identität, `AGE-SECRET-KEY-PQ-1…`) bewahrt der Vorstand auf, **nie auf dem Server**. Wer den Server übernimmt, kann also auch keine alten Sicherungen lesen.
+
+Zeitplan (systemd-Timer), Ablage außer Haus (SFTP, S3) und eine Oberfläche folgen später. Bis dahin: die Befehle von Hand oder per eigenem Cron-Eintrag ausführen und die Dateien von Hand außer Haus kopieren (siehe unten).
+
+## Einmalig: Schlüssel einrichten
+
+```sh
+sudo vos-core backup keygen
+```
+
+Der Befehl erzeugt ein Schlüsselpaar und
+
+- schreibt den **öffentlichen Schlüssel** nach `/etc/vereinos/backup-recipients.txt` (Rechte `0644`, damit Kern und Supervisor ihn lesen). Gibt es die Datei schon, ändert er nichts und endet mit Exit-Code 2. Ein anderer Pfad geht mit `--recipients <datei>`;
+- gibt die **Identität** (den geheimen Schlüssel) **nur auf dem Bildschirm** aus, nirgends sonst. Sie sieht so aus:
+
+  ```
+  # VereinOS backup identity, created: 2026-10-26T03:15:00Z
+  AGE-SECRET-KEY-PQ-1…
+  ```
+
+**Jetzt sofort aufbewahren**, an zwei Orten:
+
+1. im **Passwortmanager** des Vereins (beide Zeilen als Notiz), und
+2. **auf Papier** beim Vorstand: die Zeile `AGE-SECRET-KEY-PQ-1…` (77 Zeichen) ausdrucken oder abschreiben und zu den Vereinsunterlagen legen.
+
+Nie auf diesem Server, nie in einer E-Mail, nie in Git. **Ohne die Identität ist jedes Backup wertlos**; wer sie hat, kann alle Backups lesen. Danach den Bildschirm leeren (`clear`). Zum Prüfen und Wiederherstellen legt man sie nur kurz in eine Datei mit Rechten `0600` (und löscht sie danach) oder gibt sie über die Standardeingabe (`--identity -`).
+
+**Mehrere Personen:** In der Empfängerdatei darf je Zeile ein öffentlicher Schlüssel stehen (Zeilen mit `#` sind Kommentare), z. B. einer für den Vorstand und einer für den Kassenwart. Jede der zugehörigen Identitäten kann dann jedes neue Backup öffnen. Einen weiteren Schlüssel erzeugt man auf einem anderen Rechner mit `age-keygen -pq` (age ab 1.3) oder mit `vos-core backup keygen --recipients /tmp/neu.txt` und hängt dessen Zeile `age1pq1…` an `/etc/vereinos/backup-recipients.txt` an. Alte Backups bleiben nur mit den alten Schlüsseln lesbar.
+
+**Schlüsselarten:** Standard ist der hybride Post-Quanten-Schlüssel (`age1pq1…`, ML-KEM-768 mit X25519), weil Sicherungen mit personenbezogenen Daten lange außer Haus liegen können. Klassische Schlüssel (`age1…`, X25519) werden ebenfalls angenommen, aber nicht gemischt mit Post-Quanten-Schlüsseln in einer Datei (das verweigert age).
+
+Die Empfängerdatei muss `root` (oder dem ausführenden Benutzer) gehören und darf für Gruppe und andere nicht schreibbar sein: Sonst könnte jemand einen eigenen Schlüssel ergänzen und alle künftigen Backups lesen. Ist das nicht so, endet jeder Lauf mit Exit-Code 2 und nennt `sudo chmod 644` bzw. `sudo chown root` (unter Windows gibt es diese Prüfung nicht).
+
+## Ablageorte
+
+Kern und Supervisor laufen unter verschiedenen Benutzern und sehen die Daten des anderen nicht. Darum gibt es zwei Ordner:
+
+| Ordner | Besitzer | schreibt |
+| --- | --- | --- |
+| `/var/backups/vereinos/core` | `vereinos` (Dienstbenutzer des Kerns) | `vos-core backup create` |
+| `/var/backups/vereinos/modules` | `vereinos-supervisor` | `vos-supervisor backup create` |
+
+Beide brauchen Rechte `0700`. Das Debian-Paket legt sie künftig an; bis dahin von Hand:
+
+```sh
+sudo install -d -m 0755 /var/backups/vereinos
+sudo install -d -m 0700 -o vereinos /var/backups/vereinos/core
+sudo install -d -m 0700 -o vereinos-supervisor /var/backups/vereinos/modules
+```
+
+Ein anderer Ordner geht mit `--out-dir <ordner>` oder der Umgebungsvariable `VOS_BACKUP_DIR`. Die Befehle legen den Ordner nie selbst an und prüfen ihn wie den Zustandsordner des Supervisors: ein echtes Verzeichnis (kein Symlink), das dem ausführenden Benutzer gehört und Gruppe und anderen keine Rechte gibt. Sonst Exit-Code 2 mit dem passenden `chmod`.
+
+## Sichern
+
+```sh
+sudo -u vereinos vos-core backup create
+sudo -u vereinos-supervisor vos-supervisor backup create imkerei     # je Modul mit PostgreSQL
+```
+
+Auf der Standardausgabe steht nur der Pfad der neuen Datei, z. B. `/var/backups/vereinos/core/vereinos-core-20261026T031500Z.tar.age` (Zeit in UTC). Daneben liegt `…tar.age.sha256`. Der Supervisor braucht wie bei allen Befehlen `DOCKER_HOST` für rootless Docker (siehe [Supervisor](supervisor.md)).
+
+| Option | Wirkung |
+| --- | --- |
+| `--out-dir <ordner>` | Zielordner, sonst `VOS_BACKUP_DIR`, sonst die Ordner oben |
+| `--keep-days N` | Backups älter als N Tage löschen (Standard 14, 1 bis 3650) |
+| `--recipients <datei>` | Empfängerdatei, sonst `/etc/vereinos/backup-recipients.txt` |
+| `--dir <ordner>` | nur `vos-supervisor`: Zustandsordner wie bei den anderen Befehlen |
+
+**Kern:** Der Befehl läuft als Besitzer von `core.db` (sonst Exit-Code 2 mit dem passenden `sudo -u`, wie bei `vos-core recover`), auch während der Kern läuft. Er öffnet die Datenbank ohne Migrationen (ist ihr Schema neuer als das Programm: Exit-Code 2), schreibt mit `VACUUM INTO` einen konsistenten Schnappschuss in einen privaten Ordner `<data_dir>/.backup-<zeit>-…/` (`0700`) und packt ihn zusammen mit `core.key` und genau den PDFs, die der Schnappschuss in `inbox_documents` nennt. Der Schnappschuss enthält keine freien Seiten, also auch keine Reste gelöschter Daten. Der private Ordner wird immer gelöscht, auch nach einem Fehler; Reste eines abgebrochenen Laufs entfernt der nächste. Verschwindet währenddessen ein PDF (Frist abgelaufen), versucht der Befehl es einmal neu, sonst Exit-Code 1. Danach steht `backup.create` im [Prüfprotokoll](datenschutz/pruefprotokoll.md) (Akteur `system/cli`, Ziel `backup/<dateiname>`, Details `size`, `schema_version`); dieser Eintrag liegt naturgemäß nicht im Backup selbst. Zwei gleichzeitige Läufe verhindert die Sperre `<data_dir>/backup.lock`.
+
+**Modul:** Nur für Module mit `database: "postgres"`; bei `sqlite`-Modulen (und Modulen ohne Datenbank) Exit-Code 2 „not supported yet“. Das Modul muss installiert sein und sein Dienst `db` laufen und `healthy` sein, sonst Exit-Code 1 mit dem Hinweis `vos-supervisor start <id>`. Der Supervisor nimmt seine Sperrdatei und ruft `pg_dump --format=custom` im Container `vos-db-<id>-postgres` auf (Anmeldung als `postgres` am Socket im Container, ohne Passwort; höchstens 30 Minuten). Der Abzug liegt kurz unverschlüsselt in `<dir>/backup-tmp/` (`0700`) und wird danach immer gelöscht. Die Zugangsdaten aus `secrets/<id>` kommen nie ins Backup: Bei einer Neuinstallation entstehen neue, und die Rolle legt das Init-Skript an. Das Modul läuft während des Backups weiter.
+
+**Aufräumen (Rotation):** Nach jedem erfolgreichen Backup löscht der Befehl im Zielordner Backups derselben Art (Kern, bzw. genau dieses Modul) samt `.sha256`, die älter als `--keep-days` Tage sind; maßgeblich ist die Zeit im Dateinamen. Die **3 neuesten bleiben immer**, auch wenn sie älter sind (etwa nach einer längeren Pause). Andere Module und fremde Dateien im Ordner fasst er nie an.
+
+Ein Beispiel für einen täglichen Lauf um 3:15 Uhr bis zum systemd-Timer (`sudo crontab -e`):
+
+```
+15 3 * * * runuser -u vereinos -- vos-core backup create >/dev/null
+20 3 * * * runuser -u vereinos-supervisor -- env DOCKER_HOST=unix:///run/user/<uid>/docker.sock vos-supervisor backup create imkerei >/dev/null
+```
+
+## Kopie außer Haus
+
+Die Backups liegen zunächst auf derselben Platte wie die Daten. Gegen einen Plattenschaden, Diebstahl oder Brand hilft nur eine Kopie an einem anderen Ort. Bis die automatische Ablage kommt, regelmäßig von einem anderen Rechner holen, z. B. vom Laptop des Vorstands:
+
+```sh
+scp 'admin@verein.example:/var/backups/vereinos/core/vereinos-core-*' ./vereinos-backups/
+scp 'admin@verein.example:/var/backups/vereinos/modules/vereinos-module-*' ./vereinos-backups/
+cd vereinos-backups && sha256sum -c vereinos-core-20261026T031500Z.tar.age.sha256
+```
+
+Der Benutzer `admin` braucht Leserechte auf die Ordner (z. B. per `sudo` beim Kopieren in sein Heimatverzeichnis). Weil die Dateien verschlüsselt sind, dürfen sie auch auf einem Cloud-Speicher liegen. `sha256sum -c` prüft die Übertragung ohne Schlüssel. Alte Kopien außer Haus löscht der Verein selbst nach seiner Frist (siehe [Datenschutz](datenschutz/backup.md)).
+
+## Prüfen
+
+```sh
+vos-core backup verify /var/backups/vereinos/core/vereinos-core-20261026T031500Z.tar.age
+vos-core backup verify <datei> --identity ~/identitaet.txt
+vos-supervisor backup verify <datei> --identity -        # Identität einfügen, dann Strg+D
+```
+
+- **Ohne Identität** prüft der Befehl nur die `.sha256` und sagt dazu, dass der Inhalt ungeprüft ist. Gibt es keine `.sha256`, endet er mit Exit-Code 2.
+- **Mit Identität** entschlüsselt er alles und prüft: Authentisierung jedes Blocks durch age (auch ein abgeschnittenes Ende), Aufbau des Archivs und die SHA-256 jedes Eintrags. Beim Kern schreibt er die Datenbankkopie in einen privaten Temp-Ordner, prüft sie mit `PRAGMA integrity_check`, gibt die Schemaversion aus und löscht die Kopie wieder. Er verändert nichts und braucht weder Dienstbenutzer noch Konfiguration.
+
+Am besten einmal im Monat ein Backup auf dem Laptop mit der Identität prüfen: Nur ein geprüftes Backup ist ein Backup.
+
+## Wiederherstellen
+
+### Kern
+
+```sh
+sudo systemctl stop vereinos
+sudo -u vereinos vos-core backup restore /var/backups/vereinos/core/vereinos-core-20261026T031500Z.tar.age --identity - --replace
+sudo systemctl start vereinos
+```
+
+1. Der Kern hält beim Start eine Sperre auf `<data_dir>/core.lock`. Läuft er, endet `restore` mit Exit-Code 1 „stop vos-core first“. Solange `restore` läuft, startet umgekehrt kein Kern. (Unter Windows gibt es diese Sperre nicht; der Befehl erinnert nur daran, den Kern anzuhalten.)
+2. Das Backup wird vollständig geprüft wie bei `verify` und dabei in einen privaten Ordner `<data_dir>/.restore-…/` entpackt. Ist das Schema neuer als das Programm: Exit-Code 2 „update vos-core first“.
+3. Gibt es schon Daten (`core.db`, `core.key` oder `inbox/`), ist `--replace` Pflicht (sonst Exit-Code 2). Dann verschiebt der Befehl `core.db`, `core.db-wal`, `core.db-shm`, `core.key` und `inbox/` nach `<data_dir>/before-restore-<zeit>/` (`0700`), **gelöscht wird nichts**.
+4. Die Dateien aus dem Backup kommen per Umbenennen an ihren Platz, dann öffnet der Befehl die Datenbank. Ein älteres Schema migriert dabei vorwärts wie beim Start.
+5. Er schreibt `backup.restore` ins Prüfprotokoll (Ziel `backup/<dateiname>`, Details `created_at` des Backups und `schema_version`) und nennt die nächsten Schritte.
+
+In allen Fehlerfällen bis Schritt 3 bleibt `data_dir` unverändert. Danach:
+
+- **Kern starten** (`sudo systemctl start vereinos`) und anmelden.
+- **Alles nach dem Zeitpunkt des Backups fehlt**: Änderungen, neue Mitglieder, Dokumente. Auch **Löschungen** seit diesem Zeitpunkt sind rückgängig gemacht. Gelöschte Mitglieder, Konten und Dokumente müssen erneut gelöscht werden; das verlangt der Datenschutz (Art. 17 DSGVO). Welche es waren, zeigt das Prüfprotokoll im alten Stand (`before-restore-<zeit>/core.db`) mit den Einträgen `member.erase` und `account.delete`.
+- **`before-restore-<zeit>/` löschen**, sobald alles läuft: Der Ordner enthält personenbezogene Daten. Der Befehl nennt das passende `rm -r`.
+
+`vos-core audit verify` und `vos-core inbox verify` melden danach einen intakten Stand, denn `core.key` kommt aus demselben Backup. Codes der Authenticator-Apps gelten weiter.
+
+### Modul
+
+```sh
+sudo -u vereinos-supervisor vos-supervisor backup restore /var/backups/vereinos/modules/vereinos-module-imkerei-20261026T032000Z.tar.age --identity ~/identitaet.txt
+```
+
+- Das Modul muss installiert sein, in der Version des Backups oder einer neueren (sonst Exit-Code 2 mit dem passenden `install`-Hinweis). Ein älteres Backup spielt der Befehl mit einer Warnung ein; das Modul migriert seine Daten beim Start vorwärts.
+- Zuerst kommt die Sicherheitsabfrage wie bei `remove --purge` (Modul-ID eintippen; ohne Terminal oder mit `--identity -` ist `--yes` nötig), dann die Sperrdatei und die vollständige Prüfung. Ein beschädigtes Backup endet hier mit Exit-Code 3, und an der Datenbank ändert sich nichts.
+- Dann hält der Supervisor nur den Dienst des Moduls an (`db` läuft weiter), legt eine neue Datenbank `<name>_restore` an (Eigentümer ist die Rolle des Moduls, `CONNECT` für alle anderen entzogen) und spielt den Abzug mit `pg_restore --single-transaction --exit-on-error -h 127.0.0.1 -U <name>` direkt aus dem entschlüsselten Strom ein; unverschlüsselt liegt dabei nichts auf der Platte. `pg_restore` meldet sich dabei als Modulrolle selbst an (TCP im Container, `scram-sha-256`), nicht als Superuser `postgres`: Ein manipulierter Abzug hat so nur die Rechte, die das Modul ohnehin hat (`RESET ROLE` oder `COPY … TO PROGRAM` scheitern), und kann nur in der Datenbank des Moduls etwas anrichten. Das Passwort der Modulrolle liest der Supervisor dafür aus `secrets/<id>/db_password` und gibt es nur über die Umgebung weiter (`docker exec -e PGPASSWORD` ohne Wert), nie als Argument, nie in Log oder Backup.
+- **Schlägt das fehl**, löscht er `<name>_restore`, startet das Modul wieder und endet mit Exit-Code 1: Die alten Daten bleiben unverändert. Die Meldungen von `pg_restore` gibt er nicht aus (sie können Datensätze zitieren); sie stehen im Log der Datenbank (`docker logs vos-db-<id>-postgres`).
+- **Sonst** benennt er in einem Schritt `<name>` in `<name>_old` und `<name>_restore` in `<name>` um, löscht `<name>_old`, startet das Modul und wartet wie `start` höchstens 30 Sekunden.
+
+Auch hier fehlt alles nach dem Zeitpunkt des Backups, und Löschungen seit damals müssen im Modul erneut ausgeführt werden.
+
+### Auf einem leeren System
+
+Nach einem Totalausfall in dieser Reihenfolge:
+
+1. **Paket installieren** und einrichten wie beim ersten Mal, aber noch kein Konto anlegen ([Konfiguration](konfiguration.md)). Die Backups vom Laptop zurück auf den Server kopieren, z. B. nach `/var/backups/vereinos/core` und `/var/backups/vereinos/modules` (Besitzer und Rechte wie oben).
+2. **Kern anhalten:** `sudo systemctl stop vereinos`.
+3. **Kern wiederherstellen:** `sudo -u vereinos vos-core backup restore <kern-backup> --identity - --replace` (die Identität aus dem Passwortmanager einfügen, dann Strg+D). `--replace` ist nötig, wenn der Kern schon einmal gestartet war.
+4. **Kern starten:** `sudo systemctl start vereinos`, anmelden, prüfen.
+5. **Module installieren**, jedes in der Version aus dem Backup (`vos-supervisor backup verify <datei> --identity …` nennt sie): `vos-supervisor install --manifest <module.json dieser Version>`.
+6. **Module wiederherstellen:** `vos-supervisor backup restore <modul-backup> --identity …` je Modul.
+7. Gelöschtes erneut löschen (siehe oben) und die Kopie außer Haus wieder einrichten.
+
+Ohne VereinOS lässt sich ein Backup im Notfall mit dem Programm [age](https://age-encryption.org) (ab Version 1.3 für `age1pq1…`) entpacken: `age -d -i identitaet.txt vereinos-core-….tar.age | tar x`. Darin liegen `manifest.json`, die Daten und `checksums.json`.
+
+## Format
+
+- Dateiname `vereinos-<art>-<UTC-Zeit>.tar.age`, Art `core` oder `module-<id>`, Zeit wie `20261026T031500Z`.
+- Inhalt: ein unkomprimiertes tar, verschlüsselt mit [age](https://age-encryption.org) (Spezifikation C2SP) an alle Empfänger der Empfängerdatei. Zuerst `manifest.json` (`format: 1`, `kind`, `created_at`, `program_version`; beim Kern `schema_version`; beim Modul `id`, `version`, `digest` und `postgres_digest`), dann die Daten (`core.db`, `core.key`, `inbox/<sha256>.pdf` bzw. `database.pgdump`), zuletzt `checksums.json` mit der SHA-256 jedes Eintrags.
+- Daneben `<datei>.sha256` im Format von `sha256sum`.
+- Geschrieben wird über `.part`-Dateien mit `fsync` und Umbenennen; Rechte `0600`. Ein abgebrochener Lauf hinterlässt keine `.part`-Datei.
+
+**Grenze:** age verschlüsselt an öffentliche Schlüssel und beweist darum nicht, *wer* ein Backup erstellt hat; jeder, der den öffentlichen Schlüssel kennt, kann eine passende Datei bauen. Darum nur Backups einspielen, die aus dem eigenen Backup-Ordner oder der eigenen Kopie außer Haus stammen.
+
+**Warum age und keine eigene Verschlüsselung:** Mit öffentlichen Empfängerschlüsseln verschlüsseln Kern und Supervisor, ohne ein Geheimnis zu teilen, und der Server kann nichts entschlüsseln. Ein eigenes Format aus AES-GCM wäre selbst gebaute Kryptografie (Aufteilen in Blöcke, Erkennen abgeschnittener Dateien). age ist spezifiziert, authentisiert jeden 64-KiB-Block und erkennt ein abgeschnittenes Ende. Vorbild sind restic und borg mit fertigem, geprüftem Format. Die Bibliothek `filippo.io/age` (BSD-3-Clause) ist die einzige neue Abhängigkeit.
+
+## Exit-Codes
+
+Wie bei `vos-core audit verify`: `0` Erfolg, `1` Laufzeitfehler (Docker, Platte, Kern läuft, Datenbank nicht bereit), `2` Aufruf, Konfiguration, Benutzer, Rechte, Version, keine passende Identität, fehlende oder leere Empfängerdatei, `3` Backup beschädigt (Prüfsumme, Authentisierung, abgeschnitten, `integrity_check`).
+
+## Logs
+
+Ins Log (stderr) kommen nur Art, Modul-ID, Dateiname, Größe, Dauer und die Art eines Fehlers, nie Inhalte, Pfade von Zugangsdaten oder Schlüssel. Die Identität steht in keiner Datei, die die Befehle schreiben, in keinem Log und nicht auf stderr. Datenschutz: [Verarbeitungsverzeichnis Backup](datenschutz/backup.md).

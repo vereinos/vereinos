@@ -1,0 +1,178 @@
+package backup
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"strings"
+	"time"
+
+	"filippo.io/age"
+)
+
+// DefaultRecipients is the recipients file unless --recipients says otherwise.
+const DefaultRecipients = "/etc/vereinos/backup-recipients.txt"
+
+// maxKeyFile limits recipients and identity files; real ones have a few KiB.
+const maxKeyFile = 1 << 20
+
+// ReadRecipients reads the public keys from the recipients file at path:
+// one per line, empty lines and lines starting with "#" are ignored. Both
+// post-quantum (age1pq1…) and X25519 (age1…) keys are accepted, but not
+// mixed: age refuses to encrypt to both. A missing or empty file, a file
+// others may change, a file of another user than root or this one and an
+// invalid line give an error wrapping ErrUsage.
+func ReadRecipients(path string) ([]age.Recipient, error) {
+	return readRecipients(path, os.Geteuid())
+}
+
+func readRecipients(path string, euid int) ([]age.Recipient, error) {
+	hint := fmt.Sprintf("create it with: sudo vos-core backup keygen --recipients %s (see docs/backup.md)", path)
+	info, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, usagef("there is no recipients file %s; %s", path, hint)
+	}
+	if err != nil {
+		return nil, usagef("recipients file: %v", err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, usagef("recipients file %s is not a regular file", path)
+	}
+	if perm := info.Mode().Perm(); perm&0o022 != 0 && writableModes() {
+		return nil, usagef("recipients file %s has mode %04o: others could add their own key and read every backup; run: sudo chmod 644 %s", path, perm, path)
+	}
+	if err := checkFileOwner(path, info, euid); err != nil {
+		return nil, err
+	}
+	data, err := readLimited(path)
+	if err != nil {
+		return nil, usagef("recipients file: %v", err)
+	}
+	if !hasKeyLine(data) {
+		return nil, usagef("the recipients file %s holds no key; %s", path, hint)
+	}
+	rs, err := age.ParseRecipients(bytes.NewReader(data))
+	if err != nil {
+		return nil, usagef("recipients file %s: %v", path, err)
+	}
+	var pq, classic int
+	for _, r := range rs {
+		switch r.(type) {
+		case *age.HybridRecipient:
+			pq++
+		default:
+			classic++
+		}
+	}
+	if pq > 0 && classic > 0 {
+		return nil, usagef("recipients file %s mixes post-quantum keys (age1pq1…) with X25519 keys (age1…); age cannot encrypt to both, so use one kind only", path)
+	}
+	return rs, nil
+}
+
+// ReadIdentities reads the private keys from r, one per line as written by
+// Keygen or age-keygen. The keys never appear in an error.
+func ReadIdentities(r io.Reader) ([]age.Identity, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxKeyFile+1))
+	if err != nil {
+		return nil, usagef("read identity: %v", err)
+	}
+	if len(data) > maxKeyFile {
+		return nil, usagef("the identity file is too large")
+	}
+	if !hasKeyLine(data) {
+		return nil, usagef("no identity given (expected a line AGE-SECRET-KEY-…)")
+	}
+	ids, err := age.ParseIdentities(bytes.NewReader(data))
+	if err != nil {
+		// age leaves key material out of its errors.
+		return nil, usagef("identity: %v", err)
+	}
+	return ids, nil
+}
+
+// ReadIdentityFile reads identities from the file at path, or from stdin
+// for "-".
+func ReadIdentityFile(path string, stdin io.Reader) ([]age.Identity, error) {
+	if path == "-" {
+		if stdin == nil {
+			return nil, usagef("--identity -: no stdin")
+		}
+		return ReadIdentities(stdin)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, usagef("identity: %v", err)
+	}
+	defer f.Close()
+	return ReadIdentities(f)
+}
+
+// Keygen creates a post-quantum key pair (ML-KEM-768 + X25519). It writes
+// the public key to the recipients file at path, which must not exist yet
+// (O_EXCL, mode 0644), and returns the identity file content: a comment
+// line and the private key, for stdout only.
+func Keygen(path string, now time.Time) (identity, recipient string, err error) {
+	id, err := age.GenerateHybridIdentity()
+	if err != nil {
+		return "", "", fmt.Errorf("backup: generate key: %w", err)
+	}
+	recipient = id.Recipient().String()
+	created := now.UTC().Format(time.RFC3339)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, fs.ErrExist) {
+		return "", "", usagef("%s exists already and is left unchanged. To add a key, append its public key (age1pq1…) as a new line; to start over, move the file away first", path)
+	}
+	if err != nil {
+		return "", "", usagef("create %s: %v", path, err)
+	}
+	content := "# VereinOS backup recipients: one public key per line.\n" +
+		"# The matching identities (private keys) are kept off this server.\n" +
+		"# created: " + created + "\n" + recipient + "\n"
+	_, werr := f.WriteString(content)
+	if werr == nil {
+		werr = f.Sync()
+	}
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		_ = os.Remove(path)
+		return "", "", fmt.Errorf("backup: write %s: %w", path, werr)
+	}
+	// Without the public key as comment (age-keygen adds it): a
+	// post-quantum one has about 2000 characters, the line that matters on
+	// paper only 77.
+	identity = "# VereinOS backup identity, created: " + created + "\n" + id.String() + "\n"
+	return identity, recipient, nil
+}
+
+func readLimited(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxKeyFile+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxKeyFile {
+		return nil, errors.New("file too large")
+	}
+	return data, nil
+}
+
+// hasKeyLine reports whether data has a line that is neither empty nor a comment.
+func hasKeyLine(data []byte) bool {
+	for line := range strings.SplitSeq(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" && !strings.HasPrefix(line, "#") {
+			return true
+		}
+	}
+	return false
+}

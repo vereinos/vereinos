@@ -2,29 +2,36 @@
 
 Der Supervisor betreibt Module als Container. Er ist ein eigenes Programm neben dem Kern und das einzige in VereinOS, das mit Docker spricht (siehe [Architektur](architektur.md), Abschnitt 2). Der Kern kennt Docker nicht und läuft auch ohne Supervisor.
 
-In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten**, die installierten Module **auflisten**, dem Kern ihren Zustand und Verbrauch über einen Unix-Socket **melden** (siehe [Schnittstelle für den Kern](#schnittstelle-für-den-kern)) und ein Modul **anhalten, wieder starten und entfernen** – wahlweise mit seinen Daten. Ein Modul mit `database: "postgres"` bekommt dabei eine eigene PostgreSQL-Instanz (siehe [PostgreSQL je Modul](#postgresql-je-modul)). Ingress (#15), die Oberfläche (#16) und Updates mit Signaturprüfung (#20) folgen.
+In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten**, die installierten Module **auflisten**, dem Kern ihren Zustand und Verbrauch über einen Unix-Socket **melden** (siehe [Schnittstelle für den Kern](#schnittstelle-für-den-kern)) und ein Modul **anhalten, wieder starten und entfernen** – wahlweise mit seinen Daten. Über denselben Socket installiert und entfernt er im Auftrag des Kerns Module aus dem [Katalog](#katalog), den das Paket mitbringt; so geht das auch in der Oberfläche. Ein Modul mit `database: "postgres"` bekommt dabei eine eigene PostgreSQL-Instanz (siehe [PostgreSQL je Modul](#postgresql-je-modul)), deren Datenbank der Supervisor verschlüsselt **sichern und wiederherstellen** kann (siehe [Backup](#backup)). Ingress (#15), die Oberfläche (#16) und Updates mit Signaturprüfung (#20) folgen.
 
 ## Befehle
 
 ```sh
 vos-supervisor install --manifest modules/<id>/module.json [--digest sha256:…] [--no-pull] [--allow-rootful] [--dir <ordner>]
 vos-supervisor list [--dir <ordner>]
-vos-supervisor serve --socket <pfad> [--socket-group <gruppe>] [--dir <ordner>]
+vos-supervisor serve --socket <pfad> [--socket-group <gruppe>] [--dir <ordner>] [--catalog <ordner>]
+                     [--no-pull] [--allow-rootful] [--allow-unverified-peer]
 vos-supervisor stop <id> [--dir <ordner>]
 vos-supervisor start <id> [--dir <ordner>]
 vos-supervisor remove <id> [--purge] [--yes] [--dir <ordner>]
+vos-supervisor backup create <id> [--out-dir <ordner>] [--keep-days N] [--recipients <datei>] [--dir <ordner>]
+vos-supervisor backup verify <datei> [--identity <datei>|-]
+vos-supervisor backup restore <datei> --identity <datei>|- [--yes] [--dir <ordner>]
 ```
 
 | Option | Wirkung |
 | --- | --- |
 | `--manifest` | Pfad des Manifests, Pflicht. Es wird wie bei `vos module validate` geprüft. |
 | `--digest sha256:…` | erwarteter Image-Digest. Weicht das gezogene Image ab, bricht `install` ab. |
-| `--no-pull` | kein `docker pull`; das Image `<image>:<version>` muss lokal vorhanden sein (Entwicklung). |
-| `--allow-rootful` | erlaubt einen Docker-Daemon, der als root läuft, mit Warnung. **Nur für die Entwicklung**, etwa mit Docker Desktop. |
+| `--no-pull` | kein `docker pull`; das Image `<image>:<version>` muss lokal vorhanden sein (Entwicklung). Bei `serve` gilt es für jeden Auftrag. |
+| `--allow-rootful` | erlaubt einen Docker-Daemon, der als root läuft, mit Warnung. **Nur für die Entwicklung**, etwa mit Docker Desktop. Bei `serve` gilt es für jeden Auftrag. |
 | `--purge` | nur `remove`: auch die Daten des Moduls löschen, unwiederbringlich. |
-| `--yes` | nur `remove --purge`: ohne Sicherheitsabfrage. |
+| `--yes` | nur `remove --purge` und `backup restore`: ohne Sicherheitsabfrage. |
+| `--out-dir`, `--keep-days`, `--recipients`, `--identity` | nur `backup`, siehe [Backup](#backup). |
 | `--socket` | nur `serve`: absoluter Pfad des Unix-Sockets, höchstens 103 Byte. |
 | `--socket-group` | nur `serve`: Gruppe des Sockets, in der Regel die Gruppe, unter der `vos-core` läuft; Name oder numerische Gruppen-ID. |
+| `--catalog` | nur `serve`: Ordner des [Katalogs](#katalog), Standard `/usr/share/vereinos/catalog`; in der Entwicklung `--catalog modules`. |
+| `--allow-unverified-peer` | nur `serve` und nur außerhalb von Linux: nimmt Aufträge an, obwohl das System den verbundenen Prozess nicht nennt (siehe [Wer den Socket nutzen darf](#wer-den-socket-nutzen-darf)). **Nur für die Entwicklung**, mit Warnung; unter Linux Exit-Code 2. |
 | `--dir` | Zustandsordner, sonst `VOS_SUPERVISOR_DIR`, sonst `/var/lib/vereinos-supervisor`. |
 
 `install` geht so vor:
@@ -54,7 +61,7 @@ Beide brauchen ein installiertes Modul (`state.json`), sonst Exit-Code 2 „modu
 
 ### Entfernen
 
-`remove <id>` entfernt Container, Netze und Zustand eines Moduls. **Die Daten bleiben** im Volume `vos-mod-<id>-data` bzw. bei `postgres` im Volume `vos-db-<id>` samt den Zugangsdaten in `<dir>/secrets/<id>/`; eine spätere Installation desselben Moduls findet sie wieder. Erst `remove <id> --purge` löscht auch die Daten, unwiederbringlich. Ein Backup davor gibt es noch nicht.
+`remove <id>` entfernt Container, Netze und Zustand eines Moduls. **Die Daten bleiben** im Volume `vos-mod-<id>-data` bzw. bei `postgres` im Volume `vos-db-<id>` samt den Zugangsdaten in `<dir>/secrets/<id>/`; eine spätere Installation desselben Moduls findet sie wieder. Erst `remove <id> --purge` löscht auch die Daten, unwiederbringlich. Bei `postgres` vorher sichern: `vos-supervisor backup create <id>` (siehe [Backup](#backup)).
 
 1. Die ID muss eine gültige Modul-ID sein (wie im Manifest, nicht `core`), sonst Exit-Code 2. So gelangt kein `../` in einen Pfad.
 2. Nur mit `--purge` und ohne `--yes`: Sicherheitsabfrage auf stderr „This permanently deletes the data of module <id>. Type the module ID to confirm:“. Nur die genaue ID bestätigt; jede andere Eingabe endet mit Exit-Code 2, ohne dass etwas geändert wurde. Ist stdin kein Terminal (Skript, Pipe), gibt es keine Abfrage, sondern Exit-Code 2 mit dem Hinweis auf `--yes`. Die Abfrage kommt vor der Sperrdatei und vor jedem Docker-Aufruf.
@@ -67,11 +74,11 @@ Beide brauchen ein installiertes Modul (`state.json`), sonst Exit-Code 2 „modu
 
 **Teilzustand:** `remove` braucht kein `state.json`. Es räumt auch die Reste einer fehlgeschlagenen ersten Installation auf (nur `compose.json` und `module.json`, ein leerer Ordner, ein Ordner ohne `compose.json`). Antwortet Docker nicht oder schlägt `down` oder `volume rm` fehl, endet `remove` mit Exit-Code 1, und der Zustand bleibt unverändert: Ein erneutes `remove` setzt fort; die Fehlermeldung sagt das und nennt den Befehl (`run vos-supervisor remove <id> [--purge] again to continue`). `remove <id> --purge` auf ein schon entferntes Modul (Ordner weg, Volume noch da) löscht das Volume.
 
-Ins Log schreibt der Supervisor nur Modul-ID, Aktion und `purge=true/false`, keine Inhalte der Moduldaten. Einen Eintrag im Prüfprotokoll des Kerns gibt es noch nicht.
+Ins Log schreibt der Supervisor nur Modul-ID, Aktion und `purge=true/false`, keine Inhalte der Moduldaten. Ein `remove` auf der Kommandozeile steht nicht im Prüfprotokoll des Kerns; ein Auftrag aus der Oberfläche schon (siehe [Aufträge](#aufträge-installieren-und-entfernen)).
 
 Meldungen gehen über `log/slog` nach stderr, die Tabelle von `list` nach stdout. Die Texte sind englisch.
 
-**Exit-Codes** wie beim Kern: `0` Erfolg, `1` Laufzeitfehler (Docker, Zeitüberschreitung, Dateien, Sperrdatei), `2` falscher Aufruf, ungültiges Manifest oder Konfiguration (rootful ohne `--allow-rootful`, abweichender Digest, Modul-ID ohne brauchbaren Datenbanknamen, Symlink oder fremde Rechte an `secrets/<id>`, Versionswechsel, ungültige Modul-ID, Modul nicht installiert, Sicherheitsabfrage nicht bestätigt).
+**Exit-Codes** wie beim Kern: `0` Erfolg, `1` Laufzeitfehler (Docker, Zeitüberschreitung, Dateien, Sperrdatei), `2` falscher Aufruf, ungültiges Manifest oder Konfiguration (rootful ohne `--allow-rootful`, abweichender Digest, Modul-ID ohne brauchbaren Datenbanknamen, Symlink oder fremde Rechte an `secrets/<id>`, Versionswechsel, ungültige Modul-ID, Modul nicht installiert, Sicherheitsabfrage nicht bestätigt, bei `backup` auch Empfängerdatei, Zielordner, Identität oder Version), `3` beschädigtes Backup.
 
 ## Docker-Zugriff
 
@@ -79,7 +86,7 @@ Der Supervisor ruft die Docker-CLI (`docker`, `docker compose`) ohne Shell mit f
 
 ## Schnittstelle für den Kern
 
-Der Kern spricht nie mit Docker und importiert das Supervisor-Paket nicht. Was er über die Module wissen will, fragt er `vos-supervisor serve` (Vorbild: der Supervisor von Home Assistant mit `/addons/<slug>/stats`). In dieser Stufe nur lesend; Installieren und Entfernen über die Oberfläche folgen.
+Der Kern spricht nie mit Docker und importiert das Supervisor-Paket nicht. Was er über die Module wissen will, fragt er `vos-supervisor serve` (Vorbild: der Supervisor von Home Assistant mit `/addons/<slug>/stats`). Installieren und Entfernen beauftragt er, in einem festen, kleinen Rahmen: nur Module aus dem Katalog, ein Auftrag zur Zeit, keine Images, Manifeste, Pfade oder Optionen aus der Anfrage.
 
 ```sh
 sudo install -d -m 0750 -o <supervisor-benutzer> -g <gruppe des kerns> /run/vereinos-supervisor
@@ -98,9 +105,11 @@ Das Debian-Paket erledigt diese drei Schritte selbst: den Ordner legt tmpfiles a
 
 SIGTERM (oder Strg+C) beendet `serve` sauber (höchstens 5 Sekunden für laufende Anfragen) und löscht den Socket. Server-Grenzen: `ReadHeaderTimeout` und `ReadTimeout` 5 Sekunden, `WriteTimeout` 15 Sekunden, Kopfzeilen höchstens 8 KiB. Unter Windows (AF_UNIX ab Windows 10) prüft `serve` nur Verzeichnis und Symlink; `--socket-group` geht dort nicht.
 
-Erreichbar ist der Supervisor so nur für Prozesse mit Zugriff auf die Socket-Datei: den Supervisor-Benutzer und die Gruppe des Kerns. Module erreichen ihn nicht: Der Socket liegt außerhalb jedes Compose-Mounts, und Container haben kein Host-Netz. Ein übernommener Kern kann darüber nur Zustand und Verbrauch lesen.
+Erreichbar ist der Supervisor so nur für Prozesse mit Zugriff auf die Socket-Datei: den Supervisor-Benutzer und die Gruppe des Kerns. Module erreichen ihn nicht: Der Socket liegt außerhalb jedes Compose-Mounts, und Container haben kein Host-Netz. Zusätzlich prüft `serve` jeden verbundenen Prozess (siehe [Wer den Socket nutzen darf](#wer-den-socket-nutzen-darf)).
 
-**Endpunkt.** Einziger Endpunkt ist `GET /v1/modules`. Der Pfad muss genau stimmen (kein Bereinigen, `/v1/../v1/modules` oder `%2e%2e` ergeben `404`, keine Weiterleitung); andere Pfade `404`, andere Methoden `405` mit `Allow: GET`. Fehler sind JSON (`{"error":"not_found"}`). Die Antwort hat `Cache-Control: no-store`:
+**Was ein übernommener Kern tun kann** (Restrisiko): Zustand und Verbrauch lesen, Module aus dem Katalog installieren (root-eigene Dateien aus dem Paket), Module entfernen und dabei ihre Daten löschen. Images, Manifeste, Pfade, Compose-Optionen, `--allow-rootful` oder `--no-pull` kann er nicht vorgeben. Gegen das Löschen der Daten hilft erst das Backup (#17).
+
+**Endpunkte.** `GET /v1/modules` (Zustand, unten), `GET /v1/catalog` (siehe [Katalog](#katalog)), `GET` und `POST /v1/jobs` (siehe [Aufträge](#aufträge-installieren-und-entfernen)). Pfade müssen genau stimmen (kein Bereinigen, `/v1/../v1/modules` oder `%2e%2e` ergeben `404`, keine Weiterleitung); andere Pfade `404`, andere Methoden `405` mit `Allow` (`GET` bzw. `GET, POST`). Fehler sind JSON (`{"error":"not_found"}`). Jede Antwort hat `Cache-Control: no-store`. `GET /v1/modules`:
 
 ```json
 {"modules": [{
@@ -145,9 +154,80 @@ Logs, Umgebungsvariablen, Pfade der Zugangsdaten und Inhalte der Compose-Datei g
 | `failing` | Modul `restarting`, `dead` oder `unhealthy`; oder das Modul läuft, aber `db` nicht oder `unhealthy` |
 | `unknown` | Docker antwortet nicht, unbekannter Zustand, oder nicht vom Supervisor verwaltet |
 
-Der Kern speichert nichts davon und schreibt keinen Eintrag ins Prüfprotokoll (nur Lesen). Personenbezogene Daten kommen nicht vor: Modul-IDs, Versionen, Zahlen.
+Für diese Übersicht speichert der Kern nichts und schreibt keinen Eintrag ins Prüfprotokoll (nur Lesen). Personenbezogene Daten kommen nicht vor: Modul-IDs, Versionen, Zahlen. Wer `core.modules.manage` hat, sieht die Übersicht auch ohne `core.system.read`.
 
-**Prüfen von Hand:** Modul installieren (siehe [Entwicklung mit Docker Desktop](#entwicklung-mit-docker-desktop)), `vos-supervisor serve --socket /tmp/vs/s.sock --dir ./.supervisor` (Ordner `/tmp/vs` mit `0700`), Kern mit `VOS_SUPERVISOR_SOCKET=/tmp/vs/s.sock` starten. Die Seite **Verwaltung → Module** zeigt „läuft“ und den Verbrauch; nach `vos-supervisor stop <id>` und „Aktualisieren“ (spätestens nach 10 Sekunden) „angehalten“. Mit `curl --unix-socket /tmp/vs/s.sock http://x/v1/modules` lässt sich die Antwort direkt ansehen.
+### Katalog
+
+Der Katalog liegt unter `/usr/share/vereinos/catalog/<id>/module.json` (Ordner `0755`, Dateien `0644`, Eigentümer root); das Debian-Paket bringt ihn mit, Quelle ist `modules/<id>/module.json` im Repository. Nur der Supervisor liest ihn, bei jeder Anfrage neu: Nach einem Paket-Update gilt sofort der neue Stand. Ein Eintrag zählt nur, wenn
+
+- Katalogordner, Unterordner und `module.json` echte Verzeichnisse bzw. eine reguläre Datei sind, keine Symlinks (die Datei wird ohne Symlink geöffnet und mit dem geprüften Eintrag verglichen),
+- sie root oder dem Supervisor-Benutzer gehören und weder Gruppe noch andere schreiben dürfen (unter Windows entfällt das),
+- die Datei höchstens 64 KiB groß ist; der Katalog zählt höchstens 200 Einträge (nach Namen sortiert, der Rest fällt weg),
+- das Manifest gültig ist wie bei `vos module validate`, der Ordnername gleich `id` ist und die Datenbank-Prüfung von `install` besteht.
+
+Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige Modul-ID) und Art des Problems ins Log, nie mit Inhalt. Fehlt der Katalog, ist er leer. Signaturen und Digest-Pins folgen mit #30 und #20; bis dahin gilt wie bei `install` `<image>:<version>`, festgelegt auf den gezogenen Digest.
+
+`GET /v1/catalog` liefert je Eintrag, nie Image oder Pfade:
+
+```json
+{"modules": [{"id": "imkerei", "name": {"de": "Imkerei", "en": "Beekeeping"}, "version": "2026.10.0",
+  "database": "postgres", "egress": false, "ingress": true, "resources": {"memory_mb": 384, "cpu": 1},
+  "permissions": ["core.members.read", "core.roles.read"], "installed": false}]}
+```
+
+`installed` heißt: Im Zustandsordner gibt es `modules/<id>/state.json`.
+
+### Aufträge: Installieren und Entfernen
+
+`POST /v1/jobs` nimmt höchstens 1 KiB JSON an, unbekannte Felder ergeben `400`:
+
+```json
+{"action": "install", "module": "imkerei"}
+{"action": "remove", "module": "imkerei", "purge": true, "confirm": "imkerei"}
+```
+
+- `purge` und `confirm` gibt es nur bei `remove` (sonst `400 invalid_request`). Bei `remove` ist `purge` Pflicht (sonst `400 invalid_request`), damit ein fehlendes Feld nie still „Daten behalten“ heißt. Mit `"purge": true` muss `confirm` gleich `module` sein, sonst `400 confirm_mismatch`, und Docker wird nicht gefragt.
+- `install` nur für Katalog-IDs (sonst `404 not_in_catalog`). Das Manifest kommt ausschließlich aus dem Katalog. `--no-pull` und `--allow-rootful` gelten so, wie der Betreiber `serve` gestartet hat.
+- Ein zu großer Body ergibt `413 too_large`, eine ungültige Aktion `400 invalid_action`, eine ungültige Modul-ID `400 invalid_module`.
+- Antwort `202 {"job": {…}}`. Läuft schon ein Auftrag: `409 busy`. Gegen eine gleichzeitige Kommandozeile (auch `backup create` und `backup restore`) schützt die Sperrdatei; ein solcher Auftrag endet mit `locked`.
+
+Ein Auftrag läuft im Hintergrund wie `install` bzw. `remove` auf der Kommandozeile (dieselben Funktionen), höchstens 15 Minuten. SIGTERM bricht ihn ab (`interrupted`) und gibt die Sperrdatei frei; weil beide wiederholbar sind, setzt ein neuer Auftrag fort. Danach verwirft `serve` den Zwischenspeicher von `GET /v1/modules`.
+
+`GET /v1/jobs` liefert die letzten höchstens 10 Aufträge, neueste zuerst, nur aus dem Arbeitsspeicher (nach einem Neustart leer):
+
+```json
+{"jobs": [{"id": "<32 hex>", "action": "install", "module": "imkerei", "purge": false, "state": "failed",
+  "code": "pull_failed", "started_at": "2026-10-26T09:00:00Z", "finished_at": "2026-10-26T09:01:12Z"}]}
+```
+
+`state` ist `running`, `succeeded` oder `failed`; `code` bei `failed` einer von `locked`, `docker_unavailable`, `rootful`, `pull_failed`, `update_not_supported`, `foreign_object`, `start_timeout`, `not_installed`, `interrupted`, `failed`, sonst `""`. Fehlertexte mit Pfaden gehen nur ins Log des Supervisors (`job failed … code=… err=…`), nie über den Socket.
+
+### Wer den Socket nutzen darf
+
+`serve` holt unter Linux bei jeder Verbindung `SO_PEERCRED` (über `http.Server.ConnContext`) und lässt nur zwei Fälle zu: die eigene UID oder, mit `--socket-group`, die effektive GID gleich der Socket-Gruppe. Alles andere ergibt `403 peer_not_allowed`, auch für `GET`, und eine Log-Zeile mit UID und PID. Das schützt auch bei falsch gesetzten Dateirechten. Auf anderen Systemen bleiben `GET`-Anfragen offen, `POST` endet ohne `--allow-unverified-peer` mit `403 peer_unverified` (unter macOS bräuchte die Prüfung `golang.org/x/sys`).
+
+### Verwaltung im Kern
+
+Die Oberfläche (**Verwaltung → Module**) nutzt diese Endpunkte des Kerns, alle mit dem Recht `core.modules.manage` (siehe [Rollen](rollen.md)):
+
+| Endpunkt | Wirkung |
+| --- | --- |
+| `GET /api/v1/modules/catalog` | Katalog des Supervisors |
+| `GET /api/v1/modules/jobs` | letzte Aufträge |
+| `POST /api/v1/modules/{id}/install` | Auftrag `install`, leerer Body |
+| `POST /api/v1/modules/{id}/remove` | Auftrag `remove`, Body `{"purge": false}` oder `{"purge": true, "confirm": "<id>"}` |
+
+Die `POST`-Endpunkte verlangen eine frische Bestätigung (`403 reauth_required`), dann prüft der Kern ID und `confirm` (`400 invalid_module`, `400 confirm_mismatch`). Ohne `supervisor_socket` antworten alle vier mit `503 supervisor_off`, antwortet der Supervisor nicht oder falsch, mit `503 supervisor_unavailable`; `409 busy` und `404 not_in_catalog` reicht der Kern durch. Antworten des Supervisors prüft er wie oben: höchstens 256 KiB und 3 Sekunden, IDs als Modul-IDs, Rechte nach Muster, Zustände und Codes aus festen Listen.
+
+**Prüfprotokoll:** Der Kern schreibt drei Einträge je Auftrag, alle mit Ziel `module/<id>`:
+
+1. `module.install_requested` bzw. `module.remove_requested` (Akteur das Konto, Detail `purge`), **bevor** er den Supervisor fragt. Lässt sich der Eintrag nicht schreiben, antwortet er `500 internal` und ruft den Supervisor gar nicht auf: Kein Auftrag läuft ohne Eintrag mit Akteur.
+2. `module.job_started` (Akteur das Konto, Details `job`, `action`, `purge` und `request` = Nummer des Eintrags aus 1.), sobald der Supervisor mit `202` angenommen hat. Scheitert nur dieser Eintrag, bleibt die Antwort `202` (der Auftrag läuft schon), der Fehler steht im Log.
+3. `module.job_finished` (Akteur `system/modules`, Details `job`, `action`, `purge`, `result`, `code` und `requested_by` = Konto aus 1.), sobald `GET /api/v1/modules/jobs` das Ergebnis zum ersten Mal sieht, genau einmal.
+
+Steht ein `*_requested` ohne `module.job_started` im Protokoll, hat der Supervisor abgelehnt (`busy`, `not_in_catalog`, `confirm_mismatch`) oder nicht rechtzeitig geantwortet (`supervisor_unavailable`). Im zweiten Fall kann er den Auftrag trotzdem angenommen haben; ob er lief, zeigen `GET /v1/jobs` und das Log des Supervisors, ein `job_finished` schreibt der Kern dafür nicht. Welche Aufträge offen sind, hält der Kern nur im Arbeitsspeicher; nach einem Neustart des Kerns fehlt also nur `module.job_finished`.
+
+**Prüfen von Hand:** `vos-supervisor serve --socket /tmp/vs/s.sock --dir ./.supervisor --catalog modules --no-pull --allow-rootful` (Ordner `/tmp/vs` mit `0700`; außerhalb von Linux zusätzlich `--allow-unverified-peer`), Kern mit `VOS_SUPERVISOR_SOCKET=/tmp/vs/s.sock` starten. Auf der Seite **Verwaltung → Module** ein Modul hinzufügen; es zeigt „läuft“ und den Verbrauch, nach `vos-supervisor stop <id>` und „Aktualisieren“ (spätestens nach 10 Sekunden) „angehalten“. Mit `curl --unix-socket /tmp/vs/s.sock http://x/v1/jobs` lassen sich die Antworten direkt ansehen.
 
 ## Härtung
 
@@ -218,7 +298,7 @@ Ein konstantes Init-Skript im Supervisor (`<dir>/modules/<id>/initdb.sql`, einge
 
 ### Zugangsdaten
 
-`install` erzeugt beim ersten Mal zwei Passwörter mit `crypto/rand`, je 32 Byte, hex-kodiert (64 Zeichen): `db_admin_password` für den Superuser `postgres` und `db_password` für die Modulrolle. Sie liegen in `<dir>/secrets/<id>/`; der Ordner hat `0700` und dieselben Prüfungen wie `modules/<id>` (kein Symlink, eigener Benutzer, sonst Exit-Code 2). Bei einer erneuten Installation bleiben sie, wie sie sind. Der Supervisor liest die Dateien nie zurück, er prüft nur, ob es sie gibt (als normale Datei, kein Symlink).
+`install` erzeugt beim ersten Mal zwei Passwörter mit `crypto/rand`, je 32 Byte, hex-kodiert (64 Zeichen): `db_admin_password` für den Superuser `postgres` und `db_password` für die Modulrolle. Sie liegen in `<dir>/secrets/<id>/`; der Ordner hat `0700` und dieselben Prüfungen wie `modules/<id>` (kein Symlink, eigener Benutzer, sonst Exit-Code 2). Bei einer erneuten Installation bleiben sie, wie sie sind. Der Supervisor liest sie nur an einer Stelle zurück: `backup restore` meldet `pg_restore` mit `db_password` als Modulrolle an (siehe Backup); sonst prüft er nur, ob es sie gibt (als normale Datei, kein Symlink).
 
 **Warum `0644`:** Die Passwortdateien (und `initdb.sql`) haben `0644`, nicht `0600`. Compose bindet sie per Bind-Mount ein, und der Benutzer im Container (70 für `db`, 65532 für das Modul) muss sie lesen können. Unter rootless Docker gehört eine Datei des Host-Benutzers im Container root; mit `0600` könnte sie dort niemand außer root lesen. Den Schutz am Host übernimmt der Ordner `secrets/<id>` mit `0700`: Andere Benutzer kommen gar nicht bis zur Datei.
 
@@ -248,7 +328,24 @@ Das Modul liest das Passwort aus der Datei. Den Vertrag für `VOS_DB_*` beschrei
 - `remove` ohne `--purge` behält das Volume `vos-db-<id>` und `secrets/<id>` und nennt beide in der Ausgabe. Eine erneute Installation findet Datenbank und Zugangsdaten wieder.
 - `remove --purge` löscht nach `down` das Daten-Volume, dann `vos-db-<id>` (damit sind Datenbank und Rolle weg) und zuletzt `secrets/<id>`. Jeder Schritt ist wiederholbar; schlägt einer fehl, bleiben die späteren Schritte und der Zustand erhalten, und ein erneutes `remove <id> --purge` setzt fort. Die Moduldaten in PostgreSQL sind personenbezogen; sie werden nur so gelöscht, mit der Sicherheitsabfrage. Löschfristen bleiben Sache des Moduls (`/vos/erase`).
 
-Backups (#17), Major-Upgrades von PostgreSQL, Rotation der Passwörter und Limits für `db` aus dem Manifest gibt es noch nicht.
+Major-Upgrades von PostgreSQL, Rotation der Passwörter und Limits für `db` aus dem Manifest gibt es noch nicht. Backups: siehe [Backup](#backup).
+
+## Backup
+
+`vos-supervisor backup` sichert die PostgreSQL-Datenbank eines Moduls verschlüsselt und spielt sie wieder ein. Schlüssel, Ablageorte, Rotation, Format und die Wiederherstellung auf einem leeren System beschreibt [Backup und Wiederherstellung](backup.md); hier das Wichtigste für den Supervisor.
+
+```sh
+vos-supervisor backup create imkerei                       # Pfad der neuen Datei auf stdout
+vos-supervisor backup verify <datei> --identity <datei>
+vos-supervisor backup restore <datei> --identity <datei>   # fragt nach der Modul-ID
+```
+
+- **Wer sichert was:** Der Supervisor sichert als sein eigener Benutzer nur die Moduldatenbanken, per `pg_dump` im Container `db`; die Kerndatenbank öffnet er nie. Den Kern sichert `vos-core backup create`, das nie mit Docker spricht. Darum entstehen je Lauf getrennte Dateien.
+- **Nur `postgres`:** Module mit `sqlite`-Volume (und ohne Datenbank) enden mit Exit-Code 2 „not supported yet“; `docker cp` bei angehaltenem Modul folgt später.
+- **create:** Sperrdatei; Reste `backup-tmp/dump-*` eines abgebrochenen Laufs (z. B. nach `SIGKILL` mitten im `pg_dump`) löscht jeder `create`- und `restore`-Lauf gleich nach der Sperre. `db` muss laufen und `healthy` sein (sonst Exit-Code 1 mit `vos-supervisor start <id>`). Dann `docker exec vos-db-<id>-postgres pg_dump --format=custom -U postgres -d <name>` (Peer-Anmeldung am Socket, kein Passwort, Zeitlimit 30 Minuten) in eine Datei unter `<dir>/backup-tmp/` (`0700`), die nach dem Verschlüsseln gelöscht wird. Zugangsdaten aus `secrets/<id>` kommen nie ins Backup. Zielordner `--out-dir`, sonst `VOS_BACKUP_DIR`, sonst `/var/backups/vereinos/modules` (`0700`, eigener Benutzer). Danach löscht er Backups dieses Moduls, die älter als `--keep-days` (Standard 14) sind; die 3 neuesten bleiben.
+- **restore:** Das Modul muss installiert sein, in der Version des Backups oder einer neueren (sonst Exit-Code 2 mit dem passenden `install`-Hinweis; ein älteres Backup geht mit Warnung). Ablauf: Sicherheitsabfrage wie bei `remove --purge` (mit `--identity -` oder ohne Terminal nur mit `--yes`), Sperrdatei, vollständige Prüfung (beschädigt: Exit-Code 3, nichts geändert), Dienst `<id>` anhalten (`db` läuft weiter), neue Datenbank `<name>_restore` (Eigentümer `<name>`, `REVOKE CONNECT … FROM PUBLIC`), `docker exec -i -e PGPASSWORD … pg_restore --single-transaction --exit-on-error --no-password -h 127.0.0.1 -p 5432 -U <name> -d <name>_restore` aus dem entschlüsselten Strom: angemeldet als Modulrolle über TCP mit `scram-sha-256`, nicht als Superuser (`--role` wäre nur `SET ROLE` und ließe sich mit `RESET ROLE` zurücknehmen). Das Passwort aus `secrets/<id>/db_password` steht nur in der Umgebung des `docker`-Aufrufs, nicht in den Argumenten. Bei einem Fehler: `<name>_restore` löschen, Modul starten, Exit-Code 1, alte Daten unverändert. Sonst in einer Transaktion `<name>` → `<name>_old` und `<name>_restore` → `<name>` umbenennen, `<name>_old` löschen, Modul starten und wie `start` höchstens 30 Sekunden warten.
+- **Logs:** Modul-ID, Dateiname, Größe, Dauer, Fehlerart. Die Meldungen von `pg_restore` gibt der Supervisor nicht aus, weil sie Datensätze zitieren können; sie stehen im Log von `db`.
+- **Prüfprotokoll:** Der Supervisor erreicht das Prüfprotokoll des Kerns nicht; Modul-Backups stehen nur in seinem Log.
 
 ## Namen
 
@@ -290,7 +387,8 @@ Beim Volume `vos-db-<id>` passt das nur zu Daten desselben Moduls mit denselben 
 ## Zustandsordner
 
 ```
-<dir>/lock                          Sperrdatei während install, stop, start, remove
+<dir>/lock                          Sperrdatei während install, stop, start, remove, backup create und restore
+<dir>/backup-tmp/                   unverschlüsselter Abzug, nur während backup create (0700)
 <dir>/.down-<id>.json               Ersatz-Compose-Datei, nur während remove ohne compose.json
 <dir>/modules/<id>/module.json      Kopie des installierten Manifests
 <dir>/modules/<id>/compose.json     erzeugte Compose-Datei
@@ -304,7 +402,7 @@ Ordner haben Rechte `0700`, Dateien `0600` (Ausnahmen bei `postgres`, siehe [Zug
 
 Der Zustand liegt bewusst beim Supervisor und nicht in der Kerndatenbank: Supervisor und Kern laufen unter verschiedenen Benutzern, der Supervisor öffnet die Kerndatenbank nicht, und der Kern soll ohne Wissen über Docker laufen.
 
-**Sperrdatei:** `install`, `stop`, `start` und `remove` legen `<dir>/lock` exklusiv an und löschen sie am Ende. Gibt es sie schon, enden sie mit Exit-Code 1 und nennen den Pfad. Läuft kein anderer `vos-supervisor` mehr (etwa nach einem Absturz), die Datei von Hand löschen; der Supervisor übernimmt sie nie still.
+**Sperrdatei:** `install`, `stop`, `start` und `remove` (auch als Auftrag von `serve`) sowie `backup create` und `backup restore` legen `<dir>/lock` exklusiv an und löschen sie am Ende. Gibt es sie schon, enden sie mit Exit-Code 1 und nennen den Pfad. Läuft kein anderer `vos-supervisor` mehr (etwa nach einem Absturz), die Datei von Hand löschen; der Supervisor übernimmt sie nie still.
 
 ## Betrieb mit rootless Docker (Debian 13)
 
@@ -355,4 +453,4 @@ Mit `--no-pull` muss bei einem Modul mit `postgres` auch das PostgreSQL-Image lo
 
 Aufräumen: `vos-supervisor remove <id> --dir ./.supervisor`, mit `--purge --yes` samt Daten. Das Image löscht der Supervisor nicht (`docker image rm`).
 
-Die Integrationstests (`go test ./core/internal/supervisor/`, nicht mit `-short`) bauen ein kleines Image aus `busybox`, installieren es so und prüfen die Härtung an den laufenden Containern. Der erste prüft danach `stop`, `start`, `remove` (Daten in `/data` überleben eine erneute Installation; `remove` auch ohne `compose.json`, während kaputte `compose.yaml` und `.env` im Arbeitsordner, in `$TMPDIR` und über dem Zustandsordner liegen) und `remove --purge`. Der zweite installiert das Image als Modul mit `database: "postgres"` und prüft: beide Container gehärtet (Benutzer, read-only, `cap_drop`, keine Ports, Netze), `db:5432` aus dem Modul erreichbar, aus einem Container nur im Netz `vos-mod-<id>` weder über den Namen noch über die Adresse, Anmeldung per TCP als Modulrolle (kein Superuser, nicht an der Datenbank `postgres`, falsches Passwort abgelehnt), eine Tabelle übersteht `stop`/`start` sowie `remove` und erneutes `install` (mit denselben Zugangsdaten), ein zweiter Lauf des Init-Skripts scheitert, ohne dass ein Passwort im Log von `db` steht, und nach `remove --purge --yes` sind Container, beide Netze, beide Volumes und `secrets/<id>` weg. Der dritte installiert ein Modul `<id>-db` mit `egress: true` und daneben `<id>` mit `postgres`: Die Netze sind getrennt, `<id>-db` erreicht `db` von `<id>` weder über `db`, den Containernamen noch die Adresse, `remove <id>-db --purge` lässt `<id>` laufen, und `install` mit einem fremden Netz `vos-db-<id>` endet mit Exit-Code 2. Ohne erreichbaren Docker-Daemon werden sie übersprungen; der zweite und dritte auch, wenn sich das PostgreSQL-Image nicht ziehen lässt.
+Die Integrationstests (`go test ./core/internal/supervisor/`, nicht mit `-short`) bauen ein kleines Image aus `busybox`, installieren es so und prüfen die Härtung an den laufenden Containern. Der erste prüft danach `stop`, `start`, `remove` (Daten in `/data` überleben eine erneute Installation; `remove` auch ohne `compose.json`, während kaputte `compose.yaml` und `.env` im Arbeitsordner, in `$TMPDIR` und über dem Zustandsordner liegen) und `remove --purge`. Der zweite installiert das Image als Modul mit `database: "postgres"` und prüft: beide Container gehärtet (Benutzer, read-only, `cap_drop`, keine Ports, Netze), `db:5432` aus dem Modul erreichbar, aus einem Container nur im Netz `vos-mod-<id>` weder über den Namen noch über die Adresse, Anmeldung per TCP als Modulrolle (kein Superuser, nicht an der Datenbank `postgres`, falsches Passwort abgelehnt), eine Tabelle übersteht `stop`/`start` sowie `remove` und erneutes `install` (mit denselben Zugangsdaten), ein zweiter Lauf des Init-Skripts scheitert, ohne dass ein Passwort im Log von `db` steht, und nach `remove --purge --yes` sind Container, beide Netze, beide Volumes und `secrets/<id>` weg. Der dritte installiert ein Modul `<id>-db` mit `egress: true` und daneben `<id>` mit `postgres`: Die Netze sind getrennt, `<id>-db` erreicht `db` von `<id>` weder über `db`, den Containernamen noch die Adresse, `remove <id>-db --purge` lässt `<id>` laufen, und `install` mit einem fremden Netz `vos-db-<id>` endet mit Exit-Code 2. Der vierte installiert ein Modul mit `postgres`, legt eine Tabelle mit Zeilen an, sichert, löscht eine Zeile und stellt mit `backup restore --yes` wieder her: Die Zeile ist zurück, nur die Datenbank `<name>` bleibt (gehört der Modulrolle, kein `CONNECT` für andere), das Modul läuft und schreibt als Modulrolle. Ein beschädigtes Backup endet mit Exit-Code 3, ein Abzug, an dem `pg_restore` scheitert, mit Exit-Code 1; beide Male bleiben die Daten unverändert, und das Modul läuft. Nach jedem Lauf ist `backup-tmp/` leer. Ohne erreichbaren Docker-Daemon werden sie übersprungen; der zweite bis vierte auch, wenn sich das PostgreSQL-Image nicht ziehen lässt.

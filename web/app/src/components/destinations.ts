@@ -7,7 +7,7 @@ import { INBOX_ADMIN_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
 import { RIGHT_CLUB_WRITE } from '@/lib/club';
 import { RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { MEMBERS_PATH } from '@/lib/members';
-import { MODULES_PATH } from '@/lib/modules';
+import { MODULES_PATH, RIGHT_MODULES_MANAGE } from '@/lib/modules';
 import { NOTIFICATIONS_PATH } from '@/lib/notifications';
 import { RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
 
@@ -53,5 +53,11 @@ export const ADMIN_DESTINATIONS: Destination[] = [
  */
 export const ADMIN_TILES: Destination[] = [
   { to: INBOX_ADMIN_PATH, label: 'nav.inbox', icon: Inbox, anyOf: [RIGHT_INBOX_MANAGE], hint: 'admin.home.inbox' },
-  { to: MODULES_PATH, label: 'nav.modules', icon: Blocks, anyOf: [RIGHT_SYSTEM_READ], hint: 'admin.home.modules' },
+  {
+    to: MODULES_PATH,
+    label: 'nav.modules',
+    icon: Blocks,
+    anyOf: [RIGHT_SYSTEM_READ, RIGHT_MODULES_MANAGE],
+    hint: 'admin.home.modules',
+  },
 ];

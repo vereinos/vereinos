@@ -1,0 +1,412 @@
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { EllipsisVertical, Globe, Trash2, TriangleAlert } from 'lucide-react';
+import { Button } from '@vereinos/ui/components/button';
+import { cn } from '@vereinos/ui/lib/utils';
+import { ApiError } from '@/lib/auth';
+import { helpHref } from '@/lib/help';
+import {
+  getCatalog,
+  moduleName,
+  permissionLabelKey,
+  type CatalogModule,
+} from '@/lib/modules';
+import { useApiError } from '@/lib/use-api-error';
+import { Checking } from './checking';
+import { Dialog } from './dialog';
+import { HelpLink } from './help-link';
+import { ReauthCancelled } from './reauth-dialog';
+import { TextField } from './text-field';
+
+/** Error codes of the module API that have a text of their own. */
+const MANAGE_ERRORS = ['busy', 'not_in_catalog', 'supervisor_off', 'supervisor_unavailable', 'confirm_mismatch'];
+
+/**
+ * The text for a failed install or remove request, "" when the person
+ * cancelled the confirmation. A 401 reads the session again.
+ */
+export function useManageErrorText(): (err: unknown) => string {
+  const { t } = useTranslation();
+  const onError = useApiError();
+  return useCallback(
+    (err: unknown) => {
+      if (err instanceof ReauthCancelled) return '';
+      if (err instanceof ApiError && MANAGE_ERRORS.includes(err.code)) return t(`modules.errors.${err.code}`);
+      return onError(err) === 'forbidden' ? t('modules.errors.forbidden') : t('modules.errors.generic');
+    },
+    [t, onError],
+  );
+}
+
+type CatalogLoad = { state: 'loading' } | { state: 'error' } | { state: 'ready'; modules: CatalogModule[] };
+
+/**
+ * "Add module": the modules of the catalog that are not installed, with
+ * what each needs, and "Install". onInstall starts the job (with the
+ * confirmation dialog); the page then shows its progress.
+ */
+export function AddModuleDialog({
+  open,
+  onClose,
+  onInstall,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onInstall: (m: CatalogModule) => Promise<void>;
+}) {
+  const { t, i18n } = useTranslation();
+  const errorText = useManageErrorText();
+  const [load, setLoad] = useState<CatalogLoad>({ state: 'loading' });
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setLoad({ state: 'loading' });
+    setError('');
+    getCatalog(controller.signal).then(
+      (modules) => !controller.signal.aborted && setLoad({ state: 'ready', modules }),
+      () => !controller.signal.aborted && setLoad({ state: 'error' }),
+    );
+    return () => controller.abort();
+  }, [open]);
+
+  async function install(m: CatalogModule) {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setPending(m.id);
+    setError('');
+    try {
+      await onInstall(m);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      inFlight.current = false;
+      setPending(null);
+    }
+  }
+
+  const lang = i18n.language;
+  const available =
+    load.state === 'ready'
+      ? load.modules
+          .filter((m) => !m.installed)
+          .sort((a, b) => moduleName(a, lang).localeCompare(moduleName(b, lang), lang))
+      : [];
+
+  return (
+    <Dialog open={open} title={t('modules.addDialog.title')} onClose={onClose}>
+      <p className="text-body-medium">{t('modules.addDialog.intro')}</p>
+      {load.state === 'loading' && (
+        <p role="status" className="text-body-medium">
+          {t('modules.addDialog.loading')}
+        </p>
+      )}
+      {load.state === 'error' && (
+        <p role="alert" className="text-body-medium">
+          {t('modules.addDialog.error')}
+        </p>
+      )}
+      {load.state === 'ready' && available.length === 0 && (
+        <p className="text-body-medium" data-catalog-empty="">
+          {t('modules.addDialog.empty')}
+        </p>
+      )}
+      {available.length > 0 && (
+        <ul className="flex flex-col gap-3">
+          {available.map((m) => (
+            <li key={m.id}>
+              <CatalogEntry
+                module={m}
+                busy={pending !== null}
+                checking={pending === m.id}
+                onInstall={() => void install(m)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-install-error="">
+        {error}
+      </div>
+      <HelpLink href={helpHref('module', 'installieren')}>{t('modules.addDialog.help')}</HelpLink>
+      <div className="flex justify-end">
+        <Button variant="ghost" onClick={onClose}>
+          {t('auth.cancel')}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+function CatalogEntry({
+  module: m,
+  busy,
+  checking,
+  onInstall,
+}: {
+  module: CatalogModule;
+  busy: boolean;
+  checking: boolean;
+  onInstall: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const titleId = useId();
+  const lang = i18n.language;
+  const cores = new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(m.cpu);
+  const memory = new Intl.NumberFormat(lang, { maximumFractionDigits: 0 }).format(m.memoryMB);
+  return (
+    <article
+      aria-labelledby={titleId}
+      className="flex flex-col gap-2 rounded-medium bg-surface-container-highest p-4"
+      data-catalog={m.id}
+    >
+      <h3 id={titleId} className="text-title-medium wrap-anywhere">
+        {moduleName(m, lang)}
+      </h3>
+      <ul className="flex flex-col gap-1 text-body-medium text-on-surface-variant">
+        <li>{t('modules.version', { version: m.version })}</li>
+        <li data-limits="">
+          {t('modules.addDialog.memory', { limit: memory })} · {t('modules.addDialog.cpu', { count: m.cpu, cores })}
+        </li>
+        <li>{t(`modules.addDialog.database.${m.database || 'none'}`)}</li>
+        {m.egress && (
+          <li className="flex items-center gap-1 text-on-surface" data-egress="">
+            <Globe aria-hidden="true" className="size-4 shrink-0" />
+            {t('modules.addDialog.egress')}
+          </li>
+        )}
+      </ul>
+      {m.permissions.length === 0 ? (
+        <p className="text-body-medium text-on-surface-variant">{t('modules.addDialog.noPermissions')}</p>
+      ) : (
+        <div className="flex flex-col gap-1">
+          <p className="text-label-large text-on-surface-variant">{t('modules.addDialog.permissions')}</p>
+          <ul className="list-disc ps-5 text-body-medium" data-permissions="">
+            {m.permissions.map((p) => {
+              const key = permissionLabelKey(p);
+              return <li key={p}>{key ? t(key) : <code className="wrap-anywhere">{p}</code>}</li>;
+            })}
+          </ul>
+        </div>
+      )}
+      <Button
+        className={cn('self-start', busy && !checking && 'opacity-38')}
+        aria-disabled={busy || undefined}
+        aria-describedby={titleId}
+        onClick={onInstall}
+      >
+        {checking ? <Checking /> : t('modules.addDialog.install')}
+      </Button>
+    </article>
+  );
+}
+
+/**
+ * "Remove": keep the data (preselected) or delete it irrevocably; the
+ * latter only after typing the module ID exactly.
+ */
+export function RemoveModuleDialog({
+  module: m,
+  onClose,
+  onRemove,
+}: {
+  module: { id: string; name: Record<string, string> } | null;
+  onClose: () => void;
+  onRemove: (purge: boolean, confirm: string) => Promise<void>;
+}) {
+  const { t, i18n } = useTranslation();
+  const errorText = useManageErrorText();
+  const [purge, setPurge] = useState(false);
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const inFlight = useRef(false);
+  const ids = { keep: useId(), purge: useId(), warning: useId() };
+
+  const id = m?.id ?? '';
+  useEffect(() => {
+    setPurge(false);
+    setConfirm('');
+    setError('');
+  }, [id]);
+
+  const name = m ? moduleName(m, i18n.language) : '';
+  const ready = !purge || confirm === id;
+
+  async function submit() {
+    if (!ready || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await onRemove(purge, purge ? confirm : '');
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  const option =
+    'flex min-h-12 cursor-pointer items-start gap-3 rounded-small px-3 py-2 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:outline-ring';
+
+  return (
+    <Dialog open={m !== null} title={t('modules.remove.title', { name })} onClose={onClose}>
+      <p className="text-body-medium">{t('modules.remove.intro')}</p>
+      <fieldset className="flex flex-col gap-1">
+        <legend className="mb-1 text-title-small text-on-surface-variant">{t('modules.remove.dataLegend')}</legend>
+        <label className={option}>
+          <input
+            type="radio"
+            name="vos-module-data"
+            checked={!purge}
+            onChange={() => setPurge(false)}
+            aria-describedby={ids.keep}
+            className="mt-1 size-5 shrink-0 accent-primary"
+            data-keep=""
+          />
+          <span className="flex flex-col">
+            {t('modules.remove.keep')}
+            <span id={ids.keep} className="text-body-medium text-on-surface-variant">
+              {t('modules.remove.keepHint')}
+            </span>
+          </span>
+        </label>
+        <label className={option}>
+          <input
+            type="radio"
+            name="vos-module-data"
+            checked={purge}
+            onChange={() => setPurge(true)}
+            className="mt-1 size-5 shrink-0 accent-primary"
+            data-purge=""
+          />
+          {t('modules.remove.purge')}
+        </label>
+      </fieldset>
+      {purge && (
+        <div
+          className="flex flex-col gap-3 rounded-medium bg-error-container p-4 text-on-error-container"
+          data-purge-warning=""
+        >
+          <p id={ids.warning} className="flex items-start gap-2 text-body-medium">
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+            {t('modules.remove.purgeWarning', { name })}
+          </p>
+          <TextField
+            label={t('modules.remove.confirmLabel', { id })}
+            name="confirm"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            aria-describedby={ids.warning}
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+          />
+        </div>
+      )}
+      <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-remove-error="">
+        {error}
+      </div>
+      <HelpLink href={helpHref('module', 'entfernen')}>{t('modules.remove.help')}</HelpLink>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" onClick={onClose}>
+          {t('auth.cancel')}
+        </Button>
+        {/* aria-disabled instead of disabled: the button stays reachable and says why it waits. */}
+        <Button
+          variant="destructive"
+          className={cn(!ready && 'opacity-38')}
+          aria-disabled={!ready || busy || undefined}
+          onClick={() => void submit()}
+          data-remove-submit=""
+        >
+          {busy ? <Checking /> : t(purge ? 'modules.remove.submitPurge' : 'modules.remove.submit')}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** The menu of a module card; for now with "Remove" only. */
+export function ModuleMenu({ name, onRemove }: { name: string; onRemove: () => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const first = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    first.current?.focus();
+    const outside = (e: PointerEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [open]);
+
+  function close() {
+    // The button keeps the focus, so a dialog opened from the menu returns it there.
+    button.current?.focus();
+    setOpen(false);
+  }
+
+  return (
+    <div
+      ref={wrap}
+      className="relative"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.stopPropagation();
+          close();
+        }
+      }}
+      onBlur={(e) => {
+        if (open && !wrap.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
+      <Button
+        ref={button}
+        variant="ghost"
+        size="icon"
+        aria-label={t('modules.menu', { name })}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen((o) => !o)}
+        data-menu=""
+      >
+        <EllipsisVertical aria-hidden="true" />
+      </Button>
+      {open && (
+        <div
+          id={menuId}
+          role="menu"
+          aria-label={t('modules.menu', { name })}
+          className="absolute end-0 top-full z-10 mt-1 min-w-48 rounded-extra-small bg-surface-container py-2 text-on-surface shadow-md shadow-shadow/30"
+        >
+          <button
+            ref={first}
+            type="button"
+            role="menuitem"
+            className="flex min-h-12 w-full items-center gap-3 px-3 text-start text-body-large hover:bg-on-surface/8 focus-visible:bg-on-surface/12 focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring"
+            onClick={() => {
+              close();
+              onRemove();
+            }}
+            data-remove=""
+          >
+            <Trash2 aria-hidden="true" className="size-5 shrink-0" />
+            {t('modules.remove.action')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

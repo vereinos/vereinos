@@ -57,13 +57,38 @@ type served struct {
 // startServe runs vos-supervisor serve in the background until stop.
 func startServe(t *testing.T, d Docker, dir string, now func() time.Time, extra ...string) served {
 	t.Helper()
+	return startServeEnv(t, d, dir, Env{Now: now}, extra...)
+}
+
+// lockedBuffer is a bytes.Buffer that jobs and the test may use at once.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// startServeEnv is startServe with env as the base (Now, WaitTimeout, …).
+func startServeEnv(t *testing.T, d Docker, dir string, env Env, extra ...string) served {
+	t.Helper()
 	socket := filepath.Join(socketDir(t), "s.sock")
 	ctx, cancel := context.WithCancel(context.Background())
-	var stdout, stderr bytes.Buffer
+	var stdout, stderr lockedBuffer
 	done := make(chan int, 1)
 	args := append([]string{"serve", "--socket", socket, "--dir", dir}, extra...)
+	env.Docker, env.Stdout, env.Stderr, env.Getenv = d, &stdout, &stderr, func(string) string { return "" }
 	go func() {
-		done <- Main(ctx, args, Env{Docker: d, Stdout: &stdout, Stderr: &stderr, Getenv: func(string) string { return "" }, Now: now})
+		done <- Main(ctx, args, env)
 	}()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -212,7 +237,7 @@ func TestServeModules(t *testing.T) {
 
 func TestServeRefusesOtherRequests(t *testing.T) {
 	dir, d := installed(t)
-	s := startServe(t, d, dir, time.Now)
+	s := startServe(t, d, dir, time.Now, "--catalog", filepath.Join(t.TempDir(), "none"))
 	for _, tc := range []struct {
 		method, path string
 		status       int
@@ -231,12 +256,24 @@ func TestServeRefusesOtherRequests(t *testing.T) {
 		{http.MethodGet, "//v1/modules", http.StatusNotFound},
 		{http.MethodPost, "/v1/../v1/modules", http.StatusNotFound},
 		{http.MethodGet, ModulesPath + "?x=1", http.StatusOK},
+		{http.MethodGet, JobsPath, http.StatusOK},
+		{http.MethodGet, CatalogPath, http.StatusOK},
+		{http.MethodPost, CatalogPath, http.StatusMethodNotAllowed},
+		{http.MethodPut, JobsPath, http.StatusMethodNotAllowed},
+		{http.MethodDelete, JobsPath, http.StatusMethodNotAllowed},
+		{http.MethodGet, JobsPath + "/", http.StatusNotFound},
+		{http.MethodPost, "/v1/x/../jobs", http.StatusNotFound},
+		{http.MethodPost, "/v1/%6aobs", http.StatusNotFound},
 	} {
 		code, h, body := s.do(t, tc.method, tc.path)
 		if code != tc.status {
 			t.Errorf("%s %s: %d, want %d: %s", tc.method, tc.path, code, tc.status, body)
 		}
-		if code == http.StatusMethodNotAllowed && h.Get("Allow") != http.MethodGet {
+		allow := http.MethodGet
+		if tc.path == JobsPath {
+			allow = "GET, POST"
+		}
+		if code == http.StatusMethodNotAllowed && h.Get("Allow") != allow {
 			t.Errorf("%s %s: Allow %q", tc.method, tc.path, h.Get("Allow"))
 		}
 		if code >= 300 && !json.Valid(body) {

@@ -10,9 +10,10 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 )
 
-// newModulesAPI builds GET /api/v1/modules: the modules of the supervisor
-// (if supervisor_socket is set) joined with the OIDC clients, the
-// addresses the ingress serves since the start and its circuit breakers.
+// newModulesAPI builds /api/v1/modules: the modules of the supervisor (if
+// supervisor_socket is set) joined with the OIDC clients, the addresses
+// the ingress serves since the start and its circuit breakers; and the
+// catalog and jobs of the supervisor, recorded in the audit log.
 func newModulesAPI(c *core, authz access.Authorizer) (http.Handler, error) {
 	urls := map[string]string{}
 	for _, m := range c.topbarModules {
@@ -22,6 +23,7 @@ func newModulesAPI(c *core, authz access.Authorizer) (http.Handler, error) {
 		Registered: func(ctx context.Context) ([]modules.Registered, error) { return registeredModules(ctx, c) },
 		URLs:       urls,
 		Disturbed:  c.ingress.Disturbed,
+		Audit:      c.audit,
 	}
 	if c.supervisorSocket != "" {
 		opts.Supervisor = modules.NewClient(c.supervisorSocket, slog.Default())

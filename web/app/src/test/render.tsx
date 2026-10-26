@@ -96,6 +96,7 @@ export const RIGHTS_ADMIN = {
     'core.inbox.manage',
     'core.members.read',
     'core.members.write',
+    'core.modules.manage',
     'core.roles.read',
     'core.roles.write',
     'core.system.read',

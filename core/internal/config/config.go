@@ -37,6 +37,9 @@ const (
 	envACMEDir   = "VOS_ACME_DIRECTORY_URL"
 	envQuota     = "VOS_INBOX_QUOTA_MB"
 	envSocket    = "VOS_SUPERVISOR_SOCKET"
+	// envBackupDir is read by vos-core backup create, not by the server;
+	// it is known here so a backup timer's unit does not trigger a warning.
+	envBackupDir = "VOS_BACKUP_DIR"
 
 	maxFileSize = 1 << 20
 
@@ -281,7 +284,7 @@ func parseEnv(environ []string) (known map[string]string, unknown []string) {
 		}
 		switch name {
 		case envConfig, envAddr, envDataDir, envLogLevel, envRetention, envPublicURL, envProxies,
-			envTLS, envHTTPAddr, envHTTPSAddr, envACMEDir, envQuota, envSocket:
+			envTLS, envHTTPAddr, envHTTPSAddr, envACMEDir, envQuota, envSocket, envBackupDir:
 			known[name] = val
 		default:
 			if !seen[name] {
