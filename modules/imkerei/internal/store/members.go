@@ -213,13 +213,24 @@ type Reconciled struct {
 	// Missing shares stopped counting, Back ones count again, Deleted
 	// ones were removed after MissingRetention.
 	Missing, Back, Deleted int
+	// Unlinked inspections forgot a creator missing for MissingRetention.
+	Unlinked int
 }
 
 // Reconcile matches the shares with the member directory after a
-// successful fetch: present reports whether a subject is in it. Shares of
-// a missing subject get missing_since (and stop counting), shares of a
-// subject that is back lose it, and shares missing for MissingRetention
-// are deleted.
+// successful fetch: present reports whether a subject is in it. The
+// directory client calls it only with a directory it has fetched, never
+// with an unknown or stale one (fail closed). Shares of a missing subject
+// get missing_since (and stop counting), shares of a subject that is back
+// lose it, and shares missing for MissingRetention are deleted.
+//
+// The link to the creator of an inspection at an apiary of someone else
+// goes by the subject, not by the apiary, so it does not depend on where
+// the hive stands today: once the creator has been missing for
+// MissingRetention and no share of it is left, its inspections at
+// apiaries of others forget it; they stay with the hive. The time it went
+// missing is kept in missing_authors, also for helpers who left or were
+// removed before.
 func (s *Store) Reconcile(ctx context.Context, present func(sub string) bool) (Reconciled, error) {
 	var r Reconciled
 	now := s.now()
@@ -250,8 +261,8 @@ func (s *Store) Reconcile(ctx context.Context, present func(sub string) bool) (R
 				r.Missing += int(n)
 			}
 		}
-		res, err := tx.ExecContext(ctx, `DELETE FROM apiary_members WHERE missing_since IS NOT NULL AND missing_since <= ?`,
-			FormatTime(now.Add(-MissingRetention)))
+		expired := FormatTime(now.Add(-MissingRetention))
+		res, err := tx.ExecContext(ctx, `DELETE FROM apiary_members WHERE missing_since IS NOT NULL AND missing_since <= ?`, expired)
 		if err != nil {
 			return fmt.Errorf("store: reconcile: %w", err)
 		}
@@ -260,6 +271,9 @@ func (s *Store) Reconcile(ctx context.Context, present func(sub string) bool) (R
 			return fmt.Errorf("store: reconcile: %w", err)
 		}
 		r.Deleted = int(n)
+		if r.Unlinked, err = unlinkMissingAuthors(ctx, tx, present, now); err != nil {
+			return err
+		}
 		return nil
 	})
 	if err != nil {
@@ -268,8 +282,63 @@ func (s *Store) Reconcile(ctx context.Context, present func(sub string) bool) (R
 	return r, nil
 }
 
+// otherAuthors selects the inspections at an apiary of someone else than
+// their creator, with the creator as i.created_by_sub.
+const otherAuthors = `FROM inspections i JOIN hives h ON h.id = i.hive_id JOIN apiaries a ON a.id = h.apiary_id
+	WHERE i.created_by_sub IS NOT NULL AND a.owner_sub <> i.created_by_sub`
+
+// unlinkMissingAuthors notes the creators of inspections at apiaries of
+// others that are missing from the directory and unlinks those missing
+// for MissingRetention without a share left. It returns the number of
+// unlinked inspections.
+func unlinkMissingAuthors(ctx context.Context, tx *sql.Tx, present func(sub string) bool, now time.Time) (int, error) {
+	authors, err := querySubs(ctx, tx, `SELECT DISTINCT i.created_by_sub `+otherAuthors)
+	if err != nil {
+		return 0, err
+	}
+	missing := []string{}
+	for _, sub := range authors {
+		if !present(sub) {
+			missing = append(missing, sub)
+		}
+	}
+	list := idList(missing)
+	// Back, or nothing left to unlink: forget the time.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM missing_authors WHERE sub NOT IN (SELECT value FROM json_each(?))`, list); err != nil {
+		return 0, fmt.Errorf("store: reconcile: %w", err)
+	}
+	// The first time missing; a share that went missing before counts
+	// from then, so link and share end together.
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO missing_authors (sub, missing_since)
+		SELECT j.value, COALESCE((SELECT MIN(m.missing_since) FROM apiary_members m WHERE m.member_sub = j.value), ?)
+		FROM json_each(?) j`, FormatTime(now), list); err != nil {
+		return 0, fmt.Errorf("store: reconcile: %w", err)
+	}
+	expired := sql.Named("expired", FormatTime(now.Add(-MissingRetention)))
+	const due = `SELECT ma.sub FROM missing_authors ma WHERE ma.missing_since <= :expired
+		AND NOT EXISTS (SELECT 1 FROM apiary_members m WHERE m.member_sub = ma.sub)`
+	res, err := tx.ExecContext(ctx, `UPDATE inspections SET created_by_sub = NULL WHERE id IN (
+		SELECT i.id `+otherAuthors+` AND i.created_by_sub IN (`+due+`))`, expired)
+	if err != nil {
+		return 0, fmt.Errorf("store: reconcile: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("store: reconcile: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM missing_authors WHERE sub IN (`+due+`)`, expired); err != nil {
+		return 0, fmt.Errorf("store: reconcile: %w", err)
+	}
+	return int(n), nil
+}
+
 func memberSubs(ctx context.Context, tx *sql.Tx) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT member_sub FROM apiary_members`)
+	return querySubs(ctx, tx, `SELECT DISTINCT member_sub FROM apiary_members`)
+}
+
+// querySubs returns the subjects of the one column of q.
+func querySubs(ctx context.Context, tx *sql.Tx, q string) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, q)
 	if err != nil {
 		return nil, fmt.Errorf("store: reconcile: %w", err)
 	}
@@ -291,8 +360,23 @@ func memberSubs(ctx context.Context, tx *sql.Tx) ([]string, error) {
 // ApiaryExport is an own apiary with all its hives and shares.
 type ApiaryExport struct {
 	Apiary
-	Hives   []Hive
+	Hives   []HiveExport
 	Members []Member
+}
+
+// HiveExport is a hive with its boxes and all its inspections, oldest
+// first.
+type HiveExport struct {
+	Hive
+	Inspections []Inspection
+}
+
+// AuthoredInspection is an inspection a subject created at an apiary of
+// someone else: only the link, the content belongs to the keeper.
+type AuthoredInspection struct {
+	ID, ApiaryID, HiveID string
+	Date                 time.Time
+	Status               string
 }
 
 // Export is everything stored for one subject (/vos/export).
@@ -301,6 +385,11 @@ type Export struct {
 	Apiaries []ApiaryExport
 	// Memberships are its shares of apiaries of others.
 	Memberships []Member
+	// Authored are the inspections it created at apiaries of others.
+	Authored []AuthoredInspection
+	// AuthorMissingSince is when it went missing from the directory as
+	// the creator of inspections at apiaries of others, nil if not.
+	AuthorMissingSince *time.Time
 }
 
 // Export returns everything stored for sub.
@@ -316,6 +405,15 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	if err != nil {
 		return Export{}, err
 	}
+	if err := fillHives(ctx, s.db, hives, true); err != nil {
+		return Export{}, err
+	}
+	inspections, err := queryInspections(ctx, s.db, `SELECT `+inspectionColumns+` FROM inspections i JOIN hives h ON h.id = i.hive_id
+		JOIN apiaries a ON a.id = h.apiary_id JOIN (SELECT 'OWNER' AS role) x
+		WHERE a.owner_sub = :sub ORDER BY i.date, i.id`, owner)
+	if err != nil {
+		return Export{}, err
+	}
 	members, err := s.queryMembers(ctx, `SELECT `+memberColumns+` FROM apiary_members m JOIN apiaries a ON a.id = m.apiary_id
 		WHERE a.owner_sub = :sub ORDER BY m.joined_at, m.id`, owner)
 	if err != nil {
@@ -323,11 +421,18 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	}
 	out := Export{Apiaries: make([]ApiaryExport, 0, len(apiaries))}
 	for _, a := range apiaries {
-		e := ApiaryExport{Apiary: a, Hives: []Hive{}, Members: []Member{}}
+		e := ApiaryExport{Apiary: a, Hives: []HiveExport{}, Members: []Member{}}
 		for _, h := range hives {
-			if h.ApiaryID == a.ID {
-				e.Hives = append(e.Hives, h)
+			if h.ApiaryID != a.ID {
+				continue
 			}
+			he := HiveExport{Hive: h, Inspections: []Inspection{}}
+			for _, in := range inspections {
+				if in.HiveID == h.ID {
+					he.Inspections = append(he.Inspections, in)
+				}
+			}
+			e.Hives = append(e.Hives, he)
 		}
 		for _, m := range members {
 			if m.ApiaryID == a.ID {
@@ -341,18 +446,69 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	if err != nil {
 		return Export{}, err
 	}
+	if out.Authored, err = s.authored(ctx, sub); err != nil {
+		return Export{}, err
+	}
+	var missing string
+	err = s.db.QueryRowContext(ctx, `SELECT missing_since FROM missing_authors WHERE sub = ?`, sub).Scan(&missing)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return Export{}, fmt.Errorf("store: export: %w", err)
+	default:
+		t, err := parseTime(missing)
+		if err != nil {
+			return Export{}, err
+		}
+		out.AuthorMissingSince = &t
+	}
 	return out, nil
 }
 
+// authored returns the inspections sub created at apiaries of others.
+func (s *Store) authored(ctx context.Context, sub string) ([]AuthoredInspection, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT i.id, h.apiary_id, i.hive_id, i.date, i.status FROM inspections i
+		JOIN hives h ON h.id = i.hive_id JOIN apiaries a ON a.id = h.apiary_id
+		WHERE i.created_by_sub = :sub AND a.owner_sub <> :sub ORDER BY i.date, i.id`, sql.Named("sub", sub))
+	if err != nil {
+		return nil, fmt.Errorf("store: authored inspections: %w", err)
+	}
+	defer rows.Close()
+	list := []AuthoredInspection{}
+	for rows.Next() {
+		var a AuthoredInspection
+		var date string
+		if err := rows.Scan(&a.ID, &a.ApiaryID, &a.HiveID, &date, &a.Status); err != nil {
+			return nil, fmt.Errorf("store: authored inspections: %w", err)
+		}
+		if a.Date, err = parseTime(date); err != nil {
+			return nil, err
+		}
+		list = append(list, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: authored inspections: %w", err)
+	}
+	return list, nil
+}
+
 // Erase deletes everything stored for sub (/vos/erase): its apiaries with
-// their hives and shares, and its shares of apiaries of others. Erasing a
-// subject without data is no error.
+// their hives, boxes, inspections and shares, its shares of apiaries of
+// others, and the link to it as the creator of inspections there (the
+// inspections stay with their keeper) with the time it went missing.
+// Erasing a subject without data is no error.
 func (s *Store) Erase(ctx context.Context, sub string) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM apiaries WHERE owner_sub = ?`, sub); err != nil {
 			return fmt.Errorf("store: erase: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM apiary_members WHERE member_sub = ?`, sub); err != nil {
+			return fmt.Errorf("store: erase: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE inspections SET created_by_sub = NULL WHERE created_by_sub = ?`, sub); err != nil {
+			return fmt.Errorf("store: erase: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM missing_authors WHERE sub = ?`, sub); err != nil {
 			return fmt.Errorf("store: erase: %w", err)
 		}
 		return nil

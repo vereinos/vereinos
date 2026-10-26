@@ -13,11 +13,11 @@ import (
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
 )
 
-// TestLogsHoldNoPersonalData runs a whole flow (sign-in, CRUD, shares,
-// the member directory and its reconciliation, export, erase, refused
-// calls) and checks the log: method, route, status and duration only, no
-// subject, name, token, member ID, credentials, coordinates, notes or
-// names of apiaries.
+// TestLogsHoldNoPersonalData runs a whole flow (sign-in, CRUD, boxes,
+// inspections, shares, the member directory and its reconciliation,
+// export, erase, refused calls) and checks the log: method, route, status
+// and duration only, no subject, name, token, member ID, credentials,
+// coordinates, notes, observed values or names of apiaries.
 func TestLogsHoldNoPersonalData(t *testing.T) {
 	// Lines written to the default logger by mistake land here too.
 	var fallback bytes.Buffer
@@ -30,6 +30,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	secretWords := []string{
 		anna.sub, anna.name, "Anna", "Imkerin", c.Value, secret,
 		"Lindenhof", "50.8312", "12.9255", "aggressiv", "Ostvolk", "Königin",
+		"Weiselnäpfchen", "bestiftet", "23.75", "Nieselregen", "913", "scattered", "Lindgrün", "#abcdef",
 		bernd.sub, bernd.name, "Bernd", "Bienenfreund", clara.sub, "Clara", "sub-nobody-Lq8",
 		url.QueryEscape(secret), base64.StdEncoding.EncodeToString([]byte(clientID + ":" + url.QueryEscape(secret))),
 	}
@@ -44,6 +45,27 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	e.call(c, "GET", "/api/hives/"+h.ID, nil)
 	e.call(c, "PATCH", "/api/hives/"+h.ID, map[string]any{"notes": "aggressiv"})
 	e.call(c, "POST", "/api/hives", map[string]any{"name": "Ostvolk", "apiaryId": a.ID, "notes": "aggressiv", "oops": 1})
+	// Boxes and inspections: notes, temperature, weather and observations
+	// are markers that must not reach the log, nor in a refused request.
+	e.call(c, "GET", "/api/frame-sizes", nil)
+	e.call(c, "PUT", "/api/hives/"+h.ID+"/boxes", map[string]any{"boxes": []any{
+		map[string]any{"position": 0, "frameCount": 10, "hasExcluder": false, "type": "BROOD", "color": "#abcdef"}}})
+	e.call(c, "PUT", "/api/hives/"+h.ID+"/boxes", map[string]any{"boxes": []any{
+		map[string]any{"position": 0, "frameCount": 10, "hasExcluder": false, "type": "BROOD", "color": "Lindgrün"}}})
+	w := e.call(c, "POST", "/api/inspections", map[string]any{"hiveId": h.ID, "date": "2026-10-20T10:00:00.000Z",
+		"notes": "Weiselnäpfchen bestiftet", "temperature": 23.75, "weatherConditions": "Nieselregen",
+		"observations": map[string]any{"strength": 913, "broodPattern": "scattered"}})
+	mustStatus(t, w, http.StatusCreated)
+	var in idJSON
+	decodeBody(t, w, &in)
+	e.call(c, "POST", "/api/inspections", map[string]any{"hiveId": h.ID, "date": "2026-10-20T10:00:00.000Z",
+		"notes": "Weiselnäpfchen bestiftet", "temperature": 23.75, "observations": map[string]any{"strength": 9131}})
+	e.call(c, "GET", "/api/inspections", nil)
+	e.call(c, "GET", "/api/inspections/"+in.ID, nil)
+	e.call(c, "PATCH", "/api/inspections/"+in.ID, map[string]any{"notes": "Weiselnäpfchen bestiftet", "temperature": 23.75})
+	e.call(c, "GET", "/api/inspections/status/overdue", nil)
+	e.call(c, "GET", "/api/inspections/status/due-today", nil)
+	e.call(c, "GET", "/api/hives/"+h.ID, nil)
 	e.call(c, "DELETE", "/api/hives/"+h.ID, nil)
 	// Shares: add, list, change, the directory, a helper who goes
 	// missing and comes back, a failing directory, leaving.
@@ -70,6 +92,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	e.now = e.now.Add(directory.RefreshEvery)
 	mustStatus(t, e.call(cb, "DELETE", "/api/apiaries/"+a.ID+"/members/me", nil), http.StatusNoContent)
 	e.vosCall("GET", "/vos/export?subject="+bernd.sub)
+	e.call(cb, "GET", "/api/inspections/"+in.ID, nil)
 	e.vosCall("POST", "/vos/erase?subject="+bernd.sub)
 	e.vosCall("GET", "/vos/export?subject="+anna.sub)
 	e.vosCall("GET", "/vos/records")
@@ -106,6 +129,8 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		"route=/api/apiaries", "route=/api/hives/{id}", "route=/vos/export", "status=401", "route=/callback",
 		"route=/api/apiaries/{id}/members/{memberId}", "route=/api/directory", "route=/api/apiaries/{id}/members/me",
 		"shares reconciled", "missing=1", "back=1", "fetching the member directory failed", "403",
+		"route=/api/hives/{id}/boxes", "route=/api/inspections", "route=/api/inspections/{id}", "route=/api/inspections/status/overdue",
+		"route=/api/inspections/status/due-today", "route=/api/frame-sizes",
 	} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("log lacks %q", want)

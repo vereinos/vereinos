@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -17,8 +16,9 @@ const maxPosition = 1000
 
 // hiveJSON is the hive of Stockkarte (hiveResponseSchema for the list,
 // hiveDetailResponseSchema for one hive, updateHiveResponseSchema after a
-// change) in one form. What this module does not have yet comes empty:
-// no boxes, queen, alerts, score, inspections, photo or offspring.
+// change) in one form. boxes is missing in a list without includeBoxes.
+// What this module does not have yet comes empty: no queen, alerts,
+// score, photo or offspring.
 type hiveJSON struct {
 	ID                         string             `json:"id"`
 	Name                       string             `json:"name"`
@@ -30,11 +30,12 @@ type hiveJSON struct {
 	PositionCol                *int               `json:"positionCol,omitempty"`
 	Settings                   store.HiveSettings `json:"settings"`
 	InspectionType             string             `json:"inspectionType"`
-	Boxes                      []struct{}         `json:"boxes"`
+	Boxes                      *[]boxJSON         `json:"boxes,omitempty"`
 	Alerts                     []struct{}         `json:"alerts"`
 	ActiveQueen                *struct{}          `json:"activeQueen"`
 	HiveScore                  *struct{}          `json:"hiveScore"`
 	Offspring                  []struct{}         `json:"offspring"`
+	LastInspectionDate         *string            `json:"lastInspectionDate,omitempty"`
 	LastInspectionStrength     *float64           `json:"lastInspectionStrength"`
 	LastInspectionTotalFrames  *float64           `json:"lastInspectionTotalFrames"`
 	LastInspectionOverallScore *float64           `json:"lastInspectionOverallScore"`
@@ -49,12 +50,22 @@ func hiveOut(h store.Hive) hiveJSON {
 	out := hiveJSON{
 		ID: h.ID, Name: h.Name, ApiaryID: h.ApiaryID, Status: h.Status, Notes: h.Notes,
 		PositionRow: h.PositionRow, PositionCol: h.PositionCol, Settings: h.Settings, InspectionType: h.InspectionType,
-		Boxes: []struct{}{}, Alerts: []struct{}{}, Offspring: []struct{}{}, LastInspectionWarnings: []string{},
+		Alerts: []struct{}{}, Offspring: []struct{}{}, LastInspectionWarnings: []string{},
+		LastInspectionStrength: h.Last.Strength, LastInspectionTotalFrames: h.Last.TotalFrames,
+		LastInspectionOverallScore: h.Last.OverallScore, PreviousInspectionStrength: h.Last.PreviousStrength,
 		UpdatedAt: store.FormatTime(h.UpdatedAt),
 	}
 	if h.InstallationDate != nil {
 		d := store.FormatTime(*h.InstallationDate)
 		out.InstallationDate = &d
+	}
+	if h.Last.Date != nil {
+		d := store.FormatTime(*h.Last.Date)
+		out.LastInspectionDate = &d
+	}
+	if h.Boxes != nil {
+		boxes := boxesOut(h.Boxes, true)
+		out.Boxes = &boxes
 	}
 	return out
 }
@@ -70,7 +81,7 @@ type hiveInput struct {
 	PositionRow      opt[int]               `json:"positionRow"`
 	PositionCol      opt[int]               `json:"positionCol"`
 	Settings         opt[hiveSettingsInput] `json:"settings"`
-	Boxes            opt[[]json.RawMessage] `json:"boxes"`
+	Boxes            opt[[]boxInput]        `json:"boxes"`
 	FeaturePhotoID   opt[string]            `json:"featurePhotoId"`
 }
 
@@ -135,7 +146,8 @@ func (in hiveSettingsInput) settings() (store.HiveSettings, error) {
 	return out, nil
 }
 
-// apply validates in and copies its fields onto h.
+// apply validates in and copies its fields onto h. boxes are left to the
+// caller: POST stores them, PATCH ignores them as Stockkarte does.
 func (in hiveInput) apply(h *store.Hive) error {
 	if in.Name.Set {
 		name, err := in.Name.value("name")
@@ -202,9 +214,6 @@ func (in hiveInput) apply(h *store.Hive) error {
 			return err
 		}
 	}
-	if in.Boxes.Set && !in.Boxes.Null && len(in.Boxes.V) > 0 {
-		return badRequest("boxes are not supported yet")
-	}
 	if in.FeaturePhotoID.Set && !in.FeaturePhotoID.Null {
 		return badRequest("featurePhotoId: photos are not supported yet")
 	}
@@ -254,6 +263,14 @@ func (s *server) listHives(w http.ResponseWriter, r *http.Request, sess *session
 		s.fail(w, r, badRequest("includeInactive must be true or false"))
 		return
 	}
+	switch q.Get("includeBoxes") {
+	case "", "false":
+	case "true":
+		f.WithBoxes = true
+	default:
+		s.fail(w, r, badRequest("includeBoxes must be true or false"))
+		return
+	}
 	switch status := q.Get("status"); {
 	case status != "":
 		if !slices.Contains(store.Statuses, status) {
@@ -299,6 +316,13 @@ func (s *server) createHive(w http.ResponseWriter, r *http.Request, sess *sessio
 	if err := in.apply(&h); err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if in.Boxes.Set && !in.Boxes.Null {
+		var err error
+		if h.Boxes, err = parseBoxes(in.Boxes.V); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	h, err := s.Store.CreateHive(r.Context(), s.actor(r, sess), h)
 	if err != nil {

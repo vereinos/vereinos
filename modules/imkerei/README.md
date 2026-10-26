@@ -4,13 +4,13 @@ Bestandsführung für Imkerinnen und Imker im Verein: Stände und Völker, ohne 
 
 Entscheidung 2026-10-26: Das Backend entsteht **neu in Go** (wie Kern und Chat), mit Stockkarte als Vorlage für Datenmodell, Regeln und Nachweise. Die React-Oberfläche von Stockkarte wird übernommen und entschlackt. Was der Kern schon kann, baut das Modul nicht nach: Konten und Anmeldung (OIDC des Kerns), Mitglieder, Rechte (`imkerei.*`), Mail, Benachrichtigungen, KI-Gateway, Backup, Transportweg, Monitoring.
 
-## Stand: Etappe 1b
+## Stand: Etappe 1c-i
 
-Das Modul meldet über den Kern an, erfüllt die Pflicht-Endpunkte und bedient Stände und Völker unter `/api` mit denselben Pfaden und JSON-Formen wie Stockkarte. Seit 1b gibt eine Halterin oder ein Halter einen Stand an Helfer aus dem Verein frei (siehe [Freigaben](#freigaben)). Unter `/` steht nur eine Platzhalterseite („Angemeldet als …“, Abmelden); die Oberfläche kommt mit Etappe 2. Noch nicht für den Produktivbetrieb gedacht: Das Backup von SQLite-Modulen fehlt noch.
+Das Modul meldet über den Kern an, erfüllt die Pflicht-Endpunkte und bedient Stände und Völker unter `/api` mit denselben Pfaden und JSON-Formen wie Stockkarte. Seit 1b gibt eine Halterin oder ein Halter einen Stand an Helfer aus dem Verein frei (siehe [Freigaben](#freigaben)). Seit 1c-i führt das Modul die Stockkarte eines Volks: [Zargen](#zargen) und [Durchsichten](#durchsichten) mit Beobachtungen und Notizen. Unter `/` steht nur eine Platzhalterseite („Angemeldet als …“, Abmelden); die Oberfläche kommt mit Etappe 2. Noch nicht für den Produktivbetrieb gedacht: Das Backup von SQLite-Modulen fehlt noch.
 
 Etappen (siehe `factory/backlog.md`):
 
-1. Go-Backend: 1a Anmeldung, Pflicht-Endpunkte, Stände und Völker; 1b Helfer und Freigaben über das Mitgliederverzeichnis des Kerns (dieser Stand); 1c Durchsichten und Zargen; 1d Behandlungen und Bestandsbuch.
+1. Go-Backend: 1a Anmeldung, Pflicht-Endpunkte, Stände und Völker; 1b Helfer und Freigaben über das Mitgliederverzeichnis des Kerns; 1c-i Zargen und Durchsichten (dieser Stand); 1c-ii Aktionen, Sammel-Durchsicht, Schnellkontrolle und Bewertung; 1d Behandlungen und Bestandsbuch.
 2. Oberfläche aus Stockkarte, entschlackt, mit Design-Tokens aus `web/ui` und der oberen Leiste des Kerns.
 3. Lager, Honig, Verkauf, alle Nachweise, Kalender, Königinnen, Ernten.
 4. KI-Funktionen über das KI-Gateway des Kerns; Umzug bestehender Stockkarte-Daten.
@@ -62,19 +62,28 @@ Den JWKS lädt das Modul einmal und bei unbekanntem `kid` erneut, höchstens ein
 
 ## API
 
-Pfade und JSON wie in Stockkarte (`packages/shared-schemas/src/apiaries`, `…/hives`). Fehler in der Form von NestJS: `{"statusCode":404,"message":"Not Found","error":"Not Found"}`.
+Pfade und JSON wie in Stockkarte (`packages/shared-schemas/src/apiaries`, `…/hives`, `…/frame-sizes`, `…/inspections`). Fehler in der Form von NestJS: `{"statusCode":404,"message":"Not Found","error":"Not Found"}`.
 
 | Methode und Pfad | Recht | Antwort |
 | --- | --- | --- |
 | `GET /api/me` | lesen | `{"name","rights"}` |
 | `GET /api/apiaries` | lesen | `{"apiaries":[…],"pendingMemberships":0}`, eigene und freigegebene Stände |
 | `POST /api/apiaries` | schreiben | `201`, der Stand |
-| `GET`, `PATCH`, `DELETE /api/apiaries/{id}` | lesen, schreiben | der Stand; `DELETE` löscht Völker und Freigaben mit |
+| `GET`, `PATCH`, `DELETE /api/apiaries/{id}` | lesen, schreiben | der Stand; `DELETE` löscht Völker samt Zargen und Durchsichten und die Freigaben mit |
 | `GET /api/hives` | lesen | Liste der Völker aller lesbaren Stände |
 | `POST /api/hives` | schreiben | `201`, `{"id","status"}` |
 | `GET`, `PATCH /api/hives/{id}` | lesen, schreiben | das Volk |
 | `DELETE /api/hives/{id}` | schreiben | das Volk, Status `ARCHIVED` |
-| `DELETE /api/hives/{id}/permanent` | schreiben | `204`, endgültig gelöscht |
+| `DELETE /api/hives/{id}/permanent` | schreiben | `204`, endgültig gelöscht, mit Zargen und Durchsichten |
+| `PUT /api/hives/{id}/boxes` | schreiben | das Volk wie bei `GET`; Body `{"boxes":[…]}` ersetzt alle Zargen |
+| `GET /api/frame-sizes` | lesen | `[FrameSize]`, die eingebauten Rähmchenmaße |
+| `GET /api/inspections` | lesen | Durchsichten aller lesbaren Stände, neueste zuerst |
+| `POST /api/inspections` | schreiben | `201`, `{"id","hiveId","status","date"}` |
+| `GET /api/inspections/{id}` | lesen | die Durchsicht; unbekannt oder fremd `404` (Stockkarte: `null`) |
+| `PATCH /api/inspections/{id}` | schreiben | `{"id","hiveId","status","date","isAllDay"}` |
+| `DELETE /api/inspections/{id}` | schreiben | `200`, Text `Inspection #<id> has been successfully removed` |
+| `GET /api/inspections/status/overdue` | lesen | alle `OVERDUE`, älteste zuerst |
+| `GET /api/inspections/status/due-today` | lesen | `SCHEDULED` des heutigen Tags (UTC), älteste zuerst |
 | `GET /api/apiaries/{id}/members` | lesen | `[ApiaryMember]`, die gültigen Freigaben |
 | `POST /api/apiaries/{id}/members` | schreiben | `201`, `ApiaryMember`; Body `{"userId","role"}` |
 | `PATCH /api/apiaries/{id}/members/{memberId}` | schreiben | `ApiaryMember`; Body `{"role"}`, `status` nur als `ACTIVE` |
@@ -85,8 +94,8 @@ Pfade und JSON wie in Stockkarte (`packages/shared-schemas/src/apiaries`, `…/h
 Rechte: „lesen“ ist `imkerei.staende.lesen`, „schreiben“ `imkerei.staende.schreiben`. Ohne Sitzung `401`, ohne Recht `403`. Die Rechte des Kerns gelten zuerst, danach die [Rolle am Stand](#rollen). Wer einen Stand oder ein Volk gar nicht erreicht, bekommt `404` (nicht `403`), auch beim Anlegen eines Volks in einem fremden Stand.
 
 - **Stand:** `id`, `name` (1–200 Zeichen), `location` (bis 500), `latitude` (−90…90), `longitude` (−180…180), `settings.inspectionType` (`subjective` oder `data_driven`, Standard `data_driven`), `hiveCount` (alle Völker, auch archivierte), `role` (`OWNER`, `EDITOR` oder `VIEWER`: die Rolle des Aufrufers), `isShared` (`true` für einen fremden, freigegebenen Stand), `featurePhotoId` und `featurePhotoUrl` immer `null`.
-- **Volk:** `id`, `name`, `apiaryId` (Pflicht beim Anlegen, anders als in Stockkarte), `notes` (bis 10 000 Zeichen), `installationDate` (ISO 8601), `status` (`ACTIVE`, `INACTIVE`, `DEAD`, `SOLD`, `UNKNOWN`, `ARCHIVED`), `positionRow`, `positionCol` (0–1000), `settings` (`autumnFeeding` mit Monaten 1–12 und `amountKg`, `inspection` mit `frequencyDays` 1–365 und `calendarEnabled`), `updatedAt`. Ohne `settings` bekommt ein neues Volk die Vorgaben von Stockkarte; `PATCH` mit `settings` ersetzt sie ganz. Was noch nicht gebaut ist, kommt leer: `boxes:[]`, `alerts:[]`, `activeQueen:null`, `hiveScore:null`, `offspring:[]`.
-- **Liste der Völker:** Filter `apiaryId` (Header `x-apiary-id` geht vor, `all` heißt alle Stände), `status`, `includeInactive`. Ohne `status` und ohne `includeInactive=true` nur `ACTIVE`, wie `findAll` in Stockkarte.
+- **Volk:** `id`, `name`, `apiaryId` (Pflicht beim Anlegen, anders als in Stockkarte), `notes` (bis 10 000 Zeichen), `installationDate` (ISO 8601), `status` (`ACTIVE`, `INACTIVE`, `DEAD`, `SOLD`, `UNKNOWN`, `ARCHIVED`), `positionRow`, `positionCol` (0–1000), `settings` (`autumnFeeding` mit Monaten 1–12 und `amountKg`, `inspection` mit `frequencyDays` 1–365 und `calendarEnabled`), `boxes` (siehe [Zargen](#zargen)), `updatedAt`. Ohne `settings` bekommt ein neues Volk die Vorgaben von Stockkarte; `PATCH` mit `settings` ersetzt sie ganz. `POST` nimmt `boxes` an, `PATCH` prüft und ignoriert sie wie Stockkarte. Aus den letzten zwei `COMPLETED`-Durchsichten kommen `lastInspectionDate`, `lastInspectionStrength`, `lastInspectionTotalFrames`, `lastInspectionOverallScore` (gespeicherter Wert) und `previousInspectionStrength`. Was noch nicht gebaut ist, kommt leer: `alerts:[]`, `activeQueen:null`, `hiveScore:null`, `offspring:[]`, `lastInspectionWarnings:[]`.
+- **Liste der Völker:** Filter `apiaryId` (Header `x-apiary-id` geht vor, `all` heißt alle Stände), `status`, `includeInactive`, `includeBoxes`. Ohne `status` und ohne `includeInactive=true` nur `ACTIVE`, wie `findAll` in Stockkarte. `boxes` nur mit `includeBoxes=true`. Die Liste braucht unabhängig von der Zahl der Völker gleich viele Abfragen.
 - **Eingaben:** unbekannte Felder ergeben `400`, Bodies höchstens 64 KiB (`413`). `PATCH` ändert nur die gesendeten Felder; `null` leert ein optionales Feld.
 - **CSRF:** Schreibende Aufrufe brauchen `Origin` = `VOS_MODULE_URL` (sonst `403`) und bei `POST`/`PATCH` `Content-Type: application/json` (sonst `415`).
 - **Header:** `Cache-Control: no-store` auf `/api` und `/vos`, `X-Content-Type-Options: nosniff` überall, CSP `default-src 'self'` auf HTML.
@@ -101,12 +110,42 @@ Die Halterin oder der Halter gibt einen Stand an andere Mitglieder frei. Anders 
 - **Verlassen:** `DELETE …/members/me`; wer dort kein Helfer ist, bekommt `404`. Dafür reicht das Recht „lesen“, weil es nur Zugriff wegnimmt.
 - **Was der Helfer sieht:** den Stand mit Ort und Koordinaten (oft der Wohnort der Halterin oder des Halters) und alle Völker. Das entscheidet die Halterin oder der Halter mit der Freigabe.
 
+## Zargen
+
+Eine Zarge (`Box` in Stockkarte) ist `{id, position, frameCount, maxFrameCount, hasExcluder, color?, addedAt, type, variant?, frameSizeId?, frameSize?, winterized}`. `GET`, `PATCH` und `PUT …/boxes` liefern sie mit `frameSize`, die Liste der Völker nur mit `includeBoxes=true`.
+
+- **Ersetzen:** `PUT /api/hives/{id}/boxes` mit `{"boxes":[…]}` ersetzt alle Zargen in einem Schritt (`updateBoxes`). Eine `id` einer bisherigen Zarge dieses Volks bleibt, sonst vergibt das Modul eine neue. Ohne `addedAt` bleibt der Zeitpunkt der bisherigen Zarge mit derselben `id`, sonst mit derselben `position`, sonst gilt jetzt.
+- **Prüfung:** Pflicht sind `position` (0–1000), `frameCount` (0–1000), `hasExcluder` und `type` (`BROOD`, `HONEY`, `FEEDER`); `maxFrameCount` 1–1000 (Standard 10), `variant` einer der 19 Werte von `BoxVariant`, `color` als `#rgb` oder `#rrggbb`, `addedAt` ISO 8601. Höchstens 20 Zargen, jede Position einmal. Eine Variante, die nicht zur Zarge an Position 0 passt (`isVariantCompatible`: gleiches System, `CUSTOM` passt immer), ergibt `400`.
+- **Rähmchenmaße:** Nur die 31 eingebauten Maße aus Stockkarte (`GET /api/frame-sizes`, `isBuiltIn:true`, `status:"APPROVED"`, `createdByUserId:null`), fest im Code mit festen IDs. Eine andere `frameSizeId` ergibt `400`. Eigene Maße mit Freigabe kommen später.
+
+## Durchsichten
+
+Eine Durchsicht (`Inspection` in Stockkarte) ist `{id, hiveId, date, isAllDay, temperature, weatherConditions, notes, observations, status, score?, actions:[], createdByUserName}`. Aktionen, Gewichte, die Berechnung der Bewertung, Sammel-Durchsicht und Schnellkontrolle folgen mit 1c-ii.
+
+- **Anlegen:** Pflicht sind `hiveId` und `date` (ISO 8601 mit `Z` oder Versatz). Eine `id` des Clients muss eine UUID sein; ist sie vergeben, kommt `409`. `isAllDay` ist ohne Angabe `true`.
+- **Status:** `SCHEDULED`, `OVERDUE`, `COMPLETED`, `CANCELLED`. Ohne `status` ist eine Durchsicht in der Zukunft `SCHEDULED`, sonst `COMPLETED`. Vor jedem lesenden Aufruf setzt das Modul alle `SCHEDULED` mit Datum vor heute 00:00 UTC auf `OVERDUE`; das ersetzt den Cron-Job von Stockkarte ohne Hintergrundjob und schreibt nur, wenn es etwas zu ändern gibt.
+- **Ändern:** `PATCH` ändert nur die gesendeten Felder. `observations` ersetzt alle Beobachtungen, `notes` die Notiz; `notes:null` oder `""` löscht sie. Ein anderes `hiveId` folgt der Regel des Volk-Umzugs: Rolle `EDITOR` oder `OWNER` an Quelle und Ziel und dieselbe Halterin oder derselbe Halter, sonst `403`.
+- **Liste:** Filter `hiveId`, `startDate`, `endDate`, `status` und der Stand wie bei Völkern (`x-apiary-id` oder `apiaryId`, fremd `404`); neueste zuerst.
+- **Beobachtungen** wie `observationSchema`, gespeichert als Typ/Wert-Zeilen mit den Typnamen von Stockkarte (`strength`, `capped_brood`, `additional_calm`, `reminder_needs_super` …), damit ein späterer Import 1:1 passt. Ganze Zahlen: `uncappedBrood`, `cappedBrood`, `honeyStores`, `pollenStores` 0–10; `strength`, `queenCells` und die Rähmchenzahlen 0–1000. `broodPattern`, `additionalObservations` und `reminderObservations` nur mit ihren Werten; die Listen kommen in der Reihenfolge ihres Enums zurück, jeder Wert einmal.
+- **Weitere Grenzen:** `temperature` −50…60 (nur von Hand, kein Wetterabruf), `weatherConditions` bis 50 Zeichen, `notes` bis 10 000 Zeichen. Nicht leere `actions` oder `weights` ergeben `400` („… are not supported yet“), leere Listen sind erlaubt. Fehlertexte nennen nur das Feld, nie den Wert.
+- **Bewertung:** `score` mit `overallScore`, `populationScore`, `storesScore`, `queenScore` (je 0–10 oder `null`) wird gespeichert, nicht berechnet. Die Antwort enthält `score` nur, wenn ein Wert gespeichert ist und der Stand nicht `subjective` ist, dann mit `warnings:[]` und `confidence:0`.
+
+### Verfasser
+
+`inspections.created_by_sub` hält die pseudonyme Kennung dessen, der die Durchsicht angelegt hat; einen Namen speichert das Modul nie. `createdByUserName` entsteht beim Lesen: für die eigene Kennung aus der Sitzung, sonst aus dem [Verzeichnis](#verzeichnis), und ist `null`, wenn es die Person gerade nicht kennt oder nicht frisch ist.
+
+Betroffene einer Durchsicht ist die Halterin oder der Halter: Durchsicht, Beobachtungen und Notizen gehören zur Stockkarte des Volks, auch wenn ein Helfer sie geschrieben hat. Für den Helfer ist nur die Verknüpfung personenbezogen. Sie endet (`created_by_sub = NULL`), wenn `/vos/erase` des Helfers läuft oder er 30 Tage im Verzeichnis fehlt und keine Freigabe mehr hat (im selben Abgleich, mit dem Verfall seiner Freigaben). Entfernt die Halterin oder der Halter einen Helfer, bleibt die Verknüpfung, damit die Stockkarte nachvollziehbar bleibt, solange er im Verzeichnis steht.
+
+Der Abgleich löst die Verknüpfung über die Kennung, nicht über den Stand: Auch nach einem Umzug des Volks in einen anderen Stand, nach dem Verlassen des Stands (`members/me`) oder dem Entfernen durch die Halterin oder den Halter endet sie 30 Tage nach dem Fehlen im Verzeichnis. Seit wann eine Verfasser-Kennung fehlt, hält die Tabelle `missing_authors` fest (beim ersten Fehlen eingetragen, beim Wiederauftauchen gelöscht; hatte der Helfer noch eine Freigabe, zählt deren `missing_since`). Durchsichten an eigenen Ständen behalten die Kennung bis zum `/vos/erase` der Halterin oder des Halters. Ohne frisch abgerufenes Verzeichnis läuft kein Abgleich, es wird also nichts gelöst.
+
 ## Rollen
 
 | Aktion | `OWNER` | `EDITOR` | `VIEWER` |
 | --- | --- | --- | --- |
 | Stand und Völker lesen | ja | ja | ja |
 | Volk anlegen, ändern, archivieren | ja | ja | `403` |
+| Zargen ersetzen; Durchsicht anlegen, ändern, löschen | ja | ja | `403` |
+| Durchsicht zu einem anderen Volk | Rolle an Quelle **und** Ziel, nur zwischen Völkern derselben Halterin oder desselben Halters | wie `OWNER` | `403` |
 | Volk in einen anderen Stand umziehen | Rolle an Quelle **und** Ziel, nur zwischen Ständen derselben Halterin oder desselben Halters | wie `OWNER` | `403` |
 | Stand ändern oder löschen, Volk endgültig löschen | ja | `403` | `403` |
 | Freigaben ansehen und verwalten | ja | `403` | `403` |
@@ -132,8 +171,8 @@ Alle prüfen zuerst das Aufruf-Token nach [Pflicht-Endpunkte](../../sdk/pflicht-
 | Methode und Pfad | Antwort |
 | --- | --- |
 | `GET /vos/health` | `{"status":"ok","version":…}`, `503` mit `"status":"unavailable"`, wenn die Datenbank nicht antwortet |
-| `GET /vos/export?subject=` | `{"module":"imkerei","apiaries":[{…,"hives":[…],"members":[{role,status,joinedAt}]}],"memberships":[{apiaryId,role,status,joinedAt,missingSince}]}` mit allen Feldern und Zeitstempeln; `members` ohne das `sub` der Helfer, `memberships` sind die Freigaben fremder Stände an das Subject |
-| `POST /vos/erase?subject=` | beendet alle Sitzungen des Subjects und löscht danach alle seine Stände samt Völkern und Freigaben sowie seine Freigaben an fremden Ständen; idempotent, immer `{"status":"ok"}` |
+| `GET /vos/export?subject=` | `{"module":"imkerei","apiaries":[{…,"hives":[{…,"boxes":[…],"inspections":[…]}],"members":[{role,status,joinedAt}]}],"memberships":[{apiaryId,role,status,joinedAt,missingSince}],"authoredInspections":[{id,apiaryId,hiveId,date,status}],"authorMissingSince":null}` mit allen Feldern und Zeitstempeln; Durchsichten mit Notizen, Beobachtungen und Bewertung, statt der Verfasser-Kennung `createdBySubject: true/false`; `members` ohne das `sub` der Helfer; `memberships` sind die Freigaben fremder Stände an das Subject, `authoredInspections` seine Durchsichten an fremden Ständen ohne Inhalt, `authorMissingSince` seit wann es als Verfasser im Verzeichnis fehlt |
+| `POST /vos/erase?subject=` | beendet alle Sitzungen des Subjects und löscht danach alle seine Stände samt Völkern, Zargen, Durchsichten und Freigaben, seine Freigaben an fremden Ständen und seine Verfasser-Kennung an fremden Durchsichten (`NULL`) samt `missing_authors`; idempotent, immer `{"status":"ok"}` |
 | `GET /vos/records` | `{"module":"imkerei","records":[…]}`: je Verarbeitung `id`, `storage` (Tabelle oder `memory`), `purpose`, `data_categories`, `data_subjects`, `legal_basis`, `retention`, `recipients`, jeweils `de` und `en` |
 
 Ein unbekanntes Subject ergibt dieselbe Form mit leeren Listen.
@@ -144,8 +183,12 @@ Ein unbekanntes Subject ergibt dieselbe Form mit leeren Listen.
 | --- | --- | --- | --- |
 | Tabelle `apiaries` | `owner_sub` (pseudonyme Kennung je Modul aus der Anmeldung, nie Konto- oder Mitglieds-ID), Name, Ort, Koordinaten, Prüfart, Zeitstempel | Bestandsführung der eigenen Bienenhaltung; Art. 6 Abs. 1 lit. b und f DSGVO | durch die Halterin oder den Halter oder `/vos/erase` (Austritt, Art. 17) |
 | Tabelle `hives` | Name, Notizen, Aufstellungsdatum, Status, Position, Einstellungen, Zeitstempel | wie oben | mit dem Stand oder einzeln |
+| Tabelle `boxes` | Zargen: Position, Rähmchenzahl, Absperrgitter, Art, Bauform, Rähmchenmaß, Farbe, `added_at`, Einwinterung; Personenbezug nur über den Stand | wie oben | mit dem Volk, dem Stand, `PUT …/boxes` oder `/vos/erase` der Halterin oder des Halters |
+| Tabelle `inspections` | Durchsichten: Datum, Status, Temperatur, Wetter, Notizen (Freitext, kann Personenbezug enthalten), Bewertung, Zeitstempel; `created_by_sub` (pseudonyme Kennung der Verfasserin oder des Verfassers), kein Name | Stockkarte des Volks; Art. 6 Abs. 1 lit. b und f DSGVO | einzeln, mit dem Volk, dem Stand oder `/vos/erase` der Halterin oder des Halters; `created_by_sub` an fremden Ständen mit `/vos/erase` der Verfasserin oder des Verfassers oder 30 Tage nach dem Fehlen im Verzeichnis, sobald keine Freigabe mehr besteht (auch nach Verlassen, Entfernen oder Umzug des Volks); an eigenen Ständen mit `/vos/erase`. Notizen eines Helfers bleiben Teil der Stockkarte; Berichtigung und Löschung über die Halterin oder den Halter |
+| Tabelle `inspection_observations` | Beobachtungen als Typ und Wert | wie oben | mit der Durchsicht |
 | Tabelle `apiary_members` | `member_sub` (pseudonyme Kennung des Helfers), Stand, Rolle, Status, `joined_at`, `missing_since`; kein Name, keine E-Mail | Freigabe eines Stands an Helfer; Art. 6 Abs. 1 lit. b und f DSGVO | durch die Halterin oder den Halter, beim Verlassen, mit dem Stand, `/vos/erase` (sofort) oder 30 Tage nach dem Fehlen im Verzeichnis |
+| Tabelle `missing_authors` | `sub` (pseudonyme Kennung einer Verfasserin oder eines Verfassers an fremden Ständen), `missing_since`; kein Name | Frist für die Verfasser-Kennung; Art. 6 Abs. 1 lit. b und f DSGVO | beim Wiederauftauchen im Verzeichnis, wenn die Kennung nach 30 Tagen gelöst ist oder keine fremde Durchsicht mehr auf sie verweist, `/vos/erase` |
 | Speicher | Sitzung: pseudonyme Kennung, Anzeigename, Rechte | Anmeldung und Rechteprüfung | nach höchstens 60 Minuten, bei Abmeldung, `/vos/erase` oder Neustart |
 | Speicher | Verzeichnis: pseudonyme Kennung und Anzeigename aller aktiven Konten | Auswahl der Helfer, Namen der Helfer, Ende von Freigaben ausgeschiedener Konten | beim nächsten Abruf; scheitern Abrufe, spätestens 16 Minuten nach dem letzten erfolgreichen; bei `401`/`403` des Kerns oder Neustart sofort |
 
-Empfänger von Ständen und Völkern sind die Halterin oder der Halter und die von ihr oder ihm freigegebenen Helfer. Koordinaten sind oft der Wohnort; sie gehen nur an diese und an `/vos/export`. Logs enthalten nur Methode, Routenmuster (ohne IDs und Query), Status und Dauer, beim Verzeichnis nur Status oder Fehler und beim Abgleich nur Anzahlen: kein Token, kein Secret, kein Subject, keine Mitglieds-ID, kein Name, kein Inhalt. Es gibt keine Fremdschlüssel über Modulgrenzen.
+Empfänger von Ständen und Völkern sind die Halterin oder der Halter und die von ihr oder ihm freigegebenen Helfer. Koordinaten sind oft der Wohnort; sie gehen nur an diese und an `/vos/export`. Logs enthalten nur Methode, Routenmuster (ohne IDs und Query), Status und Dauer, beim Verzeichnis nur Status oder Fehler und beim Abgleich nur Anzahlen: kein Token, kein Secret, kein Subject, keine Mitglieds-ID, kein Name, kein Inhalt (keine Notiz, kein Beobachtungswert, auch nicht bei Fehlern der Prüfung). Es gibt keine Fremdschlüssel über Modulgrenzen.

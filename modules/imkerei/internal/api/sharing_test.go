@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"cmp"
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
@@ -14,12 +15,13 @@ import (
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 )
 
-// shared is Anna's apiary A with hive H, shared with Bernd (EDITOR) and
-// Clara (VIEWER); Dieter has an apiary B of his own and no share.
+// shared is Anna's apiary A with hive H and its inspection I, shared with
+// Bernd (EDITOR) and Clara (VIEWER); Dieter has an apiary B with hive HB
+// of his own and no share.
 type shared struct {
 	*env
 	anna, bernd, clara, dieter *http.Cookie
-	a, b, h                    idJSON
+	a, b, h, hb, i             idJSON
 	berndM, claraM             memberIDJSON
 }
 
@@ -44,6 +46,12 @@ func newShared(t *testing.T) *shared {
 	w = s.call(s.anna, "POST", "/api/hives", map[string]any{"name": "Volk 1", "apiaryId": s.a.ID})
 	mustStatus(t, w, http.StatusCreated)
 	decodeBody(t, w, &s.h)
+	w = s.call(s.dieter, "POST", "/api/hives", map[string]any{"name": "Waldvolk", "apiaryId": s.b.ID})
+	mustStatus(t, w, http.StatusCreated)
+	decodeBody(t, w, &s.hb)
+	w = s.call(s.anna, "POST", "/api/inspections", map[string]any{"hiveId": s.h.ID, "date": "2026-10-20T10:00:00.000Z"})
+	mustStatus(t, w, http.StatusCreated)
+	decodeBody(t, w, &s.i)
 	s.berndM = s.share(s.a.ID, bernd, "EDITOR")
 	s.claraM = s.share(s.a.ID, clara, "VIEWER")
 	return s
@@ -63,32 +71,46 @@ func (s *shared) share(id string, u user, role string) memberIDJSON {
 // an editor, a viewer and a stranger. A stranger always gets 404, never
 // 403.
 func TestRoleMatrix(t *testing.T) {
-	type expect struct{ owner, editor, viewer int }
+	// stranger is 404 unless set: only apiaries make strangers.
+	type expect struct{ owner, editor, viewer, stranger int }
 	cases := []struct {
 		name         string
 		method, path string
 		body         func(s *shared) any
 		want         expect
 	}{
-		{"read apiary", "GET", "/api/apiaries/{a}", nil, expect{200, 200, 200}},
-		{"read hives of apiary", "GET", "/api/hives?apiaryId={a}", nil, expect{200, 200, 200}},
-		{"read hive", "GET", "/api/hives/{h}", nil, expect{200, 200, 200}},
-		{"create hive", "POST", "/api/hives", func(s *shared) any { return map[string]any{"name": "Neu", "apiaryId": s.a.ID} }, expect{201, 201, 403}},
-		{"change hive", "PATCH", "/api/hives/{h}", func(*shared) any { return map[string]any{"notes": "ruhig"} }, expect{200, 200, 403}},
-		{"archive hive", "DELETE", "/api/hives/{h}", nil, expect{200, 200, 403}},
-		{"change apiary", "PATCH", "/api/apiaries/{a}", func(*shared) any { return map[string]any{"name": "Neu"} }, expect{200, 403, 403}},
-		{"delete apiary", "DELETE", "/api/apiaries/{a}", nil, expect{200, 403, 403}},
-		{"delete hive for good", "DELETE", "/api/hives/{h}/permanent", nil, expect{204, 403, 403}},
-		{"list members", "GET", "/api/apiaries/{a}/members", nil, expect{200, 403, 403}},
-		{"add member", "POST", "/api/apiaries/{a}/members", func(*shared) any { return map[string]any{"userId": erika.sub, "role": "VIEWER"} }, expect{201, 403, 403}},
-		{"change member", "PATCH", "/api/apiaries/{a}/members/{m}", func(*shared) any { return map[string]any{"role": "VIEWER"} }, expect{200, 403, 403}},
-		{"remove member", "DELETE", "/api/apiaries/{a}/members/{m}", nil, expect{204, 403, 403}},
+		{"read apiary", "GET", "/api/apiaries/{a}", nil, expect{200, 200, 200, 0}},
+		{"read hives of apiary", "GET", "/api/hives?apiaryId={a}", nil, expect{200, 200, 200, 0}},
+		{"read hive", "GET", "/api/hives/{h}", nil, expect{200, 200, 200, 0}},
+		{"create hive", "POST", "/api/hives", func(s *shared) any { return map[string]any{"name": "Neu", "apiaryId": s.a.ID} }, expect{201, 201, 403, 0}},
+		{"change hive", "PATCH", "/api/hives/{h}", func(*shared) any { return map[string]any{"notes": "ruhig"} }, expect{200, 200, 403, 0}},
+		{"archive hive", "DELETE", "/api/hives/{h}", nil, expect{200, 200, 403, 0}},
+		{"change apiary", "PATCH", "/api/apiaries/{a}", func(*shared) any { return map[string]any{"name": "Neu"} }, expect{200, 403, 403, 0}},
+		{"delete apiary", "DELETE", "/api/apiaries/{a}", nil, expect{200, 403, 403, 0}},
+		{"delete hive for good", "DELETE", "/api/hives/{h}/permanent", nil, expect{204, 403, 403, 0}},
+		{"list members", "GET", "/api/apiaries/{a}/members", nil, expect{200, 403, 403, 0}},
+		{"add member", "POST", "/api/apiaries/{a}/members", func(*shared) any { return map[string]any{"userId": erika.sub, "role": "VIEWER"} }, expect{201, 403, 403, 0}},
+		{"change member", "PATCH", "/api/apiaries/{a}/members/{m}", func(*shared) any { return map[string]any{"role": "VIEWER"} }, expect{200, 403, 403, 0}},
+		{"remove member", "DELETE", "/api/apiaries/{a}/members/{m}", nil, expect{204, 403, 403, 0}},
+		{"frame sizes", "GET", "/api/frame-sizes", nil, expect{200, 200, 200, 200}},
+		{"replace boxes", "PUT", "/api/hives/{h}/boxes", func(*shared) any {
+			return map[string]any{"boxes": []any{map[string]any{"position": 0, "frameCount": 10, "hasExcluder": false, "type": "BROOD"}}}
+		}, expect{200, 200, 403, 0}},
+		{"list inspections of apiary", "GET", "/api/inspections?apiaryId={a}", nil, expect{200, 200, 200, 0}},
+		{"overdue inspections of apiary", "GET", "/api/inspections/status/overdue?apiaryId={a}", nil, expect{200, 200, 200, 0}},
+		{"inspections due today of apiary", "GET", "/api/inspections/status/due-today?apiaryId={a}", nil, expect{200, 200, 200, 0}},
+		{"read inspection", "GET", "/api/inspections/{i}", nil, expect{200, 200, 200, 0}},
+		{"create inspection", "POST", "/api/inspections", func(s *shared) any {
+			return map[string]any{"hiveId": s.h.ID, "date": "2026-10-25T10:00:00.000Z", "notes": "ruhig"}
+		}, expect{201, 201, 403, 0}},
+		{"change inspection", "PATCH", "/api/inspections/{i}", func(*shared) any { return map[string]any{"notes": "sanft"} }, expect{200, 200, 403, 0}},
+		{"delete inspection", "DELETE", "/api/inspections/{i}", nil, expect{200, 200, 403, 0}},
 	}
 	for _, tc := range cases {
 		for _, who := range []string{"owner", "editor", "viewer", "stranger"} {
 			t.Run(tc.name+"/"+who, func(t *testing.T) {
 				s := newShared(t)
-				path := strings.NewReplacer("{a}", s.a.ID, "{h}", s.h.ID, "{m}", s.berndM.ID).Replace(tc.path)
+				path := strings.NewReplacer("{a}", s.a.ID, "{h}", s.h.ID, "{m}", s.berndM.ID, "{i}", s.i.ID).Replace(tc.path)
 				var body any
 				if tc.body != nil {
 					body = tc.body(s)
@@ -100,7 +122,7 @@ func TestRoleMatrix(t *testing.T) {
 				case "viewer":
 					c, want = s.clara, tc.want.viewer
 				case "stranger":
-					c, want = s.dieter, http.StatusNotFound
+					c, want = s.dieter, cmp.Or(tc.want.stranger, http.StatusNotFound)
 				}
 				w := s.call(c, tc.method, path, body)
 				mustStatus(t, w, want)
@@ -293,7 +315,7 @@ func TestMoveHive(t *testing.T) {
 		ID string `json:"id"`
 	}
 	decodeBody(t, s.call(s.dieter, "GET", "/api/hives?apiaryId="+s.b.ID, nil), &dieters)
-	if len(dieters) != 0 {
+	if len(dieters) != 1 || dieters[0].ID != s.hb.ID {
 		t.Fatalf("hives in Dieter's apiary: %+v", dieters)
 	}
 }
@@ -542,6 +564,19 @@ func TestNoNamesInDatabase(t *testing.T) {
 	mustStatus(t, s.call(s.anna, "PATCH", "/api/apiaries/"+s.a.ID+"/members/"+s.claraM.ID, map[string]any{"role": "EDITOR"}), http.StatusOK)
 	mustStatus(t, s.call(s.anna, "GET", "/api/directory", nil), http.StatusOK)
 	s.share(s.a.ID, erika, "VIEWER")
+	// Inspections: the names of their creators are looked up, never stored.
+	mustStatus(t, s.call(s.bernd, "POST", "/api/inspections", map[string]any{"hiveId": s.h.ID, "date": "2026-10-22T10:00:00.000Z",
+		"notes": "Wabenkontrolle", "observations": map[string]any{"strength": 7, "additionalObservations": []any{"calm"}}}), http.StatusCreated)
+	mustStatus(t, s.call(s.anna, "PATCH", "/api/inspections/"+s.i.ID, map[string]any{"notes": "Futter reicht"}), http.StatusOK)
+	mustStatus(t, s.call(s.anna, "PUT", "/api/hives/"+s.h.ID+"/boxes", map[string]any{"boxes": []any{
+		map[string]any{"position": 0, "frameCount": 10, "hasExcluder": false, "type": "BROOD"}}}), http.StatusOK)
+	for _, c := range []*http.Cookie{s.anna, s.bernd, s.clara} {
+		w := s.call(c, "GET", "/api/inspections", nil)
+		mustStatus(t, w, http.StatusOK)
+		if !strings.Contains(w.Body.String(), bernd.name) || !strings.Contains(w.Body.String(), anna.name) {
+			t.Fatalf("names of the creators missing: %s", w.Body.String())
+		}
+	}
 
 	db, err := sql.Open("sqlite", s.dbPath)
 	if err != nil {
@@ -587,7 +622,7 @@ func TestNoNamesInDatabase(t *testing.T) {
 			}
 		}
 	}
-	if searched == 0 || !slices.Contains(tables, "apiary_members") {
+	if searched == 0 || !slices.Contains(tables, "apiary_members") || !slices.Contains(tables, "inspections") {
 		t.Fatalf("nothing searched in %v", tables)
 	}
 }

@@ -1,0 +1,433 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+	"time"
+)
+
+// Inspection states, the enum InspectionStatus of Stockkarte.
+const (
+	InspectionScheduled = "SCHEDULED"
+	InspectionOverdue   = "OVERDUE"
+	InspectionCompleted = "COMPLETED"
+	InspectionCancelled = "CANCELLED"
+)
+
+// InspectionStatuses lists every inspection status.
+var InspectionStatuses = []string{InspectionScheduled, InspectionOverdue, InspectionCompleted, InspectionCancelled}
+
+var (
+	// ErrIDTaken means an inspection with the ID given exists already.
+	ErrIDTaken = errors.New("store: id is taken")
+	// ErrInspectionOtherOwner means an inspection would move to a hive of
+	// another owner.
+	ErrInspectionOtherOwner = fmt.Errorf("store: inspection would change its owner: %w", ErrForbidden)
+)
+
+// Observation is one observed value of an inspection (Observation of
+// Stockkarte): a type such as "strength" or "additional_calm" with a
+// number, a text or a flag.
+type Observation struct {
+	Type   string
+	Number *float64
+	Text   *string
+	Flag   *bool
+}
+
+// Scores are the scores of an inspection, each 0 to 10 or nil.
+type Scores struct {
+	Overall, Population, Stores, Queen *float64
+}
+
+// Any reports whether a score is stored.
+func (s Scores) Any() bool {
+	return s.Overall != nil || s.Population != nil || s.Stores != nil || s.Queen != nil
+}
+
+// Inspection is a Durchsicht of a hive, as one actor sees it.
+type Inspection struct {
+	ID                string
+	HiveID            string
+	Date              time.Time
+	IsAllDay          bool
+	Temperature       *float64
+	WeatherConditions *string
+	Notes             *string
+	Status            string
+	Scores            Scores
+	Observations      []Observation
+	// CreatedBy is the subject that created the inspection, nil once it
+	// was erased or its share expired (read only).
+	CreatedBy *string
+	// ApiaryID, InspectionType and Role are those of the apiary of the
+	// hive and the role of the actor there (read only).
+	ApiaryID       string
+	InspectionType string
+	Role           Role
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+// inspectionColumns need the aliases i (inspections), h (hives),
+// a (apiaries) and x (access, or a constant role).
+const inspectionColumns = `i.id, i.hive_id, i.date, i.is_all_day, i.temperature, i.weather_conditions, i.notes, i.status,
+	i.overall_score, i.population_score, i.stores_score, i.queen_score, i.created_by_sub, h.apiary_id, a.inspection_type, x.role,
+	i.created_at, i.updated_at`
+
+// inspectionsFrom joins inspections with hive, apiary and the access of
+// the actor.
+const inspectionsFrom = ` FROM inspections i JOIN hives h ON h.id = i.hive_id JOIN apiaries a ON a.id = h.apiary_id
+	JOIN access x ON x.apiary_id = a.id `
+
+func scanInspection(row scanner) (Inspection, error) {
+	var in Inspection
+	var date, created, updated string
+	var temp, overall, population, stores, queen sql.NullFloat64
+	var weather, notes, by sql.NullString
+	if err := row.Scan(&in.ID, &in.HiveID, &date, &in.IsAllDay, &temp, &weather, &notes, &in.Status,
+		&overall, &population, &stores, &queen, &by, &in.ApiaryID, &in.InspectionType, &in.Role, &created, &updated); err != nil {
+		return Inspection{}, err
+	}
+	in.Temperature, in.WeatherConditions, in.Notes, in.CreatedBy = optFloat(temp), optString(weather), optString(notes), optString(by)
+	in.Scores = Scores{optFloat(overall), optFloat(population), optFloat(stores), optFloat(queen)}
+	var err error
+	if in.Date, err = parseTime(date); err != nil {
+		return Inspection{}, err
+	}
+	if in.CreatedAt, err = parseTime(created); err != nil {
+		return Inspection{}, err
+	}
+	if in.UpdatedAt, err = parseTime(updated); err != nil {
+		return Inspection{}, err
+	}
+	return in, nil
+}
+
+// queryInspections runs q and loads the observations of the result.
+func queryInspections(ctx context.Context, db querier, q string, args ...any) ([]Inspection, error) {
+	rows, err := db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: inspections: %w", err)
+	}
+	list := []Inspection{}
+	for rows.Next() {
+		in, err := scanInspection(rows)
+		if err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("store: inspections: %w", err)
+		}
+		list = append(list, in)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, fmt.Errorf("store: inspections: %w", err)
+	}
+	if err := loadObservations(ctx, db, list); err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+// loadObservations fills the observations of list with one query.
+func loadObservations(ctx context.Context, db querier, list []Inspection) error {
+	if len(list) == 0 {
+		return nil
+	}
+	ids := make([]string, len(list))
+	index := make(map[string]int, len(list))
+	for i, in := range list {
+		ids[i], index[in.ID] = in.ID, i
+		list[i].Observations = []Observation{}
+	}
+	rows, err := db.QueryContext(ctx, `SELECT inspection_id, type, numeric_value, text_value, boolean_value FROM inspection_observations
+		WHERE inspection_id IN (SELECT value FROM json_each(?)) ORDER BY inspection_id, type`, idList(ids))
+	if err != nil {
+		return fmt.Errorf("store: observations: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var o Observation
+		var num sql.NullFloat64
+		var text sql.NullString
+		var flag sql.NullBool
+		if err := rows.Scan(&id, &o.Type, &num, &text, &flag); err != nil {
+			return fmt.Errorf("store: observations: %w", err)
+		}
+		o.Number, o.Text = optFloat(num), optString(text)
+		if flag.Valid {
+			o.Flag = &flag.Bool
+		}
+		i := index[id]
+		list[i].Observations = append(list[i].Observations, o)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("store: observations: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) insertObservations(ctx context.Context, tx *sql.Tx, id string, obs []Observation) error {
+	for _, o := range obs {
+		_, err := tx.ExecContext(ctx, `INSERT INTO inspection_observations (id, inspection_id, type, numeric_value, text_value, boolean_value)
+			VALUES (?, ?, ?, ?, ?, ?)`, s.newID(), id, o.Type, o.Number, o.Text, o.Flag)
+		if err != nil {
+			return fmt.Errorf("store: insert observation: %w", err)
+		}
+	}
+	return nil
+}
+
+// startOfDay is 00:00 UTC of the day of t.
+func startOfDay(t time.Time) time.Time {
+	y, m, d := t.UTC().Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+// markOverdue sets every SCHEDULED inspection dated before today (UTC) to
+// OVERDUE, in place of the cron job of Stockkarte. It runs before every
+// read of inspections and writes only when there is something to change.
+func (s *Store) markOverdue(ctx context.Context) error {
+	today := FormatTime(startOfDay(s.now()))
+	var one int
+	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM inspections WHERE status = 'SCHEDULED' AND date < ? LIMIT 1`, today).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("store: overdue inspections: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE inspections SET status = 'OVERDUE' WHERE status = 'SCHEDULED' AND date < ?`, today); err != nil {
+		return fmt.Errorf("store: overdue inspections: %w", err)
+	}
+	return nil
+}
+
+// Due selects inspections by their due date.
+type Due int
+
+const (
+	// DueAny selects by the other fields of InspectionFilter.
+	DueAny Due = iota
+	// DueOverdue selects the OVERDUE inspections.
+	DueOverdue
+	// DueToday selects the SCHEDULED inspections of the current UTC day.
+	DueToday
+)
+
+// InspectionFilter selects inspections an actor reaches.
+type InspectionFilter struct {
+	// ApiaryID limits the list to one apiary; the actor must reach it,
+	// else Inspections fails with ErrNotFound. Empty means all.
+	ApiaryID string
+	// HiveID limits the list to one hive; empty means all.
+	HiveID string
+	// From and To limit the date, both inclusive; nil means open.
+	From, To *time.Time
+	// Status limits the list to one status; empty means all.
+	Status string
+	// Due other than DueAny lists those inspections, oldest first.
+	Due Due
+}
+
+// Inspections returns the inspections of the hives actor reaches that
+// match f, newest first.
+func (s *Store) Inspections(ctx context.Context, actor Actor, f InspectionFilter) ([]Inspection, error) {
+	if err := s.markOverdue(ctx); err != nil {
+		return nil, err
+	}
+	q := accessCTE + `SELECT ` + inspectionColumns + inspectionsFrom + `WHERE 1 = 1`
+	args := actor.args()
+	if f.ApiaryID != "" {
+		if _, err := requireRole(ctx, s.db, actor, f.ApiaryID, RoleViewer); err != nil {
+			return nil, err
+		}
+		q += ` AND h.apiary_id = :apiary`
+		args = append(args, sql.Named("apiary", f.ApiaryID))
+	}
+	if f.HiveID != "" {
+		q += ` AND i.hive_id = :hive`
+		args = append(args, sql.Named("hive", f.HiveID))
+	}
+	if f.From != nil {
+		q += ` AND i.date >= :from`
+		args = append(args, sql.Named("from", FormatTime(*f.From)))
+	}
+	if f.To != nil {
+		q += ` AND i.date <= :to`
+		args = append(args, sql.Named("to", FormatTime(*f.To)))
+	}
+	if f.Status != "" {
+		q += ` AND i.status = :status`
+		args = append(args, sql.Named("status", f.Status))
+	}
+	switch f.Due {
+	case DueOverdue:
+		q += ` AND i.status = 'OVERDUE' ORDER BY i.date, i.id`
+	case DueToday:
+		today := startOfDay(s.now())
+		q += ` AND i.status = 'SCHEDULED' AND i.date >= :today AND i.date < :tomorrow ORDER BY i.date, i.id`
+		args = append(args, sql.Named("today", FormatTime(today)), sql.Named("tomorrow", FormatTime(today.AddDate(0, 0, 1))))
+	default:
+		q += ` ORDER BY i.date DESC, i.id DESC`
+	}
+	return queryInspections(ctx, s.db, q, args...)
+}
+
+// Inspection returns inspection id with its observations if actor reaches
+// the apiary of its hive, or ErrNotFound.
+func (s *Store) Inspection(ctx context.Context, actor Actor, id string) (Inspection, error) {
+	if err := s.markOverdue(ctx); err != nil {
+		return Inspection{}, err
+	}
+	return getInspection(ctx, s.db, actor, id, RoleViewer)
+}
+
+// getInspection returns inspection id with its observations if actor's
+// role at its apiary is at least need: ErrNotFound if the actor does not
+// reach it, else a *ForbiddenError.
+func getInspection(ctx context.Context, q querier, actor Actor, id string, need Role) (Inspection, error) {
+	list, err := queryInspections(ctx, q, accessCTE+`SELECT `+inspectionColumns+inspectionsFrom+`WHERE i.id = :id`,
+		actor.args(sql.Named("id", id))...)
+	if err != nil {
+		return Inspection{}, err
+	}
+	if len(list) == 0 {
+		return Inspection{}, ErrNotFound
+	}
+	if !list[0].Role.allows(need) {
+		return Inspection{}, &ForbiddenError{Role: list[0].Role}
+	}
+	return list[0], nil
+}
+
+func validInspection(in Inspection) error {
+	if !slices.Contains(InspectionStatuses, in.Status) {
+		return fmt.Errorf("store: invalid inspection status %q", in.Status)
+	}
+	return nil
+}
+
+// CreateInspection stores a new inspection with the fields of in for hive
+// in.HiveID, where actor must be owner or editor (ErrNotFound if it does
+// not reach the hive, else a *ForbiddenError). An empty ID gets a new one;
+// a taken one is ErrIDTaken. An empty status is SCHEDULED for a date in
+// the future, else COMPLETED. The actor is stored as its creator.
+func (s *Store) CreateInspection(ctx context.Context, actor Actor, in Inspection) (Inspection, error) {
+	if in.ID == "" {
+		in.ID = s.newID()
+	}
+	now := s.now()
+	if in.Status == "" {
+		in.Status = InspectionCompleted
+		if in.Date.After(now) {
+			in.Status = InspectionScheduled
+		}
+	}
+	if err := validInspection(in); err != nil {
+		return Inspection{}, err
+	}
+	in.CreatedBy = &actor.Sub
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		h, err := writableHive(ctx, tx, actor, in.HiveID, RoleEditor)
+		if err != nil {
+			return err
+		}
+		var one int
+		err = tx.QueryRowContext(ctx, `SELECT 1 FROM inspections WHERE id = ?`, in.ID).Scan(&one)
+		if err == nil {
+			return ErrIDTaken
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("store: create inspection: %w", err)
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO inspections (id, hive_id, date, is_all_day, temperature, weather_conditions, notes, status,
+			created_by_sub, overall_score, population_score, stores_score, queen_score, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			in.ID, in.HiveID, FormatTime(in.Date), in.IsAllDay, in.Temperature, in.WeatherConditions, in.Notes, in.Status,
+			actor.Sub, in.Scores.Overall, in.Scores.Population, in.Scores.Stores, in.Scores.Queen, FormatTime(now), FormatTime(now))
+		if err != nil {
+			return fmt.Errorf("store: create inspection: %w", err)
+		}
+		in.ApiaryID, in.InspectionType, in.Role = h.ApiaryID, h.InspectionType, h.Role
+		return s.insertObservations(ctx, tx, in.ID, in.Observations)
+	})
+	if err != nil {
+		return Inspection{}, err
+	}
+	in.CreatedAt, in.UpdatedAt = now, now
+	return in, nil
+}
+
+// UpdateInspection loads inspection id, where actor must be owner or
+// editor, lets change edit it and stores the result; the observations are
+// replaced by those change leaves. A new HiveID needs the same role at the
+// apiary of that hive (ErrNotFound if the actor does not reach it, else a
+// *ForbiddenError) and the same owner (else ErrInspectionOtherOwner). An
+// error of change is returned as it is and nothing is stored.
+func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, change func(*Inspection) error) (Inspection, error) {
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		in, err := getInspection(ctx, tx, actor, id, RoleEditor)
+		if err != nil {
+			return err
+		}
+		hive, apiary, observed := in.HiveID, in.ApiaryID, in.Observations
+		if err := change(&in); err != nil {
+			return err
+		}
+		if in.HiveID != hive {
+			target, err := writableHive(ctx, tx, actor, in.HiveID, RoleEditor)
+			if err != nil {
+				return err
+			}
+			same, err := ownersMatch(ctx, tx, apiary, target.ApiaryID)
+			if err != nil {
+				return err
+			}
+			if !same {
+				return ErrInspectionOtherOwner
+			}
+		}
+		if err := validInspection(in); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE inspections SET hive_id = ?, date = ?, is_all_day = ?, temperature = ?, weather_conditions = ?,
+			notes = ?, status = ?, overall_score = ?, population_score = ?, stores_score = ?, queen_score = ?, updated_at = ? WHERE id = ?`,
+			in.HiveID, FormatTime(in.Date), in.IsAllDay, in.Temperature, in.WeatherConditions, in.Notes, in.Status,
+			in.Scores.Overall, in.Scores.Population, in.Scores.Stores, in.Scores.Queen, FormatTime(s.now()), id)
+		if err != nil {
+			return fmt.Errorf("store: update inspection: %w", err)
+		}
+		if reflect.DeepEqual(observed, in.Observations) {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM inspection_observations WHERE inspection_id = ?`, id); err != nil {
+			return fmt.Errorf("store: update inspection: %w", err)
+		}
+		return s.insertObservations(ctx, tx, id, in.Observations)
+	})
+	if err != nil {
+		return Inspection{}, err
+	}
+	return s.Inspection(ctx, actor, id)
+}
+
+// DeleteInspection removes inspection id with its observations, where
+// actor must be owner or editor.
+func (s *Store) DeleteInspection(ctx context.Context, actor Actor, id string) error {
+	return inTx(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := getInspection(ctx, tx, actor, id, RoleEditor); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM inspections WHERE id = ?`, id); err != nil {
+			return fmt.Errorf("store: delete inspection: %w", err)
+		}
+		return nil
+	})
+}

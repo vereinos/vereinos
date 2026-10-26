@@ -40,6 +40,12 @@ type Store interface {
 	CreateHive(ctx context.Context, actor store.Actor, h store.Hive) (store.Hive, error)
 	UpdateHive(ctx context.Context, actor store.Actor, id string, change func(*store.Hive) error) (store.Hive, error)
 	DeleteHive(ctx context.Context, actor store.Actor, id string) error
+	ReplaceBoxes(ctx context.Context, actor store.Actor, id string, boxes []store.Box) (store.Hive, error)
+	Inspections(ctx context.Context, actor store.Actor, f store.InspectionFilter) ([]store.Inspection, error)
+	Inspection(ctx context.Context, actor store.Actor, id string) (store.Inspection, error)
+	CreateInspection(ctx context.Context, actor store.Actor, in store.Inspection) (store.Inspection, error)
+	UpdateInspection(ctx context.Context, actor store.Actor, id string, change func(*store.Inspection) error) (store.Inspection, error)
+	DeleteInspection(ctx context.Context, actor store.Actor, id string) error
 	Members(ctx context.Context, actor store.Actor, id string) ([]store.Member, error)
 	AddMember(ctx context.Context, actor store.Actor, id, sub string, role store.Role) (store.Member, error)
 	UpdateMember(ctx context.Context, actor store.Actor, id, memberID string, role store.Role) (store.Member, error)
@@ -99,6 +105,15 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("PATCH /api/hives/{id}", s.api(s.updateHive))
 	mux.HandleFunc("DELETE /api/hives/{id}", s.api(s.archiveHive))
 	mux.HandleFunc("DELETE /api/hives/{id}/permanent", s.api(s.deleteHive))
+	mux.HandleFunc("PUT /api/hives/{id}/boxes", s.api(s.replaceBoxes))
+	mux.HandleFunc("GET /api/frame-sizes", s.api(s.listFrameSizes))
+	mux.HandleFunc("GET /api/inspections", s.api(s.listInspections))
+	mux.HandleFunc("POST /api/inspections", s.api(s.createInspection))
+	mux.HandleFunc("GET /api/inspections/{id}", s.api(s.getInspection))
+	mux.HandleFunc("PATCH /api/inspections/{id}", s.api(s.updateInspection))
+	mux.HandleFunc("DELETE /api/inspections/{id}", s.api(s.deleteInspection))
+	mux.HandleFunc("GET /api/inspections/status/overdue", s.api(s.dueInspections(store.DueOverdue)))
+	mux.HandleFunc("GET /api/inspections/status/due-today", s.api(s.dueInspections(store.DueToday)))
 	mux.HandleFunc("GET /api/apiaries/{id}/members", s.api(s.listMembers))
 	mux.HandleFunc("POST /api/apiaries/{id}/members", s.api(s.addMember))
 	mux.HandleFunc("PATCH /api/apiaries/{id}/members/{memberId}", s.api(s.updateMember))
@@ -201,7 +216,7 @@ const codeNotConfigured = "sign_in_not_configured"
 
 // api wraps a handler of /api: sign-in configured (503), session (401),
 // Origin of writing requests (403, CSRF), right for the method (403),
-// JSON body for POST and PATCH (415) at most MaxBody long.
+// JSON body for POST, PATCH and PUT (415) at most MaxBody long.
 func (s *server) api(h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
 	return s.apiRight("", h)
 }
@@ -234,7 +249,7 @@ func (s *server) apiRight(need string, h func(http.ResponseWriter, *http.Request
 			writeError(w, http.StatusForbidden, "Forbidden resource")
 			return
 		}
-		if r.Method == http.MethodPost || r.Method == http.MethodPatch {
+		if r.Method == http.MethodPost || r.Method == http.MethodPatch || r.Method == http.MethodPut {
 			if !isJSON(r) {
 				writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 				return
