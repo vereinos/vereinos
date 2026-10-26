@@ -1,12 +1,10 @@
 # Modules
 
-Modules extend VereinOS, for example with beekeeping. Under **Administration → Modules** you see which modules run and how much memory and computing time they use. The page only shows; it changes nothing.
+Modules extend VereinOS, for example with beekeeping. Under **Administration → Modules** you see which modules run and how much memory and computing time they use. With the right “Install and remove modules” you also add and remove modules there.
 
 ## Connect the supervisor {#verbinden}
 
-The **supervisor** is the program that starts and stops the modules on the server. VereinOS asks it through a file on the server, a so-called socket. While it is not connected, the page only shows the modules registered for sign-in, with the state “unknown”.
-
-To connect it, you type commands in the terminal of the server (how: [Changing a setting](/hilfe/konfiguration#config-set)). Here `vos-supervisor` is the user the supervisor runs as, `vereinos` the one of VereinOS. If they have other names on your server, use those.
+The **supervisor** is the program that starts and stops the modules on the server. VereinOS asks it through a file on the server, a so-called socket. While it is not connected, the page only shows the modules registered for sign-in, with the state “unknown”. To connect it, you type commands in the terminal of the server (how: [Changing a setting](/hilfe/konfiguration#config-set)). Here `vos-supervisor` is the user the supervisor runs as, `vereinos` the one of VereinOS. If they have other names on your server, use those.
 
 ```
 sudo install -d -m 0750 -o vos-supervisor -g vereinos /run/vereinos-supervisor
@@ -45,3 +43,15 @@ sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --
 ```
 
 `<id>` is the short name of the module. Then restart VereinOS, see [Restarting](/hilfe/konfiguration#neustart).
+
+## Install a module {#installieren}
+
+**Add module** shows the modules that come with VereinOS, with their limits, their database and the rights they get in VereinOS. “Needs the internet” means the module may connect to the outside. After **Install** you confirm with your passkey. The supervisor then downloads the module and starts it; this mostly takes one or two minutes. You may leave the page meanwhile. Only one task runs at a time.
+
+## After installing {#nach-dem-installieren}
+
+If the card says “Installed, but not reachable yet”, sign-in and address are still missing. For now you set both up in the terminal: sign-in as in [Set up sign-in](#anmeldung), the address with `sudo -u vereinos vos-core ingress set <id> --upstream http://<id>:<port>`. Both take effect only after a restart of VereinOS.
+
+## Remove a module {#entfernen}
+
+In the menu of the card (⋮) choose **Remove**. With **Keep the data** the module finds its data again if you install it later. **Delete the data irrevocably** also removes all data of the module, including details about members; for that you type the module ID. There is no backup beforehand yet. Sign-in and address stay registered in the core until you remove them with `vos-core oidc-client remove <id>` and `vos-core ingress remove <id>`. Every task is recorded in the audit log.

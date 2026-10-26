@@ -14,7 +14,7 @@ import { INBOX_PATH } from '@/lib/inbox';
 import { MAIL_PATH } from '@/lib/mail';
 import { DELIVER_PATH, INBOX_ADMIN_PATH, PRINT_LIST_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
 import { MEMBERS_PATH } from '@/lib/members';
-import { MODULES_PATH } from '@/lib/modules';
+import { MODULES_PATH, RIGHT_MODULES_MANAGE } from '@/lib/modules';
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notifications';
 import { RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
 import { AccountsPage } from '@/pages/accounts';
@@ -126,6 +126,8 @@ export function App() {
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_SYSTEM_READ]} />}>
                 <Route path={DOMAIN_PATH} element={<DomainPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_SYSTEM_READ, RIGHT_MODULES_MANAGE]} />}>
                 <Route path={MODULES_PATH} element={<AdminModulesPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_INBOX_MANAGE]} />}>

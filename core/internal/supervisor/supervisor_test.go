@@ -80,6 +80,11 @@ type fakeDocker struct {
 	exec    func(container string, stdin io.Reader, stdout io.Writer, args []string) error
 	// restored holds what the last pg_restore read from stdin.
 	restored []byte
+
+	// pullStarted, if set, gets a value when Pull is called; Pull then
+	// waits for pullRelease or the end of its context.
+	pullStarted chan struct{}
+	pullRelease chan struct{}
 }
 
 // fakeDump is what pg_dump of the fake writes.
@@ -96,11 +101,20 @@ func newFake() *fakeDocker {
 
 func (f *fakeDocker) Info(context.Context) (Info, error) { return f.info, f.infoErr }
 
-func (f *fakeDocker) Pull(_ context.Context, ref string) error {
+func (f *fakeDocker) Pull(ctx context.Context, ref string) error {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.pulls = append(f.pulls, ref)
-	return f.pullErr
+	started, release, err := f.pullStarted, f.pullRelease, f.pullErr
+	f.mu.Unlock()
+	if started != nil {
+		started <- struct{}{}
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return fmt.Errorf("docker pull %s: %w", ref, ctx.Err())
+		}
+	}
+	return err
 }
 
 func (f *fakeDocker) ImageInspect(_ context.Context, ref string) (Image, error) {

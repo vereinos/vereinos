@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   CircleCheck,
@@ -7,18 +7,37 @@ import {
   ExternalLink,
   Hourglass,
   Info,
+  Plus,
   RefreshCw,
   TriangleAlert,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
+import { AddModuleDialog, ModuleMenu, RemoveModuleDialog } from '@/components/module-dialogs';
 import { PageHeading } from '@/components/page-heading';
+import { useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
+import { useAuth } from '@/lib/auth-context';
+import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
-import { getModules, moduleName, type ModuleInfo, type ModuleOverview, type ModuleState } from '@/lib/modules';
+import {
+  getJobs,
+  getModules,
+  installModule,
+  JOB_POLL_MS,
+  moduleName,
+  removeModule,
+  RIGHT_MODULES_MANAGE,
+  type CatalogModule,
+  type ModuleInfo,
+  type ModuleJob,
+  type ModuleOverview,
+  type ModuleState,
+} from '@/lib/modules';
 import { useApiError } from '@/lib/use-api-error';
 
 const MIB = 1024 * 1024;
@@ -45,19 +64,33 @@ const STATE_CLASSES: Record<ModuleState, string> = {
   unknown: 'bg-surface-container-highest text-on-surface-variant',
 };
 
+/** A job this page follows, with the name to show for its module. */
+type Tracked = { job: ModuleJob; name: Record<string, string> };
+
 /**
  * Verwaltung → Module: every module with version, state and its use of
- * memory and CPU against its limits, and a link to open it. Only reads;
- * the state comes from vos-supervisor through the core and is loaded on
- * opening and on "Refresh", never in intervals.
+ * memory and CPU against its limits, and a link to open it. The state
+ * comes from vos-supervisor through the core and is loaded on opening and
+ * on "Refresh". With core.modules.manage the page also installs modules of
+ * the catalog and removes modules; while such a job runs, it asks for its
+ * state every two seconds and loads the list again when it is done.
  */
 export function AdminModulesPage() {
   const { t, i18n } = useTranslation();
   const onError = useApiError();
+  const grants = useGrants();
+  const { auth } = useAuth();
+  const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
+  const { withReauth, dialog: reauthDialog } = useReauth(totp);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [busy, setBusy] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [forbidden, setForbidden] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<ModuleInfo | null>(null);
+  const [running, setRunning] = useState<Tracked | null>(null);
+  const [outcome, setOutcome] = useState<Tracked | null>(null);
+  const looked = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -87,6 +120,81 @@ export function AdminModulesPage() {
     if (!busy) setAttempt((n) => n + 1);
   }, [busy]);
 
+  const supervisorOK = load.state === 'ready' && load.data.supervisor === 'ok';
+  const canManage = grantsHave(grants, RIGHT_MODULES_MANAGE) && supervisorOK;
+
+  // A job that runs already (started before a reload, or elsewhere) shows too.
+  useEffect(() => {
+    if (!canManage || looked.current) return;
+    looked.current = true;
+    const controller = new AbortController();
+    getJobs(controller.signal).then(
+      (jobs) => {
+        const newest = jobs[0];
+        if (!controller.signal.aborted && newest?.state === 'running') {
+          setRunning((prev) => prev ?? { job: newest, name: {} });
+        }
+      },
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [canManage]);
+
+  const runningID = running?.job.id;
+  useEffect(() => {
+    if (!runningID) return;
+    let inFlight = false;
+    const controller = new AbortController();
+    const timer = setInterval(() => {
+      if (inFlight) return;
+      inFlight = true;
+      getJobs(controller.signal).then(
+        (jobs) => {
+          inFlight = false;
+          if (controller.signal.aborted) return;
+          const job = jobs.find((j) => j.id === runningID);
+          if (job?.state === 'running') return;
+          // Gone means the supervisor restarted; the list tells the rest.
+          setRunning((prev) => {
+            if (prev && job) setOutcome({ job, name: prev.name });
+            return null;
+          });
+          setAttempt((n) => n + 1);
+        },
+        () => {
+          // A failed poll is tried again with the next tick.
+          inFlight = false;
+        },
+      );
+    }, JOB_POLL_MS);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [runningID]);
+
+  const install = useCallback(
+    async (m: CatalogModule) => {
+      const job = await withReauth(() => installModule(m.id));
+      setOutcome(null);
+      setRunning({ job, name: m.name });
+      setAdding(false);
+    },
+    [withReauth],
+  );
+
+  const remove = useCallback(
+    async (purge: boolean, confirm: string) => {
+      if (!removing) return;
+      const target = removing;
+      const job = await withReauth(() => removeModule(target.id, purge, confirm));
+      setOutcome(null);
+      setRunning({ job, name: target.name });
+      setRemoving(null);
+    },
+    [removing, withReauth],
+  );
+
   if (forbidden) return <Forbidden />;
 
   const lang = i18n.language;
@@ -95,6 +203,11 @@ export function AdminModulesPage() {
     load.state === 'ready'
       ? [...load.data.modules].sort((a, b) => moduleName(a, lang).localeCompare(moduleName(b, lang), lang))
       : [];
+  // The name of a job's module: as the page knows it, else its ID.
+  const nameOf = (tracked: Tracked) => {
+    const known = modules.find((m) => m.id === tracked.job.module);
+    return moduleName({ id: tracked.job.module, name: known && Object.keys(known.name).length > 0 ? known.name : tracked.name }, lang);
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -146,6 +259,20 @@ export function AdminModulesPage() {
 
           <SupervisorBanner state={load.data.supervisor} />
 
+          {canManage && !running && (
+            <Button className={cn('self-start', wrapButtonClass)} onClick={() => setAdding(true)} data-add="">
+              <Plus aria-hidden="true" />
+              {t('modules.add')}
+            </Button>
+          )}
+
+          {running && <JobProgress job={running.job} name={nameOf(running)} />}
+
+          {/* Always there while the list is, so the end of a job is announced where its progress was. */}
+          <div aria-live="polite" aria-atomic="true" className="empty:hidden">
+            {outcome && <JobOutcome job={outcome.job} name={nameOf(outcome)} onDismiss={() => setOutcome(null)} />}
+          </div>
+
           {modules.length === 0 ? (
             <div className="flex flex-col items-start gap-2 rounded-large bg-surface-container-low p-4" data-empty="">
               <p className="text-body-large">{t('modules.empty')}</p>
@@ -155,7 +282,11 @@ export function AdminModulesPage() {
             <ul className="grid grid-cols-1 gap-3 medium:grid-cols-2">
               {modules.map((m) => (
                 <li key={m.id} className="flex flex-col">
-                  <ModuleCard module={m} supervisor={load.data.supervisor} />
+                  <ModuleCard
+                    module={m}
+                    supervisor={load.data.supervisor}
+                    onRemove={canManage && m.managed && !running ? () => setRemoving(m) : undefined}
+                  />
                 </li>
               ))}
             </ul>
@@ -164,7 +295,71 @@ export function AdminModulesPage() {
           {modules.length > 0 && <HelpLink href={helpHref('module', 'zustaende')}>{t('modules.statesHelp')}</HelpLink>}
         </>
       )}
+
+
+      <AddModuleDialog open={adding} onClose={() => setAdding(false)} onInstall={install} />
+      <RemoveModuleDialog module={removing} onClose={() => setRemoving(null)} onRemove={remove} />
+      {reauthDialog}
     </div>
+  );
+}
+
+/** A running job: what happens, with an indeterminate progress bar. */
+function JobProgress({ job, name }: { job: ModuleJob; name: string }) {
+  const { t } = useTranslation();
+  const text = t(job.action === 'install' ? 'modules.job.install' : 'modules.job.remove', { name });
+  return (
+    <section className="flex flex-col gap-2 rounded-medium bg-surface-container-high p-4 text-on-surface" data-job={job.state}>
+      <p className="text-title-medium">{text}</p>
+      <div
+        role="progressbar"
+        aria-label={text}
+        aria-valuetext={text}
+        className="h-1 w-full overflow-hidden rounded-full bg-surface-container-highest"
+      >
+        <div className="h-full w-1/3 rounded-full bg-primary motion-safe:animate-pulse" />
+      </div>
+      <p className="text-body-medium text-on-surface-variant">{t('modules.job.hint')}</p>
+    </section>
+  );
+}
+
+/** How a job ended, in everyday words; for a failure with icon and text. */
+function JobOutcome({ job, name, onDismiss }: { job: ModuleJob; name: string; onDismiss: () => void }) {
+  const { t } = useTranslation();
+  const failed = job.state === 'failed';
+  let text: string;
+  if (failed) {
+    const reason = t(`modules.jobCodes.${job.code ?? 'failed'}`);
+    text = t(job.action === 'install' ? 'modules.job.installFailed' : 'modules.job.removeFailed', { name, reason });
+  } else if (job.action === 'install') {
+    text = t('modules.job.installed', { name });
+  } else {
+    text = t(job.purge ? 'modules.job.removedData' : 'modules.job.removed', { name });
+  }
+  const Icon = failed ? TriangleAlert : CircleCheck;
+  return (
+    <section
+      className={cn(
+        'flex items-start gap-3 rounded-medium p-4',
+        failed ? 'bg-error-container text-on-error-container' : 'bg-secondary-container text-on-secondary-container',
+      )}
+      data-outcome={job.state}
+    >
+      <Icon aria-hidden="true" className="mt-0.5 size-6 shrink-0" />
+      <div className="flex min-w-0 grow flex-col gap-2">
+        <p className="text-body-large">{text}</p>
+        {!failed && job.action === 'remove' && (
+          <>
+            <p className="text-body-medium">{t('modules.job.removedHint')}</p>
+            <HelpLink href={helpHref('module', 'entfernen')}>{t('modules.remove.help')}</HelpLink>
+          </>
+        )}
+      </div>
+      <Button variant="ghost" size="icon" aria-label={t('modules.job.dismiss')} onClick={onDismiss}>
+        <X aria-hidden="true" />
+      </Button>
+    </section>
   );
 }
 
@@ -191,7 +386,16 @@ function SupervisorBanner({ state }: { state: ModuleOverview['supervisor'] }) {
   );
 }
 
-function ModuleCard({ module: m, supervisor }: { module: ModuleInfo; supervisor: ModuleOverview['supervisor'] }) {
+function ModuleCard({
+  module: m,
+  supervisor,
+  onRemove,
+}: {
+  module: ModuleInfo;
+  supervisor: ModuleOverview['supervisor'];
+  /** Set when the account may remove the module now. */
+  onRemove?: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
   const lang = i18n.language;
@@ -214,13 +418,16 @@ function ModuleCard({ module: m, supervisor }: { module: ModuleInfo; supervisor:
         <h2 id={titleId} className="text-title-medium wrap-anywhere">
           {moduleName(m, lang)}
         </h2>
-        <span
-          className={cn('inline-flex items-center gap-1 rounded-small px-2 py-1 text-label-large', STATE_CLASSES[state])}
-          data-state={state}
-        >
-          <Icon aria-hidden="true" className="size-4" />
-          {t(`modules.states.${state}`)}
-        </span>
+        <div className="flex items-center gap-1">
+          <span
+            className={cn('inline-flex items-center gap-1 rounded-small px-2 py-1 text-label-large', STATE_CLASSES[state])}
+            data-state={state}
+          >
+            <Icon aria-hidden="true" className="size-4" />
+            {t(`modules.states.${state}`)}
+          </span>
+          {onRemove && <ModuleMenu name={moduleName(m, lang)} onRemove={onRemove} />}
+        </div>
       </div>
       {details.length > 0 && <p className="text-body-medium text-on-surface-variant">{details.join(' · ')}</p>}
       {m.disturbed && <p className="text-body-medium">{t('modules.disturbed')}</p>}
@@ -231,11 +438,24 @@ function ModuleCard({ module: m, supervisor }: { module: ModuleInfo; supervisor:
         <p className="text-body-medium text-on-surface-variant">{t('modules.unmanaged')}</p>
       )}
 
-      {!m.signIn && (
-        <div className="flex flex-col gap-1" data-sign-in-missing="">
-          <p className="text-body-medium">{t('modules.signInMissing')}</p>
-          <HelpLink href={helpHref('module', 'anmeldung')}>{t('modules.signInHelp')}</HelpLink>
+      {/* Until the core sets sign-in and address up itself, a new module needs the server. */}
+      {m.managed && (!m.signIn || !m.url) ? (
+        <div className="flex flex-col gap-1" data-not-reachable="">
+          {!m.signIn && (
+            <p className="text-body-medium" data-sign-in-missing="">
+              {t('modules.signInMissing')}
+            </p>
+          )}
+          <p className="text-body-medium">{t('modules.notReachable')}</p>
+          <HelpLink href={helpHref('module', 'nach-dem-installieren')}>{t('modules.notReachableHelp')}</HelpLink>
         </div>
+      ) : (
+        !m.signIn && (
+          <div className="flex flex-col gap-1" data-sign-in-missing="">
+            <p className="text-body-medium">{t('modules.signInMissing')}</p>
+            <HelpLink href={helpHref('module', 'anmeldung')}>{t('modules.signInHelp')}</HelpLink>
+          </div>
+        )
       )}
 
       {m.url && (

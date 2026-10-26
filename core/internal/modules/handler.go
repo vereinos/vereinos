@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 )
 
 // Prefix is where the API is mounted.
@@ -32,9 +33,18 @@ const (
 	StateUnknown  = "unknown"
 )
 
-// Supervisor tells the state of the installed modules; *Client is one.
+// Supervisor tells the state of the installed modules, its catalog and
+// its jobs, and starts jobs; *Client is one.
 type Supervisor interface {
 	Modules(ctx context.Context) ([]Status, error)
+	Catalog(ctx context.Context) ([]CatalogModule, error)
+	StartJob(ctx context.Context, in JobRequest) (Job, error)
+	Jobs(ctx context.Context) ([]Job, error)
+}
+
+// Auditor records an entry in the audit log; *audit.Log is one.
+type Auditor interface {
+	Append(ctx context.Context, e audit.Entry) (int64, error)
 }
 
 // Registered is a module the core knows: an OIDC client.
@@ -57,19 +67,24 @@ type Options struct {
 	// Disturbed reports whether the circuit breaker of a module is open;
 	// nil means never.
 	Disturbed func(id string) bool
+	// Audit records the jobs that install and remove modules; required.
+	Audit Auditor
 	// Logger nil means slog.Default().
 	Logger *slog.Logger
 }
 
 type handler struct {
-	opts Options
-	auth access.Authorizer
-	log  *slog.Logger
-	mux  *http.ServeMux
+	opts    Options
+	auth    access.Authorizer
+	log     *slog.Logger
+	mux     *http.ServeMux
+	pending pendingJobs
 }
 
-// NewHandler serves GET Prefix for access.SystemRead. It only reads: no
-// audit entry, nothing stored.
+// NewHandler serves GET Prefix for access.SystemRead or
+// access.ModulesManage, which only reads,
+// and the catalog and the jobs of the supervisor for access.ModulesManage
+// (manage.go).
 func NewHandler(opts Options, auth access.Authorizer) (http.Handler, error) {
 	if auth == nil {
 		return nil, errors.New("modules: handler needs an authorizer")
@@ -77,8 +92,15 @@ func NewHandler(opts Options, auth access.Authorizer) (http.Handler, error) {
 	if opts.Registered == nil {
 		return nil, errors.New("modules: handler needs the registered modules")
 	}
+	if opts.Audit == nil {
+		return nil, errors.New("modules: handler needs the audit log")
+	}
 	h := &handler{opts: opts, auth: auth, log: cmp.Or(opts.Logger, slog.Default()), mux: http.NewServeMux()}
 	h.mux.HandleFunc("GET "+Prefix, h.list)
+	h.mux.HandleFunc("GET "+CatalogPath, h.manage(false, h.catalog))
+	h.mux.HandleFunc("GET "+JobsPath, h.manage(false, h.jobs))
+	h.mux.HandleFunc("POST "+Prefix+"/{id}/install", h.manage(true, h.install))
+	h.mux.HandleFunc("POST "+Prefix+"/{id}/remove", h.manage(true, h.remove))
 	return h, nil
 }
 
@@ -117,7 +139,12 @@ type listJSON struct {
 }
 
 func (h *handler) list(w http.ResponseWriter, r *http.Request) {
-	switch _, err := h.auth.Authorize(r, access.SystemRead); {
+	_, err := h.auth.Authorize(r, access.SystemRead)
+	if errors.Is(err, access.ErrForbidden) {
+		// Who manages the modules may see them.
+		_, err = h.auth.Authorize(r, access.ModulesManage)
+	}
+	switch {
 	case errors.Is(err, access.ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden")
 		return

@@ -20,6 +20,7 @@ export const ADMIN_RIGHTS = [
   'core.club.write',
   'core.system.read',
   'core.inbox.manage',
+  'core.modules.manage',
 ] as const;
 
 export function hasAnyRight(grants: Grants, rights: readonly string[]): boolean {
