@@ -34,6 +34,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Oberfläche: Modulübersicht Teil 1 (#16) – 8e68133 – Deployment (Supervisor: neuer Unix-Socket `serve`, Docker-Stats; Kern: neue Einstellung `supervisor_socket`)
 - [ ] Modulübersicht Teil 2: installieren und entfernen aus dem Katalog (#16) – 4de8952 – Deployment und Zugang (Supervisor-Socket jetzt schreibend mit SO_PEERCRED, neues Recht `core.modules.manage`, Löschen von Moduldaten)
 - [ ] Supervisor: Backup und Wiederherstellung (#17) – 77e6674 – Nutzerdaten, Deployment, neue Abhängigkeit `filippo.io/age` (+ `filippo.io/hpke`), core.key im Backup
+- [ ] Installation: Debian-Paket (#22) – 2df1093 – Deployment (systemd-Units, rootless Docker mit User-Manager und `dbus-user-session`, Maintainer-Feld `VereinOS <oerm@noreply.codeberg.org>`, lintian-Ausnahmen)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -123,7 +124,9 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Betrieb: Transport Test → Produktion mit Freigabe, Backup vorher, Gesundheitsprüfung und automatischem Rollback (#19)
 - [ ] Betrieb: Updates von Kern und Modulen mit signierten Images (#20)
 - [ ] Oberfläche: Web-Terminal (xterm) in eine BusyBox-Admin-Shell, nur Admins mit zweitem Faktor, protokolliert (#21)
-- [~] Installation: Debian-Paket und Installationsskript für Debian 13, Test- und Produktionsinstanz; Release-Build baut vorher die Oberfläche (pnpm build), sonst enthält das Binary nur die Hinweisseite; erstes Release erst nach #36 (TOTP und Wiederherstellung) (#22) (job debian-paket-ad94)
+- [x] Installation: Debian-Paket und Installationsskript für Debian 13, Test- und Produktionsinstanz; Release-Build baut vorher die Oberfläche (pnpm build), sonst enthält das Binary nur die Hinweisseite; erstes Release erst nach #36 (TOTP und Wiederherstellung) (#22) (job debian-paket-ad94)
+- [ ] Installation: Abnahme auf einer echten Debian-13-VM (Akzeptanzkriterium 11 aus debian-paket-ad94) – `install.sh` von Anfang bis Ende, Modul aus dem Katalog installieren, Backup erstellen; Ergebnis in `docs/installation.md`
+- [ ] Installation: Nacharbeiten aus debian-paket-ad94 – postinst weist auf den systemweiten Docker-Dienst hin, wenn er läuft (`systemctl disable --now docker.socket docker.service`); `install.sh` prüft die Prüfsumme vor `dpkg-deb --field`; eingebaute Hilfe `docs/hilfe/{de,en}/module.md` auf Benutzer `vereinos-supervisor` und Paket-Einrichtung umstellen; veralteten Satz in `docs/backup.md` („Das Debian-Paket legt sie künftig an“) korrigieren; Kommentar in `core/internal/version/version.go` ohne führendes `v`
 - [ ] Supervisor/Ingress: Module im rootless-Docker-Netz vom Kern aus erreichen (Upstream-Adresse je Modul, z. B. veröffentlichter Port auf 127.0.0.1 oder Unix-Socket) – Voraussetzung, damit installierte Module auf dem Debian-Server über den Ingress erreichbar sind; auf echter Debian-13-VM prüfen
 - [ ] Installation: Konfigurator-Website – statische Seite nur im Browser (z. B. Codeberg Pages, kein Server, keine Speicherung): Vereinsname, Domain, Sprache, Module abfragen, die zwei DNS-Einträge anzeigen und von außen prüfen (Hinweis: DNS-over-HTTPS-Dienst sieht die Domain), am Ende genau ein Befehl zum Kopieren; das Installationsskript ist für alle gleich und signiert, individuell ist nur die Konfiguration als Daten (kein generierter Code, keine Passwörter oder Schlüssel), der Einrichtungsassistent übernimmt sie vorausgefüllt; KI-Chat höchstens später als Zusatz; nach #22 und dem Einrichtungsschritt „Domain“
 
