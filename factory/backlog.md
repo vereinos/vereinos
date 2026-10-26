@@ -3,13 +3,13 @@
 Offene Feature-Ideen, oben = als Nächstes. `/factory next` nimmt die erste Zeile `- [ ]`.
 `[~]` = in Arbeit, `[x]` = gemergt. Eine Zeile = ein kleiner, vollständiger Job.
 
-## Als Nächstes (Stand 2026-10-24)
+## Als Nächstes (Stand 2026-10-26)
 
 Kern 1 steht bis TOTP (#36). Reihenfolge, mit dem Maintainer abgestimmt:
 
 1. **Etappe 1 – Kern 1 abschließen:** #39, #40 und der Sammeljob sind gemergt (Migration 0007). #41 „weitere Konten einladen“ (Migration 0008) und #42 „Konten sperren/löschen“ (Migration 0009, mit gemerkten Rollen beim Sperren) sind gemergt. Oberfläche zum Sperren/Entsperren/Löschen und reauth für alle Rollen-Schreibaufrufe sind gemergt. Am 2026-10-23 dazu gemergt: vertrauenswürdige Reverse-Proxys, Regel für das letzte Admin-Konto (Variante A, Migration 0010) und CLI `vos login|members|roles` (#8). Danach gemergt: fehlgeschlagene Anmeldungen als Zähler im Prüfprotokoll und Einrichtungsassistent (#10, Migration 0011). Am Wochenende dazu gemergt: Prüfprotokoll fälschungssicher (HMAC-Kette, Migration 0012, `vos-core audit verify`) und OIDC-Provider für Module (#6, Migration 0013); `go test -race` läuft per Docker grün. Danach gemergt: externe Anmeldung (#38, allgemeiner OIDC-Client, Migration 0014) mit Pflicht zum zweiten Faktor (#37) samt Oberfläche. Etappe 1 ist damit abgeschlossen; offen bleibt nur i18n (#12, bewusst später).
 2. **Etappe 2 – CI und Windows:** `.forgejo/workflows/check.yml` ist da; läuft auf Codeberg erst, wenn das Repo öffentlich ist (gehostete Runner nur für öffentliche Repos) oder ein eigener Runner eingetragen ist. Windows-11-Rechner ist eingerichtet (2026-10-23): Hürden waren fehlende PowerShell-Befehle (jetzt in `CONTRIBUTING.md`) und der SSH-Schlüssel mit Passphrase (Claude-Shell nutzt den laufenden ssh-agent). Offen: CI auf Codeberg (Repo öffentlich oder eigener Runner – Entscheidung Maintainer).
-3. **Etappe 3 – Kern 2:** Supervisor (#13, #14), PostgreSQL je Modul und Ingress (#15, Subdomain je Modul) sind gemergt. Eindeutige Modul-Adresse (Migration 0016) und TLS per ACME (Migration 0017) sind gemergt. Als Nächstes: Einrichtungsschritt „Domain“, dann die Kern-Dienste (Leiste, Schreibtisch, Benachrichtigungen, Postfach, Kalender, Kacheln); der Chat kommt als eigenes Modul, erst danach Module wie die Imkerei.
+3. **Etappe 3 – Kern 2:** Supervisor, PostgreSQL je Modul, Subdomain-Ingress, TLS per ACME und die Kern-Dienste sind gemergt. Am 2026-10-26 dazu gemergt: Aufruf-Token für Modul-Endpunkte, Modulübersicht Teil 1–3 (installieren/entfernen aus dem Katalog, erreichbar ohne Neustart über Relay-Socket), verschlüsseltes Backup (age) mit nächtlichen Timern, Debian-Paket `vereinos` mit rootless Docker. **Als Nächstes:** Rückweg vom Modul zum Kern („Teil 4“, Voraussetzung für die Anmeldung im Modul) und Module unter Docker Desktop; danach das Chat-Modul in Go (`docs/konzept-chat.md`) und die Imkerei. Abnahme auf einer Debian-13-VM macht der Maintainer selbst (`docs/abnahme-debian-vm.md`).
 
 Bewusst später: i18n (#12), KI-Gateway, Import/Export, DSGVO-Werkzeuge.
 
