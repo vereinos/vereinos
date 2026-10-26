@@ -1,4 +1,9 @@
-// vos-core serves the core API and the administration UI.
+// vos-core serves the core API and the administration UI when started
+// without arguments.
+//
+// `vos-core version` (or --version) prints the version, `vos-core help`
+// (or -h, --help) a short usage. Any other unknown argument ends with exit
+// code 2 before the configuration is loaded.
 //
 // `vos-core recover [--account <id>]` prints a one-time link for a new
 // passkey, for an administrator who lost theirs (see recover.go).
@@ -82,35 +87,17 @@ const (
 	exitConfig = 2
 	// exitRuntime is the exit code for runtime errors, e.g. the database cannot be opened.
 	exitRuntime = 1
+	// exitUsage is the exit code for an unknown command; like exitConfig it
+	// tells a service manager that a restart is pointless.
+	exitUsage = 2
 
 	purgeInterval = 24 * time.Hour
 )
 
 func main() {
-	if len(os.Args) > 1 {
-		env := recoverEnv{environ: os.Environ(), stdout: os.Stdout, stderr: os.Stderr, euid: os.Geteuid, now: time.Now}
-		switch os.Args[1] {
-		case "recover":
-			os.Exit(runRecover(context.Background(), os.Args[2:], env))
-		case "oidc-client":
-			os.Exit(runOIDCClient(context.Background(), os.Args[2:], env))
-		case "audit":
-			os.Exit(runAudit(context.Background(), os.Args[2:], env))
-		case "inbox":
-			os.Exit(runInbox(context.Background(), os.Args[2:], env))
-		case "ingress":
-			os.Exit(runIngress(context.Background(), os.Args[2:], env))
-		case "module-health":
-			os.Exit(runModuleHealth(context.Background(), os.Args[2:], env, modcall.Options{}))
-		case "external-login":
-			os.Exit(runExternalLogin(context.Background(), os.Args[2:], env))
-		case "tls":
-			os.Exit(runTLS(context.Background(), os.Args[2:], env))
-		case "config":
-			os.Exit(runConfig(os.Args[2:], env))
-		case "backup":
-			os.Exit(runBackupMain(os.Args[2:], env))
-		}
+	env := recoverEnv{environ: os.Environ(), stdout: os.Stdout, stderr: os.Stderr, euid: os.Geteuid, now: time.Now}
+	if code, serve := dispatch(os.Args[1:], env); !serve {
+		os.Exit(code)
 	}
 	cfg, err := config.Load(os.Environ())
 	if err != nil {
@@ -142,6 +129,77 @@ func main() {
 		slog.Error("vos-core stopped", "err", err)
 		os.Exit(exitRuntime)
 	}
+}
+
+// coreUsage is the help of `vos-core help`; an unknown command prints it
+// on stderr.
+const coreUsage = `vos-core – VereinOS core
+
+  vos-core                          start the server (without arguments)
+  vos-core version                  show the version
+  vos-core help                     show this help
+  vos-core recover [--account <id>] print a one-time link for a new passkey
+  vos-core oidc-client set|list|remove
+                                    sign-in through the core for modules
+  vos-core ingress set|list|remove  reach module surfaces under a subdomain
+  vos-core module-health <id>       call /vos/health of a module with a call token
+  vos-core external-login set|enable|disable|list|remove|identities
+                                    sign-in through an external OpenID provider
+  vos-core audit verify             check the chain of the audit log
+  vos-core inbox verify             check the proof of the inbox
+  vos-core tls status|retry         certificates the core orders itself
+  vos-core config set|unset|get     change one key of the configuration file
+  vos-core backup keygen|create|verify|restore
+                                    back up and restore the core data, encrypted
+
+Settings of the server come from the environment and the configuration file
+(docs/konfiguration.md), not from flags.
+
+Exit codes: 0 success, 1 runtime error, 2 wrong usage, invalid configuration
+or core.key (a restart does not help), 3 broken data (audit, inbox, backup).
+`
+
+// dispatch runs the command in args (the arguments after the program name)
+// and returns its exit code. serve is true only without arguments: then
+// main starts the server. version and help load no configuration and log
+// nothing.
+func dispatch(args []string, env recoverEnv) (code int, serve bool) {
+	if len(args) == 0 {
+		return 0, true
+	}
+	ctx := context.Background()
+	switch args[0] {
+	case "recover":
+		return runRecover(ctx, args[1:], env), false
+	case "oidc-client":
+		return runOIDCClient(ctx, args[1:], env), false
+	case "audit":
+		return runAudit(ctx, args[1:], env), false
+	case "inbox":
+		return runInbox(ctx, args[1:], env), false
+	case "ingress":
+		return runIngress(ctx, args[1:], env), false
+	case "module-health":
+		return runModuleHealth(ctx, args[1:], env, modcall.Options{}), false
+	case "external-login":
+		return runExternalLogin(ctx, args[1:], env), false
+	case "tls":
+		return runTLS(ctx, args[1:], env), false
+	case "config":
+		return runConfig(args[1:], env), false
+	case "backup":
+		return runBackupMain(args[1:], env), false
+	}
+	switch {
+	case len(args) == 1 && (args[0] == "version" || args[0] == "--version"):
+		fmt.Fprintln(env.stdout, version.Version)
+		return 0, false
+	case len(args) == 1 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help"):
+		fmt.Fprint(env.stdout, coreUsage)
+		return 0, false
+	}
+	fmt.Fprintf(env.stderr, "vos-core: unknown command %q\n\n%s", args[0], coreUsage)
+	return exitUsage, false
 }
 
 // lockDataDir creates data_dir if needed and holds <data_dir>/core.lock

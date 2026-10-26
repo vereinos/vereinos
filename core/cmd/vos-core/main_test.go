@@ -1,15 +1,19 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/version"
 )
 
 func TestPrintConfigErrors(t *testing.T) {
@@ -86,13 +90,136 @@ func TestLogStartup(t *testing.T) {
 	}
 }
 
-// TestMain lets TestMainExitCode run main() in a child process.
+// TestMain lets tests run main() in a child process. The flags of the
+// test binary (-test.run=^$) are not arguments of vos-core; arguments for
+// main follow "--".
 func TestMain(m *testing.M) {
 	if os.Getenv("VOS_CORE_TEST_RUN_MAIN") == "1" {
+		os.Args = childArgs(os.Args)
 		main()
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
+}
+
+// childArgs keeps the program name and what follows "--".
+func childArgs(args []string) []string {
+	out := args[:1:1]
+	if i := slices.Index(args, "--"); i > 0 {
+		out = append(out, args[i+1:]...)
+	}
+	return out
+}
+
+func TestDispatch(t *testing.T) {
+	cases := []struct {
+		args       []string
+		code       int
+		serve      bool
+		stdout     string // exact; "usage" stands for the usage
+		stderrHas  string
+		wantStderr bool
+	}{
+		{args: nil, serve: true},
+		{args: []string{"version"}, stdout: version.Version + "\n"},
+		{args: []string{"--version"}, stdout: version.Version + "\n"},
+		{args: []string{"help"}, stdout: "usage"},
+		{args: []string{"-h"}, stdout: "usage"},
+		{args: []string{"--help"}, stdout: "usage"},
+		{args: []string{"bakup"}, code: exitUsage, stderrHas: `vos-core: unknown command "bakup"`, wantStderr: true},
+		{args: []string{"--foo"}, code: exitUsage, stderrHas: `vos-core: unknown command "--foo"`, wantStderr: true},
+		{args: []string{"version", "x"}, code: exitUsage, stderrHas: `vos-core: unknown command "version"`, wantStderr: true},
+		{args: []string{"-version"}, code: exitUsage, stderrHas: "unknown command", wantStderr: true},
+		{args: []string{""}, code: exitUsage, stderrHas: "unknown command", wantStderr: true},
+	}
+	for _, tc := range cases {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			var stdout, stderr strings.Builder
+			env := recoverEnv{stdout: &stdout, stderr: &stderr, euid: func() int { t.Fatal("euid called"); return 0 }}
+			code, serve := dispatch(tc.args, env)
+			if code != tc.code || serve != tc.serve {
+				t.Fatalf("dispatch = %d, %v; want %d, %v", code, serve, tc.code, tc.serve)
+			}
+			want := tc.stdout
+			if want == "usage" {
+				want = coreUsage
+			}
+			if stdout.String() != want {
+				t.Errorf("stdout = %q, want %q", stdout.String(), want)
+			}
+			if !tc.wantStderr {
+				if stderr.Len() != 0 {
+					t.Errorf("stderr = %q, want empty", stderr.String())
+				}
+				return
+			}
+			if !strings.Contains(stderr.String(), tc.stderrHas) || !strings.HasSuffix(stderr.String(), coreUsage) {
+				t.Errorf("stderr = %q, want %q and the usage", stderr.String(), tc.stderrHas)
+			}
+		})
+	}
+}
+
+func TestUsageNamesEveryCommand(t *testing.T) {
+	for _, cmd := range []string{"recover", "oidc-client", "audit", "inbox", "ingress", "module-health", "external-login", "tls", "config", "backup", "version", "help"} {
+		if !strings.Contains(coreUsage, "vos-core "+cmd+" ") && !strings.Contains(coreUsage, "vos-core "+cmd+"\n") {
+			t.Errorf("usage lacks %s", cmd)
+		}
+	}
+	for _, s := range []string{"without arguments", "Exit codes:"} {
+		if !strings.Contains(coreUsage, s) {
+			t.Errorf("usage lacks %q", s)
+		}
+	}
+}
+
+// TestMainUnknownCommand runs the built program: an unknown command ends
+// before the configuration is loaded, the startup is logged or the data
+// directory is locked.
+func TestMainUnknownCommand(t *testing.T) {
+	dir := t.TempDir()
+	// A valid configuration: without the check the server would start.
+	cfgFile := filepath.Join(t.TempDir(), "core.json")
+	if err := os.WriteFile(cfgFile, []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^$", "--", "bakup")
+	cmd.Env = []string{"VOS_CORE_TEST_RUN_MAIN=1", "VOS_DATA_DIR=" + dir, "VOS_ADDR=127.0.0.1:0", "VOS_CONFIG=" + cfgFile}
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != exitUsage {
+		t.Fatalf("exit = %v, want code %d; stderr:\n%s", err, exitUsage, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), `unknown command "bakup"`) || strings.Contains(stderr.String(), "vos-core configuration") {
+		t.Errorf("stderr:\n%s", stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want empty", stdout.String())
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("data directory holds %v, want nothing (no core.lock)", entries)
+	}
+}
+
+func TestChildArgs(t *testing.T) {
+	cases := []struct{ in, want []string }{
+		{[]string{"bin", "-test.run=^$"}, []string{"bin"}},
+		{[]string{"bin", "-test.run=^$", "--", "backup", "create"}, []string{"bin", "backup", "create"}},
+		{[]string{"bin", "-test.run=^$", "--"}, []string{"bin"}},
+	}
+	for _, tc := range cases {
+		if got := childArgs(tc.in); !slices.Equal(got, tc.want) {
+			t.Errorf("childArgs(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
 }
 
 func TestMainRejectsBadPublicURL(t *testing.T) {

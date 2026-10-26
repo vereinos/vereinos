@@ -21,6 +21,8 @@ vos-supervisor backup restore <datei> --identity <datei>|- [--yes] [--dir <ordne
 vos-supervisor relay --listen <socket> --to <host>:<port>     # intern: läuft im Relay-Container
 ```
 
+`vos-supervisor version` (oder `--version`) gibt die Version aus, Exit-Code 0.
+
 | Option | Wirkung |
 | --- | --- |
 | `--manifest` | Pfad des Manifests, Pflicht. Es wird wie bei `vos module validate` geprüft. |
