@@ -125,6 +125,18 @@ func runRecover(ctx context.Context, args []string, env recoverEnv) int {
 		errf("%v", err)
 		return exitRuntime
 	}
+	if noAdmin && acc.MemberLeftOn != "" {
+		// Redeeming would fail: the account would become admin, and an
+		// account whose member leaves gets no new role (migration 0026).
+		// From the leaving day on the leaving can no longer be undone
+		// (members.ErrAlreadyLeft), so only then the hint leaves that out.
+		hint := leavingHint
+		if acc.MemberLeftOn <= env.now().Local().Format(time.DateOnly) {
+			hint = leftHint
+		}
+		errf(hint, acc.ID)
+		return exitRuntime
+	}
 	link, err := auth.IssueRecovery(ctx, st, log, cfg.PublicURL, acc.ID, env.now())
 	if err != nil {
 		if errors.Is(err, auth.ErrAccountDisabled) {
@@ -180,6 +192,15 @@ func openCoreStore(ctx context.Context, env recoverEnv, cmd string, needKey bool
 // lockedHint explains why a locked account gets no recovery link.
 const lockedHint = "account %s is locked, so it gets no recovery link. Ask another administrator to unlock it first. If it was locked because its member left, it stays locked for good; ask the board how to go on."
 
+// leavingHint explains why an account whose member has a leaving date gets
+// no recovery link while no account is admin. It names only the account
+// id: name and date are personal data.
+const leavingHint = "account %s belongs to a member with a leaving date, so it cannot become admin, and no account is admin now. Choose another account with --account <id>, or have someone with core.members.write undo the leaving first."
+
+// leftHint is leavingHint once the leaving date is reached: undoing the
+// leaving is no longer possible then.
+const leftHint = "account %s belongs to a member whose leaving date has been reached, so it cannot become admin, and no account is admin now. Choose another account with --account <id>."
+
 func printAccounts(w io.Writer, accounts []auth.AccountInfo) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "  ID\tNAME\tCREATED\tPASSKEYS\tTOTP\tSTATUS")
@@ -189,8 +210,11 @@ func printAccounts(w io.Writer, accounts []auth.AccountInfo) {
 			totp = "yes"
 		}
 		status := "active"
-		if a.Disabled() {
+		switch {
+		case a.Disabled():
 			status = "locked"
+		case a.MemberLeftOn != "":
+			status = "leaving"
 		}
 		fmt.Fprintf(tw, "  %s\t%s\t%s\t%d\t%s\t%s\n", a.ID, a.DisplayName, a.CreatedAt.UTC().Format(time.RFC3339), a.Passkeys, totp, status)
 	}

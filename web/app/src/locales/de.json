@@ -386,10 +386,18 @@
     "leave": {
       "title": "Austritt",
       "date": "Austrittsdatum",
-      "hint": "Ab diesem Tag gilt die Person als ausgetreten. Danach bleiben die Daten nur bis zum Ende der Aufbewahrungsfrist gespeichert und werden dann automatisch und endgültig gelöscht. Das Datum kannst du später ändern, den Austritt aber nicht zurücknehmen.",
+      "hint": "Ab diesem Tag gilt die Person als ausgetreten. Danach bleiben die Daten nur bis zum Ende der Aufbewahrungsfrist gespeichert und werden dann automatisch und endgültig gelöscht. Das Datum kannst du später ändern. Zurücknehmen lässt sich der Austritt nur bis zum Tag davor.",
       "submit": "Austritt erfassen",
       "change": "Austrittsdatum ändern",
-      "forbidden": "Austritt nicht gespeichert: Das Konto dieser Person hat Rollen, die du nicht entziehen darfst, zum Beispiel die Administration. Bitte eine Person mit Administration, den Austritt einzutragen."
+      "forbidden": "Austritt nicht gespeichert: Das Konto dieser Person hat Rollen, die du nicht entziehen darfst, zum Beispiel die Administration. Bitte eine Person mit Administration, den Austritt einzutragen.",
+      "cancel": "Austritt zurücknehmen",
+      "cancelTitle": "Austritt zurücknehmen?",
+      "cancelText": "Der Austritt zum {{date}} wird gelöscht. Die Person bleibt Mitglied.",
+      "cancelTextAccount": "Der Austritt zum {{date}} wird gelöscht. Die Person bleibt Mitglied, ihr Konto bleibt aktiv und kann wieder Rollen bekommen.",
+      "cancelConfirm": "Zurücknehmen",
+      "cancelDone": "Austritt zurückgenommen. Die Person bleibt Mitglied.",
+      "cancelForbidden": "Austritt nicht zurückgenommen: Das Konto dieser Person hat Rollen, die du nicht entziehen darfst, zum Beispiel die Administration. Bitte eine Person mit Administration, den Austritt zurückzunehmen.",
+      "cancelLeft": "Der Austritt ist schon wirksam und lässt sich nicht mehr zurücknehmen. Die Angaben sind jetzt auf dem neuen Stand."
     },
     "fieldErrors": {
       "required": "Bitte fülle dieses Feld aus.",
@@ -556,7 +564,8 @@
       "assign": "Rolle vergeben",
       "assignLabel": "Rolle an {{name}} vergeben",
       "disabled": "Das Konto ist gesperrt. Rollen lassen sich erst nach dem Entsperren ändern.",
-      "loadError": "Die Rollen der Konten konnten nicht geladen werden."
+      "loadError": "Die Rollen der Konten konnten nicht geladen werden.",
+      "leaving": "Keine neue Rolle: Für diese Person ist der Austritt zum {{date}} eingetragen. Mit dem Austritt enden ihre Rollen. Wird der Austritt zurückgenommen, lassen sich wieder Rollen vergeben."
     },
     "reason": {
       "onlyAdmin": "Die Administration kann nur vergeben oder entziehen, wer sie selbst hat.",

@@ -53,7 +53,7 @@ export function isStatusFilter(v: unknown): v is StatusFilter {
   return STATUS_FILTERS.includes(v as StatusFilter);
 }
 
-function call(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, signal?: AbortSignal) {
+function call(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown, signal?: AbortSignal) {
   return apiCall(method, BASE + path, body, signal);
 }
 
@@ -132,6 +132,14 @@ export async function updateMember(id: string, changes: Partial<MemberInput>): P
 /** Sets or replaces the leaving date. */
 export async function leaveMember(id: string, leftOn: string): Promise<Member> {
   return toMember(await call('POST', `/${encodeURIComponent(id)}/leave`, { left_on: leftOn }));
+}
+
+/**
+ * Removes a leaving date that lies ahead. From the leaving day on the core
+ * answers 409 member_left; it needs the same rights as recording it.
+ */
+export async function cancelLeave(id: string): Promise<Member> {
+  return toMember(await call('DELETE', `/${encodeURIComponent(id)}/leave`));
 }
 
 /** The fields of input that differ from member. */

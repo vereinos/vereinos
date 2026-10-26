@@ -477,3 +477,73 @@ func TestRecoverRefusesLockedAccount(t *testing.T) {
 		t.Fatalf("account list lacks the status:\n%s", stderr)
 	}
 }
+
+// Without an admin, an account whose member has a leaving date gets no
+// link: redeeming it would fail, since the account cannot become admin.
+// The hint names only the account id. With an admin the link is issued as
+// before.
+func TestRecoverRefusesLeavingAccountWithoutAdmin(t *testing.T) {
+	const member = "aaaaaaaa-0000-4000-8000-0000000000c1"
+	for _, tc := range []struct {
+		name, leftOn string // "" is today, by the fixture's clock
+		undoable     bool   // the hint may suggest undoing the leaving
+	}{
+		{"future", "2026-12-31", true},
+		{"today", "", false},
+		{"past", "2026-10-01", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRecoverFixture(t, accountA, accountB)
+			leftOn := tc.leftOn
+			if leftOn == "" {
+				leftOn = f.now.Local().Format(time.DateOnly)
+			}
+			for _, q := range []string{
+				`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at)
+				 VALUES ('` + member + `', 'Zebulon', 'Quirinius', '2000-01-01', '` + leftOn + `', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+				`UPDATE accounts SET member_id = '` + member + `' WHERE id = '` + accountB + `'`,
+			} {
+				if _, err := f.st.DB().Exec(q); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			code, stdout, stderr := f.run("--account", accountB)
+			if code != exitRuntime || stdout != "" {
+				t.Fatalf("exit %d, stdout %q; want 1 and no link", code, stdout)
+			}
+			if !strings.Contains(stderr, accountB) || !strings.Contains(stderr, "leaving date") || !strings.Contains(stderr, "--account") {
+				t.Fatalf("stderr lacks the account id or the hint:\n%s", stderr)
+			}
+			if undo := strings.Contains(stderr, "undo the leaving"); undo != tc.undoable {
+				t.Fatalf("hint suggests undoing the leaving: %v, want %v:\n%s", undo, tc.undoable, stderr)
+			}
+			for _, secret := range []string{"Kasse", "Zebulon", "Quirinius", leftOn} {
+				if strings.Contains(stderr, secret) {
+					t.Errorf("stderr shows %q:\n%s", secret, stderr)
+				}
+			}
+			if len(f.storedHashes()) != 0 {
+				t.Fatal("a token was stored for a leaving account")
+			}
+			var issued int
+			if err := f.st.DB().QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action = 'auth.recover_issued'`).Scan(&issued); err != nil || issued != 0 {
+				t.Fatalf("auth.recover_issued entries = %d (%v), want 0", issued, err)
+			}
+
+			_, _, stderr = f.run()
+			if !strings.Contains(stderr, "leaving") {
+				t.Fatalf("account list lacks the status leaving:\n%s", stderr)
+			}
+
+			if _, err := f.st.DB().Exec(`INSERT INTO role_assignments (principal_id, role_id, created_at) VALUES (?, 'admin', '2026-01-01T00:00:00Z')`, accountA); err != nil {
+				t.Fatal(err)
+			}
+			code, stdout, stderr = f.run("--account", accountB)
+			if code != 0 {
+				t.Fatalf("with an admin: exit %d, stderr:\n%s", code, stderr)
+			}
+			f.token(stdout)
+		})
+	}
+}

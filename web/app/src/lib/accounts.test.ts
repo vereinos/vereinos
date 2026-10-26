@@ -12,6 +12,7 @@ const ACTIVE = {
   disabled_at: null,
   disabled_reason: null,
   locked_roles: [],
+  member_left_on: '2026-12-31',
 };
 const LOCKED = {
   ...ACTIVE,
@@ -49,6 +50,7 @@ describe('listAccounts', () => {
         disabledAt: null,
         disabledReason: null,
         lockedRoles: [],
+        memberLeftOn: '2026-12-31',
       },
       {
         id: 'acc-2',
@@ -59,6 +61,7 @@ describe('listAccounts', () => {
         disabledAt: '2026-10-22T09:00:00Z',
         disabledReason: 'admin',
         lockedRoles: ['kassenwart'],
+        memberLeftOn: '2026-12-31',
       },
     ]);
   });
@@ -73,10 +76,20 @@ describe('listAccounts', () => {
     ['locked_roles missing', { locked_roles: undefined }],
     ['locked_roles not a list', { locked_roles: 'admin' }],
     ['locked_roles with a number', { locked_roles: [1] }],
+    ['member_left_on a number', { member_left_on: 20261231 }],
+    ['member_left_on not a date', { member_left_on: '31.12.2026' }],
   ])('rejects an account with %s', async (_, change) => {
     stubFetch(() => jsonResponse({ accounts: [{ ...LOCKED, ...change }] }));
     const err = await failure(listAccounts());
     expect(err.code).toBe('invalid_response');
+  });
+
+  it.each([
+    ['null', null],
+    ['missing (older core)', undefined],
+  ])('reads member_left_on %s as null', async (_, value) => {
+    stubFetch(() => jsonResponse({ accounts: [{ ...ACTIVE, member_left_on: value }] }));
+    expect((await listAccounts())[0]?.memberLeftOn).toBeNull();
   });
 });
 

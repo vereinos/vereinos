@@ -214,6 +214,10 @@ type Account struct {
 	// DisabledReason is why it is locked (DisabledAdmin or
 	// DisabledMemberLeft), "" while it is active.
 	DisabledReason string
+	// MemberLeftOn is the leaving date of the member (YYYY-MM-DD), also
+	// one that lies ahead or long past; "" without a member or date. It is
+	// read from members on every load, never stored with the account.
+	MemberLeftOn string
 	// LockedRoles are the roles remembered when the administration locked
 	// the account, sorted; filled only by Accounts, AccountOfMember, Lock
 	// and Unlock.
@@ -540,16 +544,22 @@ func (s *Service) AccountOfMember(ctx context.Context, memberID string) (Account
 	return a, nil
 }
 
-const selectAccount = `SELECT id, display_name, created_at, member_id, disabled_at, disabled_reason, member_erased_at IS NOT NULL FROM accounts`
+const selectAccount = `SELECT id, display_name, created_at, member_id, disabled_at, disabled_reason, member_erased_at IS NOT NULL,
+	` + selectMemberLeftOn + ` FROM accounts`
+
+// selectMemberLeftOn is the leaving date of an account's member, as a
+// column of a query on accounts. It reads only left_on of members.
+const selectMemberLeftOn = `(SELECT m.left_on FROM members m WHERE m.id = accounts.member_id)`
 
 func scanAccount(sc scanner) (Account, error) {
 	var a Account
 	var created string
-	var member, disabledAt, reason sql.NullString
-	if err := sc.Scan(&a.ID, &a.DisplayName, &created, &member, &disabledAt, &reason, &a.memberErased); err != nil {
+	var member, disabledAt, reason, leftOn sql.NullString
+	if err := sc.Scan(&a.ID, &a.DisplayName, &created, &member, &disabledAt, &reason, &a.memberErased, &leftOn); err != nil {
 		return Account{}, err
 	}
 	a.MemberID = member.String
+	a.MemberLeftOn = leftOn.String
 	a.DisabledReason = reason.String
 	var err error
 	if a.CreatedAt, err = time.Parse(time.RFC3339, created); err != nil {

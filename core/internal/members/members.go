@@ -28,11 +28,12 @@ import (
 
 // Audit log target type and actions of the member register.
 const (
-	TargetType   = "member"
-	ActionCreate = "member.create"
-	ActionUpdate = "member.update"
-	ActionLeave  = "member.leave"
-	ActionErase  = "member.erase"
+	TargetType        = "member"
+	ActionCreate      = "member.create"
+	ActionUpdate      = "member.update"
+	ActionLeave       = "member.leave"
+	ActionLeaveCancel = "member.leave_cancel"
+	ActionErase       = "member.erase"
 )
 
 // systemActor is the actor of the retention purge.
@@ -59,6 +60,10 @@ const (
 
 // ErrNotFound means there is no member with the given id.
 var ErrNotFound = errors.New("members: not found")
+
+// ErrAlreadyLeft means the leaving date has come: the leaving has taken
+// effect and can no longer be cancelled.
+var ErrAlreadyLeft = errors.New("members: already left")
 
 // ValidationError lists the invalid fields with a code each. It never
 // carries the rejected values.
@@ -120,7 +125,8 @@ type Service struct {
 	log       *audit.Log
 	retention int
 	now       func() time.Time
-	// leaveGuard runs before Leave changes anything, see SetLeaveGuard.
+	// leaveGuard runs before Leave or CancelLeave changes anything, see
+	// SetLeaveGuard.
 	leaveGuard func(ctx context.Context, by audit.Actor, memberID string) error
 	// afterLeave runs after a committed Leave, see SetAfterLeave.
 	afterLeave func(ctx context.Context, memberID string) error
@@ -150,13 +156,14 @@ func (s *Service) SetAfterLeave(hook func(ctx context.Context, memberID string) 
 	s.afterLeave = hook
 }
 
-// SetLeaveGuard sets a hook that every Leave runs with the actor and the
-// member id after checking date and id, before it changes anything, also
-// when it replaces a date. An error stops Leave: nothing is stored or
-// recorded and the hook of SetAfterLeave does not run; Leave returns the
-// error wrapped. vos-core uses it to check that by may withdraw the roles
-// of the member's account (access.ErrForbidden, HTTP 403). Call it before
-// the service is used.
+// SetLeaveGuard sets a hook that every Leave and CancelLeave runs with the
+// actor and the member id after checking date and id, before it changes
+// anything, also when Leave replaces a date. An error stops the call:
+// nothing is stored or recorded and the hook of SetAfterLeave does not run;
+// the call returns the error wrapped. vos-core uses it to check that by may
+// withdraw the roles of the member's account (access.ErrForbidden, HTTP
+// 403): cancelling keeps those roles from ending, so it needs the same
+// right as setting the date. Call it before the service is used.
 func (s *Service) SetLeaveGuard(hook func(ctx context.Context, by audit.Actor, memberID string) error) {
 	s.leaveGuard = hook
 }
@@ -411,6 +418,51 @@ func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) 
 		if err := s.afterLeave(context.WithoutCancel(ctx), id); err != nil {
 			slog.ErrorContext(ctx, "members: after-leave hook failed", "err", err)
 		}
+	}
+	return m, nil
+}
+
+// CancelLeave removes a leaving date that lies after today, so the member
+// stays without a leaving date. From the leaving day on the leaving has
+// taken effect (the account is locked for good) and CancelLeave returns
+// ErrAlreadyLeft. Without a leaving date it changes and records nothing. The
+// hook set with SetLeaveGuard runs first, the one set with SetAfterLeave
+// does not run.
+func (s *Service) CancelLeave(ctx context.Context, by audit.Actor, id string) (Member, error) {
+	if err := checkActor(by); err != nil {
+		return Member{}, err
+	}
+	if !validID(id) {
+		return Member{}, ErrNotFound
+	}
+	if s.leaveGuard != nil {
+		if err := s.leaveGuard(ctx, by, id); err != nil {
+			return Member{}, fmt.Errorf("members: cancel leave %s: %w", id, err)
+		}
+	}
+	var m Member
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		m, err = scanMember(tx.QueryRowContext(ctx, selectMember+` WHERE id = ?`, id))
+		if err != nil {
+			return err
+		}
+		if m.LeftOn == "" {
+			return nil
+		}
+		if s.Status(m) == StatusLeft {
+			return ErrAlreadyLeft
+		}
+		m.LeftOn = ""
+		ts := s.timestamp()
+		m.UpdatedAt, _ = time.Parse(time.RFC3339, ts)
+		if _, err = tx.ExecContext(ctx, `UPDATE members SET left_on = NULL, updated_at = ? WHERE id = ?`, ts, id); err != nil {
+			return err
+		}
+		return s.record(ctx, tx, by, ActionLeaveCancel, id, nil)
+	})
+	if err != nil {
+		return Member{}, fmt.Errorf("members: cancel leave %s: %w", id, err)
 	}
 	return m, nil
 }

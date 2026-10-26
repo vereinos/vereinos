@@ -35,6 +35,7 @@ Grenzen des Schutzes:
 | `member.create` | Person | keine |
 | `member.update` | Person | `fields`: Namen der tatsächlich geänderten Felder, keine Werte |
 | `member.leave` | Person | `replaced=true`, wenn ein Austrittsdatum ersetzt wird |
+| `member.leave_cancel` | Person | keine (kein Datum); ein künftiger Austritt wurde zurückgenommen |
 | `member.erase` | System `members` | `reason=retention` (Löschung nach Fristablauf), ein Eintrag je Mitglied |
 
 Mitgliederänderungen und ihr Eintrag werden in einer Transaktion gespeichert: ohne Eintrag keine Änderung. Lesezugriffe werden nicht protokolliert. Einzelheiten unter [Mitglieder – Prüfprotokoll](../mitglieder.md#prüfprotokoll).

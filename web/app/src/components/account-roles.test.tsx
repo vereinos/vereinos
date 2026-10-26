@@ -2,11 +2,13 @@ import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { createI18n } from '@/i18n';
+import de from '@/locales/de.json';
+import en from '@/locales/en.json';
 import { AuthProvider } from '@/lib/auth-context';
 import { reloadPage } from '@/lib/reload';
 import { click, flush, jsonResponse, render, SIGNED_IN } from '@/test/render';
 import { renderMembersApp, requests, stubMembersApi } from '@/test/members';
-import { rolesApi } from '@/test/roles';
+import { ADMIN, LESER, rolesApi } from '@/test/roles';
 import { stubWebAuthn } from '@/test/webauthn';
 import { AccountRoles, useRoleAssignments, type RoleAccount } from './account-roles';
 
@@ -395,6 +397,75 @@ describe('roles on the accounts page', () => {
     expect(chips(container)).toEqual(['Leser']);
     expect(container.querySelectorAll('button')).toHaveLength(0);
     expect(container.textContent).toContain('Das Konto ist gesperrt.');
+  });
+
+  it('gives no new role to an active account whose member is leaving, and says why', async () => {
+    const leaving = { ...ACCOUNTS[1], member_left_on: '2026-12-31' };
+    const { mock } = await open({
+      held: { admin: [ME], leser: ['acc-2'] },
+      extra: (_, url) => (url === '/api/v1/accounts' ? jsonResponse({ accounts: [ACCOUNTS[0], leaving, ACCOUNTS[2]] }) : undefined),
+    });
+    const assign = button(row('Klaus'), 'Rolle an Klaus vergeben');
+    expect(assign.getAttribute('aria-disabled')).toBe('true');
+    const hint = document.getElementById(assign.getAttribute('aria-describedby')!);
+    expect(hint?.textContent).toContain('31.12.2026');
+    expect(hint?.textContent).toContain('Keine neue Rolle');
+    await click(assign);
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    // Chips and taking a role stay.
+    expect(chips(row('Klaus'))).toEqual(['Leser']);
+    expect(button(row('Klaus'), 'Rolle Leser von Klaus entziehen').getAttribute('aria-disabled')).toBeNull();
+    // Without a leaving date nothing changes.
+    const other = button(row('Sabine'), 'Rolle an Sabine vergeben');
+    expect(other.getAttribute('aria-disabled')).toBeNull();
+    expect(other.getAttribute('aria-describedby')).toBeNull();
+    expect(row('Sabine').textContent).not.toContain('Keine neue Rolle');
+    expect(roleRequests(mock)).toEqual([]);
+  });
+
+  it('shows no leaving hint when there is no role left to give', async () => {
+    const leaving = { ...ACCOUNTS[1], member_left_on: '2026-12-31' };
+    await open({
+      roles: [ADMIN, LESER],
+      held: { admin: [ME, 'acc-2'], leser: ['acc-2'] },
+      extra: (_, url) => (url === '/api/v1/accounts' ? jsonResponse({ accounts: [ACCOUNTS[0], leaving, ACCOUNTS[2]] }) : undefined),
+    });
+    expect(chips(row('Klaus'))).toEqual(['Administration', 'Leser']);
+    expect(() => button(row('Klaus'), 'Rolle an Klaus vergeben')).toThrow();
+    expect(row('Klaus').textContent).not.toContain('Keine neue Rolle');
+    expect(row('Klaus').textContent).not.toContain('31.12.2026');
+  });
+
+  it('shows only the lock hint for a locked account whose member is leaving', async () => {
+    stub({ held: { admin: [ME], leser: ['acc-2'] } });
+    function Harness({ account }: { account: RoleAccount }) {
+      const roles = useRoleAssignments();
+      return (
+        <>
+          {roles.output}
+          <AccountRoles account={account} roles={roles} />
+        </>
+      );
+    }
+    const { container } = await render(
+      <I18nextProvider i18n={createI18n('de')}>
+        <MemoryRouter>
+          <AuthProvider>
+            <Harness account={{ id: 'acc-2', displayName: 'Klaus', status: 'disabled', memberLeftOn: '2026-12-31' }} />
+          </AuthProvider>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    await flush();
+    await flush();
+    expect(container.textContent).toContain('Das Konto ist gesperrt.');
+    expect(container.textContent).not.toContain('Keine neue Rolle');
+    expect(container.textContent).not.toContain('31.12.2026');
+  });
+
+  it('has the leaving hint in de and en', () => {
+    expect(de.roles.account.leaving).toContain('{{date}}');
+    expect(en.roles.account.leaving).toContain('{{date}}');
   });
 
   it('offers to load again when the roles fail', async () => {
