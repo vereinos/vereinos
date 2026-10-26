@@ -7,8 +7,10 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -248,5 +250,62 @@ func TestSetClientTx(t *testing.T) {
 	}
 	if recs, _ := e.log.List(ctx, audit.Filter{TargetID: "neu", Action: ActionClientRemove}); len(recs) != 1 || recs[0].Details["requested_by"] != "a" {
 		t.Fatalf("remove entry: %+v", recs)
+	}
+}
+
+// oidc.client_set names the granted core permissions: a later set overwrites
+// the stored manifest, so the audit log is the record of when a module could
+// read the member directory.
+func TestClientSetPermissions(t *testing.T) {
+	all := slices.Sorted(maps.Keys(manifest.CorePermissions))
+	for _, tc := range []struct {
+		name  string
+		perms []string
+		want  []string
+	}{
+		{"none", nil, nil},
+		{"members", []string{manifest.MembersRead}, []string{manifest.MembersRead}},
+		{"sorted without repeats", []string{manifest.TilesWrite, manifest.MembersRead, manifest.TilesWrite}, []string{manifest.MembersRead, manifest.TilesWrite}},
+		{"all", all, all},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			ctx := context.Background()
+			m := testManifest("neu")
+			m.Permissions = tc.perms
+			if err := e.st.Tx(ctx, func(tx *sql.Tx) error {
+				return SetClientTx(ctx, tx, e.log, cliActor, m, []string{imkereiRedirect}, NewClientSecret(), e.now)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			recs, err := e.log.List(ctx, audit.Filter{TargetID: "neu", Action: ActionClientSet})
+			if err != nil || len(recs) != 1 {
+				t.Fatalf("audit: %+v %v", recs, err)
+			}
+			d := recs[0].Details
+			if d["redirect_uris"] != "1" || d["rights"] != "0" {
+				t.Fatalf("details = %v", d)
+			}
+			var got []string
+			for i := 1; ; i++ {
+				key := "permissions"
+				if i > 1 {
+					key += "_" + strconv.Itoa(i)
+				}
+				v, ok := d[key]
+				if !ok {
+					break
+				}
+				if i > 1 && v == "" {
+					t.Fatalf("%s is empty: %v", key, d)
+				}
+				if v != "" {
+					got = append(got, strings.Split(v, ",")...)
+				}
+			}
+			if _, ok := d["permissions"]; !ok || !slices.Equal(got, tc.want) {
+				t.Fatalf("permissions in %v = %q, want %q", d, got, tc.want)
+			}
+		})
 	}
 }
