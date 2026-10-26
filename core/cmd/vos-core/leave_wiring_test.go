@@ -375,3 +375,76 @@ func TestNoRoleForLeavingMember(t *testing.T) {
 		t.Fatalf("after unlock without roles: active %v, roles %v", e.active(klausID), e.rolesOf(klausID))
 	}
 }
+
+func (e *leaveEnv) cancelEntries() int {
+	e.t.Helper()
+	recs, err := e.c.audit.List(context.Background(), audit.Filter{Action: members.ActionLeaveCancel, Limit: audit.MaxLimit})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return len(recs)
+}
+
+// Cancelling a leaving keeps the account's roles from ending, so it runs
+// the same guard as recording it. Afterwards the account can get roles
+// again. A leaving that has taken effect stays.
+func TestCancelLeave(t *testing.T) {
+	e := newLeaveEnv(t)
+	e.role("mitglieder", access.MembersRead, access.MembersWrite)
+	e.role("kasse", access.MembersRead)
+	mgr, _, _ := e.account("Mara", "mitglieder")
+	_, annaID, annaMember := e.account("Anna", roles.AdminRole)
+	_, paulID, paulMember := e.account("Paul")
+	_, klausID, klausMember := e.account("Klaus")
+	cancel := func(b *browser, memberID string) reply {
+		t.Helper()
+		return b.do("DELETE", members.Prefix+"/"+memberID+"/leave", nil)
+	}
+	assignKasse := func(accountID string) reply {
+		t.Helper()
+		return e.admin.do("PUT", roles.Prefix+"/kasse/principals/"+accountID, nil)
+	}
+
+	future := day(30)
+	e.admin.want(e.leave(e.admin, annaMember, future), http.StatusOK)
+	if r := assignKasse(annaID); r.status != http.StatusBadRequest {
+		t.Fatalf("assign to a leaving member = %d %v", r.status, r.body)
+	}
+
+	// Only core.members.read/write: refused, nothing changes.
+	if r := cancel(mgr, annaMember); r.status != http.StatusForbidden || r.str("error") != "forbidden" || len(r.body) != 1 {
+		t.Fatalf("cancel by a member manager = %d %v, want 403 forbidden", r.status, r.body)
+	}
+	if got := e.leftOn(annaMember); got != future || e.cancelEntries() != 0 {
+		t.Fatalf("after the refused cancel: left_on %q, member.leave_cancel entries %d", got, e.cancelEntries())
+	}
+
+	r := e.admin.want(cancel(e.admin, annaMember), http.StatusOK)
+	if v, ok := r.body["left_on"]; !ok || v != nil || r.str("status") != "active" {
+		t.Fatalf("cancel by the admin = %v, want left_on null", r.body)
+	}
+	if e.leftOn(annaMember) != "" || e.cancelEntries() != 1 {
+		t.Fatalf("after the cancel: left_on %q, member.leave_cancel entries %d", e.leftOn(annaMember), e.cancelEntries())
+	}
+	e.admin.want(assignKasse(annaID), http.StatusNoContent)
+	if !e.active(annaID) || !slices.Equal(e.rolesOf(annaID), []string{roles.AdminRole, "kasse"}) {
+		t.Fatalf("account after the cancel: active %v, roles %v", e.active(annaID), e.rolesOf(annaID))
+	}
+
+	// An account without roles: core.members.write is enough.
+	mgr.want(e.leave(mgr, paulMember, future), http.StatusOK)
+	mgr.want(cancel(mgr, paulMember), http.StatusOK)
+	if e.leftOn(paulMember) != "" {
+		t.Fatalf("left_on after the cancel = %q", e.leftOn(paulMember))
+	}
+	e.admin.want(assignKasse(paulID), http.StatusNoContent)
+
+	// Leaving today has taken effect: 409, the account stays locked.
+	e.admin.want(e.leave(e.admin, klausMember, day(0)), http.StatusOK)
+	if r := cancel(e.admin, klausMember); r.status != http.StatusConflict || r.str("error") != "member_left" {
+		t.Fatalf("cancel of an effective leaving = %d %v, want 409 member_left", r.status, r.body)
+	}
+	if e.leftOn(klausMember) != day(0) || e.active(klausID) || e.cancelEntries() != 2 {
+		t.Fatalf("after the refused cancel: left_on %q, active %v, entries %d", e.leftOn(klausMember), e.active(klausID), e.cancelEntries())
+	}
+}

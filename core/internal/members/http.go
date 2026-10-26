@@ -44,6 +44,7 @@ func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	h.mux.HandleFunc("GET "+Prefix+"/{id}", h.get)
 	h.mux.HandleFunc("PATCH "+Prefix+"/{id}", h.update)
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/leave", h.leave)
+	h.mux.HandleFunc("DELETE "+Prefix+"/{id}/leave", h.cancelLeave)
 	return h, nil
 }
 
@@ -211,6 +212,16 @@ func (h *handler) leave(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.toJSON(m))
 }
 
+func (h *handler) cancelLeave(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	m, err := h.svc.CancelLeave(r.Context(), actor(r), id)
+	if err != nil {
+		h.fail(w, r, id, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.toJSON(m))
+}
+
 // fail answers a service error. Only the id (pseudonymous) and the error,
 // which never holds names or dates, are logged.
 func (h *handler) fail(w http.ResponseWriter, r *http.Request, id string, err error) {
@@ -220,6 +231,8 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, id string, err er
 		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)
 	case errors.Is(err, ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", nil)
+	case errors.Is(err, ErrAlreadyLeft):
+		writeError(w, http.StatusConflict, "member_left", nil)
 	case errors.Is(err, access.ErrForbidden):
 		// Leave guard: the same code as a missing right, so nobody
 		// learns that the member's account holds roles.

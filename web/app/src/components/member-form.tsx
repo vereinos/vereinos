@@ -3,9 +3,10 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { Dialog } from '@/components/dialog';
 import { TextField } from '@/components/text-field';
 import { ApiError } from '@/lib/auth';
-import { FIELD_NAMES, type MemberInput } from '@/lib/members';
+import { FIELD_NAMES, formatDate, type MemberInput, type MemberStatus } from '@/lib/members';
 import { useApiError, type ApiProblem } from '@/lib/use-api-error';
 
 type Field = keyof MemberInput | 'leftOn';
@@ -197,15 +198,24 @@ export function MemberForm({ initial, submitLabel, requireChange, cancelTo, onSu
 interface LeaveSectionProps {
   /** Current leaving date, if any. */
   leftOn: string | null;
+  status: MemberStatus;
   onLeave: (leftOn: string) => Promise<SubmitResult>;
+  /**
+   * Removes a leaving date that lies ahead; offered only while the member is
+   * active. Resolves once leftOn and status show the result.
+   */
+  onCancelLeave?: () => Promise<SubmitResult>;
+  /** The member has an account, as far as the person may see accounts. */
+  hasAccount?: boolean;
 }
 
 /**
- * Records or changes the leaving date. The hint about the automatic erasure
- * stands before the button, so it is read before confirming.
+ * Records, changes or (before the leaving day) cancels the leaving date. The
+ * hint about the automatic erasure stands before the button, so it is read
+ * before confirming.
  */
-export function LeaveSection({ leftOn, onLeave }: LeaveSectionProps) {
-  const { t } = useTranslation();
+export function LeaveSection({ leftOn, status, onLeave, onCancelLeave, hasAccount = false }: LeaveSectionProps) {
+  const { t, i18n } = useTranslation();
   const errorText = useFieldErrorText();
   const titleId = useId();
   const formRef = useRef<HTMLFormElement>(null);
@@ -214,12 +224,40 @@ export function LeaveSection({ leftOn, onLeave }: LeaveSectionProps) {
   const [error, setError] = useState<string>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [refocus, setRefocus] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     setDate(leftOn ?? '');
   }, [leftOn]);
 
   const unchanged = leftOn !== null && date === leftOn;
+  const cancellable = leftOn !== null && status === 'active' && onCancelLeave !== undefined;
+
+  // The button that had the focus is gone once the leaving is cancelled or
+  // has taken effect; the section keeps the focus. onCancelLeave resolves
+  // only once the member shown is up to date (also after 409 member_left).
+  useEffect(() => {
+    if (!refocus) return;
+    setRefocus(false);
+    if (!cancellable) heading.current?.focus();
+  }, [refocus, cancellable]);
+
+  async function cancelLeave() {
+    if (busy || !onCancelLeave) return;
+    setConfirming(false);
+    setBusy(true);
+    setMessage('');
+    try {
+      const result = await onCancelLeave();
+      setError(undefined);
+      setMessage(result?.message ?? '');
+    } finally {
+      setBusy(false);
+      setRefocus(true);
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -243,7 +281,7 @@ export function LeaveSection({ leftOn, onLeave }: LeaveSectionProps) {
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-4 rounded-large bg-surface-container-low p-4">
-      <h2 id={titleId} className="text-title-large">
+      <h2 ref={heading} id={titleId} tabIndex={-1} className="text-title-large focus:outline-hidden">
         {t('members.leave.title')}
       </h2>
       <form ref={formRef} noValidate onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
@@ -264,7 +302,7 @@ export function LeaveSection({ leftOn, onLeave }: LeaveSectionProps) {
         <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:sr-only">
           {message}
         </div>
-        <div>
+        <div className="flex flex-wrap gap-2">
           <Button
             type="submit"
             variant="outline"
@@ -273,8 +311,67 @@ export function LeaveSection({ leftOn, onLeave }: LeaveSectionProps) {
           >
             {leftOn ? t('members.leave.change') : t('members.leave.submit')}
           </Button>
+          {cancellable && (
+            <Button
+              type="button"
+              variant="ghost"
+              aria-disabled={busy || undefined}
+              onClick={() => {
+                if (!busy) setConfirming(true);
+              }}
+            >
+              {t('members.leave.cancel')}
+            </Button>
+          )}
         </div>
       </form>
+      <CancelLeaveDialog
+        leftOn={confirming && leftOn ? formatDate(leftOn, i18n.language) : null}
+        hasAccount={hasAccount}
+        onClose={() => setConfirming(false)}
+        onConfirm={() => void cancelLeave()}
+      />
     </section>
+  );
+}
+
+/** Asks before a leaving date is removed and names the result; Cancel has the focus. */
+function CancelLeaveDialog({
+  leftOn,
+  hasAccount,
+  onClose,
+  onConfirm,
+}: {
+  /** The formatted leaving date while the dialog is open, null otherwise. */
+  leftOn: string | null;
+  hasAccount: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const { t } = useTranslation();
+  const cancel = useRef<HTMLButtonElement>(null);
+  const isOpen = leftOn !== null;
+
+  // Runs after Dialog has focused its heading (child effects run first).
+  useEffect(() => {
+    if (isOpen) cancel.current?.focus();
+  }, [isOpen]);
+
+  return (
+    <Dialog open={isOpen} title={t('members.leave.cancelTitle')} onClose={onClose}>
+      {isOpen && (
+        <>
+          <p className="text-body-medium">
+            {t(hasAccount ? 'members.leave.cancelTextAccount' : 'members.leave.cancelText', { date: leftOn })}
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button ref={cancel} variant="ghost" onClick={onClose}>
+              {t('auth.cancel')}
+            </Button>
+            <Button onClick={onConfirm}>{t('members.leave.cancelConfirm')}</Button>
+          </div>
+        </>
+      )}
+    </Dialog>
   );
 }
