@@ -1,0 +1,281 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/chat/internal/config"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/fakecore"
+)
+
+const (
+	issuer    = "https://verein.example"
+	moduleURL = "https://chat-k7m2qx9a.verein.example"
+	secret    = "client-secret-for-tests-XYZ"
+)
+
+// syncBuffer collects log output from several goroutines.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// captureLogs sends slog output to a buffer for the rest of the test.
+func captureLogs(t *testing.T) *syncBuffer {
+	t.Helper()
+	buf := &syncBuffer{}
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	return buf
+}
+
+type client struct {
+	t    *testing.T
+	base string
+	hc   *http.Client
+}
+
+func (c *client) do(method, path string, body any, cookies []*http.Cookie, header ...string) *http.Response {
+	c.t.Helper()
+	var rd io.Reader
+	if body != nil {
+		raw, _ := json.Marshal(body)
+		rd = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequest(method, c.base+path, rd)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	if body != nil || method == http.MethodDelete {
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", moduleURL)
+	}
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
+	for _, ck := range cookies {
+		req.AddCookie(ck)
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return resp
+}
+
+func newClient(t *testing.T, base string) *client {
+	return &client{t: t, base: base, hc: &http.Client{
+		Timeout:       10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
+}
+
+// TestFlowAndLogs runs sign-in, sending, export and erase against the
+// running server and checks that no log line carries personal data or a
+// secret, then that SIGTERM ends the server quickly.
+func TestFlowAndLogs(t *testing.T) {
+	logs := captureLogs(t)
+	core := fakecore.New(t, issuer, "chat", secret)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{
+		ModuleID: "chat", ModuleURL: moduleURL, Issuer: issuer, ClientID: "chat", ClientSecret: secret,
+		CoreURL: core.URL(), DataDir: t.TempDir(), RetentionDays: 365,
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, cfg, options{client: core.Server.Client(), listener: ln, streamDuration: 200 * time.Millisecond})
+	}()
+	c := newClient(t, "http://"+ln.Addr().String())
+
+	var leaks []string // values no log line may hold
+	signIn := func(sub string) *http.Cookie {
+		resp := c.do("GET", "/login", nil, nil)
+		resp.Body.Close()
+		loc, _ := url.Parse(resp.Header.Get("Location"))
+		q := loc.Query()
+		var binding *http.Cookie
+		for _, ck := range resp.Cookies() {
+			if ck.Name == "__Host-chat_login" {
+				binding = ck
+			}
+		}
+		idt := core.IDToken(core.IDClaims(sub, q.Get("nonce"), time.Now()))
+		code := core.IssueCode(q.Get("code_challenge"), q.Get("redirect_uri"), idt)
+		resp = c.do("GET", "/callback?"+url.Values{"code": {code}, "state": {q.Get("state")}, "iss": {issuer}}.Encode(), nil, []*http.Cookie{binding})
+		resp.Body.Close()
+		var session *http.Cookie
+		for _, ck := range resp.Cookies() {
+			if ck.Name == "__Host-chat_session" {
+				session = ck
+			}
+		}
+		if session == nil {
+			t.Fatalf("no session for %s: %d", sub, resp.StatusCode)
+		}
+		leaks = append(leaks, sub, q.Get("state"), q.Get("nonce"), code, idt, binding.Value, session.Value)
+		return session
+	}
+	ada := signIn("pairwise-ada-Qw3")
+	adaPhone := signIn("pairwise-ada-Qw3") // a second browser
+	bob := signIn("pairwise-bob-Zt8")
+
+	resp := c.do("POST", "/api/v1/conversations/groups", map[string]any{"name": "Geheimrat", "members": []string{"pairwise-bob-Zt8"}}, []*http.Cookie{ada})
+	var g struct {
+		ID int64 `json:"id"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&g)
+	resp.Body.Close()
+	if resp.StatusCode != 201 {
+		t.Fatalf("group: %d", resp.StatusCode)
+	}
+	const body = "Die Kasse ist leer, sagt Ada"
+	resp = c.do("POST", fmt.Sprintf("/api/v1/conversations/%d/messages", g.ID), map[string]any{"body": body}, []*http.Cookie{ada})
+	resp.Body.Close()
+	if resp.StatusCode != 201 {
+		t.Fatalf("message: %d", resp.StatusCode)
+	}
+	// Errors are logged too: a forged session, a wrong Origin, a refused
+	// call token with the subject in the query.
+	c.do("GET", "/api/v1/me", nil, []*http.Cookie{{Name: "__Host-chat_session", Value: "forged-cookie-value"}}).Body.Close()
+	c.do("POST", fmt.Sprintf("/api/v1/conversations/%d/messages", g.ID), map[string]any{"body": body}, []*http.Cookie{bob}, "Origin", "https://evil.example").Body.Close()
+	c.do("GET", "/vos/export?subject=pairwise-ada-Qw3", nil, nil, "Authorization", "Bearer forged.token.value").Body.Close()
+	resp = c.do("GET", "/api/v1/events", nil, []*http.Cookie{bob})
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+
+	for _, step := range []struct{ method, target string }{
+		{"GET", "/vos/export?subject=pairwise-ada-Qw3"},
+		{"POST", "/vos/erase?subject=pairwise-ada-Qw3"},
+		{"GET", "/vos/health"},
+	} {
+		tok := core.CallToken(step.method, step.target, time.Now())
+		leaks = append(leaks, tok)
+		resp := c.do(step.method, step.target, nil, nil, "Authorization", "Bearer "+tok)
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != 200 {
+			t.Fatalf("%s %s: %d %s", step.method, step.target, resp.StatusCode, raw)
+		}
+		if strings.HasPrefix(step.target, "/vos/export") && !strings.Contains(string(raw), body) {
+			t.Fatalf("export without the message: %s", raw)
+		}
+	}
+	// Every session of the erased person is gone at once.
+	for _, ck := range []*http.Cookie{ada, adaPhone} {
+		resp := c.do("GET", "/api/v1/me", nil, []*http.Cookie{ck})
+		resp.Body.Close()
+		if resp.StatusCode != 401 {
+			t.Fatalf("session after erase: %d", resp.StatusCode)
+		}
+	}
+	if resp := c.do("GET", "/api/v1/me", nil, []*http.Cookie{bob}); resp.StatusCode != 200 {
+		t.Fatalf("session of bob after erase: %d", resp.StatusCode)
+	} else {
+		resp.Body.Close()
+	}
+
+	start := time.Now()
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("no shutdown within 10 s")
+	}
+	if d := time.Since(start); d > 10*time.Second {
+		t.Fatalf("shutdown took %v", d)
+	}
+
+	out := logs.String()
+	if testing.Verbose() {
+		t.Log(out)
+	}
+	if !strings.Contains(out, "signed in") || !strings.Contains(out, "erase done") || !strings.Contains(out, "call token refused") {
+		t.Fatalf("expected log lines missing:\n%s", out)
+	}
+	leaks = append(leaks, body, "Geheimrat", secret, "forged-cookie-value", "forged.token.value", "subject=", "state=", "code=", "?")
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		for _, l := range leaks {
+			if l != "" && strings.Contains(line, l) {
+				t.Errorf("log line holds %.20q: %s", l, line)
+			}
+		}
+	}
+}
+
+func TestWithoutSignIn(t *testing.T) {
+	core := fakecore.New(t, issuer, "chat", secret)
+	// The supervisor gives VOS_CORE_URL but no VOS_OIDC_*.
+	cfg, err := config.Load(func(k string) string {
+		return map[string]string{"VOS_MODULE_ID": "chat", "VOS_CORE_URL": core.URL(), "VOS_CHAT_DATA_DIR": t.TempDir()}[k]
+	}, nil)
+	if err != nil || cfg.SignIn() {
+		t.Fatalf("config %+v, %v", cfg, err)
+	}
+	a, err := newApp(context.Background(), cfg, options{client: core.Server.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.store.Close()
+	srv := newServer(t, a.handler)
+	c := newClient(t, srv)
+
+	tok := core.CallToken("GET", "/vos/health", time.Now())
+	if resp := c.do("GET", "/vos/health", nil, nil, "Authorization", "Bearer "+tok); resp.StatusCode != 200 {
+		t.Fatalf("/vos/health: %d", resp.StatusCode)
+	}
+	for _, p := range []string{"/api/v1/me", "/login", "/callback", "/"} {
+		resp := c.do("GET", p, nil, nil)
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != 503 || strings.TrimSpace(string(raw)) != `{"error":"sign_in_not_configured"}` {
+			t.Fatalf("%s: %d %s", p, resp.StatusCode, raw)
+		}
+	}
+	if resp := c.do("GET", "/nothing", nil, nil); resp.StatusCode != 404 {
+		t.Fatalf("/nothing: %d", resp.StatusCode)
+	}
+}
+
+func newServer(t *testing.T, h http.Handler) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return "http://" + ln.Addr().String()
+}

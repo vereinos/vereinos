@@ -1,0 +1,91 @@
+package main
+
+import (
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func TestConfigFromEnv(t *testing.T) {
+	env := map[string]string{
+		"VOS_CORE_URL":                "http://core:8080/",
+		"VOS_MODULE_URL":              "https://imkerei-k7m2qx9a.verein.example",
+		"VOS_OIDC_ISSUER":             "https://verein.example",
+		"VOS_OIDC_CLIENT_ID":          "imkerei",
+		"VOS_OIDC_CLIENT_SECRET_FILE": "/run/secrets/oidc_client_secret",
+	}
+	c := configFromEnv(func(k string) string { return env[k] })
+	if c.moduleID != "imkerei" || c.addr != ":8080" || c.dataDir != "/data" || c.coreURL != "http://core:8080" || !c.signInConfigured() {
+		t.Fatalf("config = %+v", c)
+	}
+	delete(env, "VOS_OIDC_CLIENT_SECRET_FILE")
+	if configFromEnv(func(k string) string { return env[k] }).signInConfigured() {
+		t.Fatal("sign-in configured without secret file")
+	}
+}
+
+func TestReadSecret(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "secret")
+	if err := os.WriteFile(path, []byte("abc\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := readSecret(path); err != nil || s != "abc" {
+		t.Fatalf("secret %q, %v", s, err)
+	}
+	empty := filepath.Join(dir, "empty")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readSecret(empty); err == nil {
+		t.Fatal("empty secret accepted")
+	}
+	if _, err := readSecret(filepath.Join(dir, "none")); err == nil {
+		t.Fatal("missing file accepted")
+	}
+}
+
+// TestImports: the module uses the standard library, modernc.org/sqlite
+// and its own packages only (no new dependency, no core package).
+func TestImports(t *testing.T) {
+	const own = "codeberg.org/oerm/vereinos/modules/imkerei/"
+	root := filepath.Join("..", "..")
+	files := 0
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return err
+		}
+		files++
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for _, imp := range f.Imports {
+			p, err := strconv.Unquote(imp.Path.Value)
+			if err != nil {
+				return err
+			}
+			first, _, _ := strings.Cut(p, "/")
+			switch {
+			case strings.HasPrefix(p, own):
+			case p == "modernc.org/sqlite":
+			case !strings.Contains(first, "."):
+				// The standard library has no dot in its first element.
+			default:
+				t.Errorf("%s imports %s", path, p)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files < 10 {
+		t.Fatalf("only %d Go files found under %s", files, root)
+	}
+}

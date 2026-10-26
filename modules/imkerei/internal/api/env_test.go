@@ -1,0 +1,296 @@
+package api_test
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vosauth"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vostest"
+)
+
+const (
+	issuer    = "https://verein.example"
+	moduleURL = "https://imkerei-k7m2qx9a.verein.example"
+	clientID  = "imkerei"
+	secret    = "c2VjcmV0LW9mLXRoZS1tb2R1bGUtZm9yLXRlc3RzLW9ubHk"
+)
+
+// user is an account of the fake core.
+type user struct {
+	sub, name string
+	rights    []string
+}
+
+var (
+	readWrite = []string{api.RightRead, api.RightWrite}
+	anna      = user{"sub-anna-Xy3", "Anna Imkerin", readWrite}
+	bernd     = user{"sub-bernd-Q9z", "Bernd Bienenfreund", readWrite}
+)
+
+// grant is a code the fake core handed out.
+type grant struct {
+	user             user
+	nonce, challenge string
+}
+
+// env is the module wired to a fake core and a real database.
+type env struct {
+	t        *testing.T
+	key      vostest.Key
+	core     *httptest.Server
+	h        http.Handler
+	st       *store.Store
+	sessions *session.Manager
+	now      time.Time
+	logs     *bytes.Buffer
+
+	mu     sync.Mutex
+	codes  map[string]grant
+	nextID int
+	// mutate changes header and claims of the next ID tokens.
+	mutate func(header, claims map[string]any)
+	// tokenCalls counts calls of the token endpoint with the right Basic
+	// credentials.
+	tokenCalls int
+	// issued holds every ID token the fake core signed.
+	issued []string
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	e := &env{
+		t:     t,
+		key:   vostest.NewKey(t, "k-core"),
+		now:   time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC),
+		codes: map[string]grant{},
+		logs:  &bytes.Buffer{},
+	}
+	e.core = httptest.NewServer(http.HandlerFunc(e.serveCore))
+	t.Cleanup(e.core.Close)
+	clock := func() time.Time { return e.now }
+	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "imkerei.db"), store.Options{
+		Now: clock,
+		NewID: func() string {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			e.nextID++
+			return fmt.Sprintf("00000000-0000-4000-8000-%012d", e.nextID)
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	e.st = st
+	log := slog.New(slog.NewTextHandler(&lockedWriter{w: e.logs}, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	keys := vosauth.NewCache(e.core.URL+"/oidc/jwks", e.core.Client(), clock, nil)
+	e.sessions = session.New(session.Config{
+		Issuer: issuer, CoreURL: e.core.URL, ModuleURL: moduleURL, ClientID: clientID, ClientSecret: secret,
+		Keys: keys, Client: e.core.Client(), Now: clock, Logger: log,
+	})
+	e.h = api.New(api.Config{
+		Store: st, Sessions: e.sessions, ModuleID: clientID, Version: "2026.10.0", Logger: log,
+		Calls: vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: clientID, Now: clock},
+	})
+	return e
+}
+
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
+}
+
+// serveCore is the fake core: JWKS and token endpoint.
+func (e *env) serveCore(w http.ResponseWriter, r *http.Request) {
+	switch r.Method + " " + r.URL.Path {
+	case "GET /oidc/jwks":
+		_, _ = w.Write(vostest.JWKS(e.t, e.key))
+	case "POST /oidc/token":
+		id, sec, ok := r.BasicAuth()
+		id, _ = url.QueryUnescape(id)
+		sec, _ = url.QueryUnescape(sec)
+		if !ok || id != clientID || sec != secret {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, `{"error":"invalid_client"}`)
+			return
+		}
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "bad form", http.StatusBadRequest)
+			return
+		}
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		e.tokenCalls++
+		g, ok := e.codes[r.PostForm.Get("code")]
+		delete(e.codes, r.PostForm.Get("code"))
+		sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
+		if !ok || r.PostForm.Get("grant_type") != "authorization_code" || r.PostForm.Get("redirect_uri") != moduleURL+"/callback" ||
+			base64.RawURLEncoding.EncodeToString(sum[:]) != g.challenge {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":"invalid_grant"}`)
+			return
+		}
+		header := e.key.IDHeader()
+		claims := vostest.IDClaims(issuer, clientID, g.user.sub, g.user.name, g.nonce, g.user.rights, e.now)
+		if e.mutate != nil {
+			e.mutate(header, claims)
+		}
+		tok := e.key.Sign(e.t, header, claims)
+		e.issued = append(e.issued, tok)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at", "token_type": "Bearer", "expires_in": 600, "id_token": tok, "scope": "openid"})
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+// do sends a request to the module.
+func (e *env) do(r *http.Request) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	e.h.ServeHTTP(w, r)
+	return w
+}
+
+// startLogin calls /login and returns the authorize URL and the cookie of
+// the started sign-in.
+func (e *env) startLogin() (*url.URL, *http.Cookie) {
+	e.t.Helper()
+	w := e.do(httptest.NewRequest("GET", "/login", nil))
+	if w.Code != http.StatusFound {
+		e.t.Fatalf("/login: %d", w.Code)
+	}
+	loc, err := url.Parse(w.Header().Get("Location"))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	var login *http.Cookie
+	for _, c := range w.Result().Cookies() {
+		if c.Name == "__Host-imkerei-login" {
+			login = c
+		}
+	}
+	if login == nil {
+		e.t.Fatalf("/login set no sign-in cookie: %v", w.Result().Cookies())
+	}
+	return loc, login
+}
+
+// authorize plays the core: it hands out a code for u.
+func (e *env) authorize(loc *url.URL, u user) string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	code := fmt.Sprintf("code-%d", len(e.codes)+e.tokenCalls+1)
+	q := loc.Query()
+	e.codes[code] = grant{user: u, nonce: q.Get("nonce"), challenge: q.Get("code_challenge")}
+	return code
+}
+
+// callback calls /callback with code and state and the sign-in cookie.
+func (e *env) callback(login *http.Cookie, code, state, iss string) *httptest.ResponseRecorder {
+	q := url.Values{"code": {code}, "state": {state}}
+	if iss != "" {
+		q.Set("iss", iss)
+	}
+	r := httptest.NewRequest("GET", "/callback?"+q.Encode(), nil)
+	if login != nil {
+		r.AddCookie(login)
+	}
+	return e.do(r)
+}
+
+// sessionCookie returns the session cookie set by w, or nil.
+func sessionCookie(w *httptest.ResponseRecorder) *http.Cookie {
+	for _, c := range w.Result().Cookies() {
+		if c.Name == "__Host-imkerei" && c.Value != "" {
+			return c
+		}
+	}
+	return nil
+}
+
+// signIn runs the whole sign-in for u and returns the session cookie.
+func (e *env) signIn(u user) *http.Cookie {
+	e.t.Helper()
+	loc, login := e.startLogin()
+	w := e.callback(login, e.authorize(loc, u), loc.Query().Get("state"), issuer)
+	c := sessionCookie(w)
+	if w.Code != http.StatusSeeOther || c == nil {
+		e.t.Fatalf("callback: %d, cookie %v, body %s", w.Code, c, w.Body.String())
+	}
+	return c
+}
+
+// call sends method and path with a JSON body to /api as the browser of
+// the session would: cookie, Origin and Content-Type.
+func (e *env) call(c *http.Cookie, method, path string, body any) *httptest.ResponseRecorder {
+	e.t.Helper()
+	var rd io.Reader
+	if body != nil {
+		data, ok := body.(string)
+		if !ok {
+			b, err := json.Marshal(body)
+			if err != nil {
+				e.t.Fatal(err)
+			}
+			data = string(b)
+		}
+		rd = strings.NewReader(data)
+	}
+	r := httptest.NewRequest(method, path, rd)
+	if c != nil {
+		r.AddCookie(c)
+	}
+	if method != "GET" {
+		r.Header.Set("Origin", moduleURL)
+	}
+	if body != nil {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	return e.do(r)
+}
+
+// decodeBody decodes the JSON body of w into v.
+func decodeBody(t *testing.T, w *httptest.ResponseRecorder, v any) {
+	t.Helper()
+	if err := json.Unmarshal(w.Body.Bytes(), v); err != nil {
+		t.Fatalf("body %q: %v", w.Body.String(), err)
+	}
+}
+
+// vosCall sends method and target to /vos/* with a valid call token.
+func (e *env) vosCall(method, target string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	r := httptest.NewRequest(method, target, nil)
+	r.Header.Set("Authorization", "Bearer "+e.key.CallToken(e.t, issuer, clientID, method, target, e.now))
+	return e.do(r)
+}
+
+// mustStatus fails unless w has status.
+func mustStatus(t *testing.T, w *httptest.ResponseRecorder, status int) {
+	t.Helper()
+	if w.Code != status {
+		t.Fatalf("status %d, want %d; body %s", w.Code, status, w.Body.String())
+	}
+}

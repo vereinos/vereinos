@@ -1,0 +1,166 @@
+// Command vos-chat is the chat module of VereinOS: sign-in through the
+// core, direct and group conversations, messages over a JSON API and
+// Server-Sent Events, the mandatory endpoints /vos/* and the retention.
+// Configuration comes from the environment (modules/chat/README.md).
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/chat/internal/api"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/config"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/login"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/retention"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/vos"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
+)
+
+// shutdownTimeout bounds the shutdown after SIGTERM; Docker kills after 10 s.
+const shutdownTimeout = 8 * time.Second
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	cfg, err := config.FromEnv()
+	if err != nil {
+		slog.Error("configuration", "err", err)
+		os.Exit(2)
+	}
+	if err := run(ctx, cfg, options{}); err != nil {
+		slog.Error("vos-chat stopped", "err", err)
+		os.Exit(1)
+	}
+}
+
+// options are seams for tests; zero values are production behaviour.
+type options struct {
+	now            func() time.Time
+	streamDuration time.Duration
+	client         *http.Client
+	listener       net.Listener
+}
+
+// app is the wired module.
+type app struct {
+	handler http.Handler
+	store   *store.Store
+	hub     *events.Hub
+}
+
+func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
+	if o.now == nil {
+		o.now = time.Now
+	}
+	st, err := store.Open(ctx, filepath.Join(cfg.DataDir, store.FileName))
+	if err != nil {
+		return nil, err
+	}
+	hub := events.NewHub(events.Options{StreamDuration: o.streamDuration})
+	keys := vostoken.NewKeys(o.client, cfg.CoreURL, cfg.Issuer, o.now)
+	verifier := &vostoken.Verifier{Keys: keys, ModuleID: cfg.ModuleID}
+
+	mux := http.NewServeMux()
+	(&vos.Handler{Store: st, Hub: hub, Verifier: verifier, Now: o.now, RetentionDays: cfg.RetentionDays}).Register(mux)
+	if cfg.SignIn() {
+		lg := login.New(login.Settings{
+			ModuleURL: cfg.ModuleURL, Issuer: cfg.Issuer, ClientID: cfg.ClientID,
+			ClientSecret: cfg.ClientSecret, CoreURL: cfg.CoreURL,
+		}, st, verifier, o.client, o.now)
+		lg.Register(mux)
+		api.New(st, hub, lg, api.Options{ModuleURL: cfg.ModuleURL, Now: o.now}).Register(mux)
+	} else {
+		notConfigured := func(w http.ResponseWriter, _ *http.Request) {
+			writeError(w, http.StatusServiceUnavailable, "sign_in_not_configured")
+		}
+		for _, p := range []string{"/login", "/callback", "/{$}", "/api/"} {
+			mux.HandleFunc(p, notConfigured)
+		}
+	}
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusNotFound, "not_found") })
+	return &app{handler: mux, store: st, hub: hub}, nil
+}
+
+func run(ctx context.Context, cfg config.Config, o options) error {
+	if o.now == nil {
+		o.now = time.Now
+	}
+	a, err := newApp(ctx, cfg, o)
+	if err != nil {
+		return err
+	}
+	defer a.store.Close()
+	if !cfg.SignIn() {
+		slog.Warn("sign-in is not configured: only /vos/* answers")
+	}
+	if cfg.CoreURL == "" {
+		slog.Warn("VOS_CORE_URL is missing: call tokens cannot be checked, /vos/* refuses every call")
+	}
+
+	srv := &http.Server{
+		Handler:           a.handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       90 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+		ErrorLog:          slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn),
+	}
+	srv.RegisterOnShutdown(a.hub.Close)
+
+	ln := o.listener
+	if ln == nil {
+		if ln, err = net.Listen("tcp", cfg.Addr); err != nil {
+			return fmt.Errorf("listen: %w", err)
+		}
+	}
+	rctx, stopRetention := context.WithCancel(ctx)
+	retentionDone := make(chan struct{})
+	go func() {
+		defer close(retentionDone)
+		retention.Run(rctx, a.store, a.hub, cfg.RetentionDays, o.now)
+	}()
+
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(ln) }()
+	slog.Info("vos-chat listening", "addr", ln.Addr().String(), "sign_in", cfg.SignIn())
+
+	select {
+	case err = <-served:
+	case <-ctx.Done():
+		sctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		err = srv.Shutdown(sctx)
+		cancel()
+		<-served
+	}
+	stopRetention()
+	<-retentionDone
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
+	}
+	if err == nil {
+		slog.Info("vos-chat stopped")
+	}
+	return err
+}
+
+func writeError(w http.ResponseWriter, status int, code string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(status)
+	_, _ = io.WriteString(w, `{"error":"`+code+`"}`+"\n")
+}
