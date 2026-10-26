@@ -3,8 +3,8 @@
     {
       "kty": "EC",
       "crv": "P-256",
-      "x": "tdHuT8LyksoULchrDD9IiEpl3JyW2Mj-2bscItDW618",
-      "y": "EB8xNiFLJvqzuJEgB646m0FAisVGK6Rx5rAyWq-h43M",
+      "x": "p-CoOoGdcMk5mL4vYWvaMjZkksDz9qzm_3zNNwDquIY",
+      "y": "eI1v0rrKwlJI618w-Zeb-Rg1X8PztbmN2JgOos_7JBs",
       "use": "sig",
       "alg": "ES256",
       "kid": "k-main"
@@ -12,8 +12,8 @@
     {
       "kty": "EC",
       "crv": "P-256",
-      "x": "3xp3x185UDLYEOSC8eU9Xp2uw1tLsxr4fx4Qoy2z5ho",
-      "y": "wAmLfzSUxCO9ODwJdb8JdPe2f5n2lBBvOJe3IXKznDg",
+      "x": "d9wTgAv7OLBodBG5EHyXDgLluKw1hqZ6SnS3EidZIGo",
+      "y": "Qrd6dE2OheeyyoDCYxLDj-pFBLiNR7nAYunhEEFEy3c",
       "use": "sig",
       "alg": "ES256",
       "kid": "k-second"

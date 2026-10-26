@@ -31,8 +31,10 @@ type fakeDocker struct {
 	pullErr    error
 	image      Image
 	inspectErr error
-	// inspectErrs fails image inspect for single references.
+	// inspectErrs and pullErrs fail image inspect and pull for single
+	// references.
 	inspectErrs map[string]error
+	pullErrs    map[string]error
 	upErr       error
 	psState     string // state of the module's container; "" means none
 	// serviceStates overrides psState for single services.
@@ -122,6 +124,9 @@ func (f *fakeDocker) Pull(ctx context.Context, ref string) error {
 	f.mu.Lock()
 	f.pulls = append(f.pulls, ref)
 	started, release, err := f.pullStarted, f.pullRelease, f.pullErr
+	if e, ok := f.pullErrs[ref]; ok {
+		err = e
+	}
 	f.mu.Unlock()
 	if started != nil {
 		started <- struct{}{}

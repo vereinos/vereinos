@@ -279,8 +279,9 @@ func TestModulesRegisterFails(t *testing.T) {
 }
 
 // Acceptance 8: a failed install of a module the supervisor does not run
-// takes client and address away exactly once, as system/modules; so does
-// one that gave a running module a new secret.
+// takes client and address away exactly once, for the account that asked,
+// reported by the system; so does one that gave a running module a new
+// secret.
 func TestModulesFailedInstallCleansUp(t *testing.T) {
 	ctx := context.Background()
 	f := newProvisionFixture(t)
@@ -294,10 +295,11 @@ func TestModulesFailedInstallCleansUp(t *testing.T) {
 		f.admin.want(f.admin.do("GET", modules.JobsPath, nil), http.StatusOK)
 	}
 	es := f.entries(oidc.ActionClientRemove)
-	if len(es) != 1 || es[0].Actor != (audit.Actor{Type: audit.ActorSystem, ID: "modules"}) || es[0].Details["requested_by"] != f.adminID {
+	if len(es) != 1 || es[0].Actor != (audit.Actor{Type: audit.ActorUser, ID: f.adminID}) || es[0].Details["reported_by"] != "system" ||
+		es[0].Details["job"] == "" || es[0].Details["requested_by"] != "" {
 		t.Fatalf("client_remove: %+v", es)
 	}
-	if fin := f.entries(modules.ActionJobFinished); len(fin) != 1 || fin[0].Seq > es[0].Seq {
+	if fin := f.entries(modules.ActionJobFinished); len(fin) != 1 || fin[0].Seq > es[0].Seq || fin[0].Details["job"] != es[0].Details["job"] {
 		t.Fatalf("job_finished: %+v", fin)
 	}
 	if _, err := ingress.Address(ctx, f.c.st, "imkerei"); !errors.Is(err, ingress.ErrNoAddress) {
@@ -318,7 +320,7 @@ func TestModulesFailedInstallCleansUp(t *testing.T) {
 	}
 	f.sup.done("update_not_supported")
 	f.admin.want(f.admin.do("GET", modules.JobsPath, nil), http.StatusOK)
-	if es := f.entries(oidc.ActionClientRemove); len(es) != 2 || es[1].Details["requested_by"] != f.adminID {
+	if es := f.entries(oidc.ActionClientRemove); len(es) != 2 || es[1].Actor.ID != f.adminID || es[1].Details["reported_by"] != "system" {
 		t.Fatalf("client_remove for an installed module: %+v", es)
 	}
 	if clients, err := oidc.ListClients(ctx, f.c.st); err != nil || len(clients) != 0 {

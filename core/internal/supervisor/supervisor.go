@@ -399,7 +399,7 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	if !o.noPull {
 		log.Info("pulling image", "image", ref)
 		if err := env.Docker.Pull(ctx, ref); err != nil {
-			return withCode(CodePullFailed, err)
+			return withCode(pullCode(err), err)
 		}
 	}
 	img, err := env.Docker.ImageInspect(ctx, ref)

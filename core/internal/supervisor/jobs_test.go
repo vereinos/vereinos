@@ -325,6 +325,9 @@ func TestServeJobCodesHideErrors(t *testing.T) {
 		{"pull", `{"action":"install","module":"imkerei"}`, func(d *fakeDocker) {
 			d.pullErr = errors.New("docker pull: open " + secret + ": permission denied")
 		}, CodePullFailed},
+		{"image not found", `{"action":"install","module":"imkerei"}`, func(d *fakeDocker) {
+			d.pullErr = errors.New("Error response from daemon: manifest for " + secret + " not found: manifest unknown: manifest unknown")
+		}, CodeImageNotFound},
 		{"foreign volume", `{"action":"install","module":"imkerei"}`, func(d *fakeDocker) {
 			d.objects = map[string]string{kindVolume + " " + Volume("imkerei"): ""}
 		}, CodeForeignObject},
@@ -349,7 +352,7 @@ func TestServeJobCodesHideErrors(t *testing.T) {
 			if got.State != JobFailed || got.Code != tc.code {
 				t.Fatalf("job %+v, want code %s", got, tc.code)
 			}
-			if strings.ContainsAny(raw, "/ ") || strings.Contains(raw, "Cannot") || strings.Contains(raw, "permission") {
+			if strings.ContainsAny(raw, "/ ") || strings.Contains(raw, "Cannot") || strings.Contains(raw, "permission") || strings.Contains(raw, "manifest") {
 				t.Fatalf("answer shows an error text or path: %s", raw)
 			}
 			res := s.stop()
@@ -358,6 +361,24 @@ func TestServeJobCodesHideErrors(t *testing.T) {
 			}
 			assertNoLock(t, dir)
 		})
+	}
+}
+
+// Only the module's own image can be a missing version; a missing
+// PostgreSQL image is a problem of the supervisor, not of the catalog.
+func TestServeJobPostgresPullStaysPullFailed(t *testing.T) {
+	d := newFake()
+	d.pullErrs = map[string]error{postgresPullRef: errors.New("Error response from daemon: manifest unknown: manifest unknown")}
+	s := startServe(t, d, filepath.Join(privateDir(t), "state"), newClock().now, "--catalog", catalogDir(t, imkereiPG(t)))
+	j := s.startJob(t, `{"action":"install","module":"imkerei"}`)
+	got, raw := s.waitJob(t, j.ID)
+	if got.State != JobFailed || got.Code != CodePullFailed || strings.Contains(raw, "manifest") {
+		t.Fatalf("job %+v: %s", got, raw)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !slices.Contains(d.pulls, postgresPullRef) {
+		t.Fatalf("pulls %v", d.pulls)
 	}
 }
 

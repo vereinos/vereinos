@@ -35,7 +35,7 @@ var (
 	jobStates  = map[string]bool{JobRunning: true, JobSucceeded: true, JobFailed: true}
 	// jobCodes are the codes of a failed job (docs/supervisor.md).
 	jobCodes = map[string]bool{
-		"locked": true, "docker_unavailable": true, "rootful": true, "pull_failed": true, "update_not_supported": true,
+		"locked": true, "docker_unavailable": true, "rootful": true, "pull_failed": true, "image_not_found": true, "update_not_supported": true,
 		"foreign_object": true, "start_timeout": true, "not_installed": true, "interrupted": true, "failed": true,
 	}
 	jobIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
