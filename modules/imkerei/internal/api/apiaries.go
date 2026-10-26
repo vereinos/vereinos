@@ -231,6 +231,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, string(bad))
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, "Not Found")
+	case errors.Is(err, store.ErrOtherOwner):
+		writeError(w, http.StatusForbidden, "A hive can only move between apiaries of the same owner")
 	case errors.As(err, &forbidden):
 		if forbidden.Role == store.RoleViewer {
 			writeError(w, http.StatusForbidden, "You have view-only access to this apiary")

@@ -217,6 +217,87 @@ func TestIDOR(t *testing.T) {
 	mustStatus(t, s.call(s.dieter, "GET", "/api/hives?apiaryId="+s.a.ID, nil), http.StatusNotFound)
 }
 
+// TestMoveHive: a hive moves only between apiaries of the same owner, so
+// that neither a helper nor an owner hands it to someone else.
+func TestMoveHive(t *testing.T) {
+	s := newShared(t)
+	create := func(c *http.Cookie, name string) idJSON {
+		t.Helper()
+		w := s.call(c, "POST", "/api/apiaries", map[string]any{"name": name})
+		mustStatus(t, w, http.StatusCreated)
+		var a idJSON
+		decodeBody(t, w, &a)
+		return a
+	}
+	own := create(s.bernd, "Bernds Garten")
+	w := s.call(s.dieter, "POST", "/api/apiaries/"+s.b.ID+"/members", map[string]any{"userId": bernd.sub, "role": "EDITOR"})
+	mustStatus(t, w, http.StatusCreated)
+	w = s.call(s.dieter, "POST", "/api/apiaries/"+s.b.ID+"/members", map[string]any{"userId": anna.sub, "role": "EDITOR"})
+	mustStatus(t, w, http.StatusCreated)
+	c := create(s.anna, "Obstwiese")
+	s.share(c.ID, bernd, "EDITOR")
+	var bh idJSON
+	w = s.call(s.bernd, "POST", "/api/hives", map[string]any{"name": "Bernds Volk", "apiaryId": own.ID})
+	mustStatus(t, w, http.StatusCreated)
+	decodeBody(t, w, &bh)
+
+	apiaryOf := func(c *http.Cookie, hive string) string {
+		t.Helper()
+		w := s.call(c, "GET", "/api/hives/"+hive, nil)
+		mustStatus(t, w, http.StatusOK)
+		var h struct {
+			ApiaryID string `json:"apiaryId"`
+		}
+		decodeBody(t, w, &h)
+		return h.ApiaryID
+	}
+	for _, tc := range []struct {
+		name   string
+		who    *http.Cookie
+		hive   string
+		to     string
+		status int
+	}{
+		{"editor to his own apiary", s.bernd, s.h.ID, own.ID, http.StatusForbidden},
+		{"editor between two owners", s.bernd, s.h.ID, s.b.ID, http.StatusForbidden},
+		{"editor into the owner's apiary", s.bernd, bh.ID, s.a.ID, http.StatusForbidden},
+		{"owner to an apiary where she edits", s.anna, s.h.ID, s.b.ID, http.StatusForbidden},
+		{"owner between her apiaries", s.anna, s.h.ID, c.ID, http.StatusOK},
+		{"editor between apiaries of one owner", s.bernd, s.h.ID, s.a.ID, http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := apiaryOf(tc.who, tc.hive)
+			w := s.call(tc.who, "PATCH", "/api/hives/"+tc.hive, map[string]any{"apiaryId": tc.to, "notes": "umgezogen"})
+			mustStatus(t, w, tc.status)
+			after := apiaryOf(tc.who, tc.hive)
+			if tc.status != http.StatusOK {
+				if !strings.Contains(w.Body.String(), "same owner") {
+					t.Fatalf("body %s", w.Body.String())
+				}
+				if after != before {
+					t.Fatalf("hive moved from %s to %s", before, after)
+				}
+				return
+			}
+			if after != tc.to {
+				t.Fatalf("hive in %s, want %s", after, tc.to)
+			}
+		})
+	}
+	// Anna still owns her hive: she reaches it, and Bernd cannot delete it.
+	if got := apiaryOf(s.anna, s.h.ID); got != s.a.ID {
+		t.Fatalf("Anna's hive in %s", got)
+	}
+	mustStatus(t, s.call(s.bernd, "DELETE", "/api/hives/"+s.h.ID+"/permanent", nil), http.StatusForbidden)
+	var dieters []struct {
+		ID string `json:"id"`
+	}
+	decodeBody(t, s.call(s.dieter, "GET", "/api/hives?apiaryId="+s.b.ID, nil), &dieters)
+	if len(dieters) != 0 {
+		t.Fatalf("hives in Dieter's apiary: %+v", dieters)
+	}
+}
+
 // TestShareNeedsCoreRight: the rights of the core come first.
 func TestShareNeedsCoreRight(t *testing.T) {
 	s := newShared(t)
@@ -298,7 +379,7 @@ func TestVanishing(t *testing.T) {
 // go on.
 func TestFailClosedAPI(t *testing.T) {
 	s := newShared(t)
-	s.setDirStatus(http.StatusForbidden)
+	s.setDirStatus(http.StatusInternalServerError)
 	s.now = s.now.Add(directory.RefreshEvery)
 	mustStatus(t, s.call(s.bernd, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusOK)
 	s.now = s.now.Add(directory.MaxAge)
@@ -319,12 +400,44 @@ func TestFailClosedAPI(t *testing.T) {
 	if len(members) != 2 {
 		t.Fatalf("members: %+v", members)
 	}
+	// The names went with the directory.
+	for _, m := range members {
+		if m.UserName != nil {
+			t.Fatalf("name of a stale directory: %+v", m)
+		}
+	}
 	mustStatus(t, s.call(s.anna, "DELETE", "/api/apiaries/"+s.a.ID+"/members/"+s.claraM.ID, nil), http.StatusNoContent)
 	// The core is back.
 	s.setDirStatus(0)
 	s.now = s.now.Add(directory.RefreshEvery)
 	mustStatus(t, s.call(s.bernd, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusOK)
 	mustStatus(t, s.call(s.clara, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusNotFound)
+}
+
+// TestCoreRefusesDirectory: a 401 or 403 of the core ends shares and drops
+// the names at once, not after MaxAge.
+func TestCoreRefusesDirectory(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			s := newShared(t)
+			s.setDirStatus(status)
+			s.now = s.now.Add(directory.RefreshEvery)
+			mustStatus(t, s.call(s.bernd, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusNotFound)
+			var members []memberIDJSON
+			decodeBody(t, s.call(s.anna, "GET", "/api/apiaries/"+s.a.ID+"/members", nil), &members)
+			if len(members) != 2 {
+				t.Fatalf("members: %+v", members)
+			}
+			for _, m := range members {
+				if m.UserName != nil {
+					t.Fatalf("name after %d: %+v", status, m)
+				}
+			}
+			s.setDirStatus(0)
+			s.now = s.now.Add(directory.RefreshEvery)
+			mustStatus(t, s.call(s.bernd, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusOK)
+		})
+	}
 }
 
 func TestAddMember(t *testing.T) {

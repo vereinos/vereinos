@@ -251,8 +251,8 @@ var (
 				En: "Pseudonymous identifier (per module) and display name of every active account, in memory only",
 			},
 			Retention: i18n{
-				De: "Bis zum nächsten Abruf (höchstens alle 5 Minuten) oder Neustart; nie in der Datenbank",
-				En: "Until the next fetch (at most every 5 minutes) or restart; never in the database",
+				De: "Bis zum nächsten Abruf; scheitern Abrufe, spätestens 16 Minuten nach dem letzten erfolgreichen, bei Ablehnung durch den Kern (401/403) oder Neustart sofort; nie in der Datenbank",
+				En: "Until the next fetch; if fetches fail, at most 16 minutes after the last successful one, at once when the core refuses (401/403) or on restart; never in the database",
 			},
 			Recipients: i18n{
 				De: "Mitglieder mit dem Recht imkerei.staende.schreiben (Auswahl beim Freigeben); Halterinnen und Halter (Namen ihrer Helfer)",

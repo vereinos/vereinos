@@ -230,8 +230,8 @@ func (s *Store) CreateHive(ctx context.Context, actor Actor, h Hive) (Hive, erro
 // UpdateHive loads hive id, where actor must be owner or editor, lets
 // change edit it and stores the result. A new ApiaryID needs the same role
 // there (ErrNotFound if the actor does not reach it, else a
-// *ForbiddenError). An error of change is returned as it is and nothing
-// is stored.
+// *ForbiddenError) and the same owner (else ErrOtherOwner). An error of
+// change is returned as it is and nothing is stored.
 func (s *Store) UpdateHive(ctx context.Context, actor Actor, id string, change func(*Hive) error) (Hive, error) {
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		h, err := writableHive(ctx, tx, actor, id, RoleEditor)
@@ -244,6 +244,9 @@ func (s *Store) UpdateHive(ctx context.Context, actor Actor, id string, change f
 		}
 		if h.ApiaryID != apiary {
 			if _, err := requireRole(ctx, tx, actor, h.ApiaryID, RoleEditor); err != nil {
+				return err
+			}
+			if err := sameOwner(ctx, tx, apiary, h.ApiaryID); err != nil {
 				return err
 			}
 		}
@@ -266,6 +269,25 @@ func (s *Store) UpdateHive(ctx context.Context, actor Actor, id string, change f
 		return Hive{}, err
 	}
 	return s.Hive(ctx, actor, id)
+}
+
+// ErrOtherOwner means a hive would move to an apiary of another owner.
+var ErrOtherOwner = fmt.Errorf("store: hive would change its owner: %w", ErrForbidden)
+
+// sameOwner returns ErrOtherOwner unless apiaries from and to have the same
+// owner. A hive moved to another owner would take its data along to
+// people the owner never shared it with, and a helper who owns the target
+// could delete it for good.
+func sameOwner(ctx context.Context, tx *sql.Tx, from, to string) error {
+	var same bool
+	err := tx.QueryRowContext(ctx, `SELECT f.owner_sub = t.owner_sub FROM apiaries f, apiaries t WHERE f.id = ? AND t.id = ?`, from, to).Scan(&same)
+	if err != nil {
+		return fmt.Errorf("store: owner of apiaries: %w", err)
+	}
+	if !same {
+		return ErrOtherOwner
+	}
+	return nil
 }
 
 // DeleteHive removes hive id for good. Only the owner of the apiary may:

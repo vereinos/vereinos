@@ -44,6 +44,8 @@ const (
 	// ReconcileEvery is how often Run reconciles in the background, so
 	// that shares of missing subjects go after their time without users.
 	ReconcileEvery = time.Hour
+	// ExpireEvery is how often Run drops a directory older than MaxAge.
+	ExpireEvery = time.Minute
 	// Timeout bounds one fetch.
 	Timeout = 5 * time.Second
 	// MaxBody bounds the answer of the core.
@@ -148,8 +150,8 @@ func New(cfg Config) *Client {
 
 // Current returns the directory, fetching it first when the last fetch is
 // RefreshEvery old. ok is false when the last successful fetch is older
-// than MaxAge (or there was none): then shares do not count and the
-// snapshot must not be offered for choosing.
+// than MaxAge, the core answered 401 or 403 since, or there was none: then
+// snap is nil and shares do not count.
 func (c *Client) Current(ctx context.Context) (snap *Snapshot, ok bool) {
 	if c == nil {
 		return nil, false
@@ -179,19 +181,26 @@ func (c *Client) Find(ctx context.Context, sub string) (name string, ok bool, er
 	return name, ok, nil
 }
 
-// Run refreshes and reconciles every ReconcileEvery until ctx ends.
+// Run refreshes and reconciles every ReconcileEvery until ctx ends. Every
+// ExpireEvery it drops a directory older than MaxAge, so that the names
+// leave memory even when nobody asks.
 func (c *Client) Run(ctx context.Context) {
 	if c == nil {
 		return
 	}
-	t := time.NewTicker(ReconcileEvery)
-	defer t.Stop()
+	reconcile := time.NewTicker(ReconcileEvery)
+	defer reconcile.Stop()
+	expire := time.NewTicker(ExpireEvery)
+	defer expire.Stop()
+	c.refresh(ctx, RefreshEvery)
 	for {
-		c.refresh(ctx, RefreshEvery)
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-expire.C:
+			c.current()
+		case <-reconcile.C:
+			c.refresh(ctx, RefreshEvery)
 		}
 	}
 }
@@ -200,13 +209,21 @@ func (c *Client) Run(ctx context.Context) {
 // RefreshEvery (the step of Run, for tests).
 func (c *Client) Refresh(ctx context.Context) { c.refresh(ctx, RefreshEvery) }
 
+// current returns the snapshot while it is fresh. An older one is dropped
+// with its ETag: the names must not outlive MaxAge in memory.
 func (c *Client) current() (*Snapshot, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.lastSuccess.IsZero() || c.now().Sub(c.lastSuccess) > MaxAge {
-		return c.snap, false
+		c.drop()
+		return nil, false
 	}
 	return c.snap, true
+}
+
+// drop forgets the directory; shares stop counting. c.mu must be held.
+func (c *Client) drop() {
+	c.snap, c.etag, c.lastSuccess = nil, "", time.Time{}
 }
 
 // refresh fetches the directory if the last attempt is at least minAge
@@ -242,8 +259,14 @@ func (c *Client) refresh(ctx context.Context, minAge time.Duration) {
 	cancel()
 
 	c.mu.Lock()
-	if err == nil {
+	var status statusError
+	switch {
+	case err == nil:
 		c.snap, c.etag, c.lastSuccess = snap, newTag, c.now()
+	case errors.As(err, &status) && (status == http.StatusUnauthorized || status == http.StatusForbidden):
+		// The core refuses the module (right revoked, credentials
+		// changed): fail closed at once instead of after MaxAge.
+		c.drop()
 	}
 	c.running = nil
 	c.mu.Unlock()

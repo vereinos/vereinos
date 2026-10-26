@@ -249,7 +249,6 @@ func TestFailClosed(t *testing.T) {
 		fail func(*fakeCore)
 	}{
 		{"core gone", func(f *fakeCore) { f.down = true }},
-		{"403", func(f *fakeCore) { f.status = http.StatusForbidden }},
 		{"500", func(f *fakeCore) { f.status = http.StatusInternalServerError }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -270,20 +269,76 @@ func TestFailClosed(t *testing.T) {
 				t.Fatal("not fresh at MaxAge")
 			}
 			c.advance(time.Second)
-			if snap, ok := c.Current(ctx); ok || snap == nil {
-				t.Fatalf("fresh after MaxAge: %v (the names stay in memory: %v)", ok, snap != nil)
+			if snap, ok := c.Current(ctx); ok || snap != nil {
+				t.Fatalf("after MaxAge: fresh %v, names still in memory %v", ok, snap != nil)
+			}
+			if c.etag != "" {
+				t.Fatal("ETag kept after MaxAge")
 			}
 			if _, _, err := c.Find(ctx, "s-anna"); !errors.Is(err, ErrUnavailable) {
 				t.Fatalf("Find without a fresh directory: %v", err)
 			}
-			// The core is back: fresh again.
+			// The core is back: fresh again, with a full answer.
 			core.set(func(f *fakeCore) { f.status, f.down = 0, false })
+			_, conditional, _ := core.count()
 			c.advance(RefreshEvery)
+			if snap, ok := c.Current(ctx); !ok || !snap.Has("s-anna") {
+				t.Fatal("not fresh after the core came back")
+			}
+			if _, now, _ := core.count(); now != conditional {
+				t.Fatal("If-None-Match with a dropped ETag")
+			}
+		})
+	}
+	// 401 or 403: the core refuses the module, the directory goes at once.
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			core := newFakeCore(t)
+			c := newTestClient(t, core)
+			ctx := context.Background()
 			if _, ok := c.Current(ctx); !ok {
+				t.Fatal("not fresh at first")
+			}
+			core.set(func(f *fakeCore) { f.status = status })
+			c.advance(RefreshEvery)
+			if snap, ok := c.Current(ctx); ok || snap != nil {
+				t.Fatalf("after %d: fresh %v, names still in memory %v", status, ok, snap != nil)
+			}
+			if c.etag != "" {
+				t.Fatalf("ETag kept after %d", status)
+			}
+			if _, _, err := c.Find(ctx, "s-anna"); !errors.Is(err, ErrUnavailable) {
+				t.Fatalf("Find after %d: %v", status, err)
+			}
+			core.set(func(f *fakeCore) { f.status = 0 })
+			c.advance(RefreshEvery)
+			if snap, ok := c.Current(ctx); !ok || !snap.Has("s-anna") {
 				t.Fatal("not fresh after the core came back")
 			}
 		})
 	}
+	// Run drops an old directory without a request (and without a fetch).
+	t.Run("expires without requests", func(t *testing.T) {
+		core := newFakeCore(t)
+		c := newTestClient(t, core)
+		if _, ok := c.Current(context.Background()); !ok {
+			t.Fatal("not fresh at first")
+		}
+		calls, _, _ := core.count()
+		c.advance(MaxAge)
+		c.current()
+		if c.snap == nil {
+			t.Fatal("dropped at MaxAge")
+		}
+		c.advance(time.Second)
+		c.current()
+		if c.snap != nil || c.etag != "" {
+			t.Fatal("directory kept after MaxAge")
+		}
+		if now, _, _ := core.count(); now != calls {
+			t.Fatal("expiring fetched")
+		}
+	})
 	t.Run("403 from the start", func(t *testing.T) {
 		core := newFakeCore(t)
 		core.set(func(f *fakeCore) { f.status = http.StatusForbidden })

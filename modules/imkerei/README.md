@@ -107,11 +107,11 @@ Die Halterin oder der Halter gibt einen Stand an andere Mitglieder frei. Anders 
 | --- | --- | --- | --- |
 | Stand und Völker lesen | ja | ja | ja |
 | Volk anlegen, ändern, archivieren | ja | ja | `403` |
-| Volk in einen anderen Stand umziehen | Rolle an Quelle **und** Ziel | Rolle an Quelle **und** Ziel | `403` |
+| Volk in einen anderen Stand umziehen | Rolle an Quelle **und** Ziel, nur zwischen Ständen derselben Halterin oder desselben Halters | wie `OWNER` | `403` |
 | Stand ändern oder löschen, Volk endgültig löschen | ja | `403` | `403` |
 | Freigaben ansehen und verwalten | ja | `403` | `403` |
 
-`OWNER` ist `apiaries.owner_sub`; Freigaben haben `EDITOR` oder `VIEWER`. Wer den Stand nicht erreicht, bekommt immer `404`. `403` heißt bei `VIEWER` „You have view-only access to this apiary“, bei `EDITOR` „Only the owner of this apiary can do this“. Endgültiges Löschen ist strenger als in Stockkarte (dort dürfen Editoren), weil es nicht umkehrbar ist und Daten der Halterin oder des Halters betrifft.
+`OWNER` ist `apiaries.owner_sub`; Freigaben haben `EDITOR` oder `VIEWER`. Wer den Stand nicht erreicht, bekommt immer `404`. `403` heißt bei `VIEWER` „You have view-only access to this apiary“, bei `EDITOR` „Only the owner of this apiary can do this“. Ein Umzug zu einem Stand mit anderer Halterin oder anderem Halter ist für alle Rollen `403` („A hive can only move between apiaries of the same owner“): Sonst könnte eine Helferin ein Volk in ihren eigenen Stand holen und dort endgültig löschen, oder die Daten gingen an Menschen, denen die Halterin den Stand nie freigegeben hat. Endgültiges Löschen ist strenger als in Stockkarte (dort dürfen Editoren), weil es nicht umkehrbar ist und Daten der Halterin oder des Halters betrifft.
 
 Die Rolle ermittelt jede Abfrage in SQL (`internal/store/access.go`): eigene Stände, und freigegebene nur, wenn Freigaben gerade zählen und `missing_since` leer ist.
 
@@ -120,9 +120,9 @@ Die Rolle ermittelt jede Abfrage in SQL (`internal/store/access.go`): eigene St�
 Das Manifest verlangt `core.members.read`. Das Modul liest `GET <VOS_CORE_URL>/api/v1/module/members` ([Mitgliederverzeichnis](../../sdk/kern-erreichen.md#mitgliederverzeichnis)) mit HTTP Basic (Client-ID und Secret), ohne Query-Parameter, mit `If-None-Match`/`ETag`, Zeitlimit 5 Sekunden und Antworten bis 4 MiB.
 
 - **Wann:** nur bei Bedarf und höchstens alle 5 Minuten; ein unbekanntes `sub` beim Hinzufügen erzwingt höchstens alle 30 Sekunden einen Abruf. Gleichzeitige Anfragen teilen sich einen Abruf. Stündlich läuft ein Abgleich im Hintergrund.
-- **Was bleibt:** `sub` und Anzeigename aller aktiven Konten, nur im Arbeitsspeicher bis zum nächsten Abruf oder Neustart. Namen kommen nie in die Datenbank.
+- **Was bleibt:** `sub` und Anzeigename aller aktiven Konten, nur im Arbeitsspeicher bis zum nächsten Abruf oder Neustart. Scheitern Abrufe, verwirft das Modul Liste und `ETag`, sobald der letzte erfolgreiche Abruf älter als 15 Minuten ist (geprüft jede Minute, auch ohne Anfragen); antwortet der Kern `401` oder `403`, sofort. Danach ist `userName` in der Liste der Freigaben `null`. Namen kommen nie in die Datenbank.
 - **Abgleich:** Nach jedem erfolgreichen Abruf bekommen Freigaben eines fehlenden `sub` (gesperrt, ausgetreten, gelöscht) `missing_since`. Ab dann wirken sie nicht mehr und fehlen in der Mitgliederliste und in `GET /api/directory`. Taucht das `sub` wieder auf, wird `missing_since` gelöscht und die Freigabe wirkt wieder. 30 Tage nach `missing_since` wird die Zeile gelöscht: Eine kurze Sperre oder eine fehlerhafte, etwa leere Antwort des Kerns soll nicht alle Freigaben des Vereins vernichten.
-- **Im Zweifel geschlossen:** Ist der letzte erfolgreiche Abruf älter als 15 Minuten (Kern weg, `403` ohne Berechtigung, Anmeldung nicht eingerichtet) oder scheitert der Abgleich, zählen Freigaben nicht. Dann sehen und ändern nur Halterinnen und Halter ihre eigenen Stände; die Liste der Freigaben und das Entfernen gehen weiter, das Hinzufügen und `GET /api/directory` antworten `503` (`directory_unavailable`).
+- **Im Zweifel geschlossen:** Ist der letzte erfolgreiche Abruf älter als 15 Minuten (Kern weg, Anmeldung nicht eingerichtet), antwortet der Kern `401` oder `403` (etwa ohne Berechtigung; dann sofort) oder scheitert der Abgleich, zählen Freigaben nicht. Dann sehen und ändern nur Halterinnen und Halter ihre eigenen Stände; die Liste der Freigaben und das Entfernen gehen weiter, das Hinzufügen und `GET /api/directory` antworten `503` (`directory_unavailable`).
 - **`GET /api/directory`:** die Auswahl ohne den Aufrufer, nach Name sortiert; Recht „schreiben“.
 
 ## Pflicht-Endpunkte
@@ -146,6 +146,6 @@ Ein unbekanntes Subject ergibt dieselbe Form mit leeren Listen.
 | Tabelle `hives` | Name, Notizen, Aufstellungsdatum, Status, Position, Einstellungen, Zeitstempel | wie oben | mit dem Stand oder einzeln |
 | Tabelle `apiary_members` | `member_sub` (pseudonyme Kennung des Helfers), Stand, Rolle, Status, `joined_at`, `missing_since`; kein Name, keine E-Mail | Freigabe eines Stands an Helfer; Art. 6 Abs. 1 lit. b und f DSGVO | durch die Halterin oder den Halter, beim Verlassen, mit dem Stand, `/vos/erase` (sofort) oder 30 Tage nach dem Fehlen im Verzeichnis |
 | Speicher | Sitzung: pseudonyme Kennung, Anzeigename, Rechte | Anmeldung und Rechteprüfung | nach höchstens 60 Minuten, bei Abmeldung, `/vos/erase` oder Neustart |
-| Speicher | Verzeichnis: pseudonyme Kennung und Anzeigename aller aktiven Konten | Auswahl der Helfer, Namen der Helfer, Ende von Freigaben ausgeschiedener Konten | beim nächsten Abruf (höchstens alle 5 Minuten) oder Neustart |
+| Speicher | Verzeichnis: pseudonyme Kennung und Anzeigename aller aktiven Konten | Auswahl der Helfer, Namen der Helfer, Ende von Freigaben ausgeschiedener Konten | beim nächsten Abruf; scheitern Abrufe, spätestens 16 Minuten nach dem letzten erfolgreichen; bei `401`/`403` des Kerns oder Neustart sofort |
 
 Empfänger von Ständen und Völkern sind die Halterin oder der Halter und die von ihr oder ihm freigegebenen Helfer. Koordinaten sind oft der Wohnort; sie gehen nur an diese und an `/vos/export`. Logs enthalten nur Methode, Routenmuster (ohne IDs und Query), Status und Dauer, beim Verzeichnis nur Status oder Fehler und beim Abgleich nur Anzahlen: kein Token, kein Secret, kein Subject, keine Mitglieds-ID, kein Name, kein Inhalt. Es gibt keine Fremdschlüssel über Modulgrenzen.
