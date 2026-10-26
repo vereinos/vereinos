@@ -105,7 +105,16 @@ Im Browser:
    ```
    Speicher- und CPU-Grenze müssen den Werten im Manifest entsprechen.
 3. Modul über seine Adresse `https://<id>-<zufall>.test.verein.example` öffnen (erst nach dem Job „Module nach der Installation erreichbar“ ohne Kern-Neustart).
-4. Entfernen mit „Daten behalten“, dann erneut installieren und mit Löschen entfernen; im Prüfprotokoll stehen alle Schritte.
+4. Rückweg zum Kern prüfen (Modul mit `ingress`; `<container>` ist der Modul-Container aus `D ps`):
+   ```sh
+   D() { sudo -u vereinos-supervisor env DOCKER_HOST=unix:///run/vereinos-docker/docker.sock HOME=/var/cache/vereinos-supervisor docker "$@"; }
+   D exec <container> wget -qO- http://core:8080/.well-known/openid-configuration   # issuer = öffentliche Adresse
+   D exec <container> wget -qO- http://core:8080/api/v1/members                     # Fehler 404
+   D exec <container> cat /etc/resolv.conf                                          # keine search-Zeile, options ndots:1
+   sudo -u nobody ls /run/vereinos-supervisor/ingress/                              # Permission denied (anderer Benutzer)
+   ```
+   Bei einem Modul mit `egress: true` zusätzlich das Relay anhalten (`D stop <relay-container>`): `D exec <container> wget -qO- http://core:8080/` muss mit „bad address“ scheitern statt eine fremde Adresse zu erreichen. Danach `D start <relay-container>`. Kann das Modul schon OIDC, muss die Anmeldung im Modul gelingen.
+5. Entfernen mit „Daten behalten“, dann erneut installieren und mit Löschen entfernen; im Prüfprotokoll stehen alle Schritte.
 
 ## 9. Backup und Wiederherstellung
 
