@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net/http"
 
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
@@ -13,26 +14,26 @@ import (
 // wireCalendar builds the calendar (docs/kalender.md), keeps the service in
 // c for the daily purge, registers the desk source core.calendar and
 // returns the mounts of the session API with the feed and of the module
-// endpoint.
-func wireCalendar(c *core, deskAPI *desk.Handler) ([]server.Option, error) {
+// endpoint, and the module endpoint for the back channel.
+func wireCalendar(c *core, deskAPI *desk.Handler) ([]server.Option, http.Handler, error) {
 	svc, err := newCalendar(c.st, c.roles, c.mods.urls, c.publicURL)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	c.calendar = svc
 	deskAPI.Register(svc.DeskSource())
 	api, err := calendar.NewHandler(svc, c.auth)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	moduleAPI, err := calendar.NewModuleHandler(svc, c.oidc)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	return []server.Option{
 		server.WithAPI(calendar.Prefix, api),
 		server.WithAPI(calendar.ModulePrefix, moduleAPI),
-	}, nil
+	}, moduleAPI, nil
 }
 
 // newCalendar builds the calendar service: its sources are the registered

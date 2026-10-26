@@ -49,6 +49,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/backchannel"
 	"codeberg.org/oerm/vereinos/core/internal/backup"
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/certs"
@@ -193,10 +194,16 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 			return err
 		}
 	}
-	handler, err := newHandler(c)
+	handler, back, err := newHandler(c)
 	if err != nil {
 		return err
 	}
+	// After the servers on return: requests of modules still running
+	// may use the store.
+	if err := c.startBackchannel(back, nil); err != nil {
+		return err
+	}
+	defer c.stopBackchannel()
 
 	// Deferred in this order, so on return: cancel, wait for the purge loop,
 	// then close the store.
@@ -499,6 +506,9 @@ type core struct {
 	// certMgr orders the certificates with tls "acme"; nil with tls "off".
 	// run sets it before newHandler.
 	certMgr *certs.Manager
+	// back listens for the modules on the back channel; nil without
+	// supervisor_socket. Set under mods.mu (startBackchannel).
+	back *backchannel.Manager
 }
 
 // newCore builds the services on st. The roles catalog holds the core
@@ -756,28 +766,30 @@ func warnNoAdmin(ctx context.Context, c *core, l *slog.Logger) error {
 
 // newHandler builds the HTTP surface of vos-core. Member, role and account
 // API ask the roles of the signed-in account. Every request first gets its
-// client address (see clientaddr).
-func newHandler(c *core) (http.Handler, error) {
+// client address (see clientaddr). back is the surface of the back
+// channel: the allowlist of what modules reach under manifest.CoreURL,
+// with the same handlers (backchannel.go).
+func newHandler(c *core) (h, back http.Handler, err error) {
 	authz := roles.NewAuthorizer(c.auth, c.roles)
 	membersAPI, err := members.NewHandler(c.members, authz)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	rolesAPI, err := roles.NewHandler(c.roles, authz)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	accountsAPI, err := auth.NewAccountsHandler(c.auth, authz)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	clubAPI, err := club.NewHandler(c.club, authz)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	mailAPI, err := mail.NewHandler(c.mail, authz)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	domainOpts := setupdomain.Options{
 		PublicURL: c.publicURL, TLS: c.tlsMode,
@@ -788,7 +800,7 @@ func newHandler(c *core) (http.Handler, error) {
 	}
 	domainAPI, err := setupdomain.NewHandler(domainOpts, authz)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	topbarAPI, err := topbar.NewHandler(topbar.Options{
 		CoreURL: c.publicURL, AdminURL: strings.TrimSuffix(c.publicURL, "/") + AdminPath,
@@ -796,45 +808,47 @@ func newHandler(c *core) (http.Handler, error) {
 		Identifier: c.auth, Accounts: topbarAccounts{c.auth}, Rights: c.roles,
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	meRightsAPI, err := roles.NewMeHandler(c.roles, c.auth)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	topbarAPI.Register(newNotifyCounter(c.notify, c.publicURL))
 	deskAPI, err := newDesk(c)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	notifyAPI, err := notify.NewHandler(c.notify, c.auth)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	moduleNotifyAPI, err := notify.NewModuleHandler(c.notify, c.oidc)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	oidcAPI := c.oidc.Handler()
-	calendarAPIs, err := wireCalendar(c, deskAPI)
+	calendarAPIs, moduleCalendarAPI, err := wireCalendar(c, deskAPI)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	inboxAPIs, err := wireInbox(c, authz, deskAPI, topbarAPI)
+	inboxAPIs, moduleInboxAPI, err := wireInbox(c, authz, deskAPI, topbarAPI)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	pushAPIs, err := wirePush(c)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	modulesAPI, err := newModulesAPI(c, authz)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	moduleTilesAPI := newTiles(c, deskAPI)
+	back = newBackHandler(backRoutes{oidc: oidcAPI, notify: moduleNotifyAPI, tiles: moduleTilesAPI, calendar: moduleCalendarAPI, inbox: moduleInboxAPI})
 	// The ingress wraps the core handler, so the security headers of the
 	// core UI never land on module answers.
-	return c.clients.Middleware(c.ingress.Wrap(server.NewHandler(version.Version, append([]server.Option{
+	h = c.clients.Middleware(c.ingress.Wrap(server.NewHandler(version.Version, append([]server.Option{
 		server.WithAPI(members.Prefix, membersAPI),
 		server.WithAPI(roles.Prefix, rolesAPI),
 		server.WithAPI(roles.MeRightsPath, meRightsAPI),
@@ -848,11 +862,12 @@ func newHandler(c *core) (http.Handler, error) {
 		server.WithAPI(desk.Prefix, deskAPI),
 		server.WithAPI(notify.Prefix, notifyAPI),
 		server.WithAPI(notify.ModulePath, moduleNotifyAPI),
-		server.WithAPI(tiles.ModulePath, newTiles(c, deskAPI)),
+		server.WithAPI(tiles.ModulePath, moduleTilesAPI),
 		server.WithAPI(oidc.Prefix, oidcAPI),
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
-	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs)...)...))), nil
+	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs)...)...)))
+	return h, back, nil
 }
 
 // setupCodeLogger is where the one-time setup code and the missing admin

@@ -29,6 +29,15 @@ $out"
 $out"
 echo "systemd-analyze verify: $(printf '%s\n' "$units" | tr '\n' ' ')ok"
 
+# vos-core may write below the runtime directory of vos-supervisor (back
+# channel of the modules), and that directory comes from tmpfiles with the
+# group of vos-core.
+grep -qx 'ReadWritePaths=-/run/vereinos-supervisor' "$dir/vos-core.service" ||
+	die "vos-core.service lacks ReadWritePaths=-/run/vereinos-supervisor (back channel)"
+grep -q '^d /run/vereinos-supervisor 2750 vereinos-supervisor vereinos ' /usr/lib/tmpfiles.d/vereinos.conf ||
+	die "tmpfiles: /run/vereinos-supervisor is not 2750 vereinos-supervisor:vereinos"
+echo "back channel paths: ok"
+
 exposure() {
 	systemd-analyze security --offline=true --no-pager "$dir/$1" 2>/dev/null |
 		sed -n 's/.*Overall exposure level for [^:]*: \([0-9.]*\).*/\1/p'

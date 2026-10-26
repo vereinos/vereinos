@@ -156,7 +156,7 @@ func TestHSTSOnCoreAndModuleHosts(t *testing.T) {
 	if c.certMgr, err = newCertManager(f.st, cfg, testKey); err != nil {
 		t.Fatal(err)
 	}
-	h, err := newHandler(c)
+	h, _, err := newHandler(c)
 	if err != nil {
 		t.Fatal(err)
 	}

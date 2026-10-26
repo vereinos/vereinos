@@ -22,6 +22,9 @@ type moduleSnapshot struct {
 	bar    *topbar.ModuleSet
 	// urls are the addresses of the module surfaces by module ID.
 	urls map[string]string
+	// upstreams are the upstreams of the ingress by module ID; the back
+	// channel serves the modules behind a relay (relayedModules).
+	upstreams map[string]string
 }
 
 // moduleState holds the current snapshot. Proxy, top bar, tiles, calendar,
@@ -57,7 +60,11 @@ func buildSnapshot(proxy *ingress.Proxy, mods []ingress.Module, prev *ingress.Ro
 	for _, m := range bar {
 		urls[m.ID] = m.URL
 	}
-	return &moduleSnapshot{routes: routes, bar: set, urls: urls}, nil
+	upstreams := make(map[string]string, len(mods))
+	for _, m := range mods {
+		upstreams[m.ID] = m.Upstream
+	}
+	return &moduleSnapshot{routes: routes, bar: set, urls: urls, upstreams: upstreams}, nil
 }
 
 // reloadModules reads ingress entries and OIDC clients anew and builds the
@@ -66,7 +73,8 @@ func buildSnapshot(proxy *ingress.Proxy, mods []ingress.Module, prev *ingress.Ro
 // so a module that appears in the app grid can already be granted.
 // Modules no longer served get their idle connections closed; requests
 // still running finish. The OIDC provider reads its clients at every
-// request and needs nothing.
+// request and needs nothing. The back channel follows the new set of
+// modules behind a relay.
 func (c *core) reloadModules(ctx context.Context) error {
 	c.mods.mu.Lock()
 	defer c.mods.mu.Unlock()
@@ -93,6 +101,9 @@ func (c *core) reloadModules(ctx context.Context) error {
 	}
 	c.mods.store(next)
 	prev.routes.Retire(next.routes)
+	if c.back != nil {
+		c.back.Sync(c.relayedModules(next))
+	}
 	logger.InfoContext(ctx, "vos-core: modules reloaded", "served", len(mods), "registered", len(manifests))
 	return nil
 }

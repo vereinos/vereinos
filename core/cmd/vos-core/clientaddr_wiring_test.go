@@ -31,7 +31,7 @@ func TestNewHandlerResolvesClientsBehindTrustedProxy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			h, err := newHandler(c)
+			h, _, err := newHandler(c)
 			if err != nil {
 				t.Fatal(err)
 			}

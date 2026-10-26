@@ -411,7 +411,7 @@ func coreOn(t *testing.T, dir string, logs io.Writer) (*core, http.Handler, *sto
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := newHandler(c)
+	h, _, err := newHandler(c)
 	if err != nil {
 		t.Fatal(err)
 	}

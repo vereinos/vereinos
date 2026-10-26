@@ -38,7 +38,7 @@ func TestNewHandlerDeniesRequestsWithoutSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := newHandler(c)
+	h, _, err := newHandler(c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func newTestCore(t *testing.T, st *store.Store, setupLog io.Writer) *core {
 }
 
 func TestNewHandlerMountsAuth(t *testing.T) {
-	h, err := newHandler(newTestCore(t, storetest.New(t), nil))
+	h, _, err := newHandler(newTestCore(t, storetest.New(t), nil))
 	if err != nil {
 		t.Fatal(err)
 	}

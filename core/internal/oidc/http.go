@@ -17,6 +17,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 )
 
 // maxForm limits the body of token and userinfo requests.
@@ -46,13 +47,21 @@ func (p *Provider) Handler() http.Handler {
 	})
 }
 
-func (p *Provider) discovery(w http.ResponseWriter, _ *http.Request) {
+// discovery is the provider configuration. Over the back channel the
+// endpoints a module calls itself lie under manifest.CoreURL, as with the
+// backchannel hostname of Keycloak; issuer and authorization endpoint,
+// which the browser sees, stay public.
+func (p *Provider) discovery(w http.ResponseWriter, r *http.Request) {
+	back := p.issuer
+	if _, ok := ModuleFrom(r.Context()); ok {
+		back = manifest.CoreURL
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"issuer":                                         p.issuer,
 		"authorization_endpoint":                         p.issuer + AuthorizePath,
-		"token_endpoint":                                 p.issuer + TokenPath,
-		"userinfo_endpoint":                              p.issuer + UserInfoPath,
-		"jwks_uri":                                       p.issuer + JWKSPath,
+		"token_endpoint":                                 back + TokenPath,
+		"userinfo_endpoint":                              back + UserInfoPath,
+		"jwks_uri":                                       back + JWKSPath,
 		"scopes_supported":                               []string{"openid"},
 		"response_types_supported":                       []string{"code"},
 		"response_modes_supported":                       []string{"query"},
@@ -375,6 +384,11 @@ func BasicCredentials(r *http.Request) (id, secret string, ok bool) {
 // constant time; an unknown client costs the same comparison, so the
 // answer time says little about whether the ID exists. Other modules of
 // the core (POST /api/v1/module/notifications) authenticate modules with it.
+//
+// Over the back channel of a module (WithModule) only that module's
+// client counts: the credentials of another module are invalid there,
+// after the same lookup and comparison, so a module that learnt a foreign
+// secret cannot use it.
 func (p *Provider) VerifyClient(ctx context.Context, id, secret string) (Client, error) {
 	if id == "" || secret == "" {
 		return Client{}, ErrInvalidClient
@@ -387,7 +401,11 @@ func (p *Provider) VerifyClient(ctx context.Context, id, secret string) (Client,
 	if err != nil {
 		return Client{}, err
 	}
-	if subtle.ConstantTimeCompare(hashSecret(secret), c.secretHash) != 1 {
+	match := subtle.ConstantTimeCompare(hashSecret(secret), c.secretHash) == 1
+	if mod, ok := ModuleFrom(ctx); ok && mod != id {
+		match = false
+	}
+	if !match {
 		return Client{}, ErrInvalidClient
 	}
 	return c, nil
@@ -469,6 +487,11 @@ func (p *Provider) userinfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if expires, err := parseTime(expiresRaw); err != nil || !p.now().Before(expires) {
+		unauthorized()
+		return
+	}
+	// Over the back channel only tokens of the own client.
+	if mod, ok := ModuleFrom(ctx); ok && mod != clientID {
 		unauthorized()
 		return
 	}

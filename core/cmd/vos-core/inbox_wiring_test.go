@@ -43,7 +43,7 @@ func TestInboxWiring(t *testing.T) {
 		Filename: "e.pdf", Key: "k", AllActive: true}, bytes.NewReader(testPDF("x"))); err != nil {
 		t.Fatal(err)
 	}
-	h, err := newHandler(c)
+	h, _, err := newHandler(c)
 	if err != nil {
 		t.Fatal(err)
 	}

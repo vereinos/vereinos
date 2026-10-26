@@ -299,7 +299,7 @@ func TestRecoverMakesAdminWhenNoAccountIsAdmin(t *testing.T) {
 	f := newRecoverFixture(t)
 	f.now = time.Now() // the server checks the token with the real clock
 	c := newTestCore(t, f.st, nil)
-	h, err := newHandler(c)
+	h, _, err := newHandler(c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +357,7 @@ func TestRecoverKeepsRolesWhenAnAdminExists(t *testing.T) {
 	f := newRecoverFixture(t)
 	f.now = time.Now() // the server checks the token with the real clock
 	c := newTestCore(t, f.st, nil)
-	h, err := newHandler(c)
+	h, _, err := newHandler(c)
 	if err != nil {
 		t.Fatal(err)
 	}

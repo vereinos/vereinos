@@ -111,7 +111,7 @@ func TestModulesWiring(t *testing.T) {
 		{"id":"kasse","name":{"en":"Till"},"version":"2026.10.1","installed_at":"2026-10-24T10:00:00Z",
 		 "database":"postgres","state":"exited","health":"","db_state":"exited","db_health":"",
 		 "resources":{"memory_limit_mb":384,"cpu_limit":1.5,"memory_used_bytes":0,"cpu_percent":0}}]}`)
-	if admin.h, err = newHandler(c); err != nil {
+	if admin.h, _, err = newHandler(c); err != nil {
 		t.Fatal(err)
 	}
 	r = admin.want(admin.do("GET", modules.Prefix, nil), http.StatusOK)
@@ -130,7 +130,7 @@ func TestModulesWiring(t *testing.T) {
 
 	// A socket nobody listens on: unavailable, not an error.
 	c.supervisorSocket = filepath.Join(filepath.Dir(c.supervisorSocket), "gone.sock")
-	if admin.h, err = newHandler(c); err != nil {
+	if admin.h, _, err = newHandler(c); err != nil {
 		t.Fatal(err)
 	}
 	if r = admin.want(admin.do("GET", modules.Prefix, nil), http.StatusOK); r.str("supervisor") != modules.SupervisorUnavailable {
@@ -261,7 +261,7 @@ func TestModulesManageWiring(t *testing.T) {
 	sup := &fakeJobSupervisor{}
 	c.supervisorSocket = sup.serve(t)
 	var err error
-	if h, err = newHandler(c); err != nil {
+	if h, _, err = newHandler(c); err != nil {
 		t.Fatal(err)
 	}
 	admin.h = h

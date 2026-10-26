@@ -34,7 +34,7 @@ func newModulesAPI(c *core, authz access.Authorizer) (http.Handler, error) {
 	}
 	if c.supervisorSocket != "" {
 		opts.Supervisor = modules.NewClient(c.supervisorSocket, slog.Default())
-		opts.Provisioner = provisioner{c: c, ingressDir: filepath.Join(filepath.Dir(c.supervisorSocket), "ingress")}
+		opts.Provisioner = provisioner{c: c, ingressDir: ingressDirOf(c.supervisorSocket)}
 	}
 	return modules.NewHandler(opts, authz)
 }

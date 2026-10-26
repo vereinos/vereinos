@@ -223,7 +223,7 @@ func TestIngressWiring(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(c.ingress.Close)
-	h, err := newHandler(c)
+	h, _, err := newHandler(c)
 	if err != nil {
 		t.Fatal(err)
 	}
