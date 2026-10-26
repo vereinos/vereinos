@@ -47,6 +47,7 @@ var editKeys = map[string]editKey{
 	"tls_https_addr":         {envHTTPSAddr, kindString, func(c Config) string { return c.TLSHTTPSAddr }},
 	"acme_directory_url":     {envACMEDir, kindString, func(c Config) string { return c.ACMEDirectoryURL }},
 	"inbox_quota_mb":         {envQuota, kindInt, func(c Config) string { return strconv.Itoa(c.InboxQuotaMB) }},
+	"supervisor_socket":      {envSocket, kindString, func(c Config) string { return c.SupervisorSocket }},
 }
 
 // Keys returns the keys of the configuration file, sorted.

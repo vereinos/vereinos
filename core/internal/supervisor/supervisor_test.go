@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -59,6 +60,16 @@ type fakeDocker struct {
 	downFiles []string
 	// afterDown, if set, runs at the end of ComposeDown with its file.
 	afterDown func(file string)
+
+	// psCalls counts ComposePS; statsCalls holds the names of each Stats call.
+	psCalls    int
+	statsCalls [][]string
+	// stats answers Stats per container name; without an entry a container
+	// gets 64 MiB and 1.5 %. statsErr fails Stats.
+	stats    map[string]Usage
+	statsErr error
+	// psDelay makes ComposePS slow, to let parallel requests meet.
+	psDelay time.Duration
 }
 
 func newFake() *fakeDocker {
@@ -99,6 +110,8 @@ func (f *fakeDocker) ComposeUp(_ context.Context, project, file string) error {
 func (f *fakeDocker) ComposePS(_ context.Context, project, file string) ([]Container, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.psCalls++
+	time.Sleep(f.psDelay)
 	if f.psErr != nil {
 		return nil, f.psErr
 	}
@@ -174,6 +187,25 @@ func (f *fakeDocker) ComposeProject(_ context.Context, kind, name string) (strin
 		return Project(id), true, nil
 	}
 	return "", false, nil
+}
+
+func (f *fakeDocker) Stats(_ context.Context, names []string) (map[string]Usage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.statsCalls = append(f.statsCalls, slices.Clone(names))
+	if f.statsErr != nil {
+		return nil, f.statsErr
+	}
+	out := map[string]Usage{}
+	for _, n := range names {
+		u, ok := f.stats[n]
+		if !ok {
+			mem, cpu := int64(64<<20), 1.5
+			u = Usage{MemoryBytes: &mem, CPUPercent: &cpu}
+		}
+		out[n] = u
+	}
+	return out, nil
 }
 
 type result struct {

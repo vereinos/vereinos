@@ -1,0 +1,258 @@
+package modules
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+)
+
+// Prefix is where the API is mounted.
+const Prefix = "/api/v1/modules"
+
+// Connection to the supervisor, as the answer names it.
+const (
+	SupervisorOK          = "ok"
+	SupervisorOff         = "off"
+	SupervisorUnavailable = "unavailable"
+)
+
+// States of a module in the answer.
+const (
+	StateRunning  = "running"
+	StateStarting = "starting"
+	StateStopped  = "stopped"
+	StateFailing  = "failing"
+	StateUnknown  = "unknown"
+)
+
+// Supervisor tells the state of the installed modules; *Client is one.
+type Supervisor interface {
+	Modules(ctx context.Context) ([]Status, error)
+}
+
+// Registered is a module the core knows: an OIDC client.
+type Registered struct {
+	ID string
+	// Name and Version come from its stored manifest; empty if that no
+	// longer validates.
+	Name    map[string]string
+	Version string
+}
+
+// Options configures NewHandler.
+type Options struct {
+	// Supervisor is nil when supervisor_socket is not set ("off").
+	Supervisor Supervisor
+	// Registered lists the modules registered in the core; required.
+	Registered func(ctx context.Context) ([]Registered, error)
+	// URLs are the addresses the ingress serves modules under, by ID.
+	URLs map[string]string
+	// Disturbed reports whether the circuit breaker of a module is open;
+	// nil means never.
+	Disturbed func(id string) bool
+	// Logger nil means slog.Default().
+	Logger *slog.Logger
+}
+
+type handler struct {
+	opts Options
+	auth access.Authorizer
+	log  *slog.Logger
+	mux  *http.ServeMux
+}
+
+// NewHandler serves GET Prefix for access.SystemRead. It only reads: no
+// audit entry, nothing stored.
+func NewHandler(opts Options, auth access.Authorizer) (http.Handler, error) {
+	if auth == nil {
+		return nil, errors.New("modules: handler needs an authorizer")
+	}
+	if opts.Registered == nil {
+		return nil, errors.New("modules: handler needs the registered modules")
+	}
+	h := &handler{opts: opts, auth: auth, log: cmp.Or(opts.Logger, slog.Default()), mux: http.NewServeMux()}
+	h.mux.HandleFunc("GET "+Prefix, h.list)
+	return h, nil
+}
+
+func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// States change; a cached answer would mislead.
+	w.Header().Set("Cache-Control", "no-store")
+	h.mux.ServeHTTP(w, r)
+}
+
+type resourcesJSON struct {
+	MemoryLimitMB   int64    `json:"memory_limit_mb"`
+	CPULimit        float64  `json:"cpu_limit"`
+	MemoryUsedBytes *int64   `json:"memory_used_bytes"`
+	CPUPercent      *float64 `json:"cpu_percent"`
+}
+
+type moduleJSON struct {
+	ID   string            `json:"id"`
+	Name map[string]string `json:"name"`
+	// Version is "" when unknown.
+	Version string `json:"version"`
+	// Managed says whether the supervisor runs the module; without it the
+	// state is unknown and there are no resources.
+	Managed     bool           `json:"managed"`
+	InstalledAt *string        `json:"installed_at"`
+	State       string         `json:"state"`
+	SignIn      bool           `json:"sign_in"`
+	URL         string         `json:"url,omitempty"`
+	Disturbed   bool           `json:"disturbed"`
+	Resources   *resourcesJSON `json:"resources"`
+}
+
+type listJSON struct {
+	Supervisor string       `json:"supervisor"`
+	Modules    []moduleJSON `json:"modules"`
+}
+
+func (h *handler) list(w http.ResponseWriter, r *http.Request) {
+	switch _, err := h.auth.Authorize(r, access.SystemRead); {
+	case errors.Is(err, access.ErrForbidden):
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	case errors.Is(err, access.ErrUnauthenticated):
+		writeError(w, http.StatusUnauthorized, "unauthenticated")
+		return
+	case err != nil:
+		h.log.ErrorContext(r.Context(), "modules api: authorization failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	registered, err := h.opts.Registered(r.Context())
+	if err != nil {
+		h.log.ErrorContext(r.Context(), "modules api: listing the registered modules failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	out := listJSON{Supervisor: SupervisorOff}
+	var installed []Status
+	if h.opts.Supervisor != nil {
+		// A slow or missing supervisor never fails the request.
+		if installed, err = h.opts.Supervisor.Modules(r.Context()); err != nil {
+			h.log.WarnContext(r.Context(), "modules api: the state of the modules is unavailable", "err", err)
+			out.Supervisor, installed = SupervisorUnavailable, nil
+		} else {
+			out.Supervisor = SupervisorOK
+		}
+	}
+	out.Modules = h.merge(installed, registered)
+	writeJSON(w, http.StatusOK, out)
+}
+
+// merge joins the modules of the supervisor with those registered in the
+// core, sorted by ID.
+func (h *handler) merge(installed []Status, registered []Registered) []moduleJSON {
+	reg := make(map[string]Registered, len(registered))
+	for _, m := range registered {
+		reg[m.ID] = m
+	}
+	out := make([]moduleJSON, 0, len(installed)+len(registered))
+	seen := map[string]bool{}
+	for _, s := range installed {
+		seen[s.ID] = true
+		m := h.module(s.ID, reg)
+		m.Managed = true
+		if len(s.Name) > 0 {
+			m.Name = s.Name
+		}
+		m.Version = s.Version
+		m.State = Normalize(s)
+		if !s.InstalledAt.IsZero() {
+			t := s.InstalledAt.UTC().Format(time.RFC3339)
+			m.InstalledAt = &t
+		}
+		m.Resources = &resourcesJSON{MemoryLimitMB: s.MemoryLimitMB, CPULimit: s.CPULimit, MemoryUsedBytes: s.MemoryUsedBytes, CPUPercent: s.CPUPercent}
+		out = append(out, m)
+	}
+	for _, r := range registered {
+		if !seen[r.ID] {
+			out = append(out, h.module(r.ID, reg))
+		}
+	}
+	slices.SortFunc(out, func(a, b moduleJSON) int { return cmp.Compare(a.ID, b.ID) })
+	return out
+}
+
+// module returns what the core itself knows about module id.
+func (h *handler) module(id string, reg map[string]Registered) moduleJSON {
+	m := moduleJSON{ID: id, Name: map[string]string{}, State: StateUnknown, URL: h.opts.URLs[id]}
+	if r, ok := reg[id]; ok {
+		m.SignIn = true
+		m.Version = r.Version
+		if len(r.Name) > 0 {
+			m.Name = r.Name
+		}
+	}
+	if h.opts.Disturbed != nil {
+		m.Disturbed = h.opts.Disturbed(id)
+	}
+	return m
+}
+
+// Normalize maps the container states of a module to one of the states
+// of the answer. A module with a database is only running when its
+// database runs and is healthy too.
+func Normalize(s Status) string {
+	mod := containerState(s.State, s.Health)
+	if s.Database == "" {
+		return mod
+	}
+	db := containerState(s.DBState, s.DBHealth)
+	switch {
+	case mod == StateStopped || mod == StateUnknown || mod == StateFailing:
+		return mod
+	case db == StateFailing || db == StateStopped:
+		return StateFailing
+	case db == StateUnknown:
+		return StateUnknown
+	case mod == StateStarting || db == StateStarting:
+		return StateStarting
+	}
+	return StateRunning
+}
+
+func containerState(state, health string) string {
+	switch state {
+	case "running":
+		switch health {
+		case "unhealthy":
+			return StateFailing
+		case "starting":
+			return StateStarting
+		}
+		return StateRunning
+	case "created":
+		return StateStarting
+	// restarting: the container keeps crashing (restart policy unless-stopped).
+	case "restarting", "dead":
+		return StateFailing
+	case "exited", "paused", "removing", "not created":
+		return StateStopped
+	}
+	return StateUnknown
+}
+
+type errorJSON struct {
+	Error string `json:"error"`
+}
+
+func writeError(w http.ResponseWriter, status int, code string) {
+	writeJSON(w, status, errorJSON{Error: code})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}

@@ -42,6 +42,10 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       "postgres" also gets its own PostgreSQL container and credentials.
   vos-supervisor list [--dir <dir>]
       Shows the installed modules and the state of their containers.
+  vos-supervisor serve --socket <path> [--socket-group <group>] [--dir <dir>]
+      Answers GET /v1/modules on a unix socket (never TCP) with the state
+      and resource usage of the installed modules, for vos-core. Reads
+      only; stops on SIGTERM and removes the socket.
   vos-supervisor stop <id> [--dir <dir>]
       Stops the module's container; it stays stopped until start.
   vos-supervisor start <id> [--dir <dir>]
@@ -58,6 +62,10 @@ Flags:
   --allow-rootful    accept a Docker daemon running as root (development only)
   --purge            remove: also delete the module's data, irrevocably
   --yes              remove --purge: do not ask for confirmation
+  --socket <path>    serve: absolute path of the socket; its directory must
+                     belong to you and not be writable by group or others
+  --socket-group <g> serve: group of the socket (mode 0660), e.g. the group
+                     vos-core runs as; a name or the numeric group ID
   --dir <dir>        state directory (or VOS_SUPERVISOR_DIR), default
                      /var/lib/vereinos-supervisor; must belong to you, mode 0700
 
@@ -109,6 +117,8 @@ func Main(ctx context.Context, args []string, env Env) int {
 		err = install(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "list":
 		err = list(ctx, args[1:], env, log)
+	case len(args) >= 1 && args[0] == "serve":
+		err = serve(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "stop":
 		err = stop(ctx, args[1:], env, log)
 	case len(args) >= 1 && args[0] == "start":
@@ -503,56 +513,37 @@ func list(ctx context.Context, args []string, env Env, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(modulesDir(dir))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	mods, complete, err := collect(ctx, env.Docker, dir, false, log)
+	if err != nil {
 		return err
 	}
-	var states []State
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		s, err := readState(filepath.Join(modulesDir(dir), e.Name()))
-		if err != nil {
-			return err
-		}
-		if s != nil {
-			states = append(states, *s)
-		}
-	}
-	if len(states) == 0 {
+	if len(mods) == 0 {
 		fmt.Fprintln(env.Stdout, "no modules installed; install one with: vos-supervisor install --manifest <module.json>")
 		return nil
 	}
-	var failed error
 	tw := tabwriter.NewWriter(env.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "ID\tVERSION\tDIGEST\tSTATE")
-	for _, s := range states {
-		state := "not created"
-		cs, err := env.Docker.ComposePS(ctx, Project(s.ID), composePath(dir, s.ID))
-		switch {
-		case err != nil:
-			state = "unknown"
-			log.Error("container state unknown", "module", s.ID, "err", err)
-			failed = errors.New("could not read the state of every module")
-		default:
-			state = serviceState(cs, s.ID).State
-			if s.Database == "postgres" {
-				// A running db is shown only while it is not healthy (yet).
-				switch db := serviceState(cs, dbService); {
-				case db.State != "running":
-					state += " (db: " + db.State + ")"
-				case db.Health != "" && db.Health != "healthy":
-					state += " (db: " + describe(db) + ")"
-				}
+	for _, m := range mods {
+		state := m.State
+		if m.Database == "postgres" && m.State != stateUnknown {
+			// A running db is shown only while it is not healthy (yet).
+			db := Container{State: m.DBState, Health: m.DBHealth}
+			switch {
+			case db.State != "running":
+				state += " (db: " + db.State + ")"
+			case db.Health != "" && db.Health != "healthy":
+				state += " (db: " + describe(db) + ")"
 			}
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", s.ID, s.Version, s.Digest, state)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", m.ID, m.Version, m.Digest, state)
 	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	return failed
+	if !complete {
+		return errors.New("could not read the state of every module")
+	}
+	return nil
 }
 
 // parseWithID parses flags that may come before or after the one module

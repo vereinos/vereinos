@@ -1,4 +1,4 @@
-import { Bell, Building2, CalendarDays, House, Inbox, KeyRound, LayoutGrid, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Bell, Blocks, Building2, CalendarDays, House, Inbox, KeyRound, LayoutGrid, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
 import { CALENDAR_PATH } from '@/lib/calendar';
@@ -7,6 +7,7 @@ import { INBOX_ADMIN_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
 import { RIGHT_CLUB_WRITE } from '@/lib/club';
 import { RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { MEMBERS_PATH } from '@/lib/members';
+import { MODULES_PATH } from '@/lib/modules';
 import { NOTIFICATIONS_PATH } from '@/lib/notifications';
 import { RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
 
@@ -33,8 +34,9 @@ export const MEMBER_DESTINATIONS: Destination[] = [
 
 /**
  * The administration area under /verwaltung. At most five: the M3
- * navigation bar below 600px holds no more. Room for later (modules,
- * operations, terminal) is planned, but they are no destinations yet.
+ * navigation bar below 600px holds no more. Room for later (operations,
+ * terminal) is planned, but they are no destinations yet; modules are a
+ * tile (ADMIN_TILES).
  */
 export const ADMIN_DESTINATIONS: Destination[] = [
   { to: ADMIN_PATH, label: 'nav.overview', icon: LayoutGrid },
@@ -51,4 +53,5 @@ export const ADMIN_DESTINATIONS: Destination[] = [
  */
 export const ADMIN_TILES: Destination[] = [
   { to: INBOX_ADMIN_PATH, label: 'nav.inbox', icon: Inbox, anyOf: [RIGHT_INBOX_MANAGE], hint: 'admin.home.inbox' },
+  { to: MODULES_PATH, label: 'nav.modules', icon: Blocks, anyOf: [RIGHT_SYSTEM_READ], hint: 'admin.home.modules' },
 ];

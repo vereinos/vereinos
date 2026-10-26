@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"sort"
@@ -35,6 +36,7 @@ const (
 	envHTTPSAddr = "VOS_TLS_HTTPS_ADDR"
 	envACMEDir   = "VOS_ACME_DIRECTORY_URL"
 	envQuota     = "VOS_INBOX_QUOTA_MB"
+	envSocket    = "VOS_SUPERVISOR_SOCKET"
 
 	maxFileSize = 1 << 20
 
@@ -43,6 +45,10 @@ const (
 
 	// maxInboxQuotaMB bounds inbox_quota_mb (1 TiB); see docs/postfach.md.
 	maxInboxQuotaMB = 1 << 20
+
+	// maxSocketPath is the longest unix socket path that fits sun_path on
+	// Linux and macOS.
+	maxSocketPath = 103
 )
 
 // TLS modes.
@@ -92,6 +98,9 @@ type Config struct {
 	ACMEDirectoryURL string `json:"acme_directory_url"`
 	// InboxQuotaMB limits all PDFs of the inbox together, in MiB.
 	InboxQuotaMB int `json:"inbox_quota_mb"`
+	// SupervisorSocket is the unix socket of vos-supervisor serve, which
+	// tells the state of the modules; empty means not connected.
+	SupervisorSocket string `json:"supervisor_socket"`
 
 	// File is the configuration file that was read, or "" if none was used.
 	File string `json:"-"`
@@ -106,7 +115,7 @@ type Config struct {
 type sources struct {
 	addr, dataDir, logLevel, retention, publicURL, trustedProxies string
 	tls, httpAddr, httpsAddr, acmeDir                             string
-	quota                                                         string
+	quota, socket                                                 string
 }
 
 // fileConfig uses pointers to tell a missing key from an empty value.
@@ -122,6 +131,7 @@ type fileConfig struct {
 	TLSHTTPSAddr         *string   `json:"tls_https_addr"`
 	ACMEDirectoryURL     *string   `json:"acme_directory_url"`
 	InboxQuotaMB         *int      `json:"inbox_quota_mb"`
+	SupervisorSocket     *string   `json:"supervisor_socket"`
 }
 
 var logLevels = map[string]slog.Level{
@@ -184,6 +194,7 @@ func Load(environ []string) (Config, error) {
 		{envHTTPAddr, &cfg.TLSHTTPAddr, &cfg.src.httpAddr},
 		{envHTTPSAddr, &cfg.TLSHTTPSAddr, &cfg.src.httpsAddr},
 		{envACMEDir, &cfg.ACMEDirectoryURL, &cfg.src.acmeDir},
+		{envSocket, &cfg.SupervisorSocket, &cfg.src.socket},
 	} {
 		if v, ok := env[e.name]; ok {
 			*e.val, *e.src = v, e.name
@@ -228,6 +239,7 @@ func (c *Config) applyFile(fc fileConfig, path string) {
 	set(&c.TLSHTTPAddr, &c.src.httpAddr, fc.TLSHTTPAddr, path)
 	set(&c.TLSHTTPSAddr, &c.src.httpsAddr, fc.TLSHTTPSAddr, path)
 	set(&c.ACMEDirectoryURL, &c.src.acmeDir, fc.ACMEDirectoryURL, path)
+	set(&c.SupervisorSocket, &c.src.socket, fc.SupervisorSocket, path)
 	if fc.TrustedProxies != nil {
 		c.TrustedProxies, c.src.trustedProxies = *fc.TrustedProxies, path
 	}
@@ -269,7 +281,7 @@ func parseEnv(environ []string) (known map[string]string, unknown []string) {
 		}
 		switch name {
 		case envConfig, envAddr, envDataDir, envLogLevel, envRetention, envPublicURL, envProxies,
-			envTLS, envHTTPAddr, envHTTPSAddr, envACMEDir, envQuota:
+			envTLS, envHTTPAddr, envHTTPSAddr, envACMEDir, envQuota, envSocket:
 			known[name] = val
 		default:
 			if !seen[name] {
@@ -434,6 +446,10 @@ func (c Config) Validate() error {
 	}
 	if _, err := ParsePublicURL(c.PublicURL); err != nil {
 		fail("public_url", c.PublicURL, c.src.publicURL, err.Error())
+	}
+	if p := c.SupervisorSocket; p != "" && (!filepath.IsAbs(p) || filepath.Clean(p) != p || len(p) > maxSocketPath) {
+		fail("supervisor_socket", p, c.src.socket,
+			fmt.Sprintf("is not an absolute, clean path of at most %d bytes, e.g. /run/vereinos-supervisor/supervisor.sock", maxSocketPath))
 	}
 	for _, e := range c.TrustedProxies {
 		if _, err := parseProxy(e); err != nil {

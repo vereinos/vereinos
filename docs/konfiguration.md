@@ -11,6 +11,7 @@
 | `inbox_quota_mb` | `VOS_INBOX_QUOTA_MB` | `2048` | ganze Zahl von 1 bis 1048576 (MiB) |
 | `log_level`       | `VOS_LOG_LEVEL` | `info`              | `debug`, `info`, `warn` oder `error`                           |
 | `member_retention_years` | `VOS_MEMBER_RETENTION_YEARS` | `3` | ganze Zahl von 0 bis 10 |
+| `supervisor_socket` | `VOS_SUPERVISOR_SOCKET` | leer (nicht verbunden) | absoluter Pfad ohne `..`, höchstens 103 Byte, z. B. `/run/vereinos-supervisor/supervisor.sock` (siehe [Supervisor verbinden](#supervisor-verbinden)) |
 | `public_url`      | `VOS_PUBLIC_URL` | `http://localhost:8300` | `https://<hostname>[:port]` oder `http://localhost[:port]`, ohne Pfad; keine IP-Adresse (siehe [Öffentliche Adresse](#öffentliche-adresse)) |
 | `trusted_proxies` | `VOS_TRUSTED_PROXIES` | leer (keinem Proxy glauben) | Liste von IP-Adressen oder CIDR-Netzen, z. B. `["127.0.0.1", "172.30.0.2"]`; in der Variable durch Komma getrennt (leere Einträge werden übersprungen); kein `/0`, keine gesetzten Host-Bits, keine Zone (siehe [Reverse-Proxy](#reverse-proxy)) |
 | `tls` | `VOS_TLS` | `off` | `off` (Kern spricht http, für Entwicklung und Betrieb hinter einem Reverse-Proxy) oder `acme` (Kern holt Zertifikate selbst, siehe [TLS mit ACME](tls.md)) |
@@ -21,6 +22,14 @@
 `member_retention_years` ist die Löschfrist für ausgetretene Mitglieder: so viele volle Kalenderjahre nach dem Jahr des Austritts bleiben die Daten erhalten, danach löscht der Kern sie selbst. Begründung des Standards und Beispiele: [Mitglieder](mitglieder.md#löschfrist). Der Kern liest die Frist nur beim Start. Eine geänderte Frist gilt deshalb erst nach einem Neustart von `vos-core`; eine kürzere Frist wirkt dann gleich beim Löschlauf direkt nach dem Start, auch für früher Ausgetretene. Ohne Neustart rechnen die Läufe alle 24 Stunden weiter mit der alten Frist.
 
 `inbox_quota_mb` begrenzt den Platz aller PDFs im [Postfach](postfach.md) zusammen (Verzeichnis `<data_dir>/inbox`); gleicher Inhalt zählt einmal. Darüber lehnt der Kern neue Dokumente mit `507 quota_exceeded` ab. Das Verzeichnis gehört zur Sicherung wie `core.db` und `core.key`. Der Wert gilt ab dem nächsten Start.
+
+## Supervisor verbinden
+
+`supervisor_socket` ist der Unix-Socket von `vos-supervisor serve` (siehe [Supervisor](supervisor.md#schnittstelle-für-den-kern)). Darüber liest der Kern Zustand und Verbrauch der Module für die Seite **Verwaltung → Module**; er ändert darüber nichts. Leer heißt „nicht verbunden“: Die Seite zeigt dann nur die zur Anmeldung eingetragenen Module mit Zustand „unbekannt“. Der Kern prüft beim Start nur die Form des Pfads, nicht, ob der Socket existiert: Antwortet der Supervisor nicht innerhalb von 3 Sekunden, zeigt die Seite „Zustand gerade nicht abrufbar“, und der Kern läuft unverändert weiter. Der Benutzer des Kerns braucht Schreibrecht am Socket, also die Gruppe aus `--socket-group`. Der Wert gilt ab dem nächsten Start.
+
+```sh
+sudo vos-core config set supervisor_socket /run/vereinos-supervisor/supervisor.sock
+```
 
 Der Standard für `addr` lauscht nur lokal. Wer den Kern im Netz erreichbar machen will, muss das ausdrücklich einstellen (siehe [Erreichbarkeit im Netz](#erreichbarkeit-im-netz)).
 
@@ -266,7 +275,7 @@ Von sich aus baut der Kern keine Verbindung nach außen auf. Ausnahmen sind TLS 
 - die öffentlichen Schlüssel (`jwks_uri`; einmal am Tag, bei einem unbekannten Schlüssel höchstens einmal pro Minute erneut),
 - den Token-Endpunkt beim Abschluss jeder externen Anmeldung.
 
-Nur `https`, höchstens 10 Sekunden je Anfrage, Antworten höchstens 256 KiB, Weiterleitungen werden nicht verfolgt. Der Kern verbindet sich dabei nur mit öffentlichen Adressen: Löst ein Host (auch ein Endpunkt aus der Discovery) auf eine Loopback-, private (`10/8`, `172.16/12`, `192.168/16`, `fc00::/7`), link-lokale (z. B. `169.254.169.254`), unspezifizierte, Multicast- oder sonst nicht öffentliche Adresse auf, bricht er ab, ohne zu verbinden. Geprüft wird die tatsächlich verwendete Adresse nach der Namensauflösung, also auch bei wechselnden DNS-Antworten. Ein selbst betriebener Anbieter (z. B. Keycloak) muss deshalb unter einer öffentlichen Adresse erreichbar sein. Ein Proxy aus `HTTPS_PROXY` wird **nicht** genutzt, weil die Prüfung hinter einem Proxy nicht greifen würde. Eine Firewall, die ausgehende Verbindungen sperrt, muss für eingeschaltete Anbieter deren Hosts erlauben (Google: `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`; Microsoft: `login.microsoftonline.com`). Ohne eingeschalteten Anbieter gibt es keine ausgehende Verbindung.
+Nur `https`, höchstens 10 Sekunden je Anfrage, Antworten höchstens 256 KiB, Weiterleitungen werden nicht verfolgt. Der Kern verbindet sich dabei nur mit öffentlichen Adressen: Löst ein Host (auch ein Endpunkt aus der Discovery) auf eine Loopback-, private (`10/8`, `172.16/12`, `192.168/16`, `fc00::/7`), link-lokale (z. B. `169.254.169.254`), unspezifizierte, Multicast- oder sonst nicht öffentliche Adresse auf, bricht er ab, ohne zu verbinden. Geprüft wird die tatsächlich verwendete Adresse nach der Namensauflösung, also auch bei wechselnden DNS-Antworten. Ein selbst betriebener Anbieter (z. B. Keycloak) muss deshalb unter einer öffentlichen Adresse erreichbar sein. Ein Proxy aus `HTTPS_PROXY` wird **nicht** genutzt, weil die Prüfung hinter einem Proxy nicht greifen würde. Eine Firewall, die ausgehende Verbindungen sperrt, muss für eingeschaltete Anbieter deren Hosts erlauben (Google: `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`; Microsoft: `login.microsoftonline.com`). Ohne eingeschalteten Anbieter gibt es keine ausgehende Verbindung. Lokal verbindet er sich mit gesetztem `supervisor_socket` mit dem Unix-Socket des Supervisors (kein Netz, siehe [Supervisor verbinden](#supervisor-verbinden)).
 
 **TLS mit ACME:** Mit `"tls": "acme"` spricht der Kern außerdem mit dem ACME-Verzeichnis aus `acme_directory_url` (Standard Let's Encrypt, `acme-v02.api.letsencrypt.org`) und für den Probelauf mit Let's Encrypt Staging (`acme-staging-v02.api.letsencrypt.org`). Nur `https`, mit Zeitlimit (10 Sekunden Verbindungsaufbau, 30 Sekunden je Anfrage), ohne Proxy aus `HTTPS_PROXY`, ohne Weiterleitungen. Dazu kommt der Selbsttest: Der Kern ruft seine eigenen, per DNS aufgelösten Adressen auf Port 80 auf (`/.well-known/acme-challenge/…`, 15 Sekunden). Eine Firewall für ausgehende Verbindungen muss diese Hosts und Port 80 zu den eigenen Adressen erlauben. Details: [TLS mit ACME](tls.md). Der Schritt „Domain“ der Oberfläche fragt auf Knopfdruck zusätzlich das DNS und probt mit `"tls": "acme"` Port 80 nur öffentlicher Adressen; mit `"tls": "off"` nur DNS (siehe [In der Oberfläche](tls.md#in-der-oberfläche)). Externe Dienste zum Ermitteln der eigenen IP fragt er nicht.
 
@@ -338,7 +347,7 @@ WARN unknown VOS_ environment variables, not used by vos-core names=[VOS_ADRR]
 
 Der Kern lauscht dann weiter auf dem bisherigen `addr` – gemeint war hier `VOS_ADDR`.
 
-Beim Start protokolliert der Kern `addr`, `data_dir`, `log_level`, `member_retention_years`, `public_url`, `trusted_proxies` und die genutzte Konfigurationsdatei (`none`, wenn keine gelesen wurde). Mit `"tls": "acme"` stehen statt `addr` dort `tls`, `tls_http_addr`, `tls_https_addr` und `acme_directory_url`. Diese Zeile richtet sich nach `log_level` und fehlt bei `warn` oder `error`; die Start-Warnungen oben erscheinen dagegen immer.
+Beim Start protokolliert der Kern `addr`, `data_dir`, `log_level`, `member_retention_years`, `public_url`, `trusted_proxies`, `supervisor_socket` und die genutzte Konfigurationsdatei (`none`, wenn keine gelesen wurde). Mit `"tls": "acme"` stehen statt `addr` dort `tls`, `tls_http_addr`, `tls_https_addr` und `acme_directory_url`. Diese Zeile richtet sich nach `log_level` und fehlt bei `warn` oder `error`; die Start-Warnungen oben erscheinen dagegen immer.
 
 ## Fehlermeldungen und Exit-Codes
 

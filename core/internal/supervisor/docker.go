@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -30,6 +32,17 @@ type Docker interface {
 	// ComposeProject reports whether the network or volume (kind) name
 	// exists and, if so, its Compose project label ("" if it has none).
 	ComposeProject(ctx context.Context, kind, name string) (project string, exists bool, err error)
+	// Stats samples memory and CPU of the named running containers once,
+	// keyed by container name. A container missing in the answer has no
+	// usage; a value docker cannot tell is nil.
+	Stats(ctx context.Context, names []string) (map[string]Usage, error)
+}
+
+// Usage is what `docker stats` reports for one container; nil means unknown.
+type Usage struct {
+	MemoryBytes *int64
+	// CPUPercent is relative to one CPU core, as docker reports it.
+	CPUPercent *float64
 }
 
 // Info is the part of `docker info` the supervisor checks.
@@ -78,6 +91,8 @@ type CLI struct {
 	UpTimeout time.Duration
 	// StopTimeout limits `compose stop` and `compose down`; zero means 2 minutes.
 	StopTimeout time.Duration
+	// StatsTimeout limits `docker stats`; zero means 10 seconds.
+	StatsTimeout time.Duration
 }
 
 func (c *CLI) bin() string {
@@ -233,6 +248,92 @@ func (c *CLI) ComposeProject(ctx context.Context, kind, name string) (string, bo
 		return "", false, fmt.Errorf("docker %s inspect: unexpected output: %w", kind, err)
 	}
 	return labels[composeProjectLabel], true, nil
+}
+
+func (c *CLI) Stats(ctx context.Context, names []string) (map[string]Usage, error) {
+	if len(names) == 0 {
+		return map[string]Usage{}, nil
+	}
+	args := append([]string{"stats", "--no-stream", "--format", "{{json .}}", "--"}, names...)
+	out, err := c.run(ctx, orDefault(c.StatsTimeout, 10*time.Second), args...)
+	if err != nil {
+		return nil, err
+	}
+	return parseStats(out), nil
+}
+
+// parseStats reads one JSON object per line of `docker stats --format
+// '{{json .}}'`. A line that is no JSON object or has no name is skipped; a
+// value that does not parse (e.g. "--") becomes nil. It never fails.
+func parseStats(out []byte) map[string]Usage {
+	usage := map[string]Usage{}
+	for _, line := range bytes.Split(out, []byte("\n")) {
+		line = bytes.TrimSpace(line)
+		if len(line) == 0 {
+			continue
+		}
+		var row struct {
+			Name, Container, MemUsage, CPUPerc string
+		}
+		if err := json.Unmarshal(line, &row); err != nil {
+			continue
+		}
+		name := row.Name
+		if name == "" {
+			name = row.Container
+		}
+		if name == "" {
+			continue
+		}
+		used, _, _ := strings.Cut(row.MemUsage, "/")
+		usage[name] = Usage{MemoryBytes: parseSize(used), CPUPercent: parsePercent(row.CPUPerc)}
+	}
+	return usage
+}
+
+// sizeUnits are the units docker prints for sizes: binary for memory,
+// decimal for some other columns and older versions.
+var sizeUnits = []struct {
+	suffix string
+	factor float64
+}{
+	// Longer suffixes first, so "MiB" is not read as "B".
+	{"KiB", 1 << 10}, {"MiB", 1 << 20}, {"GiB", 1 << 30}, {"TiB", 1 << 40},
+	{"kB", 1e3}, {"KB", 1e3}, {"MB", 1e6}, {"GB", 1e9}, {"TB", 1e12},
+	{"B", 1},
+}
+
+// parseSize reads a size such as "1.5MiB" or "512B" as bytes; nil if it
+// is not one.
+func parseSize(s string) *int64 {
+	s = strings.TrimSpace(s)
+	for _, u := range sizeUnits {
+		num, ok := strings.CutSuffix(s, u.suffix)
+		if !ok {
+			continue
+		}
+		f, err := strconv.ParseFloat(strings.TrimSpace(num), 64)
+		// 1<<62 bytes is far beyond any real container; it keeps int64 safe.
+		if err != nil || math.IsNaN(f) || f < 0 || f*u.factor > 1<<62 {
+			return nil
+		}
+		n := int64(math.Round(f * u.factor))
+		return &n
+	}
+	return nil
+}
+
+// parsePercent reads a percentage such as "3.25%"; nil if it is not one.
+func parsePercent(s string) *float64 {
+	num, ok := strings.CutSuffix(strings.TrimSpace(s), "%")
+	if !ok {
+		return nil
+	}
+	f, err := strconv.ParseFloat(strings.TrimSpace(num), 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f < 0 {
+		return nil
+	}
+	return &f
 }
 
 // withoutEnv returns env without the variable key.

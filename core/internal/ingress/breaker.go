@@ -81,6 +81,14 @@ func (b *breaker) allow() bool {
 	}
 }
 
+// tripped reports whether the breaker holds requests back or tests the
+// module with a single probe: open or half-open.
+func (b *breaker) tripped() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.state != stateClosed
+}
+
 func (b *breaker) done(o outcome) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

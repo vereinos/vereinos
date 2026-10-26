@@ -2,13 +2,14 @@
 
 Der Supervisor betreibt Module als Container. Er ist ein eigenes Programm neben dem Kern und das einzige in VereinOS, das mit Docker spricht (siehe [Architektur](architektur.md), Abschnitt 2). Der Kern kennt Docker nicht und läuft auch ohne Supervisor.
 
-In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten**, die installierten Module **auflisten** und ein Modul **anhalten, wieder starten und entfernen** – wahlweise mit seinen Daten. Ein Modul mit `database: "postgres"` bekommt dabei eine eigene PostgreSQL-Instanz (siehe [PostgreSQL je Modul](#postgresql-je-modul)). Ingress (#15), die Oberfläche (#16) und Updates mit Signaturprüfung (#20) folgen.
+In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`) **installieren und starten**, die installierten Module **auflisten**, dem Kern ihren Zustand und Verbrauch über einen Unix-Socket **melden** (siehe [Schnittstelle für den Kern](#schnittstelle-für-den-kern)) und ein Modul **anhalten, wieder starten und entfernen** – wahlweise mit seinen Daten. Ein Modul mit `database: "postgres"` bekommt dabei eine eigene PostgreSQL-Instanz (siehe [PostgreSQL je Modul](#postgresql-je-modul)). Ingress (#15), die Oberfläche (#16) und Updates mit Signaturprüfung (#20) folgen.
 
 ## Befehle
 
 ```sh
 vos-supervisor install --manifest modules/<id>/module.json [--digest sha256:…] [--no-pull] [--allow-rootful] [--dir <ordner>]
 vos-supervisor list [--dir <ordner>]
+vos-supervisor serve --socket <pfad> [--socket-group <gruppe>] [--dir <ordner>]
 vos-supervisor stop <id> [--dir <ordner>]
 vos-supervisor start <id> [--dir <ordner>]
 vos-supervisor remove <id> [--purge] [--yes] [--dir <ordner>]
@@ -22,6 +23,8 @@ vos-supervisor remove <id> [--purge] [--yes] [--dir <ordner>]
 | `--allow-rootful` | erlaubt einen Docker-Daemon, der als root läuft, mit Warnung. **Nur für die Entwicklung**, etwa mit Docker Desktop. |
 | `--purge` | nur `remove`: auch die Daten des Moduls löschen, unwiederbringlich. |
 | `--yes` | nur `remove --purge`: ohne Sicherheitsabfrage. |
+| `--socket` | nur `serve`: absoluter Pfad des Unix-Sockets, höchstens 103 Byte. |
+| `--socket-group` | nur `serve`: Gruppe des Sockets, in der Regel die Gruppe, unter der `vos-core` läuft; Name oder numerische Gruppen-ID. |
 | `--dir` | Zustandsordner, sonst `VOS_SUPERVISOR_DIR`, sonst `/var/lib/vereinos-supervisor`. |
 
 `install` geht so vor:
@@ -73,6 +76,76 @@ Meldungen gehen über `log/slog` nach stderr, die Tabelle von `list` nach stdout
 ## Docker-Zugriff
 
 Der Supervisor ruft die Docker-CLI (`docker`, `docker compose`) ohne Shell mit fester Argumentliste auf, jeden Aufruf mit Zeitlimit (`pull` 10 Minuten, `compose up`, `stop` und `down` 2 Minuten, sonst 30 Sekunden). Die Umgebung wird durchgereicht; `DOCKER_HOST` wählt also den Daemon, etwa den rootless-Socket `unix:///run/user/<uid>/docker.sock`. Eine Go-Bibliothek für Docker nutzt er bewusst nicht: Das Docker-SDK zöge viele Module in die Lieferkette (CRA).
+
+## Schnittstelle für den Kern
+
+Der Kern spricht nie mit Docker und importiert das Supervisor-Paket nicht. Was er über die Module wissen will, fragt er `vos-supervisor serve` (Vorbild: der Supervisor von Home Assistant mit `/addons/<slug>/stats`). In dieser Stufe nur lesend; Installieren und Entfernen über die Oberfläche folgen.
+
+```sh
+sudo install -d -m 0750 -o <supervisor-benutzer> -g <gruppe des kerns> /run/vereinos-supervisor
+vos-supervisor serve --socket /run/vereinos-supervisor/supervisor.sock --socket-group <gruppe des kerns>
+sudo vos-core config set supervisor_socket /run/vereinos-supervisor/supervisor.sock   # dann Kern neu starten
+```
+
+**Socket statt Port.** `serve` spricht HTTP/1.1 nur über einen Unix-Socket, nie über TCP. Vor dem Start prüft es:
+
+- Der Elternordner des Sockets muss ein echtes Verzeichnis sein (kein Symlink), dem eigenen Benutzer gehören und darf für Gruppe und andere nicht schreibbar sein (wie beim [Zustandsordner](#zustandsordner), aber ohne `0700`, denn die Gruppe des Kerns muss hinein). Fehlt er, legt `serve` ihn nicht an. Sonst Exit-Code 2 mit dem passenden `chmod` oder `install -d`.
+- Liegt am Pfad schon eine Datei, wird sie nur ersetzt, wenn sie ein Socket ist, auf dem niemand mehr lauscht (etwa nach einem Absturz). Jede andere Datei bleibt unangetastet, ebenso ein Socket, an dem noch ein Prozess lauscht: Exit-Code 2.
+- Der Socket entsteht mit Umask `0177` und bekommt dann Rechte `0660`; mit `--socket-group` per `chown` die Gruppe. Ein Name wird über `os/user` aufgelöst; ohne cgo gebaut, findet das nur Gruppen aus `/etc/group`, nicht aus LDAP oder Active Directory. Dann hilft die numerische Gruppen-ID (`getent group <name>`). Unbekannte Gruppe oder ein `chown`, das scheitert (der Benutzer ist nicht Mitglied der Gruppe), enden mit Exit-Code 2.
+- Zustandsordner und `modules/` werden wie bei `stop` geprüft, aber nicht angelegt. Fehlen sie, meldet `serve` einfach keine Module.
+
+SIGTERM (oder Strg+C) beendet `serve` sauber (höchstens 5 Sekunden für laufende Anfragen) und löscht den Socket. Server-Grenzen: `ReadHeaderTimeout` und `ReadTimeout` 5 Sekunden, `WriteTimeout` 15 Sekunden, Kopfzeilen höchstens 8 KiB. Unter Windows (AF_UNIX ab Windows 10) prüft `serve` nur Verzeichnis und Symlink; `--socket-group` geht dort nicht.
+
+Erreichbar ist der Supervisor so nur für Prozesse mit Zugriff auf die Socket-Datei: den Supervisor-Benutzer und die Gruppe des Kerns. Module erreichen ihn nicht: Der Socket liegt außerhalb jedes Compose-Mounts, und Container haben kein Host-Netz. Ein übernommener Kern kann darüber nur Zustand und Verbrauch lesen.
+
+**Endpunkt.** Einziger Endpunkt ist `GET /v1/modules`. Der Pfad muss genau stimmen (kein Bereinigen, `/v1/../v1/modules` oder `%2e%2e` ergeben `404`, keine Weiterleitung); andere Pfade `404`, andere Methoden `405` mit `Allow: GET`. Fehler sind JSON (`{"error":"not_found"}`). Die Antwort hat `Cache-Control: no-store`:
+
+```json
+{"modules": [{
+  "id": "imkerei", "name": {"de": "Imkerei", "en": "Beekeeping"}, "version": "2026.10.0",
+  "digest": "sha256:…", "installed_at": "2026-10-23T10:00:00Z", "database": "postgres",
+  "state": "running", "health": "", "db_state": "running", "db_health": "healthy",
+  "resources": {"memory_limit_mb": 640, "cpu_limit": 1.5, "memory_used_bytes": 125829120, "cpu_percent": 3.25}
+}]}
+```
+
+| Feld | Herkunft |
+| --- | --- |
+| `id`, `version`, `digest`, `installed_at`, `database` | `state.json` (`database` ist `""` ohne `postgres`) |
+| `name` | gespeicherte `module.json`; `null`, wenn sie nicht mehr gültig ist |
+| `state`, `health` | `docker compose ps` wie bei `list`: Containerzustand (`running`, `exited`, `restarting`, …, `not created`, `unknown`, wenn Docker nicht antwortet) und Health (`healthy`, `unhealthy`, `starting` oder `""`) |
+| `db_state`, `db_health` | dasselbe für den Dienst `db`, sonst `""` |
+| `memory_limit_mb`, `cpu_limit` | gespeicherte `compose.json`: `mem_limit` (in MiB) und `cpus` aller Dienste addiert, also Modul und `db` |
+| `memory_used_bytes`, `cpu_percent` | `docker stats`, Modul und `db` addiert; `cpu_percent` bezogen auf einen Kern wie bei Docker. Ein angehaltener Container zählt `0`. `null`, wenn ein Wert fehlt oder Docker nicht antwortet |
+
+Logs, Umgebungsvariablen, Pfade der Zugangsdaten und Inhalte der Compose-Datei gibt `serve` nie heraus.
+
+**Docker.** `list` und `serve` nutzen dieselbe Sammelfunktion; `list` fragt `docker stats` nicht. `serve` ruft für alle laufenden Container zusammen einmal `docker stats --no-stream --format '{{json .}}' -- <container…>` auf (ohne Shell, Zeitlimit 10 Sekunden). Werte wie `1.5MiB / 256MiB` (KiB, MiB, GiB, TiB, auch kB, MB, GB), `0.00%` und `--` werden gelesen; was nicht passt, wird `null`, kaputte Zeilen fallen weg, nie ein Absturz. Das Ergebnis hält `serve` 10 Sekunden vor. Ein Mutex sorgt dafür, dass Docker nie parallel gefragt wird: Gleichzeitige Anfragen warten auf denselben Lauf. Eine Sammlung dauert höchstens 12 Sekunden, und ein Client, der vorher auflegt, bricht sie nicht ab. Die Sperrdatei nimmt `serve` nicht (nur Lesen, wie `list`). Ins Log kommen nur Modul-ID und Fehler.
+
+**Kern.** Mit `supervisor_socket` (siehe [Konfiguration](konfiguration.md#supervisor-verbinden)) fragt der Kern bei jedem Aufruf von `GET /api/v1/modules` (Recht `core.system.read`, ohne Sitzung `401`, ohne Recht `403`) den Supervisor: eigener Transport nur zum Socket, kein Proxy, keine Weiterleitungen, insgesamt höchstens 3 Sekunden, Antwort höchstens 256 KiB. Die Antwort gilt als nicht vertrauenswürdig: Jede ID muss eine gültige Modul-ID sein, die Version eine Kalenderversion, Namen kurz und ohne Steuerzeichen, Zustände aus der festen Liste oben, Zahlen nicht negativ und begrenzt. Ein unpassender Eintrag fällt weg und wird mit Modul-ID (falls gültig) und Art des Problems geloggt, nie mit Inhalt. Ein langsamer, fehlender oder kaputter Supervisor führt nie zu `5xx`, sondern zu `"supervisor": "unavailable"`.
+
+```json
+{"supervisor": "ok", "modules": [{
+  "id": "imkerei", "name": {"de": "Imkerei", "en": "Beekeeping"}, "version": "2026.10.0", "managed": true,
+  "installed_at": "2026-10-23T10:00:00Z", "state": "running", "sign_in": true,
+  "url": "https://imkerei-k7m2qx9a.verein.example/", "disturbed": false,
+  "resources": {"memory_limit_mb": 640, "cpu_limit": 1.5, "memory_used_bytes": 125829120, "cpu_percent": 3.25}
+}]}
+```
+
+`supervisor` ist `ok`, `off` (kein `supervisor_socket`) oder `unavailable`. Der Kern ergänzt je Modul `sign_in` (es gibt einen OIDC-Client), `url` (nur, wenn der Ingress das Modul seit dem Start bedient) und `disturbed` (Circuit-Breaker des Ingress offen oder halb offen). Module, die nur im Kern als OIDC-Client eingetragen sind, erscheinen mit `managed: false`, Zustand `unknown` und `resources: null`. Den Zustand fasst der Kern so zusammen:
+
+| `state` | Container |
+| --- | --- |
+| `running` | Modul `running` (Health leer oder `healthy`), bei `postgres` auch `db` `running` und `healthy` |
+| `starting` | Modul `created` oder Health `starting`, oder `db` noch `starting` |
+| `stopped` | Modul `exited`, `paused`, `removing` oder `not created` |
+| `failing` | Modul `restarting`, `dead` oder `unhealthy`; oder das Modul läuft, aber `db` nicht oder `unhealthy` |
+| `unknown` | Docker antwortet nicht, unbekannter Zustand, oder nicht vom Supervisor verwaltet |
+
+Der Kern speichert nichts davon und schreibt keinen Eintrag ins Prüfprotokoll (nur Lesen). Personenbezogene Daten kommen nicht vor: Modul-IDs, Versionen, Zahlen.
+
+**Prüfen von Hand:** Modul installieren (siehe [Entwicklung mit Docker Desktop](#entwicklung-mit-docker-desktop)), `vos-supervisor serve --socket /tmp/vs/s.sock --dir ./.supervisor` (Ordner `/tmp/vs` mit `0700`), Kern mit `VOS_SUPERVISOR_SOCKET=/tmp/vs/s.sock` starten. Die Seite **Verwaltung → Module** zeigt „läuft“ und den Verbrauch; nach `vos-supervisor stop <id>` und „Aktualisieren“ (spätestens nach 10 Sekunden) „angehalten“. Mit `curl --unix-socket /tmp/vs/s.sock http://x/v1/modules` lässt sich die Antwort direkt ansehen.
 
 ## Härtung
 

@@ -761,3 +761,42 @@ func TestDefaultCSPNamesCore(t *testing.T) {
 		}
 	}
 }
+
+// Disturbed follows the breaker: open after five failures, still while the
+// probe has not answered well, closed again after a good probe.
+func TestDisturbed(t *testing.T) {
+	clock := &fakeClock{t: time.Date(2026, 10, 24, 9, 0, 0, 0, time.UTC)}
+	var healthy atomic.Bool
+	up := upstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		if !healthy.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	})
+	p, err := New(imkerei(up), Options{PublicURL: testPublicURL, Now: clock.Now, Logger: quiet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.Close)
+	h := p.Wrap(server.NewHandler("test"))
+	if p.Disturbed("imkerei") || p.Disturbed("unbekannt") {
+		t.Fatal("disturbed before any request")
+	}
+	for i := range 4 {
+		do(h, at("GET", "/"))
+		if p.Disturbed("imkerei") {
+			t.Fatalf("disturbed after %d failures", i+1)
+		}
+	}
+	do(h, at("GET", "/"))
+	if !p.Disturbed("imkerei") || p.Disturbed("unbekannt") {
+		t.Fatal("not disturbed after five failures")
+	}
+	clock.Add(breakerOpenFor)
+	if !p.Disturbed("imkerei") {
+		t.Fatal("not disturbed before the probe")
+	}
+	healthy.Store(true)
+	if rec := do(h, at("GET", "/")); rec.Code != http.StatusOK || p.Disturbed("imkerei") {
+		t.Fatalf("after a good probe: %d, disturbed %v", rec.Code, p.Disturbed("imkerei"))
+	}
+}
