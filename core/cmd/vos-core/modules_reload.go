@@ -104,6 +104,9 @@ func (c *core) reloadModules(ctx context.Context) error {
 	if c.back != nil {
 		c.back.Sync(c.relayedModules(next))
 	}
+	if c.backTCP != nil {
+		c.backTCP.Sync(c.relayedPorts(next))
+	}
 	logger.InfoContext(ctx, "vos-core: modules reloaded", "served", len(mods), "registered", len(manifests))
 	return nil
 }

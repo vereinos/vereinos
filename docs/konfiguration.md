@@ -8,6 +8,7 @@
 |-------------------|-----------------|---------------------|----------------------------------------------------------------|
 | `addr`            | `VOS_ADDR`      | `127.0.0.1:8300`    | `host:port`, Port 1–65535; Host darf leer sein (`:8300` = alle Schnittstellen) |
 | `data_dir`        | `VOS_DATA_DIR`  | `/var/lib/vereinos` | nicht leer (Existenz und Rechte werden hier nicht geprüft)     |
+| `dev_relay_ports` | `VOS_DEV_RELAY_PORTS` | `0` (aus) | **nur für die Entwicklung** mit Docker Desktop: Basis `B` von 1024 bis 65336; braucht `supervisor_socket`, der Port von `addr` darf nicht in `[B, B+200)` liegen (siehe [Supervisor verbinden](#supervisor-verbinden)) |
 | `inbox_quota_mb` | `VOS_INBOX_QUOTA_MB` | `2048` | ganze Zahl von 1 bis 1048576 (MiB) |
 | `log_level`       | `VOS_LOG_LEVEL` | `info`              | `debug`, `info`, `warn` oder `error`                           |
 | `member_retention_years` | `VOS_MEMBER_RETENTION_YEARS` | `3` | ganze Zahl von 0 bis 10 |
@@ -30,6 +31,8 @@
 ```sh
 sudo vos-core config set supervisor_socket /run/vereinos-supervisor/supervisor.sock
 ```
+
+**Nur Entwicklung, Docker Desktop:** Mit `dev_relay_ports` = `B` (passend zu `vos-supervisor serve --allow-rootful --dev-relay-ports B`) erreicht der Kern die Oberfläche eines Moduls unter `http://127.0.0.1:<h>` und lauscht für dessen Rückweg auf `127.0.0.1:<h+1>`, mit `h = B+2k` (100 Paare, die der Kern selbst vergibt), statt über Unix-Sockets, die nicht in die VM von Docker Desktop reichen. Beim Start schreibt der Kern eine Warnung „development only“: Jeder lokale Prozess erreicht diese Ports. Das Debian-Paket setzt den Schlüssel nie. Einzelheiten: [Supervisor, „Relay über TCP“](supervisor.md#module-mit-oberfläche-relay-über-tcp).
 
 Der Standard für `addr` lauscht nur lokal. Wer den Kern im Netz erreichbar machen will, muss das ausdrücklich einstellen (siehe [Erreichbarkeit im Netz](#erreichbarkeit-im-netz)).
 

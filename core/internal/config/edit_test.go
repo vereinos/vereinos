@@ -267,7 +267,7 @@ func TestFilePathAndEnvOverride(t *testing.T) {
 func TestKeysCoverFile(t *testing.T) {
 	// Every key of the file is editable, so a new setting cannot be forgotten.
 	got := strings.Join(Keys(), ",")
-	want := "acme_directory_url,addr,data_dir,inbox_quota_mb,log_level,member_retention_years,public_url,supervisor_socket,tls,tls_http_addr,tls_https_addr,trusted_proxies"
+	want := "acme_directory_url,addr,data_dir,dev_relay_ports,inbox_quota_mb,log_level,member_retention_years,public_url,supervisor_socket,tls,tls_http_addr,tls_https_addr,trusted_proxies"
 	if got != want {
 		t.Fatalf("Keys() = %s", got)
 	}

@@ -509,6 +509,10 @@ type core struct {
 	// back listens for the modules on the back channel; nil without
 	// supervisor_socket. Set under mods.mu (startBackchannel).
 	back *backchannel.Manager
+	// devRelayPorts is dev_relay_ports: the relays use TCP (development);
+	// then backTCP is the back channel instead of back.
+	devRelayPorts int
+	backTCP       *backchannel.TCP
 }
 
 // newCore builds the services on st. The roles catalog holds the core
@@ -630,7 +634,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	membersSvc.SetBeforeErase(eraseHooks(authSvc, inboxSvc))
 	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
 		notify: notifySvc, push: pushSvc, inbox: inboxSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
-		supervisorSocket: cfg.SupervisorSocket}, nil
+		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts}, nil
 }
 
 // topbarModules returns the app grid entries of the modules the ingress
@@ -932,6 +936,9 @@ func purgeLoop(ctx context.Context, interval time.Duration, jobs []purgeJob) {
 func logStartup(l *slog.Logger, setLevel func(slog.Level), cfg config.Config) {
 	if cfg.TLS != config.TLSACME && !cfg.LoopbackOnly() {
 		l.Warn("vos-core is reachable from the network; securing it (TLS via reverse proxy, firewall, access restrictions) is the administrator's responsibility", "addr", cfg.Addr)
+	}
+	if cfg.DevRelayPorts != 0 {
+		logDevRelay(l, cfg.DevRelayPorts)
 	}
 	if len(cfg.UnknownEnv) > 0 {
 		// Names only: values could be anything and must not end up in logs.

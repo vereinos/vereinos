@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -38,6 +39,7 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
 
   vos-supervisor install --manifest <module.json> [--digest sha256:…]
                          [--no-pull] [--allow-rootful] [--ingress-dir <dir>]
+                         [--dev-relay-port <port>] [--relay-binary <file>]
                          [--dir <dir>]
       Pulls the module's image, pins it to its digest, writes a hardened
       Compose file and starts the container. A module with database
@@ -48,7 +50,8 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       Shows the installed modules and the state of their containers.
   vos-supervisor serve --socket <path> [--socket-group <group>] [--dir <dir>]
                        [--catalog <dir>] [--no-pull] [--allow-rootful]
-                       [--allow-unverified-peer]
+                       [--allow-unverified-peer] [--dev-relay-ports <base>]
+                       [--relay-binary <file>]
       Answers vos-core on a unix socket (never TCP): the state and resource
       usage of the installed modules, the module catalog, and jobs that
       install a module of the catalog or remove one, one at a time. Only
@@ -77,9 +80,11 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
   vos-supervisor backup restore <file> --identity <file>|- [--yes] [--dir <dir>]
       Replaces the module's database with the backup. The module must be
       installed, in the version of the backup or a newer one.
-  vos-supervisor relay --listen <socket> --to <host>:<port>
+  vos-supervisor relay --listen <socket>|--listen-tcp <addr> --to <host>:<port>
+                       [--core-listen <addr> --core-to <socket>|--core-to-tcp <addr>]
       Internal: what the relay container of a module runs. Passes the
-      connections of the socket on to the module.
+      connections of the socket on to the module, and those of the module
+      to the core.
 
 Flags:
   --manifest <file>  the module manifest (module.json) to install
@@ -110,6 +115,16 @@ Flags:
   --allow-unverified-peer
                      serve: accept jobs on systems without SO_PEERCRED
                      (not Linux), development only
+  --dev-relay-ports <base>
+                     serve, with --allow-rootful, development only (Docker
+                     Desktop): the relays use TCP; the core gives each
+                     module a port <base>+2k (k < 100), published on
+                     127.0.0.1, and listens on the next one
+  --dev-relay-port <port>
+                     install: the same for one module, on <port>
+  --relay-binary <f> install, serve, with --allow-rootful, development only:
+                     the static Linux build of vos-supervisor the relay
+                     runs (GOOS=linux CGO_ENABLED=0 go build)
   --dir <dir>        state directory (or VOS_SUPERVISOR_DIR), default
                      /var/lib/vereinos-supervisor; must belong to you, mode 0700
 
@@ -245,6 +260,9 @@ type installOptions struct {
 	ingressDir string
 	// signIn is set by serve when the core set up sign-in; never by the CLI.
 	signIn *SignIn
+	// relayPort is h of the relay over TCP (development), 0 for the
+	// sockets in ingressDir.
+	relayPort int
 }
 
 func install(ctx context.Context, args []string, env Env, log *slog.Logger) error {
@@ -256,11 +274,27 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) erro
 	fs.BoolVar(&o.allowRootful, "allow-rootful", false, "accept a Docker daemon running as root (development only)")
 	fs.StringVar(&o.dir, "dir", "", "state directory")
 	fs.StringVar(&o.ingressDir, "ingress-dir", DefaultIngressDir, "directory of the relay sockets")
+	fs.IntVar(&o.relayPort, "dev-relay-port", 0, "the relay listens on 127.0.0.1:<port> instead of a socket (development only)")
+	relayBinary := fs.String("relay-binary", "", "static Linux binary for the relay instead of the own one (development only)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
 	if o.manifest == "" {
 		return usagef("install: --manifest is required")
+	}
+	if (o.relayPort != 0 || *relayBinary != "") && !o.allowRootful {
+		return usagef("install: --dev-relay-port and --relay-binary are for development only and need --allow-rootful")
+	}
+	if o.relayPort != 0 && !relayPortOK(o.relayPort) {
+		return usagef("install: --dev-relay-port %d: a port from 1024 to 65534 expected (the core listens on the next one)", o.relayPort)
+	}
+	if *relayBinary != "" {
+		if err := useRelayBinary(&env, *relayBinary); err != nil {
+			return err
+		}
+	}
+	if o.relayPort != 0 || *relayBinary != "" {
+		warnDevelopment(log, "dev_relay_port", o.relayPort, "relay_binary", *relayBinary != "")
 	}
 	if o.digest != "" && !digestPattern.MatchString(o.digest) {
 		return usagef("install: --digest %q: sha256:<64 hex digits> expected", o.digest)
@@ -301,6 +335,8 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 		}
 	case o.signIn != nil:
 		return usagef("module %s has no surface (ingress); sign-in cannot be set up for it", m.ID)
+	case o.relayPort != 0:
+		return usagef("module %s has no surface (ingress), so it has no relay; leave out --dev-relay-port", m.ID)
 	}
 
 	if err := ensurePrivateDir(dir); err != nil {
@@ -329,7 +365,11 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 		}
 	}
 	var ing *Ingress
-	if m.Ingress != nil {
+	switch {
+	case m.Ingress != nil && o.relayPort != 0:
+		// Over TCP the relay needs no socket directory.
+		ing = &Ingress{Port: o.relayPort}
+	case m.Ingress != nil:
 		idir, err := ensureIngressDir(o.ingressDir, m.ID)
 		if err != nil {
 			return err
@@ -377,7 +417,7 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 		return withCode(CodeUpdateNotSupported, usagef("module %s %s is installed with image %s, but %s now has digest %s; a changed image is an update, and updating modules is not supported yet (planned in #20)", m.ID, m.Version, prev.Digest, ref, digest))
 	}
 
-	existing, err := checkOwnership(ctx, env.Docker, m)
+	existing, err := checkOwnership(ctx, env.Docker, m, o.relayPort != 0)
 	if err != nil {
 		return err
 	}
@@ -434,9 +474,13 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	log.Info("module running", "module", m.ID, "version", m.Version, "digest", digest)
 	fmt.Fprintf(env.Stdout, "Module %s %s is running.\n", m.ID, m.Version)
 	if m.Ingress != nil && o.signIn == nil {
+		upstream := "unix:" + filepath.Join(ing.Dir, RelaySocketName)
+		if ing.Port != 0 {
+			upstream = "http://127.0.0.1:" + strconv.Itoa(ing.Port)
+		}
 		log.Info("next step: register the module for sign-in and make its surface reachable in the core",
 			"command", "vos-core oidc-client set --manifest "+o.manifest+" --redirect-uri /callback",
-			"then", "vos-core ingress set "+m.ID+" --upstream unix:"+filepath.Join(ing.Dir, RelaySocketName))
+			"then", "vos-core ingress set "+m.ID+" --upstream "+upstream)
 	}
 	return nil
 }
@@ -504,9 +548,13 @@ func normalizeRepo(name string) string {
 // dockerObject is a network or volume a module's Compose file names.
 type dockerObject struct{ kind, name string }
 
-// moduleObjects lists the networks and volumes of module m.
-func moduleObjects(m *manifest.Manifest) []dockerObject {
+// moduleObjects lists the networks and volumes of module m; tcp adds the
+// network of its relay over TCP (development).
+func moduleObjects(m *manifest.Manifest, tcp bool) []dockerObject {
 	objs := []dockerObject{{kindNetwork, Network(m.ID)}}
+	if tcp {
+		objs = append(objs, dockerObject{kindNetwork, RelayNetwork(m.ID)})
+	}
 	switch m.Database {
 	case "sqlite":
 		objs = append(objs, dockerObject{kindVolume, Volume(m.ID)})
@@ -519,11 +567,11 @@ func moduleObjects(m *manifest.Manifest) []dockerObject {
 // checkOwnership refuses (exit 2) a network or volume of module m that
 // already exists but does not belong to its Compose project: Compose would
 // only warn and use it, and the module would share it with whoever made
-// it. It returns the objects that exist.
-func checkOwnership(ctx context.Context, d Docker, m *manifest.Manifest) (map[dockerObject]bool, error) {
+// it. It returns the objects that exist. tcp: see moduleObjects.
+func checkOwnership(ctx context.Context, d Docker, m *manifest.Manifest, tcp bool) (map[dockerObject]bool, error) {
 	want := Project(m.ID)
 	existing := map[dockerObject]bool{}
-	for _, o := range moduleObjects(m) {
+	for _, o := range moduleObjects(m, tcp) {
 		project, exists, err := d.ComposeProject(ctx, o.kind, o.name)
 		if err != nil {
 			return nil, err

@@ -63,7 +63,7 @@ const callbackPath = "/callback"
 
 // provisioner keeps in the core what a module installed through the
 // supervisor needs: its address, its OIDC client and its upstream, the
-// socket of its relay.
+// socket of its relay (with dev_relay_ports its port on 127.0.0.1).
 type provisioner struct {
 	c *core
 	// ingressDir is <directory of supervisor_socket>/ingress, where the
@@ -88,14 +88,25 @@ func (p provisioner) upstream(id string) (string, error) {
 }
 
 func (p provisioner) Prepare(ctx context.Context, m *manifest.Manifest) (*modules.SignIn, error) {
-	if m.Ingress == nil || !ingress.ValidLabel(m.ID) {
+	if m.Ingress == nil {
 		return nil, nil
 	}
+	if !ingress.ValidLabel(m.ID) {
+		return p.noAddress(m.ID)
+	}
 	ip, err := ingress.PublicIP(p.c.publicURL)
-	if err != nil || ip {
+	if err != nil {
 		return nil, err
 	}
-	if _, err := p.upstream(m.ID); err != nil {
+	if ip {
+		return p.noAddress(m.ID)
+	}
+	port := 0
+	if p.c.devRelayPorts != 0 {
+		if port, err = p.relayPort(ctx, m.ID); err != nil {
+			return nil, err
+		}
+	} else if _, err := p.upstream(m.ID); err != nil {
 		return nil, err
 	}
 	label, err := ingress.EnsureAddress(ctx, p.c.st, m.ID)
@@ -106,7 +117,17 @@ func (p provisioner) Prepare(ctx context.Context, m *manifest.Manifest) (*module
 	if err != nil {
 		return nil, err
 	}
-	return &modules.SignIn{ModuleURL: strings.TrimSuffix(u, "/"), Issuer: p.c.oidc.Issuer(), ClientSecret: oidc.NewClientSecret()}, nil
+	return &modules.SignIn{ModuleURL: strings.TrimSuffix(u, "/"), Issuer: p.c.oidc.Issuer(), ClientSecret: oidc.NewClientSecret(), RelayPort: port}, nil
+}
+
+// noAddress is Prepare for a module with a surface that gets no address:
+// the core sets up nothing. With dev_relay_ports that is an error, the
+// supervisor needs the port of the relay, and it comes with the sign-in.
+func (p provisioner) noAddress(id string) (*modules.SignIn, error) {
+	if p.c.devRelayPorts != 0 {
+		return nil, fmt.Errorf("modules: %s cannot get an address, which a module with a surface needs with dev_relay_ports", id)
+	}
+	return nil, nil
 }
 
 // errAddressChanged means the address of a module changed between
@@ -115,6 +136,13 @@ var errAddressChanged = errors.New("modules: the address of the module changed w
 
 func (p provisioner) Register(ctx context.Context, by audit.Actor, m *manifest.Manifest, s modules.SignIn) error {
 	up, err := p.upstream(m.ID)
+	if p.c.devRelayPorts != 0 {
+		// The port Prepare chose, checked again: never one outside the range.
+		up, err = relayUpstream(s.RelayPort), nil
+		if !relayPortOK(p.c.devRelayPorts, s.RelayPort) {
+			err = fmt.Errorf("modules: relay port %d of %s is not in dev_relay_ports", s.RelayPort, m.ID)
+		}
+	}
 	if err != nil {
 		return err
 	}

@@ -281,3 +281,22 @@ func TestMaintainerScriptsSystemctl(t *testing.T) {
 		}
 	}
 }
+
+// The development modes never get into the package: no unit and no
+// script that writes the first core.json (postinst) or installs (install.sh)
+// names them (docs/supervisor.md, "Entwicklung mit Docker Desktop").
+func TestNoDevelopmentFlags(t *testing.T) {
+	units, err := filepath.Glob("systemd/*")
+	if err != nil || len(units) == 0 {
+		t.Fatalf("units: %v %v", units, err)
+	}
+	files := append(units, "maintscripts/postinst", "maintscripts/prerm", "maintscripts/postrm", "build-deb", "install.sh", "tmpfiles.conf")
+	for _, f := range files {
+		content := read(t, f)
+		for _, flag := range []string{"--allow-rootful", "--allow-unverified-peer", "--dev-relay-", "--relay-binary", "dev_relay_ports", "VOS_DEV_RELAY_PORTS"} {
+			if strings.Contains(content, flag) {
+				t.Errorf("%s names %s", f, flag)
+			}
+		}
+	}
+}

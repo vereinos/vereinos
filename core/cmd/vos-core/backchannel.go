@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -62,7 +63,8 @@ func ingressDirOf(supervisorSocket string) string {
 
 // startBackchannel listens on the back channel for the modules served now;
 // reloadModules keeps the set up to date. Without supervisor_socket there
-// is no relay and nothing to do. tune lets tests change the options.
+// is no relay and nothing to do; with dev_relay_ports it listens on TCP
+// instead of the sockets. tune lets tests change the options.
 func (c *core) startBackchannel(h http.Handler, tune func(*backchannel.Options)) error {
 	if c.supervisorSocket == "" {
 		return nil
@@ -70,6 +72,17 @@ func (c *core) startBackchannel(h http.Handler, tune func(*backchannel.Options))
 	opts := backchannel.Options{Dir: ingressDirOf(c.supervisorSocket), Handler: h, Logger: slog.Default()}
 	if tune != nil {
 		tune(&opts)
+	}
+	if c.devRelayPorts != 0 {
+		m, err := backchannel.NewTCP(opts)
+		if err != nil {
+			return fmt.Errorf("back channel: %w", err)
+		}
+		c.mods.mu.Lock()
+		defer c.mods.mu.Unlock()
+		c.backTCP = m
+		m.Sync(c.relayedPorts(c.mods.load()))
+		return nil
 	}
 	m, err := backchannel.New(opts)
 	if err != nil {
@@ -82,22 +95,29 @@ func (c *core) startBackchannel(h http.Handler, tune func(*backchannel.Options))
 	return nil
 }
 
-// stopBackchannel closes the sockets of the back channel.
+// stopBackchannel closes the sockets or ports of the back channel.
 func (c *core) stopBackchannel() {
 	c.mods.mu.Lock()
-	m := c.back
-	c.back = nil
+	m, t := c.back, c.backTCP
+	c.back, c.backTCP = nil, nil
 	c.mods.mu.Unlock()
 	if m != nil {
 		_ = m.Close()
 	}
+	if t != nil {
+		_ = t.Close()
+	}
 }
 
 // relayedModules returns the modules of snap whose upstream is the socket
-// of their relay as the core derives it (provisioner.upstream). An
-// upstream set by hand elsewhere gets no back channel: there is no relay
-// of the supervisor that would pass it on.
+// of their relay as the core derives it (provisioner.upstream), with
+// dev_relay_ports those with a relay over TCP in its range
+// (relayedPorts). An upstream set by hand elsewhere gets no back channel:
+// there is no relay of the supervisor that would pass it on.
 func (c *core) relayedModules(snap *moduleSnapshot) []string {
+	if c.devRelayPorts != 0 {
+		return slices.Sorted(maps.Keys(c.relayedPorts(snap)))
+	}
 	p := provisioner{c: c, ingressDir: ingressDirOf(c.supervisorSocket)}
 	var ids []string
 	for id, up := range snap.upstreams {

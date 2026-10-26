@@ -90,6 +90,12 @@ func Network(id string) string { return "vos-mod-" + id }
 // DBNetwork is the internal network between a module and its database.
 func DBNetwork(id string) string { return "vos-db-" + id }
 
+// RelayNetwork is the network of the relay in development over TCP
+// (--dev-relay-ports): Docker publishes no port of a container that is
+// only in internal networks, so the relay gets this one besides the
+// module's. The module never joins it.
+func RelayNetwork(id string) string { return "vos-relay-" + id }
+
 // Volume is the name of the module's data volume (database "sqlite").
 func Volume(id string) string { return "vos-mod-" + id + "-data" }
 
@@ -160,6 +166,16 @@ type composeService struct {
 	// Only for modules with ingress (addRelay).
 	DNSSearch []string `json:"dns_search,omitempty"`
 	DNSOpt    []string `json:"dns_opt,omitempty"`
+	// Only for the relay over TCP (development, Ingress.Port).
+	Ports      []composePort `json:"ports,omitempty"`
+	ExtraHosts []string      `json:"extra_hosts,omitempty"`
+}
+
+// composePort publishes target of the service on host_ip:published.
+type composePort struct {
+	Target    int    `json:"target"`
+	HostIP    string `json:"host_ip"`
+	Published string `json:"published"`
 }
 
 // composeNetworks are the networks of a service. Compose takes a list of
@@ -453,16 +469,18 @@ func checkDatabase(m *manifest.Manifest) error {
 // file or .env elsewhere: `down --remove-orphans` finds the containers by
 // the project label and removes the module networks. Compose removes only
 // networks a service uses, hence the service; it has scale 0 and is never
-// created, its image is never pulled.
+// created, its image is never pulled. The relay network is there in case
+// the module ran its relay over TCP (development).
 func downStub(id string) ([]byte, error) {
 	out, err := json.MarshalIndent(map[string]any{
 		"name": Project(id),
 		"services": map[string]any{
-			"down": map[string]any{"image": "vos-supervisor-down", "scale": 0, "networks": []string{Network(id), DBNetwork(id)}},
+			"down": map[string]any{"image": "vos-supervisor-down", "scale": 0, "networks": []string{Network(id), DBNetwork(id), RelayNetwork(id)}},
 		},
 		"networks": map[string]any{
-			Network(id):   map[string]any{"name": Network(id)},
-			DBNetwork(id): map[string]any{"name": DBNetwork(id), "internal": true},
+			Network(id):      map[string]any{"name": Network(id)},
+			DBNetwork(id):    map[string]any{"name": DBNetwork(id), "internal": true},
+			RelayNetwork(id): map[string]any{"name": RelayNetwork(id)},
 		},
 	}, "", "  ")
 	if err != nil {

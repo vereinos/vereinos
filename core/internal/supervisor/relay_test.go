@@ -583,3 +583,227 @@ func TestRelayCoreLimitsConnections(t *testing.T) {
 		t.Fatalf("stop: exit %d after %s", code, time.Since(start))
 	}
 }
+
+// startRelayTCP runs the relay over TCP (development): it listens on the
+// returned address for the core and on coreListen for the module, which
+// it passes on to coreTo. stop cancels it and returns the exit code.
+func startRelayTCP(t *testing.T, to, coreListen, coreTo string) (listen string, stderr *lockedBuffer, stop func() int) {
+	t.Helper()
+	listen = freeAddr(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	stderr = &lockedBuffer{}
+	done := make(chan int, 1)
+	go func() {
+		done <- Main(ctx, []string{"relay", "--listen-tcp", listen, "--to", to, "--core-listen", coreListen, "--core-to-tcp", coreTo},
+			Env{Stdout: io.Discard, Stderr: stderr})
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		// Not by dialing: that would reach module and core.
+		if strings.Contains(stderr.String(), "relay ready") {
+			break
+		}
+		select {
+		case code := <-done:
+			cancel()
+			t.Fatalf("relay ended with %d: %s", code, stderr.String())
+		default:
+		}
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatalf("relay not listening: %s", stderr.String())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	var once sync.Once
+	code := -1
+	stop = func() int {
+		once.Do(func() {
+			cancel()
+			select {
+			case code = <-done:
+			case <-time.After(10 * time.Second):
+				t.Fatal("relay did not stop")
+			}
+		})
+		return code
+	}
+	t.Cleanup(func() { stop() })
+	return listen, stderr, stop
+}
+
+// tcpServer listens on addr and hands every accepted connection to the test.
+func tcpServer(t *testing.T, addr string) chan net.Conn {
+	t.Helper()
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conns := make(chan net.Conn, 100)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			conns <- c
+		}
+	}()
+	t.Cleanup(func() {
+		_ = ln.Close()
+		for {
+			select {
+			case c := <-conns:
+				_ = c.Close()
+			default:
+				return
+			}
+		}
+	})
+	return conns
+}
+
+// exchange sends req from client, half-closes, expects it at server,
+// answers resp, half-closes and expects that at the client.
+func exchange(t *testing.T, client net.Conn, conns chan net.Conn, req, resp string) {
+	t.Helper()
+	if _, err := client.Write([]byte(req)); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.(*net.TCPConn).CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	server := accepted(t, conns)
+	defer server.Close()
+	_ = server.SetDeadline(time.Now().Add(5 * time.Second))
+	got, err := io.ReadAll(server)
+	if err != nil || string(got) != req {
+		t.Fatalf("server read %q %v", got, err)
+	}
+	if _, err := server.Write([]byte(resp)); err != nil {
+		t.Fatal(err)
+	}
+	_ = server.(*net.TCPConn).CloseWrite()
+	_ = client.SetDeadline(time.Now().Add(5 * time.Second))
+	answer, err := io.ReadAll(client)
+	if err != nil || string(answer) != resp {
+		t.Fatalf("client read %q %v", answer, err)
+	}
+}
+
+// Acceptance 3: over TCP both ways pass bytes with half-close; nothing
+// of addresses or content in the log.
+func TestRelayTCPPassesBytesAndHalfClose(t *testing.T) {
+	to, modConns := upstream(t)
+	coreAddr := freeAddr(t)
+	coreConns := tcpServer(t, coreAddr)
+	coreListen := freeAddr(t)
+	listen, stderr, stop := startRelayTCP(t, to, coreListen, coreAddr)
+
+	c, err := net.Dial("tcp", listen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	exchange(t, c, modConns, "GET / HTTP/1.0\r\n\r\n", "HTTP/1.0 200 OK\r\n\r\nhello")
+	m := dialCore(t, coreListen)
+	exchange(t, m, coreConns, "GET /oidc/jwks HTTP/1.0\r\n\r\n", "HTTP/1.0 200 OK\r\n\r\nkeys")
+
+	if code := stop(); code != 0 {
+		t.Fatalf("relay exit %d: %s", code, stderr.String())
+	}
+	for _, addr := range []string{listen, coreListen} {
+		if c, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
+			_ = c.Close()
+			t.Fatalf("still listening on %s after SIGTERM", addr)
+		}
+	}
+	for _, s := range []string{to, coreAddr, "127.0.0.1", "hello", "keys", "jwks", "GET"} {
+		if strings.Contains(stderr.String(), s) {
+			t.Errorf("log shows %q:\n%s", s, stderr.String())
+		}
+	}
+}
+
+// Acceptance 3: without the core the connection is closed and the relay
+// goes on; once the core is there the next one goes through. The 17th
+// connection to the core waits.
+func TestRelayTCPCoreMissingAndLimit(t *testing.T) {
+	to, _ := upstream(t)
+	coreAddr, coreListen := freeAddr(t), freeAddr(t)
+	_, stderr, stop := startRelayTCP(t, to, coreListen, coreAddr)
+	c := dialCore(t, coreListen)
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := io.ReadAll(c); err != nil {
+		t.Fatalf("connection not closed: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(stderr.String(), "the core did not accept") && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if log := stderr.String(); !strings.Contains(log, "connection refused") || strings.Contains(log, coreAddr) {
+		t.Fatalf("log: %s", log)
+	}
+
+	conns := tcpServer(t, coreAddr)
+	var clients []net.Conn
+	read := func(c net.Conn) string {
+		t.Helper()
+		_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
+		b := make([]byte, 3)
+		if _, err := io.ReadFull(c, b); err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	cores := map[string]net.Conn{}
+	for i := range relayCoreMaxConns + 1 {
+		c := dialCore(t, coreListen)
+		clients = append(clients, c)
+		if _, err := fmt.Fprintf(c, "%03d", i); err != nil {
+			t.Fatal(err)
+		}
+		if i < relayCoreMaxConns {
+			core := accepted(t, conns)
+			cores[read(core)] = core
+		}
+	}
+	select {
+	case c := <-conns:
+		_ = c.Close()
+		t.Fatal("a 17th connection reached the core")
+	case <-time.After(300 * time.Millisecond):
+	}
+	_ = clients[0].Close()
+	_ = cores["000"].Close()
+	if got := read(accepted(t, conns)); got != fmt.Sprintf("%03d", relayCoreMaxConns) {
+		t.Fatalf("waiting connection sent %q", got)
+	}
+	if code := stop(); code != 0 {
+		t.Fatalf("stop: exit %d", code)
+	}
+}
+
+// Acceptance 3: each way takes a socket or TCP, never both.
+func TestRelayTCPRefuses(t *testing.T) {
+	dir := relaySocketDir(t)
+	sock, coreSock := filepath.Join(dir, "http.sock"), filepath.Join(dir, "core.sock")
+	for name, args := range map[string][]string{
+		"listen and listen-tcp":   {"--listen", sock, "--listen-tcp", "127.0.0.1:18400", "--to", "imkerei:3000"},
+		"neither listen":          {"--to", "imkerei:3000"},
+		"listen-tcp without port": {"--listen-tcp", "127.0.0.1", "--to", "imkerei:3000"},
+		"listen-tcp port 0":       {"--listen-tcp", ":0", "--to", "imkerei:3000"},
+		"core-to and core-to-tcp": {"--listen-tcp", ":8081", "--to", "imkerei:3000", "--core-listen", ":8080", "--core-to", coreSock, "--core-to-tcp", "host.docker.internal:18401"},
+		"core-to-tcp alone":       {"--listen-tcp", ":8081", "--to", "imkerei:3000", "--core-to-tcp", "host.docker.internal:18401"},
+		"core-to-tcp no host":     {"--listen-tcp", ":8081", "--to", "imkerei:3000", "--core-listen", ":8080", "--core-to-tcp", ":18401"},
+		"core-to-tcp no port":     {"--listen-tcp", ":8081", "--to", "imkerei:3000", "--core-listen", ":8080", "--core-to-tcp", "host.docker.internal"},
+	} {
+		var stderr bytes.Buffer
+		if code := Main(context.Background(), append([]string{"relay"}, args...), Env{Stdout: io.Discard, Stderr: &stderr}); code != 2 {
+			t.Errorf("%s: exit %d: %s", name, code, stderr.String())
+		}
+	}
+	if _, err := os.Lstat(sock); !os.IsNotExist(err) {
+		t.Fatalf("socket made: %v", err)
+	}
+}

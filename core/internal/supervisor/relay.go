@@ -33,51 +33,54 @@ const (
 // --to <host>:<port> [--core-listen <addr> --core-to <socket>]` that the
 // service vos_relay runs: it passes every connection to the socket on to
 // the module and, with the core flags, every TCP connection from the
-// module's network on to the socket of the core (the back channel). Its
-// log names neither addresses nor content, only the kind of a failure.
+// module's network on to the socket of the core (the back channel). In
+// development with Docker Desktop, where sockets do not cross into the
+// VM, --listen-tcp and --core-to-tcp take TCP instead (docs/supervisor.md,
+// "Entwicklung mit Docker Desktop"). Its log names neither addresses nor
+// content, only the kind of a failure.
 func relay(ctx context.Context, args []string, _ Env, log *slog.Logger) error {
 	fs := newFlags("relay")
 	listen := fs.String("listen", "", "path of the unix socket")
+	listenTCP := fs.String("listen-tcp", "", "TCP address to listen on instead of --listen, [<host>]:<port> (development)")
 	to := fs.String("to", "", "address of the module, <host>:<port>")
 	coreListen := fs.String("core-listen", "", "TCP address the module reaches the core at, [<host>]:<port>")
 	coreTo := fs.String("core-to", "", "path of the unix socket of the core")
+	coreToTCP := fs.String("core-to-tcp", "", "TCP address of the core instead of --core-to, <host>:<port> (development)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
-	if !socketPathOK(*listen) {
+	switch {
+	case (*listen == "") == (*listenTCP == ""):
+		return usagef("relay: exactly one of --listen and --listen-tcp is required")
+	case *listen != "" && !socketPathOK(*listen):
 		return usagef("relay: --listen must be an absolute, clean path of at most %d bytes", maxSocketPath)
+	case *listenTCP != "" && !listenAddrOK(*listenTCP):
+		return usagef("relay: --listen-tcp must be [<host>]:<port>")
 	}
-	host, port, err := net.SplitHostPort(*to)
-	if err != nil || host == "" || !portOK(port) {
+	if !dialAddrOK(*to) {
 		return usagef("relay: --to must be <host>:<port>")
 	}
-	if (*coreListen == "") != (*coreTo == "") {
-		return usagef("relay: --core-listen and --core-to go together")
-	}
-	if *coreListen != "" {
-		if _, port, err := net.SplitHostPort(*coreListen); err != nil || !portOK(port) {
-			return usagef("relay: --core-listen must be [<host>]:<port>")
-		}
-		if !socketPathOK(*coreTo) {
-			return usagef("relay: --core-to must be an absolute, clean path of at most %d bytes", maxSocketPath)
-		}
-	}
-	fi, err := os.Lstat(*listen)
 	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
-		return fmt.Errorf("relay: socket: %s", errKind(err))
-	case fi.Mode()&os.ModeSocket == 0:
-		return usagef("relay: the socket path exists and is not a socket; it was left alone")
-	default:
-		// A socket left by an earlier relay of the same module.
-		if err := os.Remove(*listen); err != nil {
-			return fmt.Errorf("relay: remove the old socket: %s", errKind(err))
-		}
+	case *coreTo != "" && *coreToTCP != "":
+		return usagef("relay: only one of --core-to and --core-to-tcp")
+	case (*coreListen == "") != (*coreTo == "" && *coreToTCP == ""):
+		return usagef("relay: --core-listen and --core-to (or --core-to-tcp) go together")
+	case *coreListen != "" && !listenAddrOK(*coreListen):
+		return usagef("relay: --core-listen must be [<host>]:<port>")
+	case *coreTo != "" && !socketPathOK(*coreTo):
+		return usagef("relay: --core-to must be an absolute, clean path of at most %d bytes", maxSocketPath)
+	case *coreToTCP != "" && !dialAddrOK(*coreToTCP):
+		return usagef("relay: --core-to-tcp must be <host>:<port>")
 	}
-	ln, err := listenRelay(*listen)
+	var ln net.Listener
+	var err error
+	if *listen != "" {
+		ln, err = listenSocketRelay(*listen)
+	} else if ln, err = net.Listen("tcp", *listenTCP); err != nil {
+		err = fmt.Errorf("relay: listen: %s", errKind(err))
+	}
 	if err != nil {
-		return fmt.Errorf("relay: listen: %s", errKind(err))
+		return err
 	}
 	var coreLn net.Listener
 	if *coreListen != "" {
@@ -86,6 +89,10 @@ func relay(ctx context.Context, args []string, _ Env, log *slog.Logger) error {
 			return fmt.Errorf("relay: listen for the core: %s", errKind(err))
 		}
 	}
+	dialCore := dialTo("unix", *coreTo)
+	if *coreToTCP != "" {
+		dialCore = dialTo("tcp", *coreToTCP)
+	}
 	log.Info("relay ready", "back_channel", coreLn != nil)
 	var wg sync.WaitGroup
 	wg.Go(func() {
@@ -93,12 +100,47 @@ func relay(ctx context.Context, args []string, _ Env, log *slog.Logger) error {
 	})
 	if coreLn != nil {
 		wg.Go(func() {
-			serveRelay(ctx, coreLn, dialTo("unix", *coreTo), relayCoreMaxConns, "relay: the core did not accept the connection", log)
+			serveRelay(ctx, coreLn, dialCore, relayCoreMaxConns, "relay: the core did not accept the connection", log)
 		})
 	}
 	wg.Wait()
 	log.Info("relay stopped")
 	return nil
+}
+
+// listenSocketRelay replaces a socket an earlier relay left at path (never
+// another kind of file) and listens there.
+func listenSocketRelay(path string) (net.Listener, error) {
+	fi, err := os.Lstat(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return nil, fmt.Errorf("relay: socket: %s", errKind(err))
+	case fi.Mode()&os.ModeSocket == 0:
+		return nil, usagef("relay: the socket path exists and is not a socket; it was left alone")
+	default:
+		// A socket left by an earlier relay of the same module.
+		if err := os.Remove(path); err != nil {
+			return nil, fmt.Errorf("relay: remove the old socket: %s", errKind(err))
+		}
+	}
+	ln, err := listenRelay(path)
+	if err != nil {
+		return nil, fmt.Errorf("relay: listen: %s", errKind(err))
+	}
+	return ln, nil
+}
+
+// listenAddrOK accepts [<host>]:<port>.
+func listenAddrOK(addr string) bool {
+	_, port, err := net.SplitHostPort(addr)
+	return err == nil && portOK(port)
+}
+
+// dialAddrOK accepts <host>:<port>.
+func dialAddrOK(addr string) bool {
+	host, port, err := net.SplitHostPort(addr)
+	return err == nil && host != "" && portOK(port)
 }
 
 func socketPathOK(p string) bool {

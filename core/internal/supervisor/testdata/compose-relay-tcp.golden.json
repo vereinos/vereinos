@@ -1,0 +1,141 @@
+{
+  "name": "vos-imkerei",
+  "services": {
+    "imkerei": {
+      "image": "codeberg.org/oerm/vereinos-imkerei@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "user": "65532:65532",
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "pids_limit": 256,
+      "init": true,
+      "mem_limit": 402653184,
+      "memswap_limit": 402653184,
+      "cpus": 1,
+      "tmpfs": [
+        "/tmp:size=16m,noexec,nosuid,nodev"
+      ],
+      "networks": [
+        "vos-mod-imkerei"
+      ],
+      "volumes": [
+        {
+          "type": "volume",
+          "source": "data",
+          "target": "/data"
+        }
+      ],
+      "restart": "unless-stopped",
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-file": "3",
+          "max-size": "10m"
+        }
+      },
+      "labels": {
+        "org.vereinos.module": "imkerei",
+        "org.vereinos.version": "2026.10.0"
+      },
+      "environment": {
+        "VOS_CORE_URL": "http://core:8080",
+        "VOS_MODULE_ID": "imkerei",
+        "VOS_MODULE_VERSION": "2026.10.0"
+      },
+      "depends_on": {
+        "vos_relay": {
+          "condition": "service_started"
+        }
+      },
+      "dns_search": [
+        "."
+      ],
+      "dns_opt": [
+        "ndots:1"
+      ]
+    },
+    "vos_relay": {
+      "image": "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      "user": "65532:65532",
+      "read_only": true,
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "pids_limit": 32,
+      "init": true,
+      "mem_limit": 33554432,
+      "memswap_limit": 33554432,
+      "cpus": 0.25,
+      "networks": {
+        "vos-mod-imkerei": {
+          "aliases": [
+            "core"
+          ]
+        },
+        "vos-relay-imkerei": {}
+      },
+      "restart": "unless-stopped",
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-file": "3",
+          "max-size": "10m"
+        }
+      },
+      "labels": {
+        "org.vereinos.module": "imkerei",
+        "org.vereinos.role": "ingress",
+        "org.vereinos.version": "2026.10.0"
+      },
+      "command": [
+        "relay",
+        "--listen-tcp",
+        ":8081",
+        "--to",
+        "imkerei:3000",
+        "--core-listen",
+        ":8080",
+        "--core-to-tcp",
+        "host.docker.internal:18401"
+      ],
+      "dns_search": [
+        "."
+      ],
+      "dns_opt": [
+        "ndots:1"
+      ],
+      "ports": [
+        {
+          "target": 8081,
+          "host_ip": "127.0.0.1",
+          "published": "18400"
+        }
+      ],
+      "extra_hosts": [
+        "host.docker.internal:host-gateway"
+      ]
+    }
+  },
+  "networks": {
+    "vos-mod-imkerei": {
+      "name": "vos-mod-imkerei",
+      "internal": true
+    },
+    "vos-relay-imkerei": {
+      "name": "vos-relay-imkerei",
+      "internal": false
+    }
+  },
+  "volumes": {
+    "data": {
+      "name": "vos-mod-imkerei-data"
+    }
+  }
+}
