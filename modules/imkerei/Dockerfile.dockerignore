@@ -1,0 +1,7 @@
+*
+!go.mod
+!go.sum
+!LICENSE
+!modules/imkerei
+modules/imkerei/**/testdata
+modules/imkerei/**/*_test.go

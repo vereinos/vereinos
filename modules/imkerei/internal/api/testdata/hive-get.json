@@ -1,0 +1,35 @@
+{
+  "id": "00000000-0000-4000-8000-000000000002",
+  "name": "Volk 1",
+  "apiaryId": "00000000-0000-4000-8000-000000000001",
+  "status": "ACTIVE",
+  "notes": "sanftmütig",
+  "installationDate": "2026-04-15T00:00:00.000Z",
+  "positionRow": 0,
+  "positionCol": 2,
+  "settings": {
+    "autumnFeeding": {
+      "startMonth": 8,
+      "endMonth": 10,
+      "amountKg": 12
+    },
+    "inspection": {
+      "frequencyDays": 7,
+      "calendarEnabled": true
+    }
+  },
+  "inspectionType": "subjective",
+  "boxes": [],
+  "alerts": [],
+  "activeQueen": null,
+  "hiveScore": null,
+  "offspring": [],
+  "lastInspectionStrength": null,
+  "lastInspectionTotalFrames": null,
+  "lastInspectionOverallScore": null,
+  "previousInspectionStrength": null,
+  "lastInspectionWarnings": [],
+  "featurePhotoId": null,
+  "featurePhotoUrl": null,
+  "updatedAt": "2026-10-26T12:00:00.000Z"
+}

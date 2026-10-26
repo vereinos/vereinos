@@ -191,7 +191,7 @@ func (f *fakeJobSupervisor) serve(t *testing.T) string {
 	f.dir = dir
 	manifestJSON := f.manifest
 	if manifestJSON == nil {
-		if manifestJSON, err = os.ReadFile("../../../modules/imkerei/module.json"); err != nil {
+		if manifestJSON, err = os.ReadFile("../../internal/supervisor/testdata/imkerei-postgres.json"); err != nil {
 			t.Fatal(err)
 		}
 	}

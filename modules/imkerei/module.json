@@ -3,12 +3,12 @@
   "version": "2026.10.0",
   "name": { "de": "Imkerei", "en": "Beekeeping" },
   "image": "codeberg.org/oerm/vereinos-imkerei",
-  "ingress": { "port": 3000, "path": "/" },
-  "permissions": ["core.members.read", "core.roles.read", "core.events.subscribe", "core.ai.use"],
+  "ingress": { "port": 8080, "path": "/" },
+  "permissions": [],
   "provides": {
     "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken"]
   },
-  "database": "postgres",
-  "resources": { "memory_mb": 384, "cpu": 1 },
+  "database": "sqlite",
+  "resources": { "memory_mb": 64, "cpu": 0.5 },
   "egress": false
 }

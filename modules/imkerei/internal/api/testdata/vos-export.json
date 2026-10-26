@@ -1,0 +1,37 @@
+{
+  "module": "imkerei",
+  "apiaries": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Garten am Bach",
+      "location": "Chemnitz",
+      "latitude": 50.8333,
+      "longitude": 12.9167,
+      "settings": {
+        "inspectionType": "subjective"
+      },
+      "createdAt": "2026-10-26T12:00:00.000Z",
+      "updatedAt": "2026-10-26T12:00:00.000Z",
+      "hives": [
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "name": "Volk 1",
+          "notes": "",
+          "installationDate": "2026-04-15T00:00:00.000Z",
+          "status": "ACTIVE",
+          "positionRow": 0,
+          "positionCol": 2,
+          "settings": {
+            "autumnFeeding": {
+              "startMonth": 8,
+              "endMonth": 10,
+              "amountKg": 15
+            }
+          },
+          "createdAt": "2026-10-26T12:00:00.000Z",
+          "updatedAt": "2026-10-26T12:30:00.000Z"
+        }
+      ]
+    }
+  ]
+}

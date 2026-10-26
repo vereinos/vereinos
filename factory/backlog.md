@@ -44,6 +44,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Austritt zurücknehmen, recover-Hinweis, member_left_on – 4fe5900 – Zugang und Nutzerdaten (neuer Endpunkt `DELETE /api/v1/members/{id}/leave` mit Leave-Guard, `member_left_on` in der Konten-API nur mit `core.accounts.read`, Prüfprotokoll `member.leave_cancel`)
 - [ ] Module unter Docker Desktop erreichbar – ed62906 – Deployment (neuer Kern-Schlüssel `dev_relay_ports`, Supervisor-Flags `--dev-relay-ports`/`--dev-relay-port`/`--relay-binary` nur mit `--allow-rootful`, Relay-Netz `vos-relay-<id>` mit Port auf 127.0.0.1; `TestNoDevelopmentFlags` hält sie aus dem Paket)
 - [ ] Kern: Mitgliederverzeichnis für Module – 8ec921d – Nutzerdaten und Zugang (neuer Endpunkt `GET /api/v1/module/members` nur über den Rückweg mit `core.members.read`: Anzeigename + `sub` je Modul aller aktiven Konten; Prüfprotokoll `oidc.client_set` mit Detail `permissions`; Verarbeitungsverzeichnis `docs/datenschutz/mitgliederverzeichnis.md`)
+- [ ] Imkerei Etappe 1a: Go-Backend – c27a46e – neues Modul mit Nutzerdaten (Standorte), Zugang (OIDC-Client, Sitzungen), Lieferkette (Dockerfile, NOTICE mit MIT-Lizenz von Stockkarte/Hive Pal), Manifest jetzt `sqlite`, Port 8080, 64 MB
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -164,7 +165,12 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 
 ## Modul Imkerei (aus Stockkarte)
 
-- [~] Imkerei Etappe 1: Go-Backend in `modules/imkerei` nach dem Vorbild von Stockkarte (Herkunft und MIT-Lizenz vermerken) – Anmeldung über den OIDC-Provider des Kerns, Halter und Helfer aus den Mitgliedern des Kerns, Rechte `imkerei.*` aus dem Kern, Pflicht-Endpunkte `/vos/health`, `/vos/export`, `/vos/erase`, `/vos/records`; fachlich zuerst Stände, Völker, Durchsichten, Behandlungen und Bestandsbuch (#31, #32, #33, #34) (job imkerei-modul-8dd4)
+- [x] Imkerei Etappe 1a (Gerüst, Anmeldung, Pflicht-Endpunkte, Stände und Völker; SQLite): Go-Backend in `modules/imkerei` nach dem Vorbild von Stockkarte (Herkunft und MIT-Lizenz vermerken) – Anmeldung über den OIDC-Provider des Kerns, Halter und Helfer aus den Mitgliedern des Kerns, Rechte `imkerei.*` aus dem Kern, Pflicht-Endpunkte `/vos/health`, `/vos/export`, `/vos/erase`, `/vos/records`; fachlich zuerst Stände, Völker, Durchsichten, Behandlungen und Bestandsbuch (#31, #32, #33, #34) (job imkerei-modul-8dd4)
+- [ ] Imkerei 1b: Helfer – Stände für andere Mitglieder freigeben (OWNER/EDITOR/VIEWER wie `ApiaryMember`), Auswahl über das Mitgliederverzeichnis des Kerns (`GET /api/v1/module/members`), Manifest bekommt `core.members.read`
+- [ ] Imkerei 1c: Durchsichten (`Inspection`, Notizen, Beobachtungen, Aktionen) und Zargen (`boxes`) in Stockkarte-Form
+- [ ] Imkerei 1d: Behandlungen und Bestandsbuch – Mittel-Katalog mit Wartezeit, Erwerb mit Charge, Anwendung; Bestandsbuch nach Art. 108 VO (EU) 2019/6 als HTML mit Print-CSS + CSV je Jahr; Betriebsdaten im Modul, Name/Anschrift des Halters erst zur Druckzeit aus dem Kern (enger Endpunkt, siehe Folgen aus modul-mitglieder-api-b8d8); `/vos/erase` sperrt Bestandsbuch-Einträge bis Fristende (5 Jahre, Art. 17 Abs. 3 lit. b)
+- [ ] SDK: Formen von `/vos/export`, `/vos/erase` und `/vos/records` als Vertrag festschreiben; Token-Prüfung und OIDC-Client für Go-Module (Imkerei, Chat) als gemeinsames Paket nach `sdk/` ziehen (heute doppelt)
+- [ ] Lieferkette: Lizenzhinweise aller eingebundenen Go-Module in die Images von Kern und Modulen (NOTICE/LICENSE-3RD-PARTY), Build-Images überall per Digest festschreiben (auch `scripts/go-run`) – gehört zum SBOM-Job
 - [ ] Imkerei Etappe 2: React-Oberfläche aus Stockkarte übernehmen und entschlacken (ohne Konten, Admin, eigene Einstellungen), Design-Tokens aus `web/ui`, obere Leiste des Kerns, PWA (#35)
 - [ ] Imkerei Etappe 3: Lager, Honig, Verkauf, Nachweise vollständig (Bestandsregister, Wanderschild, Stockkarte je Volk), Kalender, Königinnen, Ernten
 - [ ] Imkerei Etappe 4: KI-Funktionen (Diktat, Wabenfoto) über das KI-Gateway des Kerns (#26), Daten aus Stockkarte importieren (Umzug bestehender Installationen)
