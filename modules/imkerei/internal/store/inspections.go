@@ -61,6 +61,9 @@ type Inspection struct {
 	Status            string
 	Scores            Scores
 	Observations      []Observation
+	// Actions are the actions done at the inspection, oldest first. They
+	// take hive and date of the inspection.
+	Actions []Action
 	// CreatedBy is the subject that created the inspection, nil once it
 	// was erased or its share expired (read only).
 	CreatedBy *string
@@ -108,7 +111,8 @@ func scanInspection(row scanner) (Inspection, error) {
 	return in, nil
 }
 
-// queryInspections runs q and loads the observations of the result.
+// queryInspections runs q and loads the observations and actions of the
+// result.
 func queryInspections(ctx context.Context, db querier, q string, args ...any) ([]Inspection, error) {
 	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -129,6 +133,9 @@ func queryInspections(ctx context.Context, db querier, q string, args ...any) ([
 		return nil, fmt.Errorf("store: inspections: %w", err)
 	}
 	if err := loadObservations(ctx, db, list); err != nil {
+		return nil, err
+	}
+	if err := loadActions(ctx, db, list); err != nil {
 		return nil, err
 	}
 	return list, nil
@@ -318,7 +325,9 @@ func validInspection(in Inspection) error {
 // in.HiveID, where actor must be owner or editor (ErrNotFound if it does
 // not reach the hive, else a *ForbiddenError). An empty ID gets a new one;
 // a taken one is ErrIDTaken. An empty status is SCHEDULED for a date in
-// the future, else COMPLETED. The actor is stored as its creator.
+// the future, else COMPLETED. The actor is stored as the creator of the
+// inspection and its actions; their frames go to the brood boxes of the
+// hive.
 func (s *Store) CreateInspection(ctx context.Context, actor Actor, in Inspection) (Inspection, error) {
 	if in.ID == "" {
 		in.ID = s.newID()
@@ -356,7 +365,14 @@ func (s *Store) CreateInspection(ctx context.Context, actor Actor, in Inspection
 			return fmt.Errorf("store: create inspection: %w", err)
 		}
 		in.ApiaryID, in.InspectionType, in.Role = h.ApiaryID, h.InspectionType, h.Role
-		return s.insertObservations(ctx, tx, in.ID, in.Observations)
+		if err := s.insertObservations(ctx, tx, in.ID, in.Observations); err != nil {
+			return err
+		}
+		frames, err := s.insertInspectionActions(ctx, tx, actor, in, in.Actions)
+		if err != nil {
+			return err
+		}
+		return applyFrameDelta(ctx, tx, in.HiveID, frames)
 	})
 	if err != nil {
 		return Inspection{}, err
@@ -367,7 +383,11 @@ func (s *Store) CreateInspection(ctx context.Context, actor Actor, in Inspection
 
 // UpdateInspection loads inspection id, where actor must be owner or
 // editor, lets change edit it and stores the result; the observations are
-// replaced by those change leaves. A new HiveID needs the same role at the
+// replaced by those change leaves. Actions that change leaves different
+// replace the old ones (updateActions of Stockkarte), with the actor as
+// their creator, and only the difference of their frames goes to the brood
+// boxes of the hive the inspection has afterwards. Its actions follow a
+// new hive or date. A new HiveID needs the same role at the
 // apiary of that hive (ErrNotFound if the actor does not reach it, else a
 // *ForbiddenError) and the same owner (else ErrInspectionOtherOwner). An
 // error of change is returned as it is and nothing is stored.
@@ -377,7 +397,7 @@ func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, ch
 		if err != nil {
 			return err
 		}
-		hive, apiary, observed := in.HiveID, in.ApiaryID, in.Observations
+		hive, apiary, observed, actions := in.HiveID, in.ApiaryID, in.Observations, in.Actions
 		if err := change(&in); err != nil {
 			return err
 		}
@@ -404,13 +424,33 @@ func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, ch
 		if err != nil {
 			return fmt.Errorf("store: update inspection: %w", err)
 		}
-		if reflect.DeepEqual(observed, in.Observations) {
+		if !reflect.DeepEqual(observed, in.Observations) {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM inspection_observations WHERE inspection_id = ?`, id); err != nil {
+				return fmt.Errorf("store: update inspection: %w", err)
+			}
+			if err := s.insertObservations(ctx, tx, id, in.Observations); err != nil {
+				return err
+			}
+		}
+		if reflect.DeepEqual(actions, in.Actions) {
+			_, err := tx.ExecContext(ctx, `UPDATE actions SET hive_id = ?, date = ? WHERE inspection_id = ?`, in.HiveID, FormatTime(in.Date), id)
+			if err != nil {
+				return fmt.Errorf("store: update inspection: %w", err)
+			}
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM inspection_observations WHERE inspection_id = ?`, id); err != nil {
+		before, err := inspectionFrames(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM actions WHERE inspection_id = ?`, id); err != nil {
 			return fmt.Errorf("store: update inspection: %w", err)
 		}
-		return s.insertObservations(ctx, tx, id, in.Observations)
+		after, err := s.insertInspectionActions(ctx, tx, actor, in, in.Actions)
+		if err != nil {
+			return err
+		}
+		return applyFrameDelta(ctx, tx, in.HiveID, after-before)
 	})
 	if err != nil {
 		return Inspection{}, err
@@ -418,12 +458,24 @@ func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, ch
 	return s.Inspection(ctx, actor, id)
 }
 
-// DeleteInspection removes inspection id with its observations, where
-// actor must be owner or editor.
-func (s *Store) DeleteInspection(ctx context.Context, actor Actor, id string) error {
+// DeleteInspection removes inspection id with its observations and
+// actions, where actor must be owner or editor. With revertFrames the
+// frames of its actions are taken back from the brood boxes first, else
+// the boxes stay.
+func (s *Store) DeleteInspection(ctx context.Context, actor Actor, id string, revertFrames bool) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := getInspection(ctx, tx, actor, id, RoleEditor); err != nil {
+		in, err := getInspection(ctx, tx, actor, id, RoleEditor)
+		if err != nil {
 			return err
+		}
+		if revertFrames {
+			frames, err := inspectionFrames(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if err := applyFrameDelta(ctx, tx, in.HiveID, -frames); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM inspections WHERE id = ?`, id); err != nil {
 			return fmt.Errorf("store: delete inspection: %w", err)

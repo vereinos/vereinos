@@ -31,6 +31,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		anna.sub, anna.name, "Anna", "Imkerin", c.Value, secret,
 		"Lindenhof", "50.8312", "12.9255", "aggressiv", "Ostvolk", "Königin",
 		"Weiselnäpfchen", "bestiftet", "23.75", "Nieselregen", "913", "scattered", "Lindgrün", "#abcdef",
+		"Futterkranz", "Zuckerwasser", "Drohnenrahmen", "Rapshonig", "4711",
 		bernd.sub, bernd.name, "Bernd", "Bienenfreund", clara.sub, "Clara", "sub-nobody-Lq8",
 		url.QueryEscape(secret), base64.StdEncoding.EncodeToString([]byte(clientID + ":" + url.QueryEscape(secret))),
 	}
@@ -63,6 +64,27 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	e.call(c, "GET", "/api/inspections", nil)
 	e.call(c, "GET", "/api/inspections/"+in.ID, nil)
 	e.call(c, "PATCH", "/api/inspections/"+in.ID, map[string]any{"notes": "Weiselnäpfchen bestiftet", "temperature": 23.75})
+	// Actions: notes, feedType, the content of a NOTE and values, also in
+	// refused requests.
+	e.call(c, "PATCH", "/api/inspections/"+in.ID, map[string]any{"actions": []any{
+		map[string]any{"type": "NOTE", "details": map[string]any{"type": "NOTE", "content": "Drohnenrahmen geschnitten"}},
+		map[string]any{"type": "FRAME", "details": map[string]any{"type": "FRAME", "quantity": 4711}}}})
+	w = e.call(c, "POST", "/api/actions", map[string]any{"hiveId": h.ID, "type": "FEEDING", "notes": "Futterkranz",
+		"details": map[string]any{"type": "FEEDING", "feedType": "Zuckerwasser", "amount": 2, "unit": "l"}})
+	mustStatus(t, w, http.StatusCreated)
+	var x idJSON
+	decodeBody(t, w, &x)
+	e.call(c, "POST", "/api/actions", map[string]any{"hiveId": h.ID, "type": "FEEDING", "notes": "Futterkranz",
+		"details": map[string]any{"type": "FEEDING", "feedType": "Rapshonig", "amount": 4711, "unit": "kg", "density": 3}})
+	e.call(c, "GET", "/api/actions", nil)
+	e.call(c, "PUT", "/api/actions/"+x.ID, map[string]any{"notes": "Futterkranz", "details": map[string]any{"type": "FEEDING",
+		"feedType": "Rapshonig", "amount": 1, "unit": "kg"}})
+	e.call(c, "PUT", "/api/actions/"+x.ID, map[string]any{"type": "NOTE", "details": map[string]any{"type": "NOTE", "content": "Drohnenrahmen"}})
+	e.call(c, "DELETE", "/api/actions/"+x.ID, nil)
+	var in2 idJSON
+	decodeBody(t, e.call(c, "POST", "/api/inspections", map[string]any{"hiveId": h.ID, "date": "2026-10-21T10:00:00.000Z",
+		"actions": []any{map[string]any{"type": "FRAME", "details": map[string]any{"type": "FRAME", "quantity": 3}}}}), &in2)
+	mustStatus(t, e.call(c, "DELETE", "/api/inspections/"+in2.ID+"?revertFrames=true", nil), http.StatusOK)
 	e.call(c, "GET", "/api/inspections/status/overdue", nil)
 	e.call(c, "GET", "/api/inspections/status/due-today", nil)
 	e.call(c, "GET", "/api/hives/"+h.ID, nil)
@@ -130,7 +152,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		"route=/api/apiaries/{id}/members/{memberId}", "route=/api/directory", "route=/api/apiaries/{id}/members/me",
 		"shares reconciled", "missing=1", "back=1", "fetching the member directory failed", "403",
 		"route=/api/hives/{id}/boxes", "route=/api/inspections", "route=/api/inspections/{id}", "route=/api/inspections/status/overdue",
-		"route=/api/inspections/status/due-today", "route=/api/frame-sizes",
+		"route=/api/inspections/status/due-today", "route=/api/frame-sizes", "route=/api/actions", "route=/api/actions/{id}",
 	} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("log lacks %q", want)

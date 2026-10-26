@@ -1,0 +1,130 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000008",
+    "hiveId": "00000000-0000-4000-8000-000000000002",
+    "inspectionId": null,
+    "harvestId": null,
+    "date": "2026-10-26T12:06:00.000Z",
+    "type": "OTHER",
+    "notes": "Fluglochkeil gesetzt",
+    "details": {
+      "type": "OTHER"
+    },
+    "createdByUserName": "Anna Imkerin"
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000010",
+    "hiveId": "00000000-0000-4000-8000-000000000002",
+    "inspectionId": null,
+    "harvestId": null,
+    "date": "2026-10-21T09:00:00.000Z",
+    "type": "FEEDING",
+    "details": {
+      "type": "FEEDING",
+      "feedType": "FONDANT",
+      "amount": 2.5,
+      "unit": "kg",
+      "feedTypeId": "FONDANT",
+      "enteredAmount": 2.5,
+      "enteredUnit": "kg",
+      "amountG": 2500,
+      "sugarContent": 88,
+      "sugarG": 2200
+    },
+    "createdByUserName": "Bernd Bienenfreund"
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "hiveId": "00000000-0000-4000-8000-000000000002",
+    "inspectionId": null,
+    "harvestId": null,
+    "date": "2026-10-20T15:00:00.000Z",
+    "type": "FEEDING",
+    "notes": "abends",
+    "details": {
+      "type": "FEEDING",
+      "feedType": "Syrup 3:2",
+      "amount": 500,
+      "unit": "ml",
+      "concentration": "3:2",
+      "feedTypeId": "SYRUP_3_2",
+      "enteredAmount": 0.5,
+      "enteredUnit": "l",
+      "amountG": 655,
+      "density": 1.31,
+      "sugarContent": 61.5,
+      "sugarG": 402.825,
+      "waterAddedMl": 100
+    },
+    "createdByUserName": "Anna Imkerin"
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000004",
+    "hiveId": "00000000-0000-4000-8000-000000000002",
+    "inspectionId": null,
+    "harvestId": null,
+    "date": "2026-10-20T15:00:00.000Z",
+    "type": "FRAME",
+    "details": {
+      "type": "FRAME",
+      "quantity": -2
+    },
+    "createdByUserName": "Anna Imkerin"
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000005",
+    "hiveId": "00000000-0000-4000-8000-000000000002",
+    "inspectionId": null,
+    "harvestId": null,
+    "date": "2026-10-20T15:00:00.000Z",
+    "type": "BOX_CONFIGURATION",
+    "details": {
+      "type": "BOX_CONFIGURATION",
+      "boxesAdded": 1,
+      "boxesRemoved": 0,
+      "framesAdded": 10,
+      "framesRemoved": 0,
+      "totalBoxes": 2,
+      "totalFrames": 20,
+      "boxes": [
+        {
+          "type": "BROOD",
+          "frameCount": 10
+        },
+        {
+          "type": "HONEY",
+          "frameCount": 10
+        }
+      ]
+    },
+    "createdByUserName": "Anna Imkerin"
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000006",
+    "hiveId": "00000000-0000-4000-8000-000000000002",
+    "inspectionId": null,
+    "harvestId": null,
+    "date": "2026-10-20T15:00:00.000Z",
+    "type": "MAINTENANCE",
+    "details": {
+      "type": "MAINTENANCE",
+      "component": "BOTTOM_BOARD",
+      "status": "CLEANED"
+    },
+    "createdByUserName": "Anna Imkerin"
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000007",
+    "hiveId": "00000000-0000-4000-8000-000000000002",
+    "inspectionId": null,
+    "harvestId": null,
+    "date": "2026-10-20T15:00:00.000Z",
+    "type": "NOTE",
+    "notes": "Varroa-Windel eingeschoben",
+    "details": {
+      "type": "NOTE",
+      "content": "Varroa-Windel eingeschoben"
+    },
+    "createdByUserName": "Anna Imkerin"
+  }
+]

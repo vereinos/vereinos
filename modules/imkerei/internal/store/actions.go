@@ -1,0 +1,566 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"time"
+)
+
+// Action types, the enum ActionType of Stockkarte.
+const (
+	ActionFeeding          = "FEEDING"
+	ActionTreatment        = "TREATMENT"
+	ActionFrame            = "FRAME"
+	ActionHarvest          = "HARVEST"
+	ActionBoxConfiguration = "BOX_CONFIGURATION"
+	ActionMaintenance      = "MAINTENANCE"
+	ActionNote             = "NOTE"
+	ActionStatusChange     = "STATUS_CHANGE"
+	ActionSplit            = "SPLIT"
+	ActionOther            = "OTHER"
+)
+
+// ActionTypes lists every action type of Stockkarte, in the order of its
+// enum; the table knows them all.
+var ActionTypes = []string{ActionFeeding, ActionTreatment, ActionFrame, ActionHarvest, ActionBoxConfiguration,
+	ActionMaintenance, ActionNote, ActionStatusChange, ActionSplit, ActionOther}
+
+// SupportedActionTypes are the action types the module stores so far.
+var SupportedActionTypes = []string{ActionFeeding, ActionFrame, ActionBoxConfiguration, ActionMaintenance, ActionNote, ActionOther}
+
+// Feeding is what a FEEDING action fed (FeedingAction of Stockkarte):
+// the old fields FeedType, Amount, Unit and Concentration and the v2
+// fields, of which AmountG and SugarG are derived.
+type Feeding struct {
+	FeedType      string
+	Amount        float64
+	Unit          string
+	Concentration *string
+	FeedTypeID    *string
+	EnteredAmount *float64
+	EnteredUnit   *string
+	AmountG       *float64
+	Density       *float64
+	SugarContent  *float64
+	SugarG        *float64
+	WaterAddedMl  *float64
+}
+
+// BoxSummary is one box of a hive after a change of its boxes.
+type BoxSummary struct {
+	Type       string `json:"type"`
+	FrameCount int    `json:"frameCount"`
+}
+
+// BoxConfiguration is a change of the boxes of a hive
+// (BoxConfigurationAction of Stockkarte).
+type BoxConfiguration struct {
+	BoxesAdded, BoxesRemoved   int
+	FramesAdded, FramesRemoved int
+	TotalBoxes, TotalFrames    int
+	// Boxes are the boxes after the change by position, nil if not known.
+	Boxes []BoxSummary
+}
+
+// Maintenance is what was done to a part of the hive.
+type Maintenance struct {
+	Component string // BOX, BOTTOM_BOARD, COVER
+	Status    string // CLEANED, REPLACED
+}
+
+// Action is something done at a hive (Action of Stockkarte), alone or at
+// an inspection. Only the details of its type are set.
+type Action struct {
+	ID     string
+	HiveID string
+	// InspectionID is the inspection the action belongs to, nil for an
+	// action of its own. Its hive and date follow the inspection.
+	InspectionID *string
+	Type         string
+	// Notes holds the content of a NOTE.
+	Notes            *string
+	Date             time.Time
+	Feeding          *Feeding
+	Frames           *int // FRAME: frames added (positive) or taken
+	BoxConfiguration *BoxConfiguration
+	Maintenance      *Maintenance
+	// CreatedBy is the subject that created the action, nil once it was
+	// erased or its share expired, and for changes of the boxes (read
+	// only).
+	CreatedBy *string
+	// ApiaryID and Role are those of the apiary of the hive and the role
+	// of the actor there (read only).
+	ApiaryID  string
+	Role      Role
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// frameDelta is the number of frames a FRAME action adds, 0 for others.
+func (a Action) frameDelta() int {
+	if a.Type == ActionFrame && a.Frames != nil {
+		return *a.Frames
+	}
+	return 0
+}
+
+func validAction(a Action) error {
+	if !slices.Contains(SupportedActionTypes, a.Type) {
+		return fmt.Errorf("store: unsupported action type %q", a.Type)
+	}
+	missing := a.Type == ActionFeeding && a.Feeding == nil || a.Type == ActionFrame && a.Frames == nil ||
+		a.Type == ActionBoxConfiguration && a.BoxConfiguration == nil || a.Type == ActionMaintenance && a.Maintenance == nil
+	if missing {
+		return fmt.Errorf("store: action of type %s without its details", a.Type)
+	}
+	return nil
+}
+
+// actionColumns need the aliases ac (actions), h (hives), x (access, or
+// a constant role) and those of actionDetails.
+const actionColumns = `ac.id, ac.hive_id, ac.inspection_id, ac.type, ac.notes, ac.date, ac.created_by_sub, h.apiary_id, x.role,
+	ac.created_at, ac.updated_at,
+	f.action_id IS NOT NULL, f.feed_type, f.amount, f.unit, f.concentration, f.feed_type_id, f.entered_amount, f.entered_unit,
+	f.amount_g, f.density, f.sugar_content, f.sugar_g, f.water_added_ml,
+	fr.quantity,
+	bc.action_id IS NOT NULL, bc.boxes_added, bc.boxes_removed, bc.frames_added, bc.frames_removed, bc.total_boxes, bc.total_frames, bc.boxes,
+	m.component, m.status`
+
+// actionDetails joins the details of every type: one query for any
+// number of actions.
+const actionDetails = ` LEFT JOIN feeding_actions f ON f.action_id = ac.id LEFT JOIN frame_actions fr ON fr.action_id = ac.id
+	LEFT JOIN box_configuration_actions bc ON bc.action_id = ac.id LEFT JOIN maintenance_actions m ON m.action_id = ac.id `
+
+// actionsFrom joins actions with their hive, the access of the actor and
+// their details.
+const actionsFrom = ` FROM actions ac JOIN hives h ON h.id = ac.hive_id JOIN access x ON x.apiary_id = h.apiary_id` + actionDetails
+
+func scanAction(row scanner) (Action, error) {
+	var a Action
+	var inspection, notes, by sql.NullString
+	var date, created, updated string
+	var hasFeeding, hasBoxes bool
+	var feedType, unit, concentration, feedTypeID, enteredUnit, boxes, component, status sql.NullString
+	var amount, enteredAmount, amountG, density, sugarContent, sugarG, water sql.NullFloat64
+	var frames, boxesAdded, boxesRemoved, framesAdded, framesRemoved, totalBoxes, totalFrames sql.NullInt64
+	if err := row.Scan(&a.ID, &a.HiveID, &inspection, &a.Type, &notes, &date, &by, &a.ApiaryID, &a.Role, &created, &updated,
+		&hasFeeding, &feedType, &amount, &unit, &concentration, &feedTypeID, &enteredAmount, &enteredUnit,
+		&amountG, &density, &sugarContent, &sugarG, &water,
+		&frames,
+		&hasBoxes, &boxesAdded, &boxesRemoved, &framesAdded, &framesRemoved, &totalBoxes, &totalFrames, &boxes,
+		&component, &status); err != nil {
+		return Action{}, err
+	}
+	a.InspectionID, a.Notes, a.CreatedBy = optString(inspection), optString(notes), optString(by)
+	var err error
+	if a.Date, err = parseTime(date); err != nil {
+		return Action{}, err
+	}
+	if a.CreatedAt, err = parseTime(created); err != nil {
+		return Action{}, err
+	}
+	if a.UpdatedAt, err = parseTime(updated); err != nil {
+		return Action{}, err
+	}
+	if hasFeeding {
+		a.Feeding = &Feeding{
+			FeedType: feedType.String, Amount: amount.Float64, Unit: unit.String, Concentration: optString(concentration),
+			FeedTypeID: optString(feedTypeID), EnteredAmount: optFloat(enteredAmount), EnteredUnit: optString(enteredUnit),
+			AmountG: optFloat(amountG), Density: optFloat(density), SugarContent: optFloat(sugarContent), SugarG: optFloat(sugarG),
+			WaterAddedMl: optFloat(water),
+		}
+	}
+	if frames.Valid {
+		n := int(frames.Int64)
+		a.Frames = &n
+	}
+	if hasBoxes {
+		a.BoxConfiguration = &BoxConfiguration{
+			BoxesAdded: int(boxesAdded.Int64), BoxesRemoved: int(boxesRemoved.Int64),
+			FramesAdded: int(framesAdded.Int64), FramesRemoved: int(framesRemoved.Int64),
+			TotalBoxes: int(totalBoxes.Int64), TotalFrames: int(totalFrames.Int64),
+		}
+		if boxes.Valid {
+			if err := json.Unmarshal([]byte(boxes.String), &a.BoxConfiguration.Boxes); err != nil {
+				return Action{}, fmt.Errorf("stored boxes of an action: %w", err)
+			}
+		}
+	}
+	if component.Valid {
+		a.Maintenance = &Maintenance{Component: component.String, Status: status.String}
+	}
+	return a, nil
+}
+
+// queryActions runs q, which selects actionColumns.
+func queryActions(ctx context.Context, db querier, q string, args ...any) ([]Action, error) {
+	rows, err := db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: actions: %w", err)
+	}
+	defer rows.Close()
+	list := []Action{}
+	for rows.Next() {
+		a, err := scanAction(rows)
+		if err != nil {
+			return nil, fmt.Errorf("store: actions: %w", err)
+		}
+		list = append(list, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: actions: %w", err)
+	}
+	return list, nil
+}
+
+// loadActions fills the actions of the inspections of list with one
+// query, oldest first; they take apiary and role of their inspection.
+func loadActions(ctx context.Context, db querier, list []Inspection) error {
+	if len(list) == 0 {
+		return nil
+	}
+	ids := make([]string, len(list))
+	index := make(map[string]int, len(list))
+	for i, in := range list {
+		ids[i], index[in.ID] = in.ID, i
+		list[i].Actions = []Action{}
+	}
+	actions, err := queryActions(ctx, db, `SELECT `+actionColumns+` FROM actions ac JOIN hives h ON h.id = ac.hive_id
+		JOIN (SELECT '' AS role) x`+actionDetails+`WHERE ac.inspection_id IN (SELECT value FROM json_each(?)) ORDER BY ac.date, ac.id`,
+		idList(ids))
+	if err != nil {
+		return err
+	}
+	for _, a := range actions {
+		in := &list[index[*a.InspectionID]]
+		a.ApiaryID, a.Role = in.ApiaryID, in.Role
+		in.Actions = append(in.Actions, a)
+	}
+	return nil
+}
+
+// insertAction stores a with its details; ID, hive, date and creator must
+// be set.
+func insertAction(ctx context.Context, tx *sql.Tx, a Action, now time.Time) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO actions (id, hive_id, inspection_id, type, notes, date, created_by_sub, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		a.ID, a.HiveID, a.InspectionID, a.Type, a.Notes, FormatTime(a.Date), a.CreatedBy, FormatTime(now), FormatTime(now))
+	if err != nil {
+		return fmt.Errorf("store: insert action: %w", err)
+	}
+	return insertActionDetails(ctx, tx, a)
+}
+
+// insertActionDetails stores the details of the type of a.
+func insertActionDetails(ctx context.Context, tx *sql.Tx, a Action) error {
+	var err error
+	switch a.Type {
+	case ActionFeeding:
+		f := a.Feeding
+		_, err = tx.ExecContext(ctx, `INSERT INTO feeding_actions (action_id, feed_type, amount, unit, concentration, feed_type_id,
+			entered_amount, entered_unit, amount_g, density, sugar_content, sugar_g, water_added_ml) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			a.ID, f.FeedType, f.Amount, f.Unit, f.Concentration, f.FeedTypeID, f.EnteredAmount, f.EnteredUnit, f.AmountG, f.Density,
+			f.SugarContent, f.SugarG, f.WaterAddedMl)
+	case ActionFrame:
+		_, err = tx.ExecContext(ctx, `INSERT INTO frame_actions (action_id, quantity) VALUES (?, ?)`, a.ID, *a.Frames)
+	case ActionBoxConfiguration:
+		b := a.BoxConfiguration
+		var boxes *string
+		if b.Boxes != nil {
+			j, _ := json.Marshal(b.Boxes) // a list of plain structs always marshals
+			s := string(j)
+			boxes = &s
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO box_configuration_actions (action_id, boxes_added, boxes_removed, frames_added,
+			frames_removed, total_boxes, total_frames, boxes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			a.ID, b.BoxesAdded, b.BoxesRemoved, b.FramesAdded, b.FramesRemoved, b.TotalBoxes, b.TotalFrames, boxes)
+	case ActionMaintenance:
+		_, err = tx.ExecContext(ctx, `INSERT INTO maintenance_actions (action_id, component, status) VALUES (?, ?, ?)`,
+			a.ID, a.Maintenance.Component, a.Maintenance.Status)
+	}
+	if err != nil {
+		return fmt.Errorf("store: insert action details: %w", err)
+	}
+	return nil
+}
+
+// ActionFilter selects actions an actor reaches.
+type ActionFilter struct {
+	// ApiaryID limits the list to one apiary; the actor must reach it,
+	// else Actions fails with ErrNotFound. Empty means all.
+	ApiaryID string
+	// HiveID and Type limit the list; empty means all.
+	HiveID, Type string
+	// From and To limit the date, both inclusive; nil means open.
+	From, To *time.Time
+}
+
+// Actions returns the actions at the hives actor reaches that match f,
+// newest first, with one query for any number.
+func (s *Store) Actions(ctx context.Context, actor Actor, f ActionFilter) ([]Action, error) {
+	q := accessCTE + `SELECT ` + actionColumns + actionsFrom + `WHERE 1 = 1`
+	args := actor.args()
+	if f.ApiaryID != "" {
+		if _, err := requireRole(ctx, s.db, actor, f.ApiaryID, RoleViewer); err != nil {
+			return nil, err
+		}
+		q += ` AND h.apiary_id = :apiary`
+		args = append(args, sql.Named("apiary", f.ApiaryID))
+	}
+	if f.HiveID != "" {
+		q += ` AND ac.hive_id = :hive`
+		args = append(args, sql.Named("hive", f.HiveID))
+	}
+	if f.Type != "" {
+		q += ` AND ac.type = :type`
+		args = append(args, sql.Named("type", f.Type))
+	}
+	if f.From != nil {
+		q += ` AND ac.date >= :from`
+		args = append(args, sql.Named("from", FormatTime(*f.From)))
+	}
+	if f.To != nil {
+		q += ` AND ac.date <= :to`
+		args = append(args, sql.Named("to", FormatTime(*f.To)))
+	}
+	return queryActions(ctx, s.db, q+` ORDER BY ac.date DESC, ac.id`, args...)
+}
+
+// getAction returns action id if actor's role at its apiary is at least
+// need: ErrNotFound if the actor does not reach it, else a
+// *ForbiddenError.
+func getAction(ctx context.Context, q querier, actor Actor, id string, need Role) (Action, error) {
+	list, err := queryActions(ctx, q, accessCTE+`SELECT `+actionColumns+actionsFrom+`WHERE ac.id = :id`,
+		actor.args(sql.Named("id", id))...)
+	if err != nil {
+		return Action{}, err
+	}
+	if len(list) == 0 {
+		return Action{}, ErrNotFound
+	}
+	if !list[0].Role.allows(need) {
+		return Action{}, &ForbiddenError{Role: list[0].Role}
+	}
+	return list[0], nil
+}
+
+// CreateAction stores an action of its own (no inspection) with the
+// fields of a at hive a.HiveID, where actor must be owner or editor
+// (ErrNotFound if it does not reach the hive, else a *ForbiddenError).
+// The actor is stored as its creator; a zero date is now. Frames of a
+// FRAME action do not change the boxes: only actions at inspections do.
+func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action, error) {
+	a.ID, a.InspectionID, a.CreatedBy = s.newID(), nil, &actor.Sub
+	if a.Date.IsZero() {
+		a.Date = s.now()
+	}
+	if err := validAction(a); err != nil {
+		return Action{}, err
+	}
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := writableHive(ctx, tx, actor, a.HiveID, RoleEditor); err != nil {
+			return err
+		}
+		return insertAction(ctx, tx, a, s.now())
+	})
+	if err != nil {
+		return Action{}, err
+	}
+	return getAction(ctx, s.db, actor, a.ID, RoleViewer)
+}
+
+// UpdateAction loads action id, where actor must be owner or editor, lets
+// change edit date, type, notes and details and stores the result; the
+// details are replaced. Hive, inspection and creator stay. An error of
+// change is returned as it is and nothing is stored. The boxes do not
+// change.
+func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change func(*Action) error) (Action, error) {
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		a, err := getAction(ctx, tx, actor, id, RoleEditor)
+		if err != nil {
+			return err
+		}
+		old := a
+		if err := change(&a); err != nil {
+			return err
+		}
+		a.ID, a.HiveID, a.InspectionID, a.CreatedBy = old.ID, old.HiveID, old.InspectionID, old.CreatedBy
+		if err := validAction(a); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE actions SET type = ?, notes = ?, date = ?, updated_at = ? WHERE id = ?`,
+			a.Type, a.Notes, FormatTime(a.Date), FormatTime(s.now()), id)
+		if err != nil {
+			return fmt.Errorf("store: update action: %w", err)
+		}
+		if err := deleteActionDetails(ctx, tx, id); err != nil {
+			return err
+		}
+		return insertActionDetails(ctx, tx, a)
+	})
+	if err != nil {
+		return Action{}, err
+	}
+	return getAction(ctx, s.db, actor, id, RoleViewer)
+}
+
+func deleteActionDetails(ctx context.Context, tx *sql.Tx, id string) error {
+	for _, table := range []string{"feeding_actions", "frame_actions", "box_configuration_actions", "maintenance_actions"} {
+		// The table names are constants of this function.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE action_id = ?`, id); err != nil {
+			return fmt.Errorf("store: delete action details: %w", err)
+		}
+	}
+	return nil
+}
+
+// DeleteAction removes action id with its details, where actor must be
+// owner or editor. The boxes do not change.
+func (s *Store) DeleteAction(ctx context.Context, actor Actor, id string) error {
+	return inTx(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := getAction(ctx, tx, actor, id, RoleEditor); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM actions WHERE id = ?`, id); err != nil {
+			return fmt.Errorf("store: delete action: %w", err)
+		}
+		return nil
+	})
+}
+
+// insertInspectionActions stores actions for inspection in, with its
+// hive and date and actor as creator, and returns the frames they add.
+func (s *Store) insertInspectionActions(ctx context.Context, tx *sql.Tx, actor Actor, in Inspection, actions []Action) (int, error) {
+	now, delta := s.now(), 0
+	for _, a := range actions {
+		a.ID, a.HiveID, a.InspectionID, a.Date, a.CreatedBy = s.newID(), in.HiveID, &in.ID, in.Date, &actor.Sub
+		if err := validAction(a); err != nil {
+			return 0, err
+		}
+		if err := insertAction(ctx, tx, a, now); err != nil {
+			return 0, err
+		}
+		delta += a.frameDelta()
+	}
+	return delta, nil
+}
+
+// inspectionFrames returns the frames the stored FRAME actions of
+// inspection id add.
+func inspectionFrames(ctx context.Context, tx *sql.Tx, id string) (int, error) {
+	var n int
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(fr.quantity), 0) FROM frame_actions fr JOIN actions ac ON ac.id = fr.action_id
+		WHERE ac.inspection_id = ?`, id).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("store: frames of inspection: %w", err)
+	}
+	return n, nil
+}
+
+// maxBoxFrames is the most frames a box may hold, the limit of the check
+// of boxes; a surplus of frame actions stops there.
+const maxBoxFrames = 1000
+
+// applyFrameDelta adds delta frames to the brood boxes of hive
+// (applyFrameDeltaToBroodBoxes of Stockkarte): from the topmost brood box
+// down, within maxFrameCount and never below 0. A surplus that does not
+// fit goes to the topmost brood box, up to maxBoxFrames, so the change is
+// not lost; frames beyond 0 are.
+func applyFrameDelta(ctx context.Context, tx *sql.Tx, hive string, delta int) error {
+	if delta == 0 {
+		return nil
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, frame_count, max_frame_count FROM boxes WHERE hive_id = ? AND type = 'BROOD'
+		ORDER BY position DESC`, hive)
+	if err != nil {
+		return fmt.Errorf("store: brood boxes: %w", err)
+	}
+	type brood struct {
+		id               string
+		was, frames, max int
+	}
+	var boxes []brood
+	for rows.Next() {
+		var b brood
+		if err := rows.Scan(&b.id, &b.was, &b.max); err != nil {
+			rows.Close()
+			return fmt.Errorf("store: brood boxes: %w", err)
+		}
+		b.frames = b.was
+		boxes = append(boxes, b)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return fmt.Errorf("store: brood boxes: %w", err)
+	}
+	if len(boxes) == 0 {
+		return nil
+	}
+	remaining := delta
+	for i := range boxes {
+		b := &boxes[i]
+		if remaining > 0 {
+			add := min(max(0, b.max-b.frames), remaining)
+			b.frames += add
+			remaining -= add
+		} else if remaining < 0 {
+			take := min(b.frames, -remaining)
+			b.frames -= take
+			remaining += take
+		}
+	}
+	if top := &boxes[0]; remaining > 0 && top.frames < maxBoxFrames {
+		top.frames = min(top.frames+remaining, maxBoxFrames)
+	}
+	for _, b := range boxes {
+		if b.frames == b.was {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE boxes SET frame_count = ? WHERE id = ?`, b.frames, b.id); err != nil {
+			return fmt.Errorf("store: brood boxes: %w", err)
+		}
+	}
+	return nil
+}
+
+// AuthoredAction is an action a subject created at an apiary of someone
+// else: only the link, the content belongs to the keeper.
+type AuthoredAction struct {
+	ID, ApiaryID, HiveID string
+	InspectionID         *string
+	Date                 time.Time
+	Type                 string
+}
+
+// authoredActions returns the actions sub created at apiaries of others.
+func (s *Store) authoredActions(ctx context.Context, sub string) ([]AuthoredAction, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT ac.id, h.apiary_id, ac.hive_id, ac.inspection_id, ac.date, ac.type FROM actions ac
+		JOIN hives h ON h.id = ac.hive_id JOIN apiaries a ON a.id = h.apiary_id
+		WHERE ac.created_by_sub = :sub AND a.owner_sub <> :sub ORDER BY ac.date, ac.id`, sql.Named("sub", sub))
+	if err != nil {
+		return nil, fmt.Errorf("store: authored actions: %w", err)
+	}
+	defer rows.Close()
+	list := []AuthoredAction{}
+	for rows.Next() {
+		var a AuthoredAction
+		var inspection sql.NullString
+		var date string
+		if err := rows.Scan(&a.ID, &a.ApiaryID, &a.HiveID, &inspection, &date, &a.Type); err != nil {
+			return nil, fmt.Errorf("store: authored actions: %w", err)
+		}
+		a.InspectionID = optString(inspection)
+		if a.Date, err = parseTime(date); err != nil {
+			return nil, err
+		}
+		list = append(list, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: authored actions: %w", err)
+	}
+	return list, nil
+}

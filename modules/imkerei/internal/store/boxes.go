@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -54,6 +57,54 @@ func scanBox(row scanner) (Box, error) {
 		return Box{}, err
 	}
 	return b, nil
+}
+
+type boxConfigChange struct {
+	config BoxConfiguration
+	note   string
+}
+
+// boxChange compares the boxes before and after a change as updateBoxes
+// of Stockkarte does: by their number and the sum of their frames. ok is
+// false if neither changed.
+func boxChange(before, after []Box) (c boxConfigChange, ok bool) {
+	frames := func(list []Box) int {
+		n := 0
+		for _, b := range list {
+			n += b.FrameCount
+		}
+		return n
+	}
+	oldFrames, newFrames := frames(before), frames(after)
+	if len(before) == len(after) && oldFrames == newFrames {
+		return c, false
+	}
+	sorted := slices.Clone(after)
+	slices.SortFunc(sorted, func(a, b Box) int { return a.Position - b.Position })
+	summary := make([]BoxSummary, len(sorted))
+	for i, b := range sorted {
+		summary[i] = BoxSummary{Type: b.Type, FrameCount: b.FrameCount}
+	}
+	c.config = BoxConfiguration{
+		BoxesAdded: max(0, len(after)-len(before)), BoxesRemoved: max(0, len(before)-len(after)),
+		FramesAdded: max(0, newFrames-oldFrames), FramesRemoved: max(0, oldFrames-newFrames),
+		TotalBoxes: len(after), TotalFrames: newFrames, Boxes: summary,
+	}
+	// signedCount of Stockkarte; the note stays English like there.
+	var parts []string
+	for _, p := range []struct {
+		n          int
+		sign, unit string
+	}{
+		{c.config.BoxesAdded, "+", "boxes"}, {c.config.BoxesRemoved, "-", "boxes"},
+		{c.config.FramesAdded, "+", "frames"}, {c.config.FramesRemoved, "-", "frames"},
+	} {
+		if p.n > 0 {
+			parts = append(parts, p.sign+strconv.Itoa(p.n)+" "+p.unit)
+		}
+	}
+	c.note = "Box configuration updated: " + strings.Join(parts, " ")
+	return c, true
 }
 
 func optString(s sql.NullString) *string {
@@ -112,7 +163,9 @@ func insertBoxes(ctx context.Context, tx *sql.Tx, hive string, boxes []Box) erro
 // ReplaceBoxes replaces all boxes of hive id with boxes (updateBoxes of
 // Stockkarte), where actor must be owner or editor. A box keeps its ID if
 // it names an old box of this hive, else it gets a new one. The caller
-// validates the boxes.
+// validates the boxes. If the number of boxes or the sum of their frames
+// changes, a BOX_CONFIGURATION action without creator records it in the
+// same transaction.
 func (s *Store) ReplaceBoxes(ctx context.Context, actor Actor, id string, boxes []Box) (Hive, error) {
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := writableHive(ctx, tx, actor, id, RoleEditor); err != nil {
@@ -150,7 +203,16 @@ func (s *Store) ReplaceBoxes(ctx context.Context, actor Actor, id string, boxes 
 		if _, err := tx.ExecContext(ctx, `DELETE FROM boxes WHERE hive_id = ?`, id); err != nil {
 			return fmt.Errorf("store: replace boxes: %w", err)
 		}
-		return insertBoxes(ctx, tx, id, boxes)
+		if err := insertBoxes(ctx, tx, id, boxes); err != nil {
+			return err
+		}
+		change, ok := boxChange(old[id], boxes)
+		if !ok {
+			return nil
+		}
+		return insertAction(ctx, tx, Action{
+			ID: s.newID(), HiveID: id, Type: ActionBoxConfiguration, Notes: &change.note, Date: now, BoxConfiguration: &change.config,
+		}, now)
 	})
 	if err != nil {
 		return Hive{}, err

@@ -11,5 +11,15 @@
     }
   ],
   "authoredInspections": [],
+  "authoredActions": [
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "apiaryId": "00000000-0000-4000-8000-000000000001",
+      "hiveId": "00000000-0000-4000-8000-000000000002",
+      "inspectionId": null,
+      "date": "2026-10-25T16:00:00.000Z",
+      "type": "FEEDING"
+    }
+  ],
   "authorMissingSince": null
 }

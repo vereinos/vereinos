@@ -1,0 +1,14 @@
+{
+  "id": "00000000-0000-4000-8000-000000000007",
+  "hiveId": "00000000-0000-4000-8000-000000000002",
+  "inspectionId": null,
+  "harvestId": null,
+  "date": "2026-10-20T15:00:00.000Z",
+  "type": "NOTE",
+  "notes": "Varroa-Windel eingeschoben",
+  "details": {
+    "type": "NOTE",
+    "content": "Varroa-Windel eingeschoben"
+  },
+  "createdByUserName": "Anna Imkerin"
+}
