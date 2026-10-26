@@ -86,6 +86,9 @@ func TestGoldenInspections(t *testing.T) {
 	}})
 	mustStatus(t, w, http.StatusOK)
 	golden(t, "boxes-put", w)
+	w = e.call(ca, "GET", "/api/actions?hiveId="+h.ID, nil)
+	mustStatus(t, w, http.StatusOK)
+	golden(t, "boxes-put-action", w)
 
 	mustStatus(t, e.call(ca, "POST", "/api/apiaries/"+a.ID+"/members", map[string]any{"userId": bernd.sub, "role": "EDITOR"}), http.StatusCreated)
 	w = e.call(cb, "POST", "/api/inspections", map[string]any{
@@ -97,8 +100,15 @@ func TestGoldenInspections(t *testing.T) {
 	w = e.call(ca, "POST", "/api/inspections", map[string]any{
 		"hiveId": h.ID, "date": "2026-10-25T14:00:00+02:00", "isAllDay": false, "temperature": 18.5,
 		"weatherConditions": "sonnig", "notes": "Weiselzelle gefunden", "observations": allObservations,
-		"score":   map[string]any{"overallScore": 8, "populationScore": 7.5, "storesScore": 6, "queenScore": nil},
-		"actions": []any{}, "weights": []any{},
+		"score": map[string]any{"overallScore": 8, "populationScore": 7.5, "storesScore": 6, "queenScore": nil},
+		"actions": []any{
+			map[string]any{"type": "FEEDING", "notes": "Futter für den Winter", "details": map[string]any{"type": "FEEDING",
+				"feedType": "Syrup 2:1", "amount": 2, "unit": "l"}},
+			map[string]any{"type": "FRAME", "details": map[string]any{"type": "FRAME", "quantity": 1}},
+			map[string]any{"type": "MAINTENANCE", "details": map[string]any{"type": "MAINTENANCE", "component": "COVER", "status": "REPLACED"}},
+			map[string]any{"type": "NOTE", "details": map[string]any{"type": "NOTE", "content": "Weiselzelle gebrochen"}},
+		},
+		"weights": []any{},
 	})
 	mustStatus(t, w, http.StatusCreated)
 	golden(t, "inspection-create", w)
@@ -121,6 +131,7 @@ func TestGoldenInspections(t *testing.T) {
 	mustStatus(t, e.call(cb, "POST", "/api/apiaries/"+b.ID+"/members", map[string]any{"userId": anna.sub, "role": "EDITOR"}), http.StatusCreated)
 	mustStatus(t, e.call(ca, "POST", "/api/inspections", map[string]any{
 		"hiveId": hb.ID, "date": "2026-10-24T10:00:00.000Z", "notes": "bei Bernd",
+		"actions": []any{map[string]any{"type": "OTHER", "notes": "Fluglochkeil", "details": map[string]any{"type": "OTHER"}}},
 	}), http.StatusCreated)
 	w = e.vosCall("GET", "/vos/export?subject="+anna.sub)
 	mustStatus(t, w, http.StatusOK)

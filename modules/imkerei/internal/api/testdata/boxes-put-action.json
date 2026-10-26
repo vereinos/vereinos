@@ -1,0 +1,31 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000005",
+    "hiveId": "00000000-0000-4000-8000-000000000002",
+    "inspectionId": null,
+    "harvestId": null,
+    "date": "2026-10-26T12:30:00.000Z",
+    "type": "BOX_CONFIGURATION",
+    "notes": "Box configuration updated: +1 boxes +9 frames",
+    "details": {
+      "type": "BOX_CONFIGURATION",
+      "boxesAdded": 1,
+      "boxesRemoved": 0,
+      "framesAdded": 9,
+      "framesRemoved": 0,
+      "totalBoxes": 2,
+      "totalFrames": 19,
+      "boxes": [
+        {
+          "type": "BROOD",
+          "frameCount": 10
+        },
+        {
+          "type": "HONEY",
+          "frameCount": 9
+        }
+      ]
+    },
+    "createdByUserName": null
+  }
+]

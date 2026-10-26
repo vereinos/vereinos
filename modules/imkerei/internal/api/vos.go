@@ -83,6 +83,35 @@ type hiveExportJSON struct {
 	Boxes            []boxJSON          `json:"boxes"`
 	// Inspections are the stockkarte of the hive, oldest first.
 	Inspections []inspectionExportJSON `json:"inspections"`
+	// Actions are all actions of the hive, those at inspections too,
+	// oldest first.
+	Actions []actionExportJSON `json:"actions"`
+}
+
+// actionExportJSON is an action with every stored field, its details as
+// stored (not converted). Instead of the subject of its creator it tells
+// whether the subject of the export created it.
+type actionExportJSON struct {
+	ID               string  `json:"id"`
+	InspectionID     *string `json:"inspectionId"`
+	Date             string  `json:"date"`
+	Type             string  `json:"type"`
+	Notes            *string `json:"notes"`
+	Details          any     `json:"details"`
+	CreatedBySubject bool    `json:"createdBySubject"`
+	CreatedAt        string  `json:"createdAt"`
+	UpdatedAt        string  `json:"updatedAt"`
+}
+
+// authoredActionJSON is an action the subject created at an apiary of
+// someone else: the link only, the content belongs to the keeper.
+type authoredActionJSON struct {
+	ID           string  `json:"id"`
+	ApiaryID     string  `json:"apiaryId"`
+	HiveID       string  `json:"hiveId"`
+	InspectionID *string `json:"inspectionId"`
+	Date         string  `json:"date"`
+	Type         string  `json:"type"`
 }
 
 // inspectionExportJSON is an inspection with every stored field. Instead
@@ -114,9 +143,9 @@ type authoredJSON struct {
 }
 
 // export is GET /vos/export?subject=: everything stored for the subject,
-// its own apiaries with hives, boxes and inspections, its shares of
-// apiaries of others and the inspections it created there. An unknown
-// subject gets the same form with empty lists.
+// its own apiaries with hives, boxes, inspections and actions, its shares
+// of apiaries of others and the inspections and actions it created there.
+// An unknown subject gets the same form with empty lists.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
 	if !ok {
@@ -132,14 +161,17 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		Apiaries            []apiaryExportJSON     `json:"apiaries"`
 		Memberships         []membershipExportJSON `json:"memberships"`
 		AuthoredInspections []authoredJSON         `json:"authoredInspections"`
+		AuthoredActions     []authoredActionJSON   `json:"authoredActions"`
 		// AuthorMissingSince is set while the subject, as the creator of
-		// inspections at apiaries of others, is not in the directory.
+		// inspections or actions at apiaries of others, is not in the
+		// directory.
 		AuthorMissingSince *string `json:"authorMissingSince"`
 	}{
 		Module:              s.ModuleID,
 		Apiaries:            make([]apiaryExportJSON, 0, len(data.Apiaries)),
 		Memberships:         make([]membershipExportJSON, 0, len(data.Memberships)),
 		AuthoredInspections: make([]authoredJSON, 0, len(data.Authored)),
+		AuthoredActions:     make([]authoredActionJSON, 0, len(data.AuthoredActions)),
 	}
 	for _, a := range data.Apiaries {
 		e := apiaryExportJSON{
@@ -154,6 +186,7 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 				ID: h.ID, Name: h.Name, Notes: h.Notes, Status: h.Status, PositionRow: h.PositionRow, PositionCol: h.PositionCol,
 				Settings: h.Settings, CreatedAt: store.FormatTime(h.CreatedAt), UpdatedAt: store.FormatTime(h.UpdatedAt),
 				Boxes: boxesOut(h.Boxes, false), Inspections: make([]inspectionExportJSON, 0, len(h.Inspections)),
+				Actions: make([]actionExportJSON, 0, len(h.Actions)),
 			}
 			if h.InstallationDate != nil {
 				d := store.FormatTime(*h.InstallationDate)
@@ -170,6 +203,14 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 					},
 					CreatedBySubject: in.CreatedBy != nil && *in.CreatedBy == sub,
 					CreatedAt:        store.FormatTime(in.CreatedAt), UpdatedAt: store.FormatTime(in.UpdatedAt),
+				})
+			}
+			for _, a := range h.Actions {
+				typ, details := actionDetailsOut(a, false)
+				he.Actions = append(he.Actions, actionExportJSON{
+					ID: a.ID, InspectionID: a.InspectionID, Date: store.FormatTime(a.Date), Type: typ, Notes: a.Notes, Details: details,
+					CreatedBySubject: a.CreatedBy != nil && *a.CreatedBy == sub,
+					CreatedAt:        store.FormatTime(a.CreatedAt), UpdatedAt: store.FormatTime(a.UpdatedAt),
 				})
 			}
 			e.Hives = append(e.Hives, he)
@@ -192,6 +233,11 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 			ID: a.ID, ApiaryID: a.ApiaryID, HiveID: a.HiveID, Date: store.FormatTime(a.Date), Status: a.Status,
 		})
 	}
+	for _, a := range data.AuthoredActions {
+		out.AuthoredActions = append(out.AuthoredActions, authoredActionJSON{
+			ID: a.ID, ApiaryID: a.ApiaryID, HiveID: a.HiveID, InspectionID: a.InspectionID, Date: store.FormatTime(a.Date), Type: a.Type,
+		})
+	}
 	if data.AuthorMissingSince != nil {
 		t := store.FormatTime(*data.AuthorMissingSince)
 		out.AuthorMissingSince = &t
@@ -200,9 +246,9 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 }
 
 // erase is POST /vos/erase?subject=: deletes every apiary of the subject
-// with its hives, boxes, inspections and shares, its shares of apiaries of
-// others and its link as the creator of inspections there, and ends the
-// subject's sessions. It is idempotent and always answers the same.
+// with its hives, boxes, inspections, actions and shares, its shares of
+// apiaries of others and its link as the creator of inspections and
+// actions there, and ends the subject's sessions. It is idempotent and always answers the same.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
 	if !ok {
@@ -258,6 +304,10 @@ var (
 		De: "Bis die Halterin oder der Halter die Daten löscht oder der Kern sie beim Austritt löscht (/vos/erase, Art. 17 DSGVO)",
 		En: "Until the keeper deletes them or the core erases them when the member leaves (/vos/erase, Art. 17 GDPR)",
 	}
+	withAction = i18n{
+		De: "Mit der Aktion: einzeln, mit der Durchsicht, dem Volk, dem Stand oder /vos/erase der Halterin oder des Halters",
+		En: "With the action: on its own, with the inspection, the hive, the apiary or /vos/erase of the keeper",
+	}
 	keeperAndHelpers = i18n{
 		De: "Die Halterin oder der Halter und die von ihr oder ihm freigegebenen Helfer (Vereinsmitglieder); Auskunft über den Kern (/vos/export)",
 		En: "The keeper and the helpers the keeper shared the apiary with (members of the club); access requests through the core (/vos/export)",
@@ -304,6 +354,49 @@ var (
 			},
 		},
 		{
+			ID: "actions", Storage: "actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Aktionen an einem Volk (Stockkarte), einzeln oder bei einer Durchsicht: Art, Datum, Notizen (Freitext, kann Personenbezug enthalten), Zeitstempel; pseudonyme Kennung (je Modul) der Person, die die Aktion angelegt hat, kein Name; Änderungen der Zargen ohne Kennung",
+				En: "Actions at a hive (hive record), alone or at an inspection: type, date, notes (free text, may hold personal data), timestamps; pseudonymous identifier (per module) of the person who created the action, no name; changes of the boxes without identifier",
+			},
+			Retention: i18n{
+				De: "Bis die Halterin oder der Halter die Aktion löscht, die Durchsicht, das Volk oder der Stand gelöscht wird oder /vos/erase der Halterin oder des Halters läuft. Die Kennung der Verfasserin oder des Verfassers an fremden Ständen endet wie bei Durchsichten mit ihrem oder seinem /vos/erase oder 30 Tage nach dem Fehlen im Mitgliederverzeichnis, sobald keine Freigabe mehr besteht; an eigenen Ständen mit dem /vos/erase. Notizen eines Helfers bleiben Teil der Stockkarte der Halterin oder des Halters; Berichtigung und Löschung über sie oder ihn",
+				En: "Until the keeper deletes the action, the inspection, the hive or the apiary is deleted, or /vos/erase of the keeper runs. The identifier of the creator at apiaries of others ends, as for inspections, with the creator's /vos/erase or 30 days after going missing from the member directory once no share is left; at own apiaries with the /vos/erase. Notes of a helper stay part of the keeper's hive record; correction and erasure through the keeper",
+			},
+		},
+		{
+			ID: "feeding_actions", Storage: "feeding_actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			Retention: withAction, Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Fütterungen: Futtersorte (Freitext), Menge und Einheit, Konzentration (Freitext), Dichte, Zuckeranteil, berechnete Futter- und Zuckermasse, zugegebenes Wasser; Personenbezug nur über den Stand und die Freitexte",
+				En: "Feedings: feed type (free text), amount and unit, concentration (free text), density, sugar content, derived feed and sugar mass, water added; personal only through the apiary and the free texts",
+			},
+		},
+		{
+			ID: "frame_actions", Storage: "frame_actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			Retention: withAction, Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Gegebene oder genommene Rähmchen (Anzahl); Personenbezug nur über den Stand",
+				En: "Frames added or taken (count); personal only through the apiary",
+			},
+		},
+		{
+			ID: "box_configuration_actions", Storage: "box_configuration_actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			Retention: withAction, Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Protokoll der Zargen: hinzugefügte und entfernte Zargen und Rähmchen, Summen danach, Art und Rähmchenzahl jeder Zarge; Personenbezug nur über den Stand",
+				En: "Log of the boxes: boxes and frames added and removed, totals afterwards, type and frame count of every box; personal only through the apiary",
+			},
+		},
+		{
+			ID: "maintenance_actions", Storage: "maintenance_actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			Retention: withAction, Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Pflege an Zarge, Boden oder Deckel: gereinigt oder ersetzt; Personenbezug nur über den Stand",
+				En: "Care of box, bottom board or cover: cleaned or replaced; personal only through the apiary",
+			},
+		},
+		{
 			ID: "apiary_members", Storage: "apiary_members", Subjects: members, LegalBasis: contract,
 			Purpose: i18n{
 				De: "Freigabe eines Stands an Helfer: Wer einen fremden Stand sehen (VIEWER) oder seine Völker pflegen (EDITOR) darf",
@@ -325,16 +418,16 @@ var (
 		{
 			ID: "missing_authors", Storage: "missing_authors", Subjects: members, LegalBasis: contract,
 			Purpose: i18n{
-				De: "Frist für die Verfasser-Kennung: Seit wann eine Person, die an fremden Ständen Durchsichten angelegt hat, im Mitgliederverzeichnis fehlt, damit ihre Kennung nach 30 Tagen gelöscht wird",
-				En: "Deadline for the creator identifier: since when a person who created inspections at apiaries of others is missing from the member directory, so that the identifier is deleted after 30 days",
+				De: "Frist für die Verfasser-Kennung: Seit wann eine Person, die an fremden Ständen Durchsichten oder Aktionen angelegt hat, im Mitgliederverzeichnis fehlt, damit ihre Kennung nach 30 Tagen gelöscht wird",
+				En: "Deadline for the creator identifier: since when a person who created inspections or actions at apiaries of others is missing from the member directory, so that the identifier is deleted after 30 days",
 			},
 			Categories: i18n{
 				De: "Pseudonyme Kennung (je Modul) und Zeitpunkt des Fehlens im Mitgliederverzeichnis; kein Name",
 				En: "Pseudonymous identifier (per module) and the time it went missing from the member directory; no name",
 			},
 			Retention: i18n{
-				De: "Bis die Person wieder im Mitgliederverzeichnis steht, ihre Kennung nach 30 Tagen von den Durchsichten gelöst ist, keine Durchsicht an einem fremden Stand mehr auf sie verweist oder /vos/erase läuft",
-				En: "Until the person is back in the member directory, the identifier is removed from the inspections after 30 days, no inspection at an apiary of others refers to it any more, or /vos/erase runs",
+				De: "Bis die Person wieder im Mitgliederverzeichnis steht, ihre Kennung nach 30 Tagen von den Durchsichten und Aktionen gelöst ist, keine Durchsicht oder Aktion an einem fremden Stand mehr auf sie verweist oder /vos/erase läuft",
+				En: "Until the person is back in the member directory, the identifier is removed from the inspections and actions after 30 days, no inspection or action at an apiary of others refers to it any more, or /vos/erase runs",
 			},
 			Recipients: i18n{
 				De: "Niemand; die Person selbst über /vos/export",

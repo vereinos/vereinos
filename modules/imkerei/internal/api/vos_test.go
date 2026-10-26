@@ -73,7 +73,17 @@ func (f failingStore) CreateInspection(context.Context, store.Actor, store.Inspe
 func (f failingStore) UpdateInspection(context.Context, store.Actor, string, func(*store.Inspection) error) (store.Inspection, error) {
 	return store.Inspection{}, f.touched()
 }
-func (f failingStore) DeleteInspection(context.Context, store.Actor, string) error {
+func (f failingStore) Actions(context.Context, store.Actor, store.ActionFilter) ([]store.Action, error) {
+	return nil, f.touched()
+}
+func (f failingStore) CreateAction(context.Context, store.Actor, store.Action) (store.Action, error) {
+	return store.Action{}, f.touched()
+}
+func (f failingStore) UpdateAction(context.Context, store.Actor, string, func(*store.Action) error) (store.Action, error) {
+	return store.Action{}, f.touched()
+}
+func (f failingStore) DeleteAction(context.Context, store.Actor, string) error { return f.touched() }
+func (f failingStore) DeleteInspection(context.Context, store.Actor, string, bool) error {
 	return f.touched()
 }
 func (f failingStore) Members(context.Context, store.Actor, string) ([]store.Member, error) {
@@ -193,7 +203,7 @@ func TestVosExportErase(t *testing.T) {
 	// Unknown subject: same status and form, empty list.
 	w = e.vosCall("GET", "/vos/export?subject=unknown")
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[],"memberships":[],"authoredInspections":[],"authorMissingSince":null}`+"\n" {
+	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authorMissingSince":null}`+"\n" {
 		t.Fatalf("export of an unknown subject: %s", got)
 	}
 	mustStatus(t, e.vosCall("GET", "/vos/export"), http.StatusBadRequest)

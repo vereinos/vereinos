@@ -45,7 +45,11 @@ type Store interface {
 	Inspection(ctx context.Context, actor store.Actor, id string) (store.Inspection, error)
 	CreateInspection(ctx context.Context, actor store.Actor, in store.Inspection) (store.Inspection, error)
 	UpdateInspection(ctx context.Context, actor store.Actor, id string, change func(*store.Inspection) error) (store.Inspection, error)
-	DeleteInspection(ctx context.Context, actor store.Actor, id string) error
+	DeleteInspection(ctx context.Context, actor store.Actor, id string, revertFrames bool) error
+	Actions(ctx context.Context, actor store.Actor, f store.ActionFilter) ([]store.Action, error)
+	CreateAction(ctx context.Context, actor store.Actor, a store.Action) (store.Action, error)
+	UpdateAction(ctx context.Context, actor store.Actor, id string, change func(*store.Action) error) (store.Action, error)
+	DeleteAction(ctx context.Context, actor store.Actor, id string) error
 	Members(ctx context.Context, actor store.Actor, id string) ([]store.Member, error)
 	AddMember(ctx context.Context, actor store.Actor, id, sub string, role store.Role) (store.Member, error)
 	UpdateMember(ctx context.Context, actor store.Actor, id, memberID string, role store.Role) (store.Member, error)
@@ -114,6 +118,10 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("DELETE /api/inspections/{id}", s.api(s.deleteInspection))
 	mux.HandleFunc("GET /api/inspections/status/overdue", s.api(s.dueInspections(store.DueOverdue)))
 	mux.HandleFunc("GET /api/inspections/status/due-today", s.api(s.dueInspections(store.DueToday)))
+	mux.HandleFunc("GET /api/actions", s.api(s.listActions))
+	mux.HandleFunc("POST /api/actions", s.api(s.createAction))
+	mux.HandleFunc("PUT /api/actions/{id}", s.api(s.updateAction))
+	mux.HandleFunc("DELETE /api/actions/{id}", s.api(s.deleteAction))
 	mux.HandleFunc("GET /api/apiaries/{id}/members", s.api(s.listMembers))
 	mux.HandleFunc("POST /api/apiaries/{id}/members", s.api(s.addMember))
 	mux.HandleFunc("PATCH /api/apiaries/{id}/members/{memberId}", s.api(s.updateMember))

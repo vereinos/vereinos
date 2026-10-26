@@ -15,13 +15,13 @@ import (
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 )
 
-// shared is Anna's apiary A with hive H and its inspection I, shared with
-// Bernd (EDITOR) and Clara (VIEWER); Dieter has an apiary B with hive HB
-// of his own and no share.
+// shared is Anna's apiary A with hive H, its inspection I and its action
+// X, shared with Bernd (EDITOR) and Clara (VIEWER); Dieter has an apiary
+// B with hive HB of his own and no share.
 type shared struct {
 	*env
 	anna, bernd, clara, dieter *http.Cookie
-	a, b, h, hb, i             idJSON
+	a, b, h, hb, i, x          idJSON
 	berndM, claraM             memberIDJSON
 }
 
@@ -52,6 +52,10 @@ func newShared(t *testing.T) *shared {
 	w = s.call(s.anna, "POST", "/api/inspections", map[string]any{"hiveId": s.h.ID, "date": "2026-10-20T10:00:00.000Z"})
 	mustStatus(t, w, http.StatusCreated)
 	decodeBody(t, w, &s.i)
+	w = s.call(s.anna, "POST", "/api/actions", map[string]any{"hiveId": s.h.ID, "type": "NOTE",
+		"details": map[string]any{"type": "NOTE", "content": "Varroa-Windel"}})
+	mustStatus(t, w, http.StatusCreated)
+	decodeBody(t, w, &s.x)
 	s.berndM = s.share(s.a.ID, bernd, "EDITOR")
 	s.claraM = s.share(s.a.ID, clara, "VIEWER")
 	return s
@@ -105,12 +109,29 @@ func TestRoleMatrix(t *testing.T) {
 		}, expect{201, 201, 403, 0}},
 		{"change inspection", "PATCH", "/api/inspections/{i}", func(*shared) any { return map[string]any{"notes": "sanft"} }, expect{200, 200, 403, 0}},
 		{"delete inspection", "DELETE", "/api/inspections/{i}", nil, expect{200, 200, 403, 0}},
+		{"delete inspection, revert frames", "DELETE", "/api/inspections/{i}?revertFrames=true", nil, expect{200, 200, 403, 0}},
+		{"create inspection with actions", "POST", "/api/inspections", func(s *shared) any {
+			return map[string]any{"hiveId": s.h.ID, "date": "2026-10-25T10:00:00.000Z", "actions": []any{
+				map[string]any{"type": "FRAME", "details": map[string]any{"type": "FRAME", "quantity": 1}}}}
+		}, expect{201, 201, 403, 0}},
+		{"replace actions of inspection", "PATCH", "/api/inspections/{i}", func(*shared) any {
+			return map[string]any{"actions": []any{map[string]any{"type": "OTHER", "details": map[string]any{"type": "OTHER"}}}}
+		}, expect{200, 200, 403, 0}},
+		{"list actions", "GET", "/api/actions", nil, expect{200, 200, 200, 200}},
+		{"list actions of apiary", "GET", "/api/actions?apiaryId={a}", nil, expect{200, 200, 200, 0}},
+		{"list actions of hive", "GET", "/api/actions?hiveId={h}", nil, expect{200, 200, 200, 200}},
+		{"create action", "POST", "/api/actions", func(s *shared) any {
+			return map[string]any{"hiveId": s.h.ID, "type": "MAINTENANCE", "details": map[string]any{"type": "MAINTENANCE",
+				"component": "BOX", "status": "CLEANED"}}
+		}, expect{201, 201, 403, 0}},
+		{"change action", "PUT", "/api/actions/{x}", func(*shared) any { return map[string]any{"notes": "neu"} }, expect{200, 200, 403, 0}},
+		{"delete action", "DELETE", "/api/actions/{x}", nil, expect{200, 200, 403, 0}},
 	}
 	for _, tc := range cases {
 		for _, who := range []string{"owner", "editor", "viewer", "stranger"} {
 			t.Run(tc.name+"/"+who, func(t *testing.T) {
 				s := newShared(t)
-				path := strings.NewReplacer("{a}", s.a.ID, "{h}", s.h.ID, "{m}", s.berndM.ID, "{i}", s.i.ID).Replace(tc.path)
+				path := strings.NewReplacer("{a}", s.a.ID, "{h}", s.h.ID, "{m}", s.berndM.ID, "{i}", s.i.ID, "{x}", s.x.ID).Replace(tc.path)
 				var body any
 				if tc.body != nil {
 					body = tc.body(s)
@@ -570,6 +591,15 @@ func TestNoNamesInDatabase(t *testing.T) {
 	mustStatus(t, s.call(s.anna, "PATCH", "/api/inspections/"+s.i.ID, map[string]any{"notes": "Futter reicht"}), http.StatusOK)
 	mustStatus(t, s.call(s.anna, "PUT", "/api/hives/"+s.h.ID+"/boxes", map[string]any{"boxes": []any{
 		map[string]any{"position": 0, "frameCount": 10, "hasExcluder": false, "type": "BROOD"}}}), http.StatusOK)
+	// Actions: the names of their creators are looked up, never stored.
+	mustStatus(t, s.call(s.bernd, "POST", "/api/actions", map[string]any{"hiveId": s.h.ID, "type": "FEEDING", "notes": "Futterkranz",
+		"details": map[string]any{"type": "FEEDING", "feedType": "Zuckerwasser", "amount": 2, "unit": "l"}}), http.StatusCreated)
+	mustStatus(t, s.call(s.bernd, "PATCH", "/api/inspections/"+s.i.ID, map[string]any{"actions": []any{
+		map[string]any{"type": "NOTE", "details": map[string]any{"type": "NOTE", "content": "Baurahmen geschnitten"}}}}), http.StatusOK)
+	w := s.call(s.anna, "GET", "/api/actions", nil)
+	if !strings.Contains(w.Body.String(), bernd.name) || !strings.Contains(w.Body.String(), anna.name) {
+		t.Fatalf("names of the creators of actions missing: %s", w.Body.String())
+	}
 	for _, c := range []*http.Cookie{s.anna, s.bernd, s.clara} {
 		w := s.call(c, "GET", "/api/inspections", nil)
 		mustStatus(t, w, http.StatusOK)
@@ -622,7 +652,7 @@ func TestNoNamesInDatabase(t *testing.T) {
 			}
 		}
 	}
-	if searched == 0 || !slices.Contains(tables, "apiary_members") || !slices.Contains(tables, "inspections") {
+	if searched == 0 || !slices.Contains(tables, "apiary_members") || !slices.Contains(tables, "inspections") || !slices.Contains(tables, "actions") {
 		t.Fatalf("nothing searched in %v", tables)
 	}
 }
@@ -632,7 +662,8 @@ func TestGoldenSharing(t *testing.T) {
 	ca, cb := e.signIn(anna), e.signIn(bernd)
 	var a idJSON
 	decodeBody(t, e.call(ca, "POST", "/api/apiaries", map[string]any{"name": "Garten am Bach", "location": "Chemnitz"}), &a)
-	mustStatus(t, e.call(ca, "POST", "/api/hives", map[string]any{"name": "Volk 1", "apiaryId": a.ID}), http.StatusCreated)
+	var h idJSON
+	decodeBody(t, e.call(ca, "POST", "/api/hives", map[string]any{"name": "Volk 1", "apiaryId": a.ID}), &h)
 	w := e.call(ca, "POST", "/api/apiaries/"+a.ID+"/members", map[string]any{"userId": bernd.sub, "role": "EDITOR"})
 	mustStatus(t, w, http.StatusCreated)
 	golden(t, "member-add", w)
@@ -647,6 +678,9 @@ func TestGoldenSharing(t *testing.T) {
 	w = e.call(ca, "GET", "/api/directory", nil)
 	mustStatus(t, w, http.StatusOK)
 	golden(t, "directory", w)
+	// Bernd's action at Anna's apiary: only the link is his.
+	mustStatus(t, e.call(cb, "POST", "/api/actions", map[string]any{"hiveId": h.ID, "date": "2026-10-25T16:00:00.000Z", "type": "FEEDING",
+		"notes": "Notiz des Helfers", "details": map[string]any{"type": "FEEDING", "feedType": "FONDANT", "amount": 1, "unit": "kg"}}), http.StatusCreated)
 	w = e.vosCall("GET", "/vos/export?subject="+bernd.sub)
 	mustStatus(t, w, http.StatusOK)
 	golden(t, "vos-export-helper", w)

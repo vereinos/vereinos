@@ -1,0 +1,14 @@
+{
+  "id": "00000000-0000-4000-8000-000000000006",
+  "hiveId": "00000000-0000-4000-8000-000000000002",
+  "inspectionId": null,
+  "harvestId": null,
+  "date": "2026-10-20T15:00:00.000Z",
+  "type": "MAINTENANCE",
+  "details": {
+    "type": "MAINTENANCE",
+    "component": "BOTTOM_BOARD",
+    "status": "CLEANED"
+  },
+  "createdByUserName": "Anna Imkerin"
+}

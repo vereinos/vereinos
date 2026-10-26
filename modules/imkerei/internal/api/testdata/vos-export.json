@@ -31,7 +31,32 @@
           "createdAt": "2026-10-26T12:00:00.000Z",
           "updatedAt": "2026-10-26T12:30:00.000Z",
           "boxes": [],
-          "inspections": []
+          "inspections": [],
+          "actions": [
+            {
+              "id": "00000000-0000-4000-8000-000000000003",
+              "inspectionId": null,
+              "date": "2026-10-20T17:00:00.000Z",
+              "type": "FEEDING",
+              "notes": "abends",
+              "details": {
+                "type": "FEEDING",
+                "feedType": "Syrup 1:1",
+                "amount": 0.5,
+                "unit": "L",
+                "feedTypeId": "SYRUP_1_1",
+                "enteredAmount": 0.5,
+                "enteredUnit": "l",
+                "amountG": 615,
+                "density": 1.23,
+                "sugarContent": 50,
+                "sugarG": 307.5
+              },
+              "createdBySubject": true,
+              "createdAt": "2026-10-26T12:30:00.000Z",
+              "updatedAt": "2026-10-26T12:30:00.000Z"
+            }
+          ]
         }
       ],
       "members": []
@@ -39,5 +64,6 @@
   ],
   "memberships": [],
   "authoredInspections": [],
+  "authoredActions": [],
   "authorMissingSince": null
 }
