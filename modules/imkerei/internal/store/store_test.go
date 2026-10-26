@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -46,10 +47,23 @@ func schema(t *testing.T, s *Store) string {
 	return b.String()
 }
 
+// latest is the number of migrations, the user_version of a new database.
+func latest(t *testing.T) int {
+	t.Helper()
+	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(names)
+}
+
 func TestMigrations(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "imkerei.db")
 	s := open(t, path)
-	want := 3
+	want := 4
+	if n := latest(t); n != want {
+		t.Fatalf("%d migrations, want %d", n, want)
+	}
 	if v := userVersion(t, s); v != want {
 		t.Fatalf("user_version = %d, want %d", v, want)
 	}

@@ -193,7 +193,7 @@ func TestVosExportErase(t *testing.T) {
 	// Unknown subject: same status and form, empty list.
 	w = e.vosCall("GET", "/vos/export?subject=unknown")
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[],"memberships":[],"authoredInspections":[]}`+"\n" {
+	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[],"memberships":[],"authoredInspections":[],"authorMissingSince":null}`+"\n" {
 		t.Fatalf("export of an unknown subject: %s", got)
 	}
 	mustStatus(t, e.vosCall("GET", "/vos/export"), http.StatusBadRequest)

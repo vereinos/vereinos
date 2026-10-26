@@ -588,6 +588,64 @@ func TestHiveStats(t *testing.T) {
 
 // TestInspectionIDOR: nothing of Dieter's apiary B is reached from A, and
 // an inspection moves only between hives of one owner.
+// TestInspectionScore: the answer has score only with stored values at an
+// apiary that is not subjective; the values stay when the type changes.
+func TestInspectionScore(t *testing.T) {
+	e := newEnv(t)
+	c := e.signIn(anna)
+	inspect := func(inspectionType string, score map[string]any) (apiary, inspection string) {
+		t.Helper()
+		var a, h, in idJSON
+		w := e.call(c, "POST", "/api/apiaries", map[string]any{"name": "Stand " + inspectionType, "settings": map[string]any{"inspectionType": inspectionType}})
+		mustStatus(t, w, http.StatusCreated)
+		decodeBody(t, w, &a)
+		w = e.call(c, "POST", "/api/hives", map[string]any{"name": "Volk", "apiaryId": a.ID})
+		mustStatus(t, w, http.StatusCreated)
+		decodeBody(t, w, &h)
+		body := map[string]any{"hiveId": h.ID, "date": "2026-10-20T10:00:00.000Z"}
+		if score != nil {
+			body["score"] = score
+		}
+		w = e.call(c, "POST", "/api/inspections", body)
+		mustStatus(t, w, http.StatusCreated)
+		decodeBody(t, w, &in)
+		return a.ID, in.ID
+	}
+	score := func(id string) (map[string]any, bool) {
+		t.Helper()
+		w := e.call(c, "GET", "/api/inspections/"+id, nil)
+		mustStatus(t, w, http.StatusOK)
+		var out map[string]any
+		decodeBody(t, w, &out)
+		sc, ok := out["score"]
+		if !ok {
+			return nil, false
+		}
+		m, _ := sc.(map[string]any)
+		return m, true
+	}
+	values := map[string]any{"overallScore": 8, "populationScore": nil, "storesScore": 6.5, "queenScore": 7}
+
+	subjective, subjectiveID := inspect("subjective", values)
+	if sc, ok := score(subjectiveID); ok {
+		t.Errorf("subjective apiary: score %v", sc)
+	}
+	_, dataDrivenID := inspect("data_driven", values)
+	want := map[string]any{"overallScore": 8.0, "populationScore": nil, "storesScore": 6.5, "queenScore": 7.0, "warnings": []any{}, "confidence": 0.0}
+	if sc, ok := score(dataDrivenID); !ok || !reflect.DeepEqual(sc, want) {
+		t.Errorf("data_driven apiary: score %v, %v", sc, ok)
+	}
+	_, emptyID := inspect("data_driven", nil)
+	if sc, ok := score(emptyID); ok {
+		t.Errorf("data_driven apiary without values: score %v", sc)
+	}
+	// The values stay stored: switching the apiary shows them again.
+	mustStatus(t, e.call(c, "PATCH", "/api/apiaries/"+subjective, map[string]any{"settings": map[string]any{"inspectionType": "data_driven"}}), http.StatusOK)
+	if sc, ok := score(subjectiveID); !ok || !reflect.DeepEqual(sc, want) {
+		t.Errorf("after switching to data_driven: score %v, %v", sc, ok)
+	}
+}
+
 func TestInspectionIDOR(t *testing.T) {
 	s := newShared(t)
 	var ib idJSON
@@ -756,6 +814,44 @@ func TestInspectionAuthor(t *testing.T) {
 		}
 		if !strings.Contains(s.logs.String(), "unlinked=1") {
 			t.Errorf("log: %s", s.logs.String())
+		}
+	})
+
+	t.Run("left the apiary, stale directory", func(t *testing.T) {
+		s := newShared(t)
+		in := create(s)
+		mustStatus(t, s.call(s.bernd, "DELETE", "/api/apiaries/"+s.a.ID+"/members/me", nil), http.StatusNoContent)
+		s.setDirectory(anna, clara, dieter, erika)
+		s.now = s.now.Add(directory.RefreshEvery)
+		s.dir.Refresh(t.Context())
+		if s.count("missing_authors", "sub = ?", bernd.sub) != 1 {
+			t.Fatal("Bernd not noted as missing")
+		}
+		var ex struct {
+			AuthorMissingSince *string `json:"authorMissingSince"`
+		}
+		decodeBody(t, s.vosCall("GET", "/vos/export?subject="+bernd.sub), &ex)
+		if ex.AuthorMissingSince == nil || *ex.AuthorMissingSince != store.FormatTime(s.now) {
+			t.Errorf("export of Bernd: authorMissingSince %v", ex.AuthorMissingSince)
+		}
+		// Without a directory nothing is unlinked (fail closed).
+		s.setDirStatus(http.StatusInternalServerError)
+		s.now = s.now.Add(store.MissingRetention + time.Hour)
+		s.dir.Refresh(t.Context())
+		if s.count("inspections", "id = ? AND created_by_sub = ?", in.ID, bernd.sub) != 1 {
+			t.Fatal("link gone without a directory")
+		}
+		s.setDirStatus(0)
+		s.now = s.now.Add(directory.RefreshEvery)
+		s.dir.Refresh(t.Context())
+		if s.count("inspections", "id = ? AND created_by_sub IS NULL", in.ID) != 1 {
+			t.Fatal("link of a helper who left stays after 30 days")
+		}
+		if s.count("missing_authors", "1 = 1") != 0 {
+			t.Error("missing_authors not cleaned up")
+		}
+		if s.count("inspections", "id = ? AND created_by_sub = ?", s.i.ID, anna.sub) != 1 {
+			t.Error("Anna's link went")
 		}
 	})
 }

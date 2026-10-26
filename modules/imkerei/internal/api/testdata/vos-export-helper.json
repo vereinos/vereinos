@@ -10,5 +10,6 @@
       "missingSince": null
     }
   ],
-  "authoredInspections": []
+  "authoredInspections": [],
+  "authorMissingSince": null
 }

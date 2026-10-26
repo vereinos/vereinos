@@ -38,5 +38,6 @@
     }
   ],
   "memberships": [],
-  "authoredInspections": []
+  "authoredInspections": [],
+  "authorMissingSince": null
 }

@@ -132,6 +132,9 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		Apiaries            []apiaryExportJSON     `json:"apiaries"`
 		Memberships         []membershipExportJSON `json:"memberships"`
 		AuthoredInspections []authoredJSON         `json:"authoredInspections"`
+		// AuthorMissingSince is set while the subject, as the creator of
+		// inspections at apiaries of others, is not in the directory.
+		AuthorMissingSince *string `json:"authorMissingSince"`
 	}{
 		Module:              s.ModuleID,
 		Apiaries:            make([]apiaryExportJSON, 0, len(data.Apiaries)),
@@ -188,6 +191,10 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		out.AuthoredInspections = append(out.AuthoredInspections, authoredJSON{
 			ID: a.ID, ApiaryID: a.ApiaryID, HiveID: a.HiveID, Date: store.FormatTime(a.Date), Status: a.Status,
 		})
+	}
+	if data.AuthorMissingSince != nil {
+		t := store.FormatTime(*data.AuthorMissingSince)
+		out.AuthorMissingSince = &t
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -284,8 +291,8 @@ var (
 				En: "Inspections of a hive (hive record): date, status, temperature, weather, notes (free text, may hold personal data), scores, timestamps; pseudonymous identifier (per module) of the person who created the inspection, no name",
 			},
 			Retention: i18n{
-				De: "Bis die Halterin oder der Halter die Durchsicht löscht, das Volk oder der Stand endgültig gelöscht wird oder /vos/erase der Halterin oder des Halters läuft. Die Kennung der Verfasserin oder des Verfassers endet mit ihrem oder seinem /vos/erase (Austritt) oder 30 Tage nach dem Fehlen im Mitgliederverzeichnis, mit der Freigabe am Stand. Notizen eines Helfers bleiben Teil der Stockkarte der Halterin oder des Halters; Berichtigung und Löschung über sie oder ihn",
-				En: "Until the keeper deletes the inspection, the hive or the apiary is deleted for good, or /vos/erase of the keeper runs. The identifier of the creator ends with the creator's /vos/erase (leaving the club) or 30 days after going missing from the member directory, together with the share of the apiary. Notes of a helper stay part of the keeper's hive record; correction and erasure through the keeper",
+				De: "Bis die Halterin oder der Halter die Durchsicht löscht, das Volk oder der Stand endgültig gelöscht wird oder /vos/erase der Halterin oder des Halters läuft. Die Kennung der Verfasserin oder des Verfassers an fremden Ständen endet mit ihrem oder seinem /vos/erase (Austritt) oder 30 Tage nach dem Fehlen im Mitgliederverzeichnis, sobald keine Freigabe mehr besteht, auch nach Verlassen des Stands, Entfernen durch die Halterin oder den Halter oder Umzug des Volks; an eigenen Ständen mit dem /vos/erase. Notizen eines Helfers bleiben Teil der Stockkarte der Halterin oder des Halters; Berichtigung und Löschung über sie oder ihn",
+				En: "Until the keeper deletes the inspection, the hive or the apiary is deleted for good, or /vos/erase of the keeper runs. The identifier of the creator at apiaries of others ends with the creator's /vos/erase (leaving the club) or 30 days after going missing from the member directory once no share is left, also after leaving the apiary, being removed by the keeper or a move of the hive; at own apiaries with the /vos/erase. Notes of a helper stay part of the keeper's hive record; correction and erasure through the keeper",
 			},
 		},
 		{
@@ -313,6 +320,25 @@ var (
 			Recipients: i18n{
 				De: "Die Halterin oder der Halter des Stands; der Helfer über /vos/export",
 				En: "The keeper of the apiary; the helper through /vos/export",
+			},
+		},
+		{
+			ID: "missing_authors", Storage: "missing_authors", Subjects: members, LegalBasis: contract,
+			Purpose: i18n{
+				De: "Frist für die Verfasser-Kennung: Seit wann eine Person, die an fremden Ständen Durchsichten angelegt hat, im Mitgliederverzeichnis fehlt, damit ihre Kennung nach 30 Tagen gelöscht wird",
+				En: "Deadline for the creator identifier: since when a person who created inspections at apiaries of others is missing from the member directory, so that the identifier is deleted after 30 days",
+			},
+			Categories: i18n{
+				De: "Pseudonyme Kennung (je Modul) und Zeitpunkt des Fehlens im Mitgliederverzeichnis; kein Name",
+				En: "Pseudonymous identifier (per module) and the time it went missing from the member directory; no name",
+			},
+			Retention: i18n{
+				De: "Bis die Person wieder im Mitgliederverzeichnis steht, ihre Kennung nach 30 Tagen von den Durchsichten gelöst ist, keine Durchsicht an einem fremden Stand mehr auf sie verweist oder /vos/erase läuft",
+				En: "Until the person is back in the member directory, the identifier is removed from the inspections after 30 days, no inspection at an apiary of others refers to it any more, or /vos/erase runs",
+			},
+			Recipients: i18n{
+				De: "Niemand; die Person selbst über /vos/export",
+				En: "Nobody; the person itself through /vos/export",
 			},
 		},
 		{
