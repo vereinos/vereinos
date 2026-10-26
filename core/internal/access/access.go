@@ -39,11 +39,15 @@ const (
 	// the PDFs of the inbox (recorded in the audit log), records postal
 	// delivery and consents from paper forms (docs/postfach.md).
 	InboxManage Right = "core.inbox.manage"
+	// ModulesManage installs modules from the catalog and removes them,
+	// with their data if asked, through vos-supervisor (docs/supervisor.md).
+	// Every change also needs a freshly confirmed session.
+	ModulesManage Right = "core.modules.manage"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage}
 }
 
 // AdminRights returns the rights that open the administration area of the
@@ -51,7 +55,7 @@ func CoreRights() []Right {
 // module rights never count. The UI only follows this list: every API still
 // checks its own right.
 func AdminRights() []Right {
-	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage}
+	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage, ModulesManage}
 }
 
 // Principal is who made the request. The audit log will need it for "who".

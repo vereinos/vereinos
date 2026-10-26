@@ -2,17 +2,20 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"testing"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
@@ -131,5 +134,152 @@ func TestModulesWiring(t *testing.T) {
 	}
 	if r = admin.want(admin.do("GET", modules.Prefix, nil), http.StatusOK); r.str("supervisor") != modules.SupervisorUnavailable {
 		t.Fatalf("socket gone: %v", r.body)
+	}
+}
+
+// fakeJobSupervisor answers the catalog and jobs of vos-supervisor serve:
+// POST /v1/jobs starts a running job, done ends it as failed.
+type fakeJobSupervisor struct {
+	mu   sync.Mutex
+	jobs []map[string]any
+}
+
+func (f *fakeJobSupervisor) done(code string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.jobs[0]["state"], f.jobs[0]["code"], f.jobs[0]["finished_at"] = "failed", code, "2026-10-26T09:01:00Z"
+}
+
+func (f *fakeJobSupervisor) serve(t *testing.T) string {
+	t.Helper()
+	base := ""
+	if runtime.GOOS != "windows" {
+		base = "/tmp"
+	}
+	dir, err := os.MkdirTemp(base, "vj")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "s.sock")
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		t.Skipf("no unix sockets here: %v", err)
+	}
+	srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/catalog":
+			fmt.Fprint(w, `{"modules":[{"id":"imkerei","name":{"en":"Beekeeping"},"version":"2026.10.0","database":"sqlite","egress":false,
+				"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read"],"installed":false}]}`)
+		case "GET /v1/jobs":
+			_ = json.NewEncoder(w).Encode(map[string]any{"jobs": f.jobs})
+		case "POST /v1/jobs":
+			var in map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			purge, _ := in["purge"].(bool)
+			j := map[string]any{"id": fmt.Sprintf("%032x", len(f.jobs)+1), "action": in["action"], "module": in["module"], "purge": purge,
+				"state": "running", "code": "", "started_at": "2026-10-26T09:00:00Z", "finished_at": nil}
+			f.jobs = append([]map[string]any{j}, f.jobs...)
+			w.WriteHeader(http.StatusAccepted)
+			_ = json.NewEncoder(w).Encode(map[string]any{"job": j})
+		default:
+			http.NotFound(w, r)
+		}
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return path
+}
+
+// Installing and removing through the real handler, roles, sessions and
+// audit log: core.modules.manage, a fresh confirmation, the entries.
+func TestModulesManageWiring(t *testing.T) {
+	ctx := context.Background()
+	st := storetest.New(t)
+	c, h, code := newWiredCore(t, st)
+	t.Cleanup(c.ingress.Close)
+	admin := newBrowser(t, h)
+	adminID := admin.setup(code)
+
+	// Without supervisor_socket.
+	if r := admin.do("POST", modules.Prefix+"/imkerei/install", nil); r.status != http.StatusServiceUnavailable || r.str("error") != "supervisor_off" {
+		t.Fatalf("supervisor off: %d %v", r.status, r.body)
+	}
+
+	sup := &fakeJobSupervisor{}
+	c.supervisorSocket = sup.serve(t)
+	var err error
+	if h, err = newHandler(c); err != nil {
+		t.Fatal(err)
+	}
+	admin.h = h
+
+	// core.system.read shows the modules but does not manage them.
+	viewer, viewerID, _ := invited(t, h, admin, "Klaus")
+	by := audit.Actor{Type: audit.ActorUser, ID: adminID}
+	if _, err := c.roles.CreateRole(ctx, by, "technik", "Technik", []access.Right{access.SystemRead}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.roles.AssignAs(ctx, by, viewerID, "technik"); err != nil {
+		t.Fatal(err)
+	}
+	viewer.want(viewer.do("GET", modules.Prefix, nil), http.StatusOK)
+	for _, path := range []string{modules.CatalogPath, modules.JobsPath} {
+		viewer.want(viewer.do("GET", path, nil), http.StatusForbidden)
+	}
+	viewer.want(viewer.do("POST", modules.Prefix+"/imkerei/install", nil), http.StatusForbidden)
+
+	r := admin.want(admin.do("GET", modules.CatalogPath, nil), http.StatusOK)
+	if mods, _ := r.body["modules"].([]any); len(mods) != 1 {
+		t.Fatalf("catalog: %v", r.body)
+	}
+
+	// A stale session needs to confirm first.
+	if _, err := c.st.DB().Exec(`UPDATE sessions SET verified_at = ? WHERE account_id = ?`,
+		time.Now().Add(-auth.ReauthWindow-time.Minute).UTC().Format(time.RFC3339), adminID); err != nil {
+		t.Fatal(err)
+	}
+	if r := admin.do("POST", modules.Prefix+"/imkerei/install", nil); r.status != http.StatusForbidden || r.str("error") != "reauth_required" {
+		t.Fatalf("stale: %d %v", r.status, r.body)
+	}
+	admin.want(admin.ceremony("reauth", nil), http.StatusOK)
+	r = admin.want(admin.do("POST", modules.Prefix+"/imkerei/install", nil), http.StatusAccepted)
+	job, _ := r.body["job"].(map[string]any)
+	jobID, _ := job["id"].(string)
+
+	entries := func(action string) []audit.Record {
+		t.Helper()
+		es, err := c.audit.List(ctx, audit.Filter{Action: action})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return es
+	}
+	if es := entries(modules.ActionInstallRequested); len(es) != 1 || es[0].Actor.ID != adminID || es[0].Target.ID != "imkerei" ||
+		es[0].Target.Type != "module" || es[0].Details["job"] != jobID || es[0].Details["purge"] != "false" {
+		t.Fatalf("install_requested: %+v", es)
+	}
+
+	admin.want(admin.do("GET", modules.JobsPath, nil), http.StatusOK)
+	if es := entries(modules.ActionJobFinished); len(es) != 0 {
+		t.Fatalf("job_finished while running: %+v", es)
+	}
+	sup.done("pull_failed")
+	for range 3 {
+		admin.want(admin.do("GET", modules.JobsPath, nil), http.StatusOK)
+	}
+	if es := entries(modules.ActionJobFinished); len(es) != 1 || es[0].Details["result"] != "failed" || es[0].Details["code"] != "pull_failed" || es[0].Details["job"] != jobID {
+		t.Fatalf("job_finished: %+v", es)
+	}
+
+	if r := admin.do("POST", modules.Prefix+"/imkerei/remove", map[string]any{"purge": true, "confirm": "Imkerei"}); r.status != http.StatusBadRequest || r.str("error") != "confirm_mismatch" {
+		t.Fatalf("wrong confirmation: %d %v", r.status, r.body)
+	}
+	admin.want(admin.do("POST", modules.Prefix+"/imkerei/remove", map[string]any{"purge": true, "confirm": "imkerei"}), http.StatusAccepted)
+	if es := entries(modules.ActionRemoveRequested); len(es) != 1 || es[0].Details["purge"] != "true" {
+		t.Fatalf("remove_requested: %+v", es)
 	}
 }

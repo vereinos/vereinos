@@ -1,0 +1,259 @@
+package modules
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+)
+
+func do(t *testing.T, h http.Handler, who, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("X-Test", who)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	var e struct{ Error string }
+	if err := json.Unmarshal(rec.Body.Bytes(), &e); err != nil {
+		t.Fatalf("no JSON error: %d %s", rec.Code, rec.Body)
+	}
+	return e.Error
+}
+
+var manageRequests = []struct{ method, path, body string }{
+	{http.MethodGet, CatalogPath, ""},
+	{http.MethodGet, JobsPath, ""},
+	{http.MethodPost, Prefix + "/imkerei/install", ""},
+	{http.MethodPost, Prefix + "/imkerei/remove", `{"purge":false}`},
+}
+
+func TestManageRights(t *testing.T) {
+	sup := &fakeSup{}
+	h := newTestHandler(t, Options{Supervisor: sup})
+	for _, req := range manageRequests {
+		for _, tc := range []struct {
+			who    string
+			status int
+			code   string
+		}{
+			{"", http.StatusUnauthorized, "unauthenticated"},
+			{"member", http.StatusForbidden, "forbidden"},
+			// core.system.read shows the modules, it does not manage them.
+			{"viewer", http.StatusForbidden, "forbidden"},
+			{"broken", http.StatusInternalServerError, "internal"},
+		} {
+			rec := do(t, h, tc.who, req.method, req.path, req.body)
+			if rec.Code != tc.status || errorCode(t, rec) != tc.code || rec.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("%s %s as %q: %d %s", req.method, req.path, tc.who, rec.Code, rec.Body)
+			}
+		}
+		// Changes need a fresh confirmation, reading does not.
+		rec := do(t, h, "stale", req.method, req.path, req.body)
+		if req.method == http.MethodPost {
+			if rec.Code != http.StatusForbidden || errorCode(t, rec) != "reauth_required" {
+				t.Errorf("%s %s stale: %d %s", req.method, req.path, rec.Code, rec.Body)
+			}
+		} else if rec.Code != http.StatusOK {
+			t.Errorf("%s %s stale: %d %s", req.method, req.path, rec.Code, rec.Body)
+		}
+	}
+	if len(sup.started) != 0 {
+		t.Fatalf("jobs started without right or confirmation: %+v", sup.started)
+	}
+	// Other methods on the new paths.
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodPost, CatalogPath}, {http.MethodDelete, JobsPath}, {http.MethodGet, Prefix + "/imkerei/install"},
+	} {
+		if rec := do(t, h, "admin", tc.method, tc.path, ""); rec.Code != http.StatusMethodNotAllowed {
+			t.Errorf("%s %s: %d", tc.method, tc.path, rec.Code)
+		}
+	}
+}
+
+func TestManageWithoutSupervisor(t *testing.T) {
+	a := &fakeAudit{}
+	h := newTestHandler(t, Options{Audit: a})
+	for _, req := range manageRequests {
+		rec := do(t, h, "admin", req.method, req.path, req.body)
+		if rec.Code != http.StatusServiceUnavailable || errorCode(t, rec) != "supervisor_off" {
+			t.Errorf("%s %s: %d %s", req.method, req.path, rec.Code, rec.Body)
+		}
+	}
+	if len(a.all()) != 0 {
+		t.Fatalf("audit: %+v", a.all())
+	}
+}
+
+func TestManageCatalog(t *testing.T) {
+	sup := &fakeSup{catalog: []CatalogModule{{ID: "imkerei", Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Version: "2026.10.0",
+		Database: "postgres", Egress: true, Ingress: true, MemoryMB: 384, CPU: 1, Permissions: []string{"core.members.read"}}}}
+	h := newTestHandler(t, Options{Supervisor: sup})
+	rec := do(t, h, "admin", http.MethodGet, CatalogPath, "")
+	want := `{"modules":[{"id":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"version":"2026.10.0","database":"postgres","egress":true,"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read"],"installed":false}]}`
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	sup.catalogErr = ErrUnreachable
+	if rec = do(t, h, "admin", http.MethodGet, CatalogPath, ""); rec.Code != http.StatusServiceUnavailable || errorCode(t, rec) != "supervisor_unavailable" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestManageInstallAndRemove(t *testing.T) {
+	sup := &fakeSup{}
+	a := &fakeAudit{}
+	h := newTestHandler(t, Options{Supervisor: sup, Audit: a})
+
+	rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", "")
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("install: %d %s", rec.Code, rec.Body)
+	}
+	var res struct{ Job map[string]any }
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	installJob, _ := res.Job["id"].(string)
+	if res.Job["state"] != JobRunning || res.Job["action"] != ActionInstall || res.Job["finished_at"] != nil || res.Job["started_at"] != "2026-10-26T09:00:00Z" {
+		t.Fatalf("job: %v", res.Job)
+	}
+	e := a.all()
+	if len(e) != 1 || e[0].Action != ActionInstallRequested || e[0].Actor != (audit.Actor{Type: audit.ActorUser, ID: "a"}) ||
+		e[0].Target != (audit.Target{Type: "module", ID: "imkerei"}) || e[0].Details["purge"] != "false" || e[0].Details["job"] != installJob {
+		t.Fatalf("audit: %+v", e)
+	}
+
+	for _, tc := range []struct {
+		name, path, body string
+		status           int
+		code             string
+	}{
+		{"install with a body", Prefix + "/imkerei/install", `{"manifest":{}}`, http.StatusBadRequest, "invalid_request"},
+		{"invalid ID", Prefix + "/Imkerei/install", "", http.StatusBadRequest, "invalid_module"},
+		{"reserved ID", Prefix + "/core/remove", `{"purge":false}`, http.StatusBadRequest, "invalid_module"},
+		{"wrong confirmation", Prefix + "/imkerei/remove", `{"purge":true,"confirm":"imkere"}`, http.StatusBadRequest, "confirm_mismatch"},
+		{"no confirmation", Prefix + "/imkerei/remove", `{"purge":true}`, http.StatusBadRequest, "confirm_mismatch"},
+		{"purge missing", Prefix + "/imkerei/remove", `{"confirm":"imkerei"}`, http.StatusBadRequest, "invalid_request"},
+		{"unknown field", Prefix + "/imkerei/remove", `{"purge":false,"image":"x"}`, http.StatusBadRequest, "invalid_request"},
+		{"two objects", Prefix + "/imkerei/remove", `{"purge":false}{}`, http.StatusBadRequest, "invalid_request"},
+		{"too large", Prefix + "/imkerei/remove", `{"purge":false,"confirm":"` + strings.Repeat("x", 2000) + `"}`, http.StatusRequestEntityTooLarge, "too_large"},
+	} {
+		rec := do(t, h, "admin", http.MethodPost, tc.path, tc.body)
+		if rec.Code != tc.status || errorCode(t, rec) != tc.code {
+			t.Errorf("%s: %d %s", tc.name, rec.Code, rec.Body)
+		}
+	}
+	if len(sup.started) != 1 {
+		t.Fatalf("refused requests reached the supervisor: %+v", sup.started)
+	}
+
+	rec = do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/remove", `{"purge":true,"confirm":"imkerei"}`)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("remove: %d %s", rec.Code, rec.Body)
+	}
+	if got := sup.started[1]; got != (JobRequest{Action: ActionRemove, Module: "imkerei", Purge: true, Confirm: "imkerei"}) {
+		t.Fatalf("request: %+v", got)
+	}
+	e = a.all()
+	if len(e) != 2 || e[1].Action != ActionRemoveRequested || e[1].Details["purge"] != "true" || e[1].Details["job"] == "" {
+		t.Fatalf("audit: %+v", e)
+	}
+}
+
+func TestManagePassesSupervisorErrors(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{ErrBusy, http.StatusConflict, "busy"},
+		{ErrNotInCatalog, http.StatusNotFound, "not_in_catalog"},
+		{ErrConfirmMismatch, http.StatusBadRequest, "confirm_mismatch"},
+		{ErrUnreachable, http.StatusServiceUnavailable, "supervisor_unavailable"},
+		{ErrTooLarge, http.StatusServiceUnavailable, "supervisor_unavailable"},
+		{ErrInvalid, http.StatusServiceUnavailable, "supervisor_unavailable"},
+	} {
+		a := &fakeAudit{}
+		h := newTestHandler(t, Options{Supervisor: &fakeSup{startErr: tc.err}, Audit: a})
+		rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", "")
+		if rec.Code != tc.status || errorCode(t, rec) != tc.code {
+			t.Errorf("%v: %d %s", tc.err, rec.Code, rec.Body)
+		}
+		if len(a.all()) != 0 {
+			t.Errorf("%v: audit %+v", tc.err, a.all())
+		}
+	}
+}
+
+func TestManageRecordsJobEndOnce(t *testing.T) {
+	sup := &fakeSup{jobs: []Job{{ID: strings.Repeat("e", 32), Action: ActionInstall, Module: "kasse", State: JobFailed, Code: "failed",
+		StartedAt: fixedTime(), FinishedAt: ptr(fixedTime())}}}
+	a := &fakeAudit{}
+	h := newTestHandler(t, Options{Supervisor: sup, Audit: a})
+	rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", "")
+	var res struct{ Job struct{ ID string } }
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || rec.Code != http.StatusAccepted {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	finished := func() []audit.Entry {
+		var out []audit.Entry
+		for _, e := range a.all() {
+			if e.Action == ActionJobFinished {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
+
+	// Running: nothing to record. A job of someone else (CLI, other core) never.
+	if rec = do(t, h, "admin", http.MethodGet, JobsPath, ""); rec.Code != http.StatusOK || len(finished()) != 0 {
+		t.Fatalf("%d %s %+v", rec.Code, rec.Body, finished())
+	}
+	var list struct{ Jobs []map[string]any }
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Jobs) != 2 || list.Jobs[0]["state"] != JobRunning || list.Jobs[1]["code"] != "failed" {
+		t.Fatalf("jobs: %s", rec.Body)
+	}
+
+	sup.finish(res.Job.ID, JobFailed, "pull_failed")
+	// The audit log fails once: the end is recorded on the next request.
+	a.mu.Lock()
+	a.err = errors.New("database is locked")
+	a.mu.Unlock()
+	do(t, h, "admin", http.MethodGet, JobsPath, "")
+	a.mu.Lock()
+	a.err = nil
+	a.mu.Unlock()
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if rec := do(t, h, "admin", http.MethodGet, JobsPath, ""); rec.Code != http.StatusOK {
+				t.Errorf("%d %s", rec.Code, rec.Body)
+			}
+		})
+	}
+	wg.Wait()
+	do(t, h, "admin", http.MethodGet, JobsPath, "")
+	f := finished()
+	if len(f) != 1 {
+		t.Fatalf("job_finished %d times: %+v", len(f), f)
+	}
+	if f[0].Actor.Type != audit.ActorSystem || f[0].Target != (audit.Target{Type: "module", ID: "imkerei"}) ||
+		f[0].Details["result"] != JobFailed || f[0].Details["code"] != "pull_failed" || f[0].Details["job"] != res.Job.ID {
+		t.Fatalf("entry: %+v", f[0])
+	}
+
+	sup.jobsErr = ErrStatus
+	if rec = do(t, h, "admin", http.MethodGet, JobsPath, ""); rec.Code != http.StatusServiceUnavailable || errorCode(t, rec) != "supervisor_unavailable" {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}

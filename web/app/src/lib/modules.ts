@@ -135,3 +135,183 @@ export async function getModules(signal?: AbortSignal): Promise<ModuleOverview> 
 export function moduleName(m: Pick<ModuleInfo, 'id' | 'name'>, language: string): string {
   return m.name[language] || m.name.en || m.id;
 }
+
+// Installing and removing (part 2): the catalog of vos-supervisor and its
+// jobs. Every call needs core.modules.manage; install and remove also a
+// freshly confirmed session (403 reauth_required).
+
+export const RIGHT_MODULES_MANAGE = 'core.modules.manage';
+
+const CATALOG = `${BASE}/catalog`;
+const JOBS = `${BASE}/jobs`;
+
+/** How often the page asks for the state of a running job. */
+export const JOB_POLL_MS = 2000;
+
+/** Codes of a failed job; each has a text under modules.jobCodes.<code>. */
+export const JOB_CODES = [
+  'locked',
+  'docker_unavailable',
+  'rootful',
+  'pull_failed',
+  'update_not_supported',
+  'foreign_object',
+  'start_timeout',
+  'not_installed',
+  'interrupted',
+  'failed',
+] as const;
+export type JobCode = (typeof JOB_CODES)[number];
+
+/** Core permissions a module may ask for; each has a text under modules.permissions.<id with _ for .>. */
+export const MODULE_PERMISSIONS = [
+  'core.members.read',
+  'core.members.write',
+  'core.roles.read',
+  'core.events.publish',
+  'core.events.subscribe',
+  'core.ai.use',
+  'core.mail.send',
+  'core.notifications.send',
+  'core.calendar.write',
+  'core.tiles.write',
+  'core.inbox.deliver',
+] as const;
+
+/** i18n key of a permission's text, or null for one this UI does not know. */
+export function permissionLabelKey(p: string): string | null {
+  return (MODULE_PERMISSIONS as readonly string[]).includes(p) ? `modules.permissions.${p.replaceAll('.', '_')}` : null;
+}
+
+export type ModuleDatabase = '' | 'sqlite' | 'postgres';
+
+export interface CatalogModule {
+  id: string;
+  name: Record<string, string>;
+  version: string;
+  database: ModuleDatabase;
+  /** The module may connect to the internet. */
+  egress: boolean;
+  /** The module has a surface of its own. */
+  ingress: boolean;
+  memoryMB: number;
+  cpu: number;
+  permissions: string[];
+  installed: boolean;
+}
+
+export type JobAction = 'install' | 'remove';
+export type JobState = 'running' | 'succeeded' | 'failed';
+
+export interface ModuleJob {
+  id: string;
+  action: JobAction;
+  module: string;
+  purge: boolean;
+  state: JobState;
+  /** Why a failed job failed; null otherwise. */
+  code: JobCode | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+const isNames = (v: unknown): v is Record<string, string> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every(isString);
+
+function toCatalogModule(v: unknown): CatalogModule {
+  const m = (v ?? {}) as Record<string, unknown>;
+  const r = (m.resources ?? {}) as Record<string, unknown>;
+  if (
+    !isString(m.id) ||
+    !isNames(m.name) ||
+    !isString(m.version) ||
+    (m.database !== '' && m.database !== 'sqlite' && m.database !== 'postgres') ||
+    typeof m.egress !== 'boolean' ||
+    typeof m.ingress !== 'boolean' ||
+    !isCount(r.memory_mb) ||
+    !isCount(r.cpu) ||
+    !Array.isArray(m.permissions) ||
+    !m.permissions.every(isString) ||
+    typeof m.installed !== 'boolean'
+  ) {
+    invalid();
+  }
+  return {
+    id: m.id,
+    name: m.name,
+    version: m.version,
+    database: m.database,
+    egress: m.egress,
+    ingress: m.ingress,
+    memoryMB: r.memory_mb,
+    cpu: r.cpu,
+    permissions: m.permissions as string[],
+    installed: m.installed,
+  };
+}
+
+export function toCatalog(body: unknown): CatalogModule[] {
+  const b = (body ?? {}) as Record<string, unknown>;
+  if (!Array.isArray(b.modules)) invalid();
+  return b.modules.map(toCatalogModule);
+}
+
+export function toJob(v: unknown): ModuleJob {
+  const j = (v ?? {}) as Record<string, unknown>;
+  if (
+    !isString(j.id) ||
+    (j.action !== 'install' && j.action !== 'remove') ||
+    !isString(j.module) ||
+    typeof j.purge !== 'boolean' ||
+    (j.state !== 'running' && j.state !== 'succeeded' && j.state !== 'failed') ||
+    !isString(j.code) ||
+    !isString(j.started_at) ||
+    (j.finished_at !== null && !isString(j.finished_at))
+  ) {
+    invalid();
+  }
+  // A code a newer core knows is shown as "failed".
+  const code =
+    j.state !== 'failed' ? null : (JOB_CODES as readonly string[]).includes(j.code) ? (j.code as JobCode) : 'failed';
+  return {
+    id: j.id,
+    action: j.action,
+    module: j.module,
+    purge: j.purge,
+    state: j.state,
+    code,
+    startedAt: j.started_at,
+    finishedAt: j.finished_at as string | null,
+  };
+}
+
+export function toJobs(body: unknown): ModuleJob[] {
+  const b = (body ?? {}) as Record<string, unknown>;
+  if (!Array.isArray(b.jobs)) invalid();
+  return b.jobs.map(toJob);
+}
+
+function jobOf(body: unknown): ModuleJob {
+  return toJob(((body ?? {}) as Record<string, unknown>).job);
+}
+
+/** The modules of the catalog; 503 supervisor_off or supervisor_unavailable without supervisor. */
+export async function getCatalog(signal?: AbortSignal): Promise<CatalogModule[]> {
+  return toCatalog(await apiCall('GET', CATALOG, undefined, signal));
+}
+
+/** The last jobs of the supervisor, newest first. */
+export async function getJobs(signal?: AbortSignal): Promise<ModuleJob[]> {
+  return toJobs(await apiCall('GET', JOBS, undefined, signal));
+}
+
+/** Starts installing a module of the catalog; 409 busy, 404 not_in_catalog. */
+export async function installModule(id: string): Promise<ModuleJob> {
+  return jobOf(await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/install`));
+}
+
+/** Starts removing a module; with purge its data too, confirmed by its ID. */
+export async function removeModule(id: string, purge: boolean): Promise<ModuleJob> {
+  const body = purge ? { purge, confirm: id } : { purge };
+  return jobOf(await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/remove`, body));
+}

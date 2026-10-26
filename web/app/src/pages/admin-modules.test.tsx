@@ -99,9 +99,14 @@ describe('module overview', () => {
     expect(kasse.querySelector('[role="progressbar"]')?.hasAttribute('aria-valuenow')).toBe(false);
     expect(norm(kasse.querySelector('[data-cpu]')?.textContent)).toBe('Verbrauch gerade nicht bekannt, Grenze 0,5 Kerne');
     expect(kasse.textContent).not.toContain('Öffnen');
-    const signIn = kasse.querySelector('[data-sign-in-missing]')!;
-    expect(signIn.textContent).toContain('Anmeldung noch nicht eingerichtet');
-    expect(signIn.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module#anmeldung');
+    expect(kasse.querySelector('[data-sign-in-missing]')?.textContent).toContain('Anmeldung noch nicht eingerichtet');
+    // Part 3 is missing: the hint names the commands and the restart.
+    const hint = kasse.querySelector('[data-not-reachable]')!;
+    expect(norm(hint.textContent)).toContain('Installiert, aber noch nicht erreichbar.');
+    expect(hint.textContent).toContain('vos-core oidc-client set, vos-core ingress set');
+    expect(hint.textContent).toContain('erst nach einem Neustart des Kerns');
+    expect(hint.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module#nach-dem-installieren');
+    expect(imk.querySelector('[data-not-reachable]')).toBeNull();
 
     const termine = card('termine')!;
     expect(termine.querySelector('[data-state]')?.textContent).toBe('unbekannt');

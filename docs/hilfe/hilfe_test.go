@@ -22,7 +22,7 @@ var required = map[string][]string{
 	"domain":        {"dns", "warten", "zertifikat", "pausiert"},
 	"e-mail":        {"verschluesselung", "anbieter", "test", "fehler"},
 	"konfiguration": {"config-set", "public-url", "umgebung", "neustart"},
-	"module":        {"verbinden", "zustaende", "verbrauch", "anmeldung"},
+	"module":        {"verbinden", "zustaende", "verbrauch", "anmeldung", "installieren", "nach-dem-installieren", "entfernen"},
 }
 
 func ids(hs []Heading) []string {

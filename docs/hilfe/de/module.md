@@ -1,12 +1,10 @@
 # Module
 
-Module erweitern VereinOS, etwa um die Imkerei. Unter **Verwaltung → Module** siehst du, welche Module laufen und wie viel Speicher und Rechenzeit sie brauchen. Die Seite zeigt nur an, sie ändert nichts.
+Module erweitern VereinOS, etwa um die Imkerei. Unter **Verwaltung → Module** siehst du, welche Module laufen und wie viel Speicher und Rechenzeit sie brauchen. Mit dem Recht „Module installieren und entfernen“ fügst du dort auch Module hinzu und entfernst sie.
 
 ## Supervisor verbinden {#verbinden}
 
-Der **Supervisor** ist das Programm, das die Module auf dem Server startet und anhält. VereinOS fragt ihn über eine Datei auf dem Server, einen sogenannten Socket. Ist er nicht verbunden, zeigt die Seite nur die Module, die für die Anmeldung eingetragen sind, mit dem Zustand „unbekannt“.
-
-Zum Verbinden tippst du Befehle im Terminal des Servers (wie das geht: [Eine Einstellung ändern](/hilfe/konfiguration#config-set)). `vos-supervisor` ist hier der Benutzer, unter dem der Supervisor läuft, `vereinos` der von VereinOS. Heißen sie bei dir anders, nimm diese Namen.
+Der **Supervisor** ist das Programm, das die Module auf dem Server startet und anhält. VereinOS fragt ihn über eine Datei auf dem Server, einen sogenannten Socket. Ist er nicht verbunden, zeigt die Seite nur die Module, die für die Anmeldung eingetragen sind, mit dem Zustand „unbekannt“. Zum Verbinden tippst du Befehle im Terminal des Servers (wie das geht: [Eine Einstellung ändern](/hilfe/konfiguration#config-set)). `vos-supervisor` ist hier der Benutzer, unter dem der Supervisor läuft, `vereinos` der von VereinOS. Heißen sie bei dir anders, nimm diese Namen.
 
 ```
 sudo install -d -m 0750 -o vos-supervisor -g vereinos /run/vereinos-supervisor
@@ -45,3 +43,15 @@ sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --
 ```
 
 `<id>` ist der Kurzname des Moduls. Danach VereinOS neu starten, siehe [Neu starten](/hilfe/konfiguration#neustart).
+
+## Modul installieren {#installieren}
+
+**Modul hinzufügen** zeigt die Module, die mit VereinOS ausgeliefert werden, mit ihren Grenzen, ihrer Datenbank und den Rechten, die sie in VereinOS bekommen. „Braucht Internet“ heißt: Das Modul darf Verbindungen nach außen aufbauen. Nach **Installieren** bestätigst du mit deinem Passkey. Der Supervisor lädt das Modul dann herunter und startet es; das dauert meist ein bis zwei Minuten. Du kannst die Seite währenddessen verlassen. Es läuft immer nur ein Vorgang.
+
+## Nach dem Installieren {#nach-dem-installieren}
+
+Steht auf der Karte „Installiert, aber noch nicht erreichbar“, fehlen noch Anmeldung und Adresse. Beides richtest du derzeit im Terminal ein: die Anmeldung wie unter [Anmeldung einrichten](#anmeldung), die Adresse mit `sudo -u vereinos vos-core ingress set <id> --upstream http://<id>:<port>`. Wirksam wird beides erst nach einem Neustart von VereinOS.
+
+## Modul entfernen {#entfernen}
+
+Im Menü der Karte (⋮) wählst du **Entfernen**. Mit **Daten behalten** findet das Modul seine Daten wieder, wenn du es später neu installierst. **Daten unwiderruflich löschen** entfernt auch alle Daten des Moduls, darunter Angaben über Mitglieder; dafür tippst du die Modul-ID ein. Eine Sicherung davor gibt es noch nicht. Anmeldung und Adresse bleiben im Kern eingetragen, bis du sie mit `vos-core oidc-client remove <id>` und `vos-core ingress remove <id>` entfernst. Jeder Vorgang steht im Prüfprotokoll.

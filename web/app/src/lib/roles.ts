@@ -31,6 +31,7 @@ export const CORE_RIGHTS = [
   'core.club.write',
   'core.system.read',
   'core.inbox.manage',
+  'core.modules.manage',
 ] as const;
 
 export interface Role {

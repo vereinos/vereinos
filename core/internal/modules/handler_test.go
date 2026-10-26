@@ -4,26 +4,41 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 )
 
 // fakeAuth lets the request through by its header X-Test: "admin" has
-// core.system.read, "member" has not, anything else is not signed in.
+// core.system.read and core.modules.manage with a fresh session, "stale"
+// both without a fresh session, "viewer" only core.system.read, "manager"
+// only core.modules.manage, "member" none, anything else is not signed in.
 type fakeAuth struct{}
 
 func (fakeAuth) Authorize(r *http.Request, right access.Right) (access.Principal, error) {
-	switch r.Header.Get("X-Test") {
-	case "admin":
-		if right != access.SystemRead {
-			return access.Principal{}, errors.New("unexpected right " + string(right))
+	if right != access.SystemRead && right != access.ModulesManage {
+		return access.Principal{}, errors.New("unexpected right " + string(right))
+	}
+	switch who := r.Header.Get("X-Test"); who {
+	case "admin", "stale":
+		return access.Principal{ID: "a", Fresh: who == "admin"}, nil
+	case "viewer":
+		if right == access.SystemRead {
+			return access.Principal{ID: "v", Fresh: true}, nil
 		}
-		return access.Principal{ID: "a"}, nil
+		return access.Principal{}, access.ErrForbidden
+	case "manager":
+		if right == access.ModulesManage {
+			return access.Principal{ID: "m", Fresh: true}, nil
+		}
+		return access.Principal{}, access.ErrForbidden
 	case "member":
 		return access.Principal{}, access.ErrForbidden
 	case "broken":
@@ -33,14 +48,88 @@ func (fakeAuth) Authorize(r *http.Request, right access.Right) (access.Principal
 }
 
 type fakeSup struct {
+	mu    sync.Mutex
 	mods  []Status
 	err   error
 	calls int
+
+	catalog    []CatalogModule
+	catalogErr error
+	jobs       []Job
+	jobsErr    error
+	startErr   error
+	// started records the job requests.
+	started []JobRequest
 }
 
 func (f *fakeSup) Modules(context.Context) ([]Status, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.calls++
 	return f.mods, f.err
+}
+
+func (f *fakeSup) Catalog(context.Context) ([]CatalogModule, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	return f.catalog, f.catalogErr
+}
+
+func (f *fakeSup) StartJob(_ context.Context, in JobRequest) (Job, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	f.started = append(f.started, in)
+	if f.startErr != nil {
+		return Job{}, f.startErr
+	}
+	j := Job{ID: fmt.Sprintf("%032x", len(f.started)), Action: in.Action, Module: in.Module, Purge: in.Purge, State: JobRunning,
+		StartedAt: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)}
+	f.jobs = append([]Job{j}, f.jobs...)
+	return j, nil
+}
+
+func (f *fakeSup) Jobs(context.Context) ([]Job, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	return append([]Job{}, f.jobs...), f.jobsErr
+}
+
+// finish marks job id as done with state and code.
+func (f *fakeSup) finish(id, state, code string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	at := time.Date(2026, 10, 26, 9, 1, 0, 0, time.UTC)
+	for i := range f.jobs {
+		if f.jobs[i].ID == id {
+			f.jobs[i].State, f.jobs[i].Code, f.jobs[i].FinishedAt = state, code, &at
+		}
+	}
+}
+
+// fakeAudit keeps the entries; err fails Append.
+type fakeAudit struct {
+	mu      sync.Mutex
+	entries []audit.Entry
+	err     error
+}
+
+func (a *fakeAudit) Append(_ context.Context, e audit.Entry) (int64, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.err != nil {
+		return 0, a.err
+	}
+	a.entries = append(a.entries, e)
+	return int64(len(a.entries)), nil
+}
+
+func (a *fakeAudit) all() []audit.Entry {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]audit.Entry{}, a.entries...)
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -57,6 +146,9 @@ func newTestHandler(t *testing.T, opts Options) http.Handler {
 	t.Helper()
 	if opts.Registered == nil {
 		opts.Registered = registered
+	}
+	if opts.Audit == nil {
+		opts.Audit = &fakeAudit{}
 	}
 	logger, _ := newLogger()
 	opts.Logger = logger
@@ -130,6 +222,10 @@ func TestHandlerRights(t *testing.T) {
 	rec, _ := get(t, h, "admin")
 	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("Content-Type") != "application/json" {
 		t.Fatalf("admin: %d %v", rec.Code, rec.Header())
+	}
+	// Who manages the modules sees them as well.
+	if rec, _ := get(t, h, "manager"); rec.Code != http.StatusOK {
+		t.Fatalf("manager: %d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -209,8 +305,11 @@ func TestNewHandlerNeedsDependencies(t *testing.T) {
 	if _, err := NewHandler(Options{Registered: registered}, nil); err == nil {
 		t.Error("no authorizer accepted")
 	}
-	if _, err := NewHandler(Options{}, fakeAuth{}); err == nil {
+	if _, err := NewHandler(Options{Audit: &fakeAudit{}}, fakeAuth{}); err == nil {
 		t.Error("no registered modules accepted")
+	}
+	if _, err := NewHandler(Options{Registered: registered}, fakeAuth{}); err == nil {
+		t.Error("no audit log accepted")
 	}
 }
 

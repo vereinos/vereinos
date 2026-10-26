@@ -1,0 +1,313 @@
+package modules
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
+)
+
+// Endpoints for access.ModulesManage below Prefix.
+const (
+	CatalogPath = Prefix + "/catalog"
+	JobsPath    = Prefix + "/jobs"
+)
+
+// Audit actions of the jobs. The target is "module/<id>".
+const (
+	ActionInstallRequested = "module.install_requested"
+	ActionRemoveRequested  = "module.remove_requested"
+	ActionJobFinished      = "module.job_finished"
+)
+
+// maxManageBody limits the body of install and remove.
+const maxManageBody = 1 << 10
+
+// maxPending bounds the jobs the core waits for; older ones are dropped.
+const maxPending = 64
+
+// systemActor writes module.job_finished: the supervisor did the work,
+// the core only reports it.
+var systemActor = audit.Actor{Type: audit.ActorSystem, ID: "modules"}
+
+// pendingJobs are jobs this core started whose end it has not recorded
+// yet. They live in memory only: after a restart of the core only their
+// module.job_finished entry is missing.
+type pendingJobs struct {
+	mu   sync.Mutex
+	jobs []pendingJob // oldest first
+}
+
+type pendingJob struct{ id, module, action string }
+
+func (p *pendingJobs) add(j pendingJob) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.jobs = append(p.jobs, j)
+	if len(p.jobs) > maxPending {
+		p.jobs = p.jobs[len(p.jobs)-maxPending:]
+	}
+}
+
+// take removes job id and reports whether it was pending, so two
+// requests never record the same end.
+func (p *pendingJobs) take(id string) (pendingJob, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for i, j := range p.jobs {
+		if j.id == id {
+			p.jobs = append(p.jobs[:i:i], p.jobs[i+1:]...)
+			return j, true
+		}
+	}
+	return pendingJob{}, false
+}
+
+// manage runs next only for a principal with access.ModulesManage and,
+// with fresh, a freshly confirmed session; both before the body is read.
+func (h *handler) manage(fresh bool, next func(http.ResponseWriter, *http.Request, access.Principal)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, err := h.auth.Authorize(r, access.ModulesManage)
+		switch {
+		case err == nil:
+		case errors.Is(err, access.ErrForbidden):
+			writeError(w, http.StatusForbidden, "forbidden")
+			return
+		case errors.Is(err, access.ErrUnauthenticated):
+			writeError(w, http.StatusUnauthorized, "unauthenticated")
+			return
+		default:
+			h.log.ErrorContext(r.Context(), "modules api: authorization failed", "err", err)
+			writeError(w, http.StatusInternalServerError, "internal")
+			return
+		}
+		if fresh && !p.Fresh {
+			writeError(w, http.StatusForbidden, "reauth_required")
+			return
+		}
+		next(w, r, p)
+	}
+}
+
+// supervisor returns the supervisor, or answers 503 supervisor_off.
+func (h *handler) supervisor(w http.ResponseWriter) Supervisor {
+	if h.opts.Supervisor == nil {
+		writeError(w, http.StatusServiceUnavailable, "supervisor_off")
+	}
+	return h.opts.Supervisor
+}
+
+func (h *handler) unavailable(w http.ResponseWriter, r *http.Request, what string, err error) {
+	h.log.WarnContext(r.Context(), "modules api: "+what+" failed", "err", err)
+	writeError(w, http.StatusServiceUnavailable, "supervisor_unavailable")
+}
+
+type catalogJSON struct {
+	ID          string            `json:"id"`
+	Name        map[string]string `json:"name"`
+	Version     string            `json:"version"`
+	Database    string            `json:"database"`
+	Egress      bool              `json:"egress"`
+	Ingress     bool              `json:"ingress"`
+	Resources   catalogResources  `json:"resources"`
+	Permissions []string          `json:"permissions"`
+	Installed   bool              `json:"installed"`
+}
+
+type catalogResources struct {
+	MemoryMB int     `json:"memory_mb"`
+	CPU      float64 `json:"cpu"`
+}
+
+func (h *handler) catalog(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	sup := h.supervisor(w)
+	if sup == nil {
+		return
+	}
+	mods, err := sup.Catalog(r.Context())
+	if err != nil {
+		h.unavailable(w, r, "reading the catalog", err)
+		return
+	}
+	out := make([]catalogJSON, 0, len(mods))
+	for _, m := range mods {
+		out = append(out, catalogJSON{ID: m.ID, Name: m.Name, Version: m.Version, Database: m.Database, Egress: m.Egress,
+			Ingress: m.Ingress, Resources: catalogResources{MemoryMB: m.MemoryMB, CPU: m.CPU}, Permissions: m.Permissions, Installed: m.Installed})
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Modules []catalogJSON `json:"modules"`
+	}{out})
+}
+
+type jobJSON struct {
+	ID         string  `json:"id"`
+	Action     string  `json:"action"`
+	Module     string  `json:"module"`
+	Purge      bool    `json:"purge"`
+	State      string  `json:"state"`
+	Code       string  `json:"code"`
+	StartedAt  string  `json:"started_at"`
+	FinishedAt *string `json:"finished_at"`
+}
+
+func toJobJSON(j Job) jobJSON {
+	out := jobJSON{ID: j.ID, Action: j.Action, Module: j.Module, Purge: j.Purge, State: j.State, Code: j.Code,
+		StartedAt: j.StartedAt.UTC().Format(time.RFC3339)}
+	if j.FinishedAt != nil {
+		f := j.FinishedAt.UTC().Format(time.RFC3339)
+		out.FinishedAt = &f
+	}
+	return out
+}
+
+// jobs lists the jobs of the supervisor and records the end of each job
+// this core started, once.
+func (h *handler) jobs(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	sup := h.supervisor(w)
+	if sup == nil {
+		return
+	}
+	jobs, err := sup.Jobs(r.Context())
+	if err != nil {
+		h.unavailable(w, r, "reading the jobs", err)
+		return
+	}
+	out := make([]jobJSON, 0, len(jobs))
+	for _, j := range jobs {
+		if j.State != JobRunning {
+			h.recordEnd(r, j)
+		}
+		out = append(out, toJobJSON(j))
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Jobs []jobJSON `json:"jobs"`
+	}{out})
+}
+
+func (h *handler) recordEnd(r *http.Request, j Job) {
+	p, ok := h.pending.take(j.ID)
+	if !ok || p.module != j.Module || p.action != j.Action {
+		if ok {
+			h.log.WarnContext(r.Context(), "modules api: the supervisor reports another job under a known ID", "job", j.ID)
+		}
+		return
+	}
+	details := map[string]string{"job": j.ID, "action": j.Action, "result": j.State, "code": j.Code, "purge": strconv.FormatBool(j.Purge)}
+	if _, err := h.opts.Audit.Append(r.Context(), audit.Entry{Actor: systemActor, Action: ActionJobFinished,
+		Target: audit.Target{Type: "module", ID: j.Module}, Details: details}); err != nil {
+		h.log.ErrorContext(r.Context(), "modules api: recording the end of a job failed; trying again on the next request", "job", j.ID, "err", err)
+		h.pending.add(p)
+	}
+}
+
+func (h *handler) install(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	id := r.PathValue("id")
+	if !manifest.ValidID(id) {
+		writeError(w, http.StatusBadRequest, "invalid_module")
+		return
+	}
+	body, ok := readManageBody(w, r)
+	if !ok {
+		return
+	}
+	if len(bytes.TrimSpace(body)) != 0 {
+		writeError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	h.start(w, r, p, JobRequest{Action: ActionInstall, Module: id})
+}
+
+func (h *handler) remove(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	id := r.PathValue("id")
+	if !manifest.ValidID(id) {
+		writeError(w, http.StatusBadRequest, "invalid_module")
+		return
+	}
+	body, ok := readManageBody(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Purge   *bool  `json:"purge"`
+		Confirm string `json:"confirm"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil || in.Purge == nil {
+		writeError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	if *in.Purge && in.Confirm != id {
+		writeError(w, http.StatusBadRequest, "confirm_mismatch")
+		return
+	}
+	h.start(w, r, p, JobRequest{Action: ActionRemove, Module: id, Purge: *in.Purge, Confirm: in.Confirm})
+}
+
+// readManageBody reads at most maxManageBody bytes; ok is false after an
+// error answer.
+func readManageBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxManageBody))
+	if err != nil {
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			writeError(w, http.StatusRequestEntityTooLarge, "too_large")
+		} else {
+			writeError(w, http.StatusBadRequest, "invalid_request")
+		}
+		return nil, false
+	}
+	return body, true
+}
+
+// start asks the supervisor for the job, records the request in the audit
+// log and remembers the job to record its end.
+func (h *handler) start(w http.ResponseWriter, r *http.Request, p access.Principal, in JobRequest) {
+	sup := h.supervisor(w)
+	if sup == nil {
+		return
+	}
+	j, err := sup.StartJob(r.Context(), in)
+	switch {
+	case errors.Is(err, ErrBusy):
+		writeError(w, http.StatusConflict, "busy")
+		return
+	case errors.Is(err, ErrNotInCatalog):
+		writeError(w, http.StatusNotFound, "not_in_catalog")
+		return
+	case errors.Is(err, ErrConfirmMismatch):
+		writeError(w, http.StatusBadRequest, "confirm_mismatch")
+		return
+	case err != nil:
+		h.unavailable(w, r, "starting a job", err)
+		return
+	}
+	action := ActionInstallRequested
+	if in.Action == ActionRemove {
+		action = ActionRemoveRequested
+	}
+	// The job runs already: a failed entry is logged, the answer stays 202.
+	if _, err := h.opts.Audit.Append(r.Context(), audit.Entry{
+		Actor: audit.Actor{Type: audit.ActorUser, ID: p.ID}, Action: action, Target: audit.Target{Type: "module", ID: in.Module},
+		Details: map[string]string{"purge": strconv.FormatBool(in.Purge), "job": j.ID},
+	}); err != nil {
+		h.log.ErrorContext(r.Context(), "modules api: recording a job request failed", "job", j.ID, "module", in.Module, "action", in.Action, "err", err)
+	}
+	h.pending.add(pendingJob{id: j.ID, module: j.Module, action: j.Action})
+	h.log.InfoContext(r.Context(), "modules api: job started", "job", j.ID, "module", in.Module, "action", in.Action, "purge", in.Purge)
+	writeJSON(w, http.StatusAccepted, struct {
+		Job jobJSON `json:"job"`
+	}{toJobJSON(j)})
+}
