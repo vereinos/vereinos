@@ -1,6 +1,6 @@
 # Konzept: Chat-Modul (Entwurf)
 
-Stand 2026-10-26, Entwurf zur Abstimmung – noch kein Fabrik-Job. Entscheidungen des Maintainers: kleine, selbst programmierte Variante als eigenes, optionales Modul (statt Synapse + MAS); intern; Einzel- und Gruppenchats; Links und Dateien; **keine** Anrufe oder Videocalls; wenig Systemressourcen; vor allem eine einfache, schnelle Art, sich im Verein abzustimmen.
+Stand 2026-10-26, Entwurf zur Abstimmung – noch kein Fabrik-Job. Entschieden: Go, Verlauf für neue Gruppenmitglieder sichtbar; Fragen 2–4 und 6 entscheidet der Maintainer später. Entscheidungen des Maintainers: kleine, selbst programmierte Variante als eigenes, optionales Modul (statt Synapse + MAS); intern; Einzel- und Gruppenchats; Links und Dateien; **keine** Anrufe oder Videocalls; wenig Systemressourcen; vor allem eine einfache, schnelle Art, sich im Verein abzustimmen.
 
 ## Ziel und Grenzen
 
@@ -14,7 +14,7 @@ Stand 2026-10-26, Entwurf zur Abstimmung – noch kein Fabrik-Job. Entscheidunge
 
 | Bereich | Umfang |
 | --- | --- |
-| Gespräche | **Zu zweit** (zwischen zwei Konten, höchstens eines je Paar) und **Gruppen** (Name, optional Beschreibung, Mitgliederliste). |
+| Gespräche | **Zu zweit** (zwischen zwei Konten, höchstens eines je Paar) und **Gruppen** (Name, optional Beschreibung, Mitgliederliste). Wer neu in eine Gruppe kommt, sieht den ganzen bisherigen Verlauf (Entscheidung 2026-10-26). |
 | Gruppen anlegen | Jedes Konto mit dem Modul-Recht `chat.gruppen.anlegen` (Standard: Administration und Vorstand, frei vergebbar). Wer anlegt, ist Gruppenleitung und kann Mitglieder hinzufügen und entfernen. |
 | Gruppen aus Rollen | Optional: eine Gruppe ist an eine Rolle gebunden („Alle mit Rolle Trainer“), die Mitglieder kommen und gehen mit der Rolle. Grundlage ist die Rollen-API des Kerns. |
 | Nachrichten | Text bis 4 000 Zeichen, Zeilenumbrüche, einfache Hervorhebung (fett, kursiv, Code) ohne HTML. Eigene Nachrichten bearbeiten und löschen („Nachricht gelöscht“ bleibt als Platzhalter). Antworten mit Zitat einer früheren Nachricht. |
@@ -28,7 +28,7 @@ Stand 2026-10-26, Entwurf zur Abstimmung – noch kein Fabrik-Job. Entscheidunge
 
 ## Technik
 
-**Sprache und Laufzeit:** Laut Grundsatzentscheidung sind Module in TypeScript. Für das Ressourcen-Budget gibt es zwei Wege – siehe [Offene Fragen](#offene-fragen), Frage 1.
+**Sprache und Laufzeit:** Go wie der Kern (Entscheidung 2026-10-26, begründete Ausnahme von „Module in TypeScript“): ein statisches Programm, etwa 10–20 MB im Leerlauf, mit Standardbibliothek und `modernc.org/sqlite`. Kern-Pakete importiert es nicht, es spricht nur über die Kern-API. Die Oberfläche ist TypeScript/React mit `web/ui`.
 
 **Übertragung:** Senden per gewöhnlichem `POST`, Empfangen über **Server-Sent Events** (eine HTTP-Verbindung je offenem Tab, der Server schickt neue Nachrichten, Änderungen und Zähler). Einfacher als WebSocket, läuft unverändert durch den Ingress des Kerns, nutzt HTTP/2, und der Browser verbindet sich von selbst neu (mit `Last-Event-ID`, damit nichts verloren geht). Kein Polling.
 
@@ -65,9 +65,9 @@ Reaktionen (Daumen), Nachrichten anheften, Erwähnungen mit @, Weiterleiten, Spr
 
 ## Offene Fragen
 
-1. **Laufzeit:** (a) TypeScript auf Node 22 wie geplant für Module – etwa 40–60 MB Leerlauf, gleiche Sprache wie die Oberfläche; oder (b) Go wie der Kern – etwa 10–20 MB, ein einziges statisches Programm mit denselben Werkzeugen wie der Kern (Standardbibliothek, `modernc.org/sqlite`); Kern-Pakete importiert es trotzdem nicht, es spricht nur über die Kern-API. **Vorschlag: Go** als begründete Ausnahme, weil das Ressourcen-Budget hier die wichtigste Anforderung ist; die Oberfläche bleibt TypeScript/React mit `web/ui`.
+1. ~~Laufzeit~~ – entschieden 2026-10-26: **Go**.
 2. **Löschfrist:** Standard 12 Monate – passt das?
 3. **Dateigröße:** 10 MB je Datei, 1 GB je Verein – passt das?
 4. **Wer darf Gruppen anlegen:** nur mit Modul-Recht (Vorschlag) oder alle Mitglieder?
-5. **Neue Gruppenmitglieder:** sehen sie den bisherigen Verlauf? Vorschlag: ja, den ganzen Verlauf der Gruppe (Neue im Vorstand sollen nachlesen können); Alternative: nur Nachrichten ab ihrem Eintritt.
+5. ~~Neue Gruppenmitglieder~~ – entschieden 2026-10-26: sehen den **ganzen Verlauf** der Gruppe.
 6. **Gespräche zu zweit:** mit allen Konten im Verein möglich (Vorschlag) oder nur innerhalb gemeinsamer Gruppen?

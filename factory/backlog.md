@@ -26,6 +26,7 @@ Entscheidung 2026-10-25 (Maintainer, Chat als Modul): Der Chat gehört nicht in 
 Entscheidung 2026-10-26 (Maintainer, Chat klein): Synapse + MAS sind für den Verein zu groß. Der Chat wird eine kleine, selbst programmierte Variante als eigenes, optionales Modul; der Kern bleibt ohne Chat-Code. Ersetzt die Entscheidungen vom 2026-10-25 zu Synapse/MAS.
 Entscheidung 2026-10-26 (Maintainer, Backup): Backups werden mit age (`filippo.io/age`, Post-Quanten-Empfänger als Standard) verschlüsselt; `core.key` liegt standardmäßig im verschlüsselten Kern-Backup, damit ein Backup allein zur Wiederherstellung reicht. Die Identität zum Entschlüsseln liegt nie auf dem Server.
 Entscheidung 2026-10-26 (Maintainer, Paket): Das Debian-Paket heißt `vereinos` (`apt install vereinos`), Dienste `vos-core` (Alias `vereinos.service`) und `vos-supervisor`. Docker läuft auf dem Server rootless als eigener Dienst `vos-docker.service` unter `vereinos-supervisor`; keine Gruppe `docker` (die wäre root-gleich).
+Entscheidung 2026-10-26 (Maintainer, Chat-Technik): Das Chat-Modul wird in Go geschrieben (Ausnahme von „Module in TypeScript“ wegen des Ressourcen-Budgets), die Oberfläche bleibt React. Neue Gruppenmitglieder sehen den ganzen bisherigen Verlauf. Übrige Fragen in `docs/konzept-chat.md` später.
 
 ## Nachträglich prüfen
 
