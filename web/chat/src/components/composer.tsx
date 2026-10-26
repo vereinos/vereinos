@@ -19,6 +19,7 @@ const ERRORS = new Set([
   'network',
   'not_signed_in',
   'too_many_files',
+  'too_many_attachments',
   'invalid_attachments',
 ]);
 
@@ -33,7 +34,7 @@ export function Composer({ conversation }: { conversation: number }) {
   const [state, store] = useChat();
   const [text, setText] = useState(() => store.draft(conversation));
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ code: string; count?: number } | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const ids = useId();
@@ -60,7 +61,7 @@ export function Composer({ conversation }: { conversation: number }) {
     const code = await store.send(conversation, text.trim() === '' ? '' : sent);
     setSending(false);
     if (code) {
-      setError(ERRORS.has(code) ? code : 'generic');
+      setError({ code: ERRORS.has(code) ? code : 'generic' });
       return;
     }
     setText((cur) => (cur === sent ? '' : cur));
@@ -98,7 +99,7 @@ export function Composer({ conversation }: { conversation: number }) {
     <form onSubmit={onSubmit} className="border-outline-variant flex flex-col gap-1 border-t px-3 py-2">
       {error && (
         <p id={`${ids}-error`} role="alert" className="text-error text-body-medium px-1">
-          {t(`errors.${error}`, { max: MAX_ATTACHMENTS })}
+          {t(`errors.${error.code}`, { max: MAX_ATTACHMENTS, count: error.count })}
         </p>
       )}
       <FileChips conversation={conversation} files={files} />

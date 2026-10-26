@@ -6,6 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -77,7 +80,7 @@ func (e *env) putAs(subject string, data []byte) int64 {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	err = e.dir.Keep(e.dir.TempPath(id), c.SHA256, func() error {
+	err = e.dir.Keep(ctx, e.st, e.dir.TempPath(id), c.SHA256, func() error {
 		_, err := e.st.CompleteUpload(ctx, subject, id, store.Blob{SHA256: c.SHA256, Size: c.Size}, c.Type, c.Image, t0)
 		return err
 	})
@@ -343,5 +346,97 @@ func TestDuplicateRacesCollect(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(filepath.Join(e.data, "files", "tmp")); len(entries) != 0 {
 		t.Fatalf("%d temporary files left", len(entries))
+	}
+}
+
+// TestKeepFailedCommit: a content put in place for a commit that fails
+// goes at once, unless a row refers to it; a duplicate's file stays.
+func TestKeepFailedCommit(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	failed := errors.New("commit failed")
+	keep := func(data []byte) error {
+		t.Helper()
+		tmp, err := e.dir.WriteTemp(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = e.dir.Keep(ctx, e.st, tmp, hash(data), func() error { return failed })
+		if exists(tmp) {
+			t.Error("temporary file left")
+		}
+		return err
+	}
+
+	fresh := []byte("neu")
+	if err := keep(fresh); !errors.Is(err, failed) {
+		t.Fatalf("err = %v", err)
+	}
+	if exists(e.blob(hash(fresh))) {
+		t.Fatal("content without row stays")
+	}
+
+	dup := []byte("schon da")
+	e.put(dup)
+	if err := keep(dup); !errors.Is(err, failed) || !exists(e.blob(hash(dup))) {
+		t.Fatalf("duplicate: %v, exists %v", err, exists(e.blob(hash(dup))))
+	}
+
+	// A row whose file was lost: the new file is its file now.
+	lost := []byte("verloren")
+	e.put(lost)
+	if err := os.Remove(e.blob(hash(lost))); err != nil {
+		t.Fatal(err)
+	}
+	if err := keep(lost); !errors.Is(err, failed) || !exists(e.blob(hash(lost))) {
+		t.Fatalf("row without file: %v, exists %v", err, exists(e.blob(hash(lost))))
+	}
+}
+
+func TestPreviewSize(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 48, 36))
+	var p, j bytes.Buffer
+	if err := png.Encode(&p, img); err != nil {
+		t.Fatal(err)
+	}
+	if err := jpeg.Encode(&j, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	riff := func(chunk string, payload ...byte) []byte {
+		b := append([]byte("RIFF\x00\x00\x00\x00WEBP"+chunk+"\x00\x00\x00\x00"), payload...)
+		return append(b, make([]byte, 16)...)
+	}
+	big := image.NewGray(image.Rect(0, 0, files.MaxPreviewSide+1, 1))
+	var huge bytes.Buffer
+	if err := png.Encode(&huge, big); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		data []byte
+		w, h int
+		ok   bool
+	}{
+		{"png", p.Bytes(), 48, 36, true},
+		{"jpeg", j.Bytes(), 48, 36, true},
+		// Key frame, start code, 480 × 360.
+		{"webp lossy", riff("VP8 ", 0x10, 0, 0, 0x9d, 0x01, 0x2a, 0xe0, 0x01, 0x68, 0x01), 480, 360, true},
+		// 479 | 359 << 14
+		{"webp lossless", riff("VP8L", 0x2f, 0xdf, 0xc1, 0x59, 0x00), 480, 360, true},
+		{"webp extended", riff("VP8X", 0, 0, 0, 0, 0xdf, 0x01, 0x00, 0x67, 0x01, 0x00), 480, 360, true},
+		{"webp lossy without start code", riff("VP8 ", 0x10, 0, 0, 0, 0, 0, 0xe0, 0x01, 0x68, 0x01), 0, 0, false},
+		{"png signature only", append([]byte("\x89PNG\x0D\x0A\x1A\x0A"), make([]byte, 64)...), 0, 0, false},
+		{"jpeg signature only", append([]byte("\xFF\xD8\xFF\xE0\x00\x10JFIF\x00"), make([]byte, 64)...), 0, 0, false},
+		{"too wide", huge.Bytes(), 0, 0, false},
+		{"gif", []byte("GIF89a\x01\x00\x01\x00"), 0, 0, false},
+		{"empty", nil, 0, 0, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			w, h, ok := files.PreviewSize(tc.data)
+			if w != tc.w || h != tc.h || ok != tc.ok {
+				t.Fatalf("got %d × %d %v, want %d × %d %v", w, h, ok, tc.w, tc.h, tc.ok)
+			}
+		})
 	}
 }

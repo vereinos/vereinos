@@ -262,18 +262,22 @@ func (d *Dir) WriteTemp(data []byte) (string, error) {
 // commit, which records the reference in the database. If the content is
 // there already, tmp is deleted instead. Both happen under the lock, so
 // no Collect or Sweep runs in between. If commit fails, a file just put
-// in place stays for Sweep.
-func (d *Dir) Keep(tmp, sum string, commit func() error) error {
+// in place goes at once unless a row for it exists (st.HasBlob); then it
+// is that row's file now, and if the check fails, Sweep removes it later.
+//
+// The duplicate branch syncs the directory as well, so its answer takes
+// about as long as for a new content (see docs/datenschutz/chat.md).
+func (d *Dir) Keep(ctx context.Context, st Store, tmp, sum string, commit func() error) error {
 	if !ValidSum(sum) {
 		return errors.New("files: invalid sum")
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	final := d.blobPath(sum)
+	dir := filepath.Dir(final)
 	_, err := os.Stat(final)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		dir := filepath.Dir(final)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return &WriteError{pathless("create directory", err)}
 		}
@@ -283,9 +287,19 @@ func (d *Dir) Keep(tmp, sum string, commit func() error) error {
 		if err := syncDir(dir); err != nil {
 			return &WriteError{err}
 		}
-		return commit()
+		if err := commit(); err != nil {
+			if known, herr := st.HasBlob(context.WithoutCancel(ctx), sum); herr == nil && !known {
+				_ = os.Remove(final)
+			}
+			return err
+		}
+		return nil
 	case err != nil:
 		return pathless("stat", err)
+	}
+	if err := syncDir(dir); err != nil {
+		_ = os.Remove(tmp)
+		return &WriteError{err}
 	}
 	if err := commit(); err != nil {
 		_ = os.Remove(tmp)

@@ -1,5 +1,6 @@
 import { Download, FileImage, FileText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { cn } from '@vereinos/ui/lib/utils';
 import { type Attachment, fileUrl } from '@/lib/api';
 import { fileSize } from '@/lib/format';
 
@@ -19,22 +20,47 @@ export function Attachments({ items }: { items: Attachment[] }) {
   );
 }
 
+/** Tallest a picture is shown, in CSS pixels (as max-h-72). */
+const PICTURE_HEIGHT = 288;
+
+/**
+ * The size to show a preview image in: its own, at most PICTURE_HEIGHT
+ * tall. Known before it loads, so the history keeps the place and does
+ * not jump; narrow screens scale it down (max-w-full, h-auto).
+ */
+function pictureSize(a: Attachment): { width: number; height: number } | undefined {
+  const w = a.thumbnail_width;
+  const h = a.thumbnail_height;
+  if (!w || !h) return undefined;
+  const scale = Math.min(1, PICTURE_HEIGHT / h);
+  return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
+}
+
 function Picture({ attachment: a }: { attachment: Attachment }) {
   const { t } = useTranslation();
+  const size = pictureSize(a);
+  const label = t('files.open', { name: a.name });
   return (
     <a
       href={fileUrl(a.id)}
       target="_blank"
       rel="noopener"
-      className="focus-visible:outline-ring block w-fit overflow-hidden rounded-medium focus-visible:outline-2 focus-visible:outline-solid"
-      title={t('files.open', { name: a.name })}
+      className="focus-visible:outline-ring block w-fit max-w-full overflow-hidden rounded-medium focus-visible:outline-2 focus-visible:outline-solid"
+      aria-label={label}
+      title={label}
       data-picture={a.id}
     >
       <img
         src={fileUrl(a.id, true)}
         alt={a.name}
         loading="lazy"
-        className="bg-surface-container-highest block max-h-72 max-w-full object-contain"
+        width={size?.width}
+        height={size?.height}
+        style={size && { aspectRatio: `${size.width} / ${size.height}` }}
+        className={cn(
+          'bg-surface-container-highest block max-w-full',
+          size ? 'h-auto' : 'max-h-72 object-contain',
+        )}
       />
     </a>
   );

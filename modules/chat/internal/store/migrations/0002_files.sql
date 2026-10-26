@@ -28,6 +28,10 @@ CREATE TABLE attachments (
 	type             TEXT NOT NULL DEFAULT '',
 	image            INTEGER NOT NULL DEFAULT 0 CHECK (image IN (0, 1)),
 	thumb_sha256     TEXT REFERENCES blobs (sha256),
+	-- Size of the preview image in pixels, read from its header, so the
+	-- history can keep its place before it loads; 0 without preview.
+	thumb_width      INTEGER NOT NULL DEFAULT 0 CHECK (thumb_width >= 0),
+	thumb_height     INTEGER NOT NULL DEFAULT 0 CHECK (thumb_height >= 0),
 	created_at       TEXT NOT NULL,
 	CHECK (message_id IS NULL OR sha256 IS NOT NULL)
 ) STRICT;

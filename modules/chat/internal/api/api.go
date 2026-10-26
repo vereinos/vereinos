@@ -511,11 +511,13 @@ func (a *API) removeMember(w http.ResponseWriter, r *http.Request, subject strin
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
+	var deleted bool
 	err := a.hub.InOrder(func() error {
 		res, err := a.store.RemoveMember(r.Context(), subject, id, target)
 		if err != nil {
 			return err
 		}
+		deleted = res.Deleted
 		a.hub.Publish(events.ConversationRemoved, map[string]int64{"id": id}, []string{target})
 		if !res.Deleted {
 			a.hub.Publish(events.ConversationUpdated, res.Conversation, res.Conversation.Subjects())
@@ -525,6 +527,9 @@ func (a *API) removeMember(w http.ResponseWriter, r *http.Request, subject strin
 	if err != nil {
 		storeError(w, r, err)
 		return
+	}
+	if deleted {
+		a.collect(r) // the files of the conversation went with it
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNoContent)

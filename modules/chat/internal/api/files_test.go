@@ -7,6 +7,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"io/fs"
 	"net/http"
@@ -22,11 +25,21 @@ import (
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 )
 
+// encode makes a real 4 × 3 image, so its header tells the size.
+func encode(f func(io.Writer, image.Image) error) []byte {
+	var b bytes.Buffer
+	if err := f(&b, image.NewGray(image.Rect(0, 0, 4, 3))); err != nil {
+		panic(err)
+	}
+	return b.Bytes()
+}
+
 // Contents whose type the server must sniff.
 var (
-	jpegData = append([]byte("\xFF\xD8\xFF\xE0\x00\x10JFIF\x00"), bytes.Repeat([]byte{1}, 100)...)
-	pngData  = append([]byte("\x89PNG\x0D\x0A\x1A\x0A\x00\x00\x00\x0DIHDR"), bytes.Repeat([]byte{2}, 100)...)
-	webpData = append([]byte("RIFF\x24\x00\x00\x00WEBPVP8 "), bytes.Repeat([]byte{3}, 100)...)
+	jpegData = encode(func(w io.Writer, m image.Image) error { return jpeg.Encode(w, m, nil) })
+	pngData  = encode(png.Encode)
+	// Lossless WebP header of 4 × 3 (3 | 2 << 14), then filler.
+	webpData = append([]byte("RIFF\x24\x00\x00\x00WEBPVP8L\x18\x00\x00\x00\x2f\x03\x80\x00\x00"), bytes.Repeat([]byte{3}, 100)...)
 	gifData  = []byte("GIF89a\x01\x00\x01\x00")
 	htmlData = []byte("<!DOCTYPE html><html><script>alert(document.cookie)</script></html>")
 	svgData  = []byte(`<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>`)
@@ -412,11 +425,74 @@ func TestOpenUploadsPerAccount(t *testing.T) {
 	if _, r := e.createUpload("a", g.ID, "x", 10); r.status != 429 || r.errCode() != "too_many_uploads" {
 		t.Fatalf("fourth: %d %s", r.status, r.body)
 	}
-	// Complete ones do not count: up to 10 can wait for one message.
+	// Complete ones count apart: enough for two messages may wait.
 	e.account("b")
 	g2 := e.group("b")
-	for i := 0; i < store.MaxAttachments; i++ {
-		e.upload("b", g2.ID, "x", []byte{byte(i)})
+	var ids []int64
+	for i := 0; i < store.MaxUnsentUploads; i++ {
+		att, _ := e.upload("b", g2.ID, "x", []byte{byte(i)})
+		ids = append(ids, att.ID)
+	}
+	if _, r := e.createUpload("b", g2.ID, "x", 1); r.status != 429 || r.errCode() != "too_many_uploads" {
+		t.Fatalf("over the unsent ones: %d %s", r.status, r.body)
+	}
+	if r := e.postWith("b", g2.ID, "", ids[:store.MaxAttachments]...); r.status != 201 {
+		t.Fatalf("send: %d %s", r.status, r.body)
+	}
+	if id, r := e.createUpload("b", g2.ID, "x", 1); id == 0 {
+		t.Fatalf("after sending: %d %s", r.status, r.body)
+	}
+}
+
+// TestPreviewQuota: a preview with a content no attachment uses yet
+// counts against the quota; refused, its file goes at once.
+func TestPreviewQuota(t *testing.T) {
+	e := newEnv(t, events.Options{})
+	opts := e.opts
+	opts.QuotaBytes = int64(len(pngData)) + 10
+	e.restart(opts)
+	e.account("a")
+	g := e.group("a")
+	att, _ := e.upload("a", g.ID, "x.png", pngData)
+	thumb := fmt.Sprintf("/api/v1/uploads/%d/thumbnail", att.ID)
+	if r := e.raw("a", "PUT", thumb, bytes.NewReader(jpegData), int64(len(jpegData))); r.status != 507 || r.errCode() != "quota_exceeded" {
+		t.Fatalf("preview over the quota: %d %s", r.status, r.body)
+	}
+	if f := e.blobFiles(); len(f) != 1 {
+		t.Fatalf("%d contents after a refused preview", len(f))
+	}
+	if f := e.tempFiles(); len(f) != 0 {
+		t.Fatalf("temporary files left: %v", f)
+	}
+	// A content that counts already costs nothing more.
+	if r := e.raw("a", "PUT", thumb, bytes.NewReader(pngData), int64(len(pngData))); r.status != 204 {
+		t.Fatalf("preview of a counted content: %d %s", r.status, r.body)
+	}
+	if used, err := e.st.UsedBytes(context.Background()); err != nil || used != int64(len(pngData)) {
+		t.Fatalf("used %d %v", used, err)
+	}
+	// A preview without readable size is no preview.
+	broken := append([]byte("\x89PNG\x0D\x0A\x1A\x0A"), make([]byte, 64)...)
+	if r := e.raw("a", "PUT", thumb, bytes.NewReader(broken), int64(len(broken))); r.status != 415 {
+		t.Fatalf("preview without size: %d %s", r.status, r.body)
+	}
+}
+
+// TestLeaveLastCollects: when the last member leaves, the conversation
+// goes, and its files at once, not with the next retention run.
+func TestLeaveLastCollects(t *testing.T) {
+	e := newEnv(t, events.Options{})
+	e.account("a")
+	g := e.group("a")
+	att, _ := e.upload("a", g.ID, "x.pdf", pdfData)
+	if r := e.postWith("a", g.ID, "", att.ID); r.status != 201 {
+		t.Fatalf("send: %d %s", r.status, r.body)
+	}
+	if r := e.call("a", "DELETE", fmt.Sprintf("/api/v1/conversations/%d/members/a", g.ID), nil); r.status != 204 {
+		t.Fatalf("leave: %d %s", r.status, r.body)
+	}
+	if f := e.blobFiles(); len(f) != 0 {
+		t.Fatalf("files left: %d", len(f))
 	}
 }
 
@@ -541,7 +617,7 @@ func TestTypes(t *testing.T) {
 				t.Fatalf("preview: %d %s", r.status, r.body)
 			}
 			m := e.postWith("a", g.ID, "", att.ID)
-			if m.status != 201 || !strings.Contains(string(m.body), `"thumbnail":true`) {
+			if m.status != 201 || !strings.Contains(string(m.body), `"thumbnail":true,"thumbnail_width":4,"thumbnail_height":3`) {
 				t.Fatalf("send: %d %s", m.status, m.body)
 			}
 			d = e.download("a", fmt.Sprintf("/api/v1/files/%d/thumbnail", att.ID))

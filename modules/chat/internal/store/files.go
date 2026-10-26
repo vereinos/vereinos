@@ -19,6 +19,9 @@ const (
 	MaxOpenUploads = 3
 	// MaxAttachments is the number of attachments of one message.
 	MaxAttachments = 10
+	// MaxUnsentUploads is the number of unsent uploads (open or complete)
+	// one account may have at a time: enough for two messages.
+	MaxUnsentUploads = 2 * MaxAttachments
 )
 
 // Errors of files; the API turns them into status codes.
@@ -31,21 +34,28 @@ var (
 )
 
 // Attachment is a file of a message as members see it. Thumbnail tells
-// whether a preview image exists; no hash ever leaves the module.
+// whether a preview image exists, ThumbnailWidth and ThumbnailHeight its
+// size in pixels; no hash ever leaves the module.
 type Attachment struct {
-	ID        int64  `json:"id"`
-	Name      string `json:"name"`
-	Type      string `json:"type"`
-	Size      int64  `json:"size"`
-	Image     bool   `json:"image"`
-	Thumbnail bool   `json:"thumbnail"`
+	ID              int64  `json:"id"`
+	Name            string `json:"name"`
+	Type            string `json:"type"`
+	Size            int64  `json:"size"`
+	Image           bool   `json:"image"`
+	Thumbnail       bool   `json:"thumbnail"`
+	ThumbnailWidth  int    `json:"thumbnail_width,omitempty"`
+	ThumbnailHeight int    `json:"thumbnail_height,omitempty"`
 }
 
-const attachmentColumns = `id, name, type, size, image, thumb_sha256 IS NOT NULL`
+const attachmentColumns = `id, name, type, size, image, thumb_sha256 IS NOT NULL, thumb_width, thumb_height`
+
+func (a *Attachment) fields() []any {
+	return []any{&a.ID, &a.Name, &a.Type, &a.Size, &a.Image, &a.Thumbnail, &a.ThumbnailWidth, &a.ThumbnailHeight}
+}
 
 func scanAttachment(row scanner) (Attachment, error) {
 	var a Attachment
-	err := row.Scan(&a.ID, &a.Name, &a.Type, &a.Size, &a.Image, &a.Thumbnail)
+	err := row.Scan(a.fields()...)
 	return a, err
 }
 
@@ -71,7 +81,7 @@ func withAttachments(ctx context.Context, q querier, msgs []Message) error {
 	for rows.Next() {
 		var mid int64
 		var a Attachment
-		if err := rows.Scan(&mid, &a.ID, &a.Name, &a.Type, &a.Size, &a.Image, &a.Thumbnail); err != nil {
+		if err := rows.Scan(append([]any{&mid}, a.fields()...)...); err != nil {
 			return fmt.Errorf("store: attachments: %w", err)
 		}
 		if i, ok := at[mid]; ok {
@@ -104,19 +114,20 @@ func (s *Store) UsedBytes(ctx context.Context) (int64, error) { return usedBytes
 
 // CreateUpload reserves size bytes for an upload of subject into
 // conversation conv. Check and reservation happen in the same write
-// transaction, so concurrent uploads never overbook quota.
+// transaction, so concurrent uploads never overbook quota. Subject may
+// have MaxOpenUploads incomplete and MaxUnsentUploads unsent uploads.
 func (s *Store) CreateUpload(ctx context.Context, subject string, conv int64, name string, size, quota int64, now time.Time) (int64, error) {
 	var id int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		if _, _, err := membership(ctx, tx, conv, subject); err != nil {
 			return err
 		}
-		var open int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM attachments
-			WHERE uploader_subject = ? AND message_id IS NULL AND sha256 IS NULL`, subject).Scan(&open); err != nil {
+		var open, unsent int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE sha256 IS NULL), COUNT(*) FROM attachments
+			WHERE uploader_subject = ? AND message_id IS NULL`, subject).Scan(&open, &unsent); err != nil {
 			return fmt.Errorf("store: create upload: %w", err)
 		}
-		if open >= MaxOpenUploads {
+		if open >= MaxOpenUploads || unsent >= MaxUnsentUploads {
 			return ErrTooManyUploads
 		}
 		used, err := usedBytes(ctx, tx)
@@ -219,9 +230,17 @@ func (s *Store) CompleteUpload(ctx context.Context, subject string, id int64, bl
 	return a, err
 }
 
-// SetThumbnail makes blob the preview image of the complete, unsent image
-// upload id of subject. A replaced preview is left to Collect.
-func (s *Store) SetThumbnail(ctx context.Context, subject string, id int64, blob Blob, now time.Time) error {
+// Preview is a preview image: its content and its size in pixels.
+type Preview struct {
+	Blob
+	Width, Height int
+}
+
+// SetThumbnail makes p the preview image of the complete, unsent image
+// upload id of subject. A content no attachment uses yet counts against
+// quota like an upload (ErrQuota), in the same transaction. A replaced
+// preview is left to Collect.
+func (s *Store) SetThumbnail(ctx context.Context, subject string, id int64, p Preview, quota int64, now time.Time) error {
 	return s.tx(ctx, func(tx *sql.Tx) error {
 		var complete, image bool
 		err := tx.QueryRowContext(ctx, `SELECT a.sha256 IS NOT NULL, a.image FROM attachments a
@@ -237,11 +256,26 @@ func (s *Store) SetThumbnail(ctx context.Context, subject string, id int64, blob
 		case !image:
 			return ErrNotImage
 		}
+		var counted bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE sha256 = ?)
+			OR EXISTS (SELECT 1 FROM attachments WHERE thumb_sha256 = ?)`, p.SHA256, p.SHA256).Scan(&counted); err != nil {
+			return fmt.Errorf("store: thumbnail: %w", err)
+		}
+		if !counted {
+			used, err := usedBytes(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if used+p.Size > quota {
+				return ErrQuota
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO blobs (sha256, size, created_at) VALUES (?, ?, ?)
-			ON CONFLICT (sha256) DO NOTHING`, blob.SHA256, blob.Size, FormatTime(now)); err != nil {
+			ON CONFLICT (sha256) DO NOTHING`, p.SHA256, p.Size, FormatTime(now)); err != nil {
 			return fmt.Errorf("store: blob: %w", err)
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE attachments SET thumb_sha256 = ? WHERE id = ?`, blob.SHA256, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE attachments SET thumb_sha256 = ?, thumb_width = ?, thumb_height = ? WHERE id = ?`,
+			p.SHA256, p.Width, p.Height, id); err != nil {
 			return fmt.Errorf("store: thumbnail: %w", err)
 		}
 		return nil

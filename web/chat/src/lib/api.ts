@@ -28,6 +28,9 @@ export interface Attachment {
   size: number;
   image: boolean;
   thumbnail: boolean;
+  /** Size of the preview image in pixels, read by the server from its header. */
+  thumbnail_width?: number;
+  thumbnail_height?: number;
 }
 
 export interface Message {

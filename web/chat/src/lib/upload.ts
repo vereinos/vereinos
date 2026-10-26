@@ -72,12 +72,16 @@ export async function uploadFile(conversation: number, file: File, options: Uplo
 async function withThumbnail(attachment: Attachment, file: File): Promise<Attachment> {
   const thumb = await makeThumbnail(file);
   if (!thumb) return attachment;
-  try {
-    await api.putThumbnail(attachment.id, thumb);
-    return { ...attachment, thumbnail: true };
-  } catch {
-    // Without a preview the message shows a file card.
-    return attachment;
+  // One more attempt after a rate limit or a lost connection.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await api.putThumbnail(attachment.id, thumb.blob);
+      return { ...attachment, thumbnail: true, thumbnail_width: thumb.width, thumbnail_height: thumb.height };
+    } catch (e) {
+      const passing = e instanceof ApiError && (e.status === 429 || e.status === 0);
+      if (!passing || attempt >= 2) return attachment; // without a preview the message shows a file card
+      await sleep(RETRY_DELAY);
+    }
   }
 }
 
@@ -85,11 +89,18 @@ function toBlob(canvas: HTMLCanvasElement, type: string): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob(resolve, type, 0.8));
 }
 
+/** A preview image with its size in pixels. */
+export interface Thumbnail {
+  blob: Blob;
+  width: number;
+  height: number;
+}
+
 /**
  * Scales an image to THUMB_SIDE on its longest side (WebP, or JPEG where
  * the browser cannot write WebP). null if the browser cannot do it.
  */
-export async function makeThumbnail(file: Blob): Promise<Blob | null> {
+export async function makeThumbnail(file: Blob): Promise<Thumbnail | null> {
   if (typeof createImageBitmap !== 'function') return null;
   try {
     const bitmap = await createImageBitmap(file);
@@ -103,7 +114,7 @@ export async function makeThumbnail(file: Blob): Promise<Blob | null> {
     bitmap.close();
     let blob = await toBlob(canvas, 'image/webp');
     if (blob?.type !== 'image/webp') blob = await toBlob(canvas, 'image/jpeg');
-    return blob && blob.size <= MAX_THUMB ? blob : null;
+    return blob && blob.size <= MAX_THUMB ? { blob, width: canvas.width, height: canvas.height } : null;
   } catch {
     return null;
   }

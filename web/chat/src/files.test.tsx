@@ -1,7 +1,10 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Attachment } from './lib/api';
+import { goTo } from './lib/navigate';
 import { body, calls, click, flush, json, ME, message, renderApp, stubApi, type } from './test/helpers';
+
+vi.mock('@/lib/navigate', () => ({ goTo: vi.fn() }));
 
 const sendButton = (c: HTMLElement) => c.querySelector('button[type="submit"]') as HTMLButtonElement;
 
@@ -70,6 +73,8 @@ describe('files', () => {
     expect(chip.textContent).toContain('Liste.txt');
     expect(chip.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('40');
     expect(sendButton(container).disabled).toBe(true);
+    // The hint about place and device is for photos only.
+    expect(container.querySelector('[data-exif]')).toBeNull();
 
     await act(async () => release());
     await flush();
@@ -115,6 +120,8 @@ describe('files', () => {
     const chip = container.querySelector('[data-chip]')!;
     expect(chip.getAttribute('data-chip')).toBe('error');
     expect(chip.querySelector('[role="alert"]')?.textContent).toContain(text);
+    // Another attempt would not mend these.
+    expect(chip.querySelector('[data-retry]')).toBeNull();
     // What was reserved goes at once.
     if (method === 'PUT') expect(calls(mock)).toContain('DELETE /api/v1/uploads/7');
     // A failed file does not block sending a text.
@@ -131,16 +138,38 @@ describe('files', () => {
     expect(container.querySelector('[data-chip] [role="alert"]')?.textContent).toBe('Zu groß: höchstens 5 Byte je Datei.');
   });
 
-  it('takes at most 10 files per message and removes a file on request', async () => {
+  it('takes the files that fit in 10 and tells how many did not', async () => {
+    // Uploads never answer: the files stay listed.
+    stubApi({ 'POST /api/v1/conversations/1/uploads': () => new Promise<Response>(() => {}) });
+    const { container } = await renderApp({ path: '/c/1' });
+    await pick(container, Array.from({ length: 8 }, (_, i) => new File(['x'], `a${i}.txt`)));
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    await pick(container, Array.from({ length: 5 }, (_, i) => new File(['x'], `b${i}.txt`)));
+    const chips = [...container.querySelectorAll('[data-chip]')].map((c) => c.querySelector('.truncate')?.textContent);
+    expect(chips).toHaveLength(10);
+    expect(chips.slice(8)).toEqual(['b0.txt', 'b1.txt']);
+    expect(container.querySelector('form > [role="alert"]')?.textContent).toBe(
+      'Höchstens 10 Dateien je Nachricht: 3 Dateien wurden nicht angehängt.',
+    );
+    const clip = container.querySelector('button[aria-label^="Dateien anhängen"]') as HTMLButtonElement;
+    expect(clip.disabled).toBe(true);
+  });
+
+  it.each([
+    ['de', 1, 'Höchstens 10 Dateien je Nachricht: 1 Datei wurde nicht angehängt.'],
+    ['en', 2, '10 files per message at most: 2 files were not attached.'],
+  ] as const)('%s: tells about %i file(s) over the limit', async (language, over, text) => {
+    stubApi({ 'POST /api/v1/conversations/1/uploads': () => new Promise<Response>(() => {}) });
+    const { container } = await renderApp({ path: '/c/1', language });
+    await pick(container, Array.from({ length: 10 + over }, (_, i) => new File(['x'], `f${i}.txt`)));
+    expect(container.querySelectorAll('[data-chip]')).toHaveLength(10);
+    expect(container.querySelector('form > [role="alert"]')?.textContent).toBe(text);
+  });
+
+  it('removes a file on request', async () => {
     const server = uploadServer(10);
     const mock = stubApi({ ...server.routes, 'DELETE /api/v1/uploads/7': () => json(null, 204) });
     const { container } = await renderApp({ path: '/c/1' });
-    const eleven = Array.from({ length: 11 }, (_, i) => new File(['x'], `f${i}.txt`));
-    await pick(container, eleven);
-    expect(container.querySelector('[data-chip]')).toBeNull();
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Höchstens 10 Dateien je Nachricht.');
-    expect(calls(mock).some((c) => c.includes('/uploads'))).toBe(false);
-
     await pick(container, [new File(['0123456789'], 'weg.txt')]);
     expect(container.querySelector('[data-chip]')?.getAttribute('data-chip')).toBe('done');
     const remove = container.querySelector('[data-chip] button') as HTMLButtonElement;
@@ -153,7 +182,48 @@ describe('files', () => {
     expect(clip.disabled).toBe(false);
   });
 
-  it('makes a preview image of at most 480 px for pictures', async () => {
+  it.each([
+    [429, 'too_many_uploads', 'Zu viele Uploads auf einmal.'],
+    [500, 'internal', 'Das Hochladen hat nicht geklappt.'],
+  ] as const)('after %i %s the same file can be tried again', async (status, code, text) => {
+    const server = uploadServer(10);
+    let refuse = true;
+    const mock = stubApi({
+      ...server.routes,
+      'POST /api/v1/conversations/1/uploads': () => {
+        if (!refuse) return server.routes['POST /api/v1/conversations/1/uploads']();
+        refuse = false;
+        return json({ error: code }, status);
+      },
+    });
+    const { container } = await renderApp({ path: '/c/1' });
+    await pick(container, [new File(['0123456789'], 'Protokoll.pdf')]);
+    const chip = container.querySelector('[data-chip]')!;
+    expect(chip.getAttribute('data-chip')).toBe('error');
+    expect(chip.querySelector('[role="alert"]')?.textContent).toContain(text);
+    const retry = chip.querySelector('[data-retry]') as HTMLButtonElement;
+    expect(retry.getAttribute('aria-label')).toBe('Protokoll.pdf noch einmal hochladen');
+    await click(retry);
+    expect(container.querySelector('[data-chip]')?.getAttribute('data-chip')).toBe('done');
+    expect(server.offsets).toEqual([0, 4, 8]);
+    expect(calls(mock).filter((c) => c === 'POST /api/v1/conversations/1/uploads')).toHaveLength(2);
+  });
+
+  it('marks the file when the session ends during the upload', async () => {
+    const server = uploadServer(10);
+    stubApi({ ...server.routes, 'PUT /api/v1/uploads/7': () => json({ error: 'not_signed_in' }, 401) });
+    const { container } = await renderApp({ path: '/c/1' });
+    await pick(container, [new File(['0123456789'], 'x.txt')]);
+    const chip = container.querySelector('[data-chip]')!;
+    expect(chip.getAttribute('data-chip')).toBe('error');
+    expect(chip.querySelector('[role="alert"]')?.textContent).toBe(
+      'Die Anmeldung wird erneuert. Hänge die Datei danach noch einmal an.',
+    );
+    expect(chip.querySelector('[data-retry]')).toBeNull();
+    expect(goTo).toHaveBeenCalledWith('/login?silent=1');
+  });
+
+  it('makes a preview image of at most 480 px for pictures, once more after 429', async () => {
     const drawn: number[][] = [];
     vi.stubGlobal('createImageBitmap', async () => ({ width: 1920, height: 960, close() {} }));
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
@@ -163,13 +233,21 @@ describe('files', () => {
       cb(new Blob(['webp'], { type }));
     });
     const server = uploadServer(10, { done: attachment({ id: 7, name: 'foto.jpg', type: 'image/jpeg', image: true }) });
-    const mock = stubApi({ ...server.routes, 'PUT /api/v1/uploads/7/thumbnail': () => json(null, 204) });
+    let thumbs = 0;
+    const mock = stubApi({
+      ...server.routes,
+      'PUT /api/v1/uploads/7/thumbnail': () => (++thumbs === 1 ? json({ error: 'rate_limited' }, 429) : json(null, 204)),
+    });
     const { container } = await renderApp({ path: '/c/1' });
     await pick(container, [new File(['0123456789'], 'foto.jpg', { type: 'image/jpeg' })]);
+    expect(container.querySelector('[data-exif]')).not.toBeNull();
     expect(drawn).toEqual([[0, 0, 480, 240]]);
-    const thumb = mock.mock.calls.find(([u]) => String(u) === '/api/v1/uploads/7/thumbnail');
-    expect((thumb?.[1]?.body as Blob).type).toBe('image/webp');
-    expect(container.querySelector('[data-chip]')?.getAttribute('data-chip')).toBe('done');
+    await vi.waitFor(() => expect(container.querySelector('[data-chip]')?.getAttribute('data-chip')).toBe('done'), {
+      timeout: 3000,
+    });
+    const tries = mock.mock.calls.filter(([u]) => String(u) === '/api/v1/uploads/7/thumbnail');
+    expect(tries).toHaveLength(2);
+    expect((tries[1]?.[1]?.body as Blob).type).toBe('image/webp');
   });
 
   it('shows pictures with preview and alt, other files as card to download', async () => {
@@ -181,7 +259,25 @@ describe('files', () => {
               id: 1,
               body: '',
               attachments: [
-                attachment({ id: 11, name: 'Arbeitseinsatz.jpg', type: 'image/jpeg', image: true, thumbnail: true, size: 2_400_000 }),
+                attachment({
+                  id: 11,
+                  name: 'Arbeitseinsatz.jpg',
+                  type: 'image/jpeg',
+                  image: true,
+                  thumbnail: true,
+                  thumbnail_width: 480,
+                  thumbnail_height: 360,
+                  size: 2_400_000,
+                }),
+                attachment({
+                  id: 14,
+                  name: 'quer.webp',
+                  type: 'image/webp',
+                  image: true,
+                  thumbnail: true,
+                  thumbnail_width: 480,
+                  thumbnail_height: 120,
+                }),
                 attachment({ id: 12, name: 'ohne-vorschau.png', type: 'image/png', image: true }),
                 attachment({ id: 13, name: 'Protokoll.pdf', type: 'application/pdf', size: 52_224 }),
               ],
@@ -196,11 +292,17 @@ describe('files', () => {
     expect(img.getAttribute('alt')).toBe('Arbeitseinsatz.jpg');
     expect(img.getAttribute('src')).toBe('/api/v1/files/11/thumbnail');
     expect(img.getAttribute('loading')).toBe('lazy');
+    // The place is kept before the image loads: at most 288 px tall.
+    expect([img.getAttribute('width'), img.getAttribute('height')]).toEqual(['384', '288']);
+    expect(img.style.aspectRatio).toBe('384 / 288');
+    const wide = msg.querySelector('[data-picture="14"] img')!;
+    expect([wide.getAttribute('width'), wide.getAttribute('height')]).toEqual(['480', '120']);
     const link = img.closest('a')!;
     expect(link.getAttribute('href')).toBe('/api/v1/files/11');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener');
-    expect(msg.querySelectorAll('img')).toHaveLength(1);
+    expect(link.getAttribute('aria-label')).toBe('Arbeitseinsatz.jpg in neuem Tab öffnen');
+    expect(msg.querySelectorAll('img')).toHaveLength(2);
 
     const card = msg.querySelector('[data-file-card="13"]')!;
     expect(card.getAttribute('href')).toBe('/api/v1/files/13');

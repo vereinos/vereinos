@@ -439,7 +439,7 @@ func (e *env) put(subject string, conv int64, name, content string) int64 {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	if err := e.files.Keep(e.files.TempPath(id), c.SHA256, func() error {
+	if err := e.files.Keep(ctx, e.st, e.files.TempPath(id), c.SHA256, func() error {
 		_, err := e.st.CompleteUpload(ctx, subject, id, store.Blob{SHA256: c.SHA256, Size: c.Size}, c.Type, c.Image, t0)
 		return err
 	}); err != nil {

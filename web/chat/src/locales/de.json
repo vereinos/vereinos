@@ -46,6 +46,7 @@
     "attach": "Dateien anhängen (höchstens {{max}})",
     "list": "Angehängte Dateien",
     "remove": "{{name}} entfernen",
+    "retry": "{{name}} noch einmal hochladen",
     "progress": "{{name}} wird hochgeladen",
     "queued": "wartet",
     "done": "bereit",
@@ -57,10 +58,10 @@
       "file_too_large": "Zu groß: höchstens {{max}} je Datei.",
       "quota_exceeded": "Der Speicher des Vereins ist voll. Die Datei wurde nicht hochgeladen.",
       "storage_full": "Der Speicher des Vereins ist voll. Die Datei wurde nicht hochgeladen.",
-      "network": "Keine Verbindung. Entferne die Datei und hänge sie noch einmal an.",
-      "too_many_uploads": "Zu viele Uploads auf einmal. Entferne die Datei und versuche es gleich noch einmal.",
+      "network": "Keine Verbindung. Versuche es noch einmal, sobald du wieder Netz hast.",
+      "too_many_uploads": "Zu viele Uploads auf einmal. Versuche es gleich noch einmal.",
       "not_signed_in": "Die Anmeldung wird erneuert. Hänge die Datei danach noch einmal an.",
-      "generic": "Das Hochladen hat nicht geklappt. Entferne die Datei und versuche es noch einmal."
+      "generic": "Das Hochladen hat nicht geklappt. Versuche es noch einmal."
     }
   },
   "newConversation": {
@@ -79,7 +80,9 @@
     "unknown_subject": "Diese Person kann gerade nicht angeschrieben werden.",
     "network": "Keine Verbindung. Die Nachricht ist noch im Feld; sende sie gleich noch einmal.",
     "not_signed_in": "Die Anmeldung wird erneuert. Die Nachricht bleibt im Feld.",
-    "too_many_files": "Höchstens {{max}} Dateien je Nachricht.",
+    "too_many_files_one": "Höchstens {{max}} Dateien je Nachricht: {{count}} Datei wurde nicht angehängt.",
+    "too_many_files_other": "Höchstens {{max}} Dateien je Nachricht: {{count}} Dateien wurden nicht angehängt.",
+    "too_many_attachments": "Höchstens {{max}} Dateien je Nachricht. Entferne eine Datei und sende noch einmal.",
     "invalid_attachments": "Eine Datei ist nicht mehr da. Entferne sie und hänge sie noch einmal an.",
     "generic": "Das hat nicht geklappt. Versuche es noch einmal."
   },

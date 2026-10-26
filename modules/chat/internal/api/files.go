@@ -259,7 +259,7 @@ func (a *API) complete(w http.ResponseWriter, r *http.Request, subject string, u
 		return
 	}
 	var att store.Attachment
-	err = a.opts.Files.Keep(tmp, c.SHA256, func() error {
+	err = a.opts.Files.Keep(r.Context(), a.store, tmp, c.SHA256, func() error {
 		var err error
 		att, err = a.store.CompleteUpload(r.Context(), subject, u.ID, store.Blob{SHA256: c.SHA256, Size: c.Size}, c.Type, c.Image, a.opts.Now())
 		return err
@@ -303,7 +303,10 @@ func (a *API) putThumbnail(w http.ResponseWriter, r *http.Request, subject strin
 		writeError(w, http.StatusBadRequest, "upload_interrupted")
 		return
 	}
-	if _, image := files.Detect(raw); !image {
+	// Only a JPEG, PNG or WebP whose size the header tells; the size goes
+	// out with the attachment, so the history keeps the place for it.
+	width, height, ok := files.PreviewSize(raw)
+	if !ok {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_type")
 		return
 	}
@@ -318,9 +321,9 @@ func (a *API) putThumbnail(w http.ResponseWriter, r *http.Request, subject strin
 		return
 	}
 	sum := sha256.Sum256(raw)
-	blob := store.Blob{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(raw))}
-	err = a.opts.Files.Keep(tmp, blob.SHA256, func() error {
-		return a.store.SetThumbnail(r.Context(), subject, id, blob, a.opts.Now())
+	p := store.Preview{Blob: store.Blob{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(raw))}, Width: width, Height: height}
+	err = a.opts.Files.Keep(r.Context(), a.store, tmp, p.SHA256, func() error {
+		return a.store.SetThumbnail(r.Context(), subject, id, p, a.opts.QuotaBytes, a.opts.Now())
 	})
 	if err != nil {
 		if errors.Is(err, syscall.ENOSPC) {

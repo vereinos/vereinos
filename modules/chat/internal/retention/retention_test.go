@@ -132,7 +132,7 @@ func TestFiles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := dir.Keep(dir.TempPath(id), c.SHA256, func() error {
+		if err := dir.Keep(ctx, st, dir.TempPath(id), c.SHA256, func() error {
 			_, err := st.CompleteUpload(ctx, "a", id, store.Blob{SHA256: c.SHA256, Size: c.Size}, c.Type, c.Image, at)
 			return err
 		}); err != nil {

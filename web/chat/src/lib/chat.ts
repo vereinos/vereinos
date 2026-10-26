@@ -46,8 +46,21 @@ export interface PendingFile {
   received: number;
   /** Error code: file_too_large, quota_exceeded, storage_full, network, … */
   error?: string;
+  /** After an error: the upload can start again (retryFile) without picking the file anew. */
+  retry?: boolean;
+  /** The browser takes it for an image (photos may carry place and device). */
+  image: boolean;
   attachment?: Attachment;
 }
+
+/** What attach could not do: count files did not fit in the message. */
+export interface AttachNotice {
+  code: 'too_many_files';
+  count: number;
+}
+
+/** Upload errors that another attempt cannot mend. */
+const FINAL_ERRORS = new Set(['file_too_large', 'quota_exceeded', 'storage_full', 'not_signed_in']);
 
 export interface ChatState {
   phase: Phase;
@@ -125,8 +138,8 @@ export class ChatStore {
   /** Running uploads by file key: to stop them, and their server ID to cancel. */
   private readonly transfers = new Map<number, { abort: AbortController; id?: number }>();
   private readonly pumping = new Set<number>();
-  /** Files waiting for their upload, by key. */
-  private readonly queue = new Map<number, File>();
+  /** The picked files by key, while they wait, upload or may be tried again. */
+  private readonly picked = new Map<number, File>();
   private fileKey = 0;
   private route = '/';
   private renewing = false;
@@ -373,24 +386,35 @@ export class ChatStore {
 
   /**
    * Adds files to the next message of conversation id and uploads them one
-   * after the other. Returns 'too_many_files' (and adds none) if the
-   * message would get more than MAX_ATTACHMENTS. Files over the limit of
-   * the server are listed with the error at once, without uploading.
+   * after the other. Only as many as fit in MAX_ATTACHMENTS are added; the
+   * notice tells how many did not. Files over the limit of the server are
+   * listed with the error at once, without uploading.
    */
-  attach(id: number, files: File[]): string | null {
-    const listed = this.state.uploads.get(id) ?? [];
-    if (listed.length + files.length > MAX_ATTACHMENTS) return 'too_many_files';
+  attach(id: number, files: File[]): AttachNotice | null {
+    const room = Math.max(0, MAX_ATTACHMENTS - (this.state.uploads.get(id)?.length ?? 0));
+    const taken = files.slice(0, room);
     const max = this.state.me?.files?.max_bytes ?? Infinity;
-    const added = files.map((file): PendingFile => {
+    const added = taken.map((file): PendingFile => {
       const key = ++this.fileKey;
-      if (file.size > max)
-        return { key, name: file.name, size: file.size, status: 'error', error: 'file_too_large', received: 0 };
-      this.queue.set(key, file);
-      return { key, name: file.name, size: file.size, status: 'queued', received: 0 };
+      const base = { key, name: file.name, size: file.size, received: 0, image: file.type.startsWith('image/') };
+      if (file.size > max) return { ...base, status: 'error', error: 'file_too_large' };
+      this.picked.set(key, file);
+      return { ...base, status: 'queued' };
     });
-    this.setUploads(id, (list) => [...list, ...added]);
+    if (added.length) {
+      this.setUploads(id, (list) => [...list, ...added]);
+      void this.pump(id);
+    }
+    const skipped = files.length - taken.length;
+    return skipped > 0 ? { code: 'too_many_files', count: skipped } : null;
+  }
+
+  /** Starts the upload of a file again after an error that another attempt may mend. */
+  retryFile(id: number, key: number) {
+    const f = this.state.uploads.get(id)?.find((x) => x.key === key);
+    if (!f?.retry || !this.picked.has(key)) return;
+    this.setFile(id, key, { status: 'queued', received: 0, error: undefined, retry: undefined });
     void this.pump(id);
-    return null;
   }
 
   /** Uploads the queued files of conversation id, one at a time. */
@@ -400,9 +424,8 @@ export class ChatStore {
     try {
       for (;;) {
         const next = this.state.uploads.get(id)?.find((f) => f.status === 'queued');
-        const file = next && this.queue.get(next.key);
+        const file = next && this.picked.get(next.key);
         if (!next || !file) return;
-        this.queue.delete(next.key);
         await this.transfer(id, next.key, file);
       }
     } finally {
@@ -424,15 +447,18 @@ export class ChatStore {
         void api.cancelUpload(attachment.id).catch(() => {});
         return;
       }
+      this.picked.delete(key);
       this.setFile(id, key, { status: 'done', received: file.size, attachment });
     } catch (e) {
       if (t.abort.signal.aborted) {
         if (t.id !== undefined) void api.cancelUpload(t.id).catch(() => {});
         return;
       }
+      const code = e instanceof ApiError ? (e.status === 401 ? 'not_signed_in' : e.code) : 'internal';
+      const retry = !FINAL_ERRORS.has(code);
+      if (!retry) this.picked.delete(key);
+      this.setFile(id, key, { status: 'error', error: code, retry });
       if (this.isUnauthorized(e)) return;
-      const code = e instanceof ApiError ? e.code : 'internal';
-      this.setFile(id, key, { status: 'error', error: code });
       // What the server has of it would only wait for the hour to pass.
       if (t.id !== undefined) void api.cancelUpload(t.id).catch(() => {});
     } finally {
@@ -444,7 +470,7 @@ export class ChatStore {
   removeFile(id: number, key: number) {
     const f = this.state.uploads.get(id)?.find((x) => x.key === key);
     if (!f) return;
-    this.queue.delete(key);
+    this.picked.delete(key);
     const t = this.transfers.get(key);
     if (t) t.abort.abort();
     else if (f.attachment) void api.cancelUpload(f.attachment.id).catch(() => {});
@@ -453,7 +479,7 @@ export class ChatStore {
 
   private stopUploads() {
     for (const t of this.transfers.values()) t.abort.abort();
-    this.queue.clear();
+    this.picked.clear();
   }
 
   draft(id: number): string {

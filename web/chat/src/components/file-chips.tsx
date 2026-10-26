@@ -1,4 +1,4 @@
-import { File as FileIcon, X } from 'lucide-react';
+import { File as FileIcon, RotateCw, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
@@ -16,7 +16,10 @@ const ERRORS = new Set([
   'not_signed_in',
 ]);
 
-/** The files picked for the next message: name, size, progress, remove. */
+/**
+ * The files picked for the next message: name, size, progress, remove,
+ * and after an error another attempt may mend, try again.
+ */
 export function FileChips({ conversation, files }: { conversation: number; files: PendingFile[] }) {
   const { t, i18n } = useTranslation();
   const store = useStore();
@@ -65,6 +68,18 @@ export function FileChips({ conversation, files }: { conversation: number; files
                   </span>
                 )}
               </span>
+              {f.status === 'error' && f.retry && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('files.retry', { name: f.name })}
+                  onClick={() => store.retryFile(conversation, f.key)}
+                  data-retry
+                >
+                  <RotateCw aria-hidden="true" />
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="ghost"
@@ -78,7 +93,11 @@ export function FileChips({ conversation, files }: { conversation: number; files
           );
         })}
       </ul>
-      <p className="text-body-small text-on-surface-variant px-1">{t('files.exif')}</p>
+      {files.some((f) => f.image) && (
+        <p className="text-body-small text-on-surface-variant px-1" data-exif>
+          {t('files.exif')}
+        </p>
+      )}
     </>
   );
 }
