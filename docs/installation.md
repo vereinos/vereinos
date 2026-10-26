@@ -157,6 +157,7 @@ Vorbild ist YunoHost: Daten gehen nur mit ausdrücklicher Löschung.
 | `vos-supervisor-backup` fehlgeschlagen | `sudo journalctl -u vos-supervisor-backup`: Die letzte Zeile nennt `failed: <ids>`, die Zeilen davor den Grund je Modul. Läuft `vos-docker` nicht, scheitert der Lauf sofort. |
 | Kein Einmal-Code | `sudo journalctl -u vos-core`. Gibt es schon ein Administrationskonto, gibt es keinen Code; sonst `sudo systemctl restart vereinos` für einen neuen. |
 | `vos-core` startet nicht, Exit-Code 2 | Konfiguration falsch, die Meldung nennt Schlüssel und Wert (siehe [Konfiguration](konfiguration.md#fehlermeldungen-und-exit-codes)). |
+| Welche Version läuft? | `vos-core --version` (ebenso `vos-supervisor --version`, `vos --version`). |
 | Zertifikat kommt nicht | Siehe [TLS, Fehlersuche](tls.md#fehlersuche); meist DNS oder die Firewall beim Anbieter. |
 
 ## Test- und Produktionsinstanz

@@ -154,6 +154,7 @@ export const JOB_CODES = [
   'docker_unavailable',
   'rootful',
   'pull_failed',
+  'image_not_found',
   'update_not_supported',
   'foreign_object',
   'start_timeout',

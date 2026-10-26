@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -222,7 +223,7 @@ func TestManageInstallProvisionFailures(t *testing.T) {
 }
 
 // A failed install of a module the supervisor does not run: client and
-// address go, once, recorded as system/modules for the account. So do
+// address go, once, recorded for the account, reported by the system. So do
 // they when the job gave a module the supervisor still runs a new secret:
 // the core cannot tell whether the module has it.
 func TestManageFailedInstallCleansUp(t *testing.T) {
@@ -258,11 +259,66 @@ func TestManageFailedInstallCleansUp(t *testing.T) {
 			if (n == 1) != tc.want || n > 1 {
 				t.Fatalf("unregister %d times: %s", n, prov.list())
 			}
-			if tc.want && (prov.byActors[len(prov.byActors)-1] != systemActor || prov.details[0]["requested_by"] != "a") {
+			if tc.want && (prov.byActors[len(prov.byActors)-1] != (audit.Actor{Type: audit.ActorUser, ID: "a"}) ||
+				!maps.Equal(prov.details[0], map[string]string{"job": sup.jobs[0].ID, "reported_by": "system"})) {
 				t.Fatalf("actor %+v, details %+v", prov.byActors, prov.details)
 			}
 			if es := aud.all(); es[len(es)-1].Action != ActionJobFinished {
 				t.Fatalf("audit: %+v", es)
+			}
+		})
+	}
+}
+
+// Job 1 (install, new secret) fails without anybody looking; then the
+// supervisor accepts job 2 for the same module. Job 1 has ended before
+// job 2 began: its end is recorded, but cleaning up after it would take
+// away what job 2 set up. A job of another module does not supersede it.
+func TestManageNewerJobSupersedesCleanUp(t *testing.T) {
+	jobFinished := func(aud *fakeAudit, id string) int {
+		n := 0
+		for _, e := range aud.all() {
+			if e.Action == ActionJobFinished && e.Details["job"] == id {
+				n++
+			}
+		}
+		return n
+	}
+	for name, tc := range map[string]struct {
+		second  func(t *testing.T, h http.Handler)
+		cleanUp bool
+	}{
+		"same module": {func(t *testing.T, h http.Handler) {
+			if rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", ""); rec.Code != http.StatusAccepted {
+				t.Fatalf("job 2: %d %s", rec.Code, rec.Body)
+			}
+		}, false},
+		"other module": {func(t *testing.T, h http.Handler) {
+			if rec := do(t, h, "admin", http.MethodPost, Prefix+"/kasse/remove", `{"purge":false}`); rec.Code != http.StatusAccepted {
+				t.Fatalf("job 2: %d %s", rec.Code, rec.Body)
+			}
+		}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sup, prov, aud, h := provisionSetup(t)
+			if rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", ""); rec.Code != http.StatusAccepted {
+				t.Fatalf("job 1: %d %s", rec.Code, rec.Body)
+			}
+			first := sup.jobs[0].ID
+			sup.finish(first, JobFailed, "pull_failed")
+			tc.second(t, h)
+
+			rec := do(t, h, "admin", http.MethodGet, JobsPath, "")
+			var list struct{ Jobs []map[string]any }
+			if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Jobs) != 2 ||
+				list.Jobs[1]["id"] != first || list.Jobs[1]["state"] != JobFailed {
+				t.Fatalf("jobs: %s", rec.Body)
+			}
+			if n := jobFinished(aud, first); n != 1 {
+				t.Fatalf("job_finished for job 1: %d", n)
+			}
+			if got := strings.Contains(prov.list(), "unregister imkerei"); got != tc.cleanUp {
+				t.Fatalf("calls: %s", prov.list())
 			}
 		})
 	}

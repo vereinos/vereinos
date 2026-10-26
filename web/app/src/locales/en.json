@@ -1436,6 +1436,7 @@
     "setUp": "Set up",
     "setUpHint": "Sets up address and sign-in of the module and restarts it for that.",
     "setUpHelp": "Help: After installing",
+    "signInHelp": "Help: Set up sign-in",
     "open": "Open",
     "add": "Add module",
     "addDialog": {
@@ -1489,6 +1490,7 @@
       "docker_unavailable": "Docker is not answering on the server.",
       "rootful": "Docker runs with administrator rights on the server. The supervisor needs Docker without them (rootless).",
       "pull_failed": "The module could not be downloaded. Check the internet connection of the server.",
+      "image_not_found": "This version of the module is not available for download (yet). The internet connection of the server is not the problem. Try again after the next update of VereinOS.",
       "update_not_supported": "Another version of the module is installed already. Updates are not available yet.",
       "foreign_object": "The server already has a network or data store with the module's name that the supervisor did not create.",
       "start_timeout": "The module did not start in time.",

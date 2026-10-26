@@ -37,10 +37,6 @@ const maxManageBody = 1 << 10
 // maxPending bounds the jobs the core waits for; older ones are dropped.
 const maxPending = 64
 
-// systemActor writes module.job_finished: the supervisor did the work,
-// the core only reports it.
-var systemActor = audit.Actor{Type: audit.ActorSystem, ID: "modules"}
-
 // pendingJobs are jobs this core started whose end it has not recorded
 // yet. They live in memory only: after a restart of the core only their
 // module.job_finished entry is missing.
@@ -50,10 +46,13 @@ type pendingJobs struct {
 }
 
 // pendingJob remembers who asked for the job: job_finished names them.
-// rekeyed: the core stored a new client secret for the job.
+// rekeyed: the core stored a new client secret for the job. superseded:
+// the supervisor accepted a newer job for the module; it runs one job at
+// a time, so this one has ended, and cleaning up after it would undo the
+// newer one.
 type pendingJob struct {
 	id, module, action, requestedBy string
-	rekeyed                         bool
+	rekeyed, superseded             bool
 }
 
 func (p *pendingJobs) add(j pendingJob) {
@@ -62,6 +61,18 @@ func (p *pendingJobs) add(j pendingJob) {
 	p.jobs = append(p.jobs, j)
 	if len(p.jobs) > maxPending {
 		p.jobs = p.jobs[len(p.jobs)-maxPending:]
+	}
+}
+
+// supersede marks the jobs of module superseded: the supervisor just
+// accepted a newer one.
+func (p *pendingJobs) supersede(module string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for i := range p.jobs {
+		if p.jobs[i].module == module {
+			p.jobs[i].superseded = true
+		}
 	}
 }
 
@@ -209,14 +220,14 @@ func (h *handler) recordEnd(r *http.Request, j Job) {
 		return
 	}
 	details := map[string]string{"job": j.ID, "action": j.Action, "result": j.State, "code": j.Code, "purge": strconv.FormatBool(j.Purge),
-		"requested_by": p.requestedBy}
-	if _, err := h.opts.Audit.Append(r.Context(), audit.Entry{Actor: systemActor, Action: ActionJobFinished,
+		"reported_by": audit.ActorSystem}
+	if _, err := h.opts.Audit.Append(r.Context(), audit.Entry{Actor: p.actor(), Action: ActionJobFinished,
 		Target: audit.Target{Type: "module", ID: j.Module}, Details: details}); err != nil {
 		h.log.ErrorContext(r.Context(), "modules api: recording the end of a job failed; trying again on the next request", "job", j.ID, "err", err)
 		h.pending.add(p)
 		return
 	}
-	if j.Action == ActionInstall && j.State == JobFailed && h.opts.Provisioner != nil {
+	if j.Action == ActionInstall && j.State == JobFailed && !p.superseded && h.opts.Provisioner != nil {
 		h.cleanUpFailedInstall(context.WithoutCancel(r.Context()), j, p)
 	}
 }
@@ -239,10 +250,17 @@ func (h *handler) cleanUpFailedInstall(ctx context.Context, j Job, p pendingJob)
 			return
 		}
 	}
-	if err := h.opts.Provisioner.Unregister(ctx, systemActor, j.Module, map[string]string{"job": j.ID, "requested_by": p.requestedBy}); err != nil {
+	details := map[string]string{"job": j.ID, "reported_by": audit.ActorSystem}
+	if err := h.opts.Provisioner.Unregister(ctx, p.actor(), j.Module, details); err != nil {
 		h.log.ErrorContext(ctx, "modules api: removing sign-in and address after a failed install failed; the next install or remove cleans them up", "module", j.Module, "err", err)
 	}
 }
+
+// actor is the account that asked for the job. What the core records
+// after the supervisor did the work carries it, with reported_by=system:
+// so an access request (Art. 15 GDPR) of the account finds the end of
+// its job.
+func (p pendingJob) actor() audit.Actor { return audit.Actor{Type: audit.ActorUser, ID: p.requestedBy} }
 
 func (h *handler) install(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	id := r.PathValue("id")
@@ -348,7 +366,11 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request, p access.Princip
 			return
 		}
 	}
-	j, err := sup.StartJob(r.Context(), in)
+	// From here on the job may run: what the core records and keeps of
+	// it follows, even if the client goes away. The client of the
+	// supervisor still gives up after its own time limit.
+	ctx := context.WithoutCancel(r.Context())
+	j, err := sup.StartJob(ctx, in)
 	if err != nil && in.SignIn != nil {
 		h.abort(r, in.Module)
 	}
@@ -366,14 +388,14 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request, p access.Princip
 		h.unavailable(w, r, "starting a job", err)
 		return
 	}
+	// Before anything else: a request for the jobs must not clean up
+	// after an older job of the module what this one sets up.
+	h.pending.supersede(j.Module)
 	// The job runs already: a failed entry is logged, the answer stays 202.
-	if _, err := h.opts.Audit.Append(r.Context(), audit.Entry{Actor: actor, Action: ActionJobStarted, Target: target,
+	if _, err := h.opts.Audit.Append(ctx, audit.Entry{Actor: actor, Action: ActionJobStarted, Target: target,
 		Details: map[string]string{"job": j.ID, "action": in.Action, "purge": purge, "request": strconv.FormatInt(seq, 10)}}); err != nil {
-		h.log.ErrorContext(r.Context(), "modules api: recording a started job failed", "job", j.ID, "module", in.Module, "action", in.Action, "err", err)
+		h.log.ErrorContext(ctx, "modules api: recording a started job failed", "job", j.ID, "module", in.Module, "action", in.Action, "err", err)
 	}
-	// The job runs: what the core keeps of the module follows it, even if
-	// the client goes away now.
-	ctx := context.WithoutCancel(r.Context())
 	signInFailed := false
 	switch {
 	case in.SignIn != nil:

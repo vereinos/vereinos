@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -326,8 +327,18 @@ func TestModulesManageWiring(t *testing.T) {
 		admin.want(admin.do("GET", modules.JobsPath, nil), http.StatusOK)
 	}
 	if es := entries(modules.ActionJobFinished); len(es) != 1 || es[0].Details["result"] != "failed" || es[0].Details["code"] != "pull_failed" ||
-		es[0].Details["job"] != jobID || es[0].Details["requested_by"] != adminID {
+		es[0].Details["job"] != jobID || es[0].Actor != by || es[0].Details["reported_by"] != "system" || es[0].Details["requested_by"] != "" {
 		t.Fatalf("job_finished: %+v", es)
+	}
+	// An access request of the account (Art. 15 GDPR) finds the whole job.
+	subject, err := c.audit.ListBySubject(ctx, adminID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{modules.ActionInstallRequested, modules.ActionJobStarted, modules.ActionJobFinished} {
+		if !slices.ContainsFunc(subject, func(r audit.Record) bool { return r.Action == action && r.Target.ID == "imkerei" }) {
+			t.Fatalf("ListBySubject lacks %s: %+v", action, subject)
+		}
 	}
 
 	if r := admin.do("POST", modules.Prefix+"/imkerei/remove", map[string]any{"purge": true, "confirm": "Imkerei"}); r.status != http.StatusBadRequest || r.str("error") != "confirm_mismatch" {
