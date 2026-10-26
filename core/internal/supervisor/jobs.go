@@ -156,6 +156,8 @@ type jobRequest struct {
 	ModuleURL    *string `json:"module_url"`
 	Issuer       *string `json:"issuer"`
 	ClientSecret *string `json:"client_secret"`
+	// RelayPort is h of the relay over TCP, only with --dev-relay-ports.
+	RelayPort *int `json:"relay_port"`
 }
 
 // signIn returns the sign-in of an install request, nil without one.
@@ -175,8 +177,10 @@ type jobsHandler struct {
 	// noPull and allowRootful are what the operator gave serve; a request
 	// never sets them.
 	noPull, allowRootful bool
-	env                  Env
-	log                  *slog.Logger
+	// devRelayPorts is --dev-relay-ports, 0 without.
+	devRelayPorts int
+	env           Env
+	log           *slog.Logger
 }
 
 func (h *jobsHandler) catalogList(w http.ResponseWriter, _ *http.Request) {
@@ -225,13 +229,17 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		signIn := in.signIn()
-		// Sign-in needs a surface: the module opens at module_url.
-		if signIn != nil && entry.m.Ingress == nil {
+		// Sign-in needs a surface: the module opens at module_url. The
+		// port of a relay over TCP comes from the range of serve only.
+		if (signIn != nil && entry.m.Ingress == nil) || !checkRelayPort(h.devRelayPorts, entry.m.Ingress != nil, in.RelayPort) {
 			writeStatusError(w, http.StatusBadRequest, "invalid_request")
 			return
 		}
 		opts := installOptions{manifest: entry.path, noPull: h.noPull, allowRootful: h.allowRootful, dir: h.dir,
 			ingressDir: h.ingressDir, signIn: signIn}
+		if in.RelayPort != nil {
+			opts.relayPort = *in.RelayPort
+		}
 		work = func(ctx context.Context) error { return installFromManifest(ctx, h.env, h.log, entry.raw, opts) }
 	case ActionRemove:
 		j.Purge = *in.Purge
@@ -281,6 +289,8 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, 
 	case !manifest.ValidID(in.Module):
 		return in, http.StatusBadRequest, "invalid_module"
 	case in.Action == ActionInstall && (in.Purge != nil || in.Confirm != nil):
+		return in, http.StatusBadRequest, "invalid_request"
+	case in.Action != ActionInstall && in.RelayPort != nil:
 		return in, http.StatusBadRequest, "invalid_request"
 	// A missing purge must not silently mean "keep the data".
 	case in.Action == ActionRemove && in.Purge == nil:

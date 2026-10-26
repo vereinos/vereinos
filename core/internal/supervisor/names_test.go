@@ -15,7 +15,7 @@ import (
 func moduleNames(dir, id string) map[string][]string {
 	return map[string][]string{
 		"project": {Project(id)},
-		"network": {Network(id), DBNetwork(id)},
+		"network": {Network(id), DBNetwork(id), RelayNetwork(id)},
 		"volume":  {Volume(id), DBVolume(id)},
 		// Compose names the module container <project>-<service>-1; the db
 		// container has its own name.
@@ -59,6 +59,8 @@ func TestDockerNamesDisjoint(t *testing.T) {
 		{"db-foo", "db-foo-postgres"},
 		{"mod-foo", "mod-foo-data"},
 		{"imkerei", "imkerei-db"},
+		{"foo", "relay-foo"},
+		{"relay", "relay-db"},
 	}
 	for _, p := range pairs {
 		if c := collisions(dir, p[0], p[1]); len(c) > 0 {
@@ -67,7 +69,7 @@ func TestDockerNamesDisjoint(t *testing.T) {
 	}
 
 	// Every ID made of up to three of these parts, against every other.
-	parts := []string{"foo", "db", "data", "pg", "mod", "postgres", "1", "c"}
+	parts := []string{"foo", "db", "data", "pg", "mod", "postgres", "1", "c", "relay"}
 	var ids []string
 	var build func(prefix string, n int)
 	build = func(prefix string, n int) {

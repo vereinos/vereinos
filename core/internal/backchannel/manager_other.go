@@ -4,8 +4,8 @@ package backchannel
 
 import "errors"
 
-// Manager does nothing without Unix sockets: modules run only on Linux,
-// and Docker Desktop is not supported yet.
+// Manager does nothing without Unix sockets: modules run on Linux, and
+// with Docker Desktop the core uses the back channel over TCP (NewTCP).
 type Manager struct{}
 
 // New returns a Manager that serves no module.

@@ -6,6 +6,10 @@
 // module; nothing the module sends counts for it. See docs/ingress.md
 // ("Rückweg") and sdk/kern-erreichen.md.
 //
+// In development with Docker Desktop (dev_relay_ports) sockets do not
+// cross into its VM: there TCP listens on 127.0.0.1:<port> instead, one
+// port per module, and the port is the identity.
+//
 // The Manager keeps one listener with its own HTTP server per module. A
 // guard in front of the handler of the core removes headers that could
 // pass for a browser or a proxy, bounds the body, limits the rate per
@@ -127,7 +131,8 @@ func NotFound(w http.ResponseWriter, _ *http.Request) {
 // Options configures a Manager.
 type Options struct {
 	// Dir is <ingress_dir>; the socket of module id is Dir/<id>/core.sock.
-	// The Manager never creates Dir/<id>; the supervisor does.
+	// The Manager never creates Dir/<id>; the supervisor does. TCP does
+	// not use it.
 	Dir string
 	// Handler serves the requests of every module (the allowlist).
 	Handler http.Handler

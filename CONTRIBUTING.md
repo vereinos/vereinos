@@ -65,6 +65,56 @@ Claude Code nutzt unter Windows die Git Bash; die Skripte unter `scripts/` laufe
 
 Alternative: WSL 2 mit Ubuntu – dann gilt alles wie unter Linux.
 
+### Module mit Oberfläche unter Docker Desktop
+
+Nur für die Entwicklung, unter Windows 11 oder macOS mit Docker Desktop. Unix-Sockets reichen dort nicht in die VM; darum spricht das Relay der Module hier TCP auf 127.0.0.1, und Supervisor und Kern schalten das ausdrücklich ein (Hintergrund, Ports und Grenzen: [Supervisor, „Relay über TCP“](docs/supervisor.md#module-mit-oberfläche-relay-über-tcp)). Alles liegt in einem eigenen Ordner `~/vos-dd`, der Kern läuft auf Port 8310; die normale Instanz (Port 8300, `~/vereinos-daten`) bleibt unberührt. Die Oberfläche muss gebaut sein (`cd web && pnpm build`). Befehle für Git Bash im Repo; unter macOS ohne `.exe` und statt `"$(cygpath -w …)"` einfach den Pfad.
+
+1. Supervisor für Windows und das Relay für Linux bauen (die Linux-Datei läuft im Container; `go build` nimmt die Architektur des Rechners, die zu Docker Desktop passt):
+   ```sh
+   mkdir -p ~/vos-dd/s ~/vos-dd/catalog/hallo ~/vos-dd/hallo
+   go build -o ~/vos-dd/vos-supervisor.exe ./core/cmd/vos-supervisor
+   GOOS=linux CGO_ENABLED=0 go build -o ~/vos-dd/vos-supervisor-linux ./core/cmd/vos-supervisor
+   ```
+2. Testmodul `hallo` anlegen: ein busybox-httpd mit einer Seite, ohne Internet:
+   ```sh
+   printf '%s\n' 'FROM busybox' "RUN mkdir /www && echo 'Hallo aus dem Modul' > /www/index.html" \
+     'CMD ["httpd", "-f", "-p", "3000", "-h", "/www"]' > ~/vos-dd/hallo/Dockerfile
+   docker build -t localhost/vos-hallo:2026.10.0 ~/vos-dd/hallo
+   cat > ~/vos-dd/catalog/hallo/module.json <<'JSON'
+   {
+     "id": "hallo", "version": "2026.10.0", "name": { "de": "Hallo", "en": "Hello" },
+     "image": "localhost/vos-hallo", "ingress": { "port": 3000, "path": "/" },
+     "permissions": [], "database": "", "resources": { "memory_mb": 64, "cpu": 0.5 }, "egress": false
+   }
+   JSON
+   ```
+3. Supervisor starten (erstes Fenster); er warnt „development only“:
+   ```sh
+   ~/vos-dd/vos-supervisor.exe serve --socket "$(cygpath -w ~/vos-dd/s/s.sock)" --dir "$(cygpath -w ~/vos-dd/state)" \
+     --catalog "$(cygpath -w ~/vos-dd/catalog)" --no-pull --allow-rootful --allow-unverified-peer \
+     --dev-relay-ports 18400 --relay-binary "$(cygpath -w ~/vos-dd/vos-supervisor-linux)"
+   ```
+4. Kern starten (zweites Fenster); auch er warnt „development only“. Beim ersten Start steht der Einmal-Code für `/einrichten` in der Ausgabe:
+   ```sh
+   VOS_ADDR=127.0.0.1:8310 VOS_PUBLIC_URL=http://localhost:8310 VOS_DATA_DIR="$(cygpath -w ~/vos-dd/core)" \
+     VOS_SUPERVISOR_SOCKET="$(cygpath -w ~/vos-dd/s/s.sock)" VOS_DEV_RELAY_PORTS=18400 go run -buildvcs=true ./core/cmd/vos-core
+   ```
+5. Vorprobe: Erreicht ein Container über `host.docker.internal` den Loopback des Rechners? Davon hängt der Rückweg vom Modul zum Kern ab:
+   ```sh
+   docker run --rm --add-host host.docker.internal:host-gateway busybox wget -qO- http://host.docker.internal:8310/vos/health
+   ```
+   Kommt keine Antwort, funktioniert die Oberfläche trotzdem, der Rückweg aber nicht; dann bitte ein Issue mit Betriebssystem und Version von Docker Desktop.
+6. Unter <http://localhost:8310/verwaltung/module> das Modul `hallo` hinzufügen. „Öffnen“ zeigt „Hallo aus dem Modul“.
+7. Rückweg prüfen: Discovery mit `issuer` = `http://localhost:8310`, die Mitgliederliste ist dort nicht erreichbar (`404`):
+   ```sh
+   docker exec vos-hallo-hallo-1 wget -qO- http://core:8080/.well-known/openid-configuration
+   docker exec vos-hallo-hallo-1 wget -qO- http://core:8080/api/v1/members   # meldet 404 Not Found
+   ```
+8. `netstat -an | grep 1840` zeigt nur `127.0.0.1:18400` (Relay) und `127.0.0.1:18401` (Kern), nichts auf `0.0.0.0`.
+9. Modul in der Oberfläche entfernen: Danach sind beide Ports zu (`netstat` wie oben), und `docker network ls` zeigt kein `vos-relay-hallo`.
+
+Aufräumen: beide Fenster mit Strg+C beenden, `docker image rm localhost/vos-hallo:2026.10.0`, die Relay-Images unter `docker image ls vos-relay` löschen, dann `rm -rf ~/vos-dd`.
+
 ### Auf einem zweiten Rechner weiterarbeiten
 
 Alles, was zählt, liegt in Git: Code, Doku, `factory/backlog.md` (was als Nächstes kommt) und die Codeberg-Issues. Nicht mit umzieht:

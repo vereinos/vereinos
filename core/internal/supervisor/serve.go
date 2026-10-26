@@ -38,6 +38,10 @@ type serveOptions struct {
 	socket, group, dir, catalog string
 	noPull, allowRootful        bool
 	allowUnverifiedPeer         bool
+	// devRelayPorts is the base of the ports of the relays over TCP
+	// (development), 0 for sockets; relayBinary the binary they run.
+	devRelayPorts int
+	relayBinary   string
 }
 
 // serve answers on a unix socket until ctx ends, never on TCP: the state
@@ -53,6 +57,8 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 	fs.BoolVar(&o.noPull, "no-pull", false, "jobs use the local image, do not pull (development only)")
 	fs.BoolVar(&o.allowRootful, "allow-rootful", false, "jobs accept a Docker daemon running as root (development only)")
 	fs.BoolVar(&o.allowUnverifiedPeer, "allow-unverified-peer", false, "accept jobs without knowing the peer (only without SO_PEERCRED, development only)")
+	fs.IntVar(&o.devRelayPorts, "dev-relay-ports", 0, "relays use TCP on 127.0.0.1, ports from this base (development only)")
+	fs.StringVar(&o.relayBinary, "relay-binary", "", "static Linux binary for the relays instead of the own one (development only)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -65,6 +71,15 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 		return usagef("serve: --socket %q is longer than %d bytes, the limit of unix sockets", o.socket, maxSocketPath)
 	case o.allowUnverifiedPeer && peerCheck:
 		return usagef("serve: --allow-unverified-peer is only for systems that cannot tell the peer of a socket; this one checks it with SO_PEERCRED")
+	case (o.devRelayPorts != 0 || o.relayBinary != "") && !o.allowRootful:
+		return usagef("serve: --dev-relay-ports and --relay-binary are for development only and need --allow-rootful")
+	case o.devRelayPorts != 0 && (o.devRelayPorts < minDevRelayBase || o.devRelayPorts > maxDevRelayBase):
+		return usagef("serve: --dev-relay-ports %d: a base from %d to %d expected (it reserves %d ports)", o.devRelayPorts, minDevRelayBase, maxDevRelayBase, 2*devRelayPairs)
+	}
+	if o.relayBinary != "" {
+		if err := useRelayBinary(&env, o.relayBinary); err != nil {
+			return err
+		}
 	}
 	dir, err := stateDir(o.dir, env)
 	if err != nil {
@@ -96,6 +111,9 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 	if o.allowUnverifiedPeer {
 		log.Warn("jobs are accepted from every process that can open the socket (--allow-unverified-peer); use this only for development")
 	}
+	if o.devRelayPorts != 0 || o.relayBinary != "" {
+		warnDevelopment(log, "dev_relay_ports", o.devRelayPorts, "relay_binary", o.relayBinary != "")
+	}
 	status := &statusHandler{
 		ttl: cacheFor,
 		now: env.Now,
@@ -117,7 +135,7 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 	api := &serveAPI{
 		status: status,
 		jobs: &jobsHandler{runner: runner, catalog: catalog, dir: dir, ingressDir: serveIngressDir(o.socket), noPull: o.noPull,
-			allowRootful: o.allowRootful, env: jobEnv, log: log},
+			allowRootful: o.allowRootful, devRelayPorts: o.devRelayPorts, env: jobEnv, log: log},
 		peers: peerPolicy{verify: peerCheck, allowUnverified: o.allowUnverifiedPeer, ownUID: os.Getuid(), socketGID: gid},
 		log:   log,
 	}

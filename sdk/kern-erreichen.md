@@ -41,7 +41,7 @@ Weil der `issuer` nicht zur Adresse der Discovery passt, gibt das Modul den erwa
 - **Anfragen:** höchstens 20 je Sekunde (kurzzeitig 100), sonst `429` mit `Retry-After: 1`; höchstens 16 Verbindungen zugleich, also nicht mehr als 16 offene Verbindungen im eigenen Verbindungspool. Body höchstens 12 MiB, jede Route hat ihre eigene, oft engere Grenze. Nur HTTP/1.1, ohne TLS: Der Weg verlässt den Server nicht.
 - **Kern nicht da:** Läuft der Kern gerade nicht oder hat er das Modul noch nicht übernommen (etwa kurz nach einem Neustart des Servers), schließt sich die Verbindung ohne Antwort. Das Modul versucht es später erneut, mit Pause.
 - **Nur mit `ingress`:** Module ohne Oberfläche haben den Weg noch nicht.
-- **Docker Desktop** (macOS, Windows): Der Weg führt über einen Unix-Socket und geht dort nicht.
+- **Docker Desktop** (macOS, Windows): Unix-Sockets gehen dort nicht über die Grenze der VM. Für die Entwicklung schaltet der Betreiber das Relay über TCP ein (`dev_relay_ports`, siehe [Supervisor](../docs/supervisor.md#module-mit-oberfläche-relay-über-tcp)); für das Modul ändert sich nichts, es bleibt bei `http://core:8080`.
 - **Ältere Installation:** Ein Modul, das vor dieser Version installiert wurde, bekommt `VOS_CORE_URL` erst nach Entfernen und erneuter Installation.
 
 Wie der Weg technisch aussieht (Relay, Socket je Modul, Ordnerrechte), beschreiben [Ingress, „Rückweg“](../docs/ingress.md#rückweg) und [Supervisor, „Relay“](../docs/supervisor.md#relay).

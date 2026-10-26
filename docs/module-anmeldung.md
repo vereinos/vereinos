@@ -56,7 +56,7 @@ Die **Redirect-URI ist fest** `<VOS_MODULE_URL>/callback`; das Modul muss seinen
 - JavaScript, `oauth4webapi`: `discoveryRequest(new URL(coreURL), …)` und danach `processDiscoveryResponse(new URL(issuer), response)` – das zweite Argument ist der erwartete Issuer.
 - Ohne Discovery: Endpunkte fest aus `VOS_CORE_URL` bilden (`/oidc/token`, `/oidc/userinfo`, `/oidc/jwks`) und `iss` gegen `VOS_OIDC_ISSUER` prüfen.
 
-Der Kern erkennt das Modul am Socket, auf dem die Anfrage ankommt: Mit den Client-Daten eines anderen Moduls gibt es über den Rückweg `401 invalid_client`, und der Code bleibt für das richtige Modul gültig. Über die öffentliche Adresse (`/oidc/token` am Kern-Host) ändert sich nichts. Unter Docker Desktop (macOS, Windows) gibt es den Rückweg nicht (siehe [Ingress](ingress.md#rückweg)).
+Der Kern erkennt das Modul am Socket, auf dem die Anfrage ankommt: Mit den Client-Daten eines anderen Moduls gibt es über den Rückweg `401 invalid_client`, und der Code bleibt für das richtige Modul gültig. Über die öffentliche Adresse (`/oidc/token` am Kern-Host) ändert sich nichts. Unter Docker Desktop (macOS, Windows) gibt es den Rückweg nur in der Entwicklung über TCP; dort erkennt der Kern das Modul am Port (siehe [Ingress](ingress.md#rückweg)).
 
 ## Module von Hand registrieren
 

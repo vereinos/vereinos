@@ -52,6 +52,16 @@ const (
 	// connections to manifest.CoreURL, under the network alias "core".
 	relayCoreListen = ":8080"
 	relayCoreAlias  = "core"
+
+	// relayTCPListen is where the relay over TCP (development) listens
+	// for the core; Docker publishes it on 127.0.0.1:<h>.
+	relayTCPListen = ":8081"
+	relayTCPTarget = 8081
+	// hostGateway is the name under which the relay over TCP reaches the
+	// core on the host; extra_hosts puts it into /etc/hosts of the relay,
+	// so it is never asked of a DNS server. Docker Desktop passes it on to
+	// the loopback of the host.
+	hostGateway = "host.docker.internal"
 )
 
 // Names of the client secret file in <dir>/secrets/<id>/ and of the Compose
@@ -63,7 +73,12 @@ type Ingress struct {
 	// RelayImage is the image ID (sha256:…) of the relay.
 	RelayImage string
 	// Dir is <ingress_dir>/<id>, absolute; the relay gets it as relayMount.
+	// It is empty when Port is set.
 	Dir string
+	// Port is h in development over TCP (--dev-relay-ports): instead of
+	// the sockets in Dir the relay listens on 127.0.0.1:h of the host and
+	// reaches the core at host.docker.internal:h+1. 0 means the sockets.
+	Port int
 	// SignIn is set when the core set up sign-in for the module.
 	SignIn *SignInFiles
 }
@@ -144,11 +159,16 @@ func addRelay(f *composeFile, svc *composeService, m *manifest.Manifest, ing *In
 	if !digestPattern.MatchString(ing.RelayImage) {
 		return fmt.Errorf("module %s: relay image %q is not an image ID", m.ID, ing.RelayImage)
 	}
-	if !filepath.IsAbs(ing.Dir) {
+	switch {
+	case ing.Port != 0:
+		if ing.Dir != "" || !relayPortOK(ing.Port) {
+			return fmt.Errorf("module %s: relay port %d: a port from 1024 to 65534 without a socket directory expected", m.ID, ing.Port)
+		}
+	case !filepath.IsAbs(ing.Dir):
 		return fmt.Errorf("module %s: ingress directory %q is not an absolute path", m.ID, ing.Dir)
 	}
 	to := m.ID + ":" + strconv.Itoa(m.Ingress.Port)
-	f.Services[relayService] = composeService{
+	rel := composeService{
 		Image:        ing.RelayImage,
 		User:         moduleUser,
 		ReadOnly:     true,
@@ -180,6 +200,10 @@ func addRelay(f *composeFile, svc *composeService, m *manifest.Manifest, ing *In
 		Command: []string{"relay", "--listen", relayMount + "/" + RelaySocketName, "--to", to,
 			"--core-listen", relayCoreListen, "--core-to", relayMount + "/" + CoreSocketName},
 	}
+	if ing.Port != 0 {
+		relayOverTCP(f, &rel, m.ID, to, ing.Port)
+	}
+	f.Services[relayService] = rel
 	svc.Environment["VOS_CORE_URL"] = manifest.CoreURL
 	// The name "core" must never reach the host's DNS, where a search
 	// domain would turn it into core.<domain> and the client secret would
@@ -211,6 +235,26 @@ func addRelay(f *composeFile, svc *composeService, m *manifest.Manifest, ing *In
 	svc.Labels["org.vereinos.sign-in"] = s.Rev
 	return nil
 }
+
+// relayOverTCP turns the relay rel of module id into the one for
+// development with Docker Desktop, where unix sockets do not cross into
+// the VM: no mount; besides the module's network the network
+// RelayNetwork(id), which is not internal, so Docker may publish
+// 127.0.0.1:h; host.docker.internal from /etc/hosts; the core at h+1.
+// The module service stays as it is.
+func relayOverTCP(f *composeFile, rel *composeService, id, to string, h int) {
+	rel.Volumes = nil
+	rel.Networks.Names = append(rel.Networks.Names, RelayNetwork(id))
+	rel.Ports = []composePort{{Target: relayTCPTarget, HostIP: "127.0.0.1", Published: strconv.Itoa(h)}}
+	rel.ExtraHosts = []string{hostGateway + ":host-gateway"}
+	rel.Command = []string{"relay", "--listen-tcp", relayTCPListen, "--to", to,
+		"--core-listen", relayCoreListen, "--core-to-tcp", hostGateway + ":" + strconv.Itoa(h+1)}
+	f.Networks[RelayNetwork(id)] = composeNetwork{Name: RelayNetwork(id)}
+}
+
+// relayPortOK reports whether h can be the port of a relay over TCP:
+// unprivileged, and h+1 is a port as well.
+func relayPortOK(h int) bool { return h >= 1024 && h <= 65534 }
 
 // newRev returns 8 random bytes, hex-encoded.
 func newRev() (string, error) {
@@ -327,7 +371,8 @@ func removeSignInSecret(dir, id string) error {
 }
 
 // relayDirOf returns <ingress_dir>/<id> as the stored compose.json of
-// module id mounts it into the relay, "" if it has no relay.
+// module id mounts it into the relay, "" if it has no relay or one over
+// TCP (development).
 func relayDirOf(dir, id string) (string, error) {
 	raw, err := os.ReadFile(composePath(dir, id))
 	if err != nil {
@@ -339,6 +384,10 @@ func relayDirOf(dir, id string) (string, error) {
 	}
 	rel, ok := f.Services[relayService]
 	if !ok {
+		return "", nil
+	}
+	if len(rel.Volumes) == 0 && len(rel.Ports) == 1 {
+		// The relay over TCP (development) has no directory.
 		return "", nil
 	}
 	if len(rel.Volumes) != 1 || rel.Volumes[0].Target != relayMount {

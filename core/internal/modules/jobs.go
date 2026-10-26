@@ -99,6 +99,9 @@ type JobRequest struct {
 // issuer and its client secret. The secret goes to the supervisor only.
 type SignIn struct {
 	ModuleURL, Issuer, ClientSecret string
+	// RelayPort is the port of the relay over TCP in development
+	// (dev_relay_ports), 0 for the sockets.
+	RelayPort int
 }
 
 // call sends one request to the supervisor and returns status and body,
@@ -226,6 +229,9 @@ func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 	}
 	if in.Action == ActionInstall && in.SignIn != nil {
 		req["module_url"], req["issuer"], req["client_secret"] = in.SignIn.ModuleURL, in.SignIn.Issuer, in.SignIn.ClientSecret
+		if in.SignIn.RelayPort != 0 {
+			req["relay_port"] = in.SignIn.RelayPort
+		}
 	}
 	body, err := json.Marshal(req)
 	if err != nil {

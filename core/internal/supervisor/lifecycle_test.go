@@ -226,7 +226,8 @@ func TestRemove(t *testing.T) {
 var purgeCalls = []string{"volume rm vos-mod-imkerei-data", "volume rm vos-db-imkerei"}
 
 // assertDownStub checks the Compose file remove passes when compose.json
-// is gone: no service that could start, both module networks to remove.
+// is gone: no service that could start, all module networks to remove
+// (the one of a relay over TCP as well).
 func assertDownStub(t *testing.T, content string) {
 	t.Helper()
 	var f struct {
@@ -243,9 +244,9 @@ func assertDownStub(t *testing.T, content string) {
 	}
 	svc, ok := f.Services["down"]
 	if f.Name != "vos-imkerei" || len(f.Services) != 1 || !ok || svc.Scale == nil || *svc.Scale != 0 ||
-		!slices.Equal(svc.Networks, []string{"vos-mod-imkerei", "vos-db-imkerei"}) ||
-		len(f.Networks) != 2 || f.Networks["vos-mod-imkerei"].Name != "vos-mod-imkerei" ||
-		f.Networks["vos-db-imkerei"].Name != "vos-db-imkerei" {
+		!slices.Equal(svc.Networks, []string{"vos-mod-imkerei", "vos-db-imkerei", "vos-relay-imkerei"}) ||
+		len(f.Networks) != 3 || f.Networks["vos-mod-imkerei"].Name != "vos-mod-imkerei" ||
+		f.Networks["vos-db-imkerei"].Name != "vos-db-imkerei" || f.Networks["vos-relay-imkerei"].Name != "vos-relay-imkerei" {
 		t.Fatalf("stub:\n%s", content)
 	}
 }

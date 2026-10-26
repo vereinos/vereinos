@@ -8,17 +8,19 @@ In dieser Stufe kann der Supervisor ein Modul aus seinem Manifest (`module.json`
 
 ```sh
 vos-supervisor install --manifest modules/<id>/module.json [--digest sha256:…] [--no-pull] [--allow-rootful]
-                       [--ingress-dir <ordner>] [--dir <ordner>]
+                       [--ingress-dir <ordner>] [--dev-relay-port <port>] [--relay-binary <datei>] [--dir <ordner>]
 vos-supervisor list [--dir <ordner>]
 vos-supervisor serve --socket <pfad> [--socket-group <gruppe>] [--dir <ordner>] [--catalog <ordner>]
                      [--no-pull] [--allow-rootful] [--allow-unverified-peer]
+                     [--dev-relay-ports <basis>] [--relay-binary <datei>]
 vos-supervisor stop <id> [--dir <ordner>]
 vos-supervisor start <id> [--dir <ordner>]
 vos-supervisor remove <id> [--purge] [--yes] [--ingress-dir <ordner>] [--dir <ordner>]
 vos-supervisor backup create <id>|--all [--out-dir <ordner>] [--keep-days N] [--recipients <datei>] [--dir <ordner>]
 vos-supervisor backup verify <datei> [--identity <datei>|-]
 vos-supervisor backup restore <datei> --identity <datei>|- [--yes] [--dir <ordner>]
-vos-supervisor relay --listen <socket> --to <host>:<port>     # intern: läuft im Relay-Container
+vos-supervisor relay --listen <socket>|--listen-tcp <adresse> --to <host>:<port>
+                     [--core-listen <adresse> --core-to <socket>|--core-to-tcp <host>:<port>]   # intern: läuft im Relay-Container
 ```
 
 `vos-supervisor version` (oder `--version`) gibt die Version aus, Exit-Code 0.
@@ -37,21 +39,24 @@ vos-supervisor relay --listen <socket> --to <host>:<port>     # intern: läuft i
 | `--catalog` | nur `serve`: Ordner des [Katalogs](#katalog), Standard `/usr/share/vereinos/catalog`; in der Entwicklung `--catalog modules`. |
 | `--allow-unverified-peer` | nur `serve` und nur außerhalb von Linux: nimmt Aufträge an, obwohl das System den verbundenen Prozess nicht nennt (siehe [Wer den Socket nutzen darf](#wer-den-socket-nutzen-darf)). **Nur für die Entwicklung**, mit Warnung; unter Linux Exit-Code 2. |
 | `--ingress-dir` | nur `install` und `remove`: Ordner der Relay-Sockets (`<ingress_dir>`, siehe [Relay](#relay)), Standard `/run/vereinos-supervisor/ingress`. Sein Elternordner muss existieren. Bei `serve` liegt er immer neben dem Socket. |
+| `--dev-relay-ports <basis>` | nur `serve`, nur mit `--allow-rootful`, **nur für die Entwicklung** mit Docker Desktop: Die Relays sprechen TCP statt Unix-Sockets; der Kern vergibt je Modul `<basis>+2k` (`k` < 100). `<basis>` von 1024 bis 65336, sonst Exit-Code 2. Siehe [Relay über TCP](#module-mit-oberfläche-relay-über-tcp). |
+| `--dev-relay-port <port>` | nur `install`, nur mit `--allow-rootful`, nur für die Entwicklung: dasselbe für ein Modul mit `ingress` auf der Kommandozeile, Port 1024 bis 65534. Bei einem Modul ohne `ingress` Exit-Code 2. |
+| `--relay-binary <datei>` | nur `install` und `serve`, nur mit `--allow-rootful`, nur für die Entwicklung: Das Relay-Image kommt aus dieser statischen Linux-Datei statt aus dem eigenen Programm (unter Windows ist `vos-supervisor.exe` kein Linux-Programm). Geprüft wie das eigene Programm (ELF ohne `PT_INTERP`), sofort beim Start; sonst Exit-Code 2 mit dem Hinweis `GOOS=linux CGO_ENABLED=0 go build`. |
 | `--dir` | Zustandsordner, sonst `VOS_SUPERVISOR_DIR`, sonst `/var/lib/vereinos-supervisor`. |
 
 `install` geht so vor:
 
 1. Manifest prüfen. Bei `database: "postgres"` muss die Modul-ID einen brauchbaren Namen für Rolle und Datenbank ergeben (siehe unten) und darf nicht `db` sein (so heißt schon der Datenbankdienst), sonst Exit-Code 2. `image` muss ein Repository-Name nach der Docker-Grammatik sein (z. B. `codeberg.org/oerm/vereinos-imkerei`, klein geschrieben, ohne Tag und Digest; der Tag ist immer die `version`). Das prüft schon `vos module validate`. Der Supervisor übergibt den Namen außerdem hinter `--` an `docker pull` und `docker image inspect`. Hat das Modul eine Oberfläche (`ingress`), muss das eigene Programm statisch gebunden sein (ELF ohne `PT_INTERP`), denn es läuft auch als [Relay](#relay); sonst Exit-Code 2 mit dem Hinweis `CGO_ENABLED=0`.
-2. Zustandsordner prüfen (siehe unten, bei `postgres` und mit Anmeldung auch `secrets/` und `secrets/<id>`) und Sperrdatei `<dir>/lock` anlegen. Bei `ingress` `<ingress_dir>` und `<ingress_dir>/<id>` anlegen bzw. prüfen (siehe [Relay](#relay)).
+2. Zustandsordner prüfen (siehe unten, bei `postgres` und mit Anmeldung auch `secrets/` und `secrets/<id>`) und Sperrdatei `<dir>/lock` anlegen. Bei `ingress` `<ingress_dir>` und `<ingress_dir>/<id>` anlegen bzw. prüfen (siehe [Relay](#relay)); mit `--dev-relay-port` nicht, das Relay über TCP braucht keinen Ordner.
 3. Ist das Modul schon installiert, muss die Version gleich sein; dann wird es einfach erneut gestartet. Eine andere Version wäre ein Update; Updates kann der Supervisor noch nicht (geplant in #20), darum Abbruch mit Exit-Code 2.
 4. `docker info`: Der Daemon muss rootless laufen, sonst Abbruch (außer mit `--allow-rootful`). Fehlt `docker` oder antwortet der Daemon nicht, endet `install` mit Exit-Code 1 und dem Hinweis, Docker und `DOCKER_HOST` zu prüfen.
 5. `docker pull <image>:<version>` (außer mit `--no-pull`), dann `docker image inspect`: Der Repo-Digest legt das Image fest. Hat das Image keinen Repo-Digest (nur lokal gebaut), gilt die Image-ID. Mit `--digest` muss er übereinstimmen. Bei einer erneuten Installation muss er dem gespeicherten Digest entsprechen: Ein verschobener Tag gilt als Update und wird abgelehnt.
-6. Netze und Volumes prüfen, die `compose.json` nennt (siehe [Namen](#namen)): Gibt es eines davon schon, muss es das Label `com.docker.compose.project=vos-<id>` tragen, also von Compose für genau dieses Modul angelegt sein. Sonst endet `install` mit Exit-Code 2, ohne etwas zu schreiben oder zu starten, und nennt das Objekt. Compose selbst würde ein fremdes Netz nur mit einer Warnung übernehmen.
+6. Netze und Volumes prüfen, die `compose.json` nennt (siehe [Namen](#namen), über TCP auch `vos-relay-<id>`): Gibt es eines davon schon, muss es das Label `com.docker.compose.project=vos-<id>` tragen, also von Compose für genau dieses Modul angelegt sein. Sonst endet `install` mit Exit-Code 2, ohne etwas zu schreiben oder zu starten, und nennt das Objekt. Compose selbst würde ein fremdes Netz nur mit einer Warnung übernehmen.
 7. Nur bei `postgres`: das gepinnte PostgreSQL-Image per Digest ziehen (mit `--no-pull` muss es lokal vorhanden sein), die Zugangsdaten beim ersten Mal erzeugen und das Init-Skript schreiben (siehe [PostgreSQL je Modul](#postgresql-je-modul)).
 8. Nur bei `ingress`: das Relay-Image `vos-relay:<12 Hex-Zeichen des SHA-256>` aus dem eigenen Programm importieren, falls es fehlt (siehe [Relay](#relay)). Kommt der Auftrag mit Anmeldung vom Kern, das Client-Secret nach `secrets/<id>/oidc_client_secret` schreiben (`0644` im `0700`-Ordner wie `db_password`); ohne Anmeldung (Kommandozeile) ein altes Secret löschen.
 9. `compose.json` schreiben und `docker compose -p vos-<id> -f <dir>/modules/<id>/compose.json up -d --no-build` ausführen.
 10. Höchstens 30 Sekunden warten, bis der Container läuft (bei `postgres` auch der Container `db`, und zwar `healthy`, bei `ingress` auch `vos_relay`). Sonst endet `install` mit Exit-Code 1 und nennt den Befehl `docker compose … logs`. Die Logs des Moduls gibt der Supervisor selbst nicht aus.
-11. `state.json` schreiben und auf stdout `Module <id> <version> is running.` ausgeben. Hat das Modul eine Oberfläche und kam die Anmeldung nicht vom Kern (Kommandozeile), folgt der Hinweis auf `vos-core oidc-client set --manifest … --redirect-uri /callback` und `vos-core ingress set <id> --upstream unix:<ingress_dir>/<id>/http.sock` (siehe [Anmeldung für Module](module-anmeldung.md)). Über die Oberfläche richtet der Kern beides selbst ein (siehe [Verwaltung im Kern](#verwaltung-im-kern)).
+11. `state.json` schreiben und auf stdout `Module <id> <version> is running.` ausgeben. Hat das Modul eine Oberfläche und kam die Anmeldung nicht vom Kern (Kommandozeile), folgt der Hinweis auf `vos-core oidc-client set --manifest … --redirect-uri /callback` und `vos-core ingress set <id> --upstream unix:<ingress_dir>/<id>/http.sock` (über TCP `--upstream http://127.0.0.1:<port>`) (siehe [Anmeldung für Module](module-anmeldung.md)). Über die Oberfläche richtet der Kern beides selbst ein (siehe [Verwaltung im Kern](#verwaltung-im-kern)).
 
 `list` zeigt je installiertem Modul ID, Version, Image-Digest und den Containerzustand aus `docker compose ps` (`running`, `exited`, `restarting`, …; `not created`, wenn es keinen Container gibt; `unknown` mit Exit-Code 1, wenn Docker nicht antwortet). Bei einem Modul mit `postgres` steht dort der Zustand des Moduls; läuft `db` nicht, folgt `(db: <zustand>)`, etwa `running (db: exited)`, läuft es, ist aber (noch) nicht `healthy`, auch das, etwa `running (db: running, starting)`.
 
@@ -73,7 +78,7 @@ Beide brauchen ein installiertes Modul (`state.json`), sonst Exit-Code 2 „modu
 2. Nur mit `--purge` und ohne `--yes`: Sicherheitsabfrage auf stderr „This permanently deletes the data of module <id>. Type the module ID to confirm:“. Nur die genaue ID bestätigt; jede andere Eingabe endet mit Exit-Code 2, ohne dass etwas geändert wurde. Ist stdin kein Terminal (Skript, Pipe), gibt es keine Abfrage, sondern Exit-Code 2 mit dem Hinweis auf `--yes`. Die Abfrage kommt vor der Sperrdatei und vor jedem Docker-Aufruf.
 3. Zustandsordner und `modules/` prüfen wie bei `install`, Sperrdatei anlegen. `modules/<id>` wird nicht angelegt; gibt es den Ordner (oder `secrets/` und `secrets/<id>`), muss er dieselben Prüfungen bestehen (kein Symlink, `0700`, eigener Benutzer), sonst Exit-Code 2 und nichts wird gelöscht.
 4. Gibt es weder `modules/<id>` noch `--purge`, ist das Modul nicht installiert: Exit-Code 2.
-5. `docker compose -p vos-<id> -f <datei> down --remove-orphans` entfernt Container und Netz. `<datei>` ist `compose.json`, wenn es sie gibt. Sonst schreibt der Supervisor für diesen einen Aufruf eine Ersatzdatei `<dir>/.down-<id>.json` (`0600`, im geprüften privaten Zustandsordner): Sie nennt nur die Netze `vos-mod-<id>` und `vos-db-<id>` und einen Dienst mit `scale: 0`, der nie angelegt wird (Compose entfernt nur Netze, die ein Dienst nutzt). `--remove-orphans` findet die Container über das Projekt-Label. Danach löscht er die Datei wieder. `down` läuft immer mit `-f`, im Ordner dieser Datei und ohne `COMPOSE_FILE`: Ohne `-f` sucht Compose eine `compose.yaml` auch im Arbeitsordner und dessen Elternordnern (etwa in `/tmp`, wo jeder Benutzer schreiben darf); so liest es weder eine fremde Compose-Datei noch eine fremde `.env`. Gibt es keinen Container und kein Netz mehr, gilt das als Erfolg.
+5. `docker compose -p vos-<id> -f <datei> down --remove-orphans` entfernt Container und Netz. `<datei>` ist `compose.json`, wenn es sie gibt. Sonst schreibt der Supervisor für diesen einen Aufruf eine Ersatzdatei `<dir>/.down-<id>.json` (`0600`, im geprüften privaten Zustandsordner): Sie nennt nur die Netze `vos-mod-<id>`, `vos-db-<id>` und `vos-relay-<id>` (Relay über TCP, siehe [Entwicklung mit Docker Desktop](#entwicklung-mit-docker-desktop)) und einen Dienst mit `scale: 0`, der nie angelegt wird (Compose entfernt nur Netze, die ein Dienst nutzt). `--remove-orphans` findet die Container über das Projekt-Label. Danach löscht er die Datei wieder. `down` läuft immer mit `-f`, im Ordner dieser Datei und ohne `COMPOSE_FILE`: Ohne `-f` sucht Compose eine `compose.yaml` auch im Arbeitsordner und dessen Elternordnern (etwa in `/tmp`, wo jeder Benutzer schreiben darf); so liest es weder eine fremde Compose-Datei noch eine fremde `.env`. Gibt es keinen Container und kein Netz mehr, gilt das als Erfolg.
 6. Immer, auch ohne `--purge`: `<ingress_dir>/<id>/` mit dem Socket des Relays und `secrets/<id>/oidc_client_secret` löschen (ist `secrets/<id>` danach leer, auch den Ordner). Beides sind keine Daten des Moduls.
 7. Nur mit `--purge`: die Daten löschen, Schritt für Schritt je Datenart, in dieser Reihenfolge: `docker volume rm -- vos-mod-<id>-data`, `docker volume rm -- vos-db-<id>` (damit sind Datenbank und Rolle weg), zuletzt `<dir>/secrets/<id>/` mit beiden Passwortdateien. Jeder Schritt gilt als erledigt, wenn es die Daten schon nicht mehr gibt. Schlägt einer fehl, bleiben die späteren Schritte und der Zustand erhalten; so gibt es nie eine Datenbank ohne ihre Zugangsdaten.
 8. Erst danach die Zustandsdateien löschen: `state.json` zuerst, dann `compose.json`, `module.json`, `initdb.sql` und liegengebliebene temporäre Dateien (`.state.json.*` usw.), zuletzt den leeren Ordner. Andere Dateien löscht der Supervisor nicht: Liegen fremde Dateien im Ordner, bleibt er stehen, und `remove` endet mit Exit-Code 1 und nennt den Pfad.
@@ -197,7 +202,10 @@ Ungültige Einträge fallen weg und kommen mit Ordnername (falls eine gültige M
 {"action": "remove", "module": "imkerei", "purge": true, "confirm": "imkerei"}
 ```
 
+Mit `--dev-relay-ports` (nur Entwicklung) kommt bei `install` eines Moduls mit `ingress` `"relay_port": <h>` dazu.
+
 - `module_url`, `issuer` und `client_secret` gibt es nur zusammen, nur bei `install` und nur für Module mit `ingress`, sonst `400 invalid_request`. `issuer` ist eine http(s)-Basis-URL (Schema, Host, Port, ohne Pfad); `module_url` hat dasselbe Schema und denselben Port und als Host `<id>-<8 Zeichen>.<Host des Issuers>`, ohne Pfad, Query und Zugangsdaten. `client_secret` passt auf `^[A-Za-z0-9_-]{43}$`. Das Secret landet nur in `secrets/<id>/oidc_client_secret` und erreicht das Modul als Compose-Secret; es steht nie in einer Antwort, im Log, in `GET /v1/jobs`, in `compose.json`, in der Umgebung oder in einem Backup.
+- `relay_port` (Zahl) gibt es nur bei `install`, nur wenn `serve` mit `--dev-relay-ports <B>` läuft und nur für Module mit `ingress`; dort ist es Pflicht und muss `B+2k` mit `0 ≤ k < 100` sein. Sonst `400 invalid_request`. Ein übernommener Kern kann so keine Ports außerhalb des Bereichs veröffentlichen lassen.
 - `purge` und `confirm` gibt es nur bei `remove` (sonst `400 invalid_request`). Bei `remove` ist `purge` Pflicht (sonst `400 invalid_request`), damit ein fehlendes Feld nie still „Daten behalten“ heißt. Mit `"purge": true` muss `confirm` gleich `module` sein, sonst `400 confirm_mismatch`, und Docker wird nicht gefragt.
 - `install` nur für Katalog-IDs (sonst `404 not_in_catalog`). Das Manifest kommt ausschließlich aus dem Katalog. `--no-pull` und `--allow-rootful` gelten so, wie der Betreiber `serve` gestartet hat.
 - Ein zu großer Body ergibt `413 too_large`, eine ungültige Aktion `400 invalid_action`, eine ungültige Modul-ID `400 invalid_module`.
@@ -274,7 +282,7 @@ Jedes Modul ist ein eigenes Compose-Projekt `vos-<id>` mit einem Dienst, bei `da
 | `cpus` | `resources.cpu` |
 | `tmpfs` | `/tmp`, 16 MiB, `noexec,nosuid,nodev` |
 | Netz | eigenes Netz `vos-mod-<id>`, `internal: true` bei `egress: false`. Bei `egress: true` darf das Modul ins Internet; `install` warnt dann. Kein Netz zu anderen Modulen oder zum Kern; ein Modul mit `ingress` erreicht den Kern nur über sein Relay unter `http://core:8080` (siehe [Relay](#relay)). |
-| `ports` | keine: Am Host wird nichts veröffentlicht. Die Oberfläche erreicht der Kern über das [Relay](#relay) und einen Unix-Socket. |
+| `ports` | keine: Am Host wird nichts veröffentlicht. Die Oberfläche erreicht der Kern über das [Relay](#relay) und einen Unix-Socket (nur in der Entwicklung mit Docker Desktop veröffentlicht das Relay einen Port auf 127.0.0.1, das Modul nie). |
 | Volume | nur bei `database: "sqlite"`: `vos-mod-<id>-data` unter `/data`. Das Image sollte `/data` mit Eigentümer `65532` anlegen, damit das Modul hineinschreiben kann. |
 | `restart` | `unless-stopped` |
 | Logging | `json-file`, `max-size: 10m`, `max-file: 3` |
@@ -295,7 +303,7 @@ Ein Modul mit Oberfläche (`ingress`) lauscht in seinem eigenen Netz auf `ingres
 
 **Nach einem Neustart des Servers** ist `/run` leer: tmpfiles legt `/run/vereinos-supervisor` neu an, die Socket-Ordner fehlen aber, und Docker kann die Relays nicht starten („no such file or directory“). Darum legt `serve` beim Start für jedes installierte Modul mit Relay `<ingress_dir>/<id>` wieder an (Pfad aus seiner `compose.json`) und startet das Relay neu (`docker compose … up -d --no-deps vos_relay`), wenn das Modul läuft und sein Relay nicht. Ein angehaltenes Modul bleibt angehalten. Dasselbe macht `start` für sein Modul. Unter rootless Docker sieht `dockerd` neue Ordner unter `/run/vereinos-supervisor`, weil es den Ordner beim Start (`--copy-up=/run` von rootlesskit) schon gibt; Änderungen an den Units waren dafür nicht nötig.
 
-**Programm.** Das Relay ist das Programm `vos-supervisor` selbst mit dem internen Befehl `relay --listen /run/vos-ingress/http.sock --to <id>:<port> --core-listen :8080 --core-to /run/vos-ingress/core.sock` (die beiden `--core-*`-Flags gibt es nur zusammen; ohne sie gibt es keinen Rückweg):
+**Programm.** Das Relay ist das Programm `vos-supervisor` selbst mit dem internen Befehl `relay --listen /run/vos-ingress/http.sock --to <id>:<port> --core-listen :8080 --core-to /run/vos-ingress/core.sock` (`--core-listen` gibt es nur zusammen mit `--core-to`; ohne beide gibt es keinen Rückweg). In der Entwicklung mit Docker Desktop ersetzen `--listen-tcp <[host]:port>` und `--core-to-tcp <host:port>` die beiden Sockets; je Strecke gilt genau eines, sonst Exit-Code 2 (siehe [Relay über TCP](#module-mit-oberfläche-relay-über-tcp)):
 
 - Umask 0, der Socket bekommt `0666` (der Kern ist für den Container ein fremder Benutzer; den Zugriff regeln die Ordner). Eine alte Datei am Pfad ersetzt es nur, wenn sie ein Socket ist; sonst Exit-Code 2.
 - Je Verbindung zum Modul: Verbindungsaufbau mit 2 Sekunden Zeitlimit, Kopieren in beide Richtungen mit Half-Close, höchstens 64 Verbindungen zugleich (die 65. wartet).
@@ -314,8 +322,8 @@ Ein Modul mit Oberfläche (`ingress`) lauscht in seinem eigenen Netz auf `ingres
 | `mem_limit` = `memswap_limit`, `cpus`, `pids_limit` | 32 MiB, `0.25`, `32` |
 | Netz | nur `vos-mod-<id>`, dort mit dem Alias `core`; das Relay verbindet nur fest zu `<id>:<port>` und zu `/run/vos-ingress/core.sock` |
 | DNS | `dns_search: ["."]`, `dns_opt: ["ndots:1"]`: `<id>` wird nur im eigenen Netz aufgelöst (siehe unten, „Namen nur im eigenen Netz“) |
-| `ports` | keine; Port 8080 ist nur im Netz des Moduls erreichbar |
-| Mount | genau einer: `<ingress_dir>/<id>` nach `/run/vos-ingress` |
+| `ports` | keine; Port 8080 ist nur im Netz des Moduls erreichbar (über TCP in der Entwicklung: `127.0.0.1:<h>`, siehe [Entwicklung mit Docker Desktop](#module-mit-oberfläche-relay-über-tcp)) |
+| Mount | genau einer: `<ingress_dir>/<id>` nach `/run/vos-ingress` (über TCP keiner) |
 | Labels | `org.vereinos.module`, `org.vereinos.version`, `org.vereinos.role=ingress` |
 
 Der Name `vos_relay` enthält einen Unterstrich, kann also nie eine Modul-ID sein, und der Containername `vos-<id>-vos_relay-1` keinem Modul gehören. `install` und `start` warten auch, bis `vos_relay` läuft. Seine Grenzen und sein Verbrauch zählen in der Übersicht nicht zum Modul: Das Relay gehört zur Plattform wie der Ingress, und die Zahlen bleiben die aus dem Manifest.
@@ -345,7 +353,7 @@ Dasselbe gilt in der Gegenrichtung: Das Relay löst `<id>` aus `--to <id>:<port>
 
 Suchdomänen aus und `ndots` gesetzt reicht; eine feste Adresse für das Relay (`extra_hosts`) bräuchte feste Subnetze je Modulnetz. Module mit `egress: false` betrifft das ohnehin nicht, ihr Netz ist `internal`, und Docker fragt dort keinen Server außerhalb.
 
-**Grenzen:** Unter Docker Desktop (macOS, Windows) gehen Unix-Sockets nicht über die Grenze der VM: Weder Oberfläche noch Rückweg funktionieren dort; unter Linux geht es auch mit rootful Docker und `--allow-rootful`. Den Rückweg bekommt ein Modul mit seiner `compose.json`: Ein vor dieser Version installiertes Modul bekommt ihn erst nach Entfernen und erneuter Installation (vor dem ersten Release gibt es keine Bestandsanlagen).
+**Grenzen:** Unter Docker Desktop (macOS, Windows) gehen Unix-Sockets nicht über die Grenze der VM: Weder Oberfläche noch Rückweg funktionieren dort mit Sockets; für die Entwicklung gibt es dort das [Relay über TCP](#module-mit-oberfläche-relay-über-tcp). Unter Linux gehen die Sockets auch mit rootful Docker und `--allow-rootful`. Den Rückweg bekommt ein Modul mit seiner `compose.json`: Ein vor dieser Version installiertes Modul bekommt ihn erst nach Entfernen und erneuter Installation (vor dem ersten Release gibt es keine Bestandsanlagen).
 
 ## PostgreSQL je Modul
 
@@ -456,17 +464,18 @@ Modul-IDs dürfen Bindestriche enthalten (`^[a-z][a-z0-9-]{1,31}$`). Darum darf 
 | Container des Moduls | `vos-<id>-<id>-1` (von Compose: Projekt, Dienst, Nummer) | allen |
 | Container `db` | `vos-db-<id>-postgres` (`container_name`) | `postgres` |
 | Container des Relays | `vos-<id>-vos_relay-1` (Dienst `vos_relay`) | `ingress` |
+| Netz des Relays über TCP | `vos-relay-<id>` (nicht `internal`) | `ingress` mit `--dev-relay-port(s)`, nur Entwicklung |
 | Socket-Ordner | `<ingress_dir>/<id>/` | `ingress` |
 | Compose-Secrets, -Configs | Schlüssel in `compose.json` des Projekts; Dateien unter `secrets/<id>/` und `modules/<id>/` | `postgres` |
 | Ersatzdatei, Ordner | `<dir>/.down-<id>.json`, `<dir>/modules/<id>/`, `<dir>/secrets/<id>/` | allen |
 
 Docker trennt Netze, Volumes und Container; gleiche Namen verschiedener Arten (Netz und Volume `vos-db-<id>`) stören sich nicht. Warum es kollisionsfrei ist:
 
-- `vos-mod-<a>` und `vos-db-<b>` unterscheiden sich schon in der Vorsilbe; `vos-mod-<a>-data` und `vos-db-<b>` ebenso. Innerhalb einer Vorsilbe ist der Name nur für dieselbe ID gleich.
+- `vos-mod-<a>`, `vos-db-<b>` und `vos-relay-<c>` unterscheiden sich schon in der Vorsilbe; `vos-mod-<a>-data` und `vos-db-<b>` ebenso. Innerhalb einer Vorsilbe ist der Name nur für dieselbe ID gleich.
 - Compose benennt Container `<projekt>-<dienst>-<nummer>`; der Dienst des Moduls heißt wie seine ID. `vos-<a>-<a>-1` ist nur für dieselbe ID gleich. Ohne eigenen Namen hieße der Container `db` von `c-db-c` wie der Modulcontainer von `c-db` (`vos-c-db-c-db-1`); darum bekommt `db` einen Namen, der nicht auf eine Nummer endet. Aus demselben Grund darf ein Modul mit `postgres` nicht `db` heißen.
 - Compose-Secrets und -Configs mit `file:` sind keine Docker-Objekte, sondern Bind-Mounts innerhalb des Projekts.
 
-Zusätzlich prüft `install` vor `compose up`, ob ein vorhandenes Netz oder Volume mit dem Zielnamen das Projekt-Label `vos-<id>` trägt (Exit-Code 2 sonst, siehe oben). Ein Unit-Test prüft alle Namen paarweise über viele IDs aus Teilen wie `foo`, `db`, `data`, `pg`; ein Integrationstest installiert `<id>-db` und `<id>` nebeneinander.
+Zusätzlich prüft `install` vor `compose up`, ob ein vorhandenes Netz oder Volume mit dem Zielnamen das Projekt-Label `vos-<id>` trägt (Exit-Code 2 sonst, siehe oben). Ein Unit-Test prüft alle Namen paarweise über viele IDs aus Teilen wie `foo`, `db`, `data`, `pg`, `relay`; ein Integrationstest installiert `<id>-db` und `<id>` nebeneinander.
 
 ### Fremdes Volume
 
@@ -479,7 +488,7 @@ Bricht `install` ab, weil ein Volume mit dem Zielnamen ohne passendes Label exis
 
 Beim Volume `vos-db-<id>` passt das nur zu Daten desselben Moduls mit denselben Zugangsdaten in `<dir>/secrets/<id>/`; sonst kann sich das Modul nicht an seiner Datenbank anmelden.
 
-**Bestand:** Für Module ohne `postgres` (aus #13 und #14 installiert) ändert sich kein Name: Projekt, Netz `vos-mod-<id>`, Volume `vos-mod-<id>-data` und Container bleiben, ihre `compose.json` ist byte-gleich. Nur die Ersatzdatei von `remove` nennt als zweites Netz jetzt `vos-db-<id>` statt `vos-mod-<id>-db`; solche Netze gab es ohne `postgres` nie. Module mit `postgres` gab es vor dieser Benennung nicht.
+**Bestand:** Für Module ohne `postgres` (aus #13 und #14 installiert) ändert sich kein Name: Projekt, Netz `vos-mod-<id>`, Volume `vos-mod-<id>-data` und Container bleiben, ihre `compose.json` ist byte-gleich. Nur die Ersatzdatei von `remove` nennt als zweites Netz jetzt `vos-db-<id>` statt `vos-mod-<id>-db`, als drittes `vos-relay-<id>`; solche Netze gab es vorher nie. Module mit `postgres` gab es vor dieser Benennung nicht.
 
 ## Zustandsordner
 
@@ -540,7 +549,7 @@ Der Supervisor erkennt rootless Docker an `name=rootless` in `docker info` (Secu
 
 ## Entwicklung mit Docker Desktop
 
-Docker Desktop (Windows, macOS) läuft nicht rootless. Für die Entwicklung:
+Docker Desktop (Windows, macOS) läuft nicht rootless. Für die Entwicklung ohne Oberfläche des Moduls reicht:
 
 ```sh
 docker build -t codeberg.org/oerm/vereinos-<id>:<version> modules/<id>
@@ -553,4 +562,43 @@ Mit `--no-pull` muss bei einem Modul mit `postgres` auch das PostgreSQL-Image lo
 
 Aufräumen: `vos-supervisor remove <id> --dir ./.supervisor`, mit `--purge --yes` samt Daten. Das Image löscht der Supervisor nicht (`docker image rm`).
 
-Die Integrationstests (`go test ./core/internal/supervisor/`, nicht mit `-short`) bauen ein kleines Image aus `busybox`, installieren es so und prüfen die Härtung an den laufenden Containern. Der erste prüft danach `stop`, `start`, `remove` (Daten in `/data` überleben eine erneute Installation; `remove` auch ohne `compose.json`, während kaputte `compose.yaml` und `.env` im Arbeitsordner, in `$TMPDIR` und über dem Zustandsordner liegen) und `remove --purge`. Der zweite installiert das Image als Modul mit `database: "postgres"` und prüft: beide Container gehärtet (Benutzer, read-only, `cap_drop`, keine Ports, Netze), `db:5432` aus dem Modul erreichbar, aus einem Container nur im Netz `vos-mod-<id>` weder über den Namen noch über die Adresse, Anmeldung per TCP als Modulrolle (kein Superuser, nicht an der Datenbank `postgres`, falsches Passwort abgelehnt), eine Tabelle übersteht `stop`/`start` sowie `remove` und erneutes `install` (mit denselben Zugangsdaten), ein zweiter Lauf des Init-Skripts scheitert, ohne dass ein Passwort im Log von `db` steht, und nach `remove --purge --yes` sind Container, beide Netze, beide Volumes und `secrets/<id>` weg. Der dritte installiert ein Modul `<id>-db` mit `egress: true` und daneben `<id>` mit `postgres`: Die Netze sind getrennt, `<id>-db` erreicht `db` von `<id>` weder über `db`, den Containernamen noch die Adresse, `remove <id>-db --purge` lässt `<id>` laufen, und `install` mit einem fremden Netz `vos-db-<id>` endet mit Exit-Code 2. Der vierte installiert ein Modul mit `postgres`, legt eine Tabelle mit Zeilen an, sichert, löscht eine Zeile und stellt mit `backup restore --yes` wieder her: Die Zeile ist zurück, nur die Datenbank `<name>` bleibt (gehört der Modulrolle, kein `CONNECT` für andere), das Modul läuft und schreibt als Modulrolle. Ein beschädigtes Backup endet mit Exit-Code 3, ein Abzug, an dem `pg_restore` scheitert, mit Exit-Code 1; beide Male bleiben die Daten unverändert, und das Modul läuft. Nach jedem Lauf ist `backup-tmp/` leer. Der fünfte baut `vos-supervisor` mit `CGO_ENABLED=0` und installiert ein busybox-Modul mit `ingress` und `egress: false`: Über `<ingress_dir>/<id>/http.sock` antwortet das Modul, es hat keinen Mount, nur sein `internal`-Netz und kein Internet, das Relay genau seinen einen Mount, keine Ports und den Alias `core`; ein Test-Server an `<ingress_dir>/<id>/core.sock` antwortet auf `wget -qO- http://core:8080/x` aus dem Modul, das `VOS_CORE_URL` kennt und in `/etc/resolv.conf` keine Suchdomäne, aber `ndots:1` hat; Modul und Relay haben laut `docker inspect` die Suchdomäne `.` und `ndots:1`; nach `remove` ist der Socket-Ordner weg. Er braucht den Befehl `go`, und die Pfade müssen für den Daemon dieselben sein (auf dem Host laufen lassen oder `TMPDIR` mit demselben Pfad einbinden). Ohne erreichbaren Docker-Daemon werden sie übersprungen; der zweite bis vierte auch, wenn sich das PostgreSQL-Image nicht ziehen lässt.
+### Module mit Oberfläche: Relay über TCP
+
+Unix-Sockets gehen nicht über die Grenze der VM von Docker Desktop: Weder `http.sock` (Oberfläche) noch `core.sock` (Rückweg) funktionieren dort, und unter Windows ist `vos-supervisor.exe` kein Linux-Programm, das als Relay laufen könnte. Für die Entwicklung gibt es deshalb einen **ausdrücklich eingeschalteten** Modus, in dem das Relay TCP auf 127.0.0.1 spricht. „Öffnen“ und `http://core:8080` funktionieren dann wie unter Linux. Den Ablauf Schritt für Schritt (Windows 11, Git Bash) beschreibt [CONTRIBUTING.md](../CONTRIBUTING.md#module-mit-oberfläche-unter-docker-desktop).
+
+**Doppelt eingeschaltet, nie im Paket:** Supervisor mit `--allow-rootful --dev-relay-ports <B>` (bei `serve`) bzw. `--dev-relay-port <h>` (bei `install`), Kern mit `dev_relay_ports` = `B` (siehe [Konfiguration](konfiguration.md)). Beide schreiben beim Start eine `WARN`-Zeile „development only“. Das Debian-Paket setzt keinen dieser Schalter; ein Test (`packaging_test.go`) prüft das. Bestehende Module wechseln den Modus nicht: Dafür das Modul entfernen und neu installieren.
+
+**Ports.** Ab der Basis `B` gibt es 100 Paare: `h = B+2k` ist die Oberfläche (das Relay veröffentlicht `127.0.0.1:h`), `h+1` der Rückweg (der Kern lauscht auf `127.0.0.1:h+1`). Der **Kern vergibt** die Ports: Bei einer Neuinstallation behält ein Modul sein `h`, wenn sein Upstream schon `http://127.0.0.1:h` im Bereich ist; sonst bekommt es das kleinste Paar, das kein anderer Upstream belegt und dessen beide Ports sich gerade auf 127.0.0.1 binden lassen. Ist keines frei, startet der Kern keinen Auftrag (`500`). Er speichert nur den Upstream `http://127.0.0.1:h` in der vorhandenen Spalte und leitet `h+1` daraus ab; der Supervisor meldet nichts, eine Migration gibt es nicht. Dynamische Ports von Docker scheiden aus: Sie ändern sich, wenn der Container neu entsteht, und der Kern müsste sie dem Supervisor glauben. Der Supervisor prüft `relay_port` gegen seinen Bereich (siehe [Aufträge](#aufträge-installieren-und-entfernen)). Der Port von `addr` des Kerns darf nicht im Bereich `[B, B+200)` liegen.
+
+**Compose.** Gegenüber dem Socket-Modus ändert sich nur `vos_relay`:
+
+| Einstellung | Socket-Modus | über TCP |
+| --- | --- | --- |
+| Mount | `<ingress_dir>/<id>` nach `/run/vos-ingress` | keiner |
+| Netze | `vos-mod-<id>` (Alias `core`) | `vos-mod-<id>` (Alias `core`) und `vos-relay-<id>` (nicht `internal`): Docker veröffentlicht keine Ports eines Containers, der nur in `internal`-Netzen hängt |
+| `ports` | keine | `{"target": 8081, "host_ip": "127.0.0.1", "published": "<h>"}` |
+| `extra_hosts` | keine | `host.docker.internal:host-gateway` |
+| Befehl | `relay --listen /run/vos-ingress/http.sock --to <id>:<port> --core-listen :8080 --core-to /run/vos-ingress/core.sock` | `relay --listen-tcp :8081 --to <id>:<port> --core-listen :8080 --core-to-tcp host.docker.internal:<h+1>` |
+
+Der Moduldienst ist byte-gleich zum Socket-Modus: nur das eigene Netz, `VOS_CORE_URL=http://core:8080`, keine Ports. `install` legt keinen Socket-Ordner an; `serve` und `start` erkennen das Relay über TCP (kein Mount, `ports`) und starten es ohne Ordner neu. Die Ersatzdatei von `remove` nennt `vos-relay-<id>` immer mit.
+
+**`host.docker.internal`** steht über `extra_hosts` in `/etc/hosts` des Relays. Das Relay ist rein Go, ohne cgo und ohne `nsswitch.conf`, und schaut zuerst in `/etc/hosts`: Es gibt keine DNS-Anfrage und damit keinen Abfluss an fremde Resolver. Auch ohne den Eintrag störte die Sperre aus „Namen nur im eigenen Netz“ nicht: Der Name hat zwei Punkte und wird absolut gefragt; `ndots:1` sperrt nur Namen ohne Punkt. `dns_search` und `dns_opt` bleiben unverändert.
+
+**Annahme und Vorprobe:** Docker Desktop leitet Verbindungen zu `host.docker.internal` an den Loopback des Hosts weiter (Windows, macOS); nur so erreicht das Relay den Kern auf `127.0.0.1:h+1`. Vor dem ersten Versuch prüfen, mit dem Kern auf `127.0.0.1:<port>`:
+
+```sh
+docker run --rm --add-host host.docker.internal:host-gateway busybox wget -qO- http://host.docker.internal:<port>/vos/health
+```
+
+Antwortet das nicht, geht der Rückweg so nicht (die Oberfläche schon). Austauschbar sind dafür genau zwei Stellen: das Ziel des Relays (`hostGateway` in `core/internal/supervisor/ingress.go`) und die Adresse, auf der der Kern lauscht (`backchannel.TCP`, `core/internal/backchannel/tcp.go`). Unter Linux erreicht `host.docker.internal` einen Kern auf 127.0.0.1 nicht; dort gibt es die Sockets.
+
+**Sicherheit und Grenzen** (nur Entwicklung):
+
+- **127.0.0.1 ist für jeden lokalen Prozess offen.** Über `h` erreicht er die Oberfläche eines Moduls an der `/vos`-Sperre und der Header-Bereinigung des Kerns vorbei. Über `h+1` erreicht er nur die Allowlist des Rückwegs; Token und Modul-APIs brauchen weiter das Client-Secret.
+- Sind Kern bzw. Relay aus, kann ein lokaler Prozess `h+1` bzw. `h` belegen und bekommt dann Token-Anfragen samt Client-Secret bzw. die Anfragen der Besucher. Belegt jemand `h+1`, warnt der Kern mit Modul-ID und Port und versucht es beim nächsten Abgleich (alle 5 Sekunden) erneut.
+- **Modulgrenzen:** Unter Docker Desktop erreichen Module mit `egress: true` jeden Loopback-Port des Hosts, auch `h+1` fremder Module. Die Bindung an den Port gilt dort nur für Module ohne `egress`; sonst schützt das Client-Secret, denn der Kern prüft auch über den Rückweg, dass die Client-ID das Modul des Ports ist (ein fremdes Secret ergibt `401 invalid_client`).
+- Das Relay bekommt mit `vos-relay-<id>` ein Netz mit Internet, verbindet aber nur fest zu `<id>:<port>` und `host.docker.internal:<h+1>`. Das Modul bleibt im `internal`-Netz.
+- Die Architektur der Relay-Datei prüft der Supervisor nicht gegen `docker info`: Sie muss zu Docker Desktop passen. `go build` nimmt ohne `GOARCH` die des Rechners, und die passt.
+- Logs nennen nur Modul-ID, Port und Fehlerart.
+
+Die Integrationstests (`go test ./core/internal/supervisor/`, nicht mit `-short`) bauen ein kleines Image aus `busybox`, installieren es so und prüfen die Härtung an den laufenden Containern. Der erste prüft danach `stop`, `start`, `remove` (Daten in `/data` überleben eine erneute Installation; `remove` auch ohne `compose.json`, während kaputte `compose.yaml` und `.env` im Arbeitsordner, in `$TMPDIR` und über dem Zustandsordner liegen) und `remove --purge`. Der zweite installiert das Image als Modul mit `database: "postgres"` und prüft: beide Container gehärtet (Benutzer, read-only, `cap_drop`, keine Ports, Netze), `db:5432` aus dem Modul erreichbar, aus einem Container nur im Netz `vos-mod-<id>` weder über den Namen noch über die Adresse, Anmeldung per TCP als Modulrolle (kein Superuser, nicht an der Datenbank `postgres`, falsches Passwort abgelehnt), eine Tabelle übersteht `stop`/`start` sowie `remove` und erneutes `install` (mit denselben Zugangsdaten), ein zweiter Lauf des Init-Skripts scheitert, ohne dass ein Passwort im Log von `db` steht, und nach `remove --purge --yes` sind Container, beide Netze, beide Volumes und `secrets/<id>` weg. Der dritte installiert ein Modul `<id>-db` mit `egress: true` und daneben `<id>` mit `postgres`: Die Netze sind getrennt, `<id>-db` erreicht `db` von `<id>` weder über `db`, den Containernamen noch die Adresse, `remove <id>-db --purge` lässt `<id>` laufen, und `install` mit einem fremden Netz `vos-db-<id>` endet mit Exit-Code 2. Der vierte installiert ein Modul mit `postgres`, legt eine Tabelle mit Zeilen an, sichert, löscht eine Zeile und stellt mit `backup restore --yes` wieder her: Die Zeile ist zurück, nur die Datenbank `<name>` bleibt (gehört der Modulrolle, kein `CONNECT` für andere), das Modul läuft und schreibt als Modulrolle. Ein beschädigtes Backup endet mit Exit-Code 3, ein Abzug, an dem `pg_restore` scheitert, mit Exit-Code 1; beide Male bleiben die Daten unverändert, und das Modul läuft. Nach jedem Lauf ist `backup-tmp/` leer. Der fünfte baut `vos-supervisor` mit `CGO_ENABLED=0` und installiert ein busybox-Modul mit `ingress` und `egress: false`: Über `<ingress_dir>/<id>/http.sock` antwortet das Modul, es hat keinen Mount, nur sein `internal`-Netz und kein Internet, das Relay genau seinen einen Mount, keine Ports und den Alias `core`; ein Test-Server an `<ingress_dir>/<id>/core.sock` antwortet auf `wget -qO- http://core:8080/x` aus dem Modul, das `VOS_CORE_URL` kennt und in `/etc/resolv.conf` keine Suchdomäne, aber `ndots:1` hat; Modul und Relay haben laut `docker inspect` die Suchdomäne `.` und `ndots:1`; nach `remove` ist der Socket-Ordner weg. Er braucht den Befehl `go`, und die Pfade müssen für den Daemon dieselben sein (auf dem Host laufen lassen oder `TMPDIR` mit demselben Pfad einbinden). Der sechste (`TestIntegrationRelayTCP`) installiert dasselbe Modul mit `--dev-relay-port` und `--relay-binary` (das eigene Programm gilt dabei als unbrauchbar, wie `vos-supervisor.exe` unter Windows): `http://127.0.0.1:<h>/` erreicht das Modul vom Host aus; laut `docker inspect` hat das Relay nur `127.0.0.1:<h>→8081`, genau die Netze `vos-mod-<id>` und `vos-relay-<id>`, keinen Mount und `ExtraHosts` mit `host-gateway`, das Modul hängt nur im `internal`-Netz; es gibt keinen Socket-Ordner, und nach `remove` sind `vos-relay-<id>` und der Port weg. Läuft er in einem Container, braucht der das Netz des Hosts. Den Rückweg über `host.docker.internal` prüft er nicht (unter Linux erreicht der den Loopback des Hosts nicht). Ohne erreichbaren Docker-Daemon werden sie übersprungen; der zweite bis vierte auch, wenn sich das PostgreSQL-Image nicht ziehen lässt.
