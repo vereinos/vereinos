@@ -22,7 +22,7 @@
 - Der Kern speichert nichts Neues: keine Tabelle, keine Migration, keine Kopie der Liste.
 - Logs nennen nur Modul-ID bzw. die angegebene `client_id`, Grund, Anzahl und Status, nie `sub`, Anzeigename oder Konto-ID.
 
-**Prüfprotokoll:** Die Erteilung steht als `oidc.client_set` mit dem Manifest im [Prüfprotokoll](pruefprotokoll.md). Einzelne Abrufe kommen nicht hinein: Ein Modul darf mit der Berechtigung jederzeit abrufen, ein Eintrag je Abruf (etwa alle 5 Minuten je Modul) würde das langlebige Protokoll füllen, ohne bei einem Vorfall etwas zu belegen.
+**Prüfprotokoll:** Jede Erteilung steht als `oidc.client_set` im [Prüfprotokoll](pruefprotokoll.md), mit Zeitpunkt, Auslöser und dem Detail `permissions`: den Kern-Berechtigungen des Moduls, sortiert und mit Komma getrennt (bei einer langen Liste fortgesetzt in `permissions_2` …). So lässt sich innerhalb der Frist des Prüfprotokolls belegen, ab wann ein Modul `core.members.read` hatte, auch wenn eine spätere Installation das gespeicherte Manifest überschrieben hat. Fehlt die Berechtigung in einem späteren `oidc.client_set` oder folgt `oidc.client_remove`, endet sie dort. Einzelne Abrufe kommen nicht hinein: Ein Modul darf mit der Berechtigung jederzeit abrufen, ein Eintrag je Abruf (etwa alle 5 Minuten je Modul) würde das langlebige Protokoll füllen, ohne bei einem Vorfall etwas zu belegen.
 
 **Pflichten des Moduls:** Fehlt beim nächsten Abgleich ein `sub`, löscht das Modul den gespeicherten Namen dazu, außer es hat einen eigenen, dokumentierten Zweck, den es unter `/vos/records` ausweist (etwa Beiträge, die stehen bleiben). `/vos/erase` gilt weiter. Das Modul ruft höchstens alle 5 Minuten oder bei Bedarf ab und nutzt dafür das `ETag`.
 

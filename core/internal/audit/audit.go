@@ -43,12 +43,14 @@ const (
 	maxIDLen         = 64
 	maxActionLen     = 64
 	maxDetailKeys    = 16
-	maxDetailValue   = 128
 	maxDetailsJSON   = 1024
 	actionPurge      = "audit.purge"
 	purgeActorID     = "audit"
 	purgeDetailCount = "count"
 )
+
+// MaxDetailValue is the most characters one detail value may have.
+const MaxDetailValue = 128
 
 // ErrInvalidEntry wraps every validation error of Append and AppendTx.
 var ErrInvalidEntry = errors.New("audit: invalid entry")
@@ -197,8 +199,8 @@ func validate(e Entry) (string, error) {
 		if !detailKeyPattern.MatchString(k) {
 			return "", fmt.Errorf("%w: detail key must match %s", ErrInvalidEntry, detailKeyPattern)
 		}
-		if !utf8.ValidString(v) || utf8.RuneCountInString(v) > maxDetailValue {
-			return "", fmt.Errorf("%w: detail %q must be valid UTF-8 of at most %d characters", ErrInvalidEntry, k, maxDetailValue)
+		if !utf8.ValidString(v) || utf8.RuneCountInString(v) > MaxDetailValue {
+			return "", fmt.Errorf("%w: detail %q must be valid UTF-8 of at most %d characters", ErrInvalidEntry, k, MaxDetailValue)
 		}
 	}
 	if len(e.Details) == 0 {

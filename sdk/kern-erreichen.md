@@ -60,7 +60,7 @@ Authorization: Basic <client_id:client_secret>
 | `400 invalid_request` | ein Query-Parameter |
 | `405` | andere Methode als `GET` oder `HEAD` (mit `Allow: GET, HEAD`) |
 
-Die Berechtigung erteilt die Administration bei der Installation (der Dialog zeigt „Mitglieder lesen“); das Prüfprotokoll hält sie als `oidc.client_set` mit dem Manifest fest. Einzelne Abrufe kommen nicht ins Prüfprotokoll. Datenschutz: [Verarbeitungsverzeichnis Mitgliederverzeichnis](../docs/datenschutz/mitgliederverzeichnis.md).
+Die Berechtigung erteilt die Administration bei der Installation (der Dialog zeigt „Mitglieder lesen“); das Prüfprotokoll hält sie als `oidc.client_set` mit dem Detail `permissions` (alle Kern-Berechtigungen des Moduls, sortiert, mit Komma getrennt) fest. Einzelne Abrufe kommen nicht ins Prüfprotokoll. Datenschutz: [Verarbeitungsverzeichnis Mitgliederverzeichnis](../docs/datenschutz/mitgliederverzeichnis.md).
 
 ## Anmeldung mit Discovery
 

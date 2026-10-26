@@ -7,7 +7,8 @@
 // The handler belongs on the back channel only (package backchannel): it
 // answers 404 to a request that did not come in over a module's socket.
 // It stores nothing and writes no audit entry; the grant is the stored
-// manifest of the OIDC client (oidc.client_set). Logs name the module, a
+// manifest of the OIDC client, recorded with its permissions in
+// oidc.client_set. Logs name the module, a
 // reason, the count and the status, never a subject, a name or an
 // account ID.
 package memberdir
