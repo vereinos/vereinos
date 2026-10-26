@@ -484,9 +484,20 @@ func TestRecoverRefusesLockedAccount(t *testing.T) {
 // before.
 func TestRecoverRefusesLeavingAccountWithoutAdmin(t *testing.T) {
 	const member = "aaaaaaaa-0000-4000-8000-0000000000c1"
-	for _, leftOn := range []string{"2026-12-31", "2026-10-01"} {
-		t.Run(leftOn, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, leftOn string // "" is today, by the fixture's clock
+		undoable     bool   // the hint may suggest undoing the leaving
+	}{
+		{"future", "2026-12-31", true},
+		{"today", "", false},
+		{"past", "2026-10-01", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			f := newRecoverFixture(t, accountA, accountB)
+			leftOn := tc.leftOn
+			if leftOn == "" {
+				leftOn = f.now.Local().Format(time.DateOnly)
+			}
 			for _, q := range []string{
 				`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at)
 				 VALUES ('` + member + `', 'Zebulon', 'Quirinius', '2000-01-01', '` + leftOn + `', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
@@ -503,6 +514,9 @@ func TestRecoverRefusesLeavingAccountWithoutAdmin(t *testing.T) {
 			}
 			if !strings.Contains(stderr, accountB) || !strings.Contains(stderr, "leaving date") || !strings.Contains(stderr, "--account") {
 				t.Fatalf("stderr lacks the account id or the hint:\n%s", stderr)
+			}
+			if undo := strings.Contains(stderr, "undo the leaving"); undo != tc.undoable {
+				t.Fatalf("hint suggests undoing the leaving: %v, want %v:\n%s", undo, tc.undoable, stderr)
 			}
 			for _, secret := range []string{"Kasse", "Zebulon", "Quirinius", leftOn} {
 				if strings.Contains(stderr, secret) {

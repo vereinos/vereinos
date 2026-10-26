@@ -200,8 +200,13 @@ interface LeaveSectionProps {
   leftOn: string | null;
   status: MemberStatus;
   onLeave: (leftOn: string) => Promise<SubmitResult>;
-  /** Removes a leaving date that lies ahead; offered only while the member is active. */
+  /**
+   * Removes a leaving date that lies ahead; offered only while the member is
+   * active. Resolves once leftOn and status show the result.
+   */
   onCancelLeave?: () => Promise<SubmitResult>;
+  /** The member has an account, as far as the person may see accounts. */
+  hasAccount?: boolean;
 }
 
 /**
@@ -209,7 +214,7 @@ interface LeaveSectionProps {
  * hint about the automatic erasure stands before the button, so it is read
  * before confirming.
  */
-export function LeaveSection({ leftOn, status, onLeave, onCancelLeave }: LeaveSectionProps) {
+export function LeaveSection({ leftOn, status, onLeave, onCancelLeave, hasAccount = false }: LeaveSectionProps) {
   const { t, i18n } = useTranslation();
   const errorText = useFieldErrorText();
   const titleId = useId();
@@ -231,7 +236,8 @@ export function LeaveSection({ leftOn, status, onLeave, onCancelLeave }: LeaveSe
   const cancellable = leftOn !== null && status === 'active' && onCancelLeave !== undefined;
 
   // The button that had the focus is gone once the leaving is cancelled or
-  // has taken effect; the section keeps the focus.
+  // has taken effect; the section keeps the focus. onCancelLeave resolves
+  // only once the member shown is up to date (also after 409 member_left).
   useEffect(() => {
     if (!refocus) return;
     setRefocus(false);
@@ -321,6 +327,7 @@ export function LeaveSection({ leftOn, status, onLeave, onCancelLeave }: LeaveSe
       </form>
       <CancelLeaveDialog
         leftOn={confirming && leftOn ? formatDate(leftOn, i18n.language) : null}
+        hasAccount={hasAccount}
         onClose={() => setConfirming(false)}
         onConfirm={() => void cancelLeave()}
       />
@@ -331,11 +338,13 @@ export function LeaveSection({ leftOn, status, onLeave, onCancelLeave }: LeaveSe
 /** Asks before a leaving date is removed and names the result; Cancel has the focus. */
 function CancelLeaveDialog({
   leftOn,
+  hasAccount,
   onClose,
   onConfirm,
 }: {
   /** The formatted leaving date while the dialog is open, null otherwise. */
   leftOn: string | null;
+  hasAccount: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }) {
@@ -352,7 +361,9 @@ function CancelLeaveDialog({
     <Dialog open={isOpen} title={t('members.leave.cancelTitle')} onClose={onClose}>
       {isOpen && (
         <>
-          <p className="text-body-medium">{t('members.leave.cancelText', { date: leftOn })}</p>
+          <p className="text-body-medium">
+            {t(hasAccount ? 'members.leave.cancelTextAccount' : 'members.leave.cancelText', { date: leftOn })}
+          </p>
           <div className="flex flex-wrap justify-end gap-2">
             <Button ref={cancel} variant="ghost" onClick={onClose}>
               {t('auth.cancel')}

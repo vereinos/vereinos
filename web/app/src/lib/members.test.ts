@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { jsonResponse } from '@/test/render';
 import { ApiError } from './auth';
 import {
+  cancelLeave,
   changedFields,
   createMember,
   filterMembers,
   formatDate,
-  cancelLeave,
   getMember,
   leaveMember,
   listAllMembers,

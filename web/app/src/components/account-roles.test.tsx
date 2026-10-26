@@ -8,7 +8,7 @@ import { AuthProvider } from '@/lib/auth-context';
 import { reloadPage } from '@/lib/reload';
 import { click, flush, jsonResponse, render, SIGNED_IN } from '@/test/render';
 import { renderMembersApp, requests, stubMembersApi } from '@/test/members';
-import { rolesApi } from '@/test/roles';
+import { ADMIN, LESER, rolesApi } from '@/test/roles';
 import { stubWebAuthn } from '@/test/webauthn';
 import { AccountRoles, useRoleAssignments, type RoleAccount } from './account-roles';
 
@@ -421,6 +421,19 @@ describe('roles on the accounts page', () => {
     expect(other.getAttribute('aria-describedby')).toBeNull();
     expect(row('Sabine').textContent).not.toContain('Keine neue Rolle');
     expect(roleRequests(mock)).toEqual([]);
+  });
+
+  it('shows no leaving hint when there is no role left to give', async () => {
+    const leaving = { ...ACCOUNTS[1], member_left_on: '2026-12-31' };
+    await open({
+      roles: [ADMIN, LESER],
+      held: { admin: [ME, 'acc-2'], leser: ['acc-2'] },
+      extra: (_, url) => (url === '/api/v1/accounts' ? jsonResponse({ accounts: [ACCOUNTS[0], leaving, ACCOUNTS[2]] }) : undefined),
+    });
+    expect(chips(row('Klaus'))).toEqual(['Administration', 'Leser']);
+    expect(() => button(row('Klaus'), 'Rolle an Klaus vergeben')).toThrow();
+    expect(row('Klaus').textContent).not.toContain('Keine neue Rolle');
+    expect(row('Klaus').textContent).not.toContain('31.12.2026');
   });
 
   it('shows only the lock hint for a locked account whose member is leaving', async () => {

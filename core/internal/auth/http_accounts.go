@@ -142,7 +142,7 @@ func (h *accountsHandler) lock(w http.ResponseWriter, r *http.Request) {
 		h.failAccount(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toAdminAccountJSON(acc))
+	writeJSON(w, http.StatusOK, h.changedAccountJSON(r, acc))
 }
 
 func (h *accountsHandler) unlock(w http.ResponseWriter, r *http.Request) {
@@ -168,7 +168,25 @@ func (h *accountsHandler) unlock(w http.ResponseWriter, r *http.Request) {
 		h.failAccount(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toAdminAccountJSON(acc))
+	writeJSON(w, http.StatusOK, h.changedAccountJSON(r, acc))
+}
+
+// changedAccountJSON is the answer of lock and unlock. These need
+// access.AccountsManage, but the member's leaving date is shown only with
+// access.AccountsRead (docs/datenschutz/anmeldung.md), so without it the
+// field stays null. A failed check counts as no right.
+func (h *accountsHandler) changedAccountJSON(r *http.Request, acc Account) adminAccountJSON {
+	j := toAdminAccountJSON(acc)
+	if j.MemberLeftOn == nil {
+		return j
+	}
+	if _, err := h.authz.Authorize(r, access.AccountsRead); err != nil {
+		if !errors.Is(err, access.ErrForbidden) && !errors.Is(err, access.ErrUnauthenticated) {
+			slog.WarnContext(r.Context(), "accounts api: read check failed", "err", err)
+		}
+		j.MemberLeftOn = nil
+	}
+	return j
 }
 
 func (h *accountsHandler) deleteAccount(w http.ResponseWriter, r *http.Request) {

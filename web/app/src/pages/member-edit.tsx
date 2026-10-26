@@ -60,6 +60,7 @@ export function MemberEditPage() {
   const [page, setPage] = useState<PageState>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState('');
+  const [hasAccount, setHasAccount] = useState(false);
 
   // Back to the list with the filter the person came from.
   const from = (location.state as { status?: unknown } | null)?.status;
@@ -137,11 +138,13 @@ export function MemberEditPage() {
       setNotice(t('members.leave.cancelDone'));
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && err.code === 'member_left') {
-        // The leaving day has come meanwhile: show the member as it is now.
-        getMember(member.id).then(
-          (m) => setPage({ state: 'ready', member: m }),
-          () => setAttempt((n) => n + 1),
-        );
+        // The leaving day has come meanwhile: show the member as it is now,
+        // before the section decides where the focus goes.
+        try {
+          setPage({ state: 'ready', member: await getMember(member.id) });
+        } catch {
+          setAttempt((n) => n + 1);
+        }
         return { message: t('members.leave.cancelLeft') };
       }
       const { problem, result } = submitError(err);
@@ -202,8 +205,14 @@ export function MemberEditPage() {
             cancelTo={listPath}
             onSubmit={save}
           />
-          <LeaveSection leftOn={member.leftOn} status={member.status} onLeave={leave} onCancelLeave={cancel} />
-          <AccessSection member={member} />
+          <LeaveSection
+            leftOn={member.leftOn}
+            status={member.status}
+            onLeave={leave}
+            onCancelLeave={cancel}
+            hasAccount={hasAccount}
+          />
+          <AccessSection member={member} onAccount={setHasAccount} />
           <DeliverySection member={member} />
         </>
       )}
@@ -267,7 +276,7 @@ async function loadAccess(memberId: string, signal?: AbortSignal): Promise<Acces
  * "Access to the administration": invite the member, show the open
  * invitation or the account. Only shown to whoever may read accounts.
  */
-function AccessSection({ member }: { member: Member }) {
+function AccessSection({ member, onAccount }: { member: Member; onAccount: (has: boolean) => void }) {
   const { t, i18n } = useTranslation();
   const { auth } = useAuth();
   const handleError = useApiError();
@@ -351,6 +360,10 @@ function AccessSection({ member }: { member: Member }) {
       setAccess({ state: 'ready' });
       setStatus(t('accounts.notice.revoked'));
     });
+
+  // The leaving section words its question by whether there is an account.
+  const has = access.state === 'ready' && access.account !== undefined;
+  useEffect(() => onAccount(has), [has, onAccount]);
 
   if (access.state === 'hidden') return null;
   const left = member.status === 'left';

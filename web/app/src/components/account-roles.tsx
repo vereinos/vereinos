@@ -378,7 +378,7 @@ export function AccountRoles({ account, roles }: { account: RoleAccount; roles: 
           {t('roles.account.assign')}
         </Button>
       )}
-      {canWrite && leavingOn && (
+      {editable && assignable && leavingOn && (
         <p id={leavingId} className="text-body-small text-on-surface-variant">
           {t('roles.account.leaving', { date: formatDate(leavingOn, i18n.language) })}
         </p>

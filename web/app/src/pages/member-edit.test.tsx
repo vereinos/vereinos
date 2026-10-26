@@ -10,6 +10,7 @@ import {
   requests,
   stubMembersApi,
   type,
+  type ApiMember,
 } from '@/test/members';
 
 function input(root: Element, name: string) {
@@ -360,9 +361,39 @@ describe('cancelling a leaving', () => {
     return d;
   }
 
-  async function openPage(left_on: string | null, override?: NonNullable<Parameters<typeof stubMembersApi>[0]>['override']) {
+  async function openPage(
+    left_on: string | null,
+    override?: NonNullable<Parameters<typeof stubMembersApi>[0]>['override'],
+    { account = false } = {},
+  ) {
     const m = apiMember('Ada', 'Lovelace', { left_on });
-    const api = stubMembersApi({ members: [m], override });
+    // With account: the account API names an account of the member.
+    const accounts = (method: string, url: string) => {
+      if (!account || method !== 'GET') return undefined;
+      if (url === '/api/v1/accounts') {
+        return jsonResponse({
+          accounts: [
+            {
+              id: 'acc-1',
+              display_name: 'Kassenwart',
+              created_at: '2026-10-01T09:00:00Z',
+              member_id: m.id,
+              status: 'active',
+              disabled_at: null,
+              disabled_reason: null,
+              locked_roles: [],
+              member_left_on: left_on,
+            },
+          ],
+        });
+      }
+      if (url === '/api/v1/accounts/invites') return jsonResponse({ invites: [] });
+      return undefined;
+    };
+    const api = stubMembersApi({
+      members: [m],
+      override: (method, url, init) => override?.(method, url, init) ?? accounts(method, url),
+    });
     const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     const section = byText(app.container, 'section', 'Austrittsdatum');
@@ -376,9 +407,8 @@ describe('cancelling a leaving', () => {
     const { app, m, mock, section } = await openPage('2026-12-31');
     await click(cancelButton(section));
     const dialog = openDialog();
-    expect(dialog.textContent).toContain(
-      'Der Austritt zum 31.12.2026 wird gelöscht. Das Konto bleibt aktiv und kann wieder Rollen bekommen.',
-    );
+    expect(dialog.textContent).toContain('Der Austritt zum 31.12.2026 wird gelöscht. Die Person bleibt Mitglied.');
+    expect(dialog.textContent).not.toContain('Konto');
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     expect(dialog.contains(document.activeElement)).toBe(true);
 
@@ -391,6 +421,13 @@ describe('cancelling a leaving', () => {
     expect(cancelButton(section)).toBeNull();
     expect(app.text()).not.toContain('Austritt zum');
     expect(document.activeElement?.textContent).toBe('Austritt');
+  });
+
+  it('names the account in the question when the member has one', async () => {
+    const { section } = await openPage('2026-12-31', undefined, { account: true });
+    await click(cancelButton(section));
+    expect(openDialog().textContent).toContain(de.members.leave.cancelTextAccount.replace('{{date}}', '31.12.2026'));
+    expect(openDialog().textContent).toContain('Konto bleibt aktiv');
   });
 
   it('changes nothing when "Abbrechen" is chosen', async () => {
@@ -416,17 +453,31 @@ describe('cancelling a leaving', () => {
   });
 
   it('says so on 409 member_left and loads the member again', async () => {
-    const { app, db, m, mock, section } = await openPage('2026-12-31');
+    // The reload after the 409 answers only when released.
+    const ref: { id?: string; db?: Map<string, ApiMember> } = {};
+    let release = () => {};
+    const reloaded = new Promise<void>((r) => (release = r));
+    const { app, db, m, mock, section } = await openPage('2026-12-31', (method, url) =>
+      method === 'GET' && url === `/api/v1/members/${ref.id}` && ref.db?.get(ref.id!)?.status === 'left'
+        ? reloaded.then(() => jsonResponse(ref.db!.get(ref.id!)))
+        : undefined,
+    );
+    Object.assign(ref, { id: m.id, db });
     // Meanwhile the leaving day has come.
     db.set(m.id, { ...m, left_on: '2026-10-22', status: 'left', erase_after: '2036-12-31' });
+    cancelButton(section)!.focus();
     await click(cancelButton(section));
     await click(byText(openDialog(), 'button', 'Zurücknehmen'));
+    await flush();
+    release();
     await flush();
     await flush();
     expect(section.querySelector('[aria-live]')?.textContent).toBe(de.members.leave.cancelLeft);
     expect(requests(mock).filter((r) => r === `GET /api/v1/members/${m.id}`)).toHaveLength(2);
     expect(app.container.querySelector('section[aria-label="Mitgliedschaft"]')?.textContent).toContain('Ausgetreten');
     expect(cancelButton(section)).toBeNull();
+    // The button vanished only after the reload; the section keeps the focus.
+    expect(document.activeElement).toBe(section.querySelector('h2'));
   });
 
   it.each([
@@ -438,7 +489,7 @@ describe('cancelling a leaving', () => {
   });
 
   it('has the texts in de and en', () => {
-    for (const key of ['cancel', 'cancelTitle', 'cancelText', 'cancelConfirm', 'cancelDone', 'cancelForbidden', 'cancelLeft'] as const) {
+    for (const key of ['cancel', 'cancelTitle', 'cancelText', 'cancelTextAccount', 'cancelConfirm', 'cancelDone', 'cancelForbidden', 'cancelLeft'] as const) {
       expect(de.members.leave[key], key).toBeTruthy();
       expect(en.members.leave[key], key).toBeTruthy();
     }

@@ -634,4 +634,18 @@ func TestAccountsMemberLeftOn(t *testing.T) {
 			t.Fatalf("%s without date: member_left_on = %v (present %v)", path, v, ok)
 		}
 	}
+
+	// Lock and unlock need only core.accounts.manage; without
+	// core.accounts.read the leaving date stays hidden.
+	e.authz.rights[e.id] = []access.Right{access.AccountsManage}
+	for _, path := range []string{"/lock", "/unlock"} {
+		r := e.accounts("POST", "/"+accL+path, nil, e.admin)
+		wantStatus(t, r, http.StatusOK, "")
+		if v, ok := r.body["member_left_on"]; !ok || v != nil {
+			t.Fatalf("%s without read right: member_left_on = %v (present %v)", path, v, ok)
+		}
+		if r.body["member_id"] != memberB {
+			t.Fatalf("%s without read right: member_id = %v", path, r.body["member_id"])
+		}
+	}
 }
