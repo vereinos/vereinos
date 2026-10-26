@@ -164,9 +164,14 @@ func addRelay(f *composeFile, svc *composeService, m *manifest.Manifest, ing *In
 		// the core under the alias "core" (manifest.CoreURL); module IDs
 		// never take that name.
 		Networks: composeNetworks{Names: []string{Network(m.ID)}, Aliases: map[string][]string{Network(m.ID): {relayCoreAlias}}},
-		Volumes:  []composeMount{{Type: "bind", Source: composeLiteral(ing.Dir), Target: relayMount}},
-		Restart:  "unless-stopped",
-		Logging:  moduleLogging(),
+		// The module's name likewise only in its network (see the module
+		// service below): while the module is down, a host search domain
+		// would send the requests of the surface to <id>.<domain>.
+		DNSSearch: []string{"."},
+		DNSOpt:    []string{"ndots:1"},
+		Volumes:   []composeMount{{Type: "bind", Source: composeLiteral(ing.Dir), Target: relayMount}},
+		Restart:   "unless-stopped",
+		Logging:   moduleLogging(),
 		Labels: map[string]string{
 			"org.vereinos.module":  m.ID,
 			"org.vereinos.version": m.Version,

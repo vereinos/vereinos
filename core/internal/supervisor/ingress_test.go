@@ -57,6 +57,9 @@ func TestComposeRelay(t *testing.T) {
 		"cpus":          0.25,
 		// The alias "core" only in the module's network.
 		"networks": map[string]any{"vos-mod-imkerei": map[string]any{"aliases": []any{"core"}}},
+		// The module's name never goes to the host's DNS.
+		"dns_search": []any{"."},
+		"dns_opt":    []any{"ndots:1"},
 		// Exactly one bind mount: the module's own socket directory.
 		"volumes": []any{map[string]any{"type": "bind", "source": ing.Dir, "target": "/run/vos-ingress"}},
 		"restart": "unless-stopped",
@@ -153,8 +156,11 @@ func TestComposeCoreURL(t *testing.T) {
 		if _, pg := f.Services["db"]; pg && mod.DependsOn[dbService].Condition != "service_healthy" {
 			t.Errorf("%s: module no longer waits for db: %v", name, mod.DependsOn)
 		}
-		if len(rel.DNSSearch)+len(rel.DNSOpt)+len(rel.DependsOn) != 0 {
-			t.Errorf("%s: relay %+v", name, rel)
+		if !slices.Equal(rel.DNSSearch, []string{"."}) || !slices.Equal(rel.DNSOpt, []string{"ndots:1"}) || len(rel.DependsOn) != 0 {
+			t.Errorf("%s: relay DNS and order %+v", name, rel)
+		}
+		if db, ok := f.Services["db"]; ok && len(db.DNSSearch)+len(db.DNSOpt) != 0 {
+			t.Errorf("%s: db DNS %+v", name, db)
 		}
 		if !strings.Contains(string(out), `"core"`) || strings.Count(string(out), `"aliases"`) != 1 {
 			t.Errorf("%s: alias core not exactly once", name)

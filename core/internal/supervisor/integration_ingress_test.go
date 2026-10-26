@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -110,7 +111,7 @@ func TestIntegrationRelay(t *testing.T) {
 		t.Errorf("socket: %v %v", fi, err)
 	}
 
-	inspect := func(service string) (mounts []string, networks map[string]any, ports map[string]any) {
+	inspect := func(service string) (mounts []string, networks map[string]any, ports map[string]any, dns []string) {
 		t.Helper()
 		cid, err := dockerRun(ctx, "", "ps", "-q", "--filter", "label=com.docker.compose.project="+Project(id), "--filter", "label=com.docker.compose.service="+service)
 		if err != nil || cid == "" || strings.Contains(cid, "\n") {
@@ -121,7 +122,11 @@ func TestIntegrationRelay(t *testing.T) {
 			t.Fatal(err)
 		}
 		var c struct {
-			HostConfig      struct{ PortBindings map[string]any }
+			HostConfig struct {
+				PortBindings map[string]any
+				DNSSearch    []string `json:"DnsSearch"`
+				DNSOptions   []string `json:"DnsOptions"`
+			}
 			NetworkSettings struct{ Networks map[string]any }
 			Mounts          []struct{ Source, Destination string }
 		}
@@ -131,18 +136,25 @@ func TestIntegrationRelay(t *testing.T) {
 		for _, m := range c.Mounts {
 			mounts = append(mounts, m.Source+":"+m.Destination)
 		}
-		return mounts, c.NetworkSettings.Networks, c.HostConfig.PortBindings
+		return mounts, c.NetworkSettings.Networks, c.HostConfig.PortBindings, append(c.HostConfig.DNSSearch, c.HostConfig.DNSOptions...)
 	}
 	// The module has no mount and only its internal network.
-	mounts, nets, ports := inspect(id)
+	mounts, nets, ports, dns := inspect(id)
 	if len(mounts) != 0 || len(nets) != 1 || nets[Network(id)] == nil || len(ports) != 0 {
 		t.Errorf("module: mounts %v, networks %v, ports %v", mounts, nets, ports)
 	}
 	if internal, err := dockerRun(ctx, "", "network", "inspect", "--format", "{{.Internal}}", Network(id)); err != nil || internal != "true" {
 		t.Errorf("network internal: %q %v", internal, err)
 	}
+	// Module and relay resolve names only in their network (search ".", ndots).
+	if !slices.Equal(dns, []string{".", "ndots:1"}) {
+		t.Errorf("module DNS: %v", dns)
+	}
 	// The relay has exactly its socket directory and no port either.
-	mounts, nets, ports = inspect(relayService)
+	mounts, nets, ports, dns = inspect(relayService)
+	if !slices.Equal(dns, []string{".", "ndots:1"}) {
+		t.Errorf("relay DNS: %v", dns)
+	}
 	if len(mounts) != 1 || mounts[0] != filepath.Join(idir, id)+":"+relayMount || len(nets) != 1 || len(ports) != 0 {
 		t.Errorf("relay: mounts %v, networks %v, ports %v", mounts, nets, ports)
 	}
