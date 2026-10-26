@@ -159,11 +159,10 @@ func TestSignIn(t *testing.T) {
 	if err != nil || ex.Account == nil {
 		t.Fatalf("account not stored: %+v, %v", ex, err)
 	}
-	if r := e.get("/", c); r.Header.Get("Location") != "/api/v1/me" {
-		t.Fatalf("/ with session: %s", r.Header.Get("Location"))
-	}
-	if r := e.get("/"); r.Header.Get("Location") != "/login" {
-		t.Fatalf("/ without session: %s", r.Header.Get("Location"))
+	req := httptest.NewRequest("GET", "/", nil)
+	req.AddCookie(c)
+	if sub, ok := e.svc.Subject(req); !ok || sub != "sub-ada" {
+		t.Fatal("no session after sign-in")
 	}
 
 	// The database holds the hash of the cookie value, not the value.
@@ -177,8 +176,6 @@ func TestSignIn(t *testing.T) {
 	}
 
 	// The session holds exactly one hour.
-	req := httptest.NewRequest("GET", "/", nil)
-	req.AddCookie(c)
 	e.advance(SessionTTL - time.Second)
 	if sub, ok := e.svc.Subject(req); !ok || sub != "sub-ada" {
 		t.Fatal("session ended early")
@@ -309,5 +306,81 @@ func TestSilentSignIn(t *testing.T) {
 	ok := e.callback(s1, e.code(s1, e.core.IDClaims("sub-tab", s1.q.Get("nonce"), e.now)))
 	if c := sessionOf(ok, "chat_session"); ok.StatusCode != http.StatusFound || c == nil || c.Secure {
 		t.Fatalf("silent sign-in: %d %+v", ok.StatusCode, c)
+	}
+}
+
+func (e *env) logout(origin string, cookies ...*http.Cookie) *http.Response {
+	e.t.Helper()
+	req, _ := http.NewRequest("POST", e.srv.URL+"/logout", nil)
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	resp, err := e.srv.Client().Do(req)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp
+}
+
+func TestLogout(t *testing.T) {
+	const moduleURL = "https://chat-k7m2qx9a.verein.example"
+	e := newEnv(t, moduleURL)
+	signIn := func() *http.Cookie {
+		s := e.start("/login")
+		c := sessionOf(e.callback(s, e.code(s, e.core.IDClaims("sub-ada", s.q.Get("nonce"), e.now))), "__Host-chat_session")
+		if c == nil {
+			t.Fatal("no session")
+		}
+		return c
+	}
+	valid := func(c *http.Cookie) bool {
+		req := httptest.NewRequest("GET", "/api/v1/me", nil)
+		req.AddCookie(c)
+		_, ok := e.svc.Subject(req)
+		return ok
+	}
+	c, other := signIn(), signIn()
+
+	// Another site cannot sign people out.
+	for _, origin := range []string{"", "https://evil.example", "https://verein.example", moduleURL + "/"} {
+		if r := e.logout(origin, c); r.StatusCode != http.StatusForbidden {
+			t.Fatalf("origin %q: %d", origin, r.StatusCode)
+		}
+	}
+	if !valid(c) {
+		t.Fatal("session gone after refused logout")
+	}
+
+	r := e.logout(moduleURL, c)
+	if r.StatusCode != http.StatusNoContent {
+		t.Fatalf("logout: %d", r.StatusCode)
+	}
+	gone := sessionOf(r, "__Host-chat_session")
+	if gone == nil || gone.MaxAge >= 0 || gone.Value != "" || gone.Path != "/" || !gone.Secure || !gone.HttpOnly {
+		t.Fatalf("cookie after logout: %+v", gone)
+	}
+	if valid(c) {
+		t.Fatal("old cookie still valid")
+	}
+	if _, err := e.st.SessionSubject(context.Background(), store.HashToken(c.Value), e.now); err != store.ErrNotFound {
+		t.Fatalf("session row: %v", err)
+	}
+	// The other browser stays signed in.
+	if !valid(other) {
+		t.Fatal("other session ended")
+	}
+	// Without or with an unknown cookie: 204 as well.
+	if r := e.logout(moduleURL); r.StatusCode != http.StatusNoContent {
+		t.Fatalf("without cookie: %d", r.StatusCode)
+	}
+	if r := e.logout(moduleURL, &http.Cookie{Name: "__Host-chat_session", Value: "unknown"}); r.StatusCode != http.StatusNoContent {
+		t.Fatalf("unknown cookie: %d", r.StatusCode)
+	}
+	if r := e.get("/logout"); r.StatusCode != http.StatusNotFound && r.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("GET /logout: %d", r.StatusCode)
 	}
 }

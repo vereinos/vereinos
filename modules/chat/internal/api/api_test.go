@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"codeberg.org/oerm/vereinos/modules/chat/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 )
@@ -184,12 +185,179 @@ func (e *env) list(subject string) []store.Summary {
 	return out.Conversations
 }
 
+// fakeDirectory is the member directory with fixed answers; checks counts
+// the calls of Check.
+type fakeDirectory struct {
+	mu        sync.Mutex
+	available bool
+	people    []directory.Person
+	checks    int
+}
+
+func (d *fakeDirectory) People(context.Context) ([]directory.Person, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.available {
+		return nil, false
+	}
+	return append([]directory.Person(nil), d.people...), true
+}
+
+func (d *fakeDirectory) Name(_ context.Context, subject string) (string, bool, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.available {
+		return "", false, false
+	}
+	for _, p := range d.people {
+		if p.Subject == subject {
+			return p.Name, true, true
+		}
+	}
+	return "", false, true
+}
+
+func (d *fakeDirectory) Check(ctx context.Context, subjects []string) (bool, bool) {
+	d.mu.Lock()
+	d.checks++
+	d.mu.Unlock()
+	for _, s := range subjects {
+		_, found, available := d.Name(ctx, s)
+		if !available {
+			return false, false
+		}
+		if !found {
+			return false, true
+		}
+	}
+	return true, d.available
+}
+
+func (d *fakeDirectory) set(available bool, people ...directory.Person) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.available, d.people = available, people
+}
+
+// withDirectory restarts the API of e with dir and the core address.
+func (e *env) withDirectory(dir *fakeDirectory) {
+	e.api = New(e.st, e.hub, cookieAuth{}, Options{ModuleURL: moduleURL, CoreURL: "https://verein.example", Directory: dir, Now: e.clock, Burst: 100000})
+	mux := http.NewServeMux()
+	e.api.Register(mux)
+	e.srv = httptest.NewServer(mux)
+	e.t.Cleanup(e.srv.Close)
+}
+
 func TestMe(t *testing.T) {
 	e := newEnv(t, events.Options{})
-	e.account("a")
+	e.account("a", "b")
 	r := e.call("a", "GET", "/api/v1/me", nil)
-	if r.status != 200 || strings.TrimSpace(string(r.body)) != `{"subject":"a"}` {
+	if r.status != 200 || strings.TrimSpace(string(r.body)) != `{"subject":"a","name":null,"core_url":""}` {
 		t.Fatalf("%d %s", r.status, r.body)
+	}
+	dir := &fakeDirectory{}
+	dir.set(true, directory.Person{Subject: "a", Name: "Ada"})
+	e.withDirectory(dir)
+	r = e.call("a", "GET", "/api/v1/me", nil)
+	if r.status != 200 || strings.TrimSpace(string(r.body)) != `{"subject":"a","name":"Ada","core_url":"https://verein.example"}` {
+		t.Fatalf("%d %s", r.status, r.body)
+	}
+	// Not in the directory, or no directory: name is null.
+	for _, available := range []bool{true, false} {
+		dir.set(available)
+		r = e.call("a", "GET", "/api/v1/me", nil)
+		if !strings.Contains(string(r.body), `"name":null`) {
+			t.Fatalf("available %v: %s", available, r.body)
+		}
+	}
+	if r := e.call("", "GET", "/api/v1/me", nil); r.status != 401 {
+		t.Fatalf("without session: %d", r.status)
+	}
+}
+
+func TestPeople(t *testing.T) {
+	e := newEnv(t, events.Options{})
+	e.account("a")
+	if r := e.call("a", "GET", "/api/v1/people", nil); r.status != 503 || r.errCode() != "directory_unavailable" {
+		t.Fatalf("without directory: %d %s", r.status, r.body)
+	}
+	dir := &fakeDirectory{}
+	e.withDirectory(dir)
+	if r := e.call("a", "GET", "/api/v1/people", nil); r.status != 503 || r.errCode() != "directory_unavailable" {
+		t.Fatalf("not available: %d %s", r.status, r.body)
+	}
+	dir.set(true, directory.Person{Subject: "a", Name: "Ada"}, directory.Person{Subject: "z", Name: "Zoe"})
+	r := e.call("a", "GET", "/api/v1/people", nil)
+	if r.status != 200 || strings.TrimSpace(string(r.body)) != `{"people":[{"subject":"a","name":"Ada"},{"subject":"z","name":"Zoe"}]}` {
+		t.Fatalf("%d %s", r.status, r.body)
+	}
+	if r := e.call("", "GET", "/api/v1/people", nil); r.status != 401 {
+		t.Fatalf("without session: %d", r.status)
+	}
+}
+
+// TestAddWithDirectory: with an available directory, a subject must be in
+// it and gets an account row; one only in accounts is refused. Without it
+// part 1 holds (only accounts).
+func TestAddWithDirectory(t *testing.T) {
+	e := newEnv(t, events.Options{})
+	e.account("lead", "old")
+	dir := &fakeDirectory{}
+	dir.set(true, directory.Person{Subject: "lead", Name: "L"}, directory.Person{Subject: "fresh", Name: "F"}, directory.Person{Subject: "fresh2", Name: "F2"}, directory.Person{Subject: "fresh3", Name: "F3"})
+	e.withDirectory(dir)
+	accounts := func(subject string) bool {
+		ex, err := e.st.Export(context.Background(), subject)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ex.Account != nil
+	}
+
+	r := e.call("lead", "POST", "/api/v1/conversations/direct", map[string]string{"subject": "fresh"})
+	if r.status != 201 || !accounts("fresh") {
+		t.Fatalf("direct with directory subject: %d %s", r.status, r.body)
+	}
+	for _, tc := range []struct {
+		name, path string
+		body       any
+	}{
+		{"direct", "/api/v1/conversations/direct", map[string]string{"subject": "old"}},
+		{"group", "/api/v1/conversations/groups", map[string]any{"name": "g", "members": []string{"fresh", "old"}}},
+	} {
+		if r := e.call("lead", "POST", tc.path, tc.body); r.status != 400 || r.errCode() != "unknown_subject" {
+			t.Fatalf("%s with subject only in accounts: %d %s", tc.name, r.status, r.body)
+		}
+	}
+	r = e.call("lead", "POST", "/api/v1/conversations/groups", map[string]any{"name": "g", "members": []string{"lead", "fresh2"}})
+	if r.status != 201 || !accounts("fresh2") {
+		t.Fatalf("group with directory subjects: %d %s", r.status, r.body)
+	}
+	var g store.Conversation
+	r.decode(t, &g)
+	path := fmt.Sprintf("/api/v1/conversations/%d/members", g.ID)
+	if r := e.call("lead", "POST", path, map[string]string{"subject": "old"}); r.status != 400 || r.errCode() != "unknown_subject" {
+		t.Fatalf("member only in accounts: %d %s", r.status, r.body)
+	}
+	if r := e.call("lead", "POST", path, map[string]string{"subject": "fresh3"}); r.status != 200 || !accounts("fresh3") {
+		t.Fatalf("member from directory: %d %s", r.status, r.body)
+	}
+	if r := e.call("lead", "POST", "/api/v1/conversations/direct", map[string]string{"subject": "lead"}); r.status != 400 || r.errCode() != "self" {
+		t.Fatalf("oneself: %d %s", r.status, r.body)
+	}
+
+	// Directory not available: part 1, only accounts.
+	dir.set(false)
+	if r := e.call("lead", "POST", "/api/v1/conversations/direct", map[string]string{"subject": "old"}); r.status != 201 {
+		t.Fatalf("direct without directory, account: %d %s", r.status, r.body)
+	}
+	if r := e.call("lead", "POST", "/api/v1/conversations/direct", map[string]string{"subject": "never"}); r.status != 400 || r.errCode() != "unknown_subject" || accounts("never") {
+		t.Fatalf("direct without directory, no account: %d %s", r.status, r.body)
+	}
+	if r := e.call("lead", "POST", "/api/v1/conversations/groups", map[string]any{"name": "g", "members": []string{"old", "never"}}); r.status != 400 || r.errCode() != "unknown_subject" {
+		t.Fatalf("group without directory: %d %s", r.status, r.body)
+	}
+	if r := e.call("lead", "POST", path, map[string]string{"subject": "old"}); r.status != 200 {
+		t.Fatalf("member without directory: %d %s", r.status, r.body)
 	}
 }
 

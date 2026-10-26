@@ -1,0 +1,71 @@
+{
+  "app": {
+    "name": "Chat",
+    "loading": "Lädt …",
+    "failed": "Der Chat ist gerade nicht erreichbar.",
+    "retry": "Erneut versuchen"
+  },
+  "list": {
+    "title": "Gespräche",
+    "new": "Neues Gespräch",
+    "menu": "Weitere Optionen",
+    "logout": "Abmelden",
+    "empty": "Noch keine Gespräche.",
+    "privacy": "Der Chat hat keine Ende-zu-Ende-Verschlüsselung. Nachrichten werden nach 12 Monaten gelöscht.",
+    "unread_one": "{{count}} ungelesene Nachricht",
+    "unread_other": "{{count}} ungelesene Nachrichten",
+    "noMessages": "Noch keine Nachricht",
+    "choose": "Wähle links ein Gespräch aus oder beginne ein neues."
+  },
+  "names": {
+    "former": "Ehemaliges Mitglied",
+    "unavailable": "Name nicht verfügbar",
+    "loading": "…",
+    "banner": "Namen sind gerade nicht verfügbar. Gespräche und Nachrichten gehen trotzdem."
+  },
+  "history": {
+    "back": "Zurück zu den Gesprächen",
+    "log": "Nachrichten",
+    "older": "Ältere Nachrichten laden",
+    "loadingOlder": "Ältere Nachrichten werden geladen …",
+    "empty": "Noch keine Nachrichten. Schreib die erste.",
+    "edited": "(bearbeitet)",
+    "deleted": "Nachricht gelöscht",
+    "you": "Du",
+    "notFound": "Dieses Gespräch gibt es nicht oder nicht mehr."
+  },
+  "composer": {
+    "label": "Nachricht",
+    "placeholder": "Nachricht schreiben",
+    "send": "Senden",
+    "hintDesktop": "Enter sendet, Umschalt + Enter macht eine neue Zeile.",
+    "counter": "{{count}} von {{max}} Zeichen",
+    "tooLong": "Die Nachricht ist zu lang: höchstens {{max}} Zeichen."
+  },
+  "newConversation": {
+    "title": "Neues Gespräch",
+    "search": "Person suchen",
+    "none": "Niemand gefunden.",
+    "nobody": "Es gibt noch niemanden, dem du schreiben kannst.",
+    "unavailable": "Die Liste der Mitglieder ist gerade nicht verfügbar. Versuche es später noch einmal.",
+    "start": "Gespräch mit {{name}} beginnen"
+  },
+  "errors": {
+    "invalid_body": "Die Nachricht wurde nicht angenommen. Leere Nachrichten und Steuerzeichen gehen nicht.",
+    "too_large": "Die Nachricht ist zu lang.",
+    "rate_limited": "Zu viele Nachrichten auf einmal. Warte einen Moment und sende noch einmal.",
+    "not_found": "Dieses Gespräch gibt es nicht mehr.",
+    "unknown_subject": "Diese Person kann gerade nicht angeschrieben werden.",
+    "network": "Keine Verbindung. Die Nachricht ist noch im Feld; sende sie gleich noch einmal.",
+    "not_signed_in": "Die Anmeldung wird erneuert. Die Nachricht bleibt im Feld.",
+    "generic": "Das hat nicht geklappt. Versuche es noch einmal."
+  },
+  "session": {
+    "expiredTitle": "Sitzung abgelaufen",
+    "expiredText": "Melde dich neu an, um weiterzuschreiben.",
+    "signIn": "Anmelden",
+    "signedOutTitle": "Abgemeldet aus dem Chat",
+    "signedOutText": "Abgemeldet aus dem Chat. Im Verein bist du weiter angemeldet.",
+    "signInAgain": "Wieder anmelden"
+  }
+}

@@ -13,10 +13,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/chat/internal/config"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/fakecore"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/webui"
 )
 
 const (
@@ -117,36 +119,14 @@ func TestFlowAndLogs(t *testing.T) {
 	c := newClient(t, "http://"+ln.Addr().String())
 
 	var leaks []string // values no log line may hold
-	signIn := func(sub string) *http.Cookie {
-		resp := c.do("GET", "/login", nil, nil)
-		resp.Body.Close()
-		loc, _ := url.Parse(resp.Header.Get("Location"))
-		q := loc.Query()
-		var binding *http.Cookie
-		for _, ck := range resp.Cookies() {
-			if ck.Name == "__Host-chat_login" {
-				binding = ck
-			}
-		}
-		idt := core.IDToken(core.IDClaims(sub, q.Get("nonce"), time.Now()))
-		code := core.IssueCode(q.Get("code_challenge"), q.Get("redirect_uri"), idt)
-		resp = c.do("GET", "/callback?"+url.Values{"code": {code}, "state": {q.Get("state")}, "iss": {issuer}}.Encode(), nil, []*http.Cookie{binding})
-		resp.Body.Close()
-		var session *http.Cookie
-		for _, ck := range resp.Cookies() {
-			if ck.Name == "__Host-chat_session" {
-				session = ck
-			}
-		}
-		if session == nil {
-			t.Fatalf("no session for %s: %d", sub, resp.StatusCode)
-		}
-		leaks = append(leaks, sub, q.Get("state"), q.Get("nonce"), code, idt, binding.Value, session.Value)
-		return session
+	login := func(sub string) *http.Cookie {
+		ck, secrets := signIn(t, c, core, sub)
+		leaks = append(leaks, secrets...)
+		return ck
 	}
-	ada := signIn("pairwise-ada-Qw3")
-	adaPhone := signIn("pairwise-ada-Qw3") // a second browser
-	bob := signIn("pairwise-bob-Zt8")
+	ada := login("pairwise-ada-Qw3")
+	adaPhone := login("pairwise-ada-Qw3") // a second browser
+	bob := login("pairwise-bob-Zt8")
 
 	resp := c.do("POST", "/api/v1/conversations/groups", map[string]any{"name": "Geheimrat", "members": []string{"pairwise-bob-Zt8"}}, []*http.Cookie{ada})
 	var g struct {
@@ -230,6 +210,118 @@ func TestFlowAndLogs(t *testing.T) {
 			if l != "" && strings.Contains(line, l) {
 				t.Errorf("log line holds %.20q: %s", l, line)
 			}
+		}
+	}
+}
+
+// signIn runs the sign-in of sub through the fake core and returns the
+// session cookie and the values of the flow no log may hold.
+func signIn(t *testing.T, c *client, core *fakecore.Core, sub string) (*http.Cookie, []string) {
+	t.Helper()
+	resp := c.do("GET", "/login", nil, nil)
+	resp.Body.Close()
+	loc, _ := url.Parse(resp.Header.Get("Location"))
+	q := loc.Query()
+	var binding *http.Cookie
+	for _, ck := range resp.Cookies() {
+		if ck.Name == "__Host-chat_login" {
+			binding = ck
+		}
+	}
+	idt := core.IDToken(core.IDClaims(sub, q.Get("nonce"), time.Now()))
+	code := core.IssueCode(q.Get("code_challenge"), q.Get("redirect_uri"), idt)
+	resp = c.do("GET", "/callback?"+url.Values{"code": {code}, "state": {q.Get("state")}, "iss": {issuer}}.Encode(), nil, []*http.Cookie{binding})
+	resp.Body.Close()
+	var session *http.Cookie
+	for _, ck := range resp.Cookies() {
+		if ck.Name == "__Host-chat_session" {
+			session = ck
+		}
+	}
+	if session == nil {
+		t.Fatalf("no session for %s: %d", sub, resp.StatusCode)
+	}
+	return session, []string{sub, q.Get("state"), q.Get("nonce"), code, idt, binding.Value, session.Value}
+}
+
+// TestUIDirectoryLogout runs the parts of the web UI against the server:
+// the shell without session, names from the core's directory, a direct
+// conversation with an account that never opened the chat, and signing
+// out. No log line holds a name or the secret.
+func TestUIDirectoryLogout(t *testing.T) {
+	logs := captureLogs(t)
+	core := fakecore.New(t, issuer, "chat", secret)
+	const ada, carl = "pairwise-ada-Qw3", "pairwise-carl-Hn5"
+	core.SetMembers(fakecore.Member{Sub: ada, Name: "Ada Lovelace"}, fakecore.Member{Sub: carl, Name: "Carl Geheimname"})
+	cfg := config.Config{
+		ModuleID: "chat", ModuleURL: moduleURL, Issuer: issuer, ClientID: "chat", ClientSecret: secret,
+		CoreURL: core.URL(), DataDir: t.TempDir(), RetentionDays: 365,
+	}
+	ui := webui.New(fstest.MapFS{
+		"index.html":  {Data: []byte(`<!doctype html><div id="root"></div>`)},
+		"assets/a.js": {Data: []byte("x")},
+	})
+	a, err := newApp(context.Background(), cfg, options{client: core.Server.Client(), ui: ui})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.store.Close()
+	c := newClient(t, newServer(t, a.handler))
+
+	// The shell needs no session and is never cached.
+	for _, p := range []string{"/", "/c/5", "/neu"} {
+		resp := c.do("GET", p, nil, nil)
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != 200 || resp.Header.Get("Cache-Control") != "no-store" || !strings.Contains(string(raw), `id="root"`) {
+			t.Fatalf("%s: %d %q %s", p, resp.StatusCode, resp.Header.Get("Cache-Control"), raw)
+		}
+	}
+	for _, p := range []string{"/api/unknown", "/vos/x", "/.gitkeep", "/logout"} {
+		resp := c.do("GET", p, nil, nil)
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode == 200 || strings.Contains(string(raw), "root") {
+			t.Fatalf("%s: %d %s", p, resp.StatusCode, raw)
+		}
+	}
+
+	session, _ := signIn(t, c, core, ada)
+	get := func(path string, ck *http.Cookie) (int, string) {
+		resp := c.do("GET", path, nil, []*http.Cookie{ck})
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		return resp.StatusCode, strings.TrimSpace(string(raw))
+	}
+	if status, body := get("/api/v1/me", session); status != 200 || body != `{"subject":"`+ada+`","name":"Ada Lovelace","core_url":"`+issuer+`"}` {
+		t.Fatalf("/me: %d %s", status, body)
+	}
+	if status, body := get("/api/v1/people", session); status != 200 || !strings.Contains(body, "Carl Geheimname") {
+		t.Fatalf("/people: %d %s", status, body)
+	}
+	// carl never opened the chat; the directory knows him.
+	resp := c.do("POST", "/api/v1/conversations/direct", map[string]string{"subject": carl}, []*http.Cookie{session})
+	resp.Body.Close()
+	if resp.StatusCode != 201 {
+		t.Fatalf("direct with carl: %d", resp.StatusCode)
+	}
+	if n := core.MembersFetches(); n != 1 {
+		t.Fatalf("%d directory fetches", n)
+	}
+
+	resp = c.do("POST", "/logout", nil, []*http.Cookie{session}, "Origin", moduleURL)
+	resp.Body.Close()
+	if resp.StatusCode != 204 {
+		t.Fatalf("logout: %d", resp.StatusCode)
+	}
+	if status, _ := get("/api/v1/me", session); status != 401 {
+		t.Fatalf("/me after logout: %d", status)
+	}
+
+	out := logs.String()
+	for _, leak := range []string{"Ada Lovelace", "Carl Geheimname", secret, ada, carl} {
+		if strings.Contains(out, leak) {
+			t.Fatalf("log holds %q:\n%s", leak, out)
 		}
 	}
 }

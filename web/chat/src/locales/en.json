@@ -1,0 +1,71 @@
+{
+  "app": {
+    "name": "Chat",
+    "loading": "Loading …",
+    "failed": "The chat cannot be reached right now.",
+    "retry": "Try again"
+  },
+  "list": {
+    "title": "Conversations",
+    "new": "New conversation",
+    "menu": "More options",
+    "logout": "Sign out",
+    "empty": "No conversations yet.",
+    "privacy": "The chat has no end-to-end encryption. Messages are deleted after 12 months.",
+    "unread_one": "{{count}} unread message",
+    "unread_other": "{{count}} unread messages",
+    "noMessages": "No message yet",
+    "choose": "Choose a conversation on the left or start a new one."
+  },
+  "names": {
+    "former": "Former member",
+    "unavailable": "Name not available",
+    "loading": "…",
+    "banner": "Names are not available right now. Conversations and messages still work."
+  },
+  "history": {
+    "back": "Back to the conversations",
+    "log": "Messages",
+    "older": "Load older messages",
+    "loadingOlder": "Loading older messages …",
+    "empty": "No messages yet. Write the first one.",
+    "edited": "(edited)",
+    "deleted": "Message deleted",
+    "you": "You",
+    "notFound": "This conversation does not exist, or no longer."
+  },
+  "composer": {
+    "label": "Message",
+    "placeholder": "Write a message",
+    "send": "Send",
+    "hintDesktop": "Enter sends, Shift + Enter starts a new line.",
+    "counter": "{{count}} of {{max}} characters",
+    "tooLong": "The message is too long: {{max}} characters at most."
+  },
+  "newConversation": {
+    "title": "New conversation",
+    "search": "Search for a person",
+    "none": "Nobody found.",
+    "nobody": "There is nobody you can write to yet.",
+    "unavailable": "The list of members is not available right now. Please try again later.",
+    "start": "Start a conversation with {{name}}"
+  },
+  "errors": {
+    "invalid_body": "The message was not accepted. Empty messages and control characters are not allowed.",
+    "too_large": "The message is too long.",
+    "rate_limited": "Too many messages at once. Wait a moment and send again.",
+    "not_found": "This conversation no longer exists.",
+    "unknown_subject": "This person cannot be written to right now.",
+    "network": "No connection. The message is still in the field; send it again in a moment.",
+    "not_signed_in": "Your sign-in is being renewed. The message stays in the field.",
+    "generic": "That did not work. Please try again."
+  },
+  "session": {
+    "expiredTitle": "Session expired",
+    "expiredText": "Sign in again to keep writing.",
+    "signIn": "Sign in",
+    "signedOutTitle": "Signed out of the chat",
+    "signedOutText": "Signed out of the chat. You are still signed in to the club.",
+    "signInAgain": "Sign in again"
+  }
+}

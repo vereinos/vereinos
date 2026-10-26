@@ -5,6 +5,7 @@
 package vos
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -15,9 +16,16 @@ import (
 	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
 )
 
+// Store is what the endpoints need of the database (*store.Store).
+type Store interface {
+	Ping(ctx context.Context) error
+	Export(ctx context.Context, subject string) (store.Export, error)
+	Erase(ctx context.Context, subject string, now time.Time) (store.Erasure, error)
+}
+
 // Handler serves /vos and /vos/*.
 type Handler struct {
-	Store         *store.Store
+	Store         Store
 	Hub           *events.Hub
 	Verifier      *vostoken.Verifier
 	Now           func() time.Time
@@ -102,10 +110,10 @@ func (h *Handler) erase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := h.Hub.InOrder(func() error {
+		// Erase may fail after its commit (the checkpoint) and still
+		// return what changed. Streams, buffer and the others are dealt
+		// with in any case; the error is reported afterwards.
 		er, err := h.Store.Erase(r.Context(), s, h.Now())
-		if err != nil {
-			return err
-		}
 		// Open streams end, and no replay hands out the person's texts or
 		// subject from events published before.
 		h.Hub.Disconnect(s)
@@ -116,7 +124,7 @@ func (h *Handler) erase(w http.ResponseWriter, r *http.Request) {
 		for _, c := range er.Updated {
 			h.Hub.Publish(events.ConversationUpdated, c, c.Subjects())
 		}
-		return nil
+		return err
 	})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "erase failed", "err", err)
@@ -182,9 +190,14 @@ func Records(days int) RecordsDoc {
 				Retention:     Text{De: "bis zum Austritt oder bis das Gespräch keine Nachrichten innerhalb der Frist mehr hat", En: "until leaving, or until the conversation has no message within the period"},
 			},
 			{
-				Name:          Text{De: "Konto: pseudonyme Kennung, erste und letzte Anmeldung", En: "Account: pseudonymous ID, first and last sign-in"},
+				Name:          Text{De: "Konto: pseudonyme Kennung, erste und letzte Anmeldung (oder Zeitpunkt, zu dem jemand die Person in ein Gespräch geholt hat)", En: "Account: pseudonymous ID, first and last sign-in (or the time someone brought the person into a conversation)"},
 				RetentionDays: days,
 				Retention:     Text{De: "ab der letzten Anmeldung, solange kein Gespräch besteht", En: "from the last sign-in, once no conversation is left"},
+			},
+			{
+				Name:          Text{De: "Anzeigenamen aktiver Konten aus dem Mitgliederverzeichnis des Kerns, nur im Arbeitsspeicher (Server und Browser), um Namen zu zeigen und Gesprächspartner auszuwählen", En: "Display names of active accounts from the core's member directory, in memory only (server and browser), to show names and choose people to talk to"},
+				RetentionDays: 0,
+				Retention:     Text{De: "nie gespeichert; ohne Abgleich mit dem Kern höchstens 15 Minuten im Arbeitsspeicher", En: "never stored; at most 15 minutes in memory without a sync with the core"},
 			},
 			{
 				Name:          Text{De: "Sitzungen (nur SHA-256 des Cookies)", En: "Sessions (only SHA-256 of the cookie)"},

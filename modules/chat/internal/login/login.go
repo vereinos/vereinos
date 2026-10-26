@@ -3,8 +3,8 @@
 // keeps their browser sessions.
 //
 // A session lives one hour, counted from the sign-in, never extended: a
-// locked account keeps a running session at most that long. Part 2 renews
-// it silently with /login?silent=1 (prompt=none).
+// locked account keeps a running session at most that long. The web UI
+// renews it silently with /login?silent=1 (prompt=none).
 package login
 
 import (
@@ -80,11 +80,11 @@ func (s *Service) prefix() string {
 	return ""
 }
 
-// Register adds /login, /callback and / to mux.
+// Register adds /login, /callback and /logout to mux.
 func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /login", s.login)
 	mux.HandleFunc("GET /callback", s.callback)
-	mux.HandleFunc("GET /{$}", s.root)
+	mux.HandleFunc("POST /logout", s.logout)
 }
 
 // Subject returns the subject of the request's valid session.
@@ -103,13 +103,28 @@ func (s *Service) Subject(r *http.Request) (string, bool) {
 	return sub, true
 }
 
-func (s *Service) root(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	if _, ok := s.Subject(r); ok {
-		http.Redirect(w, r, "/api/v1/me", http.StatusFound)
+// logout ends the session of the cookie in this browser, only on a
+// request from the module's own pages (Origin), so no other site can sign
+// people out. It answers 204 with or without a valid session; the
+// session at the core stays.
+func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Origin") != s.settings.ModuleURL {
+		writeError(w, http.StatusForbidden, "origin_not_allowed")
 		return
 	}
-	http.Redirect(w, r, "/login", http.StatusFound)
+	if c, err := r.Cookie(s.sessionCookie()); err == nil && c.Value != "" && len(c.Value) <= 64 {
+		if err := s.store.DeleteSession(r.Context(), store.HashToken(c.Value)); err != nil {
+			slog.ErrorContext(r.Context(), "login: delete session", "err", err)
+			writeError(w, http.StatusInternalServerError, "internal")
+			return
+		}
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: s.sessionCookie(), Value: "", Path: "/", MaxAge: -1,
+		HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode,
+	})
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Service) login(w http.ResponseWriter, r *http.Request) {

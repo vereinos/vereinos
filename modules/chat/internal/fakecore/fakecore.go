@@ -41,6 +41,18 @@ type Core struct {
 	keys        []Key // served in the JWKS
 	jwksFetches int
 	codes       map[string]code
+
+	members        []Member // the member directory, nil: 403 (no permission)
+	membersStatus  int      // if set, the directory answers with this status
+	membersFetches int
+	membersDelay   time.Duration
+	ifNoneMatch    []string // If-None-Match of each directory request
+}
+
+// Member is one entry of the member directory.
+type Member struct {
+	Sub  string `json:"sub"`
+	Name string `json:"name"`
 }
 
 // New starts a fake core for module moduleID whose client secret is
@@ -60,6 +72,7 @@ func New(t testing.TB, issuer, moduleID, secret string) *Core {
 		})
 	})
 	mux.HandleFunc("POST /oidc/token", c.token)
+	mux.HandleFunc("GET /api/v1/module/members", c.membersHandler)
 	c.Server = httptest.NewServer(mux)
 	t.Cleanup(c.Server.Close)
 	return c
@@ -210,4 +223,87 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// SetMembers sets the member directory; nil answers 403 like a core
+// without the permission core.members.read.
+func (c *Core) SetMembers(members ...Member) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if members == nil {
+		members = []Member{}
+	}
+	c.members = members
+}
+
+// RemoveDirectory makes the directory answer 403 again.
+func (c *Core) RemoveDirectory() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.members = nil
+}
+
+// SetMembersStatus makes the directory answer status (0: normal).
+func (c *Core) SetMembersStatus(status int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.membersStatus = status
+}
+
+// SetMembersDelay delays every answer of the directory.
+func (c *Core) SetMembersDelay(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.membersDelay = d
+}
+
+// MembersFetches counts the requests to the directory.
+func (c *Core) MembersFetches() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.membersFetches
+}
+
+// IfNoneMatch returns the If-None-Match header of each directory request.
+func (c *Core) IfNoneMatch() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]string(nil), c.ifNoneMatch...)
+}
+
+func (c *Core) membersHandler(w http.ResponseWriter, r *http.Request) {
+	c.mu.Lock()
+	c.membersFetches++
+	c.ifNoneMatch = append(c.ifNoneMatch, r.Header.Get("If-None-Match"))
+	members, status, delay := c.members, c.membersStatus, c.membersDelay
+	c.mu.Unlock()
+	time.Sleep(delay)
+	id, secret, ok := r.BasicAuth()
+	if !ok || id != c.ModuleID || secret != c.Secret {
+		w.Header().Set("WWW-Authenticate", `Basic realm="vereinos"`)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
+	if status != 0 {
+		writeJSON(w, status, map[string]string{"error": "server_error"})
+		return
+	}
+	if members == nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+		return
+	}
+	body, err := json.Marshal(map[string]any{"members": members})
+	if err != nil {
+		panic(err)
+	}
+	sum := sha256.Sum256(body)
+	etag := `"` + b64.EncodeToString(sum[:16]) + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
 }

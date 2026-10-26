@@ -1,14 +1,15 @@
 # Verarbeitungsverzeichnis: Chat (Modul)
 
-**Zweck:** Interne Abstimmung im Verein, ohne WhatsApp-Gruppe: Gespräche zu zweit und in Gruppen zwischen Konten des Vereins. Siehe [Konzept](../konzept-chat.md) und [Modul Chat](../../modules/chat/README.md). Stand: Teil 1 (Server ohne Oberfläche).
+**Zweck:** Interne Abstimmung im Verein, ohne WhatsApp-Gruppe: Gespräche zu zweit und in Gruppen zwischen Konten des Vereins. Siehe [Konzept](../konzept-chat.md) und [Modul Chat](../../modules/chat/README.md). Stand: Teil 2a (Oberfläche, Anzeigenamen aus dem Mitgliederverzeichnis des Kerns).
 
-**Betroffene:** Personen mit einem Konto in VereinOS, die sich mindestens einmal am Chat angemeldet haben.
+**Betroffene:** Personen mit einem Konto in VereinOS, die sich mindestens einmal am Chat angemeldet haben oder die jemand in ein Gespräch geholt hat; für die Anzeigenamen alle aktiven Konten des Vereins.
 
-**Datenarten:** Das Modul kennt Personen nur unter ihrer **pseudonymen Kennung** (`subject`). Der Kern berechnet sie je Modul verschieden (pairwise, siehe [Anmeldung an Modulen](../module-anmeldung.md#angaben-claims)); andere Module und der Kern-Datenbestand nutzen andere Kennungen. Namen, E-Mail-Adressen, Konto- oder Mitglieds-IDs speichert das Modul nicht.
+**Datenarten:** Das Modul kennt Personen unter ihrer **pseudonymen Kennung** (`subject`). Der Kern berechnet sie je Modul verschieden (pairwise, siehe [Anmeldung an Modulen](../module-anmeldung.md#angaben-claims)); andere Module und der Kern-Datenbestand nutzen andere Kennungen. Namen, E-Mail-Adressen, Konto- oder Mitglieds-IDs **speichert** das Modul nicht; die Anzeigenamen hält es nur im Arbeitsspeicher (siehe unten).
 
 | Daten | Zweck | Frist |
 | --- | --- | --- |
-| Konto (Tabelle `accounts`): Kennung, Zeitpunkt der ersten und der letzten Anmeldung | wissen, wen man anschreiben oder in eine Gruppe aufnehmen kann | **12 Monate nach der letzten Anmeldung**, sobald das Konto in keinem Gespräch mehr ist (stündliche Bereinigung); sofort mit der Löschung (Art. 17) |
+| Konto (Tabelle `accounts`): Kennung, Zeitpunkt der ersten und der letzten Anmeldung; bei Personen, die jemand in ein Gespräch geholt hat, bevor sie den Chat geöffnet haben, beide Male dieser Zeitpunkt | wissen, wen man anschreiben oder in eine Gruppe aufnehmen kann; Mitgliedschaften brauchen die Zeile | **12 Monate nach der letzten Anmeldung** (oder nach dem Hinzufügen), sobald das Konto in keinem Gespräch mehr ist (stündliche Bereinigung); sofort mit der Löschung (Art. 17) |
+| Anzeigenamen aktiver Konten (Kennung → Name) aus dem [Mitgliederverzeichnis](mitgliederverzeichnis.md) des Kerns | Namen im Chat zeigen; Gesprächspartner auswählen | **nur im Arbeitsspeicher**, nie in Datenbank, Logs oder Web Storage. Server: höchstens 15 Minuten ohne erfolgreichen Abgleich mit dem Kern, dann verworfen; ein Abgleich ersetzt die Liste ganz (ausgetretene oder gesperrte Konten fallen heraus). Browser: solange der Tab offen ist, beim Abmelden verworfen |
 | Gespräch (Tabelle `conversations`): Art (zu zweit, Gruppe), bei Gruppen Name und Beschreibung, Zeitpunkt der Anlage; bei Gesprächen zu zweit die beiden Kennungen als Schlüssel (`direct_key`), damit es je Paar nur eines gibt | Gespräche führen | bis das letzte Mitglied gegangen ist; **12 Monate**, nachdem es angelegt wurde, wenn es keine Nachricht innerhalb der Frist mehr hat; der Schlüssel `direct_key` sofort mit der Löschung einer der beiden Personen |
 | Mitgliedschaft (Tabelle `members`): Gespräch, Kennung, Rolle (Leitung, Mitglied), Lesezeiger (bis zu welcher Nachricht gelesen), Zeitpunkt des Beitritts | sehen, wer im Gespräch ist; Ungelesen-Zähler | bis zum Austritt oder Entfernen; mit dem Gespräch; sofort mit der Löschung |
 | Nachricht (Tabelle `messages`): Text (höchstens 4 000 Zeichen), Kennung des Autors, Verweis auf die beantwortete Nachricht, Zeitpunkte von Senden, Bearbeiten und Löschen | Abstimmung | **12 Monate nach dem Senden** (stündliche Bereinigung, `VOS_CHAT_RETENTION_DAYS`, 1–3650 Tage); löscht der Autor sie, bleibt nur ein Platzhalter ohne Text; bei der Löschung (Art. 17) werden Text und Autor entfernt |
@@ -17,13 +18,17 @@
 
 Lesebestätigungen für andere gibt es nicht; jede Person sieht nur ihren eigenen Lesezeiger. Wer neu in eine Gruppe kommt, sieht den bisherigen Verlauf (Entscheidung 2026-10-26).
 
-**Herkunft:** die Personen selbst (Nachrichten, Gruppen) und der Kern (Kennung bei der Anmeldung über OpenID Connect).
+**Herkunft:** die Personen selbst (Nachrichten, Gruppen) und der Kern (Kennung bei der Anmeldung über OpenID Connect; Kennungen und Anzeigenamen aktiver Konten aus dem Mitgliederverzeichnis, `GET /api/v1/module/members` mit der Berechtigung `core.members.read`, höchstens alle 5 Minuten, bei einer unbekannten Kennung höchstens alle 30 Sekunden).
+
+**Sichtbarkeit der Namen (bewusst in Kauf genommen):** Jedes angemeldete Konto sieht die Anzeigenamen aller aktiven Konten des Vereins (`GET /api/v1/people`), weil man mit jedem ein Gespräch zu zweit beginnen kann (Entscheidung 2026-10-26). Der Anzeigename ist selbst gewählt und kann ein Pseudonym sein; weitere Angaben (E-Mail, Rollen, Mitgliedsdaten) liefert der Kern nicht.
+
+**Browser:** Die Oberfläche hält Gespräche, Nachrichten und Namen nur im Arbeitsspeicher des Tabs, ohne Service Worker und ohne Offline-Speicher. Web Storage enthält nur: in `localStorage` die Markierung `chat.signedOut` nach dem Abmelden (ohne Inhalt) und in `sessionStorage` des Tabs während der stillen Erneuerung der Sitzung Route und Entwurf des offenen Gesprächs (nach der Rückkehr sofort gelöscht) sowie die Zeit des letzten Erneuerungsversuchs (Schleifenschutz, nach 2 Minuten gelöscht).
 
 **Empfänger:** **keine** außerhalb des Vereins. Nachrichten sehen nur die Mitglieder des Gesprächs, solange sie Mitglied sind. Das Modul läuft ohne Internet (`egress: false`) und spricht nur mit dem Kern. Der Kern sieht keine Inhalte.
 
-**Nicht** gespeichert oder protokolliert: Cookie-Werte, `state` und Tokens im Klartext; Logs nennen weder Kennungen noch Nachrichtentexte, Gruppennamen, Tokens, Cookies, das Client-Secret oder Query-Strings (ein Test prüft das über Anmeldung, Senden, Auskunft und Löschung). Abgelehnte Aufruf-Tokens erscheinen im Log nur mit dem Pfad.
+**Nicht** gespeichert oder protokolliert: Cookie-Werte, `state` und Tokens im Klartext; Logs nennen weder Kennungen noch Nachrichtentexte, Gruppennamen, Anzeigenamen, Tokens, Cookies, das Client-Secret oder Query-Strings (Tests prüfen das über Anmeldung, Senden, Verzeichnis, Abmelden, Auskunft und Löschung). Abgelehnte Aufruf-Tokens erscheinen im Log nur mit dem Pfad.
 
-**Rechtsgrundlage:** Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft nach Satzung: Abstimmung im Verein) bzw. lit. f (berechtigtes Interesse an der Abstimmung im Verein), je nach Satzung. Die Teilnahme ist freiwillig: Wer sich nie anmeldet, kommt im Chat nicht vor.
+**Rechtsgrundlage:** Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft nach Satzung: Abstimmung im Verein) bzw. lit. f (berechtigtes Interesse an der Abstimmung im Verein), je nach Satzung. Die Teilnahme ist freiwillig: Wer den Chat nie öffnet, erscheint dort nur mit dem Anzeigenamen in der Auswahl und, wenn jemand ein Gespräch beginnt, mit Kennung und Mitgliedschaft; Nachrichten an die Person liegen bereit, bis sie den Chat öffnet oder die Frist abläuft.
 
 **Auskunft (Art. 15):** `GET /vos/export?subject=…` (nur der Kern, mit Aufruf-Token): Konto (erste und letzte Anmeldung), Mitgliedschaften (Gespräch, Art, Gruppenname, Rolle, Beitritt, Lesezeiger), alle eigenen Nachrichten mit Zeiten und laufende Sitzungen (Beginn und Ende, ohne den Hash des Cookies). Nachrichten anderer gehören nicht dazu.
 
@@ -31,7 +36,7 @@ Lesebestätigungen für andere gibt es nicht; jede Person sieht nur ihren eigene
 
 Abweichung vom Konzept: Dort hieß es, eigene Nachrichten würden durch „Gelöschtes Mitglied“ ersetzt. Der **Text** wird ebenfalls entfernt, weil er Daten der Person ist.
 
-**Verarbeitungsverzeichnis im Kern:** `GET /vos/records` liefert Zweck, Rechtsgrundlage, Datenarten mit Fristen und Empfänger (keine) auf Deutsch und Englisch. Das Format ist ein erster Vorschlag, bis `sdk/` einen Vertrag hat.
+**Verarbeitungsverzeichnis im Kern:** `GET /vos/records` liefert Zweck, Rechtsgrundlage, Datenarten mit Fristen (darunter die Anzeigenamen, nur im Arbeitsspeicher) und Empfänger (keine) auf Deutsch und Englisch. Das Format ist ein erster Vorschlag, bis `sdk/` einen Vertrag hat.
 
 **Restrisiken:**
 
