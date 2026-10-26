@@ -33,6 +33,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Kern: Pflicht-Endpunkte der Module nur mit Token des Kerns – abb3c89 – Zugang (oidc: Aufruf-Token mit dem OIDC-Signaturschlüssel)
 - [ ] Oberfläche: Modulübersicht Teil 1 (#16) – 8e68133 – Deployment (Supervisor: neuer Unix-Socket `serve`, Docker-Stats; Kern: neue Einstellung `supervisor_socket`)
 - [ ] Modulübersicht Teil 2: installieren und entfernen aus dem Katalog (#16) – 4de8952 – Deployment und Zugang (Supervisor-Socket jetzt schreibend mit SO_PEERCRED, neues Recht `core.modules.manage`, Löschen von Moduldaten)
+- [ ] Supervisor: Backup und Wiederherstellung (#17) – 77e6674 – Nutzerdaten, Deployment, neue Abhängigkeit `filippo.io/age` (+ `filippo.io/hpke`), core.key im Backup
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -115,7 +116,9 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Oberfläche: Modulübersicht Teil 1 – lesend: Zustand, Speicher/CPU gegen Grenzen, „Öffnen“; Supervisor `serve` (Unix-Socket, `GET /v1/modules`), Kern `GET /api/v1/modules`, Seite `/verwaltung/module` (#16) (job web-moduluebersicht-5db5)
 - [x] Oberfläche/Supervisor: Modulübersicht Teil 2 – installieren und entfernen nur aus dem mitgelieferten Katalog (Kern nennt nur die ID, nie Manifest oder Image), im Hintergrund mit Status, Entfernen mit Daten erst nach Eintippen der Modul-ID, Recht `core.modules.manage` mit frischer Bestätigung, Prüfprotokoll, `SO_PEERCRED`-Prüfung am Socket; dazu Start/Stopp und `vos-supervisor serve` in `docs/cli.md` (#16) (job modul-installieren-katalog-77a1)
 - [ ] Kern: Prüfprotokoll der Modulverwaltung – `module.job_finished` mit Akteur `user/<konto>` statt nur `requested_by`, damit die Auskunft (Art. 15) ihn findet; `StartJob` und `job_started` mit `context.WithoutCancel`, damit ein geschlossener Tab keinen angenommenen Auftrag ohne Folgeeinträge hinterlässt (Befunde niedrig aus modul-installieren-katalog-77a1)
-- [~] Supervisor: Backup und Wiederherstellung (Kern + Module), verschlüsselt (#17) (job supervisor-backup-edc6)
+- [x] Supervisor: Backup und Wiederherstellung (Kern + Module), verschlüsselt (#17) (job supervisor-backup-edc6)
+- [ ] Backup: Zeitplan – systemd-Timer für `vos-core backup create` und `vos-supervisor backup create <id>` je Modul, mit Rotation (`--keep-days`), ins Debian-Paket aufnehmen; Hinweis im Einrichtungsassistenten, Empfängerschlüssel anzulegen
+- [ ] Backup: harmloser Gegentest – Modul-Archiv mit `RESET ROLE` und einer Superuser-Abfrage (z. B. `CREATE ROLE`) muss mit Exit 1 scheitern, Daten unverändert, `<name>_restore` gelöscht; dazu Test der Wiederholung bei fehlender Postfach-PDF (Befunde niedrig aus supervisor-backup-edc6)
 - [ ] Betrieb: „Stand“-Datei (Versionen + Konfiguration), `vos stand diff test prod` (#18)
 - [ ] Betrieb: Transport Test → Produktion mit Freigabe, Backup vorher, Gesundheitsprüfung und automatischem Rollback (#19)
 - [ ] Betrieb: Updates von Kern und Modulen mit signierten Images (#20)
