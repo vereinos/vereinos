@@ -880,7 +880,15 @@ func remove(ctx context.Context, args []string, env Env, log *slog.Logger) error
 			return err
 		}
 	}
-	return removeModule(ctx, env, log, dir, ingressDir, id, *purge)
+	if err := removeModule(ctx, env, log, dir, ingressDir, id, *purge); err != nil {
+		return err
+	}
+	// Only here: a job of serve comes from the core, which removes the
+	// client itself.
+	fmt.Fprintf(env.Stdout, "If the module was registered for sign-in, also remove its client in the core: vos-core oidc-client remove %s\n", id)
+	log.Info("if the module was registered for sign-in, remove its client in the core",
+		"command", "vos-core oidc-client remove "+id)
+	return nil
 }
 
 // removeModule removes module id from the state directory dir (absolute)
@@ -957,10 +965,7 @@ func removeModule(ctx context.Context, env Env, log *slog.Logger, dir, ingressDi
 	default:
 		fmt.Fprintf(env.Stdout, "Module %s removed; its data was kept (volume %s). Delete it with: vos-supervisor remove %s --purge\n", id, Volume(id), id)
 	}
-	fmt.Fprintf(env.Stdout, "If the module was registered for sign-in, also remove its client in the core: vos-core oidc-client remove %s\n", id)
 	log.Info("module removed", "module", id, "purge", purge)
-	log.Info("if the module was registered for sign-in, remove its client in the core",
-		"command", "vos-core oidc-client remove "+id)
 	return nil
 }
 

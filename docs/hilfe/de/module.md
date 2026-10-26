@@ -36,16 +36,6 @@ Der Supervisor fragt höchstens alle 10 Sekunden nach. Nach einer Änderung kann
 
 Jedes Modul bringt feste Grenzen mit. Der Balken zeigt, wie viel Speicher es gerade belegt, verglichen mit seiner Grenze. Hat das Modul eine eigene Datenbank, zählt sie mit. Die Rechenzeit ist der Anteil an den Prozessorkernen, die das Modul nutzen darf. Ist ein Wert gerade nicht bekannt, steht dort nur die Grenze.
 
-## Anmeldung einrichten {#anmeldung}
-
-Steht bei einem Modul „Anmeldung noch nicht eingerichtet“, können sich Mitglieder dort noch nicht mit ihrem VereinOS-Konto anmelden. Das holst du im Terminal nach:
-
-```
-sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri /callback
-```
-
-`<id>` ist der Kurzname des Moduls. Danach VereinOS neu starten, siehe [Neu starten](/hilfe/konfiguration#neustart).
-
 ## Modul installieren {#installieren}
 
 **Modul hinzufügen** zeigt die Module, die mit VereinOS ausgeliefert werden, mit ihren Grenzen, ihrer Datenbank und den Rechten, die sie in VereinOS bekommen. „Braucht Internet“ heißt: Das Modul darf Verbindungen nach außen aufbauen. Nach **Installieren** bestätigst du mit deinem Passkey. Der Supervisor lädt das Modul dann herunter und startet es; das dauert meist ein bis zwei Minuten. Du kannst die Seite währenddessen verlassen. Es läuft immer nur ein Vorgang.
@@ -53,6 +43,16 @@ sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --
 ## Nach dem Installieren {#nach-dem-installieren}
 
 VereinOS richtet Adresse und Anmeldung des Moduls selbst ein. Sobald der Vorgang fertig ist, erscheint auf der Karte **Öffnen**, ohne Neustart. Steht dort „Anmeldung nicht eingerichtet“, etwa weil das Modul im Terminal installiert wurde, wähle **Einrichten** und bestätige mit deinem Passkey; das Modul startet dafür kurz neu. Öffnet sich die Adresse im Browser nicht, fehlt meist der DNS-Eintrag für die Adressen der Module (`*.` vor deiner Domain).
+
+## Anmeldung einrichten {#anmeldung}
+
+Steht auf der Karte „Anmeldung nicht eingerichtet“, genügt der Knopf **Einrichten**, siehe [Nach dem Installieren](/hilfe/module#nach-dem-installieren); VereinOS muss dafür nicht neu starten. Das Terminal brauchst du nur für ein Modul ohne eigene Oberfläche, wenn die Adresse von VereinOS eine IP-Adresse ist oder wenn du ohne die Verwaltungsoberfläche arbeitest:
+
+```
+sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri /callback
+```
+
+`<id>` ist der Kurzname des Moduls. Gib dem Modul das ausgegebene `client_secret` und starte VereinOS danach neu, siehe [Neu starten](/hilfe/konfiguration#neustart).
 
 ## Modul entfernen {#entfernen}
 

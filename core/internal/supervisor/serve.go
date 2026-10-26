@@ -221,6 +221,11 @@ func (a *serveAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !fromCore(r) {
+		a.log.Warn("request refused: not addressed to the supervisor or forwarded by a proxy")
+		writeStatusError(w, http.StatusForbidden, "not_for_supervisor")
+		return
+	}
 	if r.URL.RawPath != "" {
 		writeStatusError(w, http.StatusNotFound, "not_found")
 		return
@@ -258,6 +263,20 @@ func (a *serveAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.jobs.catalogEntry(w, id)
 		}
 	}
+}
+
+// Host is the host every client of serve names; the core uses
+// http://supervisor/… and so do the examples in the docs.
+const Host = "supervisor"
+
+// fromCore reports whether r looks like a call of the core and not like a
+// request of the core's ingress that reached this socket instead of a
+// module's (a symlink swapped in by a taken-over relay): the ingress keeps
+// the visitor's host and always sets X-Forwarded-Proto and -Host.
+func fromCore(r *http.Request) bool {
+	_, proto := r.Header["X-Forwarded-Proto"]
+	_, host := r.Header["X-Forwarded-Host"]
+	return r.Host == Host && !proto && !host
 }
 
 // allowMethods answers 405 with Allow unless r uses one of methods.

@@ -50,7 +50,11 @@ type pendingJobs struct {
 }
 
 // pendingJob remembers who asked for the job: job_finished names them.
-type pendingJob struct{ id, module, action, requestedBy string }
+// rekeyed: the core stored a new client secret for the job.
+type pendingJob struct {
+	id, module, action, requestedBy string
+	rekeyed                         bool
+}
 
 func (p *pendingJobs) add(j pendingJob) {
 	p.mu.Lock()
@@ -218,17 +222,22 @@ func (h *handler) recordEnd(r *http.Request, j Job) {
 }
 
 // cleanUpFailedInstall removes client and address of a module whose
-// install failed, unless the supervisor still runs it (an earlier install
-// of the same version). Without an answer they stay until the next install
-// or remove of the module.
+// install failed. A module the supervisor still runs (an earlier install
+// of the same version) keeps them only if the job left its client as it
+// was: after a new secret nobody knows whether the module got it, so the
+// overview says "not set up" and "Set up" makes a new one. Without an
+// answer of the supervisor an unchanged client stays until the next
+// install or remove of the module.
 func (h *handler) cleanUpFailedInstall(ctx context.Context, j Job, p pendingJob) {
-	mods, err := h.opts.Supervisor.Modules(ctx)
-	if err != nil {
-		h.log.WarnContext(ctx, "modules api: a failed install left sign-in and address of the module; the next install or remove cleans them up", "module", j.Module, "err", err)
-		return
-	}
-	if slices.ContainsFunc(mods, func(s Status) bool { return s.ID == j.Module }) {
-		return
+	if !p.rekeyed {
+		mods, err := h.opts.Supervisor.Modules(ctx)
+		if err != nil {
+			h.log.WarnContext(ctx, "modules api: a failed install left sign-in and address of the module; the next install or remove cleans them up", "module", j.Module, "err", err)
+			return
+		}
+		if slices.ContainsFunc(mods, func(s Status) bool { return s.ID == j.Module }) {
+			return
+		}
 	}
 	if err := h.opts.Provisioner.Unregister(ctx, systemActor, j.Module, map[string]string{"job": j.ID, "requested_by": p.requestedBy}); err != nil {
 		h.log.ErrorContext(ctx, "modules api: removing sign-in and address after a failed install failed; the next install or remove cleans them up", "module", j.Module, "err", err)
@@ -378,7 +387,8 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request, p access.Princip
 			h.log.ErrorContext(ctx, "modules api: removing sign-in and address of a module failed", "module", in.Module, "err", err)
 		}
 	}
-	h.pending.add(pendingJob{id: j.ID, module: j.Module, action: j.Action, requestedBy: p.ID})
+	h.pending.add(pendingJob{id: j.ID, module: j.Module, action: j.Action, requestedBy: p.ID,
+		rekeyed: in.SignIn != nil && !signInFailed})
 	h.log.InfoContext(r.Context(), "modules api: job started", "job", j.ID, "module", in.Module, "action", in.Action, "purge", in.Purge)
 	writeJSON(w, http.StatusAccepted, struct {
 		Job jobJSON `json:"job"`

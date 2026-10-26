@@ -222,23 +222,30 @@ func TestManageInstallProvisionFailures(t *testing.T) {
 }
 
 // A failed install of a module the supervisor does not run: client and
-// address go, once, recorded as system/modules for the account.
+// address go, once, recorded as system/modules for the account. So do
+// they when the job gave a module the supervisor still runs a new secret:
+// the core cannot tell whether the module has it.
 func TestManageFailedInstallCleansUp(t *testing.T) {
+	installed := func(s *fakeSup, _ *fakeProvisioner) { s.mods = []Status{{ID: "imkerei"}} }
 	for name, tc := range map[string]struct {
-		setup func(*fakeSup)
+		setup func(*fakeSup, *fakeProvisioner)
 		state string
 		want  bool
 	}{
-		"not installed":       {func(*fakeSup) {}, JobFailed, true},
-		"installed before":    {func(s *fakeSup) { s.mods = []Status{{ID: "imkerei"}} }, JobFailed, false},
-		"supervisor unknown":  {func(s *fakeSup) { s.err = ErrUnreachable }, JobFailed, false},
-		"install succeeded":   {func(*fakeSup) {}, JobSucceeded, false},
-		"other module failed": {func(s *fakeSup) { s.mods = []Status{{ID: "kasse"}} }, JobFailed, true},
+		"not installed":                    {func(*fakeSup, *fakeProvisioner) {}, JobFailed, true},
+		"installed before, new secret":     {installed, JobFailed, true},
+		"supervisor unknown, new secret":   {func(s *fakeSup, _ *fakeProvisioner) { s.err = ErrUnreachable }, JobFailed, true},
+		"installed before, no sign-in":     {func(s *fakeSup, p *fakeProvisioner) { installed(s, p); p.signIn = nil }, JobFailed, false},
+		"installed before, register fails": {func(s *fakeSup, p *fakeProvisioner) { installed(s, p); p.regErr = errors.New("locked") }, JobFailed, false},
+		"supervisor unknown, no sign-in":   {func(s *fakeSup, p *fakeProvisioner) { s.err = ErrUnreachable; p.signIn = nil }, JobFailed, false},
+		"not installed, no sign-in":        {func(_ *fakeSup, p *fakeProvisioner) { p.signIn = nil }, JobFailed, true},
+		"install succeeded":                {func(*fakeSup, *fakeProvisioner) {}, JobSucceeded, false},
+		"other module failed":              {func(s *fakeSup, _ *fakeProvisioner) { s.mods = []Status{{ID: "kasse"}} }, JobFailed, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			sup, prov, aud, h := provisionSetup(t)
+			tc.setup(sup, prov)
 			do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/install", "")
-			tc.setup(sup)
 			code := ""
 			if tc.state == JobFailed {
 				code = "pull_failed"
@@ -251,7 +258,7 @@ func TestManageFailedInstallCleansUp(t *testing.T) {
 			if (n == 1) != tc.want || n > 1 {
 				t.Fatalf("unregister %d times: %s", n, prov.list())
 			}
-			if tc.want && (prov.byActors[1] != systemActor || prov.details[0]["requested_by"] != "a") {
+			if tc.want && (prov.byActors[len(prov.byActors)-1] != systemActor || prov.details[0]["requested_by"] != "a") {
 				t.Fatalf("actor %+v, details %+v", prov.byActors, prov.details)
 			}
 			if es := aud.all(); es[len(es)-1].Action != ActionJobFinished {

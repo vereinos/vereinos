@@ -279,7 +279,8 @@ func TestModulesRegisterFails(t *testing.T) {
 }
 
 // Acceptance 8: a failed install of a module the supervisor does not run
-// takes client and address away exactly once, as system/modules.
+// takes client and address away exactly once, as system/modules; so does
+// one that gave a running module a new secret.
 func TestModulesFailedInstallCleansUp(t *testing.T) {
 	ctx := context.Background()
 	f := newProvisionFixture(t)
@@ -306,16 +307,25 @@ func TestModulesFailedInstallCleansUp(t *testing.T) {
 		t.Fatalf("module host: %d", rec.Code)
 	}
 
-	// Installed before, in the same version: the failure keeps all.
+	// Installed before, in the same version ("Set up" on the card): the
+	// job gave the module a new secret and failed, so nobody knows which
+	// one it has. The core keeps no client with a secret the module may
+	// lack; the card says "not set up" and offers "Set up" again.
 	f.admin.want(f.install(), http.StatusAccepted)
 	f.sup.set(func(s *fakeJobSupervisor) { s.installed = []string{"imkerei"} })
-	f.sup.done("start_timeout")
+	if e := f.overview(); e["sign_in"] != true {
+		t.Fatalf("before the end of the job: %v", e)
+	}
+	f.sup.done("update_not_supported")
 	f.admin.want(f.admin.do("GET", modules.JobsPath, nil), http.StatusOK)
-	if es := f.entries(oidc.ActionClientRemove); len(es) != 1 {
+	if es := f.entries(oidc.ActionClientRemove); len(es) != 2 || es[1].Details["requested_by"] != f.adminID {
 		t.Fatalf("client_remove for an installed module: %+v", es)
 	}
-	if clients, err := oidc.ListClients(ctx, f.c.st); err != nil || len(clients) != 1 {
+	if clients, err := oidc.ListClients(ctx, f.c.st); err != nil || len(clients) != 0 {
 		t.Fatalf("clients: %+v %v", clients, err)
+	}
+	if e := f.overview(); e["managed"] != true || e["sign_in"] != false || e["url"] != nil {
+		t.Fatalf("overview: %v", e)
 	}
 }
 
