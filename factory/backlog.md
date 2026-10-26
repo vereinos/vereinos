@@ -47,6 +47,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei Etappe 1a: Go-Backend – c27a46e – neues Modul mit Nutzerdaten (Standorte), Zugang (OIDC-Client, Sitzungen), Lieferkette (Dockerfile, NOTICE mit MIT-Lizenz von Stockkarte/Hive Pal), Manifest jetzt `sqlite`, Port 8080, 64 MB
 - [ ] Modul: Chat (Teil 1) – 96210f2 – neues Modul mit Nutzerdaten (Nachrichten, Gruppen), Zugang (OIDC-Client, Sitzungen in SQLite), SSE-Puffer mit Forget bei Löschung; `scripts/check` prüft jetzt gofmt auch über `modules`
 - [ ] Supervisor: Backup für SQLite-Module – 05b64be – Nutzerdaten und Deployment (Modul wird nachts kurz angehalten, Volume per `docker cp` gesichert und verschlüsselt; Restore löscht und ersetzt das Volume nach Vorher-Backup; Stopp-Markierung startet nach Abbruch wieder)
+- [ ] Imkerei 1b: Helfer und Freigaben – ce09d90 – Zugang (Rollen OWNER/EDITOR/VIEWER in SQL, Umzug nur innerhalb eines Halters), Nutzerdaten (Freigaben, Verzeichnis nur im Speicher, 30-Tage-Frist), Manifest `core.members.read`
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -177,7 +178,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 ## Modul Imkerei (aus Stockkarte)
 
 - [x] Imkerei Etappe 1a (Gerüst, Anmeldung, Pflicht-Endpunkte, Stände und Völker; SQLite): Go-Backend in `modules/imkerei` nach dem Vorbild von Stockkarte (Herkunft und MIT-Lizenz vermerken) – Anmeldung über den OIDC-Provider des Kerns, Halter und Helfer aus den Mitgliedern des Kerns, Rechte `imkerei.*` aus dem Kern, Pflicht-Endpunkte `/vos/health`, `/vos/export`, `/vos/erase`, `/vos/records`; fachlich zuerst Stände, Völker, Durchsichten, Behandlungen und Bestandsbuch (#31, #32, #33, #34) (job imkerei-modul-8dd4)
-- [~] Imkerei 1b: Helfer – Stände für andere Mitglieder freigeben (OWNER/EDITOR/VIEWER wie `ApiaryMember`), Auswahl über das Mitgliederverzeichnis des Kerns (`GET /api/v1/module/members`), Manifest bekommt `core.members.read` (job imkerei-helfer-1745)
+- [x] Imkerei 1b: Helfer – Stände für andere Mitglieder freigeben (OWNER/EDITOR/VIEWER wie `ApiaryMember`), Auswahl über das Mitgliederverzeichnis des Kerns (`GET /api/v1/module/members`), Manifest bekommt `core.members.read` (job imkerei-helfer-1745)
+- [ ] Imkerei: Folgen aus imkerei-helfer-1745 – Annahme einer Freigabe durch den Helfer mit Benachrichtigung über den Kern; Eigentum eines Standes übertragen; Verzeichnis-Client als gemeinsames Paket in `sdk/` (Chat baut dasselbe) (Später)
 - [ ] Imkerei 1c: Durchsichten (`Inspection`, Notizen, Beobachtungen, Aktionen) und Zargen (`boxes`) in Stockkarte-Form
 - [ ] Imkerei 1d: Behandlungen und Bestandsbuch – Mittel-Katalog mit Wartezeit, Erwerb mit Charge, Anwendung; Bestandsbuch nach Art. 108 VO (EU) 2019/6 als HTML mit Print-CSS + CSV je Jahr; Betriebsdaten im Modul, Name/Anschrift des Halters erst zur Druckzeit aus dem Kern (enger Endpunkt, siehe Folgen aus modul-mitglieder-api-b8d8); `/vos/erase` sperrt Bestandsbuch-Einträge bis Fristende (5 Jahre, Art. 17 Abs. 3 lit. b)
 - [ ] SDK: Formen von `/vos/export`, `/vos/erase` und `/vos/records` als Vertrag festschreiben; Token-Prüfung und OIDC-Client für Go-Module (Imkerei, Chat) als gemeinsames Paket nach `sdk/` ziehen (heute doppelt)
