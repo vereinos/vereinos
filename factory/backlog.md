@@ -27,6 +27,7 @@ Entscheidung 2026-10-25 (Maintainer, Chat als Modul): Der Chat gehört nicht in 
 ## Nachträglich prüfen
 
 Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployment oder Abhängigkeiten berühren (Regel vom 2026-10-26). Ein Mensch sieht sich den Merge-Commit an und hakt ab; Funde werden neue Einträge.
+- [ ] Kern: Pflicht-Endpunkte der Module nur mit Token des Kerns – abb3c89 – Zugang (oidc: Aufruf-Token mit dem OIDC-Signaturschlüssel)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -106,7 +107,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Modul Chat: Teil 2 – Räume für Rollen und Abteilungen automatisch über einen Application Service; Folgejob zum Modul Chat
 - [ ] Modul Chat: Teil 3 – Element Web selbst gehostet; Folgejob zum Modul Chat
 - [ ] Modul Chat: Teil 4 – Ungelesen-Zähler in der Leiste und Push; Folgejob zum Modul Chat
-- [~] Kern: Pflicht-Endpunkte der Module (`/vos/health`, `/vos/export`, `/vos/erase`) verlangen ein Token des Kerns – heute schützt sie nach außen nur die Pfadsperre im Ingress (Restrisiko Unicode-Varianten, Kodierungstiefe); Folgejob aus kern-ingress-6184 (job kern-modul-endpunkte-token-076c)
+- [x] Kern: Pflicht-Endpunkte der Module (`/vos/health`, `/vos/export`, `/vos/erase`) verlangen ein Token des Kerns – heute schützt sie nach außen nur die Pfadsperre im Ingress (Restrisiko Unicode-Varianten, Kodierungstiefe); Folgejob aus kern-ingress-6184 (job kern-modul-endpunkte-token-076c)
+- [ ] Kern: Referenzprüfung `modcall.Verify` – `iat`/`exp` auf einen sicheren Bereich begrenzen (0 ≤ iat, exp ≤ 2^53−1), damit `exp−iat` nicht überläuft und eine TypeScript-Umsetzung gleich entscheidet; Testvektor mit `valid: false` (Befund niedrig aus kern-modul-endpunkte-token-076c)
 - [ ] Doku: `docs/architektur.md` an PostgreSQL-Container je Modul, Subdomain-Ingress mit eindeutiger Modul-Adresse und TLS per ACME auf 80/443 anpassen (braucht zweite Person)
 - [~] Oberfläche: Modulübersicht (installieren, entfernen, Zustand, Ressourcen) – ohne Modul-Einstellungen (#16) (job web-moduluebersicht-5db5)
 - [ ] Supervisor: Backup und Wiederherstellung (Kern + Module), verschlüsselt (#17)
