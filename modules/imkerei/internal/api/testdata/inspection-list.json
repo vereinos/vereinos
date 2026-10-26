@@ -56,9 +56,11 @@
       "overallScore": 8,
       "populationScore": 7.5,
       "storesScore": 6,
-      "queenScore": null,
-      "warnings": [],
-      "confidence": 0
+      "queenScore": 6.22,
+      "warnings": [
+        "supersedure"
+      ],
+      "confidence": 1
     },
     "actions": [
       {
@@ -158,6 +160,14 @@
       "broodPattern": null
     },
     "status": "COMPLETED",
+    "score": {
+      "overallScore": 9,
+      "populationScore": 9,
+      "storesScore": null,
+      "queenScore": null,
+      "warnings": [],
+      "confidence": 0.3333333333333333
+    },
     "actions": [],
     "createdByUserName": "Bernd Bienenfreund"
   }

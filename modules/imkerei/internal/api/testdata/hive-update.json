@@ -17,7 +17,14 @@
   "boxes": [],
   "alerts": [],
   "activeQueen": null,
-  "hiveScore": null,
+  "hiveScore": {
+    "overallScore": null,
+    "populationScore": null,
+    "storesScore": null,
+    "queenScore": null,
+    "warnings": [],
+    "confidence": 0
+  },
   "offspring": [],
   "lastInspectionStrength": null,
   "lastInspectionTotalFrames": null,
