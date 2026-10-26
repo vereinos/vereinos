@@ -28,6 +28,7 @@ Entscheidung 2026-10-25 (Maintainer, Chat als Modul): Der Chat gehört nicht in 
 
 Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployment oder Abhängigkeiten berühren (Regel vom 2026-10-26). Ein Mensch sieht sich den Merge-Commit an und hakt ab; Funde werden neue Einträge.
 - [ ] Kern: Pflicht-Endpunkte der Module nur mit Token des Kerns – abb3c89 – Zugang (oidc: Aufruf-Token mit dem OIDC-Signaturschlüssel)
+- [ ] Oberfläche: Modulübersicht Teil 1 (#16) – 8e68133 – Deployment (Supervisor: neuer Unix-Socket `serve`, Docker-Stats; Kern: neue Einstellung `supervisor_socket`)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -110,7 +111,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Kern: Pflicht-Endpunkte der Module (`/vos/health`, `/vos/export`, `/vos/erase`) verlangen ein Token des Kerns – heute schützt sie nach außen nur die Pfadsperre im Ingress (Restrisiko Unicode-Varianten, Kodierungstiefe); Folgejob aus kern-ingress-6184 (job kern-modul-endpunkte-token-076c)
 - [ ] Kern: Referenzprüfung `modcall.Verify` – `iat`/`exp` auf einen sicheren Bereich begrenzen (0 ≤ iat, exp ≤ 2^53−1), damit `exp−iat` nicht überläuft und eine TypeScript-Umsetzung gleich entscheidet; Testvektor mit `valid: false` (Befund niedrig aus kern-modul-endpunkte-token-076c)
 - [ ] Doku: `docs/architektur.md` an PostgreSQL-Container je Modul, Subdomain-Ingress mit eindeutiger Modul-Adresse und TLS per ACME auf 80/443 anpassen (braucht zweite Person)
-- [~] Oberfläche: Modulübersicht (installieren, entfernen, Zustand, Ressourcen) – ohne Modul-Einstellungen (#16) (job web-moduluebersicht-5db5)
+- [x] Oberfläche: Modulübersicht Teil 1 – lesend: Zustand, Speicher/CPU gegen Grenzen, „Öffnen“; Supervisor `serve` (Unix-Socket, `GET /v1/modules`), Kern `GET /api/v1/modules`, Seite `/verwaltung/module` (#16) (job web-moduluebersicht-5db5)
+- [ ] Oberfläche/Supervisor: Modulübersicht Teil 2 – installieren und entfernen nur aus dem mitgelieferten Katalog (Kern nennt nur die ID, nie Manifest oder Image), im Hintergrund mit Status, Entfernen mit Daten erst nach Eintippen der Modul-ID, Recht `core.modules.manage` mit frischer Bestätigung, Prüfprotokoll, `SO_PEERCRED`-Prüfung am Socket; dazu Start/Stopp und `vos-supervisor serve` in `docs/cli.md` (#16)
 - [ ] Supervisor: Backup und Wiederherstellung (Kern + Module), verschlüsselt (#17)
 - [ ] Betrieb: „Stand“-Datei (Versionen + Konfiguration), `vos stand diff test prod` (#18)
 - [ ] Betrieb: Transport Test → Produktion mit Freigabe, Backup vorher, Gesundheitsprüfung und automatischem Rollback (#19)
