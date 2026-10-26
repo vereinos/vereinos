@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
@@ -188,9 +189,32 @@ func SetClientTx(ctx context.Context, tx *sql.Tx, log *audit.Log, by audit.Actor
 		Actor:   by,
 		Action:  ActionClientSet,
 		Target:  audit.Target{Type: TargetClient, ID: m.ID},
-		Details: map[string]string{"redirect_uris": strconv.Itoa(len(uris)), "rights": strconv.Itoa(len(m.Provides.Rights))},
+		Details: clientSetDetails(m, len(uris)),
 	})
 	return err
+}
+
+// clientSetDetails names the counts of redirect URIs and rights and the
+// core permissions the client was granted, sorted and joined by commas: the
+// audit log is the only record of when a module got a permission, since a
+// later set overwrites the stored manifest. A list too long for one detail
+// value goes on in permissions_2, permissions_3, …
+func clientSetDetails(m *manifest.Manifest, uris int) map[string]string {
+	d := map[string]string{"redirect_uris": strconv.Itoa(uris), "rights": strconv.Itoa(len(m.Provides.Rights))}
+	key, n, cur := "permissions", 1, ""
+	for _, p := range slices.Compact(slices.Sorted(slices.Values(m.Permissions))) {
+		if cur != "" && utf8.RuneCountInString(cur)+1+utf8.RuneCountInString(p) > audit.MaxDetailValue {
+			d[key] = cur
+			n++
+			key, cur = "permissions_"+strconv.Itoa(n), ""
+		}
+		if cur != "" {
+			cur += ","
+		}
+		cur += p
+	}
+	d[key] = cur
+	return d
 }
 
 // RemoveClient deletes a client with its codes and tokens (cascade).
