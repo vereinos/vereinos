@@ -86,6 +86,52 @@ func (f failingStore) DeleteAction(context.Context, store.Actor, string) error {
 func (f failingStore) DeleteInspection(context.Context, store.Actor, string, bool) error {
 	return f.touched()
 }
+func (f failingStore) Batches(context.Context, store.Actor, string) ([]store.Batch, error) {
+	return nil, f.touched()
+}
+func (f failingStore) Batch(context.Context, store.Actor, string) (store.Batch, error) {
+	return store.Batch{}, f.touched()
+}
+func (f failingStore) CreateBatch(context.Context, store.Actor, string, string, []string) (store.Batch, error) {
+	return store.Batch{}, f.touched()
+}
+func (f failingStore) UpdateBatch(context.Context, store.Actor, string, *string) (store.Batch, error) {
+	return store.Batch{}, f.touched()
+}
+func (f failingStore) ReorderBatch(context.Context, store.Actor, string, []store.HiveOrder) (store.Batch, error) {
+	return store.Batch{}, f.touched()
+}
+func (f failingStore) StartBatch(context.Context, store.Actor, string) (store.Batch, error) {
+	return store.Batch{}, f.touched()
+}
+func (f failingStore) DeleteBatch(context.Context, store.Actor, string) error { return f.touched() }
+func (f failingStore) CurrentBatchHive(context.Context, store.Actor, string) (store.BatchCurrent, error) {
+	return store.BatchCurrent{}, f.touched()
+}
+func (f failingStore) SkipBatchHive(context.Context, store.Actor, string) (store.BatchCurrent, error) {
+	return store.BatchCurrent{}, f.touched()
+}
+func (f failingStore) CancelBatchHive(context.Context, store.Actor, string, string) (store.Batch, error) {
+	return store.Batch{}, f.touched()
+}
+func (f failingStore) InspectBatchHive(context.Context, store.Actor, string, store.Inspection) (store.Inspection, *store.BatchCurrent, error) {
+	return store.Inspection{}, nil, f.touched()
+}
+func (f failingStore) QuickChecks(context.Context, store.Actor, store.QuickCheckFilter) ([]store.QuickCheck, error) {
+	return nil, f.touched()
+}
+func (f failingStore) QuickCheck(context.Context, store.Actor, string) (store.QuickCheck, error) {
+	return store.QuickCheck{}, f.touched()
+}
+func (f failingStore) CreateQuickCheck(context.Context, store.Actor, store.QuickCheck) (store.QuickCheck, error) {
+	return store.QuickCheck{}, f.touched()
+}
+func (f failingStore) DeleteQuickCheck(context.Context, store.Actor, string) error {
+	return f.touched()
+}
+func (f failingStore) Round(context.Context, store.Actor, string) (store.Round, error) {
+	return store.Round{}, f.touched()
+}
 func (f failingStore) Members(context.Context, store.Actor, string) ([]store.Member, error) {
 	return nil, f.touched()
 }
@@ -203,7 +249,7 @@ func TestVosExportErase(t *testing.T) {
 	// Unknown subject: same status and form, empty list.
 	w = e.vosCall("GET", "/vos/export?subject=unknown")
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authorMissingSince":null}`+"\n" {
+	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null}`+"\n" {
 		t.Fatalf("export of an unknown subject: %s", got)
 	}
 	mustStatus(t, e.vosCall("GET", "/vos/export"), http.StatusBadRequest)

@@ -533,49 +533,60 @@ func (s *server) getInspection(w http.ResponseWriter, r *http.Request, sess *ses
 	writeJSON(w, http.StatusOK, inspectionOut(in, a))
 }
 
-// createInspection answers 201 with id, hiveId, status and date. An id of
-// the client must be a UUID that is not taken.
-func (s *server) createInspection(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+// createdInspectionJSON is the answer to the creation of an inspection.
+type createdInspectionJSON struct {
+	ID     string `json:"id"`
+	HiveID string `json:"hiveId"`
+	Status string `json:"status"`
+	Date   string `json:"date"`
+}
+
+func createdInspectionOut(in store.Inspection) createdInspectionJSON {
+	return createdInspectionJSON{in.ID, in.HiveID, in.Status, store.FormatTime(in.Date)}
+}
+
+// newInspection reads and validates the body of POST /api/inspections
+// (createInspectionSchema). An id of the client must be a UUID.
+func newInspection(r *http.Request) (store.Inspection, error) {
 	var in inspectionInput
 	if err := decode(r, &in); err != nil {
-		s.fail(w, r, err)
-		return
+		return store.Inspection{}, err
 	}
 	switch {
 	case !in.HiveID.Set:
-		s.fail(w, r, badRequest("hiveId is required"))
-		return
+		return store.Inspection{}, badRequest("hiveId is required")
 	case !in.Date.Set:
-		s.fail(w, r, badRequest("date is required"))
-		return
+		return store.Inspection{}, badRequest("date is required")
 	}
 	insp := store.Inspection{IsAllDay: true}
 	if in.ID.Set {
 		id, err := in.ID.value("id")
 		if err != nil {
-			s.fail(w, r, err)
-			return
+			return store.Inspection{}, err
 		}
 		if insp.ID = strings.ToLower(id); !store.IsUUID(insp.ID) {
-			s.fail(w, r, badRequest("id must be a UUID"))
-			return
+			return store.Inspection{}, badRequest("id must be a UUID")
 		}
 	}
 	if err := in.apply(&insp); err != nil {
-		s.fail(w, r, err)
-		return
+		return store.Inspection{}, err
 	}
-	insp, err := s.Store.CreateInspection(r.Context(), s.actor(r, sess), insp)
+	return insp, nil
+}
+
+// createInspection answers 201 with id, hiveId, status and date. An id of
+// the client must be a UUID that is not taken.
+func (s *server) createInspection(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	insp, err := newInspection(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, struct {
-		ID     string `json:"id"`
-		HiveID string `json:"hiveId"`
-		Status string `json:"status"`
-		Date   string `json:"date"`
-	}{insp.ID, insp.HiveID, insp.Status, store.FormatTime(insp.Date)})
+	if insp, err = s.Store.CreateInspection(r.Context(), s.actor(r, sess), insp); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, createdInspectionOut(insp))
 }
 
 // updateInspection changes the fields given; observations and notes

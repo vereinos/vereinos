@@ -15,13 +15,14 @@ import (
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 )
 
-// shared is Anna's apiary A with hive H, its inspection I and its action
-// X, shared with Bernd (EDITOR) and Clara (VIEWER); Dieter has an apiary
-// B with hive HB of his own and no share.
+// shared is Anna's apiary A with hive H, its inspection I, its action X,
+// a batch inspection BI of H and a quick check Q, shared with Bernd
+// (EDITOR) and Clara (VIEWER); Dieter has an apiary B with hive HB of his
+// own and no share.
 type shared struct {
 	*env
 	anna, bernd, clara, dieter *http.Cookie
-	a, b, h, hb, i, x          idJSON
+	a, b, h, hb, i, x, bi, q   idJSON
 	berndM, claraM             memberIDJSON
 }
 
@@ -58,6 +59,12 @@ func newShared(t *testing.T) *shared {
 	decodeBody(t, w, &s.x)
 	s.berndM = s.share(s.a.ID, bernd, "EDITOR")
 	s.claraM = s.share(s.a.ID, clara, "VIEWER")
+	w = s.call(s.anna, "POST", "/api/batch-inspections", map[string]any{"name": "Herbstrunde", "apiaryId": s.a.ID, "hiveIds": []string{s.h.ID}})
+	mustStatus(t, w, http.StatusCreated)
+	decodeBody(t, w, &s.bi)
+	w = s.call(s.anna, "POST", "/api/quick-checks", map[string]any{"apiaryId": s.a.ID, "hiveId": s.h.ID, "tags": []string{"calm"}})
+	mustStatus(t, w, http.StatusCreated)
+	decodeBody(t, w, &s.q)
 	return s
 }
 
@@ -126,12 +133,46 @@ func TestRoleMatrix(t *testing.T) {
 		}, expect{201, 201, 403, 0}},
 		{"change action", "PUT", "/api/actions/{x}", func(*shared) any { return map[string]any{"notes": "neu"} }, expect{200, 200, 403, 0}},
 		{"delete action", "DELETE", "/api/actions/{x}", nil, expect{200, 200, 403, 0}},
+		{"list batches", "GET", "/api/batch-inspections", nil, expect{200, 200, 200, 200}},
+		{"list batches of apiary", "GET", "/api/batch-inspections?apiaryId={a}", nil, expect{200, 200, 200, 0}},
+		{"read batch", "GET", "/api/batch-inspections/{bi}", nil, expect{200, 200, 200, 0}},
+		{"create batch", "POST", "/api/batch-inspections", func(s *shared) any {
+			return map[string]any{"name": "Neu", "apiaryId": s.a.ID, "hiveIds": []string{s.h.ID}}
+		}, expect{201, 201, 403, 0}},
+		{"rename batch", "PATCH", "/api/batch-inspections/{bi}", func(*shared) any { return map[string]any{"name": "Neu"} }, expect{200, 200, 403, 0}},
+		{"reorder batch", "PATCH", "/api/batch-inspections/{bi}/reorder", func(s *shared) any {
+			return map[string]any{"hiveOrders": []any{map[string]any{"hiveId": s.h.ID, "order": 3}}}
+		}, expect{200, 200, 403, 0}},
+		{"delete batch", "DELETE", "/api/batch-inspections/{bi}", nil, expect{200, 200, 403, 0}},
+		{"start batch", "POST", "/api/batch-inspections/{bi}/start", nil, expect{201, 201, 403, 0}},
+		{"current hive of batch", "GET", "/api/batch-inspections/{bi}/current", nil, expect{200, 200, 200, 0}},
+		{"skip hive of batch", "POST", "/api/batch-inspections/{bi}/skip", nil, expect{201, 201, 403, 0}},
+		{"cancel hive of batch", "DELETE", "/api/batch-inspections/{bi}/hives/{h}", nil, expect{200, 200, 403, 0}},
+		{"inspect hive of batch", "POST", "/api/batch-inspections/{bi}/inspect", func(s *shared) any {
+			return map[string]any{"hiveId": s.h.ID, "date": "2026-10-26T10:00:00.000Z", "actions": []any{frame(1)}}
+		}, expect{201, 201, 403, 0}},
+		{"list quick checks", "GET", "/api/quick-checks", nil, expect{200, 200, 200, 200}},
+		{"list quick checks of apiary", "GET", "/api/quick-checks?apiaryId={a}", nil, expect{200, 200, 200, 0}},
+		{"read quick check", "GET", "/api/quick-checks/{q}", nil, expect{200, 200, 200, 0}},
+		{"create quick check", "POST", "/api/quick-checks", func(s *shared) any {
+			return map[string]any{"apiaryId": s.a.ID, "note": "Stand gemäht"}
+		}, expect{201, 201, 403, 0}},
+		{"create quick check of hive", "POST", "/api/quick-checks", func(s *shared) any {
+			return map[string]any{"apiaryId": s.a.ID, "hiveId": s.h.ID, "tags": []string{"needs_super"}}
+		}, expect{201, 201, 403, 0}},
+		{"delete quick check", "DELETE", "/api/quick-checks/{q}", nil, expect{204, 204, 403, 0}},
+		{"round", "GET", "/api/today/round/{a}", nil, expect{200, 200, 200, 0}},
 	}
 	for _, tc := range cases {
 		for _, who := range []string{"owner", "editor", "viewer", "stranger"} {
 			t.Run(tc.name+"/"+who, func(t *testing.T) {
 				s := newShared(t)
-				path := strings.NewReplacer("{a}", s.a.ID, "{h}", s.h.ID, "{m}", s.berndM.ID, "{i}", s.i.ID, "{x}", s.x.ID).Replace(tc.path)
+				path := strings.NewReplacer("{a}", s.a.ID, "{h}", s.h.ID, "{m}", s.berndM.ID, "{i}", s.i.ID, "{x}", s.x.ID,
+					"{bi}", s.bi.ID, "{q}", s.q.ID).Replace(tc.path)
+				// Skip and inspect need a started batch.
+				if strings.HasSuffix(path, "/skip") || strings.HasSuffix(path, "/inspect") {
+					mustStatus(t, s.call(s.anna, "POST", "/api/batch-inspections/"+s.bi.ID+"/start", nil), http.StatusCreated)
+				}
 				var body any
 				if tc.body != nil {
 					body = tc.body(s)
@@ -600,6 +641,18 @@ func TestNoNamesInDatabase(t *testing.T) {
 	if !strings.Contains(w.Body.String(), bernd.name) || !strings.Contains(w.Body.String(), anna.name) {
 		t.Fatalf("names of the creators of actions missing: %s", w.Body.String())
 	}
+	// Batch inspections and quick checks: the same.
+	mustStatus(t, s.call(s.bernd, "PATCH", "/api/batch-inspections/"+s.bi.ID, map[string]any{"name": "Runde von Bernd"}), http.StatusOK)
+	mustStatus(t, s.call(s.bernd, "POST", "/api/batch-inspections/"+s.bi.ID+"/start", nil), http.StatusCreated)
+	mustStatus(t, s.call(s.bernd, "POST", "/api/batch-inspections/"+s.bi.ID+"/inspect", map[string]any{"hiveId": s.h.ID,
+		"date": "2026-10-23T10:00:00.000Z", "notes": "in der Runde"}), http.StatusCreated)
+	mustStatus(t, s.call(s.bernd, "POST", "/api/quick-checks", map[string]any{"apiaryId": s.a.ID, "note": "Notiz von Bernd",
+		"tags": []string{"needs_super"}}), http.StatusCreated)
+	w = s.call(s.clara, "GET", "/api/quick-checks", nil)
+	if !strings.Contains(w.Body.String(), bernd.name) || !strings.Contains(w.Body.String(), anna.name) {
+		t.Fatalf("names of the creators of quick checks missing: %s", w.Body.String())
+	}
+	mustStatus(t, s.call(s.clara, "GET", "/api/today/round/"+s.a.ID, nil), http.StatusOK)
 	for _, c := range []*http.Cookie{s.anna, s.bernd, s.clara} {
 		w := s.call(c, "GET", "/api/inspections", nil)
 		mustStatus(t, w, http.StatusOK)
@@ -652,7 +705,8 @@ func TestNoNamesInDatabase(t *testing.T) {
 			}
 		}
 	}
-	if searched == 0 || !slices.Contains(tables, "apiary_members") || !slices.Contains(tables, "inspections") || !slices.Contains(tables, "actions") {
+	if searched == 0 || !slices.Contains(tables, "apiary_members") || !slices.Contains(tables, "inspections") || !slices.Contains(tables, "actions") ||
+		!slices.Contains(tables, "quick_checks") || !slices.Contains(tables, "batch_inspections") {
 		t.Fatalf("nothing searched in %v", tables)
 	}
 }
@@ -681,6 +735,8 @@ func TestGoldenSharing(t *testing.T) {
 	// Bernd's action at Anna's apiary: only the link is his.
 	mustStatus(t, e.call(cb, "POST", "/api/actions", map[string]any{"hiveId": h.ID, "date": "2026-10-25T16:00:00.000Z", "type": "FEEDING",
 		"notes": "Notiz des Helfers", "details": map[string]any{"type": "FEEDING", "feedType": "FONDANT", "amount": 1, "unit": "kg"}}), http.StatusCreated)
+	mustStatus(t, e.call(cb, "POST", "/api/quick-checks", map[string]any{"apiaryId": a.ID, "hiveId": h.ID, "date": "2026-10-25T16:30:00.000Z",
+		"note": "Notiz des Helfers", "tags": []string{"defensive"}}), http.StatusCreated)
 	w = e.vosCall("GET", "/vos/export?subject="+bernd.sub)
 	mustStatus(t, w, http.StatusOK)
 	golden(t, "vos-export-helper", w)

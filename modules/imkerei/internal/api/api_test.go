@@ -87,6 +87,12 @@ func TestGolden(t *testing.T) {
 	golden(t, "hive-update", w)
 	mustStatus(t, e.call(c, "POST", "/api/actions", map[string]any{"hiveId": h.ID, "date": "2026-10-20T17:00:00.000Z", "type": "FEEDING",
 		"notes": "abends", "details": map[string]any{"type": "FEEDING", "feedType": "Syrup 1:1", "amount": 0.5, "unit": "L"}}), http.StatusCreated)
+	var b idJSON
+	decodeBody(t, e.call(c, "POST", "/api/batch-inspections", map[string]any{"name": "Herbstrunde", "apiaryId": a.ID, "hiveIds": []string{h.ID}}), &b)
+	mustStatus(t, e.call(c, "POST", "/api/batch-inspections/"+b.ID+"/start", nil), http.StatusCreated)
+	mustStatus(t, e.call(c, "POST", "/api/batch-inspections/"+b.ID+"/skip", nil), http.StatusCreated)
+	mustStatus(t, e.call(c, "POST", "/api/quick-checks", map[string]any{"apiaryId": a.ID, "hiveId": h.ID, "date": "2026-10-26T11:00:00.000Z",
+		"note": "braucht Honigraum", "tags": []string{"calm", "needs_super"}}), http.StatusCreated)
 	w = e.vosCall("GET", "/vos/export?subject="+anna.sub)
 	mustStatus(t, w, http.StatusOK)
 	golden(t, "vos-export", w)

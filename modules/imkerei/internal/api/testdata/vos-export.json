@@ -59,11 +59,49 @@
           ]
         }
       ],
-      "members": []
+      "members": [],
+      "batchInspections": [
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "name": "Herbstrunde",
+          "status": "IN_PROGRESS",
+          "startedAt": "2026-10-26T12:30:00.000Z",
+          "completedAt": null,
+          "createdAt": "2026-10-26T12:30:00.000Z",
+          "updatedAt": "2026-10-26T12:30:00.000Z",
+          "hives": [
+            {
+              "id": "00000000-0000-4000-8000-000000000005",
+              "hiveId": "00000000-0000-4000-8000-000000000002",
+              "order": 1,
+              "status": "PENDING",
+              "inspectionId": null,
+              "completedAt": null,
+              "skippedCount": 1
+            }
+          ]
+        }
+      ],
+      "quickChecks": [
+        {
+          "id": "00000000-0000-4000-8000-000000000006",
+          "hiveId": "00000000-0000-4000-8000-000000000002",
+          "date": "2026-10-26T11:00:00.000Z",
+          "note": "braucht Honigraum",
+          "tags": [
+            "calm",
+            "needs_super"
+          ],
+          "createdBySubject": true,
+          "createdAt": "2026-10-26T12:30:00.000Z",
+          "updatedAt": "2026-10-26T12:30:00.000Z"
+        }
+      ]
     }
   ],
   "memberships": [],
   "authoredInspections": [],
   "authoredActions": [],
+  "authoredQuickChecks": [],
   "authorMissingSince": null
 }

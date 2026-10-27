@@ -1,0 +1,20 @@
+{
+  "batchInspectionHive": {
+    "id": "00000000-0000-4000-8000-000000000007",
+    "hiveId": "00000000-0000-4000-8000-000000000002",
+    "order": 0,
+    "status": "PENDING",
+    "inspectionId": null,
+    "completedAt": null,
+    "skippedCount": 0,
+    "hive": {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Volk A",
+      "status": "ACTIVE",
+      "apiaryId": "00000000-0000-4000-8000-000000000001"
+    }
+  },
+  "position": 1,
+  "hasNext": true,
+  "hasPrevious": false
+}

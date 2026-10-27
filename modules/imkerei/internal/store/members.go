@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -213,8 +214,8 @@ type Reconciled struct {
 	// Missing shares stopped counting, Back ones count again, Deleted
 	// ones were removed after MissingRetention.
 	Missing, Back, Deleted int
-	// Unlinked inspections and actions forgot a creator missing for
-	// MissingRetention.
+	// Unlinked inspections, actions and quick checks forgot a creator
+	// missing for MissingRetention.
 	Unlinked int
 }
 
@@ -228,8 +229,9 @@ type Reconciled struct {
 // The link to the creator of an inspection or action at an apiary of
 // someone else goes by the subject, not by the apiary, so it does not
 // depend on where the hive stands today: once the creator has been missing
-// for MissingRetention and no share of it is left, its inspections and
-// actions at apiaries of others forget it; they stay with the hive. The time it went
+// for MissingRetention and no share of it is left, its inspections,
+// actions and quick checks at apiaries of others forget it; they stay with
+// the hive. The time it went
 // missing is kept in missing_authors, also for helpers who left or were
 // removed before.
 func (s *Store) Reconcile(ctx context.Context, present func(sub string) bool) (Reconciled, error) {
@@ -283,24 +285,33 @@ func (s *Store) Reconcile(ctx context.Context, present func(sub string) bool) (R
 	return r, nil
 }
 
-// otherAuthors selects the rows of a table with created_by_sub and
-// hive_id (inspections and actions) at an apiary of someone else than
-// their creator, with the alias t for the table.
+// otherAuthors selects the rows of one of authoredTables at an apiary of
+// someone else than their creator, with the alias t for the table.
+// Inspections and actions reach their apiary through their hive, quick
+// checks directly.
 func otherAuthors(table string) string {
-	return `FROM ` + table + ` t JOIN hives h ON h.id = t.hive_id JOIN apiaries a ON a.id = h.apiary_id
+	apiary := `JOIN hives h ON h.id = t.hive_id JOIN apiaries a ON a.id = h.apiary_id`
+	if table == "quick_checks" {
+		apiary = `JOIN apiaries a ON a.id = t.apiary_id`
+	}
+	return `FROM ` + table + ` t ` + apiary + `
 	WHERE t.created_by_sub IS NOT NULL AND a.owner_sub <> t.created_by_sub`
 }
 
 // authoredTables are the tables with a link to their creator.
-var authoredTables = []string{"inspections", "actions"}
+var authoredTables = []string{"inspections", "actions", "quick_checks"}
 
-// unlinkMissingAuthors notes the creators of inspections and actions at
-// apiaries of others that are missing from the directory and unlinks
+// unlinkMissingAuthors notes the creators of inspections, actions and
+// quick checks at apiaries of others that are missing from the directory and unlinks
 // those missing for MissingRetention without a share left. It returns the
 // number of unlinked rows.
 func unlinkMissingAuthors(ctx context.Context, tx *sql.Tx, present func(sub string) bool, now time.Time) (int, error) {
-	authors, err := querySubs(ctx, tx, `SELECT t.created_by_sub `+otherAuthors("inspections")+
-		` UNION SELECT t.created_by_sub `+otherAuthors("actions"))
+	var union []string
+	for _, table := range authoredTables {
+		union = append(union, `SELECT t.created_by_sub `+otherAuthors(table))
+	}
+	// The table names are constants of this package.
+	authors, err := querySubs(ctx, tx, strings.Join(union, ` UNION `))
 	if err != nil {
 		return 0, err
 	}
@@ -370,11 +381,14 @@ func querySubs(ctx context.Context, tx *sql.Tx, q string) ([]string, error) {
 	return subs, nil
 }
 
-// ApiaryExport is an own apiary with all its hives and shares.
+// ApiaryExport is an own apiary with all its hives, shares, batch
+// inspections and quick checks, oldest first.
 type ApiaryExport struct {
 	Apiary
-	Hives   []HiveExport
-	Members []Member
+	Hives       []HiveExport
+	Members     []Member
+	Batches     []Batch
+	QuickChecks []QuickCheck
 }
 
 // HiveExport is a hive with its boxes and all its inspections and
@@ -403,9 +417,12 @@ type Export struct {
 	Authored []AuthoredInspection
 	// AuthoredActions are the actions it created at apiaries of others.
 	AuthoredActions []AuthoredAction
+	// AuthoredQuickChecks are the quick checks it created at apiaries of
+	// others.
+	AuthoredQuickChecks []AuthoredQuickCheck
 	// AuthorMissingSince is when it went missing from the directory as
-	// the creator of inspections or actions at apiaries of others, nil if
-	// not.
+	// the creator of inspections, actions or quick checks at apiaries of
+	// others, nil if not.
 	AuthorMissingSince *time.Time
 }
 
@@ -442,9 +459,27 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	if err != nil {
 		return Export{}, err
 	}
+	batches, err := s.ownBatches(ctx, sub)
+	if err != nil {
+		return Export{}, err
+	}
+	checks, err := s.ownQuickChecks(ctx, sub)
+	if err != nil {
+		return Export{}, err
+	}
 	out := Export{Apiaries: make([]ApiaryExport, 0, len(apiaries))}
 	for _, a := range apiaries {
-		e := ApiaryExport{Apiary: a, Hives: []HiveExport{}, Members: []Member{}}
+		e := ApiaryExport{Apiary: a, Hives: []HiveExport{}, Members: []Member{}, Batches: []Batch{}, QuickChecks: []QuickCheck{}}
+		for _, b := range batches {
+			if b.ApiaryID == a.ID {
+				e.Batches = append(e.Batches, b)
+			}
+		}
+		for _, c := range checks {
+			if c.ApiaryID == a.ID {
+				e.QuickChecks = append(e.QuickChecks, c)
+			}
+		}
 		for _, h := range hives {
 			if h.ApiaryID != a.ID {
 				continue
@@ -478,6 +513,9 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 		return Export{}, err
 	}
 	if out.AuthoredActions, err = s.authoredActions(ctx, sub); err != nil {
+		return Export{}, err
+	}
+	if out.AuthoredQuickChecks, err = s.authoredQuickChecks(ctx, sub); err != nil {
 		return Export{}, err
 	}
 	var missing string
@@ -524,10 +562,10 @@ func (s *Store) authored(ctx context.Context, sub string) ([]AuthoredInspection,
 }
 
 // Erase deletes everything stored for sub (/vos/erase): its apiaries with
-// their hives, boxes, inspections, actions and shares, its shares of
-// apiaries of others, and the link to it as the creator of inspections and
-// actions there (they stay with their keeper) with the time it went
-// missing.
+// their hives, boxes, inspections, actions, batch inspections, quick
+// checks and shares, its shares of apiaries of others, and the link to it
+// as the creator of inspections, actions and quick checks there (they stay
+// with their keeper) with the time it went missing.
 // Erasing a subject without data is no error.
 func (s *Store) Erase(ctx context.Context, sub string) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {

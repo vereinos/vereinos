@@ -227,9 +227,14 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var bad badRequest
 	var tooLarge *http.MaxBytesError
 	var forbidden *store.ForbiddenError
+	var batch *store.BatchError
 	switch {
 	case errors.As(err, &bad):
 		writeError(w, http.StatusBadRequest, string(bad))
+	case errors.As(err, &batch) && batch.Missing:
+		writeError(w, http.StatusNotFound, batch.Msg)
+	case errors.As(err, &batch):
+		writeError(w, http.StatusBadRequest, batch.Msg)
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, "Not Found")
 	case errors.Is(err, store.ErrOtherOwner):

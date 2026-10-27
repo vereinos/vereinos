@@ -339,6 +339,21 @@ func validInspection(in Inspection) error {
 // inspection and its actions; their frames go to the brood boxes of the
 // hive.
 func (s *Store) CreateInspection(ctx context.Context, actor Actor, in Inspection) (Inspection, error) {
+	var out Inspection
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		var err error
+		out, err = s.createInspectionTx(ctx, tx, actor, in)
+		return err
+	})
+	if err != nil {
+		return Inspection{}, err
+	}
+	return out, nil
+}
+
+// createInspectionTx is CreateInspection within tx, so that a batch
+// inspection can store the inspection and its own change together.
+func (s *Store) createInspectionTx(ctx context.Context, tx *sql.Tx, actor Actor, in Inspection) (Inspection, error) {
 	if in.ID == "" {
 		in.ID = s.newID()
 	}
@@ -353,38 +368,35 @@ func (s *Store) CreateInspection(ctx context.Context, actor Actor, in Inspection
 		return Inspection{}, err
 	}
 	in.CreatedBy = &actor.Sub
-	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		h, err := writableHive(ctx, tx, actor, in.HiveID, RoleEditor)
-		if err != nil {
-			return err
-		}
-		var one int
-		err = tx.QueryRowContext(ctx, `SELECT 1 FROM inspections WHERE id = ?`, in.ID).Scan(&one)
-		if err == nil {
-			return ErrIDTaken
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("store: create inspection: %w", err)
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO inspections (id, hive_id, date, is_all_day, temperature, weather_conditions, notes, status,
-			created_by_sub, overall_score, population_score, stores_score, queen_score, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			in.ID, in.HiveID, FormatTime(in.Date), in.IsAllDay, in.Temperature, in.WeatherConditions, in.Notes, in.Status,
-			actor.Sub, in.Scores.Overall, in.Scores.Population, in.Scores.Stores, in.Scores.Queen, FormatTime(now), FormatTime(now))
-		if err != nil {
-			return fmt.Errorf("store: create inspection: %w", err)
-		}
-		in.ApiaryID, in.InspectionType, in.Role = h.ApiaryID, h.InspectionType, h.Role
-		if err := s.insertObservations(ctx, tx, in.ID, in.Observations); err != nil {
-			return err
-		}
-		frames, err := s.insertInspectionActions(ctx, tx, actor, in, in.Actions)
-		if err != nil {
-			return err
-		}
-		return applyFrameDelta(ctx, tx, in.HiveID, frames)
-	})
+	h, err := writableHive(ctx, tx, actor, in.HiveID, RoleEditor)
 	if err != nil {
+		return Inspection{}, err
+	}
+	var one int
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM inspections WHERE id = ?`, in.ID).Scan(&one)
+	if err == nil {
+		return Inspection{}, ErrIDTaken
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return Inspection{}, fmt.Errorf("store: create inspection: %w", err)
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO inspections (id, hive_id, date, is_all_day, temperature, weather_conditions, notes, status,
+		created_by_sub, overall_score, population_score, stores_score, queen_score, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		in.ID, in.HiveID, FormatTime(in.Date), in.IsAllDay, in.Temperature, in.WeatherConditions, in.Notes, in.Status,
+		actor.Sub, in.Scores.Overall, in.Scores.Population, in.Scores.Stores, in.Scores.Queen, FormatTime(now), FormatTime(now))
+	if err != nil {
+		return Inspection{}, fmt.Errorf("store: create inspection: %w", err)
+	}
+	in.ApiaryID, in.InspectionType, in.Role = h.ApiaryID, h.InspectionType, h.Role
+	if err := s.insertObservations(ctx, tx, in.ID, in.Observations); err != nil {
+		return Inspection{}, err
+	}
+	frames, err := s.insertInspectionActions(ctx, tx, actor, in, in.Actions)
+	if err != nil {
+		return Inspection{}, err
+	}
+	if err := applyFrameDelta(ctx, tx, in.HiveID, frames); err != nil {
 		return Inspection{}, err
 	}
 	in.CreatedAt, in.UpdatedAt = now, now

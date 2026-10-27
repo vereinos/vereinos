@@ -51,6 +51,71 @@ type apiaryExportJSON struct {
 	// Members are the shares of the apiary, without the subjects of the
 	// helpers: they are data of others.
 	Members []shareExportJSON `json:"members"`
+	// BatchInspections and QuickChecks are those of the apiary, oldest
+	// first.
+	BatchInspections []batchExportJSON      `json:"batchInspections"`
+	QuickChecks      []quickCheckExportJSON `json:"quickChecks"`
+}
+
+// batchExportJSON is a batch inspection with its queue as stored.
+type batchExportJSON struct {
+	ID          string                `json:"id"`
+	Name        string                `json:"name"`
+	Status      string                `json:"status"`
+	StartedAt   *string               `json:"startedAt"`
+	CompletedAt *string               `json:"completedAt"`
+	CreatedAt   string                `json:"createdAt"`
+	UpdatedAt   string                `json:"updatedAt"`
+	Hives       []batchHiveExportJSON `json:"hives"`
+}
+
+type batchHiveExportJSON struct {
+	ID           string  `json:"id"`
+	HiveID       string  `json:"hiveId"`
+	Order        int     `json:"order"`
+	Status       string  `json:"status"`
+	InspectionID *string `json:"inspectionId"`
+	CompletedAt  *string `json:"completedAt"`
+	SkippedCount int     `json:"skippedCount"`
+}
+
+// quickCheckExportJSON is a quick check with every stored field; instead
+// of the subject of its creator it tells whether the subject of the
+// export created it.
+type quickCheckExportJSON struct {
+	ID               string   `json:"id"`
+	HiveID           *string  `json:"hiveId"`
+	Date             string   `json:"date"`
+	Note             *string  `json:"note"`
+	Tags             []string `json:"tags"`
+	CreatedBySubject bool     `json:"createdBySubject"`
+	CreatedAt        string   `json:"createdAt"`
+	UpdatedAt        string   `json:"updatedAt"`
+}
+
+// authoredQuickCheckJSON is a quick check the subject created at an
+// apiary of someone else: the link only, the content belongs to the
+// keeper.
+type authoredQuickCheckJSON struct {
+	ID       string  `json:"id"`
+	ApiaryID string  `json:"apiaryId"`
+	HiveID   *string `json:"hiveId"`
+	Date     string  `json:"date"`
+}
+
+func batchExportOut(b store.Batch) batchExportJSON {
+	j := batchOut(b)
+	out := batchExportJSON{
+		ID: j.ID, Name: j.Name, Status: j.Status, StartedAt: j.StartedAt, CompletedAt: j.CompletedAt, CreatedAt: j.CreatedAt,
+		UpdatedAt: j.UpdatedAt, Hives: make([]batchHiveExportJSON, 0, len(j.Hives)),
+	}
+	for _, h := range j.Hives {
+		out.Hives = append(out.Hives, batchHiveExportJSON{
+			ID: h.ID, HiveID: h.HiveID, Order: h.Order, Status: h.Status, InspectionID: h.InspectionID,
+			CompletedAt: h.CompletedAt, SkippedCount: h.SkippedCount,
+		})
+	}
+	return out
 }
 
 type shareExportJSON struct {
@@ -143,8 +208,9 @@ type authoredJSON struct {
 }
 
 // export is GET /vos/export?subject=: everything stored for the subject,
-// its own apiaries with hives, boxes, inspections and actions, its shares
-// of apiaries of others and the inspections and actions it created there.
+// its own apiaries with hives, boxes, inspections, actions, batch
+// inspections and quick checks, its shares of apiaries of others and the
+// inspections, actions and quick checks it created there.
 // An unknown subject gets the same form with empty lists.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
@@ -157,14 +223,15 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := struct {
-		Module              string                 `json:"module"`
-		Apiaries            []apiaryExportJSON     `json:"apiaries"`
-		Memberships         []membershipExportJSON `json:"memberships"`
-		AuthoredInspections []authoredJSON         `json:"authoredInspections"`
-		AuthoredActions     []authoredActionJSON   `json:"authoredActions"`
+		Module              string                   `json:"module"`
+		Apiaries            []apiaryExportJSON       `json:"apiaries"`
+		Memberships         []membershipExportJSON   `json:"memberships"`
+		AuthoredInspections []authoredJSON           `json:"authoredInspections"`
+		AuthoredActions     []authoredActionJSON     `json:"authoredActions"`
+		AuthoredQuickChecks []authoredQuickCheckJSON `json:"authoredQuickChecks"`
 		// AuthorMissingSince is set while the subject, as the creator of
-		// inspections or actions at apiaries of others, is not in the
-		// directory.
+		// inspections, actions or quick checks at apiaries of others, is
+		// not in the directory.
 		AuthorMissingSince *string `json:"authorMissingSince"`
 	}{
 		Module:              s.ModuleID,
@@ -172,14 +239,27 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		Memberships:         make([]membershipExportJSON, 0, len(data.Memberships)),
 		AuthoredInspections: make([]authoredJSON, 0, len(data.Authored)),
 		AuthoredActions:     make([]authoredActionJSON, 0, len(data.AuthoredActions)),
+		AuthoredQuickChecks: make([]authoredQuickCheckJSON, 0, len(data.AuthoredQuickChecks)),
 	}
 	for _, a := range data.Apiaries {
 		e := apiaryExportJSON{
 			ID: a.ID, Name: a.Name, Location: a.Location, Latitude: a.Latitude, Longitude: a.Longitude,
 			Settings:  apiarySettingsJSON{InspectionType: a.InspectionType},
 			CreatedAt: store.FormatTime(a.CreatedAt), UpdatedAt: store.FormatTime(a.UpdatedAt),
-			Hives:   make([]hiveExportJSON, 0, len(a.Hives)),
-			Members: make([]shareExportJSON, 0, len(a.Members)),
+			Hives:            make([]hiveExportJSON, 0, len(a.Hives)),
+			Members:          make([]shareExportJSON, 0, len(a.Members)),
+			BatchInspections: make([]batchExportJSON, 0, len(a.Batches)),
+			QuickChecks:      make([]quickCheckExportJSON, 0, len(a.QuickChecks)),
+		}
+		for _, b := range a.Batches {
+			e.BatchInspections = append(e.BatchInspections, batchExportOut(b))
+		}
+		for _, c := range a.QuickChecks {
+			e.QuickChecks = append(e.QuickChecks, quickCheckExportJSON{
+				ID: c.ID, HiveID: c.HiveID, Date: store.FormatTime(c.Date), Note: c.Note, Tags: c.Tags,
+				CreatedBySubject: c.CreatedBy != nil && *c.CreatedBy == sub,
+				CreatedAt:        store.FormatTime(c.CreatedAt), UpdatedAt: store.FormatTime(c.UpdatedAt),
+			})
 		}
 		for _, h := range a.Hives {
 			he := hiveExportJSON{
@@ -238,6 +318,11 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 			ID: a.ID, ApiaryID: a.ApiaryID, HiveID: a.HiveID, InspectionID: a.InspectionID, Date: store.FormatTime(a.Date), Type: a.Type,
 		})
 	}
+	for _, c := range data.AuthoredQuickChecks {
+		out.AuthoredQuickChecks = append(out.AuthoredQuickChecks, authoredQuickCheckJSON{
+			ID: c.ID, ApiaryID: c.ApiaryID, HiveID: c.HiveID, Date: store.FormatTime(c.Date),
+		})
+	}
 	if data.AuthorMissingSince != nil {
 		t := store.FormatTime(*data.AuthorMissingSince)
 		out.AuthorMissingSince = &t
@@ -246,9 +331,10 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 }
 
 // erase is POST /vos/erase?subject=: deletes every apiary of the subject
-// with its hives, boxes, inspections, actions and shares, its shares of
-// apiaries of others and its link as the creator of inspections and
-// actions there, and ends the subject's sessions. It is idempotent and always answers the same.
+// with its hives, boxes, inspections, actions, batch inspections, quick
+// checks and shares, its shares of apiaries of others and its link as the
+// creator of inspections, actions and quick checks there, and ends the
+// subject's sessions. It is idempotent and always answers the same.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
 	if !ok {
@@ -397,6 +483,42 @@ var (
 			},
 		},
 		{
+			ID: "batch_inspections", Storage: "batch_inspections", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Sammel-Durchsichten eines Stands (mehrere Völker nacheinander): Name (Freitext), Status, Beginn, Abschluss, Zeitstempel; keine Kennung der Person, die sie angelegt hat",
+				En: "Batch inspections of an apiary (several hives in a row): name (free text), status, start, completion, timestamps; no identifier of the person who created them",
+			},
+			Retention: i18n{
+				De: "Bis die Halterin, der Halter oder ein Helfer mit Schreibrecht die Sammel-Durchsicht löscht (in jedem Status), der Stand gelöscht wird oder /vos/erase der Halterin oder des Halters läuft; die damit angelegten Durchsichten bleiben",
+				En: "Until the keeper or a helper who may write deletes the batch inspection (in any status), the apiary is deleted, or /vos/erase of the keeper runs; the inspections made with it stay",
+			},
+		},
+		{
+			ID: "batch_inspection_hives", Storage: "batch_inspection_hives", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Warteschlange einer Sammel-Durchsicht: Volk, Reihenfolge, Status, zugehörige Durchsicht, Zeitpunkt der Erledigung, Zahl der Überspringungen; Personenbezug nur über den Stand",
+				En: "Queue of a batch inspection: hive, order, status, the inspection made, time of completion, number of skips; personal only through the apiary",
+			},
+			Retention: i18n{
+				De: "Mit der Sammel-Durchsicht oder dem Volk; die Verknüpfung zur Durchsicht endet mit deren Löschung",
+				En: "With the batch inspection or the hive; the link to the inspection ends when it is deleted",
+			},
+		},
+		{
+			ID: "quick_checks", Storage: "quick_checks", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Schnellkontrollen an einem Stand oder Volk: Datum, Notiz (Freitext, kann Personenbezug enthalten), Merkmale und Erinnerungen als feste Codes, Zeitstempel; pseudonyme Kennung (je Modul) der Person, die sie angelegt hat, kein Name",
+				En: "Quick checks at an apiary or hive: date, note (free text, may hold personal data), badges and reminders as fixed codes, timestamps; pseudonymous identifier (per module) of the person who created them, no name",
+			},
+			Retention: i18n{
+				De: "Bis die Schnellkontrolle einzeln, mit dem Volk oder dem Stand gelöscht wird oder /vos/erase der Halterin oder des Halters läuft. Die Kennung der Verfasserin oder des Verfassers an fremden Ständen endet wie bei Durchsichten mit ihrem oder seinem /vos/erase oder 30 Tage nach dem Fehlen im Mitgliederverzeichnis, sobald keine Freigabe mehr besteht; an eigenen Ständen mit dem /vos/erase. Notizen eines Helfers gehören zur Stockkarte der Halterin oder des Halters",
+				En: "Until the quick check is deleted on its own, with the hive or the apiary, or /vos/erase of the keeper runs. The identifier of the creator at apiaries of others ends, as for inspections, with the creator's /vos/erase or 30 days after going missing from the member directory once no share is left; at own apiaries with the /vos/erase. Notes of a helper belong to the keeper's hive record",
+			},
+		},
+		{
 			ID: "apiary_members", Storage: "apiary_members", Subjects: members, LegalBasis: contract,
 			Purpose: i18n{
 				De: "Freigabe eines Stands an Helfer: Wer einen fremden Stand sehen (VIEWER) oder seine Völker pflegen (EDITOR) darf",
@@ -418,16 +540,16 @@ var (
 		{
 			ID: "missing_authors", Storage: "missing_authors", Subjects: members, LegalBasis: contract,
 			Purpose: i18n{
-				De: "Frist für die Verfasser-Kennung: Seit wann eine Person, die an fremden Ständen Durchsichten oder Aktionen angelegt hat, im Mitgliederverzeichnis fehlt, damit ihre Kennung nach 30 Tagen gelöscht wird",
-				En: "Deadline for the creator identifier: since when a person who created inspections or actions at apiaries of others is missing from the member directory, so that the identifier is deleted after 30 days",
+				De: "Frist für die Verfasser-Kennung: Seit wann eine Person, die an fremden Ständen Durchsichten, Aktionen oder Schnellkontrollen angelegt hat, im Mitgliederverzeichnis fehlt, damit ihre Kennung nach 30 Tagen gelöscht wird",
+				En: "Deadline for the creator identifier: since when a person who created inspections, actions or quick checks at apiaries of others is missing from the member directory, so that the identifier is deleted after 30 days",
 			},
 			Categories: i18n{
 				De: "Pseudonyme Kennung (je Modul) und Zeitpunkt des Fehlens im Mitgliederverzeichnis; kein Name",
 				En: "Pseudonymous identifier (per module) and the time it went missing from the member directory; no name",
 			},
 			Retention: i18n{
-				De: "Bis die Person wieder im Mitgliederverzeichnis steht, ihre Kennung nach 30 Tagen von den Durchsichten und Aktionen gelöst ist, keine Durchsicht oder Aktion an einem fremden Stand mehr auf sie verweist oder /vos/erase läuft",
-				En: "Until the person is back in the member directory, the identifier is removed from the inspections and actions after 30 days, no inspection or action at an apiary of others refers to it any more, or /vos/erase runs",
+				De: "Bis die Person wieder im Mitgliederverzeichnis steht, ihre Kennung nach 30 Tagen von den Durchsichten, Aktionen und Schnellkontrollen gelöst ist, keine Durchsicht, Aktion oder Schnellkontrolle an einem fremden Stand mehr auf sie verweist oder /vos/erase läuft",
+				En: "Until the person is back in the member directory, the identifier is removed from the inspections, actions and quick checks after 30 days, no inspection, action or quick check at an apiary of others refers to it any more, or /vos/erase runs",
 			},
 			Recipients: i18n{
 				De: "Niemand; die Person selbst über /vos/export",
