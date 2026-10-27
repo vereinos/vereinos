@@ -3,9 +3,13 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 
-/** The menu (⋮) above the list; for now with "Sign out" only. */
-export function ListMenu({ onLogout }: { onLogout: () => void }) {
-  const { t } = useTranslation();
+export interface MenuItem {
+  label: string;
+  onSelect: () => void;
+}
+
+/** A menu behind ⋮: label names the button, items are its entries. */
+export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -35,7 +39,7 @@ export function ListMenu({ onLogout }: { onLogout: () => void }) {
         ref={button}
         variant="ghost"
         size="icon"
-        aria-label={t('list.menu')}
+        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -49,20 +53,30 @@ export function ListMenu({ onLogout }: { onLogout: () => void }) {
           role="menu"
           className="bg-surface-container text-on-surface absolute end-0 top-full z-10 min-w-48 rounded-extra-small py-2 shadow-md"
         >
-          <button
-            ref={first}
-            type="button"
-            role="menuitem"
-            className="text-body-large hover:bg-on-surface/8 focus-visible:bg-on-surface/12 flex min-h-12 w-full items-center px-3 text-start outline-none"
-            onClick={() => {
-              setOpen(false);
-              onLogout();
-            }}
-          >
-            {t('list.logout')}
-          </button>
+          {items.map((item, i) => (
+            <button
+              key={item.label}
+              ref={i === 0 ? first : undefined}
+              type="button"
+              role="menuitem"
+              className="text-body-large hover:bg-on-surface/8 focus-visible:bg-on-surface/12 flex min-h-12 w-full items-center px-3 text-start outline-none"
+              onClick={() => {
+                setOpen(false);
+                button.current?.focus();
+                item.onSelect();
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
       )}
     </div>
   );
+}
+
+/** The menu above the list; for now with "Sign out" only. */
+export function ListMenu({ onLogout }: { onLogout: () => void }) {
+  const { t } = useTranslation();
+  return <Menu label={t('list.menu')} items={[{ label: t('list.logout'), onSelect: onLogout }]} />;
 }

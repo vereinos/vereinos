@@ -64,6 +64,8 @@ type Summary struct {
 	LastMessage       *LastMessage `json:"last_message"`
 	LastReadMessageID int64        `json:"last_read_message_id"`
 	Unread            int          `json:"unread"`
+	// Muted: the member hears nothing of the conversation (no notices).
+	Muted bool `json:"muted"`
 }
 
 type querier interface {
@@ -384,7 +386,7 @@ func (s *Store) Conversations(ctx context.Context, subject string) ([]Summary, e
 		return nil, fmt.Errorf("store: conversations: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	rows, err := tx.QueryContext(ctx, `SELECT c.id, c.kind, c.name, c.description, c.created_at, me.last_read_message_id,
+	rows, err := tx.QueryContext(ctx, `SELECT c.id, c.kind, c.name, c.description, c.created_at, me.last_read_message_id, me.muted,
 			lm.id, lm.created_at,
 			(SELECT COUNT(*) FROM messages u WHERE u.conversation_id = c.id AND u.id > me.last_read_message_id
 				AND u.deleted_at IS NULL AND u.author_subject IS NOT me.subject)
@@ -404,7 +406,7 @@ func (s *Store) Conversations(ctx context.Context, subject string) ([]Summary, e
 		var created string
 		var lastID sql.NullInt64
 		var lastAt sql.NullString
-		if err := rows.Scan(&sm.ID, &sm.Kind, &sm.Name, &sm.Description, &created, &sm.LastReadMessageID, &lastID, &lastAt, &sm.Unread); err != nil {
+		if err := rows.Scan(&sm.ID, &sm.Kind, &sm.Name, &sm.Description, &created, &sm.LastReadMessageID, &sm.Muted, &lastID, &lastAt, &sm.Unread); err != nil {
 			return nil, fmt.Errorf("store: conversations: %w", err)
 		}
 		if sm.CreatedAt, err = ParseTime(created); err != nil {

@@ -1,5 +1,5 @@
-import { ArrowLeft } from 'lucide-react';
-import { Fragment, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { ArrowLeft, BellOff } from 'lucide-react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
@@ -10,6 +10,7 @@ import { dayKey, dayLabel, messageTime } from '@/lib/format';
 import { Attachments } from './attachments';
 import { Composer } from './composer';
 import { useTitle } from './conversation-list';
+import { Menu } from './menu';
 import { MessageText } from './message-text';
 import { NamesBanner } from './names-banner';
 import { useNameText } from './names';
@@ -43,6 +44,10 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
   const log = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const seen = useRef<{ first?: number; last?: number; fromBottom: number }>({ fromBottom: 0 });
+  /** What the live region last said about muting, for this conversation. */
+  const [announce, setAnnounce] = useState<{ id: number; text: string } | null>(null);
+  /** The conversation whose last mute or unmute failed. */
+  const [muteFailed, setMuteFailed] = useState<number | null>(null);
 
   useEffect(() => {
     if (conv && !history) void store.loadHistory(id);
@@ -51,6 +56,8 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
   useEffect(() => {
     atBottom.current = true;
     seen.current = { fromBottom: 0 };
+    setMuteFailed(null);
+    setAnnounce(null);
   }, [id]);
 
   // Keeps the view in place when older messages come in above, and follows
@@ -106,6 +113,14 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
 
   const authorLabel = (m: Message, own: boolean) => (own ? t('history.you') : name(m.author));
 
+  const toggleMute = async () => {
+    const muted = !conv.muted;
+    const error = await store.setMuted(id, muted);
+    // A failure shows (and announces) itself as an alert, so the status says nothing then.
+    setMuteFailed(error ? id : null);
+    setAnnounce(error ? null : { id, text: t(muted ? 'history.mutedOn' : 'history.mutedOff') });
+  };
+
   return (
     <section aria-labelledby="conversation-title" className="flex min-h-0 flex-1 flex-col" data-conversation={id}>
       <header className="border-outline-variant flex min-h-16 items-center gap-1 border-b px-2">
@@ -114,10 +129,26 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
             <ArrowLeft aria-hidden="true" />
           </Button>
         )}
-        <h2 id="conversation-title" className="text-title-large truncate px-2">
+        <h2 id="conversation-title" className="text-title-large min-w-0 truncate ps-2">
           {title(conv)}
         </h2>
+        {conv.muted && (
+          <BellOff role="img" aria-label={t('list.muted')} className="text-on-surface-variant size-5 shrink-0" data-muted />
+        )}
+        <span className="ms-auto" />
+        <Menu
+          label={t('history.menu')}
+          items={[{ label: t(conv.muted ? 'history.unmute' : 'history.mute'), onSelect: () => void toggleMute() }]}
+        />
       </header>
+      <p role="status" className="sr-only" data-mute-status>
+        {announce?.id === id ? announce.text : ''}
+      </p>
+      {muteFailed === id && (
+        <p role="alert" className="text-error text-body-medium px-4 py-2" data-mute-error>
+          {t('errors.generic')}
+        </p>
+      )}
       <NamesBanner />
       <div
         ref={log}

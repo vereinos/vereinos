@@ -1,10 +1,13 @@
 {
   "id": "chat",
-  "version": "2026.10.2",
+  "version": "2026.10.3",
   "name": { "de": "Chat", "en": "Chat" },
   "image": "codeberg.org/oerm/vereinos-chat",
   "ingress": { "port": 8080, "path": "/" },
-  "permissions": ["core.members.read"],
+  "permissions": ["core.members.read", "core.notifications.send"],
+  "provides": {
+    "notifications": [{ "kind": "message", "name": { "de": "Neue Nachrichten", "en": "New messages" } }]
+  },
   "database": "sqlite",
   "resources": { "memory_mb": 96, "cpu": 0.5 },
   "egress": false

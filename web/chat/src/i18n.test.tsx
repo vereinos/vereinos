@@ -53,7 +53,7 @@ describe('screens', () => {
         'GET /api/v1/conversations': () =>
           json({
             conversations: [
-              conversation({ id: 1, unread: 2, last_message: { id: 3, created_at: '2026-10-26T09:00:00Z' } }),
+              conversation({ id: 1, unread: 2, muted: true, last_message: { id: 3, created_at: '2026-10-26T09:00:00Z' } }),
               conversation({ id: 2, kind: 'group', name: 'Vorstand' }),
             ],
           }),
@@ -73,11 +73,16 @@ describe('screens', () => {
             ],
           }),
         'POST /api/v1/conversations/1/messages': () => json({ error: 'rate_limited' }, 429),
+        'PUT /api/v1/conversations/1/mute': (init) => json({ conversation_id: 1, muted: JSON.parse(String(init?.body)).muted }),
       });
       screen.width = 375;
       const { container } = await renderApp({ path: '/c/1', language, i18nOptions });
       const field = container.querySelector('textarea');
       expect(field).not.toBeNull();
+      await click(button(container, language === 'de' ? 'Optionen zum Gespräch' : 'Conversation options'));
+      await click(button(container, language === 'de' ? 'Stummschaltung aufheben' : 'Unmute'));
+      await click(button(container, language === 'de' ? 'Optionen zum Gespräch' : 'Conversation options'));
+      await click(button(container, language === 'de' ? 'Stummschalten' : 'Mute'));
       await click(button(container, language === 'de' ? 'Zurück zu den Gesprächen' : 'Back to the conversations'));
       await click(button(container, language === 'de' ? 'Weitere Optionen' : 'More options'));
       await click(button(container, language === 'de' ? 'Neues Gespräch' : 'New conversation'));

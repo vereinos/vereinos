@@ -20,6 +20,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/chat/internal/config"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/fakecore"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/retention"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/webui"
 )
 
@@ -321,7 +322,7 @@ func TestUIDirectoryLogout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer a.store.Close()
+	defer a.close()
 	c := newClient(t, newServer(t, a.handler))
 
 	// The shell needs no session and is never cached.
@@ -382,6 +383,85 @@ func TestUIDirectoryLogout(t *testing.T) {
 	}
 }
 
+// TestNotices: through the whole module a new message tells the absent
+// member through the core, by name of nobody; editing, deleting, erasing
+// and the retention tell no one, and no log line names anything of it.
+func TestNotices(t *testing.T) {
+	logs := captureLogs(t)
+	core := fakecore.New(t, issuer, "chat", secret)
+	const ada, bob = "pairwise-ada-Qw3", "pairwise-bob-Zt8"
+	cfg := config.Config{
+		ModuleID: "chat", ModuleURL: moduleURL, Issuer: issuer, ClientID: "chat", ClientSecret: secret,
+		CoreURL: core.URL(), DataDir: t.TempDir(), RetentionDays: 1,
+	}
+	a, err := newApp(context.Background(), cfg, options{client: core.Server.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.close()
+	c := newClient(t, newServer(t, a.handler))
+	adaCk, _ := signIn(t, c, core, ada)
+	signIn(t, c, core, bob)
+	idle := func() []fakecore.Notification {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for a.notify.Pending() != 0 {
+			if time.Now().After(deadline) {
+				t.Fatal("notices pending")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		return core.Notifications()
+	}
+	send := func(method, path string, body any) {
+		t.Helper()
+		resp := c.do(method, path, body, []*http.Cookie{adaCk})
+		resp.Body.Close()
+		if resp.StatusCode >= 300 {
+			t.Fatalf("%s %s: %d", method, path, resp.StatusCode)
+		}
+	}
+	resp := c.do("POST", "/api/v1/conversations/direct", map[string]string{"subject": bob}, []*http.Cookie{adaCk})
+	var d struct {
+		ID int64 `json:"id"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&d)
+	resp.Body.Close()
+	resp = c.do("POST", fmt.Sprintf("/api/v1/conversations/%d/messages", d.ID), map[string]string{"body": "Kommst du morgen?"}, []*http.Cookie{adaCk})
+	var m struct {
+		ID int64 `json:"id"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&m)
+	resp.Body.Close()
+	got := idle()
+	if len(got) != 1 || got[0].Status != 202 || got[0].To.Subject != bob || got[0].Title["de"] != "Neue Direktnachricht" ||
+		got[0].URL != fmt.Sprintf("%s/c/%d", moduleURL, d.ID) || strings.Contains(got[0].Body, ada) || strings.Contains(got[0].Body, "morgen") {
+		t.Fatalf("notices %+v", got)
+	}
+
+	send("PATCH", fmt.Sprintf("/api/v1/messages/%d", m.ID), map[string]string{"body": "Kommst du übermorgen?"})
+	send("DELETE", fmt.Sprintf("/api/v1/messages/%d", m.ID), nil)
+	send("POST", "/api/v1/conversations/groups", map[string]any{"name": "Kasse", "members": []string{bob}})
+	target := "/vos/erase?subject=" + ada
+	resp = c.do("POST", target, nil, nil, "Authorization", "Bearer "+core.CallToken("POST", target, time.Now()))
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("erase: %d", resp.StatusCode)
+	}
+	if n := retention.Once(context.Background(), a.store, a.hub, a.files, cfg.RetentionDays, time.Now().Add(72*time.Hour)); n.Total() == 0 {
+		t.Fatal("retention deleted nothing")
+	}
+	if got := idle(); len(got) != 1 {
+		t.Fatalf("%d notices after edit, delete, group, erase and retention", len(got))
+	}
+	out := logs.String()
+	for _, leak := range []string{ada, bob, got[0].Key, "/c/", "Direktnachricht", core.URL(), secret} {
+		if strings.Contains(out, leak) {
+			t.Fatalf("log holds %q:\n%s", leak, out)
+		}
+	}
+}
+
 func TestWithoutSignIn(t *testing.T) {
 	core := fakecore.New(t, issuer, "chat", secret)
 	// The supervisor gives VOS_CORE_URL but no VOS_OIDC_*.
@@ -395,7 +475,7 @@ func TestWithoutSignIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer a.store.Close()
+	defer a.close()
 	srv := newServer(t, a.handler)
 	c := newClient(t, srv)
 
