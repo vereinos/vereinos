@@ -87,7 +87,7 @@ func TestMigration0008(t *testing.T) {
 	_ = db.Close()
 
 	s := open(t, path)
-	if v := userVersion(t, s); v != 8 {
+	if v := userVersion(t, s); v != latest(t) {
 		t.Fatalf("user_version after migration = %d", v)
 	}
 	for _, table := range tables {
@@ -154,7 +154,8 @@ func TestTreatmentProducts(t *testing.T) {
 		{"owner", f.owner, "", 14, nil},
 		{"editor alone", f.editor, "", 13, nil},
 		{"editor at the apiary", f.editor, f.a.ID, 15, nil},
-		{"viewer at the apiary", f.viewer, f.a.ID, 14, nil},
+		// A viewer cannot treat: the keeper's products stay with the keeper.
+		{"viewer at the apiary", f.viewer, f.a.ID, 12, nil},
 		{"owner at the apiary", f.owner, f.a.ID, 14, nil},
 		{"stranger at the apiary", f.stranger, f.a.ID, 0, ErrNotFound},
 		{"unknown apiary", f.owner, NewUUID(), 0, ErrNotFound},

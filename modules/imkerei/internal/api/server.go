@@ -70,6 +70,10 @@ type Store interface {
 	CreateQuickCheck(ctx context.Context, actor store.Actor, c store.QuickCheck) (store.QuickCheck, error)
 	DeleteQuickCheck(ctx context.Context, actor store.Actor, id string) error
 	Round(ctx context.Context, actor store.Actor, apiary string) (store.Round, error)
+	FeedTypes(ctx context.Context, actor store.Actor, apiary string) ([]store.UserFeedType, error)
+	CreateFeedType(ctx context.Context, actor store.Actor, t store.UserFeedType) (store.UserFeedType, error)
+	UpdateFeedType(ctx context.Context, actor store.Actor, id string, change func(*store.UserFeedType) error) (store.UserFeedType, error)
+	DeleteFeedType(ctx context.Context, actor store.Actor, id string) error
 	TreatmentProducts(ctx context.Context, actor store.Actor, apiary string) ([]store.TreatmentProduct, error)
 	CreateTreatmentProduct(ctx context.Context, actor store.Actor, p store.TreatmentProduct) (store.TreatmentProduct, error)
 	UpdateTreatmentProduct(ctx context.Context, actor store.Actor, id string, change func(*store.TreatmentProduct) error) (store.TreatmentProduct, error)
@@ -172,6 +176,10 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/quick-checks/{id}", s.api(s.getQuickCheck))
 	mux.HandleFunc("DELETE /api/quick-checks/{id}", s.api(s.deleteQuickCheck))
 	mux.HandleFunc("GET /api/today/round/{apiaryId}", s.api(s.round))
+	mux.HandleFunc("GET /api/users/feed-types", s.api(s.listFeedTypes))
+	mux.HandleFunc("POST /api/users/feed-types", s.api(s.createFeedType))
+	mux.HandleFunc("PUT /api/users/feed-types/{id}", s.api(s.updateFeedType))
+	mux.HandleFunc("DELETE /api/users/feed-types/{id}", s.api(s.deleteFeedType))
 	mux.HandleFunc("GET /api/treatment-products", s.api(s.listProducts))
 	mux.HandleFunc("POST /api/treatment-products", s.api(s.createProduct))
 	mux.HandleFunc("PUT /api/treatment-products/{id}", s.api(s.updateProduct))

@@ -240,8 +240,9 @@ type authoredJSON struct {
 // export is GET /vos/export?subject=: everything stored for the subject,
 // its own apiaries with hives, boxes, inspections, actions, batch
 // inspections and quick checks, its shares of apiaries of others and the
-// inspections, actions and quick checks it created there, its treatment
-// products, its stock and its held entries of the medicine record.
+// inspections, actions and quick checks it created there, its feed types,
+// its treatment products, its stock and its held entries of the medicine
+// record.
 // An unknown subject gets the same form with empty lists.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
@@ -264,7 +265,9 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		// inspections, actions or quick checks at apiaries of others, is
 		// not in the directory.
 		AuthorMissingSince *string `json:"authorMissingSince"`
-		// TreatmentProducts are its own products, StockItems its stock.
+		// FeedTypes are its own feed types, TreatmentProducts its own
+		// products, StockItems its stock.
+		FeedTypes         []feedTypeJSON        `json:"feedTypes"`
 		TreatmentProducts []productJSON         `json:"treatmentProducts"`
 		StockItems        []stockItemExportJSON `json:"stockItems"`
 		// HeldMedicineRecords are its entries of the medicine record kept
@@ -273,6 +276,7 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		HeldMedicineRecords []heldRecordJSON `json:"heldMedicineRecords"`
 	}{
 		Module:              s.ModuleID,
+		FeedTypes:           make([]feedTypeJSON, 0, len(data.FeedTypes)),
 		TreatmentProducts:   make([]productJSON, 0, len(data.TreatmentProducts)),
 		StockItems:          make([]stockItemExportJSON, 0, len(data.StockItems)),
 		HeldMedicineRecords: make([]heldRecordJSON, 0, len(data.HeldRecords)),
@@ -368,6 +372,9 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		t := store.FormatTime(*data.AuthorMissingSince)
 		out.AuthorMissingSince = &t
 	}
+	for _, t := range data.FeedTypes {
+		out.FeedTypes = append(out.FeedTypes, feedTypeOut(t))
+	}
 	for _, p := range data.TreatmentProducts {
 		out.TreatmentProducts = append(out.TreatmentProducts, productOut(p, sub))
 	}
@@ -391,7 +398,7 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 
 // erase is POST /vos/erase?subject=: deletes every apiary of the subject
 // with its hives, boxes, inspections, actions, batch inspections, quick
-// checks and shares, its treatment products and stock, its shares of
+// checks and shares, its feed types, treatment products and stock, its shares of
 // apiaries of others and its link as the creator of inspections, actions
 // and quick checks there, and ends the subject's sessions. Entries of its
 // medicine record younger than five years are held first
@@ -523,8 +530,8 @@ var (
 			ID: "feeding_actions", Storage: "feeding_actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
 			Retention: withAction, Recipients: keeperAndHelpers,
 			Categories: i18n{
-				De: "Fütterungen: Futtersorte (Freitext), Menge und Einheit, Konzentration (Freitext), Dichte, Zuckeranteil, berechnete Futter- und Zuckermasse, zugegebenes Wasser; Personenbezug nur über den Stand und die Freitexte",
-				En: "Feedings: feed type (free text), amount and unit, concentration (free text), density, sugar content, derived feed and sugar mass, water added; personal only through the apiary and the free texts",
+				De: "Fütterungen: Futtersorte (Freitext oder Kopie des Namens einer eigenen Sorte der Halterin oder des Halters, mit Verweis), Menge und Einheit, Konzentration (Freitext), Dichte und Zuckeranteil (bei einer eigenen Sorte deren Kopie), berechnete Futter- und Zuckermasse, zugegebenes Wasser; Personenbezug nur über den Stand und die Freitexte",
+				En: "Feedings: feed type (free text or the copied label of an own feed type of the keeper, with the link), amount and unit, concentration (free text), density and sugar content (copied from an own feed type), derived feed and sugar mass, water added; personal only through the apiary and the free texts",
 			},
 		},
 		{
@@ -654,6 +661,21 @@ var (
 			},
 		},
 		{
+			ID: "user_feed_types", Storage: "user_feed_types", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			Categories: i18n{
+				De: "Eigene Futtersorten: pseudonyme Kennung der Person (je Modul), Name (Freitext), Form, Dichte, Zuckeranteil, archiviert, Zeitstempel; die eingebauten Sorten stehen im Programm",
+				En: "Own feed types: pseudonymous identifier of the person (per module), label (free text), form, density, sugar content, archived, timestamps; the built-in feed types are part of the program",
+			},
+			Retention: i18n{
+				De: "Bis die Person die Sorte löscht oder /vos/erase läuft; Fütterungen behalten Name, Dichte und Zuckeranteil als Kopie",
+				En: "Until the person deletes the feed type or /vos/erase runs; feedings keep label, density and sugar content as a copy",
+			},
+			Recipients: i18n{
+				De: "Die Person selbst; Helfer mit Rolle EDITOR an ihren Ständen (zur Auswahl bei der Fütterung), ohne ihre Kennung; Auskunft über /vos/export",
+				En: "The person itself; helpers with the role EDITOR at its apiaries (to choose when feeding), without its identifier; access requests through /vos/export",
+			},
+		},
+		{
 			ID: "treatment_products", Storage: "treatment_products", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
 			Categories: i18n{
 				De: "Eigene Behandlungsmittel: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Form, Anwendung, Einheit, Dichte, Wartezeit, Zeitstempel; die eingebauten Mittel stehen im Programm",
@@ -664,8 +686,8 @@ var (
 				En: "Until the keeper deletes the product or /vos/erase runs; treatments keep name and withdrawal period",
 			},
 			Recipients: i18n{
-				De: "Die Halterin oder der Halter; die Helfer ihrer oder seiner Stände (zur Auswahl bei der Behandlung); Auskunft über /vos/export",
-				En: "The keeper; the helpers of the keeper's apiaries (to choose when treating); access requests through /vos/export",
+				De: "Die Halterin oder der Halter; Helfer mit Rolle EDITOR an ihren oder seinen Ständen (zur Auswahl bei der Behandlung), ohne ihre oder seine Kennung; Auskunft über /vos/export",
+				En: "The keeper; helpers with the role EDITOR at the keeper's apiaries (to choose when treating), without the keeper's identifier; access requests through /vos/export",
 			},
 		},
 		{

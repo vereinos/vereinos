@@ -138,6 +138,16 @@ func (f failingStore) DeleteQuickCheck(context.Context, store.Actor, string) err
 func (f failingStore) Round(context.Context, store.Actor, string) (store.Round, error) {
 	return store.Round{}, f.touched()
 }
+func (f failingStore) FeedTypes(context.Context, store.Actor, string) ([]store.UserFeedType, error) {
+	return nil, f.touched()
+}
+func (f failingStore) CreateFeedType(context.Context, store.Actor, store.UserFeedType) (store.UserFeedType, error) {
+	return store.UserFeedType{}, f.touched()
+}
+func (f failingStore) UpdateFeedType(context.Context, store.Actor, string, func(*store.UserFeedType) error) (store.UserFeedType, error) {
+	return store.UserFeedType{}, f.touched()
+}
+func (f failingStore) DeleteFeedType(context.Context, store.Actor, string) error { return f.touched() }
 func (f failingStore) TreatmentProducts(context.Context, store.Actor, string) ([]store.TreatmentProduct, error) {
 	return nil, f.touched()
 }
@@ -289,7 +299,7 @@ func TestVosExportErase(t *testing.T) {
 	// Unknown subject: same status and form, empty list.
 	w = e.vosCall("GET", "/vos/export?subject=unknown")
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null,"treatmentProducts":[],"stockItems":[],"heldMedicineRecords":[]}`+"\n" {
+	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"heldMedicineRecords":[]}`+"\n" {
 		t.Fatalf("export of an unknown subject: %s", got)
 	}
 	mustStatus(t, e.vosCall("GET", "/vos/export"), http.StatusBadRequest)

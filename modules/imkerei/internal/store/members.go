@@ -424,6 +424,8 @@ type Export struct {
 	// the creator of inspections, actions or quick checks at apiaries of
 	// others, nil if not.
 	AuthorMissingSince *time.Time
+	// FeedTypes are its own feed types, by label.
+	FeedTypes []UserFeedType
 	// TreatmentProducts are its own products, by name.
 	TreatmentProducts []TreatmentProduct
 	// StockItems are its items with their movements, oldest first.
@@ -530,6 +532,9 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	if out.AuthoredQuickChecks, err = s.authoredQuickChecks(ctx, sub); err != nil {
 		return Export{}, err
 	}
+	if out.FeedTypes, err = ownerFeedTypes(ctx, s.db, sub); err != nil {
+		return Export{}, err
+	}
 	if err := s.exportStock(ctx, sub, &out); err != nil {
 		return Export{}, err
 	}
@@ -608,7 +613,7 @@ func (s *Store) authored(ctx context.Context, sub string) ([]AuthoredInspection,
 
 // Erase deletes everything stored for sub (/vos/erase): its apiaries with
 // their hives, boxes, inspections, actions, batch inspections, quick
-// checks and shares, its treatment products and stock, its shares of
+// checks and shares, its feed types, treatment products and stock, its shares of
 // apiaries of others, and the link to it as the creator of inspections,
 // actions and quick checks there (they stay with their keeper) with the
 // time it went missing. Its purchases of veterinary medicines and the
@@ -631,6 +636,10 @@ func (s *Store) Erase(ctx context.Context, sub string) error {
 			return fmt.Errorf("store: erase: %w", err)
 		}
 		if err := deleteProducts(ctx, tx, `SELECT id FROM treatment_products WHERE owner_sub = ?`, sub); err != nil {
+			return err
+		}
+		// Feedings at apiaries of others never name a feed type of sub.
+		if err := deleteFeedTypes(ctx, tx, `SELECT id FROM user_feed_types WHERE owner_sub = ?`, sub); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM apiary_members WHERE member_sub = ?`, sub); err != nil {

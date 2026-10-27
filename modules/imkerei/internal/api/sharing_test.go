@@ -24,6 +24,8 @@ type shared struct {
 	anna, bernd, clara, dieter *http.Cookie
 	a, b, h, hb, i, x, bi, q   idJSON
 	berndM, claraM             memberIDJSON
+	// ft is a feed type of Anna's, set by the tests that need one.
+	ft string
 }
 
 type memberIDJSON struct {
@@ -200,6 +202,18 @@ func TestRoleMatrix(t *testing.T) {
 			return map[string]any{"withdrawalPeriodDays": 3}
 		}, expect{200, 404, 404, 404}},
 		{"delete treatment product of the keeper", "DELETE", "/api/treatment-products/{tp}", nil, expect{200, 404, 404, 404}},
+		{"feed types", "GET", "/api/users/feed-types", nil, expect{200, 200, 200, 200}},
+		{"feed types of apiary", "GET", "/api/users/feed-types?apiaryId={a}", nil, expect{200, 200, 200, 0}},
+		{"create feed type", "POST", "/api/users/feed-types", func(*shared) any {
+			return map[string]any{"label": "Eigener Sirup", "form": "SYRUP", "density": 1.3, "sugarContent": 60}
+		}, expect{201, 201, 201, 201}},
+		{"change feed type of the keeper", "PUT", "/api/users/feed-types/{ft}", func(*shared) any {
+			return map[string]any{"sugarContent": 65}
+		}, expect{200, 404, 404, 404}},
+		{"delete feed type of the keeper", "DELETE", "/api/users/feed-types/{ft}", nil, expect{204, 404, 404, 404}},
+		{"feed with a feed type of the keeper", "POST", "/api/actions", func(s *shared) any {
+			return action("FEEDING", map[string]any{"feedType": "x", "feedTypeId": s.ft, "amount": 1, "unit": "kg"}, map[string]any{"hiveId": s.h.ID})
+		}, expect{201, 201, 403, 0}},
 		{"veterinary medicines", "GET", "/api/veterinary-medicines", nil, expect{200, 200, 200, 200}},
 		{"list stock items", "GET", "/api/inventory/items", nil, expect{200, 200, 200, 200}},
 		{"create stock item", "POST", "/api/inventory/items", func(*shared) any {
@@ -233,11 +247,14 @@ func TestRoleMatrix(t *testing.T) {
 				if strings.Contains(tc.path, "{tp}") {
 					tp = s.create(s.anna, "/api/treatment-products", map[string]any{"name": "Mittel der Halterin", "physicalForm": "GEL"})
 				}
+				if strings.Contains(tc.path, "{ft}") || strings.Contains(tc.name, "feed type of the keeper") {
+					s.ft = s.create(s.anna, "/api/users/feed-types", map[string]any{"label": "Sirup der Halterin", "form": "SYRUP", "sugarContent": 50})
+				}
 				if strings.Contains(tc.path, "{item}") {
 					item = s.create(s.anna, "/api/inventory/items", map[string]any{"name": "Apiguard", "category": "TREATMENT", "unit": "g"})
 				}
 				path := strings.NewReplacer("{a}", s.a.ID, "{h}", s.h.ID, "{m}", s.berndM.ID, "{i}", s.i.ID, "{x}", s.x.ID,
-					"{bi}", s.bi.ID, "{q}", s.q.ID, "{sp}", sp, "{tp}", tp, "{item}", item).Replace(tc.path)
+					"{bi}", s.bi.ID, "{q}", s.q.ID, "{sp}", sp, "{tp}", tp, "{ft}", s.ft, "{item}", item).Replace(tc.path)
 				// Skip and inspect need a started batch.
 				if strings.HasSuffix(path, "/skip") || strings.HasSuffix(path, "/inspect") {
 					mustStatus(t, s.call(s.anna, "POST", "/api/batch-inspections/"+s.bi.ID+"/start", nil), http.StatusCreated)
@@ -704,6 +721,10 @@ func TestNoNamesInDatabase(t *testing.T) {
 	// Actions: the names of their creators are looked up, never stored.
 	mustStatus(t, s.call(s.bernd, "POST", "/api/actions", map[string]any{"hiveId": s.h.ID, "type": "FEEDING", "notes": "Futterkranz",
 		"details": map[string]any{"type": "FEEDING", "feedType": "Zuckerwasser", "amount": 2, "unit": "l"}}), http.StatusCreated)
+	// Feed types: the label is the person's own text, the owner a subject.
+	ft := s.create(s.anna, "/api/users/feed-types", map[string]any{"label": "Sirup vom Imkerhof", "form": "SYRUP", "sugarContent": 60})
+	mustStatus(t, s.call(s.bernd, "POST", "/api/actions", map[string]any{"hiveId": s.h.ID, "type": "FEEDING",
+		"details": map[string]any{"type": "FEEDING", "feedType": "Sirup vom Imkerhof", "feedTypeId": ft, "amount": 2, "unit": "l"}}), http.StatusCreated)
 	mustStatus(t, s.call(s.bernd, "PATCH", "/api/inspections/"+s.i.ID, map[string]any{"actions": []any{
 		map[string]any{"type": "NOTE", "details": map[string]any{"type": "NOTE", "content": "Baurahmen geschnitten"}}}}), http.StatusOK)
 	w := s.call(s.anna, "GET", "/api/actions", nil)
@@ -775,7 +796,7 @@ func TestNoNamesInDatabase(t *testing.T) {
 		}
 	}
 	if searched == 0 || !slices.Contains(tables, "apiary_members") || !slices.Contains(tables, "inspections") || !slices.Contains(tables, "actions") ||
-		!slices.Contains(tables, "quick_checks") || !slices.Contains(tables, "batch_inspections") {
+		!slices.Contains(tables, "quick_checks") || !slices.Contains(tables, "batch_inspections") || !slices.Contains(tables, "user_feed_types") {
 		t.Fatalf("nothing searched in %v", tables)
 	}
 }

@@ -30,6 +30,7 @@
     }
   ],
   "authorMissingSince": null,
+  "feedTypes": [],
   "treatmentProducts": [],
   "stockItems": [],
   "heldMedicineRecords": []

@@ -271,6 +271,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusForbidden, "Built-in products cannot be edited")
 	case errors.Is(err, store.ErrProductName):
 		writeError(w, http.StatusConflict, "You already have a product with this name")
+	case errors.Is(err, store.ErrUnknownFeedType):
+		writeError(w, http.StatusBadRequest, "Unknown feed type")
+	case errors.Is(err, store.ErrFeedTypeLabel):
+		writeError(w, http.StatusConflict, "You already have a feed type with this label")
 	case errors.Is(err, store.ErrUnknownMedicine):
 		writeError(w, http.StatusBadRequest, "Unknown veterinary medicine")
 	case errors.Is(err, store.ErrCatalogProduct):
