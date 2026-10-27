@@ -41,6 +41,8 @@ type Store interface {
 	UpdateHive(ctx context.Context, actor store.Actor, id string, change func(*store.Hive) error) (store.Hive, error)
 	DeleteHive(ctx context.Context, actor store.Actor, id string) error
 	ReplaceBoxes(ctx context.Context, actor store.Actor, id string, boxes []store.Box) (store.Hive, error)
+	SplitHive(ctx context.Context, actor store.Actor, id string, in store.SplitInput) (store.SplitResult, error)
+	UndoSplit(ctx context.Context, actor store.Actor, id, split string, force bool) error
 	Inspections(ctx context.Context, actor store.Actor, f store.InspectionFilter) ([]store.Inspection, error)
 	Inspection(ctx context.Context, actor store.Actor, id string) (store.Inspection, error)
 	CreateInspection(ctx context.Context, actor store.Actor, in store.Inspection) (store.Inspection, error)
@@ -126,6 +128,8 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("DELETE /api/hives/{id}", s.api(s.archiveHive))
 	mux.HandleFunc("DELETE /api/hives/{id}/permanent", s.api(s.deleteHive))
 	mux.HandleFunc("PUT /api/hives/{id}/boxes", s.api(s.replaceBoxes))
+	mux.HandleFunc("POST /api/hives/{id}/split", s.api(s.splitHive))
+	mux.HandleFunc("DELETE /api/hives/{id}/splits/{splitId}", s.api(s.undoSplit))
 	mux.HandleFunc("GET /api/frame-sizes", s.api(s.listFrameSizes))
 	mux.HandleFunc("GET /api/inspections", s.api(s.listInspections))
 	mux.HandleFunc("POST /api/inspections", s.api(s.createInspection))

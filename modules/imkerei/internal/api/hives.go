@@ -17,8 +17,9 @@ const maxPosition = 1000
 // hiveJSON is the hive of Stockkarte (hiveResponseSchema for the list,
 // hiveDetailResponseSchema for one hive, updateHiveResponseSchema after a
 // change) in one form. boxes is missing in a list without includeBoxes.
-// What this module does not have yet comes empty: no queen, alerts,
-// photo or offspring.
+// parentHiveId and parentHive are only in the answer for one hive, and
+// only there offspring is filled. What this module does not have yet
+// comes empty: no queen, alerts or photo.
 type hiveJSON struct {
 	ID                         string             `json:"id"`
 	Name                       string             `json:"name"`
@@ -34,7 +35,7 @@ type hiveJSON struct {
 	Alerts                     []struct{}         `json:"alerts"`
 	ActiveQueen                *struct{}          `json:"activeQueen"`
 	HiveScore                  scoreJSON          `json:"hiveScore"`
-	Offspring                  []struct{}         `json:"offspring"`
+	Offspring                  []hiveRefJSON      `json:"offspring"`
 	LastInspectionDate         *string            `json:"lastInspectionDate,omitempty"`
 	LastInspectionStrength     *float64           `json:"lastInspectionStrength"`
 	LastInspectionTotalFrames  *float64           `json:"lastInspectionTotalFrames"`
@@ -44,13 +45,24 @@ type hiveJSON struct {
 	FeaturePhotoID             *string            `json:"featurePhotoId"`
 	FeaturePhotoURL            *string            `json:"featurePhotoUrl"`
 	UpdatedAt                  string             `json:"updatedAt"`
+	// ParentHiveID and ParentHive are set for one hive (pointer to nil:
+	// null) and missing in the list (nil).
+	ParentHiveID **string      `json:"parentHiveId,omitempty"`
+	ParentHive   **hiveRefJSON `json:"parentHive,omitempty"`
+}
+
+// hiveRefJSON is hiveProvenanceRefSchema of Stockkarte.
+type hiveRefJSON struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
 }
 
 func hiveOut(h store.Hive) hiveJSON {
 	out := hiveJSON{
 		ID: h.ID, Name: h.Name, ApiaryID: h.ApiaryID, Status: h.Status, Notes: h.Notes,
 		PositionRow: h.PositionRow, PositionCol: h.PositionCol, Settings: h.Settings, InspectionType: h.InspectionType,
-		Alerts: []struct{}{}, Offspring: []struct{}{}, LastInspectionWarnings: []string{},
+		Alerts: []struct{}{}, Offspring: []hiveRefJSON{}, LastInspectionWarnings: []string{},
 		LastInspectionStrength: h.Last.Strength, LastInspectionTotalFrames: h.Last.TotalFrames,
 		LastInspectionOverallScore: h.Last.Scores.Overall, PreviousInspectionStrength: h.Last.PreviousStrength,
 		HiveScore: noScore(), UpdatedAt: store.FormatTime(h.UpdatedAt),
@@ -72,6 +84,18 @@ func hiveOut(h store.Hive) hiveJSON {
 	if h.Boxes != nil {
 		boxes := boxesOut(h.Boxes, true)
 		out.Boxes = &boxes
+	}
+	// A mother out of reach of the reader does not show, not even its ID.
+	if l := h.Lineage; l != nil {
+		var id *string
+		var parent *hiveRefJSON
+		if p := l.Parent; p != nil {
+			id, parent = &p.ID, &hiveRefJSON{ID: p.ID, Name: p.Name, Status: p.Status}
+		}
+		out.ParentHiveID, out.ParentHive = &id, &parent
+		for _, c := range l.Offspring {
+			out.Offspring = append(out.Offspring, hiveRefJSON{ID: c.ID, Name: c.Name, Status: c.Status})
+		}
 	}
 	return out
 }

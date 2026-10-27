@@ -78,6 +78,22 @@ func (s *shared) share(id string, u user, role string) memberIDJSON {
 	return m
 }
 
+// splitBody gives H a brood box of 10 frames as Anna and returns a split
+// of 2 of them.
+func (s *shared) splitBody() map[string]any {
+	s.t.Helper()
+	w := s.call(s.anna, "PUT", "/api/hives/"+s.h.ID+"/boxes", map[string]any{"boxes": []any{box(0, 10, "BROOD", nil)}})
+	mustStatus(s.t, w, http.StatusOK)
+	var h struct {
+		Boxes []struct {
+			ID string `json:"id"`
+		} `json:"boxes"`
+	}
+	decodeBody(s.t, w, &h)
+	return map[string]any{"date": "2026-10-24T10:00:00.000Z", "newHiveName": "Ableger", "queenDisposition": "STAYED_WITH_SOURCE",
+		"framesMoved": []any{map[string]any{"boxId": h.Boxes[0].ID, "count": 2}}}
+}
+
 // TestRoleMatrix: every endpoint of the rights per role, for the owner,
 // an editor, a viewer and a stranger. A stranger always gets 404, never
 // 403.
@@ -162,13 +178,25 @@ func TestRoleMatrix(t *testing.T) {
 		}, expect{201, 201, 403, 0}},
 		{"delete quick check", "DELETE", "/api/quick-checks/{q}", nil, expect{204, 204, 403, 0}},
 		{"round", "GET", "/api/today/round/{a}", nil, expect{200, 200, 200, 0}},
+		{"split hive", "POST", "/api/hives/{h}/split", func(s *shared) any { return s.splitBody() }, expect{201, 201, 403, 0}},
+		{"undo split", "DELETE", "/api/hives/{h}/splits/{sp}", nil, expect{200, 200, 403, 0}},
 	}
 	for _, tc := range cases {
 		for _, who := range []string{"owner", "editor", "viewer", "stranger"} {
 			t.Run(tc.name+"/"+who, func(t *testing.T) {
 				s := newShared(t)
+				sp := ""
+				if strings.Contains(tc.path, "{sp}") {
+					w := s.call(s.anna, "POST", "/api/hives/"+s.h.ID+"/split", s.splitBody())
+					mustStatus(t, w, http.StatusCreated)
+					var out struct {
+						SplitID string `json:"splitId"`
+					}
+					decodeBody(t, w, &out)
+					sp = out.SplitID
+				}
 				path := strings.NewReplacer("{a}", s.a.ID, "{h}", s.h.ID, "{m}", s.berndM.ID, "{i}", s.i.ID, "{x}", s.x.ID,
-					"{bi}", s.bi.ID, "{q}", s.q.ID).Replace(tc.path)
+					"{bi}", s.bi.ID, "{q}", s.q.ID, "{sp}", sp).Replace(tc.path)
 				// Skip and inspect need a started batch.
 				if strings.HasSuffix(path, "/skip") || strings.HasSuffix(path, "/inspect") {
 					mustStatus(t, s.call(s.anna, "POST", "/api/batch-inspections/"+s.bi.ID+"/start", nil), http.StatusCreated)

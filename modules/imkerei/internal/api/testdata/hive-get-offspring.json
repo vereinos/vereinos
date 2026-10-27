@@ -1,0 +1,89 @@
+{
+  "id": "00000000-0000-4000-8000-000000000002",
+  "name": "Mutter",
+  "apiaryId": "00000000-0000-4000-8000-000000000001",
+  "status": "ACTIVE",
+  "installationDate": "2025-05-01T00:00:00.000Z",
+  "settings": {
+    "inspection": {
+      "frequencyDays": 9,
+      "calendarEnabled": true
+    }
+  },
+  "inspectionType": "data_driven",
+  "boxes": [
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "position": 0,
+      "frameCount": 5,
+      "maxFrameCount": 11,
+      "hasExcluder": true,
+      "addedAt": "2026-10-26T12:00:00.000Z",
+      "type": "BROOD",
+      "variant": "ZANDER",
+      "frameSizeId": "f5a1e000-0000-4000-8000-000000000015",
+      "frameSize": {
+        "id": "f5a1e000-0000-4000-8000-000000000015",
+        "name": "Zander",
+        "width": 420,
+        "height": 220,
+        "depth": 35,
+        "isBuiltIn": true,
+        "status": "APPROVED",
+        "createdByUserId": null,
+        "createdAt": "2026-10-21T12:00:00.000Z",
+        "updatedAt": "2026-10-21T12:00:00.000Z"
+      },
+      "winterized": false
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "position": 1,
+      "frameCount": 8,
+      "maxFrameCount": 10,
+      "hasExcluder": false,
+      "addedAt": "2026-10-26T12:00:00.000Z",
+      "type": "BROOD",
+      "variant": "ZANDER",
+      "winterized": false
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "position": 2,
+      "frameCount": 9,
+      "maxFrameCount": 10,
+      "hasExcluder": false,
+      "addedAt": "2026-10-26T12:00:00.000Z",
+      "type": "HONEY",
+      "variant": "ZANDER",
+      "winterized": false
+    }
+  ],
+  "alerts": [],
+  "activeQueen": null,
+  "hiveScore": {
+    "overallScore": null,
+    "populationScore": null,
+    "storesScore": null,
+    "queenScore": null,
+    "warnings": [],
+    "confidence": 0
+  },
+  "offspring": [
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "Ableger 1",
+      "status": "ACTIVE"
+    }
+  ],
+  "lastInspectionStrength": null,
+  "lastInspectionTotalFrames": null,
+  "lastInspectionOverallScore": null,
+  "previousInspectionStrength": null,
+  "lastInspectionWarnings": [],
+  "featurePhotoId": null,
+  "featurePhotoUrl": null,
+  "updatedAt": "2026-10-26T12:00:00.000Z",
+  "parentHiveId": null,
+  "parentHive": null
+}

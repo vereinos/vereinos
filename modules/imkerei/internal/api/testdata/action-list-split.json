@@ -1,0 +1,38 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000009",
+    "hiveId": "00000000-0000-4000-8000-000000000002",
+    "inspectionId": null,
+    "harvestId": null,
+    "date": "2026-10-24T10:00:00.000Z",
+    "type": "SPLIT",
+    "notes": "Weiselzelle im Ableger",
+    "details": {
+      "type": "SPLIT",
+      "splitId": "00000000-0000-4000-8000-000000000006",
+      "role": "SOURCE",
+      "counterpartHiveId": "00000000-0000-4000-8000-000000000007",
+      "framesMoved": 5,
+      "queenDisposition": "STAYED_WITH_SOURCE"
+    },
+    "createdByUserName": "Anna Imkerin"
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000010",
+    "hiveId": "00000000-0000-4000-8000-000000000007",
+    "inspectionId": null,
+    "harvestId": null,
+    "date": "2026-10-24T10:00:00.000Z",
+    "type": "SPLIT",
+    "notes": "Weiselzelle im Ableger",
+    "details": {
+      "type": "SPLIT",
+      "splitId": "00000000-0000-4000-8000-000000000006",
+      "role": "NEW",
+      "counterpartHiveId": "00000000-0000-4000-8000-000000000002",
+      "framesMoved": 5,
+      "queenDisposition": "STAYED_WITH_SOURCE"
+    },
+    "createdByUserName": "Anna Imkerin"
+  }
+]

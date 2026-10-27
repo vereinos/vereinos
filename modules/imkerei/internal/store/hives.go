@@ -55,6 +55,12 @@ type Hive struct {
 	PositionRow      *int
 	PositionCol      *int
 	Settings         HiveSettings
+	// ParentHiveID is the mother the hive was split from, nil without one
+	// (read only; SplitHive sets it).
+	ParentHiveID *string
+	// Lineage is the mother and the daughters the actor reaches; nil
+	// where it was not loaded (read only).
+	Lineage *Lineage
 	// InspectionType is the one of the apiary (read only).
 	InspectionType string
 	// Role is the role of the actor in the apiary of the hive (read only).
@@ -84,19 +90,21 @@ type InspectionStats struct {
 // hiveColumns need the aliases h (hives), a (apiaries) and x (access, or
 // a constant role).
 const hiveColumns = `h.id, h.apiary_id, h.name, h.notes, h.installation_date, h.status, h.position_row, h.position_col, h.settings,
-	a.inspection_type, x.role, h.created_at, h.updated_at`
+	h.parent_hive_id, a.inspection_type, x.role, h.created_at, h.updated_at`
 
 // hivesFrom joins hives with their apiary and the access of the actor.
 const hivesFrom = ` FROM hives h JOIN apiaries a ON a.id = h.apiary_id JOIN access x ON x.apiary_id = a.id `
 
 func scanHive(row scanner) (Hive, error) {
 	var h Hive
-	var inst sql.NullString
+	var inst, parent sql.NullString
 	var posRow, col sql.NullInt64
 	var settings, created, updated string
-	if err := row.Scan(&h.ID, &h.ApiaryID, &h.Name, &h.Notes, &inst, &h.Status, &posRow, &col, &settings, &h.InspectionType, &h.Role, &created, &updated); err != nil {
+	if err := row.Scan(&h.ID, &h.ApiaryID, &h.Name, &h.Notes, &inst, &h.Status, &posRow, &col, &settings, &parent, &h.InspectionType,
+		&h.Role, &created, &updated); err != nil {
 		return Hive{}, err
 	}
+	h.ParentHiveID = optString(parent)
 	if inst.Valid {
 		t, err := parseTime(inst.String)
 		if err != nil {
@@ -281,8 +289,8 @@ func (s *Store) queryHives(ctx context.Context, q string, args ...any) ([]Hive, 
 	return list, nil
 }
 
-// Hive returns hive id with its boxes if actor reaches its apiary, or
-// ErrNotFound.
+// Hive returns hive id with its boxes and lineage if actor reaches its
+// apiary, or ErrNotFound.
 func (s *Store) Hive(ctx context.Context, actor Actor, id string) (Hive, error) {
 	h, err := getHive(ctx, s.db, actor, id)
 	if err != nil {
@@ -292,6 +300,11 @@ func (s *Store) Hive(ctx context.Context, actor Actor, id string) (Hive, error) 
 	if err := fillHives(ctx, s.db, list, true); err != nil {
 		return Hive{}, err
 	}
+	l, err := lineageOf(ctx, s.db, actor, h)
+	if err != nil {
+		return Hive{}, err
+	}
+	list[0].Lineage = &l
 	return list[0], nil
 }
 

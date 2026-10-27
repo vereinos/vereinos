@@ -70,6 +70,9 @@ func (in actionInput) apply(dst *store.Action) error {
 	if !slices.Contains(store.SupportedActionTypes, typ) {
 		return badRequest(typ + " actions are not supported yet")
 	}
+	if typ == store.ActionSplit {
+		return errSplitAction
+	}
 	if in.Notes.Set {
 		dst.Notes = nil
 		if !in.Notes.Null && in.Notes.V != "" {
@@ -95,6 +98,30 @@ func (in actionInput) apply(dst *store.Action) error {
 	}
 	if dst.Type == store.ActionNote && dst.Notes == nil {
 		return badRequest("details.content must not be empty")
+	}
+	return nil
+}
+
+// errSplitAction refuses a SPLIT anywhere but POST /api/hives/{id}/split
+// (Stockkarte stores one without details).
+var errSplitAction = badRequest("SPLIT actions are created by splitting a hive")
+
+// applySplit is apply for a SPLIT action dst (updateSplitActionPair of
+// Stockkarte): only notes change here, details are ignored, and another
+// type is refused.
+func (in actionInput) applySplit(dst *store.Action) error {
+	if in.Type.Set && (in.Type.Null || in.Type.V != store.ActionSplit) {
+		return badRequest("type of a SPLIT action cannot change")
+	}
+	if in.Notes.Set {
+		dst.Notes = nil
+		if !in.Notes.Null && in.Notes.V != "" {
+			notes := in.Notes.V
+			if utf8.RuneCountInString(notes) > maxNotesLen {
+				return badRequest("notes is too long")
+			}
+			dst.Notes = &notes
+		}
 	}
 	return nil
 }
@@ -132,7 +159,7 @@ func parseDetails(raw json.RawMessage, dst *store.Action) error {
 	if *head.Type != dst.Type {
 		return badRequest("details.type must be the type of the action")
 	}
-	dst.Feeding, dst.Frames, dst.BoxConfiguration, dst.Maintenance = nil, nil, nil, nil
+	dst.Feeding, dst.Frames, dst.BoxConfiguration, dst.Maintenance, dst.StatusChange = nil, nil, nil, nil, nil
 	switch dst.Type {
 	case store.ActionFeeding:
 		var in feedingInput
@@ -197,6 +224,22 @@ func parseDetails(raw json.RawMessage, dst *store.Action) error {
 			return badRequest("details.content is too long")
 		}
 		dst.Notes = in.Content
+	case store.ActionStatusChange:
+		var in struct {
+			Type       string  `json:"type"`
+			FromStatus *string `json:"fromStatus"`
+			ToStatus   *string `json:"toStatus"`
+		}
+		if err := strict(raw, &in); err != nil {
+			return err
+		}
+		if in.ToStatus == nil || !slices.Contains(store.Statuses, *in.ToStatus) {
+			return badRequest("details.toStatus must be one of " + strings.Join(store.Statuses, ", "))
+		}
+		if in.FromStatus != nil && !slices.Contains(store.Statuses, *in.FromStatus) {
+			return badRequest("details.fromStatus must be one of " + strings.Join(store.Statuses, ", "))
+		}
+		dst.StatusChange = &store.StatusChange{From: in.FromStatus, To: *in.ToStatus}
 	case store.ActionOther:
 		var in struct {
 			Type string `json:"type"`
@@ -330,6 +373,25 @@ type otherJSON struct {
 	Type string `json:"type"`
 }
 
+// statusChangeJSON leaves fromStatus out when it is not known, as
+// mapPrismaToDto has it.
+type statusChangeJSON struct {
+	Type       string  `json:"type"`
+	FromStatus *string `json:"fromStatus,omitempty"`
+	ToStatus   string  `json:"toStatus"`
+}
+
+// splitJSON leaves counterpartHiveId out when the other hive is gone or
+// out of reach of the reader.
+type splitJSON struct {
+	Type              string  `json:"type"`
+	SplitID           string  `json:"splitId"`
+	Role              string  `json:"role"`
+	CounterpartHiveID *string `json:"counterpartHiveId,omitempty"`
+	FramesMoved       int     `json:"framesMoved"`
+	QueenDisposition  string  `json:"queenDisposition"`
+}
+
 // actionDetailsOut returns type and details of a as mapPrismaToDto has
 // them: an action without its details shows as OTHER. With convert, a
 // feeding in L or ml is shown in the unit of its size.
@@ -351,6 +413,12 @@ func actionDetailsOut(a store.Action, convert bool) (string, any) {
 		return a.Type, out
 	case a.Type == store.ActionMaintenance && a.Maintenance != nil:
 		return a.Type, maintenanceJSON{Type: a.Type, Component: a.Maintenance.Component, Status: a.Maintenance.Status}
+	case a.Type == store.ActionStatusChange && a.StatusChange != nil:
+		return a.Type, statusChangeJSON{Type: a.Type, FromStatus: a.StatusChange.From, ToStatus: a.StatusChange.To}
+	case a.Type == store.ActionSplit && a.Split != nil:
+		p := a.Split
+		return a.Type, splitJSON{Type: a.Type, SplitID: p.SplitID, Role: p.Role, CounterpartHiveID: p.CounterpartHiveID,
+			FramesMoved: p.FramesMoved, QueenDisposition: p.QueenDisposition}
 	case a.Type == store.ActionNote:
 		content := ""
 		if a.Notes != nil {
@@ -483,7 +551,8 @@ func applyDate(in opt[string], dst *store.Action) error {
 
 // updateAction is PUT /api/actions/{id}: date, type, notes and details
 // change, details replace the old ones. Frames of an action at an
-// inspection follow to the brood boxes (store.UpdateAction).
+// inspection follow to the brood boxes (store.UpdateAction). A SPLIT
+// takes only date and notes.
 func (s *server) updateAction(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	var in actionUpdateInput
 	if err := decode(r, &in); err != nil {
@@ -494,6 +563,9 @@ func (s *server) updateAction(w http.ResponseWriter, r *http.Request, sess *sess
 	a, err := s.Store.UpdateAction(r.Context(), actor, r.PathValue("id"), func(a *store.Action) error {
 		if err := applyDate(in.Date, a); err != nil {
 			return err
+		}
+		if a.Type == store.ActionSplit {
+			return in.applySplit(a)
 		}
 		return in.apply(a)
 	})
