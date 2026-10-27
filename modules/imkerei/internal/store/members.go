@@ -618,7 +618,7 @@ func (s *Store) authored(ctx context.Context, sub string) ([]AuthoredInspection,
 // actions and quick checks there (they stay with their keeper) with the
 // time it went missing. Its purchases of veterinary medicines and the
 // treatments at its hives are held for the medicine record first, as long
-// as their five years last (Art. 17(3)(b) GDPR); the held entries stay.
+// as the record lasts (holdEnd, Art. 17(3)(b) GDPR); the held entries stay.
 // Erasing a subject without data is no error.
 func (s *Store) Erase(ctx context.Context, sub string) error {
 	now := s.now()
@@ -626,7 +626,7 @@ func (s *Store) Erase(ctx context.Context, sub string) error {
 		if err := holdAcquisitions(ctx, tx, now, sub); err != nil {
 			return err
 		}
-		if err := holdAdministrations(ctx, tx, now, `a.owner_sub = :owner`, sql.Named("owner", sub)); err != nil {
+		if err := holdAdministrations(ctx, tx, now, sub, ""); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM apiaries WHERE owner_sub = ?`, sub); err != nil {

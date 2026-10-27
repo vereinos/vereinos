@@ -8,8 +8,10 @@ import (
 	"time"
 )
 
-// HoldYears is how long entries of the medicine record are kept from
-// their date (Art. 108(4) Regulation (EU) 2019/6).
+// HoldYears is how long the medicine record is kept after the calendar
+// year of its latest entry (Art. 108(4) Regulation (EU) 2019/6, as the
+// maintainer reads it): the hold of every entry of a keeper ends on
+// January 1st, HoldYears+1 years after that year, UTC.
 const HoldYears = 5
 
 // Kinds of entries of the medicine record.
@@ -18,58 +20,145 @@ const (
 	KindAdministration = "ADMINISTRATION"
 )
 
-// heldUntil is the end of the hold of an entry dated in column date, in
-// the form of FormatTime: SQLite adds the years as time.AddDate does.
-func heldUntil(date string) string {
-	return `strftime('%Y-%m-%dT%H:%M:%fZ', ` + date + `, '+` + fmt.Sprint(HoldYears) + ` years')`
+// recordEntries selects the dates of the entries of the medicine record
+// of the keeper :owner, live and held: treatments at the hives of its
+// apiaries, purchases and corrections of its veterinary medicines.
+const recordEntries = `SELECT date FROM medicine_record_holds WHERE owner_sub = :owner
+	UNION ALL SELECT ac.date FROM actions ac JOIN hives h ON h.id = ac.hive_id JOIN apiaries a ON a.id = h.apiary_id
+		WHERE ac.type = 'TREATMENT' AND a.owner_sub = :owner
+	UNION ALL SELECT m.date FROM stock_movements m JOIN stock_items i ON i.id = m.item_id
+		WHERE i.owner_sub = :owner AND i.category = 'TREATMENT' AND m.type IN ('PURCHASE', 'ADJUSTMENT')`
+
+// holdEnd returns when the hold of the medicine record of owner ends:
+// January 1st, HoldYears+1 years after the calendar year (UTC) of its
+// latest entry, live or held. Zero without entries.
+func holdEnd(ctx context.Context, q querier, owner string) (time.Time, error) {
+	var latest sql.NullString
+	if err := q.QueryRowContext(ctx, `SELECT max(date) FROM (`+recordEntries+`)`, sql.Named("owner", owner)).Scan(&latest); err != nil {
+		return time.Time{}, fmt.Errorf("store: hold end: %w", err)
+	}
+	if !latest.Valid {
+		return time.Time{}, nil
+	}
+	t, err := parseTime(latest.String)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Date(t.UTC().Year()+HoldYears+1, 1, 1, 0, 0, 0, 0, time.UTC), nil
 }
 
-// holdAdministrations keeps the treatments at the hives where selects
-// (with args, alias h for hives) that are not past their hold, before
-// they are deleted. A second hold of one entry changes nothing.
-func holdAdministrations(ctx context.Context, tx *sql.Tx, now time.Time, where string, args ...any) error {
-	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO medicine_record_holds (owner_sub, kind, source_id, date, product, quantity, unit,
+// refreshHolds sets the end of the held entries of owner to until, which
+// moves when the keeper goes on with the record.
+func refreshHolds(ctx context.Context, tx *sql.Tx, owner string, until time.Time) error {
+	_, err := tx.ExecContext(ctx, `UPDATE medicine_record_holds SET held_until = :until WHERE owner_sub = :owner AND held_until <> :until`,
+		sql.Named("owner", owner), sql.Named("until", FormatTime(until)))
+	if err != nil {
+		return fmt.Errorf("store: refresh holds: %w", err)
+	}
+	return nil
+}
+
+// holdAdministrations keeps the treatments at the hives of owner where
+// selects (with args, alias h for hives; "" for all) before they are
+// deleted, unless the record of owner is past its hold. A second hold of
+// one entry changes nothing.
+func holdAdministrations(ctx context.Context, tx *sql.Tx, now time.Time, owner, where string, args ...any) error {
+	until, err := holdEnd(ctx, tx, owner)
+	if err != nil {
+		return err
+	}
+	if !until.After(now) {
+		return nil
+	}
+	if where != "" {
+		where = ` AND ` + where
+	}
+	_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO medicine_record_holds (owner_sub, kind, source_id, date, product, quantity, unit,
 		lot_number, apiary_name, hive_id, hive_name, withdrawal_period_days, duration, held_until, created_at)
 		SELECT a.owner_sub, 'ADMINISTRATION', ac.id, ac.date, t.product, t.quantity, t.unit, t.lot_number, a.name, h.id, h.name,
-			t.withdrawal_period_days, t.duration, `+heldUntil("ac.date")+`, :now
+			t.withdrawal_period_days, t.duration, :until, :now
 		FROM actions ac JOIN treatment_actions t ON t.action_id = ac.id JOIN hives h ON h.id = ac.hive_id
 		JOIN apiaries a ON a.id = h.apiary_id
-		WHERE ac.type = 'TREATMENT' AND `+heldUntil("ac.date")+` > :now AND `+where,
-		append(args, sql.Named("now", FormatTime(now)))...)
+		WHERE ac.type = 'TREATMENT' AND a.owner_sub = :owner`+where,
+		append(args, sql.Named("owner", owner), sql.Named("until", FormatTime(until)), sql.Named("now", FormatTime(now)))...)
 	if err != nil {
 		return fmt.Errorf("store: hold treatments: %w", err)
 	}
-	return nil
+	return refreshHolds(ctx, tx, owner, until)
 }
 
 // holdAcquisitions keeps the purchases and corrections of the
-// veterinary medicines of sub that are not past their hold.
-func holdAcquisitions(ctx context.Context, tx *sql.Tx, now time.Time, sub string) error {
-	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO medicine_record_holds (owner_sub, kind, source_id, date, movement_type, product,
+// veterinary medicines of owner, unless its record is past its hold.
+func holdAcquisitions(ctx context.Context, tx *sql.Tx, now time.Time, owner string) error {
+	until, err := holdEnd(ctx, tx, owner)
+	if err != nil {
+		return err
+	}
+	if !until.After(now) {
+		return nil
+	}
+	_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO medicine_record_holds (owner_sub, kind, source_id, date, movement_type, product,
 		quantity, unit, lot_number, supplier, expiry_date, held_until, created_at)
 		SELECT i.owner_sub, 'ACQUISITION', m.id, m.date, m.type, i.name, m.quantity, i.unit, m.lot_number, m.supplier, m.expiry_date,
-			`+heldUntil("m.date")+`, :now
+			:until, :now
 		FROM stock_movements m JOIN stock_items i ON i.id = m.item_id
-		WHERE i.owner_sub = :sub AND i.category = 'TREATMENT' AND m.type IN ('PURCHASE', 'ADJUSTMENT') AND `+heldUntil("m.date")+` > :now`,
-		sql.Named("sub", sub), sql.Named("now", FormatTime(now)))
+		WHERE i.owner_sub = :owner AND i.category = 'TREATMENT' AND m.type IN ('PURCHASE', 'ADJUSTMENT')`,
+		sql.Named("owner", owner), sql.Named("until", FormatTime(until)), sql.Named("now", FormatTime(now)))
 	if err != nil {
 		return fmt.Errorf("store: hold acquisitions: %w", err)
 	}
-	return nil
+	return refreshHolds(ctx, tx, owner, until)
 }
 
-// PurgeHolds deletes the held entries past their hold and returns how
-// many.
+// PurgeHolds deletes the held entries of the keepers whose record is past
+// its hold and returns how many. The others get their end moved along, in
+// case the keeper went on with the record since the hold.
 func (s *Store) PurgeHolds(ctx context.Context) (int, error) {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM medicine_record_holds WHERE held_until <= ?`, FormatTime(s.now()))
-	if err != nil {
-		return 0, fmt.Errorf("store: purge holds: %w", err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("store: purge holds: %w", err)
-	}
-	return int(n), nil
+	now := s.now()
+	n := 0
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT DISTINCT owner_sub FROM medicine_record_holds`)
+		if err != nil {
+			return fmt.Errorf("store: purge holds: %w", err)
+		}
+		var owners []string
+		for rows.Next() {
+			var owner string
+			if err := rows.Scan(&owner); err != nil {
+				rows.Close()
+				return fmt.Errorf("store: purge holds: %w", err)
+			}
+			owners = append(owners, owner)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return fmt.Errorf("store: purge holds: %w", err)
+		}
+		for _, owner := range owners {
+			until, err := holdEnd(ctx, tx, owner)
+			if err != nil {
+				return err
+			}
+			if until.After(now) {
+				if err := refreshHolds(ctx, tx, owner, until); err != nil {
+					return err
+				}
+				continue
+			}
+			res, err := tx.ExecContext(ctx, `DELETE FROM medicine_record_holds WHERE owner_sub = ?`, owner)
+			if err != nil {
+				return fmt.Errorf("store: purge holds: %w", err)
+			}
+			deleted, err := res.RowsAffected()
+			if err != nil {
+				return fmt.Errorf("store: purge holds: %w", err)
+			}
+			n += int(deleted)
+		}
+		return nil
+	})
+	return n, err
 }
 
 // HeldRecord is an entry of the medicine record kept after its source

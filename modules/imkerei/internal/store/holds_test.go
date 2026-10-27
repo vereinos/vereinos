@@ -7,15 +7,17 @@ import (
 	"time"
 )
 
-// TestHolds: erase, the deletion of an apiary, a hive or a daughter hold
-// the entries of the medicine record younger than five years, once; the
-// purge ends them; deleting a treatment holds nothing.
+// TestHolds: erase holds the entries of the medicine record, once and
+// all of them while the record lasts; the purge ends them at the start of
+// the sixth year after the latest entry; deleting a treatment holds
+// nothing.
 func TestHolds(t *testing.T) {
 	ctx := context.Background()
 	f, p, it := stock(t)
 	s := f.s
 	now := *f.now
 	yearAgo, sixYearsAgo := now.AddDate(-1, 0, 0), now.AddDate(-6, 0, 0)
+	end := time.Date(yearAgo.Year()+HoldYears+1, 1, 1, 0, 0, 0, 0, time.UTC)
 	if _, err := s.CreateStockMovement(ctx, f.owner, it.ID, StockMovement{Type: MovementPurchase, Quantity: 100, Date: yearAgo,
 		Supplier: ref("Apotheke am Markt"), LotNumber: ref("L1"), Note: ref("Quittung im Ordner")}); err != nil {
 		t.Fatal(err)
@@ -45,17 +47,24 @@ func TestHolds(t *testing.T) {
 		}
 	}
 	held, err := heldRecords(ctx, s.db, f.owner.Sub, "", nil, nil)
-	if err != nil || len(held) != 2 {
+	if err != nil || len(held) != 3 {
 		t.Fatalf("held: %+v, %v", held, err)
 	}
-	acq, adm := held[0], held[1]
-	if acq.Kind != KindAcquisition || *acq.Supplier != "Apotheke am Markt" || acq.Product != "Oxalsäure" || acq.Unit != "ml" ||
-		!acq.HeldUntil.Equal(yearAgo.AddDate(HoldYears, 0, 0)) {
+	old, acq, adm := held[0], held[1], held[2]
+	if old.Kind != KindAdministration || !old.Date.Equal(sixYearsAgo) {
+		t.Errorf("the old treatment is held with the record: %+v", old)
+	}
+	if acq.Kind != KindAcquisition || *acq.Supplier != "Apotheke am Markt" || acq.Product != "Oxalsäure" || acq.Unit != "ml" {
 		t.Errorf("acquisition: %+v", acq)
 	}
 	if adm.Kind != KindAdministration || *adm.HiveName != "Volk" || *adm.ApiaryName != "Garten" || *adm.WithdrawalPeriodDays != 0 ||
 		*adm.Quantity != 10 || *adm.LotNumber != "L1" || !adm.Date.Equal(yearAgo) {
 		t.Errorf("administration: %+v", adm)
+	}
+	for _, r := range held {
+		if !r.HeldUntil.Equal(end) {
+			t.Errorf("held until %v, want %v: %+v", r.HeldUntil, end, r)
+		}
 	}
 	raw := dump(t, s, "medicine_record_holds")
 	for _, word := range []string{"Quittung", "Notiz", "=" + f.editor.Sub + ";"} {
@@ -68,17 +77,139 @@ func TestHolds(t *testing.T) {
 			t.Errorf("%s after erase: %s", table, got)
 		}
 	}
-	// The purge ends them with their five years.
-	*f.now = yearAgo.AddDate(HoldYears, 0, 0).Add(-time.Second)
+	// The purge ends them at the start of the sixth year after the latest
+	// entry.
+	*f.now = end.Add(-time.Second)
 	if n, err := s.PurgeHolds(ctx); err != nil || n != 0 {
 		t.Fatalf("purge before the end: %d, %v", n, err)
 	}
-	*f.now = yearAgo.AddDate(HoldYears, 0, 0)
-	if n, err := s.PurgeHolds(ctx); err != nil || n != 2 {
+	*f.now = end
+	if n, err := s.PurgeHolds(ctx); err != nil || n != 3 {
 		t.Fatalf("purge: %d, %v", n, err)
 	}
 	if got := dump(t, s, "medicine_record_holds"); got != "" {
 		t.Errorf("after the purge: %s", got)
+	}
+}
+
+// TestHoldEnd: the hold of a record ends on January 1st, six years after
+// the calendar year (UTC) of its latest entry, old entries included while
+// it lasts; a record past its end is not held at all.
+func TestHoldEnd(t *testing.T) {
+	ctx := context.Background()
+	date := func(s string) time.Time {
+		t.Helper()
+		d, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	erase := date("2026-10-27T09:00:00Z")
+	for _, tc := range []struct {
+		name      string
+		treatment string
+		purchase  string
+		end       string // "" holds nothing
+	}{
+		{"one entry", "2026-03-01T10:00:00Z", "", "2032-01-01T00:00:00Z"},
+		{"old entry, record goes on", "2020-06-01T10:00:00Z", "2026-02-01T10:00:00Z", "2032-01-01T00:00:00Z"},
+		{"record ended", "2020-06-01T10:00:00Z", "2020-12-31T23:59:59Z", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, p, it := stock(t)
+			s := f.s
+			*f.now = date("2020-01-01T00:00:00Z")
+			if _, err := s.CreateAction(ctx, f.owner, treatment(f.hive.ID, date(tc.treatment), Treatment{Product: "x", ProductID: &p.ID, Unit: "ml"})); err != nil {
+				t.Fatal(err)
+			}
+			if tc.purchase != "" {
+				if _, err := s.CreateStockMovement(ctx, f.owner, it.ID, StockMovement{Type: MovementPurchase, Quantity: 1, Date: date(tc.purchase)}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			*f.now = erase
+			if err := s.Erase(ctx, f.owner.Sub); err != nil {
+				t.Fatal(err)
+			}
+			held, err := heldRecords(ctx, s.db, f.owner.Sub, "", nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.end == "" {
+				if len(held) != 0 {
+					t.Fatalf("held after the end of the record: %+v", held)
+				}
+				return
+			}
+			want := 1
+			if tc.purchase != "" {
+				want = 2
+			}
+			if len(held) != want {
+				t.Fatalf("held: %+v", held)
+			}
+			for _, r := range held {
+				if !r.HeldUntil.Equal(date(tc.end)) {
+					t.Errorf("held until %v, want %s", r.HeldUntil, tc.end)
+				}
+			}
+			*f.now = date(tc.end).Add(-time.Second)
+			if n, err := s.PurgeHolds(ctx); err != nil || n != 0 {
+				t.Fatalf("purge a second before the end: %d, %v", n, err)
+			}
+			*f.now = date(tc.end)
+			if n, err := s.PurgeHolds(ctx); err != nil || n != want {
+				t.Fatalf("purge at the end: %d, %v", n, err)
+			}
+		})
+	}
+}
+
+// TestHoldExtends: when the keeper goes on with the record after a hold,
+// the held entries last until six years after the year of the new entry.
+func TestHoldExtends(t *testing.T) {
+	ctx := context.Background()
+	f, p, _ := stock(t)
+	s := f.s
+	*f.now = time.Date(2024, 5, 1, 10, 0, 0, 0, time.UTC)
+	if _, err := s.CreateAction(ctx, f.owner, treatment(f.hive.ID, *f.now, Treatment{Product: "x", ProductID: &p.ID, Unit: "ml"})); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteHive(ctx, f.owner, f.hive.ID); err != nil {
+		t.Fatal(err)
+	}
+	end2024 := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	held, err := heldRecords(ctx, s.db, f.owner.Sub, "", nil, nil)
+	if err != nil || len(held) != 1 || !held[0].HeldUntil.Equal(end2024) {
+		t.Fatalf("held: %+v, %v", held, err)
+	}
+	other, err := s.CreateHive(ctx, f.owner, Hive{ApiaryID: f.a.ID, Name: "Neues Volk"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	*f.now = time.Date(2026, 4, 1, 10, 0, 0, 0, time.UTC)
+	if _, err := s.CreateAction(ctx, f.owner, treatment(other.ID, *f.now, Treatment{Product: "x", ProductID: &p.ID, Unit: "ml"})); err != nil {
+		t.Fatal(err)
+	}
+	*f.now = end2024
+	if n, err := s.PurgeHolds(ctx); err != nil || n != 0 {
+		t.Fatalf("purge while the record goes on: %d, %v", n, err)
+	}
+	end2026 := time.Date(2032, 1, 1, 0, 0, 0, 0, time.UTC)
+	if held, err = heldRecords(ctx, s.db, f.owner.Sub, "", nil, nil); err != nil || len(held) != 1 || !held[0].HeldUntil.Equal(end2026) {
+		t.Fatalf("held after the new entry: %+v, %v", held, err)
+	}
+	// The new entry is held with the rest when the keeper goes.
+	if err := s.Erase(ctx, f.owner.Sub); err != nil {
+		t.Fatal(err)
+	}
+	if held, _ = heldRecords(ctx, s.db, f.owner.Sub, "", nil, nil); len(held) != 2 {
+		t.Fatalf("held after erase: %+v", held)
+	}
+	*f.now = end2026
+	if n, err := s.PurgeHolds(ctx); err != nil || n != 2 {
+		t.Fatalf("purge at the end: %d, %v", n, err)
 	}
 }
 

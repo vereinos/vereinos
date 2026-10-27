@@ -400,9 +400,9 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 // with its hives, boxes, inspections, actions, batch inspections, quick
 // checks and shares, its feed types, treatment products and stock, its shares of
 // apiaries of others and its link as the creator of inspections, actions
-// and quick checks there, and ends the subject's sessions. Entries of its
-// medicine record younger than five years are held first
-// (store.Erase). It is idempotent and always answers the same.
+// and quick checks there, and ends the subject's sessions. The entries of
+// its medicine record are held first while the record lasts (store.Erase).
+// It is idempotent and always answers the same.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
 	if !ok {
@@ -698,8 +698,8 @@ var (
 				En: "Treatments of a hive: product and copied withdrawal period, quantity and unit, lot, duration (free text), mite count; personal through the apiary, the creator identifier of the action and the free texts",
 			},
 			Retention: i18n{
-				De: "Mit der Aktion wie andere Aktionen; wird das Volk, der Stand oder die Halterin oder der Halter (/vos/erase) gelöscht, bleibt der Eintrag bis fünf Jahre nach dem Datum gesperrt (medicine_record_holds). Die Verfasser-Kennung endet wie bei Aktionen",
-				En: "With the action like other actions; when the hive, the apiary or the keeper (/vos/erase) is deleted, the entry stays held until five years after its date (medicine_record_holds). The creator identifier ends as for actions",
+				De: "Mit der Aktion wie andere Aktionen; wird das Volk, der Stand oder die Halterin oder der Halter (/vos/erase) gelöscht, bleibt der Eintrag gesperrt (medicine_record_holds), bis fünf Jahre nach dem Ende des Kalenderjahres des letzten Eintrags im Bestandsbuch der Person vergangen sind. Die Verfasser-Kennung endet wie bei Aktionen",
+				En: "With the action like other actions; when the hive, the apiary or the keeper (/vos/erase) is deleted, the entry stays held (medicine_record_holds) until five years after the end of the calendar year of the latest entry in the keeper's medicine record. The creator identifier ends as for actions",
 			},
 		},
 		{
@@ -720,8 +720,8 @@ var (
 				En: "Acquisition, correction and consumption: type, quantity, date, supplier (free text, may be a natural person), lot, expiry date, price, note (free text), the treatment of a consumption; no identifier of the person who booked it",
 			},
 			Retention: i18n{
-				De: "Mit dem Lagerposten (Löschen nur ohne Bewegungen) oder /vos/erase; der Verbrauch mit seiner Behandlung. Erwerb und Korrekturen jünger als fünf Jahre bleiben nach /vos/erase gesperrt (medicine_record_holds)",
-				En: "With the stock item (deletable only without movements) or /vos/erase; a consumption with its treatment. Acquisitions and corrections younger than five years stay held after /vos/erase (medicine_record_holds)",
+				De: "Mit dem Lagerposten (Löschen nur ohne Bewegungen) oder /vos/erase; der Verbrauch mit seiner Behandlung. Erwerb und Korrekturen bleiben nach /vos/erase gesperrt (medicine_record_holds), solange das Bestandsbuch der Person läuft: bis fünf Jahre nach dem Ende des Kalenderjahres des letzten Eintrags",
+				En: "With the stock item (deletable only without movements) or /vos/erase; a consumption with its treatment. Acquisitions and corrections stay held after /vos/erase (medicine_record_holds) while the keeper's medicine record lasts: until five years after the end of the calendar year of the latest entry",
 			},
 			Recipients: i18n{
 				De: "Nur die Halterin oder der Halter; Auskunft über /vos/export",
@@ -743,8 +743,8 @@ var (
 				En: "Only what Art. 108(2) asks for: pseudonymous identifier of the keeper (per module), date, type of movement, product, quantity, unit, lot, supplier, expiry date, hive (identifier and name) and name of the apiary, withdrawal period, duration; no notes, no creator, no coordinates",
 			},
 			Retention: i18n{
-				De: "Fünf Jahre nach dem Datum des Eintrags, dann automatisch gelöscht (beim Start und stündlich)",
-				En: "Five years after the date of the entry, then deleted automatically (at start and every hour)",
+				De: "Fünf Jahre nach dem Ende des Kalenderjahres, in dem der letzte Eintrag im Bestandsbuch der Person vorgenommen wurde (lebend oder gesperrt), also am 1. Januar des sechsten Folgejahres (UTC); ein neuer Eintrag verlängert die Frist. Dann automatisch gelöscht (beim Start und stündlich)",
+				En: "Five years after the end of the calendar year of the latest entry in the keeper's medicine record (live or held), that is on January 1st of the sixth year after (UTC); a new entry extends it. Then deleted automatically (at start and every hour)",
 			},
 			Recipients: i18n{
 				De: "Nur die Halterin oder der Halter (/api/inventory/medicine-records); Herausgabe über /vos/export (Auskunft, Kontrolle durch die Behörde)",
