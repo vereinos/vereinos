@@ -207,6 +207,11 @@ func validateSchema(s map[string]any, doc any, path string) []string {
 			out = append(out, validateSchema(then, doc, path)...)
 		}
 	}
+	for _, sub := range anySlice(s["allOf"]) {
+		if m, ok := sub.(map[string]any); ok {
+			out = append(out, validateSchema(m, doc, path)...)
+		}
+	}
 	return out
 }
 

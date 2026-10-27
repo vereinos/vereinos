@@ -43,6 +43,11 @@ const (
 
 var allowedKeys = []string{KeyNotifications, KeyInbox, KeyChat}
 
+// ErrHidden is what a Counter returns when there is no button for the
+// account: no module provides the key, it has no address or the account
+// may not see it. The key is left out of the answer without a log line.
+var ErrHidden = errors.New("topbar: counter hidden")
+
 // Count is what a counter reports for one account.
 type Count struct {
 	// Unread is the number of unread items; negative values count as 0.
@@ -52,7 +57,8 @@ type Count struct {
 }
 
 // Counter fills one button of the bar (notifications, inbox or chat).
-// Count must honour ctx: after CounterTimeout its answer is dropped.
+// Count must honour ctx: after CounterTimeout its answer is dropped. It
+// returns ErrHidden (possibly wrapped) when the account gets no button.
 type Counter interface {
 	Key() string
 	Count(ctx context.Context, accountID string) (Count, error)
@@ -430,6 +436,9 @@ func (h *Handler) count(ctx context.Context, accountID string) map[string]Count 
 				results <- res
 			}()
 			n, err := c.c.Count(ctx, accountID)
+			if errors.Is(err, ErrHidden) {
+				return
+			}
 			if err != nil {
 				h.log.Warn("topbar: counter failed", "counter", res.key, "err", err)
 				return

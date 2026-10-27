@@ -507,3 +507,91 @@ func newServer(t *testing.T, h http.Handler) string {
 	t.Cleanup(func() { _ = srv.Close() })
 	return "http://" + ln.Addr().String()
 }
+
+// TestCounters: through the whole module the sum of unread messages goes
+// to the core for the top bar: a message to Bob reports 1 for Bob,
+// reading reports 0, erasing Ada reports 0 for Ada; the retention asks
+// for a full run; no log line names a subject or a number.
+func TestCounters(t *testing.T) {
+	logs := captureLogs(t)
+	core := fakecore.New(t, issuer, "chat", secret)
+	const ada, bob = "pairwise-ada-Qw3", "pairwise-bob-Zt8"
+	cfg := config.Config{
+		ModuleID: "chat", ModuleURL: moduleURL, Issuer: issuer, ClientID: "chat", ClientSecret: secret,
+		CoreURL: core.URL(), DataDir: t.TempDir(), RetentionDays: 1,
+	}
+	a, err := newApp(context.Background(), cfg, options{client: core.Server.Client(), counterTick: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.close()
+	c := newClient(t, newServer(t, a.handler))
+	adaCk, _ := signIn(t, c, core, ada)
+	bobCk, _ := signIn(t, c, core, bob)
+	reported := func() map[string]int {
+		t.Helper()
+		before := len(core.Counters())
+		a.counter.Flush(context.Background())
+		out := map[string]int{}
+		for _, r := range core.Counters()[before:] {
+			if r.Status != 202 {
+				t.Fatalf("report answered %d", r.Status)
+			}
+			for _, n := range r.Counts {
+				out[n.Subject] = n.Unread
+			}
+		}
+		return out
+	}
+	if got := reported(); len(got) != 2 || got[ada] != 0 || got[bob] != 0 {
+		t.Fatalf("full run at start: %v", got)
+	}
+	resp := c.do("POST", "/api/v1/conversations/direct", map[string]string{"subject": bob}, []*http.Cookie{adaCk})
+	var d struct {
+		ID int64 `json:"id"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&d)
+	resp.Body.Close()
+	resp = c.do("POST", fmt.Sprintf("/api/v1/conversations/%d/messages", d.ID), map[string]string{"body": "Kommst du morgen?"}, []*http.Cookie{adaCk})
+	var m struct {
+		ID int64 `json:"id"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&m)
+	resp.Body.Close()
+	if got := reported(); len(got) != 1 || got[bob] != 1 {
+		t.Fatalf("after a message: %v", got)
+	}
+	resp = c.do("POST", fmt.Sprintf("/api/v1/conversations/%d/read", d.ID), map[string]int64{"message_id": m.ID}, []*http.Cookie{bobCk})
+	resp.Body.Close()
+	if got := reported(); len(got) != 1 || got[bob] != 0 {
+		t.Fatalf("after reading: %v", got)
+	}
+	resp = c.do("POST", fmt.Sprintf("/api/v1/conversations/%d/messages", d.ID), map[string]string{"body": "Ja!"}, []*http.Cookie{bobCk})
+	resp.Body.Close()
+	if got := reported(); len(got) != 1 || got[ada] != 1 {
+		t.Fatalf("after the answer: %v", got)
+	}
+	target := "/vos/erase?subject=" + bob
+	resp = c.do("POST", target, nil, nil, "Authorization", "Bearer "+core.CallToken("POST", target, time.Now()))
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("erase: %d", resp.StatusCode)
+	}
+	// Bob's own sum is 0 already; his message was unread for Ada.
+	if got := reported(); len(got) != 1 || got[ada] != 0 {
+		t.Fatalf("after erasing bob: %v", got)
+	}
+	if a.counter.Pending() != 0 {
+		t.Fatalf("pending = %d", a.counter.Pending())
+	}
+	a.counter.Full()
+	if got := reported(); len(got) != 1 || got[ada] != 0 {
+		t.Fatalf("full run after erasing: %v", got)
+	}
+	out := logs.String()
+	for _, leak := range []string{ada, bob, "unread", core.URL(), secret} {
+		if strings.Contains(out, leak) {
+			t.Fatalf("log holds %q:\n%s", leak, out)
+		}
+	}
+}

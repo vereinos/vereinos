@@ -42,6 +42,9 @@ var (
 	ErrUnknownClient = errors.New("oidc: unknown client")
 	// ErrInvalidRedirectURI wraps every problem with a redirect URI.
 	ErrInvalidRedirectURI = errors.New("oidc: invalid redirect URI")
+	// ErrCounterTaken means another registered client provides a counter
+	// of the manifest (provides.counters): one module per key.
+	ErrCounterTaken = errors.New("oidc: counter already provided by another module")
 )
 
 // Client is a registered module.
@@ -128,7 +131,7 @@ func SetClient(ctx context.Context, st *store.Store, log *audit.Log, by audit.Ac
 	err := st.Tx(ctx, func(tx *sql.Tx) error {
 		return SetClientTx(ctx, tx, log, by, m, redirectURIs, secret, now)
 	})
-	if errors.Is(err, ErrInvalidRedirectURI) || errors.Is(err, errInvalidClient) {
+	if errors.Is(err, ErrInvalidRedirectURI) || errors.Is(err, errInvalidClient) || errors.Is(err, ErrCounterTaken) {
 		return "", err
 	}
 	if err != nil {
@@ -168,6 +171,9 @@ func SetClientTx(ctx context.Context, tx *sql.Tx, log *audit.Log, by audit.Actor
 		return err
 	}
 	uris := slices.Compact(slices.Sorted(slices.Values(redirectURIs)))
+	if err := checkCountersFree(ctx, tx, m); err != nil {
+		return err
+	}
 	manifestJSON, err := json.Marshal(m)
 	if err != nil {
 		return fmt.Errorf("oidc: encode manifest: %w", err)
@@ -192,6 +198,42 @@ func SetClientTx(ctx context.Context, tx *sql.Tx, log *audit.Log, by audit.Actor
 		Details: clientSetDetails(m, len(uris)),
 	})
 	return err
+}
+
+// checkCountersFree returns ErrCounterTaken if another client than m
+// provides one of the counters of m (sdk/counters.md: one module per
+// key). It reads the stored manifests as JSON only: a stored manifest
+// that no longer validates still holds its key until it is set again or
+// removed.
+func checkCountersFree(ctx context.Context, tx *sql.Tx, m *manifest.Manifest) error {
+	if len(m.Provides.Counters) == 0 {
+		return nil
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, manifest FROM oidc_clients WHERE id <> ?`, m.ID)
+	if err != nil {
+		return fmt.Errorf("oidc: counters of other clients: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, raw string
+		if err := rows.Scan(&id, &raw); err != nil {
+			return fmt.Errorf("oidc: counters of other clients: %w", err)
+		}
+		var other struct {
+			Provides struct {
+				Counters []string `json:"counters"`
+			} `json:"provides"`
+		}
+		if err := json.Unmarshal([]byte(raw), &other); err != nil {
+			continue
+		}
+		for _, key := range m.Provides.Counters {
+			if slices.Contains(other.Provides.Counters, key) {
+				return fmt.Errorf("%w: %q is provided by %q", ErrCounterTaken, key, id)
+			}
+		}
+	}
+	return rows.Err()
 }
 
 // clientSetDetails names the counts of redirect URIs and rights and the

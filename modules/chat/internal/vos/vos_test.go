@@ -149,8 +149,9 @@ func TestCallTokenRequired(t *testing.T) {
 	}
 	var rec RecordsDoc
 	if err := json.Unmarshal([]byte(e.signed("GET", "/vos/records").body), &rec); err != nil ||
-		rec.Module != "chat" || rec.Purpose.De == "" || rec.Purpose.En == "" || rec.DataKinds[0].RetentionDays != 365 || len(rec.Recipients) != 1 ||
-		!strings.Contains(rec.Recipients[0].De, "nie Nachrichtentexte") {
+		rec.Module != "chat" || rec.Purpose.De == "" || rec.Purpose.En == "" || rec.DataKinds[0].RetentionDays != 365 || len(rec.Recipients) != 2 ||
+		!strings.Contains(rec.Recipients[0].De, "nie Nachrichtentexte") || !strings.Contains(rec.Recipients[1].De, "Summe der ungelesenen Nachrichten") ||
+		!strings.Contains(rec.Recipients[1].En, "counter of the top bar") {
 		t.Fatalf("records %+v, %v", rec, err)
 	}
 }

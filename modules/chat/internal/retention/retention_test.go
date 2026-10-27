@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -58,11 +59,12 @@ func TestOnceAndRun(t *testing.T) {
 		t.Fatalf("buffer keeps %d bytes after the purge", b)
 	}
 
-	// Run purges at once and stops with its context.
+	// Run purges at once, tells deleted and stops with its context.
 	rctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
+	var deleted atomic.Int32
 	go func() {
-		Run(rctx, st, hub, dir, 1, func() time.Time { return now })
+		Run(rctx, st, hub, dir, 1, func() time.Time { return now }, func() { deleted.Add(1) })
 		close(done)
 	}()
 	deadline := time.Now().Add(5 * time.Second)
@@ -81,6 +83,9 @@ func TestOnceAndRun(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not stop")
+	}
+	if deleted.Load() != 1 {
+		t.Fatalf("deleted called %d times, want 1", deleted.Load())
 	}
 }
 

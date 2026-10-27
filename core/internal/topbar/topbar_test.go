@@ -1,9 +1,11 @@
 package topbar
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -377,6 +379,40 @@ func TestCounterOutcomes(t *testing.T) {
 	h.Register(testCounter{key: KeyChat, count: Count{Unread: -4, URL: coreURL}})
 	if r := decode(t, get(h, "erika")); r.Counters[KeyChat].Unread != 0 {
 		t.Fatalf("negative count: %+v", r.Counters)
+	}
+}
+
+// A hidden counter (ErrHidden) leaves its key out without a log line;
+// any other error is logged.
+func TestCounterHidden(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		log  bool
+	}{
+		{"hidden", ErrHidden, false},
+		{"hidden wrapped", fmt.Errorf("counters: %w", ErrHidden), false},
+		{"failed", errors.New("down"), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			h, err := NewHandler(Options{
+				CoreURL: coreURL, Identifier: fakeIdentifier{}, Accounts: fakeAccounts{"erika": "Erika"}, Rights: fakeRights{},
+				Logger: slog.New(slog.NewTextHandler(&logs, nil)),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.Register(testCounter{key: KeyChat, err: tc.err})
+			h.Register(testCounter{key: KeyNotifications, count: Count{Unread: 1, URL: coreURL}})
+			r := decode(t, get(h, "erika"))
+			if _, ok := r.Counters[KeyChat]; ok || len(r.Counters) != 1 {
+				t.Fatalf("counters = %+v", r.Counters)
+			}
+			if got := strings.Contains(logs.String(), "counter failed"); got != tc.log {
+				t.Fatalf("logged = %v, want %v:\n%s", got, tc.log, logs.String())
+			}
+		})
 	}
 }
 

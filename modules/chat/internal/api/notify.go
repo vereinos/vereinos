@@ -86,6 +86,7 @@ func (a *API) mute(w http.ResponseWriter, r *http.Request, subject string) {
 			return err
 		}
 		a.hub.Publish(events.Muted, out, []string{subject})
+		a.opts.Counter.Touch(subject)
 		return nil
 	})
 	if err != nil {

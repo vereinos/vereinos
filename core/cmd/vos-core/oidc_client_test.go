@@ -243,3 +243,30 @@ func TestPrintClientsMarksInvalidManifest(t *testing.T) {
 		t.Fatalf("list:\n%s", out.String())
 	}
 }
+
+// A counter of the top bar belongs to one module (acceptance 2): set
+// refuses a second provider with exit code 2 and a hint, and leaves the
+// first one registered.
+func TestOIDCClientSetCounterTaken(t *testing.T) {
+	f := newRecoverFixture(t, accountA)
+	withChat := func(id string) *manifest.Manifest {
+		m := imkereiManifest()
+		m.ID, m.Provides = id, manifest.Provides{Counters: []string{"chat"}}
+		m.Permissions = []string{manifest.CountersWrite}
+		return m
+	}
+	if code, _, stderr := f.runOIDC("set", "--manifest", f.writeManifest(withChat("chat")), "--redirect-uri", wiredRedirect); code != 0 {
+		t.Fatalf("first provider: exit %d:\n%s", code, stderr)
+	}
+	code, stdout, stderr := f.runOIDC("set", "--manifest", f.writeManifest(withChat("anderer")), "--redirect-uri", wiredRedirect)
+	if code != exitConfig || stdout != "" || !strings.Contains(stderr, `"chat" is provided by "chat"`) || !strings.Contains(stderr, "provides.counters") {
+		t.Fatalf("second provider: exit %d, stdout %q, stderr:\n%s", code, stdout, stderr)
+	}
+	if code, _, stderr := f.runOIDC("set", "--manifest", f.writeManifest(withChat("chat")), "--redirect-uri", wiredRedirect); code != 0 {
+		t.Fatalf("first provider again: exit %d:\n%s", code, stderr)
+	}
+	var n int
+	if err := f.st.DB().QueryRow(`SELECT COUNT(*) FROM oidc_clients`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("%d clients stored (%v), want 1", n, err)
+	}
+}

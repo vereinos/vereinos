@@ -22,6 +22,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/backchannel"
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
+	"codeberg.org/oerm/vereinos/core/internal/counters"
 	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
@@ -306,6 +307,7 @@ func testBackchannelAllowlist(t *testing.T, f *backFixture) {
 		{"POST", notify.ModulePath, `{}`, nil},
 		{"GET", notify.ModulePath, "", nil},
 		{"POST", tiles.ModulePath, `{}`, []func(*http.Request){basic("imkerei", "wrong")}},
+		{"POST", counters.ModulePath, `{}`, []func(*http.Request){basic("imkerei", "wrong")}},
 		{"PUT", calendar.EventsPath + "/k1", `{}`, nil},
 		{"POST", inbox.DocumentsPath, ``, nil},
 		{"GET", inbox.ModulePrefix + "/x", ``, nil},
