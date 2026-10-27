@@ -50,6 +50,22 @@ type Store interface {
 	CreateAction(ctx context.Context, actor store.Actor, a store.Action) (store.Action, error)
 	UpdateAction(ctx context.Context, actor store.Actor, id string, change func(*store.Action) error) (store.Action, error)
 	DeleteAction(ctx context.Context, actor store.Actor, id string) error
+	Batches(ctx context.Context, actor store.Actor, apiary string) ([]store.Batch, error)
+	Batch(ctx context.Context, actor store.Actor, id string) (store.Batch, error)
+	CreateBatch(ctx context.Context, actor store.Actor, apiary, name string, hiveIDs []string) (store.Batch, error)
+	UpdateBatch(ctx context.Context, actor store.Actor, id string, name *string) (store.Batch, error)
+	ReorderBatch(ctx context.Context, actor store.Actor, id string, orders []store.HiveOrder) (store.Batch, error)
+	StartBatch(ctx context.Context, actor store.Actor, id string) (store.Batch, error)
+	DeleteBatch(ctx context.Context, actor store.Actor, id string) error
+	CurrentBatchHive(ctx context.Context, actor store.Actor, id string) (store.BatchCurrent, error)
+	SkipBatchHive(ctx context.Context, actor store.Actor, id string) (store.BatchCurrent, error)
+	CancelBatchHive(ctx context.Context, actor store.Actor, id, hiveID string) (store.Batch, error)
+	InspectBatchHive(ctx context.Context, actor store.Actor, id string, in store.Inspection) (store.Inspection, *store.BatchCurrent, error)
+	QuickChecks(ctx context.Context, actor store.Actor, f store.QuickCheckFilter) ([]store.QuickCheck, error)
+	QuickCheck(ctx context.Context, actor store.Actor, id string) (store.QuickCheck, error)
+	CreateQuickCheck(ctx context.Context, actor store.Actor, c store.QuickCheck) (store.QuickCheck, error)
+	DeleteQuickCheck(ctx context.Context, actor store.Actor, id string) error
+	Round(ctx context.Context, actor store.Actor, apiary string) (store.Round, error)
 	Members(ctx context.Context, actor store.Actor, id string) ([]store.Member, error)
 	AddMember(ctx context.Context, actor store.Actor, id, sub string, role store.Role) (store.Member, error)
 	UpdateMember(ctx context.Context, actor store.Actor, id, memberID string, role store.Role) (store.Member, error)
@@ -122,6 +138,22 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/actions", s.api(s.createAction))
 	mux.HandleFunc("PUT /api/actions/{id}", s.api(s.updateAction))
 	mux.HandleFunc("DELETE /api/actions/{id}", s.api(s.deleteAction))
+	mux.HandleFunc("GET /api/batch-inspections", s.api(s.listBatches))
+	mux.HandleFunc("POST /api/batch-inspections", s.api(s.createBatch))
+	mux.HandleFunc("GET /api/batch-inspections/{id}", s.api(s.getBatch))
+	mux.HandleFunc("PATCH /api/batch-inspections/{id}", s.api(s.updateBatch))
+	mux.HandleFunc("DELETE /api/batch-inspections/{id}", s.api(s.deleteBatch))
+	mux.HandleFunc("PATCH /api/batch-inspections/{id}/reorder", s.api(s.reorderBatch))
+	mux.HandleFunc("POST /api/batch-inspections/{id}/start", s.apiNoBody(s.startBatch))
+	mux.HandleFunc("GET /api/batch-inspections/{id}/current", s.api(s.currentBatchHive))
+	mux.HandleFunc("POST /api/batch-inspections/{id}/skip", s.apiNoBody(s.skipBatchHive))
+	mux.HandleFunc("DELETE /api/batch-inspections/{id}/hives/{hiveId}", s.api(s.cancelBatchHive))
+	mux.HandleFunc("POST /api/batch-inspections/{id}/inspect", s.api(s.inspectBatchHive))
+	mux.HandleFunc("GET /api/quick-checks", s.api(s.listQuickChecks))
+	mux.HandleFunc("POST /api/quick-checks", s.api(s.createQuickCheck))
+	mux.HandleFunc("GET /api/quick-checks/{id}", s.api(s.getQuickCheck))
+	mux.HandleFunc("DELETE /api/quick-checks/{id}", s.api(s.deleteQuickCheck))
+	mux.HandleFunc("GET /api/today/round/{apiaryId}", s.api(s.round))
 	mux.HandleFunc("GET /api/apiaries/{id}/members", s.api(s.listMembers))
 	mux.HandleFunc("POST /api/apiaries/{id}/members", s.api(s.addMember))
 	mux.HandleFunc("PATCH /api/apiaries/{id}/members/{memberId}", s.api(s.updateMember))
@@ -232,6 +264,17 @@ func (s *server) api(h func(http.ResponseWriter, *http.Request, *session.Session
 // apiRight is api with the right given instead of taken from the method;
 // "" takes it from the method.
 func (s *server) apiRight(need string, h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
+	return s.apiWith(need, false, h)
+}
+
+// apiNoBody is api for a POST that takes no body, such as the start of a
+// batch inspection: an empty body needs no Content-Type. A body still
+// must be JSON, and it is not read.
+func (s *server) apiNoBody(h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
+	return s.apiWith("", true, h)
+}
+
+func (s *server) apiWith(need string, noBody bool, h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.Sessions == nil {
 			writeError(w, http.StatusServiceUnavailable, codeNotConfigured)
@@ -258,7 +301,8 @@ func (s *server) apiRight(need string, h func(http.ResponseWriter, *http.Request
 			return
 		}
 		if r.Method == http.MethodPost || r.Method == http.MethodPatch || r.Method == http.MethodPut {
-			if !isJSON(r) {
+			empty := noBody && r.ContentLength == 0 && r.Header.Get("Content-Type") == ""
+			if !empty && !isJSON(r) {
 				writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 				return
 			}

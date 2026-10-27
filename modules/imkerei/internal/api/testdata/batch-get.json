@@ -1,0 +1,66 @@
+{
+  "id": "00000000-0000-4000-8000-000000000006",
+  "name": "Herbstdurchsicht",
+  "apiaryId": "00000000-0000-4000-8000-000000000001",
+  "status": "IN_PROGRESS",
+  "startedAt": "2026-10-26T12:05:00.000Z",
+  "completedAt": null,
+  "createdAt": "2026-10-26T12:00:00.000Z",
+  "updatedAt": "2026-10-26T12:05:00.000Z",
+  "hives": [
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "hiveId": "00000000-0000-4000-8000-000000000002",
+      "order": 0,
+      "status": "COMPLETED",
+      "inspectionId": "00000000-0000-4000-8000-000000000010",
+      "completedAt": "2026-10-26T12:35:00.000Z",
+      "skippedCount": 0,
+      "hive": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "name": "Volk A",
+        "status": "ACTIVE",
+        "apiaryId": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "hiveId": "00000000-0000-4000-8000-000000000003",
+      "order": 1,
+      "status": "PENDING",
+      "inspectionId": null,
+      "completedAt": null,
+      "skippedCount": 0,
+      "hive": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "name": "Volk B",
+        "status": "ACTIVE",
+        "apiaryId": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "hiveId": "00000000-0000-4000-8000-000000000005",
+      "order": 2,
+      "status": "PENDING",
+      "inspectionId": null,
+      "completedAt": null,
+      "skippedCount": 0,
+      "hive": {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "name": "Volk C",
+        "status": "ACTIVE",
+        "apiaryId": "00000000-0000-4000-8000-000000000001"
+      }
+    }
+  ],
+  "progress": {
+    "total": 3,
+    "completed": 1,
+    "pending": 2,
+    "cancelled": 0,
+    "elapsedMinutes": 30,
+    "averageMinutesPerHive": 30,
+    "estimatedRemainingMinutes": 60
+  }
+}
