@@ -350,6 +350,9 @@ type Removal struct {
 	// Conversation after the removal; empty if it was deleted.
 	Conversation Conversation
 	Deleted      bool
+	// Before are the members before the removal, sorted: whose counters
+	// a deletion changes.
+	Before []string
 }
 
 // RemoveMember removes subject from conversation id: a lead may remove
@@ -365,11 +368,15 @@ func (s *Store) RemoveMember(ctx context.Context, actor string, id int64, subjec
 		if _, _, err := membership(ctx, tx, id, subject); err != nil {
 			return err
 		}
+		before, err := recipients(ctx, tx, id)
+		if err != nil {
+			return err
+		}
 		deleted, err := removeMembership(ctx, tx, id, subject)
 		if err != nil {
 			return err
 		}
-		out.Deleted = deleted
+		out.Before, out.Deleted = before, deleted
 		if !deleted {
 			out.Conversation, err = loadConversation(ctx, tx, id)
 		}

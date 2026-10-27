@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"codeberg.org/oerm/vereinos/modules/chat/internal/counter"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
@@ -40,6 +41,8 @@ type Handler struct {
 	Files         *files.Dir
 	Now           func() time.Time
 	RetentionDays int
+	// Counter reports the sums of unread messages to the core; nil: none.
+	Counter *counter.Reporter
 }
 
 // Register adds the handler to mux.
@@ -164,6 +167,12 @@ func (h *Handler) erase(w http.ResponseWriter, r *http.Request) {
 		for _, c := range er.Updated {
 			h.Hub.Publish(events.ConversationUpdated, c, c.Subjects())
 		}
+		// The person's sum goes to 0 in the core; the messages that went
+		// were unread for others.
+		h.Counter.Touch(s)
+		for _, m := range er.Messages {
+			h.Counter.Touch(er.Recipients[m.ConversationID]...)
+		}
 		// Then the files: temporary ones of open uploads, and contents
 		// nobody else uses (a duplicate of someone else's stays).
 		var errs []error
@@ -275,6 +284,10 @@ func Records(days int) RecordsDoc {
 			{
 				De: "Kern von VereinOS (im Verein): Benachrichtigungen über neue Nachrichten an Mitglieder des Gesprächs mit pseudonymer Kennung, Gruppenname bzw. „Neue Direktnachricht“ und Link zum Gespräch, nie Nachrichtentexte, Dateinamen oder Namen bei Gesprächen zu zweit; der Kern bewahrt sie 90 Tage auf",
 				En: "VereinOS core (within the club): notifications of new messages to members of the conversation with pseudonymous ID, group name or \"New direct message\" and link to the conversation, never message texts, file names or names in direct conversations; the core keeps them for 90 days",
+			},
+			{
+				De: "Kern von VereinOS (im Verein): je Konto die Summe der ungelesenen Nachrichten ohne stummgeschaltete Gespräche mit pseudonymer Kennung, für den Zähler in der oberen Leiste; keine Gesprächs-IDs, Namen oder Inhalte; der Kern speichert nur Zahlen größer 0, höchstens 7 Tage nach der letzten Meldung",
+				En: "VereinOS core (within the club): per account the sum of unread messages without muted conversations with pseudonymous ID, for the counter of the top bar; no conversation IDs, names or contents; the core stores only numbers greater than 0, at most 7 days after the last report",
 			},
 		},
 	}

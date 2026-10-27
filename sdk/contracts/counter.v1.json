@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/counter.v1.json",
+  "title": "VereinOS top bar counters from a module (counter.v1)",
+  "description": "Body of POST <core>/api/v1/module/counters (sdk/counters.md), sent with HTTP Basic client_id:client_secret of the module's OIDC client. The core answers 202 {} whatever happened to the accounts. Unknown properties are refused; incompatible changes get counter.v2 beside this one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["counter", "counts"],
+  "properties": {
+    "counter": {
+      "enum": ["chat"],
+      "description": "The counter of the top bar, declared in provides.counters of the manifest."
+    },
+    "counts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "description": "One entry per account; a subject at most once per call.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["subject", "unread"],
+        "properties": {
+          "subject": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$", "description": "The pairwise sub the module got for the account at sign-in." },
+          "unread": { "type": "integer", "minimum": 0, "maximum": 1000000, "description": "The number of unread items; 0 deletes the stored number." }
+        }
+      }
+    }
+  }
+}

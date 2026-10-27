@@ -1,7 +1,8 @@
 // Command vos-chat is the chat module of VereinOS: sign-in through the
 // core, direct and group conversations, messages with files over a JSON
-// API and Server-Sent Events, notifications through the core, the web UI,
-// the mandatory endpoints /vos/* and the retention.
+// API and Server-Sent Events, notifications and the unread counter of the
+// top bar through the core, the web UI, the mandatory endpoints /vos/*
+// and the retention.
 // Configuration comes from the environment (modules/chat/README.md).
 package main
 
@@ -21,6 +22,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/chat/internal/api"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/config"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/counter"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
@@ -59,6 +61,7 @@ type options struct {
 	listener       net.Listener
 	ui             http.Handler    // nil: the embedded build
 	notifyBackoff  []time.Duration // nil: notify.DefaultBackoff
+	counterTick    time.Duration   // 0: counter.Interval
 }
 
 // app is the wired module.
@@ -67,12 +70,15 @@ type app struct {
 	store   *store.Store
 	hub     *events.Hub
 	files   *files.Dir
-	notify  *notify.Sender // nil without sign-in
+	notify  *notify.Sender    // nil without sign-in
+	counter *counter.Reporter // nil without sign-in
 }
 
-// close drops the queued notifications and closes the database.
+// close drops the queued notifications and counters and closes the
+// database.
 func (a *app) close() error {
 	a.notify.Close()
+	a.counter.Close()
 	return a.store.Close()
 }
 
@@ -94,8 +100,14 @@ func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
 	verifier := &vostoken.Verifier{Keys: keys, ModuleID: cfg.ModuleID}
 
 	a := &app{store: st, hub: hub, files: dir}
+	if cfg.SignIn() {
+		a.counter = counter.New(counter.Options{
+			CoreURL: cfg.CoreURL, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Store: st, Client: o.client, Now: o.now,
+			Interval: o.counterTick,
+		})
+	}
 	mux := http.NewServeMux()
-	(&vos.Handler{Store: st, Hub: hub, Verifier: verifier, Files: dir, Now: o.now, RetentionDays: cfg.RetentionDays}).Register(mux)
+	(&vos.Handler{Store: st, Hub: hub, Verifier: verifier, Files: dir, Now: o.now, RetentionDays: cfg.RetentionDays, Counter: a.counter}).Register(mux)
 	if cfg.SignIn() {
 		lg := login.New(login.Settings{
 			ModuleURL: cfg.ModuleURL, Issuer: cfg.Issuer, ClientID: cfg.ClientID,
@@ -111,7 +123,7 @@ func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
 		})
 		api.New(st, hub, lg, api.Options{
 			ModuleURL: cfg.ModuleURL, CoreURL: cfg.Issuer, Directory: people, Now: o.now,
-			Files: dir, MaxFileBytes: cfg.MaxFileBytes, QuotaBytes: cfg.QuotaBytes, Notify: a.notify,
+			Files: dir, MaxFileBytes: cfg.MaxFileBytes, QuotaBytes: cfg.QuotaBytes, Notify: a.notify, Counter: a.counter,
 		}).Register(mux)
 		ui := o.ui
 		if ui == nil {
@@ -169,7 +181,7 @@ func run(ctx context.Context, cfg config.Config, o options) error {
 	retentionDone := make(chan struct{})
 	go func() {
 		defer close(retentionDone)
-		retention.Run(rctx, a.store, a.hub, a.files, cfg.RetentionDays, o.now)
+		retention.Run(rctx, a.store, a.hub, a.files, cfg.RetentionDays, o.now, a.counter.Full)
 	}()
 
 	served := make(chan error, 1)

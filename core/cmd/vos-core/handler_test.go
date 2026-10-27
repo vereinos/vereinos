@@ -256,6 +256,14 @@ func TestPurgeJobs(t *testing.T) {
 		 VALUES ('00000000-0000-4000-8000-000000000006', 'imkerei', 'count', '{"title":{"de":"x"},"count":1}', '2000-01-01T00:00:00Z', '2000-01-02T00:00:00Z')`,
 		`INSERT INTO module_tiles (account_id, module_id, type, content, updated_at, expires_at)
 		 VALUES ('00000000-0000-4000-8000-000000000006', 'brett', 'count', '{"title":{"de":"x"},"count":1}', '2000-01-01T00:00:00Z', '2999-01-01T00:00:00Z')`,
+		// A counter of the bar past its end and one still valid, of the
+		// account that stays, from a registered module.
+		`INSERT INTO oidc_clients (id, manifest, redirect_uris, secret_sha256, created_at, updated_at)
+		 VALUES ('chat', '{"id":"chat"}', '["https://chat.example/cb"]', zeroblob(32), '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+		`INSERT INTO module_counters (account_id, module_id, counter, unread, updated_at, expires_at)
+		 VALUES ('00000000-0000-4000-8000-000000000006', 'chat', 'chat', 1, '2000-01-01T00:00:00Z', '2000-01-08T00:00:00Z')`,
+		`INSERT INTO module_counters (account_id, module_id, counter, unread, updated_at, expires_at)
+		 VALUES ('00000000-0000-4000-8000-000000000002', 'chat', 'chat', 2, '2000-01-01T00:00:00Z', '2999-01-01T00:00:00Z')`,
 		// A push device not seen for 180 days, of the account that stays.
 		`INSERT INTO push_subscriptions (id, account_id, endpoint, p256dh, auth, lang, label, created_at, last_seen_at)
 		 VALUES ('00000000-0000-4000-8000-000000000008', '00000000-0000-4000-8000-000000000006', 'https://fcm.googleapis.com/fcm/send/x',
@@ -307,10 +315,10 @@ func TestPurgeJobs(t *testing.T) {
 			t.Fatalf("%s: %v", j.name, err)
 		}
 	}
-	if want := "accounts of members who left|members|sessions, recovery tokens, invitations and accounts of erased members|oidc codes and tokens|audit log|notifications|calendar|tile data|inbox|push devices and queue"; strings.Join(names, "|") != want {
+	if want := "accounts of members who left|members|sessions, recovery tokens, invitations and accounts of erased members|oidc codes and tokens|audit log|notifications|calendar|tile data|inbox|counters|push devices and queue"; strings.Join(names, "|") != want {
 		t.Fatalf("jobs = %v, want %s", names, want)
 	}
-	for table, want := range map[string]int{"members": 1, "sessions": 0, "recovery_tokens": 0, "invitations": 0, "accounts": 1, "notifications": 0, "notification_keys": 0, "calendar_events": 1, "module_tiles": 1, "push_subscriptions": 0} {
+	for table, want := range map[string]int{"members": 1, "sessions": 0, "recovery_tokens": 0, "invitations": 0, "accounts": 1, "notifications": 0, "notification_keys": 0, "calendar_events": 1, "module_tiles": 1, "module_counters": 0, "push_subscriptions": 0} {
 		var n int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&n); err != nil || n != want {
 			t.Errorf("%s: %d rows left (%v), want %d", table, n, err, want)

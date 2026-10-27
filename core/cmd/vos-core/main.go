@@ -61,6 +61,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
 	"codeberg.org/oerm/vereinos/core/internal/club"
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/counters"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
@@ -907,8 +908,9 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		return nil, nil, err
 	}
 	moduleTilesAPI := newTiles(c, deskAPI)
+	moduleCountersAPI := newCounters(c, topbarAPI)
 	back = newBackHandler(backRoutes{oidc: oidcAPI, notify: moduleNotifyAPI, tiles: moduleTilesAPI, calendar: moduleCalendarAPI, inbox: moduleInboxAPI,
-		members: newMemberDir(c)})
+		counters: moduleCountersAPI, members: newMemberDir(c)})
 	// The ingress wraps the core handler, so the security headers of the
 	// core UI never land on module answers.
 	h = c.clients.Middleware(c.ingress.Wrap(server.NewHandler(version.Version, append([]server.Option{
@@ -926,6 +928,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(notify.Prefix, notifyAPI),
 		server.WithAPI(notify.ModulePath, moduleNotifyAPI),
 		server.WithAPI(tiles.ModulePath, moduleTilesAPI),
+		server.WithAPI(counters.ModulePath, moduleCountersAPI),
 		server.WithAPI(oidc.Prefix, oidcAPI),
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
@@ -952,8 +955,9 @@ type purgeJob struct {
 // the same run as their member), expired OIDC codes and tokens, and audit
 // entries past their retention, notifications and their idempotency
 // keys past theirs, calendar events past theirs or of removed modules,
-// tile data past its end, and inbox documents and events past their
-// retain_until with the PDFs nobody names any more.
+// tile data past its end, inbox documents and events past their
+// retain_until with the PDFs nobody names any more, and counters of the
+// top bar past their end.
 func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log, o *oidc.Provider, n *notify.Service, cal *calendar.Service, ib *inbox.Service, st *store.Store) []purgeJob {
 	return []purgeJob{
 		{"accounts of members who left", func(ctx context.Context) error { _, err := a.LockLeftMembers(ctx); return err }},
@@ -965,6 +969,7 @@ func purgeJobs(m *members.Service, a *auth.Service, l *audit.Log, o *oidc.Provid
 		{"calendar", func(ctx context.Context) error { _, err := cal.Purge(ctx); return err }},
 		{"tile data", func(ctx context.Context) error { _, err := tiles.Purge(ctx, st, time.Now()); return err }},
 		{"inbox", func(ctx context.Context) error { _, err := ib.Purge(ctx); return err }},
+		{"counters", func(ctx context.Context) error { _, err := counters.Purge(ctx, st, time.Now()); return err }},
 	}
 }
 

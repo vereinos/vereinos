@@ -19,12 +19,16 @@ import (
 // Interval is the pause between two runs.
 const Interval = time.Hour
 
-// Run purges once now and then every Interval until ctx ends.
-func Run(ctx context.Context, st *store.Store, hub *events.Hub, dir *files.Dir, days int, now func() time.Time) {
+// Run purges once now and then every Interval until ctx ends. After a run
+// that deleted rows it calls deleted, if given: the sums of unread
+// messages may have changed for anyone.
+func Run(ctx context.Context, st *store.Store, hub *events.Hub, dir *files.Dir, days int, now func() time.Time, deleted func()) {
 	t := time.NewTicker(Interval)
 	defer t.Stop()
 	for {
-		Once(ctx, st, hub, dir, days, now())
+		if c := Once(ctx, st, hub, dir, days, now()); c.Total() > 0 && deleted != nil {
+			deleted()
+		}
 		select {
 		case <-ctx.Done():
 			return

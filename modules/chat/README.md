@@ -2,7 +2,9 @@
 
 Kurz Bescheid sagen im Verein, ohne WhatsApp-Gruppe: Gespräche zu zweit und in Gruppen zwischen Konten des Vereins. Grundlage ist das [Konzept](../../docs/konzept-chat.md), der Datenschutz steht im [Verarbeitungsverzeichnis](../../docs/datenschutz/chat.md).
 
-**Stand: Teil 3b-i.** Ein Go-Server mit Oberfläche (PWA): Anmeldung über den Kern, Gespräche zu zweit mit jedem aktiven Konto, Nachrichten live über eine JSON-API und Server-Sent Events, Anzeigenamen aus dem Mitgliederverzeichnis des Kerns, Dateien an Nachrichten (bis zu 10 je Nachricht, Bilder mit Vorschau), **Benachrichtigungen über den Kern ohne Nachrichtentext und Stummschalten je Gespräch** (siehe [Benachrichtigungen](#benachrichtigungen)), die Pflicht-Endpunkte `/vos/*` und die Löschfrist. Gruppen anlegen und verwalten, Bearbeiten und Löschen in der Oberfläche kommen mit Teil 2b; die Ungelesen-Summe in der oberen Leiste mit Teil 3b-ii, Suche und Gruppen aus Rollen später.
+**Stand: Teil 3b-ii.** Ein Go-Server mit Oberfläche (PWA): Anmeldung über den Kern, Gespräche zu zweit mit jedem aktiven Konto, Nachrichten live über eine JSON-API und Server-Sent Events, Anzeigenamen aus dem Mitgliederverzeichnis des Kerns, Dateien an Nachrichten (bis zu 10 je Nachricht, Bilder mit Vorschau), Benachrichtigungen über den Kern ohne Nachrichtentext und Stummschalten je Gespräch (siehe [Benachrichtigungen](#benachrichtigungen)), **die Summe der ungelesenen Nachrichten als Abzeichen in der oberen Leiste** (siehe [Zähler in der Leiste](#zähler-in-der-leiste)), die Pflicht-Endpunkte `/vos/*` und die Löschfrist. Gruppen anlegen und verwalten, Bearbeiten und Löschen in der Oberfläche kommen mit Teil 2b; Suche und Gruppen aus Rollen später.
+
+> **Nach dem Update auf 2026.10.4:** Entfernen und neu installieren, dabei „Zähler der oberen Leiste melden“ bestätigen. Das Modul braucht dafür die Berechtigung `core.counters.write` und meldet den Schlüssel `chat` an (`provides.counters`). Bis dahin lehnt der Kern die Meldungen ab (`403`); der Chat pausiert das Melden dann jeweils eine Stunde und meldet das einmal im Log, sonst läuft er unverändert. Die Leiste zeigt den Knopf „Chat“ erst nach der neuen Registrierung.
 
 > **Nach dem Update auf 2026.10.3:** Entfernen und neu installieren, dabei „Benachrichtigungen senden“ bestätigen. Das Modul braucht dafür die Berechtigung `core.notifications.send` und meldet die Art „Neue Nachrichten“ (`message`) an. Bis dahin lehnt der Kern die Benachrichtigungen ab (`403`); der Chat pausiert das Senden dann jeweils eine Stunde und meldet das einmal im Log, sonst läuft er unverändert.
 
@@ -25,6 +27,7 @@ Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standa
 | `internal/api` | JSON-API unter `/api/v1` |
 | `internal/events` | Server-Sent Events, Anwesenheit (nur im Arbeitsspeicher) |
 | `internal/notify` | Benachrichtigungen an den Kern: Warteschlange, Arbeiter, Wiederholungen |
+| `internal/counter` | Summe der ungelesenen Nachrichten je Konto an den Kern, für die obere Leiste |
 | `internal/vos` | Pflicht-Endpunkte |
 | `internal/retention` | Löschfrist |
 | `internal/fakecore` | nachgebauter Kern für Tests |
@@ -32,7 +35,7 @@ Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standa
 ## Bauen
 
 ```sh
-docker build -f modules/chat/Dockerfile -t codeberg.org/oerm/vereinos-chat:2026.10.3 .
+docker build -f modules/chat/Dockerfile -t codeberg.org/oerm/vereinos-chat:2026.10.4 .
 ```
 
 Build-Kontext ist die Wurzel des Repositorys; `Dockerfile.dockerignore` lässt nur durch, was der Bau braucht (`go.mod`, `go.sum`, `modules/chat`, die Workspace-Dateien unter `web/`, `web/*/package.json`, `web/ui/src`, `web/chat`, ohne `node_modules` und Tests). Zwei Bau-Stufen, beide per Digest gepinnt: `node:22-alpine` installiert mit Corepack und `pnpm install --frozen-lockfile --filter @vereinos/chat...` nur, was die Oberfläche braucht, und baut sie; `golang:1.27` übersetzt das Programm mit der eingebetteten Oberfläche. Das Image ist `scratch` mit einem statischen Programm (etwa 5,5 MB), läuft als `65532:65532` und hat `GOMEMLIMIT=64MiB`. `/data` gehört 65532; ein neues Volume übernimmt das.
@@ -179,6 +182,18 @@ Wer gerade nicht im Chat ist, erfährt über den Kern von neuen Nachrichten: in 
 - **Logs** des Absenders nennen nur Statuscodes und Anzahlen: keine Kennung, keinen Titel, keinen Gruppennamen, keinen `key`, keine URL.
 - **Abschalten:** In den Einstellungen des Kerns kann jedes Konto die Art „Neue Nachrichten“ des Chats ganz abschalten, im Chat jedes Gespräch einzeln stummschalten. Für Konten ohne Sicht auf das Modul verwirft der Kern die Benachrichtigung selbst.
 - **Tabelle** (Migration `0003_notify.sql`): `members.muted` (0/1) und `members.notified_at` (RFC 3339 UTC oder `NULL`); beides geht mit der Mitgliedschaft.
+
+## Zähler in der Leiste
+
+Die [obere Leiste](../../sdk/topbar.md) zeigt am Knopf „Chat“ die Summe der ungelesenen Nachrichten, auf allen Seiten von Kern und Modulen. Der Chat meldet sie dem Kern ([Zähler melden](../../sdk/counters.md), `counter.v1`); der Kern speichert je Konto nur die Zahl und zeigt sie an, ohne den Chat je aufzurufen. Vorbild: Matrix/Element zählt stummgeschaltete Räume nicht zur Gesamtzahl.
+
+- **Was zählt:** je Konto die Summe über alle Gespräche, die es **nicht stummgeschaltet** hat, nach der Regel der Gesprächsliste (Nachrichten nach dem Lesezeiger, nicht gelöscht, nicht die eigenen), begrenzt auf 1 000 000 (`store.UnreadTotals`, in Blöcken zu 500 Kennungen). Ein stummgeschaltetes Gespräch zeigt sein Abzeichen weiter gedämpft in der Liste, zählt aber nicht in der Leiste.
+- **Wann** (`internal/counter`): Jede Änderung merkt die betroffenen Kennungen im Arbeitsspeicher vor (`Touch`): eine neue Nachricht alle Mitglieder außer der Autorin, eine gelöschte alle Mitglieder, Gelesen-Markieren und Stummschalten die Person selbst, Hinzufügen oder Entfernen die betroffene Person (wird das Gespräch dabei gelöscht, alle bisherigen Mitglieder), die Löschung nach Art. 17 die gelöschte Person und die Mitglieder der Gespräche, in denen ihre Nachrichten standen. Alle 5 Sekunden rechnet der Chat nur die vorgemerkten Kennungen neu und sendet, was sich gegenüber dem zuletzt vom Kern bestätigten Wert geändert hat, in Aufrufen zu höchstens 500 Einträgen, nacheinander, 5 Sekunden je Aufruf. `POST …/messages` wartet nie auf den Kern.
+- **Voller Durchlauf** (alle Kennungen aus `accounts`, auch mit 0): mit dem ersten Takt nach dem Start, alle 24 Stunden, nach jedem Lauf der Löschfrist, der etwas gelöscht hat, und wenn mehr als 10 000 Kennungen vorgemerkt sind. Er erneuert die Frist im Kern (7 Tage je Meldung).
+- **Fehler:** Netzfehler, `5xx` und `429` lassen die Kennungen vorgemerkt (bei `429` gilt `Retry-After`, höchstens 1 Minute); `400` verwirft sie und steht höchstens einmal je Stunde im Log; bei `401` und `403` pausiert das Melden eine Stunde, das Log meldet das einmal. Ohne Anmeldung (`VOS_OIDC_*`) ist das Melden aus; beim Herunterfahren wird alles verworfen.
+- **Was der Kern erfährt:** je Konto eine Zahl. Keine Gesprächs-IDs, keine Namen, keine Inhalte, nicht wer mit wem schreibt. Er speichert nur Zahlen größer 0, höchstens 7 Tage, und löscht sie mit dem Konto, mit dem Client oder bei Meldung 0 ([Verarbeitungsverzeichnis des Kerns](../../docs/datenschutz/zaehler.md)). Die zuletzt bestätigten Werte und die vorgemerkten Kennungen liegen nur im Arbeitsspeicher des Chats.
+- **Logs** nennen nur Statuscodes und Anzahlen: keine Kennung, keine Zahl je Konto.
+- **Leiste:** Sie lädt beim Laden der Seite und wenn der Tab wieder sichtbar wird, höchstens einmal je Minute; nach einer neuen Nachricht zeigt sie das Abzeichen also nach höchstens 5 Sekunden und einem Tab-Wechsel. Eine Live-Aktualisierung innerhalb des Chats kommt später.
 
 ## Dateien
 

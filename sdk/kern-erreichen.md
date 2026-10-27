@@ -18,6 +18,7 @@ Die Variable setzt der Supervisor in jedes Modul mit `ingress`, unabhängig von 
 | `GET`, `POST /oidc/userinfo` | Angaben zum angemeldeten Konto |
 | `POST /api/v1/module/notifications` | [Benachrichtigungen](notifications.md) |
 | `POST /api/v1/module/tiles` | [Kachel-Daten](tiles.md) |
+| `POST /api/v1/module/counters` | [Zähler der oberen Leiste](counters.md) |
 | `/api/v1/module/calendar/…` | [Termine](calendar.md) |
 | `/api/v1/module/inbox/…` | [Postfach](inbox.md) |
 | `GET /api/v1/module/members` | [Mitgliederverzeichnis](#mitgliederverzeichnis) (nur hier, nicht über die öffentliche Adresse) |

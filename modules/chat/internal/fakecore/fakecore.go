@@ -1,7 +1,8 @@
 // Package fakecore is a stand-in for the VereinOS core in tests: an
 // httptest server with its own ES256 keys that serves the JWKS, the
-// discovery document, the token endpoint, the member directory and the
-// notification endpoint, and signs ID and call tokens like the core does.
+// discovery document, the token endpoint, the member directory, the
+// notification and the counter endpoint, and signs ID and call tokens
+// like the core does.
 // Only tests import it.
 package fakecore
 
@@ -53,6 +54,31 @@ type Core struct {
 	notifications []Notification // every call to the notification endpoint
 	notifyStatus  []int          // statuses for the next calls, then 202
 	notifyGate    chan struct{}  // if set, calls wait until it is closed
+
+	counters       []CounterReport // every call to the counter endpoint
+	countersStatus []int           // statuses for the next calls, then 202
+}
+
+// CounterReport is one call to POST /api/v1/module/counters.
+type CounterReport struct {
+	Status int    // what the fake core answered
+	Body   string // as sent
+	// Decoded from Body.
+	Counter string `json:"counter"`
+	Counts  []struct {
+		Subject string `json:"subject"`
+		Unread  int    `json:"unread"`
+	} `json:"counts"`
+}
+
+// Unread returns the number reported for subject, -1 if absent.
+func (r CounterReport) Unread(subject string) int {
+	for _, c := range r.Counts {
+		if c.Subject == subject {
+			return c.Unread
+		}
+	}
+	return -1
 }
 
 // Notification is one call to POST /api/v1/module/notifications.
@@ -96,6 +122,7 @@ func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	mux.HandleFunc("POST /oidc/token", c.token)
 	mux.HandleFunc("GET /api/v1/module/members", c.membersHandler)
 	mux.HandleFunc("POST /api/v1/module/notifications", c.notify)
+	mux.HandleFunc("POST /api/v1/module/counters", c.counterReport)
 	c.Server = httptest.NewServer(mux)
 	t.Cleanup(c.Server.Close)
 	return c
@@ -403,4 +430,51 @@ func (c *Core) notify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, n.Status, map[string]string{"error": http.StatusText(n.Status)})
+}
+
+// SetCountersStatus makes the next calls to the counter endpoint answer
+// these statuses, one each (429 with Retry-After: 1); later calls get 202.
+func (c *Core) SetCountersStatus(statuses ...int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.countersStatus = append([]int(nil), statuses...)
+}
+
+// Counters returns the calls to the counter endpoint so far.
+func (c *Core) Counters() []CounterReport {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]CounterReport(nil), c.counters...)
+}
+
+func (c *Core) counterReport(w http.ResponseWriter, r *http.Request) {
+	id, secret, ok := r.BasicAuth()
+	if !ok || id != c.ModuleID || secret != c.Secret {
+		w.Header().Set("WWW-Authenticate", `Basic realm="vereinos"`)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
+	raw, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+	rep := CounterReport{Body: string(raw)}
+	if err := json.Unmarshal(raw, &rep); err != nil || r.Header.Get("Content-Type") != "application/json" ||
+		rep.Counter != "chat" || len(rep.Counts) == 0 || len(rep.Counts) > 500 {
+		rep.Status = http.StatusBadRequest
+	}
+	c.mu.Lock()
+	if rep.Status == 0 {
+		rep.Status = http.StatusAccepted
+		if len(c.countersStatus) > 0 {
+			rep.Status, c.countersStatus = c.countersStatus[0], c.countersStatus[1:]
+		}
+	}
+	c.counters = append(c.counters, rep)
+	c.mu.Unlock()
+	if rep.Status == http.StatusTooManyRequests {
+		w.Header().Set("Retry-After", "1")
+	}
+	if rep.Status == http.StatusAccepted {
+		writeJSON(w, rep.Status, map[string]string{})
+		return
+	}
+	writeJSON(w, rep.Status, map[string]string{"error": http.StatusText(rep.Status)})
 }

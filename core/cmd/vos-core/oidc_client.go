@@ -181,6 +181,10 @@ func oidcClientSet(ctx context.Context, args []string, env recoverEnv, errf func
 		errf("%v", err)
 		return exitConfig
 	}
+	if errors.Is(err, oidc.ErrCounterTaken) {
+		errf("manifest %s: %v. Only one module may provide a counter of the top bar (sdk/counters.md): remove the other module first, or take the key out of provides.counters.", *path, err)
+		return exitConfig
+	}
 	if err != nil {
 		errf("%v", err)
 		return exitRuntime

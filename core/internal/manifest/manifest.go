@@ -27,6 +27,7 @@ var CorePermissions = map[string]bool{
 	CalendarWrite:           true,
 	TilesWrite:              true,
 	InboxDeliver:            true,
+	CountersWrite:           true,
 }
 
 // MembersRead lets a module read the member directory over the back
@@ -53,8 +54,16 @@ const TilesWrite = "core.tiles.write"
 // proof of delivery (POST /api/v1/module/inbox/documents, docs/postfach.md).
 const InboxDeliver = "core.inbox.deliver"
 
+// CountersWrite lets a module report the unread counters of the top bar
+// for its accounts (POST /api/v1/module/counters, sdk/counters.md).
+const CountersWrite = "core.counters.write"
+
 // TileTypes are the kinds of tile data the core draws (provides.tiles).
 var TileTypes = []string{"count", "list", "event"}
+
+// CounterKeys are the counters of the top bar a module may provide
+// (provides.counters). Only one registered module may provide a key.
+var CounterKeys = []string{"chat"}
 
 // MaxNotificationKinds is how many kinds provides.notifications may list.
 const MaxNotificationKinds = 50
@@ -123,6 +132,9 @@ type Provides struct {
 	// Tiles declares the kinds of tile data the module sends; the core
 	// refuses any other (sdk/tiles.md).
 	Tiles *TilesProvides `json:"tiles,omitempty"`
+	// Counters are the counters of the top bar the module reports, one of
+	// CounterKeys each; the core refuses any other (sdk/counters.md).
+	Counters []string `json:"counters,omitempty"`
 }
 
 // CalendarSource is how the calendar of the core names a module.
@@ -139,6 +151,9 @@ type TilesProvides struct {
 func (m *Manifest) HasTileType(typ string) bool {
 	return m.Provides.Tiles != nil && slices.Contains(m.Provides.Tiles.Types, typ)
 }
+
+// HasCounter reports whether provides.counters lists key.
+func (m *Manifest) HasCounter(key string) bool { return slices.Contains(m.Provides.Counters, key) }
 
 // NotificationKind is one kind of notification a module sends, with its
 // name for the settings page of the accounts.
@@ -248,6 +263,7 @@ func (m *Manifest) Validate() error {
 	m.validateNotifications(fail)
 	m.validateCalendar(fail)
 	m.validateTiles(fail)
+	m.validateCounters(fail)
 	switch m.Database {
 	case "", "postgres", "sqlite":
 	default:
@@ -315,6 +331,31 @@ func (m *Manifest) validateTiles(fail func(format string, args ...any)) {
 			fail("provides.tiles.types: %q is listed twice", typ)
 		}
 		seen[typ] = true
+	}
+}
+
+// validateCounters checks provides.counters: a present list is not empty,
+// names only CounterKeys, each once, and comes with CountersWrite.
+func (m *Manifest) validateCounters(fail func(format string, args ...any)) {
+	keys := m.Provides.Counters
+	if keys == nil {
+		return
+	}
+	if !slices.Contains(m.Permissions, CountersWrite) {
+		fail("provides.counters: needs the permission %q", CountersWrite)
+	}
+	if len(keys) == 0 {
+		fail("provides.counters: at least one of %s", strings.Join(CounterKeys, ", "))
+	}
+	seen := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		switch {
+		case !slices.Contains(CounterKeys, k):
+			fail("provides.counters: unknown counter %q, one of %s", k, strings.Join(CounterKeys, ", "))
+		case seen[k]:
+			fail("provides.counters: %q is listed twice", k)
+		}
+		seen[k] = true
 	}
 }
 

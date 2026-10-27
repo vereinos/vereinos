@@ -8,7 +8,9 @@
 //
 // After a new message the members who are not present and have not muted
 // the conversation hear of it through the core, at most once per
-// NoticeInterval and conversation, without its text (notify.go).
+// NoticeInterval and conversation, without its text (notify.go). Whatever
+// changes someone's sum of unread messages marks them for the counter of
+// the top bar (Options.Counter), which reports in the background.
 package api
 
 import (
@@ -26,6 +28,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"codeberg.org/oerm/vereinos/modules/chat/internal/counter"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
@@ -71,6 +74,8 @@ type Options struct {
 	QuotaBytes   int64 // all files together, default DefaultQuotaBytes
 	// Notify sends notices of new messages to the core; nil: none.
 	Notify *notify.Sender
+	// Counter reports the sums of unread messages to the core; nil: none.
+	Counter *counter.Reporter
 }
 
 // API serves /api/v1.
@@ -498,6 +503,7 @@ func (a *API) addMember(w http.ResponseWriter, r *http.Request, subject string) 
 		c, added, err = a.store.AddMember(r.Context(), subject, id, in.Subject, a.opts.Now(), mode)
 		if err == nil && added {
 			a.hub.Publish(events.ConversationUpdated, c, c.Subjects())
+			a.opts.Counter.Touch(in.Subject)
 		}
 		return err
 	})
@@ -527,8 +533,12 @@ func (a *API) removeMember(w http.ResponseWriter, r *http.Request, subject strin
 		}
 		deleted = res.Deleted
 		a.hub.Publish(events.ConversationRemoved, map[string]int64{"id": id}, []string{target})
-		if !res.Deleted {
+		if res.Deleted {
+			// The messages went with the conversation: everyone's sum.
+			a.opts.Counter.Touch(res.Before...)
+		} else {
 			a.hub.Publish(events.ConversationUpdated, res.Conversation, res.Conversation.Subjects())
+			a.opts.Counter.Touch(target)
 		}
 		return nil
 	})
@@ -629,6 +639,7 @@ func (a *API) postMessage(w http.ResponseWriter, r *http.Request, subject string
 		m, to, err = a.store.PostMessage(r.Context(), subject, id, in.Body, replyTo, a.opts.Now(), in.Attachments...)
 		if err == nil {
 			a.hub.Publish(events.MessageCreated, m, to)
+			a.opts.Counter.Touch(others(to, subject)...)
 		}
 		return err
 	})
@@ -691,6 +702,7 @@ func (a *API) deleteMessage(w http.ResponseWriter, r *http.Request, subject stri
 			// The deleted text must not come back in a replay.
 			a.hub.Forget()
 			a.hub.Publish(events.MessageDeleted, m, to)
+			a.opts.Counter.Touch(to...)
 		}
 		return err
 	})
@@ -725,6 +737,7 @@ func (a *API) markRead(w http.ResponseWriter, r *http.Request, subject string) {
 		st, changed, err = a.store.MarkRead(r.Context(), subject, id, in.MessageID)
 		if err == nil && changed {
 			a.hub.Publish(events.Read, st, []string{subject})
+			a.opts.Counter.Touch(subject)
 		}
 		return err
 	})
@@ -733,6 +746,17 @@ func (a *API) markRead(w http.ResponseWriter, r *http.Request, subject string) {
 		return
 	}
 	writeJSON(w, http.StatusOK, st)
+}
+
+// others returns subjects without me.
+func others(subjects []string, me string) []string {
+	out := make([]string, 0, len(subjects))
+	for _, s := range subjects {
+		if s != me {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // limiter is a token bucket per subject.

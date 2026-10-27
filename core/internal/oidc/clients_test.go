@@ -309,3 +309,55 @@ func TestClientSetPermissions(t *testing.T) {
 		})
 	}
 }
+
+// A counter of the top bar belongs to one module (acceptance 2): once A
+// provides "chat", B is refused with ErrCounterTaken, in the transaction
+// and through SetClient; a new set of A keeps its stored numbers.
+func TestSetClientCounterTaken(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	withChat := func(id string) *manifest.Manifest {
+		m := testManifest(id)
+		m.Permissions = []string{manifest.CountersWrite}
+		m.Provides.Counters = []string{"chat"}
+		return m
+	}
+	if _, err := SetClient(ctx, e.st, e.log, cliActor, withChat("chat"), []string{imkereiRedirect}, e.now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.DB().Exec(`INSERT INTO module_counters (account_id, module_id, counter, unread, updated_at, expires_at)
+		VALUES (?, 'chat', 'chat', 3, '2026-10-23T09:00:00Z', '2026-10-30T09:00:00Z')`, accMember); err != nil {
+		t.Fatal(err)
+	}
+	_, err := SetClient(ctx, e.st, e.log, cliActor, withChat("anderer"), []string{imkereiRedirect}, e.now)
+	if !errors.Is(err, ErrCounterTaken) || !strings.Contains(err.Error(), `"chat"`) {
+		t.Fatalf("second provider: %v", err)
+	}
+	err = e.st.Tx(ctx, func(tx *sql.Tx) error {
+		return SetClientTx(ctx, tx, e.log, cliActor, withChat("anderer"), []string{imkereiRedirect}, NewClientSecret(), e.now)
+	})
+	if !errors.Is(err, ErrCounterTaken) {
+		t.Fatalf("second provider in tx: %v", err)
+	}
+	if _, err := getClient(ctx, e.st.DB(), "anderer"); !errors.Is(err, ErrUnknownClient) {
+		t.Fatalf("refused client stored: %v", err)
+	}
+	// Without the key the other module registers; A again is an upsert.
+	if _, err := SetClient(ctx, e.st, e.log, cliActor, testManifest("anderer"), []string{imkereiRedirect}, e.now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetClient(ctx, e.st, e.log, cliActor, withChat("chat"), []string{imkereiRedirect}, e.now); err != nil {
+		t.Fatalf("set of the provider again: %v", err)
+	}
+	var n int
+	if err := e.st.DB().QueryRow(`SELECT COUNT(*) FROM module_counters WHERE module_id = 'chat'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("rows after set again: %d (%v), want 1", n, err)
+	}
+	// Removing the client takes its numbers along (cascade).
+	if err := RemoveClient(ctx, e.st, e.log, cliActor, "chat"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.DB().QueryRow(`SELECT COUNT(*) FROM module_counters`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("rows after remove: %d (%v), want 0", n, err)
+	}
+}
