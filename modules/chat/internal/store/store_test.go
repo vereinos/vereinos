@@ -80,7 +80,7 @@ func TestMigrations(t *testing.T) {
 	if err := s.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil {
 		t.Fatal(err)
 	}
-	if again := schema(s); again != first || applied != 2 {
+	if again := schema(s); again != first || applied != 3 {
 		t.Fatalf("reopen changed the schema (%d migrations)", applied)
 	}
 	_ = s.Close()
@@ -101,7 +101,8 @@ func TestMigrations(t *testing.T) {
 }
 
 // TestUpgrade: a database from before the files (only 0001) gets 0002
-// on the next start and keeps its content.
+// and 0003 on the next start and keeps its content; old memberships are
+// not muted and were never notified.
 func TestUpgrade(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "db", FileName)
@@ -118,6 +119,9 @@ func TestUpgrade(t *testing.T) {
 	if _, err := old.w.ExecContext(ctx, `INSERT INTO conversations (kind, name, created_at) VALUES ('group', 'Vorstand', ?)`, FormatTime(t0)); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := old.w.ExecContext(ctx, `INSERT INTO members (conversation_id, subject, role, joined_at) VALUES (1, 'bob', 'lead', ?)`, FormatTime(t0)); err != nil {
+		t.Fatal(err)
+	}
 	_ = old.Close()
 
 	s, err := Open(ctx, path)
@@ -130,7 +134,7 @@ func TestUpgrade(t *testing.T) {
 		(SELECT COUNT(*) FROM conversations)`).Scan(&applied, &accounts, &conversations); err != nil {
 		t.Fatal(err)
 	}
-	if applied != 2 || accounts != 2 || conversations != 1 {
+	if applied != 3 || accounts != 2 || conversations != 1 {
 		t.Fatalf("after upgrade: %d migrations, %d accounts, %d conversations", applied, accounts, conversations)
 	}
 	// The new tables work with the old rows.
@@ -148,6 +152,14 @@ func TestUpgrade(t *testing.T) {
 	m, _, err := s.PostMessage(ctx, "ada", g.ID, "", 0, t0, id)
 	if err != nil || len(m.Attachments) != 1 {
 		t.Fatalf("message %+v %v", m, err)
+	}
+	list, err := s.Conversations(ctx, "bob")
+	if err != nil || len(list) != 2 || list[0].Muted || list[1].Muted {
+		t.Fatalf("conversations of bob %+v %v", list, err)
+	}
+	n, err := s.ClaimNotices(ctx, 1, []string{"bob"}, t0, 10*time.Minute)
+	if err != nil || len(n.Subjects) != 1 {
+		t.Fatalf("old membership: %+v %v", n, err)
 	}
 }
 

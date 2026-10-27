@@ -344,3 +344,83 @@ func TestBufferBytes(t *testing.T) {
 		t.Fatalf("oldest kept: %q", types)
 	}
 }
+
+// clock is a time the test moves by hand.
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *clock) set(t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = t
+}
+
+// TestPresence: present with an open stream and up to 30 s after the last
+// one ended; Disconnect and Close forget at once.
+func TestPresence(t *testing.T) {
+	t0 := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
+	c := &clock{now: t0}
+	h := NewHub(Options{StreamDuration: 100 * time.Millisecond, Now: c.Now})
+	t.Cleanup(h.Close)
+	srv := newServer(t, h)
+	if h.Present("a") {
+		t.Fatal("present without stream")
+	}
+	c.set(t0.Add(time.Hour)) // when the stream ends
+	done := make(chan sseStream)
+	go func() { done <- read(t, srv, "a", "") }()
+	waitStreams(t, h, 1)
+	if !h.Present("a") || h.Present("b") {
+		t.Fatal("a with stream not present, or b present")
+	}
+	<-done
+	waitStreams(t, h, 0)
+	for _, tc := range []struct {
+		after time.Duration
+		want  bool
+	}{{0, true}, {30 * time.Second, true}, {30*time.Second + time.Millisecond, false}, {31 * time.Second, false}} {
+		c.set(t0.Add(time.Hour + tc.after))
+		if got := h.Present("a"); got != tc.want {
+			t.Fatalf("%v after the end: present %v, want %v", tc.after, got, tc.want)
+		}
+	}
+
+	// A new stream counts again; Disconnect forgets at once.
+	go func() { done <- read(t, srv, "a", "") }()
+	waitStreams(t, h, 1)
+	h.Disconnect("a")
+	<-done
+	if h.Present("a") || h.remembered() != 0 {
+		t.Fatalf("present after Disconnect, %d remembered", h.remembered())
+	}
+}
+
+// TestPresenceSwept: the end of a stream is kept no longer than 30 s.
+func TestPresenceSwept(t *testing.T) {
+	h := NewHub(Options{StreamDuration: 50 * time.Millisecond, Presence: 100 * time.Millisecond})
+	t.Cleanup(h.Close)
+	srv := newServer(t, h)
+	read(t, srv, "a", "")
+	waitStreams(t, h, 0)
+	if !h.Present("a") || h.remembered() != 1 {
+		t.Fatal("end of the stream not kept")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for h.remembered() != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("end of the stream not swept")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if h.Present("a") {
+		t.Fatal("present after the sweep")
+	}
+}

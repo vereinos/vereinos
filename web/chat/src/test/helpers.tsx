@@ -36,6 +36,7 @@ export function conversation(over: Partial<Conversation> & { id: number }): Conv
     last_message: null,
     last_read_message_id: 0,
     unread: 0,
+    muted: false,
     ...over,
   };
 }

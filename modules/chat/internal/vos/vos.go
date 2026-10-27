@@ -246,7 +246,7 @@ func Records(days int) RecordsDoc {
 				Retention:     Text{De: "1 Stunde ab dem Beginn des Uploads", En: "1 hour from the start of the upload"},
 			},
 			{
-				Name:          Text{De: "Mitgliedschaften: Gespräch, Rolle, Beitritt, Lesezeiger, pseudonyme Kennung", En: "Memberships: conversation, role, joining, read pointer, pseudonymous ID"},
+				Name:          Text{De: "Mitgliedschaften: Gespräch, Rolle, Beitritt, Lesezeiger, Stummschaltung, Zeit der letzten Benachrichtigung, pseudonyme Kennung", En: "Memberships: conversation, role, joining, read pointer, muting, time of the last notification, pseudonymous ID"},
 				RetentionDays: days,
 				Retention:     Text{De: "bis zum Austritt oder bis das Gespräch keine Nachrichten innerhalb der Frist mehr hat", En: "until leaving, or until the conversation has no message within the period"},
 			},
@@ -261,11 +261,21 @@ func Records(days int) RecordsDoc {
 				Retention:     Text{De: "nie gespeichert; ohne Abgleich mit dem Kern höchstens 15 Minuten im Arbeitsspeicher", En: "never stored; at most 15 minutes in memory without a sync with the core"},
 			},
 			{
+				Name:          Text{De: "Anwesenheit: ob eine Kennung gerade einen Ereignis-Stream offen hat oder bis wann sie einen hatte, nur im Arbeitsspeicher, um nur Abwesende zu benachrichtigen", En: "Presence: whether an ID has an event stream open, or until when it had one, in memory only, to notify only those who are away"},
+				RetentionDays: 0,
+				Retention:     Text{De: "nie gespeichert; höchstens 30 Sekunden nach dem Ende des letzten Streams", En: "never stored; at most 30 seconds after the last stream ended"},
+			},
+			{
 				Name:          Text{De: "Sitzungen (nur SHA-256 des Cookies)", En: "Sessions (only SHA-256 of the cookie)"},
 				RetentionDays: 0,
 				Retention:     Text{De: "1 Stunde ab der Anmeldung", En: "1 hour from sign-in"},
 			},
 		},
-		Recipients: []Text{},
+		Recipients: []Text{
+			{
+				De: "Kern von VereinOS (im Verein): Benachrichtigungen über neue Nachrichten an Mitglieder des Gesprächs mit pseudonymer Kennung, Gruppenname bzw. „Neue Direktnachricht“ und Link zum Gespräch, nie Nachrichtentexte, Dateinamen oder Namen bei Gesprächen zu zweit; der Kern bewahrt sie 90 Tage auf",
+				En: "VereinOS core (within the club): notifications of new messages to members of the conversation with pseudonymous ID, group name or \"New direct message\" and link to the conversation, never message texts, file names or names in direct conversations; the core keeps them for 90 days",
+			},
+		},
 	}
 }

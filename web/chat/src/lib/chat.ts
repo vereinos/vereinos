@@ -6,6 +6,7 @@ import {
   type ConversationCore,
   type Me,
   type Message,
+  type MuteState,
   PAGE,
   type Person,
   type ReadState,
@@ -102,6 +103,12 @@ export const PEOPLE_INTERVAL = 60_000;
 /** Reconnect delays of the event stream after it was closed. */
 export const BACKOFF_FIRST = 2000;
 export const BACKOFF_MAX = 60_000;
+/**
+ * A tab hidden this long closes its event stream: the server counts it as
+ * away, so the person gets notifications. Visible again, it reconnects and
+ * loads anew.
+ */
+export const HIDDEN_CLOSE = 60_000;
 
 const EVENTS_URL = '/api/v1/events';
 const CLOSED = 2; // EventSource.CLOSED
@@ -112,6 +119,7 @@ const EVENT_TYPES = [
   'conversation.updated',
   'conversation.removed',
   'read',
+  'muted',
   'reset',
 ] as const;
 
@@ -159,10 +167,15 @@ export class ChatStore {
   private renewing = false;
   private waitForVisible: (() => void) | null = null;
   private disposed = false;
+  /** Runs out after HIDDEN_CLOSE in a hidden tab. */
+  private hiddenTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The stream was closed because the tab is hidden. */
+  private asleep = false;
 
   constructor(options: ChatOptions = {}) {
     this.now = options.now ?? (() => Date.now());
     window.addEventListener('storage', this.onStorage);
+    document.addEventListener('visibilitychange', this.onVisibility);
   }
 
   // --- React binding ---
@@ -211,6 +224,7 @@ export class ChatStore {
     void this.loadPeople();
     await this.loadConversations();
     this.connect();
+    this.onVisibility();
     return back.route;
   }
 
@@ -226,7 +240,9 @@ export class ChatStore {
     this.closeStream();
     for (const t of this.readTimers.values()) clearTimeout(t);
     this.readTimers.clear();
+    clearTimeout(this.hiddenTimer);
     window.removeEventListener('storage', this.onStorage);
+    document.removeEventListener('visibilitychange', this.onVisibility);
     if (this.waitForVisible) document.removeEventListener('visibilitychange', this.waitForVisible);
     this.disposed = true;
   }
@@ -373,6 +389,21 @@ export class ChatStore {
       if (this.isUnauthorized(e)) return 'not_signed_in';
       return e instanceof ApiError ? e.code : 'internal';
     }
+  }
+
+  /** Mutes or unmutes conversation id for this person; returns null or the error code. */
+  async setMuted(id: number, muted: boolean): Promise<string | null> {
+    try {
+      this.applyMuted(await api.mute(id, muted));
+      return null;
+    } catch (e) {
+      if (this.isUnauthorized(e)) return 'not_signed_in';
+      return e instanceof ApiError ? e.code : 'internal';
+    }
+  }
+
+  private applyMuted(st: MuteState) {
+    this.setConversation(st.conversation_id, (c) => ({ ...c, muted: st.muted }));
   }
 
   /** Opens (or finds) the direct conversation with subject; returns its id or the error code. */
@@ -574,7 +605,7 @@ export class ChatStore {
     this.set({
       conversations: sortConversations([
         ...this.state.conversations,
-        { ...c, last_message: null, last_read_message_id: 0, unread: 0 },
+        { ...c, last_message: null, last_read_message_id: 0, unread: 0, muted: false },
       ]),
     });
     // New to this tab, maybe with history (a group one was added to, a
@@ -592,7 +623,7 @@ export class ChatStore {
   // --- events ---
 
   private connect() {
-    if (this.source || this.disposed || this.state.phase !== 'ready') return;
+    if (this.source || this.disposed || this.asleep || this.state.phase !== 'ready') return;
     const es = new EventSource(EVENTS_URL);
     this.source = es;
     es.addEventListener('open', () => {
@@ -687,13 +718,49 @@ export class ChatStore {
       case 'read':
         this.applyRead(data as ReadState);
         return;
+      case 'muted':
+        this.applyMuted(data as MuteState);
+        return;
       case 'reset':
         // Too much missed (or something deleted): load anew, like Zulip.
-        this.set({ histories: new Map() });
-        void this.loadConversations();
+        this.reload();
         return;
     }
   }
+
+  /** Loads the list anew; the open history loads again as it is gone. */
+  private reload() {
+    this.set({ histories: new Map() });
+    void this.loadConversations();
+  }
+
+  /**
+   * Hidden for HIDDEN_CLOSE: the stream closes, so a forgotten background
+   * tab does not keep the person "present" and without notifications.
+   * Visible again: a new stream, and list and open history load anew, as
+   * after reset (events in between may be missed).
+   */
+  private onVisibility = () => {
+    if (this.disposed) return;
+    if (document.visibilityState === 'visible') {
+      clearTimeout(this.hiddenTimer);
+      this.hiddenTimer = undefined;
+      if (!this.asleep) return;
+      this.asleep = false;
+      if (this.state.phase !== 'ready') return;
+      this.reload();
+      this.connect();
+      return;
+    }
+    if (this.hiddenTimer !== undefined || this.asleep) return;
+    this.hiddenTimer = setTimeout(() => {
+      this.hiddenTimer = undefined;
+      if (document.visibilityState === 'visible' || this.state.phase !== 'ready') return;
+      this.asleep = true;
+      this.backoff = 0;
+      this.closeStream();
+    }, HIDDEN_CLOSE);
+  };
 
   // --- session ---
 

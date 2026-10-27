@@ -149,7 +149,8 @@ func TestCallTokenRequired(t *testing.T) {
 	}
 	var rec RecordsDoc
 	if err := json.Unmarshal([]byte(e.signed("GET", "/vos/records").body), &rec); err != nil ||
-		rec.Module != "chat" || rec.Purpose.De == "" || rec.Purpose.En == "" || rec.DataKinds[0].RetentionDays != 365 || rec.Recipients == nil {
+		rec.Module != "chat" || rec.Purpose.De == "" || rec.Purpose.En == "" || rec.DataKinds[0].RetentionDays != 365 || len(rec.Recipients) != 1 ||
+		!strings.Contains(rec.Recipients[0].De, "nie Nachrichtentexte") {
 		t.Fatalf("records %+v, %v", rec, err)
 	}
 }
@@ -188,6 +189,12 @@ func TestExportAndErase(t *testing.T) {
 	if _, _, err := e.st.MarkRead(ctx, ada, g.ID, 3); err != nil {
 		t.Fatal(err)
 	}
+	if err := e.st.SetMuted(ctx, ada, g.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.st.ClaimNotices(ctx, d.ID, []string{ada}, t0, 10*time.Minute); err != nil || len(n.Subjects) != 1 {
+		t.Fatalf("notices %+v %v", n, err)
+	}
 	// bob's stream before the erasure shows the boot ID and ada's text.
 	stream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { e.hub.Serve(w, r, bob) }))
 	defer stream.Close()
@@ -212,6 +219,10 @@ func TestExportAndErase(t *testing.T) {
 	if ex.Data.Memberships[0].LastReadMessageID != 3 || ex.Data.Memberships[1].LastReadMessageID != 0 ||
 		!strings.Contains(a.body, `"last_read_message_id":3`) {
 		t.Fatalf("read pointers %+v", ex.Data.Memberships)
+	}
+	if ms := ex.Data.Memberships; !ms[0].Muted || ms[0].NotifiedAt != nil || ms[1].Muted || ms[1].NotifiedAt == nil || !ms[1].NotifiedAt.Equal(t0) ||
+		!strings.Contains(a.body, `"muted":true,"notified_at":null`) || !strings.Contains(a.body, `"muted":false,"notified_at":"2026-10-26T12:00:00Z"`) {
+		t.Fatalf("muting and notices %s", a.body)
 	}
 	if len(ex.Data.Sessions) != 2 || !ex.Data.Sessions[0].CreatedAt.Equal(t0) || !ex.Data.Sessions[1].ExpiresAt.Equal(t0.Add(time.Hour+time.Minute)) {
 		t.Fatalf("sessions %+v", ex.Data.Sessions)
@@ -269,7 +280,8 @@ func TestExportAndErase(t *testing.T) {
 		}
 	}
 	for _, s := range []string{ada, url.QueryEscape("a b")} {
-		if a := e.signed("GET", "/vos/export?subject="+s); a.status != 200 || !strings.Contains(a.body, `"account":null`) || !strings.Contains(a.body, `"messages":[]`) {
+		if a := e.signed("GET", "/vos/export?subject="+s); a.status != 200 || !strings.Contains(a.body, `"account":null`) || !strings.Contains(a.body, `"messages":[]`) ||
+			!strings.Contains(a.body, `"memberships":[]`) {
 			t.Fatalf("export of %s: %s", s, a.body)
 		}
 	}

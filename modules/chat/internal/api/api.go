@@ -5,6 +5,10 @@
 // and subject (burst 30). Who is not a member of a conversation gets 404
 // for it, as if it did not exist. Answers carry error codes, no texts.
 // Files come in pieces as application/octet-stream (files.go).
+//
+// After a new message the members who are not present and have not muted
+// the conversation hear of it through the core, at most once per
+// NoticeInterval and conversation, without its text (notify.go).
 package api
 
 import (
@@ -25,6 +29,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/chat/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/notify"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
 )
@@ -64,6 +69,8 @@ type Options struct {
 	Files        *files.Dir
 	MaxFileBytes int64 // largest file, default DefaultMaxFileBytes
 	QuotaBytes   int64 // all files together, default DefaultQuotaBytes
+	// Notify sends notices of new messages to the core; nil: none.
+	Notify *notify.Sender
 }
 
 // API serves /api/v1.
@@ -114,6 +121,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.Handle("GET /api/v1/conversations/{id}/messages", a.read(a.messages))
 	mux.Handle("POST /api/v1/conversations/{id}/messages", a.write(a.postMessage))
 	mux.Handle("POST /api/v1/conversations/{id}/read", a.write(a.markRead))
+	mux.Handle("PUT /api/v1/conversations/{id}/mute", a.write(a.mute))
 	mux.Handle("PATCH /api/v1/messages/{id}", a.write(a.editMessage))
 	mux.Handle("DELETE /api/v1/messages/{id}", a.write(a.deleteMessage))
 	mux.Handle("POST /api/v1/conversations/{id}/uploads", a.write(a.createUpload))
@@ -615,8 +623,8 @@ func (a *API) postMessage(w http.ResponseWriter, r *http.Request, subject string
 		replyTo = *in.ReplyTo
 	}
 	var m store.Message
+	var to []string
 	err := a.hub.InOrder(func() error {
-		var to []string
 		var err error
 		m, to, err = a.store.PostMessage(r.Context(), subject, id, in.Body, replyTo, a.opts.Now(), in.Attachments...)
 		if err == nil {
@@ -628,6 +636,7 @@ func (a *API) postMessage(w http.ResponseWriter, r *http.Request, subject string
 		storeError(w, r, err)
 		return
 	}
+	a.notice(r.Context(), m, to)
 	writeJSON(w, http.StatusCreated, m)
 }
 

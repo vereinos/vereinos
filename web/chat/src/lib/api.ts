@@ -15,10 +15,18 @@ export interface Conversation {
   last_message: { id: number; created_at: string } | null;
   last_read_message_id: number;
   unread: number;
+  /** The person hears nothing of it through the core (no notifications). */
+  muted: boolean;
 }
 
 /** A conversation as events and POST answers carry it, without the per-person fields. */
-export type ConversationCore = Omit<Conversation, 'last_message' | 'last_read_message_id' | 'unread'>;
+export type ConversationCore = Omit<Conversation, 'last_message' | 'last_read_message_id' | 'unread' | 'muted'>;
+
+/** Answer to muting, also the event "muted" to the person's other tabs. */
+export interface MuteState {
+  conversation_id: number;
+  muted: boolean;
+}
 
 /** A file of a message. Only JPEG, PNG and WebP count as image. */
 export interface Attachment {
@@ -153,6 +161,7 @@ export const api = {
   read: (id: number, messageId: number) =>
     request<ReadState>('POST', `/api/v1/conversations/${id}/read`, { message_id: messageId }),
   direct: (subject: string) => request<ConversationCore>('POST', '/api/v1/conversations/direct', { subject }),
+  mute: (id: number, muted: boolean) => request<MuteState>('PUT', `/api/v1/conversations/${id}/mute`, { muted }),
   logout: () => request<void>('POST', '/logout'),
 };
 

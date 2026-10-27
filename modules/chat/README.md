@@ -2,7 +2,9 @@
 
 Kurz Bescheid sagen im Verein, ohne WhatsApp-Gruppe: Gespräche zu zweit und in Gruppen zwischen Konten des Vereins. Grundlage ist das [Konzept](../../docs/konzept-chat.md), der Datenschutz steht im [Verarbeitungsverzeichnis](../../docs/datenschutz/chat.md).
 
-**Stand: Teil 3a.** Ein Go-Server mit Oberfläche (PWA): Anmeldung über den Kern, Gespräche zu zweit mit jedem aktiven Konto, Nachrichten live über eine JSON-API und Server-Sent Events, Anzeigenamen aus dem Mitgliederverzeichnis des Kerns, **Dateien an Nachrichten** (bis zu 10 je Nachricht, Bilder mit Vorschau), die Pflicht-Endpunkte `/vos/*` und die Löschfrist. Gruppen anlegen und verwalten, Bearbeiten und Löschen in der Oberfläche kommen mit Teil 2b; Zähler in der oberen Leiste, Benachrichtigungen, Suche und Gruppen aus Rollen mit Teil 3.
+**Stand: Teil 3b-i.** Ein Go-Server mit Oberfläche (PWA): Anmeldung über den Kern, Gespräche zu zweit mit jedem aktiven Konto, Nachrichten live über eine JSON-API und Server-Sent Events, Anzeigenamen aus dem Mitgliederverzeichnis des Kerns, Dateien an Nachrichten (bis zu 10 je Nachricht, Bilder mit Vorschau), **Benachrichtigungen über den Kern ohne Nachrichtentext und Stummschalten je Gespräch** (siehe [Benachrichtigungen](#benachrichtigungen)), die Pflicht-Endpunkte `/vos/*` und die Löschfrist. Gruppen anlegen und verwalten, Bearbeiten und Löschen in der Oberfläche kommen mit Teil 2b; die Ungelesen-Summe in der oberen Leiste mit Teil 3b-ii, Suche und Gruppen aus Rollen später.
+
+> **Nach dem Update auf 2026.10.3:** Entfernen und neu installieren, dabei „Benachrichtigungen senden“ bestätigen. Das Modul braucht dafür die Berechtigung `core.notifications.send` und meldet die Art „Neue Nachrichten“ (`message`) an. Bis dahin lehnt der Kern die Benachrichtigungen ab (`403`); der Chat pausiert das Senden dann jeweils eine Stunde und meldet das einmal im Log, sonst läuft er unverändert.
 
 > **Nach dem Update auf 2026.10.1:** Das Modul braucht jetzt die Berechtigung `core.members.read` (Namen, Gespräche mit Konten, die den Chat noch nie geöffnet haben). Sie gilt erst, wenn die Administration den Chat entfernt und neu installiert und dabei „Mitglieder lesen“ bestätigt. Bis dahin läuft der Chat wie in Teil 1: ohne Namen („Name nicht verfügbar“), Gespräche nur mit Konten, die sich schon angemeldet haben.
 
@@ -21,7 +23,8 @@ Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standa
 | `internal/store` | SQLite mit Migrationen (`migrations/NNNN_*.sql`) |
 | `internal/files` | Ablage der Dateien im Volume, Typprüfung, Auslieferung, Aufräumen |
 | `internal/api` | JSON-API unter `/api/v1` |
-| `internal/events` | Server-Sent Events |
+| `internal/events` | Server-Sent Events, Anwesenheit (nur im Arbeitsspeicher) |
+| `internal/notify` | Benachrichtigungen an den Kern: Warteschlange, Arbeiter, Wiederholungen |
 | `internal/vos` | Pflicht-Endpunkte |
 | `internal/retention` | Löschfrist |
 | `internal/fakecore` | nachgebauter Kern für Tests |
@@ -29,7 +32,7 @@ Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standa
 ## Bauen
 
 ```sh
-docker build -f modules/chat/Dockerfile -t codeberg.org/oerm/vereinos-chat:2026.10.2 .
+docker build -f modules/chat/Dockerfile -t codeberg.org/oerm/vereinos-chat:2026.10.3 .
 ```
 
 Build-Kontext ist die Wurzel des Repositorys; `Dockerfile.dockerignore` lässt nur durch, was der Bau braucht (`go.mod`, `go.sum`, `modules/chat`, die Workspace-Dateien unter `web/`, `web/*/package.json`, `web/ui/src`, `web/chat`, ohne `node_modules` und Tests). Zwei Bau-Stufen, beide per Digest gepinnt: `node:22-alpine` installiert mit Corepack und `pnpm install --frozen-lockfile --filter @vereinos/chat...` nur, was die Oberfläche braucht, und baut sie; `golang:1.27` übersetzt das Programm mit der eingebetteten Oberfläche. Das Image ist `scratch` mit einem statischen Programm (etwa 5,5 MB), läuft als `65532:65532` und hat `GOMEMLIMIT=64MiB`. `/data` gehört 65532; ein neues Volume übernimmt das.
@@ -42,7 +45,7 @@ VOS_CHAT_IMAGE_TEST=1 go test ./modules/chat/cmd/vos-chat -run TestImage   # bra
 
 ## Oberfläche
 
-Eine PWA (Manifest und Symbol, **kein Service Worker**: nichts wird offline gespeichert, Push kommt mit Teil 3 über den Kern) mit der gemeinsamen [oberen Leiste](../../sdk/topbar.md): Die Seite lädt `<core_url>/sdk/topbar.v1.js`, sobald `GET /api/v1/me` die Adresse des Kerns geliefert hat, und nur, wenn sie eine absolute `http(s)`-Adresse ist. Eine eigene CSP setzt der Chat nicht; die Standard-CSP des Ingress erlaubt Skripte vom Kern. Farben kommen aus den Material-3-Tokens von `web/ui` mit der Standardfarbe, hell oder dunkel nach dem System; die Sprache (de, en) nach dem Browser.
+Eine PWA (Manifest und Symbol, **kein Service Worker**: nichts wird offline gespeichert, Push kommt über die [Benachrichtigungen](#benachrichtigungen) des Kerns) mit der gemeinsamen [oberen Leiste](../../sdk/topbar.md): Die Seite lädt `<core_url>/sdk/topbar.v1.js`, sobald `GET /api/v1/me` die Adresse des Kerns geliefert hat, und nur, wenn sie eine absolute `http(s)`-Adresse ist. Eine eigene CSP setzt der Chat nicht; die Standard-CSP des Ingress erlaubt Skripte vom Kern. Farben kommen aus den Material-3-Tokens von `web/ui` mit der Standardfarbe, hell oder dunkel nach dem System; die Sprache (de, en) nach dem Browser.
 
 | Weg | Inhalt |
 | --- | --- |
@@ -52,11 +55,13 @@ Eine PWA (Manifest und Symbol, **kein Service Worker**: nichts wird offline gesp
 
 Ab 840 px Breite (Material 3 „expanded“) stehen Liste (360 px) und Verlauf nebeneinander, darunter nur eines von beiden, im Verlauf mit Zurück-Knopf. Am Rechner sendet Enter, Umschalt+Enter macht eine neue Zeile; auf Touch-Geräten sendet nur der Knopf. Ab 3800 Zeichen zeigt das Feld einen Zähler, über 4000 ist Senden gesperrt; schlägt Senden fehl, bleibt der Text im Feld.
 
-**Live:** `EventSource('/api/v1/events')` pflegt neue, geänderte und gelöschte Nachrichten, Gespräche und Lesezeiger ein; `reset` lädt Liste und offenen Verlauf neu. Gibt der Browser den Stream auf, fragt die Seite `GET /api/v1/me`: bei `401` erneuert sie die Sitzung, sonst verbindet sie neu nach 2 s, dann doppelt so lange bis höchstens 60 s. Der Lesezeiger wandert, wenn der Tab sichtbar ist und die neueste Nachricht im Blick, höchstens einmal je Sekunde und Gespräch.
+**Live:** `EventSource('/api/v1/events')` pflegt neue, geänderte und gelöschte Nachrichten, Gespräche, Lesezeiger und Stummschaltungen ein; `reset` lädt Liste und offenen Verlauf neu. Ist der Tab 60 Sekunden lang verborgen, schließt die Seite den Stream (sonst hielte ein vergessener Hintergrund-Tab die Person „anwesend“ und unterdrückte ihre Benachrichtigungen); wird er wieder sichtbar, öffnet sie einen neuen und lädt Liste und offenen Verlauf neu wie bei `reset`. Gibt der Browser den Stream auf, fragt die Seite `GET /api/v1/me`: bei `401` erneuert sie die Sitzung, sonst verbindet sie neu nach 2 s, dann doppelt so lange bis höchstens 60 s. Der Lesezeiger wandert, wenn der Tab sichtbar ist und die neueste Nachricht im Blick, höchstens einmal je Sekunde und Gespräch.
 
 **Stille Erneuerung:** Eine Sitzung gilt genau 1 Stunde. Bei `401` merkt sich die Seite Route und Entwurf des offenen Gesprächs in `sessionStorage` und geht nach `/login?silent=1` (nur bei sichtbarem Tab, sonst sobald er sichtbar wird); nach der Rückkehr stellt sie beides wieder her und löscht die Einträge sofort. Höchstens ein Versuch je 2 Minuten und Tab (die Zeit des Versuchs bleibt dafür in `sessionStorage`), danach die Seite „Sitzung abgelaufen“ mit „Anmelden“. Sonst speichert die Seite nichts im Browser: keine Nachrichten, keine Namen.
 
 **Dateien:** Die Büroklammer neben dem Eingabefeld wählt bis zu 10 Dateien. Je Datei erscheint ein Chip mit Name, Größe, Fortschritt (`role="progressbar"`) und „Entfernen“; Dateien über der Grenze aus `GET /me` lehnt schon die Seite ab. Die Seite lädt eine Datei nach der anderen in Stücken hoch (siehe [Dateien](#dateien)) und setzt nach `409` beim Stand des Servers fort; bei `429` oder abgebrochener Verbindung versucht sie es bis zu fünfmal. „Senden“ ist gesperrt, bis alle Dateien oben sind und keine mehr einen Fehler hat (ein Hinweis sagt, die Datei zu entfernen oder noch einmal hochzuladen), damit keine Datei unbemerkt wegfällt; mit Dateien darf der Text leer sein. Von Bildern macht der Browser ein Vorschaubild (`createImageBitmap`, Canvas, längste Seite 480 px, WebP, sonst JPEG) und lädt es nach. Im Verlauf erscheint ein Bild mit Vorschaubild als `<img loading="lazy" alt="Dateiname">`; ein Klick öffnet das Original in einem neuen Tab (`rel="noopener"`). Bilder ohne Vorschaubild und alle anderen Dateien erscheinen als Karte mit Symbol, Name und Größe, die die Datei herunterlädt (`download`). Fehlertexte gibt es für „zu groß“, „Speicher des Vereins voll“ und „keine Verbindung“. Nach Fehlern, die ein neuer Versuch beheben kann (keine Verbindung, zu viele Uploads, sonstige), bietet der Chip „Noch einmal hochladen“, ohne die Datei neu zu wählen. Passen nicht alle gewählten Dateien in die 10, kommen die ersten dazu, und ein Hinweis nennt, wie viele nicht angehängt wurden. Der Hinweis zu EXIF-Daten erscheint nur, wenn ein Bild dabei ist: am Typ, den der Browser meldet (`image/*`), oder, wenn er keinen oder nur `application/octet-stream` meldet (manche Handys bei HEIC), an der Endung (`.heic`, `.heif`, `.jpg`, `.jpeg`, `.png`, `.webp`, `.avif`, `.tif`, `.tiff`). Endet die Sitzung während des Hochladens, zeigt der Chip das an. Das Bild im Verlauf hat Breite und Höhe des Vorschaubilds (höchstens 288 px hoch), so springt der Verlauf beim Laden nicht. Eine Bildvorschau vor dem Senden gibt es nicht: Sie bräuchte `img-src blob:` und damit eine eigene CSP.
+
+**Stummschalten:** Das Menü ⋮ im Kopf des Verlaufs („Optionen zum Gespräch“) hat „Stummschalten“ bzw. „Stummschaltung aufheben“; eine Liveregion bestätigt mit „Keine Hinweise mehr zu diesem Gespräch“ bzw. „Hinweise zu diesem Gespräch sind wieder an“. Ein stummgeschaltetes Gespräch trägt in Liste und Kopf ein Glocke-aus-Symbol mit dem Namen „Stummgeschaltet“; sein Ungelesen-Abzeichen bleibt, aber gedämpft (`surface-container-highest` statt `primary`), der Name nicht fett. Push auf dem Gerät schaltet die Person im Kern ein (`/benachrichtigungen`).
 
 **Abmelden** (Menü ⋮ über der Liste) schließt den Stream, setzt `chat.signedOut` in `localStorage` und ruft `POST /logout`. Danach erneuert kein Tab die Sitzung still, bis `/api/v1/me` wieder klappt; offene Tabs zeigen sofort „Abgemeldet aus dem Chat. Im Verein bist du weiter angemeldet.“ mit „Wieder anmelden“.
 
@@ -113,13 +118,13 @@ Die Sitzung ist das Cookie `__Host-chat_session` (unter `http://` ohne Präfix),
 
 ## API
 
-JSON unter `/api/v1`, nur mit Sitzung (`401 not_signed_in`). **Schreibende Aufrufe** (`POST`, `PATCH`, `DELETE`) brauchen `Content-Type: application/json` und `Origin` = `VOS_MODULE_URL` (sonst `403`), höchstens 16 KiB Body (`413`) und höchstens 10 je Sekunde und Konto, kurzzeitig 30 (`429` mit `Retry-After: 1`). Die Stücke eines Uploads (`PUT`) kommen als `application/octet-stream`, sonst gelten dieselben Regeln. Wer nicht Mitglied eines Gesprächs ist, bekommt dafür `404`. Fehler kommen als `{"error":"<code>"}`, ohne Texte.
+JSON unter `/api/v1`, nur mit Sitzung (`401 not_signed_in`). **Schreibende Aufrufe** (`POST`, `PUT`, `PATCH`, `DELETE`) brauchen `Content-Type: application/json` und `Origin` = `VOS_MODULE_URL` (sonst `403`), höchstens 16 KiB Body (`413`) und höchstens 10 je Sekunde und Konto, kurzzeitig 30 (`429` mit `Retry-After: 1`). Die Stücke eines Uploads (`PUT`) kommen als `application/octet-stream`, sonst gelten dieselben Regeln. Wer nicht Mitglied eines Gesprächs ist, bekommt dafür `404`. Fehler kommen als `{"error":"<code>"}`, ohne Texte.
 
 | Aufruf | Wirkung |
 | --- | --- |
 | `GET /me` | `{"subject":"…","name":"…","core_url":"…","files":{"max_bytes":…,"chunk_bytes":…}}`: `name` aus dem Mitgliederverzeichnis, `null` ohne Treffer; `core_url` ist `VOS_OIDC_ISSUER` (für die obere Leiste); `files` die größte Datei und die Stückgröße der Uploads |
 | `GET /people` | `{"people":[{"subject","name"}]}`: alle aktiven Konten des Vereins mit Anzeigenamen, sortiert nach Kennung; `503 {"error":"directory_unavailable"}`, wenn das Verzeichnis nicht verfügbar ist |
-| `GET /conversations` | `{"conversations":[…]}`: je Gespräch `id`, `kind` (`direct`, `group`), `name`, `description`, `members` (`subject`, `role`), `last_message` (`id`, `created_at`) oder `null`, `last_read_message_id`, `unread` |
+| `GET /conversations` | `{"conversations":[…]}`: je Gespräch `id`, `kind` (`direct`, `group`), `name`, `description`, `members` (`subject`, `role`), `last_message` (`id`, `created_at`) oder `null`, `last_read_message_id`, `unread`, `muted` |
 | `POST /conversations/direct {subject}` | Gespräch zu zweit: `201` neu, `200` vorhanden (höchstens eines je Paar; wer es verlassen hatte, ist wieder drin). Wen man hinzufügen darf, siehe unten (sonst `400 unknown_subject`), nicht sich selbst (`400 self`) |
 | `POST /conversations/groups {name, description?, members?}` | Gruppe, `name` 1–80 Zeichen, `description` bis 500, `members` bis 1000 Kennungen; wer anlegt, ist Leitung. `201` |
 | `PATCH /conversations/{id} {name?, description?}` | nur Leitung |
@@ -130,6 +135,7 @@ JSON unter `/api/v1`, nur mit Sitzung (`401 not_signed_in`). **Schreibende Aufru
 | `PATCH /messages/{id} {body}` | nur eigene, nicht gelöschte (`409 message_deleted`) |
 | `DELETE /messages/{id}` | nur eigene; leert `body`, setzt `deleted_at`, die Nachricht bleibt als Platzhalter; ihre Anhänge sind sofort weg |
 | `POST /conversations/{id}/read {message_id}` | Lesezeiger, geht nur vorwärts und höchstens bis zur neuesten Nachricht; Antwort `conversation_id`, `last_read_message_id`, `unread` |
+| `PUT /conversations/{id}/mute {muted}` | schaltet das Gespräch für sich selbst stumm (`true`) oder wieder laut (`false`): `200 {"conversation_id","muted"}`. Ohne `muted` als Wahrheitswert `400`; Regeln wie bei schreibenden Aufrufen (`Origin`, 16 KiB, Rate-Limit) |
 | `POST /conversations/{id}/uploads {name, size}` | beginnt einen Upload und reserviert `size` Byte: `201 {"id":…,"chunk_bytes":2097152}`. `413 file_too_large` über `VOS_CHAT_MAX_FILE_MB`, `507 quota_exceeded` über dem Kontingent, `429 too_many_uploads` ab 3 offenen (unfertigen) oder 20 nicht gesendeten (offen oder fertig) Uploads des Kontos |
 | `PUT /uploads/{id}?offset=N` | ein Stück, `application/octet-stream`, höchstens 4 MiB und nie über `size` hinaus (sonst `413`, der Upload ist verworfen). `200 {"received":…}`, beim letzten Stück `200 {"attachment":{…}}`. Falscher `offset` → `409 {"error":"offset_mismatch","received":…}`, danach geht es ab `received` weiter. Volle Platte → `507 storage_full`, der Upload ist verworfen |
 | `PUT /uploads/{id}/thumbnail` | Vorschaubild eines fertigen, nicht gesendeten Bildes: höchstens 256 KiB, JPEG, PNG oder WebP, dessen Größe der Kopf des Bildes nennt (PNG IHDR, JPEG SOF, WebP VP8/VP8L/VP8X; beide Seiten 1–2048 px), sonst `415 unsupported_type`. Passt es nicht mehr ins Kontingent, `507 quota_exceeded`, auch wenn der Inhalt schon gespeichert ist (die Antwort verrät nicht, ob es ihn gibt). `204` |
@@ -155,11 +161,24 @@ Eine Nachricht hat `id`, `conversation_id`, `author` (Kennung, `null` nach einer
 | `conversation.updated` | das Gespräch mit Mitgliedern (angelegt, umbenannt, Mitglieder geändert) | Mitglieder |
 | `conversation.removed` | `{"id":…}` | wer entfernt wurde oder gegangen ist |
 | `read` | Lesezeiger wie bei `POST …/read` | die lesende Person (andere Tabs) |
+| `muted` | `{"conversation_id","muted"}` wie bei `PUT …/mute` | die Person selbst (andere Tabs) |
 | `reset` | `{}` | der Client hat zu viel verpasst und lädt neu |
 
 - Die `id` ist `<boot>.<seq>`. Mit `Last-Event-ID` liefert der Server, was seit dieser ID kam, aus einem Puffer der letzten 1024 Ereignisse, höchstens 8 MiB (Daten und Empfänger). Ist die ID von einem früheren Start oder zu alt, kommt `reset` (Vorbild: Zulip). Nach dem Bearbeiten oder Löschen einer Nachricht, einer Löschung nach Art. 17 und einer Löschfrist, die Nachrichten oder Gespräche gelöscht hat, leert der Server den Puffer: Wer mit einer älteren ID kommt, bekommt `reset` und lädt neu, aber nie einen gelöschten oder alten Text. Der Stream beginnt mit `retry: 1000` und einer `id` ohne Daten, damit auch ein ruhiger Stream die Position weitergibt.
 - **Jeder Stream endet nach 25 Sekunden** von selbst, der Browser verbindet sich nach 1 Sekunde neu. Der Ingress des Kerns bricht Anfragen nach 30 Sekunden ab und zählt abgebrochene gegen das Modul.
 - Höchstens 8 Streams je Konto und 256 insgesamt, sonst `503 too_many_streams`. Kommt ein Stream mit dem Lesen nicht nach, bekommt er `reset` und endet.
+
+## Benachrichtigungen
+
+Wer gerade nicht im Chat ist, erfährt über den Kern von neuen Nachrichten: in der Glocke der oberen Leiste und, wenn im Kern eingeschaltet, per Web-Push ([Benachrichtigungen senden](../../sdk/notifications.md)). Vorbilder: Zulip und Slack (nichts, solange man aktiv ist; gebündelt je Gespräch), Matrix/Element (Raum stummschalten, Ungelesenes bleibt gedämpft sichtbar).
+
+- **Wann:** Nach dem Commit von `POST /conversations/{id}/messages`, und nur dann (nicht beim Bearbeiten, Löschen, Beitreten, bei der Löschung nach Art. 17 oder der Löschfrist), bekommt jedes Mitglied außer der Autorin eine Benachrichtigung, wenn es (a) das Gespräch nicht stummgeschaltet hat, (b) nicht anwesend ist und (c) zu diesem Gespräch noch nie oder vor mindestens 10 Minuten benachrichtigt wurde (`members.notified_at`). Prüfen und Setzen von `notified_at` sind eine Schreibtransaktion (`UPDATE … RETURNING subject`); gleichzeitige Nachrichten lösen also keine doppelte Benachrichtigung aus. Die Transaktion läuft auch, wenn niemand in Frage kommt, damit die Antwortzeit nicht davon abhängt.
+- **Anwesend** ist, wer einen offenen Ereignis-Stream hat oder dessen letzter Stream vor höchstens 30 Sekunden endete (das deckt den Wechsel des Streams nach 25 Sekunden ab). Der Hub hält dafür nur Kennung → Ende des letzten Streams im Arbeitsspeicher und räumt das nach 30 Sekunden auf, bei der Löschung einer Person sofort. Die Oberfläche schließt den Stream nach 60 Sekunden in einem verborgenen Tab.
+- **Inhalt** (`notification.v1`): `to.subject`, `kind: "message"`, `importance: "normal"`, **kein `text`**. `title` in Gruppen „Neue Nachricht in {Gruppenname}“ / „New message in {name}“, bei Gesprächen zu zweit „Neue Direktnachricht“ / „New direct message“ **ohne Namen**: Wer mit wem schreibt, stünde sonst im Kern und ginge über die Push-Dienste. `url` ist `<VOS_MODULE_URL>/c/<id>`. `key` ist `n-` und 128 Bit Zufall in Hex, für jede Benachrichtigung neu und nur bei ihren Wiederholungen gleich; er enthält weder Kennung noch Gesprächs-ID.
+- **Absender** (`internal/notify`): `POST <VOS_CORE_URL>/api/v1/module/notifications` mit Basic-Auth wie beim Mitgliederverzeichnis. Eine Warteschlange mit höchstens 1000 Einträgen; ist sie voll, werden neue verworfen und ihre Anzahl höchstens einmal je Minute geloggt. 4 Arbeiter (der Rückweg erlaubt 16 Verbindungen und 20 Anfragen je Sekunde), 5 Sekunden je Aufruf. Netzfehler, `5xx` und `429` bis zu dreimal wiederholt, mit demselben `key`, nach 1, 4 und 16 Sekunden (bei `429` nach `Retry-After`, höchstens 60 Sekunden). Andere `4xx` nicht. Bei `401` und `403` pausiert das Senden eine Stunde, das Log meldet das einmal. Ohne Anmeldung (`VOS_OIDC_*`) ist der Absender aus; beim Herunterfahren wird verworfen, was noch wartet. `POST …/messages` wartet nie auf den Kern.
+- **Logs** des Absenders nennen nur Statuscodes und Anzahlen: keine Kennung, keinen Titel, keinen Gruppennamen, keinen `key`, keine URL.
+- **Abschalten:** In den Einstellungen des Kerns kann jedes Konto die Art „Neue Nachrichten“ des Chats ganz abschalten, im Chat jedes Gespräch einzeln stummschalten. Für Konten ohne Sicht auf das Modul verwirft der Kern die Benachrichtigung selbst.
+- **Tabelle** (Migration `0003_notify.sql`): `members.muted` (0/1) und `members.notified_at` (RFC 3339 UTC oder `NULL`); beides geht mit der Mitgliedschaft.
 
 ## Dateien
 
@@ -185,10 +204,10 @@ Nur für den Kern, jeweils mit [Aufruf-Token](../../sdk/pflicht-endpunkte.md), g
 | Aufruf | Antwort |
 | --- | --- |
 | `GET /vos/health` | `200 {"status":"ok"}`, `503`, wenn die Datenbank nicht antwortet |
-| `GET /vos/export?subject=` | `{"module":"chat","data":{"account":…,"memberships":[…],"messages":[…],"sessions":[…],"attachments":[…]}}`: Konto, Mitgliedschaften (Gespräch, Art, Gruppenname, Rolle, Beitritt, Lesezeiger), eigene Nachrichten mit Zeiten, laufende Sitzungen (Beginn, Ende; ohne Hash), Metadaten der eigenen Uploads (`id`, Gespräch, Nachricht, Name, Typ, Größe, Bild, fertig, Zeit) |
+| `GET /vos/export?subject=` | `{"module":"chat","data":{"account":…,"memberships":[…],"messages":[…],"sessions":[…],"attachments":[…]}}`: Konto, Mitgliedschaften (Gespräch, Art, Gruppenname, Rolle, Beitritt, Lesezeiger, `muted`, `notified_at`), eigene Nachrichten mit Zeiten, laufende Sitzungen (Beginn, Ende; ohne Hash), Metadaten der eigenen Uploads (`id`, Gespräch, Nachricht, Name, Typ, Größe, Bild, fertig, Zeit) |
 | `GET /vos/export/files/{id}?subject=` | Inhalt einer Datei, die die Person hochgeladen hat (Header wie unter [Dateien](#dateien)); jede andere `404`. Erster Vorschlag, bis `sdk/` einen Vertrag hat und der Kern ein Export-ZIP baut |
 | `POST /vos/erase?subject=` | `200 {"status":"erased"}`, gleich für unbekannte Kennungen und bei Wiederholung. Eigene Uploads und Anhänge gehen samt Zwischendateien, eigene Nachrichten verlieren Text und Autor, Mitgliedschaften, Konto und alle Sitzungen gehen (die Person ist sofort überall abgemeldet, offene Streams enden). Danach werden Inhalte ohne Verweis gelöscht (eine Dublette, die auch jemand anderes hochgeladen hat, bleibt), `wal_checkpoint(TRUNCATE)`, ein leerer Ereignis-Puffer. Ein Test sucht danach byteweise in `chat.db`, WAL und `files/` |
-| `GET /vos/records` | Beitrag zum Verarbeitungsverzeichnis (de/en): Zweck, Rechtsgrundlage, Datenarten mit Fristen, Empfänger (keine). Erster Vorschlag, bis `sdk/` einen Vertrag hat |
+| `GET /vos/records` | Beitrag zum Verarbeitungsverzeichnis (de/en): Zweck, Rechtsgrundlage, Datenarten mit Fristen (darunter die Anwesenheit, nur im Arbeitsspeicher), Empfänger: der Kern (Benachrichtigungen mit Gruppenname bzw. „Neue Direktnachricht“ und Link, nie Inhalte). Erster Vorschlag, bis `sdk/` einen Vertrag hat |
 
 ## Löschfrist
 
@@ -208,7 +227,7 @@ VOS_OIDC_CLIENT_ID=chat VOS_OIDC_CLIENT_SECRET_FILE=/tmp/chat-secret VOS_CORE_UR
 VOS_CHAT_ADDR=127.0.0.1:8080 VOS_CHAT_DATA_DIR=/tmp/chat-data go run ./modules/chat/cmd/vos-chat
 ```
 
-Vorher einmal `cd web && pnpm build`, dann `http://chat-<zufall>.localhost:8300/` im Browser öffnen: Anmeldung am Kern, dann die Gesprächsliste. Für Namen und Gespräche mit Konten, die den Chat noch nie geöffnet haben, muss `oidc-client set` die Berechtigung `core.members.read` aus dem Manifest übernehmen. `vos-core module-health chat` muss `200` ergeben.
+Vorher einmal `cd web && pnpm build`, dann `http://chat-<zufall>.localhost:8300/` im Browser öffnen: Anmeldung am Kern, dann die Gesprächsliste. Für Namen und Gespräche mit Konten, die den Chat noch nie geöffnet haben, muss `oidc-client set` die Berechtigung `core.members.read` aus dem Manifest übernehmen, für Benachrichtigungen `core.notifications.send`. `vos-core module-health chat` muss `200` ergeben. Benachrichtigungen ausprobieren: mit zwei Konten anmelden (zweites Konto in einem privaten Fenster), das Fenster von B schließen oder den Tab 60 Sekunden verbergen, dann schreibt A an B; in der Glocke von B steht „Neue Direktnachricht“, ein Klick öffnet das Gespräch.
 
 **Im Container über den Supervisor:** Image wie oben bauen, dann
 
@@ -227,5 +246,6 @@ und den Kern mit `VOS_SUPERVISOR_SOCKET=/tmp/vs/s.sock` starten (siehe [Supervis
 - Ohne `core.members.read` keine Namen und Gespräche zu zweit nur mit Konten, die sich schon einmal am Chat angemeldet haben.
 - Wer im Kern austritt, bleibt bis zum Abgleich (Teil 3) in seinen Gruppen eingetragen, kommt aber nach höchstens einer Stunde nicht mehr hinein.
 - Keine Ende-zu-Ende-Verschlüsselung (siehe Konzept), auch keine Verschlüsselung der Dateien im Ruhezustand.
+- Benachrichtigungen: kein Stummschalten auf Zeit, keine Hinweise bei Erwähnungen mit @, keine E-Mail-Hinweise; die Ungelesen-Summe in der oberen Leiste kommt mit Teil 3b-ii. Ein offener, sichtbarer Tab gilt als anwesend, auch wenn niemand davor sitzt.
 - Fotos behalten ihre EXIF-Daten (Ort, Gerät); der Server verkleinert nichts und sucht nicht nach Viren. Keine Vorschau vor dem Senden, kein Drag & Drop oder Einfügen, keine Galerie.
 - Uploads und Downloads, die länger als 30 Sekunden je Anfrage brauchen, bricht der Ingress ab (Stücke von 2 MiB halten das bis etwa 1 Mbit/s ein; Downloads lassen sich mit Range fortsetzen).

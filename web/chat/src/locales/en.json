@@ -15,7 +15,8 @@
     "unread_one": "{{count}} unread message",
     "unread_other": "{{count}} unread messages",
     "noMessages": "No message yet",
-    "choose": "Choose a conversation on the left or start a new one."
+    "choose": "Choose a conversation on the left or start a new one.",
+    "muted": "Muted"
   },
   "names": {
     "former": "Former member",
@@ -32,7 +33,12 @@
     "edited": "(edited)",
     "deleted": "Message deleted",
     "you": "You",
-    "notFound": "This conversation does not exist, or no longer."
+    "notFound": "This conversation does not exist, or no longer.",
+    "menu": "Conversation options",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "mutedOn": "No more notifications for this conversation",
+    "mutedOff": "Notifications for this conversation are on again"
   },
   "composer": {
     "label": "Message",

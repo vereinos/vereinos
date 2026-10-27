@@ -1,7 +1,7 @@
 // Command vos-chat is the chat module of VereinOS: sign-in through the
 // core, direct and group conversations, messages with files over a JSON
-// API and Server-Sent Events, the web UI, the mandatory endpoints /vos/*
-// and the retention.
+// API and Server-Sent Events, notifications through the core, the web UI,
+// the mandatory endpoints /vos/* and the retention.
 // Configuration comes from the environment (modules/chat/README.md).
 package main
 
@@ -25,6 +25,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/login"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/notify"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/retention"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/vos"
@@ -56,7 +57,8 @@ type options struct {
 	streamDuration time.Duration
 	client         *http.Client
 	listener       net.Listener
-	ui             http.Handler // nil: the embedded build
+	ui             http.Handler    // nil: the embedded build
+	notifyBackoff  []time.Duration // nil: notify.DefaultBackoff
 }
 
 // app is the wired module.
@@ -65,6 +67,13 @@ type app struct {
 	store   *store.Store
 	hub     *events.Hub
 	files   *files.Dir
+	notify  *notify.Sender // nil without sign-in
+}
+
+// close drops the queued notifications and closes the database.
+func (a *app) close() error {
+	a.notify.Close()
+	return a.store.Close()
 }
 
 func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
@@ -80,10 +89,11 @@ func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
 		_ = st.Close()
 		return nil, err
 	}
-	hub := events.NewHub(events.Options{StreamDuration: o.streamDuration})
+	hub := events.NewHub(events.Options{StreamDuration: o.streamDuration, Now: o.now})
 	keys := vostoken.NewKeys(o.client, cfg.CoreURL, cfg.Issuer, o.now)
 	verifier := &vostoken.Verifier{Keys: keys, ModuleID: cfg.ModuleID}
 
+	a := &app{store: st, hub: hub, files: dir}
 	mux := http.NewServeMux()
 	(&vos.Handler{Store: st, Hub: hub, Verifier: verifier, Files: dir, Now: o.now, RetentionDays: cfg.RetentionDays}).Register(mux)
 	if cfg.SignIn() {
@@ -95,9 +105,13 @@ func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
 		people := directory.New(directory.Options{
 			CoreURL: cfg.CoreURL, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Client: o.client, Now: o.now,
 		})
+		a.notify = notify.New(notify.Options{
+			CoreURL: cfg.CoreURL, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Client: o.client, Now: o.now,
+			Backoff: o.notifyBackoff,
+		})
 		api.New(st, hub, lg, api.Options{
 			ModuleURL: cfg.ModuleURL, CoreURL: cfg.Issuer, Directory: people, Now: o.now,
-			Files: dir, MaxFileBytes: cfg.MaxFileBytes, QuotaBytes: cfg.QuotaBytes,
+			Files: dir, MaxFileBytes: cfg.MaxFileBytes, QuotaBytes: cfg.QuotaBytes, Notify: a.notify,
 		}).Register(mux)
 		ui := o.ui
 		if ui == nil {
@@ -114,7 +128,8 @@ func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
 		}
 		mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusNotFound, "not_found") })
 	}
-	return &app{handler: mux, store: st, hub: hub, files: dir}, nil
+	a.handler = mux
+	return a, nil
 }
 
 func run(ctx context.Context, cfg config.Config, o options) error {
@@ -125,7 +140,7 @@ func run(ctx context.Context, cfg config.Config, o options) error {
 	if err != nil {
 		return err
 	}
-	defer a.store.Close()
+	defer a.close()
 	if !cfg.SignIn() {
 		slog.Warn("sign-in is not configured: only /vos/* answers")
 	}
