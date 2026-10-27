@@ -1,14 +1,19 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestConfigFromEnv(t *testing.T) {
@@ -87,5 +92,64 @@ func TestImports(t *testing.T) {
 	}
 	if files < 10 {
 		t.Fatalf("only %d Go files found under %s", files, root)
+	}
+}
+
+type countingPurger struct {
+	calls chan int
+	n     int
+	err   error
+}
+
+func (p *countingPurger) PurgeHolds(context.Context) (int, error) {
+	p.calls <- 1
+	return p.n, p.err
+}
+
+// TestPurgeHolds: the purge runs at once and at every tick, until the
+// context ends; it logs the number only.
+func TestPurgeHolds(t *testing.T) {
+	var logs bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	ctx, cancel := context.WithCancel(context.Background())
+	p := &countingPurger{calls: make(chan int, 4), n: 3}
+	tick := make(chan time.Time)
+	done := make(chan struct{})
+	go func() {
+		purgeHolds(ctx, p, log, tick)
+		close(done)
+	}()
+	<-p.calls
+	tick <- time.Now()
+	<-p.calls
+	cancel()
+	<-done
+	if got := strings.Count(logs.String(), "count=3"); got != 2 {
+		t.Errorf("log: %s", logs.String())
+	}
+	p = &countingPurger{calls: make(chan int, 4), err: errors.New("disk full")}
+	ctx, cancel = context.WithCancel(context.Background())
+	cancel()
+	logs.Reset()
+	purgeHolds(ctx, p, log, nil)
+	if len(p.calls) != 1 || strings.Contains(logs.String(), "failed") {
+		t.Errorf("after the end of the context: %d calls, log %s", len(p.calls), logs.String())
+	}
+	p = &countingPurger{calls: make(chan int, 4), err: errors.New("disk full")}
+	ctx, cancel = context.WithCancel(context.Background())
+	tick = make(chan time.Time)
+	done = make(chan struct{})
+	go func() {
+		purgeHolds(ctx, p, log, tick)
+		close(done)
+	}()
+	<-p.calls
+	// The tick is taken once the first error is logged.
+	tick <- time.Now()
+	<-p.calls
+	cancel()
+	<-done
+	if !strings.Contains(logs.String(), "purging held medicine records failed") {
+		t.Errorf("error not logged: %s", logs.String())
 	}
 }

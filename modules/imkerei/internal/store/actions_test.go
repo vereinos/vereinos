@@ -194,7 +194,7 @@ func TestActionStore(t *testing.T) {
 		t.Errorf("stranger creates: %v", err)
 	}
 	if _, err := s.CreateAction(ctx, f.owner, Action{HiveID: f.hive.ID, Type: ActionTreatment}); err == nil {
-		t.Error("TREATMENT stored")
+		t.Error("TREATMENT without details stored")
 	}
 	if _, err := s.CreateAction(ctx, f.owner, Action{HiveID: f.hive.ID, Type: ActionFeeding}); err == nil {
 		t.Error("FEEDING without details stored")

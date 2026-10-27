@@ -1,0 +1,14 @@
+{
+  "id": "00000000-0000-4000-8000-000000000004",
+  "userId": "sub-anna-Xy3",
+  "name": "Oxalsäure 3,5 %",
+  "physicalForm": "LIQUID",
+  "applicationMethod": "TRICKLE",
+  "defaultUnit": "ml",
+  "density": 1.02,
+  "withdrawalPeriodDays": 0,
+  "isBuiltIn": false,
+  "ingredients": [],
+  "createdAt": "2026-10-26T12:00:00.000Z",
+  "updatedAt": "2026-10-26T12:00:00.000Z"
+}

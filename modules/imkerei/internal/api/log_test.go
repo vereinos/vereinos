@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 )
 
 var durations = regexp.MustCompile(`duration_ms=\d+`)
@@ -38,6 +39,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		"Futterkranz", "Zuckerwasser", "Drohnenrahmen", "Rapshonig", "4711",
 		"456.5", "304.58", "0.75", "4.75", "no_brood", "swarm_preparation", "supersedure",
 		"Frühjahrsrunde", "Honigraum", "requires_treatment", "Wespennest", "Kirschblütenableger", "Weiselzelle verschult",
+		"Varroa-Geheimmittel", "CH-31337", "Imkerhof Sonnenschein", "Rechnung-0815", "Siebentagekur", "6543.21", "Kellerregal",
 		bernd.sub, bernd.name, "Bernd", "Bienenfreund", clara.sub, "Clara", "sub-nobody-Lq8",
 		url.QueryEscape(secret), base64.StdEncoding.EncodeToString([]byte(clientID + ":" + url.QueryEscape(secret))),
 	}
@@ -165,6 +167,41 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	e.call(c, "GET", "/api/inspections/status/overdue", nil)
 	e.call(c, "GET", "/api/inspections/status/due-today", nil)
 	e.call(c, "GET", "/api/hives/"+h.ID, nil)
+	// Treatments, products and stock: names of products, lots, suppliers,
+	// notes and quantities, also in refused requests.
+	cr := e.signIn(withRecords(anna))
+	var tp, item idJSON
+	decodeBody(t, e.call(c, "POST", "/api/treatment-products", map[string]any{"name": "Varroa-Geheimmittel", "physicalForm": "LIQUID"}), &tp)
+	e.call(c, "POST", "/api/treatment-products", map[string]any{"name": "Varroa-Geheimmittel", "physicalForm": "LIQUID"})
+	e.call(c, "POST", "/api/treatment-products", map[string]any{"name": "Varroa-Geheimmittel", "physicalForm": "Kellerregal"})
+	e.call(c, "PUT", "/api/treatment-products/"+tp.ID, map[string]any{"name": "Varroa-Geheimmittel", "density": 6543.21})
+	e.call(c, "GET", "/api/treatment-products?apiaryId="+a.ID, nil)
+	e.call(c, "GET", "/api/veterinary-medicines", nil)
+	decodeBody(t, e.call(c, "POST", "/api/inventory/items", map[string]any{"name": "Varroa-Geheimmittel", "category": "TREATMENT", "unit": "ml",
+		"treatmentProductId": tp.ID, "notes": "Kellerregal"}), &item)
+	e.call(c, "POST", "/api/inventory/items", map[string]any{"name": "Varroa-Geheimmittel", "category": "TREATMENT", "unit": "ml"})
+	e.call(c, "PATCH", "/api/inventory/items/"+item.ID, map[string]any{"notes": "Kellerregal", "minQuantity": 6543.21})
+	moves := "/api/inventory/items/" + item.ID + "/movements"
+	mustStatus(t, e.call(c, "POST", moves, map[string]any{"type": "PURCHASE", "quantity": 6543.21, "date": "2026-09-01T10:00:00.000Z",
+		"supplier": "Imkerhof Sonnenschein", "lotNumber": "CH-31337", "note": "Rechnung-0815"}), http.StatusCreated)
+	e.call(c, "POST", moves, map[string]any{"type": "PURCHASE", "quantity": 6543.21, "date": "2026-09-01T10:00:00.000Z",
+		"supplier": "Imkerhof Sonnenschein", "note": "Rechnung-0815"})
+	e.call(c, "GET", moves, nil)
+	e.call(c, "GET", "/api/inventory/items/"+item.ID+"/lots", nil)
+	e.call(c, "GET", "/api/inventory/items", nil)
+	e.call(c, "DELETE", "/api/inventory/items/"+item.ID, nil)
+	w = e.call(c, "POST", "/api/actions", map[string]any{"hiveId": h.ID, "type": "TREATMENT", "notes": "Futterkranz", "details": map[string]any{
+		"type": "TREATMENT", "product": "Varroa-Geheimmittel", "productId": tp.ID, "quantity": 6543.21, "unit": "ml", "lotNumber": "CH-31337",
+		"duration": "Siebentagekur"}})
+	mustStatus(t, w, http.StatusCreated)
+	var tx idJSON
+	decodeBody(t, w, &tx)
+	e.call(c, "POST", "/api/actions", map[string]any{"hiveId": h.ID, "type": "TREATMENT", "details": map[string]any{
+		"type": "TREATMENT", "product": "Varroa-Geheimmittel", "quantity": 6543.21, "unit": "Kellerregal", "lotNumber": "CH-31337"}})
+	e.call(c, "PUT", "/api/actions/"+tx.ID, map[string]any{"details": map[string]any{"type": "TREATMENT", "product": "Varroa-Geheimmittel",
+		"productId": store.NewUUID(), "unit": "ml", "lotNumber": "CH-31337", "duration": "Siebentagekur"}})
+	e.call(cr, "GET", "/api/inventory/medicine-records?from=2026-01-01T00:00:00.000Z&to=2026-12-31T23:59:59.999Z", nil)
+	e.call(c, "GET", "/api/inventory/medicine-records?from=2026-01-01T00:00:00.000Z&to=2026-12-31T23:59:59.999Z", nil)
 	e.call(c, "DELETE", "/api/hives/"+h.ID, nil)
 	// Shares: add, list, change, the directory, a helper who goes
 	// missing and comes back, a failing directory, leaving.
@@ -211,7 +248,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	r.Header.Set("Origin", moduleURL)
 	e.do(r)
 	secretWords = append(secretWords, e.issued...)
-	secretWords = append(secretWords, m.ID, cb.Value)
+	secretWords = append(secretWords, m.ID, cb.Value, cr.Value)
 	secretWords = append(secretWords, loc.Query().Get("state"), loc.Query().Get("nonce"), login.Value)
 
 	// A slow request could take as many milliseconds as a marker says.
@@ -220,6 +257,9 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		if word != "" && strings.Contains(logs, word) {
 			t.Errorf("log holds %q", word)
 		}
+	}
+	if strings.Contains(logs, "status=500") {
+		t.Error("a request of the flow failed")
 	}
 	// IDs are no personal data, but the log keeps to route patterns.
 	if strings.Contains(logs, a.ID) || strings.Contains(logs, "subject=") {
@@ -234,6 +274,9 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		"route=/api/batch-inspections", "route=/api/batch-inspections/{id}/inspect", "route=/api/batch-inspections/{id}/skip",
 		"route=/api/quick-checks", "route=/api/quick-checks/{id}", "route=/api/today/round/{apiaryId}",
 		"route=/api/hives/{id}/split", "route=/api/hives/{id}/splits/{splitId}", "status=409",
+		"route=/api/treatment-products", "route=/api/treatment-products/{id}", "route=/api/veterinary-medicines",
+		"route=/api/inventory/items", "route=/api/inventory/items/{id}", "route=/api/inventory/items/{id}/movements",
+		"route=/api/inventory/items/{id}/lots", "route=/api/inventory/medicine-records",
 	} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("log lacks %q", want)

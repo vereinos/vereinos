@@ -219,8 +219,9 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 }
 
 // fail answers err: 400 for validation, 404 for rows out of reach or none,
-// 403 when the role is not enough, 409 for a share that cannot be, an
-// ID that is taken or a split to undo with records, 503
+// 403 when the role is not enough or for a built-in product, 409 for a
+// share that cannot be, an ID, a product name or a stock item that is
+// taken, an item with movements or a split to undo with records, 503
 // without a directory, 413 for a body too large, 500 (logged) for the
 // rest.
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -264,6 +265,24 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "You own this apiary")
 	case errors.Is(err, store.ErrAlreadyMember):
 		writeError(w, http.StatusConflict, "User is already a member of this apiary")
+	case errors.Is(err, store.ErrUnknownProduct):
+		writeError(w, http.StatusBadRequest, "Unknown treatment product")
+	case errors.Is(err, store.ErrBuiltinProduct):
+		writeError(w, http.StatusForbidden, "Built-in products cannot be edited")
+	case errors.Is(err, store.ErrProductName):
+		writeError(w, http.StatusConflict, "You already have a product with this name")
+	case errors.Is(err, store.ErrUnknownMedicine):
+		writeError(w, http.StatusBadRequest, "Unknown veterinary medicine")
+	case errors.Is(err, store.ErrCatalogProduct):
+		writeError(w, http.StatusBadRequest, "The product of a catalog medicine cannot be changed")
+	case errors.Is(err, store.ErrNotCatalog):
+		writeError(w, http.StatusBadRequest, "A withdrawal period can only be set for catalog medicines")
+	case errors.Is(err, store.ErrStockItemTaken):
+		writeError(w, http.StatusConflict, "An item with this name, feed type or treatment product already exists")
+	case errors.Is(err, store.ErrStockItemUsed):
+		writeError(w, http.StatusConflict, "Item has stock movements; archive it instead of deleting it")
+	case errors.Is(err, store.ErrStockItemArchived):
+		writeError(w, http.StatusBadRequest, "Item is archived")
 	case errors.Is(err, directory.ErrUnavailable):
 		writeError(w, http.StatusServiceUnavailable, codeDirectoryUnavailable)
 	case errors.As(err, &tooLarge):

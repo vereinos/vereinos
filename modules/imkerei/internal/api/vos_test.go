@@ -138,6 +138,40 @@ func (f failingStore) DeleteQuickCheck(context.Context, store.Actor, string) err
 func (f failingStore) Round(context.Context, store.Actor, string) (store.Round, error) {
 	return store.Round{}, f.touched()
 }
+func (f failingStore) TreatmentProducts(context.Context, store.Actor, string) ([]store.TreatmentProduct, error) {
+	return nil, f.touched()
+}
+func (f failingStore) CreateTreatmentProduct(context.Context, store.Actor, store.TreatmentProduct) (store.TreatmentProduct, error) {
+	return store.TreatmentProduct{}, f.touched()
+}
+func (f failingStore) UpdateTreatmentProduct(context.Context, store.Actor, string, func(*store.TreatmentProduct) error) (store.TreatmentProduct, error) {
+	return store.TreatmentProduct{}, f.touched()
+}
+func (f failingStore) DeleteTreatmentProduct(context.Context, store.Actor, string) error {
+	return f.touched()
+}
+func (f failingStore) StockItems(context.Context, store.Actor, bool) ([]store.StockItem, error) {
+	return nil, f.touched()
+}
+func (f failingStore) CreateStockItem(context.Context, store.Actor, store.NewStockItem) (store.StockItem, error) {
+	return store.StockItem{}, f.touched()
+}
+func (f failingStore) UpdateStockItem(context.Context, store.Actor, string, store.StockItemChange) (store.StockItem, error) {
+	return store.StockItem{}, f.touched()
+}
+func (f failingStore) DeleteStockItem(context.Context, store.Actor, string) error { return f.touched() }
+func (f failingStore) StockMovements(context.Context, store.Actor, string) ([]store.StockMovement, error) {
+	return nil, f.touched()
+}
+func (f failingStore) CreateStockMovement(context.Context, store.Actor, string, store.StockMovement) (store.StockMovement, error) {
+	return store.StockMovement{}, f.touched()
+}
+func (f failingStore) StockLots(context.Context, store.Actor, string) ([]store.StockLot, error) {
+	return nil, f.touched()
+}
+func (f failingStore) MedicineRecords(context.Context, store.Actor, time.Time, time.Time) (store.MedicineRecords, error) {
+	return store.MedicineRecords{}, f.touched()
+}
 func (f failingStore) Members(context.Context, store.Actor, string) ([]store.Member, error) {
 	return nil, f.touched()
 }
@@ -255,7 +289,7 @@ func TestVosExportErase(t *testing.T) {
 	// Unknown subject: same status and form, empty list.
 	w = e.vosCall("GET", "/vos/export?subject=unknown")
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null}`+"\n" {
+	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null,"treatmentProducts":[],"stockItems":[],"heldMedicineRecords":[]}`+"\n" {
 		t.Fatalf("export of an unknown subject: %s", got)
 	}
 	mustStatus(t, e.vosCall("GET", "/vos/export"), http.StatusBadRequest)

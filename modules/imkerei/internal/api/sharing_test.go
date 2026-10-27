@@ -180,6 +180,40 @@ func TestRoleMatrix(t *testing.T) {
 		{"round", "GET", "/api/today/round/{a}", nil, expect{200, 200, 200, 0}},
 		{"split hive", "POST", "/api/hives/{h}/split", func(s *shared) any { return s.splitBody() }, expect{201, 201, 403, 0}},
 		{"undo split", "DELETE", "/api/hives/{h}/splits/{sp}", nil, expect{200, 200, 403, 0}},
+		{"create treatment", "POST", "/api/actions", func(s *shared) any {
+			return treatmentBody(s.h.ID, "2026-10-25T10:00:00.000Z", map[string]any{"product": "Thymol", "quantity": 2, "unit": "g",
+				"productId": store.BuiltinTreatmentProducts[3].ID})
+		}, expect{201, 201, 403, 0}},
+		{"create treatment at an inspection", "POST", "/api/inspections", func(s *shared) any {
+			return map[string]any{"hiveId": s.h.ID, "date": "2026-10-25T10:00:00.000Z", "actions": []any{
+				action("TREATMENT", map[string]any{"product": "Thymol", "unit": "g"}, nil)}}
+		}, expect{201, 201, 403, 0}},
+		{"change action to a treatment", "PUT", "/api/actions/{x}", func(*shared) any {
+			return action("TREATMENT", map[string]any{"product": "Thymol", "unit": "g"}, nil)
+		}, expect{200, 200, 403, 0}},
+		{"treatment products", "GET", "/api/treatment-products", nil, expect{200, 200, 200, 200}},
+		{"treatment products of apiary", "GET", "/api/treatment-products?apiaryId={a}", nil, expect{200, 200, 200, 0}},
+		{"create treatment product", "POST", "/api/treatment-products", func(*shared) any {
+			return map[string]any{"name": "Eigenes Mittel", "physicalForm": "LIQUID"}
+		}, expect{201, 201, 201, 201}},
+		{"change treatment product of the keeper", "PUT", "/api/treatment-products/{tp}", func(*shared) any {
+			return map[string]any{"withdrawalPeriodDays": 3}
+		}, expect{200, 404, 404, 404}},
+		{"delete treatment product of the keeper", "DELETE", "/api/treatment-products/{tp}", nil, expect{200, 404, 404, 404}},
+		{"veterinary medicines", "GET", "/api/veterinary-medicines", nil, expect{200, 200, 200, 200}},
+		{"list stock items", "GET", "/api/inventory/items", nil, expect{200, 200, 200, 200}},
+		{"create stock item", "POST", "/api/inventory/items", func(*shared) any {
+			return map[string]any{"name": "Thymovar", "category": "TREATMENT", "unit": "pcs", "catalogId": "thymovar"}
+		}, expect{201, 201, 201, 201}},
+		{"change stock item of the keeper", "PATCH", "/api/inventory/items/{item}", func(*shared) any {
+			return map[string]any{"minQuantity": 2}
+		}, expect{200, 404, 404, 404}},
+		{"delete stock item of the keeper", "DELETE", "/api/inventory/items/{item}", nil, expect{204, 404, 404, 404}},
+		{"movements of the keeper", "GET", "/api/inventory/items/{item}/movements", nil, expect{200, 404, 404, 404}},
+		{"book on an item of the keeper", "POST", "/api/inventory/items/{item}/movements", func(*shared) any {
+			return map[string]any{"type": "ADJUSTMENT", "quantity": 1, "date": "2026-10-25T10:00:00.000Z"}
+		}, expect{201, 404, 404, 404}},
+		{"lots of the keeper", "GET", "/api/inventory/items/{item}/lots", nil, expect{200, 404, 404, 404}},
 	}
 	for _, tc := range cases {
 		for _, who := range []string{"owner", "editor", "viewer", "stranger"} {
@@ -195,8 +229,15 @@ func TestRoleMatrix(t *testing.T) {
 					decodeBody(t, w, &out)
 					sp = out.SplitID
 				}
+				tp, item := "", ""
+				if strings.Contains(tc.path, "{tp}") {
+					tp = s.create(s.anna, "/api/treatment-products", map[string]any{"name": "Mittel der Halterin", "physicalForm": "GEL"})
+				}
+				if strings.Contains(tc.path, "{item}") {
+					item = s.create(s.anna, "/api/inventory/items", map[string]any{"name": "Apiguard", "category": "TREATMENT", "unit": "g"})
+				}
 				path := strings.NewReplacer("{a}", s.a.ID, "{h}", s.h.ID, "{m}", s.berndM.ID, "{i}", s.i.ID, "{x}", s.x.ID,
-					"{bi}", s.bi.ID, "{q}", s.q.ID, "{sp}", sp).Replace(tc.path)
+					"{bi}", s.bi.ID, "{q}", s.q.ID, "{sp}", sp, "{tp}", tp, "{item}", item).Replace(tc.path)
 				// Skip and inspect need a started batch.
 				if strings.HasSuffix(path, "/skip") || strings.HasSuffix(path, "/inspect") {
 					mustStatus(t, s.call(s.anna, "POST", "/api/batch-inspections/"+s.bi.ID+"/start", nil), http.StatusCreated)

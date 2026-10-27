@@ -31,7 +31,7 @@ var ActionTypes = []string{ActionFeeding, ActionTreatment, ActionFrame, ActionHa
 
 // SupportedActionTypes are the action types the module stores so far.
 // SPLIT is among them, but only a split of a hive creates it (SplitHive).
-var SupportedActionTypes = []string{ActionFeeding, ActionFrame, ActionBoxConfiguration, ActionMaintenance, ActionNote,
+var SupportedActionTypes = []string{ActionFeeding, ActionTreatment, ActionFrame, ActionBoxConfiguration, ActionMaintenance, ActionNote,
 	ActionStatusChange, ActionSplit, ActionOther}
 
 // Roles of the two SPLIT actions of a split.
@@ -117,6 +117,7 @@ type Action struct {
 	Notes            *string
 	Date             time.Time
 	Feeding          *Feeding
+	Treatment        *Treatment
 	Frames           *int // FRAME: frames added (positive) or taken
 	BoxConfiguration *BoxConfiguration
 	Maintenance      *Maintenance
@@ -144,7 +145,7 @@ func (a Action) frameDelta() int {
 
 // sameAction reports whether the stored action old and the new one a say
 // the same: type, notes and details. ID, hive, date, creator and what is
-// read only do not count. A status change of a without From matches any
+// read only do not count, nor what a treatment copied from its product. A status change of a without From matches any
 // From of old: storing it again would take the status of today.
 func sameAction(old, a Action) bool {
 	if a.StatusChange != nil && a.StatusChange.From == nil && old.StatusChange != nil {
@@ -153,6 +154,7 @@ func sameAction(old, a Action) bool {
 		a.StatusChange = &c
 	}
 	return old.Type == a.Type && reflect.DeepEqual(old.Notes, a.Notes) && reflect.DeepEqual(old.Feeding, a.Feeding) &&
+		sameTreatment(old.Treatment, a.Treatment) &&
 		reflect.DeepEqual(old.Frames, a.Frames) && reflect.DeepEqual(old.BoxConfiguration, a.BoxConfiguration) &&
 		reflect.DeepEqual(old.Maintenance, a.Maintenance) && reflect.DeepEqual(old.StatusChange, a.StatusChange) &&
 		reflect.DeepEqual(old.Split, a.Split)
@@ -164,7 +166,8 @@ func validAction(a Action) error {
 	if !slices.Contains(SupportedActionTypes, a.Type) || a.Type == ActionSplit {
 		return fmt.Errorf("store: unsupported action type %q", a.Type)
 	}
-	missing := a.Type == ActionFeeding && a.Feeding == nil || a.Type == ActionFrame && a.Frames == nil ||
+	missing := a.Type == ActionFeeding && a.Feeding == nil || a.Type == ActionTreatment && a.Treatment == nil ||
+		a.Type == ActionFrame && a.Frames == nil ||
 		a.Type == ActionBoxConfiguration && a.BoxConfiguration == nil || a.Type == ActionMaintenance && a.Maintenance == nil ||
 		a.Type == ActionStatusChange && a.StatusChange == nil
 	if missing {
@@ -192,6 +195,8 @@ const actionColumns = `ac.id, ac.hive_id, ac.inspection_id, ac.type, ac.notes, a
 	ac.created_at, ac.updated_at,
 	f.action_id IS NOT NULL, f.feed_type, f.amount, f.unit, f.concentration, f.feed_type_id, f.entered_amount, f.entered_unit,
 	f.amount_g, f.density, f.sugar_content, f.sugar_g, f.water_added_ml,
+	tr.action_id IS NOT NULL, tr.product, tr.product_id, tr.quantity, tr.unit, tr.lot_number, tr.duration, tr.withdrawal_period_days,
+	tr.mite_count_method, tr.mite_count_before, tr.mite_count_after, tr.mite_sample_size,
 	fr.quantity,
 	bc.action_id IS NOT NULL, bc.boxes_added, bc.boxes_removed, bc.frames_added, bc.frames_removed, bc.total_boxes, bc.total_frames, bc.boxes,
 	m.component, m.status,
@@ -200,7 +205,8 @@ const actionColumns = `ac.id, ac.hive_id, ac.inspection_id, ac.type, ac.notes, a
 
 // actionDetails joins the details of every type: one query for any
 // number of actions.
-const actionDetails = ` LEFT JOIN feeding_actions f ON f.action_id = ac.id LEFT JOIN frame_actions fr ON fr.action_id = ac.id
+const actionDetails = ` LEFT JOIN feeding_actions f ON f.action_id = ac.id LEFT JOIN treatment_actions tr ON tr.action_id = ac.id
+	LEFT JOIN frame_actions fr ON fr.action_id = ac.id
 	LEFT JOIN box_configuration_actions bc ON bc.action_id = ac.id LEFT JOIN maintenance_actions m ON m.action_id = ac.id
 	LEFT JOIN status_change_actions sc ON sc.action_id = ac.id LEFT JOIN split_actions sp ON sp.action_id = ac.id `
 
@@ -217,9 +223,15 @@ func scanAction(row scanner) (Action, error) {
 	var fromStatus, toStatus, splitID, splitRole, counterpart, queen sql.NullString
 	var amount, enteredAmount, amountG, density, sugarContent, sugarG, water sql.NullFloat64
 	var frames, boxesAdded, boxesRemoved, framesAdded, framesRemoved, totalBoxes, totalFrames, framesMoved sql.NullInt64
+	var hasTreatment bool
+	var product, productID, treatmentUnit, lot, duration, miteMethod sql.NullString
+	var treatmentQuantity, miteBefore, miteAfter sql.NullFloat64
+	var withdrawal, sampleSize sql.NullInt64
 	if err := row.Scan(&a.ID, &a.HiveID, &inspection, &a.Type, &notes, &date, &by, &a.ApiaryID, &a.Role, &created, &updated,
 		&hasFeeding, &feedType, &amount, &unit, &concentration, &feedTypeID, &enteredAmount, &enteredUnit,
 		&amountG, &density, &sugarContent, &sugarG, &water,
+		&hasTreatment, &product, &productID, &treatmentQuantity, &treatmentUnit, &lot, &duration, &withdrawal,
+		&miteMethod, &miteBefore, &miteAfter, &sampleSize,
 		&frames,
 		&hasBoxes, &boxesAdded, &boxesRemoved, &framesAdded, &framesRemoved, &totalBoxes, &totalFrames, &boxes,
 		&component, &status,
@@ -244,6 +256,14 @@ func scanAction(row scanner) (Action, error) {
 			FeedTypeID: optString(feedTypeID), EnteredAmount: optFloat(enteredAmount), EnteredUnit: optString(enteredUnit),
 			AmountG: optFloat(amountG), Density: optFloat(density), SugarContent: optFloat(sugarContent), SugarG: optFloat(sugarG),
 			WaterAddedMl: optFloat(water),
+		}
+	}
+	if hasTreatment {
+		a.Treatment = &Treatment{
+			Product: product.String, ProductID: optString(productID), Quantity: optFloat(treatmentQuantity), Unit: treatmentUnit.String,
+			LotNumber: optString(lot), Duration: optString(duration), WithdrawalPeriodDays: optInt(withdrawal),
+			MiteCountMethod: optString(miteMethod), MiteCountBefore: optFloat(miteBefore), MiteCountAfter: optFloat(miteAfter),
+			MiteSampleSize: optInt(sampleSize),
 		}
 	}
 	if frames.Valid {
@@ -344,6 +364,13 @@ func insertActionDetails(ctx context.Context, tx *sql.Tx, a Action) error {
 			entered_amount, entered_unit, amount_g, density, sugar_content, sugar_g, water_added_ml) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			a.ID, f.FeedType, f.Amount, f.Unit, f.Concentration, f.FeedTypeID, f.EnteredAmount, f.EnteredUnit, f.AmountG, f.Density,
 			f.SugarContent, f.SugarG, f.WaterAddedMl)
+	case ActionTreatment:
+		t := a.Treatment
+		_, err = tx.ExecContext(ctx, `INSERT INTO treatment_actions (action_id, product, product_id, quantity, unit, lot_number, duration,
+			withdrawal_period_days, mite_count_method, mite_count_before, mite_count_after, mite_sample_size)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			a.ID, t.Product, t.ProductID, t.Quantity, t.Unit, t.LotNumber, t.Duration, t.WithdrawalPeriodDays, t.MiteCountMethod,
+			t.MiteCountBefore, t.MiteCountAfter, t.MiteSampleSize)
 	case ActionFrame:
 		_, err = tx.ExecContext(ctx, `INSERT INTO frame_actions (action_id, quantity) VALUES (?, ?)`, a.ID, *a.Frames)
 	case ActionBoxConfiguration:
@@ -499,7 +526,10 @@ func getAction(ctx context.Context, q querier, actor Actor, id string, need Role
 // (ErrNotFound if it does not reach the hive, else a *ForbiddenError).
 // The actor is stored as its creator; a zero date is now. Frames of a
 // FRAME action do not change the boxes: only actions at inspections do.
-// A status change sets the status of the hive if it is the newest.
+// A status change sets the status of the hive if it is the newest. A
+// treatment takes name and withdrawal period of its product
+// (ErrUnknownProduct if the keeper may not use it) and books its
+// consumption.
 func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action, error) {
 	a.ID, a.InspectionID, a.CreatedBy = s.newID(), nil, &actor.Sub
 	if a.Date.IsZero() {
@@ -512,7 +542,13 @@ func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action
 		if _, err := writableHive(ctx, tx, actor, a.HiveID, RoleEditor); err != nil {
 			return err
 		}
+		if err := resolveTreatment(ctx, tx, &a); err != nil {
+			return err
+		}
 		if err := insertAction(ctx, tx, a, s.now()); err != nil {
+			return err
+		}
+		if err := s.bookConsumption(ctx, tx, a); err != nil {
 			return err
 		}
 		if isStatusChange(a) {
@@ -534,7 +570,9 @@ func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action
 // of the inspection would do, so the frames of the stored actions stay
 // what the boxes got; an action of its own leaves the boxes alone. A
 // status change without From keeps the From it had. If the action is or
-// was a status change, the status of the hive follows the newest.
+// was a status change, the status of the hive follows the newest. A
+// treatment that changes takes its product anew and rebooks its
+// consumption; an unchanged one keeps what it copied.
 //
 // A SPLIT changes only its date and notes (updateSplitActionPair of
 // Stockkarte); change must leave its type. A new date goes to the other
@@ -547,6 +585,10 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 			return err
 		}
 		old := a
+		if a.Treatment != nil {
+			t := *a.Treatment
+			a.Treatment = &t
+		}
 		if err := change(&a); err != nil {
 			return err
 		}
@@ -560,6 +602,12 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 			a.StatusChange = &c
 		}
 		if err := validAction(a); err != nil {
+			return err
+		}
+		if old.Type == ActionTreatment && a.Type == ActionTreatment && sameTreatment(old.Treatment, a.Treatment) {
+			// Unchanged: the copies stay as they were written.
+			a.Treatment = old.Treatment
+		} else if err := resolveTreatment(ctx, tx, &a); err != nil {
 			return err
 		}
 		if a.InspectionID != nil {
@@ -578,6 +626,9 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 		if err := insertActionDetails(ctx, tx, a); err != nil {
 			return err
 		}
+		if err := s.syncConsumption(ctx, tx, id); err != nil {
+			return err
+		}
 		if isStatusChange(a) || isStatusChange(old) {
 			return recomputeStatus(ctx, tx, s.now(), a.HiveID)
 		}
@@ -590,7 +641,7 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 }
 
 func deleteActionDetails(ctx context.Context, tx *sql.Tx, id string) error {
-	for _, table := range []string{"feeding_actions", "frame_actions", "box_configuration_actions", "maintenance_actions",
+	for _, table := range []string{"feeding_actions", "treatment_actions", "frame_actions", "box_configuration_actions", "maintenance_actions",
 		"status_change_actions", "split_actions"} {
 		// The table names are constants of this function.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE action_id = ?`, id); err != nil {
@@ -608,7 +659,9 @@ func deleteActionDetails(ctx context.Context, tx *sql.Tx, id string) error {
 // stays.
 //
 // A SPLIT goes with its other half; hives and boxes stay. The actor needs
-// write access at the apiaries of both hives (else ErrBothApiaries).
+// write access at the apiaries of both hives (else ErrBothApiaries). The
+// consumption of a treatment goes with it; the treatment is not held for
+// the medicine record: deleting it is a correction by the keeper.
 func (s *Store) DeleteAction(ctx context.Context, actor Actor, id string) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
 		a, err := getAction(ctx, tx, actor, id, RoleEditor)
@@ -659,7 +712,13 @@ func (s *Store) insertInspectionActions(ctx context.Context, tx *sql.Tx, actor A
 		if err := validAction(a); err != nil {
 			return 0, err
 		}
+		if err := resolveTreatment(ctx, tx, &a); err != nil {
+			return 0, err
+		}
 		if err := insertAction(ctx, tx, a, now); err != nil {
+			return 0, err
+		}
+		if err := s.bookConsumption(ctx, tx, a); err != nil {
 			return 0, err
 		}
 		delta += a.frameDelta()

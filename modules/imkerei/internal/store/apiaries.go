@@ -170,12 +170,16 @@ func (s *Store) UpdateApiary(ctx context.Context, actor Actor, id string, change
 }
 
 // DeleteApiary deletes apiary id, which actor must own, together with its
-// hives and shares, and returns it as it was.
+// hives and shares, and returns it as it was. The treatments at its hives
+// are held for the medicine record first.
 func (s *Store) DeleteApiary(ctx context.Context, actor Actor, id string) (Apiary, error) {
 	var a Apiary
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
 		if a, err = ownApiary(ctx, tx, actor, id); err != nil {
+			return err
+		}
+		if err := holdAdministrations(ctx, tx, s.now(), `h.apiary_id = :apiary`, sql.Named("apiary", id)); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM apiaries WHERE id = ? AND owner_sub = ?`, id, actor.Sub); err != nil {
