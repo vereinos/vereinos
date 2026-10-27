@@ -45,6 +45,7 @@ type env struct {
 	dir  *files.Dir
 	mu   sync.Mutex
 	now  time.Time
+	step time.Duration // added to now on every call of clock
 }
 
 // newEnv starts the API; burst is the rate limit burst (0: high enough
@@ -61,7 +62,11 @@ func newEnv(t *testing.T, hubOpts events.Options, burst ...int) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, st: st, hub: events.NewHub(hubOpts), data: data, dir: dir, now: time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)}
+	e := &env{t: t, st: st, data: data, dir: dir, now: time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC), step: time.Millisecond}
+	if hubOpts.Now == nil {
+		hubOpts.Now = e.peek
+	}
+	e.hub = events.NewHub(hubOpts)
 	b := 100000
 	if len(burst) > 0 {
 		b = burst[0]
@@ -84,13 +89,27 @@ func (e *env) restart(opts Options) {
 	e.t.Cleanup(e.srv.Close)
 }
 
-// clock advances by a millisecond per call, so writes never share a time
-// and the rate limit refills slowly.
+// clock advances by e.step (a millisecond unless a test fixes it) per
+// call, so writes never share a time and the rate limit refills slowly.
 func (e *env) clock() time.Time {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.now = e.now.Add(time.Millisecond)
+	e.now = e.now.Add(e.step)
 	return e.now
+}
+
+// peek returns the time without moving it.
+func (e *env) peek() time.Time {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.now
+}
+
+// setNow fixes the clock at t; it moves on only through setNow.
+func (e *env) setNow(t time.Time) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.now, e.step = t, 0
 }
 
 func (e *env) account(subjects ...string) {

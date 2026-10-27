@@ -15,7 +15,8 @@
     "unread_one": "{{count}} ungelesene Nachricht",
     "unread_other": "{{count}} ungelesene Nachrichten",
     "noMessages": "Noch keine Nachricht",
-    "choose": "Wähle links ein Gespräch aus oder beginne ein neues."
+    "choose": "Wähle links ein Gespräch aus oder beginne ein neues.",
+    "muted": "Stummgeschaltet"
   },
   "names": {
     "former": "Ehemaliges Mitglied",
@@ -32,7 +33,12 @@
     "edited": "(bearbeitet)",
     "deleted": "Nachricht gelöscht",
     "you": "Du",
-    "notFound": "Dieses Gespräch gibt es nicht oder nicht mehr."
+    "notFound": "Dieses Gespräch gibt es nicht oder nicht mehr.",
+    "menu": "Optionen zum Gespräch",
+    "mute": "Stummschalten",
+    "unmute": "Stummschaltung aufheben",
+    "mutedOn": "Keine Hinweise mehr zu diesem Gespräch",
+    "mutedOff": "Hinweise zu diesem Gespräch sind wieder an"
   },
   "composer": {
     "label": "Nachricht",

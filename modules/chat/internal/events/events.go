@@ -10,6 +10,11 @@
 // so a replay never hands out a deleted text. Every stream ends by itself
 // after Options.StreamDuration: the ingress of the core cuts requests
 // after 30 seconds and counts cut ones against the module.
+//
+// The hub also knows who is present (Present): a subject with an open
+// stream or whose last stream ended at most Options.Presence ago, which
+// covers the reconnect after a stream ended. It keeps only subject → end
+// of the last stream, in memory, and forgets it after Options.Presence.
 package events
 
 import (
@@ -33,6 +38,7 @@ const (
 	ConversationUpdated = "conversation.updated"
 	ConversationRemoved = "conversation.removed"
 	Read                = "read"
+	Muted               = "muted"
 	Reset               = "reset"
 )
 
@@ -44,6 +50,8 @@ type Options struct {
 	PerSubject     int           // open streams per subject, default 8
 	Total          int           // open streams overall, default 256
 	Retry          time.Duration // reconnect delay for the browser, default 1 s
+	Presence       time.Duration // present after the last stream ended, default 30 s
+	Now            func() time.Time
 }
 
 const queue = 64 // events waiting for one slow stream before it is reset
@@ -89,6 +97,11 @@ type Hub struct {
 	streams map[string]map[*stream]struct{}
 	total   int
 	closed  bool
+
+	// left holds when the last stream of a subject without open stream
+	// ended; sweep removes what is older than opts.Presence.
+	left  map[string]time.Time
+	sweep *time.Timer
 }
 
 // NewHub returns a hub with a fresh boot ID.
@@ -111,9 +124,53 @@ func NewHub(opts Options) *Hub {
 	if opts.Retry <= 0 {
 		opts.Retry = time.Second
 	}
+	if opts.Presence <= 0 {
+		opts.Presence = 30 * time.Second
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	return &Hub{opts: opts, boot: hex.EncodeToString(b), streams: map[string]map[*stream]struct{}{}}
+	return &Hub{
+		opts: opts, boot: hex.EncodeToString(b), streams: map[string]map[*stream]struct{}{},
+		left: map[string]time.Time{},
+	}
+}
+
+// Present reports whether subject has an open stream or its last one
+// ended at most Options.Presence ago.
+func (h *Hub) Present(subject string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.streams[subject]) > 0 {
+		return true
+	}
+	at, ok := h.left[subject]
+	return ok && h.opts.Now().Sub(at) <= h.opts.Presence
+}
+
+// sweepLeft forgets the ends older than opts.Presence and runs again for
+// the next one due.
+func (h *Hub) sweepLeft() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.sweep = nil
+	now := h.opts.Now()
+	var next time.Duration
+	for sub, at := range h.left {
+		rest := h.opts.Presence - now.Sub(at)
+		if rest < 0 {
+			delete(h.left, sub)
+			continue
+		}
+		if next == 0 || rest < next {
+			next = rest
+		}
+	}
+	if len(h.left) > 0 && !h.closed {
+		h.sweep = time.AfterFunc(next+time.Millisecond, h.sweepLeft)
+	}
 }
 
 // InOrder runs fn while no other InOrder runs. A write that commits to
@@ -199,6 +256,10 @@ func (h *Hub) drop(st *stream) {
 	delete(set, st)
 	if len(set) == 0 {
 		delete(h.streams, st.subject)
+		h.left[st.subject] = h.opts.Now()
+		if h.sweep == nil && !h.closed {
+			h.sweep = time.AfterFunc(h.opts.Presence+time.Millisecond, h.sweepLeft)
+		}
 	}
 	h.total--
 	close(st.done)
@@ -213,13 +274,15 @@ func (h *Hub) drop(st *stream) {
 	}
 }
 
-// Disconnect ends all streams of subject, e.g. after its erasure.
+// Disconnect ends all streams of subject, e.g. after its erasure, and
+// forgets that it was present.
 func (h *Hub) Disconnect(subject string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for st := range h.streams[subject] {
 		h.drop(st)
 	}
+	delete(h.left, subject)
 }
 
 // Close ends all streams and refuses new ones, for shutdown.
@@ -232,6 +295,18 @@ func (h *Hub) Close() {
 			h.drop(st)
 		}
 	}
+	clear(h.left)
+	if h.sweep != nil {
+		h.sweep.Stop()
+		h.sweep = nil
+	}
+}
+
+// remembered returns how many stream ends the hub keeps (tests).
+func (h *Hub) remembered() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.left)
 }
 
 // open registers a stream for subject and returns what it must send first:
@@ -253,6 +328,7 @@ func (h *Hub) open(subject, lastID string) (st *stream, backlog []*event, reset 
 		h.streams[subject] = map[*stream]struct{}{}
 	}
 	h.streams[subject][st] = struct{}{}
+	delete(h.left, subject)
 	h.total++
 	return st, backlog, reset, head, true
 }

@@ -1,4 +1,4 @@
-import { SquarePen, Users } from 'lucide-react';
+import { BellOff, SquarePen, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
@@ -63,14 +63,20 @@ export function ConversationList({ selected }: { selected: number | null }) {
               >
                 {c.kind === 'group' && <Users aria-hidden="true" className="text-on-surface-variant size-5 shrink-0" />}
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className={cn('text-title-medium truncate', c.unread > 0 && 'font-bold')}>{title(c)}</span>
+                  <span className={cn('text-title-medium truncate', c.unread > 0 && !c.muted && 'font-bold')}>{title(c)}</span>
                   <span className="text-body-small text-on-surface-variant">
                     {c.last_message ? listTime(c.last_message.created_at, i18n.language) : t('list.noMessages')}
                   </span>
                 </span>
+                {c.muted && (
+                  <BellOff role="img" aria-label={t('list.muted')} className="text-on-surface-variant size-5 shrink-0" data-muted />
+                )}
                 {c.unread > 0 && (
                   <span
-                    className="bg-primary text-on-primary text-label-small flex h-6 min-w-6 items-center justify-center rounded-full px-2"
+                    className={cn(
+                      'text-label-small flex h-6 min-w-6 items-center justify-center rounded-full px-2',
+                      c.muted ? 'bg-surface-container-highest text-on-surface-variant' : 'bg-primary text-on-primary',
+                    )}
                     aria-label={t('list.unread', { count: c.unread })}
                     data-unread={c.unread}
                   >

@@ -1,7 +1,8 @@
 // Package fakecore is a stand-in for the VereinOS core in tests: an
 // httptest server with its own ES256 keys that serves the JWKS, the
-// discovery document and the token endpoint, and signs ID and call tokens
-// like the core does. Only tests import it.
+// discovery document, the token endpoint, the member directory and the
+// notification endpoint, and signs ID and call tokens like the core does.
+// Only tests import it.
 package fakecore
 
 import (
@@ -11,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -47,6 +49,26 @@ type Core struct {
 	membersFetches int
 	membersDelay   time.Duration
 	ifNoneMatch    []string // If-None-Match of each directory request
+
+	notifications []Notification // every call to the notification endpoint
+	notifyStatus  []int          // statuses for the next calls, then 202
+	notifyGate    chan struct{}  // if set, calls wait until it is closed
+}
+
+// Notification is one call to POST /api/v1/module/notifications.
+type Notification struct {
+	Status int    // what the fake core answered
+	Body   string // as sent
+	// Decoded from Body.
+	To struct {
+		Subject string `json:"subject"`
+	} `json:"to"`
+	Kind       string            `json:"kind"`
+	Importance string            `json:"importance"`
+	Title      map[string]string `json:"title"`
+	Text       map[string]string `json:"text"`
+	URL        string            `json:"url"`
+	Key        string            `json:"key"`
 }
 
 // Member is one entry of the member directory.
@@ -73,6 +95,7 @@ func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	})
 	mux.HandleFunc("POST /oidc/token", c.token)
 	mux.HandleFunc("GET /api/v1/module/members", c.membersHandler)
+	mux.HandleFunc("POST /api/v1/module/notifications", c.notify)
 	c.Server = httptest.NewServer(mux)
 	t.Cleanup(c.Server.Close)
 	return c
@@ -306,4 +329,78 @@ func (c *Core) membersHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(body)
+}
+
+// SetNotifyStatus makes the next calls to the notification endpoint answer
+// these statuses, one each (429 with Retry-After: 1); later calls get 202.
+func (c *Core) SetNotifyStatus(statuses ...int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.notifyStatus = append([]int(nil), statuses...)
+}
+
+// HoldNotifications makes calls to the notification endpoint wait until
+// the returned function is called.
+func (c *Core) HoldNotifications() (release func()) {
+	gate := make(chan struct{})
+	c.mu.Lock()
+	c.notifyGate = gate
+	c.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			c.mu.Lock()
+			c.notifyGate = nil
+			c.mu.Unlock()
+			close(gate)
+		})
+	}
+}
+
+// Notifications returns the calls to the notification endpoint so far.
+func (c *Core) Notifications() []Notification {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]Notification(nil), c.notifications...)
+}
+
+func (c *Core) notify(w http.ResponseWriter, r *http.Request) {
+	c.mu.Lock()
+	gate := c.notifyGate
+	c.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-r.Context().Done():
+			return
+		}
+	}
+	id, secret, ok := r.BasicAuth()
+	if !ok || id != c.ModuleID || secret != c.Secret {
+		w.Header().Set("WWW-Authenticate", `Basic realm="vereinos"`)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
+	raw, _ := io.ReadAll(io.LimitReader(r.Body, 16<<10))
+	n := Notification{Body: string(raw)}
+	if err := json.Unmarshal(raw, &n); err != nil || r.Header.Get("Content-Type") != "application/json" {
+		n.Status = http.StatusBadRequest
+	}
+	c.mu.Lock()
+	if n.Status == 0 {
+		n.Status = http.StatusAccepted
+		if len(c.notifyStatus) > 0 {
+			n.Status, c.notifyStatus = c.notifyStatus[0], c.notifyStatus[1:]
+		}
+	}
+	c.notifications = append(c.notifications, n)
+	c.mu.Unlock()
+	if n.Status == http.StatusTooManyRequests {
+		w.Header().Set("Retry-After", "1")
+	}
+	if n.Status == http.StatusAccepted {
+		writeJSON(w, n.Status, map[string]string{})
+		return
+	}
+	writeJSON(w, n.Status, map[string]string{"error": http.StatusText(n.Status)})
 }
