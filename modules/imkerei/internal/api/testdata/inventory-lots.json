@@ -1,0 +1,12 @@
+[
+  {
+    "lotNumber": "OX-2026-03",
+    "expiryDate": "2027-03-31T00:00:00.000Z",
+    "quantity": 475
+  },
+  {
+    "lotNumber": "OX-2026-17",
+    "expiryDate": "2027-09-30T00:00:00.000Z",
+    "quantity": 950
+  }
+]

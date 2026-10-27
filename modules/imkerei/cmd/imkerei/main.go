@@ -88,6 +88,33 @@ func coreClient() *http.Client {
 	}
 }
 
+// purgeEvery is how often expired holds of the medicine record go.
+const purgeEvery = time.Hour
+
+// purger deletes expired holds (*store.Store).
+type purger interface {
+	PurgeHolds(ctx context.Context) (int, error)
+}
+
+// purgeHolds deletes the expired holds at once and at every tick until ctx
+// ends. Only the number goes to the log.
+func purgeHolds(ctx context.Context, p purger, log *slog.Logger, tick <-chan time.Time) {
+	for {
+		n, err := p.PurgeHolds(ctx)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			log.Error("imkerei: purging held medicine records failed", "err", err)
+		case n > 0:
+			log.Info("imkerei: held medicine records purged", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick:
+		}
+	}
+}
+
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	slog.SetDefault(log)
@@ -107,6 +134,11 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	defer st.Close()
+	// Held entries of the medicine record end with their five years, with
+	// or without the directory of the core.
+	ticker := time.NewTicker(purgeEvery)
+	defer ticker.Stop()
+	go purgeHolds(ctx, st, log, ticker.C)
 
 	client := coreClient()
 	apiCfg := api.Config{Store: st, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log}

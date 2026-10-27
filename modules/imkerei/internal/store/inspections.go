@@ -488,6 +488,14 @@ func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, ch
 		if err != nil {
 			return fmt.Errorf("store: update inspection: %w", err)
 		}
+		for i, old := range actions {
+			// The consumption of a treatment follows the date.
+			if kept[i] && old.Type == ActionTreatment {
+				if err := s.syncConsumption(ctx, tx, old.ID); err != nil {
+					return err
+				}
+			}
+		}
 		frames, err := s.insertInspectionActions(ctx, tx, actor, in, added)
 		if err != nil {
 			return err

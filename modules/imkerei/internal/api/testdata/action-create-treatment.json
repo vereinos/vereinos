@@ -1,0 +1,22 @@
+{
+  "id": "00000000-0000-4000-8000-000000000010",
+  "hiveId": "00000000-0000-4000-8000-000000000002",
+  "inspectionId": null,
+  "harvestId": null,
+  "date": "2026-10-20T06:00:00.000Z",
+  "type": "TREATMENT",
+  "details": {
+    "type": "TREATMENT",
+    "product": "Oxybee 39,4 mg/ml",
+    "productId": "00000000-0000-4000-8000-000000000006",
+    "lotNumber": "OX-2026-17",
+    "quantity": 30,
+    "unit": "ml",
+    "duration": "einmalig",
+    "miteCountMethod": "NATURAL_DROP",
+    "miteCountBefore": 12.5,
+    "miteCountAfter": 1,
+    "miteSampleSize": 300
+  },
+  "createdByUserName": "Anna Imkerin"
+}

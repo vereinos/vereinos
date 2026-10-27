@@ -280,7 +280,7 @@ func deleteSplitPair(ctx context.Context, tx *sql.Tx, actor Actor, a Action) err
 // hive is a *SplitError. If the daughter has records of its own
 // (inspections, other actions, quick checks, hives split from it), it is
 // a conflicting *SplitError without force, and with force only the owner
-// may delete them.
+// may delete them; its treatments are held for the medicine record.
 func (s *Store) UndoSplit(ctx context.Context, actor Actor, id, split string, force bool) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
 		mother, err := writableHive(ctx, tx, actor, id, RoleEditor)
@@ -343,6 +343,9 @@ func (s *Store) UndoSplit(ctx context.Context, actor Actor, id, split string, fo
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM actions WHERE id IN (?, ?)`, source.actionID, daughter.actionID); err != nil {
 			return fmt.Errorf("store: undo split: %w", err)
+		}
+		if err := holdAdministrations(ctx, tx, s.now(), `h.id = :hive`, sql.Named("hive", daughter.hiveID)); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM hives WHERE id = ?`, daughter.hiveID); err != nil {
 			return fmt.Errorf("store: undo split: %w", err)

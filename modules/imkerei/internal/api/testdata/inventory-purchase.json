@@ -1,0 +1,18 @@
+{
+  "id": "00000000-0000-4000-8000-000000000007",
+  "itemId": "00000000-0000-4000-8000-000000000005",
+  "type": "PURCHASE",
+  "quantity": 1000,
+  "date": "2026-09-01T10:00:00.000Z",
+  "supplier": "Apotheke am Markt",
+  "lotNumber": "OX-2026-17",
+  "expiryDate": "2027-09-30T00:00:00.000Z",
+  "totalPrice": 29.9,
+  "note": "Rechnung 4711",
+  "actionId": null,
+  "fillingId": null,
+  "saleId": null,
+  "hiveId": null,
+  "hiveName": null,
+  "createdAt": "2026-10-26T12:01:00.000Z"
+}

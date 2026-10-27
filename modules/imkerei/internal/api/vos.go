@@ -181,6 +181,34 @@ type authoredActionJSON struct {
 	Type         string  `json:"type"`
 }
 
+// stockItemExportJSON is an item of the subject with all its movements,
+// oldest first.
+type stockItemExportJSON struct {
+	stockItemJSON
+	Movements []stockMovementJSON `json:"movements"`
+}
+
+// heldRecordJSON is an entry of the medicine record kept after its source
+// was deleted, until heldUntil: no notes, no creator.
+type heldRecordJSON struct {
+	Kind                 string   `json:"kind"`
+	SourceID             string   `json:"sourceId"`
+	Date                 string   `json:"date"`
+	MovementType         *string  `json:"movementType"`
+	Product              string   `json:"product"`
+	Quantity             *float64 `json:"quantity"`
+	Unit                 string   `json:"unit"`
+	LotNumber            *string  `json:"lotNumber"`
+	Supplier             *string  `json:"supplier"`
+	ExpiryDate           *string  `json:"expiryDate"`
+	ApiaryName           *string  `json:"apiaryName"`
+	HiveID               *string  `json:"hiveId"`
+	HiveName             *string  `json:"hiveName"`
+	WithdrawalPeriodDays *int     `json:"withdrawalPeriodDays"`
+	Duration             *string  `json:"duration"`
+	HeldUntil            string   `json:"heldUntil"`
+}
+
 // inspectionExportJSON is an inspection with every stored field. Instead
 // of the subject of its creator it tells whether the subject of the export
 // created it: other creators are data of others.
@@ -212,7 +240,8 @@ type authoredJSON struct {
 // export is GET /vos/export?subject=: everything stored for the subject,
 // its own apiaries with hives, boxes, inspections, actions, batch
 // inspections and quick checks, its shares of apiaries of others and the
-// inspections, actions and quick checks it created there.
+// inspections, actions and quick checks it created there, its treatment
+// products, its stock and its held entries of the medicine record.
 // An unknown subject gets the same form with empty lists.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
@@ -235,8 +264,18 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		// inspections, actions or quick checks at apiaries of others, is
 		// not in the directory.
 		AuthorMissingSince *string `json:"authorMissingSince"`
+		// TreatmentProducts are its own products, StockItems its stock.
+		TreatmentProducts []productJSON         `json:"treatmentProducts"`
+		StockItems        []stockItemExportJSON `json:"stockItems"`
+		// HeldMedicineRecords are its entries of the medicine record kept
+		// after their source was deleted (Art. 108(4) Regulation (EU)
+		// 2019/6), also after /vos/erase.
+		HeldMedicineRecords []heldRecordJSON `json:"heldMedicineRecords"`
 	}{
 		Module:              s.ModuleID,
+		TreatmentProducts:   make([]productJSON, 0, len(data.TreatmentProducts)),
+		StockItems:          make([]stockItemExportJSON, 0, len(data.StockItems)),
+		HeldMedicineRecords: make([]heldRecordJSON, 0, len(data.HeldRecords)),
 		Apiaries:            make([]apiaryExportJSON, 0, len(data.Apiaries)),
 		Memberships:         make([]membershipExportJSON, 0, len(data.Memberships)),
 		AuthoredInspections: make([]authoredJSON, 0, len(data.Authored)),
@@ -329,14 +368,34 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		t := store.FormatTime(*data.AuthorMissingSince)
 		out.AuthorMissingSince = &t
 	}
+	for _, p := range data.TreatmentProducts {
+		out.TreatmentProducts = append(out.TreatmentProducts, productOut(p, sub))
+	}
+	for _, it := range data.StockItems {
+		e := stockItemExportJSON{stockItemJSON: stockItemOut(it.StockItem), Movements: make([]stockMovementJSON, 0, len(it.Movements))}
+		for _, m := range it.Movements {
+			e.Movements = append(e.Movements, stockMovementOut(m))
+		}
+		out.StockItems = append(out.StockItems, e)
+	}
+	for _, h := range data.HeldRecords {
+		out.HeldMedicineRecords = append(out.HeldMedicineRecords, heldRecordJSON{
+			Kind: h.Kind, SourceID: h.SourceID, Date: store.FormatTime(h.Date), MovementType: h.MovementType, Product: h.Product,
+			Quantity: h.Quantity, Unit: h.Unit, LotNumber: h.LotNumber, Supplier: h.Supplier, ExpiryDate: optTime(h.ExpiryDate),
+			ApiaryName: h.ApiaryName, HiveID: h.HiveID, HiveName: h.HiveName, WithdrawalPeriodDays: h.WithdrawalPeriodDays,
+			Duration: h.Duration, HeldUntil: store.FormatTime(h.HeldUntil),
+		})
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 // erase is POST /vos/erase?subject=: deletes every apiary of the subject
 // with its hives, boxes, inspections, actions, batch inspections, quick
-// checks and shares, its shares of apiaries of others and its link as the
-// creator of inspections, actions and quick checks there, and ends the
-// subject's sessions. It is idempotent and always answers the same.
+// checks and shares, its treatment products and stock, its shares of
+// apiaries of others and its link as the creator of inspections, actions
+// and quick checks there, and ends the subject's sessions. Entries of its
+// medicine record younger than five years are held first
+// (store.Erase). It is idempotent and always answers the same.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
 	if !ok {
@@ -395,6 +454,14 @@ var (
 	withAction = i18n{
 		De: "Mit der Aktion: einzeln, mit der Durchsicht, dem Volk, dem Stand oder /vos/erase der Halterin oder des Halters",
 		En: "With the action: on its own, with the inspection, the hive, the apiary or /vos/erase of the keeper",
+	}
+	medicineRecord = i18n{
+		De: "Bestandsführung und Bestandsbuch für Tierarzneimittel der eigenen Bienenhaltung (Art. 108 VO (EU) 2019/6)",
+		En: "Keeping records and the record of veterinary medicines of one's own beekeeping (Art. 108 Regulation (EU) 2019/6)",
+	}
+	recordDuty = i18n{
+		De: "Art. 6 Abs. 1 lit. b und f DSGVO (Leistung des Vereins für seine Mitglieder); für die Halterin oder den Halter Art. 6 Abs. 1 lit. c DSGVO i. V. m. Art. 108 VO (EU) 2019/6",
+		En: "Art. 6(1)(b) and (f) GDPR (service of the club for its members); for the keeper Art. 6(1)(c) GDPR in conjunction with Art. 108 Regulation (EU) 2019/6",
 	}
 	keeperAndHelpers = i18n{
 		De: "Die Halterin oder der Halter und die von ihr oder ihm freigegebenen Helfer (Vereinsmitglieder); Auskunft über den Kern (/vos/export)",
@@ -584,6 +651,82 @@ var (
 			Recipients: i18n{
 				De: "Niemand; die Person selbst über /vos/export",
 				En: "Nobody; the person itself through /vos/export",
+			},
+		},
+		{
+			ID: "treatment_products", Storage: "treatment_products", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			Categories: i18n{
+				De: "Eigene Behandlungsmittel: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Form, Anwendung, Einheit, Dichte, Wartezeit, Zeitstempel; die eingebauten Mittel stehen im Programm",
+				En: "Own treatment products: pseudonymous identifier of the keeper (per module), name, form, application, unit, density, withdrawal period, timestamps; the built-in products are part of the program",
+			},
+			Retention: i18n{
+				De: "Bis die Halterin oder der Halter das Mittel löscht oder /vos/erase läuft; Behandlungen behalten Name und Wartezeit",
+				En: "Until the keeper deletes the product or /vos/erase runs; treatments keep name and withdrawal period",
+			},
+			Recipients: i18n{
+				De: "Die Halterin oder der Halter; die Helfer ihrer oder seiner Stände (zur Auswahl bei der Behandlung); Auskunft über /vos/export",
+				En: "The keeper; the helpers of the keeper's apiaries (to choose when treating); access requests through /vos/export",
+			},
+		},
+		{
+			ID: "treatment_actions", Storage: "treatment_actions", Purpose: medicineRecord, Subjects: members, LegalBasis: recordDuty,
+			Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Behandlungen eines Volks: Mittel und kopierte Wartezeit, Menge und Einheit, Charge, Dauer (Freitext), Milbenzählung; Personenbezug über den Stand, die Verfasser-Kennung der Aktion und die Freitexte",
+				En: "Treatments of a hive: product and copied withdrawal period, quantity and unit, lot, duration (free text), mite count; personal through the apiary, the creator identifier of the action and the free texts",
+			},
+			Retention: i18n{
+				De: "Mit der Aktion wie andere Aktionen; wird das Volk, der Stand oder die Halterin oder der Halter (/vos/erase) gelöscht, bleibt der Eintrag bis fünf Jahre nach dem Datum gesperrt (medicine_record_holds). Die Verfasser-Kennung endet wie bei Aktionen",
+				En: "With the action like other actions; when the hive, the apiary or the keeper (/vos/erase) is deleted, the entry stays held until five years after its date (medicine_record_holds). The creator identifier ends as for actions",
+			},
+		},
+		{
+			ID: "stock_items", Storage: "stock_items", Purpose: medicineRecord, Subjects: members, LegalBasis: contract, Retention: untilDeleted,
+			Categories: i18n{
+				De: "Lager an Tierarzneimitteln: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Kategorie, Einheit, Mittel, Katalogeintrag, Mindestbestand, Notizen (Freitext), archiviert, Zeitstempel",
+				En: "Stock of veterinary medicines: pseudonymous identifier of the keeper (per module), name, category, unit, product, catalog entry, minimum quantity, notes (free text), archived, timestamps",
+			},
+			Recipients: i18n{
+				De: "Nur die Halterin oder der Halter; Auskunft über /vos/export",
+				En: "Only the keeper; access requests through /vos/export",
+			},
+		},
+		{
+			ID: "stock_movements", Storage: "stock_movements", Purpose: medicineRecord, Subjects: members, LegalBasis: recordDuty,
+			Categories: i18n{
+				De: "Erwerb, Korrektur und Verbrauch: Art, Menge, Datum, Lieferant (Freitext, kann eine natürliche Person sein), Charge, Ablaufdatum, Preis, Notiz (Freitext), die Behandlung des Verbrauchs; keine Kennung der Person, die gebucht hat",
+				En: "Acquisition, correction and consumption: type, quantity, date, supplier (free text, may be a natural person), lot, expiry date, price, note (free text), the treatment of a consumption; no identifier of the person who booked it",
+			},
+			Retention: i18n{
+				De: "Mit dem Lagerposten (Löschen nur ohne Bewegungen) oder /vos/erase; der Verbrauch mit seiner Behandlung. Erwerb und Korrekturen jünger als fünf Jahre bleiben nach /vos/erase gesperrt (medicine_record_holds)",
+				En: "With the stock item (deletable only without movements) or /vos/erase; a consumption with its treatment. Acquisitions and corrections younger than five years stay held after /vos/erase (medicine_record_holds)",
+			},
+			Recipients: i18n{
+				De: "Nur die Halterin oder der Halter; Auskunft über /vos/export",
+				En: "Only the keeper; access requests through /vos/export",
+			},
+		},
+		{
+			ID: "medicine_record_holds", Storage: "medicine_record_holds", Subjects: members,
+			Purpose: i18n{
+				De: "Aufbewahrung des Bestandsbuchs für Tierarzneimittel (Art. 108 Abs. 4 VO (EU) 2019/6), wenn die Quelle gelöscht wird: Löschung ausgesetzt (Art. 17 Abs. 3 lit. b DSGVO), Verarbeitung eingeschränkt (Art. 18 DSGVO)",
+				En: "Keeping the record of veterinary medicines (Art. 108(4) Regulation (EU) 2019/6) when its source is deleted: erasure suspended (Art. 17(3)(b) GDPR), processing restricted (Art. 18 GDPR)",
+			},
+			LegalBasis: i18n{
+				De: "Art. 6 Abs. 1 lit. c DSGVO i. V. m. Art. 108 Abs. 4 VO (EU) 2019/6",
+				En: "Art. 6(1)(c) GDPR in conjunction with Art. 108(4) Regulation (EU) 2019/6",
+			},
+			Categories: i18n{
+				De: "Nur die Pflichtangaben nach Art. 108 Abs. 2: pseudonyme Kennung der Halterin oder des Halters (je Modul), Datum, Art der Bewegung, Mittel, Menge, Einheit, Charge, Lieferant, Ablaufdatum, Volk (Kennung und Name) und Name des Stands, Wartezeit, Dauer; keine Notizen, kein Verfasser, keine Koordinaten",
+				En: "Only what Art. 108(2) asks for: pseudonymous identifier of the keeper (per module), date, type of movement, product, quantity, unit, lot, supplier, expiry date, hive (identifier and name) and name of the apiary, withdrawal period, duration; no notes, no creator, no coordinates",
+			},
+			Retention: i18n{
+				De: "Fünf Jahre nach dem Datum des Eintrags, dann automatisch gelöscht (beim Start und stündlich)",
+				En: "Five years after the date of the entry, then deleted automatically (at start and every hour)",
+			},
+			Recipients: i18n{
+				De: "Nur die Halterin oder der Halter (/api/inventory/medicine-records); Herausgabe über /vos/export (Auskunft, Kontrolle durch die Behörde)",
+				En: "Only the keeper (/api/inventory/medicine-records); disclosure through /vos/export (access requests, inspection by the authority)",
 			},
 		},
 		{

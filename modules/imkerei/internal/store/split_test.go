@@ -81,7 +81,7 @@ func TestMigration0007(t *testing.T) {
 	_ = db.Close()
 
 	s := open(t, path)
-	if v := userVersion(t, s); v != 7 {
+	if v := userVersion(t, s); v != latest(t) {
 		t.Fatalf("user_version after migration = %d", v)
 	}
 	for _, table := range tables {
