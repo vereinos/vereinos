@@ -61,6 +61,12 @@ func (f failingStore) DeleteHive(context.Context, store.Actor, string) error { r
 func (f failingStore) ReplaceBoxes(context.Context, store.Actor, string, []store.Box) (store.Hive, error) {
 	return store.Hive{}, f.touched()
 }
+func (f failingStore) SplitHive(context.Context, store.Actor, string, store.SplitInput) (store.SplitResult, error) {
+	return store.SplitResult{}, f.touched()
+}
+func (f failingStore) UndoSplit(context.Context, store.Actor, string, string, bool) error {
+	return f.touched()
+}
 func (f failingStore) Inspections(context.Context, store.Actor, store.InspectionFilter) ([]store.Inspection, error) {
 	return nil, f.touched()
 }

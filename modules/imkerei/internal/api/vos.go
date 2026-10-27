@@ -143,9 +143,11 @@ type hiveExportJSON struct {
 	PositionRow      *int               `json:"positionRow"`
 	PositionCol      *int               `json:"positionCol"`
 	Settings         store.HiveSettings `json:"settings"`
-	CreatedAt        string             `json:"createdAt"`
-	UpdatedAt        string             `json:"updatedAt"`
-	Boxes            []boxJSON          `json:"boxes"`
+	// ParentHiveID is the mother the hive was split from.
+	ParentHiveID *string   `json:"parentHiveId"`
+	CreatedAt    string    `json:"createdAt"`
+	UpdatedAt    string    `json:"updatedAt"`
+	Boxes        []boxJSON `json:"boxes"`
 	// Inspections are the stockkarte of the hive, oldest first.
 	Inspections []inspectionExportJSON `json:"inspections"`
 	// Actions are all actions of the hive, those at inspections too,
@@ -264,7 +266,7 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		for _, h := range a.Hives {
 			he := hiveExportJSON{
 				ID: h.ID, Name: h.Name, Notes: h.Notes, Status: h.Status, PositionRow: h.PositionRow, PositionCol: h.PositionCol,
-				Settings: h.Settings, CreatedAt: store.FormatTime(h.CreatedAt), UpdatedAt: store.FormatTime(h.UpdatedAt),
+				Settings: h.Settings, ParentHiveID: h.ParentHiveID, CreatedAt: store.FormatTime(h.CreatedAt), UpdatedAt: store.FormatTime(h.UpdatedAt),
 				Boxes: boxesOut(h.Boxes, false), Inspections: make([]inspectionExportJSON, 0, len(h.Inspections)),
 				Actions: make([]actionExportJSON, 0, len(h.Actions)),
 			}
@@ -480,6 +482,34 @@ var (
 			Categories: i18n{
 				De: "Pflege an Zarge, Boden oder Deckel: gereinigt oder ersetzt; Personenbezug nur über den Stand",
 				En: "Care of box, bottom board or cover: cleaned or replaced; personal only through the apiary",
+			},
+		},
+		{
+			ID: "status_change_actions", Storage: "status_change_actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			Retention: withAction, Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Statuswechsel eines Volks: Status vorher und nachher als feste Codes (etwa eingegangen, verkauft); Personenbezug nur über den Stand",
+				En: "Status changes of a hive: status before and after as fixed codes (such as dead, sold); personal only through the apiary",
+			},
+		},
+		{
+			ID: "split_actions", Storage: "split_actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			Retention: withAction, Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Ableger: Kennung der Teilung, Rolle (Muttervolk oder Ableger), das andere Volk, Zahl der umgebuchten Rähmchen, Verbleib der Königin als fester Code; Personenbezug nur über den Stand",
+				En: "Splits: identifier of the split, role (mother or daughter), the other hive, number of frames moved, where the queen went as a fixed code; personal only through the apiary",
+			},
+		},
+		{
+			ID: "hives.parent_hive_id", Storage: "hives", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			Recipients: keeperAndHelpers,
+			Categories: i18n{
+				De: "Herkunft eines Volks: das Muttervolk, von dem es abgelegt wurde; Personenbezug nur über den Stand",
+				En: "Origin of a hive: the mother it was split from; personal only through the apiary",
+			},
+			Retention: i18n{
+				De: "Mit dem Volk; der Verweis endet, wenn das Muttervolk gelöscht wird",
+				En: "With the hive; the link ends when the mother is deleted",
 			},
 		},
 		{

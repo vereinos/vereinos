@@ -1,0 +1,65 @@
+{
+  "id": "00000000-0000-4000-8000-000000000007",
+  "name": "Ableger 1",
+  "apiaryId": "00000000-0000-4000-8000-000000000001",
+  "status": "ACTIVE",
+  "installationDate": "2026-10-24T10:00:00.000Z",
+  "settings": {
+    "inspection": {
+      "frequencyDays": 9,
+      "calendarEnabled": true
+    }
+  },
+  "inspectionType": "data_driven",
+  "boxes": [
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "position": 0,
+      "frameCount": 5,
+      "maxFrameCount": 11,
+      "hasExcluder": false,
+      "addedAt": "2026-10-26T12:01:00.000Z",
+      "type": "BROOD",
+      "variant": "ZANDER",
+      "frameSizeId": "f5a1e000-0000-4000-8000-000000000015",
+      "frameSize": {
+        "id": "f5a1e000-0000-4000-8000-000000000015",
+        "name": "Zander",
+        "width": 420,
+        "height": 220,
+        "depth": 35,
+        "isBuiltIn": true,
+        "status": "APPROVED",
+        "createdByUserId": null,
+        "createdAt": "2026-10-21T12:00:00.000Z",
+        "updatedAt": "2026-10-21T12:00:00.000Z"
+      },
+      "winterized": false
+    }
+  ],
+  "alerts": [],
+  "activeQueen": null,
+  "hiveScore": {
+    "overallScore": null,
+    "populationScore": null,
+    "storesScore": null,
+    "queenScore": null,
+    "warnings": [],
+    "confidence": 0
+  },
+  "offspring": [],
+  "lastInspectionStrength": null,
+  "lastInspectionTotalFrames": null,
+  "lastInspectionOverallScore": null,
+  "previousInspectionStrength": null,
+  "lastInspectionWarnings": [],
+  "featurePhotoId": null,
+  "featurePhotoUrl": null,
+  "updatedAt": "2026-10-26T12:01:00.000Z",
+  "parentHiveId": "00000000-0000-4000-8000-000000000002",
+  "parentHive": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "name": "Mutter",
+    "status": "ACTIVE"
+  }
+}

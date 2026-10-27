@@ -1,0 +1,170 @@
+{
+  "module": "imkerei",
+  "apiaries": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Garten am Bach",
+      "location": null,
+      "latitude": null,
+      "longitude": null,
+      "settings": {
+        "inspectionType": "data_driven"
+      },
+      "createdAt": "2026-10-26T12:00:00.000Z",
+      "updatedAt": "2026-10-26T12:00:00.000Z",
+      "hives": [
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "name": "Ableger 1",
+          "notes": "",
+          "installationDate": "2026-10-24T10:00:00.000Z",
+          "status": "SOLD",
+          "positionRow": null,
+          "positionCol": null,
+          "settings": {
+            "inspection": {
+              "frequencyDays": 9,
+              "calendarEnabled": true
+            }
+          },
+          "parentHiveId": "00000000-0000-4000-8000-000000000002",
+          "createdAt": "2026-10-26T12:01:00.000Z",
+          "updatedAt": "2026-10-26T12:02:00.000Z",
+          "boxes": [
+            {
+              "id": "00000000-0000-4000-8000-000000000008",
+              "position": 0,
+              "frameCount": 5,
+              "maxFrameCount": 11,
+              "hasExcluder": false,
+              "addedAt": "2026-10-26T12:01:00.000Z",
+              "type": "BROOD",
+              "variant": "ZANDER",
+              "frameSizeId": "f5a1e000-0000-4000-8000-000000000015",
+              "winterized": false
+            }
+          ],
+          "inspections": [],
+          "actions": [
+            {
+              "id": "00000000-0000-4000-8000-000000000010",
+              "inspectionId": null,
+              "date": "2026-10-24T10:00:00.000Z",
+              "type": "SPLIT",
+              "notes": "Weiselzelle im Ableger",
+              "details": {
+                "type": "SPLIT",
+                "splitId": "00000000-0000-4000-8000-000000000006",
+                "role": "NEW",
+                "counterpartHiveId": "00000000-0000-4000-8000-000000000002",
+                "framesMoved": 5,
+                "queenDisposition": "STAYED_WITH_SOURCE"
+              },
+              "createdBySubject": true,
+              "createdAt": "2026-10-26T12:01:00.000Z",
+              "updatedAt": "2026-10-26T12:01:00.000Z"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000011",
+              "inspectionId": null,
+              "date": "2026-10-25T10:00:00.000Z",
+              "type": "STATUS_CHANGE",
+              "notes": null,
+              "details": {
+                "type": "STATUS_CHANGE",
+                "fromStatus": "ACTIVE",
+                "toStatus": "SOLD"
+              },
+              "createdBySubject": true,
+              "createdAt": "2026-10-26T12:02:00.000Z",
+              "updatedAt": "2026-10-26T12:02:00.000Z"
+            }
+          ]
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "name": "Mutter",
+          "notes": "",
+          "installationDate": "2025-05-01T00:00:00.000Z",
+          "status": "ACTIVE",
+          "positionRow": null,
+          "positionCol": null,
+          "settings": {
+            "inspection": {
+              "frequencyDays": 9,
+              "calendarEnabled": true
+            }
+          },
+          "parentHiveId": null,
+          "createdAt": "2026-10-26T12:00:00.000Z",
+          "updatedAt": "2026-10-26T12:00:00.000Z",
+          "boxes": [
+            {
+              "id": "00000000-0000-4000-8000-000000000003",
+              "position": 0,
+              "frameCount": 5,
+              "maxFrameCount": 11,
+              "hasExcluder": true,
+              "addedAt": "2026-10-26T12:00:00.000Z",
+              "type": "BROOD",
+              "variant": "ZANDER",
+              "frameSizeId": "f5a1e000-0000-4000-8000-000000000015",
+              "winterized": false
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000004",
+              "position": 1,
+              "frameCount": 8,
+              "maxFrameCount": 10,
+              "hasExcluder": false,
+              "addedAt": "2026-10-26T12:00:00.000Z",
+              "type": "BROOD",
+              "variant": "ZANDER",
+              "winterized": false
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000005",
+              "position": 2,
+              "frameCount": 9,
+              "maxFrameCount": 10,
+              "hasExcluder": false,
+              "addedAt": "2026-10-26T12:00:00.000Z",
+              "type": "HONEY",
+              "variant": "ZANDER",
+              "winterized": false
+            }
+          ],
+          "inspections": [],
+          "actions": [
+            {
+              "id": "00000000-0000-4000-8000-000000000009",
+              "inspectionId": null,
+              "date": "2026-10-24T10:00:00.000Z",
+              "type": "SPLIT",
+              "notes": "Weiselzelle im Ableger",
+              "details": {
+                "type": "SPLIT",
+                "splitId": "00000000-0000-4000-8000-000000000006",
+                "role": "SOURCE",
+                "counterpartHiveId": "00000000-0000-4000-8000-000000000007",
+                "framesMoved": 5,
+                "queenDisposition": "STAYED_WITH_SOURCE"
+              },
+              "createdBySubject": true,
+              "createdAt": "2026-10-26T12:01:00.000Z",
+              "updatedAt": "2026-10-26T12:01:00.000Z"
+            }
+          ]
+        }
+      ],
+      "members": [],
+      "batchInspections": [],
+      "quickChecks": []
+    }
+  ],
+  "memberships": [],
+  "authoredInspections": [],
+  "authoredActions": [],
+  "authoredQuickChecks": [],
+  "authorMissingSince": null
+}

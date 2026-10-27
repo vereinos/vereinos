@@ -92,6 +92,8 @@ func TestGoldenActions(t *testing.T) {
 		{"note", action("NOTE", map[string]any{"content": "Varroa-Windel eingeschoben"}, date)},
 		// Without a date: now.
 		{"other", action("OTHER", nil, map[string]any{"hiveId": h.ID, "notes": "Fluglochkeil gesetzt"})},
+		// fromStatus is the status of the hive before.
+		{"status-change", action("STATUS_CHANGE", map[string]any{"toStatus": "DEAD"}, with(map[string]any{"notes": "Varroa"}))},
 	} {
 		e.now = e.now.Add(time.Minute)
 		w := e.call(ca, "POST", "/api/actions", tc.body)
@@ -566,8 +568,13 @@ func TestActionValidation(t *testing.T) {
 		{"unknown type", "POST", "/api/actions", post("WATERING", nil, nil), "WATERING"},
 		{"TREATMENT", "POST", "/api/actions", post("TREATMENT", map[string]any{"product": "OXALIC_ACID", "unit": "ml"}, nil), ""},
 		{"HARVEST", "POST", "/api/actions", post("HARVEST", map[string]any{"amount": 10, "unit": "kg"}, nil), ""},
-		{"STATUS_CHANGE", "POST", "/api/actions", post("STATUS_CHANGE", map[string]any{"toStatus": "DEAD"}, nil), ""},
+		{"status change without toStatus", "POST", "/api/actions", post("STATUS_CHANGE", nil, nil), ""},
+		{"status change toStatus", "POST", "/api/actions", post("STATUS_CHANGE", map[string]any{"toStatus": "HAPPY"}, nil), "HAPPY"},
+		{"status change fromStatus", "POST", "/api/actions", post("STATUS_CHANGE", map[string]any{"fromStatus": "SAD", "toStatus": "DEAD"}, nil), "SAD"},
+		{"status change unknown field", "POST", "/api/actions", post("STATUS_CHANGE", map[string]any{"toStatus": "DEAD", "reason": "x"}, nil), ""},
 		{"SPLIT", "POST", "/api/actions", post("SPLIT", map[string]any{"framesMoved": 2, "queenDisposition": "MOVED_TO_NEW"}, nil), ""},
+		{"SPLIT at an inspection", "POST", "/api/inspections", inspection([]any{action("SPLIT", map[string]any{"framesMoved": 2,
+			"queenDisposition": "MOVED_TO_NEW"}, nil)}), ""},
 		{"type and details.type differ", "POST", "/api/actions", map[string]any{"hiveId": h.ID, "type": "FEEDING",
 			"details": map[string]any{"type": "FRAME", "quantity": 1}}, ""},
 		{"no details", "POST", "/api/actions", map[string]any{"hiveId": h.ID, "type": "OTHER"}, ""},
@@ -649,8 +656,11 @@ func TestActionValidation(t *testing.T) {
 			if strings.Contains(body, "Geheimnis") || tc.value != "" && strings.Contains(body, tc.value) {
 				t.Fatalf("the error repeats a value: %s", body)
 			}
-			if strings.HasPrefix(tc.name, "TREATMENT") || strings.HasPrefix(tc.name, "SPLIT") {
-				if !strings.Contains(body, tc.name+" actions are not supported yet") {
+			if strings.HasPrefix(tc.name, "TREATMENT") && !strings.Contains(body, tc.name+" actions are not supported yet") {
+				t.Errorf("message: %s", body)
+			}
+			if strings.HasPrefix(tc.name, "SPLIT") || tc.name == "put unsupported" {
+				if !strings.Contains(body, "SPLIT actions are created by splitting a hive") {
 					t.Errorf("message: %s", body)
 				}
 			}

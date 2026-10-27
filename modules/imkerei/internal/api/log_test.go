@@ -17,7 +17,7 @@ import (
 var durations = regexp.MustCompile(`duration_ms=\d+`)
 
 // TestLogsHoldNoPersonalData runs a whole flow (sign-in, CRUD, boxes,
-// inspections, batch inspections, quick checks, the round, shares, the
+// inspections, batch inspections, quick checks, the round, splits, shares, the
 // member directory and its reconciliation, export, erase, refused calls) and checks the log: method, route, status
 // and duration only, no subject, name, token, member ID, credentials,
 // coordinates, notes, observed values, scores, warnings, tags or names of
@@ -37,7 +37,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		"Weiselnäpfchen", "bestiftet", "23.75", "Nieselregen", "913", "scattered", "Lindgrün", "#abcdef",
 		"Futterkranz", "Zuckerwasser", "Drohnenrahmen", "Rapshonig", "4711",
 		"456.5", "304.58", "0.75", "4.75", "no_brood", "swarm_preparation", "supersedure",
-		"Frühjahrsrunde", "Honigraum", "requires_treatment", "Wespennest",
+		"Frühjahrsrunde", "Honigraum", "requires_treatment", "Wespennest", "Kirschblütenableger", "Weiselzelle verschult",
 		bernd.sub, bernd.name, "Bernd", "Bienenfreund", clara.sub, "Clara", "sub-nobody-Lq8",
 		url.QueryEscape(secret), base64.StdEncoding.EncodeToString([]byte(clientID + ":" + url.QueryEscape(secret))),
 	}
@@ -132,6 +132,36 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	e.call(c, "GET", "/api/today/round/"+a.ID, nil)
 	e.call(c, "DELETE", "/api/quick-checks/"+qc.ID, nil)
 	e.call(c, "DELETE", "/api/batch-inspections/"+bi.ID, nil)
+	// A split, refused and done, its SPLIT actions and the undo: the name
+	// of the daughter and the notes.
+	e.call(c, "PUT", "/api/hives/"+h.ID+"/boxes", map[string]any{"boxes": []any{
+		map[string]any{"position": 0, "frameCount": 10, "hasExcluder": false, "type": "BROOD"}}})
+	var hb struct {
+		Boxes []struct {
+			ID string `json:"id"`
+		} `json:"boxes"`
+	}
+	decodeBody(t, e.call(c, "GET", "/api/hives/"+h.ID, nil), &hb)
+	splitBody := func(count any) map[string]any {
+		return map[string]any{"date": "2026-10-24T10:00:00.000Z", "newHiveName": "Kirschblütenableger", "notes": "Weiselzelle verschult",
+			"queenDisposition": "STAYED_WITH_SOURCE", "framesMoved": []any{map[string]any{"boxId": hb.Boxes[0].ID, "count": count}}}
+	}
+	e.call(c, "POST", "/api/hives/"+h.ID+"/split", splitBody(4711))
+	e.call(c, "POST", "/api/hives/"+h.ID+"/split", splitBody(11))
+	w = e.call(c, "POST", "/api/hives/"+h.ID+"/split", splitBody(2))
+	mustStatus(t, w, http.StatusCreated)
+	var sp struct {
+		SplitID   string `json:"splitId"`
+		NewHiveID string `json:"newHiveId"`
+	}
+	decodeBody(t, w, &sp)
+	e.call(c, "GET", "/api/hives/"+sp.NewHiveID, nil)
+	e.call(c, "GET", "/api/actions?type=SPLIT", nil)
+	e.call(c, "POST", "/api/actions", map[string]any{"hiveId": sp.NewHiveID, "type": "STATUS_CHANGE", "notes": "Weiselzelle verschult",
+		"details": map[string]any{"type": "STATUS_CHANGE", "toStatus": "Kirschblütenableger"}})
+	e.call(c, "POST", "/api/inspections", map[string]any{"hiveId": sp.NewHiveID, "date": "2026-10-25T10:00:00.000Z"})
+	e.call(c, "DELETE", "/api/hives/"+h.ID+"/splits/"+sp.SplitID, nil)
+	mustStatus(t, e.call(c, "DELETE", "/api/hives/"+h.ID+"/splits/"+sp.SplitID+"?force=true", nil), http.StatusOK)
 	e.call(c, "GET", "/api/inspections/status/overdue", nil)
 	e.call(c, "GET", "/api/inspections/status/due-today", nil)
 	e.call(c, "GET", "/api/hives/"+h.ID, nil)
@@ -203,6 +233,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		"route=/api/inspections/status/due-today", "route=/api/frame-sizes", "route=/api/actions", "route=/api/actions/{id}",
 		"route=/api/batch-inspections", "route=/api/batch-inspections/{id}/inspect", "route=/api/batch-inspections/{id}/skip",
 		"route=/api/quick-checks", "route=/api/quick-checks/{id}", "route=/api/today/round/{apiaryId}",
+		"route=/api/hives/{id}/split", "route=/api/hives/{id}/splits/{splitId}", "status=409",
 	} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("log lacks %q", want)

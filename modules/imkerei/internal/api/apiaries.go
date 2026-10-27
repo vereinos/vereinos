@@ -219,8 +219,8 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 }
 
 // fail answers err: 400 for validation, 404 for rows out of reach or none,
-// 403 when the role is not enough, 409 for a share that cannot be or an
-// ID that is taken, 503
+// 403 when the role is not enough, 409 for a share that cannot be, an
+// ID that is taken or a split to undo with records, 503
 // without a directory, 413 for a body too large, 500 (logged) for the
 // rest.
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -228,9 +228,20 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var tooLarge *http.MaxBytesError
 	var forbidden *store.ForbiddenError
 	var batch *store.BatchError
+	var split *store.SplitError
 	switch {
 	case errors.As(err, &bad):
 		writeError(w, http.StatusBadRequest, string(bad))
+	case errors.As(err, &split) && split.Missing:
+		writeError(w, http.StatusNotFound, split.Msg)
+	case errors.As(err, &split) && split.Conflict:
+		writeError(w, http.StatusConflict, split.Msg)
+	case errors.As(err, &split):
+		writeError(w, http.StatusBadRequest, split.Msg)
+	case errors.Is(err, store.ErrBothApiaries):
+		writeError(w, http.StatusForbidden, "A split needs write access to the apiaries of both hives")
+	case errors.Is(err, store.ErrSplitOtherOwner):
+		writeError(w, http.StatusForbidden, "A split can only go to an apiary of the same owner")
 	case errors.As(err, &batch) && batch.Missing:
 		writeError(w, http.StatusNotFound, batch.Msg)
 	case errors.As(err, &batch):

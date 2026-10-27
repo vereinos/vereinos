@@ -399,6 +399,11 @@ func (s *Store) createInspectionTx(ctx context.Context, tx *sql.Tx, actor Actor,
 	if err := applyFrameDelta(ctx, tx, in.HiveID, frames); err != nil {
 		return Inspection{}, err
 	}
+	if slices.ContainsFunc(in.Actions, isStatusChange) {
+		if err := recomputeStatus(ctx, tx, now, in.HiveID); err != nil {
+			return Inspection{}, err
+		}
+	}
 	in.CreatedAt, in.UpdatedAt = now, now
 	return in, nil
 }
@@ -410,7 +415,9 @@ func (s *Store) createInspectionTx(ctx context.Context, tx *sql.Tx, actor Actor,
 // type, notes and details stays with its ID and creator, the others go,
 // and new ones get the actor as their creator. Only the difference of
 // their frames goes to the brood boxes of the hive the inspection has
-// afterwards. Its actions follow a new hive or date. A new HiveID needs the same role at the
+// afterwards. Its actions follow a new hive or date. If a status change
+// is among the old or new actions, the status of the hive, and of the old
+// one after a move, follows the newest. A new HiveID needs the same role at the
 // apiary of that hive (ErrNotFound if the actor does not reach it, else a
 // *ForbiddenError) and the same owner (else ErrInspectionOtherOwner). An
 // error of change is returned as it is and nothing is stored.
@@ -485,7 +492,13 @@ func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, ch
 		if err != nil {
 			return err
 		}
-		return applyFrameDelta(ctx, tx, in.HiveID, delta+frames)
+		if err := applyFrameDelta(ctx, tx, in.HiveID, delta+frames); err != nil {
+			return err
+		}
+		if slices.ContainsFunc(actions, isStatusChange) || slices.ContainsFunc(in.Actions, isStatusChange) {
+			return recomputeStatus(ctx, tx, s.now(), slices.Compact([]string{in.HiveID, hive})...)
+		}
+		return nil
 	})
 	if err != nil {
 		return Inspection{}, err
@@ -496,7 +509,8 @@ func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, ch
 // DeleteInspection removes inspection id with its observations and
 // actions, where actor must be owner or editor. With revertFrames the
 // frames of its actions are taken back from the brood boxes first, else
-// the boxes stay.
+// the boxes stay. With a status change among its actions the status of
+// the hive follows the newest one left.
 func (s *Store) DeleteInspection(ctx context.Context, actor Actor, id string, revertFrames bool) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
 		in, err := getInspection(ctx, tx, actor, id, RoleEditor)
@@ -514,6 +528,9 @@ func (s *Store) DeleteInspection(ctx context.Context, actor Actor, id string, re
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM inspections WHERE id = ?`, id); err != nil {
 			return fmt.Errorf("store: delete inspection: %w", err)
+		}
+		if slices.ContainsFunc(in.Actions, isStatusChange) {
+			return recomputeStatus(ctx, tx, s.now(), in.HiveID)
 		}
 		return nil
 	})

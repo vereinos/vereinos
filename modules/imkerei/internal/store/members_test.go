@@ -13,6 +13,11 @@ import (
 )
 
 // dump returns every row of table as text, in a fixed order.
+// laterColumns were added to their table by a later migration. Old rows
+// have NULL there; dump leaves them out then, so that the migration tests
+// of older stages compare the rows as they were.
+var laterColumns = map[string]bool{"hives.parent_hive_id": true}
+
 func dump(t *testing.T, s *Store, table string) string {
 	t.Helper()
 	rows, err := s.db.Query(`SELECT * FROM ` + table + ` ORDER BY 1`)
@@ -35,6 +40,9 @@ func dump(t *testing.T, s *Store, table string) string {
 			t.Fatal(err)
 		}
 		for i, v := range vals {
+			if v == nil && laterColumns[table+"."+cols[i]] {
+				continue
+			}
 			b.WriteString(cols[i] + "=")
 			if v == nil {
 				b.WriteString("NULL")

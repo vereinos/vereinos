@@ -30,7 +30,19 @@ var ActionTypes = []string{ActionFeeding, ActionTreatment, ActionFrame, ActionHa
 	ActionMaintenance, ActionNote, ActionStatusChange, ActionSplit, ActionOther}
 
 // SupportedActionTypes are the action types the module stores so far.
-var SupportedActionTypes = []string{ActionFeeding, ActionFrame, ActionBoxConfiguration, ActionMaintenance, ActionNote, ActionOther}
+// SPLIT is among them, but only a split of a hive creates it (SplitHive).
+var SupportedActionTypes = []string{ActionFeeding, ActionFrame, ActionBoxConfiguration, ActionMaintenance, ActionNote,
+	ActionStatusChange, ActionSplit, ActionOther}
+
+// Roles of the two SPLIT actions of a split.
+const (
+	SplitSource = "SOURCE"
+	SplitNew    = "NEW"
+)
+
+// QueenDispositions are the values of queenDispositionSchema in
+// Stockkarte; the module only stores them until queens come.
+var QueenDispositions = []string{"STAYED_WITH_SOURCE", "MOVED_TO_NEW", "NEW_IS_QUEENLESS"}
 
 // Feeding is what a FEEDING action fed (FeedingAction of Stockkarte):
 // the old fields FeedType, Amount, Unit and Concentration and the v2
@@ -72,6 +84,26 @@ type Maintenance struct {
 	Status    string // CLEANED, REPLACED
 }
 
+// StatusChange is a change of the status of a hive (StatusChangeAction of
+// Stockkarte).
+type StatusChange struct {
+	// From is the status before; nil on input takes the status of the
+	// hive when the action is stored.
+	From *string
+	To   string
+}
+
+// Split is one half of a split (SplitAction of Stockkarte).
+type Split struct {
+	SplitID string
+	Role    string // SplitSource or SplitNew
+	// CounterpartHiveID is the other hive of the split, nil once it is
+	// deleted, and when read, nil if the actor does not reach it.
+	CounterpartHiveID *string
+	FramesMoved       int
+	QueenDisposition  string
+}
+
 // Action is something done at a hive (Action of Stockkarte), alone or at
 // an inspection. Only the details of its type are set.
 type Action struct {
@@ -88,6 +120,8 @@ type Action struct {
 	Frames           *int // FRAME: frames added (positive) or taken
 	BoxConfiguration *BoxConfiguration
 	Maintenance      *Maintenance
+	StatusChange     *StatusChange
+	Split            *Split
 	// CreatedBy is the subject that created the action, nil once it was
 	// erased or its share expired, and for changes of the boxes (read
 	// only).
@@ -108,25 +142,49 @@ func (a Action) frameDelta() int {
 	return 0
 }
 
-// sameAction reports whether a and b say the same: type, notes and
-// details. ID, hive, date, creator and what is read only do not count.
-func sameAction(a, b Action) bool {
-	return a.Type == b.Type && reflect.DeepEqual(a.Notes, b.Notes) && reflect.DeepEqual(a.Feeding, b.Feeding) &&
-		reflect.DeepEqual(a.Frames, b.Frames) && reflect.DeepEqual(a.BoxConfiguration, b.BoxConfiguration) &&
-		reflect.DeepEqual(a.Maintenance, b.Maintenance)
+// sameAction reports whether the stored action old and the new one a say
+// the same: type, notes and details. ID, hive, date, creator and what is
+// read only do not count. A status change of a without From matches any
+// From of old: storing it again would take the status of today.
+func sameAction(old, a Action) bool {
+	if a.StatusChange != nil && a.StatusChange.From == nil && old.StatusChange != nil {
+		c := *a.StatusChange
+		c.From = old.StatusChange.From
+		a.StatusChange = &c
+	}
+	return old.Type == a.Type && reflect.DeepEqual(old.Notes, a.Notes) && reflect.DeepEqual(old.Feeding, a.Feeding) &&
+		reflect.DeepEqual(old.Frames, a.Frames) && reflect.DeepEqual(old.BoxConfiguration, a.BoxConfiguration) &&
+		reflect.DeepEqual(old.Maintenance, a.Maintenance) && reflect.DeepEqual(old.StatusChange, a.StatusChange) &&
+		reflect.DeepEqual(old.Split, a.Split)
 }
 
+// validAction checks an action to create or change; a SPLIT only comes
+// from SplitHive.
 func validAction(a Action) error {
-	if !slices.Contains(SupportedActionTypes, a.Type) {
+	if !slices.Contains(SupportedActionTypes, a.Type) || a.Type == ActionSplit {
 		return fmt.Errorf("store: unsupported action type %q", a.Type)
 	}
 	missing := a.Type == ActionFeeding && a.Feeding == nil || a.Type == ActionFrame && a.Frames == nil ||
-		a.Type == ActionBoxConfiguration && a.BoxConfiguration == nil || a.Type == ActionMaintenance && a.Maintenance == nil
+		a.Type == ActionBoxConfiguration && a.BoxConfiguration == nil || a.Type == ActionMaintenance && a.Maintenance == nil ||
+		a.Type == ActionStatusChange && a.StatusChange == nil
 	if missing {
 		return fmt.Errorf("store: action of type %s without its details", a.Type)
 	}
+	if c := a.StatusChange; a.Type == ActionStatusChange {
+		if err := validStatus(c.To); err != nil {
+			return err
+		}
+		if c.From != nil {
+			if err := validStatus(*c.From); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
+
+// isStatusChange reports whether a is a status change.
+func isStatusChange(a Action) bool { return a.Type == ActionStatusChange }
 
 // actionColumns need the aliases ac (actions), h (hives), x (access, or
 // a constant role) and those of actionDetails.
@@ -136,12 +194,15 @@ const actionColumns = `ac.id, ac.hive_id, ac.inspection_id, ac.type, ac.notes, a
 	f.amount_g, f.density, f.sugar_content, f.sugar_g, f.water_added_ml,
 	fr.quantity,
 	bc.action_id IS NOT NULL, bc.boxes_added, bc.boxes_removed, bc.frames_added, bc.frames_removed, bc.total_boxes, bc.total_frames, bc.boxes,
-	m.component, m.status`
+	m.component, m.status,
+	sc.from_status, sc.to_status,
+	sp.split_id, sp.role, sp.counterpart_hive_id, sp.frames_moved, sp.queen_disposition`
 
 // actionDetails joins the details of every type: one query for any
 // number of actions.
 const actionDetails = ` LEFT JOIN feeding_actions f ON f.action_id = ac.id LEFT JOIN frame_actions fr ON fr.action_id = ac.id
-	LEFT JOIN box_configuration_actions bc ON bc.action_id = ac.id LEFT JOIN maintenance_actions m ON m.action_id = ac.id `
+	LEFT JOIN box_configuration_actions bc ON bc.action_id = ac.id LEFT JOIN maintenance_actions m ON m.action_id = ac.id
+	LEFT JOIN status_change_actions sc ON sc.action_id = ac.id LEFT JOIN split_actions sp ON sp.action_id = ac.id `
 
 // actionsFrom joins actions with their hive, the access of the actor and
 // their details.
@@ -153,14 +214,17 @@ func scanAction(row scanner) (Action, error) {
 	var date, created, updated string
 	var hasFeeding, hasBoxes bool
 	var feedType, unit, concentration, feedTypeID, enteredUnit, boxes, component, status sql.NullString
+	var fromStatus, toStatus, splitID, splitRole, counterpart, queen sql.NullString
 	var amount, enteredAmount, amountG, density, sugarContent, sugarG, water sql.NullFloat64
-	var frames, boxesAdded, boxesRemoved, framesAdded, framesRemoved, totalBoxes, totalFrames sql.NullInt64
+	var frames, boxesAdded, boxesRemoved, framesAdded, framesRemoved, totalBoxes, totalFrames, framesMoved sql.NullInt64
 	if err := row.Scan(&a.ID, &a.HiveID, &inspection, &a.Type, &notes, &date, &by, &a.ApiaryID, &a.Role, &created, &updated,
 		&hasFeeding, &feedType, &amount, &unit, &concentration, &feedTypeID, &enteredAmount, &enteredUnit,
 		&amountG, &density, &sugarContent, &sugarG, &water,
 		&frames,
 		&hasBoxes, &boxesAdded, &boxesRemoved, &framesAdded, &framesRemoved, &totalBoxes, &totalFrames, &boxes,
-		&component, &status); err != nil {
+		&component, &status,
+		&fromStatus, &toStatus,
+		&splitID, &splitRole, &counterpart, &framesMoved, &queen); err != nil {
 		return Action{}, err
 	}
 	a.InspectionID, a.Notes, a.CreatedBy = optString(inspection), optString(notes), optString(by)
@@ -200,6 +264,13 @@ func scanAction(row scanner) (Action, error) {
 	}
 	if component.Valid {
 		a.Maintenance = &Maintenance{Component: component.String, Status: status.String}
+	}
+	if toStatus.Valid {
+		a.StatusChange = &StatusChange{From: optString(fromStatus), To: toStatus.String}
+	}
+	if splitID.Valid {
+		a.Split = &Split{SplitID: splitID.String, Role: splitRole.String, CounterpartHiveID: optString(counterpart),
+			FramesMoved: int(framesMoved.Int64), QueenDisposition: queen.String}
 	}
 	return a, nil
 }
@@ -289,6 +360,14 @@ func insertActionDetails(ctx context.Context, tx *sql.Tx, a Action) error {
 	case ActionMaintenance:
 		_, err = tx.ExecContext(ctx, `INSERT INTO maintenance_actions (action_id, component, status) VALUES (?, ?, ?)`,
 			a.ID, a.Maintenance.Component, a.Maintenance.Status)
+	case ActionStatusChange:
+		// Without a status before, the one of the hive now (createActionDetails).
+		_, err = tx.ExecContext(ctx, `INSERT INTO status_change_actions (action_id, from_status, to_status)
+			VALUES (?, COALESCE(?, (SELECT status FROM hives WHERE id = ?)), ?)`, a.ID, a.StatusChange.From, a.HiveID, a.StatusChange.To)
+	case ActionSplit:
+		p := a.Split
+		_, err = tx.ExecContext(ctx, `INSERT INTO split_actions (action_id, split_id, role, counterpart_hive_id, frames_moved, queen_disposition)
+			VALUES (?, ?, ?, ?, ?, ?)`, a.ID, p.SplitID, p.Role, p.CounterpartHiveID, p.FramesMoved, p.QueenDisposition)
 	}
 	if err != nil {
 		return fmt.Errorf("store: insert action details: %w", err)
@@ -335,7 +414,63 @@ func (s *Store) Actions(ctx context.Context, actor Actor, f ActionFilter) ([]Act
 		q += ` AND ac.date <= :to`
 		args = append(args, sql.Named("to", FormatTime(*f.To)))
 	}
-	return queryActions(ctx, s.db, q+` ORDER BY ac.date DESC, ac.id`, args...)
+	list, err := queryActions(ctx, s.db, q+` ORDER BY ac.date DESC, ac.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	if err := hideCounterparts(ctx, s.db, actor, list); err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+// hideCounterparts drops the counterpart of every split in list that
+// actor does not reach, with one query: a link to a hive of an apiary
+// the actor was never shared must not show.
+func hideCounterparts(ctx context.Context, q querier, actor Actor, list []Action) error {
+	var ids []string
+	for _, a := range list {
+		if a.Split != nil && a.Split.CounterpartHiveID != nil {
+			ids = append(ids, *a.Split.CounterpartHiveID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	reached, err := reachedHives(ctx, q, actor, ids)
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		if p := list[i].Split; p != nil && p.CounterpartHiveID != nil && !reached[*p.CounterpartHiveID] {
+			c := *p
+			c.CounterpartHiveID = nil
+			list[i].Split = &c
+		}
+	}
+	return nil
+}
+
+// reachedHives returns which of the hives ids actor reaches.
+func reachedHives(ctx context.Context, q querier, actor Actor, ids []string) (map[string]bool, error) {
+	rows, err := q.QueryContext(ctx, accessCTE+`SELECT h.id FROM hives h JOIN access x ON x.apiary_id = h.apiary_id
+		WHERE h.id IN (SELECT value FROM json_each(:ids))`, actor.args(sql.Named("ids", idList(ids)))...)
+	if err != nil {
+		return nil, fmt.Errorf("store: reached hives: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("store: reached hives: %w", err)
+		}
+		out[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: reached hives: %w", err)
+	}
+	return out, nil
 }
 
 // getAction returns action id if actor's role at its apiary is at least
@@ -353,6 +488,9 @@ func getAction(ctx context.Context, q querier, actor Actor, id string, need Role
 	if !list[0].Role.allows(need) {
 		return Action{}, &ForbiddenError{Role: list[0].Role}
 	}
+	if err := hideCounterparts(ctx, q, actor, list); err != nil {
+		return Action{}, err
+	}
 	return list[0], nil
 }
 
@@ -361,6 +499,7 @@ func getAction(ctx context.Context, q querier, actor Actor, id string, need Role
 // (ErrNotFound if it does not reach the hive, else a *ForbiddenError).
 // The actor is stored as its creator; a zero date is now. Frames of a
 // FRAME action do not change the boxes: only actions at inspections do.
+// A status change sets the status of the hive if it is the newest.
 func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action, error) {
 	a.ID, a.InspectionID, a.CreatedBy = s.newID(), nil, &actor.Sub
 	if a.Date.IsZero() {
@@ -373,7 +512,13 @@ func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action
 		if _, err := writableHive(ctx, tx, actor, a.HiveID, RoleEditor); err != nil {
 			return err
 		}
-		return insertAction(ctx, tx, a, s.now())
+		if err := insertAction(ctx, tx, a, s.now()); err != nil {
+			return err
+		}
+		if isStatusChange(a) {
+			return recomputeStatus(ctx, tx, s.now(), a.HiveID)
+		}
+		return nil
 	})
 	if err != nil {
 		return Action{}, err
@@ -387,7 +532,14 @@ func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action
 // change is returned as it is and nothing is stored. For an action at an
 // inspection the change of its frames goes to the brood boxes, as a PATCH
 // of the inspection would do, so the frames of the stored actions stay
-// what the boxes got; an action of its own leaves the boxes alone.
+// what the boxes got; an action of its own leaves the boxes alone. A
+// status change without From keeps the From it had. If the action is or
+// was a status change, the status of the hive follows the newest.
+//
+// A SPLIT changes only its date and notes (updateSplitActionPair of
+// Stockkarte); change must leave its type. A new date goes to the other
+// half and to the installation date of the daughter. The actor needs
+// write access at the apiaries of both hives (else ErrBothApiaries).
 func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change func(*Action) error) (Action, error) {
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		a, err := getAction(ctx, tx, actor, id, RoleEditor)
@@ -399,6 +551,14 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 			return err
 		}
 		a.ID, a.HiveID, a.InspectionID, a.CreatedBy = old.ID, old.HiveID, old.InspectionID, old.CreatedBy
+		if old.Type == ActionSplit {
+			return s.updateSplitAction(ctx, tx, actor, old, a)
+		}
+		if a.StatusChange != nil && a.StatusChange.From == nil && old.StatusChange != nil {
+			c := *a.StatusChange
+			c.From = old.StatusChange.From
+			a.StatusChange = &c
+		}
 		if err := validAction(a); err != nil {
 			return err
 		}
@@ -415,7 +575,13 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 		if err := deleteActionDetails(ctx, tx, id); err != nil {
 			return err
 		}
-		return insertActionDetails(ctx, tx, a)
+		if err := insertActionDetails(ctx, tx, a); err != nil {
+			return err
+		}
+		if isStatusChange(a) || isStatusChange(old) {
+			return recomputeStatus(ctx, tx, s.now(), a.HiveID)
+		}
+		return nil
 	})
 	if err != nil {
 		return Action{}, err
@@ -424,7 +590,8 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 }
 
 func deleteActionDetails(ctx context.Context, tx *sql.Tx, id string) error {
-	for _, table := range []string{"feeding_actions", "frame_actions", "box_configuration_actions", "maintenance_actions"} {
+	for _, table := range []string{"feeding_actions", "frame_actions", "box_configuration_actions", "maintenance_actions",
+		"status_change_actions", "split_actions"} {
 		// The table names are constants of this function.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE action_id = ?`, id); err != nil {
 			return fmt.Errorf("store: delete action details: %w", err)
@@ -436,12 +603,20 @@ func deleteActionDetails(ctx context.Context, tx *sql.Tx, id string) error {
 // DeleteAction removes action id with its details, where actor must be
 // owner or editor. The frames of an action at an inspection are taken back
 // from the brood boxes, as a PATCH of the inspection without it would do;
-// an action of its own leaves the boxes alone.
+// an action of its own leaves the boxes alone. Without a status change
+// the status of the hive follows the newest one left; with none left it
+// stays.
+//
+// A SPLIT goes with its other half; hives and boxes stay. The actor needs
+// write access at the apiaries of both hives (else ErrBothApiaries).
 func (s *Store) DeleteAction(ctx context.Context, actor Actor, id string) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
 		a, err := getAction(ctx, tx, actor, id, RoleEditor)
 		if err != nil {
 			return err
+		}
+		if a.Type == ActionSplit && a.Split != nil {
+			return deleteSplitPair(ctx, tx, actor, a)
 		}
 		if a.InspectionID != nil {
 			if err := applyFrameDelta(ctx, tx, a.HiveID, -a.frameDelta()); err != nil {
@@ -451,8 +626,28 @@ func (s *Store) DeleteAction(ctx context.Context, actor Actor, id string) error 
 		if _, err := tx.ExecContext(ctx, `DELETE FROM actions WHERE id = ?`, id); err != nil {
 			return fmt.Errorf("store: delete action: %w", err)
 		}
+		if isStatusChange(a) {
+			return recomputeStatus(ctx, tx, s.now(), a.HiveID)
+		}
 		return nil
 	})
+}
+
+// recomputeStatus sets the status of each of hives to to_status of its
+// newest STATUS_CHANGE action, by date, then ID
+// (recomputeHiveStatusFromChanges of Stockkarte). A hive without one keeps
+// its status; updated_at changes only with the status.
+func recomputeStatus(ctx context.Context, tx *sql.Tx, now time.Time, hives ...string) error {
+	for _, hive := range hives {
+		_, err := tx.ExecContext(ctx, `UPDATE hives SET status = n.to_status, updated_at = ?
+			FROM (SELECT sc.to_status FROM actions ac JOIN status_change_actions sc ON sc.action_id = ac.id
+				WHERE ac.hive_id = ? ORDER BY ac.date DESC, ac.id DESC LIMIT 1) n
+			WHERE hives.id = ? AND hives.status <> n.to_status`, FormatTime(now), hive, hive)
+		if err != nil {
+			return fmt.Errorf("store: status of hive: %w", err)
+		}
+	}
+	return nil
 }
 
 // insertInspectionActions stores actions for inspection in, with its
