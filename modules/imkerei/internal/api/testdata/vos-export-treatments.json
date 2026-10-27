@@ -117,6 +117,7 @@
   "authoredActions": [],
   "authoredQuickChecks": [],
   "authorMissingSince": null,
+  "feedTypes": [],
   "treatmentProducts": [
     {
       "id": "00000000-0000-4000-8000-000000000004",

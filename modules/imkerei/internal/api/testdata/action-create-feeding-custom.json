@@ -1,0 +1,23 @@
+{
+  "id": "00000000-0000-4000-8000-000000000005",
+  "hiveId": "00000000-0000-4000-8000-000000000002",
+  "inspectionId": null,
+  "harvestId": null,
+  "date": "2026-10-20T17:00:00.000Z",
+  "type": "FEEDING",
+  "notes": "abends",
+  "details": {
+    "type": "FEEDING",
+    "feedType": "Mein Sirup",
+    "amount": 2,
+    "unit": "l",
+    "feedTypeId": "00000000-0000-4000-8000-000000000003",
+    "enteredAmount": 2,
+    "enteredUnit": "l",
+    "amountG": 2600,
+    "density": 1.3,
+    "sugarContent": 70,
+    "sugarG": 1820
+  },
+  "createdByUserName": "Anna Imkerin"
+}

@@ -105,6 +105,16 @@
   "authoredActions": [],
   "authoredQuickChecks": [],
   "authorMissingSince": null,
+  "feedTypes": [
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "label": "Mein Sirup",
+      "form": "INVERT_SYRUP",
+      "density": 1.3,
+      "sugarContent": 70,
+      "archived": false
+    }
+  ],
   "treatmentProducts": [],
   "stockItems": [],
   "heldMedicineRecords": []

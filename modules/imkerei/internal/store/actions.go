@@ -145,15 +145,17 @@ func (a Action) frameDelta() int {
 
 // sameAction reports whether the stored action old and the new one a say
 // the same: type, notes and details. ID, hive, date, creator and what is
-// read only do not count, nor what a treatment copied from its product. A status change of a without From matches any
-// From of old: storing it again would take the status of today.
+// read only do not count, nor what a feeding or treatment copied from its
+// feed type or product and what the module derived. A status change of a
+// without From matches any From of old: storing it again would take the
+// status of today.
 func sameAction(old, a Action) bool {
 	if a.StatusChange != nil && a.StatusChange.From == nil && old.StatusChange != nil {
 		c := *a.StatusChange
 		c.From = old.StatusChange.From
 		a.StatusChange = &c
 	}
-	return old.Type == a.Type && reflect.DeepEqual(old.Notes, a.Notes) && reflect.DeepEqual(old.Feeding, a.Feeding) &&
+	return old.Type == a.Type && reflect.DeepEqual(old.Notes, a.Notes) && sameFeeding(old.Feeding, a.Feeding) &&
 		sameTreatment(old.Treatment, a.Treatment) &&
 		reflect.DeepEqual(old.Frames, a.Frames) && reflect.DeepEqual(old.BoxConfiguration, a.BoxConfiguration) &&
 		reflect.DeepEqual(old.Maintenance, a.Maintenance) && reflect.DeepEqual(old.StatusChange, a.StatusChange) &&
@@ -188,6 +190,16 @@ func validAction(a Action) error {
 
 // isStatusChange reports whether a is a status change.
 func isStatusChange(a Action) bool { return a.Type == ActionStatusChange }
+
+// resolveDetails takes the copies a feeding or treatment makes of its
+// feed type or product before a is written (resolveFeeding,
+// resolveTreatment); a.HiveID must be set.
+func resolveDetails(ctx context.Context, q querier, a *Action) error {
+	if err := resolveFeeding(ctx, q, a); err != nil {
+		return err
+	}
+	return resolveTreatment(ctx, q, a)
+}
 
 // actionColumns need the aliases ac (actions), h (hives), x (access, or
 // a constant role) and those of actionDetails.
@@ -529,7 +541,8 @@ func getAction(ctx context.Context, q querier, actor Actor, id string, need Role
 // A status change sets the status of the hive if it is the newest. A
 // treatment takes name and withdrawal period of its product
 // (ErrUnknownProduct if the keeper may not use it) and books its
-// consumption.
+// consumption; a feeding takes label, density and sugar content of its
+// feed type (ErrUnknownFeedType) and its derived amounts.
 func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action, error) {
 	a.ID, a.InspectionID, a.CreatedBy = s.newID(), nil, &actor.Sub
 	if a.Date.IsZero() {
@@ -542,7 +555,7 @@ func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action
 		if _, err := writableHive(ctx, tx, actor, a.HiveID, RoleEditor); err != nil {
 			return err
 		}
-		if err := resolveTreatment(ctx, tx, &a); err != nil {
+		if err := resolveDetails(ctx, tx, &a); err != nil {
 			return err
 		}
 		if err := insertAction(ctx, tx, a, s.now()); err != nil {
@@ -572,7 +585,8 @@ func (s *Store) CreateAction(ctx context.Context, actor Actor, a Action) (Action
 // status change without From keeps the From it had. If the action is or
 // was a status change, the status of the hive follows the newest. A
 // treatment that changes takes its product anew and rebooks its
-// consumption; an unchanged one keeps what it copied.
+// consumption, a feeding that changes its feed type; an unchanged one
+// keeps what it copied.
 //
 // A SPLIT changes only its date and notes (updateSplitActionPair of
 // Stockkarte); change must leave its type. A new date goes to the other
@@ -589,6 +603,10 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 			t := *a.Treatment
 			a.Treatment = &t
 		}
+		if a.Feeding != nil {
+			f := *a.Feeding
+			a.Feeding = &f
+		}
 		if err := change(&a); err != nil {
 			return err
 		}
@@ -604,11 +622,16 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 		if err := validAction(a); err != nil {
 			return err
 		}
-		if old.Type == ActionTreatment && a.Type == ActionTreatment && sameTreatment(old.Treatment, a.Treatment) {
-			// Unchanged: the copies stay as they were written.
+		// Unchanged details keep the copies as they were written.
+		switch {
+		case old.Type == ActionTreatment && a.Type == ActionTreatment && sameTreatment(old.Treatment, a.Treatment):
 			a.Treatment = old.Treatment
-		} else if err := resolveTreatment(ctx, tx, &a); err != nil {
-			return err
+		case old.Type == ActionFeeding && a.Type == ActionFeeding && sameFeeding(old.Feeding, a.Feeding):
+			a.Feeding = old.Feeding
+		default:
+			if err := resolveDetails(ctx, tx, &a); err != nil {
+				return err
+			}
 		}
 		if a.InspectionID != nil {
 			if err := applyFrameDelta(ctx, tx, a.HiveID, a.frameDelta()-old.frameDelta()); err != nil {
@@ -712,7 +735,7 @@ func (s *Store) insertInspectionActions(ctx context.Context, tx *sql.Tx, actor A
 		if err := validAction(a); err != nil {
 			return 0, err
 		}
-		if err := resolveTreatment(ctx, tx, &a); err != nil {
+		if err := resolveDetails(ctx, tx, &a); err != nil {
 			return 0, err
 		}
 		if err := insertAction(ctx, tx, a, now); err != nil {

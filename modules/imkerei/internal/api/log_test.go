@@ -40,6 +40,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		"456.5", "304.58", "0.75", "4.75", "no_brood", "swarm_preparation", "supersedure",
 		"Frühjahrsrunde", "Honigraum", "requires_treatment", "Wespennest", "Kirschblütenableger", "Weiselzelle verschult",
 		"Varroa-Geheimmittel", "CH-31337", "Imkerhof Sonnenschein", "Rechnung-0815", "Siebentagekur", "6543.21", "Kellerregal",
+		"Geheimsirup", "SCHLEIM", "1.987", "71.23",
 		bernd.sub, bernd.name, "Bernd", "Bienenfreund", clara.sub, "Clara", "sub-nobody-Lq8",
 		url.QueryEscape(secret), base64.StdEncoding.EncodeToString([]byte(clientID + ":" + url.QueryEscape(secret))),
 	}
@@ -202,6 +203,22 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		"productId": store.NewUUID(), "unit": "ml", "lotNumber": "CH-31337", "duration": "Siebentagekur"}})
 	e.call(cr, "GET", "/api/inventory/medicine-records?from=2026-01-01T00:00:00.000Z&to=2026-12-31T23:59:59.999Z", nil)
 	e.call(c, "GET", "/api/inventory/medicine-records?from=2026-01-01T00:00:00.000Z&to=2026-12-31T23:59:59.999Z", nil)
+	// Feed types: label, form, density and sugar content are markers, also
+	// in refused requests and in feedings that name them.
+	var ft idJSON
+	decodeBody(t, e.call(c, "POST", "/api/users/feed-types", map[string]any{"label": "Geheimsirup", "form": "INVERT_SYRUP", "density": 1.987,
+		"sugarContent": 71.23}), &ft)
+	e.call(c, "POST", "/api/users/feed-types", map[string]any{"label": "Geheimsirup", "form": "SYRUP", "sugarContent": 71.23})
+	e.call(c, "POST", "/api/users/feed-types", map[string]any{"label": "Geheimsirup", "form": "SCHLEIM", "sugarContent": 71.23})
+	e.call(c, "PUT", "/api/users/feed-types/"+ft.ID, map[string]any{"label": "Geheimsirup", "density": 1.987, "sugarContent": 71.23, "archived": true})
+	e.call(c, "PUT", "/api/users/feed-types/"+ft.ID, map[string]any{"label": "Geheimsirup", "density": 1.987, "sugarContent": 171.23})
+	e.call(c, "GET", "/api/users/feed-types", nil)
+	e.call(c, "GET", "/api/users/feed-types?apiaryId="+a.ID, nil)
+	e.call(c, "POST", "/api/actions", map[string]any{"hiveId": h.ID, "type": "FEEDING", "details": map[string]any{
+		"type": "FEEDING", "feedType": "Geheimsirup", "feedTypeId": ft.ID, "amount": 1.987, "unit": "l"}})
+	e.call(c, "POST", "/api/actions", map[string]any{"hiveId": h.ID, "type": "FEEDING", "details": map[string]any{
+		"type": "FEEDING", "feedType": "Geheimsirup", "feedTypeId": store.NewUUID(), "amount": 1.987, "unit": "l"}})
+	e.call(c, "DELETE", "/api/users/feed-types/"+ft.ID, nil)
 	e.call(c, "DELETE", "/api/hives/"+h.ID, nil)
 	// Shares: add, list, change, the directory, a helper who goes
 	// missing and comes back, a failing directory, leaving.
@@ -275,6 +292,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		"route=/api/quick-checks", "route=/api/quick-checks/{id}", "route=/api/today/round/{apiaryId}",
 		"route=/api/hives/{id}/split", "route=/api/hives/{id}/splits/{splitId}", "status=409",
 		"route=/api/treatment-products", "route=/api/treatment-products/{id}", "route=/api/veterinary-medicines",
+		"route=/api/users/feed-types", "route=/api/users/feed-types/{id}",
 		"route=/api/inventory/items", "route=/api/inventory/items/{id}", "route=/api/inventory/items/{id}/movements",
 		"route=/api/inventory/items/{id}/lots", "route=/api/inventory/medicine-records",
 	} {

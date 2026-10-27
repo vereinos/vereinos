@@ -293,8 +293,8 @@ func TestTreatmentCopyAPI(t *testing.T) {
 }
 
 // TestTreatmentProductID: a treatment takes built-in products and those
-// of the keeper; a helper brings none of his own; he sees the keeper's
-// with the apiary.
+// of the keeper; a helper brings none of his own; an editor sees the
+// keeper's with the apiary, a viewer does not.
 func TestTreatmentProductID(t *testing.T) {
 	s := newShared(t)
 	mine := s.create(s.anna, "/api/treatment-products", map[string]any{"name": "Oxalsäure der Halterin", "physicalForm": "LIQUID"})
@@ -357,7 +357,8 @@ func TestTreatmentProductID(t *testing.T) {
 	if got := names(s.bernd, "?apiaryId="+s.a.ID); !slices.Equal(got, []string{"Mittel des Helfers", "Oxalsäure der Halterin"}) {
 		t.Errorf("Bernd's products at Anna's apiary: %v", got)
 	}
-	if got := names(s.clara, "?apiaryId="+s.a.ID); !slices.Equal(got, []string{"Oxalsäure der Halterin"}) {
+	// A viewer cannot treat: she sees the built-in products and her own only.
+	if got := names(s.clara, "?apiaryId="+s.a.ID); len(got) != 0 {
 		t.Errorf("Clara's products at Anna's apiary: %v", got)
 	}
 	r := httptest.NewRequest("GET", "/api/treatment-products", nil)

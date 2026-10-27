@@ -126,20 +126,18 @@ func queryProducts(ctx context.Context, q querier, query string, args ...any) ([
 // TreatmentProducts returns the built-in products and those of actor, by
 // built in first, then name (findAll of Stockkarte). With apiary, which
 // actor must reach (else ErrNotFound), those of its keeper come too, so
-// helpers can treat with the keeper's medicines.
+// helpers who may write there can treat with the keeper's medicines; a
+// viewer gets only the built-in ones and its own.
 func (s *Store) TreatmentProducts(ctx context.Context, actor Actor, apiary string) ([]TreatmentProduct, error) {
 	owners := []string{actor.Sub}
 	if apiary != "" {
-		var owner string
-		err := s.db.QueryRowContext(ctx, accessCTE+`SELECT a.owner_sub FROM apiaries a JOIN access x ON x.apiary_id = a.id WHERE a.id = :id`,
-			actor.args(sql.Named("id", apiary))...).Scan(&owner)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
-		}
+		keeper, err := keeperFor(ctx, s.db, actor, apiary, RoleEditor)
 		if err != nil {
-			return nil, fmt.Errorf("store: treatment products: %w", err)
+			return nil, err
 		}
-		owners = append(owners, owner)
+		if keeper != "" {
+			owners = append(owners, keeper)
+		}
 	}
 	own, err := queryProducts(ctx, s.db, `SELECT `+productColumns+` FROM treatment_products p
 		WHERE p.owner_sub IN (SELECT value FROM json_each(?))`, idList(owners))

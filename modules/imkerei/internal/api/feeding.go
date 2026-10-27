@@ -2,155 +2,13 @@ package api
 
 import (
 	"math"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 )
 
-// feedSpec is a built-in feed type (FeedTypeSpec of Stockkarte's
-// feeding.ts): density in g/ml at about 20 °C, nil for solid feeds that
-// are weighed, and sugar in % by weight.
-type feedSpec struct {
-	id, label string
-	density   *float64
-	sugar     float64
-}
-
 func ptr[T any](v T) *T { return &v }
-
-// builtinFeedTypes are BUILTIN_FEED_TYPES of Stockkarte with their
-// literature values. Feed types of one's own come later.
-var builtinFeedTypes = []feedSpec{
-	{"SYRUP_1_1", "Syrup 1:1", ptr(1.23), 50},
-	{"SYRUP_3_2", "Syrup 3:2", ptr(1.31), 61.5},
-	{"SYRUP_2_1", "Syrup 2:1", ptr(1.33), 66.7},
-	{"APIINVERT", "Apiinvert", ptr(1.28), 72.7},
-	{"FONDANT", "Fondant", nil, 88},
-	{"CANDY", "Candy", nil, 100},
-	{"DRY_SUGAR", "Dry sugar", nil, 100},
-	{"HONEY", "Honey", ptr(1.42), 80},
-	{"POLLEN_PATTY", "Pollen patty", nil, 0},
-	{"PROTEIN_CANDY", "Protein candy", nil, 0},
-}
-
-func builtinFeedType(id string) (feedSpec, bool) {
-	i := slices.IndexFunc(builtinFeedTypes, func(f feedSpec) bool { return f.id == id })
-	if i < 0 {
-		return feedSpec{}, false
-	}
-	return builtinFeedTypes[i], true
-}
-
-// feedUnit is a unit of FEED_ENTRY_UNITS with its grams, or millilitres
-// for a volume, which needs the density.
-type feedUnit struct {
-	unit   string
-	factor float64
-	volume bool
-}
-
-var feedEntryUnits = []feedUnit{{"g", 1, false}, {"kg", 1000, false}, {"ml", 1, true}, {"l", 1000, true}}
-
-func feedEntryUnit(unit string) (feedUnit, bool) {
-	i := slices.IndexFunc(feedEntryUnits, func(u feedUnit) bool { return u.unit == unit })
-	if i < 0 {
-		return feedUnit{}, false
-	}
-	return feedEntryUnits[i], true
-}
-
-// toIDForm is "Syrup 2:1" → "SYRUP_2_1": runs of other characters split
-// the name.
-func toIDForm(name string) string {
-	return strings.Join(strings.FieldsFunc(strings.ToUpper(name), func(r rune) bool {
-		return (r < 'A' || r > 'Z') && (r < '0' || r > '9')
-	}), "_")
-}
-
-// legacyFeedType is legacyFeedToBuiltinId of Stockkarte: an old feed
-// type with its concentration.
-func legacyFeedType(feedType string, concentration *string) string {
-	switch strings.ToUpper(feedType) {
-	case "SYRUP":
-		switch {
-		case concentration != nil && *concentration == "2:1":
-			return "SYRUP_2_1"
-		case concentration != nil && *concentration == "3:2":
-			return "SYRUP_3_2"
-		}
-		return "SYRUP_1_1"
-	case "HONEY", "CANDY", "POLLEN_PATTY", "PROTEIN_CANDY":
-		return strings.ToUpper(feedType)
-	}
-	return ""
-}
-
-// builtinFeedTypeID is builtinFeedTypeId of Stockkarte: the built-in feed
-// type a feeding names by feedTypeId, by feedType as an id (SYRUP_2_1) or
-// a label ("Syrup 2:1", any case), or as an old type with its
-// concentration (SYRUP + 3:2). "" for a feed of free text.
-func builtinFeedTypeID(f store.Feeding) string {
-	if f.FeedTypeID != nil {
-		if spec, ok := builtinFeedType(*f.FeedTypeID); ok {
-			return spec.id
-		}
-		return ""
-	}
-	if spec, ok := builtinFeedType(toIDForm(f.FeedType)); ok {
-		return spec.id
-	}
-	name := strings.TrimSpace(f.FeedType)
-	for _, spec := range builtinFeedTypes {
-		if strings.EqualFold(spec.label, name) {
-			return spec.id
-		}
-	}
-	return legacyFeedType(f.FeedType, f.Concentration)
-}
-
-// deriveFeeding is deriveFeeding of Stockkarte: it fills the v2 fields
-// from the feed type, unless the client sent density or sugar content.
-// Unlike there, amountG and sugarG always come from the module: values of
-// the client are dropped, also where they cannot be derived (a volume
-// without density, a feed of free text), so reports add up only what the
-// module computed.
-func deriveFeeding(f store.Feeding) store.Feeding {
-	id := builtinFeedTypeID(f)
-	spec, known := builtinFeedType(id)
-	if f.FeedTypeID == nil && known {
-		f.FeedTypeID = &spec.id
-	}
-	if f.EnteredAmount == nil {
-		f.EnteredAmount = ptr(f.Amount)
-	}
-	if f.EnteredUnit == nil {
-		if u, ok := feedEntryUnit(strings.ToLower(strings.TrimSpace(f.Unit))); ok {
-			f.EnteredUnit = &u.unit
-		}
-	}
-	if f.Density == nil && known && spec.density != nil {
-		f.Density = ptr(*spec.density)
-	}
-	if f.SugarContent == nil && known {
-		f.SugarContent = ptr(spec.sugar)
-	}
-	f.AmountG, f.SugarG = nil, nil
-	if f.EnteredUnit != nil {
-		u, _ := feedEntryUnit(*f.EnteredUnit)
-		switch {
-		case !u.volume:
-			f.AmountG = ptr(*f.EnteredAmount * u.factor)
-		case f.Density != nil:
-			f.AmountG = ptr(*f.EnteredAmount * u.factor * *f.Density)
-		}
-	}
-	if f.AmountG != nil && f.SugarContent != nil {
-		f.SugarG = ptr(*f.AmountG * *f.SugarContent / 100)
-	}
-	return f
-}
 
 // Limits of a feeding (the schema of Stockkarte has none).
 const (
@@ -162,7 +20,8 @@ const (
 )
 
 // feedingInput is feedingActionDetailsSchema of Stockkarte with the old
-// and the v2 fields. amountG and sugarG are checked and then derived anew.
+// and the v2 fields. amountG and sugarG are checked and then derived anew
+// by the store, which also takes the feed type of one's own.
 type feedingInput struct {
 	Type          string   `json:"type"`
 	FeedType      *string  `json:"feedType"`
@@ -180,7 +39,8 @@ type feedingInput struct {
 }
 
 // feeding validates in. Errors name fields, never values: feedType and
-// concentration are free text.
+// concentration are free text. feedTypeId is a built-in id or a UUID,
+// which the store checks against the feed types of the keeper.
 func (in feedingInput) feeding() (store.Feeding, error) {
 	const p = "details."
 	switch {
@@ -224,23 +84,23 @@ func (in feedingInput) feeding() (store.Feeding, error) {
 		}
 	}
 	if in.EnteredUnit != nil {
-		if _, ok := feedEntryUnit(*in.EnteredUnit); !ok {
+		if _, ok := store.FeedEntryUnit(*in.EnteredUnit); !ok {
 			return store.Feeding{}, badRequest(p + "enteredUnit must be one of g, kg, ml, l")
 		}
 	}
-	if in.FeedTypeID != nil {
-		if store.IsUUID(strings.ToLower(*in.FeedTypeID)) {
-			return store.Feeding{}, badRequest(p + "feedTypeId: custom feed types are not supported yet")
-		}
-		if _, ok := builtinFeedType(*in.FeedTypeID); !ok {
-			return store.Feeding{}, badRequest(p + "feedTypeId must be a built-in feed type")
+	feedTypeID := in.FeedTypeID
+	if feedTypeID != nil {
+		if id := strings.ToLower(*feedTypeID); store.IsUUID(id) {
+			feedTypeID = &id
+		} else if _, ok := store.BuiltinFeedType(*feedTypeID); !ok {
+			return store.Feeding{}, badRequest(p + "feedTypeId must be a built-in feed type or the UUID of an own one")
 		}
 	}
-	return deriveFeeding(store.Feeding{
-		FeedType: *in.FeedType, Amount: *in.Amount, Unit: *in.Unit, Concentration: in.Concentration, FeedTypeID: in.FeedTypeID,
+	return store.Feeding{
+		FeedType: *in.FeedType, Amount: *in.Amount, Unit: *in.Unit, Concentration: in.Concentration, FeedTypeID: feedTypeID,
 		EnteredAmount: in.EnteredAmount, EnteredUnit: in.EnteredUnit, Density: in.Density, SugarContent: in.SugarContent,
 		WaterAddedMl: in.WaterAddedMl,
-	}), nil
+	}, nil
 }
 
 // feedingJSON is a feeding in an answer; empty optional fields are left
