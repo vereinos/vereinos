@@ -1,0 +1,213 @@
+{
+  "source": {
+    "country": "DE",
+    "title": "Zugelassene Varroazide für Bienen in Deutschland",
+    "publisher": "Universität Leipzig, Veterinärmedizinische Fakultät / VETIDATA",
+    "asOf": "2023-10-05"
+  },
+  "medicines": [
+    {
+      "id": "ameisensaeure-60-ad-us-vet",
+      "name": "Ameisensäure 60 % ad us. vet.",
+      "activeIngredient": "Ameisensäure",
+      "unit": "ml",
+      "physicalForm": "LIQUID",
+      "applicationMethod": "EVAPORATE",
+      "dispensing": "OTC",
+      "marketingHolder": "Serumwerk Bernburg",
+      "marketableUntil": "2027-01-29"
+    },
+    {
+      "id": "ameisensaeure-60-bernburg",
+      "name": "Ameisensäure 60 Bernburg 684 mg/ml",
+      "activeIngredient": "Ameisensäure",
+      "unit": "ml",
+      "physicalForm": "LIQUID",
+      "applicationMethod": "EVAPORATE",
+      "dispensing": "OTC",
+      "marketingHolder": "Serumwerk Bernburg"
+    },
+    {
+      "id": "formivar-60",
+      "name": "Formivar 60 % ad us. vet.",
+      "activeIngredient": "Ameisensäure",
+      "unit": "ml",
+      "physicalForm": "LIQUID",
+      "applicationMethod": "EVAPORATE",
+      "dispensing": "OTC",
+      "marketingHolder": "Andermatt BioVet",
+      "marketableUntil": "2027-01-29"
+    },
+    {
+      "id": "formicpro",
+      "name": "Formicpro 68,2 g",
+      "activeIngredient": "Ameisensäure",
+      "unit": "pcs",
+      "physicalForm": "STRIP",
+      "applicationMethod": "EVAPORATE",
+      "dispensing": "OTC",
+      "marketingHolder": "Andermatt BioVet"
+    },
+    {
+      "id": "milchsaeure-15-ad-us-vet",
+      "name": "Milchsäure 15 % ad us. vet.",
+      "activeIngredient": "Milchsäure",
+      "unit": "ml",
+      "physicalForm": "LIQUID",
+      "applicationMethod": "SPRAY",
+      "dispensing": "OTC",
+      "marketingHolder": "Serumwerk Bernburg"
+    },
+    {
+      "id": "milchsaeure-bernburg",
+      "name": "Milchsäure Bernburg 150 mg/g",
+      "activeIngredient": "Milchsäure",
+      "unit": "ml",
+      "physicalForm": "LIQUID",
+      "applicationMethod": "SPRAY",
+      "dispensing": "OTC",
+      "marketingHolder": "Serumwerk Bernburg"
+    },
+    {
+      "id": "oxalsaeure-3-5-ad-us-vet",
+      "name": "Oxalsäuredihydrat-Lösung 3,5 % ad us. vet.",
+      "activeIngredient": "Oxalsäure",
+      "unit": "ml",
+      "physicalForm": "LIQUID",
+      "applicationMethod": "TRICKLE",
+      "dispensing": "OTC",
+      "marketingHolder": "Serumwerk Bernburg",
+      "marketableUntil": "2027-01-29"
+    },
+    {
+      "id": "oxalsaeure-bernburg-40",
+      "name": "Oxalsäure Bernburg 40 mg/ml",
+      "activeIngredient": "Oxalsäure",
+      "unit": "ml",
+      "physicalForm": "LIQUID",
+      "applicationMethod": "TRICKLE",
+      "dispensing": "OTC",
+      "marketingHolder": "Serumwerk Bernburg"
+    },
+    {
+      "id": "oxuvar-5-7",
+      "name": "Oxuvar 5,7 %",
+      "activeIngredient": "Oxalsäure",
+      "unit": "ml",
+      "physicalForm": "LIQUID",
+      "applicationMethod": "TRICKLE",
+      "dispensing": "OTC",
+      "marketingHolder": "Andermatt BioVet"
+    },
+    {
+      "id": "oxybee",
+      "name": "Oxybee 39,4 mg/ml",
+      "activeIngredient": "Oxalsäure",
+      "unit": "ml",
+      "physicalForm": "LIQUID",
+      "applicationMethod": "TRICKLE",
+      "dispensing": "OTC",
+      "marketingHolder": "Dany Bienenwohl"
+    },
+    {
+      "id": "danys-bienenwohl",
+      "name": "Dany's BienenWohl 39,4 mg/ml",
+      "activeIngredient": "Oxalsäure",
+      "unit": "ml",
+      "physicalForm": "LIQUID",
+      "applicationMethod": "TRICKLE",
+      "dispensing": "OTC",
+      "marketingHolder": "Dany Bienenwohl"
+    },
+    {
+      "id": "varroxal",
+      "name": "Varroxal 0,71 g/g",
+      "activeIngredient": "Oxalsäure",
+      "unit": "g",
+      "physicalForm": "POWDER",
+      "applicationMethod": "SUBLIMATE",
+      "dispensing": "OTC",
+      "marketingHolder": "Andermatt BioVet"
+    },
+    {
+      "id": "varromed",
+      "name": "VarroMed",
+      "activeIngredient": "Oxalsäure + Ameisensäure",
+      "unit": "ml",
+      "physicalForm": "LIQUID",
+      "applicationMethod": "TRICKLE",
+      "dispensing": "OTC",
+      "marketingHolder": "BeeVital"
+    },
+    {
+      "id": "bayvarol",
+      "name": "Bayvarol",
+      "activeIngredient": "Flumethrin",
+      "unit": "pcs",
+      "physicalForm": "STRIP",
+      "applicationMethod": "INSERT",
+      "dispensing": "PHARMACY",
+      "marketingHolder": "Elanco Animal Health"
+    },
+    {
+      "id": "polyvar-yellow",
+      "name": "PolyVar Yellow",
+      "activeIngredient": "Flumethrin",
+      "unit": "pcs",
+      "physicalForm": "STRIP",
+      "applicationMethod": "INSERT",
+      "dispensing": "PHARMACY",
+      "marketingHolder": "Elanco Animal Health"
+    },
+    {
+      "id": "apitraz",
+      "name": "Apitraz 500 mg",
+      "activeIngredient": "Amitraz",
+      "unit": "pcs",
+      "physicalForm": "STRIP",
+      "applicationMethod": "INSERT",
+      "dispensing": "PRESCRIPTION",
+      "marketingHolder": "Konivet"
+    },
+    {
+      "id": "apivar",
+      "name": "Apivar 500 mg",
+      "activeIngredient": "Amitraz",
+      "unit": "pcs",
+      "physicalForm": "STRIP",
+      "applicationMethod": "INSERT",
+      "dispensing": "PRESCRIPTION",
+      "marketingHolder": "Véto-pharma"
+    },
+    {
+      "id": "apiguard",
+      "name": "Apiguard 25 % Gel",
+      "activeIngredient": "Thymol",
+      "unit": "g",
+      "physicalForm": "GEL",
+      "applicationMethod": "EVAPORATE",
+      "dispensing": "OTC",
+      "marketingHolder": "S+B medVET"
+    },
+    {
+      "id": "thymovar",
+      "name": "Thymovar 15 g",
+      "activeIngredient": "Thymol",
+      "unit": "pcs",
+      "physicalForm": "STRIP",
+      "applicationMethod": "EVAPORATE",
+      "dispensing": "OTC",
+      "marketingHolder": "Andermatt Biocontrol"
+    },
+    {
+      "id": "apilife-var",
+      "name": "Apilife Var",
+      "activeIngredient": "Thymol, Campher, Eucalyptusöl, Levomenthol",
+      "unit": "pcs",
+      "physicalForm": "STRIP",
+      "applicationMethod": "EVAPORATE",
+      "dispensing": "OTC",
+      "marketingHolder": "Serumwerk Bernburg"
+    }
+  ]
+}

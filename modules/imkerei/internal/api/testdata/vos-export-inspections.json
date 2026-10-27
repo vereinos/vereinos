@@ -304,5 +304,8 @@
     }
   ],
   "authoredQuickChecks": [],
-  "authorMissingSince": null
+  "authorMissingSince": null,
+  "treatmentProducts": [],
+  "stockItems": [],
+  "heldMedicineRecords": []
 }

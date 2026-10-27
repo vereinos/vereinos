@@ -7,7 +7,11 @@ Repositorys).
 Herkunft: Fachliche Vorlage ist Stockkarte (https://codeberg.org/oerm/stockkarte),
 ein Fork von Hive-Pal (https://github.com/martinhrvn/hive-pal). Übernommen sind
 Datenmodell, Regeln, REST-Pfade und JSON-Formen von Ständen und Völkern; der
-Code ist in Go neu geschrieben. Für Stockkarte und Hive-Pal gilt:
+Code ist in Go neu geschrieben. Aus Stockkarte stammen außerdem die Daten der
+12 eingebauten Behandlungsmittel (Migration add_treatment_products) und der
+Katalog zugelassener Varroazide (VETERINARY_MEDICINES_DE, dort nach
+Universität Leipzig, Veterinärmedizinische Fakultät / VETIDATA, Stand
+2023-10-05) in internal/store/catalog.go. Für Stockkarte und Hive-Pal gilt:
 
 MIT License
 

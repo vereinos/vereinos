@@ -21,6 +21,8 @@ import (
 const (
 	RightRead  = "imkerei.staende.lesen"
 	RightWrite = "imkerei.staende.schreiben"
+	// RightRecords is for the data of the medicine record.
+	RightRecords = "imkerei.nachweise.drucken"
 )
 
 // MaxBody bounds the body of a request to /api.
@@ -68,6 +70,18 @@ type Store interface {
 	CreateQuickCheck(ctx context.Context, actor store.Actor, c store.QuickCheck) (store.QuickCheck, error)
 	DeleteQuickCheck(ctx context.Context, actor store.Actor, id string) error
 	Round(ctx context.Context, actor store.Actor, apiary string) (store.Round, error)
+	TreatmentProducts(ctx context.Context, actor store.Actor, apiary string) ([]store.TreatmentProduct, error)
+	CreateTreatmentProduct(ctx context.Context, actor store.Actor, p store.TreatmentProduct) (store.TreatmentProduct, error)
+	UpdateTreatmentProduct(ctx context.Context, actor store.Actor, id string, change func(*store.TreatmentProduct) error) (store.TreatmentProduct, error)
+	DeleteTreatmentProduct(ctx context.Context, actor store.Actor, id string) error
+	StockItems(ctx context.Context, actor store.Actor, includeArchived bool) ([]store.StockItem, error)
+	CreateStockItem(ctx context.Context, actor store.Actor, in store.NewStockItem) (store.StockItem, error)
+	UpdateStockItem(ctx context.Context, actor store.Actor, id string, c store.StockItemChange) (store.StockItem, error)
+	DeleteStockItem(ctx context.Context, actor store.Actor, id string) error
+	StockMovements(ctx context.Context, actor store.Actor, id string) ([]store.StockMovement, error)
+	CreateStockMovement(ctx context.Context, actor store.Actor, id string, m store.StockMovement) (store.StockMovement, error)
+	StockLots(ctx context.Context, actor store.Actor, id string) ([]store.StockLot, error)
+	MedicineRecords(ctx context.Context, actor store.Actor, from, to time.Time) (store.MedicineRecords, error)
 	Members(ctx context.Context, actor store.Actor, id string) ([]store.Member, error)
 	AddMember(ctx context.Context, actor store.Actor, id, sub string, role store.Role) (store.Member, error)
 	UpdateMember(ctx context.Context, actor store.Actor, id, memberID string, role store.Role) (store.Member, error)
@@ -158,6 +172,19 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/quick-checks/{id}", s.api(s.getQuickCheck))
 	mux.HandleFunc("DELETE /api/quick-checks/{id}", s.api(s.deleteQuickCheck))
 	mux.HandleFunc("GET /api/today/round/{apiaryId}", s.api(s.round))
+	mux.HandleFunc("GET /api/treatment-products", s.api(s.listProducts))
+	mux.HandleFunc("POST /api/treatment-products", s.api(s.createProduct))
+	mux.HandleFunc("PUT /api/treatment-products/{id}", s.api(s.updateProduct))
+	mux.HandleFunc("DELETE /api/treatment-products/{id}", s.api(s.deleteProduct))
+	mux.HandleFunc("GET /api/veterinary-medicines", s.api(s.listMedicines))
+	mux.HandleFunc("GET /api/inventory/items", s.api(s.listItems))
+	mux.HandleFunc("POST /api/inventory/items", s.api(s.createItem))
+	mux.HandleFunc("PATCH /api/inventory/items/{id}", s.api(s.updateItem))
+	mux.HandleFunc("DELETE /api/inventory/items/{id}", s.api(s.deleteItem))
+	mux.HandleFunc("GET /api/inventory/items/{id}/movements", s.api(s.listMovements))
+	mux.HandleFunc("POST /api/inventory/items/{id}/movements", s.api(s.createMovement))
+	mux.HandleFunc("GET /api/inventory/items/{id}/lots", s.api(s.listLots))
+	mux.HandleFunc("GET /api/inventory/medicine-records", s.apiRight(RightRecords, s.medicineRecords))
 	mux.HandleFunc("GET /api/apiaries/{id}/members", s.api(s.listMembers))
 	mux.HandleFunc("POST /api/apiaries/{id}/members", s.api(s.addMember))
 	mux.HandleFunc("PATCH /api/apiaries/{id}/members/{memberId}", s.api(s.updateMember))

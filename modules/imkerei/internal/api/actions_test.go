@@ -537,6 +537,11 @@ func TestActionValidation(t *testing.T) {
 		maps.Copy(d, more)
 		return post("FEEDING", d, nil)
 	}
+	treat := func(more map[string]any) map[string]any {
+		d := map[string]any{"product": secret, "unit": "ml", "lotNumber": secret}
+		maps.Copy(d, more)
+		return post("TREATMENT", d, nil)
+	}
 	boxConfig := func(more map[string]any) map[string]any {
 		d := map[string]any{"boxesAdded": 0, "boxesRemoved": 0, "framesAdded": 0, "framesRemoved": 0, "totalBoxes": 1, "totalFrames": 10}
 		maps.Copy(d, more)
@@ -566,7 +571,25 @@ func TestActionValidation(t *testing.T) {
 		{"hive null", "POST", "/api/actions", post("OTHER", nil, map[string]any{"hiveId": nil}), ""},
 		{"no type", "POST", "/api/actions", map[string]any{"hiveId": h.ID, "details": map[string]any{"type": "OTHER"}}, ""},
 		{"unknown type", "POST", "/api/actions", post("WATERING", nil, nil), "WATERING"},
-		{"TREATMENT", "POST", "/api/actions", post("TREATMENT", map[string]any{"product": "OXALIC_ACID", "unit": "ml"}, nil), ""},
+		{"treatment without product", "POST", "/api/actions", post("TREATMENT", map[string]any{"unit": "ml"}, nil), ""},
+		{"treatment product empty", "POST", "/api/actions", treat(map[string]any{"product": ""}), ""},
+		{"treatment product too long", "POST", "/api/actions", treat(map[string]any{"product": strings.Repeat(secret, 9)}), ""},
+		{"treatment without unit", "POST", "/api/actions", post("TREATMENT", map[string]any{"product": secret}, nil), ""},
+		{"treatment unit", "POST", "/api/actions", treat(map[string]any{"unit": "Tropfen"}), "Tropfen"},
+		{"treatment quantity 0", "POST", "/api/actions", treat(map[string]any{"quantity": 0}), ""},
+		{"treatment quantity too large", "POST", "/api/actions", treat(map[string]any{"quantity": 1000001}), "1000001"},
+		{"treatment productId no UUID", "POST", "/api/actions", treat(map[string]any{"productId": "Oxalsaeure"}), "Oxalsaeure"},
+		{"treatment productId unknown", "POST", "/api/actions", treat(map[string]any{"productId": store.NewUUID()}), ""},
+		{"treatment lot too long", "POST", "/api/actions", treat(map[string]any{"lotNumber": strings.Repeat(secret, 5)}), ""},
+		{"treatment duration too long", "POST", "/api/actions", treat(map[string]any{"duration": strings.Repeat(secret, 5)}), ""},
+		{"treatment mite count method", "POST", "/api/actions", treat(map[string]any{"miteCountMethod": "LUPE"}), "LUPE"},
+		{"treatment mites before", "POST", "/api/actions", treat(map[string]any{"miteCountBefore": -1}), ""},
+		{"treatment mites after", "POST", "/api/actions", treat(map[string]any{"miteCountAfter": 1000001}), "1000001"},
+		{"treatment sample size", "POST", "/api/actions", treat(map[string]any{"miteSampleSize": 2.5}), "2.5"},
+		{"treatment sample size 0", "POST", "/api/actions", treat(map[string]any{"miteSampleSize": 0}), ""},
+		{"treatment unknown field", "POST", "/api/actions", treat(map[string]any{"withdrawalPeriodDays": 3}), ""},
+		{"treatment at an inspection", "POST", "/api/inspections", inspection([]any{action("TREATMENT", map[string]any{"product": secret,
+			"unit": "ml", "productId": store.NewUUID()}, nil)}), ""},
 		{"HARVEST", "POST", "/api/actions", post("HARVEST", map[string]any{"amount": 10, "unit": "kg"}, nil), ""},
 		{"status change without toStatus", "POST", "/api/actions", post("STATUS_CHANGE", nil, nil), ""},
 		{"status change toStatus", "POST", "/api/actions", post("STATUS_CHANGE", map[string]any{"toStatus": "HAPPY"}, nil), "HAPPY"},
@@ -629,7 +652,7 @@ func TestActionValidation(t *testing.T) {
 		{"51 actions", "POST", "/api/inspections", inspection(many), ""},
 		{"actions null", "POST", "/api/inspections", inspection(nil), ""},
 		{"action without type", "POST", "/api/inspections", inspection([]any{map[string]any{"details": map[string]any{"type": "OTHER"}}}), ""},
-		{"action not supported", "POST", "/api/inspections", inspection([]any{action("TREATMENT", map[string]any{"product": "x", "unit": "ml"}, nil)}), ""},
+		{"action not supported", "POST", "/api/inspections", inspection([]any{action("HARVEST", map[string]any{"amount": 10, "unit": "kg"}, nil)}), ""},
 		{"action with hiveId", "POST", "/api/inspections", inspection([]any{action("OTHER", nil, map[string]any{"hiveId": h.ID})}), ""},
 		{"action with date", "POST", "/api/inspections", inspection([]any{action("OTHER", nil, map[string]any{"date": "2026-10-20T10:00:00Z"})}), ""},
 		{"action out of range", "POST", "/api/inspections", inspection([]any{frame(1), map[string]any{"type": "FRAME", "details": map[string]any{"type": "FRAME", "quantity": 4711}}}), "4711"},
@@ -656,8 +679,13 @@ func TestActionValidation(t *testing.T) {
 			if strings.Contains(body, "Geheimnis") || tc.value != "" && strings.Contains(body, tc.value) {
 				t.Fatalf("the error repeats a value: %s", body)
 			}
-			if strings.HasPrefix(tc.name, "TREATMENT") && !strings.Contains(body, tc.name+" actions are not supported yet") {
+			if strings.HasPrefix(tc.name, "HARVEST") && !strings.Contains(body, tc.name+" actions are not supported yet") {
 				t.Errorf("message: %s", body)
+			}
+			if strings.HasSuffix(tc.name, "productId unknown") || tc.name == "treatment at an inspection" {
+				if !strings.Contains(body, "Unknown treatment product") {
+					t.Errorf("message: %s", body)
+				}
 			}
 			if strings.HasPrefix(tc.name, "SPLIT") || tc.name == "put unsupported" {
 				if !strings.Contains(body, "SPLIT actions are created by splitting a hive") {

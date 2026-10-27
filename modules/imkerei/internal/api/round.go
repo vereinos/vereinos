@@ -26,8 +26,8 @@ type roundLastJSON struct {
 	StoresFrames *int    `json:"storesFrames"`
 }
 
-// roundHiveJSON is roundHiveSchema of Stockkarte; alerts and
-// lastTreatment come with later stages.
+// roundHiveJSON is roundHiveSchema of Stockkarte; alerts come with later
+// stages.
 type roundHiveJSON struct {
 	ID               string         `json:"id"`
 	Name             string         `json:"name"`
@@ -70,6 +70,10 @@ func roundOut(r store.Round) roundJSON {
 		if h.LastFeeding != nil {
 			t := store.FormatTime(*h.LastFeeding)
 			rh.LastFeeding = &t
+		}
+		if h.LastTreatment != nil {
+			t := store.FormatTime(*h.LastTreatment)
+			rh.LastTreatment = &t
 		}
 		out.Hives = append(out.Hives, rh)
 	}

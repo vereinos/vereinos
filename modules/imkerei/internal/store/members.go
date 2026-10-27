@@ -424,6 +424,18 @@ type Export struct {
 	// the creator of inspections, actions or quick checks at apiaries of
 	// others, nil if not.
 	AuthorMissingSince *time.Time
+	// TreatmentProducts are its own products, by name.
+	TreatmentProducts []TreatmentProduct
+	// StockItems are its items with their movements, oldest first.
+	StockItems []StockItemExport
+	// HeldRecords are its held entries of the medicine record, by date.
+	HeldRecords []HeldRecord
+}
+
+// StockItemExport is an item with all its movements.
+type StockItemExport struct {
+	StockItem
+	Movements []StockMovement
 }
 
 // Export returns everything stored for sub.
@@ -518,6 +530,9 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	if out.AuthoredQuickChecks, err = s.authoredQuickChecks(ctx, sub); err != nil {
 		return Export{}, err
 	}
+	if err := s.exportStock(ctx, sub, &out); err != nil {
+		return Export{}, err
+	}
 	var missing string
 	err = s.db.QueryRowContext(ctx, `SELECT missing_since FROM missing_authors WHERE sub = ?`, sub).Scan(&missing)
 	switch {
@@ -532,6 +547,36 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 		out.AuthorMissingSince = &t
 	}
 	return out, nil
+}
+
+// exportStock fills the products, stock and held entries of sub into out.
+func (s *Store) exportStock(ctx context.Context, sub string, out *Export) error {
+	var err error
+	if out.TreatmentProducts, err = queryProducts(ctx, s.db, `SELECT `+productColumns+` FROM treatment_products p
+		WHERE p.owner_sub = ? ORDER BY p.name, p.id`, sub); err != nil {
+		return err
+	}
+	items, err := queryItems(ctx, s.db, `SELECT `+itemColumns+itemsFrom+`WHERE i.owner_sub = ? ORDER BY i.created_at, i.id`, sub)
+	if err != nil {
+		return err
+	}
+	movements, err := queryMovements(ctx, s.db, `SELECT `+movementColumns+movementsFrom+`JOIN stock_items i ON i.id = m.item_id
+		WHERE i.owner_sub = ? ORDER BY m.date, m.created_at, m.id`, sub)
+	if err != nil {
+		return err
+	}
+	out.StockItems = make([]StockItemExport, 0, len(items))
+	for _, it := range items {
+		e := StockItemExport{StockItem: it, Movements: []StockMovement{}}
+		for _, m := range movements {
+			if m.ItemID == it.ID {
+				e.Movements = append(e.Movements, m)
+			}
+		}
+		out.StockItems = append(out.StockItems, e)
+	}
+	out.HeldRecords, err = heldRecords(ctx, s.db, sub, "", nil, nil)
+	return err
 }
 
 // authored returns the inspections sub created at apiaries of others.
@@ -563,14 +608,30 @@ func (s *Store) authored(ctx context.Context, sub string) ([]AuthoredInspection,
 
 // Erase deletes everything stored for sub (/vos/erase): its apiaries with
 // their hives, boxes, inspections, actions, batch inspections, quick
-// checks and shares, its shares of apiaries of others, and the link to it
-// as the creator of inspections, actions and quick checks there (they stay
-// with their keeper) with the time it went missing.
+// checks and shares, its treatment products and stock, its shares of
+// apiaries of others, and the link to it as the creator of inspections,
+// actions and quick checks there (they stay with their keeper) with the
+// time it went missing. Its purchases of veterinary medicines and the
+// treatments at its hives are held for the medicine record first, as long
+// as their five years last (Art. 17(3)(b) GDPR); the held entries stay.
 // Erasing a subject without data is no error.
 func (s *Store) Erase(ctx context.Context, sub string) error {
+	now := s.now()
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
+		if err := holdAcquisitions(ctx, tx, now, sub); err != nil {
+			return err
+		}
+		if err := holdAdministrations(ctx, tx, now, `a.owner_sub = :owner`, sql.Named("owner", sub)); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM apiaries WHERE owner_sub = ?`, sub); err != nil {
 			return fmt.Errorf("store: erase: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM stock_items WHERE owner_sub = ?`, sub); err != nil {
+			return fmt.Errorf("store: erase: %w", err)
+		}
+		if err := deleteProducts(ctx, tx, `SELECT id FROM treatment_products WHERE owner_sub = ?`, sub); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM apiary_members WHERE member_sub = ?`, sub); err != nil {
 			return fmt.Errorf("store: erase: %w", err)

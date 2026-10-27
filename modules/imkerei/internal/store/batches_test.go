@@ -211,7 +211,7 @@ func TestInspectBatchRollsBack(t *testing.T) {
 		{Type: ActionFrame, Frames: &two}, {Type: ActionTreatment},
 	}}
 	if _, _, err := s.InspectBatchHive(ctx, f.editor, b.ID, in); err == nil {
-		t.Fatal("an unsupported action was stored")
+		t.Fatal("an action without its details was stored")
 	}
 	if n := dump(t, s, "inspections") + dump(t, s, "frame_actions"); n != "" {
 		t.Errorf("left after the failure: %s", n)

@@ -29,7 +29,7 @@ type roundT struct {
 
 // roundFixture is Anna's apiary with
 //   - "Volk A" (row 0, column 1): completed inspections yesterday and
-//     today, a feeding;
+//     today, a feeding, two treatments (one at an inspection);
 //   - "Volk B" (row 0, column 0): an overdue inspection;
 //   - "Alpha" without position: nothing;
 //   - "Ruhend": INACTIVE.
@@ -87,6 +87,10 @@ func newRoundFixture(t *testing.T) *roundFixture {
 	mustStatus(t, w, http.StatusCreated)
 	mustStatus(t, f.call(f.c, "POST", "/api/actions", map[string]any{"hiveId": f.a, "date": "2026-10-23T17:00:00.000Z", "type": "NOTE",
 		"details": map[string]any{"type": "NOTE", "content": "keine Fütterung"}}), http.StatusCreated)
+	mustStatus(t, f.call(f.c, "POST", "/api/actions", map[string]any{"hiveId": f.a, "date": "2026-10-21T07:00:00.000Z", "type": "TREATMENT",
+		"details": map[string]any{"type": "TREATMENT", "product": "Thymol", "quantity": 2, "unit": "g"}}), http.StatusCreated)
+	inspect(f.a, "2026-10-24T07:00:00.000Z", map[string]any{"actions": []any{map[string]any{"type": "TREATMENT",
+		"details": map[string]any{"type": "TREATMENT", "product": "Oxalsäure", "quantity": 30, "unit": "ml"}}}})
 	return f
 }
 
@@ -117,8 +121,11 @@ func TestRound(t *testing.T) {
 	if a.DoneInspectionID == nil || *a.DoneInspectionID != f.today || a.OpenInspectionID != nil || a.Status != "ok" {
 		t.Errorf("A: %+v", a)
 	}
-	if a.LastFeeding == nil || *a.LastFeeding != "2026-10-22T17:00:00.000Z" || a.LastTreatment != nil {
+	if a.LastFeeding == nil || *a.LastFeeding != "2026-10-22T17:00:00.000Z" {
 		t.Errorf("feeding of A: %v", a.LastFeeding)
+	}
+	if a.LastTreatment == nil || *a.LastTreatment != "2026-10-24T07:00:00.000Z" || b.LastTreatment != nil {
+		t.Errorf("treatment of A: %v, of B: %v", a.LastTreatment, b.LastTreatment)
 	}
 	// B: an overdue inspection.
 	if b.Status != "warn" || b.OpenInspectionID == nil || *b.OpenInspectionID != f.overdue || b.Last != nil || b.LastFeeding != nil {

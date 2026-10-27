@@ -159,7 +159,7 @@ func parseDetails(raw json.RawMessage, dst *store.Action) error {
 	if *head.Type != dst.Type {
 		return badRequest("details.type must be the type of the action")
 	}
-	dst.Feeding, dst.Frames, dst.BoxConfiguration, dst.Maintenance, dst.StatusChange = nil, nil, nil, nil, nil
+	dst.Feeding, dst.Treatment, dst.Frames, dst.BoxConfiguration, dst.Maintenance, dst.StatusChange = nil, nil, nil, nil, nil, nil
 	switch dst.Type {
 	case store.ActionFeeding:
 		var in feedingInput
@@ -171,6 +171,16 @@ func parseDetails(raw json.RawMessage, dst *store.Action) error {
 			return err
 		}
 		dst.Feeding = &f
+	case store.ActionTreatment:
+		var in treatmentInput
+		if err := strict(raw, &in); err != nil {
+			return err
+		}
+		t, err := in.treatment()
+		if err != nil {
+			return err
+		}
+		dst.Treatment = &t
 	case store.ActionFrame:
 		var in struct {
 			Type     string   `json:"type"`
@@ -394,11 +404,13 @@ type splitJSON struct {
 
 // actionDetailsOut returns type and details of a as mapPrismaToDto has
 // them: an action without its details shows as OTHER. With convert, a
-// feeding in L or ml is shown in the unit of its size.
+// feeding or treatment in L or ml is shown in the unit of its size.
 func actionDetailsOut(a store.Action, convert bool) (string, any) {
 	switch {
 	case a.Type == store.ActionFeeding && a.Feeding != nil:
 		return a.Type, feedingOut(*a.Feeding, convert)
+	case a.Type == store.ActionTreatment && a.Treatment != nil:
+		return a.Type, treatmentOut(*a.Treatment, convert)
 	case a.Type == store.ActionFrame && a.Frames != nil:
 		return a.Type, frameJSON{Type: a.Type, Quantity: *a.Frames}
 	case a.Type == store.ActionBoxConfiguration && a.BoxConfiguration != nil:

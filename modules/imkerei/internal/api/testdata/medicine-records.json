@@ -1,0 +1,84 @@
+{
+  "acquisitions": [
+    {
+      "id": "00000000-0000-4000-8000-000000000007",
+      "date": "2026-09-01T10:00:00.000Z",
+      "type": "PURCHASE",
+      "itemName": "Oxybee",
+      "quantity": 1000,
+      "unit": "ml",
+      "supplier": "Apotheke am Markt",
+      "lotNumber": "OX-2026-17",
+      "expiryDate": "2027-09-30T00:00:00.000Z",
+      "note": "Rechnung 4711"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "date": "2026-09-02T10:00:00.000Z",
+      "type": "PURCHASE",
+      "itemName": "Oxybee",
+      "quantity": 500,
+      "unit": "ml",
+      "supplier": "Imkerbedarf Süd",
+      "lotNumber": "OX-2026-03",
+      "expiryDate": "2027-03-31T00:00:00.000Z",
+      "note": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000009",
+      "date": "2026-09-15T10:00:00.000Z",
+      "type": "ADJUSTMENT",
+      "itemName": "Oxybee",
+      "quantity": -20,
+      "unit": "ml",
+      "supplier": null,
+      "lotNumber": "OX-2026-17",
+      "expiryDate": null,
+      "note": "verschüttet"
+    }
+  ],
+  "administrations": [
+    {
+      "actionId": "00000000-0000-4000-8000-000000000010",
+      "date": "2026-10-20T06:00:00.000Z",
+      "product": "Oxybee 39,4 mg/ml",
+      "quantity": 30,
+      "unit": "ml",
+      "lotNumber": "OX-2026-17",
+      "apiaryName": "Garten am Bach",
+      "hiveId": "00000000-0000-4000-8000-000000000002",
+      "hiveName": "Volk 1",
+      "withdrawalPeriodDays": 0,
+      "withdrawalUntil": "2026-10-20T06:00:00.000Z",
+      "administeredBy": "Anna Imkerin"
+    },
+    {
+      "actionId": "00000000-0000-4000-8000-000000000012",
+      "date": "2026-10-22T09:00:00.000Z",
+      "product": "Oxybee 39,4 mg/ml",
+      "quantity": 0.025,
+      "unit": "L",
+      "lotNumber": "OX-2026-03",
+      "apiaryName": "Garten am Bach",
+      "hiveId": "00000000-0000-4000-8000-000000000002",
+      "hiveName": "Volk 1",
+      "withdrawalPeriodDays": 0,
+      "withdrawalUntil": "2026-10-22T09:00:00.000Z",
+      "administeredBy": "Bernd Bienenfreund"
+    },
+    {
+      "actionId": "00000000-0000-4000-8000-000000000014",
+      "date": "2026-10-23T09:00:00.000Z",
+      "product": "Apivar",
+      "quantity": 2,
+      "unit": "pcs",
+      "lotNumber": null,
+      "apiaryName": "Garten am Bach",
+      "hiveId": "00000000-0000-4000-8000-000000000002",
+      "hiveName": "Volk 1",
+      "withdrawalPeriodDays": null,
+      "withdrawalUntil": null,
+      "administeredBy": "Anna Imkerin"
+    }
+  ]
+}

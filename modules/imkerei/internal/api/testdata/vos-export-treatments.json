@@ -1,0 +1,265 @@
+{
+  "module": "imkerei",
+  "apiaries": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Garten am Bach",
+      "location": null,
+      "latitude": 50.83,
+      "longitude": null,
+      "settings": {
+        "inspectionType": "data_driven"
+      },
+      "createdAt": "2026-10-26T12:00:00.000Z",
+      "updatedAt": "2026-10-26T12:00:00.000Z",
+      "hives": [
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "name": "Volk 1",
+          "notes": "",
+          "installationDate": null,
+          "status": "ACTIVE",
+          "positionRow": null,
+          "positionCol": null,
+          "settings": {
+            "autumnFeeding": {
+              "startMonth": 8,
+              "endMonth": 10,
+              "amountKg": 12
+            },
+            "inspection": {
+              "frequencyDays": 7,
+              "calendarEnabled": true
+            }
+          },
+          "parentHiveId": null,
+          "createdAt": "2026-10-26T12:00:00.000Z",
+          "updatedAt": "2026-10-26T12:00:00.000Z",
+          "boxes": [],
+          "inspections": [],
+          "actions": [
+            {
+              "id": "00000000-0000-4000-8000-000000000010",
+              "inspectionId": null,
+              "date": "2026-10-20T06:00:00.000Z",
+              "type": "TREATMENT",
+              "notes": null,
+              "details": {
+                "type": "TREATMENT",
+                "product": "Oxybee 39,4 mg/ml",
+                "productId": "00000000-0000-4000-8000-000000000006",
+                "lotNumber": "OX-2026-17",
+                "quantity": 30,
+                "unit": "ml",
+                "duration": "einmalig",
+                "miteCountMethod": "NATURAL_DROP",
+                "miteCountBefore": 12.5,
+                "miteCountAfter": 1,
+                "miteSampleSize": 300,
+                "withdrawalPeriodDays": 0
+              },
+              "createdBySubject": true,
+              "createdAt": "2026-10-26T12:02:00.000Z",
+              "updatedAt": "2026-10-26T12:02:00.000Z"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000012",
+              "inspectionId": null,
+              "date": "2026-10-22T09:00:00.000Z",
+              "type": "TREATMENT",
+              "notes": null,
+              "details": {
+                "type": "TREATMENT",
+                "product": "Oxybee 39,4 mg/ml",
+                "productId": "00000000-0000-4000-8000-000000000006",
+                "lotNumber": "OX-2026-03",
+                "quantity": 0.025,
+                "unit": "L",
+                "withdrawalPeriodDays": 0
+              },
+              "createdBySubject": false,
+              "createdAt": "2026-10-26T12:02:00.000Z",
+              "updatedAt": "2026-10-26T12:02:00.000Z"
+            },
+            {
+              "id": "00000000-0000-4000-8000-000000000014",
+              "inspectionId": null,
+              "date": "2026-10-23T09:00:00.000Z",
+              "type": "TREATMENT",
+              "notes": null,
+              "details": {
+                "type": "TREATMENT",
+                "product": "Apivar",
+                "productId": "586904d9-da9e-475b-acfe-120d66ad0946",
+                "quantity": 2,
+                "unit": "pcs"
+              },
+              "createdBySubject": true,
+              "createdAt": "2026-10-26T12:02:00.000Z",
+              "updatedAt": "2026-10-26T12:02:00.000Z"
+            }
+          ]
+        }
+      ],
+      "members": [
+        {
+          "role": "EDITOR",
+          "status": "ACTIVE",
+          "joinedAt": "2026-10-26T12:00:00.000Z"
+        }
+      ],
+      "batchInspections": [],
+      "quickChecks": []
+    }
+  ],
+  "memberships": [],
+  "authoredInspections": [],
+  "authoredActions": [],
+  "authoredQuickChecks": [],
+  "authorMissingSince": null,
+  "treatmentProducts": [
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "userId": "sub-anna-Xy3",
+      "name": "Oxalsäure 3,5 %",
+      "physicalForm": "LIQUID",
+      "applicationMethod": "TRICKLE",
+      "defaultUnit": "ml",
+      "density": 1.02,
+      "withdrawalPeriodDays": 0,
+      "isBuiltIn": false,
+      "ingredients": [],
+      "createdAt": "2026-10-26T12:00:00.000Z",
+      "updatedAt": "2026-10-26T12:00:00.000Z"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000006",
+      "userId": "sub-anna-Xy3",
+      "name": "Oxybee 39,4 mg/ml",
+      "physicalForm": "LIQUID",
+      "applicationMethod": "TRICKLE",
+      "defaultUnit": "ml",
+      "density": null,
+      "withdrawalPeriodDays": 0,
+      "isBuiltIn": false,
+      "ingredients": [],
+      "createdAt": "2026-10-26T12:01:00.000Z",
+      "updatedAt": "2026-10-26T12:01:00.000Z"
+    }
+  ],
+  "stockItems": [
+    {
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "Oxybee",
+      "category": "TREATMENT",
+      "unit": "ml",
+      "feedTypeId": null,
+      "treatmentProductId": "00000000-0000-4000-8000-000000000006",
+      "catalogId": "oxybee",
+      "withdrawalPeriodDays": 0,
+      "minQuantity": 500,
+      "notes": "Kühlschrank",
+      "archived": false,
+      "honeyType": null,
+      "jarTypeId": null,
+      "salePriceGross": null,
+      "vatRate": null,
+      "quantity": 1425,
+      "lastMovementAt": "2026-10-22T09:00:00.000Z",
+      "createdAt": "2026-10-26T12:01:00.000Z",
+      "movements": [
+        {
+          "id": "00000000-0000-4000-8000-000000000007",
+          "itemId": "00000000-0000-4000-8000-000000000005",
+          "type": "PURCHASE",
+          "quantity": 1000,
+          "date": "2026-09-01T10:00:00.000Z",
+          "supplier": "Apotheke am Markt",
+          "lotNumber": "OX-2026-17",
+          "expiryDate": "2027-09-30T00:00:00.000Z",
+          "totalPrice": 29.9,
+          "note": "Rechnung 4711",
+          "actionId": null,
+          "fillingId": null,
+          "saleId": null,
+          "hiveId": null,
+          "hiveName": null,
+          "createdAt": "2026-10-26T12:01:00.000Z"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000008",
+          "itemId": "00000000-0000-4000-8000-000000000005",
+          "type": "PURCHASE",
+          "quantity": 500,
+          "date": "2026-09-02T10:00:00.000Z",
+          "supplier": "Imkerbedarf Süd",
+          "lotNumber": "OX-2026-03",
+          "expiryDate": "2027-03-31T00:00:00.000Z",
+          "totalPrice": null,
+          "note": null,
+          "actionId": null,
+          "fillingId": null,
+          "saleId": null,
+          "hiveId": null,
+          "hiveName": null,
+          "createdAt": "2026-10-26T12:02:00.000Z"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000009",
+          "itemId": "00000000-0000-4000-8000-000000000005",
+          "type": "ADJUSTMENT",
+          "quantity": -20,
+          "date": "2026-09-15T10:00:00.000Z",
+          "supplier": null,
+          "lotNumber": "OX-2026-17",
+          "expiryDate": null,
+          "totalPrice": null,
+          "note": "verschüttet",
+          "actionId": null,
+          "fillingId": null,
+          "saleId": null,
+          "hiveId": null,
+          "hiveName": null,
+          "createdAt": "2026-10-26T12:02:00.000Z"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000011",
+          "itemId": "00000000-0000-4000-8000-000000000005",
+          "type": "CONSUMPTION",
+          "quantity": -30,
+          "date": "2026-10-20T06:00:00.000Z",
+          "supplier": null,
+          "lotNumber": "OX-2026-17",
+          "expiryDate": null,
+          "totalPrice": null,
+          "note": null,
+          "actionId": "00000000-0000-4000-8000-000000000010",
+          "fillingId": null,
+          "saleId": null,
+          "hiveId": "00000000-0000-4000-8000-000000000002",
+          "hiveName": "Volk 1",
+          "createdAt": "2026-10-26T12:02:00.000Z"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "itemId": "00000000-0000-4000-8000-000000000005",
+          "type": "CONSUMPTION",
+          "quantity": -25,
+          "date": "2026-10-22T09:00:00.000Z",
+          "supplier": null,
+          "lotNumber": "OX-2026-03",
+          "expiryDate": null,
+          "totalPrice": null,
+          "note": null,
+          "actionId": "00000000-0000-4000-8000-000000000012",
+          "fillingId": null,
+          "saleId": null,
+          "hiveId": "00000000-0000-4000-8000-000000000002",
+          "hiveName": "Volk 1",
+          "createdAt": "2026-10-26T12:02:00.000Z"
+        }
+      ]
+    }
+  ],
+  "heldMedicineRecords": []
+}

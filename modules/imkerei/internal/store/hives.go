@@ -468,10 +468,14 @@ func ownersMatch(ctx context.Context, tx *sql.Tx, from, to string) (bool, error)
 }
 
 // DeleteHive removes hive id for good. Only the owner of the apiary may:
-// it cannot be undone (stricter than Stockkarte, where editors may).
+// it cannot be undone (stricter than Stockkarte, where editors may). Its
+// treatments are held for the medicine record first.
 func (s *Store) DeleteHive(ctx context.Context, actor Actor, id string) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := writableHive(ctx, tx, actor, id, RoleOwner); err != nil {
+			return err
+		}
+		if err := holdAdministrations(ctx, tx, s.now(), `h.id = :hive`, sql.Named("hive", id)); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM hives WHERE id = ?`, id); err != nil {

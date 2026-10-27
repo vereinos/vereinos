@@ -91,8 +91,9 @@ type RoundHive struct {
 	Warn bool
 	// Last is nil without a completed inspection before today.
 	Last *RoundLast
-	// LastFeeding is the date of the latest FEEDING action.
-	LastFeeding *time.Time
+	// LastFeeding and LastTreatment are the dates of the latest FEEDING
+	// and TREATMENT action.
+	LastFeeding, LastTreatment *time.Time
 	// OpenInspection is the latest open inspection up to the end of today,
 	// DoneInspection the latest completed one of today.
 	OpenInspection, DoneInspection *string
@@ -130,7 +131,8 @@ func round(ctx context.Context, q querier, actor Actor, apiary string, now time.
 		(SELECT i.id FROM inspections i WHERE i.hive_id = h.id AND i.status = 'COMPLETED' AND i.date >= :today AND i.date < :tomorrow`+latest+`,
 		(SELECT i.id FROM inspections i WHERE i.hive_id = h.id AND i.status = 'COMPLETED' AND i.date < :today`+latest+`,
 		(SELECT i.date FROM inspections i WHERE i.hive_id = h.id AND i.status = 'COMPLETED' AND i.date < :today`+latest+`,
-		(SELECT max(ac.date) FROM actions ac WHERE ac.hive_id = h.id AND ac.type = 'FEEDING')
+		(SELECT max(ac.date) FROM actions ac WHERE ac.hive_id = h.id AND ac.type = 'FEEDING'),
+		(SELECT max(ac.date) FROM actions ac WHERE ac.hive_id = h.id AND ac.type = 'TREATMENT')
 		FROM hives h WHERE h.apiary_id = :apiary AND h.status = 'ACTIVE'
 		ORDER BY h.position_row NULLS LAST, h.position_col NULLS LAST, h.name, h.id`,
 		sql.Named("apiary", apiary), sql.Named("now", FormatTime(now)), sql.Named("today", FormatTime(today)),
@@ -141,13 +143,17 @@ func round(ctx context.Context, q querier, actor Actor, apiary string, now time.
 	lastOf := map[string]int{} // inspection → index of the hive
 	for rows.Next() {
 		var h RoundHive
-		var open, done, last, lastDate, feeding sql.NullString
-		if err := rows.Scan(&h.ID, &h.Name, &h.Warn, &open, &done, &last, &lastDate, &feeding); err != nil {
+		var open, done, last, lastDate, feeding, treatment sql.NullString
+		if err := rows.Scan(&h.ID, &h.Name, &h.Warn, &open, &done, &last, &lastDate, &feeding, &treatment); err != nil {
 			rows.Close()
 			return Round{}, fmt.Errorf("store: round: %w", err)
 		}
 		h.OpenInspection, h.DoneInspection = optString(open), optString(done)
 		if h.LastFeeding, err = optParseTime(feeding); err != nil {
+			rows.Close()
+			return Round{}, err
+		}
+		if h.LastTreatment, err = optParseTime(treatment); err != nil {
 			rows.Close()
 			return Round{}, err
 		}
