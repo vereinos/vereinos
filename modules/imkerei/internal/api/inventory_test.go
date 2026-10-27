@@ -329,8 +329,8 @@ func TestMedicineRecordsAPI(t *testing.T) {
 }
 
 // TestHoldOnErase: /vos/erase of the keeper holds the purchases and
-// treatments of the last five years, once, without notes and creator, and
-// the purge ends them.
+// treatments of the record, once, without notes and creator, and the
+// purge ends them six years after the year of the latest entry.
 func TestHoldOnErase(t *testing.T) {
 	m := newMedicine(t)
 	yearAgo := m.now.AddDate(-1, 0, 0).Format(time.RFC3339)
@@ -347,7 +347,7 @@ func TestHoldOnErase(t *testing.T) {
 		mustStatus(t, m.vosCall("POST", "/vos/erase?subject="+anna.sub), http.StatusOK)
 	}
 	mustStatus(t, m.call(m.anna, "GET", "/api/inventory/items", nil), http.StatusUnauthorized)
-	if n := m.count("medicine_record_holds", "1 = 1"); n != 2 {
+	if n := m.count("medicine_record_holds", "1 = 1"); n != 3 {
 		t.Fatalf("%d held entries", n)
 	}
 	// /api has nothing of hers left but the held entries of her record.
@@ -360,8 +360,8 @@ func TestHoldOnErase(t *testing.T) {
 		}
 	}
 	r := m.records(c, m.now.AddDate(-10, 0, 0).Format(time.RFC3339), m.now.Format(time.RFC3339))
-	if len(r.Acquisitions) != 1 || !r.Acquisitions[0].Held || r.Acquisitions[0].Note != nil || len(r.Administrations) != 1 ||
-		!r.Administrations[0].Held || r.Administrations[0].AdministeredBy != nil {
+	if len(r.Acquisitions) != 1 || !r.Acquisitions[0].Held || r.Acquisitions[0].Note != nil || len(r.Administrations) != 2 ||
+		!r.Administrations[0].Held || r.Administrations[0].AdministeredBy != nil || !r.Administrations[1].Held {
 		t.Errorf("record after erase: %+v", r)
 	}
 	if bernds := m.records(m.bernd, m.now.AddDate(-10, 0, 0).Format(time.RFC3339), m.now.Format(time.RFC3339)); len(bernds.Administrations) != 0 {
@@ -373,7 +373,7 @@ func TestHoldOnErase(t *testing.T) {
 		Held []map[string]any `json:"heldMedicineRecords"`
 	}
 	decodeBody(t, w, &ex)
-	if len(ex.Held) != 2 {
+	if len(ex.Held) != 3 {
 		t.Fatalf("held in the export: %s", w.Body.String())
 	}
 	for _, word := range []string{"Quittung", "Notiz", bernd.sub, "createdBy", `"note"`, `"notes"`} {
@@ -381,13 +381,15 @@ func TestHoldOnErase(t *testing.T) {
 			t.Errorf("the export holds %q: %s", word, w.Body.String())
 		}
 	}
-	// The hourly purge ends them after five years.
-	m.now = m.now.AddDate(4, 0, -1)
+	// The hourly purge ends them on January 1st, six years after the year
+	// of the latest entry (2025).
+	end := time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC)
+	m.now = end.Add(-time.Second)
 	if n, err := m.st.PurgeHolds(t.Context()); err != nil || n != 0 {
-		t.Fatalf("purge a day before the end: %d, %v", n, err)
+		t.Fatalf("purge a second before the end: %d, %v", n, err)
 	}
-	m.now = m.now.AddDate(0, 0, 1)
-	if n, err := m.st.PurgeHolds(t.Context()); err != nil || n != 2 {
+	m.now = end
+	if n, err := m.st.PurgeHolds(t.Context()); err != nil || n != 3 {
 		t.Fatalf("purge at the end: %d, %v", n, err)
 	}
 	if decodeBody(t, m.vosCall("GET", "/vos/export?subject="+anna.sub), &ex); len(ex.Held) != 0 {

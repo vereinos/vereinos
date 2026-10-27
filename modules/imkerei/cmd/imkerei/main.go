@@ -134,8 +134,9 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	defer st.Close()
-	// Held entries of the medicine record end with their five years, with
-	// or without the directory of the core.
+	// Held entries of the medicine record end five years after the year
+	// of the keeper's latest entry, with or without the directory of the
+	// core.
 	ticker := time.NewTicker(purgeEvery)
 	defer ticker.Stop()
 	go purgeHolds(ctx, st, log, ticker.C)
