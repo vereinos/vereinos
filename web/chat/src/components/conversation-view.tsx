@@ -46,6 +46,8 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
   const seen = useRef<{ first?: number; last?: number; fromBottom: number }>({ fromBottom: 0 });
   /** What the live region last said about muting, for this conversation. */
   const [announce, setAnnounce] = useState<{ id: number; text: string } | null>(null);
+  /** The conversation whose last mute or unmute failed. */
+  const [muteFailed, setMuteFailed] = useState<number | null>(null);
 
   useEffect(() => {
     if (conv && !history) void store.loadHistory(id);
@@ -112,7 +114,9 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
   const toggleMute = async () => {
     const muted = !conv.muted;
     const error = await store.setMuted(id, muted);
-    setAnnounce({ id, text: error ? t('errors.generic') : t(muted ? 'history.mutedOn' : 'history.mutedOff') });
+    // A failure shows (and announces) itself as an alert, so the status says nothing then.
+    setMuteFailed(error ? id : null);
+    setAnnounce(error ? null : { id, text: t(muted ? 'history.mutedOn' : 'history.mutedOff') });
   };
 
   return (
@@ -138,6 +142,11 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
       <p role="status" className="sr-only" data-mute-status>
         {announce?.id === id ? announce.text : ''}
       </p>
+      {muteFailed === id && (
+        <p role="alert" className="text-error text-body-medium px-4 py-2" data-mute-error>
+          {t('errors.generic')}
+        </p>
+      )}
       <NamesBanner />
       <div
         ref={log}

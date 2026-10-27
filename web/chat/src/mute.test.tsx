@@ -7,6 +7,7 @@ import {
   click,
   conversation,
   FakeEventSource,
+  flush,
   json,
   message,
   renderApp,
@@ -51,13 +52,29 @@ describe('muting', () => {
     expect(status(container)).toBe('Hinweise zu diesem Gespräch sind wieder an');
   });
 
-  it('a failure says so and changes nothing', async () => {
-    stubApi({ 'PUT /api/v1/conversations/1/mute': () => json({ error: 'internal' }, 500) });
+  it('a failure says so visibly and changes nothing', async () => {
+    let fail = true;
+    stubApi({
+      'PUT /api/v1/conversations/1/mute': (init) =>
+        fail ? json({ error: 'internal' }, 500) : json({ conversation_id: 1, muted: body(init).muted }),
+    });
     const { container } = await renderApp({ path: '/c/1' });
+    const alert = () => container.querySelector('[data-mute-error]');
     await click(button(container, 'Optionen zum Gespräch'));
     await click(button(container, 'Stummschalten'));
     expect(mutedIcon(container, 1)).toBeNull();
-    expect(status(container)).toBe('Das hat nicht geklappt. Versuche es noch einmal.');
+    expect(alert()?.getAttribute('role')).toBe('alert');
+    expect(alert()?.className).not.toContain('sr-only');
+    expect(alert()?.textContent).toBe('Das hat nicht geklappt. Versuche es noch einmal.');
+    expect(status(container)).toBe('');
+
+    // Another try that works takes the alert away.
+    fail = false;
+    await click(button(container, 'Optionen zum Gespräch'));
+    await click(button(container, 'Stummschalten'));
+    expect(alert()).toBeNull();
+    expect(mutedIcon(container, 1)).not.toBeNull();
+    expect(status(container)).toBe('Keine Hinweise mehr zu diesem Gespräch');
   });
 
   it('the list shows a muted conversation with a named symbol and a toned-down badge', async () => {
@@ -118,6 +135,84 @@ describe('hidden tab', () => {
     expect(loads('/api/v1/conversations')).toBe(2);
     expect(loads('/api/v1/conversations/1/messages')).toBe(2);
     expect(container.querySelector('[data-message="2"]')?.textContent).toContain('Verpasst');
+  });
+
+  it('catches the open history up in place, keeping older messages and the scroll position', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const all = Array.from({ length: 60 }, (_, i) => message({ id: i + 1 }));
+    let release: (() => void) | undefined;
+    const mock = stubApi({
+      'GET /api/v1/conversations/1/messages': async (_init, url) => {
+        const q = new URL(String(url), 'http://x').searchParams;
+        if (q.has('before')) return json({ messages: all.filter((m) => m.id < Number(q.get('before'))).slice(-50) });
+        if (q.has('after')) {
+          await new Promise<void>((resolve) => (release = resolve));
+          return json({ messages: all.filter((m) => m.id > Number(q.get('after'))).slice(0, 50) });
+        }
+        return json({ messages: all.slice(-50) });
+      },
+    });
+    const { container, store } = await renderApp({ path: '/c/1' });
+    await act(async () => store.loadOlder(1));
+    await flush();
+    const log = container.querySelector<HTMLElement>('[role="log"]')!;
+    expect(log.querySelectorAll('[data-message]')).toHaveLength(60);
+    // Scrolled up, reading older messages.
+    Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 5000 });
+    Object.defineProperty(log, 'clientHeight', { configurable: true, value: 500 });
+    await act(async () => {
+      log.scrollTop = 1200;
+      log.dispatchEvent(new Event('scroll'));
+    });
+
+    await act(async () => setVisibility('hidden'));
+    await advance(60_000);
+    all[2] = message({ id: 3, body: 'Geändert', edited_at: '2026-10-26T10:00:00Z' });
+    all.push(message({ id: 61, body: 'Verpasst' }));
+    await act(async () => setVisibility('visible'));
+    await advance(0);
+
+    // While it loads, the messages stay and nothing says "loading".
+    expect(log.querySelectorAll('[data-message]')).toHaveLength(60);
+    expect(log.querySelector('[role="status"]')).toBeNull();
+    await act(async () => release?.());
+    await flush();
+    await act(async () => release?.());
+    await flush();
+
+    expect(calls(mock)).toContain('GET /api/v1/conversations/1/messages?limit=50&after=0');
+    expect(calls(mock)).toContain('GET /api/v1/conversations/1/messages?limit=50&after=50');
+    expect(container.querySelector('[role="log"]')).toBe(log);
+    expect(log.querySelectorAll('[data-message]')).toHaveLength(61);
+    expect(log.querySelector('[data-message="3"]')?.textContent).toContain('Geändert');
+    expect(log.querySelector('[data-message="61"]')?.textContent).toContain('Verpasst');
+    expect(log.scrollTop).toBe(1200);
+  });
+
+  it('loads the newest page instead when far too much was missed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const all = [message({ id: 1 })];
+    const mock = stubApi({
+      'GET /api/v1/conversations/1/messages': (_init, url) => {
+        const q = new URL(String(url), 'http://x').searchParams;
+        if (q.has('after')) return json({ messages: all.filter((m) => m.id > Number(q.get('after'))).slice(0, 50) });
+        return json({ messages: all.slice(-50) });
+      },
+    });
+    const { container } = await renderApp({ path: '/c/1' });
+    await act(async () => setVisibility('hidden'));
+    await advance(60_000);
+    for (let id = 2; id <= 150; id++) all.push(message({ id }));
+    await act(async () => setVisibility('visible'));
+    await advance(0);
+    await flush();
+    const after = calls(mock).filter((c) => c.includes('after='));
+    expect(after).toEqual([
+      'GET /api/v1/conversations/1/messages?limit=50&after=0',
+      'GET /api/v1/conversations/1/messages?limit=50&after=50',
+    ]);
+    const shown = [...container.querySelectorAll('[data-message]')].map((e) => Number(e.getAttribute('data-message')));
+    expect(shown).toEqual(all.slice(-50).map((m) => m.id));
   });
 
   it('keeps the stream when the tab is back within 60 s', async () => {

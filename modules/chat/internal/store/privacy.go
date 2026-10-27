@@ -63,9 +63,10 @@ type ExportMessage struct {
 	DeletedAt      *time.Time `json:"deleted_at"`
 }
 
-// Export collects the data of subject: account, memberships with read
-// pointer, muting and the time of the last notice, own messages (nothing written by others), sessions and the
-// metadata of own uploads.
+// Export collects the data of subject: the account; the memberships with
+// read pointer, muting and the time of the last notice; the own messages
+// (nothing written by others); the sessions; and the metadata of the own
+// uploads.
 func (s *Store) Export(ctx context.Context, subject string) (Export, error) {
 	out := NewExport()
 	tx, err := s.r.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})

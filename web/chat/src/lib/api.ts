@@ -143,6 +143,9 @@ export const api = {
       'GET',
       `/api/v1/conversations/${id}/messages?limit=${PAGE}${before ? `&before=${before}` : ''}`,
     ),
+  /** The messages after the ID after (exclusive), oldest first. */
+  messagesAfter: (id: number, after: number) =>
+    request<{ messages: Message[] }>('GET', `/api/v1/conversations/${id}/messages?limit=${PAGE}&after=${after}`),
   send: (id: number, body: string, attachments: number[] = []) =>
     request<Message>(
       'POST',

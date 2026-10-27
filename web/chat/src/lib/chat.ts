@@ -735,10 +735,63 @@ export class ChatStore {
   }
 
   /**
+   * After the tab slept: loads the list anew and brings the open history
+   * up to date in place, so the view keeps its messages and its scroll
+   * position. Other histories load again when opened.
+   */
+  private wake() {
+    const open = /^\/c\/(\d+)$/.exec(this.route);
+    const id = open ? Number(open[1]) : 0;
+    const keep = this.state.histories.get(id);
+    this.set({ histories: keep?.loaded ? new Map([[id, keep]]) : new Map() });
+    void this.loadConversations();
+    if (keep?.loaded) void this.refreshHistory(id);
+  }
+
+  /**
+   * Loads the messages of history id again from its oldest one on, which
+   * also brings edits and deletions in between. Far too much missed: the
+   * newest page instead, as after reset.
+   */
+  private async refreshHistory(id: number) {
+    const h = this.state.histories.get(id);
+    if (!h) return;
+    const fresh: Message[] = [];
+    let caughtUp = false;
+    try {
+      let after = (h.messages[0]?.id ?? 0) - 1;
+      for (let pages = Math.ceil(h.messages.length / PAGE) + 1; after >= 0 && pages > 0; pages--) {
+        const { messages } = await api.messagesAfter(id, after);
+        fresh.push(...messages);
+        caughtUp = messages.length < PAGE;
+        if (caughtUp) break;
+        after = messages.at(-1)?.id ?? after;
+      }
+    } catch (e) {
+      if (this.isUnauthorized(e)) return;
+      if (e instanceof ApiError && e.status === 404) {
+        this.forget(id);
+        return;
+      }
+    }
+    const newest = fresh.at(-1)?.id;
+    if (!caughtUp || newest === undefined) {
+      this.setHistory(id, null);
+      void this.loadHistory(id);
+      return;
+    }
+    const cur = this.state.histories.get(id);
+    if (!cur) return;
+    // Messages the new stream brought while this loaded.
+    const later = cur.messages.filter((m) => m.id > newest);
+    this.setHistory(id, { ...cur, messages: [...fresh, ...later] });
+  }
+
+  /**
    * Hidden for HIDDEN_CLOSE: the stream closes, so a forgotten background
    * tab does not keep the person "present" and without notifications.
-   * Visible again: a new stream, and list and open history load anew, as
-   * after reset (events in between may be missed).
+   * Visible again: a new stream, the list loads anew and the open history
+   * catches up in place (events in between may be missed), see wake.
    */
   private onVisibility = () => {
     if (this.disposed) return;
@@ -748,7 +801,7 @@ export class ChatStore {
       if (!this.asleep) return;
       this.asleep = false;
       if (this.state.phase !== 'ready') return;
-      this.reload();
+      this.wake();
       this.connect();
       return;
     }
