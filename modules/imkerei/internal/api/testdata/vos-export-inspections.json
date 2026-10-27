@@ -269,7 +269,9 @@
           "status": "ACTIVE",
           "joinedAt": "2026-10-26T12:30:00.000Z"
         }
-      ]
+      ],
+      "batchInspections": [],
+      "quickChecks": []
     }
   ],
   "memberships": [
@@ -300,5 +302,6 @@
       "type": "OTHER"
     }
   ],
+  "authoredQuickChecks": [],
   "authorMissingSince": null
 }

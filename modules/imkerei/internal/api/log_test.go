@@ -17,11 +17,11 @@ import (
 var durations = regexp.MustCompile(`duration_ms=\d+`)
 
 // TestLogsHoldNoPersonalData runs a whole flow (sign-in, CRUD, boxes,
-// inspections, shares, the member directory and its reconciliation,
-// export, erase, refused calls) and checks the log: method, route, status
+// inspections, batch inspections, quick checks, the round, shares, the
+// member directory and its reconciliation, export, erase, refused calls) and checks the log: method, route, status
 // and duration only, no subject, name, token, member ID, credentials,
-// coordinates, notes, observed values, scores, warnings or names of
-// apiaries.
+// coordinates, notes, observed values, scores, warnings, tags or names of
+// apiaries and batch inspections.
 func TestLogsHoldNoPersonalData(t *testing.T) {
 	// Lines written to the default logger by mistake land here too.
 	var fallback bytes.Buffer
@@ -37,6 +37,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		"Weiselnäpfchen", "bestiftet", "23.75", "Nieselregen", "913", "scattered", "Lindgrün", "#abcdef",
 		"Futterkranz", "Zuckerwasser", "Drohnenrahmen", "Rapshonig", "4711",
 		"456.5", "304.58", "0.75", "4.75", "no_brood", "swarm_preparation", "supersedure",
+		"Frühjahrsrunde", "Honigraum", "requires_treatment", "Wespennest",
 		bernd.sub, bernd.name, "Bernd", "Bienenfreund", clara.sub, "Clara", "sub-nobody-Lq8",
 		url.QueryEscape(secret), base64.StdEncoding.EncodeToString([]byte(clientID + ":" + url.QueryEscape(secret))),
 	}
@@ -105,6 +106,32 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	decodeBody(t, e.call(c, "POST", "/api/inspections", map[string]any{"hiveId": h.ID, "date": "2026-10-21T10:00:00.000Z",
 		"actions": []any{map[string]any{"type": "FRAME", "details": map[string]any{"type": "FRAME", "quantity": 3}}}}), &in2)
 	mustStatus(t, e.call(c, "DELETE", "/api/inspections/"+in2.ID+"?revertFrames=true", nil), http.StatusOK)
+	// Batch inspections, quick checks and the round: the name of a batch,
+	// notes and tags, also in refused requests.
+	var bi idJSON
+	decodeBody(t, e.call(c, "POST", "/api/batch-inspections", map[string]any{"name": "Frühjahrsrunde", "apiaryId": a.ID,
+		"hiveIds": []string{h.ID}}), &bi)
+	e.call(c, "POST", "/api/batch-inspections", map[string]any{"name": "Frühjahrsrunde", "apiaryId": a.ID, "hiveIds": []string{h.ID, h.ID}})
+	e.call(c, "PATCH", "/api/batch-inspections/"+bi.ID, map[string]any{"name": "Frühjahrsrunde"})
+	e.call(c, "PATCH", "/api/batch-inspections/"+bi.ID+"/reorder", map[string]any{"hiveOrders": []any{map[string]any{"hiveId": h.ID, "order": 4711}}})
+	mustStatus(t, e.call(c, "POST", "/api/batch-inspections/"+bi.ID+"/start", nil), http.StatusCreated)
+	e.call(c, "GET", "/api/batch-inspections/"+bi.ID+"/current", nil)
+	e.call(c, "POST", "/api/batch-inspections/"+bi.ID+"/skip", nil)
+	e.call(c, "POST", "/api/batch-inspections/"+bi.ID+"/inspect", map[string]any{"hiveId": h.ID, "date": "2026-10-26T10:00:00.000Z",
+		"notes": "Weiselnäpfchen bestiftet", "observations": map[string]any{"strength": 9131}})
+	mustStatus(t, e.call(c, "POST", "/api/batch-inspections/"+bi.ID+"/inspect", map[string]any{"hiveId": h.ID, "date": "2026-10-26T10:00:00.000Z",
+		"notes": "Weiselnäpfchen bestiftet", "observations": map[string]any{"strength": 913}}), http.StatusCreated)
+	e.call(c, "GET", "/api/batch-inspections", nil)
+	e.call(c, "GET", "/api/batch-inspections/"+bi.ID, nil)
+	var qc idJSON
+	decodeBody(t, e.call(c, "POST", "/api/quick-checks", map[string]any{"apiaryId": a.ID, "hiveId": h.ID, "note": "Honigraum aufsetzen",
+		"tags": []string{"requires_treatment"}}), &qc)
+	e.call(c, "POST", "/api/quick-checks", map[string]any{"apiaryId": a.ID, "note": "Honigraum aufsetzen", "tags": []string{"Wespennest"}})
+	e.call(c, "GET", "/api/quick-checks", nil)
+	e.call(c, "GET", "/api/quick-checks/"+qc.ID, nil)
+	e.call(c, "GET", "/api/today/round/"+a.ID, nil)
+	e.call(c, "DELETE", "/api/quick-checks/"+qc.ID, nil)
+	e.call(c, "DELETE", "/api/batch-inspections/"+bi.ID, nil)
 	e.call(c, "GET", "/api/inspections/status/overdue", nil)
 	e.call(c, "GET", "/api/inspections/status/due-today", nil)
 	e.call(c, "GET", "/api/hives/"+h.ID, nil)
@@ -174,6 +201,8 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		"shares reconciled", "missing=1", "back=1", "fetching the member directory failed", "403",
 		"route=/api/hives/{id}/boxes", "route=/api/inspections", "route=/api/inspections/{id}", "route=/api/inspections/status/overdue",
 		"route=/api/inspections/status/due-today", "route=/api/frame-sizes", "route=/api/actions", "route=/api/actions/{id}",
+		"route=/api/batch-inspections", "route=/api/batch-inspections/{id}/inspect", "route=/api/batch-inspections/{id}/skip",
+		"route=/api/quick-checks", "route=/api/quick-checks/{id}", "route=/api/today/round/{apiaryId}",
 	} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("log lacks %q", want)

@@ -1,0 +1,49 @@
+{
+  "apiary": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "name": "Garten am Bach"
+  },
+  "hives": [
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Volk B",
+      "status": "warn",
+      "alerts": [],
+      "last": null,
+      "lastFeeding": null,
+      "lastTreatment": null,
+      "openInspectionId": "00000000-0000-4000-8000-000000000019",
+      "doneInspectionId": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Volk A",
+      "status": "ok",
+      "alerts": [],
+      "last": {
+        "date": "2026-10-25T23:30:00.000Z",
+        "queenSeen": true,
+        "eggs": true,
+        "queenCells": false,
+        "temperament": "calm",
+        "broodFrames": 7,
+        "storesFrames": 5
+      },
+      "lastFeeding": "2026-10-22T17:00:00.000Z",
+      "lastTreatment": null,
+      "openInspectionId": null,
+      "doneInspectionId": "00000000-0000-4000-8000-000000000017"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "Alpha",
+      "status": "ok",
+      "alerts": [],
+      "last": null,
+      "lastFeeding": null,
+      "lastTreatment": null,
+      "openInspectionId": "00000000-0000-4000-8000-000000000020",
+      "doneInspectionId": null
+    }
+  ]
+}

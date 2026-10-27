@@ -4,13 +4,13 @@ Bestandsführung für Imkerinnen und Imker im Verein: Stände und Völker, ohne 
 
 Entscheidung 2026-10-26: Das Backend entsteht **neu in Go** (wie Kern und Chat), mit Stockkarte als Vorlage für Datenmodell, Regeln und Nachweise. Die React-Oberfläche von Stockkarte wird übernommen und entschlackt. Was der Kern schon kann, baut das Modul nicht nach: Konten und Anmeldung (OIDC des Kerns), Mitglieder, Rechte (`imkerei.*`), Mail, Benachrichtigungen, KI-Gateway, Backup, Transportweg, Monitoring.
 
-## Stand: Etappe 1c-ii-b
+## Stand: Etappe 1c-ii-c
 
-Das Modul meldet über den Kern an, erfüllt die Pflicht-Endpunkte und bedient Stände und Völker unter `/api` mit denselben Pfaden und JSON-Formen wie Stockkarte. Seit 1b gibt eine Halterin oder ein Halter einen Stand an Helfer aus dem Verein frei (siehe [Freigaben](#freigaben)). Seit 1c-i führt das Modul die Stockkarte eines Volks: [Zargen](#zargen) und [Durchsichten](#durchsichten) mit Beobachtungen und Notizen. Seit 1c-ii-a hält sie auch fest, was getan wurde: [Aktionen](#aktionen) wie Fütterung, Rähmchen und Pflege, an Durchsichten oder einzeln, und ein Protokoll der Zargen. Seit 1c-ii-b rechnet das Modul die [Bewertung](#bewertung) einer Durchsicht und eines Volks aus den Beobachtungen, mit Warnungen wie „keine Brut“ oder „Schwarmvorbereitung“. Unter `/` steht nur eine Platzhalterseite („Angemeldet als …“, Abmelden); die Oberfläche kommt mit Etappe 2. Noch nicht für den Produktivbetrieb gedacht: Das Backup von SQLite-Modulen fehlt noch.
+Das Modul meldet über den Kern an, erfüllt die Pflicht-Endpunkte und bedient Stände und Völker unter `/api` mit denselben Pfaden und JSON-Formen wie Stockkarte. Seit 1b gibt eine Halterin oder ein Halter einen Stand an Helfer aus dem Verein frei (siehe [Freigaben](#freigaben)). Seit 1c-i führt das Modul die Stockkarte eines Volks: [Zargen](#zargen) und [Durchsichten](#durchsichten) mit Beobachtungen und Notizen. Seit 1c-ii-a hält sie auch fest, was getan wurde: [Aktionen](#aktionen) wie Fütterung, Rähmchen und Pflege, an Durchsichten oder einzeln, und ein Protokoll der Zargen. Seit 1c-ii-b rechnet das Modul die [Bewertung](#bewertung) einer Durchsicht und eines Volks aus den Beobachtungen, mit Warnungen wie „keine Brut“ oder „Schwarmvorbereitung“. Seit 1c-ii-c geht ein ganzer Stand in einem Zug: [Sammel-Durchsichten](#sammel-durchsicht) mit Warteschlange und Fortschritt, der [Stand-Modus](#stand-modus) mit Vorbelegung aus der letzten Durchsicht und die [Schnellkontrolle](#schnellkontrolle) für kurze Beobachtungen im Vorbeigehen. Unter `/` steht nur eine Platzhalterseite („Angemeldet als …“, Abmelden); die Oberfläche kommt mit Etappe 2. Noch nicht für den Produktivbetrieb gedacht: Das Backup von SQLite-Modulen fehlt noch.
 
 Etappen (siehe `factory/backlog.md`):
 
-1. Go-Backend: 1a Anmeldung, Pflicht-Endpunkte, Stände und Völker; 1b Helfer und Freigaben über das Mitgliederverzeichnis des Kerns; 1c-i Zargen und Durchsichten; 1c-ii-a Aktionen und Zargen-Protokoll; 1c-ii-b Bewertung (dieser Stand); 1c-ii-c Sammel-Durchsicht und Schnellkontrolle; 1d Behandlungen und Bestandsbuch.
+1. Go-Backend: 1a Anmeldung, Pflicht-Endpunkte, Stände und Völker; 1b Helfer und Freigaben über das Mitgliederverzeichnis des Kerns; 1c-i Zargen und Durchsichten; 1c-ii-a Aktionen und Zargen-Protokoll; 1c-ii-b Bewertung; 1c-ii-c Sammel-Durchsicht, Stand-Modus und Schnellkontrolle (dieser Stand); 1d Behandlungen und Bestandsbuch.
 2. Oberfläche aus Stockkarte, entschlackt, mit Design-Tokens aus `web/ui` und der oberen Leiste des Kerns.
 3. Lager, Honig, Verkauf, alle Nachweise, Kalender, Königinnen, Ernten.
 4. KI-Funktionen über das KI-Gateway des Kerns; Umzug bestehender Stockkarte-Daten.
@@ -63,19 +63,19 @@ Den JWKS lädt das Modul einmal und bei unbekanntem `kid` erneut, höchstens ein
 
 ## API
 
-Pfade und JSON wie in Stockkarte (`packages/shared-schemas/src/apiaries`, `…/hives`, `…/frame-sizes`, `…/inspections`, `…/actions`). Fehler in der Form von NestJS: `{"statusCode":404,"message":"Not Found","error":"Not Found"}`.
+Pfade und JSON wie in Stockkarte (`packages/shared-schemas/src/apiaries`, `…/hives`, `…/frame-sizes`, `…/inspections`, `…/actions`, `…/batch-inspections`, `…/quick-checks`, `…/today`). Fehler in der Form von NestJS: `{"statusCode":404,"message":"Not Found","error":"Not Found"}`.
 
 | Methode und Pfad | Recht | Antwort |
 | --- | --- | --- |
 | `GET /api/me` | lesen | `{"name","rights"}` |
 | `GET /api/apiaries` | lesen | `{"apiaries":[…],"pendingMemberships":0}`, eigene und freigegebene Stände |
 | `POST /api/apiaries` | schreiben | `201`, der Stand |
-| `GET`, `PATCH`, `DELETE /api/apiaries/{id}` | lesen, schreiben | der Stand; `DELETE` löscht Völker samt Zargen, Durchsichten und Aktionen und die Freigaben mit |
+| `GET`, `PATCH`, `DELETE /api/apiaries/{id}` | lesen, schreiben | der Stand; `DELETE` löscht Völker samt Zargen, Durchsichten und Aktionen, Sammel-Durchsichten, Schnellkontrollen und die Freigaben mit |
 | `GET /api/hives` | lesen | Liste der Völker aller lesbaren Stände |
 | `POST /api/hives` | schreiben | `201`, `{"id","status"}` |
 | `GET`, `PATCH /api/hives/{id}` | lesen, schreiben | das Volk |
 | `DELETE /api/hives/{id}` | schreiben | das Volk, Status `ARCHIVED` |
-| `DELETE /api/hives/{id}/permanent` | schreiben | `204`, endgültig gelöscht, mit Zargen, Durchsichten und Aktionen |
+| `DELETE /api/hives/{id}/permanent` | schreiben | `204`, endgültig gelöscht, mit Zargen, Durchsichten, Aktionen, Schnellkontrollen und seinen Einträgen in Sammel-Durchsichten |
 | `PUT /api/hives/{id}/boxes` | schreiben | das Volk wie bei `GET`; Body `{"boxes":[…]}` ersetzt alle Zargen und protokolliert die Änderung |
 | `GET /api/frame-sizes` | lesen | `[FrameSize]`, die eingebauten Rähmchenmaße |
 | `GET /api/inspections` | lesen | Durchsichten aller lesbaren Stände, neueste zuerst |
@@ -89,6 +89,20 @@ Pfade und JSON wie in Stockkarte (`packages/shared-schemas/src/apiaries`, `…/h
 | `POST /api/actions` | schreiben | `201`, die Aktion; Body `{"hiveId","date"?,"type","notes"?,"details"}` |
 | `PUT /api/actions/{id}` | schreiben | die Aktion; Body `{"date"?,"type"?,"notes"?,"details"?}` |
 | `DELETE /api/actions/{id}` | schreiben | `200`, `{"message":"Action deleted successfully"}` |
+| `GET /api/batch-inspections` | lesen | Sammel-Durchsichten aller lesbaren Stände, neueste zuerst |
+| `POST /api/batch-inspections` | schreiben | `201`, die Sammel-Durchsicht; Body `{"name","apiaryId","hiveIds"}` |
+| `GET`, `PATCH`, `DELETE /api/batch-inspections/{id}` | lesen, schreiben | die Sammel-Durchsicht; `PATCH` mit `{"name"?}` nur bei `DRAFT`; `DELETE` in jedem Status, `200`, `{"message":"Batch inspection deleted successfully"}` |
+| `PATCH /api/batch-inspections/{id}/reorder` | schreiben | die Sammel-Durchsicht; Body `{"hiveOrders":[{"hiveId","order"}]}`, nur bei `DRAFT` |
+| `POST /api/batch-inspections/{id}/start` | schreiben | `201`, die Sammel-Durchsicht, jetzt `IN_PROGRESS` |
+| `GET /api/batch-inspections/{id}/current` | lesen | `{"batchInspectionHive","position","hasNext","hasPrevious"}` |
+| `POST /api/batch-inspections/{id}/skip` | schreiben | `201`, das neue `current` |
+| `DELETE /api/batch-inspections/{id}/hives/{hiveId}` | schreiben | die Sammel-Durchsicht, das Volk ist `CANCELLED` |
+| `POST /api/batch-inspections/{id}/inspect` | schreiben | `201`, `{"inspection":{"id","hiveId","status","date"},"next"}`; Body wie `POST /api/inspections` |
+| `GET /api/today/round/{apiaryId}` | lesen | `{"apiary":{"id","name"},"hives":[…]}`, der [Stand-Modus](#stand-modus) |
+| `GET /api/quick-checks` | lesen | Schnellkontrollen aller lesbaren Stände, neueste zuerst |
+| `POST /api/quick-checks` | schreiben | `201`, die Schnellkontrolle; Body `{"hiveId"?,"apiaryId","date"?,"note"?,"tags"?}` |
+| `GET /api/quick-checks/{id}` | lesen | die Schnellkontrolle |
+| `DELETE /api/quick-checks/{id}` | schreiben | `204` |
 | `GET /api/apiaries/{id}/members` | lesen | `[ApiaryMember]`, die gültigen Freigaben |
 | `POST /api/apiaries/{id}/members` | schreiben | `201`, `ApiaryMember`; Body `{"userId","role"}` |
 | `PATCH /api/apiaries/{id}/members/{memberId}` | schreiben | `ApiaryMember`; Body `{"role"}`, `status` nur als `ACTIVE` |
@@ -102,7 +116,7 @@ Rechte: „lesen“ ist `imkerei.staende.lesen`, „schreiben“ `imkerei.staend
 - **Volk:** `id`, `name`, `apiaryId` (Pflicht beim Anlegen, anders als in Stockkarte), `notes` (bis 10 000 Zeichen), `installationDate` (ISO 8601), `status` (`ACTIVE`, `INACTIVE`, `DEAD`, `SOLD`, `UNKNOWN`, `ARCHIVED`), `positionRow`, `positionCol` (0–1000), `settings` (`autumnFeeding` mit Monaten 1–12 und `amountKg`, `inspection` mit `frequencyDays` 1–365 und `calendarEnabled`), `boxes` (siehe [Zargen](#zargen)), `updatedAt`. Ohne `settings` bekommt ein neues Volk die Vorgaben von Stockkarte; `PATCH` mit `settings` ersetzt sie ganz. `POST` nimmt `boxes` an, `PATCH` prüft und ignoriert sie wie Stockkarte. Aus den letzten zwei `COMPLETED`-Durchsichten kommen `lastInspectionDate`, `lastInspectionStrength`, `lastInspectionTotalFrames`, `previousInspectionStrength` und die [Bewertung](#bewertung) der letzten: `hiveScore`, `lastInspectionOverallScore` und `lastInspectionWarnings`. Was noch nicht gebaut ist, kommt leer: `alerts:[]`, `activeQueen:null`, `offspring:[]`.
 - **Liste der Völker:** Filter `apiaryId` (Header `x-apiary-id` geht vor, `all` heißt alle Stände), `status`, `includeInactive`, `includeBoxes`. Ohne `status` und ohne `includeInactive=true` nur `ACTIVE`, wie `findAll` in Stockkarte. `boxes` nur mit `includeBoxes=true`. Die Liste braucht unabhängig von der Zahl der Völker gleich viele Abfragen.
 - **Eingaben:** unbekannte Felder ergeben `400`, Bodies höchstens 64 KiB (`413`). `PATCH` ändert nur die gesendeten Felder; `null` leert ein optionales Feld.
-- **CSRF:** Schreibende Aufrufe brauchen `Origin` = `VOS_MODULE_URL` (sonst `403`) und bei `POST`/`PATCH` `Content-Type: application/json` (sonst `415`).
+- **CSRF:** Schreibende Aufrufe brauchen `Origin` = `VOS_MODULE_URL` (sonst `403`) und bei `POST`/`PATCH` `Content-Type: application/json` (sonst `415`). Nur `…/start` und `…/skip` einer Sammel-Durchsicht nehmen keinen Body; ohne Body brauchen sie keinen `Content-Type`.
 - **Header:** `Cache-Control: no-store` auf `/api` und `/vos`, `X-Content-Type-Options: nosniff` überall, CSP `default-src 'self'` auf HTML.
 
 ## Freigaben
@@ -126,7 +140,7 @@ Eine Zarge (`Box` in Stockkarte) ist `{id, position, frameCount, maxFrameCount, 
 
 ## Durchsichten
 
-Eine Durchsicht (`Inspection` in Stockkarte) ist `{id, hiveId, date, isAllDay, temperature, weatherConditions, notes, observations, status, score?, actions:[…], createdByUserName}`; `actions` sind ihre [Aktionen](#aktionen), älteste zuerst. Gewichte, Sammel-Durchsicht und Schnellkontrolle folgen später.
+Eine Durchsicht (`Inspection` in Stockkarte) ist `{id, hiveId, date, isAllDay, temperature, weatherConditions, notes, observations, status, score?, actions:[…], createdByUserName}`; `actions` sind ihre [Aktionen](#aktionen), älteste zuerst. Gewichte folgen später.
 
 - **Anlegen:** Pflicht sind `hiveId` und `date` (ISO 8601 mit `Z` oder Versatz). Eine `id` des Clients muss eine UUID sein; ist sie vergeben, kommt `409`. `isAllDay` ist ohne Angabe `true`.
 - **Status:** `SCHEDULED`, `OVERDUE`, `COMPLETED`, `CANCELLED`. Ohne `status` ist eine Durchsicht in der Zukunft `SCHEDULED`, sonst `COMPLETED`. Vor jedem lesenden Aufruf setzt das Modul alle `SCHEDULED` mit Datum vor heute 00:00 UTC auf `OVERDUE`; das ersetzt den Cron-Job von Stockkarte ohne Hintergrundjob und schreibt nur, wenn es etwas zu ändern gibt.
@@ -141,9 +155,9 @@ Eine Durchsicht (`Inspection` in Stockkarte) ist `{id, hiveId, date, isAllDay, t
 
 `inspections.created_by_sub` hält die pseudonyme Kennung dessen, der die Durchsicht angelegt hat; einen Namen speichert das Modul nie. `createdByUserName` entsteht beim Lesen: für die eigene Kennung aus der Sitzung, sonst aus dem [Verzeichnis](#verzeichnis), und ist `null`, wenn es die Person gerade nicht kennt oder nicht frisch ist.
 
-Für [Aktionen](#aktionen) gilt dasselbe mit `actions.created_by_sub`. Betroffene einer Durchsicht ist die Halterin oder der Halter: Durchsicht, Beobachtungen und Notizen gehören zur Stockkarte des Volks, auch wenn ein Helfer sie geschrieben hat. Für den Helfer ist nur die Verknüpfung personenbezogen. Sie endet (`created_by_sub = NULL`), wenn `/vos/erase` des Helfers läuft oder er 30 Tage im Verzeichnis fehlt und keine Freigabe mehr hat (im selben Abgleich, mit dem Verfall seiner Freigaben). Entfernt die Halterin oder der Halter einen Helfer, bleibt die Verknüpfung, damit die Stockkarte nachvollziehbar bleibt, solange er im Verzeichnis steht.
+Für [Aktionen](#aktionen) gilt dasselbe mit `actions.created_by_sub`, für [Schnellkontrollen](#schnellkontrolle) mit `quick_checks.created_by_sub`. Betroffene einer Durchsicht ist die Halterin oder der Halter: Durchsicht, Beobachtungen und Notizen gehören zur Stockkarte des Volks, auch wenn ein Helfer sie geschrieben hat. Für den Helfer ist nur die Verknüpfung personenbezogen. Sie endet (`created_by_sub = NULL`), wenn `/vos/erase` des Helfers läuft oder er 30 Tage im Verzeichnis fehlt und keine Freigabe mehr hat (im selben Abgleich, mit dem Verfall seiner Freigaben). Entfernt die Halterin oder der Halter einen Helfer, bleibt die Verknüpfung, damit die Stockkarte nachvollziehbar bleibt, solange er im Verzeichnis steht.
 
-Der Abgleich löst die Verknüpfung über die Kennung, nicht über den Stand: Auch nach einem Umzug des Volks in einen anderen Stand, nach dem Verlassen des Stands (`members/me`) oder dem Entfernen durch die Halterin oder den Halter endet sie 30 Tage nach dem Fehlen im Verzeichnis. Der Abgleich und `/vos/erase` erfassen Durchsichten und Aktionen gemeinsam. Seit wann eine Verfasser-Kennung fehlt, hält die Tabelle `missing_authors` fest (beim ersten Fehlen eingetragen, beim Wiederauftauchen gelöscht; hatte der Helfer noch eine Freigabe, zählt deren `missing_since`). Durchsichten an eigenen Ständen behalten die Kennung bis zum `/vos/erase` der Halterin oder des Halters. Ohne frisch abgerufenes Verzeichnis läuft kein Abgleich, es wird also nichts gelöst.
+Der Abgleich löst die Verknüpfung über die Kennung, nicht über den Stand: Auch nach einem Umzug des Volks in einen anderen Stand, nach dem Verlassen des Stands (`members/me`) oder dem Entfernen durch die Halterin oder den Halter endet sie 30 Tage nach dem Fehlen im Verzeichnis. Der Abgleich und `/vos/erase` erfassen Durchsichten, Aktionen und Schnellkontrollen gemeinsam. Seit wann eine Verfasser-Kennung fehlt, hält die Tabelle `missing_authors` fest (beim ersten Fehlen eingetragen, beim Wiederauftauchen gelöscht; hatte der Helfer noch eine Freigabe, zählt deren `missing_since`). Durchsichten an eigenen Ständen behalten die Kennung bis zum `/vos/erase` der Halterin oder des Halters. Ohne frisch abgerufenes Verzeichnis läuft kein Abgleich, es wird also nichts gelöst.
 
 ## Bewertung
 
@@ -176,6 +190,37 @@ Eine Aktion (`Action` in Stockkarte) hält fest, was an einem Volk getan wurde: 
 - **Liste:** Filter `hiveId`, `type`, `startDate`, `endDate` und der Stand wie bei Durchsichten (`x-apiary-id` oder `apiaryId`, fremd `404`); nach `date` absteigend, dann `id`. Die Liste braucht unabhängig von der Zahl der Aktionen gleich viele Abfragen.
 - **Verfasser:** wie bei [Durchsichten](#verfasser) in `actions.created_by_sub`, `createdByUserName` beim Lesen; das Protokoll der Zargen hat keinen Verfasser.
 
+## Sammel-Durchsicht
+
+Eine Sammel-Durchsicht (`BatchInspection` in Stockkarte) ist eine Warteschlange von Völkern eines Stands, die nacheinander durchgesehen werden: `{id, name, apiaryId, status, startedAt, completedAt, createdAt, updatedAt, hives:[…], progress}`. Ein Eintrag in `hives` ist `{id, hiveId, order, status, inspectionId, completedAt, skippedCount, hive:{id, name, status, apiaryId}}`, sortiert nach `order`, dann `id`. Eine Sammel-Durchsicht hat keinen Verfasser (wie Stockkarte).
+
+- **Status:** `DRAFT` → `start` → `IN_PROGRESS` → `COMPLETED`, sobald kein Eintrag mehr `PENDING` ist (`checkAndCompleteIfDone`, auch bei `DRAFT`, wenn alle Völker abgebrochen sind). `CANCELLED` setzt kein Endpunkt. Einträge sind `PENDING`, `COMPLETED` oder `CANCELLED`.
+- **Anlegen:** `name` 1–200 Zeichen, `apiaryId`, `hiveIds` mit 1–200 Völkern ohne Doppelte, alle aus dem Stand (sonst `400` „One or more hives do not belong to this apiary“); `order` folgt der Liste.
+- **Ändern:** `PATCH` (Name) und `reorder` nur bei `DRAFT`, sonst `400` mit dem Text von Stockkarte. `order` ist eine ganze Zahl 0–1 000 000. Ein Volk, das nicht in der Sammel-Durchsicht ist, ergibt `400` (Stockkarte übergeht es).
+- **Ablauf:** `current` (bei `DRAFT` und `IN_PROGRESS`) ist der erste offene Eintrag; `position` zählt ab 1 über alle Einträge, auch erledigte. Ohne offenen Eintrag `404` „No pending hives in this batch“. `skip` (nur `IN_PROGRESS`) stellt das Volk ans Ende (`max(order)+1`) und zählt `skippedCount` hoch. `DELETE …/hives/{hiveId}` (nicht bei `COMPLETED`) setzt einen offenen Eintrag auf `CANCELLED`; ein erledigter bleibt erledigt (Stockkarte bricht auch ihn ab).
+- **Durchsehen:** `inspect` (nur `IN_PROGRESS`) nimmt den Body von `POST /api/inspections` mit derselben Prüfung, auch `actions`. `hiveId` muss das aktuelle Volk sein, sonst `400` „Inspection hive does not match current hive in batch“. Durchsicht, Aktionen, Rähmchen an den Brutzargen, Eintrag (`COMPLETED`, `inspectionId`, `completedAt`) und Abschluss laufen in einer Transaktion; scheitert etwas, bleibt alles wie vorher. `next` ist das neue `current` oder `null`.
+- **Fortschritt** (`mapToResponse`): `total`, `completed`, `pending`, `cancelled`; `elapsedMinutes` (abgerundet seit `startedAt`), `averageMinutesPerHive` (ungerundet) und `estimatedRemainingMinutes` (aufgerundet), ohne Start bzw. ohne erledigtes Volk `null`. Die Uhr ist die des Moduls in UTC (Stockkarte: Ortszeit des Servers).
+- **Löschen:** in jedem Status (Stockkarte nur bei `DRAFT`, ihre Hilfe sagt „jederzeit“); die Durchsichten bleiben. Wird eine Durchsicht gelöscht, bleibt der Eintrag mit `inspectionId: null`.
+- **Liste:** Filter Stand wie bei Durchsichten (`x-apiary-id` oder `apiaryId`, fremd `404`), nach `createdAt` absteigend, dann `id`, mit gleich vielen Abfragen unabhängig von der Zahl.
+- **Umzug eines Volks:** Zieht ein Volk in einen anderen Stand, werden seine offenen Einträge in Sammel-Durchsichten anderer Stände `CANCELLED`, und diese werden, wenn nichts mehr offen ist, abgeschlossen.
+
+## Stand-Modus
+
+`GET /api/today/round/{apiaryId}` (`getRound` in Stockkarte) liefert die Völker mit Status `ACTIVE` eines Stands, sortiert nach `positionRow`, `positionCol` (ohne Position zuletzt), Name, `id`, mit gleich vielen Abfragen unabhängig von der Zahl der Völker. Eine `apiaryId`, die keine UUID ist, ergibt `400`. Gespeichert wird über `POST`/`PATCH /api/inspections`.
+
+- **Je Volk:** `{id, name, status, alerts:[], last, lastFeeding, lastTreatment:null, openInspectionId, doneInspectionId}`. „Heute“ ist der UTC-Tag der Uhr des Moduls (Stockkarte: Ortszeit).
+- **`last`:** die letzte `COMPLETED`-Durchsicht vor heute mit `date` und den Feldern von `roundObservations`: `queenSeen`, `eggs` (`eggsFrames` über 0), `queenCells` (Schwarmzellen, ohne Angabe Weiselzellen über 0), `temperament` (`calm`, bei `defensive` oder `aggressive` stattdessen `defensive`), `broodFrames` (offene plus verdeckelte Bruträhmchen), `storesFrames` (Honigrähmchen); ohne solche Durchsicht `null`.
+- **`status`:** `warn`, wenn eine offene (`SCHEDULED`/`OVERDUE`) Durchsicht vor jetzt liegt, sonst `ok`. `openInspectionId` ist die späteste offene bis Ende heute, `doneInspectionId` die späteste `COMPLETED` von heute. `lastFeeding` ist das Datum der letzten Fütterung. `alerts` und `lastTreatment` kommen mit späteren Etappen.
+
+## Schnellkontrolle
+
+Eine Schnellkontrolle (`QuickCheck` in Stockkarte) ist eine kurze Beobachtung an einem Stand oder Volk: `{id, hiveId, apiaryId, date, note, tags, photos:[], createdAt, updatedAt, createdByUserName}`.
+
+- **Anlegen:** `apiaryId` ist Pflicht; mit `hiveId` gilt der Stand des Volks (wie Stockkarte). `date` ohne Angabe jetzt. `note` bis 2000 Zeichen, `tags` aus den Merkmalen und Erinnerungen der Durchsicht (`calm` … `thriving`, `honey_bound` … `prepare_for_winter`), ohne Doppelte, in der gesendeten Reihenfolge. Ohne Tag und ohne Notiz (auch nur Leerzeichen) kommt `400` (in Stockkarte prüft das nur die Oberfläche).
+- **Liste:** Filter `hiveId`, `startDate`, `endDate` und der Stand; nach `date` absteigend, dann `id`. Ein `PATCH` gibt es nicht (wie Stockkarte).
+- **Fotos:** gibt es noch nicht (kein Dateispeicher); `photos` ist immer `[]`, die Foto-Pfade ergeben `404`.
+- **Verfasser:** wie bei [Durchsichten](#verfasser) in `quick_checks.created_by_sub`. Zieht das Volk um, zieht `apiary_id` der Schnellkontrolle mit, damit Helfer des alten Stands sie nicht mehr sehen.
+
 ## Rollen
 
 | Aktion | `OWNER` | `EDITOR` | `VIEWER` |
@@ -183,6 +228,8 @@ Eine Aktion (`Action` in Stockkarte) hält fest, was an einem Volk getan wurde: 
 | Stand und Völker lesen | ja | ja | ja |
 | Volk anlegen, ändern, archivieren | ja | ja | `403` |
 | Zargen ersetzen; Durchsicht anlegen, ändern, löschen; Aktion anlegen, ändern, löschen | ja | ja | `403` |
+| Sammel-Durchsichten, ihr aktuelles Volk, Stand-Modus und Schnellkontrollen lesen | ja | ja | ja |
+| Sammel-Durchsicht anlegen, ändern, starten, löschen, Volk überspringen, abbrechen, durchsehen; Schnellkontrolle anlegen, löschen | ja | ja | `403` |
 | Durchsicht zu einem anderen Volk | Rolle an Quelle **und** Ziel, nur zwischen Völkern derselben Halterin oder desselben Halters | wie `OWNER` | `403` |
 | Volk in einen anderen Stand umziehen | Rolle an Quelle **und** Ziel, nur zwischen Ständen derselben Halterin oder desselben Halters | wie `OWNER` | `403` |
 | Stand ändern oder löschen, Volk endgültig löschen | ja | `403` | `403` |
@@ -209,8 +256,8 @@ Alle prüfen zuerst das Aufruf-Token nach [Pflicht-Endpunkte](../../sdk/pflicht-
 | Methode und Pfad | Antwort |
 | --- | --- |
 | `GET /vos/health` | `{"status":"ok","version":…}`, `503` mit `"status":"unavailable"`, wenn die Datenbank nicht antwortet |
-| `GET /vos/export?subject=` | `{"module":"imkerei","apiaries":[{…,"hives":[{…,"boxes":[…],"inspections":[…],"actions":[…]}],"members":[{role,status,joinedAt}]}],"memberships":[{apiaryId,role,status,joinedAt,missingSince}],"authoredInspections":[{id,apiaryId,hiveId,date,status}],"authoredActions":[{id,apiaryId,hiveId,inspectionId,date,type}],"authorMissingSince":null}` mit allen Feldern und Zeitstempeln; Durchsichten mit Notizen, Beobachtungen und Bewertung, Aktionen (alle, auch die an Durchsichten) mit Notizen und Details wie gespeichert, beide statt der Verfasser-Kennung mit `createdBySubject: true/false`; `members` ohne das `sub` der Helfer; `memberships` sind die Freigaben fremder Stände an das Subject, `authoredInspections` und `authoredActions` seine Durchsichten und Aktionen an fremden Ständen ohne Inhalt, `authorMissingSince` seit wann es als Verfasser im Verzeichnis fehlt |
-| `POST /vos/erase?subject=` | beendet alle Sitzungen des Subjects und löscht danach alle seine Stände samt Völkern, Zargen, Durchsichten, Aktionen und Freigaben, seine Freigaben an fremden Ständen und seine Verfasser-Kennung an fremden Durchsichten und Aktionen (`NULL`) samt `missing_authors`; idempotent, immer `{"status":"ok"}` |
+| `GET /vos/export?subject=` | `{"module":"imkerei","apiaries":[{…,"hives":[{…,"boxes":[…],"inspections":[…],"actions":[…]}],"members":[{role,status,joinedAt}]}],"memberships":[{apiaryId,role,status,joinedAt,missingSince}],"authoredInspections":[{id,apiaryId,hiveId,date,status}],"authoredActions":[{id,apiaryId,hiveId,inspectionId,date,type}],"authoredQuickChecks":[{id,apiaryId,hiveId,date}],"authorMissingSince":null}` mit allen Feldern und Zeitstempeln; je Stand außerdem `batchInspections` (mit Einträgen) und `quickChecks` (mit Notiz und Tags, statt der Verfasser-Kennung `createdBySubject`); Durchsichten mit Notizen, Beobachtungen und Bewertung, Aktionen (alle, auch die an Durchsichten) mit Notizen und Details wie gespeichert, beide statt der Verfasser-Kennung mit `createdBySubject: true/false`; `members` ohne das `sub` der Helfer; `memberships` sind die Freigaben fremder Stände an das Subject, `authoredInspections`, `authoredActions` und `authoredQuickChecks` seine Durchsichten, Aktionen und Schnellkontrollen an fremden Ständen ohne Inhalt, `authorMissingSince` seit wann es als Verfasser im Verzeichnis fehlt |
+| `POST /vos/erase?subject=` | beendet alle Sitzungen des Subjects und löscht danach alle seine Stände samt Völkern, Zargen, Durchsichten, Aktionen, Sammel-Durchsichten, Schnellkontrollen und Freigaben, seine Freigaben an fremden Ständen und seine Verfasser-Kennung an fremden Durchsichten, Aktionen und Schnellkontrollen (`NULL`) samt `missing_authors`; idempotent, immer `{"status":"ok"}` |
 | `GET /vos/records` | `{"module":"imkerei","records":[…]}`: je Verarbeitung `id`, `storage` (Tabelle oder `memory`), `purpose`, `data_categories`, `data_subjects`, `legal_basis`, `retention`, `recipients`, jeweils `de` und `en` |
 
 Ein unbekanntes Subject ergibt dieselbe Form mit leeren Listen.
@@ -228,8 +275,11 @@ Ein unbekanntes Subject ergibt dieselbe Form mit leeren Listen.
 | Tabelle `actions` | Aktionen: Art, Datum, Durchsicht, Notizen (Freitext, kann Personenbezug enthalten, bei `NOTE` der Inhalt), Zeitstempel; `created_by_sub` (pseudonyme Kennung der Verfasserin oder des Verfassers, beim Protokoll der Zargen leer), kein Name | Stockkarte des Volks; Art. 6 Abs. 1 lit. b und f DSGVO | einzeln, mit der Durchsicht, dem Volk, dem Stand oder `/vos/erase` der Halterin oder des Halters; `created_by_sub` wie bei `inspections`. Freitext eines Helfers bleibt Teil der Stockkarte; Berichtigung und Löschung über die Halterin oder den Halter |
 | Tabelle `feeding_actions` | Fütterung: Futtersorte und Konzentration (Freitext), Menge, Einheit, Dichte, Zuckeranteil, berechnete Futter- und Zuckermasse, Wasser | wie oben | mit der Aktion |
 | Tabellen `frame_actions`, `box_configuration_actions`, `maintenance_actions` | Rähmchen (Anzahl), Protokoll der Zargen (Zahlen, Art und Rähmchen je Zarge), Pflege (Teil, gereinigt oder ersetzt); Personenbezug nur über den Stand | wie oben | mit der Aktion |
-| Tabelle `missing_authors` | `sub` (pseudonyme Kennung einer Verfasserin oder eines Verfassers an fremden Ständen), `missing_since`; kein Name | Frist für die Verfasser-Kennung; Art. 6 Abs. 1 lit. b und f DSGVO | beim Wiederauftauchen im Verzeichnis, wenn die Kennung nach 30 Tagen gelöst ist oder keine fremde Durchsicht oder Aktion mehr auf sie verweist, `/vos/erase` |
+| Tabelle `batch_inspections` | Sammel-Durchsichten: Name (Freitext), Status, Beginn, Abschluss, Zeitstempel; kein Verfasser | Stockkarte des Stands; Art. 6 Abs. 1 lit. b und f DSGVO | einzeln (in jedem Status), mit dem Stand oder `/vos/erase` der Halterin oder des Halters; die damit angelegten Durchsichten bleiben |
+| Tabelle `batch_inspection_hives` | Warteschlange: Volk, Reihenfolge, Status, Durchsicht, Zeitpunkt der Erledigung, Zahl der Überspringungen; Personenbezug nur über den Stand | wie oben | mit der Sammel-Durchsicht oder dem Volk |
+| Tabelle `quick_checks` | Schnellkontrollen: Stand, Volk, Datum, Notiz (Freitext, kann Personenbezug enthalten), Tags (feste Codes), Zeitstempel; `created_by_sub` (pseudonyme Kennung der Verfasserin oder des Verfassers), kein Name | Stockkarte des Volks; Art. 6 Abs. 1 lit. b und f DSGVO | einzeln, mit dem Volk, dem Stand oder `/vos/erase` der Halterin oder des Halters; `created_by_sub` wie bei `inspections`. Freitext eines Helfers bleibt Teil der Stockkarte |
+| Tabelle `missing_authors` | `sub` (pseudonyme Kennung einer Verfasserin oder eines Verfassers an fremden Ständen), `missing_since`; kein Name | Frist für die Verfasser-Kennung; Art. 6 Abs. 1 lit. b und f DSGVO | beim Wiederauftauchen im Verzeichnis, wenn die Kennung nach 30 Tagen gelöst ist oder keine fremde Durchsicht, Aktion oder Schnellkontrolle mehr auf sie verweist, `/vos/erase` |
 | Speicher | Sitzung: pseudonyme Kennung, Anzeigename, Rechte | Anmeldung und Rechteprüfung | nach höchstens 60 Minuten, bei Abmeldung, `/vos/erase` oder Neustart |
 | Speicher | Verzeichnis: pseudonyme Kennung und Anzeigename aller aktiven Konten | Auswahl der Helfer, Namen der Helfer, Ende von Freigaben ausgeschiedener Konten | beim nächsten Abruf; scheitern Abrufe, spätestens 16 Minuten nach dem letzten erfolgreichen; bei `401`/`403` des Kerns oder Neustart sofort |
 
-Empfänger von Ständen und Völkern sind die Halterin oder der Halter und die von ihr oder ihm freigegebenen Helfer. Koordinaten sind oft der Wohnort; sie gehen nur an diese und an `/vos/export`. Logs enthalten nur Methode, Routenmuster (ohne IDs und Query), Status und Dauer, beim Verzeichnis nur Status oder Fehler und beim Abgleich nur Anzahlen: kein Token, kein Secret, kein Subject, keine Mitglieds-ID, kein Name, kein Inhalt (keine Notiz, kein Beobachtungswert, keine Futtersorte, auch nicht bei Fehlern der Prüfung). Es gibt keine Fremdschlüssel über Modulgrenzen.
+Empfänger von Ständen und Völkern sind die Halterin oder der Halter und die von ihr oder ihm freigegebenen Helfer. Koordinaten sind oft der Wohnort; sie gehen nur an diese und an `/vos/export`. Logs enthalten nur Methode, Routenmuster (ohne IDs und Query), Status und Dauer, beim Verzeichnis nur Status oder Fehler und beim Abgleich nur Anzahlen: kein Token, kein Secret, kein Subject, keine Mitglieds-ID, kein Name, kein Inhalt (keine Notiz, kein Name einer Sammel-Durchsicht, kein Beobachtungswert, kein Tag, keine Futtersorte, auch nicht bei Fehlern der Prüfung). Es gibt keine Fremdschlüssel über Modulgrenzen.

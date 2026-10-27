@@ -1,0 +1,28 @@
+{
+  "inspection": {
+    "id": "00000000-0000-4000-8000-000000000010",
+    "hiveId": "00000000-0000-4000-8000-000000000002",
+    "status": "COMPLETED",
+    "date": "2026-10-26T12:30:00.000Z"
+  },
+  "next": {
+    "batchInspectionHive": {
+      "id": "00000000-0000-4000-8000-000000000008",
+      "hiveId": "00000000-0000-4000-8000-000000000003",
+      "order": 1,
+      "status": "PENDING",
+      "inspectionId": null,
+      "completedAt": null,
+      "skippedCount": 0,
+      "hive": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "name": "Volk B",
+        "status": "ACTIVE",
+        "apiaryId": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    "position": 2,
+    "hasNext": true,
+    "hasPrevious": true
+  }
+}
