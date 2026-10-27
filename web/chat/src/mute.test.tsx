@@ -77,6 +77,28 @@ describe('muting', () => {
     expect(status(container)).toBe('Keine Hinweise mehr zu diesem Gespräch');
   });
 
+  it('a failure does not come back after switching to another conversation and back', async () => {
+    stubApi({
+      'GET /api/v1/conversations': () =>
+        json({ conversations: [conversation({ id: 1 }), conversation({ id: 2, kind: 'group', name: 'Vorstand' })] }),
+      'PUT /api/v1/conversations/1/mute': () => json({ error: 'internal' }, 500),
+    });
+    const { container, path } = await renderApp({ path: '/c/1' });
+    const alert = () => container.querySelector('[data-mute-error]');
+    await click(button(container, 'Optionen zum Gespräch'));
+    await click(button(container, 'Stummschalten'));
+    expect(alert()).not.toBeNull();
+
+    await click(container.querySelector('a[href="/c/2"]'));
+    expect(path()).toBe('/c/2');
+    expect(alert()).toBeNull();
+    await click(container.querySelector('a[href="/c/1"]'));
+    expect(path()).toBe('/c/1');
+    expect(container.querySelector('[data-conversation="1"]')).not.toBeNull();
+    expect(alert()).toBeNull();
+    expect(status(container)).toBe('');
+  });
+
   it('the list shows a muted conversation with a named symbol and a toned-down badge', async () => {
     stubApi({
       'GET /api/v1/conversations': () =>

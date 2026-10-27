@@ -56,6 +56,8 @@ export function ConversationView({ id, compact }: { id: number; compact: boolean
   useEffect(() => {
     atBottom.current = true;
     seen.current = { fromBottom: 0 };
+    setMuteFailed(null);
+    setAnnounce(null);
   }, [id]);
 
   // Keeps the view in place when older messages come in above, and follows
