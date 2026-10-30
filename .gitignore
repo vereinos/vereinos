@@ -12,6 +12,9 @@ dist/
 # Chat UI: embedded into vos-chat, built from web/chat
 /modules/chat/internal/webui/static/*
 !/modules/chat/internal/webui/static/.gitkeep
+# Beekeeping UI: embedded into imkerei, built from web/imkerei
+/modules/imkerei/internal/webui/static/*
+!/modules/imkerei/internal/webui/static/.gitkeep
 
 # Software factory: local state per developer
 /.worktrees/

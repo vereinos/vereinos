@@ -124,7 +124,8 @@ func newEnv(t *testing.T) *env {
 	})
 	e.h = api.New(api.Config{
 		Store: st, Sessions: e.sessions, Directory: e.dir, ModuleID: clientID, Version: "2026.10.0", Logger: log, Now: clock,
-		Calls: vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: clientID, Now: clock},
+		CorePublicURL: issuer,
+		Calls:         vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: clientID, Now: clock},
 	})
 	return e
 }

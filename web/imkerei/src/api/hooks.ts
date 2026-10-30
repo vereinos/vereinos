@@ -1,0 +1,178 @@
+// Query hooks after Stockkarte (fork of Hive-Pal, MIT, see
+// modules/imkerei/NOTICE): apps/frontend/src/api/hooks/useApiaries.ts,
+// useHives.ts and useInspections.ts, on the fetch client instead of axios,
+// without persistence and without the parts later stages bring.
+import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, ApiError } from '@/lib/api';
+import { signedIn } from '@/lib/session';
+import type { ApiaryInput, HiveInput, InspectionInput } from '@/types';
+
+export const keys = {
+  me: ['me'] as const,
+  apiaries: ['apiaries'] as const,
+  apiary: (id: string) => ['apiaries', id] as const,
+  hives: ['hives'] as const,
+  hivesOf: (apiaryId: string) => ['hives', 'list', apiaryId] as const,
+  hive: (id: string) => ['hives', id] as const,
+  inspections: ['inspections'] as const,
+  inspectionsOf: (hiveId: string) => ['inspections', 'list', hiveId] as const,
+  inspection: (id: string) => ['inspections', id] as const,
+};
+
+/**
+ * Retries only what may pass on its own: a server error, or no answer while
+ * the browser thinks it is online. Offline the page says so at once; the
+ * queries load again when the network is back.
+ */
+export function retry(count: number, error: unknown): boolean {
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false;
+  if (error instanceof ApiError && error.status === 0 && !navigator.onLine) return false;
+  return count < 2;
+}
+
+export function createQueryClient(options: { retry?: boolean } = {}): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      // 'always': without network a call fails at once (status 0) and the
+      // UI says so, instead of waiting paused.
+      queries: { retry: options.retry === false ? false : retry, networkMode: 'always', staleTime: 10_000 },
+      mutations: { retry: false, networkMode: 'always' },
+    },
+  });
+}
+
+export function useMe() {
+  return useQuery({
+    queryKey: keys.me,
+    queryFn: async () => {
+      const me = await api.me();
+      signedIn();
+      return me;
+    },
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useApiaries() {
+  return useQuery({ queryKey: keys.apiaries, queryFn: api.apiaries });
+}
+
+export function useApiary(id: string | undefined) {
+  return useQuery({ queryKey: keys.apiary(id ?? ''), queryFn: () => api.apiary(id!), enabled: !!id });
+}
+
+export function useCreateApiary() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ApiaryInput) => api.createApiary(input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.apiaries }),
+  });
+}
+
+export function useUpdateApiary(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ApiaryInput) => api.updateApiary(id, input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.apiaries }),
+  });
+}
+
+export function useDeleteApiary(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.deleteApiary(id),
+    onSuccess: async () => {
+      qc.removeQueries({ queryKey: keys.apiary(id) });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: keys.apiaries }),
+        qc.invalidateQueries({ queryKey: keys.hives }),
+        qc.invalidateQueries({ queryKey: keys.inspections }),
+      ]);
+    },
+  });
+}
+
+export function useHives(apiaryId: string | undefined) {
+  return useQuery({
+    queryKey: keys.hivesOf(apiaryId ?? ''),
+    queryFn: () => api.hives(apiaryId!),
+    enabled: !!apiaryId,
+  });
+}
+
+export function useHive(id: string | undefined) {
+  return useQuery({ queryKey: keys.hive(id ?? ''), queryFn: () => api.hive(id!), enabled: !!id });
+}
+
+/** Hives change the hive count of their apiary too. */
+function invalidateHives(qc: QueryClient) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: keys.hives }),
+    qc.invalidateQueries({ queryKey: keys.apiaries }),
+  ]);
+}
+
+export function useCreateHive() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (input: HiveInput) => api.createHive(input), onSuccess: () => invalidateHives(qc) });
+}
+
+export function useUpdateHive(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: HiveInput) => api.updateHive(id, input),
+    onSuccess: () => invalidateHives(qc),
+  });
+}
+
+export function useArchiveHive(id: string) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: () => api.archiveHive(id), onSuccess: () => invalidateHives(qc) });
+}
+
+export function useInspections(hiveId: string | undefined) {
+  return useQuery({
+    queryKey: keys.inspectionsOf(hiveId ?? ''),
+    queryFn: () => api.inspections(hiveId!),
+    enabled: !!hiveId,
+  });
+}
+
+export function useInspection(id: string | undefined) {
+  return useQuery({ queryKey: keys.inspection(id ?? ''), queryFn: () => api.inspection(id!), enabled: !!id });
+}
+
+/** An inspection changes the score and warnings of its hive. */
+function invalidateInspections(qc: QueryClient) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: keys.inspections }),
+    qc.invalidateQueries({ queryKey: keys.hives }),
+  ]);
+}
+
+export function useCreateInspection() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: InspectionInput) => api.createInspection(input),
+    onSuccess: () => invalidateInspections(qc),
+  });
+}
+
+export function useUpdateInspection(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: Omit<InspectionInput, 'hiveId'>) => api.updateInspection(id, input),
+    onSuccess: () => invalidateInspections(qc),
+  });
+}
+
+export function useDeleteInspection(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.deleteInspection(id),
+    onSuccess: async () => {
+      qc.removeQueries({ queryKey: keys.inspection(id) });
+      await invalidateInspections(qc);
+    },
+  });
+}

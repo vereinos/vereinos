@@ -215,7 +215,9 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 	writeJSON(w, http.StatusOK, struct {
 		Name   string   `json:"name"`
 		Rights []string `json:"rights"`
-	}{sess.Name, rights})
+		// CoreURL is where the UI loads the top bar from (sdk/topbar.md).
+		CoreURL string `json:"coreUrl"`
+	}{sess.Name, rights, s.CorePublicURL})
 }
 
 // fail answers err: 400 for validation, 404 for rows out of reach or none,

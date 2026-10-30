@@ -1,5 +1,5 @@
-// Package api is the HTTP surface of the module: the placeholder page, the
-// sign-in routes, the REST API under /api in the shapes of Stockkarte and
+// Package api is the HTTP surface of the module: the web UI (package
+// webui), the sign-in routes, the REST API under /api in the shapes of Stockkarte and
 // the endpoints /vos/* for the core.
 package api
 
@@ -15,6 +15,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/ui"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vosauth"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/webui"
 )
 
 // The rights of the module (provides.rights in module.json).
@@ -106,6 +107,12 @@ type Config struct {
 	// Directory is the member directory of the core; nil when sign-in is
 	// not configured, and then shares never count.
 	Directory *directory.Client
+	// CorePublicURL is the public address of the core (VOS_OIDC_ISSUER);
+	// GET /api/me hands it to the UI as coreUrl for the top bar.
+	CorePublicURL string
+	// UI serves every path no route claims; nil is the embedded build
+	// (webui.Handler).
+	UI http.Handler
 	// Calls guards /vos/*.
 	Calls    vosauth.CallGuard
 	ModuleID string
@@ -131,8 +138,12 @@ func New(cfg Config) http.Handler {
 	if s.Now == nil {
 		s.Now = time.Now
 	}
+	if s.UI == nil {
+		s.UI = webui.Handler()
+	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", s.home)
+	// The shell, its assets and the app routes; reserved paths answer 404.
+	mux.Handle("/", s.UI)
 	mux.HandleFunc("GET /login", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Login }))
 	mux.HandleFunc("GET /callback", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Callback }))
 	mux.HandleFunc("POST /logout", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Logout }))
@@ -276,27 +287,12 @@ func (s *server) logged(next http.Handler) http.Handler {
 	})
 }
 
-// home is the placeholder page until the surface comes.
-func (s *server) home(w http.ResponseWriter, r *http.Request) {
-	if s.Sessions == nil {
-		http.Redirect(w, r, "/login", http.StatusFound)
-		return
-	}
-	sess, ok := s.Sessions.Lookup(r)
-	if !ok {
-		w.Header().Set("Cache-Control", "no-store")
-		http.Redirect(w, r, "/login", http.StatusFound)
-		return
-	}
-	ui.Render(w, r, http.StatusOK, ui.PageHome, sess.Name, "")
-}
-
 // signIn routes to a handler of the session manager, or answers 503 when
 // sign-in is not configured.
 func (s *server) signIn(h func(*session.Manager) http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.Sessions == nil {
-			ui.Render(w, r, http.StatusServiceUnavailable, ui.PageNotConfigured, "", codeNotConfigured)
+			ui.Render(w, r, http.StatusServiceUnavailable, ui.PageNotConfigured, codeNotConfigured)
 			return
 		}
 		h(s.Sessions)(w, r)

@@ -60,7 +60,7 @@ func (m *Manager) Login(w http.ResponseWriter, r *http.Request) {
 func (m *Manager) Callback(w http.ResponseWriter, r *http.Request) {
 	fail := func(reason, code string) {
 		m.log.WarnContext(r.Context(), "session: sign-in failed", "reason", reason)
-		ui.Render(w, r, http.StatusBadRequest, ui.PageSignInFailed, "", code)
+		ui.Render(w, r, http.StatusBadRequest, ui.PageSignInFailed, code)
 	}
 	c, err := r.Cookie(m.loginCookie)
 	http.SetCookie(w, m.newCookie(m.loginCookie, "", -1))
@@ -177,7 +177,7 @@ func (m *Manager) Logout(w http.ResponseWriter, r *http.Request) {
 		m.mu.Unlock()
 	}
 	http.SetCookie(w, m.newCookie(m.cookie, "", -1))
-	ui.Render(w, r, http.StatusOK, ui.PageSignedOut, "", "")
+	ui.Render(w, r, http.StatusOK, ui.PageSignedOut, "")
 }
 
 // newCookie returns a cookie for the whole module; maxAge < 0 deletes it.

@@ -4,14 +4,14 @@ Bestandsführung für Imkerinnen und Imker im Verein: Stände und Völker, ohne 
 
 Entscheidung 2026-10-26: Das Backend entsteht **neu in Go** (wie Kern und Chat), mit Stockkarte als Vorlage für Datenmodell, Regeln und Nachweise. Die React-Oberfläche von Stockkarte wird übernommen und entschlackt. Was der Kern schon kann, baut das Modul nicht nach: Konten und Anmeldung (OIDC des Kerns), Mitglieder, Rechte (`imkerei.*`), Mail, Benachrichtigungen, KI-Gateway, Backup, Transportweg, Monitoring.
 
-## Stand: Etappe 1d-ii
+## Stand: Etappe 2a
 
-Das Modul meldet über den Kern an, erfüllt die Pflicht-Endpunkte und bedient Stände und Völker unter `/api` mit denselben Pfaden und JSON-Formen wie Stockkarte. Seit 1b gibt eine Halterin oder ein Halter einen Stand an Helfer aus dem Verein frei (siehe [Freigaben](#freigaben)). Seit 1c-i führt das Modul die Stockkarte eines Volks: [Zargen](#zargen) und [Durchsichten](#durchsichten) mit Beobachtungen und Notizen. Seit 1c-ii-a hält sie auch fest, was getan wurde: [Aktionen](#aktionen) wie Fütterung, Rähmchen und Pflege, an Durchsichten oder einzeln, und ein Protokoll der Zargen. Seit 1c-ii-b rechnet das Modul die [Bewertung](#bewertung) einer Durchsicht und eines Volks aus den Beobachtungen, mit Warnungen wie „keine Brut“ oder „Schwarmvorbereitung“. Seit 1c-ii-c geht ein ganzer Stand in einem Zug: [Sammel-Durchsichten](#sammel-durchsicht) mit Warteschlange und Fortschritt, der [Stand-Modus](#stand-modus) mit Vorbelegung aus der letzten Durchsicht und die [Schnellkontrolle](#schnellkontrolle) für kurze Beobachtungen im Vorbeigehen. Seit 1c-ii-d hält die Stockkarte fest, wann und warum sich der Status eines Volks ändert ([Statuswechsel](#statuswechsel)), und ein [Ableger](#ableger) entsteht in einem Schritt mit Herkunft und Rückgängig. Seit 1d-i hält das Modul [Behandlungen](#behandlungen) mit Mittel, Charge und Wartezeit fest, führt ein [Lager](#lager) für Tierarzneimittel mit Erwerb, Lieferant und Charge und liefert die Daten des [Bestandsbuchs](#bestandsbuch) nach Art. 108 VO (EU) 2019/6; gelöschte Einträge bleiben bis fünf Jahre nach dem Jahr des letzten Eintrags [gesperrt](#sperre). Seit 1c-ii-e legt eine Person eigene [Futtersorten](#futtersorten) mit Dichte und Zuckergehalt an; Fütterungen rechnen damit und behalten eine Kopie. Seit 1d-ii gibt das Modul das Bestandsbuch eines Kalenderjahres als [Druckansicht](#druckansicht) (A4 quer, auch aus dem Dunkelmodus) und als [CSV](#csv) aus; Name, Anschrift und Registriernummer für den Kopf trägt die Person selbst als [Betriebsdaten](#betriebsdaten) ein. Unter `/` steht nur eine Platzhalterseite („Angemeldet als …“, Abmelden); die Oberfläche kommt mit Etappe 2. Noch nicht für den Produktivbetrieb gedacht: Das Backup von SQLite-Modulen fehlt noch.
+Das Modul meldet über den Kern an, erfüllt die Pflicht-Endpunkte und bedient Stände und Völker unter `/api` mit denselben Pfaden und JSON-Formen wie Stockkarte. Seit 1b gibt eine Halterin oder ein Halter einen Stand an Helfer aus dem Verein frei (siehe [Freigaben](#freigaben)). Seit 1c-i führt das Modul die Stockkarte eines Volks: [Zargen](#zargen) und [Durchsichten](#durchsichten) mit Beobachtungen und Notizen. Seit 1c-ii-a hält sie auch fest, was getan wurde: [Aktionen](#aktionen) wie Fütterung, Rähmchen und Pflege, an Durchsichten oder einzeln, und ein Protokoll der Zargen. Seit 1c-ii-b rechnet das Modul die [Bewertung](#bewertung) einer Durchsicht und eines Volks aus den Beobachtungen, mit Warnungen wie „keine Brut“ oder „Schwarmvorbereitung“. Seit 1c-ii-c geht ein ganzer Stand in einem Zug: [Sammel-Durchsichten](#sammel-durchsicht) mit Warteschlange und Fortschritt, der [Stand-Modus](#stand-modus) mit Vorbelegung aus der letzten Durchsicht und die [Schnellkontrolle](#schnellkontrolle) für kurze Beobachtungen im Vorbeigehen. Seit 1c-ii-d hält die Stockkarte fest, wann und warum sich der Status eines Volks ändert ([Statuswechsel](#statuswechsel)), und ein [Ableger](#ableger) entsteht in einem Schritt mit Herkunft und Rückgängig. Seit 1d-i hält das Modul [Behandlungen](#behandlungen) mit Mittel, Charge und Wartezeit fest, führt ein [Lager](#lager) für Tierarzneimittel mit Erwerb, Lieferant und Charge und liefert die Daten des [Bestandsbuchs](#bestandsbuch) nach Art. 108 VO (EU) 2019/6; gelöschte Einträge bleiben bis fünf Jahre nach dem Jahr des letzten Eintrags [gesperrt](#sperre). Seit 1c-ii-e legt eine Person eigene [Futtersorten](#futtersorten) mit Dichte und Zuckergehalt an; Fütterungen rechnen damit und behalten eine Kopie. Seit 1d-ii gibt das Modul das Bestandsbuch eines Kalenderjahres als [Druckansicht](#druckansicht) (A4 quer, auch aus dem Dunkelmodus) und als [CSV](#csv) aus; Name, Anschrift und Registriernummer für den Kopf trägt die Person selbst als [Betriebsdaten](#betriebsdaten) ein. Seit 2a hat das Modul eine [Oberfläche](#oberfläche) im Browser, auch als installierte PWA: Stände, Völker und Durchsichten anlegen, ansehen, bearbeiten und löschen, mit der oberen Leiste des Kerns. Alles Weitere (Aktionen, Zargen, Sammel-Durchsicht, Behandlungen, Freigaben, Diagramme) folgt in eigenen Etappen der Oberfläche. Noch nicht für den Produktivbetrieb gedacht: Das Backup von SQLite-Modulen fehlt noch.
 
 Etappen (siehe `factory/backlog.md`):
 
-1. Go-Backend: 1a Anmeldung, Pflicht-Endpunkte, Stände und Völker; 1b Helfer und Freigaben über das Mitgliederverzeichnis des Kerns; 1c-i Zargen und Durchsichten; 1c-ii-a Aktionen und Zargen-Protokoll; 1c-ii-b Bewertung; 1c-ii-c Sammel-Durchsicht, Stand-Modus und Schnellkontrolle; 1c-ii-d Statuswechsel und Ableger; 1c-ii-e eigene Futtersorten (nach 1d-i umgesetzt); 1d-i Behandlungen, Lager für Tierarzneimittel und Daten des Bestandsbuchs; 1d-ii Ausgabe des Bestandsbuchs (Druck, CSV, Betriebsdaten; dieser Stand).
-2. Oberfläche aus Stockkarte, entschlackt, mit Design-Tokens aus `web/ui` und der oberen Leiste des Kerns.
+1. Go-Backend: 1a Anmeldung, Pflicht-Endpunkte, Stände und Völker; 1b Helfer und Freigaben über das Mitgliederverzeichnis des Kerns; 1c-i Zargen und Durchsichten; 1c-ii-a Aktionen und Zargen-Protokoll; 1c-ii-b Bewertung; 1c-ii-c Sammel-Durchsicht, Stand-Modus und Schnellkontrolle; 1c-ii-d Statuswechsel und Ableger; 1c-ii-e eigene Futtersorten (nach 1d-i umgesetzt); 1d-i Behandlungen, Lager für Tierarzneimittel und Daten des Bestandsbuchs; 1d-ii Ausgabe des Bestandsbuchs (Druck, CSV, Betriebsdaten).
+2. Oberfläche aus Stockkarte, entschlackt, mit Design-Tokens aus `web/ui` und der oberen Leiste des Kerns: 2a Gerüst, Stände, Völker und Durchsichten (dieser Stand); danach Zargen und Aktionen, Arbeit am Stand, Behandlungen und Bestandsbuch, Freigaben, Übersicht und Verläufe, Offline-Erfassung.
 3. Lager, Honig, Verkauf, alle Nachweise, Kalender, Königinnen, Ernten.
 4. KI-Funktionen über das KI-Gateway des Kerns; Umzug bestehender Stockkarte-Daten.
 
@@ -28,14 +28,46 @@ Go-Pakete im Wurzel-`go.mod` (`codeberg.org/oerm/vereinos/modules/imkerei/...`);
 | `internal/session` | Anmeldung (`/login`, `/callback`, `/logout`), Sitzungen im Speicher |
 | `internal/store` | SQLite: Schema, Migrationen, Abfragen; jede Abfrage ermittelt die Rolle des Aufrufers in SQL (Eigentümer oder gültige Freigabe) |
 | `internal/directory` | Mitgliederverzeichnis des Kerns: Abruf mit `ETag`, Zwischenspeicher im Arbeitsspeicher, Abgleich der Freigaben |
-| `internal/api` | HTTP-Handler für `/`, `/api` und `/vos` |
+| `internal/api` | HTTP-Handler für `/api`, `/vos` und die Anmeldung; jeder andere Pfad geht an `internal/webui` |
+| `internal/webui` | Auslieferung der Oberfläche aus `static/` (gebaut aus `web/imkerei`, nur `.gitkeep` in Git), Kopie von `modules/chat/internal/webui` |
 | `internal/score` | Bewertung aus den Beobachtungen (wie `score-calculator.ts` von Stockkarte), ohne Datenbank |
-| `internal/ui` | Platzhalterseiten und ihre Texte (de, en) |
+| `internal/ui` | Seiten der Anmeldung (de, en) und Druckansicht des Bestandsbuchs |
 | `internal/vostest` | Schlüssel und Tokens für Tests |
 
 **Datenbank:** `<IMKEREI_DATA>/imkerei.db` mit WAL, `foreign_keys=ON`, `busy_timeout=5000` und `secure_delete` (gelöschte Daten bleiben nicht in der Datei). Migrationen liegen als SQL in `internal/store/migrations/NNNN_name.sql`, laufen nur vorwärts und werden über `PRAGMA user_version` gezählt. Ist die Datenbank neuer als das Programm, bricht der Start mit einer klaren Meldung ab.
 
-**Image:** `docker build -f modules/imkerei/Dockerfile .` aus der Wurzel des Repositorys. Mehrstufig von `golang:1-alpine` (per Digest festgeschrieben, Go 1.27.3; Aktualisieren siehe Kommentar im `Dockerfile`) nach `scratch`, ohne cgo, `-trimpath`, Benutzer `65532`, `/data` gehört `65532`, `GOMEMLIMIT=32MiB`. Läuft mit `--read-only` und dem Volume des Supervisors unter `/data`.
+**Image:** `docker build -f modules/imkerei/Dockerfile .` aus der Wurzel des Repositorys. Die erste Stufe (`node:22-alpine`, per Digest festgeschrieben) installiert mit `pnpm install --frozen-lockfile --filter "@vereinos/imkerei..."` nur, was die Oberfläche braucht, und baut sie; `Dockerfile.dockerignore` lässt dafür nur die Workspace-Dateien unter `web/`, `web/*/package.json`, `web/ui/src` und `web/imkerei` durch, ohne `node_modules` und Tests. Danach mehrstufig von `golang:1-alpine` (per Digest festgeschrieben, Go 1.27.3; Aktualisieren siehe Kommentar im `Dockerfile`) nach `scratch`, ohne cgo, `-trimpath`, Benutzer `65532`, `/data` gehört `65532`, `GOMEMLIMIT=32MiB`. Läuft mit `--read-only` und dem Volume des Supervisors unter `/data`.
+
+## Oberfläche
+
+`web/imkerei` (Paket `@vereinos/imkerei`): React 19, React Router 7 als Bibliothek (SPA, kein SSR), Tailwind 4 mit den Material-3-Tokens aus `web/ui`, i18next mit `de` und `en` (Sprache nach dem Browser), `@tanstack/react-query` über einen kleinen `fetch`-Client, Formulare mit `react-hook-form` und `zod`. Übernommen aus Stockkarte und entschlackt; jede übernommene Datei nennt ihre Vorlage im Kopf. Mobil zuerst, ohne Seitenleiste: oben die [Leiste des Kerns](../../sdk/topbar.md) (`<vos-topbar current="imkerei">`, geladen von `coreUrl` aus `GET /api/me`), darunter Brotkrumen Stand › Volk › Durchsicht.
+
+| Weg | Inhalt |
+| --- | --- |
+| `/` | leitet auf `/apiaries` um |
+| `/apiaries` | eigene und freigegebene Stände mit Rolle; ohne Stände „Ersten Stand anlegen“ |
+| `/apiaries/create`, `/apiaries/:id/edit` | Name, Ort, Breite, Länge, Art der Durchsicht |
+| `/apiaries/:id` | Stand mit seinen Völkern; Löschen nach Bestätigung (mit allen Völkern und Durchsichten) |
+| `/hives/create?apiaryId=`, `/hives/:id/edit` | Name, Stand, Status, Aufstelldatum, Notizen; der `PATCH` schickt nie `settings` oder `boxes` |
+| `/hives/:id` | Volk: Status, Bewertung, Warnungen der letzten Durchsicht, Zargen als Zeile, Durchsichten; Archivieren (`DELETE /api/hives/{id}`) |
+| `/hives/:hiveId/inspections/create`, `/inspections/:id/edit` | Datum, Uhrzeit (leer: ganzer Tag), Status, Beobachtungen (bei `subjective` Einschätzung 0–10, bei `data_driven` Rähmchen zählen), Notizen; der `PATCH` schickt nie `actions` |
+| `/inspections/:id` | Bewertung aus der Antwort, Beobachtungen, Notizen, Aktionen nur zum Lesen; Löschen nach Bestätigung, ohne `revertFrames` |
+
+Die Rechte prüft der Server; die Oberfläche blendet Knöpfe zum Anlegen, Bearbeiten und Löschen aus ohne `imkerei.staende.schreiben` oder bei Rolle `VIEWER` (Stand bearbeiten und löschen nur als `OWNER`). `401` leitet einmal auf `/login`; kommt direkt danach wieder `401`, bleibt die Seite stehen und bietet „Anmelden“ an. `403` zeigt „Keine Berechtigung“, `404` „Nicht gefunden“, alles andere eine eigene Meldung, nie den Text des Servers. Bestätigungen kommen in einem nativen `<dialog>` mit dem Fokus auf „Abbrechen“.
+
+**PWA:** `manifest.webmanifest`, `icon.svg` und ein eigener Service Worker `sw.js` ohne Bibliothek. Er hält nur die App-Hülle im Cache `imkerei-<build>` (die Liste der Dateien und die Kennung trägt der Build ein) und löscht ältere beim Aktivieren. Navigationen gehen zuerst ans Netz, ohne Netz kommt die Hülle aus dem Cache und die Seite zeigt „Keine Verbindung“; Speichern geht dann nicht. `/api`, `/vos`, `/login`, `/callback`, `/logout`, Schreibaufrufe und fremde Origins (die Leiste vom Kern) fasst er nicht an. Registriert wird er nur im Produktions-Build.
+
+**Auslieferung** (`internal/webui`): `index.html` und App-Routen mit `Cache-Control: no-store`, `assets/` unveränderlich (`immutable`), sonst `no-cache`; `.webmanifest` als `application/manifest+json`. `/api`, `/vos`, `/login`, `/callback`, `/logout` und fehlende Dateien bekommen nie die Hülle. Ohne Build antwortet `/` mit `404 {"error":"ui_not_built"}`. Eine eigene CSP setzt das Modul für die Oberfläche nicht: Es gilt die Standard-CSP des Ingress, die Skript und Abruf vom Kern erlaubt.
+
+### Entwicklung der Oberfläche
+
+```sh
+cd web && pnpm install                              # einmalig
+cd web && pnpm --filter @vereinos/imkerei dev       # Vite auf http://localhost:5175
+cd web && pnpm build                                # baut alle Oberflächen, die Imkerei nach modules/imkerei/internal/webui/static/
+```
+
+Der Dev-Server leitet `/api`, `/login`, `/callback` und `/logout` an das Modul weiter (`VOS_IMKEREI_DEV_SERVER`, Standard `http://127.0.0.1:8080`). Für eine Anmeldung über den Dev-Server muss `VOS_MODULE_URL` dessen Adresse sein. Nach `pnpm build` das Modul neu übersetzen und starten: Es bettet `static/` ein. `./scripts/check` prüft über `pnpm -r` Typen und Tests mit (vitest mit jsdom, `fetch` gegen ein nachgebautes Modul in `src/test/fake-server.ts`).
 
 ## Umgebung
 
@@ -67,7 +99,7 @@ Pfade und JSON wie in Stockkarte (`packages/shared-schemas/src/apiaries`, `…/h
 
 | Methode und Pfad | Recht | Antwort |
 | --- | --- | --- |
-| `GET /api/me` | lesen | `{"name","rights"}` |
+| `GET /api/me` | lesen | `{"name","rights","coreUrl"}`; `coreUrl` ist `VOS_OIDC_ISSUER`, die öffentliche Adresse des Kerns, von der die Oberfläche die obere Leiste lädt |
 | `GET /api/apiaries` | lesen | `{"apiaries":[…],"pendingMemberships":0}`, eigene und freigegebene Stände |
 | `POST /api/apiaries` | schreiben | `201`, der Stand |
 | `GET`, `PATCH`, `DELETE /api/apiaries/{id}` | lesen, schreiben | der Stand; `DELETE` löscht Völker samt Zargen, Durchsichten und Aktionen, Sammel-Durchsichten, Schnellkontrollen und die Freigaben mit |
@@ -420,6 +452,7 @@ Ein unbekanntes Subject ergibt dieselbe Form mit leeren Listen.
 | Tabelle `stock_movements` | Erwerb, Korrektur, Verbrauch: Menge, Datum, Lieferant (Freitext, kann eine natürliche Person sein), Charge, Ablaufdatum, Preis, Notiz (Freitext), Behandlung; keine Verfasser-Kennung | Bestandsbuch; wie `treatment_actions` | mit dem Posten oder `/vos/erase` (Erwerb und Korrekturen erst gesperrt); Verbrauch mit seiner Behandlung |
 | Tabelle `medicine_record_holds` | gesperrte Einträge des Bestandsbuchs: `owner_sub`, Art, Quelle, Datum, Art der Bewegung, Mittel, Menge, Einheit, Charge, Lieferant, Ablaufdatum, Volk und Name des Stands, Wartezeit, Dauer; keine Notizen, kein Verfasser, keine Koordinaten | Aufbewahrung nach Art. 108 Abs. 4 VO (EU) 2019/6; Art. 6 Abs. 1 lit. c, Art. 17 Abs. 3 lit. b, Art. 18 DSGVO | fünf Jahre nach dem Ende des Kalenderjahres des letzten Eintrags im Bestandsbuch der Person (1. Januar des sechsten Folgejahres, UTC; ein neuer Eintrag verlängert), automatisch (beim Start und stündlich) |
 | Tabelle `keeper_profiles` | Betriebsdaten: `owner_sub`, Name, Anschrift (oft der Wohnort), Registriernummer, alle freiwillig und von der Person selbst eingetragen, `updated_at`; Empfänger nur die Person (Druckansicht) und `/vos/export`, nie Helfer | Identifikation der Halterin oder des Halters im Bestandsbuch; Art. 6 Abs. 1 lit. c DSGVO i. V. m. Art. 108 VO (EU) 2019/6 | durch die Person (`PUT` mit allen Feldern `null`) oder `/vos/erase`; nicht mit dem Bestandsbuch gesperrt |
+| Browser | Cache `imkerei-<build>` des Service Workers: nur die statischen Dateien der Oberfläche (`index.html`, `assets/*`, Symbol, Manifest), keine Antwort der API; `sessionStorage` `imkerei.sign-in`: Zeitpunkt der letzten Umleitung zur Anmeldung (Schutz gegen Schleifen), sonst nichts | Oberfläche auch ohne Netz starten; Anmeldung ohne Schleife | der Cache beim nächsten Build, `sessionStorage` mit dem Tab oder nach erfolgreicher Anmeldung |
 | Speicher | Sitzung: pseudonyme Kennung, Anzeigename, Rechte | Anmeldung und Rechteprüfung | nach höchstens 60 Minuten, bei Abmeldung, `/vos/erase` oder Neustart |
 | Speicher | Verzeichnis: pseudonyme Kennung und Anzeigename aller aktiven Konten | Auswahl der Helfer, Namen der Helfer, Ende von Freigaben ausgeschiedener Konten | beim nächsten Abruf; scheitern Abrufe, spätestens 16 Minuten nach dem letzten erfolgreichen; bei `401`/`403` des Kerns oder Neustart sofort |
 
