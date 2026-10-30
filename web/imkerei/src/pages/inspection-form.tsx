@@ -444,6 +444,7 @@ function InspectionForm({
       withDate={false}
       atInspection
       feedTypes={feedTypes.data ?? []}
+      feedTypesStatus={feedTypes.status}
       submitLabel={t('actionForm.apply')}
       onClose={() => setEditing(null)}
       onSave={(input) => {

@@ -96,6 +96,7 @@ export function HiveActions({ hive, canEdit }: { hive: Hive; canEdit: boolean })
             withDate={!current?.inspectionId}
             atInspection={!!current?.inspectionId}
             feedTypes={feedTypes.data ?? []}
+            feedTypesStatus={feedTypes.status}
             busy={create.isPending || update.isPending}
             error={create.error ?? update.error}
             saveDisabled={!offline.online}

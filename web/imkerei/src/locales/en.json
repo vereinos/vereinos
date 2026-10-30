@@ -1,6 +1,10 @@
 {
-  "app": { "name": "Beekeeping" },
-  "state": { "loading": "Loading …" },
+  "app": {
+    "name": "Beekeeping"
+  },
+  "state": {
+    "loading": "Loading …"
+  },
   "nav": {
     "skip": "Skip to content",
     "breadcrumbs": "Breadcrumbs",
@@ -55,7 +59,7 @@
     "rating": "Please give a whole number from 0 to 10.",
     "count": "Please give a whole number from 0.",
     "amount": "Please enter an amount above 0, e.g. 2.5.",
-    "frameDelta": "Please enter a whole number from −1000 to 1000, e.g. 2 or −1.",
+    "frameDelta": "Please enter a whole number from 1 to 1000, e.g. 2.",
     "countFromOne": "Please enter a whole number from 1.",
     "tooManyBoxes": "A hive has at most 20 boxes.",
     "variantIncompatible": "This variant does not fit the bottom box."
@@ -330,10 +334,15 @@
       "amount": "Amount",
       "unit": "Unit",
       "concentration": "Concentration (optional)",
-      "concentrationHint": "For example 3:2."
+      "concentrationHint": "For example 3:2.",
+      "ownLoading": "Loading the feed types of the apiary …",
+      "ownFailed": "The feed types of the apiary could not be loaded. The standard feed types are available."
     },
     "frames": {
-      "quantity": "Frames added (+) or removed (−)",
+      "direction": "Frames",
+      "added": "added",
+      "removed": "removed",
+      "count": "Number",
       "hintInspection": "At an inspection this changes the brood boxes: the number is added or taken away.",
       "hintAlone": "Recorded on its own, this does not change the boxes. Adjust them under “Edit boxes” if needed."
     },
@@ -404,6 +413,7 @@
       "maxFrameCount": "At most frames",
       "hasExcluder": "Queen excluder above this box",
       "winterized": "Winterized"
-    }
+    },
+    "moved": "Box moved, now {{position}}."
   }
 }

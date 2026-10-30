@@ -12,9 +12,9 @@ import { useApiary, useDeleteApiary, useHives } from '@/api/hooks';
 import { HiveStatusBadge, RoleBadge } from '@/components/badges';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page';
+import { useOfflineReason } from '@/components/offline-reason';
 import { ErrorView, Loading, MutationError } from '@/components/states';
 import { formatDate, formatNumber } from '@/lib/format';
-import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/permissions';
 import type { Hive } from '@/types';
 
@@ -52,7 +52,9 @@ export function ApiaryDetailPage() {
   const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const online = useOnline();
+  // Without network the buttons in the header say why they are off.
+  const offline = useOfflineReason();
+  const online = offline.online;
   const apiary = useApiary(id);
   const hives = useHives(id);
   const remove = useDeleteApiary(id);
@@ -87,7 +89,12 @@ export function ApiaryDetailPage() {
                   {t('action.edit')}
                 </Link>
               </Button>
-              <Button variant="outline" onClick={() => setConfirming(true)} disabled={!online}>
+              <Button
+                variant="outline"
+                onClick={() => setConfirming(true)}
+                disabled={!online}
+                aria-describedby={offline.describedBy}
+              >
                 <Trash2 aria-hidden="true" />
                 {t('action.delete')}
               </Button>
@@ -95,6 +102,7 @@ export function ApiaryDetailPage() {
           )
         }
       />
+      {manageApiary(a.role) && offline.reason}
       <MutationError error={remove.error} />
 
       <dl className="bg-surface-container-low medium:grid-cols-2 grid gap-3 rounded-large p-4">

@@ -13,17 +13,19 @@ import { BoxStack } from '@/components/box-stack';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { HiveActions } from '@/components/hive-actions';
 import { PageHeader } from '@/components/page';
+import { useOfflineReason } from '@/components/offline-reason';
 import { ScoreList } from '@/components/score';
 import { ErrorView, Loading, MutationError } from '@/components/states';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
-import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/permissions';
 
 export function HiveDetailPage() {
   const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const online = useOnline();
+  // Without network the buttons in the header say why they are off.
+  const offline = useOfflineReason();
+  const online = offline.online;
   const hive = useHive(id);
   const apiary = useApiary(hive.data?.apiaryId);
   const inspections = useInspections(id);
@@ -58,7 +60,12 @@ export function HiveDetailPage() {
                   {t('action.edit')}
                 </Link>
               </Button>
-              <Button variant="outline" onClick={() => setConfirming(true)} disabled={!online}>
+              <Button
+                variant="outline"
+                onClick={() => setConfirming(true)}
+                disabled={!online}
+                aria-describedby={offline.describedBy}
+              >
                 <Archive aria-hidden="true" />
                 {t('hive.archive')}
               </Button>
@@ -66,6 +73,7 @@ export function HiveDetailPage() {
           )
         }
       />
+      {canEdit && offline.reason}
       <MutationError error={archive.error} />
 
       <dl className="bg-surface-container-low medium:grid-cols-2 grid gap-3 rounded-large p-4">

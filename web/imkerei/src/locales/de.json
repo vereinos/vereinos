@@ -1,6 +1,10 @@
 {
-  "app": { "name": "Imkerei" },
-  "state": { "loading": "Wird geladen …" },
+  "app": {
+    "name": "Imkerei"
+  },
+  "state": {
+    "loading": "Wird geladen …"
+  },
   "nav": {
     "skip": "Zum Inhalt springen",
     "breadcrumbs": "Brotkrumen",
@@ -55,7 +59,7 @@
     "rating": "Bitte eine ganze Zahl von 0 bis 10 angeben.",
     "count": "Bitte eine ganze Zahl ab 0 angeben.",
     "amount": "Bitte eine Menge größer als 0 angeben, z. B. 2,5.",
-    "frameDelta": "Bitte eine ganze Zahl von −1000 bis 1000 angeben, z. B. 2 oder −1.",
+    "frameDelta": "Bitte eine ganze Zahl von 1 bis 1000 angeben, z. B. 2.",
     "countFromOne": "Bitte eine ganze Zahl ab 1 angeben.",
     "tooManyBoxes": "Ein Volk hat höchstens 20 Zargen.",
     "variantIncompatible": "Diese Variante passt nicht zur untersten Zarge."
@@ -330,12 +334,17 @@
       "amount": "Menge",
       "unit": "Einheit",
       "concentration": "Konzentration (optional)",
-      "concentrationHint": "Zum Beispiel 3:2."
+      "concentrationHint": "Zum Beispiel 3:2.",
+      "ownLoading": "Futterarten des Stands werden geladen …",
+      "ownFailed": "Die Futterarten des Stands konnten nicht geladen werden. Die Standard-Futterarten stehen zur Wahl."
     },
     "frames": {
-      "quantity": "Rähmchen hinzugefügt (+) oder entnommen (−)",
-      "hintInspection": "An der Durchsicht ändert das die Brutzargen: Die Zahl kommt dazu oder wird abgezogen.",
-      "hintAlone": "Einzeln erfasst ändert das die Zargen nicht. Passe sie bei Bedarf unter „Zargen bearbeiten“ an."
+      "direction": "Rähmchen",
+      "added": "hinzugefügt",
+      "removed": "entnommen",
+      "count": "Anzahl",
+      "hintInspection": "An der Durchsicht ändert das die Brutzargen: Die Anzahl kommt dazu oder wird abgezogen.",
+      "hintAlone": "Wird die Aktion einzeln erfasst, bleiben die Zargen unverändert. Passe sie bei Bedarf unter „Zargen bearbeiten“ an."
     },
     "maintenance": {
       "component": "Bauteil",
@@ -355,16 +364,16 @@
     "FEEDER": "Futterzarge"
   },
   "boxVariant": {
-    "LANGSTROTH_DEEP": "Langstroth Deep",
-    "LANGSTROTH_MEDIUM": "Langstroth Medium",
-    "LANGSTROTH_SHALLOW": "Langstroth Shallow",
-    "B_DEEP": "B Deep",
-    "B_SHALLOW": "B Shallow",
+    "LANGSTROTH_DEEP": "Langstroth tief",
+    "LANGSTROTH_MEDIUM": "Langstroth mittel",
+    "LANGSTROTH_SHALLOW": "Langstroth flach",
+    "B_DEEP": "B-Maß tief",
+    "B_SHALLOW": "B-Maß flach",
     "DADANT": "Dadant",
-    "NATIONAL_DEEP": "National Deep",
-    "NATIONAL_SHALLOW": "National Shallow",
+    "NATIONAL_DEEP": "National tief",
+    "NATIONAL_SHALLOW": "National flach",
     "WARRE": "Warré",
-    "TOP_BAR": "Top-Bar",
+    "TOP_BAR": "Oberträger (Top-Bar)",
     "DEUTSCH_NORMAL": "Deutsch Normalmaß",
     "DEUTSCH_NORMAL_1_5": "Deutsch Normalmaß 1,5",
     "DEUTSCH_NORMAL_FLAT": "Deutsch Normalmaß flach",
@@ -404,6 +413,7 @@
       "maxFrameCount": "Höchstens Rähmchen",
       "hasExcluder": "Absperrgitter über dieser Zarge",
       "winterized": "Eingewintert"
-    }
+    },
+    "moved": "Zarge verschoben, jetzt {{position}}."
   }
 }

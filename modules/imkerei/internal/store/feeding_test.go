@@ -251,6 +251,20 @@ func TestSameFeeding(t *testing.T) {
 	if !sameFeeding(nil, nil) {
 		t.Error("nil and nil differ")
 	}
+	// Another client stored the amount in ml next to what was entered in l,
+	// and sent density and sugar content of its own: what this UI sends
+	// back (the entered amount, no density, no sugar content) is the same.
+	other := DeriveFeeding(Feeding{FeedType: "Syrup 1:1", FeedTypeID: ref("SYRUP_1_1"), Amount: 2500, Unit: "ml",
+		EnteredAmount: ref(2.5), EnteredUnit: ref("l"), Density: ref(1.25), SugarContent: ref(48.0)})
+	if !sameFeeding(&other, &Feeding{FeedType: "Syrup 1:1", FeedTypeID: ref("SYRUP_1_1"), Amount: 2.5, Unit: "l"}) {
+		t.Error("the entered amount without density and sugar content differs")
+	}
+	if sameFeeding(&other, &Feeding{FeedType: "Syrup 1:1", FeedTypeID: ref("SYRUP_1_1"), Amount: 3, Unit: "l"}) {
+		t.Error("another entered amount is the same")
+	}
+	if sameFeeding(&other, &Feeding{FeedType: "Syrup 1:1", FeedTypeID: ref("SYRUP_1_1"), Amount: 2.5, Unit: "l", Density: ref(1.23)}) {
+		t.Error("another density sent is the same")
+	}
 }
 
 // feeding is a FEEDING action at hive.

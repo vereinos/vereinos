@@ -58,6 +58,7 @@ const schema = z
     unit: z.enum(FEED_ENTRY_UNITS),
     concentration: z.string().max(20, 'validation.tooLong'),
     quantity: z.string(),
+    frameDirection: z.enum(['ADDED', 'REMOVED']),
     component: z.enum(MAINTENANCE_COMPONENTS),
     status: z.enum(MAINTENANCE_STATUSES),
     content: z.string(),
@@ -80,8 +81,9 @@ const schema = z
         break;
       }
       case 'FRAME': {
-        const n = Number(v.quantity);
-        if (!/^-?\d+$/.test(v.quantity.trim()) || Math.abs(n) > MAX_FRAME_DELTA) issue('quantity', 'validation.frameDelta');
+        // A positive number and its direction: the number pad of a phone may have no minus.
+        const n = Number(v.quantity.trim());
+        if (!/^\d+$/.test(v.quantity.trim()) || n < 1 || n > MAX_FRAME_DELTA) issue('quantity', 'validation.frameDelta');
         break;
       }
       case 'NOTE':
@@ -137,7 +139,8 @@ function defaults(initial: ActionInput | undefined, date: string | undefined, wi
     amount: typeof entered === 'number' ? String(entered) : '',
     unit: (FEED_ENTRY_UNITS as readonly string[]).includes(unit) ? (unit as FeedEntryUnit) : 'kg',
     concentration: str(d.concentration),
-    quantity: typeof d.quantity === 'number' ? String(d.quantity) : '',
+    quantity: typeof d.quantity === 'number' ? String(Math.abs(d.quantity)) : '',
+    frameDirection: typeof d.quantity === 'number' && d.quantity < 0 ? 'REMOVED' : 'ADDED',
     component: (MAINTENANCE_COMPONENTS as readonly string[]).includes(str(d.component))
       ? (d.component as Values['component'])
       : 'BOX',
@@ -171,8 +174,10 @@ function toInput(v: Values, own: { id: string; label: string; form: string }[], 
       if (typeof water === 'number') details.waterAddedMl = water;
       return withNotes({ type: 'FEEDING', details });
     }
-    case 'FRAME':
-      return withNotes({ type: 'FRAME', details: { type: 'FRAME', quantity: Number(v.quantity) } });
+    case 'FRAME': {
+      const n = Number(v.quantity.trim());
+      return withNotes({ type: 'FRAME', details: { type: 'FRAME', quantity: v.frameDirection === 'REMOVED' ? -n : n } });
+    }
     case 'MAINTENANCE':
       return withNotes({ type: 'MAINTENANCE', details: { type: 'MAINTENANCE', component: v.component, status: v.status } });
     case 'NOTE':
@@ -184,7 +189,18 @@ function toInput(v: Values, own: { id: string; label: string; form: string }[], 
 
 type Form = UseFormReturn<Values>;
 
-function FeedingFields({ form, own }: { form: Form; own: ReturnType<typeof feedOptions> }) {
+/** The state of the query for the feed types of the apiary. */
+export type FeedTypesStatus = 'pending' | 'error' | 'success';
+
+function FeedingFields({
+  form,
+  own,
+  ownStatus,
+}: {
+  form: Form;
+  own: ReturnType<typeof feedOptions>;
+  ownStatus: FeedTypesStatus;
+}) {
   const { t } = useTranslation();
   const {
     register,
@@ -198,6 +214,9 @@ function FeedingFields({ form, own }: { form: Form; own: ReturnType<typeof feedO
   const current = getValues('unit');
   const shown = units.includes(current) ? units : [...units, current];
   const mine = own.find((f) => f.id === feed);
+  // Without the feed types of the apiary the choice says why they are missing.
+  const ownHint =
+    ownStatus === 'pending' ? t('actionForm.feeding.ownLoading') : ownStatus === 'error' ? t('actionForm.feeding.ownFailed') : undefined;
   const feedField = register('feed', {
     onChange: (e: { target: { value: string } }) => {
       const next = unitsFor(e.target.value, own);
@@ -206,7 +225,7 @@ function FeedingFields({ form, own }: { form: Form; own: ReturnType<typeof feedO
   });
   return (
     <>
-      <Field label={t('actionForm.feeding.feedType')} error={errors.feed}>
+      <Field label={t('actionForm.feeding.feedType')} hint={ownHint} error={errors.feed}>
         <select className={selectClass()} {...feedField}>
           <option value="">{t('actionForm.feeding.choose')}</option>
           <optgroup label={t('actionForm.feeding.builtin')}>
@@ -238,7 +257,7 @@ function FeedingFields({ form, own }: { form: Form; own: ReturnType<typeof feedO
           <Input inputMode="decimal" {...register('amount')} />
         </Field>
         <Field label={t('actionForm.feeding.unit')}>
-          <select className={selectClass('w-24')} {...register('unit')}>
+          <select className={selectClass('min-w-24')} {...register('unit')}>
             {shown.map((u) => (
               <option key={u} value={u}>
                 {t(`unit.${u}`)}
@@ -259,13 +278,21 @@ function FeedingFields({ form, own }: { form: Form; own: ReturnType<typeof feedO
 function FrameFields({ form, atInspection }: { form: Form; atInspection: boolean }) {
   const { t } = useTranslation();
   return (
-    <Field
-      label={t('actionForm.frames.quantity')}
-      hint={t(atInspection ? 'actionForm.frames.hintInspection' : 'actionForm.frames.hintAlone')}
-      error={form.formState.errors.quantity}
-    >
-      <Input type="number" inputMode="numeric" min={-MAX_FRAME_DELTA} max={MAX_FRAME_DELTA} step={1} {...form.register('quantity')} />
-    </Field>
+    <div className="medium:grid-cols-2 grid items-start gap-3">
+      <Field label={t('actionForm.frames.direction')}>
+        <select className={selectClass()} {...form.register('frameDirection')}>
+          <option value="ADDED">{t('actionForm.frames.added')}</option>
+          <option value="REMOVED">{t('actionForm.frames.removed')}</option>
+        </select>
+      </Field>
+      <Field
+        label={t('actionForm.frames.count')}
+        hint={t(atInspection ? 'actionForm.frames.hintInspection' : 'actionForm.frames.hintAlone')}
+        error={form.formState.errors.quantity}
+      >
+        <Input inputMode="numeric" pattern="[0-9]*" maxLength={4} {...form.register('quantity')} />
+      </Field>
+    </div>
   );
 }
 
@@ -329,6 +356,8 @@ export interface ActionDialogProps {
   /** Whether frames change the brood boxes: at an inspection yes, alone no. */
   atInspection: boolean;
   feedTypes: UserFeedType[];
+  /** Whether the feed types of the apiary are still loading or failed; the feeding says so. */
+  feedTypesStatus?: FeedTypesStatus;
   busy?: boolean;
   error?: unknown;
   /** Off without network; the text says why. */
@@ -360,6 +389,7 @@ function ActionForm({
   withDate,
   atInspection,
   feedTypes,
+  feedTypesStatus = 'success',
   busy = false,
   error,
   saveDisabled = false,
@@ -413,7 +443,7 @@ function ActionForm({
           </Field>
         </div>
       )}
-      {type === 'FEEDING' && <FeedingFields form={form} own={own} />}
+      {type === 'FEEDING' && <FeedingFields form={form} own={own} ownStatus={feedTypesStatus} />}
       {type === 'FRAME' && <FrameFields form={form} atInspection={atInspection} />}
       {type === 'MAINTENANCE' && <MaintenanceFields form={form} />}
       {type === 'NOTE' && <NoteFields form={form} />}

@@ -6,7 +6,7 @@
 // 0…n−1 from the bottom; colours of existing boxes go back unchanged.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { type FieldErrors, useFieldArray, useForm, type UseFormReturn } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router';
@@ -126,8 +126,20 @@ function variantsFor(index: number, main: Row['variant'], current: Row['variant'
   return fit;
 }
 
+type T = (key: string, o?: Record<string, unknown>) => string;
+
+/** The name of a box by its place: 1 is the bottom one. */
+function positionOf(t: T, index: number, count: number): string {
+  const n = index + 1;
+  if (count === 1) return t('boxes.only');
+  if (index === count - 1) return t('boxes.top', { n });
+  if (index === 0) return t('boxes.bottom', { n });
+  return t('boxes.middle', { n });
+}
+
 function BoxFields({
   form,
+  boxKey,
   index,
   count,
   sizes,
@@ -135,6 +147,8 @@ function BoxFields({
   onRemove,
 }: {
   form: UseFormReturn<Values>;
+  /** Finds the buttons again after a move. */
+  boxKey: string;
   index: number;
   count: number;
   sizes: FrameSize[];
@@ -146,15 +160,7 @@ function BoxFields({
   const errors = (form.formState.errors.boxes?.[index] ?? {}) as FieldErrors<Row>;
   const main = watch('boxes.0.variant');
   const current = watch(`boxes.${index}.variant`);
-  const n = index + 1;
-  const legend =
-    count === 1
-      ? t('boxes.only')
-      : index === count - 1
-        ? t('boxes.top', { n })
-        : index === 0
-          ? t('boxes.bottom', { n })
-          : t('boxes.middle', { n });
+  const legend = positionOf(t, index, count);
   const variant = register(`boxes.${index}.variant`, {
     onChange: (e: { target: { value: string } }) => {
       const size = e.target.value ? findFrameSizeForVariant(sizes, e.target.value as BoxVariant) : undefined;
@@ -162,7 +168,7 @@ function BoxFields({
     },
   });
   return (
-    <fieldset className="bg-surface-container-low flex min-w-0 flex-col gap-3 rounded-large p-4">
+    <fieldset data-box={boxKey} className="bg-surface-container-low flex min-w-0 flex-col gap-3 rounded-large p-4">
       <legend className="text-title-medium float-left mb-1 w-full break-words">{legend}</legend>
       <div className="medium:grid-cols-3 grid gap-3">
         <Field label={t('boxes.field.type')}>
@@ -212,11 +218,17 @@ function BoxFields({
         </label>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" disabled={index === count - 1} onClick={() => onMove(index + 1)}>
+        <Button
+          type="button"
+          variant="outline"
+          data-move="up"
+          disabled={index === count - 1}
+          onClick={() => onMove(index + 1)}
+        >
           <ArrowUp aria-hidden="true" />
           {t('boxes.up')}
         </Button>
-        <Button type="button" variant="outline" disabled={index === 0} onClick={() => onMove(index - 1)}>
+        <Button type="button" variant="outline" data-move="down" disabled={index === 0} onClick={() => onMove(index - 1)}>
           <ArrowDown aria-hidden="true" />
           {t('boxes.down')}
         </Button>
@@ -238,6 +250,19 @@ function BoxForm({ hive, sizes }: { hive: Hive; sizes: FrameSize[] }) {
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues });
   const { fields, append, move, remove } = useFieldArray({ control: form.control, name: 'boxes', keyName: 'key' });
   const dirty = form.formState.isDirty;
+  // After a move the focus stays on the box: on the button pressed, or at the
+  // edge, where that one is off, on the other; the new place is announced.
+  const [moved, setMoved] = useState<{ key: string; up: boolean; to: number } | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  useEffect(() => {
+    if (!moved) return;
+    const box = document.querySelector(`[data-box="${moved.key}"]`);
+    const pressed = box?.querySelector<HTMLButtonElement>(`[data-move="${moved.up ? 'up' : 'down'}"]`);
+    const other = box?.querySelector<HTMLButtonElement>(`[data-move="${moved.up ? 'down' : 'up'}"]`);
+    (pressed && !pressed.disabled ? pressed : other)?.focus();
+    setAnnouncement(t('boxes.moved', { position: positionOf(t, moved.to, fields.length) }));
+    setMoved(null);
+  }, [moved, fields.length, t]);
 
   // Leaving the page with unsaved changes asks first; inside the app "Cancel" is the way back.
   useEffect(() => {
@@ -286,15 +311,22 @@ function BoxForm({ hive, sizes }: { hive: Hive; sizes: FrameSize[] }) {
             <BoxFields
               key={f.key}
               form={form}
+              boxKey={f.key}
               index={i}
               count={fields.length}
               sizes={sizes}
-              onMove={(to) => move(i, to)}
+              onMove={(to) => {
+                move(i, to);
+                setMoved({ key: f.key, up: to > i, to });
+              }}
               onRemove={() => remove(i)}
             />
           ))}
         </div>
       )}
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <MutationError error={save.error} />
       {offline.reason}
       <div className="flex flex-wrap gap-2">

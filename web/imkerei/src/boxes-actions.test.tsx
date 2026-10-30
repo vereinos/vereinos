@@ -81,6 +81,18 @@ describe('box configurator', () => {
     await click(button(sets[0]!, 'Nach unten'));
     sets = fieldsets(app.container);
     expect(field<HTMLSelectElement>(sets[1]!, 'Art').value).toBe('FEEDER');
+    // The focus stays on the box that moved, and its new place is announced.
+    expect(document.activeElement).toBe(button(sets[1]!, 'Nach unten'));
+    expect(app.container.querySelector('[role="status"]')?.textContent).toBe('Zarge verschoben, jetzt Zarge 2.');
+    await click(button(sets[1]!, 'Nach unten'));
+    sets = fieldsets(app.container);
+    // At the edge the pressed button is off: the focus goes to the other one.
+    expect(field<HTMLSelectElement>(sets[2]!, 'Art').value).toBe('FEEDER');
+    expect(document.activeElement).toBe(button(sets[2]!, 'Nach oben'));
+    expect(app.container.querySelector('[role="status"]')?.textContent).toBe('Zarge verschoben, jetzt Zarge 1 (unten).');
+    await click(button(sets[2]!, 'Nach oben'));
+    sets = fieldsets(app.container);
+    expect(field<HTMLSelectElement>(sets[1]!, 'Art').value).toBe('FEEDER');
     await submit(app.container, 'Speichern');
 
     expect(server.lastBody('PUT', '/api/hives/h1/boxes')).toEqual({
@@ -265,13 +277,18 @@ describe('actions of a hive', () => {
     {
       kind: 'FRAME',
       fill: async (d) => {
-        expect(d.textContent).toContain('Einzeln erfasst ändert das die Zargen nicht.');
-        await type(field(d, 'Rähmchen hinzugefügt (+) oder entnommen (−)'), '2');
+        expect(d.textContent).toContain('Wird die Aktion einzeln erfasst, bleiben die Zargen unverändert.');
+        expect(field<HTMLSelectElement>(d, 'Rähmchen').value).toBe('ADDED');
+        await type(field(d, 'Anzahl'), '2');
       },
       details: { type: 'FRAME', quantity: 2 },
       shows: '+2 Rähmchen',
       edit: async (d) => {
-        await type(field(d, 'Rähmchen hinzugefügt (+) oder entnommen (−)'), '-1');
+        expect(field(d, 'Anzahl').value).toBe('2');
+        // No minus needed: the number pad of an iPhone has none.
+        expect(field(d, 'Anzahl').getAttribute('inputmode')).toBe('numeric');
+        await type(field<HTMLSelectElement>(d, 'Rähmchen'), 'REMOVED');
+        await type(field(d, 'Anzahl'), '1');
       },
       edited: { type: 'FRAME', quantity: -1 },
     },
@@ -383,6 +400,32 @@ describe('actions of a hive', () => {
     expect(server.calls()).toContain('GET /api/users/feed-types?apiaryId=a1');
   });
 
+  it('without the feed types of the apiary the choice says so, the standard ones stay', async () => {
+    const server = new FakeServer().install();
+    seed(server);
+    server.fail['GET /api/users/feed-types'] = 500;
+    const app = await renderApp({ path: '/hives/h1' });
+    await click(button(app.container, 'Aktion erfassen'));
+    const feed = field<HTMLSelectElement>(dialog(), 'Futterart');
+    expect(reason(feed)).toBe(
+      'Die Futterarten des Stands konnten nicht geladen werden. Die Standard-Futterarten stehen zur Wahl.',
+    );
+    expect(options(feed)).toContain('SYRUP_1_1');
+    expect(options(feed)).not.toContain(feedType().id);
+  });
+
+  it('a frame action removes frames by choice, not by a minus sign', async () => {
+    const { server, d } = await create('FRAME');
+    await type(field<HTMLSelectElement>(d, 'Rähmchen'), 'REMOVED');
+    await type(field(d, 'Anzahl'), '-1');
+    await submit(d, 'Speichern');
+    expect(server.sent).toEqual([]);
+    expect(d.textContent).toContain('Bitte eine ganze Zahl von 1 bis 1000 angeben, z. B. 2.');
+    await type(field(d, 'Anzahl'), '3');
+    await submit(d, 'Speichern');
+    expect(server.lastBody('POST', '/api/actions').details).toEqual({ type: 'FRAME', quantity: -3 });
+  });
+
   it('"Andere" sends the free name without feedTypeId, weighed only', async () => {
     const { server, d } = await create('FEEDING');
     await type(field<HTMLSelectElement>(d, 'Futterart'), '__OTHER__');
@@ -483,7 +526,7 @@ describe('actions of an inspection', () => {
     await click(button(app.container, 'Aktion hinzufügen'));
     await type(field<HTMLSelectElement>(dialog(), 'Art'), 'FRAME');
     expect(dialog().textContent).toContain('An der Durchsicht ändert das die Brutzargen');
-    await type(field(dialog(), 'Rähmchen hinzugefügt (+) oder entnommen (−)'), '2');
+    await type(field(dialog(), 'Anzahl'), '2');
     await submit(dialog(), 'Übernehmen');
     expect(server.sent).toEqual([]);
     expect(app.text()).toContain('2 L Sirup 1:1');
@@ -694,5 +737,21 @@ describe('rights', () => {
     expect(store).toHaveProperty('disabled', true);
     expect(reason(store)).toBe('Ohne Netz geht Speichern und Löschen nicht.');
     expect(queryButton(app.container, 'Zarge hinzufügen')).toHaveProperty('disabled', false);
+  });
+
+  it('without network archiving a hive and deleting an inspection say why at the button', async () => {
+    const server = new FakeServer().install();
+    seed(server, 'OWNER');
+    server.inspections = [inspection()];
+    const app = await renderApp({ path: '/hives/h1' });
+    setOnline(false);
+    await click(document.body);
+    const archive = button(app.container, 'Archivieren');
+    expect(archive).toHaveProperty('disabled', true);
+    expect(reason(archive)).toBe('Ohne Netz geht Speichern und Löschen nicht.');
+    const ins = await renderApp({ path: '/inspections/i1' });
+    const del = [...ins.container.querySelectorAll('header button')].find((b) => b.textContent === 'Löschen')!;
+    expect(del).toHaveProperty('disabled', true);
+    expect(reason(del)).toBe('Ohne Netz geht Speichern und Löschen nicht.');
   });
 });

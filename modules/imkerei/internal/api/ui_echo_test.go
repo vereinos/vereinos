@@ -2,7 +2,9 @@ package api_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -116,5 +118,107 @@ func TestUIEcho(t *testing.T) {
 	}
 	if got := s.boxState(s.anna, s.h.ID); got != boxes {
 		t.Errorf("boxes changed:\n%s\nwas\n%s", got, boxes)
+	}
+}
+
+// exportedDetails returns the details of each action in the export of
+// sub by id: the quantities as stored, not as an answer shows them.
+func (e *env) exportedDetails(sub string) map[string]map[string]any {
+	e.t.Helper()
+	w := e.vosCall("GET", "/vos/export?subject="+sub)
+	mustStatus(e.t, w, http.StatusOK)
+	var doc any
+	decodeBody(e.t, w, &doc)
+	out := map[string]map[string]any{}
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			if id, ok := v["id"].(string); ok {
+				if d, ok := v["details"].(map[string]any); ok {
+					out[id] = d
+				}
+			}
+			for _, x := range v {
+				walk(x)
+			}
+		case []any:
+			for _, x := range v {
+				walk(x)
+			}
+		}
+	}
+	walk(doc)
+	return out
+}
+
+// TestUIEchoQuantities: treatments whose quantity the answer rounds or
+// shows in another unit, feedings of other clients whose amount is not
+// the one entered or that sent density and sugar content themselves, and
+// the actions this UI only reads (BOX_CONFIGURATION, OTHER) come back
+// from toActionInput unchanged: same id, same author, the quantity as
+// stored, no 400.
+func TestUIEchoQuantities(t *testing.T) {
+	s := newShared(t)
+	treatment := func(q float64, unit string) map[string]any {
+		return action("TREATMENT", map[string]any{"product": "Milchsäure 15 %", "quantity": q, "unit": unit}, nil)
+	}
+	actions := []any{
+		treatment(2000, "ml"),
+		treatment(1234, "ml"),
+		treatment(2.5, "ml"),
+		treatment(12.34, "g"),
+		treatment(0.4, "ml"),
+		action("FEEDING", map[string]any{"feedType": "Syrup 3:2", "feedTypeId": "SYRUP_3_2", "amount": 2500, "unit": "ml",
+			"enteredAmount": 2.5, "enteredUnit": "l"}, nil),
+		action("FEEDING", map[string]any{"feedType": "Syrup 1:1", "feedTypeId": "SYRUP_1_1", "amount": 1, "unit": "l",
+			"density": 1.25, "sugarContent": 48}, nil),
+		action("BOX_CONFIGURATION", map[string]any{"boxesAdded": 1, "boxesRemoved": 0, "framesAdded": 10, "framesRemoved": 0,
+			"totalBoxes": 2, "totalFrames": 20, "boxes": []any{map[string]any{"type": "BROOD", "frameCount": 10},
+				map[string]any{"type": "HONEY", "frameCount": 10}}}, nil),
+		action("OTHER", nil, map[string]any{"notes": "Waage geeicht"}),
+	}
+	w := s.call(s.bernd, "POST", "/api/inspections", map[string]any{"hiveId": s.h.ID, "date": "2026-10-26T10:00:00.000Z", "actions": actions})
+	mustStatus(t, w, http.StatusCreated)
+	var ins idJSON
+	decodeBody(t, w, &ins)
+	stored := s.exportedDetails(anna.sub)
+
+	was := s.inspectionActions(s.anna, ins.ID)
+	if len(was) != len(actions) {
+		t.Fatalf("%d actions, want %d", len(was), len(actions))
+	}
+	shown := map[string]string{}
+	var body []any
+	for _, a := range was {
+		if a.Type == "TREATMENT" {
+			shown[a.ID] = fmt.Sprint(a.Details["quantity"], " ", a.Details["unit"])
+		}
+		body = append(body, toActionInput(a))
+	}
+	// What the answer shows, by the order of actions.
+	want := []string{"2 L", "1.23 L", "3 ml", "12.3 g", "0.4 ml"}
+	for i, q := range want {
+		if got := shown[was[i].ID]; got != q {
+			t.Errorf("treatment %d shows %q, want %q", i, got, q)
+		}
+	}
+	body = append(body, action("NOTE", map[string]any{"content": "Nachgetragen"}, nil))
+	w = s.call(s.anna, "PATCH", "/api/inspections/"+ins.ID, map[string]any{"actions": body})
+	mustStatus(t, w, http.StatusOK)
+
+	now := s.inspectionActions(s.anna, ins.ID)
+	if len(now) != len(was)+1 {
+		t.Fatalf("%d actions after the PATCH, want %d", len(now), len(was)+1)
+	}
+	after := s.exportedDetails(anna.sub)
+	for i, a := range was {
+		if now[i].ID != a.ID || !by(now[i].CreatedByUserName, bernd.name) {
+			t.Errorf("%s %d: now %s by %v, was %s by the helper", a.Type, i, now[i].ID, now[i].CreatedByUserName, a.ID)
+			continue
+		}
+		if !reflect.DeepEqual(after[a.ID], stored[a.ID]) {
+			t.Errorf("%s %d stored as %v, was %v", a.Type, i, after[a.ID], stored[a.ID])
+		}
 	}
 }
