@@ -269,6 +269,8 @@ type Administration struct {
 	// WithdrawalPeriodDays is the one copied when the treatment was
 	// written.
 	WithdrawalPeriodDays *int
+	// Duration is the duration of the treatment (free text).
+	Duration *string
 	// AdministeredBy is the subject of the creator, nil if not known.
 	AdministeredBy *string
 	Held           bool
@@ -305,7 +307,7 @@ func (s *Store) MedicineRecords(ctx context.Context, actor Actor, from, to time.
 		})
 	}
 	rows, err := s.db.QueryContext(ctx, accessCTE+`SELECT ac.id, ac.date, t.product, t.quantity, t.unit, t.lot_number, a.name, h.id, h.name,
-		t.withdrawal_period_days, ac.created_by_sub
+		t.withdrawal_period_days, t.duration, ac.created_by_sub
 		FROM actions ac JOIN treatment_actions t ON t.action_id = ac.id JOIN hives h ON h.id = ac.hive_id
 		JOIN apiaries a ON a.id = h.apiary_id JOIN access x ON x.apiary_id = a.id AND x.role = 'OWNER'
 		WHERE ac.type = 'TREATMENT' AND ac.date >= :from AND ac.date <= :to ORDER BY ac.date, ac.id`,
@@ -317,14 +319,16 @@ func (s *Store) MedicineRecords(ctx context.Context, actor Actor, from, to time.
 		var d Administration
 		var date string
 		var quantity sql.NullFloat64
-		var lot, apiary, by sql.NullString
+		var lot, apiary, duration, by sql.NullString
 		var days sql.NullInt64
-		if err := rows.Scan(&d.ActionID, &date, &d.Product, &quantity, &d.Unit, &lot, &apiary, &d.HiveID, &d.HiveName, &days, &by); err != nil {
+		if err := rows.Scan(&d.ActionID, &date, &d.Product, &quantity, &d.Unit, &lot, &apiary, &d.HiveID, &d.HiveName, &days, &duration,
+			&by); err != nil {
 			rows.Close()
 			return MedicineRecords{}, fmt.Errorf("store: medicine records: %w", err)
 		}
 		d.Quantity, d.LotNumber, d.ApiaryName, d.WithdrawalPeriodDays, d.AdministeredBy = optFloat(quantity), optString(lot),
 			optString(apiary), optInt(days), optString(by)
+		d.Duration = optString(duration)
 		if d.Date, err = parseTime(date); err != nil {
 			rows.Close()
 			return MedicineRecords{}, err
@@ -357,7 +361,7 @@ func (s *Store) MedicineRecords(ctx context.Context, actor Actor, from, to time.
 		}
 		d := Administration{
 			ActionID: r.SourceID, Date: r.Date, Product: r.Product, Quantity: r.Quantity, Unit: r.Unit, LotNumber: r.LotNumber,
-			ApiaryName: r.ApiaryName, WithdrawalPeriodDays: r.WithdrawalPeriodDays, Held: true,
+			ApiaryName: r.ApiaryName, WithdrawalPeriodDays: r.WithdrawalPeriodDays, Duration: r.Duration, Held: true,
 		}
 		if r.HiveID != nil {
 			d.HiveID = *r.HiveID

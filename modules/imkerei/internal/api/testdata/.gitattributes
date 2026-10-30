@@ -1,0 +1,2 @@
+# The CSV of the medicine record has CRLF line ends and a BOM by design.
+*.csv binary

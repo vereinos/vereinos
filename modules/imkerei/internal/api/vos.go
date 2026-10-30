@@ -241,8 +241,8 @@ type authoredJSON struct {
 // its own apiaries with hives, boxes, inspections, actions, batch
 // inspections and quick checks, its shares of apiaries of others and the
 // inspections, actions and quick checks it created there, its feed types,
-// its treatment products, its stock and its held entries of the medicine
-// record.
+// its treatment products, its stock, its held entries of the medicine
+// record and its keeper data.
 // An unknown subject gets the same form with empty lists.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
@@ -274,6 +274,9 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		// after their source was deleted (Art. 108(4) Regulation (EU)
 		// 2019/6), also after /vos/erase.
 		HeldMedicineRecords []heldRecordJSON `json:"heldMedicineRecords"`
+		// KeeperProfile is its keeper data for the head of the medicine
+		// record, null without.
+		KeeperProfile *keeperProfileJSON `json:"keeperProfile"`
 	}{
 		Module:              s.ModuleID,
 		FeedTypes:           make([]feedTypeJSON, 0, len(data.FeedTypes)),
@@ -393,14 +396,19 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 			Duration: h.Duration, HeldUntil: store.FormatTime(h.HeldUntil),
 		})
 	}
+	if data.KeeperProfile != nil {
+		p := keeperProfileOut(data.KeeperProfile)
+		out.KeeperProfile = &p
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
 // erase is POST /vos/erase?subject=: deletes every apiary of the subject
 // with its hives, boxes, inspections, actions, batch inspections, quick
 // checks and shares, its feed types, treatment products and stock, its shares of
-// apiaries of others and its link as the creator of inspections, actions
-// and quick checks there, and ends the subject's sessions. The entries of
+// apiaries of others, its link as the creator of inspections, actions
+// and quick checks there and its keeper data, and ends the subject's
+// sessions. The entries of
 // its medicine record are held first while the record lasts (store.Erase).
 // It is idempotent and always answers the same.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
@@ -749,6 +757,29 @@ var (
 			Recipients: i18n{
 				De: "Nur die Halterin oder der Halter (/api/inventory/medicine-records); Herausgabe über /vos/export (Auskunft, Kontrolle durch die Behörde)",
 				En: "Only the keeper (/api/inventory/medicine-records); disclosure through /vos/export (access requests, inspection by the authority)",
+			},
+		},
+		{
+			ID: "keeper_profiles", Storage: "keeper_profiles", Subjects: members,
+			Purpose: i18n{
+				De: "Identifikation der Halterin oder des Halters im Kopf des gedruckten Bestandsbuchs für Tierarzneimittel (Art. 108 VO (EU) 2019/6)",
+				En: "Identifying the keeper in the head of the printed record of veterinary medicines (Art. 108 Regulation (EU) 2019/6)",
+			},
+			LegalBasis: i18n{
+				De: "Art. 6 Abs. 1 lit. c DSGVO i. V. m. Art. 108 VO (EU) 2019/6",
+				En: "Art. 6(1)(c) GDPR in conjunction with Art. 108 Regulation (EU) 2019/6",
+			},
+			Categories: i18n{
+				De: "Betriebsdaten, alle freiwillig und von der Person selbst eingetragen: pseudonyme Kennung (je Modul), Name, Anschrift (oft der Wohnort), Registriernummer, Zeitpunkt der letzten Änderung",
+				En: "Keeper data, all optional and entered by the person: pseudonymous identifier (per module), name, address (often the home), registration number, time of the last change",
+			},
+			Retention: i18n{
+				De: "Bis die Person alle Angaben leert oder /vos/erase; nicht mit dem Bestandsbuch gesperrt (Art. 108 Abs. 2 verlangt sie nicht als Eintrag)",
+				En: "Until the person clears every value or /vos/erase; not held with the medicine record (Art. 108(2) does not ask for it as an entry)",
+			},
+			Recipients: i18n{
+				De: "Nur die Person selbst (Druckansicht des eigenen Bestandsbuchs), nie Helfer; Auskunft über /vos/export",
+				En: "Only the person (printed view of its own record), never helpers; access requests through /vos/export",
 			},
 		},
 		{

@@ -86,6 +86,8 @@ type Store interface {
 	CreateStockMovement(ctx context.Context, actor store.Actor, id string, m store.StockMovement) (store.StockMovement, error)
 	StockLots(ctx context.Context, actor store.Actor, id string) ([]store.StockLot, error)
 	MedicineRecords(ctx context.Context, actor store.Actor, from, to time.Time) (store.MedicineRecords, error)
+	KeeperProfile(ctx context.Context, sub string) (*store.KeeperProfile, error)
+	PutKeeperProfile(ctx context.Context, sub string, p store.KeeperProfile) (*store.KeeperProfile, error)
 	Members(ctx context.Context, actor store.Actor, id string) ([]store.Member, error)
 	AddMember(ctx context.Context, actor store.Actor, id, sub string, role store.Role) (store.Member, error)
 	UpdateMember(ctx context.Context, actor store.Actor, id, memberID string, role store.Role) (store.Member, error)
@@ -111,6 +113,8 @@ type Config struct {
 	// Logger gets one line per request: method, route pattern, status and
 	// duration, nothing else.
 	Logger *slog.Logger
+	// Now is the clock of the printed medicine record; nil is time.Now.
+	Now func() time.Time
 }
 
 type server struct {
@@ -123,6 +127,9 @@ func New(cfg Config) http.Handler {
 	s := &server{Config: cfg, log: cfg.Logger}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
+	}
+	if s.Now == nil {
+		s.Now = time.Now
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.home)
@@ -193,6 +200,11 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/inventory/items/{id}/movements", s.api(s.createMovement))
 	mux.HandleFunc("GET /api/inventory/items/{id}/lots", s.api(s.listLots))
 	mux.HandleFunc("GET /api/inventory/medicine-records", s.apiRight(RightRecords, s.medicineRecords))
+	mux.HandleFunc("GET /api/inventory/medicine-records/{year}/print", s.apiRight(RightRecords, s.printMedicineRecord))
+	mux.HandleFunc("GET /api/inventory/medicine-records/{year}/csv", s.apiRight(RightRecords, s.medicineRecordCSV))
+	// The keeper data is for the head of the own record only.
+	mux.HandleFunc("GET /api/users/keeper-profile", s.apiRight(RightRecords, s.getKeeperProfile))
+	mux.HandleFunc("PUT /api/users/keeper-profile", s.apiRight(RightRecords, s.putKeeperProfile))
 	mux.HandleFunc("GET /api/apiaries/{id}/members", s.api(s.listMembers))
 	mux.HandleFunc("POST /api/apiaries/{id}/members", s.api(s.addMember))
 	mux.HandleFunc("PATCH /api/apiaries/{id}/members/{memberId}", s.api(s.updateMember))
