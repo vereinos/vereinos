@@ -118,5 +118,5 @@ export async function submit(root: ParentNode, name: string) {
 export function controls(root: ParentNode): string[] {
   return [...root.querySelectorAll('button, a')]
     .filter((e) => !e.closest('dialog:not([open])'))
-    .map((e) => e.textContent?.trim() ?? '');
+    .map((e) => e.textContent?.trim() || e.getAttribute('aria-label') || '');
 }

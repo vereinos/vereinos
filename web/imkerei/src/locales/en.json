@@ -1,6 +1,10 @@
 {
-  "app": { "name": "Beekeeping" },
-  "state": { "loading": "Loading …" },
+  "app": {
+    "name": "Beekeeping"
+  },
+  "state": {
+    "loading": "Loading …"
+  },
   "nav": {
     "skip": "Skip to content",
     "breadcrumbs": "Breadcrumbs",
@@ -24,7 +28,8 @@
     "signIn": "Sign in"
   },
   "offline": {
-    "banner": "No connection. You see what is loaded already; saving works again once you are online."
+    "banner": "No connection. You see what is loaded already; saving works again once you are online.",
+    "reason": "Without a network, saving and deleting are not possible."
   },
   "error": {
     "title": "Something went wrong",
@@ -52,7 +57,12 @@
     "date": "Please give a date.",
     "time": "Please give a time like 14:30.",
     "rating": "Please give a whole number from 0 to 10.",
-    "count": "Please give a whole number from 0."
+    "count": "Please give a whole number from 0.",
+    "amount": "Please enter an amount above 0, e.g. 2.5.",
+    "frameDelta": "Please enter a whole number from 1 to 1000, e.g. 2.",
+    "countFromOne": "Please enter a whole number from 1.",
+    "tooManyBoxes": "A hive has at most 20 boxes.",
+    "variantIncompatible": "This variant does not fit the bottom box."
   },
   "role": {
     "OWNER": "Owner",
@@ -112,7 +122,6 @@
     "noInspection": "No inspection yet",
     "notSet": "Not given",
     "boxes": "Boxes",
-    "noBoxes": "No boxes recorded",
     "boxesLine_one": "{{count}} box, {{frames}} frames",
     "boxesLine_other": "{{count}} boxes, {{frames}} frames",
     "archive": "Archive",
@@ -165,7 +174,9 @@
       "timeHint": "Without a time it counts for the whole day.",
       "status": "Status",
       "notes": "Notes"
-    }
+    },
+    "deleteTextFrames": "The inspection of {{date}} will be deleted for good, with its actions.",
+    "revertFrames": "Take the frames back off the boxes"
   },
   "observation": {
     "title": "Observations",
@@ -234,12 +245,34 @@
   },
   "actionList": {
     "title": "Actions",
-    "empty": "This inspection has no actions."
+    "empty": "This inspection has no actions.",
+    "hiveTitle": "Actions",
+    "hiveEmpty": "There are no actions for this hive yet.",
+    "formEmpty": "No actions at this inspection yet.",
+    "create": "Record action",
+    "add": "Add action",
+    "full": "An inspection has at most {{max}} actions.",
+    "by": "by {{name}}",
+    "toInspection": "To the inspection",
+    "edit": "Edit {{name}}",
+    "delete": "Delete {{name}}",
+    "deleteTitle": "Delete action?",
+    "deleteText": "“{{name}}” will be deleted for good.",
+    "deleteFramesText": "“{{name}}” will be deleted for good. Its frames go back off the brood boxes, because the action belongs to an inspection."
   },
   "actionSummary": {
     "feeding": "{{amount}} {{unit}} {{feed}}",
-    "frames_one": "{{count}} frame",
-    "frames_other": "{{count}} frames"
+    "framesAdded_one": "+{{count}} frame",
+    "framesAdded_other": "+{{count}} frames",
+    "framesRemoved_one": "−{{count}} frame",
+    "framesRemoved_other": "−{{count}} frames",
+    "maintenance": "{{component}}: {{status}}",
+    "statusFromTo": "{{from}} → {{to}}",
+    "treatment": "{{amount}} {{unit}} {{product}}",
+    "boxes_one": "Now {{count}} box, {{frames}} frames",
+    "boxes_other": "Now {{count}} boxes, {{frames}} frames",
+    "split_one": "{{count}} frame moved",
+    "split_other": "{{count}} frames moved"
   },
   "actionType": {
     "FEEDING": "Feeding",
@@ -252,5 +285,135 @@
     "STATUS_CHANGE": "Status change",
     "SPLIT": "Split",
     "OTHER": "Other"
+  },
+  "unit": {
+    "g": "g",
+    "kg": "kg",
+    "ml": "ml",
+    "l": "L"
+  },
+  "feedType": {
+    "SYRUP_1_1": "Syrup 1:1",
+    "SYRUP_3_2": "Syrup 3:2",
+    "SYRUP_2_1": "Syrup 2:1",
+    "APIINVERT": "Apiinvert",
+    "FONDANT": "Fondant",
+    "CANDY": "Candy",
+    "DRY_SUGAR": "Dry sugar",
+    "HONEY": "Honey",
+    "POLLEN_PATTY": "Pollen patty",
+    "PROTEIN_CANDY": "Protein candy"
+  },
+  "maintenance": {
+    "component": {
+      "BOX": "Box",
+      "BOTTOM_BOARD": "Bottom board",
+      "COVER": "Cover"
+    },
+    "status": {
+      "CLEANED": "Cleaned",
+      "REPLACED": "Replaced"
+    }
+  },
+  "actionForm": {
+    "createTitle": "Record action",
+    "editTitle": "Edit action",
+    "type": "Kind",
+    "date": "Date",
+    "time": "Time",
+    "notes": "Notes (optional)",
+    "reason": "Reason (optional)",
+    "apply": "Apply",
+    "feeding": {
+      "feedType": "Feed type",
+      "choose": "Choose a feed type",
+      "builtin": "Standard",
+      "own": "Feed types of the apiary",
+      "other": "Other …",
+      "feedName": "Feed name",
+      "amount": "Amount",
+      "unit": "Unit",
+      "concentration": "Concentration (optional)",
+      "concentrationHint": "For example 3:2.",
+      "ownLoading": "Loading the feed types of the apiary …",
+      "ownFailed": "The feed types of the apiary could not be loaded. The standard feed types are available."
+    },
+    "frames": {
+      "direction": "Frames",
+      "added": "added",
+      "removed": "removed",
+      "count": "Number",
+      "hintInspection": "At an inspection this changes the brood boxes: the number is added or taken away.",
+      "hintAlone": "Recorded on its own, this does not change the boxes. Adjust them under “Edit boxes” if needed."
+    },
+    "maintenance": {
+      "component": "Part",
+      "status": "What was done"
+    },
+    "note": {
+      "content": "Note"
+    },
+    "statusChange": {
+      "toStatus": "New status",
+      "hint": "To archive, the hive has a button of its own."
+    }
+  },
+  "boxType": {
+    "BROOD": "Brood box",
+    "HONEY": "Honey super",
+    "FEEDER": "Feeder box"
+  },
+  "boxVariant": {
+    "LANGSTROTH_DEEP": "Langstroth Deep",
+    "LANGSTROTH_MEDIUM": "Langstroth Medium",
+    "LANGSTROTH_SHALLOW": "Langstroth Shallow",
+    "B_DEEP": "B Deep",
+    "B_SHALLOW": "B Shallow",
+    "DADANT": "Dadant",
+    "NATIONAL_DEEP": "National Deep",
+    "NATIONAL_SHALLOW": "National Shallow",
+    "WARRE": "Warré",
+    "TOP_BAR": "Top Bar",
+    "DEUTSCH_NORMAL": "German Normal (DN)",
+    "DEUTSCH_NORMAL_1_5": "German Normal 1.5",
+    "DEUTSCH_NORMAL_FLAT": "German Normal flat",
+    "DEUTSCH_NORMAL_HALF": "German Normal half",
+    "ZANDER": "Zander",
+    "ZANDER_1_5": "Zander 1.5",
+    "ZANDER_FLAT": "Zander flat",
+    "ZANDER_HALF": "Zander half",
+    "CUSTOM": "Custom"
+  },
+  "boxes": {
+    "title": "Edit boxes",
+    "edit": "Edit boxes",
+    "setUp": "Set up boxes",
+    "empty": "No boxes yet",
+    "stack": "Boxes from top to bottom",
+    "hint": "The boxes stand from top to bottom, as on the hive. The bottom one decides which variants fit above it.",
+    "add": "Add box",
+    "full": "A hive has at most {{max}} boxes.",
+    "only": "Box 1",
+    "top": "Box {{n}} (top)",
+    "bottom": "Box {{n}} (bottom)",
+    "middle": "Box {{n}}",
+    "up": "Move up",
+    "down": "Move down",
+    "remove": "Remove",
+    "noVariant": "No variant given",
+    "noFrameSize": "No frame size",
+    "framesOf": "{{frames}} of {{max}} frames",
+    "excluder": "Queen excluder above",
+    "winterized": "Winterized",
+    "field": {
+      "type": "Kind",
+      "variant": "Variant",
+      "frameSize": "Frame size",
+      "frameCount": "Frames",
+      "maxFrameCount": "At most frames",
+      "hasExcluder": "Queen excluder above this box",
+      "winterized": "Winterized"
+    },
+    "moved": "Box moved, now {{position}}."
   }
 }

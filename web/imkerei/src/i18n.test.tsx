@@ -2,9 +2,20 @@ import { describe, expect, it } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
 import { detectLanguage, LANGUAGES } from './i18n';
-import { apiary, EMPTY_OBSERVATIONS, FakeServer, hive, inspection } from './test/fake-server';
-import { click, renderApp } from './test/helpers';
+import { action, apiary, box, EMPTY_OBSERVATIONS, FakeServer, feedType, hive, inspection } from './test/fake-server';
+import { click, renderApp, type } from './test/helpers';
 import { setOnline } from './test/setup';
+import {
+  ACTION_TYPES,
+  BOX_TYPES,
+  BOX_VARIANTS,
+  BUILTIN_FEED_TYPES,
+  EDITABLE_ACTION_TYPES,
+  FEED_ENTRY_UNITS,
+  HIVE_STATUSES,
+  MAINTENANCE_COMPONENTS,
+  MAINTENANCE_STATUSES,
+} from './types';
 
 function keys(obj: object, prefix = ''): string[] {
   return Object.entries(obj).flatMap(([k, v]) =>
@@ -25,6 +36,32 @@ describe('locales', () => {
       expect(empty, name).toEqual([]);
     }
   });
+});
+
+describe('names', () => {
+  const lookup = (locale: object, key: string) =>
+    key.split('.').reduce<unknown>((o, p) => (o as Record<string, unknown> | undefined)?.[p], locale);
+  const all = [
+    ...BOX_VARIANTS.map((v) => `boxVariant.${v}`),
+    ...BOX_TYPES.map((v) => `boxType.${v}`),
+    ...ACTION_TYPES.map((v) => `actionType.${v}`),
+    ...BUILTIN_FEED_TYPES.map((f) => `feedType.${f.id}`),
+    ...FEED_ENTRY_UNITS.map((u) => `unit.${u}`),
+    ...MAINTENANCE_COMPONENTS.map((c) => `maintenance.component.${c}`),
+    ...MAINTENANCE_STATUSES.map((c) => `maintenance.status.${c}`),
+    ...HIVE_STATUSES.map((c) => `hiveStatus.${c}`),
+  ];
+
+  it('cover all 19 variants', () => {
+    expect(BOX_VARIANTS).toHaveLength(19);
+    expect(BUILTIN_FEED_TYPES).toHaveLength(10);
+  });
+
+  for (const [name, locale] of Object.entries({ de, en })) {
+    it(`${name} names every variant, box and action kind, feed type and unit`, () => {
+      expect(all.filter((k) => typeof lookup(locale, k) !== 'string')).toEqual([]);
+    });
+  }
 });
 
 describe('detectLanguage', () => {
@@ -69,7 +106,7 @@ describe('screens', () => {
         notes: 'n',
         installationDate: '2026-04-15T00:00:00.000Z',
         lastInspectionDate: '2026-10-25T12:00:00.000Z',
-        boxes: [{ id: 'b', position: 0, frameCount: 10, maxFrameCount: 10, type: 'BROOD' }],
+        boxes: [box()],
         hiveScore: { overallScore: 8, populationScore: 7, storesScore: 6, queenScore: null, warnings: [], confidence: 1 },
         lastInspectionWarnings: ['no_brood', 'swarm_preparation', 'supersedure'],
       }),
@@ -96,45 +133,88 @@ describe('screens', () => {
       }),
       inspection({ id: 'i2', hiveId: 'h2', isAllDay: true, status: 'SCHEDULED' }),
     ];
+    server.feedTypes = [feedType()];
+    server.actions = [
+      action({ id: 'y1', type: 'MAINTENANCE', details: { type: 'MAINTENANCE', component: 'COVER', status: 'REPLACED' } }),
+      action({ id: 'y2', type: 'NOTE', notes: 'n', details: { type: 'NOTE', content: 'n' } }),
+      action({ id: 'y3', type: 'BOX_CONFIGURATION', details: { type: 'BOX_CONFIGURATION', totalBoxes: 2, totalFrames: 20 } }),
+      action({ id: 'y4', type: 'SPLIT', details: { type: 'SPLIT', framesMoved: 1 } }),
+      action({ id: 'y5', type: 'OTHER' }),
+      action({ id: 'y6', type: 'FRAME', details: { type: 'FRAME', quantity: -1 } }),
+      action({ id: 'y7', type: 'STATUS_CHANGE', details: { type: 'STATUS_CHANGE', fromStatus: 'ACTIVE', toStatus: 'SOLD' } }),
+    ];
+  }
+
+  function missingKeys() {
+    const missing: string[] = [];
+    const i18nOptions = {
+      fallbackLng: false as const,
+      parseMissingKeyHandler: (key: string) => {
+        missing.push(key);
+        return key;
+      },
+    };
+    return { missing, i18nOptions };
+  }
+
+  /** Opens every dialog of the page, every kind of action in its dialog, and shows the errors of the forms. */
+  async function visit(paths: string[], language: (typeof LANGUAGES)[number], i18nOptions: ReturnType<typeof missingKeys>['i18nOptions']) {
+    for (const path of paths) {
+      const app = await renderApp({ path, language, i18nOptions });
+      for (const b of app.container.querySelectorAll<HTMLButtonElement>('button')) {
+        if (b.closest('dialog') || b.type === 'submit') continue;
+        const name = b.textContent?.trim() || b.getAttribute('aria-label') || '';
+        if (/Löschen|löschen|Delete|Archivieren|Archive|bearbeiten|Edit/.test(name)) await click(b);
+        if (/^(Zarge hinzufügen|Add box)$/.test(name)) await click(b);
+        if (/^(Aktion erfassen|Record action|Aktion hinzufügen|Add action)$/.test(name)) {
+          // A valid kind saves and closes the dialog; then it opens again.
+          const open = async () => {
+            let d = [...document.querySelectorAll('dialog[open]')].find((x) => x.querySelector('select'));
+            if (!d) {
+              await click(b);
+              d = [...document.querySelectorAll('dialog[open]')].find((x) => x.querySelector('select'))!;
+            }
+            return d;
+          };
+          for (const kind of EDITABLE_ACTION_TYPES) {
+            const d = await open();
+            await type(d.querySelector<HTMLSelectElement>('select')!, kind);
+            await click(d.querySelector('button[type="submit"]'));
+          }
+          const d = await open();
+          await type(d.querySelector<HTMLSelectElement>('select')!, 'FEEDING');
+          for (const feed of ['__OTHER__', feedType().id]) {
+            const select = [...d.querySelectorAll<HTMLSelectElement>('select')].find((x) => x.querySelector('optgroup'));
+            if (select) await type(select, feed);
+          }
+        }
+      }
+      const submit = app.container.querySelector<HTMLButtonElement>('button[type="submit"]');
+      if (submit && path.includes('create')) await click(submit);
+    }
   }
 
   for (const language of LANGUAGES) {
     it(`render in ${language} without missing keys`, async () => {
-      const missing: string[] = [];
-      const i18nOptions = {
-        fallbackLng: false as const,
-        parseMissingKeyHandler: (key: string) => {
-          missing.push(key);
-          return key;
-        },
-      };
+      const { missing, i18nOptions } = missingKeys();
       const server = new FakeServer().install();
       seed(server);
-      const paths = [
-        '/apiaries',
-        '/apiaries/create',
-        '/apiaries/a1',
-        '/apiaries/a1/edit',
-        '/hives/create?apiaryId=a1',
-        '/hives/h1',
-        '/hives/h1/edit',
-        '/hives/h1/inspections/create',
-        '/hives/h2/inspections/create',
-        '/inspections/i1',
-        '/inspections/i1/edit',
-        '/inspections/i2',
-        '/nirgends',
-      ];
-      for (const path of paths) {
-        const app = await renderApp({ path, language, i18nOptions });
-        // Open the dialogs and show the errors of the forms.
-        for (const b of app.container.querySelectorAll<HTMLButtonElement>('button')) {
-          if (b.closest('dialog') || b.type === 'submit') continue;
-          if (/Löschen|Delete|Archivieren|Archive/.test(b.textContent ?? '')) await click(b);
-        }
-        const submit = app.container.querySelector<HTMLButtonElement>('button[type="submit"]');
-        if (submit && path.includes('create')) await click(submit);
-      }
+      await visit(
+        [
+          '/apiaries',
+          '/apiaries/create',
+          '/apiaries/a1',
+          '/apiaries/a1/edit',
+          '/hives/create?apiaryId=a1',
+          '/hives/h1/edit',
+          '/hives/h2/inspections/create',
+          '/inspections/i1',
+          '/inspections/i2',
+          '/nirgends',
+        ],
+        language,
+        i18nOptions,
+      );
       server.apiaries = [];
       await renderApp({ path: '/apiaries', language, i18nOptions });
       server.fail['GET /api/apiaries'] = 500;
@@ -150,5 +230,16 @@ describe('screens', () => {
       await renderApp({ path: '/apiaries', language, i18nOptions });
       expect(missing).toEqual([]);
     });
+
+    // Boxes and actions: the hive, the configurator and the action dialogs, also offline.
+    it(`render boxes and actions in ${language} without missing keys`, async () => {
+      const { missing, i18nOptions } = missingKeys();
+      const server = new FakeServer().install();
+      seed(server);
+      await visit(['/hives/h1', '/hives/h1/boxes', '/hives/h1/inspections/create', '/inspections/i1/edit'], language, i18nOptions);
+      setOnline(false);
+      await visit(['/hives/h1', '/hives/h1/boxes'], language, i18nOptions);
+      expect(missing).toEqual([]);
+    }, 30_000);
   }
 });

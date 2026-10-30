@@ -1,11 +1,13 @@
-import { useEffect, useId, useRef } from 'react';
+import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
+import { useOfflineReason } from './offline-reason';
 
 /**
  * Asks before something is deleted, in a native modal <dialog> (no
  * library: those add <style> elements the CSP blocks). The focus starts on
- * "Cancel"; Escape cancels too.
+ * "Cancel"; Escape cancels too. Without network the confirm button is off
+ * and says why. children go between the text and the buttons.
  */
 export function ConfirmDialog({
   open,
@@ -16,6 +18,7 @@ export function ConfirmDialog({
   disabled = false,
   onConfirm,
   onCancel,
+  children,
 }: {
   open: boolean;
   title: string;
@@ -25,11 +28,13 @@ export function ConfirmDialog({
   disabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const id = useId();
+  const offline = useOfflineReason();
 
   useEffect(() => {
     const dialog = ref.current;
@@ -61,11 +66,19 @@ export function ConfirmDialog({
       <p id={`${id}-text`} className="text-body-medium text-on-surface-variant mb-6">
         {text}
       </p>
+      {children}
+      {offline.reason}
       <div className="flex flex-wrap justify-end gap-2">
         <Button ref={cancelRef} type="button" variant="ghost" onClick={onCancel} autoFocus>
           {t('action.cancel')}
         </Button>
-        <Button type="button" variant="destructive" onClick={onConfirm} disabled={busy || disabled}>
+        <Button
+          type="button"
+          variant="destructive"
+          onClick={onConfirm}
+          disabled={busy || disabled || !offline.online}
+          aria-describedby={offline.describedBy}
+        >
           {confirm}
         </Button>
       </div>

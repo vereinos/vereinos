@@ -287,3 +287,40 @@ func TestSameTreatment(t *testing.T) {
 		t.Error("nil and nil differ")
 	}
 }
+
+// TestShownTreatmentQuantity: the quantity as an answer shows it, and
+// sameTreatment takes that back as the stored one.
+func TestShownTreatmentQuantity(t *testing.T) {
+	for _, tc := range []struct {
+		q          float64
+		unit       string
+		shown      float64
+		shownUnit  string
+		otherShown float64
+	}{
+		{2000, "ml", 2, "L", 2.01},
+		{1234, "ml", 1.23, "L", 1.24},
+		{999.6, "ml", 1000, "ml", 999},
+		{2.5, "ml", 3, "ml", 2},
+		{0.4, "ml", 0.4, "ml", 1},
+		{0.5, "L", 500, "ml", 501},
+		{12.34, "g", 12.3, "g", 12.4},
+		{0.04, "g", 0.04, "g", 0.1},
+		{3, "Streifen", 3, "Streifen", 4},
+	} {
+		q, unit := ShownTreatmentQuantity(tc.q, tc.unit)
+		if q != tc.shown || unit != tc.shownUnit {
+			t.Errorf("%v %s shows as %v %s, want %v %s", tc.q, tc.unit, q, unit, tc.shown, tc.shownUnit)
+		}
+		stored := &Treatment{Product: "Milchsäure", Quantity: ref(tc.q), Unit: tc.unit}
+		if !sameTreatment(stored, &Treatment{Product: "Milchsäure", Quantity: ref(tc.shown), Unit: tc.shownUnit}) {
+			t.Errorf("%v %s: as shown it differs", tc.q, tc.unit)
+		}
+		if !sameTreatment(stored, &Treatment{Product: "Milchsäure", Quantity: ref(tc.q), Unit: tc.unit}) {
+			t.Errorf("%v %s: as stored it differs", tc.q, tc.unit)
+		}
+		if sameTreatment(stored, &Treatment{Product: "Milchsäure", Quantity: ref(tc.otherShown), Unit: tc.shownUnit}) {
+			t.Errorf("%v %s: %v %s is the same", tc.q, tc.unit, tc.otherShown, tc.shownUnit)
+		}
+	}
+}

@@ -1,11 +1,12 @@
 // Query hooks after Stockkarte (fork of Hive-Pal, MIT, see
 // modules/imkerei/NOTICE): apps/frontend/src/api/hooks/useApiaries.ts,
-// useHives.ts and useInspections.ts, on the fetch client instead of axios,
+// useHives.ts, useInspections.ts, useActions.ts, useFrameSizes.ts and
+// useFeedTypes.ts, on the fetch client instead of axios,
 // without persistence and without the parts later stages bring.
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { signedIn } from '@/lib/session';
-import type { ApiaryInput, HiveInput, InspectionInput } from '@/types';
+import type { ActionInput, ApiaryInput, BoxInput, HiveInput, InspectionInput } from '@/types';
 
 export const keys = {
   me: ['me'] as const,
@@ -17,6 +18,10 @@ export const keys = {
   inspections: ['inspections'] as const,
   inspectionsOf: (hiveId: string) => ['inspections', 'list', hiveId] as const,
   inspection: (id: string) => ['inspections', id] as const,
+  actions: ['actions'] as const,
+  actionsOf: (hiveId: string) => ['actions', 'list', hiveId] as const,
+  frameSizes: ['frame-sizes'] as const,
+  feedTypesAt: (apiaryId: string) => ['feed-types', apiaryId] as const,
 };
 
 /**
@@ -142,11 +147,15 @@ export function useInspection(id: string | undefined) {
   return useQuery({ queryKey: keys.inspection(id ?? ''), queryFn: () => api.inspection(id!), enabled: !!id });
 }
 
-/** An inspection changes the score and warnings of its hive. */
+/**
+ * An inspection changes the score and warnings of its hive, and with its
+ * actions the boxes, the status and the list of actions too.
+ */
 function invalidateInspections(qc: QueryClient) {
   return Promise.all([
     qc.invalidateQueries({ queryKey: keys.inspections }),
     qc.invalidateQueries({ queryKey: keys.hives }),
+    qc.invalidateQueries({ queryKey: keys.actions }),
   ]);
 }
 
@@ -169,10 +178,85 @@ export function useUpdateInspection(id: string) {
 export function useDeleteInspection(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.deleteInspection(id),
+    mutationFn: (revertFrames: boolean = false) => api.deleteInspection(id, revertFrames),
     onSuccess: async () => {
       qc.removeQueries({ queryKey: keys.inspection(id) });
       await invalidateInspections(qc);
     },
+  });
+}
+
+export function useFrameSizes() {
+  // The built-in sizes do not change while the app runs.
+  return useQuery({ queryKey: keys.frameSizes, queryFn: api.frameSizes, staleTime: Infinity });
+}
+
+/** The answer is the hive: it goes straight into the cache, the log of the boxes loads anew. */
+export function useReplaceBoxes(hiveId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (boxes: BoxInput[]) => api.replaceBoxes(hiveId, boxes),
+    onSuccess: async (hive) => {
+      qc.setQueryData(keys.hive(hiveId), hive);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: keys.hivesOf(hive.apiaryId) }),
+        qc.invalidateQueries({ queryKey: keys.actions }),
+      ]);
+    },
+  });
+}
+
+export function useActions(hiveId: string | undefined) {
+  return useQuery({
+    queryKey: keys.actionsOf(hiveId ?? ''),
+    queryFn: () => api.actions(hiveId!),
+    enabled: !!hiveId,
+  });
+}
+
+/**
+ * An action may change the boxes (frames at an inspection), the status of
+ * the hive (status change) and what its inspection shows.
+ */
+function invalidateActions(qc: QueryClient) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: keys.actions }),
+    qc.invalidateQueries({ queryKey: keys.hives }),
+    qc.invalidateQueries({ queryKey: keys.inspections }),
+    qc.invalidateQueries({ queryKey: keys.apiaries }),
+  ]);
+}
+
+export function useCreateAction(hiveId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ActionInput & { date?: string }) => api.createAction({ ...input, hiveId }),
+    onSuccess: () => invalidateActions(qc),
+  });
+}
+
+export function useUpdateAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: ActionInput & { date?: string } }) => api.updateAction(id, input),
+    onSuccess: () => invalidateActions(qc),
+  });
+}
+
+export function useDeleteAction() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: string) => api.deleteAction(id), onSuccess: () => invalidateActions(qc) });
+}
+
+/**
+ * The feed types usable at an apiary: at one's own the own ones, at
+ * someone else's those of its keeper. Only in the query cache.
+ */
+export function useFeedTypes(apiaryId: string | undefined) {
+  return useQuery({
+    queryKey: keys.feedTypesAt(apiaryId ?? ''),
+    queryFn: () => api.feedTypes(apiaryId!),
+    enabled: !!apiaryId,
+    staleTime: 60_000,
   });
 }

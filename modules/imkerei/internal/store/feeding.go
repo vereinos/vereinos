@@ -174,25 +174,31 @@ func DeriveFeeding(f Feeding) Feeding {
 }
 
 // sameFeeding reports whether old, as stored, and f, as given, say the
-// same. What the module derives does not count. With the same feed type
-// of one's own (a UUID) the copies taken from it (label, density, sugar
-// content) do not count either, unless the client sends density or sugar
-// content itself: they are the feed type's as it was when old was
-// written.
+// same. What the module derives does not count. The amount counts as
+// entered (EnteredAmount and EnteredUnit, from Amount and Unit where f
+// has none): a client that sends back what it entered says the same as
+// the amount another client stored next to it. Density and sugar content
+// count only where f sends them: left out they are the ones of old, which
+// came from its feed type or its client. With the same feed type of one's
+// own (a UUID) its label does not count either: it is the feed type's as
+// it was when old was written.
 func sameFeeding(old, f *Feeding) bool {
 	if old == nil || f == nil {
 		return old == f
 	}
 	a, b := *old, DeriveFeeding(*f)
 	a.AmountG, b.AmountG, a.SugarG, b.SugarG = nil, nil, nil, nil
+	if a.EnteredAmount != nil && a.EnteredUnit != nil && b.EnteredAmount != nil && b.EnteredUnit != nil {
+		a.Amount, b.Amount, a.Unit, b.Unit = 0, 0, "", ""
+	}
+	if f.Density == nil {
+		a.Density, b.Density = nil, nil
+	}
+	if f.SugarContent == nil {
+		a.SugarContent, b.SugarContent = nil, nil
+	}
 	if a.FeedTypeID != nil && b.FeedTypeID != nil && *a.FeedTypeID == *b.FeedTypeID && IsUUID(*a.FeedTypeID) {
 		a.FeedType, b.FeedType = "", ""
-		if f.Density == nil {
-			a.Density, b.Density = nil, nil
-		}
-		if f.SugarContent == nil {
-			a.SugarContent, b.SugarContent = nil, nil
-		}
 	}
 	return reflect.DeepEqual(a, b)
 }

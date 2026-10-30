@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
 	"time"
@@ -59,7 +60,10 @@ type Treatment struct {
 
 // sameTreatment reports whether old, as stored, and t, as given, say the
 // same. The copies taken from a product do not count: they are the
-// product's as it was when old was written.
+// product's as it was when old was written. The quantity of old as an
+// answer shows it (ShownTreatmentQuantity) counts as the stored one, so a
+// client that sends back what it read keeps the treatment with its exact
+// quantity, its id and its author.
 func sameTreatment(old, t *Treatment) bool {
 	if old == nil || t == nil {
 		return old == t
@@ -69,7 +73,40 @@ func sameTreatment(old, t *Treatment) bool {
 	if a.ProductID != nil && b.ProductID != nil {
 		a.Product, b.Product = "", ""
 	}
+	if a.Quantity != nil && b.Quantity != nil {
+		if q, unit := ShownTreatmentQuantity(*a.Quantity, a.Unit); q == *b.Quantity && unit == b.Unit {
+			a.Quantity, a.Unit = b.Quantity, b.Unit
+		}
+	}
 	return reflect.DeepEqual(a, b)
+}
+
+// ShownTreatmentQuantity is quantity q in unit as an answer shows it
+// (convertVolumeForUser and convertMassForUser of Stockkarte, metric): L
+// and ml from 1 L in L to a hundredth, below in whole ml; g to a tenth;
+// other units as stored. Unlike there, a quantity above 0 that would show
+// as 0 stays as stored: a dose never shows as nothing, and sent back it
+// is still above 0.
+func ShownTreatmentQuantity(q float64, unit string) (float64, string) {
+	shown, shownUnit := q, unit
+	switch unit {
+	case "L", "ml":
+		liters := q
+		if unit == "ml" {
+			liters = q / 1000
+		}
+		if liters < 1 {
+			shown, shownUnit = math.Round(liters*1000), "ml"
+		} else {
+			shown, shownUnit = math.Round(liters*100)/100, "L"
+		}
+	case "g":
+		shown = math.Round(q*10) / 10
+	}
+	if shown == 0 && q > 0 {
+		return q, unit
+	}
+	return shown, shownUnit
 }
 
 const productColumns = `p.id, p.owner_sub, p.name, p.physical_form, p.application_method, p.default_unit, p.density,

@@ -3,6 +3,11 @@
 // hives, inspections and actions, as TypeScript types instead of zod
 // schemas. Only what this UI reads or sends; the Go server is the source
 // of truth (modules/imkerei/internal/api).
+import type { Action, ActionInput } from './actions';
+import type { Box } from './boxes';
+
+export * from './actions';
+export * from './boxes';
 
 export const RIGHT_READ = 'imkerei.staende.lesen';
 export const RIGHT_WRITE = 'imkerei.staende.schreiben';
@@ -46,13 +51,6 @@ export interface ApiaryInput {
 export const HIVE_STATUSES = ['ACTIVE', 'INACTIVE', 'DEAD', 'SOLD', 'UNKNOWN', 'ARCHIVED'] as const;
 export type HiveStatus = (typeof HIVE_STATUSES)[number];
 
-export interface Box {
-  id: string;
-  position: number;
-  frameCount: number;
-  maxFrameCount: number;
-  type: string;
-}
 
 export interface Score {
   overallScore: number | null;
@@ -146,14 +144,6 @@ export type Observations = { [K in Rating | FrameCount | 'queenCells' | 'totalFr
   reminderObservations?: ReminderObservation[];
 };
 
-export interface Action {
-  id: string;
-  date: string;
-  type: string;
-  notes?: string;
-  details?: Record<string, unknown> & { type: string };
-}
-
 export interface Inspection {
   id: string;
   hiveId: string;
@@ -167,7 +157,10 @@ export interface Inspection {
   createdByUserName: string | null;
 }
 
-/** Body of POST /api/inspections and PATCH: never actions, so existing ones stay. */
+/**
+ * Body of POST /api/inspections and PATCH. The PATCH carries actions only
+ * when that section changed; then the list replaces all of them.
+ */
 export interface InspectionInput {
   hiveId: string;
   date: string;
@@ -175,4 +168,5 @@ export interface InspectionInput {
   status: InspectionStatus;
   notes: string;
   observations: Observations;
+  actions?: ActionInput[];
 }

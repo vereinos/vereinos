@@ -1,12 +1,17 @@
 import type {
+  Action,
+  ActionInput,
   Apiary,
   ApiaryInput,
   ApiaryList,
+  BoxInput,
+  FrameSize,
   Hive,
   HiveInput,
   Inspection,
   InspectionInput,
   Me,
+  UserFeedType,
 } from '@/types';
 import { signIn } from './session';
 
@@ -66,6 +71,20 @@ export const api = {
   createInspection: (input: InspectionInput) => request<{ id: string }>('POST', '/api/inspections', input),
   updateInspection: (inspectionId: string, input: Omit<InspectionInput, 'hiveId'>) =>
     request<{ id: string }>('PATCH', `/api/inspections/${id(inspectionId)}`, input),
-  /** Without revertFrames: the boxes stay as they are. */
-  deleteInspection: (inspectionId: string) => request<void>('DELETE', `/api/inspections/${id(inspectionId)}`),
+  /** Without revertFrames the boxes stay as they are; with it the frames of its FRAME actions go back. */
+  deleteInspection: (inspectionId: string, revertFrames = false) =>
+    request<void>('DELETE', `/api/inspections/${id(inspectionId)}${revertFrames ? '?revertFrames=true' : ''}`),
+
+  frameSizes: () => request<FrameSize[]>('GET', '/api/frame-sizes'),
+  /** Replaces all boxes; the answer is the hive. */
+  replaceBoxes: (hiveId: string, boxes: BoxInput[]) => request<Hive>('PUT', `/api/hives/${id(hiveId)}/boxes`, { boxes }),
+
+  actions: (hiveId: string) => request<Action[]>('GET', `/api/actions?hiveId=${id(hiveId)}`),
+  createAction: (input: ActionInput & { hiveId: string; date?: string }) => request<Action>('POST', '/api/actions', input),
+  updateAction: (actionId: string, input: ActionInput & { date?: string }) =>
+    request<Action>('PUT', `/api/actions/${id(actionId)}`, input),
+  deleteAction: (actionId: string) => request<void>('DELETE', `/api/actions/${id(actionId)}`),
+
+  /** At an apiary of someone else: the feed types of its keeper (from EDITOR on, else []). */
+  feedTypes: (apiaryId: string) => request<UserFeedType[]>('GET', `/api/users/feed-types?apiaryId=${id(apiaryId)}`),
 };

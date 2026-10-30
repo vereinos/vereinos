@@ -1,27 +1,31 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/hive/hive-detail-page (page.tsx, hive-header-stats.tsx,
-// hive-status.tsx); boxes only as a line to read, without charts, queens,
-// timeline and the box configurator (later stages).
-import { Archive, ClipboardPlus, Pencil } from 'lucide-react';
+// hive-status.tsx, box-configurator/BoxStack.tsx as a compact stack to
+// read); without charts, queens and timeline (later stages).
+import { Archive, ClipboardPlus, Layers, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { useApiary, useArchiveHive, useHive, useInspections } from '@/api/hooks';
 import { HiveStatusBadge, InspectionStatusBadge } from '@/components/badges';
+import { BoxStack } from '@/components/box-stack';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { HiveActions } from '@/components/hive-actions';
 import { PageHeader } from '@/components/page';
+import { useOfflineReason } from '@/components/offline-reason';
 import { ScoreList } from '@/components/score';
 import { ErrorView, Loading, MutationError } from '@/components/states';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
-import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/permissions';
 
 export function HiveDetailPage() {
   const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const online = useOnline();
+  // Without network the buttons in the header say why they are off.
+  const offline = useOfflineReason();
+  const online = offline.online;
   const hive = useHive(id);
   const apiary = useApiary(hive.data?.apiaryId);
   const inspections = useInspections(id);
@@ -56,7 +60,12 @@ export function HiveDetailPage() {
                   {t('action.edit')}
                 </Link>
               </Button>
-              <Button variant="outline" onClick={() => setConfirming(true)} disabled={!online}>
+              <Button
+                variant="outline"
+                onClick={() => setConfirming(true)}
+                disabled={!online}
+                aria-describedby={offline.describedBy}
+              >
                 <Archive aria-hidden="true" />
                 {t('hive.archive')}
               </Button>
@@ -64,6 +73,7 @@ export function HiveDetailPage() {
           )
         }
       />
+      {canEdit && offline.reason}
       <MutationError error={archive.error} />
 
       <dl className="bg-surface-container-low medium:grid-cols-2 grid gap-3 rounded-large p-4">
@@ -71,12 +81,6 @@ export function HiveDetailPage() {
           <dt className="text-label-medium text-on-surface-variant">{t('hive.field.installationDate')}</dt>
           <dd className="text-body-large">
             {h.installationDate ? formatDate(h.installationDate, i18n.language) : t('hive.notSet')}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-label-medium text-on-surface-variant">{t('hive.boxes')}</dt>
-          <dd className="text-body-large">
-            {boxes.length === 0 ? t('hive.noBoxes') : t('hive.boxesLine', { count: boxes.length, frames })}
           </dd>
         </div>
         {h.notes && (
@@ -88,6 +92,41 @@ export function HiveDetailPage() {
       </dl>
 
       <ScoreList score={{ ...h.hiveScore, warnings: h.lastInspectionWarnings }} title={t('score.hiveTitle')} />
+
+      <section className="flex flex-col gap-3" aria-labelledby="boxes-title">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="boxes-title" className="text-title-large">
+            {t('hive.boxes')}
+          </h2>
+          {canEdit && boxes.length > 0 && (
+            <Button asChild variant="outline">
+              <Link to={`/hives/${h.id}/boxes`}>
+                <Layers aria-hidden="true" />
+                {t('boxes.edit')}
+              </Link>
+            </Button>
+          )}
+        </div>
+        {boxes.length === 0 ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-body-large text-on-surface-variant">{t('boxes.empty')}</p>
+            {canEdit && (
+              <Button asChild variant="outline">
+                <Link to={`/hives/${h.id}/boxes`}>
+                  <Layers aria-hidden="true" />
+                  {t('boxes.setUp')}
+                </Link>
+              </Button>
+            )}
+          </div>
+        ) : (
+          <>
+            <p className="text-body-medium text-on-surface-variant">{t('hive.boxesLine', { count: boxes.length, frames })}</p>
+            <BoxStack boxes={boxes} />
+          </>
+        )}
+      </section>
+
 
       <section className="flex flex-col gap-3" aria-labelledby="inspections-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -132,6 +171,8 @@ export function HiveDetailPage() {
           </ul>
         )}
       </section>
+
+      <HiveActions hive={h} canEdit={canEdit} />
 
       {canEdit && (
         <ConfirmDialog

@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"errors"
-	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -140,10 +139,10 @@ type treatmentJSON struct {
 	WithdrawalPeriodDays *int     `json:"withdrawalPeriodDays,omitempty"`
 }
 
-// treatmentOut is the treatment as stored. With convert, a quantity in L
-// or ml is shown as for feedings, one in g to a tenth (convertVolumeForUser
-// and convertMassForUser of Stockkarte, metric); the export takes it as
-// stored, with the copied withdrawal period.
+// treatmentOut is the treatment as stored. With convert, the quantity is
+// shown as store.ShownTreatmentQuantity has it (L or ml as for feedings, g
+// to a tenth), which sameTreatment takes back as the stored one; the
+// export takes it as stored, with the copied withdrawal period.
 func treatmentOut(t store.Treatment, convert bool) treatmentJSON {
 	out := treatmentJSON{
 		Type: store.ActionTreatment, Product: t.Product, ProductID: t.ProductID, LotNumber: t.LotNumber, Quantity: t.Quantity,
@@ -157,22 +156,8 @@ func treatmentOut(t store.Treatment, convert bool) treatmentJSON {
 	if t.Quantity == nil {
 		return out
 	}
-	q := *t.Quantity
-	switch t.Unit {
-	case "L", "ml":
-		liters := q
-		if t.Unit == "ml" {
-			liters = q / 1000
-		}
-		if liters < 1 {
-			q, out.Unit = math.Round(liters*1000), "ml"
-		} else {
-			q, out.Unit = math.Round(liters*100)/100, "L"
-		}
-	case "g":
-		q = math.Round(q*10) / 10
-	}
-	out.Quantity = &q
+	q, unit := store.ShownTreatmentQuantity(*t.Quantity, t.Unit)
+	out.Quantity, out.Unit = &q, unit
 	return out
 }
 
