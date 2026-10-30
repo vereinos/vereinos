@@ -74,6 +74,7 @@ type recordsJSON struct {
 		HiveName             string  `json:"hiveName"`
 		WithdrawalPeriodDays *int    `json:"withdrawalPeriodDays"`
 		WithdrawalUntil      *string `json:"withdrawalUntil"`
+		Duration             *string `json:"duration"`
 		AdministeredBy       *string `json:"administeredBy"`
 		Held                 bool    `json:"held"`
 	} `json:"administrations"`

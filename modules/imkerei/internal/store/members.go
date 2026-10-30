@@ -432,6 +432,8 @@ type Export struct {
 	StockItems []StockItemExport
 	// HeldRecords are its held entries of the medicine record, by date.
 	HeldRecords []HeldRecord
+	// KeeperProfile is its keeper data, nil if it has none.
+	KeeperProfile *KeeperProfile
 }
 
 // StockItemExport is an item with all its movements.
@@ -538,6 +540,9 @@ func (s *Store) Export(ctx context.Context, sub string) (Export, error) {
 	if err := s.exportStock(ctx, sub, &out); err != nil {
 		return Export{}, err
 	}
+	if out.KeeperProfile, err = keeperProfile(ctx, s.db, sub); err != nil {
+		return Export{}, err
+	}
 	var missing string
 	err = s.db.QueryRowContext(ctx, `SELECT missing_since FROM missing_authors WHERE sub = ?`, sub).Scan(&missing)
 	switch {
@@ -616,7 +621,7 @@ func (s *Store) authored(ctx context.Context, sub string) ([]AuthoredInspection,
 // checks and shares, its feed types, treatment products and stock, its shares of
 // apiaries of others, and the link to it as the creator of inspections,
 // actions and quick checks there (they stay with their keeper) with the
-// time it went missing. Its purchases of veterinary medicines and the
+// time it went missing, and its keeper data. Its purchases of veterinary medicines and the
 // treatments at its hives are held for the medicine record first, as long
 // as the record lasts (holdEnd, Art. 17(3)(b) GDPR); the held entries stay.
 // Erasing a subject without data is no error.
@@ -652,6 +657,11 @@ func (s *Store) Erase(ctx context.Context, sub string) error {
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM missing_authors WHERE sub = ?`, sub); err != nil {
+			return fmt.Errorf("store: erase: %w", err)
+		}
+		// The keeper data is not held with the record: Art. 108(2) does
+		// not ask for it as an entry.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM keeper_profiles WHERE owner_sub = ?`, sub); err != nil {
 			return fmt.Errorf("store: erase: %w", err)
 		}
 		return nil

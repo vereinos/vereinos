@@ -1,0 +1,143 @@
+package ui
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+)
+
+func TestFormatQuantity(t *testing.T) {
+	for _, tc := range []struct {
+		q     float64
+		comma bool
+		want  string
+	}{
+		{30, true, "30"},
+		{1000, false, "1000"},
+		{0.025, true, "0,025"},
+		{0.025, false, "0.025"},
+		{12.5, true, "12,5"},
+		{1.23456, true, "1,235"},
+		{-5, true, "-5"},
+		{-0.0001, true, "0"},
+		{0, false, "0"},
+		{6543.21, false, "6543.21"},
+	} {
+		if got := FormatQuantity(tc.q, tc.comma); got != tc.want {
+			t.Errorf("FormatQuantity(%v, %v) = %q, want %q", tc.q, tc.comma, got, tc.want)
+		}
+	}
+}
+
+func TestCSVText(t *testing.T) {
+	for in, want := range map[string]string{
+		"=HYPERLINK(\"x\")": "'=HYPERLINK(\"x\")",
+		"+49 371":           "'+49 371",
+		"-5":                "'-5",
+		"@SUM(A1)":          "'@SUM(A1)",
+		"\tTab":             "'\tTab",
+		"\rCR":              "'\rCR",
+		"Apotheke":          "Apotheke",
+		"":                  "",
+		" =Leerzeichen":     " =Leerzeichen",
+	} {
+		if got := csvText(in); got != want {
+			t.Errorf("csvText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Every language has every text.
+func TestRecordCatalog(t *testing.T) {
+	for _, lang := range Languages {
+		tx, ok := recordCatalog[lang]
+		if !ok {
+			t.Fatalf("%s: no texts", lang)
+		}
+		v := reflect.ValueOf(tx)
+		for i := range v.NumField() {
+			if f := v.Field(i); f.Kind() == reflect.String && v.Type().Field(i).IsExported() && f.String() == "" {
+				t.Errorf("%s: %s is empty", lang, v.Type().Field(i).Name)
+			}
+		}
+	}
+	if len(recordCatalog) != len(Languages) {
+		t.Errorf("%d languages in the catalog", len(recordCatalog))
+	}
+}
+
+// The style prints black on white, also from dark mode, with nothing
+// from outside, and the CSP names its hash.
+func TestRecordCSS(t *testing.T) {
+	_, print, ok := strings.Cut(recordCSS, "@media print")
+	if !ok || !strings.Contains(print, "color-scheme: light;") || !strings.Contains(print, "color: black") ||
+		!strings.Contains(print, "background: transparent") {
+		t.Errorf("@media print: %q", print)
+	}
+	for _, want := range []string{"color-scheme: light dark", "Canvas", "CanvasText", "size: A4 landscape", "margin: 12mm",
+		"thead { display: table-header-group; }", "tr { break-inside: avoid; }"} {
+		if !strings.Contains(recordCSS, want) {
+			t.Errorf("CSS lacks %q", want)
+		}
+	}
+	for _, bad := range []string{"url(", "@import", "@font-face", "expression("} {
+		if strings.Contains(recordCSS, bad) {
+			t.Errorf("CSS holds %q", bad)
+		}
+	}
+	sum := sha256.Sum256([]byte(recordCSS))
+	if want := "default-src 'none'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"; recordCSP != want {
+		t.Errorf("CSP %q, want %q", recordCSP, want)
+	}
+}
+
+// Values are escaped, an address keeps its lines, and blank or missing
+// required values are lines, never "0".
+func TestRenderMedicineRecord(t *testing.T) {
+	r := httptest.NewRequest("GET", "/", nil)
+	w := httptest.NewRecorder()
+	evil := `<script>alert(1)</script>`
+	zero := 0.0
+	err := RenderMedicineRecord(w, r, MedicineRecord{
+		Year:    2026,
+		Keeper:  Keeper{Name: &evil, Address: ref("Weg 1\n09111 Chemnitz")},
+		Created: time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC),
+		Administrations: []Administration{
+			{Administration: store.Administration{Date: time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC), Product: evil, Unit: "ml",
+				HiveName: "Volk", Duration: ref("  ")}},
+			{Administration: store.Administration{Date: time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC), Product: "Oxybee", Unit: "ml",
+				Quantity: &zero, HiveName: "Volk", Duration: ref("einmalig"), WithdrawalPeriodDays: new(int)}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := w.Body.String()
+	if strings.Contains(body, "<script") || !strings.Contains(body, "&lt;script&gt;") {
+		t.Errorf("not escaped: %s", body)
+	}
+	if !strings.Contains(body, "Weg 1<br>09111 Chemnitz") {
+		t.Errorf("address lines: %s", body)
+	}
+	_, row, _ := strings.Cut(body, "<td>01.08.2026</td>")
+	row, _, _ = strings.Cut(row, "</tr>")
+	// Quantity, duration, withdrawal days and until, veterinarian.
+	if n := strings.Count(row, `<span class="fill"></span>`); n != 5 || strings.Contains(row, ">0<") {
+		t.Errorf("%d lines in the row: %s", n, row)
+	}
+	// A withdrawal period of 0 days and a quantity of 0 are values.
+	if want := `<td>02.08.2026</td><td>Oxybee</td><td class="num">0 ml</td><td></td><td>Volk</td><td>einmalig</td><td class="num">0</td><td>02.08.2026</td>`; !strings.Contains(body, want) {
+		t.Errorf("no withdrawal period: %s", body)
+	}
+	if !strings.Contains(body, "Keine Einträge") || !strings.Contains(body, `lang="de"`) {
+		t.Errorf("empty acquisitions: %s", body)
+	}
+}
+
+func ref(s string) *string { return &s }

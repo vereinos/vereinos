@@ -117,5 +117,6 @@
   ],
   "treatmentProducts": [],
   "stockItems": [],
-  "heldMedicineRecords": []
+  "heldMedicineRecords": [],
+  "keeperProfile": null
 }

@@ -1,0 +1,6 @@
+﻿Art;Datum;Mittel;Menge;Einheit;Lieferant;Charge;Ablaufdatum;Stand;Volk;Dauer;Wartezeit (Tage);Wartezeit bis;angewendet von;Tierärztin/Tierarzt;aufbewahrt
+Erwerb;2026-03-01;Oxalsäure 3,5 %;500;ml;"'=HYPERLINK(""https://x.example"",""Apotheke"")";OX-1;2027-03-31;;;;;;;;nein
+Korrektur;2026-04-01;Oxalsäure 3,5 %;-5;ml;;OX-1;;;;;;;;;nein
+Anwendung;2026-07-01;Oxalsäure 3,5 %;30;ml;;OX-1;;Garten am Bach;Volk 2;3 Tage;3;2026-07-04;;;ja
+Anwendung;2026-08-01;Oxalsäure 3,5 %;12,5;ml;;OX-1;;Garten am Bach;Volk 1;einmalig;3;2026-08-04;Bernd Bienenfreund;;nein
+Anwendung;2026-09-01;Thymol <frei>;;g;;;;Garten am Bach;Volk 1;;;;Anna Imkerin;;nein

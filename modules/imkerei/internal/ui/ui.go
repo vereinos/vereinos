@@ -1,7 +1,8 @@
 // Package ui renders the few HTML pages of the module until the real
 // surface comes (Etappe 2): the placeholder start page and the pages of
-// the sign-in. Texts are in German and English; the language follows
-// Accept-Language. The pages have no scripts and no styles.
+// the sign-in, and the medicine record to print and as CSV. Texts are in
+// German and English; the language follows Accept-Language. The pages
+// have no scripts; only the medicine record has a style.
 package ui
 
 import (

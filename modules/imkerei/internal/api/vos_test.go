@@ -182,6 +182,12 @@ func (f failingStore) StockLots(context.Context, store.Actor, string) ([]store.S
 func (f failingStore) MedicineRecords(context.Context, store.Actor, time.Time, time.Time) (store.MedicineRecords, error) {
 	return store.MedicineRecords{}, f.touched()
 }
+func (f failingStore) KeeperProfile(context.Context, string) (*store.KeeperProfile, error) {
+	return nil, f.touched()
+}
+func (f failingStore) PutKeeperProfile(context.Context, string, store.KeeperProfile) (*store.KeeperProfile, error) {
+	return nil, f.touched()
+}
 func (f failingStore) Members(context.Context, store.Actor, string) ([]store.Member, error) {
 	return nil, f.touched()
 }
@@ -299,7 +305,7 @@ func TestVosExportErase(t *testing.T) {
 	// Unknown subject: same status and form, empty list.
 	w = e.vosCall("GET", "/vos/export?subject=unknown")
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"heldMedicineRecords":[]}`+"\n" {
+	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"heldMedicineRecords":[],"keeperProfile":null}`+"\n" {
 		t.Fatalf("export of an unknown subject: %s", got)
 	}
 	mustStatus(t, e.vosCall("GET", "/vos/export"), http.StatusBadRequest)

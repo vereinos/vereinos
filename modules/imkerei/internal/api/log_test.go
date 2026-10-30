@@ -41,6 +41,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		"Frühjahrsrunde", "Honigraum", "requires_treatment", "Wespennest", "Kirschblütenableger", "Weiselzelle verschult",
 		"Varroa-Geheimmittel", "CH-31337", "Imkerhof Sonnenschein", "Rechnung-0815", "Siebentagekur", "6543.21", "Kellerregal",
 		"Geheimsirup", "SCHLEIM", "1.987", "71.23",
+		"Wilhelmine", "Wabenreich", "Honigstraße", "Bienenstadt", "01234", "DE-REG-98765", "medicine-records/2026", "medicine-records/1999", "/1999",
 		bernd.sub, bernd.name, "Bernd", "Bienenfreund", clara.sub, "Clara", "sub-nobody-Lq8",
 		url.QueryEscape(secret), base64.StdEncoding.EncodeToString([]byte(clientID + ":" + url.QueryEscape(secret))),
 	}
@@ -203,6 +204,20 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		"productId": store.NewUUID(), "unit": "ml", "lotNumber": "CH-31337", "duration": "Siebentagekur"}})
 	e.call(cr, "GET", "/api/inventory/medicine-records?from=2026-01-01T00:00:00.000Z&to=2026-12-31T23:59:59.999Z", nil)
 	e.call(c, "GET", "/api/inventory/medicine-records?from=2026-01-01T00:00:00.000Z&to=2026-12-31T23:59:59.999Z", nil)
+	// Keeper data, the printed record and its CSV: name, address,
+	// registration number and the year of the path are markers, also in
+	// refused requests.
+	keeper := "/api/users/keeper-profile"
+	e.call(cr, "PUT", keeper, map[string]any{"name": "Wilhelmine Wabenreich", "address": "Honigstraße 99\n01234 Bienenstadt",
+		"registrationNumber": "DE-REG-98765"})
+	e.call(cr, "PUT", keeper, map[string]any{"name": "Wilhelmine Wabenreich\t", "address": "Honigstraße 99"})
+	e.call(cr, "PUT", keeper, map[string]any{"name": "Wilhelmine Wabenreich", "postcode": "01234"})
+	e.call(cr, "GET", keeper, nil)
+	e.call(c, "GET", keeper, nil)
+	e.call(cr, "GET", "/api/inventory/medicine-records/2026/print", nil)
+	e.call(cr, "GET", "/api/inventory/medicine-records/2026/csv", nil)
+	e.call(cr, "GET", "/api/inventory/medicine-records/1999/print", nil)
+	e.call(c, "GET", "/api/inventory/medicine-records/2026/csv", nil)
 	// Feed types: label, form, density and sugar content are markers, also
 	// in refused requests and in feedings that name them.
 	var ft idJSON
@@ -294,7 +309,8 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		"route=/api/treatment-products", "route=/api/treatment-products/{id}", "route=/api/veterinary-medicines",
 		"route=/api/users/feed-types", "route=/api/users/feed-types/{id}",
 		"route=/api/inventory/items", "route=/api/inventory/items/{id}", "route=/api/inventory/items/{id}/movements",
-		"route=/api/inventory/items/{id}/lots", "route=/api/inventory/medicine-records",
+		"route=/api/inventory/items/{id}/lots", "route=/api/inventory/medicine-records", "route=/api/users/keeper-profile",
+		"route=/api/inventory/medicine-records/{year}/print", "route=/api/inventory/medicine-records/{year}/csv",
 	} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("log lacks %q", want)

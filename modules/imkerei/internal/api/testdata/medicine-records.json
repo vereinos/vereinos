@@ -50,6 +50,7 @@
       "hiveName": "Volk 1",
       "withdrawalPeriodDays": 0,
       "withdrawalUntil": "2026-10-20T06:00:00.000Z",
+      "duration": "einmalig",
       "administeredBy": "Anna Imkerin"
     },
     {
@@ -64,6 +65,7 @@
       "hiveName": "Volk 1",
       "withdrawalPeriodDays": 0,
       "withdrawalUntil": "2026-10-22T09:00:00.000Z",
+      "duration": null,
       "administeredBy": "Bernd Bienenfreund"
     },
     {
@@ -78,6 +80,7 @@
       "hiveName": "Volk 1",
       "withdrawalPeriodDays": null,
       "withdrawalUntil": null,
+      "duration": null,
       "administeredBy": "Anna Imkerin"
     }
   ]
