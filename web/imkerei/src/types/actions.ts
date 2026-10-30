@@ -1,0 +1,134 @@
+// Action details, copied in part from Stockkarte (fork of Hive-Pal, MIT,
+// see modules/imkerei/NOTICE): packages/shared-schemas/src/actions
+// (feeding.ts with BUILTIN_FEED_TYPES and FEED_ENTRY_UNITS, the detail
+// schemas of the five kinds this UI edits), as TypeScript types. The Go
+// server checks them (modules/imkerei/internal/api/actions.go).
+import type { HiveStatus } from './index';
+
+export const ACTION_TYPES = [
+  'FEEDING',
+  'TREATMENT',
+  'FRAME',
+  'BOX_CONFIGURATION',
+  'MAINTENANCE',
+  'NOTE',
+  'STATUS_CHANGE',
+  'SPLIT',
+  'OTHER',
+] as const;
+export type ActionType = (typeof ACTION_TYPES)[number];
+
+/** What this UI creates and changes; TREATMENT, SPLIT, BOX_CONFIGURATION and OTHER stay to read. */
+export const EDITABLE_ACTION_TYPES = ['FEEDING', 'FRAME', 'MAINTENANCE', 'NOTE', 'STATUS_CHANGE'] as const;
+export type EditableActionType = (typeof EDITABLE_ACTION_TYPES)[number];
+
+export const FEED_ENTRY_UNITS = ['g', 'kg', 'ml', 'l'] as const;
+export type FeedEntryUnit = (typeof FEED_ENTRY_UNITS)[number];
+export const isVolumeFeedUnit = (u: FeedEntryUnit) => u === 'ml' || u === 'l';
+
+/** A built-in feed type: density in g/ml (null when weighed), sugar in % by weight. */
+export interface BuiltinFeedType {
+  id: string;
+  label: string;
+  density: number | null;
+  sugarContent: number;
+  /** The ratio Stockkarte keeps in the old field concentration. */
+  concentration?: string;
+}
+
+export const BUILTIN_FEED_TYPES: readonly BuiltinFeedType[] = [
+  { id: 'SYRUP_1_1', label: 'Syrup 1:1', density: 1.23, sugarContent: 50, concentration: '1:1' },
+  { id: 'SYRUP_3_2', label: 'Syrup 3:2', density: 1.31, sugarContent: 61.5, concentration: '3:2' },
+  { id: 'SYRUP_2_1', label: 'Syrup 2:1', density: 1.33, sugarContent: 66.7, concentration: '2:1' },
+  { id: 'APIINVERT', label: 'Apiinvert', density: 1.28, sugarContent: 72.7 },
+  { id: 'FONDANT', label: 'Fondant', density: null, sugarContent: 88 },
+  { id: 'CANDY', label: 'Candy', density: null, sugarContent: 100 },
+  { id: 'DRY_SUGAR', label: 'Dry sugar', density: null, sugarContent: 100 },
+  { id: 'HONEY', label: 'Honey', density: 1.42, sugarContent: 80 },
+  { id: 'POLLEN_PATTY', label: 'Pollen patty', density: null, sugarContent: 0 },
+  { id: 'PROTEIN_CANDY', label: 'Protein candy', density: null, sugarContent: 0 },
+];
+
+export const getBuiltinFeedType = (id: string | undefined) => BUILTIN_FEED_TYPES.find((f) => f.id === id);
+
+export const FEED_FORMS = ['SYRUP', 'INVERT_SYRUP', 'FONDANT', 'CANDY', 'DRY_SUGAR', 'HONEY', 'PROTEIN', 'OTHER'] as const;
+export type FeedForm = (typeof FEED_FORMS)[number];
+
+/** A feed type of one's own (GET /api/users/feed-types). */
+export interface UserFeedType {
+  id: string;
+  label: string;
+  form: FeedForm;
+  density: number | null;
+  sugarContent: number;
+  archived: boolean;
+}
+
+export interface FeedingDetails {
+  type: 'FEEDING';
+  feedType: string;
+  amount: number;
+  unit: string;
+  concentration?: string;
+  feedTypeId?: string;
+  enteredAmount?: number;
+  enteredUnit?: FeedEntryUnit;
+  amountG?: number;
+  density?: number;
+  sugarContent?: number;
+  sugarG?: number;
+  waterAddedMl?: number;
+}
+
+export interface FrameDetails {
+  type: 'FRAME';
+  quantity: number;
+}
+
+export const MAINTENANCE_COMPONENTS = ['BOX', 'BOTTOM_BOARD', 'COVER'] as const;
+export const MAINTENANCE_STATUSES = ['CLEANED', 'REPLACED'] as const;
+
+export interface MaintenanceDetails {
+  type: 'MAINTENANCE';
+  component: (typeof MAINTENANCE_COMPONENTS)[number];
+  status: (typeof MAINTENANCE_STATUSES)[number];
+}
+
+export interface NoteDetails {
+  type: 'NOTE';
+  content: string;
+}
+
+export interface StatusChangeDetails {
+  type: 'STATUS_CHANGE';
+  fromStatus?: HiveStatus;
+  toStatus: HiveStatus;
+}
+
+/** Details as the server answers; unknown kinds keep their fields. */
+export type ActionDetails = Record<string, unknown> & { type: string };
+
+/** An action as GET /api/actions and an inspection have it. */
+export interface Action {
+  id: string;
+  hiveId?: string;
+  inspectionId?: string | null;
+  date: string;
+  type: string;
+  notes?: string;
+  details?: ActionDetails;
+  createdByUserName?: string | null;
+}
+
+/** An action in the body of an inspection, POST and PUT /api/actions: input fields only. */
+export interface ActionInput {
+  type: string;
+  notes?: string;
+  details: ActionDetails;
+}
+
+/** Limits of the server (internal/api/actions.go and inspections.go). */
+export const MAX_INSPECTION_ACTIONS = 50;
+export const MAX_FRAME_DELTA = 1000;
+export const MAX_FEED_AMOUNT = 1_000_000;
+export const MAX_NOTES = 10_000;

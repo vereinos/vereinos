@@ -24,7 +24,8 @@
     "signIn": "Anmelden"
   },
   "offline": {
-    "banner": "Keine Verbindung. Du siehst, was schon geladen ist; Speichern geht erst wieder mit Netz."
+    "banner": "Keine Verbindung. Du siehst, was schon geladen ist; Speichern geht erst wieder mit Netz.",
+    "reason": "Ohne Netz geht Speichern und Löschen nicht."
   },
   "error": {
     "title": "Etwas ist schiefgelaufen",
@@ -52,7 +53,12 @@
     "date": "Bitte ein Datum angeben.",
     "time": "Bitte eine Uhrzeit wie 14:30 angeben.",
     "rating": "Bitte eine ganze Zahl von 0 bis 10 angeben.",
-    "count": "Bitte eine ganze Zahl ab 0 angeben."
+    "count": "Bitte eine ganze Zahl ab 0 angeben.",
+    "amount": "Bitte eine Menge größer als 0 angeben, z. B. 2,5.",
+    "frameDelta": "Bitte eine ganze Zahl von −1000 bis 1000 angeben, z. B. 2 oder −1.",
+    "countFromOne": "Bitte eine ganze Zahl ab 1 angeben.",
+    "tooManyBoxes": "Ein Volk hat höchstens 20 Zargen.",
+    "variantIncompatible": "Diese Variante passt nicht zur untersten Zarge."
   },
   "role": {
     "OWNER": "Eigentümer",
@@ -112,7 +118,6 @@
     "noInspection": "Noch keine Durchsicht",
     "notSet": "Nicht angegeben",
     "boxes": "Zargen",
-    "noBoxes": "Keine Zargen erfasst",
     "boxesLine_one": "{{count}} Zarge, {{frames}} Rähmchen",
     "boxesLine_other": "{{count}} Zargen, {{frames}} Rähmchen",
     "archive": "Archivieren",
@@ -165,7 +170,9 @@
       "timeHint": "Ohne Uhrzeit gilt der ganze Tag.",
       "status": "Status",
       "notes": "Notizen"
-    }
+    },
+    "deleteTextFrames": "Die Durchsicht vom {{date}} wird mit ihren Aktionen endgültig gelöscht.",
+    "revertFrames": "Rähmchen von den Zargen zurücknehmen"
   },
   "observation": {
     "title": "Beobachtungen",
@@ -234,12 +241,34 @@
   },
   "actionList": {
     "title": "Aktionen",
-    "empty": "Zu dieser Durchsicht gibt es keine Aktionen."
+    "empty": "Zu dieser Durchsicht gibt es keine Aktionen.",
+    "hiveTitle": "Aktionen",
+    "hiveEmpty": "Für dieses Volk gibt es noch keine Aktionen.",
+    "formEmpty": "Noch keine Aktionen an dieser Durchsicht.",
+    "create": "Aktion erfassen",
+    "add": "Aktion hinzufügen",
+    "full": "Eine Durchsicht hat höchstens {{max}} Aktionen.",
+    "by": "von {{name}}",
+    "toInspection": "Zur Durchsicht",
+    "edit": "{{name}} bearbeiten",
+    "delete": "{{name}} löschen",
+    "deleteTitle": "Aktion löschen?",
+    "deleteText": "„{{name}}“ wird endgültig gelöscht.",
+    "deleteFramesText": "„{{name}}“ wird endgültig gelöscht. Die Rähmchen gehen dabei von den Brutzargen zurück, weil die Aktion zu einer Durchsicht gehört."
   },
   "actionSummary": {
     "feeding": "{{amount}} {{unit}} {{feed}}",
-    "frames_one": "{{count}} Rähmchen",
-    "frames_other": "{{count}} Rähmchen"
+    "framesAdded_one": "+{{count}} Rähmchen",
+    "framesAdded_other": "+{{count}} Rähmchen",
+    "framesRemoved_one": "−{{count}} Rähmchen",
+    "framesRemoved_other": "−{{count}} Rähmchen",
+    "maintenance": "{{component}}: {{status}}",
+    "statusFromTo": "{{from}} → {{to}}",
+    "treatment": "{{amount}} {{unit}} {{product}}",
+    "boxes_one": "Jetzt {{count}} Zarge, {{frames}} Rähmchen",
+    "boxes_other": "Jetzt {{count}} Zargen, {{frames}} Rähmchen",
+    "split_one": "{{count}} Rähmchen umgesetzt",
+    "split_other": "{{count}} Rähmchen umgesetzt"
   },
   "actionType": {
     "FEEDING": "Fütterung",
@@ -252,5 +281,129 @@
     "STATUS_CHANGE": "Statuswechsel",
     "SPLIT": "Ableger",
     "OTHER": "Sonstiges"
+  },
+  "unit": {
+    "g": "g",
+    "kg": "kg",
+    "ml": "ml",
+    "l": "L"
+  },
+  "feedType": {
+    "SYRUP_1_1": "Sirup 1:1",
+    "SYRUP_3_2": "Sirup 3:2",
+    "SYRUP_2_1": "Sirup 2:1",
+    "APIINVERT": "Apiinvert",
+    "FONDANT": "Futterteig (Fondant)",
+    "CANDY": "Futterteig (Candy)",
+    "DRY_SUGAR": "Trockenzucker",
+    "HONEY": "Honig",
+    "POLLEN_PATTY": "Pollenfladen",
+    "PROTEIN_CANDY": "Eiweißfutterteig"
+  },
+  "maintenance": {
+    "component": {
+      "BOX": "Zarge",
+      "BOTTOM_BOARD": "Beutenboden",
+      "COVER": "Deckel"
+    },
+    "status": {
+      "CLEANED": "Gereinigt",
+      "REPLACED": "Ersetzt"
+    }
+  },
+  "actionForm": {
+    "createTitle": "Aktion erfassen",
+    "editTitle": "Aktion bearbeiten",
+    "type": "Art",
+    "date": "Datum",
+    "time": "Uhrzeit",
+    "notes": "Notizen (optional)",
+    "reason": "Grund (optional)",
+    "apply": "Übernehmen",
+    "feeding": {
+      "feedType": "Futterart",
+      "choose": "Futterart auswählen",
+      "builtin": "Standard",
+      "own": "Futterarten des Stands",
+      "other": "Andere …",
+      "feedName": "Futtername",
+      "amount": "Menge",
+      "unit": "Einheit",
+      "concentration": "Konzentration (optional)",
+      "concentrationHint": "Zum Beispiel 3:2."
+    },
+    "frames": {
+      "quantity": "Rähmchen hinzugefügt (+) oder entnommen (−)",
+      "hintInspection": "An der Durchsicht ändert das die Brutzargen: Die Zahl kommt dazu oder wird abgezogen.",
+      "hintAlone": "Einzeln erfasst ändert das die Zargen nicht. Passe sie bei Bedarf unter „Zargen bearbeiten“ an."
+    },
+    "maintenance": {
+      "component": "Bauteil",
+      "status": "Was wurde gemacht"
+    },
+    "note": {
+      "content": "Notiz"
+    },
+    "statusChange": {
+      "toStatus": "Neuer Status",
+      "hint": "Zum Archivieren gibt es am Volk einen eigenen Knopf."
+    }
+  },
+  "boxType": {
+    "BROOD": "Brutzarge",
+    "HONEY": "Honigraum",
+    "FEEDER": "Futterzarge"
+  },
+  "boxVariant": {
+    "LANGSTROTH_DEEP": "Langstroth Deep",
+    "LANGSTROTH_MEDIUM": "Langstroth Medium",
+    "LANGSTROTH_SHALLOW": "Langstroth Shallow",
+    "B_DEEP": "B Deep",
+    "B_SHALLOW": "B Shallow",
+    "DADANT": "Dadant",
+    "NATIONAL_DEEP": "National Deep",
+    "NATIONAL_SHALLOW": "National Shallow",
+    "WARRE": "Warré",
+    "TOP_BAR": "Top-Bar",
+    "DEUTSCH_NORMAL": "Deutsch Normalmaß",
+    "DEUTSCH_NORMAL_1_5": "Deutsch Normalmaß 1,5",
+    "DEUTSCH_NORMAL_FLAT": "Deutsch Normalmaß flach",
+    "DEUTSCH_NORMAL_HALF": "Deutsch Normalmaß halb",
+    "ZANDER": "Zander",
+    "ZANDER_1_5": "Zander 1,5",
+    "ZANDER_FLAT": "Zander flach",
+    "ZANDER_HALF": "Zander halb",
+    "CUSTOM": "Benutzerdefiniert"
+  },
+  "boxes": {
+    "title": "Zargen bearbeiten",
+    "edit": "Zargen bearbeiten",
+    "setUp": "Zargen einrichten",
+    "empty": "Noch keine Zargen",
+    "stack": "Zargen von oben nach unten",
+    "hint": "Die Zargen stehen von oben nach unten, wie auf dem Volk. Die unterste bestimmt, welche Varianten darüber passen.",
+    "add": "Zarge hinzufügen",
+    "full": "Ein Volk hat höchstens {{max}} Zargen.",
+    "only": "Zarge 1",
+    "top": "Zarge {{n}} (oben)",
+    "bottom": "Zarge {{n}} (unten)",
+    "middle": "Zarge {{n}}",
+    "up": "Nach oben",
+    "down": "Nach unten",
+    "remove": "Entfernen",
+    "noVariant": "Keine Variante angegeben",
+    "noFrameSize": "Kein Rähmchenmaß",
+    "framesOf": "{{frames}} von {{max}} Rähmchen",
+    "excluder": "Absperrgitter darüber",
+    "winterized": "Eingewintert",
+    "field": {
+      "type": "Art",
+      "variant": "Variante",
+      "frameSize": "Rähmchenmaß",
+      "frameCount": "Rähmchen",
+      "maxFrameCount": "Höchstens Rähmchen",
+      "hasExcluder": "Absperrgitter über dieser Zarge",
+      "winterized": "Eingewintert"
+    }
   }
 }

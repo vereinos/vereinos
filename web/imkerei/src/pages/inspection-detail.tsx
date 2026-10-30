@@ -1,8 +1,9 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/inspection/inspection-detail-page.tsx and
 // components (inspection-header.tsx, observations-card.tsx, notes-card.tsx,
-// actions-card.tsx); the actions only to read, without weather, photos and
-// audio. Deleting keeps the boxes (no revertFrames).
+// actions-card.tsx); the actions to read (they change in the form), without
+// weather, photos and audio. Deleting keeps the boxes unless the box
+// "take the frames back" is ticked (revertFrames).
 import { Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,10 +11,12 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { useApiary, useDeleteInspection, useHive, useInspection } from '@/api/hooks';
 import { InspectionStatusBadge } from '@/components/badges';
+import { ActionItem } from '@/components/action-list';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page';
 import { ScoreList } from '@/components/score';
 import { ErrorView, Loading, MutationError } from '@/components/states';
+import { hasFrames } from '@/lib/actions';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/permissions';
@@ -65,41 +68,14 @@ function ObservationList({ o }: { o: Observations }) {
   );
 }
 
-/** A short line about an action; its details stay in the server's words only where they are names. */
-function actionSummary(a: Action, t: (key: string, o?: Record<string, unknown>) => string, lang: string): string {
-  const d = a.details ?? { type: a.type };
-  const num = (v: unknown) => (typeof v === 'number' ? formatNumber(v, lang, 2) : '');
-  switch (a.type) {
-    case 'FEEDING':
-      return t('actionSummary.feeding', { amount: num(d.amount), unit: d.unit ?? '', feed: d.feedType ?? '' });
-    case 'FRAME':
-      return t('actionSummary.frames', { count: typeof d.quantity === 'number' ? d.quantity : 0 });
-    case 'NOTE':
-      return typeof d.content === 'string' ? d.content : '';
-    case 'STATUS_CHANGE':
-      return typeof d.toStatus === 'string' ? t(`hiveStatus.${d.toStatus}`) : '';
-    default:
-      return '';
-  }
-}
-
 function ActionList({ actions }: { actions: Action[] }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   if (actions.length === 0) return <p className="text-body-large text-on-surface-variant">{t('actionList.empty')}</p>;
   return (
     <ul className="flex flex-col gap-2">
-      {actions.map((a) => {
-        const summary = actionSummary(a, t, i18n.language);
-        return (
-          <li key={a.id} className="bg-surface-container-low rounded-medium px-4 py-3">
-            <p className="text-title-small">{t([`actionType.${a.type}`, 'actionType.OTHER'])}</p>
-            {summary && <p className="text-body-medium">{summary}</p>}
-            {a.notes && a.notes !== summary && (
-              <p className="text-body-medium text-on-surface-variant whitespace-pre-wrap">{a.notes}</p>
-            )}
-          </li>
-        );
-      })}
+      {actions.map((a) => (
+        <ActionItem key={a.id} action={a} />
+      ))}
     </ul>
   );
 }
@@ -115,6 +91,7 @@ export function InspectionDetailPage() {
   const remove = useDeleteInspection(id);
   const { editHives } = usePermissions();
   const [confirming, setConfirming] = useState(false);
+  const [revertFrames, setRevertFrames] = useState(false);
 
   if (inspection.isPending) return <Loading />;
   if (inspection.isError) return <ErrorView error={inspection.error} retry={() => void inspection.refetch()} />;
@@ -185,18 +162,30 @@ export function InspectionDetailPage() {
         <ConfirmDialog
           open={confirming}
           title={t('inspection.deleteTitle')}
-          text={t('inspection.deleteText', { date: when })}
+          text={t(hasFrames(ins.actions) ? 'inspection.deleteTextFrames' : 'inspection.deleteText', { date: when })}
           confirm={t('action.delete')}
           busy={remove.isPending}
           disabled={!online}
           onCancel={() => setConfirming(false)}
           onConfirm={() =>
-            remove.mutate(undefined, {
+            remove.mutate(hasFrames(ins.actions) && revertFrames, {
               onSuccess: () => navigate(`/hives/${ins.hiveId}`, { replace: true }),
               onSettled: () => setConfirming(false),
             })
           }
-        />
+        >
+          {hasFrames(ins.actions) && (
+            <label className="text-body-large mb-6 flex min-h-12 items-center gap-3">
+              <input
+                type="checkbox"
+                className="accent-primary size-5"
+                checked={revertFrames}
+                onChange={(e) => setRevertFrames(e.target.checked)}
+              />
+              {t('inspection.revertFrames')}
+            </label>
+          )}
+        </ConfirmDialog>
       )}
     </>
   );

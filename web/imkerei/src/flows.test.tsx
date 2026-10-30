@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apiary, FakeServer, hive, inspection, EMPTY_OBSERVATIONS } from './test/fake-server';
+import { apiary, box, FakeServer, hive, inspection, EMPTY_OBSERVATIONS } from './test/fake-server';
 import { button, click, field, renderApp, submit, type } from './test/helpers';
 
 describe('apiaries', () => {
@@ -105,7 +105,7 @@ describe('hives', () => {
   it('edit sends neither settings nor boxes', async () => {
     const server = new FakeServer().install();
     server.apiaries = [apiary()];
-    server.hives = [hive({ boxes: [{ id: 'b1', position: 0, frameCount: 10, maxFrameCount: 10, type: 'BROOD' }] })];
+    server.hives = [hive({ boxes: [box()] })];
     const app = await renderApp({ path: '/hives/h1' });
     expect(app.text()).toContain('1 Zarge, 10 Rähmchen');
     await click(button(app.container, 'Bearbeiten'));
@@ -127,7 +127,7 @@ describe('hives', () => {
     server.hives = [hive()];
     const app = await renderApp({ path: '/hives/h1' });
     await click(button(app.container, 'Archivieren'));
-    await click(button(app.container.querySelector('dialog')!, 'Archivieren'));
+    await click(button(app.container.querySelector('dialog[open]')!, 'Archivieren'));
     expect(server.calls()).toContain('DELETE /api/hives/h1');
     expect(app.path()).toBe('/apiaries/a1');
     expect(app.text()).toContain('An diesem Stand gibt es noch keine Völker.');
@@ -243,7 +243,7 @@ describe('inspections', () => {
     ];
     const app = await renderApp({ path: '/inspections/i1' });
     expect(app.text()).toContain('Fütterung');
-    expect(app.text()).toContain('2 l Sirup 3:2');
+    expect(app.text()).toContain('2 L Sirup 3:2');
     expect(app.text()).toContain('Futter für den Winter');
     expect(app.text()).toContain('Wabe gebrochen');
     expect(app.container.querySelectorAll('section li input, section li button')).toHaveLength(0);

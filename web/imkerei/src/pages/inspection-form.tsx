@@ -3,10 +3,14 @@
 // schema.ts, observations.tsx, frame-counts.tsx, notes.tsx), create-inspection.tsx
 // and edit-inspection.tsx. The fields and their modes are those of
 // observations.tsx and frame-counts.tsx, as plain fields instead of sliders
-// and counters; actions, weather, weights, photos, audio and AI come later.
-// The PATCH never carries actions, so the existing ones stay.
+// and counters; actions after actions.tsx with the dialog of
+// components/action-form.tsx. Weather, weights, photos, audio and AI come
+// later. The PATCH carries actions only when that section changed: then the
+// whole list, the existing ones through toActionInput, so the module keeps
+// them with their id and author.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMemo } from 'react';
+import { Plus } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { type FieldErrors, type UseFormRegister, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router';
@@ -14,14 +18,18 @@ import { z } from 'zod';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Textarea } from '@vereinos/ui/components/textarea';
-import { useApiary, useCreateInspection, useHive, useInspection, useUpdateInspection } from '@/api/hooks';
+import { useApiary, useCreateInspection, useFeedTypes, useHive, useInspection, useUpdateInspection } from '@/api/hooks';
+import { ActionDialog } from '@/components/action-form';
+import { ActionButtons, ActionItem } from '@/components/action-list';
 import { Field, selectClass } from '@/components/field';
+import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
 import { ErrorView, ForbiddenPage, Loading, MutationError } from '@/components/states';
 import { formatDateTime, localDay, localTime, toInstant } from '@/lib/format';
-import { useOnline } from '@/lib/online';
+import { actionSummary, isEditable, toActionInput } from '@/lib/actions';
 import { usePermissions } from '@/lib/permissions';
 import {
+  type ActionInput,
   ADDITIONAL_OBSERVATIONS,
   BROOD_PATTERNS,
   FLAGS,
@@ -31,6 +39,7 @@ import {
   type InspectionInput,
   INSPECTION_STATUSES,
   type InspectionType,
+  MAX_INSPECTION_ACTIONS,
   type Observations,
   RATINGS,
   REMINDER_OBSERVATIONS,
@@ -169,6 +178,97 @@ function Checkboxes({
   );
 }
 
+interface Item {
+  key: string;
+  input: ActionInput;
+}
+
+/** The actions of the inspection, kept in the form until it is saved; changed says whether the PATCH sends them. */
+function useActionItems(initial: Inspection | undefined) {
+  const next = useRef(0);
+  const [items, setItems] = useState<Item[]>(() =>
+    (initial?.actions ?? []).map((a) => ({ key: a.id, input: toActionInput(a) })),
+  );
+  const [changed, setChanged] = useState(false);
+  const update = (f: (list: Item[]) => Item[]) => {
+    setItems(f);
+    setChanged(true);
+  };
+  return {
+    items,
+    changed,
+    add: (input: ActionInput) => update((l) => [...l, { key: `new-${next.current++}`, input }]),
+    replace: (key: string, input: ActionInput) => update((l) => l.map((i) => (i.key === key ? { key, input } : i))),
+    remove: (key: string) => update((l) => l.filter((i) => i.key !== key)),
+  };
+}
+
+function ActionsSection({
+  items,
+  onAdd,
+  onEdit,
+  onRemove,
+}: {
+  items: Item[];
+  onAdd: () => void;
+  onEdit: (key: string) => void;
+  onRemove: (key: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const full = items.length >= MAX_INSPECTION_ACTIONS;
+  return (
+    <section className="bg-surface-container-low flex flex-col gap-4 rounded-large p-4" aria-labelledby="actions-title">
+      <h2 id="actions-title" className="text-title-medium">
+        {t('actionList.title')}
+      </h2>
+      {items.length === 0 ? (
+        <p className="text-body-medium text-on-surface-variant">{t('actionList.formEmpty')}</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {items.map(({ key, input }) => {
+            const action = { id: key, date: '', ...input };
+            const summary = actionSummary(action, t, i18n.language);
+            const kind = t([`actionType.${input.type}`, 'actionType.OTHER']);
+            return (
+              <ActionItem
+                key={key}
+                action={action}
+                actions={
+                  isEditable(input.type) && (
+                    <ActionButtons
+                      label={summary ? `${kind} ${summary}` : kind}
+                      onEdit={() => onEdit(key)}
+                      onDelete={() => onRemove(key)}
+                    />
+                  )
+                }
+              />
+            );
+          })}
+        </ul>
+      )}
+      <div className="flex flex-col gap-1">
+        <Button
+          type="button"
+          variant="outline"
+          className="self-start"
+          onClick={onAdd}
+          disabled={full}
+          aria-describedby={full ? 'actions-full' : undefined}
+        >
+          <Plus aria-hidden="true" />
+          {t('actionList.add')}
+        </Button>
+        {full && (
+          <p id="actions-full" className="text-body-small text-on-surface-variant">
+            {t('actionList.full', { max: MAX_INSPECTION_ACTIONS })}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function InspectionForm({
   hive,
   initial,
@@ -185,7 +285,10 @@ function InspectionForm({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const online = useOnline();
+  const offline = useOfflineReason();
+  const feedTypes = useFeedTypes(hive.apiaryId);
+  const actions = useActionItems(initial);
+  const [editing, setEditing] = useState<{ key?: string } | null>(null);
   const mode = hive.inspectionType;
   const schema = useMemo(() => schemaFor(mode), [mode]);
   const {
@@ -197,8 +300,17 @@ function InspectionForm({
   const statuses = INSPECTION_STATUSES.filter((s) => s !== 'OVERDUE' || initial?.status === 'OVERDUE');
   const section = 'bg-surface-container-low flex flex-col gap-4 rounded-large p-4';
 
+  const editingItem = actions.items.find((i) => i.key === editing?.key);
+  // New: the actions go with the POST. Changed: the PATCH sends them all; else no key, so all stay.
+  const send = initial ? actions.changed : actions.items.length > 0;
+  const submit = (v: Values) => {
+    const input = toInput(v);
+    onSubmit(send ? { ...input, actions: actions.items.map((i) => i.input) } : input);
+  };
+
   return (
-    <form noValidate onSubmit={handleSubmit((v) => onSubmit(toInput(v)))} className="flex flex-col gap-4">
+    <>
+    <form noValidate onSubmit={handleSubmit(submit)} className="flex flex-col gap-4">
       <section className={section} aria-labelledby="when-title">
         <h2 id="when-title" className="text-title-medium">
           {t('inspection.when')}
@@ -304,12 +416,20 @@ function InspectionForm({
         />
       </section>
 
+      <ActionsSection
+        items={actions.items}
+        onAdd={() => setEditing({})}
+        onEdit={(key) => setEditing({ key })}
+        onRemove={actions.remove}
+      />
+
       <Field label={t('inspection.field.notes')} error={errors.notes}>
         <Textarea rows={5} {...register('notes')} />
       </Field>
 
+      {offline.reason}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || !online}>
+        <Button type="submit" disabled={busy || !offline.online} aria-describedby={offline.describedBy}>
           {submitLabel}
         </Button>
         <Button type="button" variant="outline" onClick={onCancel}>
@@ -317,6 +437,22 @@ function InspectionForm({
         </Button>
       </div>
     </form>
+    <ActionDialog
+      key={editingItem?.key ?? 'new'}
+      open={editing !== null}
+      initial={editingItem?.input}
+      withDate={false}
+      atInspection
+      feedTypes={feedTypes.data ?? []}
+      submitLabel={t('actionForm.apply')}
+      onClose={() => setEditing(null)}
+      onSave={(input) => {
+        if (editingItem) actions.replace(editingItem.key, input);
+        else actions.add(input);
+        setEditing(null);
+      }}
+    />
+    </>
   );
 }
 

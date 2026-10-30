@@ -9,6 +9,7 @@ import { useTitle } from '@/lib/title';
 import { ApiaryCreatePage, ApiaryEditPage } from '@/pages/apiary-form';
 import { ApiaryDetailPage } from '@/pages/apiary-detail';
 import { ApiaryListPage } from '@/pages/apiary-list';
+import { BoxConfiguratorPage } from '@/pages/box-configurator';
 import { HiveCreatePage, HiveEditPage } from '@/pages/hive-form';
 import { HiveDetailPage } from '@/pages/hive-detail';
 import { InspectionCreatePage, InspectionEditPage } from '@/pages/inspection-form';
@@ -50,6 +51,7 @@ export function App() {
         <Route path="/hives/create" element={<HiveCreatePage />} />
         <Route path="/hives/:id" element={<HiveDetailPage />} />
         <Route path="/hives/:id/edit" element={<HiveEditPage />} />
+        <Route path="/hives/:id/boxes" element={<BoxConfiguratorPage />} />
         <Route path="/hives/:hiveId/inspections/create" element={<InspectionCreatePage />} />
         <Route path="/inspections/:id" element={<InspectionDetailPage />} />
         <Route path="/inspections/:id/edit" element={<InspectionEditPage />} />

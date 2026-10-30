@@ -1,14 +1,22 @@
 import { vi } from 'vitest';
 import {
+  type Action,
+  type ActionDetails,
+  type ActionInput,
   type Apiary,
   type ApiaryRole,
+  type Box,
+  type BoxInput,
+  type FrameSize,
   type Hive,
+  type HiveStatus,
   type Inspection,
   type Me,
   type Observations,
   RIGHT_READ,
   RIGHT_WRITE,
   type Score,
+  type UserFeedType,
 } from '@/types';
 
 export const ME: Me = { name: 'Anna Imkerin', rights: [RIGHT_READ, RIGHT_WRITE], coreUrl: 'https://verein.example' };
@@ -96,6 +104,57 @@ export function inspection(over: Partial<Inspection> = {}): Inspection {
   };
 }
 
+function frameSize(n: string, name: string): FrameSize {
+  return { id: `f5a1e000-0000-4000-8000-0000000000${n}`, name, width: 370, height: 223, depth: 35, isBuiltIn: true, status: 'APPROVED' };
+}
+
+/** A few of the 31 built-in frame sizes of the module, with its ids. */
+export const FRAME_SIZES: FrameSize[] = [
+  frameSize('11', 'Deutsch Normalmaß'),
+  frameSize('13', 'Deutsch Normalmaß flach'),
+  frameSize('15', 'Zander'),
+  frameSize('17', 'Zander flach'),
+  frameSize('01', 'Langstroth Deep'),
+];
+
+export function box(over: Partial<Box> = {}): Box {
+  return {
+    id: 'b1',
+    position: 0,
+    frameCount: 10,
+    maxFrameCount: 10,
+    hasExcluder: false,
+    addedAt: '2026-04-15T00:00:00.000Z',
+    type: 'BROOD',
+    winterized: false,
+    ...over,
+  };
+}
+
+export function action(over: Partial<Action> & Pick<Action, 'type'>): Action {
+  return {
+    id: 'x1',
+    hiveId: 'h1',
+    inspectionId: null,
+    date: '2026-10-25T12:00:00.000Z',
+    details: { type: over.type },
+    createdByUserName: 'Bernd Helfer',
+    ...over,
+  };
+}
+
+export function feedType(over: Partial<UserFeedType> = {}): UserFeedType {
+  return {
+    id: '11111111-2222-4333-8444-555555555555',
+    label: 'Mein Sirup',
+    form: 'INVERT_SYRUP',
+    density: 1.3,
+    sugarContent: 70,
+    archived: false,
+    ...over,
+  };
+}
+
 /** The score the fake server calculates: strength out of 20 frames, as a stand-in. */
 function scoreOf(o: Observations): Score {
   if (o.strength === null) return NO_SCORE;
@@ -114,6 +173,10 @@ export class FakeServer {
   apiaries: Apiary[] = [];
   hives: Hive[] = [];
   inspections: Inspection[] = [];
+  /** Actions of their own; those of an inspection live in its actions. */
+  actions: Action[] = [];
+  /** The feed types GET /api/users/feed-types?apiaryId= has, from EDITOR on. */
+  feedTypes: UserFeedType[] = [];
   fail: Record<string, number> = {};
   /** Bodies of the writing calls, as sent. */
   sent: { method: string; path: string; body: Body | undefined }[] = [];
@@ -154,6 +217,71 @@ export class FakeServer {
 
   private role(apiaryId: string): ApiaryRole | undefined {
     return this.apiaries.find((a) => a.id === apiaryId)?.role;
+  }
+
+  /** An action as the module stores and answers it; feedings get what it derives. */
+  private stored(input: ActionInput, hive: Hive, at: { inspectionId: string | null; date: string }): Action {
+    let details: ActionDetails = { ...input.details };
+    if (input.type === 'FEEDING') {
+      // The answer shows litres as L (the module converts) and adds what it derives.
+      details = {
+        ...details,
+        unit: details.unit === 'l' ? 'L' : details.unit,
+        amountG: 1000,
+        density: 1.3,
+        sugarContent: 61.5,
+        sugarG: 615,
+      };
+    }
+    if (input.type === 'STATUS_CHANGE') details = { fromStatus: hive.status, ...details };
+    const notes = input.type === 'NOTE' ? String(details.content) : input.notes;
+    return {
+      id: this.id('x'),
+      hiveId: hive.id,
+      inspectionId: at.inspectionId,
+      date: at.date,
+      type: input.type,
+      ...(notes ? { notes } : {}),
+      details,
+      createdByUserName: this.me.name,
+    };
+  }
+
+  /** Frames go on the top brood box, from 0 to 1000 (the module spreads them). */
+  private applyFrames(hive: Hive | undefined, delta: number) {
+    const brood = (hive?.boxes ?? []).filter((b) => b.type === 'BROOD').sort((a, b) => b.position - a.position)[0];
+    if (brood && delta) brood.frameCount = Math.max(0, Math.min(1000, brood.frameCount + delta));
+  }
+
+  private frames(actions: Action[]) {
+    return actions.reduce((n, a) => n + (a.type === 'FRAME' ? Number(a.details?.quantity ?? 0) : 0), 0);
+  }
+
+  /** All actions of a hive, those of inspections too. */
+  private actionsOf(hiveId: string): Action[] {
+    return [
+      ...this.actions.filter((a) => a.hiveId === hiveId),
+      ...this.inspections.filter((i) => i.hiveId === hiveId).flatMap((i) => i.actions.map((a) => ({ ...a, hiveId, inspectionId: i.id }))),
+    ];
+  }
+
+  /** The status of a hive is the target of its newest status change. */
+  private recomputeStatus(hive: Hive) {
+    const last = this.actionsOf(hive.id)
+      .filter((a) => a.type === 'STATUS_CHANGE')
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .at(-1);
+    if (last) hive.status = last.details?.toStatus as HiveStatus;
+  }
+
+  private findAction(id: string): { action: Action; list: Action[]; inspection?: Inspection } | undefined {
+    const own = this.actions.find((a) => a.id === id);
+    if (own) return { action: own, list: this.actions };
+    for (const ins of this.inspections) {
+      const a = ins.actions.find((x) => x.id === id);
+      if (a) return { action: { ...a, hiveId: ins.hiveId, inspectionId: ins.id }, list: ins.actions, inspection: ins };
+    }
+    return undefined;
   }
 
   private route(method: string, url: URL, body: Body | undefined): Response {
@@ -205,6 +333,30 @@ export class FakeServer {
       }
       const h = this.hives.find((x) => x.id === id);
       if (!h || !this.role(h.apiaryId)) return notFound;
+      if (p[3] === 'boxes' && method === 'PUT') {
+        const old = h.boxes ?? [];
+        h.boxes = (body as unknown as { boxes: BoxInput[] }).boxes.map((b) => ({
+          ...b,
+          id: b.id ?? this.id('b'),
+          addedAt: old.find((o) => o.id === b.id)?.addedAt ?? '2026-10-30T12:00:00.000Z',
+          frameSize: FRAME_SIZES.find((f) => f.id === b.frameSizeId),
+        }));
+        const sum = (l: { frameCount: number }[]) => l.reduce((n, b) => n + b.frameCount, 0);
+        if (old.length !== h.boxes.length || sum(old) !== sum(h.boxes)) {
+          this.actions.push(
+            action({
+              id: this.id('x'),
+              hiveId: h.id,
+              type: 'BOX_CONFIGURATION',
+              date: '2026-10-30T12:00:00.000Z',
+              notes: 'Box configuration updated',
+              details: { type: 'BOX_CONFIGURATION', totalBoxes: h.boxes.length, totalFrames: sum(h.boxes) },
+              createdByUserName: null,
+            }),
+          );
+        }
+        return json(h);
+      }
       if (method === 'GET') return json(h);
       if (method === 'PATCH') {
         Object.assign(h, body);
@@ -222,26 +374,88 @@ export class FakeServer {
         return json(this.inspections.filter((i) => i.hiveId === hiveId));
       }
       if (!id && method === 'POST') {
-        const b = body as unknown as Inspection;
-        const ins = inspection({ ...b, id: this.id('i'), notes: b.notes || null, score: scoreOf(b.observations) });
+        const b = body as unknown as Omit<Inspection, 'actions'> & { actions?: ActionInput[] };
+        const h = this.hives.find((x) => x.id === b.hiveId)!;
+        const ins = inspection({ ...b, actions: [], id: this.id('i'), notes: b.notes || null, score: scoreOf(b.observations) });
+        ins.actions = (b.actions ?? []).map((a) => this.stored(a, h, { inspectionId: ins.id, date: ins.date }));
         this.inspections.unshift(ins);
+        this.applyFrames(h, this.frames(ins.actions));
+        this.recomputeStatus(h);
         return json({ id: ins.id, hiveId: ins.hiveId, status: ins.status, date: ins.date }, 201);
       }
       const ins = this.inspections.find((x) => x.id === id);
       if (!ins) return notFound;
       if (method === 'GET') return json(ins);
       if (method === 'PATCH') {
-        const b = body as unknown as Partial<Inspection>;
+        const { actions, ...b } = body as unknown as Partial<Omit<Inspection, 'actions'>> & { actions?: ActionInput[] };
         Object.assign(ins, b, { notes: b.notes === undefined ? ins.notes : b.notes || null });
         if (b.observations) ins.score = scoreOf(b.observations);
+        if (actions) {
+          const h = this.hives.find((x) => x.id === ins.hiveId)!;
+          const before = this.frames(ins.actions);
+          ins.actions = actions.map((a) => this.stored(a, h, { inspectionId: ins.id, date: ins.date }));
+          this.applyFrames(h, this.frames(ins.actions) - before);
+          this.recomputeStatus(h);
+        }
         return json({ id: ins.id, hiveId: ins.hiveId, status: ins.status, date: ins.date, isAllDay: ins.isAllDay });
       }
       if (method === 'DELETE') {
+        if (url.searchParams.get('revertFrames') === 'true') {
+          this.applyFrames(
+            this.hives.find((x) => x.id === ins.hiveId),
+            -this.frames(ins.actions),
+          );
+        }
         this.inspections = this.inspections.filter((x) => x !== ins);
         return new Response(`Inspection #${ins.id} has been successfully removed`, {
           status: 200,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         });
+      }
+    }
+
+    if (kind === 'frame-sizes' && method === 'GET') return json(FRAME_SIZES);
+
+    if (kind === 'users' && id === 'feed-types' && method === 'GET') {
+      const role = this.role(url.searchParams.get('apiaryId') ?? '');
+      if (!role) return notFound;
+      return json(role === 'VIEWER' ? [] : this.feedTypes);
+    }
+
+    if (kind === 'actions') {
+      if (!id && method === 'GET') {
+        const list = this.actionsOf(url.searchParams.get('hiveId') ?? '');
+        return json(list.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)));
+      }
+      if (!id && method === 'POST') {
+        const { hiveId, date, ...input } = body as unknown as ActionInput & { hiveId: string; date?: string };
+        const h = this.hives.find((x) => x.id === hiveId);
+        if (!h || !this.role(h.apiaryId)) return notFound;
+        const a = this.stored(input, h, { inspectionId: null, date: date ?? '2026-10-30T12:00:00.000Z' });
+        this.actions.push(a);
+        this.recomputeStatus(h);
+        return json(a, 201);
+      }
+      const hit = this.findAction(id ?? '');
+      if (!hit) return notFound;
+      const h = this.hives.find((x) => x.id === hit.action.hiveId)!;
+      const at = hit.list.findIndex((x) => x.id === hit.action.id);
+      if (method === 'PUT') {
+        const { date, ...input } = body as unknown as ActionInput & { date?: string };
+        const next = {
+          ...this.stored(input, h, { inspectionId: hit.action.inspectionId ?? null, date: date ?? hit.action.date }),
+          id: hit.action.id,
+        };
+        if (hit.inspection) this.applyFrames(h, this.frames([next]) - this.frames([hit.action]));
+        hit.list.splice(at, 1, next);
+        this.recomputeStatus(h);
+        return json(next);
+      }
+      if (method === 'DELETE') {
+        if (hit.inspection) this.applyFrames(h, -this.frames([hit.action]));
+        hit.list.splice(at, 1);
+        this.recomputeStatus(h);
+        return json({ message: 'Action deleted successfully' });
       }
     }
     return notFound;

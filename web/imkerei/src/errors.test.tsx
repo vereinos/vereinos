@@ -7,7 +7,7 @@ import { button, click, controls, field, renderApp, submit, type } from './test/
 import { setOnline } from './test/setup';
 import { RIGHT_READ } from './types';
 
-const WRITE = /anlegen|erfassen|Bearbeiten|Löschen|Archivieren/;
+const WRITE = /anlegen|erfassen|[Bb]earbeiten|einrichten|hinzufügen|[Ll]öschen|Archivieren/;
 
 describe('sign-in', () => {
   it('a 401 leads to /login exactly once', async () => {
@@ -166,6 +166,12 @@ describe('write controls', () => {
     let app = await renderApp({ path: '/apiaries/a1' });
     expect(controls(app.container).filter((c) => WRITE.test(c))).toEqual(['Volk anlegen']);
     app = await renderApp({ path: '/hives/h1' });
-    expect(controls(app.container).filter((c) => WRITE.test(c))).toEqual(['Bearbeiten', 'Archivieren', 'Durchsicht erfassen']);
+    expect(controls(app.container).filter((c) => WRITE.test(c))).toEqual([
+      'Bearbeiten',
+      'Archivieren',
+      'Zargen einrichten',
+      'Durchsicht erfassen',
+      'Aktion erfassen',
+    ]);
   });
 });
