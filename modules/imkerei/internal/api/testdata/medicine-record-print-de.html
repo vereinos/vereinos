@@ -30,42 +30,69 @@ td .fill { min-width: 4em; }
 footer { margin-top: 1rem; }
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
+th, td { overflow-wrap: anywhere; }
+.hint { margin: 0 0 1rem; padding: 0.5rem 0.75rem; border: 1px solid GrayText; border-radius: 4px; }
+.hint p { margin: 0.25rem 0; }
+.scroll { overflow-x: auto; }
+.scroll:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+.scroll table { min-width: 48rem; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 @page { size: A4 landscape; margin: 12mm; }
 @media print {
   :root { color-scheme: light; }
   * { background: transparent !important; color: black !important; }
   body { max-width: none; padding: 0; font-size: 9pt; }
   th, td, .fill { border-color: black; }
+  .hint { display: none; }
+  .scroll { overflow: visible; }
+  .scroll table { min-width: 0; }
 }
 </style>
 </head>
 <body>
+<div class="hint" role="note">
+<p>Zum Drucken oder Speichern als PDF wählen Sie im Menü des Browsers „Drucken“ (am Computer Strg&#43;P). Dieser Hinweis steht nicht auf dem Ausdruck. Fehlende Angaben tragen Sie auf dem Ausdruck von Hand ein.</p>
+<p>Name, Anschrift oder Registriernummer des Betriebs fehlen. Hinterlegen lassen sie sich künftig im Modul unter „Betriebsdaten“; die Eingabe dafür kommt mit der nächsten Version der Oberfläche. Bis dahin füllen Sie die Linien oben von Hand aus.</p>
+</div>
 <header>
 <h1>Bestandsbuch über Tierarzneimittel 2026</h1>
 <dl>
 <dt>Name</dt><dd>Anna Imkerin</dd>
-<dt>Anschrift</dt><dd><span class="fill"></span></dd>
-<dt>Registriernummer</dt><dd><span class="fill"></span></dd>
+<dt>Anschrift</dt><dd><span class="fill"><span class="sr-only">zum Ausfüllen von Hand</span></span></dd>
+<dt>Registriernummer</dt><dd><span class="fill"><span class="sr-only">zum Ausfüllen von Hand</span></span></dd>
 </dl>
 </header>
 <main>
 <h2>Erwerb</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Erwerb">
 <table>
-<thead><tr><th>Datum</th><th>Art</th><th>Mittel</th><th>Menge</th><th>Lieferant</th><th>Charge</th><th>Ablaufdatum</th></tr></thead>
+<caption class="sr-only">Erwerb</caption>
+<thead><tr><th scope="col">Datum</th><th scope="col">Art</th><th scope="col">Mittel</th><th scope="col">Menge</th><th scope="col">Lieferant</th><th scope="col">Charge</th><th scope="col">Ablaufdatum</th></tr></thead>
 <tbody>
 <tr><td>01.03.2026</td><td>Erwerb</td><td>Oxalsäure 3,5 %</td><td class="num">500 ml</td><td>=HYPERLINK(&#34;https://x.example&#34;,&#34;Apotheke&#34;)</td><td>OX-1</td><td>31.03.2027</td></tr>
 <tr><td>01.04.2026</td><td>Korrektur</td><td>Oxalsäure 3,5 %</td><td class="num">-5 ml</td><td></td><td>OX-1</td><td></td></tr>
 </tbody>
 </table>
+</div>
 <h2>Anwendung</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Anwendung">
 <table>
-<thead><tr><th>Datum</th><th>Mittel</th><th>Menge</th><th>Charge</th><th>Stand und Volk</th><th>Dauer</th><th>Wartezeit (Tage)</th><th>Wartezeit bis</th><th>angewendet von</th><th>Tierärztin/Tierarzt</th></tr></thead>
+<caption class="sr-only">Anwendung</caption>
+<thead><tr><th scope="col">Datum</th><th scope="col">Mittel</th><th scope="col">Menge</th><th scope="col">Charge</th><th scope="col">Stand und Volk</th><th scope="col">Dauer</th><th scope="col">Wartezeit (Tage)</th><th scope="col">Wartezeit bis</th><th scope="col">angewendet von</th><th scope="col">Tierärztin/Tierarzt</th></tr></thead>
 <tbody>
-<tr><td>01.07.2026 *</td><td>Oxalsäure 3,5 %</td><td class="num">30 ml</td><td>OX-1</td><td>Garten am Bach / Volk 2</td><td>3 Tage</td><td class="num">3</td><td>04.07.2026</td><td></td><td><span class="fill"></span></td></tr>
-<tr><td>01.08.2026</td><td>Oxalsäure 3,5 %</td><td class="num">12,5 ml</td><td>OX-1</td><td>Garten am Bach / Volk 1</td><td>einmalig</td><td class="num">3</td><td>04.08.2026</td><td>Bernd Bienenfreund</td><td><span class="fill"></span></td></tr>
-<tr><td>01.09.2026</td><td>Thymol &lt;frei&gt;</td><td><span class="fill"></span></td><td></td><td>Garten am Bach / Volk 1</td><td><span class="fill"></span></td><td><span class="fill"></span></td><td><span class="fill"></span></td><td>Anna Imkerin</td><td><span class="fill"></span></td></tr>
+<tr><td>01.07.2026 *</td><td>Oxalsäure 3,5 %</td><td class="num">30 ml</td><td>OX-1</td><td>Garten am Bach / Volk 2</td><td>3 Tage</td><td class="num">3</td><td>04.07.2026</td><td></td><td><span class="fill"><span class="sr-only">zum Ausfüllen von Hand</span></span></td></tr>
+<tr><td>01.08.2026</td><td>Oxalsäure 3,5 %</td><td class="num">12,5 ml</td><td>OX-1</td><td>Garten am Bach / Volk 1</td><td>einmalig</td><td class="num">3</td><td>04.08.2026</td><td>Bernd Bienenfreund</td><td><span class="fill"><span class="sr-only">zum Ausfüllen von Hand</span></span></td></tr>
+<tr><td>01.09.2026</td><td>Thymol &lt;frei&gt;</td><td><span class="fill"><span class="sr-only">zum Ausfüllen von Hand</span></span></td><td></td><td>Garten am Bach / Volk 1</td><td><span class="fill"><span class="sr-only">zum Ausfüllen von Hand</span></span></td><td><span class="fill"><span class="sr-only">zum Ausfüllen von Hand</span></span></td><td><span class="fill"><span class="sr-only">zum Ausfüllen von Hand</span></span></td><td>Anna Imkerin</td><td><span class="fill"><span class="sr-only">zum Ausfüllen von Hand</span></span></td></tr>
 </tbody>
 </table>
+</div>
 <p class="note">* Quelle gelöscht, aufbewahrt nach Art. 108 Abs. 4 VO (EU) 2019/6</p>
 </main>
 <footer>

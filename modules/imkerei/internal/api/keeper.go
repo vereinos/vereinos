@@ -35,13 +35,18 @@ func keeperProfileOut(p *store.KeeperProfile) keeperProfileJSON {
 }
 
 // keeperValue trims v; blank is nil. It may be at most max characters
-// long and hold no control characters, but newlines if multiline. The
-// error names the field, never the value.
+// long and hold no control characters, but newlines if multiline; there
+// "\r\n" and "\r" (from forms) become "\n" first. The error names the
+// field, never the value.
 func keeperValue(field string, v *string, max int, multiline bool) (*string, error) {
 	if v == nil {
 		return nil, nil
 	}
-	s := strings.TrimSpace(*v)
+	s := *v
+	if multiline {
+		s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
+	}
+	s = strings.TrimSpace(s)
 	if s == "" {
 		return nil, nil
 	}

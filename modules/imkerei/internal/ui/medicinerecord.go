@@ -60,6 +60,9 @@ type recordTexts struct {
 	WithdrawalDays, WithdrawalUntil, By, Vet, HeldHead string
 	Purchase, Adjustment, Administration               string
 	Held, Created, Receipts, Yes, No                   string
+	// HowToPrint and KeeperMissing are the hint on the screen only;
+	// FillIn is the text alternative of a line to fill in.
+	HowToPrint, KeeperMissing, FillIn string
 	// dateFormat is the layout of dates on the page; comma tells whether
 	// decimals take a comma.
 	dateFormat string
@@ -79,6 +82,11 @@ var recordCatalog = map[string]recordTexts{
 		Created:  "Erstellt am",
 		Receipts: "Erwerbsbelege (Rechnungen, Lieferscheine) sind getrennt aufzubewahren, mindestens fünf Jahre (Art. 108 Abs. 4 VO (EU) 2019/6).",
 		Yes:      "ja", No: "nein",
+		HowToPrint: "Zum Drucken oder Speichern als PDF wählen Sie im Menü des Browsers „Drucken“ (am Computer Strg+P). " +
+			"Dieser Hinweis steht nicht auf dem Ausdruck. Fehlende Angaben tragen Sie auf dem Ausdruck von Hand ein.",
+		KeeperMissing: "Name, Anschrift oder Registriernummer des Betriebs fehlen. Hinterlegen lassen sie sich künftig im Modul unter " +
+			"„Betriebsdaten“; die Eingabe dafür kommt mit der nächsten Version der Oberfläche. Bis dahin füllen Sie die Linien oben von Hand aus.",
+		FillIn:     "zum Ausfüllen von Hand",
 		dateFormat: "02.01.2006", comma: true, sep: ';',
 	},
 	"en": {
@@ -92,20 +100,27 @@ var recordCatalog = map[string]recordTexts{
 		Created:  "Created on",
 		Receipts: "Keep the proofs of acquisition (invoices, delivery notes) separately, for at least five years (Art. 108(4) Regulation (EU) 2019/6).",
 		Yes:      "yes", No: "no",
+		HowToPrint: "To print or save as PDF, choose “Print” in the browser menu (Ctrl+P on a computer). " +
+			"This note is not part of the printout. Fill in missing details by hand on the printout.",
+		KeeperMissing: "The name, address or registration number of the holding is missing. You will be able to store them in the module " +
+			"under “Keeper data”; the form for that comes with the next version of the interface. Until then, fill in the lines above by hand.",
+		FillIn:     "to fill in by hand",
 		dateFormat: "2006-01-02", comma: false, sep: ',',
 	},
 }
 
-// cell is a cell of the page: text, lines of text, or a line to fill in.
+// cell is a cell of the page: text, lines of text, or a line to fill in
+// with Label as its text alternative.
 type cell struct {
 	Text  string
 	Lines []string
 	Fill  bool
+	Label string
 	Num   bool
 	Held  bool
 }
 
-func fill() cell { return cell{Fill: true} }
+func (t recordTexts) fill() cell { return cell{Fill: true, Label: t.FillIn} }
 
 func text(s *string) cell {
 	if s == nil {
@@ -115,9 +130,9 @@ func text(s *string) cell {
 }
 
 // required is s, or a line when s is missing or blank.
-func required(s *string) cell {
+func (t recordTexts) required(s *string) cell {
 	if s == nil || strings.TrimSpace(*s) == "" {
-		return fill()
+		return t.fill()
 	}
 	return cell{Text: *s}
 }
@@ -158,7 +173,7 @@ type recordPage struct {
 	T                             recordTexts
 	Name, Address, Registration   cell
 	Acquisitions, Administrations [][]cell
-	AnyHeld                       bool
+	AnyHeld, KeeperMissing        bool
 	Created                       string
 }
 
@@ -166,8 +181,9 @@ func (rec MedicineRecord) page(lang string) recordPage {
 	t := recordCatalog[lang]
 	p := recordPage{
 		Lang: lang, Year: rec.Year, T: t, Created: t.date(rec.Created),
-		Name: required(rec.Keeper.Name), Registration: required(rec.Keeper.RegistrationNumber), Address: required(rec.Keeper.Address),
+		Name: t.required(rec.Keeper.Name), Registration: t.required(rec.Keeper.RegistrationNumber), Address: t.required(rec.Keeper.Address),
 	}
+	p.KeeperMissing = p.Name.Fill || p.Address.Fill || p.Registration.Fill
 	if !p.Address.Fill {
 		p.Address = cell{Lines: strings.Split(p.Address.Text, "\n")}
 	}
@@ -183,7 +199,7 @@ func (rec MedicineRecord) page(lang string) recordPage {
 		p.AnyHeld = p.AnyHeld || a.Held
 	}
 	for _, d := range rec.Administrations {
-		quantity, days, until := fill(), fill(), fill()
+		quantity, days, until := t.fill(), t.fill(), t.fill()
 		if d.Quantity != nil {
 			quantity = cell{Text: FormatQuantity(*d.Quantity, t.comma) + " " + d.Unit, Num: true}
 		}
@@ -197,13 +213,13 @@ func (rec MedicineRecord) page(lang string) recordPage {
 				place = append(place, s)
 			}
 		}
-		where := fill()
+		where := t.fill()
 		if len(place) > 0 {
 			where = cell{Text: strings.Join(place, " / ")}
 		}
 		p.Administrations = append(p.Administrations, []cell{
-			{Text: t.date(d.Date), Held: d.Held}, {Text: d.Product}, quantity, text(d.LotNumber), where, required(d.Duration),
-			days, until, text(d.By), fill(),
+			{Text: t.date(d.Date), Held: d.Held}, {Text: d.Product}, quantity, text(d.LotNumber), where, t.required(d.Duration),
+			days, until, text(d.By), t.fill(),
 		})
 		p.AnyHeld = p.AnyHeld || d.Held
 	}
@@ -229,6 +245,10 @@ var recordTemplate = template.Must(template.New("record").Parse(`<!doctype html>
 <style>` + recordCSS + `</style>
 </head>
 <body>
+<div class="hint" role="note">
+<p>{{.T.HowToPrint}}</p>
+{{if .KeeperMissing}}<p>{{.T.KeeperMissing}}</p>
+{{end}}</div>
 <header>
 <h1>{{.T.Title}} {{.Year}}</h1>
 <dl>
@@ -239,21 +259,27 @@ var recordTemplate = template.Must(template.New("record").Parse(`<!doctype html>
 </header>
 <main>
 <h2>{{.T.Acquisitions}}</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="{{.T.Acquisitions}}">
 <table>
-<thead><tr><th>{{.T.Date}}</th><th>{{.T.Type}}</th><th>{{.T.Product}}</th><th>{{.T.Quantity}}</th><th>{{.T.Supplier}}</th><th>{{.T.Lot}}</th><th>{{.T.Expiry}}</th></tr></thead>
+<caption class="sr-only">{{.T.Acquisitions}}</caption>
+<thead><tr><th scope="col">{{.T.Date}}</th><th scope="col">{{.T.Type}}</th><th scope="col">{{.T.Product}}</th><th scope="col">{{.T.Quantity}}</th><th scope="col">{{.T.Supplier}}</th><th scope="col">{{.T.Lot}}</th><th scope="col">{{.T.Expiry}}</th></tr></thead>
 <tbody>
 {{range .Acquisitions}}<tr>{{range .}}<td{{if .Num}} class="num"{{end}}>{{template "cell" .}}</td>{{end}}</tr>
 {{else}}<tr><td class="none" colspan="7">{{.T.None}}</td></tr>
 {{end}}</tbody>
 </table>
+</div>
 <h2>{{.T.Administrations}}</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="{{.T.Administrations}}">
 <table>
-<thead><tr><th>{{.T.Date}}</th><th>{{.T.Product}}</th><th>{{.T.Quantity}}</th><th>{{.T.Lot}}</th><th>{{.T.ApiaryHive}}</th><th>{{.T.Duration}}</th><th>{{.T.WithdrawalDays}}</th><th>{{.T.WithdrawalUntil}}</th><th>{{.T.By}}</th><th>{{.T.Vet}}</th></tr></thead>
+<caption class="sr-only">{{.T.Administrations}}</caption>
+<thead><tr><th scope="col">{{.T.Date}}</th><th scope="col">{{.T.Product}}</th><th scope="col">{{.T.Quantity}}</th><th scope="col">{{.T.Lot}}</th><th scope="col">{{.T.ApiaryHive}}</th><th scope="col">{{.T.Duration}}</th><th scope="col">{{.T.WithdrawalDays}}</th><th scope="col">{{.T.WithdrawalUntil}}</th><th scope="col">{{.T.By}}</th><th scope="col">{{.T.Vet}}</th></tr></thead>
 <tbody>
 {{range .Administrations}}<tr>{{range .}}<td{{if .Num}} class="num"{{end}}>{{template "cell" .}}</td>{{end}}</tr>
 {{else}}<tr><td class="none" colspan="10">{{.T.None}}</td></tr>
 {{end}}</tbody>
 </table>
+</div>
 {{if .AnyHeld}}<p class="note">{{.T.Held}}</p>
 {{end}}</main>
 <footer>
@@ -262,7 +288,7 @@ var recordTemplate = template.Must(template.New("record").Parse(`<!doctype html>
 </footer>
 </body>
 </html>
-{{define "cell"}}{{if .Fill}}<span class="fill"></span>{{else if .Lines}}{{range $i, $l := .Lines}}{{if $i}}<br>{{end}}{{$l}}{{end}}{{else}}{{.Text}}{{end}}{{if .Held}} *{{end}}{{end}}`))
+{{define "cell"}}{{if .Fill}}<span class="fill"><span class="sr-only">{{.Label}}</span></span>{{else if .Lines}}{{range $i, $l := .Lines}}{{if $i}}<br>{{end}}{{$l}}{{end}}{{else}}{{.Text}}{{end}}{{if .Held}} *{{end}}{{end}}`))
 
 // RenderMedicineRecord writes the record as a page to print, in the
 // language of r.
@@ -280,9 +306,10 @@ func RenderMedicineRecord(w http.ResponseWriter, r *http.Request, rec MedicineRe
 }
 
 // csvText guards a text cell against formulas in spreadsheets: a cell
-// that starts like one gets a leading apostrophe.
+// that starts like one, also after leading spaces, gets a leading
+// apostrophe.
 func csvText(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+	if t := strings.TrimLeft(s, " "); t != "" && strings.ContainsRune("=+-@\t\r", rune(t[0])) {
 		return "'" + s
 	}
 	return s

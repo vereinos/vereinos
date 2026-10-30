@@ -23,10 +23,27 @@ td .fill { min-width: 4em; }
 footer { margin-top: 1rem; }
 thead { display: table-header-group; }
 tr { break-inside: avoid; }
+th, td { overflow-wrap: anywhere; }
+.hint { margin: 0 0 1rem; padding: 0.5rem 0.75rem; border: 1px solid GrayText; border-radius: 4px; }
+.hint p { margin: 0.25rem 0; }
+.scroll { overflow-x: auto; }
+.scroll:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+.scroll table { min-width: 48rem; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 @page { size: A4 landscape; margin: 12mm; }
 @media print {
   :root { color-scheme: light; }
   * { background: transparent !important; color: black !important; }
   body { max-width: none; padding: 0; font-size: 9pt; }
   th, td, .fill { border-color: black; }
+  .hint { display: none; }
+  .scroll { overflow: visible; }
+  .scroll table { min-width: 0; }
 }

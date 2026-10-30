@@ -136,17 +136,27 @@ func TestMedicineRecordPage(t *testing.T) {
 		head, _, _ := strings.Cut(w.Body.String(), "</header>")
 		return head
 	}
-	const line = `<span class="fill"></span>`
-	if n := strings.Count(header(""), line); n != 3 {
-		t.Errorf("%d lines in the head without keeper data", n)
+	const line = `<span class="fill"><span class="sr-only">zum Ausfüllen von Hand</span></span>`
+	const printHint, keeperHint = "Zum Drucken oder Speichern als PDF", "unter „Betriebsdaten“"
+	if head := header(""); strings.Count(head, line) != 3 || !strings.Contains(head, printHint) || !strings.Contains(head, keeperHint) {
+		t.Errorf("head without keeper data: %s", head)
+	}
+	// One value missing is enough for the hint on the keeper data.
+	mustStatus(t, e.call(ca, "PUT", keeperPath, map[string]any{"name": "Anna Imkerin", "address": "Bienenweg 4"}), http.StatusOK)
+	if head := header("de"); strings.Count(head, line) != 1 || !strings.Contains(head, keeperHint) {
+		t.Errorf("head without registration number: %s", head)
 	}
 	mustStatus(t, e.call(ca, "PUT", keeperPath, map[string]any{"name": "Anna Imkerin", "address": "Bienenweg 4\n09111 Chemnitz",
 		"registrationNumber": "276 14 000 0001"}), http.StatusOK)
 	for _, lang := range []string{"de", "en"} {
 		head := header(lang)
-		if n := strings.Count(head, line); n != 0 || !strings.Contains(head, "Bienenweg 4<br>09111 Chemnitz") {
+		if n := strings.Count(head, `class="fill"`); n != 0 || !strings.Contains(head, "Bienenweg 4<br>09111 Chemnitz") ||
+			strings.Contains(head, keeperHint) || strings.Contains(head, "“Keeper data”") || !strings.Contains(head, `<div class="hint" role="note">`) {
 			t.Errorf("%s: %d lines in the head with keeper data: %s", lang, n, head)
 		}
+	}
+	if head := header("en"); !strings.Contains(head, "To print or save as PDF") {
+		t.Errorf("en: no print hint: %s", head)
 	}
 	w := e.getLang(ca, print2026, "de")
 	body := w.Body.String()
@@ -162,6 +172,11 @@ func TestMedicineRecordPage(t *testing.T) {
 		`<td>01.07.2026 *</td><td>Oxalsäure 3,5 %</td><td class="num">30 ml</td>`, "<td>3 Tage</td>",
 		"* Quelle gelöscht, aufbewahrt nach Art. 108 Abs. 4",
 		"Erstellt am 26.10.2026", "Erwerbsbelege",
+		// Wide tables scroll on small screens; regions reachable by keyboard,
+		// with a caption and column headers.
+		`<div class="scroll" tabindex="0" role="region" aria-label="Erwerb">` + "\n<table>\n" + `<caption class="sr-only">Erwerb</caption>`,
+		`<div class="scroll" tabindex="0" role="region" aria-label="Anwendung">` + "\n<table>\n" + `<caption class="sr-only">Anwendung</caption>`,
+		`<th scope="col">Tierärztin/Tierarzt</th>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("de lacks %q", want)
@@ -170,7 +185,8 @@ func TestMedicineRecordPage(t *testing.T) {
 	w = e.getLang(ca, print2026, "en-GB,en;q=0.9")
 	body = w.Body.String()
 	for _, want := range []string{`lang="en"`, "<td>2026-08-01</td>", `<td class="num">12.5 ml</td>`, "<td>2026-08-04</td>",
-		"<td>2026-07-01 *</td>", "Created on 2026-10-26", "Correction"} {
+		"<td>2026-07-01 *</td>", "Created on 2026-10-26", "Correction", `<span class="sr-only">to fill in by hand</span>`,
+		`aria-label="Administration"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("en lacks %q", want)
 		}

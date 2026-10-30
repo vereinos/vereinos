@@ -46,6 +46,12 @@ func TestKeeperProfileAPI(t *testing.T) {
 	if n := e.count("keeper_profiles", "1 = 1"); n != 0 {
 		t.Fatalf("%d rows after clearing", n)
 	}
+	// Line breaks from forms ("\r\n", "\r") in the address become "\n".
+	w = e.call(c, "PUT", keeperPath, map[string]any{"address": "Bienenweg 4\r\n09111 Chemnitz\rSachsen\r\n"})
+	mustStatus(t, w, http.StatusOK)
+	if got := w.Body.String(); !strings.Contains(got, `"address":"Bienenweg 4\n09111 Chemnitz\nSachsen"`) {
+		t.Fatalf("CRLF in address: %s", got)
+	}
 	// Limits are in characters, not bytes.
 	mustStatus(t, e.call(c, "PUT", keeperPath, map[string]any{"name": strings.Repeat("ä", 200), "address": strings.Repeat("ö", 500),
 		"registrationNumber": strings.Repeat("ü", 50)}), http.StatusOK)
@@ -68,7 +74,8 @@ func TestKeeperProfileRules(t *testing.T) {
 		{"number too long", map[string]any{"registrationNumber": strings.Repeat("1", 51)}, "registrationNumber must be at most 50 characters"},
 		{"tab in name", map[string]any{"name": secret + "\tx"}, "name must not contain control characters"},
 		{"newline in name", map[string]any{"name": secret + "\nx"}, "name must not contain control characters"},
-		{"CR in address", map[string]any{"address": secret + "\r\nx"}, "address must not contain control characters"},
+		{"CR in name", map[string]any{"name": secret + "\rx"}, "name must not contain control characters"},
+		{"tab in address", map[string]any{"address": secret + "\tx"}, "address must not contain control characters"},
 		{"NUL in number", map[string]any{"registrationNumber": "12\x003"}, "registrationNumber must not contain control characters"},
 		{"no object", `"` + secret + `"`, ""},
 		{"number instead of text", map[string]any{"name": 42}, ""},

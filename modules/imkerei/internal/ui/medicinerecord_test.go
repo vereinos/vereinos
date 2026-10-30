@@ -45,7 +45,11 @@ func TestCSVText(t *testing.T) {
 		"\rCR":              "'\rCR",
 		"Apotheke":          "Apotheke",
 		"":                  "",
-		" =Leerzeichen":     " =Leerzeichen",
+		" =Leerzeichen":     "' =Leerzeichen",
+		"  +49":             "'  +49",
+		" \t-1":             "' \t-1",
+		" Apotheke -":       " Apotheke -",
+		"   ":               "   ",
 	} {
 		if got := csvText(in); got != want {
 			t.Errorf("csvText(%q) = %q, want %q", in, got, want)
@@ -80,8 +84,15 @@ func TestRecordCSS(t *testing.T) {
 		!strings.Contains(print, "background: transparent") {
 		t.Errorf("@media print: %q", print)
 	}
+	// The hint is for the screen; in print the tables do not scroll.
+	for _, want := range []string{".hint { display: none; }", ".scroll { overflow: visible; }", ".scroll table { min-width: 0; }"} {
+		if !strings.Contains(print, want) {
+			t.Errorf("@media print lacks %q", want)
+		}
+	}
 	for _, want := range []string{"color-scheme: light dark", "Canvas", "CanvasText", "size: A4 landscape", "margin: 12mm",
-		"thead { display: table-header-group; }", "tr { break-inside: avoid; }"} {
+		"thead { display: table-header-group; }", "tr { break-inside: avoid; }", ".scroll { overflow-x: auto; }",
+		"th, td { overflow-wrap: anywhere; }", ".scroll:focus-visible"} {
 		if !strings.Contains(recordCSS, want) {
 			t.Errorf("CSS lacks %q", want)
 		}
@@ -128,7 +139,7 @@ func TestRenderMedicineRecord(t *testing.T) {
 	_, row, _ := strings.Cut(body, "<td>01.08.2026</td>")
 	row, _, _ = strings.Cut(row, "</tr>")
 	// Quantity, duration, withdrawal days and until, veterinarian.
-	if n := strings.Count(row, `<span class="fill"></span>`); n != 5 || strings.Contains(row, ">0<") {
+	if n := strings.Count(row, `<span class="fill"><span class="sr-only">zum Ausfüllen von Hand</span></span>`); n != 5 || strings.Contains(row, ">0<") {
 		t.Errorf("%d lines in the row: %s", n, row)
 	}
 	// A withdrawal period of 0 days and a quantity of 0 are values.
