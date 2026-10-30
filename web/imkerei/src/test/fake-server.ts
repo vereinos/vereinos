@@ -175,7 +175,7 @@ export class FakeServer {
   inspections: Inspection[] = [];
   /** Actions of their own; those of an inspection live in its actions. */
   actions: Action[] = [];
-  /** The feed types GET /api/users/feed-types?apiaryId= has, from EDITOR on. */
+  /** The own feed types; GET …?apiaryId= answers them too, from EDITOR on. */
   feedTypes: UserFeedType[] = [];
   fail: Record<string, number> = {};
   /** Bodies of the writing calls, as sent. */
@@ -284,6 +284,39 @@ export class FakeServer {
     return undefined;
   }
 
+  /** /api/users/feed-types: the label is unique per person (409), like the module. */
+  private feedTypeRoute(method: string, url: URL, id: string | undefined, body: Body | undefined): Response {
+    const taken = (label: unknown, except?: string) =>
+      this.feedTypes.some((f) => f.id !== except && f.label.toLowerCase() === String(label).trim().toLowerCase());
+    const conflict = json({ statusCode: 409, message: 'A feed type with this label already exists' }, 409);
+    if (!id && method === 'GET') {
+      const apiaryId = url.searchParams.get('apiaryId');
+      if (apiaryId === null) return json([...this.feedTypes].sort((a, b) => a.label.localeCompare(b.label)));
+      const role = this.role(apiaryId);
+      if (!role) return json({ statusCode: 404, message: 'Not Found' }, 404);
+      return json(role === 'VIEWER' ? [] : this.feedTypes);
+    }
+    if (!id && method === 'POST') {
+      if (body && 'archived' in body) return json({ statusCode: 400, message: 'archived cannot be set when creating' }, 400);
+      if (taken(body?.label)) return conflict;
+      const t = { ...(body as unknown as UserFeedType), label: String(body?.label).trim(), id: this.id('ft'), archived: false };
+      this.feedTypes.push(t);
+      return json(t, 201);
+    }
+    const t = this.feedTypes.find((f) => f.id === id);
+    if (!t) return json({ statusCode: 404, message: 'Not Found' }, 404);
+    if (method === 'PUT') {
+      if (body && 'label' in body && taken(body.label, t.id)) return conflict;
+      Object.assign(t, body);
+      return json(t);
+    }
+    if (method === 'DELETE') {
+      this.feedTypes = this.feedTypes.filter((f) => f !== t);
+      return new Response(null, { status: 204 });
+    }
+    return json({ statusCode: 404, message: 'Not Found' }, 404);
+  }
+
   private route(method: string, url: URL, body: Body | undefined): Response {
     const p = url.pathname.split('/').filter(Boolean);
     const notFound = json({ statusCode: 404, message: 'Not Found' }, 404);
@@ -323,7 +356,8 @@ export class FakeServer {
     if (kind === 'hives') {
       if (!id && method === 'GET') {
         const apiaryId = url.searchParams.get('apiaryId');
-        return json(this.hives.filter((h) => h.apiaryId === apiaryId && h.status === 'ACTIVE'));
+        const all = url.searchParams.get('includeInactive') === 'true';
+        return json(this.hives.filter((h) => h.apiaryId === apiaryId && (all || h.status === 'ACTIVE')));
       }
       if (!id && method === 'POST') {
         const h = hive({ ...(body as Partial<Hive>), id: this.id('h') });
@@ -356,6 +390,13 @@ export class FakeServer {
           );
         }
         return json(h);
+      }
+      if (p[3] === 'permanent' && method === 'DELETE') {
+        if (this.role(h.apiaryId) !== 'OWNER') return json({ statusCode: 403, message: 'Forbidden' }, 403);
+        this.hives = this.hives.filter((x) => x !== h);
+        this.inspections = this.inspections.filter((i) => i.hiveId !== h.id);
+        this.actions = this.actions.filter((a) => a.hiveId !== h.id);
+        return new Response(null, { status: 204 });
       }
       if (method === 'GET') return json(h);
       if (method === 'PATCH') {
@@ -416,11 +457,7 @@ export class FakeServer {
 
     if (kind === 'frame-sizes' && method === 'GET') return json(FRAME_SIZES);
 
-    if (kind === 'users' && id === 'feed-types' && method === 'GET') {
-      const role = this.role(url.searchParams.get('apiaryId') ?? '');
-      if (!role) return notFound;
-      return json(role === 'VIEWER' ? [] : this.feedTypes);
-    }
+    if (kind === 'users' && id === 'feed-types') return this.feedTypeRoute(method, url, p[3], body);
 
     if (kind === 'actions') {
       if (!id && method === 'GET') {

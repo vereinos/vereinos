@@ -1,7 +1,7 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/apiaries/apiary-list-page.tsx, without search,
 // map and photos.
-import { MapPin, Plus } from 'lucide-react';
+import { Droplets, MapPin, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
@@ -26,13 +26,31 @@ export function ApiaryListPage() {
     </Button>
   );
 
+  // Anyone may look at the own feed types; changing them needs the right to write.
+  const feedTypes = (
+    <Button asChild variant="outline">
+      <Link to="/feed-types">
+        <Droplets aria-hidden="true" />
+        {t('nav.feedTypes')}
+      </Link>
+    </Button>
+  );
+
   if (query.isPending) return <Loading />;
   if (query.isError) return <ErrorView error={query.error} retry={() => void query.refetch()} />;
   const apiaries = query.data.apiaries;
 
   return (
     <>
-      <PageHeader title={t('apiary.listTitle')} actions={apiaries.length > 0 && create} />
+      <PageHeader
+        title={t('apiary.listTitle')}
+        actions={
+          <>
+            {feedTypes}
+            {apiaries.length > 0 && create}
+          </>
+        }
+      />
       {apiaries.length === 0 ? (
         <section className="bg-surface-container-low flex flex-col items-start gap-4 rounded-large p-6">
           <h2 className="text-title-large">{t('apiary.emptyTitle')}</h2>

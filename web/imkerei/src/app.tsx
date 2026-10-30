@@ -10,6 +10,7 @@ import { ApiaryCreatePage, ApiaryEditPage } from '@/pages/apiary-form';
 import { ApiaryDetailPage } from '@/pages/apiary-detail';
 import { ApiaryListPage } from '@/pages/apiary-list';
 import { BoxConfiguratorPage } from '@/pages/box-configurator';
+import { FeedTypesPage } from '@/pages/feed-types';
 import { HiveCreatePage, HiveEditPage } from '@/pages/hive-form';
 import { HiveDetailPage } from '@/pages/hive-detail';
 import { InspectionCreatePage, InspectionEditPage } from '@/pages/inspection-form';
@@ -48,6 +49,7 @@ export function App() {
         <Route path="/apiaries/create" element={<ApiaryCreatePage />} />
         <Route path="/apiaries/:id" element={<ApiaryDetailPage />} />
         <Route path="/apiaries/:id/edit" element={<ApiaryEditPage />} />
+        <Route path="/feed-types" element={<FeedTypesPage />} />
         <Route path="/hives/create" element={<HiveCreatePage />} />
         <Route path="/hives/:id" element={<HiveDetailPage />} />
         <Route path="/hives/:id/edit" element={<HiveEditPage />} />

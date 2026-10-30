@@ -61,6 +61,13 @@ export interface Score {
   confidence: number;
 }
 
+/** A mother or an offspring as the server shows it to the reader (hiveProvenanceRefSchema). */
+export interface HiveRef {
+  id: string;
+  name: string;
+  status: HiveStatus;
+}
+
 export interface Hive {
   id: string;
   name: string;
@@ -73,6 +80,9 @@ export interface Hive {
   hiveScore: Score;
   lastInspectionDate?: string;
   lastInspectionWarnings: string[];
+  /** Only in the answer for one hive; null without a mother the reader may see. */
+  parentHive?: HiveRef | null;
+  offspring?: HiveRef[];
 }
 
 /** Body of POST /api/hives and PATCH /api/hives/{id}: never settings or boxes. */

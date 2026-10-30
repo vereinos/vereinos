@@ -2,12 +2,19 @@
 // apps/frontend/src/pages/hive/hive-detail-page (page.tsx, hive-header-stats.tsx,
 // hive-status.tsx, box-configurator/BoxStack.tsx as a compact stack to
 // read); without charts, queens and timeline (later stages).
-import { Archive, ClipboardPlus, Layers, Pencil } from 'lucide-react';
+import { Archive, ArchiveRestore, ClipboardPlus, Layers, Pencil, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
-import { useApiary, useArchiveHive, useHive, useInspections } from '@/api/hooks';
+import {
+  useApiary,
+  useArchiveHive,
+  useDeleteHivePermanently,
+  useHive,
+  useInspections,
+  useRestoreHive,
+} from '@/api/hooks';
 import { HiveStatusBadge, InspectionStatusBadge } from '@/components/badges';
 import { BoxStack } from '@/components/box-stack';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -18,6 +25,46 @@ import { ScoreList } from '@/components/score';
 import { ErrorView, Loading, MutationError } from '@/components/states';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
+import type { Hive } from '@/types';
+
+/** Mother and offspring, as far as the server shows them to the reader. */
+function Lineage({ hive }: { hive: Hive }) {
+  const { t } = useTranslation();
+  const parent = hive.parentHive;
+  const offspring = hive.offspring ?? [];
+  if (!parent && offspring.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="lineage-title">
+      <h2 id="lineage-title" className="text-title-large">
+        {t('hive.lineage.title')}
+      </h2>
+      {parent && (
+        <p className="text-body-large flex flex-wrap items-center gap-2">
+          <span>{t('hive.lineage.parent')}</span>
+          <Link to={`/hives/${parent.id}`} className="text-primary inline-flex min-h-12 min-w-0 items-center break-words underline-offset-4 hover:underline">
+            {parent.name}
+          </Link>
+          <HiveStatusBadge status={parent.status} />
+        </p>
+      )}
+      {offspring.length > 0 && (
+        <>
+          <h3 className="text-title-medium">{t('hive.lineage.offspring')}</h3>
+          <ul className="divide-outline-variant bg-surface-container-low flex flex-col divide-y rounded-large">
+            {offspring.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-4">
+                <Link to={`/hives/${c.id}`} className="text-body-large text-primary inline-flex min-h-12 min-w-0 items-center break-words underline-offset-4 hover:underline">
+                  {c.name}
+                </Link>
+                <HiveStatusBadge status={c.status} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
 
 export function HiveDetailPage() {
   const { t, i18n } = useTranslation();
@@ -30,14 +77,21 @@ export function HiveDetailPage() {
   const apiary = useApiary(hive.data?.apiaryId);
   const inspections = useInspections(id);
   const archive = useArchiveHive(id);
-  const { editHives } = usePermissions();
+  const restore = useRestoreHive(id);
+  const purge = useDeleteHivePermanently(id);
+  const { editHives, manageApiary } = usePermissions();
   const [confirming, setConfirming] = useState(false);
+  const [purging, setPurging] = useState(false);
 
   if (hive.isPending) return <Loading />;
   if (hive.isError) return <ErrorView error={hive.error} retry={() => void hive.refetch()} />;
   const h = hive.data;
   const a = apiary.data;
-  const canEdit = editHives(a?.role) && h.status !== 'ARCHIVED';
+  const isArchived = h.status === 'ARCHIVED';
+  const canEdit = editHives(a?.role) && !isArchived;
+  // Deleting for good only after archiving, and only for the keeper.
+  const canRestore = editHives(a?.role) && isArchived;
+  const canPurge = manageApiary(a?.role) && isArchived;
   const boxes = h.boxes ?? [];
   const frames = boxes.reduce((n, b) => n + b.frameCount, 0);
 
@@ -52,29 +106,55 @@ export function HiveDetailPage() {
         ]}
         subtitle={<HiveStatusBadge status={h.status} />}
         actions={
-          canEdit && (
+          canRestore ? (
             <>
-              <Button asChild variant="outline">
-                <Link to={`/hives/${h.id}/edit`}>
-                  <Pencil aria-hidden="true" />
-                  {t('action.edit')}
-                </Link>
-              </Button>
               <Button
                 variant="outline"
-                onClick={() => setConfirming(true)}
-                disabled={!online}
+                onClick={() => restore.mutate()}
+                disabled={restore.isPending || !online}
                 aria-describedby={offline.describedBy}
               >
-                <Archive aria-hidden="true" />
-                {t('hive.archive')}
+                <ArchiveRestore aria-hidden="true" />
+                {t('hive.restore')}
               </Button>
+              {canPurge && (
+                <Button
+                  variant="outline"
+                  onClick={() => setPurging(true)}
+                  disabled={!online}
+                  aria-describedby={offline.describedBy}
+                >
+                  <Trash2 aria-hidden="true" />
+                  {t('hive.purge')}
+                </Button>
+              )}
             </>
+          ) : (
+            canEdit && (
+              <>
+                <Button asChild variant="outline">
+                  <Link to={`/hives/${h.id}/edit`}>
+                    <Pencil aria-hidden="true" />
+                    {t('action.edit')}
+                  </Link>
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setConfirming(true)}
+                  disabled={!online}
+                  aria-describedby={offline.describedBy}
+                >
+                  <Archive aria-hidden="true" />
+                  {t('hive.archive')}
+                </Button>
+              </>
+            )
           )
         }
       />
-      {canEdit && offline.reason}
-      <MutationError error={archive.error} />
+      {(canEdit || canRestore) && offline.reason}
+      {isArchived && <p className="text-body-medium text-on-surface-variant">{t('hive.archivedNote')}</p>}
+      <MutationError error={archive.error ?? restore.error ?? purge.error} />
 
       <dl className="bg-surface-container-low medium:grid-cols-2 grid gap-3 rounded-large p-4">
         <div>
@@ -172,6 +252,8 @@ export function HiveDetailPage() {
         )}
       </section>
 
+      <Lineage hive={h} />
+
       <HiveActions hive={h} canEdit={canEdit} />
 
       {canEdit && (
@@ -187,6 +269,23 @@ export function HiveDetailPage() {
             archive.mutate(undefined, {
               onSuccess: () => navigate(`/apiaries/${h.apiaryId}`, { replace: true }),
               onSettled: () => setConfirming(false),
+            })
+          }
+        />
+      )}
+      {canPurge && (
+        <ConfirmDialog
+          open={purging}
+          title={t('hive.purgeTitle', { name: h.name })}
+          text={t('hive.purgeText')}
+          confirm={t('hive.purge')}
+          busy={purge.isPending}
+          disabled={!online}
+          onCancel={() => setPurging(false)}
+          onConfirm={() =>
+            purge.mutate(undefined, {
+              onSuccess: () => navigate(`/apiaries/${h.apiaryId}`, { replace: true }),
+              onSettled: () => setPurging(false),
             })
           }
         />

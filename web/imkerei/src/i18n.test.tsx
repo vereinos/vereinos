@@ -3,7 +3,7 @@ import de from './locales/de.json';
 import en from './locales/en.json';
 import { detectLanguage, LANGUAGES } from './i18n';
 import { action, apiary, box, EMPTY_OBSERVATIONS, FakeServer, feedType, hive, inspection } from './test/fake-server';
-import { click, renderApp, type } from './test/helpers';
+import { button, click, field, renderApp, submit, type } from './test/helpers';
 import { setOnline } from './test/setup';
 import {
   ACTION_TYPES,
@@ -12,6 +12,7 @@ import {
   BUILTIN_FEED_TYPES,
   EDITABLE_ACTION_TYPES,
   FEED_ENTRY_UNITS,
+  FEED_FORMS,
   HIVE_STATUSES,
   MAINTENANCE_COMPONENTS,
   MAINTENANCE_STATUSES,
@@ -47,6 +48,7 @@ describe('names', () => {
     ...ACTION_TYPES.map((v) => `actionType.${v}`),
     ...BUILTIN_FEED_TYPES.map((f) => `feedType.${f.id}`),
     ...FEED_ENTRY_UNITS.map((u) => `unit.${u}`),
+    ...FEED_FORMS.map((f) => `feedForm.${f}`),
     ...MAINTENANCE_COMPONENTS.map((c) => `maintenance.component.${c}`),
     ...MAINTENANCE_STATUSES.map((c) => `maintenance.status.${c}`),
     ...HIVE_STATUSES.map((c) => `hiveStatus.${c}`),
@@ -55,10 +57,11 @@ describe('names', () => {
   it('cover all 19 variants', () => {
     expect(BOX_VARIANTS).toHaveLength(19);
     expect(BUILTIN_FEED_TYPES).toHaveLength(10);
+    expect(FEED_FORMS).toHaveLength(8);
   });
 
   for (const [name, locale] of Object.entries({ de, en })) {
-    it(`${name} names every variant, box and action kind, feed type and unit`, () => {
+    it(`${name} names every variant, box and action kind, feed type, form and unit`, () => {
       expect(all.filter((k) => typeof lookup(locale, k) !== 'string')).toEqual([]);
     });
   }
@@ -164,7 +167,7 @@ describe('screens', () => {
       for (const b of app.container.querySelectorAll<HTMLButtonElement>('button')) {
         if (b.closest('dialog') || b.type === 'submit') continue;
         const name = b.textContent?.trim() || b.getAttribute('aria-label') || '';
-        if (/Löschen|löschen|Delete|Archivieren|Archive|bearbeiten|Edit/.test(name)) await click(b);
+        if (/Löschen|löschen|Delete|Archivieren|Archive|bearbeiten|Edit|Sorte anlegen|Add feed type/i.test(name)) await click(b);
         if (/^(Zarge hinzufügen|Add box)$/.test(name)) await click(b);
         if (/^(Aktion erfassen|Record action|Aktion hinzufügen|Add action)$/.test(name)) {
           // A valid kind saves and closes the dialog; then it opens again.
@@ -230,6 +233,38 @@ describe('screens', () => {
       await renderApp({ path: '/apiaries', language, i18nOptions });
       expect(missing).toEqual([]);
     });
+
+    // Feed types, archived hives, deleting for good and the origin, also offline.
+    it(`render feed types and archived hives in ${language} without missing keys`, async () => {
+      const { missing, i18nOptions } = missingKeys();
+      const server = new FakeServer().install();
+      seed(server);
+      server.feedTypes = [feedType(), feedType({ id: '99999999-2222-4333-8444-555555555555', label: 'Alt', form: 'CANDY', density: null, archived: true })];
+      server.hives.push(
+        hive({ id: 'h3', status: 'ARCHIVED', parentHive: { id: 'h1', name: 'Volk 1', status: 'ACTIVE' } }),
+        hive({ id: 'h4', status: 'DEAD', offspring: [{ id: 'h3', name: 'Volk 3', status: 'ARCHIVED' }] }),
+      );
+      await visit(['/feed-types', '/apiaries/a1', '/hives/h3', '/hives/h4'], language, i18nOptions);
+      // The form with its errors, a taken name and every form.
+      const app = await renderApp({ path: '/feed-types', language, i18nOptions });
+      await click(button(app.container, language === 'de' ? 'Sorte anlegen' : 'Add feed type'));
+      const d = document.querySelector('dialog[open]')!;
+      const select = d.querySelector('select')!;
+      for (const f of FEED_FORMS) await type(select, f);
+      await type(select, 'SYRUP');
+      await type(field(d, language === 'de' ? 'Dichte in g/ml (optional)' : 'Density in g/ml (optional)'), '9');
+      await submit(d, language === 'de' ? 'Speichern' : 'Save');
+      await type(field(d, 'Name'), 'Mein Sirup');
+      await type(field(d, language === 'de' ? 'Zuckergehalt (%)' : 'Sugar content (%)'), '5');
+      await type(field(d, language === 'de' ? 'Dichte in g/ml (optional)' : 'Density in g/ml (optional)'), '');
+      await submit(d, language === 'de' ? 'Speichern' : 'Save');
+      expect(d.textContent).toContain(language === 'de' ? 'Diese Sorte gibt es schon.' : 'This feed type already exists.');
+      server.feedTypes = [];
+      await renderApp({ path: '/feed-types', language, i18nOptions });
+      setOnline(false);
+      await visit(['/feed-types', '/apiaries/a1', '/hives/h3'], language, i18nOptions);
+      expect(missing).toEqual([]);
+    }, 30_000);
 
     // Boxes and actions: the hive, the configurator and the action dialogs, also offline.
     it(`render boxes and actions in ${language} without missing keys`, async () => {

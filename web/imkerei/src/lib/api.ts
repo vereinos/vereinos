@@ -12,6 +12,7 @@ import type {
   InspectionInput,
   Me,
   UserFeedType,
+  UserFeedTypeInput,
 } from '@/types';
 import { signIn } from './session';
 
@@ -59,12 +60,17 @@ export const api = {
     request<Apiary>('PATCH', `/api/apiaries/${id(apiaryId)}`, input),
   deleteApiary: (apiaryId: string) => request<void>('DELETE', `/api/apiaries/${id(apiaryId)}`),
 
-  hives: (apiaryId: string) => request<Hive[]>('GET', `/api/hives?apiaryId=${id(apiaryId)}`),
+  /** All hives of the apiary, archived, dead and sold ones too; the page splits them. */
+  hives: (apiaryId: string) => request<Hive[]>('GET', `/api/hives?apiaryId=${id(apiaryId)}&includeInactive=true`),
   hive: (hiveId: string) => request<Hive>('GET', `/api/hives/${id(hiveId)}`),
   createHive: (input: HiveInput) => request<{ id: string }>('POST', '/api/hives', input),
   updateHive: (hiveId: string, input: HiveInput) => request<Hive>('PATCH', `/api/hives/${id(hiveId)}`, input),
-  /** DELETE keeps the hive as ARCHIVED (deleting for good comes later). */
+  /** DELETE keeps the hive as ARCHIVED. */
   archiveHive: (hiveId: string) => request<Hive>('DELETE', `/api/hives/${id(hiveId)}`),
+  /** The server does not know the status before archiving: back to ACTIVE. */
+  restoreHive: (hiveId: string) => request<Hive>('PATCH', `/api/hives/${id(hiveId)}`, { status: 'ACTIVE' }),
+  /** Owners only; with boxes, inspections, actions and quick checks. Treatments stay held for the medicine record. */
+  deleteHivePermanently: (hiveId: string) => request<void>('DELETE', `/api/hives/${id(hiveId)}/permanent`),
 
   inspections: (hiveId: string) => request<Inspection[]>('GET', `/api/inspections?hiveId=${id(hiveId)}`),
   inspection: (inspectionId: string) => request<Inspection>('GET', `/api/inspections/${id(inspectionId)}`),
@@ -87,4 +93,12 @@ export const api = {
 
   /** At an apiary of someone else: the feed types of its keeper (from EDITOR on, else []). */
   feedTypes: (apiaryId: string) => request<UserFeedType[]>('GET', `/api/users/feed-types?apiaryId=${id(apiaryId)}`),
+  /** The own feed types by label, archived ones too (no apiaryId). */
+  ownFeedTypes: () => request<UserFeedType[]>('GET', '/api/users/feed-types'),
+  /** POST never sends archived: the server refuses it there. */
+  createFeedType: (input: UserFeedTypeInput) => request<UserFeedType>('POST', '/api/users/feed-types', input),
+  updateFeedType: (feedTypeId: string, input: UserFeedTypeInput | { archived: boolean }) =>
+    request<UserFeedType>('PUT', `/api/users/feed-types/${id(feedTypeId)}`, input),
+  /** Feedings keep name, density and sugar; only the link goes. */
+  deleteFeedType: (feedTypeId: string) => request<void>('DELETE', `/api/users/feed-types/${id(feedTypeId)}`),
 };

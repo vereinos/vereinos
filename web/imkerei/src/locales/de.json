@@ -11,7 +11,8 @@
     "apiaries": "Stände",
     "apiary": "Stand",
     "hive": "Volk",
-    "toApiaries": "Zu den Ständen"
+    "toApiaries": "Zu den Ständen",
+    "feedTypes": "Futtersorten"
   },
   "notFound": {
     "title": "Nicht gefunden",
@@ -62,7 +63,9 @@
     "frameDelta": "Bitte eine ganze Zahl von 1 bis 1000 angeben, z. B. 2.",
     "countFromOne": "Bitte eine ganze Zahl ab 1 angeben.",
     "tooManyBoxes": "Ein Volk hat höchstens 20 Zargen.",
-    "variantIncompatible": "Diese Variante passt nicht zur untersten Zarge."
+    "variantIncompatible": "Diese Variante passt nicht zur untersten Zarge.",
+    "sugar": "Bitte eine Zahl von 0 bis 100 angeben, z. B. 61,5.",
+    "density": "Bitte eine Zahl über 0 bis höchstens 2 angeben, z. B. 1,3, oder das Feld leer lassen."
   },
   "role": {
     "OWNER": "Eigentümer",
@@ -126,13 +129,26 @@
     "boxesLine_other": "{{count}} Zargen, {{frames}} Rähmchen",
     "archive": "Archivieren",
     "archiveTitle": "„{{name}}“ archivieren?",
-    "archiveText": "Das Volk verschwindet aus der Liste des Stands. Seine Durchsichten bleiben erhalten.",
+    "archiveText": "Das Volk steht danach am Stand unter „Archivierte Völker“ und lässt sich dort wiederherstellen. Seine Durchsichten bleiben erhalten.",
     "field": {
       "name": "Name",
       "apiary": "Stand",
       "status": "Status",
       "installationDate": "Aufgestellt am",
       "notes": "Notizen"
+    },
+    "archivedTitle": "Archivierte Völker ({{count}})",
+    "archivedHint": "Wiederherstellen setzt ein Volk wieder auf „Aktiv“.",
+    "archivedNote": "Dieses Volk ist archiviert. Wiederherstellen setzt es wieder auf „Aktiv“.",
+    "restore": "Wiederherstellen",
+    "restoreOne": "{{name}} wiederherstellen",
+    "purge": "Endgültig löschen",
+    "purgeTitle": "„{{name}}“ endgültig löschen?",
+    "purgeText": "Das Volk wird mit seinen Zargen, Durchsichten, Aktionen und Schnellkontrollen endgültig gelöscht. Das lässt sich nicht rückgängig machen. Behandlungen bleiben für das Bestandsbuch gesperrt aufbewahrt.",
+    "lineage": {
+      "title": "Herkunft",
+      "parent": "Ableger von",
+      "offspring": "Ableger"
     }
   },
   "score": {
@@ -415,5 +431,43 @@
       "winterized": "Eingewintert"
     },
     "moved": "Zarge verschoben, jetzt {{position}}."
+  },
+  "feedTypes": {
+    "title": "Futtersorten",
+    "create": "Sorte anlegen",
+    "createTitle": "Futtersorte anlegen",
+    "editTitle": "Futtersorte bearbeiten",
+    "empty": "Noch keine eigenen Futtersorten – die 10 eingebauten stehen immer zur Wahl.",
+    "listLabel": "Eigene Futtersorten",
+    "archivedTitle": "Archiviert",
+    "archivedHint": "Archivierte Sorten stehen in der Fütterung nicht zur Wahl.",
+    "sugar": "{{value}} % Zucker",
+    "density": "{{value}} g/ml",
+    "solid": "fest",
+    "edit": "{{name}} bearbeiten",
+    "archive": "{{name}} archivieren",
+    "restore": "{{name}} wiederherstellen",
+    "delete": "{{name}} löschen",
+    "deleteTitle": "„{{name}}“ löschen?",
+    "deleteText": "Die Sorte wird endgültig gelöscht. Fütterungen damit behalten Name, Dichte und Zuckergehalt.",
+    "duplicate": "Diese Sorte gibt es schon.",
+    "field": {
+      "label": "Name",
+      "form": "Form",
+      "sugarContent": "Zuckergehalt (%)",
+      "sugarContentHint": "Anteil Zucker nach Gewicht, z. B. 61,5.",
+      "density": "Dichte in g/ml (optional)",
+      "densityHint": "Für Mengen in Litern, z. B. 1,3. Leer lassen, wenn unbekannt."
+    }
+  },
+  "feedForm": {
+    "SYRUP": "Sirup",
+    "INVERT_SYRUP": "Invertsirup",
+    "FONDANT": "Futterteig (Fondant)",
+    "CANDY": "Futterteig (Candy)",
+    "DRY_SUGAR": "Trockenzucker",
+    "HONEY": "Honig",
+    "PROTEIN": "Eiweißfutter",
+    "OTHER": "Andere"
   }
 }
