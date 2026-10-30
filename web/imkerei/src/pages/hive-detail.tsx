@@ -1,0 +1,155 @@
+// After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
+// apps/frontend/src/pages/hive/hive-detail-page (page.tsx, hive-header-stats.tsx,
+// hive-status.tsx); boxes only as a line to read, without charts, queens,
+// timeline and the box configurator (later stages).
+import { Archive, ClipboardPlus, Pencil } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useNavigate, useParams } from 'react-router';
+import { Button } from '@vereinos/ui/components/button';
+import { useApiary, useArchiveHive, useHive, useInspections } from '@/api/hooks';
+import { HiveStatusBadge, InspectionStatusBadge } from '@/components/badges';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { PageHeader } from '@/components/page';
+import { ScoreList } from '@/components/score';
+import { ErrorView, Loading, MutationError } from '@/components/states';
+import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
+import { useOnline } from '@/lib/online';
+import { usePermissions } from '@/lib/permissions';
+
+export function HiveDetailPage() {
+  const { t, i18n } = useTranslation();
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const online = useOnline();
+  const hive = useHive(id);
+  const apiary = useApiary(hive.data?.apiaryId);
+  const inspections = useInspections(id);
+  const archive = useArchiveHive(id);
+  const { editHives } = usePermissions();
+  const [confirming, setConfirming] = useState(false);
+
+  if (hive.isPending) return <Loading />;
+  if (hive.isError) return <ErrorView error={hive.error} retry={() => void hive.refetch()} />;
+  const h = hive.data;
+  const a = apiary.data;
+  const canEdit = editHives(a?.role) && h.status !== 'ARCHIVED';
+  const boxes = h.boxes ?? [];
+  const frames = boxes.reduce((n, b) => n + b.frameCount, 0);
+
+  return (
+    <>
+      <PageHeader
+        title={h.name}
+        crumbs={[
+          { label: t('nav.apiaries'), to: '/apiaries' },
+          { label: a?.name ?? t('nav.apiary'), to: `/apiaries/${h.apiaryId}` },
+          { label: h.name },
+        ]}
+        subtitle={<HiveStatusBadge status={h.status} />}
+        actions={
+          canEdit && (
+            <>
+              <Button asChild variant="outline">
+                <Link to={`/hives/${h.id}/edit`}>
+                  <Pencil aria-hidden="true" />
+                  {t('action.edit')}
+                </Link>
+              </Button>
+              <Button variant="outline" onClick={() => setConfirming(true)} disabled={!online}>
+                <Archive aria-hidden="true" />
+                {t('hive.archive')}
+              </Button>
+            </>
+          )
+        }
+      />
+      <MutationError error={archive.error} />
+
+      <dl className="bg-surface-container-low medium:grid-cols-2 grid gap-3 rounded-large p-4">
+        <div>
+          <dt className="text-label-medium text-on-surface-variant">{t('hive.field.installationDate')}</dt>
+          <dd className="text-body-large">
+            {h.installationDate ? formatDate(h.installationDate, i18n.language) : t('hive.notSet')}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-label-medium text-on-surface-variant">{t('hive.boxes')}</dt>
+          <dd className="text-body-large">
+            {boxes.length === 0 ? t('hive.noBoxes') : t('hive.boxesLine', { count: boxes.length, frames })}
+          </dd>
+        </div>
+        {h.notes && (
+          <div className="medium:col-span-2">
+            <dt className="text-label-medium text-on-surface-variant">{t('hive.field.notes')}</dt>
+            <dd className="text-body-large whitespace-pre-wrap">{h.notes}</dd>
+          </div>
+        )}
+      </dl>
+
+      <ScoreList score={{ ...h.hiveScore, warnings: h.lastInspectionWarnings }} title={t('score.hiveTitle')} />
+
+      <section className="flex flex-col gap-3" aria-labelledby="inspections-title">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="inspections-title" className="text-title-large">
+            {t('inspection.listTitle')}
+          </h2>
+          {canEdit && (
+            <Button asChild>
+              <Link to={`/hives/${h.id}/inspections/create`}>
+                <ClipboardPlus aria-hidden="true" />
+                {t('inspection.create')}
+              </Link>
+            </Button>
+          )}
+        </div>
+        {inspections.isPending ? (
+          <Loading />
+        ) : inspections.isError ? (
+          <ErrorView error={inspections.error} retry={() => void inspections.refetch()} />
+        ) : inspections.data.length === 0 ? (
+          <p className="text-body-large text-on-surface-variant">{t('inspection.empty')}</p>
+        ) : (
+          <ul className="divide-outline-variant bg-surface-container-low flex flex-col divide-y rounded-large">
+            {inspections.data.map((ins) => (
+              <li key={ins.id}>
+                <Link
+                  to={`/inspections/${ins.id}`}
+                  className="hover:bg-surface-container flex min-h-12 flex-wrap items-center justify-between gap-2 px-4 py-3 first:rounded-t-large last:rounded-b-large focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+                >
+                  <span className="text-body-large">{formatDateTime(ins.date, i18n.language, ins.isAllDay)}</span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    {ins.score?.overallScore != null && (
+                      <span className="text-body-medium text-on-surface-variant">
+                        {t('score.overallValue', { value: formatNumber(ins.score.overallScore, i18n.language) })}
+                      </span>
+                    )}
+                    <InspectionStatusBadge status={ins.status} />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {canEdit && (
+        <ConfirmDialog
+          open={confirming}
+          title={t('hive.archiveTitle', { name: h.name })}
+          text={t('hive.archiveText')}
+          confirm={t('hive.archive')}
+          busy={archive.isPending}
+          disabled={!online}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() =>
+            archive.mutate(undefined, {
+              onSuccess: () => navigate(`/apiaries/${h.apiaryId}`, { replace: true }),
+              onSettled: () => setConfirming(false),
+            })
+          }
+        />
+      )}
+    </>
+  );
+}

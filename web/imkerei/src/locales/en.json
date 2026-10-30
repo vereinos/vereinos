@@ -1,0 +1,256 @@
+{
+  "app": { "name": "Beekeeping" },
+  "state": { "loading": "Loading …" },
+  "nav": {
+    "skip": "Skip to content",
+    "breadcrumbs": "Breadcrumbs",
+    "apiaries": "Apiaries",
+    "apiary": "Apiary",
+    "hive": "Hive",
+    "toApiaries": "To the apiaries"
+  },
+  "notFound": {
+    "title": "Not found",
+    "text": "This page does not exist, or it was deleted."
+  },
+  "forbidden": {
+    "title": "No permission",
+    "text": "You lack the permission for this. Ask the person who manages the apiary, or the administrators of your club."
+  },
+  "session": {
+    "redirecting": "On to sign-in …",
+    "blockedTitle": "Sign-in not possible",
+    "blocked": "Signing in did not work just now. Please try again.",
+    "signIn": "Sign in"
+  },
+  "offline": {
+    "banner": "No connection. You see what is loaded already; saving works again once you are online."
+  },
+  "error": {
+    "title": "Something went wrong",
+    "offlineTitle": "No connection",
+    "load": "The data could not be loaded. Please try again.",
+    "offline": "This does not work without network. Please try again once you are online.",
+    "invalid": "The entries do not fit like this. Please check the fields.",
+    "forbidden": "You lack the permission for this.",
+    "gone": "This does not exist any more. Maybe it was just deleted.",
+    "conflict": "That did not work because something changed meanwhile. Please reload the page.",
+    "save": "Saving did not work. Please try again."
+  },
+  "action": {
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "create": "Create",
+    "save": "Save",
+    "edit": "Edit",
+    "delete": "Delete"
+  },
+  "validation": {
+    "required": "Please fill in.",
+    "tooLong": "This is too long.",
+    "coordinate": "Please give a number in the valid range, e.g. 50.83.",
+    "date": "Please give a date.",
+    "time": "Please give a time like 14:30.",
+    "rating": "Please give a whole number from 0 to 10.",
+    "count": "Please give a whole number from 0."
+  },
+  "role": {
+    "OWNER": "Owner",
+    "EDITOR": "Shared · Edit",
+    "VIEWER": "Shared · View"
+  },
+  "inspectionType": {
+    "subjective": "Estimate (0–10)",
+    "data_driven": "Count frames"
+  },
+  "hiveStatus": {
+    "ACTIVE": "Active",
+    "INACTIVE": "Inactive",
+    "DEAD": "Dead",
+    "SOLD": "Sold",
+    "UNKNOWN": "Unknown",
+    "ARCHIVED": "Archived"
+  },
+  "inspectionStatus": {
+    "SCHEDULED": "Scheduled",
+    "OVERDUE": "Overdue",
+    "COMPLETED": "Completed",
+    "CANCELLED": "Cancelled"
+  },
+  "apiary": {
+    "listTitle": "Apiaries",
+    "create": "Create apiary",
+    "createFirst": "Create your first apiary",
+    "createTitle": "Create apiary",
+    "editTitle": "Edit apiary",
+    "emptyTitle": "No apiaries yet",
+    "emptyText": "Create your first apiary. Then you can add hives there and record inspections.",
+    "emptyTextReadOnly": "Your apiaries and those shared with you appear here.",
+    "hiveCount_one": "{{count}} hive",
+    "hiveCount_other": "{{count}} hives",
+    "noCoordinates": "No coordinates given",
+    "deleteTitle": "Delete “{{name}}”?",
+    "deleteText": "The apiary is deleted for good, with all its hives and their inspections. This cannot be undone.",
+    "field": {
+      "name": "Name",
+      "location": "Location",
+      "locationHint": "For example “Garden by the brook” or an address.",
+      "latitude": "Latitude",
+      "longitude": "Longitude",
+      "coordinates": "Coordinates",
+      "inspectionType": "Kind of inspection",
+      "inspectionTypeHint": "Estimate: strength, brood and stores from 0 to 10. Count: count the frames of each kind; the module calculates the score."
+    }
+  },
+  "hive": {
+    "listTitle": "Hives",
+    "create": "Create hive",
+    "createTitle": "Create hive",
+    "editTitle": "Edit hive",
+    "empty": "This apiary has no hives yet.",
+    "lastInspection": "Last inspection: {{date}}",
+    "noInspection": "No inspection yet",
+    "notSet": "Not given",
+    "boxes": "Boxes",
+    "noBoxes": "No boxes recorded",
+    "boxesLine_one": "{{count}} box, {{frames}} frames",
+    "boxesLine_other": "{{count}} boxes, {{frames}} frames",
+    "archive": "Archive",
+    "archiveTitle": "Archive “{{name}}”?",
+    "archiveText": "The hive leaves the list of the apiary. Its inspections are kept.",
+    "field": {
+      "name": "Name",
+      "apiary": "Apiary",
+      "status": "Status",
+      "installationDate": "Installed on",
+      "notes": "Notes"
+    }
+  },
+  "score": {
+    "hiveTitle": "Score",
+    "inspectionTitle": "Score",
+    "overallScore": "Overall",
+    "populationScore": "Population",
+    "storesScore": "Stores",
+    "queenScore": "Queen",
+    "outOfTen": "{{value}} out of 10",
+    "overallValue": "Score {{value}} out of 10",
+    "none": "Not rated"
+  },
+  "warning": {
+    "no_brood": "No brood detected",
+    "swarm_preparation": "Swarm preparation detected",
+    "supersedure": "Queen supersedure detected",
+    "unknown": "Note from the last inspection"
+  },
+  "inspection": {
+    "listTitle": "Inspections",
+    "create": "Record inspection",
+    "createTitle": "Record inspection",
+    "editTitle": "Edit inspection",
+    "detailTitle": "Inspection of {{date}}",
+    "empty": "This hive has no inspection yet.",
+    "when": "When",
+    "by": "Recorded by {{name}}",
+    "noNotes": "No notes",
+    "deleteTitle": "Delete inspection?",
+    "deleteText": "The inspection of {{date}} is deleted for good, with its actions. The boxes of the hive stay as they are.",
+    "modeHint": {
+      "subjective": "Estimate strength, brood and stores from 0 (nothing) to 10 (a lot) each. Empty fields count as not recorded.",
+      "data_driven": "Count the frames of each kind. Empty fields count as not recorded."
+    },
+    "field": {
+      "date": "Date",
+      "time": "Time",
+      "timeHint": "Without a time it counts for the whole day.",
+      "status": "Status",
+      "notes": "Notes"
+    }
+  },
+  "observation": {
+    "title": "Observations",
+    "more": "More observations",
+    "none": "No observations recorded",
+    "notRecorded": "Not recorded",
+    "yes": "Yes",
+    "no": "No",
+    "ratingHint": "0 to 10",
+    "strengthCountHint": "Frames covered with bees",
+    "queenSeen": "Queen seen",
+    "strength": "Strength",
+    "cappedBrood": "Capped brood",
+    "uncappedBrood": "Uncapped brood",
+    "honeyStores": "Honey stores",
+    "pollenStores": "Pollen stores",
+    "queenCells": "Queen cells",
+    "swarmCells": "Swarm cells",
+    "swarmCellsHint": "On the bottom or edges of the frames, often several: the bees are preparing to swarm.",
+    "supersedureCells": "Supersedure cells",
+    "supersedureCellsHint": "In the middle of a frame face, usually one or two: the bees are replacing their queen.",
+    "broodPattern": "Brood pattern",
+    "broodPatterns": {
+      "solid": "Solid",
+      "spotty": "Spotty",
+      "scattered": "Scattered",
+      "patchy": "Patchy",
+      "excellent": "Excellent",
+      "poor": "Poor"
+    },
+    "frameCounts": "Brood nest counts",
+    "totalFrames": "Frames in total",
+    "eggsFrames": "Eggs",
+    "uncappedBroodFrames": "Uncapped brood",
+    "cappedBroodFrames": "Capped brood",
+    "droneBroodFrames": "Drone brood",
+    "pollenFrames": "Pollen",
+    "nectarFrames": "Nectar",
+    "honeyFrames": "Honey",
+    "emptyFrames": "Empty / foundation",
+    "additionalTitle": "Additional observations",
+    "additional": {
+      "calm": "Calm",
+      "defensive": "Defensive",
+      "aggressive": "Aggressive",
+      "nervous": "Nervous",
+      "varroa_present": "Varroa mites present",
+      "small_hive_beetle": "Small hive beetle",
+      "wax_moths": "Wax moths",
+      "ants_present": "Ants present",
+      "healthy": "Healthy",
+      "active": "Active",
+      "sluggish": "Sluggish",
+      "thriving": "Thriving"
+    },
+    "reminderTitle": "Reminders",
+    "reminder": {
+      "honey_bound": "Honey bound",
+      "overcrowded": "Overcrowded",
+      "needs_super": "Needs a super",
+      "queen_issues": "Queen issues",
+      "requires_treatment": "Requires treatment",
+      "low_stores": "Low stores",
+      "prepare_for_winter": "Prepare for winter"
+    }
+  },
+  "actionList": {
+    "title": "Actions",
+    "empty": "This inspection has no actions."
+  },
+  "actionSummary": {
+    "feeding": "{{amount}} {{unit}} {{feed}}",
+    "frames_one": "{{count}} frame",
+    "frames_other": "{{count}} frames"
+  },
+  "actionType": {
+    "FEEDING": "Feeding",
+    "TREATMENT": "Treatment",
+    "FRAME": "Frames",
+    "HARVEST": "Harvest",
+    "BOX_CONFIGURATION": "Boxes changed",
+    "MAINTENANCE": "Maintenance",
+    "NOTE": "Note",
+    "STATUS_CHANGE": "Status change",
+    "SPLIT": "Split",
+    "OTHER": "Other"
+  }
+}

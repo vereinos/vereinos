@@ -57,20 +57,17 @@ func TestSignIn(t *testing.T) {
 	w := e.call(c, "GET", "/api/me", nil)
 	mustStatus(t, w, http.StatusOK)
 	var me struct {
-		Name   string   `json:"name"`
-		Rights []string `json:"rights"`
+		Name    string   `json:"name"`
+		Rights  []string `json:"rights"`
+		CoreURL string   `json:"coreUrl"`
 	}
 	decodeBody(t, w, &me)
 	if me.Name != anna.name || len(me.Rights) != 2 || me.Rights[0] != api.RightRead {
 		t.Fatalf("me = %+v", me)
 	}
-	// The start page greets by name.
-	r := httptest.NewRequest("GET", "/", nil)
-	r.AddCookie(c)
-	w = e.do(r)
-	mustStatus(t, w, http.StatusOK)
-	if !strings.Contains(w.Body.String(), "Anna Imkerin") || !strings.Contains(w.Body.String(), `action="/logout"`) {
-		t.Fatalf("start page: %s", w.Body.String())
+	// The UI loads the top bar from the public address of the core.
+	if me.CoreURL != issuer {
+		t.Fatalf("coreUrl = %q, want %q", me.CoreURL, issuer)
 	}
 
 	// After 60 minutes the session is gone: 401, and the next sign-in
@@ -171,25 +168,39 @@ func TestLogout(t *testing.T) {
 	mustStatus(t, e.call(c, "GET", "/api/me", nil), http.StatusUnauthorized)
 }
 
-func TestHome(t *testing.T) {
+// TestUI: the app routes go to the web UI (built or not), without a
+// session and without a CSP of its own; the server's paths stay its own.
+func TestUI(t *testing.T) {
 	e := newEnv(t)
-	w := e.do(httptest.NewRequest("GET", "/", nil))
-	if w.Code != http.StatusFound || w.Header().Get("Location") != "/login" {
-		t.Fatalf("without session: %d %s", w.Code, w.Header().Get("Location"))
+	for _, path := range []string{"/", "/apiaries", "/hives/x/edit", "/inspections/x"} {
+		w := e.do(httptest.NewRequest("GET", path, nil))
+		built := w.Code == http.StatusOK && strings.Contains(w.Header().Get("Content-Type"), "text/html")
+		notBuilt := w.Code == http.StatusNotFound && strings.Contains(w.Body.String(), "ui_not_built")
+		if !built && !notBuilt {
+			t.Errorf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+		h := w.Header()
+		if h.Get("Content-Security-Policy") != "" || h.Get("Cache-Control") != "no-store" || h.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s: headers %v", path, h)
+		}
 	}
-	c := e.signIn(anna)
-	r := httptest.NewRequest("GET", "/", nil)
-	r.AddCookie(c)
-	r.Header.Set("Accept-Language", "en-GB,en;q=0.9,de;q=0.5")
-	w = e.do(r)
-	mustStatus(t, w, http.StatusOK)
-	h := w.Header()
-	if h.Get("Content-Security-Policy") != "default-src 'self'" || h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Cache-Control") != "no-store" {
-		t.Fatalf("headers: %v", h)
+	// The API keeps its own answers, never the shell.
+	w := e.do(httptest.NewRequest("GET", "/api/me", nil))
+	mustStatus(t, w, http.StatusUnauthorized)
+	w = e.do(httptest.NewRequest("GET", "/vos/x", nil))
+	mustStatus(t, w, http.StatusUnauthorized)
+	w = e.do(httptest.NewRequest("GET", "/logout", nil))
+	if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "root") {
+		t.Errorf("GET /logout: %d %s", w.Code, w.Body.String())
 	}
-	body := w.Body.String()
-	if !strings.Contains(body, `lang="en"`) || !strings.Contains(body, "Sign out") || strings.Contains(body, "<script") {
-		t.Fatalf("page: %s", body)
+	// A fake UI shows that every other path reaches it.
+	h := api.New(api.Config{Store: failingStore{t: t}, UI: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("ui " + r.URL.Path))
+	})})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/apiaries/create", nil))
+	if rec.Body.String() != "ui /apiaries/create" {
+		t.Errorf("fake UI: %q", rec.Body.String())
 	}
 }
 

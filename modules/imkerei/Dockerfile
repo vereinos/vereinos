@@ -2,15 +2,41 @@
 # context needs go.mod and go.sum there:
 #   docker build -f modules/imkerei/Dockerfile -t vereinos-imkerei .
 # Dockerfile.dockerignore keeps the context to what the build needs.
-# The build image is pinned by digest (golang:1-alpine with Go 1.27.3 as of
-# 2026-10-21), so a moved tag cannot change the binary unnoticed. To update:
-# docker pull golang:1-alpine, then take the digest from
-#   docker image inspect golang:1-alpine --format '{{index .RepoDigests 0}}'
+# The build images are pinned by digest, so a moved tag cannot change the
+# image unnoticed. To update one: docker pull <image:tag>, then
+#   docker image inspect <image:tag> --format '{{index .RepoDigests 0}}'
+
+# The web UI (web/imkerei) with the workspace's lockfile; only the packages
+# @vereinos/imkerei needs. node:22-alpine as of 2026-09-23, as for the chat.
+FROM docker.io/library/node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS web
+WORKDIR /src/web
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 CI=1
+RUN corepack enable
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml web/.npmrc ./
+COPY web/ui/package.json ./ui/
+COPY web/app/package.json ./app/
+COPY web/topbar/package.json ./topbar/
+COPY web/chat/package.json ./chat/
+COPY web/imkerei/package.json ./imkerei/
+RUN pnpm install --frozen-lockfile --filter "@vereinos/imkerei..."
+COPY web/ui/src ./ui/src
+# File by file, so no node_modules of the host comes along, even where the
+# builder ignores Dockerfile.dockerignore (the legacy builder).
+COPY web/imkerei/index.html web/imkerei/vite.config.ts ./imkerei/
+COPY web/imkerei/public ./imkerei/public
+COPY web/imkerei/src ./imkerei/src
+# Writes to /src/modules/imkerei/internal/webui/static (see web/imkerei/vite.config.ts).
+RUN pnpm --filter @vereinos/imkerei build
+
+# golang:1-alpine with Go 1.27.3 as of 2026-10-21.
 FROM golang:1-alpine@sha256:d530cf60723abf1ffae0cd16bb546b379ec0550d2f3815e5b16ed69dbc00fba4 AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-buildvcs=false
 COPY go.mod go.sum ./
 COPY modules/imkerei ./modules/imkerei
+# Only the fresh UI build, never one from the host.
+RUN rm -rf ./modules/imkerei/internal/webui/static
+COPY --from=web /src/modules/imkerei/internal/webui/static ./modules/imkerei/internal/webui/static
 RUN go build -trimpath -ldflags="-s -w" -o /out/imkerei ./modules/imkerei/cmd/imkerei \
 	&& mkdir -p /out/data
 

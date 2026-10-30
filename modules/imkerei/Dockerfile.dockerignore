@@ -1,7 +1,21 @@
+# Allowlist: only what the image build needs (Dockerfile).
 *
 !go.mod
 !go.sum
 !LICENSE
 !modules/imkerei
+!web/package.json
+!web/pnpm-lock.yaml
+!web/pnpm-workspace.yaml
+!web/.npmrc
+!web/*/package.json
+!web/ui/src
+!web/imkerei
+**/node_modules
 modules/imkerei/**/testdata
 modules/imkerei/**/*_test.go
+modules/imkerei/internal/webui/static/*
+!modules/imkerei/internal/webui/static/.gitkeep
+web/**/*.test.ts
+web/**/*.test.tsx
+web/imkerei/src/test

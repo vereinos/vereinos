@@ -16,6 +16,7 @@ COPY web/ui/package.json ./ui/
 COPY web/app/package.json ./app/
 COPY web/topbar/package.json ./topbar/
 COPY web/chat/package.json ./chat/
+COPY web/imkerei/package.json ./imkerei/
 RUN pnpm install --frozen-lockfile --filter "@vereinos/chat..."
 COPY web/ui/src ./ui/src
 # File by file, so no node_modules of the host comes along, even where the

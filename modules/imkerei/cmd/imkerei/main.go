@@ -142,7 +142,9 @@ func run(log *slog.Logger) error {
 	go purgeHolds(ctx, st, log, ticker.C)
 
 	client := coreClient()
-	apiCfg := api.Config{Store: st, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log}
+	// The issuer is the public address of the core, where the UI loads the
+	// top bar from.
+	apiCfg := api.Config{Store: st, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log, CorePublicURL: cfg.issuer}
 	if cfg.coreURL != "" && cfg.issuer != "" {
 		keys := vosauth.NewCache(cfg.coreURL+"/oidc/jwks", client, nil, func(err error) {
 			log.Warn("imkerei: loading the JWKS of the core failed", "err", err)

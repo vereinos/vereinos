@@ -31,14 +31,14 @@ func TestLang(t *testing.T) {
 
 // Every page has its texts in every language.
 func TestCatalog(t *testing.T) {
-	pages := []Page{PageHome, PageSignedOut, PageSignInFailed, PageNotConfigured}
+	pages := []Page{PageSignedOut, PageSignInFailed, PageNotConfigured}
 	for _, lang := range Languages {
 		for _, p := range pages {
 			tx, ok := catalog[lang][p]
 			if !ok || tx.Title == "" || tx.Body == "" {
 				t.Errorf("%s/%s: missing texts", lang, p)
 			}
-			if (tx.SignIn == "") != (catalog[Languages[0]][p].SignIn == "") || (tx.SignOut == "") != (catalog[Languages[0]][p].SignOut == "") {
+			if (tx.SignIn == "") != (catalog[Languages[0]][p].SignIn == "") {
 				t.Errorf("%s/%s: buttons differ from %s", lang, p, Languages[0])
 			}
 		}
@@ -51,10 +51,10 @@ func TestCatalog(t *testing.T) {
 func TestRender(t *testing.T) {
 	r := httptest.NewRequest("GET", "/", nil)
 	w := httptest.NewRecorder()
-	Render(w, r, http.StatusOK, PageHome, `<b>Anna</b>`, "")
+	Render(w, r, http.StatusBadRequest, PageSignInFailed, `<b>x</b>`)
 	body := w.Body.String()
-	if !strings.Contains(body, "&lt;b&gt;Anna&lt;/b&gt;") || strings.Contains(body, "<b>Anna") {
-		t.Fatalf("name not escaped: %s", body)
+	if !strings.Contains(body, "&lt;b&gt;x&lt;/b&gt;") || strings.Contains(body, "<b>x") {
+		t.Fatalf("code not escaped: %s", body)
 	}
 	if strings.Contains(body, "<script") || strings.Contains(body, "style") {
 		t.Fatalf("page has scripts or styles: %s", body)

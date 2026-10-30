@@ -1,0 +1,61 @@
+import { useTranslation } from 'react-i18next';
+import { Navigate, Route, Routes } from 'react-router';
+import { Button } from '@vereinos/ui/components/button';
+import { useMe } from '@/api/hooks';
+import { Layout } from '@/components/layout';
+import { ErrorView, Loading, NotFoundPage, statusOf } from '@/components/states';
+import { signIn } from '@/lib/session';
+import { useTitle } from '@/lib/title';
+import { ApiaryCreatePage, ApiaryEditPage } from '@/pages/apiary-form';
+import { ApiaryDetailPage } from '@/pages/apiary-detail';
+import { ApiaryListPage } from '@/pages/apiary-list';
+import { HiveCreatePage, HiveEditPage } from '@/pages/hive-form';
+import { HiveDetailPage } from '@/pages/hive-detail';
+import { InspectionCreatePage, InspectionEditPage } from '@/pages/inspection-form';
+import { InspectionDetailPage } from '@/pages/inspection-detail';
+
+/** After a 401 that came right after a sign-in: no loop, sign in by hand. */
+function SignInBlocked() {
+  const { t } = useTranslation();
+  useTitle(t('session.blockedTitle'));
+  return (
+    <section className="flex flex-col items-start gap-4">
+      <h1 className="text-headline-small">{t('session.blockedTitle')}</h1>
+      <p className="text-body-large text-on-surface-variant">{t('session.blocked')}</p>
+      <Button asChild>
+        <a href="/login">{t('session.signIn')}</a>
+      </Button>
+    </section>
+  );
+}
+
+/** Routes with the paths of Stockkarte. */
+export function App() {
+  const me = useMe();
+
+  let body;
+  if (me.isPending) body = <Loading />;
+  else if (me.isError && statusOf(me.error) === 401) {
+    // api.ts started the redirect already, unless it would loop.
+    body = signIn() === 'blocked' ? <SignInBlocked /> : <ErrorView error={me.error} />;
+  } else if (me.isError) body = <ErrorView error={me.error} retry={() => void me.refetch()} />;
+  else {
+    body = (
+      <Routes>
+        <Route path="/" element={<Navigate to="/apiaries" replace />} />
+        <Route path="/apiaries" element={<ApiaryListPage />} />
+        <Route path="/apiaries/create" element={<ApiaryCreatePage />} />
+        <Route path="/apiaries/:id" element={<ApiaryDetailPage />} />
+        <Route path="/apiaries/:id/edit" element={<ApiaryEditPage />} />
+        <Route path="/hives/create" element={<HiveCreatePage />} />
+        <Route path="/hives/:id" element={<HiveDetailPage />} />
+        <Route path="/hives/:id/edit" element={<HiveEditPage />} />
+        <Route path="/hives/:hiveId/inspections/create" element={<InspectionCreatePage />} />
+        <Route path="/inspections/:id" element={<InspectionDetailPage />} />
+        <Route path="/inspections/:id/edit" element={<InspectionEditPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    );
+  }
+  return <Layout coreURL={me.data?.coreUrl ?? null}>{body}</Layout>;
+}

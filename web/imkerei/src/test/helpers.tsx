@@ -1,0 +1,122 @@
+import { QueryClientProvider } from '@tanstack/react-query';
+import type { InitOptions } from 'i18next';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { I18nextProvider } from 'react-i18next';
+import { MemoryRouter, useLocation } from 'react-router';
+import { afterEach } from 'vitest';
+import { createQueryClient } from '@/api/hooks';
+import { App } from '@/app';
+import { createI18n, type Language } from '@/i18n';
+
+const mounted: Root[] = [];
+afterEach(() => {
+  for (const root of mounted.splice(0)) act(() => root.unmount());
+});
+
+let currentPath = '/';
+function PathProbe() {
+  const l = useLocation();
+  currentPath = l.pathname + l.search;
+  return null;
+}
+
+export interface Rendered {
+  container: HTMLElement;
+  text: () => string;
+  path: () => string;
+}
+
+/** Renders the app at path with a fresh query cache and lets it load. */
+export async function renderApp({
+  path = '/',
+  language = 'de',
+  i18nOptions,
+}: { path?: string; language?: Language; i18nOptions?: InitOptions } = {}): Promise<Rendered> {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  mounted.push(root);
+  await act(async () =>
+    root.render(
+      <I18nextProvider i18n={createI18n(language, i18nOptions)}>
+        <QueryClientProvider client={createQueryClient({ retry: false })}>
+          <MemoryRouter initialEntries={[path]}>
+            <App />
+            <PathProbe />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    ),
+  );
+  await flush();
+  return { container, text: () => container.textContent ?? '', path: () => currentPath };
+}
+
+/** Lets pending promises and renders settle. */
+export async function flush() {
+  for (let i = 0; i < 6; i++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+}
+
+export async function click(el: Element | null | undefined) {
+  if (!el) throw new Error('element not found');
+  await act(async () => {
+    (el as HTMLElement).click();
+  });
+  await flush();
+}
+
+function named(el: Element, name: string) {
+  return el.textContent?.trim() === name || el.getAttribute('aria-label') === name;
+}
+
+export function button(root: ParentNode, name: string): HTMLElement {
+  const b = [...root.querySelectorAll('button, a')].find((e) => named(e, name));
+  if (!b) throw new Error(`no button or link "${name}"`);
+  return b as HTMLElement;
+}
+
+export function queryButton(root: ParentNode, name: string): HTMLElement | undefined {
+  return [...root.querySelectorAll('button, a')].find((e) => named(e, name)) as HTMLElement | undefined;
+}
+
+/** The control a <label> with this text points at. */
+export function field<T extends HTMLElement = HTMLInputElement>(root: ParentNode, label: string): T {
+  const l = [...root.querySelectorAll('label')].find((e) => e.textContent?.trim() === label);
+  if (!l) throw new Error(`no label "${label}"`);
+  const target = l.htmlFor ? document.getElementById(l.htmlFor) : l.querySelector('input');
+  if (!target) throw new Error(`label "${label}" points at nothing`);
+  return target as T;
+}
+
+/** Types into a field or picks a value of a select, as a person would. */
+export async function type(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string) {
+  await act(async () => {
+    const proto =
+      el instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : el instanceof HTMLSelectElement
+          ? HTMLSelectElement.prototype
+          : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  });
+}
+
+/** Submits the form of the page with its submit button. */
+export async function submit(root: ParentNode, name: string) {
+  const b = [...root.querySelectorAll('button[type="submit"]')].find((e) => named(e, name));
+  if (!b) throw new Error(`no submit button "${name}"`);
+  await click(b);
+}
+
+/** The names of the buttons and links one can reach (not in a closed dialog). */
+export function controls(root: ParentNode): string[] {
+  return [...root.querySelectorAll('button, a')]
+    .filter((e) => !e.closest('dialog:not([open])'))
+    .map((e) => e.textContent?.trim() ?? '');
+}
