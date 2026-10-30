@@ -2,13 +2,13 @@
 // apps/frontend/src/pages/apiaries/apiary-detail-page.tsx and
 // components/hives-layout (hive-card.tsx, hive-row.tsx); without tabs,
 // map, sharing and the layout grid.
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@vereinos/ui/components/card';
-import { useApiary, useDeleteApiary, useHives } from '@/api/hooks';
+import { useApiary, useDeleteApiary, useHives, useRestoreHive } from '@/api/hooks';
 import { HiveStatusBadge, RoleBadge } from '@/components/badges';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page';
@@ -48,6 +48,38 @@ function HiveCard({ hive }: { hive: Hive }) {
   );
 }
 
+/** An archived hive: its link and, for those who may, "Restore" (back to ACTIVE). */
+function ArchivedHive({ hive, canRestore, online, describedBy }: { hive: Hive; canRestore: boolean; online: boolean; describedBy?: string }) {
+  const { t } = useTranslation();
+  const restore = useRestoreHive(hive.id);
+  return (
+    <li className="flex flex-col gap-2 px-4 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          to={`/hives/${hive.id}`}
+          className="text-body-large text-primary inline-flex min-h-12 min-w-0 items-center break-words underline-offset-4 hover:underline"
+        >
+          {hive.name}
+        </Link>
+        {canRestore && (
+          <Button
+            type="button"
+            variant="outline"
+            aria-label={t('hive.restoreOne', { name: hive.name })}
+            onClick={() => restore.mutate()}
+            disabled={restore.isPending || !online}
+            aria-describedby={describedBy}
+          >
+            <ArchiveRestore aria-hidden="true" />
+            {t('hive.restore')}
+          </Button>
+        )}
+      </div>
+      <MutationError error={restore.error} />
+    </li>
+  );
+}
+
 export function ApiaryDetailPage() {
   const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
@@ -55,6 +87,8 @@ export function ApiaryDetailPage() {
   // Without network the buttons in the header say why they are off.
   const offline = useOfflineReason();
   const online = offline.online;
+  // The archived hives have their own reason: an id may show only once.
+  const archivedOffline = useOfflineReason();
   const apiary = useApiary(id);
   const hives = useHives(id);
   const remove = useDeleteApiary(id);
@@ -64,6 +98,9 @@ export function ApiaryDetailPage() {
   if (apiary.isPending) return <Loading />;
   if (apiary.isError) return <ErrorView error={apiary.error} retry={() => void apiary.refetch()} />;
   const a = apiary.data;
+  // Dead, sold or unknown hives stay on top with their badge; archived ones go below.
+  const current = hives.data?.filter((h) => h.status !== 'ARCHIVED') ?? [];
+  const archived = hives.data?.filter((h) => h.status === 'ARCHIVED') ?? [];
   const coordinates =
     a.latitude !== null && a.longitude !== null
       ? `${formatNumber(a.latitude, i18n.language, 5)}, ${formatNumber(a.longitude, i18n.language, 5)}`
@@ -134,16 +171,46 @@ export function ApiaryDetailPage() {
           <Loading />
         ) : hives.isError ? (
           <ErrorView error={hives.error} retry={() => void hives.refetch()} />
-        ) : hives.data.length === 0 ? (
-          <p className="text-body-large text-on-surface-variant">{t('hive.empty')}</p>
         ) : (
-          <ul className="medium:grid-cols-2 grid gap-3">
-            {hives.data.map((h) => (
-              <li key={h.id}>
-                <HiveCard hive={h} />
-              </li>
-            ))}
-          </ul>
+          <>
+            {current.length === 0 ? (
+              <p className="text-body-large text-on-surface-variant">{t('hive.empty')}</p>
+            ) : (
+              <ul className="medium:grid-cols-2 grid gap-3">
+                {current.map((h) => (
+                  <li key={h.id}>
+                    <HiveCard hive={h} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {archived.length > 0 && (
+              <details className="bg-surface-container-low rounded-large">
+                <summary className="text-title-medium flex min-h-12 cursor-pointer items-center px-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring">
+                  {t('hive.archivedTitle', { count: archived.length })}
+                </summary>
+                <div className="flex flex-col gap-1 pb-2">
+                  {editHives(a.role) && (
+                    <>
+                      <p className="text-body-medium text-on-surface-variant px-4">{t('hive.archivedHint')}</p>
+                      <div className="px-4">{archivedOffline.reason}</div>
+                    </>
+                  )}
+                  <ul className="divide-outline-variant flex flex-col divide-y">
+                    {archived.map((h) => (
+                      <ArchivedHive
+                        key={h.id}
+                        hive={h}
+                        canRestore={editHives(a.role)}
+                        online={archivedOffline.online}
+                        describedBy={archivedOffline.describedBy}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              </details>
+            )}
+          </>
         )}
       </section>
 

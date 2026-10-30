@@ -6,7 +6,7 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { signedIn } from '@/lib/session';
-import type { ActionInput, ApiaryInput, BoxInput, HiveInput, InspectionInput } from '@/types';
+import type { ActionInput, ApiaryInput, BoxInput, HiveInput, InspectionInput, UserFeedTypeInput } from '@/types';
 
 export const keys = {
   me: ['me'] as const,
@@ -21,7 +21,10 @@ export const keys = {
   actions: ['actions'] as const,
   actionsOf: (hiveId: string) => ['actions', 'list', hiveId] as const,
   frameSizes: ['frame-sizes'] as const,
+  feedTypes: ['feed-types'] as const,
   feedTypesAt: (apiaryId: string) => ['feed-types', apiaryId] as const,
+  /** Apiary IDs are UUIDs, so 'own' never clashes with feedTypesAt. */
+  ownFeedTypes: ['feed-types', 'own'] as const,
 };
 
 /**
@@ -133,6 +136,25 @@ export function useUpdateHive(id: string) {
 export function useArchiveHive(id: string) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: () => api.archiveHive(id), onSuccess: () => invalidateHives(qc) });
+}
+
+export function useRestoreHive(id: string) {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: () => api.restoreHive(id), onSuccess: () => invalidateHives(qc) });
+}
+
+/** Gone for good: its queries go, mother and offspring (in ['hives']) load anew. */
+export function useDeleteHivePermanently(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.deleteHivePermanently(id),
+    onSuccess: async () => {
+      qc.removeQueries({ queryKey: keys.hive(id) });
+      qc.removeQueries({ queryKey: keys.inspectionsOf(id) });
+      qc.removeQueries({ queryKey: keys.actionsOf(id) });
+      await invalidateHives(qc);
+    },
+  });
 }
 
 export function useInspections(hiveId: string | undefined) {
@@ -259,4 +281,35 @@ export function useFeedTypes(apiaryId: string | undefined) {
     enabled: !!apiaryId,
     staleTime: 60_000,
   });
+}
+
+/** The own feed types, archived ones too. Only in the query cache. */
+export function useOwnFeedTypes() {
+  return useQuery({ queryKey: keys.ownFeedTypes, queryFn: api.ownFeedTypes });
+}
+
+/** Every change reaches the lists per apiary of the feeding dialog too. */
+function invalidateFeedTypes(qc: QueryClient) {
+  return qc.invalidateQueries({ queryKey: keys.feedTypes });
+}
+
+export function useCreateFeedType() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UserFeedTypeInput) => api.createFeedType(input),
+    onSuccess: () => invalidateFeedTypes(qc),
+  });
+}
+
+export function useUpdateFeedType() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: UserFeedTypeInput | { archived: boolean } }) => api.updateFeedType(id, input),
+    onSuccess: () => invalidateFeedTypes(qc),
+  });
+}
+
+export function useDeleteFeedType() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: string) => api.deleteFeedType(id), onSuccess: () => invalidateFeedTypes(qc) });
 }

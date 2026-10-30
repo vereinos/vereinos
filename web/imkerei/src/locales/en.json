@@ -11,7 +11,8 @@
     "apiaries": "Apiaries",
     "apiary": "Apiary",
     "hive": "Hive",
-    "toApiaries": "To the apiaries"
+    "toApiaries": "To the apiaries",
+    "feedTypes": "Feed types"
   },
   "notFound": {
     "title": "Not found",
@@ -62,7 +63,9 @@
     "frameDelta": "Please enter a whole number from 1 to 1000, e.g. 2.",
     "countFromOne": "Please enter a whole number from 1.",
     "tooManyBoxes": "A hive has at most 20 boxes.",
-    "variantIncompatible": "This variant does not fit the bottom box."
+    "variantIncompatible": "This variant does not fit the bottom box.",
+    "sugar": "Please enter a number from 0 to 100, e.g. 61.5.",
+    "density": "Please enter a number above 0 and at most 2, e.g. 1.3, or leave the field empty."
   },
   "role": {
     "OWNER": "Owner",
@@ -126,13 +129,26 @@
     "boxesLine_other": "{{count}} boxes, {{frames}} frames",
     "archive": "Archive",
     "archiveTitle": "Archive “{{name}}”?",
-    "archiveText": "The hive leaves the list of the apiary. Its inspections are kept.",
+    "archiveText": "The colony then shows at the apiary under “Archived colonies” and can be restored there. Its inspections are kept.",
     "field": {
       "name": "Name",
       "apiary": "Apiary",
       "status": "Status",
       "installationDate": "Installed on",
       "notes": "Notes"
+    },
+    "archivedTitle": "Archived colonies ({{count}})",
+    "archivedHint": "Restoring sets a colony back to “Active”.",
+    "archivedNote": "This colony is archived. Restoring sets it back to “Active”.",
+    "restore": "Restore",
+    "restoreOne": "Restore {{name}}",
+    "purge": "Delete for good",
+    "purgeTitle": "Delete “{{name}}” for good?",
+    "purgeText": "The colony is deleted for good with its boxes, inspections, actions and quick checks. This cannot be undone. Treatments are kept locked for the medicine record.",
+    "lineage": {
+      "title": "Origin",
+      "parent": "Split from",
+      "offspring": "Splits"
     }
   },
   "score": {
@@ -415,5 +431,43 @@
       "winterized": "Winterized"
     },
     "moved": "Box moved, now {{position}}."
+  },
+  "feedTypes": {
+    "title": "Feed types",
+    "create": "Add feed type",
+    "createTitle": "Add feed type",
+    "editTitle": "Edit feed type",
+    "empty": "No feed types of your own yet – the 10 built-in ones are always available.",
+    "listLabel": "Your feed types",
+    "archivedTitle": "Archived",
+    "archivedHint": "Archived feed types are not offered for feedings.",
+    "sugar": "{{value}} % sugar",
+    "density": "{{value}} g/ml",
+    "solid": "solid",
+    "edit": "Edit {{name}}",
+    "archive": "Archive {{name}}",
+    "restore": "Restore {{name}}",
+    "delete": "Delete {{name}}",
+    "deleteTitle": "Delete “{{name}}”?",
+    "deleteText": "The feed type is deleted for good. Feedings with it keep name, density and sugar content.",
+    "duplicate": "This feed type already exists.",
+    "field": {
+      "label": "Name",
+      "form": "Form",
+      "sugarContent": "Sugar content (%)",
+      "sugarContentHint": "Share of sugar by weight, e.g. 61.5.",
+      "density": "Density in g/ml (optional)",
+      "densityHint": "For amounts in litres, e.g. 1.3. Leave empty if unknown."
+    }
+  },
+  "feedForm": {
+    "SYRUP": "Syrup",
+    "INVERT_SYRUP": "Invert syrup",
+    "FONDANT": "Fondant",
+    "CANDY": "Candy",
+    "DRY_SUGAR": "Dry sugar",
+    "HONEY": "Honey",
+    "PROTEIN": "Protein feed",
+    "OTHER": "Other"
   }
 }

@@ -54,6 +54,11 @@ export const getBuiltinFeedType = (id: string | undefined) => BUILTIN_FEED_TYPES
 export const FEED_FORMS = ['SYRUP', 'INVERT_SYRUP', 'FONDANT', 'CANDY', 'DRY_SUGAR', 'HONEY', 'PROTEIN', 'OTHER'] as const;
 export type FeedForm = (typeof FEED_FORMS)[number];
 
+/** Forms that flow: only these have a density (g/ml). */
+export const LIQUID_FEED_FORMS: readonly FeedForm[] = ['SYRUP', 'INVERT_SYRUP', 'HONEY', 'OTHER'];
+export const MAX_FEED_LABEL = 80;
+export const MAX_FEED_DENSITY = 2;
+
 /** A feed type of one's own (GET /api/users/feed-types). */
 export interface UserFeedType {
   id: string;
@@ -62,6 +67,14 @@ export interface UserFeedType {
   density: number | null;
   sugarContent: number;
   archived: boolean;
+}
+
+/** Body of POST /api/users/feed-types and of PUT without archived. */
+export interface UserFeedTypeInput {
+  label: string;
+  form: FeedForm;
+  density: number | null;
+  sugarContent: number;
 }
 
 export interface FeedingDetails {
