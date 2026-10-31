@@ -271,7 +271,7 @@ describe('screens', () => {
       const { missing, i18nOptions } = missingKeys();
       const server = new FakeServer().install();
       seed(server);
-      await visit(['/hives/h1', '/hives/h1/boxes', '/hives/h1/inspections/create', '/inspections/i1/edit'], language, i18nOptions);
+      await visit(['/hives/h1', '/hives/h1/boxes', '/hives/h1/split', '/hives/h1/inspections/create', '/inspections/i1/edit'], language, i18nOptions);
       setOnline(false);
       await visit(['/hives/h1', '/hives/h1/boxes'], language, i18nOptions);
       expect(missing).toEqual([]);

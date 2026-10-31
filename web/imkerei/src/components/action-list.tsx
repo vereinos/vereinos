@@ -8,13 +8,18 @@ import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { actionSummary } from '@/lib/actions';
 import { formatDateTime } from '@/lib/format';
-import type { Action } from '@/types';
+import type { Action, Hive } from '@/types';
+import { SplitLines } from './split-action';
 
 /** The server writes the note of the box log in English; the summary says it. */
 const hideNotes = (a: Pick<Action, 'type'>) => a.type === 'BOX_CONFIGURATION';
 
-/** One action: kind, summary, notes; date, author and inspection when known. */
-export function ActionItem({ action, extra, actions }: { action: Action; extra?: ReactNode; actions?: ReactNode }) {
+/**
+ * One action: kind, summary, notes; date, author and inspection when known.
+ * With the hive a SPLIT also says its role, links the other hive and names
+ * what happened to the queen.
+ */
+export function ActionItem({ action, hive, extra, actions }: { action: Action; hive?: Hive; extra?: ReactNode; actions?: ReactNode }) {
   const { t, i18n } = useTranslation();
   const summary = actionSummary(action, t, i18n.language);
   return (
@@ -22,6 +27,7 @@ export function ActionItem({ action, extra, actions }: { action: Action; extra?:
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="text-title-small break-words">{t([`actionType.${action.type}`, 'actionType.OTHER'])}</p>
         {summary && <p className="text-body-medium break-words">{summary}</p>}
+        {hive && action.type === 'SPLIT' && <SplitLines action={action} hive={hive} />}
         {action.notes && action.notes !== summary && !hideNotes(action) && (
           <p className="text-body-medium text-on-surface-variant break-words whitespace-pre-wrap">{action.notes}</p>
         )}
@@ -48,7 +54,7 @@ export function ActionMeta({ action }: { action: Action }) {
   );
 }
 
-/** Buttons to change and delete an action, each named after it for screen readers. */
+/** Buttons to change and delete an action, each named after it for screen readers; without onDelete only the pen. */
 export function ActionButtons({
   label,
   onEdit,
@@ -58,7 +64,7 @@ export function ActionButtons({
 }: {
   label: string;
   onEdit: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
   deleteDisabled?: boolean;
   deleteDescribedBy?: string;
 }) {
@@ -68,17 +74,19 @@ export function ActionButtons({
       <Button type="button" variant="ghost" size="icon" aria-label={t('actionList.edit', { name: label })} onClick={onEdit}>
         <Pencil aria-hidden="true" />
       </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label={t('actionList.delete', { name: label })}
-        onClick={onDelete}
-        disabled={deleteDisabled}
-        aria-describedby={deleteDescribedBy}
-      >
-        <Trash2 aria-hidden="true" />
-      </Button>
+      {onDelete && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={t('actionList.delete', { name: label })}
+          onClick={onDelete}
+          disabled={deleteDisabled}
+          aria-describedby={deleteDescribedBy}
+        >
+          <Trash2 aria-hidden="true" />
+        </Button>
+      )}
     </>
   );
 }

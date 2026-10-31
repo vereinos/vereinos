@@ -456,7 +456,7 @@ describe('actions of a hive', () => {
     expect(app.container.querySelector('header')?.textContent).toContain('Tot');
   });
 
-  it('treatments, splits and the box log only show; inspections link', async () => {
+  it('treatments and the box log only show, a split only changes; inspections link', async () => {
     const server = new FakeServer().install();
     seed(server, [
       action({ id: 'x1', type: 'TREATMENT', details: { type: 'TREATMENT', product: 'Oxalsäure', quantity: 50, unit: 'ml' } }),
@@ -471,7 +471,9 @@ describe('actions of a hive', () => {
     expect(app.text()).not.toContain('Box configuration updated');
     expect(app.text()).toContain('von Bernd Helfer');
     const named = controls(app.container).filter((n) => /bearbeiten|löschen/.test(n) && n !== 'Zargen bearbeiten');
-    expect(named).toEqual(['Notiz Weisel gesehen bearbeiten', 'Notiz Weisel gesehen löschen']);
+    // The split has a pen but no delete; without the other hive no "Rückgängig".
+    expect(named).toEqual(['Notiz Weisel gesehen bearbeiten', 'Notiz Weisel gesehen löschen', 'Ableger 2 Rähmchen umgesetzt bearbeiten']);
+    expect(controls(app.container).filter((n) => n.startsWith('Rückgängig'))).toEqual([]);
     await click(button(app.container, 'Zur Durchsicht'));
     expect(app.path()).toBe('/inspections/i1');
   });

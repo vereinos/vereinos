@@ -65,7 +65,11 @@
     "tooManyBoxes": "Ein Volk hat höchstens 20 Zargen.",
     "variantIncompatible": "Diese Variante passt nicht zur untersten Zarge.",
     "sugar": "Bitte eine Zahl von 0 bis 100 angeben, z. B. 61,5.",
-    "density": "Bitte eine Zahl über 0 bis höchstens 2 angeben, z. B. 1,3, oder das Feld leer lassen."
+    "density": "Bitte eine Zahl über 0 bis höchstens 2 angeben, z. B. 1,3, oder das Feld leer lassen.",
+    "splitCount": "Bitte eine ganze Zahl von 0 bis zur Zahl der Rähmchen dieser Zarge angeben.",
+    "splitNone": "Bitte mindestens ein Rähmchen für den Ableger angeben.",
+    "splitTooMany": "Ein Ableger nimmt höchstens {{max}} Rähmchen.",
+    "queenDisposition": "Bitte auswählen, wo die Königin ist."
   },
   "role": {
     "OWNER": "Eigentümer",
@@ -469,5 +473,94 @@
     "HONEY": "Honig",
     "PROTEIN": "Eiweißfutter",
     "OTHER": "Andere"
+  },
+  "queenDisposition": {
+    "STAYED_WITH_SOURCE": "Königin bleibt im Muttervolk",
+    "MOVED_TO_NEW": "Königin kommt in den Ableger",
+    "NEW_IS_QUEENLESS": "Ableger ist weisellos",
+    "unknown": "Verbleib der Königin unbekannt"
+  },
+  "split": {
+    "title": "Ableger bilden",
+    "subtitle": "Muttervolk: {{name}}",
+    "start": "Ableger bilden",
+    "noBrood": "Dieses Volk hat keine Bruträhmchen, aus denen ein Ableger entstehen kann.",
+    "noBroodReason": "Ein Ableger braucht Rähmchen in einer Brutzarge. Trage sie unter „Zargen bearbeiten“ ein.",
+    "toHive": "Zum Volk",
+    "defaultName": "{{name}} Ableger",
+    "steps": "Schritte",
+    "stepOf": "Schritt {{n}} von {{total}}",
+    "step1": {
+      "title": "Rähmchen",
+      "hint": "Wie viele Rähmchen kommen aus welcher Brutzarge in den Ableger? Die Zargen stehen von oben nach unten.",
+      "box": "Brutzarge {{n}}",
+      "of": "von {{max}}",
+      "total_one": "Zusammen {{count}} Rähmchen",
+      "total_other": "Zusammen {{count}} Rähmchen"
+    },
+    "step2": {
+      "title": "Neues Volk",
+      "name": "Name des Ablegers",
+      "date": "Datum",
+      "dateHint": "Gilt auch als Aufstelldatum des Ablegers.",
+      "apiary": "Stand des Ablegers",
+      "apiaryHint": "Zur Wahl stehen deine eigenen Stände.",
+      "apiaryOnly": "Der Ableger kommt an den Stand des Muttervolks."
+    },
+    "step3": {
+      "title": "Königin und Notiz",
+      "queen": "Verbleib der Königin",
+      "notes": "Notiz (optional)",
+      "notesHint": "Steht an beiden Völkern."
+    },
+    "summary": {
+      "title": "Zusammenfassung",
+      "frames": "Rähmchen",
+      "boxFrames_one": "Brutzarge {{n}}: {{count}}",
+      "boxFrames_other": "Brutzarge {{n}}: {{count}}"
+    },
+    "changed": "Die Zargen haben sich seit dem Merken geändert. Bitte prüfe die Rähmchen.",
+    "back": "Zurück",
+    "next": "Weiter",
+    "submit": "Ableger bilden",
+    "later": {
+      "button": "Später",
+      "hint": "Später merkt sich die Schritte auf diesem Gerät für höchstens 7 Tage. Die Notiz wird nicht gemerkt.",
+      "failed": "Dieser Browser kann nichts merken. Bilde den Ableger jetzt oder fange später neu an."
+    },
+    "error": {
+      "stale": "Die Zargen haben sich geändert – bitte Rähmchen prüfen.",
+      "forbidden": "Keine Berechtigung – der Ziel-Stand muss derselben Halterin oder demselben Halter gehören.",
+      "notFound": "Nicht gefunden. Vielleicht wurde das Volk oder der Stand gerade gelöscht."
+    },
+    "reminder": {
+      "title": "Angefangener Ableger vom {{date}}",
+      "text": "Du hast hier einen Ableger angefangen und gemerkt.",
+      "resume": "Fortsetzen",
+      "drop": "Jetzt nicht"
+    },
+    "role": {
+      "SOURCE": "Ableger gebildet",
+      "SOURCE_to": "Ableger gebildet →",
+      "NEW": "Als Ableger entstanden",
+      "NEW_to": "Ableger von"
+    },
+    "edit": {
+      "title": "Ableger bearbeiten",
+      "hint": "Das Datum gilt für beide Völker und als Aufstelldatum des Ablegers. Rähmchen und Königin bleiben, wie sie sind."
+    },
+    "undo": {
+      "button": "Rückgängig",
+      "named": "Rückgängig: {{name}}",
+      "title": "Ableger rückgängig machen?",
+      "text_one": "{{count}} Rähmchen geht auf die unterste Brutzarge des Muttervolks zurück, der Ableger wird mit seinen Zargen gelöscht.",
+      "text_other": "Die {{count}} Rähmchen gehen auf die unterste Brutzarge des Muttervolks zurück, der Ableger wird mit seinen Zargen gelöscht.",
+      "confirm": "Rückgängig machen",
+      "conflictTitle": "Der Ableger hat schon eigene Einträge",
+      "conflictText": "Die Tochter hat schon eigene Einträge (Durchsichten, Aktionen, Schnellkontrollen, Ableger). Rückgängig löscht sie endgültig. Behandlungen bleiben für das Bestandsbuch gesperrt aufbewahrt.",
+      "force": "Trotzdem rückgängig",
+      "ownerOnly": "Das kann nur die Halterin oder der Halter des Stands.",
+      "close": "Schließen"
+    }
   }
 }
