@@ -34,6 +34,10 @@ Dashboard: `go run ./factory/serve` im Repo-Wurzelverzeichnis (Linux, macOS, Win
 | `factory/jobs/<id>/` | `spec.md`, `build.md`, `review-<lens>-<runde>.md`, `decision.md` – je Agent nur seine Datei (nicht in Git) |
 | `factory/dashboard.html` | liest `board.json` und die Job-Dateien |
 
+## Browserprüfung
+
+`./scripts/browsercheck [--module imkerei] [--flow <name>]` startet das echte Modul-Image hinter dem echten Ingress des Kerns (Testkern) und klickt die Abläufe aus `web/e2e/flows/` in Chromium durch; Exit 0 grün, 1 Befunde, 2 Prüfung lief nicht, Bericht `report.md` (siehe [docs/browserpruefung.md](../docs/browserpruefung.md)).
+
 ## Regeln
 
 - Jeder Job hat Branch `factory/<id>` und Worktree `.worktrees/<id>`; nach dem Merge wird beides entfernt. So laufen mehrere Jobs gleichzeitig, ohne sich zu stören.

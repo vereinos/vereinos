@@ -300,3 +300,31 @@ func TestNoDevelopmentFlags(t *testing.T) {
 		}
 	}
 }
+
+// The test core of the browser check (core/cmd/vos-testcore) signs anyone
+// in without asking; it is never built by scripts/release nor packed by
+// build-deb (docs/browserpruefung.md).
+func TestTestCoreNotReleased(t *testing.T) {
+	want := []string{"vos", "vos-core", "vos-supervisor"}
+	for _, tc := range []struct {
+		file    string
+		pattern *regexp.Regexp
+	}{
+		{filepath.Join("..", "scripts", "release"), regexp.MustCompile(`(?m)^PROGRAMS="([^"]*)"$`)},
+		{"build-deb", regexp.MustCompile(`(?m)^for p in ([a-z -]+); do$`)},
+	} {
+		content := read(t, tc.file)
+		m := tc.pattern.FindStringSubmatch(content)
+		if m == nil {
+			t.Fatalf("%s: no list of programs", tc.file)
+		}
+		got := strings.Fields(m[1])
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s builds or packs %v, want %v", tc.file, got, want)
+		}
+		if strings.Contains(content, "vos-testcore") {
+			t.Errorf("%s names vos-testcore", tc.file)
+		}
+	}
+}

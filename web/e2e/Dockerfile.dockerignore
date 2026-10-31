@@ -1,0 +1,11 @@
+# Allowlist: only what the image build needs (Dockerfile).
+*
+!web/package.json
+!web/pnpm-lock.yaml
+!web/pnpm-workspace.yaml
+!web/.npmrc
+!web/*/package.json
+!web/e2e
+!web/imkerei/src/locales
+!web/topbar/src/locales
+**/node_modules

@@ -1,0 +1,20 @@
+# Allowlist: only what the image build needs (Dockerfile).
+*
+!go.mod
+!go.sum
+!LICENSE
+!core
+!web/package.json
+!web/pnpm-lock.yaml
+!web/pnpm-workspace.yaml
+!web/.npmrc
+!web/*/package.json
+!web/ui/src
+!web/topbar
+**/node_modules
+**/*_test.go
+**/testdata
+core/internal/webui/static/*
+!core/internal/webui/static/.gitkeep
+web/**/*.test.ts
+web/**/*.test.tsx

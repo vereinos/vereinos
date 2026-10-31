@@ -144,6 +144,8 @@ cd ..
 
 Für `pnpm dev` muss der Kern parallel laufen (zweites Terminal), und zwar mit `VOS_PUBLIC_URL=http://localhost:5173`: Anmeldung (Passkeys) und CSRF-Schutz akzeptieren nur die eingestellte öffentliche Adresse. Aus demselben Grund die Oberfläche über `http://localhost:…` öffnen, nicht über `127.0.0.1` (siehe [Konfiguration](docs/konfiguration.md#öffentliche-adresse)). Beim ersten Start ohne Konto steht der Einmal-Code für `/einrichten` in der Ausgabe des Kerns. Nach `pnpm build` den Kern neu starten bzw. neu bauen, denn die Oberfläche wird beim Kompilieren eingebettet.
 
+Abläufe einer Modul-Oberfläche im echten Browser (360 px und Desktop, hell und dunkel, CSP, Konsole, axe) prüft `./scripts/browsercheck`, nur mit Docker; Abläufe liegen in `web/e2e/flows/` (siehe [Browserprüfung](docs/browserpruefung.md)).
+
 Regeln: Farben nur über die Tokens aus `web/ui` (keine `#hex`-, `rgb(`- oder Tailwind-Palettenklassen – ein Test prüft das), jeder Text über `web/app/src/locales/{de,en}.json`, keine Inline-Skripte oder -Styles (CSP `default-src 'self'`), keine Webfonts oder CDNs. Neue Pakete nur mit Begründung; `.npmrc` pinnt Versionen exakt.
 
 ## Claude Code im Team

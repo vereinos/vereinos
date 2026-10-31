@@ -1,0 +1,164 @@
+# Browserprüfung
+
+`./scripts/browsercheck` klickt die Abläufe einer Modul-Oberfläche in einem echten Browser durch, so wie es sonst ein Mensch von Hand tut („Handablauf bei 360 px, CSP-Konsole, axe“). Die Prüfung braucht nur Docker. Auf dem Rechner wird nichts installiert und nichts heruntergeladen, und `node_modules` des Rechners wird nicht benutzt. Die Fabrik-Stationen (builder, approver) können sie selbst aufrufen.
+
+## Aufruf
+
+```sh
+./scripts/browsercheck                          # Imkerei: Selbsttest + alle Abläufe, Ergebnis in .cache/browsercheck/<zeit>/
+./scripts/browsercheck --flow planung           # nur ein Ablauf (auch imkerei/planung)
+./scripts/browsercheck --out /tmp/bc            # eigener Ergebnisordner
+./scripts/browsercheck --selftest               # nur der Selbsttest: Exit 1 mit genau csp, console, axe, overflow
+./scripts/browsercheck --break-secret           # Modul mit falschem Secret: prüft, dass der Aufbau mit Exit 2 scheitert
+./scripts/browsercheck --help                   # kurze Hilfe, Exit 0
+```
+
+Läuft unter Linux und unter Windows (Git Bash mit Docker Desktop), wie `scripts/go-run`. Ein warmer Lauf (Images im Docker-Cache) dauert rund 2½ Minuten; der erste Lauf baut drei Images und lädt das Playwright-Image (etwa 3,5 GB), das dauert je nach Leitung 5 bis 15 Minuten.
+
+**Für Agenten:** Viele Werkzeuge brechen einen Befehl nach wenigen Minuten ab. Deshalb `./scripts/browsercheck` im Hintergrund starten und auf sein Ende warten, nicht in einer Schleife abfragen. Spätestens nach 15 Minuten im Browser-Teil ist Schluss (Zeitlimit, Exit 2). Das Ergebnis steht dann in `report.md` des Ausgabeordners, die letzte Zeile der Ausgabe nennt ihn.
+
+**Exit-Code**
+
+| Exit | Bedeutung |
+| --- | --- |
+| `0` | grün: alle Abläufe in allen Projekten ohne Befund (bekannte Befunde aus `allow.ts` ausgenommen, siehe unten) |
+| `1` | Befunde: die Oberfläche hat Fehler (oder ein Schritt ging nicht) |
+| `2` | Die Prüfung lief nicht: Docker aus, Build, Start, `/vos/health`, falsches Secret, Zeitlimit, ein kaputter Selbsttest oder ein falscher Aufruf |
+
+So können Agenten „Oberfläche kaputt“ (1) von „Prüfung lief nicht“ (2) unterscheiden. Was bei 1 und 2 zu tun ist, steht unter [Fehler verstehen](#fehler-verstehen).
+
+**Ergebnis** im Ausgabeordner:
+
+- `report.md`: höchstens 40 Zeilen, deutsch, zuerst die Befunde. Derselbe Befund in mehreren Läufen ist eine Zeile, mit den betroffenen Projekten („in 2 Läufen: desktop-dunkel, mobile-dunkel“ oder „alle 4 Projekte“). Darunter die Zahl der Hinweise und der ausgenommenen bekannten Befunde und die Zeile `Ordner:` mit dem Ausgabeordner; die Pfade der Screenshots sind relativ dazu.
+- `report.json`: `result` (`ok`, `findings`, `setup_failed`), `duration_s`, `csp.module` (der CSP-Header, den die Modul-Seite wirklich bekam), `selftest`, und je Ablauf und Projekt `status`, `findings[]` (`kind`, `page`, `step`, `detail`, `screenshot`), `hints[]`, `allowed[]` (ausgenommene bekannte Befunde) und `screenshots[]`.
+- `screenshots/<ablauf>/<projekt>/NN-<schritt>.png`, ein Bild je Prüfschritt, nach einem Fehler zusätzlich `NN-fehler.png`.
+- `traces/<ablauf>/<projekt>/trace.zip` je rotem Lauf und `trace.zip` (der erste davon). Ansehen ohne Installation: die Datei auf <https://trace.playwright.dev> ziehen (der Viewer läuft im Browser, die Datei verlässt den Rechner nicht). Oder mit dem Runner-Image, dann unter <http://localhost:9323>:
+  ```sh
+  MSYS_NO_PATHCONV=1 docker run --rm -p 127.0.0.1:9323:9323 -v "$(pwd -W 2>/dev/null || pwd)/<ordner>:/out:ro" \
+    --entrypoint /src/web/e2e/node_modules/.bin/playwright vereinos-browsercheck/runner \
+    show-trace --host 0.0.0.0 --port 9323 /out/trace.zip
+  ```
+  Für Agenten genügen meist `report.md` und der Screenshot des Befunds.
+- `build.log`, `testcore.log`, `module.log`: was beim Bauen und Starten passierte (`build.log` beginnt mit `docker info`).
+
+Berichte, Screenshots und Traces enthalten nur Testdaten. `.cache/` ist nicht in Git.
+
+## Aufbau
+
+```
+Chromium (Runner) ──► 127.0.0.1:8399  vos-testcore ──► Ingress des Kerns ──► 127.0.0.1:8080  Modul-Image
+                       localhost:8399           (core/internal/ingress)
+                       imkerei-test2345.localhost:8399
+```
+
+Drei Container teilen sich einen Netz-Namensraum in einem internen Docker-Netz, also ohne Weg nach draußen:
+
+1. **Testkern** `core/cmd/vos-testcore` (Go, nur Standardbibliothek und Kern-Pakete). Er lauscht nur auf `127.0.0.1:8399` und verweigert jede andere Adresse. `public_url` ist `http://localhost:8399`, das Modul liegt unter `http://<id>-test2345.localhost:8399` (Chromium löst `*.localhost` selbst auf Loopback auf). Davor sitzt der **echte** Ingress des Kerns: dieselbe Standard-CSP, dieselben Cookie- und Header-Regeln, `/vos/*` am Modul-Host ist `404`. Nachgebaut sind nur:
+   - OIDC: Discovery, `/oidc/jwks` (Schlüssel bei jedem Start neu, nur im Speicher), `/oidc/authorize` (meldet die Testperson ohne Rückfrage an, prüft `redirect_uri`, PKCE S256 und `nonce`) und `/oidc/token` (Basic-Auth mit dem Secret aus der Datei, Code nur einmal). Die Claims folgen [Modul-Anmeldung](module-anmeldung.md#angaben-claims).
+   - `/api/v1/module/members` mit drei erfundenen Mitgliedern.
+   - `/sdk/topbar.v1.js` (gebaut aus `web/topbar`) und `/api/v1/topbar` (der Handler des Kerns mit festen Daten, also dieselben CORS-Regeln).
+   - Testperson „Anna Imkerin“ mit den Rechten, die `scripts/browsercheck` je Modul nennt (Imkerei: `imkerei.staende.lesen`, `imkerei.staende.schreiben`).
+2. **Modul**: das echte Image aus `modules/<id>/Dockerfile`, gestartet wie vom Supervisor: `--read-only`, `--cap-drop ALL`, `no-new-privileges`, Benutzer 65532, Speicher- und CPU-Grenzen aus `module.json`, das Secret als Datei, `/data` als tmpfs. Jeder Lauf beginnt also mit einer leeren Datenbank.
+3. **Runner** `web/e2e/Dockerfile`: `mcr.microsoft.com/playwright` (per Digest gepinnt, Browser im Image) mit `@playwright/test` und `@axe-core/playwright` aus `pnpm-lock.yaml`.
+
+Das Secret entsteht bei jedem Lauf neu in einer Temp-Datei, die am Ende gelöscht wird. Ein `trap` räumt Container und Netz auch bei Abbruch weg (`docker ps` ist danach leer).
+
+Der Testkern ist ein Testwerkzeug. `scripts/release` baut ihn nicht, `packaging/build-deb` packt ihn nicht ein (ein Test in `packaging/packaging_test.go` hält das fest).
+
+**Warum nicht der echte Kern?** Er braucht die Einrichtung mit Einmal-Code, einen Admin mit Passkey und TOTP, Rollen und Supervisor mit Docker-Socket, und seine Oberflächen ändern sich ständig. Die reine SPA gegen `fake-server.ts` prüft dagegen weder die echte CSP noch Auslieferung und Anmeldung. Der Testkern nimmt das echte Modul-Image und den echten Ingress, also genau die Stelle, an der die CSP entsteht.
+
+## Was geprüft wird
+
+Vier Projekte, nur Chromium: `mobile-hell`, `mobile-dunkel` (360 × 780), `desktop-hell`, `desktop-dunkel` (1280 × 800), Sprache Deutsch, Zeitzone Europe/Berlin, die Uhr läuft normal.
+
+Nach jedem Schritt und bei jedem offenen Dialog ruft ein Ablauf `vos.check(name)` auf:
+
+- **axe** mit den Tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`: `serious` und `critical` sind Befunde, `moderate` und `minor` nur Hinweise (in `report.json` unter `hints`). Was axe nicht entscheiden kann (`incomplete`, etwa Kontrast über einem Bild oder Verlauf), ist ebenfalls ein Hinweis mit `(ungeprüft)` im Text: Ein Mensch sieht sich dann den Screenshot an, besonders im Dunkelmodus.
+- **Waagrechtes Scrollen:** `scrollWidth` größer als die Breite des Viewports ist ein Befund.
+- **Ziele unter 48 px** (nur in den Mobil-Projekten): Jedes sichtbare Bedienelement (`button`, `a[href]`, Eingabefelder, `select`, `summary` und die Rollen button, tab, menuitem, checkbox, switch, radio, link), auch im Shadow-DOM der Leiste, wird mit seiner Box gemessen. Breite oder Höhe unter 48 px ist ein **Hinweis** (`kind: target`), noch kein Befund. Links im Fließtext zählen nicht (WCAG 2.5.8 nimmt sie aus), bei optisch versteckten Eingaben (Checkbox im Label) zählt das Label. Sobald die bestehenden Oberflächen die 48 px einhalten, soll daraus ein Befund werden (Folgejob).
+- **Screenshot** `NN-<name>.png` der ganzen Seite.
+
+Die ganze Zeit gesammelt und dem nächsten Schritt zugeordnet:
+
+- **csp:** jedes `securitypolicyviolation`-Ereignis (per `addInitScript`). Chromiums eigene Konsolenzeile zur selben Verletzung zählt nicht doppelt.
+- **console:** Konsolenmeldungen vom Typ `error`, auch „Failed to load resource“ für 4xx-Antworten.
+- **pageerror:** nicht gefangene Fehler im Skript.
+- **http:** Antworten ab 500 und fehlgeschlagene Anfragen. Nicht dazu zählen `ERR_ABORTED` (der Browser bricht eine Anfrage selbst ab, etwa bei einer Navigation) und `ERR_BLOCKED_BY_CSP` (steht schon unter csp).
+- **step:** ein Schritt ging nicht (Element nicht gefunden, Zeitlimit), mit Fehlerbild und Trace.
+
+Gleiche Befunde (Art und Text) zählen in einem Lauf einmal, auch wenn sie auf mehreren Seiten auftreten (die Leiste ist auf jeder Seite). Ein Befund, der zusätzlich auf einer weiteren Seite steckt, taucht erst nach seiner Behebung auf der ersten Seite auf.
+
+**Selbsttest.** Vor jedem Lauf öffnet der Runner eine Prüfseite des Testkerns, die wie ein Modul hinter dem Ingress liegt. Sie hat absichtlich ein Inline-Skript, ein `console.error`, ein Feld ohne Label und ein 500 px breites Element. Kommen dabei nicht genau die Befunde csp, console, axe und overflow heraus, je mit Screenshot, ist die Prüfung selbst kaputt, und der Lauf endet mit Exit 2.
+
+## Bekannte Befunde und `allow.ts`
+
+Ausnahmen gibt es nur über die kommentierte Liste in `web/e2e/allow.ts`. **Sie ist nur für echte Befunde da, die ein Lauf belegt hat und die schon als Folgejob in `factory/backlog.md` stehen.** Sie ist kein Weg, einen roten Lauf grün zu machen: Wer einen neuen Befund findet, behebt ihn oder meldet ihn, trägt ihn aber nicht selbst ein. Jeder Eintrag ist so eng wie möglich (Art, verankertes Muster für den Text, wo nötig die Seite), nennt seinen Grund und `Backlog: Folgejob <Titel>` und **wird mit dem Fix entfernt**. `src/allow.test.ts` hält die Liste auf genau diese Einträge fest, eine Änderung fällt also auf. Ausgenommene Befunde verschwinden nicht ganz: `report.md` zählt sie („Ausgenommen: …“), `report.json` führt sie unter `allowed`.
+
+Heute eingetragen (gefunden mit dem ersten Lauf auf `main`):
+
+| Art | Wo | Befund | Folgejob |
+| --- | --- | --- | --- |
+| `axe` | Leiste (`web/topbar`), jede Seite | `label-content-name-mismatch` (serious, WCAG 2.5.3) am Profilknopf `vos-topbar .profile-btn`: Er zeigt die Initialen „AI“, heißt aber „Profil von Anna Imkerin“ | Leiste: Name des Profilknopfs beginnt mit dem sichtbaren Text |
+| `console` | Imkerei, `/hives/<id>` nach dem Löschen einer Durchsicht | `Failed to load resource … 404` für `/api/inspections/<gelöschte id>`: Die App lädt die gelöschte Durchsicht noch einmal | Imkerei: kein Nachladen der gelöschten Durchsicht |
+
+## Fehler verstehen
+
+**Exit 1 (Befunde), Vorgehen für Agenten:**
+
+1. `report.md` im Ausgabeordner lesen. Jede Zeile nennt Art, Ablauf und Projekte, Seite, Schritt und den Screenshot.
+2. Den Screenshot ansehen, bei `step` (ein Schritt ging nicht) auch `NN-fehler.png` und, wenn nötig, `trace.zip` (siehe oben).
+3. Den Fehler in der Oberfläche beheben, nicht in der Prüfung. `allow.ts` ist dafür tabu (siehe oben).
+4. Mit `--flow <ablauf>` gezielt neu starten, zum Schluss einmal ohne `--flow`.
+
+Liegt der Befund in fremdem Code (etwa der Leiste) und nicht im eigenen Job, wird er als Folgejob gemeldet, nicht still übergangen.
+
+**Exit 2 (Prüfung lief nicht):** Die fett gedruckte Zeile in `report.md` sagt, woran es lag.
+
+| Meldung | Ursache und was tun |
+| --- | --- |
+| „Docker läuft nicht oder ist nicht installiert …“ | Docker Desktop starten (unter Linux: `systemctl start docker`), warten, bis `docker info` antwortet, neu aufrufen. |
+| „Image … ließ sich nicht bauen (…, siehe build.log)“ | Meist ein Fehler im Code des Moduls oder ein veraltetes `pnpm-lock.yaml` (`--frozen-lockfile`). Ende von `build.log` lesen. |
+| „Das interne Docker-Netz ließ sich nicht anlegen“ | Docker hat keine freien Adressbereiche mehr: `docker network prune`. |
+| „Der Testkern ließ sich nicht starten“ / „Der Testkern hat sich beendet“ | `testcore.log` lesen. Steht dort `address already in use` für **Port 8399**, belegt im Netz-Namensraum des Testkerns schon etwas den Port. Der Port des Rechners spielt keine Rolle, denn es wird nichts veröffentlicht. Meist hängt ein alter Lauf: `docker ps --filter name=vos-bc-` und die Container mit `docker rm -f` entfernen. |
+| „Das Modul … ließ sich nicht starten“ / „Der Container des Moduls … hat sich beendet“ | `module.log` lesen (Absturz beim Start, fehlende Umgebungsvariable). |
+| „Das Modul … meldet sich mit einem falschen Secret …“ | Das Modul liest das Secret nicht aus `VOS_OIDC_CLIENT_SECRET_FILE`. Bei `--break-secret` ist das gewollt. |
+| „Das Modul … ist nach 60 s nicht bereit“ | `/vos/health` antwortet nicht. Die letzte Zeile von `probe.txt` steht in der Meldung, dazu `module.log` lesen. |
+| „Der Runner hat keinen Bericht geschrieben“ | Playwright brach vor dem Bericht ab, meist ein Syntax- oder Typfehler in `web/e2e` oder `allow.ts`. Die Ausgabe des Runners steht über `report.md` im Terminal. Vorher `pnpm --filter @vereinos/e2e typecheck`. |
+| „Die Prüfung hat ihr Zeitlimit von 600 s überschritten“ / „Der Runner lief länger als 900 s …“ | Ein Ablauf oder der Browser hängt. Einzeln mit `--flow` laufen lassen, im Trace nachsehen. |
+| „Selbsttest: erwartet …, gefunden …“ | Die Prüfung selbst ist kaputt (etwa `check.ts` geändert). Erst das beheben, vorher sind grüne Läufe nichts wert. |
+| „Unbekannte Option …“ / „… braucht einen Wert“ | Falscher Aufruf, `--help` zeigt die Optionen. |
+
+## Was nicht geprüft wird
+
+- Der echte Kern: Einrichtung, Passkey, TOTP, Rollen, Supervisor, die Kern-Sitzung in der Leiste. Die Leiste lädt aus dem Testkern und zeigt dessen feste Daten.
+- Chromes „Installieren“-Angebot (headless nicht verlässlich), Offline-Neuladen und Service Worker.
+- Firefox und WebKit, das Chat-Modul, die übrigen Imkerei-Abläufe, CI auf Codeberg.
+- Inhaltliche Gestaltung (Material 3, Texte): Die Screenshots sind für Menschen und Reviewer da. Ob die Dunkel-Projekte wirklich dunkel sind, zeigt nur der Blick auf die Screenshots.
+- **Tastatur und Fokus:** kein Durchlauf mit Tab und keine Prüfung auf einen sichtbaren Fokusrahmen (WCAG 2.4.7, 2.4.11). axe prüft das nicht verlässlich. Nur der Löschdialog der Imkerei prüft Fokus und Escape in seinem Ablauf.
+- **Andere Sprachen:** Es läuft nur Deutsch. Lange Texte (Finnisch) und andere Schriften (Chinesisch, Griechisch, Bulgarisch) werden nicht auf Umbruch und Überlauf geprüft.
+- **Zoom und Reflow:** keine Prüfung bei 200 % Zoom oder vergrößerter Schrift (WCAG 1.4.4, 1.4.10).
+- **48 px** sind nur ein Hinweis, kein Befund (siehe oben). Ein grüner Lauf heißt also nicht, dass alle Ziele groß genug sind.
+- **„Überfällig“ am Stand:** Bei laufender Uhr lässt sich kein Tag vor heute planen. Der Ablauf `imkerei/planung` prüft deshalb „Heute“, der Zustand „Überfällig“ bei 360 px bleibt ungeprüft.
+- **Mitternacht:** Läuft `imkerei/planung` genau über Mitternacht, kann der Ablauf an „Heute“ scheitern. Den Vorschlag „heute“ im Dialog prüft er mit Spielraum (`todayPattern`), Tage zählt `day()` in Kalendertagen der Zeitzone Europe/Berlin (Sommerzeit-fest). Einen solchen Lauf einfach wiederholen.
+
+Ein grüner Lauf ist also eine Mindestprüfung, keine vollständige UI-Abnahme.
+
+## Abläufe
+
+| Ablauf | Inhalt |
+| --- | --- |
+| `imkerei/grundablauf` | anmelden → Leiste sichtbar → Stand → Volk → Durchsicht anlegen, ansehen, bearbeiten, löschen (Löschdialog: Fokus auf „Abbrechen“, Escape schließt, Fokus zurück) |
+| `imkerei/planung` | Häufigkeit 3 → Durchsicht planen (Vorschlag „heute“) → am Stand unter „Heute“ → Verschieben → Absagen → neu planen und aus der Zeile erfassen |
+
+## Neuen Ablauf anlegen
+
+1. Datei `web/e2e/flows/<modul>/<ablauf>.spec.ts`. Der Ablaufname ist der Pfad ohne `.spec.ts`, also `<modul>/<ablauf>`.
+2. `test` und `expect` aus `../../src/check.ts` nehmen. Das Fixture `vos` sammelt die Befunde, `vos.check('<Schritt>')` prüft und fotografiert. **Regel: Jeder Dialog bekommt ein `vos.check`, solange er offen ist**, jede Variante (etwa Löschen, Verschieben, Absagen) für sich. Nur so prüft axe ihn mit; ein Dialog ohne `check` bleibt ungeprüft, und niemand merkt es.
+3. Selektoren über Rolle und zugänglichen Namen (`getByRole`, `getByLabel`). Texte nie abschreiben, sondern aus der Locale-Datei holen: `texts('<paket>')` aus `src/i18n.ts` liest `web/<paket>/src/locales/de.json`. Für Namen mit Datum hilft `upToDate` in `flows/imkerei/steps.ts`. Aus `web/<modul>` wird sonst nichts importiert.
+4. Daten legt der Ablauf selbst über die Oberfläche an, mit Namen, die Ablauf und Projekt enthalten: Alle Läufe teilen sich eine Datenbank und laufen parallel.
+5. Ein neues Modul braucht in `scripts/browsercheck` die Rechte der Testperson, im Runner-Dockerfile seine Locale-Datei und einen Eintrag hier.
+6. `cd web && pnpm --filter @vereinos/e2e typecheck` (macht auch `./scripts/check`), dann `./scripts/browsercheck --flow <ablauf>`.
+
+`web/e2e` hat bewusst kein Skript `test`: `pnpm -r test` in `./scripts/check` startet Playwright nie. Die Logik des Berichts hat Unit-Tests ohne Browser (`pnpm --filter @vereinos/e2e unit`, läuft in `./scripts/check` mit).
+
+**Versionen.** `@playwright/test` in `web/e2e/package.json` und der Tag des Runner-Images in `web/e2e/Dockerfile` müssen gleich sein. Zum Aktualisieren beide zusammen ändern, das Image per `docker pull` holen und den Digest mit `docker image inspect <image:tag> --format '{{index .RepoDigests 0}}'` eintragen.
