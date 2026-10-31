@@ -69,7 +69,9 @@
     "splitCount": "Please enter a whole number from 0 up to the frames of this box.",
     "splitNone": "Please enter at least one frame for the split.",
     "splitTooMany": "A split takes at most {{max}} frames.",
-    "queenDisposition": "Please choose where the queen is."
+    "queenDisposition": "Please choose where the queen is.",
+    "notPast": "Please pick today or a later day.",
+    "frequency": "Please enter a whole number from 1 to 365, e.g. 7."
   },
   "role": {
     "OWNER": "Owner",
@@ -561,6 +563,43 @@
       "force": "Undo anyway",
       "ownerOnly": "Only the keeper of the apiary can do that.",
       "close": "Close"
+    }
+  },
+  "planning": {
+    "title": "Planned inspections",
+    "dueTitle": "Due inspections",
+    "group": {
+      "overdue": "Overdue",
+      "today": "Today",
+      "upcoming": "Coming up"
+    },
+    "none": "No inspection planned.",
+    "nothingDue": "Nothing is due today.",
+    "frequency_one": "Inspection every day",
+    "frequency_other": "Inspection every {{count}} days",
+    "changeFrequency": "Change",
+    "changeFrequencyNamed": "Change: {{frequency}}",
+    "frequencyTitle": "How often to inspect: {{name}}",
+    "frequencyHint": "A whole number from 1 to 365. It sets the suggestion when planning.",
+    "plan": "Plan inspection",
+    "planTitle": "Plan inspection: {{name}}",
+    "suggest_one": "Suggestion: {{count}} day after the last inspection",
+    "suggest_other": "Suggestion: {{count}} days after the last inspection",
+    "suggestNone": "Suggestion: today, there is no inspection yet.",
+    "suggestOverdue": "Suggestion: today, the next inspection was due on {{date}}.",
+    "record": "Record inspection",
+    "recordNamed": "Record inspection: {{name}}, {{date}}",
+    "reschedule": "Reschedule",
+    "rescheduleNamed": "Reschedule: {{name}}, {{date}}",
+    "rescheduleTitle": "Reschedule inspection: {{name}}, {{date}}",
+    "cancel": "Call off",
+    "cancelNamed": "Call off: {{name}}, {{date}}",
+    "cancelTitle": "Call off inspection: {{name}}, {{date}}?",
+    "cancelText": "The inspection stays in the list as called off.",
+    "field": {
+      "day": "Date",
+      "notes": "Note (optional)",
+      "frequency": "Inspect every … days"
     }
   }
 }

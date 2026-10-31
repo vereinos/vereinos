@@ -83,7 +83,31 @@ export interface Hive {
   /** Only in the answer for one hive; null without a mother the reader may see. */
   parentHive?: HiveRef | null;
   offspring?: HiveRef[];
+  /** A PATCH with settings replaces all of them (hiveSettingsInput.settings). */
+  settings?: HiveSettings;
 }
+
+/** When and how much is fed in autumn; this UI only sends it back as it came. */
+export interface AutumnFeeding {
+  startMonth: number;
+  endMonth: number;
+  amountKg: number;
+}
+
+/** How often a hive is inspected. */
+export interface InspectionSettings {
+  frequencyDays: number;
+  calendarEnabled: boolean;
+}
+
+export interface HiveSettings {
+  autumnFeeding?: AutumnFeeding;
+  inspection?: InspectionSettings;
+}
+
+/** The server's default without settings (defaultHiveSettings). */
+export const DEFAULT_FREQUENCY_DAYS = 7;
+export const MAX_FREQUENCY_DAYS = 365;
 
 /** Body of POST /api/hives and PATCH /api/hives/{id}: never settings or boxes. */
 export interface HiveInput {

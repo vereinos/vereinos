@@ -69,7 +69,9 @@
     "splitCount": "Bitte eine ganze Zahl von 0 bis zur Zahl der Rähmchen dieser Zarge angeben.",
     "splitNone": "Bitte mindestens ein Rähmchen für den Ableger angeben.",
     "splitTooMany": "Ein Ableger nimmt höchstens {{max}} Rähmchen.",
-    "queenDisposition": "Bitte auswählen, wo die Königin ist."
+    "queenDisposition": "Bitte auswählen, wo die Königin ist.",
+    "notPast": "Bitte heute oder einen späteren Tag wählen.",
+    "frequency": "Bitte eine ganze Zahl von 1 bis 365 angeben, z. B. 7."
   },
   "role": {
     "OWNER": "Eigentümer",
@@ -92,7 +94,7 @@
     "SCHEDULED": "Geplant",
     "OVERDUE": "Überfällig",
     "COMPLETED": "Abgeschlossen",
-    "CANCELLED": "Abgebrochen"
+    "CANCELLED": "Abgesagt"
   },
   "apiary": {
     "listTitle": "Stände",
@@ -561,6 +563,43 @@
       "force": "Trotzdem rückgängig",
       "ownerOnly": "Das kann nur die Halterin oder der Halter des Stands.",
       "close": "Schließen"
+    }
+  },
+  "planning": {
+    "title": "Geplante Durchsichten",
+    "dueTitle": "Fällige Durchsichten",
+    "group": {
+      "overdue": "Überfällig",
+      "today": "Heute",
+      "upcoming": "Demnächst"
+    },
+    "none": "Keine Durchsicht geplant.",
+    "nothingDue": "Heute ist nichts fällig.",
+    "frequency_one": "Durchsicht jeden Tag",
+    "frequency_other": "Durchsicht alle {{count}} Tage",
+    "changeFrequency": "Ändern",
+    "changeFrequencyNamed": "Ändern: {{frequency}}",
+    "frequencyTitle": "Wie oft durchsehen: {{name}}",
+    "frequencyHint": "Eine ganze Zahl von 1 bis 365. Sie bestimmt den Vorschlag beim Planen.",
+    "plan": "Durchsicht planen",
+    "planTitle": "Durchsicht planen: {{name}}",
+    "suggest_one": "Vorschlag: {{count}} Tag nach der letzten Durchsicht",
+    "suggest_other": "Vorschlag: {{count}} Tage nach der letzten Durchsicht",
+    "suggestNone": "Vorschlag: heute, es gibt noch keine Durchsicht.",
+    "suggestOverdue": "Vorschlag: heute, die nächste Durchsicht war am {{date}} fällig.",
+    "record": "Durchsicht erfassen",
+    "recordNamed": "Durchsicht erfassen: {{name}}, {{date}}",
+    "reschedule": "Verschieben",
+    "rescheduleNamed": "Verschieben: {{name}}, {{date}}",
+    "rescheduleTitle": "Durchsicht verschieben: {{name}}, {{date}}",
+    "cancel": "Absagen",
+    "cancelNamed": "Absagen: {{name}}, {{date}}",
+    "cancelTitle": "Durchsicht absagen: {{name}}, {{date}}?",
+    "cancelText": "Die Durchsicht bleibt als abgesagt in der Liste.",
+    "field": {
+      "day": "Datum",
+      "notes": "Notiz (optional)",
+      "frequency": "Durchsicht alle … Tage"
     }
   }
 }

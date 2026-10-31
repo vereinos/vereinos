@@ -223,6 +223,10 @@ export class FakeServer {
     return this.apiaries.find((a) => a.id === apiaryId)?.role;
   }
 
+  private apiaryOf(ins: Inspection): string | undefined {
+    return this.hives.find((h) => h.id === ins.hiveId)?.apiaryId;
+  }
+
   /** An action as the module stores and answers it; feedings get what it derives. */
   private stored(input: ActionInput, hive: Hive, at: { inspectionId: string | null; date: string }): Action {
     let details: ActionDetails = { ...input.details };
@@ -500,6 +504,11 @@ export class FakeServer {
       }
       if (method === 'GET') return json(h);
       if (method === 'PATCH') {
+        // settings replace all of them (hiveSettingsInput.settings).
+        const days = (body?.settings as Hive['settings'])?.inspection?.frequencyDays;
+        if (days !== undefined && !(Number.isInteger(days) && days >= 1 && days <= 365)) {
+          return json({ statusCode: 400, message: 'settings.inspection.frequencyDays must be between 1 and 365' }, 400);
+        }
         Object.assign(h, body);
         return json(h);
       }
@@ -511,13 +520,43 @@ export class FakeServer {
 
     if (kind === 'inspections') {
       if (!id && method === 'GET') {
-        const hiveId = url.searchParams.get('hiveId');
-        return json(this.inspections.filter((i) => i.hiveId === hiveId));
+        // listInspections: hiveId, apiaryId, status, startDate and endDate as instants.
+        const q = url.searchParams;
+        const at = (name: string) => (q.get(name) === null ? undefined : Date.parse(q.get(name)!));
+        const [from, to] = [at('startDate'), at('endDate')];
+        return json(
+          this.inspections.filter(
+            (i) =>
+              (q.get('hiveId') === null || i.hiveId === q.get('hiveId')) &&
+              (q.get('apiaryId') === null || this.apiaryOf(i) === q.get('apiaryId')) &&
+              (q.get('status') === null || i.status === q.get('status')) &&
+              (from === undefined || Date.parse(i.date) >= from) &&
+              (to === undefined || Date.parse(i.date) <= to),
+          ),
+        );
+      }
+      if (id === 'status' && p[3] === 'overdue' && method === 'GET') {
+        const apiaryId = url.searchParams.get('apiaryId');
+        return json(
+          this.inspections
+            .filter((i) => i.status === 'OVERDUE' && (apiaryId === null || this.apiaryOf(i) === apiaryId))
+            .sort((a, b) => a.date.localeCompare(b.date)),
+        );
       }
       if (!id && method === 'POST') {
         const b = body as unknown as Omit<Inspection, 'actions'> & { actions?: ActionInput[] };
         const h = this.hives.find((x) => x.id === b.hiveId)!;
-        const ins = inspection({ ...b, actions: [], id: this.id('i'), notes: b.notes || null, score: scoreOf(b.observations) });
+        // newInspection: all day without isAllDay; a planned one has no observations.
+        const observations = b.observations ?? EMPTY_OBSERVATIONS;
+        const ins = inspection({
+          ...b,
+          isAllDay: b.isAllDay ?? true,
+          observations,
+          actions: [],
+          id: this.id('i'),
+          notes: b.notes || null,
+          score: scoreOf(observations),
+        });
         ins.actions = (b.actions ?? []).map((a) => this.stored(a, h, { inspectionId: ins.id, date: ins.date }));
         this.inspections.unshift(ins);
         this.applyFrames(h, this.frames(ins.actions));

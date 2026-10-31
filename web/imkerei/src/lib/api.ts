@@ -8,6 +8,7 @@ import type {
   FrameSize,
   Hive,
   HiveInput,
+  HiveSettings,
   Inspection,
   InspectionInput,
   Me,
@@ -16,6 +17,7 @@ import type {
   UserFeedType,
   UserFeedTypeInput,
 } from '@/types';
+import { endOfLocalDay } from './schedule';
 import { signIn } from './session';
 
 /**
@@ -67,6 +69,9 @@ export const api = {
   hive: (hiveId: string) => request<Hive>('GET', `/api/hives/${id(hiveId)}`),
   createHive: (input: HiveInput) => request<{ id: string }>('POST', '/api/hives', input),
   updateHive: (hiveId: string, input: HiveInput) => request<Hive>('PATCH', `/api/hives/${id(hiveId)}`, input),
+  /** settings replace all settings of the hive, so they go whole. */
+  updateHiveSettings: (hiveId: string, settings: HiveSettings) =>
+    request<Hive>('PATCH', `/api/hives/${id(hiveId)}`, { settings }),
   /** DELETE keeps the hive as ARCHIVED. */
   archiveHive: (hiveId: string) => request<Hive>('DELETE', `/api/hives/${id(hiveId)}`),
   /** The server does not know the status before archiving: back to ACTIVE. */
@@ -82,6 +87,46 @@ export const api = {
   /** Without revertFrames the boxes stay as they are; with it the frames of its FRAME actions go back. */
   deleteInspection: (inspectionId: string, revertFrames = false) =>
     request<void>('DELETE', `/api/inspections/${id(inspectionId)}${revertFrames ? '?revertFrames=true' : ''}`),
+
+  /**
+   * A planned inspection: always SCHEDULED and all day. Without a status the
+   * server would take "today 12:00" in the afternoon as COMPLETED.
+   */
+  planInspection: (input: { hiveId: string; date: string; notes?: string }) =>
+    request<{ id: string }>('POST', '/api/inspections', {
+      hiveId: input.hiveId,
+      date: input.date,
+      isAllDay: true,
+      status: 'SCHEDULED',
+      ...(input.notes ? { notes: input.notes } : {}),
+    }),
+  /** OVERDUE never turns SCHEDULED again on its own, so the status goes along. */
+  rescheduleInspection: (inspectionId: string, input: { date: string; isAllDay?: boolean }) =>
+    request<{ id: string }>('PATCH', `/api/inspections/${id(inspectionId)}`, {
+      date: input.date,
+      ...(input.isAllDay === undefined ? {} : { isAllDay: input.isAllDay }),
+      status: 'SCHEDULED',
+    }),
+  cancelInspection: (inspectionId: string) =>
+    request<{ id: string }>('PATCH', `/api/inspections/${id(inspectionId)}`, { status: 'CANCELLED' }),
+  /**
+   * What is due at an apiary up to the end of the local day: OVERDUE, and
+   * SCHEDULED up to endDate (yesterday's too, which the server marks only
+   * after midnight UTC). Oldest first; the page splits by the local day.
+   */
+  dueOfApiary: async (apiaryId: string, now: Date = new Date()) => {
+    const [overdue, scheduled] = await Promise.all([
+      request<Inspection[]>('GET', `/api/inspections/status/overdue?apiaryId=${id(apiaryId)}`),
+      request<Inspection[]>(
+        'GET',
+        `/api/inspections?apiaryId=${id(apiaryId)}&status=SCHEDULED&endDate=${id(endOfLocalDay(now))}`,
+      ),
+    ]);
+    const seen = new Set<string>();
+    return [...overdue, ...scheduled]
+      .filter((i) => !seen.has(i.id) && !!seen.add(i.id))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  },
 
   frameSizes: () => request<FrameSize[]>('GET', '/api/frame-sizes'),
   /** Replaces all boxes; the answer is the hive. */

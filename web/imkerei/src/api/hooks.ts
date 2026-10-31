@@ -6,7 +6,7 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { signedIn } from '@/lib/session';
-import type { ActionInput, ApiaryInput, BoxInput, HiveInput, InspectionInput, SplitInput, UserFeedTypeInput } from '@/types';
+import type { ActionInput, ApiaryInput, BoxInput, HiveInput, HiveSettings, InspectionInput, SplitInput, UserFeedTypeInput } from '@/types';
 
 export const keys = {
   me: ['me'] as const,
@@ -18,6 +18,8 @@ export const keys = {
   inspections: ['inspections'] as const,
   inspectionsOf: (hiveId: string) => ['inspections', 'list', hiveId] as const,
   inspection: (id: string) => ['inspections', id] as const,
+  /** Below keys.inspections, so every change of an inspection reaches it. */
+  dueOf: (apiaryId: string) => ['inspections', 'due', apiaryId] as const,
   actions: ['actions'] as const,
   actionsOf: (hiveId: string) => ['actions', 'list', hiveId] as const,
   frameSizes: ['frame-sizes'] as const,
@@ -143,6 +145,15 @@ export function useRestoreHive(id: string) {
   return useMutation({ mutationFn: () => api.restoreHive(id), onSuccess: () => invalidateHives(qc) });
 }
 
+/** settings go whole: the PATCH replaces all of them. */
+export function useUpdateHiveSettings(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (settings: HiveSettings) => api.updateHiveSettings(id, settings),
+    onSuccess: () => invalidateHives(qc),
+  });
+}
+
 /** Gone for good: its queries go, mother and offspring (in ['hives']) load anew. */
 export function useDeleteHivePermanently(id: string) {
   const qc = useQueryClient();
@@ -205,6 +216,40 @@ export function useDeleteInspection(id: string) {
       qc.removeQueries({ queryKey: keys.inspection(id) });
       await invalidateInspections(qc);
     },
+  });
+}
+
+/** Overdue and due today at an apiary, split by the local day of the device. */
+export function useDueInspections(apiaryId: string | undefined) {
+  return useQuery({
+    queryKey: keys.dueOf(apiaryId ?? ''),
+    queryFn: () => api.dueOfApiary(apiaryId!, new Date()),
+    enabled: !!apiaryId,
+  });
+}
+
+export function usePlanInspection() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { hiveId: string; date: string; notes?: string }) => api.planInspection(input),
+    onSuccess: () => invalidateInspections(qc),
+  });
+}
+
+export function useRescheduleInspection() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, date }: { id: string; date: string }) => api.rescheduleInspection(id, { date }),
+    onSuccess: () => invalidateInspections(qc),
+  });
+}
+
+/** The inspection stays, as CANCELLED; deleting is on its own page. */
+export function useCancelInspection() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.cancelInspection(id),
+    onSuccess: () => invalidateInspections(qc),
   });
 }
 
