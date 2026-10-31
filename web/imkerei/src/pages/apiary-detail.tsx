@@ -13,6 +13,7 @@ import { HiveStatusBadge, RoleBadge } from '@/components/badges';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
+import { DueInspections } from '@/components/planning';
 import { ErrorView, Loading, MutationError } from '@/components/states';
 import { formatDate, formatNumber } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
@@ -152,6 +153,8 @@ export function ApiaryDetailPage() {
           <dd className="text-body-large">{coordinates ?? t('apiary.noCoordinates')}</dd>
         </div>
       </dl>
+
+      <DueInspections apiary={a} hives={hives.data} canEdit={editHives(a.role)} />
 
       <section className="flex flex-col gap-3" aria-labelledby="hives-title">
         <div className="flex flex-wrap items-center justify-between gap-2">

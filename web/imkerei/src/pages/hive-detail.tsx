@@ -22,6 +22,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { HiveActions } from '@/components/hive-actions';
 import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
+import { PlannedInspections } from '@/components/planning';
 import { ScoreList } from '@/components/score';
 import { ErrorView, Loading, MutationError, statusOf } from '@/components/states';
 import { dropSplitDraft, loadSplitDraft, type SplitDraft } from '@/lib/drafts';
@@ -270,6 +271,7 @@ export function HiveDetailPage() {
         )}
       </section>
 
+      <PlannedInspections hive={h} canEdit={canEdit} />
 
       <section className="flex flex-col gap-3" aria-labelledby="inspections-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
