@@ -1,0 +1,366 @@
+package main
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"slices"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/ingress"
+	"codeberg.org/oerm/vereinos/core/internal/jws"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"codeberg.org/oerm/vereinos/core/internal/topbar"
+)
+
+// Paths of the test core beside those of the real core.
+const (
+	StatusPath = "/testcore/status"
+	// addressSuffix makes the fixed module address <id>-test2345: a valid
+	// address (ingress.ValidAddress), the same in every run.
+	addressSuffix = "-test2345"
+	selftestID    = "selftest"
+)
+
+// Person is a made-up account of the test core.
+type Person struct {
+	Sub, Name string
+}
+
+// The test person and the member directory: made-up names only, as in
+// modules/imkerei/internal/api/env_test.go. The directory is sorted by sub
+// like the one of the core.
+var (
+	anna    = Person{Sub: "sub-anna-Xy3", Name: "Anna Imkerin"}
+	members = []Person{anna, {Sub: "sub-bernd-Q9z", Name: "Bernd Bienenfreund"}, {Sub: "sub-clara-K2w", Name: "Clara Wabenfee"}}
+)
+
+// Config configures New.
+type Config struct {
+	ManifestPath string
+	// Secret is the OIDC client secret of the module.
+	Secret string
+	// TopbarJS is the path of the built top bar (served as /sdk/topbar.v1.js).
+	TopbarJS string
+	// Rights are those of the test person; each must be in provides.rights.
+	Rights []string
+	// Upstream is where the module listens; empty: 127.0.0.1:<ingress.port>.
+	Upstream string
+	// SelftestUpstream serves the self-test page (serveSelftest); empty
+	// leaves the self-test module out.
+	SelftestUpstream string
+	Logger           *slog.Logger
+	Now              func() time.Time
+}
+
+// TestCore is the core of the browser check. Build it with New.
+type TestCore struct {
+	moduleID  string
+	moduleURL string
+	upstream  string
+	secret    string
+	rights    []string
+	topbarJS  string
+	log       *slog.Logger
+	now       func() time.Time
+
+	key *ecdsa.PrivateKey
+	kid string
+
+	proxy  *ingress.Proxy
+	topbar *topbar.Handler
+	client *http.Client
+
+	mu    sync.Mutex
+	codes map[string]grant
+
+	// members is the outcome of the last call of the member directory.
+	members atomic.Value // string
+}
+
+// New reads the manifest, makes a fresh signing key and wires the ingress.
+func New(cfg Config) (*TestCore, error) {
+	m, err := manifest.Load(cfg.ManifestPath)
+	if err != nil {
+		return nil, err
+	}
+	if m.Ingress == nil {
+		return nil, fmt.Errorf("module %s has no surface (ingress)", m.ID)
+	}
+	if cfg.Secret == "" {
+		return nil, errors.New("the client secret is empty")
+	}
+	if len(cfg.Rights) == 0 {
+		return nil, errors.New("the test person needs at least one right (-rights)")
+	}
+	for _, r := range cfg.Rights {
+		if !slices.Contains(m.Provides.Rights, r) {
+			return nil, fmt.Errorf("right %q is not in provides.rights of %s", r, m.ID)
+		}
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("signing key: %w", err)
+	}
+	label := m.ID + addressSuffix
+	moduleURL, err := ingress.ModuleURL(PublicURL, label)
+	if err != nil {
+		return nil, err
+	}
+	tc := &TestCore{
+		moduleID:  m.ID,
+		moduleURL: moduleURL[:len(moduleURL)-1],
+		upstream:  cfg.Upstream,
+		secret:    cfg.Secret,
+		rights:    slices.Clone(cfg.Rights),
+		topbarJS:  cfg.TopbarJS,
+		log:       cfg.Logger,
+		now:       cfg.Now,
+		key:       key,
+		kid:       randomString(8),
+		codes:     map[string]grant{},
+		client:    &http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{Proxy: nil}},
+	}
+	if tc.log == nil {
+		tc.log = slog.Default()
+	}
+	if tc.now == nil {
+		tc.now = time.Now
+	}
+	if tc.upstream == "" {
+		tc.upstream = "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(m.Ingress.Port))
+	}
+	tc.members.Store(membersPending)
+	mods := []ingress.Module{{ID: m.ID, Label: label, Upstream: tc.upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights}}
+	if cfg.SelftestUpstream != "" {
+		mods = append(mods, ingress.Module{ID: selftestID, Label: selftestID + addressSuffix, Upstream: cfg.SelftestUpstream, Path: "/"})
+	}
+	tc.proxy, err = ingress.New(mods, ingress.Options{PublicURL: PublicURL, Logger: tc.log})
+	if err != nil {
+		return nil, err
+	}
+	tc.topbar, err = topbar.NewHandler(topbar.Options{
+		CoreURL:    PublicURL,
+		Modules:    []topbar.Module{{ID: m.ID, Name: m.Name, URL: moduleURL, Rights: m.Provides.Rights}},
+		Identifier: person{},
+		Accounts:   person{},
+		Rights:     personRights(tc.rights),
+		Logger:     tc.log,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return tc, nil
+}
+
+// Close closes idle connections to the module.
+func (tc *TestCore) Close() { tc.proxy.Close() }
+
+// Handler serves the module host through the real ingress and everything
+// else as the core.
+func (tc *TestCore) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /.well-known/openid-configuration", tc.discovery)
+	mux.HandleFunc("GET /oidc/jwks", tc.jwks)
+	mux.HandleFunc("GET /oidc/authorize", tc.authorize)
+	mux.HandleFunc("POST /oidc/token", tc.token)
+	mux.HandleFunc("GET /api/v1/module/members", tc.directory)
+	mux.Handle(topbar.Prefix, tc.topbar)
+	mux.HandleFunc("GET /sdk/topbar.v1.js", tc.topbarScript)
+	mux.HandleFunc("GET "+StatusPath, tc.status)
+	core := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		mux.ServeHTTP(w, r)
+	})
+	return tc.proxy.Wrap(core)
+}
+
+// The test person stands behind every request to the core: there is no
+// sign-in at the core (docs/browserpruefung.md).
+type person struct{}
+
+func (person) Identify(*http.Request) (access.Principal, error) {
+	return access.Principal{ID: anna.Sub, Fresh: true}, nil
+}
+
+func (person) DisplayName(_ context.Context, id string) (string, error) {
+	if id != anna.Sub {
+		return "", access.ErrUnauthenticated
+	}
+	return anna.Name, nil
+}
+
+type personRights []string
+
+func (p personRights) HasRight(_ context.Context, id string, right access.Right) (bool, error) {
+	return id == anna.Sub && slices.Contains(p, string(right)), nil
+}
+
+func (tc *TestCore) topbarScript(w http.ResponseWriter, r *http.Request) {
+	f, err := os.Open(tc.topbarJS)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil || fi.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	http.ServeContent(w, r, "topbar.v1.js", fi.ModTime(), f)
+}
+
+// Outcomes of the member directory in the status.
+const (
+	membersPending = "pending"
+	membersOK      = "ok"
+	membersRefused = "refused"
+)
+
+// directory is GET /api/v1/module/members (sdk/kern-erreichen.md) with
+// the made-up members, behind the client secret of the module.
+func (tc *TestCore) directory(w http.ResponseWriter, r *http.Request) {
+	if !tc.clientOK(r) {
+		tc.members.Store(membersRefused)
+		tc.log.Warn("vos-testcore: member directory: wrong client credentials")
+		w.Header().Set("WWW-Authenticate", `Basic realm="vereinos"`)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
+	tc.members.Store(membersOK)
+	type entry struct {
+		Sub  string `json:"sub"`
+		Name string `json:"name"`
+	}
+	list := struct {
+		Members []entry `json:"members"`
+	}{}
+	for _, m := range members {
+		list.Members = append(list.Members, entry{m.Sub, m.Name})
+	}
+	body, err := json.Marshal(list)
+	if err != nil {
+		http.Error(w, "encode", http.StatusInternalServerError)
+		return
+	}
+	sum := sha256.Sum256(body)
+	etag := `"` + hex.EncodeToString(sum[:16]) + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
+}
+
+// clientOK checks client_secret_basic: both parts form-encoded (RFC 6749
+// §2.3.1).
+func (tc *TestCore) clientOK(r *http.Request) bool {
+	id, secret, ok := r.BasicAuth()
+	if !ok {
+		return false
+	}
+	id, err1 := url.QueryUnescape(id)
+	secret, err2 := url.QueryUnescape(secret)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	idOK := subtle.ConstantTimeCompare([]byte(id), []byte(tc.moduleID)) == 1
+	secretOK := subtle.ConstantTimeCompare([]byte(secret), []byte(tc.secret)) == 1
+	return idOK && secretOK
+}
+
+// Status is the answer of StatusPath: whether the module answers
+// /vos/health and how its last call of the member directory went.
+type Status struct {
+	Module  string `json:"module"`
+	Members string `json:"members"`
+}
+
+func parseStatus(data []byte) (Status, error) {
+	var st Status
+	err := json.Unmarshal(data, &st)
+	return st, err
+}
+
+// exitCode is the exit code of probe for st.
+func (st Status) exitCode() int {
+	switch {
+	case st.Members == membersRefused:
+		return 3
+	case st.Module == "ok" && st.Members == membersOK:
+		return 0
+	}
+	return 1
+}
+
+func (tc *TestCore) status(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, Status{Module: tc.health(r.Context()), Members: tc.members.Load().(string)})
+}
+
+// health calls /vos/health of the module directly, with a call token as
+// the core would (sdk/pflicht-endpunkte.md): "ok" or what went wrong.
+func (tc *TestCore) health(ctx context.Context) string {
+	const target = "/vos/health"
+	tok, err := tc.callToken(http.MethodGet, target)
+	if err != nil {
+		return "no call token"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, tc.upstream+target, nil)
+	if err != nil {
+		return "bad upstream"
+	}
+	req.Header.Set("Authorization", "Bearer "+tok)
+	resp, err := tc.client.Do(req)
+	if err != nil {
+		return "unreachable"
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "status " + strconv.Itoa(resp.StatusCode)
+	}
+	return "ok"
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// randomString returns n random bytes, base64url without padding.
+func randomString(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b) // never fails; crashes the program without randomness
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// sign signs claims as compact JWS with the key of this run.
+func (tc *TestCore) sign(typ string, claims any) (string, error) {
+	return jws.SignES256Typed(tc.key, typ, tc.kid, claims)
+}

@@ -11,7 +11,7 @@ echo "→ test";   $run go test ./...
 echo "→ module manifests"
 $run go run ./core/cmd/vos module validate modules/*/module.json
 # Shell scripts: local shellcheck, else the pinned image when Docker runs.
-scripts="scripts/check scripts/go-run scripts/release packaging/build-deb packaging/check-units packaging/install.sh packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
+scripts="scripts/check scripts/go-run scripts/release scripts/browsercheck packaging/build-deb packaging/check-units packaging/install.sh packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
 if command -v shellcheck >/dev/null 2>&1; then
   echo "→ shellcheck"
   # shellcheck disable=SC2086
@@ -26,7 +26,9 @@ else
 fi
 if command -v pnpm >/dev/null 2>&1 && [ -d web/node_modules ]; then
   echo "→ web"
-  (cd web && pnpm typecheck && pnpm test)
+  # web/e2e has no test script, so pnpm test never starts Playwright; its
+  # reporter has unit tests without a browser.
+  (cd web && pnpm typecheck && pnpm test && pnpm --filter @vereinos/e2e unit)
 else
   echo "→ web: übersprungen (pnpm/node_modules fehlt)"
 fi

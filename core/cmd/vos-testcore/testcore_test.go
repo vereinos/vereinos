@@ -1,0 +1,508 @@
+package main
+
+import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+const (
+	testSecret = "c2VjcmV0LW9mLXRoZS1tb2R1bGUtZm9yLXRlc3RzLW9ubHk"
+	moduleHost = "imkerei-test2345.localhost:8399"
+	moduleURL  = "http://" + moduleHost
+	wantCSP    = "default-src 'self'; script-src 'self' http://localhost:8399; connect-src 'self' http://localhost:8399; frame-ancestors 'none'"
+)
+
+var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+// fakeModule stands in for the module container: it counts its requests
+// and answers /vos/health only with a call token.
+type fakeModule struct {
+	srv   *httptest.Server
+	calls atomic.Int32
+}
+
+func newFakeModule(t *testing.T) *fakeModule {
+	t.Helper()
+	f := &fakeModule{}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.calls.Add(1)
+		if r.URL.Path == "/vos/health" {
+			tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if !ok || header(t, tok)["typ"] != "vos-call+jwt" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_, _ = w.Write([]byte(`{"status":"ok"}`))
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte("<!doctype html><title>Imkerei</title>"))
+	}))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func newCore(t *testing.T, mod *fakeModule, selftest string) *TestCore {
+	t.Helper()
+	js := filepath.Join(t.TempDir(), "topbar.v1.js")
+	if err := os.WriteFile(js, []byte("/* bar */"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{
+		ManifestPath: filepath.Join("..", "..", "..", "modules", "imkerei", "module.json"),
+		Secret:       testSecret, TopbarJS: js,
+		Rights:   []string{"imkerei.staende.lesen", "imkerei.staende.schreiben"},
+		Upstream: mod.srv.URL, SelftestUpstream: selftest, Logger: quiet,
+	}
+	tc, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(tc.Close)
+	return tc
+}
+
+// do sends one request to the handler of the test core.
+func do(t *testing.T, h http.Handler, method, target string, body io.Reader, edit func(*http.Request)) *http.Response {
+	t.Helper()
+	r := httptest.NewRequest(method, target, body)
+	if edit != nil {
+		edit(r)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w.Result()
+}
+
+func header(t *testing.T, tok string) map[string]any {
+	t.Helper()
+	h, _, _ := strings.Cut(tok, ".")
+	data, err := base64.RawURLEncoding.DecodeString(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestCheckAddr(t *testing.T) {
+	for _, tc := range []struct {
+		addr string
+		ok   bool
+	}{
+		{"127.0.0.1:8399", true},
+		{"0.0.0.0:8399", false},
+		{":8399", false},
+		{"localhost:8399", false},
+		{"[::1]:8399", false},
+		{"192.168.1.20:8399", false},
+		{"127.0.0.1:8400", false},
+		{"127.0.0.2:8399", false},
+		{"127.0.0.1", false},
+	} {
+		t.Run(tc.addr, func(t *testing.T) {
+			if err := checkAddr(tc.addr); (err == nil) != tc.ok {
+				t.Fatalf("checkAddr(%q) = %v, want ok=%v", tc.addr, err, tc.ok)
+			}
+		})
+	}
+}
+
+func TestRunRefusesOtherAddresses(t *testing.T) {
+	for _, addr := range []string{"0.0.0.0:8399", ":8399", "[::]:8399"} {
+		t.Run(addr, func(t *testing.T) {
+			err := run(quiet, []string{"-addr", addr, "-manifest", "x", "-secret-file", "x", "-rights", "x"})
+			if err == nil || !strings.Contains(err.Error(), "refused") {
+				t.Fatalf("run with %s: %v, want refused", addr, err)
+			}
+		})
+	}
+}
+
+func TestNewChecksRights(t *testing.T) {
+	mod := newFakeModule(t)
+	_, err := New(Config{ManifestPath: filepath.Join("..", "..", "..", "modules", "imkerei", "module.json"),
+		Secret: testSecret, Rights: []string{"core.admin"}, Upstream: mod.srv.URL, Logger: quiet})
+	if err == nil {
+		t.Fatal("a right outside provides.rights was accepted")
+	}
+}
+
+// authorizeURL is a sign-in request of the module.
+func authorizeURL(challenge, nonce, redirect string) string {
+	q := url.Values{
+		"response_type": {"code"}, "client_id": {"imkerei"}, "redirect_uri": {redirect}, "scope": {"openid"},
+		"state": {"st-1"}, "nonce": {nonce}, "code_challenge": {challenge}, "code_challenge_method": {"S256"},
+	}
+	return "http://localhost:8399/oidc/authorize?" + q.Encode()
+}
+
+func codeFrom(t *testing.T, resp *http.Response) string {
+	t.Helper()
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("authorize: status %d", resp.StatusCode)
+	}
+	loc, err := url.Parse(resp.Header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loc.Scheme+"://"+loc.Host+loc.Path != moduleURL+"/callback" {
+		t.Fatalf("redirect to %s", loc)
+	}
+	q := loc.Query()
+	if q.Get("state") != "st-1" || q.Get("iss") != PublicURL {
+		t.Fatalf("redirect without state or iss: %s", loc)
+	}
+	if q.Get("code") == "" {
+		t.Fatalf("no code: %s", loc)
+	}
+	return q.Get("code")
+}
+
+func redeem(t *testing.T, h http.Handler, code, verifier, redirect, secret string) *http.Response {
+	t.Helper()
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirect}, "code_verifier": {verifier}}
+	return do(t, h, http.MethodPost, "http://127.0.0.1:8399/oidc/token", strings.NewReader(form.Encode()), func(r *http.Request) {
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.SetBasicAuth("imkerei", secret)
+	})
+}
+
+func TestAuthorizeAndToken(t *testing.T) {
+	const verifier = "verifier-of-the-test-0123456789-abcdefghijklmn"
+	challenge := s256(verifier)
+	redirect := moduleURL + "/callback"
+	for _, tc := range []struct {
+		name                 string
+		authRedirect         string
+		authChallenge, nonce string
+		verifier, tokenRedir string
+		secret               string
+		wantAuth             int
+		wantAuthError        string
+		wantToken            int
+		wantTokenError       string
+	}{
+		{name: "valid", authRedirect: redirect, authChallenge: challenge, nonce: "n-1", verifier: verifier, tokenRedir: redirect, secret: testSecret, wantAuth: 302, wantToken: 200},
+		{name: "wrong PKCE verifier", authRedirect: redirect, authChallenge: challenge, nonce: "n-1", verifier: verifier + "x", tokenRedir: redirect, secret: testSecret, wantAuth: 302, wantToken: 400, wantTokenError: "invalid_grant"},
+		{name: "plain challenge", authRedirect: redirect, authChallenge: "short", nonce: "n-1", wantAuth: 302, wantAuthError: "invalid_request"},
+		{name: "foreign redirect_uri", authRedirect: "http://evil.localhost:8399/callback", authChallenge: challenge, nonce: "n-1", wantAuth: 400},
+		{name: "redirect_uri of another path", authRedirect: moduleURL + "/other", authChallenge: challenge, nonce: "n-1", wantAuth: 400},
+		{name: "token with other redirect_uri", authRedirect: redirect, authChallenge: challenge, nonce: "n-1", verifier: verifier, tokenRedir: moduleURL + "/other", secret: testSecret, wantAuth: 302, wantToken: 400, wantTokenError: "invalid_grant"},
+		{name: "wrong secret", authRedirect: redirect, authChallenge: challenge, nonce: "n-1", verifier: verifier, tokenRedir: redirect, secret: "wrong", wantAuth: 302, wantToken: 401, wantTokenError: "invalid_client"},
+		{name: "no nonce", authRedirect: redirect, authChallenge: challenge, nonce: "", wantAuth: 302, wantAuthError: "invalid_request"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newCore(t, newFakeModule(t), "").Handler()
+			resp := do(t, h, http.MethodGet, authorizeURL(tc.authChallenge, tc.nonce, tc.authRedirect), nil, nil)
+			if resp.StatusCode != tc.wantAuth {
+				t.Fatalf("authorize: status %d, want %d", resp.StatusCode, tc.wantAuth)
+			}
+			if tc.wantAuth != 302 {
+				if loc := resp.Header.Get("Location"); loc != "" {
+					t.Fatalf("authorize redirected to %s", loc)
+				}
+				return
+			}
+			if tc.wantAuthError != "" {
+				loc, _ := url.Parse(resp.Header.Get("Location"))
+				if got := loc.Query().Get("error"); got != tc.wantAuthError || loc.Query().Get("code") != "" {
+					t.Fatalf("authorize: %s, want error %s", loc, tc.wantAuthError)
+				}
+				return
+			}
+			code := codeFrom(t, resp)
+			tr := redeem(t, h, code, tc.verifier, tc.tokenRedir, tc.secret)
+			body, _ := io.ReadAll(tr.Body)
+			if tr.StatusCode != tc.wantToken {
+				t.Fatalf("token: status %d (%s), want %d", tr.StatusCode, body, tc.wantToken)
+			}
+			if tc.wantTokenError != "" && !strings.Contains(string(body), `"`+tc.wantTokenError+`"`) {
+				t.Fatalf("token: %s, want %s", body, tc.wantTokenError)
+			}
+			if tc.wantToken == 200 {
+				// A code is good for one redemption only.
+				if again := redeem(t, h, code, tc.verifier, tc.tokenRedir, tc.secret); again.StatusCode != 400 {
+					t.Fatalf("second redemption: status %d", again.StatusCode)
+				}
+			}
+		})
+	}
+}
+
+// publicKey reads the single key of a JWKS.
+func publicKey(t *testing.T, data []byte) (*ecdsa.PublicKey, string) {
+	t.Helper()
+	var set struct {
+		Keys []struct{ Kty, Crv, X, Y, Kid, Alg string }
+	}
+	if err := json.Unmarshal(data, &set); err != nil || len(set.Keys) != 1 {
+		t.Fatalf("jwks %s: %v", data, err)
+	}
+	k := set.Keys[0]
+	if k.Kty != "EC" || k.Crv != "P-256" || k.Alg != "ES256" {
+		t.Fatalf("jwk %+v", k)
+	}
+	x, _ := base64.RawURLEncoding.DecodeString(k.X)
+	y, _ := base64.RawURLEncoding.DecodeString(k.Y)
+	raw := append(append([]byte{4}, x...), y...)
+	pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pub, k.Kid
+}
+
+func TestIDTokenVerifiesAgainstJWKS(t *testing.T) {
+	const verifier = "another-verifier-of-the-test-0123456789-abcdef"
+	h := newCore(t, newFakeModule(t), "").Handler()
+	code := codeFrom(t, do(t, h, http.MethodGet, authorizeURL(s256(verifier), "nonce-42", moduleURL+"/callback"), nil, nil))
+	tr := redeem(t, h, code, verifier, moduleURL+"/callback", testSecret)
+	var out struct {
+		IDToken string `json:"id_token"`
+	}
+	if err := json.NewDecoder(tr.Body).Decode(&out); err != nil || out.IDToken == "" {
+		t.Fatalf("token answer: %v", err)
+	}
+	keys := do(t, h, http.MethodGet, "http://127.0.0.1:8399/oidc/jwks", nil, nil)
+	data, _ := io.ReadAll(keys.Body)
+	pub, kid := publicKey(t, data)
+
+	parts := strings.Split(out.IDToken, ".")
+	if len(parts) != 3 {
+		t.Fatalf("id token has %d parts", len(parts))
+	}
+	hd := header(t, out.IDToken)
+	if hd["alg"] != "ES256" || hd["typ"] != "JWT" || hd["kid"] != kid {
+		t.Fatalf("header %v, kid of jwks %s", hd, kid)
+	}
+	sig, _ := base64.RawURLEncoding.DecodeString(parts[2])
+	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
+	if len(sig) != 64 || !ecdsa.Verify(pub, sum[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])) {
+		t.Fatal("the ID token does not verify against /oidc/jwks")
+	}
+	payload, _ := base64.RawURLEncoding.DecodeString(parts[1])
+	var c map[string]any
+	if err := json.Unmarshal(payload, &c); err != nil {
+		t.Fatal(err)
+	}
+	for k, want := range map[string]any{"iss": PublicURL, "aud": "imkerei", "nonce": "nonce-42", "sub": anna.Sub, "name": anna.Name} {
+		if c[k] != want {
+			t.Errorf("claim %s = %v, want %v", k, c[k], want)
+		}
+	}
+	for _, k := range []string{"exp", "iat", "auth_time"} {
+		if _, ok := c[k].(float64); !ok {
+			t.Errorf("claim %s missing", k)
+		}
+	}
+	rights, _ := json.Marshal(c["vos_rights"])
+	if string(rights) != `["imkerei.staende.lesen","imkerei.staende.schreiben"]` {
+		t.Errorf("vos_rights = %s", rights)
+	}
+	if _, ok := c["email"]; ok {
+		t.Error("the ID token carries an e-mail address")
+	}
+}
+
+func TestModuleHost(t *testing.T) {
+	for _, tc := range []struct {
+		name, path string
+		status     int
+		reachesMod bool
+	}{
+		{"surface", "/", 200, true},
+		{"app route", "/apiaries/1", 200, true},
+		{"health", "/vos/health", 404, false},
+		{"export", "/vos/export", 404, false},
+		{"erase", "/vos/erase", 404, false},
+		{"encoded", "/%76os/health", 404, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mod := newFakeModule(t)
+			h := newCore(t, mod, "").Handler()
+			resp := do(t, h, http.MethodGet, moduleURL+tc.path, nil, nil)
+			if resp.StatusCode != tc.status {
+				t.Fatalf("status %d, want %d", resp.StatusCode, tc.status)
+			}
+			if got := mod.calls.Load() > 0; got != tc.reachesMod {
+				t.Fatalf("module reached: %v, want %v", got, tc.reachesMod)
+			}
+			if tc.status == 200 {
+				if got := resp.Header.Get("Content-Security-Policy"); got != wantCSP {
+					t.Fatalf("CSP %q, want %q", got, wantCSP)
+				}
+				if resp.Header.Get("X-Frame-Options") != "DENY" {
+					t.Fatal("no X-Frame-Options of the ingress")
+				}
+			}
+		})
+	}
+}
+
+func TestDirectory(t *testing.T) {
+	for _, tc := range []struct {
+		name, user, secret string
+		status             int
+		after              string
+	}{
+		{"right secret", "imkerei", testSecret, 200, membersOK},
+		{"wrong secret", "imkerei", "wrong", 401, membersRefused},
+		{"other client", "chat", testSecret, 401, membersRefused},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			core := newCore(t, newFakeModule(t), "")
+			h := core.Handler()
+			resp := do(t, h, http.MethodGet, "http://127.0.0.1:8399/api/v1/module/members", nil, func(r *http.Request) { r.SetBasicAuth(tc.user, tc.secret) })
+			if resp.StatusCode != tc.status {
+				t.Fatalf("status %d, want %d", resp.StatusCode, tc.status)
+			}
+			if got := core.members.Load(); got != tc.after {
+				t.Fatalf("members status %v, want %s", got, tc.after)
+			}
+			if tc.status != 200 {
+				return
+			}
+			var body struct{ Members []Person }
+			if err := json.NewDecoder(resp.Body).Decode(&body); err != nil || len(body.Members) != 3 {
+				t.Fatalf("members %v, %v", body, err)
+			}
+			if !slices.IsSortedFunc(body.Members, func(a, b Person) int { return strings.Compare(a.Sub, b.Sub) }) {
+				t.Fatal("not sorted by sub")
+			}
+			etag := resp.Header.Get("ETag")
+			again := do(t, h, http.MethodGet, "http://127.0.0.1:8399/api/v1/module/members", nil, func(r *http.Request) {
+				r.SetBasicAuth(tc.user, tc.secret)
+				r.Header.Set("If-None-Match", etag)
+			})
+			if again.StatusCode != http.StatusNotModified {
+				t.Fatalf("with ETag: status %d", again.StatusCode)
+			}
+		})
+	}
+}
+
+func TestStatusExitCode(t *testing.T) {
+	for _, tc := range []struct {
+		st   Status
+		want int
+	}{
+		{Status{"ok", membersOK}, 0},
+		{Status{"ok", membersPending}, 1},
+		{Status{"unreachable", membersOK}, 1},
+		{Status{"ok", membersRefused}, 3},
+		{Status{"unreachable", membersRefused}, 3},
+	} {
+		if got := tc.st.exitCode(); got != tc.want {
+			t.Errorf("%+v: %d, want %d", tc.st, got, tc.want)
+		}
+	}
+}
+
+func TestStatusCallsHealthWithCallToken(t *testing.T) {
+	core := newCore(t, newFakeModule(t), "")
+	h := core.Handler()
+	resp := do(t, h, http.MethodGet, "http://127.0.0.1:8399"+StatusPath, nil, nil)
+	data, _ := io.ReadAll(resp.Body)
+	st, err := parseStatus(data)
+	if err != nil || st.Module != "ok" || st.Members != membersPending {
+		t.Fatalf("status %s: %v", data, err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	var out bytes.Buffer
+	if code := probe(&out, srv.URL+StatusPath); code != 1 {
+		t.Fatalf("probe before the directory call: %d (%s)", code, out.String())
+	}
+	do(t, h, http.MethodGet, "http://127.0.0.1:8399/api/v1/module/members", nil, func(r *http.Request) { r.SetBasicAuth("imkerei", testSecret) })
+	if code := probe(&out, srv.URL+StatusPath); code != 0 {
+		t.Fatalf("probe when ready: %d (%s)", code, out.String())
+	}
+}
+
+func TestTopbar(t *testing.T) {
+	for _, tc := range []struct {
+		name, origin string
+		cors         bool
+	}{
+		{"module page", moduleURL, true},
+		{"other origin", "http://evil.localhost:8399", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newCore(t, newFakeModule(t), "").Handler()
+			resp := do(t, h, http.MethodGet, "http://localhost:8399/api/v1/topbar", nil, func(r *http.Request) { r.Header.Set("Origin", tc.origin) })
+			if resp.StatusCode != 200 {
+				t.Fatalf("status %d", resp.StatusCode)
+			}
+			got := resp.Header.Get("Access-Control-Allow-Origin")
+			if (got == tc.origin) != tc.cors || (tc.cors && resp.Header.Get("Access-Control-Allow-Credentials") != "true") {
+				t.Fatalf("CORS %q for %s", got, tc.origin)
+			}
+			var body struct {
+				Account struct{ DisplayName string }
+				CoreURL string
+				Modules []struct{ ID, URL string }
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+				t.Fatal(err)
+			}
+			if body.Account.DisplayName != anna.Name || body.CoreURL != PublicURL || len(body.Modules) != 1 || body.Modules[0].URL != moduleURL+"/" {
+				t.Fatalf("topbar %+v", body)
+			}
+		})
+	}
+	h := newCore(t, newFakeModule(t), "").Handler()
+	if resp := do(t, h, http.MethodGet, "http://localhost:8399/sdk/topbar.v1.js", nil, nil); resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") {
+		t.Fatalf("topbar script: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+}
+
+func TestSelftestPage(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the self-test page is served on a unix socket, as in the container")
+	}
+	dir, err := os.MkdirTemp("", "vtc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	up, stop, err := serveSelftest(filepath.Join(dir, "s.sock"), quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	h := newCore(t, newFakeModule(t), up).Handler()
+	resp := do(t, h, http.MethodGet, "http://selftest-test2345.localhost:8399/", nil, nil)
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Security-Policy") != wantCSP {
+		t.Fatalf("self-test page: %d, CSP %q", resp.StatusCode, resp.Header.Get("Content-Security-Policy"))
+	}
+	for _, want := range []string{"<script>", `src="/selftest.js"`, `<input type="text"`, `class="wide"`} {
+		if !strings.Contains(string(body), want) {
+			t.Errorf("page lacks %s", want)
+		}
+	}
+	if js := do(t, h, http.MethodGet, "http://selftest-test2345.localhost:8399/selftest.js", nil, nil); js.StatusCode != 200 {
+		t.Fatalf("selftest.js: %d", js.StatusCode)
+	}
+}

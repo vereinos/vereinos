@@ -15,6 +15,7 @@ VereinOS: Open-Source-Plattform für Vereine in Europa. Schlanker Go-Kern, viele
 ./scripts/go-run go run ./core/cmd/vos-core          # Kern starten (127.0.0.1:8300, VOS_ADDR ändert das); mit lokalem Go: go run -buildvcs=true … zeigt den Commit als Version (dev+<commit>)
 ./scripts/go-run go run ./core/cmd/vos module validate modules/*/module.json
 go run ./factory/serve              # Fabrik-Dashboard auf http://127.0.0.1:8765/dashboard.html
+./scripts/browsercheck              # Modul-Oberfläche im Browser prüfen (nur Docker): 360 px/Desktop, hell/dunkel, CSP, Konsole, axe; Exit 0/1/2, Bericht in .cache/browsercheck/ (docs/browserpruefung.md)
 ./scripts/release 2026.10.0         # Release bauen (nur Docker): .deb für amd64/arm64, install.sh, SHA256SUMS in dist/<version>/ (docs/installation.md)
 
 # Oberfläche (Node 22, pnpm; Workspace in web/, Details in CONTRIBUTING.md)
