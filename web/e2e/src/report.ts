@@ -12,6 +12,8 @@ export interface Run {
   status: 'passed' | 'failed';
   findings: Finding[];
   hints: Finding[];
+  /** Known findings left out by web/e2e/allow.ts. */
+  allowed: Finding[];
   screenshots: string[];
   trace?: string;
   csp?: string;
@@ -33,7 +35,11 @@ const KIND_TEXT: Record<string, string> = {
   axe: 'axe',
   overflow: 'Waagrechtes Scrollen',
   step: 'Schritt',
+  target: 'Ziel < 48 px',
 };
+
+/** Limit of the whole Playwright run (playwright.config.ts globalTimeout). */
+export const GLOBAL_TIMEOUT_S = 600;
 
 export interface Report {
   result: Result;
@@ -45,9 +51,23 @@ export interface Report {
   runs: Run[];
 }
 
-/** Decides the result from the runs (pure, for the tests of the runner). */
-export function summarize(runs: Run[], selftest: Run | undefined, mode: 'selftest' | 'flows', duration: number): Report {
+/**
+ * Decides the result from the runs (pure, for the tests of the runner).
+ * status is the status of the whole Playwright run.
+ */
+export function summarize(
+  runs: Run[],
+  selftest: Run | undefined,
+  mode: 'selftest' | 'flows',
+  duration: number,
+  status: FullResult['status'] = 'passed',
+): Report {
   const report: Report = { result: 'ok', duration_s: duration, module: env.module, csp: {}, runs };
+  if (status === 'timedout') {
+    report.result = 'setup_failed';
+    report.error = `Die Prüfung hat ihr Zeitlimit von ${GLOBAL_TIMEOUT_S} s überschritten und wurde abgebrochen. Nicht alle Abläufe liefen.`;
+    return report;
+  }
   if (!selftest) {
     report.result = 'setup_failed';
     report.error = 'Der Selbsttest lief nicht.';
@@ -77,8 +97,14 @@ export function summarize(runs: Run[], selftest: Run | undefined, mode: 'selftes
   return report;
 }
 
-function line(f: Finding, who: string, runs: number): string {
-  const more = runs > 1 ? ` (in ${runs} Läufen)` : '';
+/** In which projects a finding came up: "alle 4 Projekte" or their names. */
+export function where(projects: Set<string>, all: Set<string>): string {
+  if (all.size > 1 && projects.size === all.size) return `alle ${all.size} Projekte`;
+  return [...projects].sort().join(', ');
+}
+
+function line(f: Finding, who: string, runs: number, projects: string): string {
+  const more = runs > 1 ? ` (in ${runs} Läufen: ${projects})` : '';
   const at = [who + more, f.page || undefined, f.step].filter(Boolean).join(' · ');
   const shot = f.screenshot ? ` → ${f.screenshot}` : '';
   return `- **${KIND_TEXT[f.kind] ?? f.kind}** ${at}: ${plain(f.detail, 160).replace(/\s+/g, ' ')}${shot}`;
@@ -87,6 +113,11 @@ function line(f: Finding, who: string, runs: number): string {
 /** The same finding in other runs: IDs of records differ from run to run. */
 export function sameKey(f: Finding): string {
   return `${f.kind}|${f.detail.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, ':id')}`;
+}
+
+/** How many different findings (record IDs aside) are in list. */
+function unique(list: Finding[]): number {
+  return new Set(list.map(sameKey)).size;
 }
 
 /** report.md: German, findings first, at most MAX_LINES lines. */
@@ -116,24 +147,44 @@ export function markdown(r: Report): string {
     );
   }
   if (r.csp.module) tail.push(`CSP des Moduls: \`${r.csp.module}\``);
-  const hints = flows.reduce((n, x) => n + x.hints.length, 0);
-  if (hints > 0) tail.push(`Hinweise (axe moderate/minor): ${hints}, siehe report.json.`);
+  const known = unique(flows.flatMap((x) => x.allowed));
+  if (known > 0) {
+    const what = known === 1 ? '1 bekannter Befund' : `${known} bekannte Befunde`;
+    tail.push(`Ausgenommen: ${what} nach web/e2e/allow.ts (Folgejobs, docs/browserpruefung.md „Bekannte Befunde“).`);
+  }
+  const hints = flows.flatMap((x) => x.hints);
+  const count = (p: (f: Finding) => boolean) => unique(hints.filter(p));
+  const kinds = [
+    ['axe moderate/minor', count((f) => f.kind === 'axe' && !f.detail.includes('(ungeprüft)'))],
+    ['axe ungeprüft', count((f) => f.kind === 'axe' && f.detail.includes('(ungeprüft)'))],
+    [`Ziele < 48 px (mobil)`, count((f) => f.kind === 'target')],
+  ].filter(([, n]) => (n as number) > 0);
+  if (kinds.length > 0) {
+    tail.push(`Hinweise, kein Fehler: ${kinds.map(([k, n]) => `${k} ${n}`).join(', ')}; siehe hints in report.json.`);
+  }
   const traces = flows.filter((x) => x.trace).length;
-  if (traces > 0) tail.push(`Traces der roten Läufe: traces/…/trace.zip (\`npx playwright show-trace\`).`);
+  if (traces > 0) tail.push(`Traces der roten Läufe: traces/…/trace.zip, ansehen unter https://trace.playwright.dev.`);
+  if (env.outHost) tail.push(`Ordner: ${env.outHost} (Pfade oben relativ dazu)`);
   tail.push(`Dauer: ${r.duration_s} s`);
 
   // The same finding in several runs is one line, with the first of them.
-  const groups = new Map<string, { f: Finding; who: string; runs: number }>();
-  const source = r.result === 'findings' && flows.length === 0 && r.selftest ? [{ who: 'selftest', list: r.selftest.findings }] : [];
-  for (const x of flows) source.push({ who: `${x.flow} · ${x.project}`, list: x.findings });
-  for (const { who, list } of source) {
+  const groups = new Map<string, { f: Finding; who: string; runs: number; projects: Set<string> }>();
+  const source =
+    r.result === 'findings' && flows.length === 0 && r.selftest
+      ? [{ who: 'selftest', project: 'selftest', list: r.selftest.findings }]
+      : [];
+  for (const x of flows) source.push({ who: `${x.flow} · ${x.project}`, project: x.project, list: x.findings });
+  const projects = new Set(flows.map((x) => x.project));
+  for (const { who, project, list } of source) {
     for (const f of list) {
       const g = groups.get(sameKey(f));
-      if (g) g.runs++;
-      else groups.set(sameKey(f), { f, who, runs: 1 });
+      if (g) {
+        g.runs++;
+        g.projects.add(project);
+      } else groups.set(sameKey(f), { f, who, runs: 1, projects: new Set([project]) });
     }
   }
-  const all = [...groups.values()].map((g) => line(g.f, g.who, g.runs));
+  const all = [...groups.values()].map((g) => line(g.f, g.who, g.runs, where(g.projects, projects)));
   const body: string[] = [];
   if (all.length > 0) {
     body.push('## Befunde');
@@ -163,6 +214,7 @@ export default class VosReporter implements Reporter {
       status: result.status === 'passed' ? 'passed' : 'failed',
       findings: data?.findings ?? [],
       hints: data?.hints ?? [],
+      allowed: data?.allowed ?? [],
       screenshots: data?.screenshots ?? [],
       csp: data?.csp,
     };
@@ -185,10 +237,10 @@ export default class VosReporter implements Reporter {
     }
   }
 
-  onEnd(_: FullResult): void {
+  onEnd(result: FullResult): void {
     const duration = Math.max(0, Math.round(Date.now() / 1000 - env.started));
     this.runs.sort((a, b) => a.flow.localeCompare(b.flow) || a.project.localeCompare(b.project));
-    const report = summarize(this.runs, this.selftest, env.mode as 'selftest' | 'flows', duration);
+    const report = summarize(this.runs, this.selftest, env.mode as 'selftest' | 'flows', duration, result.status);
     const firstTrace = this.runs.find((r) => r.trace)?.trace;
     if (firstTrace) copyFileSync(path.join(env.out, firstTrace), path.join(env.out, 'trace.zip'));
     mkdirSync(env.out, { recursive: true });

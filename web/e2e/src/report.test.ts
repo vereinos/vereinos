@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Finding, Kind } from './findings.ts';
-import { EXIT, MAX_LINES, markdown, sameKey, summarize, type Run } from './report.ts';
+import { EXIT, MAX_LINES, markdown, sameKey, summarize, where, type Run } from './report.ts';
 
 const shot = 'screenshots/x/01-a.png';
 const finding = (kind: Kind, detail = `${kind} detail`): Finding => ({ kind, page: '/', step: 'Schritt', detail, screenshot: shot });
@@ -13,6 +13,7 @@ const run = (flow: string, project: string, findings: Finding[] = [], status: Ru
   status: findings.length > 0 ? 'failed' : status,
   findings,
   hints: [],
+  allowed: [],
   screenshots: [shot],
   csp: "default-src 'self'",
 });
@@ -74,4 +75,36 @@ test('sameKey ignores record IDs', () => {
   const b = finding('console', '404 (/api/inspections/0b1c2d3e-0000-4d6a-919d-90df5add1430:0)');
   assert.equal(sameKey(a), sameKey(b));
   assert.notEqual(sameKey(a), sameKey(finding('http', a.detail)));
+});
+
+test('a run over its global time limit is a set-up failure: exit 2', () => {
+  const r = summarize([run('imkerei/a', 'm')], selftestOK, 'flows', 600, 'timedout');
+  assert.equal(r.result, 'setup_failed');
+  assert.equal(EXIT[r.result], 2);
+  assert.match(r.error ?? '', /Zeitlimit/);
+});
+
+test('report.md names the projects of a finding', () => {
+  const all = new Set(['mobile-hell', 'mobile-dunkel', 'desktop-hell', 'desktop-dunkel']);
+  assert.equal(where(all, all), 'alle 4 Projekte');
+  assert.equal(where(new Set(['mobile-dunkel', 'desktop-dunkel']), all), 'desktop-dunkel, mobile-dunkel');
+  const dark = finding('axe', 'color-contrast (serious): dunkel');
+  const runs = [...all].map((p) => run('imkerei/a', p, p.endsWith('dunkel') ? [dark] : []));
+  const md = markdown(summarize(runs, selftestOK, 'flows', 1));
+  assert.match(md, /in 2 Läufen: desktop-dunkel, mobile-dunkel/);
+});
+
+test('report.md counts hints and known findings, but they do not fail the run', () => {
+  const a = run('imkerei/a', 'mobile-hell');
+  a.hints = [
+    finding('axe', 'region (moderate): x'),
+    finding('axe', 'color-contrast (ungeprüft): y'),
+    finding('target', 'button „Menü“: 40 × 40 px (< 48 px)'),
+  ];
+  a.allowed = [finding('console', 'known 404')];
+  const r = summarize([a], selftestOK, 'flows', 1);
+  assert.equal(r.result, 'ok');
+  const md = markdown(r);
+  assert.match(md, /Hinweise, kein Fehler: axe moderate\/minor 1, axe ungeprüft 1, Ziele < 48 px \(mobil\) 1/);
+  assert.match(md, /Ausgenommen: 1 bekannter Befund nach web\/e2e\/allow\.ts/);
 });

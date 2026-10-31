@@ -5,10 +5,67 @@ import { test as base, type BrowserContext, type Page, type TestInfo } from '@pl
 import { allow } from '../allow.ts';
 import { env } from './env.ts';
 import { flowOf } from './flow.ts';
-import { FINDINGS, plain, type Finding, type Kind, type RunData } from './findings.ts';
+import { FINDINGS, allowance, plain, type Finding, type Kind, type RunData } from './findings.ts';
 
 /** WCAG 2.2 AA as in the manual checks of the module jobs. */
 export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+/** Minimum size of a control in px (UI criteria of the factory), a hint for now. */
+export const MIN_TARGET = 48;
+
+interface Target {
+  what: string;
+  width: number;
+  height: number;
+}
+
+/**
+ * The visible controls of the page smaller than min px in width or height,
+ * including those in open shadow roots (the top bar). Inline links in running
+ * text are left out (WCAG 2.5.8 exempts them), as are visually hidden inputs
+ * (a few px), for which the enclosing label is measured instead. Runs in the
+ * page, so it uses nothing from outside.
+ */
+function smallTargets(min: number): Target[] {
+  const sel =
+    'button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=menuitem], [role=checkbox], [role=switch], [role=radio], [role=link]';
+  const found: Target[] = [];
+  const seen = new Set<Element>();
+  const describe = (el: Element, host: string): string => {
+    const name = (el.getAttribute('aria-label') ?? (el.textContent ?? '').trim()).replace(/\s+/g, ' ').slice(0, 40);
+    const cls = el.classList.length > 0 ? '.' + [...el.classList].slice(0, 2).join('.') : '';
+    return host + el.tagName.toLowerCase() + cls + (name ? ' „' + name + '“' : '');
+  };
+  const visit = (root: Document | ShadowRoot, host: string): void => {
+    for (const el of root.querySelectorAll(sel)) {
+      const style = getComputedStyle(el);
+      if (style.visibility === 'hidden' || style.display === 'none') continue;
+      let box: Element = el;
+      let r = el.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue;
+      if (el.tagName === 'A' && style.display === 'inline' && el.parentElement) {
+        const own = (el.textContent ?? '').trim().length;
+        if ((el.parentElement.textContent ?? '').trim().length > own) continue;
+      }
+      if (r.width <= 4 || r.height <= 4) {
+        const label = el.closest('label');
+        if (!label) continue;
+        box = label;
+        r = label.getBoundingClientRect();
+      }
+      if (seen.has(box)) continue;
+      seen.add(box);
+      if (r.width < min || r.height < min) {
+        found.push({ what: describe(box, host), width: Math.round(r.width), height: Math.round(r.height) });
+      }
+    }
+    for (const el of root.querySelectorAll('*')) {
+      if (el.shadowRoot) visit(el.shadowRoot, host + el.tagName.toLowerCase() + ' › ');
+    }
+  };
+  visit(document, '');
+  return found;
+}
 
 interface Pending {
   kind: Kind;
@@ -45,10 +102,6 @@ function slug(name: string): string {
   );
 }
 
-function allowed(f: Pending): boolean {
-  return allow.some((a) => a.kind === f.kind && a.detail.test(f.detail) && (!a.page || a.page.test(f.page)));
-}
-
 /**
  * Watches one page and checks it at every step: what the browser reports
  * (CSP, console errors, uncaught errors, answers ≥ 500, failed requests)
@@ -69,7 +122,7 @@ export class Vos {
     private readonly page: Page,
     private readonly info: TestInfo,
   ) {
-    this.data = { findings: [], hints: [], screenshots: [], selftest: false };
+    this.data = { findings: [], hints: [], allowed: [], screenshots: [], selftest: false };
     this.rel = path.posix.join('screenshots', flowOf(info.file), info.project.name);
     this.dir = path.join(env.out, this.rel);
     mkdirSync(this.dir, { recursive: true });
@@ -123,16 +176,17 @@ export class Vos {
   }
 
   private note(kind: Kind, url: string, detail: string): void {
-    const f = { kind, page: pathOf(url), detail };
-    if (!allowed(f)) this.pending.push(f);
+    this.pending.push({ kind, page: pathOf(url), detail });
   }
 
   private add(list: Finding[], f: Finding): void {
     // A finding of the same element (the top bar, say) on every page is one.
-    const key = `${f.kind}|${f.detail}`;
+    const key = `${list === this.data.hints ? 'hint' : 'finding'}|${f.kind}|${f.detail}`;
     if (this.seen.has(key)) return;
     this.seen.add(key);
-    list.push(f);
+    // A known finding (web/e2e/allow.ts) is counted, but not reported.
+    const known = list === this.data.findings && allowance(allow, f) !== undefined;
+    (known ? this.data.allowed : list).push(f);
   }
 
   private flush(step: string, shot: string | undefined): void {
@@ -158,9 +212,22 @@ export class Vos {
     for (const v of axe.violations) {
       const nodes = v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(', ');
       const f = { kind: 'axe' as const, page: where, detail: `${v.id} (${v.impact}): ${v.help} – ${nodes}` };
-      if (allowed(f)) continue;
       const serious = v.impact === 'serious' || v.impact === 'critical';
       this.add(serious ? this.data.findings : this.data.hints, { ...f, step: name, screenshot: shot });
+    }
+    // What axe could not decide (contrast over an image or a gradient, say)
+    // is a hint: a person looks at the screenshot.
+    for (const v of axe.incomplete) {
+      const nodes = v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(', ');
+      const detail = `${v.id} (ungeprüft): ${v.help} – ${nodes}`;
+      this.add(this.data.hints, { kind: 'axe', page: where, detail, step: name, screenshot: shot });
+    }
+    // Controls under 48 px, on the touch projects only; a hint for now.
+    if (this.info.project.use.hasTouch) {
+      for (const tg of await this.page.evaluate(smallTargets, MIN_TARGET)) {
+        const detail = `${tg.what}: ${tg.width} × ${tg.height} px (< ${MIN_TARGET} px)`;
+        this.add(this.data.hints, { kind: 'target', page: where, detail, step: name, screenshot: shot });
+      }
     }
 
     // A mobile browser zooms out to fit wide content, and innerWidth grows
@@ -170,8 +237,8 @@ export class Vos {
       inner: Math.min(window.innerWidth, document.documentElement.clientWidth),
     }));
     if (size.scroll > size.inner) {
-      const f = { kind: 'overflow' as const, page: where, detail: `scrollWidth ${size.scroll} px > Viewport ${size.inner} px` };
-      if (!allowed(f)) this.add(this.data.findings, { ...f, step: name, screenshot: shot });
+      const detail = `scrollWidth ${size.scroll} px > Viewport ${size.inner} px`;
+      this.add(this.data.findings, { kind: 'overflow', page: where, detail, step: name, screenshot: shot });
     }
     this.flush(name, shot);
   }

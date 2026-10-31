@@ -31,8 +31,26 @@ export function startsWith(text: string): RegExp {
   return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
 }
 
-/** Today and later days as YYYY-MM-DD in the time zone of the browser. */
-export function day(offset = 0, timeZone = 'Europe/Berlin'): string {
-  const d = new Date(Date.now() + offset * 86_400_000);
-  return d.toLocaleDateString('sv-SE', { timeZone });
+/** The time zone of the browser (playwright.config.ts timezoneId). */
+export const TIME_ZONE = 'Europe/Berlin';
+
+/**
+ * Today (offset 0) and later days as YYYY-MM-DD in the time zone of the
+ * browser, as of now (ms since the epoch). Counted in calendar days, so a
+ * change to or from summer time does not shift the result by a day.
+ */
+export function day(offset = 0, now = Date.now(), timeZone = TIME_ZONE): string {
+  const today = new Date(now).toLocaleDateString('sv-SE', { timeZone });
+  const [y, m, d] = today.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + offset)).toISOString().slice(0, 10);
+}
+
+/**
+ * A RegExp for "today" that also holds if midnight passed a moment ago:
+ * the surface may have computed its day just before midnight, the flow
+ * checks just after. window is how far back that may be, in ms.
+ */
+export function todayPattern(window = 5 * 60_000, now = Date.now()): RegExp {
+  const days = [...new Set([day(0, now - window), day(0, now)])];
+  return new RegExp(`^(${days.join('|')})$`);
 }

@@ -1,5 +1,5 @@
 import { expect, test } from '../../src/check.ts';
-import { day, startsWith } from '../../src/i18n.ts';
+import { day, startsWith, todayPattern } from '../../src/i18n.ts';
 import { createApiary, createHive, names, signIn, t, upToDate } from './steps.ts';
 
 // AK 9 of 57c4: frequency 3 → plan an inspection (the suggestion is right)
@@ -28,7 +28,7 @@ test('Planung', async ({ page, vos }, info) => {
   const plan = page.getByRole('dialog', { name: t('planning.planTitle', { name: n.hive }) });
   await expect(plan).toBeVisible();
   await expect(plan.getByText(t('planning.suggestNone'))).toBeVisible();
-  await expect(plan.getByLabel(t('planning.field.day'))).toHaveValue(day());
+  await expect(plan.getByLabel(t('planning.field.day'))).toHaveValue(todayPattern());
   await vos.check('Durchsicht planen');
   await plan.getByRole('button', { name: t('planning.plan'), exact: true }).click();
   await expect(plan).toBeHidden();

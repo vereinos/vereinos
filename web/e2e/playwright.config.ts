@@ -1,5 +1,6 @@
 import { defineConfig, devices, type Project } from '@playwright/test';
 import { env } from './src/env.ts';
+import { GLOBAL_TIMEOUT_S } from './src/report.ts';
 
 // Run by scripts/browsercheck inside the runner image (web/e2e/Dockerfile),
 // in the network namespace of the test core; see docs/browserpruefung.md.
@@ -33,6 +34,10 @@ export default defineConfig({
   workers: 4,
   retries: 0,
   timeout: 120_000,
+  // A hanging browser must not block an agent: the whole run ends after
+  // 10 min, the reporter then reports exit 2 (scripts/browsercheck also
+  // stops the runner container after 15 min).
+  globalTimeout: GLOBAL_TIMEOUT_S * 1000,
   expect: { timeout: 10_000 },
   forbidOnly: true,
   reporter: [['list'], ['./src/report.ts']],
