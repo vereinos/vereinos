@@ -314,7 +314,8 @@ export class VosTopbar extends HTMLElement {
       title: translate(lang, 'apps'),
       'aria-haspopup': 'dialog',
       'aria-expanded': String(this.appsOpen),
-      'aria-controls': APPS_ID,
+      // Only while the grid is open; closed, the panel is hidden.
+      'aria-controls': this.appsOpen ? APPS_ID : undefined,
       'data-focus': 'grid',
     });
     b.append(icon('apps'));
@@ -344,12 +345,14 @@ export class VosTopbar extends HTMLElement {
   private profileButton(lang: Language, name: string): HTMLButtonElement {
     const external = this.getAttribute('profile-expanded');
     const expanded = external !== null ? external === 'true' : this.profileOpen;
-    // In the core the button also opens the settings, and says so.
-    const label = this.hasAttribute('profile-settings')
-      ? translate(lang, 'profileSettings')
-      : name
-        ? translate(lang, 'profileOf', { name })
-        : translate(lang, 'profile');
+    const letters = initials(name);
+    // In the core the button also opens the settings, and says so. With
+    // initials the name starts with them, the text people see (WCAG 2.5.3).
+    const settings = this.hasAttribute('profile-settings');
+    let label: string;
+    if (letters) label = translate(lang, settings ? 'profileSettingsInitials' : 'profileOfInitials', { initials: letters, name });
+    else if (settings) label = translate(lang, 'profileSettings');
+    else label = name ? translate(lang, 'profileOf', { name }) : translate(lang, 'profile');
     const b = el('button', {
       type: 'button',
       class: 'profile-btn',
@@ -357,11 +360,11 @@ export class VosTopbar extends HTMLElement {
       title: label,
       'aria-haspopup': 'dialog',
       'aria-expanded': String(expanded),
-      // The core's menu lives outside the shadow root, where IDs do not reach.
-      'aria-controls': external === null ? PROFILE_ID : undefined,
+      // Only while the menu is open in the shadow root. The core's menu
+      // lives outside it, where IDs do not reach.
+      'aria-controls': external === null && this.profileOpen ? PROFILE_ID : undefined,
       'data-focus': 'profile',
     });
-    const letters = initials(name);
     b.append(letters ? el('span', { class: 'avatar', 'aria-hidden': 'true' }, letters) : icon('person'));
     b.addEventListener('click', () => this.onProfile());
     return b;

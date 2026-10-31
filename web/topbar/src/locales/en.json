@@ -15,6 +15,8 @@
   "profile": "Profile",
   "profileOf": "Profile of {name}",
   "profileSettings": "Profile and settings",
+  "profileOfInitials": "{initials} – Profile of {name}",
+  "profileSettingsInitials": "{initials} – Profile and settings",
   "security": "Account and security",
   "toCore": "Go to the desk",
   "signIn": "Sign in",

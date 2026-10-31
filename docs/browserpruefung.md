@@ -94,12 +94,7 @@ Gleiche Befunde (Art und Text) zählen in einem Lauf einmal, auch wenn sie auf m
 
 Ausnahmen gibt es nur über die kommentierte Liste in `web/e2e/allow.ts`. **Sie ist nur für echte Befunde da, die ein Lauf belegt hat und die schon als Folgejob in `factory/backlog.md` stehen.** Sie ist kein Weg, einen roten Lauf grün zu machen: Wer einen neuen Befund findet, behebt ihn oder meldet ihn, trägt ihn aber nicht selbst ein. Jeder Eintrag ist so eng wie möglich (Art, verankertes Muster für den Text, wo nötig die Seite), nennt seinen Grund und `Backlog: Folgejob <Titel>` und **wird mit dem Fix entfernt**. `src/allow.test.ts` hält die Liste auf genau diese Einträge fest, eine Änderung fällt also auf. Ausgenommene Befunde verschwinden nicht ganz: `report.md` zählt sie („Ausgenommen: …“), `report.json` führt sie unter `allowed`.
 
-Heute eingetragen (gefunden mit dem ersten Lauf auf `main`):
-
-| Art | Wo | Befund | Folgejob |
-| --- | --- | --- | --- |
-| `axe` | Leiste (`web/topbar`), jede Seite | `label-content-name-mismatch` (serious, WCAG 2.5.3) am Profilknopf `vos-topbar .profile-btn`: Er zeigt die Initialen „AI“, heißt aber „Profil von Anna Imkerin“ | Leiste: Name des Profilknopfs beginnt mit dem sichtbaren Text |
-| `console` | Imkerei, `/hives/<id>` nach dem Löschen einer Durchsicht | `Failed to load resource … 404` für `/api/inspections/<gelöschte id>`: Die App lädt die gelöschte Durchsicht noch einmal | Imkerei: kein Nachladen der gelöschten Durchsicht |
+Heute ist nichts eingetragen.
 
 ## Fehler verstehen
 
