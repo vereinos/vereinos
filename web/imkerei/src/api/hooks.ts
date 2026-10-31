@@ -176,17 +176,23 @@ export function useInspections(hiveId: string | undefined) {
   });
 }
 
-export function useInspection(id: string | undefined) {
-  return useQuery({ queryKey: keys.inspection(id ?? ''), queryFn: () => api.inspection(id!), enabled: !!id });
+/** enabled false hangs the page off the query, e.g. once the inspection is deleted. */
+export function useInspection(id: string | undefined, enabled = true) {
+  return useQuery({ queryKey: keys.inspection(id ?? ''), queryFn: () => api.inspection(id!), enabled: enabled && !!id });
 }
 
 /**
  * An inspection changes the score and warnings of its hive, and with its
  * actions the boxes, the status and the list of actions too.
  */
-function invalidateInspections(qc: QueryClient) {
+function invalidateInspections(qc: QueryClient, except?: string) {
+  const gone = except === undefined ? undefined : keys.inspection(except);
   return Promise.all([
-    qc.invalidateQueries({ queryKey: keys.inspections }),
+    qc.invalidateQueries({
+      queryKey: keys.inspections,
+      // The prefix also reaches the deleted inspection itself; it stays gone.
+      predicate: gone ? (q) => !(q.queryKey.length === gone.length && q.queryKey.every((k, i) => k === gone[i])) : undefined,
+    }),
     qc.invalidateQueries({ queryKey: keys.hives }),
     qc.invalidateQueries({ queryKey: keys.actions }),
   ]);
@@ -208,13 +214,20 @@ export function useUpdateInspection(id: string) {
   });
 }
 
-export function useDeleteInspection(id: string) {
+/**
+ * onDeleted runs first, before the cache lets go of the inspection: the page
+ * leaves it there (navigates, unhooks its query). A page still watching the
+ * query would otherwise create it again at once and fetch it (404).
+ */
+export function useDeleteInspection(id: string, onDeleted?: () => void) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (revertFrames: boolean = false) => api.deleteInspection(id, revertFrames),
     onSuccess: async () => {
-      qc.removeQueries({ queryKey: keys.inspection(id) });
-      await invalidateInspections(qc);
+      onDeleted?.();
+      await qc.cancelQueries({ queryKey: keys.inspection(id), exact: true });
+      qc.removeQueries({ queryKey: keys.inspection(id), exact: true });
+      await invalidateInspections(qc, id);
     },
   });
 }

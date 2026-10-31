@@ -87,10 +87,17 @@ export function InspectionDetailPage() {
   // Without network the buttons in the header say why they are off.
   const offline = useOfflineReason();
   const online = offline.online;
-  const inspection = useInspection(id);
+  // Once deleted, the page lets go of the inspection before it leaves the
+  // cache, so it is not fetched again (404).
+  const [deleted, setDeleted] = useState(false);
+  const inspection = useInspection(id, !deleted);
   const hive = useHive(inspection.data?.hiveId);
   const apiary = useApiary(hive.data?.apiaryId);
-  const remove = useDeleteInspection(id);
+  const hiveId = inspection.data?.hiveId;
+  const remove = useDeleteInspection(id, () => {
+    setDeleted(true);
+    if (hiveId) navigate(`/hives/${hiveId}`, { replace: true });
+  });
   const { editHives } = usePermissions();
   const [confirming, setConfirming] = useState(false);
   const [revertFrames, setRevertFrames] = useState(false);
@@ -175,12 +182,7 @@ export function InspectionDetailPage() {
           busy={remove.isPending}
           disabled={!online}
           onCancel={() => setConfirming(false)}
-          onConfirm={() =>
-            remove.mutate(hasFrames(ins.actions) && revertFrames, {
-              onSuccess: () => navigate(`/hives/${ins.hiveId}`, { replace: true }),
-              onSettled: () => setConfirming(false),
-            })
-          }
+          onConfirm={() => remove.mutate(hasFrames(ins.actions) && revertFrames, { onSettled: () => setConfirming(false) })}
         >
           {hasFrames(ins.actions) && (
             <label className="text-body-large mb-6 flex min-h-12 items-center gap-3">

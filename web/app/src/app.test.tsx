@@ -50,7 +50,7 @@ describe('top bar', () => {
     const nav = container.querySelector('nav')!;
     expect(nav.textContent).not.toContain('Einstellungen');
     expect(nav.querySelector('button')).toBeNull();
-    expect(settingsButton(container)?.getAttribute('aria-label')).toBe('Profil und Einstellungen');
+    expect(settingsButton(container)?.getAttribute('aria-label')).toBe('E – Profil und Einstellungen');
   });
 
   it('has a button found by the name "Einstellungen", with a tooltip, that opens the settings', async () => {
@@ -62,7 +62,7 @@ describe('top bar', () => {
       (b.getAttribute('aria-label') ?? b.textContent ?? '').includes('Einstellungen'),
     );
     expect(named).toHaveLength(1);
-    expect(named[0]!.getAttribute('title')).toBe('Profil und Einstellungen');
+    expect(named[0]!.getAttribute('title')).toBe('E – Profil und Einstellungen');
     await click(named[0]!);
     expect(container.querySelector<HTMLElement>('[role="dialog"]')!.hidden).toBe(false);
   });

@@ -277,4 +277,26 @@ describe('inspections', () => {
     expect(app.path()).toBe('/hives/h1');
     expect(app.text()).toContain('Für dieses Volk gibt es noch keine Durchsicht.');
   });
+
+  it('does not load the deleted inspection again, but the list of the hive', async () => {
+    const server = new FakeServer().install();
+    server.apiaries = [apiary()];
+    server.hives = [hive()];
+    server.inspections = [inspection()];
+    // From the hive to the inspection, so the list of the hive is cached.
+    const app = await renderApp({ path: '/hives/h1' });
+    await click(app.container.querySelector('a[href="/inspections/i1"]'));
+    expect(app.path()).toBe('/inspections/i1');
+    await click(button(app.container, 'Löschen'));
+    await click(button(app.container.querySelector('dialog')!, 'Löschen'));
+
+    const calls = server.calls();
+    const deleted = calls.indexOf('DELETE /api/inspections/i1');
+    expect(deleted).toBeGreaterThan(-1);
+    const after = calls.slice(deleted + 1);
+    expect(after).not.toContain('GET /api/inspections/i1');
+    expect(after).toContain('GET /api/inspections?hiveId=h1');
+    expect(app.path()).toBe('/hives/h1');
+    expect(app.text()).toContain('Für dieses Volk gibt es noch keine Durchsicht.');
+  });
 });
