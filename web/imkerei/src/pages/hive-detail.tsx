@@ -2,10 +2,11 @@
 // apps/frontend/src/pages/hive/hive-detail-page (page.tsx, hive-header-stats.tsx,
 // hive-status.tsx, box-configurator/BoxStack.tsx as a compact stack to
 // read); without charts, queens and timeline (later stages).
-import { Archive, ArchiveRestore, ClipboardPlus, Layers, Pencil, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Archive, ArchiveRestore, ClipboardPlus, Layers, Pencil, Split, Trash2 } from 'lucide-react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
+import { Alert, AlertDescription, AlertTitle } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import {
   useApiary,
@@ -22,10 +23,12 @@ import { HiveActions } from '@/components/hive-actions';
 import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
 import { ScoreList } from '@/components/score';
-import { ErrorView, Loading, MutationError } from '@/components/states';
+import { ErrorView, Loading, MutationError, statusOf } from '@/components/states';
+import { dropSplitDraft, loadSplitDraft, type SplitDraft } from '@/lib/drafts';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
 import type { Hive } from '@/types';
+import { broodBoxes } from './split-wizard';
 
 /** Mother and offspring, as far as the server shows them to the reader. */
 function Lineage({ hive }: { hive: Hive }) {
@@ -66,6 +69,25 @@ function Lineage({ hive }: { hive: Hive }) {
   );
 }
 
+/** A split begun and kept with "Später": go on, or drop it. */
+function SplitReminder({ hiveId, draft, onDrop }: { hiveId: string; draft: SplitDraft; onDrop: () => void }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <Alert role="status" className="flex-col">
+      <AlertTitle>{t('split.reminder.title', { date: formatDate(draft.savedAt, i18n.language) })}</AlertTitle>
+      <AlertDescription>{t('split.reminder.text')}</AlertDescription>
+      <div className="flex flex-wrap gap-2">
+        <Button asChild>
+          <Link to={`/hives/${hiveId}/split?resume=1`}>{t('split.reminder.resume')}</Link>
+        </Button>
+        <Button type="button" variant="ghost" onClick={onDrop}>
+          {t('split.reminder.drop')}
+        </Button>
+      </div>
+    </Alert>
+  );
+}
+
 export function HiveDetailPage() {
   const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
@@ -82,6 +104,18 @@ export function HiveDetailPage() {
   const { editHives, manageApiary } = usePermissions();
   const [confirming, setConfirming] = useState(false);
   const [purging, setPurging] = useState(false);
+  const noBroodId = useId();
+  // The local draft of a split; after dropping it, it is read again.
+  const [draftVersion, setDraftVersion] = useState(0);
+  const draft = useMemo(() => (draftVersion >= 0 ? loadSplitDraft(id) : null), [id, draftVersion]);
+  const gone = hive.isError && statusOf(hive.error) === 404;
+  const archived = hive.data?.status === 'ARCHIVED';
+  useEffect(() => {
+    if (gone || archived) {
+      dropSplitDraft(id);
+      setDraftVersion((v) => v + 1);
+    }
+  }, [gone, archived, id]);
 
   if (hive.isPending) return <Loading />;
   if (hive.isError) return <ErrorView error={hive.error} retry={() => void hive.refetch()} />;
@@ -94,6 +128,7 @@ export function HiveDetailPage() {
   const canPurge = manageApiary(a?.role) && isArchived;
   const boxes = h.boxes ?? [];
   const frames = boxes.reduce((n, b) => n + b.frameCount, 0);
+  const canSplit = broodBoxes(h).length > 0;
 
   return (
     <>
@@ -132,6 +167,19 @@ export function HiveDetailPage() {
           ) : (
             canEdit && (
               <>
+                {canSplit ? (
+                  <Button asChild variant="outline">
+                    <Link to={`/hives/${h.id}/split`}>
+                      <Split aria-hidden="true" />
+                      {t('split.start')}
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button variant="outline" disabled aria-describedby={noBroodId}>
+                    <Split aria-hidden="true" />
+                    {t('split.start')}
+                  </Button>
+                )}
                 <Button asChild variant="outline">
                   <Link to={`/hives/${h.id}/edit`}>
                     <Pencil aria-hidden="true" />
@@ -152,7 +200,22 @@ export function HiveDetailPage() {
           )
         }
       />
+      {canEdit && !canSplit && (
+        <p id={noBroodId} className="text-body-small text-on-surface-variant">
+          {t('split.noBroodReason')}
+        </p>
+      )}
       {(canEdit || canRestore) && offline.reason}
+      {canEdit && draft && (
+        <SplitReminder
+          hiveId={h.id}
+          draft={draft}
+          onDrop={() => {
+            dropSplitDraft(h.id);
+            setDraftVersion((v) => v + 1);
+          }}
+        />
+      )}
       {isArchived && <p className="text-body-medium text-on-surface-variant">{t('hive.archivedNote')}</p>}
       <MutationError error={archive.error ?? restore.error ?? purge.error} />
 
@@ -254,7 +317,7 @@ export function HiveDetailPage() {
 
       <Lineage hive={h} />
 
-      <HiveActions hive={h} canEdit={canEdit} />
+      <HiveActions hive={h} canEdit={canEdit} canForce={manageApiary(a?.role)} />
 
       {canEdit && (
         <ConfirmDialog

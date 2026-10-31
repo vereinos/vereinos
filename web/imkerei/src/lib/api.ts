@@ -11,6 +11,8 @@ import type {
   Inspection,
   InspectionInput,
   Me,
+  SplitInput,
+  SplitResult,
   UserFeedType,
   UserFeedTypeInput,
 } from '@/types';
@@ -90,6 +92,15 @@ export const api = {
   updateAction: (actionId: string, input: ActionInput & { date?: string }) =>
     request<Action>('PUT', `/api/actions/${id(actionId)}`, input),
   deleteAction: (actionId: string) => request<void>('DELETE', `/api/actions/${id(actionId)}`),
+  /** A SPLIT changes only date and notes, on both halves; details never go (updateSplitActionPair). */
+  updateSplitAction: (actionId: string, input: { date: string; notes: string }) =>
+    request<unknown>('PUT', `/api/actions/${id(actionId)}`, { type: 'SPLIT', date: input.date, notes: input.notes }),
+
+  /** A split (Ableger): frames of brood boxes go into a new hive. */
+  splitHive: (hiveId: string, input: SplitInput) => request<SplitResult>('POST', `/api/hives/${id(hiveId)}/split`, input),
+  /** Undo at the mother; force also deletes a daughter with records of its own (owners only). */
+  undoSplit: (motherId: string, splitId: string, force = false) =>
+    request<unknown>('DELETE', `/api/hives/${id(motherId)}/splits/${id(splitId)}${force ? '?force=true' : ''}`),
 
   /** At an apiary of someone else: the feed types of its keeper (from EDITOR on, else []). */
   feedTypes: (apiaryId: string) => request<UserFeedType[]>('GET', `/api/users/feed-types?apiaryId=${id(apiaryId)}`),

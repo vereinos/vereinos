@@ -6,7 +6,7 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { signedIn } from '@/lib/session';
-import type { ActionInput, ApiaryInput, BoxInput, HiveInput, InspectionInput, UserFeedTypeInput } from '@/types';
+import type { ActionInput, ApiaryInput, BoxInput, HiveInput, InspectionInput, SplitInput, UserFeedTypeInput } from '@/types';
 
 export const keys = {
   me: ['me'] as const,
@@ -262,6 +262,50 @@ export function useUpdateAction() {
   return useMutation({
     mutationFn: ({ id, input }: { id: string; input: ActionInput & { date?: string } }) => api.updateAction(id, input),
     onSuccess: () => invalidateActions(qc),
+  });
+}
+
+/** The new date also goes to the other half and the installation date of the daughter. */
+export function useUpdateSplitAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: { date: string; notes: string } }) => api.updateSplitAction(id, input),
+    onSuccess: () => invalidateActions(qc),
+  });
+}
+
+/** Mother loses frames, a hive is born: hives, apiaries, actions and inspections load anew. */
+export function useSplitHive(hiveId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SplitInput) => api.splitHive(hiveId, input),
+    onSuccess: () => invalidateActions(qc),
+  });
+}
+
+export interface UndoSplit {
+  motherId: string;
+  daughterId: string;
+  splitId: string;
+  force?: boolean;
+}
+
+/**
+ * Undoing deletes the daughter: its queries go, the rest loads anew.
+ * onUndone runs first, so a page of the daughter can leave before its
+ * queries load again into a 404.
+ */
+export function useUndoSplit({ onUndone }: { onUndone?: (v: UndoSplit) => void } = {}) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: UndoSplit) => api.undoSplit(v.motherId, v.splitId, v.force),
+    onSuccess: async (_, v) => {
+      onUndone?.(v);
+      qc.removeQueries({ queryKey: keys.hive(v.daughterId) });
+      qc.removeQueries({ queryKey: keys.inspectionsOf(v.daughterId) });
+      qc.removeQueries({ queryKey: keys.actionsOf(v.daughterId) });
+      await invalidateActions(qc);
+    },
   });
 }
 

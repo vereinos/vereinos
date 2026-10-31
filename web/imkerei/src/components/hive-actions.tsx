@@ -1,22 +1,29 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/hive/hive-detail-page/actions (add-action-dialog.tsx,
 // edit-action-dialog.tsx) and the action list of the hive, newest first.
-import { Plus } from 'lucide-react';
+import { Plus, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { useActions, useCreateAction, useDeleteAction, useFeedTypes, useUpdateAction } from '@/api/hooks';
 import { actionSummary, isEditable, toActionInput } from '@/lib/actions';
-import type { Action, Hive } from '@/types';
+import { type Action, type Hive, splitDetailsOf } from '@/types';
 import { ActionDialog } from './action-form';
 import { ActionButtons, ActionItem, ActionMeta } from './action-list';
 import { ConfirmDialog } from './confirm-dialog';
 import { useOfflineReason } from './offline-reason';
+import { SplitEditDialog, SplitUndo } from './split-action';
 import { ErrorView, Loading, MutationError } from './states';
 
 type Editing = { action?: Action } | null;
 
-export function HiveActions({ hive, canEdit }: { hive: Hive; canEdit: boolean }) {
+/**
+ * The actions of a hive. canEdit allows changing them; a SPLIT changes only
+ * date and notes and has no delete (that would leave both hives and look
+ * like undo), but "Rückgängig" when the other hive is known. canForce
+ * (owners) may undo a split whose daughter has records of its own.
+ */
+export function HiveActions({ hive, canEdit, canForce = false }: { hive: Hive; canEdit: boolean; canForce?: boolean }) {
   const { t, i18n } = useTranslation();
   const actions = useActions(hive.id);
   const feedTypes = useFeedTypes(canEdit ? hive.apiaryId : undefined);
@@ -26,6 +33,8 @@ export function HiveActions({ hive, canEdit }: { hive: Hive; canEdit: boolean })
   const offline = useOfflineReason();
   const [editing, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<Action | null>(null);
+  const [editingSplit, setEditingSplit] = useState<Action | null>(null);
+  const [undoing, setUndoing] = useState<Action | null>(null);
 
   const close = () => {
     setEditing(null);
@@ -67,10 +76,11 @@ export function HiveActions({ hive, canEdit }: { hive: Hive; canEdit: boolean })
               <ActionItem
                 key={a.id}
                 action={a}
+                hive={hive}
                 extra={<ActionMeta action={a} />}
                 actions={
                   canEdit &&
-                  isEditable(a.type) && (
+                  (isEditable(a.type) ? (
                     <ActionButtons
                       label={label(a)}
                       onEdit={() => setEditing({ action: a })}
@@ -78,7 +88,26 @@ export function HiveActions({ hive, canEdit }: { hive: Hive; canEdit: boolean })
                       deleteDisabled={!offline.online}
                       deleteDescribedBy={offline.describedBy}
                     />
-                  )
+                  ) : (
+                    a.type === 'SPLIT' && (
+                      <>
+                        <ActionButtons label={label(a)} onEdit={() => setEditingSplit(a)} />
+                        {splitDetailsOf(a)?.counterpartHiveId && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            aria-label={t('split.undo.named', { name: label(a) })}
+                            onClick={() => setUndoing(a)}
+                            disabled={!offline.online}
+                            aria-describedby={offline.describedBy}
+                          >
+                            <Undo2 aria-hidden="true" />
+                            {t('split.undo.button')}
+                          </Button>
+                        )}
+                      </>
+                    )
+                  ))
                 }
               />
             ))}
@@ -110,6 +139,8 @@ export function HiveActions({ hive, canEdit }: { hive: Hive; canEdit: boolean })
               else create.mutate(body, { onSuccess: close });
             }}
           />
+          <SplitEditDialog action={editingSplit} onClose={() => setEditingSplit(null)} />
+          <SplitUndo hive={hive} action={undoing} canForce={canForce} onClose={() => setUndoing(null)} />
           <ConfirmDialog
             open={deleting !== null}
             title={t('actionList.deleteTitle')}

@@ -178,6 +178,10 @@ export class FakeServer {
   /** The own feed types; GET …?apiaryId= answers them too, from EDITOR on. */
   feedTypes: UserFeedType[] = [];
   fail: Record<string, number> = {};
+  /** Splits by splitId: mother, daughter and the frames per box of the mother. */
+  splits: Record<string, { motherId: string; daughterId: string; frames: { boxId: string; count: number }[] }> = {};
+  /** The keeper of an apiary; without an entry an own apiary (OWNER) is "me", any other one of someone else. */
+  keepers: Record<string, string> = {};
   /** Bodies of the writing calls, as sent. */
   sent: { method: string; path: string; body: Body | undefined }[] = [];
   private next = 1;
@@ -282,6 +286,98 @@ export class FakeServer {
       if (a) return { action: { ...a, hiveId: ins.hiveId, inspectionId: ins.id }, list: ins.actions, inspection: ins };
     }
     return undefined;
+  }
+
+  private keeper(apiaryId: string): string {
+    return this.keepers[apiaryId] ?? (this.role(apiaryId) === 'OWNER' ? 'me' : `keeper-of-${apiaryId}`);
+  }
+
+  /** POST /api/hives/{id}/split, as SplitHive in store/split.go. */
+  private split(mother: Hive, body: Body | undefined): Response {
+    const bad = (message: string) => json({ statusCode: 400, message }, 400);
+    const b = body as unknown as {
+      date: string;
+      newHiveName: string;
+      apiaryId?: string;
+      framesMoved: { boxId: string; count: number }[];
+      queenDisposition: string;
+      notes?: string;
+      queenId?: string;
+    };
+    if (b.queenId !== undefined) return bad('queens are not supported yet');
+    if (!b.date || !b.newHiveName?.trim() || !b.queenDisposition) return bad('missing field');
+    if (!['STAYED_WITH_SOURCE', 'MOVED_TO_NEW', 'NEW_IS_QUEENLESS'].includes(b.queenDisposition)) return bad('queenDisposition');
+    if (!Array.isArray(b.framesMoved) || b.framesMoved.length === 0) return bad('framesMoved');
+    const boxes = mother.boxes ?? [];
+    for (const m of b.framesMoved) {
+      const box = boxes.find((x) => x.id === m.boxId);
+      if (!box) return bad('Box does not belong to the source hive');
+      if (box.type !== 'BROOD') return bad('Frames can only be moved from brood boxes');
+      if (!Number.isInteger(m.count) || m.count < 1 || m.count > box.frameCount) return bad('Cannot move more frames from a box than it has');
+    }
+    const sum = b.framesMoved.reduce((n, m) => n + m.count, 0);
+    if (sum > 1000) return bad('too many frames');
+    const apiaryId = b.apiaryId ?? mother.apiaryId;
+    const role = this.role(apiaryId);
+    if (!role) return json({ statusCode: 404, message: 'Not Found' }, 404);
+    if (role === 'VIEWER' || this.keeper(apiaryId) !== this.keeper(mother.apiaryId)) {
+      return json({ statusCode: 403, message: 'A split can only go to an apiary of the same owner' }, 403);
+    }
+    for (const m of b.framesMoved) boxes.find((x) => x.id === m.boxId)!.frameCount -= m.count;
+    const lowest = boxes.filter((x) => x.type === 'BROOD').sort((x, y) => x.position - y.position)[0]!;
+    const daughter = hive({
+      id: this.id('h'),
+      name: b.newHiveName.trim(),
+      apiaryId,
+      installationDate: b.date,
+      inspectionType: mother.inspectionType,
+      boxes: [
+        box({ id: this.id('b'), position: 0, frameCount: sum, maxFrameCount: lowest.maxFrameCount, variant: lowest.variant, frameSizeId: lowest.frameSizeId, frameSize: lowest.frameSize }),
+      ],
+      parentHive: { id: mother.id, name: mother.name, status: mother.status },
+      offspring: [],
+    });
+    this.hives.push(daughter);
+    mother.offspring = [...(mother.offspring ?? []), { id: daughter.id, name: daughter.name, status: daughter.status }];
+    const splitId = this.id('s');
+    this.splits[splitId] = { motherId: mother.id, daughterId: daughter.id, frames: b.framesMoved };
+    const half = (h: Hive, role: 'SOURCE' | 'NEW', other: Hive): Action => ({
+      id: this.id('x'),
+      hiveId: h.id,
+      inspectionId: null,
+      date: b.date,
+      type: 'SPLIT',
+      ...(b.notes ? { notes: b.notes } : {}),
+      details: { type: 'SPLIT', splitId, role, counterpartHiveId: other.id, framesMoved: sum, queenDisposition: b.queenDisposition },
+      createdByUserName: this.me.name,
+    });
+    this.actions.push(half(mother, 'SOURCE', daughter), half(daughter, 'NEW', mother));
+    return json({ splitId, sourceHiveId: mother.id, newHiveId: daughter.id }, 201);
+  }
+
+  /** DELETE /api/hives/{id}/splits/{splitId}: 409 when the daughter has records, force with them only for owners. */
+  private undoSplit(mother: Hive, splitId: string, force: boolean): Response {
+    const s = this.splits[splitId];
+    if (!s) return json({ statusCode: 404, message: 'Split not found' }, 404);
+    if (s.motherId !== mother.id) return json({ statusCode: 400, message: 'Split does not belong to this hive' }, 400);
+    const daughter = this.hives.find((h) => h.id === s.daughterId);
+    const records =
+      !!daughter &&
+      (this.inspections.some((i) => i.hiveId === daughter.id) ||
+        this.actions.some((a) => a.hiveId === daughter.id && a.details?.splitId !== splitId) ||
+        (daughter.offspring ?? []).length > 0);
+    if (records && !force) {
+      return json({ statusCode: 409, message: 'The new hive already has records; pass force=true to undo anyway.' }, 409);
+    }
+    if (records && this.role(mother.apiaryId) !== 'OWNER') return json({ statusCode: 403, message: 'Forbidden' }, 403);
+    const lowest = (mother.boxes ?? []).filter((x) => x.type === 'BROOD').sort((x, y) => x.position - y.position)[0];
+    if (lowest) lowest.frameCount = Math.min(1000, lowest.frameCount + s.frames.reduce((n, m) => n + m.count, 0));
+    this.actions = this.actions.filter((a) => a.details?.splitId !== splitId && a.hiveId !== s.daughterId);
+    this.inspections = this.inspections.filter((i) => i.hiveId !== s.daughterId);
+    this.hives = this.hives.filter((h) => h.id !== s.daughterId);
+    mother.offspring = (mother.offspring ?? []).filter((o) => o.id !== s.daughterId);
+    delete this.splits[splitId];
+    return json({ success: true });
   }
 
   /** /api/users/feed-types: the label is unique per person (409), like the module. */
@@ -391,6 +487,10 @@ export class FakeServer {
         }
         return json(h);
       }
+      if (p[3] === 'split' && method === 'POST') return this.split(h, body);
+      if (p[3] === 'splits' && p[4] && method === 'DELETE') {
+        return this.undoSplit(h, p[4], url.searchParams.get('force') === 'true');
+      }
       if (p[3] === 'permanent' && method === 'DELETE') {
         if (this.role(h.apiaryId) !== 'OWNER') return json({ statusCode: 403, message: 'Forbidden' }, 403);
         this.hives = this.hives.filter((x) => x !== h);
@@ -477,6 +577,22 @@ export class FakeServer {
       if (!hit) return notFound;
       const h = this.hives.find((x) => x.id === hit.action.hiveId)!;
       const at = hit.list.findIndex((x) => x.id === hit.action.id);
+      if (method === 'PUT' && hit.action.type === 'SPLIT') {
+        // updateSplitActionPair: only date and notes; the date goes to the other half and the daughter.
+        if (body?.type !== undefined && body.type !== 'SPLIT') return json({ statusCode: 400, message: 'type of a SPLIT action cannot change' }, 400);
+        const splitId = hit.action.details?.splitId;
+        for (const a of this.actions.filter((x) => x.details?.splitId === splitId)) {
+          if (typeof body?.notes === 'string') {
+            if (body.notes) a.notes = body.notes;
+            else delete a.notes;
+          }
+          if (typeof body?.date === 'string') a.date = body.date;
+        }
+        const s = this.splits[String(splitId)];
+        const daughter = s && this.hives.find((x) => x.id === s.daughterId);
+        if (daughter && typeof body?.date === 'string') daughter.installationDate = body.date;
+        return json(this.actions.find((x) => x.id === hit.action.id));
+      }
       if (method === 'PUT') {
         const { date, ...input } = body as unknown as ActionInput & { date?: string };
         const next = {

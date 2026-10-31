@@ -1,3 +1,4 @@
+import { clearLocalDrafts } from './drafts';
 import { goTo } from './navigate';
 
 // A 401 sends the browser to /login once. If it comes back and still gets
@@ -11,8 +12,13 @@ let leaving = false;
 
 export type SignIn = 'redirecting' | 'blocked';
 
-/** Starts the sign-in after a 401; every further 401 meanwhile does nothing. */
+/**
+ * Starts the sign-in after a 401; every further 401 meanwhile does nothing.
+ * Every 401 (module session expired, signed out in the core, person
+ * deleted) first removes the local drafts of this device.
+ */
 export function signIn(now = Date.now()): SignIn {
+  clearLocalDrafts();
   if (leaving) return 'redirecting';
   try {
     const last = Number(window.sessionStorage.getItem(KEY));

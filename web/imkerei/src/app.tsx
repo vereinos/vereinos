@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, Route, Routes } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
@@ -15,6 +16,8 @@ import { HiveCreatePage, HiveEditPage } from '@/pages/hive-form';
 import { HiveDetailPage } from '@/pages/hive-detail';
 import { InspectionCreatePage, InspectionEditPage } from '@/pages/inspection-form';
 import { InspectionDetailPage } from '@/pages/inspection-detail';
+import { SplitWizardPage } from '@/pages/split-wizard';
+import { clearExpired } from '@/lib/drafts';
 
 /** After a 401 that came right after a sign-in: no loop, sign in by hand. */
 function SignInBlocked() {
@@ -33,6 +36,8 @@ function SignInBlocked() {
 
 /** Routes with the paths of Stockkarte. */
 export function App() {
+  // Once at the start: local drafts older than 7 days go.
+  useState(() => clearExpired());
   const me = useMe();
 
   let body;
@@ -54,6 +59,7 @@ export function App() {
         <Route path="/hives/:id" element={<HiveDetailPage />} />
         <Route path="/hives/:id/edit" element={<HiveEditPage />} />
         <Route path="/hives/:id/boxes" element={<BoxConfiguratorPage />} />
+        <Route path="/hives/:id/split" element={<SplitWizardPage />} />
         <Route path="/hives/:hiveId/inspections/create" element={<InspectionCreatePage />} />
         <Route path="/inspections/:id" element={<InspectionDetailPage />} />
         <Route path="/inspections/:id/edit" element={<InspectionEditPage />} />

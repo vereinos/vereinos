@@ -31,9 +31,11 @@ describe('imkerei sources', () => {
     }
   });
 
+  // session.ts keeps a time stamp; drafts.ts the local drafts ("Später")
+  // without notes or persons, cleared at every 401 (lib/drafts.ts).
   it('keep no API data in the browser', () => {
     for (const [file, content] of Object.entries(sources)) {
-      if (file.startsWith('./test/') || file === './lib/session.ts') continue;
+      if (file.startsWith('./test/') || file === './lib/session.ts' || file === './lib/drafts.ts') continue;
       expect(content, file).not.toMatch(/localStorage|sessionStorage|indexedDB|persistQueryClient/);
     }
   });

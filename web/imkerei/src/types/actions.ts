@@ -18,7 +18,11 @@ export const ACTION_TYPES = [
 ] as const;
 export type ActionType = (typeof ACTION_TYPES)[number];
 
-/** What this UI creates and changes; TREATMENT, SPLIT, BOX_CONFIGURATION and OTHER stay to read. */
+/**
+ * What this UI creates and changes in the action dialog; TREATMENT,
+ * BOX_CONFIGURATION and OTHER stay to read. SPLIT comes from the split
+ * wizard and changes only its date and notes (split-action.tsx).
+ */
 export const EDITABLE_ACTION_TYPES = ['FEEDING', 'FRAME', 'MAINTENANCE', 'NOTE', 'STATUS_CHANGE'] as const;
 export type EditableActionType = (typeof EDITABLE_ACTION_TYPES)[number];
 
@@ -116,6 +120,53 @@ export interface StatusChangeDetails {
   type: 'STATUS_CHANGE';
   fromStatus?: HiveStatus;
   toStatus: HiveStatus;
+}
+
+export const QUEEN_DISPOSITIONS = ['STAYED_WITH_SOURCE', 'MOVED_TO_NEW', 'NEW_IS_QUEENLESS'] as const;
+export type QueenDisposition = (typeof QUEEN_DISPOSITIONS)[number];
+export const SPLIT_ROLES = ['SOURCE', 'NEW'] as const;
+export type SplitRole = (typeof SPLIT_ROLES)[number];
+
+/**
+ * A SPLIT action as the server answers it (splitJSON in
+ * internal/api/actions.go): framesMoved is the sum; counterpartHiveId is
+ * missing when the other hive is gone or out of reach of the reader.
+ */
+export interface SplitDetails {
+  type: 'SPLIT';
+  splitId: string;
+  role: SplitRole;
+  counterpartHiveId?: string;
+  framesMoved: number;
+  queenDisposition: QueenDisposition;
+}
+
+/** Body of POST /api/hives/{id}/split as this UI sends it: never queenId or followUpDays. */
+export interface SplitInput {
+  date: string;
+  newHiveName: string;
+  apiaryId?: string;
+  framesMoved: { boxId: string; count: number }[];
+  queenDisposition: QueenDisposition;
+  notes?: string;
+}
+
+export interface SplitResult {
+  splitId: string;
+  sourceHiveId: string;
+  newHiveId: string;
+}
+
+/** Limits of the server (internal/api/split.go, maxNameLen in apiaries.go). */
+export const MAX_SPLIT_FRAMES = 1000;
+export const MAX_HIVE_NAME = 200;
+
+/** The split details of an action, when they have the shape of the server. */
+export function splitDetailsOf(a: { type: string; details?: ActionDetails }): SplitDetails | undefined {
+  const d = a.details;
+  if (a.type !== 'SPLIT' || !d || typeof d.splitId !== 'string') return undefined;
+  if (d.role !== 'SOURCE' && d.role !== 'NEW') return undefined;
+  return d as unknown as SplitDetails;
 }
 
 /** Details as the server answers; unknown kinds keep their fields. */

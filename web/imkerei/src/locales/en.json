@@ -65,7 +65,11 @@
     "tooManyBoxes": "A hive has at most 20 boxes.",
     "variantIncompatible": "This variant does not fit the bottom box.",
     "sugar": "Please enter a number from 0 to 100, e.g. 61.5.",
-    "density": "Please enter a number above 0 and at most 2, e.g. 1.3, or leave the field empty."
+    "density": "Please enter a number above 0 and at most 2, e.g. 1.3, or leave the field empty.",
+    "splitCount": "Please enter a whole number from 0 up to the frames of this box.",
+    "splitNone": "Please enter at least one frame for the split.",
+    "splitTooMany": "A split takes at most {{max}} frames.",
+    "queenDisposition": "Please choose where the queen is."
   },
   "role": {
     "OWNER": "Owner",
@@ -469,5 +473,94 @@
     "HONEY": "Honey",
     "PROTEIN": "Protein feed",
     "OTHER": "Other"
+  },
+  "queenDisposition": {
+    "STAYED_WITH_SOURCE": "Queen stays in the mother colony",
+    "MOVED_TO_NEW": "Queen goes into the split",
+    "NEW_IS_QUEENLESS": "Split is queenless",
+    "unknown": "Whereabouts of the queen unknown"
+  },
+  "split": {
+    "title": "Make a split",
+    "subtitle": "Mother colony: {{name}}",
+    "start": "Make a split",
+    "noBrood": "This hive has no brood frames a split could come from.",
+    "noBroodReason": "A split needs frames in a brood box. Enter them under “Edit boxes”.",
+    "toHive": "To the hive",
+    "defaultName": "{{name}} split",
+    "steps": "Steps",
+    "stepOf": "Step {{n}} of {{total}}",
+    "step1": {
+      "title": "Frames",
+      "hint": "How many frames go from which brood box into the split? The boxes stand from top to bottom.",
+      "box": "Brood box {{n}}",
+      "of": "of {{max}}",
+      "total_one": "{{count}} frame in all",
+      "total_other": "{{count}} frames in all"
+    },
+    "step2": {
+      "title": "New hive",
+      "name": "Name of the split",
+      "date": "Date",
+      "dateHint": "Also the installation date of the split.",
+      "apiary": "Apiary of the split",
+      "apiaryHint": "Your own apiaries are to choose from.",
+      "apiaryOnly": "The split goes to the apiary of the mother colony."
+    },
+    "step3": {
+      "title": "Queen and note",
+      "queen": "Whereabouts of the queen",
+      "notes": "Note (optional)",
+      "notesHint": "Shows at both hives."
+    },
+    "summary": {
+      "title": "Summary",
+      "frames": "Frames",
+      "boxFrames_one": "Brood box {{n}}: {{count}}",
+      "boxFrames_other": "Brood box {{n}}: {{count}}"
+    },
+    "changed": "The boxes have changed since this was kept. Please check the frames.",
+    "back": "Back",
+    "next": "Next",
+    "submit": "Make the split",
+    "later": {
+      "button": "Later",
+      "hint": "Later keeps the steps on this device for at most 7 days. The note is not kept.",
+      "failed": "This browser cannot keep anything. Make the split now or start again later."
+    },
+    "error": {
+      "stale": "The boxes have changed – please check the frames.",
+      "forbidden": "No permission – the target apiary must belong to the same keeper.",
+      "notFound": "Not found. Perhaps the hive or the apiary was just deleted."
+    },
+    "reminder": {
+      "title": "Split begun on {{date}}",
+      "text": "You began a split here and kept it for later.",
+      "resume": "Continue",
+      "drop": "Not now"
+    },
+    "role": {
+      "SOURCE": "Split made",
+      "SOURCE_to": "Split made →",
+      "NEW": "Made as a split",
+      "NEW_to": "Split from"
+    },
+    "edit": {
+      "title": "Edit split",
+      "hint": "The date applies to both hives and as the installation date of the split. Frames and queen stay as they are."
+    },
+    "undo": {
+      "button": "Undo",
+      "named": "Undo: {{name}}",
+      "title": "Undo the split?",
+      "text_one": "The {{count}} frame goes back to the lowest brood box of the mother colony; the split is deleted with its boxes.",
+      "text_other": "The {{count}} frames go back to the lowest brood box of the mother colony; the split is deleted with its boxes.",
+      "confirm": "Undo",
+      "conflictTitle": "The split already has records",
+      "conflictText": "The daughter already has records of its own (inspections, actions, quick checks, splits). Undoing deletes them for good. Treatments stay held for the medicine record.",
+      "force": "Undo anyway",
+      "ownerOnly": "Only the keeper of the apiary can do that.",
+      "close": "Close"
+    }
   }
 }
