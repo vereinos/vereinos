@@ -1,25 +1,36 @@
 // The open batch inspections of an apiary, on its page: continue, start a
-// draft or delete one. Only for those who may inspect there.
-import { useState } from 'react';
+// draft or delete one. Only for those who may inspect there. Without
+// network they come from the device and a draft starts there; deleting
+// needs the network and an empty group in the queue.
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
-import { useBatches, useDeleteBatch, useStartBatch } from '@/api/hooks';
+import { useBatches, useDeleteBatch, useSubmit } from '@/api/hooks';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useOfflineReason } from '@/components/offline-reason';
 import { MutationError, statusOf } from '@/components/states';
+import { batchOnly } from '@/lib/batch-local';
+import { useOnline } from '@/lib/online';
+import { batchGroup, groupOf, useQueue } from '@/lib/queue';
+import { batchStartCommand } from '@/lib/save';
 import type { Batch } from '@/types';
 
 export const isOpen = (b: Batch) => b.status === 'DRAFT' || b.status === 'IN_PROGRESS';
 
-export function BatchSection({ apiaryId }: { apiaryId: string }) {
+export function BatchSection({ apiaryId, apiaryName }: { apiaryId: string; apiaryName: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const offline = useOfflineReason();
+  const offline = useOfflineReason({ queue: true });
+  // Deleting has its own reason: it needs the network and no waiting step.
+  const network = useOnline();
+  const deleteId = useId();
+  const { entries } = useQueue();
+  const waiting = new Set(entries.map(groupOf));
   const batches = useBatches(apiaryId);
-  const start = useStartBatch();
+  const start = useSubmit();
   const remove = useDeleteBatch();
   const [deleting, setDeleting] = useState<Batch | null>(null);
   if (batches.isPending) {
@@ -43,13 +54,24 @@ export function BatchSection({ apiaryId }: { apiaryId: string }) {
   }
   const open = batches.data.filter(isOpen);
   if (open.length === 0) return null;
+  const anyWaiting = open.some((b) => waiting.has(batchGroup(b.id)));
+  const deleteReason = !network ? 'batch.deleteOffline' : anyWaiting ? 'batch.deleteWaiting' : null;
+  const deleteOff = (b: Batch) => !network || waiting.has(batchGroup(b.id));
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby="batches-title">
       <h3 id="batches-title" className="text-title-medium">
         {t('batch.listTitle')}
       </h3>
-      {offline.reason}
+      {offline.online ? (
+        deleteReason && (
+          <p id={deleteId} className="text-body-small text-on-surface-variant">
+            {t(deleteReason)}
+          </p>
+        )
+      ) : (
+        offline.reason
+      )}
       <MutationError error={start.error ?? remove.error} />
       <ul className="bg-surface-container-low divide-outline-variant flex flex-col divide-y rounded-large">
         {open.map((b) => (
@@ -78,9 +100,13 @@ export function BatchSection({ apiaryId }: { apiaryId: string }) {
                   disabled={start.isPending || !offline.online}
                   aria-describedby={offline.describedBy}
                   onClick={() =>
-                    start.mutate(b.id, {
-                      onSuccess: () => navigate(`/batch-inspections/${b.id}/inspect`),
-                    })
+                    start.send(
+                      b.id,
+                      b.id,
+                      () => batchStartCommand(b.id),
+                      { onSuccess: () => navigate(`/batch-inspections/${b.id}/inspect`) },
+                      { hiveId: '', hiveName: '', apiaryName, batchName: b.name, base: batchOnly(b) },
+                    )
                   }
                 >
                   {t('batch.startDraft')}
@@ -90,8 +116,8 @@ export function BatchSection({ apiaryId }: { apiaryId: string }) {
                 type="button"
                 variant="outline"
                 aria-label={t('batch.deleteNamed', { name: b.name })}
-                disabled={!offline.online}
-                aria-describedby={offline.describedBy}
+                disabled={deleteOff(b)}
+                aria-describedby={!offline.online ? offline.describedBy : deleteOff(b) ? deleteId : undefined}
                 onClick={() => setDeleting(b)}
               >
                 {t('action.delete')}

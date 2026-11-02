@@ -8,7 +8,8 @@ import { useOfflineReason } from './offline-reason';
  * library: those add <style> elements the CSP blocks). The focus starts on
  * "Cancel"; Escape cancels too. Without network the confirm button is off
  * and says why, unless it needs no network (offlineOk, e.g. leaving a
- * page). children go between the text and the buttons.
+ * page); with queue it goes while the offline queue works (a step of the
+ * batch inspection). children go between the text and the buttons.
  */
 export function ConfirmDialog({
   open,
@@ -18,6 +19,7 @@ export function ConfirmDialog({
   busy = false,
   disabled = false,
   offlineOk = false,
+  queue = false,
   onConfirm,
   onCancel,
   children,
@@ -29,6 +31,7 @@ export function ConfirmDialog({
   busy?: boolean;
   disabled?: boolean;
   offlineOk?: boolean;
+  queue?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
   children?: ReactNode;
@@ -37,7 +40,7 @@ export function ConfirmDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const id = useId();
-  const offline = useOfflineReason();
+  const offline = useOfflineReason({ queue });
 
   useEffect(() => {
     const dialog = ref.current;

@@ -4,14 +4,45 @@
 // useFeedTypes.ts, on the fetch client instead of axios,
 // without persistence and without the parts later stages bring.
 import { type MutateOptions, onlineManager, QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { bindAccount, offlineApiaries, offlineApiary, offlineMe, offlineRound, refreshRounds, saveApiaries, saveRound } from '@/lib/offline';
-import { enqueue, queueable, queueState } from '@/lib/queue';
-import { Commands, Held, newId, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
+import { applyStep, currentOf, type StoredBatch } from '@/lib/batch-local';
+import {
+  bindAccount,
+  localBatch,
+  localBatches,
+  offlineApiaries,
+  offlineApiary,
+  offlineHive,
+  offlineMe,
+  offlineRound,
+  refreshRounds,
+  saveApiaries,
+  saveBatch,
+  saveBatches,
+  saveHives,
+  saveRound,
+} from '@/lib/offline';
+import { batchGroup, batchKey, enqueue, groupWaits, queueable, queueState, updateSnapshot } from '@/lib/queue';
+import { batchOf, Commands, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
 import { signedIn } from '@/lib/session';
-import { accountBound, accountUnbound } from '@/lib/sync';
-import type { ActionInput, Apiary, ApiaryInput, ApiaryList, BoxInput, HiveInput, HiveSettings, Me, Round, SplitInput, UserFeedTypeInput } from '@/types';
+import { accountBound, accountUnbound, syncNow } from '@/lib/sync';
+import type {
+  ActionInput,
+  Apiary,
+  ApiaryInput,
+  ApiaryList,
+  Batch,
+  BatchCurrent,
+  BoxInput,
+  Hive,
+  HiveInput,
+  HiveSettings,
+  Me,
+  Round,
+  SplitInput,
+  UserFeedTypeInput,
+} from '@/types';
 
 export const keys = {
   me: ['me'] as const,
@@ -22,6 +53,8 @@ export const keys = {
   /** Hive IDs are UUIDs, so 'all' never clashes with hive. */
   allHives: ['hives', 'all'] as const,
   hive: (id: string) => ['hives', id] as const,
+  /** The hive for the form of a batch inspection: offline a minimal one from the snapshot, so not keys.hive. */
+  formHive: (id: string) => ['hives', id, 'form'] as const,
   inspections: ['inspections'] as const,
   inspectionsOf: (hiveId: string) => ['inspections', 'list', hiveId] as const,
   inspection: (id: string) => ['inspections', id] as const,
@@ -40,6 +73,7 @@ export const keys = {
    * and skip, and a refetch after the last hive would only fail (400).
    */
   batchCurrent: (id: string) => ['batch-current', id] as const,
+  batchCurrents: ['batch-current'] as const,
   quickChecksOf: (hiveId: string) => ['quick-checks', 'list', hiveId] as const,
   frameSizes: ['frame-sizes'] as const,
   feedTypes: ['feed-types'] as const,
@@ -144,7 +178,7 @@ export function useApiaries() {
           // The snapshots are kept on the side; the page does not wait for them.
           void saveApiaries(list)
             .catch(() => undefined)
-            .then(() => refreshRounds(list, (id) => fetchRound(id)));
+            .then(() => refreshRounds(list, (id) => fetchRound(id), new Date(), (id) => api.activeHives(id)));
           return list;
         },
         offlineApiaries,
@@ -209,6 +243,27 @@ export function useAllHives() {
 
 export function useHive(id: string | undefined) {
   return useQuery({ queryKey: keys.hive(id ?? ''), queryFn: () => api.hive(id!), enabled: !!id });
+}
+
+/** The hive for the form of a batch inspection; without network a minimal one from hives:<apiaryId>. */
+export function useFormHive(id: string | undefined, apiaryId: string) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.formHive(id ?? ''),
+    queryFn: () => orOffline<Hive>(qc, keys.formHive(id!), () => api.hive(id!), () => offlineHive(apiaryId, id!)),
+    enabled: !!id,
+  });
+}
+
+/** With network: keeps the active hives of the apiary for the batch inspection without network. */
+export function useKeepHives(apiaryId: string | undefined) {
+  useEffect(() => {
+    if (!apiaryId || !navigator.onLine) return;
+    void api
+      .activeHives(apiaryId)
+      .then((hives) => saveHives(apiaryId, hives))
+      .catch(() => undefined);
+  }, [apiaryId]);
 }
 
 /** Hives change the hive count of their apiary too. */
@@ -329,37 +384,65 @@ export function useDueInspections(apiaryId: string | undefined) {
  */
 export function invalidateSaved(qc: QueryClient) {
   return Promise.all(
-    [keys.inspections, keys.hives, keys.actions, keys.rounds, keys.quickChecks, keys.batches].map((queryKey) =>
+    [keys.inspections, keys.hives, keys.actions, keys.rounds, keys.quickChecks, keys.batches, keys.batchCurrents].map((queryKey) =>
       qc.invalidateQueries({ queryKey }),
     ),
   );
 }
 
-/** Where a command of the round belongs, so it may wait in the offline queue. */
+/** Where a command of the round or a batch inspection belongs, so it may wait in the offline queue. */
 export interface OfflineTarget {
+  /** The hive of the step; '' for create and start of a batch inspection. */
   hiveId: string;
   hiveName: string;
   apiaryName: string;
+  /** The group, when it is not the hive or the batch of the command (the planned inspection of a batch). */
+  group?: string;
+  batchName?: string;
+  /** The base the steps of a batch inspection build on (OfflineTarget of lib/queue.ts enqueue). */
+  base?: StoredBatch | ((cmd: SaveCommand) => StoredBatch);
 }
 
 type SubmitVars = { scope: string; cmd: SaveCommand; offline?: OfflineTarget };
 export type SubmitOptions<T = Saved> = MutateOptions<T, unknown, SubmitVars>;
 
-async function queued<T>(cmd: SaveCommand, target: OfflineTarget): Promise<T> {
+const groupFor = (cmd: SaveCommand, target: OfflineTarget): string | undefined => {
+  const batch = batchOf(cmd);
+  return batch === null ? target.group : batchGroup(batch);
+};
+
+/** Puts cmd into the queue; a step of a batch inspection answers with the batch on the device. */
+async function queued<T>(qc: QueryClient, cmd: SaveCommand, target: OfflineTarget): Promise<T> {
   if (!queueable(cmd.kind)) throw new ApiError(0);
-  await enqueue({ ...cmd, kind: cmd.kind }, { hiveName: target.hiveName, apiaryName: target.apiaryName }, target.hiveId);
-  return { id: recordId(cmd), queued: true } as T;
+  const group = groupFor(cmd, target);
+  const batchId = group?.startsWith('batch:') ? group.slice('batch:'.length) : null;
+  const data = typeof target.base === 'function' ? target.base(cmd) : target.base;
+  const base = batchId !== null && data ? { key: batchKey(batchId), at: new Date().toISOString(), data } : undefined;
+  const label = { hiveName: target.hiveName, apiaryName: target.apiaryName, ...(target.batchName === undefined ? {} : { batchName: target.batchName }) };
+  await enqueue({ ...cmd, kind: cmd.kind }, label, target.hiveId, { group, base });
+  let batch: Batch | undefined;
+  if (batchId !== null) {
+    batch = (await localBatch(batchId).catch(() => null))?.batch;
+    if (batch) {
+      qc.setQueryData(keys.batch(batchId), batch);
+      qc.setQueryData(keys.batchCurrent(batchId), currentOf(batch));
+    }
+  }
+  return { id: recordId(cmd), queued: true, batch } as T;
 }
 
 /**
- * Saves inspections and quick checks through lib/save.ts. send keeps the
- * command of an input per scope: trying again after a failure sends the same
- * command with the same ID, a new input makes a new one (Commands).
+ * Saves inspections, quick checks and the steps of a batch inspection
+ * through lib/save.ts. send keeps the command of an input per scope:
+ * trying again after a failure sends the same command with the same ID, a
+ * new input makes a new one (Commands).
  *
- * With an offline target (the round and its quick check) and a working
- * IndexedDB, a command without network or without an answer (status 0) goes
- * into the offline queue as it is, with its ID, and counts as saved
- * ({queued: true}); lib/sync.ts sends it later. It is never built anew.
+ * With an offline target (the round, its quick check, the batch
+ * inspection) and a working IndexedDB, a command without network or
+ * without an answer (status 0) goes into the offline queue as it is, with
+ * its ID, and counts as saved ({queued: true}); lib/sync.ts sends it later.
+ * It is never built anew. While its group has entries it queues with
+ * network too, so it cannot overtake them.
  */
 export function useSubmit<T = Saved>() {
   const qc = useQueryClient();
@@ -367,15 +450,30 @@ export function useSubmit<T = Saved>() {
   const mutation = useMutation({
     mutationFn: async ({ cmd, offline }: SubmitVars) => {
       if (!offline || !queueable(cmd.kind) || queueState().available !== true) return submit<T>(cmd);
-      if (!navigator.onLine) return queued<T>(cmd, offline);
+      const group = groupFor(cmd, offline);
+      if (!navigator.onLine) return queued<T>(qc, cmd, offline);
+      if (group !== undefined && (await groupWaits(group).catch(() => false))) {
+        const r = await queued<T>(qc, cmd, offline);
+        // With network the run sends it right away, after what waits before it.
+        void syncNow({ added: true });
+        return r;
+      }
+      let answer: T;
       try {
-        return await submit<T>(cmd);
+        answer = await submit<T>(cmd);
       } catch (e) {
-        if (e instanceof ApiError && e.status === 0) return queued<T>(cmd, offline);
+        if (e instanceof ApiError && e.status === 0) return queued<T>(qc, cmd, offline);
         throw e;
       }
+      // The step lands in the base too, should the next one go offline before the batch loads again.
+      const batch = batchOf(cmd);
+      if (batch !== null) await updateSnapshot<StoredBatch>(batchKey(batch), (b) => applyStep(b, cmd)).catch(() => undefined);
+      return answer;
     },
-    onSuccess: (data) => ((data as Saved | undefined)?.queued ? undefined : invalidateSaved(qc)),
+    onSuccess: (data) =>
+      (data as Saved | undefined)?.queued
+        ? qc.invalidateQueries({ queryKey: keys.batchesOf((data as Saved).batch?.apiaryId ?? '') })
+        : invalidateSaved(qc),
     onSettled: (_data, error, { scope }) => commands.settle(scope, error ?? undefined),
   });
   return {
@@ -402,87 +500,91 @@ export function useRound(apiaryId: string | undefined) {
   });
 }
 
-/** The batch inspections of an apiary; enabled false skips the call (no right to use them). */
-export function useBatches(apiaryId: string | undefined, enabled = true) {
-  return useQuery({ queryKey: keys.batchesOf(apiaryId ?? ''), queryFn: () => api.batches(apiaryId!), enabled: enabled && !!apiaryId });
-}
-
-export function useBatch(id: string | undefined) {
-  return useQuery({ queryKey: keys.batch(id ?? ''), queryFn: () => api.batch(id!), enabled: !!id });
-}
-
-export function useBatchCurrent(id: string | undefined, enabled: boolean) {
-  return useQuery({ queryKey: keys.batchCurrent(id ?? ''), queryFn: () => api.currentBatchHive(id!), enabled: enabled && !!id });
-}
+const byNewest = (a: Batch, b: Batch) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
 
 /**
- * Creates a batch inspection as a draft and starts it; a failed start leaves the draft (startError). The
- * id is the client's, kept per input until the create went through (Held): trying again after a failure
- * sends the same id, and the module answers a repeat with the stored batch.
+ * The batch inspections of an apiary; enabled false skips the call (no
+ * right to use them). One whose steps wait in the queue shows as it stands
+ * on the device; without network all come from the device.
  */
-export function useCreateBatch() {
-  const qc = useQueryClient();
-  const [ids] = useState(() => new Held<string>());
-  return useMutation({
-    mutationFn: async (input: { name: string; apiaryId: string; hiveIds: string[] }) => {
-      const id = ids.for('create', input, newId);
-      let created;
+export function useBatches(apiaryId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: keys.batchesOf(apiaryId ?? ''),
+    queryFn: async () => {
+      let list: Batch[];
       try {
-        created = await api.createBatch({ id, ...input });
+        list = await api.batches(apiaryId!);
       } catch (e) {
-        ids.settle('create', e);
-        throw e;
+        if (!(e instanceof ApiError && e.status === 0) || queueState().available !== true) throw e;
+        return (await localBatches(apiaryId!)).map((l) => l.batch);
       }
-      ids.settle('create');
-      try {
-        return { batch: await api.startBatch(created.id), startError: null };
-      } catch (e) {
-        return { batch: created, startError: e };
-      }
+      await saveBatches(apiaryId!, list).catch(() => undefined);
+      const waiting = (await localBatches(apiaryId!).catch(() => [])).filter((l) => l.pending).map((l) => l.batch);
+      const local = new Map(waiting.map((b) => [b.id, b]));
+      return [...list.filter((b) => !local.has(b.id)), ...waiting].sort(byNewest);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.batches }),
+    enabled: enabled && !!apiaryId,
+    staleTime: 0,
   });
 }
 
-export function useStartBatch() {
+/** The batch: while its steps wait in the queue as it stands on the device, else from the module. */
+export function useBatch(id: string | undefined) {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: (id: string) => api.startBatch(id), onSuccess: () => qc.invalidateQueries({ queryKey: keys.batches }) });
+  return useQuery({
+    queryKey: keys.batch(id ?? ''),
+    queryFn: async () => {
+      const local = await localBatch(id!).catch(() => null);
+      if (local?.pending) return local.batch;
+      return orOffline<Batch>(
+        qc,
+        keys.batch(id!),
+        async () => {
+          const b = await api.batch(id!);
+          await saveBatch(b).catch(() => undefined);
+          return b;
+        },
+        async () => (await localBatch(id!))?.batch ?? null,
+      );
+    },
+    enabled: !!id,
+    staleTime: 0,
+  });
 }
 
+/** The hive to inspect now; while steps wait, from the batch on the device. */
+export function useBatchCurrent(id: string | undefined, enabled: boolean) {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.batchCurrent(id ?? ''),
+    queryFn: async () => {
+      const local = await localBatch(id!).catch(() => null);
+      if (local?.pending) {
+        const c = currentOf(local.batch);
+        if (c) return c;
+        throw new ApiError(404);
+      }
+      return orOffline<BatchCurrent>(
+        qc,
+        keys.batchCurrent(id!),
+        () => api.currentBatchHive(id!),
+        async () => {
+          const l = await localBatch(id!);
+          return l ? currentOf(l.batch) : null;
+        },
+      );
+    },
+    enabled: enabled && !!id,
+    staleTime: 0,
+  });
+}
+
+/** Deleting stays online only (not while steps of the batch wait). */
 export function useDeleteBatch() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.deleteBatch(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.batches }),
-  });
-}
-
-/**
- * "Jetzt nicht" for hive hiveId: the answer is the new current hive, null once nothing is left. The action
- * id is kept per hive until the skip went through (Held), so trying again cannot skip twice.
- */
-export function useSkipBatchHive(id: string) {
-  const qc = useQueryClient();
-  const [actions] = useState(() => new Held<string>());
-  return useMutation({
-    mutationFn: (hiveId: string) => api.skipBatchHive(id, { hiveId, actionId: actions.for(hiveId, hiveId, newId) }),
-    onSettled: (_next, error, hiveId) => actions.settle(hiveId, error ?? undefined),
-    onSuccess: async (next) => {
-      if (next) qc.setQueryData(keys.batchCurrent(id), next);
-      await qc.invalidateQueries({ queryKey: keys.batches });
-    },
-  });
-}
-
-/** "Volk auslassen": the answer is the batch, completed once nothing is pending. */
-export function useCancelBatchHive(id: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (hiveId: string) => api.cancelBatchHive(id, hiveId),
-    onSuccess: async (batch) => {
-      qc.setQueryData(keys.batch(id), batch);
-      await qc.invalidateQueries({ queryKey: keys.batches });
-    },
   });
 }
 

@@ -285,6 +285,7 @@ export function InspectionForm({
   onCancel,
   onDirtyChange,
   more,
+  queue = false,
 }: {
   hive: Hive;
   initial?: Inspection;
@@ -294,9 +295,11 @@ export function InspectionForm({
   onCancel?: () => void;
   onDirtyChange?: (dirty: boolean) => void;
   more?: (offline: { online: boolean; describedBy: string | undefined }) => ReactNode;
+  /** Saving goes into the offline queue without network (the batch inspection). */
+  queue?: boolean;
 }) {
   const { t } = useTranslation();
-  const offline = useOfflineReason();
+  const offline = useOfflineReason({ queue });
   const feedTypes = useFeedTypes(hive.apiaryId);
   const actions = useActionItems(initial);
   const [editing, setEditing] = useState<{ key?: string } | null>(null);

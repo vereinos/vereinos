@@ -417,7 +417,7 @@ describe('the offline store', () => {
     expect(await offlineApiaries(NOW)).toBeNull();
     expect(await offlineRound('a1', NOW)).toBeNull();
     await saveApiaries({ apiaries: [apiary()], pendingMemberships: 0 }, NOW);
-    expect((await offlineApiaries(NOW))?.offline?.apiaries).toEqual([{ id: 'a1', name: 'Garten am Bach', role: 'OWNER', round: false }]);
+    expect((await offlineApiaries(NOW))?.offline?.apiaries).toEqual([{ id: 'a1', name: 'Garten am Bach', role: 'OWNER', round: false, hives: false }]);
   });
 
   it('snapshots hold no coordinates, place or notes', async () => {

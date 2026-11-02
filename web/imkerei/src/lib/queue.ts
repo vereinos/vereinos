@@ -17,7 +17,16 @@ export const ENTRY_MAX_AGE_MS = 14 * DAY;
 /** A snapshot is dropped 7 days after it was stored. */
 export const SNAPSHOT_MAX_AGE_MS = 7 * DAY;
 
-export const QUEUE_KINDS = ['inspection.create', 'inspection.update', 'quickCheck.create'] as const;
+export const QUEUE_KINDS = [
+  'inspection.create',
+  'inspection.update',
+  'quickCheck.create',
+  'batch.create',
+  'batch.start',
+  'batch.skip',
+  'batch.leaveOut',
+  'batch.inspect',
+] as const;
 export type QueueKind = (typeof QUEUE_KINDS)[number];
 export const queueable = (kind: SaveKind): kind is QueueKind => (QUEUE_KINDS as readonly string[]).includes(kind);
 
@@ -27,6 +36,8 @@ export type EntryState = 'waiting' | 'sending' | 'conflict';
 export interface QueueLabel {
   hiveName: string;
   apiaryName: string;
+  /** For the steps of a batch inspection its name. */
+  batchName?: string;
 }
 
 /** A command as lib/save.ts built it, plus where it stands. */
@@ -36,8 +47,14 @@ export interface QueueEntry extends SaveCommand {
   /** The last answer of the module that was not success. */
   status?: number;
   label: QueueLabel;
-  /** Entries of one hive go in their order; a conflict holds back the later ones. */
+  /** The hive of the entry; '' for create and start of a batch inspection. */
   hiveId: string;
+  /**
+   * Entries of one group go in their order; a conflict holds back the later
+   * ones. batch:<id> for the steps of a batch inspection; without it the
+   * hive is the group (entries of 2g-i).
+   */
+  group?: string;
   attempts: number;
   /** Epoch ms; before it a run leaves the entry (and all after it) waiting. */
   nextTryAt: number;
@@ -124,6 +141,12 @@ async function store(name: StoreName, mode: IDBTransactionMode): Promise<IDBObje
   return db ? db.transaction(name, mode).objectStore(name) : null;
 }
 
+/** The group of an entry (QueueEntry.group). */
+export const groupOf = (e: Pick<QueueEntry, 'group' | 'hiveId'>): string => e.group ?? e.hiveId;
+export const batchGroup = (batchId: string) => `batch:${batchId}`;
+/** The snapshot of the base; the same string as the group, which prune relies on. */
+export const batchKey = (batchId: string) => `batch:${batchId}`;
+
 const byTime = (a: QueueEntry, b: QueueEntry) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 
 /** All entries, oldest input first. */
@@ -133,12 +156,22 @@ export async function listCommands(): Promise<QueueEntry[]> {
   return ((await result(s.getAll())) as QueueEntry[]).sort(byTime);
 }
 
-/** Puts cmd into the queue as it is; QueueFullError at MAX_ENTRIES. */
-export async function enqueue(cmd: SaveCommand & { kind: QueueKind }, label: QueueLabel, hiveId: string): Promise<QueueEntry> {
+/**
+ * Puts cmd into the queue as it is; QueueFullError at MAX_ENTRIES. base is
+ * the snapshot the steps of a batch inspection build on (lib/batch-local.ts),
+ * kept in the same transaction unless one is there already: the stored one
+ * is at least as new as what the page shows.
+ */
+export async function enqueue(
+  cmd: SaveCommand & { kind: QueueKind },
+  label: QueueLabel,
+  hiveId: string,
+  { group, base }: { group?: string; base?: Snapshot } = {},
+): Promise<QueueEntry> {
   const db = await database();
   if (!db) throw new Error('no queue');
-  const entry: QueueEntry = { ...cmd, state: 'waiting', label, hiveId, attempts: 0, nextTryAt: 0 };
-  const tx = db.transaction('commands', 'readwrite');
+  const entry: QueueEntry = { ...cmd, state: 'waiting', label, hiveId, ...(group === undefined ? {} : { group }), attempts: 0, nextTryAt: 0 };
+  const tx = db.transaction(['commands', 'snapshots'], 'readwrite');
   const s = tx.objectStore('commands');
   let full = false;
   const count = s.count();
@@ -146,7 +179,15 @@ export async function enqueue(cmd: SaveCommand & { kind: QueueKind }, label: Que
     if (count.result >= MAX_ENTRIES) {
       full = true;
       tx.abort();
-    } else s.put(entry);
+      return;
+    }
+    s.put(entry);
+    if (!base) return;
+    const snapshots = tx.objectStore('snapshots');
+    const there = snapshots.getKey(base.key);
+    there.onsuccess = () => {
+      if (there.result === undefined) snapshots.put(base);
+    };
   };
   try {
     await done(tx);
@@ -187,6 +228,75 @@ export async function updateCommand(entry: QueueEntry): Promise<boolean> {
 export async function removeCommand(id: string): Promise<void> {
   const s = await store('commands', 'readwrite');
   if (s) await result(s.delete(id));
+}
+
+/**
+ * Removes entry id and, in the same transaction, changes the snapshot key
+ * with change (a step that went through lands in its base, so the view does
+ * not jump back). Without the snapshot only the entry goes.
+ */
+export async function removeCommandInto<T>(id: string, key: string, change: (data: T) => T): Promise<void> {
+  const db = await database();
+  if (!db) return;
+  const tx = db.transaction(['commands', 'snapshots'], 'readwrite');
+  tx.objectStore('commands').delete(id);
+  const snapshots = tx.objectStore('snapshots');
+  const snap = snapshots.get(key);
+  snap.onsuccess = () => {
+    const s = snap.result as Snapshot<T> | undefined;
+    if (s) snapshots.put({ ...s, data: change(s.data) });
+  };
+  await done(tx);
+}
+
+/** Changes the snapshot key with change, if it is there. */
+export async function updateSnapshot<T>(key: string, change: (data: T) => T): Promise<void> {
+  const db = await database();
+  if (!db) return;
+  const tx = db.transaction('snapshots', 'readwrite');
+  const snapshots = tx.objectStore('snapshots');
+  const snap = snapshots.get(key);
+  snap.onsuccess = () => {
+    const s = snap.result as Snapshot<T> | undefined;
+    if (s) snapshots.put({ ...s, data: change(s.data) });
+  };
+  await done(tx);
+}
+
+/** Whether group has an entry (in any state). */
+export async function groupWaits(group: string): Promise<boolean> {
+  return (await listCommands()).some((e) => groupOf(e) === group);
+}
+
+/** Removes every entry of group and the snapshots keys, in one transaction ("Verwerfen" of a create). */
+export async function removeGroup(group: string, keys: string[] = []): Promise<void> {
+  const db = await database();
+  if (!db) return;
+  const tx = db.transaction(['commands', 'snapshots'], 'readwrite');
+  const commands = tx.objectStore('commands');
+  const all = commands.getAll();
+  all.onsuccess = () => {
+    for (const e of all.result as QueueEntry[]) if (groupOf(e) === group) commands.delete(e.id);
+  };
+  for (const key of keys) tx.objectStore('snapshots').delete(key);
+  await done(tx);
+}
+
+/**
+ * The entries of group and the snapshot key, read in one transaction, so a
+ * run that removes an entry and changes the snapshot is seen whole or not.
+ */
+export async function readGroup<T>(group: string, key: string): Promise<{ entries: QueueEntry[]; snapshot: Snapshot<T> | undefined }> {
+  const db = await database();
+  if (!db) return { entries: [], snapshot: undefined };
+  const tx = db.transaction(['commands', 'snapshots'], 'readonly');
+  const all = tx.objectStore('commands').getAll();
+  const snap = tx.objectStore('snapshots').get(key);
+  await done(tx);
+  return {
+    entries: (all.result as QueueEntry[]).filter((e) => groupOf(e) === group).sort(byTime),
+    snapshot: snap.result as Snapshot<T> | undefined,
+  };
 }
 
 export async function getMeta(): Promise<Meta | undefined> {
@@ -249,7 +359,11 @@ const tooOld = (iso: string, now: number, max: number) => {
   return Number.isNaN(t) || now - t > max;
 };
 
-/** Drops entries older than 14 days and snapshots older than 7 days. */
+/**
+ * Drops entries older than 14 days and snapshots older than 7 days. The base
+ * batch:<id> of a group with entries stays: without it the progress on the
+ * device could not show, and the entries end after 14 days anyway.
+ */
 export async function prune(now = Date.now()): Promise<void> {
   const db = await database();
   if (!db) return;
@@ -258,11 +372,18 @@ export async function prune(now = Date.now()): Promise<void> {
   const snapshots = tx.objectStore('snapshots');
   const c = commands.getAll();
   c.onsuccess = () => {
-    for (const e of c.result as QueueEntry[]) if (tooOld(e.createdAt, now, ENTRY_MAX_AGE_MS)) commands.delete(e.id);
-  };
-  const s = snapshots.getAll();
-  s.onsuccess = () => {
-    for (const snap of s.result as Snapshot[]) if (tooOld(snap.at, now, SNAPSHOT_MAX_AGE_MS)) snapshots.delete(snap.key);
+    const kept = new Set<string>();
+    for (const e of c.result as QueueEntry[]) {
+      if (tooOld(e.createdAt, now, ENTRY_MAX_AGE_MS)) commands.delete(e.id);
+      else kept.add(groupOf(e));
+    }
+    const s = snapshots.getAll();
+    s.onsuccess = () => {
+      for (const snap of s.result as Snapshot[]) {
+        if (kept.has(snap.key)) continue;
+        if (tooOld(snap.at, now, SNAPSHOT_MAX_AGE_MS)) snapshots.delete(snap.key);
+      }
+    };
   };
   await done(tx);
 }

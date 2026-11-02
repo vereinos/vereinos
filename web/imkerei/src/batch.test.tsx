@@ -3,6 +3,7 @@ import { move } from './pages/batch/batch-new';
 import { apiary, FakeServer, hive, inspection, UUID_V4 } from './test/fake-server';
 import { button, click, controls, field, flush, queryButton, renderApp, submit, type } from './test/helpers';
 import { setOnline } from './test/setup';
+import { resetQueue } from './lib/queue';
 import type { ApiaryRole, Batch, BatchHive, RoundHive } from './types';
 
 // Node without @types/node in this package.
@@ -92,6 +93,15 @@ function dialog(): HTMLDialogElement {
 }
 
 const heading = (root: ParentNode) => root.querySelector('h2#batch-hive')?.textContent;
+
+/** Flushes until check holds; IndexedDB takes a few rounds. */
+async function until(check: () => boolean | Promise<boolean>, rounds = 60) {
+  for (let i = 0; i < rounds; i++) {
+    if (await check()) return;
+    await flush();
+  }
+  throw new Error('condition not met');
+}
 const sent = (server: FakeServer) => server.sent.map((s) => `${s.method} ${s.path}`);
 
 describe('move', () => {
@@ -124,7 +134,7 @@ describe('new batch inspection', () => {
     });
     expect(server.batches[0]!.id).toMatch(UUID_V4);
     expect(app.path()).toBe(`/batch-inspections/${server.batches[0]!.id}/inspect`);
-    expect(app.text()).toContain('Volk 1 von 2');
+    await until(() => app.text().includes('Volk 1 von 2'));
     expect(heading(app.container)).toBe('Volk 2');
   });
 
@@ -158,22 +168,24 @@ describe('new batch inspection', () => {
     delete server.fail[`POST /api/batch-inspections/${bi1}/start`];
     await click(button(app.container, 'Starten: Durchsicht 02.11.2026'));
     expect(app.path()).toBe(`/batch-inspections/${bi1}/inspect`);
-    expect(heading(app.container)).toBe('Volk 1');
+    await until(() => heading(app.container) === 'Volk 1');
     vi.restoreAllMocks();
   });
 
-  it('sends the same id again after no answer and a new one for a changed input', async () => {
+  it('sends the same id again after a failure and a new one for a changed input', async () => {
     const server = new FakeServer().install();
     seed(server, TWO);
     const app = await renderApp({ path: '/apiaries/a1/batch/new' });
-    server.fail['POST /api/batch-inspections'] = 0;
+    server.fail['POST /api/batch-inspections'] = 500;
     await submit(app.container, 'Starten');
-    expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('Ohne Netz');
+    await until(() => !!app.container.querySelector('[role="alert"]'));
+    expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('nicht geklappt');
     await submit(app.container, 'Starten');
     await type(field(app.container, 'Name'), 'Herbst');
     await submit(app.container, 'Starten');
     delete server.fail['POST /api/batch-inspections'];
     await submit(app.container, 'Starten');
+    await until(() => app.path().endsWith('/inspect'));
     const ids = server.sent.filter((x) => x.method === 'POST' && x.path === '/api/batch-inspections').map((x) => x.body!.id);
     expect(ids).toHaveLength(4);
     expect(ids[0]).toMatch(UUID_V4);
@@ -186,7 +198,7 @@ describe('new batch inspection', () => {
 });
 
 describe('batch inspection', () => {
-  it('saves with an id of the client and goes on with next; a retry after no answer sends the same id', async () => {
+  it('saves with an id of the client and goes on with next; a retry after a failure sends the same id', async () => {
     const server = new FakeServer().install();
     seed(server, TWO);
     started(server, [entry('h1', 0), entry('h2', 1)]);
@@ -197,11 +209,13 @@ describe('batch inspection', () => {
     expect(heading(app.container)).toBe('Volk 1');
     await type(field<HTMLTextAreaElement>(app.container, 'Notizen'), 'ruhig');
 
-    server.fail[`POST ${INSPECT}`] = 0;
+    server.fail[`POST ${INSPECT}`] = 500;
     await submit(app.container, 'Speichern und weiter');
-    expect(app.container.querySelector('[role="alert"]')?.textContent).toBe('Keine Verbindung – erneut versuchen.');
+    await until(() => !!app.container.querySelector('[role="alert"]'));
+    expect(app.container.querySelector('[role="alert"]')?.textContent).toBe('Speichern hat nicht geklappt. Bitte versuche es noch einmal.');
     delete server.fail[`POST ${INSPECT}`];
     await submit(app.container, 'Speichern und weiter');
+    await until(() => heading(app.container) === 'Volk 2');
     const bodies = server.sent.filter((s) => s.path === INSPECT).map((s) => s.body!);
     expect(bodies).toHaveLength(2);
     expect(bodies[0]!.id).toMatch(UUID_V4);
@@ -252,19 +266,19 @@ describe('batch inspection', () => {
     expect(second!.actionId).not.toBe(first!.actionId);
   });
 
-  it('"Jetzt nicht" sends the same action id again after no answer and skips once', async () => {
+  it('"Jetzt nicht" sends the same action id again after a failure and skips once', async () => {
     const server = new FakeServer().install();
     seed(server, TWO);
     started(server, [entry('h1', 0), entry('h2', 1)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
     const SKIP = '/api/batch-inspections/b1/skip';
-    server.fail[`POST ${SKIP}`] = 0;
+    server.fail[`POST ${SKIP}`] = 503;
     await click(button(app.container, 'Jetzt nicht'));
-    expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('Ohne Netz');
+    await until(() => !!app.container.querySelector('[role="alert"]'));
     expect(heading(app.container)).toBe('Volk 1');
     delete server.fail[`POST ${SKIP}`];
     await click(button(app.container, 'Jetzt nicht'));
-    expect(heading(app.container)).toBe('Volk 2');
+    await until(() => heading(app.container) === 'Volk 2');
     // The answer of the first try got lost after all: its repeat changes nothing.
     const first = server.sent[0]!.body!;
     const again = await fetch(SKIP, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(first) });
@@ -425,11 +439,30 @@ describe('batch inspection', () => {
     expect(app.container.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('turns the buttons off without network', async () => {
+  it('keeps the buttons on without network and says it sends later', async () => {
     const server = new FakeServer().install();
     seed(server, TWO);
     started(server, [entry('h1', 0), entry('h2', 1)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
+    await until(() => heading(app.container) === 'Volk 1');
+    setOnline(false);
+    await click(app.container);
+    for (const name of ['Speichern und weiter', 'Jetzt nicht', 'Volk auslassen']) {
+      const b = button(app.container, name) as HTMLButtonElement;
+      expect(b.disabled).toBe(false);
+      expect(b.getAttribute('aria-describedby')).toBeNull();
+    }
+    expect(app.text()).toContain('Ohne Netz – wird später übertragen.');
+    expect(app.text()).not.toContain('Ohne Netz geht Speichern und Löschen nicht.');
+  });
+
+  it('turns the buttons off without network and without IndexedDB', async () => {
+    vi.stubGlobal('indexedDB', undefined);
+    const server = new FakeServer().install();
+    seed(server, TWO);
+    started(server, [entry('h1', 0), entry('h2', 1)]);
+    const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
+    await until(() => heading(app.container) === 'Volk 1');
     setOnline(false);
     await click(app.container);
     for (const name of ['Speichern und weiter', 'Jetzt nicht', 'Volk auslassen']) {
@@ -516,9 +549,16 @@ describe('batch inspections at the apiary', () => {
     expect(app.text()).not.toContain('konnten nicht geladen werden');
     expect(button(app.container, 'Fortsetzen: Herbstdurchsicht')).toBeDefined();
 
+    // Without an answer: the open ones kept on the device.
     server.fail['GET /api/batch-inspections'] = 0;
+    app = await renderApp({ path: '/apiaries/a1' });
+    await until(() => !!queryButton(app.container, 'Fortsetzen: Herbstdurchsicht'));
+
+    // Without IndexedDB nothing is kept: it says so.
+    vi.stubGlobal('indexedDB', undefined);
+    await resetQueue();
     app = await renderApp({ path: '/apiaries/a1', language: 'en' });
-    expect(app.text()).toContain('Without a connection the batch inspections of this apiary cannot be loaded');
+    await until(() => app.text().includes('Without a connection the batch inspections of this apiary cannot be loaded'));
     expect(controls(app.container)).toContain('Try again');
   });
 

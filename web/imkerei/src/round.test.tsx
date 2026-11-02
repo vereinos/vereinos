@@ -299,14 +299,15 @@ describe('"Runde starten" at the apiary', () => {
     await click(button(app.container, 'Runde starten'));
     expect(app.path()).toBe('/apiaries/a1/round');
 
-    // Offline the round goes on (offline queue), the batch inspection not.
+    // Offline round and batch inspection go on (offline queue), with the hint instead of a reason.
     app = await renderApp({ path: '/apiaries/a1' });
     setOnline(false);
     await click(app.container);
     expect((button(app.container, 'Runde starten') as HTMLButtonElement).disabled).toBe(false);
     const batch = button(app.container, 'Sammel-Durchsicht') as HTMLButtonElement;
-    expect(batch.disabled).toBe(true);
-    expect(document.getElementById(batch.getAttribute('aria-describedby')!)?.textContent).toBe('Ohne Netz geht Speichern und Löschen nicht.');
+    expect(batch.disabled).toBe(false);
+    expect(batch.getAttribute('aria-describedby')).toBeNull();
+    expect(app.text()).toContain('Ohne Netz – wird später übertragen.');
     setOnline(true);
 
     server.hives = [hive({ status: 'DEAD' })];

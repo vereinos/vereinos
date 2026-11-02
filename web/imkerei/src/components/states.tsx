@@ -95,6 +95,7 @@ export function ErrorView({ error, retry }: { error: unknown; retry?: () => void
 export function MutationError({ error, saving = false }: { error: unknown; saving?: boolean }) {
   const { t } = useTranslation();
   if (!error) return null;
+  if (error instanceof QueueFullError) return <SaveError error={error} />;
   const status = statusOf(error);
   if (saving && (status === 0 || status === 409)) {
     return (

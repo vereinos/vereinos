@@ -207,6 +207,8 @@ export class FakeServer {
   /** The own feed types; GET …?apiaryId= answers them too, from EDITOR on. */
   feedTypes: UserFeedType[] = [];
   fail: Record<string, number> = {};
+  /** "METHOD path": how often the module does the call but the answer gets lost (no network on the way back). */
+  lose: Record<string, number> = {};
   /** Splits by splitId: mother, daughter and the frames per box of the mother. */
   splits: Record<string, { motherId: string; daughterId: string; frames: { boxId: string; count: number }[] }> = {};
   /** The keeper of an apiary; without an entry an own apiary (OWNER) is "me", any other one of someone else. */
@@ -230,7 +232,13 @@ export class FakeServer {
       if (failure === 0) throw new TypeError('Failed to fetch');
       return json({ statusCode: failure, message: 'server text that must not show', error: 'x' }, failure);
     }
-    return this.route(method, url, body);
+    const answer = this.route(method, url, body);
+    const lost = `${method} ${url.pathname}`;
+    if ((this.lose[lost] ?? 0) > 0) {
+      this.lose[lost]!--;
+      throw new TypeError('Failed to fetch');
+    }
+    return answer;
   });
 
   install(): this {

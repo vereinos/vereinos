@@ -2,12 +2,32 @@
 // its rights (meta), and snapshots of the apiaries (ID, name, role) and of
 // their rounds. Never coordinates, place or notes; only the server decides
 // on rights, the stored ones only steer what the UI offers.
-import { type ApiaryList, type ApiaryRole, type Me, type OfflineApiary, RIGHT_WRITE, type Round, type RoundHive } from '@/types';
+import { type ApiaryList, type ApiaryRole, type Batch, type Hive, type Me, type OfflineApiary, RIGHT_WRITE, type Round, type RoundHive } from '@/types';
+import { batchOnly, projectBatch, type StoredBatch } from './batch-local';
 import { localDay } from './format';
-import { clearAll, getMeta, getSnapshot, putMeta, putSnapshot, refreshQueue, removeSnapshot, SNAPSHOT_MAX_AGE_MS, snapshotKeys, withSyncLock } from './queue';
+import {
+  batchGroup,
+  batchKey,
+  clearAll,
+  getMeta,
+  getSnapshot,
+  groupOf,
+  listCommands,
+  putMeta,
+  putSnapshot,
+  readGroup,
+  refreshQueue,
+  removeSnapshot,
+  SNAPSHOT_MAX_AGE_MS,
+  snapshotKeys,
+  withSyncLock,
+} from './queue';
 
 const APIARIES = 'apiaries';
 const roundKey = (apiaryId: string) => `round:${apiaryId}`;
+const hivesKey = (apiaryId: string) => `hives:${apiaryId}`;
+/** At most this many open batch inspections are kept, the newest first. */
+export const MAX_BATCHES = 50;
 /** Rounds of at most this many apiaries go into the snapshot … */
 export const MAX_ROUNDS = 20;
 /** … and at most this often (besides each time a round is opened). */
@@ -46,12 +66,14 @@ export async function offlineMe(): Promise<Me | null> {
 
 const editable = (role: ApiaryRole) => role === 'OWNER' || role === 'EDITOR';
 
-/** Keeps ID, name and role of each apiary; rounds of apiaries no longer listed go. */
+/** Keeps ID, name and role of each apiary; rounds and hives of apiaries no longer listed go. */
 export async function saveApiaries(list: ApiaryList, now = new Date()): Promise<void> {
   const apiaries: StoredApiary[] = list.apiaries.map(({ id, name, role }) => ({ id, name, role }));
   await putSnapshot({ key: APIARIES, at: now.toISOString(), data: apiaries });
-  const listed = new Set(apiaries.map((a) => roundKey(a.id)));
-  for (const key of await snapshotKeys()) if (key.startsWith('round:') && !listed.has(key)) await removeSnapshot(key);
+  const listed = new Set(apiaries.flatMap((a) => [roundKey(a.id), hivesKey(a.id)]));
+  for (const key of await snapshotKeys()) {
+    if ((key.startsWith('round:') || key.startsWith('hives:')) && !listed.has(key)) await removeSnapshot(key);
+  }
 }
 
 /**
@@ -69,7 +91,13 @@ export async function offlineApiaries(now = new Date()): Promise<ApiaryList | nu
   const snap = await freshSnapshot<StoredApiary[]>(APIARIES, now);
   if (!snap) return null;
   const apiaries = [];
-  for (const a of snap.data) apiaries.push({ ...a, round: (await freshSnapshot(roundKey(a.id), now)) !== undefined });
+  for (const a of snap.data) {
+    apiaries.push({
+      ...a,
+      round: (await freshSnapshot(roundKey(a.id), now)) !== undefined,
+      hives: (await freshSnapshot(hivesKey(a.id), now)) !== undefined,
+    });
+  }
   return { apiaries: [], pendingMemberships: 0, offline: { at: snap.at, apiaries } };
 }
 
@@ -88,7 +116,7 @@ export async function offlineApiary(id: string, now = new Date()) {
     settings: { inspectionType: 'data_driven' as const },
     hiveCount: 0,
     isShared: false,
-    offline: { at: list.offline.at, round: a.round },
+    offline: { at: list.offline.at, round: a.round, hives: !!a.hives },
   };
 }
 
@@ -137,10 +165,16 @@ export async function offlineRound(apiaryId: string, now = new Date()): Promise<
 }
 
 /**
- * After the apiaries loaded: the rounds of up to 20 apiaries the person may
- * inspect, at most every 15 minutes. Failures leave the old snapshots.
+ * After the apiaries loaded: the rounds and active hives of up to 20
+ * apiaries the person may inspect, at most every 15 minutes. Failures leave
+ * the old snapshots.
  */
-export async function refreshRounds(list: ApiaryList, load: (apiaryId: string) => Promise<Round>, now = new Date()): Promise<void> {
+export async function refreshRounds(
+  list: ApiaryList,
+  load: (apiaryId: string) => Promise<Round>,
+  now = new Date(),
+  loadHives?: (apiaryId: string) => Promise<Hive[]>,
+): Promise<void> {
   try {
     const meta = await getMeta();
     if (!meta || !meta.rights.includes(RIGHT_WRITE)) return;
@@ -149,6 +183,7 @@ export async function refreshRounds(list: ApiaryList, load: (apiaryId: string) =
     for (const a of list.apiaries.filter((x) => editable(x.role)).slice(0, MAX_ROUNDS)) {
       try {
         await saveRound(await load(a.id), now);
+        if (loadHives) await saveHives(a.id, await loadHives(a.id), now);
       } catch {
         return;
       }
@@ -156,4 +191,98 @@ export async function refreshRounds(list: ApiaryList, load: (apiaryId: string) =
   } catch {
     // without IndexedDB nothing is kept
   }
+}
+
+/** A hive as hives:<apiaryId> keeps it: what the inspection form needs. */
+export type StoredHive = Pick<Hive, 'id' | 'name' | 'status' | 'apiaryId' | 'inspectionType'>;
+
+/** The active hives of an apiary (GET /api/hives?apiaryId=), only these fields. */
+export async function saveHives(apiaryId: string, hives: Hive[], now = new Date()): Promise<void> {
+  const data: StoredHive[] = hives.map((h) => ({ id: h.id, name: h.name, status: h.status, apiaryId: h.apiaryId, inspectionType: h.inspectionType }));
+  await putSnapshot({ key: hivesKey(apiaryId), at: now.toISOString(), data });
+}
+
+/** A minimal hive from hives:<apiaryId> for the form of a batch inspection, null if it is not there. */
+export async function offlineHive(apiaryId: string, hiveId: string, now = new Date()): Promise<Hive | null> {
+  const snap = await freshSnapshot<StoredHive[]>(hivesKey(apiaryId), now);
+  const h = snap?.data.find((x) => x.id === hiveId);
+  if (!h) return null;
+  return {
+    ...h,
+    hiveScore: { overallScore: null, populationScore: null, storesScore: null, queenScore: null, warnings: [], confidence: 0 },
+    lastInspectionWarnings: [],
+  };
+}
+
+const openStatus = (s: Batch['status']) => s === 'DRAFT' || s === 'IN_PROGRESS';
+
+/** The groups with entries in the queue. */
+async function busyGroups(): Promise<Set<string>> {
+  return new Set((await listCommands()).map(groupOf));
+}
+
+/** Drops the oldest bases beyond MAX_BATCHES, never one whose group waits. */
+async function capBatches(busy: Set<string>): Promise<void> {
+  const stored: StoredBatch[] = [];
+  for (const key of await snapshotKeys()) {
+    if (!key.startsWith('batch:')) continue;
+    const snap = await getSnapshot<StoredBatch>(key);
+    if (snap) stored.push(snap.data);
+  }
+  stored.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  for (const b of stored.slice(MAX_BATCHES)) if (!busy.has(batchGroup(b.id))) await removeSnapshot(batchKey(b.id));
+}
+
+/**
+ * After GET /api/batch-inspections?apiaryId= went through: the open ones
+ * become the base batch:<id> (only while their group is empty); bases of
+ * the apiary no longer open or no longer listed go.
+ */
+export async function saveBatches(apiaryId: string, list: Batch[], now = new Date()): Promise<void> {
+  const busy = await busyGroups();
+  const open = new Map(list.filter((b) => openStatus(b.status)).map((b) => [b.id, b]));
+  for (const b of open.values()) {
+    if (!busy.has(batchGroup(b.id))) await putSnapshot({ key: batchKey(b.id), at: now.toISOString(), data: batchOnly(b) });
+  }
+  for (const key of await snapshotKeys()) {
+    if (!key.startsWith('batch:') || busy.has(key)) continue;
+    const snap = await getSnapshot<StoredBatch>(key);
+    if (snap && snap.data.apiaryId === apiaryId && !open.has(snap.data.id)) await removeSnapshot(key);
+  }
+  await capBatches(busy);
+}
+
+/** After GET /api/batch-inspections/{id}: as saveBatches for one. */
+export async function saveBatch(b: Batch, now = new Date()): Promise<void> {
+  const busy = await busyGroups();
+  if (busy.has(batchGroup(b.id))) return;
+  if (!openStatus(b.status)) {
+    await removeSnapshot(batchKey(b.id));
+    return;
+  }
+  await putSnapshot({ key: batchKey(b.id), at: now.toISOString(), data: batchOnly(b) });
+  await capBatches(busy);
+}
+
+/**
+ * The batch on the device: its base with the waiting steps of its group.
+ * pending says whether the group has entries; null without a base (or one
+ * older than 7 days while nothing waits).
+ */
+export async function localBatch(id: string, now = new Date()): Promise<{ batch: Batch; pending: boolean } | null> {
+  const { entries, snapshot } = await readGroup<StoredBatch>(batchGroup(id), batchKey(id));
+  if (!snapshot) return null;
+  if (entries.length === 0 && now.getTime() - Date.parse(snapshot.at) > SNAPSHOT_MAX_AGE_MS) return null;
+  return { batch: projectBatch(snapshot.data, entries, now), pending: entries.length > 0 };
+}
+
+/** The batches of an apiary on the device, each with the waiting steps of its group, newest first. */
+export async function localBatches(apiaryId: string, now = new Date()): Promise<{ batch: Batch; pending: boolean }[]> {
+  const out = [];
+  for (const key of await snapshotKeys()) {
+    if (!key.startsWith('batch:')) continue;
+    const local = await localBatch(key.slice('batch:'.length), now);
+    if (local && local.batch.apiaryId === apiaryId) out.push(local);
+  }
+  return out.sort((a, b) => b.batch.createdAt.localeCompare(a.batch.createdAt));
 }
