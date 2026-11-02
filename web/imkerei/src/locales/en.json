@@ -30,8 +30,10 @@
     "signIn": "Sign in"
   },
   "offline": {
-    "banner": "No connection. You see what is loaded already; saving works again once you are online.",
-    "reason": "Without a network, saving and deleting are not possible."
+    "banner": "No connection. You see what is loaded already. The round saves on this device and sends later; everything else needs the network again.",
+    "reason": "Without a network, saving and deleting are not possible.",
+    "snapshot": "Offline – as of {{time}}",
+    "noRound": "The round of this apiary is not stored on this device."
   },
   "error": {
     "title": "Something went wrong",
@@ -650,7 +652,9 @@
     "leave": "Leave",
     "finished": "Round finished",
     "finishedText_one": "{{done}} of {{total}} colonies in {{count}} minute.",
-    "finishedText_other": "{{done}} of {{total}} colonies in {{count}} minutes."
+    "finishedText_other": "{{done}} of {{total}} colonies in {{count}} minutes.",
+    "savedOffline": "Saved offline: {{name}}. It is sent once the network is back.",
+    "quickCheckOffline": "Saved offline: quick check {{name}}."
   },
   "quickCheck": {
     "open": "Quick check",
@@ -663,7 +667,8 @@
     "tags": "Features",
     "deleteNamed": "Delete quick check of {{date}}",
     "deleteTitle": "Delete the quick check of {{date}}?",
-    "deleteText": "The quick check is deleted for good."
+    "deleteText": "The quick check is deleted for good.",
+    "offline": "Not available offline."
   },
   "batch": {
     "start": "Batch inspection",
@@ -725,5 +730,52 @@
     "finished": "Batch inspection finished",
     "finishedText_one": "{{done}} inspected, {{left}} left out, in {{count}} minute.",
     "finishedText_other": "{{done}} inspected, {{left}} left out, in {{count}} minutes."
+  },
+  "queue": {
+    "title": "Queue",
+    "hint": "What was saved offline waits here on this device and is sent once the network is back.",
+    "offline": "Offline right now – sending starts once the network is back.",
+    "paused": "The sign-in has expired. Sending goes on after signing in.",
+    "unavailable": "This browser cannot save anything offline.",
+    "empty": "Nothing waits to be sent.",
+    "full": "Queue full – please send first.",
+    "chip": {
+      "waiting_one": "{{count}} waiting to be sent",
+      "waiting_other": "{{count}} waiting to be sent",
+      "sending": "Sending …",
+      "conflicts_one": "{{count}} conflict",
+      "conflicts_other": "{{count}} conflicts"
+    },
+    "kind": {
+      "inspection": {
+        "create": "Inspection",
+        "update": "Complete inspection"
+      },
+      "quickCheck": {
+        "create": "Quick check"
+      }
+    },
+    "createdAt": "Recorded",
+    "state": "State",
+    "stateName": {
+      "waiting": "Waiting",
+      "sending": "Sending",
+      "conflict": "Conflict"
+    },
+    "reasonTitle": "Reason",
+    "reason": {
+      "400": "The input does not fit any more",
+      "403": "No permission for this apiary any more",
+      "404": "The hive or inspection no longer exists",
+      "409": "Identifier already taken",
+      "413": "Too large to send",
+      "other": "Refused by the server",
+      "retry": "Not sent yet – it will try again"
+    },
+    "sendNow": "Send now",
+    "again": "Record again",
+    "discard": "Discard",
+    "discardTitle": "Discard entry?",
+    "discardText": "{{kind}} for {{name}} is not sent and is deleted from this device."
   }
 }

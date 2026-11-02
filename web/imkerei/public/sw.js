@@ -1,8 +1,9 @@
 // Service worker of the beekeeping UI, without a library (as web/app/public/sw.js).
 // It keeps only the app shell (index.html, assets/*, icons) in the cache
-// imkerei-<build>, never an answer of the API: no data stays in the browser.
-// Navigations go to the network first; without network the cached shell
-// answers and the UI shows "no connection". The server's paths and other
+// imkerei-<build>, never an answer of the API. What the app keeps to work
+// without network (offline queue, snapshots) lives in IndexedDB, not here
+// (src/lib/queue.ts). Navigations go to the network first; without network
+// the cached shell answers and the app starts from its snapshots. The server's paths and other
 // origins (the core's top bar) pass through untouched.
 // The build (vite.config.ts, serviceWorker) fills in BUILD and FILES.
 'use strict';

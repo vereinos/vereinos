@@ -117,6 +117,8 @@ export class Vos {
   private readonly dir: string;
   private readonly rel: string;
   private seen = new Set<string>();
+  /** The flow switched the network off on purpose (offline()). */
+  private wentOffline = false;
 
   constructor(
     private readonly page: Page,
@@ -126,6 +128,21 @@ export class Vos {
     this.rel = path.posix.join('screenshots', flowOf(info.file), info.project.name);
     this.dir = path.join(env.out, this.rel);
     mkdirSync(this.dir, { recursive: true });
+  }
+
+  /**
+   * Switches the network of the page off or on, as a flow without network
+   * needs it. From then on requests that fail because of it
+   * (net::ERR_INTERNET_DISCONNECTED) and their console lines are no findings
+   * in this flow; everything else still is.
+   */
+  async offline(on: boolean): Promise<void> {
+    if (on) this.wentOffline = true;
+    await this.page.context().setOffline(on);
+  }
+
+  private disconnected(text: string): boolean {
+    return this.wentOffline && text.includes('net::ERR_INTERNET_DISCONNECTED');
   }
 
   /** The self-test expects its findings; they do not fail the run. */
@@ -150,6 +167,7 @@ export class Vos {
       // Chromium also logs every CSP violation; securitypolicyviolation
       // reports it already, with the directive.
       if (/Content Security Policy/.test(msg.text())) return;
+      if (this.disconnected(msg.text())) return;
       const loc = msg.location();
       const where = loc.url ? ` (${pathOf(loc.url)}:${loc.lineNumber})` : '';
       this.note('console', page.url(), plain(msg.text()) + where);
@@ -166,7 +184,7 @@ export class Vos {
       const err = req.failure()?.errorText ?? '';
       // CSP blocks are reported above; ERR_ABORTED is the browser itself
       // dropping a request it no longer needs (navigation, cancelled fetch).
-      if (err === 'net::ERR_BLOCKED_BY_CSP' || err === 'net::ERR_ABORTED') return;
+      if (err === 'net::ERR_BLOCKED_BY_CSP' || err === 'net::ERR_ABORTED' || this.disconnected(err)) return;
       this.note('http', page.url(), `${req.method()} ${pathOf(req.url())}: ${err}`);
     });
   }

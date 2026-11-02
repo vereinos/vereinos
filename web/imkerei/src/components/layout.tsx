@@ -4,11 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { useOnline } from '@/lib/online';
 import { AppNav } from './app-nav';
+import { QueueStatus } from './queue-status';
 import { TopBar } from './top-bar';
 
 /**
- * Every page: the top bar of the core, the module menu (bar or rail), a
- * hint without network, the content in one column (mobile first).
+ * Every page: the top bar of the core, the module menu (bar or rail), the
+ * chip of the offline queue, a hint without network, the content in one
+ * column (mobile first). Without network bar and menu may be missing (their
+ * scripts come from the core); the breadcrumbs stay.
  */
 export function Layout({ coreURL, children }: { coreURL: string | null; children: ReactNode }) {
   const { t } = useTranslation();
@@ -24,6 +27,7 @@ export function Layout({ coreURL, children }: { coreURL: string | null; children
       <TopBar coreURL={coreURL} />
       <AppNav />
       <main id="main" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-4">
+        <QueueStatus />
         {!online && (
           <Alert role="status">
             <WifiOff aria-hidden="true" />

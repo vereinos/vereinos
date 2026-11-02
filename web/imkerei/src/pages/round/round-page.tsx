@@ -14,7 +14,7 @@ import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
 import { QuickCheckButton } from '@/components/quick-check';
 import { ErrorView, ForbiddenPage, Loading, SaveError } from '@/components/states';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatDateTime } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
 import { createInspectionCommand, updateInspectionCommand } from '@/lib/save';
 import { useTitle } from '@/lib/title';
@@ -89,7 +89,8 @@ function Finished({ apiaryId, done, total, startedAt }: { apiaryId: string; done
 function Round({ round }: { round: RoundData }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const offline = useOfflineReason();
+  // Without network the offline queue keeps what is saved (lib/queue.ts).
+  const offline = useOfflineReason({ queue: true });
   const save = useSubmit();
   const { hives, apiary } = round;
   const [startedAt] = useState(() => Date.now());
@@ -149,14 +150,20 @@ function Round({ round }: { round: RoundData }) {
       ? () => updateInspectionCommand(existing, fields)
       : () => createInspectionCommand({ hiveId: target.id, ...fields });
     // The same input tries again with the same command; date is left out, it changes every time.
-    save.send(target.id, { existing, observations }, build, {
-      onSuccess: (r) => {
-        setSaved((prev) => ({ ...prev, [target.id]: existing ?? r.id }));
-        setSavedDrafts((prev) => ({ ...prev, [target.id]: draft }));
-        setAnnouncement(t('round.saved', { name: target.name }));
-        advance((h) => h.id === target.id);
+    save.send(
+      target.id,
+      { existing, observations },
+      build,
+      {
+        onSuccess: (r) => {
+          setSaved((prev) => ({ ...prev, [target.id]: existing ?? r.id }));
+          setSavedDrafts((prev) => ({ ...prev, [target.id]: draft }));
+          setAnnouncement(t(r.queued ? 'round.savedOffline' : 'round.saved', { name: target.name }));
+          advance((h) => h.id === target.id);
+        },
       },
-    });
+      { hiveId: target.id, hiveName: target.name, apiaryName: apiary.name },
+    );
   };
 
   const skip = () => {
@@ -185,6 +192,11 @@ function Round({ round }: { round: RoundData }) {
           </Button>
         }
       />
+      {round.offlineAt && (
+        <p className="text-body-medium text-on-surface-variant">
+          {t('offline.snapshot', { time: formatDateTime(round.offlineAt, i18n.language) })}
+        </p>
+      )}
       <p role="status" className="text-title-medium">
         {t('round.progress', { current: current + 1, total: hives.length, done: doneCount })}
         {announcement && <span className="text-body-medium text-on-surface-variant block">{announcement}</span>}
@@ -261,7 +273,13 @@ function Round({ round }: { round: RoundData }) {
       )}
 
       <div className="flex flex-wrap gap-2">
-        <QuickCheckButton hiveId={hive.id} apiaryId={apiary.id} hiveName={hive.name} />
+        <QuickCheckButton
+          hiveId={hive.id}
+          apiaryId={apiary.id}
+          hiveName={hive.name}
+          apiaryName={apiary.name}
+          onSaved={(queued) => queued && setAnnouncement(t('round.quickCheckOffline', { name: hive.name }))}
+        />
       </div>
 
       <SaveError error={save.error} />

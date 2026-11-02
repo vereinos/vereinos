@@ -85,7 +85,7 @@ Die ganze Zeit gesammelt und dem nächsten Schritt zugeordnet:
 - **csp:** jedes `securitypolicyviolation`-Ereignis (per `addInitScript`). Chromiums eigene Konsolenzeile zur selben Verletzung zählt nicht doppelt.
 - **console:** Konsolenmeldungen vom Typ `error`, auch „Failed to load resource“ für 4xx-Antworten.
 - **pageerror:** nicht gefangene Fehler im Skript.
-- **http:** Antworten ab 500 und fehlgeschlagene Anfragen. Nicht dazu zählen `ERR_ABORTED` (der Browser bricht eine Anfrage selbst ab, etwa bei einer Navigation) und `ERR_BLOCKED_BY_CSP` (steht schon unter csp).
+- **http:** Antworten ab 500 und fehlgeschlagene Anfragen. Nicht dazu zählen `ERR_ABORTED` (der Browser bricht eine Anfrage selbst ab, etwa bei einer Navigation) und `ERR_BLOCKED_BY_CSP` (steht schon unter csp). Schaltet ein Ablauf das Netz mit `vos.offline(true)` selbst ab, zählen ab dann auch `ERR_INTERNET_DISCONNECTED` und die zugehörigen Konsolenzeilen nicht; alles andere bleibt ein Befund.
 - **step:** ein Schritt ging nicht (Element nicht gefunden, Zeitlimit), mit Fehlerbild und Trace.
 
 Gleiche Befunde (Art und Text) zählen in einem Lauf einmal, auch wenn sie auf mehreren Seiten auftreten (die Leiste ist auf jeder Seite). Ein Befund, der zusätzlich auf einer weiteren Seite steckt, taucht erst nach seiner Behebung auf der ersten Seite auf.
@@ -128,7 +128,7 @@ Liegt der Befund in fremdem Code (etwa der Leiste) und nicht im eigenen Job, wir
 ## Was nicht geprüft wird
 
 - Der echte Kern: Einrichtung, Passkey, TOTP, Rollen, Supervisor, die Kern-Sitzung in der Leiste. Die Leiste lädt aus dem Testkern und zeigt dessen feste Daten.
-- Chromes „Installieren“-Angebot (headless nicht verlässlich), Offline-Neuladen und Service Worker.
+- Chromes „Installieren“-Angebot (headless nicht verlässlich). Offline-Neuladen über den Service Worker prüft nur `imkerei/offline`, und nur mit der Stand-Liste und der Runde.
 - Firefox und WebKit, das Chat-Modul, die übrigen Imkerei-Abläufe, CI auf Codeberg.
 - Inhaltliche Gestaltung (Material 3, Texte): Die Screenshots sind für Menschen und Reviewer da. Ob die Dunkel-Projekte wirklich dunkel sind, zeigt nur der Blick auf die Screenshots.
 - **Tastatur und Fokus:** kein Durchlauf mit Tab und keine Prüfung auf einen sichtbaren Fokusrahmen (WCAG 2.4.7, 2.4.11). axe prüft das nicht verlässlich. Nur der Löschdialog der Imkerei prüft Fokus und Escape in seinem Ablauf.
@@ -146,6 +146,7 @@ Ein grüner Lauf ist also eine Mindestprüfung, keine vollständige UI-Abnahme.
 | --- | --- |
 | `imkerei/grundablauf` | anmelden → Leiste sichtbar → Stand → Volk → Durchsicht anlegen, ansehen, bearbeiten, löschen (Löschdialog: Fokus auf „Abbrechen“, Escape schließt, Fokus zurück); Leiste volle Breite über der Rail |
 | `imkerei/planung` | Häufigkeit 3 → Durchsicht planen (Vorschlag „heute“) → am Stand unter „Heute“ → Verschieben → Absagen → neu planen und aus der Zeile erfassen |
+| `imkerei/offline` | Stand mit zwei Völkern online öffnen → „Runde starten“ → Netz aus (`vos.offline(true)`) → Volk 1 „Speichern und weiter“ („Ohne Netz gespeichert“) → Schnellkontrolle an Volk 2 → Chip „2 warten auf Übertragung“ → Seite „Warteschlange“ mit zwei Einträgen → Netz an → Chip verschwindet, Seite leer → Durchsicht an Volk 1 und Schnellkontrolle an Volk 2 stehen da → mit aktivem Service Worker ohne Netz neu laden: Stand-Liste „Ohne Netz – Stand vom …“ und Runde aus dem Schnappschuss |
 | `sdk/nav` | Modul-Menü [`<vos-nav>`](../sdk/nav.md) auf der Prüfseite `/nav/` des Testkerns (Prüfseite mit Preflight-artigem Reset, Leiste volle Breite): 4 Ziele und „Mehr“, am Handy Bar unten über die volle Breite (letzter Absatz nach dem Scrollen ganz sichtbar), am Desktop Rail links unter der Leiste → „Mehr“ öffnen (Fokus auf dem ersten Link, am Handy bleibt Tab in der Fläche), Escape (Fokus zurück) → „Karte“ ohne Neuladen (die Seite bricht `vos-nav-navigate` ab) → „Einstellungen“ aus „Mehr“ normal laden, „Mehr“ trägt den Aktiv-Indikator |
 
 Abläufe unter `flows/sdk/` prüfen die gemeinsamen Elemente des SDK auf den Prüfseiten des Testkerns. Sie gehören zu jedem Lauf, egal für welches Modul; `--flow sdk/<ablauf>` startet einen allein.

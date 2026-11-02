@@ -30,8 +30,10 @@
     "signIn": "Anmelden"
   },
   "offline": {
-    "banner": "Keine Verbindung. Du siehst, was schon geladen ist; Speichern geht erst wieder mit Netz.",
-    "reason": "Ohne Netz geht Speichern und Löschen nicht."
+    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Die Runde speichert auf dem Gerät und überträgt später; alles andere geht erst wieder mit Netz.",
+    "reason": "Ohne Netz geht Speichern und Löschen nicht.",
+    "snapshot": "Ohne Netz – Stand vom {{time}}",
+    "noRound": "Die Runde dieses Standes ist auf diesem Gerät nicht gespeichert."
   },
   "error": {
     "title": "Etwas ist schiefgelaufen",
@@ -650,7 +652,9 @@
     "leave": "Verlassen",
     "finished": "Runde fertig",
     "finishedText_one": "{{done}} von {{total}} Völkern in {{count}} Minute.",
-    "finishedText_other": "{{done}} von {{total}} Völkern in {{count}} Minuten."
+    "finishedText_other": "{{done}} von {{total}} Völkern in {{count}} Minuten.",
+    "savedOffline": "Ohne Netz gespeichert: {{name}}. Wird übertragen, sobald wieder Netz da ist.",
+    "quickCheckOffline": "Ohne Netz gespeichert: Schnellkontrolle {{name}}."
   },
   "quickCheck": {
     "open": "Schnellkontrolle",
@@ -663,7 +667,8 @@
     "tags": "Merkmale",
     "deleteNamed": "Schnellkontrolle vom {{date}} löschen",
     "deleteTitle": "Schnellkontrolle vom {{date}} löschen?",
-    "deleteText": "Die Schnellkontrolle wird endgültig gelöscht."
+    "deleteText": "Die Schnellkontrolle wird endgültig gelöscht.",
+    "offline": "Ohne Netz nicht verfügbar."
   },
   "batch": {
     "start": "Sammel-Durchsicht",
@@ -725,5 +730,52 @@
     "finished": "Sammel-Durchsicht fertig",
     "finishedText_one": "{{done}} durchgesehen, {{left}} ausgelassen, in {{count}} Minute.",
     "finishedText_other": "{{done}} durchgesehen, {{left}} ausgelassen, in {{count}} Minuten."
+  },
+  "queue": {
+    "title": "Warteschlange",
+    "hint": "Was ohne Netz gespeichert wurde, wartet hier auf diesem Gerät und wird übertragen, sobald wieder Netz da ist.",
+    "offline": "Gerade ohne Netz – übertragen wird, sobald wieder Netz da ist.",
+    "paused": "Die Anmeldung ist abgelaufen. Nach dem Anmelden geht die Übertragung weiter.",
+    "unavailable": "Dieser Browser kann nichts ohne Netz speichern.",
+    "empty": "Nichts wartet auf Übertragung.",
+    "full": "Warteschlange voll – bitte erst übertragen.",
+    "chip": {
+      "waiting_one": "{{count}} wartet auf Übertragung",
+      "waiting_other": "{{count}} warten auf Übertragung",
+      "sending": "Wird gesendet …",
+      "conflicts_one": "{{count}} Konflikt",
+      "conflicts_other": "{{count}} Konflikte"
+    },
+    "kind": {
+      "inspection": {
+        "create": "Durchsicht",
+        "update": "Durchsicht abschließen"
+      },
+      "quickCheck": {
+        "create": "Schnellkontrolle"
+      }
+    },
+    "createdAt": "Erfasst",
+    "state": "Zustand",
+    "stateName": {
+      "waiting": "Wartet",
+      "sending": "Wird gesendet",
+      "conflict": "Konflikt"
+    },
+    "reasonTitle": "Grund",
+    "reason": {
+      "400": "Die Angaben passen nicht mehr",
+      "403": "Keine Berechtigung mehr für diesen Stand",
+      "404": "Volk oder Durchsicht gibt es nicht mehr",
+      "409": "Kennung schon vergeben",
+      "413": "Zu groß zum Übertragen",
+      "other": "Vom Server abgelehnt",
+      "retry": "Noch nicht übertragen – neuer Versuch folgt"
+    },
+    "sendNow": "Jetzt senden",
+    "again": "Neu erfassen",
+    "discard": "Verwerfen",
+    "discardTitle": "Eintrag verwerfen?",
+    "discardText": "{{kind}} für {{name}} wird nicht übertragen und von diesem Gerät gelöscht."
   }
 }

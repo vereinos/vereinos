@@ -806,6 +806,25 @@ var (
 			},
 		},
 		{
+			ID: "offline-queue", Storage: "browser", Subjects: members, LegalBasis: contract,
+			Purpose: i18n{
+				De: "Durchsichten und Schnellkontrollen der Runde ohne Netz auf dem Gerät festhalten und übertragen, sobald wieder Netz da ist; die Runde der zuletzt geladenen Stände ohne Netz zeigen",
+				En: "Keeping inspections and quick checks of the round on the device without network and sending them once the network is back; showing the round of the apiaries loaded last without network",
+			},
+			Categories: i18n{
+				De: "Nur im Browser (IndexedDB imkerei-offline der Modul-Subdomain), nie auf dem Server: wartende Befehle (Beobachtungen, Datum, bei der Schnellkontrolle Merkmale und Notiz-Freitext, der Personen nennen kann), Name von Volk und Stand, Erfassungszeit; Schnappschüsse mit Name und Rolle der Stände und der Runde (Völker, letzte Sichtungen, Daten von Fütterung und Behandlung), ohne Koordinaten, Ort und Notizen; ein Hash des Kontos (nicht das Subject) und die Rechte",
+				En: "In the browser only (IndexedDB imkerei-offline of the module's subdomain), never on the server: waiting commands (observations, date, for a quick check its tags and the free-text note, which may name people), name of hive and apiary, time of input; snapshots with name and role of the apiaries and the round (hives, last sightings, dates of feeding and treatment), without coordinates, place and notes; a hash of the account (not the subject) and the rights",
+			},
+			Retention: i18n{
+				De: "Ein Befehl bis zur Übertragung oder zum Verwerfen, sonst 14 Tage nach der Eingabe, Schnappschüsse 7 Tage nach dem Speichern, gelöscht beim nächsten Öffnen des Moduls oder vor einem Abgleich nach Ablauf; bis dahin bleiben sie im Profil des Browsers, abgelaufene Schnappschüsse zeigt die App aber nicht mehr; alles, sobald auf dem Gerät ein anderes Konto das Modul öffnet. /vos/erase erreicht den Browser nicht; nach Abmelden im Kern bleibt der Inhalt bis dahin auf dem Gerät",
+				En: "A command until it is sent or discarded, else 14 days after its input, snapshots 7 days after they were stored, deleted the next time the module opens or before a sync after that; until then they stay in the browser profile, though the app no longer shows expired snapshots; everything once another account opens the module on the device. /vos/erase does not reach the browser; after signing out in the core the content stays on the device until then",
+			},
+			Recipients: i18n{
+				De: "Niemand; übertragen wird wie bei jeder Eingabe an das Modul",
+				En: "Nobody; sending goes to the module like any input",
+			},
+		},
+		{
 			ID: "sessions", Storage: "memory", Subjects: members, LegalBasis: contract,
 			Purpose: i18n{
 				De: "Anmeldung über den Kern (OIDC) und Prüfung der Rechte",

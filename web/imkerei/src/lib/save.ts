@@ -1,6 +1,6 @@
 // The one place that writes inspections and quick checks, also those of a
 // batch inspection. A command is plain
-// JSON, so a later stage (2g) can keep it in a queue as it is. A new record
+// JSON, so the offline queue (lib/queue.ts) keeps it as it is. A new record
 // gets its ID here, in the browser: the module takes a repeat of the same
 // command as the same record (200 instead of 201), so sending it again after
 // a lost answer never stores it twice.
@@ -23,6 +23,8 @@ export interface SaveCommand {
 /** What the module answers to the first three: the record in short (batch.inspect: BatchInspected). */
 export interface Saved {
   id: string;
+  /** Set by useSubmit when the command went into the offline queue instead. */
+  queued?: boolean;
 }
 
 const hex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -79,10 +81,17 @@ export function batchInspectCommand(batchId: string, input: InspectionCreate): S
 
 /**
  * Sends cmd. 200 (a repeat) and 201 are both success; a failure is an
- * ApiError as for every call, 0 without network.
+ * ApiError as for every call, 0 without network. The offline sync sends
+ * with signIn false: a 401 there stops it without leaving the page.
  */
-export function submit<T = Saved>(cmd: SaveCommand): Promise<T> {
-  return request<T>(cmd.method, cmd.path, cmd.body);
+export function submit<T = Saved>(cmd: SaveCommand, options: { signIn?: boolean } = {}): Promise<T> {
+  return request<T>(cmd.method, cmd.path, cmd.body, options);
+}
+
+/** The ID of the record a command creates or changes. */
+export function recordId(cmd: SaveCommand): string {
+  if (cmd.method === 'POST' && typeof cmd.body.id === 'string') return cmd.body.id;
+  return decodeURIComponent(cmd.path.split('/').pop() ?? '');
 }
 
 /**

@@ -38,6 +38,11 @@ function seed(server: FakeServer, hives: RoundHive[], role: ApiaryRole = 'OWNER'
   server.rounds = { a1: { apiary: { id: 'a1', name: 'Garten am Bach' }, hives } };
 }
 
+/** Without IndexedDB the app works as before the offline queue (2g-i). */
+function withoutIndexedDB() {
+  vi.stubGlobal('indexedDB', undefined);
+}
+
 function dialog(): HTMLDialogElement {
   const d = document.querySelector<HTMLDialogElement>('dialog[open]');
   if (!d) throw new Error('no open dialog');
@@ -149,7 +154,8 @@ describe('round', () => {
     expect(server.inspections).toHaveLength(1);
   });
 
-  it('tries again with the same id after a lost answer, a new one after 409', async () => {
+  it('without IndexedDB tries again with the same id after a lost answer, a new one after 409', async () => {
+    withoutIndexedDB();
     const server = new FakeServer().install();
     seed(server, [roundHive({ id: 'h1', name: 'Volk 1' }), roundHive({ id: 'h2', name: 'Volk 2' })]);
     const app = await renderApp({ path: '/apiaries/a1/round' });
@@ -271,7 +277,8 @@ describe('round', () => {
     expect(app.text()).toContain('Keine Berechtigung');
   });
 
-  it('cannot save without network and says why', async () => {
+  it('without IndexedDB cannot save without network and says why', async () => {
+    withoutIndexedDB();
     const server = new FakeServer().install();
     seed(server, [roundHive({ id: 'h1', name: 'Volk 1' })]);
     const app = await renderApp({ path: '/apiaries/a1/round' });
@@ -284,7 +291,7 @@ describe('round', () => {
 });
 
 describe('"Runde starten" at the apiary', () => {
-  it('needs the write right, EDITOR and an active hive, and the network', async () => {
+  it('needs the write right, EDITOR and an active hive; offline only with the queue', async () => {
     const server = new FakeServer().install();
     server.apiaries = [apiary()];
     server.hives = [hive(), hive({ id: 'h2', name: 'Alt', status: 'ARCHIVED' })];
@@ -292,10 +299,14 @@ describe('"Runde starten" at the apiary', () => {
     await click(button(app.container, 'Runde starten'));
     expect(app.path()).toBe('/apiaries/a1/round');
 
+    // Offline the round goes on (offline queue), the batch inspection not.
     app = await renderApp({ path: '/apiaries/a1' });
     setOnline(false);
     await click(app.container);
-    expect((button(app.container, 'Runde starten') as HTMLButtonElement).disabled).toBe(true);
+    expect((button(app.container, 'Runde starten') as HTMLButtonElement).disabled).toBe(false);
+    const batch = button(app.container, 'Sammel-Durchsicht') as HTMLButtonElement;
+    expect(batch.disabled).toBe(true);
+    expect(document.getElementById(batch.getAttribute('aria-describedby')!)?.textContent).toBe('Ohne Netz geht Speichern und Löschen nicht.');
     setOnline(true);
 
     server.hives = [hive({ status: 'DEAD' })];
@@ -351,7 +362,8 @@ describe('quick check', () => {
     expect(body.id).not.toBe(server.sent[0]!.body?.id);
   });
 
-  it('cancels with "Abbrechen" and sends the same id again after a lost answer', async () => {
+  it('without IndexedDB cancels with "Abbrechen" and sends the same id again after a lost answer', async () => {
+    withoutIndexedDB();
     const server = new FakeServer().install();
     const app = await openInRound(server);
     await click(button(dialog(), 'Gesund'));

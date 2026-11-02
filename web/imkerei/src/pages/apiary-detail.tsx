@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@vereinos/ui/component
 import { useApiary, useDeleteApiary, useHives, useRestoreHive } from '@/api/hooks';
 import { HiveStatusBadge, RoleBadge } from '@/components/badges';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { OfflineRoundButton, SnapshotHint } from '@/components/offline-apiaries';
 import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
 import { DueInspections } from '@/components/planning';
@@ -91,7 +92,9 @@ export function ApiaryDetailPage() {
   const online = offline.online;
   // The archived hives have their own reason: an id may show only once.
   const archivedOffline = useOfflineReason();
-  const roundOffline = useOfflineReason();
+  // The round works offline too (lib/queue.ts), the batch inspection not yet.
+  const roundOffline = useOfflineReason({ queue: true });
+  const batchOffline = useOfflineReason();
   const apiary = useApiary(id);
   const hives = useHives(id);
   const remove = useDeleteApiary(id);
@@ -101,6 +104,17 @@ export function ApiaryDetailPage() {
   if (apiary.isPending) return <Loading />;
   if (apiary.isError) return <ErrorView error={apiary.error} retry={() => void apiary.refetch()} />;
   const a = apiary.data;
+  if (a.offline) {
+    return (
+      <>
+        <PageHeader title={a.name} crumbs={[{ label: t('nav.apiaries'), to: '/apiaries' }, { label: a.name }]} />
+        <SnapshotHint at={a.offline.at} />
+        <OfflineRoundButton apiary={{ ...a, round: a.offline.round }} />
+      </>
+    );
+  }
+  // One reason for both buttons when both are off: an id may show only once.
+  const batchDescribedBy = batchOffline.online ? undefined : (roundOffline.describedBy ?? batchOffline.describedBy);
   // Dead, sold or unknown hives stay on top with their badge; archived ones go below.
   const current = hives.data?.filter((h) => h.status !== 'ARCHIVED') ?? [];
   const archived = hives.data?.filter((h) => h.status === 'ARCHIVED') ?? [];
@@ -182,8 +196,8 @@ export function ApiaryDetailPage() {
                     type="button"
                     variant="outline"
                     onClick={() => navigate(`/apiaries/${a.id}/batch/new`)}
-                    disabled={!roundOffline.online}
-                    aria-describedby={roundOffline.describedBy}
+                    disabled={!batchOffline.online}
+                    aria-describedby={batchDescribedBy}
                   >
                     <ClipboardList aria-hidden="true" />
                     {t('batch.start')}
@@ -202,7 +216,7 @@ export function ApiaryDetailPage() {
         {inspectHere && (
           <p className="text-body-medium text-on-surface-variant">{t('batch.roundOrBatch')}</p>
         )}
-        {inspectHere && roundOffline.reason}
+        {inspectHere && (roundOffline.reason ?? batchOffline.reason)}
         {inspectHere && <BatchSection apiaryId={a.id} />}
         {hives.isPending ? (
           <Loading />

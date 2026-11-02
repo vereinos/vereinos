@@ -8,6 +8,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@vereinos/ui/components/card';
 import { useApiaries } from '@/api/hooks';
 import { RoleBadge } from '@/components/badges';
+import { OfflineApiaryList } from '@/components/offline-apiaries';
 import { PageHeader } from '@/components/page';
 import { ErrorView, Loading } from '@/components/states';
 import { usePermissions } from '@/lib/permissions';
@@ -38,6 +39,14 @@ export function ApiaryListPage() {
 
   if (query.isPending) return <Loading />;
   if (query.isError) return <ErrorView error={query.error} retry={() => void query.refetch()} />;
+  if (query.data.offline) {
+    return (
+      <>
+        <PageHeader title={t('apiary.listTitle')} />
+        <OfflineApiaryList at={query.data.offline.at} apiaries={query.data.offline.apiaries} />
+      </>
+    );
+  }
   const apiaries = query.data.apiaries;
 
   return (
