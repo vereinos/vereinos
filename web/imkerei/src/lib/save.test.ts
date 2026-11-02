@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { json, UUID_V4 } from '@/test/fake-server';
 import { ApiError } from './api';
 import {
+  batchCreateCommand,
   batchInspectCommand,
+  batchLeaveOutCommand,
+  batchOf,
+  batchSkipCommand,
+  batchStartCommand,
   Commands,
   createInspectionCommand,
   createQuickCheckCommand,
@@ -21,6 +26,10 @@ describe('commands', () => {
     ['inspection.update', () => updateInspectionCommand('i1', { status: 'CANCELLED', notes: undefined })],
     ['quickCheck.create', () => createQuickCheckCommand(quickCheckInput)],
     ['batch.inspect', () => batchInspectCommand('b1', { ...inspectionInput, actions: [{ type: 'NOTE', details: { type: 'NOTE', content: 'x' } }] })],
+    ['batch.create', () => batchCreateCommand({ id: 'b1', name: 'Herbst', apiaryId: 'a1', hiveIds: ['h2', 'h1'] })],
+    ['batch.start', () => batchStartCommand('b1')],
+    ['batch.skip', () => batchSkipCommand('b1', 'h1')],
+    ['batch.leaveOut', () => batchLeaveOutCommand('b1', 'h1')],
   ])('%s is plain JSON', (kind, build) => {
     const cmd = build();
     expect(cmd.kind).toBe(kind);
@@ -61,6 +70,37 @@ describe('commands', () => {
     expect(batchInspectCommand('b1', { ...inspectionInput, id: 'c0ffee00-0000-4000-8000-000000000001' }).body.id).toBe(
       'c0ffee00-0000-4000-8000-000000000001',
     );
+  });
+
+  it('the steps of a batch inspection go to its paths', () => {
+    expect(batchCreateCommand({ id: 'b1', name: 'Herbst', apiaryId: 'a1', hiveIds: ['h2', 'h1'] })).toMatchObject({
+      method: 'POST',
+      path: '/api/batch-inspections',
+      body: { id: 'b1', name: 'Herbst', apiaryId: 'a1', hiveIds: ['h2', 'h1'] },
+    });
+    expect(batchStartCommand('b 1')).toMatchObject({ method: 'POST', path: '/api/batch-inspections/b%201/start', body: {} });
+    const skip = batchSkipCommand('b1', 'h1');
+    expect(skip).toMatchObject({ method: 'POST', path: '/api/batch-inspections/b1/skip', body: { hiveId: 'h1', actionId: expect.stringMatching(UUID_V4) } });
+    expect(batchSkipCommand('b1', 'h1').body.actionId).not.toBe(skip.body.actionId);
+    expect(batchLeaveOutCommand('b1', 'h1')).toMatchObject({ method: 'DELETE', path: '/api/batch-inspections/b1/hives/h1' });
+    for (const cmd of [batchCreateCommand({ id: 'b 1', name: 'x', apiaryId: 'a1', hiveIds: [] }), batchStartCommand('b 1'), batchSkipCommand('b 1', 'h1'), batchLeaveOutCommand('b 1', 'h1'), batchInspectCommand('b 1', inspectionInput)]) {
+      expect(batchOf(cmd)).toBe('b 1');
+    }
+    expect(batchOf(createInspectionCommand(inspectionInput))).toBeNull();
+  });
+
+  it('createdAt rises strictly, also within the same millisecond', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
+    try {
+      const times = [batchCreateCommand({ id: 'b1', name: 'x', apiaryId: 'a1', hiveIds: ['h1'] }), batchStartCommand('b1'), batchSkipCommand('b1', 'h1')].map(
+        (c) => Date.parse(c.createdAt),
+      );
+      expect(times[1]).toBe(times[0]! + 1);
+      expect(times[2]).toBe(times[1]! + 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('newId works without randomUUID (no secure context)', () => {

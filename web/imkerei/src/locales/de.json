@@ -30,10 +30,11 @@
     "signIn": "Anmelden"
   },
   "offline": {
-    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Die Runde speichert auf dem Gerät und überträgt später; alles andere geht erst wieder mit Netz.",
+    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Runde und Sammel-Durchsicht speichern auf dem Gerät und übertragen später; alles andere geht erst wieder mit Netz.",
     "reason": "Ohne Netz geht Speichern und Löschen nicht.",
     "snapshot": "Ohne Netz – Stand vom {{time}}",
-    "noRound": "Die Runde dieses Standes ist auf diesem Gerät nicht gespeichert."
+    "noRound": "Die Runde dieses Standes ist auf diesem Gerät nicht gespeichert.",
+    "later": "Ohne Netz – wird später übertragen."
   },
   "error": {
     "title": "Etwas ist schiefgelaufen",
@@ -729,7 +730,14 @@
     "leaveOutConfirm": "Auslassen",
     "finished": "Sammel-Durchsicht fertig",
     "finishedText_one": "{{done}} durchgesehen, {{left}} ausgelassen, in {{count}} Minute.",
-    "finishedText_other": "{{done}} durchgesehen, {{left}} ausgelassen, in {{count}} Minuten."
+    "finishedText_other": "{{done}} durchgesehen, {{left}} ausgelassen, in {{count}} Minuten.",
+    "savedOffline": "{{name}} ohne Netz gespeichert.",
+    "completePlannedOffline": "Geplante Durchsicht damit erledigen",
+    "formOffline": "Formular ohne Netz nicht verfügbar. Du kannst das Volk ans Ende stellen oder auslassen.",
+    "conflict": "Ein Schritt dieser Sammel-Durchsicht wurde nicht angenommen. Die späteren Schritte warten, bis du ihn in der Warteschlange klärst.",
+    "toQueue": "Zur Warteschlange",
+    "deleteOffline": "Ohne Netz geht Löschen nicht.",
+    "deleteWaiting": "Löschen geht erst, wenn alle Schritte der Sammel-Durchsicht übertragen sind."
   },
   "queue": {
     "title": "Warteschlange",
@@ -754,6 +762,13 @@
       },
       "quickCheck": {
         "create": "Schnellkontrolle"
+      },
+      "batch": {
+        "create": "Sammel-Durchsicht anlegen",
+        "start": "Sammel-Durchsicht starten",
+        "skip": "Jetzt nicht",
+        "leaveOut": "Volk auslassen",
+        "inspect": "Durchsicht (Sammel-Durchsicht)"
       }
     },
     "createdAt": "Erfasst",
@@ -777,6 +792,9 @@
     "again": "Neu erfassen",
     "discard": "Verwerfen",
     "discardTitle": "Eintrag verwerfen?",
-    "discardText": "{{kind}} für {{name}} wird nicht übertragen und von diesem Gerät gelöscht."
+    "discardText": "{{kind}} für {{name}} wird nicht übertragen und von diesem Gerät gelöscht.",
+    "batch": "Sammel-Durchsicht",
+    "discardGroupText_one": "{{kind}} „{{name}}“ wird nicht übertragen und von diesem Gerät gelöscht, mit {{count}} weiteren Schritt dieser Sammel-Durchsicht.",
+    "discardGroupText_other": "{{kind}} „{{name}}“ wird nicht übertragen und von diesem Gerät gelöscht, mit {{count}} weiteren Schritten dieser Sammel-Durchsicht."
   }
 }

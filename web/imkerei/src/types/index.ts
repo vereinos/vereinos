@@ -38,7 +38,7 @@ export interface Apiary {
   role: ApiaryRole;
   isShared: boolean;
   /** Set when only name and role come from the offline snapshot; the rest is empty then. */
-  offline?: { at: string; round: boolean };
+  offline?: { at: string; round: boolean; hives: boolean };
 }
 
 /** An apiary as the offline snapshot keeps it: no place, no coordinates. */
@@ -48,6 +48,8 @@ export interface OfflineApiary {
   role: ApiaryRole;
   /** Whether the round of the apiary is in the snapshot too. */
   round: boolean;
+  /** Whether its active hives are in the snapshot too (a batch inspection without network). */
+  hives?: boolean;
 }
 
 export interface ApiaryList {

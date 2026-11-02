@@ -6,8 +6,9 @@ import { useQueue } from '@/lib/queue';
 /**
  * Without network, saving and deleting are off. The buttons say why: they
  * point with aria-describedby at a short visible text. With queue (the
- * round and its quick check) saving stays on while the offline queue works;
- * online then means "can act".
+ * round, its quick check, the batch inspection) saving stays on while the
+ * offline queue works; online then means "can act", and the text says that
+ * what is saved goes later instead of naming a reason.
  */
 export function useOfflineReason({ queue = false }: { queue?: boolean } = {}) {
   const { t } = useTranslation();
@@ -18,9 +19,9 @@ export function useOfflineReason({ queue = false }: { queue?: boolean } = {}) {
   return {
     online,
     describedBy: online ? undefined : id,
-    reason: online ? null : (
+    reason: network ? null : (
       <p id={id} className="text-body-small text-on-surface-variant">
-        {t('offline.reason')}
+        {t(online ? 'offline.later' : 'offline.reason')}
       </p>
     ),
   };

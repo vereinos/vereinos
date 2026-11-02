@@ -1,31 +1,44 @@
-// The one place that writes inspections and quick checks, also those of a
-// batch inspection. A command is plain
+// The one place that writes inspections and quick checks, and every step of
+// a batch inspection but deleting it. A command is plain
 // JSON, so the offline queue (lib/queue.ts) keeps it as it is. A new record
 // gets its ID here, in the browser: the module takes a repeat of the same
 // command as the same record (200 instead of 201), so sending it again after
 // a lost answer never stores it twice.
-import type { InspectionInput, QuickCheckInput } from '@/types';
+import type { Batch, InspectionInput, QuickCheckInput } from '@/types';
 import { ApiError, request } from './api';
 
-export type SaveKind = 'inspection.create' | 'inspection.update' | 'quickCheck.create' | 'batch.inspect';
+export type SaveKind =
+  | 'inspection.create'
+  | 'inspection.update'
+  | 'quickCheck.create'
+  | 'batch.create'
+  | 'batch.start'
+  | 'batch.skip'
+  | 'batch.leaveOut'
+  | 'batch.inspect';
 
 export interface SaveCommand {
   /** The ID of the command itself, not of the record. */
   id: string;
   kind: SaveKind;
-  method: 'POST' | 'PATCH';
+  method: 'POST' | 'PATCH' | 'DELETE';
   path: string;
   body: Record<string, unknown>;
   /** When the input was made, as an ISO instant. */
   createdAt: string;
 }
 
-/** What the module answers to the first three: the record in short (batch.inspect: BatchInspected). */
+/** What the module answers to the first three: the record in short (the steps of a batch inspection answer otherwise). */
 export interface Saved {
   id: string;
   /** Set by useSubmit when the command went into the offline queue instead. */
   queued?: boolean;
+  /** For a queued step of a batch inspection: the batch on the device after it (lib/batch-local.ts). */
+  batch?: Batch;
 }
+
+/** The answer of useSubmit when the command waits in the offline queue. */
+export const isQueued = (r: unknown): r is Saved & { queued: true } => (r as Saved | undefined)?.queued === true;
 
 const hex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -43,8 +56,16 @@ export function newId(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
+let lastAt = 0;
+
+/**
+ * createdAt rises strictly, at least 1 ms per command: the queue sends by
+ * createdAt, then by the random id, and create and start of one click must
+ * not swap.
+ */
 function command(kind: SaveKind, method: SaveCommand['method'], path: string, body: Record<string, unknown>): SaveCommand {
-  return { id: newId(), kind, method, path, body, createdAt: new Date().toISOString() };
+  lastAt = Math.max(Date.now(), lastAt + 1);
+  return { id: newId(), kind, method, path, body, createdAt: new Date(lastAt).toISOString() };
 }
 
 /** Plain JSON: undefined fields go now, not on the way. */
@@ -79,6 +100,35 @@ export function batchInspectCommand(batchId: string, input: InspectionCreate): S
   );
 }
 
+const batchPath = (batchId: string) => `/api/batch-inspections/${encodeURIComponent(batchId)}`;
+
+/** POST /api/batch-inspections with the id of the client: a repeat answers the stored batch. */
+export function batchCreateCommand(input: { id: string; name: string; apiaryId: string; hiveIds: string[] }): SaveCommand {
+  return command('batch.create', 'POST', '/api/batch-inspections', plain({ id: input.id, name: input.name, apiaryId: input.apiaryId, hiveIds: input.hiveIds }));
+}
+
+export function batchStartCommand(batchId: string): SaveCommand {
+  return command('batch.start', 'POST', `${batchPath(batchId)}/start`, {});
+}
+
+/** "Jetzt nicht" for the current hive hiveId, with an action id of its own: a repeat skips once. */
+export function batchSkipCommand(batchId: string, hiveId: string): SaveCommand {
+  return command('batch.skip', 'POST', `${batchPath(batchId)}/skip`, { hiveId, actionId: newId() });
+}
+
+/** "Volk auslassen"; a hive left out already answers 200 again. */
+export function batchLeaveOutCommand(batchId: string, hiveId: string): SaveCommand {
+  return command('batch.leaveOut', 'DELETE', `${batchPath(batchId)}/hives/${encodeURIComponent(hiveId)}`, {});
+}
+
+/** The batch a command of a batch inspection belongs to, else null. */
+export function batchOf(cmd: Pick<SaveCommand, 'kind' | 'path' | 'body'>): string | null {
+  if (cmd.kind === 'batch.create') return typeof cmd.body.id === 'string' ? cmd.body.id : null;
+  if (!cmd.kind.startsWith('batch.')) return null;
+  const m = /^\/api\/batch-inspections\/([^/]+)\//.exec(cmd.path);
+  return m ? decodeURIComponent(m[1]!) : null;
+}
+
 /** Names the account the offline queue was bound to; the module answers 412 to another one. */
 export const ACCOUNT_HEADER = 'X-Imkerei-Account';
 
@@ -90,12 +140,17 @@ export const ACCOUNT_HEADER = 'X-Imkerei-Account';
  * go out under the session of another.
  */
 export function submit<T = Saved>(cmd: SaveCommand, { signIn, account }: { signIn?: boolean; account?: string } = {}): Promise<T> {
-  return request<T>(cmd.method, cmd.path, cmd.body, { signIn, headers: account === undefined ? undefined : { [ACCOUNT_HEADER]: account } });
+  return request<T>(cmd.method, cmd.path, cmd.method === 'DELETE' ? undefined : cmd.body, {
+    signIn,
+    headers: account === undefined ? undefined : { [ACCOUNT_HEADER]: account },
+  });
 }
 
-/** The ID of the record a command creates or changes. */
+/** The ID of the record a command creates or changes; for a step of a batch inspection the batch. */
 export function recordId(cmd: SaveCommand): string {
   if (cmd.method === 'POST' && typeof cmd.body.id === 'string') return cmd.body.id;
+  const batch = batchOf(cmd);
+  if (batch !== null) return batch;
   return decodeURIComponent(cmd.path.split('/').pop() ?? '');
 }
 

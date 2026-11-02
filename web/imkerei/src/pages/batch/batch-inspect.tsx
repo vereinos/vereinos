@@ -3,7 +3,9 @@
 // slimmed down: head with progress, the full inspection form per hive and
 // "Überspringen" (here "Jetzt nicht"); no own detail page, card statistics
 // or toasts. A wizard: per hive "Speichern und weiter", "Jetzt nicht" and
-// "Volk auslassen", in the head "Später".
+// "Volk auslassen", in the head "Später". Without network every step waits
+// in the offline queue (lib/queue.ts) and the page shows the progress on
+// the device (lib/batch-local.ts).
 import { useQueryClient } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -14,24 +16,33 @@ import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import {
   keys,
+  type OfflineTarget,
   useApiary,
   useBatch,
   useBatchCurrent,
-  useCancelBatchHive,
-  useHive,
+  useFormHive,
   useInspection,
+  useKeepHives,
   useRound,
-  useSkipBatchHive,
-  useStartBatch,
   useSubmit,
 } from '@/api/hooks';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
 import { ErrorView, ForbiddenPage, Loading, MutationError, SaveError, statusOf } from '@/components/states';
+import { batchOnly, currentOf } from '@/lib/batch-local';
 import { formatDate } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
-import { batchInspectCommand, updateInspectionCommand } from '@/lib/save';
+import { batchGroup, useQueue } from '@/lib/queue';
+import {
+  batchInspectCommand,
+  batchLeaveOutCommand,
+  batchSkipCommand,
+  batchStartCommand,
+  isQueued,
+  type Saved,
+  updateInspectionCommand,
+} from '@/lib/save';
 import { useTitle } from '@/lib/title';
 import { InspectionForm } from '@/pages/inspection-form';
 import type { Batch, BatchCurrent, BatchInspected, RoundHive } from '@/types';
@@ -41,6 +52,7 @@ export function BatchInspectPage() {
   const batch = useBatch(id);
   const apiary = useApiary(batch.data?.apiaryId);
   const { editHives } = usePermissions();
+  useKeepHives(batch.data?.apiaryId);
   // A failed reload after a step keeps the page as it is.
   if (batch.isPending) return <Loading />;
   if (batch.isError && batch.data === undefined) return <ErrorView error={batch.error} retry={() => void batch.refetch()} />;
@@ -96,32 +108,59 @@ function BatchRun({ batch, apiaryName }: { batch: Batch; apiaryName: string }) {
   const running = batch.status === 'IN_PROGRESS' && !finished;
   const current = useBatchCurrent(batch.id, running);
   const round = useRound(batch.apiaryId);
-  const start = useStartBatch();
+  const start = useSubmit<Batch | Saved>();
   const planned = useSubmit();
   // The steps live here, not in the hive: a step that ends the hive (or the
   // batch) unmounts it, and its callbacks must still run.
-  const save = useSubmit<BatchInspected>();
-  const skip = useSkipBatchHive(batch.id);
-  const leaveOut = useCancelBatchHive(batch.id);
+  const save = useSubmit<BatchInspected | Saved>();
+  const skip = useSubmit<BatchCurrent | null | Saved>();
+  const leaveOut = useSubmit<Batch | Saved>();
   const ops: Ops = { save, skip, leaveOut };
-  const startOffline = useOfflineReason();
+  const startOffline = useOfflineReason({ queue: true });
+  const { entries } = useQueue();
+  const conflict = entries.some((e) => e.group === batchGroup(batch.id) && e.state === 'conflict');
   const back = `/apiaries/${batch.apiaryId}`;
   const leave = useCallback(() => navigate(back), [navigate, back]);
+  /** Where a step waits without network: the group of the batch, with the batch as its base. */
+  const target = (hiveId: string, hiveName: string): OfflineTarget => ({
+    hiveId,
+    hiveName,
+    apiaryName,
+    batchName: batch.name,
+    base: batchOnly(batch),
+  });
 
-  if (finished || batch.status === 'COMPLETED' || batch.status === 'CANCELLED') return <Finished batch={batch} />;
-
+  const conflictHint = conflict && (
+    <Alert role="alert" variant="destructive">
+      <AlertDescription>
+        {t('batch.conflict')}{' '}
+        <Link to="/queue" className="inline-flex min-h-12 items-center underline underline-offset-4">
+          {t('batch.toQueue')}
+        </Link>
+      </AlertDescription>
+    </Alert>
+  );
+  if (finished || batch.status === 'COMPLETED' || batch.status === 'CANCELLED') {
+    return (
+      <>
+        {conflictHint}
+        <Finished batch={batch} />
+      </>
+    );
+  }
   const header = <PageHeader title={batch.name} crumbs={[{ label: apiaryName, to: back }, { label: t('batch.crumb') }]} />;
   if (batch.status === 'DRAFT') {
     return (
       <>
         {header}
+        {conflictHint}
         <p className="text-body-large text-on-surface-variant">{t('batch.draftText')}</p>
         <MutationError error={start.error} />
         {startOffline.reason}
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
-            onClick={() => start.mutate(batch.id)}
+            onClick={() => start.send(batch.id, batch.id, () => batchStartCommand(batch.id), undefined, target('', ''))}
             disabled={start.isPending || !startOffline.online}
             aria-describedby={startOffline.describedBy}
           >
@@ -136,24 +175,34 @@ function BatchRun({ batch, apiaryName }: { batch: Batch; apiaryName: string }) {
   }
   if (current.isPending) return <Loading />;
   if (current.isError && current.data === undefined) return <ErrorView error={current.error} retry={() => void current.refetch()} />;
-  const now = current.data!;
+  const now = current.data;
+  if (!now) return <Loading />;
   const { progress } = batch;
 
-  /** On to next (null after the last hive), with an announcement. */
-  const advance = (next: BatchCurrent | null, said: string) => {
+  /** On to next (null after the last hive, undefined: load it anew), with an announcement. */
+  const advance = (next: BatchCurrent | null | undefined, said: string) => {
     for (const op of Object.values(ops)) op.reset();
     setAnnouncement(said);
     setSteps((n) => n + 1);
-    if (next) qc.setQueryData(keys.batchCurrent(batch.id), next);
+    if (next === undefined) void current.refetch();
+    else if (next) qc.setQueryData(keys.batchCurrent(batch.id), next);
     else setFinished(true);
   };
 
-  const onSaved = (r: BatchInspected, name: string, cancelPlanned: string | null) => {
+  /** The hive after a step that waits in the queue: the current one of the batch on the device. */
+  const nextOnDevice = (r: Saved) => (r.batch ? currentOf(r.batch) : undefined);
+
+  const onSaved = (r: BatchInspected | Saved, name: string, hiveId: string, cancelPlanned: string | null) => {
     if (cancelPlanned) {
       const patch = { status: 'CANCELLED' as const };
-      planned.send(cancelPlanned, patch, () => updateInspectionCommand(cancelPlanned, patch));
+      // In the group of the batch: after its inspect, also when that waits.
+      planned.send(cancelPlanned, patch, () => updateInspectionCommand(cancelPlanned, patch), undefined, {
+        ...target(hiveId, name),
+        group: batchGroup(batch.id),
+      });
     }
-    advance(r.next, t('batch.saved', { name }));
+    if (isQueued(r)) advance(nextOnDevice(r), t(navigator.onLine ? 'batch.saved' : 'batch.savedOffline', { name }));
+    else advance((r as BatchInspected).next, t('batch.saved', { name }));
   };
 
   const times = [
@@ -199,24 +248,24 @@ function BatchRun({ batch, apiaryName }: { batch: Batch; apiaryName: string }) {
           })}
         />
       </div>
+      {conflictHint}
       <SaveError error={planned.error} />
       <HiveStep
         key={`${now.batchInspectionHive.id}:${now.batchInspectionHive.skippedCount}:${steps}`}
         batch={batch}
         current={now}
         ops={ops}
+        target={target}
         roundHive={round.data?.hives.find((h) => h.id === now.batchInspectionHive.hiveId)}
         focusName={steps > 0}
         onSaved={onSaved}
-        onSkipped={(next, name) => advance(next, t('batch.skippedSaid', { name }))}
-        onLeftOut={(after, name) => {
-          if (after.status === 'COMPLETED') advance(null, t('batch.leftOutSaid', { name }));
-          else {
-            for (const op of Object.values(ops)) op.reset();
-            setAnnouncement(t('batch.leftOutSaid', { name }));
-            setSteps((n) => n + 1);
-            void current.refetch();
-          }
+        onSkipped={(r, name) => advance(isQueued(r) ? nextOnDevice(r) : (r as BatchCurrent | null), t('batch.skippedSaid', { name }))}
+        onLeftOut={(r, name) => {
+          const after = isQueued(r) ? r.batch : (r as Batch);
+          const said = t('batch.leftOutSaid', { name });
+          if (after?.status === 'COMPLETED') advance(null, said);
+          else if (after && isQueued(r)) advance(currentOf(after), said);
+          else advance(undefined, said);
         }}
         onReload={() => void current.refetch()}
         onDirtyChange={setDirty}
@@ -239,15 +288,16 @@ function BatchRun({ batch, apiaryName }: { batch: Batch; apiaryName: string }) {
 type Confirm = 'skip' | 'leaveOut' | null;
 
 interface Ops {
-  save: ReturnType<typeof useSubmit<BatchInspected>>;
-  skip: ReturnType<typeof useSkipBatchHive>;
-  leaveOut: ReturnType<typeof useCancelBatchHive>;
+  save: ReturnType<typeof useSubmit<BatchInspected | Saved>>;
+  skip: ReturnType<typeof useSubmit<BatchCurrent | null | Saved>>;
+  leaveOut: ReturnType<typeof useSubmit<Batch | Saved>>;
 }
 
 function HiveStep({
   batch,
   current,
   ops,
+  target,
   roundHive,
   focusName,
   onSaved,
@@ -259,21 +309,24 @@ function HiveStep({
   batch: Batch;
   current: BatchCurrent;
   ops: Ops;
+  target: (hiveId: string, hiveName: string) => OfflineTarget;
   roundHive: RoundHive | undefined;
   focusName: boolean;
-  onSaved: (r: BatchInspected, name: string, cancelPlanned: string | null) => void;
-  onSkipped: (next: BatchCurrent | null, name: string) => void;
-  onLeftOut: (after: Batch, name: string) => void;
+  onSaved: (r: BatchInspected | Saved, name: string, hiveId: string, cancelPlanned: string | null) => void;
+  onSkipped: (r: BatchCurrent | null | Saved, name: string) => void;
+  onLeftOut: (r: Batch | Saved, name: string) => void;
   onReload: () => void;
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
   const entry = current.batchInspectionHive;
-  const offline = useOfflineReason();
+  const offline = useOfflineReason({ queue: true });
   const { save, skip, leaveOut } = ops;
-  const hive = useHive(entry.hive ? entry.hiveId : undefined);
+  const hive = useFormHive(entry.hive ? entry.hiveId : undefined, batch.apiaryId);
   const openId = roundHive?.openInspectionId ?? null;
   const open = useInspection(openId ?? undefined, !!openId);
+  // Without network the round knows the planned inspection, but not its date.
+  const openOffline = !open.data && open.isError && statusOf(open.error) === 0;
   const [dirty, setDirtyHere] = useState(false);
   const setDirty = useCallback(
     (d: boolean) => {
@@ -295,15 +348,22 @@ function HiveStep({
   const name = entry.hive?.name ?? t('batch.movedHive');
   const busy = save.isPending || skip.isPending || leaveOut.isPending;
 
+  // The action id of a skip stays the same for a new try until it went through (Commands).
   const doSkip = () => {
     setConfirm(null);
-    skip.mutate(entry.hiveId, { onSuccess: (next) => onSkipped(next, name) });
+    skip.send(entry.hiveId, entry.hiveId, () => batchSkipCommand(batch.id, entry.hiveId), { onSuccess: (r) => onSkipped(r, name) }, target(entry.hiveId, name));
   };
   const doLeaveOut = () =>
-    leaveOut.mutate(entry.hiveId, {
-      onSuccess: (after) => onLeftOut(after, name),
-      onSettled: () => setConfirm(null),
-    });
+    leaveOut.send(
+      entry.hiveId,
+      entry.hiveId,
+      () => batchLeaveOutCommand(batch.id, entry.hiveId),
+      {
+        onSuccess: (r) => onLeftOut(r, name),
+        onSettled: () => setConfirm(null),
+      },
+      target(entry.hiveId, name),
+    );
 
   const stepButtons = (net: { online: boolean; describedBy: string | undefined }) => (
     <>
@@ -329,7 +389,9 @@ function HiveStep({
   );
 
   const saveError = save.error ?? skip.error ?? leaveOut.error;
-  const notCurrent = statusOf(saveError) === 400;
+  // 404 when leaving out: the hive is no longer in the batch as this page knows it.
+  const notCurrent = statusOf(saveError) === 400 || (!!leaveOut.error && statusOf(leaveOut.error) === 404);
+  const formOffline = hive.isError && statusOf(hive.error) === 0;
 
   return (
     <>
@@ -355,7 +417,7 @@ function HiveStep({
               </Link>
             </p>
           )}
-          {!moved && openId && open.data && (
+          {!moved && openId && (open.data || openOffline) && (
             <label className="text-body-large flex min-h-12 items-center gap-3">
               <input
                 type="checkbox"
@@ -363,9 +425,7 @@ function HiveStep({
                 checked={completePlanned}
                 onChange={(e) => setCompletePlanned(e.target.checked)}
               />
-              {t('batch.completePlanned', {
-                date: formatDate(open.data.date, i18n.language),
-              })}
+              {open.data ? t('batch.completePlanned', { date: formatDate(open.data.date, i18n.language) }) : t('batch.completePlannedOffline')}
             </label>
           )}
         </div>
@@ -390,13 +450,16 @@ function HiveStep({
           <MutationError error={saveError} saving={!!save.error} />
         )}
 
-        {moved ? (
+        {moved || formOffline ? (
           <>
+            {formOffline && !moved && <p className="text-body-large">{t('batch.formOffline')}</p>}
             {offline.reason}
             <div className="flex flex-wrap gap-2">
-              <Button type="button" disabled>
-                {t('batch.saveNext')}
-              </Button>
+              {moved && (
+                <Button type="button" disabled>
+                  {t('batch.saveNext')}
+                </Button>
+              )}
               {stepButtons(offline)}
             </div>
           </>
@@ -409,15 +472,20 @@ function HiveStep({
             hive={hive.data}
             submitLabel={t('batch.saveNext')}
             busy={busy}
+            queue
             onDirtyChange={setDirty}
             more={stepButtons}
             onSubmit={(input) => {
               const body = { ...input, hiveId: entry.hiveId };
               const cancel = completePlanned && openId ? openId : null;
               // Trying again after a lost answer sends the same command with the same id.
-              save.send(entry.id, body, () => batchInspectCommand(batch.id, body), {
-                onSuccess: (r) => onSaved(r, name, cancel),
-              });
+              save.send(
+                entry.id,
+                body,
+                () => batchInspectCommand(batch.id, body),
+                { onSuccess: (r) => onSaved(r, name, entry.hiveId, cancel) },
+                target(entry.hiveId, name),
+              );
             }}
           />
         )}
@@ -429,6 +497,7 @@ function HiveStep({
         text={t('batch.skipText', { name })}
         confirm={t('batch.notNow')}
         busy={skip.isPending}
+        queue
         onCancel={() => setConfirm(null)}
         onConfirm={doSkip}
       />
@@ -438,6 +507,7 @@ function HiveStep({
         text={dirty ? `${t('batch.leaveOutText')} ${t('batch.unsaved', { name })}` : t('batch.leaveOutText')}
         confirm={t('batch.leaveOutConfirm')}
         busy={leaveOut.isPending}
+        queue
         onCancel={() => setConfirm(null)}
         onConfirm={doLeaveOut}
       />

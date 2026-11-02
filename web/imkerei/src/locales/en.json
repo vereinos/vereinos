@@ -30,10 +30,11 @@
     "signIn": "Sign in"
   },
   "offline": {
-    "banner": "No connection. You see what is loaded already. The round saves on this device and sends later; everything else needs the network again.",
+    "banner": "No connection. You see what is loaded already. The round and the batch inspection save on this device and send later; everything else needs the network again.",
     "reason": "Without a network, saving and deleting are not possible.",
     "snapshot": "Offline – as of {{time}}",
-    "noRound": "The round of this apiary is not stored on this device."
+    "noRound": "The round of this apiary is not stored on this device.",
+    "later": "No network – it is sent later."
   },
   "error": {
     "title": "Something went wrong",
@@ -729,7 +730,14 @@
     "leaveOutConfirm": "Leave out",
     "finished": "Batch inspection finished",
     "finishedText_one": "{{done}} inspected, {{left}} left out, in {{count}} minute.",
-    "finishedText_other": "{{done}} inspected, {{left}} left out, in {{count}} minutes."
+    "finishedText_other": "{{done}} inspected, {{left}} left out, in {{count}} minutes.",
+    "savedOffline": "{{name}} saved without network.",
+    "completePlannedOffline": "Complete the planned inspection with this",
+    "formOffline": "The form is not available without network. You can move the hive to the end or leave it out.",
+    "conflict": "A step of this batch inspection was not accepted. The later steps wait until you sort it out in the queue.",
+    "toQueue": "To the queue",
+    "deleteOffline": "Deleting needs the network.",
+    "deleteWaiting": "Deleting works once all steps of the batch inspection are sent."
   },
   "queue": {
     "title": "Queue",
@@ -754,6 +762,13 @@
       },
       "quickCheck": {
         "create": "Quick check"
+      },
+      "batch": {
+        "create": "Create batch inspection",
+        "start": "Start batch inspection",
+        "skip": "Not now",
+        "leaveOut": "Leave hive out",
+        "inspect": "Inspection (batch inspection)"
       }
     },
     "createdAt": "Recorded",
@@ -777,6 +792,9 @@
     "again": "Record again",
     "discard": "Discard",
     "discardTitle": "Discard entry?",
-    "discardText": "{{kind}} for {{name}} is not sent and is deleted from this device."
+    "discardText": "{{kind}} for {{name}} is not sent and is deleted from this device.",
+    "batch": "Batch inspection",
+    "discardGroupText_one": "{{kind}} “{{name}}” is not sent and is deleted from this device, with {{count}} more step of this batch inspection.",
+    "discardGroupText_other": "{{kind}} “{{name}}” is not sent and is deleted from this device, with {{count}} more steps of this batch inspection."
   }
 }

@@ -1,7 +1,9 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/batch-inspection (create dialog), slimmed down:
 // name, the active hives in the order of the round, ↑/↓ instead of
-// dragging. "Starten" creates the batch and starts it at once.
+// dragging. "Starten" creates the batch and starts it at once; without
+// network both wait in the offline queue (lib/queue.ts) and the batch
+// starts on the device.
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,20 +11,23 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
-import { useApiary, useCreateBatch, useRound } from '@/api/hooks';
+import { useApiary, useKeepHives, useRound, useSubmit } from '@/api/hooks';
 import { Field } from '@/components/field';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
 import { ErrorView, ForbiddenPage, Loading, MutationError } from '@/components/states';
+import { batchOnly, draftBatch } from '@/lib/batch-local';
 import { formatDate } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
-import { MAX_BATCH_NAME, type Round } from '@/types';
+import { batchCreateCommand, batchStartCommand, isQueued, newId, type Saved } from '@/lib/save';
+import { type Batch, MAX_BATCH_NAME, type Round } from '@/types';
 
 export function BatchNewPage() {
   const { id = '' } = useParams();
   const apiary = useApiary(id);
   const round = useRound(id);
   const { editHives } = usePermissions();
+  useKeepHives(id);
   for (const q of [apiary, round]) {
     if (q.isPending) return <Loading />;
     if (q.isError) return <ErrorView error={q.error} retry={() => void q.refetch()} />;
@@ -43,8 +48,9 @@ export function move<T>(list: T[], index: number, step: -1 | 1): T[] {
 function BatchNew({ round }: { round: Round }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const offline = useOfflineReason();
-  const create = useCreateBatch();
+  const offline = useOfflineReason({ queue: true });
+  const create = useSubmit<Batch | Saved>();
+  const start = useSubmit<Batch | Saved>();
   const { apiary } = round;
   const [name, setName] = useState(() =>
     t('batch.defaultName', {
@@ -61,23 +67,46 @@ function BatchNew({ round }: { round: Round }) {
   const hiveIds = order.filter((h) => picked.has(h.id)).map((h) => h.id);
   const back = `/apiaries/${apiary.id}`;
 
+  const target = { hiveId: '', hiveName: '', apiaryName: apiary.name, batchName: trimmed };
+
+  /** Starts the batch created; a start that fails leaves the draft. */
+  const startCreated = (created: Batch | Saved, id: string) =>
+    start.send(
+      id,
+      id,
+      () => batchStartCommand(id),
+      {
+        onSuccess: () => navigate(`/batch-inspections/${id}/inspect`, { replace: true }),
+        onError: () => setDraftOnly(true),
+      },
+      // After a create that went through online, the start needs its base should it wait.
+      { ...target, base: isQueued(created) ? undefined : batchOnly(created as Batch) },
+    );
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
     if (nameError || hiveIds.length === 0) return;
-    create.mutate(
-      { name: trimmed, apiaryId: apiary.id, hiveIds },
+    const input = { name: trimmed, apiaryId: apiary.id, hiveIds };
+    const names = new Map(order.map((h) => [h.id, h.name]));
+    // The same input after a failure sends the same id: the module answers a repeat with the stored batch.
+    create.send(
+      'create',
+      input,
+      () => batchCreateCommand({ id: newId(), ...input }),
+      { onSuccess: (created) => startCreated(created, isQueued(created) ? created.id : (created as Batch).id) },
       {
-        onSuccess: ({ batch, startError }) => {
-          if (startError) setDraftOnly(true);
-          else
-            navigate(`/batch-inspections/${batch.id}/inspect`, {
-              replace: true,
-            });
-        },
+        ...target,
+        // Without network the draft on the device: names from the round, the hive ID as entry ID.
+        base: (cmd) =>
+          draftBatch(
+            { id: String(cmd.body.id), name: trimmed, apiaryId: apiary.id, createdAt: cmd.createdAt },
+            hiveIds.map((id) => ({ id, name: names.get(id) ?? '', status: 'ACTIVE' as const })),
+          ),
       },
     );
   };
+  const busy = create.isPending || start.isPending;
 
   const toggle = (hiveId: string) =>
     setPicked((prev) => {
@@ -164,7 +193,7 @@ function BatchNew({ round }: { round: Round }) {
                 <Link to={back}>{t('batch.back')}</Link>
               </Button>
             ) : (
-              <Button type="submit" disabled={create.isPending || !offline.online} aria-describedby={offline.describedBy}>
+              <Button type="submit" disabled={busy || !offline.online} aria-describedby={offline.describedBy}>
                 {t('batch.create')}
               </Button>
             )}

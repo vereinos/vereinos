@@ -5,21 +5,28 @@
 // its POST; only in one tab at a time (Web Locks; without them repeats are
 // harmless, as the module takes the same ID only once). Each command names
 // the account the tab bound; the module answers 412 when the session is of
-// another one, and the run stops without dropping anything.
+// another one, and the run stops without dropping anything. A conflict
+// holds back the later entries of its group (a hive, or all steps of one
+// batch inspection); other groups go on.
+import { applyStep, type StoredBatch } from './batch-local';
 import { ApiError } from './api';
 import {
+  batchKey,
   getMeta,
+  groupOf,
   listCommands,
   prune,
   queueState,
   type QueueEntry,
   refreshQueue,
   removeCommand,
+  removeCommandInto,
+  removeGroup,
   setQueueState,
   updateCommand,
   withSyncLock,
 } from './queue';
-import { submit } from './save';
+import { batchOf, submit } from './save';
 
 export const SYNC_EVERY_MS = 30_000;
 const FIRST_WAIT_MS = 30_000;
@@ -56,6 +63,8 @@ let options: SyncOptions = {};
 /** The account this tab bound with /api/me; null before (nothing goes). */
 let account: string | null = null;
 let running: Promise<void> | null = null;
+/** An entry came while a run was on (syncNow with added): one more run follows, as that run may not have seen it. */
+let again = false;
 
 const send = (e: QueueEntry, bound: string) =>
   (options.send ?? ((x: QueueEntry, a: string) => submit(x, { signIn: false, account: a })))(e, bound);
@@ -69,10 +78,10 @@ async function run(force: boolean): Promise<void> {
   try {
     for (const e of entries) {
       if (e.state === 'conflict') {
-        held.add(e.hiveId);
+        held.add(groupOf(e));
         continue;
       }
-      if (held.has(e.hiveId)) continue;
+      if (held.has(groupOf(e))) continue;
       // Waiting for its next try keeps the order: nothing after it goes first.
       if (!force && e.nextTryAt > now()) break;
       // Another tab bound another account: the queue is no longer this tab's.
@@ -88,13 +97,16 @@ async function run(force: boolean): Promise<void> {
       }
       const result = outcome(status);
       if (result === 'done') {
-        await removeCommand(e.id);
+        // A step of a batch inspection lands in its base at once, so the view does not jump back.
+        const batch = e.group === undefined ? null : batchOf(e);
+        if (batch === null) await removeCommand(e.id);
+        else await removeCommandInto<StoredBatch>(e.id, batchKey(batch), (b) => applyStep(b, e));
         saved = true;
         continue;
       }
       if (result === 'conflict') {
         await updateCommand({ ...e, state: 'conflict', status });
-        held.add(e.hiveId);
+        held.add(groupOf(e));
         continue;
       }
       if (result === 'pause' || result === 'account') {
@@ -115,12 +127,16 @@ async function run(force: boolean): Promise<void> {
 
 /**
  * One run over the queue. force ignores the waits after failures ("Jetzt
- * senden", the network came back). Nothing goes before /api/me bound the
- * account, after a 401 or without network.
+ * senden", the network came back); added says an entry was just put in, so
+ * a run that is on already is followed by one more. Nothing goes before
+ * /api/me bound the account, after a 401 or without network.
  */
-export function syncNow({ force = false }: { force?: boolean } = {}): Promise<void> {
+export function syncNow({ force = false, added = false }: { force?: boolean; added?: boolean } = {}): Promise<void> {
   if (account === null || queueState().paused || !navigator.onLine) return Promise.resolve();
-  if (running) return running;
+  if (running) {
+    if (added) again = true;
+    return running;
+  }
   // Another tab sends already (or binds another account): this one leaves it.
   running = withSyncLock(() => run(force), { ifAvailable: true })
     .catch(() => {
@@ -128,6 +144,10 @@ export function syncNow({ force = false }: { force?: boolean } = {}): Promise<vo
     })
     .finally(() => {
       running = null;
+      if (again) {
+        again = false;
+        void syncNow();
+      }
     });
   return running;
 }
@@ -140,9 +160,16 @@ export async function sendAgain(id: string): Promise<void> {
   await syncNow({ force: true });
 }
 
-/** "Verwerfen": the entry is gone for good. */
+/**
+ * "Verwerfen": the entry is gone for good. Discarding the create of a batch
+ * inspection drops every step of its group and its base: without the
+ * create none of them can go.
+ */
 export async function discard(id: string): Promise<void> {
-  await removeCommand(id);
+  const e = (await listCommands()).find((x) => x.id === id);
+  const batch = e && e.kind === 'batch.create' ? batchOf(e) : null;
+  if (e && batch !== null) await removeGroup(groupOf(e), [batchKey(batch)]);
+  else await removeCommand(id);
   await refreshQueue();
 }
 
@@ -188,4 +215,5 @@ export function resetSync(): void {
   options = {};
   account = null;
   running = null;
+  again = false;
 }

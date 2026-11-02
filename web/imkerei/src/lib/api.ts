@@ -79,6 +79,8 @@ export const api = {
 
   /** All hives of the apiary, archived, dead and sold ones too; the page splits them. */
   hives: (apiaryId: string) => request<Hive[]>('GET', `/api/hives?apiaryId=${id(apiaryId)}&includeInactive=true`),
+  /** Only the active hives of the apiary, for the snapshot of the batch inspection without network. */
+  activeHives: (apiaryId: string) => request<Hive[]>('GET', `/api/hives?apiaryId=${id(apiaryId)}`),
   /** All hives of every apiary the person may read, archived ones too (the server filters only ACTIVE otherwise). */
   allHives: () => request<Hive[]>('GET', '/api/hives?includeInactive=true'),
   hive: (hiveId: string) => request<Hive>('GET', `/api/hives/${id(hiveId)}`),
@@ -122,26 +124,13 @@ export const api = {
 
   /** The active hives of an apiary for the round, with what was seen last and what is open today (UTC day). */
   round: (apiaryId: string) => request<Round>('GET', `/api/today/round/${id(apiaryId)}`),
-  /** The quick checks of a hive, newest first. Creating them goes through lib/save.ts. */
-  /** Batch inspections of an apiary, newest first; writing goes through lib/save.ts only for inspect. */
+  /** Batch inspections of an apiary, newest first; every step but deleting goes through lib/save.ts. */
   batches: (apiaryId: string) => request<Batch[]>('GET', `/api/batch-inspections?apiaryId=${id(apiaryId)}`),
   batch: (batchId: string) => request<Batch>('GET', `/api/batch-inspections/${id(batchId)}`),
-  /** With the id of the client, a repeat of the same input answers the stored batch. */
-  createBatch: (input: { id: string; name: string; apiaryId: string; hiveIds: string[] }) =>
-    request<Batch>('POST', '/api/batch-inspections', input),
-  startBatch: (batchId: string) => request<Batch>('POST', `/api/batch-inspections/${id(batchId)}/start`),
   deleteBatch: (batchId: string) => request<void>('DELETE', `/api/batch-inspections/${id(batchId)}`),
   currentBatchHive: (batchId: string) => request<BatchCurrent>('GET', `/api/batch-inspections/${id(batchId)}/current`),
-  /**
-   * The current hive hiveId goes to the end of the queue; the answer is the new current one. A repeat of
-   * actionId answers the current one of now, null once nothing is left.
-   */
-  skipBatchHive: (batchId: string, skip: { hiveId: string; actionId: string }) =>
-    request<BatchCurrent | null>('POST', `/api/batch-inspections/${id(batchId)}/skip`, skip),
-  /** Takes a hive out of the queue ("Volk auslassen"). */
-  cancelBatchHive: (batchId: string, hiveId: string) =>
-    request<Batch>('DELETE', `/api/batch-inspections/${id(batchId)}/hives/${id(hiveId)}`),
 
+  /** The quick checks of a hive, newest first. Creating them goes through lib/save.ts. */
   quickChecks: (hiveId: string) => request<QuickCheck[]>('GET', `/api/quick-checks?hiveId=${id(hiveId)}`),
   deleteQuickCheck: (quickCheckId: string) => request<void>('DELETE', `/api/quick-checks/${id(quickCheckId)}`),
 
