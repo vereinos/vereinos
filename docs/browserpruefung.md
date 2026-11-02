@@ -5,8 +5,9 @@
 ## Aufruf
 
 ```sh
-./scripts/browsercheck                          # Imkerei: Selbsttest + alle Abläufe, Ergebnis in .cache/browsercheck/<zeit>/
+./scripts/browsercheck                          # Imkerei: Selbsttest + alle Abläufe (auch sdk/nav), Ergebnis in .cache/browsercheck/<zeit>/
 ./scripts/browsercheck --flow planung           # nur ein Ablauf (auch imkerei/planung)
+./scripts/browsercheck --flow sdk/nav           # nur das Modul-Menü <vos-nav> auf der Prüfseite des Testkerns
 ./scripts/browsercheck --out /tmp/bc            # eigener Ergebnisordner
 ./scripts/browsercheck --selftest               # nur der Selbsttest: Exit 1 mit genau csp, console, axe, overflow
 ./scripts/browsercheck --break-secret           # Modul mit falschem Secret: prüft, dass der Aufbau mit Exit 2 scheitert
@@ -56,7 +57,8 @@ Drei Container teilen sich einen Netz-Namensraum in einem internen Docker-Netz, 
 1. **Testkern** `core/cmd/vos-testcore` (Go, nur Standardbibliothek und Kern-Pakete). Er lauscht nur auf `127.0.0.1:8399` und verweigert jede andere Adresse. `public_url` ist `http://localhost:8399`, das Modul liegt unter `http://<id>-test2345.localhost:8399` (Chromium löst `*.localhost` selbst auf Loopback auf). Davor sitzt der **echte** Ingress des Kerns: dieselbe Standard-CSP, dieselben Cookie- und Header-Regeln, `/vos/*` am Modul-Host ist `404`. Nachgebaut sind nur:
    - OIDC: Discovery, `/oidc/jwks` (Schlüssel bei jedem Start neu, nur im Speicher), `/oidc/authorize` (meldet die Testperson ohne Rückfrage an, prüft `redirect_uri`, PKCE S256 und `nonce`) und `/oidc/token` (Basic-Auth mit dem Secret aus der Datei, Code nur einmal). Die Claims folgen [Modul-Anmeldung](module-anmeldung.md#angaben-claims).
    - `/api/v1/module/members` mit drei erfundenen Mitgliedern.
-   - `/sdk/topbar.v1.js` (gebaut aus `web/topbar`) und `/api/v1/topbar` (der Handler des Kerns mit festen Daten, also dieselben CORS-Regeln).
+   - `/sdk/topbar.v1.js` und `/sdk/nav.v1.js` (gebaut aus `web/topbar`) und `/api/v1/topbar` (der Handler des Kerns mit festen Daten, also dieselben CORS-Regeln).
+   - Zwei Prüfseiten am Host `selftest-test2345.localhost:8399`, wie ein Modul hinter dem Ingress: `/` für den Selbsttest (siehe unten) und `/nav/…` für das Modul-Menü, ohne Fehler: `<vos-topbar>`, `<vos-nav>` mit sechs Einträgen, langer Inhalt, nur Skripte aus Dateien. Damit die Leiste dort ihre Daten bekommt, steht die Prüfseite mit einem Recht, das niemand hat, in den Daten der Leiste: CORS ja, Kachel im Raster nein.
    - Testperson „Anna Imkerin“ mit den Rechten, die `scripts/browsercheck` je Modul nennt (Imkerei: `imkerei.staende.lesen`, `imkerei.staende.schreiben`).
 2. **Modul**: das echte Image aus `modules/<id>/Dockerfile`, gestartet wie vom Supervisor: `--read-only`, `--cap-drop ALL`, `no-new-privileges`, Benutzer 65532, Speicher- und CPU-Grenzen aus `module.json`, das Secret als Datei, `/data` als tmpfs. Jeder Lauf beginnt also mit einer leeren Datenbank.
 3. **Runner** `web/e2e/Dockerfile`: `mcr.microsoft.com/playwright` (per Digest gepinnt, Browser im Image) mit `@playwright/test` und `@axe-core/playwright` aus `pnpm-lock.yaml`.
@@ -144,6 +146,9 @@ Ein grüner Lauf ist also eine Mindestprüfung, keine vollständige UI-Abnahme.
 | --- | --- |
 | `imkerei/grundablauf` | anmelden → Leiste sichtbar → Stand → Volk → Durchsicht anlegen, ansehen, bearbeiten, löschen (Löschdialog: Fokus auf „Abbrechen“, Escape schließt, Fokus zurück) |
 | `imkerei/planung` | Häufigkeit 3 → Durchsicht planen (Vorschlag „heute“) → am Stand unter „Heute“ → Verschieben → Absagen → neu planen und aus der Zeile erfassen |
+| `sdk/nav` | Modul-Menü [`<vos-nav>`](../sdk/nav.md) auf der Prüfseite `/nav/` des Testkerns: 4 Ziele und „Mehr“, am Handy Bar unten über die volle Breite (letzter Absatz nach dem Scrollen ganz sichtbar), am Desktop Rail links unter der Leiste → „Mehr“ öffnen (Fokus auf dem ersten Link, am Handy bleibt Tab in der Fläche), Escape (Fokus zurück) → „Karte“ ohne Neuladen (die Seite bricht `vos-nav-navigate` ab) → „Einstellungen“ aus „Mehr“ normal laden, „Mehr“ trägt den Aktiv-Indikator |
+
+Abläufe unter `flows/sdk/` prüfen die gemeinsamen Elemente des SDK auf den Prüfseiten des Testkerns. Sie gehören zu jedem Lauf, egal für welches Modul; `--flow sdk/<ablauf>` startet einen allein.
 
 ## Neuen Ablauf anlegen
 

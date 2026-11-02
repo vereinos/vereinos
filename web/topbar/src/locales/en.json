@@ -21,5 +21,8 @@
   "toCore": "Go to the desk",
   "signIn": "Sign in",
   "failed": "Connection problem",
-  "reload": "Reload"
+  "reload": "Reload",
+  "navLabel": "App navigation",
+  "navMore": "More",
+  "navClose": "Close"
 }

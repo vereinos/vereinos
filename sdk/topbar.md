@@ -12,7 +12,7 @@ Kern und Module zeigen oben dieselbe Leiste: links das Modul-Raster („Apps“)
 
 - `https://verein.example` ist die Adresse des Kerns (`public_url`). Das Modul kennt sie ohnehin, sie ist der Aussteller (`iss`) der Anmeldung über OIDC.
 - `current` ist die ID des Moduls aus dem Manifest. Die Kachel des Moduls ist im Raster markiert, und der Name der App neben dem Raster kommt aus dem Manifest, in der Sprache der Seite.
-- Die Leiste setzt sich mit `position: sticky` oben an die Seite (64 px hoch). Der Inhalt des Moduls folgt darunter; ein Modul mit eigener fester Kopfzeile sollte diese weglassen.
+- Die Leiste setzt sich mit `position: sticky` oben an die Seite (64 px hoch). Der Inhalt des Moduls folgt darunter; ein Modul mit eigener fester Kopfzeile sollte diese weglassen. Nutzt das Modul das [Modul-Menü](nav.md), rückt die Leiste um `--vos-nav-inset-left` nach links und bleibt so über der Rail volle Breite.
 
 Weitere Attribute, alle freiwillig:
 

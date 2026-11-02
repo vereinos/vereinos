@@ -37,6 +37,8 @@ const (
 	// address (ingress.ValidAddress), the same in every run.
 	addressSuffix = "-test2345"
 	selftestID    = "selftest"
+	// selftestHiddenRight is held by no one (see New).
+	selftestHiddenRight = "selftest.hidden"
 )
 
 // Person is a made-up account of the test core.
@@ -59,6 +61,8 @@ type Config struct {
 	Secret string
 	// TopbarJS is the path of the built top bar (served as /sdk/topbar.v1.js).
 	TopbarJS string
+	// NavJS is the path of the built module menu (served as /sdk/nav.v1.js).
+	NavJS string
 	// Rights are those of the test person; each must be in provides.rights.
 	Rights []string
 	// Upstream is where the module listens; empty: 127.0.0.1:<ingress.port>.
@@ -78,6 +82,7 @@ type TestCore struct {
 	secret    string
 	rights    []string
 	topbarJS  string
+	navJS     string
 	log       *slog.Logger
 	now       func() time.Time
 
@@ -131,6 +136,7 @@ func New(cfg Config) (*TestCore, error) {
 		secret:    cfg.Secret,
 		rights:    slices.Clone(cfg.Rights),
 		topbarJS:  cfg.TopbarJS,
+		navJS:     cfg.NavJS,
 		log:       cfg.Logger,
 		now:       cfg.Now,
 		key:       key,
@@ -149,8 +155,17 @@ func New(cfg Config) (*TestCore, error) {
 	}
 	tc.members.Store(membersPending)
 	mods := []ingress.Module{{ID: m.ID, Label: label, Upstream: tc.upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights}}
+	bar := []topbar.Module{{ID: m.ID, Name: m.Name, URL: moduleURL, Rights: m.Provides.Rights}}
 	if cfg.SelftestUpstream != "" {
 		mods = append(mods, ingress.Module{ID: selftestID, Label: selftestID + addressSuffix, Upstream: cfg.SelftestUpstream, Path: "/"})
+		selftestURL, err := ingress.ModuleURL(PublicURL, selftestID+addressSuffix)
+		if err != nil {
+			return nil, err
+		}
+		// The menu test page shows the top bar, so its origin needs the
+		// CORS answer of a module host. A right nobody holds keeps it out
+		// of the app grid of the flows.
+		bar = append(bar, topbar.Module{ID: selftestID, URL: selftestURL, Rights: []string{selftestHiddenRight}})
 	}
 	tc.proxy, err = ingress.New(mods, ingress.Options{PublicURL: PublicURL, Logger: tc.log})
 	if err != nil {
@@ -158,7 +173,7 @@ func New(cfg Config) (*TestCore, error) {
 	}
 	tc.topbar, err = topbar.NewHandler(topbar.Options{
 		CoreURL:    PublicURL,
-		Modules:    []topbar.Module{{ID: m.ID, Name: m.Name, URL: moduleURL, Rights: m.Provides.Rights}},
+		Modules:    bar,
 		Identifier: person{},
 		Accounts:   person{},
 		Rights:     personRights(tc.rights),
@@ -183,7 +198,8 @@ func (tc *TestCore) Handler() http.Handler {
 	mux.HandleFunc("POST /oidc/token", tc.token)
 	mux.HandleFunc("GET /api/v1/module/members", tc.directory)
 	mux.Handle(topbar.Prefix, tc.topbar)
-	mux.HandleFunc("GET /sdk/topbar.v1.js", tc.topbarScript)
+	mux.HandleFunc("GET /sdk/topbar.v1.js", script(tc.topbarJS))
+	mux.HandleFunc("GET /sdk/nav.v1.js", script(tc.navJS))
 	mux.HandleFunc("GET "+StatusPath, tc.status)
 	core := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -213,21 +229,24 @@ func (p personRights) HasRight(_ context.Context, id string, right access.Right)
 	return id == anna.Sub && slices.Contains(p, string(right)), nil
 }
 
-func (tc *TestCore) topbarScript(w http.ResponseWriter, r *http.Request) {
-	f, err := os.Open(tc.topbarJS)
-	if err != nil {
-		http.NotFound(w, r)
-		return
+// script serves a built SDK script (web/topbar) as the core does.
+func script(path string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		f, err := os.Open(path)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer f.Close()
+		fi, err := f.Stat()
+		if err != nil || fi.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
 	}
-	defer f.Close()
-	fi, err := f.Stat()
-	if err != nil || fi.IsDir() {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	http.ServeContent(w, r, "topbar.v1.js", fi.ModTime(), f)
 }
 
 // Outcomes of the member directory in the status.

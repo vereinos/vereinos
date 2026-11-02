@@ -21,5 +21,8 @@
   "toCore": "Zum Schreibtisch",
   "signIn": "Anmelden",
   "failed": "Verbindung gestört",
-  "reload": "Neu laden"
+  "reload": "Neu laden",
+  "navLabel": "Navigation der App",
+  "navMore": "Mehr",
+  "navClose": "Schließen"
 }

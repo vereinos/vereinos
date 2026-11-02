@@ -1,0 +1,341 @@
+import { languageOf, type Language, translate } from './i18n';
+import { isNavIcon, navIcon, type NavIcon } from './nav-icons';
+import { NAV_BAR_INSET, NAV_RAIL_WIDTH, NAV_STYLES } from './nav-styles';
+import { SHEET_BELOW } from './sizes';
+
+/** Event fired on a plain click of an entry; cancel it to navigate yourself. */
+export const NAVIGATE_EVENT = 'vos-nav-navigate';
+
+/** Variables on <html> the page pads its body with (sdk/nav.md). */
+export const INSET_LEFT = '--vos-nav-inset-left';
+export const INSET_BOTTOM = '--vos-nav-inset-bottom';
+
+/** Most destinations the bar shows; with more, the last place is "More". */
+export const MAX_DESTINATIONS = 5;
+
+const MORE_ID = 'vos-nav-more';
+const MORE_TITLE_ID = 'vos-nav-more-title';
+
+/** One link of the module, read from a child <a>. */
+export interface NavEntry {
+  href: string;
+  label: string;
+  icon: NavIcon | undefined;
+  current: boolean;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string | undefined> = {},
+  ...children: (Node | string)[]
+): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v !== undefined) e.setAttribute(k, v);
+  }
+  e.append(...children);
+  return e;
+}
+
+/** An absolute http(s) URL of the page's own origin, else undefined. */
+export function sameOriginHref(raw: string | null): string | undefined {
+  if (raw === null || raw.trim() === '') return undefined;
+  try {
+    const u = new URL(raw, document.baseURI);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return undefined;
+    return u.origin === window.location.origin ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The entries of the element: its child links with a valid address and a label, in order. */
+export function readEntries(host: Element): NavEntry[] {
+  const out: NavEntry[] = [];
+  for (const child of host.children) {
+    if (child.localName !== 'a') continue;
+    const href = sameOriginHref(child.getAttribute('href'));
+    const label = (child.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (!href || !label) continue;
+    const icon = child.getAttribute('icon');
+    const current = child.getAttribute('aria-current');
+    out.push({ href, label, icon: isNavIcon(icon) ? icon : undefined, current: current !== null && current !== 'false' });
+  }
+  return out;
+}
+
+/** Whether the click is one the page may take over: left button, no modifier key. */
+function plainClick(e: MouseEvent): boolean {
+  return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !e.defaultPrevented;
+}
+
+function adoptStyles(root: ShadowRoot) {
+  // Constructed style sheets: allowed by a CSP without 'unsafe-inline'.
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(NAV_STYLES);
+    root.adoptedStyleSheets = [sheet];
+    return;
+  } catch {
+    // Older engines (and jsdom): a <style> element.
+  }
+  root.append(el('style', {}, NAV_STYLES));
+}
+
+function mediaQuery(): MediaQueryList | undefined {
+  try {
+    return typeof matchMedia === 'function' ? matchMedia(`(min-width: ${SHEET_BELOW}px)`) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * <vos-nav>: the menu of a module (sdk/nav.md). The module puts its links
+ * in as child <a href icon aria-current>; the element shows them as an M3
+ * navigation bar below 600 px and as a navigation rail from 600 px on.
+ * It reads no data, sends nothing and stores nothing.
+ */
+export class VosNav extends HTMLElement {
+  static observedAttributes = ['label', 'lang'];
+
+  private readonly root: ShadowRoot;
+  private readonly content: HTMLElement;
+  private moreOpen = false;
+  private childObserver: MutationObserver | undefined;
+  private langObserver: MutationObserver | undefined;
+  private media: MediaQueryList | undefined;
+
+  constructor() {
+    super();
+    this.root = this.attachShadow({ mode: 'open' });
+    adoptStyles(this.root);
+    this.content = el('div');
+    this.root.append(this.content);
+  }
+
+  connectedCallback() {
+    document.addEventListener('keydown', this.onDocumentKey);
+    document.addEventListener('pointerdown', this.onDocumentPointer);
+    if (typeof MutationObserver === 'function') {
+      this.childObserver = new MutationObserver(() => this.render());
+      this.childObserver.observe(this, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['href', 'icon', 'aria-current'],
+      });
+      this.langObserver = new MutationObserver(() => this.render());
+      this.langObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    }
+    this.media = mediaQuery();
+    this.media?.addEventListener?.('change', this.onMedia);
+    this.render();
+  }
+
+  disconnectedCallback() {
+    document.removeEventListener('keydown', this.onDocumentKey);
+    document.removeEventListener('pointerdown', this.onDocumentPointer);
+    this.childObserver?.disconnect();
+    this.langObserver?.disconnect();
+    this.media?.removeEventListener?.('change', this.onMedia);
+    this.media = undefined;
+    const style = document.documentElement.style;
+    style.removeProperty(INSET_LEFT);
+    style.removeProperty(INSET_BOTTOM);
+  }
+
+  attributeChangedCallback(_name: string, old: string | null, value: string | null) {
+    if (old !== value && this.isConnected) this.render();
+  }
+
+  private readonly onMedia = () => this.render();
+
+  private readonly onDocumentKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && this.moreOpen) this.closeMore(true);
+  };
+
+  private readonly onDocumentPointer = (e: PointerEvent) => {
+    if (!this.moreOpen) return;
+    const path = e.composedPath();
+    const inside = (sel: string) => {
+      const n = this.root.querySelector(sel);
+      return !!n && path.includes(n);
+    };
+    if (!inside('.panel') && !inside('.more')) this.closeMore(false);
+  };
+
+  private wide(): boolean {
+    return this.media?.matches ?? true;
+  }
+
+  private render() {
+    if (!this.isConnected) return;
+    const lang = languageOf(this);
+    const entries = readEntries(this);
+    const wide = this.wide();
+    this.setInsets(entries.length > 0, wide);
+    const focused = (this.root.activeElement as HTMLElement | null)?.dataset.focus;
+
+    if (entries.length === 0) {
+      this.moreOpen = false;
+      this.content.replaceChildren();
+      return;
+    }
+    const overflow = entries.length > MAX_DESTINATIONS;
+    const shown = overflow ? entries.slice(0, MAX_DESTINATIONS - 1) : entries;
+    const rest = overflow ? entries.slice(MAX_DESTINATIONS - 1) : [];
+    if (!overflow) this.moreOpen = false;
+
+    const items = el('ul', { class: 'items', role: 'list' });
+    shown.forEach((e, i) => items.append(el('li', {}, this.link(e, 'item', `item:${i}`))));
+    if (overflow) items.append(el('li', {}, this.moreButton(lang, rest.some((e) => e.current))));
+    const label = this.getAttribute('label')?.trim() || translate(lang, 'navLabel');
+    const nav = el('nav', { class: 'nav', 'aria-label': label, 'data-layout': wide ? 'rail' : 'bar', part: 'nav' }, items);
+
+    const parts: Node[] = [nav];
+    if (overflow) parts.push(...this.morePanel(lang, rest, wide));
+    this.content.replaceChildren(...parts);
+
+    if (focused) {
+      for (const n of this.root.querySelectorAll<HTMLElement>('[data-focus]')) {
+        if (n.dataset.focus === focused) n.focus();
+      }
+    }
+  }
+
+  private setInsets(any: boolean, wide: boolean) {
+    const style = document.documentElement.style;
+    style.setProperty(INSET_LEFT, any && wide ? `${NAV_RAIL_WIDTH}px` : '0px');
+    style.setProperty(INSET_BOTTOM, any && !wide ? NAV_BAR_INSET : '0px');
+  }
+
+  private symbol(e: NavEntry): Node {
+    if (e.icon) return navIcon(e.icon);
+    return el('span', { class: 'letter' }, (Array.from(e.label)[0] ?? '').toLocaleUpperCase());
+  }
+
+  private link(e: NavEntry, cls: string, focus: string): HTMLAnchorElement {
+    const a = el(
+      'a',
+      { class: cls, href: e.href, 'aria-current': e.current ? 'page' : undefined, 'data-focus': focus },
+      el('span', { class: 'indicator', 'aria-hidden': 'true' }, this.symbol(e)),
+      el('span', { class: 'label' }, e.label),
+    );
+    a.addEventListener('click', (ev) => this.onLinkClick(ev, e.href));
+    return a;
+  }
+
+  private onLinkClick(ev: MouseEvent, href: string) {
+    if (!plainClick(ev)) return;
+    const nav = new CustomEvent(NAVIGATE_EVENT, { bubbles: true, composed: true, cancelable: true, detail: { href } });
+    if (this.dispatchEvent(nav)) return;
+    ev.preventDefault();
+    if (this.moreOpen) this.closeMore(false);
+  }
+
+  private moreButton(lang: Language, active: boolean): HTMLButtonElement {
+    const b = el(
+      'button',
+      {
+        type: 'button',
+        class: 'item more',
+        'aria-haspopup': 'dialog',
+        'aria-expanded': String(this.moreOpen),
+        'aria-controls': this.moreOpen ? MORE_ID : undefined,
+        'data-active': active ? 'true' : undefined,
+        'data-focus': 'more',
+      },
+      el('span', { class: 'indicator', 'aria-hidden': 'true' }, navIcon('more')),
+      el('span', { class: 'label' }, translate(lang, 'navMore')),
+    );
+    b.addEventListener('click', () => (this.moreOpen ? this.closeMore(false) : this.openMore()));
+    // Enter and Space open the list and focus its first link; the click
+    // that would follow is cancelled, so it does not close it again.
+    b.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      if (this.moreOpen) this.closeMore(true);
+      else this.openMore();
+    });
+    b.addEventListener('keyup', (e) => {
+      if (e.key === ' ') e.preventDefault();
+    });
+    return b;
+  }
+
+  private morePanel(lang: Language, rest: NavEntry[], wide: boolean): Node[] {
+    const sheet = this.moreOpen && !wide;
+    const rows = el('ul', { class: 'rows', role: 'list' });
+    rest.forEach((e, i) => rows.append(el('li', {}, this.link(e, 'row', `row:${i}`))));
+    rows.addEventListener('keydown', (e) => this.onRowKey(e));
+    const close = el('button', { type: 'button', class: 'close', 'data-focus': 'close' }, translate(lang, 'navClose'));
+    close.addEventListener('click', () => this.closeMore(true));
+    const panel = el(
+      'div',
+      {
+        id: MORE_ID,
+        class: 'panel',
+        role: 'dialog',
+        'aria-labelledby': MORE_TITLE_ID,
+        // The sheet darkens the page behind it: it is modal and keeps the focus.
+        'aria-modal': sheet ? 'true' : undefined,
+        'data-layout': sheet ? 'sheet' : 'panel',
+      },
+      el('div', { class: 'panel-head' }, el('h2', { id: MORE_TITLE_ID, class: 'panel-title' }, translate(lang, 'navMore')), close),
+      rows,
+    );
+    panel.hidden = !this.moreOpen;
+    panel.addEventListener('keydown', (e) => this.onSheetTab(e, panel));
+    const scrim = el('div', { class: 'scrim', 'aria-hidden': 'true' });
+    scrim.hidden = !sheet;
+    return [scrim, panel];
+  }
+
+  /** Tab and Shift+Tab cycle through the panel while it is a modal sheet. */
+  private onSheetTab(e: KeyboardEvent, panel: HTMLElement) {
+    if (e.key !== 'Tab' || panel.dataset.layout !== 'sheet') return;
+    const stops = [...panel.querySelectorAll<HTMLElement>('.row, .close')];
+    if (stops.length === 0) return;
+    e.preventDefault();
+    const i = stops.indexOf(this.root.activeElement as HTMLElement);
+    const next = i < 0 ? 0 : (i + (e.shiftKey ? -1 : 1) + stops.length) % stops.length;
+    stops[next]?.focus();
+  }
+
+  /** Arrow keys, Home and End move between the links of the panel. */
+  private onRowKey(e: KeyboardEvent) {
+    const rows = [...this.root.querySelectorAll<HTMLElement>('.row')];
+    const i = rows.indexOf(this.root.activeElement as HTMLElement);
+    if (i < 0) return;
+    let next: number | undefined;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowRight') next = Math.min(rows.length - 1, i + 1);
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') next = Math.max(0, i - 1);
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = rows.length - 1;
+    if (next === undefined) return;
+    e.preventDefault();
+    rows[next]?.focus();
+  }
+
+  private openMore() {
+    this.moreOpen = true;
+    this.render();
+    this.root.querySelector<HTMLElement>('.row')?.focus();
+  }
+
+  private closeMore(returnFocus: boolean) {
+    if (!this.moreOpen) return;
+    this.moreOpen = false;
+    this.render();
+    if (returnFocus) this.root.querySelector<HTMLElement>('.more')?.focus();
+  }
+}
+
+/** Registers <vos-nav> once, whoever loads the script first. */
+export function defineNav() {
+  if (typeof customElements !== 'undefined' && !customElements.get('vos-nav')) {
+    customElements.define('vos-nav', VosNav);
+  }
+}

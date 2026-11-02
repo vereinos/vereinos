@@ -23,6 +23,7 @@ func builtFS() fstest.MapFS {
 		"robots.txt":           {Data: []byte("User-agent: *")},
 		"assets/sub/y.svg":     {Data: []byte("<svg/>")},
 		"sdk/topbar.v1.js":     {Data: []byte("customElements.define('vos-topbar', X)")},
+		"sdk/nav.v1.js":        {Data: []byte("customElements.define('vos-nav', X)")},
 		"sw.js":                {Data: []byte("self.addEventListener('push', f)")},
 		"manifest.webmanifest": {Data: []byte(`{"name":"VereinOS"}`)},
 	}
@@ -49,6 +50,8 @@ func TestHandler(t *testing.T) {
 		// The top bar for modules: a fixed, versioned URL, revalidated so a
 		// new core takes effect at once (sdk/topbar.md).
 		{"topbar script", http.MethodGet, "/sdk/topbar.v1.js", builtFS(), 200, "text/javascript", "no-cache", "vos-topbar"},
+		// The module menu, the same way (sdk/nav.md).
+		{"nav script", http.MethodGet, "/sdk/nav.v1.js", builtFS(), 200, "text/javascript", "no-cache", "vos-nav"},
 		// Web push: the service worker is revalidated on every check, the
 		// manifest has its own type (docs/benachrichtigungen.md#push).
 		{"service worker", http.MethodGet, "/sw.js", builtFS(), 200, "text/javascript", "no-cache", "addEventListener"},
@@ -115,17 +118,25 @@ func TestEmbeddedHandlerCompiles(t *testing.T) {
 	}
 }
 
-// After `pnpm build` (web/), the embedded UI serves the top bar of the
-// modules under its fixed URL as JavaScript. Without a build there is
-// nothing to check.
-func TestEmbeddedTopbarScript(t *testing.T) {
-	if _, err := static.Open("static/sdk/topbar.v1.js"); err != nil {
-		t.Skip("UI not built (cd web && pnpm build)")
-	}
-	rec := httptest.NewRecorder()
-	Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sdk/topbar.v1.js", nil))
-	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") || !strings.Contains(rec.Body.String(), "vos-topbar") {
-		t.Fatalf("GET /sdk/topbar.v1.js: %d %q", rec.Code, rec.Header().Get("Content-Type"))
+// After `pnpm build` (web/), the embedded UI serves the top bar and the
+// module menu under their fixed URLs as JavaScript. Without a build there
+// is nothing to check.
+func TestEmbeddedSDKScripts(t *testing.T) {
+	for _, tt := range []struct{ file, element string }{
+		{"topbar.v1.js", "vos-topbar"},
+		{"nav.v1.js", "vos-nav"},
+	} {
+		t.Run(tt.file, func(t *testing.T) {
+			if _, err := static.Open("static/sdk/" + tt.file); err != nil {
+				t.Skip("UI not built (cd web && pnpm build)")
+			}
+			rec := httptest.NewRecorder()
+			Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sdk/"+tt.file, nil))
+			if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") ||
+				rec.Header().Get("Cache-Control") != "no-cache" || !strings.Contains(rec.Body.String(), tt.element) {
+				t.Fatalf("GET /sdk/%s: %d %q %q", tt.file, rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("Cache-Control"))
+			}
+		})
 	}
 }
 

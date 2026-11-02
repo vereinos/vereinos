@@ -7,7 +7,10 @@ import { GLOBAL_TIMEOUT_S } from './src/report.ts';
 const mobile = { viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 const desktop = { viewport: { width: 1280, height: 800 } };
 
-const flow = env.flow.includes('/') ? env.flow : env.flow ? `${env.module}/${env.flow}` : `${env.module}/*`;
+// The flows of the shared SDK elements (flows/sdk, on the test pages of the
+// test core) are part of every run; --flow picks one flow of either kind.
+const flow = env.flow.includes('/') ? env.flow : env.flow ? `${env.module}/${env.flow}` : '';
+const testMatch = flow ? `${flow}.spec.ts` : [`${env.module}/*.spec.ts`, 'sdk/*.spec.ts'];
 
 const flows: Project[] = [
   { name: 'mobile-hell', use: { ...mobile, colorScheme: 'light' } },
@@ -16,7 +19,7 @@ const flows: Project[] = [
   { name: 'desktop-dunkel', use: { ...desktop, colorScheme: 'dark' } },
 ].map((p) => ({
   ...p,
-  testMatch: `${flow}.spec.ts`,
+  testMatch,
   use: { ...devices['Desktop Chrome'], ...p.use, baseURL: env.moduleURL },
 }));
 
