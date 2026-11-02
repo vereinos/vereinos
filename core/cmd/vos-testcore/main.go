@@ -1,7 +1,7 @@
 // Command vos-testcore is the test core of the browser check
 // (scripts/browsercheck, docs/browserpruefung.md): the real ingress proxy
 // of the core in front of one module, with a made-up OIDC provider, member
-// directory and top bar for one made-up person. It is a test tool only:
+// directory, top bar and module menu for one made-up person. It is a test tool only:
 // it listens on 127.0.0.1:8399 and nowhere else, keeps its keys in memory
 // and is never part of a release (scripts/release, packaging/build-deb).
 //
@@ -65,6 +65,7 @@ func run(log *slog.Logger, args []string) error {
 	manifestPath := fs.String("manifest", "", "module.json of the module under test")
 	secretFile := fs.String("secret-file", "", "file with the OIDC client secret of the module")
 	topbarJS := fs.String("topbar", "/sdk/topbar.v1.js", "the built top bar script (web/topbar)")
+	navJS := fs.String("nav", "/sdk/nav.v1.js", "the built module menu script (web/topbar)")
 	rights := fs.String("rights", "", "comma-separated rights of the test person, from provides.rights")
 	socket := fs.String("selftest-socket", "", "unix socket for the self-test page; empty: no self-test")
 	if err := fs.Parse(args); err != nil {
@@ -83,7 +84,7 @@ func run(log *slog.Logger, args []string) error {
 			rs = append(rs, r)
 		}
 	}
-	cfg := Config{ManifestPath: *manifestPath, Secret: secret, TopbarJS: *topbarJS, Rights: rs, Logger: log}
+	cfg := Config{ManifestPath: *manifestPath, Secret: secret, TopbarJS: *topbarJS, NavJS: *navJS, Rights: rs, Logger: log}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()

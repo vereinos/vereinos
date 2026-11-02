@@ -4,7 +4,8 @@
 #   docker build -f core/cmd/vos-testcore/Dockerfile -t vereinos-browsercheck/testcore .
 # The build images are the pinned ones of modules/imkerei/Dockerfile.
 
-# The top bar (web/topbar), served as /sdk/topbar.v1.js like the core does.
+# The top bar and the module menu (web/topbar), served as /sdk/topbar.v1.js
+# and /sdk/nav.v1.js like the core does.
 FROM docker.io/library/node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS web
 WORKDIR /src/web
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 CI=1
@@ -33,6 +34,7 @@ RUN go build -trimpath -ldflags="-s -w" -o /out/vos-testcore ./core/cmd/vos-test
 FROM scratch
 COPY --from=build /out/vos-testcore /vos-testcore
 COPY --from=web /src/core/internal/webui/static/sdk/topbar.v1.js /sdk/topbar.v1.js
+COPY --from=web /src/core/internal/webui/static/sdk/nav.v1.js /sdk/nav.v1.js
 COPY LICENSE /LICENSE
 USER 65532:65532
 ENTRYPOINT ["/vos-testcore"]

@@ -61,13 +61,18 @@ func newFakeModule(t *testing.T) *fakeModule {
 
 func newCore(t *testing.T, mod *fakeModule, selftest string) *TestCore {
 	t.Helper()
-	js := filepath.Join(t.TempDir(), "topbar.v1.js")
+	dir := t.TempDir()
+	js := filepath.Join(dir, "topbar.v1.js")
+	nav := filepath.Join(dir, "nav.v1.js")
 	if err := os.WriteFile(js, []byte("/* bar */"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(nav, []byte("/* nav */"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	cfg := Config{
 		ManifestPath: filepath.Join("..", "..", "..", "modules", "imkerei", "module.json"),
-		Secret:       testSecret, TopbarJS: js,
+		Secret:       testSecret, TopbarJS: js, NavJS: nav,
 		Rights:   []string{"imkerei.staende.lesen", "imkerei.staende.schreiben"},
 		Upstream: mod.srv.URL, SelftestUpstream: selftest, Logger: quiet,
 	}
@@ -472,8 +477,16 @@ func TestTopbar(t *testing.T) {
 		})
 	}
 	h := newCore(t, newFakeModule(t), "").Handler()
-	if resp := do(t, h, http.MethodGet, "http://localhost:8399/sdk/topbar.v1.js", nil, nil); resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") {
-		t.Fatalf("topbar script: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	for _, tc := range []struct{ path, body string }{
+		{"/sdk/topbar.v1.js", "/* bar */"},
+		{"/sdk/nav.v1.js", "/* nav */"},
+	} {
+		resp := do(t, h, http.MethodGet, "http://localhost:8399"+tc.path, nil, nil)
+		body, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") ||
+			resp.Header.Get("Cache-Control") != "no-cache" || string(body) != tc.body {
+			t.Fatalf("%s: %d %s %q", tc.path, resp.StatusCode, resp.Header.Get("Content-Type"), body)
+		}
 	}
 }
 
@@ -504,5 +517,79 @@ func TestSelftestPage(t *testing.T) {
 	}
 	if js := do(t, h, http.MethodGet, "http://selftest-test2345.localhost:8399/selftest.js", nil, nil); js.StatusCode != 200 {
 		t.Fatalf("selftest.js: %d", js.StatusCode)
+	}
+}
+
+func TestNavPage(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the self-test page is served on a unix socket, as in the container")
+	}
+	dir, err := os.MkdirTemp("", "vtc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	up, stop, err := serveSelftest(filepath.Join(dir, "s.sock"), quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	h := newCore(t, newFakeModule(t), up).Handler()
+	const host = "http://selftest-test2345.localhost:8399"
+
+	for _, tc := range []struct {
+		path, current, title string
+	}{
+		{"/nav/", "/nav/", "Übersicht"},
+		{"/nav/einstellungen", "/nav/einstellungen", "Einstellungen"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			resp := do(t, h, http.MethodGet, host+tc.path, nil, nil)
+			raw, _ := io.ReadAll(resp.Body)
+			body := string(raw)
+			if resp.StatusCode != 200 || resp.Header.Get("Content-Security-Policy") != wantCSP {
+				t.Fatalf("%s: %d, CSP %q", tc.path, resp.StatusCode, resp.Header.Get("Content-Security-Policy"))
+			}
+			for _, want := range []string{
+				`src="http://localhost:8399/sdk/topbar.v1.js"`, `src="http://localhost:8399/sdk/nav.v1.js"`, `src="/nav.js"`,
+				`<vos-topbar core="http://localhost:8399"`, "viewport-fit=cover", `<h1 id="title">` + tc.title + "</h1>", `id="last"`,
+				`<a href="` + tc.current + `" icon="`,
+			} {
+				if !strings.Contains(body, want) {
+					t.Errorf("page lacks %s", want)
+				}
+			}
+			if n := strings.Count(body, "<a href=\"/nav/"); n != 6 {
+				t.Errorf("%d menu entries, want 6", n)
+			}
+			if n := strings.Count(body, `aria-current="page"`); n != 1 || !strings.Contains(body, `<a href="`+tc.current+`" icon="`) {
+				t.Errorf("%d current entries", n)
+			}
+			// No mistakes: no inline script or style for the CSP to block.
+			if strings.Count(body, "<script") != strings.Count(body, "<script src=") || strings.Contains(body, "style=") || strings.Contains(body, "<style") {
+				t.Error("page has inline script or style")
+			}
+		})
+	}
+	if resp := do(t, h, http.MethodGet, host+"/nav/fehlt", nil, nil); resp.StatusCode != 404 {
+		t.Errorf("unknown page: %d", resp.StatusCode)
+	}
+	for _, f := range []struct{ path, typ string }{{"/nav.js", "text/javascript"}, {"/nav.css", "text/css"}} {
+		if resp := do(t, h, http.MethodGet, host+f.path, nil, nil); resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), f.typ) {
+			t.Errorf("%s: %d %s", f.path, resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+	}
+
+	// The top bar on the page gets CORS answers, but no tile for the page.
+	resp := do(t, h, http.MethodGet, "http://localhost:8399/api/v1/topbar", nil, func(r *http.Request) { r.Header.Set("Origin", host) })
+	if resp.StatusCode != 200 || resp.Header.Get("Access-Control-Allow-Origin") != host {
+		t.Fatalf("topbar from the page: %d, CORS %q", resp.StatusCode, resp.Header.Get("Access-Control-Allow-Origin"))
+	}
+	var bar struct{ Modules []struct{ ID string } }
+	if err := json.NewDecoder(resp.Body).Decode(&bar); err != nil {
+		t.Fatal(err)
+	}
+	if len(bar.Modules) != 1 || bar.Modules[0].ID != "imkerei" {
+		t.Fatalf("app grid %+v", bar.Modules)
 	}
 }

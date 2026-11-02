@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"html/template"
 	"log/slog"
 	"net"
 	"net/http"
@@ -41,7 +43,8 @@ const (
 	selftestStyle  = "body { margin: 0; font-family: sans-serif; }\n.wide { width: 500px; }\n"
 )
 
-// selftestHandler serves the page, its script and its style sheet.
+// selftestHandler serves the page, its script and its style sheet, and
+// the menu test page (navPage) with its own.
 func selftestHandler() http.Handler {
 	mux := http.NewServeMux()
 	file := func(typ, body string) http.HandlerFunc {
@@ -54,6 +57,9 @@ func selftestHandler() http.Handler {
 	mux.HandleFunc("GET /{$}", file("text/html; charset=utf-8", selftestPage))
 	mux.HandleFunc("GET /selftest.js", file("text/javascript; charset=utf-8", selftestScript))
 	mux.HandleFunc("GET /selftest.css", file("text/css; charset=utf-8", selftestStyle))
+	mux.HandleFunc("GET /nav/{rest...}", navPage)
+	mux.HandleFunc("GET /nav.js", file("text/javascript; charset=utf-8", navScript))
+	mux.HandleFunc("GET /nav.css", file("text/css; charset=utf-8", navStyle))
 	return mux
 }
 
@@ -76,3 +82,109 @@ func serveSelftest(path string, log *slog.Logger) (string, func(), error) {
 	}()
 	return "unix:" + path, func() { _ = srv.Close() }, nil
 }
+
+// The menu test page has no mistakes: <vos-topbar> and <vos-nav> with six
+// entries (four and "More"), long content and only scripts from files.
+// The flow sdk/nav (web/e2e/flows/sdk/nav.spec.ts) checks it in all four
+// projects, so a finding there is one of the menu (docs/browserpruefung.md).
+type navEntry struct{ Path, Icon, Label string }
+
+var navEntries = []navEntry{
+	{"", "home", "Übersicht"},
+	{"liste", "list", "Liste"},
+	{"karte", "map", "Karte"},
+	{"kalender", "calendar", "Kalender"},
+	{"auswertung", "chart", "Auswertung"},
+	{"einstellungen", "settings", "Einstellungen"},
+}
+
+var navTemplate = template.Must(template.New("nav").Parse(`<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{.Title}} – Prüfseite Modul-Menü</title>
+<link rel="stylesheet" href="/nav.css">
+<script src="{{.Core}}/sdk/topbar.v1.js" defer></script>
+<script src="{{.Core}}/sdk/nav.v1.js" defer></script>
+<script src="/nav.js" defer></script>
+</head>
+<body>
+<vos-topbar core="{{.Core}}" current="selftest" app-name="Prüfseite"></vos-topbar>
+<vos-nav>
+{{- range .Entries}}
+<a href="/nav/{{.Path}}" icon="{{.Icon}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>
+{{- end}}
+</vos-nav>
+<main>
+<h1 id="title">{{.Title}}</h1>
+{{- range .Paragraphs}}
+<p>Absatz {{.}}: Diese Seite ist lang, damit sie scrollt und die Leiste unten den Inhalt überdecken könnte.</p>
+{{- end}}
+<p id="last">Letzter Absatz der Prüfseite.</p>
+</main>
+</body>
+</html>
+`))
+
+func navPage(w http.ResponseWriter, r *http.Request) {
+	rest := r.PathValue("rest")
+	type entry struct {
+		navEntry
+		Current bool
+	}
+	data := struct {
+		Core, Title string
+		Entries     []entry
+		Paragraphs  []int
+	}{Core: PublicURL}
+	for _, e := range navEntries {
+		if e.Path == rest {
+			data.Title = e.Label
+		}
+		data.Entries = append(data.Entries, entry{e, e.Path == rest})
+	}
+	if data.Title == "" {
+		http.NotFound(w, r)
+		return
+	}
+	for i := 1; i <= 40; i++ {
+		data.Paragraphs = append(data.Paragraphs, i)
+	}
+	var buf bytes.Buffer
+	if err := navTemplate.Execute(&buf, data); err != nil {
+		http.Error(w, "template", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(buf.Bytes())
+}
+
+// navScript takes over the entry "Karte" like a single-page app: it
+// cancels vos-nav-navigate, changes the address without loading and moves
+// aria-current itself.
+const navScript = `document.addEventListener('vos-nav-navigate', function (e) {
+  var path = new URL(e.detail.href).pathname;
+  if (path !== '/nav/karte') return;
+  e.preventDefault();
+  history.pushState(null, '', path);
+  document.querySelectorAll('vos-nav > a').forEach(function (a) {
+    if (new URL(a.href).pathname === path) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+  document.getElementById('title').textContent = 'Karte';
+});
+`
+
+// navStyle is the one rule of sdk/nav.md and a plain page in both colour
+// schemes.
+const navStyle = `:root { color-scheme: light dark; }
+body {
+  margin: 0;
+  padding: 0 0 var(--vos-nav-inset-bottom, 0) var(--vos-nav-inset-left, 0);
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+main { padding: 0 16px 16px; }
+`

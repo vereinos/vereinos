@@ -1,4 +1,5 @@
 import { FALLBACK_COLORS, FALLBACK_ROLES, type FallbackRole } from './fallback-colors';
+import { BAR_HEIGHT, TARGET_SIZE } from './sizes';
 
 /** An M3 colour role: the page's --md-sys-color-<role>, else the built-in fallback. */
 const c = (role: FallbackRole) => `var(--md-sys-color-${role}, var(--vos-topbar-${role}))`;
@@ -7,13 +8,7 @@ function fallbacks(mode: 'light' | 'dark'): string {
   return FALLBACK_ROLES.map((r) => `--vos-topbar-${r}: ${FALLBACK_COLORS[mode][r]};`).join(' ');
 }
 
-/** Minimum size of everything that can be clicked or tapped (WCAG 2.5.8, M3). */
-export const TARGET_SIZE = 48;
-
-/** Below this width the app grid opens as a bottom sheet (M3 compact window). */
-export const SHEET_BELOW = 600;
-
-export const BAR_HEIGHT = 64;
+export { BAR_HEIGHT, SHEET_BELOW, TARGET_SIZE } from './sizes';
 
 export const STYLES = `
 :host {
@@ -23,6 +18,9 @@ export const STYLES = `
   top: 0;
   z-index: 40;
   height: ${BAR_HEIGHT}px;
+  /* The page pads its body for the rail of <vos-nav> (sdk/nav.md); the bar
+     still spans the whole width above it. */
+  margin-left: calc(-1 * var(--vos-nav-inset-left, 0px));
   color: ${c('on-surface')};
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Ubuntu, Cantarell, 'Helvetica Neue', Arial, sans-serif;
   font-size: 1rem;

@@ -8,7 +8,7 @@
     "./data": "./src/data.ts"
   },
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && vite build --mode nav",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
