@@ -121,6 +121,8 @@ func TestQuickCheckValidation(t *testing.T) {
 		{"apiary no UUID", map[string]any{"apiaryId": secret, "note": "x"}, "apiaryId must be a UUID"},
 		{"hive no UUID", map[string]any{"hiveId": secret, "note": "x"}, "hiveId must be a UUID"},
 		{"date", map[string]any{"date": "26.10.2026", "note": secret}, "date must be an ISO 8601 date-time"},
+		{"id no UUID", map[string]any{"id": secret, "note": "x"}, "id must be a UUID"},
+		{"id null", map[string]any{"id": nil, "note": "x"}, "id must not be null"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := map[string]any{"apiaryId": f.apiary}
@@ -222,4 +224,73 @@ func TestQuickCheckAuthor(t *testing.T) {
 			t.Error("missing_authors not cleaned up")
 		}
 	})
+}
+
+// TestQuickCheckReplay: POST /api/quick-checks with the id of the client
+// again is 200 with the stored quick check, one row, as long as the same
+// person sends it for the same hive and apiary; else 409.
+func TestQuickCheckReplay(t *testing.T) {
+	s := newShared(t)
+	var other idJSON
+	decodeBody(t, s.call(s.anna, "POST", "/api/hives", map[string]any{"name": "Volk 2", "apiaryId": s.a.ID}), &other)
+	const id = "3f2e1d0c-9b8a-4765-8432-10fedcba9876"
+	body := func(hive string) map[string]any {
+		b := map[string]any{"id": id, "apiaryId": s.a.ID, "date": "2026-10-25T10:00:00.000Z", "note": "Geheimnotiz", "tags": []string{"calm"}}
+		if hive != "" {
+			b["hiveId"] = hive
+		}
+		return b
+	}
+	first := s.call(s.bernd, "POST", "/api/quick-checks", body(s.h.ID))
+	mustStatus(t, first, http.StatusCreated)
+	var q quickCheckT
+	decodeBody(t, first, &q)
+	if q.ID != id {
+		t.Fatalf("id %s, want %s", q.ID, id)
+	}
+	for _, tc := range []struct {
+		name   string
+		who    *http.Cookie
+		body   map[string]any
+		status int
+	}{
+		{"repeat", s.bernd, body(s.h.ID), http.StatusOK},
+		{"repeat with an upper-case id", s.bernd, func() map[string]any {
+			b := body(s.h.ID)
+			b["id"] = strings.ToUpper(id)
+			return b
+		}(), http.StatusOK},
+		{"repeat with another note", s.bernd, func() map[string]any {
+			b := body(s.h.ID)
+			b["note"] = "anders"
+			return b
+		}(), http.StatusOK},
+		{"another person", s.anna, body(s.h.ID), http.StatusConflict},
+		{"another hive", s.bernd, body(other.ID), http.StatusConflict},
+		{"no hive", s.bernd, body(""), http.StatusConflict},
+		{"another apiary", s.dieter, func() map[string]any {
+			b := body("")
+			b["apiaryId"] = s.b.ID
+			return b
+		}(), http.StatusConflict},
+		{"viewer", s.clara, body(s.h.ID), http.StatusForbidden},
+		{"no access", s.dieter, body(s.h.ID), http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := s.call(tc.who, "POST", "/api/quick-checks", tc.body)
+			mustStatus(t, w, tc.status)
+			if tc.status == http.StatusOK && w.Body.String() != first.Body.String() {
+				t.Errorf("answer %s, want %s", w.Body.String(), first.Body.String())
+			}
+			if tc.status != http.StatusOK && strings.Contains(w.Body.String(), "Geheimnotiz") {
+				t.Errorf("the answer shows the quick check: %s", w.Body.String())
+			}
+		})
+	}
+	if n := s.count("quick_checks", "id = ?", id); n != 1 {
+		t.Fatalf("%d quick checks with the id", n)
+	}
+	if n := s.count("quick_checks", "id = ? AND note = 'Geheimnotiz'", id); n != 1 {
+		t.Fatal("a repeat changed the quick check")
+	}
 }

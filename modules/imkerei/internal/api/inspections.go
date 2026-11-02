@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"slices"
@@ -575,18 +576,24 @@ func newInspection(r *http.Request) (store.Inspection, error) {
 }
 
 // createInspection answers 201 with id, hiveId, status and date. An id of
-// the client must be a UUID that is not taken.
+// the client must be a UUID that is not taken (409); a repeat by the same
+// person for the same hive answers 200 with the stored inspection, so that
+// a client can send a request again after a lost answer.
 func (s *server) createInspection(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	insp, err := newInspection(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if insp, err = s.Store.CreateInspection(r.Context(), s.actor(r, sess), insp); err != nil {
+	insp, err = s.Store.CreateInspection(r.Context(), s.actor(r, sess), insp)
+	switch {
+	case errors.Is(err, store.ErrReplay):
+		writeJSON(w, http.StatusOK, createdInspectionOut(insp))
+	case err != nil:
 		s.fail(w, r, err)
-		return
+	default:
+		writeJSON(w, http.StatusCreated, createdInspectionOut(insp))
 	}
-	writeJSON(w, http.StatusCreated, createdInspectionOut(insp))
 }
 
 // updateInspection changes the fields given; observations and notes

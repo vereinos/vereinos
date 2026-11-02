@@ -256,7 +256,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, store.ErrInspectionOtherOwner):
 		writeError(w, http.StatusForbidden, "An inspection can only move between hives of the same owner")
 	case errors.Is(err, store.ErrIDTaken):
-		writeError(w, http.StatusConflict, "An inspection with this id exists already")
+		writeError(w, http.StatusConflict, "This id is taken already")
 	case errors.As(err, &forbidden):
 		if forbidden.Role == store.RoleViewer {
 			writeError(w, http.StatusForbidden, "You have view-only access to this apiary")

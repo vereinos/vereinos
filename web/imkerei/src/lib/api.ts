@@ -10,8 +10,9 @@ import type {
   HiveInput,
   HiveSettings,
   Inspection,
-  InspectionInput,
   Me,
+  QuickCheck,
+  Round,
   SplitInput,
   SplitResult,
   UserFeedType,
@@ -30,7 +31,8 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** The one fetch of the UI; lib/save.ts sends its commands through it. */
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let resp: Response;
   try {
     resp = await fetch(path, {
@@ -83,34 +85,11 @@ export const api = {
 
   inspections: (hiveId: string) => request<Inspection[]>('GET', `/api/inspections?hiveId=${id(hiveId)}`),
   inspection: (inspectionId: string) => request<Inspection>('GET', `/api/inspections/${id(inspectionId)}`),
-  createInspection: (input: InspectionInput) => request<{ id: string }>('POST', '/api/inspections', input),
-  updateInspection: (inspectionId: string, input: Omit<InspectionInput, 'hiveId'>) =>
-    request<{ id: string }>('PATCH', `/api/inspections/${id(inspectionId)}`, input),
   /** Without revertFrames the boxes stay as they are; with it the frames of its FRAME actions go back. */
   deleteInspection: (inspectionId: string, revertFrames = false) =>
     request<void>('DELETE', `/api/inspections/${id(inspectionId)}${revertFrames ? '?revertFrames=true' : ''}`),
+  // Creating and changing inspections goes through lib/save.ts.
 
-  /**
-   * A planned inspection: always SCHEDULED and all day. Without a status the
-   * server would take "today 12:00" in the afternoon as COMPLETED.
-   */
-  planInspection: (input: { hiveId: string; date: string; notes?: string }) =>
-    request<{ id: string }>('POST', '/api/inspections', {
-      hiveId: input.hiveId,
-      date: input.date,
-      isAllDay: true,
-      status: 'SCHEDULED',
-      ...(input.notes ? { notes: input.notes } : {}),
-    }),
-  /** OVERDUE never turns SCHEDULED again on its own, so the status goes along. */
-  rescheduleInspection: (inspectionId: string, input: { date: string; isAllDay?: boolean }) =>
-    request<{ id: string }>('PATCH', `/api/inspections/${id(inspectionId)}`, {
-      date: input.date,
-      ...(input.isAllDay === undefined ? {} : { isAllDay: input.isAllDay }),
-      status: 'SCHEDULED',
-    }),
-  cancelInspection: (inspectionId: string) =>
-    request<{ id: string }>('PATCH', `/api/inspections/${id(inspectionId)}`, { status: 'CANCELLED' }),
   /**
    * What is due at an apiary up to the end of the local day: OVERDUE, and
    * SCHEDULED up to endDate (yesterday's too, which the server marks only
@@ -129,6 +108,12 @@ export const api = {
       .filter((i) => !seen.has(i.id) && !!seen.add(i.id))
       .sort((a, b) => a.date.localeCompare(b.date));
   },
+
+  /** The active hives of an apiary for the round, with what was seen last and what is open today (UTC day). */
+  round: (apiaryId: string) => request<Round>('GET', `/api/today/round/${id(apiaryId)}`),
+  /** The quick checks of a hive, newest first. Creating them goes through lib/save.ts. */
+  quickChecks: (hiveId: string) => request<QuickCheck[]>('GET', `/api/quick-checks?hiveId=${id(hiveId)}`),
+  deleteQuickCheck: (quickCheckId: string) => request<void>('DELETE', `/api/quick-checks/${id(quickCheckId)}`),
 
   frameSizes: () => request<FrameSize[]>('GET', '/api/frame-sizes'),
   /** Replaces all boxes; the answer is the hive. */

@@ -86,11 +86,22 @@ export function ErrorView({ error, retry }: { error: unknown; retry?: () => void
   );
 }
 
-/** Why a change failed, in the words of the UI (never the server's text). */
-export function MutationError({ error }: { error: unknown }) {
+/**
+ * Why a change failed, in the words of the UI (never the server's text).
+ * saving: a command of lib/save.ts, where 409 means the ID is taken (the
+ * next try is a new command) and 0 that the same command may go again.
+ */
+export function MutationError({ error, saving = false }: { error: unknown; saving?: boolean }) {
   const { t } = useTranslation();
   if (!error) return null;
   const status = statusOf(error);
+  if (saving && (status === 0 || status === 409)) {
+    return (
+      <Alert role="alert" variant="destructive">
+        <AlertDescription>{t(status === 0 ? 'saveError.offline' : 'saveError.taken')}</AlertDescription>
+      </Alert>
+    );
+  }
   const key =
     status === 0
       ? 'error.offline'
@@ -106,6 +117,20 @@ export function MutationError({ error }: { error: unknown }) {
   return (
     <Alert role="alert" variant="destructive">
       <AlertDescription>{t(key)}</AlertDescription>
+    </Alert>
+  );
+}
+
+/** A failed save of the round or a quick check, short enough for the stand. */
+export function SaveError({ error }: { error: unknown }) {
+  const { t } = useTranslation();
+  if (!error) return null;
+  const key = { 0: 'saveError.offline', 403: 'saveError.forbidden', 404: 'saveError.gone', 409: 'saveError.taken', 400: 'error.invalid' }[
+    statusOf(error)
+  ];
+  return (
+    <Alert role="alert" variant="destructive">
+      <AlertDescription>{t(key ?? 'error.save')}</AlertDescription>
     </Alert>
   );
 }

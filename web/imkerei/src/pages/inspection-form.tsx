@@ -18,7 +18,7 @@ import { z } from 'zod';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Textarea } from '@vereinos/ui/components/textarea';
-import { useApiary, useCreateInspection, useFeedTypes, useHive, useInspection, useUpdateInspection } from '@/api/hooks';
+import { useApiary, useFeedTypes, useHive, useInspection, useSubmit } from '@/api/hooks';
 import { ActionDialog } from '@/components/action-form';
 import { ActionButtons, ActionItem } from '@/components/action-list';
 import { Field, selectClass } from '@/components/field';
@@ -27,6 +27,7 @@ import { PageHeader } from '@/components/page';
 import { ErrorView, ForbiddenPage, Loading, MutationError } from '@/components/states';
 import { formatDateTime, localDay, localTime, toInstant } from '@/lib/format';
 import { actionSummary, isEditable, toActionInput } from '@/lib/actions';
+import { createInspectionCommand, updateInspectionCommand } from '@/lib/save';
 import { usePermissions } from '@/lib/permissions';
 import {
   type ActionInput,
@@ -463,7 +464,7 @@ export function InspectionCreatePage() {
   const navigate = useNavigate();
   const hive = useHive(hiveId);
   const apiary = useApiary(hive.data?.apiaryId);
-  const create = useCreateInspection();
+  const save = useSubmit();
   const { editHives } = usePermissions();
 
   if (hive.isPending) return <Loading />;
@@ -483,14 +484,18 @@ export function InspectionCreatePage() {
           { label: t('inspection.createTitle') },
         ]}
       />
-      <MutationError error={create.error} />
+      <MutationError error={save.error} saving />
       <InspectionForm
         hive={h}
         submitLabel={t('action.save')}
-        busy={create.isPending}
-        onSubmit={(input) =>
-          create.mutate({ ...input, hiveId: h.id }, { onSuccess: (r) => navigate(`/inspections/${r.id}`) })
-        }
+        busy={save.isPending}
+        onSubmit={(input) => {
+          // The ID comes with the command: trying again after a lost answer stores it once.
+          const body = { ...input, hiveId: h.id };
+          save.send('create', body, () => createInspectionCommand(body), {
+            onSuccess: (r) => navigate(`/inspections/${r.id}`),
+          });
+        }}
         onCancel={() => navigate(`/hives/${h.id}`)}
       />
     </>
@@ -504,7 +509,7 @@ export function InspectionEditPage() {
   const inspection = useInspection(id);
   const hive = useHive(inspection.data?.hiveId);
   const apiary = useApiary(hive.data?.apiaryId);
-  const update = useUpdateInspection(id);
+  const save = useSubmit();
   const { editHives } = usePermissions();
 
   for (const q of [inspection, hive, apiary]) {
@@ -527,13 +532,17 @@ export function InspectionEditPage() {
           { label: t('inspection.editTitle') },
         ]}
       />
-      <MutationError error={update.error} />
+      <MutationError error={save.error} saving />
       <InspectionForm
         hive={h}
         initial={ins}
         submitLabel={t('action.save')}
-        busy={update.isPending}
-        onSubmit={(input) => update.mutate(input, { onSuccess: () => navigate(`/inspections/${ins.id}`) })}
+        busy={save.isPending}
+        onSubmit={(input) =>
+          save.send(ins.id, input, () => updateInspectionCommand(ins.id, input), {
+            onSuccess: () => navigate(`/inspections/${ins.id}`),
+          })
+        }
         onCancel={() => navigate(`/inspections/${ins.id}`)}
       />
     </>

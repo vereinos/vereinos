@@ -534,6 +534,7 @@ describe('actions of an inspection', () => {
     expect(app.text()).toContain('2 L Sirup 1:1');
     expect(app.text()).toContain('+2 Rähmchen');
     await submit(app.container, 'Speichern');
+    const created = String(server.lastBody('POST', '/api/inspections').id);
     expect(server.lastBody('POST', '/api/inspections').actions).toEqual([
       {
         type: 'FEEDING',
@@ -555,13 +556,13 @@ describe('actions of an inspection', () => {
     expect(app.text()).toContain('8 von 10 Rähmchen');
     await click(button(app.container, 'Durchsicht erfassen'));
     await click(button(app.container, 'Abbrechen'));
-    await click(app.container.querySelector('a[href="/inspections/i1"]'));
+    await click(app.container.querySelector(`a[href="/inspections/${created}"]`));
     await click(button(app.container, 'Löschen'));
     const revert = field(dialog(), 'Rähmchen von den Zargen zurücknehmen');
     expect(revert.checked).toBe(false);
     await click(revert);
     await click(button(dialog(), 'Löschen'));
-    expect(server.calls()).toContain('DELETE /api/inspections/i1?revertFrames=true');
+    expect(server.calls()).toContain(`DELETE /api/inspections/${created}?revertFrames=true`);
     expect(app.path()).toBe('/hives/h1');
     expect(app.text()).toContain('6 von 10 Rähmchen');
   });

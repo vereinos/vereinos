@@ -2,7 +2,7 @@
 // apps/frontend/src/pages/apiaries/apiary-detail-page.tsx and
 // components/hives-layout (hive-card.tsx, hive-row.tsx); without tabs,
 // map, sharing and the layout grid.
-import { ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArchiveRestore, Footprints, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -90,6 +90,7 @@ export function ApiaryDetailPage() {
   const online = offline.online;
   // The archived hives have their own reason: an id may show only once.
   const archivedOffline = useOfflineReason();
+  const roundOffline = useOfflineReason();
   const apiary = useApiary(id);
   const hives = useHives(id);
   const remove = useDeleteApiary(id);
@@ -162,14 +163,28 @@ export function ApiaryDetailPage() {
             {t('hive.listTitle')}
           </h2>
           {editHives(a.role) && (
-            <Button asChild>
-              <Link to={`/hives/create?apiaryId=${a.id}`}>
-                <Plus aria-hidden="true" />
-                {t('hive.create')}
-              </Link>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {hives.data?.some((h) => h.status === 'ACTIVE') && (
+                <Button
+                  type="button"
+                  onClick={() => navigate(`/apiaries/${a.id}/round`)}
+                  disabled={!roundOffline.online}
+                  aria-describedby={roundOffline.describedBy}
+                >
+                  <Footprints aria-hidden="true" />
+                  {t('round.start')}
+                </Button>
+              )}
+              <Button asChild variant={hives.data?.some((h) => h.status === 'ACTIVE') ? 'outline' : 'default'}>
+                <Link to={`/hives/create?apiaryId=${a.id}`}>
+                  <Plus aria-hidden="true" />
+                  {t('hive.create')}
+                </Link>
+              </Button>
+            </div>
           )}
         </div>
+        {editHives(a.role) && hives.data?.some((h) => h.status === 'ACTIVE') && roundOffline.reason}
         {hives.isPending ? (
           <Loading />
         ) : hives.isError ? (
