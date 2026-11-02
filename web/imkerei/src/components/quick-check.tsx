@@ -17,7 +17,7 @@ import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { Modal } from './modal';
 import { useOfflineReason } from './offline-reason';
-import { ErrorView, Loading, SaveError } from './states';
+import { ErrorView, Loading, SaveError, statusOf } from './states';
 
 /** The label of a tag: the same as in the inspection form. */
 export function tagLabelKey(tag: QuickCheckTag): string {
@@ -71,6 +71,7 @@ export function QuickCheckDialog({
   hiveId,
   apiaryId,
   hiveName,
+  apiaryName,
   onClose,
   onSaved,
 }: {
@@ -78,12 +79,14 @@ export function QuickCheckDialog({
   hiveId: string;
   apiaryId: string;
   hiveName: string;
+  /** Given in the round: without network the quick check waits in the offline queue. */
+  apiaryName?: string;
   onClose: () => void;
-  onSaved?: () => void;
+  onSaved?: (queued: boolean) => void;
 }) {
   const { t } = useTranslation();
   const titleId = useId();
-  const offline = useOfflineReason();
+  const offline = useOfflineReason({ queue: apiaryName !== undefined });
   const save = useSubmit();
   const [tags, setTags] = useState<QuickCheckTag[]>([]);
   const [note, setNote] = useState('');
@@ -99,14 +102,18 @@ export function QuickCheckDialog({
   const toggle = (tag: QuickCheckTag) => setTags((l) => (l.includes(tag) ? l.filter((x) => x !== tag) : [...l, tag]));
   const send = () => {
     const what = { hiveId, tags, note: trimmed };
-    save.send('quick-check', what, () =>
-      createQuickCheckCommand({ hiveId, apiaryId, date: new Date().toISOString(), tags, ...(trimmed ? { note: trimmed } : {}) }),
-    {
-      onSuccess: () => {
-        close();
-        onSaved?.();
+    save.send(
+      'quick-check',
+      what,
+      () => createQuickCheckCommand({ hiveId, apiaryId, date: new Date().toISOString(), tags, ...(trimmed ? { note: trimmed } : {}) }),
+      {
+        onSuccess: (r) => {
+          close();
+          onSaved?.(!!r.queued);
+        },
       },
-    });
+      apiaryName === undefined ? undefined : { hiveId, hiveName, apiaryName },
+    );
   };
 
   return (
@@ -148,12 +155,14 @@ export function QuickCheckButton({
   hiveId,
   apiaryId,
   hiveName,
+  apiaryName,
   onSaved,
 }: {
   hiveId: string;
   apiaryId: string;
   hiveName: string;
-  onSaved?: () => void;
+  apiaryName?: string;
+  onSaved?: (queued: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -163,7 +172,15 @@ export function QuickCheckButton({
         <ClipboardCheck aria-hidden="true" />
         {t('quickCheck.open')}
       </Button>
-      <QuickCheckDialog open={open} hiveId={hiveId} apiaryId={apiaryId} hiveName={hiveName} onClose={() => setOpen(false)} onSaved={onSaved} />
+      <QuickCheckDialog
+        open={open}
+        hiveId={hiveId}
+        apiaryId={apiaryId}
+        hiveName={hiveName}
+        apiaryName={apiaryName}
+        onClose={() => setOpen(false)}
+        onSaved={onSaved}
+      />
     </>
   );
 }
@@ -187,6 +204,8 @@ export function QuickChecks({ hiveId, canEdit }: { hiveId: string; canEdit: bool
       </h2>
       {list.isPending ? (
         <Loading />
+      ) : list.isError && statusOf(list.error) === 0 ? (
+        <p className="text-body-large text-on-surface-variant">{t('quickCheck.offline')}</p>
       ) : list.isError ? (
         <ErrorView error={list.error} retry={() => void list.refetch()} />
       ) : list.data.length === 0 ? (

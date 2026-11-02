@@ -1,6 +1,8 @@
 package api_test
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -218,5 +220,38 @@ func TestNotConfigured(t *testing.T) {
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/vos/health", nil))
 	if w.Code != http.StatusUnauthorized {
 		t.Errorf("/vos/health: %d", w.Code)
+	}
+}
+
+// TestMeAccount: the value the UI binds its offline queue to is stable per
+// sub, differs between two subs and does not carry the sub.
+func TestMeAccount(t *testing.T) {
+	e := newEnv(t)
+	account := func(u user) string {
+		t.Helper()
+		w := e.call(e.signIn(u), "GET", "/api/me", nil)
+		mustStatus(t, w, http.StatusOK)
+		var me struct {
+			Account string `json:"account"`
+		}
+		decodeBody(t, w, &me)
+		return me.Account
+	}
+	a1, a2, b := account(anna), account(anna), account(bernd)
+	sum := sha256.Sum256([]byte("imkerei-offline\x00" + anna.sub))
+	tests := []struct {
+		name string
+		ok   bool
+	}{
+		{"stable per sub", a1 == a2},
+		{"first 16 bytes of SHA-256, base64url", a1 == base64.RawURLEncoding.EncodeToString(sum[:16])},
+		{"22 characters", len(a1) == 22},
+		{"differs between subs", a1 != b},
+		{"does not contain the sub", !strings.Contains(a1, anna.sub) && !strings.Contains(b, bernd.sub)},
+	}
+	for _, tt := range tests {
+		if !tt.ok {
+			t.Errorf("%s: anna %q, again %q, bernd %q", tt.name, a1, a2, b)
+		}
 	}
 }

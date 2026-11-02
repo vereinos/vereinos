@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, Route, Routes } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
-import { useMe } from '@/api/hooks';
+import { invalidateSaved, useMe } from '@/api/hooks';
 import { Layout } from '@/components/layout';
 import { ErrorView, Loading, NotFoundPage, statusOf } from '@/components/states';
 import { signIn } from '@/lib/session';
@@ -19,9 +20,12 @@ import { HiveDetailPage } from '@/pages/hive-detail';
 import { HiveListPage } from '@/pages/hive-list';
 import { InspectionCreatePage, InspectionEditPage } from '@/pages/inspection-form';
 import { InspectionDetailPage } from '@/pages/inspection-detail';
+import { QueuePage } from '@/pages/queue';
 import { RoundPage } from '@/pages/round/round-page';
 import { SplitWizardPage } from '@/pages/split-wizard';
 import { clearExpired } from '@/lib/drafts';
+import { initQueue } from '@/lib/queue';
+import { startSync } from '@/lib/sync';
 
 /** After a 401 that came right after a sign-in: no loop, sign in by hand. */
 function SignInBlocked() {
@@ -40,8 +44,15 @@ function SignInBlocked() {
 
 /** Routes with the paths of Stockkarte. */
 export function App() {
-  // Once at the start: local drafts older than 7 days go.
-  useState(() => clearExpired());
+  // Once at the start: local drafts older than 7 days go, so do old entries
+  // and snapshots of the offline queue.
+  useState(() => {
+    clearExpired();
+    void initQueue();
+  });
+  const qc = useQueryClient();
+  // Sending waits for /api/me to bind the account (useMe).
+  useEffect(() => startSync({ onSaved: () => invalidateSaved(qc) }), [qc]);
   const me = useMe();
 
   let body;
@@ -62,6 +73,7 @@ export function App() {
         <Route path="/apiaries/:id/batch/new" element={<BatchNewPage />} />
         <Route path="/batch-inspections/:id/inspect" element={<BatchInspectPage />} />
         <Route path="/feed-types" element={<FeedTypesPage />} />
+        <Route path="/queue" element={<QueuePage />} />
         <Route path="/hives" element={<HiveListPage />} />
         <Route path="/hives/create" element={<HiveCreatePage />} />
         <Route path="/hives/:id" element={<HiveDetailPage />} />

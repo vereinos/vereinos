@@ -1,5 +1,8 @@
+import 'fake-indexeddb/auto';
 import { afterEach, vi } from 'vitest';
+import { resetQueue } from '@/lib/queue';
 import { resetSignIn } from '@/lib/session';
+import { resetSync } from '@/lib/sync';
 
 // React's act() warns unless the environment declares it.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,7 +30,9 @@ export function setOnline(value: boolean) {
   window.dispatchEvent(new Event(value ? 'online' : 'offline'));
 }
 
-afterEach(() => {
+afterEach(async () => {
+  resetSync();
+  await resetQueue();
   document.body.innerHTML = '';
   document.head.querySelectorAll('script').forEach((s) => s.remove());
   window.localStorage.clear();

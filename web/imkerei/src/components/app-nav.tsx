@@ -30,7 +30,8 @@ export function AppNav() {
   const navigate = useNavigate();
   const ref = useRef<HTMLElement>(null);
   const core = me.isSuccess ? coreOrigin(me.data.coreUrl) : null;
-  const loaded = me.isSuccess;
+  // From the offline store there is no core address: no script, no menu.
+  const loaded = me.isSuccess && !me.data.offlineAt;
 
   useEffect(() => {
     if (core) loadNav(core);
@@ -53,7 +54,7 @@ export function AppNav() {
     return () => el.removeEventListener('vos-nav-navigate', onNavigate);
   }, [navigate, loaded]);
 
-  if (!me.isSuccess) return null;
+  if (!me.isSuccess || !loaded) return null;
   const active = activeItem(pathname);
   return (
     <vos-nav ref={ref} label={t('app.name')} lang={i18n.language}>

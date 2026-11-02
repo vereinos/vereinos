@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"log/slog"
 	"math"
@@ -207,6 +209,15 @@ func (s *server) deleteApiary(w http.ResponseWriter, r *http.Request, sess *sess
 	writeJSON(w, http.StatusOK, apiaryOut(a))
 }
 
+// offlineAccount is the value the UI binds its offline queue to: the first
+// 16 bytes of SHA-256("imkerei-offline\x00" + sub), base64url. The browser
+// keeps only this, never sub; another account on the device empties the
+// queue.
+func offlineAccount(sub string) string {
+	sum := sha256.Sum256([]byte("imkerei-offline\x00" + sub))
+	return base64.RawURLEncoding.EncodeToString(sum[:16])
+}
+
 func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	rights := sess.Rights
 	if rights == nil {
@@ -217,7 +228,9 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 		Rights []string `json:"rights"`
 		// CoreURL is where the UI loads the top bar from (sdk/topbar.md).
 		CoreURL string `json:"coreUrl"`
-	}{sess.Name, rights, s.CorePublicURL})
+		// Account binds the offline queue of the UI to this account.
+		Account string `json:"account"`
+	}{sess.Name, rights, s.CorePublicURL, offlineAccount(sess.Sub)})
 }
 
 // fail answers err: 400 for validation, 404 for rows out of reach or none,

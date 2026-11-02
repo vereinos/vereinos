@@ -15,8 +15,12 @@ export const RIGHT_WRITE = 'imkerei.staende.schreiben';
 export interface Me {
   name: string;
   rights: string[];
-  /** Public address of the core, where the top bar comes from. */
+  /** Public address of the core, where the top bar comes from; empty from the offline store. */
   coreUrl: string;
+  /** What the offline queue is bound to (a hash of the account, never its subject). */
+  account?: string;
+  /** Set when this comes from the offline store: when it was stored (ISO). */
+  offlineAt?: string;
 }
 
 export type ApiaryRole = 'OWNER' | 'EDITOR' | 'VIEWER';
@@ -33,11 +37,24 @@ export interface Apiary {
   hiveCount: number;
   role: ApiaryRole;
   isShared: boolean;
+  /** Set when only name and role come from the offline snapshot; the rest is empty then. */
+  offline?: { at: string; round: boolean };
+}
+
+/** An apiary as the offline snapshot keeps it: no place, no coordinates. */
+export interface OfflineApiary {
+  id: string;
+  name: string;
+  role: ApiaryRole;
+  /** Whether the round of the apiary is in the snapshot too. */
+  round: boolean;
 }
 
 export interface ApiaryList {
   apiaries: Apiary[];
   pendingMemberships: number;
+  /** Set when the list comes from the offline snapshot (apiaries is empty then). */
+  offline?: { at: string; apiaries: OfflineApiary[] };
 }
 
 export interface ApiaryInput {
@@ -260,6 +277,8 @@ export interface RoundHive {
 export interface Round {
   apiary: { id: string; name: string };
   hives: RoundHive[];
+  /** Set when the round comes from the offline snapshot: when it was stored (ISO). */
+  offlineAt?: string;
 }
 
 /** Status of a batch inspection (BatchInspectionStatus of Stockkarte). */

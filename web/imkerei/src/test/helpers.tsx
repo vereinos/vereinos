@@ -49,7 +49,8 @@ export async function renderApp({
       </I18nextProvider>,
     ),
   );
-  await flush();
+  // /api/me binds the offline store (IndexedDB) before the pages load: more rounds.
+  for (let i = 0; i < 3; i++) await flush();
   return { container, text: () => container.textContent ?? '', path: () => currentPath };
 }
 

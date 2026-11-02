@@ -5,6 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from '@vereinos/ui/components/ale
 import { Button } from '@vereinos/ui/components/button';
 import { Skeleton } from '@vereinos/ui/components/skeleton';
 import { ApiError } from '@/lib/api';
+import { QueueFullError } from '@/lib/queue';
 import { useTitle } from '@/lib/title';
 
 /** Loading placeholder with a polite announcement. */
@@ -125,6 +126,13 @@ export function MutationError({ error, saving = false }: { error: unknown; savin
 export function SaveError({ error }: { error: unknown }) {
   const { t } = useTranslation();
   if (!error) return null;
+  if (error instanceof QueueFullError) {
+    return (
+      <Alert role="alert" variant="destructive">
+        <AlertDescription>{t('queue.full')}</AlertDescription>
+      </Alert>
+    );
+  }
   const key = { 0: 'saveError.offline', 403: 'saveError.forbidden', 404: 'saveError.gone', 409: 'saveError.taken', 400: 'error.invalid' }[
     statusOf(error)
   ];

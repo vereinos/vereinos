@@ -3,12 +3,15 @@
 // useHives.ts, useInspections.ts, useActions.ts, useFrameSizes.ts and
 // useFeedTypes.ts, on the fetch client instead of axios,
 // without persistence and without the parts later stages bring.
-import { type MutateOptions, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type MutateOptions, onlineManager, QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { Commands, type Saved, type SaveCommand, submit } from '@/lib/save';
+import { bindAccount, offlineApiaries, offlineApiary, offlineMe, offlineRound, refreshRounds, saveApiaries, saveRound } from '@/lib/offline';
+import { enqueue, queueable, queueState } from '@/lib/queue';
+import { Commands, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
 import { signedIn } from '@/lib/session';
-import type { ActionInput, ApiaryInput, BoxInput, HiveInput, HiveSettings, SplitInput, UserFeedTypeInput } from '@/types';
+import { accountBound } from '@/lib/sync';
+import type { ActionInput, Apiary, ApiaryInput, ApiaryList, BoxInput, HiveInput, HiveSettings, Me, Round, SplitInput, UserFeedTypeInput } from '@/types';
 
 export const keys = {
   me: ['me'] as const,
@@ -57,34 +60,106 @@ export function retry(count: number, error: unknown): boolean {
 }
 
 export function createQueryClient(options: { retry?: boolean } = {}): QueryClient {
+  // React Query takes itself as online at the start; started offline, the
+  // "online" event would then change nothing and nothing would load again.
+  onlineManager.setOnline(navigator.onLine);
   return new QueryClient({
     defaultOptions: {
       // 'always': without network a call fails at once (status 0) and the
       // UI says so, instead of waiting paused.
-      queries: { retry: options.retry === false ? false : retry, networkMode: 'always', staleTime: 10_000 },
+      // With 'always' React Query would not load again on "online" by itself.
+      queries: { retry: options.retry === false ? false : retry, networkMode: 'always', refetchOnReconnect: true, staleTime: 10_000 },
       mutations: { retry: false, networkMode: 'always' },
     },
   });
 }
 
+/** Data from the offline store: it counts as stale at once, so the network replaces it as soon as it can. */
+function fromStore(data: unknown): boolean {
+  if (typeof data !== 'object' || data === null) return false;
+  const d = data as { offlineAt?: string; offline?: object };
+  return !!d.offlineAt || !!d.offline;
+}
+
+/** staleTime that is 0 for data from the offline store. */
+const fresh =
+  (ms: number) =>
+  ({ state }: { state: { data: unknown } }) =>
+    fromStore(state.data) ? 0 : ms;
+
+/**
+ * Without an answer (status 0): what this page loaded before, else the
+ * offline store, else the error as before.
+ */
+async function orOffline<T>(qc: QueryClient, key: QueryKey, load: () => Promise<T>, stored: () => Promise<T | null>): Promise<T> {
+  try {
+    return await load();
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 0)) throw e;
+    const before = qc.getQueryData<T>(key);
+    if (before !== undefined) return before;
+    const kept = await stored().catch(() => null);
+    if (kept) return kept;
+    throw e;
+  }
+}
+
+/**
+ * Who is signed in. Online the account binds the offline store first (a
+ * different one empties it) before any page shows data; offline the rights
+ * come from the store, without name and core address (no top bar, no menu).
+ */
 export function useMe() {
+  const qc = useQueryClient();
   return useQuery({
     queryKey: keys.me,
-    queryFn: async () => {
-      const me = await api.me();
-      signedIn();
-      return me;
-    },
-    staleTime: 5 * 60_000,
+    queryFn: () =>
+      orOffline<Me>(
+        qc,
+        keys.me,
+        async () => {
+          const me = await api.me();
+          signedIn();
+          await bindAccount(me);
+          accountBound();
+          return me;
+        },
+        offlineMe,
+      ),
+    staleTime: fresh(5 * 60_000),
   });
 }
 
 export function useApiaries() {
-  return useQuery({ queryKey: keys.apiaries, queryFn: api.apiaries });
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.apiaries,
+    queryFn: () =>
+      orOffline<ApiaryList>(
+        qc,
+        keys.apiaries,
+        async () => {
+          const list = await api.apiaries();
+          // The snapshots are kept on the side; the page does not wait for them.
+          void saveApiaries(list)
+            .catch(() => undefined)
+            .then(() => refreshRounds(list, (id) => fetchRound(id)));
+          return list;
+        },
+        offlineApiaries,
+      ),
+    staleTime: fresh(10_000),
+  });
 }
 
 export function useApiary(id: string | undefined) {
-  return useQuery({ queryKey: keys.apiary(id ?? ''), queryFn: () => api.apiary(id!), enabled: !!id });
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.apiary(id ?? ''),
+    queryFn: () => orOffline<Apiary>(qc, keys.apiary(id!), () => api.apiary(id!), () => offlineApiary(id!)),
+    enabled: !!id,
+    staleTime: fresh(10_000),
+  });
 }
 
 export function useCreateApiary() {
@@ -251,7 +326,7 @@ export function useDueInspections(apiaryId: string | undefined) {
  * status of the hive, the actions, the round, the quick checks and the
  * batch inspections.
  */
-function invalidateSaved(qc: QueryClient) {
+export function invalidateSaved(qc: QueryClient) {
   return Promise.all(
     [keys.inspections, keys.hives, keys.actions, keys.rounds, keys.quickChecks, keys.batches].map((queryKey) =>
       qc.invalidateQueries({ queryKey }),
@@ -259,30 +334,71 @@ function invalidateSaved(qc: QueryClient) {
   );
 }
 
-export type SubmitOptions<T = Saved> = MutateOptions<T, unknown, { scope: string; cmd: SaveCommand }>;
+/** Where a command of the round belongs, so it may wait in the offline queue. */
+export interface OfflineTarget {
+  hiveId: string;
+  hiveName: string;
+  apiaryName: string;
+}
+
+type SubmitVars = { scope: string; cmd: SaveCommand; offline?: OfflineTarget };
+export type SubmitOptions<T = Saved> = MutateOptions<T, unknown, SubmitVars>;
+
+async function queued<T>(cmd: SaveCommand, target: OfflineTarget): Promise<T> {
+  if (!queueable(cmd.kind)) throw new ApiError(0);
+  await enqueue({ ...cmd, kind: cmd.kind }, { hiveName: target.hiveName, apiaryName: target.apiaryName }, target.hiveId);
+  return { id: recordId(cmd), queued: true } as T;
+}
 
 /**
  * Saves inspections and quick checks through lib/save.ts. send keeps the
  * command of an input per scope: trying again after a failure sends the same
  * command with the same ID, a new input makes a new one (Commands).
+ *
+ * With an offline target (the round and its quick check) and a working
+ * IndexedDB, a command without network or without an answer (status 0) goes
+ * into the offline queue as it is, with its ID, and counts as saved
+ * ({queued: true}); lib/sync.ts sends it later. It is never built anew.
  */
 export function useSubmit<T = Saved>() {
   const qc = useQueryClient();
   const [commands] = useState(() => new Commands());
   const mutation = useMutation({
-    mutationFn: ({ cmd }: { scope: string; cmd: SaveCommand }) => submit<T>(cmd),
-    onSuccess: () => invalidateSaved(qc),
+    mutationFn: async ({ cmd, offline }: SubmitVars) => {
+      if (!offline || !queueable(cmd.kind) || queueState().available !== true) return submit<T>(cmd);
+      if (!navigator.onLine) return queued<T>(cmd, offline);
+      try {
+        return await submit<T>(cmd);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 0) return queued<T>(cmd, offline);
+        throw e;
+      }
+    },
+    onSuccess: (data) => ((data as Saved | undefined)?.queued ? undefined : invalidateSaved(qc)),
     onSettled: (_data, error, { scope }) => commands.settle(scope, error ?? undefined),
   });
   return {
     ...mutation,
-    send: (scope: string, input: unknown, build: () => SaveCommand, options?: SubmitOptions<T>) =>
-      mutation.mutate({ scope, cmd: commands.for(scope, input, build) }, options),
+    send: (scope: string, input: unknown, build: () => SaveCommand, options?: SubmitOptions<T>, offline?: OfflineTarget) =>
+      mutation.mutate({ scope, cmd: commands.for(scope, input, build), offline }, options),
   };
 }
 
+/** The round from the module, kept as snapshot for the round without network. */
+async function fetchRound(apiaryId: string): Promise<Round> {
+  const round = await api.round(apiaryId);
+  void saveRound(round).catch(() => undefined);
+  return round;
+}
+
 export function useRound(apiaryId: string | undefined) {
-  return useQuery({ queryKey: keys.round(apiaryId ?? ''), queryFn: () => api.round(apiaryId!), enabled: !!apiaryId });
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: keys.round(apiaryId ?? ''),
+    queryFn: () => orOffline<Round>(qc, keys.round(apiaryId!), () => fetchRound(apiaryId!), () => offlineRound(apiaryId!)),
+    enabled: !!apiaryId,
+    staleTime: fresh(10_000),
+  });
 }
 
 /** The batch inspections of an apiary; enabled false skips the call (no right to use them). */

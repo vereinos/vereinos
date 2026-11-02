@@ -33,8 +33,12 @@ export class ApiError extends Error {
   }
 }
 
-/** The one fetch of the UI; lib/save.ts sends its commands through it. */
-export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/**
+ * The one fetch of the UI; lib/save.ts sends its commands through it. A 401
+ * starts the sign-in, unless signIn is false (the offline sync stops then
+ * and leaves the sign-in to the page).
+ */
+export async function request<T>(method: string, path: string, body?: unknown, options: { signIn?: boolean } = {}): Promise<T> {
   let resp: Response;
   try {
     resp = await fetch(path, {
@@ -47,7 +51,7 @@ export async function request<T>(method: string, path: string, body?: unknown): 
     throw new ApiError(0);
   }
   if (resp.status === 401) {
-    signIn();
+    if (options.signIn !== false) signIn();
     throw new ApiError(401);
   }
   if (!resp.ok) throw new ApiError(resp.status);
