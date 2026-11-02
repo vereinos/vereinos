@@ -378,13 +378,21 @@ export function useDueInspections(apiaryId: string | undefined) {
 }
 
 /**
+ * After a run of the offline queue: as invalidateSaved, and the current
+ * hive of a batch inspection too (its steps may have gone).
+ */
+export function invalidateSynced(qc: QueryClient) {
+  return Promise.all([invalidateSaved(qc), qc.invalidateQueries({ queryKey: keys.batchCurrents })]);
+}
+
+/**
  * Everything a saved inspection or quick check may change: score, boxes and
  * status of the hive, the actions, the round, the quick checks and the
  * batch inspections.
  */
 export function invalidateSaved(qc: QueryClient) {
   return Promise.all(
-    [keys.inspections, keys.hives, keys.actions, keys.rounds, keys.quickChecks, keys.batches, keys.batchCurrents].map((queryKey) =>
+    [keys.inspections, keys.hives, keys.actions, keys.rounds, keys.quickChecks, keys.batches].map((queryKey) =>
       qc.invalidateQueries({ queryKey }),
     ),
   );

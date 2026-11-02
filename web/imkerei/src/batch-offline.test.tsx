@@ -353,6 +353,18 @@ function storedOf(b: Batch): StoredBatch {
 }
 
 describe('online', () => {
+  it('after the last hive the current hive is not loaded again (the module answers 400 then)', async () => {
+    const server = new FakeServer().install();
+    seed(server);
+    started(server, [entry('h1', 0)]);
+    const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
+    await until(() => heading(app.container) === 'Volk 1');
+    await submit(app.container, 'Speichern und weiter');
+    await until(() => app.text().includes('Sammel-Durchsicht fertig'));
+    await flush();
+    expect(server.calls().filter((c) => c.endsWith('/current'))).toHaveLength(1);
+  });
+
   it('404 when leaving out offers "Stand neu laden", which loads the current hive anew', async () => {
     const server = new FakeServer().install();
     seed(server);
