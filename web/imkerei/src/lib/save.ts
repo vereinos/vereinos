@@ -100,24 +100,27 @@ export function recordId(cmd: SaveCommand): string {
 }
 
 /**
- * Keeps the command of an input per scope (a form, a hive of the round)
- * until it went through: trying again with the same input sends the same
- * command, with the same ID. A new input, a success or 409 (the ID is
+ * Keeps what was built for an input per scope (a form, a hive of the
+ * round) until it went through: trying again with the same input gets the
+ * same value, with the same ID. A new input, a success or 409 (the ID is
  * taken) make the next one new.
  */
-export class Commands {
-  private held = new Map<string, { input: string; cmd: SaveCommand }>();
+export class Held<T> {
+  private held = new Map<string, { input: string; value: T }>();
 
-  for(scope: string, input: unknown, build: () => SaveCommand): SaveCommand {
+  for(scope: string, input: unknown, build: () => T): T {
     const key = JSON.stringify(input);
     const hit = this.held.get(scope);
-    if (hit && hit.input === key) return hit.cmd;
-    const cmd = build();
-    this.held.set(scope, { input: key, cmd });
-    return cmd;
+    if (hit && hit.input === key) return hit.value;
+    const value = build();
+    this.held.set(scope, { input: key, value });
+    return value;
   }
 
   settle(scope: string, error?: unknown): void {
     if (error === undefined || error === null || (error instanceof ApiError && error.status === 409)) this.held.delete(scope);
   }
 }
+
+/** The command of an input per scope (Held). */
+export class Commands extends Held<SaveCommand> {}

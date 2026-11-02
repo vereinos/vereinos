@@ -126,13 +126,18 @@ export const api = {
   /** Batch inspections of an apiary, newest first; writing goes through lib/save.ts only for inspect. */
   batches: (apiaryId: string) => request<Batch[]>('GET', `/api/batch-inspections?apiaryId=${id(apiaryId)}`),
   batch: (batchId: string) => request<Batch>('GET', `/api/batch-inspections/${id(batchId)}`),
-  createBatch: (input: { name: string; apiaryId: string; hiveIds: string[] }) =>
+  /** With the id of the client, a repeat of the same input answers the stored batch. */
+  createBatch: (input: { id: string; name: string; apiaryId: string; hiveIds: string[] }) =>
     request<Batch>('POST', '/api/batch-inspections', input),
   startBatch: (batchId: string) => request<Batch>('POST', `/api/batch-inspections/${id(batchId)}/start`),
   deleteBatch: (batchId: string) => request<void>('DELETE', `/api/batch-inspections/${id(batchId)}`),
   currentBatchHive: (batchId: string) => request<BatchCurrent>('GET', `/api/batch-inspections/${id(batchId)}/current`),
-  /** The current hive goes to the end of the queue; the answer is the new current one. */
-  skipBatchHive: (batchId: string) => request<BatchCurrent>('POST', `/api/batch-inspections/${id(batchId)}/skip`),
+  /**
+   * The current hive hiveId goes to the end of the queue; the answer is the new current one. A repeat of
+   * actionId answers the current one of now, null once nothing is left.
+   */
+  skipBatchHive: (batchId: string, skip: { hiveId: string; actionId: string }) =>
+    request<BatchCurrent | null>('POST', `/api/batch-inspections/${id(batchId)}/skip`, skip),
   /** Takes a hive out of the queue ("Volk auslassen"). */
   cancelBatchHive: (batchId: string, hiveId: string) =>
     request<Batch>('DELETE', `/api/batch-inspections/${id(batchId)}/hives/${id(hiveId)}`),

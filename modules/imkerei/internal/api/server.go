@@ -58,13 +58,13 @@ type Store interface {
 	DeleteAction(ctx context.Context, actor store.Actor, id string) error
 	Batches(ctx context.Context, actor store.Actor, apiary string) ([]store.Batch, error)
 	Batch(ctx context.Context, actor store.Actor, id string) (store.Batch, error)
-	CreateBatch(ctx context.Context, actor store.Actor, apiary, name string, hiveIDs []string) (store.Batch, error)
+	CreateBatch(ctx context.Context, actor store.Actor, id, apiary, name string, hiveIDs []string) (store.Batch, error)
 	UpdateBatch(ctx context.Context, actor store.Actor, id string, name *string) (store.Batch, error)
 	ReorderBatch(ctx context.Context, actor store.Actor, id string, orders []store.HiveOrder) (store.Batch, error)
 	StartBatch(ctx context.Context, actor store.Actor, id string) (store.Batch, error)
 	DeleteBatch(ctx context.Context, actor store.Actor, id string) error
 	CurrentBatchHive(ctx context.Context, actor store.Actor, id string) (store.BatchCurrent, error)
-	SkipBatchHive(ctx context.Context, actor store.Actor, id string) (store.BatchCurrent, error)
+	SkipBatchHive(ctx context.Context, actor store.Actor, id string, skip store.BatchSkip) (*store.BatchCurrent, error)
 	CancelBatchHive(ctx context.Context, actor store.Actor, id, hiveID string) (store.Batch, error)
 	InspectBatchHive(ctx context.Context, actor store.Actor, id string, in store.Inspection) (store.Inspection, *store.BatchCurrent, error)
 	QuickChecks(ctx context.Context, actor store.Actor, f store.QuickCheckFilter) ([]store.QuickCheck, error)
@@ -316,9 +316,9 @@ func (s *server) apiRight(need string, h func(http.ResponseWriter, *http.Request
 	return s.apiWith(need, false, h)
 }
 
-// apiNoBody is api for a POST that takes no body, such as the start of a
-// batch inspection: an empty body needs no Content-Type. A body still
-// must be JSON, and it is not read.
+// apiNoBody is api for a POST whose body may be empty, such as the start
+// or skip of a batch inspection: an empty body needs no Content-Type. A
+// body still must be JSON; the handler decides whether it reads it.
 func (s *server) apiNoBody(h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
 	return s.apiWith("", true, h)
 }

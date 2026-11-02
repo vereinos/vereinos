@@ -117,10 +117,12 @@ describe('new batch inspection', () => {
     await submit(app.container, 'Starten');
     expect(sent(server)).toEqual(['POST /api/batch-inspections', `POST /api/batch-inspections/${server.batches[0]!.id}/start`]);
     expect(server.lastBody('POST', '/api/batch-inspections')).toEqual({
+      id: server.batches[0]!.id,
       name: 'Herbst',
       apiaryId: 'a1',
       hiveIds: ['h2', 'h1'],
     });
+    expect(server.batches[0]!.id).toMatch(UUID_V4);
     expect(app.path()).toBe(`/batch-inspections/${server.batches[0]!.id}/inspect`);
     expect(app.text()).toContain('Volk 1 von 2');
     expect(heading(app.container)).toBe('Volk 2');
@@ -142,8 +144,10 @@ describe('new batch inspection', () => {
   it('keeps a draft when the start fails', async () => {
     const server = new FakeServer().install();
     seed(server, TWO);
-    // The fake server numbers its records: the batch is bi1.
-    server.fail['POST /api/batch-inspections/bi1/start'] = 500;
+    // The id of the batch comes from the client.
+    const bi1 = 'b1b1b1b1-0000-4000-8000-000000000001';
+    vi.spyOn(crypto, 'randomUUID').mockReturnValueOnce(bi1);
+    server.fail[`POST /api/batch-inspections/${bi1}/start`] = 500;
     let app = await renderApp({ path: '/apiaries/a1/batch/new' });
     await submit(app.container, 'Starten');
     expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('als Entwurf gespeichert');
@@ -151,10 +155,33 @@ describe('new batch inspection', () => {
     expect(controls(app.container)).not.toContain('Starten');
     app = await renderApp({ path: '/apiaries/a1' });
     expect(app.text()).toContain('Entwurf');
-    delete server.fail['POST /api/batch-inspections/bi1/start'];
+    delete server.fail[`POST /api/batch-inspections/${bi1}/start`];
     await click(button(app.container, 'Starten: Durchsicht 02.11.2026'));
-    expect(app.path()).toBe('/batch-inspections/bi1/inspect');
+    expect(app.path()).toBe(`/batch-inspections/${bi1}/inspect`);
     expect(heading(app.container)).toBe('Volk 1');
+    vi.restoreAllMocks();
+  });
+
+  it('sends the same id again after no answer and a new one for a changed input', async () => {
+    const server = new FakeServer().install();
+    seed(server, TWO);
+    const app = await renderApp({ path: '/apiaries/a1/batch/new' });
+    server.fail['POST /api/batch-inspections'] = 0;
+    await submit(app.container, 'Starten');
+    expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('Ohne Netz');
+    await submit(app.container, 'Starten');
+    await type(field(app.container, 'Name'), 'Herbst');
+    await submit(app.container, 'Starten');
+    delete server.fail['POST /api/batch-inspections'];
+    await submit(app.container, 'Starten');
+    const ids = server.sent.filter((x) => x.method === 'POST' && x.path === '/api/batch-inspections').map((x) => x.body!.id);
+    expect(ids).toHaveLength(4);
+    expect(ids[0]).toMatch(UUID_V4);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+    expect(ids[3]).toBe(ids[2]);
+    expect(server.batches.map((b) => b.id)).toEqual([ids[2]]);
+    expect(app.path()).toBe(`/batch-inspections/${ids[2]}/inspect`);
   });
 });
 
@@ -219,6 +246,37 @@ describe('batch inspection', () => {
     expect(server.sent).toHaveLength(2);
     expect(heading(app.container)).toBe('Volk 1');
     expect(field<HTMLTextAreaElement>(app.container, 'Notizen').value).toBe('');
+    const [first, second] = server.sent.map((x) => x.body!);
+    expect(first).toEqual({ hiveId: 'h1', actionId: expect.stringMatching(UUID_V4) });
+    expect(second).toEqual({ hiveId: 'h2', actionId: expect.stringMatching(UUID_V4) });
+    expect(second!.actionId).not.toBe(first!.actionId);
+  });
+
+  it('"Jetzt nicht" sends the same action id again after no answer and skips once', async () => {
+    const server = new FakeServer().install();
+    seed(server, TWO);
+    started(server, [entry('h1', 0), entry('h2', 1)]);
+    const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
+    const SKIP = '/api/batch-inspections/b1/skip';
+    server.fail[`POST ${SKIP}`] = 0;
+    await click(button(app.container, 'Jetzt nicht'));
+    expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('Ohne Netz');
+    expect(heading(app.container)).toBe('Volk 1');
+    delete server.fail[`POST ${SKIP}`];
+    await click(button(app.container, 'Jetzt nicht'));
+    expect(heading(app.container)).toBe('Volk 2');
+    // The answer of the first try got lost after all: its repeat changes nothing.
+    const first = server.sent[0]!.body!;
+    const again = await fetch(SKIP, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(first) });
+    expect(again.status).toBe(200);
+    const bodies = server.sent.map((x) => x.body!);
+    expect(bodies).toHaveLength(3);
+    expect(bodies[1]).toEqual(first);
+    expect(server.batches[0]!.hives.find((e) => e.hiveId === 'h1')!.skippedCount).toBe(1);
+    // The next hive gets a new action id.
+    await click(button(app.container, 'Jetzt nicht'));
+    expect(server.lastBody('POST', SKIP)).toEqual({ hiveId: 'h2', actionId: expect.stringMatching(UUID_V4) });
+    expect(server.lastBody('POST', SKIP).actionId).not.toBe(first.actionId);
   });
 
   it('"Später" goes back to the apiary, asking only with changes', async () => {
