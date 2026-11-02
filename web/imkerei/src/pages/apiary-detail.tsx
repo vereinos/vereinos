@@ -2,7 +2,7 @@
 // apps/frontend/src/pages/apiaries/apiary-detail-page.tsx and
 // components/hives-layout (hive-card.tsx, hive-row.tsx); without tabs,
 // map, sharing and the layout grid.
-import { ArchiveRestore, Footprints, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArchiveRestore, ClipboardList, Footprints, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -17,6 +17,7 @@ import { DueInspections } from '@/components/planning';
 import { ErrorView, Loading, MutationError } from '@/components/states';
 import { formatDate, formatNumber } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
+import { BatchSection } from '@/pages/batch/batch-section';
 import type { Hive } from '@/types';
 
 function HiveCard({ hive }: { hive: Hive }) {
@@ -103,6 +104,8 @@ export function ApiaryDetailPage() {
   // Dead, sold or unknown hives stay on top with their badge; archived ones go below.
   const current = hives.data?.filter((h) => h.status !== 'ARCHIVED') ?? [];
   const archived = hives.data?.filter((h) => h.status === 'ARCHIVED') ?? [];
+  // Round and batch inspection: write right, EDITOR or more and an active hive.
+  const inspectHere = editHives(a.role) && !!hives.data?.some((h) => h.status === 'ACTIVE');
   const coordinates =
     a.latitude !== null && a.longitude !== null
       ? `${formatNumber(a.latitude, i18n.language, 5)}, ${formatNumber(a.longitude, i18n.language, 5)}`
@@ -164,18 +167,30 @@ export function ApiaryDetailPage() {
           </h2>
           {editHives(a.role) && (
             <div className="flex flex-wrap gap-2">
-              {hives.data?.some((h) => h.status === 'ACTIVE') && (
-                <Button
-                  type="button"
-                  onClick={() => navigate(`/apiaries/${a.id}/round`)}
-                  disabled={!roundOffline.online}
-                  aria-describedby={roundOffline.describedBy}
-                >
-                  <Footprints aria-hidden="true" />
-                  {t('round.start')}
-                </Button>
+              {inspectHere && (
+                <>
+                  <Button
+                    type="button"
+                    onClick={() => navigate(`/apiaries/${a.id}/round`)}
+                    disabled={!roundOffline.online}
+                    aria-describedby={roundOffline.describedBy}
+                  >
+                    <Footprints aria-hidden="true" />
+                    {t('round.start')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => navigate(`/apiaries/${a.id}/batch/new`)}
+                    disabled={!roundOffline.online}
+                    aria-describedby={roundOffline.describedBy}
+                  >
+                    <ClipboardList aria-hidden="true" />
+                    {t('batch.start')}
+                  </Button>
+                </>
               )}
-              <Button asChild variant={hives.data?.some((h) => h.status === 'ACTIVE') ? 'outline' : 'default'}>
+              <Button asChild variant={inspectHere ? 'outline' : 'default'}>
                 <Link to={`/hives/create?apiaryId=${a.id}`}>
                   <Plus aria-hidden="true" />
                   {t('hive.create')}
@@ -184,7 +199,11 @@ export function ApiaryDetailPage() {
             </div>
           )}
         </div>
-        {editHives(a.role) && hives.data?.some((h) => h.status === 'ACTIVE') && roundOffline.reason}
+        {inspectHere && (
+          <p className="text-body-medium text-on-surface-variant">{t('batch.roundOrBatch')}</p>
+        )}
+        {inspectHere && roundOffline.reason}
+        {inspectHere && <BatchSection apiaryId={a.id} />}
         {hives.isPending ? (
           <Loading />
         ) : hives.isError ? (

@@ -10,6 +10,8 @@ import { useTitle } from '@/lib/title';
 import { ApiaryCreatePage, ApiaryEditPage } from '@/pages/apiary-form';
 import { ApiaryDetailPage } from '@/pages/apiary-detail';
 import { ApiaryListPage } from '@/pages/apiary-list';
+import { BatchInspectPage } from '@/pages/batch/batch-inspect';
+import { BatchNewPage } from '@/pages/batch/batch-new';
 import { BoxConfiguratorPage } from '@/pages/box-configurator';
 import { FeedTypesPage } from '@/pages/feed-types';
 import { HiveCreatePage, HiveEditPage } from '@/pages/hive-form';
@@ -57,6 +59,8 @@ export function App() {
         <Route path="/apiaries/:id" element={<ApiaryDetailPage />} />
         <Route path="/apiaries/:id/edit" element={<ApiaryEditPage />} />
         <Route path="/apiaries/:id/round" element={<RoundPage />} />
+        <Route path="/apiaries/:id/batch/new" element={<BatchNewPage />} />
+        <Route path="/batch-inspections/:id/inspect" element={<BatchInspectPage />} />
         <Route path="/feed-types" element={<FeedTypesPage />} />
         <Route path="/hives" element={<HiveListPage />} />
         <Route path="/hives/create" element={<HiveCreatePage />} />

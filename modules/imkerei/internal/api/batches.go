@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,14 +18,14 @@ const (
 
 // batchHiveJSON is batchInspectionHiveWithDetailsSchema of Stockkarte.
 type batchHiveJSON struct {
-	ID           string        `json:"id"`
-	HiveID       string        `json:"hiveId"`
-	Order        int           `json:"order"`
-	Status       string        `json:"status"`
-	InspectionID *string       `json:"inspectionId"`
-	CompletedAt  *string       `json:"completedAt"`
-	SkippedCount int           `json:"skippedCount"`
-	Hive         batchHiveInfo `json:"hive"`
+	ID           string         `json:"id"`
+	HiveID       string         `json:"hiveId"`
+	Order        int            `json:"order"`
+	Status       string         `json:"status"`
+	InspectionID *string        `json:"inspectionId"`
+	CompletedAt  *string        `json:"completedAt"`
+	SkippedCount int            `json:"skippedCount"`
+	Hive         *batchHiveInfo `json:"hive"`
 }
 
 type batchHiveInfo struct {
@@ -66,10 +67,15 @@ type currentJSON struct {
 	HasPrevious         bool          `json:"hasPrevious"`
 }
 
-func batchHiveOut(h store.BatchHive) batchHiveJSON {
+// batchHiveOut is entry h of a batch of apiary. A hive that stands at
+// another apiary now is null: its name and status are no longer for the
+// people of apiary (Stockkarte shows them).
+func batchHiveOut(apiary string, h store.BatchHive) batchHiveJSON {
 	out := batchHiveJSON{
 		ID: h.ID, HiveID: h.HiveID, Order: h.Order, Status: h.Status, InspectionID: h.InspectionID, SkippedCount: h.SkippedCount,
-		Hive: batchHiveInfo{ID: h.HiveID, Name: h.HiveName, Status: h.HiveStatus, ApiaryID: h.HiveApiaryID},
+	}
+	if h.HiveApiaryID == apiary {
+		out.Hive = &batchHiveInfo{ID: h.HiveID, Name: h.HiveName, Status: h.HiveStatus, ApiaryID: h.HiveApiaryID}
 	}
 	if h.CompletedAt != nil {
 		t := store.FormatTime(*h.CompletedAt)
@@ -99,13 +105,13 @@ func batchOut(b store.Batch) batchJSON {
 		out.CompletedAt = &t
 	}
 	for _, h := range b.Hives {
-		out.Hives = append(out.Hives, batchHiveOut(h))
+		out.Hives = append(out.Hives, batchHiveOut(b.ApiaryID, h))
 	}
 	return out
 }
 
 func currentOut(c store.BatchCurrent) currentJSON {
-	return currentJSON{BatchInspectionHive: batchHiveOut(c.Hive), Position: c.Position, HasNext: c.HasNext, HasPrevious: c.HasPrevious}
+	return currentJSON{BatchInspectionHive: batchHiveOut(c.ApiaryID, c.Hive), Position: c.Position, HasNext: c.HasNext, HasPrevious: c.HasPrevious}
 }
 
 // uuidField returns v in lower case if it is a UUID, else a badRequest
@@ -345,7 +351,8 @@ func (s *server) cancelBatchHive(w http.ResponseWriter, r *http.Request, sess *s
 // inspectBatchHive is POST /api/batch-inspections/{id}/inspect with the
 // body of POST /api/inspections, for the current hive. The answer is the
 // inspection as POST /api/inspections has it and the next hive, null
-// after the last.
+// after the last. A repeat of the same id by the same person for the same
+// entry answers 200 with the stored inspection and the current hive.
 func (s *server) inspectBatchHive(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	insp, err := newInspection(r)
 	if err != nil {
@@ -353,7 +360,11 @@ func (s *server) inspectBatchHive(w http.ResponseWriter, r *http.Request, sess *
 		return
 	}
 	insp, next, err := s.Store.InspectBatchHive(r.Context(), s.actor(r, sess), r.PathValue("id"), insp)
-	if err != nil {
+	status := http.StatusCreated
+	switch {
+	case errors.Is(err, store.ErrReplay):
+		status = http.StatusOK
+	case err != nil:
 		s.fail(w, r, err)
 		return
 	}
@@ -365,5 +376,5 @@ func (s *server) inspectBatchHive(w http.ResponseWriter, r *http.Request, sess *
 		c := currentOut(*next)
 		out.Next = &c
 	}
-	writeJSON(w, http.StatusCreated, out)
+	writeJSON(w, status, out)
 }

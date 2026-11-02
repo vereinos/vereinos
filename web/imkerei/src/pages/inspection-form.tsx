@@ -10,7 +10,7 @@
 // them with their id and author.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { type FieldErrors, type UseFormRegister, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router';
@@ -270,20 +270,30 @@ function ActionsSection({
   );
 }
 
-function InspectionForm({
+/**
+ * The full form of an inspection. Without onCancel there is no "Abbrechen";
+ * more buttons go next to the submit button, with the reason of the form
+ * when they need the network. onDirtyChange hears whether anything differs
+ * from the start (fields or actions).
+ */
+export function InspectionForm({
   hive,
   initial,
   submitLabel,
   busy,
   onSubmit,
   onCancel,
+  onDirtyChange,
+  more,
 }: {
   hive: Hive;
   initial?: Inspection;
   submitLabel: string;
   busy: boolean;
   onSubmit: (input: Omit<InspectionInput, 'hiveId'>) => void;
-  onCancel: () => void;
+  onCancel?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  more?: (offline: { online: boolean; describedBy: string | undefined }) => ReactNode;
 }) {
   const { t } = useTranslation();
   const offline = useOfflineReason();
@@ -295,8 +305,10 @@ function InspectionForm({
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: defaults(initial) });
+  const dirty = isDirty || actions.changed;
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
   const subjective = mode === 'subjective';
   const statuses = INSPECTION_STATUSES.filter((s) => s !== 'OVERDUE' || initial?.status === 'OVERDUE');
   const section = 'bg-surface-container-low flex flex-col gap-4 rounded-large p-4';
@@ -433,9 +445,12 @@ function InspectionForm({
         <Button type="submit" disabled={busy || !offline.online} aria-describedby={offline.describedBy}>
           {submitLabel}
         </Button>
-        <Button type="button" variant="outline" onClick={onCancel}>
-          {t('action.cancel')}
-        </Button>
+        {onCancel && (
+          <Button type="button" variant="outline" onClick={onCancel}>
+            {t('action.cancel')}
+          </Button>
+        )}
+        {more?.(offline)}
       </div>
     </form>
     <ActionDialog

@@ -261,3 +261,60 @@ export interface Round {
   apiary: { id: string; name: string };
   hives: RoundHive[];
 }
+
+/** Status of a batch inspection (BatchInspectionStatus of Stockkarte). */
+export type BatchStatus = 'DRAFT' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+
+/** An entry of the queue of a batch inspection. */
+export interface BatchHive {
+  id: string;
+  hiveId: string;
+  order: number;
+  status: 'PENDING' | 'COMPLETED' | 'CANCELLED';
+  inspectionId: string | null;
+  completedAt: string | null;
+  skippedCount: number;
+  /** null once the hive stands at another apiary. */
+  hive: { id: string; name: string; status: HiveStatus; apiaryId: string } | null;
+}
+
+export interface BatchProgress {
+  total: number;
+  completed: number;
+  pending: number;
+  cancelled: number;
+  elapsedMinutes: number | null;
+  averageMinutesPerHive: number | null;
+  estimatedRemainingMinutes: number | null;
+}
+
+/** A batch inspection (Sammel-Durchsicht) of an apiary. */
+export interface Batch {
+  id: string;
+  name: string;
+  apiaryId: string;
+  status: BatchStatus;
+  startedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  hives: BatchHive[];
+  progress: BatchProgress;
+}
+
+/** GET …/current and the answer of skip: the hive to inspect now. */
+export interface BatchCurrent {
+  batchInspectionHive: BatchHive;
+  /** From 1, among all entries. */
+  position: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
+}
+
+/** The answer of POST …/inspect. */
+export interface BatchInspected {
+  inspection: { id: string; hiveId: string; status: InspectionStatus; date: string };
+  next: BatchCurrent | null;
+}
+
+export const MAX_BATCH_NAME = 200;

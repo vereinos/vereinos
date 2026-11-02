@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { json, UUID_V4 } from '@/test/fake-server';
 import { ApiError } from './api';
 import {
+  batchInspectCommand,
   Commands,
   createInspectionCommand,
   createQuickCheckCommand,
@@ -19,6 +20,7 @@ describe('commands', () => {
     ['inspection.create', () => createInspectionCommand(inspectionInput)],
     ['inspection.update', () => updateInspectionCommand('i1', { status: 'CANCELLED', notes: undefined })],
     ['quickCheck.create', () => createQuickCheckCommand(quickCheckInput)],
+    ['batch.inspect', () => batchInspectCommand('b1', { ...inspectionInput, actions: [{ type: 'NOTE', details: { type: 'NOTE', content: 'x' } }] })],
   ])('%s is plain JSON', (kind, build) => {
     const cmd = build();
     expect(cmd.kind).toBe(kind);
@@ -44,6 +46,21 @@ describe('commands', () => {
       path: '/api/inspections/i%2F1',
       body: { status: 'CANCELLED' },
     });
+  });
+
+  it('batch.inspect posts to the batch with a UUID v4 and keeps one given', () => {
+    const cmd = batchInspectCommand('b/1', { ...inspectionInput, notes: undefined });
+    expect(cmd).toMatchObject({
+      kind: 'batch.inspect',
+      method: 'POST',
+      path: '/api/batch-inspections/b%2F1/inspect',
+      body: { ...inspectionInput, id: expect.stringMatching(UUID_V4) },
+    });
+    expect('notes' in cmd.body).toBe(false);
+    expect(cmd.body.id).not.toBe(cmd.id);
+    expect(batchInspectCommand('b1', { ...inspectionInput, id: 'c0ffee00-0000-4000-8000-000000000001' }).body.id).toBe(
+      'c0ffee00-0000-4000-8000-000000000001',
+    );
   });
 
   it('newId works without randomUUID (no secure context)', () => {

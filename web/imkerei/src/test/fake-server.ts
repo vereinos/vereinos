@@ -6,6 +6,9 @@ import {
   type Apiary,
   type ApiaryRole,
   type Box,
+  type Batch,
+  type BatchCurrent,
+  type BatchHive,
   type BoxInput,
   type FrameSize,
   type Hive,
@@ -169,6 +172,9 @@ function scoreOf(o: Observations): Score {
 
 type Body = Record<string, unknown>;
 
+/** The answer to a new inspection: the record in short. */
+const created = (i: Inspection) => ({ id: i.id, hiveId: i.hiveId, status: i.status, date: i.date });
+
 /**
  * An in-memory module behind a fetch mock, with the paths and JSON shapes
  * of the Go server. `fail` answers a "METHOD path" with a status instead.
@@ -183,6 +189,8 @@ export class FakeServer {
   /** Answers of GET /api/today/round/{apiaryId}; without one, the active hives of the apiary with nothing seen yet. */
   rounds: Record<string, Round> = {};
   quickChecks: QuickCheck[] = [];
+  /** Batch inspections; the hive of an entry is resolved when answering (null once it stands elsewhere). */
+  batches: Batch[] = [];
   /** The own feed types; GET …?apiaryId= answers them too, from EDITOR on. */
   feedTypes: UserFeedType[] = [];
   fail: Record<string, number> = {};
@@ -298,6 +306,164 @@ export class FakeServer {
       if (a) return { action: { ...a, hiveId: ins.hiveId, inspectionId: ins.id }, list: ins.actions, inspection: ins };
     }
     return undefined;
+  }
+
+  /** POST /api/inspections without the check of the id: the new inspection. */
+  private createInspection(body: Body | undefined): Inspection {
+    const b = body as unknown as Omit<Inspection, 'actions'> & { actions?: ActionInput[] };
+    const h = this.hives.find((x) => x.id === b.hiveId)!;
+    // newInspection: all day without isAllDay; a planned one has no observations.
+    const observations = b.observations ?? EMPTY_OBSERVATIONS;
+    const ins = inspection({
+      ...b,
+      isAllDay: b.isAllDay ?? true,
+      observations,
+      actions: [],
+      id: b.id ?? this.id('i'),
+      notes: b.notes || null,
+      score: scoreOf(observations),
+    });
+    ins.actions = (b.actions ?? []).map((a) => this.stored(a, h, { inspectionId: ins.id, date: ins.date }));
+    this.inspections.unshift(ins);
+    this.applyFrames(h, this.frames(ins.actions));
+    this.recomputeStatus(h);
+    return ins;
+  }
+
+  /** A batch as the module answers it: entries by order, hives resolved, progress now. */
+  batchOut(b: Batch): Batch {
+    const hives = [...b.hives]
+      .sort((x, y) => x.order - y.order || x.id.localeCompare(y.id))
+      .map((e): BatchHive => {
+        const h = this.hives.find((x) => x.id === e.hiveId);
+        return { ...e, hive: h && h.apiaryId === b.apiaryId ? { id: h.id, name: h.name, status: h.status, apiaryId: h.apiaryId } : null };
+      });
+    const count = (status: BatchHive['status']) => hives.filter((e) => e.status === status).length;
+    const completed = count('COMPLETED');
+    const pending = count('PENDING');
+    const elapsed = b.startedAt === null ? null : Math.floor((Date.now() - Date.parse(b.startedAt)) / 60_000);
+    const average = elapsed !== null && completed > 0 ? elapsed / completed : null;
+    return {
+      ...b,
+      hives,
+      progress: {
+        total: hives.length,
+        completed,
+        pending,
+        cancelled: count('CANCELLED'),
+        elapsedMinutes: elapsed,
+        averageMinutesPerHive: average,
+        estimatedRemainingMinutes: average === null ? null : Math.ceil(average * pending),
+      },
+    };
+  }
+
+  private batchCurrent(b: Batch): BatchCurrent | null {
+    const { hives } = this.batchOut(b);
+    const i = hives.findIndex((e) => e.status === 'PENDING');
+    if (i < 0) return null;
+    return { batchInspectionHive: hives[i]!, position: i + 1, hasNext: i + 1 < hives.length, hasPrevious: i > 0 };
+  }
+
+  private completeIfDone(b: Batch) {
+    if (b.status !== 'COMPLETED' && !b.hives.some((e) => e.status === 'PENDING')) {
+      b.status = 'COMPLETED';
+      b.completedAt = new Date().toISOString();
+    }
+  }
+
+  /** /api/batch-inspections, as api/batches.go with the replay of inspect (2c-ii). */
+  private batchRoute(method: string, url: URL, p: string[], body: Body | undefined): Response {
+    const [, , id, sub, hiveId] = p;
+    const bad = (message: string) => json({ statusCode: 400, message }, 400);
+    if (!id && method === 'GET') {
+      const apiaryId = url.searchParams.get('apiaryId');
+      return json(
+        this.batches
+          .filter((b) => (apiaryId === null ? !!this.role(b.apiaryId) : b.apiaryId === apiaryId))
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .map((b) => this.batchOut(b)),
+      );
+    }
+    if (!id && method === 'POST') {
+      const { name, apiaryId, hiveIds } = body as { name: string; apiaryId: string; hiveIds: string[] };
+      const now = new Date().toISOString();
+      const b: Batch = {
+        id: this.id('bi'),
+        name,
+        apiaryId,
+        status: 'DRAFT',
+        startedAt: null,
+        completedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        hives: hiveIds.map((hive, order) => ({
+          id: this.id('be'),
+          hiveId: hive,
+          order,
+          status: 'PENDING',
+          inspectionId: null,
+          completedAt: null,
+          skippedCount: 0,
+          hive: null,
+        })),
+        progress: { total: 0, completed: 0, pending: 0, cancelled: 0, elapsedMinutes: null, averageMinutesPerHive: null, estimatedRemainingMinutes: null },
+      };
+      this.batches.push(b);
+      return json(this.batchOut(b), 201);
+    }
+    const b = this.batches.find((x) => x.id === id);
+    if (!b || !this.role(b.apiaryId)) return json({ statusCode: 404, message: 'Batch inspection not found' }, 404);
+    const writable = this.role(b.apiaryId) !== 'VIEWER';
+    if (method !== 'GET' && !writable) return json({ statusCode: 403, message: 'Forbidden' }, 403);
+    if (!sub && method === 'GET') return json(this.batchOut(b));
+    if (!sub && method === 'DELETE') {
+      this.batches = this.batches.filter((x) => x !== b);
+      return json({ message: 'Batch inspection deleted successfully' });
+    }
+    if (sub === 'start' && method === 'POST') {
+      if (b.status !== 'DRAFT') return bad('Can only start batch inspection from DRAFT status');
+      b.status = 'IN_PROGRESS';
+      b.startedAt = new Date().toISOString();
+      return json(this.batchOut(b), 201);
+    }
+    if (sub === 'current' && method === 'GET') {
+      if (b.status !== 'DRAFT' && b.status !== 'IN_PROGRESS') return bad('Batch inspection is not active or in draft status');
+      const c = this.batchCurrent(b);
+      return c ? json(c) : json({ statusCode: 404, message: 'No pending hives in this batch' }, 404);
+    }
+    if (sub === 'skip' && method === 'POST') {
+      if (b.status !== 'IN_PROGRESS') return bad('Batch inspection is not in progress');
+      const c = this.batchCurrent(b)!;
+      const e = b.hives.find((x) => x.id === c.batchInspectionHive.id)!;
+      e.order = Math.max(...b.hives.map((x) => x.order)) + 1;
+      e.skippedCount++;
+      return json(this.batchCurrent(b), 201);
+    }
+    if (sub === 'hives' && hiveId && method === 'DELETE') {
+      if (b.status === 'COMPLETED') return bad('Cannot cancel hives in completed batch');
+      for (const e of b.hives) if (e.hiveId === hiveId && e.status === 'PENDING') e.status = 'CANCELLED';
+      this.completeIfDone(b);
+      return json(this.batchOut(b));
+    }
+    if (sub === 'inspect' && method === 'POST') {
+      const given = body?.id as string | undefined;
+      const taken = given ? this.inspections.find((x) => x.id === given) : undefined;
+      if (taken) {
+        const ours = b.hives.some((e) => e.inspectionId === given && e.hiveId === body?.hiveId);
+        if (!ours) return json({ statusCode: 409, message: 'taken' }, 409);
+        return json({ inspection: created(taken), next: b.status === 'IN_PROGRESS' ? this.batchCurrent(b) : null });
+      }
+      if (b.status !== 'IN_PROGRESS') return bad('Batch inspection is not in progress');
+      const c = this.batchCurrent(b)!;
+      if (body?.hiveId !== c.batchInspectionHive.hiveId) return bad('Inspection hive does not match current hive in batch');
+      const ins = this.createInspection(body);
+      const e = b.hives.find((x) => x.id === c.batchInspectionHive.id)!;
+      Object.assign(e, { status: 'COMPLETED', inspectionId: ins.id, completedAt: new Date().toISOString() });
+      this.completeIfDone(b);
+      return json({ inspection: created(ins), next: b.status === 'IN_PROGRESS' ? this.batchCurrent(b) : null }, 201);
+    }
+    return json({ statusCode: 404, message: 'Not Found' }, 404);
   }
 
   private keeper(apiaryId: string): string {
@@ -555,27 +721,11 @@ export class FakeServer {
       }
       if (!id && method === 'POST') {
         const b = body as unknown as Omit<Inspection, 'actions'> & { actions?: ActionInput[] };
-        const h = this.hives.find((x) => x.id === b.hiveId)!;
         // An id of the client: a repeat for the same hive is 200 and changes nothing, else 409.
         const taken = b.id ? this.inspections.find((x) => x.id === b.id) : undefined;
         if (taken && taken.hiveId !== b.hiveId) return json({ statusCode: 409, message: 'taken' }, 409);
-        if (taken) return json({ id: taken.id, hiveId: taken.hiveId, status: taken.status, date: taken.date });
-        // newInspection: all day without isAllDay; a planned one has no observations.
-        const observations = b.observations ?? EMPTY_OBSERVATIONS;
-        const ins = inspection({
-          ...b,
-          isAllDay: b.isAllDay ?? true,
-          observations,
-          actions: [],
-          id: b.id ?? this.id('i'),
-          notes: b.notes || null,
-          score: scoreOf(observations),
-        });
-        ins.actions = (b.actions ?? []).map((a) => this.stored(a, h, { inspectionId: ins.id, date: ins.date }));
-        this.inspections.unshift(ins);
-        this.applyFrames(h, this.frames(ins.actions));
-        this.recomputeStatus(h);
-        return json({ id: ins.id, hiveId: ins.hiveId, status: ins.status, date: ins.date }, 201);
+        if (taken) return json(created(taken));
+        return json(created(this.createInspection(body)), 201);
       }
       const ins = this.inspections.find((x) => x.id === id);
       if (!ins) return notFound;
@@ -631,6 +781,8 @@ export class FakeServer {
         },
       );
     }
+
+    if (kind === 'batch-inspections') return this.batchRoute(method, url, p, body);
 
     if (kind === 'quick-checks') {
       if (!id && method === 'GET') {

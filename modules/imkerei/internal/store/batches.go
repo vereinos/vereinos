@@ -3,8 +3,10 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 )
 
@@ -89,9 +91,10 @@ type Batch struct {
 
 // BatchCurrent is the hive to inspect next: the first pending one in the
 // queue, its position (from 1) among all entries and whether entries come
-// before or after it.
+// before or after it. ApiaryID is that of the batch.
 type BatchCurrent struct {
 	Hive                 BatchHive
+	ApiaryID             string
 	Position             int
 	HasNext, HasPrevious bool
 }
@@ -132,7 +135,7 @@ func progress(b Batch, now time.Time) BatchProgress {
 func current(b Batch) (BatchCurrent, bool) {
 	for i, h := range b.Hives {
 		if h.Status == BatchHivePending {
-			return BatchCurrent{Hive: h, Position: i + 1, HasNext: i+1 < len(b.Hives), HasPrevious: i > 0}, true
+			return BatchCurrent{Hive: h, ApiaryID: b.ApiaryID, Position: i + 1, HasNext: i+1 < len(b.Hives), HasPrevious: i > 0}, true
 		}
 	}
 	return BatchCurrent{}, false
@@ -508,10 +511,29 @@ func (s *Store) CancelBatchHive(ctx context.Context, actor Actor, id, hiveID str
 // completed and completes the batch after its last hive, all in one
 // transaction. in.HiveID must be the current hive. It returns the
 // inspection and the next hive, nil after the last.
+//
+// A taken in.ID is ErrIDTaken, unless it is the inspection of an entry of
+// this batch for in.HiveID that the actor created: then nothing changes,
+// whatever the status of the batch, and the stored inspection comes back
+// with the current hive of today (nil unless IN_PROGRESS) and ErrReplay.
 func (s *Store) InspectBatchHive(ctx context.Context, actor Actor, id string, in Inspection) (Inspection, *BatchCurrent, error) {
 	var created Inspection
 	var next *BatchCurrent
 	_, err := s.changeBatch(ctx, actor, id, func(tx *sql.Tx, b Batch) error {
+		if in.ID != "" {
+			stored, replay, err := batchReplay(ctx, tx, actor, b, in)
+			if err != nil {
+				return err
+			}
+			if replay {
+				created = stored
+				if c, ok := current(b); ok && b.Status == BatchInProgress {
+					next = &c
+				}
+				// Rolls back the transaction, which changed nothing.
+				return ErrReplay
+			}
+		}
 		if b.Status != BatchInProgress {
 			return errNotInProgress
 		}
@@ -546,10 +568,40 @@ func (s *Store) InspectBatchHive(ctx context.Context, actor Actor, id string, in
 		}
 		return nil
 	})
+	if errors.Is(err, ErrReplay) {
+		return created, next, err
+	}
 	if err != nil {
 		return Inspection{}, nil, err
 	}
 	return created, next, nil
+}
+
+// batchReplay looks up in.ID among the inspections: true with the stored
+// inspection if b has it in an entry for in.HiveID and the actor created
+// it, ErrIDTaken if it exists otherwise and false if it does not exist.
+func batchReplay(ctx context.Context, tx *sql.Tx, actor Actor, b Batch, in Inspection) (Inspection, bool, error) {
+	var hive, status, date string
+	var by sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT hive_id, status, date, created_by_sub FROM inspections WHERE id = ?`, in.ID).
+		Scan(&hive, &status, &date, &by)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Inspection{}, false, nil
+	}
+	if err != nil {
+		return Inspection{}, false, fmt.Errorf("store: inspect batch hive: %w", err)
+	}
+	ours := slices.ContainsFunc(b.Hives, func(h BatchHive) bool {
+		return h.HiveID == in.HiveID && h.InspectionID != nil && *h.InspectionID == in.ID
+	})
+	if !ours || hive != in.HiveID || !by.Valid || by.String != actor.Sub {
+		return Inspection{}, false, ErrIDTaken
+	}
+	stored := Inspection{ID: in.ID, HiveID: hive, Status: status}
+	if stored.Date, err = parseTime(date); err != nil {
+		return Inspection{}, false, err
+	}
+	return stored, true, nil
 }
 
 // completeIfDone completes batch id once no entry is pending
