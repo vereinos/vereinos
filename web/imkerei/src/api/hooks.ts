@@ -10,7 +10,7 @@ import { bindAccount, offlineApiaries, offlineApiary, offlineMe, offlineRound, r
 import { enqueue, queueable, queueState } from '@/lib/queue';
 import { Commands, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
 import { signedIn } from '@/lib/session';
-import { accountBound } from '@/lib/sync';
+import { accountBound, accountUnbound } from '@/lib/sync';
 import type { ActionInput, Apiary, ApiaryInput, ApiaryList, BoxInput, HiveInput, HiveSettings, Me, Round, SplitInput, UserFeedTypeInput } from '@/types';
 
 export const keys = {
@@ -122,6 +122,7 @@ export function useMe() {
           signedIn();
           // Sending waits until the store holds this account only.
           if (await bindAccount(me)) accountBound(me.account ?? '');
+          else accountUnbound();
           return me;
         },
         offlineMe,

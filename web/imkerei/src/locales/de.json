@@ -736,6 +736,7 @@
     "hint": "Was ohne Netz gespeichert wurde, wartet hier auf diesem Gerät und wird übertragen, sobald wieder Netz da ist.",
     "offline": "Gerade ohne Netz – übertragen wird, sobald wieder Netz da ist.",
     "paused": "Die Anmeldung ist abgelaufen. Nach dem Anmelden geht die Übertragung weiter.",
+    "wrongAccount": "Diese Einträge gehören zu einem anderen Konto. Bitte melde dich mit dem Konto an, mit dem du sie erfasst hast. Bis dahin wird nichts übertragen und nichts gelöscht.",
     "unavailable": "Dieser Browser kann nichts ohne Netz speichern.",
     "empty": "Nichts wartet auf Übertragung.",
     "full": "Warteschlange voll – bitte erst übertragen.",

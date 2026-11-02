@@ -17,9 +17,9 @@ import {
   removeCommand,
   snapshotKeys,
 } from './lib/queue';
-import { createInspectionCommand, createQuickCheckCommand, type SaveCommand, updateInspectionCommand } from './lib/save';
+import { createInspectionCommand, createQuickCheckCommand, type SaveCommand, submit, updateInspectionCommand } from './lib/save';
 import { signIn } from './lib/session';
-import { accountBound, backoff, outcome, startSync, syncNow } from './lib/sync';
+import { accountBound, accountUnbound, backoff, outcome, startSync, syncNow } from './lib/sync';
 import { apiary, FakeServer, hive, ME } from './test/fake-server';
 import { button, click, controls, flush, renderApp } from './test/helpers';
 import { setOnline } from './test/setup';
@@ -247,6 +247,7 @@ describe('sync', () => {
       [503, 'retry'],
       [429, 'retry'],
       [401, 'pause'],
+      [412, 'account'],
       [400, 'conflict'],
       [403, 'conflict'],
       [404, 'conflict'],
@@ -722,6 +723,100 @@ describe('two accounts on one device', () => {
     await syncNow();
     expect(e.id).toBeTruthy();
     expect(await listCommands()).toEqual([]);
+    stop();
+  });
+});
+
+describe('the account of the session', () => {
+  const posts = (server: FakeServer) => server.calls().filter((c) => !c.startsWith('GET'));
+
+  it('the sync names the bound account with every command; other saving does not', async () => {
+    await bindAccount(ME);
+    await enqueue(create('h1', 1000), LABEL, 'h1');
+    await enqueue(at(createQuickCheckCommand({ apiaryId: 'a1', hiveId: 'h1', date: NOW.toISOString(), tags: ['calm'] }), 2000), LABEL, 'h1');
+    const server = new FakeServer().install();
+    seed(server);
+    const stop = startSync();
+    accountBound(ME.account!);
+    await until(async () => (await listCommands()).length === 0);
+    expect(posts(server)).toEqual(['POST /api/inspections', 'POST /api/quick-checks']);
+    expect(server.accounts()).toEqual([ME.account, ME.account]);
+    await submit(createInspectionCommand({ hiveId: 'h2', date: NOW.toISOString(), status: 'COMPLETED', observations: {} }));
+    expect(server.accounts()).toEqual([ME.account, ME.account, undefined]);
+    stop();
+  });
+
+  it('412 stops and keeps everything, /queue says so; bound to the same account again it goes on', async () => {
+    await bindAccount(ME);
+    const first = await enqueue(create('h1', 1000), LABEL, 'h1');
+    const second = await enqueue(create('h2', 2000), { ...LABEL, hiveName: 'Volk 2' }, 'h2');
+    const server = new FakeServer().install();
+    seed(server);
+    server.fail['POST /api/inspections'] = 412;
+    const app = await renderApp({ path: '/queue' });
+    await until(() => queueState().wrongAccount);
+    expect(queueState().paused).toBe(true);
+    expect(posts(server)).toEqual(['POST /api/inspections']);
+    expect(server.lastBody('POST', '/api/inspections').id).toBe(first.body.id);
+    expect((await listCommands()).map((e) => [e.id, e.state, e.attempts, e.nextTryAt])).toEqual([
+      [first.id, 'waiting', 0, 0],
+      [second.id, 'waiting', 0, 0],
+    ]);
+    await until(() => app.text().includes('Diese Einträge gehören zu einem anderen Konto.'));
+    expect(app.text()).not.toContain('Die Anmeldung ist abgelaufen.');
+    await syncNow({ force: true });
+    expect(posts(server)).toHaveLength(1);
+
+    delete server.fail['POST /api/inspections'];
+    accountBound(ME.account!);
+    await until(async () => (await listCommands()).length === 0);
+    expect(queueState()).toMatchObject({ paused: false, wrongAccount: false });
+    expect(posts(server)).toEqual(['POST /api/inspections', 'POST /api/inspections', 'POST /api/inspections']);
+    await until(() => !app.text().includes('Diese Einträge gehören zu einem anderen Konto.'));
+  });
+
+  it('a tab that bound one account sends nothing once binding the next one failed', async () => {
+    await bindAccount(ME);
+    accountBound(ME.account!);
+    await syncNow();
+    await enqueue(create('h1', 1000), LABEL, 'h1');
+    const server = new FakeServer().install();
+    seed(server);
+    server.me = { ...ME, account: 'someone-else' };
+    const transaction = IDBDatabase.prototype.transaction;
+    const spy = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, names, mode, options) {
+      // Only clearAll opens all three stores at once.
+      if (Array.isArray(names) && names.length === 3) throw new DOMException('broken', 'UnknownError');
+      return transaction.call(this, names, mode, options);
+    });
+    try {
+      const app = await renderApp({ path: '/apiaries' });
+      await until(() => app.text().includes('Garten am Bach'));
+      for (let i = 0; i < 10; i++) await flush();
+      // The store still holds the first account, as does this tab without accountUnbound.
+      expect((await getMeta())?.account).toBe(ME.account);
+      await syncNow();
+      await syncNow({ force: true });
+      expect(posts(server)).toEqual([]);
+      expect(await listCommands()).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('accountUnbound alone stops sending until the next bind', async () => {
+    await bindAccount(ME);
+    const sent: string[] = [];
+    const stop = startSync({ send: async (e) => void sent.push(e.id) });
+    accountBound(ME.account!);
+    await syncNow();
+    accountUnbound();
+    const e = await enqueue(create('h1', 1000), LABEL, 'h1');
+    await syncNow({ force: true });
+    expect(sent).toEqual([]);
+    accountBound(ME.account!);
+    await until(() => sent.length === 1);
+    expect(sent).toEqual([e.id]);
     stop();
   });
 });

@@ -3,7 +3,9 @@
 // becomes visible and every 30 s while entries wait. Strictly one after the
 // other by createdAt, so a PATCH of an inspection made offline goes after
 // its POST; only in one tab at a time (Web Locks; without them repeats are
-// harmless, as the module takes the same ID only once).
+// harmless, as the module takes the same ID only once). Each command names
+// the account the tab bound; the module answers 412 when the session is of
+// another one, and the run stops without dropping anything.
 import { ApiError } from './api';
 import {
   getMeta,
@@ -23,13 +25,14 @@ export const SYNC_EVERY_MS = 30_000;
 const FIRST_WAIT_MS = 30_000;
 const MAX_WAIT_MS = 10 * 60_000;
 
-export type Outcome = 'done' | 'retry' | 'pause' | 'conflict';
+export type Outcome = 'done' | 'retry' | 'pause' | 'account' | 'conflict';
 
 /** What an answer means for an entry. */
 export function outcome(status: number): Outcome {
   if (status >= 200 && status < 300) return 'done';
   if (status === 0 || status === 429 || status >= 500) return 'retry';
   if (status === 401) return 'pause';
+  if (status === 412) return 'account';
   return 'conflict';
 }
 
@@ -39,8 +42,11 @@ export function backoff(attempts: number): number {
 }
 
 export interface SyncOptions {
-  /** Sends one command; the default goes through lib/save.ts without a sign-in redirect. */
-  send?: (entry: QueueEntry) => Promise<unknown>;
+  /**
+   * Sends one command; the default goes through lib/save.ts without a
+   * sign-in redirect and with the account the tab bound.
+   */
+  send?: (entry: QueueEntry, account: string) => Promise<unknown>;
   now?: () => number;
   /** After at least one entry went through (the queries of saved data load anew). */
   onSaved?: () => unknown;
@@ -51,7 +57,8 @@ let options: SyncOptions = {};
 let account: string | null = null;
 let running: Promise<void> | null = null;
 
-const send = (e: QueueEntry) => (options.send ?? ((x: QueueEntry) => submit(x, { signIn: false })))(e);
+const send = (e: QueueEntry, bound: string) =>
+  (options.send ?? ((x: QueueEntry, a: string) => submit(x, { signIn: false, account: a })))(e, bound);
 const now = () => (options.now ?? Date.now)();
 
 async function run(force: boolean): Promise<void> {
@@ -69,12 +76,13 @@ async function run(force: boolean): Promise<void> {
       // Waiting for its next try keeps the order: nothing after it goes first.
       if (!force && e.nextTryAt > now()) break;
       // Another tab bound another account: the queue is no longer this tab's.
-      if ((await getMeta())?.account !== account) break;
+      const bound = account;
+      if (bound === null || (await getMeta())?.account !== bound) break;
       setQueueState({ sending: true });
       if (!(await updateCommand({ ...e, state: 'sending' }))) continue;
       let status = 200;
       try {
-        await send(e);
+        await send(e, bound);
       } catch (err) {
         status = err instanceof ApiError ? err.status : 0;
       }
@@ -89,9 +97,9 @@ async function run(force: boolean): Promise<void> {
         held.add(e.hiveId);
         continue;
       }
-      if (result === 'pause') {
+      if (result === 'pause' || result === 'account') {
         await updateCommand({ ...e, state: 'waiting' });
-        setQueueState({ paused: true });
+        setQueueState(result === 'account' ? { paused: true, wrongAccount: true } : { paused: true });
         break;
       }
       const attempts = e.attempts + 1;
@@ -144,8 +152,16 @@ export async function discard(id: string): Promise<void> {
  */
 export function accountBound(bound: string): void {
   account = bound;
-  setQueueState({ paused: false });
+  setQueueState({ paused: false, wrongAccount: false });
   void syncNow();
+}
+
+/**
+ * /api/me answered but bindAccount failed: the stored entries may be of
+ * the previous person, so this tab sends nothing until a bind succeeds.
+ */
+export function accountUnbound(): void {
+  account = null;
 }
 
 /** Starts the triggers; returns the function that stops them. */
