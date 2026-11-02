@@ -25,6 +25,10 @@ type batchT struct {
 		InspectionID *string `json:"inspectionId"`
 		CompletedAt  *string `json:"completedAt"`
 		SkippedCount int     `json:"skippedCount"`
+		Hive         *struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"hive"`
 	} `json:"hives"`
 	Progress struct {
 		Total                     int      `json:"total"`
@@ -43,6 +47,9 @@ type currentT struct {
 		HiveID       string `json:"hiveId"`
 		Order        int    `json:"order"`
 		SkippedCount int    `json:"skippedCount"`
+		Hive         *struct {
+			Name string `json:"name"`
+		} `json:"hive"`
 	} `json:"batchInspectionHive"`
 	Position    int  `json:"position"`
 	HasNext     bool `json:"hasNext"`
@@ -496,6 +503,30 @@ func TestMoveHiveLeavesBatches(t *testing.T) {
 	if b = s.batch(s.anna, alone.ID); b.Status != "COMPLETED" || b.Hives[0].Status != "CANCELLED" {
 		t.Fatalf("batch of the moved hive alone: %+v", b)
 	}
+	// The entry keeps hiveId, but the hive at another apiary is null
+	// everywhere (2c-ii); the hive still there keeps its details.
+	b = s.batch(s.anna, both.ID)
+	if b.Hives[0].HiveID != s.h.ID || b.Hives[0].Hive != nil || b.Hives[1].Hive == nil || b.Hives[1].Hive.Name != "Volk 2" {
+		t.Fatalf("hives after the move: %+v", b.Hives)
+	}
+	var listed []batchT
+	decodeBody(t, s.call(s.clara, "GET", "/api/batch-inspections?apiaryId="+s.a.ID, nil), &listed)
+	for _, x := range listed {
+		for _, h := range x.Hives {
+			if h.HiveID == s.h.ID && h.Hive != nil {
+				t.Fatalf("the list shows the moved hive: %+v", x)
+			}
+		}
+	}
+	if w := s.call(s.clara, "GET", "/api/batch-inspections?apiaryId="+s.a.ID, nil); strings.Contains(w.Body.String(), `"Volk 1"`) {
+		t.Fatalf("the list names the moved hive: %s", w.Body.String())
+	}
+	// current shows the entry of the hive that stayed, with its details.
+	var cur currentT
+	decodeBody(t, s.call(s.anna, "GET", "/api/batch-inspections/"+both.ID+"/current", nil), &cur)
+	if cur.BatchInspectionHive.HiveID != y.ID || cur.BatchInspectionHive.Hive == nil {
+		t.Fatalf("current after the move: %+v", cur)
+	}
 	// Back in A, nothing comes back to life; a batch of C keeps it.
 	inC := s.newBatch(s.anna, c.ID, s.h.ID)
 	mustStatus(t, s.call(s.anna, "PATCH", "/api/hives/"+s.h.ID, map[string]any{"notes": "umgezogen"}), http.StatusOK)
@@ -559,5 +590,111 @@ func TestBatchIDOR(t *testing.T) {
 	mustStatus(t, s.call(s.dieter, "GET", "/api/quick-checks/"+q.ID, nil), http.StatusOK)
 	if n := s.count("quick_checks", "note = 'x'"); n != 0 {
 		t.Fatalf("%d quick checks stored", n)
+	}
+}
+
+// TestBatchInspectReplay: inspect with the id of the client is taken once;
+// a repeat by the same person for the same entry answers 200 with what is
+// stored, also after the end of the batch, and changes nothing.
+func TestBatchInspectReplay(t *testing.T) {
+	s := newShared(t)
+	var y idJSON
+	decodeBody(t, s.call(s.anna, "POST", "/api/hives", map[string]any{"name": "Volk 2", "apiaryId": s.a.ID}), &y)
+	mustStatus(t, s.call(s.anna, "PUT", "/api/hives/"+s.h.ID+"/boxes", map[string]any{"boxes": []any{box(0, 10, "BROOD", nil)}}),
+		http.StatusOK)
+	b := s.newBatch(s.anna, s.a.ID, s.h.ID, y.ID)
+	path := "/api/batch-inspections/" + b.ID
+	mustStatus(t, s.call(s.anna, "POST", path+"/start", nil), http.StatusCreated)
+	other := s.newBatch(s.anna, s.a.ID, s.h.ID)
+	mustStatus(t, s.call(s.anna, "POST", "/api/batch-inspections/"+other.ID+"/start", nil), http.StatusCreated)
+	const id, last, single = "7d0c6a8e-1f2b-4c3d-9e4f-5a6b7c8d9e0f", "9f2e8c0a-3b4d-4e5f-8a7b-8c9d0e1f2a3b", "8e1d7b9f-2a3c-4d5e-8f60-718293a4b5c6"
+	body := func(id, hive string) map[string]any {
+		return map[string]any{"id": id, "hiveId": hive, "date": "2026-10-25T10:00:00.000Z", "notes": "Geheimnotiz",
+			"actions": []any{frame(2), action("NOTE", map[string]any{"content": "Windel"}, nil)}}
+	}
+	first := s.call(s.bernd, "POST", path+"/inspect", body(id, s.h.ID))
+	mustStatus(t, first, http.StatusCreated)
+	var res inspectT
+	decodeBody(t, first, &res)
+	if res.Inspection.ID != id || res.Next == nil || res.Next.BatchInspectionHive.HiveID != y.ID {
+		t.Fatalf("first inspect: %s", first.Body.String())
+	}
+	done := s.batch(s.anna, b.ID).Hives[0].CompletedAt
+	actions := s.count("actions", "inspection_id = ?", id)
+	s.now = s.now.Add(10 * time.Minute)
+	// An inspection of Bernd outside the batch, for the current hive.
+	mustStatus(t, s.call(s.bernd, "POST", "/api/inspections", map[string]any{"id": single, "hiveId": y.ID, "date": "2026-10-25T10:00:00.000Z"}),
+		http.StatusCreated)
+
+	for _, tc := range []struct {
+		name   string
+		who    *http.Cookie
+		path   string
+		body   map[string]any
+		status int
+	}{
+		{"repeat", s.bernd, path, body(id, s.h.ID), http.StatusOK},
+		{"repeat with an upper-case id", s.bernd, path, body(strings.ToUpper(id), s.h.ID), http.StatusOK},
+		{"repeat with other fields", s.bernd, path, func() map[string]any {
+			x := body(id, s.h.ID)
+			x["notes"], x["actions"] = "anders", []any{frame(5)}
+			return x
+		}(), http.StatusOK},
+		{"another person", s.anna, path, body(id, s.h.ID), http.StatusConflict},
+		{"another hive", s.bernd, path, body(id, y.ID), http.StatusConflict},
+		{"another batch", s.bernd, "/api/batch-inspections/" + other.ID, body(id, s.h.ID), http.StatusConflict},
+		{"id of POST /api/inspections", s.bernd, path, body(single, y.ID), http.StatusConflict},
+		{"viewer", s.clara, path, body(id, s.h.ID), http.StatusForbidden},
+		{"no access", s.dieter, path, body(id, s.h.ID), http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := s.call(tc.who, "POST", tc.path+"/inspect", tc.body)
+			mustStatus(t, w, tc.status)
+			if tc.status == http.StatusOK {
+				var got inspectT
+				decodeBody(t, w, &got)
+				if got.Inspection != res.Inspection || got.Next == nil || got.Next.BatchInspectionHive.HiveID != y.ID {
+					t.Errorf("answer %s, want %s", w.Body.String(), first.Body.String())
+				}
+			}
+			if tc.status != http.StatusOK && strings.Contains(w.Body.String(), "Geheimnotiz") {
+				t.Errorf("the answer shows the inspection: %s", w.Body.String())
+			}
+		})
+	}
+	if n := s.count("inspections", "id = ? AND notes = 'Geheimnotiz'", id); n != 1 || s.count("inspections", "hive_id = ?", s.h.ID) != 2 {
+		t.Fatal("a repeat changed or added an inspection")
+	}
+	if n := s.count("actions", "inspection_id = ?", id); n != actions || n != 2 {
+		t.Fatalf("%d actions, want %d", n, actions)
+	}
+	if got := s.frames(s.anna, s.h.ID); len(got) != 1 || got[0] != 12 {
+		t.Fatalf("frames after the repeats: %v", got)
+	}
+	after := s.batch(s.anna, b.ID)
+	if h := after.Hives[0]; h.CompletedAt == nil || done == nil || *h.CompletedAt != *done || after.Progress.Completed != 1 {
+		t.Fatalf("entry after the repeats: %+v", after)
+	}
+
+	// After the last hive the batch is COMPLETED; repeats still answer 200
+	// with next null, not 400.
+	w := s.call(s.bernd, "POST", path+"/inspect", body(last, y.ID))
+	mustStatus(t, w, http.StatusCreated)
+	if !strings.Contains(w.Body.String(), `"next":null`) {
+		t.Fatalf("inspect of the last hive: %s", w.Body.String())
+	}
+	for _, x := range []struct{ id, hive string }{{last, y.ID}, {id, s.h.ID}} {
+		w := s.call(s.bernd, "POST", path+"/inspect", body(x.id, x.hive))
+		mustStatus(t, w, http.StatusOK)
+		var got inspectT
+		decodeBody(t, w, &got)
+		if got.Inspection.ID != x.id || got.Next != nil {
+			t.Fatalf("repeat after the end: %s", w.Body.String())
+		}
+	}
+	mustStatus(t, s.call(s.clara, "POST", path+"/inspect", body(last, y.ID)), http.StatusForbidden)
+	mustStatus(t, s.call(s.dieter, "POST", path+"/inspect", body(last, y.ID)), http.StatusNotFound)
+	if b := s.batch(s.anna, b.ID); b.Status != "COMPLETED" || s.count("inspections", "hive_id = ?", y.ID) != 2 {
+		t.Fatalf("batch after the repeats: %+v", b)
 	}
 }

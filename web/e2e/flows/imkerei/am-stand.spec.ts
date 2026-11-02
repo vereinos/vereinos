@@ -6,6 +6,9 @@ import { createApiary, createHive, names, signIn, t } from './steps.ts';
 // for today → "Runde starten" → hive 1 with tiles and steppers saved →
 // hive 2 quick check, then "Jetzt nicht" → "1 von 2" → the planned
 // inspection is completed (no second one), the quick check stands at hive 2.
+// AK 8 of imkerei-sammel-durchsicht-64b6: at the same apiary a batch
+// inspection with hive 2 moved up → hive 2 "Jetzt nicht" → hive 1 saved →
+// hive 2 saved → "2 durchgesehen", no open batch left at the apiary.
 test('Am Stand', async ({ page, vos }, info) => {
   const n = names(info, 'Am Stand');
   const first = `${n.hive} 1`;
@@ -93,4 +96,46 @@ test('Am Stand', async ({ page, vos }, info) => {
   await expect(checks.getByText('Flugloch verengt')).toBeVisible();
   await expect(checks.getByText(t('observation.additional.calm'), { exact: true })).toBeVisible();
   await vos.check('Volk 2 mit Schnellkontrolle');
+
+  // The batch inspection: hive 2 first.
+  await crumbs.getByRole('link', { name: n.apiary }).click();
+  await expect(page.getByRole('heading', { level: 1, name: n.apiary })).toBeVisible();
+  await expect(page.getByText(startsWith(t('batch.roundOrBatch').slice(0, 40)))).toBeVisible();
+  const batchStart = page.getByRole('button', { name: t('batch.start'), exact: true });
+  expect((await batchStart.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await batchStart.click();
+  await expect(page.getByRole('heading', { level: 1, name: t('batch.newTitle') })).toBeVisible();
+  const up = page.getByRole('button', { name: t('batch.up', { name: second }), exact: true });
+  expect((await up.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+  await up.click();
+  await expect(page.getByRole('listitem').filter({ hasText: second }).getByRole('button', { name: t('batch.up', { name: second }) })).toBeDisabled();
+  await vos.check('Sammel-Durchsicht anlegen');
+  await page.getByRole('button', { name: t('batch.create'), exact: true }).click();
+
+  const hiveHeading = (name: string) => page.getByRole('heading', { level: 2, name, exact: true });
+  const status = page.getByRole('status').filter({ hasText: t('batch.position', { position: 1, total: 2 }) });
+  await expect(hiveHeading(second)).toBeVisible();
+  await expect(status).toBeVisible();
+  await vos.check('Sammel-Durchsicht: Volk 2');
+  await page.getByRole('button', { name: t('batch.notNow'), exact: true }).click();
+
+  // Hive 1, inspected today already by the round: the hint, the form stays.
+  await expect(hiveHeading(first)).toBeVisible();
+  await expect(page.getByText(t('round.doneEarlier'))).toBeVisible();
+  await page.getByLabel(t('inspection.field.notes')).fill('Sammel-Durchsicht');
+  await page.getByRole('button', { name: t('batch.saveNext'), exact: true }).click();
+  await expect(hiveHeading(second)).toBeVisible();
+  await expect(page.getByText(t('batch.saved', { name: first }))).toBeVisible();
+  await page.getByRole('button', { name: t('batch.saveNext'), exact: true }).click();
+
+  // The end: two inspected, nothing open at the apiary any more.
+  await expect(page.getByRole('heading', { level: 1, name: t('batch.finished') })).toBeVisible();
+  await expect(
+    page.getByText(startsWith(t('batch.finishedText_other', { done: 2, left: 0, count: 0 }).replace(/ 0 .*$/, ''))),
+  ).toBeVisible();
+  await vos.check('Sammel-Durchsicht fertig');
+  await page.getByRole('link', { name: t('batch.back'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: n.apiary })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('batch.start'), exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: t('batch.listTitle') })).toHaveCount(0);
 });

@@ -1,4 +1,5 @@
-// The one place that writes inspections and quick checks. A command is plain
+// The one place that writes inspections and quick checks, also those of a
+// batch inspection. A command is plain
 // JSON, so a later stage (2g) can keep it in a queue as it is. A new record
 // gets its ID here, in the browser: the module takes a repeat of the same
 // command as the same record (200 instead of 201), so sending it again after
@@ -6,7 +7,7 @@
 import type { InspectionInput, QuickCheckInput } from '@/types';
 import { ApiError, request } from './api';
 
-export type SaveKind = 'inspection.create' | 'inspection.update' | 'quickCheck.create';
+export type SaveKind = 'inspection.create' | 'inspection.update' | 'quickCheck.create' | 'batch.inspect';
 
 export interface SaveCommand {
   /** The ID of the command itself, not of the record. */
@@ -19,7 +20,7 @@ export interface SaveCommand {
   createdAt: string;
 }
 
-/** What the module answers to all three: the record in short. */
+/** What the module answers to the first three: the record in short (batch.inspect: BatchInspected). */
 export interface Saved {
   id: string;
 }
@@ -61,6 +62,19 @@ export function updateInspectionCommand(id: string, patch: Partial<Omit<Inspecti
 /** POST /api/quick-checks with an ID of its own, like an inspection. */
 export function createQuickCheckCommand(input: QuickCheckInput & { id?: string }): SaveCommand {
   return command('quickCheck.create', 'POST', '/api/quick-checks', plain({ ...input, id: input.id ?? newId() }));
+}
+
+/**
+ * POST /api/batch-inspections/{id}/inspect: the inspection of the current
+ * hive of a batch, with an ID of its own like a new inspection.
+ */
+export function batchInspectCommand(batchId: string, input: InspectionCreate): SaveCommand {
+  return command(
+    'batch.inspect',
+    'POST',
+    `/api/batch-inspections/${encodeURIComponent(batchId)}/inspect`,
+    plain({ ...input, id: input.id ?? newId() }),
+  );
 }
 
 /**

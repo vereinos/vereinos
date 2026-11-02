@@ -7,7 +7,8 @@ import { useOfflineReason } from './offline-reason';
  * Asks before something is deleted, in a native modal <dialog> (no
  * library: those add <style> elements the CSP blocks). The focus starts on
  * "Cancel"; Escape cancels too. Without network the confirm button is off
- * and says why. children go between the text and the buttons.
+ * and says why, unless it needs no network (offlineOk, e.g. leaving a
+ * page). children go between the text and the buttons.
  */
 export function ConfirmDialog({
   open,
@@ -16,6 +17,7 @@ export function ConfirmDialog({
   confirm,
   busy = false,
   disabled = false,
+  offlineOk = false,
   onConfirm,
   onCancel,
   children,
@@ -26,6 +28,7 @@ export function ConfirmDialog({
   confirm: string;
   busy?: boolean;
   disabled?: boolean;
+  offlineOk?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
   children?: ReactNode;
@@ -67,7 +70,7 @@ export function ConfirmDialog({
         {text}
       </p>
       {children}
-      {offline.reason}
+      {!offlineOk && offline.reason}
       <div className="flex flex-wrap justify-end gap-2">
         <Button ref={cancelRef} type="button" variant="ghost" onClick={onCancel} autoFocus>
           {t('action.cancel')}
@@ -76,8 +79,8 @@ export function ConfirmDialog({
           type="button"
           variant="destructive"
           onClick={onConfirm}
-          disabled={busy || disabled || !offline.online}
-          aria-describedby={offline.describedBy}
+          disabled={busy || disabled || (!offlineOk && !offline.online)}
+          aria-describedby={offlineOk ? undefined : offline.describedBy}
         >
           {confirm}
         </Button>

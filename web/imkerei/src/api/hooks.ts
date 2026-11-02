@@ -29,6 +29,14 @@ export const keys = {
   rounds: ['round'] as const,
   round: (apiaryId: string) => ['round', apiaryId] as const,
   quickChecks: ['quick-checks'] as const,
+  batches: ['batch-inspections'] as const,
+  batchesOf: (apiaryId: string) => ['batch-inspections', 'list', apiaryId] as const,
+  batch: (id: string) => ['batch-inspections', id] as const,
+  /**
+   * Not below keys.batches: the page sets it from the answers of inspect
+   * and skip, and a refetch after the last hive would only fail (400).
+   */
+  batchCurrent: (id: string) => ['batch-current', id] as const,
   quickChecksOf: (hiveId: string) => ['quick-checks', 'list', hiveId] as const,
   frameSizes: ['frame-sizes'] as const,
   feedTypes: ['feed-types'] as const,
@@ -240,38 +248,107 @@ export function useDueInspections(apiaryId: string | undefined) {
 
 /**
  * Everything a saved inspection or quick check may change: score, boxes and
- * status of the hive, the actions, the round and the quick checks.
+ * status of the hive, the actions, the round, the quick checks and the
+ * batch inspections.
  */
 function invalidateSaved(qc: QueryClient) {
   return Promise.all(
-    [keys.inspections, keys.hives, keys.actions, keys.rounds, keys.quickChecks].map((queryKey) => qc.invalidateQueries({ queryKey })),
+    [keys.inspections, keys.hives, keys.actions, keys.rounds, keys.quickChecks, keys.batches].map((queryKey) =>
+      qc.invalidateQueries({ queryKey }),
+    ),
   );
 }
 
-export type SubmitOptions = MutateOptions<Saved, unknown, { scope: string; cmd: SaveCommand }>;
+export type SubmitOptions<T = Saved> = MutateOptions<T, unknown, { scope: string; cmd: SaveCommand }>;
 
 /**
  * Saves inspections and quick checks through lib/save.ts. send keeps the
  * command of an input per scope: trying again after a failure sends the same
  * command with the same ID, a new input makes a new one (Commands).
  */
-export function useSubmit() {
+export function useSubmit<T = Saved>() {
   const qc = useQueryClient();
   const [commands] = useState(() => new Commands());
   const mutation = useMutation({
-    mutationFn: ({ cmd }: { scope: string; cmd: SaveCommand }) => submit(cmd),
+    mutationFn: ({ cmd }: { scope: string; cmd: SaveCommand }) => submit<T>(cmd),
     onSuccess: () => invalidateSaved(qc),
     onSettled: (_data, error, { scope }) => commands.settle(scope, error ?? undefined),
   });
   return {
     ...mutation,
-    send: (scope: string, input: unknown, build: () => SaveCommand, options?: SubmitOptions) =>
+    send: (scope: string, input: unknown, build: () => SaveCommand, options?: SubmitOptions<T>) =>
       mutation.mutate({ scope, cmd: commands.for(scope, input, build) }, options),
   };
 }
 
 export function useRound(apiaryId: string | undefined) {
   return useQuery({ queryKey: keys.round(apiaryId ?? ''), queryFn: () => api.round(apiaryId!), enabled: !!apiaryId });
+}
+
+/** The batch inspections of an apiary; enabled false skips the call (no right to use them). */
+export function useBatches(apiaryId: string | undefined, enabled = true) {
+  return useQuery({ queryKey: keys.batchesOf(apiaryId ?? ''), queryFn: () => api.batches(apiaryId!), enabled: enabled && !!apiaryId });
+}
+
+export function useBatch(id: string | undefined) {
+  return useQuery({ queryKey: keys.batch(id ?? ''), queryFn: () => api.batch(id!), enabled: !!id });
+}
+
+export function useBatchCurrent(id: string | undefined, enabled: boolean) {
+  return useQuery({ queryKey: keys.batchCurrent(id ?? ''), queryFn: () => api.currentBatchHive(id!), enabled: enabled && !!id });
+}
+
+/** Creates a batch inspection as a draft and starts it; a failed start leaves the draft (startError). */
+export function useCreateBatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { name: string; apiaryId: string; hiveIds: string[] }) => {
+      const created = await api.createBatch(input);
+      try {
+        return { batch: await api.startBatch(created.id), startError: null };
+      } catch (e) {
+        return { batch: created, startError: e };
+      }
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.batches }),
+  });
+}
+
+export function useStartBatch() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (id: string) => api.startBatch(id), onSuccess: () => qc.invalidateQueries({ queryKey: keys.batches }) });
+}
+
+export function useDeleteBatch() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.deleteBatch(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.batches }),
+  });
+}
+
+/** "Jetzt nicht": the answer is the new current hive. */
+export function useSkipBatchHive(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.skipBatchHive(id),
+    onSuccess: async (next) => {
+      qc.setQueryData(keys.batchCurrent(id), next);
+      await qc.invalidateQueries({ queryKey: keys.batches });
+    },
+  });
+}
+
+/** "Volk auslassen": the answer is the batch, completed once nothing is pending. */
+export function useCancelBatchHive(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (hiveId: string) => api.cancelBatchHive(id, hiveId),
+    onSuccess: async (batch) => {
+      qc.setQueryData(keys.batch(id), batch);
+      await qc.invalidateQueries({ queryKey: keys.batches });
+    },
+  });
 }
 
 export function useQuickChecks(hiveId: string | undefined) {

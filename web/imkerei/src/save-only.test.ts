@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-// Acceptance rule (2c-i): inspections and quick checks are written only
-// through lib/save.ts, so the offline queue of 2g has one place to hook in.
+// Acceptance rule (2c-i, 2c-ii): inspections, quick checks and the
+// inspections of a batch are written only through lib/save.ts, so the
+// offline queue of 2g has one place to hook in.
 const sources = import.meta.glob(['./**/*.{ts,tsx}', '!./**/*.test.{ts,tsx}', '!./test/**'], {
   query: '?raw',
   import: 'default',
@@ -9,7 +10,8 @@ const sources = import.meta.glob(['./**/*.{ts,tsx}', '!./**/*.test.{ts,tsx}', '!
 }) as Record<string, string>;
 
 /** A method followed by one of the paths, as request('POST', '/api/…') or fetch(… { method: 'PATCH' }) would have them. */
-const WRITE = /['"](?:POST|PATCH)['"][\s\S]{0,80}\/api\/(?:inspections|quick-checks)\b|\/api\/(?:inspections|quick-checks)\b[^\n]*\n?[^\n]*method:\s*['"](?:POST|PATCH)/;
+const PATHS = String.raw`\/api\/(?:inspections|quick-checks|batch-inspections\/[^\s'"]*?\/inspect)\b`;
+const WRITE = new RegExp(String.raw`['"](?:POST|PATCH)['"][\s\S]{0,80}${PATHS}|${PATHS}[^\n]*\n?[^\n]*method:\s*['"](?:POST|PATCH)`);
 
 const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
@@ -31,5 +33,9 @@ describe('writes of inspections and quick checks', () => {
     expect("request('PATCH', `/api/inspections/${id(x)}`, { status })").toMatch(WRITE);
     expect(`fetch('/api/quick-checks', {\n  method: 'POST',`).toMatch(WRITE);
     expect(`request<Inspection[]>('GET', '/api/inspections?hiveId=1')`).not.toMatch(WRITE);
+    expect("request<BatchInspected>('POST', `/api/batch-inspections/${id(batchId)}/inspect`, body)").toMatch(WRITE);
+    expect("fetch(`/api/batch-inspections/${b}/inspect`, {\n  method: 'POST',").toMatch(WRITE);
+    expect("request<BatchCurrent>('POST', `/api/batch-inspections/${id(batchId)}/skip`)").not.toMatch(WRITE);
+    expect("request<Batch>('POST', '/api/batch-inspections', input)").not.toMatch(WRITE);
   });
 });
