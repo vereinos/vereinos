@@ -36,15 +36,20 @@ export class ApiError extends Error {
 /**
  * The one fetch of the UI; lib/save.ts sends its commands through it. A 401
  * starts the sign-in, unless signIn is false (the offline sync stops then
- * and leaves the sign-in to the page).
+ * and leaves the sign-in to the page). headers come on top of the usual ones.
  */
-export async function request<T>(method: string, path: string, body?: unknown, options: { signIn?: boolean } = {}): Promise<T> {
+export async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  options: { signIn?: boolean; headers?: Record<string, string> } = {},
+): Promise<T> {
   let resp: Response;
   try {
     resp = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? { Accept: 'application/json' } : { 'Content-Type': 'application/json' },
+      headers: { ...(body === undefined ? { Accept: 'application/json' } : { 'Content-Type': 'application/json' }), ...options.headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {

@@ -274,11 +274,13 @@ export interface QueueState {
   available: boolean | undefined;
   entries: QueueEntry[];
   sending: boolean;
-  /** A 401 stopped sending until the next successful /api/me. */
+  /** A 401 or 412 stopped sending until the next successful /api/me. */
   paused: boolean;
+  /** The 412: the session belongs to another account than the entries. */
+  wrongAccount: boolean;
 }
 
-const INITIAL: QueueState = { available: undefined, entries: [], sending: false, paused: false };
+const INITIAL: QueueState = { available: undefined, entries: [], sending: false, paused: false, wrongAccount: false };
 let state: QueueState = INITIAL;
 const listeners = new Set<() => void>();
 

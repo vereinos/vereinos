@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { ACCOUNT_HEADER } from '@/lib/save';
 import {
   type Action,
   type ActionDetails,
@@ -26,6 +27,11 @@ import {
 
 /** A UUID v4 as lib/save.ts makes them. */
 export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/** The X-Imkerei-Account of a call, undefined without one. */
+export function accountHeader(init?: RequestInit): string | undefined {
+  return new Headers(init?.headers).get(ACCOUNT_HEADER) ?? undefined;
+}
 
 export const ME: Me = {
   name: 'Anna Imkerin',
@@ -212,6 +218,11 @@ export class FakeServer {
     const method = init?.method ?? 'GET';
     const body = init?.body ? (JSON.parse(String(init.body)) as Body) : undefined;
     if (method !== 'GET') this.sent.push({ method, path: url.pathname, body });
+    // As apiWith: a command of the offline queue for another account than the session's.
+    const account = accountHeader(init);
+    if (account !== undefined && account !== this.me.account) {
+      return json({ statusCode: 412, message: 'offline_account_mismatch', error: 'Precondition Failed' }, 412);
+    }
     const failure = this.fail[`${method} ${url.pathname}`] ?? this.fail[`* ${url.pathname}`] ?? this.fail['*'];
     if (failure !== undefined) {
       if (failure === 0) throw new TypeError('Failed to fetch');
@@ -223,6 +234,11 @@ export class FakeServer {
   install(): this {
     vi.stubGlobal('fetch', this.fetch);
     return this;
+  }
+
+  /** The X-Imkerei-Account of each writing call, undefined where there was none. */
+  accounts(): (string | undefined)[] {
+    return this.fetch.mock.calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET').map(([, init]) => accountHeader(init));
   }
 
   /** Calls as "METHOD path?query". */

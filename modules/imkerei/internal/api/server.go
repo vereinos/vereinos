@@ -5,6 +5,7 @@ package api
 
 import (
 	"context"
+	"crypto/subtle"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -302,8 +303,9 @@ func (s *server) signIn(h func(*session.Manager) http.HandlerFunc) http.HandlerF
 const codeNotConfigured = "sign_in_not_configured"
 
 // api wraps a handler of /api: sign-in configured (503), session (401),
-// Origin of writing requests (403, CSRF), right for the method (403),
-// JSON body for POST, PATCH and PUT (415) at most MaxBody long.
+// Origin of writing requests (403, CSRF), the account the offline queue
+// names (412), right for the method (403), JSON body for POST, PATCH and
+// PUT (415) at most MaxBody long.
 func (s *server) api(h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
 	return s.apiRight("", h)
 }
@@ -340,6 +342,10 @@ func (s *server) apiWith(need string, noBody bool, h func(http.ResponseWriter, *
 				return
 			}
 		}
+		if !s.accountMatches(r, sess) {
+			writeError(w, http.StatusPreconditionFailed, codeAccountMismatch)
+			return
+		}
 		if need != "" {
 			right = need
 		}
@@ -357,6 +363,27 @@ func (s *server) apiWith(need string, noBody bool, h func(http.ResponseWriter, *
 		}
 		h(w, r, sess)
 	}
+}
+
+// HeaderAccount carries the account the offline queue of the UI was bound
+// to (offlineAccount); the sync of the UI sends it with every command.
+const HeaderAccount = "X-Imkerei-Account"
+
+const codeAccountMismatch = "offline_account_mismatch"
+
+// accountMatches is false when the request names an account other than
+// that of its session: an old tab sending the entries of the previous
+// person after a change of account on the device. Without the header it
+// is true. An empty value or more than one value never match.
+func (s *server) accountMatches(r *http.Request, sess *session.Session) bool {
+	vals := r.Header.Values(HeaderAccount)
+	if len(vals) == 0 {
+		return true
+	}
+	if len(vals) != 1 {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(vals[0]), []byte(offlineAccount(sess.Sub))) == 1
 }
 
 // actor is the session as the store sees it: shares count only while the

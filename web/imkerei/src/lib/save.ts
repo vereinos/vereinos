@@ -79,13 +79,18 @@ export function batchInspectCommand(batchId: string, input: InspectionCreate): S
   );
 }
 
+/** Names the account the offline queue was bound to; the module answers 412 to another one. */
+export const ACCOUNT_HEADER = 'X-Imkerei-Account';
+
 /**
  * Sends cmd. 200 (a repeat) and 201 are both success; a failure is an
  * ApiError as for every call, 0 without network. The offline sync sends
- * with signIn false: a 401 there stops it without leaving the page.
+ * with signIn false: a 401 there stops it without leaving the page. It
+ * also gives the account of the queue, so the entries of one person never
+ * go out under the session of another.
  */
-export function submit<T = Saved>(cmd: SaveCommand, options: { signIn?: boolean } = {}): Promise<T> {
-  return request<T>(cmd.method, cmd.path, cmd.body, options);
+export function submit<T = Saved>(cmd: SaveCommand, { signIn, account }: { signIn?: boolean; account?: string } = {}): Promise<T> {
+  return request<T>(cmd.method, cmd.path, cmd.body, { signIn, headers: account === undefined ? undefined : { [ACCOUNT_HEADER]: account } });
 }
 
 /** The ID of the record a command creates or changes. */

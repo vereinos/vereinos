@@ -71,7 +71,7 @@ function Entry({ entry, online, onDiscard }: { entry: QueueEntry; online: boolea
 
 export function QueuePage() {
   const { t } = useTranslation();
-  const { entries, paused, available } = useQueue();
+  const { entries, paused, wrongAccount, available } = useQueue();
   const online = useOnline();
   const [discarding, setDiscarding] = useState<QueueEntry | null>(null);
   return (
@@ -79,7 +79,7 @@ export function QueuePage() {
       <PageHeader title={t('queue.title')} crumbs={[{ label: t('nav.apiaries'), to: '/apiaries' }, { label: t('queue.title') }]} />
       <p className="text-body-medium text-on-surface-variant">{t('queue.hint')}</p>
       {!online && <p className="text-body-medium text-on-surface-variant">{t('queue.offline')}</p>}
-      {paused && <p className="text-body-medium text-on-surface-variant">{t('queue.paused')}</p>}
+      {paused && <p className="text-body-medium text-on-surface-variant">{t(wrongAccount ? 'queue.wrongAccount' : 'queue.paused')}</p>}
       {available === false ? (
         <p className="text-body-large text-on-surface-variant">{t('queue.unavailable')}</p>
       ) : entries.length === 0 ? (
