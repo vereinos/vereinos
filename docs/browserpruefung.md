@@ -144,9 +144,9 @@ Ein grüner Lauf ist also eine Mindestprüfung, keine vollständige UI-Abnahme.
 
 | Ablauf | Inhalt |
 | --- | --- |
-| `imkerei/grundablauf` | anmelden → Leiste sichtbar → Stand → Volk → Durchsicht anlegen, ansehen, bearbeiten, löschen (Löschdialog: Fokus auf „Abbrechen“, Escape schließt, Fokus zurück) |
+| `imkerei/grundablauf` | anmelden → Leiste sichtbar → Stand → Volk → Durchsicht anlegen, ansehen, bearbeiten, löschen (Löschdialog: Fokus auf „Abbrechen“, Escape schließt, Fokus zurück); Leiste volle Breite über der Rail |
 | `imkerei/planung` | Häufigkeit 3 → Durchsicht planen (Vorschlag „heute“) → am Stand unter „Heute“ → Verschieben → Absagen → neu planen und aus der Zeile erfassen |
-| `sdk/nav` | Modul-Menü [`<vos-nav>`](../sdk/nav.md) auf der Prüfseite `/nav/` des Testkerns: 4 Ziele und „Mehr“, am Handy Bar unten über die volle Breite (letzter Absatz nach dem Scrollen ganz sichtbar), am Desktop Rail links unter der Leiste → „Mehr“ öffnen (Fokus auf dem ersten Link, am Handy bleibt Tab in der Fläche), Escape (Fokus zurück) → „Karte“ ohne Neuladen (die Seite bricht `vos-nav-navigate` ab) → „Einstellungen“ aus „Mehr“ normal laden, „Mehr“ trägt den Aktiv-Indikator |
+| `sdk/nav` | Modul-Menü [`<vos-nav>`](../sdk/nav.md) auf der Prüfseite `/nav/` des Testkerns (Prüfseite mit Preflight-artigem Reset, Leiste volle Breite): 4 Ziele und „Mehr“, am Handy Bar unten über die volle Breite (letzter Absatz nach dem Scrollen ganz sichtbar), am Desktop Rail links unter der Leiste → „Mehr“ öffnen (Fokus auf dem ersten Link, am Handy bleibt Tab in der Fläche), Escape (Fokus zurück) → „Karte“ ohne Neuladen (die Seite bricht `vos-nav-navigate` ab) → „Einstellungen“ aus „Mehr“ normal laden, „Mehr“ trägt den Aktiv-Indikator |
 
 Abläufe unter `flows/sdk/` prüfen die gemeinsamen Elemente des SDK auf den Prüfseiten des Testkerns. Sie gehören zu jedem Lauf, egal für welches Modul; `--flow sdk/<ablauf>` startet einen allein.
 

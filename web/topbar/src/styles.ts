@@ -19,8 +19,10 @@ export const STYLES = `
   z-index: 40;
   height: ${BAR_HEIGHT}px;
   /* The page pads its body for the rail of <vos-nav> (sdk/nav.md); the bar
-     still spans the whole width above it. */
-  margin-left: calc(-1 * var(--vos-nav-inset-left, 0px));
+     still spans the whole width above it. !important because a normal page
+     rule always beats :host, and resets like Tailwind's Preflight
+     (margin 0 on every element) would push the bar right of the rail. */
+  margin-left: calc(-1 * var(--vos-nav-inset-left, 0px)) !important;
   color: ${c('on-surface')};
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Ubuntu, Cantarell, 'Helvetica Neue', Arial, sans-serif;
   font-size: 1rem;

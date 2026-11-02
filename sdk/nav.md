@@ -35,7 +35,7 @@ Attribute am Element, beide freiwillig:
 ## Darstellung
 
 - **Unter 600 px: Navigation Bar** unten, `position: fixed`, 80 px hoch plus `env(safe-area-inset-bottom)`. Jedes Ziel zeigt das Symbol mit dem Aktiv-Indikator (Pille) über der Beschriftung.
-- **Ab 600 px: Navigation Rail** links, `position: fixed`, 80 px breit, ab 64 px von oben (unter der Leiste) bis unten. Die Leiste bleibt oben über die volle Breite (sie gleicht den linken Abstand des `body` selbst aus); ihre Flächen (Raster, Profil) liegen über der Rail.
+- **Ab 600 px: Navigation Rail** links, `position: fixed`, 80 px breit, ab 64 px von oben (unter der Leiste) bis unten. Die Leiste bleibt oben über die volle Breite (sie gleicht den linken Abstand des `body` selbst aus, auch gegen Resets wie Tailwinds Preflight); ihre Flächen (Raster, Profil) liegen über der Rail.
 - **Höchstens 5 Ziele.** Bei mehr Links zeigt das Element die ersten 4 und „Mehr“. „Mehr“ öffnet die übrigen: am Handy als modale Fläche von unten (abgedunkelter Hintergrund, Tab bleibt in der Fläche, safe-area beachtet), am Desktop als Panel neben der Rail. Ist der aktive Eintrag unter „Mehr“, trägt „Mehr“ den Aktiv-Indikator. Die Fläche hat den Knopf „Schließen“, Escape schließt ebenfalls, ein Tipp daneben auch.
 - **Ohne gültige Einträge** zeichnet das Element nichts und reserviert keinen Platz.
 - Jedes Ziel ist mindestens 48 × 48 px groß und hat einen sichtbaren Fokusrahmen. Die Tab-Reihenfolge ist die der Kinder; das aktive Ziel trägt `aria-current="page"`, „Mehr“ ist ein `button` mit `aria-expanded`. Tastatur in „Mehr“: Enter oder Leertaste öffnet und setzt den Fokus auf den ersten Link, Pfeiltasten (sowie Pos1 und Ende) wandern, Escape schließt und gibt den Fokus an „Mehr“ zurück.
@@ -50,7 +50,7 @@ Damit die Bar am Handy nichts verdeckt und der Inhalt am Desktop neben der Rail 
 | `--vos-nav-inset-bottom` | `calc(80px + env(safe-area-inset-bottom))` | `0px` | `0px` |
 | `--vos-nav-inset-left` | `0px` | `80px` | `0px` |
 
-Das Modul braucht genau eine Regel: `body { padding: 0 0 var(--vos-nav-inset-bottom, 0) var(--vos-nav-inset-left, 0); }`. Damit die Bar am iPhone über der Home-Leiste sitzt, gehört `viewport-fit=cover` in das Viewport-Meta. Ein eigenes festes Element am unteren Rand (etwa ein Aktionsknopf) setzt das Modul um `var(--vos-nav-inset-bottom, 0)` nach oben.
+Das Modul braucht genau eine Regel: `body { padding: 0 0 var(--vos-nav-inset-bottom, 0) var(--vos-nav-inset-left, 0); }`. Die [Leiste](topbar.md) gleicht den linken Abstand selbst aus und bleibt über der Rail volle Breite, auch gegen Resets wie Tailwinds Preflight (`* { margin: 0 }`); das Modul muss dafür nichts tun und setzt den Rand von `vos-topbar` nicht selbst. Damit die Bar am iPhone über der Home-Leiste sitzt, gehört `viewport-fit=cover` in das Viewport-Meta. Ein eigenes festes Element am unteren Rand (etwa ein Aktionsknopf) setzt das Modul um `var(--vos-nav-inset-bottom, 0)` nach oben.
 
 ## Navigation
 
