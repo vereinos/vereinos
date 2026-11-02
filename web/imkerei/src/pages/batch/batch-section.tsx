@@ -3,12 +3,13 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
+import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import { useBatches, useDeleteBatch, useStartBatch } from '@/api/hooks';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { useOfflineReason } from '@/components/offline-reason';
-import { MutationError } from '@/components/states';
+import { MutationError, statusOf } from '@/components/states';
 import type { Batch } from '@/types';
 
 export const isOpen = (b: Batch) => b.status === 'DRAFT' || b.status === 'IN_PROGRESS';
@@ -21,7 +22,26 @@ export function BatchSection({ apiaryId }: { apiaryId: string }) {
   const start = useStartBatch();
   const remove = useDeleteBatch();
   const [deleting, setDeleting] = useState<Batch | null>(null);
-  const open = batches.data?.filter(isOpen) ?? [];
+  if (batches.isPending) {
+    return (
+      <p role="status" className="text-body-medium text-on-surface-variant">
+        {t('batch.loading')}
+      </p>
+    );
+  }
+  // A failed load must not look like "nothing open": the keeper would miss a
+  // batch inspection to continue.
+  if (batches.isError) {
+    return (
+      <Alert role="alert" variant="destructive" className="flex-col">
+        <AlertDescription>{t(statusOf(batches.error) === 0 ? 'batch.loadOffline' : 'batch.loadError')}</AlertDescription>
+        <Button variant="outline" onClick={() => void batches.refetch()}>
+          {t('action.retry')}
+        </Button>
+      </Alert>
+    );
+  }
+  const open = batches.data.filter(isOpen);
   if (open.length === 0) return null;
 
   return (

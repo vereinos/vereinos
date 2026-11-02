@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { move } from './pages/batch/batch-new';
 import { apiary, FakeServer, hive, inspection, UUID_V4 } from './test/fake-server';
-import { button, click, controls, field, queryButton, renderApp, submit, type } from './test/helpers';
+import { button, click, controls, field, flush, queryButton, renderApp, submit, type } from './test/helpers';
 import { setOnline } from './test/setup';
 import type { ApiaryRole, Batch, BatchHive, RoundHive } from './types';
 
@@ -442,6 +442,44 @@ describe('batch inspections at the apiary', () => {
     await click(button(app.container, 'Löschen: Herbstdurchsicht'));
     await click(button(dialog(), 'Löschen'));
     expect(app.text()).not.toContain('Sammel-Durchsichten');
+  });
+
+  it('a failed load says so with a retry instead of looking like none is open', async () => {
+    const server = new FakeServer().install();
+    seed(server, TWO);
+    started(server, [entry('h1', 0)]);
+    server.fail['GET /api/batch-inspections'] = 500;
+    let app = await renderApp({ path: '/apiaries/a1' });
+    expect(app.text()).toContain('Die Sammel-Durchsichten dieses Stands konnten nicht geladen werden');
+    expect(app.text()).not.toContain('server text');
+    expect(queryButton(app.container, 'Fortsetzen: Herbstdurchsicht')).toBeUndefined();
+    delete server.fail['GET /api/batch-inspections'];
+    await click(button(app.container, 'Noch einmal versuchen'));
+    expect(app.text()).not.toContain('konnten nicht geladen werden');
+    expect(button(app.container, 'Fortsetzen: Herbstdurchsicht')).toBeDefined();
+
+    server.fail['GET /api/batch-inspections'] = 0;
+    app = await renderApp({ path: '/apiaries/a1', language: 'en' });
+    expect(app.text()).toContain('Without a connection the batch inspections of this apiary cannot be loaded');
+    expect(controls(app.container)).toContain('Try again');
+  });
+
+  it('shows a loading line while the list is on its way', async () => {
+    const server = new FakeServer().install();
+    seed(server, TWO);
+    started(server, [entry('h1', 0)]);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (new URL(String(input), 'https://imkerei.example').pathname === '/api/batch-inspections') await held;
+      return server.fetch(input, init);
+    });
+    const app = await renderApp({ path: '/apiaries/a1' });
+    expect(app.text()).toContain('Sammel-Durchsichten werden geladen');
+    release();
+    await flush();
+    expect(app.text()).not.toContain('werden geladen');
+    expect(button(app.container, 'Fortsetzen: Herbstdurchsicht')).toBeDefined();
   });
 });
 
