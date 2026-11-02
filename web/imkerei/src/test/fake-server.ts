@@ -13,11 +13,16 @@ import {
   type Inspection,
   type Me,
   type Observations,
+  type QuickCheck,
   RIGHT_READ,
   RIGHT_WRITE,
+  type Round,
   type Score,
   type UserFeedType,
 } from '@/types';
+
+/** A UUID v4 as lib/save.ts makes them. */
+export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export const ME: Me = { name: 'Anna Imkerin', rights: [RIGHT_READ, RIGHT_WRITE], coreUrl: 'https://verein.example' };
 
@@ -175,6 +180,9 @@ export class FakeServer {
   inspections: Inspection[] = [];
   /** Actions of their own; those of an inspection live in its actions. */
   actions: Action[] = [];
+  /** Answers of GET /api/today/round/{apiaryId}; without one, the active hives of the apiary with nothing seen yet. */
+  rounds: Record<string, Round> = {};
+  quickChecks: QuickCheck[] = [];
   /** The own feed types; GET …?apiaryId= answers them too, from EDITOR on. */
   feedTypes: UserFeedType[] = [];
   fail: Record<string, number> = {};
@@ -548,6 +556,10 @@ export class FakeServer {
       if (!id && method === 'POST') {
         const b = body as unknown as Omit<Inspection, 'actions'> & { actions?: ActionInput[] };
         const h = this.hives.find((x) => x.id === b.hiveId)!;
+        // An id of the client: a repeat for the same hive is 200 and changes nothing, else 409.
+        const taken = b.id ? this.inspections.find((x) => x.id === b.id) : undefined;
+        if (taken && taken.hiveId !== b.hiveId) return json({ statusCode: 409, message: 'taken' }, 409);
+        if (taken) return json({ id: taken.id, hiveId: taken.hiveId, status: taken.status, date: taken.date });
         // newInspection: all day without isAllDay; a planned one has no observations.
         const observations = b.observations ?? EMPTY_OBSERVATIONS;
         const ins = inspection({
@@ -555,7 +567,7 @@ export class FakeServer {
           isAllDay: b.isAllDay ?? true,
           observations,
           actions: [],
-          id: this.id('i'),
+          id: b.id ?? this.id('i'),
           notes: b.notes || null,
           score: scoreOf(observations),
         });
@@ -593,6 +605,60 @@ export class FakeServer {
           status: 200,
           headers: { 'Content-Type': 'text/plain; charset=utf-8' },
         });
+      }
+    }
+
+    if (kind === 'today' && id === 'round' && p[3] && method === 'GET') {
+      const apiaryId = p[3];
+      const a = this.apiaries.find((x) => x.id === apiaryId);
+      if (!a) return notFound;
+      return json(
+        this.rounds[apiaryId] ?? {
+          apiary: { id: a.id, name: a.name },
+          hives: this.hives
+            .filter((h) => h.apiaryId === apiaryId && h.status === 'ACTIVE')
+            .map((h) => ({
+              id: h.id,
+              name: h.name,
+              status: 'ok',
+              alerts: [],
+              last: null,
+              lastFeeding: null,
+              lastTreatment: null,
+              openInspectionId: null,
+              doneInspectionId: null,
+            })),
+        },
+      );
+    }
+
+    if (kind === 'quick-checks') {
+      if (!id && method === 'GET') {
+        const hiveId = url.searchParams.get('hiveId');
+        return json(this.quickChecks.filter((q) => hiveId === null || q.hiveId === hiveId).sort((a, b) => b.date.localeCompare(a.date)));
+      }
+      if (!id && method === 'POST') {
+        const b = body as unknown as Omit<QuickCheck, 'createdByUserName'>;
+        const taken = b.id ? this.quickChecks.find((q) => q.id === b.id) : undefined;
+        if (taken && taken.hiveId !== b.hiveId) return json({ statusCode: 409, message: 'taken' }, 409);
+        if (taken) return json(taken);
+        const q: QuickCheck = {
+          id: b.id ?? this.id('q'),
+          hiveId: b.hiveId ?? null,
+          apiaryId: b.apiaryId,
+          date: b.date,
+          note: b.note ?? null,
+          tags: b.tags ?? [],
+          createdByUserName: this.me.name,
+        };
+        this.quickChecks.push(q);
+        return json(q, 201);
+      }
+      const q = this.quickChecks.find((x) => x.id === id);
+      if (!q) return notFound;
+      if (method === 'DELETE') {
+        this.quickChecks = this.quickChecks.filter((x) => x !== q);
+        return json(null, 204);
       }
     }
 

@@ -22,8 +22,13 @@ const (
 var InspectionStatuses = []string{InspectionScheduled, InspectionOverdue, InspectionCompleted, InspectionCancelled}
 
 var (
-	// ErrIDTaken means an inspection with the ID given exists already.
+	// ErrIDTaken means a record with the ID given exists already.
 	ErrIDTaken = errors.New("store: id is taken")
+	// ErrReplay means the ID given was already stored by the same actor
+	// for the same hive (or apiary): the request is a repeat, nothing was
+	// changed and the stored record comes back. It is also ErrIDTaken, so
+	// that callers without replays answer 409.
+	ErrReplay = fmt.Errorf("store: repeated request: %w", ErrIDTaken)
 	// ErrInspectionOtherOwner means an inspection would move to a hive of
 	// another owner.
 	ErrInspectionOtherOwner = fmt.Errorf("store: inspection would change its owner: %w", ErrForbidden)
@@ -334,7 +339,9 @@ func validInspection(in Inspection) error {
 // CreateInspection stores a new inspection with the fields of in for hive
 // in.HiveID, where actor must be owner or editor (ErrNotFound if it does
 // not reach the hive, else a *ForbiddenError). An empty ID gets a new one;
-// a taken one is ErrIDTaken. An empty status is SCHEDULED for a date in
+// a taken one is ErrIDTaken, unless the actor created it for the same hive:
+// then nothing changes and the stored inspection (ID, hive, status and date)
+// comes back with ErrReplay. An empty status is SCHEDULED for a date in
 // the future, else COMPLETED. The actor is stored as the creator of the
 // inspection and its actions; their frames go to the brood boxes of the
 // hive.
@@ -345,6 +352,9 @@ func (s *Store) CreateInspection(ctx context.Context, actor Actor, in Inspection
 		out, err = s.createInspectionTx(ctx, tx, actor, in)
 		return err
 	})
+	if errors.Is(err, ErrReplay) {
+		return out, err
+	}
 	if err != nil {
 		return Inspection{}, err
 	}
@@ -372,10 +382,19 @@ func (s *Store) createInspectionTx(ctx context.Context, tx *sql.Tx, actor Actor,
 	if err != nil {
 		return Inspection{}, err
 	}
-	var one int
-	err = tx.QueryRowContext(ctx, `SELECT 1 FROM inspections WHERE id = ?`, in.ID).Scan(&one)
+	var hive, status, date string
+	var by sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT hive_id, status, date, created_by_sub FROM inspections WHERE id = ?`, in.ID).
+		Scan(&hive, &status, &date, &by)
 	if err == nil {
-		return Inspection{}, ErrIDTaken
+		if hive != in.HiveID || !by.Valid || by.String != actor.Sub {
+			return Inspection{}, ErrIDTaken
+		}
+		stored := Inspection{ID: in.ID, HiveID: hive, Status: status}
+		if stored.Date, err = parseTime(date); err != nil {
+			return Inspection{}, err
+		}
+		return stored, ErrReplay
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Inspection{}, fmt.Errorf("store: create inspection: %w", err)

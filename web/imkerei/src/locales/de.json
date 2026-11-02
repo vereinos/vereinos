@@ -604,5 +604,65 @@
       "notes": "Notiz (optional)",
       "frequency": "Durchsicht alle … Tage"
     }
+  },
+  "saveError": {
+    "offline": "Keine Verbindung – erneut versuchen.",
+    "forbidden": "Keine Berechtigung.",
+    "gone": "Nicht gefunden.",
+    "taken": "Diese Kennung ist schon vergeben – bitte neu erfassen."
+  },
+  "round": {
+    "start": "Runde starten",
+    "crumb": "Runde",
+    "title": "Runde: {{name}}",
+    "empty": "Keine aktiven Völker an diesem Stand.",
+    "back": "Zurück zum Stand",
+    "progress": "Volk {{current}} von {{total}} · {{done}} erledigt",
+    "previous": "Voriges Volk",
+    "next": "Nächstes Volk",
+    "due": "Fällig",
+    "done": "Erledigt",
+    "doneEarlier": "Heute schon durchgesehen.",
+    "openInspection": "Durchsicht ansehen",
+    "prefilled": "Vorbelegt aus der Durchsicht vom {{date}}",
+    "queenSeen": "Königin gesehen",
+    "eggs": "Stifte",
+    "swarmCells": "Schwarmzellen",
+    "calm": "Sanft",
+    "finding": {
+      "open": "Offen",
+      "yes": "Ja",
+      "no": "Nein"
+    },
+    "frames": {
+      "brood": "Bruträhmchen",
+      "stores": "Futterrähmchen",
+      "less": "{{label}}: eins weniger",
+      "more": "{{label}}: eins mehr"
+    },
+    "saveNext": "Speichern und weiter",
+    "notNow": "Jetzt nicht",
+    "continue": "Weiter",
+    "later": "Später",
+    "saved": "{{name}} gespeichert.",
+    "leaveTitle": "Runde verlassen?",
+    "leaveText": "Die Änderungen an {{name}} sind noch nicht gespeichert und gehen verloren. Schon gespeicherte Völker bleiben gespeichert.",
+    "leave": "Verlassen",
+    "finished": "Runde fertig",
+    "finishedText_one": "{{done}} von {{total}} Völkern in {{count}} Minute.",
+    "finishedText_other": "{{done}} von {{total}} Völkern in {{count}} Minuten."
+  },
+  "quickCheck": {
+    "open": "Schnellkontrolle",
+    "title": "Schnellkontrolle: {{name}}",
+    "hint": "Was ist dir im Vorbeigehen aufgefallen? Wähle Merkmale oder schreibe eine Notiz.",
+    "note": "Notiz (optional)",
+    "listTitle": "Schnellkontrollen",
+    "empty": "Noch keine Schnellkontrolle.",
+    "by": "von {{name}}",
+    "tags": "Merkmale",
+    "deleteNamed": "Schnellkontrolle vom {{date}} löschen",
+    "deleteTitle": "Schnellkontrolle vom {{date}} löschen?",
+    "deleteText": "Die Schnellkontrolle wird endgültig gelöscht."
   }
 }

@@ -3,10 +3,12 @@
 // useHives.ts, useInspections.ts, useActions.ts, useFrameSizes.ts and
 // useFeedTypes.ts, on the fetch client instead of axios,
 // without persistence and without the parts later stages bring.
-import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type MutateOptions, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { Commands, type Saved, type SaveCommand, submit } from '@/lib/save';
 import { signedIn } from '@/lib/session';
-import type { ActionInput, ApiaryInput, BoxInput, HiveInput, HiveSettings, InspectionInput, SplitInput, UserFeedTypeInput } from '@/types';
+import type { ActionInput, ApiaryInput, BoxInput, HiveInput, HiveSettings, SplitInput, UserFeedTypeInput } from '@/types';
 
 export const keys = {
   me: ['me'] as const,
@@ -24,6 +26,10 @@ export const keys = {
   dueOf: (apiaryId: string) => ['inspections', 'due', apiaryId] as const,
   actions: ['actions'] as const,
   actionsOf: (hiveId: string) => ['actions', 'list', hiveId] as const,
+  rounds: ['round'] as const,
+  round: (apiaryId: string) => ['round', apiaryId] as const,
+  quickChecks: ['quick-checks'] as const,
+  quickChecksOf: (hiveId: string) => ['quick-checks', 'list', hiveId] as const,
   frameSizes: ['frame-sizes'] as const,
   feedTypes: ['feed-types'] as const,
   feedTypesAt: (apiaryId: string) => ['feed-types', apiaryId] as const,
@@ -205,22 +211,6 @@ function invalidateInspections(qc: QueryClient, except?: string) {
   ]);
 }
 
-export function useCreateInspection() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: InspectionInput) => api.createInspection(input),
-    onSuccess: () => invalidateInspections(qc),
-  });
-}
-
-export function useUpdateInspection(id: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: Omit<InspectionInput, 'hiveId'>) => api.updateInspection(id, input),
-    onSuccess: () => invalidateInspections(qc),
-  });
-}
-
 /**
  * onDeleted runs first, before the cache lets go of the inspection: the page
  * leaves it there (navigates, unhooks its query). A page still watching the
@@ -248,28 +238,51 @@ export function useDueInspections(apiaryId: string | undefined) {
   });
 }
 
-export function usePlanInspection() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { hiveId: string; date: string; notes?: string }) => api.planInspection(input),
-    onSuccess: () => invalidateInspections(qc),
-  });
+/**
+ * Everything a saved inspection or quick check may change: score, boxes and
+ * status of the hive, the actions, the round and the quick checks.
+ */
+function invalidateSaved(qc: QueryClient) {
+  return Promise.all(
+    [keys.inspections, keys.hives, keys.actions, keys.rounds, keys.quickChecks].map((queryKey) => qc.invalidateQueries({ queryKey })),
+  );
 }
 
-export function useRescheduleInspection() {
+export type SubmitOptions = MutateOptions<Saved, unknown, { scope: string; cmd: SaveCommand }>;
+
+/**
+ * Saves inspections and quick checks through lib/save.ts. send keeps the
+ * command of an input per scope: trying again after a failure sends the same
+ * command with the same ID, a new input makes a new one (Commands).
+ */
+export function useSubmit() {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, date }: { id: string; date: string }) => api.rescheduleInspection(id, { date }),
-    onSuccess: () => invalidateInspections(qc),
+  const [commands] = useState(() => new Commands());
+  const mutation = useMutation({
+    mutationFn: ({ cmd }: { scope: string; cmd: SaveCommand }) => submit(cmd),
+    onSuccess: () => invalidateSaved(qc),
+    onSettled: (_data, error, { scope }) => commands.settle(scope, error ?? undefined),
   });
+  return {
+    ...mutation,
+    send: (scope: string, input: unknown, build: () => SaveCommand, options?: SubmitOptions) =>
+      mutation.mutate({ scope, cmd: commands.for(scope, input, build) }, options),
+  };
 }
 
-/** The inspection stays, as CANCELLED; deleting is on its own page. */
-export function useCancelInspection() {
+export function useRound(apiaryId: string | undefined) {
+  return useQuery({ queryKey: keys.round(apiaryId ?? ''), queryFn: () => api.round(apiaryId!), enabled: !!apiaryId });
+}
+
+export function useQuickChecks(hiveId: string | undefined) {
+  return useQuery({ queryKey: keys.quickChecksOf(hiveId ?? ''), queryFn: () => api.quickChecks(hiveId!), enabled: !!hiveId });
+}
+
+export function useDeleteQuickCheck() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api.cancelInspection(id),
-    onSuccess: () => invalidateInspections(qc),
+    mutationFn: (id: string) => api.deleteQuickCheck(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.quickChecks }),
   });
 }
 

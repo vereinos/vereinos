@@ -604,5 +604,65 @@
       "notes": "Note (optional)",
       "frequency": "Inspect every … days"
     }
+  },
+  "saveError": {
+    "offline": "No connection – try again.",
+    "forbidden": "No permission.",
+    "gone": "Not found.",
+    "taken": "This ID is taken already – please enter it again."
+  },
+  "round": {
+    "start": "Start round",
+    "crumb": "Round",
+    "title": "Round: {{name}}",
+    "empty": "No active colonies at this apiary.",
+    "back": "Back to the apiary",
+    "progress": "Colony {{current}} of {{total}} · {{done}} done",
+    "previous": "Previous colony",
+    "next": "Next colony",
+    "due": "Due",
+    "done": "Done",
+    "doneEarlier": "Already inspected today.",
+    "openInspection": "View inspection",
+    "prefilled": "Prefilled from the inspection of {{date}}",
+    "queenSeen": "Queen seen",
+    "eggs": "Eggs",
+    "swarmCells": "Swarm cells",
+    "calm": "Gentle",
+    "finding": {
+      "open": "Open",
+      "yes": "Yes",
+      "no": "No"
+    },
+    "frames": {
+      "brood": "Brood frames",
+      "stores": "Stores frames",
+      "less": "{{label}}: one less",
+      "more": "{{label}}: one more"
+    },
+    "saveNext": "Save and continue",
+    "notNow": "Not now",
+    "continue": "Continue",
+    "later": "Later",
+    "saved": "{{name}} saved.",
+    "leaveTitle": "Leave the round?",
+    "leaveText": "The changes to {{name}} are not saved yet and will be lost. Colonies saved already stay saved.",
+    "leave": "Leave",
+    "finished": "Round finished",
+    "finishedText_one": "{{done}} of {{total}} colonies in {{count}} minute.",
+    "finishedText_other": "{{done}} of {{total}} colonies in {{count}} minutes."
+  },
+  "quickCheck": {
+    "open": "Quick check",
+    "title": "Quick check: {{name}}",
+    "hint": "What did you notice in passing? Pick features or write a note.",
+    "note": "Note (optional)",
+    "listTitle": "Quick checks",
+    "empty": "No quick check yet.",
+    "by": "by {{name}}",
+    "tags": "Features",
+    "deleteNamed": "Delete quick check of {{date}}",
+    "deleteTitle": "Delete the quick check of {{date}}?",
+    "deleteText": "The quick check is deleted for good."
   }
 }

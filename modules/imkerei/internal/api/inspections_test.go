@@ -313,11 +313,10 @@ func TestInspectionValidation(t *testing.T) {
 			t.Fatalf("notes %v did not clear", empty)
 		}
 	}
-	// A client ID: taken is 409.
+	// A client ID: a repeat is 200 (TestInspectionReplay).
 	id := "0a1b2c3d-0000-4000-8000-00000000abcd"
 	mustStatus(t, e.call(c, "POST", "/api/inspections", base(map[string]any{"id": id})), http.StatusCreated)
-	mustStatus(t, e.call(c, "POST", "/api/inspections", base(map[string]any{"id": id})), http.StatusConflict)
-	mustStatus(t, e.call(c, "POST", "/api/inspections", base(map[string]any{"id": in.ID})), http.StatusConflict)
+	mustStatus(t, e.call(c, "POST", "/api/inspections", base(map[string]any{"id": id})), http.StatusOK)
 	// PATCH answers in its own form; DELETE with the text of Stockkarte.
 	w = e.call(c, "PATCH", "/api/inspections/"+id, map[string]any{"isAllDay": false, "status": "CANCELLED", "temperature": -3.5})
 	mustStatus(t, w, http.StatusOK)
@@ -910,4 +909,88 @@ func TestVosInspections(t *testing.T) {
 			t.Errorf("%s not in /vos/records", table)
 		}
 	}
+}
+
+// TestInspectionReplay: POST /api/inspections with the id of the client
+// again is 200 with the stored inspection and changes nothing, as long as
+// the same person sends it for the same hive; else 409, and the rights
+// come first.
+func TestInspectionReplay(t *testing.T) {
+	s := newShared(t)
+	var other idJSON
+	decodeBody(t, s.call(s.anna, "POST", "/api/hives", map[string]any{"name": "Volk 2", "apiaryId": s.a.ID}), &other)
+	mustStatus(t, s.call(s.anna, "PUT", "/api/hives/"+s.h.ID+"/boxes", map[string]any{"boxes": []any{box(0, 10, "BROOD", nil)}}),
+		http.StatusOK)
+	const id = "7d0c6a8e-1f2b-4c3d-9e4f-5a6b7c8d9e0f"
+	body := func(hive string) map[string]any {
+		return map[string]any{"id": id, "hiveId": hive, "date": "2026-10-25T10:00:00.000Z", "notes": "Geheimnotiz",
+			"actions": []any{frame(2), action("NOTE", map[string]any{"content": "Windel"}, nil)}}
+	}
+	first := s.call(s.bernd, "POST", "/api/inspections", body(s.h.ID))
+	mustStatus(t, first, http.StatusCreated)
+	if got := s.frames(s.anna, s.h.ID); len(got) != 1 || got[0] != 12 {
+		t.Fatalf("frames after the first POST: %v", got)
+	}
+	actions := s.count("actions", "inspection_id = ?", id)
+	for _, tc := range []struct {
+		name   string
+		who    *http.Cookie
+		body   map[string]any
+		status int
+	}{
+		{"repeat", s.bernd, body(s.h.ID), http.StatusOK},
+		{"repeat with an upper-case id", s.bernd, func() map[string]any {
+			b := body(s.h.ID)
+			b["id"] = strings.ToUpper(id)
+			return b
+		}(), http.StatusOK},
+		{"repeat with other fields", s.bernd, func() map[string]any {
+			b := body(s.h.ID)
+			b["notes"], b["actions"] = "anders", []any{frame(5)}
+			return b
+		}(), http.StatusOK},
+		{"another person", s.anna, body(s.h.ID), http.StatusConflict},
+		{"another hive", s.bernd, body(other.ID), http.StatusConflict},
+		{"viewer", s.clara, body(s.h.ID), http.StatusForbidden},
+		{"no access", s.dieter, body(s.h.ID), http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := s.call(tc.who, "POST", "/api/inspections", tc.body)
+			mustStatus(t, w, tc.status)
+			if tc.status == http.StatusOK && w.Body.String() != first.Body.String() {
+				t.Errorf("answer %s, want %s", w.Body.String(), first.Body.String())
+			}
+			if tc.status != http.StatusOK && strings.Contains(w.Body.String(), "Geheimnotiz") {
+				t.Errorf("the answer shows the inspection: %s", w.Body.String())
+			}
+		})
+	}
+	if n := s.count("inspections", "id = ?", id); n != 1 {
+		t.Fatalf("%d inspections with the id", n)
+	}
+	if n := s.count("inspections", "id = ? AND notes = 'Geheimnotiz'", id); n != 1 {
+		t.Fatal("a repeat changed the inspection")
+	}
+	if n := s.count("actions", "inspection_id = ?", id); n != actions || n != 2 {
+		t.Fatalf("%d actions, want %d", n, actions)
+	}
+	if got := s.frames(s.anna, s.h.ID); len(got) != 1 || got[0] != 12 {
+		t.Fatalf("frames after the repeats: %v", got)
+	}
+	// After a change, a repeat answers what is stored now.
+	mustStatus(t, s.call(s.bernd, "PATCH", "/api/inspections/"+id, map[string]any{"status": "CANCELLED"}), http.StatusOK)
+	w := s.call(s.bernd, "POST", "/api/inspections", body(s.h.ID))
+	mustStatus(t, w, http.StatusOK)
+	var got struct{ Status string }
+	decodeBody(t, w, &got)
+	if got.Status != "CANCELLED" {
+		t.Fatalf("repeat after the change: %s", w.Body.String())
+	}
+	// The batch inspection keeps 409 for an id given (2c-ii).
+	const own = "8e1d7b9f-2a3c-4d5e-8f60-718293a4b5c6"
+	mustStatus(t, s.call(s.anna, "POST", "/api/inspections", map[string]any{"id": own, "hiveId": s.h.ID, "date": "2026-10-25T10:00:00.000Z"}),
+		http.StatusCreated)
+	mustStatus(t, s.call(s.anna, "POST", "/api/batch-inspections/"+s.bi.ID+"/start", nil), http.StatusCreated)
+	mustStatus(t, s.call(s.anna, "POST", "/api/batch-inspections/"+s.bi.ID+"/inspect",
+		map[string]any{"id": own, "hiveId": s.h.ID, "date": "2026-10-25T10:00:00.000Z"}), http.StatusConflict)
 }

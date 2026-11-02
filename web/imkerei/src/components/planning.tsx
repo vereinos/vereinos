@@ -14,15 +14,9 @@ import { z } from 'zod';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Textarea } from '@vereinos/ui/components/textarea';
-import {
-  useCancelInspection,
-  useDueInspections,
-  useInspections,
-  usePlanInspection,
-  useRescheduleInspection,
-  useUpdateHiveSettings,
-} from '@/api/hooks';
+import { useDueInspections, useInspections, useSubmit, useUpdateHiveSettings } from '@/api/hooks';
 import { formatDate, formatDateTime, localDay, localTime, toInstant } from '@/lib/format';
+import { createInspectionCommand, updateInspectionCommand } from '@/lib/save';
 import { addDays, type DueBucket, dueBucket, frequencyOf, suggestDay, today } from '@/lib/schedule';
 import {
   type Apiary,
@@ -109,7 +103,7 @@ function DayForm({
           <Textarea maxLength={MAX_NOTES} {...register('notes')} />
         </Field>
       )}
-      <MutationError error={error} />
+      <MutationError error={error} saving />
       {offline.reason}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onClose}>
@@ -135,7 +129,7 @@ function suggestionHint(hive: Hive, t: TFunction, lang: string): string {
 function PlanDialog({ hive, open, onClose }: { hive: Hive; open: boolean; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
-  const plan = usePlanInspection();
+  const plan = useSubmit();
   const close = () => {
     plan.reset();
     onClose();
@@ -153,12 +147,17 @@ function PlanDialog({ hive, open, onClose }: { hive: Hive; open: boolean; onClos
         busy={plan.isPending}
         error={plan.error}
         onClose={close}
-        onSubmit={(v) =>
-          plan.mutate(
-            { hiveId: hive.id, date: toInstant(v.day, ''), ...(v.notes.trim() ? { notes: v.notes.trim() } : {}) },
-            { onSuccess: close },
-          )
-        }
+        onSubmit={(v) => {
+          // Always SCHEDULED and all day: without a status the server would take "today 12:00" in the afternoon as COMPLETED.
+          const input = {
+            hiveId: hive.id,
+            date: toInstant(v.day, ''),
+            isAllDay: true,
+            status: 'SCHEDULED' as const,
+            ...(v.notes.trim() ? { notes: v.notes.trim() } : {}),
+          };
+          plan.send('plan', input, () => createInspectionCommand(input), { onSuccess: close });
+        }}
       />
     </Modal>
   );
@@ -169,7 +168,7 @@ function RescheduleDialog({ entry, onClose }: { entry: Entry | null; onClose: ()
   const { t } = useTranslation();
   const when = useWhen();
   const titleId = useId();
-  const reschedule = useRescheduleInspection();
+  const reschedule = useSubmit();
   const close = () => {
     reschedule.reset();
     onClose();
@@ -191,12 +190,11 @@ function RescheduleDialog({ entry, onClose }: { entry: Entry | null; onClose: ()
             busy={reschedule.isPending}
             error={reschedule.error}
             onClose={close}
-            onSubmit={(v) =>
-              reschedule.mutate(
-                { id: ins.id, date: toInstant(v.day, ins.isAllDay ? '' : localTime(ins.date)) },
-                { onSuccess: close },
-              )
-            }
+            onSubmit={(v) => {
+              // OVERDUE never turns SCHEDULED again on its own, so the status goes along.
+              const patch = { date: toInstant(v.day, ins.isAllDay ? '' : localTime(ins.date)), status: 'SCHEDULED' as const };
+              reschedule.send(ins.id, patch, () => updateInspectionCommand(ins.id, patch), { onSuccess: close });
+            }}
           />
         </>
       )}
@@ -207,7 +205,7 @@ function RescheduleDialog({ entry, onClose }: { entry: Entry | null; onClose: ()
 function CancelDialog({ entry, onClose }: { entry: Entry | null; onClose: () => void }) {
   const { t } = useTranslation();
   const when = useWhen();
-  const cancel = useCancelInspection();
+  const cancel = useSubmit();
   const close = () => {
     cancel.reset();
     onClose();
@@ -220,11 +218,15 @@ function CancelDialog({ entry, onClose }: { entry: Entry | null; onClose: () => 
       confirm={t('planning.cancel')}
       busy={cancel.isPending}
       onCancel={close}
-      onConfirm={() => entry && cancel.mutate(entry.inspection.id, { onSuccess: close })}
+      onConfirm={() => {
+        if (!entry) return;
+        const id = entry.inspection.id;
+        cancel.send(id, 'cancel', () => updateInspectionCommand(id, { status: 'CANCELLED' }), { onSuccess: close });
+      }}
     >
       {!!cancel.error && (
         <div className="mb-4">
-          <MutationError error={cancel.error} />
+          <MutationError error={cancel.error} saving />
         </div>
       )}
     </ConfirmDialog>

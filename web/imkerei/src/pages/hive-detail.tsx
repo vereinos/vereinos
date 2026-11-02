@@ -23,6 +23,7 @@ import { HiveActions } from '@/components/hive-actions';
 import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PlannedInspections } from '@/components/planning';
+import { QuickCheckButton, QuickChecks } from '@/components/quick-check';
 import { ScoreList } from '@/components/score';
 import { ErrorView, Loading, MutationError, statusOf } from '@/components/states';
 import { dropSplitDraft, loadSplitDraft, type SplitDraft } from '@/lib/drafts';
@@ -168,6 +169,7 @@ export function HiveDetailPage() {
           ) : (
             canEdit && (
               <>
+                <QuickCheckButton hiveId={h.id} apiaryId={h.apiaryId} hiveName={h.name} />
                 {canSplit ? (
                   <Button asChild variant="outline">
                     <Link to={`/hives/${h.id}/split`}>
@@ -316,6 +318,8 @@ export function HiveDetailPage() {
           </ul>
         )}
       </section>
+
+      <QuickChecks hiveId={h.id} canEdit={editHives(a?.role)} />
 
       <Lineage hive={h} />
 

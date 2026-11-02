@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -148,9 +149,13 @@ func (s *Store) QuickCheck(ctx context.Context, actor Actor, id string) (QuickCh
 // hive it belongs to the apiary of the hive, else to c.ApiaryID; the actor
 // must be owner or editor there (ErrNotFound if it does not reach it, else
 // a *ForbiddenError). A zero date is now. The actor is stored as its
-// creator.
+// creator. An empty ID gets a new one; a taken one is ErrIDTaken, unless
+// the actor created it for the same hive and apiary: then nothing changes
+// and the stored quick check comes back with ErrReplay.
 func (s *Store) CreateQuickCheck(ctx context.Context, actor Actor, c QuickCheck) (QuickCheck, error) {
-	c.ID = s.newID()
+	if c.ID == "" {
+		c.ID = s.newID()
+	}
 	now := s.now()
 	if c.Date.IsZero() {
 		c.Date = now
@@ -172,7 +177,24 @@ func (s *Store) CreateQuickCheck(ctx context.Context, actor Actor, c QuickCheck)
 		} else if _, err := requireRole(ctx, tx, actor, c.ApiaryID, RoleEditor); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO quick_checks (id, apiary_id, hive_id, date, note, tags, created_by_sub, created_at, updated_at)
+		var apiary string
+		var hive, by sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT apiary_id, hive_id, created_by_sub FROM quick_checks WHERE id = ?`, c.ID).
+			Scan(&apiary, &hive, &by)
+		if err == nil {
+			wantHive := ""
+			if c.HiveID != nil {
+				wantHive = *c.HiveID
+			}
+			if apiary != c.ApiaryID || hive.Valid != (c.HiveID != nil) || hive.String != wantHive || !by.Valid || by.String != actor.Sub {
+				return ErrIDTaken
+			}
+			return ErrReplay
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("store: create quick check: %w", err)
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO quick_checks (id, apiary_id, hive_id, date, note, tags, created_by_sub, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			c.ID, c.ApiaryID, c.HiveID, FormatTime(c.Date), c.Note, string(tags), actor.Sub, FormatTime(now), FormatTime(now))
 		if err != nil {
@@ -180,6 +202,13 @@ func (s *Store) CreateQuickCheck(ctx context.Context, actor Actor, c QuickCheck)
 		}
 		return nil
 	})
+	if errors.Is(err, ErrReplay) {
+		stored, err := s.QuickCheck(ctx, actor, c.ID)
+		if err != nil {
+			return QuickCheck{}, err
+		}
+		return stored, ErrReplay
+	}
 	if err != nil {
 		return QuickCheck{}, err
 	}

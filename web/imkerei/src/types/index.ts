@@ -201,6 +201,63 @@ export interface InspectionInput {
   isAllDay: boolean;
   status: InspectionStatus;
   notes: string;
-  observations: Observations;
+  /** The round sends only what it observed; the server takes the rest as not observed. */
+  observations: Partial<Observations>;
   actions?: ActionInput[];
+}
+
+/** The tags of a quick check: the badges and reminders of an inspection. */
+export const QUICK_CHECK_TAGS = [...ADDITIONAL_OBSERVATIONS, ...REMINDER_OBSERVATIONS] as const;
+export type QuickCheckTag = (typeof QUICK_CHECK_TAGS)[number];
+export const MAX_QUICK_CHECK_NOTE = 2000;
+
+export interface QuickCheck {
+  id: string;
+  hiveId: string | null;
+  apiaryId: string;
+  date: string;
+  note: string | null;
+  tags: QuickCheckTag[];
+  createdByUserName: string | null;
+}
+
+/** Body of POST /api/quick-checks (without the id, which the command adds). */
+export interface QuickCheckInput {
+  hiveId: string;
+  apiaryId: string;
+  date: string;
+  tags: QuickCheckTag[];
+  note?: string;
+}
+
+/** What the last completed inspection before today saw (roundObservations). */
+export interface RoundLast {
+  date: string;
+  queenSeen: boolean | null;
+  eggs: boolean | null;
+  queenCells: boolean | null;
+  temperament: 'calm' | 'defensive' | null;
+  broodFrames: number | null;
+  storesFrames: number | null;
+}
+
+/** A hive of GET /api/today/round/{apiaryId}. */
+export interface RoundHive {
+  id: string;
+  name: string;
+  /** warn: an open inspection lies before now. */
+  status: 'ok' | 'warn' | 'alert';
+  alerts: string[];
+  last: RoundLast | null;
+  lastFeeding: string | null;
+  lastTreatment: string | null;
+  /** The latest open inspection up to the end of the UTC day. */
+  openInspectionId: string | null;
+  /** The latest completed inspection of the UTC day. */
+  doneInspectionId: string | null;
+}
+
+export interface Round {
+  apiary: { id: string; name: string };
+  hives: RoundHive[];
 }

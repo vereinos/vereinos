@@ -17,6 +17,7 @@ import { HiveDetailPage } from '@/pages/hive-detail';
 import { HiveListPage } from '@/pages/hive-list';
 import { InspectionCreatePage, InspectionEditPage } from '@/pages/inspection-form';
 import { InspectionDetailPage } from '@/pages/inspection-detail';
+import { RoundPage } from '@/pages/round/round-page';
 import { SplitWizardPage } from '@/pages/split-wizard';
 import { clearExpired } from '@/lib/drafts';
 
@@ -55,6 +56,7 @@ export function App() {
         <Route path="/apiaries/create" element={<ApiaryCreatePage />} />
         <Route path="/apiaries/:id" element={<ApiaryDetailPage />} />
         <Route path="/apiaries/:id/edit" element={<ApiaryEditPage />} />
+        <Route path="/apiaries/:id/round" element={<RoundPage />} />
         <Route path="/feed-types" element={<FeedTypesPage />} />
         <Route path="/hives" element={<HiveListPage />} />
         <Route path="/hives/create" element={<HiveCreatePage />} />

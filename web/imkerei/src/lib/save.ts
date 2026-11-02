@@ -1,0 +1,95 @@
+// The one place that writes inspections and quick checks. A command is plain
+// JSON, so a later stage (2g) can keep it in a queue as it is. A new record
+// gets its ID here, in the browser: the module takes a repeat of the same
+// command as the same record (200 instead of 201), so sending it again after
+// a lost answer never stores it twice.
+import type { InspectionInput, QuickCheckInput } from '@/types';
+import { ApiError, request } from './api';
+
+export type SaveKind = 'inspection.create' | 'inspection.update' | 'quickCheck.create';
+
+export interface SaveCommand {
+  /** The ID of the command itself, not of the record. */
+  id: string;
+  kind: SaveKind;
+  method: 'POST' | 'PATCH';
+  path: string;
+  body: Record<string, unknown>;
+  /** When the input was made, as an ISO instant. */
+  createdAt: string;
+}
+
+/** What the module answers to all three: the record in short. */
+export interface Saved {
+  id: string;
+}
+
+const hex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/**
+ * A random UUID v4. crypto.randomUUID exists only in a secure context
+ * (https or localhost); on a plain http address in the club's network the
+ * same comes from crypto.getRandomValues.
+ */
+export function newId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6]! & 0x0f) | 0x40;
+  b[8] = (b[8]! & 0x3f) | 0x80;
+  const h = hex(b);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+function command(kind: SaveKind, method: SaveCommand['method'], path: string, body: Record<string, unknown>): SaveCommand {
+  return { id: newId(), kind, method, path, body, createdAt: new Date().toISOString() };
+}
+
+/** Plain JSON: undefined fields go now, not on the way. */
+const plain = (v: object): Record<string, unknown> => JSON.parse(JSON.stringify(v)) as Record<string, unknown>;
+
+export type InspectionCreate = Partial<InspectionInput> & Pick<InspectionInput, 'hiveId' | 'date'> & { id?: string };
+
+/** POST /api/inspections; an ID given stays, else it gets a new one. */
+export function createInspectionCommand(input: InspectionCreate): SaveCommand {
+  return command('inspection.create', 'POST', '/api/inspections', plain({ ...input, id: input.id ?? newId() }));
+}
+
+export function updateInspectionCommand(id: string, patch: Partial<Omit<InspectionInput, 'hiveId'>>): SaveCommand {
+  return command('inspection.update', 'PATCH', `/api/inspections/${encodeURIComponent(id)}`, plain(patch));
+}
+
+/** POST /api/quick-checks with an ID of its own, like an inspection. */
+export function createQuickCheckCommand(input: QuickCheckInput & { id?: string }): SaveCommand {
+  return command('quickCheck.create', 'POST', '/api/quick-checks', plain({ ...input, id: input.id ?? newId() }));
+}
+
+/**
+ * Sends cmd. 200 (a repeat) and 201 are both success; a failure is an
+ * ApiError as for every call, 0 without network.
+ */
+export function submit<T = Saved>(cmd: SaveCommand): Promise<T> {
+  return request<T>(cmd.method, cmd.path, cmd.body);
+}
+
+/**
+ * Keeps the command of an input per scope (a form, a hive of the round)
+ * until it went through: trying again with the same input sends the same
+ * command, with the same ID. A new input, a success or 409 (the ID is
+ * taken) make the next one new.
+ */
+export class Commands {
+  private held = new Map<string, { input: string; cmd: SaveCommand }>();
+
+  for(scope: string, input: unknown, build: () => SaveCommand): SaveCommand {
+    const key = JSON.stringify(input);
+    const hit = this.held.get(scope);
+    if (hit && hit.input === key) return hit.cmd;
+    const cmd = build();
+    this.held.set(scope, { input: key, cmd });
+    return cmd;
+  }
+
+  settle(scope: string, error?: unknown): void {
+    if (error === undefined || error === null || (error instanceof ApiError && error.status === 409)) this.held.delete(scope);
+  }
+}

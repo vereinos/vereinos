@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -95,12 +96,15 @@ func (s *server) getQuickCheck(w http.ResponseWriter, r *http.Request, sess *ses
 	writeJSON(w, http.StatusOK, quickCheckOut(c, a))
 }
 
-// createQuickCheck is POST /api/quick-checks with {hiveId?, apiaryId,
-// date?, note?, tags?}. With a hive the quick check belongs to the apiary
-// of the hive. A tag or a note is required (Stockkarte checks that in the
-// surface only).
+// createQuickCheck is POST /api/quick-checks with {id?, hiveId?,
+// apiaryId, date?, note?, tags?}. With a hive the quick check belongs to
+// the apiary of the hive. A tag or a note is required (Stockkarte checks
+// that in the surface only). An id of the client must be a UUID that is
+// not taken (409); a repeat by the same person for the same hive and
+// apiary answers 200 with the stored quick check.
 func (s *server) createQuickCheck(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	var in struct {
+		ID       opt[string]   `json:"id"`
 		HiveID   opt[string]   `json:"hiveId"`
 		ApiaryID opt[string]   `json:"apiaryId"`
 		Date     opt[string]   `json:"date"`
@@ -112,6 +116,16 @@ func (s *server) createQuickCheck(w http.ResponseWriter, r *http.Request, sess *
 		return
 	}
 	var c store.QuickCheck
+	if in.ID.Set {
+		id, err := in.ID.value("id")
+		if err == nil {
+			c.ID, err = uuidField("id", id)
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	if !in.ApiaryID.Set {
 		s.fail(w, r, badRequest("apiaryId is required"))
 		return
@@ -185,11 +199,15 @@ func (s *server) createQuickCheck(w http.ResponseWriter, r *http.Request, sess *
 		return
 	}
 	actor, a := s.reader(r, sess)
-	if c, err = s.Store.CreateQuickCheck(r.Context(), actor, c); err != nil {
+	c, err = s.Store.CreateQuickCheck(r.Context(), actor, c)
+	switch {
+	case errors.Is(err, store.ErrReplay):
+		writeJSON(w, http.StatusOK, quickCheckOut(c, a))
+	case err != nil:
 		s.fail(w, r, err)
-		return
+	default:
+		writeJSON(w, http.StatusCreated, quickCheckOut(c, a))
 	}
-	writeJSON(w, http.StatusCreated, quickCheckOut(c, a))
 }
 
 func (s *server) deleteQuickCheck(w http.ResponseWriter, r *http.Request, sess *session.Session) {

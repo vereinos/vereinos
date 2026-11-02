@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apiary, box, FakeServer, hive, inspection, EMPTY_OBSERVATIONS } from './test/fake-server';
+import { apiary, box, FakeServer, hive, inspection, EMPTY_OBSERVATIONS, UUID_V4 } from './test/fake-server';
 import { button, click, field, renderApp, submit, type } from './test/helpers';
 
 describe('apiaries', () => {
@@ -179,6 +179,8 @@ describe('inspections', () => {
     const body = server.lastBody('POST', '/api/inspections');
     expect(body).not.toHaveProperty('actions');
     expect(body).toMatchObject({ hiveId: 'h1', isAllDay: true, status: 'COMPLETED', notes: 'Weiselzelle gefunden' });
+    // The ID comes from the browser (lib/save.ts), so a repeat stores it once.
+    expect(body.id).toMatch(UUID_V4);
     expect(body.observations).toEqual({
       ...EMPTY_OBSERVATIONS,
       queenSeen: true,
@@ -191,7 +193,7 @@ describe('inspections', () => {
       reminderObservations: ['needs_super'],
     });
 
-    expect(app.path()).toBe('/inspections/i1');
+    expect(app.path()).toBe(`/inspections/${String(body.id)}`);
     const text = app.text();
     expect(text).toContain('Königin gesehen');
     expect(text).toContain('Ja');
@@ -204,6 +206,27 @@ describe('inspections', () => {
     expect(text).toContain('Stille Umweiselung erkannt');
     expect(text).toContain('Volk 1');
     expect(text).toContain('Garten am Bach');
+  });
+
+  it('sends the same id again after a lost answer, a new one after a change', async () => {
+    const server = new FakeServer().install();
+    server.apiaries = [apiary()];
+    server.hives = [hive()];
+    const app = await renderApp({ path: '/hives/h1/inspections/create' });
+    await type(field<HTMLTextAreaElement>(app.container, 'Notizen'), 'erst');
+    server.fail['POST /api/inspections'] = 0;
+    await submit(app.container, 'Speichern');
+    expect(app.container.querySelector('[role="alert"]')?.textContent).toBe('Keine Verbindung – erneut versuchen.');
+    await submit(app.container, 'Speichern');
+    await type(field<HTMLTextAreaElement>(app.container, 'Notizen'), 'anders');
+    await submit(app.container, 'Speichern');
+    const ids = server.sent.map((s) => s.body?.id);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
+    delete server.fail['POST /api/inspections'];
+    await submit(app.container, 'Speichern');
+    expect(server.sent[3]!.body?.id).toBe(ids[2]);
+    expect(app.path()).toBe(`/inspections/${String(ids[2])}`);
   });
 
   it('subjective apiaries rate from 0 to 10', async () => {

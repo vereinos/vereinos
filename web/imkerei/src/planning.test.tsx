@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiary, FakeServer, hive, inspection } from './test/fake-server';
+import { apiary, FakeServer, hive, inspection, UUID_V4 } from './test/fake-server';
 import { button, click, field, flush, queryButton, renderApp, submit, type } from './test/helpers';
 import { setOnline } from './test/setup';
 import type { ApiaryRole, Hive, Inspection } from './types';
@@ -80,6 +80,7 @@ describe('planning at the hive', () => {
     expect(d.textContent).toContain('Vorschlag: 7 Tage nach der letzten Durchsicht');
     await submit(d, 'Durchsicht planen');
     expect(server.lastBody('POST', '/api/inspections')).toEqual({
+      id: expect.stringMatching(UUID_V4),
       hiveId: 'h1',
       date: '2026-11-04T11:00:00.000Z',
       isAllDay: true,
@@ -95,6 +96,7 @@ describe('planning at the hive', () => {
     await type(field<HTMLTextAreaElement>(dialog(), 'Notiz (optional)'), '  Weiselzellen prüfen ');
     await submit(dialog(), 'Durchsicht planen');
     expect(server.lastBody('POST', '/api/inspections')).toEqual({
+      id: expect.stringMatching(UUID_V4),
       hiveId: 'h1',
       date: '2026-10-31T11:00:00.000Z',
       isAllDay: true,
