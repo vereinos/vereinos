@@ -3,17 +3,18 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { useOnline } from '@/lib/online';
+import { AppNav } from './app-nav';
 import { TopBar } from './top-bar';
 
 /**
- * Every page: the top bar of the core, a hint without network, the content
- * in one column (mobile first, no side bar).
+ * Every page: the top bar of the core, the module menu (bar or rail), a
+ * hint without network, the content in one column (mobile first).
  */
 export function Layout({ coreURL, children }: { coreURL: string | null; children: ReactNode }) {
   const { t } = useTranslation();
   const online = useOnline();
   return (
-    <div className="bg-background text-on-surface flex min-h-dvh flex-col">
+    <div className="bg-background text-on-surface flex min-h-[calc(100dvh-var(--vos-nav-inset-bottom,0px))] flex-col">
       <a
         href="#main"
         className="bg-primary text-on-primary text-label-large sr-only z-10 rounded-full px-4 py-3 focus:not-sr-only focus:fixed focus:start-2 focus:top-2"
@@ -21,6 +22,7 @@ export function Layout({ coreURL, children }: { coreURL: string | null; children
         {t('nav.skip')}
       </a>
       <TopBar coreURL={coreURL} />
+      <AppNav />
       <main id="main" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-4">
         {!online && (
           <Alert role="status">

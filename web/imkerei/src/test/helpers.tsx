@@ -70,18 +70,26 @@ export async function click(el: Element | null | undefined) {
   await flush();
 }
 
+/**
+ * Buttons and links of the page itself. The children of <vos-nav> are not
+ * shown: the element draws its own links in its shadow DOM (sdk/nav.md).
+ */
+function reachable(root: ParentNode): Element[] {
+  return [...root.querySelectorAll('button, a')].filter((e) => !e.closest('vos-nav'));
+}
+
 function named(el: Element, name: string) {
   return el.textContent?.trim() === name || el.getAttribute('aria-label') === name;
 }
 
 export function button(root: ParentNode, name: string): HTMLElement {
-  const b = [...root.querySelectorAll('button, a')].find((e) => named(e, name));
+  const b = reachable(root).find((e) => named(e, name));
   if (!b) throw new Error(`no button or link "${name}"`);
   return b as HTMLElement;
 }
 
 export function queryButton(root: ParentNode, name: string): HTMLElement | undefined {
-  return [...root.querySelectorAll('button, a')].find((e) => named(e, name)) as HTMLElement | undefined;
+  return reachable(root).find((e) => named(e, name)) as HTMLElement | undefined;
 }
 
 /** The control a <label> with this text points at. */
@@ -116,7 +124,7 @@ export async function submit(root: ParentNode, name: string) {
 
 /** The names of the buttons and links one can reach (not in a closed dialog). */
 export function controls(root: ParentNode): string[] {
-  return [...root.querySelectorAll('button, a')]
+  return reachable(root)
     .filter((e) => !e.closest('dialog:not([open])'))
     .map((e) => e.textContent?.trim() || e.getAttribute('aria-label') || '');
 }

@@ -1,12 +1,56 @@
 import { expect, test } from '../../src/check.ts';
-import { createApiary, createHive, names, signIn, t, upToDate } from './steps.ts';
+import type { Locator, Page } from '@playwright/test';
+import { createApiary, createHive, menu, menuEntry, names, signIn, t, upToDate } from './steps.ts';
 
 // AK 8/10 of fc01 without "Installieren": sign in, top bar, apiary → hive →
 // inspection created, viewed, edited and deleted (delete dialog: focus,
-// Escape).
+// Escape). Then the module menu (imkerei-navigation): Völker, Futtersorten
+// and back to Stände, without loading the page again.
+const ENTRIES = ['nav.apiaries', 'nav.hives', 'nav.feedTypes'];
+
+async function expectActive(page: Page, key: string) {
+  for (const k of ENTRIES) {
+    const entry = menuEntry(page, k);
+    if (k === key) await expect(entry).toHaveAttribute('aria-current', 'page');
+    else await expect(entry).not.toHaveAttribute('aria-current', 'page');
+  }
+}
+
+/** Two boxes overlap when they share more than a rounding error. */
+async function overlaps(a: Locator, b: Locator): Promise<boolean> {
+  const x = (await a.boundingBox())!;
+  const y = (await b.boundingBox())!;
+  const w = Math.min(x.x + x.width, y.x + y.width) - Math.max(x.x, y.x);
+  const h = Math.min(x.y + x.height, y.y + y.height) - Math.max(x.y, y.y);
+  return w > 0.5 && h > 0.5;
+}
+
 test('Grundablauf', async ({ page, vos }, info) => {
+  const phone = !!info.project.use.isMobile;
   const n = names(info, 'Grundablauf');
   await signIn(page, vos);
+
+  // The menu: exactly three entries, Stände active, no medicine record (the test person may not print).
+  const nav = menu(page);
+  await expect(nav).toBeVisible();
+  await expect(nav.getByRole('link')).toHaveText(ENTRIES.map((k) => t(k)));
+  await expect(nav.getByRole('link', { name: /Bestandsbuch/ })).toHaveCount(0);
+  await expectActive(page, 'nav.apiaries');
+  for (const link of await nav.getByRole('link').all()) {
+    const box = (await link.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(48);
+    expect(box.height).toBeGreaterThanOrEqual(48);
+  }
+  const viewport = page.viewportSize()!;
+  const navBox = (await nav.boundingBox())!;
+  if (phone) {
+    expect(Math.round(navBox.y + navBox.height)).toBe(viewport.height);
+  } else {
+    expect(Math.round(navBox.x)).toBe(0);
+    const h1 = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
+    expect(h1.x).toBeGreaterThanOrEqual(80);
+  }
+  await vos.check('Menü nach der Anmeldung');
   await createApiary(page, vos, n.apiary);
   await createHive(page, vos, n.hive);
 
@@ -30,6 +74,8 @@ test('Grundablauf', async ({ page, vos }, info) => {
   await vos.check('Durchsicht geändert');
 
   const del = page.getByRole('button', { name: t('action.delete'), exact: true });
+  await del.scrollIntoViewIfNeeded();
+  expect(await overlaps(del, nav)).toBe(false);
   await del.click();
   const dialog = page.getByRole('dialog', { name: t('inspection.deleteTitle') });
   await expect(dialog).toBeVisible();
@@ -44,4 +90,26 @@ test('Grundablauf', async ({ page, vos }, info) => {
   await expect(page.getByRole('heading', { level: 1, name: n.hive })).toBeVisible();
   await expect(page.getByText(t('inspection.empty'))).toBeVisible();
   await vos.check('Volk ohne Durchsicht');
+  await expectActive(page, 'nav.hives');
+
+  // Through the menu, without loading the page again: the mark on window stays.
+  await page.evaluate(() => ((window as { vosMark?: boolean }).vosMark = true));
+  await menuEntry(page, 'nav.hives').click();
+  await expect(page).toHaveURL(/\/hives$/);
+  await expect(page.getByRole('heading', { level: 1, name: t('hive.allTitle') })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: n.hive, exact: true })).toBeVisible();
+  await expectActive(page, 'nav.hives');
+  await vos.check('Völker über das Menü');
+
+  await menuEntry(page, 'nav.feedTypes').click();
+  await expect(page.getByRole('heading', { level: 1, name: t('feedTypes.title') })).toBeVisible();
+  await expectActive(page, 'nav.feedTypes');
+  await vos.check('Futtersorten über das Menü');
+
+  await menuEntry(page, 'nav.apiaries').click();
+  await expect(page.getByRole('heading', { level: 1, name: t('apiary.listTitle') })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: n.apiary, exact: true })).toBeVisible();
+  await expectActive(page, 'nav.apiaries');
+  expect(await page.evaluate(() => (window as { vosMark?: boolean }).vosMark)).toBe(true);
+  await vos.check('Stände über das Menü');
 });

@@ -1,4 +1,4 @@
-import type { Page, TestInfo } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, type Vos } from '../../src/check.ts';
 import { startsWith, texts } from '../../src/i18n.ts';
 
@@ -10,6 +10,16 @@ export const bar = texts('topbar');
 export function names(info: TestInfo, flow: string) {
   const suffix = `${flow} ${info.project.name}`;
   return { apiary: `Stand ${suffix}`, hive: `Volk ${suffix}` };
+}
+
+/** The module menu <vos-nav> (sdk/nav.md), as the person sees it. */
+export function menu(page: Page): Locator {
+  return page.getByRole('navigation', { name: t('app.name') });
+}
+
+/** An entry of the module menu. */
+export function menuEntry(page: Page, key: string): Locator {
+  return menu(page).getByRole('link', { name: t(key), exact: true });
 }
 
 /** Signs the test person in (the test core asks nothing) and checks the top bar. */

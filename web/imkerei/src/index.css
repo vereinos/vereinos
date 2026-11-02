@@ -3,3 +3,8 @@
 
 /* web/ui is linked through node_modules, which Tailwind skips by default. */
 @source '../../ui/src';
+
+/* Room for the module menu <vos-nav> (sdk/nav.md): bar below, rail on the left. */
+body {
+  padding: 0 0 var(--vos-nav-inset-bottom, 0) var(--vos-nav-inset-left, 0);
+}
