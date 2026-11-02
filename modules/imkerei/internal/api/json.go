@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -50,6 +51,20 @@ func decode(r *http.Request, v any) error {
 		return badRequest("body must hold a single JSON value")
 	}
 	return nil
+}
+
+// decodeOptional is decode for a body that may be empty: false without a
+// body.
+func decodeOptional(r *http.Request, v any) (bool, error) {
+	body := bufio.NewReader(r.Body)
+	if _, err := body.Peek(1); errors.Is(err, io.EOF) {
+		return false, nil
+	}
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{body, r.Body}
+	return true, decode(r, v)
 }
 
 func decodeError(err error) error {

@@ -266,13 +266,13 @@ func TestBatchStates(t *testing.T) {
 		t.Fatalf("after the changes: %+v", b)
 	}
 
-	// IN_PROGRESS: no more changes and no second start.
+	// IN_PROGRESS: no more changes; a second start is a repeat (200).
 	mustStatus(t, f.call(f.c, "POST", path+"/start", nil), http.StatusCreated)
 	mustFail(t, f.call(f.c, "PATCH", path, map[string]any{"name": "x"}), http.StatusBadRequest,
 		"Can only update batch inspection name when in DRAFT status")
 	mustFail(t, f.call(f.c, "PATCH", path+"/reorder", map[string]any{"hiveOrders": []any{}}), http.StatusBadRequest,
 		"Can only reorder hives when batch is in DRAFT status")
-	mustFail(t, f.call(f.c, "POST", path+"/start", nil), http.StatusBadRequest, "Can only start batch inspection from DRAFT status")
+	mustStatus(t, f.call(f.c, "POST", path+"/start", nil), http.StatusOK)
 
 	// A failed inspection leaves the entry pending and the boxes alone.
 	bad := map[string]any{"hiveId": f.b, "date": "2026-10-26T11:00:00.000Z", "observations": map[string]any{"strength": 2000},
@@ -293,7 +293,8 @@ func TestBatchStates(t *testing.T) {
 	if b.Status != "COMPLETED" || b.CompletedAt == nil || b.Progress.Cancelled != 2 {
 		t.Fatalf("after cancelling all: %+v", b)
 	}
-	mustFail(t, f.call(f.c, "DELETE", path+"/hives/"+f.a, nil), http.StatusBadRequest, "Cannot cancel hives in completed batch")
+	// Leaving out a hive left out already is a repeat, even now.
+	mustStatus(t, f.call(f.c, "DELETE", path+"/hives/"+f.a, nil), http.StatusOK)
 	mustFail(t, f.call(f.c, "POST", path+"/skip", nil), http.StatusBadRequest, notInProgress)
 	mustFail(t, f.call(f.c, "POST", path+"/inspect", inspect), http.StatusBadRequest, notInProgress)
 	mustFail(t, f.call(f.c, "PATCH", path, map[string]any{"name": "x"}), http.StatusBadRequest,

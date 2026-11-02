@@ -121,6 +121,14 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	mustStatus(t, e.call(c, "POST", "/api/batch-inspections/"+bi.ID+"/start", nil), http.StatusCreated)
 	e.call(c, "GET", "/api/batch-inspections/"+bi.ID+"/current", nil)
 	e.call(c, "POST", "/api/batch-inspections/"+bi.ID+"/skip", nil)
+	// The action id of a skip, its repeat and a refused one.
+	const skipAction = "e1f2a3b4-c5d6-4e7f-8a9b-0c1d2e3f4a5b"
+	secretWords = append(secretWords, skipAction)
+	mustStatus(t, e.call(c, "POST", "/api/batch-inspections/"+bi.ID+"/skip", map[string]any{"hiveId": h.ID, "actionId": skipAction}),
+		http.StatusCreated)
+	mustStatus(t, e.call(c, "POST", "/api/batch-inspections/"+bi.ID+"/skip", map[string]any{"hiveId": h.ID, "actionId": skipAction}),
+		http.StatusOK)
+	e.call(c, "POST", "/api/batch-inspections/"+bi.ID+"/skip", map[string]any{"hiveId": a.ID, "actionId": skipAction})
 	e.call(c, "POST", "/api/batch-inspections/"+bi.ID+"/inspect", map[string]any{"hiveId": h.ID, "date": "2026-10-26T10:00:00.000Z",
 		"notes": "Weiselnäpfchen bestiftet", "observations": map[string]any{"strength": 9131}})
 	mustStatus(t, e.call(c, "POST", "/api/batch-inspections/"+bi.ID+"/inspect", map[string]any{"hiveId": h.ID, "date": "2026-10-26T10:00:00.000Z",

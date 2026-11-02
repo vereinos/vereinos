@@ -262,7 +262,7 @@ function HiveStep({
   roundHive: RoundHive | undefined;
   focusName: boolean;
   onSaved: (r: BatchInspected, name: string, cancelPlanned: string | null) => void;
-  onSkipped: (next: BatchCurrent, name: string) => void;
+  onSkipped: (next: BatchCurrent | null, name: string) => void;
   onLeftOut: (after: Batch, name: string) => void;
   onReload: () => void;
   onDirtyChange: (dirty: boolean) => void;
@@ -297,7 +297,7 @@ function HiveStep({
 
   const doSkip = () => {
     setConfirm(null);
-    skip.mutate(undefined, { onSuccess: (next) => onSkipped(next, name) });
+    skip.mutate(entry.hiveId, { onSuccess: (next) => onSkipped(next, name) });
   };
   const doLeaveOut = () =>
     leaveOut.mutate(entry.hiveId, {

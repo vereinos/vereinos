@@ -202,6 +202,8 @@ export class FakeServer {
   quickChecks: QuickCheck[] = [];
   /** Batch inspections; the hive of an entry is resolved when answering (null once it stands elsewhere). */
   batches: Batch[] = [];
+  /** The last action id of a skip per entry (last_skip_id of the module). */
+  skipActions = new Map<string, { batch: string; hive: string }>();
   /** The own feed types; GET …?apiaryId= answers them too, from EDITOR on. */
   feedTypes: UserFeedType[] = [];
   fail: Record<string, number> = {};
@@ -407,10 +409,15 @@ export class FakeServer {
       );
     }
     if (!id && method === 'POST') {
-      const { name, apiaryId, hiveIds } = body as { name: string; apiaryId: string; hiveIds: string[] };
+      const { id: given, name, apiaryId, hiveIds } = body as { id?: string; name: string; apiaryId: string; hiveIds: string[] };
+      const taken = given ? this.batches.find((x) => x.id === given) : undefined;
+      if (taken) {
+        const same = taken.apiaryId === apiaryId && [...taken.hives.map((e) => e.hiveId)].sort().join() === [...hiveIds].sort().join();
+        return same ? json(this.batchOut(taken)) : json({ statusCode: 409, message: 'This id is taken already' }, 409);
+      }
       const now = new Date().toISOString();
       const b: Batch = {
-        id: this.id('bi'),
+        id: given ?? this.id('bi'),
         name,
         apiaryId,
         status: 'DRAFT',
@@ -443,6 +450,7 @@ export class FakeServer {
       return json({ message: 'Batch inspection deleted successfully' });
     }
     if (sub === 'start' && method === 'POST') {
+      if (b.status === 'IN_PROGRESS') return json(this.batchOut(b));
       if (b.status !== 'DRAFT') return bad('Can only start batch inspection from DRAFT status');
       b.status = 'IN_PROGRESS';
       b.startedAt = new Date().toISOString();
@@ -454,16 +462,27 @@ export class FakeServer {
       return c ? json(c) : json({ statusCode: 404, message: 'No pending hives in this batch' }, 404);
     }
     if (sub === 'skip' && method === 'POST') {
+      const { hiveId: skipped, actionId } = (body ?? {}) as { hiveId?: string; actionId?: string };
+      if (actionId) {
+        const owner = this.skipActions.get(actionId);
+        if (owner && (owner.batch !== b.id || owner.hive !== skipped)) return json({ statusCode: 409, message: 'This id is taken already' }, 409);
+        if (owner) return json(b.status === 'IN_PROGRESS' ? this.batchCurrent(b) : null);
+      }
       if (b.status !== 'IN_PROGRESS') return bad('Batch inspection is not in progress');
       const c = this.batchCurrent(b)!;
+      if (skipped && skipped !== c.batchInspectionHive.hiveId) return bad('Skipped hive is not the current hive in batch');
       const e = b.hives.find((x) => x.id === c.batchInspectionHive.id)!;
       e.order = Math.max(...b.hives.map((x) => x.order)) + 1;
       e.skippedCount++;
+      if (actionId) this.skipActions.set(actionId, { batch: b.id, hive: e.hiveId });
       return json(this.batchCurrent(b), 201);
     }
     if (sub === 'hives' && hiveId && method === 'DELETE') {
+      const e = b.hives.find((x) => x.hiveId === hiveId);
+      if (!e) return json({ statusCode: 404, message: 'Hive not in this batch' }, 404);
+      if (e.status === 'CANCELLED') return json(this.batchOut(b));
       if (b.status === 'COMPLETED') return bad('Cannot cancel hives in completed batch');
-      for (const e of b.hives) if (e.hiveId === hiveId && e.status === 'PENDING') e.status = 'CANCELLED';
+      if (e.status === 'PENDING') e.status = 'CANCELLED';
       this.completeIfDone(b);
       return json(this.batchOut(b));
     }

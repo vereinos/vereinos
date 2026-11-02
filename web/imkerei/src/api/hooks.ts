@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { bindAccount, offlineApiaries, offlineApiary, offlineMe, offlineRound, refreshRounds, saveApiaries, saveRound } from '@/lib/offline';
 import { enqueue, queueable, queueState } from '@/lib/queue';
-import { Commands, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
+import { Commands, Held, newId, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
 import { signedIn } from '@/lib/session';
 import { accountBound, accountUnbound } from '@/lib/sync';
 import type { ActionInput, Apiary, ApiaryInput, ApiaryList, BoxInput, HiveInput, HiveSettings, Me, Round, SplitInput, UserFeedTypeInput } from '@/types';
@@ -415,12 +415,25 @@ export function useBatchCurrent(id: string | undefined, enabled: boolean) {
   return useQuery({ queryKey: keys.batchCurrent(id ?? ''), queryFn: () => api.currentBatchHive(id!), enabled: enabled && !!id });
 }
 
-/** Creates a batch inspection as a draft and starts it; a failed start leaves the draft (startError). */
+/**
+ * Creates a batch inspection as a draft and starts it; a failed start leaves the draft (startError). The
+ * id is the client's, kept per input until the create went through (Held): trying again after a failure
+ * sends the same id, and the module answers a repeat with the stored batch.
+ */
 export function useCreateBatch() {
   const qc = useQueryClient();
+  const [ids] = useState(() => new Held<string>());
   return useMutation({
     mutationFn: async (input: { name: string; apiaryId: string; hiveIds: string[] }) => {
-      const created = await api.createBatch(input);
+      const id = ids.for('create', input, newId);
+      let created;
+      try {
+        created = await api.createBatch({ id, ...input });
+      } catch (e) {
+        ids.settle('create', e);
+        throw e;
+      }
+      ids.settle('create');
       try {
         return { batch: await api.startBatch(created.id), startError: null };
       } catch (e) {
@@ -444,13 +457,18 @@ export function useDeleteBatch() {
   });
 }
 
-/** "Jetzt nicht": the answer is the new current hive. */
+/**
+ * "Jetzt nicht" for hive hiveId: the answer is the new current hive, null once nothing is left. The action
+ * id is kept per hive until the skip went through (Held), so trying again cannot skip twice.
+ */
 export function useSkipBatchHive(id: string) {
   const qc = useQueryClient();
+  const [actions] = useState(() => new Held<string>());
   return useMutation({
-    mutationFn: () => api.skipBatchHive(id),
+    mutationFn: (hiveId: string) => api.skipBatchHive(id, { hiveId, actionId: actions.for(hiveId, hiveId, newId) }),
+    onSettled: (_next, error, hiveId) => actions.settle(hiveId, error ?? undefined),
     onSuccess: async (next) => {
-      qc.setQueryData(keys.batchCurrent(id), next);
+      if (next) qc.setQueryData(keys.batchCurrent(id), next);
       await qc.invalidateQueries({ queryKey: keys.batches });
     },
   });

@@ -99,7 +99,7 @@ func (f failingStore) Batches(context.Context, store.Actor, string) ([]store.Bat
 func (f failingStore) Batch(context.Context, store.Actor, string) (store.Batch, error) {
 	return store.Batch{}, f.touched()
 }
-func (f failingStore) CreateBatch(context.Context, store.Actor, string, string, []string) (store.Batch, error) {
+func (f failingStore) CreateBatch(context.Context, store.Actor, string, string, string, []string) (store.Batch, error) {
 	return store.Batch{}, f.touched()
 }
 func (f failingStore) UpdateBatch(context.Context, store.Actor, string, *string) (store.Batch, error) {
@@ -115,8 +115,8 @@ func (f failingStore) DeleteBatch(context.Context, store.Actor, string) error { 
 func (f failingStore) CurrentBatchHive(context.Context, store.Actor, string) (store.BatchCurrent, error) {
 	return store.BatchCurrent{}, f.touched()
 }
-func (f failingStore) SkipBatchHive(context.Context, store.Actor, string) (store.BatchCurrent, error) {
-	return store.BatchCurrent{}, f.touched()
+func (f failingStore) SkipBatchHive(context.Context, store.Actor, string, store.BatchSkip) (*store.BatchCurrent, error) {
+	return nil, f.touched()
 }
 func (f failingStore) CancelBatchHive(context.Context, store.Actor, string, string) (store.Batch, error) {
 	return store.Batch{}, f.touched()

@@ -153,10 +153,13 @@ func (s *server) getBatch(w http.ResponseWriter, r *http.Request, sess *session.
 	writeJSON(w, http.StatusOK, batchOut(b))
 }
 
-// createBatch is POST /api/batch-inspections with {name, apiaryId,
-// hiveIds}: the hives in the order of the list, as DRAFT.
+// createBatch is POST /api/batch-inspections with {id?, name, apiaryId,
+// hiveIds}: the hives in the order of the list, as DRAFT. A repeat of the
+// id for the same apiary and set of hives answers 200 with the batch as
+// it is now.
 func (s *server) createBatch(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	var in struct {
+		ID       opt[string]   `json:"id"`
 		Name     opt[string]   `json:"name"`
 		ApiaryID opt[string]   `json:"apiaryId"`
 		HiveIDs  opt[[]string] `json:"hiveIds"`
@@ -171,6 +174,17 @@ func (s *server) createBatch(w http.ResponseWriter, r *http.Request, sess *sessi
 	}{{"name", in.Name.Set}, {"apiaryId", in.ApiaryID.Set}, {"hiveIds", in.HiveIDs.Set}} {
 		if !f.set {
 			s.fail(w, r, badRequest(f.name+" is required"))
+			return
+		}
+	}
+	var id string
+	if in.ID.Set {
+		v, err := in.ID.value("id")
+		if err == nil {
+			id, err = uuidField("id", v)
+		}
+		if err != nil {
+			s.fail(w, r, err)
 			return
 		}
 	}
@@ -214,12 +228,21 @@ func (s *server) createBatch(w http.ResponseWriter, r *http.Request, sess *sessi
 		seen[id] = true
 		hives = append(hives, id)
 	}
-	b, err := s.Store.CreateBatch(r.Context(), s.actor(r, sess), apiary, name, hives)
-	if err != nil {
+	b, err := s.Store.CreateBatch(r.Context(), s.actor(r, sess), id, apiary, name, hives)
+	s.writeReplayable(w, r, err, func() any { return batchOut(b) })
+}
+
+// writeReplayable answers 201 with out() after a change, 200 after a
+// repeat (store.ErrReplay) and the error else.
+func (s *server) writeReplayable(w http.ResponseWriter, r *http.Request, err error, out func() any) {
+	switch {
+	case errors.Is(err, store.ErrReplay):
+		writeJSON(w, http.StatusOK, out())
+	case err != nil:
 		s.fail(w, r, err)
-		return
+	default:
+		writeJSON(w, http.StatusCreated, out())
 	}
-	writeJSON(w, http.StatusCreated, batchOut(b))
 }
 
 // updateBatch is PATCH /api/batch-inspections/{id} with {name?}, only for
@@ -311,13 +334,11 @@ func (s *server) deleteBatch(w http.ResponseWriter, r *http.Request, sess *sessi
 	writeJSON(w, http.StatusOK, map[string]string{"message": "Batch inspection deleted successfully"})
 }
 
+// startBatch answers 201 for a DRAFT it starts and 200 for a batch
+// IN_PROGRESS already.
 func (s *server) startBatch(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	b, err := s.Store.StartBatch(r.Context(), s.actor(r, sess), r.PathValue("id"))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, batchOut(b))
+	s.writeReplayable(w, r, err, func() any { return batchOut(b) })
 }
 
 func (s *server) currentBatchHive(w http.ResponseWriter, r *http.Request, sess *session.Session) {
@@ -329,19 +350,55 @@ func (s *server) currentBatchHive(w http.ResponseWriter, r *http.Request, sess *
 	writeJSON(w, http.StatusOK, currentOut(c))
 }
 
+// skipBatchHive is POST /api/batch-inspections/{id}/skip, without a body
+// (Stockkarte) or with {hiveId, actionId}: then hiveId must be the
+// current hive, and a repeat of actionId for it answers 200 with the
+// current hive of today, null once nothing is left to inspect.
 func (s *server) skipBatchHive(w http.ResponseWriter, r *http.Request, sess *session.Session) {
-	c, err := s.Store.SkipBatchHive(r.Context(), s.actor(r, sess), r.PathValue("id"))
+	var in struct {
+		HiveID   opt[string] `json:"hiveId"`
+		ActionID opt[string] `json:"actionId"`
+	}
+	given, err := decodeOptional(r, &in)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, currentOut(c))
+	var skip store.BatchSkip
+	if given {
+		for _, f := range []struct {
+			name string
+			o    opt[string]
+			to   *string
+		}{{"hiveId", in.HiveID, &skip.HiveID}, {"actionId", in.ActionID, &skip.ActionID}} {
+			if !f.o.Set {
+				s.fail(w, r, badRequest(f.name+" is required"))
+				return
+			}
+			v, err := f.o.value(f.name)
+			if err == nil {
+				*f.to, err = uuidField(f.name, v)
+			}
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+		}
+	}
+	c, err := s.Store.SkipBatchHive(r.Context(), s.actor(r, sess), r.PathValue("id"), skip)
+	s.writeReplayable(w, r, err, func() any {
+		if c == nil {
+			return nil
+		}
+		return currentOut(*c)
+	})
 }
 
-// cancelBatchHive is DELETE /api/batch-inspections/{id}/hives/{hiveId}.
+// cancelBatchHive is DELETE /api/batch-inspections/{id}/hives/{hiveId}; an
+// entry left out already answers 200 as well, in any status of the batch.
 func (s *server) cancelBatchHive(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	b, err := s.Store.CancelBatchHive(r.Context(), s.actor(r, sess), r.PathValue("id"), strings.ToLower(r.PathValue("hiveId")))
-	if err != nil {
+	if err != nil && !errors.Is(err, store.ErrReplay) {
 		s.fail(w, r, err)
 		return
 	}

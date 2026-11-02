@@ -298,10 +298,20 @@ func (s *Store) Batch(ctx context.Context, actor Actor, id string) (Batch, error
 // hiveIDs in that order, as DRAFT. The actor must be owner or editor of
 // the apiary (ErrNotFound if it does not reach it, else a
 // *ForbiddenError); every hive must stand there, without repeats.
-func (s *Store) CreateBatch(ctx context.Context, actor Actor, apiary, name string, hiveIDs []string) (Batch, error) {
-	id := s.newID()
+//
+// An empty id gets a new one. A taken id is ErrIDTaken, unless it is a
+// batch of apiary with the same set of hives, whatever their order and
+// the name are now: then nothing changes and the stored batch comes back
+// with ErrReplay.
+func (s *Store) CreateBatch(ctx context.Context, actor Actor, id, apiary, name string, hiveIDs []string) (Batch, error) {
+	if id == "" {
+		id = s.newID()
+	}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := requireRole(ctx, tx, actor, apiary, RoleEditor); err != nil {
+			return err
+		}
+		if err := createReplay(ctx, tx, id, apiary, hiveIDs); err != nil {
 			return err
 		}
 		seen := make(map[string]bool, len(hiveIDs))
@@ -332,10 +342,54 @@ func (s *Store) CreateBatch(ctx context.Context, actor Actor, apiary, name strin
 		}
 		return nil
 	})
+	if errors.Is(err, ErrReplay) {
+		stored, err := s.Batch(ctx, actor, id)
+		if err != nil {
+			return Batch{}, err
+		}
+		return stored, ErrReplay
+	}
 	if err != nil {
 		return Batch{}, err
 	}
 	return s.Batch(ctx, actor, id)
+}
+
+// createReplay is nil if batch id does not exist, ErrReplay if it is a
+// batch of apiary with the set of hives hiveIDs and ErrIDTaken else.
+func createReplay(ctx context.Context, tx *sql.Tx, id, apiary string, hiveIDs []string) error {
+	var stored string
+	err := tx.QueryRowContext(ctx, `SELECT apiary_id FROM batch_inspections WHERE id = ?`, id).Scan(&stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("store: create batch inspection: %w", err)
+	}
+	if stored != apiary {
+		return ErrIDTaken
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT hive_id FROM batch_inspection_hives WHERE batch_inspection_id = ? ORDER BY hive_id`, id)
+	if err != nil {
+		return fmt.Errorf("store: create batch inspection: %w", err)
+	}
+	defer rows.Close()
+	var have []string
+	for rows.Next() {
+		var h string
+		if err := rows.Scan(&h); err != nil {
+			return fmt.Errorf("store: create batch inspection: %w", err)
+		}
+		have = append(have, h)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("store: create batch inspection: %w", err)
+	}
+	want := slices.Sorted(slices.Values(hiveIDs))
+	if !slices.Equal(have, want) {
+		return ErrIDTaken
+	}
+	return ErrReplay
 }
 
 // changeBatch loads batch id, where actor must be owner or editor, and
@@ -407,8 +461,16 @@ func (s *Store) ReorderBatch(ctx context.Context, actor Actor, id string, orders
 }
 
 // StartBatch starts batch id: DRAFT becomes IN_PROGRESS with startedAt.
+// A batch IN_PROGRESS already stays as it is and comes back with
+// ErrReplay.
 func (s *Store) StartBatch(ctx context.Context, actor Actor, id string) (Batch, error) {
-	return s.changeBatch(ctx, actor, id, func(tx *sql.Tx, b Batch) error {
+	var stored Batch
+	b, err := s.changeBatch(ctx, actor, id, func(tx *sql.Tx, b Batch) error {
+		if b.Status == BatchInProgress {
+			stored = b
+			// Rolls back the transaction, which changed nothing.
+			return ErrReplay
+		}
 		if b.Status != BatchDraft {
 			return &BatchError{Msg: "Can only start batch inspection from DRAFT status"}
 		}
@@ -420,6 +482,10 @@ func (s *Store) StartBatch(ctx context.Context, actor Actor, id string) (Batch, 
 		}
 		return nil
 	})
+	if errors.Is(err, ErrReplay) {
+		return stored, err
+	}
+	return b, err
 }
 
 // DeleteBatch removes batch id with its queue, in any status (Stockkarte:
@@ -453,12 +519,42 @@ func (s *Store) CurrentBatchHive(ctx context.Context, actor Actor, id string) (B
 	return c, nil
 }
 
+// BatchSkip is a skip with an action id of the client: HiveID must be the
+// current hive. The zero value is a skip of whatever hive is current
+// (Stockkarte).
+type BatchSkip struct {
+	HiveID, ActionID string
+}
+
 // SkipBatchHive moves the current hive of batch id, which must be
 // IN_PROGRESS, to the end of the queue and counts the skip. It returns
 // the new current hive.
-func (s *Store) SkipBatchHive(ctx context.Context, actor Actor, id string) (BatchCurrent, error) {
-	var next BatchCurrent
+//
+// With an action id, a skip the entry of skip.HiveID in this batch already
+// had with it changes nothing and comes back with the current hive of
+// today (nil unless IN_PROGRESS with a pending hive) and ErrReplay; one
+// another entry has is ErrIDTaken.
+func (s *Store) SkipBatchHive(ctx context.Context, actor Actor, id string, skip BatchSkip) (*BatchCurrent, error) {
+	var next *BatchCurrent
 	_, err := s.changeBatch(ctx, actor, id, func(tx *sql.Tx, b Batch) error {
+		if skip.ActionID != "" {
+			var batch, hive string
+			err := tx.QueryRowContext(ctx, `SELECT batch_inspection_id, hive_id FROM batch_inspection_hives WHERE last_skip_id = ?`,
+				skip.ActionID).Scan(&batch, &hive)
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+			case err != nil:
+				return fmt.Errorf("store: skip batch hive: %w", err)
+			case batch != id || hive != skip.HiveID:
+				return ErrIDTaken
+			default:
+				if c, ok := current(b); ok && b.Status == BatchInProgress {
+					next = &c
+				}
+				// Rolls back the transaction, which changed nothing.
+				return ErrReplay
+			}
+		}
 		if b.Status != BatchInProgress {
 			return errNotInProgress
 		}
@@ -466,12 +562,19 @@ func (s *Store) SkipBatchHive(ctx context.Context, actor Actor, id string) (Batc
 		if !ok {
 			return &BatchError{Msg: "No pending hives to skip", Missing: true}
 		}
+		if skip.HiveID != "" && skip.HiveID != c.Hive.HiveID {
+			return &BatchError{Msg: "Skipped hive is not the current hive in batch"}
+		}
 		last := 0
 		for _, h := range b.Hives {
 			last = max(last, h.Order)
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE batch_inspection_hives SET order_index = ?, skipped_count = skipped_count + 1 WHERE id = ?`,
-			last+1, c.Hive.ID)
+		var action any
+		if skip.ActionID != "" {
+			action = skip.ActionID
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE batch_inspection_hives SET order_index = ?, skipped_count = skipped_count + 1,
+			last_skip_id = coalesce(?, last_skip_id) WHERE id = ?`, last+1, action, c.Hive.ID)
 		if err != nil {
 			return fmt.Errorf("store: skip batch hive: %w", err)
 		}
@@ -479,31 +582,54 @@ func (s *Store) SkipBatchHive(ctx context.Context, actor Actor, id string) (Batc
 		if err != nil {
 			return err
 		}
-		next, _ = current(after)
+		if n, ok := current(after); ok {
+			next = &n
+		}
 		return nil
 	})
+	if errors.Is(err, ErrReplay) {
+		return next, err
+	}
 	if err != nil {
-		return BatchCurrent{}, err
+		return nil, err
 	}
 	return next, nil
 }
 
-// CancelBatchHive takes hive hiveID out of the queue of batch id, which
-// must not be COMPLETED: a pending entry becomes CANCELLED, a completed
-// one stays as it is (Stockkarte cancels it too). Without pending entries
-// the batch is completed.
+// CancelBatchHive takes hive hiveID out of the queue of batch id: a
+// pending entry becomes CANCELLED, a completed one stays as it is
+// (Stockkarte cancels it too). Without pending entries the batch is
+// completed. A hive not in the batch is a missing *BatchError.
+//
+// An entry CANCELLED already changes nothing, in any status of the batch,
+// and the batch comes back with ErrReplay. Else the batch must not be
+// COMPLETED.
 func (s *Store) CancelBatchHive(ctx context.Context, actor Actor, id, hiveID string) (Batch, error) {
-	return s.changeBatch(ctx, actor, id, func(tx *sql.Tx, b Batch) error {
+	var stored Batch
+	b, err := s.changeBatch(ctx, actor, id, func(tx *sql.Tx, b Batch) error {
+		i := slices.IndexFunc(b.Hives, func(h BatchHive) bool { return h.HiveID == hiveID })
+		if i < 0 {
+			return &BatchError{Msg: "Hive not in this batch", Missing: true}
+		}
+		if b.Hives[i].Status == BatchHiveCancelled {
+			stored = b
+			// Rolls back the transaction, which changed nothing.
+			return ErrReplay
+		}
 		if b.Status == BatchCompleted {
 			return &BatchError{Msg: "Cannot cancel hives in completed batch"}
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE batch_inspection_hives SET status = ? WHERE batch_inspection_id = ? AND hive_id = ? AND status = ?`,
-			BatchHiveCancelled, id, hiveID, BatchHivePending)
+		_, err := tx.ExecContext(ctx, `UPDATE batch_inspection_hives SET status = ? WHERE id = ? AND status = ?`,
+			BatchHiveCancelled, b.Hives[i].ID, BatchHivePending)
 		if err != nil {
 			return fmt.Errorf("store: cancel batch hive: %w", err)
 		}
 		return completeIfDone(ctx, tx, id, s.now())
 	})
+	if errors.Is(err, ErrReplay) {
+		return stored, err
+	}
+	return b, err
 }
 
 // InspectBatchHive stores inspection in for the current hive of batch id,
