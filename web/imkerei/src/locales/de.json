@@ -11,6 +11,7 @@
     "apiaries": "Stände",
     "apiary": "Stand",
     "hive": "Volk",
+    "hives": "Völker",
     "toApiaries": "Zu den Ständen",
     "feedTypes": "Futtersorten"
   },
@@ -122,6 +123,8 @@
     }
   },
   "hive": {
+    "allTitle": "Völker",
+    "allEmpty": "Noch keine Völker – lege sie an einem Stand an.",
     "listTitle": "Völker",
     "create": "Volk anlegen",
     "createTitle": "Volk anlegen",

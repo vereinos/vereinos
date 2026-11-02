@@ -11,6 +11,7 @@
     "apiaries": "Apiaries",
     "apiary": "Apiary",
     "hive": "Hive",
+    "hives": "Hives",
     "toApiaries": "To the apiaries",
     "feedTypes": "Feed types"
   },
@@ -122,6 +123,8 @@
     }
   },
   "hive": {
+    "allTitle": "Hives",
+    "allEmpty": "No hives yet – create them at an apiary.",
     "listTitle": "Hives",
     "create": "Create hive",
     "createTitle": "Create hive",

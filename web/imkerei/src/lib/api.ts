@@ -66,6 +66,8 @@ export const api = {
 
   /** All hives of the apiary, archived, dead and sold ones too; the page splits them. */
   hives: (apiaryId: string) => request<Hive[]>('GET', `/api/hives?apiaryId=${id(apiaryId)}&includeInactive=true`),
+  /** All hives of every apiary the person may read, archived ones too (the server filters only ACTIVE otherwise). */
+  allHives: () => request<Hive[]>('GET', '/api/hives?includeInactive=true'),
   hive: (hiveId: string) => request<Hive>('GET', `/api/hives/${id(hiveId)}`),
   createHive: (input: HiveInput) => request<{ id: string }>('POST', '/api/hives', input),
   updateHive: (hiveId: string, input: HiveInput) => request<Hive>('PATCH', `/api/hives/${id(hiveId)}`, input),

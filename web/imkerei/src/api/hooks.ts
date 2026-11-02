@@ -14,6 +14,8 @@ export const keys = {
   apiary: (id: string) => ['apiaries', id] as const,
   hives: ['hives'] as const,
   hivesOf: (apiaryId: string) => ['hives', 'list', apiaryId] as const,
+  /** Hive IDs are UUIDs, so 'all' never clashes with hive. */
+  allHives: ['hives', 'all'] as const,
   hive: (id: string) => ['hives', id] as const,
   inspections: ['inspections'] as const,
   inspectionsOf: (hiveId: string) => ['inspections', 'list', hiveId] as const,
@@ -108,6 +110,11 @@ export function useHives(apiaryId: string | undefined) {
     queryFn: () => api.hives(apiaryId!),
     enabled: !!apiaryId,
   });
+}
+
+/** The hives of all apiaries the person may read. */
+export function useAllHives() {
+  return useQuery({ queryKey: keys.allHives, queryFn: api.allHives });
 }
 
 export function useHive(id: string | undefined) {
