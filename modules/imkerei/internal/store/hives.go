@@ -475,7 +475,7 @@ func (s *Store) DeleteHive(ctx context.Context, actor Actor, id string) error {
 		if _, err := writableHive(ctx, tx, actor, id, RoleOwner); err != nil {
 			return err
 		}
-		if err := holdAdministrations(ctx, tx, s.now(), actor.Sub, `h.id = :hive`, sql.Named("hive", id)); err != nil {
+		if err := holdAdministrations(ctx, tx, s.loc, s.now(), actor.Sub, `h.id = :hive`, sql.Named("hive", id)); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM hives WHERE id = ?`, id); err != nil {

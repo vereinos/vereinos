@@ -751,8 +751,8 @@ var (
 				En: "Only what Art. 108(2) asks for: pseudonymous identifier of the keeper (per module), date, type of movement, product, quantity, unit, lot, supplier, expiry date, hive (identifier and name) and name of the apiary, withdrawal period, duration; no notes, no creator, no coordinates",
 			},
 			Retention: i18n{
-				De: "Fünf Jahre nach dem Ende des Kalenderjahres, in dem der letzte Eintrag im Bestandsbuch der Person vorgenommen wurde (lebend oder gesperrt), also am 1. Januar des sechsten Folgejahres (UTC); ein neuer Eintrag verlängert die Frist. Dann automatisch gelöscht (beim Start und stündlich)",
-				En: "Five years after the end of the calendar year of the latest entry in the keeper's medicine record (live or held), that is on January 1st of the sixth year after (UTC); a new entry extends it. Then deleted automatically (at start and every hour)",
+				De: "Fünf Jahre nach dem Ende des Kalenderjahres, in dem der letzte Eintrag im Bestandsbuch der Person vorgenommen wurde (lebend oder gesperrt), also am 1. Januar des sechsten Folgejahres, 00:00 in der Zeitzone des Vereins (Standard Europe/Berlin, `VOS_TIMEZONE`); ein neuer Eintrag verlängert die Frist. Dann automatisch gelöscht (beim Start und stündlich)",
+				En: "Five years after the end of the calendar year of the latest entry in the keeper's medicine record (live or held), that is on January 1st of the sixth year after, 00:00 in the club's time zone (default Europe/Berlin, `VOS_TIMEZONE`); a new entry extends it. Then deleted automatically (at start and every hour)",
 			},
 			Recipients: i18n{
 				De: "Nur die Halterin oder der Halter (/api/inventory/medicine-records); Herausgabe über /vos/export (Auskunft, Kontrolle durch die Behörde)",

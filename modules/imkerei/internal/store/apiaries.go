@@ -179,7 +179,7 @@ func (s *Store) DeleteApiary(ctx context.Context, actor Actor, id string) (Apiar
 		if a, err = ownApiary(ctx, tx, actor, id); err != nil {
 			return err
 		}
-		if err := holdAdministrations(ctx, tx, s.now(), actor.Sub, `h.apiary_id = :apiary`, sql.Named("apiary", id)); err != nil {
+		if err := holdAdministrations(ctx, tx, s.loc, s.now(), actor.Sub, `h.apiary_id = :apiary`, sql.Named("apiary", id)); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM apiaries WHERE id = ? AND owner_sub = ?`, id, actor.Sub); err != nil {

@@ -42,8 +42,14 @@ func TestToStockQuantity(t *testing.T) {
 // product of the owner, and that product.
 func stock(t *testing.T) (*shareFixture, TreatmentProduct, StockItem) {
 	t.Helper()
+	return stockIn(t, nil)
+}
+
+// stockIn is stock with the club time zone loc (nil: DefaultZone).
+func stockIn(t *testing.T, loc *time.Location) (*shareFixture, TreatmentProduct, StockItem) {
+	t.Helper()
 	ctx := context.Background()
-	f := newShareFixture(t)
+	f := newShareFixtureIn(t, loc)
 	p, err := f.s.CreateTreatmentProduct(ctx, f.owner, TreatmentProduct{Name: "Oxalsäure", PhysicalForm: "LIQUID", WithdrawalPeriodDays: ref(0)})
 	if err != nil {
 		t.Fatal(err)

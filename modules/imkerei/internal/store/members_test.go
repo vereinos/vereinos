@@ -136,11 +136,18 @@ type shareFixture struct {
 
 func newShareFixture(t *testing.T) *shareFixture {
 	t.Helper()
+	return newShareFixtureIn(t, nil)
+}
+
+// newShareFixtureIn is newShareFixture with the club time zone loc (nil:
+// DefaultZone).
+func newShareFixtureIn(t *testing.T, loc *time.Location) *shareFixture {
+	t.Helper()
 	ctx := context.Background()
 	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 	f := &shareFixture{now: &now}
 	var err error
-	f.s, err = Open(ctx, filepath.Join(t.TempDir(), "imkerei.db"), Options{Now: func() time.Time { return *f.now }})
+	f.s, err = Open(ctx, filepath.Join(t.TempDir(), "imkerei.db"), Options{Now: func() time.Time { return *f.now }, Location: loc})
 	if err != nil {
 		t.Fatal(err)
 	}

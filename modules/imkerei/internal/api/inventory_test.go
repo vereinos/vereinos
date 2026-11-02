@@ -382,8 +382,9 @@ func TestHoldOnErase(t *testing.T) {
 		}
 	}
 	// The hourly purge ends them on January 1st, six years after the year
-	// of the latest entry (2025).
-	end := time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC)
+	// of the latest entry (2025), 00:00 in the club time zone (default
+	// Europe/Berlin).
+	end := time.Date(2030, 12, 31, 23, 0, 0, 0, time.UTC)
 	m.now = end.Add(-time.Second)
 	if n, err := m.st.PurgeHolds(t.Context()); err != nil || n != 0 {
 		t.Fatalf("purge a second before the end: %d, %v", n, err)

@@ -628,10 +628,10 @@ func (s *Store) authored(ctx context.Context, sub string) ([]AuthoredInspection,
 func (s *Store) Erase(ctx context.Context, sub string) error {
 	now := s.now()
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
-		if err := holdAcquisitions(ctx, tx, now, sub); err != nil {
+		if err := holdAcquisitions(ctx, tx, s.loc, now, sub); err != nil {
 			return err
 		}
-		if err := holdAdministrations(ctx, tx, now, sub, ""); err != nil {
+		if err := holdAdministrations(ctx, tx, s.loc, now, sub, ""); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM apiaries WHERE owner_sub = ?`, sub); err != nil {

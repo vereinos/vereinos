@@ -344,7 +344,7 @@ func (s *Store) UndoSplit(ctx context.Context, actor Actor, id, split string, fo
 		if _, err := tx.ExecContext(ctx, `DELETE FROM actions WHERE id IN (?, ?)`, source.actionID, daughter.actionID); err != nil {
 			return fmt.Errorf("store: undo split: %w", err)
 		}
-		if err := holdAdministrations(ctx, tx, s.now(), actor.Sub, `h.id = :hive`, sql.Named("hive", daughter.hiveID)); err != nil {
+		if err := holdAdministrations(ctx, tx, s.loc, s.now(), actor.Sub, `h.id = :hive`, sql.Named("hive", daughter.hiveID)); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM hives WHERE id = ?`, daughter.hiveID); err != nil {

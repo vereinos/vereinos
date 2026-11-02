@@ -446,7 +446,7 @@ func TestBoxes(t *testing.T) {
 	decodeBody(t, e.call(c, "POST", "/api/inspections", map[string]any{"hiveId": h.ID, "date": "2026-10-20T10:00:00.000Z",
 		"observations": map[string]any{"strength": 5}}), &in)
 	mustStatus(t, e.call(c, "DELETE", "/api/hives/"+h.ID+"/permanent", nil), http.StatusNoContent)
-	for _, table := range []string{"boxes", "inspections", "inspection_observations"} {
+	for _, table := range []string{"boxes", "inspections", "inspection_observations", "medicine_record_holds"} {
 		if n := e.count(table, "1 = 1"); n != 0 {
 			t.Errorf("%d rows in %s after deleting the hive", n, table)
 		}
@@ -896,8 +896,16 @@ func TestVosInspections(t *testing.T) {
 		if r.ID == "inspections" && (!strings.Contains(r.Categories["de"], "Freitext") || !strings.Contains(r.Retention["de"], "Verfasser")) {
 			t.Errorf("record of inspections: %+v", r)
 		}
+		if r.ID == "medicine_record_holds" {
+			for _, lang := range []string{"de", "en"} {
+				if text := r.Retention[lang]; strings.Contains(text, "(UTC)") || !strings.Contains(text, "Europe/Berlin") ||
+					!strings.Contains(text, "VOS_TIMEZONE") {
+					t.Errorf("retention of the medicine record (%s): %s", lang, text)
+				}
+			}
+		}
 	}
-	for _, table := range []string{"boxes", "inspections", "inspection_observations"} {
+	for _, table := range []string{"boxes", "inspections", "inspection_observations", "medicine_record_holds"} {
 		if !found[table] {
 			t.Errorf("%s not in /vos/records", table)
 		}

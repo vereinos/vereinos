@@ -11,7 +11,8 @@ import (
 // HoldYears is how long the medicine record is kept after the calendar
 // year of its latest entry (Art. 108(4) Regulation (EU) 2019/6, as the
 // maintainer reads it): the hold of every entry of a keeper ends on
-// January 1st, HoldYears+1 years after that year, UTC.
+// January 1st, HoldYears+1 years after that year, 00:00 in the club time
+// zone. Stored instants stay UTC.
 const HoldYears = 5
 
 // Kinds of entries of the medicine record.
@@ -30,9 +31,10 @@ const recordEntries = `SELECT date FROM medicine_record_holds WHERE owner_sub = 
 		WHERE i.owner_sub = :owner AND i.category = 'TREATMENT' AND m.type IN ('PURCHASE', 'ADJUSTMENT')`
 
 // holdEnd returns when the hold of the medicine record of owner ends:
-// January 1st, HoldYears+1 years after the calendar year (UTC) of its
-// latest entry, live or held. Zero without entries.
-func holdEnd(ctx context.Context, q querier, owner string) (time.Time, error) {
+// January 1st, 00:00 in the club time zone loc, HoldYears+1 years after
+// the calendar year (in loc) of its latest entry, live or held. Zero
+// without entries.
+func holdEnd(ctx context.Context, q querier, loc *time.Location, owner string) (time.Time, error) {
 	var latest sql.NullString
 	if err := q.QueryRowContext(ctx, `SELECT max(date) FROM (`+recordEntries+`)`, sql.Named("owner", owner)).Scan(&latest); err != nil {
 		return time.Time{}, fmt.Errorf("store: hold end: %w", err)
@@ -44,7 +46,7 @@ func holdEnd(ctx context.Context, q querier, owner string) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	return time.Date(t.UTC().Year()+HoldYears+1, 1, 1, 0, 0, 0, 0, time.UTC), nil
+	return time.Date(t.In(loc).Year()+HoldYears+1, 1, 1, 0, 0, 0, 0, loc), nil
 }
 
 // refreshHolds sets the end of the held entries of owner to until, which
@@ -62,8 +64,8 @@ func refreshHolds(ctx context.Context, tx *sql.Tx, owner string, until time.Time
 // selects (with args, alias h for hives; "" for all) before they are
 // deleted, unless the record of owner is past its hold. A second hold of
 // one entry changes nothing.
-func holdAdministrations(ctx context.Context, tx *sql.Tx, now time.Time, owner, where string, args ...any) error {
-	until, err := holdEnd(ctx, tx, owner)
+func holdAdministrations(ctx context.Context, tx *sql.Tx, loc *time.Location, now time.Time, owner, where string, args ...any) error {
+	until, err := holdEnd(ctx, tx, loc, owner)
 	if err != nil {
 		return err
 	}
@@ -89,8 +91,8 @@ func holdAdministrations(ctx context.Context, tx *sql.Tx, now time.Time, owner, 
 
 // holdAcquisitions keeps the purchases and corrections of the
 // veterinary medicines of owner, unless its record is past its hold.
-func holdAcquisitions(ctx context.Context, tx *sql.Tx, now time.Time, owner string) error {
-	until, err := holdEnd(ctx, tx, owner)
+func holdAcquisitions(ctx context.Context, tx *sql.Tx, loc *time.Location, now time.Time, owner string) error {
+	until, err := holdEnd(ctx, tx, loc, owner)
 	if err != nil {
 		return err
 	}
@@ -136,7 +138,7 @@ func (s *Store) PurgeHolds(ctx context.Context) (int, error) {
 			return fmt.Errorf("store: purge holds: %w", err)
 		}
 		for _, owner := range owners {
-			until, err := holdEnd(ctx, tx, owner)
+			until, err := holdEnd(ctx, tx, s.loc, owner)
 			if err != nil {
 				return err
 			}

@@ -49,10 +49,18 @@ const maxOpenConns = 2
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
+// DefaultZone is the time zone of the club when Options.Location is nil
+// (as calendar.DefaultZone in the core).
+const DefaultZone = "Europe/Berlin"
+
 // Options are for tests; zero values take the defaults.
 type Options struct {
 	Now   func() time.Time
 	NewID func() string
+	// Location is the time zone of the club; the calendar year of the
+	// medicine record and the end of its hold count there. Nil takes
+	// DefaultZone.
+	Location *time.Location
 }
 
 // Store is the database of the module.
@@ -60,12 +68,20 @@ type Store struct {
 	db    *sql.DB
 	now   func() time.Time
 	newID func() string
+	loc   *time.Location
 }
 
 // Open opens or creates the database at path and migrates it to the
 // current version. A database of a newer version fails with
 // ErrSchemaTooNew and stays as it is.
 func Open(ctx context.Context, path string, opts Options) (*Store, error) {
+	loc := opts.Location
+	if loc == nil {
+		var err error
+		if loc, err = time.LoadLocation(DefaultZone); err != nil {
+			return nil, fmt.Errorf("store: time zone %s: %w", DefaultZone, err)
+		}
+	}
 	db, err := openDB(ctx, path)
 	if err != nil {
 		return nil, err
@@ -74,7 +90,7 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	s := &Store{db: db, now: opts.Now, newID: opts.NewID}
+	s := &Store{db: db, now: opts.Now, newID: opts.NewID, loc: loc}
 	if s.now == nil {
 		s.now = time.Now
 	}

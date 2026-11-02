@@ -7,23 +7,34 @@ import (
 	"time"
 )
 
+// berlin is the default time zone of the club in the tests.
+func berlin(t *testing.T) *time.Location {
+	t.Helper()
+	loc, err := time.LoadLocation(DefaultZone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loc
+}
+
 // TestHolds: erase holds the entries of the medicine record, once and
 // all of them while the record lasts; the purge ends them at the start of
-// the sixth year after the latest entry; deleting a treatment holds
-// nothing.
+// the sixth year after the latest entry, midnight in the club time zone;
+// deleting a treatment holds nothing.
 func TestHolds(t *testing.T) {
 	ctx := context.Background()
 	f, p, it := stock(t)
 	s := f.s
 	now := *f.now
-	yearAgo, sixYearsAgo := now.AddDate(-1, 0, 0), now.AddDate(-6, 0, 0)
-	end := time.Date(yearAgo.Year()+HoldYears+1, 1, 1, 0, 0, 0, 0, time.UTC)
-	if _, err := s.CreateStockMovement(ctx, f.owner, it.ID, StockMovement{Type: MovementPurchase, Quantity: 100, Date: yearAgo,
+	monthAgo, sixYearsAgo := now.AddDate(0, -1, 0), now.AddDate(-6, 0, 0)
+	// The latest entry is of 2026: January 1st 2032, 00:00 in Berlin.
+	end := time.Date(2031, 12, 31, 23, 0, 0, 0, time.UTC)
+	if _, err := s.CreateStockMovement(ctx, f.owner, it.ID, StockMovement{Type: MovementPurchase, Quantity: 100, Date: monthAgo,
 		Supplier: ref("Apotheke am Markt"), LotNumber: ref("L1"), Note: ref("Quittung im Ordner")}); err != nil {
 		t.Fatal(err)
 	}
 	notes := ref("Notiz der Halterin")
-	for _, date := range []time.Time{yearAgo, sixYearsAgo} {
+	for _, date := range []time.Time{monthAgo, sixYearsAgo} {
 		a := treatment(f.hive.ID, date, Treatment{Product: "x", ProductID: &p.ID, Quantity: ref(10.0), Unit: "ml", LotNumber: ref("L1")})
 		a.Notes = notes
 		if _, err := s.CreateAction(ctx, f.editor, a); err != nil {
@@ -58,7 +69,7 @@ func TestHolds(t *testing.T) {
 		t.Errorf("acquisition: %+v", acq)
 	}
 	if adm.Kind != KindAdministration || *adm.HiveName != "Volk" || *adm.ApiaryName != "Garten" || *adm.WithdrawalPeriodDays != 0 ||
-		*adm.Quantity != 10 || *adm.LotNumber != "L1" || !adm.Date.Equal(yearAgo) {
+		*adm.Quantity != 10 || *adm.LotNumber != "L1" || !adm.Date.Equal(monthAgo) {
 		t.Errorf("administration: %+v", adm)
 	}
 	for _, r := range held {
@@ -92,9 +103,10 @@ func TestHolds(t *testing.T) {
 	}
 }
 
-// TestHoldEnd: the hold of a record ends on January 1st, six years after
-// the calendar year (UTC) of its latest entry, old entries included while
-// it lasts; a record past its end is not held at all.
+// TestHoldEnd: the hold of a record ends on January 1st, 00:00 in the
+// club time zone, six years after the calendar year (in that zone) of its
+// latest entry, old entries included while it lasts; a record past its
+// end is not held at all.
 func TestHoldEnd(t *testing.T) {
 	ctx := context.Background()
 	date := func(s string) time.Time {
@@ -111,13 +123,18 @@ func TestHoldEnd(t *testing.T) {
 		treatment string
 		purchase  string
 		end       string // "" holds nothing
+		loc       *time.Location
 	}{
-		{"one entry", "2026-03-01T10:00:00Z", "", "2032-01-01T00:00:00Z"},
-		{"old entry, record goes on", "2020-06-01T10:00:00Z", "2026-02-01T10:00:00Z", "2032-01-01T00:00:00Z"},
-		{"record ended", "2020-06-01T10:00:00Z", "2020-12-31T23:59:59Z", ""},
+		{"one entry", "2026-03-01T10:00:00Z", "", "2031-12-31T23:00:00Z", nil},
+		{"new year's eve, 2027 in Berlin", "2026-12-31T23:30:00Z", "", "2032-12-31T23:00:00Z", nil},
+		{"new year's eve in UTC", "2026-12-31T23:30:00Z", "", "2032-01-01T00:00:00Z", time.UTC},
+		{"old entry, record goes on", "2020-06-01T10:00:00Z", "2026-02-01T10:00:00Z", "2031-12-31T23:00:00Z", nil},
+		{"record ended", "2020-06-01T10:00:00Z", "2020-12-31T22:59:59Z", "", nil},
+		{"record ended in UTC", "2020-06-01T10:00:00Z", "2020-12-31T23:59:59Z", "", time.UTC},
+		{"2021 in Berlin", "2020-06-01T10:00:00Z", "2020-12-31T23:00:00Z", "2026-12-31T23:00:00Z", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f, p, it := stock(t)
+			f, p, it := stockIn(t, tc.loc)
 			s := f.s
 			*f.now = date("2020-01-01T00:00:00Z")
 			if _, err := s.CreateAction(ctx, f.owner, treatment(f.hive.ID, date(tc.treatment), Treatment{Product: "x", ProductID: &p.ID, Unit: "ml"})); err != nil {
@@ -179,7 +196,7 @@ func TestHoldExtends(t *testing.T) {
 	if err := s.DeleteHive(ctx, f.owner, f.hive.ID); err != nil {
 		t.Fatal(err)
 	}
-	end2024 := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	end2024 := time.Date(2030, 1, 1, 0, 0, 0, 0, berlin(t))
 	held, err := heldRecords(ctx, s.db, f.owner.Sub, "", nil, nil)
 	if err != nil || len(held) != 1 || !held[0].HeldUntil.Equal(end2024) {
 		t.Fatalf("held: %+v, %v", held, err)
@@ -196,7 +213,7 @@ func TestHoldExtends(t *testing.T) {
 	if n, err := s.PurgeHolds(ctx); err != nil || n != 0 {
 		t.Fatalf("purge while the record goes on: %d, %v", n, err)
 	}
-	end2026 := time.Date(2032, 1, 1, 0, 0, 0, 0, time.UTC)
+	end2026 := time.Date(2032, 1, 1, 0, 0, 0, 0, berlin(t))
 	if held, err = heldRecords(ctx, s.db, f.owner.Sub, "", nil, nil); err != nil || len(held) != 1 || !held[0].HeldUntil.Equal(end2026) {
 		t.Fatalf("held after the new entry: %+v, %v", held, err)
 	}
@@ -210,6 +227,36 @@ func TestHoldExtends(t *testing.T) {
 	*f.now = end2026
 	if n, err := s.PurgeHolds(ctx); err != nil || n != 2 {
 		t.Fatalf("purge at the end: %d, %v", n, err)
+	}
+}
+
+// TestHoldMovesOldEnd: a held entry with the end of the time before the
+// club time zone (UTC midnight) gets the new end at the next purge,
+// without a migration.
+func TestHoldMovesOldEnd(t *testing.T) {
+	ctx := context.Background()
+	f, p, _ := stock(t)
+	s := f.s
+	if _, err := s.CreateAction(ctx, f.owner, treatment(f.hive.ID, *f.now, Treatment{Product: "x", ProductID: &p.ID, Unit: "ml"})); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Erase(ctx, f.owner.Sub); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE medicine_record_holds SET held_until = ?`,
+		FormatTime(time.Date(2032, 1, 1, 0, 0, 0, 0, time.UTC))); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.PurgeHolds(ctx); err != nil || n != 0 {
+		t.Fatalf("purge before the end: %d, %v", n, err)
+	}
+	want := time.Date(2031, 12, 31, 23, 0, 0, 0, time.UTC)
+	held, err := heldRecords(ctx, s.db, f.owner.Sub, "", nil, nil)
+	if err != nil || len(held) != 1 || !held[0].HeldUntil.Equal(want) {
+		t.Fatalf("held: %+v, %v", held, err)
+	}
+	if got := dump(t, s, "medicine_record_holds"); !strings.Contains(got, "held_until=2031-12-31T23:00:00") {
+		t.Errorf("stored end is not the UTC instant: %s", got)
 	}
 }
 

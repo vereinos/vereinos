@@ -25,12 +25,45 @@ func TestConfigFromEnv(t *testing.T) {
 		"VOS_OIDC_CLIENT_SECRET_FILE": "/run/secrets/oidc_client_secret",
 	}
 	c := configFromEnv(func(k string) string { return env[k] })
-	if c.moduleID != "imkerei" || c.addr != ":8080" || c.dataDir != "/data" || c.coreURL != "http://core:8080" || !c.signInConfigured() {
+	if c.moduleID != "imkerei" || c.addr != ":8080" || c.dataDir != "/data" || c.coreURL != "http://core:8080" || !c.signInConfigured() ||
+		c.timezone != "Europe/Berlin" {
 		t.Fatalf("config = %+v", c)
+	}
+	env["VOS_TIMEZONE"] = "UTC"
+	if c := configFromEnv(func(k string) string { return env[k] }); c.timezone != "UTC" {
+		t.Fatalf("timezone = %q", c.timezone)
 	}
 	delete(env, "VOS_OIDC_CLIENT_SECRET_FILE")
 	if configFromEnv(func(k string) string { return env[k] }).signInConfigured() {
 		t.Fatal("sign-in configured without secret file")
+	}
+}
+
+// TestLoadZone: IANA names load, from the embedded tzdata as well; a
+// wrong name or Local stops the start with the variable in the message.
+func TestLoadZone(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ok   bool
+	}{
+		{"Europe/Berlin", true},
+		{"UTC", true},
+		{"America/New_York", true},
+		{"Mars/Olympus", false},
+		{"Local", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			loc, err := loadZone(tc.name)
+			if !tc.ok {
+				if err == nil || !strings.Contains(err.Error(), `VOS_TIMEZONE "`+tc.name+`"`) {
+					t.Fatalf("loadZone(%q) = %v, %v", tc.name, loc, err)
+				}
+				return
+			}
+			if err != nil || loc.String() != tc.name {
+				t.Fatalf("loadZone(%q) = %v, %v", tc.name, loc, err)
+			}
+		})
 	}
 }
 
