@@ -163,6 +163,27 @@ export async function putCommand(entry: QueueEntry): Promise<void> {
   if (s) await result(s.put(entry));
 }
 
+/**
+ * Writes the new state of an entry in one transaction, only if the entry is
+ * still there (another tab may have emptied the queue meanwhile); false if
+ * it is gone.
+ */
+export async function updateCommand(entry: QueueEntry): Promise<boolean> {
+  const db = await database();
+  if (!db) return false;
+  const tx = db.transaction('commands', 'readwrite');
+  const s = tx.objectStore('commands');
+  let found = false;
+  const key = s.getKey(entry.id);
+  key.onsuccess = () => {
+    if (key.result === undefined) return;
+    found = true;
+    s.put(entry);
+  };
+  await done(tx);
+  return found;
+}
+
 export async function removeCommand(id: string): Promise<void> {
   const s = await store('commands', 'readwrite');
   if (s) await result(s.delete(id));
@@ -196,6 +217,21 @@ export async function snapshotKeys(): Promise<string[]> {
 export async function removeSnapshot(key: string): Promise<void> {
   const s = await store('snapshots', 'readwrite');
   if (s) await result(s.delete(key));
+}
+
+/** Held while the queue is sent and while another account empties it. */
+export const SYNC_LOCK = 'imkerei-sync';
+
+/**
+ * Runs fn under the lock SYNC_LOCK of all tabs of the module; ifAvailable
+ * leaves fn out when another tab holds it. Without Web Locks fn just runs.
+ */
+export async function withSyncLock(fn: () => Promise<void>, { ifAvailable = false } = {}): Promise<void> {
+  const locks = (navigator as Navigator & { locks?: LockManager }).locks;
+  if (!locks?.request) return fn();
+  await locks.request(SYNC_LOCK, { ifAvailable }, async (lock) => {
+    if (lock) await fn();
+  });
 }
 
 /** Empties every store: another account opened the module on this device. */
@@ -281,7 +317,7 @@ export async function refreshQueue(): Promise<void> {
 export async function initQueue(now = Date.now()): Promise<void> {
   try {
     await prune(now);
-    for (const e of await listCommands()) if (e.state === 'sending') await putCommand({ ...e, state: 'waiting' });
+    for (const e of await listCommands()) if (e.state === 'sending') await updateCommand({ ...e, state: 'waiting' });
   } catch {
     // read below as it is
   }

@@ -6,14 +6,16 @@
 // harmless, as the module takes the same ID only once).
 import { ApiError } from './api';
 import {
+  getMeta,
   listCommands,
   prune,
-  putCommand,
   queueState,
   type QueueEntry,
   refreshQueue,
   removeCommand,
   setQueueState,
+  updateCommand,
+  withSyncLock,
 } from './queue';
 import { submit } from './save';
 
@@ -45,7 +47,8 @@ export interface SyncOptions {
 }
 
 let options: SyncOptions = {};
-let bound = false;
+/** The account this tab bound with /api/me; null before (nothing goes). */
+let account: string | null = null;
 let running: Promise<void> | null = null;
 
 const send = (e: QueueEntry) => (options.send ?? ((x: QueueEntry) => submit(x, { signIn: false })))(e);
@@ -65,8 +68,10 @@ async function run(force: boolean): Promise<void> {
       if (held.has(e.hiveId)) continue;
       // Waiting for its next try keeps the order: nothing after it goes first.
       if (!force && e.nextTryAt > now()) break;
+      // Another tab bound another account: the queue is no longer this tab's.
+      if ((await getMeta())?.account !== account) break;
       setQueueState({ sending: true });
-      await putCommand({ ...e, state: 'sending' });
+      if (!(await updateCommand({ ...e, state: 'sending' }))) continue;
       let status = 200;
       try {
         await send(e);
@@ -80,17 +85,17 @@ async function run(force: boolean): Promise<void> {
         continue;
       }
       if (result === 'conflict') {
-        await putCommand({ ...e, state: 'conflict', status });
+        await updateCommand({ ...e, state: 'conflict', status });
         held.add(e.hiveId);
         continue;
       }
       if (result === 'pause') {
-        await putCommand({ ...e, state: 'waiting' });
+        await updateCommand({ ...e, state: 'waiting' });
         setQueueState({ paused: true });
         break;
       }
       const attempts = e.attempts + 1;
-      await putCommand({ ...e, state: 'waiting', status, attempts, nextTryAt: now() + backoff(attempts) });
+      await updateCommand({ ...e, state: 'waiting', status, attempts, nextTryAt: now() + backoff(attempts) });
       break;
     }
   } finally {
@@ -100,24 +105,16 @@ async function run(force: boolean): Promise<void> {
   }
 }
 
-async function locked(fn: () => Promise<void>): Promise<void> {
-  const locks = (navigator as Navigator & { locks?: LockManager }).locks;
-  if (!locks?.request) return fn();
-  // Another tab sends already: this one leaves it.
-  await locks.request('imkerei-sync', { ifAvailable: true }, async (lock) => {
-    if (lock) await fn();
-  });
-}
-
 /**
  * One run over the queue. force ignores the waits after failures ("Jetzt
  * senden", the network came back). Nothing goes before /api/me bound the
  * account, after a 401 or without network.
  */
 export function syncNow({ force = false }: { force?: boolean } = {}): Promise<void> {
-  if (!bound || queueState().paused || !navigator.onLine) return Promise.resolve();
+  if (account === null || queueState().paused || !navigator.onLine) return Promise.resolve();
   if (running) return running;
-  running = locked(() => run(force))
+  // Another tab sends already (or binds another account): this one leaves it.
+  running = withSyncLock(() => run(force), { ifAvailable: true })
     .catch(() => {
       // IndexedDB failed: the next trigger tries again
     })
@@ -130,7 +127,7 @@ export function syncNow({ force = false }: { force?: boolean } = {}): Promise<vo
 /** "Jetzt senden": the entry waits again without its wait (a conflict too) and a run starts. */
 export async function sendAgain(id: string): Promise<void> {
   const e = (await listCommands()).find((x) => x.id === id);
-  if (e) await putCommand({ ...e, state: 'waiting', status: undefined, nextTryAt: 0 });
+  if (e) await updateCommand({ ...e, state: 'waiting', status: undefined, nextTryAt: 0 });
   await refreshQueue();
   await syncNow({ force: true });
 }
@@ -141,9 +138,12 @@ export async function discard(id: string): Promise<void> {
   await refreshQueue();
 }
 
-/** /api/me went through for the bound account: sending may start (again). */
-export function accountBound(): void {
-  bound = true;
+/**
+ * /api/me went through and bindAccount kept its account: sending may start
+ * (again), for entries of this account only.
+ */
+export function accountBound(bound: string): void {
+  account = bound;
   setQueueState({ paused: false });
   void syncNow();
 }
@@ -170,6 +170,6 @@ export function startSync(opts: SyncOptions = {}): () => void {
 /** For the tests. */
 export function resetSync(): void {
   options = {};
-  bound = false;
+  account = null;
   running = null;
 }

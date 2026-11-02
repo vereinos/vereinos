@@ -4,7 +4,7 @@
 // on rights, the stored ones only steer what the UI offers.
 import { type ApiaryList, type ApiaryRole, type Me, type OfflineApiary, RIGHT_WRITE, type Round, type RoundHive } from '@/types';
 import { localDay } from './format';
-import { clearAll, getMeta, getSnapshot, putMeta, putSnapshot, refreshQueue, removeSnapshot, snapshotKeys } from './queue';
+import { clearAll, getMeta, getSnapshot, putMeta, putSnapshot, refreshQueue, removeSnapshot, SNAPSHOT_MAX_AGE_MS, snapshotKeys, withSyncLock } from './queue';
 
 const APIARIES = 'apiaries';
 const roundKey = (apiaryId: string) => `round:${apiaryId}`;
@@ -17,15 +17,19 @@ type StoredApiary = Pick<OfflineApiary, 'id' | 'name' | 'role'>;
 
 /**
  * After a successful /api/me: another account than the stored one empties
- * the whole database first, then the account and rights are kept. Returns
- * false without IndexedDB.
+ * the whole database first, then the account and rights are kept. This
+ * waits for a run of another tab (the lock of lib/sync.ts), so that run
+ * cannot write an entry of the previous person back afterwards. Returns
+ * false only when IndexedDB failed; then nothing may be sent.
  */
 export async function bindAccount(me: Me, now = new Date()): Promise<boolean> {
   try {
-    const meta = await getMeta();
-    const account = me.account ?? '';
-    if (meta && meta.account !== account) await clearAll();
-    await putMeta({ key: 'me', account, rights: [...me.rights], at: now.toISOString(), roundsAt: meta?.account === account ? meta.roundsAt : undefined });
+    await withSyncLock(async () => {
+      const meta = await getMeta();
+      const account = me.account ?? '';
+      if (meta && meta.account !== account) await clearAll();
+      await putMeta({ key: 'me', account, rights: [...me.rights], at: now.toISOString(), roundsAt: meta?.account === account ? meta.roundsAt : undefined });
+    });
     await refreshQueue();
     return true;
   } catch {
@@ -50,20 +54,28 @@ export async function saveApiaries(list: ApiaryList, now = new Date()): Promise<
   for (const key of await snapshotKeys()) if (key.startsWith('round:') && !listed.has(key)) await removeSnapshot(key);
 }
 
-export async function offlineApiaries(): Promise<ApiaryList | null> {
-  const snap = await getSnapshot<StoredApiary[]>(APIARIES);
+/**
+ * A snapshot younger than 7 days. Older ones go at the start and before a
+ * run; this keeps them from showing when neither happened yet.
+ */
+async function freshSnapshot<T>(key: string, now: Date) {
+  const snap = await getSnapshot<T>(key);
+  if (!snap) return undefined;
+  const age = now.getTime() - Date.parse(snap.at);
+  return age <= SNAPSHOT_MAX_AGE_MS ? snap : undefined;
+}
+
+export async function offlineApiaries(now = new Date()): Promise<ApiaryList | null> {
+  const snap = await freshSnapshot<StoredApiary[]>(APIARIES, now);
   if (!snap) return null;
-  const keys = new Set(await snapshotKeys());
-  return {
-    apiaries: [],
-    pendingMemberships: 0,
-    offline: { at: snap.at, apiaries: snap.data.map((a) => ({ ...a, round: keys.has(roundKey(a.id)) })) },
-  };
+  const apiaries = [];
+  for (const a of snap.data) apiaries.push({ ...a, round: (await freshSnapshot(roundKey(a.id), now)) !== undefined });
+  return { apiaries: [], pendingMemberships: 0, offline: { at: snap.at, apiaries } };
 }
 
 /** An apiary from the snapshot: name and role, the rest empty (the page shows only those). */
-export async function offlineApiary(id: string) {
-  const list = await offlineApiaries();
+export async function offlineApiary(id: string, now = new Date()) {
+  const list = await offlineApiaries(now);
   const a = list?.offline?.apiaries.find((x) => x.id === id);
   if (!list?.offline || !a) return null;
   return {
@@ -114,7 +126,7 @@ export async function saveRound(round: Round, now = new Date()): Promise<void> {
 
 /** The round from the snapshot; from another day of the device nothing counts as done today. */
 export async function offlineRound(apiaryId: string, now = new Date()): Promise<Round | null> {
-  const snap = await getSnapshot<Round>(roundKey(apiaryId));
+  const snap = await freshSnapshot<Round>(roundKey(apiaryId), now);
   if (!snap) return null;
   const today = localDay(snap.at) === localDay(now.toISOString());
   return {

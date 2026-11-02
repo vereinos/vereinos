@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './lib/api';
 import { clearLocalDrafts } from './lib/drafts';
 import { goTo } from './lib/navigate';
-import { bindAccount, offlineRound, saveApiaries, saveRound } from './lib/offline';
+import { bindAccount, offlineApiaries, offlineRound, saveApiaries, saveRound } from './lib/offline';
 import {
   enqueue,
   getMeta,
@@ -14,6 +14,7 @@ import {
   QueueFullError,
   type QueueEntry,
   queueState,
+  removeCommand,
   snapshotKeys,
 } from './lib/queue';
 import { createInspectionCommand, createQuickCheckCommand, type SaveCommand, updateInspectionCommand } from './lib/save';
@@ -230,7 +231,7 @@ describe('sync', () => {
         if (status >= 300 || status === 0) throw new ApiError(status);
       },
     });
-    accountBound();
+    accountBound(ME.account!);
     await syncNow();
   });
   afterEach(() => stop());
@@ -399,12 +400,23 @@ describe('the offline store', () => {
     // Two minutes later the run drops the young one before sending.
     const sent: string[] = [];
     startSync({ now: () => NOW.getTime() + 2 * 60_000, send: async (e) => void sent.push(e.id) });
-    accountBound();
+    accountBound(ME.account!);
     await syncNow();
     expect(sent).toEqual([]);
     expect(old.id).not.toBe(young.id);
     expect(await listCommands()).toEqual([]);
     expect(await snapshotKeys()).toEqual([]);
+  });
+
+  it('snapshots older than 7 days do not show, even before they were dropped', async () => {
+    await bindAccount(ME);
+    const old = new Date(NOW.getTime() - 7 * DAY - 1000);
+    await saveApiaries({ apiaries: [apiary()], pendingMemberships: 0 }, old);
+    await saveRound(ROUND, old);
+    expect(await offlineApiaries(NOW)).toBeNull();
+    expect(await offlineRound('a1', NOW)).toBeNull();
+    await saveApiaries({ apiaries: [apiary()], pendingMemberships: 0 }, NOW);
+    expect((await offlineApiaries(NOW))?.offline?.apiaries).toEqual([{ id: 'a1', name: 'Garten am Bach', role: 'OWNER', round: false }]);
   });
 
   it('snapshots hold no coordinates, place or notes', async () => {
@@ -600,5 +612,116 @@ describe('the quick checks of a hive without network', () => {
     server.fail['GET /api/quick-checks'] = 0;
     const app = await renderApp({ path: '/hives/h1' });
     expect(app.text()).toContain('Ohne Netz nicht verfügbar.');
+  });
+});
+
+describe('two accounts on one device', () => {
+  /** Exclusive locks of one origin, as navigator.locks gives them across tabs. */
+  function fakeLocks() {
+    let tail = Promise.resolve();
+    let held = false;
+    return {
+      async request(name: string, opts: LockOptions, fn: (lock: Lock | null) => Promise<unknown>) {
+        if (opts.ifAvailable && held) return fn(null);
+        const before = tail;
+        let release = () => {};
+        tail = new Promise<void>((r) => (release = r));
+        await before;
+        held = true;
+        try {
+          return await fn({ name, mode: 'exclusive' } as Lock);
+        } finally {
+          held = false;
+          release();
+        }
+      },
+    };
+  }
+
+  afterEach(() => {
+    delete (navigator as { locks?: unknown }).locks;
+  });
+
+  it('nothing goes when emptying the store for another account failed', async () => {
+    await bindAccount({ ...ME, account: 'someone-else' });
+    await enqueue(create('h1', 1000), LABEL, 'h1');
+    const transaction = IDBDatabase.prototype.transaction;
+    const spy = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, names, mode, options) {
+      // Only clearAll opens all three stores at once.
+      if (Array.isArray(names) && names.length === 3) throw new DOMException('broken', 'UnknownError');
+      return transaction.call(this, names, mode, options);
+    });
+    try {
+      expect(await bindAccount(ME)).toBe(false);
+      expect((await getMeta())?.account).toBe('someone-else');
+      const server = new FakeServer().install();
+      seed(server);
+      const app = await renderApp({ path: '/apiaries' });
+      await until(() => app.text().includes('Garten am Bach'));
+      for (let i = 0; i < 10; i++) await flush();
+      expect(server.calls().filter((c) => c.startsWith('POST'))).toEqual([]);
+      expect(await listCommands()).toHaveLength(1);
+      // Neither the hook (bindAccount failed) nor a run (meta of another account) sends.
+      await syncNow({ force: true });
+      expect(server.calls().filter((c) => c.startsWith('POST'))).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('another account waits for a run of another tab before it empties the store', async () => {
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: fakeLocks() });
+    await bindAccount(ME);
+    await enqueue(create('h1', 1000), LABEL, 'h1');
+    const sent: string[] = [];
+    let answer = (_status: number) => {};
+    const stop = startSync({
+      send: (e) => {
+        sent.push(e.id);
+        return new Promise((_, reject) => (answer = (status) => reject(new ApiError(status))));
+      },
+    });
+    accountBound(ME.account!);
+    await until(() => sent.length === 1);
+    let bound = false;
+    const other = bindAccount({ ...ME, account: 'someone-else' }).then(() => (bound = true));
+    for (let i = 0; i < 10; i++) await flush();
+    expect(bound).toBe(false);
+    answer(503);
+    await other;
+    expect(await listCommands()).toEqual([]);
+    expect((await getMeta())?.account).toBe('someone-else');
+    stop();
+  });
+
+  it('a tab sends nothing once another tab bound another account', async () => {
+    await bindAccount(ME);
+    const sent: string[] = [];
+    const stop = startSync({ send: async (e) => void sent.push(e.id) });
+    accountBound(ME.account!);
+    await syncNow();
+    // The other tab:
+    await bindAccount({ ...ME, account: 'someone-else' });
+    await enqueue(create('h1', 1000), LABEL, 'h1');
+    await syncNow({ force: true });
+    expect(sent).toEqual([]);
+    expect((await listCommands()).map((e) => e.state)).toEqual(['waiting']);
+    stop();
+  });
+
+  it('an entry emptied away while it was sent is not written back', async () => {
+    await bindAccount(ME);
+    const e = await enqueue(create('h1', 1000), LABEL, 'h1');
+    const stop = startSync({
+      send: async (x) => {
+        await removeCommand(x.id);
+        throw new ApiError(503);
+      },
+    });
+    accountBound(ME.account!);
+    await syncNow();
+    expect(e.id).toBeTruthy();
+    expect(await listCommands()).toEqual([]);
+    stop();
   });
 });

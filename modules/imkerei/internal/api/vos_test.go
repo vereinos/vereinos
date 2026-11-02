@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -379,5 +380,18 @@ func TestVosRecords(t *testing.T) {
 	}
 	if !slices.Contains(storages, "memory") {
 		t.Error("the sessions in memory are not in /vos/records")
+	}
+	// The browser deletes expired entries only when the module opens or syncs:
+	// the retention says so instead of promising "at most".
+	for i, rec := range out.Records {
+		if rec.ID != "offline-queue" {
+			continue
+		}
+		text := raw.Records[i]["retention"].(map[string]any)
+		for lang, want := range map[string]string{"de": "beim nächsten Öffnen des Moduls", "en": "the next time the module opens"} {
+			if got, _ := text[lang].(string); !strings.Contains(got, want) || strings.Contains(got, "höchstens 14") || strings.Contains(got, "at most 14") {
+				t.Errorf("offline-queue retention (%s) = %q, want it to name %q", lang, got, want)
+			}
+		}
 	}
 }

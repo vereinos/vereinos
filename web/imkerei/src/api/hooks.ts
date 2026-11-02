@@ -120,8 +120,8 @@ export function useMe() {
         async () => {
           const me = await api.me();
           signedIn();
-          await bindAccount(me);
-          accountBound();
+          // Sending waits until the store holds this account only.
+          if (await bindAccount(me)) accountBound(me.account ?? '');
           return me;
         },
         offlineMe,
