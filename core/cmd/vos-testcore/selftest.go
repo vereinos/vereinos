@@ -178,8 +178,11 @@ const navScript = `document.addEventListener('vos-nav-navigate', function (e) {
 `
 
 // navStyle is the one rule of sdk/nav.md and a plain page in both colour
-// schemes.
+// schemes. The reset before it is like Tailwind's Preflight, and the page
+// even sets the margin of the bar: the bar must still span the whole width.
 const navStyle = `:root { color-scheme: light dark; }
+*, ::before, ::after { margin: 0; }
+vos-topbar { margin: 0; }
 body {
   margin: 0;
   padding: 0 0 var(--vos-nav-inset-bottom, 0) var(--vos-nav-inset-left, 0);

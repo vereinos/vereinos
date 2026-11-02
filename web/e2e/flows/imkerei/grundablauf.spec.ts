@@ -43,10 +43,15 @@ test('Grundablauf', async ({ page, vos }, info) => {
   }
   const viewport = page.viewportSize()!;
   const navBox = (await nav.boundingBox())!;
+  // The top bar spans the whole width, also above the rail (Tailwind's Preflight resets margins).
+  const bar = (await page.locator('vos-topbar').boundingBox())!;
+  expect(Math.round(bar.x)).toBe(0);
+  expect(Math.round(bar.width)).toBe(viewport.width);
   if (phone) {
     expect(Math.round(navBox.y + navBox.height)).toBe(viewport.height);
   } else {
     expect(Math.round(navBox.x)).toBe(0);
+    expect(navBox.y).toBeGreaterThanOrEqual(bar.y + bar.height - 0.5);
     const h1 = (await page.getByRole('heading', { level: 1 }).boundingBox())!;
     expect(h1.x).toBeGreaterThanOrEqual(80);
   }

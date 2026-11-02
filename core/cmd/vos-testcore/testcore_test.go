@@ -579,6 +579,16 @@ func TestNavPage(t *testing.T) {
 			t.Errorf("%s: %d %s", f.path, resp.StatusCode, resp.Header.Get("Content-Type"))
 		}
 	}
+	// The page resets margins like Tailwind's Preflight, even the one of the bar.
+	css, err := io.ReadAll(do(t, h, http.MethodGet, host+"/nav.css", nil, nil).Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"*, ::before, ::after { margin: 0; }", "vos-topbar { margin: 0; }"} {
+		if !strings.Contains(string(css), want) {
+			t.Errorf("nav.css lacks %s", want)
+		}
+	}
 
 	// The top bar on the page gets CORS answers, but no tile for the page.
 	resp := do(t, h, http.MethodGet, "http://localhost:8399/api/v1/topbar", nil, func(r *http.Request) { r.Header.Set("Origin", host) })

@@ -285,8 +285,8 @@ describe('app grid', () => {
     expect(rule).toContain(`min-width: ${TARGET_SIZE}px`);
     expect(rule).toContain(`min-height: ${TARGET_SIZE}px`);
     expect(STYLES).toMatch(/\.apps\[data-layout='sheet'\] \{[^}]*bottom: 0/);
-    // Full width above the rail of <vos-nav>, despite the body padding.
-    expect(STYLES).toMatch(/:host \{[^}]*margin-left: calc\(-1 \* var\(--vos-nav-inset-left, 0px\)\)/);
+    // Full width above the rail of <vos-nav>, despite the body padding and page resets.
+    expect(STYLES).toMatch(/:host \{[^}]*margin-left: calc\(-1 \* var\(--vos-nav-inset-left, 0px\)\) !important;/);
   });
 });
 
