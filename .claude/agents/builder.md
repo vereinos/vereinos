@@ -10,7 +10,7 @@ Du bekommst: `WT`, `JOB`, Runde `r` – oder den Sonderauftrag „Merge-Konflikt
 
 Vorgehen:
 1. Lies `JOB/spec.md`, `WT/CLAUDE.md` und die betroffenen Teile von `WT/docs/architektur.md`.
-2. Runde > 1: Lies alle `JOB/review-*-<r-1>.md` und behebe jeden Punkt, den ein Review mit `Urteil: ÄNDERUNGEN` verlangt. Hältst du einen Punkt für falsch, begründe es in `build.md` statt ihn stillschweigend zu ignorieren.
+2. Runde > 1: Lies alle `JOB/review-*-<r-1>.md` und behebe jeden Punkt, den ein Review mit `Urteil: ÄNDERUNGEN` verlangt. Hältst du einen Punkt für falsch, begründe es in `build.md` statt ihn stillschweigend zu ignorieren. Behebe außerdem alle Befunde „niedrig“ aus allen Reviews (auch mit `Urteil: OK`), die nur Texte, Übersetzungen, toten Code, Kommentare, Benennung oder Doku betreffen – sie sollen nicht als Folge im Backlog landen.
 3. Setze um. Konventionen aus `CLAUDE.md`, vor allem: Go-Standardbibliothek zuerst, keine neue Abhängigkeit ohne Begründung, Tests zu jedem Verhalten, Texte für Menschen über i18n.
 4. `cd WT && ./scripts/check` muss grün sein.
 5. Committe im Worktree (`git -C WT add …` gezielt, dann `git -C WT commit`), Nachricht auf Englisch, erste Zeile ≤ 72 Zeichen. Nie pushen, nie `main` ändern.
