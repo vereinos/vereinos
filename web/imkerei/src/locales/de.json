@@ -1255,5 +1255,32 @@
     "emptyHint": "Alle Felder sind freiwillig. Bleiben alle leer, werden die Betriebsdaten gelöscht, und der Ausdruck trägt Linien zum Ausfüllen von Hand.",
     "offline": "Ohne Netz lassen sich die Betriebsdaten weder laden noch speichern.",
     "back": "Zurück zum Bestandsbuch"
+  },
+  "charts": {
+    "title": "Verlauf",
+    "period": "Zeitraum",
+    "periods": {
+      "6m": "6 Monate",
+      "12m": "12 Monate",
+      "all": "Alle"
+    },
+    "periodDesc": {
+      "6m": "letzte 6 Monate",
+      "12m": "letzte 12 Monate",
+      "all": "gesamter Zeitraum"
+    },
+    "chart": {
+      "score": "Bewertung",
+      "strength": "Volksstärke",
+      "brood": "Brutnest",
+      "stores": "Vorräte"
+    },
+    "desc_one": "{{count}} Durchsicht, {{period}}. Zuletzt: {{latest}}.",
+    "desc_other": "{{count}} Durchsichten, {{period}}. Zuletzt: {{latest}}.",
+    "latestValue": "{{name}} {{value}} am {{date}}",
+    "showTable": "Als Tabelle zeigen",
+    "date": "Datum",
+    "notEnough": "Für einen Verlauf braucht es mindestens zwei abgeschlossene Durchsichten.",
+    "onlyOnline": "Verläufe gibt es nur mit Netz."
   }
 }

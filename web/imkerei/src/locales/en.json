@@ -1255,5 +1255,32 @@
     "emptyHint": "All fields are optional. If all stay empty, the keeper details are deleted and the printout has lines to fill in by hand.",
     "offline": "Without a network the keeper details can be neither loaded nor saved.",
     "back": "Back to the record"
+  },
+  "charts": {
+    "title": "History",
+    "period": "Period",
+    "periods": {
+      "6m": "6 months",
+      "12m": "12 months",
+      "all": "All"
+    },
+    "periodDesc": {
+      "6m": "last 6 months",
+      "12m": "last 12 months",
+      "all": "whole period"
+    },
+    "chart": {
+      "score": "Score",
+      "strength": "Colony strength",
+      "brood": "Brood nest",
+      "stores": "Stores"
+    },
+    "desc_one": "{{count}} inspection, {{period}}. Latest: {{latest}}.",
+    "desc_other": "{{count}} inspections, {{period}}. Latest: {{latest}}.",
+    "latestValue": "{{name}} {{value}} on {{date}}",
+    "showTable": "Show as table",
+    "date": "Date",
+    "notEnough": "A history needs at least two completed inspections.",
+    "onlyOnline": "History is only available with a network connection."
   }
 }
