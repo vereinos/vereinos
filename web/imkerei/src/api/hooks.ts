@@ -125,6 +125,7 @@ export const keys = {
   feedTypesAt: (apiaryId: string) => ['feed-types', apiaryId] as const,
   /** Apiary IDs are UUIDs, so 'own' never clashes with feedTypesAt. */
   ownFeedTypes: ['feed-types', 'own'] as const,
+  places: (q: string) => ['places', q] as const,
   treatmentProducts: ['treatment-products'] as const,
   treatmentProductsAt: (apiaryId: string) => ['treatment-products', apiaryId] as const,
   /** Apiary IDs are UUIDs, so 'own' never clashes with treatmentProductsAt. */
@@ -940,6 +941,22 @@ export function useDeleteQuickCheck() {
   return useMutation({
     mutationFn: (id: string) => api.deleteQuickCheck(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.quickChecks }),
+  });
+}
+
+/**
+ * The place search of the map: one request per submitted query, none while
+ * typing (null searches nothing). The index does not change while the app
+ * runs; the query goes from the cache as soon as no one shows it.
+ */
+export function usePlaceSearch(q: string | null) {
+  return useQuery({
+    queryKey: keys.places(q ?? ''),
+    queryFn: () => api.places(q!),
+    enabled: q !== null,
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
   });
 }
 

@@ -29,7 +29,8 @@ async function createApiary(page: Page, name: string, place?: readonly [number, 
 }
 
 // 2h-ii: the list of apiaries switched to the overview map. No tile
-// request before "Karte"; a marker opens its apiary, "back" shows the map
+// request before "Karte", not even with ?ansicht=karte in the address
+// (2h-iii-a); a marker opens its apiary, "back" and a reload show the map
 // again; every tile request carries the origin of the module as Referer.
 test('Karte-Übersicht', async ({ page, vos }, info) => {
   const n = names(info, 'Übersicht');
@@ -47,6 +48,15 @@ test('Karte-Übersicht', async ({ page, vos }, info) => {
   await createApiary(page, near, [48.2, lng]);
   await createApiary(page, far, [54, lng]);
   await createApiary(page, none);
+
+  // 2h-iii-a: a link from elsewhere, a bookmark or a new tab with the
+  // parameter shows the list and loads no tile; only the click does.
+  await page.goto('/apiaries?ansicht=karte');
+  await expect(page.getByRole('heading', { level: 1, name: t('apiary.listTitle') })).toBeVisible();
+  await expect(page.getByRole('link', { name: none, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('apiary.view.list'), exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('region', { name: t('apiary.map.overviewLabel') })).toHaveCount(0);
+  expect(tiles, 'tile requests from ?ansicht=karte without a click').toHaveLength(0);
 
   await page.goto('/apiaries');
   await expect(page.getByRole('heading', { level: 1, name: t('apiary.listTitle') })).toBeVisible();
@@ -88,6 +98,10 @@ test('Karte-Übersicht', async ({ page, vos }, info) => {
   await expect(map).toBeVisible();
   await expect(markerOf(far)).toBeVisible();
   await vos.check('Zurück auf der Karte');
+  // A reload keeps the state of the click.
+  await page.reload();
+  await expect(map).toBeVisible();
+  await expect(markerOf(far)).toBeVisible();
 
   await page.getByRole('button', { name: t('apiary.view.list'), exact: true }).click();
   await expect(page).not.toHaveURL(/ansicht=/);

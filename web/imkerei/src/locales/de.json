@@ -121,7 +121,7 @@
     "field": {
       "name": "Name",
       "location": "Ort",
-      "locationHint": "Zum Beispiel „Garten am Bach“ oder eine Adresse.",
+      "locationHint": "Eine Beschreibung in eigenen Worten, zum Beispiel „Garten am Bach“ oder eine Adresse.",
       "latitude": "Breitengrad",
       "longitude": "Längengrad",
       "coordinates": "Koordinaten",
@@ -149,7 +149,23 @@
       "overviewFailed": "Die Karte ließ sich nicht laden. Die Liste zeigt weiter alle Stände.",
       "open": "Stand „{{name}}“ öffnen",
       "unplaced_one": "{{count}} Stand ohne Ort ist nicht auf der Karte.",
-      "unplaced_other": "{{count}} Stände ohne Ort sind nicht auf der Karte."
+      "unplaced_other": "{{count}} Stände ohne Ort sind nicht auf der Karte.",
+      "search": {
+        "label": "Karte zu einem Ort verschieben",
+        "placeholder": "Gemeinde oder Ortsteil suchen",
+        "submit": "Suchen",
+        "searching": "Suche läuft …",
+        "tooShort": "Gib mindestens 2 Zeichen ein.",
+        "count_one": "{{count}} Ort gefunden.",
+        "count_other": "{{count}} Orte gefunden.",
+        "none": "Keine Orte gefunden.",
+        "failed": "Die Ortssuche hat nicht geklappt. Versuche es noch einmal oder wähle den Ort direkt auf der Karte.",
+        "hits": "Gefundene Orte",
+        "hit": "{{name}} – {{region}}, {{country}}",
+        "hitNoRegion": "{{name}}, {{country}}",
+        "source": "Ortsdaten:",
+        "moved": "Karte zu {{name}} verschoben. Tippe jetzt auf den genauen Standort."
+      }
     },
     "view": {
       "label": "Ansicht der Stände",
