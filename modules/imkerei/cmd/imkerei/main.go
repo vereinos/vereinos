@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -33,6 +35,9 @@ type config struct {
 	addr, dataDir                string
 	// timezone is the IANA name of the time zone of the club.
 	timezone string
+	// mapTiles is the tile URL of the map or "off"; mapAttribution the
+	// plain-text credit of a tile host of one's own.
+	mapTiles, mapAttribution string
 }
 
 func configFromEnv(getenv func(string) string) config {
@@ -53,7 +58,60 @@ func configFromEnv(getenv func(string) string) config {
 		addr:       or("IMKEREI_ADDR", ":8080"),
 		dataDir:    or("IMKEREI_DATA", "/data"),
 		timezone:   or("VOS_TIMEZONE", store.DefaultZone),
+		// The default is the public tile server of OpenStreetMap
+		// (decision of the maintainer, 2026-11-03).
+		mapTiles:       or("IMKEREI_MAP_TILES", "https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
+		mapAttribution: strings.TrimSpace(getenv("IMKEREI_MAP_ATTRIBUTION")),
 	}
+}
+
+// mapConfig checks the tile URL of the map: the browser loads the tiles
+// from there, so it goes into the CSP of the UI. Only {z}, {x} and {y},
+// https, and http for the loopback only (the test core). nil is "off".
+func mapConfig(tiles, attribution string) (*api.MapConfig, error) {
+	if tiles == "off" {
+		return nil, nil
+	}
+	bad := func(why string) error {
+		return fmt.Errorf("imkerei: IMKEREI_MAP_TILES %q: %s", tiles, why)
+	}
+	filled := tiles
+	for _, p := range []string{"{z}", "{x}", "{y}"} {
+		if !strings.Contains(filled, p) {
+			return nil, bad("needs " + p)
+		}
+		filled = strings.ReplaceAll(filled, p, "0")
+	}
+	if strings.ContainsAny(filled, "{}") {
+		return nil, bad("only {z}, {x} and {y} may be placeholders")
+	}
+	u, err := url.Parse(filled)
+	if err != nil {
+		return nil, bad(err.Error())
+	}
+	if u.Host == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
+		return nil, bad("not a URL of a tile server")
+	}
+	switch u.Scheme {
+	case "https":
+	case "http":
+		if !loopback(u.Hostname()) {
+			return nil, bad("http only for the loopback, else https")
+		}
+	default:
+		return nil, bad("https only")
+	}
+	return &api.MapConfig{Tiles: tiles, Origin: u.Scheme + "://" + strings.ToLower(u.Host), Attribution: attribution}, nil
+}
+
+// loopback reports a loopback IP, localhost and *.localhost.
+func loopback(host string) bool {
+	host = strings.ToLower(host)
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.IsLoopback()
 }
 
 // loadZone loads the time zone of the club. A wrong one would move when
@@ -152,6 +210,10 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	mapCfg, err := mapConfig(cfg.mapTiles, cfg.mapAttribution)
+	if err != nil {
+		return err
+	}
 	st, err := store.Open(ctx, filepath.Join(cfg.dataDir, "imkerei.db"), store.Options{Location: loc})
 	if err != nil {
 		return err
@@ -167,7 +229,7 @@ func run(log *slog.Logger) error {
 	client := coreClient()
 	// The issuer is the public address of the core, where the UI loads the
 	// top bar from.
-	apiCfg := api.Config{Store: st, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log, CorePublicURL: cfg.issuer}
+	apiCfg := api.Config{Store: st, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log, CorePublicURL: cfg.issuer, Map: mapCfg}
 	if cfg.coreURL != "" && cfg.issuer != "" {
 		keys := vosauth.NewCache(cfg.coreURL+"/oidc/jwks", client, nil, func(err error) {
 			log.Warn("imkerei: loading the JWKS of the core failed", "err", err)
@@ -210,7 +272,11 @@ func run(log *slog.Logger) error {
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
-	log.Info("imkerei: listening", "addr", ln.Addr().String(), "version", cfg.version, "zone", loc.String())
+	tileHost := "off"
+	if mapCfg != nil {
+		tileHost = mapCfg.Origin
+	}
+	log.Info("imkerei: listening", "addr", ln.Addr().String(), "version", cfg.version, "zone", loc.String(), "map_tiles", tileHost)
 
 	select {
 	case err := <-errc:

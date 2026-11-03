@@ -8,6 +8,7 @@ import (
 	"crypto/subtle"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -18,6 +19,17 @@ import (
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vosauth"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/webui"
 )
+
+// MapConfig is the tile server the browser loads the map from.
+type MapConfig struct {
+	// Tiles is the URL with {z}, {x} and {y}.
+	Tiles string
+	// Origin of Tiles, for the CSP of the UI.
+	Origin string
+	// Attribution is plain text for a tile server of one's own; empty is
+	// the credit of OpenStreetMap in the UI.
+	Attribution string
+}
 
 // The rights of the module (provides.rights in module.json).
 const (
@@ -111,6 +123,8 @@ type Config struct {
 	// CorePublicURL is the public address of the core (VOS_OIDC_ISSUER);
 	// GET /api/me hands it to the UI as coreUrl for the top bar.
 	CorePublicURL string
+	// Map is the tile server of the map; nil is "off" (IMKEREI_MAP_TILES).
+	Map *MapConfig
 	// UI serves every path no route claims; nil is the embedded build
 	// (webui.Handler).
 	UI http.Handler
@@ -130,6 +144,25 @@ type server struct {
 	log *slog.Logger
 }
 
+// uiCSP is the CSP of the shell: the core from its public address (as
+// coreUrl of GET /api/me), the tiles from the map.
+func uiCSP(corePublicURL string, m *MapConfig) string {
+	tiles := ""
+	if m != nil {
+		tiles = m.Origin
+	}
+	return webui.CSP(origin(corePublicURL), tiles)
+}
+
+// origin is scheme://host of a URL, or "" when there is none.
+func origin(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
 // New returns the handler of the module.
 func New(cfg Config) http.Handler {
 	s := &server{Config: cfg, log: cfg.Logger}
@@ -140,7 +173,7 @@ func New(cfg Config) http.Handler {
 		s.Now = time.Now
 	}
 	if s.UI == nil {
-		s.UI = webui.Handler()
+		s.UI = webui.Handler(uiCSP(s.CorePublicURL, s.Map))
 	}
 	mux := http.NewServeMux()
 	// The shell, its assets and the app routes; reserved paths answer 404.

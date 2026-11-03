@@ -65,7 +65,7 @@ func TestHandler(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			New(tt.files).ServeHTTP(rec, httptest.NewRequest(tt.method, tt.path, nil))
+			New(tt.files, testCSP).ServeHTTP(rec, httptest.NewRequest(tt.method, tt.path, nil))
 			if rec.Code != tt.status {
 				t.Fatalf("status %d, want %d", rec.Code, tt.status)
 			}
@@ -78,8 +78,14 @@ func TestHandler(t *testing.T) {
 			if !strings.Contains(rec.Body.String(), tt.body) {
 				t.Errorf("body %q, want %q", rec.Body.String(), tt.body)
 			}
-			if csp := rec.Header().Get("Content-Security-Policy"); csp != "" {
-				t.Errorf("own CSP %q, the ingress sets it", csp)
+			// The shell carries its CSP; every other file keeps the
+			// default of the ingress.
+			wantCSP := ""
+			if tt.status == 200 && strings.Contains(tt.ctype, "text/html") {
+				wantCSP = testCSP
+			}
+			if csp := rec.Header().Get("Content-Security-Policy"); csp != wantCSP {
+				t.Errorf("CSP %q, want %q", csp, wantCSP)
 			}
 			if tt.status == 404 && strings.Contains(rec.Body.String(), "root") {
 				t.Error("404 with the shell")
@@ -88,10 +94,51 @@ func TestHandler(t *testing.T) {
 	}
 }
 
+const testCSP = "default-src 'self'; img-src 'self' https://tiles.example"
+
+// TestCSP: the default CSP of the ingress plus the tile server for images,
+// with the core from the issuer; without a map only 'self'.
+func TestCSP(t *testing.T) {
+	for _, tc := range []struct {
+		name, core, tiles, want string
+	}{
+		{"osm", "https://verein.example", "https://tile.openstreetmap.org",
+			"default-src 'self'; script-src 'self' https://verein.example; connect-src 'self' https://verein.example; img-src 'self' https://tile.openstreetmap.org; frame-ancestors 'none'"},
+		{"test core", "http://localhost:8399", "http://tiles-test2345.localhost:8399",
+			"default-src 'self'; script-src 'self' http://localhost:8399; connect-src 'self' http://localhost:8399; img-src 'self' http://tiles-test2345.localhost:8399; frame-ancestors 'none'"},
+		{"off", "https://verein.example", "",
+			"default-src 'self'; script-src 'self' https://verein.example; connect-src 'self' https://verein.example; img-src 'self'; frame-ancestors 'none'"},
+		{"no core", "", "",
+			"default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			csp := CSP(tc.core, tc.tiles)
+			if csp != tc.want {
+				t.Fatalf("CSP = %q\nwant  %q", csp, tc.want)
+			}
+			h := New(built(), csp)
+			for _, p := range []string{"/", "/index.html", "/apiaries/x/edit"} {
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+				if got := rec.Header().Get("Content-Security-Policy"); got != tc.want {
+					t.Errorf("%s: CSP %q", p, got)
+				}
+			}
+			for _, p := range []string{"/assets/x.js", "/assets/x.css", "/sw.js", "/icon.svg", "/api/x"} {
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+				if got := rec.Header().Get("Content-Security-Policy"); got != "" {
+					t.Errorf("%s: CSP %q, want the default of the ingress", p, got)
+				}
+			}
+		})
+	}
+}
+
 func TestEmbedded(t *testing.T) {
 	// Compiles and answers with or without a build in static/.
 	rec := httptest.NewRecorder()
-	Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	Handler(CSP("", "")).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != 200 && !(rec.Code == 404 && strings.Contains(rec.Body.String(), "ui_not_built")) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

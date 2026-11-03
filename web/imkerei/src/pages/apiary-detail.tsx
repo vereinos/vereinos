@@ -8,7 +8,8 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@vereinos/ui/components/card';
-import { useApiary, useDeleteApiary, useHives, useKeepHives, useKeepPlans, useOfflineHives, useRestoreHive } from '@/api/hooks';
+import { useApiary, useDeleteApiary, useHives, useKeepHives, useKeepPlans, useMe, useOfflineHives, useRestoreHive } from '@/api/hooks';
+import { ApiaryMap } from '@/components/apiary-map';
 import { HiveStatusBadge, RoleBadge } from '@/components/badges';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { OfflineRoundButton, SnapshotHint } from '@/components/offline-apiaries';
@@ -17,6 +18,7 @@ import { useOfflineReason } from '@/components/offline-reason';
 import { DueInspections, OfflineDue } from '@/components/planning';
 import { ErrorView, Loading, MutationError } from '@/components/states';
 import { formatDate, formatNumber } from '@/lib/format';
+import { startView } from '@/lib/map';
 import { usePermissions } from '@/lib/permissions';
 import { BatchSection } from '@/pages/batch/batch-section';
 import type { Hive } from '@/types';
@@ -126,6 +128,8 @@ export function ApiaryDetailPage() {
   const hives = useHives(id);
   const remove = useDeleteApiary(id);
   const { editHives, manageApiary } = usePermissions();
+  // Without network (offline me) or with the map off there is no map.
+  const mapConfig = useMe().data?.map ?? null;
   const [confirming, setConfirming] = useState(false);
   // With network: the hives and their plans go on the device for the pages without network.
   const keep = apiary.data && !apiary.data.offline && editHives(apiary.data.role) ? id : undefined;
@@ -211,6 +215,14 @@ export function ApiaryDetailPage() {
           <dd className="text-body-large">{coordinates ?? t('apiary.noCoordinates')}</dd>
         </div>
       </dl>
+      {mapConfig && online && a.latitude !== null && a.longitude !== null && (
+        <ApiaryMap
+          config={mapConfig}
+          marker={[a.latitude, a.longitude]}
+          view={startView([a.latitude, a.longitude])}
+          openLabel={t('apiary.map.show')}
+        />
+      )}
 
       <DueInspections apiary={a} hives={hives.data} canEdit={editHives(a.role)} />
 

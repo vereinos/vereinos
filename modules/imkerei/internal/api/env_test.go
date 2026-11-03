@@ -84,7 +84,7 @@ type env struct {
 	dirCalls  int
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T, opts ...func(*api.Config)) *env {
 	t.Helper()
 	e := &env{
 		t:         t,
@@ -122,11 +122,15 @@ func newEnv(t *testing.T) *env {
 		CoreURL: e.core.URL, ClientID: clientID, ClientSecret: secret, Client: e.core.Client(),
 		Reconcile: api.ReconcileShares(st, log), Now: clock, Logger: log,
 	})
-	e.h = api.New(api.Config{
+	cfg := api.Config{
 		Store: st, Sessions: e.sessions, Directory: e.dir, ModuleID: clientID, Version: "2026.10.0", Logger: log, Now: clock,
 		CorePublicURL: issuer,
 		Calls:         vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: clientID, Now: clock},
-	})
+	}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	e.h = api.New(cfg)
 	return e
 }
 

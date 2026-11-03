@@ -8,3 +8,66 @@
 body {
   padding: 0 0 var(--vos-nav-inset-bottom, 0) var(--vos-nav-inset-left, 0);
 }
+
+/*
+ * The apiary map (components/apiary-map.tsx): Leaflet's own colours
+ * (leaflet.css, loaded with the map) replaced by the M3 tokens. The
+ * .apiary-map prefix wins over leaflet.css, which comes later.
+ */
+.apiary-map.leaflet-container {
+  background: var(--color-surface-container-high);
+  color: var(--color-on-surface);
+  font: inherit;
+}
+.apiary-map .leaflet-bar {
+  border: 1px solid var(--color-outline);
+  box-shadow: none;
+}
+.apiary-map .leaflet-bar a,
+.apiary-map.leaflet-touch .leaflet-bar a {
+  width: 48px;
+  height: 48px;
+  line-height: 48px;
+  font-size: 22px;
+  background-color: var(--color-surface-container);
+  color: var(--color-on-surface);
+  border-bottom-color: var(--color-outline-variant);
+}
+.apiary-map .leaflet-bar a:hover,
+.apiary-map .leaflet-bar a:focus-visible {
+  background-color: var(--color-surface-container-highest);
+  color: var(--color-on-surface);
+}
+.apiary-map .leaflet-bar a.leaflet-disabled {
+  background-color: var(--color-surface-container-low);
+  color: var(--color-on-surface-variant);
+}
+.apiary-map .leaflet-control-attribution {
+  background: var(--color-surface-container);
+  color: var(--color-on-surface);
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 2px 6px;
+}
+.apiary-map .leaflet-control-attribution a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+.apiary-map:focus-visible,
+.apiary-map .leaflet-bar a:focus-visible,
+.apiary-map .leaflet-control-attribution a:focus-visible,
+.apiary-map .apiary-map-marker:focus-visible {
+  outline: 3px solid var(--color-ring);
+  outline-offset: 2px;
+}
+.apiary-map-marker path {
+  fill: var(--color-primary);
+  stroke: var(--color-on-primary);
+}
+.apiary-map-marker circle {
+  fill: var(--color-on-primary);
+  stroke: var(--color-on-primary);
+}
+.apiary-map-marker.leaflet-marker-draggable {
+  cursor: grab;
+}

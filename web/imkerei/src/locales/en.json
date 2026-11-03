@@ -123,6 +123,24 @@
       "coordinates": "Coordinates",
       "inspectionType": "Kind of inspection",
       "inspectionTypeHint": "Estimate: strength, brood and stores from 0 to 10. Count: count the frames of each kind; the module calculates the score."
+    },
+    "map": {
+      "show": "Show map",
+      "choose": "Choose the place on the map",
+      "hint": "Loads map images from {{host}}. The service sees your IP address and the section of the map.",
+      "label": "Map with the place of the apiary",
+      "labelEdit": "Map to choose the place",
+      "editHint": "Tap the map to set the place, or drag the marker. Latitude and longitude above take it over.",
+      "marker": "Place of the apiary",
+      "osm": "OpenStreetMap contributors",
+      "failed": "The map could not be loaded. You can still enter the coordinates by hand.",
+      "locate": "Use my location",
+      "locating": "Finding the location …",
+      "locateDenied": "Access to the location was denied. Allow it in the settings of the browser or enter the coordinates by hand.",
+      "locateFailed": "The location could not be found. Try again outdoors or enter the coordinates by hand.",
+      "remove": "Remove place",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
     }
   },
   "hive": {

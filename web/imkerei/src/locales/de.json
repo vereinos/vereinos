@@ -123,6 +123,24 @@
       "coordinates": "Koordinaten",
       "inspectionType": "Art der Durchsicht",
       "inspectionTypeHint": "Einschätzen: Stärke, Brut und Vorräte von 0 bis 10. Zählen: Rähmchen je Art zählen; die Bewertung rechnet die Imkerei aus."
+    },
+    "map": {
+      "show": "Karte anzeigen",
+      "choose": "Ort auf der Karte wählen",
+      "hint": "Lädt Kartenbilder von {{host}}. Der Dienst sieht dabei deine IP-Adresse und den Kartenausschnitt.",
+      "label": "Karte mit dem Ort des Stands",
+      "labelEdit": "Karte zum Wählen des Orts",
+      "editHint": "Tippe in die Karte, um den Ort zu setzen, oder ziehe die Markierung. Breiten- und Längengrad oben übernehmen ihn.",
+      "marker": "Ort des Stands",
+      "osm": "OpenStreetMap-Mitwirkende",
+      "failed": "Die Karte ließ sich nicht laden. Die Koordinaten kannst du weiter von Hand eintragen.",
+      "locate": "Meinen Standort übernehmen",
+      "locating": "Standort wird ermittelt …",
+      "locateDenied": "Der Zugriff auf den Standort wurde abgelehnt. Erlaube ihn in den Einstellungen des Browsers oder trage die Koordinaten von Hand ein.",
+      "locateFailed": "Der Standort ließ sich nicht ermitteln. Versuche es draußen noch einmal oder trage die Koordinaten von Hand ein.",
+      "remove": "Ort entfernen",
+      "zoomIn": "Vergrößern",
+      "zoomOut": "Verkleinern"
     }
   },
   "hive": {
