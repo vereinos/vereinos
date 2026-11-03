@@ -2,10 +2,12 @@
 // insp:<apiaryId> keeps the latest completed inspections of each hive
 // (lib/offline.ts saveInspections); an edit made without network waits in
 // the offline queue as inspection.update and lies over it, as the module
-// will have it afterwards. After lib/plan-local.ts.
-import type { ActionInput, Inspection, Observations } from '@/types';
+// will have it afterwards. After lib/plan-local.ts. A new inspection that
+// waits as inspection.create (2g-ii-c-ii-b-i) comes from its entry alone:
+// the module does not know it yet.
+import { type ActionInput, FLAGS, FRAME_COUNTS, type Inspection, type Observations, RATINGS } from '@/types';
 import { toActionInput } from './actions';
-import { getSnapshot, listCommands, type QueueEntry, SNAPSHOT_MAX_AGE_MS, snapshotKeys, updateSnapshot } from './queue';
+import { getSnapshot, listCommands, ownEntries, type QueueEntry, SNAPSHOT_MAX_AGE_MS, snapshotKeys, updateSnapshot } from './queue';
 import { isEdit, type SaveCommand } from './save';
 
 export const inspKey = (apiaryId: string) => `insp:${apiaryId}`;
@@ -18,6 +20,47 @@ export interface LocalInspection extends Inspection {
   offlineAt: string;
   pending: boolean;
   conflict: boolean;
+  /** A new inspection whose inspection.create waits: only this device has it. */
+  unsent?: boolean;
+}
+
+/** The waiting inspection.create of the new inspection id. */
+export const isCreateOf = (e: Pick<QueueEntry, 'kind' | 'body'>, id: string) => e.kind === 'inspection.create' && e.body.id === id;
+
+/** What the module takes for observations a body leaves out (the round sends only what it saw). */
+const NO_OBSERVATIONS = Object.fromEntries(
+  [...RATINGS, ...FRAME_COUNTS, ...FLAGS, 'queenCells', 'totalFrames', 'broodPattern'].map((k) => [k, null]),
+) as unknown as Observations;
+
+/**
+ * The new inspection of a waiting inspection.create, as the module will
+ * store it: without score (the module calculates it) and author; its
+ * actions get the IDs <id>-<n>.
+ */
+export function createdInspection(entry: QueueEntry): LocalInspection {
+  const b = entry.body;
+  const id = String(b.id);
+  const base: StoredInspection = {
+    id,
+    hiveId: String(b.hiveId),
+    date: String(b.date),
+    // As newInspection of the module: all day without isAllDay.
+    isAllDay: true,
+    notes: null,
+    observations: NO_OBSERVATIONS,
+    status: 'COMPLETED',
+    actions: [],
+    temperature: null,
+    weatherConditions: null,
+  };
+  return {
+    ...applyUpdate(base, b),
+    createdByUserName: null,
+    offlineAt: entry.createdAt,
+    pending: entry.state !== 'conflict',
+    conflict: entry.state === 'conflict',
+    unsent: true,
+  };
 }
 
 /** The inspection in the path of a PATCH. */
@@ -100,8 +143,26 @@ async function freshSnapshots(now: Date): Promise<{ at: string; data: StoredInsp
   return out;
 }
 
-/** Inspection id as the device has it, with its waiting edit; null without a fresh snapshot of it. */
+/** The waiting inspection.create entries, only while they are this tab's (ownEntries), else none. */
+async function ownCreates(): Promise<QueueEntry[]> {
+  if (!(await ownEntries())) return [];
+  return (await listCommands()).filter((e) => e.kind === 'inspection.create');
+}
+
+/** The new inspection id while its inspection.create waits and is this tab's, else null. */
+export async function unsentInspection(id: string): Promise<LocalInspection | null> {
+  const entry = (await ownCreates()).find((e) => isCreateOf(e, id));
+  return entry ? createdInspection(entry) : null;
+}
+
+/**
+ * Inspection id as the device has it: a new one from its waiting
+ * inspection.create, else from a fresh snapshot with its waiting edit;
+ * null without either.
+ */
 export async function localInspection(id: string, now = new Date()): Promise<LocalInspection | null> {
+  const unsent = await unsentInspection(id);
+  if (unsent) return unsent;
   for (const snap of await freshSnapshots(now)) {
     const stored = snap.data.find((i) => i.id === id);
     if (stored) return project(stored, snap.at, await listCommands());
@@ -109,11 +170,15 @@ export async function localInspection(id: string, now = new Date()): Promise<Loc
   return null;
 }
 
-/** The inspections of a hive on the device, each with its waiting edit, newest first. */
+/** The inspections of a hive on the device, the new ones that wait among them, each with its waiting edit, newest first. */
 export async function localInspections(hiveId: string, now = new Date()): Promise<LocalInspection[]> {
   const entries = await listCommands();
-  const out = (await freshSnapshots(now)).flatMap((snap) => snap.data.filter((i) => i.hiveId === hiveId).map((i) => project(i, snap.at, entries)));
-  return out.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  const unsent = (await ownCreates()).filter((e) => e.body.hiveId === hiveId).map(createdInspection);
+  const ids = new Set(unsent.map((i) => i.id));
+  const stored = (await freshSnapshots(now)).flatMap((snap) =>
+    snap.data.filter((i) => i.hiveId === hiveId && !ids.has(i.id)).map((i) => project(i, snap.at, entries)),
+  );
+  return [...unsent, ...stored].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
 }
 
 /**

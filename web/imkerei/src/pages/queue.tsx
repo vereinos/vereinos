@@ -22,6 +22,7 @@ import { useOnline } from '@/lib/online';
 import { groupOf, type QueueEntry, useQueue } from '@/lib/queue';
 import { batchOf, isEdit } from '@/lib/save';
 import { boundAccount, discard, sendAgain, sendOver } from '@/lib/sync';
+import type { InspectionCreateState } from '@/pages/inspection-form';
 
 const REASONS = [400, 403, 404, 409, 413];
 
@@ -47,11 +48,16 @@ const kindKey = (e: QueueEntry) => (isEdit(e) ? 'queue.kind.inspection.edit' : `
 /** Create and start name the batch instead of a hive. */
 const ofBatch = (e: QueueEntry) => e.kind === 'batch.create' || e.kind === 'batch.start';
 
-/** "Neu erfassen": the page where the input was made (the hive for its plans), the batch inspection for its steps. */
-function againPath(e: QueueEntry): string {
+/**
+ * "Neu erfassen": the page where the input was made (the hive for its
+ * plans), the batch inspection for its steps; a new inspection opens the
+ * form filled in with it (InspectionCreatePage).
+ */
+function againPath(e: QueueEntry): { to: string; state?: InspectionCreateState } {
   const batch = e.group?.startsWith('batch:') ? e.group.slice('batch:'.length) : null;
-  if (batch !== null) return `/batch-inspections/${encodeURIComponent(batch)}/inspect`;
-  return `/hives/${encodeURIComponent(e.hiveId)}`;
+  if (batch !== null) return { to: `/batch-inspections/${encodeURIComponent(batch)}/inspect` };
+  if (e.kind === 'inspection.create') return { to: `/hives/${encodeURIComponent(e.hiveId)}/inspections/create`, state: { from: e.id } };
+  return { to: `/hives/${encodeURIComponent(e.hiveId)}` };
 }
 
 function Entry({ entry, online, onDiscard }: { entry: QueueEntry; online: boolean; onDiscard: () => void }) {
@@ -106,7 +112,15 @@ function Entry({ entry, online, onDiscard }: { entry: QueueEntry; online: boolea
         ) : (
           <>
             {entry.state === 'conflict' && (
-              <Button type="button" variant="outline" onClick={() => navigate(againPath(entry))} disabled={!online}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  const { to, state } = againPath(entry);
+                  void navigate(to, { state });
+                }}
+                disabled={!online}
+              >
                 {t('queue.again')}
               </Button>
             )}

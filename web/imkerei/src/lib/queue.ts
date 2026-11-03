@@ -234,6 +234,38 @@ export async function replaceOrAdd(
   return outcome;
 }
 
+/**
+ * An edit of a new inspection that was not sent yet (2g-ii-c-ii-b-i): its
+ * waiting inspection.create takes the new body, keeping its own id and
+ * hive, so exactly one POST goes with the last input and a repeat stays
+ * the same record. ID, createdAt, group and place in the order stay.
+ * 'conflict' when the module refused it (nothing changes), 'gone' when it
+ * went through or was discarded meanwhile, 'foreign' when the entries are
+ * not this tab's (ownEntries; nothing changes). Under the lock, so no run
+ * sends the entry while it changes.
+ */
+export type ReplaceOutcome = 'replaced' | 'conflict' | 'gone' | 'foreign';
+
+export async function replaceCreate(id: string, body: Record<string, unknown>, label: QueueLabel): Promise<ReplaceOutcome> {
+  let outcome = 'gone' as ReplaceOutcome;
+  await withSyncLock(async () => {
+    if (!(await ownEntries())) {
+      outcome = 'foreign';
+      return;
+    }
+    const before = (await listCommands()).find((e) => e.kind === 'inspection.create' && e.body.id === id);
+    if (!before) return;
+    // No run sends while the lock is held: 'sending' is only left by a closed tab and waits again.
+    if (before.state === 'conflict') {
+      outcome = 'conflict';
+      return;
+    }
+    if (await updateCommand({ ...before, body: { ...body, id, hiveId: before.body.hiveId }, label })) outcome = 'replaced';
+  });
+  if (outcome === 'replaced') await refreshQueue();
+  return outcome;
+}
+
 export async function putCommand(entry: QueueEntry): Promise<void> {
   const s = await store('commands', 'readwrite');
   if (s) await result(s.put(entry));
@@ -332,6 +364,31 @@ export async function readGroup<T>(group: string, key: string): Promise<{ entrie
     entries: (all.result as QueueEntry[]).filter((e) => groupOf(e) === group).sort(byTime),
     snapshot: snap.result as Snapshot<T> | undefined,
   };
+}
+
+/** The account this tab bound with /api/me; null before (nothing goes, nothing shows). */
+let bound: string | null = null;
+
+/** For lib/sync.ts (accountBound, accountUnbound). */
+export function setBoundAccount(account: string | null): void {
+  bound = account;
+  // The pages that show entries of the device read again.
+  setQueueState({});
+}
+
+/** The account this tab bound, null while none is (then no snapshot is written either). */
+export function boundAccount(): string | null {
+  return bound;
+}
+
+/**
+ * The stored entries are this tab's: it bound an account, the store holds
+ * that one, and no 412 said the session is of another. Otherwise they may
+ * be another person's, so the tab neither shows nor changes their content.
+ */
+export async function ownEntries(): Promise<boolean> {
+  const account = bound;
+  return account !== null && !state.wrongAccount && (await getMeta())?.account === account;
 }
 
 export async function getMeta(): Promise<Meta | undefined> {
