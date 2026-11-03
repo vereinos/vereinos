@@ -67,8 +67,12 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-/** "Fällige Durchsichten": an apiary each (by name), or "Heute ist nichts fällig." with the way to the apiaries. */
-function Due({ list }: { list: DueApiary[] }) {
+/**
+ * "Fällige Durchsichten": an apiary each (by name), or "Heute ist nichts
+ * fällig." with the way to the apiaries. fromDevice: the list comes from
+ * the device.
+ */
+function Due({ list, fromDevice = false }: { list: DueApiary[]; fromDevice?: boolean }) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const offline = useOfflineReason({ queue: true });
@@ -101,6 +105,7 @@ function Due({ list }: { list: DueApiary[] }) {
             canEdit={a.canEdit}
             offline={offline}
             onQueued={setAnnouncement}
+            fromDevice={fromDevice}
           />
         ))
       )}
@@ -268,7 +273,7 @@ function OfflineOverview() {
   return (
     <>
       <SnapshotHint at={stored.data.at} />
-      <Due list={list} />
+      <Due list={list} fromDevice />
       <Section id={hintsId} title={t('overview.hintsTitle')}>
         <p className="text-body-large text-on-surface-variant">{t('overview.hintsOffline')}</p>
       </Section>

@@ -1,33 +1,15 @@
-// After a planned inspection was recorded: one card on the page of the hive
-// that suggests the next one (day recorded plus the frequency, as
-// suggestDay of Stockkarte). A small form of its own instead of PlanDialog
-// of planning.tsx, until the two are merged. Planning goes the same way:
-// planCreateCommand through useSubmit, without network into the offline
-// queue in the group of the hive, SCHEDULED and all day.
-import { zodResolver } from '@hookform/resolvers/zod';
 import { CalendarPlus } from 'lucide-react';
 import { useEffect, useId, useRef } from 'react';
-import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { z } from 'zod';
-import { Button } from '@vereinos/ui/components/button';
-import { Input } from '@vereinos/ui/components/input';
 import { useInspections, useLocalPlans, useSubmit } from '@/api/hooks';
 import { formatDate, localDay, toInstant } from '@/lib/format';
 import { isQueued, planCreateCommand } from '@/lib/save';
 import { addDays, frequencyOf, nextDay, today } from '@/lib/schedule';
 import type { Hive } from '@/types';
-import { Field } from './field';
-import { useOfflineReason } from './offline-reason';
+import { DayForm } from './day-form';
 import { MutationError } from './states';
 
 const OPEN = new Set(['SCHEDULED', 'OVERDUE']);
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-
-const schema = z.object({ day: z.string() }).superRefine((v, ctx) => {
-  if (!DAY.test(v.day)) ctx.addIssue({ code: 'custom', path: ['day'], message: 'validation.date' });
-  else if (v.day < today()) ctx.addIssue({ code: 'custom', path: ['day'], message: 'validation.notPast' });
-});
 
 /** What the page of the hive passes on after recording: the day recorded and the inspection. */
 export interface PlanNextState {
@@ -78,7 +60,6 @@ function Card({ hive, apiaryName, day, onDone }: { hive: Hive; apiaryName: strin
   const { t, i18n } = useTranslation();
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
-  const offline = useOfflineReason({ queue: true });
   const plan = useSubmit();
   const frequency = hive.offlineAt ? hive.settings?.inspection?.frequencyDays : frequencyOf(hive);
   const due = frequency === undefined ? undefined : addDays(day, frequency);
@@ -88,14 +69,6 @@ function Card({ hive, apiaryName, day, onDone }: { hive: Hive; apiaryName: strin
       : due! < today()
         ? t('planning.suggestOverdue', { date: formatDate(toInstant(due!, ''), i18n.language) })
         : t('planNext.suggest', { count: frequency });
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<z.infer<typeof schema>>({
-    resolver: zodResolver(schema),
-    defaultValues: { day: frequency === undefined ? today() : nextDay(day, frequency) },
-  });
   // The form saved a moment ago: the card is what comes next.
   useEffect(() => heading.current?.focus(), []);
   return (
@@ -103,44 +76,35 @@ function Card({ hive, apiaryName, day, onDone }: { hive: Hive; apiaryName: strin
       <h2 id={titleId} ref={heading} tabIndex={-1} className="text-title-large focus-visible:outline-none">
         {t('planNext.title')}
       </h2>
-      <form
-        noValidate
-        className="flex flex-col gap-4"
-        onSubmit={(e) =>
-          void handleSubmit((v) => {
-            const input = { hiveId: hive.id, date: toInstant(v.day, ''), isAllDay: true };
-            plan.send(
-              'plan-next',
-              input,
-              () => planCreateCommand(input),
-              {
-                onSuccess: (r) =>
-                  onDone(
-                    isQueued(r)
-                      ? t('planning.queued.plan', { name: hive.name })
-                      : t('planNext.planned', { date: formatDate(input.date, i18n.language) }),
-                  ),
-              },
-              { hiveId: hive.id, hiveName: hive.name, apiaryName, apiaryId: hive.apiaryId },
-            );
-          })(e)
-        }
-      >
-        <Field label={t('planning.field.day')} hint={hint} error={errors.day}>
-          <Input type="date" min={today()} {...register('day')} />
-        </Field>
-        <MutationError error={plan.error} saving />
-        {offline.reason}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={plan.isPending || !offline.online} aria-describedby={offline.describedBy}>
-            <CalendarPlus aria-hidden="true" />
-            {t('planNext.plan')}
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => onDone('')}>
-            {t('planNext.notNow')}
-          </Button>
-        </div>
-      </form>
+      <DayForm
+        initialDay={frequency === undefined ? today() : nextDay(day, frequency)}
+        hint={hint}
+        withNotes={false}
+        submitLabel={t('planNext.plan')}
+        submitIcon={CalendarPlus}
+        closeLabel={t('planNext.notNow')}
+        layout="card"
+        busy={plan.isPending}
+        error={<MutationError error={plan.error} saving />}
+        onClose={() => onDone('')}
+        onSubmit={(v) => {
+          const input = { hiveId: hive.id, date: toInstant(v.day, ''), isAllDay: true };
+          plan.send(
+            'plan-next',
+            input,
+            () => planCreateCommand(input),
+            {
+              onSuccess: (r) =>
+                onDone(
+                  isQueued(r)
+                    ? t('planning.queued.plan', { name: hive.name })
+                    : t('planNext.planned', { date: formatDate(input.date, i18n.language) }),
+                ),
+            },
+            { hiveId: hive.id, hiveName: hive.name, apiaryName, apiaryId: hive.apiaryId },
+          );
+        }}
+      />
     </section>
   );
 }

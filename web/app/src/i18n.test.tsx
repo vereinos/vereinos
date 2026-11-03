@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
 import { detectLanguage, LANGUAGES } from './i18n';
-import { click, flush, jsonResponse, NO_ACCOUNT, renderApp, settingsButton, SIGNED_IN, SIGNED_OUT, stubApi } from './test/render';
+import { click, flush, jsonResponse, NO_ACCOUNT, renderApp, settingsButton, SIGNED_IN, SIGNED_OUT, stubApi, unmountAll } from './test/render';
 import { setupDesk } from './test/desk';
 import { stubWebAuthn } from './test/webauthn';
 
@@ -55,29 +55,33 @@ describe('app shell translations', () => {
         },
       };
       const settings = { scheme: 'system' as const, language };
+      // One app at a time: each is checked, then unmounted before the next renders.
       const home = await renderApp({ settings, i18nOptions });
       await flush();
       await click(settingsButton(home.container));
+      expect(home.text()).toContain(language === 'de' ? 'Willkommen' : 'Welcome');
+      expect(home.text()).toContain(language === 'de' ? 'Kern nicht erreichbar' : 'Core not reachable');
+      unmountAll();
       const notFound = await renderApp({ path: '/gibt-es-nicht', settings, i18nOptions });
       await flush();
+      expect(notFound.text()).toContain(language === 'de' ? 'Seite nicht gefunden' : 'Page not found');
+      unmountAll();
 
       stubApi({ status: SIGNED_OUT });
       const signIn = await renderApp({ settings, i18nOptions });
       await flush();
+      expect(signIn.text()).toContain(language === 'de' ? 'Mit Passkey anmelden' : 'Sign in with passkey');
+      expect(signIn.text()).toContain(language === 'de' ? 'unterstützt Passkeys nicht' : 'does not support passkeys');
+      unmountAll();
       stubApi({ status: NO_ACCOUNT });
       stubWebAuthn();
       const setup = await renderApp({ settings, i18nOptions });
       await flush();
       await click(setup.container.querySelector('button[type="submit"]'));
-
-      expect(missing).toEqual([]);
-      expect(home.text()).toContain(language === 'de' ? 'Willkommen' : 'Welcome');
-      expect(home.text()).toContain(language === 'de' ? 'Kern nicht erreichbar' : 'Core not reachable');
-      expect(notFound.text()).toContain(language === 'de' ? 'Seite nicht gefunden' : 'Page not found');
-      expect(signIn.text()).toContain(language === 'de' ? 'Mit Passkey anmelden' : 'Sign in with passkey');
-      expect(signIn.text()).toContain(language === 'de' ? 'unterstützt Passkeys nicht' : 'does not support passkeys');
       expect(setup.text()).toContain(language === 'de' ? 'Passkey erstellen' : 'Create passkey');
       expect(setup.text()).toContain(language === 'de' ? 'Bitte gib den Einmal-Code ein.' : 'Please enter the one-time code.');
+
+      expect(missing).toEqual([]);
     });
   }
 });
@@ -104,6 +108,7 @@ describe('security and recovery translations', () => {
         },
       });
       stubWebAuthn();
+      const de = language === 'de';
       const security = await renderApp({ path: '/konto/sicherheit', settings, i18nOptions });
       await flush();
       const card = security.container.querySelector('section[aria-labelledby="totp-title"]')!;
@@ -111,22 +116,23 @@ describe('security and recovery translations', () => {
       const confirm = [...document.querySelectorAll('dialog')].find((d) => d.open)!;
       await click(confirm.querySelectorAll('button')[1]!);
       await flush();
+      expect(security.text()).toContain(de ? 'Passkey vom' : 'Passkey from');
+      expect(security.text()).toContain(de ? 'Den letzten Passkey' : 'You cannot remove the last passkey');
+      expect(document.body.textContent).toContain(de ? 'Bitte bestätigen' : 'Please confirm');
+      unmountAll();
 
       stubApi({ status: SIGNED_OUT });
       window.history.replaceState(null, '', '/wiederherstellen#x');
       const recover = await renderApp({ path: '/wiederherstellen', settings, i18nOptions });
       await flush();
+      expect(recover.text()).toContain(de ? 'Neuen Passkey erstellen' : 'Create new passkey');
+      unmountAll();
       window.history.replaceState(null, '', '/');
       const invalid = await renderApp({ path: '/wiederherstellen', settings, i18nOptions });
       await flush();
+      expect(invalid.text()).toContain(de ? 'Dieser Link gilt nicht' : 'This link is not valid');
 
       expect(missing).toEqual([]);
-      const de = language === 'de';
-      expect(security.text()).toContain(de ? 'Passkey vom' : 'Passkey from');
-      expect(security.text()).toContain(de ? 'Den letzten Passkey' : 'You cannot remove the last passkey');
-      expect(document.body.textContent).toContain(de ? 'Bitte bestätigen' : 'Please confirm');
-      expect(recover.text()).toContain(de ? 'Neuen Passkey erstellen' : 'Create new passkey');
-      expect(invalid.text()).toContain(de ? 'Dieser Link gilt nicht' : 'This link is not valid');
     });
   }
 });
@@ -173,8 +179,12 @@ describe('external sign-in translations', () => {
 
       stubApi({ status: SIGNED_OUT, routes: { 'GET /api/v1/auth/external/providers': providers } });
       stubWebAuthn();
+      const isDe = language === 'de';
       const signIn = await renderApp({ path: '/anmelden?fehler=external_unknown', settings, i18nOptions });
       await flush();
+      expect(signIn.text()).toContain(isDe ? 'Mit Google anmelden' : 'Sign in with Google');
+      expect(signIn.text()).toContain(isDe ? 'Dieses Konto kennen wir nicht' : 'We do not know this account');
+      unmountAll();
 
       window.history.replaceState(null, '', '/anmelden?schritt=zweiter-faktor#c1');
       stubApi({
@@ -187,6 +197,9 @@ describe('external sign-in translations', () => {
       await flush();
       await click(second.container.querySelector('button[type="submit"]'));
       window.history.replaceState(null, '', '/');
+      expect(second.text()).toContain(isDe ? 'Anmeldung bestätigen' : 'Confirm sign-in');
+      expect(second.text()).toContain(isDe ? 'Bitte gib den Code' : 'Please enter the code');
+      unmountAll();
 
       stubApi({
         status: factorless({ enforced: false, logins_left: 3, notice: true }),
@@ -200,23 +213,18 @@ describe('external sign-in translations', () => {
       const security = await renderApp({ path: '/konto/sicherheit?fehler=external_exists', settings, i18nOptions });
       await flush();
       const notice = [...document.querySelectorAll('dialog')].find((d) => d.open)!;
-      const noticeText = notice.textContent;
+      expect(notice.textContent).toContain(isDe ? 'Noch 3 Anmeldungen' : '3 more sign-ins');
       await click([...notice.querySelectorAll('button')].pop()!); // later
+      expect(security.text()).toContain(isDe ? 'Anmelden mit anderen Diensten' : 'Sign in with other services');
+      expect(security.text()).toContain(isDe ? 'schon verknüpft' : 'already linked');
+      unmountAll();
 
       stubApi({ status: factorless({ enforced: true, logins_left: 0, notice: true }) });
       const enforced = await renderApp({ path: '/', settings, i18nOptions });
       await flush();
+      expect(enforced.text()).toContain(isDe ? 'Zweiten Faktor einrichten' : 'Set up a second factor');
 
       expect(missing).toEqual([]);
-      const isDe = language === 'de';
-      expect(signIn.text()).toContain(isDe ? 'Mit Google anmelden' : 'Sign in with Google');
-      expect(signIn.text()).toContain(isDe ? 'Dieses Konto kennen wir nicht' : 'We do not know this account');
-      expect(second.text()).toContain(isDe ? 'Anmeldung bestätigen' : 'Confirm sign-in');
-      expect(second.text()).toContain(isDe ? 'Bitte gib den Code' : 'Please enter the code');
-      expect(security.text()).toContain(isDe ? 'Anmelden mit anderen Diensten' : 'Sign in with other services');
-      expect(security.text()).toContain(isDe ? 'schon verknüpft' : 'already linked');
-      expect(noticeText).toContain(isDe ? 'Noch 3 Anmeldungen' : '3 more sign-ins');
-      expect(enforced.text()).toContain(isDe ? 'Zweiten Faktor einrichten' : 'Set up a second factor');
     });
   }
 });
@@ -256,6 +264,8 @@ describe('accounts and invitation translations', () => {
       });
       const accounts = await renderApp({ path: '/verwaltung/konten', settings, i18nOptions });
       await flush();
+      expect(accounts.text()).toContain(de ? 'Offene Einladungen' : 'Open invitations');
+      unmountAll();
       const memberPage = await renderApp({ path: `/verwaltung/mitglieder/${member.id}`, settings, i18nOptions });
       await flush();
       const newLink = [...memberPage.container.querySelectorAll('button')].find(
@@ -264,6 +274,9 @@ describe('accounts and invitation translations', () => {
       await click(newLink!);
       await flush();
       const dialog = [...document.querySelectorAll('dialog')].find((d) => d.open);
+      expect(memberPage.text()).toContain(de ? 'Zugang zur Verwaltung' : 'Access to the administration');
+      expect(dialog?.textContent).toContain(de ? 'nur jetzt angezeigt' : 'shown only now');
+      unmountAll();
 
       stubApi({ status: SIGNED_OUT });
       stubWebAuthn();
@@ -272,22 +285,21 @@ describe('accounts and invitation translations', () => {
       await flush();
       await click(invitePage.container.querySelector('button[type="submit"]'));
       window.history.replaceState(null, '', '/');
+      expect(invitePage.text()).toContain(de ? 'Mit Passkey annehmen' : 'Accept with passkey');
+      expect(invitePage.text()).toContain(de ? 'Bitte gib einen Anzeigenamen ein.' : 'Please enter a display name.');
+      unmountAll();
       const invalid = await renderApp({ path: '/einladung', settings, i18nOptions });
       await flush();
+      expect(invalid.text()).toContain(de ? 'Dieser Einladungslink gilt nicht' : 'This invitation link is not valid');
+      unmountAll();
       stubApi({ status: SIGNED_IN });
       window.history.replaceState(null, '', '/einladung#x');
       const signedIn = await renderApp({ path: '/einladung', settings, i18nOptions });
       await flush();
       window.history.replaceState(null, '', '/');
+      expect(signedIn.text()).toContain(de ? 'Erst abmelden' : 'Sign out first');
 
       expect(missing).toEqual([]);
-      expect(accounts.text()).toContain(de ? 'Offene Einladungen' : 'Open invitations');
-      expect(memberPage.text()).toContain(de ? 'Zugang zur Verwaltung' : 'Access to the administration');
-      expect(dialog?.textContent).toContain(de ? 'nur jetzt angezeigt' : 'shown only now');
-      expect(invitePage.text()).toContain(de ? 'Mit Passkey annehmen' : 'Accept with passkey');
-      expect(invitePage.text()).toContain(de ? 'Bitte gib einen Anzeigenamen ein.' : 'Please enter a display name.');
-      expect(invalid.text()).toContain(de ? 'Dieser Einladungslink gilt nicht' : 'This invitation link is not valid');
-      expect(signedIn.text()).toContain(de ? 'Erst abmelden' : 'Sign out first');
     });
   }
 });
@@ -357,6 +369,10 @@ describe('club wizard translations', () => {
       const home = await renderApp({ settings, i18nOptions });
       await flush();
       await click(settingsButton(home.container));
+      expect(home.text()).toContain(de ? 'Verein fertig einrichten' : 'Finish setting up the club');
+      expect(home.text()).toContain(de ? '0 von 4 Schritten erledigt' : '0 of 4 steps done');
+      expect(home.text()).toContain(de ? 'Verwaltung' : 'Administration');
+      unmountAll();
       const wizard = await renderApp({ path: '/verwaltung/verein/einrichten', settings, i18nOptions });
       await flush();
       const texts = [wizard.text()];
@@ -372,6 +388,7 @@ describe('club wizard translations', () => {
       await click(submit());
       await flush();
       texts.push(wizard.text());
+      unmountAll();
       stubApi({
         routes: {
           'GET /api/v1/club': () => jsonResponse({ name: 'TSV', color: null }),
@@ -380,32 +397,32 @@ describe('club wizard translations', () => {
       });
       const security = await renderApp({ path: '/verwaltung/verein/einrichten', settings, i18nOptions });
       await flush();
+      expect(security.text()).toContain(de ? 'Zweiten Admin einladen' : 'Invite a second admin');
+      expect(security.text()).toContain(de ? 'Fertig' : 'Finish');
+      unmountAll();
       stubApi({ routes: { 'GET /api/v1/club/wizard': () => jsonResponse({ error: 'forbidden' }, 403) } });
       const forbidden = await renderApp({ path: '/verwaltung/verein/einrichten', settings, i18nOptions });
       await flush();
+      expect(forbidden.text()).toContain(de ? 'Frag jemanden aus dem Vorstand' : 'Ask someone on the board');
+      unmountAll();
       stubApi({ routes: { 'GET /api/v1/club/wizard': () => jsonResponse({ state: 'later', step: 1 }) } });
       const admin = await renderApp({ path: '/verwaltung', settings, i18nOptions });
       await flush();
+      expect(admin.text()).toContain(de ? 'Der Verein ist noch nicht fertig eingerichtet' : 'The club is not fully set up yet');
+      expect(admin.text()).toContain(de ? 'Übersicht' : 'Overview');
+      expect(admin.text()).toContain(de ? 'Welche Rolle welche Rechte hat.' : 'Which role holds which rights.');
+      unmountAll();
       const club = await renderApp({ path: '/verwaltung/verein', settings, i18nOptions });
       await flush();
+      expect(club.text()).toContain(de ? 'Verein einrichten' : 'Set up the club');
+      expect(club.text()).toContain(de ? 'Domain und Zertifikate' : 'Domain and certificates');
 
       expect(missing).toEqual([]);
-      expect(home.text()).toContain(de ? 'Verein fertig einrichten' : 'Finish setting up the club');
-      expect(home.text()).toContain(de ? '0 von 4 Schritten erledigt' : '0 of 4 steps done');
-      expect(home.text()).toContain(de ? 'Verwaltung' : 'Administration');
       expect(texts[0]).toContain(de ? 'Sprache wählen' : 'Choose a language');
       expect(texts[1]).toContain(de ? 'Bitte gib den Namen des Vereins ein.' : 'Please enter the name of the club.');
       expect(texts[1]).toContain('Petrol');
       expect(texts[2]).toContain(de ? 'höchstens 100 Zeichen lang' : 'at most 100 characters long');
       expect(texts[2]).toContain(de ? 'lässt sich nicht speichern' : 'cannot be saved');
-      expect(security.text()).toContain(de ? 'Zweiten Admin einladen' : 'Invite a second admin');
-      expect(security.text()).toContain(de ? 'Fertig' : 'Finish');
-      expect(forbidden.text()).toContain(de ? 'Frag jemanden aus dem Vorstand' : 'Ask someone on the board');
-      expect(admin.text()).toContain(de ? 'Der Verein ist noch nicht fertig eingerichtet' : 'The club is not fully set up yet');
-      expect(admin.text()).toContain(de ? 'Übersicht' : 'Overview');
-      expect(admin.text()).toContain(de ? 'Welche Rolle welche Rechte hat.' : 'Which role holds which rights.');
-      expect(club.text()).toContain(de ? 'Verein einrichten' : 'Set up the club');
-      expect(club.text()).toContain(de ? 'Domain und Zertifikate' : 'Domain and certificates');
     });
   }
 });

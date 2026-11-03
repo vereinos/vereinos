@@ -19,7 +19,6 @@ import { Badge } from '@vereinos/ui/components/badge';
 import { z } from 'zod';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
-import { Textarea } from '@vereinos/ui/components/textarea';
 import {
   type OfflineTarget,
   useDueInspections,
@@ -41,9 +40,9 @@ import {
   type HiveSettings,
   type Inspection,
   MAX_FREQUENCY_DAYS,
-  MAX_NOTES,
 } from '@/types';
 import { ConfirmDialog } from './confirm-dialog';
+import { DayForm } from './day-form';
 import { Field } from './field';
 import { Modal } from './modal';
 import { useOfflineReason } from './offline-reason';
@@ -122,7 +121,6 @@ type Offline = ReturnType<typeof useOfflineReason>;
 
 const OPEN = new Set(['SCHEDULED', 'OVERDUE']);
 const NOTE_LENGTH = 80;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const short = (notes: string) => {
   const chars = [...notes.trim()];
@@ -145,67 +143,6 @@ function PlanError({ error }: { error: unknown }) {
     <Alert role="alert" variant="destructive">
       <AlertDescription>{t('planning.closed')}</AlertDescription>
     </Alert>
-  );
-}
-
-/** Day and, when planning, a note. The day is today or later, in the local calendar. */
-const daySchema = z
-  .object({ day: z.string(), notes: z.string().max(MAX_NOTES, 'validation.tooLong') })
-  .superRefine((v, ctx) => {
-    if (!DAY.test(v.day)) ctx.addIssue({ code: 'custom', path: ['day'], message: 'validation.date' });
-    else if (v.day < today()) ctx.addIssue({ code: 'custom', path: ['day'], message: 'validation.notPast' });
-  });
-
-type DayValues = z.infer<typeof daySchema>;
-
-function DayForm({
-  initialDay,
-  hint,
-  withNotes,
-  submitLabel,
-  busy,
-  error,
-  onSubmit,
-  onClose,
-}: {
-  initialDay: string;
-  hint?: string;
-  withNotes: boolean;
-  submitLabel: string;
-  busy: boolean;
-  error: ReactNode;
-  onSubmit: (v: DayValues) => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  // Without network the day waits in the offline queue.
-  const offline = useOfflineReason({ queue: true });
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<DayValues>({ resolver: zodResolver(daySchema), defaultValues: { day: initialDay, notes: '' } });
-  return (
-    <form noValidate className="flex flex-col gap-4" onSubmit={(e) => void handleSubmit(onSubmit)(e)}>
-      <Field label={t('planning.field.day')} hint={hint} error={errors.day}>
-        <Input type="date" min={today()} {...register('day')} />
-      </Field>
-      {withNotes && (
-        <Field label={t('planning.field.notes')} error={errors.notes}>
-          <Textarea maxLength={MAX_NOTES} {...register('notes')} />
-        </Field>
-      )}
-      {error}
-      {offline.reason}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={onClose}>
-          {t('action.cancel')}
-        </Button>
-        <Button type="submit" disabled={busy || !offline.online} aria-describedby={offline.describedBy}>
-          {submitLabel}
-        </Button>
-      </div>
-    </form>
   );
 }
 
@@ -254,6 +191,7 @@ function PlanDialog({
         hint={network ? suggestionHint(hive, t, i18n.language) : t('planning.suggestOffline')}
         withNotes
         submitLabel={t('planning.plan')}
+        layout="dialog"
         busy={plan.isPending}
         error={<MutationError error={plan.error} saving />}
         onClose={close}
@@ -312,6 +250,7 @@ function RescheduleDialog({
             initialDay={initialDay}
             withNotes={false}
             submitLabel={t('planning.reschedule')}
+            layout="dialog"
             busy={reschedule.isPending}
             error={reschedule.error ? <PlanError error={reschedule.error} /> : null}
             onClose={close}
@@ -564,7 +503,8 @@ function batchLink(apiaryId: string, list: readonly Entry[]): string {
  * dialogs of the rows. level: the headings of the groups, h4 below the
  * h3 of an apiary on the overview. batch: "Sammel-Durchsicht starten" on
  * each group, with its hives preselected; only passed where the buckets
- * are "Überfällig" and "Heute".
+ * are "Überfällig" and "Heute". fromDevice: the entries come from the
+ * device, so the snapshots decide on the button even with network.
  */
 function Groups({
   entries,
@@ -587,11 +527,11 @@ function Groups({
   apiaryName: string;
   onQueued: Announce;
   level?: 3 | 4;
-  batch?: { apiaryId: string };
+  batch?: { apiaryId: string; fromDevice?: boolean };
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const batchReady = useOfflineBatchReady(batch?.apiaryId, !!batch && canEdit);
+  const batchReady = useOfflineBatchReady(batch?.apiaryId, !!batch && canEdit, batch?.fromDevice);
   const [moving, setMoving] = useState<Entry | null>(null);
   const [cancelling, setCancelling] = useState<Entry | null>(null);
   const now = new Date();
@@ -751,6 +691,7 @@ export function PlannedInspections({ hive, apiaryName, canEdit }: { hive: Hive; 
 /**
  * The due inspections of one apiary on the overview: its name as h3 (a
  * link to it), the groups "Überfällig" and "Heute" below as h4.
+ * fromDevice: the entries come from the device (see Groups).
  */
 export function ApiaryDue({
   apiary,
@@ -758,12 +699,14 @@ export function ApiaryDue({
   canEdit,
   offline,
   onQueued,
+  fromDevice = false,
 }: {
   apiary: Pick<Apiary, 'id' | 'name'>;
   entries: DueEntry[];
   canEdit: boolean;
   offline: Offline;
   onQueued: Announce;
+  fromDevice?: boolean;
 }) {
   const id = useId();
   return (
@@ -786,7 +729,7 @@ export function ApiaryDue({
         apiaryName={apiary.name}
         onQueued={onQueued}
         level={4}
-        batch={{ apiaryId: apiary.id }}
+        batch={{ apiaryId: apiary.id, fromDevice }}
       />
     </section>
   );
@@ -862,7 +805,7 @@ export function OfflineDue({ apiary }: { apiary: Pick<Apiary, 'id' | 'name'> }) 
         empty={t('planning.nothingDue')}
         apiaryName={apiary.name}
         onQueued={setAnnouncement}
-        batch={{ apiaryId: apiary.id }}
+        batch={{ apiaryId: apiary.id, fromDevice: true }}
       />
     </Section>
   );

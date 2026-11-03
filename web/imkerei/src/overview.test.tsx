@@ -357,5 +357,23 @@ describe('"Sammel-Durchsicht starten" on the overview', () => {
       for (let i = 0; i < 5; i++) await flush();
       expect(queryButton(app.container, START)).toBeUndefined();
     });
+
+    it('with network but a silent module (status 0) the snapshots decide as without network', async () => {
+      await stored({ round: false });
+      const server = new FakeServer().install();
+      seed(server);
+      server.fail['GET /api/apiaries'] = 0;
+      let app = await renderApp({ path: '/' });
+      await until(() => !!group(app.container, 'Heute'));
+      for (let i = 0; i < 5; i++) await flush();
+      expect(group(app.container, 'Heute')?.textContent).toContain('Volk 1');
+      expect(queryButton(app.container, START)).toBeUndefined();
+
+      app.container.remove();
+      await saveRound({ apiary: { id: 'a1', name: 'Garten' }, hives: [] }, BEFORE);
+      app = await renderApp({ path: '/' });
+      await until(() => !!queryButton(app.container, START));
+      expect(queryButton(app.container, START)?.getAttribute('href')).toBe('/apiaries/a1/batch/new?hives=h1');
+    });
   });
 });
