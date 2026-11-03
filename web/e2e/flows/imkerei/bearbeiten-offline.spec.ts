@@ -114,7 +114,8 @@ test('Durchsicht ohne Netz bearbeiten', async ({ page, vos }, info) => {
   await expect(detailHeading(page)).toBeVisible();
   await expect(page.getByText('Erste Notiz')).toBeVisible();
   await expect(page.getByText(feed, { exact: false })).toBeVisible();
-  await expect(page.getByRole('button', { name: t('action.delete'), exact: true })).toHaveCount(0);
+  // Deleting works without network too (imkerei-loeschen-offline-8044).
+  await expect(page.getByRole('button', { name: t('action.delete'), exact: true })).toBeEnabled();
   await vos.check('Ohne Netz: Durchsicht');
 
   // First edit.
@@ -215,7 +216,7 @@ test('Durchsicht ohne Netz bearbeiten: Konflikt', async ({ page, vos, browser },
 // the apiary page keeps it on the device → network off → "Durchsicht
 // erfassen" with notes A (waits in the queue) → the hive lists it under its
 // latest inspections with "wartet" → the inspection says "Noch nicht
-// übertragen", without "Löschen" → "Bearbeiten" → notes B, still "1 wartet"
+// übertragen", with "Löschen" → "Bearbeiten" → notes B, still "1 wartet"
 // → network on → the server has exactly one inspection, with notes B.
 test('Wartende neue Durchsicht ohne Netz bearbeiten', async ({ page, vos }, info) => {
   const n = names(info, 'Neue offline');
@@ -253,7 +254,8 @@ test('Wartende neue Durchsicht ohne Netz bearbeiten', async ({ page, vos }, info
   await expect(detailHeading(page)).toBeVisible();
   await expect(page.getByText('Notiz A')).toBeVisible();
   await expect(page.getByText(t('inspection.offline.unsent'))).toBeVisible();
-  await expect(page.getByRole('button', { name: t('action.delete'), exact: true })).toHaveCount(0);
+  // Deleting works without network too (imkerei-loeschen-offline-8044).
+  await expect(page.getByRole('button', { name: t('action.delete'), exact: true })).toBeEnabled();
   await vos.check('Ohne Netz: wartende neue Durchsicht');
 
   // The edit replaces what waits.

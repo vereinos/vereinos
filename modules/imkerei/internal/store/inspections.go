@@ -589,18 +589,43 @@ func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, ch
 	return s.Inspection(ctx, actor, id)
 }
 
+// DeleteOptions are the options of DeleteInspection.
+type DeleteOptions struct {
+	// RevertFrames takes the frames of the actions of the inspection back
+	// from the brood boxes first, else the boxes stay.
+	RevertFrames bool
+	// IfUpdatedAt, if set, is the time of the last change the delete is
+	// based on: an inspection changed since then stays (ErrChanged).
+	IfUpdatedAt *time.Time
+	// CommandID, if set, is the id the client gave the delete: a tombstone
+	// keeps it, so that a repeat succeeds without the inspection.
+	CommandID string
+}
+
+// DeletionRetention is how long the tombstone of a delete with a command
+// id is kept, longer than the 14 days an offline queue keeps a command.
+const DeletionRetention = 30 * 24 * time.Hour
+
 // DeleteInspection removes inspection id with its observations and
-// actions, where actor must be owner or editor. With revertFrames the
-// frames of its actions are taken back from the brood boxes first, else
-// the boxes stay. With a status change among its actions the status of
-// the hive follows the newest one left.
-func (s *Store) DeleteInspection(ctx context.Context, actor Actor, id string, revertFrames bool) error {
+// actions, where actor must be owner or editor. With a status change
+// among its actions the status of the hive follows the newest one left.
+// Access is checked before every precondition of o. Without the
+// inspection, a delete with the command id of a tombstone is a repeat and
+// succeeds if actor is owner or editor of its apiary today; else it is
+// ErrNotFound.
+func (s *Store) DeleteInspection(ctx context.Context, actor Actor, id string, o DeleteOptions) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
 		in, err := getInspection(ctx, tx, actor, id, RoleEditor)
+		if errors.Is(err, ErrNotFound) && o.CommandID != "" {
+			return deletedBefore(ctx, tx, actor, id, o.CommandID)
+		}
 		if err != nil {
 			return err
 		}
-		if revertFrames {
+		if o.IfUpdatedAt != nil && !o.IfUpdatedAt.Equal(in.UpdatedAt) {
+			return ErrChanged
+		}
+		if o.RevertFrames {
 			frames, err := inspectionFrames(ctx, tx, id)
 			if err != nil {
 				return err
@@ -612,9 +637,51 @@ func (s *Store) DeleteInspection(ctx context.Context, actor Actor, id string, re
 		if _, err := tx.ExecContext(ctx, `DELETE FROM inspections WHERE id = ?`, id); err != nil {
 			return fmt.Errorf("store: delete inspection: %w", err)
 		}
+		if o.CommandID != "" {
+			_, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO inspection_deletions (inspection_id, command_id, apiary_id, deleted_at) VALUES (?, ?, ?, ?)`,
+				id, o.CommandID, in.ApiaryID, FormatTime(s.now()))
+			if err != nil {
+				return fmt.Errorf("store: delete inspection: %w", err)
+			}
+		}
 		if slices.ContainsFunc(in.Actions, isStatusChange) {
 			return recomputeStatus(ctx, tx, s.now(), in.HiveID)
 		}
 		return nil
 	})
+}
+
+// deletedBefore returns nil if inspection id was deleted with command and
+// actor is owner or editor of its apiary today, else ErrNotFound: the
+// answer tells nothing about inspections of others.
+func deletedBefore(ctx context.Context, q querier, actor Actor, id, command string) error {
+	var apiary string
+	err := q.QueryRowContext(ctx, `SELECT apiary_id FROM inspection_deletions WHERE inspection_id = ? AND command_id = ?`, id, command).Scan(&apiary)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("store: inspection deletion: %w", err)
+	}
+	if _, err := requireRole(ctx, q, actor, apiary, RoleEditor); err != nil {
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
+			return ErrNotFound
+		}
+		return err
+	}
+	return nil
+}
+
+// PurgeDeletions deletes the tombstones of deletes older than
+// DeletionRetention and returns how many.
+func (s *Store) PurgeDeletions(ctx context.Context) (int, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM inspection_deletions WHERE deleted_at < ?`, FormatTime(s.now().Add(-DeletionRetention)))
+	if err != nil {
+		return 0, fmt.Errorf("store: purge deletions: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("store: purge deletions: %w", err)
+	}
+	return int(n), nil
 }

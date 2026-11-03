@@ -694,11 +694,30 @@ func (s *server) updateInspection(w http.ResponseWriter, r *http.Request, sess *
 
 // deleteInspection answers with the text of Stockkarte. With
 // revertFrames=true the frames of its actions are taken back from the
-// brood boxes, else the boxes stay.
+// brood boxes, else the boxes stay. Two queries come from the offline
+// queue: ifUpdatedAt keeps an inspection changed since then (409), and
+// commandId, a UUID, makes the repeat of a delete succeed again.
 func (s *server) deleteInspection(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	id := r.PathValue("id")
-	revert := r.URL.Query().Get("revertFrames") == "true"
-	if err := s.Store.DeleteInspection(r.Context(), s.actor(r, sess), id, revert); err != nil {
+	q := r.URL.Query()
+	o := store.DeleteOptions{RevertFrames: q.Get("revertFrames") == "true"}
+	if q.Has("ifUpdatedAt") {
+		t, err := parseDate(q.Get("ifUpdatedAt"))
+		if err != nil {
+			s.fail(w, r, badRequest("ifUpdatedAt must be an ISO 8601 date-time"))
+			return
+		}
+		o.IfUpdatedAt = &t
+	}
+	if q.Has("commandId") {
+		command, err := uuidField("commandId", q.Get("commandId"))
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		o.CommandID = command
+	}
+	if err := s.Store.DeleteInspection(r.Context(), s.actor(r, sess), id, o); err != nil {
 		s.fail(w, r, err)
 		return
 	}

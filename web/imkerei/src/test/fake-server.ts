@@ -251,6 +251,8 @@ export class FakeServer {
   splits: Record<string, { motherId: string; daughterId: string; frames: { boxId: string; count: number }[] }> = {};
   /** The keeper of an apiary; without an entry an own apiary (OWNER) is "me", any other one of someone else. */
   keepers: Record<string, string> = {};
+  /** The tombstones of inspections deleted with a command id: inspection id to command id. */
+  deletions = new Map<string, string>();
   /** POST /logout ended the session of the module. */
   loggedOut = false;
   /** Bodies of the writing calls, as sent. */
@@ -875,6 +877,11 @@ export class FakeServer {
         return json(created(this.createInspection(body)), 201);
       }
       const ins = this.inspections.find((x) => x.id === id);
+      // The repeat of a delete with its command id (2g-ii-c-ii-b-iii): the tombstone of the module answers it.
+      const command = url.searchParams.get('commandId');
+      if (!ins && id && method === 'DELETE' && command !== null && this.deletions.get(id) === command) {
+        return new Response(`Inspection #${id} has been successfully removed`, { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      }
       if (!ins) return notFound;
       if (method === 'GET') return json(ins);
       if (method === 'PATCH') {
@@ -919,6 +926,9 @@ export class FakeServer {
         return answer();
       }
       if (method === 'DELETE') {
+        const ifUpdatedAt = url.searchParams.get('ifUpdatedAt');
+        if (ifUpdatedAt !== null && ifUpdatedAt !== ins.updatedAt) return json({ statusCode: 409, message: 'inspection has changed' }, 409);
+        if (command !== null) this.deletions.set(ins.id, command);
         if (url.searchParams.get('revertFrames') === 'true') {
           this.applyFrames(
             this.hives.find((x) => x.id === ins.hiveId),

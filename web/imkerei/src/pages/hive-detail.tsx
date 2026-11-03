@@ -97,6 +97,8 @@ function SplitReminder({ hiveId, draft, onDrop }: { hiveId: string; draft: Split
 /** Router state of the hive page after the inspection form saved into the offline queue. */
 export interface HiveDetailState {
   queuedInspection?: boolean;
+  /** A new inspection that waited was deleted: its entry went, nothing was sent. */
+  discardedInspection?: boolean;
 }
 
 /** The inspections of the hive on the device (insp: and the new ones that wait) with links, each with the state of its waiting edit. */
@@ -112,7 +114,7 @@ function LocalList({ list }: { list: LocalInspection[] }) {
           >
             {formatDateTime(ins.date, i18n.language, ins.isAllDay)}
           </Link>
-          <EditMark pending={ins.pending} conflict={ins.conflict} />
+          <EditMark pending={ins.pending} conflict={ins.conflict} deleting={ins.deleting} />
         </li>
       ))}
     </ul>
@@ -213,7 +215,13 @@ export function HiveDetailPage() {
   // What waits in the offline queue since the form or the quick check saved it there.
   const [announcement, setAnnouncement] = useState('');
   const queuedInspection = (location.state as HiveDetailState | null)?.queuedInspection === true;
+  const discardedInspection = (location.state as HiveDetailState | null)?.discardedInspection === true;
   const hiveName = hive.data?.name;
+  useEffect(() => {
+    if (!discardedInspection) return;
+    setAnnouncement(t('hive.offline.inspectionDiscarded'));
+    void navigate(location.pathname, { replace: true, state: null });
+  }, [discardedInspection, t, navigate, location.pathname]);
   useEffect(() => {
     if (!queuedInspection || hiveName === undefined) return;
     setAnnouncement(t('hive.offline.inspectionQueued', { name: hiveName }));
@@ -420,10 +428,10 @@ export function HiveDetailPage() {
         ) : (
           <ul className="divide-outline-variant bg-surface-container-low flex flex-col divide-y rounded-large">
             {inspections.data.map((ins) => (
-              <li key={ins.id}>
+              <li key={ins.id} className="flex flex-wrap items-center">
                 <Link
                   to={`/inspections/${ins.id}`}
-                  className="hover:bg-surface-container flex min-h-12 flex-wrap items-center justify-between gap-2 px-4 py-3 first:rounded-t-large last:rounded-b-large focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+                  className="hover:bg-surface-container flex min-h-12 grow flex-wrap items-center justify-between gap-2 px-4 py-3 first:rounded-t-large last:rounded-b-large focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
                 >
                   <span className="text-body-large">{formatDateTime(ins.date, i18n.language, ins.isAllDay)}</span>
                   <span className="flex flex-wrap items-center gap-2">
@@ -435,6 +443,12 @@ export function HiveDetailPage() {
                     <InspectionStatusBadge status={ins.status} />
                   </span>
                 </Link>
+                {/* A waiting delete marks it with network too; the link to the queue stands beside the link of the inspection. */}
+                {(ins.deleting || ins.conflict) && (
+                  <span className="px-4">
+                    <EditMark conflict={ins.conflict} deleting={ins.deleting} />
+                  </span>
+                )}
               </li>
             ))}
           </ul>

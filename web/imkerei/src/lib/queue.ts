@@ -6,7 +6,7 @@
 // (lib/offline.ts). Only this device holds it; nothing of it goes to the
 // console. A small wrapper, no library: three stores and a few calls.
 import { useSyncExternalStore } from 'react';
-import { isEdit, type SaveCommand, type SaveKind } from './save';
+import { deleteInspectionCommand, isEdit, queryOf, type SaveCommand, type SaveKind } from './save';
 
 export const DB_NAME = 'imkerei-offline';
 const DB_VERSION = 1;
@@ -20,6 +20,7 @@ export const SNAPSHOT_MAX_AGE_MS = 7 * DAY;
 export const QUEUE_KINDS = [
   'inspection.create',
   'inspection.update',
+  'inspection.delete',
   'quickCheck.create',
   'batch.create',
   'batch.start',
@@ -278,6 +279,92 @@ export async function replaceCreate(id: string, body: Record<string, unknown>, l
   });
   if (outcome === 'replaced') await refreshQueue();
   return outcome;
+}
+
+/** The record in the path of a PATCH or DELETE, without the query. */
+const pathTarget = (path: string) => decodeURIComponent(path.split('?')[0]!.split('/').pop() ?? '');
+
+/** The group of the edits and the delete of an existing inspection. */
+export const editGroup = (inspectionId: string) => `edit:${inspectionId}`;
+
+/** The waiting inspection.delete of inspection id. */
+export const isDeleteOf = (e: Pick<QueueEntry, 'kind' | 'path'>, id: string) => e.kind === 'inspection.delete' && pathTarget(e.path) === id;
+
+/** The ifUpdatedAt of a delete, from its path. */
+export const deleteBase = (e: Pick<QueueEntry, 'path'>) => queryOf(e.path).get('ifUpdatedAt') ?? undefined;
+
+/**
+ * What queueDelete did: 'discarded' a new inspection that was not sent
+ * (its inspection.create and the updates of the round on it went, no
+ * request), 'queued' an inspection.delete waits (a waiting edit of it
+ * went), 'blocked' an entry of it is being sent or was refused, or no base
+ * is known: nothing changed.
+ */
+export type DeleteOutcome = 'discarded' | 'queued' | 'blocked';
+
+/**
+ * Deleting an inspection without network (2g-ii-c-ii-b-iii), under the
+ * lock, so no run sends meanwhile. A new one of this tab whose
+ * inspection.create waits goes with its updates; an existing one gets an
+ * inspection.delete in its group edit:<id>, after a waiting edit is
+ * dropped, with the base of that edit (else updatedAt) as ifUpdatedAt.
+ * commandId keeps the id of a command that went out without an answer.
+ */
+export async function queueDelete(
+  inspectionId: string,
+  { updatedAt, revertFrames, label, hiveId, commandId }: { updatedAt?: string; revertFrames: boolean; label: QueueLabel; hiveId: string; commandId?: string },
+): Promise<DeleteOutcome> {
+  let outcome = 'blocked' as DeleteOutcome;
+  await withSyncLock(async () => {
+    const entries = await listCommands();
+    const open = (list: QueueEntry[]) => list.every((e) => e.state === 'waiting');
+    const create = (await ownEntries()) ? entries.find((e) => e.kind === 'inspection.create' && e.body.id === inspectionId) : undefined;
+    if (create) {
+      const updates = entries.filter((e) => e.kind === 'inspection.update' && pathTarget(e.path) === inspectionId);
+      if (!open([create, ...updates])) return;
+      await removeCommands([create, ...updates].map((e) => e.id));
+      outcome = 'discarded';
+      return;
+    }
+    const waiting = entries.find((e) => isDeleteOf(e, inspectionId));
+    if (waiting) {
+      if (waiting.state === 'waiting') outcome = 'queued';
+      return;
+    }
+    const edits = entries.filter((e) => isEdit(e) && pathTarget(e.path) === inspectionId);
+    if (!open(edits)) return;
+    const base = (edits[0]?.body.ifUpdatedAt as string | undefined) ?? updatedAt;
+    if (base === undefined) return;
+    await removeCommands(edits.map((e) => e.id));
+    const cmd = deleteInspectionCommand(inspectionId, { revertFrames, ifUpdatedAt: base }, commandId);
+    await enqueue({ ...cmd, kind: 'inspection.delete' }, label, hiveId, { group: editGroup(inspectionId) });
+    outcome = 'queued';
+  });
+  await refreshQueue();
+  return outcome;
+}
+
+/** "Nicht löschen": the waiting inspection.delete of inspection id goes, under the lock; false when it is no longer waiting. */
+export async function undoDelete(inspectionId: string): Promise<boolean> {
+  let done = false;
+  await withSyncLock(async () => {
+    const e = (await listCommands()).find((x) => isDeleteOf(x, inspectionId));
+    if (e?.state !== 'waiting') return;
+    await removeCommand(e.id);
+    done = true;
+  });
+  await refreshQueue();
+  return done;
+}
+
+/** Removes the entries ids in one transaction. */
+async function removeCommands(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const db = await database();
+  if (!db) return;
+  const tx = db.transaction('commands', 'readwrite');
+  for (const id of ids) tx.objectStore('commands').delete(id);
+  await done(tx);
 }
 
 export async function putCommand(entry: QueueEntry): Promise<void> {

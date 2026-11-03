@@ -199,7 +199,8 @@
       "waiting_one": "{{count}} entry of this hive waits to be sent",
       "waiting_other": "{{count}} entries of this hive wait to be sent",
       "inspectionQueued": "Inspection of {{name}} saved offline – it will be sent later.",
-      "quickCheckQueued": "Quick check of {{name}} saved offline – it will be sent later."
+      "quickCheckQueued": "Quick check of {{name}} saved offline – it will be sent later.",
+      "inspectionDiscarded": "Inspection discarded – it had not been sent yet."
     }
   },
   "score": {
@@ -259,7 +260,17 @@
       "lockedPlan": "An entry of this plan was not accepted when it was sent. Settle that in the queue first.",
       "notRecordable": "This plan cannot be recorded offline: its observations or actions are not on the device, or it was stored before this version. Record it once the network is back.",
       "foreign": "The entries on this device belong to another account. Your change was not saved. More in the queue.",
-      "gone": "The inspection has been sent meanwhile. Please open it again and save once more."
+      "gone": "The inspection has been sent meanwhile. Please open it again and save once more.",
+      "deleting": "being deleted",
+      "deleteQueued": "Will be deleted once the network is back.",
+      "undoDelete": "Don’t delete",
+      "deleteUndone": "The inspection will not be deleted.",
+      "deleteTreatment": "Inspections with a treatment can only be deleted with network, as the medicine record changes with them.",
+      "deletePlanned": "Planned inspections can only be deleted with network.",
+      "deleteNoBase": "This inspection can only be deleted with network.",
+      "deleteInQueue": "Deleting does not work right now: an entry of this inspection is being sent or was not accepted. More in the queue.",
+      "deleteDropsEdit": "Your change of this inspection that was not sent yet is discarded with it.",
+      "lockedDelete": "This inspection is deleted once the network is back. To change it, take the delete back on the page of the inspection (“Don’t delete”)."
     },
     "prefilled": "Filled in from the inspection that was not accepted. Once saved, it leaves the queue."
   },
@@ -895,7 +906,8 @@
       "inspection": {
         "create": "Inspection",
         "update": "Complete inspection",
-        "edit": "Change inspection"
+        "edit": "Change inspection",
+        "delete": "Delete inspection"
       },
       "quickCheck": {
         "create": "Quick check"
@@ -934,7 +946,8 @@
       "planGone": "The inspection no longer exists",
       "planChanged": "The plan has been completed, cancelled or changed meanwhile",
       "inspectionChanged": "The inspection was changed elsewhere meanwhile",
-      "inspectionGone": "The inspection no longer exists"
+      "inspectionGone": "The inspection no longer exists",
+      "deleteGone": "The inspection no longer exists (deleted elsewhere meanwhile)"
     },
     "sendNow": "Send now",
     "again": "Record again",
@@ -959,7 +972,12 @@
       "observations": "Observations",
       "weather": "Weather",
       "actions": "Actions"
-    }
+    },
+    "deleteAnyway": "Delete anyway",
+    "deleteAnywayTitle": "Delete the inspection anyway?",
+    "deleteAnywayText": "The inspection is deleted for good as it stands on the server now – with what was changed elsewhere.",
+    "deleteTreatment": "The inspection has a treatment. It can only be deleted on the page of the inspection.",
+    "toInspection": "Go to the inspection"
   },
   "foreignEntries": {
     "title": "Entries of another account",

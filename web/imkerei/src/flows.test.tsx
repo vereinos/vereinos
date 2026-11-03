@@ -297,7 +297,12 @@ describe('inspections', () => {
     const dialog = app.container.querySelector('dialog')!;
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     await click(button(dialog, 'Löschen'));
-    expect(server.calls()).toContain('DELETE /api/inspections/i1');
+    // With ifUpdatedAt and the id of the command (2g-ii-c-ii-b-iii).
+    const del = server.calls().find((c) => c.startsWith('DELETE /api/inspections/i1?'))!;
+    const q = new URLSearchParams(del.slice(del.indexOf('?') + 1));
+    expect(q.get('revertFrames')).toBe('false');
+    expect(q.get('ifUpdatedAt')).toBe('2026-10-25T12:00:00.000Z');
+    expect(q.get('commandId')).toMatch(/^[0-9a-f-]{36}$/);
     expect(app.path()).toBe('/hives/h1');
     expect(app.text()).toContain('Für dieses Volk gibt es noch keine Durchsicht.');
   });
@@ -315,7 +320,7 @@ describe('inspections', () => {
     await click(button(app.container.querySelector('dialog')!, 'Löschen'));
 
     const calls = server.calls();
-    const deleted = calls.indexOf('DELETE /api/inspections/i1');
+    const deleted = calls.findIndex((c) => c.startsWith('DELETE /api/inspections/i1?'));
     expect(deleted).toBeGreaterThan(-1);
     const after = calls.slice(deleted + 1);
     expect(after).not.toContain('GET /api/inspections/i1');

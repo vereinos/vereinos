@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { api } from './lib/api';
 
-// Acceptance rule (2c-i, 2c-ii, 2g-ii-b): inspections, quick checks and
-// every step of a batch inspection but deleting it are written only through
-// lib/save.ts, so the offline queue has one place to hook in.
+// Acceptance rule (2c-i, 2c-ii, 2g-ii-b, 2g-ii-c-ii-b-iii): inspections
+// (deleting them too), quick checks and every step of a batch inspection
+// but deleting it are written only through lib/save.ts, so the offline
+// queue has one place to hook in.
 const sources = import.meta.glob(['./**/*.{ts,tsx}', '!./**/*.test.{ts,tsx}', '!./test/**'], {
   query: '?raw',
   import: 'default',
@@ -23,6 +24,9 @@ const BATCH_WRITE = new RegExp(
     String.raw`|['"]DELETE['"][\s\S]{0,80}\/api\/batch-inspections(?!\/\$\{[^}]*\}[\`'"])`,
 );
 
+/** A DELETE of an inspection (2g-ii-c-ii-b-iii): only lib/save.ts builds it, so the queue can take it. */
+const DELETE_INSPECTION = new RegExp(String.raw`['"]DELETE['"][\s\S]{0,80}\/api\/inspections\b`);
+
 const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 describe('writes of inspections and quick checks', () => {
@@ -36,6 +40,7 @@ describe('writes of inspections and quick checks', () => {
     it(`${file} does not POST or PATCH them itself`, () => {
       expect(code(content)).not.toMatch(WRITE);
       expect(code(content)).not.toMatch(BATCH_WRITE);
+      expect(code(content)).not.toMatch(DELETE_INSPECTION);
     });
   }
 
@@ -46,6 +51,12 @@ describe('writes of inspections and quick checks', () => {
   it('the API client has no writes of a batch inspection but deleting it', () => {
     for (const gone of ['createBatch', 'startBatch', 'skipBatchHive', 'cancelBatchHive']) expect(api).not.toHaveProperty(gone);
     expect(api).toHaveProperty('deleteBatch');
+  });
+
+  it('the API client does not delete inspections itself', () => {
+    expect(api).not.toHaveProperty('deleteInspection');
+    expect("request<void>('DELETE', `/api/inspections/${id(inspectionId)}`)").toMatch(DELETE_INSPECTION);
+    expect("request<void>('DELETE', `/api/actions/${id(actionId)}`)").not.toMatch(DELETE_INSPECTION);
   });
 
   it('catches a write in the shapes it looks for', () => {

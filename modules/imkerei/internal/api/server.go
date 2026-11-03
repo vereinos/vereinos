@@ -63,7 +63,7 @@ type Store interface {
 	Inspection(ctx context.Context, actor store.Actor, id string) (store.Inspection, error)
 	CreateInspection(ctx context.Context, actor store.Actor, in store.Inspection) (store.Inspection, error)
 	UpdateInspection(ctx context.Context, actor store.Actor, id string, change func(*store.Inspection) error) (store.Inspection, error)
-	DeleteInspection(ctx context.Context, actor store.Actor, id string, revertFrames bool) error
+	DeleteInspection(ctx context.Context, actor store.Actor, id string, o store.DeleteOptions) error
 	Actions(ctx context.Context, actor store.Actor, f store.ActionFilter) ([]store.Action, error)
 	CreateAction(ctx context.Context, actor store.Actor, a store.Action) (store.Action, error)
 	UpdateAction(ctx context.Context, actor store.Actor, id string, change func(*store.Action) error) (store.Action, error)

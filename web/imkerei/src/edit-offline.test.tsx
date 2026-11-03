@@ -219,7 +219,7 @@ describe('editing with network', () => {
 });
 
 describe('an inspection without network', () => {
-  it('the hive lists its latest inspections; the inspection shows notes and actions, no "Löschen", no author', async () => {
+  it('the hive lists its latest inspections; the inspection shows notes and actions, "Löschen" (2g-ii-c-ii-b-iii), no author', async () => {
     await stored();
     offline();
     const app = await renderApp({ path: '/hives/h1' });
@@ -232,7 +232,7 @@ describe('an inspection without network', () => {
     expect(section(app.container, 'Aktionen')?.textContent).toContain('Fütterung');
     expect(section(app.container, 'Aktionen')?.textContent).toContain('Alter Sirup');
     expect(controls(app.container)).toContain('Bearbeiten');
-    expect(queryButton(app.container, 'Löschen')).toBeUndefined();
+    expect(button(app.container, 'Löschen')).toHaveProperty('disabled', false);
     expect(app.text()).not.toContain('Anna Imkerin');
     expect(app.text()).not.toContain('Bernd Helfer');
   });
@@ -258,7 +258,7 @@ describe('an inspection without network', () => {
     await app.go('/hives/h1');
     await app.go('/inspections/i1');
     await until(() => app.text().includes('Ohne Netz – Stand vom'));
-    expect(queryButton(app.container, 'Löschen')).toBeUndefined();
+    expect(button(app.container, 'Löschen')).toHaveProperty('disabled', false);
     expect(app.text()).not.toContain('Anna Imkerin');
   });
 
