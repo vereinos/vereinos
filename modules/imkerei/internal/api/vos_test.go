@@ -421,12 +421,24 @@ func TestVosRecords(t *testing.T) {
 				t.Errorf("offline-queue retention (%s) = %q, want it to name %q", lang, got, want)
 			}
 		}
-		// The plans of 2g-ii-d: on the device without their notes.
+		// The plans of 2g-ii-d, with their notes since 2g-ii-c-ii-b-ii (decision of 2026-11-03).
 		categories := raw.Records[i]["data_categories"].(map[string]any)
-		for lang, want := range map[string]string{"de": "offenen Planungen je Stand (höchstens 100: Kennung, Volk, Termin, ganztägig, ohne Notizen) und der offenen Sammel-Durchsichten",
-			"en": "open plans per apiary (at most 100: identifier, hive, date, all day, without notes) and the open batch inspections"} {
+		for lang, want := range map[string]string{"de": "offenen Planungen je Stand (höchstens 100: Kennung, Volk, Termin, ganztägig, Notiz der Planung, Änderungszeit und ob sie Beobachtungen oder Aktionen hat) und der offenen Sammel-Durchsichten",
+			"en": "open plans per apiary (at most 100: identifier, hive, date, all day, note of the plan, time of the last change and whether it has observations or actions) and the open batch inspections"} {
 			if got, _ := categories[lang].(string); !strings.Contains(got, want) {
 				t.Errorf("offline-queue categories (%s) = %q, want it to name %q", lang, got, want)
+			}
+		}
+		// Waiting plans carry their notes, a planned inspection recorded offline its content.
+		for lang, want := range map[string]string{"de": "bei Planungen Volk, Termin, Status und die Notiz der Planung (Freitext, der Personen nennen kann), beim Erfassen einer geplanten Durchsicht deren Beobachtungen, Aktionen und Notizen",
+			"en": "for plans hive, date, status and the note of the plan (free text, which may name people), for recording a planned inspection its observations, actions and notes"} {
+			if got, _ := categories[lang].(string); !strings.Contains(got, want) || strings.Contains(got, "ohne Notizen)") || strings.Contains(got, "without notes)") {
+				t.Errorf("offline-queue categories (%s) = %q, want it to name %q", lang, got, want)
+			}
+		}
+		for lang, want := range map[string]string{"de": "Erfassen geplanter Durchsichten", "en": "recording planned inspections"} {
+			if got, _ := raw.Records[i]["purpose"].(map[string]any)[lang].(string); !strings.Contains(got, want) {
+				t.Errorf("offline-queue purpose (%s) = %q, want it to name %q", lang, got, want)
 			}
 		}
 		// The inspections of 2g-ii-c-ii-a: on the device with notes, without authors.

@@ -203,7 +203,8 @@ describe('the hive page without network', () => {
     const d = dialog();
     expect(field(d, 'Datum').value).toBe('2026-11-02');
     expect(d.textContent).toContain('Ohne Netz kein Vorschlag');
-    expect(d.querySelector('textarea')).toBeNull();
+    // The notes wait with the plan (decision of 2026-11-03); none typed, none sent.
+    expect(field(d, 'Notiz (optional)')).toBeDefined();
     await submit(d, 'Durchsicht planen');
     await until(async () => (await listCommands()).length === 1);
     await until(() => status(app.container).includes('Planung für Volk 3 ohne Netz gespeichert – wird später übertragen.'));
