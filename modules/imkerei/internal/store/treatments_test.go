@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -355,5 +356,100 @@ func TestKeepStoredQuantity(t *testing.T) {
 	}
 	if keepStoredQuantity(nil, stored) != stored || keepStoredQuantity(stored, nil) != nil {
 		t.Error("without one of them")
+	}
+}
+
+// TestKeepStoredQuantityOtherProduct: a change of the product with a
+// quantity entered on purpose keeps that quantity, even where it is what
+// the old one shows as.
+func TestKeepStoredQuantityOtherProduct(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		stored, t Treatment
+		want      float64
+	}{
+		{"same name", Treatment{Product: "Milchsäure"}, Treatment{Product: "Milchsäure"}, 2.5},
+		{"other name", Treatment{Product: "Milchsäure"}, Treatment{Product: "Ameisensäure"}, 3},
+		{"same product", Treatment{Product: "A", ProductID: ref("a")}, Treatment{Product: "A neu", ProductID: ref("a")}, 2.5},
+		{"other product", Treatment{Product: "A", ProductID: ref("a")}, Treatment{Product: "A", ProductID: ref("b")}, 3},
+		{"product instead of a name", Treatment{Product: "A"}, Treatment{Product: "A", ProductID: ref("a")}, 3},
+		{"name instead of a product", Treatment{Product: "A", ProductID: ref("a")}, Treatment{Product: "A"}, 3},
+	} {
+		stored, sent := tc.stored, tc.t
+		stored.Quantity, stored.Unit = ref(2.5), "ml"
+		sent.Quantity, sent.Unit = ref(3.0), "ml"
+		if got := keepStoredQuantity(&stored, &sent); *got.Quantity != tc.want || got.Unit != "ml" {
+			t.Errorf("%s: %v %s, want %v ml", tc.name, *got.Quantity, got.Unit, tc.want)
+		}
+	}
+}
+
+// TestInspectionKeepsExactQuantity: a changed treatment of an inspection
+// sent with the quantity as shown keeps the stored one, where it is the
+// only one of its product among those that go; with another product, as
+// entered or where it is not clear, the quantity sent stays.
+func TestInspectionKeepsExactQuantity(t *testing.T) {
+	ctx := context.Background()
+	f := newShareFixture(t)
+	s := f.s
+	lot := func(l string) *string { return &l }
+	for _, tc := range []struct {
+		name   string
+		stored []Treatment
+		sent   []Treatment
+		want   []float64
+	}{
+		{"other lot",
+			[]Treatment{{Product: "Milchsäure", LotNumber: lot("L1")}},
+			[]Treatment{{Product: "Milchsäure", LotNumber: lot("L2")}},
+			[]float64{2.5}},
+		{"other lot, one of two kept",
+			[]Treatment{{Product: "Milchsäure", LotNumber: lot("L1")}, {Product: "Milchsäure", LotNumber: lot("L2")}},
+			[]Treatment{{Product: "Milchsäure", LotNumber: lot("L1")}, {Product: "Milchsäure", LotNumber: lot("L3")}},
+			[]float64{2.5, 2.5}},
+		{"other product",
+			[]Treatment{{Product: "Milchsäure", LotNumber: lot("L1")}},
+			[]Treatment{{Product: "Ameisensäure", LotNumber: lot("L1")}},
+			[]float64{3}},
+		{"entered",
+			[]Treatment{{Product: "Milchsäure", LotNumber: lot("L1")}},
+			[]Treatment{{Product: "Milchsäure", LotNumber: lot("L2"), Entered: true}},
+			[]float64{3}},
+		{"two of the product change",
+			[]Treatment{{Product: "Milchsäure", LotNumber: lot("L1")}, {Product: "Milchsäure", LotNumber: lot("L2")}},
+			[]Treatment{{Product: "Milchsäure", LotNumber: lot("L3")}, {Product: "Milchsäure", LotNumber: lot("L4")}},
+			[]float64{3, 3}},
+	} {
+		var actions []Action
+		for _, tr := range tc.stored {
+			tr.Quantity, tr.Unit = ref(2.5), "ml"
+			actions = append(actions, treatment(f.hive.ID, *f.now, tr))
+		}
+		in, err := s.CreateInspection(ctx, f.owner, Inspection{HiveID: f.hive.ID, Date: *f.now, Actions: actions})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		got, err := s.UpdateInspection(ctx, f.owner, in.ID, func(i *Inspection) error {
+			i.Actions = nil
+			for _, tr := range tc.sent {
+				tr.Quantity, tr.Unit = ref(3.0), "ml"
+				i.Actions = append(i.Actions, treatment(f.hive.ID, *f.now, tr))
+			}
+			return nil
+		})
+		if err != nil || len(got.Actions) != len(tc.want) {
+			t.Fatalf("%s: %+v, %v", tc.name, got.Actions, err)
+		}
+		var quantities []float64
+		for _, a := range got.Actions {
+			if a.Treatment.Unit != "ml" {
+				t.Errorf("%s: unit %s", tc.name, a.Treatment.Unit)
+			}
+			quantities = append(quantities, *a.Treatment.Quantity)
+		}
+		slices.Sort(quantities)
+		if !slices.Equal(quantities, tc.want) {
+			t.Errorf("%s: %v ml, want %v ml", tc.name, quantities, tc.want)
+		}
 	}
 }

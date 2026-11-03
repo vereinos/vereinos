@@ -283,6 +283,31 @@ describe('a treatment at a hive', () => {
     expect(server.lastBody('PUT', '/api/actions/x2').details).toMatchObject({ quantity: 3, unit: 'ml', enteredQuantity: 3, enteredUnit: 'ml' });
   });
 
+  it.each([
+    { name: 'only the lot', dose: null, details: { quantity: 3, unit: 'ml', lotNumber: 'L2' }, entered: false },
+    { name: 'the quantity', dose: '2', details: { quantity: 2, unit: 'ml', enteredQuantity: 2, enteredUnit: 'ml', lotNumber: 'L2' }, entered: true },
+  ])('a treatment read without enteredQuantity (an old copy): changing $name sends enteredQuantity only for a quantity changed', async ({ dose, details, entered }) => {
+    const server = new FakeServer().install();
+    seed(server, [
+      action({
+        id: 'x2',
+        type: 'TREATMENT',
+        details: { type: 'TREATMENT', product: 'VarroMed', productId: VARROMED, quantity: 3, unit: 'ml', lotNumber: 'L1' },
+      }),
+    ]);
+    const app = await renderApp({ path: '/hives/h1' });
+    await click(button(app.container, 'Behandlung 3 ml VarroMed Ch. L1 bearbeiten'));
+    const d = dialog();
+    expect(field(d, 'Menge (optional)').value).toBe('3');
+    await type(field(d, 'Charge (optional)'), 'L2');
+    if (dose !== null) await type(field(d, 'Menge (optional)'), dose);
+    await submit(d, 'Speichern');
+    const sent = server.lastBody('PUT', '/api/actions/x2').details as Record<string, unknown>;
+    expect(sent).toMatchObject(details);
+    expect('enteredQuantity' in sent).toBe(entered);
+    expect('enteredUnit' in sent).toBe(entered);
+  });
+
   it('toActionInput sends the quantity of a treatment as stored', () => {
     const a = action({
       id: 'x4',
@@ -406,6 +431,7 @@ describe('a treatment at an inspection', () => {
     await type(field(dialog(), 'Charge (optional)'), 'C7');
     await submit(dialog(), 'Übernehmen');
     await submit(app.container, 'Speichern');
+    // Read without enteredQuantity and not changed: the quantity goes without it.
     expect(server.lastBody('PATCH', '/api/inspections/i1').actions).toEqual([
       {
         type: 'TREATMENT',
@@ -415,8 +441,6 @@ describe('a treatment at an inspection', () => {
           productId: VARROMED,
           quantity: 50,
           unit: 'ml',
-          enteredQuantity: 50,
-          enteredUnit: 'ml',
           lotNumber: 'C7',
         },
       },

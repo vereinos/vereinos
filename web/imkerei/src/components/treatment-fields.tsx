@@ -77,9 +77,12 @@ export function checkTreatment(v: TreatmentValues, issue: (path: keyof Treatment
  * initial go back as they were (the module keeps its copy and the exact
  * quantity); a product that is no longer to choose counts as unchanged when
  * the form shows it as "Anderes Mittel" with its stored name. A quantity
- * goes as enteredQuantity and enteredUnit too: the module takes it as it
- * is, never as the rounded one it shows (2.5 ml stays 2.5 ml, and 3 ml
- * can replace it). An unchanged unit goes as stored (L, not l).
+ * the form started with exactly (initial has enteredQuantity) or one
+ * changed goes as enteredQuantity and enteredUnit too: the module takes it
+ * as it is, never as the rounded one it shows (2.5 ml stays 2.5 ml, and
+ * 3 ml can replace it). One the form only knew as shown (a copy from
+ * before enteredQuantity) goes without, so the module keeps the stored
+ * quantity. An unchanged unit goes as stored (L, not l).
  */
 export function treatmentDetails(
   v: TreatmentValues,
@@ -109,7 +112,8 @@ export function treatmentDetails(
     quantity,
     unit,
   };
-  if (quantity !== null) {
+  const exact = initial?.type === 'TREATMENT' && typeof initial.enteredQuantity === 'number';
+  if (quantity !== null && (exact || !sameDose || v.treatmentUnit !== start.treatmentUnit)) {
     details.enteredQuantity = quantity;
     details.enteredUnit = unit;
   }

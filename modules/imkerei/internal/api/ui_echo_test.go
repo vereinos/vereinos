@@ -248,4 +248,43 @@ func TestUIEchoQuantities(t *testing.T) {
 	if changed == nil || changed["quantity"] != 2.5 || changed["unit"] != "ml" {
 		t.Errorf("treatment with a new lot number stored as %v, want 2.5 ml", changed)
 	}
+
+	// A copy from before enteredQuantity (or Stockkarte) sends the 3 ml it
+	// shows without enteredQuantity: a new lot keeps 2.5 ml all the same.
+	body = nil
+	for _, a := range s.inspectionActions(s.anna, ins.ID) {
+		in := toActionInput(a)
+		if d, ok := in["details"].(map[string]any); ok && a.Type == "TREATMENT" {
+			d["quantity"], d["unit"] = a.Details["quantity"], a.Details["unit"]
+			delete(d, "enteredQuantity")
+			delete(d, "enteredUnit")
+			if d["lotNumber"] == "L-9" {
+				d["lotNumber"] = "L-10"
+			}
+		}
+		body = append(body, in)
+	}
+	w = s.call(s.anna, "PATCH", "/api/inspections/"+ins.ID, map[string]any{"actions": body})
+	mustStatus(t, w, http.StatusOK)
+	changed = nil
+	for _, a := range s.inspectionActions(s.anna, ins.ID) {
+		if a.Type == "TREATMENT" && a.Details["lotNumber"] == "L-10" {
+			changed = s.exportedDetails(anna.sub)[a.ID]
+		}
+	}
+	if changed == nil || changed["quantity"] != 2.5 || changed["unit"] != "ml" {
+		t.Errorf("treatment with a new lot number sent as shown stored as %v, want 2.5 ml", changed)
+	}
+	after = s.exportedDetails(anna.sub)
+	for i, q := range []float64{2000, 1234, 12.34, 0.4} {
+		found := false
+		for _, d := range after {
+			if d["quantity"] == q {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("treatment %d: %v no longer stored", i, q)
+		}
+	}
 }
