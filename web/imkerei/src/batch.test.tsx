@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { move } from './pages/batch/batch-new';
 import { apiary, FakeServer, hive, inspection, UUID_V4 } from './test/fake-server';
-import { button, click, controls, field, flush, queryButton, renderApp, submit, type } from './test/helpers';
+import { button, click, controls, field, flush, queryButton, renderApp, submit, type, until as waitUntil } from './test/helpers';
 import { setOnline } from './test/setup';
 import { resetQueue } from './lib/queue';
 import type { ApiaryRole, Batch, BatchHive, RoundHive } from './types';
@@ -389,6 +389,8 @@ describe('batch inspection', () => {
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     await click(button(dialog(), 'Auslassen'));
     expect(sent(server)).toEqual(['DELETE /api/batch-inspections/b1/hives/h1']);
+    // Leaving out loads the current hive anew: more rounds than one flush.
+    await waitUntil(() => heading(app.container) === 'Volk 2');
     expect(heading(app.container)).toBe('Volk 2');
     expect(app.text()).toContain('Umgezogenes Volk ausgelassen.');
   });
