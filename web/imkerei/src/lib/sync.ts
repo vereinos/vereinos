@@ -26,17 +26,15 @@ import {
   groupOf,
   listCommands,
   MAX_WAIT_MS,
+  type OwnQueue,
+  ownEntries,
   prune,
   queueState,
   type QueueEntry,
   refreshQueue,
-  removeCommand,
-  removeCommandInto,
-  removeGroup,
   setBoundAccount,
   setQueueState,
-  updateCommand,
-  withSyncLock,
+  withOwnQueue,
 } from './queue';
 import { batchOf, submit, withIfUpdatedAt } from './save';
 import { followDelete, followUpdate, inspectionOf } from './insp-local';
@@ -104,7 +102,7 @@ const closedAlready = (e: QueueEntry, status: number) => status === 409 && e.kin
  * fail on the own move, but still on a change elsewhere after it. Changes
  * entries too, as the run goes on with them.
  */
-async function followReschedule(entries: QueueEntry[], index: number, answer: unknown): Promise<void> {
+async function followReschedule(q: OwnQueue, entries: QueueEntry[], index: number, answer: unknown): Promise<void> {
   const updatedAt = (answer as { updatedAt?: unknown } | undefined)?.updatedAt;
   if (typeof updatedAt !== 'string') return;
   const moved = entries[index]!;
@@ -112,7 +110,7 @@ async function followReschedule(entries: QueueEntry[], index: number, answer: un
     const r = entries[j]!;
     if (r.kind !== 'plan.record' || r.path !== moved.path || r.state !== 'waiting' || r.body.ifUpdatedAt !== undefined) continue;
     const next = { ...r, body: { ...r.body, ifUpdatedAt: updatedAt } };
-    if (await updateCommand(next)) entries[j] = next;
+    if (await q.update(next)) entries[j] = next;
   }
 }
 
@@ -130,13 +128,21 @@ const send = (e: QueueEntry, bound: string) =>
   (options.send ?? ((x: QueueEntry, a: string) => submit(x, { signIn: false, account: a })))(e, bound);
 const now = () => (options.now ?? Date.now)();
 
-async function run(force: boolean): Promise<void> {
+/** What a run leaves to do once the lock is free again. */
+interface RunResult {
+  /** Apiaries whose plans read anew (keepPlans). */
+  plans: Set<string>;
+  /** Inspections whose delete went through (onDeleted). */
+  deleted: string[];
+  /** At least one entry went through (onSaved). */
+  saved: boolean;
+}
+
+/** Sends what waits, under the lock and only while the entries are this tab's (withOwnQueue). */
+async function run(q: OwnQueue, force: boolean, out: RunResult): Promise<void> {
   await prune(now());
   const entries = await listCommands();
   const held = new Set<string>();
-  const plans = new Set<string>();
-  const deleted: string[] = [];
-  let saved = false;
   try {
     for (const [i, e] of entries.entries()) {
       if (e.state === 'conflict') {
@@ -146,11 +152,11 @@ async function run(force: boolean): Promise<void> {
       if (held.has(groupOf(e))) continue;
       // Waiting for its next try keeps the order: nothing after it goes first.
       if (!force && e.nextTryAt > now()) break;
-      // Another tab bound another account: the queue is no longer this tab's.
+      // Another tab bound another account, or this one lost its binding: the queue is no longer this tab's.
       const bound = boundAccount();
-      if (bound === null || (await getMeta())?.account !== bound) break;
+      if (bound === null || !(await ownEntries())) break;
       setQueueState({ sending: true });
-      if (!(await updateCommand({ ...e, state: 'sending' }))) continue;
+      if (!(await q.update({ ...e, state: 'sending' }))) continue;
       let status = 200;
       let answer: unknown;
       try {
@@ -166,45 +172,49 @@ async function run(force: boolean): Promise<void> {
         await followUpdate(e, answer).catch(() => undefined);
         // A delete takes the inspection off the device.
         await followDelete(e).catch(() => undefined);
-        if (e.kind === 'inspection.delete') deleted.push(inspectionOf(e.path));
-        for (const apiaryId of await followPlan(e, answer).catch(() => [])) plans.add(apiaryId);
-        if (e.kind === 'plan.reschedule') await followReschedule(entries, i, answer);
-        if (batch === null) await removeCommand(e.id);
-        else await removeCommandInto<StoredBatch>(e.id, batchKey(batch), (b) => applyStep(b, e));
-        saved = true;
+        if (e.kind === 'inspection.delete') out.deleted.push(inspectionOf(e.path));
+        for (const apiaryId of await followPlan(e, answer).catch(() => [])) out.plans.add(apiaryId);
+        if (e.kind === 'plan.reschedule') await followReschedule(q, entries, i, answer);
+        if (batch === null) await q.remove(e.id);
+        else await q.removeInto<StoredBatch>(e.id, batchKey(batch), (b) => applyStep(b, e));
+        out.saved = true;
         continue;
       }
       if (result === 'conflict' && closedAlready(e, status)) {
         // A cancel needs no answer: the plan leaves plan: as after a success.
-        for (const apiaryId of await followPlan(e, undefined).catch(() => [])) plans.add(apiaryId);
-        await removeCommand(e.id);
-        saved = true;
+        for (const apiaryId of await followPlan(e, undefined).catch(() => [])) out.plans.add(apiaryId);
+        await q.remove(e.id);
+        out.saved = true;
         continue;
       }
       if (result === 'conflict') {
-        await updateCommand({ ...e, state: 'conflict', status });
+        await q.update({ ...e, state: 'conflict', status });
         held.add(groupOf(e));
         continue;
       }
       if (result === 'pause' || result === 'account') {
-        await updateCommand({ ...e, state: 'waiting' });
+        await q.update({ ...e, state: 'waiting' });
         setQueueState(result === 'account' ? { paused: true, wrongAccount: true } : { paused: true });
         break;
       }
       const attempts = e.attempts + 1;
-      await updateCommand({ ...e, state: 'waiting', status, attempts, nextTryAt: now() + backoff(attempts) });
+      await q.update({ ...e, state: 'waiting', status, attempts, nextTryAt: now() + backoff(attempts) });
       break;
     }
   } finally {
     setQueueState({ sending: false });
-    // Before the queue reads anew: the page of a deleted inspection would show it from the cache again.
-    for (const id of deleted) await options.onDeleted?.(id);
-    await refreshQueue();
-    for (const apiaryId of plans) {
-      if (options.keepPlans && (await plansKeepable(apiaryId).catch(() => false))) await options.keepPlans(apiaryId).catch(() => undefined);
-    }
-    if (saved) await options.onSaved?.();
   }
+}
+
+/** After a run, with the lock free again (the callbacks may read and write the device). */
+async function afterRun({ plans, deleted, saved }: RunResult): Promise<void> {
+  // Before the queue reads anew: the page of a deleted inspection would show it from the cache again.
+  for (const id of deleted) await options.onDeleted?.(id);
+  await refreshQueue();
+  for (const apiaryId of plans) {
+    if (options.keepPlans && (await plansKeepable(apiaryId).catch(() => false))) await options.keepPlans(apiaryId).catch(() => undefined);
+  }
+  if (saved) await options.onSaved?.();
 }
 
 /**
@@ -221,10 +231,13 @@ export function syncNow({ force = false, added = false }: { force?: boolean; add
     return running;
   }
   // Another tab sends already (or binds another account): this one leaves it.
-  running = withSyncLock(() => run(force), { ifAvailable: true })
+  const out: RunResult = { plans: new Set(), deleted: [], saved: false };
+  running = withOwnQueue((q) => run(q, force, out), { ifAvailable: true })
     .catch(() => {
       // IndexedDB failed: the next trigger tries again
     })
+    .then(() => afterRun(out))
+    .catch(() => undefined)
     .finally(() => {
       running = null;
       if (again) {
@@ -237,12 +250,28 @@ export function syncNow({ force = false, added = false }: { force?: boolean; add
   return running;
 }
 
-/** "Jetzt senden": the entry waits again without its wait (a conflict too) and a run starts. */
+/**
+ * Entry id waits again without its wait (a conflict too), changed by
+ * change; false when it is gone. Only while the entries are this tab's.
+ */
+function waitAgain(id: string, change: (e: QueueEntry) => QueueEntry): Promise<boolean | 'foreign'> {
+  return withOwnQueue(async (q) => {
+    const e = (await listCommands()).find((x) => x.id === id);
+    if (!e) return false;
+    await q.update({ ...change(e), state: 'waiting', status: undefined, nextTryAt: 0 });
+    return true;
+  });
+}
+
+/**
+ * "Jetzt senden": the entry waits again without its wait (a conflict too)
+ * and a run starts, once the lock is free (the run takes it itself).
+ * Another person's entries neither change nor go.
+ */
 export async function sendAgain(id: string): Promise<void> {
-  const e = (await listCommands()).find((x) => x.id === id);
-  if (e) await updateCommand({ ...e, state: 'waiting', status: undefined, nextTryAt: 0 });
+  const changed = await waitAgain(id, (e) => e);
   await refreshQueue();
-  await syncNow({ force: true });
+  if (changed !== 'foreign') await syncNow({ force: true });
 }
 
 /**
@@ -251,23 +280,27 @@ export async function sendAgain(id: string): Promise<void> {
  * overwrites; so does a delete on "Trotzdem löschen".
  */
 export async function sendOver(id: string, updatedAt: string): Promise<void> {
-  const e = (await listCommands()).find((x) => x.id === id);
-  if (!e) return;
   // A delete carries it in its path ("Trotzdem löschen").
-  await updateCommand(e.kind === 'inspection.delete' ? { ...e, path: withIfUpdatedAt(e.path, updatedAt) } : { ...e, body: { ...e.body, ifUpdatedAt: updatedAt } });
-  await sendAgain(id);
+  const changed = await waitAgain(id, (e) =>
+    e.kind === 'inspection.delete' ? { ...e, path: withIfUpdatedAt(e.path, updatedAt) } : { ...e, body: { ...e.body, ifUpdatedAt: updatedAt } },
+  );
+  if (changed === false) return;
+  await refreshQueue();
+  if (changed === true) await syncNow({ force: true });
 }
 
 /**
  * "Verwerfen": the entry is gone for good. Discarding the create of a batch
  * inspection drops every step of its group and its base: without the
- * create none of them can go.
+ * create none of them can go. Only while the entries are this tab's.
  */
 export async function discard(id: string): Promise<void> {
-  const e = (await listCommands()).find((x) => x.id === id);
-  const batch = e && e.kind === 'batch.create' ? batchOf(e) : null;
-  if (e && batch !== null) await removeGroup(groupOf(e), [batchKey(batch)]);
-  else await removeCommand(id);
+  await withOwnQueue(async (q) => {
+    const e = (await listCommands()).find((x) => x.id === id);
+    const batch = e && e.kind === 'batch.create' ? batchOf(e) : null;
+    if (e && batch !== null) await q.removeGroup(groupOf(e), [batchKey(batch)]);
+    else await q.remove(id);
+  });
   await refreshQueue();
 }
 

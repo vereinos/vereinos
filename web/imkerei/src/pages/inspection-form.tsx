@@ -40,7 +40,7 @@ import { actionSummary, hasNewTreatment, isEditable, toActionInput } from '@/lib
 import { createdInspection, inspectionOf, isCreateOf, type LocalInspection } from '@/lib/insp-local';
 import { useOnline } from '@/lib/online';
 import { isPlanStep, planOf } from '@/lib/plan-local';
-import { isDeleteOf, ownEntries, refreshQueue, useQueue } from '@/lib/queue';
+import { isDeleteOf, refreshQueue, useOwnEntries } from '@/lib/queue';
 import { discard } from '@/lib/sync';
 import { createInspectionCommand, isEdit, planRecordCommand, updateInspectionCommand } from '@/lib/save';
 import { usePermissions } from '@/lib/permissions';
@@ -583,9 +583,8 @@ export function InspectionCreatePage() {
             () => createInspectionCommand(body),
             {
               onSuccess: async (r) => {
-                // The new one is saved: the refused one goes.
-                // Only while the entries are still this tab's: another account's refused one stays.
-                if (prefill && (await ownEntries().catch(() => false))) await discard(prefill.id).catch(() => undefined);
+                // The new one is saved: the refused one goes (discard leaves another account's as it is).
+                if (prefill) await discard(prefill.id).catch(() => undefined);
                 return r.queued
                   ? navigate(`/hives/${h.id}`, { state: { queuedInspection: true } satisfies HiveDetailState })
                   : navigate(`/inspections/${r.id}`);
@@ -624,7 +623,8 @@ export function InspectionEditPage() {
   const save = useSubmit();
   const replace = useReplaceCreate();
   const { editHives } = usePermissions();
-  const { entries } = useQueue();
+  // Another person's entries lock nothing.
+  const entries = useOwnEntries();
   // Sent meanwhile: the form starts again from the inspection as the module has it.
   const [gone, setGone] = useState(false);
   // The entries on the device turned out to be another account's: nothing was saved.

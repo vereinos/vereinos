@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { localInspection, localInspections } from './lib/insp-local';
 import { plansKey, saveApiaries, saveHives, savePlans, type StoredPlan } from './lib/offline';
-import { enqueue, getMeta, getSnapshot, listCommands, putCommand, putMeta, replaceOrAdd } from './lib/queue';
+import { enqueue, getMeta, getSnapshot, listCommands, putMeta, replaceOrAdd } from './lib/queue';
+import { patchCommand } from './test/queue-store';
 import { planCreateCommand, planRecordCommand, planRescheduleCommand, updateInspectionCommand } from './lib/save';
 import { plansKeepable, startSync, syncNow } from './lib/sync';
 import { apiary, FakeServer, hive, inspection, ME, UUID_V4 } from './test/fake-server';
@@ -95,7 +96,7 @@ describe('localInspection of a plan', () => {
 
     await stored();
     const moved = await enqueue({ ...planRescheduleCommand('p1', { date: '2026-11-05T11:00:00.000Z' }), kind: 'plan.reschedule' }, LABEL, 'h1');
-    await putCommand({ ...moved, state: 'conflict', status: 409 });
+    await patchCommand({ ...moved, state: 'conflict', status: 409 });
     expect(await localInspection('p1', NOW)).toMatchObject({ planned: true, conflict: true });
     expect((await localInspection('p1', NOW))?.recordable).toBeUndefined();
   });
@@ -132,7 +133,7 @@ describe('replaceOrAdd of plan.record', () => {
     const records = (await listCommands()).filter((e) => e.kind === 'plan.record');
     expect(records).toHaveLength(1);
     expect(records[0]!.body).toEqual({ status: 'COMPLETED', notes: 'Zwei', ifOpen: true, ifUpdatedAt: BASE });
-    await putCommand({ ...records[0]!, state: 'conflict', status: 409 });
+    await patchCommand({ ...records[0]!, state: 'conflict', status: 409 });
     expect(await r(planRecordCommand('p1', { status: 'COMPLETED', notes: 'Drei' }, BASE))).toBe('conflict');
     expect((await listCommands()).find((e) => e.kind === 'plan.record')!.body.notes).toBe('Zwei');
   });
@@ -203,7 +204,7 @@ describe('recording a planned inspection without network', () => {
 
     await stored();
     const e = await enqueue({ ...planRecordCommand('p1', { status: 'COMPLETED' }, BASE), kind: 'plan.record' }, LABEL, 'h1');
-    await putCommand({ ...e, state: 'conflict', status: 409 });
+    await patchCommand({ ...e, state: 'conflict', status: 409 });
     app = await renderApp({ path: '/inspections/p1/edit' });
     await until(() => app.text().includes('Ein Eintrag dieser Planung wurde beim Übertragen nicht angenommen.'));
     expect(button(app.container, 'Zur Warteschlange').getAttribute('href')).toBe('/queue');
@@ -364,7 +365,7 @@ describe('a refused plan.record in /queue', () => {
       LABEL,
       'h1',
     );
-    await putCommand({ ...e, state: 'conflict', status: code });
+    await patchCommand({ ...e, state: 'conflict', status: code });
     return e;
   }
 

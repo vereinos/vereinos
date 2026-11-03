@@ -16,10 +16,12 @@ import {
 } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { geocode } from '@/lib/geocoder';
 import { applyStep, currentOf, type StoredBatch } from '@/lib/batch-local';
 import {
   bindAccount,
   discardForeign,
+  forgetApiary,
   inspectionsSince,
   localBatch,
   localBatches,
@@ -51,6 +53,7 @@ import {
   type DeleteOutcome,
   editGroup,
   enqueue,
+  ForeignQueueError,
   groupWaits,
   listCommands,
   ownEntries,
@@ -64,6 +67,7 @@ import {
   replaceOrAdd,
   undoDelete,
   updateSnapshot,
+  useOwnEntries,
   useQueue,
 } from '@/lib/queue';
 import { batchOf, Commands, deleteInspectionCommand, isEdit, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
@@ -74,6 +78,7 @@ import type {
   Apiary,
   ApiaryInput,
   ApiaryList,
+  ApiaryMember,
   Batch,
   BatchCurrent,
   BoxInput,
@@ -159,6 +164,9 @@ export const keys = {
   stockLots: (itemId: string) => ['inventory', 'lots', itemId] as const,
   veterinaryMedicines: ['veterinary-medicines'] as const,
   keeperProfile: ['keeper-profile'] as const,
+  /** The shares of an apiary and the member directory: only in memory, never on the device. */
+  members: (apiaryId: string) => ['apiary-members', apiaryId] as const,
+  directory: ['directory'] as const,
 };
 
 /**
@@ -321,9 +329,79 @@ export function useApiary(id: string | undefined) {
   const qc = useQueryClient();
   return useQuery({
     queryKey: keys.apiary(id ?? ''),
-    queryFn: () => orOffline<Apiary>(qc, keys.apiary(id!), () => api.apiary(id!), () => offlineApiary(id!)),
+    queryFn: () => orOffline<Apiary>(qc, keys.apiary(id!), () => api.apiary(id!).catch(forgetGone(id!)), () => offlineApiary(id!)),
     enabled: !!id,
     staleTime: fresh(10_000),
+  });
+}
+
+/** A 404 of the apiary: out of reach now (share removed, left, deleted), so its copies leave the device at once. */
+function forgetGone(apiaryId: string) {
+  return async (e: unknown): Promise<never> => {
+    if (e instanceof ApiError && e.status === 404) await forgetApiary(apiaryId).catch(() => undefined);
+    throw e;
+  };
+}
+
+/** The shares of an apiary, for its owner; gcTime 0: names stay in memory only while shown. */
+export function useMembers(apiaryId: string) {
+  return useQuery({ queryKey: keys.members(apiaryId), queryFn: () => api.members(apiaryId), gcTime: 0 });
+}
+
+/**
+ * The member directory, loaded only while the dialog is open (enabled);
+ * gcTime 0 as useMembers. 503 (no fresh directory) is no reason to retry.
+ */
+export function useDirectory(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.directory,
+    queryFn: api.directory,
+    enabled,
+    gcTime: 0,
+    retry: (count, error) => !(error instanceof ApiError && error.status === 503) && retry(count, error),
+  });
+}
+
+function useMemberMutation<V>(apiaryId: string, fn: (v: V) => Promise<unknown>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () =>
+      Promise.all([qc.invalidateQueries({ queryKey: keys.members(apiaryId) }), qc.invalidateQueries({ queryKey: keys.apiaries })]),
+  });
+}
+
+export function useAddMember(apiaryId: string) {
+  return useMemberMutation(apiaryId, (input: { userId: string; role: ApiaryMember['role'] }) => api.addMember(apiaryId, input));
+}
+
+export function useUpdateMember(apiaryId: string) {
+  return useMemberMutation(apiaryId, ({ memberId, role }: { memberId: string; role: ApiaryMember['role'] }) =>
+    api.updateMember(apiaryId, memberId, role),
+  );
+}
+
+export function useRemoveMember(apiaryId: string) {
+  return useMemberMutation(apiaryId, (memberId: string) => api.removeMember(apiaryId, memberId));
+}
+
+/** A helper leaves: the copies of the apiary leave the device and the query cache. */
+export function useLeaveApiary(apiaryId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.leaveApiary(apiaryId),
+    onSuccess: async () => {
+      await forgetApiary(apiaryId).catch(() => undefined);
+      const gone = [
+        keys.apiary(apiaryId),
+        keys.hivesOf(apiaryId),
+        keys.offlineHivesOf(apiaryId),
+        keys.round(apiaryId),
+        keys.members(apiaryId),
+      ];
+      for (const key of gone) qc.removeQueries({ queryKey: key });
+      await qc.invalidateQueries({ queryKey: keys.apiaries, exact: true });
+    },
   });
 }
 
@@ -534,12 +612,11 @@ export function useDeleteHivePermanently(id: string) {
 /**
  * The deletes that wait in the queue as a stable function for select: the
  * marks deleting and conflict lie over what the module sent, as the pages
- * on the device have them (lib/insp-local.ts). None after a 412: the
- * entries are then not this tab's.
+ * on the device have them (lib/insp-local.ts). Only of this tab's entries
+ * (useOwnEntries): another person's delete marks nothing.
  */
 function useDeleteMarks(): <T extends Inspection>(i: T) => T {
-  const { entries, wrongAccount } = useQueue();
-  const deletes = wrongAccount ? [] : entries.filter((e) => e.kind === 'inspection.delete');
+  const deletes = useOwnEntries().filter((e) => e.kind === 'inspection.delete');
   // The same function while the deletes stay the same: select runs again only then.
   const state = deletes.map((e) => `${e.path}:${e.state}`).join(',');
   return useMemo(() => <T extends Inspection>(i: T): T => (deletes.length === 0 ? i : { ...i, ...deleteMarks(deletes, i.id) }), [state]);
@@ -856,7 +933,9 @@ async function queued<T>(qc: QueryClient, cmd: SaveCommand, target: OfflineTarge
   const label = { hiveName: target.hiveName, apiaryName: target.apiaryName, ...(target.batchName === undefined ? {} : { batchName: target.batchName }) };
   if (isEdit(cmd) || cmd.kind === 'plan.record') {
     // A second edit (or recording) replaces the waiting one; one the module refused locks the form (409).
-    if ((await replaceOrAdd({ ...cmd, kind: cmd.kind }, label, target.hiveId, { group })) === 'conflict') throw new ApiError(409);
+    const outcome = await replaceOrAdd({ ...cmd, kind: cmd.kind }, label, target.hiveId, { group });
+    if (outcome === 'conflict') throw new ApiError(409);
+    if (outcome === 'foreign') throw new ForeignQueueError();
     return { id: recordId(cmd), queued: true } as T;
   }
   await enqueue({ ...cmd, kind: cmd.kind }, label, target.hiveId, { group, base });
@@ -1068,6 +1147,16 @@ export function usePlaceSearch(q: string | null) {
     gcTime: 0,
     retry: false,
   });
+}
+
+/**
+ * The address search online on a click: a mutation, so nothing is fetched
+ * again or retried and nothing is kept beyond the cache of lib/geocoder;
+ * networkMode "always", so a search without network fails at once instead
+ * of going out later by itself.
+ */
+export function useGeocoderSearch(base: string, language: 'de' | 'en') {
+  return useMutation({ mutationFn: (q: string) => geocode(base, q, language), retry: false, networkMode: 'always' });
 }
 
 export function useFrameSizes() {

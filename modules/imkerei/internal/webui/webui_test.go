@@ -96,23 +96,28 @@ func TestHandler(t *testing.T) {
 
 const testCSP = "default-src 'self'; img-src 'self' https://tiles.example"
 
-// TestCSP: the default CSP of the ingress plus the tile server for images,
-// with the core from the issuer; without a map only 'self'.
+// TestCSP: the default CSP of the ingress plus the tile server for images
+// and the geocoder for requests, with the core from the issuer; without a
+// map or geocoder only 'self'.
 func TestCSP(t *testing.T) {
 	for _, tc := range []struct {
-		name, core, tiles, want string
+		name, core, tiles, geocoder, want string
 	}{
-		{"osm", "https://verein.example", "https://tile.openstreetmap.org",
+		{"osm", "https://verein.example", "https://tile.openstreetmap.org", "",
 			"default-src 'self'; script-src 'self' https://verein.example; connect-src 'self' https://verein.example; img-src 'self' https://tile.openstreetmap.org; frame-ancestors 'none'"},
-		{"test core", "http://localhost:8399", "http://tiles-test2345.localhost:8399",
-			"default-src 'self'; script-src 'self' http://localhost:8399; connect-src 'self' http://localhost:8399; img-src 'self' http://tiles-test2345.localhost:8399; frame-ancestors 'none'"},
-		{"off", "https://verein.example", "",
+		{"osm with geocoder", "https://verein.example", "https://tile.openstreetmap.org", "https://nominatim.openstreetmap.org",
+			"default-src 'self'; script-src 'self' https://verein.example; connect-src 'self' https://verein.example https://nominatim.openstreetmap.org; img-src 'self' https://tile.openstreetmap.org; frame-ancestors 'none'"},
+		{"test core", "http://localhost:8399", "http://tiles-test2345.localhost:8399", "http://geocoder-test2345.localhost:8399",
+			"default-src 'self'; script-src 'self' http://localhost:8399; connect-src 'self' http://localhost:8399 http://geocoder-test2345.localhost:8399; img-src 'self' http://tiles-test2345.localhost:8399; frame-ancestors 'none'"},
+		{"off", "https://verein.example", "", "",
 			"default-src 'self'; script-src 'self' https://verein.example; connect-src 'self' https://verein.example; img-src 'self'; frame-ancestors 'none'"},
-		{"no core", "", "",
+		{"no core", "", "", "",
 			"default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'"},
+		{"geocoder without core", "", "", "https://geo.example",
+			"default-src 'self'; script-src 'self'; connect-src 'self' https://geo.example; img-src 'self'; frame-ancestors 'none'"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			csp := CSP(tc.core, tc.tiles)
+			csp := CSP(tc.core, tc.tiles, tc.geocoder)
 			if csp != tc.want {
 				t.Fatalf("CSP = %q\nwant  %q", csp, tc.want)
 			}
@@ -138,7 +143,7 @@ func TestCSP(t *testing.T) {
 func TestEmbedded(t *testing.T) {
 	// Compiles and answers with or without a build in static/.
 	rec := httptest.NewRecorder()
-	Handler(CSP("", "")).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	Handler(CSP("", "", "")).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != 200 && !(rec.Code == 404 && strings.Contains(rec.Body.String(), "ui_not_built")) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

@@ -5,16 +5,17 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { type LatLng, type MapConfig, type MapView, round6, tileHost } from '@/lib/map';
-import type { Place } from '@/types';
+import type { GeocoderConfig } from '@/types';
 import { type MapHandle, MapSurface, pinIcon } from './map-surface';
-import { PlaceSearch } from './place-search';
+import { type MapTarget, PlaceSearch } from './place-search';
 
 /**
  * The map of an apiary: first a surface with a button and the note which
  * host sees what; Leaflet and the tiles load only after the click. With
  * onPick a click on the map sets the marker and the marker can be dragged;
  * both report the place rounded to 6 decimals; above the open map the
- * place search pans it to a hit, the marker stays where it is.
+ * place search (with geocoder also the address search online) pans it to
+ * a hit, the marker stays where it is.
  */
 export function ApiaryMap({
   config,
@@ -22,6 +23,7 @@ export function ApiaryMap({
   view,
   openLabel,
   onPick,
+  geocoder,
 }: {
   config: MapConfig;
   /** The place of the apiary; null: no marker. */
@@ -30,6 +32,8 @@ export function ApiaryMap({
   view: MapView;
   openLabel: string;
   onPick?: (place: LatLng) => void;
+  /** The address search online above the map of the form; null or missing: off. */
+  geocoder?: GeocoderConfig | null;
 }) {
   const { t } = useTranslation();
   const hintId = useId();
@@ -80,7 +84,7 @@ export function ApiaryMap({
     if (!map.getBounds().contains([lat, lng])) map.panTo([lat, lng]);
   }, [handle, lat, lng]);
 
-  function onPlace(place: Place) {
+  function onPlace(place: MapTarget) {
     const next: MapView = { center: [place.lat, place.lng], zoom: place.zoom };
     // MapSurface pans on a change of focus only; the same hit again pans too.
     if (focus && focus.center[0] === place.lat && focus.center[1] === place.lng && focus.zoom === place.zoom) {
@@ -106,7 +110,7 @@ export function ApiaryMap({
   }
   return (
     <div className="flex flex-col gap-2">
-      {editable && handle && <PlaceSearch onSelect={onPlace} />}
+      {editable && handle && <PlaceSearch onSelect={onPlace} geocoder={geocoder} />}
       <MapSurface
         config={config}
         start={view}

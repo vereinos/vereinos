@@ -4,9 +4,11 @@ import type {
   Apiary,
   ApiaryInput,
   ApiaryList,
+  ApiaryMember,
   Batch,
   BatchCurrent,
   BoxInput,
+  DirectoryEntry,
   FrameSize,
   Hive,
   HiveInput,
@@ -100,6 +102,20 @@ export const api = {
   updateApiary: (apiaryId: string, input: ApiaryInput) =>
     request<Apiary>('PATCH', `/api/apiaries/${id(apiaryId)}`, input),
   deleteApiary: (apiaryId: string) => request<void>('DELETE', `/api/apiaries/${id(apiaryId)}`),
+
+  /** The valid shares of the apiary (read right; the owner sees them all). */
+  members: (apiaryId: string) => request<ApiaryMember[]>('GET', `/api/apiaries/${id(apiaryId)}/members`),
+  /** Owners only; 409 when the person has a share already, 503 without a fresh directory. */
+  addMember: (apiaryId: string, input: { userId: string; role: ApiaryMember['role'] }) =>
+    request<ApiaryMember>('POST', `/api/apiaries/${id(apiaryId)}/members`, input),
+  updateMember: (apiaryId: string, memberId: string, role: ApiaryMember['role']) =>
+    request<ApiaryMember>('PATCH', `/api/apiaries/${id(apiaryId)}/members/${id(memberId)}`, { role }),
+  removeMember: (apiaryId: string, memberId: string) =>
+    request<void>('DELETE', `/api/apiaries/${id(apiaryId)}/members/${id(memberId)}`),
+  /** A helper leaves an apiary of someone else; the read right is enough. */
+  leaveApiary: (apiaryId: string) => request<void>('DELETE', `/api/apiaries/${id(apiaryId)}/members/me`),
+  /** Whom the owner may choose as a helper, by name, without the caller; 503 without a fresh directory. */
+  directory: () => request<{ members: DirectoryEntry[] }>('GET', '/api/directory'),
 
   /** All hives of the apiary, archived, dead and sold ones too; the page splits them. */
   hives: (apiaryId: string) => request<Hive[]>('GET', `/api/hives?apiaryId=${id(apiaryId)}&includeInactive=true`),

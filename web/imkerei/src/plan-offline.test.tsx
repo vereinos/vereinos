@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveApiaries, saveHives, savePlans, type StoredPlan } from './lib/offline';
-import { getSnapshot, listCommands, putCommand } from './lib/queue';
+import { getSnapshot, listCommands } from './lib/queue';
+import { patchCommand } from './test/queue-store';
 import { apiary, FakeServer, hive, inspection, ME, UUID_V4 } from './test/fake-server';
 import { bindTab, button, click, controls, field, flush, queryButton, renderApp, submit, type } from './test/helpers';
 import { setOnline } from './test/setup';
@@ -233,7 +234,7 @@ describe('the hive page without network', () => {
     await click(button(dialog(), 'Absagen'));
     await until(async () => (await listCommands()).length === 1);
     const [entry] = await listCommands();
-    await putCommand({ ...entry!, state: 'conflict', status: 409 });
+    await patchCommand({ ...entry!, state: 'conflict', status: 409 });
     app.container.remove();
 
     app = await renderApp({ path: '/hives/h3' });
@@ -310,7 +311,7 @@ describe('the queue page', () => {
       [409, 'Die Durchsicht wurde inzwischen erledigt oder abgesagt. Prüfe die Planung am Volk'],
       [404, 'Durchsicht gibt es nicht mehr'],
     ] as const) {
-      await putCommand({ ...entry!, state: 'conflict', status: code });
+      await patchCommand({ ...entry!, state: 'conflict', status: code });
       const q = await renderApp({ path: '/queue' });
       await until(() => q.text().includes(text));
       expect(q.text()).toContain('Durchsicht absagen');

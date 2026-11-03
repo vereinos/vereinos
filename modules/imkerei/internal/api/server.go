@@ -32,6 +32,16 @@ type MapConfig struct {
 	Attribution string
 }
 
+// GeocoderConfig is the address search online (Nominatim) the browser
+// sends a search to on a click.
+type GeocoderConfig struct {
+	// URL is the base URL without a trailing "/"; the browser asks
+	// <URL>/search.
+	URL string
+	// Origin of URL, for the CSP of the UI.
+	Origin string
+}
+
 // The rights of the module (provides.rights in module.json).
 const (
 	RightRead  = "imkerei.staende.lesen"
@@ -126,6 +136,9 @@ type Config struct {
 	CorePublicURL string
 	// Map is the tile server of the map; nil is "off" (IMKEREI_MAP_TILES).
 	Map *MapConfig
+	// Geocoder is the address search online; nil is "off"
+	// (IMKEREI_GEOCODER, also off without a map).
+	Geocoder *GeocoderConfig
 	// Places is the index of the place search on the map; nil is the
 	// embedded one (places.Default).
 	Places *places.Index
@@ -149,13 +162,17 @@ type server struct {
 }
 
 // uiCSP is the CSP of the shell: the core from its public address (as
-// coreUrl of GET /api/me), the tiles from the map.
-func uiCSP(corePublicURL string, m *MapConfig) string {
-	tiles := ""
+// coreUrl of GET /api/me), the tiles from the map, the address search
+// from the geocoder.
+func uiCSP(corePublicURL string, m *MapConfig, g *GeocoderConfig) string {
+	tiles, geocoder := "", ""
 	if m != nil {
 		tiles = m.Origin
 	}
-	return webui.CSP(origin(corePublicURL), tiles)
+	if g != nil {
+		geocoder = g.Origin
+	}
+	return webui.CSP(origin(corePublicURL), tiles, geocoder)
 }
 
 // origin is scheme://host of a URL, or "" when there is none.
@@ -177,7 +194,7 @@ func New(cfg Config) http.Handler {
 		s.Now = time.Now
 	}
 	if s.UI == nil {
-		s.UI = webui.Handler(uiCSP(s.CorePublicURL, s.Map))
+		s.UI = webui.Handler(uiCSP(s.CorePublicURL, s.Map, s.Geocoder))
 	}
 	mux := http.NewServeMux()
 	// The shell, its assets and the app routes; reserved paths answer 404.

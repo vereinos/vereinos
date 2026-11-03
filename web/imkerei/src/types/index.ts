@@ -25,6 +25,12 @@ export interface MapConfig {
   attribution: string | null;
 }
 
+/** The address search online (IMKEREI_GEOCODER), asked by the browser on a click. */
+export interface GeocoderConfig {
+  /** Base URL without a trailing "/"; the search goes to <url>/search. */
+  url: string;
+}
+
 /** A hit of the place search (GET /api/places), from the place index of the module. */
 export interface Place {
   name: string;
@@ -55,6 +61,8 @@ export interface Me {
   account?: string;
   /** The tile server of the map; null when it is off, missing from the offline store (no map without network). */
   map?: MapConfig | null;
+  /** The address search online; null when it is off, missing from the offline store. */
+  geocoder?: GeocoderConfig | null;
   /** Set when this comes from the offline store: when it was stored (ISO). */
   offlineAt?: string;
   /**
@@ -99,6 +107,24 @@ export interface ApiaryList {
   pendingMemberships: number;
   /** Set when the list comes from the offline snapshot (apiaries is empty then). */
   offline?: { at: string; apiaries: OfflineApiary[] };
+}
+
+/** A share of an apiary (GET …/members): active at once, chosen from the directory. */
+export interface ApiaryMember {
+  id: string;
+  /** The pseudonymous subject of the helper, no UUID. */
+  userId: string;
+  /** From the member directory; null while it does not know the person. */
+  userName: string | null;
+  role: Exclude<ApiaryRole, 'OWNER'>;
+  status: string;
+  joinedAt: string;
+}
+
+/** A person of the member directory (GET /api/directory), without the caller. */
+export interface DirectoryEntry {
+  userId: string;
+  name: string;
 }
 
 export interface ApiaryInput {

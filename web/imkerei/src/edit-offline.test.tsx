@@ -3,7 +3,8 @@ import { toActionInput } from './lib/actions';
 import { applyUpdate, changedFields, localInspection, localInspections, type StoredInspection, storedOnly } from './lib/insp-local';
 import { treatmentDefaults, treatmentDetails } from './components/treatment-fields';
 import { bindAccount, feedKey, inspKey, saveApiaries, saveFeedTypes, saveHives, saveInspections } from './lib/offline';
-import { enqueue, getSnapshot, listCommands, putCommand, replaceOrAdd, snapshotKeys } from './lib/queue';
+import { enqueue, getSnapshot, listCommands, replaceOrAdd, snapshotKeys } from './lib/queue';
+import { patchCommand } from './test/queue-store';
 import { updateInspectionCommand } from './lib/save';
 import { accountBound, startSync, syncNow } from './lib/sync';
 import { action, apiary, FakeServer, feedType, hive, inspection, ME } from './test/fake-server';
@@ -218,7 +219,7 @@ describe('an edit in the queue', () => {
   it('one the module refused is not replaced', async () => {
     await bindAccount(ME);
     const e = await enqueue(edit('eins'), LABEL, 'h1');
-    await putCommand({ ...e, state: 'conflict', status: 409 });
+    await patchCommand({ ...e, state: 'conflict', status: 409 });
     expect(await replaceOrAdd(edit('zwei'), LABEL, 'h1')).toBe('conflict');
     expect((await listCommands()).map((x) => x.body.notes)).toEqual(['eins']);
   });
@@ -364,7 +365,7 @@ describe('an inspection without network', () => {
     await stored();
     offline();
     const e = await enqueue({ ...updateInspectionCommand('i1', { notes: 'x' }, BASE), kind: 'inspection.update' }, { hiveName: 'Volk 1', apiaryName: 'Garten am Bach' }, 'h1');
-    await putCommand({ ...e, state: 'conflict', status: 409 });
+    await patchCommand({ ...e, state: 'conflict', status: 409 });
     const app = await renderApp({ path: '/inspections/i1' });
     await until(() => app.text().includes('Konflikt'));
     await click(button(app.container, 'Bearbeiten'));
@@ -406,7 +407,7 @@ describe('a refused edit in /queue', () => {
       'h1',
       { group: 'edit:i1' },
     );
-    await putCommand({ ...e, state: 'conflict', status: 409 });
+    await patchCommand({ ...e, state: 'conflict', status: 409 });
   }
 
   it('says why and offers both ways out; "Server-Stand übernehmen" drops the edit and reads the inspection anew', async () => {
@@ -480,7 +481,7 @@ describe('a refused edit in /queue', () => {
     const server = new FakeServer().install();
     await refused(server);
     const [e] = await listCommands();
-    await putCommand({ ...e!, status: 404 });
+    await patchCommand({ ...e!, status: 404 });
     const app = await renderApp({ path: '/queue' });
     await until(() => app.text().includes('Die Durchsicht gibt es nicht mehr'));
     expect(queryButton(app.container, 'Meine Änderung anwenden')).toBeUndefined();
@@ -504,7 +505,7 @@ describe('sync', () => {
     await until(() => sent.length === 1);
     // An entry that waits after a failure, put in while the run is on.
     const later = await enqueue({ ...updateInspectionCommand('i2', { notes: 'b' }, BASE), kind: 'inspection.update' }, LABEL, 'h2');
-    await putCommand({ ...later, attempts: 1, nextTryAt: NOW.getTime() + 10 * 60_000 });
+    await patchCommand({ ...later, attempts: 1, nextTryAt: NOW.getTime() + 10 * 60_000 });
     const forced = syncNow({ force: true });
     release();
     await forced;
