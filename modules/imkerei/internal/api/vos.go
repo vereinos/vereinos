@@ -827,20 +827,20 @@ var (
 		{
 			ID: "map-tiles", Storage: "browser", Subjects: members, LegalBasis: contract,
 			Purpose: i18n{
-				De: "Kartenanzeige des Stand-Orts auf Klick",
-				En: "Showing the place of an apiary on a map on a click",
+				De: "Kartenanzeige des Stand-Orts auf Klick, auch als Übersichtskarte aller sichtbaren Stände",
+				En: "Showing the place of an apiary on a map on a click, also as an overview map of all visible apiaries",
 			},
 			Categories: i18n{
-				De: "Kartenbilder lädt der Browser, nicht das Modul, und nur nach einem Klick auf „Karte anzeigen“ oder „Ort auf der Karte wählen“: IP-Adresse, Browser, Origin der Modul-Subdomain (Referer) und der Kartenausschnitt (also der ungefähre Ort des Stands); „Meinen Standort übernehmen“ schreibt die Position des Geräts nur in die Felder des Formulars",
-				En: "The browser loads the map images, not the module, and only after a click on “Show map” or “Choose place on the map”: IP address, browser, origin of the module's subdomain (Referer) and the section of the map (so the approximate place of the apiary); “Use my location” puts the position of the device into the fields of the form only",
+				De: "Kartenbilder lädt der Browser, nicht das Modul, und nur nach einem Klick auf „Karte anzeigen“ oder „Ort auf der Karte wählen“: IP-Adresse, Browser, Origin der Modul-Subdomain (Referer) und der Kartenausschnitt (also der ungefähre Ort des Stands), oder auf „Karte“ in der Stand-Liste: dieselben Angaben mit dem Kartenausschnitt mit den ungefähren Orten aller sichtbaren Stände; „Meinen Standort übernehmen“ schreibt die Position des Geräts nur in die Felder des Formulars",
+				En: "The browser loads the map images, not the module, and only after a click on “Show map” or “Choose place on the map”: IP address, browser, origin of the module's subdomain (Referer) and the section of the map (so the approximate place of the apiary), or on “Map” in the list of apiaries: the same with the section of the map showing the approximate places of all visible apiaries; “Use my location” puts the position of the device into the fields of the form only",
 			},
 			Retention: i18n{
 				De: "Beim Modul keine Speicherung; Browser-Cache nach dessen Regeln; beim Kachel-Host nach dessen Datenschutzerklärung",
 				En: "No storage at the module; the browser cache by its own rules; at the tile host by its privacy policy",
 			},
 			Recipients: i18n{
-				De: "Betreiber des Kachel-Hosts (Standard: OpenStreetMap Foundation, UK) – sieht IP-Adresse, Browser, Origin der Modul-Subdomain und den Kartenausschnitt (also den ungefähren Ort des Stands)",
-				En: "Operator of the tile host (default: OpenStreetMap Foundation, UK) – sees IP address, browser, origin of the module's subdomain and the section of the map (so the approximate place of the apiary)",
+				De: "Betreiber des Kachel-Hosts (Standard: OpenStreetMap Foundation, UK) – sieht IP-Adresse, Browser, Origin der Modul-Subdomain und den Kartenausschnitt (also den ungefähren Ort des Stands bzw. aller sichtbaren Stände)",
+				En: "Operator of the tile host (default: OpenStreetMap Foundation, UK) – sees IP address, browser, origin of the module's subdomain and the section of the map (so the approximate place of the apiary or of all visible apiaries)",
 			},
 		},
 		{

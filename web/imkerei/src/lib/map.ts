@@ -1,5 +1,5 @@
-// Pure helpers of the apiary map (components/apiary-map.tsx): no Leaflet
-// here, so nothing of it loads before the click.
+// Pure helpers of the maps (components/map-surface.tsx and the maps on it):
+// no Leaflet here, so nothing of it loads before the click.
 import type { MapConfig } from '@/types';
 
 export type { MapConfig };
@@ -84,4 +84,70 @@ export function escapeHtml(text: string): string {
 export function attributionHtml(config: MapConfig, osm: string): string {
   if (config.attribution) return escapeHtml(config.attribution);
   return `© <a href="${OSM_COPYRIGHT}" target="_blank" rel="noopener noreferrer">${escapeHtml(osm)}</a>`;
+}
+
+/** Where an overview starts: the box around its points, with a margin in px and a zoom limit. */
+export interface MapBounds {
+  bounds: readonly [southWest: LatLng, northEast: LatLng];
+  padding: number;
+  maxZoom: number;
+}
+
+/** A start of the map: a point with a zoom or a box to fit. */
+export type MapStart = MapView | MapBounds;
+
+/** Margin around the markers of the overview, in px. */
+export const OVERVIEW_PADDING = 32;
+
+export interface PlacedApiary {
+  id: string;
+  name: string;
+  latLng: LatLng;
+}
+
+/**
+ * The apiaries with both coordinates, for the overview map, in the order
+ * of the list (the order of GET /api/apiaries).
+ */
+export function placedApiaries(
+  apiaries: readonly { id: string; name: string; latitude: number | null; longitude: number | null }[],
+): PlacedApiary[] {
+  const placed: PlacedApiary[] = [];
+  for (const a of apiaries) {
+    if (a.latitude === null || a.longitude === null) continue;
+    placed.push({ id: a.id, name: a.name, latLng: [a.latitude, a.longitude] });
+  }
+  return placed;
+}
+
+/**
+ * The start of the overview: one point at zoom 15, several the box around
+ * them (at most zoom 15 too, so two apiaries side by side do not end in
+ * the single trees), none Germany.
+ */
+export function overviewView(points: readonly LatLng[]): MapStart {
+  const [first] = points;
+  if (!first) return GERMANY;
+  if (points.every((p) => p[0] === first[0] && p[1] === first[1])) return { center: first, zoom: ZOOM_MARKER };
+  let [south, west] = first;
+  let [north, east] = first;
+  for (const [lat, lng] of points) {
+    south = Math.min(south, lat);
+    north = Math.max(north, lat);
+    west = Math.min(west, lng);
+    east = Math.max(east, lng);
+  }
+  return {
+    bounds: [
+      [south, west],
+      [north, east],
+    ],
+    padding: OVERVIEW_PADDING,
+    maxZoom: ZOOM_MARKER,
+  };
+}
+
+/** Whether a start is a box to fit. */
+export function isBounds(start: MapStart): start is MapBounds {
+  return 'bounds' in start;
 }

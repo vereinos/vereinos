@@ -144,7 +144,17 @@
       "locateFailed": "Der Standort ließ sich nicht ermitteln. Versuche es draußen noch einmal oder trage die Koordinaten von Hand ein.",
       "remove": "Ort entfernen",
       "zoomIn": "Vergrößern",
-      "zoomOut": "Verkleinern"
+      "zoomOut": "Verkleinern",
+      "overviewLabel": "Karte aller Stände",
+      "overviewFailed": "Die Karte ließ sich nicht laden. Die Liste zeigt weiter alle Stände.",
+      "open": "Stand „{{name}}“ öffnen",
+      "unplaced_one": "{{count}} Stand ohne Ort ist nicht auf der Karte.",
+      "unplaced_other": "{{count}} Stände ohne Ort sind nicht auf der Karte."
+    },
+    "view": {
+      "label": "Ansicht der Stände",
+      "list": "Liste",
+      "map": "Karte"
     }
   },
   "hive": {
