@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
 import { detectLanguage, LANGUAGES } from './i18n';
+import { CHART_IDS, CHART_NAME_KEYS, PERIODS } from './lib/charts';
 import { action, apiary, box, BUILTIN_PRODUCTS, EMPTY_OBSERVATIONS, FakeServer, feedType, hive, inspection, treatmentProduct } from './test/fake-server';
 import { button, click, field, flush, renderApp, submit, type } from './test/helpers';
 import { setOnline } from './test/setup';
@@ -58,6 +59,9 @@ describe('names', () => {
     ...TREATMENT_UNITS.map((u) => `unit.${u}`),
     ...PHYSICAL_FORMS.map((f) => `physicalForm.${f}`),
     ...APPLICATION_METHODS.map((m) => `applicationMethod.${m}`),
+    ...CHART_IDS.map((c) => `charts.chart.${c}`),
+    ...PERIODS.flatMap((p) => [`charts.periods.${p}`, `charts.periodDesc.${p}`]),
+    ...CHART_NAME_KEYS,
   ];
 
   it('cover all 19 variants', () => {
