@@ -562,8 +562,9 @@ function batchLink(apiaryId: string, list: readonly Entry[]): string {
 /**
  * The groups that have entries, each a heading with its list, and the
  * dialogs of the rows. level: the headings of the groups, h4 below the
- * h3 of an apiary on the overview. batch: "Sammel-Durchsicht starten" at
- * "Überfällig" and "Heute", with the hives of the group preselected.
+ * h3 of an apiary on the overview. batch: "Sammel-Durchsicht starten" on
+ * each group, with its hives preselected; only passed where the buckets
+ * are "Überfällig" and "Heute".
  */
 function Groups({
   entries,
@@ -609,7 +610,7 @@ function Groups({
               <Heading id={`${id}-${bucket}`} className={level === 4 ? 'text-title-small' : 'text-title-medium'}>
                 {t(`planning.group.${bucket}`)}
               </Heading>
-              {batch && batchReady && bucket !== 'upcoming' && (
+              {batch && batchReady && (
                 <Button asChild variant="outline">
                   <Link
                     to={batchLink(batch.apiaryId, list)}
