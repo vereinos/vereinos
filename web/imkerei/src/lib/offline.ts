@@ -340,13 +340,28 @@ export async function refreshRounds(
   }
 }
 
-/** A hive as hives:<apiaryId> keeps it: what the inspection form needs. */
-export type StoredHive = Pick<Hive, 'id' | 'name' | 'status' | 'apiaryId' | 'inspectionType'>;
+/**
+ * A hive as hives:<apiaryId> keeps it: what the inspection form and the
+ * layout need. The place is null without one; snapshots from before the
+ * layout lack both keys.
+ */
+export interface StoredHive extends Pick<Hive, 'id' | 'name' | 'status' | 'apiaryId' | 'inspectionType'> {
+  positionRow?: number | null;
+  positionCol?: number | null;
+}
 
 /** The active hives of an apiary (GET /api/hives?apiaryId=), only these fields. */
 export async function saveHives(apiaryId: string, hives: Hive[], now = new Date()): Promise<void> {
   if (!(await ownStore())) return;
-  const data: StoredHive[] = hives.map((h) => ({ id: h.id, name: h.name, status: h.status, apiaryId: h.apiaryId, inspectionType: h.inspectionType }));
+  const data: StoredHive[] = hives.map((h) => ({
+    id: h.id,
+    name: h.name,
+    status: h.status,
+    apiaryId: h.apiaryId,
+    inspectionType: h.inspectionType,
+    positionRow: h.positionRow ?? null,
+    positionCol: h.positionCol ?? null,
+  }));
   await putSnapshot({ key: hivesKey(apiaryId), at: now.toISOString(), data });
 }
 
@@ -453,6 +468,8 @@ function minimalHive(h: StoredHive, at: string): Hive {
     status: h.status,
     apiaryId: h.apiaryId,
     inspectionType: h.inspectionType,
+    ...(typeof h.positionRow === 'number' ? { positionRow: h.positionRow } : {}),
+    ...(typeof h.positionCol === 'number' ? { positionCol: h.positionCol } : {}),
     hiveScore: { overallScore: null, populationScore: null, storesScore: null, queenScore: null, warnings: [], confidence: 0 },
     lastInspectionWarnings: [],
     offlineAt: at,

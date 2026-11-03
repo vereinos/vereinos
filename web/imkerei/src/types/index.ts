@@ -167,6 +167,9 @@ export interface Hive {
   hiveScore: Score;
   lastInspectionDate?: string;
   lastInspectionWarnings: string[];
+  /** Place at the apiary, 0–1000 each; the server leaves them out when null. */
+  positionRow?: number;
+  positionCol?: number;
   /** Only in the answer for one hive; null without a mother the reader may see. */
   parentHive?: HiveRef | null;
   offspring?: HiveRef[];
@@ -208,6 +211,9 @@ export interface HiveInput {
   status: HiveStatus;
   installationDate: string | null;
   notes: string;
+  /** Always both: null removes the place. */
+  positionRow: number | null;
+  positionCol: number | null;
 }
 
 export const INSPECTION_STATUSES = ['SCHEDULED', 'OVERDUE', 'COMPLETED', 'CANCELLED'] as const;

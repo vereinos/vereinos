@@ -3,6 +3,7 @@
 // and edit-hive-page.tsx; without boxes and settings (later stages). The
 // PATCH never carries settings or boxes, so both stay as they are.
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useId } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
@@ -19,13 +20,30 @@ import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/permissions';
 import { type Apiary, type Hive, HIVE_STATUSES, type HiveInput } from '@/types';
 
-const schema = z.object({
-  name: z.string().trim().min(1, 'validation.required').max(200, 'validation.tooLong'),
-  apiaryId: z.string().min(1, 'validation.required'),
-  status: z.enum(HIVE_STATUSES),
-  installationDate: z.string().refine((v) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v), 'validation.date'),
-  notes: z.string().max(10000, 'validation.tooLong'),
-});
+/** Rows and places count from 1 for people; the API keeps 0–1000. */
+const MAX_PLACE = 1001;
+
+const place = z
+  .string()
+  .trim()
+  .refine((v) => v === '' || (/^\d{1,4}$/.test(v) && Number(v) >= 1 && Number(v) <= MAX_PLACE), 'validation.position');
+
+const schema = z
+  .object({
+    name: z.string().trim().min(1, 'validation.required').max(200, 'validation.tooLong'),
+    apiaryId: z.string().min(1, 'validation.required'),
+    status: z.enum(HIVE_STATUSES),
+    installationDate: z.string().refine((v) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v), 'validation.date'),
+    notes: z.string().max(10000, 'validation.tooLong'),
+    positionRow: place,
+    positionCol: place,
+  })
+  .superRefine((v, ctx) => {
+    // Both or none: the error goes to the empty one.
+    const [row, col] = [v.positionRow.trim(), v.positionCol.trim()];
+    if (row === '' && col !== '') ctx.addIssue({ code: 'custom', path: ['positionRow'], message: 'validation.positionBoth' });
+    if (col === '' && row !== '') ctx.addIssue({ code: 'custom', path: ['positionCol'], message: 'validation.positionBoth' });
+  });
 
 type Values = z.infer<typeof schema>;
 
@@ -36,7 +54,19 @@ function toInput(v: Values): HiveInput {
     status: v.status,
     installationDate: v.installationDate ? dayToISO(v.installationDate) : null,
     notes: v.notes,
+    positionRow: fromPlace(v.positionRow),
+    positionCol: fromPlace(v.positionCol),
   };
+}
+
+/** The stored value 0–1000 of a field counting from 1; empty is no place. */
+function fromPlace(v: string): number | null {
+  return v.trim() === '' ? null : Number(v.trim()) - 1;
+}
+
+/** The field value of a stored place: one more, empty without one. */
+function toPlace(v: number | undefined): string {
+  return v === undefined ? '' : String(v + 1);
 }
 
 function HiveForm({
@@ -59,6 +89,7 @@ function HiveForm({
 }) {
   const { t } = useTranslation();
   const online = useOnline();
+  const placeHint = useId();
   const {
     register,
     handleSubmit,
@@ -71,6 +102,9 @@ function HiveForm({
       status: initial?.status ?? 'ACTIVE',
       installationDate: initial?.installationDate ? isoToDay(initial.installationDate) : '',
       notes: initial?.notes ?? '',
+      // A place counts only with both values, as in the layout.
+      positionRow: initial?.positionCol === undefined ? '' : toPlace(initial.positionRow),
+      positionCol: initial?.positionRow === undefined ? '' : toPlace(initial.positionCol),
     },
   });
   // ARCHIVED comes with "archive", not as a choice, unless it is the status.
@@ -103,6 +137,20 @@ function HiveForm({
           <Input type="date" {...register('installationDate')} />
         </Field>
       </div>
+      <fieldset className="flex flex-col gap-2" aria-describedby={placeHint}>
+        <legend className="text-title-small mb-2">{t('hive.field.position')}</legend>
+        <div className="medium:grid-cols-2 grid gap-4">
+          <Field label={t('hive.field.positionRow')} error={errors.positionRow}>
+            <Input inputMode="numeric" autoComplete="off" {...register('positionRow')} />
+          </Field>
+          <Field label={t('hive.field.positionCol')} error={errors.positionCol}>
+            <Input inputMode="numeric" autoComplete="off" {...register('positionCol')} />
+          </Field>
+        </div>
+        <p id={placeHint} className="text-body-small text-on-surface-variant">
+          {t('hive.field.positionHint')}
+        </p>
+      </fieldset>
       <Field label={t('hive.field.notes')} error={errors.notes}>
         <Textarea rows={4} {...register('notes')} />
       </Field>

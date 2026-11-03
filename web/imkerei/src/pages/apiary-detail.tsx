@@ -1,8 +1,8 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/apiaries/apiary-detail-page.tsx and
-// components/hives-layout (hive-card.tsx, hive-row.tsx); without tabs,
-// map and the layout grid; sharing is the section "Helfer"
-// (components/apiary-sharing.tsx).
+// components/hives-layout (hive-card.tsx, hive-row.tsx); without tabs;
+// the layout grid is components/hive-layout.tsx, sharing the section
+// "Helfer" (components/apiary-sharing.tsx).
 import { ArchiveRestore, ClipboardList, Footprints, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +14,7 @@ import { ApiaryMap } from '@/components/apiary-map';
 import { ApiarySharing } from '@/components/apiary-sharing';
 import { HiveStatusBadge, RoleBadge } from '@/components/badges';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { HiveLayout, LayoutSwitch, useLayoutView } from '@/components/hive-layout';
 import { OfflineRoundButton, SnapshotHint } from '@/components/offline-apiaries';
 import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
@@ -55,30 +56,45 @@ function HiveCard({ hive }: { hive: Hive }) {
   );
 }
 
-/** The active hives of the snapshot without network: name, status and the link to the hive page. */
+/**
+ * The active hives of the snapshot without network: name, status and the
+ * link to the hive page, or their layout. Snapshots from before the layout
+ * lack positionRow (new ones keep it, null too), so they get a hint.
+ */
 function OfflineHives({ apiaryId }: { apiaryId: string }) {
   const { t } = useTranslation();
+  const [plan, choosePlan] = useLayoutView();
   const list = useOfflineHives(apiaryId, true);
   const hives = list.data?.hives ?? [];
   if (hives.length === 0) return null;
+  const old = hives.some((h) => !('positionRow' in h));
   return (
     <section className="flex flex-col gap-3" aria-labelledby="hives-title">
       <h2 id="hives-title" className="text-title-large">
         {t('hive.listTitle')}
       </h2>
-      <ul className="divide-outline-variant bg-surface-container-low flex flex-col divide-y rounded-large">
-        {hives.map((h) => (
-          <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 px-4">
-            <Link
-              to={`/hives/${h.id}`}
-              className="text-body-large text-primary inline-flex min-h-12 min-w-0 items-center break-words underline-offset-4 hover:underline"
-            >
-              {h.name}
-            </Link>
-            <HiveStatusBadge status={h.status} />
-          </li>
-        ))}
-      </ul>
+      <LayoutSwitch plan={plan} onChange={choosePlan} />
+      {plan ? (
+        old ? (
+          <p className="text-body-large text-on-surface-variant">{t('layout.offlineOld')}</p>
+        ) : (
+          <HiveLayout hives={hives} />
+        )
+      ) : (
+        <ul className="divide-outline-variant bg-surface-container-low flex flex-col divide-y rounded-large">
+          {hives.map((h) => (
+            <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 px-4">
+              <Link
+                to={`/hives/${h.id}`}
+                className="text-body-large text-primary inline-flex min-h-12 min-w-0 items-center break-words underline-offset-4 hover:underline"
+              >
+                {h.name}
+              </Link>
+              <HiveStatusBadge status={h.status} />
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -133,6 +149,7 @@ export function ApiaryDetailPage() {
   // Without network (offline me) or with the map off there is no map.
   const mapConfig = useMe().data?.map ?? null;
   const [confirming, setConfirming] = useState(false);
+  const [plan, choosePlan] = useLayoutView();
   // With network: the hives and their plans go on the device for the pages without network.
   useKeepHives(id);
   useKeepPlans(id);
@@ -277,8 +294,11 @@ export function ApiaryDetailPage() {
           <ErrorView error={hives.error} retry={() => void hives.refetch()} />
         ) : (
           <>
+            {current.length > 0 && <LayoutSwitch plan={plan} onChange={choosePlan} />}
             {current.length === 0 ? (
               <p className="text-body-large text-on-surface-variant">{t('hive.empty')}</p>
+            ) : plan ? (
+              <HiveLayout hives={current} />
             ) : (
               <ul className="medium:grid-cols-2 grid gap-3">
                 {current.map((h) => (

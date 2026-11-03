@@ -94,6 +94,8 @@ describe('hives', () => {
       status: 'ACTIVE',
       installationDate: '2026-04-15T00:00:00.000Z',
       notes: 'sanftmütig',
+      positionRow: null,
+      positionCol: null,
     });
     expect(app.path()).toBe('/hives/h1');
     await click(button(app.container, 'Garten am Bach'));

@@ -104,6 +104,12 @@ export function apiary(over: Partial<Apiary> = {}): Apiary {
   };
 }
 
+/** As hiveJSON (omitempty): a null place is left out of the answers. */
+function omitNullPlace(h: Hive) {
+  const raw = h as unknown as Record<string, unknown>;
+  for (const k of ['positionRow', 'positionCol']) if (raw[k] === null) delete raw[k];
+}
+
 export function hive(over: Partial<Hive> = {}): Hive {
   return {
     id: 'h1',
@@ -1092,6 +1098,7 @@ export class FakeServer {
       if (!id && method === 'POST') {
         const h = hive({ ...(body as Partial<Hive>), id: this.id('h') });
         h.inspectionType = this.apiaries.find((a) => a.id === h.apiaryId)?.settings.inspectionType ?? 'data_driven';
+        omitNullPlace(h);
         this.hives.push(h);
         return json({ id: h.id, status: h.status }, 201);
       }
@@ -1140,6 +1147,7 @@ export class FakeServer {
           return json({ statusCode: 400, message: 'settings.inspection.frequencyDays must be between 1 and 365' }, 400);
         }
         Object.assign(h, body);
+        omitNullPlace(h);
         return json(h);
       }
       if (method === 'DELETE') {
