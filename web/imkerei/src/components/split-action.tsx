@@ -5,7 +5,7 @@
 // apps/backend/src/hives/split.service.ts; force only for owners, as the
 // module has it.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useId, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -14,8 +14,18 @@ import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Textarea } from '@vereinos/ui/components/textarea';
 import { useUndoSplit, useUpdateSplitAction } from '@/api/hooks';
-import { localDay, localTime, toInstant } from '@/lib/format';
-import { type Action, type Hive, type HiveRef, MAX_NOTES, type SplitDetails, splitDetailsOf } from '@/types';
+import { ApiError } from '@/lib/api';
+import { formatDateTime, localDay, localTime, toInstant } from '@/lib/format';
+import {
+  type Action,
+  type Hive,
+  type HiveRef,
+  MAX_NOTES,
+  type SplitConflict,
+  splitConflictOf,
+  type SplitDetails,
+  splitDetailsOf,
+} from '@/types';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { Modal } from './modal';
@@ -119,15 +129,59 @@ function SplitEditForm({ action, onClose }: { action: Action; onClose: () => voi
   );
 }
 
+/**
+ * Why the undo was refused, a short sentence per reason the server named;
+ * without one (an older server) one general sentence.
+ */
+function ConflictReasons({ conflict }: { conflict: SplitConflict }) {
+  const { t, i18n } = useTranslation();
+  if (conflict.reasons.length === 0) {
+    return <p className="text-body-medium mb-4">{t('split.undo.reason.unknown')}</p>;
+  }
+  return (
+    <ul className="text-body-medium mb-4 list-disc ps-6">
+      {conflict.reasons.map((r) => (
+        <li key={r} className="break-words">
+          {r === 'daughterChanged' && conflict.daughterChangedAt
+            ? t('split.undo.reason.daughterChangedAt', { date: formatDateTime(conflict.daughterChangedAt, i18n.language) })
+            : t(`split.undo.reason.${r}`)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** A dialog with only a close button, for what the reader cannot do. */
-function NoticeDialog({ open, title, text, note, onClose }: { open: boolean; title: string; text: string; note: string; onClose: () => void }) {
+function NoticeDialog({
+  open,
+  title,
+  text,
+  note,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  title: string;
+  text: string;
+  note: string;
+  onClose: () => void;
+  /** Before the text, read out with it. */
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
   const id = useId();
   return (
-    <Modal open={open} labelledBy={`${id}-title`} describedBy={`${id}-text`} onClose={onClose} className="w-[min(100%-2rem,28rem)]">
+    <Modal
+      open={open}
+      labelledBy={`${id}-title`}
+      describedBy={children ? `${id}-lead ${id}-text` : `${id}-text`}
+      onClose={onClose}
+      className="w-[min(100%-2rem,28rem)]"
+    >
       <h2 id={`${id}-title`} className="text-headline-small mb-4">
         {title}
       </h2>
+      {children && <div id={`${id}-lead`}>{children}</div>}
       <p id={`${id}-text`} className="text-body-medium text-on-surface-variant mb-3">
         {text}
       </p>
@@ -141,13 +195,14 @@ function NoticeDialog({ open, title, text, note, onClose }: { open: boolean; tit
   );
 }
 
-type Stage = 'confirm' | 'conflict';
+type Stage = 'confirm' | SplitConflict;
 
 /**
  * Undo in two stages: a confirmation, and on 409 a second one that says
- * the daughter goes for good. Only owners get "Trotzdem rückgängig"
- * (force=true); others only a note. Undone at the daughter, the page goes
- * to the mother.
+ * why (the reasons of the server) and that the daughter goes for good.
+ * Only owners get "Trotzdem rückgängig" (force=true); others a note that
+ * the keeper still can. Undone at the daughter, the page goes to the
+ * mother.
  */
 export function SplitUndo({
   hive,
@@ -185,13 +240,14 @@ export function SplitUndo({
         onError: (e) => {
           if (!force && statusOf(e) === 409) {
             undo.reset();
-            setStage('conflict');
+            setStage(splitConflictOf(e instanceof ApiError ? e.body : undefined));
           }
         },
       },
     );
   };
   const open = action !== null && !!pair;
+  const conflict = stage === 'confirm' ? undefined : stage;
   const conflictText = t('split.undo.conflictText');
 
   return (
@@ -209,24 +265,27 @@ export function SplitUndo({
       </ConfirmDialog>
       {canForce ? (
         <ConfirmDialog
-          open={open && stage === 'conflict'}
+          open={open && !!conflict}
           title={t('split.undo.conflictTitle')}
           text={conflictText}
           confirm={t('split.undo.force')}
           busy={undo.isPending}
           onCancel={close}
           onConfirm={() => run(true)}
+          lead={conflict && <ConflictReasons conflict={conflict} />}
         >
           <MutationError error={undo.error} />
         </ConfirmDialog>
       ) : (
         <NoticeDialog
-          open={open && stage === 'conflict'}
+          open={open && !!conflict}
           title={t('split.undo.conflictTitle')}
           text={conflictText}
           note={t('split.undo.ownerOnly')}
           onClose={close}
-        />
+        >
+          {conflict && <ConflictReasons conflict={conflict} />}
+        </NoticeDialog>
       )}
     </>
   );

@@ -901,11 +901,21 @@
       "text_one": "The {{count}} frame goes back to the lowest brood box of the mother colony; the split is deleted with its boxes.",
       "text_other": "The {{count}} frames go back to the lowest brood box of the mother colony; the split is deleted with its boxes.",
       "confirm": "Undo",
-      "conflictTitle": "The split already has records",
-      "conflictText": "The daughter already has records of its own (inspections, actions, quick checks, splits, batch inspections or changes to the hive). Undoing deletes them for good. Treatments stay held for the medicine record.",
+      "conflictTitle": "The split has been worked on",
+      "conflictText": "Undoing deletes it with everything for good. Treatments stay held for the medicine record.",
       "force": "Undo anyway",
-      "ownerOnly": "Only the keeper of the apiary can do that.",
-      "close": "Close"
+      "ownerOnly": "Only the keeper of the apiary can undo it anyway.",
+      "close": "Close",
+      "reason": {
+        "inspections": "It already has inspections.",
+        "actions": "It already has actions of its own.",
+        "quickChecks": "It already has quick checks.",
+        "offspring": "A split was already made from it.",
+        "batches": "It was already worked on or left out in a batch inspection.",
+        "daughterChanged": "It was changed after the split, such as its name or the date of the split.",
+        "daughterChangedAt": "It was changed on {{date}}, such as its name or the date of the split.",
+        "unknown": "It already has records of its own."
+      }
     }
   },
   "overview": {

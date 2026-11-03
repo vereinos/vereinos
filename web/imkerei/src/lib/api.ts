@@ -38,12 +38,27 @@ import { endOfLocalDay } from './schedule';
 import { signIn } from './session';
 
 /**
- * A failed call: the HTTP status, 0 without an answer (no network). The
- * server's text is never shown; the UI picks its own message by status.
+ * A failed call: the HTTP status, 0 without an answer (no network), and the
+ * JSON body if there was one. The server's text is never shown; the UI
+ * picks its own message by status and fixed fields of the body (such as
+ * the reasons of a split that cannot be undone).
  */
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly body?: unknown,
+  ) {
     super(`HTTP ${status}`);
+  }
+}
+
+/** The JSON body of a failed answer, undefined without one. */
+async function errorBody(resp: Response): Promise<unknown> {
+  if (!(resp.headers.get('Content-Type') ?? '').includes('json')) return undefined;
+  try {
+    return await resp.json();
+  } catch {
+    return undefined;
   }
 }
 
@@ -73,7 +88,7 @@ export async function request<T>(
     if (options.signIn !== false) signIn();
     throw new ApiError(401);
   }
-  if (!resp.ok) throw new ApiError(resp.status);
+  if (!resp.ok) throw new ApiError(resp.status, await errorBody(resp));
   if (resp.status === 204 || !(resp.headers.get('Content-Type') ?? '').includes('json')) {
     return undefined as T;
   }

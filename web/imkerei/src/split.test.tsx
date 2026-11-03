@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { clearExpired, clearLocalDrafts, loadSplitDraft, saveSplitDraft, splitDraftKey } from './lib/drafts';
-import { localDay, localTime, toInstant } from './lib/format';
+import { formatDateTime, localDay, localTime, toInstant } from './lib/format';
 import { signIn } from './lib/session';
 import { action, apiary, box, FakeServer, hive, inspection } from './test/fake-server';
 import { button, click, controls, field, queryButton, renderApp, type Rendered, submit, type } from './test/helpers';
 import { setOnline } from './test/setup';
-import type { ApiaryRole } from './types';
+import { type ApiaryRole, splitConflictOf } from './types';
 
 const DAY = 24 * 60 * 60 * 1000;
 const KEY = splitDraftKey('m1');
@@ -604,14 +604,46 @@ describe('undoing a split', () => {
     await click(button(app.container, 'Rückgängig: Ableger 2 Rähmchen umgesetzt'));
     await click(button(dialog(), 'Rückgängig machen'));
     const d = dialog();
-    expect(d.querySelector('h2')?.textContent).toBe('Der Ableger hat schon eigene Einträge');
-    expect(d.textContent).toContain('Die Tochter hat schon eigene Einträge (Durchsichten, Aktionen, Schnellkontrollen, Ableger, Sammel-Durchsichten oder Änderungen am Volk). Rückgängig löscht sie endgültig.');
+    expect(d.querySelector('h2')?.textContent).toBe('Der Ableger wurde schon bearbeitet');
+    expect([...d.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Er hat schon Durchsichten.']);
+    expect(d.textContent).toContain('Rückgängig löscht ihn dann mit allem endgültig.');
     expect(d.textContent).not.toContain('server text');
+    expect(reason(d)).toContain('Er hat schon Durchsichten.');
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     await click(button(d, 'Trotzdem rückgängig'));
     expect(server.calls()).toContain(`DELETE /api/hives/m1/splits/${splitId}?force=true`);
     expect(server.hives.some((h) => h.id === newHiveId)).toBe(false);
     expect(document.querySelector('dialog[open]')).toBeNull();
+  });
+
+  it('a corrected date of the split counts as a change of the daughter, with its time', async () => {
+    const server = new FakeServer().install();
+    seed(server);
+    const { splitId } = await makeSplit(server);
+    const half = server.actions.find((a) => a.details?.splitId === splitId)!;
+    await server.fetch(`/api/actions/${half.id}`, { method: 'PUT', body: JSON.stringify({ date: '2026-10-24T12:00:00.000Z' }) });
+    const at = formatDateTime(server.splits[splitId]!.changedAt!, 'de');
+    const app = await renderApp({ path: '/hives/m1' });
+    await click(button(app.container, 'Rückgängig: Ableger 2 Rähmchen umgesetzt'));
+    await click(button(dialog(), 'Rückgängig machen'));
+    expect([...dialog().querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      `Er wurde am ${at} geändert, etwa der Name oder das Datum des Ablegers.`,
+    ]);
+  });
+
+  it('without reasons in the answer it says one general sentence', async () => {
+    const server = new FakeServer().install();
+    seed(server);
+    const { splitId } = await makeSplit(server);
+    const app = await renderApp({ path: '/hives/m1', language: 'en' });
+    server.fail[`DELETE /api/hives/m1/splits/${splitId}`] = 409;
+    await click(button(app.container, 'Undo: Split 2 frames moved'));
+    await click(button(dialog(), 'Undo'));
+    const d = dialog();
+    expect(d.querySelector('h2')?.textContent).toBe('The split has been worked on');
+    expect(d.querySelectorAll('li')).toHaveLength(0);
+    expect(d.textContent).toContain('It already has records of its own.');
+    expect(d.textContent).toContain('Undoing deletes it with everything for good.');
   });
 
   it('on 409 an editor only gets the note and "Schließen", without a second call', async () => {
@@ -620,11 +652,14 @@ describe('undoing a split', () => {
     server.keepers = { a1: 'jemand' };
     const { newHiveId } = await makeSplit(server);
     server.inspections = [inspection({ id: 'i9', hiveId: newHiveId })];
+    server.quickChecks = [{ id: 'q9', hiveId: newHiveId, apiaryId: 'a1', date: '2026-10-26T08:00:00.000Z', note: null, tags: ['calm'], createdByUserName: 'Bernd' }];
     const app = await renderApp({ path: '/hives/m1' });
     await click(button(app.container, 'Rückgängig: Ableger 2 Rähmchen umgesetzt'));
     await click(button(dialog(), 'Rückgängig machen'));
     const d = dialog();
-    expect(d.textContent).toContain('Das kann nur die Halterin oder der Halter des Stands.');
+    expect([...d.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Er hat schon Durchsichten.', 'Er hat schon Schnellkontrollen.']);
+    expect(d.textContent).toContain('Trotzdem zurücknehmen kann nur die Halterin oder der Halter des Stands.');
+    expect(reason(d)).toContain('Er hat schon Schnellkontrollen.');
     expect(queryButton(d, 'Trotzdem rückgängig')).toBeUndefined();
     expect(document.activeElement?.textContent).toBe('Schließen');
     await click(button(d, 'Schließen'));
@@ -644,6 +679,23 @@ describe('undoing a split', () => {
     expect(app.path()).toBe('/hives/m1');
     expect(app.text()).toContain('Volk 1');
     expect(app.text()).not.toContain('Nicht gefunden');
+  });
+});
+
+describe('splitConflictOf', () => {
+  it.each([
+    ['no body', undefined, { reasons: [] }],
+    ['no reasons', { statusCode: 409 }, { reasons: [] }],
+    ['reasons not a list', { reasons: 'inspections' }, { reasons: [] }],
+    [
+      'the order of the module, unknown ones left out',
+      { reasons: ['daughterChanged', 'nonsense', 'batches'], daughterChangedAt: '2026-10-26T08:30:00.000Z' },
+      { reasons: ['batches', 'daughterChanged'], daughterChangedAt: '2026-10-26T08:30:00.000Z' },
+    ],
+    ['a stamp only with daughterChanged', { reasons: ['actions'], daughterChangedAt: '2026-10-26T08:30:00.000Z' }, { reasons: ['actions'] }],
+    ['no broken stamp', { reasons: ['daughterChanged'], daughterChangedAt: 'gestern' }, { reasons: ['daughterChanged'] }],
+  ])('%s', (_, body, want) => {
+    expect(splitConflictOf(body)).toEqual(want);
   });
 });
 

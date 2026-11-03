@@ -157,6 +157,27 @@ export interface SplitResult {
   newHiveId: string;
 }
 
+/** Why the server refuses to undo a split without force (store.Reason* of the module), in its order. */
+export const SPLIT_CONFLICT_REASONS = ['inspections', 'actions', 'quickChecks', 'offspring', 'batches', 'daughterChanged'] as const;
+export type SplitConflictReason = (typeof SPLIT_CONFLICT_REASONS)[number];
+
+/** The reasons of a 409 of an undo; unknown ones are left out, a stamp only with daughterChanged. */
+export interface SplitConflict {
+  reasons: SplitConflictReason[];
+  daughterChangedAt?: string;
+}
+
+/** The conflict in the body of a 409 of an undo, empty reasons when the body has none. */
+export function splitConflictOf(body: unknown): SplitConflict {
+  const b = (body ?? {}) as { reasons?: unknown; daughterChangedAt?: unknown };
+  const given = Array.isArray(b.reasons) ? b.reasons : [];
+  const reasons = SPLIT_CONFLICT_REASONS.filter((r) => given.includes(r));
+  const at = b.daughterChangedAt;
+  return reasons.includes('daughterChanged') && typeof at === 'string' && !Number.isNaN(Date.parse(at))
+    ? { reasons, daughterChangedAt: at }
+    : { reasons };
+}
+
 /** Limits of the server (internal/api/split.go, maxNameLen in apiaries.go). */
 export const MAX_SPLIT_FRAMES = 1000;
 export const MAX_HIVE_NAME = 200;
