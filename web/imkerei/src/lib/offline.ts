@@ -38,7 +38,7 @@ import {
   snapshotKeys,
   withSyncLock,
 } from './queue';
-import { boundAccount } from './sync';
+import { accountUnbound, boundAccount } from './sync';
 
 const APIARIES = 'apiaries';
 const roundKey = (apiaryId: string) => `round:${apiaryId}`;
@@ -67,6 +67,16 @@ type StoredApiary = Pick<OfflineApiary, 'id' | 'name' | 'role'>;
 export type Binding = { state: 'bound' } | { state: 'foreign'; count: number } | { state: 'failed' };
 
 /**
+ * A tab that is not bound yet (started without network) works for the
+ * account in meta until /api/me answers; settling that still under the lock
+ * keeps a write waiting for it off the entries of the previous person. A tab
+ * already bound keeps its binding until its own caller decides.
+ */
+function unboundUnderLock(): void {
+  if (boundAccount() === null) accountUnbound();
+}
+
+/**
  * After a successful /api/me. Another account than the stored one with
  * entries waiting (2g-ii-e): nothing changes, not even meta, and the result
  * is 'foreign' with their number; the person decides (discardForeign).
@@ -74,23 +84,30 @@ export type Binding = { state: 'bound' } | { state: 'foreign'; count: number } |
  * copies of the server. Then the account and rights are kept. This waits
  * for a run of another tab (the lock of lib/sync.ts), so that run cannot
  * write an entry of the previous person back afterwards. 'failed' only when
- * IndexedDB failed; then nothing may be sent.
+ * IndexedDB failed; then nothing may be sent. On 'foreign' and 'failed' a
+ * tab not bound yet counts as unbound before the lock is freed.
  */
 export async function bindAccount(me: Me, now = new Date()): Promise<Binding> {
   let result: Binding = { state: 'bound' };
   try {
     await withSyncLock(async () => {
-      const meta = await getMeta();
-      const account = me.account ?? '';
-      if (meta && meta.account !== account) {
-        const count = (await listCommands()).length;
-        if (count > 0) {
-          result = { state: 'foreign', count };
-          return;
+      try {
+        const meta = await getMeta();
+        const account = me.account ?? '';
+        if (meta && meta.account !== account) {
+          const count = (await listCommands()).length;
+          if (count > 0) {
+            result = { state: 'foreign', count };
+            unboundUnderLock();
+            return;
+          }
+          await clearAll();
         }
-        await clearAll();
+        await putMeta({ key: 'me', account, rights: [...me.rights], at: now.toISOString(), roundsAt: meta?.account === account ? meta.roundsAt : undefined });
+      } catch (err) {
+        unboundUnderLock();
+        throw err;
       }
-      await putMeta({ key: 'me', account, rights: [...me.rights], at: now.toISOString(), roundsAt: meta?.account === account ? meta.roundsAt : undefined });
     });
     await refreshQueue();
     return result;

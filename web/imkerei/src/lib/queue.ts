@@ -522,9 +522,12 @@ export function boundAccount(): string | null {
  * The stored entries are this tab's: it bound an account, the store holds
  * that one, and no 412 said the session is of another. Otherwise they may
  * be another person's, so the tab neither shows nor changes their content.
- * Until /api/me answers (the app started without network) the tab works
- * for the account in meta, as offlineMe of lib/offline.ts does; it sends
- * nothing and writes no snapshot before it is bound.
+ * Exception to "not bound means foreign": until /api/me answers in this
+ * tab (the app started without network) it is neither bound nor unbound and
+ * works for the account in meta, as offlineMe of lib/offline.ts does; it
+ * sends nothing and writes no snapshot before it is bound. The first answer
+ * settles it (accountBound/accountUnbound); bindAccount unbinds still under
+ * the lock when it finds another person's entries or fails.
  */
 export async function ownEntries(): Promise<boolean> {
   if (state.wrongAccount) return false;

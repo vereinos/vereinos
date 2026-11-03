@@ -240,6 +240,23 @@ describe('the lock', () => {
     };
   }
 
+  it('a write waiting while a reconnecting tab finds another person\'s entries changes none of them', async () => {
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: fakeLocks() });
+    // Started without network: /api/me never answered, the tab works for the account in meta.
+    await bindAccount(ME);
+    const theirs = await enqueue({ ...createInspectionCommand({ hiveId: 'h1', date: NOW.toISOString() }), kind: 'inspection.create' }, LABEL, 'h1');
+    const before = await store();
+    // The network is back and another person signed in: both wait for the bind's lock.
+    const binding = bindAccount({ ...ME, account: OTHER });
+    const dropped = discard(theirs.id);
+    const added = enqueue({ ...createInspectionCommand({ hiveId: 'h2', date: NOW.toISOString() }), kind: 'inspection.create' }, LABEL, 'h2').catch((err: unknown) => err);
+    expect(await binding).toEqual({ state: 'foreign', count: 1 });
+    await dropped;
+    expect(await added).toBeInstanceOf(ForeignQueueError);
+    expect(await store()).toEqual(before);
+    expect(queueState().own).toBe(false);
+  });
+
   it('"Jetzt senden" frees it before the run takes it: the entry goes', async () => {
     Object.defineProperty(navigator, 'locks', { configurable: true, value: fakeLocks() });
     await bindTab(ME);
