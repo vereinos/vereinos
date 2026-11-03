@@ -14,7 +14,7 @@ import (
 // PATCH of an inspection. Only input fields go; a feeding sends what was
 // entered (amount and unit from enteredAmount and enteredUnit) and none
 // of what the module derives, a status change no fromStatus, a treatment
-// no withdrawalPeriodDays.
+// no withdrawalPeriodDays and quantity and unit as entered.
 func toActionInput(a actionJSON) map[string]any {
 	d := map[string]any{}
 	for k, v := range a.Details {
@@ -34,6 +34,12 @@ func toActionInput(a actionJSON) map[string]any {
 	case "STATUS_CHANGE":
 		delete(d, "fromStatus")
 	case "TREATMENT":
+		if v, ok := d["enteredQuantity"]; ok {
+			d["quantity"] = v
+		}
+		if v, ok := d["enteredUnit"]; ok {
+			d["unit"] = v
+		}
 		delete(d, "withdrawalPeriodDays")
 	}
 	out := map[string]any{"type": a.Type, "details": d}
@@ -220,5 +226,26 @@ func TestUIEchoQuantities(t *testing.T) {
 		if !reflect.DeepEqual(after[a.ID], stored[a.ID]) {
 			t.Errorf("%s %d stored as %v, was %v", a.Type, i, after[a.ID], stored[a.ID])
 		}
+	}
+
+	// A new lot number for the 2.5 ml writes it anew, still with 2.5 ml.
+	body = nil
+	for _, a := range now {
+		in := toActionInput(a)
+		if a.ID == was[2].ID {
+			in["details"].(map[string]any)["lotNumber"] = "L-9"
+		}
+		body = append(body, in)
+	}
+	w = s.call(s.anna, "PATCH", "/api/inspections/"+ins.ID, map[string]any{"actions": body})
+	mustStatus(t, w, http.StatusOK)
+	var changed map[string]any
+	for _, a := range s.inspectionActions(s.anna, ins.ID) {
+		if a.Type == "TREATMENT" && a.Details["lotNumber"] == "L-9" {
+			changed = s.exportedDetails(anna.sub)[a.ID]
+		}
+	}
+	if changed == nil || changed["quantity"] != 2.5 || changed["unit"] != "ml" {
+		t.Errorf("treatment with a new lot number stored as %v, want 2.5 ml", changed)
 	}
 }

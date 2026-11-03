@@ -56,6 +56,10 @@ type Treatment struct {
 	MiteCountBefore      *float64
 	MiteCountAfter       *float64
 	MiteSampleSize       *int
+	// Entered says that Quantity and Unit are as entered (enteredQuantity
+	// of an answer), never the quantity as an answer shows it. It is not
+	// stored.
+	Entered bool
 }
 
 // sameTreatment reports whether old, as stored, and t, as given, say the
@@ -63,22 +67,38 @@ type Treatment struct {
 // product's as it was when old was written. The quantity of old as an
 // answer shows it (ShownTreatmentQuantity) counts as the stored one, so a
 // client that sends back what it read keeps the treatment with its exact
-// quantity, its id and its author.
+// quantity, its id and its author. A quantity t has as entered counts
+// only as itself.
 func sameTreatment(old, t *Treatment) bool {
 	if old == nil || t == nil {
 		return old == t
 	}
-	a, b := *old, *t
+	a, b := *old, *keepStoredQuantity(old, t)
 	a.WithdrawalPeriodDays, b.WithdrawalPeriodDays = nil, nil
+	a.Entered, b.Entered = false, false
 	if a.ProductID != nil && b.ProductID != nil {
 		a.Product, b.Product = "", ""
 	}
-	if a.Quantity != nil && b.Quantity != nil {
-		if q, unit := ShownTreatmentQuantity(*a.Quantity, a.Unit); q == *b.Quantity && unit == b.Unit {
-			a.Quantity, a.Unit = b.Quantity, b.Unit
-		}
-	}
 	return reflect.DeepEqual(a, b)
+}
+
+// keepStoredQuantity returns t, with the quantity and unit of old as
+// stored where t has them as an answer shows old's (ShownTreatmentQuantity)
+// and not as entered. A client that knows only the shown quantity and
+// changes, say, the lot number thus keeps 2.5 ml instead of writing the
+// 3 ml it read: the medicine record (Art. 108 of Regulation (EU) 2019/6)
+// keeps what was recorded. Such a client cannot set the shown quantity
+// itself; one that sends enteredQuantity can.
+func keepStoredQuantity(old, t *Treatment) *Treatment {
+	if old == nil || t == nil || old.Quantity == nil || t.Quantity == nil || t.Entered {
+		return t
+	}
+	if q, unit := ShownTreatmentQuantity(*old.Quantity, old.Unit); q != *t.Quantity || unit != t.Unit {
+		return t
+	}
+	c := *t
+	c.Quantity, c.Unit = old.Quantity, old.Unit
+	return &c
 }
 
 // ShownTreatmentQuantity is quantity q in unit as an answer shows it

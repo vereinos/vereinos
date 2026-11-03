@@ -224,6 +224,18 @@ const created = (i: Inspection) => ({ id: i.id, hiveId: i.hiveId, status: i.stat
  * An in-memory module behind a fetch mock, with the paths and JSON shapes
  * of the Go server. `fail` answers a "METHOD path" with a status instead.
  */
+/** ShownTreatmentQuantity of the module (store/treatments.go): L and ml from 1 L in L to a hundredth, below in whole ml; g to a tenth. */
+export function shownTreatmentQuantity(q: number, unit: string): { quantity: number; unit: string } {
+  let shown = q;
+  let shownUnit = unit;
+  if (unit === 'L' || unit === 'ml') {
+    const litres = unit === 'ml' ? q / 1000 : q;
+    if (litres < 1) [shown, shownUnit] = [Math.round(litres * 1000), 'ml'];
+    else [shown, shownUnit] = [Math.round(litres * 100) / 100, 'L'];
+  } else if (unit === 'g') shown = Math.round(q * 10) / 10;
+  return shown === 0 && q > 0 ? { quantity: q, unit } : { quantity: shown, unit: shownUnit };
+}
+
 export class FakeServer {
   me: Me = { ...ME };
   apiaries: Apiary[] = [];
@@ -342,7 +354,14 @@ export class FakeServer {
       details = p
         ? { ...rest, productId: p.id, product: p.name, ...(p.withdrawalPeriodDays === null ? {} : { withdrawalPeriodDays: p.withdrawalPeriodDays }) }
         : rest;
-      if (details.unit === 'l') details.unit = 'L';
+      // It stores the quantity as entered and shows it as ShownTreatmentQuantity rounds it.
+      const { enteredQuantity, enteredUnit, ...shown } = details;
+      details = shown;
+      const q = typeof enteredQuantity === 'number' ? enteredQuantity : details.quantity;
+      const unit = typeof enteredQuantity === 'number' ? String(enteredUnit) : String(details.unit);
+      if (typeof q === 'number') {
+        details = { ...details, ...shownTreatmentQuantity(q, unit), enteredQuantity: q, enteredUnit: unit };
+      }
     }
     if (input.type === 'STATUS_CHANGE') details = { fromStatus: hive.status, ...details };
     const notes = input.type === 'NOTE' ? String(details.content) : input.notes;

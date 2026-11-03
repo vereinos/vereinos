@@ -21,7 +21,9 @@ const FEEDING_DERIVED = ['density', 'sugarContent', 'amountG', 'sugarG'];
  * only input fields. A feeding sends what was entered (amount and unit from
  * enteredAmount and enteredUnit; the answer shows them converted to L or
  * ml) and nothing the module derives; a status change no fromStatus (the
- * module keeps it); a treatment no withdrawalPeriodDays. With the same
+ * module keeps it); a treatment no withdrawalPeriodDays, and quantity and
+ * unit from enteredQuantity and enteredUnit (the answer shows them rounded,
+ * 2.5 ml as 3 ml). With the same
  * fields the module keeps the action with its id and author
  * (modules/imkerei/internal/api/ui_echo_test.go).
  */
@@ -37,6 +39,8 @@ export function toActionInput(a: Action): ActionInput {
       delete details.fromStatus;
       break;
     case 'TREATMENT':
+      if (details.enteredQuantity !== undefined) details.quantity = details.enteredQuantity;
+      if (details.enteredUnit !== undefined) details.unit = details.enteredUnit;
       delete details.withdrawalPeriodDays;
       break;
   }

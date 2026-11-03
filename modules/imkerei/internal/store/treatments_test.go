@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -322,5 +323,37 @@ func TestShownTreatmentQuantity(t *testing.T) {
 		if sameTreatment(stored, &Treatment{Product: "Milchsäure", Quantity: ref(tc.otherShown), Unit: tc.shownUnit}) {
 			t.Errorf("%v %s: %v %s is the same", tc.q, tc.unit, tc.otherShown, tc.shownUnit)
 		}
+	}
+}
+
+// TestKeepStoredQuantity: a quantity as an answer shows it takes back the
+// stored one, also when other fields change; one as entered stays.
+func TestKeepStoredQuantity(t *testing.T) {
+	stored := &Treatment{Product: "Milchsäure", Quantity: ref(2.5), Unit: "ml", LotNumber: ref("L1")}
+	for _, tc := range []struct {
+		name string
+		t    *Treatment
+		q    *float64
+		unit string
+		same bool
+	}{
+		{"shown, other lot", &Treatment{Product: "Milchsäure", Quantity: ref(3.0), Unit: "ml", LotNumber: ref("L2")}, ref(2.5), "ml", false},
+		{"shown", &Treatment{Product: "Milchsäure", Quantity: ref(3.0), Unit: "ml", LotNumber: ref("L1")}, ref(2.5), "ml", true},
+		{"entered as stored", &Treatment{Product: "Milchsäure", Quantity: ref(2.5), Unit: "ml", LotNumber: ref("L1"), Entered: true}, ref(2.5), "ml", true},
+		{"entered as shown", &Treatment{Product: "Milchsäure", Quantity: ref(3.0), Unit: "ml", LotNumber: ref("L1"), Entered: true}, ref(3.0), "ml", false},
+		{"other quantity", &Treatment{Product: "Milchsäure", Quantity: ref(2.0), Unit: "ml", LotNumber: ref("L1")}, ref(2.0), "ml", false},
+		{"shown in another unit", &Treatment{Product: "Milchsäure", Quantity: ref(3.0), Unit: "g", LotNumber: ref("L1")}, ref(3.0), "g", false},
+		{"without quantity", &Treatment{Product: "Milchsäure", Unit: "ml", LotNumber: ref("L1")}, nil, "ml", false},
+	} {
+		got := keepStoredQuantity(stored, tc.t)
+		if !reflect.DeepEqual(got.Quantity, tc.q) || got.Unit != tc.unit {
+			t.Errorf("%s: %v %s, want %v %s", tc.name, got.Quantity, got.Unit, tc.q, tc.unit)
+		}
+		if same := sameTreatment(stored, tc.t); same != tc.same {
+			t.Errorf("%s: same %v, want %v", tc.name, same, tc.same)
+		}
+	}
+	if keepStoredQuantity(nil, stored) != stored || keepStoredQuantity(stored, nil) != nil {
+		t.Error("without one of them")
 	}
 }

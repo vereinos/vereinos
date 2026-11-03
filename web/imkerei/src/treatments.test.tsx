@@ -10,6 +10,7 @@ import {
   hive,
   inspection,
   ME_SUB,
+  shownTreatmentQuantity,
   treatmentProduct,
 } from './test/fake-server';
 import { button, click, controls, field, flush, queryButton, renderApp, submit, type } from './test/helpers';
@@ -85,7 +86,7 @@ async function newTreatment(_server: FakeServer, day = '2026-10-28') {
 }
 
 describe('a treatment at a hive', () => {
-  it('sends product, amount with a comma, unit of the product and lot; the list shows them', async () => {
+  it('sends product, amount with a comma, unit of the product and lot; the list shows them rounded', async () => {
     const server = new FakeServer().install();
     seed(server);
     const { app, d } = await newTreatment(server);
@@ -104,10 +105,20 @@ describe('a treatment at a hive', () => {
     await submit(d, 'Speichern');
     const body = server.lastBody('POST', '/api/actions');
     expect(body.type).toBe('TREATMENT');
-    expect(body.details).toEqual({ type: 'TREATMENT', product: 'VarroMed', productId: VARROMED, quantity: 2.5, unit: 'ml', lotNumber: 'AB12' });
+    expect(body.details).toEqual({
+      type: 'TREATMENT',
+      product: 'VarroMed',
+      productId: VARROMED,
+      quantity: 2.5,
+      unit: 'ml',
+      enteredQuantity: 2.5,
+      enteredUnit: 'ml',
+      lotNumber: 'AB12',
+    });
     expect(document.querySelector('dialog[open]')).toBeNull();
-    expect(app.text()).toContain('2,5 ml VarroMed Ch. AB12');
-    expect(controls(app.container)).toContain('Behandlung 2,5 ml VarroMed Ch. AB12 bearbeiten');
+    // The list shows it as the module answers: rounded, like Stockkarte.
+    expect(app.text()).toContain('3 ml VarroMed Ch. AB12');
+    expect(controls(app.container)).toContain('Behandlung 3 ml VarroMed Ch. AB12 bearbeiten');
   });
 
   it('"Anderes Mittel" needs a name, then sends productId null; without amount quantity is null', async () => {
@@ -218,6 +229,8 @@ describe('a treatment at a hive', () => {
       productId: VARROMED,
       quantity: 40,
       unit: 'ml',
+      enteredQuantity: 40,
+      enteredUnit: 'ml',
       lotNumber: 'L1',
       duration: '3 Wochen',
       miteCountMethod: 'NATURAL_DROP',
@@ -225,6 +238,58 @@ describe('a treatment at a hive', () => {
       miteCountAfter: 3,
       miteSampleSize: 300,
     });
+  });
+
+  it.each([
+    { stored: 2.5, unit: 'ml', shown: '3 ml', dose: '2.5', sent: 'ml' },
+    { stored: 1500, unit: 'ml', shown: '1,5 L', dose: '1500', sent: 'ml' },
+    { stored: 1.25, unit: 'L', shown: '1,25 L', dose: '1.25', sent: 'L' },
+    { stored: 12.34, unit: 'g', shown: '12,3 g', dose: '12.34', sent: 'g' },
+  ])('changing only the lot of $stored $unit sends the quantity as stored, not as shown ($shown)', async ({ stored, unit, shown, dose, sent }) => {
+    const server = new FakeServer().install();
+    const display = shownTreatmentQuantity(stored, unit);
+    seed(server, [
+      action({
+        id: 'x2',
+        type: 'TREATMENT',
+        details: { type: 'TREATMENT', product: 'VarroMed', productId: VARROMED, ...display, enteredQuantity: stored, enteredUnit: unit, lotNumber: 'L1' },
+      }),
+    ]);
+    const app = await renderApp({ path: '/hives/h1' });
+    await click(button(app.container, `Behandlung ${shown} VarroMed Ch. L1 bearbeiten`));
+    const d = dialog();
+    expect(field(d, 'Menge (optional)').value).toBe(dose);
+    await type(field(d, 'Charge (optional)'), 'L2');
+    await submit(d, 'Speichern');
+    expect(server.lastBody('PUT', '/api/actions/x2').details).toMatchObject({ quantity: stored, unit: sent, enteredQuantity: stored, enteredUnit: sent, lotNumber: 'L2' });
+    // The list still shows it rounded.
+    expect(controls(app.container)).toContain(`Behandlung ${shown} VarroMed Ch. L2 bearbeiten`);
+  });
+
+  it('2.5 ml set to the 3 ml it shows goes as entered, so the module takes 3 ml', async () => {
+    const server = new FakeServer().install();
+    seed(server, [
+      action({
+        id: 'x2',
+        type: 'TREATMENT',
+        details: { type: 'TREATMENT', product: 'VarroMed', productId: VARROMED, quantity: 3, unit: 'ml', enteredQuantity: 2.5, enteredUnit: 'ml' },
+      }),
+    ]);
+    const app = await renderApp({ path: '/hives/h1' });
+    await click(button(app.container, 'Behandlung 3 ml VarroMed bearbeiten'));
+    const d = dialog();
+    await type(field(d, 'Menge (optional)'), '3');
+    await submit(d, 'Speichern');
+    expect(server.lastBody('PUT', '/api/actions/x2').details).toMatchObject({ quantity: 3, unit: 'ml', enteredQuantity: 3, enteredUnit: 'ml' });
+  });
+
+  it('toActionInput sends the quantity of a treatment as stored', () => {
+    const a = action({
+      id: 'x4',
+      type: 'TREATMENT',
+      details: { type: 'TREATMENT', product: 'VarroMed', quantity: 3, unit: 'ml', enteredQuantity: 2.5, enteredUnit: 'ml', withdrawalPeriodDays: 0 },
+    });
+    expect(toActionInput(a).details).toEqual({ type: 'TREATMENT', product: 'VarroMed', quantity: 2.5, unit: 'ml', enteredQuantity: 2.5, enteredUnit: 'ml' });
   });
 
   it('a product that is gone shows as "Anderes Mittel" with its stored name', async () => {
@@ -319,7 +384,10 @@ describe('a treatment at an inspection', () => {
     expect(app.text()).toContain('2 Stk. CheckMite+');
     await submit(app.container, 'Speichern');
     expect(server.lastBody('POST', '/api/inspections').actions).toEqual([
-      { type: 'TREATMENT', details: { type: 'TREATMENT', product: 'CheckMite+', productId: CHECKMITE, quantity: 2, unit: 'pcs' } },
+      {
+        type: 'TREATMENT',
+        details: { type: 'TREATMENT', product: 'CheckMite+', productId: CHECKMITE, quantity: 2, unit: 'pcs', enteredQuantity: 2, enteredUnit: 'pcs' },
+      },
     ]);
   });
 
@@ -339,7 +407,19 @@ describe('a treatment at an inspection', () => {
     await submit(dialog(), 'Übernehmen');
     await submit(app.container, 'Speichern');
     expect(server.lastBody('PATCH', '/api/inspections/i1').actions).toEqual([
-      { type: 'TREATMENT', details: { type: 'TREATMENT', product: 'VarroMed', productId: VARROMED, quantity: 50, unit: 'ml', lotNumber: 'C7' } },
+      {
+        type: 'TREATMENT',
+        details: {
+          type: 'TREATMENT',
+          product: 'VarroMed',
+          productId: VARROMED,
+          quantity: 50,
+          unit: 'ml',
+          enteredQuantity: 50,
+          enteredUnit: 'ml',
+          lotNumber: 'C7',
+        },
+      },
     ]);
 
     // Without network: opening and applying it unchanged keeps saving on.
