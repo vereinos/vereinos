@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
 )
 
 func TestConfigFromEnv(t *testing.T) {
@@ -280,6 +282,99 @@ func TestRunRefusesMapTiles(t *testing.T) {
 	t.Setenv("IMKEREI_ADDR", "127.0.0.1:0")
 	err := run(slog.New(slog.DiscardHandler))
 	if err == nil || !strings.Contains(err.Error(), "IMKEREI_MAP_TILES") {
+		t.Fatalf("run = %v", err)
+	}
+	if entries, _ := os.ReadDir(os.Getenv("IMKEREI_DATA")); len(entries) != 0 {
+		t.Errorf("database opened before the check: %v", entries)
+	}
+}
+
+// TestGeocoderConfig: IMKEREI_GEOCODER takes https or http on the loopback
+// (the test core), a path but no query, fragment, credentials or
+// placeholders; everything else stops the start. Without a map there is
+// no address search.
+func TestGeocoderConfig(t *testing.T) {
+	def := configFromEnv(func(string) string { return "" })
+	if def.geocoder != "https://nominatim.openstreetmap.org" {
+		t.Fatalf("default geocoder = %q", def.geocoder)
+	}
+	osm := &api.MapConfig{Tiles: def.mapTiles, Origin: "https://tile.openstreetmap.org"}
+	for _, tc := range []struct {
+		name, raw   string
+		url, origin string // "" with ok: off
+		ok          bool
+	}{
+		{"default", def.geocoder, "https://nominatim.openstreetmap.org", "https://nominatim.openstreetmap.org", true},
+		{"off", "off", "", "", true},
+		{"own instance with path", "https://x/nominatim/", "https://x/nominatim", "https://x", true},
+		{"upper case host", "https://Geo.Verein.example:8443/osm", "https://geo.verein.example:8443/osm", "https://geo.verein.example:8443", true},
+		{"trailing slash", "https://geo.example/", "https://geo.example", "https://geo.example", true},
+		{"test core", "http://geocoder-test2345.localhost:8399", "http://geocoder-test2345.localhost:8399", "http://geocoder-test2345.localhost:8399", true},
+		{"localhost", "http://localhost:8080", "http://localhost:8080", "http://localhost:8080", true},
+		{"loopback ipv6", "http://[::1]:8080/n", "http://[::1]:8080/n", "http://[::1]:8080", true},
+		{"http elsewhere", "http://example.org", "", "", false},
+		{"http localhost lookalike", "http://localhost.example.org", "", "", false},
+		{"query", "https://geo.example/?key=abc", "", "", false},
+		{"empty query", "https://geo.example/?", "", "", false},
+		{"fragment", "https://geo.example/#x", "", "", false},
+		{"credentials", "https://user:pw@geo.example", "", "", false},
+		{"user only", "https://user@geo.example", "", "", false},
+		{"placeholder", "https://geo.example/{q}", "", "", false},
+		{"open brace", "https://geo.example/{", "", "", false},
+		{"semicolon in host", "https://a.example;connect-src *", "", "", false},
+		{"semicolon no space", "https://a.example;script-src*", "", "", false},
+		{"space in host", "https://a.example script-src", "", "", false},
+		{"space in path", "https://a.example/a b", "", "", false},
+		{"quote in host", "https://a.example'unsafe-inline'", "", "", false},
+		{"wildcard host", "https://*.example", "", "", false},
+		{"encoded space in host", "https://a.example%20data:", "", "", false},
+		{"port zero", "https://geo.example:0", "", "", false},
+		{"ftp", "ftp://geo.example", "", "", false},
+		{"javascript", "javascript:alert(1)", "", "", false},
+		{"no URL", "nominatim", "", "", false},
+		{"no host", "https:///search", "", "", false},
+		{"upper case off", "OFF", "", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, err := geocoderConfig(tc.raw, osm)
+			if !tc.ok {
+				if err == nil || !strings.Contains(err.Error(), "IMKEREI_GEOCODER") {
+					t.Fatalf("geocoderConfig(%q) = %+v, %v", tc.raw, g, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("geocoderConfig(%q): %v", tc.raw, err)
+			}
+			if tc.url == "" {
+				if g != nil {
+					t.Fatalf("off: %+v", g)
+				}
+				return
+			}
+			if g == nil || g.URL != tc.url || g.Origin != tc.origin {
+				t.Fatalf("geocoderConfig(%q) = %+v", tc.raw, g)
+			}
+		})
+	}
+	// The search sits above the map: map off is geocoder off, yet a wrong
+	// URL still stops the start.
+	if g, err := geocoderConfig(def.geocoder, nil); g != nil || err != nil {
+		t.Errorf("map off: %+v, %v", g, err)
+	}
+	if _, err := geocoderConfig("http://example.org", nil); err == nil {
+		t.Error("map off: a wrong URL passes")
+	}
+}
+
+// TestRunRefusesGeocoder: a wrong geocoder stops the start before the
+// database opens (exit 1 in main).
+func TestRunRefusesGeocoder(t *testing.T) {
+	t.Setenv("IMKEREI_GEOCODER", "https://geo.example/?key=1")
+	t.Setenv("IMKEREI_DATA", t.TempDir())
+	t.Setenv("IMKEREI_ADDR", "127.0.0.1:0")
+	err := run(slog.New(slog.DiscardHandler))
+	if err == nil || !strings.Contains(err.Error(), "IMKEREI_GEOCODER") {
 		t.Fatalf("run = %v", err)
 	}
 	if entries, _ := os.ReadDir(os.Getenv("IMKEREI_DATA")); len(entries) != 0 {

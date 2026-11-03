@@ -175,7 +175,21 @@
         "hit": "{{name}} – {{region}}, {{country}}",
         "hitNoRegion": "{{name}}, {{country}}",
         "source": "Ortsdaten:",
-        "moved": "Karte zu {{name}} verschoben. Tippe jetzt auf den genauen Standort."
+        "moved": "Karte zu {{name}} verschoben. Tippe jetzt auf den genauen Standort.",
+        "tooLong": "Die Ortssuche nimmt höchstens 64 Zeichen. Für eine Adresse nimm „Adresse online suchen“.",
+        "noneOnline": "Keine Orte gefunden. Straßen und Adressen findet „Adresse online suchen“."
+      },
+      "online": {
+        "submit": "Adresse online suchen",
+        "hint": "Sucht bei {{host}}. Der Dienst sieht deine IP-Adresse und den Suchbegriff.",
+        "tooShort": "Gib für die Adresssuche 3 bis 200 Zeichen ein.",
+        "searching": "Adresssuche läuft …",
+        "count_one": "{{count}} Adresse gefunden.",
+        "count_other": "{{count}} Adressen gefunden.",
+        "none": "Keine Adressen gefunden.",
+        "failed": "Die Adresssuche hat nicht geklappt. Versuche es gleich noch einmal oder wähle den Ort direkt auf der Karte.",
+        "hits": "Gefundene Adressen",
+        "source": "Suchdaten"
       }
     },
     "view": {

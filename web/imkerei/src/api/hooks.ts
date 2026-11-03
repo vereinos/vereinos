@@ -6,6 +6,7 @@
 import { keepPreviousData, type MutateOptions, onlineManager, QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { geocode } from '@/lib/geocoder';
 import { applyStep, currentOf, type StoredBatch } from '@/lib/batch-local';
 import {
   bindAccount,
@@ -1054,6 +1055,16 @@ export function usePlaceSearch(q: string | null) {
     gcTime: 0,
     retry: false,
   });
+}
+
+/**
+ * The address search online on a click: a mutation, so nothing is fetched
+ * again or retried and nothing is kept beyond the cache of lib/geocoder;
+ * networkMode "always", so a search without network fails at once instead
+ * of going out later by itself.
+ */
+export function useGeocoderSearch(base: string, language: 'de' | 'en') {
+  return useMutation({ mutationFn: (q: string) => geocode(base, q, language), retry: false, networkMode: 'always' });
 }
 
 export function useFrameSizes() {

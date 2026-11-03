@@ -409,6 +409,34 @@ func TestVosRecords(t *testing.T) {
 	if !found {
 		t.Error("map-tiles is not in /vos/records")
 	}
+	// 2h-iii-b: the address search online goes from the browser to the
+	// geocoder on a click; the module keeps nothing.
+	found = false
+	for i, rec := range out.Records {
+		if rec.ID != "geocoder" {
+			continue
+		}
+		found = true
+		if rec.Storage != "browser" {
+			t.Errorf("geocoder storage = %q", rec.Storage)
+		}
+		for field, want := range map[string]map[string]string{
+			"purpose":         {"de": "Stand-Ort über eine Adresse auf der Karte finden, nur auf Klick", "en": "by an address, on a click only"},
+			"data_categories": {"de": "Suchbegriff, also oft die Gegend oder Adresse des Stands", "en": "search text, so often the area or address of the apiary"},
+			"recipients":      {"de": "Betreiber des Geocoders (Standard: OpenStreetMap Foundation, UK", "en": "Operator of the geocoder (default: OpenStreetMap Foundation, UK"},
+			"retention":       {"de": "Beim Modul keine Speicherung; beim Dienst nach dessen Datenschutzerklärung", "en": "No storage at the module; at the service by its privacy policy"},
+		} {
+			text := raw.Records[i][field].(map[string]any)
+			for lang, w := range want {
+				if got, _ := text[lang].(string); !strings.Contains(got, w) {
+					t.Errorf("geocoder %s (%s) = %q, want %q", field, lang, got, w)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Error("geocoder is not in /vos/records")
+	}
 	// The browser deletes expired entries only when the module opens or syncs:
 	// the retention says so instead of promising "at most".
 	for i, rec := range out.Records {

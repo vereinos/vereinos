@@ -186,7 +186,7 @@ func TestUI(t *testing.T) {
 		h := w.Header()
 		csp := ""
 		if built {
-			csp = webui.CSP(issuer, "")
+			csp = webui.CSP(issuer, "", "")
 		}
 		if h.Get("Content-Security-Policy") != csp || h.Get("Cache-Control") != "no-store" || h.Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("%s: headers %v", path, h)

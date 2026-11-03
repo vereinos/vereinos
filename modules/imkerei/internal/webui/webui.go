@@ -29,18 +29,22 @@ var static embed.FS
 const indexFile = "index.html"
 
 // CSP is the policy of the shell: the default CSP of the ingress
-// (core/internal/ingress/proxy.go) with images from the tile server too.
-// core is the origin of the core (top bar), tiles that of the tile server
-// or "" without a map. No style-src: Leaflet sets styles through the
-// CSSOM, which the CSP does not block.
-func CSP(core, tiles string) string {
-	src := func(origin string) string {
-		if origin == "" {
-			return "'self'"
+// (core/internal/ingress/proxy.go) with images from the tile server and
+// requests to the geocoder too. core is the origin of the core (top bar),
+// tiles that of the tile server or "" without a map, geocoder that of the
+// address search online or "" when it is off. No style-src: Leaflet sets
+// styles through the CSSOM, which the CSP does not block.
+func CSP(core, tiles, geocoder string) string {
+	src := func(origins ...string) string {
+		out := "'self'"
+		for _, o := range origins {
+			if o != "" {
+				out += " " + o
+			}
 		}
-		return "'self' " + origin
+		return out
 	}
-	return "default-src 'self'; script-src " + src(core) + "; connect-src " + src(core) +
+	return "default-src 'self'; script-src " + src(core) + "; connect-src " + src(core, geocoder) +
 		"; img-src " + src(tiles) + "; frame-ancestors 'none'"
 }
 
