@@ -1,4 +1,4 @@
-import type { Request } from '@playwright/test';
+import type { Locator, Request } from '@playwright/test';
 import { env } from '../../src/env.ts';
 import { expect, test } from '../../src/check.ts';
 import { names, signIn, t } from './steps.ts';
@@ -45,6 +45,7 @@ test('Karte', async ({ page, vos }, info) => {
   const longitude = page.getByLabel(t('apiary.field.longitude'), { exact: true });
   await expect(latitude).toHaveValue(/^-?\d{1,2}(\.\d{1,6})?$/);
   await expect(longitude).toHaveValue(/^-?\d{1,3}(\.\d{1,6})?$/);
+  await expectTokens(picker);
   await vos.check('Ort auf der Karte gewählt');
 
   await page.getByRole('button', { name: t('action.create'), exact: true }).click();
@@ -65,6 +66,7 @@ test('Karte', async ({ page, vos }, info) => {
   const credit = map.locator('.leaflet-control-attribution');
   await expect(credit).toContainText(`© ${t('apiary.map.osm')}`);
   await expect(credit.getByRole('link', { name: t('apiary.map.osm') })).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
+  await expectTokens(map);
   await vos.check('Karte am Stand');
 
   // The shell of the module allows images from the tile host (the CSP of
@@ -78,3 +80,29 @@ test('Karte', async ({ page, vos }, info) => {
     expect((await r.allHeaders())['referer'], r.url()).toBe(origin);
   }
 });
+
+/**
+ * The controls of the map carry the M3 tokens, not Leaflet's own colours.
+ * leaflet.css is loaded with the map, after the CSS of the module, and
+ * wins every tie of specificity (it made the attribution bar white in the
+ * dark theme). Compared with the token as the browser resolves it.
+ */
+async function expectTokens(map: Locator) {
+  const parts: [string, string, string, string][] = [
+    ['.leaflet-control-attribution', 'background-color', 'var(--color-surface-container)', 'attribution'],
+    ['.leaflet-control-attribution', 'color', 'var(--color-on-surface)', 'attribution text'],
+    ['.leaflet-bar a', 'background-color', 'var(--color-surface-container)', 'zoom button'],
+    ['.leaflet-bar', 'border-top-color', 'var(--color-outline)', 'zoom bar'],
+  ];
+  const seen = await map.evaluate((el, parts) => {
+    const probe = el.appendChild(document.createElement('span'));
+    const out = parts.map(([sel, prop, token, part]) => {
+      probe.style.setProperty(prop, token);
+      const want = getComputedStyle(probe).getPropertyValue(prop);
+      return { part, want, got: getComputedStyle(el.querySelector(sel)!).getPropertyValue(prop) };
+    });
+    probe.remove();
+    return out;
+  }, parts);
+  for (const { part, got, want } of seen) expect(got, part).toBe(want);
+}

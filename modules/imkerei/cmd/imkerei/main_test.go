@@ -221,6 +221,19 @@ func TestMapConfig(t *testing.T) {
 		{"javascript", "javascript:{z}{x}{y}", "", false},
 		{"credentials", "https://user:pw@tile.example/{z}/{x}/{y}.png", "", false},
 		{"empty off", "OFF", "", false},
+		{"semicolon in host", "https://a.example;object-src */{z}/{x}/{y}.png", "", false},
+		{"semicolon no space", "https://a.example;script-src*/{z}/{x}/{y}.png", "", false},
+		{"quote in host", "https://a.example'unsafe-inline'/{z}/{x}/{y}.png", "", false},
+		{"comma in host", "https://a.example,b.example/{z}/{x}/{y}.png", "", false},
+		{"wildcard host", "https://*.example/{z}/{x}/{y}.png", "", false},
+		{"space in host", "https://a.example script-src/{z}/{x}/{y}.png", "", false},
+		{"encoded space in host", "https://a.example%20data:/{z}/{x}/{y}.png", "", false},
+		{"underscore in host", "https://a_b.example/{z}/{x}/{y}.png", "", false},
+		{"ipv6 zone", "http://[fe80::1%25eth0]:8080/{z}/{x}/{y}.png", "", false},
+		{"port zero", "https://tile.example:0/{z}/{x}/{y}.png", "", false},
+		{"port too big", "https://tile.example:65536/{z}/{x}/{y}.png", "", false},
+		{"port leading zero", "https://tile.example:08443/{z}/{x}/{y}.png", "", false},
+		{"https ip", "https://203.0.113.7/{z}/{x}/{y}.png", "https://203.0.113.7", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, err := mapConfig(tc.tiles, "Kacheln: Verein")

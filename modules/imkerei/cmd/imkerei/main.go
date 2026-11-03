@@ -14,6 +14,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -92,6 +94,9 @@ func mapConfig(tiles, attribution string) (*api.MapConfig, error) {
 	if u.Host == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
 		return nil, bad("not a URL of a tile server")
 	}
+	if !validHost(u.Hostname()) || !validPort(u.Port()) {
+		return nil, bad("the host must be a host name or an IP address, the port a number")
+	}
 	switch u.Scheme {
 	case "https":
 	case "http":
@@ -102,6 +107,27 @@ func mapConfig(tiles, attribution string) (*api.MapConfig, error) {
 		return nil, bad("https only")
 	}
 	return &api.MapConfig{Tiles: tiles, Origin: u.Scheme + "://" + strings.ToLower(u.Host), Attribution: attribution}, nil
+}
+
+// hostName is a DNS name in lower case: the host goes into the CSP, where
+// ";", "'", ",", "*" or a space would change the policy.
+var hostName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
+
+// validHost reports a host name or an IP address without a zone.
+func validHost(host string) bool {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.Zone() == ""
+	}
+	return hostName.MatchString(strings.ToLower(host))
+}
+
+// validPort reports an empty port or a number from 1 to 65535.
+func validPort(port string) bool {
+	if port == "" {
+		return true
+	}
+	n, err := strconv.Atoi(port)
+	return err == nil && n >= 1 && n <= 65535 && strconv.Itoa(n) == port
 }
 
 // loopback reports a loopback IP, localhost and *.localhost.
