@@ -29,10 +29,12 @@ export function PlaceSearch({ onSelect }: { onSelect: (place: Place) => void }) 
   const [query, setQuery] = useState<string | null>(null);
   const [tooShort, setTooShort] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  const [moved, setMoved] = useState<string | null>(null);
   const result = usePlaceSearch(query);
 
   function search() {
     const q = text.trim();
+    setMoved(null);
     if ([...q].length < MIN_QUERY) {
       setTooShort(true);
       setListOpen(false);
@@ -52,6 +54,7 @@ export function PlaceSearch({ onSelect }: { onSelect: (place: Place) => void }) 
 
   function choose(place: Place) {
     setListOpen(false);
+    setMoved(place.name);
     onSelect(place);
   }
 
@@ -62,6 +65,7 @@ export function PlaceSearch({ onSelect }: { onSelect: (place: Place) => void }) 
   else if (listOpen && result.isError) status = t('apiary.map.search.failed');
   else if (listOpen && result.isSuccess)
     status = hits.length === 0 ? t('apiary.map.search.none') : t('apiary.map.search.count', { count: hits.length });
+  else if (moved !== null) status = t('apiary.map.search.moved', { name: moved });
   const failed = !tooShort && listOpen && !result.isFetching && result.isError;
 
   return (

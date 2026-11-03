@@ -341,7 +341,7 @@ func coord(s string) (string, error) {
 	}
 	r := math.Round(v*1e4) / 1e4
 	if r == 0 {
-		r = 0 // no "-0"
+		r = 0 // -0 == 0 holds; this turns -0 into +0, FormatFloat would write "-0"
 	}
 	return strconv.FormatFloat(r, 'f', -1, 64), nil
 }

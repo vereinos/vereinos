@@ -58,6 +58,7 @@ test('Karte', async ({ page, vos }, info) => {
   const beforeHit = tiles.length;
   await hit.click();
   await expect(hits).toHaveCount(0);
+  await expect(search.getByText(t('apiary.map.search.moved', { name: 'Chemnitz' }), { exact: true })).toBeVisible();
   await expect(picker).toBeFocused();
   await expect
     .poll(() => tiles.slice(beforeHit).some((r) => /^\/11\/\d+\/\d+\.png$/.test(new URL(r.url()).pathname)), {

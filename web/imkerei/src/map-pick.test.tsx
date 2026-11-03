@@ -252,11 +252,11 @@ describe('place search above the map', () => {
   it('appears only with the open map, with label, placeholder and the credit of GeoNames', async () => {
     server();
     const app = await renderApp({ path: '/apiaries/create' });
-    expect(app.text()).not.toContain('Ort suchen');
+    expect(app.text()).not.toContain('Karte zu einem Ort verschieben');
     expect(app.container.querySelector('[role="search"]')).toBeNull();
     await openMap(app.container);
-    const q = field(app.container, 'Ort suchen');
-    expect(q.placeholder).toBe('Gemeinde oder Ort');
+    const q = field(app.container, 'Karte zu einem Ort verschieben');
+    expect(q.placeholder).toBe('Gemeinde oder Ortsteil suchen');
     expect(q.maxLength).toBe(64);
     expect(q.closest('[role="search"]')).not.toBeNull();
     expect(app.text()).toContain('Ortsdaten: GeoNames (CC BY 4.0)');
@@ -271,7 +271,7 @@ describe('place search above the map', () => {
     s.places = [CHEMNITZ, CHEMNITZ_MV];
     const app = await renderApp({ path: '/apiaries/create' });
     await openMap(app.container);
-    const q = field(app.container, 'Ort suchen');
+    const q = field(app.container, 'Karte zu einem Ort verschieben');
     await type(q, 'C');
     await type(q, 'Chem');
     await type(q, 'Chemnitz');
@@ -298,7 +298,7 @@ describe('place search above the map', () => {
     s.places = [CHEMNITZ, CHEMNITZ_MV];
     const app = await renderApp({ path: '/apiaries/create' });
     await openMap(app.container);
-    await type(field(app.container, 'Ort suchen'), 'Chemnitz');
+    await type(field(app.container, 'Karte zu einem Ort verschieben'), 'Chemnitz');
     await click(button(app.container, 'Suchen'));
 
     await click(hitList(app.container)!.querySelector('button'));
@@ -309,6 +309,9 @@ describe('place search above the map', () => {
     expect(fake.state.marker).toBeNull();
     expect(value(app.container, 'Breitengrad')).toBe('');
     expect(value(app.container, 'Längengrad')).toBe('');
+    expect(app.container.querySelector('[role="search"] [aria-live="polite"]')?.textContent).toBe(
+      'Karte zu Chemnitz verschoben. Tippe jetzt auf den genauen Standort.',
+    );
 
     // The other one, at zoom 13; then the first again after the person moved the map.
     await click(button(app.container, 'Suchen'));
@@ -330,7 +333,7 @@ describe('place search above the map', () => {
     const s = server();
     const app = await renderApp({ path: '/apiaries/create' });
     await openMap(app.container);
-    const q = field(app.container, 'Ort suchen');
+    const q = field(app.container, 'Karte zu einem Ort verschieben');
     const status = () => app.container.querySelector('[role="search"] [aria-live="polite"]')?.textContent;
 
     await type(q, ' x ');
@@ -363,11 +366,12 @@ describe('place search above the map', () => {
     await click(button(app.container, 'Choose the place on the map'));
     await until(() => fake.state.map !== null);
     await flush();
-    await type(field(app.container, 'Find a place'), 'Chem');
+    await type(field(app.container, 'Move the map to a place'), 'Chem');
     await click(button(app.container, 'Search'));
     expect(app.text()).toContain('1 place found.');
     expect(app.text()).toContain('Place data: GeoNames (CC BY 4.0)');
-    expect(button(app.container, 'Chemnitz – Sachsen, DEKreisfreie Stadt Chemnitz')).toBeDefined();
+    await click(button(app.container, 'Chemnitz – Sachsen, DEKreisfreie Stadt Chemnitz'));
+    expect(app.text()).toContain('Map moved to Chemnitz. Now tap the exact spot.');
   });
 
   it('is not there without a map: map off or no network', async () => {
