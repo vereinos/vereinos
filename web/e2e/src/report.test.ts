@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Finding, Kind } from './findings.ts';
-import { EXIT, MAX_LINES, markdown, sameKey, summarize, where, type Run } from './report.ts';
+import { EXIT, MAX_LINES, flowTable, markdown, sameKey, summarize, where, type Run } from './report.ts';
 
 const shot = 'screenshots/x/01-a.png';
 const finding = (kind: Kind, detail = `${kind} detail`): Finding => ({ kind, page: '/', step: 'Schritt', detail, screenshot: shot });
@@ -107,4 +107,114 @@ test('report.md counts hints and known findings, but they do not fail the run', 
   const md = markdown(r);
   assert.match(md, /Hinweise, kein Fehler: axe moderate\/minor 1, axe ungeprüft 1, Ziele < 48 px \(mobil\) 1/);
   assert.match(md, /Ausgenommen: 1 bekannter Befund nach web\/e2e\/allow\.ts/);
+});
+
+const PROJECTS = ['desktop-dunkel', 'desktop-hell', 'mobile-dunkel', 'mobile-hell'];
+const FLOWS = [
+  'imkerei/am-stand',
+  'imkerei/bestand',
+  'imkerei/durchsicht',
+  'imkerei/ernte',
+  'imkerei/export',
+  'imkerei/fuetterung',
+  'imkerei/grundablauf',
+  'imkerei/karte',
+  'imkerei/koenigin',
+  'imkerei/lageplan',
+  'imkerei/loeschen',
+  'imkerei/sammel-offline',
+  'imkerei/schwarm',
+  'imkerei/staende',
+  'imkerei/varroa',
+  'imkerei/voelker',
+  'imkerei/volk-offline',
+  'imkerei/wanderung',
+  'imkerei/winter',
+  'sdk/nav',
+  'sdk/theme',
+];
+const matrix = (flows: string[], red?: { flow: string; project: string; findings: number }): Run[] =>
+  flows.flatMap((f) =>
+    PROJECTS.map((p) =>
+      red && red.flow === f && red.project === p
+        ? run(f, p, Array.from({ length: red.findings }, (_, i) => finding('axe', `rule-${i} (serious)`)))
+        : run(f, p),
+    ),
+  );
+const lines = (runs: Run[]) => markdown(summarize(runs, selftestOK, 'flows', 1)).trimEnd().split('\n');
+const row = (md: string[], flow: string) => md.find((l) => l.startsWith(`| ${flow} |`));
+const greenLine = (md: string[]) => md.find((l) => l.startsWith('Grün in allen Projekten'));
+const named = (md: string[], flow: string) =>
+  !!row(md, flow) || (greenLine(md) ?? '').split(': ')[1]?.split(', ').includes(flow) === true;
+
+test('report.md: 21 green flows in 4 projects are all named, 84/84 green', () => {
+  assert.equal(FLOWS.length, 21);
+  const md = lines(matrix(FLOWS));
+  assert.ok(md.length <= MAX_LINES, `${md.length} lines`);
+  for (const f of FLOWS) assert.ok(named(md, f), f);
+  assert.ok(md.includes(`| Ablauf | ${PROJECTS.join(' | ')} |`), 'header');
+  assert.ok(md.some((l) => l.startsWith('| **Summe** 84/84 grün | 21/21 | 21/21 | 21/21 | 21/21 |')));
+});
+
+test('report.md: one red run with 50 findings keeps its row, the findings and all flows', () => {
+  const md = lines(matrix(FLOWS, { flow: 'imkerei/volk-offline', project: 'mobile-dunkel', findings: 50 }));
+  assert.ok(md.length <= MAX_LINES, `${md.length} lines`);
+  assert.equal(row(md, 'imkerei/volk-offline'), '| imkerei/volk-offline | grün | grün | rot (50) | grün |');
+  assert.ok(md.some((l) => l.startsWith('| **Summe** 83/84 grün | 21/21 | 21/21 | 20/21 | 21/21 |')));
+  const start = md.indexOf('## Befunde');
+  const end = md.indexOf('', start);
+  assert.ok(start > 0 && end - start - 1 >= 5, `${end - start - 1} finding lines`);
+  assert.ok(md.some((l) => /weitere, siehe report\.json/.test(l)));
+  for (const f of FLOWS) assert.ok(named(md, f), f);
+});
+
+test('report.md: too many flows for the table put the green ones on one line', () => {
+  const flows = Array.from({ length: 40 }, (_, i) => `imkerei/ablauf-${String(i).padStart(2, '0')}`);
+  const md = lines(matrix(flows, { flow: 'imkerei/ablauf-07', project: 'desktop-hell', findings: 50 }));
+  assert.ok(md.length <= MAX_LINES, `${md.length} lines`);
+  assert.equal(row(md, 'imkerei/ablauf-07'), '| imkerei/ablauf-07 | grün | rot (50) | grün | grün |');
+  assert.equal(row(md, 'imkerei/ablauf-00'), undefined);
+  assert.equal(greenLine(md), `Grün in allen Projekten (39): ${flows.filter((f) => f !== 'imkerei/ablauf-07').join(', ')}`);
+  assert.ok(md.some((l) => l.startsWith('| **Summe** 159/160 grün |')));
+  const start = md.indexOf('## Befunde');
+  assert.ok(md.indexOf('', start) - start - 1 >= 5);
+  for (const f of flows) assert.ok(named(md, f), f);
+});
+
+test('flowTable: a flow that did not run in a project gets "–" and is not counted', () => {
+  const runs = matrix(['imkerei/a', 'imkerei/b']).filter((x) => !(x.flow === 'imkerei/b' && x.project === 'mobile-hell'));
+  const t = flowTable(runs);
+  assert.deepEqual(
+    t.rows.map((x) => [x.line, x.green]),
+    [
+      ['| imkerei/a | grün | grün | grün | grün |', true],
+      ['| imkerei/b | grün | grün | grün | – |', false],
+    ],
+  );
+  assert.equal(t.sum, '| **Summe** 7/7 grün | 2/2 | 2/2 | 2/2 | 1/1 |');
+});
+
+test('flowTable: flows sorted although runs are not, a failed step is red, no selftest', () => {
+  const runs = [run('sdk/nav', 'mobile-hell'), selftestOK, run('imkerei/b', 'desktop-hell', [], 'failed'), run('imkerei/a', 'mobile-hell')];
+  const t = flowTable(runs);
+  assert.deepEqual(t.head, ['| Ablauf | desktop-hell | mobile-hell |', '| --- | --- | --- |']);
+  assert.deepEqual(
+    t.rows.map((x) => x.flow),
+    ['imkerei/a', 'imkerei/b', 'sdk/nav'],
+  );
+  assert.equal(t.rows[1]?.line, '| imkerei/b | rot (0) | – |');
+  assert.equal(t.sum, '| **Summe** 2/3 grün | 0/1 | 2/2 |');
+});
+
+test('report.md: few flows give the whole table and no summary line', () => {
+  const md = lines(matrix(['imkerei/b', 'imkerei/a']));
+  const at = md.indexOf(`| Ablauf | ${PROJECTS.join(' | ')} |`);
+  assert.ok(at > 0);
+  assert.deepEqual(md.slice(at + 2, at + 5), [
+    '| imkerei/a | grün | grün | grün | grün |',
+    '| imkerei/b | grün | grün | grün | grün |',
+    '| **Summe** 8/8 grün | 2/2 | 2/2 | 2/2 | 2/2 |',
+  ]);
+  assert.equal(greenLine(md), undefined);
+  assert.ok(!md.some((l) => l.includes('selftest')));
 });

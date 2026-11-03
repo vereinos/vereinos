@@ -120,6 +120,66 @@ function unique(list: Finding[]): number {
   return new Set(list.map(sameKey)).size;
 }
 
+/** One flow of the table in report.md. */
+export interface FlowRow {
+  flow: string;
+  line: string;
+  /** Green in every project that ran any flow. */
+  green: boolean;
+}
+
+/** Flow × project table of report.md (pure, for the tests). */
+export interface FlowTable {
+  /** Header and separator line. */
+  head: string[];
+  /** One row per flow, sorted by flow. */
+  rows: FlowRow[];
+  sum: string;
+}
+
+/**
+ * Builds the table: one row per flow, one column per project (both sorted),
+ * cells "grün", "rot (n)" or "–" when the flow did not run in that project.
+ */
+export function flowTable(runs: Run[]): FlowTable {
+  const flows = runs.filter((x) => x.flow !== 'selftest');
+  const projects = [...new Set(flows.map((x) => x.project))].sort((a, b) => a.localeCompare(b));
+  const names = [...new Set(flows.map((x) => x.flow))].sort((a, b) => a.localeCompare(b));
+  const byKey = new Map(flows.map((x) => [`${x.flow}\n${x.project}`, x]));
+  const isGreen = (x: Run) => x.status === 'passed' && x.findings.length === 0;
+  const greenIn = new Map(projects.map((p) => [p, 0]));
+  const ranIn = new Map(projects.map((p) => [p, 0]));
+  const rows = names.map((flow): FlowRow => {
+    let green = true;
+    const cells = projects.map((p) => {
+      const x = byKey.get(`${flow}\n${p}`);
+      if (!x) {
+        green = false;
+        return '–';
+      }
+      ranIn.set(p, (ranIn.get(p) ?? 0) + 1);
+      if (isGreen(x)) {
+        greenIn.set(p, (greenIn.get(p) ?? 0) + 1);
+        return 'grün';
+      }
+      green = false;
+      return `rot (${x.findings.length})`;
+    });
+    return { flow, line: `| ${flow} | ${cells.join(' | ')} |`, green };
+  });
+  const g = projects.reduce((n, p) => n + (greenIn.get(p) ?? 0), 0);
+  const t = projects.reduce((n, p) => n + (ranIn.get(p) ?? 0), 0);
+  const perProject = projects.map((p) => `${greenIn.get(p)}/${ranIn.get(p)}`);
+  return {
+    head: [`| Ablauf | ${projects.join(' | ')} |`, `| ${['---', ...projects.map(() => '---')].join(' | ')} |`],
+    rows,
+    sum: `| **Summe** ${g}/${t} grün | ${perProject.join(' | ')} |`,
+  };
+}
+
+/** Findings keep at least this many lines (with "… und N weitere") next to the table. */
+const MIN_FINDING_LINES = 5;
+
 /** report.md: German, findings first, at most MAX_LINES lines. */
 export function markdown(r: Report): string {
   const head: Record<Result, string> = {
@@ -132,13 +192,6 @@ export function markdown(r: Report): string {
 
   const tail: string[] = [''];
   const flows = r.runs.filter((x) => x.flow !== 'selftest');
-  if (flows.length > 0) {
-    tail.push('| Ablauf | Projekt | Status | Befunde |', '| --- | --- | --- | --- |');
-    for (const x of flows.slice(0, 12)) {
-      tail.push(`| ${x.flow} | ${x.project} | ${x.status === 'passed' ? 'grün' : 'rot'} | ${x.findings.length} |`);
-    }
-    tail.push('');
-  }
   if (r.selftest) {
     tail.push(
       r.selftest.ok
@@ -185,16 +238,37 @@ export function markdown(r: Report): string {
     }
   }
   const all = [...groups.values()].map((g) => line(g.f, g.who, g.runs, where(g.projects, projects)));
-  const body: string[] = [];
-  if (all.length > 0) {
-    body.push('## Befunde');
-    const room = MAX_LINES - top.length - tail.length - 2;
+  const findings = (room: number): string[] => {
+    if (all.length === 0) return [];
     const shown = all.length > room ? all.slice(0, room - 1) : all;
-    body.push(...shown);
-    if (shown.length < all.length) body.push(`- … und ${all.length - shown.length} weitere, siehe report.json`);
+    const more = shown.length < all.length ? [`- … und ${all.length - shown.length} weitere, siehe report.json`] : [];
+    return ['## Befunde', ...shown, ...more];
+  };
+
+  // Rows with a red or missing cell come before the green ones; if the whole
+  // table does not fit next to the findings, the flows green in every project
+  // shrink to one line below it, so every flow that ran is still named.
+  const table: string[] = [];
+  if (flows.length > 0) {
+    const t = flowTable(flows);
+    const full = ['', ...t.head, ...t.rows.map((x) => x.line), t.sum];
+    const green = t.rows.filter((x) => x.green).map((x) => x.flow);
+    const compact = ['', ...t.head, ...t.rows.filter((x) => !x.green).map((x) => x.line), t.sum];
+    if (green.length > 0) compact.push('', `Grün in allen Projekten (${green.length}): ${green.join(', ')}`);
+    const needed = join(top, findings(MIN_FINDING_LINES), full, tail).length;
+    table.push(...(needed <= MAX_LINES ? full : compact));
   }
-  const lines = [...top, ...body, ...tail].filter((l, i, a) => l !== '' || a[i - 1] !== '');
-  return lines.slice(0, MAX_LINES).join('\n') + '\n';
+  // Lines left for the findings: measure the report with only their heading
+  // in place, so join() collapses blank lines exactly as in the final report.
+  // Any off-by-one is caught by the slice below.
+  const headingOnly = ['## Befunde'];
+  const room = Math.max(MAX_LINES - join(top, headingOnly, table, tail).length, MIN_FINDING_LINES);
+  return join(top, findings(room), table, tail).slice(0, MAX_LINES).join('\n') + '\n';
+}
+
+/** The parts of report.md in order, without two blank lines in a row. */
+function join(...parts: string[][]): string[] {
+  return parts.flat().filter((l, i, a) => l !== '' || a[i - 1] !== '');
 }
 
 /** Writes report.json and report.md to the output directory. */
