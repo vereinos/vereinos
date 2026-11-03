@@ -88,6 +88,16 @@ describe('service worker', () => {
     expect(sw.strategy(get('/assets/index-abc.js', 'cors', 'https://evil.example'), ORIGIN)).toBeNull();
   });
 
+  it('leaves print view and CSV of the medicine record to the server: the new tab gets its page, not the shell', () => {
+    const { sw } = load();
+    for (const mode of ['navigate', 'cors', 'no-cors']) {
+      expect(sw.strategy(get('/api/inventory/medicine-records/2026/print', mode), ORIGIN), mode).toBeNull();
+      expect(sw.strategy(get('/api/inventory/medicine-records/2026/csv', mode), ORIGIN), mode).toBeNull();
+    }
+    // The page that links to them is the app's.
+    expect(sw.strategy(get('/medicine-records', 'navigate'), ORIGIN)).toBe('shell');
+  });
+
   it('leaves the tiles of the map alone: no tiles in the cache of the device', () => {
     const { sw } = load();
     expect(sw.strategy(get('/15/17602/10965.png', 'no-cors', 'https://tile.openstreetmap.org'), ORIGIN)).toBeNull();

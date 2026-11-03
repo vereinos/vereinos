@@ -9,10 +9,13 @@ import type { Box } from './boxes';
 export * from './actions';
 export * from './boxes';
 export * from './inventory';
+export * from './records';
 export * from './treatments';
 
 export const RIGHT_READ = 'imkerei.staende.lesen';
 export const RIGHT_WRITE = 'imkerei.staende.schreiben';
+/** Medicine record (print, CSV) and the keeper data of its head. */
+export const RIGHT_PRINT = 'imkerei.nachweise.drucken';
 
 /** The tile server from GET /api/me (IMKEREI_MAP_TILES). */
 export interface MapConfig {

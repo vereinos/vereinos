@@ -14,7 +14,8 @@
     "hives": "Hives",
     "toApiaries": "To the apiaries",
     "feedTypes": "Feed types",
-    "inventory": "Stock"
+    "inventory": "Stock",
+    "medicineRecords": "Records"
   },
   "notFound": {
     "title": "Not found",
@@ -85,7 +86,11 @@
     "stockTooLarge": "This amount is too large.",
     "stockPrecision": "Too many decimal places: at most 6 in g, ml and pieces, 9 in kg and l.",
     "price": "Please enter an amount from 0, e.g. 12.50, or leave the field empty.",
-    "direction": "Please choose addition or removal."
+    "direction": "Please choose addition or removal.",
+    "keeperName": "Please enter at most 200 characters.",
+    "keeperAddress": "Please enter at most 500 characters.",
+    "registrationNumber": "Please enter at most 50 characters.",
+    "controlCharacters": "Please use no tabs or other control characters."
   },
   "role": {
     "OWNER": "Owner",
@@ -1118,5 +1123,35 @@
     "confirm": "Discard",
     "logoutFailed": "Signing out of the module did not work. Please try again with network.",
     "discardFailed": "The entries could not be discarded. Please reload the page and try again."
+  },
+  "medicineRecords": {
+    "title": "Veterinary medicine record",
+    "recordTitle": "Record of one year",
+    "year": "Year",
+    "print": "Open print view",
+    "csv": "Download CSV",
+    "printHint": "The print view opens in a new tab. Print it or save it as a PDF there with the print menu of the browser.",
+    "offline": "Without a network there is neither print view nor CSV.",
+    "keeper": {
+      "title": "Keeper details",
+      "edit": "Edit keeper details",
+      "empty": "No keeper details yet. Where something is missing, the printout has a line to fill in by hand.",
+      "missing": "not given – a line to fill in on the printout",
+      "offline": "The keeper details load only with a network."
+    }
+  },
+  "keeperProfile": {
+    "title": "Edit keeper details",
+    "intro": "These details are in the head of your medicine record. They are yours only.",
+    "field": {
+      "name": "Name",
+      "nameHint": "Name of the beekeeper or the holding",
+      "address": "Address",
+      "registrationNumber": "Registration number",
+      "registrationNumberHint": "For instance the number at the veterinary office or the animal disease fund; leave it empty if there is none."
+    },
+    "emptyHint": "All fields are optional. If all stay empty, the keeper details are deleted and the printout has lines to fill in by hand.",
+    "offline": "Without a network the keeper details can be neither loaded nor saved.",
+    "back": "Back to the record"
   }
 }

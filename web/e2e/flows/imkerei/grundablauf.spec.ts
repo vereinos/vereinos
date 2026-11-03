@@ -6,7 +6,8 @@ import { createApiary, createHive, menu, menuEntry, names, signIn, t, upToDate }
 // inspection created, viewed, edited and deleted (delete dialog: focus,
 // Escape). Then the module menu (imkerei-navigation): Völker, Futtersorten,
 // Lager and back to Stände, without loading the page again.
-const ENTRIES = ['nav.apiaries', 'nav.hives', 'nav.feedTypes', 'nav.inventory'];
+// The test person may print, so Bestandsbuch is the fifth entry (flow bestandsbuch).
+const ENTRIES = ['nav.apiaries', 'nav.hives', 'nav.feedTypes', 'nav.inventory', 'nav.medicineRecords'];
 
 async function expectActive(page: Page, key: string) {
   for (const k of ENTRIES) {
@@ -30,11 +31,10 @@ test('Grundablauf', async ({ page, vos }, info) => {
   const n = names(info, 'Grundablauf');
   await signIn(page, vos);
 
-  // The menu: exactly four entries, Stände active, no medicine record (the test person may not print).
+  // The menu: exactly five entries, Stände active.
   const nav = menu(page);
   await expect(nav).toBeVisible();
   await expect(nav.getByRole('link')).toHaveText(ENTRIES.map((k) => t(k)));
-  await expect(nav.getByRole('link', { name: /Bestandsbuch/ })).toHaveCount(0);
   await expectActive(page, 'nav.apiaries');
   for (const link of await nav.getByRole('link').all()) {
     const box = (await link.boundingBox())!;

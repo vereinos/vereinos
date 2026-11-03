@@ -14,7 +14,8 @@
     "hives": "Völker",
     "toApiaries": "Zu den Ständen",
     "feedTypes": "Futtersorten",
-    "inventory": "Lager"
+    "inventory": "Lager",
+    "medicineRecords": "Bestandsbuch"
   },
   "notFound": {
     "title": "Nicht gefunden",
@@ -85,7 +86,11 @@
     "stockTooLarge": "Diese Menge ist zu groß.",
     "stockPrecision": "Zu viele Nachkommastellen: in g, ml und Stück höchstens 6, in kg und l höchstens 9.",
     "price": "Bitte einen Betrag ab 0 angeben, z. B. 12,50, oder das Feld leer lassen.",
-    "direction": "Bitte Zugang oder Abgang wählen."
+    "direction": "Bitte Zugang oder Abgang wählen.",
+    "keeperName": "Bitte höchstens 200 Zeichen angeben.",
+    "keeperAddress": "Bitte höchstens 500 Zeichen angeben.",
+    "registrationNumber": "Bitte höchstens 50 Zeichen angeben.",
+    "controlCharacters": "Bitte keine Tabulatoren oder anderen Steuerzeichen verwenden."
   },
   "role": {
     "OWNER": "Eigentümer",
@@ -1118,5 +1123,35 @@
     "confirm": "Verwerfen",
     "logoutFailed": "Das Abmelden im Modul hat nicht geklappt. Bitte versuche es mit Netz noch einmal.",
     "discardFailed": "Die Einträge ließen sich nicht verwerfen. Bitte lade die Seite neu und versuche es noch einmal."
+  },
+  "medicineRecords": {
+    "title": "Bestandsbuch über Tierarzneimittel",
+    "recordTitle": "Bestandsbuch eines Jahres",
+    "year": "Jahr",
+    "print": "Druckansicht öffnen",
+    "csv": "CSV herunterladen",
+    "printHint": "Die Druckansicht öffnet sich in einem neuen Tab. Drucken oder als PDF sichern geht dort über das Druckmenü des Browsers.",
+    "offline": "Ohne Netz gibt es weder Druckansicht noch CSV.",
+    "keeper": {
+      "title": "Betriebsdaten",
+      "edit": "Betriebsdaten bearbeiten",
+      "empty": "Noch keine Betriebsdaten. Fehlt etwas, steht im Ausdruck eine Linie zum Ausfüllen von Hand.",
+      "missing": "nicht angegeben – im Ausdruck eine Linie zum Ausfüllen",
+      "offline": "Die Betriebsdaten werden erst mit Netz geladen."
+    }
+  },
+  "keeperProfile": {
+    "title": "Betriebsdaten bearbeiten",
+    "intro": "Diese Angaben stehen im Kopf deines Bestandsbuchs. Sie gelten nur für dich.",
+    "field": {
+      "name": "Name",
+      "nameHint": "Name der Imkerin, des Imkers oder des Betriebs",
+      "address": "Anschrift",
+      "registrationNumber": "Registriernummer",
+      "registrationNumberHint": "Etwa die Nummer beim Veterinäramt oder in der Tierseuchenkasse; leer lassen, wenn es keine gibt."
+    },
+    "emptyHint": "Alle Felder sind freiwillig. Bleiben alle leer, werden die Betriebsdaten gelöscht, und der Ausdruck trägt Linien zum Ausfüllen von Hand.",
+    "offline": "Ohne Netz lassen sich die Betriebsdaten weder laden noch speichern.",
+    "back": "Zurück zum Bestandsbuch"
   }
 }

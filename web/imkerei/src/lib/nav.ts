@@ -1,7 +1,7 @@
-import { RIGHT_READ } from '@/types';
+import { RIGHT_PRINT, RIGHT_READ } from '@/types';
 
 /** The symbols of <vos-nav> this app uses (sdk/nav.md). */
-export type NavIcon = 'map' | 'list' | 'inventory';
+export type NavIcon = 'map' | 'list' | 'inventory' | 'description';
 
 export interface NavItem {
   to: string;
@@ -17,6 +17,7 @@ const ITEMS: readonly NavItem[] = [
   { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'inventory', right: RIGHT_READ },
   // Short: <vos-nav> has one text per entry and the mobile bar cuts long ones; the page carries the full name.
   { to: '/inventory', labelKey: 'nav.inventory', icon: 'inventory', right: RIGHT_READ },
+  { to: '/medicine-records', labelKey: 'nav.medicineRecords', icon: 'description', right: RIGHT_PRINT },
 ];
 
 /** The menu entries a person with these rights sees, in their order. */
@@ -34,5 +35,7 @@ export function activeItem(pathname: string): string | null {
   if (pathname === '/feed-types') return '/feed-types';
   // The own products are managed from the stock.
   if (pathname === '/inventory' || pathname === '/treatment-products') return '/inventory';
+  // The keeper data form belongs to the medicine record.
+  if (under(pathname, '/medicine-records')) return '/medicine-records';
   return null;
 }

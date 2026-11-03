@@ -12,6 +12,8 @@ import type {
   HiveInput,
   HiveSettings,
   Inspection,
+  KeeperProfile,
+  KeeperProfileInput,
   Me,
   PlaceList,
   QuickCheck,
@@ -240,4 +242,7 @@ export const api = {
     request<StockMovement>('POST', `/api/inventory/items/${id(itemId)}/movements`, input),
   /** Lots with stock left, the one to expire first first. */
   stockLots: (itemId: string) => request<StockLot[]>('GET', `/api/inventory/items/${id(itemId)}/lots`),
+  /** Always the session's own keeper data; there is no parameter for another person. */
+  keeperProfile: () => request<KeeperProfile>('GET', '/api/users/keeper-profile'),
+  saveKeeperProfile: (input: KeeperProfileInput) => request<KeeperProfile>('PUT', '/api/users/keeper-profile', input),
 };

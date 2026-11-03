@@ -65,8 +65,9 @@ hostpath() { (cd "$1" && { pwd -W 2>/dev/null || pwd; }); }
 outhost=$(hostpath "$out")
 
 # The module and its test person: the rights of the flows, from provides.rights.
+# imkerei.nachweise.drucken: the flow bestandsbuch opens the medicine record.
 case $module in
-imkerei) rights="imkerei.staende.lesen,imkerei.staende.schreiben" ;;
+imkerei) rights="imkerei.staende.lesen,imkerei.staende.schreiben,imkerei.nachweise.drucken" ;;
 *) wrong "Für das Modul $module gibt es keine Abläufe" ;;
 esac
 [ -f "modules/$module/Dockerfile" ] || wrong "modules/$module/Dockerfile fehlt"

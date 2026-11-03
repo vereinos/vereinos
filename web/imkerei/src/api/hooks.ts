@@ -71,6 +71,7 @@ import type {
   HiveInput,
   HiveSettings,
   Inspection,
+  KeeperProfileInput,
   Me,
   Round,
   SplitInput,
@@ -143,6 +144,7 @@ export const keys = {
   stockMovements: (itemId: string) => ['inventory', 'movements', itemId] as const,
   stockLots: (itemId: string) => ['inventory', 'lots', itemId] as const,
   veterinaryMedicines: ['veterinary-medicines'] as const,
+  keeperProfile: ['keeper-profile'] as const,
 };
 
 /**
@@ -1315,5 +1317,26 @@ export function useCreateStockMovement() {
   return useMutation({
     mutationFn: ({ itemId, input }: { itemId: string; input: StockMovementInput }) => api.createStockMovement(itemId, input),
     onSuccess: () => invalidateStock(qc),
+  });
+}
+
+/**
+ * The keeper data for the head of the medicine record. Name and address are
+ * personal: gcTime 0 keeps them in memory only while a page shows them,
+ * and nothing writes them to the offline store. Offline it does not load.
+ */
+export function useKeeperProfile({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: keys.keeperProfile, queryFn: api.keeperProfile, gcTime: 0, enabled });
+}
+
+/** Online only, never through the offline queue. */
+export function useSaveKeeperProfile() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: KeeperProfileInput) => api.saveKeeperProfile(input),
+    onSuccess: (saved) => {
+      qc.setQueryData(keys.keeperProfile, saved);
+      return qc.invalidateQueries({ queryKey: keys.keeperProfile });
+    },
   });
 }

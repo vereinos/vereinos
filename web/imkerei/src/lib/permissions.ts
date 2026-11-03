@@ -1,5 +1,5 @@
 import { useMe } from '@/api/hooks';
-import { type ApiaryRole, RIGHT_WRITE } from '@/types';
+import { type ApiaryRole, RIGHT_PRINT, RIGHT_WRITE } from '@/types';
 
 // Only the server decides; the UI just hides what would be refused.
 
@@ -10,12 +10,16 @@ export interface Permissions {
   editHives: (role: ApiaryRole | undefined) => boolean;
   /** May change or delete the apiary itself (owners only). */
   manageApiary: (role: ApiaryRole | undefined) => boolean;
+  /** May see the medicine record and edit the keeper data of its head (always one's own). */
+  print: boolean;
 }
 
 export function usePermissions(): Permissions {
-  const write = useMe().data?.rights.includes(RIGHT_WRITE) ?? false;
+  const rights = useMe().data?.rights ?? [];
+  const write = rights.includes(RIGHT_WRITE);
   return {
     write,
+    print: rights.includes(RIGHT_PRINT),
     editHives: (role) => write && (role === 'OWNER' || role === 'EDITOR'),
     manageApiary: (role) => write && role === 'OWNER',
   };

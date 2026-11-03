@@ -22,6 +22,8 @@ import { HiveListPage } from '@/pages/hive-list';
 import { InspectionCreatePage, InspectionEditPage } from '@/pages/inspection-form';
 import { InspectionDetailPage } from '@/pages/inspection-detail';
 import { InventoryPage } from '@/pages/inventory/inventory-page';
+import { KeeperProfilePage } from '@/pages/keeper-profile';
+import { MedicineRecordsPage } from '@/pages/medicine-records';
 import { QueuePage } from '@/pages/queue';
 import { RoundPage } from '@/pages/round/round-page';
 import { SplitWizardPage } from '@/pages/split-wizard';
@@ -80,6 +82,8 @@ export function App() {
         <Route path="/feed-types" element={<FeedTypesPage />} />
         <Route path="/treatment-products" element={<TreatmentProductsPage />} />
         <Route path="/inventory" element={<InventoryPage />} />
+        <Route path="/medicine-records" element={<MedicineRecordsPage />} />
+        <Route path="/medicine-records/keeper-profile" element={<KeeperProfilePage />} />
         <Route path="/queue" element={<QueuePage />} />
         <Route path="/hives" element={<HiveListPage />} />
         <Route path="/hives/create" element={<HiveCreatePage />} />

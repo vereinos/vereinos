@@ -13,8 +13,10 @@ describe('navItems', () => {
     ['read', [READ], ['/apiaries', '/hives', '/feed-types', '/inventory']],
     ['read and write', [READ, WRITE], ['/apiaries', '/hives', '/feed-types', '/inventory']],
     ['write only', [WRITE], []],
-    ['print only', [PRINT], []],
-    ['read and print (nothing more yet)', [READ, PRINT], ['/apiaries', '/hives', '/feed-types', '/inventory']],
+    ['print only', [PRINT], ['/medicine-records']],
+    ['read and print', [READ, PRINT], ['/apiaries', '/hives', '/feed-types', '/inventory', '/medicine-records']],
+    ['read, write and print', [READ, WRITE, PRINT], ['/apiaries', '/hives', '/feed-types', '/inventory', '/medicine-records']],
+    ['write and print', [WRITE, PRINT], ['/medicine-records']],
   ])('%s', (_, rights, want) => {
     expect(navItems(rights).map((i) => i.to)).toEqual(want);
   });
@@ -26,6 +28,12 @@ describe('navItems', () => {
       { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'inventory', right: READ },
       { to: '/inventory', labelKey: 'nav.inventory', icon: 'inventory', right: READ },
     ]);
+    expect(navItems([READ, PRINT]).at(-1)).toEqual({
+      to: '/medicine-records',
+      labelKey: 'nav.medicineRecords',
+      icon: 'description',
+      right: PRINT,
+    });
   });
 });
 
@@ -50,6 +58,9 @@ describe('activeItem', () => {
     ['/inventory/x', null],
     ['/treatment-products', '/inventory'],
     ['/treatment-products/x', null],
+    ['/medicine-records', '/medicine-records'],
+    ['/medicine-records/keeper-profile', '/medicine-records'],
+    ['/medicine-recordsx', null],
     ['/apiariesx', null],
     ['/hivesx', null],
     ['/inspections', null],
@@ -65,7 +76,8 @@ describe('labels', () => {
     key.split('.').reduce<unknown>((o, p) => (o as Record<string, unknown> | undefined)?.[p], locale);
   for (const [name, locale] of Object.entries({ de, en })) {
     it(`${name}: every menu label has at most 12 characters`, () => {
-      const labels = navItems([READ]).map((i) => lookup(locale, i.labelKey));
+      const labels = navItems([READ, WRITE, PRINT]).map((i) => lookup(locale, i.labelKey));
+      expect(labels.length).toBe(5);
       expect(labels.every((l) => typeof l === 'string')).toBe(true);
       expect(labels.filter((l) => [...(l as string)].length > 12)).toEqual([]);
     });
