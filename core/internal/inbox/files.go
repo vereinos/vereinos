@@ -136,19 +136,45 @@ func (s *Service) commit(u *upload) error {
 				"sha256", u.sha, "damaged", name)
 		}
 	}
-	if err := os.Rename(u.tmp, final); err != nil {
-		// A delivery of the same content at the same time may have
-		// stored it first; Windows then refuses the rename.
-		if f, cerr := s.openChecked(u.sha, u.size); cerr == nil {
-			_ = f.Close()
-			s.discard(*u)
-			u.tmp = ""
-			return nil
-		}
-		return fmt.Errorf("inbox: store file: %w", err)
+	stored, err := s.moveIn(u)
+	if err != nil {
+		return err
+	}
+	if !stored {
+		s.discard(*u)
+		u.tmp = ""
+		return nil
 	}
 	u.tmp = ""
 	return syncDir(s.dir)
+}
+
+// renameWaits are the pauses between the tries to move an upload: five
+// tries, 150 ms in all.
+var renameWaits = []time.Duration{10 * time.Millisecond, 20 * time.Millisecond, 40 * time.Millisecond, 80 * time.Millisecond}
+
+// moveIn moves the upload to its final name. It reports false if instead
+// a delivery of the same content at the same time stored the file: on
+// Windows the rename fails while that delivery creates the target or
+// holds it open, so a refused rename looks again for a complete file and
+// tries anew a few times before it gives up.
+func (s *Service) moveIn(u *upload) (bool, error) {
+	final := filePath(s.dir, u.sha)
+	for i := 0; ; i++ {
+		err := s.rename(u.tmp, final)
+		if err == nil {
+			return true, nil
+		}
+		if f, cerr := s.openChecked(u.sha, u.size); cerr == nil {
+			_ = f.Close()
+			return false, nil
+		}
+		if i == len(renameWaits) {
+			s.log.Warn("inbox: could not store a file", "sha256", u.sha, "tries", i+1)
+			return false, fmt.Errorf("inbox: store file: %w", err)
+		}
+		time.Sleep(renameWaits[i])
+	}
 }
 
 // damagedDir, below the inbox directory, keeps stored files that no longer
