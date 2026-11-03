@@ -51,6 +51,23 @@ export function renderApp({
   );
 }
 
+/**
+ * Renders the app once at path and removes it again, for beforeAll. The
+ * first render in a test file is several times slower than the next ones
+ * (cold JIT, first run of i18n and the components); under load that alone
+ * can exceed the timeout of whichever test comes first.
+ */
+export async function warmUp(path: string, rights: unknown = RIGHTS_ADMIN) {
+  stubApi({ rights });
+  const app = await renderApp({ path });
+  await flush();
+  act(() => app.root.unmount());
+  mounted.splice(mounted.indexOf(app.root), 1);
+  app.container.remove();
+  // Drop the warm-up fetch stub so each test starts from its own stubApi().
+  vi.unstubAllGlobals();
+}
+
 /** Lets pending promises (e.g. the health request) settle inside act(). */
 export async function flush() {
   await act(async () => {
