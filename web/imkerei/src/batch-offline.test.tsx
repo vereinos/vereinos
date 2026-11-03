@@ -11,7 +11,15 @@ import {
   queueState,
   snapshotKeys,
 } from './lib/queue';
-import { batchCreateCommand, batchInspectCommand, batchSkipCommand, batchStartCommand, createInspectionCommand, type SaveCommand } from './lib/save';
+import {
+  batchCreateCommand,
+  batchInspectCommand,
+  batchSkipCommand,
+  batchStartCommand,
+  createInspectionCommand,
+  planCancelCommand,
+  type SaveCommand,
+} from './lib/save';
 import { syncNow } from './lib/sync';
 import type { StoredBatch } from './lib/batch-local';
 import { apiary, FakeServer, hive, inspection, ME, UUID_V4 } from './test/fake-server';
@@ -106,6 +114,7 @@ async function sendAll() {
     return queueState().entries.length === 0;
   });
 }
+const SKIP_B1 = '/api/batch-inspections/b1/skip';
 const sent = (server: FakeServer) => server.sent.map((s) => `${s.method} ${s.path}`);
 const chip = () => document.querySelector('[aria-live="polite"] a[href="/queue"]')?.textContent ?? '';
 const LABEL = { hiveName: 'Volk 1', apiaryName: 'Garten am Bach', batchName: 'Herbstdurchsicht' };
@@ -265,7 +274,7 @@ describe('a batch inspection without network', () => {
     await until(async () => (await listCommands()).length === 2);
     const [inspect, update] = await listCommands();
     expect(inspect).toMatchObject({ kind: 'batch.inspect', group: 'batch:b1', body: { hiveId: 'h1' } });
-    expect(update).toMatchObject({ kind: 'inspection.update', group: 'batch:b1', path: '/api/inspections/p1', body: { status: 'CANCELLED' } });
+    expect(update).toMatchObject({ kind: 'plan.cancel', group: 'batch:b1', path: '/api/inspections/p1', body: { status: 'CANCELLED', ifOpen: true } });
     expect(Date.parse(update!.createdAt)).toBeGreaterThan(Date.parse(inspect!.createdAt));
   });
 });
@@ -382,6 +391,50 @@ describe('a batch inspection with steps waiting', () => {
     expect(document.getElementById(remove.getAttribute('aria-describedby')!)?.textContent).toBe(
       'Löschen geht erst, wenn alle Schritte der Sammel-Durchsicht übertragen sind.',
     );
+  });
+});
+
+describe('the cancel of a plan by a batch inspection', () => {
+  it('a 409 (closed elsewhere already) counts as done: the next step of the batch goes in the same run', async () => {
+    const server = new FakeServer().install();
+    seed(server);
+    started(server, [entry('h1', 0), entry('h2', 1)]);
+    server.inspections = [inspection({ id: 'p1', hiveId: 'h1', status: 'COMPLETED', notes: 'von Anna' })];
+    await bindTab(ME);
+    await enqueue(at(planCancelCommand('p1'), 1000), LABEL, 'h1', { group: 'batch:b1' });
+    await enqueue(at(batchSkipCommand('b1', 'h1'), 2000), LABEL, 'h1', { group: 'batch:b1' });
+    await syncNow({ force: true });
+    expect(sent(server)).toEqual(['PATCH /api/inspections/p1', `POST ${SKIP_B1}`]);
+    expect(await listCommands()).toEqual([]);
+    expect(server.inspections[0]).toMatchObject({ status: 'COMPLETED', notes: 'von Anna' });
+  });
+
+  it('outside a batch inspection a 409 stays a conflict', async () => {
+    const server = new FakeServer().install();
+    seed(server);
+    server.inspections = [inspection({ id: 'p1', hiveId: 'h1', status: 'COMPLETED' })];
+    await bindTab(ME);
+    await enqueue(at(planCancelCommand('p1'), 1000), LABEL, 'h1');
+    await syncNow({ force: true });
+    expect(await listCommands()).toMatchObject([{ kind: 'plan.cancel', state: 'conflict', status: 409 }]);
+  });
+
+  it('with network a 409 on the cancel shows no error', async () => {
+    const server = new FakeServer().install();
+    seed(server, [roundHive({ id: 'h1', name: 'Volk 1', openInspectionId: 'p1' }), roundHive({ id: 'h2', name: 'Volk 2' })]);
+    server.inspections = [inspection({ id: 'p1', hiveId: 'h1', status: 'SCHEDULED' })];
+    started(server, [entry('h1', 0), entry('h2', 1)]);
+    const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
+    await until(() => app.text().includes('Geplante Durchsicht'));
+    // Completed elsewhere while the form was open.
+    Object.assign(server.inspections[0]!, { status: 'COMPLETED', notes: 'von Anna' });
+    await submit(app.container, 'Speichern und weiter');
+    await atHive(app, 'Volk 2');
+    await until(() => server.sent.some((x) => x.method === 'PATCH' && x.path === '/api/inspections/p1'));
+    for (let i = 0; i < 10; i++) await flush();
+    expect(app.container.querySelector('[role="alert"]')).toBeNull();
+    expect(server.inspections.find((x) => x.id === 'p1')).toMatchObject({ status: 'COMPLETED', notes: 'von Anna' });
+    expect(server.sent.find((x) => x.method === 'PATCH')?.body).toEqual({ status: 'CANCELLED', ifOpen: true });
   });
 });
 

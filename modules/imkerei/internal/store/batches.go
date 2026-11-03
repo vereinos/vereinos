@@ -311,12 +311,16 @@ func (s *Store) CreateBatch(ctx context.Context, actor Actor, id, apiary, name s
 		if _, err := requireRole(ctx, tx, actor, apiary, RoleEditor); err != nil {
 			return err
 		}
-		if err := createReplay(ctx, tx, id, apiary, hiveIDs); err != nil {
-			return err
-		}
+		// Before the replay: a repeat with a hive twice is a bad request, not a taken id.
 		seen := make(map[string]bool, len(hiveIDs))
 		for _, h := range hiveIDs {
 			seen[h] = true
+		}
+		if len(seen) != len(hiveIDs) {
+			return &BatchError{Msg: "A hive must not repeat in a batch inspection"}
+		}
+		if err := createReplay(ctx, tx, id, apiary, hiveIDs); err != nil {
+			return err
 		}
 		var n int
 		err := tx.QueryRowContext(ctx, `SELECT count(*) FROM hives WHERE apiary_id = ? AND id IN (SELECT value FROM json_each(?))`,
@@ -324,7 +328,7 @@ func (s *Store) CreateBatch(ctx context.Context, actor Actor, id, apiary, name s
 		if err != nil {
 			return fmt.Errorf("store: create batch inspection: %w", err)
 		}
-		if n != len(hiveIDs) || len(seen) != len(hiveIDs) {
+		if n != len(hiveIDs) {
 			return &BatchError{Msg: "One or more hives do not belong to this apiary"}
 		}
 		now := FormatTime(s.now())
@@ -707,10 +711,10 @@ func (s *Store) InspectBatchHive(ctx context.Context, actor Actor, id string, in
 // inspection if b has it in an entry for in.HiveID and the actor created
 // it, ErrIDTaken if it exists otherwise and false if it does not exist.
 func batchReplay(ctx context.Context, tx *sql.Tx, actor Actor, b Batch, in Inspection) (Inspection, bool, error) {
-	var hive, status, date string
+	var status, date string
 	var by sql.NullString
-	err := tx.QueryRowContext(ctx, `SELECT hive_id, status, date, created_by_sub FROM inspections WHERE id = ?`, in.ID).
-		Scan(&hive, &status, &date, &by)
+	err := tx.QueryRowContext(ctx, `SELECT status, date, created_by_sub FROM inspections WHERE id = ?`, in.ID).
+		Scan(&status, &date, &by)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Inspection{}, false, nil
 	}
@@ -720,10 +724,10 @@ func batchReplay(ctx context.Context, tx *sql.Tx, actor Actor, b Batch, in Inspe
 	ours := slices.ContainsFunc(b.Hives, func(h BatchHive) bool {
 		return h.HiveID == in.HiveID && h.InspectionID != nil && *h.InspectionID == in.ID
 	})
-	if !ours || hive != in.HiveID || !by.Valid || by.String != actor.Sub {
+	if !ours || !by.Valid || by.String != actor.Sub {
 		return Inspection{}, false, ErrIDTaken
 	}
-	stored := Inspection{ID: in.ID, HiveID: hive, Status: status}
+	stored := Inspection{ID: in.ID, HiveID: in.HiveID, Status: status}
 	if stored.Date, err = parseTime(date); err != nil {
 		return Inspection{}, false, err
 	}

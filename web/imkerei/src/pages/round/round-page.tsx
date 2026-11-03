@@ -144,10 +144,12 @@ function Round({ round }: { round: RoundData }) {
     const observations = toObservations(draft);
     // A planned inspection of today is completed, also one later today that is not due yet.
     const existing = saved[target.id] ?? target.openInspectionId;
+    // Completing the plan must not overwrite one completed or cancelled elsewhere; the round's own inspection may change.
+    const ifOpen = saved[target.id] ? undefined : true;
     const date = new Date().toISOString();
     const fields = { date, isAllDay: false, status: 'COMPLETED' as const, observations };
     const build = existing
-      ? () => updateInspectionCommand(existing, fields)
+      ? () => updateInspectionCommand(existing, fields, undefined, { ifOpen })
       : () => createInspectionCommand({ hiveId: target.id, ...fields });
     // The same input tries again with the same command; date is left out, it changes every time.
     save.send(

@@ -46,6 +46,7 @@ func TestBatchCreateReplay(t *testing.T) {
 		{"other order", s.bernd, body(id, s.a.ID, y.ID, s.h.ID), http.StatusOK, ""},
 		{"owner", s.anna, body(id, s.a.ID, s.h.ID, y.ID), http.StatusOK, ""},
 		{"fewer hives", s.bernd, body(id, s.a.ID, s.h.ID), http.StatusConflict, "This id is taken already"},
+		{"a hive twice", s.bernd, body(id, s.a.ID, s.h.ID, y.ID, y.ID), http.StatusBadRequest, "hiveIds must not repeat a hive"},
 		{"other apiary", s.dieter, body(id, s.b.ID, s.hb.ID), http.StatusConflict, "This id is taken already"},
 		{"viewer", s.clara, body(id, s.a.ID, s.h.ID, y.ID), http.StatusForbidden, "You have view-only access to this apiary"},
 		{"no access", s.dieter, body(id, s.a.ID, s.h.ID, y.ID), http.StatusNotFound, "Not Found"},

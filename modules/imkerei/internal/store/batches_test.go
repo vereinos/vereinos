@@ -415,6 +415,10 @@ func TestBatchReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	h3, err := s.CreateHive(ctx, f.owner, Hive{ApiaryID: f.a.ID, Name: "Volk 3"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	foreign, err := s.CreateHive(ctx, f.otherOwner, Hive{ApiaryID: f.other.ID, Name: "Fremd"})
 	if err != nil {
 		t.Fatal(err)
@@ -452,7 +456,9 @@ func TestBatchReplay(t *testing.T) {
 			}
 		}},
 		{"fewer hives", f.editor, f.a.ID, []string{f.hive.ID}, ErrIDTaken, nil},
-		{"more hives", f.editor, f.a.ID, []string{f.hive.ID, h2.ID, h2.ID}, ErrIDTaken, nil},
+		{"more hives", f.editor, f.a.ID, []string{f.hive.ID, h2.ID, h3.ID}, ErrIDTaken, nil},
+		// A hive twice is a bad request before it is compared with the stored batch.
+		{"a hive twice", f.editor, f.a.ID, []string{f.hive.ID, h2.ID, h2.ID}, nil, nil},
 		{"other apiary", f.otherOwner, f.other.ID, []string{foreign.ID}, ErrIDTaken, nil},
 		{"viewer", f.viewer, f.a.ID, []string{f.hive.ID, h2.ID}, ErrForbidden, nil},
 		{"stranger", f.stranger, f.a.ID, []string{f.hive.ID, h2.ID}, ErrNotFound, nil},
@@ -462,7 +468,11 @@ func TestBatchReplay(t *testing.T) {
 				tc.changes()
 			}
 			got, err := s.CreateBatch(ctx, tc.actor, id, tc.apiary, "anders", tc.hives)
-			if !errors.Is(err, tc.want) {
+			var batchErr *BatchError
+			if tc.want == nil && (!errors.As(err, &batchErr) || errors.Is(err, ErrIDTaken)) {
+				t.Fatalf("err = %v, want a *BatchError", err)
+			}
+			if tc.want != nil && !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}
 			if tc.want == ErrReplay && (got.ID != id || got.Name == "anders" || len(got.Hives) != 2) {

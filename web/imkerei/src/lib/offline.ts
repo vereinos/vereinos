@@ -140,14 +140,26 @@ async function ownStore(): Promise<boolean> {
 
 const editable = (role: ApiaryRole) => role === 'OWNER' || role === 'EDITOR';
 
-/** Keeps ID, name and role of each apiary; rounds, hives, plans, inspections and feed types of apiaries no longer listed go. */
+/**
+ * Keeps ID, name and role of each apiary; rounds, hives, plans, inspections,
+ * feed types and batch bases (while their group is empty) of apiaries no
+ * longer listed go.
+ */
 export async function saveApiaries(list: ApiaryList, now = new Date()): Promise<void> {
   if (!(await ownStore())) return;
   const apiaries: StoredApiary[] = list.apiaries.map(({ id, name, role }) => ({ id, name, role }));
   await putSnapshot({ key: APIARIES, at: now.toISOString(), data: apiaries });
   const listed = new Set(apiaries.flatMap((a) => [roundKey(a.id), hivesKey(a.id), plansKey(a.id), inspKey(a.id), feedKey(a.id)]));
+  const ids = new Set(apiaries.map((a) => a.id));
+  let busy: Set<string> | undefined;
   for (const key of await snapshotKeys()) {
     if (/^(round|hives|plan|insp|feed):/.test(key) && !listed.has(key)) await removeSnapshot(key);
+    if (!key.startsWith('batch:')) continue;
+    const snap = await getSnapshot<StoredBatch>(key);
+    if (!snap || ids.has(snap.data.apiaryId)) continue;
+    // A base whose group waits stays until the next list after the run.
+    busy ??= await busyGroups();
+    if (!busy.has(key)) await removeSnapshot(key);
   }
 }
 
