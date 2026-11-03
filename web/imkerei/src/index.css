@@ -10,7 +10,7 @@ body {
 }
 
 /*
- * The apiary map (components/apiary-map.tsx): Leaflet's own colours
+ * The maps (components/map-surface.tsx): Leaflet's own colours
  * (leaflet.css) replaced by the M3 tokens. leaflet.css is loaded with the
  * map, so it lands after this file and wins every tie. Each rule therefore
  * starts with .apiary-map.leaflet-container: at least three classes, above
