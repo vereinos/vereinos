@@ -64,6 +64,7 @@ export async function warmUp(path: string, rights: unknown = RIGHTS_ADMIN) {
   act(() => app.root.unmount());
   mounted.splice(mounted.indexOf(app.root), 1);
   app.container.remove();
+  // Drop the warm-up fetch stub so each test starts from its own stubApi().
   vi.unstubAllGlobals();
 }
 

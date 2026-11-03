@@ -10,7 +10,7 @@
 # SHUFFLE=1  adds --sequence.shuffle (a new order every run)
 #
 # Prints "x/N grün" at the end; exit 1 if at least one run failed. The output
-# of failed runs stays in a temporary directory, named at the end.
+# of failed runs stays below .cache/flaky/ in the repository, named at the end.
 set -eu
 
 usage() { echo "usage: scripts/flaky-repeat <package> <test file> [runs]" >&2; exit 2; }
@@ -23,7 +23,8 @@ case $runs in '' | *[!0-9]*) usage ;; esac
 case $load in '' | *[!0-9]*) echo "LOAD must be a number" >&2; exit 2 ;; esac
 [ "$runs" -ge 1 ] || usage
 
-dir="$(cd "$(dirname "$0")/.." && pwd)/web/$pkg"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+dir="$root/web/$pkg"
 [ -d "$dir" ] || { echo "no package web/$pkg" >&2; exit 2; }
 [ -f "$dir/$file" ] || { echo "no file web/$pkg/$file" >&2; exit 2; }
 cd "$dir"
@@ -31,7 +32,8 @@ cd "$dir"
 set -- run "$file"
 [ "${SHUFFLE:-0}" = 1 ] && set -- "$@" --sequence.shuffle
 
-logs=$(mktemp -d "${TMPDIR:-/tmp}/flaky-repeat.XXXXXX")
+mkdir -p "$root/.cache/flaky"
+logs=$(mktemp -d "$root/.cache/flaky/run.XXXXXX")
 pids=""
 # Load runs still going when the script stops go with it.
 trap '[ -z "$pids" ] || kill $pids 2>/dev/null || true' EXIT

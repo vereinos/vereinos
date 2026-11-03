@@ -160,21 +160,22 @@ var renameWaits = []time.Duration{10 * time.Millisecond, 20 * time.Millisecond, 
 // tries anew a few times before it gives up.
 func (s *Service) moveIn(u *upload) (bool, error) {
 	final := filePath(s.dir, u.sha)
-	for i := 0; ; i++ {
-		err := s.rename(u.tmp, final)
-		if err == nil {
+	tries := len(renameWaits) + 1
+	var err error
+	for try := range tries {
+		if try > 0 {
+			time.Sleep(renameWaits[try-1])
+		}
+		if err = s.rename(u.tmp, final); err == nil {
 			return true, nil
 		}
 		if f, cerr := s.openChecked(u.sha, u.size); cerr == nil {
 			_ = f.Close()
 			return false, nil
 		}
-		if i == len(renameWaits) {
-			s.log.Warn("inbox: could not store a file", "sha256", u.sha, "tries", i+1)
-			return false, fmt.Errorf("inbox: store file: %w", err)
-		}
-		time.Sleep(renameWaits[i])
 	}
+	s.log.Warn("inbox: could not store a file", "sha256", u.sha, "tries", tries)
+	return false, fmt.Errorf("inbox: store file: %w", err)
 }
 
 // damagedDir, below the inbox directory, keeps stored files that no longer

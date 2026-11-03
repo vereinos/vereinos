@@ -13,7 +13,7 @@ LOAD=4 scripts/flaky-repeat imkerei src/batch.test.tsx 20             # je Lauf 
 LOAD=4 SHUFFLE=1 scripts/flaky-repeat app src/pages/admin-inbox.test.tsx 20   # zusätzlich jedes Mal eine neue Reihenfolge
 ```
 
-Das Skript ruft in `web/<paket>` N-mal `pnpm exec vitest run <datei>` auf. `LOAD=n` startet zu jedem Lauf n weitere Läufe derselben Datei, die nur Last erzeugen und nicht mitzählen. `SHUFFLE=1` hängt `--sequence.shuffle` an. Am Ende steht `x/N grün`. Exit 1 heißt: mindestens ein Lauf war rot. Die Ausgaben der roten Läufe bleiben in einem temporären Ordner, die letzte Zeile nennt ihn. Läuft auch in Git Bash.
+Das Skript ruft in `web/<paket>` N-mal `pnpm exec vitest run <datei>` auf. `LOAD=n` startet zu jedem Lauf n weitere Läufe derselben Datei, die nur Last erzeugen und nicht mitzählen. `SHUFFLE=1` hängt `--sequence.shuffle` an. Am Ende steht `x/N grün`. Exit 1 heißt: mindestens ein Lauf war rot. Die Ausgaben der roten Läufe bleiben unter `.cache/flaky/` in der Repo-Wurzel (nicht in Git), die letzte Zeile nennt den Ordner. Aufräumen von Hand, wenn sie nicht mehr gebraucht werden. Läuft auch in Git Bash.
 
 Eine einzelne Datei erzeugt auf einem großen Rechner oft zu wenig Last. Am zuverlässigsten zeigt sich das Problem, wenn zwei Gesamtläufe gleichzeitig laufen: `cd web && pnpm test` in zwei Terminals.
 
