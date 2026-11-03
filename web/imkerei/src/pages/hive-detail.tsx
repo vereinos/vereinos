@@ -23,7 +23,7 @@ import { HiveActions } from '@/components/hive-actions';
 import { SnapshotHint } from '@/components/offline-apiaries';
 import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
-import { PlannedInspections } from '@/components/planning';
+import { OfflinePlanned, PlannedInspections } from '@/components/planning';
 import { QuickCheckButton, QuickChecks } from '@/components/quick-check';
 import { ScoreList } from '@/components/score';
 import { ErrorView, Loading, MutationError, statusOf } from '@/components/states';
@@ -99,9 +99,9 @@ export interface HiveDetailState {
 
 /**
  * The hive page without network, from the snapshot (hives:*): only name,
- * status and the steps that work offline. Score, boxes, inspections,
- * actions, planning, lineage, splits, editing and archiving need the
- * network.
+ * status, the steps that work offline and the plans on the device. Score,
+ * boxes, inspections, actions, the frequency, lineage, splits, editing and
+ * archiving need the network.
  */
 function OfflineHiveView({ hive, apiary, announcement, onQuickCheck }: { hive: Hive; apiary?: Apiary; announcement: string; onQuickCheck: (queued: boolean) => void }) {
   const { t } = useTranslation();
@@ -140,6 +140,7 @@ function OfflineHiveView({ hive, apiary, announcement, onQuickCheck }: { hive: H
           {t('hive.offline.waiting', { count: waiting })}
         </Link>
       )}
+      {apiary && <OfflinePlanned hive={hive} apiaryName={apiary.name} canEdit={canEdit} />}
       <p className="text-body-medium text-on-surface-variant">{t('hive.offline.onlyOnline')}</p>
     </>
   );
@@ -345,7 +346,7 @@ export function HiveDetailPage() {
         )}
       </section>
 
-      <PlannedInspections hive={h} canEdit={canEdit} />
+      <PlannedInspections hive={h} apiaryName={a?.name ?? ''} canEdit={canEdit} />
 
       <section className="flex flex-col gap-3" aria-labelledby="inspections-title">
         <div className="flex flex-wrap items-center justify-between gap-2">

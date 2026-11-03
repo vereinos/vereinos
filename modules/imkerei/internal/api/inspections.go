@@ -596,10 +596,44 @@ func (s *server) createInspection(w http.ResponseWriter, r *http.Request, sess *
 	}
 }
 
+// inspectionPatch is the body of PATCH /api/inspections/{id}: the fields
+// of updateInspectionSchema and ifOpen, the precondition of a plan sent
+// again after a time without network.
+type inspectionPatch struct {
+	inspectionInput
+	IfOpen opt[bool] `json:"ifOpen"`
+}
+
+// change returns the change of the patch. With ifOpen an inspection that
+// is no longer planned stays: a patch that leaves status, date and
+// isAllDay as they are is a repeat (ErrUnchanged), any other one a
+// conflict (ErrNotPlanned).
+func (p inspectionPatch) change() (func(*store.Inspection) error, error) {
+	ifOpen, err := p.IfOpen.value("ifOpen")
+	if err != nil {
+		return nil, err
+	}
+	if !ifOpen {
+		return p.apply, nil
+	}
+	return func(dst *store.Inspection) error {
+		was := *dst
+		if err := p.apply(dst); err != nil || store.IsPlanned(was.Status) {
+			return err
+		}
+		if dst.Status == was.Status && dst.Date.Equal(was.Date) && dst.IsAllDay == was.IsAllDay {
+			return store.ErrUnchanged
+		}
+		return store.ErrNotPlanned
+	}, nil
+}
+
 // updateInspection changes the fields given; observations and notes
 // replace the old ones. id in the body must be the one of the path.
+// Access is checked before ifOpen, so a conflict tells nothing to those
+// without it.
 func (s *server) updateInspection(w http.ResponseWriter, r *http.Request, sess *session.Session) {
-	var in inspectionInput
+	var in inspectionPatch
 	if err := decode(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
@@ -609,7 +643,12 @@ func (s *server) updateInspection(w http.ResponseWriter, r *http.Request, sess *
 		s.fail(w, r, badRequest("id does not match the path"))
 		return
 	}
-	insp, err := s.Store.UpdateInspection(r.Context(), s.actor(r, sess), id, in.apply)
+	change, err := in.change()
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	insp, err := s.Store.UpdateInspection(r.Context(), s.actor(r, sess), id, change)
 	if err != nil {
 		s.fail(w, r, err)
 		return

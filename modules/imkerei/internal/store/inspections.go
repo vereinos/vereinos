@@ -32,7 +32,18 @@ var (
 	// ErrInspectionOtherOwner means an inspection would move to a hive of
 	// another owner.
 	ErrInspectionOtherOwner = fmt.Errorf("store: inspection would change its owner: %w", ErrForbidden)
+	// ErrNotPlanned means a change for a planned inspection met one that
+	// is completed or cancelled by now.
+	ErrNotPlanned = errors.New("store: inspection is no longer planned")
+	// ErrUnchanged, returned by the change of UpdateInspection, leaves the
+	// inspection as it is without an error.
+	ErrUnchanged = errors.New("store: nothing to change")
 )
+
+// IsPlanned reports whether status is one of a planned inspection.
+func IsPlanned(status string) bool {
+	return status == InspectionScheduled || status == InspectionOverdue
+}
 
 // Observation is one observed value of an inspection (Observation of
 // Stockkarte): a type such as "strength" or "additional_calm" with a
@@ -439,7 +450,8 @@ func (s *Store) createInspectionTx(ctx context.Context, tx *sql.Tx, actor Actor,
 // one after a move, follows the newest. A new HiveID needs the same role at the
 // apiary of that hive (ErrNotFound if the actor does not reach it, else a
 // *ForbiddenError) and the same owner (else ErrInspectionOtherOwner). An
-// error of change is returned as it is and nothing is stored.
+// error of change is returned as it is and nothing is stored; with
+// ErrUnchanged nothing is stored and the inspection comes back.
 func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, change func(*Inspection) error) (Inspection, error) {
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		in, err := getInspection(ctx, tx, actor, id, RoleEditor)
@@ -527,7 +539,7 @@ func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, ch
 		}
 		return nil
 	})
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrUnchanged) {
 		return Inspection{}, err
 	}
 	return s.Inspection(ctx, actor, id)

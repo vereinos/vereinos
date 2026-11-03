@@ -165,7 +165,7 @@ describe('planning at the hive', () => {
     expect(field(dialog(), 'Datum').value).toBe('2026-10-31');
     await type(field(dialog(), 'Datum'), '2026-11-02');
     await submit(dialog(), 'Verschieben');
-    expect(server.lastBody('PATCH', '/api/inspections/i1')).toEqual({ date: '2026-11-02T08:30:00.000Z', status: 'SCHEDULED' });
+    expect(server.lastBody('PATCH', '/api/inspections/i1')).toEqual({ date: '2026-11-02T08:30:00.000Z', status: 'SCHEDULED', ifOpen: true });
     expect(group(planned(app), 'Überfällig')).toBeUndefined();
     expect(group(planned(app), 'Demnächst')?.textContent).toContain('02.11.2026, 09:30');
 
@@ -174,11 +174,11 @@ describe('planning at the hive', () => {
     expect(field(dialog(), 'Datum').value).toBe('2026-11-03');
     await type(field(dialog(), 'Datum'), '2026-10-31');
     await submit(dialog(), 'Verschieben');
-    expect(server.lastBody('PATCH', '/api/inspections/i2')).toEqual({ date: '2026-10-31T11:00:00.000Z', status: 'SCHEDULED' });
+    expect(server.lastBody('PATCH', '/api/inspections/i2')).toEqual({ date: '2026-10-31T11:00:00.000Z', status: 'SCHEDULED', ifOpen: true });
     expect(group(planned(app), 'Heute')?.textContent).toContain('31.10.2026');
   });
 
-  it('calls off after a confirmation with exactly {status: CANCELLED}; the inspection stays with its badge', async () => {
+  it('calls off after a confirmation with exactly {status: CANCELLED, ifOpen: true}; the inspection stays with its badge', async () => {
     const server = new FakeServer().install();
     seed(server, { inspections: [inspection({ id: 'i1', date: '2026-10-31T11:00:00.000Z', isAllDay: true, status: 'SCHEDULED' })] });
     const app = await renderApp({ path: '/hives/h1' });
@@ -187,7 +187,7 @@ describe('planning at the hive', () => {
     expect(d.textContent).toContain('Die Durchsicht bleibt als abgesagt in der Liste.');
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     await click(button(d, 'Absagen'));
-    expect(server.lastBody('PATCH', '/api/inspections/i1')).toEqual({ status: 'CANCELLED' });
+    expect(server.lastBody('PATCH', '/api/inspections/i1')).toEqual({ status: 'CANCELLED', ifOpen: true });
     expect(document.querySelector('dialog[open]')).toBeNull();
     expect(planned(app).textContent).toContain('Keine Durchsicht geplant.');
     expect(section(app.container, 'Durchsichten').textContent).toContain('Abgesagt');
@@ -290,7 +290,7 @@ describe('due at the apiary', () => {
     // Calling off reaches the list (['inspections','due',…]).
     await click(named(today, 'Absagen: Volk 2, 31.10.2026'));
     await click(button(dialog(), 'Absagen'));
-    expect(server.lastBody('PATCH', '/api/inspections/i2')).toEqual({ status: 'CANCELLED' });
+    expect(server.lastBody('PATCH', '/api/inspections/i2')).toEqual({ status: 'CANCELLED', ifOpen: true });
     expect(group(section(app.container, 'Fällige Durchsichten'), 'Heute')).toBeUndefined();
   });
 
@@ -347,25 +347,32 @@ describe('rights, network and names', () => {
     noButtons(due);
   });
 
-  it('offline, planning, rescheduling, calling off and the frequency are off and say why', async () => {
+  it('offline, planning, rescheduling and calling off wait in the queue; the frequency is off, recording gone', async () => {
     const server = new FakeServer().install();
     seed(server, { inspections: open.map((i) => ({ ...i })) });
     const app = await renderApp({ path: '/hives/h1' });
     setOnline(false);
     await flush();
     const s = planned(app);
-    const off = [
-      button(s, 'Durchsicht planen'),
-      named(s, 'Ändern: '),
-      named(s, 'Verschieben: Volk 1, 28.10.2026'),
-      named(s, 'Absagen: Volk 1, 31.10.2026'),
-    ];
-    for (const b of off) {
-      expect(b.hasAttribute('disabled')).toBe(true);
-      expect(reason(b)).toContain('Ohne Netz geht Speichern und Löschen nicht.');
+    const frequency = named(s, 'Ändern: ');
+    expect(frequency.hasAttribute('disabled')).toBe(true);
+    expect(reason(frequency)).toContain('Ohne Netz geht Speichern und Löschen nicht.');
+    for (const b of [button(s, 'Durchsicht planen'), named(s, 'Verschieben: Volk 1, 28.10.2026'), named(s, 'Absagen: Volk 1, 31.10.2026')]) {
+      expect(b.hasAttribute('disabled')).toBe(false);
     }
-    // Recording only opens the form, which says so itself.
-    expect(named(s, 'Durchsicht erfassen: Volk 1').tagName).toBe('A');
+    // No form to record and no inspection page without network.
+    expect(queryButton(s, 'Durchsicht erfassen')).toBeUndefined();
+    expect(s.querySelector('a[href^="/inspections/"]')).toBeNull();
+
+    // Planning starts at today and says why; the save button stays on and says the plan goes later.
+    await click(button(s, 'Durchsicht planen'));
+    const d = dialog();
+    expect(field(d, 'Datum').value).toBe('2026-10-31');
+    expect(d.textContent).toContain('Ohne Netz kein Vorschlag');
+    expect(d.textContent).not.toContain('Notiz');
+    const save = [...d.querySelectorAll('button[type="submit"]')][0]!;
+    expect(save.hasAttribute('disabled')).toBe(false);
+    expect(d.textContent).toContain('Ohne Netz – wird später übertragen.');
   });
 
   it('names row buttons starting with their visible text, in de and en; groups are h3 with a list', async () => {
