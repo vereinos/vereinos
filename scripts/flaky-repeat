@@ -1,0 +1,69 @@
+#!/bin/sh
+# Runs one vitest file of a web package N times and counts the green runs,
+# to reproduce tests that fail only under load (docs/tests-unter-last.md).
+#
+#   scripts/flaky-repeat <package> <test file> [runs]
+#   scripts/flaky-repeat app src/pages/admin-inbox.test.tsx 20
+#
+# LOAD=n     runs n more copies of the same file alongside every run (load only,
+#            their result does not count)
+# SHUFFLE=1  adds --sequence.shuffle (a new order every run)
+#
+# Prints "x/N grün" at the end; exit 1 if at least one run failed. The output
+# of failed runs stays in a temporary directory, named at the end.
+set -eu
+
+usage() { echo "usage: scripts/flaky-repeat <package> <test file> [runs]" >&2; exit 2; }
+[ $# -ge 2 ] && [ $# -le 3 ] || usage
+pkg=$1
+file=$2
+runs=${3:-20}
+load=${LOAD:-0}
+case $runs in '' | *[!0-9]*) usage ;; esac
+case $load in '' | *[!0-9]*) echo "LOAD must be a number" >&2; exit 2 ;; esac
+[ "$runs" -ge 1 ] || usage
+
+dir="$(cd "$(dirname "$0")/.." && pwd)/web/$pkg"
+[ -d "$dir" ] || { echo "no package web/$pkg" >&2; exit 2; }
+[ -f "$dir/$file" ] || { echo "no file web/$pkg/$file" >&2; exit 2; }
+cd "$dir"
+
+set -- run "$file"
+[ "${SHUFFLE:-0}" = 1 ] && set -- "$@" --sequence.shuffle
+
+logs=$(mktemp -d "${TMPDIR:-/tmp}/flaky-repeat.XXXXXX")
+pids=""
+# Load runs still going when the script stops go with it.
+trap '[ -z "$pids" ] || kill $pids 2>/dev/null || true' EXIT
+trap 'exit 130' INT TERM
+
+green=0
+i=1
+while [ "$i" -le "$runs" ]; do
+  pids=""
+  j=1
+  while [ "$j" -le "$load" ]; do
+    pnpm exec vitest "$@" >/dev/null 2>&1 &
+    pids="$pids $!"
+    j=$((j + 1))
+  done
+  log="$logs/run-$i.log"
+  if pnpm exec vitest "$@" >"$log" 2>&1; then
+    green=$((green + 1))
+    rm -f "$log"
+    echo "run $i/$runs: grün"
+  else
+    echo "run $i/$runs: rot ($log)"
+  fi
+  for p in $pids; do wait "$p" || true; done
+  pids=""
+  i=$((i + 1))
+done
+
+echo "$green/$runs grün"
+if [ "$green" -eq "$runs" ]; then
+  rmdir "$logs" 2>/dev/null || true
+  exit 0
+fi
+echo "Ausgaben der roten Läufe: $logs"
+exit 1
