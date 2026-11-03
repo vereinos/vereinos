@@ -21,7 +21,7 @@ import { createInspectionCommand, createQuickCheckCommand, type SaveCommand, sub
 import { signIn } from './lib/session';
 import { accountBound, accountUnbound, backoff, outcome, startSync, syncNow } from './lib/sync';
 import { apiary, FakeServer, hive, ME } from './test/fake-server';
-import { button, click, controls, flush, renderApp } from './test/helpers';
+import { bindTab, button, click, controls, flush, renderApp } from './test/helpers';
 import { setOnline } from './test/setup';
 import type { Round, RoundHive } from './types';
 
@@ -360,7 +360,7 @@ describe('sync before /api/me', () => {
 
 describe('the offline store', () => {
   it('another account empties the snapshots before any page loads when no entry waits', async () => {
-    await bindAccount({ ...ME, account: 'someone-else' });
+    await bindTab({ ...ME, account: 'someone-else' });
     await saveRound({ ...ROUND, apiary: { id: 'a9', name: 'Fremd' } });
     const server = new FakeServer().install();
     seed(server);
@@ -409,7 +409,7 @@ describe('the offline store', () => {
   });
 
   it('snapshots older than 7 days do not show, even before they were dropped', async () => {
-    await bindAccount(ME);
+    await bindTab(ME);
     const old = new Date(NOW.getTime() - 7 * DAY - 1000);
     await saveApiaries({ apiaries: [apiary()], pendingMemberships: 0 }, old);
     await saveRound(ROUND, old);
@@ -439,7 +439,7 @@ describe('the offline store', () => {
   });
 
   it('a round of another day of the device counts nothing as done today', async () => {
-    await bindAccount(ME);
+    await bindTab(ME);
     const done = { ...ROUND, hives: [roundHive({ id: 'h1', name: 'Volk 1', doneInspectionId: 'i1', openInspectionId: 'i2' })] };
     await saveRound(done, new Date('2026-11-01T22:30:00.000Z')); // 23:30 local, Sunday
     expect((await offlineRound('a1', new Date('2026-11-01T22:50:00.000Z')))!.hives[0]!.doneInspectionId).toBe('i1');
@@ -462,7 +462,7 @@ const LAST_SEEN = {
 
 describe('starting without network', () => {
   async function stored() {
-    await bindAccount(ME, new Date(NOW.getTime() - 60 * 60_000));
+    await bindTab(ME, new Date(NOW.getTime() - 60 * 60_000));
     await saveApiaries(
       { apiaries: [apiary(), apiary({ id: 'a2', name: 'Waldrand', role: 'VIEWER' }), apiary({ id: 'a3', name: 'Wiese', role: 'EDITOR' })], pendingMemberships: 0 },
       new Date(NOW.getTime() - 60 * 60_000),
@@ -643,7 +643,7 @@ describe('two accounts on one device', () => {
   });
 
   it('nothing goes when emptying the store for another account failed', async () => {
-    await bindAccount({ ...ME, account: 'someone-else' });
+    await bindTab({ ...ME, account: 'someone-else' });
     await saveRound(ROUND);
     const transaction = IDBDatabase.prototype.transaction;
     const spy = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, names, mode, options) {

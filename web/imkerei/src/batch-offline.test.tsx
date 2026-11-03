@@ -15,7 +15,7 @@ import { batchCreateCommand, batchInspectCommand, batchSkipCommand, batchStartCo
 import { syncNow } from './lib/sync';
 import type { StoredBatch } from './lib/batch-local';
 import { apiary, FakeServer, hive, inspection, ME, UUID_V4 } from './test/fake-server';
-import { button, click, field, flush, queryButton, renderApp, submit, type } from './test/helpers';
+import { bindTab, button, click, field, flush, queryButton, renderApp, submit, type } from './test/helpers';
 import { setOnline } from './test/setup';
 import type { ApiaryRole, Batch, BatchHive, RoundHive } from './types';
 
@@ -415,7 +415,7 @@ describe('the store of a batch inspection', () => {
     seed(server);
     started(server, [entry('h1', 0)]);
     started(server, [entry('h2', 0, { status: 'COMPLETED' })], { id: 'b3', status: 'COMPLETED' });
-    await bindAccount(ME);
+    await bindTab(ME);
     await saveBatches('a1', server.batches.map((b) => server.batchOut(b)));
     await saveHives('a1', server.hives);
     expect((await snapshotKeys()).sort()).toEqual(['batch:b1', 'hives:a1']);

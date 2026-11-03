@@ -68,11 +68,21 @@ export async function request<T>(
 
 const id = encodeURIComponent;
 
+/** Names the account the offline store was bound to; the module answers 412 to another one. */
+export const ACCOUNT_HEADER = 'X-Imkerei-Account';
+
+/**
+ * For the reads that become snapshots: with the account the tab bound, the
+ * module answers 412 when the session is of another person by now, so
+ * their data never lands in the store of the previous one.
+ */
+const as = (account?: string) => (account === undefined ? {} : { headers: { [ACCOUNT_HEADER]: account } });
+
 export const api = {
   me: () => request<Me>('GET', '/api/me'),
   /** Ends the session of the module (not the core's); answers a page, not JSON. */
   logout: () => request<void>('POST', '/logout', undefined, { signIn: false }),
-  apiaries: () => request<ApiaryList>('GET', '/api/apiaries'),
+  apiaries: (account?: string) => request<ApiaryList>('GET', '/api/apiaries', undefined, as(account)),
   apiary: (apiaryId: string) => request<Apiary>('GET', `/api/apiaries/${id(apiaryId)}`),
   createApiary: (input: ApiaryInput) => request<Apiary>('POST', '/api/apiaries', input),
   updateApiary: (apiaryId: string, input: ApiaryInput) =>
@@ -82,7 +92,7 @@ export const api = {
   /** All hives of the apiary, archived, dead and sold ones too; the page splits them. */
   hives: (apiaryId: string) => request<Hive[]>('GET', `/api/hives?apiaryId=${id(apiaryId)}&includeInactive=true`),
   /** Only the active hives of the apiary, for the snapshot of the batch inspection without network. */
-  activeHives: (apiaryId: string) => request<Hive[]>('GET', `/api/hives?apiaryId=${id(apiaryId)}`),
+  activeHives: (apiaryId: string, account?: string) => request<Hive[]>('GET', `/api/hives?apiaryId=${id(apiaryId)}`, undefined, as(account)),
   /** All hives of every apiary the person may read, archived ones too (the server filters only ACTIVE otherwise). */
   allHives: () => request<Hive[]>('GET', '/api/hives?includeInactive=true'),
   hive: (hiveId: string) => request<Hive>('GET', `/api/hives/${id(hiveId)}`),
@@ -125,10 +135,11 @@ export const api = {
   },
 
   /** The active hives of an apiary for the round, with what was seen last and what is open today (UTC day). */
-  round: (apiaryId: string) => request<Round>('GET', `/api/today/round/${id(apiaryId)}`),
+  round: (apiaryId: string, account?: string) => request<Round>('GET', `/api/today/round/${id(apiaryId)}`, undefined, as(account)),
   /** Batch inspections of an apiary, newest first; every step but deleting goes through lib/save.ts. */
-  batches: (apiaryId: string) => request<Batch[]>('GET', `/api/batch-inspections?apiaryId=${id(apiaryId)}`),
-  batch: (batchId: string) => request<Batch>('GET', `/api/batch-inspections/${id(batchId)}`),
+  batches: (apiaryId: string, account?: string) =>
+    request<Batch[]>('GET', `/api/batch-inspections?apiaryId=${id(apiaryId)}`, undefined, as(account)),
+  batch: (batchId: string, account?: string) => request<Batch>('GET', `/api/batch-inspections/${id(batchId)}`, undefined, as(account)),
   deleteBatch: (batchId: string) => request<void>('DELETE', `/api/batch-inspections/${id(batchId)}`),
   currentBatchHive: (batchId: string) => request<BatchCurrent>('GET', `/api/batch-inspections/${id(batchId)}/current`),
 

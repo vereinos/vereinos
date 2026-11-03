@@ -1,13 +1,15 @@
 // 2g-ii-e: entries of another account are no longer emptied away silently.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goTo } from './lib/navigate';
-import { bindAccount, discardForeign, saveApiaries, saveRound } from './lib/offline';
-import { enqueue, getMeta, listCommands, type QueueEntry, queueState, snapshotKeys } from './lib/queue';
+import { focusManager } from '@tanstack/react-query';
+import { bindAccount, discardForeign, saveApiaries, saveBatch, saveBatches, saveHives, saveRound } from './lib/offline';
+import { enqueue, getMeta, getSnapshot, listCommands, type QueueEntry, queueState, snapshotKeys } from './lib/queue';
 import { batchCreateCommand, createInspectionCommand, type SaveCommand } from './lib/save';
-import { startSync, syncNow } from './lib/sync';
+import { accountBound, accountUnbound, boundAccount, startSync, syncNow } from './lib/sync';
 import { apiary, FakeServer, hive, ME } from './test/fake-server';
-import { button, click, controls, flush, queryButton, renderApp } from './test/helpers';
-import type { Me } from './types';
+import { bindTab, button, click, controls, flush, queryButton, renderApp } from './test/helpers';
+import { setOnline } from './test/setup';
+import type { Batch, Me } from './types';
 
 const NOW = new Date('2026-11-02T09:00:00.000Z');
 
@@ -39,7 +41,7 @@ function at<T extends SaveCommand>(cmd: T, ms: number): T & { kind: QueueEntry['
 
 /** Account A (ME) bound, two entries and snapshots of it on the device. */
 async function previousPerson() {
-  await bindAccount(ME);
+  await bindTab(ME);
   await enqueue(
     at(createInspectionCommand({ hiveId: 'h9', date: NOW.toISOString(), status: 'COMPLETED', observations: {}, notes: 'Notiz Geheim' }), 1000),
     { hiveName: SECRET.hiveName, apiaryName: SECRET.apiaryName },
@@ -77,7 +79,7 @@ describe('bindAccount with another account', () => {
   });
 
   it('with snapshots only empties the store and binds, as before', async () => {
-    await bindAccount(ME);
+    await bindTab(ME);
     await saveRound({ apiary: { id: 'a9', name: SECRET.apiaryName }, hives: [] });
     expect(await bindAccount(OTHER)).toEqual({ state: 'bound' });
     expect(await snapshotKeys()).toEqual([]);
@@ -234,5 +236,99 @@ describe('a tab of the previous account', () => {
     expect(controls(app.container)).not.toContain('Verwerfen');
     expect(controls(app.container)).not.toContain('Jetzt senden');
     expect(app.container.querySelector('dialog')?.textContent ?? '').not.toContain('Geheim');
+  });
+});
+
+/** Every snapshot on the device, by key. */
+async function snapshots() {
+  const out: Record<string, unknown> = {};
+  for (const key of (await snapshotKeys()).sort()) out[key] = await getSnapshot(key);
+  return out;
+}
+
+/** What the session of the next person would load: their apiary, round, hives and an open batch inspection. */
+async function saveAllOfNext() {
+  const batch: Batch = {
+    id: 'b1',
+    name: 'Neue Sammel',
+    apiaryId: 'a1',
+    status: 'IN_PROGRESS',
+    startedAt: NOW.toISOString(),
+    completedAt: null,
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+    hives: [],
+    progress: { total: 0, completed: 0, skipped: 0, pending: 0 },
+  } as unknown as Batch;
+  await saveApiaries({ apiaries: [apiary({ id: 'a1', name: 'Neuer Stand' })], pendingMemberships: 0 });
+  await saveRound({ apiary: { id: 'a1', name: 'Neuer Stand' }, hives: [] });
+  await saveHives('a1', [hive({ id: 'h1', name: 'Neues Volk' })]);
+  await saveBatches('a1', [batch]);
+  await saveBatch({ ...batch, id: 'b2' });
+}
+
+describe('snapshots while entries of another account wait', () => {
+  it('a tab bound to no account writes none; those of the previous account stay as they were', async () => {
+    await previousPerson();
+    const before = await snapshots();
+    expect(Object.keys(before)).toEqual(['apiaries', 'round:a9']);
+    // Tab B: /api/me of the next person found the entries, useMe unbinds.
+    expect(await bindAccount(OTHER)).toEqual({ state: 'foreign', count: 2 });
+    accountUnbound();
+    await saveAllOfNext();
+    expect(await snapshots()).toEqual(before);
+    expect(JSON.stringify(await snapshots())).not.toContain('Neu');
+  });
+
+  it('a tab bound to another account than the store writes none either', async () => {
+    await previousPerson();
+    const before = await snapshots();
+    expect(await bindAccount(OTHER)).toEqual({ state: 'foreign', count: 2 });
+    setOnline(false); // nothing is sent by accountBound here
+    accountBound(OTHER.account!);
+    await saveAllOfNext();
+    expect(await snapshots()).toEqual(before);
+    expect((await getMeta())?.account).toBe(ME.account);
+  });
+
+  it('a tab still bound to the previous account reads with it: the new session answers 412 and nothing of it lands in the store', async () => {
+    await previousPerson();
+    const server = new FakeServer().install();
+    server.apiaries = [apiary({ id: 'a9', name: SECRET.apiaryName })];
+    // Tab A loaded with its own session …
+    const app = await renderApp({ path: '/apiaries' });
+    await until(() => app.text().includes(SECRET.apiaryName));
+    expect(boundAccount()).toBe(ME.account);
+    const before = await snapshots();
+    // … then the session became B's while A's tab stayed open; B's tab saw the entries.
+    server.me = { ...OTHER };
+    server.apiaries = [apiary({ id: 'a1', name: 'Neuer Stand' })];
+    server.rounds = { a1: { apiary: { id: 'a1', name: 'Neuer Stand' }, hives: [] } };
+    expect(await bindAccount(OTHER)).toEqual({ state: 'foreign', count: 2 });
+    // A's tab comes to the front: its list loads again before /api/me answered.
+    let answerMe = () => {};
+    const meLater = new Promise<void>((resolve) => (answerMe = resolve));
+    const answer = server.fetch.getMockImplementation()!;
+    server.fetch.mockImplementation(async (input, init) => {
+      if (String(input) === '/api/me') await meLater;
+      return answer(input, init);
+    });
+    vi.setSystemTime(new Date(NOW.getTime() + 6 * 60_000));
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await until(() => server.calls().filter((c) => c === 'GET /api/apiaries').length === 2);
+    for (let i = 0; i < 10; i++) await flush();
+    const reads = server.fetch.mock.calls.filter(([input]) => String(input) === '/api/apiaries');
+    expect(new Headers(reads[1]![1]?.headers).get('X-Imkerei-Account')).toBe(ME.account);
+    expect(app.text()).not.toContain('Neuer Stand');
+    expect(await snapshots()).toEqual(before);
+
+    // /api/me answers: the tab shows the decision, the store is still A's.
+    answerMe();
+    await until(() => app.text().includes(gate));
+    expect(boundAccount()).toBeNull();
+    expect(await snapshots()).toEqual(before);
+    expect((await getMeta())?.account).toBe(ME.account);
+    focusManager.setFocused(undefined);
   });
 });

@@ -191,6 +191,11 @@ export function accountUnbound(): void {
   account = null;
 }
 
+/** The account this tab bound, null while none is (then no snapshot is written either). */
+export function boundAccount(): string | null {
+  return account;
+}
+
 /** Starts the triggers; returns the function that stops them. */
 export function startSync(opts: SyncOptions = {}): () => void {
   options = opts;

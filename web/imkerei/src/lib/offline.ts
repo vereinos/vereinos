@@ -22,6 +22,7 @@ import {
   snapshotKeys,
   withSyncLock,
 } from './queue';
+import { boundAccount } from './sync';
 
 const APIARIES = 'apiaries';
 const roundKey = (apiaryId: string) => `round:${apiaryId}`;
@@ -98,10 +99,23 @@ export async function offlineMe(): Promise<Me | null> {
   return { name: '', rights: [...meta.rights], coreUrl: '', account: meta.account, offlineAt: meta.at };
 }
 
+/**
+ * Whether this tab may write snapshots: it bound an account and the store
+ * is that account's. While another account's entries wait undecided
+ * (bindAccount 'foreign'), meta still names the previous person; data
+ * loaded with the session of the new one must not land there, and a tab
+ * not bound (yet) writes nothing either.
+ */
+async function ownStore(): Promise<boolean> {
+  const bound = boundAccount();
+  return bound !== null && (await getMeta())?.account === bound;
+}
+
 const editable = (role: ApiaryRole) => role === 'OWNER' || role === 'EDITOR';
 
 /** Keeps ID, name and role of each apiary; rounds and hives of apiaries no longer listed go. */
 export async function saveApiaries(list: ApiaryList, now = new Date()): Promise<void> {
+  if (!(await ownStore())) return;
   const apiaries: StoredApiary[] = list.apiaries.map(({ id, name, role }) => ({ id, name, role }));
   await putSnapshot({ key: APIARIES, at: now.toISOString(), data: apiaries });
   const listed = new Set(apiaries.flatMap((a) => [roundKey(a.id), hivesKey(a.id)]));
@@ -183,6 +197,7 @@ function roundOnly(round: Round): Round {
 }
 
 export async function saveRound(round: Round, now = new Date()): Promise<void> {
+  if (!(await ownStore())) return;
   await putSnapshot({ key: roundKey(round.apiary.id), at: now.toISOString(), data: roundOnly(round) });
 }
 
@@ -211,7 +226,7 @@ export async function refreshRounds(
 ): Promise<void> {
   try {
     const meta = await getMeta();
-    if (!meta || !meta.rights.includes(RIGHT_WRITE)) return;
+    if (!meta || meta.account !== boundAccount() || !meta.rights.includes(RIGHT_WRITE)) return;
     if (meta.roundsAt !== undefined && now.getTime() - meta.roundsAt < ROUNDS_EVERY_MS) return;
     await putMeta({ ...meta, roundsAt: now.getTime() });
     for (const a of list.apiaries.filter((x) => editable(x.role)).slice(0, MAX_ROUNDS)) {
@@ -232,6 +247,7 @@ export type StoredHive = Pick<Hive, 'id' | 'name' | 'status' | 'apiaryId' | 'ins
 
 /** The active hives of an apiary (GET /api/hives?apiaryId=), only these fields. */
 export async function saveHives(apiaryId: string, hives: Hive[], now = new Date()): Promise<void> {
+  if (!(await ownStore())) return;
   const data: StoredHive[] = hives.map((h) => ({ id: h.id, name: h.name, status: h.status, apiaryId: h.apiaryId, inspectionType: h.inspectionType }));
   await putSnapshot({ key: hivesKey(apiaryId), at: now.toISOString(), data });
 }
@@ -273,6 +289,7 @@ async function capBatches(busy: Set<string>): Promise<void> {
  * the apiary no longer open or no longer listed go.
  */
 export async function saveBatches(apiaryId: string, list: Batch[], now = new Date()): Promise<void> {
+  if (!(await ownStore())) return;
   const busy = await busyGroups();
   const open = new Map(list.filter((b) => openStatus(b.status)).map((b) => [b.id, b]));
   for (const b of open.values()) {
@@ -288,6 +305,7 @@ export async function saveBatches(apiaryId: string, list: Batch[], now = new Dat
 
 /** After GET /api/batch-inspections/{id}: as saveBatches for one. */
 export async function saveBatch(b: Batch, now = new Date()): Promise<void> {
+  if (!(await ownStore())) return;
   const busy = await busyGroups();
   if (busy.has(batchGroup(b.id))) return;
   if (!openStatus(b.status)) {
