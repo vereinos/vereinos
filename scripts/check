@@ -11,7 +11,7 @@ echo "→ test";   $run go test ./...
 echo "→ module manifests"
 $run go run ./core/cmd/vos module validate modules/*/module.json
 # Shell scripts: local shellcheck, else the pinned image when Docker runs.
-scripts="scripts/check scripts/go-run scripts/release scripts/browsercheck packaging/build-deb packaging/check-units packaging/install.sh packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
+scripts="scripts/check scripts/go-run scripts/release scripts/browsercheck scripts/flaky-repeat packaging/build-deb packaging/check-units packaging/install.sh packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
 if command -v shellcheck >/dev/null 2>&1; then
   echo "→ shellcheck"
   # shellcheck disable=SC2086

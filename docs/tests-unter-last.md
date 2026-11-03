@@ -1,0 +1,112 @@
+# Tests unter Last
+
+Manche Tests waren einzeln grün, im Gesamtlauf (`./scripts/check`, `cd web && pnpm test`) oder auf langsamen Rechnern aber immer wieder rot. Diese Seite beschreibt, wie man so einen Test reproduziert, und hält je Test fest, was vor der Änderung gemessen wurde und woran es lag. Die Regel dahinter: erst reproduzieren, Ursache benennen, dann beheben. Ein höheres Zeitlimit ist keine Behebung.
+
+## Reproduzieren
+
+### Oberfläche (vitest)
+
+```sh
+scripts/flaky-repeat <paket> <testdatei> [läufe]      # Standard: 20 Läufe
+scripts/flaky-repeat app src/pages/admin-inbox.test.tsx
+LOAD=4 scripts/flaky-repeat imkerei src/batch.test.tsx 20             # je Lauf 4 weitere Läufe derselben Datei als Last
+LOAD=4 SHUFFLE=1 scripts/flaky-repeat app src/pages/admin-inbox.test.tsx 20   # zusätzlich jedes Mal eine neue Reihenfolge
+```
+
+Das Skript ruft in `web/<paket>` N-mal `pnpm exec vitest run <datei>` auf. `LOAD=n` startet zu jedem Lauf n weitere Läufe derselben Datei, die nur Last erzeugen und nicht mitzählen. `SHUFFLE=1` hängt `--sequence.shuffle` an. Am Ende steht `x/N grün`. Exit 1 heißt: mindestens ein Lauf war rot. Die Ausgaben der roten Läufe bleiben unter `.cache/flaky/` in der Repo-Wurzel (nicht in Git), die letzte Zeile nennt den Ordner. Aufräumen von Hand, wenn sie nicht mehr gebraucht werden. Läuft auch in Git Bash.
+
+Eine einzelne Datei erzeugt auf einem großen Rechner oft zu wenig Last. Am zuverlässigsten zeigt sich das Problem, wenn zwei Gesamtläufe gleichzeitig laufen: `cd web && pnpm test` in zwei Terminals.
+
+### Kern (Go)
+
+```sh
+go test -race -count=50 -cpu 1,4,16 -run TestConcurrentDeliverSameKey ./core/internal/inbox
+```
+
+`-race` braucht cgo. Ohne lokales Go geht das nicht mit `scripts/go-run`, weil dessen Alpine-Image keinen C-Compiler hat. Es geht aber mit dem Debian-Image `golang:1` und `CGO_ENABLED=1`.
+
+## Gemessen
+
+Rechner der Messung: 24 Kerne, Linux. Auf demselben Rechner bauten gleichzeitig weitere Fabrik-Jobs, die Last (`uptime`, 1-Minuten-Mittel) steht deshalb bei jeder Messung dabei. Vor der Änderung: Stand `44a9f3d`.
+
+### Gesamtlauf: zu viele vitest-Worker
+
+**Vorher:** `cd web && pnpm test`, dreimal hintereinander, während jedes Mal ein zweiter `pnpm test` parallel lief (Last 28 bis 111): **0/3 grün**, die parallelen Läufe ebenfalls 0/3. Rot waren `admin-modules-manage` (5 von 6 Läufen), `admin-mail` (einmal, 19 von 20 Tests), in `web/imkerei` `src/i18n.test.tsx` und viele weitere Folgefehler. Schon ein einzelner `pnpm test` bei Last 12 war rot. Laufzeit 43 bis 49 s, aber nur bis zum Abbruch nach dem ersten roten Paket (`web/imkerei` lief dann gar nicht mehr).
+
+**Ursache:** `pnpm -r test` startet bis zu vier Pakete gleichzeitig. vitest startet in jedem Paket so viele Worker, wie der Rechner Kerne hat (weniger einen), auf 24 Kernen also bis zu 92 jsdom-Prozesse für einen Lauf und 184 für zwei. Die Maschine ist damit vielfach überbucht, und jeder Test braucht ein Vielfaches seiner normalen Zeit.
+
+**Vergleich** (mit den Test-Änderungen unten, je drei Paare aus Lauf und Parallellauf):
+
+| Variante | allein | mit zweitem `pnpm test` | rot |
+| --- | --- | --- | --- |
+| ohne Änderung (nur die Test-Änderungen) | – | 53 bis 79 s | 3/3 Läufe, 3/3 Parallelläufe |
+| A: `pnpm -r --workspace-concurrency=1 test` | 44 s, 45 s | 77, 58, 104 s (Last 62 bis 122) | 0/3 Läufe, 1/3 Parallelläufe |
+| B: `test.maxWorkers: '50%'` in jeder vitest-Konfiguration | 36 s, 36 s | 84, 67, 56 s (Last 58 bis 87) | 0/3 Läufe, 1/3 Parallelläufe |
+
+Übernommen ist **B**. Bei gleicher Fehlerquote ist B allein um ein Fünftel schneller. Die Pakete laufen weiter gleichzeitig, und die kurzen Pakete warten nicht auf `web/app`. Beide verbleibenden roten Parallelläufe waren `web/imkerei` `src/i18n.test.tsx` (siehe [Offen](#offen)).
+
+**Nachher** (Stand dieser Änderung): `cd web && pnpm test` dreimal hintereinander mit parallelem zweiten Lauf: **3/3 grün** in 78, 87 und 71 s, die Parallelläufe ebenfalls 3/3 grün (Last 15 bis 74).
+
+### `web/app/src/pages/admin-modules-manage.test.tsx`, „module management translations“
+
+**Vorher:** In `pnpm test` mit zweitem Parallellauf rot in 5 von 6 Läufen (Last 28 bis 111), auch allein bei Last 12. Der Test für `de` lief in die 5000 ms, der für `en` scheiterte danach nach 200 bis 600 ms mit `expected null not to be null`. `LOAD=4 scripts/flaky-repeat app src/pages/admin-modules-manage.test.tsx 20` war bei Last 0,5 bis 5 dagegen 20/20 grün.
+
+**Ursache:** Ein einziger Test renderte in einer Schleife die ganze `App` für jeden `JOB_CODES`-Eintrag und drei Endzustände, und erst `afterEach` baute die 15 Wurzeln ab. Alle früheren Apps liefen samt Job-Abfrage und DOM weiter, darum dauerte der Test schon im Leerlauf 0,5 s und unter Last über 5 s. Der `en`-Test war ein Folgefehler, weil der abgebrochene `de`-Test im Hintergrund weiterlief.
+
+**Behebung:** je ein Test pro Code und Endzustand (`it.each`) und einer für die Dialoge, in beiden Sprachen. Jeder Test prüft weiterhin `missing` auf leer, also sind alle `JOB_CODES` in de und en abgedeckt. Aus 2 Tests wurden 32, jeder dauert 30 bis 100 ms.
+
+**Nachher:** `LOAD=4 scripts/flaky-repeat app src/pages/admin-modules-manage.test.tsx 20`: 20/20 grün (Last 36).
+
+### `web/app/src/pages/admin-inbox.test.tsx` (und `admin-mail.test.tsx`)
+
+**Vorher:** `LOAD=4 SHUFFLE=1 scripts/flaky-repeat app src/pages/admin-inbox.test.tsx 20`: 20/20 grün (Last 5), mit `LOAD=12` ebenfalls 20/20 (Last 14 bis 30). Hier war der Fehler nicht zu reproduzieren. Genau das beschriebene Bild zeigte aber `admin-mail.test.tsx` in einem Parallellauf: Der erste Test lief in die 5000 ms (5396 ms), danach scheiterten alle 19 übrigen Tests innerhalb von 20 bis 120 ms.
+
+**Ursache:** ein Kaltstart. Der erste Test einer Datei trägt das erste Rendern: JIT, erster Durchlauf von i18n und den Komponenten. Gemessen (`--reporter=json`, Dateireihenfolge, je 5 bzw. 3 Läufe, Last 20 bis 40):
+
+| Datei | erster Test | Median der übrigen |
+| --- | --- | --- |
+| `admin-inbox`, ohne Aufwärmen | 164 bis 268 ms | 31 bis 45 ms |
+| `admin-inbox`, mit Aufwärmen | 62 bis 96 ms | 31 bis 46 ms |
+| `admin-mail`, ohne Aufwärmen | 194 bis 263 ms | 36 bis 52 ms |
+| `admin-mail`, mit Aufwärmen | 88 bis 97 ms | 31 bis 37 ms |
+
+Mit `--sequence.shuffle` ist immer der Test langsam, der gerade zuerst läuft, egal welcher. Zustand, der zwischen Tests überlebt, gibt es im normalen Ablauf nicht: `setup.ts` leert `localStorage` und nimmt Mocks und Stubs zurück, jede App bekommt eine eigene i18n-Instanz, und `afterEach` baut die Wurzeln ab, also enden auch ihre Intervalle. Die Folgefehler entstehen erst durch den Abbruch: vitest bricht den zu langen Test nicht ab, er läuft weiter und überlappt mit dem nächsten („overlapping act() calls“).
+
+**Behebung:** `warmUp(path)` aus `web/app/src/test/render.tsx` in `beforeAll` rendert die Seite einmal und baut sie wieder ab. Der Kaltstart zählt dann nicht mehr zum Zeitlimit des ersten Tests. Kein `testTimeout` wurde geändert.
+
+**Nachher:** `LOAD=4 SHUFFLE=1 scripts/flaky-repeat app src/pages/admin-inbox.test.tsx 20`: 20/20 grün (Last 23).
+
+### `web/imkerei/src/batch.test.tsx`, „a hive that moved away …“
+
+**Vorher:** `LOAD=4 scripts/flaky-repeat imkerei src/batch.test.tsx 20`: **19/20 grün** (Last 6 bis 35), der rote Lauf mit `expected 'Umgezogenes Volk' to be 'Volk 2'`.
+
+**Ursache:** Nach „Auslassen“ (DELETE) lädt die Seite das aktuelle Volk neu (`current.refetch()`). Der Test prüfte direkt nach dem `flush()` von `click`, also nach genau sechs Makrotasks, und unter Last ist das Neuladen dann noch nicht fertig.
+
+**Behebung:** `until(cond, { timeout })` in `web/imkerei/src/test/helpers.tsx` wiederholt `flush()`, bis die Bedingung gilt (Standard 5000 ms). Der Test wartet damit auf die neue Überschrift. `flush()` bleibt unverändert.
+
+**Nachher:** `LOAD=4 scripts/flaky-repeat imkerei src/batch.test.tsx 20`: 20/20 grün (Last 23).
+
+### `core/internal/inbox`, `TestConcurrentDeliverSameKey`
+
+**Vorher:** Unter Linux nicht reproduzierbar, denn POSIX-`rename` ersetzt das Ziel atomar. Beobachtet wurde der Fehler unter Windows.
+
+**Ursache:** Liefern zwei Aufrufe denselben Inhalt gleichzeitig, schlägt unter Windows `os.Rename` auf `<sha256>.pdf` fehl, solange der andere Aufruf die Datei gerade anlegt oder geöffnet hält. Der Rückfall `openChecked` griff nur, wenn die Datei in genau diesem Moment schon vollständig da war. Sonst meldete die Zustellung einen Fehler. Das ist ein Fehler im Produktcode, nicht im Test.
+
+**Behebung:** Nach einem abgelehnten Rename prüft `moveIn` in `files.go` erneut, ob die Datei vollständig da ist, und versucht es sonst noch einmal. Das sind bis zu 5 Versuche mit 10, 20, 40 und 80 ms Pause, zusammen 150 ms. Erst dann meldet `moveIn` den eingepackten Fehler und loggt nur den Hash. Der Store hat dafür eine einsetzbare Rename-Funktion. `TestCommitRenameRefused` prüft vier Fälle: sofortiger Erfolg, zwei Ablehnungen und dann eine vorhandene Datei, zwei Ablehnungen und dann ein gelungenes Rename, dauerhafte Ablehnung (Fehler mit `%w`).
+
+**Nachher:** `go test -race -count=50 -cpu 1,4,16 -run 'TestConcurrent' ./core/internal/inbox` grün (Last bis 34).
+
+### Nur geprüft
+
+| Datei | Befehl | Ergebnis |
+| --- | --- | --- |
+| `web/chat/src/i18n.test.tsx` | `LOAD=4 scripts/flaky-repeat chat src/i18n.test.tsx 20` | 20/20 grün (Last 25) |
+| `web/topbar/src/topbar.test.ts` | `LOAD=4 scripts/flaky-repeat topbar src/topbar.test.ts 20` | 20/20 grün (Last 44) |
+
+In keinem der Gesamtläufe dieser Messung war ein Test aus `web/chat` oder `web/topbar` rot.
+
+## Offen
+
+- `web/imkerei/src/i18n.test.tsx` („render in de without missing keys“ und die übrigen Übersetzungstests) hat dasselbe Muster wie früher `admin-modules-manage`: viele ganze Apps in einem Test, alle bleiben bis `afterEach` gerendert. Ohne Worker-Begrenzung war sie in 3 von 6 Läufen rot (15000 ms), in den Varianten A und B in je einem von drei Parallelläufen, im Endstand in keinem der sechs Läufe. Aufteilen wie bei `admin-modules-manage` ist ein eigener Job, weil die laufenden Imkerei-Jobs diese Datei mitändern.
+- `admin-modules-manage`, „has no "Add module" …“ rendert ebenfalls mehrere Apps in einem Test und war in zwei Gesamtläufen vor der Worker-Begrenzung der erste rote Test seiner Datei.
+- `app/src/i18n.test.tsx` (Übersetzungen von Vereins-Assistent und Konten) ist einmal ohne Worker-Begrenzung in die 5000 ms gelaufen.

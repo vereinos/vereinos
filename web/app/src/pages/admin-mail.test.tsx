@@ -1,10 +1,12 @@
 import { act } from 'react';
-import { describe, expect, it } from 'vitest';
-import { calls, click, flush, jsonResponse, renderApp, SIGNED_IN, stubApi } from '@/test/render';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { calls, click, flush, jsonResponse, renderApp, SIGNED_IN, stubApi, warmUp } from '@/test/render';
 import { type } from '@/test/members';
 import { stubWebAuthn } from '@/test/webauthn';
 
 const PATH = '/verwaltung/verein/e-mail';
+// The first test takes 4-6 times as long as the next ones (docs/tests-unter-last.md).
+beforeAll(() => warmUp(PATH));
 const STATUS = { ...SIGNED_IN, account: { ...SIGNED_IN.account, factors: { passkeys: 1, totp: false } } };
 // A test value only; the core never sends a password back.
 const PASSWORD = 'test-only-value';

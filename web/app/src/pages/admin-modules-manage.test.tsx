@@ -1,5 +1,5 @@
 import { act } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calls, click, flush, jsonResponse, renderApp, rightsOnly, stubApi } from '@/test/render';
 import { type } from '@/test/members';
 import { JOB_CODES, removeModule, toCatalog, toJob, toJobs } from '@/lib/modules';
@@ -501,58 +501,74 @@ describe('module job answers', () => {
   });
 });
 
-describe('module management translations', () => {
-  for (const language of ['de', 'en'] as const) {
-    it(`renders dialogs, progress and every code in ${language} without missing keys`, async () => {
-      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-      const missing: string[] = [];
-      const i18nOptions = {
-        fallbackLng: false as const,
-        parseMissingKeyHandler: (key: string) => {
-          missing.push(key);
-          return key;
-        },
-      };
-      const codes: readonly string[] = JOB_CODES;
-      expect(codes).toContain('image_not_found');
-      const finished = codes.map((code, i) =>
-        job({ id: String(i).padStart(32, '0'), state: 'failed', code, finished_at: '2026-10-26T09:01:00Z', action: i % 2 ? 'remove' : 'install' }),
-      );
-      for (const end of [...finished, done(), done({ action: 'remove' }), done({ action: 'remove', purge: true })]) {
-        setup({
-          [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_NEW] })],
-          [JOBS]: [() => jsonResponse({ jobs: [{ ...end, state: 'running', code: '', finished_at: null }] }), () => jsonResponse({ jobs: [end] })],
-        });
-        const app = await renderApp({ path: PATH, settings: { scheme: 'system', language }, i18nOptions });
-        await flush();
-        await flush();
-        await tick();
-        expect(app.container.querySelector('[data-outcome]')).not.toBeNull();
-      }
-      setup({
-        [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })],
-        [JOBS]: [() => jsonResponse({ jobs: [] })],
-        [CATALOG]: [() => jsonResponse({ modules: [...CATALOG_BODY.modules, { ...CATALOG_BODY.modules[0], id: 'leer', database: '', permissions: [] }] })],
-        'POST /api/v1/modules/kasse/install': [() => jsonResponse({ error: 'supervisor_unavailable' }, 503)],
-        'POST /api/v1/modules/imkerei/remove': [() => jsonResponse({ error: 'internal' }, 500)],
-      });
-      const app = await renderApp({ path: PATH, settings: { scheme: 'system', language }, i18nOptions });
-      await flush();
-      await click(app.container.querySelector('[data-add]'));
-      await flush();
-      await click(openDialog()!.querySelector('[data-catalog="kasse"] button'));
-      await flush();
-      expect(openDialog()?.querySelector('[data-install-error]')?.textContent).not.toBe('');
-      await click(button(openDialog()!, language === 'de' ? 'Abbrechen' : 'Cancel')!);
-      await click(app.container.querySelector('[data-menu]'));
-      await click(app.container.querySelector('[role="menuitem"]'));
-      await flush();
-      await click(openDialog()!.querySelector('[data-purge]'));
-      await type(openDialog()!.querySelector('[data-purge-warning] input'), 'imkerei');
-      await click(openDialog()!.querySelector('[data-remove-submit]'));
-      await flush();
-      expect(openDialog()?.querySelector('[data-remove-error]')?.textContent).not.toBe('');
-      expect(missing).toEqual([]);
+// One app per test: rendering every end state in one test kept all earlier
+// apps (with their job poll) mounted until afterEach and took over 5 s under load.
+describe.each(['de', 'en'] as const)('module management translations in %s', (language) => {
+  let missing: string[];
+  const i18nOptions = {
+    fallbackLng: false as const,
+    parseMissingKeyHandler: (key: string) => {
+      missing.push(key);
+      return key;
+    },
+  };
+  beforeEach(() => {
+    missing = [];
+  });
+
+  it('knows image_not_found', () => {
+    expect(JOB_CODES).toContain('image_not_found');
+  });
+
+  const codes: readonly string[] = JOB_CODES;
+  const ends = [
+    ...codes.map((code, i) => ({
+      name: `failed with ${code}`,
+      end: job({ id: String(i).padStart(32, '0'), state: 'failed', code, finished_at: '2026-10-26T09:01:00Z', action: i % 2 ? 'remove' : 'install' }),
+    })),
+    { name: 'installed', end: done() },
+    { name: 'removed', end: done({ action: 'remove' }) },
+    { name: 'removed with its data', end: done({ action: 'remove', purge: true }) },
+  ];
+  it.each(ends)('renders the progress and the outcome "$name" without missing keys', async ({ end }) => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_NEW] })],
+      [JOBS]: [() => jsonResponse({ jobs: [{ ...end, state: 'running', code: '', finished_at: null }] }), () => jsonResponse({ jobs: [end] })],
     });
-  }
+    const app = await renderApp({ path: PATH, settings: { scheme: 'system', language }, i18nOptions });
+    await flush();
+    await flush();
+    await tick();
+    expect(app.container.querySelector('[data-outcome]')).not.toBeNull();
+    expect(missing).toEqual([]);
+  });
+
+  it('renders the dialogs and their errors without missing keys', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse({ modules: [...CATALOG_BODY.modules, { ...CATALOG_BODY.modules[0], id: 'leer', database: '', permissions: [] }] })],
+      'POST /api/v1/modules/kasse/install': [() => jsonResponse({ error: 'supervisor_unavailable' }, 503)],
+      'POST /api/v1/modules/imkerei/remove': [() => jsonResponse({ error: 'internal' }, 500)],
+    });
+    const app = await renderApp({ path: PATH, settings: { scheme: 'system', language }, i18nOptions });
+    await flush();
+    await click(app.container.querySelector('[data-add]'));
+    await flush();
+    await click(openDialog()!.querySelector('[data-catalog="kasse"] button'));
+    await flush();
+    expect(openDialog()?.querySelector('[data-install-error]')?.textContent).not.toBe('');
+    await click(button(openDialog()!, language === 'de' ? 'Abbrechen' : 'Cancel')!);
+    await click(app.container.querySelector('[data-menu]'));
+    await click(app.container.querySelector('[role="menuitem"]'));
+    await flush();
+    await click(openDialog()!.querySelector('[data-purge]'));
+    await type(openDialog()!.querySelector('[data-purge-warning] input'), 'imkerei');
+    await click(openDialog()!.querySelector('[data-remove-submit]'));
+    await flush();
+    expect(openDialog()?.querySelector('[data-remove-error]')?.textContent).not.toBe('');
+    expect(missing).toEqual([]);
+  });
 });
