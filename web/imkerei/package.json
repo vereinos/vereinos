@@ -13,6 +13,7 @@
     "@hookform/resolvers": "5.9.1",
     "@tanstack/react-query": "5.104.1",
     "@vereinos/ui": "workspace:*",
+    "date-fns": "4.4.0",
     "i18next": "26.5.4",
     "leaflet": "1.9.4",
     "lucide-react": "1.61.0",

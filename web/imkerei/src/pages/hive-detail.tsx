@@ -1,7 +1,8 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/hive/hive-detail-page (page.tsx, hive-header-stats.tsx,
 // hive-status.tsx, box-configurator/BoxStack.tsx as a compact stack to
-// read); without charts, queens and timeline (later stages).
+// read) and the charts below the inspections; without queens and timeline
+// (later stages).
 import { Archive, ArchiveRestore, ClipboardPlus, Layers, Pencil, Split, Trash2 } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +22,7 @@ import { EditMark, HiveStatusBadge, InspectionStatusBadge } from '@/components/b
 import { BoxStack } from '@/components/box-stack';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { HiveActions } from '@/components/hive-actions';
+import { HiveCharts, HiveChartsOffline } from '@/components/hive-charts';
 import { SnapshotHint } from '@/components/offline-apiaries';
 import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
@@ -181,6 +183,7 @@ function OfflineHiveView({ hive, apiary, announcement, onQuickCheck }: { hive: H
       )}
       {apiary && <OfflinePlanned hive={hive} apiaryName={apiary.name} canEdit={canEdit} />}
       <RecentInspections hiveId={hive.id} />
+      <HiveChartsOffline />
       <p className="text-body-medium text-on-surface-variant">{t('hive.offline.onlyOnline')}</p>
     </>
   );
@@ -454,6 +457,10 @@ export function HiveDetailPage() {
           </ul>
         )}
       </section>
+
+      {/* Kept from the query cache when the network went; never from the snapshot. */}
+      {inspections.data && <HiveCharts inspections={inspections.data} />}
+      {!inspections.data && lost && <HiveChartsOffline />}
 
       <QuickChecks hiveId={h.id} canEdit={editHives(a?.role)} />
 
