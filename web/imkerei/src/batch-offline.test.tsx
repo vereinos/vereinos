@@ -84,6 +84,28 @@ function dialog(): HTMLDialogElement {
 }
 
 const heading = (root: ParentNode) => root.querySelector('h2#batch-hive')?.textContent;
+
+/**
+ * The heading shows before the hive for the form is read (network, then the
+ * device): wait for the step's buttons too, which come with the form or with
+ * the note that it is not there.
+ */
+async function atHive(app: { container: HTMLElement }, name: string) {
+  await until(() => {
+    const step = app.container.querySelector('section[aria-labelledby="batch-hive"]');
+    return heading(app.container) === name && !!step && !!queryButton(step, 'Jetzt nicht');
+  });
+}
+/**
+ * "Jetzt senden" until the queue is empty. While a run is going (one an
+ * enqueue started), syncNow joins it without force; only the next call forces.
+ */
+async function sendAll() {
+  await until(async () => {
+    await syncNow({ force: true });
+    return queueState().entries.length === 0;
+  });
+}
 const sent = (server: FakeServer) => server.sent.map((s) => `${s.method} ${s.path}`);
 const chip = () => document.querySelector('[aria-live="polite"] a[href="/queue"]')?.textContent ?? '';
 const LABEL = { hiveName: 'Volk 1', apiaryName: 'Garten am Bach', batchName: 'Herbstdurchsicht' };
@@ -111,24 +133,25 @@ describe('a batch inspection without network', () => {
     await click(app.container);
     expect(app.text()).toContain('Ohne Netz – wird später übertragen.');
     await submit(app.container, 'Starten');
-    await until(() => app.path().endsWith('/inspect') && heading(app.container) === 'Volk 1');
+    await until(() => app.path().endsWith('/inspect'));
+    await atHive(app, 'Volk 1');
     expect(app.text()).toContain('Volk 1 von 3');
     expect(app.text()).toContain('0 von 3 durchgesehen · seit 0 Min.');
 
     // Hive 1 with the form, from the hives on the device.
     await type(field<HTMLTextAreaElement>(app.container, 'Notizen'), 'ohne Netz');
     await submit(app.container, 'Speichern und weiter');
-    await until(() => heading(app.container) === 'Volk 2');
+    await atHive(app, 'Volk 2');
     expect(app.text()).toContain('Volk 1 ohne Netz gespeichert.');
     expect(app.text()).toContain('Volk 2 von 3');
     expect(app.text()).toContain('1 von 3 durchgesehen');
     // Hive 2: not now; hive 3: left out; hive 2 again.
     await click(button(app.container, 'Jetzt nicht'));
-    await until(() => heading(app.container) === 'Volk 3');
+    await atHive(app, 'Volk 3');
     expect(app.text()).toContain('Volk 2 kommt ans Ende.');
     await click(button(app.container, 'Volk auslassen'));
     await click(button(dialog(), 'Auslassen'));
-    await until(() => heading(app.container) === 'Volk 2');
+    await atHive(app, 'Volk 2');
     expect(app.text()).toContain('Volk 3 von 3');
     await submit(app.container, 'Speichern und weiter');
     await until(() => app.text().includes('Sammel-Durchsicht fertig'));
@@ -255,11 +278,11 @@ describe('a batch inspection with steps waiting', () => {
     seed(server);
     started(server, [entry('h1', 0), entry('h2', 1), entry('h3', 2)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
-    await until(() => heading(app.container) === 'Volk 1');
+    await atHive(app, 'Volk 1');
     // No answer: the skip waits.
     server.fail[`POST ${SKIP}`] = 0;
     await click(button(app.container, 'Jetzt nicht'));
-    await until(() => heading(app.container) === 'Volk 2');
+    await atHive(app, 'Volk 2');
     // The group waits: leaving out does not go to the module first.
     await click(button(app.container, 'Volk auslassen'));
     await click(button(dialog(), 'Auslassen'));
@@ -268,8 +291,7 @@ describe('a batch inspection with steps waiting', () => {
     expect((await listCommands()).map((e) => e.kind)).toEqual(['batch.skip', 'batch.leaveOut']);
     const before = server.sent.length;
     delete server.fail[`POST ${SKIP}`];
-    await syncNow({ force: true });
-    await until(() => queueState().entries.length === 0);
+    await sendAll();
     expect(sent(server).slice(before)).toEqual([`POST ${SKIP}`, 'DELETE /api/batch-inspections/b1/hives/h2']);
     expect(server.batches[0]!.hives.map((e) => [e.hiveId, e.status, e.skippedCount])).toEqual([
       ['h1', 'PENDING', 1],
@@ -286,13 +308,12 @@ describe('a batch inspection with steps waiting', () => {
     seed(server);
     started(server, [entry('h1', 0), entry('h2', 1)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
-    await until(() => heading(app.container) === 'Volk 1');
+    await atHive(app, 'Volk 1');
     server.lose[`POST ${SKIP}`] = 1;
     await click(button(app.container, 'Jetzt nicht'));
     await until(() => heading(app.container) === 'Volk 2');
     expect(server.batches[0]!.hives[0]!.skippedCount).toBe(1);
-    await syncNow({ force: true });
-    await until(() => queueState().entries.length === 0);
+    await sendAll();
     const bodies = server.sent.filter((x) => x.path === SKIP).map((x) => x.body);
     expect(bodies).toHaveLength(2);
     expect(bodies[1]).toEqual(bodies[0]);
@@ -358,7 +379,7 @@ describe('online', () => {
     seed(server);
     started(server, [entry('h1', 0)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
-    await until(() => heading(app.container) === 'Volk 1');
+    await atHive(app, 'Volk 1');
     await submit(app.container, 'Speichern und weiter');
     await until(() => app.text().includes('Sammel-Durchsicht fertig'));
     await flush();
@@ -370,7 +391,7 @@ describe('online', () => {
     seed(server);
     started(server, [entry('h1', 0), entry('h2', 1)]);
     const app = await renderApp({ path: '/batch-inspections/b1/inspect' });
-    await until(() => heading(app.container) === 'Volk 1');
+    await atHive(app, 'Volk 1');
     server.fail['DELETE /api/batch-inspections/b1/hives/h1'] = 404;
     await click(button(app.container, 'Volk auslassen'));
     await click(button(dialog(), 'Auslassen'));
