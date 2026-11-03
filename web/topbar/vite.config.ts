@@ -31,6 +31,9 @@ export default defineConfig(({ mode }) => {
     ...(mode === 'test' ? { server: { fs: { allow: [fileURLToPath(new URL('../..', import.meta.url))] } } } : {}),
     test: {
       environment: 'jsdom',
+      // pnpm -r test runs up to four packages at once: half the cores each, not
+      // all of them, or the machine is overbooked (docs/tests-unter-last.md).
+      maxWorkers: '50%',
       // material-color-utilities 0.4.0 (for the fallback colour check) has an
       // extensionless ESM import that plain Node rejects.
       server: { deps: { inline: ['@material/material-color-utilities'] } },
