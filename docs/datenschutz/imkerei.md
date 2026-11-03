@@ -10,13 +10,14 @@
 | --- | --- | --- |
 | Stände (Name, Ort, Koordinaten), Völker, Zargen, Durchsichten mit Beobachtungen und Notizen, Aktionen, Sammel-Durchsichten, Schnellkontrollen; Verfasser als pseudonyme Kennung | Stockkarte der Völker | bis die Halterin oder der Halter sie löscht oder `/vos/erase`; die Verfasser-Kennung an fremden Ständen mit `/vos/erase` der Verfasserin oder des Verfassers oder 30 Tage nach dem Fehlen im Verzeichnis, sobald keine Freigabe mehr besteht |
 | Freigaben (Kennung des Helfers, Stand, Rolle, Status) | Stand an Helfer freigeben | durch die Halterin oder den Halter, beim Verlassen, mit dem Stand, mit `/vos/erase` sofort, sonst **30 Tage** nach dem Fehlen im Verzeichnis |
-| Grabsteine gelöschter Durchsichten (Kennung der Durchsicht und des Befehls, Stand, Zeitpunkt; kein Inhalt) | doppeltes Senden einer Löschung aus der Offline-Warteschlange erkennen | **30 Tage** nach der Löschung |
+| Grabsteine gelöschter Durchsichten (Kennung der Durchsicht und des Befehls, Stand, Zeitpunkt; kein Inhalt) | doppeltes Senden einer Löschung aus der Offline-Warteschlange erkennen | **30 Tage** nach der Löschung, früher mit dem Stand oder `/vos/erase` |
 | Eigene Futtersorten und Mittel | Bestandsführung | durch die Person oder `/vos/erase`; Fütterungen und Behandlungen behalten ihre Kopie |
-| Behandlungen, Lager (Erwerb mit Lieferant und Charge, Korrekturen, Verbrauch) | Bestandsbuch nach Art. 108 VO (EU) 2019/6 | mit dem Eintrag; beim Löschen von Volk, Stand oder bei `/vos/erase` erst **gesperrt**: bis **fünf Jahre** nach dem Ende des Kalenderjahres des letzten Eintrags (1. Januar des sechsten Folgejahres, Zeitzone des Vereins), dann automatisch gelöscht |
+| Behandlungen, Lager (Erwerb mit Lieferant und Charge, Korrekturen, Verbrauch) | Bestandsbuch nach Art. 108 VO (EU) 2019/6 | mit dem Eintrag; Verbrauch folgt seiner Behandlung; Erwerb, Korrekturen und Behandlungen beim Löschen von Volk, Stand oder bei `/vos/erase` erst **gesperrt**: bis **fünf Jahre** nach dem Ende des Kalenderjahres des letzten Eintrags (1. Januar des sechsten Folgejahres, Zeitzone des Vereins), dann automatisch gelöscht |
 | Betriebsdaten (Name, Anschrift, Registriernummer, freiwillig) | Kopf des Bestandsbuchs | durch die Person oder `/vos/erase`; nicht gesperrt |
 | Sitzung (Kennung, Anzeigename, Rechte) | Anmeldung und Rechteprüfung | **nur im Arbeitsspeicher**, höchstens **60 Minuten**, bei Abmeldung, `/vos/erase` oder Neustart |
 | Verzeichnis (Kennung und Anzeigename aktiver Konten) | Auswahl und Namen der Helfer, Ende von Freigaben | **nur im Arbeitsspeicher** bis zum nächsten Abruf; scheitern Abrufe, spätestens 16 Minuten nach dem letzten erfolgreichen |
 | Browser: Offline-Warteschlange und Schnappschüsse in IndexedDB (Runde, Sammel-Durchsicht, Durchsichten, Planung, letzte Durchsichten, Futtersorten) | Arbeit ohne Netz | ein Befehl nach Übertragung oder Verwerfen, höchstens **14 Tage**; Schnappschüsse höchstens **7 Tage** und bei Kontowechsel |
+| Browser: Cache `imkerei-<build>` des Service Workers (nur statische Dateien der Oberfläche, keine Antwort der API) und `sessionStorage` `imkerei.sign-in` (Zeitpunkt der letzten Umleitung zur Anmeldung) | Oberfläche ohne Netz starten; Anmeldung ohne Schleife | Cache beim nächsten Build; `sessionStorage` mit dem Tab oder nach erfolgreicher Anmeldung |
 | Browser: Merker „Später“ des Ableger-Assistenten (`localStorage`, ohne Notiz und ohne Personen) | Assistent später fortsetzen | höchstens 7 Tage, nach Erfolg, „Jetzt nicht“ oder `401` |
 
 **Herkunft:** die Personen selbst; der Kern (Kennung bei der Anmeldung; Kennungen und Anzeigenamen aktiver Konten aus dem Mitgliederverzeichnis, `core.members.read`).
@@ -27,7 +28,7 @@
 
 **Auskunft (Art. 15):** `GET /vos/export?subject=…` (nur der Kern) mit allen eigenen Ständen und ihren Einträgen, Freigaben, Futtersorten, Mitteln, Lager, gesperrten Einträgen und Betriebsdaten.
 
-**Löschung (Art. 17):** `POST /vos/erase?subject=…` beendet die Sitzungen, sperrt Erwerb und Behandlungen, solange das Bestandsbuch läuft, und löscht alles andere der Person; die Verfasser-Kennung an fremden Ständen wird gelöst. Den Browser erreicht `/vos/erase` nicht (Restrisiko siehe [Ohne Netz](../../modules/imkerei/README.md#ohne-netz)).
+**Löschung (Art. 17):** `POST /vos/erase?subject=…` beendet die Sitzungen, sperrt Erwerb, Korrekturen und Behandlungen (Verbrauch folgt seiner Behandlung), solange das Bestandsbuch läuft, und löscht alles andere der Person; die Verfasser-Kennung an fremden Ständen wird gelöst. Den Browser erreicht `/vos/erase` nicht (Restrisiko siehe [Ohne Netz](../../modules/imkerei/README.md#ohne-netz)).
 
 **Nicht** protokolliert: Logs nennen nur Methode, Routenmuster, Status und Dauer, beim Verzeichnis nur Status oder Fehler, beim Abgleich nur Anzahlen; kein Token, keine Kennung, kein Name, kein Inhalt (siehe README unter [Datenarten](../../modules/imkerei/README.md#datenarten)).
 
