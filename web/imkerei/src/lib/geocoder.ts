@@ -23,6 +23,8 @@ export const LIMIT = 5;
 export const GAP_MS = 1000;
 export const TIMEOUT_MS = 10_000;
 export const MAX_NAME = 300;
+/** The largest answer read: five hits are a few KiB, more is not Nominatim. */
+export const MAX_BYTES = 256 * 1024;
 const MAX_CACHED = 50;
 
 export type GeocodeFailure = 'busy' | 'failed' | 'invalid';
@@ -88,6 +90,30 @@ export function parseHits(data: unknown): GeocodeHit[] {
   return hits;
 }
 
+/** The body of res as text, "invalid" past MAX_BYTES without reading the rest. */
+async function readCapped(res: Response): Promise<string> {
+  if (Number(res.headers.get('Content-Length')) > MAX_BYTES) {
+    await res.body?.cancel().catch(() => {});
+    throw new GeocodeError('invalid');
+  }
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw new GeocodeError('invalid');
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 // One throttle and one cache per page: every search field of the page shares them.
 let lastRequest = -Infinity;
 let inFlight = false;
@@ -124,7 +150,7 @@ export async function geocode(base: string, q: string, language: 'de' | 'en'): P
     // origin of the module's subdomain is enough. No cookies.
     const res = await fetch(url, { credentials: 'omit', referrerPolicy: 'strict-origin', signal: abort.signal });
     if (!res.ok) throw new GeocodeError('failed');
-    data = await res.json();
+    data = JSON.parse(await readCapped(res));
   } catch (err) {
     throw err instanceof GeocodeError ? err : new GeocodeError('failed');
   } finally {

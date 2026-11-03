@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GAP_MS, GeocodeError, geocode, geocoderHost, parseHits, resetGeocoder, searchUrl, TIMEOUT_MS, waitMs, zoomOf } from './geocoder';
+import { GAP_MS, GeocodeError, geocode, geocoderHost, MAX_BYTES, parseHits, resetGeocoder, searchUrl, TIMEOUT_MS, waitMs, zoomOf } from './geocoder';
 
 const BASE = 'https://geo.example/nominatim';
 
@@ -181,5 +181,41 @@ describe('geocode', () => {
     vi.advanceTimersByTime(GAP_MS);
     await geocode(BASE, 'Langsamer Weg', 'de');
     expect(fetchMock).toHaveBeenCalledTimes(cases.length + 2);
+  });
+
+  it('reads an answer up to 256 KiB and refuses a larger one as invalid', async () => {
+    const padded = (bytes: number) => {
+      const base = JSON.stringify([hit()]);
+      return base.slice(0, -1) + ' '.repeat(bytes - base.length) + ']';
+    };
+    const streamed = (text: string) => {
+      const bytes = new TextEncoder().encode(text);
+      let sent = 0;
+      // In chunks and without Content-Length, as a chunked answer comes.
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          pull(c) {
+            if (sent >= bytes.length) return c.close();
+            c.enqueue(bytes.slice(sent, sent + 16 * 1024));
+            sent += 16 * 1024;
+          },
+        }),
+        { status: 200 },
+      );
+    };
+
+    fetchMock.mockImplementationOnce(async () => streamed(padded(MAX_BYTES)));
+    await expect(geocode(BASE, 'Grosser Weg', 'de')).resolves.toHaveLength(1);
+    vi.advanceTimersByTime(GAP_MS);
+
+    fetchMock.mockImplementationOnce(async () => streamed(padded(MAX_BYTES + 1)));
+    await expect(geocode(BASE, 'Zu grosser Weg', 'de')).rejects.toMatchObject({ reason: 'invalid' });
+    vi.advanceTimersByTime(GAP_MS);
+
+    fetchMock.mockImplementationOnce(
+      async () => new Response(JSON.stringify([hit()]), { status: 200, headers: { 'Content-Length': String(MAX_BYTES + 1) } }),
+    );
+    await expect(geocode(BASE, 'Angekuendigt grosser Weg', 'de')).rejects.toMatchObject({ reason: 'invalid' });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

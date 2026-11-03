@@ -134,7 +134,7 @@ func geocoderConfig(raw string, m *api.MapConfig) (*api.GeocoderConfig, error) {
 	if err != nil {
 		return nil, bad(err.Error())
 	}
-	if u.Host == "" || u.User != nil || u.Opaque != "" {
+	if u.Host == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
 		return nil, bad("not a URL of a geocoder")
 	}
 	if !validHost(u.Hostname()) || !validPort(u.Port()) {
