@@ -22,6 +22,7 @@ import {
   RIGHT_WRITE,
   type Round,
   type Score,
+  type TreatmentProduct,
   type UserFeedType,
 } from '@/types';
 
@@ -175,6 +176,38 @@ export function feedType(over: Partial<UserFeedType> = {}): UserFeedType {
   };
 }
 
+/** The subject of ME, as userId of own treatment products. */
+export const ME_SUB = 'sub-anna';
+
+export function treatmentProduct(over: Partial<TreatmentProduct> = {}): TreatmentProduct {
+  return {
+    id: '33333333-2222-4333-8444-555555555555',
+    userId: ME_SUB,
+    name: 'Oxalsäure 3,5 %',
+    physicalForm: 'LIQUID',
+    applicationMethod: 'TRICKLE',
+    defaultUnit: 'ml',
+    density: null,
+    withdrawalPeriodDays: 0,
+    isBuiltIn: false,
+    ingredients: [],
+    createdAt: '2026-10-01T10:00:00.000Z',
+    updatedAt: '2026-10-01T10:00:00.000Z',
+    ...over,
+  };
+}
+
+const builtinProduct = (id: string, name: string, over: Partial<TreatmentProduct>) =>
+  treatmentProduct({ id, name, userId: null, isBuiltIn: true, createdAt: '2026-07-22T09:40:20.000Z', updatedAt: '2026-07-22T09:40:20.000Z', ...over });
+
+/** Some of the 12 built-in products of the module, with their IDs and values. */
+export const BUILTIN_PRODUCTS: TreatmentProduct[] = [
+  builtinProduct('17e18600-883a-47d4-9ffa-8d332a17b552', 'VarroMed', { physicalForm: 'LIQUID', applicationMethod: 'TRICKLE', defaultUnit: 'ml', withdrawalPeriodDays: 0 }),
+  builtinProduct('f48ea8f8-80e1-4cf4-ac7b-ce075470d073', 'Oxalic Acid', { physicalForm: 'POWDER', applicationMethod: 'SUBLIMATE', defaultUnit: 'g', withdrawalPeriodDays: 0 }),
+  builtinProduct('586904d9-da9e-475b-acfe-120d66ad0946', 'Apivar', { physicalForm: 'STRIP', applicationMethod: 'INSERT', defaultUnit: 'pcs', withdrawalPeriodDays: null }),
+  builtinProduct('0b521af0-c637-44f0-be5d-f6842bf46f75', 'CheckMite+', { physicalForm: 'STRIP', applicationMethod: 'INSERT', defaultUnit: 'pcs', withdrawalPeriodDays: 42 }),
+];
+
 /** The score the fake server calculates: strength out of 20 frames, as a stand-in. */
 function scoreOf(o: Observations): Score {
   if (o.strength === null) return NO_SCORE;
@@ -207,6 +240,10 @@ export class FakeServer {
   skipActions = new Map<string, { batch: string; hive: string }>();
   /** The own feed types; GET …?apiaryId= answers them too, from EDITOR on. */
   feedTypes: UserFeedType[] = [];
+  /** The own treatment products (userId ME_SUB); the built-in ones come on top. */
+  treatmentProducts: TreatmentProduct[] = [];
+  /** The products of the keeper of every apiary of someone else; answered from EDITOR on, with userId null. */
+  keeperProducts: TreatmentProduct[] = [];
   fail: Record<string, number> = {};
   /** "METHOD path": how often the module does the call but the answer gets lost (no network on the way back). */
   lose: Record<string, number> = {};
@@ -297,6 +334,15 @@ export class FakeServer {
         sugarContent: 61.5,
         sugarG: 615,
       };
+    }
+    if (input.type === 'TREATMENT') {
+      // The module copies name and withdrawal period of the product; productId null is left out.
+      const { productId, ...rest } = details;
+      const p = [...BUILTIN_PRODUCTS, ...this.treatmentProducts, ...this.keeperProducts].find((x) => x.id === productId);
+      details = p
+        ? { ...rest, productId: p.id, product: p.name, ...(p.withdrawalPeriodDays === null ? {} : { withdrawalPeriodDays: p.withdrawalPeriodDays }) }
+        : rest;
+      if (details.unit === 'l') details.unit = 'L';
     }
     if (input.type === 'STATUS_CHANGE') details = { fromStatus: hive.status, ...details };
     const notes = input.type === 'NOTE' ? String(details.content) : input.notes;
@@ -650,6 +696,43 @@ export class FakeServer {
     return json({ statusCode: 404, message: 'Not Found' }, 404);
   }
 
+  /** /api/treatment-products: the name is unique per person (409); built-in ones are 403. */
+  private productRoute(method: string, url: URL, id: string | undefined, body: Body | undefined): Response {
+    const taken = (name: unknown, except?: string) =>
+      this.treatmentProducts.some((p) => p.id !== except && p.name.toLowerCase() === String(name).trim().toLowerCase());
+    const conflict = json({ statusCode: 409, message: 'A treatment product with this name already exists' }, 409);
+    const byName = (a: TreatmentProduct, b: TreatmentProduct) => a.name.localeCompare(b.name);
+    if (!id && method === 'GET') {
+      const own = [...this.treatmentProducts];
+      const apiaryId = url.searchParams.get('apiaryId');
+      if (apiaryId !== null) {
+        const role = this.role(apiaryId);
+        if (!role) return json({ statusCode: 404, message: 'Not Found' }, 404);
+        if (role === 'EDITOR') own.push(...this.keeperProducts.map((p) => ({ ...p, userId: null })));
+      }
+      return json([...BUILTIN_PRODUCTS, ...own.sort(byName)]);
+    }
+    if (!id && method === 'POST') {
+      if (taken(body?.name)) return conflict;
+      const p = treatmentProduct({ ...(body as Partial<TreatmentProduct>), id: this.id('tp'), userId: ME_SUB });
+      this.treatmentProducts.push(p);
+      return json(p, 201);
+    }
+    if (BUILTIN_PRODUCTS.some((p) => p.id === id)) return json({ statusCode: 403, message: 'Forbidden' }, 403);
+    const p = this.treatmentProducts.find((x) => x.id === id);
+    if (!p) return json({ statusCode: 404, message: 'Not Found' }, 404);
+    if (method === 'PUT') {
+      if (body && 'name' in body && taken(body.name, p.id)) return conflict;
+      Object.assign(p, body);
+      return json(p);
+    }
+    if (method === 'DELETE') {
+      this.treatmentProducts = this.treatmentProducts.filter((x) => x !== p);
+      return new Response(null, { status: 204 });
+    }
+    return json({ statusCode: 404, message: 'Not Found' }, 404);
+  }
+
   private route(method: string, url: URL, body: Body | undefined): Response {
     const p = url.pathname.split('/').filter(Boolean);
     const notFound = json({ statusCode: 404, message: 'Not Found' }, 404);
@@ -909,6 +992,7 @@ export class FakeServer {
     if (kind === 'frame-sizes' && method === 'GET') return json(FRAME_SIZES);
 
     if (kind === 'users' && id === 'feed-types') return this.feedTypeRoute(method, url, p[3], body);
+    if (kind === 'treatment-products') return this.productRoute(method, url, id, body);
 
     if (kind === 'actions') {
       if (!id && method === 'GET') {

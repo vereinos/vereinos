@@ -59,7 +59,7 @@ export function BatchInspectPage() {
   if (apiary.isPending) return <Loading />;
   if (apiary.isError) return <ErrorView error={apiary.error} retry={() => void apiary.refetch()} />;
   if (!editHives(apiary.data.role)) return <ForbiddenPage />;
-  return <BatchRun key={id} batch={batch.data!} apiaryName={apiary.data.name} />;
+  return <BatchRun key={id} batch={batch.data!} apiaryName={apiary.data.name} foreign={apiary.data.role !== 'OWNER'} />;
 }
 
 /** Minutes from the start to the end of a batch, at least 1. */
@@ -95,7 +95,7 @@ function Finished({ batch }: { batch: Batch }) {
   );
 }
 
-function BatchRun({ batch, apiaryName }: { batch: Batch; apiaryName: string }) {
+function BatchRun({ batch, apiaryName, foreign }: { batch: Batch; apiaryName: string; foreign: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -258,6 +258,7 @@ function BatchRun({ batch, apiaryName }: { batch: Batch; apiaryName: string }) {
         target={target}
         roundHive={round.data?.hives.find((h) => h.id === now.batchInspectionHive.hiveId)}
         focusName={steps > 0}
+        foreign={foreign}
         onSaved={onSaved}
         onSkipped={(r, name) => advance(isQueued(r) ? nextOnDevice(r) : (r as BatchCurrent | null), t('batch.skippedSaid', { name }))}
         onLeftOut={(r, name) => {
@@ -300,6 +301,7 @@ function HiveStep({
   target,
   roundHive,
   focusName,
+  foreign,
   onSaved,
   onSkipped,
   onLeftOut,
@@ -312,6 +314,8 @@ function HiveStep({
   target: (hiveId: string, hiveName: string) => OfflineTarget;
   roundHive: RoundHive | undefined;
   focusName: boolean;
+  /** The apiary is someone else's (treatment products of its keeper). */
+  foreign: boolean;
   onSaved: (r: BatchInspected | Saved, name: string, hiveId: string, cancelPlanned: string | null) => void;
   onSkipped: (r: BatchCurrent | null | Saved, name: string) => void;
   onLeftOut: (r: Batch | Saved, name: string) => void;
@@ -470,6 +474,7 @@ function HiveStep({
         ) : (
           <InspectionForm
             hive={hive.data}
+            foreign={foreign}
             submitLabel={t('batch.saveNext')}
             busy={busy}
             queue

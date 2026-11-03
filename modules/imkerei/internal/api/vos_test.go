@@ -381,7 +381,7 @@ func TestVosRecords(t *testing.T) {
 	if !slices.Contains(storages, "memory") {
 		t.Error("the sessions in memory are not in /vos/records")
 	}
-	// The map of 2h-i: the tile host sees the place, the module keeps nothing.
+	// The maps of 2h-i and 2h-ii: the tile host sees the places, the module keeps nothing.
 	found := false
 	for i, rec := range out.Records {
 		if rec.ID != "map-tiles" {
@@ -392,9 +392,11 @@ func TestVosRecords(t *testing.T) {
 			t.Errorf("map-tiles storage = %q", rec.Storage)
 		}
 		for field, want := range map[string]map[string]string{
-			"purpose":    {"de": "Kartenanzeige des Stand-Orts auf Klick", "en": "on a map on a click"},
-			"recipients": {"de": "OpenStreetMap Foundation, UK", "en": "OpenStreetMap Foundation, UK"},
-			"retention":  {"de": "beim Kachel-Host nach dessen Datenschutzerklärung", "en": "at the tile host by its privacy policy"},
+			"purpose": {"de": "Kartenanzeige des Stand-Orts auf Klick, auch als Übersichtskarte aller sichtbaren Stände", "en": "on a map on a click, also as an overview map of all visible apiaries"},
+			// 2h-ii: the overview map on the list shows the tile host all visible apiaries at once.
+			"data_categories": {"de": "oder auf „Karte“ in der Stand-Liste: dieselben Angaben mit dem Kartenausschnitt mit den ungefähren Orten aller sichtbaren Stände", "en": "or on “Map” in the list of apiaries: the same with the section of the map showing the approximate places of all visible apiaries"},
+			"recipients":      {"de": "OpenStreetMap Foundation, UK", "en": "OpenStreetMap Foundation, UK"},
+			"retention":       {"de": "beim Kachel-Host nach dessen Datenschutzerklärung", "en": "at the tile host by its privacy policy"},
 		} {
 			text := raw.Records[i][field].(map[string]any)
 			for lang, w := range want {

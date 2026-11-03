@@ -1,0 +1,67 @@
+import { expect, test } from '../../src/check.ts';
+import { createApiary, createHive, menuEntry, names, signIn, t } from './steps.ts';
+
+// 2d-i: an own treatment product on its page (a taken name, 409, is in the
+// unit tests: Chrome logs the refused answer in the console), then a
+// treatment at the hive with it: groups of the choice, unit of the product,
+// withdrawal period with its end, lot in the list (25 ml: the module shows
+// ml as whole numbers); "Anderes Mittel" in the dialog of an inspection.
+test('Behandlungen', async ({ page, vos }, info) => {
+  const n = names(info, 'Behandlungen');
+  // All runs share one database: the name of a product is unique per person.
+  const product = `Oxalsäure ${info.project.name}`;
+  await signIn(page, vos);
+
+  await menuEntry(page, 'nav.treatmentProducts').click();
+  await expect(page.getByRole('heading', { level: 1, name: t('treatmentProducts.title') })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: t('treatmentProducts.builtinTitle') })).toBeVisible();
+  await vos.check('Behandlungsmittel');
+
+  await page.getByRole('button', { name: t('treatmentProducts.create'), exact: true }).click();
+  const create = page.getByRole('dialog', { name: t('treatmentProducts.createTitle') });
+  await expect(create).toBeVisible();
+  await create.getByLabel(t('treatmentProducts.field.name'), { exact: true }).fill(product);
+  await create.getByLabel(t('treatmentProducts.field.applicationMethod'), { exact: true }).selectOption('TRICKLE');
+  await create.getByLabel(t('treatmentProducts.field.withdrawal'), { exact: true }).fill('7');
+  await vos.check('Mittel anlegen');
+  await create.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await expect(create).toBeHidden();
+  await expect(page.getByText(product, { exact: true })).toBeVisible();
+
+  await menuEntry(page, 'nav.apiaries').click();
+  await createApiary(page, vos, n.apiary);
+  await createHive(page, vos, n.hive);
+
+  // A treatment alone, with the own product.
+  await page.getByRole('button', { name: t('actionList.create'), exact: true }).click();
+  const action = page.getByRole('dialog', { name: t('actionForm.createTitle') });
+  await action.getByLabel(t('actionForm.type'), { exact: true }).selectOption('TREATMENT');
+  const choice = action.getByLabel(t('actionForm.treatment.product'), { exact: true });
+  await expect(choice.locator('optgroup')).toHaveCount(2);
+  await choice.selectOption({ label: product });
+  await expect(action.getByLabel(t('actionForm.treatment.unit'), { exact: true })).toHaveValue('ml');
+  await expect(action.getByText(/^Wartezeit: 7 Tage, bis /)).toBeVisible();
+  await action.getByLabel(t('actionForm.treatment.amount'), { exact: true }).fill('25');
+  await action.getByLabel(t('actionForm.treatment.lot'), { exact: true }).fill('AB12');
+  await vos.check('Behandlung erfassen');
+  await action.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await expect(action).toBeHidden();
+  await expect(page.getByText(`25 ml ${product} Ch. AB12`)).toBeVisible();
+  await vos.check('Volk mit Behandlung');
+
+  // At an inspection: "Anderes Mittel" with a free name.
+  await page.getByRole('link', { name: t('inspection.create'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('inspection.createTitle') })).toBeVisible();
+  await page.getByRole('button', { name: t('actionList.add'), exact: true }).click();
+  const added = page.getByRole('dialog');
+  await added.getByLabel(t('actionForm.type'), { exact: true }).selectOption('TREATMENT');
+  await added.getByLabel(t('actionForm.treatment.product'), { exact: true }).selectOption('__OTHER__');
+  await added.getByLabel(t('actionForm.treatment.productName'), { exact: true }).fill('Milchsäure 15 %');
+  await added.getByLabel(t('actionForm.treatment.duration'), { exact: true }).fill('2 Wochen');
+  await vos.check('Behandlung an der Durchsicht');
+  await added.getByRole('button', { name: t('actionForm.apply'), exact: true }).click();
+  await expect(added).toBeHidden();
+  await page.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await expect(page.getByText('Milchsäure 15 %')).toBeVisible();
+  await vos.check('Durchsicht mit Behandlung');
+});

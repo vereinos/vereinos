@@ -15,6 +15,7 @@ const ITEMS: readonly NavItem[] = [
   { to: '/apiaries', labelKey: 'nav.apiaries', icon: 'map', right: RIGHT_READ },
   { to: '/hives', labelKey: 'nav.hives', icon: 'list', right: RIGHT_READ },
   { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'inventory', right: RIGHT_READ },
+  { to: '/treatment-products', labelKey: 'nav.treatmentProducts', icon: 'inventory', right: RIGHT_READ },
 ];
 
 /** The menu entries a person with these rights sees, in their order. */
@@ -30,5 +31,6 @@ export function activeItem(pathname: string): string | null {
   // Inspections belong to their hive.
   if (under(pathname, '/hives') || pathname.startsWith('/inspections/')) return '/hives';
   if (pathname === '/feed-types') return '/feed-types';
+  if (pathname === '/treatment-products') return '/treatment-products';
   return null;
 }

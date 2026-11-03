@@ -8,11 +8,11 @@ const PRINT = 'imkerei.nachweise.drucken';
 describe('navItems', () => {
   it.each([
     ['nothing', [], []],
-    ['read', [READ], ['/apiaries', '/hives', '/feed-types']],
-    ['read and write', [READ, WRITE], ['/apiaries', '/hives', '/feed-types']],
+    ['read', [READ], ['/apiaries', '/hives', '/feed-types', '/treatment-products']],
+    ['read and write', [READ, WRITE], ['/apiaries', '/hives', '/feed-types', '/treatment-products']],
     ['write only', [WRITE], []],
     ['print only', [PRINT], []],
-    ['read and print (nothing more yet)', [READ, PRINT], ['/apiaries', '/hives', '/feed-types']],
+    ['read and print (nothing more yet)', [READ, PRINT], ['/apiaries', '/hives', '/feed-types', '/treatment-products']],
   ])('%s', (_, rights, want) => {
     expect(navItems(rights).map((i) => i.to)).toEqual(want);
   });
@@ -22,6 +22,7 @@ describe('navItems', () => {
       { to: '/apiaries', labelKey: 'nav.apiaries', icon: 'map', right: READ },
       { to: '/hives', labelKey: 'nav.hives', icon: 'list', right: READ },
       { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'inventory', right: READ },
+      { to: '/treatment-products', labelKey: 'nav.treatmentProducts', icon: 'inventory', right: READ },
     ]);
   });
 });
@@ -43,6 +44,8 @@ describe('activeItem', () => {
     ['/inspections/i1/edit', '/hives'],
     ['/feed-types', '/feed-types'],
     ['/feed-types/x', null],
+    ['/treatment-products', '/treatment-products'],
+    ['/treatment-products/x', null],
     ['/apiariesx', null],
     ['/hivesx', null],
     ['/inspections', null],

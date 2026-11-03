@@ -4,9 +4,9 @@ import { createApiary, createHive, menu, menuEntry, names, signIn, t, upToDate }
 
 // AK 8/10 of fc01 without "Installieren": sign in, top bar, apiary → hive →
 // inspection created, viewed, edited and deleted (delete dialog: focus,
-// Escape). Then the module menu (imkerei-navigation): Völker, Futtersorten
-// and back to Stände, without loading the page again.
-const ENTRIES = ['nav.apiaries', 'nav.hives', 'nav.feedTypes'];
+// Escape). Then the module menu (imkerei-navigation): Völker, Futtersorten,
+// Behandlungsmittel and back to Stände, without loading the page again.
+const ENTRIES = ['nav.apiaries', 'nav.hives', 'nav.feedTypes', 'nav.treatmentProducts'];
 
 async function expectActive(page: Page, key: string) {
   for (const k of ENTRIES) {
@@ -30,7 +30,7 @@ test('Grundablauf', async ({ page, vos }, info) => {
   const n = names(info, 'Grundablauf');
   await signIn(page, vos);
 
-  // The menu: exactly three entries, Stände active, no medicine record (the test person may not print).
+  // The menu: exactly four entries, Stände active, no medicine record (the test person may not print).
   const nav = menu(page);
   await expect(nav).toBeVisible();
   await expect(nav.getByRole('link')).toHaveText(ENTRIES.map((k) => t(k)));
@@ -110,6 +110,10 @@ test('Grundablauf', async ({ page, vos }, info) => {
   await expect(page.getByRole('heading', { level: 1, name: t('feedTypes.title') })).toBeVisible();
   await expectActive(page, 'nav.feedTypes');
   await vos.check('Futtersorten über das Menü');
+
+  await menuEntry(page, 'nav.treatmentProducts').click();
+  await expect(page.getByRole('heading', { level: 1, name: t('treatmentProducts.title') })).toBeVisible();
+  await expectActive(page, 'nav.treatmentProducts');
 
   await menuEntry(page, 'nav.apiaries').click();
   await expect(page.getByRole('heading', { level: 1, name: t('apiary.listTitle') })).toBeVisible();
