@@ -44,6 +44,7 @@ import {
   type QueueEntry,
   type QueueLabel,
   queueState,
+  type QueueState,
   replaceCreate,
   replaceOrAdd,
   updateSnapshot,
@@ -491,13 +492,15 @@ export function useInspections(hiveId: string | undefined) {
  * What of the queue concerns the edits of inspection id and its waiting
  * creation (or of all, without id): read anew when it changes.
  */
-function editState(entries: QueueEntry[], id?: string): string {
-  return entries
+function editState({ entries, wrongAccount }: Pick<QueueState, 'entries' | 'wrongAccount'>, id?: string): string {
+  // Whose the entries are counts too: the waiting new ones show only while they are this tab's (ownEntries).
+  const owner = wrongAccount ? '!' : (boundAccount() ?? '-');
+  return `${owner}|${entries
     .filter((e) =>
       e.kind === 'inspection.create' ? id === undefined || isCreateOf(e, id) : isEdit(e) && (id === undefined || inspectionOf(e.path) === id),
     )
     .map((e) => `${e.id}:${e.state}:${e.createdAt}`)
-    .join(',');
+    .join(',')}`;
 }
 
 /**
@@ -509,8 +512,8 @@ function editState(entries: QueueEntry[], id?: string): string {
  */
 export function useInspection(id: string | undefined, enabled = true) {
   const qc = useQueryClient();
-  const { entries } = useQueue();
-  const key = keys.localInspection(id ?? '', editState(entries, id));
+  const queue = useQueue();
+  const key = keys.localInspection(id ?? '', editState(queue, id));
   return useQuery({
     queryKey: key,
     queryFn: async () =>
@@ -535,6 +538,8 @@ export function useReplaceCreate() {
     mutationFn: ({ id, body, label }: { id: string; body: Record<string, unknown>; label: QueueLabel }) => replaceCreate(id, body, label),
     onSuccess: (outcome) => {
       if (outcome === 'replaced') void syncNow({ added: true });
+      // Nothing changed; the page says why instead of reading the inspection anew.
+      if (outcome === 'foreign') return;
       return qc.invalidateQueries({ queryKey: keys.inspections });
     },
   });
@@ -580,9 +585,9 @@ export function useTakeServer() {
 
 /** The inspections of a hive on the device, newest first, read anew whenever an edit or a new inspection in the queue changes. */
 export function useLocalInspections(hiveId: string | undefined, enabled = true) {
-  const { entries } = useQueue();
+  const queue = useQueue();
   return useQuery({
-    queryKey: keys.localInspectionsOf(hiveId ?? '', editState(entries)),
+    queryKey: keys.localInspectionsOf(hiveId ?? '', editState(queue)),
     queryFn: () => localInspections(hiveId!).catch(() => []),
     enabled: enabled && !!hiveId,
     staleTime: 0,

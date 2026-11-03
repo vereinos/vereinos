@@ -1,12 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { localInspection, localInspections } from './lib/insp-local';
+import { localInspection, localInspections, unsentInspection } from './lib/insp-local';
 import { saveApiaries, saveFeedTypes, saveHives, saveInspections } from './lib/offline';
-import { enqueue, listCommands, putCommand, type QueueEntry, refreshQueue, removeCommand, replaceCreate, SYNC_LOCK } from './lib/queue';
+import {
+  enqueue,
+  getMeta,
+  listCommands,
+  putCommand,
+  putMeta,
+  type QueueEntry,
+  queueState,
+  refreshQueue,
+  removeCommand,
+  replaceCreate,
+  setQueueState,
+  SYNC_LOCK,
+} from './lib/queue';
+import { accountUnbound, syncNow } from './lib/sync';
 import { batchInspectCommand, createInspectionCommand, createQuickCheckCommand } from './lib/save';
 import { apiary, FakeServer, feedType, hive, inspection, ME } from './test/fake-server';
 import { bindTab, button, click, controls, field, flush, queryButton, renderApp, submit, type } from './test/helpers';
 import { setOnline } from './test/setup';
-import type { ActionInput, ApiaryRole } from './types';
+import type { ActionInput, ApiaryRole, Me } from './types';
 
 // Node without @types/node in this package.
 declare const process: { env: Record<string, string | undefined> };
@@ -33,6 +47,7 @@ async function until(check: () => boolean | Promise<boolean>, rounds = 80) {
 }
 
 const LABEL = { hiveName: 'Volk 1', apiaryName: 'Garten am Bach' };
+const OTHER: Me = { name: 'Bernd Helfer', rights: ME.rights, coreUrl: 'https://verein.example/', account: 'Zq8wE4rT6yU2iO0pA1sDfG' };
 const SYRUP = feedType({ id: 'f0000000-0000-4000-8000-000000000002', label: 'Mein Sirup' });
 const FEEDING: ActionInput = { type: 'FEEDING', details: { type: 'FEEDING', feedTypeId: SYRUP.id, amount: 2, unit: 'l' } };
 const NOTE_ACTION: ActionInput = { type: 'NOTE', notes: 'Rähmchen geprüft', details: { type: 'NOTE' } };
@@ -164,6 +179,71 @@ describe('replaceCreate', () => {
     } finally {
       delete (navigator as { locks?: unknown }).locks;
     }
+  });
+});
+
+describe('entries of another account', () => {
+  /** The ways the waiting entries stop being this tab's. */
+  const cases: [string, () => Promise<void>][] = [
+    ['a 412 said the session is of another account', async () => setQueueState({ paused: true, wrongAccount: true })],
+    ['the bind failed (accountUnbound)', async () => accountUnbound()],
+    ['the store holds another account than the tab bound', async () => putMeta({ ...(await getMeta())!, account: OTHER.account! })],
+  ];
+
+  it.each(cases)('%s: the waiting new inspection is not shown', async (_name, foreign) => {
+    await stored();
+    const e = await waiting();
+    const id = e.body.id as string;
+    expect(await unsentInspection(id)).not.toBeNull();
+    await foreign();
+    expect(await unsentInspection(id)).toBeNull();
+    expect(await localInspection(id)).toBeNull();
+    expect((await localInspections('h1')).map((i) => i.id)).not.toContain(id);
+  });
+
+  it.each(cases)('%s: replaceCreate changes nothing and says foreign', async (_name, foreign) => {
+    await bindTab(ME);
+    const e = await waiting();
+    await foreign();
+    expect(await replaceCreate(e.body.id as string, { notes: 'Notiz B' }, LABEL)).toBe('foreign');
+    expect(await listCommands()).toEqual([e]);
+  });
+
+  it('after a 412 the detail page asks the module and shows nothing of the waiting one', async () => {
+    await stored();
+    const server = seed(new FakeServer().install());
+    const e = await waiting({}, LATER);
+    const id = e.body.id as string;
+    const app = await renderApp({ path: `/inspections/${id}` });
+    await until(() => app.text().includes('Notiz A'));
+    expect(server.calls()).not.toContain(`GET /api/inspections/${id}`);
+    // The session of the module became another person's; the next run gets 412.
+    server.me = { ...OTHER };
+    await syncNow({ force: true });
+    await until(() => queueState().wrongAccount);
+    await until(() => !app.text().includes('Notiz A'));
+    expect(server.calls()).toContain(`GET /api/inspections/${id}`);
+    expect(app.text()).not.toContain('Noch nicht übertragen');
+    expect(app.text()).not.toContain('Rähmchen geprüft');
+    expect((await listCommands()).map((x) => [x.id, x.body.notes])).toEqual([[e.id, 'Notiz A']]);
+  });
+
+  it('the edit page says so when the entries became another account\'s before saving', async () => {
+    await stored();
+    const server = seed(new FakeServer().install());
+    const e = await waiting({}, LATER);
+    const id = e.body.id as string;
+    const app = await renderApp({ path: `/inspections/${id}/edit` });
+    await until(() => field<HTMLTextAreaElement>(app.container, 'Notizen')?.value === 'Notiz A');
+    // Another tab bound another account to the store meanwhile.
+    await putMeta({ ...(await getMeta())!, account: OTHER.account! });
+    await type(field(app.container, 'Notizen'), 'Notiz B');
+    await submit(app.container, 'Speichern');
+    await until(() => app.text().includes('Die Einträge auf diesem Gerät gehören zu einem anderen Konto. Deine Änderung wurde nicht gespeichert.'));
+    expect(app.container.querySelector('textarea')).toBeNull();
+    expect(button(app.container, 'Zur Warteschlange').getAttribute('href')).toBe('/queue');
+    expect((await listCommands()).map((x) => x.body.notes)).toEqual(['Notiz A']);
+    expect(writes(server)).toEqual([]);
   });
 });
 

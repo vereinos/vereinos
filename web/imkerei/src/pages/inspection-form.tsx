@@ -584,6 +584,8 @@ export function InspectionEditPage() {
   const { entries } = useQueue();
   // Sent meanwhile: the form starts again from the inspection as the module has it.
   const [gone, setGone] = useState(false);
+  // The entries on the device turned out to be another account's: nothing was saved.
+  const [foreign, setForeign] = useState(false);
 
   for (const q of [inspection, hive, apiary]) {
     if (q.isPending) return <Loading />;
@@ -615,6 +617,7 @@ export function InspectionEditPage() {
             return;
           }
           if (outcome === 'gone') setGone(true);
+          if (outcome === 'foreign') setForeign(true);
           void refreshQueue();
         },
       },
@@ -631,10 +634,10 @@ export function InspectionEditPage() {
           { label: t('inspection.editTitle') },
         ]}
       />
-      {locked ? (
+      {locked || foreign ? (
         <Alert>
           <AlertDescription className="flex flex-col items-start gap-2">
-            <span>{t(lockedNew ? 'inspection.offline.lockedNew' : 'inspection.offline.locked')}</span>
+            <span>{t(foreign ? 'inspection.offline.foreign' : lockedNew ? 'inspection.offline.lockedNew' : 'inspection.offline.locked')}</span>
             <Link to="/queue" className="text-primary inline-flex min-h-12 items-center underline underline-offset-4">
               {t('inspection.offline.toQueue')}
             </Link>

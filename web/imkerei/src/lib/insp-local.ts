@@ -7,7 +7,7 @@
 // the module does not know it yet.
 import { type ActionInput, FLAGS, FRAME_COUNTS, type Inspection, type Observations, RATINGS } from '@/types';
 import { toActionInput } from './actions';
-import { getSnapshot, listCommands, type QueueEntry, SNAPSHOT_MAX_AGE_MS, snapshotKeys, updateSnapshot } from './queue';
+import { getSnapshot, listCommands, ownEntries, type QueueEntry, SNAPSHOT_MAX_AGE_MS, snapshotKeys, updateSnapshot } from './queue';
 import { isEdit, type SaveCommand } from './save';
 
 export const inspKey = (apiaryId: string) => `insp:${apiaryId}`;
@@ -143,9 +143,15 @@ async function freshSnapshots(now: Date): Promise<{ at: string; data: StoredInsp
   return out;
 }
 
-/** The new inspection id while its inspection.create waits, else null. */
+/** The waiting inspection.create entries, only while they are this tab's (ownEntries), else none. */
+async function ownCreates(): Promise<QueueEntry[]> {
+  if (!(await ownEntries())) return [];
+  return (await listCommands()).filter((e) => e.kind === 'inspection.create');
+}
+
+/** The new inspection id while its inspection.create waits and is this tab's, else null. */
 export async function unsentInspection(id: string): Promise<LocalInspection | null> {
-  const entry = (await listCommands()).find((e) => isCreateOf(e, id));
+  const entry = (await ownCreates()).find((e) => isCreateOf(e, id));
   return entry ? createdInspection(entry) : null;
 }
 
@@ -167,7 +173,7 @@ export async function localInspection(id: string, now = new Date()): Promise<Loc
 /** The inspections of a hive on the device, the new ones that wait among them, each with its waiting edit, newest first. */
 export async function localInspections(hiveId: string, now = new Date()): Promise<LocalInspection[]> {
   const entries = await listCommands();
-  const unsent = entries.filter((e) => e.kind === 'inspection.create' && e.body.hiveId === hiveId).map(createdInspection);
+  const unsent = (await ownCreates()).filter((e) => e.body.hiveId === hiveId).map(createdInspection);
   const ids = new Set(unsent.map((i) => i.id));
   const stored = (await freshSnapshots(now)).flatMap((snap) =>
     snap.data.filter((i) => i.hiveId === hiveId && !ids.has(i.id)).map((i) => project(i, snap.at, entries)),

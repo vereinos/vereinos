@@ -222,6 +222,7 @@
       "recentHint": "Ohne Netz nur die letzten Durchsichten auf diesem Gerät.",
       "unsent": "Noch nicht übertragen – nur auf diesem Gerät gespeichert.",
       "lockedNew": "Diese Durchsicht wurde beim Übertragen nicht angenommen. Kläre das zuerst in der Warteschlange.",
+      "foreign": "Die Einträge auf diesem Gerät gehören zu einem anderen Konto. Deine Änderung wurde nicht gespeichert. Mehr dazu in der Warteschlange.",
       "gone": "Die Durchsicht wurde inzwischen übertragen. Bitte öffne sie neu und speichere noch einmal."
     },
     "prefilled": "Vorbelegt mit der Durchsicht, die nicht angenommen wurde. Nach dem Speichern verschwindet sie aus der Warteschlange."
