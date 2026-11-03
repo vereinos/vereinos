@@ -20,6 +20,27 @@ export interface MapConfig {
   attribution: string | null;
 }
 
+/** A hit of the place search (GET /api/places), from the place index of the module. */
+export interface Place {
+  name: string;
+  /** ISO code of the country, e.g. DE. */
+  country: string;
+  /** State or canton; may be empty. */
+  region: string;
+  /** Kreis or Bezirk; may be empty. */
+  district: string;
+  lat: number;
+  lng: number;
+  /** The zoom of the map on the place: 11 for a city, 13 for a smaller place. */
+  zoom: number;
+}
+
+export interface PlaceList {
+  places: Place[];
+  /** The credit of the data, e.g. "GeoNames (CC BY 4.0)". */
+  attribution: string;
+}
+
 export interface Me {
   name: string;
   rights: string[];

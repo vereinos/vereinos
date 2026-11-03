@@ -145,7 +145,22 @@
       "overviewFailed": "The map could not be loaded. The list still shows all apiaries.",
       "open": "Open apiary “{{name}}”",
       "unplaced_one": "{{count}} apiary without a place is not on the map.",
-      "unplaced_other": "{{count}} apiaries without a place are not on the map."
+      "unplaced_other": "{{count}} apiaries without a place are not on the map.",
+      "search": {
+        "label": "Find a place",
+        "placeholder": "Town or village",
+        "submit": "Search",
+        "searching": "Searching …",
+        "tooShort": "Enter at least 2 characters.",
+        "count_one": "{{count}} place found.",
+        "count_other": "{{count}} places found.",
+        "none": "No places found.",
+        "failed": "The place search did not work. Try again or choose the place on the map directly.",
+        "hits": "Places found",
+        "hit": "{{name}} – {{region}}, {{country}}",
+        "hitNoRegion": "{{name}}, {{country}}",
+        "source": "Place data:"
+      }
     },
     "view": {
       "label": "View of the apiaries",

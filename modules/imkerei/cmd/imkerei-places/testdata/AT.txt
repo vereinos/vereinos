@@ -1,0 +1,3 @@
+2763586	Tirol	Tirol		47.25	11.33	A	ADM1	AT		07				0		300	Europe/Berlin	2026-01-01
+2775258	Politischer Bezirk Innsbruck Land	Politischer Bezirk Innsbruck Land		47.2	11.3	A	ADM2	AT		07	703			0		300	Europe/Berlin	2026-01-01
+2782378	Axams	Axams		47.23083	11.28	P	PPL	AT		07	703	70301		5900		300	Europe/Berlin	2026-01-01

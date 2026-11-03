@@ -17,6 +17,7 @@ import {
   type Inspection,
   type Me,
   type Observations,
+  type Place,
   type QuickCheck,
   RIGHT_READ,
   RIGHT_WRITE,
@@ -207,6 +208,8 @@ export class FakeServer {
   skipActions = new Map<string, { batch: string; hive: string }>();
   /** The own feed types; GET …?apiaryId= answers them too, from EDITOR on. */
   feedTypes: UserFeedType[] = [];
+  /** The place index of GET /api/places: the hits are those whose name starts with q. */
+  places: Place[] = [];
   fail: Record<string, number> = {};
   /** "METHOD path": how often the module does the call but the answer gets lost (no network on the way back). */
   lose: Record<string, number> = {};
@@ -905,6 +908,11 @@ export class FakeServer {
     }
 
     if (kind === 'frame-sizes' && method === 'GET') return json(FRAME_SIZES);
+    if (kind === 'places' && method === 'GET') {
+      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      if (q.length < 2 || q.length > 64) return json({ statusCode: 400, message: 'q must be 2 to 64 characters' }, 400);
+      return json({ places: this.places.filter((p) => p.name.toLowerCase().startsWith(q)), attribution: 'GeoNames (CC BY 4.0)' });
+    }
 
     if (kind === 'users' && id === 'feed-types') return this.feedTypeRoute(method, url, p[3], body);
 
