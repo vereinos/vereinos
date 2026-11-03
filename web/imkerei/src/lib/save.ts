@@ -18,7 +18,8 @@ export type SaveKind =
   | 'batch.inspect'
   | 'plan.create'
   | 'plan.reschedule'
-  | 'plan.cancel';
+  | 'plan.cancel'
+  | 'plan.record';
 
 export interface SaveCommand {
   /** The ID of the command itself, not of the record. */
@@ -112,6 +113,17 @@ export function planRescheduleCommand(id: string, patch: { date: string; isAllDa
 /** Cancels a planned inspection; on one cancelled already a repeat is 200, on a completed one 409. */
 export function planCancelCommand(id: string): SaveCommand {
   return command('plan.cancel', 'PATCH', `/api/inspections/${encodeURIComponent(id)}`, { status: 'CANCELLED', ifOpen: true });
+}
+
+/**
+ * A planned inspection recorded without network: the whole form as
+ * PATCH. ifOpen: the module answers 409 when it is completed or cancelled
+ * by now with another content; ifUpdatedAt, when known, also when the plan
+ * changed elsewhere. A kind of its own, so it is never taken for an edit
+ * (isEdit).
+ */
+export function planRecordCommand(id: string, input: Partial<Omit<InspectionInput, 'hiveId'>>, ifUpdatedAt?: string): SaveCommand {
+  return command('plan.record', 'PATCH', `/api/inspections/${encodeURIComponent(id)}`, plain({ ...input, ifOpen: true, ifUpdatedAt }));
 }
 
 /** POST /api/quick-checks with an ID of its own, like an inspection. */

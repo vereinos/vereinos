@@ -18,6 +18,8 @@ import type {
   Round,
   SplitInput,
   SplitResult,
+  TreatmentProduct,
+  TreatmentProductInput,
   UserFeedType,
   UserFeedTypeInput,
 } from '@/types';
@@ -204,4 +206,16 @@ export const api = {
     request<UserFeedType>('PUT', `/api/users/feed-types/${id(feedTypeId)}`, input),
   /** Feedings keep name, density and sugar; only the link goes. */
   deleteFeedType: (feedTypeId: string) => request<void>('DELETE', `/api/users/feed-types/${id(feedTypeId)}`),
+
+  /** Built-in and own products; at someone else's apiary from EDITOR on those of its keeper too. */
+  treatmentProducts: (apiaryId: string) =>
+    request<TreatmentProduct[]>('GET', `/api/treatment-products?apiaryId=${id(apiaryId)}`),
+  /** Built-in and own products only (no apiaryId). */
+  ownTreatmentProducts: () => request<TreatmentProduct[]>('GET', '/api/treatment-products'),
+  createTreatmentProduct: (input: TreatmentProductInput) =>
+    request<TreatmentProduct>('POST', '/api/treatment-products', input),
+  updateTreatmentProduct: (productId: string, input: TreatmentProductInput) =>
+    request<TreatmentProduct>('PUT', `/api/treatment-products/${id(productId)}`, input),
+  /** Treatments keep name and withdrawal period; only the link goes. */
+  deleteTreatmentProduct: (productId: string) => request<void>('DELETE', `/api/treatment-products/${id(productId)}`),
 };

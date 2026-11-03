@@ -456,7 +456,7 @@ describe('actions of a hive', () => {
     expect(app.container.querySelector('header')?.textContent).toContain('Tot');
   });
 
-  it('treatments and the box log only show, a split only changes; inspections link', async () => {
+  it('the box log only shows, a split only changes; treatments change; inspections link', async () => {
     const server = new FakeServer().install();
     seed(server, [
       action({ id: 'x1', type: 'TREATMENT', details: { type: 'TREATMENT', product: 'Oxalsäure', quantity: 50, unit: 'ml' } }),
@@ -472,7 +472,13 @@ describe('actions of a hive', () => {
     expect(app.text()).toContain('von Bernd Helfer');
     const named = controls(app.container).filter((n) => /bearbeiten|löschen/.test(n) && n !== 'Zargen bearbeiten');
     // The split has a pen but no delete; without the other hive no "Rückgängig".
-    expect(named).toEqual(['Notiz Weisel gesehen bearbeiten', 'Notiz Weisel gesehen löschen', 'Ableger 2 Rähmchen umgesetzt bearbeiten']);
+    expect(named).toEqual([
+      'Notiz Weisel gesehen bearbeiten',
+      'Notiz Weisel gesehen löschen',
+      'Ableger 2 Rähmchen umgesetzt bearbeiten',
+      'Behandlung 50 ml Oxalsäure bearbeiten',
+      'Behandlung 50 ml Oxalsäure löschen',
+    ]);
     expect(controls(app.container).filter((n) => n.startsWith('Rückgängig'))).toEqual([]);
     await click(button(app.container, 'Zur Durchsicht'));
     expect(app.path()).toBe('/inspections/i1');
@@ -611,8 +617,11 @@ describe('actions of an inspection', () => {
     withActions(server);
     const app = await renderApp({ path: '/inspections/i1/edit' });
     expect(app.text()).toContain('0,75 L Sirup 3:2');
-    // A treatment stays to read here too.
-    expect(controls(app.container).filter((n) => n.startsWith('Behandlung'))).toEqual([]);
+    // A treatment changes here too.
+    expect(controls(app.container).filter((n) => n.startsWith('Behandlung'))).toEqual([
+      'Behandlung 50 ml Oxalsäure bearbeiten',
+      'Behandlung 50 ml Oxalsäure löschen',
+    ]);
     await type(field<HTMLTextAreaElement>(app.container, 'Notizen'), 'neu');
     await submit(app.container, 'Speichern');
     const body = server.lastBody('PATCH', '/api/inspections/i1');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Action } from '@/types';
-import { hasFrames, isEditable, toActionInput } from './actions';
+import type { Action, ActionInput } from '@/types';
+import { actionSummary, hasFrames, hasNewTreatment, isEditable, sameAction, toActionInput } from './actions';
 
 const at = (over: Partial<Action> & Pick<Action, 'type' | 'details'>): Action => ({
   id: 'x1',
@@ -105,7 +105,7 @@ describe('kinds', () => {
     ['MAINTENANCE', true],
     ['NOTE', true],
     ['STATUS_CHANGE', true],
-    ['TREATMENT', false],
+    ['TREATMENT', true],
     ['SPLIT', false],
     ['BOX_CONFIGURATION', false],
     ['OTHER', false],
@@ -116,5 +116,38 @@ describe('kinds', () => {
   it('hasFrames', () => {
     expect(hasFrames([{ type: 'NOTE' }, { type: 'FRAME' }])).toBe(true);
     expect(hasFrames([{ type: 'FEEDING' }])).toBe(false);
+  });
+});
+
+describe('treatments', () => {
+  const treatment = (details: Record<string, unknown>, notes?: string): ActionInput => ({
+    type: 'TREATMENT',
+    ...(notes ? { notes } : {}),
+    details: { type: 'TREATMENT', product: 'VarroMed', unit: 'ml', ...details },
+  });
+
+  it('sameAction ignores the order of the fields', () => {
+    expect(sameAction(treatment({ quantity: 2, lotNumber: 'A' }), { type: 'TREATMENT', details: { lotNumber: 'A', unit: 'ml', quantity: 2, product: 'VarroMed', type: 'TREATMENT' } })).toBe(true);
+    expect(sameAction(treatment({ quantity: 2 }), treatment({ quantity: 3 }))).toBe(false);
+    expect(sameAction(treatment({}), treatment({}, 'Notiz'))).toBe(false);
+  });
+
+  it.each<[string, { key: string; input: ActionInput }[], boolean]>([
+    ['nothing', [], false],
+    ['an unchanged treatment', [{ key: 'x1', input: treatment({ quantity: 2 }) }], false],
+    ['a new treatment', [{ key: 'new-0', input: treatment({ quantity: 2 }) }], true],
+    ['a changed treatment', [{ key: 'x1', input: treatment({ quantity: 3 }) }], true],
+    ['a changed note of a treatment', [{ key: 'x1', input: treatment({ quantity: 2 }, 'neu') }], true],
+    ['a new note', [{ key: 'new-0', input: { type: 'NOTE', details: { type: 'NOTE', content: 'n' } } }], false],
+  ])('hasNewTreatment: %s → %s', (_, items, want) => {
+    expect(hasNewTreatment(items, new Map([['x1', treatment({ quantity: 2 })]]))).toBe(want);
+  });
+
+  it('the summary names amount, unit, product and lot', () => {
+    const t = (key: string | string[], o?: Record<string, unknown>) =>
+      key === 'actionSummary.treatment' ? `${o?.amount} ${o?.unit} ${o?.product}` : key === 'actionSummary.lot' ? `Ch. ${o?.lot}` : key === 'unit.pcs' ? 'Stk.' : String(key);
+    expect(actionSummary({ type: 'TREATMENT', details: { type: 'TREATMENT', product: 'VarroMed', quantity: 2.5, unit: 'ml', lotNumber: 'AB12' } }, t, 'de')).toBe('2,5 ml VarroMed Ch. AB12');
+    expect(actionSummary({ type: 'TREATMENT', details: { type: 'TREATMENT', product: 'Apivar', quantity: 2, unit: 'pcs' } }, t, 'de')).toBe('2 Stk. Apivar');
+    expect(actionSummary({ type: 'TREATMENT', details: { type: 'TREATMENT', product: 'Milchsäure', quantity: null, unit: 'ml', lotNumber: 'X' } }, t, 'de')).toBe('Milchsäure Ch. X');
   });
 });

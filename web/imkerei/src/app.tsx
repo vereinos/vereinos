@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, Route, Routes } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
-import { invalidateSynced, useMe } from '@/api/hooks';
+import { invalidateSynced, keepPlans, useMe } from '@/api/hooks';
 import { ForeignEntries } from '@/components/foreign-entries';
 import { Layout } from '@/components/layout';
 import { ErrorView, Loading, NotFoundPage, statusOf } from '@/components/states';
@@ -24,6 +24,7 @@ import { InspectionDetailPage } from '@/pages/inspection-detail';
 import { QueuePage } from '@/pages/queue';
 import { RoundPage } from '@/pages/round/round-page';
 import { SplitWizardPage } from '@/pages/split-wizard';
+import { TreatmentProductsPage } from '@/pages/treatment-products';
 import { clearExpired } from '@/lib/drafts';
 import { initQueue } from '@/lib/queue';
 import { startSync } from '@/lib/sync';
@@ -53,7 +54,7 @@ export function App() {
   });
   const qc = useQueryClient();
   // Sending waits for /api/me to bind the account (useMe).
-  useEffect(() => startSync({ onSaved: () => invalidateSynced(qc) }), [qc]);
+  useEffect(() => startSync({ onSaved: () => invalidateSynced(qc), keepPlans }), [qc]);
   const me = useMe();
 
   let body;
@@ -76,6 +77,7 @@ export function App() {
         <Route path="/apiaries/:id/batch/new" element={<BatchNewPage />} />
         <Route path="/batch-inspections/:id/inspect" element={<BatchInspectPage />} />
         <Route path="/feed-types" element={<FeedTypesPage />} />
+        <Route path="/treatment-products" element={<TreatmentProductsPage />} />
         <Route path="/queue" element={<QueuePage />} />
         <Route path="/hives" element={<HiveListPage />} />
         <Route path="/hives/create" element={<HiveCreatePage />} />

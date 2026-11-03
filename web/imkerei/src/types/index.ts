@@ -8,6 +8,7 @@ import type { Box } from './boxes';
 
 export * from './actions';
 export * from './boxes';
+export * from './treatments';
 
 export const RIGHT_READ = 'imkerei.staende.lesen';
 export const RIGHT_WRITE = 'imkerei.staende.schreiben';

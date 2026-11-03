@@ -487,7 +487,9 @@ func (s *Store) createInspectionTx(ctx context.Context, tx *sql.Tx, actor Actor,
 // replaced by those change leaves. The actions change leaves replace the
 // old ones (updateActions of Stockkarte): an old action with the same
 // type, notes and details stays with its ID and creator, the others go,
-// and new ones get the actor as their creator. Only the difference of
+// and new ones get the actor as their creator; a new treatment that is the
+// only one of its product against one old one of it that goes keeps its
+// exact quantity (keepStoredQuantities). Only the difference of
 // their frames goes to the brood boxes of the hive the inspection has
 // afterwards. Its actions follow a new hive or date. If a status change
 // is among the old or new actions, the status of the hive, and of the old
@@ -549,6 +551,7 @@ func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, ch
 			}
 			added = append(added, a)
 		}
+		keepStoredQuantities(actions, kept, added)
 		delta := 0
 		for i, old := range actions {
 			if kept[i] {

@@ -29,6 +29,9 @@ const REASONS = [400, 403, 404, 409, 413];
 /** A move or cancel of a plan: 409 is the precondition ifOpen, 404 the inspection gone. */
 const PLAN_REASONS: Record<number, string> = { 404: 'queue.reason.planGone', 409: 'queue.reason.planClosed' };
 
+/** A planned inspection recorded offline: 409 is ifOpen or ifUpdatedAt, 404 the inspection gone. */
+const RECORD_REASONS: Record<number, string> = { 404: 'queue.reason.planGone', 409: 'queue.reason.planChanged' };
+
 /** An edit of an inspection: 409 is the precondition ifUpdatedAt, 404 the inspection gone. */
 const EDIT_REASONS: Record<number, string> = { 404: 'queue.reason.inspectionGone', 409: 'queue.reason.inspectionChanged' };
 
@@ -36,6 +39,7 @@ function reason(e: QueueEntry): string | null {
   if (e.state === 'conflict' && (e.kind === 'plan.reschedule' || e.kind === 'plan.cancel') && PLAN_REASONS[e.status ?? 0]) {
     return PLAN_REASONS[e.status!]!;
   }
+  if (e.state === 'conflict' && e.kind === 'plan.record' && RECORD_REASONS[e.status ?? 0]) return RECORD_REASONS[e.status!]!;
   if (e.state === 'conflict' && isEdit(e) && EDIT_REASONS[e.status ?? 0]) return EDIT_REASONS[e.status!]!;
   if (e.state === 'conflict') return `queue.reason.${REASONS.includes(e.status ?? 0) ? e.status : 'other'}`;
   if (e.attempts > 0) return 'queue.reason.retry';
@@ -50,13 +54,17 @@ const ofBatch = (e: QueueEntry) => e.kind === 'batch.create' || e.kind === 'batc
 
 /**
  * "Neu erfassen": the page where the input was made (the hive for its
- * plans), the batch inspection for its steps; a new inspection opens the
- * form filled in with it (InspectionCreatePage).
+ * plans), the batch inspection for its steps; a new inspection and a
+ * planned one recorded offline open the form filled in with it
+ * (InspectionCreatePage): saved, it is a new inspection with an ID of its
+ * own, and the refused entry goes.
  */
 function againPath(e: QueueEntry): { to: string; state?: InspectionCreateState } {
   const batch = e.group?.startsWith('batch:') ? e.group.slice('batch:'.length) : null;
   if (batch !== null) return { to: `/batch-inspections/${encodeURIComponent(batch)}/inspect` };
-  if (e.kind === 'inspection.create') return { to: `/hives/${encodeURIComponent(e.hiveId)}/inspections/create`, state: { from: e.id } };
+  if (e.kind === 'inspection.create' || e.kind === 'plan.record') {
+    return { to: `/hives/${encodeURIComponent(e.hiveId)}/inspections/create`, state: { from: e.id } };
+  }
   return { to: `/hives/${encodeURIComponent(e.hiveId)}` };
 }
 
