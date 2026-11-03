@@ -13,23 +13,27 @@ import { Plus } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { type FieldErrors, type UseFormRegister, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
+import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { z } from 'zod';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Textarea } from '@vereinos/ui/components/textarea';
-import { useApiary, useFeedTypes, useFormHive, useHive, useInspection, useSubmit } from '@/api/hooks';
+import { useApiary, useFeedTypes, useFormHive, useInspection, useSubmit } from '@/api/hooks';
 import { ActionDialog } from '@/components/action-form';
 import { ActionButtons, ActionItem } from '@/components/action-list';
 import { Field, selectClass } from '@/components/field';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
-import { ErrorView, ForbiddenPage, Loading, MutationError } from '@/components/states';
+import { ErrorView, ForbiddenPage, Loading, MutationError, statusOf } from '@/components/states';
 import { formatDateTime, localDay, localTime, toInstant } from '@/lib/format';
 import { actionSummary, isEditable, toActionInput } from '@/lib/actions';
-import { createInspectionCommand, updateInspectionCommand } from '@/lib/save';
+import { inspectionOf } from '@/lib/insp-local';
+import { useQueue } from '@/lib/queue';
+import { createInspectionCommand, isEdit, updateInspectionCommand } from '@/lib/save';
 import { usePermissions } from '@/lib/permissions';
 import type { HiveDetailState } from '@/pages/hive-detail';
+import type { InspectionDetailState } from '@/pages/inspection-detail';
 import {
   type ActionInput,
   ADDITIONAL_OBSERVATIONS,
@@ -533,15 +537,23 @@ export function InspectionCreatePage() {
   );
 }
 
+/**
+ * Without network the inspection, the hive and the apiary come from the
+ * device; saving then puts the edit into the offline queue (a second one
+ * replaces it). It always sends ifUpdatedAt, so a change made meanwhile
+ * elsewhere is not overwritten (409). While the module refused a waiting
+ * edit of it, the form is locked until that is settled in the queue.
+ */
 export function InspectionEditPage() {
   const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const inspection = useInspection(id);
-  const hive = useHive(inspection.data?.hiveId);
+  const hive = useFormHive(inspection.data?.hiveId);
   const apiary = useApiary(hive.data?.apiaryId);
   const save = useSubmit();
   const { editHives } = usePermissions();
+  const { entries } = useQueue();
 
   for (const q of [inspection, hive, apiary]) {
     if (q.isPending) return <Loading />;
@@ -552,6 +564,7 @@ export function InspectionEditPage() {
   const a = apiary.data!;
   if (!editHives(a.role)) return <ForbiddenPage />;
   const when = formatDateTime(ins.date, i18n.language, ins.isAllDay);
+  const locked = entries.some((e) => isEdit(e) && e.state === 'conflict' && inspectionOf(e.path) === ins.id);
   return (
     <>
       <PageHeader
@@ -563,19 +576,42 @@ export function InspectionEditPage() {
           { label: t('inspection.editTitle') },
         ]}
       />
-      <MutationError error={save.error} saving />
-      <InspectionForm
-        hive={h}
-        initial={ins}
-        submitLabel={t('action.save')}
-        busy={save.isPending}
-        onSubmit={(input) =>
-          save.send(ins.id, input, () => updateInspectionCommand(ins.id, input), {
-            onSuccess: () => navigate(`/inspections/${ins.id}`),
-          })
-        }
-        onCancel={() => navigate(`/inspections/${ins.id}`)}
-      />
+      {locked ? (
+        <Alert>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <span>{t('inspection.offline.locked')}</span>
+            <Link to="/queue" className="text-primary inline-flex min-h-12 items-center underline underline-offset-4">
+              {t('inspection.offline.toQueue')}
+            </Link>
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <>
+          {/* 409 is the precondition here: someone changed the inspection meanwhile. */}
+          <MutationError error={save.error} saving={statusOf(save.error) !== 409} />
+          <InspectionForm
+            hive={h}
+            initial={ins}
+            submitLabel={t('action.save')}
+            busy={save.isPending}
+            onSubmit={(input) =>
+              save.send(
+                ins.id,
+                input,
+                () => updateInspectionCommand(ins.id, input, ins.updatedAt),
+                {
+                  onSuccess: (r) =>
+                    navigate(`/inspections/${ins.id}`, r.queued ? { state: { queuedEdit: true } satisfies InspectionDetailState } : undefined),
+                },
+                // The edits of one inspection are a group of their own: a new one waits behind them.
+                { hiveId: h.id, hiveName: h.name, apiaryName: a.name, group: `edit:${ins.id}` },
+              )
+            }
+            onCancel={() => navigate(`/inspections/${ins.id}`)}
+            queue
+          />
+        </>
+      )}
     </>
   );
 }

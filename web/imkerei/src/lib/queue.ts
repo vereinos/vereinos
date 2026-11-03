@@ -6,7 +6,7 @@
 // (lib/offline.ts). Only this device holds it; nothing of it goes to the
 // console. A small wrapper, no library: three stores and a few calls.
 import { useSyncExternalStore } from 'react';
-import type { SaveCommand, SaveKind } from './save';
+import { isEdit, type SaveCommand, type SaveKind } from './save';
 
 export const DB_NAME = 'imkerei-offline';
 const DB_VERSION = 1;
@@ -200,6 +200,38 @@ export async function enqueue(
   }
   await refreshQueue();
   return entry;
+}
+
+/**
+ * An edit of an inspection (2g-ii-c-ii-a): while an edit of the same
+ * inspection waits, the new one replaces its body and keeps its
+ * ifUpdatedAt, as a second PATCH on the same base would fail on the first;
+ * fields the new edit leaves out stay as the first one set them. Else it
+ * goes in like enqueue. 'conflict' when the module refused the waiting
+ * edit: then nothing changes. Under the lock, so no run sends the entry
+ * meanwhile.
+ */
+export async function replaceOrAdd(
+  cmd: SaveCommand & { kind: QueueKind },
+  label: QueueLabel,
+  hiveId: string,
+  options: { group?: string } = {},
+): Promise<'added' | 'replaced' | 'conflict'> {
+  let outcome = 'added' as 'added' | 'replaced' | 'conflict';
+  await withSyncLock(async () => {
+    const before = (await listCommands()).filter((e) => e.path === cmd.path && isEdit(e)).pop();
+    if (before?.state === 'conflict') {
+      outcome = 'conflict';
+      return;
+    }
+    if (before && (await updateCommand({ ...before, body: { ...before.body, ...cmd.body, ifUpdatedAt: before.body.ifUpdatedAt }, label }))) {
+      outcome = 'replaced';
+      return;
+    }
+    await enqueue(cmd, label, hiveId, options);
+  });
+  if (outcome === 'replaced') await refreshQueue();
+  return outcome;
 }
 
 export async function putCommand(entry: QueueEntry): Promise<void> {

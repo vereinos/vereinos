@@ -67,7 +67,8 @@ test('Volk ohne Netz', async ({ page, vos }, info) => {
   await page.getByRole('button', { name: t('actionList.add'), exact: true }).click();
   const action = page.getByRole('dialog');
   await action.getByLabel(t('actionForm.type'), { exact: true }).selectOption('FEEDING');
-  await expect(action.getByText(t('actionForm.feeding.ownFailed'))).toBeVisible();
+  // The feed types of the apiary come from the device (feed:, 2g-ii-c-ii-a), so no hint that they failed.
+  await expect(action.getByText(t('actionForm.feeding.ownFailed'))).toHaveCount(0);
   await action.getByLabel(t('actionForm.feeding.feedType'), { exact: true }).selectOption('SYRUP_3_2');
   await action.getByLabel(t('actionForm.feeding.amount'), { exact: true }).fill('2,5');
   await action.getByLabel(t('actionForm.feeding.unit'), { exact: true }).selectOption('l');

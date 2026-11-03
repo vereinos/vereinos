@@ -259,6 +259,7 @@ type inspectionJSON struct {
 	Score             *scoreJSON       `json:"score,omitempty"`
 	Actions           []actionJSON     `json:"actions"`
 	CreatedByUserName *string          `json:"createdByUserName"`
+	UpdatedAt         string           `json:"updatedAt"`
 }
 
 // author is who reads inspections: the subject and name of the session
@@ -288,6 +289,7 @@ func inspectionOut(in store.Inspection, a author) inspectionJSON {
 		ID: in.ID, HiveID: in.HiveID, Date: store.FormatTime(in.Date), IsAllDay: in.IsAllDay, Temperature: in.Temperature,
 		WeatherConditions: in.WeatherConditions, Notes: in.Notes, Observations: observationsOut(in.Observations),
 		Status: in.Status, Actions: actionsOut(in.Actions, a), CreatedByUserName: a.name(in.CreatedBy),
+		UpdatedAt: store.FormatTime(in.UpdatedAt),
 	}
 	if in.InspectionType != store.InspectionSubjective {
 		sc := scoreOut(effectiveScore(in.Scores, out.Observations.metrics()))
@@ -597,41 +599,66 @@ func (s *server) createInspection(w http.ResponseWriter, r *http.Request, sess *
 }
 
 // inspectionPatch is the body of PATCH /api/inspections/{id}: the fields
-// of updateInspectionSchema and ifOpen, the precondition of a plan sent
-// again after a time without network.
+// of updateInspectionSchema and two preconditions for changes sent again
+// after a time without network: ifOpen for a plan, ifUpdatedAt for an
+// edit based on the inspection as it was at that time.
 type inspectionPatch struct {
 	inspectionInput
-	IfOpen opt[bool] `json:"ifOpen"`
+	IfOpen      opt[bool]   `json:"ifOpen"`
+	IfUpdatedAt opt[string] `json:"ifUpdatedAt"`
 }
 
 // change returns the change of the patch. With ifOpen an inspection that
 // is no longer planned stays: a patch that leaves status, date and
 // isAllDay as they are is a repeat (ErrUnchanged), any other one a
-// conflict (ErrNotPlanned).
+// conflict (ErrNotPlanned). With ifUpdatedAt an inspection changed since
+// then stays: a patch that leaves it as it is is a repeat (ErrUnchanged),
+// any other one a conflict (ErrChanged).
 func (p inspectionPatch) change() (func(*store.Inspection) error, error) {
 	ifOpen, err := p.IfOpen.value("ifOpen")
 	if err != nil {
 		return nil, err
 	}
-	if !ifOpen {
+	var base *time.Time
+	if p.IfUpdatedAt.Set {
+		v, err := p.IfUpdatedAt.value("ifUpdatedAt")
+		if err != nil {
+			return nil, err
+		}
+		t, err := parseDate(v)
+		if err != nil {
+			return nil, badRequest("ifUpdatedAt must be an ISO 8601 date-time")
+		}
+		base = &t
+	}
+	if !ifOpen && base == nil {
 		return p.apply, nil
 	}
 	return func(dst *store.Inspection) error {
 		was := *dst
-		if err := p.apply(dst); err != nil || store.IsPlanned(was.Status) {
+		if err := p.apply(dst); err != nil {
 			return err
 		}
-		if dst.Status == was.Status && dst.Date.Equal(was.Date) && dst.IsAllDay == was.IsAllDay {
-			return store.ErrUnchanged
+		if ifOpen && !store.IsPlanned(was.Status) {
+			if dst.Status == was.Status && dst.Date.Equal(was.Date) && dst.IsAllDay == was.IsAllDay {
+				return store.ErrUnchanged
+			}
+			return store.ErrNotPlanned
 		}
-		return store.ErrNotPlanned
+		if base != nil && !base.Equal(was.UpdatedAt) {
+			if store.SameInspection(was, *dst) {
+				return store.ErrUnchanged
+			}
+			return store.ErrChanged
+		}
+		return nil
 	}, nil
 }
 
 // updateInspection changes the fields given; observations and notes
 // replace the old ones. id in the body must be the one of the path.
-// Access is checked before ifOpen, so a conflict tells nothing to those
-// without it.
+// Access is checked before ifOpen and ifUpdatedAt, so a conflict tells
+// nothing to those without it.
 func (s *server) updateInspection(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	var in inspectionPatch
 	if err := decode(r, &in); err != nil {
@@ -654,12 +681,13 @@ func (s *server) updateInspection(w http.ResponseWriter, r *http.Request, sess *
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
-		ID       string `json:"id"`
-		HiveID   string `json:"hiveId"`
-		Status   string `json:"status"`
-		Date     string `json:"date"`
-		IsAllDay bool   `json:"isAllDay"`
-	}{insp.ID, insp.HiveID, insp.Status, store.FormatTime(insp.Date), insp.IsAllDay})
+		ID        string `json:"id"`
+		HiveID    string `json:"hiveId"`
+		Status    string `json:"status"`
+		Date      string `json:"date"`
+		IsAllDay  bool   `json:"isAllDay"`
+		UpdatedAt string `json:"updatedAt"`
+	}{insp.ID, insp.HiveID, insp.Status, store.FormatTime(insp.Date), insp.IsAllDay, store.FormatTime(insp.UpdatedAt)})
 }
 
 // deleteInspection answers with the text of Stockkarte. With

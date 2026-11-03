@@ -10,28 +10,34 @@ import { applyStep, currentOf, type StoredBatch } from '@/lib/batch-local';
 import {
   bindAccount,
   discardForeign,
+  inspectionsSince,
   localBatch,
   localBatches,
   offlineApiaries,
   offlineApiary,
+  offlineFeedTypes,
   offlineHive,
   offlineHiveById,
   offlineHives,
   offlineMe,
   offlineRound,
+  refreshInspection,
   refreshRounds,
   saveApiaries,
   saveBatch,
   saveBatches,
+  saveFeedTypes,
   saveHives,
+  saveInspections,
   savePlans,
   saveRound,
 } from '@/lib/offline';
+import { followUpdate, inspectionOf, localInspection, localInspections } from '@/lib/insp-local';
 import { localPlans } from '@/lib/plan-local';
-import { batchGroup, batchKey, enqueue, groupWaits, queueable, queueState, updateSnapshot, useQueue } from '@/lib/queue';
-import { batchOf, Commands, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
+import { batchGroup, batchKey, enqueue, groupWaits, queueable, type QueueEntry, queueState, replaceOrAdd, updateSnapshot, useQueue } from '@/lib/queue';
+import { batchOf, Commands, isEdit, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
 import { signedIn } from '@/lib/session';
-import { accountBound, accountUnbound, boundAccount, syncNow } from '@/lib/sync';
+import { accountBound, accountUnbound, boundAccount, discard, syncNow } from '@/lib/sync';
 import type {
   ActionInput,
   Apiary,
@@ -43,6 +49,7 @@ import type {
   Hive,
   HiveInput,
   HiveSettings,
+  Inspection,
   Me,
   Round,
   SplitInput,
@@ -68,6 +75,13 @@ export const keys = {
   inspections: ['inspections'] as const,
   inspectionsOf: (hiveId: string) => ['inspections', 'list', hiveId] as const,
   inspection: (id: string) => ['inspections', id] as const,
+  /**
+   * The inspection for its page and the edit form: offline from the device
+   * (lib/insp-local.ts), with the state of its waiting edit.
+   */
+  localInspection: (id: string, queue: string) => ['inspections', id, 'local', queue] as const,
+  /** The inspections of a hive on the device, for its page without network. */
+  localInspectionsOf: (hiveId: string, queue: string) => ['inspections', 'local', hiveId, queue] as const,
   /** Below keys.inspections, so every change of an inspection reaches it. */
   dueOf: (apiaryId: string) => ['inspections', 'due', apiaryId] as const,
   /** The planned inspections of an apiary on the device (lib/plan-local.ts), with the state of the queue. */
@@ -136,17 +150,27 @@ const fresh =
 
 /**
  * Without an answer (status 0): what this page loaded before, else the
- * offline store, else the error as before.
+ * offline store, else the error as before; with storeFirst the store before
+ * what the page loaded.
  */
-async function orOffline<T>(qc: QueryClient, key: QueryKey, load: () => Promise<T>, stored: () => Promise<T | null>): Promise<T> {
+async function orOffline<T>(
+  qc: QueryClient,
+  key: QueryKey,
+  load: () => Promise<T>,
+  stored: () => Promise<T | null>,
+  { storeFirst = false }: { storeFirst?: boolean } = {},
+): Promise<T> {
   try {
     return await load();
   } catch (e) {
     if (!(e instanceof ApiError && e.status === 0)) throw e;
+    // storeFirst: the store holds what waits in the queue, the page only what the module sent.
+    const kept = storeFirst ? await stored().catch(() => null) : null;
+    if (kept) return kept;
     const before = qc.getQueryData<T>(key);
     if (before !== undefined) return before;
-    const kept = await stored().catch(() => null);
-    if (kept) return kept;
+    const later = storeFirst ? null : await stored().catch(() => null);
+    if (later) return later;
     throw e;
   }
 }
@@ -225,13 +249,12 @@ export function useApiaries() {
             .catch(() => undefined)
             .then(() =>
               keepAs(account, () =>
-                refreshRounds(
-                  list,
-                  (id) => api.round(id, account),
-                  new Date(),
-                  (id) => api.activeHives(id, account),
-                  (id) => api.openOfApiary(id, account),
-                ),
+                refreshRounds(list, (id) => api.round(id, account), new Date(), {
+                  hives: (id) => api.activeHives(id, account),
+                  plans: (id) => api.openOfApiary(id, account),
+                  inspections: (id, since) => api.completedOfApiary(id, since, account),
+                  feedTypes: (id) => api.feedTypes(id, account),
+                }),
               ),
             );
           return list;
@@ -331,15 +354,22 @@ export function useOfflineHives(apiaryId: string | undefined, enabled: boolean) 
   });
 }
 
-/** With network: keeps the active hives of the apiary for the batch inspection without network. */
+/**
+ * With network: keeps the active hives of the apiary for the batch
+ * inspection without network, and its latest inspections and feed types
+ * to edit them without network. Only for those who may edit its hives.
+ */
 export function useKeepHives(apiaryId: string | undefined) {
   useEffect(() => {
     if (!apiaryId || !navigator.onLine) return;
     const account = readAs();
-    void api
-      .activeHives(apiaryId, account)
-      .then((hives) => keepAs(account, () => saveHives(apiaryId, hives)))
-      .catch(() => undefined);
+    const keep = <T>(load: () => Promise<T>, save: (data: T) => Promise<void>) =>
+      void load()
+        .then((data) => keepAs(account, () => save(data)))
+        .catch(() => undefined);
+    keep(() => api.activeHives(apiaryId, account), (hives) => saveHives(apiaryId, hives));
+    keep(() => api.completedOfApiary(apiaryId, inspectionsSince(new Date()), account), (list) => saveInspections(apiaryId, list));
+    keep(() => api.feedTypes(apiaryId, account), (list) => saveFeedTypes(apiaryId, list));
   }, [apiaryId]);
 }
 
@@ -443,9 +473,67 @@ export function useInspections(hiveId: string | undefined) {
   });
 }
 
-/** enabled false hangs the page off the query, e.g. once the inspection is deleted. */
+/** What of the queue concerns the edits of inspection id (or of all, without id): read anew when it changes. */
+function editState(entries: QueueEntry[], id?: string): string {
+  return entries
+    .filter((e) => isEdit(e) && (id === undefined || inspectionOf(e.path) === id))
+    .map((e) => `${e.id}:${e.state}:${e.createdAt}`)
+    .join(',');
+}
+
+/**
+ * enabled false hangs the page off the query, e.g. once the inspection is
+ * deleted. Without an answer (status 0) the inspection from the device with
+ * its waiting edit (offlineAt set), before what the page loaded earlier.
+ */
 export function useInspection(id: string | undefined, enabled = true) {
-  return useQuery({ queryKey: keys.inspection(id ?? ''), queryFn: () => api.inspection(id!), enabled: enabled && !!id });
+  const qc = useQueryClient();
+  const { entries } = useQueue();
+  const key = keys.localInspection(id ?? '', editState(entries, id));
+  return useQuery({
+    queryKey: key,
+    queryFn: () => orOffline<Inspection>(qc, key, () => api.inspection(id!), () => localInspection(id!), { storeFirst: true }),
+    enabled: enabled && !!id,
+    // Without network it reads again on every visit: the device knows the edits that wait, the cache does not.
+    staleTime: (q) => (navigator.onLine ? fresh(10_000)(q) : 0),
+    // The page stays while the queue changes.
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * "Server-Stand übernehmen": the refused edit goes; with network the
+ * inspection on the device is read anew (and goes when it is gone).
+ */
+export function useTakeServer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (entry: QueueEntry) => {
+      await discard(entry.id);
+      if (!navigator.onLine) return;
+      const id = inspectionOf(entry.path);
+      const account = readAs();
+      try {
+        const current = await api.inspection(id, account);
+        await keepAs(account, () => refreshInspection(id, current));
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) await keepAs(account, () => refreshInspection(id, null));
+      }
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.inspections }),
+  });
+}
+
+/** The inspections of a hive on the device, newest first, read anew whenever an edit in the queue changes. */
+export function useLocalInspections(hiveId: string | undefined, enabled = true) {
+  const { entries } = useQueue();
+  return useQuery({
+    queryKey: keys.localInspectionsOf(hiveId ?? '', editState(entries)),
+    queryFn: () => localInspections(hiveId!).catch(() => []),
+    enabled: enabled && !!hiveId,
+    staleTime: 0,
+    placeholderData: keepPreviousData,
+  });
 }
 
 /**
@@ -458,7 +546,7 @@ function invalidateInspections(qc: QueryClient, except?: string) {
     qc.invalidateQueries({
       queryKey: keys.inspections,
       // The prefix also reaches the deleted inspection itself; it stays gone.
-      predicate: gone ? (q) => !(q.queryKey.length === gone.length && q.queryKey.every((k, i) => k === gone[i])) : undefined,
+      predicate: gone ? (q) => !gone.every((k, i) => q.queryKey[i] === k) : undefined,
     }),
     qc.invalidateQueries({ queryKey: keys.hives }),
     qc.invalidateQueries({ queryKey: keys.actions }),
@@ -476,8 +564,8 @@ export function useDeleteInspection(id: string, onDeleted?: () => void) {
     mutationFn: (revertFrames: boolean = false) => api.deleteInspection(id, revertFrames),
     onSuccess: async () => {
       onDeleted?.();
-      await qc.cancelQueries({ queryKey: keys.inspection(id), exact: true });
-      qc.removeQueries({ queryKey: keys.inspection(id), exact: true });
+      await qc.cancelQueries({ queryKey: keys.inspection(id) });
+      qc.removeQueries({ queryKey: keys.inspection(id) });
       await invalidateInspections(qc, id);
     },
   });
@@ -544,6 +632,11 @@ async function queued<T>(qc: QueryClient, cmd: SaveCommand, target: OfflineTarge
   const data = typeof target.base === 'function' ? target.base(cmd) : target.base;
   const base = batchId !== null && data ? { key: batchKey(batchId), at: new Date().toISOString(), data } : undefined;
   const label = { hiveName: target.hiveName, apiaryName: target.apiaryName, ...(target.batchName === undefined ? {} : { batchName: target.batchName }) };
+  if (isEdit(cmd)) {
+    // A second edit replaces the waiting one; one the module refused locks the form (409).
+    if ((await replaceOrAdd({ ...cmd, kind: cmd.kind }, label, target.hiveId, { group })) === 'conflict') throw new ApiError(409);
+    return { id: recordId(cmd), queued: true } as T;
+  }
   await enqueue({ ...cmd, kind: cmd.kind }, label, target.hiveId, { group, base });
   let batch: Batch | undefined;
   if (batchId !== null) {
@@ -595,10 +688,13 @@ export function useSubmit<T = Saved>() {
       if (batch !== null) await updateSnapshot<StoredBatch>(batchKey(batch), (b) => applyStep(b, cmd)).catch(() => undefined);
       // A plan that went through: the plans on the device follow, should the network go next.
       if (cmd.kind.startsWith('plan.') && offline.apiaryId) await keepPlans(offline.apiaryId);
+      // An edit that went through: so does the inspection on the device.
+      await followUpdate(cmd, answer).catch(() => undefined);
       return answer;
     },
     onSuccess: (data, { cmd }) => {
       if (cmd.kind.startsWith('plan.')) void qc.invalidateQueries({ queryKey: keys.localPlans });
+      if (cmd.kind === 'inspection.update' && (data as Saved | undefined)?.queued) void qc.invalidateQueries({ queryKey: keys.inspections });
       return (data as Saved | undefined)?.queued
         ? qc.invalidateQueries({ queryKey: keys.batchesOf((data as Saved).batch?.apiaryId ?? '') })
         : invalidateSaved(qc);
@@ -841,12 +937,15 @@ export function useDeleteAction() {
 
 /**
  * The feed types usable at an apiary: at one's own the own ones, at
- * someone else's those of its keeper. Only in the query cache.
+ * someone else's those of its keeper. Kept in feed:<apiaryId> for editing without network (lib/offline.ts).
  */
 export function useFeedTypes(apiaryId: string | undefined) {
+  const qc = useQueryClient();
   return useQuery({
     queryKey: keys.feedTypesAt(apiaryId ?? ''),
-    queryFn: () => api.feedTypes(apiaryId!),
+    // Without an answer those of feed:<apiaryId>, kept for editing an inspection without network.
+    queryFn: () =>
+      orOffline(qc, keys.feedTypesAt(apiaryId!), () => api.feedTypes(apiaryId!), () => offlineFeedTypes(apiaryId!)),
     enabled: !!apiaryId,
     staleTime: 60_000,
   });

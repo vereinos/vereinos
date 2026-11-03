@@ -320,7 +320,7 @@ func TestInspectionValidation(t *testing.T) {
 	// PATCH answers in its own form; DELETE with the text of Stockkarte.
 	w = e.call(c, "PATCH", "/api/inspections/"+id, map[string]any{"isAllDay": false, "status": "CANCELLED", "temperature": -3.5})
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"id":"`+id+`","hiveId":"`+h.ID+`","status":"CANCELLED","date":"2026-10-20T10:00:00.000Z","isAllDay":false}`+"\n" {
+	if got := w.Body.String(); got != `{"id":"`+id+`","hiveId":"`+h.ID+`","status":"CANCELLED","date":"2026-10-20T10:00:00.000Z","isAllDay":false,"updatedAt":"2026-10-26T12:00:00.000Z"}`+"\n" {
 		t.Fatalf("PATCH answer: %s", got)
 	}
 	w = e.call(c, "DELETE", "/api/inspections/"+id+"?revertFrames=true", nil)

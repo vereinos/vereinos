@@ -3,34 +3,46 @@
 // ID of a command or record. The steps of a batch inspection name the
 // batch; discarding its create drops all of them. After a 412 (the session
 // is of another account) only their number shows, as on the page about
-// entries of another account (components/foreign-entries.tsx).
+// entries of another account (components/foreign-entries.tsx). An edit of
+// an inspection the module refused because it changed meanwhile offers
+// "Server-Stand übernehmen" and "Meine Änderung anwenden"; the latter says
+// first which parts it overwrites (names, never values).
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
-import { keys } from '@/api/hooks';
+import { keys, useTakeServer } from '@/api/hooks';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page';
+import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
+import { changedFields, type EditField, inspectionOf } from '@/lib/insp-local';
 import { useOnline } from '@/lib/online';
 import { groupOf, type QueueEntry, useQueue } from '@/lib/queue';
-import { batchOf } from '@/lib/save';
-import { discard, sendAgain } from '@/lib/sync';
+import { batchOf, isEdit } from '@/lib/save';
+import { boundAccount, discard, sendAgain, sendOver } from '@/lib/sync';
 
 const REASONS = [400, 403, 404, 409, 413];
 
 /** A move or cancel of a plan: 409 is the precondition ifOpen, 404 the inspection gone. */
 const PLAN_REASONS: Record<number, string> = { 404: 'queue.reason.planGone', 409: 'queue.reason.planClosed' };
 
+/** An edit of an inspection: 409 is the precondition ifUpdatedAt, 404 the inspection gone. */
+const EDIT_REASONS: Record<number, string> = { 404: 'queue.reason.inspectionGone', 409: 'queue.reason.inspectionChanged' };
+
 function reason(e: QueueEntry): string | null {
   if (e.state === 'conflict' && (e.kind === 'plan.reschedule' || e.kind === 'plan.cancel') && PLAN_REASONS[e.status ?? 0]) {
     return PLAN_REASONS[e.status!]!;
   }
+  if (e.state === 'conflict' && isEdit(e) && EDIT_REASONS[e.status ?? 0]) return EDIT_REASONS[e.status!]!;
   if (e.state === 'conflict') return `queue.reason.${REASONS.includes(e.status ?? 0) ? e.status : 'other'}`;
   if (e.attempts > 0) return 'queue.reason.retry';
   return null;
 }
+
+/** The name of the kind; an edit of an inspection is not the completion of a planned one. */
+const kindKey = (e: QueueEntry) => (isEdit(e) ? 'queue.kind.inspection.edit' : `queue.kind.${e.kind}`);
 
 /** Create and start name the batch instead of a hive. */
 const ofBatch = (e: QueueEntry) => e.kind === 'batch.create' || e.kind === 'batch.start';
@@ -46,6 +58,7 @@ function Entry({ entry, online, onDiscard }: { entry: QueueEntry; online: boolea
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const why = reason(entry);
+  const changed = entry.state === 'conflict' && isEdit(entry) && entry.status === 409;
   const [busy, setBusy] = useState(false);
   const again = async () => {
     setBusy(true);
@@ -57,7 +70,7 @@ function Entry({ entry, online, onDiscard }: { entry: QueueEntry; online: boolea
   };
   return (
     <li className="flex flex-col gap-2 px-4 py-3">
-      <span className="text-title-medium">{t(`queue.kind.${entry.kind}`)}</span>
+      <span className="text-title-medium">{t(kindKey(entry))}</span>
       <dl className="text-body-medium grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
         {entry.label.batchName !== undefined && (
           <>
@@ -88,16 +101,80 @@ function Entry({ entry, online, onDiscard }: { entry: QueueEntry; online: boolea
         <Button type="button" variant="outline" onClick={() => void again()} disabled={!online || busy || entry.state === 'sending'}>
           {t('queue.sendNow')}
         </Button>
-        {entry.state === 'conflict' && (
-          <Button type="button" variant="outline" onClick={() => navigate(againPath(entry))} disabled={!online}>
-            {t('queue.again')}
-          </Button>
+        {changed ? (
+          <EditConflict entry={entry} online={online} />
+        ) : (
+          <>
+            {entry.state === 'conflict' && (
+              <Button type="button" variant="outline" onClick={() => navigate(againPath(entry))} disabled={!online}>
+                {t('queue.again')}
+              </Button>
+            )}
+            <Button type="button" variant="ghost" onClick={onDiscard} disabled={entry.state === 'sending'}>
+              {t('queue.discard')}
+            </Button>
+          </>
         )}
-        <Button type="button" variant="ghost" onClick={onDiscard} disabled={entry.state === 'sending'}>
-          {t('queue.discard')}
-        </Button>
       </div>
     </li>
+  );
+}
+
+/**
+ * The two ways out of an edit refused because the inspection changed
+ * meanwhile. "Meine Änderung anwenden" needs the network: it reads the
+ * inspection as it is now and asks before it overwrites anything.
+ */
+function EditConflict({ entry, online }: { entry: QueueEntry; online: boolean }) {
+  const { t } = useTranslation();
+  const take = useTakeServer();
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [diff, setDiff] = useState<{ fields: EditField[]; updatedAt: string } | null>(null);
+  const [sending, setSending] = useState(false);
+  const load = async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const current = await api.inspection(inspectionOf(entry.path), boundAccount() ?? undefined);
+      setDiff({ fields: changedFields(entry.body, current), updatedAt: current.updatedAt ?? '' });
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+  const fields = diff?.fields.map((f) => t(`queue.field.${f}`)).join(', ') ?? '';
+  return (
+    <>
+      <Button type="button" variant="outline" onClick={() => take.mutate(entry)} disabled={take.isPending}>
+        {t('queue.takeServer')}
+      </Button>
+      <Button type="button" variant="outline" onClick={() => void load()} disabled={!online || loading}>
+        {t('queue.applyMine')}
+      </Button>
+      {failed && (
+        <p role="alert" className="text-body-medium text-error w-full">
+          {t('queue.loadFailed')}
+        </p>
+      )}
+      <ConfirmDialog
+        open={diff !== null}
+        title={t('queue.applyTitle')}
+        text={diff && diff.fields.length > 0 ? t('queue.applyText', { fields }) : t('queue.applyNone')}
+        confirm={t('queue.apply')}
+        busy={sending}
+        onCancel={() => setDiff(null)}
+        onConfirm={() => {
+          if (!diff) return;
+          setSending(true);
+          void sendOver(entry.id, diff.updatedAt).finally(() => {
+            setSending(false);
+            setDiff(null);
+          });
+        }}
+      />
+    </>
   );
 }
 
@@ -137,8 +214,8 @@ export function QueuePage() {
         text={
           discarding
             ? more > 0
-              ? t('queue.discardGroupText', { kind: t(`queue.kind.${discarding.kind}`), name: discardName, count: more })
-              : t('queue.discardText', { kind: t(`queue.kind.${discarding.kind}`), name: discardName })
+              ? t('queue.discardGroupText', { kind: t(kindKey(discarding)), name: discardName, count: more })
+              : t('queue.discardText', { kind: t(kindKey(discarding)), name: discardName })
             : ''
         }
         confirm={t('queue.discard')}

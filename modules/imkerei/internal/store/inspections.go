@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -35,6 +36,9 @@ var (
 	// ErrNotPlanned means a change for a planned inspection met one that
 	// is completed or cancelled by now.
 	ErrNotPlanned = errors.New("store: inspection is no longer planned")
+	// ErrChanged means a change based on an older state of an inspection
+	// met one changed by now.
+	ErrChanged = errors.New("store: inspection has changed")
 	// ErrUnchanged, returned by the change of UpdateInspection, leaves the
 	// inspection as it is without an error.
 	ErrUnchanged = errors.New("store: nothing to change")
@@ -43,6 +47,46 @@ var (
 // IsPlanned reports whether status is one of a planned inspection.
 func IsPlanned(status string) bool {
 	return status == InspectionScheduled || status == InspectionOverdue
+}
+
+// SameInspection reports whether b holds what a holds: hive, date,
+// fields, status, scores, observations in any order and actions as
+// UpdateInspection would keep them.
+func SameInspection(a, b Inspection) bool {
+	if a.HiveID != b.HiveID || !a.Date.Equal(b.Date) || a.IsAllDay != b.IsAllDay || a.Status != b.Status ||
+		!reflect.DeepEqual(a.Temperature, b.Temperature) || !reflect.DeepEqual(a.WeatherConditions, b.WeatherConditions) ||
+		!reflect.DeepEqual(a.Notes, b.Notes) || !reflect.DeepEqual(a.Scores, b.Scores) {
+		return false
+	}
+	byType := func(obs []Observation) []Observation {
+		out := slices.Clone(obs)
+		slices.SortFunc(out, func(x, y Observation) int { return strings.Compare(x.Type, y.Type) })
+		return out
+	}
+	if len(a.Observations) != len(b.Observations) {
+		return false
+	}
+	x, y := byType(a.Observations), byType(b.Observations)
+	for i := range x {
+		if !reflect.DeepEqual(x[i], y[i]) {
+			return false
+		}
+	}
+	if len(a.Actions) != len(b.Actions) {
+		return false
+	}
+	kept := make([]bool, len(a.Actions))
+next:
+	for _, x := range b.Actions {
+		for i, old := range a.Actions {
+			if !kept[i] && sameAction(old, x) {
+				kept[i] = true
+				continue next
+			}
+		}
+		return false
+	}
+	return true
 }
 
 // Observation is one observed value of an inspection (Observation of

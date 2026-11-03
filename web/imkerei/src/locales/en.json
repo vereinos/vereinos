@@ -30,7 +30,7 @@
     "signIn": "Sign in"
   },
   "offline": {
-    "banner": "No connection. You see what is loaded already. The round, the batch inspection, new inspections, quick checks of a hive and planned inspections save on this device and send later; everything else needs the network again.",
+    "banner": "No connection. You see what is loaded already. The round, the batch inspection, new and changed inspections, quick checks of a hive and planned inspections save on this device and send later; everything else needs the network again.",
     "reason": "Without a network, saving and deleting are not possible.",
     "snapshot": "Offline – as of {{time}}",
     "noRound": "The round of this apiary is not stored on this device.",
@@ -211,7 +211,16 @@
       "notes": "Notes"
     },
     "deleteTextFrames": "The inspection of {{date}} will be deleted for good, with its actions.",
-    "revertFrames": "Take the frames back off the boxes"
+    "revertFrames": "Take the frames back off the boxes",
+    "offline": {
+      "recent": "Latest inspections",
+      "pending": "waiting",
+      "conflict": "Conflict",
+      "editQueued": "Change saved without network – it is sent later.",
+      "locked": "A change of this inspection was not accepted because it was changed elsewhere meanwhile. Settle that in the queue first.",
+      "toQueue": "Go to the queue",
+      "recentHint": "Without network only the latest inspections on this device."
+    }
   },
   "observation": {
     "title": "Observations",
@@ -776,7 +785,8 @@
     "kind": {
       "inspection": {
         "create": "Inspection",
-        "update": "Complete inspection"
+        "update": "Complete inspection",
+        "edit": "Change inspection"
       },
       "quickCheck": {
         "create": "Quick check"
@@ -811,7 +821,9 @@
       "other": "Refused by the server",
       "retry": "Not sent yet – it will try again",
       "planClosed": "The inspection has been completed or cancelled meanwhile",
-      "planGone": "The inspection no longer exists"
+      "planGone": "The inspection no longer exists",
+      "inspectionChanged": "The inspection was changed elsewhere meanwhile",
+      "inspectionGone": "The inspection no longer exists"
     },
     "sendNow": "Send now",
     "again": "Record again",
@@ -820,7 +832,22 @@
     "discardText": "{{kind}} for {{name}} is not sent and is deleted from this device.",
     "batch": "Batch inspection",
     "discardGroupText_one": "{{kind}} “{{name}}” is not sent and is deleted from this device, with {{count}} more step of this batch inspection.",
-    "discardGroupText_other": "{{kind}} “{{name}}” is not sent and is deleted from this device, with {{count}} more steps of this batch inspection."
+    "discardGroupText_other": "{{kind}} “{{name}}” is not sent and is deleted from this device, with {{count}} more steps of this batch inspection.",
+    "takeServer": "Keep the server version",
+    "applyMine": "Apply my change",
+    "applyTitle": "Apply my change?",
+    "applyText": "Your change replaces the current version on the server in: {{fields}}.",
+    "applyNone": "Your change matches the current version on the server.",
+    "apply": "Apply",
+    "loadFailed": "The current version could not be loaded. Please try again.",
+    "field": {
+      "date": "Date",
+      "status": "Status",
+      "notes": "Notes",
+      "observations": "Observations",
+      "weather": "Weather",
+      "actions": "Actions"
+    }
   },
   "foreignEntries": {
     "title": "Entries of another account",
