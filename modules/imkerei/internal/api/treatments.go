@@ -44,6 +44,11 @@ type treatmentInput struct {
 	MiteCountBefore opt[float64] `json:"miteCountBefore"`
 	MiteCountAfter  opt[float64] `json:"miteCountAfter"`
 	MiteSampleSize  opt[float64] `json:"miteSampleSize"`
+	// EnteredQuantity and EnteredUnit go together and only with a
+	// quantity: they are the quantity as entered, which the module
+	// stores; quantity and unit are then what the client shows.
+	EnteredQuantity opt[float64] `json:"enteredQuantity"`
+	EnteredUnit     opt[string]  `json:"enteredUnit"`
 }
 
 // treatment validates in. Errors name fields, never values: product, lot
@@ -74,6 +79,19 @@ func (in treatmentInput) treatment() (store.Treatment, error) {
 			return t, badRequest(p + "quantity must be above 0 and at most 1000000")
 		}
 		t.Quantity = &in.Quantity.V
+	}
+	entered, enteredUnit := in.EnteredQuantity.Set && !in.EnteredQuantity.Null, in.EnteredUnit.Set && !in.EnteredUnit.Null
+	if entered || enteredUnit {
+		if !entered || !enteredUnit || t.Quantity == nil {
+			return t, badRequest(p + "enteredQuantity and enteredUnit go together and need a quantity")
+		}
+		if q := in.EnteredQuantity.V; !(q > 0) || q > maxTreatmentAmount {
+			return t, badRequest(p + "enteredQuantity must be above 0 and at most 1000000")
+		}
+		if !slices.Contains(treatmentUnits, in.EnteredUnit.V) {
+			return t, badRequest(p + "enteredUnit must be one of " + strings.Join(treatmentUnits, ", "))
+		}
+		t.Quantity, t.Unit, t.Entered = &in.EnteredQuantity.V, in.EnteredUnit.V, true
 	}
 	if in.LotNumber.Set && !in.LotNumber.Null {
 		lot := strings.TrimSpace(in.LotNumber.V)
@@ -137,12 +155,17 @@ type treatmentJSON struct {
 	MiteCountAfter       *float64 `json:"miteCountAfter,omitempty"`
 	MiteSampleSize       *int     `json:"miteSampleSize,omitempty"`
 	WithdrawalPeriodDays *int     `json:"withdrawalPeriodDays,omitempty"`
+	EnteredQuantity      *float64 `json:"enteredQuantity,omitempty"`
+	EnteredUnit          *string  `json:"enteredUnit,omitempty"`
 }
 
 // treatmentOut is the treatment as stored. With convert, the quantity is
 // shown as store.ShownTreatmentQuantity has it (L or ml as for feedings, g
-// to a tenth), which sameTreatment takes back as the stored one; the
-// export takes it as stored, with the copied withdrawal period.
+// to a tenth), which sameTreatment takes back as the stored one, and
+// enteredQuantity and enteredUnit hold it as stored, named as for
+// feedings: an edit starts from them and sends them back. The export takes
+// quantity and unit as stored, with the copied withdrawal period, and
+// needs no entered ones.
 func treatmentOut(t store.Treatment, convert bool) treatmentJSON {
 	out := treatmentJSON{
 		Type: store.ActionTreatment, Product: t.Product, ProductID: t.ProductID, LotNumber: t.LotNumber, Quantity: t.Quantity,
@@ -158,6 +181,7 @@ func treatmentOut(t store.Treatment, convert bool) treatmentJSON {
 	}
 	q, unit := store.ShownTreatmentQuantity(*t.Quantity, t.Unit)
 	out.Quantity, out.Unit = &q, unit
+	out.EnteredQuantity, out.EnteredUnit = t.Quantity, &t.Unit
 	return out
 }
 

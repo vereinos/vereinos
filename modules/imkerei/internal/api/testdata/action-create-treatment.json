@@ -16,7 +16,9 @@
     "miteCountMethod": "NATURAL_DROP",
     "miteCountBefore": 12.5,
     "miteCountAfter": 1,
-    "miteSampleSize": 300
+    "miteSampleSize": 300,
+    "enteredQuantity": 30,
+    "enteredUnit": "ml"
   },
   "createdByUserName": "Anna Imkerin"
 }

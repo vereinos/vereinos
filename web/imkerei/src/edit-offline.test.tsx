@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toActionInput } from './lib/actions';
-import { changedFields, localInspection, localInspections, type StoredInspection } from './lib/insp-local';
+import { applyUpdate, changedFields, localInspection, localInspections, type StoredInspection, storedOnly } from './lib/insp-local';
+import { treatmentDefaults, treatmentDetails } from './components/treatment-fields';
 import { bindAccount, feedKey, inspKey, saveApiaries, saveFeedTypes, saveHives, saveInspections } from './lib/offline';
 import { enqueue, getSnapshot, listCommands, putCommand, replaceOrAdd, snapshotKeys } from './lib/queue';
 import { updateInspectionCommand } from './lib/save';
@@ -146,6 +147,51 @@ describe('the snapshot insp:', () => {
     expect(keys).toContain(feedKey('a1'));
     expect(keys).not.toContain(inspKey('a2'));
     expect(keys).not.toContain(feedKey('a2'));
+  });
+});
+
+describe('a treatment in insp:', () => {
+  it('keeps the quantity as stored, also after an edit of its lot, so the dialog starts from 2.5 ml', () => {
+    const treatment = action({
+      id: 'x5',
+      type: 'TREATMENT',
+      inspectionId: 'i1',
+      details: { type: 'TREATMENT', product: 'Milchsäure', quantity: 3, unit: 'ml', enteredQuantity: 2.5, enteredUnit: 'ml' },
+    });
+    const snap = storedOnly({ ...structuredClone(I1), actions: [treatment] });
+    expect(snap.actions[0]?.details).toMatchObject({ quantity: 3, enteredQuantity: 2.5, enteredUnit: 'ml' });
+    expect(treatmentDefaults(snap.actions[0]?.details)).toMatchObject({ dose: '2.5', treatmentUnit: 'ml' });
+    const input = toActionInput(treatment);
+    const edited = applyUpdate(snap, { actions: [{ ...input, details: { ...input.details, lotNumber: 'L2' } }] });
+    expect(edited.actions[0]?.details).toMatchObject({ quantity: 2.5, unit: 'ml', enteredQuantity: 2.5, lotNumber: 'L2' });
+    expect(treatmentDefaults(edited.actions[0]?.details)).toMatchObject({ dose: '2.5', lot: 'L2' });
+  });
+});
+
+describe('a treatment in an insp: copy from before enteredQuantity', () => {
+  // 2.5 ml stored; the copy only has the 3 ml the answer showed.
+  const treatment = action({
+    id: 'x5',
+    type: 'TREATMENT',
+    inspectionId: 'i1',
+    details: { type: 'TREATMENT', product: 'Milchsäure', quantity: 3, unit: 'ml', lotNumber: 'L1' },
+  });
+  const snap = storedOnly({ ...structuredClone(I1), actions: [treatment] });
+  const initial = snap.actions[0]?.details;
+
+  it('a new lot sends the 3 ml it read without enteredQuantity, so the module keeps 2.5 ml', () => {
+    const start = treatmentDefaults(initial);
+    expect(start).toMatchObject({ dose: '3', treatmentUnit: 'ml' });
+    const sent = treatmentDetails({ ...start, lot: 'L2' }, start, [], initial);
+    expect(sent).toMatchObject({ type: 'TREATMENT', product: 'Milchsäure', quantity: 3, unit: 'ml', lotNumber: 'L2' });
+    expect(sent).not.toHaveProperty('enteredQuantity');
+    expect(sent).not.toHaveProperty('enteredUnit');
+  });
+
+  it('a quantity or unit changed goes as entered', () => {
+    const start = treatmentDefaults(initial);
+    expect(treatmentDetails({ ...start, dose: '2,5' }, start, [], initial)).toMatchObject({ quantity: 2.5, enteredQuantity: 2.5, enteredUnit: 'ml' });
+    expect(treatmentDetails({ ...start, treatmentUnit: 'g' }, start, [], initial)).toMatchObject({ quantity: 3, enteredQuantity: 3, enteredUnit: 'g' });
   });
 });
 

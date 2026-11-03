@@ -4,8 +4,9 @@ import { createApiary, createHive, menuEntry, names, signIn, t } from './steps.t
 // 2d-i: an own treatment product on its page (a taken name, 409, is in the
 // unit tests: Chrome logs the refused answer in the console), then a
 // treatment at the hive with it: groups of the choice, unit of the product,
-// withdrawal period with its end, lot in the list (25 ml: the module shows
-// ml as whole numbers); "Anderes Mittel" in the dialog of an inspection.
+// withdrawal period with its end, lot in the list (2,5 ml: the module shows
+// ml as whole numbers, 3 ml); a new lot keeps the 2,5 ml in the dialog;
+// "Anderes Mittel" in the dialog of an inspection.
 test('Behandlungen', async ({ page, vos }, info) => {
   const n = names(info, 'Behandlungen');
   // All runs share one database: the name of a product is unique per person.
@@ -41,13 +42,27 @@ test('Behandlungen', async ({ page, vos }, info) => {
   await choice.selectOption({ label: product });
   await expect(action.getByLabel(t('actionForm.treatment.unit'), { exact: true })).toHaveValue('ml');
   await expect(action.getByText(/^Wartezeit: 7 Tage, bis /)).toBeVisible();
-  await action.getByLabel(t('actionForm.treatment.amount'), { exact: true }).fill('25');
+  await action.getByLabel(t('actionForm.treatment.amount'), { exact: true }).fill('2,5');
   await action.getByLabel(t('actionForm.treatment.lot'), { exact: true }).fill('AB12');
   await vos.check('Behandlung erfassen');
   await action.getByRole('button', { name: t('action.save'), exact: true }).click();
   await expect(action).toBeHidden();
-  await expect(page.getByText(`25 ml ${product} Ch. AB12`)).toBeVisible();
+  await expect(page.getByText(`3 ml ${product} Ch. AB12`)).toBeVisible();
   await vos.check('Volk mit Behandlung');
+
+  // Only a new lot: the dialog starts from 2.5 ml, and so it stays.
+  const amount = (d: typeof action) => d.getByLabel(t('actionForm.treatment.amount'), { exact: true });
+  const edit = (lot: string) => page.getByRole('button', { name: t('actionList.edit', { name: `Behandlung 3 ml ${product} Ch. ${lot}` }), exact: true });
+  await edit('AB12').click();
+  const change = page.getByRole('dialog', { name: t('actionForm.editTitle') });
+  await expect(amount(change)).toHaveValue('2.5');
+  await change.getByLabel(t('actionForm.treatment.lot'), { exact: true }).fill('AB13');
+  await change.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await expect(change).toBeHidden();
+  await edit('AB13').click();
+  await expect(amount(change)).toHaveValue('2.5');
+  await change.getByRole('button', { name: t('action.cancel'), exact: true }).click();
+  await expect(change).toBeHidden();
 
   // At an inspection: "Anderes Mittel" with a free name.
   await page.getByRole('link', { name: t('inspection.create'), exact: true }).click();

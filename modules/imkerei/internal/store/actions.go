@@ -622,6 +622,9 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 		if err := validAction(a); err != nil {
 			return err
 		}
+		if old.Type == ActionTreatment && a.Type == ActionTreatment {
+			a.Treatment = keepStoredQuantity(old.Treatment, a.Treatment)
+		}
 		// Unchanged details keep the copies as they were written.
 		switch {
 		case old.Type == ActionTreatment && a.Type == ActionTreatment && sameTreatment(old.Treatment, a.Treatment):

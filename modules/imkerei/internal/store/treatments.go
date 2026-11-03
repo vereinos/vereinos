@@ -56,6 +56,10 @@ type Treatment struct {
 	MiteCountBefore      *float64
 	MiteCountAfter       *float64
 	MiteSampleSize       *int
+	// Entered says that Quantity and Unit are as entered (enteredQuantity
+	// of an answer), never the quantity as an answer shows it. It is not
+	// stored.
+	Entered bool
 }
 
 // sameTreatment reports whether old, as stored, and t, as given, say the
@@ -63,22 +67,90 @@ type Treatment struct {
 // product's as it was when old was written. The quantity of old as an
 // answer shows it (ShownTreatmentQuantity) counts as the stored one, so a
 // client that sends back what it read keeps the treatment with its exact
-// quantity, its id and its author.
+// quantity, its id and its author. A quantity t has as entered counts
+// only as itself.
 func sameTreatment(old, t *Treatment) bool {
 	if old == nil || t == nil {
 		return old == t
 	}
-	a, b := *old, *t
+	a, b := *old, *keepStoredQuantity(old, t)
 	a.WithdrawalPeriodDays, b.WithdrawalPeriodDays = nil, nil
+	a.Entered, b.Entered = false, false
 	if a.ProductID != nil && b.ProductID != nil {
 		a.Product, b.Product = "", ""
 	}
-	if a.Quantity != nil && b.Quantity != nil {
-		if q, unit := ShownTreatmentQuantity(*a.Quantity, a.Unit); q == *b.Quantity && unit == b.Unit {
-			a.Quantity, a.Unit = b.Quantity, b.Unit
+	return reflect.DeepEqual(a, b)
+}
+
+// keepStoredQuantity returns t, with the quantity and unit of old as
+// stored where t has them as an answer shows old's (ShownTreatmentQuantity)
+// and not as entered. A client that knows only the shown quantity and
+// changes, say, the lot number thus keeps 2.5 ml instead of writing the
+// 3 ml it read: the medicine record (Art. 108 of Regulation (EU) 2019/6)
+// keeps what was recorded. Such a client cannot set the shown quantity
+// itself; one that sends enteredQuantity can. With another product the
+// quantity is the one sent: 3 ml of another product are not the 2.5 ml
+// recorded for this one.
+func keepStoredQuantity(old, t *Treatment) *Treatment {
+	if old == nil || t == nil || old.Quantity == nil || t.Quantity == nil || t.Entered || !sameProduct(old, t) {
+		return t
+	}
+	if q, unit := ShownTreatmentQuantity(*old.Quantity, old.Unit); q != *t.Quantity || unit != t.Unit {
+		return t
+	}
+	c := *t
+	c.Quantity, c.Unit = old.Quantity, old.Unit
+	return &c
+}
+
+// sameProduct reports whether old and t name the same product: the same
+// ProductID, or without one on both the same name.
+func sameProduct(old, t *Treatment) bool {
+	if old.ProductID != nil || t.ProductID != nil {
+		return old.ProductID != nil && t.ProductID != nil && *old.ProductID == *t.ProductID
+	}
+	return old.Product == t.Product
+}
+
+// keepStoredQuantities applies keepStoredQuantity to the treatments among
+// added (new actions of an inspection) against the old treatments not
+// kept, where a product has exactly one of each: that is the treatment
+// changed. A client that knows only the shown quantity and changes the
+// lot thus keeps the exact quantity there too.
+func keepStoredQuantities(olds []Action, kept []bool, added []Action) {
+	type pair struct{ old, added []int }
+	pairs := map[string]*pair{}
+	key := func(t *Treatment) string {
+		if t.ProductID != nil {
+			return "id:" + *t.ProductID
+		}
+		return "name:" + t.Product
+	}
+	at := func(t *Treatment) *pair {
+		k := key(t)
+		if pairs[k] == nil {
+			pairs[k] = &pair{}
+		}
+		return pairs[k]
+	}
+	for i, old := range olds {
+		if !kept[i] && old.Type == ActionTreatment && old.Treatment != nil {
+			p := at(old.Treatment)
+			p.old = append(p.old, i)
 		}
 	}
-	return reflect.DeepEqual(a, b)
+	for i, a := range added {
+		if a.Type == ActionTreatment && a.Treatment != nil {
+			p := at(a.Treatment)
+			p.added = append(p.added, i)
+		}
+	}
+	for _, p := range pairs {
+		if len(p.old) == 1 && len(p.added) == 1 {
+			a := &added[p.added[0]]
+			a.Treatment = keepStoredQuantity(olds[p.old[0]].Treatment, a.Treatment)
+		}
+	}
 }
 
 // ShownTreatmentQuantity is quantity q in unit as an answer shows it
