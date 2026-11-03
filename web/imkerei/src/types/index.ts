@@ -25,6 +25,12 @@ export interface MapConfig {
   attribution: string | null;
 }
 
+/** The address search online (IMKEREI_GEOCODER), asked by the browser on a click. */
+export interface GeocoderConfig {
+  /** Base URL without a trailing "/"; the search goes to <url>/search. */
+  url: string;
+}
+
 /** A hit of the place search (GET /api/places), from the place index of the module. */
 export interface Place {
   name: string;
@@ -55,6 +61,8 @@ export interface Me {
   account?: string;
   /** The tile server of the map; null when it is off, missing from the offline store (no map without network). */
   map?: MapConfig | null;
+  /** The address search online; null when it is off, missing from the offline store. */
+  geocoder?: GeocoderConfig | null;
   /** Set when this comes from the offline store: when it was stored (ISO). */
   offlineAt?: string;
   /**

@@ -214,7 +214,21 @@
         "hit": "{{name}} – {{region}}, {{country}}",
         "hitNoRegion": "{{name}}, {{country}}",
         "source": "Place data:",
-        "moved": "Map moved to {{name}}. Now tap the exact spot."
+        "moved": "Map moved to {{name}}. Now tap the exact spot.",
+        "tooLong": "The place search takes at most 64 characters. For an address use “Search address online”.",
+        "noneOnline": "No places found. “Search address online” finds streets and addresses."
+      },
+      "online": {
+        "submit": "Search address online",
+        "hint": "Searches at {{host}}. The service sees your IP address and the search text.",
+        "tooShort": "Enter 3 to 200 characters for the address search.",
+        "searching": "Searching for the address …",
+        "count_one": "{{count}} address found.",
+        "count_other": "{{count}} addresses found.",
+        "none": "No addresses found.",
+        "failed": "The address search did not work. Try again in a moment or choose the place on the map directly.",
+        "hits": "Addresses found",
+        "source": "Search data"
       }
     },
     "view": {

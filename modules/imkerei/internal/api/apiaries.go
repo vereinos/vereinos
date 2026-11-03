@@ -235,6 +235,13 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 			m.Attribution = &s.Map.Attribution
 		}
 	}
+	type geocoderOut struct {
+		URL string `json:"url"`
+	}
+	var g *geocoderOut
+	if s.Geocoder != nil {
+		g = &geocoderOut{URL: s.Geocoder.URL}
+	}
 	writeJSON(w, http.StatusOK, struct {
 		Name   string   `json:"name"`
 		Rights []string `json:"rights"`
@@ -244,7 +251,10 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 		Account string `json:"account"`
 		// Map is where the browser loads the map from; null without a map.
 		Map *mapOut `json:"map"`
-	}{sess.Name, rights, s.CorePublicURL, offlineAccount(sess.Sub), m})
+		// Geocoder is where the browser sends the address search online
+		// on a click; null when it is off.
+		Geocoder *geocoderOut `json:"geocoder"`
+	}{sess.Name, rights, s.CorePublicURL, offlineAccount(sess.Sub), m, g})
 }
 
 // fail answers err: 400 for validation, 404 for rows out of reach or none,
