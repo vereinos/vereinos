@@ -1073,9 +1073,10 @@
       "413": "Zu groß zum Übertragen",
       "other": "Vom Server abgelehnt",
       "retry": "Noch nicht übertragen – neuer Versuch folgt",
-      "planClosed": "Die Durchsicht wurde inzwischen erledigt oder abgesagt. Prüfe die Planung am Volk, dann „Neu erfassen“ oder „Verwerfen“.",
+      "planClosed": "Die Durchsicht wurde inzwischen erledigt oder abgesagt.",
+      "planNext": "Prüfe die Planung am Volk, dann „Neu erfassen“ oder „Verwerfen“.",
       "planGone": "Durchsicht gibt es nicht mehr",
-      "planChanged": "Die Planung wurde inzwischen erledigt, abgesagt oder geändert. Prüfe die Planung am Volk, dann „Neu erfassen“ oder „Verwerfen“.",
+      "planChanged": "Die Planung wurde inzwischen erledigt, abgesagt oder geändert.",
       "inspectionChanged": "Die Durchsicht wurde inzwischen anderswo geändert",
       "inspectionGone": "Die Durchsicht gibt es nicht mehr",
       "deleteGone": "Die Durchsicht gibt es nicht mehr (inzwischen anderswo gelöscht)"

@@ -401,12 +401,16 @@ describe('the cancel of a plan by a batch inspection', () => {
     started(server, [entry('h1', 0), entry('h2', 1)]);
     server.inspections = [inspection({ id: 'p1', hiveId: 'h1', status: 'COMPLETED', notes: 'von Anna' })];
     await bindTab(ME);
+    const plan = { id: 'p1', hiveId: 'h1', date: NOW.toISOString(), isAllDay: true };
+    await putSnapshot({ key: 'plan:a1', at: NOW.toISOString(), data: [plan, { ...plan, id: 'p2' }] });
     await enqueue(at(planCancelCommand('p1'), 1000), LABEL, 'h1', { group: 'batch:b1' });
     await enqueue(at(batchSkipCommand('b1', 'h1'), 2000), LABEL, 'h1', { group: 'batch:b1' });
     await syncNow({ force: true });
     expect(sent(server)).toEqual(['PATCH /api/inspections/p1', `POST ${SKIP_B1}`]);
     expect(await listCommands()).toEqual([]);
     expect(server.inspections[0]).toMatchObject({ status: 'COMPLETED', notes: 'von Anna' });
+    // The plan leaves the device as after a cancel that went through.
+    expect((await getSnapshot<{ id: string }[]>('plan:a1'))!.data.map((p) => p.id)).toEqual(['p2']);
   });
 
   it('outside a batch inspection a 409 stays a conflict', async () => {

@@ -93,7 +93,8 @@ export async function plansKeepable(apiaryId: string): Promise<boolean> {
 /**
  * A batch inspection cancels the plan of a hive it inspected (ifOpen): a
  * 409 says it was completed or cancelled elsewhere already, which is what
- * the step wanted, so it counts as done and holds back nothing.
+ * the step wanted, so it counts as done, takes the plan off the device and
+ * holds back nothing.
  */
 const closedAlready = (e: QueueEntry, status: number) => status === 409 && e.kind === 'plan.cancel' && e.group?.startsWith('batch:') === true;
 
@@ -174,6 +175,8 @@ async function run(force: boolean): Promise<void> {
         continue;
       }
       if (result === 'conflict' && closedAlready(e, status)) {
+        // A cancel needs no answer: the plan leaves plan: as after a success.
+        for (const apiaryId of await followPlan(e, undefined).catch(() => [])) plans.add(apiaryId);
         await removeCommand(e.id);
         saved = true;
         continue;

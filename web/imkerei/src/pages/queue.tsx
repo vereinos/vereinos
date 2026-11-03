@@ -35,6 +35,9 @@ const PLAN_REASONS: Record<number, string> = { 404: 'queue.reason.planGone', 409
 /** A planned inspection recorded offline: 409 is ifOpen or ifUpdatedAt, 404 the inspection gone. */
 const RECORD_REASONS: Record<number, string> = { 404: 'queue.reason.planGone', 409: 'queue.reason.planChanged' };
 
+/** Conflicts of a plan that the user resolves with "Record again" or "Discard": planNext says so. */
+const PLAN_CONFLICTS = new Set([PLAN_REASONS[409], RECORD_REASONS[409]]);
+
 /** An edit of an inspection: 409 is the precondition ifUpdatedAt, 404 the inspection gone. */
 const EDIT_REASONS: Record<number, string> = { 404: 'queue.reason.inspectionGone', 409: 'queue.reason.inspectionChanged' };
 
@@ -116,7 +119,10 @@ function Entry({ entry, online, onDiscard }: { entry: QueueEntry; online: boolea
         {why && (
           <>
             <dt className="text-on-surface-variant">{t('queue.reasonTitle')}</dt>
-            <dd>{t(why)}</dd>
+            <dd>
+              {t(why)}
+              {PLAN_CONFLICTS.has(why) && ` ${t('queue.reason.planNext')}`}
+            </dd>
           </>
         )}
       </dl>

@@ -243,6 +243,34 @@ func TestInspectBatchRollsBack(t *testing.T) {
 		*b.Hives[0].InspectionID != created.ID {
 		t.Fatalf("batch after the inspection: %+v", b)
 	}
+	h2, err := s.CreateHive(ctx, f.owner, Hive{ApiaryID: f.a.ID, Name: "Volk 2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.ID = created.ID
+	for _, tc := range []struct {
+		name string
+		move string
+		want error
+	}{
+		{"repeat", "", ErrReplay},
+		{"moved to another hive", h2.ID, ErrIDTaken},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.move != "" {
+				if _, err := s.UpdateInspection(ctx, f.owner, created.ID, func(i *Inspection) error { i.HiveID = tc.move; return nil }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, _, err := s.InspectBatchHive(ctx, f.editor, b.ID, in)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v, want %v", err, tc.want)
+			}
+			if tc.want == ErrReplay && (got.ID != created.ID || got.HiveID != f.hive.ID) {
+				t.Errorf("repeat returns %+v", got)
+			}
+		})
+	}
 }
 
 // TestBatchProgress: mapToResponse of Stockkarte.

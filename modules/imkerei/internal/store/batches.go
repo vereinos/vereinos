@@ -317,7 +317,7 @@ func (s *Store) CreateBatch(ctx context.Context, actor Actor, id, apiary, name s
 			seen[h] = true
 		}
 		if len(seen) != len(hiveIDs) {
-			return &BatchError{Msg: "A hive must not repeat in a batch inspection"}
+			return &BatchError{Msg: "hiveIds must not repeat a hive"}
 		}
 		if err := createReplay(ctx, tx, id, apiary, hiveIDs); err != nil {
 			return err
@@ -708,13 +708,14 @@ func (s *Store) InspectBatchHive(ctx context.Context, actor Actor, id string, in
 }
 
 // batchReplay looks up in.ID among the inspections: true with the stored
-// inspection if b has it in an entry for in.HiveID and the actor created
+// inspection if b has it in an entry for in.HiveID, it is still at
+// in.HiveID and the actor created
 // it, ErrIDTaken if it exists otherwise and false if it does not exist.
 func batchReplay(ctx context.Context, tx *sql.Tx, actor Actor, b Batch, in Inspection) (Inspection, bool, error) {
-	var status, date string
+	var hive, status, date string
 	var by sql.NullString
-	err := tx.QueryRowContext(ctx, `SELECT status, date, created_by_sub FROM inspections WHERE id = ?`, in.ID).
-		Scan(&status, &date, &by)
+	err := tx.QueryRowContext(ctx, `SELECT hive_id, status, date, created_by_sub FROM inspections WHERE id = ?`, in.ID).
+		Scan(&hive, &status, &date, &by)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Inspection{}, false, nil
 	}
@@ -724,7 +725,8 @@ func batchReplay(ctx context.Context, tx *sql.Tx, actor Actor, b Batch, in Inspe
 	ours := slices.ContainsFunc(b.Hives, func(h BatchHive) bool {
 		return h.HiveID == in.HiveID && h.InspectionID != nil && *h.InspectionID == in.ID
 	})
-	if !ours || !by.Valid || by.String != actor.Sub {
+	// UpdateInspection may have moved the inspection to another hive since.
+	if !ours || hive != in.HiveID || !by.Valid || by.String != actor.Sub {
 		return Inspection{}, false, ErrIDTaken
 	}
 	stored := Inspection{ID: in.ID, HiveID: in.HiveID, Status: status}
