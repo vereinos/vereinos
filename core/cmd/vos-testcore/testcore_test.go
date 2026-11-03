@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"image/png"
 	"io"
 	"log/slog"
 	"math/big"
@@ -601,5 +602,58 @@ func TestNavPage(t *testing.T) {
 	}
 	if len(bar.Modules) != 1 || bar.Modules[0].ID != "imkerei" {
 		t.Fatalf("app grid %+v", bar.Modules)
+	}
+}
+
+// TestTiles: the tile host answers every /{z}/{x}/{y}.png with the same
+// gray PNG and anything else with 404; the module host stays the module.
+func TestTiles(t *testing.T) {
+	mod := newFakeModule(t)
+	h := newCore(t, mod, "").Handler()
+	for _, tc := range []struct {
+		name, method, url string
+		status            int
+	}{
+		{"tile", "GET", "http://" + TileHost + "/15/17602/10965.png", 200},
+		{"zoom 0", "GET", "http://" + TileHost + "/0/0/0.png", 200},
+		{"head", "HEAD", "http://" + TileHost + "/5/1/2.png", 200},
+		{"upper case host", "GET", "http://TILES-test2345.localhost:8399/5/1/2.png", 200},
+		{"root", "GET", "http://" + TileHost + "/", 404},
+		{"no png", "GET", "http://" + TileHost + "/5/1/2.jpg", 404},
+		{"letters", "GET", "http://" + TileHost + "/a/1/2.png", 404},
+		{"post", "POST", "http://" + TileHost + "/5/1/2.png", 404},
+		{"retina", "GET", "http://" + TileHost + "/5/1/2@2x.png", 404},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := do(t, h, tc.method, tc.url, nil, nil)
+			if resp.StatusCode != tc.status {
+				t.Fatalf("status %d, want %d", resp.StatusCode, tc.status)
+			}
+			if tc.status != 200 {
+				return
+			}
+			if ct := resp.Header.Get("Content-Type"); ct != "image/png" {
+				t.Errorf("Content-Type %q", ct)
+			}
+			if tc.method == "HEAD" {
+				return
+			}
+			img, err := png.Decode(resp.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if b := img.Bounds(); b.Dx() != 256 || b.Dy() != 256 {
+				t.Errorf("size %v", b)
+			}
+			if r, g, b, _ := img.At(10, 10).RGBA(); r != g || g != b || r == 0 || r == 0xffff {
+				t.Errorf("not gray: %d %d %d", r, g, b)
+			}
+		})
+	}
+	if n := mod.calls.Load(); n != 0 {
+		t.Errorf("the module got %d tile requests", n)
+	}
+	if resp := do(t, h, "GET", moduleURL+"/", nil, nil); resp.StatusCode != 200 || mod.calls.Load() != 1 {
+		t.Errorf("module host: %d, %d calls", resp.StatusCode, mod.calls.Load())
 	}
 }

@@ -186,3 +186,90 @@ func TestPurgeHolds(t *testing.T) {
 		t.Errorf("error not logged: %s", logs.String())
 	}
 }
+
+// TestMapConfig: IMKEREI_MAP_TILES takes {z}, {x} and {y} only, https or
+// http on the loopback (the test core); everything else stops the start.
+func TestMapConfig(t *testing.T) {
+	def := configFromEnv(func(string) string { return "" })
+	if def.mapTiles != "https://tile.openstreetmap.org/{z}/{x}/{y}.png" || def.mapAttribution != "" {
+		t.Fatalf("default map = %q %q", def.mapTiles, def.mapAttribution)
+	}
+	for _, tc := range []struct {
+		name, tiles string
+		origin      string // "" with ok: off
+		ok          bool
+	}{
+		{"default", def.mapTiles, "https://tile.openstreetmap.org", true},
+		{"off", "off", "", true},
+		{"own https host", "https://Karte.Verein.example:8443/osm/{z}/{x}/{y}.png?key=abc", "https://karte.verein.example:8443", true},
+		{"test core", "http://tiles-test2345.localhost:8399/{z}/{x}/{y}.png", "http://tiles-test2345.localhost:8399", true},
+		{"localhost", "http://localhost:8080/{z}/{x}/{y}.png", "http://localhost:8080", true},
+		{"loopback ip", "http://127.0.0.1:8080/{z}/{x}/{y}.png", "http://127.0.0.1:8080", true},
+		{"loopback ipv6", "http://[::1]:8080/{z}/{x}/{y}.png", "http://[::1]:8080", true},
+		{"http elsewhere", "http://example.org/{z}/{x}/{y}.png", "", false},
+		{"http private ip", "http://192.168.1.2/{z}/{x}/{y}.png", "", false},
+		{"http localhost lookalike", "http://localhost.example.org/{z}/{x}/{y}.png", "", false},
+		{"no {z}", "https://tile.example/{x}/{y}.png", "", false},
+		{"no {y}", "https://tile.example/{z}/{x}.png", "", false},
+		{"subdomains", "https://{s}.tile.example/{z}/{x}/{y}.png", "", false},
+		{"retina", "https://tile.example/{z}/{x}/{y}{r}.png", "", false},
+		{"open brace", "https://tile.example/{z}/{x}/{y}.png?a={", "", false},
+		{"no URL", "tiles", "", false},
+		{"no host", "https:///{z}/{x}/{y}.png", "", false},
+		{"relative", "/{z}/{x}/{y}.png", "", false},
+		{"ftp", "ftp://tile.example/{z}/{x}/{y}.png", "", false},
+		{"javascript", "javascript:{z}{x}{y}", "", false},
+		{"credentials", "https://user:pw@tile.example/{z}/{x}/{y}.png", "", false},
+		{"empty off", "OFF", "", false},
+		{"semicolon in host", "https://a.example;object-src */{z}/{x}/{y}.png", "", false},
+		{"semicolon no space", "https://a.example;script-src*/{z}/{x}/{y}.png", "", false},
+		{"quote in host", "https://a.example'unsafe-inline'/{z}/{x}/{y}.png", "", false},
+		{"comma in host", "https://a.example,b.example/{z}/{x}/{y}.png", "", false},
+		{"wildcard host", "https://*.example/{z}/{x}/{y}.png", "", false},
+		{"space in host", "https://a.example script-src/{z}/{x}/{y}.png", "", false},
+		{"encoded space in host", "https://a.example%20data:/{z}/{x}/{y}.png", "", false},
+		{"underscore in host", "https://a_b.example/{z}/{x}/{y}.png", "", false},
+		{"ipv6 zone", "http://[fe80::1%25eth0]:8080/{z}/{x}/{y}.png", "", false},
+		{"port zero", "https://tile.example:0/{z}/{x}/{y}.png", "", false},
+		{"port too big", "https://tile.example:65536/{z}/{x}/{y}.png", "", false},
+		{"port leading zero", "https://tile.example:08443/{z}/{x}/{y}.png", "", false},
+		{"https ip", "https://203.0.113.7/{z}/{x}/{y}.png", "https://203.0.113.7", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, err := mapConfig(tc.tiles, "Kacheln: Verein")
+			if !tc.ok {
+				if err == nil || !strings.Contains(err.Error(), "IMKEREI_MAP_TILES") {
+					t.Fatalf("mapConfig(%q) = %+v, %v", tc.tiles, m, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("mapConfig(%q): %v", tc.tiles, err)
+			}
+			if tc.origin == "" {
+				if m != nil {
+					t.Fatalf("off: %+v", m)
+				}
+				return
+			}
+			if m == nil || m.Tiles != tc.tiles || m.Origin != tc.origin || m.Attribution != "Kacheln: Verein" {
+				t.Fatalf("mapConfig(%q) = %+v", tc.tiles, m)
+			}
+		})
+	}
+}
+
+// TestRunRefusesMapTiles: a wrong tile URL stops the start before the
+// database opens (exit 1 in main).
+func TestRunRefusesMapTiles(t *testing.T) {
+	t.Setenv("IMKEREI_MAP_TILES", "http://example.org/{z}/{x}/{y}.png")
+	t.Setenv("IMKEREI_DATA", t.TempDir())
+	t.Setenv("IMKEREI_ADDR", "127.0.0.1:0")
+	err := run(slog.New(slog.DiscardHandler))
+	if err == nil || !strings.Contains(err.Error(), "IMKEREI_MAP_TILES") {
+		t.Fatalf("run = %v", err)
+	}
+	if entries, _ := os.ReadDir(os.Getenv("IMKEREI_DATA")); len(entries) != 0 {
+		t.Errorf("database opened before the check: %v", entries)
+	}
+}

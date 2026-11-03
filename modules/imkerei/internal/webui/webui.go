@@ -6,8 +6,10 @@
 // The shell index.html holds no data, so it is served without a session
 // too, never cached (no-store). Files under assets/ carry a hash in their
 // name and are immutable. The paths of the API, the mandatory endpoints
-// and the sign-in never fall back to the shell. No Content-Security-Policy
-// of its own: the default CSP of the ingress allows the core's top bar.
+// and the sign-in never fall back to the shell. The shell and every app
+// route carry a Content-Security-Policy of their own (CSP), which the
+// ingress keeps: its default plus the host of the map tiles. Every other
+// file gets the default of the ingress.
 package webui
 
 import (
@@ -26,18 +28,35 @@ var static embed.FS
 
 const indexFile = "index.html"
 
-// Handler serves the embedded UI.
-func Handler() http.Handler {
+// CSP is the policy of the shell: the default CSP of the ingress
+// (core/internal/ingress/proxy.go) with images from the tile server too.
+// core is the origin of the core (top bar), tiles that of the tile server
+// or "" without a map. No style-src: Leaflet sets styles through the
+// CSSOM, which the CSP does not block.
+func CSP(core, tiles string) string {
+	src := func(origin string) string {
+		if origin == "" {
+			return "'self'"
+		}
+		return "'self' " + origin
+	}
+	return "default-src 'self'; script-src " + src(core) + "; connect-src " + src(core) +
+		"; img-src " + src(tiles) + "; frame-ancestors 'none'"
+}
+
+// Handler serves the embedded UI with csp on the shell.
+func Handler(csp string) http.Handler {
 	sub, err := fs.Sub(static, "static")
 	if err != nil {
 		panic(err) // the directory is embedded at compile time
 	}
-	return New(sub)
+	return New(sub, csp)
 }
 
 // New serves files as UI with a fallback to index.html for app routes.
-// Only GET and HEAD; anything else gets 404 like an unknown path.
-func New(files fs.FS) http.Handler {
+// Only GET and HEAD; anything else gets 404 like an unknown path. csp goes
+// on the shell, by name or as an app route.
+func New(files fs.FS, csp string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		urlPath := path.Clean("/" + r.URL.Path)
 		name := strings.TrimPrefix(urlPath, "/")
@@ -50,6 +69,7 @@ func New(files fs.FS) http.Handler {
 			switch {
 			case name == indexFile:
 				h.Set("Cache-Control", "no-store")
+				h.Set("Content-Security-Policy", csp)
 			case strings.HasPrefix(name, "assets/"):
 				h.Set("Cache-Control", "public, max-age=31536000, immutable")
 			default:
@@ -72,6 +92,7 @@ func New(files fs.FS) http.Handler {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Security-Policy", csp)
 		serveFile(w, r, files, indexFile)
 	})
 }

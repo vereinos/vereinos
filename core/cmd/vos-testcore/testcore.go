@@ -188,8 +188,8 @@ func New(cfg Config) (*TestCore, error) {
 // Close closes idle connections to the module.
 func (tc *TestCore) Close() { tc.proxy.Close() }
 
-// Handler serves the module host through the real ingress and everything
-// else as the core.
+// Handler serves the module host through the real ingress, the tile host
+// (TileHost) with gray tiles and everything else as the core.
 func (tc *TestCore) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", tc.discovery)
@@ -205,7 +205,14 @@ func (tc *TestCore) Handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		mux.ServeHTTP(w, r)
 	})
-	return tc.proxy.Wrap(core)
+	modules := tc.proxy.Wrap(core)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isTileHost(r.Host) {
+			tiles(w, r)
+			return
+		}
+		modules.ServeHTTP(w, r)
+	})
 }
 
 // The test person stands behind every request to the core: there is no
