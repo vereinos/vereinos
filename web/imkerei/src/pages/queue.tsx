@@ -20,7 +20,13 @@ import { discard, sendAgain } from '@/lib/sync';
 
 const REASONS = [400, 403, 404, 409, 413];
 
+/** A move or cancel of a plan: 409 is the precondition ifOpen, 404 the inspection gone. */
+const PLAN_REASONS: Record<number, string> = { 404: 'queue.reason.planGone', 409: 'queue.reason.planClosed' };
+
 function reason(e: QueueEntry): string | null {
+  if (e.state === 'conflict' && (e.kind === 'plan.reschedule' || e.kind === 'plan.cancel') && PLAN_REASONS[e.status ?? 0]) {
+    return PLAN_REASONS[e.status!]!;
+  }
   if (e.state === 'conflict') return `queue.reason.${REASONS.includes(e.status ?? 0) ? e.status : 'other'}`;
   if (e.attempts > 0) return 'queue.reason.retry';
   return null;
@@ -29,7 +35,7 @@ function reason(e: QueueEntry): string | null {
 /** Create and start name the batch instead of a hive. */
 const ofBatch = (e: QueueEntry) => e.kind === 'batch.create' || e.kind === 'batch.start';
 
-/** "Neu erfassen": the page where the input was made, the batch inspection for its steps. */
+/** "Neu erfassen": the page where the input was made (the hive for its plans), the batch inspection for its steps. */
 function againPath(e: QueueEntry): string {
   const batch = e.group?.startsWith('batch:') ? e.group.slice('batch:'.length) : null;
   if (batch !== null) return `/batch-inspections/${encodeURIComponent(batch)}/inspect`;

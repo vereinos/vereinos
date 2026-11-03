@@ -134,6 +134,21 @@ export const api = {
       .sort((a, b) => a.date.localeCompare(b.date));
   },
 
+  /**
+   * Every planned inspection of an apiary, for the snapshot plan:<apiaryId>:
+   * OVERDUE and SCHEDULED of any day, each once, oldest first.
+   */
+  openOfApiary: async (apiaryId: string, account?: string) => {
+    const [overdue, scheduled] = await Promise.all([
+      request<Inspection[]>('GET', `/api/inspections/status/overdue?apiaryId=${id(apiaryId)}`, undefined, as(account)),
+      request<Inspection[]>('GET', `/api/inspections?apiaryId=${id(apiaryId)}&status=SCHEDULED`, undefined, as(account)),
+    ]);
+    const seen = new Set<string>();
+    return [...overdue, ...scheduled]
+      .filter((i) => !seen.has(i.id) && !!seen.add(i.id))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  },
+
   /** The active hives of an apiary for the round, with what was seen last and what is open today (UTC day). */
   round: (apiaryId: string, account?: string) => request<Round>('GET', `/api/today/round/${id(apiaryId)}`, undefined, as(account)),
   /** Batch inspections of an apiary, newest first; every step but deleting goes through lib/save.ts. */

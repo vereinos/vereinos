@@ -3,7 +3,7 @@
 // useHives.ts, useInspections.ts, useActions.ts, useFrameSizes.ts and
 // useFeedTypes.ts, on the fetch client instead of axios,
 // without persistence and without the parts later stages bring.
-import { type MutateOptions, onlineManager, QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, type MutateOptions, onlineManager, QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { applyStep, currentOf, type StoredBatch } from '@/lib/batch-local';
@@ -24,9 +24,11 @@ import {
   saveBatch,
   saveBatches,
   saveHives,
+  savePlans,
   saveRound,
 } from '@/lib/offline';
-import { batchGroup, batchKey, enqueue, groupWaits, queueable, queueState, updateSnapshot } from '@/lib/queue';
+import { localPlans } from '@/lib/plan-local';
+import { batchGroup, batchKey, enqueue, groupWaits, queueable, queueState, updateSnapshot, useQueue } from '@/lib/queue';
 import { batchOf, Commands, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
 import { signedIn } from '@/lib/session';
 import { accountBound, accountUnbound, boundAccount, syncNow } from '@/lib/sync';
@@ -68,6 +70,9 @@ export const keys = {
   inspection: (id: string) => ['inspections', id] as const,
   /** Below keys.inspections, so every change of an inspection reaches it. */
   dueOf: (apiaryId: string) => ['inspections', 'due', apiaryId] as const,
+  /** The planned inspections of an apiary on the device (lib/plan-local.ts), with the state of the queue. */
+  localPlans: ['local-plans'] as const,
+  localPlansOf: (apiaryId: string, queue: string) => ['local-plans', apiaryId, queue] as const,
   actions: ['actions'] as const,
   actionsOf: (hiveId: string) => ['actions', 'list', hiveId] as const,
   rounds: ['round'] as const,
@@ -220,7 +225,13 @@ export function useApiaries() {
             .catch(() => undefined)
             .then(() =>
               keepAs(account, () =>
-                refreshRounds(list, (id) => api.round(id, account), new Date(), (id) => api.activeHives(id, account)),
+                refreshRounds(
+                  list,
+                  (id) => api.round(id, account),
+                  new Date(),
+                  (id) => api.activeHives(id, account),
+                  (id) => api.openOfApiary(id, account),
+                ),
               ),
             );
           return list;
@@ -330,6 +341,44 @@ export function useKeepHives(apiaryId: string | undefined) {
       .then((hives) => keepAs(account, () => saveHives(apiaryId, hives)))
       .catch(() => undefined);
   }, [apiaryId]);
+}
+
+/** Reads the planned inspections of an apiary anew into plan:<apiaryId>; failures leave the old snapshot. */
+export async function keepPlans(apiaryId: string): Promise<void> {
+  const account = readAs();
+  try {
+    const plans = await api.openOfApiary(apiaryId, account);
+    await keepAs(account, () => savePlans(apiaryId, plans));
+  } catch {
+    // the old snapshot stays
+  }
+}
+
+/** With network: keeps the planned inspections of the apiary for its page without network. */
+export function useKeepPlans(apiaryId: string | undefined) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!apiaryId || !navigator.onLine) return;
+    void keepPlans(apiaryId).then(() => qc.invalidateQueries({ queryKey: keys.localPlans }));
+  }, [apiaryId, qc]);
+}
+
+/**
+ * The planned inspections of an apiary on the device: the snapshot with
+ * what waits in the queue, read anew whenever the queue changes. null
+ * without either (lib/plan-local.ts).
+ */
+export function useLocalPlans(apiaryId: string | undefined, enabled = true) {
+  const { entries } = useQueue();
+  const queue = entries.map((e) => `${e.id}:${e.state}`).join(',');
+  return useQuery({
+    queryKey: keys.localPlansOf(apiaryId ?? '', queue),
+    queryFn: async () => (await localPlans(apiaryId!).catch(() => null)) ?? null,
+    enabled: enabled && !!apiaryId,
+    staleTime: 0,
+    // The list stays while the queue changes, so an open dialog is not unmounted before it says what it saved.
+    placeholderData: keepPreviousData,
+  });
 }
 
 /** Hives change the hive count of their apiary too. */
@@ -472,6 +521,8 @@ export interface OfflineTarget {
   apiaryName: string;
   /** The group, when it is not the hive or the batch of the command (the planned inspection of a batch). */
   group?: string;
+  /** For a plan: the apiary whose snapshot plan:<apiaryId> follows a plan that went through. */
+  apiaryId?: string;
   batchName?: string;
   /** The base the steps of a batch inspection build on (OfflineTarget of lib/queue.ts enqueue). */
   base?: StoredBatch | ((cmd: SaveCommand) => StoredBatch);
@@ -542,12 +593,16 @@ export function useSubmit<T = Saved>() {
       // The step lands in the base too, should the next one go offline before the batch loads again.
       const batch = batchOf(cmd);
       if (batch !== null) await updateSnapshot<StoredBatch>(batchKey(batch), (b) => applyStep(b, cmd)).catch(() => undefined);
+      // A plan that went through: the plans on the device follow, should the network go next.
+      if (cmd.kind.startsWith('plan.') && offline.apiaryId) await keepPlans(offline.apiaryId);
       return answer;
     },
-    onSuccess: (data) =>
-      (data as Saved | undefined)?.queued
+    onSuccess: (data, { cmd }) => {
+      if (cmd.kind.startsWith('plan.')) void qc.invalidateQueries({ queryKey: keys.localPlans });
+      return (data as Saved | undefined)?.queued
         ? qc.invalidateQueries({ queryKey: keys.batchesOf((data as Saved).batch?.apiaryId ?? '') })
-        : invalidateSaved(qc),
+        : invalidateSaved(qc);
+    },
     onSettled: (_data, error, { scope }) => commands.settle(scope, error ?? undefined),
   });
   return {

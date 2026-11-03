@@ -30,7 +30,7 @@
     "signIn": "Sign in"
   },
   "offline": {
-    "banner": "No connection. You see what is loaded already. The round, the batch inspection, new inspections and quick checks of a hive save on this device and send later; everything else needs the network again.",
+    "banner": "No connection. You see what is loaded already. The round, the batch inspection, new inspections, quick checks of a hive and planned inspections save on this device and send later; everything else needs the network again.",
     "reason": "Without a network, saving and deleting are not possible.",
     "snapshot": "Offline – as of {{time}}",
     "noRound": "The round of this apiary is not stored on this device.",
@@ -613,6 +613,15 @@
       "day": "Date",
       "notes": "Note (optional)",
       "frequency": "Inspect every … days"
+    },
+    "suggestOffline": "No suggestion without network – the date starts at today.",
+    "pending": "waiting",
+    "conflict": "Conflict",
+    "closed": "The inspection has been completed or cancelled meanwhile. Please reload the page.",
+    "queued": {
+      "plan": "Plan for {{name}} saved offline – it will be sent later.",
+      "reschedule": "New date for {{name}} saved offline – it will be sent later.",
+      "cancel": "Cancellation for {{name}} saved offline – it will be sent later."
     }
   },
   "saveError": {
@@ -778,6 +787,11 @@
         "skip": "Not now",
         "leaveOut": "Leave hive out",
         "inspect": "Inspection (batch inspection)"
+      },
+      "plan": {
+        "create": "Plan inspection",
+        "reschedule": "Reschedule inspection",
+        "cancel": "Cancel inspection"
       }
     },
     "createdAt": "Recorded",
@@ -795,7 +809,9 @@
       "409": "Identifier already taken",
       "413": "Too large to send",
       "other": "Refused by the server",
-      "retry": "Not sent yet – it will try again"
+      "retry": "Not sent yet – it will try again",
+      "planClosed": "The inspection has been completed or cancelled meanwhile",
+      "planGone": "The inspection no longer exists"
     },
     "sendNow": "Send now",
     "again": "Record again",

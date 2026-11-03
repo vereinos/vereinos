@@ -236,7 +236,8 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 // fail answers err: 400 for validation, 404 for rows out of reach or none,
 // 403 when the role is not enough or for a built-in product, 409 for a
 // share that cannot be, an ID, a product name or a stock item that is
-// taken, an item with movements or a split to undo with records, 503
+// taken, an item with movements, a split to undo with records or an
+// inspection no longer planned, 503
 // without a directory, 413 for a body too large, 500 (logged) for the
 // rest.
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -270,6 +271,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusForbidden, "An inspection can only move between hives of the same owner")
 	case errors.Is(err, store.ErrIDTaken):
 		writeError(w, http.StatusConflict, "This id is taken already")
+	case errors.Is(err, store.ErrNotPlanned):
+		writeError(w, http.StatusConflict, "inspection is no longer planned")
 	case errors.As(err, &forbidden):
 		if forbidden.Role == store.RoleViewer {
 			writeError(w, http.StatusForbidden, "You have view-only access to this apiary")

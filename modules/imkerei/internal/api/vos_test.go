@@ -393,5 +393,13 @@ func TestVosRecords(t *testing.T) {
 				t.Errorf("offline-queue retention (%s) = %q, want it to name %q", lang, got, want)
 			}
 		}
+		// The plans of 2g-ii-d: on the device without their notes.
+		categories := raw.Records[i]["data_categories"].(map[string]any)
+		for lang, want := range map[string]string{"de": "offenen Planungen je Stand (höchstens 100: Kennung, Volk, Termin, ganztägig, ohne Notizen)",
+			"en": "open plans per apiary (at most 100: identifier, hive, date, all day, without notes)"} {
+			if got, _ := categories[lang].(string); !strings.Contains(got, want) {
+				t.Errorf("offline-queue categories (%s) = %q, want it to name %q", lang, got, want)
+			}
+		}
 	}
 }

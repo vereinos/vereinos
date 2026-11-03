@@ -55,7 +55,8 @@ test('Volk ohne Netz', async ({ page, vos }, info) => {
   await page.getByRole('link', { name: first, exact: true }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: first })).toBeVisible();
   await expect(page.getByText(t('hive.offline.onlyOnline'))).toBeVisible();
-  await expect(page.getByRole('heading', { name: t('inspection.listTitle') })).toHaveCount(0);
+  // "Geplante Durchsichten" shows from the plans on the device (2g-ii-d); the list of inspections does not.
+  await expect(page.getByRole('heading', { name: t('inspection.listTitle'), exact: true })).toHaveCount(0);
   await vos.check('Ohne Netz: Volk 1');
 
   // "Durchsicht erfassen" with a note and a feeding.

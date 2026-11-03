@@ -15,7 +15,10 @@ export type SaveKind =
   | 'batch.start'
   | 'batch.skip'
   | 'batch.leaveOut'
-  | 'batch.inspect';
+  | 'batch.inspect'
+  | 'plan.create'
+  | 'plan.reschedule'
+  | 'plan.cancel';
 
 export interface SaveCommand {
   /** The ID of the command itself, not of the record. */
@@ -80,6 +83,27 @@ export function createInspectionCommand(input: InspectionCreate): SaveCommand {
 
 export function updateInspectionCommand(id: string, patch: Partial<Omit<InspectionInput, 'hiveId'>>): SaveCommand {
   return command('inspection.update', 'PATCH', `/api/inspections/${encodeURIComponent(id)}`, plain(patch));
+}
+
+/** A planned inspection: always SCHEDULED, an ID of its own like a new inspection. */
+export type PlanInput = { hiveId: string; date: string; isAllDay: boolean; notes?: string; id?: string };
+
+/** POST /api/inspections of a plan (status SCHEDULED); a repeat answers 200. */
+export function planCreateCommand(input: PlanInput): SaveCommand {
+  return command('plan.create', 'POST', '/api/inspections', plain({ ...input, status: 'SCHEDULED', id: input.id ?? newId() }));
+}
+
+/**
+ * A new day for a planned inspection. ifOpen: the module answers 409 when
+ * it is completed or cancelled by now, instead of planning it again.
+ */
+export function planRescheduleCommand(id: string, patch: { date: string; isAllDay?: boolean }): SaveCommand {
+  return command('plan.reschedule', 'PATCH', `/api/inspections/${encodeURIComponent(id)}`, plain({ ...patch, status: 'SCHEDULED', ifOpen: true }));
+}
+
+/** Cancels a planned inspection; on one cancelled already a repeat is 200, on a completed one 409. */
+export function planCancelCommand(id: string): SaveCommand {
+  return command('plan.cancel', 'PATCH', `/api/inspections/${encodeURIComponent(id)}`, { status: 'CANCELLED', ifOpen: true });
 }
 
 /** POST /api/quick-checks with an ID of its own, like an inspection. */

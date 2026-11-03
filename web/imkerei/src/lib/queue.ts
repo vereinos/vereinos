@@ -26,6 +26,9 @@ export const QUEUE_KINDS = [
   'batch.skip',
   'batch.leaveOut',
   'batch.inspect',
+  'plan.create',
+  'plan.reschedule',
+  'plan.cancel',
 ] as const;
 export type QueueKind = (typeof QUEUE_KINDS)[number];
 export const queueable = (kind: SaveKind): kind is QueueKind => (QUEUE_KINDS as readonly string[]).includes(kind);

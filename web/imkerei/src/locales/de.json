@@ -30,7 +30,7 @@
     "signIn": "Anmelden"
   },
   "offline": {
-    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Runde, Sammel-Durchsicht, neue Durchsichten und Schnellkontrollen am Volk speichern auf dem Gerät und übertragen später; alles andere geht erst wieder mit Netz.",
+    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Runde, Sammel-Durchsicht, neue Durchsichten, Schnellkontrollen und geplante Durchsichten speichern auf dem Gerät und übertragen später; alles andere geht erst wieder mit Netz.",
     "reason": "Ohne Netz geht Speichern und Löschen nicht.",
     "snapshot": "Ohne Netz – Stand vom {{time}}",
     "noRound": "Die Runde dieses Standes ist auf diesem Gerät nicht gespeichert.",
@@ -613,6 +613,15 @@
       "day": "Datum",
       "notes": "Notiz (optional)",
       "frequency": "Durchsicht alle … Tage"
+    },
+    "suggestOffline": "Ohne Netz kein Vorschlag – das Datum beginnt bei heute.",
+    "pending": "wartet",
+    "conflict": "Konflikt",
+    "closed": "Die Durchsicht ist inzwischen erledigt oder abgesagt. Bitte lade die Seite neu.",
+    "queued": {
+      "plan": "Planung für {{name}} ohne Netz gespeichert – wird später übertragen.",
+      "reschedule": "Verschiebung für {{name}} ohne Netz gespeichert – wird später übertragen.",
+      "cancel": "Absage für {{name}} ohne Netz gespeichert – wird später übertragen."
     }
   },
   "saveError": {
@@ -778,6 +787,11 @@
         "skip": "Jetzt nicht",
         "leaveOut": "Volk auslassen",
         "inspect": "Durchsicht (Sammel-Durchsicht)"
+      },
+      "plan": {
+        "create": "Durchsicht planen",
+        "reschedule": "Durchsicht verschieben",
+        "cancel": "Durchsicht absagen"
       }
     },
     "createdAt": "Erfasst",
@@ -795,7 +809,9 @@
       "409": "Kennung schon vergeben",
       "413": "Zu groß zum Übertragen",
       "other": "Vom Server abgelehnt",
-      "retry": "Noch nicht übertragen – neuer Versuch folgt"
+      "retry": "Noch nicht übertragen – neuer Versuch folgt",
+      "planClosed": "Durchsicht ist inzwischen erledigt oder abgesagt",
+      "planGone": "Durchsicht gibt es nicht mehr"
     },
     "sendNow": "Jetzt senden",
     "again": "Neu erfassen",

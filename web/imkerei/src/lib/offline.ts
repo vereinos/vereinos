@@ -2,7 +2,18 @@
 // its rights (meta), and snapshots of the apiaries (ID, name, role) and of
 // their rounds. Never coordinates, place or notes; only the server decides
 // on rights, the stored ones only steer what the UI offers.
-import { type ApiaryList, type ApiaryRole, type Batch, type Hive, type Me, type OfflineApiary, RIGHT_WRITE, type Round, type RoundHive } from '@/types';
+import {
+  type ApiaryList,
+  type ApiaryRole,
+  type Batch,
+  type Hive,
+  type Inspection,
+  type Me,
+  type OfflineApiary,
+  RIGHT_WRITE,
+  type Round,
+  type RoundHive,
+} from '@/types';
 import { batchOnly, projectBatch, type StoredBatch } from './batch-local';
 import { localDay } from './format';
 import {
@@ -27,6 +38,9 @@ import { boundAccount } from './sync';
 const APIARIES = 'apiaries';
 const roundKey = (apiaryId: string) => `round:${apiaryId}`;
 const hivesKey = (apiaryId: string) => `hives:${apiaryId}`;
+export const plansKey = (apiaryId: string) => `plan:${apiaryId}`;
+/** At most this many planned inspections of an apiary are kept, the oldest first. */
+export const MAX_PLANS = 100;
 /** At most this many open batch inspections are kept, the newest first. */
 export const MAX_BATCHES = 50;
 /** Rounds of at most this many apiaries go into the snapshot … */
@@ -113,14 +127,14 @@ async function ownStore(): Promise<boolean> {
 
 const editable = (role: ApiaryRole) => role === 'OWNER' || role === 'EDITOR';
 
-/** Keeps ID, name and role of each apiary; rounds and hives of apiaries no longer listed go. */
+/** Keeps ID, name and role of each apiary; rounds, hives and plans of apiaries no longer listed go. */
 export async function saveApiaries(list: ApiaryList, now = new Date()): Promise<void> {
   if (!(await ownStore())) return;
   const apiaries: StoredApiary[] = list.apiaries.map(({ id, name, role }) => ({ id, name, role }));
   await putSnapshot({ key: APIARIES, at: now.toISOString(), data: apiaries });
-  const listed = new Set(apiaries.flatMap((a) => [roundKey(a.id), hivesKey(a.id)]));
+  const listed = new Set(apiaries.flatMap((a) => [roundKey(a.id), hivesKey(a.id), plansKey(a.id)]));
   for (const key of await snapshotKeys()) {
-    if ((key.startsWith('round:') || key.startsWith('hives:')) && !listed.has(key)) await removeSnapshot(key);
+    if (/^(round|hives|plan):/.test(key) && !listed.has(key)) await removeSnapshot(key);
   }
 }
 
@@ -214,15 +228,16 @@ export async function offlineRound(apiaryId: string, now = new Date()): Promise<
 }
 
 /**
- * After the apiaries loaded: the rounds and active hives of up to 20
- * apiaries the person may inspect, at most every 15 minutes. Failures leave
- * the old snapshots.
+ * After the apiaries loaded: the rounds, active hives and planned
+ * inspections of up to 20 apiaries the person may inspect, at most every
+ * 15 minutes. Failures leave the old snapshots.
  */
 export async function refreshRounds(
   list: ApiaryList,
   load: (apiaryId: string) => Promise<Round>,
   now = new Date(),
   loadHives?: (apiaryId: string) => Promise<Hive[]>,
+  loadPlans?: (apiaryId: string) => Promise<Inspection[]>,
 ): Promise<void> {
   try {
     const meta = await getMeta();
@@ -233,6 +248,7 @@ export async function refreshRounds(
       try {
         await saveRound(await load(a.id), now);
         if (loadHives) await saveHives(a.id, await loadHives(a.id), now);
+        if (loadPlans) await savePlans(a.id, await loadPlans(a.id), now);
       } catch {
         return;
       }
@@ -250,6 +266,19 @@ export async function saveHives(apiaryId: string, hives: Hive[], now = new Date(
   if (!(await ownStore())) return;
   const data: StoredHive[] = hives.map((h) => ({ id: h.id, name: h.name, status: h.status, apiaryId: h.apiaryId, inspectionType: h.inspectionType }));
   await putSnapshot({ key: hivesKey(apiaryId), at: now.toISOString(), data });
+}
+
+/** A planned inspection as plan:<apiaryId> keeps it: when and which hive, never its notes. */
+export type StoredPlan = Pick<Inspection, 'id' | 'hiveId' | 'date' | 'isAllDay'>;
+
+/** The planned inspections of an apiary (openOfApiary), only these fields, at most MAX_PLANS, the oldest first. */
+export async function savePlans(apiaryId: string, list: StoredPlan[], now = new Date()): Promise<void> {
+  if (!(await ownStore())) return;
+  const data: StoredPlan[] = [...list]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(0, MAX_PLANS)
+    .map((p) => ({ id: p.id, hiveId: p.hiveId, date: p.date, isAllDay: p.isAllDay }));
+  await putSnapshot({ key: plansKey(apiaryId), at: now.toISOString(), data });
 }
 
 /** The minimal hive of the snapshot: the stored fields, an empty score and when the snapshot was taken. */

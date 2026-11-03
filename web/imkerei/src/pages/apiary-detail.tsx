@@ -8,13 +8,13 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@vereinos/ui/components/card';
-import { useApiary, useDeleteApiary, useHives, useKeepHives, useOfflineHives, useRestoreHive } from '@/api/hooks';
+import { useApiary, useDeleteApiary, useHives, useKeepHives, useKeepPlans, useOfflineHives, useRestoreHive } from '@/api/hooks';
 import { HiveStatusBadge, RoleBadge } from '@/components/badges';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { OfflineRoundButton, SnapshotHint } from '@/components/offline-apiaries';
 import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
-import { DueInspections } from '@/components/planning';
+import { DueInspections, OfflineDue } from '@/components/planning';
 import { ErrorView, Loading, MutationError } from '@/components/states';
 import { formatDate, formatNumber } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
@@ -127,8 +127,10 @@ export function ApiaryDetailPage() {
   const remove = useDeleteApiary(id);
   const { editHives, manageApiary } = usePermissions();
   const [confirming, setConfirming] = useState(false);
-  // With network: the hives go on the device for the hive page and its form without network.
-  useKeepHives(apiary.data && !apiary.data.offline && editHives(apiary.data.role) ? id : undefined);
+  // With network: the hives and their plans go on the device for the pages without network.
+  const keep = apiary.data && !apiary.data.offline && editHives(apiary.data.role) ? id : undefined;
+  useKeepHives(keep);
+  useKeepPlans(keep);
 
   if (apiary.isPending) return <Loading />;
   if (apiary.isError) return <ErrorView error={apiary.error} retry={() => void apiary.refetch()} />;
@@ -147,6 +149,7 @@ export function ApiaryDetailPage() {
             </Button>
           )}
         </div>
+        {editHives(a.role) && <OfflineDue apiary={a} />}
         {editHives(a.role) && a.offline.hives && <OfflineHives apiaryId={a.id} />}
         {editHives(a.role) && <BatchSection apiaryId={a.id} apiaryName={a.name} />}
       </>

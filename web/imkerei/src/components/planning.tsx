@@ -2,7 +2,10 @@
 // planning of inspections at a hive (inspection.frequencyDays as the
 // suggestion for the next one) and the lists overdue and due today.
 // Different: the day boundary is the local day of the device (lib/schedule.ts),
-// short native dialogs instead of Radix, no calendar export.
+// short native dialogs instead of Radix, no calendar export. Planning,
+// moving and cancelling work without network too (2g-ii-d): they wait in
+// the offline queue, and the pages without network show the plans on the
+// device (lib/plan-local.ts).
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CalendarClock, CalendarPlus, CalendarX, ClipboardCheck } from 'lucide-react';
 import type { TFunction } from 'i18next';
@@ -10,13 +13,25 @@ import { type ReactNode, useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
+import { Badge } from '@vereinos/ui/components/badge';
 import { z } from 'zod';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Textarea } from '@vereinos/ui/components/textarea';
-import { useDueInspections, useInspections, useSubmit, useUpdateHiveSettings } from '@/api/hooks';
+import {
+  type OfflineTarget,
+  useDueInspections,
+  useInspections,
+  useLocalPlans,
+  useOfflineHives,
+  useSubmit,
+  useUpdateHiveSettings,
+} from '@/api/hooks';
 import { formatDate, formatDateTime, localDay, localTime, toInstant } from '@/lib/format';
-import { createInspectionCommand, updateInspectionCommand } from '@/lib/save';
+import { useOnline } from '@/lib/online';
+import type { LocalPlan } from '@/lib/plan-local';
+import { isQueued, planCancelCommand, planCreateCommand, planRescheduleCommand } from '@/lib/save';
 import { addDays, type DueBucket, dueBucket, frequencyOf, suggestDay, today } from '@/lib/schedule';
 import {
   type Apiary,
@@ -30,12 +45,51 @@ import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { Modal } from './modal';
 import { useOfflineReason } from './offline-reason';
-import { ErrorView, Loading, MutationError } from './states';
+import { ErrorView, Loading, MutationError, statusOf } from './states';
 
-/** A planned inspection and its hive. */
+/** The hive of a plan: what the dialogs and the offline queue need. */
+type PlanHive = Pick<Hive, 'id' | 'name' | 'apiaryId'>;
+
+/** A planned inspection and its hive; from the module or, without network, from the device. */
 interface Entry {
-  inspection: Inspection;
-  hive: Hive;
+  id: string;
+  date: string;
+  isAllDay: boolean;
+  notes?: string | null;
+  hive: PlanHive;
+  /** On the device only: an entry of it waits in the offline queue, or the module refused one. */
+  pending?: boolean;
+  conflict?: boolean;
+}
+
+const fromInspection = (i: Inspection, hive: PlanHive): Entry => ({ id: i.id, date: i.date, isAllDay: i.isAllDay, notes: i.notes, hive });
+
+const fromLocal = (p: LocalPlan, hive: PlanHive): Entry => ({
+  id: p.id,
+  date: p.date,
+  isAllDay: p.isAllDay,
+  hive,
+  pending: p.pending,
+  conflict: p.conflict,
+});
+
+/** Where a plan waits in the offline queue: its hive, named; group is the hive as for 2g-i. */
+const targetOf = (hive: PlanHive, apiaryName: string): OfflineTarget => ({
+  hiveId: hive.id,
+  hiveName: hive.name,
+  apiaryName,
+  apiaryId: hive.apiaryId,
+});
+
+/** Says once that a plan waits in the offline queue (role="status"). */
+type Announce = (text: string) => void;
+
+function Announcement({ text }: { text: string }) {
+  return (
+    <p role="status" className="text-body-large empty:hidden">
+      {text}
+    </p>
+  );
 }
 
 type Offline = ReturnType<typeof useOfflineReason>;
@@ -50,11 +104,22 @@ const short = (notes: string) => {
 };
 
 /** The planned ones oldest first, as the page reads them. */
-const byDate = (a: Entry, b: Entry) => a.inspection.date.localeCompare(b.inspection.date);
+const byDate = (a: Entry, b: Entry) => a.date.localeCompare(b.date);
 
 function useWhen() {
   const { i18n } = useTranslation();
-  return (ins: Inspection) => formatDateTime(ins.date, i18n.language, ins.isAllDay);
+  return (e: Pick<Entry, 'date' | 'isAllDay'>) => formatDateTime(e.date, i18n.language, e.isAllDay);
+}
+
+/** 409 of a move or cancel: the inspection is completed or cancelled by now. */
+function PlanError({ error }: { error: unknown }) {
+  const { t } = useTranslation();
+  if (statusOf(error) !== 409) return <MutationError error={error} saving />;
+  return (
+    <Alert role="alert" variant="destructive">
+      <AlertDescription>{t('planning.closed')}</AlertDescription>
+    </Alert>
+  );
 }
 
 /** Day and, when planning, a note. The day is today or later, in the local calendar. */
@@ -82,12 +147,13 @@ function DayForm({
   withNotes: boolean;
   submitLabel: string;
   busy: boolean;
-  error: unknown;
+  error: ReactNode;
   onSubmit: (v: DayValues) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const offline = useOfflineReason();
+  // Without network the day waits in the offline queue.
+  const offline = useOfflineReason({ queue: true });
   const {
     register,
     handleSubmit,
@@ -103,7 +169,7 @@ function DayForm({
           <Textarea maxLength={MAX_NOTES} {...register('notes')} />
         </Field>
       )}
-      <MutationError error={error} saving />
+      {error}
       {offline.reason}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onClose}>
@@ -126,9 +192,27 @@ function suggestionHint(hive: Hive, t: TFunction, lang: string): string {
   return t('planning.suggest', { count: n });
 }
 
-function PlanDialog({ hive, open, onClose }: { hive: Hive; open: boolean; onClose: () => void }) {
+/**
+ * Without network the suggestion is not known (frequency and the last
+ * inspection are not on the device): the day starts at today, and the
+ * notes stay out (no notes of plans on the device).
+ */
+function PlanDialog({
+  hive,
+  apiaryName,
+  open,
+  onClose,
+  onQueued,
+}: {
+  hive: Hive;
+  apiaryName: string;
+  open: boolean;
+  onClose: () => void;
+  onQueued: Announce;
+}) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
+  const network = useOnline();
   const plan = useSubmit();
   const close = () => {
     plan.reset();
@@ -140,23 +224,30 @@ function PlanDialog({ hive, open, onClose }: { hive: Hive; open: boolean; onClos
         {t('planning.planTitle', { name: hive.name })}
       </h2>
       <DayForm
-        initialDay={suggestDay(hive)}
-        hint={suggestionHint(hive, t, i18n.language)}
-        withNotes
+        initialDay={network ? suggestDay(hive) : today()}
+        hint={network ? suggestionHint(hive, t, i18n.language) : t('planning.suggestOffline')}
+        withNotes={network}
         submitLabel={t('planning.plan')}
         busy={plan.isPending}
-        error={plan.error}
+        error={<MutationError error={plan.error} saving />}
         onClose={close}
         onSubmit={(v) => {
           // Always SCHEDULED and all day: without a status the server would take "today 12:00" in the afternoon as COMPLETED.
-          const input = {
-            hiveId: hive.id,
-            date: toInstant(v.day, ''),
-            isAllDay: true,
-            status: 'SCHEDULED' as const,
-            ...(v.notes.trim() ? { notes: v.notes.trim() } : {}),
-          };
-          plan.send('plan', input, () => createInspectionCommand(input), { onSuccess: close });
+          const notes = network ? v.notes.trim() : '';
+          const input = { hiveId: hive.id, date: toInstant(v.day, ''), isAllDay: true, ...(notes ? { notes } : {}) };
+          // A plan with notes goes with network only: notes of plans never wait on the device.
+          plan.send(
+            'plan',
+            input,
+            () => planCreateCommand(input),
+            {
+              onSuccess: (r) => {
+                if (isQueued(r)) onQueued(t('planning.queued.plan', { name: hive.name }));
+                close();
+              },
+            },
+            notes ? undefined : targetOf(hive, apiaryName),
+          );
         }}
       />
     </Modal>
@@ -164,7 +255,17 @@ function PlanDialog({ hive, open, onClose }: { hive: Hive; open: boolean; onClos
 }
 
 /** A new day; with a time the local time stays, else noon local. */
-function RescheduleDialog({ entry, onClose }: { entry: Entry | null; onClose: () => void }) {
+function RescheduleDialog({
+  entry,
+  apiaryName,
+  onClose,
+  onQueued,
+}: {
+  entry: Entry | null;
+  apiaryName: string;
+  onClose: () => void;
+  onQueued: Announce;
+}) {
   const { t } = useTranslation();
   const when = useWhen();
   const titleId = useId();
@@ -173,27 +274,37 @@ function RescheduleDialog({ entry, onClose }: { entry: Entry | null; onClose: ()
     reschedule.reset();
     onClose();
   };
-  const ins = entry?.inspection;
   // An overdue day is in the past: the field starts at today then.
-  const initialDay = ins && localDay(ins.date) > today() ? localDay(ins.date) : today();
+  const initialDay = entry && localDay(entry.date) > today() ? localDay(entry.date) : today();
   return (
     <Modal open={!!entry} labelledBy={titleId} onClose={close}>
-      {ins && entry && (
+      {entry && (
         <>
           <h2 id={titleId} className="text-headline-small mb-4">
-            {t('planning.rescheduleTitle', { name: entry.hive.name, date: when(ins) })}
+            {t('planning.rescheduleTitle', { name: entry.hive.name, date: when(entry) })}
           </h2>
           <DayForm
             initialDay={initialDay}
             withNotes={false}
             submitLabel={t('planning.reschedule')}
             busy={reschedule.isPending}
-            error={reschedule.error}
+            error={reschedule.error ? <PlanError error={reschedule.error} /> : null}
             onClose={close}
             onSubmit={(v) => {
-              // OVERDUE never turns SCHEDULED again on its own, so the status goes along.
-              const patch = { date: toInstant(v.day, ins.isAllDay ? '' : localTime(ins.date)), status: 'SCHEDULED' as const };
-              reschedule.send(ins.id, patch, () => updateInspectionCommand(ins.id, patch), { onSuccess: close });
+              // OVERDUE never turns SCHEDULED again on its own, so the status goes along (planRescheduleCommand).
+              const patch = { date: toInstant(v.day, entry.isAllDay ? '' : localTime(entry.date)) };
+              reschedule.send(
+                entry.id,
+                patch,
+                () => planRescheduleCommand(entry.id, patch),
+                {
+                  onSuccess: (r) => {
+                    if (isQueued(r)) onQueued(t('planning.queued.reschedule', { name: entry.hive.name }));
+                    close();
+                  },
+                },
+                targetOf(entry.hive, apiaryName),
+              );
             }}
           />
         </>
@@ -202,7 +313,17 @@ function RescheduleDialog({ entry, onClose }: { entry: Entry | null; onClose: ()
   );
 }
 
-function CancelDialog({ entry, onClose }: { entry: Entry | null; onClose: () => void }) {
+function CancelDialog({
+  entry,
+  apiaryName,
+  onClose,
+  onQueued,
+}: {
+  entry: Entry | null;
+  apiaryName: string;
+  onClose: () => void;
+  onQueued: Announce;
+}) {
   const { t } = useTranslation();
   const when = useWhen();
   const cancel = useSubmit();
@@ -213,20 +334,31 @@ function CancelDialog({ entry, onClose }: { entry: Entry | null; onClose: () => 
   return (
     <ConfirmDialog
       open={!!entry}
-      title={entry ? t('planning.cancelTitle', { name: entry.hive.name, date: when(entry.inspection) }) : ''}
+      title={entry ? t('planning.cancelTitle', { name: entry.hive.name, date: when(entry) }) : ''}
       text={t('planning.cancelText')}
       confirm={t('planning.cancel')}
       busy={cancel.isPending}
+      queue
       onCancel={close}
       onConfirm={() => {
         if (!entry) return;
-        const id = entry.inspection.id;
-        cancel.send(id, 'cancel', () => updateInspectionCommand(id, { status: 'CANCELLED' }), { onSuccess: close });
+        cancel.send(
+          entry.id,
+          'cancel',
+          () => planCancelCommand(entry.id),
+          {
+            onSuccess: (r) => {
+              if (isQueued(r)) onQueued(t('planning.queued.cancel', { name: entry.hive.name }));
+              close();
+            },
+          },
+          targetOf(entry.hive, apiaryName),
+        );
       }}
     >
       {!!cancel.error && (
         <div className="mb-4">
-          <MutationError error={cancel.error} saving />
+          <PlanError error={cancel.error} />
         </div>
       )}
     </ConfirmDialog>
@@ -300,6 +432,23 @@ function FrequencyDialog({ hive, open, onClose }: { hive: Hive; open: boolean; o
   );
 }
 
+/** "wartet" while an entry of the plan waits; "Konflikt" links to the queue. Text, not only colour. */
+function Mark({ entry }: { entry: Entry }) {
+  const { t } = useTranslation();
+  if (entry.conflict) {
+    return (
+      <Link
+        to="/queue"
+        className="text-body-large text-error inline-flex min-h-12 items-center font-medium underline underline-offset-4"
+      >
+        {t('planning.conflict')}
+      </Link>
+    );
+  }
+  if (entry.pending) return <Badge variant="outline">{t('planning.pending')}</Badge>;
+  return null;
+}
+
 function Row({
   entry,
   withHive,
@@ -317,8 +466,10 @@ function Row({
 }) {
   const { t } = useTranslation();
   const when = useWhen();
-  const { inspection: ins, hive } = entry;
-  const named = { name: hive.name, date: when(ins) };
+  // Without network there is no inspection page and no form to record it.
+  const network = useOnline();
+  const { hive } = entry;
+  const named = { name: hive.name, date: when(entry) };
   const link = 'text-body-large text-primary inline-flex min-h-12 min-w-0 items-center break-words underline-offset-4 hover:underline';
   return (
     <li className="flex flex-col gap-1 px-4 py-2">
@@ -328,19 +479,26 @@ function Row({
             {hive.name}
           </Link>
         )}
-        <Link to={`/inspections/${ins.id}`} className={link}>
-          {when(ins)}
-        </Link>
+        {network && !entry.pending && !entry.conflict ? (
+          <Link to={`/inspections/${entry.id}`} className={link}>
+            {when(entry)}
+          </Link>
+        ) : (
+          <span className="text-body-large inline-flex min-h-12 items-center">{when(entry)}</span>
+        )}
+        <Mark entry={entry} />
       </div>
-      {ins.notes && <p className="text-body-medium text-on-surface-variant break-words">{short(ins.notes)}</p>}
-      {canEdit && (
+      {entry.notes && <p className="text-body-medium text-on-surface-variant break-words">{short(entry.notes)}</p>}
+      {canEdit && !entry.conflict && (
         <div className="flex flex-wrap gap-2 pb-1">
-          <Button asChild variant="outline">
-            <Link to={`/inspections/${ins.id}/edit`} aria-label={t('planning.recordNamed', named)}>
-              <ClipboardCheck aria-hidden="true" />
-              {t('planning.record')}
-            </Link>
-          </Button>
+          {network && !entry.pending && (
+            <Button asChild variant="outline">
+              <Link to={`/inspections/${entry.id}/edit`} aria-label={t('planning.recordNamed', named)}>
+                <ClipboardCheck aria-hidden="true" />
+                {t('planning.record')}
+              </Link>
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -377,6 +535,8 @@ function Groups({
   canEdit,
   offline,
   empty,
+  apiaryName,
+  onQueued,
 }: {
   entries: Entry[];
   buckets: DueBucket[];
@@ -384,6 +544,8 @@ function Groups({
   canEdit: boolean;
   offline: Offline;
   empty: string;
+  apiaryName: string;
+  onQueued: Announce;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -391,7 +553,7 @@ function Groups({
   const [cancelling, setCancelling] = useState<Entry | null>(null);
   const now = new Date();
   const groups = buckets
-    .map((b) => ({ bucket: b, list: entries.filter((e) => dueBucket(e.inspection.date, now) === b).sort(byDate) }))
+    .map((b) => ({ bucket: b, list: entries.filter((e) => dueBucket(e.date, now) === b).sort(byDate) }))
     .filter((g) => g.list.length > 0);
   return (
     <>
@@ -409,7 +571,7 @@ function Groups({
             >
               {list.map((e) => (
                 <Row
-                  key={e.inspection.id}
+                  key={e.id}
                   entry={e}
                   withHive={withHive}
                   canEdit={canEdit}
@@ -425,8 +587,10 @@ function Groups({
       {/* Mounted only while open: a closed <dialog> would stay in the page. */}
       {canEdit && (
         <>
-          {moving && <RescheduleDialog entry={moving} onClose={() => setMoving(null)} />}
-          {cancelling && <CancelDialog entry={cancelling} onClose={() => setCancelling(null)} />}
+          {moving && <RescheduleDialog entry={moving} apiaryName={apiaryName} onQueued={onQueued} onClose={() => setMoving(null)} />}
+          {cancelling && (
+            <CancelDialog entry={cancelling} apiaryName={apiaryName} onQueued={onQueued} onClose={() => setCancelling(null)} />
+          )}
         </>
       )}
     </>
@@ -451,16 +615,25 @@ function Section({ id, title, actions, children }: { id: string; title: string; 
  * "Geplante Durchsichten" of a hive, from the list of its inspections (no
  * query of its own). canEdit: from EDITOR on and not archived.
  */
-export function PlannedInspections({ hive, canEdit }: { hive: Hive; canEdit: boolean }) {
+export function PlannedInspections({ hive, apiaryName, canEdit }: { hive: Hive; apiaryName: string; canEdit: boolean }) {
   const { t } = useTranslation();
   const id = useId();
   const inspections = useInspections(hive.id);
+  // Plan, move and cancel wait in the offline queue; the frequency needs the network.
+  const queue = useOfflineReason({ queue: true });
   const offline = useOfflineReason();
+  // When the network goes while the page is open, the plans on the device show, with what waits.
+  const network = useOnline();
+  const local = useLocalPlans(hive.apiaryId, !network && canEdit);
+  const onDevice = !network && canEdit ? local.data : null;
   const [planning, setPlanning] = useState(false);
   const [frequency, setFrequency] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
   const days = frequencyOf(hive);
   const frequencyText = t('planning.frequency', { count: days });
-  const entries = (inspections.data ?? []).filter((i) => OPEN.has(i.status)).map((i) => ({ inspection: i, hive }));
+  const entries = onDevice
+    ? onDevice.filter((p) => p.hiveId === hive.id).map((p) => fromLocal(p, hive))
+    : (inspections.data ?? []).filter((i) => OPEN.has(i.status)).map((i) => fromInspection(i, hive));
 
   return (
     <Section
@@ -468,13 +641,14 @@ export function PlannedInspections({ hive, canEdit }: { hive: Hive; canEdit: boo
       title={t('planning.title')}
       actions={
         canEdit && (
-          <Button type="button" onClick={() => setPlanning(true)} disabled={!offline.online} aria-describedby={offline.describedBy}>
+          <Button type="button" onClick={() => setPlanning(true)} disabled={!queue.online} aria-describedby={queue.describedBy}>
             <CalendarPlus aria-hidden="true" />
             {t('planning.plan')}
           </Button>
         )
       }
     >
+      <Announcement text={announcement} />
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-body-large">{frequencyText}</p>
         {canEdit && (
@@ -491,9 +665,9 @@ export function PlannedInspections({ hive, canEdit }: { hive: Hive; canEdit: boo
         )}
       </div>
       {canEdit && offline.reason}
-      {inspections.isPending ? (
+      {!onDevice && inspections.isPending ? (
         <Loading />
-      ) : inspections.isError ? (
+      ) : !onDevice && inspections.isError ? (
         <ErrorView error={inspections.error} retry={() => void inspections.refetch()} />
       ) : (
         <Groups
@@ -501,13 +675,15 @@ export function PlannedInspections({ hive, canEdit }: { hive: Hive; canEdit: boo
           buckets={['overdue', 'today', 'upcoming']}
           withHive={false}
           canEdit={canEdit}
-          offline={offline}
+          offline={queue}
           empty={t('planning.none')}
+          apiaryName={apiaryName}
+          onQueued={setAnnouncement}
         />
       )}
       {canEdit && (
         <>
-          {planning && <PlanDialog hive={hive} open onClose={() => setPlanning(false)} />}
+          {planning && <PlanDialog hive={hive} apiaryName={apiaryName} open onQueued={setAnnouncement} onClose={() => setPlanning(false)} />}
           {frequency && <FrequencyDialog hive={hive} open onClose={() => setFrequency(false)} />}
         </>
       )}
@@ -523,18 +699,29 @@ export function DueInspections({ apiary, hives, canEdit }: { apiary: Apiary; hiv
   const { t } = useTranslation();
   const id = useId();
   const due = useDueInspections(apiary.id);
-  const offline = useOfflineReason();
+  const offline = useOfflineReason({ queue: true });
+  // When the network goes while the page is open, the plans on the device show, with what waits.
+  const network = useOnline();
+  const local = useLocalPlans(apiary.id, !network && canEdit);
+  const onDevice = !network && canEdit ? local.data : null;
+  const [announcement, setAnnouncement] = useState('');
   const byId = new Map((hives ?? []).filter((h) => h.status !== 'ARCHIVED').map((h) => [h.id, h]));
-  const entries = (due.data ?? []).flatMap((i) => {
-    const hive = byId.get(i.hiveId);
-    return hive ? [{ inspection: i, hive }] : [];
-  });
+  const entries = onDevice
+    ? onDevice.flatMap((p) => {
+        const hive = byId.get(p.hiveId);
+        return hive ? [fromLocal(p, hive)] : [];
+      })
+    : (due.data ?? []).flatMap((i) => {
+        const hive = byId.get(i.hiveId);
+        return hive ? [fromInspection(i, hive)] : [];
+      });
 
   return (
     <Section id={id} title={t('planning.dueTitle')}>
-      {due.isPending || !hives ? (
+      <Announcement text={announcement} />
+      {(!onDevice && due.isPending) || !hives ? (
         <Loading />
-      ) : due.isError ? (
+      ) : !onDevice && due.isError ? (
         <ErrorView error={due.error} retry={() => void due.refetch()} />
       ) : (
         <>
@@ -546,8 +733,92 @@ export function DueInspections({ apiary, hives, canEdit }: { apiary: Apiary; hiv
             canEdit={canEdit}
             offline={offline}
             empty={t('planning.nothingDue')}
+            apiaryName={apiary.name}
+            onQueued={setAnnouncement}
           />
         </>
+      )}
+    </Section>
+  );
+}
+
+/**
+ * "Fällige Durchsichten" of an apiary without network: overdue and today
+ * from the plans on the device. Names come from hives:<apiaryId>; a plan
+ * of an archived or unknown hive stays out. Nothing without plans on the
+ * device. Only for those who may edit hives there.
+ */
+export function OfflineDue({ apiary }: { apiary: Pick<Apiary, 'id' | 'name'> }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const plans = useLocalPlans(apiary.id);
+  const hives = useOfflineHives(apiary.id, true);
+  const offline = useOfflineReason({ queue: true });
+  const [announcement, setAnnouncement] = useState('');
+  if (!plans.data || !hives.data) return null;
+  const byId = new Map(hives.data.hives.filter((h) => h.status !== 'ARCHIVED').map((h) => [h.id, h]));
+  const entries = plans.data.flatMap((p) => {
+    const hive = byId.get(p.hiveId);
+    return hive ? [fromLocal(p, hive)] : [];
+  });
+  return (
+    <Section id={id} title={t('planning.dueTitle')}>
+      <Announcement text={announcement} />
+      <Groups
+        entries={entries}
+        buckets={['overdue', 'today']}
+        withHive
+        canEdit
+        offline={offline}
+        empty={t('planning.nothingDue')}
+        apiaryName={apiary.name}
+        onQueued={setAnnouncement}
+      />
+    </Section>
+  );
+}
+
+/**
+ * "Geplante Durchsichten" of a hive without network, from the plans on the
+ * device: overdue, today and later, with "Durchsicht planen". No frequency
+ * (not on the device); nothing without plans on the device.
+ */
+export function OfflinePlanned({ hive, apiaryName, canEdit }: { hive: Hive; apiaryName: string; canEdit: boolean }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const plans = useLocalPlans(hive.apiaryId);
+  const offline = useOfflineReason({ queue: true });
+  const [planning, setPlanning] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+  if (!plans.data) return null;
+  const entries = plans.data.filter((p) => p.hiveId === hive.id).map((p) => fromLocal(p, hive));
+  return (
+    <Section
+      id={id}
+      title={t('planning.title')}
+      actions={
+        canEdit && (
+          <Button type="button" onClick={() => setPlanning(true)} disabled={!offline.online} aria-describedby={offline.describedBy}>
+            <CalendarPlus aria-hidden="true" />
+            {t('planning.plan')}
+          </Button>
+        )
+      }
+    >
+      <Announcement text={announcement} />
+      {canEdit && offline.reason}
+      <Groups
+        entries={entries}
+        buckets={['overdue', 'today', 'upcoming']}
+        withHive={false}
+        canEdit={canEdit}
+        offline={offline}
+        empty={t('planning.none')}
+        apiaryName={apiaryName}
+        onQueued={setAnnouncement}
+      />
+      {canEdit && planning && (
+        <PlanDialog hive={hive} apiaryName={apiaryName} open onQueued={setAnnouncement} onClose={() => setPlanning(false)} />
       )}
     </Section>
   );
