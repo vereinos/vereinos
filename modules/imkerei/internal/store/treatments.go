@@ -154,15 +154,15 @@ func keepStoredQuantities(olds []Action, kept []bool, added []Action) {
 }
 
 // ShownTreatmentQuantity is quantity q in unit as an answer shows it
-// (convertVolumeForUser and convertMassForUser of Stockkarte, metric): L
-// and ml from 1 L in L to a hundredth, below in whole ml; g to a tenth;
+// (convertVolumeForUser and convertMassForUser of Stockkarte, metric): L,
+// l and ml from 1 L in L to a hundredth, below in whole ml; g to a tenth;
 // other units as stored. Unlike there, a quantity above 0 that would show
 // as 0 stays as stored: a dose never shows as nothing, and sent back it
 // is still above 0.
 func ShownTreatmentQuantity(q float64, unit string) (float64, string) {
 	shown, shownUnit := q, unit
 	switch unit {
-	case "L", "ml":
+	case "L", "l", "ml":
 		liters := q
 		if unit == "ml" {
 			liters = q / 1000

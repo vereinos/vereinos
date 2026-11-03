@@ -2,6 +2,7 @@
 // apps/frontend/src/pages/inventory/stock-units.ts. New: kg and l go to g
 // and ml by moving the decimal separator in the text, never by multiplying
 // a float, so what is sent is exactly what was typed.
+import { numberText } from '@/lib/format';
 import type { DisplayUnit, StockUnit } from '@/types';
 
 /** A decimal with a point or a comma, as people type it ("1," is none). */
@@ -68,7 +69,7 @@ export function formatStockQuantity(
 
 /** A stored quantity as the text of a field, unrounded and without grouping (0.35 is "0,35" in German). */
 export function quantityText(quantity: number, lang: string): string {
-  return new Intl.NumberFormat(lang, { useGrouping: false, maximumFractionDigits: 20 }).format(quantity);
+  return numberText(quantity, lang);
 }
 
 /**

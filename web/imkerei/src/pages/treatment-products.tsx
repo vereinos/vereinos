@@ -23,6 +23,7 @@ import { Modal } from '@/components/modal';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
 import { ErrorView, Loading, MutationError, statusOf } from '@/components/states';
+import { numberText } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
 import {
   APPLICATION_METHODS,
@@ -67,13 +68,12 @@ const schema = z
 type Values = z.infer<typeof schema>;
 
 function defaults(initial: TreatmentProduct | undefined, lang: string): Values {
-  const num = (n: number) => new Intl.NumberFormat(lang, { useGrouping: false, maximumFractionDigits: 3 }).format(n);
   return {
     name: initial?.name ?? '',
     physicalForm: initial?.physicalForm ?? 'LIQUID',
     applicationMethod: initial?.applicationMethod ?? '',
     defaultUnit: initial?.defaultUnit ?? 'ml',
-    density: initial?.density != null ? num(initial.density) : '',
+    density: initial?.density != null ? numberText(initial.density, lang) : '',
     withdrawal: initial?.withdrawalPeriodDays != null ? String(initial.withdrawalPeriodDays) : '',
   };
 }

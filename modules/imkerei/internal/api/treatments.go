@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -371,10 +370,6 @@ func (s *server) updateProduct(w http.ResponseWriter, r *http.Request, sess *ses
 // deleteProduct is DELETE /api/treatment-products/{id}.
 func (s *server) deleteProduct(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	if err := s.Store.DeleteTreatmentProduct(r.Context(), s.actor(r, sess), r.PathValue("id")); err != nil {
-		if errors.Is(err, store.ErrBuiltinProduct) {
-			writeError(w, http.StatusForbidden, "Built-in products cannot be deleted")
-			return
-		}
 		s.fail(w, r, err)
 		return
 	}

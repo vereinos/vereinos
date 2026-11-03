@@ -72,12 +72,12 @@ function MinimumFields({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+    <div className="medium:grid-cols-2 grid items-start gap-3">
       <Field label={label} hint={t('inventory.field.minQuantityHint')} error={error}>
         <Input inputMode="decimal" autoComplete="off" {...register('minQuantity')} />
       </Field>
-      <Field label={t('inventory.field.unit')}>
-        <select className={selectClass()} aria-label={t('inventory.field.minUnit')} disabled={unit === ''} {...register('minUnit')}>
+      <Field label={t('inventory.field.minUnit')}>
+        <select className={selectClass()} disabled={unit === ''} {...register('minUnit')}>
           {unit === '' ? (
             <option value="">…</option>
           ) : (

@@ -13,6 +13,15 @@ export function formatNumber(n: number, lang: string, digits = 1): string {
   return new Intl.NumberFormat(lang, { maximumFractionDigits: digits }).format(n);
 }
 
+/**
+ * A number as the text of a field: in the language of the page, unrounded
+ * and without grouping (2.5 is "2,5" in German), so a form saved unchanged
+ * sends back what it got.
+ */
+export function numberText(n: number, lang: string): string {
+  return new Intl.NumberFormat(lang, { useGrouping: false, maximumFractionDigits: 20 }).format(n);
+}
+
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** The local day of iso as yyyy-mm-dd, for <input type="date">. */

@@ -293,7 +293,7 @@ const created = (i: Inspection) => ({ id: i.id, hiveId: i.hiveId, status: i.stat
 export function shownTreatmentQuantity(q: number, unit: string): { quantity: number; unit: string } {
   let shown = q;
   let shownUnit = unit;
-  if (unit === 'L' || unit === 'ml') {
+  if (unit === 'L' || unit === 'l' || unit === 'ml') {
     const litres = unit === 'ml' ? q / 1000 : q;
     if (litres < 1) [shown, shownUnit] = [Math.round(litres * 1000), 'ml'];
     else [shown, shownUnit] = [Math.round(litres * 100) / 100, 'L'];

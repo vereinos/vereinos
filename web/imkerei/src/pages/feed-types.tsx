@@ -17,7 +17,7 @@ import { Modal } from '@/components/modal';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
 import { ErrorView, Loading, MutationError, statusOf } from '@/components/states';
-import { formatNumber } from '@/lib/format';
+import { formatNumber, numberText } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
 import {
   FEED_FORMS,
@@ -59,12 +59,11 @@ const schema = z
 type Values = z.infer<typeof schema>;
 
 function defaults(initial: UserFeedType | undefined, lang: string): Values {
-  const num = (n: number) => new Intl.NumberFormat(lang, { useGrouping: false, maximumFractionDigits: 3 }).format(n);
   return {
     label: initial?.label ?? '',
     form: initial?.form ?? 'SYRUP',
-    sugarContent: initial ? num(initial.sugarContent) : '',
-    density: initial?.density != null ? num(initial.density) : '',
+    sugarContent: initial ? numberText(initial.sugarContent, lang) : '',
+    density: initial?.density != null ? numberText(initial.density, lang) : '',
   };
 }
 

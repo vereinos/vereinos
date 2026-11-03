@@ -483,6 +483,8 @@
       "withdrawal_other": "Wartezeit: {{count}} Tage",
       "withdrawalUntil_one": "Wartezeit: {{count}} Tag, bis {{date}}",
       "withdrawalUntil_other": "Wartezeit: {{count}} Tage, bis {{date}}",
+      "withdrawalUnknown": "Wartezeit unbekannt – bitte aus der Packungsbeilage.",
+      "lotMissing": "Ohne Charge fehlt sie im Bestandsbuch.",
       "loading": "Mittel werden geladen …",
       "failed": "Die Mittel konnten nicht geladen werden. „Anderes Mittel“ steht zur Wahl.",
       "offline": "Behandlungen nur mit Netz."

@@ -86,7 +86,7 @@ async function newTreatment(_server: FakeServer, day = '2026-10-28') {
 }
 
 describe('a treatment at a hive', () => {
-  it('sends product, amount with a comma, unit of the product and lot; the list shows them rounded', async () => {
+  it('sends product, amount with a comma, unit of the product and lot; the list shows them as entered', async () => {
     const server = new FakeServer().install();
     seed(server);
     const { app, d } = await newTreatment(server);
@@ -116,9 +116,9 @@ describe('a treatment at a hive', () => {
       lotNumber: 'AB12',
     });
     expect(document.querySelector('dialog[open]')).toBeNull();
-    // The list shows it as the module answers: rounded, like Stockkarte.
-    expect(app.text()).toContain('3 ml VarroMed Ch. AB12');
-    expect(controls(app.container)).toContain('Behandlung 3 ml VarroMed Ch. AB12 bearbeiten');
+    // The list shows the quantity as entered, not the 3 ml the module rounds it to.
+    expect(app.text()).toContain('2,5 ml VarroMed Ch. AB12');
+    expect(controls(app.container)).toContain('Behandlung 2,5 ml VarroMed Ch. AB12 bearbeiten');
   });
 
   it('"Anderes Mittel" needs a name, then sends productId null; without amount quantity is null', async () => {
@@ -241,11 +241,11 @@ describe('a treatment at a hive', () => {
   });
 
   it.each([
-    { stored: 2.5, unit: 'ml', shown: '3 ml', dose: '2.5', sent: 'ml' },
-    { stored: 1500, unit: 'ml', shown: '1,5 L', dose: '1500', sent: 'ml' },
-    { stored: 1.25, unit: 'L', shown: '1,25 L', dose: '1.25', sent: 'L' },
-    { stored: 12.34, unit: 'g', shown: '12,3 g', dose: '12.34', sent: 'g' },
-  ])('changing only the lot of $stored $unit sends the quantity as stored, not as shown ($shown)', async ({ stored, unit, shown, dose, sent }) => {
+    { stored: 2.5, unit: 'ml', shown: '2,5 ml', dose: '2,5', sent: 'ml' },
+    { stored: 1500, unit: 'ml', shown: '1.500 ml', dose: '1500', sent: 'ml' },
+    { stored: 1.25, unit: 'L', shown: '1,25 L', dose: '1,25', sent: 'L' },
+    { stored: 12.34, unit: 'g', shown: '12,34 g', dose: '12,34', sent: 'g' },
+  ])('changing only the lot of $stored $unit sends the quantity as stored, not as the module rounds it', async ({ stored, unit, shown, dose, sent }) => {
     const server = new FakeServer().install();
     const display = shownTreatmentQuantity(stored, unit);
     seed(server, [
@@ -262,11 +262,11 @@ describe('a treatment at a hive', () => {
     await type(field(d, 'Charge (optional)'), 'L2');
     await submit(d, 'Speichern');
     expect(server.lastBody('PUT', '/api/actions/x2').details).toMatchObject({ quantity: stored, unit: sent, enteredQuantity: stored, enteredUnit: sent, lotNumber: 'L2' });
-    // The list still shows it rounded.
+    // The list still shows it as entered.
     expect(controls(app.container)).toContain(`Behandlung ${shown} VarroMed Ch. L2 bearbeiten`);
   });
 
-  it('2.5 ml set to the 3 ml it shows goes as entered, so the module takes 3 ml', async () => {
+  it('2.5 ml set to 3 ml (what the module would round it to) goes as entered, so the module takes 3 ml', async () => {
     const server = new FakeServer().install();
     seed(server, [
       action({
@@ -276,7 +276,7 @@ describe('a treatment at a hive', () => {
       }),
     ]);
     const app = await renderApp({ path: '/hives/h1' });
-    await click(button(app.container, 'Behandlung 3 ml VarroMed bearbeiten'));
+    await click(button(app.container, 'Behandlung 2,5 ml VarroMed bearbeiten'));
     const d = dialog();
     await type(field(d, 'Menge (optional)'), '3');
     await submit(d, 'Speichern');

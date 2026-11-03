@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@vereinos/ui/components/input';
-import { formatDate } from '@/lib/format';
+import { formatDate, numberText } from '@/lib/format';
 import {
   type ActionDetails,
   MAX_DURATION,
@@ -41,14 +41,17 @@ function storedQuantity(d: ActionDetails | undefined): { quantity: unknown; unit
     : { quantity: d?.quantity, unit: str(d?.unit) };
 }
 
-/** The fields of a treatment; a stored product name stays in productName for when the product is gone. */
-export function treatmentDefaults(d: ActionDetails | undefined): TreatmentValues {
+/**
+ * The fields of a treatment, the dose in the language of the page; a stored
+ * product name stays in productName for when the product is gone.
+ */
+export function treatmentDefaults(d: ActionDetails | undefined, lang: string): TreatmentValues {
   const id = str(d?.productId);
   const { quantity, unit } = storedQuantity(d);
   return {
     product: d ? id || OTHER_PRODUCT : '',
     productName: str(d?.product),
-    dose: typeof quantity === 'number' ? String(quantity) : '',
+    dose: typeof quantity === 'number' ? numberText(quantity, lang) : '',
     treatmentUnit: treatmentUnitOf(unit) ?? 'ml',
     lot: str(d?.lotNumber),
     duration: str(d?.duration),
@@ -166,6 +169,7 @@ export function TreatmentFields({
   const products = [...builtin, ...keeper];
   const product = watch('product');
   const day = watch('day');
+  const lot = watch('lot');
   const initialId = initial?.type === 'TREATMENT' ? str(initial.productId) : '';
   const missing = initialId !== '' && !products.some((p) => p.id === initialId);
 
@@ -186,8 +190,12 @@ export function TreatmentFields({
       ? date
         ? t('actionForm.treatment.withdrawalUntil', { count: days, date })
         : t('actionForm.treatment.withdrawal', { count: days })
-      : '',
+      : product === OTHER_PRODUCT
+        ? t('actionForm.treatment.withdrawalUnknown')
+        : '',
   ].filter(Boolean);
+  // The medicine record (Art. 108 of Regulation (EU) 2019/6) wants the lot; saving without stays possible.
+  const lotHint = product !== '' && lot.trim() === '' ? t('actionForm.treatment.lotMissing') : undefined;
   const productField = register('product', {
     onChange: (e: { target: { value: string } }) => {
       const unit = treatmentUnitOf(products.find((p) => p.id === e.target.value)?.defaultUnit);
@@ -242,7 +250,7 @@ export function TreatmentFields({
         </Field>
       </div>
       <div className="medium:grid-cols-2 grid items-start gap-3">
-        <Field label={t('actionForm.treatment.lot')} error={errors.lot}>
+        <Field label={t('actionForm.treatment.lot')} hint={lotHint} error={errors.lot}>
           <Input autoComplete="off" maxLength={MAX_LOT_NUMBER} {...register('lot')} />
         </Field>
         <Field label={t('actionForm.treatment.duration')} hint={t('actionForm.treatment.durationHint')} error={errors.duration}>

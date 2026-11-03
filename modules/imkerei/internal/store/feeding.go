@@ -436,7 +436,6 @@ func resolveFeeding(ctx context.Context, q querier, a *Action) error {
 		return nil
 	}
 	f := *a.Feeding
-	a.Feeding = &f
 	switch {
 	case f.FeedTypeID != nil:
 		if _, ok := BuiltinFeedType(*f.FeedTypeID); ok {
@@ -472,6 +471,7 @@ func resolveFeeding(ctx context.Context, q querier, a *Action) error {
 			applyFeedType(&f, list[i])
 		}
 	}
-	f = DeriveFeeding(f)
+	d := DeriveFeeding(f)
+	a.Feeding = &d
 	return nil
 }

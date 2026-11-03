@@ -121,11 +121,15 @@ export function actionSummary(a: Pick<Action, 'type' | 'details'>, t: T, lang: s
         : t(`hiveStatus.${to}`);
     }
     case 'TREATMENT': {
+      // The quantity as entered where the answer has it: 2.5 ml, not the 3 ml the module rounds it to.
+      const entered = typeof d.enteredQuantity === 'number';
+      const quantity = entered ? d.enteredQuantity : d.quantity;
+      const u = entered ? d.enteredUnit : d.unit;
       const base =
-        typeof d.quantity === 'number'
+        typeof quantity === 'number'
           ? t('actionSummary.treatment', {
-              amount: num(d.quantity),
-              unit: d.unit === 'pcs' ? t('unit.pcs') : unit(d.unit),
+              amount: entered ? formatNumber(quantity, lang, 3) : num(quantity),
+              unit: u === 'pcs' ? t('unit.pcs') : unit(u),
               product: str(d.product),
             })
           : str(d.product);

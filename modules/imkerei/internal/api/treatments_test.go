@@ -186,8 +186,8 @@ func TestTreatmentProductRules(t *testing.T) {
 		status       int
 		msg          string
 	}{
-		{"change built-in", ca, "PUT", "/api/treatment-products/" + builtin, map[string]any{"name": "Neu"}, 403, "Built-in products cannot be edited"},
-		{"delete built-in", ca, "DELETE", "/api/treatment-products/" + builtin, nil, 403, "Built-in products cannot be deleted"},
+		{"change built-in", ca, "PUT", "/api/treatment-products/" + builtin, map[string]any{"name": "Neu"}, 403, "Built-in products cannot be changed"},
+		{"delete built-in", ca, "DELETE", "/api/treatment-products/" + builtin, nil, 403, "Built-in products cannot be changed"},
 		{"change of someone else", cb, "PUT", "/api/treatment-products/" + mine, map[string]any{"name": "Neu"}, 404, "Not Found"},
 		{"delete of someone else", cb, "DELETE", "/api/treatment-products/" + mine, nil, 404, "Not Found"},
 		{"change unknown", ca, "PUT", "/api/treatment-products/" + store.NewUUID(), map[string]any{"name": "Neu"}, 404, "Not Found"},

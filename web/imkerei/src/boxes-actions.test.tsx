@@ -268,7 +268,7 @@ describe('actions of a hive', () => {
       notes: 'für den Winter',
       shows: '2,5 L Sirup 3:2',
       edit: async (d) => {
-        expect(field(d, 'Menge').value).toBe('2.5');
+        expect(field(d, 'Menge').value).toBe('2,5');
         expect(field<HTMLSelectElement>(d, 'Einheit').value).toBe('l');
         await type(field(d, 'Menge'), '3');
       },

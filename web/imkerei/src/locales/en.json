@@ -483,6 +483,8 @@
       "withdrawal_other": "Withdrawal period: {{count}} days",
       "withdrawalUntil_one": "Withdrawal period: {{count}} day, until {{date}}",
       "withdrawalUntil_other": "Withdrawal period: {{count}} days, until {{date}}",
+      "withdrawalUnknown": "Withdrawal period unknown – please take it from the package leaflet.",
+      "lotMissing": "Without a lot number it is missing from the medicine record.",
       "loading": "Loading products …",
       "failed": "The products could not be loaded. “Other product” is available.",
       "offline": "Treatments only with a network."
