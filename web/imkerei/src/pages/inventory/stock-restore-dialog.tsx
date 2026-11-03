@@ -47,7 +47,10 @@ export function StockRestoreDialog({ item, onClose }: { item: StockItem | null; 
       {(needsProduct || !!restore.error) && (
         <div className="mb-4 flex flex-col gap-3">
           {needsProduct && (
-            <Field label={t('inventory.field.product')}>
+            <Field
+              label={t('inventory.field.product')}
+              hint={product === '' ? t('inventory.field.productRequired') : undefined}
+            >
               <select className={selectClass()} value={product} onChange={(e) => setPicked(e.target.value)}>
                 <option value="">{t('inventory.field.choose')}</option>
                 {own.length > 0 && <optgroup label={t('inventory.field.ownGroup')}>{own.map(option)}</optgroup>}

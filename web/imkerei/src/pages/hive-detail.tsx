@@ -459,7 +459,11 @@ export function HiveDetailPage() {
 
       <Lineage hive={h} />
 
-      <HiveActions hive={h} canEdit={canEdit} canForce={manageApiary(a?.role)} foreign={a !== undefined && a.role !== 'OWNER'}
+      <HiveActions
+        hive={h}
+        canEdit={canEdit}
+        canForce={manageApiary(a?.role)}
+        foreign={a !== undefined && a.role !== 'OWNER'}
         ownStock={a?.role === 'OWNER'}
       />
 

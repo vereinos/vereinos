@@ -489,6 +489,26 @@ describe('the stock page', () => {
     expect(controls(card(app.container, 'Oxalsäure 3,5 %'))).toContain('Buchen');
   });
 
+  it('without a product chosen "Zurückholen" is off and the field says why', async () => {
+    const server = new FakeServer().install();
+    const other = treatmentProduct({ id: '77777777-2222-4333-8444-555555555555', name: 'Oxalsäure neu' });
+    seed(server, [{ ...ITEM, archived: true, treatmentProductId: null }]);
+    server.treatmentProducts = [other];
+    const app = await renderApp({ path: '/inventory' });
+    await click(field(app.container, 'Archivierte zeigen'));
+    await click(button(app.container, 'Oxalsäure 3,5 % zurückholen'));
+    const d = dialog();
+    const select = field<HTMLSelectElement>(d, 'Mittel');
+    expect(select.value).toBe('');
+    expect(button(d, 'Zurückholen')).toHaveProperty('disabled', true);
+    expect(d.textContent).toContain('Zum Zurückholen ein Mittel wählen.');
+    expect(reason(select)).toBe('Zum Zurückholen ein Mittel wählen.');
+
+    await type(select, other.id);
+    expect(button(d, 'Zurückholen')).toHaveProperty('disabled', false);
+    expect(d.textContent).not.toContain('Zum Zurückholen ein Mittel wählen.');
+  });
+
   it('without network "Zurückholen" is off and says "Lager nur mit Netz"', async () => {
     const server = new FakeServer().install();
     seed(server, [{ ...ITEM, archived: true, treatmentProductId: null }]);

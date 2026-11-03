@@ -90,7 +90,7 @@ describe('the lot of a treatment at an own apiary', () => {
     const lot = field<HTMLSelectElement>(d, LOT);
     expect(lot.tagName).toBe('SELECT');
     expect([...lot.options].map((o) => o.text)).toEqual([
-      'Keine Charge',
+      'Ohne Charge',
       'B2 · noch 45 ml · bis 02.12.2026',
       'A1 · noch 1,5 l',
       'Andere Charge eingeben …',

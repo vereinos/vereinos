@@ -336,11 +336,11 @@ func (s *Store) UpdateStockItem(ctx context.Context, actor Actor, id string, c S
 				// Without its product a restored catalog item would never
 				// book consumption, and the client may not set one.
 				if medicine, ok := VeterinaryMedicineByID(*it.CatalogID); ok {
-					id, err := s.catalogProduct(ctx, tx, actor, medicine, nil, false)
+					productID, err := s.catalogProduct(ctx, tx, actor, medicine, nil, false)
 					if err != nil {
 						return err
 					}
-					it.TreatmentProductID = &id
+					it.TreatmentProductID = &productID
 				}
 			}
 		}
