@@ -210,6 +210,54 @@ describe('recording a planned inspection without network', () => {
   });
 });
 
+describe('a treatment while recording a planned inspection', () => {
+  /** The text a control points at with aria-describedby. */
+  const reason = (el: Element) =>
+    (el.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((x) => document.getElementById(x)?.textContent ?? '')
+      .join(' ');
+  const saveButton = (root: ParentNode, name: string) => {
+    const b = [...root.querySelectorAll<HTMLButtonElement>('button[type="submit"]')].find((x) => x.textContent?.trim() === name);
+    if (!b) throw new Error(`no submit "${name}"`);
+    return b;
+  };
+
+  it('is not taken without network; one added with network blocks saving once it is gone, without it plan.record goes into the queue', async () => {
+    await stored();
+    offline();
+    const app = await renderApp({ path: '/inspections/p1/edit' });
+    await until(() => !!app.container.querySelector('textarea'));
+    await click(button(app.container, 'Aktion hinzufügen'));
+    await type(field<HTMLSelectElement>(dialog(), 'Art'), 'TREATMENT');
+    expect(saveButton(dialog(), 'Übernehmen').disabled).toBe(true);
+    expect(reason(saveButton(dialog(), 'Übernehmen'))).toBe('Behandlungen nur mit Netz.');
+
+    setOnline(true);
+    await flush();
+    await type(field<HTMLSelectElement>(dialog(), 'Mittel'), '__OTHER__');
+    await type(field(dialog(), 'Name des Mittels'), 'Oxalsäure');
+    await submit(dialog(), 'Übernehmen');
+    await until(() => !document.querySelector('dialog[open]'));
+    expect(app.text()).toContain('Oxalsäure');
+
+    setOnline(false);
+    await flush();
+    const save = saveButton(app.container, 'Speichern');
+    expect(save.disabled).toBe(true);
+    expect(reason(save)).toBe('Behandlungen nur mit Netz.');
+    expect(await listCommands()).toEqual([]);
+
+    await click(named(app.container, 'Behandlung Oxalsäure löschen'));
+    expect(saveButton(app.container, 'Speichern').disabled).toBe(false);
+    await type(field<HTMLSelectElement>(app.container, 'Status'), 'COMPLETED');
+    await submit(app.container, 'Speichern');
+    await until(async () => (await listCommands()).length === 1);
+    const [cmd] = await listCommands();
+    expect(cmd).toMatchObject({ kind: 'plan.record', body: { status: 'COMPLETED', ifOpen: true } });
+  });
+});
+
 describe('planning without network', () => {
   it('a plan with a note puts plan.create with notes; the hive shows the note', async () => {
     await stored();
