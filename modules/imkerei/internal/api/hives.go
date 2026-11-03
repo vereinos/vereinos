@@ -45,10 +45,10 @@ type hiveJSON struct {
 	FeaturePhotoID             *string            `json:"featurePhotoId"`
 	FeaturePhotoURL            *string            `json:"featurePhotoUrl"`
 	UpdatedAt                  string             `json:"updatedAt"`
-	// ParentHiveID and ParentHive are set for one hive (pointer to nil:
-	// null) and missing in the list (nil).
-	ParentHiveID **string      `json:"parentHiveId,omitempty"`
-	ParentHive   **hiveRefJSON `json:"parentHive,omitempty"`
+	// ParentHiveID and ParentHive are set for one hive, maybe null, and
+	// missing in the list.
+	ParentHiveID opt[string]      `json:"parentHiveId,omitzero"`
+	ParentHive   opt[hiveRefJSON] `json:"parentHive,omitzero"`
 }
 
 // hiveRefJSON is hiveProvenanceRefSchema of Stockkarte.
@@ -87,12 +87,11 @@ func hiveOut(h store.Hive) hiveJSON {
 	}
 	// A mother out of reach of the reader does not show, not even its ID.
 	if l := h.Lineage; l != nil {
-		var id *string
-		var parent *hiveRefJSON
+		out.ParentHiveID, out.ParentHive = opt[string]{Set: true, Null: true}, opt[hiveRefJSON]{Set: true, Null: true}
 		if p := l.Parent; p != nil {
-			id, parent = &p.ID, &hiveRefJSON{ID: p.ID, Name: p.Name, Status: p.Status}
+			out.ParentHiveID.Null, out.ParentHiveID.V = false, p.ID
+			out.ParentHive.Null, out.ParentHive.V = false, hiveRefJSON{ID: p.ID, Name: p.Name, Status: p.Status}
 		}
-		out.ParentHiveID, out.ParentHive = &id, &parent
 		for _, c := range l.Offspring {
 			out.Offspring = append(out.Offspring, hiveRefJSON{ID: c.ID, Name: c.Name, Status: c.Status})
 		}
@@ -269,7 +268,8 @@ func position(in opt[int], field string, dst **int) error {
 // listHives is findAll of Stockkarte's hive.service.ts: the apiary from
 // the header x-apiary-id or the query apiaryId ("all" or none: every
 // apiary the caller reaches), then status if given, else only ACTIVE hives
-// unless includeInactive.
+// unless includeInactive; with includeInactive, includeArchived=false
+// (default true) leaves out ARCHIVED ones.
 func (s *server) listHives(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	q := r.URL.Query()
 	apiary := r.Header.Get("X-Apiary-Id")
@@ -293,6 +293,15 @@ func (s *server) listHives(w http.ResponseWriter, r *http.Request, sess *session
 		s.fail(w, r, badRequest("includeInactive must be true or false"))
 		return
 	}
+	includeArchived := true
+	switch q.Get("includeArchived") {
+	case "", "true":
+	case "false":
+		includeArchived = false
+	default:
+		s.fail(w, r, badRequest("includeArchived must be true or false"))
+		return
+	}
 	switch q.Get("includeBoxes") {
 	case "", "false":
 	case "true":
@@ -310,6 +319,8 @@ func (s *server) listHives(w http.ResponseWriter, r *http.Request, sess *session
 		f.Status = status
 	case !includeInactive:
 		f.Status = store.StatusActive
+	default:
+		f.ExcludeArchived = !includeArchived
 	}
 	list, err := s.Store.Hives(r.Context(), s.actor(r, sess), f)
 	if err != nil {

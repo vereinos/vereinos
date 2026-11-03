@@ -27,6 +27,7 @@ import {
   RIGHT_WRITE,
   type Round,
   type Score,
+  type SplitConflictReason,
   type StockItem,
   type StockLot,
   type StockMovement,
@@ -340,8 +341,12 @@ export class FakeServer {
   fail: Record<string, number> = {};
   /** "METHOD path": how often the module does the call but the answer gets lost (no network on the way back). */
   lose: Record<string, number> = {};
-  /** Splits by splitId: mother, daughter and the frames per box of the mother. */
-  splits: Record<string, { motherId: string; daughterId: string; frames: { boxId: string; count: number }[] }> = {};
+  /**
+   * Splits by splitId: mother, daughter, the frames per box of the mother
+   * and when the daughter was changed after it (here only by a new date of
+   * the split).
+   */
+  splits: Record<string, { motherId: string; daughterId: string; frames: { boxId: string; count: number }[]; changedAt?: string }> = {};
   /** The keeper of an apiary; without an entry an own apiary (OWNER) is "me", any other one of someone else. */
   keepers: Record<string, string> = {};
   /** The tombstones of inspections deleted with a command id: inspection id to command id. */
@@ -751,13 +756,26 @@ export class FakeServer {
     if (!s) return json({ statusCode: 404, message: 'Split not found' }, 404);
     if (s.motherId !== mother.id) return json({ statusCode: 400, message: 'Split does not belong to this hive' }, 400);
     const daughter = this.hives.find((h) => h.id === s.daughterId);
-    const records =
-      !!daughter &&
-      (this.inspections.some((i) => i.hiveId === daughter.id) ||
-        this.actions.some((a) => a.hiveId === daughter.id && a.details?.splitId !== splitId) ||
-        (daughter.offspring ?? []).length > 0);
+    const reasons: SplitConflictReason[] = [];
+    if (daughter) {
+      if (this.inspections.some((i) => i.hiveId === daughter.id)) reasons.push('inspections');
+      if (this.actions.some((a) => a.hiveId === daughter.id && a.details?.splitId !== splitId)) reasons.push('actions');
+      if (this.quickChecks.some((q) => q.hiveId === daughter.id)) reasons.push('quickChecks');
+      if ((daughter.offspring ?? []).length > 0) reasons.push('offspring');
+      if (s.changedAt) reasons.push('daughterChanged');
+    }
+    const records = reasons.length > 0;
     if (records && !force) {
-      return json({ statusCode: 409, message: 'The new hive already has records; pass force=true to undo anyway.' }, 409);
+      return json(
+        {
+          statusCode: 409,
+          message: 'The new hive already has records; pass force=true to undo anyway.',
+          error: 'Conflict',
+          reasons,
+          ...(s.changedAt ? { daughterChangedAt: s.changedAt } : {}),
+        },
+        409,
+      );
     }
     if (records && this.role(mother.apiaryId) !== 'OWNER') return json({ statusCode: 403, message: 'Forbidden' }, 403);
     const lowest = (mother.boxes ?? []).filter((x) => x.type === 'BROOD').sort((x, y) => x.position - y.position)[0];
@@ -1065,9 +1083,11 @@ export class FakeServer {
       if (!id && method === 'GET') {
         const apiaryId = url.searchParams.get('apiaryId');
         const all = url.searchParams.get('includeInactive') === 'true';
+        const archived = url.searchParams.get('includeArchived') !== 'false';
         // Without apiaryId: every apiary the person reaches, as listHives in api/hives.go.
         const at = (h: Hive) => (apiaryId ? h.apiaryId === apiaryId : !!this.role(h.apiaryId));
-        return json(this.hives.filter((h) => at(h) && (all || h.status === 'ACTIVE')));
+        const shown = (h: Hive) => (all ? archived || h.status !== 'ARCHIVED' : h.status === 'ACTIVE');
+        return json(this.hives.filter((h) => at(h) && shown(h)));
       }
       if (!id && method === 'POST') {
         const h = hive({ ...(body as Partial<Hive>), id: this.id('h') });
@@ -1334,7 +1354,10 @@ export class FakeServer {
         }
         const s = this.splits[String(splitId)];
         const daughter = s && this.hives.find((x) => x.id === s.daughterId);
-        if (daughter && typeof body?.date === 'string') daughter.installationDate = body.date;
+        if (daughter && typeof body?.date === 'string') {
+          daughter.installationDate = body.date;
+          s.changedAt = this.stamp();
+        }
         return json(this.actions.find((x) => x.id === hit.action.id));
       }
       if (method === 'PUT') {

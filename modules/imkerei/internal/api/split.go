@@ -167,3 +167,27 @@ func (s *server) undoSplit(w http.ResponseWriter, r *http.Request, sess *session
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"success": true})
 }
+
+// splitConflictOut is the 409 of an undo: the usual error and why, as
+// fixed reasons (store.Reason*) the UI words itself.
+type splitConflictOut struct {
+	apiError
+	Reasons []string `json:"reasons"`
+	// DaughterChangedAt is the last change of the daughter, only with
+	// the reason daughterChanged.
+	DaughterChangedAt string `json:"daughterChangedAt,omitempty"`
+}
+
+func writeSplitConflict(w http.ResponseWriter, e *store.SplitError) {
+	out := splitConflictOut{
+		apiError: apiError{StatusCode: http.StatusConflict, Message: e.Msg, Error: http.StatusText(http.StatusConflict)},
+		Reasons:  e.Reasons,
+	}
+	if out.Reasons == nil {
+		out.Reasons = []string{}
+	}
+	if !e.ChangedAt.IsZero() {
+		out.DaughterChangedAt = store.FormatTime(e.ChangedAt)
+	}
+	writeJSON(w, http.StatusConflict, out)
+}

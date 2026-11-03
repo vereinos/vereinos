@@ -241,6 +241,7 @@
   "hive": {
     "allTitle": "Völker",
     "allEmpty": "Noch keine Völker – lege sie an einem Stand an.",
+    "otherApiaries": "Weitere Völker",
     "listTitle": "Völker",
     "create": "Volk anlegen",
     "createTitle": "Volk anlegen",
@@ -900,11 +901,21 @@
       "text_one": "{{count}} Rähmchen geht auf die unterste Brutzarge des Muttervolks zurück, der Ableger wird mit seinen Zargen gelöscht.",
       "text_other": "Die {{count}} Rähmchen gehen auf die unterste Brutzarge des Muttervolks zurück, der Ableger wird mit seinen Zargen gelöscht.",
       "confirm": "Rückgängig machen",
-      "conflictTitle": "Der Ableger hat schon eigene Einträge",
-      "conflictText": "Die Tochter hat schon eigene Einträge (Durchsichten, Aktionen, Schnellkontrollen, Ableger). Rückgängig löscht sie endgültig. Behandlungen bleiben für das Bestandsbuch gesperrt aufbewahrt.",
+      "conflictTitle": "Der Ableger wurde schon bearbeitet",
+      "conflictText": "Rückgängig löscht ihn dann mit allem endgültig. Behandlungen bleiben für das Bestandsbuch gesperrt aufbewahrt.",
       "force": "Trotzdem rückgängig",
-      "ownerOnly": "Das kann nur die Halterin oder der Halter des Stands.",
-      "close": "Schließen"
+      "ownerOnly": "Trotzdem zurücknehmen kann nur die Halterin oder der Halter des Stands.",
+      "close": "Schließen",
+      "reason": {
+        "inspections": "Er hat schon Durchsichten.",
+        "actions": "Er hat schon eigene Aktionen.",
+        "quickChecks": "Er hat schon Schnellkontrollen.",
+        "offspring": "Von ihm wurde schon ein Ableger gebildet.",
+        "batches": "Er wurde in einer Sammel-Durchsicht schon bearbeitet oder ausgelassen.",
+        "daughterChanged": "Er wurde nach dem Bilden geändert, etwa der Name oder das Datum des Ablegers.",
+        "daughterChangedAt": "Er wurde am {{date}} geändert, etwa der Name oder das Datum des Ablegers.",
+        "unknown": "Er hat schon eigene Einträge."
+      }
     }
   },
   "overview": {

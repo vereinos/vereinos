@@ -9,8 +9,9 @@ import { useOfflineReason } from './offline-reason';
  * "Cancel"; Escape cancels too. Without network the confirm button is off
  * and says why, unless it needs no network (offlineOk, e.g. leaving a
  * page); with queue it goes while the offline queue works (a step of the
- * batch inspection). children go between the text and the buttons;
- * tone "default" is for a confirm that loses nothing (restoring).
+ * batch inspection). lead goes between the title and the text, children
+ * between the text and the buttons; tone "default" is for a confirm that
+ * loses nothing (restoring).
  */
 export function ConfirmDialog({
   open,
@@ -25,6 +26,7 @@ export function ConfirmDialog({
   tone = 'destructive',
   onConfirm,
   onCancel,
+  lead,
   children,
 }: {
   open: boolean;
@@ -40,6 +42,7 @@ export function ConfirmDialog({
   tone?: 'destructive' | 'default';
   onConfirm: () => void;
   onCancel: () => void;
+  lead?: ReactNode;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -65,7 +68,7 @@ export function ConfirmDialog({
     <dialog
       ref={ref}
       aria-labelledby={`${id}-title`}
-      aria-describedby={`${id}-text`}
+      aria-describedby={lead ? `${id}-lead ${id}-text` : `${id}-text`}
       onCancel={(e) => {
         e.preventDefault();
         onCancel();
@@ -75,6 +78,7 @@ export function ConfirmDialog({
       <h2 id={`${id}-title`} className="text-headline-small mb-4">
         {title}
       </h2>
+      {lead && <div id={`${id}-lead`}>{lead}</div>}
       <p id={`${id}-text`} className="text-body-medium text-on-surface-variant mb-6">
         {text}
       </p>

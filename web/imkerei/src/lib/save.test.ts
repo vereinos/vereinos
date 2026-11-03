@@ -124,7 +124,7 @@ describe('submit', () => {
     const cmd = createInspectionCommand(inspectionInput);
     await expect(submit(cmd)).resolves.toEqual({ id: 'x' });
     await expect(submit(cmd)).resolves.toEqual({ id: 'x' });
-    await expect(submit(cmd)).rejects.toEqual(new ApiError(409));
+    await expect(submit(cmd)).rejects.toEqual(new ApiError(409, {}));
     await expect(submit(cmd)).rejects.toMatchObject({ status: 0 });
     expect(fetch.mock.calls[0]).toEqual(['/api/inspections', expect.objectContaining({ method: 'POST', body: JSON.stringify(cmd.body) })]);
   });

@@ -276,7 +276,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &split) && split.Missing:
 		writeError(w, http.StatusNotFound, split.Msg)
 	case errors.As(err, &split) && split.Conflict:
-		writeError(w, http.StatusConflict, split.Msg)
+		writeSplitConflict(w, split)
 	case errors.As(err, &split):
 		writeError(w, http.StatusBadRequest, split.Msg)
 	case errors.Is(err, store.ErrBothApiaries):

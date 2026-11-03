@@ -80,7 +80,8 @@ func decodeError(err error) error {
 	return badRequest("invalid JSON: " + err.Error())
 }
 
-// opt is a field of a request that may be missing, null or set.
+// opt is a field of a request or an answer that may be missing, null or
+// set.
 type opt[T any] struct {
 	Set  bool // the field is present, maybe null
 	Null bool
@@ -96,6 +97,16 @@ func (o *opt[T]) UnmarshalJSON(b []byte) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	return dec.Decode(&o.V)
+}
+
+// IsZero makes a missing field stay missing in an answer (omitzero).
+func (o opt[T]) IsZero() bool { return !o.Set }
+
+func (o opt[T]) MarshalJSON() ([]byte, error) {
+	if o.Null {
+		return []byte("null"), nil
+	}
+	return json.Marshal(o.V)
 }
 
 // value returns the value of a field that must not be null.

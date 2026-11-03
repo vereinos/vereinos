@@ -25,7 +25,9 @@ describe('all hives', () => {
       hive({ id: 'h5', name: 'Fremd', apiaryId: 'a9' }),
     ];
     const app = await renderApp({ path: '/hives' });
-    expect(server.calls()).toContain('GET /api/hives?includeInactive=true');
+    // The server leaves out the archived hive: it is not even loaded.
+    expect(server.calls()).toContain('GET /api/hives?includeInactive=true&includeArchived=false');
+    expect(server.calls()).not.toContain('GET /api/hives?includeInactive=true');
     expect(document.title).toBe('Völker – Imkerei');
     expect(headings(app.container, 1)).toEqual(['Völker']);
     expect(headings(app.container, 2)).toEqual(['Bei Bernd', 'Obstwiese']);
@@ -113,11 +115,52 @@ describe('all hives with an older list of apiaries', () => {
     );
     const app = await renderApp({ path: '/hives' });
     await flush();
-    expect(headings(app.container, 2)).toEqual(['Stand']);
+    expect(headings(app.container, 2)).toEqual(['Weitere Völker']);
     const asked = () => server.calls().filter((c) => c === 'GET /api/apiaries').length;
     const before = asked();
     expect(before).toBeLessThanOrEqual(2);
     await flush();
     expect(asked()).toBe(before);
+  });
+});
+
+describe('all hives at unknown apiaries', () => {
+  async function render(language?: 'de' | 'en') {
+    const server = new FakeServer().install();
+    server.apiaries = [
+      apiary({ id: 'a1', name: 'Obstwiese', role: 'OWNER' }),
+      apiary({ id: 'a2', name: 'Weg', role: 'OWNER' }),
+      apiary({ id: 'a3', name: 'Zaun', role: 'OWNER' }),
+    ];
+    server.hives = [
+      hive({ id: 'h1', name: 'Zora', apiaryId: 'a2' }),
+      hive({ id: 'h2', name: 'Anna', apiaryId: 'a3' }),
+      hive({ id: 'h3', name: 'Berta', apiaryId: 'a1' }),
+    ];
+    // The list of apiaries knows only a1; a2 and a3 went away in between.
+    const original = server.fetch.getMockImplementation()!;
+    server.fetch.mockImplementation(async (input, init) =>
+      String(input) === '/api/apiaries'
+        ? json({ apiaries: [apiary({ id: 'a1', name: 'Obstwiese', role: 'OWNER' })], pendingMemberships: 0 })
+        : original(input, init),
+    );
+    const app = await renderApp({ path: '/hives', language });
+    await flush();
+    return app;
+  }
+
+  it('puts them together into one group at the end', async () => {
+    const app = await render();
+    expect(headings(app.container, 2)).toEqual(['Obstwiese', 'Weitere Völker']);
+    const groups = [...app.container.querySelectorAll('main section')].map((s) =>
+      [...s.querySelectorAll('li a')].map((a) => a.textContent),
+    );
+    expect(groups).toEqual([['Berta'], ['Anna', 'Zora']]);
+    expect(app.container.querySelector('#apiary-other')?.textContent).toBe('Weitere Völker');
+  });
+
+  it('names the group in English', async () => {
+    const app = await render('en');
+    expect(headings(app.container, 2)).toEqual(['Obstwiese', 'Other hives']);
   });
 });

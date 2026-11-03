@@ -10,13 +10,29 @@ import (
 )
 
 // SplitError is a split the module refuses, with the text of Stockkarte
-// for the caller (no IDs, no numbers). Missing ones are also ErrNotFound,
-// conflicting ones ErrSplitConflict.
+// for the caller (no IDs, no numbers). Missing ones are also ErrNotFound.
+// A conflicting one names its Reasons (the Reason* constants, in that
+// order) and, for ReasonDaughterChanged, ChangedAt.
 type SplitError struct {
 	Msg      string
 	Missing  bool
 	Conflict bool
+	Reasons  []string
+	// ChangedAt is the last change of the daughter; zero unless Reasons
+	// holds ReasonDaughterChanged.
+	ChangedAt time.Time
 }
+
+// Why an undo of a split conflicts: what the daughter holds or that it was
+// changed. The UI shows a sentence per reason.
+const (
+	ReasonInspections     = "inspections"
+	ReasonActions         = "actions"
+	ReasonQuickChecks     = "quickChecks"
+	ReasonOffspring       = "offspring"
+	ReasonBatches         = "batches"
+	ReasonDaughterChanged = "daughterChanged"
+)
 
 func (e *SplitError) Error() string { return "store: " + e.Msg }
 
@@ -32,8 +48,9 @@ var (
 	ErrSplitOtherOwner = fmt.Errorf("store: split to an apiary of another owner: %w", ErrForbidden)
 
 	errSplitNotFound = &SplitError{Msg: "Split not found", Missing: true}
-	errSplitRecords  = &SplitError{Msg: "The new hive already has records; pass force=true to undo anyway.", Conflict: true}
 )
+
+const msgSplitRecords = "The new hive already has records; pass force=true to undo anyway."
 
 // FramesMove takes Count frames from box BoxID of the mother.
 type FramesMove struct {
@@ -278,9 +295,12 @@ func deleteSplitPair(ctx context.Context, tx *sql.Tx, actor Actor, a Action) err
 // ErrBothApiaries for the daughter). An unknown split, or one of a mother
 // the actor does not reach, is a missing *SplitError; a split of another
 // hive is a *SplitError. If the daughter has records of its own
-// (inspections, other actions, quick checks, hives split from it), it is
-// a conflicting *SplitError without force, and with force only the owner
+// (inspections, other actions, quick checks, hives split from it, entries
+// in batches that are no longer untouched PENDING ones) or was itself
+// changed since the split (updated_at after created_at), it is a
+// conflicting *SplitError naming why without force, and with force only the owner
 // may delete them; its treatments are held for the medicine record.
+// Boxes do not count: they leave updated_at of the hive as it is.
 func (s *Store) UndoSplit(ctx context.Context, actor Actor, id, split string, force bool) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
 		mother, err := writableHive(ctx, tx, actor, id, RoleEditor)
@@ -313,19 +333,13 @@ func (s *Store) UndoSplit(ctx context.Context, actor Actor, id, split string, fo
 			}
 			return err
 		}
-		var records int
-		err = tx.QueryRowContext(ctx, `SELECT
-			(SELECT count(*) FROM inspections WHERE hive_id = :hive) +
-			(SELECT count(*) FROM actions WHERE hive_id = :hive AND id NOT IN (:source, :new)) +
-			(SELECT count(*) FROM quick_checks WHERE hive_id = :hive) +
-			(SELECT count(*) FROM hives WHERE parent_hive_id = :hive)`,
-			sql.Named("hive", daughter.hiveID), sql.Named("source", source.actionID), sql.Named("new", daughter.actionID)).Scan(&records)
+		conflict, err := undoConflict(ctx, tx, daughter.hiveID, source.actionID, daughter.actionID)
 		if err != nil {
-			return fmt.Errorf("store: undo split: %w", err)
+			return err
 		}
-		if records > 0 {
+		if conflict != nil {
 			if !force {
-				return errSplitRecords
+				return conflict
 			}
 			// Deleting records of the daughter cannot be undone: as for
 			// DeleteHive, only the owner may.
@@ -352,6 +366,56 @@ func (s *Store) UndoSplit(ctx context.Context, actor Actor, id, split string, fo
 		}
 		return nil
 	})
+}
+
+// undoConflict is the conflicting *SplitError of undoing a split whose
+// daughter is hive, nil if nothing stands in the way; source and daughter
+// are the two SPLIT actions, which do not count.
+func undoConflict(ctx context.Context, tx *sql.Tx, hive, source, daughter string) (*SplitError, error) {
+	var inspections, actions, quickChecks, offspring, batches int
+	var created, updated string
+	err := tx.QueryRowContext(ctx, `SELECT
+		(SELECT count(*) FROM inspections WHERE hive_id = :hive),
+		(SELECT count(*) FROM actions WHERE hive_id = :hive AND id NOT IN (:source, :new)),
+		(SELECT count(*) FROM quick_checks WHERE hive_id = :hive),
+		(SELECT count(*) FROM hives WHERE parent_hive_id = :hive),
+		(SELECT count(*) FROM batch_inspection_hives WHERE hive_id = :hive AND (status <> 'PENDING' OR skipped_count > 0)),
+		created_at, updated_at
+		FROM hives WHERE id = :hive`,
+		sql.Named("hive", hive), sql.Named("source", source), sql.Named("new", daughter)).
+		Scan(&inspections, &actions, &quickChecks, &offspring, &batches, &created, &updated)
+	if err != nil {
+		return nil, fmt.Errorf("store: undo split: %w", err)
+	}
+	e := &SplitError{Msg: msgSplitRecords, Conflict: true}
+	for _, c := range []struct {
+		n      int
+		reason string
+	}{
+		{inspections, ReasonInspections},
+		{actions, ReasonActions},
+		{quickChecks, ReasonQuickChecks},
+		{offspring, ReasonOffspring},
+		{batches, ReasonBatches},
+	} {
+		if c.n > 0 {
+			e.Reasons = append(e.Reasons, c.reason)
+		}
+	}
+	// The stamps share one format, so comparing the text is comparing
+	// the times.
+	if updated > created {
+		at, err := parseTime(updated)
+		if err != nil {
+			return nil, fmt.Errorf("store: undo split: %w", err)
+		}
+		e.Reasons = append(e.Reasons, ReasonDaughterChanged)
+		e.ChangedAt = at
+	}
+	if len(e.Reasons) == 0 {
+		return nil, nil
+	}
+	return e, nil
 }
 
 // HiveRef is a hive linked to another by a split: id, name and status.

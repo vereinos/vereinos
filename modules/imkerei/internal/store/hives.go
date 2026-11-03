@@ -140,6 +140,8 @@ type HiveFilter struct {
 	ApiaryID string
 	// Status limits the list to one status; empty means all.
 	Status string
+	// ExcludeArchived leaves out ARCHIVED hives.
+	ExcludeArchived bool
 	// WithBoxes loads the boxes of every hive.
 	WithBoxes bool
 }
@@ -159,6 +161,9 @@ func (s *Store) Hives(ctx context.Context, actor Actor, f HiveFilter) ([]Hive, e
 	if f.Status != "" {
 		q += ` AND h.status = :status`
 		args = append(args, sql.Named("status", f.Status))
+	}
+	if f.ExcludeArchived {
+		q += ` AND h.status <> 'ARCHIVED'`
 	}
 	list, err := s.queryHives(ctx, q+` ORDER BY a.name, a.id, h.name, h.id`, args...)
 	if err != nil {

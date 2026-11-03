@@ -84,6 +84,8 @@ describe('bindAccount with another account', () => {
     expect(await bindAccount(OTHER)).toEqual({ state: 'bound' });
     expect(await snapshotKeys()).toEqual([]);
     expect((await getMeta())?.account).toBe(OTHER.account);
+    // clearAll leaves refreshing to bindAccount, after the lock.
+    expect(queueState()).toMatchObject({ available: true, entries: [] });
   });
 
   it('the same account keeps its entries', async () => {
@@ -96,6 +98,7 @@ describe('bindAccount with another account', () => {
 describe('discardForeign', () => {
   it('empties entries and snapshots and binds the new account', async () => {
     await previousPerson();
+    await until(() => queueState().entries.length === 2);
     expect(await discardForeign(OTHER)).toBe(2);
     expect(await listCommands()).toEqual([]);
     expect(await snapshotKeys()).toEqual([]);

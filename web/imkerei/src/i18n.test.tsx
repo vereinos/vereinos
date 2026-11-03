@@ -19,6 +19,7 @@ import {
   MAINTENANCE_COMPONENTS,
   MAINTENANCE_STATUSES,
   PHYSICAL_FORMS,
+  SPLIT_CONFLICT_REASONS,
   TREATMENT_UNITS,
 } from './types';
 
@@ -59,6 +60,7 @@ describe('names', () => {
     ...TREATMENT_UNITS.map((u) => `unit.${u}`),
     ...PHYSICAL_FORMS.map((f) => `physicalForm.${f}`),
     ...APPLICATION_METHODS.map((m) => `applicationMethod.${m}`),
+    ...SPLIT_CONFLICT_REASONS.map((r) => `split.undo.reason.${r}`),
     ...CHART_IDS.map((c) => `charts.chart.${c}`),
     ...PERIODS.flatMap((p) => [`charts.periods.${p}`, `charts.periodDesc.${p}`]),
     ...CHART_NAME_KEYS,

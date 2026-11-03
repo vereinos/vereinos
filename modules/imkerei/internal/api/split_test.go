@@ -1,12 +1,15 @@
 package api_test
 
 import (
+	"encoding/json"
 	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 )
 
 // hiveDetailJSON is what the tests read of one hive.
@@ -360,6 +363,13 @@ func TestSplit(t *testing.T) {
 	if strings.Contains(w.Body.String(), "parentHive") {
 		t.Errorf("the list has the lineage: %s", w.Body.String())
 	}
+	if body := f.call(f.c, "GET", "/api/hives/"+f.h, nil).Body.String(); !strings.Contains(body, `"parentHiveId":null,"parentHive":null`) {
+		t.Errorf("mother without a mother: %s", body)
+	}
+	want := `"parentHiveId":"` + f.h + `","parentHive":{"id":"` + f.h + `","name":"Mutter","status":"ACTIVE"}`
+	if body := f.call(f.c, "GET", "/api/hives/"+s.NewHiveID, nil).Body.String(); !strings.Contains(body, want) {
+		t.Errorf("daughter: %s", body)
+	}
 
 	// To another apiary of Anna, from a plain brood box: the daughter takes
 	// its capacity of 10 and no variant.
@@ -518,6 +528,8 @@ func TestUndoSplit(t *testing.T) {
 		"actions": []any{frame(1)}}), http.StatusCreated)
 	if r := undo(f.c, f.h, s.SplitID, ""); r.code != 409 || !strings.Contains(r.body, "The new hive already has records; pass force=true to undo anyway.") {
 		t.Fatalf("undo with records: %+v", r)
+	} else if c := conflictOf(t, r.body); !slices.Equal(c.Reasons, []string{"inspections", "actions"}) || c.DaughterChangedAt != nil {
+		t.Errorf("reasons with an inspection: %+v", c)
 	}
 	if r := undo(cb, f.h, s.SplitID, "?force=true"); r.code != 403 {
 		t.Fatalf("force as editor: %+v", r)
@@ -534,7 +546,7 @@ func TestUndoSplit(t *testing.T) {
 	}
 
 	// A quick check or a split of the daughter counts as a record too.
-	for _, record := range []string{"quick check", "split of the daughter"} {
+	for record, want := range map[string][]string{"quick check": {"quickChecks"}, "split of the daughter": {"actions", "offspring"}} {
 		s = f.split(f.c, f.h, f.body(nil))
 		if record == "quick check" {
 			mustStatus(t, f.call(f.c, "POST", "/api/quick-checks", map[string]any{"apiaryId": f.a, "hiveId": s.NewHiveID, "tags": []string{"calm"}}),
@@ -546,9 +558,99 @@ func TestUndoSplit(t *testing.T) {
 		}
 		if r := undo(f.c, f.h, s.SplitID, ""); r.code != 409 {
 			t.Fatalf("%s: %+v", record, r)
+		} else if c := conflictOf(t, r.body); !slices.Equal(c.Reasons, want) {
+			t.Errorf("%s: reasons %v, want %v", record, c.Reasons, want)
 		}
 		mustStatus(t, f.call(f.c, "DELETE", "/api/hives/"+f.h+"/splits/"+s.SplitID+"?force=true", nil), http.StatusOK)
 	}
+}
+
+// TestUndoSplitDaughterChanged: a daughter changed itself, or touched in
+// a batch, needs force; an untouched PENDING entry of a batch does not,
+// a batch lists every hive of the apiary.
+func TestUndoSplitDaughterChanged(t *testing.T) {
+	f := newSplitFixture(t)
+	cb := f.signIn(bernd)
+	mustStatus(t, f.call(f.c, "POST", "/api/apiaries/"+f.a+"/members", map[string]any{"userId": bernd.sub, "role": "EDITOR"}), http.StatusCreated)
+	undo := func(split string) httpResult {
+		w := f.call(cb, "DELETE", "/api/hives/"+f.h+"/splits/"+split, nil)
+		return httpResult{w.Code, w.Body.String()}
+	}
+	for _, tc := range []struct {
+		name    string
+		change  func(daughter string)
+		want    int
+		reasons []string
+	}{
+		{"untouched", func(string) {}, http.StatusOK, nil},
+		{"renamed", func(d string) {
+			mustStatus(t, f.call(cb, "PATCH", "/api/hives/"+d, map[string]any{"name": "Ableger umbenannt"}), http.StatusOK)
+		}, http.StatusConflict, []string{"daughterChanged"}},
+		// Only the date of the split corrected: the server cannot tell
+		// that from other changes of the daughter, so it counts.
+		{"date corrected", func(d string) {
+			a := f.actions(cb, "?hiveId="+d)[0]
+			mustStatus(t, f.call(cb, "PUT", "/api/actions/"+a.ID, map[string]any{"date": "2026-10-23T09:00:00.000Z"}), http.StatusOK)
+		}, http.StatusConflict, []string{"daughterChanged"}},
+		{"pending in a batch", func(d string) {
+			b := f.newBatch(cb, f.a, d)
+			mustStatus(t, f.call(cb, "POST", "/api/batch-inspections/"+b.ID+"/start", nil), http.StatusCreated)
+		}, http.StatusOK, nil},
+		{"skipped in a batch", func(d string) {
+			b := f.newBatch(cb, f.a, d)
+			mustStatus(t, f.call(cb, "POST", "/api/batch-inspections/"+b.ID+"/start", nil), http.StatusCreated)
+			mustStatus(t, f.call(cb, "POST", "/api/batch-inspections/"+b.ID+"/skip", nil), http.StatusCreated)
+		}, http.StatusConflict, []string{"batches"}},
+		{"left out of a batch", func(d string) {
+			b := f.newBatch(cb, f.a, f.h, d)
+			mustStatus(t, f.call(cb, "DELETE", "/api/batch-inspections/"+b.ID+"/hives/"+d, nil), http.StatusOK)
+		}, http.StatusConflict, []string{"batches"}},
+	} {
+		// From the lowest brood box only, where an undo puts the frames
+		// back, so the mother never runs out.
+		s := f.split(cb, f.h, f.body(map[string]any{"framesMoved": []any{map[string]any{"boxId": f.brood8, "count": 1}}}))
+		f.now = f.now.Add(time.Minute)
+		if n := f.count("hives", "id = ? AND updated_at = created_at", s.NewHiveID); n != 1 {
+			t.Errorf("%s: a new daughter counts as changed", tc.name)
+		}
+		tc.change(s.NewHiveID)
+		got := undo(s.SplitID)
+		if got.code != tc.want {
+			t.Errorf("%s: undo without force %d, want %d", tc.name, got.code, tc.want)
+		}
+		if tc.want == http.StatusConflict {
+			c := conflictOf(t, got.body)
+			if !slices.Equal(c.Reasons, tc.reasons) {
+				t.Errorf("%s: reasons %v, want %v", tc.name, c.Reasons, tc.reasons)
+			}
+			changed := slices.Contains(tc.reasons, "daughterChanged")
+			if changed && (c.DaughterChangedAt == nil || *c.DaughterChangedAt != store.FormatTime(f.now)) {
+				t.Errorf("%s: daughterChangedAt %v, want %s", tc.name, c.DaughterChangedAt, store.FormatTime(f.now))
+			}
+			if !changed && c.DaughterChangedAt != nil {
+				t.Errorf("%s: daughterChangedAt %s without the reason", tc.name, *c.DaughterChangedAt)
+			}
+		}
+		if tc.want == http.StatusConflict {
+			mustStatus(t, f.call(f.c, "DELETE", "/api/hives/"+f.h+"/splits/"+s.SplitID+"?force=true", nil), http.StatusOK)
+		}
+	}
+}
+
+// splitConflict is the body of a 409 of an undo.
+type splitConflict struct {
+	StatusCode        int      `json:"statusCode"`
+	Reasons           []string `json:"reasons"`
+	DaughterChangedAt *string  `json:"daughterChangedAt"`
+}
+
+func conflictOf(t *testing.T, body string) splitConflict {
+	t.Helper()
+	var c splitConflict
+	if err := json.Unmarshal([]byte(body), &c); err != nil || c.StatusCode != http.StatusConflict {
+		t.Fatalf("409 body %q: %v", body, err)
+	}
+	return c
 }
 
 type httpResult struct {
