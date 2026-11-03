@@ -15,6 +15,8 @@ import {
   offlineApiaries,
   offlineApiary,
   offlineHive,
+  offlineHiveById,
+  offlineHives,
   offlineMe,
   offlineRound,
   refreshRounds,
@@ -54,8 +56,13 @@ export const keys = {
   /** Hive IDs are UUIDs, so 'all' never clashes with hive. */
   allHives: ['hives', 'all'] as const,
   hive: (id: string) => ['hives', id] as const,
-  /** The hive for the form of a batch inspection: offline a minimal one from the snapshot, so not keys.hive. */
+  /**
+   * The hive for its page and the inspection forms: offline a minimal one
+   * from the snapshot, so not keys.hive (edit, boxes and split read that).
+   */
   formHive: (id: string) => ['hives', id, 'form'] as const,
+  /** The hives of an apiary from the snapshot only (the apiary page without network). */
+  offlineHivesOf: (apiaryId: string) => ['hives', 'offline', apiaryId] as const,
   inspections: ['inspections'] as const,
   inspectionsOf: (hiveId: string) => ['inspections', 'list', hiveId] as const,
   inspection: (id: string) => ['inspections', id] as const,
@@ -282,13 +289,34 @@ export function useHive(id: string | undefined) {
   return useQuery({ queryKey: keys.hive(id ?? ''), queryFn: () => api.hive(id!), enabled: !!id });
 }
 
-/** The hive for the form of a batch inspection; without network a minimal one from hives:<apiaryId>. */
-export function useFormHive(id: string | undefined, apiaryId: string) {
+/**
+ * The hive for its page and the inspection forms. Without an answer a
+ * minimal one from the snapshot (offlineAt set): from hives:<apiaryId> when
+ * the apiary is known (batch inspection), else from any hives:*.
+ */
+export function useFormHive(id: string | undefined, apiaryId?: string) {
   const qc = useQueryClient();
   return useQuery({
     queryKey: keys.formHive(id ?? ''),
-    queryFn: () => orOffline<Hive>(qc, keys.formHive(id!), () => api.hive(id!), () => offlineHive(apiaryId, id!)),
+    queryFn: () =>
+      orOffline<Hive>(
+        qc,
+        keys.formHive(id!),
+        () => api.hive(id!),
+        () => (apiaryId === undefined ? offlineHiveById(id!) : offlineHive(apiaryId, id!)),
+      ),
     enabled: !!id,
+    staleTime: fresh(10_000),
+  });
+}
+
+/** The active hives of an apiary as the device keeps them; enabled false skips reading. */
+export function useOfflineHives(apiaryId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.offlineHivesOf(apiaryId ?? ''),
+    queryFn: async () => (await offlineHives(apiaryId!).catch(() => null)) ?? { at: '', hives: [] },
+    enabled: enabled && !!apiaryId,
+    staleTime: 0,
   });
 }
 
@@ -662,6 +690,7 @@ export function useReplaceBoxes(hiveId: string) {
     onSuccess: async (hive) => {
       qc.setQueryData(keys.hive(hiveId), hive);
       await Promise.all([
+        qc.invalidateQueries({ queryKey: keys.formHive(hiveId) }),
         qc.invalidateQueries({ queryKey: keys.hivesOf(hive.apiaryId) }),
         qc.invalidateQueries({ queryKey: keys.actions }),
       ]);

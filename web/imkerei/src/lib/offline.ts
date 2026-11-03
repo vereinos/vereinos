@@ -252,16 +252,46 @@ export async function saveHives(apiaryId: string, hives: Hive[], now = new Date(
   await putSnapshot({ key: hivesKey(apiaryId), at: now.toISOString(), data });
 }
 
+/** The minimal hive of the snapshot: the stored fields, an empty score and when the snapshot was taken. */
+function minimalHive(h: StoredHive, at: string): Hive {
+  return {
+    id: h.id,
+    name: h.name,
+    status: h.status,
+    apiaryId: h.apiaryId,
+    inspectionType: h.inspectionType,
+    hiveScore: { overallScore: null, populationScore: null, storesScore: null, queenScore: null, warnings: [], confidence: 0 },
+    lastInspectionWarnings: [],
+    offlineAt: at,
+  };
+}
+
 /** A minimal hive from hives:<apiaryId> for the form of a batch inspection, null if it is not there. */
 export async function offlineHive(apiaryId: string, hiveId: string, now = new Date()): Promise<Hive | null> {
   const snap = await freshSnapshot<StoredHive[]>(hivesKey(apiaryId), now);
   const h = snap?.data.find((x) => x.id === hiveId);
-  if (!h) return null;
-  return {
-    ...h,
-    hiveScore: { overallScore: null, populationScore: null, storesScore: null, queenScore: null, warnings: [], confidence: 0 },
-    lastInspectionWarnings: [],
-  };
+  return snap && h ? minimalHive(h, snap.at) : null;
+}
+
+/** The hives of an apiary from hives:<apiaryId>, null without a fresh snapshot. */
+export async function offlineHives(apiaryId: string, now = new Date()): Promise<{ at: string; hives: StoredHive[] } | null> {
+  const snap = await freshSnapshot<StoredHive[]>(hivesKey(apiaryId), now);
+  return snap ? { at: snap.at, hives: snap.data } : null;
+}
+
+/**
+ * A hive of any fresh hives:* (one per listed apiary at most, see
+ * saveApiaries), for its page and the form without network; null if no
+ * snapshot has it.
+ */
+export async function offlineHiveById(hiveId: string, now = new Date()): Promise<Hive | null> {
+  for (const key of await snapshotKeys()) {
+    if (!key.startsWith('hives:')) continue;
+    const snap = await freshSnapshot<StoredHive[]>(key, now);
+    const h = snap?.data.find((x) => x.id === hiveId);
+    if (snap && h) return minimalHive(h, snap.at);
+  }
+  return null;
 }
 
 const openStatus = (s: Batch['status']) => s === 'DRAFT' || s === 'IN_PROGRESS';

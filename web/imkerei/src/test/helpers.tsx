@@ -3,7 +3,7 @@ import type { InitOptions } from 'i18next';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
-import { MemoryRouter, useLocation } from 'react-router';
+import { MemoryRouter, type NavigateFunction, useLocation, useNavigate } from 'react-router';
 import { afterEach } from 'vitest';
 import { createQueryClient } from '@/api/hooks';
 import { App } from '@/app';
@@ -29,9 +29,11 @@ export async function bindTab(me: Me, now?: Date) {
 }
 
 let currentPath = '/';
+let navigateTo: NavigateFunction | undefined;
 function PathProbe() {
   const l = useLocation();
   currentPath = l.pathname + l.search;
+  navigateTo = useNavigate();
   return null;
 }
 
@@ -39,6 +41,8 @@ export interface Rendered {
   container: HTMLElement;
   text: () => string;
   path: () => string;
+  /** Goes to path inside the app, keeping its query cache (as a link would). */
+  go: (path: string) => Promise<void>;
 }
 
 /** Renders the app at path with a fresh query cache and lets it load. */
@@ -65,7 +69,13 @@ export async function renderApp({
   );
   // /api/me binds the offline store (IndexedDB) before the pages load: more rounds.
   for (let i = 0; i < 3; i++) await flush();
-  return { container, text: () => container.textContent ?? '', path: () => currentPath };
+  const go = async (to: string) => {
+    await act(async () => {
+      await navigateTo?.(to);
+    });
+    await flush();
+  };
+  return { container, text: () => container.textContent ?? '', path: () => currentPath, go };
 }
 
 /** Lets pending promises and renders settle. */

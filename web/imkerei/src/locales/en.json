@@ -30,7 +30,7 @@
     "signIn": "Sign in"
   },
   "offline": {
-    "banner": "No connection. You see what is loaded already. The round and the batch inspection save on this device and send later; everything else needs the network again.",
+    "banner": "No connection. You see what is loaded already. The round, the batch inspection, new inspections and quick checks of a hive save on this device and send later; everything else needs the network again.",
     "reason": "Without a network, saving and deleting are not possible.",
     "snapshot": "Offline – as of {{time}}",
     "noRound": "The round of this apiary is not stored on this device.",
@@ -161,6 +161,13 @@
       "title": "Origin",
       "parent": "Split from",
       "offspring": "Splits"
+    },
+    "offline": {
+      "onlyOnline": "More about this hive needs the network.",
+      "waiting_one": "{{count}} entry of this hive waits to be sent",
+      "waiting_other": "{{count}} entries of this hive wait to be sent",
+      "inspectionQueued": "Inspection of {{name}} saved offline – it will be sent later.",
+      "quickCheckQueued": "Quick check of {{name}} saved offline – it will be sent later."
     }
   },
   "score": {

@@ -30,7 +30,7 @@
     "signIn": "Anmelden"
   },
   "offline": {
-    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Runde und Sammel-Durchsicht speichern auf dem Gerät und übertragen später; alles andere geht erst wieder mit Netz.",
+    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Runde, Sammel-Durchsicht, neue Durchsichten und Schnellkontrollen am Volk speichern auf dem Gerät und übertragen später; alles andere geht erst wieder mit Netz.",
     "reason": "Ohne Netz geht Speichern und Löschen nicht.",
     "snapshot": "Ohne Netz – Stand vom {{time}}",
     "noRound": "Die Runde dieses Standes ist auf diesem Gerät nicht gespeichert.",
@@ -161,6 +161,13 @@
       "title": "Herkunft",
       "parent": "Ableger von",
       "offspring": "Ableger"
+    },
+    "offline": {
+      "onlyOnline": "Weitere Angaben zum Volk gibt es nur mit Netz.",
+      "waiting_one": "{{count}} Eintrag dieses Volks wartet auf Übertragung",
+      "waiting_other": "{{count}} Einträge dieses Volks warten auf Übertragung",
+      "inspectionQueued": "Durchsicht für {{name}} ohne Netz gespeichert – wird später übertragen.",
+      "quickCheckQueued": "Schnellkontrolle für {{name}} ohne Netz gespeichert – wird später übertragen."
     }
   },
   "score": {
