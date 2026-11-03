@@ -56,7 +56,7 @@ describe('module menu', () => {
       { label: 'Stände', href: '/apiaries', icon: 'map', current: 'page' },
       { label: 'Völker', href: '/hives', icon: 'list', current: null },
       { label: 'Futtersorten', href: '/feed-types', icon: 'inventory', current: null },
-      { label: 'Behandlungsmittel', href: '/treatment-products', icon: 'inventory', current: null },
+      { label: 'Lager', href: '/inventory', icon: 'inventory', current: null },
     ]);
   });
 
@@ -64,13 +64,13 @@ describe('module menu', () => {
     seeded();
     const app = await renderApp({ path: '/apiaries', language: 'en' });
     expect(nav(app)?.getAttribute('lang')).toBe('en');
-    expect(entries(app).map((e) => e.label)).toEqual(['Apiaries', 'Hives', 'Feed types', 'Treatment products']);
+    expect(entries(app).map((e) => e.label)).toEqual(['Apiaries', 'Hives', 'Feed types', 'Stock']);
   });
 
   it.each([
-    ['read and write', [RIGHT_READ, RIGHT_WRITE], ['Stände', 'Völker', 'Futtersorten', 'Behandlungsmittel']],
-    ['read only', [RIGHT_READ], ['Stände', 'Völker', 'Futtersorten', 'Behandlungsmittel']],
-    ['read and print (nothing more yet)', [RIGHT_READ, PRINT], ['Stände', 'Völker', 'Futtersorten', 'Behandlungsmittel']],
+    ['read and write', [RIGHT_READ, RIGHT_WRITE], ['Stände', 'Völker', 'Futtersorten', 'Lager']],
+    ['read only', [RIGHT_READ], ['Stände', 'Völker', 'Futtersorten', 'Lager']],
+    ['read and print (nothing more yet)', [RIGHT_READ, PRINT], ['Stände', 'Völker', 'Futtersorten', 'Lager']],
     ['without the right to read', [RIGHT_WRITE, PRINT], []],
     ['no rights', [], []],
   ])('entries follow the rights: %s', async (_, rights, want) => {
@@ -89,7 +89,8 @@ describe('module menu', () => {
     ['/hives/h1/boxes', ['Völker']],
     ['/inspections/i1', ['Völker']],
     ['/feed-types', ['Futtersorten']],
-    ['/treatment-products', ['Behandlungsmittel']],
+    ['/inventory', ['Lager']],
+    ['/treatment-products', ['Lager']],
     ['/somewhere', []],
   ])('on %s the active entry is %j', async (path, want) => {
     seeded();

@@ -18,10 +18,17 @@ import type {
   Round,
   SplitInput,
   SplitResult,
+  StockItem,
+  StockItemChange,
+  StockItemInput,
+  StockLot,
+  StockMovement,
+  StockMovementInput,
   TreatmentProduct,
   TreatmentProductInput,
   UserFeedType,
   UserFeedTypeInput,
+  VeterinaryMedicineCatalog,
 } from '@/types';
 import { endOfLocalDay } from './schedule';
 import { signIn } from './session';
@@ -215,4 +222,22 @@ export const api = {
     request<TreatmentProduct>('PUT', `/api/treatment-products/${id(productId)}`, input),
   /** Treatments keep name and withdrawal period; only the link goes. */
   deleteTreatmentProduct: (productId: string) => request<void>('DELETE', `/api/treatment-products/${id(productId)}`),
+
+  /** The catalog of approved varroa treatments, fixed in the module. */
+  veterinaryMedicines: () => request<VeterinaryMedicineCatalog>('GET', '/api/veterinary-medicines'),
+  /** The own stock only; archived items too with includeArchived. */
+  stockItems: (includeArchived: boolean) =>
+    request<StockItem[]>('GET', `/api/inventory/items${includeArchived ? '?includeArchived=true' : ''}`),
+  createStockItem: (input: StockItemInput) => request<StockItem>('POST', '/api/inventory/items', input),
+  /** archived:true unlinks the product; there is no way back yet. */
+  updateStockItem: (itemId: string, change: StockItemChange) =>
+    request<StockItem>('PATCH', `/api/inventory/items/${id(itemId)}`, change),
+  /** Only without movements, else 409. */
+  deleteStockItem: (itemId: string) => request<void>('DELETE', `/api/inventory/items/${id(itemId)}`),
+  /** Newest first. */
+  stockMovements: (itemId: string) => request<StockMovement[]>('GET', `/api/inventory/items/${id(itemId)}/movements`),
+  createStockMovement: (itemId: string, input: StockMovementInput) =>
+    request<StockMovement>('POST', `/api/inventory/items/${id(itemId)}/movements`, input),
+  /** Lots with stock left, the one to expire first first. */
+  stockLots: (itemId: string) => request<StockLot[]>('GET', `/api/inventory/items/${id(itemId)}/lots`),
 };

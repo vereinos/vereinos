@@ -1,0 +1,135 @@
+import { expect, test } from '../../src/check.ts';
+import { day } from '../../src/i18n.ts';
+import { menuEntry, signIn, t } from './steps.ts';
+
+// 2d-ii-a: the stock of veterinary medicines. An own product (on its page,
+// reached from the stock) goes in as an item and out again (no movements:
+// delete); an item from the catalog gets a purchase of 1,1 l with supplier
+// and lot (expiring soon) and a removal, shows both in its history with
+// the lot, changes its note, goes offline (buttons off with the reason)
+// and is archived. A taken name or product (409) is in the unit tests.
+// Name and product are unique per person and all projects share one
+// person: each project takes its own medicine of the catalog.
+const CATALOG: Record<string, string> = {
+  'mobile-hell': 'formivar-60',
+  'mobile-dunkel': 'oxuvar-5-7',
+  'desktop-hell': 'oxybee',
+  'desktop-dunkel': 'varromed',
+};
+
+test('Lager', async ({ page, vos }, info) => {
+  const product = `Lagermittel ${info.project.name}`;
+  const catalogId = CATALOG[info.project.name] ?? 'formivar-60';
+  await signIn(page, vos);
+
+  await menuEntry(page, 'nav.inventory').click();
+  await expect(page.getByRole('heading', { level: 1, name: t('inventory.title') })).toBeVisible();
+  await expect(menuEntry(page, 'nav.inventory')).toHaveAttribute('aria-current', 'page');
+  await vos.check('Lager');
+
+  // An own product, then an item of it, deleted again while it has no movements.
+  await page.getByRole('link', { name: t('inventory.manageProducts'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('treatmentProducts.title') })).toBeVisible();
+  await expect(menuEntry(page, 'nav.inventory')).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('button', { name: t('treatmentProducts.create'), exact: true }).click();
+  const newProduct = page.getByRole('dialog', { name: t('treatmentProducts.createTitle') });
+  await newProduct.getByLabel(t('treatmentProducts.field.name'), { exact: true }).fill(product);
+  await newProduct.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await expect(newProduct).toBeHidden();
+  await page.getByRole('navigation', { name: t('nav.breadcrumbs') }).getByRole('link', { name: t('nav.inventory'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('inventory.title') })).toBeVisible();
+
+  await page.getByRole('button', { name: t('inventory.create'), exact: true }).first().click();
+  const create = page.getByRole('dialog', { name: t('inventory.createTitle') });
+  await create.getByLabel(t('inventory.field.fromProduct'), { exact: true }).check();
+  await create.getByLabel(t('inventory.field.product'), { exact: true }).selectOption({ label: product });
+  await expect(create.getByLabel(t('inventory.field.name'), { exact: true })).toHaveValue(product);
+  await expect(create.getByLabel(t('inventory.field.unit'), { exact: true })).toHaveValue('ml');
+  await vos.check('Posten aus eigenem Mittel');
+  await create.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await expect(create).toBeHidden();
+  await expect(page.getByRole('heading', { level: 3, name: product })).toBeVisible();
+  await page.getByRole('button', { name: t('inventory.delete', { name: product }), exact: true }).click();
+  const remove = page.getByRole('dialog', { name: t('inventory.deleteTitle', { name: product }) });
+  await vos.check('Posten löschen');
+  await remove.getByRole('button', { name: t('action.delete'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 3, name: product })).toBeHidden();
+
+  // An item from the catalog: unit fixed, withdrawal period from the leaflet.
+  await page.getByRole('button', { name: t('inventory.create'), exact: true }).first().click();
+  await expect(create.getByLabel(t('inventory.field.fromCatalog'), { exact: true })).toBeChecked();
+  await create.getByLabel(t('inventory.field.catalog'), { exact: true }).selectOption(catalogId);
+  const name = await create.getByLabel(t('inventory.field.name'), { exact: true }).inputValue();
+  expect(name).not.toBe('');
+  await create.getByLabel(t('inventory.field.withdrawal'), { exact: true }).fill('0');
+  await create.getByLabel(t('inventory.field.minQuantity'), { exact: true }).fill('2');
+  await create.getByLabel(t('inventory.field.minUnit'), { exact: true }).selectOption('l');
+  await vos.check('Posten aus dem Katalog');
+  await create.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await expect(create).toBeHidden();
+  const item = page.getByRole('listitem').filter({ has: page.getByRole('heading', { level: 3, name, exact: true }) });
+  await expect(item.getByText(t('inventory.stock', { quantity: `0 ${t('inventory.unit.ml')}` }))).toBeVisible();
+  await expect(item.getByText(t('inventory.belowMin'))).toBeVisible();
+
+  // A purchase of 1,1 l with supplier and a lot that expires soon.
+  await page.getByRole('button', { name: t('inventory.bookFor', { name }), exact: true }).click();
+  const book = page.getByRole('dialog', { name: t('inventory.movement.title', { name }) });
+  await book.getByLabel(t('inventory.movement.quantity'), { exact: true }).fill('1,1');
+  await book.getByLabel(t('inventory.movement.unit'), { exact: true }).selectOption('l');
+  await book.getByLabel(t('inventory.movement.supplier'), { exact: true }).fill('Apotheke am Markt');
+  await book.getByLabel(t('inventory.movement.lot'), { exact: true }).fill('AB12');
+  await book.getByLabel(t('inventory.movement.expiry'), { exact: true }).fill(day(20));
+  await vos.check('Erwerb buchen');
+  await book.getByRole('button', { name: t('inventory.movement.save'), exact: true }).click();
+  await expect(book).toBeHidden();
+  await expect(item.getByText(t('inventory.stock', { quantity: '1,1 l' }))).toBeVisible();
+
+  // A removal of 100 ml.
+  await page.getByRole('button', { name: t('inventory.bookFor', { name }), exact: true }).click();
+  await book.getByLabel(t('inventory.movement.ADJUSTMENT'), { exact: true }).check();
+  await book.getByLabel(t('inventory.movement.out'), { exact: true }).check();
+  await book.getByLabel(t('inventory.movement.quantity'), { exact: true }).fill('100');
+  await vos.check('Korrektur buchen');
+  await book.getByRole('button', { name: t('inventory.movement.save'), exact: true }).click();
+  await expect(book).toBeHidden();
+  await expect(item.getByText(t('inventory.stock', { quantity: '1 l' }))).toBeVisible();
+
+  await page.getByRole('button', { name: t('inventory.historyOf', { name }), exact: true }).click();
+  const history = page.getByRole('dialog', { name: t('inventory.detail.title', { name }) });
+  await expect(history.getByText(t('inventory.detail.lot', { lot: 'AB12' })).first()).toBeVisible();
+  await expect(history.getByText(t('inventory.detail.expiresSoon'), { exact: true })).toBeVisible();
+  await expect(history.getByText(new RegExp(`^${t('inventory.movement.ADJUSTMENT')} · `))).toBeVisible();
+  await vos.check('Verlauf');
+  await history.getByRole('button', { name: t('inventory.detail.close'), exact: true }).click();
+  await expect(history).toBeHidden();
+
+  await page.getByRole('button', { name: t('inventory.edit', { name }), exact: true }).click();
+  const edit = page.getByRole('dialog', { name: t('inventory.editTitle') });
+  await expect(edit.getByLabel(t('inventory.field.minQuantity'), { exact: true })).toHaveValue('2');
+  await expect(edit.getByLabel(t('inventory.field.minUnit'), { exact: true })).toHaveValue('l');
+  await edit.getByLabel(t('inventory.field.notes'), { exact: true }).fill('Im Keller');
+  await vos.check('Posten bearbeiten');
+  await edit.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await expect(edit).toBeHidden();
+
+  // Without network nothing writes, and the buttons say why.
+  await vos.offline(true);
+  const offlineBook = page.getByRole('button', { name: t('inventory.bookFor', { name }), exact: true });
+  await expect(offlineBook).toBeDisabled();
+  await expect(offlineBook).toHaveAccessibleDescription(t('inventory.offline'));
+  await vos.check('Lager ohne Netz');
+  await vos.offline(false);
+  await expect(offlineBook).toBeEnabled();
+
+  await page.getByRole('button', { name: t('inventory.archive', { name }), exact: true }).click();
+  const archive = page.getByRole('dialog', { name: t('inventory.archiveTitle', { name }) });
+  await expect(archive.getByText(t('inventory.archiveText'))).toBeVisible();
+  await vos.check('Archivieren');
+  await archive.getByRole('button', { name: t('inventory.archiveConfirm'), exact: true }).click();
+  await expect(item).toBeHidden();
+  await page.getByLabel(t('inventory.showArchived'), { exact: true }).check();
+  await expect(item).toBeVisible();
+  await expect(item.getByText(t('inventory.archivedBadge'), { exact: true })).toBeVisible();
+  await expect(item.getByRole('button', { name: t('inventory.bookFor', { name }) })).toHaveCount(0);
+  await vos.check('Archivierte Posten');
+});

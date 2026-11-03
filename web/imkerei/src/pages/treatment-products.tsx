@@ -2,7 +2,7 @@
 // apps/frontend/src/pages/treatment-products/treatment-products-page.tsx,
 // slimmed down like pages/feed-types.tsx: the built-in products to read,
 // one's own to create, change and delete, in a native <dialog>; without
-// ingredients and without the stock.
+// ingredients and without the stock (pages/inventory, linked in the crumbs).
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -292,7 +292,7 @@ export function TreatmentProductsPage() {
     <>
       <PageHeader
         title={t('treatmentProducts.title')}
-        crumbs={[{ label: t('nav.apiaries'), to: '/apiaries' }, { label: t('treatmentProducts.title') }]}
+        crumbs={[{ label: t('nav.inventory'), to: '/inventory' }, { label: t('treatmentProducts.title') }]}
         actions={addButton}
       />
       {write && offline.reason}

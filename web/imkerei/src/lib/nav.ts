@@ -15,7 +15,8 @@ const ITEMS: readonly NavItem[] = [
   { to: '/apiaries', labelKey: 'nav.apiaries', icon: 'map', right: RIGHT_READ },
   { to: '/hives', labelKey: 'nav.hives', icon: 'list', right: RIGHT_READ },
   { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'inventory', right: RIGHT_READ },
-  { to: '/treatment-products', labelKey: 'nav.treatmentProducts', icon: 'inventory', right: RIGHT_READ },
+  // Short: <vos-nav> has one text per entry and the mobile bar cuts long ones; the page carries the full name.
+  { to: '/inventory', labelKey: 'nav.inventory', icon: 'inventory', right: RIGHT_READ },
 ];
 
 /** The menu entries a person with these rights sees, in their order. */
@@ -31,6 +32,7 @@ export function activeItem(pathname: string): string | null {
   // Inspections belong to their hive.
   if (under(pathname, '/hives') || pathname.startsWith('/inspections/')) return '/hives';
   if (pathname === '/feed-types') return '/feed-types';
-  if (pathname === '/treatment-products') return '/treatment-products';
+  // The own products are managed from the stock.
+  if (pathname === '/inventory' || pathname === '/treatment-products') return '/inventory';
   return null;
 }

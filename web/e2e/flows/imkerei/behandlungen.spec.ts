@@ -13,7 +13,9 @@ test('Behandlungen', async ({ page, vos }, info) => {
   const product = `Oxalsäure ${info.project.name}`;
   await signIn(page, vos);
 
-  await menuEntry(page, 'nav.treatmentProducts').click();
+  // The own products are reached from the stock (menu entry "Lager").
+  await menuEntry(page, 'nav.inventory').click();
+  await page.getByRole('link', { name: t('inventory.manageProducts'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('treatmentProducts.title') })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: t('treatmentProducts.builtinTitle') })).toBeVisible();
   await vos.check('Behandlungsmittel');
