@@ -6,7 +6,6 @@ import {
   getMeta,
   getSnapshot,
   listCommands,
-  putCommand,
   putMeta,
   type QueueEntry,
   queueDelete,
@@ -15,6 +14,7 @@ import {
   SYNC_LOCK,
   undoDelete,
 } from './lib/queue';
+import { patchCommand } from './test/queue-store';
 import { createInspectionCommand, deleteInspectionCommand, queryOf, updateInspectionCommand } from './lib/save';
 import { action, apiary, FakeServer, hive, inspection, ME } from './test/fake-server';
 import { bindTab, button, click, flush, queryButton, renderApp } from './test/helpers';
@@ -120,7 +120,7 @@ async function waitingCreate(state: Partial<QueueEntry> = {}): Promise<QueueEntr
   const cmd = createInspectionCommand({ hiveId: 'h1', date: '2026-11-03T08:30:00.000Z', isAllDay: false, status: 'COMPLETED', notes: 'Neu' });
   const e = await enqueue({ ...cmd, kind: 'inspection.create' }, LABEL, 'h1');
   if (Object.keys(state).length === 0) return e;
-  await putCommand({ ...e, ...state });
+  await patchCommand({ ...e, ...state });
   return { ...e, ...state };
 }
 
@@ -174,14 +174,14 @@ describe('queueDelete', () => {
     ['a new one sent before without an answer', () => waitingCreate({ attempts: 1, status: 0, nextTryAt: NOW.getTime() + 60_000 }), async () => undefined],
     [
       'a refused edit',
-      async () => putCommand({ ...(await enqueue(edit('x'), LABEL, 'h1', { group: 'edit:i1' })), state: 'conflict', status: 409 }),
+      async () => patchCommand({ ...(await enqueue(edit('x'), LABEL, 'h1', { group: 'edit:i1' })), state: 'conflict', status: 409 }),
       async () => 'i1',
     ],
-    ['an edit being sent', async () => putCommand({ ...(await enqueue(edit('x'), LABEL, 'h1', { group: 'edit:i1' })), state: 'sending' }), async () => 'i1'],
+    ['an edit being sent', async () => patchCommand({ ...(await enqueue(edit('x'), LABEL, 'h1', { group: 'edit:i1' })), state: 'sending' }), async () => 'i1'],
     [
       'a refused delete',
       async () =>
-        putCommand({
+        patchCommand({
           ...(await enqueue({ ...deleteInspectionCommand('i1', { revertFrames: false, ifUpdatedAt: BASE }), kind: 'inspection.delete' }, LABEL, 'h1', { group: 'edit:i1' })),
           state: 'conflict',
           status: 409,
@@ -399,7 +399,7 @@ describe('deleting with network', () => {
     const server = seed(new FakeServer().install());
     // An edit that waits for its next try.
     const e = await enqueue(edit('wartet'), LABEL, 'h1', { group: 'edit:i1' });
-    await putCommand({ ...e, attempts: 1, nextTryAt: NOW.getTime() + 10 * 60_000 });
+    await patchCommand({ ...e, attempts: 1, nextTryAt: NOW.getTime() + 10 * 60_000 });
     await refreshQueue();
     const app = await renderApp({ path: '/inspections/i1' });
     await until(() => !!queryButton(app.container, 'Löschen'));
@@ -435,7 +435,7 @@ describe('entries of another account', () => {
     await stored();
     const server = seed(new FakeServer().install());
     const e = await enqueue(edit('von Anna'), LABEL, 'h1', { group: 'edit:i1' });
-    await putCommand({ ...e, attempts: 1, nextTryAt: NOW.getTime() + 10 * 60_000 });
+    await patchCommand({ ...e, attempts: 1, nextTryAt: NOW.getTime() + 10 * 60_000 });
     await refreshQueue();
     const app = await renderApp({ path: '/inspections/i1' });
     await until(() => !!queryButton(app.container, 'Löschen'));
@@ -564,7 +564,7 @@ describe('a refused delete in /queue', () => {
   it('with network the server list marks a waiting or refused delete', async () => {
     const server = new FakeServer().install();
     const e = await refused(server);
-    await putCommand({ ...e, state: 'conflict', status: 409 });
+    await patchCommand({ ...e, state: 'conflict', status: 409 });
     await refreshQueue();
     const app = await renderApp({ path: '/hives/h1' });
     const list = () => section(app.container, 'Durchsichten');

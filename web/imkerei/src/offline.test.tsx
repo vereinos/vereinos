@@ -10,14 +10,13 @@ import {
   initQueue,
   listCommands,
   MAX_ENTRIES,
-  putCommand,
   putSnapshot,
   QueueFullError,
   type QueueEntry,
   queueState,
-  removeCommand,
   snapshotKeys,
 } from './lib/queue';
+import { dropCommand, patchCommand, seedCommand } from './test/queue-store';
 import { createInspectionCommand, createQuickCheckCommand, type SaveCommand, submit, updateInspectionCommand } from './lib/save';
 import { signIn } from './lib/session';
 import { accountBound, accountUnbound, backoff, outcome, startSync, syncNow } from './lib/sync';
@@ -350,7 +349,7 @@ describe('sync', () => {
 
 describe('sync before /api/me', () => {
   it('sends nothing until the account is bound', async () => {
-    await enqueue(create('h1', 1000), LABEL, 'h1');
+    await seedCommand(create('h1', 1000), LABEL, 'h1');
     const sent: string[] = [];
     const stop = startSync({ send: async (e) => void sent.push(e.id) });
     await syncNow({ force: true });
@@ -413,13 +412,13 @@ describe('the offline store', () => {
     await bindAccount(ME);
     const broken = await enqueue(create('h1', 1000), LABEL, 'h1');
     const valid = await enqueue(create('h2', 2000), LABEL, 'h2');
-    await putCommand({ ...broken, attempts: NaN, nextTryAt: NOW.getTime() + DAY });
-    await putCommand({ ...valid, attempts: 2, nextTryAt: NOW.getTime() + 60_000 });
+    await patchCommand({ ...broken, attempts: NaN, nextTryAt: NOW.getTime() + DAY });
+    await patchCommand({ ...valid, attempts: 2, nextTryAt: NOW.getTime() + 60_000 });
     await initQueue(NOW.getTime());
     const after = await listCommands();
     expect(after.find((e) => e.id === broken.id)).toMatchObject({ attempts: 0, nextTryAt: 0, state: 'waiting' });
     expect(after.find((e) => e.id === valid.id)).toMatchObject({ attempts: 2, nextTryAt: NOW.getTime() + 60_000 });
-    await putCommand({ ...valid, attempts: -1, nextTryAt: Infinity });
+    await patchCommand({ ...valid, attempts: -1, nextTryAt: Infinity });
     await initQueue(NOW.getTime());
     expect((await listCommands()).find((e) => e.id === valid.id)).toMatchObject({ attempts: 0, nextTryAt: 0 });
   });
@@ -439,7 +438,7 @@ describe('the offline store', () => {
     expect((await snapshotKeys()).filter((k) => k.startsWith('batch:')).sort()).toEqual(['batch:b1', 'batch:by']);
 
     // After the run the group is empty: the next list lets it go.
-    for (const e of await listCommands()) await removeCommand(e.id);
+    for (const e of await listCommands()) await dropCommand(e.id);
     await saveApiaries({ apiaries: [apiary()], pendingMemberships: 0 }, NOW);
     expect((await snapshotKeys()).filter((k) => k.startsWith('batch:'))).toEqual(['batch:b1']);
   });
@@ -593,8 +592,7 @@ describe('the queue page', () => {
 
   it('lists kind, hive, apiary, time and state; discarding asks; no ID shows', async () => {
     const { waiting, quick } = await filled();
-    const { putCommand } = await import('./lib/queue');
-    await putCommand({ ...quick, state: 'conflict', status: 403 });
+    await patchCommand({ ...quick, state: 'conflict', status: 403 });
     const server = new FakeServer().install();
     server.fail['*'] = 0;
     setOnline(false);
@@ -625,8 +623,7 @@ describe('the queue page', () => {
 
   it('"Jetzt senden" sends a conflict again', async () => {
     const { quick } = await filled('h1', 'h2');
-    const { putCommand } = await import('./lib/queue');
-    await putCommand({ ...quick, state: 'conflict', status: 403 });
+    await patchCommand({ ...quick, state: 'conflict', status: 403 });
     const server = new FakeServer().install();
     seed(server);
     const app = await renderApp({ path: '/queue' });
@@ -696,7 +693,7 @@ describe('two accounts on one device', () => {
       const app = await renderApp({ path: '/apiaries' });
       await until(() => app.text().includes('Garten am Bach'));
       // An entry of the other account (another tab) comes after the failed bind.
-      await enqueue(create('h1', 1000), LABEL, 'h1');
+      await seedCommand(create('h1', 1000), LABEL, 'h1');
       for (let i = 0; i < 10; i++) await flush();
       expect(server.calls().filter((c) => c.startsWith('POST'))).toEqual([]);
       expect(await listCommands()).toHaveLength(1);
@@ -745,7 +742,7 @@ describe('two accounts on one device', () => {
     await syncNow();
     // The other tab:
     await bindAccount({ ...ME, account: 'someone-else' });
-    await enqueue(create('h1', 1000), LABEL, 'h1');
+    await seedCommand(create('h1', 1000), LABEL, 'h1');
     await syncNow({ force: true });
     expect(sent).toEqual([]);
     expect((await listCommands()).map((e) => e.state)).toEqual(['waiting']);
@@ -757,7 +754,7 @@ describe('two accounts on one device', () => {
     const e = await enqueue(create('h1', 1000), LABEL, 'h1');
     const stop = startSync({
       send: async (x) => {
-        await removeCommand(x.id);
+        await dropCommand(x.id);
         throw new ApiError(503);
       },
     });
@@ -837,7 +834,7 @@ describe('the account of the session', () => {
       // The store still holds the first account, as does this tab without accountUnbound.
       expect((await getMeta())?.account).toBe(ME.account);
       // An entry of the first account (its other tab) waits only now.
-      await enqueue(create('h1', 1000), LABEL, 'h1');
+      await seedCommand(create('h1', 1000), LABEL, 'h1');
       await syncNow();
       await syncNow({ force: true });
       expect(posts(server)).toEqual([]);
@@ -854,7 +851,7 @@ describe('the account of the session', () => {
     accountBound(ME.account!);
     await syncNow();
     accountUnbound();
-    const e = await enqueue(create('h1', 1000), LABEL, 'h1');
+    const e = await seedCommand(create('h1', 1000), LABEL, 'h1');
     await syncNow({ force: true });
     expect(sent).toEqual([]);
     accountBound(ME.account!);

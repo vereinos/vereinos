@@ -5,16 +5,15 @@ import {
   enqueue,
   getMeta,
   listCommands,
-  putCommand,
   putMeta,
   type QueueEntry,
   queueState,
   refreshQueue,
-  removeCommand,
   replaceCreate,
   setQueueState,
   SYNC_LOCK,
 } from './lib/queue';
+import { dropCommand, patchCommand } from './test/queue-store';
 import { accountUnbound, syncNow } from './lib/sync';
 import { batchInspectCommand, createInspectionCommand, createQuickCheckCommand } from './lib/save';
 import { apiary, FakeServer, feedType, hive, inspection, ME } from './test/fake-server';
@@ -73,7 +72,7 @@ async function waiting(over: Record<string, unknown> = {}, state: Partial<QueueE
   const e = await enqueue(created(over), LABEL, 'h1');
   if (Object.keys(state).length === 0) return e;
   const changed = { ...e, ...state };
-  await putCommand(changed);
+  await patchCommand(changed);
   await refreshQueue();
   return changed;
 }
@@ -137,7 +136,7 @@ describe('replaceCreate', () => {
     expect(await replaceCreate(e.body.id as string, { notes: 'Notiz B' }, LABEL)).toBe('conflict');
     expect(await listCommands()).toEqual([e]);
     expect(await replaceCreate('not-there', { notes: 'Notiz B' }, LABEL)).toBe('gone');
-    await removeCommand(e.id);
+    await dropCommand(e.id);
     expect(await replaceCreate(e.body.id as string, { notes: 'Notiz B' }, LABEL)).toBe('gone');
     // A step of a batch inspection is no inspection.create.
     const step = batchInspectCommand('b1', { hiveId: 'h1', date: NOW.toISOString() });
@@ -277,7 +276,7 @@ describe('a new inspection on the device', () => {
       [`${id}-0`, 'FEEDING', undefined],
       [`${id}-1`, 'NOTE', 'Rähmchen geprüft'],
     ]);
-    await putCommand({ ...e, state: 'conflict', status: 403 });
+    await patchCommand({ ...e, state: 'conflict', status: 403 });
     expect(await localInspection(id)).toMatchObject({ pending: false, conflict: true, unsent: true });
   });
 
@@ -395,7 +394,7 @@ describe('a new inspection with network', () => {
     await until(() => field<HTMLTextAreaElement>(app.container, 'Notizen')?.value === 'Notiz A');
     // Another tab sent it meanwhile.
     server.inspections.unshift(inspection({ id, hiveId: 'h1', date: e.body.date as string, notes: 'Notiz A vom Server' }));
-    await removeCommand(e.id);
+    await dropCommand(e.id);
     await type(field(app.container, 'Notizen'), 'Notiz B');
     await submit(app.container, 'Speichern');
     await until(() => status(app.container).includes('Die Durchsicht wurde inzwischen übertragen.'));
@@ -476,7 +475,7 @@ describe('"Neu erfassen" in /queue', () => {
     await stored();
     seed(new FakeServer().install());
     const quick = await enqueue({ ...createQuickCheckCommand({ hiveId: 'h1', apiaryId: 'a1', date: NOW.toISOString(), tags: [] }), kind: 'quickCheck.create' }, LABEL, 'h1');
-    await putCommand({ ...quick, state: 'conflict', status: 403 });
+    await patchCommand({ ...quick, state: 'conflict', status: 403 });
     const app = await renderApp({ path: '/queue' });
     await until(() => !!queryButton(app.container, 'Neu erfassen'));
     await click(button(app.container, 'Neu erfassen'));
@@ -486,7 +485,7 @@ describe('"Neu erfassen" in /queue', () => {
     await app.go('/queue');
     const entries = () => [...app.container.querySelectorAll('main ul > li, ul[aria-label] > li')].filter((li) => li.textContent?.includes('Neu erfassen'));
     await until(() => entries().length === 2);
-    await removeCommand(e.id);
+    await dropCommand(e.id);
     const again = entries().find((li) => !li.textContent?.includes('Schnellkontrolle'));
     await click(button(again!, 'Neu erfassen'));
     await until(() => app.path() === '/hives/h1/inspections/create');
