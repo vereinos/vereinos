@@ -196,7 +196,7 @@ describe('recording a planned inspection without network', () => {
     expect(named(section(app.container, 'Geplante Durchsichten')!, 'Durchsicht erfassen')).toBeUndefined();
     app.container.remove();
     app = await renderApp({ path: '/inspections/p1/edit' });
-    await until(() => app.text().includes('kann ohne Netz nicht erfasst werden'));
+    await until(() => app.text().includes('die nicht auf dem Gerät sind'));
     expect(app.container.querySelector('textarea')).toBeNull();
     expect(button(app.container, 'Zurück zum Volk').getAttribute('href')).toBe('/hives/h1');
     app.container.remove();
@@ -301,6 +301,29 @@ describe('sync of plans', () => {
     expect(plans[0]).toMatchObject({ notes: 'Honigraum', hiveId: 'h1' });
     expect(kept).toEqual(['a1']);
     stop();
+  });
+
+  it('a move that went through hands its updatedAt to a later plan.record without one', async () => {
+    await stored();
+    const server = seed(new FakeServer().install());
+    await enqueue({ ...planRescheduleCommand('p1', { date: '2026-11-05T11:00:00.000Z' }), kind: 'plan.reschedule' }, LABEL, 'h1');
+    vi.setSystemTime(new Date(NOW.getTime() + 60_000));
+    await enqueue({ ...planRecordCommand('p1', { status: 'COMPLETED', notes: 'Erledigt' }), kind: 'plan.record' }, LABEL, 'h1');
+    const answers: unknown[] = [];
+    const answer = server.fetch.getMockImplementation()!;
+    server.fetch.mockImplementation(async (input, init) => {
+      const r = await answer(input, init);
+      if (init?.method === 'PATCH') answers.push(await r.clone().json());
+      return r;
+    });
+    await syncNow({ force: true });
+    await until(async () => (await listCommands()).length === 0);
+    const [move, record] = server.sent.filter((s) => s.method === 'PATCH');
+    expect(move!.body).not.toHaveProperty('ifUpdatedAt');
+    const movedAt = (answers[0] as { updatedAt: string }).updatedAt;
+    expect(movedAt).not.toBe(BASE);
+    expect(record!.body).toMatchObject({ ifOpen: true, status: 'COMPLETED', ifUpdatedAt: movedAt });
+    expect(server.inspections.find((i) => i.id === 'p1')).toMatchObject({ status: 'COMPLETED', notes: 'Erledigt' });
   });
 
   it('keepPlans only for those who may edit hives there, with network and the store of the bound account', async () => {

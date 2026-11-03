@@ -110,8 +110,8 @@ function section(root: ParentNode, heading: string): HTMLElement | undefined {
 const status = (root: ParentNode) => [...root.querySelectorAll('[role="status"]')].map((e) => e.textContent ?? '').join(' ');
 const chip = () => document.querySelector('[aria-live="polite"] a[href="/queue"]')?.textContent ?? '';
 const writes = (server: FakeServer) => server.calls().filter((c) => !c.startsWith('GET'));
-/** A wait after a failure far ahead: with network the entry stays in the queue. */
-const LATER = { attempts: 1, nextTryAt: NOW.getTime() + 60 * 60_000 };
+/** A wait after a failure (at most MAX_WAIT_MS, else initQueue resets it): with network the entry stays in the queue. */
+const LATER = { attempts: 1, nextTryAt: NOW.getTime() + 10 * 60_000 };
 
 describe('replaceCreate', () => {
   it('replaces the body of a waiting create and keeps id, hive, createdAt, group and the number of entries', async () => {

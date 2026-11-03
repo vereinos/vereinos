@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiary, FakeServer, hive, inspection, UUID_V4 } from './test/fake-server';
-import { button, click, controls, field, queryButton, renderApp, type } from './test/helpers';
+import { listCommands } from './lib/queue';
+import { button, click, controls, field, flush, queryButton, renderApp, type } from './test/helpers';
 import { setOnline } from './test/setup';
 import type { ApiaryRole, QuickCheck, RoundHive } from './types';
 
@@ -75,6 +76,15 @@ const LAST = {
   storesFrames: 3,
 };
 
+/** Flushes until check holds; IndexedDB takes a few rounds. */
+async function until(check: () => boolean | Promise<boolean>, rounds = 60) {
+  for (let i = 0; i < rounds; i++) {
+    if (await check()) return;
+    await flush();
+  }
+  throw new Error('condition not met');
+}
+
 describe('round', () => {
   it('prefills frames and temperament from the last inspection, never the sightings', async () => {
     const server = new FakeServer().install();
@@ -117,6 +127,7 @@ describe('round', () => {
       date: NOW.toISOString(),
       isAllDay: false,
       status: 'COMPLETED',
+      ifOpen: true,
       observations: {
         queenSeen: true,
         eggsFrames: 1,
@@ -130,6 +141,32 @@ describe('round', () => {
     expect(app.text()).toContain('Volk 1 gespeichert.');
     expect(app.text()).toContain('Volk 2 von 2 · 1 erledigt');
     expect(document.activeElement?.textContent).toBe('Volk 2');
+
+    // Saving the same hive again changes the round's own inspection: no precondition.
+    await click(button(app.container, 'Voriges Volk'));
+    await click(tile(app.container, 'Königin gesehen'));
+    await click(button(app.container, 'Speichern und weiter'));
+    expect(server.sent.map((s) => `${s.method} ${s.path}`)).toEqual(['PATCH /api/inspections/i1', 'PATCH /api/inspections/i1']);
+    expect(server.sent[1]!.body).not.toHaveProperty('ifOpen');
+  });
+
+  it('a plan completed elsewhere meanwhile stays as it is: the queued completion is a conflict on /queue', async () => {
+    const server = new FakeServer().install();
+    seed(server, [roundHive({ id: 'h1', name: 'Volk 1', openInspectionId: 'i1' }), roundHive({ id: 'h2', name: 'Volk 2' })]);
+    server.inspections = [inspection({ id: 'i1', date: '2026-11-02T16:00:00.000Z', status: 'SCHEDULED', isAllDay: false })];
+    const app = await renderApp({ path: '/apiaries/a1/round' });
+    setOnline(false);
+    await click(button(app.container, 'Speichern und weiter'));
+    await until(() => app.text().includes('Ohne Netz gespeichert: Volk 1.'));
+    // Someone else completed it with other findings.
+    Object.assign(server.inspections[0]!, { status: 'COMPLETED', notes: 'erledigt von Anna' });
+    setOnline(true);
+    await until(async () => (await listCommands())[0]?.state === 'conflict');
+    expect(server.inspections[0]!.notes).toBe('erledigt von Anna');
+    app.container.remove();
+    const q = await renderApp({ path: '/queue' });
+    await until(() => q.text().includes('Die Durchsicht wurde inzwischen erledigt oder abgesagt.'));
+    expect(q.text()).toContain('Volk 1');
   });
 
   it('creates with an id of the client; saving the hive again PATCHes that id', async () => {

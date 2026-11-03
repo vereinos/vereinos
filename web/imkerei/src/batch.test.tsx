@@ -340,6 +340,7 @@ describe('batch inspection', () => {
     expect(sent(server).slice(-2)).toEqual([`POST ${INSPECT}`, 'PATCH /api/inspections/i9']);
     expect(server.lastBody('PATCH', '/api/inspections/i9')).toEqual({
       status: 'CANCELLED',
+      ifOpen: true,
     });
     expect(app.text()).toContain('Sammel-Durchsicht fertig');
   });

@@ -6,7 +6,8 @@ import { createApiary, createHive, names, signIn, t } from './steps.ts';
 // hives; "Sammel-Durchsicht" opened online keeps round and hives on the
 // device → network off → create and start, hive 1 saved with the form,
 // hive 2 "Jetzt nicht", hive 3 left out, hive 2 saved → the end, chip
-// "6 warten" → network on → the chip goes, no open batch at the apiary,
+// "6 warten" → network on → the offline note and the chip go without a
+// reload, no open batch at the apiary,
 // hives 1 and 2 each have an inspection.
 test('Sammel-Durchsicht ohne Netz', async ({ page, vos }, info) => {
   const n = names(info, 'Sammel offline');
@@ -87,8 +88,9 @@ test('Sammel-Durchsicht ohne Netz', async ({ page, vos }, info) => {
   await expect(chip).toBeVisible();
   await vos.check('Ohne Netz: fertig, 6 warten');
 
-  // Network back: the steps go, the chip goes.
+  // Network back: the note on the missing connection goes without a reload, the steps go, the chip goes.
   await vos.offline(false);
+  await expect(page.getByText(t('offline.banner'))).toHaveCount(0);
   await expect(anyChip).toHaveCount(0, { timeout: 30_000 });
   await vos.check('Wieder mit Netz: übertragen');
 
