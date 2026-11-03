@@ -43,6 +43,37 @@ export function toActionInput(a: Action): ActionInput {
   return a.notes === undefined ? { type: a.type, details } : { type: a.type, notes: a.notes, details };
 }
 
+/** Sorted keys, so the order of the fields does not count. */
+function canonical(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonical);
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(
+      Object.keys(v)
+        .sort()
+        .map((k) => [k, canonical((v as Record<string, unknown>)[k])]),
+    );
+  }
+  return v;
+}
+
+/** Whether two actions have the same kind, notes and details. */
+export function sameAction(a: ActionInput, b: ActionInput): boolean {
+  return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+}
+
+/**
+ * Whether the actions of a form hold a treatment that is new or changed
+ * against start (the actions it began with, by key). Treatments need the
+ * network; unchanged ones may wait in the offline queue with the rest.
+ */
+export function hasNewTreatment(items: { key: string; input: ActionInput }[], start: ReadonlyMap<string, ActionInput>): boolean {
+  return items.some((i) => {
+    if (i.input.type !== 'TREATMENT') return false;
+    const before = start.get(i.key);
+    return !before || !sameAction(before, i.input);
+  });
+}
+
 /** Whether an inspection put frames on the boxes, which deleting it may take back. */
 export function hasFrames(actions: { type: string }[]): boolean {
   return actions.some((a) => a.type === 'FRAME');
@@ -85,10 +116,18 @@ export function actionSummary(a: Pick<Action, 'type' | 'details'>, t: T, lang: s
         ? t('actionSummary.statusFromTo', { from: t(`hiveStatus.${from}`), to: t(`hiveStatus.${to}`) })
         : t(`hiveStatus.${to}`);
     }
-    case 'TREATMENT':
-      return typeof d.quantity === 'number'
-        ? t('actionSummary.treatment', { amount: num(d.quantity), unit: unit(d.unit), product: str(d.product) })
-        : str(d.product);
+    case 'TREATMENT': {
+      const base =
+        typeof d.quantity === 'number'
+          ? t('actionSummary.treatment', {
+              amount: num(d.quantity),
+              unit: d.unit === 'pcs' ? t('unit.pcs') : unit(d.unit),
+              product: str(d.product),
+            })
+          : str(d.product);
+      const lot = str(d.lotNumber);
+      return lot ? `${base} ${t('actionSummary.lot', { lot })}` : base;
+    }
     case 'BOX_CONFIGURATION':
       return typeof d.totalBoxes === 'number'
         ? t('actionSummary.boxes', { count: d.totalBoxes, frames: typeof d.totalFrames === 'number' ? d.totalFrames : 0 })

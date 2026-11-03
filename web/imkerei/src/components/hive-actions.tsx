@@ -5,7 +5,7 @@ import { Plus, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
-import { useActions, useCreateAction, useDeleteAction, useFeedTypes, useUpdateAction } from '@/api/hooks';
+import { useActions, useCreateAction, useDeleteAction, useFeedTypes, useTreatmentProducts, useUpdateAction } from '@/api/hooks';
 import { actionSummary, isEditable, toActionInput } from '@/lib/actions';
 import { type Action, type Hive, splitDetailsOf } from '@/types';
 import { ActionDialog } from './action-form';
@@ -21,9 +21,20 @@ type Editing = { action?: Action } | null;
  * The actions of a hive. canEdit allows changing them; a SPLIT changes only
  * date and notes and has no delete (that would leave both hives and look
  * like undo), but "Rückgängig" when the other hive is known. canForce
- * (owners) may undo a split whose daughter has records of its own.
+ * (owners) may undo a split whose daughter has records of its own. foreign
+ * says the apiary is someone else's (for the treatment products of its keeper).
  */
-export function HiveActions({ hive, canEdit, canForce = false }: { hive: Hive; canEdit: boolean; canForce?: boolean }) {
+export function HiveActions({
+  hive,
+  canEdit,
+  canForce = false,
+  foreign = false,
+}: {
+  hive: Hive;
+  canEdit: boolean;
+  canForce?: boolean;
+  foreign?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const actions = useActions(hive.id);
   const feedTypes = useFeedTypes(canEdit ? hive.apiaryId : undefined);
@@ -32,6 +43,8 @@ export function HiveActions({ hive, canEdit, canForce = false }: { hive: Hive; c
   const remove = useDeleteAction();
   const offline = useOfflineReason();
   const [editing, setEditing] = useState<Editing>(null);
+  // Loaded when the dialog opens: most visits of a hive record no treatment.
+  const products = useTreatmentProducts(canEdit && editing !== null ? hive.apiaryId : undefined);
   const [deleting, setDeleting] = useState<Action | null>(null);
   const [editingSplit, setEditingSplit] = useState<Action | null>(null);
   const [undoing, setUndoing] = useState<Action | null>(null);
@@ -126,6 +139,9 @@ export function HiveActions({ hive, canEdit, canForce = false }: { hive: Hive; c
             atInspection={!!current?.inspectionId}
             feedTypes={feedTypes.data ?? []}
             feedTypesStatus={feedTypes.status}
+            treatmentProducts={products.data ?? []}
+            treatmentProductsStatus={products.status}
+            foreign={foreign}
             busy={create.isPending || update.isPending}
             error={create.error ?? update.error}
             saveDisabled={!offline.online}

@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
 import { detectLanguage, LANGUAGES } from './i18n';
-import { action, apiary, box, EMPTY_OBSERVATIONS, FakeServer, feedType, hive, inspection } from './test/fake-server';
-import { button, click, field, renderApp, submit, type } from './test/helpers';
+import { action, apiary, box, BUILTIN_PRODUCTS, EMPTY_OBSERVATIONS, FakeServer, feedType, hive, inspection, treatmentProduct } from './test/fake-server';
+import { button, click, field, flush, renderApp, submit, type } from './test/helpers';
 import { setOnline } from './test/setup';
 import {
   ACTION_TYPES,
+  APPLICATION_METHODS,
   BOX_TYPES,
   BOX_VARIANTS,
   BUILTIN_FEED_TYPES,
@@ -16,6 +17,8 @@ import {
   HIVE_STATUSES,
   MAINTENANCE_COMPONENTS,
   MAINTENANCE_STATUSES,
+  PHYSICAL_FORMS,
+  TREATMENT_UNITS,
 } from './types';
 
 function keys(obj: object, prefix = ''): string[] {
@@ -52,6 +55,9 @@ describe('names', () => {
     ...MAINTENANCE_COMPONENTS.map((c) => `maintenance.component.${c}`),
     ...MAINTENANCE_STATUSES.map((c) => `maintenance.status.${c}`),
     ...HIVE_STATUSES.map((c) => `hiveStatus.${c}`),
+    ...TREATMENT_UNITS.map((u) => `unit.${u}`),
+    ...PHYSICAL_FORMS.map((f) => `physicalForm.${f}`),
+    ...APPLICATION_METHODS.map((m) => `applicationMethod.${m}`),
   ];
 
   it('cover all 19 variants', () => {
@@ -263,6 +269,54 @@ describe('screens', () => {
       await renderApp({ path: '/feed-types', language, i18nOptions });
       setOnline(false);
       await visit(['/feed-types', '/apiaries/a1', '/hives/h3'], language, i18nOptions);
+      expect(missing).toEqual([]);
+    }, 30_000);
+
+    // Treatments: the page of products with its form, the dialog with every product and hint, also offline.
+    it(`render treatments in ${language} without missing keys`, async () => {
+      const { missing, i18nOptions } = missingKeys();
+      const server = new FakeServer().install();
+      seed(server);
+      server.treatmentProducts = [treatmentProduct({ applicationMethod: null, withdrawalPeriodDays: null })];
+      server.actions.push(
+        action({ id: 'y8', type: 'TREATMENT', details: { type: 'TREATMENT', product: 'Apivar', quantity: 2, unit: 'pcs', lotNumber: 'L1' } }),
+      );
+      await visit(['/treatment-products', '/hives/h1'], language, i18nOptions);
+      const app = await renderApp({ path: '/treatment-products', language, i18nOptions });
+      await click(button(app.container, language === 'de' ? 'Mittel anlegen' : 'Add product'));
+      const d = app.container.querySelector('dialog[open]')!;
+      const [form, method] = [...d.querySelectorAll('select')];
+      for (const f of PHYSICAL_FORMS) await type(form!, f);
+      for (const m of APPLICATION_METHODS) await type(method!, m);
+      await type(field(d, language === 'de' ? 'Wartezeit in Tagen (optional)' : 'Withdrawal period in days (optional)'), '400');
+      await type(field(d, language === 'de' ? 'Dichte in g/ml (optional)' : 'Density in g/ml (optional)'), '11');
+      await submit(d, language === 'de' ? 'Speichern' : 'Save');
+      await type(field(d, 'Name'), 'x');
+      await submit(d, language === 'de' ? 'Speichern' : 'Save');
+      await type(field(d, 'Name'), 'Oxalsäure 3,5 %');
+      await type(field(d, language === 'de' ? 'Wartezeit in Tagen (optional)' : 'Withdrawal period in days (optional)'), '');
+      await type(field(d, language === 'de' ? 'Dichte in g/ml (optional)' : 'Density in g/ml (optional)'), '');
+      await submit(d, language === 'de' ? 'Speichern' : 'Save');
+      // The dialog: every product with its hint, the free name, at the hive and at an inspection, offline too.
+      for (const path of ['/hives/h1', '/hives/h1/inspections/create']) {
+        const page = await renderApp({ path, language, i18nOptions });
+        await click(button(page.container, language === 'de' ? (path.includes('create') ? 'Aktion hinzufügen' : 'Aktion erfassen') : path.includes('create') ? 'Add action' : 'Record action'));
+        const dlg = page.container.querySelector('dialog[open]')!;
+        await type(dlg.querySelector('select')!, 'TREATMENT');
+        await flush();
+        const product = [...dlg.querySelectorAll<HTMLSelectElement>('select')].find((x) => x.querySelector('optgroup'))!;
+        for (const p of [...BUILTIN_PRODUCTS.map((x) => x.id), '__OTHER__']) await type(product, p);
+        await click(dlg.querySelector('button[type="submit"]'));
+        setOnline(false);
+        await flush();
+        setOnline(true);
+      }
+      server.fail['GET /api/treatment-products'] = 500;
+      const failed = await renderApp({ path: '/hives/h1', language, i18nOptions });
+      await click(button(failed.container, language === 'de' ? 'Aktion erfassen' : 'Record action'));
+      await type(failed.container.querySelector<HTMLSelectElement>('dialog[open] select')!, 'TREATMENT');
+      setOnline(false);
+      await flush();
       expect(missing).toEqual([]);
     }, 30_000);
 

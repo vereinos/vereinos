@@ -24,6 +24,7 @@ import { InspectionDetailPage } from '@/pages/inspection-detail';
 import { QueuePage } from '@/pages/queue';
 import { RoundPage } from '@/pages/round/round-page';
 import { SplitWizardPage } from '@/pages/split-wizard';
+import { TreatmentProductsPage } from '@/pages/treatment-products';
 import { clearExpired } from '@/lib/drafts';
 import { initQueue } from '@/lib/queue';
 import { startSync } from '@/lib/sync';
@@ -76,6 +77,7 @@ export function App() {
         <Route path="/apiaries/:id/batch/new" element={<BatchNewPage />} />
         <Route path="/batch-inspections/:id/inspect" element={<BatchInspectPage />} />
         <Route path="/feed-types" element={<FeedTypesPage />} />
+        <Route path="/treatment-products" element={<TreatmentProductsPage />} />
         <Route path="/queue" element={<QueuePage />} />
         <Route path="/hives" element={<HiveListPage />} />
         <Route path="/hives/create" element={<HiveCreatePage />} />

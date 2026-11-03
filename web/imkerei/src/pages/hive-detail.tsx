@@ -445,7 +445,7 @@ export function HiveDetailPage() {
 
       <Lineage hive={h} />
 
-      <HiveActions hive={h} canEdit={canEdit} canForce={manageApiary(a?.role)} />
+      <HiveActions hive={h} canEdit={canEdit} canForce={manageApiary(a?.role)} foreign={a?.role !== 'OWNER'} />
 
       {canEdit && (
         <ConfirmDialog

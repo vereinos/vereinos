@@ -10,7 +10,7 @@
 // them with their id and author.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type FieldErrors, type UseFormRegister, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
@@ -19,7 +19,16 @@ import { z } from 'zod';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Textarea } from '@vereinos/ui/components/textarea';
-import { useApiary, useFeedTypes, useFormHive, useInspection, useQueuedCreate, useReplaceCreate, useSubmit } from '@/api/hooks';
+import {
+  useApiary,
+  useFeedTypes,
+  useFormHive,
+  useInspection,
+  useQueuedCreate,
+  useReplaceCreate,
+  useSubmit,
+  useTreatmentProducts,
+} from '@/api/hooks';
 import { ActionDialog } from '@/components/action-form';
 import { ActionButtons, ActionItem } from '@/components/action-list';
 import { Field, selectClass } from '@/components/field';
@@ -27,8 +36,9 @@ import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
 import { ErrorView, ForbiddenPage, Loading, MutationError, statusOf } from '@/components/states';
 import { formatDateTime, localDay, localTime, toInstant } from '@/lib/format';
-import { actionSummary, isEditable, toActionInput } from '@/lib/actions';
+import { actionSummary, hasNewTreatment, isEditable, toActionInput } from '@/lib/actions';
 import { createdInspection, inspectionOf, isCreateOf, type LocalInspection } from '@/lib/insp-local';
+import { useOnline } from '@/lib/online';
 import { ownEntries, refreshQueue, useQueue } from '@/lib/queue';
 import { discard } from '@/lib/sync';
 import { createInspectionCommand, isEdit, updateInspectionCommand } from '@/lib/save';
@@ -193,9 +203,9 @@ interface Item {
 /** The actions of the inspection, kept in the form until it is saved; changed says whether the PATCH sends them. */
 function useActionItems(initial: Inspection | undefined) {
   const next = useRef(0);
-  const [items, setItems] = useState<Item[]>(() =>
-    (initial?.actions ?? []).map((a) => ({ key: a.id, input: toActionInput(a) })),
-  );
+  const [start] = useState<Item[]>(() => (initial?.actions ?? []).map((a) => ({ key: a.id, input: toActionInput(a) })));
+  const [items, setItems] = useState<Item[]>(start);
+  const [before] = useState(() => new Map(start.map((i) => [i.key, i.input])));
   const [changed, setChanged] = useState(false);
   const update = (f: (list: Item[]) => Item[]) => {
     setItems(f);
@@ -204,6 +214,8 @@ function useActionItems(initial: Inspection | undefined) {
   return {
     items,
     changed,
+    /** A new or changed treatment: it needs the network, the offline queue does not take it. */
+    newTreatment: hasNewTreatment(items, before),
     add: (input: ActionInput) => update((l) => [...l, { key: `new-${next.current++}`, input }]),
     replace: (key: string, input: ActionInput) => update((l) => l.map((i) => (i.key === key ? { key, input } : i))),
     remove: (key: string) => update((l) => l.filter((i) => i.key !== key)),
@@ -293,6 +305,7 @@ export function InspectionForm({
   more,
   queue = false,
   prefill,
+  foreign = false,
 }: {
   hive: Hive;
   initial?: Inspection;
@@ -306,6 +319,8 @@ export function InspectionForm({
   more?: (offline: { online: boolean; describedBy: string | undefined }) => ReactNode;
   /** Saving goes into the offline queue without network (the batch inspection). */
   queue?: boolean;
+  /** The apiary is someone else's: the treatment products are its keeper's. */
+  foreign?: boolean;
 }) {
   const { t } = useTranslation();
   const offline = useOfflineReason({ queue });
@@ -313,6 +328,11 @@ export function InspectionForm({
   const start = initial ?? prefill;
   const actions = useActionItems(start);
   const [editing, setEditing] = useState<{ key?: string } | null>(null);
+  // Loaded when the dialog opens: most inspections record no treatment.
+  const products = useTreatmentProducts(editing !== null ? hive.apiaryId : undefined);
+  const network = useOnline();
+  const treatmentOffline = !network && actions.newTreatment;
+  const treatmentId = useId();
   const mode = hive.inspectionType;
   const schema = useMemo(() => schemaFor(mode), [mode]);
   const {
@@ -454,8 +474,17 @@ export function InspectionForm({
       </Field>
 
       {offline.reason}
+      {treatmentOffline && (
+        <p id={treatmentId} className="text-body-small text-on-surface-variant">
+          {t('actionForm.treatment.offline')}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || !offline.online} aria-describedby={offline.describedBy}>
+        <Button
+          type="submit"
+          disabled={busy || !offline.online || treatmentOffline}
+          aria-describedby={treatmentOffline ? treatmentId : offline.describedBy}
+        >
           {submitLabel}
         </Button>
         {onCancel && (
@@ -474,6 +503,9 @@ export function InspectionForm({
       atInspection
       feedTypes={feedTypes.data ?? []}
       feedTypesStatus={feedTypes.status}
+      treatmentProducts={products.data ?? []}
+      treatmentProductsStatus={products.status}
+      foreign={foreign}
       submitLabel={t('actionForm.apply')}
       onClose={() => setEditing(null)}
       onSave={(input) => {
@@ -532,6 +564,7 @@ export function InspectionCreatePage() {
       <InspectionForm
         hive={h}
         prefill={prefill ? createdInspection(prefill) : undefined}
+        foreign={a.role !== 'OWNER'}
         submitLabel={t('action.save')}
         busy={save.isPending}
         onSubmit={(input) => {
@@ -666,6 +699,7 @@ export function InspectionEditPage() {
             key={gone ? 'gone' : 'first'}
             hive={h}
             initial={ins}
+            foreign={a.role !== 'OWNER'}
             submitLabel={t('action.save')}
             busy={save.isPending || replace.isPending}
             onSubmit={(input) =>
