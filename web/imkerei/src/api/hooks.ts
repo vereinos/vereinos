@@ -40,6 +40,7 @@ import {
   enqueue,
   groupWaits,
   listCommands,
+  ownEntries,
   queueable,
   type QueueEntry,
   type QueueLabel,
@@ -548,12 +549,18 @@ export function useReplaceCreate() {
 /**
  * The refused inspection.create "Neu erfassen" starts from (id of the
  * entry), read once from the queue: discarding it after saving does not
- * empty the form. null when it is gone or of another kind.
+ * empty the form. null when it is gone, of another kind or not this tab's
+ * (ownEntries).
  */
 export function useQueuedCreate(entryId: string | undefined) {
+  const { wrongAccount } = useQueue();
   return useQuery({
-    queryKey: ['queue-entry', entryId ?? ''],
-    queryFn: async () => (await listCommands().catch(() => [])).find((e) => e.id === entryId && e.kind === 'inspection.create') ?? null,
+    // Whose the entries are counts as in editState: after a 412 the form is read anew, empty.
+    queryKey: ['queue-entry', entryId ?? '', wrongAccount ? '!' : (boundAccount() ?? '-')],
+    queryFn: async () =>
+      (await ownEntries().catch(() => false))
+        ? ((await listCommands().catch(() => [])).find((e) => e.id === entryId && e.kind === 'inspection.create') ?? null)
+        : null,
     enabled: entryId !== undefined,
     staleTime: Infinity,
     gcTime: 0,

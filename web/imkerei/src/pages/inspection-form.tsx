@@ -29,7 +29,7 @@ import { ErrorView, ForbiddenPage, Loading, MutationError, statusOf } from '@/co
 import { formatDateTime, localDay, localTime, toInstant } from '@/lib/format';
 import { actionSummary, isEditable, toActionInput } from '@/lib/actions';
 import { createdInspection, inspectionOf, isCreateOf, type LocalInspection } from '@/lib/insp-local';
-import { refreshQueue, useQueue } from '@/lib/queue';
+import { ownEntries, refreshQueue, useQueue } from '@/lib/queue';
 import { discard } from '@/lib/sync';
 import { createInspectionCommand, isEdit, updateInspectionCommand } from '@/lib/save';
 import { usePermissions } from '@/lib/permissions';
@@ -545,7 +545,8 @@ export function InspectionCreatePage() {
             {
               onSuccess: async (r) => {
                 // The new one is saved: the refused one goes.
-                if (prefill) await discard(prefill.id).catch(() => undefined);
+                // Only while the entries are still this tab's: another account's refused one stays.
+                if (prefill && (await ownEntries().catch(() => false))) await discard(prefill.id).catch(() => undefined);
                 return r.queued
                   ? navigate(`/hives/${h.id}`, { state: { queuedInspection: true } satisfies HiveDetailState })
                   : navigate(`/inspections/${r.id}`);

@@ -41,8 +41,8 @@ export interface Rendered {
   container: HTMLElement;
   text: () => string;
   path: () => string;
-  /** Goes to path inside the app, keeping its query cache (as a link would). */
-  go: (path: string) => Promise<void>;
+  /** Goes to path inside the app, keeping its query cache (as a link would); a number steps through the history (back/forward). */
+  go: (to: string | number) => Promise<void>;
 }
 
 /** Renders the app at path with a fresh query cache and lets it load. */
@@ -69,9 +69,9 @@ export async function renderApp({
   );
   // /api/me binds the offline store (IndexedDB) before the pages load: more rounds.
   for (let i = 0; i < 3; i++) await flush();
-  const go = async (to: string) => {
+  const go = async (to: string | number) => {
     await act(async () => {
-      await navigateTo?.(to);
+      await (typeof to === 'number' ? navigateTo?.(to) : navigateTo?.(to));
     });
     await flush();
   };

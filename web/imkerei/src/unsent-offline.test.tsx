@@ -426,6 +426,47 @@ describe('"Neu erfassen" in /queue', () => {
     await until(() => app.path() === `/inspections/${body.id as string}`);
   });
 
+  it('after a 412 the way back to the form shows no prefill and saving discards nothing', async () => {
+    await stored();
+    const server = seed(new FakeServer().install());
+    const refused = await waiting({}, { state: 'conflict', status: 409 });
+    const app = await renderApp({ path: '/queue' });
+    const entry = () => [...app.container.querySelectorAll('li')].find((li) => li.textContent?.includes('Neu erfassen'));
+    await until(() => !!entry());
+    await click(button(entry()!, 'Neu erfassen'));
+    await until(() => field<HTMLTextAreaElement>(app.container, 'Notizen')?.value === 'Notiz A');
+    await app.go(-1);
+    // A run got 412: the session of the module is another person's (as run() sets it).
+    server.me = { ...OTHER };
+    setQueueState({ paused: true, wrongAccount: true });
+    // Forward again in the same tab: location.state.from is still there.
+    await app.go(1);
+    await until(() => app.path() === '/hives/h1/inspections/create' && !!app.container.querySelector('textarea'));
+    expect(field<HTMLTextAreaElement>(app.container, 'Notizen').value).toBe('');
+    expect(app.text()).not.toContain('Vorbelegt');
+    expect(app.text()).not.toContain('Rähmchen geprüft');
+    await type(field(app.container, 'Notizen'), 'Notiz B');
+    await submit(app.container, 'Speichern');
+    await until(() => app.path() !== '/hives/h1/inspections/create');
+    expect((await listCommands()).map((x) => x.id)).toContain(refused.id);
+  });
+
+  it('keeps the refused entry when the store became another account\'s while the form was filled in', async () => {
+    await stored();
+    const server = seed(new FakeServer().install());
+    const e = await waiting({}, { state: 'conflict', status: 409 });
+    const app = await renderApp({ path: '/queue' });
+    await until(() => !!queryButton(app.container, 'Neu erfassen'));
+    await click(button(app.container, 'Neu erfassen'));
+    await until(() => field<HTMLTextAreaElement>(app.container, 'Notizen')?.value === 'Notiz A');
+    // Another tab bound another account to the store meanwhile.
+    await putMeta({ ...(await getMeta())!, account: OTHER.account! });
+    await submit(app.container, 'Speichern');
+    await until(() => app.path() !== '/hives/h1/inspections/create');
+    expect(writes(server)).toEqual(['POST /api/inspections']);
+    expect((await listCommands()).map((x) => x.id)).toContain(e.id);
+  });
+
   it('an empty form when the entry is gone; other kinds go to the hive as before', async () => {
     await stored();
     seed(new FakeServer().install());
