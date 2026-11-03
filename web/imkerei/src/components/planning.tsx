@@ -5,7 +5,8 @@
 // short native dialogs instead of Radix, no calendar export. Planning,
 // moving and cancelling work without network too (2g-ii-d): they wait in
 // the offline queue, and the pages without network show the plans on the
-// device (lib/plan-local.ts).
+// device (lib/plan-local.ts), with their notes; a plan the form holds whole
+// may be recorded without network too (plan.record, 2g-ii-c-ii-b-ii).
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CalendarClock, CalendarPlus, CalendarX, ClipboardCheck } from 'lucide-react';
 import type { TFunction } from 'i18next';
@@ -30,7 +31,7 @@ import {
 } from '@/api/hooks';
 import { formatDate, formatDateTime, localDay, localTime, toInstant } from '@/lib/format';
 import { useOnline } from '@/lib/online';
-import type { LocalPlan } from '@/lib/plan-local';
+import { type LocalPlan, recordable } from '@/lib/plan-local';
 import { isQueued, planCancelCommand, planCreateCommand, planRescheduleCommand } from '@/lib/save';
 import { addDays, type DueBucket, dueBucket, frequencyOf, suggestDay, today } from '@/lib/schedule';
 import {
@@ -60,6 +61,8 @@ interface Entry {
   /** On the device only: an entry of it waits in the offline queue, or the module refused one. */
   pending?: boolean;
   conflict?: boolean;
+  /** On the device only: the form may record it without network. */
+  recordable?: boolean;
 }
 
 const fromInspection = (i: Inspection, hive: PlanHive): Entry => ({ id: i.id, date: i.date, isAllDay: i.isAllDay, notes: i.notes, hive });
@@ -68,9 +71,11 @@ const fromLocal = (p: LocalPlan, hive: PlanHive): Entry => ({
   id: p.id,
   date: p.date,
   isAllDay: p.isAllDay,
+  notes: p.notes,
   hive,
   pending: p.pending,
   conflict: p.conflict,
+  recordable: recordable(p),
 });
 
 /** Where a plan waits in the offline queue: its hive, named; group is the hive as for 2g-i. */
@@ -194,8 +199,8 @@ function suggestionHint(hive: Hive, t: TFunction, lang: string): string {
 
 /**
  * Without network the suggestion is not known (frequency and the last
- * inspection are not on the device): the day starts at today, and the
- * notes stay out (no notes of plans on the device).
+ * inspection are not on the device): the day starts at today. The notes
+ * wait in the offline queue with the plan.
  */
 function PlanDialog({
   hive,
@@ -226,16 +231,15 @@ function PlanDialog({
       <DayForm
         initialDay={network ? suggestDay(hive) : today()}
         hint={network ? suggestionHint(hive, t, i18n.language) : t('planning.suggestOffline')}
-        withNotes={network}
+        withNotes
         submitLabel={t('planning.plan')}
         busy={plan.isPending}
         error={<MutationError error={plan.error} saving />}
         onClose={close}
         onSubmit={(v) => {
           // Always SCHEDULED and all day: without a status the server would take "today 12:00" in the afternoon as COMPLETED.
-          const notes = network ? v.notes.trim() : '';
+          const notes = v.notes.trim();
           const input = { hiveId: hive.id, date: toInstant(v.day, ''), isAllDay: true, ...(notes ? { notes } : {}) };
-          // A plan with notes goes with network only: notes of plans never wait on the device.
           plan.send(
             'plan',
             input,
@@ -246,7 +250,7 @@ function PlanDialog({
                 close();
               },
             },
-            notes ? undefined : targetOf(hive, apiaryName),
+            targetOf(hive, apiaryName),
           );
         }}
       />
@@ -466,8 +470,9 @@ function Row({
 }) {
   const { t } = useTranslation();
   const when = useWhen();
-  // Without network there is no inspection page and no form to record it.
+  // Without network there is no inspection page; the form records only a plan it holds whole.
   const network = useOnline();
+  const record = network ? !entry.pending : entry.recordable === true;
   const { hive } = entry;
   const named = { name: hive.name, date: when(entry) };
   const link = 'text-body-large text-primary inline-flex min-h-12 min-w-0 items-center break-words underline-offset-4 hover:underline';
@@ -491,7 +496,7 @@ function Row({
       {entry.notes && <p className="text-body-medium text-on-surface-variant break-words">{short(entry.notes)}</p>}
       {canEdit && !entry.conflict && (
         <div className="flex flex-wrap gap-2 pb-1">
-          {network && !entry.pending && (
+          {record && (
             <Button asChild variant="outline">
               <Link to={`/inspections/${entry.id}/edit`} aria-label={t('planning.recordNamed', named)}>
                 <ClipboardCheck aria-hidden="true" />

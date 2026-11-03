@@ -1,8 +1,9 @@
 // What the app keeps to start without network (2g-i): the bound account and
 // its rights (meta), and snapshots of the apiaries (ID, name, role) and of
 // their rounds. Never coordinates or place, and notes only of the latest
-// inspections of each hive, to edit them without network (insp:, decision
-// of 2026-11-03); never authors. Only the server decides on rights, the
+// inspections of each hive, to edit them without network (insp:), and of
+// the open plans, to record them without network (plan:; decisions of
+// 2026-11-03); never authors. Only the server decides on rights, the
 // stored ones only steer what the UI offers.
 import {
   type ApiaryList,
@@ -293,16 +294,43 @@ export async function saveHives(apiaryId: string, hives: Hive[], now = new Date(
   await putSnapshot({ key: hivesKey(apiaryId), at: now.toISOString(), data });
 }
 
-/** A planned inspection as plan:<apiaryId> keeps it: when and which hive, never its notes. */
-export type StoredPlan = Pick<Inspection, 'id' | 'hiveId' | 'date' | 'isAllDay'>;
+/**
+ * A planned inspection as plan:<apiaryId> keeps it: when, which hive, its
+ * notes (decision of 2026-11-03), when it changed last (ifUpdatedAt of
+ * plan.record) and whether it has observations or actions (extra: the
+ * form without network would replace them, so it is not offered). Plans
+ * stored before 2g-ii-c-ii-b-ii lack the last three.
+ */
+export interface StoredPlan extends Pick<Inspection, 'id' | 'hiveId' | 'date' | 'isAllDay'> {
+  notes?: string | null;
+  updatedAt?: string;
+  extra?: boolean;
+}
+
+/** A plan as the module sends it; observations and actions only count for extra. */
+export type PlanSource = StoredPlan & Partial<Pick<Inspection, 'observations' | 'actions'>>;
+
+const observed = (v: unknown) => v !== null && v !== undefined && !(Array.isArray(v) && v.length === 0);
+
+/** Whether a plan has observations or actions. */
+export const hasExtra = (p: Partial<Pick<Inspection, 'observations' | 'actions'>>) =>
+  (p.actions?.length ?? 0) > 0 || Object.values(p.observations ?? {}).some(observed);
 
 /** The planned inspections of an apiary (openOfApiary), only these fields, at most MAX_PLANS, the oldest first. */
-export async function savePlans(apiaryId: string, list: StoredPlan[], now = new Date()): Promise<void> {
+export async function savePlans(apiaryId: string, list: PlanSource[], now = new Date()): Promise<void> {
   if (!(await ownStore())) return;
   const data: StoredPlan[] = [...list]
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(0, MAX_PLANS)
-    .map((p) => ({ id: p.id, hiveId: p.hiveId, date: p.date, isAllDay: p.isAllDay }));
+    .map((p) => ({
+      id: p.id,
+      hiveId: p.hiveId,
+      date: p.date,
+      isAllDay: p.isAllDay,
+      notes: p.notes || null,
+      ...(p.updatedAt === undefined ? {} : { updatedAt: p.updatedAt }),
+      extra: p.extra === true || hasExtra(p),
+    }));
   await putSnapshot({ key: plansKey(apiaryId), at: now.toISOString(), data });
 }
 

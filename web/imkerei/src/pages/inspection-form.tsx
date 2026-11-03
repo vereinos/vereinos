@@ -29,9 +29,10 @@ import { ErrorView, ForbiddenPage, Loading, MutationError, statusOf } from '@/co
 import { formatDateTime, localDay, localTime, toInstant } from '@/lib/format';
 import { actionSummary, isEditable, toActionInput } from '@/lib/actions';
 import { createdInspection, inspectionOf, isCreateOf, type LocalInspection } from '@/lib/insp-local';
+import { isPlanStep, planOf } from '@/lib/plan-local';
 import { ownEntries, refreshQueue, useQueue } from '@/lib/queue';
 import { discard } from '@/lib/sync';
-import { createInspectionCommand, isEdit, updateInspectionCommand } from '@/lib/save';
+import { createInspectionCommand, isEdit, planRecordCommand, updateInspectionCommand } from '@/lib/save';
 import { usePermissions } from '@/lib/permissions';
 import type { HiveDetailState } from '@/pages/hive-detail';
 import type { InspectionDetailState } from '@/pages/inspection-detail';
@@ -570,7 +571,10 @@ export function InspectionCreatePage() {
  * edit of it, the form is locked until that is settled in the queue. A new
  * inspection whose inspection.create waits is saved into that entry, never
  * as a PATCH (the module does not know it yet); refused, it locks the form
- * the same way.
+ * the same way. A planned inspection from the device (2g-ii-c-ii-b-ii) is
+ * recorded as plan.record with ifOpen, in the group of its hive after its
+ * plan.* entries; only while the form holds all of it (recordable), and
+ * locked while the module refused an entry of the plan.
  */
 export function InspectionEditPage() {
   const { t, i18n } = useTranslation();
@@ -597,9 +601,14 @@ export function InspectionEditPage() {
   const a = apiary.data!;
   if (!editHives(a.role)) return <ForbiddenPage />;
   const when = formatDateTime(ins.date, i18n.language, ins.isAllDay);
-  const unsent = (ins as Partial<LocalInspection>).unsent === true;
+  const local = ins as Partial<LocalInspection>;
+  const unsent = local.unsent === true;
+  const planned = local.planned === true;
   const lockedNew = entries.some((e) => isCreateOf(e, ins.id) && e.state === 'conflict');
-  const locked = lockedNew || entries.some((e) => isEdit(e) && e.state === 'conflict' && inspectionOf(e.path) === ins.id);
+  const lockedPlan = planned && entries.some((e) => isPlanStep(e) && e.state === 'conflict' && planOf(e) === ins.id);
+  const locked = lockedNew || lockedPlan || entries.some((e) => isEdit(e) && e.state === 'conflict' && inspectionOf(e.path) === ins.id);
+  // Observations or actions of the plan are not on the device: the form would replace them.
+  const notRecordable = planned && !locked && local.recordable !== true;
   const label = { hiveName: h.name, apiaryName: a.name };
   const saveUnsent = (input: Omit<InspectionInput, 'hiveId'>) => {
     // The body replaces the waiting one whole: unchanged actions and the weather of the round stay.
@@ -638,16 +647,35 @@ export function InspectionEditPage() {
       {locked || foreign ? (
         <Alert>
           <AlertDescription className="flex flex-col items-start gap-2">
-            <span>{t(foreign ? 'inspection.offline.foreign' : lockedNew ? 'inspection.offline.lockedNew' : 'inspection.offline.locked')}</span>
+            <span>
+              {t(
+                foreign
+                  ? 'inspection.offline.foreign'
+                  : lockedNew
+                    ? 'inspection.offline.lockedNew'
+                    : lockedPlan
+                      ? 'inspection.offline.lockedPlan'
+                      : 'inspection.offline.locked',
+              )}
+            </span>
             <Link to="/queue" className="text-primary inline-flex min-h-12 items-center underline underline-offset-4">
               {t('inspection.offline.toQueue')}
             </Link>
-            {/* A new one of another account's entries is not there for this account: its hive is. */}
+            {/* A new one of another account's entries is not there for this account, a plan has no page without network: their hive is. */}
             <Link
-              to={foreign && unsent ? `/hives/${h.id}` : `/inspections/${ins.id}`}
+              to={(foreign && unsent) || planned ? `/hives/${h.id}` : `/inspections/${ins.id}`}
               className="text-primary inline-flex min-h-12 items-center underline underline-offset-4"
             >
-              {t(foreign && unsent ? 'inspection.offline.backToHive' : 'inspection.offline.backToInspection')}
+              {t((foreign && unsent) || planned ? 'inspection.offline.backToHive' : 'inspection.offline.backToInspection')}
+            </Link>
+          </AlertDescription>
+        </Alert>
+      ) : notRecordable ? (
+        <Alert>
+          <AlertDescription className="flex flex-col items-start gap-2">
+            <span>{t('inspection.offline.notRecordable')}</span>
+            <Link to={`/hives/${h.id}`} className="text-primary inline-flex min-h-12 items-center underline underline-offset-4">
+              {t('inspection.offline.backToHive')}
             </Link>
           </AlertDescription>
         </Alert>
@@ -671,7 +699,22 @@ export function InspectionEditPage() {
             onSubmit={(input) =>
               unsent
                 ? saveUnsent(input)
-                : save.send(
+                : planned
+                  ? save.send(
+                      ins.id,
+                      input,
+                      // updatedAt is left out while a move or create of the plan waits (lib/insp-local.ts).
+                      () => planRecordCommand(ins.id, input, ins.updatedAt),
+                      {
+                        onSuccess: (r) =>
+                          r.queued
+                            ? navigate(`/hives/${h.id}`, { state: { queuedInspection: true } satisfies HiveDetailState })
+                            : navigate(`/inspections/${ins.id}`),
+                      },
+                      // The hive is the group, as for the plan.* entries it follows.
+                      { ...label, hiveId: h.id, apiaryId: h.apiaryId },
+                    )
+                  : save.send(
                     ins.id,
                     input,
                     () => updateInspectionCommand(ins.id, input, ins.updatedAt),
@@ -683,7 +726,7 @@ export function InspectionEditPage() {
                     { ...label, hiveId: h.id, group: `edit:${ins.id}` },
                   )
             }
-            onCancel={() => navigate(`/inspections/${ins.id}`)}
+            onCancel={() => navigate(planned ? `/hives/${h.id}` : `/inspections/${ins.id}`)}
             queue
           />
         </>

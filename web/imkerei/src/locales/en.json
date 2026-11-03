@@ -242,6 +242,8 @@
       "recentHint": "Without network only the latest inspections on this device.",
       "unsent": "Not sent yet – saved on this device only.",
       "lockedNew": "This inspection was not accepted when it was sent. Settle that in the queue first.",
+      "lockedPlan": "An entry of this plan was not accepted when it was sent. Settle that in the queue first.",
+      "notRecordable": "This plan cannot be recorded offline: its observations or actions are not on the device, or it was stored before this version. Record it once the network is back.",
       "foreign": "The entries on this device belong to another account. Your change was not saved. More in the queue.",
       "gone": "The inspection has been sent meanwhile. Please open it again and save once more."
     },
@@ -826,7 +828,8 @@
       "plan": {
         "create": "Plan inspection",
         "reschedule": "Reschedule inspection",
-        "cancel": "Cancel inspection"
+        "cancel": "Cancel inspection",
+        "record": "Record planned inspection"
       }
     },
     "createdAt": "Recorded",
@@ -847,6 +850,7 @@
       "retry": "Not sent yet – it will try again",
       "planClosed": "The inspection has been completed or cancelled meanwhile",
       "planGone": "The inspection no longer exists",
+      "planChanged": "The plan has been completed, cancelled or changed meanwhile",
       "inspectionChanged": "The inspection was changed elsewhere meanwhile",
       "inspectionGone": "The inspection no longer exists"
     },
