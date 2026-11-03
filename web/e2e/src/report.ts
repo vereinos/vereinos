@@ -258,7 +258,11 @@ export function markdown(r: Report): string {
     const needed = join(top, findings(MIN_FINDING_LINES), full, tail).length;
     table.push(...(needed <= MAX_LINES ? full : compact));
   }
-  const room = Math.max(MAX_LINES - join(top, ['## Befunde'], table, tail).length, MIN_FINDING_LINES);
+  // Lines left for the findings: measure the report with only their heading
+  // in place, so join() collapses blank lines exactly as in the final report.
+  // Any off-by-one is caught by the slice below.
+  const headingOnly = ['## Befunde'];
+  const room = Math.max(MAX_LINES - join(top, headingOnly, table, tail).length, MIN_FINDING_LINES);
   return join(top, findings(room), table, tail).slice(0, MAX_LINES).join('\n') + '\n';
 }
 
