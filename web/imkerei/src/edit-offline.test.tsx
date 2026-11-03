@@ -325,6 +325,7 @@ describe('an inspection without network', () => {
     await until(() => app.text().includes('Kläre das zuerst in der Warteschlange.'));
     expect(app.container.querySelector('textarea')).toBeNull();
     expect(button(app.container, 'Zur Warteschlange').getAttribute('href')).toBe('/queue');
+    expect(button(app.container, 'Zurück zur Durchsicht').getAttribute('href')).toBe('/inspections/i1');
   });
 
   it('the feeding takes the feed types of feed:, an archived one of an existing action too', async () => {
@@ -390,6 +391,28 @@ describe('a refused edit in /queue', () => {
     await until(async () => (await listCommands()).length === 0);
     expect(server.lastBody('PATCH', '/api/inspections/i1')).toMatchObject({ notes: 'Meine Notiz', ifUpdatedAt: NEWER });
     expect(server.inspections[0]!.notes).toBe('Meine Notiz');
+  });
+
+  it('says it loads the current version until the dialog opens', async () => {
+    const server = new FakeServer().install();
+    await refused(server);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const real = server.fetch.getMockImplementation()!;
+    server.fetch.mockImplementation(async (input, init) => {
+      if ((init?.method ?? 'GET') === 'GET' && new URL(String(input), 'https://imkerei.example').pathname === '/api/inspections/i1') await gate;
+      return real(input, init);
+    });
+    const app = await renderApp({ path: '/queue' });
+    await until(() => !!queryButton(app.container, 'Meine Änderung anwenden'));
+    const status = () => [...app.container.querySelectorAll('li [role="status"]')].map((p) => p.textContent).join('');
+    expect(status()).toBe('');
+    await click(button(app.container, 'Meine Änderung anwenden'));
+    expect(status()).toBe('Aktueller Stand wird geladen …');
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    release();
+    await until(() => !!document.querySelector('dialog[open]'));
+    expect(status()).toBe('');
   });
 
   it('"Abbrechen" sends nothing; without network the button is off', async () => {

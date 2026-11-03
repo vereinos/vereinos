@@ -34,6 +34,7 @@ import {
 } from '@/lib/offline';
 import { followUpdate, inspectionOf, isCreateOf, localInspection, localInspections, unsentInspection } from '@/lib/insp-local';
 import { localPlans } from '@/lib/plan-local';
+import { usePermissions } from '@/lib/permissions';
 import {
   batchGroup,
   batchKey,
@@ -371,11 +372,24 @@ export function useOfflineHives(apiaryId: string | undefined, enabled: boolean) 
 }
 
 /**
+ * The apiary id once its answer from the module says the person may edit
+ * its hives, else undefined: only they get its hives, notes and plans on
+ * the device, whichever page (or direct link) asks first.
+ */
+function useKeepable(apiaryId: string | undefined): string | undefined {
+  const apiary = useApiary(apiaryId);
+  const { editHives } = usePermissions();
+  const a = apiary.data;
+  return a && !a.offline && editHives(a.role) ? apiaryId : undefined;
+}
+
+/**
  * With network: keeps the active hives of the apiary for the batch
  * inspection without network, and its latest inspections and feed types
  * to edit them without network. Only for those who may edit its hives.
  */
-export function useKeepHives(apiaryId: string | undefined) {
+export function useKeepHives(id: string | undefined) {
+  const apiaryId = useKeepable(id);
   useEffect(() => {
     if (!apiaryId || !navigator.onLine) return;
     const account = readAs();
@@ -400,9 +414,10 @@ export async function keepPlans(apiaryId: string): Promise<void> {
   }
 }
 
-/** With network: keeps the planned inspections of the apiary for its page without network. */
-export function useKeepPlans(apiaryId: string | undefined) {
+/** With network: keeps the planned inspections of the apiary for its page without network; as useKeepHives only for those who may edit its hives. */
+export function useKeepPlans(id: string | undefined) {
   const qc = useQueryClient();
+  const apiaryId = useKeepable(id);
   useEffect(() => {
     if (!apiaryId || !navigator.onLine) return;
     void keepPlans(apiaryId).then(() => qc.invalidateQueries({ queryKey: keys.localPlans }));
@@ -490,13 +505,18 @@ export function useInspections(hiveId: string | undefined) {
 }
 
 /**
+ * Whose the entries of the queue are, for query keys: '!' after a 412,
+ * else the account bound to the store ('-' for none).
+ */
+const entriesOwner = (wrongAccount: boolean) => (wrongAccount ? '!' : (boundAccount() ?? '-'));
+
+/**
  * What of the queue concerns the edits of inspection id and its waiting
  * creation (or of all, without id): read anew when it changes.
  */
 function editState({ entries, wrongAccount }: Pick<QueueState, 'entries' | 'wrongAccount'>, id?: string): string {
   // Whose the entries are counts too: the waiting new ones show only while they are this tab's (ownEntries).
-  const owner = wrongAccount ? '!' : (boundAccount() ?? '-');
-  return `${owner}|${entries
+  return `${entriesOwner(wrongAccount)}|${entries
     .filter((e) =>
       e.kind === 'inspection.create' ? id === undefined || isCreateOf(e, id) : isEdit(e) && (id === undefined || inspectionOf(e.path) === id),
     )
@@ -556,7 +576,7 @@ export function useQueuedCreate(entryId: string | undefined) {
   const { wrongAccount } = useQueue();
   return useQuery({
     // Whose the entries are counts as in editState: after a 412 the form is read anew, empty.
-    queryKey: ['queue-entry', entryId ?? '', wrongAccount ? '!' : (boundAccount() ?? '-')],
+    queryKey: ['queue-entry', entryId ?? '', entriesOwner(wrongAccount)],
     queryFn: async () =>
       (await ownEntries().catch(() => false))
         ? ((await listCommands().catch(() => [])).find((e) => e.id === entryId && e.kind === 'inspection.create') ?? null)

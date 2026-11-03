@@ -1,16 +1,18 @@
 import { CloudUpload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useQueue } from '@/lib/queue';
 
 /**
  * The chip under the top bar while the offline queue holds something:
  * "n warten auf Übertragung", "Wird gesendet …" or "n Konflikte", with a
- * link to the page /queue. The live region stays, so changes are read out.
+ * link to the page /queue, not on that page itself. The live region
+ * stays, so changes are read out.
  */
 export function QueueStatus() {
   const { t } = useTranslation();
   const { entries, sending } = useQueue();
+  const here = useLocation().pathname === '/queue';
   const conflicts = entries.filter((e) => e.state === 'conflict').length;
   const waiting = entries.length - conflicts;
   const parts = sending
@@ -20,7 +22,7 @@ export function QueueStatus() {
       );
   return (
     <div aria-live="polite" className="empty:hidden">
-      {parts.length > 0 && (
+      {parts.length > 0 && !here && (
         <Link
           to="/queue"
           className={

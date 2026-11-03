@@ -642,6 +642,13 @@ export function InspectionEditPage() {
             <Link to="/queue" className="text-primary inline-flex min-h-12 items-center underline underline-offset-4">
               {t('inspection.offline.toQueue')}
             </Link>
+            {/* A new one of another account's entries is not there for this account: its hive is. */}
+            <Link
+              to={foreign && unsent ? `/hives/${h.id}` : `/inspections/${ins.id}`}
+              className="text-primary inline-flex min-h-12 items-center underline underline-offset-4"
+            >
+              {t(foreign && unsent ? 'inspection.offline.backToHive' : 'inspection.offline.backToInspection')}
+            </Link>
           </AlertDescription>
         </Alert>
       ) : gone && unsent ? (

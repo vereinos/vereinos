@@ -270,6 +270,31 @@ describe('a batch inspection without network', () => {
   });
 });
 
+describe('the snapshots of an apiary for its batch inspection', () => {
+  const kept = async () => (await snapshotKeys()).filter((k) => /^(hives|insp|plan|feed):/.test(k));
+
+  it('a viewer opening a direct link gets no hives, notes, plans or feed types on the device', async () => {
+    const server = new FakeServer().install();
+    seed(server, THREE, 'VIEWER');
+    started(server, [entry('h1', 0)]);
+    for (const path of ['/apiaries/a1/batch/new', '/batch-inspections/b1/inspect']) {
+      const app = await renderApp({ path });
+      await until(() => app.text().includes('Keine Berechtigung'));
+      for (let i = 0; i < 20; i++) await flush();
+      expect(await kept()).toEqual([]);
+    }
+  });
+
+  it('an editor gets them as before', async () => {
+    const server = new FakeServer().install();
+    seed(server, THREE, 'EDITOR');
+    const app = await renderApp({ path: '/apiaries/a1/batch/new' });
+    await until(async () => (await kept()).length === 3);
+    expect((await kept()).sort()).toEqual(['feed:a1', 'hives:a1', 'insp:a1']);
+    expect(app.text()).not.toContain('Keine Berechtigung');
+  });
+});
+
 describe('a batch inspection with steps waiting', () => {
   const SKIP = '/api/batch-inspections/b1/skip';
 
@@ -504,7 +529,7 @@ describe('the queue page with a batch inspection', () => {
     await until(async () => (await listCommands()).length === 3);
 
     await click(button(item('Sammel-Durchsicht anlegen'), 'Verwerfen'));
-    expect(dialog().textContent).toContain('mit 1 weiteren Schritt dieser Sammel-Durchsicht');
+    expect(dialog().textContent).toContain('gelöscht. Auch 1 weiterer Schritt dieser Sammel-Durchsicht wird gelöscht.');
     await click(button(dialog(), 'Verwerfen'));
     await until(async () => (await listCommands()).length === 1);
     expect((await listCommands()).map((e) => e.id)).toEqual([other.id]);

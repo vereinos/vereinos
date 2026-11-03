@@ -53,12 +53,13 @@ test('Ohne Netz', async ({ page, vos }, info) => {
   await expect(page.getByRole('heading', { level: 1, name: t('queue.title') })).toBeVisible();
   const list = page.getByRole('list', { name: t('queue.title') });
   await expect(list.getByRole('listitem')).toHaveCount(2);
+  // The page itself shows no chip that leads to it.
+  await expect(chip).toHaveCount(0);
   await vos.check('Warteschlange');
 
-  // Network back: both go out, the chip goes.
+  // Network back: both go out.
   await vos.offline(false);
-  await expect(chip).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.getByText(t('queue.empty'))).toBeVisible();
+  await expect(page.getByText(t('queue.empty'))).toBeVisible({ timeout: 30_000 });
   await vos.check('Wieder mit Netz: übertragen');
 
   // Hive 1: the inspection; hive 2: the quick check.

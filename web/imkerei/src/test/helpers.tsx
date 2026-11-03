@@ -71,6 +71,8 @@ export async function renderApp({
   for (let i = 0; i < 3; i++) await flush();
   const go = async (to: string | number) => {
     await act(async () => {
+      // Both branches are the same call: navigate has one overload for a path and one
+      // for a step in the history, and TypeScript picks one only for a narrowed type.
       await (typeof to === 'number' ? navigateTo?.(to) : navigateTo?.(to));
     });
     await flush();
