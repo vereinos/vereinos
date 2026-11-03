@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { attributionHtml, coordinateText, escapeHtml, GERMANY, parseCoordinate, placeOf, round6, startView, tileHost } from './map';
+import {
+  attributionHtml,
+  coordinateText,
+  escapeHtml,
+  GERMANY,
+  overviewView,
+  parseCoordinate,
+  placedApiaries,
+  placeOf,
+  round6,
+  startView,
+  tileHost,
+} from './map';
 
 describe('map helpers', () => {
   it.each([
@@ -55,5 +67,45 @@ describe('map helpers', () => {
     expect(attributionHtml({ tiles, attribution: null }, 'OpenStreetMap-Mitwirkende')).toBe(
       '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap-Mitwirkende</a>',
     );
+  });
+
+  it('puts only apiaries with both coordinates on the overview, in the order of the list', () => {
+    const a = (id: string, latitude: number | null, longitude: number | null) => ({ id, name: `Stand ${id}`, latitude, longitude });
+    expect(placedApiaries([a('1', 51, 13), a('2', null, 13), a('3', 51, null), a('4', null, null), a('5', 0, 0)])).toEqual([
+      { id: '1', name: 'Stand 1', latLng: [51, 13] },
+      { id: '5', name: 'Stand 5', latLng: [0, 0] },
+    ]);
+    expect(placedApiaries([])).toEqual([]);
+  });
+
+  it.each([
+    ['no point', [], GERMANY],
+    ['one point', [[50.8, 12.9]], { center: [50.8, 12.9], zoom: 15 }],
+    [
+      'the same point twice',
+      [
+        [50.8, 12.9],
+        [50.8, 12.9],
+      ],
+      { center: [50.8, 12.9], zoom: 15 },
+    ],
+    [
+      'several points',
+      [
+        [50.8, 12.9],
+        [48.1, 13.5],
+        [53.5, 9.9],
+      ],
+      {
+        bounds: [
+          [48.1, 9.9],
+          [53.5, 13.5],
+        ],
+        padding: 32,
+        maxZoom: 15,
+      },
+    ],
+  ] as const)('overviewView: %s', (_, points, want) => {
+    expect(overviewView(points)).toEqual(want);
   });
 });

@@ -140,7 +140,17 @@
       "locateFailed": "The location could not be found. Try again outdoors or enter the coordinates by hand.",
       "remove": "Remove place",
       "zoomIn": "Zoom in",
-      "zoomOut": "Zoom out"
+      "zoomOut": "Zoom out",
+      "overviewLabel": "Map of all apiaries",
+      "overviewFailed": "The map could not be loaded. The list still shows all apiaries.",
+      "open": "Open apiary “{{name}}”",
+      "unplaced_one": "{{count}} apiary without a place is not on the map.",
+      "unplaced_other": "{{count}} apiaries without a place are not on the map."
+    },
+    "view": {
+      "label": "View of the apiaries",
+      "list": "List",
+      "map": "Map"
     }
   },
   "hive": {
