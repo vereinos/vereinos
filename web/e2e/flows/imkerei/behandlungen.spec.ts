@@ -1,5 +1,5 @@
 import { expect, test } from '../../src/check.ts';
-import { createApiary, createHive, menuEntry, names, signIn, t } from './steps.ts';
+import { createApiary, createHive, names, openMenuEntry, signIn, t } from './steps.ts';
 
 // 2d-i: an own treatment product on its page (a taken name, 409, is in the
 // unit tests: Chrome logs the refused answer in the console), then a
@@ -15,7 +15,7 @@ test('Behandlungen', async ({ page, vos }, info) => {
   await signIn(page, vos);
 
   // The own products are reached from the stock (menu entry "Lager").
-  await menuEntry(page, 'nav.inventory').click();
+  await openMenuEntry(page, 'nav.inventory');
   await page.getByRole('link', { name: t('inventory.manageProducts'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('treatmentProducts.title') })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: t('treatmentProducts.builtinTitle') })).toBeVisible();
@@ -32,7 +32,7 @@ test('Behandlungen', async ({ page, vos }, info) => {
   await expect(create).toBeHidden();
   await expect(page.getByText(product, { exact: true })).toBeVisible();
 
-  await menuEntry(page, 'nav.apiaries').click();
+  await openMenuEntry(page, 'nav.apiaries');
   await createApiary(page, vos, n.apiary);
   await createHive(page, vos, n.hive);
 

@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -370,5 +371,57 @@ func TestTreatmentProductID(t *testing.T) {
 	}
 	for _, q := range []string{"?apiaryId=" + s.b.ID, "?apiaryId=" + store.NewUUID(), "?apiaryId=Garten"} {
 		mustStatus(t, s.call(s.bernd, "GET", "/api/treatment-products"+q, nil), http.StatusNotFound)
+	}
+}
+
+// TestTreatmentWithdrawalUntil: an answer has withdrawalUntil, the date
+// plus the copied withdrawal period, only with days above 0; the export
+// keeps the period without the date.
+func TestTreatmentWithdrawalUntil(t *testing.T) {
+	e := newEnv(t)
+	c := e.signIn(anna)
+	a := e.create(c, "/api/apiaries", map[string]any{"name": "Garten"})
+	h := e.create(c, "/api/hives", map[string]any{"name": "Volk", "apiaryId": a})
+	product := func(days any) string {
+		name := fmt.Sprintf("Mittel %v", days)
+		return e.create(c, "/api/treatment-products", map[string]any{"name": name, "physicalForm": "LIQUID", "withdrawalPeriodDays": days})
+	}
+	cases := []struct {
+		name    string
+		details map[string]any
+		want    any
+	}{
+		{"30 days", map[string]any{"productId": product(30)}, "2026-08-31T10:00:00.000Z"},
+		{"0 days", map[string]any{"productId": product(0)}, nil},
+		{"no days", map[string]any{"productId": product(nil)}, nil},
+		{"no product", map[string]any{}, nil},
+	}
+	ids := map[string]string{}
+	for _, tc := range cases {
+		d := map[string]any{"product": "AS", "unit": "ml", "quantity": 20}
+		for k, v := range tc.details {
+			d[k] = v
+		}
+		ids[e.create(c, "/api/actions", treatmentBody(h, "2026-08-01T10:00:00.000Z", d))] = tc.name
+	}
+	got := map[string]any{}
+	for _, x := range e.actions(c, "?type=TREATMENT") {
+		got[ids[x.ID]] = x.Details["withdrawalUntil"]
+	}
+	exported := e.exportedDetails(anna.sub)
+	for id, name := range ids {
+		if _, ok := exported[id]["withdrawalUntil"]; ok {
+			t.Errorf("%s: export has withdrawalUntil: %v", name, exported[id])
+		}
+	}
+	for _, tc := range cases {
+		if got[tc.name] != tc.want {
+			t.Errorf("%s: withdrawalUntil %v, want %v", tc.name, got[tc.name], tc.want)
+		}
+	}
+	for id, name := range ids {
+		if name == "30 days" && exported[id]["withdrawalPeriodDays"] != float64(30) {
+			t.Errorf("export lost the withdrawal period: %v", exported[id])
+		}
 	}
 }

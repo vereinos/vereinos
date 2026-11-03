@@ -21,7 +21,7 @@ const FEEDING_DERIVED = ['density', 'sugarContent', 'amountG', 'sugarG'];
  * only input fields. A feeding sends what was entered (amount and unit from
  * enteredAmount and enteredUnit; the answer shows them converted to L or
  * ml) and nothing the module derives; a status change no fromStatus (the
- * module keeps it); a treatment no withdrawalPeriodDays, and quantity and
+ * module keeps it); a treatment no withdrawalPeriodDays or withdrawalUntil, and quantity and
  * unit from enteredQuantity and enteredUnit (the answer shows them rounded,
  * 2.5 ml as 3 ml). With the same
  * fields the module keeps the action with its id and author
@@ -42,6 +42,7 @@ export function toActionInput(a: Action): ActionInput {
       if (details.enteredQuantity !== undefined) details.quantity = details.enteredQuantity;
       if (details.enteredUnit !== undefined) details.unit = details.enteredUnit;
       delete details.withdrawalPeriodDays;
+      delete details.withdrawalUntil;
       break;
   }
   return a.notes === undefined ? { type: a.type, details } : { type: a.type, notes: a.notes, details };

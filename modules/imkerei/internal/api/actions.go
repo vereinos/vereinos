@@ -410,7 +410,7 @@ func actionDetailsOut(a store.Action, convert bool) (string, any) {
 	case a.Type == store.ActionFeeding && a.Feeding != nil:
 		return a.Type, feedingOut(*a.Feeding, convert)
 	case a.Type == store.ActionTreatment && a.Treatment != nil:
-		return a.Type, treatmentOut(*a.Treatment, convert)
+		return a.Type, treatmentOut(*a.Treatment, a.Date, convert)
 	case a.Type == store.ActionFrame && a.Frames != nil:
 		return a.Type, frameJSON{Type: a.Type, Quantity: *a.Frames}
 	case a.Type == store.ActionBoxConfiguration && a.BoxConfiguration != nil:

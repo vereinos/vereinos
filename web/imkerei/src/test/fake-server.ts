@@ -414,8 +414,11 @@ export class FakeServer {
     return this.apiaries.find((a) => a.id === apiaryId)?.role;
   }
 
-  private apiaryOf(ins: Inspection): string | undefined {
-    return this.hives.find((h) => h.id === ins.hiveId)?.apiaryId;
+  /** The query apiaryId as the module reads it: none or "all" is every apiary the person reaches. */
+  private inApiary(apiaryId: string | null, hiveId: string): boolean {
+    const at = this.hives.find((h) => h.id === hiveId)?.apiaryId;
+    if (apiaryId === null || apiaryId === 'all') return at !== undefined && !!this.role(at);
+    return at === apiaryId;
   }
 
   /** An action as the module stores and answers it; feedings get what it derives. */
@@ -1135,7 +1138,7 @@ export class FakeServer {
           this.inspections.filter(
             (i) =>
               (q.get('hiveId') === null || i.hiveId === q.get('hiveId')) &&
-              (q.get('apiaryId') === null || this.apiaryOf(i) === q.get('apiaryId')) &&
+              (q.get('apiaryId') === null || this.inApiary(q.get('apiaryId'), i.hiveId)) &&
               (q.get('status') === null || i.status === q.get('status')) &&
               (from === undefined || Date.parse(i.date) >= from) &&
               (to === undefined || Date.parse(i.date) <= to),
@@ -1146,7 +1149,7 @@ export class FakeServer {
         const apiaryId = url.searchParams.get('apiaryId');
         return json(
           this.inspections
-            .filter((i) => i.status === 'OVERDUE' && (apiaryId === null || this.apiaryOf(i) === apiaryId))
+            .filter((i) => i.status === 'OVERDUE' && (apiaryId === null || this.inApiary(apiaryId, i.hiveId)))
             .sort((a, b) => a.date.localeCompare(b.date)),
         );
       }
@@ -1296,7 +1299,13 @@ export class FakeServer {
 
     if (kind === 'actions') {
       if (!id && method === 'GET') {
-        const list = this.actionsOf(url.searchParams.get('hiveId') ?? '');
+        // listActions: hiveId, or the apiary as for inspections; type and startDate.
+        const q = url.searchParams;
+        const hiveIds = q.get('hiveId') !== null ? [q.get('hiveId')!] : this.hives.filter((h) => this.inApiary(q.get('apiaryId'), h.id)).map((h) => h.id);
+        const from = q.get('startDate') === null ? undefined : Date.parse(q.get('startDate')!);
+        const list = hiveIds
+          .flatMap((h) => this.actionsOf(h))
+          .filter((a) => (q.get('type') === null || a.type === q.get('type')) && (from === undefined || Date.parse(a.date) >= from));
         return json(list.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)));
       }
       if (!id && method === 'POST') {

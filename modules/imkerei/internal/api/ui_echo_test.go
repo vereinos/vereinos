@@ -14,7 +14,8 @@ import (
 // PATCH of an inspection. Only input fields go; a feeding sends what was
 // entered (amount and unit from enteredAmount and enteredUnit) and none
 // of what the module derives, a status change no fromStatus, a treatment
-// no withdrawalPeriodDays and quantity and unit as entered.
+// no withdrawalPeriodDays or withdrawalUntil and quantity and unit as
+// entered.
 func toActionInput(a actionJSON) map[string]any {
 	d := map[string]any{}
 	for k, v := range a.Details {
@@ -41,6 +42,7 @@ func toActionInput(a actionJSON) map[string]any {
 			d["unit"] = v
 		}
 		delete(d, "withdrawalPeriodDays")
+		delete(d, "withdrawalUntil")
 	}
 	out := map[string]any{"type": a.Type, "details": d}
 	if a.Notes != nil {

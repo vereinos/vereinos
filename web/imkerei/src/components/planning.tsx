@@ -78,6 +78,26 @@ const fromLocal = (p: LocalPlan, hive: PlanHive): Entry => ({
   recordable: recordable(p),
 });
 
+/** A planned inspection with its hive, as the lists of due ones show it. */
+export type DueEntry = Entry;
+
+type DueHive = PlanHive & Pick<Hive, 'status'>;
+
+/** Keeps the plans of hives that are known and not archived, each with its hive. */
+function withHives<T extends { hiveId: string }>(list: readonly T[], hives: readonly DueHive[], to: (x: T, h: PlanHive) => Entry): Entry[] {
+  const byId = new Map(hives.filter((h) => h.status !== 'ARCHIVED').map((h) => [h.id, h]));
+  return list.flatMap((x) => {
+    const hive = byId.get(x.hiveId);
+    return hive ? [to(x, hive)] : [];
+  });
+}
+
+/** Planned inspections from the module, of hives that are known and not archived. */
+export const dueOfModule = (list: readonly Inspection[], hives: readonly DueHive[]) => withHives(list, hives, fromInspection);
+
+/** Plans on the device, of hives that are known and not archived. */
+export const dueOnDevice = (list: readonly LocalPlan[], hives: readonly DueHive[]) => withHives(list, hives, fromLocal);
+
 /** Where a plan waits in the offline queue: its hive, named; group is the hive as for 2g-i. */
 const targetOf = (hive: PlanHive, apiaryName: string): OfflineTarget => ({
   hiveId: hive.id,
@@ -532,7 +552,11 @@ function Row({
   );
 }
 
-/** The groups that have entries, each a heading with its list, and the dialogs of the rows. */
+/**
+ * The groups that have entries, each a heading with its list, and the
+ * dialogs of the rows. level: the headings of the groups, h4 below the
+ * h3 of an apiary on the overview.
+ */
 function Groups({
   entries,
   buckets,
@@ -542,6 +566,7 @@ function Groups({
   empty,
   apiaryName,
   onQueued,
+  level = 3,
 }: {
   entries: Entry[];
   buckets: DueBucket[];
@@ -551,6 +576,7 @@ function Groups({
   empty: string;
   apiaryName: string;
   onQueued: Announce;
+  level?: 3 | 4;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -560,6 +586,7 @@ function Groups({
   const groups = buckets
     .map((b) => ({ bucket: b, list: entries.filter((e) => dueBucket(e.date, now) === b).sort(byDate) }))
     .filter((g) => g.list.length > 0);
+  const Heading = level === 4 ? 'h4' : 'h3';
   return (
     <>
       {groups.length === 0 ? (
@@ -567,9 +594,9 @@ function Groups({
       ) : (
         groups.map(({ bucket, list }) => (
           <div key={bucket} className="flex flex-col gap-2">
-            <h3 id={`${id}-${bucket}`} className="text-title-medium">
+            <Heading id={`${id}-${bucket}`} className={level === 4 ? 'text-title-small' : 'text-title-medium'}>
               {t(`planning.group.${bucket}`)}
-            </h3>
+            </Heading>
             <ul
               aria-labelledby={`${id}-${bucket}`}
               className="divide-outline-variant bg-surface-container-low flex flex-col divide-y rounded-large"
@@ -697,6 +724,49 @@ export function PlannedInspections({ hive, apiaryName, canEdit }: { hive: Hive; 
 }
 
 /**
+ * The due inspections of one apiary on the overview: its name as h3 (a
+ * link to it), the groups "Überfällig" and "Heute" below as h4.
+ */
+export function ApiaryDue({
+  apiary,
+  entries,
+  canEdit,
+  offline,
+  onQueued,
+}: {
+  apiary: Pick<Apiary, 'id' | 'name'>;
+  entries: DueEntry[];
+  canEdit: boolean;
+  offline: Offline;
+  onQueued: Announce;
+}) {
+  const id = useId();
+  return (
+    <section className="flex flex-col gap-2" aria-labelledby={id}>
+      <h3 id={id} className="text-title-medium">
+        <Link
+          to={`/apiaries/${apiary.id}`}
+          className="text-primary inline-flex min-h-12 items-center break-words underline-offset-4 hover:underline"
+        >
+          {apiary.name}
+        </Link>
+      </h3>
+      <Groups
+        entries={entries}
+        buckets={['overdue', 'today']}
+        withHive
+        canEdit={canEdit}
+        offline={offline}
+        empty=""
+        apiaryName={apiary.name}
+        onQueued={onQueued}
+        level={4}
+      />
+    </section>
+  );
+}
+
+/**
  * "Fällige Durchsichten" of an apiary: overdue and today by the local day;
  * archived hives stay out.
  */
@@ -710,16 +780,7 @@ export function DueInspections({ apiary, hives, canEdit }: { apiary: Apiary; hiv
   const local = useLocalPlans(apiary.id, !network && canEdit);
   const onDevice = !network && canEdit ? local.data : null;
   const [announcement, setAnnouncement] = useState('');
-  const byId = new Map((hives ?? []).filter((h) => h.status !== 'ARCHIVED').map((h) => [h.id, h]));
-  const entries = onDevice
-    ? onDevice.flatMap((p) => {
-        const hive = byId.get(p.hiveId);
-        return hive ? [fromLocal(p, hive)] : [];
-      })
-    : (due.data ?? []).flatMap((i) => {
-        const hive = byId.get(i.hiveId);
-        return hive ? [fromInspection(i, hive)] : [];
-      });
+  const entries = onDevice ? dueOnDevice(onDevice, hives ?? []) : dueOfModule(due.data ?? [], hives ?? []);
 
   return (
     <Section id={id} title={t('planning.dueTitle')}>
@@ -761,11 +822,7 @@ export function OfflineDue({ apiary }: { apiary: Pick<Apiary, 'id' | 'name'> }) 
   const offline = useOfflineReason({ queue: true });
   const [announcement, setAnnouncement] = useState('');
   if (!plans.data || !hives.data) return null;
-  const byId = new Map(hives.data.hives.filter((h) => h.status !== 'ARCHIVED').map((h) => [h.id, h]));
-  const entries = plans.data.flatMap((p) => {
-    const hive = byId.get(p.hiveId);
-    return hive ? [fromLocal(p, hive)] : [];
-  });
+  const entries = dueOnDevice(plans.data, hives.data.hives);
   return (
     <Section id={id} title={t('planning.dueTitle')}>
       <Announcement text={announcement} />

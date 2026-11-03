@@ -10,12 +10,12 @@ const PRINT = 'imkerei.nachweise.drucken';
 describe('navItems', () => {
   it.each([
     ['nothing', [], []],
-    ['read', [READ], ['/apiaries', '/hives', '/feed-types', '/inventory']],
-    ['read and write', [READ, WRITE], ['/apiaries', '/hives', '/feed-types', '/inventory']],
+    ['read', [READ], ['/', '/apiaries', '/hives', '/inventory', '/feed-types']],
+    ['read and write', [READ, WRITE], ['/', '/apiaries', '/hives', '/inventory', '/feed-types']],
     ['write only', [WRITE], []],
     ['print only', [PRINT], ['/medicine-records']],
-    ['read and print', [READ, PRINT], ['/apiaries', '/hives', '/feed-types', '/inventory', '/medicine-records']],
-    ['read, write and print', [READ, WRITE, PRINT], ['/apiaries', '/hives', '/feed-types', '/inventory', '/medicine-records']],
+    ['read and print', [READ, PRINT], ['/', '/apiaries', '/hives', '/inventory', '/feed-types', '/medicine-records']],
+    ['read, write and print', [READ, WRITE, PRINT], ['/', '/apiaries', '/hives', '/inventory', '/feed-types', '/medicine-records']],
     ['write and print', [WRITE, PRINT], ['/medicine-records']],
   ])('%s', (_, rights, want) => {
     expect(navItems(rights).map((i) => i.to)).toEqual(want);
@@ -23,10 +23,11 @@ describe('navItems', () => {
 
   it('carries label, symbol and right', () => {
     expect(navItems([READ])).toEqual([
+      { to: '/', labelKey: 'nav.overview', icon: 'home', right: READ },
       { to: '/apiaries', labelKey: 'nav.apiaries', icon: 'map', right: READ },
       { to: '/hives', labelKey: 'nav.hives', icon: 'list', right: READ },
-      { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', right: READ },
       { to: '/inventory', labelKey: 'nav.inventory', icon: 'inventory', right: READ },
+      { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', right: READ },
     ]);
     expect(navItems([READ, PRINT]).at(-1)).toEqual({
       to: '/medicine-records',
@@ -39,7 +40,8 @@ describe('navItems', () => {
 
 describe('activeItem', () => {
   it.each([
-    ['/', '/apiaries'],
+    ['/', '/'],
+    ['/x', null],
     ['/apiaries', '/apiaries'],
     ['/apiaries/create', '/apiaries'],
     ['/apiaries/a1', '/apiaries'],
@@ -77,7 +79,7 @@ describe('labels', () => {
   for (const [name, locale] of Object.entries({ de, en })) {
     it(`${name}: every menu label has at most 12 characters`, () => {
       const labels = navItems([READ, WRITE, PRINT]).map((i) => lookup(locale, i.labelKey));
-      expect(labels.length).toBe(5);
+      expect(labels.length).toBe(6);
       expect(labels.every((l) => typeof l === 'string')).toBe(true);
       expect(labels.filter((l) => [...(l as string)].length > 12)).toEqual([]);
     });

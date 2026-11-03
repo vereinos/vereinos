@@ -203,6 +203,9 @@ export const api = {
   replaceBoxes: (hiveId: string, boxes: BoxInput[]) => request<Hive>('PUT', `/api/hives/${id(hiveId)}/boxes`, { boxes }),
 
   actions: (hiveId: string) => request<Action[]>('GET', `/api/actions?hiveId=${id(hiveId)}`),
+  /** The treatments at every apiary the person reaches since since, newest first; each with withdrawalUntil when it has a withdrawal period. */
+  treatmentsSince: (since: Date) =>
+    request<Action[]>('GET', `/api/actions?apiaryId=all&type=TREATMENT&startDate=${id(since.toISOString())}`),
   createAction: (input: ActionInput & { hiveId: string; date?: string }) => request<Action>('POST', '/api/actions', input),
   updateAction: (actionId: string, input: ActionInput & { date?: string }) =>
     request<Action>('PUT', `/api/actions/${id(actionId)}`, input),

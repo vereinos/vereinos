@@ -8,6 +8,7 @@
   "nav": {
     "skip": "Zum Inhalt springen",
     "breadcrumbs": "Brotkrumen",
+    "overview": "Übersicht",
     "apiaries": "Stände",
     "apiary": "Stand",
     "hive": "Volk",
@@ -904,6 +905,27 @@
       "force": "Trotzdem rückgängig",
       "ownerOnly": "Das kann nur die Halterin oder der Halter des Stands.",
       "close": "Schließen"
+    }
+  },
+  "overview": {
+    "title": "Übersicht",
+    "hintsTitle": "Hinweise",
+    "noHints": "Keine Hinweise.",
+    "hintsOffline": "Hinweise gibt es nur mit Netz.",
+    "unavailable": "Ohne Netz ist die Übersicht nicht verfügbar. Öffne die Stände einmal mit Netz, dann geht es auch unterwegs.",
+    "stockError": "Hinweise zum Lager konnten nicht geladen werden.",
+    "withdrawalError": "Hinweise zu Wartezeiten konnten nicht geladen werden.",
+    "kind": {
+      "expired": "Abgelaufen",
+      "soon": "Läuft bald ab",
+      "minimum": "Mindestbestand",
+      "withdrawal": "Wartezeit"
+    },
+    "hint": {
+      "expired": "{{item}}: Charge {{lot}} ist am {{date}} abgelaufen",
+      "soon": "{{item}}: Charge {{lot}} läuft am {{date}} ab",
+      "minimum": "{{item}}: Bestand {{quantity}}, Mindestbestand {{minimum}}",
+      "withdrawal": "{{hive}} ({{apiary}}): Wartezeit bis {{date}} – keine Honigentnahme"
     }
   },
   "planning": {
