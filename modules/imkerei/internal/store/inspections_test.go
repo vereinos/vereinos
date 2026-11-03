@@ -117,7 +117,7 @@ func TestInspectionStore(t *testing.T) {
 	if _, err := s.UpdateInspection(ctx, f.viewer, in.ID, func(*Inspection) error { return nil }); !errors.Is(err, ErrForbidden) {
 		t.Errorf("viewer updates: %v", err)
 	}
-	if err := s.DeleteInspection(ctx, f.viewer, in.ID, false); !errors.Is(err, ErrForbidden) {
+	if err := s.DeleteInspection(ctx, f.viewer, in.ID, DeleteOptions{}); !errors.Is(err, ErrForbidden) {
 		t.Errorf("viewer deletes: %v", err)
 	}
 	boom := errors.New("boom")
@@ -142,7 +142,7 @@ func TestInspectionStore(t *testing.T) {
 	if got, err := s.Inspection(ctx, f.owner, in.ID); err != nil || got.CreatedBy != nil {
 		t.Fatalf("after erasing the editor: %+v, %v", got, err)
 	}
-	if err := s.DeleteInspection(ctx, f.owner, in.ID, false); err != nil {
+	if err := s.DeleteInspection(ctx, f.owner, in.ID, DeleteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := dump(t, s, "inspection_observations"); got != "" {

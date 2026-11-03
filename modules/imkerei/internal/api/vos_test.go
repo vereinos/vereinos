@@ -90,7 +90,7 @@ func (f failingStore) UpdateAction(context.Context, store.Actor, string, func(*s
 	return store.Action{}, f.touched()
 }
 func (f failingStore) DeleteAction(context.Context, store.Actor, string) error { return f.touched() }
-func (f failingStore) DeleteInspection(context.Context, store.Actor, string, bool) error {
+func (f failingStore) DeleteInspection(context.Context, store.Actor, string, store.DeleteOptions) error {
 	return f.touched()
 }
 func (f failingStore) Batches(context.Context, store.Actor, string) ([]store.Batch, error) {

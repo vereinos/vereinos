@@ -9,7 +9,9 @@
 // holds back the later entries of its group (a hive, or all steps of one
 // batch inspection); other groups go on. A plan that went through lands in
 // plan:<apiaryId> at once; after the run the plans of its apiary are read
-// anew (keepPlans), for those who may edit its hives only.
+// anew (keepPlans), for those who may edit its hives only. A delete that
+// went through takes the inspection out of insp: at once; after the run
+// the pages let go of it (onDeleted).
 import { RIGHT_WRITE } from '@/types';
 import { applyStep, type StoredBatch } from './batch-local';
 import { ApiError } from './api';
@@ -32,8 +34,8 @@ import {
   updateCommand,
   withSyncLock,
 } from './queue';
-import { batchOf, submit } from './save';
-import { followUpdate } from './insp-local';
+import { batchOf, submit, withIfUpdatedAt } from './save';
+import { followDelete, followUpdate, inspectionOf } from './insp-local';
 import { followPlan } from './plan-local';
 
 export const SYNC_EVERY_MS = 30_000;
@@ -67,6 +69,8 @@ export interface SyncOptions {
   onSaved?: () => unknown;
   /** Reads the plans of an apiary anew into plan:<apiaryId> (api/hooks.ts keepPlans). */
   keepPlans?: (apiaryId: string) => Promise<void>;
+  /** After an inspection.delete went through, before the queue reads anew (api/hooks.ts forgetInspection). */
+  onDeleted?: (inspectionId: string) => unknown;
 }
 
 /**
@@ -102,6 +106,7 @@ async function run(force: boolean): Promise<void> {
   const entries = await listCommands();
   const held = new Set<string>();
   const plans = new Set<string>();
+  const deleted: string[] = [];
   let saved = false;
   try {
     for (const e of entries) {
@@ -130,6 +135,9 @@ async function run(force: boolean): Promise<void> {
         const batch = e.group === undefined ? null : batchOf(e);
         // An edit lands in its inspection on the device first, so the view does not jump back either.
         await followUpdate(e, answer).catch(() => undefined);
+        // A delete takes the inspection off the device.
+        await followDelete(e).catch(() => undefined);
+        if (e.kind === 'inspection.delete') deleted.push(inspectionOf(e.path));
         for (const apiaryId of await followPlan(e, answer).catch(() => [])) plans.add(apiaryId);
         if (batch === null) await removeCommand(e.id);
         else await removeCommandInto<StoredBatch>(e.id, batchKey(batch), (b) => applyStep(b, e));
@@ -152,6 +160,8 @@ async function run(force: boolean): Promise<void> {
     }
   } finally {
     setQueueState({ sending: false });
+    // Before the queue reads anew: the page of a deleted inspection would show it from the cache again.
+    for (const id of deleted) await options.onDeleted?.(id);
     await refreshQueue();
     for (const apiaryId of plans) {
       if (options.keepPlans && (await plansKeepable(apiaryId).catch(() => false))) await options.keepPlans(apiaryId).catch(() => undefined);
@@ -201,12 +211,13 @@ export async function sendAgain(id: string): Promise<void> {
 /**
  * "Meine Änderung anwenden": the edit goes again on top of the inspection
  * as the module has it now (updatedAt), after the person saw what it
- * overwrites.
+ * overwrites; so does a delete on "Trotzdem löschen".
  */
 export async function sendOver(id: string, updatedAt: string): Promise<void> {
   const e = (await listCommands()).find((x) => x.id === id);
   if (!e) return;
-  await updateCommand({ ...e, body: { ...e.body, ifUpdatedAt: updatedAt } });
+  // A delete carries it in its path ("Trotzdem löschen").
+  await updateCommand(e.kind === 'inspection.delete' ? { ...e, path: withIfUpdatedAt(e.path, updatedAt) } : { ...e, body: { ...e.body, ifUpdatedAt: updatedAt } });
   await sendAgain(id);
 }
 

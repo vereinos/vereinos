@@ -242,7 +242,7 @@ func TestConsumptionAtInspections(t *testing.T) {
 	if moves, _ = s.StockMovements(ctx, f.owner, it.ID); len(moves) != 1 || moves[0].Quantity != -4 {
 		t.Fatalf("after replacing the treatment: %+v", moves)
 	}
-	if err := s.DeleteInspection(ctx, f.owner, in.ID, false); err != nil {
+	if err := s.DeleteInspection(ctx, f.owner, in.ID, DeleteOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if moves, _ = s.StockMovements(ctx, f.owner, it.ID); len(moves) != 0 {

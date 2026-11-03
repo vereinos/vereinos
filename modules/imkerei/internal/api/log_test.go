@@ -113,6 +113,17 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	decodeBody(t, e.call(c, "POST", "/api/inspections", map[string]any{"hiveId": h.ID, "date": "2026-10-21T10:00:00.000Z",
 		"actions": []any{map[string]any{"type": "FRAME", "details": map[string]any{"type": "FRAME", "quantity": 3}}}}), &in2)
 	mustStatus(t, e.call(c, "DELETE", "/api/inspections/"+in2.ID+"?revertFrames=true", nil), http.StatusOK)
+	// A delete from the offline queue, its repeat and a refused one: the
+	// command id stays out of the log.
+	const deleteCommand = "d1e2f3a4-b5c6-4d7e-8f9a-0b1c2d3e4f5a"
+	secretWords = append(secretWords, deleteCommand)
+	var in3 idJSON
+	decodeBody(t, e.call(c, "POST", "/api/inspections", map[string]any{"hiveId": h.ID, "date": "2026-10-22T10:00:00.000Z"}), &in3)
+	base := e.inspectionState(c, in3.ID).UpdatedAt
+	for range 2 {
+		mustStatus(t, e.call(c, "DELETE", "/api/inspections/"+in3.ID+"?ifUpdatedAt="+base+"&commandId="+deleteCommand, nil), http.StatusOK)
+	}
+	mustStatus(t, e.call(c, "DELETE", "/api/inspections/"+in3.ID+"?commandId=Nieselregen", nil), http.StatusBadRequest)
 	// Batch inspections, quick checks and the round: the name of a batch,
 	// notes and tags, also in refused requests.
 	var bi idJSON

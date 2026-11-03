@@ -7,24 +7,27 @@
 // the module does not know it yet. A planned inspection (2g-ii-c-ii-b-ii)
 // comes from plan:<apiaryId> or its waiting plan.create, with its waiting
 // plan.record over it; it may be recorded without network only while the
-// form holds all of it.
+// form holds all of it. A delete without network (2g-ii-c-ii-b-iii) waits
+// as inspection.delete and marks the inspection (deleting) until it goes.
 import { type ActionInput, FLAGS, FRAME_COUNTS, type Inspection, type Observations, RATINGS } from '@/types';
 import { toActionInput } from './actions';
 import type { StoredPlan } from './offline';
 import { isPlanStep, planOf, projectPlans, recordable as mayRecord } from './plan-local';
-import { getSnapshot, listCommands, ownEntries, type QueueEntry, SNAPSHOT_MAX_AGE_MS, snapshotKeys, updateSnapshot } from './queue';
+import { getSnapshot, isDeleteOf, listCommands, ownEntries, type QueueEntry, SNAPSHOT_MAX_AGE_MS, snapshotKeys, updateSnapshot } from './queue';
 import { isEdit, type SaveCommand } from './save';
 
 export const inspKey = (apiaryId: string) => `insp:${apiaryId}`;
 
 /** An inspection as insp: keeps it: without its author and those of its actions. */
-export type StoredInspection = Omit<Inspection, 'createdByUserName' | 'offlineAt'>;
+export type StoredInspection = Omit<Inspection, 'createdByUserName' | 'offlineAt' | 'deleting' | 'conflict'>;
 
 /** An inspection from the device; pending while an edit of it waits, conflict when the module refused one. */
 export interface LocalInspection extends Inspection {
   offlineAt: string;
   pending: boolean;
   conflict: boolean;
+  /** An inspection.delete of it waits (2g-ii-c-ii-b-iii); conflict once the module refused it. */
+  deleting?: boolean;
   /** A new inspection whose inspection.create waits: only this device has it. */
   unsent?: boolean;
   /** A planned inspection from plan: or its waiting plan.create, with its waiting plan.record over it. */
@@ -77,8 +80,8 @@ export function createdInspection(entry: QueueEntry): LocalInspection {
   };
 }
 
-/** The inspection in the path of a PATCH. */
-export const inspectionOf = (path: string) => decodeURIComponent(path.split('/').pop() ?? '');
+/** The inspection in the path of a PATCH or DELETE. */
+export const inspectionOf = (path: string) => decodeURIComponent(path.split('?')[0]!.split('/').pop() ?? '');
 
 /** Only what the pages of an inspection show, never the author. */
 export function storedOnly(i: Inspection): StoredInspection {
@@ -134,15 +137,27 @@ export function applyUpdate(stored: StoredInspection, body: Record<string, unkno
 
 const editsOf = (entries: QueueEntry[], id: string) => entries.filter((e) => isEdit(e) && inspectionOf(e.path) === id);
 
-/** stored with the newest edit of it in entries. */
+/**
+ * The marks of a waiting inspection.delete of inspection id: deleting
+ * while it waits, conflict once the module refused it.
+ */
+export function deleteMarks(entries: QueueEntry[], id: string): { deleting?: true; conflict?: true } {
+  const e = entries.find((x) => isDeleteOf(x, id));
+  if (!e) return {};
+  return e.state === 'conflict' ? { conflict: true } : { deleting: true };
+}
+
+/** stored with the newest edit of it in entries, marked while its delete waits. */
 function project(stored: StoredInspection, at: string, entries: QueueEntry[]): LocalInspection {
   const last = editsOf(entries, stored.id).pop();
+  const marks = deleteMarks(entries, stored.id);
   return {
     ...(last ? applyUpdate(stored, last.body) : stored),
     createdByUserName: null,
     offlineAt: at,
     pending: !!last && last.state !== 'conflict',
-    conflict: last?.state === 'conflict',
+    conflict: last?.state === 'conflict' || marks.conflict === true,
+    ...(marks.deleting ? { deleting: true } : {}),
   };
 }
 
@@ -276,6 +291,19 @@ export async function followUpdate(cmd: Pick<SaveCommand, 'kind' | 'path' | 'bod
     await updateSnapshot<StoredInspection[]>(key, (list) =>
       list.map((i) => (i.id === id ? { ...applyUpdate(i, cmd.body), ...(typeof updatedAt === 'string' ? { updatedAt } : {}) } : i)),
     );
+  }
+}
+
+/**
+ * After an inspection.delete went through (with network or by the sync):
+ * the inspection leaves insp:, so the device does not show it again.
+ */
+export async function followDelete(cmd: Pick<SaveCommand, 'kind' | 'path'>): Promise<void> {
+  if (cmd.kind !== 'inspection.delete') return;
+  const id = inspectionOf(cmd.path);
+  for (const key of await snapshotKeys()) {
+    if (!key.startsWith('insp:') || !(await getSnapshot<StoredInspection[]>(key))?.data.some((i) => i.id === id)) continue;
+    await updateSnapshot<StoredInspection[]>(key, (list) => list.filter((i) => i.id !== id));
   }
 }
 

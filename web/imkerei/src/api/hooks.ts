@@ -4,7 +4,7 @@
 // useFeedTypes.ts, on the fetch client instead of axios,
 // without persistence and without the parts later stages bring.
 import { keepPreviousData, type MutateOptions, onlineManager, QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { applyStep, currentOf, type StoredBatch } from '@/lib/batch-local';
 import {
@@ -32,27 +32,31 @@ import {
   savePlans,
   saveRound,
 } from '@/lib/offline';
-import { followUpdate, inspectionOf, isCreateOf, localInspection, localInspections, unsentInspection } from '@/lib/insp-local';
+import { deleteMarks, followDelete, followUpdate, inspectionOf, isCreateOf, localInspection, localInspections, unsentInspection } from '@/lib/insp-local';
 import { followPlan, isPlanStep, localPlans, planOf } from '@/lib/plan-local';
 import { usePermissions } from '@/lib/permissions';
 import {
   batchGroup,
   batchKey,
+  type DeleteOutcome,
+  editGroup,
   enqueue,
   groupWaits,
   listCommands,
   ownEntries,
   queueable,
+  queueDelete,
   type QueueEntry,
   type QueueLabel,
   queueState,
   type QueueState,
   replaceCreate,
   replaceOrAdd,
+  undoDelete,
   updateSnapshot,
   useQueue,
 } from '@/lib/queue';
-import { batchOf, Commands, isEdit, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
+import { batchOf, Commands, deleteInspectionCommand, isEdit, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
 import { signedIn } from '@/lib/session';
 import { accountBound, accountUnbound, boundAccount, discard, syncNow } from '@/lib/sync';
 import type {
@@ -502,11 +506,28 @@ export function useDeleteHivePermanently(id: string) {
   });
 }
 
+/**
+ * The deletes that wait in the queue as a stable function for select: the
+ * marks deleting and conflict lie over what the module sent, as the pages
+ * on the device have them (lib/insp-local.ts). None after a 412: the
+ * entries are then not this tab's.
+ */
+function useDeleteMarks(): <T extends Inspection>(i: T) => T {
+  const { entries, wrongAccount } = useQueue();
+  const deletes = wrongAccount ? [] : entries.filter((e) => e.kind === 'inspection.delete');
+  // The same function while the deletes stay the same: select runs again only then.
+  const state = deletes.map((e) => `${e.path}:${e.state}`).join(',');
+  return useMemo(() => <T extends Inspection>(i: T): T => (deletes.length === 0 ? i : { ...i, ...deleteMarks(deletes, i.id) }), [state]);
+}
+
 export function useInspections(hiveId: string | undefined) {
+  const mark = useDeleteMarks();
+  const select = useCallback((list: Inspection[]) => list.map(mark), [mark]);
   return useQuery({
     queryKey: keys.inspectionsOf(hiveId ?? ''),
     queryFn: () => api.inspections(hiveId!),
     enabled: !!hiveId,
+    select,
   });
 }
 
@@ -528,7 +549,7 @@ function editState({ entries, wrongAccount }: Pick<QueueState, 'entries' | 'wron
         ? id === undefined || isCreateOf(e, id)
         : isPlanStep(e)
           ? id === undefined || planOf(e) === id
-          : isEdit(e) && (id === undefined || inspectionOf(e.path) === id),
+          : (isEdit(e) || e.kind === 'inspection.delete') && (id === undefined || inspectionOf(e.path) === id),
     )
     .map((e) => `${e.id}:${e.state}:${e.createdAt}`)
     .join(',')}`;
@@ -545,8 +566,11 @@ export function useInspection(id: string | undefined, enabled = true) {
   const qc = useQueryClient();
   const queue = useQueue();
   const key = keys.localInspection(id ?? '', editState(queue, id));
+  // With network too a waiting delete marks it.
+  const select = useDeleteMarks();
   return useQuery({
     queryKey: key,
+    select,
     queryFn: async () =>
       (await unsentInspection(id!).catch(() => null)) ??
       orOffline<Inspection>(qc, key, () => api.inspection(id!), () => localInspection(id!), { storeFirst: true }),
@@ -662,20 +686,79 @@ function invalidateInspections(qc: QueryClient, except?: string) {
 }
 
 /**
- * onDeleted runs first, before the cache lets go of the inspection: the page
- * leaves it there (navigates, unhooks its query). A page still watching the
- * query would otherwise create it again at once and fetch it (404).
+ * The deleted inspection leaves the cache, the rest of inspections, hives
+ * and actions loads anew. The page must let go of it first (navigate,
+ * unhook its query): a page still watching would fetch it again (404).
  */
-export function useDeleteInspection(id: string, onDeleted?: () => void) {
+export async function forgetInspection(qc: QueryClient, id: string): Promise<void> {
+  await qc.cancelQueries({ queryKey: keys.inspection(id) });
+  qc.removeQueries({ queryKey: keys.inspection(id) });
+  await invalidateInspections(qc, id);
+}
+
+export interface DeleteVars {
+  revertFrames: boolean;
+  /** The updatedAt the delete is based on: the module answers 409 when it changed since. */
+  updatedAt?: string;
+  /** From the device (offline, or a new one that waits): it goes through the queue. */
+  local: boolean;
+  /** It has a treatment: never through the queue (the medicine record changes with it). */
+  treatment: boolean;
+  hiveId: string;
+  label: QueueLabel;
+}
+
+/** What useDeleteInspection did: 'deleted' with network, else what lib/queue.ts queueDelete did. */
+export type DeleteResult = 'deleted' | DeleteOutcome;
+
+/**
+ * Deletes an inspection (2g-ii-c-ii-b-iii). With network directly, with
+ * ifUpdatedAt and the id of its command (a repeat after a lost answer is
+ * 200 again); without network, without an answer (status 0), for one from
+ * the device or while edits of it of this tab wait, through the offline queue
+ * (queueDelete). onDeleted runs first on 'deleted' and 'discarded', before
+ * the cache lets go of the inspection: the page leaves it there.
+ */
+export function useDeleteInspection(id: string, onDeleted?: (result: DeleteResult) => void) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (revertFrames: boolean = false) => api.deleteInspection(id, revertFrames),
-    onSuccess: async () => {
-      onDeleted?.();
-      await qc.cancelQueries({ queryKey: keys.inspection(id) });
-      qc.removeQueries({ queryKey: keys.inspection(id) });
-      await invalidateInspections(qc, id);
+    mutationFn: async ({ revertFrames, updatedAt, local, treatment, hiveId, label }: DeleteVars): Promise<DeleteResult> => {
+      const queue = (commandId?: string) => {
+        if (queueState().available !== true || treatment) throw new ApiError(0);
+        return queueDelete(id, { updatedAt, revertFrames, label, hiveId, commandId });
+      };
+      // Only this tab's entries count: another person's waiting edit neither holds back nor is dropped by this delete.
+      const own = await ownEntries().catch(() => false);
+      if (local || !navigator.onLine || (own && (await groupWaits(editGroup(id)).catch(() => false)))) return queue();
+      const cmd = deleteInspectionCommand(id, { revertFrames, ifUpdatedAt: updatedAt });
+      try {
+        await submit<void>(cmd);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 0) return queue(cmd.id);
+        throw e;
+      }
+      await followDelete(cmd).catch(() => undefined);
+      return 'deleted';
     },
+    onSuccess: async (result) => {
+      if (result === 'blocked' || result === 'foreign') return;
+      if (result === 'queued') {
+        // With network the run sends it right away, after what waits before it.
+        void syncNow({ added: true });
+        return qc.invalidateQueries({ queryKey: keys.inspections });
+      }
+      onDeleted?.(result);
+      await forgetInspection(qc, id);
+    },
+  });
+}
+
+/** "Nicht löschen": the waiting delete goes (lib/queue.ts undoDelete); the inspection reads anew. */
+export function useUndoDelete(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => undoDelete(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.inspections }),
   });
 }
 

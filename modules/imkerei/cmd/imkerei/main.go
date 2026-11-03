@@ -191,16 +191,19 @@ func coreClient() *http.Client {
 	}
 }
 
-// purgeEvery is how often expired holds of the medicine record go.
+// purgeEvery is how often expired holds of the medicine record and old
+// tombstones of deleted inspections go.
 const purgeEvery = time.Hour
 
-// purger deletes expired holds (*store.Store).
+// purger deletes expired holds and old tombstones (*store.Store).
 type purger interface {
 	PurgeHolds(ctx context.Context) (int, error)
+	PurgeDeletions(ctx context.Context) (int, error)
 }
 
-// purgeHolds deletes the expired holds at once and at every tick until ctx
-// ends. Only the number goes to the log.
+// purgeHolds deletes the expired holds and the old tombstones of deleted
+// inspections at once and at every tick until ctx ends. Only the numbers
+// go to the log.
 func purgeHolds(ctx context.Context, p purger, log *slog.Logger, tick <-chan time.Time) {
 	for {
 		n, err := p.PurgeHolds(ctx)
@@ -209,6 +212,13 @@ func purgeHolds(ctx context.Context, p purger, log *slog.Logger, tick <-chan tim
 			log.Error("imkerei: purging held medicine records failed", "err", err)
 		case n > 0:
 			log.Info("imkerei: held medicine records purged", "count", n)
+		}
+		n, err = p.PurgeDeletions(ctx)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			log.Error("imkerei: purging tombstones of deleted inspections failed", "err", err)
+		case n > 0:
+			log.Info("imkerei: tombstones of deleted inspections purged", "count", n)
 		}
 		select {
 		case <-ctx.Done():

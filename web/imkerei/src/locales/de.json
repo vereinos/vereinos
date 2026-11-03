@@ -215,7 +215,8 @@
       "waiting_one": "{{count}} Eintrag dieses Volks wartet auf Übertragung",
       "waiting_other": "{{count}} Einträge dieses Volks warten auf Übertragung",
       "inspectionQueued": "Durchsicht für {{name}} ohne Netz gespeichert – wird später übertragen.",
-      "quickCheckQueued": "Schnellkontrolle für {{name}} ohne Netz gespeichert – wird später übertragen."
+      "quickCheckQueued": "Schnellkontrolle für {{name}} ohne Netz gespeichert – wird später übertragen.",
+      "inspectionDiscarded": "Durchsicht verworfen – sie war noch nicht übertragen."
     }
   },
   "score": {
@@ -275,7 +276,20 @@
       "lockedPlan": "Ein Eintrag dieser Planung wurde beim Übertragen nicht angenommen. Kläre das zuerst in der Warteschlange.",
       "notRecordable": "Diese Planung kann ohne Netz nicht erfasst werden: Ihre Beobachtungen oder Aktionen sind nicht auf dem Gerät, oder sie wurde vor dieser Version gespeichert. Erfasse sie, sobald wieder Netz da ist.",
       "foreign": "Die Einträge auf diesem Gerät gehören zu einem anderen Konto. Deine Änderung wurde nicht gespeichert. Mehr dazu in der Warteschlange.",
-      "gone": "Die Durchsicht wurde inzwischen übertragen. Bitte öffne sie neu und speichere noch einmal."
+      "gone": "Die Durchsicht wurde inzwischen übertragen. Bitte öffne sie neu und speichere noch einmal.",
+      "deleting": "wird gelöscht",
+      "deleteQueued": "Wird gelöscht, sobald Netz da ist.",
+      "undoDelete": "Nicht löschen",
+      "deleteUndone": "Die Durchsicht wird nicht gelöscht.",
+      "deleteTreatment": "Durchsichten mit Behandlung lassen sich nur mit Netz löschen, weil sich dabei das Bestandsbuch ändert.",
+      "deletePlanned": "Geplante Durchsichten lassen sich nur mit Netz löschen.",
+      "deleteNoBase": "Diese Durchsicht lässt sich nur mit Netz löschen.",
+      "deleteInQueue": "Löschen geht gerade nicht: Ein Eintrag dieser Durchsicht wird übertragen oder wurde nicht angenommen. Mehr dazu in der Warteschlange.",
+      "deleteUnanswered": "Löschen geht gerade nicht: Diese Durchsicht wurde schon gesendet, die Antwort steht noch aus. Mehr dazu in der Warteschlange.",
+      "deleteForeign": "Die Einträge auf diesem Gerät gehören zu einem anderen Konto. Die Durchsicht wurde nicht gelöscht. Mehr dazu in der Warteschlange.",
+      "undoForeign": "Die Einträge auf diesem Gerät gehören zu einem anderen Konto. Die Warteschlange bleibt, wie sie ist.",
+      "deleteDropsEdit": "Deine noch nicht übertragene Änderung an dieser Durchsicht wird dabei verworfen.",
+      "lockedDelete": "Diese Durchsicht wird gelöscht, sobald Netz da ist. Um sie zu ändern, nimm das Löschen auf der Seite der Durchsicht zurück („Nicht löschen“)."
     },
     "prefilled": "Vorbelegt mit der Durchsicht, die nicht angenommen wurde. Nach dem Speichern verschwindet sie aus der Warteschlange."
   },
@@ -911,7 +925,8 @@
       "inspection": {
         "create": "Durchsicht",
         "update": "Durchsicht abschließen",
-        "edit": "Durchsicht ändern"
+        "edit": "Durchsicht ändern",
+        "delete": "Durchsicht löschen"
       },
       "quickCheck": {
         "create": "Schnellkontrolle"
@@ -950,7 +965,8 @@
       "planGone": "Durchsicht gibt es nicht mehr",
       "planChanged": "Die Planung wurde inzwischen erledigt, abgesagt oder geändert",
       "inspectionChanged": "Die Durchsicht wurde inzwischen anderswo geändert",
-      "inspectionGone": "Die Durchsicht gibt es nicht mehr"
+      "inspectionGone": "Die Durchsicht gibt es nicht mehr",
+      "deleteGone": "Die Durchsicht gibt es nicht mehr (inzwischen anderswo gelöscht)"
     },
     "sendNow": "Jetzt senden",
     "again": "Neu erfassen",
@@ -975,7 +991,12 @@
       "observations": "Beobachtungen",
       "weather": "Wetter",
       "actions": "Aktionen"
-    }
+    },
+    "deleteAnyway": "Trotzdem löschen",
+    "deleteAnywayTitle": "Durchsicht trotzdem löschen?",
+    "deleteAnywayText": "Die Durchsicht wird so, wie sie jetzt auf dem Server steht, endgültig gelöscht – auch mit dem, was anderswo geändert wurde.",
+    "deleteTreatment": "Die Durchsicht hat eine Behandlung. Löschen geht nur über die Durchsicht-Seite.",
+    "toInspection": "Zur Durchsicht"
   },
   "foreignEntries": {
     "title": "Einträge eines anderen Kontos",

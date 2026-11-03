@@ -297,7 +297,7 @@ describe('a new inspection on the device', () => {
 });
 
 describe('a new inspection without network', () => {
-  it('opens from the hive, shows "Noch nicht übertragen" without "Löschen" and saves an edit into its entry', async () => {
+  it('opens from the hive, shows "Noch nicht übertragen" with "Löschen" (2g-ii-c-ii-b-iii) and saves an edit into its entry', async () => {
     await stored();
     const server = offline();
     const e = await waiting();
@@ -314,7 +314,7 @@ describe('a new inspection without network', () => {
     expect(app.text()).not.toContain('Ohne Netz – Stand vom');
     expect(app.text()).toContain('wartet');
     expect(section(app.container, 'Aktionen')?.textContent).toContain('Rähmchen geprüft');
-    expect(queryButton(app.container, 'Löschen')).toBeUndefined();
+    expect(button(app.container, 'Löschen')).toHaveProperty('disabled', false);
     expect(app.text()).not.toContain('Anna Imkerin');
 
     await click(button(app.container, 'Bearbeiten'));

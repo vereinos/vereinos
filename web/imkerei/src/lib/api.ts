@@ -122,10 +122,7 @@ export const api = {
       undefined,
       as(account),
     ),
-  /** Without revertFrames the boxes stay as they are; with it the frames of its FRAME actions go back. */
-  deleteInspection: (inspectionId: string, revertFrames = false) =>
-    request<void>('DELETE', `/api/inspections/${id(inspectionId)}${revertFrames ? '?revertFrames=true' : ''}`),
-  // Creating and changing inspections goes through lib/save.ts.
+  // Creating, changing and deleting inspections goes through lib/save.ts.
 
   /**
    * What is due at an apiary up to the end of the local day: OVERDUE, and
