@@ -23,6 +23,7 @@ import { BoxStack } from '@/components/box-stack';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { HiveActions } from '@/components/hive-actions';
 import { HiveCharts, HiveChartsOffline } from '@/components/hive-charts';
+import { usePositionText } from '@/components/hive-layout';
 import { SnapshotHint } from '@/components/offline-apiaries';
 import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
@@ -191,6 +192,7 @@ function OfflineHiveView({ hive, apiary, announcement, onQuickCheck }: { hive: H
 
 export function HiveDetailPage() {
   const { t, i18n } = useTranslation();
+  const position = usePositionText();
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -355,6 +357,12 @@ export function HiveDetailPage() {
             {h.installationDate ? formatDate(h.installationDate, i18n.language) : t('hive.notSet')}
           </dd>
         </div>
+        {h.positionRow !== undefined && h.positionCol !== undefined && (
+          <div>
+            <dt className="text-label-medium text-on-surface-variant">{t('hive.field.position')}</dt>
+            <dd className="text-body-large">{position(h.positionRow, h.positionCol)}</dd>
+          </div>
+        )}
         {h.notes && (
           <div className="medium:col-span-2">
             <dt className="text-label-medium text-on-surface-variant">{t('hive.field.notes')}</dt>

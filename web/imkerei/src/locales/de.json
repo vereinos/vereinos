@@ -91,7 +91,9 @@
     "keeperName": "Bitte höchstens 200 Zeichen angeben.",
     "keeperAddress": "Bitte höchstens 500 Zeichen angeben.",
     "registrationNumber": "Bitte höchstens 50 Zeichen angeben.",
-    "controlCharacters": "Bitte keine Tabulatoren oder anderen Steuerzeichen verwenden."
+    "controlCharacters": "Bitte keine Tabulatoren oder anderen Steuerzeichen verwenden.",
+    "position": "Bitte eine ganze Zahl von 1 bis 1001 angeben.",
+    "positionBoth": "Bitte auch hier eine Zahl angeben oder beide Felder leer lassen."
   },
   "role": {
     "OWNER": "Eigentümer",
@@ -261,7 +263,12 @@
       "apiary": "Stand",
       "status": "Status",
       "installationDate": "Aufgestellt am",
-      "notes": "Notizen"
+      "notes": "Notizen",
+      "positionRow": "Reihe",
+      "positionCol": "Platz in der Reihe",
+      "position": "Platz",
+      "positionLegend": "Platz (optional)",
+      "positionHint": "Beide leer lassen, wenn das Volk keinen festen Platz hat."
     },
     "archivedTitle": "Archivierte Völker ({{count}})",
     "archivedHint": "Wiederherstellen setzt ein Volk wieder auf „Aktiv“.",
@@ -1282,5 +1289,20 @@
     "date": "Datum",
     "notEnough": "Für einen Verlauf braucht es mindestens zwei abgeschlossene Durchsichten.",
     "onlyOnline": "Verläufe gibt es nur mit Netz."
+  },
+  "layout": {
+    "title": "Lageplan",
+    "scrollHint": "Lässt sich waagerecht scrollen, auch mit den Pfeiltasten.",
+    "view": {
+      "label": "Ansicht der Völker",
+      "list": "Liste",
+      "plan": "Lageplan"
+    },
+    "position": "Reihe {{row}} · Platz {{col}}",
+    "shared_one": "{{count}} Volk auf diesem Platz",
+    "shared_other": "{{count}} Völker auf diesem Platz",
+    "unplaced": "Ohne Platz",
+    "none": "Noch kein Volk hat einen Platz. Den Platz legst du unter ‚Bearbeiten‘ am Volk fest.",
+    "offlineOld": "Lageplan ohne Netz erst, nachdem du den Stand einmal mit Netz geöffnet hast."
   }
 }

@@ -527,7 +527,7 @@ describe('the store of a batch inspection', () => {
     expect(Object.keys(batch.hives[0]!).sort()).toEqual(['completedAt', 'hive', 'hiveId', 'id', 'inspectionId', 'order', 'skippedCount', 'status']);
     expect(Object.keys(batch.hives[0]!.hive!).sort()).toEqual(['apiaryId', 'id', 'name', 'status']);
     const hives = (await getSnapshot<object[]>('hives:a1'))!.data;
-    for (const h of hives) expect(Object.keys(h).sort()).toEqual(['apiaryId', 'id', 'inspectionType', 'name', 'status']);
+    for (const h of hives) expect(Object.keys(h).sort()).toEqual(['apiaryId', 'id', 'inspectionType', 'name', 'positionCol', 'positionRow', 'status']);
     // No longer open: its base goes.
     server.batches[0]!.status = 'COMPLETED';
     await saveBatches('a1', server.batches.map((b) => server.batchOut(b)));

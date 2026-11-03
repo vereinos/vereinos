@@ -91,7 +91,9 @@
     "keeperName": "Please enter at most 200 characters.",
     "keeperAddress": "Please enter at most 500 characters.",
     "registrationNumber": "Please enter at most 50 characters.",
-    "controlCharacters": "Please use no tabs or other control characters."
+    "controlCharacters": "Please use no tabs or other control characters.",
+    "position": "Please enter a whole number from 1 to 1001.",
+    "positionBoth": "Please enter a number here too, or leave both fields empty."
   },
   "role": {
     "OWNER": "Owner",
@@ -261,7 +263,12 @@
       "apiary": "Apiary",
       "status": "Status",
       "installationDate": "Installed on",
-      "notes": "Notes"
+      "notes": "Notes",
+      "positionRow": "Row",
+      "positionCol": "Place in the row",
+      "position": "Place",
+      "positionLegend": "Place (optional)",
+      "positionHint": "Leave both empty if the colony has no fixed place."
     },
     "archivedTitle": "Archived colonies ({{count}})",
     "archivedHint": "Restoring sets a colony back to “Active”.",
@@ -1282,5 +1289,20 @@
     "date": "Date",
     "notEnough": "A history needs at least two completed inspections.",
     "onlyOnline": "History is only available with a network connection."
+  },
+  "layout": {
+    "title": "Site plan",
+    "scrollHint": "Scrolls sideways, also with the arrow keys.",
+    "view": {
+      "label": "View of the colonies",
+      "list": "List",
+      "plan": "Site plan"
+    },
+    "position": "Row {{row}} · Place {{col}}",
+    "shared_one": "{{count}} colony on this place",
+    "shared_other": "{{count}} colonies on this place",
+    "unplaced": "Without a place",
+    "none": "No colony has a place yet. You set the place under “Edit” on the colony.",
+    "offlineOld": "The site plan works without network only after you have opened the apiary once with network."
   }
 }
