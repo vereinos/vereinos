@@ -1,7 +1,8 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/apiaries/apiary-detail-page.tsx and
 // components/hives-layout (hive-card.tsx, hive-row.tsx); without tabs,
-// map, sharing and the layout grid.
+// map and the layout grid; sharing is the section "Helfer"
+// (components/apiary-sharing.tsx).
 import { ArchiveRestore, ClipboardList, Footprints, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +11,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@vereinos/ui/components/card';
 import { useApiary, useDeleteApiary, useHives, useKeepHives, useKeepPlans, useMe, useOfflineHives, useRestoreHive } from '@/api/hooks';
 import { ApiaryMap } from '@/components/apiary-map';
+import { ApiarySharing } from '@/components/apiary-sharing';
 import { HiveStatusBadge, RoleBadge } from '@/components/badges';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { OfflineRoundButton, SnapshotHint } from '@/components/offline-apiaries';
@@ -333,6 +335,7 @@ export function ApiaryDetailPage() {
           }
         />
       )}
+      <ApiarySharing apiary={a} />
     </>
   );
 }

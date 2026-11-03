@@ -5,12 +5,14 @@ import {
   type ActionDetails,
   type ActionInput,
   type Apiary,
+  type ApiaryMember,
   type ApiaryRole,
   type Box,
   type Batch,
   type BatchCurrent,
   type BatchHive,
   type BoxInput,
+  type DirectoryEntry,
   type FrameSize,
   type Hive,
   type HiveStatus,
@@ -328,6 +330,13 @@ export class FakeServer {
   stockMovements: StockMovement[] = [];
   /** Answers of GET …/lots per item; without one, the lots of its movements. */
   stockLots: Record<string, StockLot[]> = {};
+  /** The shares per apiary (GET/POST/PATCH/DELETE …/members). */
+  members: Record<string, ApiaryMember[]> = {};
+  /** GET /api/directory without the caller, as the module answers it. */
+  directory: DirectoryEntry[] = [
+    { userId: 'sub-bernd', name: 'Bernd Bienenfreund' },
+    { userId: 'sub-clara', name: 'Clara Wabenfee' },
+  ];
   fail: Record<string, number> = {};
   /** "METHOD path": how often the module does the call but the answer gets lost (no network on the way back). */
   lose: Record<string, number> = {};
@@ -975,6 +984,36 @@ export class FakeServer {
     return notFound;
   }
 
+  /** …/members of an apiary as in api/members.go; undefined for what the module answers 404. */
+  private memberRoute(a: Apiary, method: string, memberId: string | undefined, body: Body | undefined): Response | undefined {
+    const list = (this.members[a.id] ??= []);
+    if (!memberId && method === 'GET') return json(list);
+    if (!memberId && method === 'POST') {
+      const userId = String(body?.userId);
+      if (list.some((m) => m.userId === userId)) return json({ statusCode: 409, message: 'already shared' }, 409);
+      const name = this.directory.find((d) => d.userId === userId)?.name ?? null;
+      const m: ApiaryMember = { id: this.id('m'), userId, userName: name, role: body?.role as ApiaryMember['role'], status: 'ACTIVE', joinedAt: new Date().toISOString() };
+      list.push(m);
+      return json(m, 201);
+    }
+    if (memberId === 'me' && method === 'DELETE') {
+      if (!a.isShared) return undefined;
+      this.apiaries = this.apiaries.filter((x) => x !== a);
+      return json(null, 204);
+    }
+    const m = list.find((x) => x.id === memberId);
+    if (!m) return undefined;
+    if (method === 'PATCH') {
+      m.role = body?.role as ApiaryMember['role'];
+      return json(m);
+    }
+    if (method === 'DELETE') {
+      this.members[a.id] = list.filter((x) => x !== m);
+      return json(null, 204);
+    }
+    return undefined;
+  }
+
   private route(method: string, url: URL, body: Body | undefined): Response {
     const p = url.pathname.split('/').filter(Boolean);
     const notFound = json({ statusCode: 404, message: 'Not Found' }, 404);
@@ -1002,6 +1041,7 @@ export class FakeServer {
       }
       const a = this.apiaries.find((x) => x.id === id);
       if (!a) return notFound;
+      if (p[3] === 'members') return this.memberRoute(a, method, p[4], body) ?? notFound;
       if (method === 'GET') return json(a);
       if (method === 'PATCH') {
         Object.assign(a, body);
@@ -1015,6 +1055,8 @@ export class FakeServer {
         return json(a);
       }
     }
+
+    if (kind === 'directory' && method === 'GET') return json({ members: this.directory });
 
     if (kind === 'hives') {
       if (!id && method === 'GET') {

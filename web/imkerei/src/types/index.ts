@@ -109,6 +109,24 @@ export interface ApiaryList {
   offline?: { at: string; apiaries: OfflineApiary[] };
 }
 
+/** A share of an apiary (GET …/members): active at once, chosen from the directory. */
+export interface ApiaryMember {
+  id: string;
+  /** The pseudonymous subject of the helper, no UUID. */
+  userId: string;
+  /** From the member directory; null while it does not know the person. */
+  userName: string | null;
+  role: Exclude<ApiaryRole, 'OWNER'>;
+  status: string;
+  joinedAt: string;
+}
+
+/** A person of the member directory (GET /api/directory), without the caller. */
+export interface DirectoryEntry {
+  userId: string;
+  name: string;
+}
+
 export interface ApiaryInput {
   name: string;
   location: string | null;

@@ -164,6 +164,29 @@ export async function saveApiaries(list: ApiaryList, now = new Date()): Promise<
 }
 
 /**
+ * The apiary is out of reach (left, share removed, deleted): it leaves the
+ * apiaries snapshot, and its rounds, hives, plans, inspections and feed
+ * types go, with its batch bases unless their group waits (as in
+ * saveApiaries). The queue stays as it is.
+ */
+export async function forgetApiary(apiaryId: string): Promise<void> {
+  if (!(await ownStore())) return;
+  const list = await getSnapshot<StoredApiary[]>(APIARIES);
+  if (list?.data.some((a) => a.id === apiaryId)) {
+    await putSnapshot({ ...list, data: list.data.filter((a) => a.id !== apiaryId) });
+  }
+  for (const key of [roundKey, hivesKey, plansKey, inspKey, feedKey].map((k) => k(apiaryId))) await removeSnapshot(key);
+  let busy: Set<string> | undefined;
+  for (const key of await snapshotKeys()) {
+    if (!key.startsWith('batch:')) continue;
+    const snap = await getSnapshot<StoredBatch>(key);
+    if (snap?.data.apiaryId !== apiaryId) continue;
+    busy ??= await busyGroups();
+    if (!busy.has(key)) await removeSnapshot(key);
+  }
+}
+
+/**
  * A snapshot younger than 7 days. Older ones go at the start and before a
  * run; this keeps them from showing when neither happened yet.
  */
