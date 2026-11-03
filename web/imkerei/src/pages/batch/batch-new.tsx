@@ -3,11 +3,12 @@
 // name, the active hives in the order of the round, ↑/↓ instead of
 // dragging. "Starten" creates the batch and starts it at once; without
 // network both wait in the offline queue (lib/queue.ts) and the batch
-// starts on the device.
+// starts on the device. ?hives=<id>,<id>… preselects those hives of the
+// round ("Sammel-Durchsicht starten" at the due inspections).
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
@@ -36,6 +37,17 @@ export function BatchNewPage() {
   return <BatchNew key={id} round={round.data!} />;
 }
 
+/**
+ * The hives ticked at first: all of the round without param, else those of
+ * the round listed in it (unknown, inactive and repeated IDs drop out).
+ */
+export function initialPicked(round: Round, param: string | null): Set<string> {
+  const all = round.hives.map((h) => h.id);
+  if (param === null) return new Set(all);
+  const listed = new Set(param.split(','));
+  return new Set(all.filter((id) => listed.has(id)));
+}
+
 /** Moves the item at index by step (−1 up, +1 down) within list. */
 export function move<T>(list: T[], index: number, step: -1 | 1): T[] {
   const to = index + step;
@@ -48,6 +60,7 @@ export function move<T>(list: T[], index: number, step: -1 | 1): T[] {
 function BatchNew({ round }: { round: Round }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const offline = useOfflineReason({ queue: true });
   const create = useSubmit<Batch | Saved>();
   const start = useSubmit<Batch | Saved>();
@@ -58,7 +71,8 @@ function BatchNew({ round }: { round: Round }) {
     }),
   );
   const [order, setOrder] = useState(() => round.hives.map((h) => ({ id: h.id, name: h.name })));
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(round.hives.map((h) => h.id)));
+  const [preselected] = useState(() => params.has('hives'));
+  const [picked, setPicked] = useState<Set<string>>(() => initialPicked(round, params.get('hives')));
   const [tried, setTried] = useState(false);
   const [draftOnly, setDraftOnly] = useState(false);
 
@@ -136,7 +150,10 @@ function BatchNew({ round }: { round: Round }) {
             <Input value={name} maxLength={MAX_BATCH_NAME + 50} required onChange={(e) => setName(e.target.value)} />
           </Field>
           <div className="bg-surface-container-low rounded-large p-4">
-            <fieldset className="flex flex-col gap-2" aria-describedby="batch-hives-hint">
+            <fieldset
+              className="flex flex-col gap-2"
+              aria-describedby={preselected ? 'batch-hives-hint batch-preselected' : 'batch-hives-hint'}
+            >
               <legend className="text-title-medium mb-1">{t('batch.hives')}</legend>
               <p id="batch-hives-hint" className="text-body-medium text-on-surface-variant">
                 {t('batch.hivesHint')}
@@ -176,6 +193,11 @@ function BatchNew({ round }: { round: Round }) {
                   </li>
                 ))}
               </ol>
+              {preselected && (
+                <p id="batch-preselected" className="text-body-medium text-on-surface-variant">
+                  {t('batch.preselectedDue')}
+                </p>
+              )}
               {tried && hiveIds.length === 0 && <p className="text-body-small text-error">{t('batch.pickOne')}</p>}
             </fieldset>
           </div>

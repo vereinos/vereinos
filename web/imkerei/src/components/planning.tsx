@@ -8,7 +8,7 @@
 // device (lib/plan-local.ts), with their notes; a plan the form holds whole
 // may be recorded without network too (plan.record, 2g-ii-c-ii-b-ii).
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CalendarClock, CalendarPlus, CalendarX, ClipboardCheck } from 'lucide-react';
+import { CalendarClock, CalendarPlus, CalendarX, ClipboardCheck, ClipboardList } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { type ReactNode, useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -25,6 +25,7 @@ import {
   useDueInspections,
   useInspections,
   useLocalPlans,
+  useOfflineBatchReady,
   useOfflineHives,
   useSubmit,
   useUpdateHiveSettings,
@@ -552,10 +553,18 @@ function Row({
   );
 }
 
+/** The new batch inspection of the apiary with the hives of list preselected, each once, in list order. */
+function batchLink(apiaryId: string, list: readonly Entry[]): string {
+  const ids = [...new Set(list.map((e) => e.hive.id))];
+  return `/apiaries/${apiaryId}/batch/new?hives=${ids.map(encodeURIComponent).join(',')}`;
+}
+
 /**
  * The groups that have entries, each a heading with its list, and the
  * dialogs of the rows. level: the headings of the groups, h4 below the
- * h3 of an apiary on the overview.
+ * h3 of an apiary on the overview. batch: "Sammel-Durchsicht starten" on
+ * each group, with its hives preselected; only passed where the buckets
+ * are "Überfällig" and "Heute".
  */
 function Groups({
   entries,
@@ -567,6 +576,7 @@ function Groups({
   apiaryName,
   onQueued,
   level = 3,
+  batch,
 }: {
   entries: Entry[];
   buckets: DueBucket[];
@@ -577,9 +587,11 @@ function Groups({
   apiaryName: string;
   onQueued: Announce;
   level?: 3 | 4;
+  batch?: { apiaryId: string };
 }) {
   const { t } = useTranslation();
   const id = useId();
+  const batchReady = useOfflineBatchReady(batch?.apiaryId, !!batch && canEdit);
   const [moving, setMoving] = useState<Entry | null>(null);
   const [cancelling, setCancelling] = useState<Entry | null>(null);
   const now = new Date();
@@ -594,9 +606,22 @@ function Groups({
       ) : (
         groups.map(({ bucket, list }) => (
           <div key={bucket} className="flex flex-col gap-2">
-            <Heading id={`${id}-${bucket}`} className={level === 4 ? 'text-title-small' : 'text-title-medium'}>
-              {t(`planning.group.${bucket}`)}
-            </Heading>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Heading id={`${id}-${bucket}`} className={level === 4 ? 'text-title-small' : 'text-title-medium'}>
+                {t(`planning.group.${bucket}`)}
+              </Heading>
+              {batch && batchReady && (
+                <Button asChild variant="outline">
+                  <Link
+                    to={batchLink(batch.apiaryId, list)}
+                    aria-label={t('planning.batchFromGroup', { group: t(`planning.group.${bucket}`) })}
+                  >
+                    <ClipboardList aria-hidden="true" />
+                    {t('planning.batchStart')}
+                  </Link>
+                </Button>
+              )}
+            </div>
             <ul
               aria-labelledby={`${id}-${bucket}`}
               className="divide-outline-variant bg-surface-container-low flex flex-col divide-y rounded-large"
@@ -761,6 +786,7 @@ export function ApiaryDue({
         apiaryName={apiary.name}
         onQueued={onQueued}
         level={4}
+        batch={{ apiaryId: apiary.id }}
       />
     </section>
   );
@@ -801,6 +827,7 @@ export function DueInspections({ apiary, hives, canEdit }: { apiary: Apiary; hiv
             empty={t('planning.nothingDue')}
             apiaryName={apiary.name}
             onQueued={setAnnouncement}
+            batch={{ apiaryId: apiary.id }}
           />
         </>
       )}
@@ -835,6 +862,7 @@ export function OfflineDue({ apiary }: { apiary: Pick<Apiary, 'id' | 'name'> }) 
         empty={t('planning.nothingDue')}
         apiaryName={apiary.name}
         onQueued={setAnnouncement}
+        batch={{ apiaryId: apiary.id }}
       />
     </Section>
   );

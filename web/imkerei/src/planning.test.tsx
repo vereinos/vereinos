@@ -397,3 +397,58 @@ describe('rights, network and names', () => {
     }
   });
 });
+
+describe('"Sammel-Durchsicht starten" at the due groups', () => {
+  /** Volk 1 and Volk 3 overdue, Volk 2 today (twice), Volk 4 without a plan. */
+  function seedDue(server: FakeServer, role: ApiaryRole = 'OWNER') {
+    server.apiaries = [apiary({ role })];
+    server.hives = ['Volk 1', 'Volk 2', 'Volk 3', 'Volk 4'].map((name, i) => hive({ id: `h${i + 1}`, name }));
+    server.inspections = [
+      inspection({ id: 'i3', hiveId: 'h3', date: '2026-10-29T11:00:00.000Z', isAllDay: true, status: 'OVERDUE' }),
+      inspection({ id: 'i1', hiveId: 'h1', date: '2026-10-28T11:00:00.000Z', isAllDay: true, status: 'OVERDUE' }),
+      inspection({ id: 'i2', hiveId: 'h2', date: '2026-10-31T11:00:00.000Z', isAllDay: true, status: 'SCHEDULED' }),
+      inspection({ id: 'i4', hiveId: 'h2', date: '2026-10-31T15:00:00.000Z', status: 'SCHEDULED' }),
+    ];
+  }
+  const START = 'Sammel-Durchsicht starten';
+
+  it('links each group to the new batch inspection with its hives, once each, in the order of the list', async () => {
+    const server = new FakeServer().install();
+    seedDue(server);
+    const app = await renderApp({ path: '/apiaries/a1' });
+    const due = section(app.container, 'Fällige Durchsichten');
+    const overdue = button(due, 'Sammel-Durchsicht starten mit den Völkern unter „Überfällig“');
+    expect(overdue.getAttribute('href')).toBe('/apiaries/a1/batch/new?hives=h1,h3');
+    expect(overdue.textContent?.trim()).toBe(START);
+    const today = button(due, 'Sammel-Durchsicht starten mit den Völkern unter „Heute“');
+    expect(today.getAttribute('href')).toBe('/apiaries/a1/batch/new?hives=h2');
+    // Next to the heading of its group, not inside it; the name starts with the visible text.
+    for (const link of [overdue, today]) {
+      expect(link.closest('h3')).toBeNull();
+      expect(link.parentElement?.querySelector('h3')).not.toBeNull();
+      expect(link.getAttribute('aria-label')!.startsWith(START)).toBe(true);
+    }
+  });
+
+  it('names the group in English too', async () => {
+    const server = new FakeServer().install();
+    seedDue(server);
+    const app = await renderApp({ path: '/apiaries/a1', language: 'en' });
+    const due = section(app.container, 'Due inspections');
+    expect(button(due, 'Start batch inspection with the hives under “Today”').textContent?.trim()).toBe('Start batch inspection');
+  });
+
+  it('is not there for a VIEWER, nor on the page of a hive', async () => {
+    let server = new FakeServer().install();
+    seedDue(server, 'VIEWER');
+    let app = await renderApp({ path: '/apiaries/a1' });
+    expect(group(section(app.container, 'Fällige Durchsichten'), 'Heute')).toBeDefined();
+    expect(queryButton(app.container, START)).toBeUndefined();
+
+    server = new FakeServer().install();
+    seedDue(server);
+    app = await renderApp({ path: '/hives/h2' });
+    expect(group(planned(app), 'Heute')).toBeDefined();
+    expect(queryButton(app.container, START)).toBeUndefined();
+  });
+});

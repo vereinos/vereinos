@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { saveApiaries, saveHives, savePlans } from './lib/offline';
+import { saveApiaries, saveHives, savePlans, saveRound } from './lib/offline';
+import { removeSnapshot } from './lib/queue';
 import { action, apiary, FakeServer, hive, inspection, ME, stockItem, stockMovement } from './test/fake-server';
 import { bindTab, flush, queryButton, renderApp } from './test/helpers';
 import { setOnline } from './test/setup';
@@ -293,5 +294,68 @@ describe('the overview without network', () => {
     offline();
     const app = await renderApp({ path: '/' });
     await until(() => app.text().includes('Ohne Netz ist die Übersicht nicht verfügbar.'));
+  });
+});
+
+describe('"Sammel-Durchsicht starten" on the overview', () => {
+  const START = 'Sammel-Durchsicht starten';
+
+  it('links each group of an apiary to its batch inspection, only where the person may edit hives', async () => {
+    const server = new FakeServer().install();
+    seed(server);
+    const app = await renderApp({ path: '/' });
+    await until(() => !!section(app.container, 'Fällige Durchsichten'));
+    const garten = apiaryPart(due(app.container), 'Garten')!;
+    const link = queryButton(garten, 'Sammel-Durchsicht starten mit den Völkern unter „Überfällig“');
+    expect(link?.getAttribute('href')).toBe('/apiaries/a1/batch/new?hives=h1');
+    expect(link?.textContent?.trim()).toBe(START);
+    const wald = apiaryPart(due(app.container), 'Waldrand')!;
+    expect(queryButton(wald, 'Sammel-Durchsicht starten mit den Völkern unter „Heute“')?.getAttribute('href')).toBe(
+      '/apiaries/a2/batch/new?hives=h2',
+    );
+  });
+
+  it('a viewer gets none at that apiary', async () => {
+    const server = new FakeServer().install();
+    seed(server, { role: 'VIEWER' });
+    const app = await renderApp({ path: '/' });
+    await until(() => !!section(app.container, 'Fällige Durchsichten'));
+    expect(queryButton(apiaryPart(due(app.container), 'Waldrand')!, START)).toBeUndefined();
+    expect(queryButton(apiaryPart(due(app.container), 'Garten')!, START)).toBeDefined();
+  });
+
+  describe('without network', () => {
+    const BEFORE = new Date(NOW.getTime() - 60 * 60_000);
+
+    async function stored({ round }: { round: boolean }) {
+      await bindTab(ME, BEFORE);
+      await saveApiaries({ apiaries: [apiary({ id: 'a1', name: 'Garten' })], pendingMemberships: 0 }, BEFORE);
+      const hives = [hive({ id: 'h1', name: 'Volk 1', apiaryId: 'a1' })];
+      await saveHives('a1', hives, BEFORE);
+      await savePlans('a1', [{ id: 'p1', hiveId: 'h1', date: '2026-10-31T10:00:00.000Z', isAllDay: true }], BEFORE);
+      if (round) await saveRound({ apiary: { id: 'a1', name: 'Garten' }, hives: [] }, BEFORE);
+    }
+
+    function offline() {
+      const server = new FakeServer().install();
+      seed(server);
+      server.fail['*'] = 0;
+      setOnline(false);
+    }
+
+    it('shows the link only with the round and the hives on the device', async () => {
+      await stored({ round: true });
+      offline();
+      let app = await renderApp({ path: '/' });
+      await until(() => !!queryButton(app.container, START));
+      expect(queryButton(app.container, START)?.getAttribute('href')).toBe('/apiaries/a1/batch/new?hives=h1');
+
+      await stored({ round: false });
+      await removeSnapshot('round:a1');
+      app = await renderApp({ path: '/' });
+      await until(() => !!section(app.container, 'Fällige Durchsichten') && !!group(app.container, 'Heute'));
+      for (let i = 0; i < 5; i++) await flush();
+      expect(queryButton(app.container, START)).toBeUndefined();
+    });
   });
 });
