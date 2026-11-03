@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import de from './locales/de.json';
 import { MAX_SHOWN } from './components/apiary-sharing';
 import { forgetApiary, offlineApiaries, saveApiaries, saveBatch, saveFeedTypes, saveHives, saveInspections, savePlans, saveRound } from './lib/offline';
@@ -94,6 +94,23 @@ describe('the section "Helfer"', () => {
     expect(server.calls().filter((c) => c.includes('/members'))).toEqual([]);
     expect(!!queryButton(container, S.leave)).toBe(isShared);
     if (isShared) expect(text()).toContain(S.shared.replace('{{role}}', S.role[role as 'VIEWER' | 'EDITOR']));
+  });
+
+  it('shows a loading line while the shares are on their way', async () => {
+    const server = owner();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (new URL(String(input), 'https://imkerei.example').pathname === '/api/apiaries/a1/members') await held;
+      return server.fetch(input, init);
+    });
+    const { container } = await renderApp({ path: '/apiaries/a1' });
+    const loading = section(container).querySelector('[role="status"]');
+    expect(loading?.textContent).toBe(de.state.loading);
+    release();
+    await flush();
+    expect(section(container).textContent).not.toContain(de.state.loading);
+    expect(section(container).textContent).toContain('Bernd Bienenfreund');
   });
 
   it('shows an error with "Erneut versuchen" when the shares do not load', async () => {

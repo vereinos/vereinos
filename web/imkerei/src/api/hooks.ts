@@ -375,9 +375,14 @@ export function useLeaveApiary(apiaryId: string) {
     mutationFn: () => api.leaveApiary(apiaryId),
     onSuccess: async () => {
       await forgetApiary(apiaryId).catch(() => undefined);
-      for (const key of [keys.apiary(apiaryId), keys.hivesOf(apiaryId), keys.offlineHivesOf(apiaryId), keys.round(apiaryId), keys.members(apiaryId)]) {
-        qc.removeQueries({ queryKey: key });
-      }
+      const gone = [
+        keys.apiary(apiaryId),
+        keys.hivesOf(apiaryId),
+        keys.offlineHivesOf(apiaryId),
+        keys.round(apiaryId),
+        keys.members(apiaryId),
+      ];
+      for (const key of gone) qc.removeQueries({ queryKey: key });
       await qc.invalidateQueries({ queryKey: keys.apiaries, exact: true });
     },
   });

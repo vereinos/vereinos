@@ -46,12 +46,21 @@ function Members({ apiary }: { apiary: Apiary }) {
   const [status, setStatus] = useState('');
   const nameOf = (m: { userName: string | null }) => m.userName ?? t('sharing.unknown');
 
-  if (members.isPending) return null;
   const heading = (
     <h2 id={titleId} className="text-title-large">
       {t('sharing.title')}
     </h2>
   );
+  if (members.isPending) {
+    return (
+      <section className="flex flex-col gap-3" aria-labelledby={titleId}>
+        {heading}
+        <p role="status" className="text-body-medium text-on-surface-variant">
+          {t('state.loading')}
+        </p>
+      </section>
+    );
+  }
   if (members.isError) {
     return (
       <section className="flex flex-col gap-3" aria-labelledby={titleId}>
