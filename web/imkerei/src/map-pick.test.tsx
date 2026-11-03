@@ -4,6 +4,7 @@
 // clicks the real map).
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resetGeocoder } from './lib/geocoder';
 import { apiary, FakeServer } from './test/fake-server';
 import { button, click, field, flush, queryButton, renderApp, submit, type } from './test/helpers';
 import { setOnline } from './test/setup';
@@ -142,6 +143,7 @@ afterEach(() => {
   fake.state.marker = null;
   fake.state.options = null;
   Reflect.deleteProperty(navigator, 'geolocation');
+  resetGeocoder();
 });
 
 describe('choosing the place in the form', () => {
@@ -389,6 +391,155 @@ describe('place search above the map', () => {
     setOnline(false);
     await flush();
     expect(app.container.querySelector('[role="search"]')).toBeNull();
+  });
+});
+
+const GEOCODER = 'https://geo.example/nominatim';
+const WALDWEG = { lat: '50.8336', lon: '12.9247', place_rank: 26, display_name: 'Waldweg, Kaßberg, Chemnitz, Sachsen, Deutschland' };
+const CHEMNITZ_GEO = { lat: '50.8322608', lon: '12.9252977', place_rank: 16, display_name: 'Chemnitz, Sachsen, <b>Deutschland</b>' };
+
+/**
+ * The module of server() plus a geocoder at GEOCODER: its requests go to
+ * geocoded, everything else to the module.
+ */
+function withGeocoder(s: FakeServer, answer: unknown = [WALDWEG, CHEMNITZ_GEO]) {
+  s.me = { ...s.me, geocoder: { url: GEOCODER } };
+  const geocoded = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(answer), { status: 200 }));
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).startsWith(`${GEOCODER}/`) ? geocoded(String(input), init) : s.fetch(input, init),
+  );
+  return geocoded;
+}
+
+const onlineHits = (root: ParentNode) => root.querySelector<HTMLElement>('ul[aria-label="Gefundene Adressen"]');
+const onlineStatus = (root: ParentNode) => button(root, 'Adresse online suchen').parentElement!.querySelector('[aria-live="polite"]')?.textContent;
+
+describe('address search online', () => {
+  it('is not there without a geocoder', async () => {
+    const s = server();
+    s.places = [CHEMNITZ];
+    const app = await renderApp({ path: '/apiaries/create' });
+    await openMap(app.container);
+    expect(queryButton(app.container, 'Adresse online suchen')).toBeUndefined();
+    expect(app.text()).not.toContain('Der Dienst sieht deine IP-Adresse und den Suchbegriff');
+    expect(field(app.container, 'Karte zu einem Ort verschieben').maxLength).toBe(64);
+    await type(field(app.container, 'Karte zu einem Ort verschieben'), 'Waldweg');
+    await click(button(app.container, 'Suchen'));
+    expect(app.text()).toContain('Keine Orte gefunden.');
+    expect(app.text()).not.toContain('Adresse online suchen');
+  });
+
+  it('shows the host before any click and sends only on a click, once, never while typing or with the own search', async () => {
+    const s = server();
+    const geocoded = withGeocoder(s);
+    const app = await renderApp({ path: '/apiaries/create' });
+    await openMap(app.container);
+    const online = button(app.container, 'Adresse online suchen');
+    const hint = document.getElementById(online.getAttribute('aria-describedby')!);
+    expect(hint?.textContent).toBe('Sucht bei geo.example. Der Dienst sieht deine IP-Adresse und den Suchbegriff.');
+    const credit = button(app.container, '© OpenStreetMap-Mitwirkende (ODbL)') as HTMLAnchorElement;
+    expect(credit.parentElement?.textContent).toBe('Suchdaten © OpenStreetMap-Mitwirkende (ODbL), Nominatim');
+    expect(credit.href).toBe('https://www.openstreetmap.org/copyright');
+    expect(credit.target).toBe('_blank');
+    expect(credit.rel).toBe('noopener noreferrer');
+
+    const q = field(app.container, 'Karte zu einem Ort verschieben');
+    expect(q.maxLength).toBe(200);
+    await type(q, 'Wald');
+    await type(q, 'Waldweg Chemnitz');
+    await click(button(app.container, 'Suchen'));
+    await key(q, 'Enter');
+    // The own index found nothing: it says where streets are, but sends nothing on its own.
+    expect(app.container.querySelector('[role="search"] [aria-live="polite"]')?.textContent).toBe(
+      'Keine Orte gefunden. Straßen und Adressen findet „Adresse online suchen“.',
+    );
+    expect(placeCalls(s)).toEqual(['/api/places?q=Waldweg%20Chemnitz']);
+    expect(geocoded).not.toHaveBeenCalled();
+
+    await click(online);
+    expect(geocoded).toHaveBeenCalledTimes(1);
+    const [url, init] = geocoded.mock.calls[0]!;
+    expect(url).toBe(`${GEOCODER}/search?q=Waldweg+Chemnitz&format=jsonv2&limit=5&accept-language=de`);
+    expect(init).toMatchObject({ credentials: 'omit', referrerPolicy: 'strict-origin' });
+    expect(onlineStatus(app.container)).toBe('2 Adressen gefunden.');
+    expect([...onlineHits(app.container)!.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+      'Waldweg, Kaßberg, Chemnitz, Sachsen, Deutschland',
+      'Chemnitz, Sachsen, <b>Deutschland</b>',
+    ]);
+    expect(onlineHits(app.container)!.querySelector('b')).toBeNull();
+    // At once again: blocked, nothing goes out.
+    expect(online.getAttribute('aria-disabled')).toBe('true');
+    await click(online);
+    expect(geocoded).toHaveBeenCalledTimes(1);
+    expect(s.sent).toEqual([]);
+  });
+
+  it('a hit pans the map; marker and fields stay', async () => {
+    const s = server();
+    withGeocoder(s);
+    const app = await renderApp({ path: '/apiaries/create' });
+    await openMap(app.container);
+    await type(field(app.container, 'Karte zu einem Ort verschieben'), 'Waldweg Chemnitz');
+    await click(button(app.container, 'Adresse online suchen'));
+    await click(button(app.container, 'Waldweg, Kaßberg, Chemnitz, Sachsen, Deutschland'));
+    expect(fake.state.map?.center).toEqual([50.8336, 12.9247]);
+    expect(fake.state.map?.zoom).toBe(17);
+    expect(onlineHits(app.container)).toBeNull();
+    expect(document.activeElement).toBe(fake.state.map?.getContainer());
+    expect(onlineStatus(app.container)).toBe(
+      'Karte zu Waldweg, Kaßberg, Chemnitz, Sachsen, Deutschland verschoben. Tippe jetzt auf den genauen Standort.',
+    );
+    expect(fake.state.marker).toBeNull();
+    expect(value(app.container, 'Breitengrad')).toBe('');
+    expect(value(app.container, 'Längengrad')).toBe('');
+  });
+
+  it('says when the text is too short or too long and when the search failed, and drops what is not sound', async () => {
+    const s = server();
+    const geocoded = withGeocoder(s, [WALDWEG, { ...CHEMNITZ_GEO, lat: '91' }, { ...CHEMNITZ_GEO, display_name: undefined }]);
+    const app = await renderApp({ path: '/apiaries/create' });
+    await openMap(app.container);
+    const q = field(app.container, 'Karte zu einem Ort verschieben');
+    await type(q, ' ab ');
+    await click(button(app.container, 'Adresse online suchen'));
+    expect(onlineStatus(app.container)).toBe('Gib für die Adresssuche 3 bis 200 Zeichen ein.');
+    await type(q, 'x'.repeat(201));
+    await click(button(app.container, 'Adresse online suchen'));
+    expect(onlineStatus(app.container)).toBe('Gib für die Adresssuche 3 bis 200 Zeichen ein.');
+    // The own index takes 64 at most and says so.
+    await click(button(app.container, 'Suchen'));
+    expect(app.text()).toContain('Die Ortssuche nimmt höchstens 64 Zeichen. Für eine Adresse nimm „Adresse online suchen“.');
+    expect(placeCalls(s)).toEqual([]);
+    expect(geocoded).not.toHaveBeenCalled();
+
+    await type(q, 'Waldweg');
+    await click(button(app.container, 'Adresse online suchen'));
+    expect(onlineStatus(app.container)).toBe('1 Adresse gefunden.');
+
+    geocoded.mockResolvedValueOnce(new Response('{"error":"Too many requests"}', { status: 429 }));
+    await act(async () => new Promise((r) => setTimeout(r, 1000)));
+    await type(q, 'Feldweg');
+    await click(button(app.container, 'Adresse online suchen'));
+    expect(geocoded).toHaveBeenCalledTimes(2);
+    expect(onlineStatus(app.container)).toBe(
+      'Die Adresssuche hat nicht geklappt. Versuche es gleich noch einmal oder wähle den Ort direkt auf der Karte.',
+    );
+    expect(app.text()).not.toContain('Too many requests');
+  });
+
+  it('speaks English', async () => {
+    const s = server();
+    const geocoded = withGeocoder(s);
+    const app = await renderApp({ path: '/apiaries/create', language: 'en' });
+    await click(button(app.container, 'Choose the place on the map'));
+    await until(() => fake.state.map !== null);
+    await flush();
+    expect(app.text()).toContain('Searches at geo.example. The service sees your IP address and the search text.');
+    expect(app.text()).toContain('Search data © OpenStreetMap contributors (ODbL), Nominatim');
+    await type(field(app.container, 'Move the map to a place'), 'Waldweg');
+    await click(button(app.container, 'Search address online'));
+    expect(geocoded.mock.calls[0]![0]).toContain('accept-language=en');
+    expect(app.text()).toContain('2 addresses found.');
   });
 });
 

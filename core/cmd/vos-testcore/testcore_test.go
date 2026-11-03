@@ -657,3 +657,50 @@ func TestTiles(t *testing.T) {
 		t.Errorf("module host: %d, %d calls", resp.StatusCode, mod.calls.Load())
 	}
 }
+
+// TestGeocoder: the geocoder answers GET /search with the same jsonv2
+// list for any query, readable by every origin, and anything else with
+// 404; the module host stays the module.
+func TestGeocoder(t *testing.T) {
+	mod := newFakeModule(t)
+	h := newCore(t, mod, "").Handler()
+	for _, tc := range []struct {
+		name, method, url string
+		status            int
+	}{
+		{"search", "GET", "http://" + GeocoderHost + "/search?q=Waldweg&format=jsonv2&limit=5&accept-language=de", 200},
+		{"any query", "GET", "http://" + GeocoderHost + "/search?q=x", 200},
+		{"upper case host", "GET", "http://GEOCODER-test2345.localhost:8399/search?q=x", 200},
+		{"root", "GET", "http://" + GeocoderHost + "/", 404},
+		{"reverse", "GET", "http://" + GeocoderHost + "/reverse?lat=1&lon=2", 404},
+		{"post", "POST", "http://" + GeocoderHost + "/search", 404},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := do(t, h, tc.method, tc.url, nil, nil)
+			if resp.StatusCode != tc.status {
+				t.Fatalf("status %d, want %d", resp.StatusCode, tc.status)
+			}
+			if tc.status != 200 {
+				return
+			}
+			if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "*" {
+				t.Errorf("Access-Control-Allow-Origin %q", got)
+			}
+			var hits []struct {
+				Lat         string `json:"lat"`
+				Lon         string `json:"lon"`
+				PlaceRank   int    `json:"place_rank"`
+				DisplayName string `json:"display_name"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&hits); err != nil {
+				t.Fatal(err)
+			}
+			if len(hits) != 2 || hits[0].PlaceRank != 26 || hits[0].Lat != "50.8336" || !strings.HasPrefix(hits[0].DisplayName, "Waldweg, ") {
+				t.Errorf("hits %+v", hits)
+			}
+		})
+	}
+	if n := mod.calls.Load(); n != 0 {
+		t.Errorf("the module got %d geocoder requests", n)
+	}
+}

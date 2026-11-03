@@ -860,6 +860,25 @@ var (
 			},
 		},
 		{
+			ID: "geocoder", Storage: "browser", Subjects: members, LegalBasis: contract,
+			Purpose: i18n{
+				De: "Stand-Ort über eine Adresse auf der Karte finden, nur auf Klick",
+				En: "Finding the place of an apiary on the map by an address, on a click only",
+			},
+			Categories: i18n{
+				De: "Den Suchbegriff schickt der Browser, nicht das Modul, und nur nach einem Klick auf „Adresse online suchen“: IP-Adresse, Browser, Origin der Modul-Subdomain (Referer) und der Suchbegriff, also oft die Gegend oder Adresse des Stands; die Treffer liegen nur im Speicher der Seite",
+				En: "The browser sends the search, not the module, and only after a click on “Search address online”: IP address, browser, origin of the module's subdomain (Referer) and the search text, so often the area or address of the apiary; the hits stay in the memory of the page only",
+			},
+			Retention: i18n{
+				De: "Beim Modul keine Speicherung; beim Dienst nach dessen Datenschutzerklärung",
+				En: "No storage at the module; at the service by its privacy policy",
+			},
+			Recipients: i18n{
+				De: "Betreiber des Geocoders (Standard: OpenStreetMap Foundation, UK, Nominatim) – sieht IP-Adresse, Browser, Origin der Modul-Subdomain und den Suchbegriff",
+				En: "Operator of the geocoder (default: OpenStreetMap Foundation, UK, Nominatim) – sees IP address, browser, origin of the module's subdomain and the search text",
+			},
+		},
+		{
 			ID: "sessions", Storage: "memory", Subjects: members, LegalBasis: contract,
 			Purpose: i18n{
 				De: "Anmeldung über den Kern (OIDC) und Prüfung der Rechte",
