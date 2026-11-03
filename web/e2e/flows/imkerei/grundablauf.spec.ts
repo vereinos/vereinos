@@ -5,8 +5,8 @@ import { createApiary, createHive, menu, menuEntry, names, signIn, t, upToDate }
 // AK 8/10 of fc01 without "Installieren": sign in, top bar, apiary → hive →
 // inspection created, viewed, edited and deleted (delete dialog: focus,
 // Escape). Then the module menu (imkerei-navigation): Völker, Futtersorten,
-// Behandlungsmittel and back to Stände, without loading the page again.
-const ENTRIES = ['nav.apiaries', 'nav.hives', 'nav.feedTypes', 'nav.treatmentProducts'];
+// Lager and back to Stände, without loading the page again.
+const ENTRIES = ['nav.apiaries', 'nav.hives', 'nav.feedTypes', 'nav.inventory'];
 
 async function expectActive(page: Page, key: string) {
   for (const k of ENTRIES) {
@@ -111,9 +111,9 @@ test('Grundablauf', async ({ page, vos }, info) => {
   await expectActive(page, 'nav.feedTypes');
   await vos.check('Futtersorten über das Menü');
 
-  await menuEntry(page, 'nav.treatmentProducts').click();
-  await expect(page.getByRole('heading', { level: 1, name: t('treatmentProducts.title') })).toBeVisible();
-  await expectActive(page, 'nav.treatmentProducts');
+  await menuEntry(page, 'nav.inventory').click();
+  await expect(page.getByRole('heading', { level: 1, name: t('inventory.title') })).toBeVisible();
+  await expectActive(page, 'nav.inventory');
 
   await menuEntry(page, 'nav.apiaries').click();
   await expect(page.getByRole('heading', { level: 1, name: t('apiary.listTitle') })).toBeVisible();

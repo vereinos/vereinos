@@ -70,6 +70,9 @@ import type {
   Me,
   Round,
   SplitInput,
+  StockItemChange,
+  StockItemInput,
+  StockMovementInput,
   TreatmentProductInput,
   UserFeedTypeInput,
 } from '@/types';
@@ -130,6 +133,12 @@ export const keys = {
   treatmentProductsAt: (apiaryId: string) => ['treatment-products', apiaryId] as const,
   /** Apiary IDs are UUIDs, so 'own' never clashes with treatmentProductsAt. */
   ownTreatmentProducts: ['treatment-products', 'own'] as const,
+  /** The own stock: items, their movements and lots, only in the query cache. */
+  inventory: ['inventory'] as const,
+  stockItems: (includeArchived: boolean) => ['inventory', 'items', includeArchived] as const,
+  stockMovements: (itemId: string) => ['inventory', 'movements', itemId] as const,
+  stockLots: (itemId: string) => ['inventory', 'lots', itemId] as const,
+  veterinaryMedicines: ['veterinary-medicines'] as const,
 };
 
 /**
@@ -1158,5 +1167,70 @@ export function useDeleteTreatmentProduct() {
   return useMutation({
     mutationFn: (id: string) => api.deleteTreatmentProduct(id),
     onSuccess: () => invalidateTreatmentProducts(qc),
+  });
+}
+
+/** The catalog of approved varroa treatments; it changes only with the module. */
+export function useVeterinaryMedicines(enabled = true) {
+  return useQuery({ queryKey: keys.veterinaryMedicines, queryFn: api.veterinaryMedicines, enabled, staleTime: 3_600_000 });
+}
+
+/**
+ * The own stock. Only in the query cache, never on the device: the stock
+ * needs the network (no SaveKind, no snapshot).
+ */
+export function useStockItems(includeArchived: boolean) {
+  // The page keeps the list while the other one loads after the switch.
+  return useQuery({ queryKey: keys.stockItems(includeArchived), queryFn: () => api.stockItems(includeArchived), placeholderData: keepPreviousData });
+}
+
+/** The movements of an item, newest first; undefined loads nothing (the detail is closed). */
+export function useStockMovements(itemId: string | undefined) {
+  return useQuery({ queryKey: keys.stockMovements(itemId ?? ''), queryFn: () => api.stockMovements(itemId!), enabled: !!itemId });
+}
+
+/** The lots of an item with stock left; undefined loads nothing. */
+export function useStockLots(itemId: string | undefined) {
+  return useQuery({ queryKey: keys.stockLots(itemId ?? ''), queryFn: () => api.stockLots(itemId!), enabled: !!itemId });
+}
+
+/**
+ * After every change: the lists, movements and lots. An item from the
+ * catalog makes a product, archiving unlinks one: the products too.
+ */
+function invalidateStock(qc: QueryClient) {
+  return Promise.all([qc.invalidateQueries({ queryKey: keys.inventory }), qc.invalidateQueries({ queryKey: keys.treatmentProducts })]);
+}
+
+export function useCreateStockItem() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (input: StockItemInput) => api.createStockItem(input), onSuccess: () => invalidateStock(qc) });
+}
+
+export function useUpdateStockItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, change }: { id: string; change: StockItemChange }) => api.updateStockItem(id, change),
+    onSuccess: () => invalidateStock(qc),
+  });
+}
+
+export function useDeleteStockItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.deleteStockItem(id),
+    onSuccess: (_, id) => {
+      qc.removeQueries({ queryKey: keys.stockMovements(id) });
+      qc.removeQueries({ queryKey: keys.stockLots(id) });
+      return invalidateStock(qc);
+    },
+  });
+}
+
+export function useCreateStockMovement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ itemId, input }: { itemId: string; input: StockMovementInput }) => api.createStockMovement(itemId, input),
+    onSuccess: () => invalidateStock(qc),
   });
 }
