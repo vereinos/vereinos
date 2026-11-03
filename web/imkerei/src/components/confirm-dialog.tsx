@@ -20,6 +20,7 @@ export function ConfirmDialog({
   disabled = false,
   offlineOk = false,
   queue = false,
+  offlineText,
   onConfirm,
   onCancel,
   children,
@@ -32,6 +33,8 @@ export function ConfirmDialog({
   disabled?: boolean;
   offlineOk?: boolean;
   queue?: boolean;
+  /** The reason without network in the words of the page. */
+  offlineText?: string;
   onConfirm: () => void;
   onCancel: () => void;
   children?: ReactNode;
@@ -40,7 +43,7 @@ export function ConfirmDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const id = useId();
-  const offline = useOfflineReason({ queue });
+  const offline = useOfflineReason({ queue, text: offlineText });
 
   useEffect(() => {
     const dialog = ref.current;

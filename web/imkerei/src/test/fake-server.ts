@@ -25,8 +25,12 @@ import {
   RIGHT_WRITE,
   type Round,
   type Score,
+  type StockItem,
+  type StockLot,
+  type StockMovement,
   type TreatmentProduct,
   type UserFeedType,
+  type VeterinaryMedicineCatalog,
 } from '@/types';
 
 /** A UUID v4 as lib/save.ts makes them. */
@@ -211,6 +215,64 @@ export const BUILTIN_PRODUCTS: TreatmentProduct[] = [
   builtinProduct('0b521af0-c637-44f0-be5d-f6842bf46f75', 'CheckMite+', { physicalForm: 'STRIP', applicationMethod: 'INSERT', defaultUnit: 'pcs', withdrawalPeriodDays: 42 }),
 ];
 
+/** A part of the catalog of the module (store/catalog.go), with its source. */
+export const VETERINARY_MEDICINES: VeterinaryMedicineCatalog = {
+  source: {
+    country: 'DE',
+    title: 'Zugelassene Varroazide für Bienen in Deutschland',
+    publisher: 'Universität Leipzig, Veterinärmedizinische Fakultät / VETIDATA',
+    asOf: '2023-10-05',
+  },
+  medicines: [
+    { id: 'formivar-60', name: 'Formivar 60 % ad us. vet.', activeIngredient: 'Ameisensäure', unit: 'ml', physicalForm: 'LIQUID', applicationMethod: 'EVAPORATE', dispensing: 'OTC', marketingHolder: 'Andermatt BioVet', marketableUntil: '2027-01-29' },
+    { id: 'varroxal', name: 'Varroxal 0,71 g/g', activeIngredient: 'Oxalsäure', unit: 'g', physicalForm: 'POWDER', applicationMethod: 'SUBLIMATE', dispensing: 'OTC', marketingHolder: 'Andermatt BioVet' },
+    { id: 'apivar', name: 'Apivar 500 mg', activeIngredient: 'Amitraz', unit: 'pcs', physicalForm: 'STRIP', applicationMethod: 'INSERT', dispensing: 'PRESCRIPTION', marketingHolder: 'Véto-pharma' },
+  ],
+};
+
+export function stockItem(over: Partial<StockItem> = {}): StockItem {
+  return {
+    id: '44444444-2222-4333-8444-555555555555',
+    name: 'Oxalsäure 3,5 %',
+    category: 'TREATMENT',
+    unit: 'ml',
+    feedTypeId: null,
+    treatmentProductId: '33333333-2222-4333-8444-555555555555',
+    catalogId: null,
+    withdrawalPeriodDays: 0,
+    minQuantity: null,
+    notes: null,
+    archived: false,
+    honeyType: null,
+    jarTypeId: null,
+    salePriceGross: null,
+    vatRate: null,
+    quantity: 0,
+    lastMovementAt: null,
+    createdAt: '2026-10-01T10:00:00.000Z',
+    ...over,
+  };
+}
+
+export function stockMovement(over: Partial<StockMovement> & Pick<StockMovement, 'itemId' | 'type' | 'quantity'>): StockMovement {
+  return {
+    id: 'm1',
+    date: '2026-10-20T10:00:00.000Z',
+    supplier: null,
+    lotNumber: null,
+    expiryDate: null,
+    totalPrice: null,
+    note: null,
+    actionId: null,
+    fillingId: null,
+    saleId: null,
+    hiveId: null,
+    hiveName: null,
+    createdAt: '2026-10-20T10:00:00.000Z',
+    ...over,
+  };
+}
+
 /** The score the fake server calculates: strength out of 20 frames, as a stand-in. */
 function scoreOf(o: Observations): Score {
   if (o.strength === null) return NO_SCORE;
@@ -261,6 +323,11 @@ export class FakeServer {
   treatmentProducts: TreatmentProduct[] = [];
   /** The products of the keeper of every apiary of someone else; answered from EDITOR on, with userId null. */
   keeperProducts: TreatmentProduct[] = [];
+  /** The own stock; quantity and lastMovementAt come from stockMovements when answering. */
+  stockItems: StockItem[] = [];
+  stockMovements: StockMovement[] = [];
+  /** Answers of GET …/lots per item; without one, the lots of its movements. */
+  stockLots: Record<string, StockLot[]> = {};
   fail: Record<string, number> = {};
   /** "METHOD path": how often the module does the call but the answer gets lost (no network on the way back). */
   lose: Record<string, number> = {};
@@ -776,6 +843,124 @@ export class FakeServer {
     return json(this.keeperProfile);
   }
 
+  /** An item as the module answers it: the sum and the last day of its movements. */
+  private itemOut(it: StockItem): StockItem {
+    const own = this.stockMovements.filter((m) => m.itemId === it.id);
+    const last = own.map((m) => m.date).sort().at(-1) ?? null;
+    return { ...it, quantity: own.reduce((n, m) => n + m.quantity, 0), lastMovementAt: last };
+  }
+
+  /** /api/inventory/items: name and product once per person (409), movements only PURCHASE and ADJUSTMENT. */
+  private inventoryRoute(method: string, url: URL, p: string[], body: Body | undefined): Response {
+    const [, , , id, sub] = p;
+    const notFound = json({ statusCode: 404, message: 'Not Found' }, 404);
+    const bad = (message: string) => json({ statusCode: 400, message, error: 'Bad Request' }, 400);
+    const conflict = json({ statusCode: 409, message: 'An item with this name or product already exists' }, 409);
+    const taken = (name: unknown, except?: string) =>
+      this.stockItems.some((x) => x.id !== except && x.name.toLowerCase() === String(name).trim().toLowerCase());
+    if (!id && method === 'GET') {
+      const all = url.searchParams.get('includeArchived') === 'true';
+      return json(this.stockItems.filter((x) => all || !x.archived).map((x) => this.itemOut(x)));
+    }
+    if (!id && method === 'POST') {
+      const b = body as Record<string, unknown>;
+      if (b.category !== 'TREATMENT') return bad(`${String(b.category)} items are not supported yet`);
+      if (taken(b.name)) return conflict;
+      let productId = typeof b.treatmentProductId === 'string' ? b.treatmentProductId : null;
+      let days: number | null = null;
+      if (typeof b.catalogId === 'string') {
+        const m = VETERINARY_MEDICINES.medicines.find((x) => x.id === b.catalogId);
+        if (!m) return bad('unknown catalogId');
+        let product = this.treatmentProducts.find((x) => x.name === m.name);
+        if (!product) {
+          product = treatmentProduct({ id: this.id('tp'), name: m.name, defaultUnit: m.unit, withdrawalPeriodDays: null });
+          this.treatmentProducts.push(product);
+        }
+        if (typeof b.withdrawalPeriodDays === 'number') product.withdrawalPeriodDays = b.withdrawalPeriodDays;
+        productId = product.id;
+        days = product.withdrawalPeriodDays;
+      } else {
+        if ('withdrawalPeriodDays' in b) return bad('withdrawalPeriodDays needs catalogId');
+        const product = [...BUILTIN_PRODUCTS, ...this.treatmentProducts].find((x) => x.id === productId);
+        if (!product) return bad('unknown treatmentProductId');
+        days = product.withdrawalPeriodDays;
+      }
+      if (this.stockItems.some((x) => x.treatmentProductId === productId)) return conflict;
+      const it = stockItem({
+        id: this.id('si'),
+        name: String(b.name).trim(),
+        unit: b.unit as StockItem['unit'],
+        treatmentProductId: productId,
+        catalogId: typeof b.catalogId === 'string' ? b.catalogId : null,
+        withdrawalPeriodDays: days,
+        minQuantity: typeof b.minQuantity === 'number' ? b.minQuantity : null,
+        notes: typeof b.notes === 'string' ? b.notes : null,
+        createdAt: this.stamp(),
+      });
+      this.stockItems.push(it);
+      return json(this.itemOut(it), 201);
+    }
+    const it = this.stockItems.find((x) => x.id === id);
+    if (!it) return notFound;
+    if (!sub && method === 'PATCH') {
+      const b = body as Record<string, unknown>;
+      if ('name' in b && taken(b.name, it.id)) return conflict;
+      if (typeof b.name === 'string') it.name = b.name.trim();
+      if ('minQuantity' in b) it.minQuantity = b.minQuantity as number | null;
+      if ('notes' in b) it.notes = b.notes as string | null;
+      if (b.archived === true) {
+        it.archived = true;
+        it.treatmentProductId = null;
+      }
+      return json(this.itemOut(it));
+    }
+    if (!sub && method === 'DELETE') {
+      if (this.stockMovements.some((m) => m.itemId === it.id)) return json({ statusCode: 409, message: 'archive it instead' }, 409);
+      this.stockItems = this.stockItems.filter((x) => x !== it);
+      return new Response(null, { status: 204 });
+    }
+    if (sub === 'movements' && method === 'GET') {
+      const list = this.stockMovements.filter((m) => m.itemId === it.id);
+      return json(list.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)));
+    }
+    if (sub === 'movements' && method === 'POST') {
+      const b = body as Record<string, unknown>;
+      if (it.archived) return bad('the item is archived');
+      if (b.type !== 'PURCHASE' && b.type !== 'ADJUSTMENT') return bad('type must be one of PURCHASE, ADJUSTMENT');
+      if (b.type === 'PURCHASE' && (!b.supplier || !b.lotNumber)) return bad('A treatment purchase needs a supplier and a lot number');
+      const str = (v: unknown) => (typeof v === 'string' ? v : null);
+      const m = stockMovement({
+        id: this.id('sm'),
+        itemId: it.id,
+        type: b.type,
+        quantity: b.quantity as number,
+        date: String(b.date),
+        supplier: str(b.supplier),
+        lotNumber: str(b.lotNumber),
+        expiryDate: str(b.expiryDate),
+        totalPrice: typeof b.totalPrice === 'number' ? b.totalPrice : null,
+        note: str(b.note),
+        createdAt: this.stamp(),
+      });
+      this.stockMovements.push(m);
+      return json(m, 201);
+    }
+    if (sub === 'lots' && method === 'GET') {
+      const given = this.stockLots[it.id];
+      if (given) return json(given);
+      const lots = new Map<string, StockLot>();
+      for (const m of this.stockMovements.filter((x) => x.itemId === it.id && x.lotNumber)) {
+        const l = lots.get(m.lotNumber!) ?? { lotNumber: m.lotNumber!, expiryDate: null, quantity: 0 };
+        l.quantity += m.quantity;
+        l.expiryDate = m.expiryDate ?? l.expiryDate;
+        lots.set(m.lotNumber!, l);
+      }
+      const order = (l: StockLot) => l.expiryDate ?? '9999';
+      return json([...lots.values()].filter((l) => l.quantity > 1e-6).sort((a, b) => order(a).localeCompare(order(b))));
+    }
+    return notFound;
+  }
+
   private route(method: string, url: URL, body: Body | undefined): Response {
     const p = url.pathname.split('/').filter(Boolean);
     const notFound = json({ statusCode: 404, message: 'Not Found' }, 404);
@@ -1050,6 +1235,8 @@ export class FakeServer {
     if (kind === 'users' && id === 'feed-types') return this.feedTypeRoute(method, url, p[3], body);
     if (kind === 'users' && id === 'keeper-profile' && !p[3]) return this.keeperRoute(method, body);
     if (kind === 'treatment-products') return this.productRoute(method, url, id, body);
+    if (kind === 'veterinary-medicines' && method === 'GET') return json(VETERINARY_MEDICINES);
+    if (kind === 'inventory' && id === 'items') return this.inventoryRoute(method, url, p, body);
 
     if (kind === 'actions') {
       if (!id && method === 'GET') {

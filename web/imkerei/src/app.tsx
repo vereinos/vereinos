@@ -21,6 +21,7 @@ import { HiveDetailPage } from '@/pages/hive-detail';
 import { HiveListPage } from '@/pages/hive-list';
 import { InspectionCreatePage, InspectionEditPage } from '@/pages/inspection-form';
 import { InspectionDetailPage } from '@/pages/inspection-detail';
+import { InventoryPage } from '@/pages/inventory/inventory-page';
 import { KeeperProfilePage } from '@/pages/keeper-profile';
 import { MedicineRecordsPage } from '@/pages/medicine-records';
 import { QueuePage } from '@/pages/queue';
@@ -80,6 +81,7 @@ export function App() {
         <Route path="/batch-inspections/:id/inspect" element={<BatchInspectPage />} />
         <Route path="/feed-types" element={<FeedTypesPage />} />
         <Route path="/treatment-products" element={<TreatmentProductsPage />} />
+        <Route path="/inventory" element={<InventoryPage />} />
         <Route path="/medicine-records" element={<MedicineRecordsPage />} />
         <Route path="/medicine-records/keeper-profile" element={<KeeperProfilePage />} />
         <Route path="/queue" element={<QueuePage />} />
