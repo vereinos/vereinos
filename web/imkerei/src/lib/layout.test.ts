@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HiveStatus } from '@/types';
-import { hiveLayout, type LayoutHive } from './layout';
+import { hiveLayout, type LayoutHive, MAX_CELLS } from './layout';
 
 const h = (id: string, name: string, row?: number | null, col?: number | null, status: HiveStatus = 'ACTIVE'): LayoutHive => ({
   id,
@@ -126,5 +126,82 @@ describe('hiveLayout', () => {
     ]);
     expect(l.cells.filter((c) => c.hives.length === 0)).toHaveLength(3);
     expect(l.cells.flatMap((c) => c.hives.map((x) => x.id))).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('hiveLayout beyond MAX_CELLS', () => {
+  const range = (n: number, at = 0) => Array.from({ length: n }, (_, i) => at + i);
+  // Rows 0..19 each in use, 25 columns spread over 0..960 (beyond MAX_SPAN).
+  const scattered = range(25).map((i) => h(`s${i}`, `S${i}`, i % 20, i * 40));
+  // 30 hives each on a row and a column of its own: 30×30 values in use.
+  const diagonal = range(30).map((i) => h(`d${i}`, `D${i}`, i * 30, (29 - i) * 30));
+  const cases: { name: string; hives: LayoutHive[]; rows: number[]; cols: number[]; cells: number; sparse: boolean }[] = [
+    {
+      name: '2×3 dense: unchanged',
+      hives: [h('a', 'A', 0, 0), h('b', 'B', 0, 2), h('c', 'C', 1, 1)],
+      rows: [0, 1],
+      cols: [0, 1, 2],
+      cells: 6,
+      sparse: false,
+    },
+    {
+      name: 'rows 0..19 dense and 25 scattered columns: only the values in use',
+      hives: scattered,
+      rows: range(20),
+      cols: range(25).map((i) => i * 40),
+      cells: 25,
+      sparse: true,
+    },
+    {
+      name: '30 hives on rows and columns of their own: only the places in use',
+      hives: diagonal,
+      rows: range(30).map((i) => i * 30),
+      cols: range(30).map((i) => i * 30),
+      cells: 30,
+      sparse: true,
+    },
+    {
+      name: 'a dense 20×20 grid is exactly MAX_CELLS',
+      hives: [h('a', 'A', 0, 0), h('b', 'B', 19, 19)],
+      rows: range(20),
+      cols: range(20),
+      cells: MAX_CELLS,
+      sparse: false,
+    },
+    {
+      name: 'rows 0 and 19 (span 20) with 25 scattered columns: rows shrink to the values in use, free places stay',
+      hives: range(25).map((i) => h(`t${i}`, `T${i}`, i % 2 === 0 ? 0 : 19, i * 40)),
+      rows: [0, 19],
+      cols: range(25).map((i) => i * 40),
+      cells: 50,
+      sparse: false,
+    },
+  ];
+
+  for (const c of cases) {
+    it(c.name, () => {
+      const l = hiveLayout(c.hives);
+      expect(l.rows).toEqual(c.rows);
+      expect(l.cols).toEqual(c.cols);
+      expect(l.cells).toHaveLength(c.cells);
+      expect(l.cells.length).toBeLessThanOrEqual(MAX_CELLS);
+      expect(l.cells.some((x) => x.hives.length === 0)).toBe(!c.sparse && c.cells > c.hives.length);
+      // Every hive in exactly one place, each place on its own grid lines, at the index of its values.
+      expect(l.cells.flatMap((x) => x.hives.map((y) => y.id)).sort()).toEqual(c.hives.map((y) => y.id).sort());
+      expect(new Set(l.cells.map((x) => `${x.gridRow}:${x.gridColumn}`)).size).toBe(l.cells.length);
+      for (const x of l.cells) {
+        expect(l.rows[x.gridRow - 1]).toBe(x.row);
+        expect(l.cols[x.gridColumn - 1]).toBe(x.col);
+      }
+      // Row by row, as the round goes.
+      const order = l.cells.map((x) => [x.gridRow, x.gridColumn] as const);
+      expect(order).toEqual([...order].sort((a, b) => a[0] - b[0] || a[1] - b[1]));
+    });
+  }
+
+  it('keeps hives on the same place in one cell when sparse', () => {
+    const l = hiveLayout([...diagonal, h('z', 'Zeder', 0, 870), h('a', 'Ahorn', 0, 870)]);
+    expect(l.cells).toHaveLength(30);
+    expect(l.cells.find((x) => x.row === 0 && x.col === 870)?.hives.map((x) => x.name)).toEqual(['Ahorn', 'D0', 'Zeder']);
   });
 });

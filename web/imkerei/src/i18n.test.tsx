@@ -4,7 +4,7 @@ import en from './locales/en.json';
 import { detectLanguage, LANGUAGES } from './i18n';
 import { CHART_IDS, CHART_NAME_KEYS, PERIODS } from './lib/charts';
 import { action, apiary, box, BUILTIN_PRODUCTS, EMPTY_OBSERVATIONS, FakeServer, feedType, hive, inspection, treatmentProduct } from './test/fake-server';
-import { button, click, field, flush, renderApp, submit, type } from './test/helpers';
+import { button, click, field, flush, renderApp, submit, type, unmountAll } from './test/helpers';
 import { setOnline } from './test/setup';
 import {
   ACTION_TYPES,
@@ -172,7 +172,7 @@ describe('screens', () => {
     return { missing, i18nOptions };
   }
 
-  /** Opens every dialog of the page, every kind of action in its dialog, and shows the errors of the forms. */
+  /** Opens every dialog of the page, every kind of action in its dialog, and shows the errors of the forms; one app at a time. */
   async function visit(paths: string[], language: (typeof LANGUAGES)[number], i18nOptions: ReturnType<typeof missingKeys>['i18nOptions']) {
     for (const path of paths) {
       const app = await renderApp({ path, language, i18nOptions });
@@ -206,45 +206,60 @@ describe('screens', () => {
       }
       const submit = app.container.querySelector<HTMLButtonElement>('button[type="submit"]');
       if (submit && path.includes('create')) await click(submit);
+      unmountAll();
     }
   }
 
+  const PATHS = [
+    '/apiaries',
+    '/apiaries/create',
+    '/apiaries/a1',
+    '/apiaries/a1/edit',
+    '/hives/create?apiaryId=a1',
+    '/hives/h1/edit',
+    '/hives/h2/inspections/create',
+    '/inspections/i1',
+    '/inspections/i2',
+    '/nirgends',
+  ];
+
+  /**
+   * The states of the list of apiaries, each on top of those before it (as
+   * they once ran in one test): no apiaries, errors, without network, and a
+   * session that ended; that one renders twice.
+   */
+  const STATES: { name: string; path: string; renders?: number; apply: (server: FakeServer) => void }[] = [
+    { name: 'no apiaries', path: '/apiaries', apply: (s) => void (s.apiaries = []) },
+    { name: '500', path: '/apiaries', apply: (s) => void (s.fail['GET /api/apiaries'] = 500) },
+    { name: '403', path: '/apiaries', apply: (s) => void (s.fail['GET /api/apiaries'] = 403) },
+    { name: 'status 0', path: '/apiaries', apply: (s) => void (s.fail['GET /api/apiaries'] = 0) },
+    { name: 'without network', path: '/apiaries/create', apply: () => setOnline(false) },
+    { name: '401', path: '/apiaries', renders: 2, apply: (s) => void (s.fail['*'] = 401) },
+  ];
+
   for (const language of LANGUAGES) {
-    it(`render in ${language} without missing keys`, async () => {
+    it.each(PATHS)(`render %s in ${language} without missing keys`, async (path) => {
       const { missing, i18nOptions } = missingKeys();
-      const server = new FakeServer().install();
-      seed(server);
-      await visit(
-        [
-          '/apiaries',
-          '/apiaries/create',
-          '/apiaries/a1',
-          '/apiaries/a1/edit',
-          '/hives/create?apiaryId=a1',
-          '/hives/h1/edit',
-          '/hives/h2/inspections/create',
-          '/inspections/i1',
-          '/inspections/i2',
-          '/nirgends',
-        ],
-        language,
-        i18nOptions,
-      );
-      server.apiaries = [];
-      await renderApp({ path: '/apiaries', language, i18nOptions });
-      server.fail['GET /api/apiaries'] = 500;
-      await renderApp({ path: '/apiaries', language, i18nOptions });
-      server.fail['GET /api/apiaries'] = 403;
-      await renderApp({ path: '/apiaries', language, i18nOptions });
-      server.fail['GET /api/apiaries'] = 0;
-      await renderApp({ path: '/apiaries', language, i18nOptions });
-      setOnline(false);
-      await renderApp({ path: '/apiaries/create', language, i18nOptions });
-      server.fail['*'] = 401;
-      await renderApp({ path: '/apiaries', language, i18nOptions });
-      await renderApp({ path: '/apiaries', language, i18nOptions });
+      seed(new FakeServer().install());
+      await visit([path], language, i18nOptions);
       expect(missing).toEqual([]);
     });
+
+    it.each(STATES.map((state, i) => ({ ...state, before: STATES.slice(0, i) })))(
+      `render the apiaries ($name) in ${language} without missing keys`,
+      async ({ path, renders = 1, apply, before }) => {
+        const { missing, i18nOptions } = missingKeys();
+        const server = new FakeServer().install();
+        seed(server);
+        for (const b of before) b.apply(server);
+        apply(server);
+        for (let i = 0; i < renders; i++) {
+          await renderApp({ path, language, i18nOptions });
+          unmountAll();
+        }
+        expect(missing).toEqual([]);
+      },
+    );
 
     // Feed types, archived hives, deleting for good and the origin, also offline.
     it(`render feed types and archived hives in ${language} without missing keys`, async () => {
@@ -271,8 +286,10 @@ describe('screens', () => {
       await type(field(d, language === 'de' ? 'Dichte in g/ml (optional)' : 'Density in g/ml (optional)'), '');
       await submit(d, language === 'de' ? 'Speichern' : 'Save');
       expect(d.textContent).toContain(language === 'de' ? 'Diese Sorte gibt es schon.' : 'This feed type already exists.');
+      unmountAll();
       server.feedTypes = [];
       await renderApp({ path: '/feed-types', language, i18nOptions });
+      unmountAll();
       setOnline(false);
       await visit(['/feed-types', '/apiaries/a1', '/hives/h3'], language, i18nOptions);
       expect(missing).toEqual([]);
@@ -303,6 +320,7 @@ describe('screens', () => {
       await type(field(d, language === 'de' ? 'Wartezeit in Tagen (optional)' : 'Withdrawal period in days (optional)'), '');
       await type(field(d, language === 'de' ? 'Dichte in g/ml (optional)' : 'Density in g/ml (optional)'), '');
       await submit(d, language === 'de' ? 'Speichern' : 'Save');
+      unmountAll();
       // The dialog: every product with its hint, the free name, at the hive and at an inspection, offline too.
       for (const path of ['/hives/h1', '/hives/h1/inspections/create']) {
         const page = await renderApp({ path, language, i18nOptions });
@@ -316,6 +334,7 @@ describe('screens', () => {
         setOnline(false);
         await flush();
         setOnline(true);
+        unmountAll();
       }
       server.fail['GET /api/treatment-products'] = 500;
       const failed = await renderApp({ path: '/hives/h1', language, i18nOptions });

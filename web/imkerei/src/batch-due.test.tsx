@@ -217,4 +217,20 @@ describe('from the due inspections without network', () => {
     expect(await getSnapshot('round:a1')).toBeUndefined();
     expect(queryButton(app.container, 'Sammel-Durchsicht starten')).toBeUndefined();
   });
+
+  it('with network but a silent module (status 0) shows the button only with the round on the device', async () => {
+    await stored({ round: false });
+    const server = new FakeServer().install();
+    seed(server);
+    server.fail['*'] = 0;
+    let app = await renderApp({ path: '/apiaries/a1' });
+    await until(() => !!section(app.container, 'Fällige Durchsichten') && app.text().includes('Volk 2'));
+    await flush();
+    expect(queryButton(app.container, 'Sammel-Durchsicht starten')).toBeUndefined();
+
+    app.container.remove();
+    await saveRound(structuredClone(ROUND), BEFORE);
+    app = await renderApp({ path: '/apiaries/a1' });
+    await until(() => !!queryButton(app.container, 'Sammel-Durchsicht starten'));
+  });
 });

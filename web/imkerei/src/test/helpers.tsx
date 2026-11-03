@@ -12,10 +12,20 @@ import { bindAccount } from '@/lib/offline';
 import { accountBound, syncNow } from '@/lib/sync';
 import type { Me } from '@/types';
 
-const mounted: Root[] = [];
-afterEach(() => {
-  for (const root of mounted.splice(0)) act(() => root.unmount());
-});
+const mounted: { root: Root; container: HTMLElement }[] = [];
+
+/**
+ * Unmounts every app rendered so far and removes its container: a test
+ * that renders several apps one after the other keeps only one running
+ * (docs/tests-unter-last.md).
+ */
+export function unmountAll() {
+  for (const { root, container } of mounted.splice(0)) {
+    act(() => root.unmount());
+    container.remove();
+  }
+}
+afterEach(unmountAll);
 
 /** As useMe after /api/me: binds the store and this tab to the account, so snapshots may be written. */
 export async function bindTab(me: Me, now?: Date) {
@@ -62,7 +72,7 @@ export async function renderApp({
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
-  mounted.push(root);
+  mounted.push({ root, container });
   await act(async () =>
     root.render(
       <I18nextProvider i18n={createI18n(language, i18nOptions)}>

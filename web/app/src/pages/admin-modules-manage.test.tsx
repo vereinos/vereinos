@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calls, click, flush, jsonResponse, renderApp, rightsOnly, stubApi } from '@/test/render';
+import { calls, click, flush, jsonResponse, renderApp, rightsOnly, stubApi, unmountAll } from '@/test/render';
 import { type } from '@/test/members';
 import { JOB_CODES, removeModule, toCatalog, toJob, toJobs } from '@/lib/modules';
 
@@ -119,7 +119,7 @@ afterEach(() => {
 
 describe('installing a module', () => {
   it('has no "Add module" without core.modules.manage or without a connected supervisor', async () => {
-    // Several apps in one test: look into each one's own container.
+    // Several apps one after the other, each unmounted before the next opens.
     const add = (app: { container: HTMLElement }) => app.container.querySelector('main [data-add]');
     let mock = setup({ [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })] }, rightsOnly('core.system.read'));
     let app = await open();
@@ -127,16 +127,19 @@ describe('installing a module', () => {
     expect(app.container.querySelector('article[data-module="imkerei"] [data-menu]')).toBeNull();
     expect(calls(mock)).not.toContain(JOBS);
 
+    unmountAll();
     mock = setup({ [OVERVIEW]: [() => jsonResponse({ supervisor: 'off', modules: [IMKEREI] })] });
     app = await open();
     expect(add(app)).toBeNull();
     expect(app.container.querySelector('[data-menu]')).toBeNull();
     expect(calls(mock)).not.toContain(JOBS);
 
+    unmountAll();
     setup({ [OVERVIEW]: [() => jsonResponse({ supervisor: 'unavailable', modules: [] })] });
     app = await open();
     expect(add(app)).toBeNull();
 
+    unmountAll();
     // core.modules.manage alone opens the page and offers it.
     setup(
       { [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })], [JOBS]: [() => jsonResponse({ jobs: [] })] },

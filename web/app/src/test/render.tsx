@@ -15,17 +15,27 @@ export interface Rendered {
   text: () => string;
 }
 
-const mounted: Root[] = [];
-afterEach(() => {
-  for (const root of mounted.splice(0)) act(() => root.unmount());
-});
+const mounted: { root: Root; container: HTMLElement }[] = [];
+
+/**
+ * Unmounts every app rendered so far and removes its container: a test
+ * that renders several apps one after the other keeps only one running
+ * (docs/tests-unter-last.md).
+ */
+export function unmountAll() {
+  for (const { root, container } of mounted.splice(0)) {
+    act(() => root.unmount());
+    container.remove();
+  }
+}
+afterEach(unmountAll);
 
 /** Minimal render helper on react-dom (no extra test library needed). */
 export async function render(node: ReactNode): Promise<Rendered> {
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
-  mounted.push(root);
+  mounted.push({ root, container });
   await act(async () => root.render(node));
   return { container, root, text: () => container.textContent ?? '' };
 }
@@ -59,11 +69,9 @@ export function renderApp({
  */
 export async function warmUp(path: string, rights: unknown = RIGHTS_ADMIN) {
   stubApi({ rights });
-  const app = await renderApp({ path });
+  await renderApp({ path });
   await flush();
-  act(() => app.root.unmount());
-  mounted.splice(mounted.indexOf(app.root), 1);
-  app.container.remove();
+  unmountAll();
   // Drop the warm-up fetch stub so each test starts from its own stubApi().
   vi.unstubAllGlobals();
 }

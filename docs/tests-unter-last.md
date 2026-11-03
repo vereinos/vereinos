@@ -43,7 +43,7 @@ Rechner der Messung: 24 Kerne, Linux. Auf demselben Rechner bauten gleichzeitig 
 | A: `pnpm -r --workspace-concurrency=1 test` | 44 s, 45 s | 77, 58, 104 s (Last 62 bis 122) | 0/3 Läufe, 1/3 Parallelläufe |
 | B: `test.maxWorkers: '50%'` in jeder vitest-Konfiguration | 36 s, 36 s | 84, 67, 56 s (Last 58 bis 87) | 0/3 Läufe, 1/3 Parallelläufe |
 
-Übernommen ist **B**. Bei gleicher Fehlerquote ist B allein um ein Fünftel schneller. Die Pakete laufen weiter gleichzeitig, und die kurzen Pakete warten nicht auf `web/app`. Beide verbleibenden roten Parallelläufe waren `web/imkerei` `src/i18n.test.tsx` (siehe [Offen](#offen)).
+Übernommen ist **B**. Bei gleicher Fehlerquote ist B allein um ein Fünftel schneller. Die Pakete laufen weiter gleichzeitig, und die kurzen Pakete warten nicht auf `web/app`. Beide verbleibenden roten Parallelläufe waren `web/imkerei` `src/i18n.test.tsx` (siehe [unten](#webimkereisrci18ntesttsx-und-mehrere-apps-je-test-in-webapp)).
 
 **Nachher** (Stand dieser Änderung): `cd web && pnpm test` dreimal hintereinander mit parallelem zweiten Lauf: **3/3 grün** in 78, 87 und 71 s, die Parallelläufe ebenfalls 3/3 grün (Last 15 bis 74).
 
@@ -96,6 +96,34 @@ Mit `--sequence.shuffle` ist immer der Test langsam, der gerade zuerst läuft, e
 
 **Nachher:** `go test -race -count=50 -cpu 1,4,16 -run 'TestConcurrent' ./core/internal/inbox` grün (Last bis 34).
 
+### `web/imkerei/src/i18n.test.tsx` und mehrere Apps je Test in `web/app`
+
+Betrifft die Übersetzungstests in `web/imkerei/src/i18n.test.tsx`, den Test „has no "Add module" …“ in `web/app/src/pages/admin-modules-manage.test.tsx` und die Tests „renders in X“ in `web/app/src/i18n.test.tsx`.
+
+**Vorher** (Stand `19c4fe5`, Last 0,5 bis 8):
+
+| Befehl | Ergebnis |
+| --- | --- |
+| `LOAD=4 scripts/flaky-repeat imkerei src/i18n.test.tsx 20` | 20/20 grün |
+| `LOAD=4 scripts/flaky-repeat app src/pages/admin-modules-manage.test.tsx 20` | 20/20 grün |
+| `LOAD=4 scripts/flaky-repeat app src/i18n.test.tsx 20` | 20/20 grün |
+| `LOAD=12 scripts/flaky-repeat imkerei src/i18n.test.tsx 10` | 10/10 grün (Last bis 14) |
+
+Mit einer einzelnen Datei war der Fehler auf diesem Rechner auch mit `LOAD=12` nicht zu reproduzieren. Gesehen wurde er bisher nur in Gesamtläufen mit einem zweiten Parallellauf (siehe oben). Einzeln gemessen dauerte „render in de without missing keys“ 1,3 s und „render boxes and actions in de“ 1,3 bis 1,5 s, weil bis zu 17 Apps gleichzeitig gerendert blieben.
+
+**Ursache:** dasselbe Muster wie bei `admin-modules-manage`. Ein Test rendert nacheinander mehrere ganze Apps, und erst `afterEach` baut sie ab. Alle früheren Apps laufen samt Abfragen und DOM weiter, und jede weitere wird langsamer.
+
+**Behebung:** `unmountAll()` in `web/imkerei/src/test/helpers.tsx` und `web/app/src/test/render.tsx` baut alle bis dahin gerenderten Apps ab und entfernt ihre Container. `afterEach` nutzt denselben Helfer, `warmUp` auch. In `web/imkerei/src/i18n.test.tsx` baut `visit()` nach jedem Pfad ab, ebenso jede weitere Folge von `renderApp` in den Tests. „render in X“ ist geteilt: je Pfad × Sprache ein Test (`it.each`, 20 Tests) und je Fehlerzustand × Sprache einer (leer, 500, 403, 0, ohne Netz, 401, je mit den Zuständen davor wie früher in einem Test). In `web/app` prüfen die Tests jede App gleich nach ihrem Rendern und bauen sie dann ab. Jeder Test prüft weiterhin `missing` auf leer. Kein `testTimeout` wurde geändert. Die geteilten Imkerei-Tests dauern einzeln 22 bis 85 ms, „render boxes and actions“ noch 1,25 bis 1,3 s, jetzt aber mit nur einer App zur Zeit.
+
+**Nachher** (Last 0,4 bis 15):
+
+| Befehl | Ergebnis |
+| --- | --- |
+| `LOAD=4 scripts/flaky-repeat imkerei src/i18n.test.tsx 20` | 20/20 grün |
+| `LOAD=4 scripts/flaky-repeat app src/pages/admin-modules-manage.test.tsx 20` | 20/20 grün |
+| `LOAD=4 scripts/flaky-repeat app src/i18n.test.tsx 20` | 20/20 grün |
+| `LOAD=12 scripts/flaky-repeat imkerei src/i18n.test.tsx 10` | 10/10 grün (Last bis 15) |
+
 ### Nur geprüft
 
 | Datei | Befehl | Ergebnis |
@@ -107,6 +135,4 @@ In keinem der Gesamtläufe dieser Messung war ein Test aus `web/chat` oder `web/
 
 ## Offen
 
-- `web/imkerei/src/i18n.test.tsx` („render in de without missing keys“ und die übrigen Übersetzungstests) hat dasselbe Muster wie früher `admin-modules-manage`: viele ganze Apps in einem Test, alle bleiben bis `afterEach` gerendert. Ohne Worker-Begrenzung war sie in 3 von 6 Läufen rot (15000 ms), in den Varianten A und B in je einem von drei Parallelläufen, im Endstand in keinem der sechs Läufe. Aufteilen wie bei `admin-modules-manage` ist ein eigener Job, weil die laufenden Imkerei-Jobs diese Datei mitändern.
-- `admin-modules-manage`, „has no "Add module" …“ rendert ebenfalls mehrere Apps in einem Test und war in zwei Gesamtläufen vor der Worker-Begrenzung der erste rote Test seiner Datei.
-- `app/src/i18n.test.tsx` (Übersetzungen von Vereins-Assistent und Konten) ist einmal ohne Worker-Begrenzung in die 5000 ms gelaufen.
+Zurzeit nichts. Neue Fälle kommen hierher, mit dem Befehl, der sie zeigt.

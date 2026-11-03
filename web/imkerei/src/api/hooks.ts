@@ -497,11 +497,14 @@ export function useOfflineHives(apiaryId: string | undefined, enabled: boolean) 
  * Whether a batch inspection of the apiary can be created here: with
  * network always; without, only with fresh snapshots round:<apiaryId> and
  * hives:<apiaryId> on the device, the rule of "Sammel-Durchsicht" on the
- * apiary page without network. Reads IndexedDB only, only without network
- * and only when enabled; false when not enabled.
+ * apiary page without network. fromDevice: the caller shows data of the
+ * device although the browser has network (the module does not answer),
+ * so the snapshots decide as without network. Reads IndexedDB only when
+ * they decide and only when enabled; false when not enabled.
  */
-export function useOfflineBatchReady(apiaryId: string | undefined, enabled: boolean): boolean {
+export function useOfflineBatchReady(apiaryId: string | undefined, enabled: boolean, fromDevice = false): boolean {
   const network = useOnline();
+  const snapshots = !network || fromDevice;
   const stored = useQuery({
     queryKey: keys.batchReady(apiaryId ?? ''),
     queryFn: async () => {
@@ -511,10 +514,10 @@ export function useOfflineBatchReady(apiaryId: string | undefined, enabled: bool
       ]);
       return round !== null && hives !== null;
     },
-    enabled: enabled && !network && !!apiaryId,
+    enabled: enabled && snapshots && !!apiaryId,
     staleTime: 0,
   });
-  return enabled && (network || stored.data === true);
+  return enabled && (snapshots ? stored.data === true : true);
 }
 
 /**
