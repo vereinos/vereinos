@@ -102,6 +102,18 @@ export async function flush() {
   }
 }
 
+/**
+ * Flushes until cond holds, for steps that take more rounds than one flush
+ * (a query loaded anew after a command). Throws after timeout ms.
+ */
+export async function until(cond: () => boolean | Promise<boolean>, { timeout = 5000 }: { timeout?: number } = {}) {
+  const end = Date.now() + timeout;
+  while (!(await cond())) {
+    if (Date.now() > end) throw new Error(`condition not met within ${timeout} ms`);
+    await flush();
+  }
+}
+
 export async function click(el: Element | null | undefined) {
   if (!el) throw new Error('element not found');
   await act(async () => {
