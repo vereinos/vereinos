@@ -1,0 +1,16 @@
+2842566	Saxony	Saxony		51	13	A	ADM1	DE		13				0		300	Europe/Berlin	2026-01-01
+2905330	Hessen	Hessen		50.5	9	A	ADM1	DE		05				0		300	Europe/Berlin	2026-01-01
+3220965	Regierungsbezirk Darmstadt	Regierungsbezirk Darmstadt		50	8.8	A	ADM2	DE		05	064			0		300	Europe/Berlin	2026-01-01
+3214105	Wetteraukreis	Wetteraukreis		50.4	8.9	A	ADM3	DE		05	064	06440		0		300	Europe/Berlin	2026-01-01
+6547383	Kreisfreie Stadt Chemnitz	Kreisfreie Stadt Chemnitz		50.8	12.9	A	ADM3	DE		13	00	14511		0		300	Europe/Berlin	2026-01-01
+2940130	Chemnitz	Chemnitz		50.9	12.9	H	STM	DE		13				0		300	Europe/Berlin	2026-01-01
+2940132	Chemnitz	Chemnitz	Kamenica,Karl-Marx-Stadt	50.83194	12.92252	P	PPLA3	DE		13	00	14511	14511000	247220		300	Europe/Berlin	2026-01-01
+2849983	Rabenstein	Rabenstein		50.83333	12.83333	P	PPLX	DE		13	00	14511	14511000	0		300	Europe/Berlin	2026-01-01
+2925596	Friedberg (Hessen)	Friedberg (Hessen)		50.33739	8.75591	P	PPL	DE		05	064	06440	06440008	28000		300	Europe/Berlin	2026-01-01
+1	Altdorf	Altdorf		50.1	8.7	P	PPLH	DE		05	064	06440		0		300	Europe/Berlin	2026-01-01
+2	Wüstung	Wüstung		50.2	8.6	P	PPLQ	DE		05	064	06440		0		300	Europe/Berlin	2026-01-01
+3	Kriegsdorf	Kriegsdorf		50.3	8.5	P	PPLW	DE		05	064	06440		0		300	Europe/Berlin	2026-01-01
+4	Altstadt	Altstadt		50.4	8.4	P	PPLCH	DE		05	064	06440		0		300	Europe/Berlin	2026-01-01
+5	Irgendwo	Irgendwo		-4e-05	7.000049	P	PPL	DE		99				12		300	Europe/Berlin	2026-01-01
+2867714	Munich	Munich		48.13743	11.57549	P	PPLA	DE		02	091	09162	09162000	1505005		300	Europe/Berlin	2026-01-01
+6	Grenzhof	Grenzhof		50.5	9.5	P	PPL	AT		07	703			0		300	Europe/Berlin	2026-01-01

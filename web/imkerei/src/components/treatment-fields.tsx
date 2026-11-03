@@ -34,14 +34,22 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
 export type TreatmentValues = Pick<Values, 'product' | 'productName' | 'dose' | 'treatmentUnit' | 'lot' | 'duration'>;
 
+/** The quantity and unit as stored: enteredQuantity and enteredUnit where the answer has them (quantity and unit are rounded). */
+function storedQuantity(d: ActionDetails | undefined): { quantity: unknown; unit: string } {
+  return typeof d?.enteredQuantity === 'number'
+    ? { quantity: d.enteredQuantity, unit: str(d.enteredUnit) }
+    : { quantity: d?.quantity, unit: str(d?.unit) };
+}
+
 /** The fields of a treatment; a stored product name stays in productName for when the product is gone. */
 export function treatmentDefaults(d: ActionDetails | undefined): TreatmentValues {
   const id = str(d?.productId);
+  const { quantity, unit } = storedQuantity(d);
   return {
     product: d ? id || OTHER_PRODUCT : '',
     productName: str(d?.product),
-    dose: typeof d?.quantity === 'number' ? String(d.quantity) : '',
-    treatmentUnit: treatmentUnitOf(str(d?.unit)) ?? 'ml',
+    dose: typeof quantity === 'number' ? String(quantity) : '',
+    treatmentUnit: treatmentUnitOf(unit) ?? 'ml',
     lot: str(d?.lotNumber),
     duration: str(d?.duration),
   };
@@ -68,7 +76,13 @@ export function checkTreatment(v: TreatmentValues, issue: (path: keyof Treatment
  * The details of the treatment. Unchanged against start, the details of
  * initial go back as they were (the module keeps its copy and the exact
  * quantity); a product that is no longer to choose counts as unchanged when
- * the form shows it as "Anderes Mittel" with its stored name.
+ * the form shows it as "Anderes Mittel" with its stored name. A quantity
+ * the form started with exactly (initial has enteredQuantity) or one
+ * changed goes as enteredQuantity and enteredUnit too: the module takes it
+ * as it is, never as the rounded one it shows (2.5 ml stays 2.5 ml, and
+ * 3 ml can replace it). One the form only knew as shown (a copy from
+ * before enteredQuantity) goes without, so the module keeps the stored
+ * quantity. An unchanged unit goes as stored (L, not l).
  */
 export function treatmentDetails(
   v: TreatmentValues,
@@ -88,13 +102,21 @@ export function treatmentDetails(
 
   const chosen = products.find((p) => p.id === v.product);
   const dose = v.dose.trim();
+  const storedUnit = initial?.type === 'TREATMENT' ? storedQuantity(initial).unit : '';
+  const unit = treatmentUnitOf(storedUnit) === v.treatmentUnit ? storedUnit : v.treatmentUnit;
+  const quantity = dose === '' ? null : decimal(dose);
   const details: ActionDetails = {
     type: 'TREATMENT',
     product: chosen ? chosen.name : v.productName.trim(),
     productId: chosen ? chosen.id : null,
-    quantity: dose === '' ? null : decimal(dose),
-    unit: v.treatmentUnit,
+    quantity,
+    unit,
   };
+  const exact = initial?.type === 'TREATMENT' && typeof initial.enteredQuantity === 'number';
+  if (quantity !== null && (exact || !sameDose || v.treatmentUnit !== start.treatmentUnit)) {
+    details.enteredQuantity = quantity;
+    details.enteredUnit = unit;
+  }
   const lot = v.lot.trim();
   if (lot) details.lotNumber = lot;
   if (v.duration.trim()) details.duration = v.duration;

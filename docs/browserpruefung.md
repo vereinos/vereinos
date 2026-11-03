@@ -36,11 +36,12 @@ So können Agenten „Oberfläche kaputt“ (1) von „Prüfung lief nicht“ (2
 - `traces/<ablauf>/<projekt>/trace.zip` je rotem Lauf und `trace.zip` (der erste davon). Ansehen ohne Installation: die Datei auf <https://trace.playwright.dev> ziehen (der Viewer läuft im Browser, die Datei verlässt den Rechner nicht). Oder mit dem Runner-Image, dann unter <http://localhost:9323>:
   ```sh
   MSYS_NO_PATHCONV=1 docker run --rm -p 127.0.0.1:9323:9323 -v "$(pwd -W 2>/dev/null || pwd)/<ordner>:/out:ro" \
-    --entrypoint /src/web/e2e/node_modules/.bin/playwright vereinos-browsercheck/runner \
+    --entrypoint /src/web/e2e/node_modules/.bin/playwright "vereinos-browsercheck/runner:$(cat <ordner>/image-tag)" \
     show-trace --host 0.0.0.0 --port 9323 /out/trace.zip
   ```
   Für Agenten genügen meist `report.md` und der Screenshot des Befunds.
 - `build.log`, `testcore.log`, `module.log`: was beim Bauen und Starten passierte (`build.log` beginnt mit `docker info`).
+- `image-tag`: der Tag der drei Images dieses Laufs (siehe [Images, Container und Netze je Worktree](#images-container-und-netze-je-worktree)).
 
 Berichte, Screenshots und Traces enthalten nur Testdaten. `.cache/` ist nicht in Git.
 
@@ -65,6 +66,15 @@ Drei Container teilen sich einen Netz-Namensraum in einem internen Docker-Netz, 
 3. **Runner** `web/e2e/Dockerfile`: `mcr.microsoft.com/playwright` (per Digest gepinnt, Browser im Image) mit `@playwright/test` und `@axe-core/playwright` aus `pnpm-lock.yaml`.
 
 Das Secret entsteht bei jedem Lauf neu in einer Temp-Datei, die am Ende gelöscht wird. Ein `trap` räumt Container und Netz auch bei Abbruch weg (`docker ps` ist danach leer).
+
+### Images, Container und Netze je Worktree
+
+Die Fabrik lässt mehrere Jobs gleichzeitig laufen, jeden in seinem Worktree. Damit kein Lauf das Image eines anderen Worktrees prüft oder dessen Container entfernt, trägt alles eine Kennung des Checkouts: acht Hex-Zeichen aus der Prüfsumme (`cksum`) des absoluten Pfads, dazu der Ordnername, etwa `8eefc263-browsercheck-tags-78d9`.
+
+- **Images:** `vereinos-browsercheck/<modul>:<kennung>`, `vereinos-browsercheck/testcore:<kennung>`, `vereinos-browsercheck/runner:<kennung>`. Die Kennung steht in `image-tag` im Ausgabeordner und in der Ausgabe („Images bauen … Tag …“). Ein neuer Lauf im selben Checkout ersetzt nur dessen Tags; das alte Image bleibt ohne Tag im Cache. Die Prüfung löscht keine Images und ruft nie `docker image prune` auf. Alle Tags zeigt `docker images vereinos-browsercheck/runner`.
+- **Container und Netz:** `vos-bc-<hash>-<pid>-core`, `-<modul>`, `-runner` und `-net`, also Prüfsumme des Checkouts und Prozessnummer des Laufs. Der `trap` entfernt nur diese Namen.
+
+**Bau wiederholen bei fehlendem Snapshot.** Laufen mehrere Builds gleichzeitig, meldet BuildKit gelegentlich `parent snapshot … does not exist`: Ein paralleler Build oder die Speicherbereinigung von BuildKit hat einen Zwischenstand aus dem Cache entfernt, auf den sich der andere Build schon gestützt hatte. Ein zweiter Versuch baut den Zwischenstand neu und gelingt. Genau bei dieser Meldung (`snapshot … does not exist` in der Ausgabe) baut `scripts/browsercheck` das Image deshalb einmal neu und schreibt das in `build.log`; jeder andere Fehler beim Bauen endet sofort mit Exit 2.
 
 Der Testkern ist ein Testwerkzeug. `scripts/release` baut ihn nicht, `packaging/build-deb` packt ihn nicht ein (ein Test in `packaging/packaging_test.go` hält das fest).
 
@@ -115,9 +125,9 @@ Liegt der Befund in fremdem Code (etwa der Leiste) und nicht im eigenen Job, wir
 | Meldung | Ursache und was tun |
 | --- | --- |
 | „Docker läuft nicht oder ist nicht installiert …“ | Docker Desktop starten (unter Linux: `systemctl start docker`), warten, bis `docker info` antwortet, neu aufrufen. |
-| „Image … ließ sich nicht bauen (…, siehe build.log)“ | Meist ein Fehler im Code des Moduls oder ein veraltetes `pnpm-lock.yaml` (`--frozen-lockfile`). Ende von `build.log` lesen. |
+| „Image … ließ sich nicht bauen (…, siehe build.log)“ | Meist ein Fehler im Code des Moduls oder ein veraltetes `pnpm-lock.yaml` (`--frozen-lockfile`). Ende von `build.log` lesen. Steht dort zweimal `snapshot … does not exist`, hat auch die Wiederholung nicht geholfen: später noch einmal aufrufen, wenn weniger Builds parallel laufen. |
 | „Das interne Docker-Netz ließ sich nicht anlegen“ | Docker hat keine freien Adressbereiche mehr: `docker network prune`. |
-| „Der Testkern ließ sich nicht starten“ / „Der Testkern hat sich beendet“ | `testcore.log` lesen. Steht dort `address already in use` für **Port 8399**, belegt im Netz-Namensraum des Testkerns schon etwas den Port. Der Port des Rechners spielt keine Rolle, denn es wird nichts veröffentlicht. Meist hängt ein alter Lauf: `docker ps --filter name=vos-bc-` und die Container mit `docker rm -f` entfernen. |
+| „Der Testkern ließ sich nicht starten“ / „Der Testkern hat sich beendet“ | `testcore.log` lesen. Steht dort `address already in use` für **Port 8399**, belegt im Netz-Namensraum des Testkerns schon etwas den Port. Der Port des Rechners spielt keine Rolle, denn es wird nichts veröffentlicht. Meist hängt ein alter Lauf: `docker ps --filter name=vos-bc-` zeigt alle Läufe, `docker ps --filter name=vos-bc-<hash>-` nur die dieses Checkouts (`<hash>` sind die ersten acht Zeichen aus `image-tag`). Nur die eigenen hängenden Container mit `docker rm -f` entfernen, nie die eines laufenden Jobs in einem anderen Worktree. |
 | „Das Modul … ließ sich nicht starten“ / „Der Container des Moduls … hat sich beendet“ | `module.log` lesen (Absturz beim Start, fehlende Umgebungsvariable). |
 | „Das Modul … meldet sich mit einem falschen Secret …“ | Das Modul liest das Secret nicht aus `VOS_OIDC_CLIENT_SECRET_FILE`. Bei `--break-secret` ist das gewollt. |
 | „Das Modul … ist nach 60 s nicht bereit“ | `/vos/health` antwortet nicht. Die letzte Zeile von `probe.txt` steht in der Meldung, dazu `module.log` lesen. |

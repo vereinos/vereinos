@@ -121,7 +121,7 @@
     "field": {
       "name": "Name",
       "location": "Location",
-      "locationHint": "For example “Garden by the brook” or an address.",
+      "locationHint": "A description in your own words, for example “Garden by the brook” or an address.",
       "latitude": "Latitude",
       "longitude": "Longitude",
       "coordinates": "Coordinates",
@@ -149,7 +149,23 @@
       "overviewFailed": "The map could not be loaded. The list still shows all apiaries.",
       "open": "Open apiary “{{name}}”",
       "unplaced_one": "{{count}} apiary without a place is not on the map.",
-      "unplaced_other": "{{count}} apiaries without a place are not on the map."
+      "unplaced_other": "{{count}} apiaries without a place are not on the map.",
+      "search": {
+        "label": "Move the map to a place",
+        "placeholder": "Search for a town or district",
+        "submit": "Search",
+        "searching": "Searching …",
+        "tooShort": "Enter at least 2 characters.",
+        "count_one": "{{count}} place found.",
+        "count_other": "{{count}} places found.",
+        "none": "No places found.",
+        "failed": "The place search did not work. Try again or choose the place on the map directly.",
+        "hits": "Places found",
+        "hit": "{{name}} – {{region}}, {{country}}",
+        "hitNoRegion": "{{name}}, {{country}}",
+        "source": "Place data:",
+        "moved": "Map moved to {{name}}. Now tap the exact spot."
+      }
     },
     "view": {
       "label": "View of the apiaries",

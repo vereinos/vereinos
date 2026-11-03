@@ -75,8 +75,18 @@ num() { sed -n "s/.*\"$1\": *\([0-9.]*\).*/\1/p" "$manifest" | head -n 1; }
 memory=$(num memory_mb)
 cpus=$(num cpu)
 
+# Parallel runs from several worktrees must not share images, containers or
+# networks: the image tag names the checkout (hash of its path plus its
+# folder name), container and network names the checkout and this run.
+# A new build replaces only this checkout's tags; nothing else is deleted.
+here=$(pwd -P)
+sum=$(printf '%s' "$here" | cksum | cut -d ' ' -f 1)
+checkout=$(printf '%08x' "$sum")-$(basename "$here" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n-' '-' | cut -c 1-40)
 tag=vereinos-browsercheck
-run=vos-bc-$$
+image_module=$tag/$module:$checkout
+image_core=$tag/testcore:$checkout
+image_runner=$tag/runner:$checkout
+run=vos-bc-$(printf '%08x' "$sum")-$$
 core=$run-core
 mod=$run-$module
 runner=$run-runner
@@ -132,14 +142,30 @@ EOF
 docker info >>"$out/build.log" 2>&1 ||
 	setup_failed "Docker läuft nicht oder ist nicht installiert. Bitte Docker (Desktop) starten und noch einmal aufrufen."
 
-echo "→ Images bauen (Docker-Cache)"
+echo "→ Images bauen (Docker-Cache, Tag $checkout)"
+echo "$checkout" >"$out/image-tag"
+# BuildKit sometimes loses a cache snapshot while another build runs in
+# parallel ("parent snapshot ... does not exist"); the same build then works
+# a second time. Only this error is retried, once.
 build() {
 	echo "  $2" >&2
-	docker build -f "$1" -t "$2" . >>"$out/build.log" 2>&1 || setup_failed "Image $2 ließ sich nicht bauen ($1, siehe build.log)."
+	step=$out/build-step.log
+	for attempt in 1 2; do
+		if docker build -f "$1" -t "$2" . >"$step" 2>&1; then
+			cat "$step" >>"$out/build.log"
+			rm -f "$step"
+			return 0
+		fi
+		cat "$step" >>"$out/build.log"
+		if [ "$attempt" = 2 ] || ! grep -q 'snapshot.*does not exist' "$step"; then break; fi
+		echo "browsercheck: BuildKit-Snapshot fehlt, Bau von $2 wird einmal wiederholt" | tee -a "$out/build.log" >&2
+	done
+	rm -f "$step"
+	setup_failed "Image $2 ließ sich nicht bauen ($1, siehe build.log)."
 }
-build "modules/$module/Dockerfile" "$tag/$module"
-build core/cmd/vos-testcore/Dockerfile "$tag/testcore"
-build web/e2e/Dockerfile "$tag/runner"
+build "modules/$module/Dockerfile" "$image_module"
+build core/cmd/vos-testcore/Dockerfile "$image_core"
+build web/e2e/Dockerfile "$image_runner"
 
 # A fresh secret per run, in a temp directory that goes at the end. The
 # files are 0644 so the module user (65532) can read them in the container.
@@ -161,7 +187,7 @@ docker network create --internal "$net" >/dev/null 2>>"$out/build.log" ||
 docker run -d --rm --name "$core" --network "$net" --read-only --cap-drop ALL --security-opt no-new-privileges \
 	--tmpfs /tmp:size=1m,mode=1777 \
 	-v "$secretshost/core:/run/secrets/oidc_client_secret:ro" -v "$manifesthost:/module.json:ro" \
-	"$tag/testcore" -manifest /module.json -secret-file /run/secrets/oidc_client_secret \
+	"$image_core" -manifest /module.json -secret-file /run/secrets/oidc_client_secret \
 	-rights "$rights" -selftest-socket /tmp/selftest.sock >/dev/null 2>>"$out/build.log" ||
 	setup_failed "Der Testkern ließ sich nicht starten (siehe build.log)."
 docker logs -f "$core" >"$out/testcore.log" 2>&1 &
@@ -180,7 +206,7 @@ docker run -d --rm --name "$mod" --network "container:$core" --user 65532:65532 
 	-e VOS_OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret -e VOS_CORE_URL=http://127.0.0.1:8399 \
 	-e IMKEREI_MAP_TILES='http://tiles-test2345.localhost:8399/{z}/{x}/{y}.png' \
 	-v "$secretshost/module:/run/secrets/oidc_client_secret:ro" \
-	"$tag/$module" >/dev/null 2>>"$out/build.log" ||
+	"$image_module" >/dev/null 2>>"$out/build.log" ||
 	setup_failed "Das Modul $module ließ sich nicht starten (siehe build.log)."
 docker logs -f "$mod" >"$out/module.log" 2>&1 &
 logpids="$logpids $!"
@@ -225,7 +251,7 @@ docker run --rm --name "$runner" --network "container:$core" --shm-size 1g --ini
 	-v "$outhost:/out" -e VOS_E2E_OUT=/out -e VOS_E2E_OUT_HOST="$out" -e VOS_E2E_MODULE="$module" \
 	-e VOS_E2E_MODULE_URL="$module_url" -e VOS_E2E_SELFTEST_URL=http://selftest-test2345.localhost:8399 \
 	-e VOS_E2E_MODE="$mode" -e VOS_E2E_FLOW="$flow" -e VOS_E2E_STARTED="$started" \
-	"$tag/runner" || true
+	"$image_runner" || true
 kill "$watchdog" 2>/dev/null || true
 if [ -f "$out/.timeout" ]; then
 	rm -f "$out/.timeout" "$out/exit-code"

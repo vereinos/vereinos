@@ -13,6 +13,7 @@ import type {
   HiveSettings,
   Inspection,
   Me,
+  PlaceList,
   QuickCheck,
   Round,
   SplitInput,
@@ -171,6 +172,8 @@ export const api = {
   deleteQuickCheck: (quickCheckId: string) => request<void>('DELETE', `/api/quick-checks/${id(quickCheckId)}`),
 
   frameSizes: () => request<FrameSize[]>('GET', '/api/frame-sizes'),
+  /** The place index of the module (no service of others); q is 2 to 64 characters. */
+  places: (q: string) => request<PlaceList>('GET', `/api/places?q=${id(q)}`),
   /** Replaces all boxes; the answer is the hive. */
   replaceBoxes: (hiveId: string, boxes: BoxInput[]) => request<Hive>('PUT', `/api/hives/${id(hiveId)}/boxes`, { boxes }),
 

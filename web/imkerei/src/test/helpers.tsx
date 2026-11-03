@@ -29,10 +29,12 @@ export async function bindTab(me: Me, now?: Date) {
 }
 
 let currentPath = '/';
+let currentState: unknown = null;
 let navigateTo: NavigateFunction | undefined;
 function PathProbe() {
   const l = useLocation();
   currentPath = l.pathname + l.search;
+  currentState = l.state;
   navigateTo = useNavigate();
   return null;
 }
@@ -41,16 +43,22 @@ export interface Rendered {
   container: HTMLElement;
   text: () => string;
   path: () => string;
+  /** The state of the current history entry (location.state). */
+  state: () => unknown;
   /** Goes to path inside the app, keeping its query cache (as a link would); a number steps through the history (back/forward). */
   go: (to: string | number) => Promise<void>;
 }
 
-/** Renders the app at path with a fresh query cache and lets it load. */
+/**
+ * Renders the app at path with a fresh query cache and lets it load; state
+ * is the state of that history entry (as after "back" or a reload).
+ */
 export async function renderApp({
   path = '/',
+  state,
   language = 'de',
   i18nOptions,
-}: { path?: string; language?: Language; i18nOptions?: InitOptions } = {}): Promise<Rendered> {
+}: { path?: string; state?: unknown; language?: Language; i18nOptions?: InitOptions } = {}): Promise<Rendered> {
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
@@ -59,7 +67,7 @@ export async function renderApp({
     root.render(
       <I18nextProvider i18n={createI18n(language, i18nOptions)}>
         <QueryClientProvider client={createQueryClient({ retry: false })}>
-          <MemoryRouter initialEntries={[path]}>
+          <MemoryRouter initialEntries={[state === undefined ? path : { ...splitPath(path), state }]}>
             <App />
             <PathProbe />
           </MemoryRouter>
@@ -77,7 +85,12 @@ export async function renderApp({
     });
     await flush();
   };
-  return { container, text: () => container.textContent ?? '', path: () => currentPath, go };
+  return { container, text: () => container.textContent ?? '', path: () => currentPath, state: () => currentState, go };
+}
+
+function splitPath(path: string): { pathname: string; search: string } {
+  const at = path.indexOf('?');
+  return at < 0 ? { pathname: path, search: '' } : { pathname: path.slice(0, at), search: path.slice(at) };
 }
 
 /** Lets pending promises and renders settle. */

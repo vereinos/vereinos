@@ -17,6 +17,7 @@ import {
   type Inspection,
   type Me,
   type Observations,
+  type Place,
   type QuickCheck,
   RIGHT_READ,
   RIGHT_WRITE,
@@ -224,6 +225,18 @@ const created = (i: Inspection) => ({ id: i.id, hiveId: i.hiveId, status: i.stat
  * An in-memory module behind a fetch mock, with the paths and JSON shapes
  * of the Go server. `fail` answers a "METHOD path" with a status instead.
  */
+/** ShownTreatmentQuantity of the module (store/treatments.go): L and ml from 1 L in L to a hundredth, below in whole ml; g to a tenth. */
+export function shownTreatmentQuantity(q: number, unit: string): { quantity: number; unit: string } {
+  let shown = q;
+  let shownUnit = unit;
+  if (unit === 'L' || unit === 'ml') {
+    const litres = unit === 'ml' ? q / 1000 : q;
+    if (litres < 1) [shown, shownUnit] = [Math.round(litres * 1000), 'ml'];
+    else [shown, shownUnit] = [Math.round(litres * 100) / 100, 'L'];
+  } else if (unit === 'g') shown = Math.round(q * 10) / 10;
+  return shown === 0 && q > 0 ? { quantity: q, unit } : { quantity: shown, unit: shownUnit };
+}
+
 export class FakeServer {
   me: Me = { ...ME };
   apiaries: Apiary[] = [];
@@ -240,6 +253,8 @@ export class FakeServer {
   skipActions = new Map<string, { batch: string; hive: string }>();
   /** The own feed types; GET …?apiaryId= answers them too, from EDITOR on. */
   feedTypes: UserFeedType[] = [];
+  /** The place index of GET /api/places: the hits are those whose name starts with q. */
+  places: Place[] = [];
   /** The own treatment products (userId ME_SUB); the built-in ones come on top. */
   treatmentProducts: TreatmentProduct[] = [];
   /** The products of the keeper of every apiary of someone else; answered from EDITOR on, with userId null. */
@@ -344,7 +359,14 @@ export class FakeServer {
       details = p
         ? { ...rest, productId: p.id, product: p.name, ...(p.withdrawalPeriodDays === null ? {} : { withdrawalPeriodDays: p.withdrawalPeriodDays }) }
         : rest;
-      if (details.unit === 'l') details.unit = 'L';
+      // It stores the quantity as entered and shows it as ShownTreatmentQuantity rounds it.
+      const { enteredQuantity, enteredUnit, ...shown } = details;
+      details = shown;
+      const q = typeof enteredQuantity === 'number' ? enteredQuantity : details.quantity;
+      const unit = typeof enteredQuantity === 'number' ? String(enteredUnit) : String(details.unit);
+      if (typeof q === 'number') {
+        details = { ...details, ...shownTreatmentQuantity(q, unit), enteredQuantity: q, enteredUnit: unit };
+      }
     }
     if (input.type === 'STATUS_CHANGE') details = { fromStatus: hive.status, ...details };
     const notes = input.type === 'NOTE' ? String(details.content) : input.notes;
@@ -1000,6 +1022,11 @@ export class FakeServer {
     }
 
     if (kind === 'frame-sizes' && method === 'GET') return json(FRAME_SIZES);
+    if (kind === 'places' && method === 'GET') {
+      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      if (q.length < 2 || q.length > 64) return json({ statusCode: 400, message: 'q must be 2 to 64 characters' }, 400);
+      return json({ places: this.places.filter((p) => p.name.toLowerCase().startsWith(q)), attribution: 'GeoNames (CC BY 4.0)' });
+    }
 
     if (kind === 'users' && id === 'feed-types') return this.feedTypeRoute(method, url, p[3], body);
     if (kind === 'treatment-products') return this.productRoute(method, url, id, body);

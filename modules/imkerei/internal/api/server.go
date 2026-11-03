@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/places"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/ui"
@@ -125,6 +126,9 @@ type Config struct {
 	CorePublicURL string
 	// Map is the tile server of the map; nil is "off" (IMKEREI_MAP_TILES).
 	Map *MapConfig
+	// Places is the index of the place search on the map; nil is the
+	// embedded one (places.Default).
+	Places *places.Index
 	// UI serves every path no route claims; nil is the embedded build
 	// (webui.Handler).
 	UI http.Handler
@@ -258,6 +262,7 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("DELETE /api/apiaries/{id}/members/me", s.apiRight(RightRead, s.leaveApiary))
 	// The choice of helpers is for those who may share apiaries.
 	mux.HandleFunc("GET /api/directory", s.apiRight(RightWrite, s.listDirectory))
+	mux.HandleFunc("GET /api/places", s.api(s.searchPlaces))
 
 	// The token is checked before any routing below /vos/, so wrong
 	// methods and unknown paths get the same 401 as everything else.
