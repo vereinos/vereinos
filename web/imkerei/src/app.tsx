@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, Route, Routes } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { invalidateSynced, useMe } from '@/api/hooks';
+import { ForeignEntries } from '@/components/foreign-entries';
 import { Layout } from '@/components/layout';
 import { ErrorView, Loading, NotFoundPage, statusOf } from '@/components/states';
 import { signIn } from '@/lib/session';
@@ -61,6 +62,8 @@ export function App() {
     // api.ts started the redirect already, unless it would loop.
     body = signIn() === 'blocked' ? <SignInBlocked /> : <ErrorView error={me.error} />;
   } else if (me.isError) body = <ErrorView error={me.error} retry={() => void me.refetch()} />;
+  // Entries of another account: only their number until the person decides.
+  else if ((me.data.foreignEntries ?? 0) > 0) body = <ForeignEntries me={me.data} />;
   else {
     body = (
       <Routes>
@@ -87,5 +90,9 @@ export function App() {
       </Routes>
     );
   }
-  return <Layout coreURL={me.data?.coreUrl ?? null}>{body}</Layout>;
+  return (
+    <Layout coreURL={me.data?.coreUrl ?? null} bare={(me.data?.foreignEntries ?? 0) > 0}>
+      {body}
+    </Layout>
+  );
 }

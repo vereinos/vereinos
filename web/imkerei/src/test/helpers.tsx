@@ -8,11 +8,25 @@ import { afterEach } from 'vitest';
 import { createQueryClient } from '@/api/hooks';
 import { App } from '@/app';
 import { createI18n, type Language } from '@/i18n';
+import { bindAccount } from '@/lib/offline';
+import { accountBound, syncNow } from '@/lib/sync';
+import type { Me } from '@/types';
 
 const mounted: Root[] = [];
 afterEach(() => {
   for (const root of mounted.splice(0)) act(() => root.unmount());
 });
+
+/** As useMe after /api/me: binds the store and this tab to the account, so snapshots may be written. */
+export async function bindTab(me: Me, now?: Date) {
+  const binding = await bindAccount(me, now);
+  if (binding.state === 'bound') {
+    accountBound(me.account ?? '');
+    // The run accountBound starts, done before the test goes on.
+    await syncNow();
+  }
+  return binding;
+}
 
 let currentPath = '/';
 function PathProbe() {

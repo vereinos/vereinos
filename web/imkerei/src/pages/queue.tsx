@@ -1,7 +1,9 @@
 // The page of the offline queue (2g-i): what waits on this device, what is
 // being sent and what the module refused. Names and times only, never an
 // ID of a command or record. The steps of a batch inspection name the
-// batch; discarding its create drops all of them.
+// batch; discarding its create drops all of them. After a 412 (the session
+// is of another account) only their number shows, as on the page about
+// entries of another account (components/foreign-entries.tsx).
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -98,7 +100,9 @@ export function QueuePage() {
   const { entries, paused, wrongAccount, available } = useQueue();
   const online = useOnline();
   const qc = useQueryClient();
-  const [discarding, setDiscarding] = useState<QueueEntry | null>(null);
+  const [chosen, setChosen] = useState<QueueEntry | null>(null);
+  // After a 412 nothing of the entries shows, not even in the closed dialog.
+  const discarding = wrongAccount ? null : chosen;
   // Discarding a create drops the later steps of its batch inspection too.
   const more = discarding?.kind === 'batch.create' ? entries.filter((e) => e.id !== discarding.id && groupOf(e) === groupOf(discarding)).length : 0;
   const discardName = discarding ? (ofBatch(discarding) ? (discarding.label.batchName ?? '') : discarding.label.hiveName) : '';
@@ -108,14 +112,16 @@ export function QueuePage() {
       <p className="text-body-medium text-on-surface-variant">{t('queue.hint')}</p>
       {!online && <p className="text-body-medium text-on-surface-variant">{t('queue.offline')}</p>}
       {paused && <p className="text-body-medium text-on-surface-variant">{t(wrongAccount ? 'queue.wrongAccount' : 'queue.paused')}</p>}
-      {available === false ? (
+      {wrongAccount ? (
+        <p className="text-body-large text-on-surface-variant">{t('queue.wrongAccountCount', { count: entries.length })}</p>
+      ) : available === false ? (
         <p className="text-body-large text-on-surface-variant">{t('queue.unavailable')}</p>
       ) : entries.length === 0 ? (
         <p className="text-body-large text-on-surface-variant">{t('queue.empty')}</p>
       ) : (
         <ul className="divide-outline-variant bg-surface-container-low flex flex-col divide-y rounded-large" aria-label={t('queue.title')}>
           {entries.map((e) => (
-            <Entry key={e.id} entry={e} online={online} onDiscard={() => setDiscarding(e)} />
+            <Entry key={e.id} entry={e} online={online} onDiscard={() => setChosen(e)} />
           ))}
         </ul>
       )}
@@ -131,10 +137,10 @@ export function QueuePage() {
         }
         confirm={t('queue.discard')}
         offlineOk
-        onCancel={() => setDiscarding(null)}
+        onCancel={() => setChosen(null)}
         onConfirm={() => {
           const e = discarding;
-          setDiscarding(null);
+          setChosen(null);
           if (!e) return;
           void discard(e.id).then(() => {
             // The batch on the device changed: its pages load it anew.

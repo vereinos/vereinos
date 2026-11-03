@@ -5,7 +5,7 @@
 // command as the same record (200 instead of 201), so sending it again after
 // a lost answer never stores it twice.
 import type { Batch, InspectionInput, QuickCheckInput } from '@/types';
-import { ApiError, request } from './api';
+import { ACCOUNT_HEADER, ApiError, request } from './api';
 
 export type SaveKind =
   | 'inspection.create'
@@ -128,9 +128,6 @@ export function batchOf(cmd: Pick<SaveCommand, 'kind' | 'path' | 'body'>): strin
   const m = /^\/api\/batch-inspections\/([^/]+)\//.exec(cmd.path);
   return m ? decodeURIComponent(m[1]!) : null;
 }
-
-/** Names the account the offline queue was bound to; the module answers 412 to another one. */
-export const ACCOUNT_HEADER = 'X-Imkerei-Account';
 
 /**
  * Sends cmd. 200 (a repeat) and 201 are both success; a failure is an

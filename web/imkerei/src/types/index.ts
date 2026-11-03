@@ -21,6 +21,12 @@ export interface Me {
   account?: string;
   /** Set when this comes from the offline store: when it was stored (ISO). */
   offlineAt?: string;
+  /**
+   * Only in the client, never from the server: entries of another account
+   * wait on this device (lib/offline.ts bindAccount); the app shows only
+   * their number until the person decides.
+   */
+  foreignEntries?: number;
 }
 
 export type ApiaryRole = 'OWNER' | 'EDITOR' | 'VIEWER';

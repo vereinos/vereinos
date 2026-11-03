@@ -9,6 +9,7 @@ import { api, ApiError } from '@/lib/api';
 import { applyStep, currentOf, type StoredBatch } from '@/lib/batch-local';
 import {
   bindAccount,
+  discardForeign,
   localBatch,
   localBatches,
   offlineApiaries,
@@ -26,7 +27,7 @@ import {
 import { batchGroup, batchKey, enqueue, groupWaits, queueable, queueState, updateSnapshot } from '@/lib/queue';
 import { batchOf, Commands, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
 import { signedIn } from '@/lib/session';
-import { accountBound, accountUnbound, syncNow } from '@/lib/sync';
+import { accountBound, accountUnbound, boundAccount, syncNow } from '@/lib/sync';
 import type {
   ActionInput,
   Apiary,
@@ -155,15 +156,46 @@ export function useMe() {
           const me = await api.me();
           signedIn();
           // Sending waits until the store holds this account only.
-          if (await bindAccount(me)) accountBound(me.account ?? '');
-          else accountUnbound();
-          return me;
+          const binding = await bindAccount(me);
+          if (binding.state === 'bound') {
+            accountBound(me.account ?? '');
+            return me;
+          }
+          accountUnbound();
+          return binding.state === 'foreign' ? { ...me, foreignEntries: binding.count } : me;
         },
         offlineMe,
       ),
     staleTime: fresh(5 * 60_000),
   });
 }
+
+/**
+ * "Einträge verwerfen und fortfahren": the entries of the previous account
+ * go, this account is bound and sending starts; everything loads anew.
+ */
+export function useDiscardForeign() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (me: Me) => {
+      await discardForeign(me);
+      accountBound(me.account ?? '');
+    },
+    // keys.me among them: bound now, it brings the routes back.
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+/**
+ * Snapshots only of what was read with the account the tab still binds
+ * (the module answered 412 otherwise); lib/offline.ts checks the store too.
+ */
+function keepAs(account: string | undefined, save: () => Promise<void>): Promise<void> {
+  return account !== undefined && boundAccount() === account ? save() : Promise.resolve();
+}
+
+/** The account to read snapshots with, undefined while the tab binds none. */
+const readAs = () => boundAccount() ?? undefined;
 
 export function useApiaries() {
   const qc = useQueryClient();
@@ -174,11 +206,16 @@ export function useApiaries() {
         qc,
         keys.apiaries,
         async () => {
-          const list = await api.apiaries();
+          const account = readAs();
+          const list = await api.apiaries(account);
           // The snapshots are kept on the side; the page does not wait for them.
-          void saveApiaries(list)
+          void keepAs(account, () => saveApiaries(list))
             .catch(() => undefined)
-            .then(() => refreshRounds(list, (id) => fetchRound(id), new Date(), (id) => api.activeHives(id)));
+            .then(() =>
+              keepAs(account, () =>
+                refreshRounds(list, (id) => api.round(id, account), new Date(), (id) => api.activeHives(id, account)),
+              ),
+            );
           return list;
         },
         offlineApiaries,
@@ -259,9 +296,10 @@ export function useFormHive(id: string | undefined, apiaryId: string) {
 export function useKeepHives(apiaryId: string | undefined) {
   useEffect(() => {
     if (!apiaryId || !navigator.onLine) return;
+    const account = readAs();
     void api
-      .activeHives(apiaryId)
-      .then((hives) => saveHives(apiaryId, hives))
+      .activeHives(apiaryId, account)
+      .then((hives) => keepAs(account, () => saveHives(apiaryId, hives)))
       .catch(() => undefined);
   }, [apiaryId]);
 }
@@ -493,8 +531,9 @@ export function useSubmit<T = Saved>() {
 
 /** The round from the module, kept as snapshot for the round without network. */
 async function fetchRound(apiaryId: string): Promise<Round> {
-  const round = await api.round(apiaryId);
-  void saveRound(round).catch(() => undefined);
+  const account = readAs();
+  const round = await api.round(apiaryId, account);
+  void keepAs(account, () => saveRound(round)).catch(() => undefined);
   return round;
 }
 
@@ -520,13 +559,14 @@ export function useBatches(apiaryId: string | undefined, enabled = true) {
     queryKey: keys.batchesOf(apiaryId ?? ''),
     queryFn: async () => {
       let list: Batch[];
+      const account = readAs();
       try {
-        list = await api.batches(apiaryId!);
+        list = await api.batches(apiaryId!, account);
       } catch (e) {
         if (!(e instanceof ApiError && e.status === 0) || queueState().available !== true) throw e;
         return (await localBatches(apiaryId!)).map((l) => l.batch);
       }
-      await saveBatches(apiaryId!, list).catch(() => undefined);
+      await keepAs(account, () => saveBatches(apiaryId!, list)).catch(() => undefined);
       const waiting = (await localBatches(apiaryId!).catch(() => [])).filter((l) => l.pending).map((l) => l.batch);
       const local = new Map(waiting.map((b) => [b.id, b]));
       return [...list.filter((b) => !local.has(b.id)), ...waiting].sort(byNewest);
@@ -548,8 +588,9 @@ export function useBatch(id: string | undefined) {
         qc,
         keys.batch(id!),
         async () => {
-          const b = await api.batch(id!);
-          await saveBatch(b).catch(() => undefined);
+          const account = readAs();
+          const b = await api.batch(id!, account);
+          await keepAs(account, () => saveBatch(b)).catch(() => undefined);
           return b;
         },
         async () => (await localBatch(id!))?.batch ?? null,

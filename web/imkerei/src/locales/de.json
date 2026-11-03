@@ -745,6 +745,8 @@
     "offline": "Gerade ohne Netz – übertragen wird, sobald wieder Netz da ist.",
     "paused": "Die Anmeldung ist abgelaufen. Nach dem Anmelden geht die Übertragung weiter.",
     "wrongAccount": "Diese Einträge gehören zu einem anderen Konto. Bitte melde dich mit dem Konto an, mit dem du sie erfasst hast. Bis dahin wird nichts übertragen und nichts gelöscht.",
+    "wrongAccountCount_one": "{{count}} Eintrag wartet auf diesem Gerät.",
+    "wrongAccountCount_other": "{{count}} Einträge warten auf diesem Gerät.",
     "unavailable": "Dieser Browser kann nichts ohne Netz speichern.",
     "empty": "Nichts wartet auf Übertragung.",
     "full": "Warteschlange voll – bitte erst übertragen.",
@@ -796,5 +798,19 @@
     "batch": "Sammel-Durchsicht",
     "discardGroupText_one": "{{kind}} „{{name}}“ wird nicht übertragen und von diesem Gerät gelöscht, mit {{count}} weiteren Schritt dieser Sammel-Durchsicht.",
     "discardGroupText_other": "{{kind}} „{{name}}“ wird nicht übertragen und von diesem Gerät gelöscht, mit {{count}} weiteren Schritten dieser Sammel-Durchsicht."
+  },
+  "foreignEntries": {
+    "title": "Einträge eines anderen Kontos",
+    "text_one": "Auf diesem Gerät wartet {{count}} nicht übertragener Eintrag, der mit einem anderen Konto erfasst wurde. Er kann nur mit diesem Konto übertragen werden.",
+    "text_other": "Auf diesem Gerät warten {{count}} nicht übertragene Einträge, die mit einem anderen Konto erfasst wurden. Sie können nur mit diesem Konto übertragen werden.",
+    "previousHint": "Melde dich in VereinOS ab und mit dem vorigen Konto wieder an. Die Einträge bleiben bis dahin auf dem Gerät (höchstens 14 Tage ab Erfassung).",
+    "previous": "Mit dem vorigen Konto anmelden",
+    "discard": "Einträge verwerfen und fortfahren",
+    "confirmTitle_one": "{{count}} Eintrag endgültig verwerfen?",
+    "confirmTitle_other": "{{count}} Einträge endgültig verwerfen?",
+    "confirmText": "Die Einträge des anderen Kontos werden nicht übertragen und von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.",
+    "confirm": "Verwerfen",
+    "logoutFailed": "Das Abmelden im Modul hat nicht geklappt. Bitte versuche es mit Netz noch einmal.",
+    "discardFailed": "Die Einträge ließen sich nicht verwerfen. Bitte lade die Seite neu und versuche es noch einmal."
   }
 }

@@ -22,6 +22,7 @@ import {
   snapshotKeys,
   withSyncLock,
 } from './queue';
+import { boundAccount } from './sync';
 
 const APIARIES = 'apiaries';
 const roundKey = (apiaryId: string) => `round:${apiaryId}`;
@@ -35,26 +36,60 @@ export const ROUNDS_EVERY_MS = 15 * 60 * 1000;
 
 type StoredApiary = Pick<OfflineApiary, 'id' | 'name' | 'role'>;
 
+/** What bindAccount found: the store is this account's, holds entries of another one, or IndexedDB failed. */
+export type Binding = { state: 'bound' } | { state: 'foreign'; count: number } | { state: 'failed' };
+
 /**
- * After a successful /api/me: another account than the stored one empties
- * the whole database first, then the account and rights are kept. This
- * waits for a run of another tab (the lock of lib/sync.ts), so that run
- * cannot write an entry of the previous person back afterwards. Returns
- * false only when IndexedDB failed; then nothing may be sent.
+ * After a successful /api/me. Another account than the stored one with
+ * entries waiting (2g-ii-e): nothing changes, not even meta, and the result
+ * is 'foreign' with their number; the person decides (discardForeign).
+ * Another account with snapshots only empties the store, as they are only
+ * copies of the server. Then the account and rights are kept. This waits
+ * for a run of another tab (the lock of lib/sync.ts), so that run cannot
+ * write an entry of the previous person back afterwards. 'failed' only when
+ * IndexedDB failed; then nothing may be sent.
  */
-export async function bindAccount(me: Me, now = new Date()): Promise<boolean> {
+export async function bindAccount(me: Me, now = new Date()): Promise<Binding> {
+  let result: Binding = { state: 'bound' };
   try {
     await withSyncLock(async () => {
       const meta = await getMeta();
       const account = me.account ?? '';
-      if (meta && meta.account !== account) await clearAll();
+      if (meta && meta.account !== account) {
+        const count = (await listCommands()).length;
+        if (count > 0) {
+          result = { state: 'foreign', count };
+          return;
+        }
+        await clearAll();
+      }
       await putMeta({ key: 'me', account, rights: [...me.rights], at: now.toISOString(), roundsAt: meta?.account === account ? meta.roundsAt : undefined });
     });
     await refreshQueue();
-    return true;
+    return result;
   } catch {
-    return false;
+    return { state: 'failed' };
   }
+}
+
+/**
+ * "Einträge verwerfen und fortfahren": the entries of the previous account
+ * and every snapshot go, then the store is this account's. Counted anew
+ * under the lock: when another tab bound this account meanwhile, the
+ * entries there are this account's own and stay. Returns how many went.
+ */
+export async function discardForeign(me: Me, now = new Date()): Promise<number> {
+  let count = 0;
+  await withSyncLock(async () => {
+    const meta = await getMeta();
+    const account = me.account ?? '';
+    if (meta?.account === account) return;
+    count = (await listCommands()).length;
+    await clearAll();
+    await putMeta({ key: 'me', account, rights: [...me.rights], at: now.toISOString() });
+  });
+  await refreshQueue();
+  return count;
 }
 
 /** /api/me without network: rights from meta, no name, no core address (no top bar). */
@@ -64,10 +99,23 @@ export async function offlineMe(): Promise<Me | null> {
   return { name: '', rights: [...meta.rights], coreUrl: '', account: meta.account, offlineAt: meta.at };
 }
 
+/**
+ * Whether this tab may write snapshots: it bound an account and the store
+ * is that account's. While another account's entries wait undecided
+ * (bindAccount 'foreign'), meta still names the previous person; data
+ * loaded with the session of the new one must not land there, and a tab
+ * not bound (yet) writes nothing either.
+ */
+async function ownStore(): Promise<boolean> {
+  const bound = boundAccount();
+  return bound !== null && (await getMeta())?.account === bound;
+}
+
 const editable = (role: ApiaryRole) => role === 'OWNER' || role === 'EDITOR';
 
 /** Keeps ID, name and role of each apiary; rounds and hives of apiaries no longer listed go. */
 export async function saveApiaries(list: ApiaryList, now = new Date()): Promise<void> {
+  if (!(await ownStore())) return;
   const apiaries: StoredApiary[] = list.apiaries.map(({ id, name, role }) => ({ id, name, role }));
   await putSnapshot({ key: APIARIES, at: now.toISOString(), data: apiaries });
   const listed = new Set(apiaries.flatMap((a) => [roundKey(a.id), hivesKey(a.id)]));
@@ -149,6 +197,7 @@ function roundOnly(round: Round): Round {
 }
 
 export async function saveRound(round: Round, now = new Date()): Promise<void> {
+  if (!(await ownStore())) return;
   await putSnapshot({ key: roundKey(round.apiary.id), at: now.toISOString(), data: roundOnly(round) });
 }
 
@@ -177,7 +226,7 @@ export async function refreshRounds(
 ): Promise<void> {
   try {
     const meta = await getMeta();
-    if (!meta || !meta.rights.includes(RIGHT_WRITE)) return;
+    if (!meta || meta.account !== boundAccount() || !meta.rights.includes(RIGHT_WRITE)) return;
     if (meta.roundsAt !== undefined && now.getTime() - meta.roundsAt < ROUNDS_EVERY_MS) return;
     await putMeta({ ...meta, roundsAt: now.getTime() });
     for (const a of list.apiaries.filter((x) => editable(x.role)).slice(0, MAX_ROUNDS)) {
@@ -198,6 +247,7 @@ export type StoredHive = Pick<Hive, 'id' | 'name' | 'status' | 'apiaryId' | 'ins
 
 /** The active hives of an apiary (GET /api/hives?apiaryId=), only these fields. */
 export async function saveHives(apiaryId: string, hives: Hive[], now = new Date()): Promise<void> {
+  if (!(await ownStore())) return;
   const data: StoredHive[] = hives.map((h) => ({ id: h.id, name: h.name, status: h.status, apiaryId: h.apiaryId, inspectionType: h.inspectionType }));
   await putSnapshot({ key: hivesKey(apiaryId), at: now.toISOString(), data });
 }
@@ -239,6 +289,7 @@ async function capBatches(busy: Set<string>): Promise<void> {
  * the apiary no longer open or no longer listed go.
  */
 export async function saveBatches(apiaryId: string, list: Batch[], now = new Date()): Promise<void> {
+  if (!(await ownStore())) return;
   const busy = await busyGroups();
   const open = new Map(list.filter((b) => openStatus(b.status)).map((b) => [b.id, b]));
   for (const b of open.values()) {
@@ -254,6 +305,7 @@ export async function saveBatches(apiaryId: string, list: Batch[], now = new Dat
 
 /** After GET /api/batch-inspections/{id}: as saveBatches for one. */
 export async function saveBatch(b: Batch, now = new Date()): Promise<void> {
+  if (!(await ownStore())) return;
   const busy = await busyGroups();
   if (busy.has(batchGroup(b.id))) return;
   if (!openStatus(b.status)) {

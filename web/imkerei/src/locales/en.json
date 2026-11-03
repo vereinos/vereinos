@@ -745,6 +745,8 @@
     "offline": "Offline right now – sending starts once the network is back.",
     "paused": "The sign-in has expired. Sending goes on after signing in.",
     "wrongAccount": "These entries belong to another account. Please sign in with the account you recorded them with. Until then nothing is sent and nothing is deleted.",
+    "wrongAccountCount_one": "{{count}} entry waits on this device.",
+    "wrongAccountCount_other": "{{count}} entries wait on this device.",
     "unavailable": "This browser cannot save anything offline.",
     "empty": "Nothing waits to be sent.",
     "full": "Queue full – please send first.",
@@ -796,5 +798,19 @@
     "batch": "Batch inspection",
     "discardGroupText_one": "{{kind}} “{{name}}” is not sent and is deleted from this device, with {{count}} more step of this batch inspection.",
     "discardGroupText_other": "{{kind}} “{{name}}” is not sent and is deleted from this device, with {{count}} more steps of this batch inspection."
+  },
+  "foreignEntries": {
+    "title": "Entries of another account",
+    "text_one": "{{count}} entry not yet sent waits on this device. It was recorded with another account and can only be sent with that account.",
+    "text_other": "{{count}} entries not yet sent wait on this device. They were recorded with another account and can only be sent with that account.",
+    "previousHint": "Sign out of VereinOS and sign in again with the previous account. Until then the entries stay on the device (at most 14 days after they were recorded).",
+    "previous": "Sign in with the previous account",
+    "discard": "Discard entries and continue",
+    "confirmTitle_one": "Discard {{count}} entry for good?",
+    "confirmTitle_other": "Discard {{count}} entries for good?",
+    "confirmText": "The entries of the other account are not sent and are deleted from this device. This cannot be undone.",
+    "confirm": "Discard",
+    "logoutFailed": "Signing out of the module did not work. Please try again with network.",
+    "discardFailed": "The entries could not be discarded. Please reload the page and try again."
   }
 }
