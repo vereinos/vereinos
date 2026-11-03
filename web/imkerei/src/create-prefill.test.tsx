@@ -89,6 +89,18 @@ describe('"Neue Durchsicht" with network', () => {
     expect(server.lastBody('POST', '/api/inspections')).toMatchObject({ hiveId: 'h1', observations: { strength: null, honeyFrames: null } });
   });
 
+  it('reads the history once: saving does not load the list of the hive anew', async () => {
+    const server = seed(new FakeServer().install());
+    const app = await renderApp({ path: '/hives/h1/inspections/create' });
+    await until(() => !!app.container.querySelector('textarea'));
+    const lists = () => server.calls().filter((c) => c.startsWith('GET ') && c.includes('/api/inspections?hiveId=h1')).length;
+    expect(lists()).toBe(1);
+    await submit(app.container, 'Speichern');
+    await until(() => app.path().startsWith('/inspections/'));
+    await flush();
+    expect(lists()).toBe(1);
+  });
+
   it.each([
     ['without an inspection before', []],
     ['with one older than 90 days only', [OLD]],

@@ -599,24 +599,28 @@ export function InspectionForm({
 }
 
 /**
- * The last inspections of the hive for the carried fields (lib/prefill.ts):
- * from the module, without network (or answer) from the device. Nothing
- * is loaded while hiveId is undefined.
+ * The carried fields (lib/prefill.ts) of the last completed inspection of
+ * the hive other than excludeId: from the module, without network (or
+ * answer) from the device. undefined while loading or without hiveId.
+ * Read once, as the form starts once: then the list is no longer
+ * watched, so saving does not load it anew and the page of the hive
+ * without network still asks the module (and falls back to the device).
  */
-function useCarried(hiveId: string | undefined) {
+function useCarried(hiveId: string | undefined, excludeId: string): RecordPrefill | undefined {
+  // Per hive: the same page may go on to another hive without unmounting.
+  const kept = useRef<{ hiveId: string; prefill: RecordPrefill } | undefined>(undefined);
+  if (kept.current && kept.current.hiveId !== hiveId) kept.current = undefined;
+  const id = kept.current ? undefined : hiveId;
   const network = useOnline();
-  const history = useInspections(network ? hiveId : undefined);
+  const history = useInspections(network ? id : undefined);
   const fromDevice = !network || history.isError;
-  const localHistory = useLocalInspections(hiveId, fromDevice);
+  const localHistory = useLocalInspections(id, fromDevice);
   const list = fromDevice ? localHistory : history;
-  return {
-    isPending: list.isPending,
-    /** The carried fields of the last completed one other than excludeId; empty without one. */
-    prefill: (excludeId: string): RecordPrefill => {
-      const last = lastCompleted((list.data ?? []).filter((i) => !i.deleting), excludeId);
-      return last ? { carried: carriedObservations(last), from: last.date } : {};
-    },
-  };
+  if (!kept.current && id && !list.isPending) {
+    const last = lastCompleted((list.data ?? []).filter((i) => !i.deleting), excludeId);
+    kept.current = { hiveId: id, prefill: last ? { carried: carriedObservations(last), from: last.date } : {} };
+  }
+  return kept.current?.prefill;
 }
 
 /** Router state of the create form from "Neu erfassen" in /queue: the refused inspection.create it starts from. */
@@ -645,7 +649,7 @@ export function InspectionCreatePage() {
   const from = (location.state as InspectionCreateState | null)?.from;
   const source = useQueuedCreate(from);
   // From the queue the refused inspection is the start, else the last one of the hive.
-  const history = useCarried(from === undefined ? hiveId : undefined);
+  const record = useCarried(from === undefined ? hiveId : undefined, '');
 
   if (source.isLoading) return <Loading />;
   if (hive.isPending) return <Loading />;
@@ -657,8 +661,7 @@ export function InspectionCreatePage() {
   if (!editHives(a.role)) return <ForbiddenPage />;
   const prefill = source.data && source.data.body.hiveId === h.id ? source.data : undefined;
   const carried = prefill ? Object.fromEntries(WEATHER.filter((k) => prefill.body[k] != null).map((k) => [k, prefill.body[k]])) : {};
-  if (from === undefined && history.isPending) return <Loading />;
-  const record = from === undefined ? history.prefill('') : undefined;
+  if (from === undefined && !record) return <Loading />;
   return (
     <>
       <PageHeader
@@ -731,7 +734,7 @@ export function InspectionEditPage({ mode = 'edit' }: { mode?: 'edit' | 'record'
   const navigate = useNavigate();
   const inspection = useInspection(id);
   const record = mode === 'record';
-  const history = useCarried(record ? inspection.data?.hiveId : undefined);
+  const carried = useCarried(record ? inspection.data?.hiveId : undefined, id);
   // Decided once: after saving, the inspection is completed while the page still shows.
   const openAtStart = useRef<boolean | null>(null);
   const hive = useFormHive(inspection.data?.hiveId);
@@ -756,8 +759,8 @@ export function InspectionEditPage({ mode = 'edit' }: { mode?: 'edit' | 'record'
   if (!editHives(a.role)) return <ForbiddenPage />;
   if (record && openAtStart.current === null) openAtStart.current = OPEN.has(ins.status);
   if (record && !openAtStart.current) return <Navigate to={`/inspections/${encodeURIComponent(ins.id)}/edit`} replace />;
-  if (record && history.isPending) return <Loading />;
-  const prefill: RecordPrefill | undefined = record ? (hasExtra({ observations: ins.observations }) ? {} : history.prefill(ins.id)) : undefined;
+  if (record && !carried) return <Loading />;
+  const prefill: RecordPrefill | undefined = record ? (hasExtra({ observations: ins.observations }) ? {} : carried) : undefined;
   const title = t(record ? 'inspection.recordTitle' : 'inspection.editTitle');
   const when = formatDateTime(ins.date, i18n.language, ins.isAllDay);
   const local = ins as Partial<LocalInspection>;
