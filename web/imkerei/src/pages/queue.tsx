@@ -167,6 +167,9 @@ function EditConflict({ entry, online }: { entry: QueueEntry; online: boolean })
       <Button type="button" variant="outline" onClick={() => void load()} disabled={!online || loading}>
         {t('queue.applyMine')}
       </Button>
+      <p role="status" className="text-body-medium text-on-surface-variant w-full empty:hidden">
+        {loading ? t('queue.loadingCurrent') : ''}
+      </p>
       {failed && (
         <p role="alert" className="text-body-medium text-error w-full">
           {t('queue.loadFailed')}

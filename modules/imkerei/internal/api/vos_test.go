@@ -395,15 +395,15 @@ func TestVosRecords(t *testing.T) {
 		}
 		// The plans of 2g-ii-d: on the device without their notes.
 		categories := raw.Records[i]["data_categories"].(map[string]any)
-		for lang, want := range map[string]string{"de": "offenen Planungen je Stand (höchstens 100: Kennung, Volk, Termin, ganztägig, ohne Notizen)",
-			"en": "open plans per apiary (at most 100: identifier, hive, date, all day, without notes)"} {
+		for lang, want := range map[string]string{"de": "offenen Planungen je Stand (höchstens 100: Kennung, Volk, Termin, ganztägig, ohne Notizen) und der offenen Sammel-Durchsichten",
+			"en": "open plans per apiary (at most 100: identifier, hive, date, all day, without notes) and the open batch inspections"} {
 			if got, _ := categories[lang].(string); !strings.Contains(got, want) {
 				t.Errorf("offline-queue categories (%s) = %q, want it to name %q", lang, got, want)
 			}
 		}
 		// The inspections of 2g-ii-c-ii-a: on the device with notes, without authors.
-		for lang, want := range map[string]string{"de": "letzten 3 abgeschlossenen Durchsichten je Volk aus 90 Tagen (höchstens 300 je Stand) mit Datum, Wetter, Notizen, Beobachtungen und Aktionen, ohne Verfasser, und die eigenen Futtersorten",
-			"en": "latest 3 completed inspections per hive from 90 days (at most 300 per apiary) with date, weather, notes, observations and actions, without their authors, and the own feed types"} {
+		for lang, want := range map[string]string{"de": "letzten 3 abgeschlossenen Durchsichten je Volk aus 90 Tagen (höchstens 300 je Stand) mit Datum, Wetter, Notizen, Beobachtungen und Aktionen, ohne Verfasser, und die Futtersorten je Stand (am eigenen Stand die eigenen, am fremden die der Halterin oder des Halters; auch archivierte)",
+			"en": "latest 3 completed inspections per hive from 90 days (at most 300 per apiary) with date, weather, notes, observations and actions, without their authors, and the feed types per apiary (at an own apiary the own ones, at another's those of its owner; archived ones too)"} {
 			if got, _ := categories[lang].(string); !strings.Contains(got, want) {
 				t.Errorf("offline-queue categories (%s) = %q, want it to name %q", lang, got, want)
 			}

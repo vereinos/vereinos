@@ -242,6 +242,8 @@ describe('entries of another account', () => {
     await until(() => app.text().includes('Die Einträge auf diesem Gerät gehören zu einem anderen Konto. Deine Änderung wurde nicht gespeichert.'));
     expect(app.container.querySelector('textarea')).toBeNull();
     expect(button(app.container, 'Zur Warteschlange').getAttribute('href')).toBe('/queue');
+    // The new one is another account's now: back to its hive, not to it.
+    expect(button(app.container, 'Zurück zum Volk').getAttribute('href')).toBe('/hives/h1');
     expect((await listCommands()).map((x) => x.body.notes)).toEqual(['Notiz A']);
     expect(writes(server)).toEqual([]);
   });
@@ -359,6 +361,9 @@ describe('a new inspection without network', () => {
     await until(() => app.text().includes('Diese Durchsicht wurde beim Übertragen nicht angenommen.'));
     expect(app.container.querySelector('textarea')).toBeNull();
     expect(button(app.container, 'Zur Warteschlange').getAttribute('href')).toBe('/queue');
+    // The refused one is still on the device: the link leads back to it.
+    await click(button(app.container, 'Zurück zur Durchsicht'));
+    await until(() => app.path() === `/inspections/${e.body.id as string}` && !!queryButton(app.container, 'Bearbeiten'));
   });
 });
 

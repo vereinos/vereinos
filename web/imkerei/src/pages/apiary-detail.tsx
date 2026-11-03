@@ -128,9 +128,8 @@ export function ApiaryDetailPage() {
   const { editHives, manageApiary } = usePermissions();
   const [confirming, setConfirming] = useState(false);
   // With network: the hives and their plans go on the device for the pages without network.
-  const keep = apiary.data && !apiary.data.offline && editHives(apiary.data.role) ? id : undefined;
-  useKeepHives(keep);
-  useKeepPlans(keep);
+  useKeepHives(id);
+  useKeepPlans(id);
 
   if (apiary.isPending) return <Loading />;
   if (apiary.isError) return <ErrorView error={apiary.error} retry={() => void apiary.refetch()} />;

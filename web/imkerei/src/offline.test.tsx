@@ -572,7 +572,8 @@ describe('the queue page', () => {
     expect(app.text()).toContain('Wartet');
     expect(app.text()).toContain('Keine Berechtigung mehr für diesen Stand');
     expect(controls(app.container)).toContain('Neu erfassen');
-    expect(chip()).toBe('1 wartet auf Übertragung · 1 Konflikt');
+    // The page itself needs no chip that leads to it.
+    expect(chip()).toBe('');
     const html = document.body.innerHTML;
     for (const id of [waiting.id, quick.id, String(waiting.body.id), String(quick.body.id), 'hive-one', 'hive-two']) expect(html).not.toContain(id);
 
