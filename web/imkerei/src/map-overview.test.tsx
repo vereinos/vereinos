@@ -19,6 +19,8 @@ vi.mock('leaflet', async (importOriginal) => {
 
 const TILES = 'https://tiles.example/{z}/{x}/{y}.png';
 const CONFIG = { tiles: TILES, attribution: null };
+/** The history entry after the click on "Karte" in this session (back, reload). */
+const CLICKED = { map: true };
 
 function server() {
   const s = new FakeServer().install();
@@ -64,12 +66,43 @@ describe('overview map on the list of apiaries', () => {
     expect(app.path()).toBe('/apiaries');
   });
 
+  it('?ansicht=karte without the state of the click (a link, a bookmark, a new tab) shows the list and loads no Leaflet', async () => {
+    server();
+    let app = await renderApp({ path: '/apiaries' });
+    for (const state of [undefined, { map: 'true' }]) {
+      document.body.innerHTML = '';
+      app = await renderApp({ path: '/apiaries?ansicht=karte', state });
+      await flush();
+      expect(loaded.count).toBe(0);
+      expect(tiles()).toHaveLength(0);
+      expect(document.querySelector('.leaflet-container')).toBeNull();
+      expect(app.container.querySelector('ul[aria-label="Stände"]')).not.toBeNull();
+      expect(button(app.container, 'Liste').getAttribute('aria-pressed')).toBe('true');
+      expect(button(app.container, 'Karte').getAttribute('aria-pressed')).toBe('false');
+      expect(app.text()).toContain('Lädt Kartenbilder von tiles.example.');
+    }
+
+    // Only the click loads the map.
+    await openOverview(app);
+    expect(loaded.count).toBe(1);
+    expect(app.path()).toBe('/apiaries?ansicht=karte');
+    expect(app.state()).toEqual(CLICKED);
+  });
+
+  it('?ansicht=karte with the state of the click (back, reload) shows the map', async () => {
+    server();
+    const app = await renderApp({ path: '/apiaries?ansicht=karte', state: CLICKED });
+    await until(() => markers(app.container).length === 2);
+    expect(button(app.container, 'Karte').getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('"Karte" loads Leaflet, sets ?ansicht=karte and shows one marker per placed apiary', async () => {
     server();
     const app = await renderApp({ path: '/apiaries' });
     await openOverview(app);
     expect(loaded.count).toBe(1);
     expect(app.path()).toBe('/apiaries?ansicht=karte');
+    expect(app.state()).toEqual(CLICKED);
     expect(button(app.container, 'Karte').getAttribute('aria-pressed')).toBe('true');
     expect(button(app.container, 'Liste').getAttribute('aria-pressed')).toBe('false');
     // The hint goes with the list; the cards are gone.
@@ -99,13 +132,13 @@ describe('overview map on the list of apiaries', () => {
   it('says "1 Stand ohne Ort" in the singular and nothing when all have a place', async () => {
     const s = server();
     s.apiaries = s.apiaries.slice(0, 3);
-    let app = await renderApp({ path: '/apiaries?ansicht=karte' });
+    let app = await renderApp({ path: '/apiaries?ansicht=karte', state: CLICKED });
     await until(() => markers(app.container).length === 2);
     expect(app.text()).toContain('1 Stand ohne Ort ist nicht auf der Karte.');
 
     s.apiaries = s.apiaries.slice(0, 1);
     document.body.innerHTML = '';
-    app = await renderApp({ path: '/apiaries?ansicht=karte', language: 'en' });
+    app = await renderApp({ path: '/apiaries?ansicht=karte', state: CLICKED, language: 'en' });
     await until(() => markers(app.container).length === 1);
     expect(overview(app.container)).toBeNull();
     expect(app.container.querySelector('[role="region"][aria-label="Map of all apiaries"]')).not.toBeNull();
@@ -116,7 +149,7 @@ describe('overview map on the list of apiaries', () => {
   it('a click on a marker opens the apiary; "back" shows the map again', async () => {
     server();
     const app = await renderApp({ path: '/apiaries' });
-    await app.go('/apiaries?ansicht=karte');
+    await openOverview(app);
     await until(() => markers(app.container).length === 2);
     await click(markers(app.container)[1]);
     expect(app.path()).toBe('/apiaries/a2');
@@ -124,12 +157,13 @@ describe('overview map on the list of apiaries', () => {
 
     await app.go(-1);
     expect(app.path()).toBe('/apiaries?ansicht=karte');
+    expect(app.state()).toEqual(CLICKED);
     await until(() => markers(app.container).length === 2);
   });
 
   it.each(['Enter', ' '])('the key %j on a marker opens the apiary', async (key) => {
     server();
-    const app = await renderApp({ path: '/apiaries?ansicht=karte' });
+    const app = await renderApp({ path: '/apiaries?ansicht=karte', state: CLICKED });
     await until(() => markers(app.container).length === 2);
     const marker = markers(app.container)[0]!;
     await act(async () => {
@@ -141,10 +175,11 @@ describe('overview map on the list of apiaries', () => {
 
   it('"Liste" takes the parameter away and removes the map', async () => {
     server();
-    const app = await renderApp({ path: '/apiaries?ansicht=karte' });
+    const app = await renderApp({ path: '/apiaries?ansicht=karte', state: CLICKED });
     await until(() => markers(app.container).length === 2);
     await click(button(app.container, 'Liste'));
     expect(app.path()).toBe('/apiaries');
+    expect(app.state()).toBeNull();
     expect(document.querySelector('.leaflet-container')).toBeNull();
     expect(app.container.querySelector('ul[aria-label="Stände"]')).not.toBeNull();
     expect(app.text()).toContain('Lädt Kartenbilder von tiles.example.');

@@ -19,7 +19,7 @@ var durations = regexp.MustCompile(`duration_ms=\d+`)
 
 // TestLogsHoldNoPersonalData runs a whole flow (sign-in, CRUD, boxes,
 // inspections, batch inspections, quick checks, the round, splits, shares, the
-// member directory and its reconciliation, export, erase, refused calls) and checks the log: method, route, status
+// member directory and its reconciliation, the place search, export, erase, refused calls) and checks the log: method, route, status
 // and duration only, no subject, name, token, member ID, credentials,
 // coordinates, notes, observed values, scores, warnings, tags or names of
 // apiaries and batch inspections.
@@ -50,6 +50,9 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	var h idJSON
 	decodeBody(t, e.call(c, "POST", "/api/hives", map[string]any{"name": "Ostvolk", "apiaryId": a.ID, "notes": "aggressiv, Königin unbegattet"}), &h)
 	e.call(c, "GET", "/api/apiaries", nil)
+	// The place search: the query hints at where an apiary is.
+	e.call(c, "GET", "/api/places?q=Lindenhof", nil)
+	e.call(c, "GET", "/api/places?q=L", nil)
 	e.call(c, "GET", "/api/apiaries/"+a.ID, nil)
 	e.call(c, "PATCH", "/api/apiaries/"+a.ID, map[string]any{"location": "Lindenhof Süd"})
 	e.call(c, "GET", "/api/hives", nil)

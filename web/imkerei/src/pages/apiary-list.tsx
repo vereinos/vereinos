@@ -4,7 +4,7 @@
 import { Droplets, List, Map as MapIcon, MapPin, Plus } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@vereinos/ui/components/card';
 import { cn } from '@vereinos/ui/lib/utils';
@@ -23,9 +23,10 @@ export const VIEW_PARAM = 'ansicht';
 export const VIEW_MAP = 'karte';
 
 /**
- * "Liste" / "Karte" as segmented buttons. The choice lives in the URL only
- * (replace, so "back" from an apiary lands on the map again), never in
- * the browser store; the list is always the default.
+ * "Liste" / "Karte" as segmented buttons. The choice lives in the URL and
+ * the history entry only (replace, so "back" from an apiary and a reload
+ * land on the map again), never in the browser store; the list is always
+ * the default.
  */
 function ViewSwitch({ map, config, onChange }: { map: boolean; config: MapConfig; onChange: (map: boolean) => void }) {
   const { t } = useTranslation();
@@ -85,6 +86,7 @@ export function ApiaryListPage() {
   const mapConfig = useMe().data?.map ?? null;
   const online = useOnline();
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
 
   const create = write && (
     <Button asChild>
@@ -118,7 +120,12 @@ export function ApiaryListPage() {
   const apiaries = query.data.apiaries;
   const placed = placedApiaries(apiaries);
   const switchable = online && mapConfig !== null && placed.length > 0;
-  const showMap = switchable && params.get(VIEW_PARAM) === VIEW_MAP;
+  // The parameter alone is not enough: a link from elsewhere, a bookmark
+  // or a new tab would show the tile host where the apiaries are without
+  // a click. Only the click of this session puts the state in the history
+  // entry; "back" and a reload keep it.
+  const clicked = (location.state as { map?: unknown } | null)?.map === true;
+  const showMap = switchable && params.get(VIEW_PARAM) === VIEW_MAP && clicked;
   const choose = (map: boolean) =>
     setParams(
       (p) => {
@@ -127,7 +134,7 @@ export function ApiaryListPage() {
         else next.delete(VIEW_PARAM);
         return next;
       },
-      { replace: true },
+      { replace: true, state: map ? { map: true } : null },
     );
 
   return (

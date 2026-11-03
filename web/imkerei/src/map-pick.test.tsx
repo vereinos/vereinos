@@ -52,12 +52,25 @@ const fake = vi.hoisted(() => {
   class FakeMap extends Evented {
     center: Pair;
     zoom: number;
-    constructor(_el: HTMLElement, options: { center: Pair; zoom: number; maxZoom: number }) {
+    constructor(
+      private el: HTMLElement,
+      options: { center: Pair; zoom: number; maxZoom: number },
+    ) {
       super();
+      // As Leaflet's keyboard handler: the container takes the focus.
+      el.tabIndex = 0;
       this.center = options.center;
       this.zoom = options.zoom;
       state.map = this;
       state.options = options;
+    }
+    getContainer() {
+      return this.el;
+    }
+    setView(p: Pair, zoom: number) {
+      this.center = p;
+      this.zoom = zoom;
+      return this;
     }
     attributionControl = { setPrefix: () => {} };
     getBounds() {
@@ -218,6 +231,164 @@ describe('choosing the place in the form', () => {
     await act(async () => ok({ coords: { latitude: 50.83331234567, longitude: 12.91671234567 } }));
     expect(value(app.container, 'Breitengrad')).toBe('50.833312');
     expect(value(app.container, 'Längengrad')).toBe('12.916712');
+  });
+});
+
+const CHEMNITZ = { name: 'Chemnitz', country: 'DE', region: 'Sachsen', district: 'Kreisfreie Stadt Chemnitz', lat: 50.8357, lng: 12.9292, zoom: 11 };
+const CHEMNITZ_MV = { name: 'Chemnitz', country: 'DE', region: 'Mecklenburg-Vorpommern', district: '', lat: 53.582, lng: 13.154, zoom: 13 };
+
+const placeCalls = (s: FakeServer) =>
+  s.fetch.mock.calls.map(([input]) => String(input)).filter((u) => u.startsWith('/api/places'));
+const hitList = (root: ParentNode) => root.querySelector<HTMLElement>('ul[aria-label="Gefundene Orte"]');
+
+async function key(el: HTMLElement, k: string) {
+  await act(async () => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  });
+  await flush();
+}
+
+describe('place search above the map', () => {
+  it('appears only with the open map, with label, placeholder and the credit of GeoNames', async () => {
+    server();
+    const app = await renderApp({ path: '/apiaries/create' });
+    expect(app.text()).not.toContain('Karte zu einem Ort verschieben');
+    expect(app.container.querySelector('[role="search"]')).toBeNull();
+    await openMap(app.container);
+    const q = field(app.container, 'Karte zu einem Ort verschieben');
+    expect(q.placeholder).toBe('Gemeinde oder Ortsteil suchen');
+    expect(q.maxLength).toBe(64);
+    expect(q.closest('[role="search"]')).not.toBeNull();
+    expect(app.text()).toContain('Ortsdaten: GeoNames (CC BY 4.0)');
+    const credit = button(app.container, 'GeoNames (CC BY 4.0)') as HTMLAnchorElement;
+    expect(credit.href).toBe('https://www.geonames.org/');
+    expect(credit.target).toBe('_blank');
+    expect(credit.rel).toBe('noopener noreferrer');
+  });
+
+  it('searches on "Suchen" and on Enter only, once each, and never submits the apiary', async () => {
+    const s = server();
+    s.places = [CHEMNITZ, CHEMNITZ_MV];
+    const app = await renderApp({ path: '/apiaries/create' });
+    await openMap(app.container);
+    const q = field(app.container, 'Karte zu einem Ort verschieben');
+    await type(q, 'C');
+    await type(q, 'Chem');
+    await type(q, 'Chemnitz');
+    await flush();
+    expect(placeCalls(s)).toEqual([]);
+
+    await click(button(app.container, 'Suchen'));
+    expect(placeCalls(s)).toEqual(['/api/places?q=Chemnitz']);
+    expect(app.container.querySelector('[role="search"] [aria-live="polite"]')?.textContent).toBe('2 Orte gefunden.');
+    const hits = [...hitList(app.container)!.querySelectorAll('button')];
+    expect(hits.map((b) => b.textContent)).toEqual([
+      'Chemnitz – Sachsen, DEKreisfreie Stadt Chemnitz',
+      'Chemnitz – Mecklenburg-Vorpommern, DE',
+    ]);
+
+    await type(q, ' Chemn ');
+    await key(q, 'Enter');
+    expect(placeCalls(s)).toEqual(['/api/places?q=Chemnitz', '/api/places?q=Chemn']);
+    expect(s.sent).toEqual([]);
+  });
+
+  it('a hit pans the map, closes the list and gives the focus to the map; marker and fields stay', async () => {
+    const s = server();
+    s.places = [CHEMNITZ, CHEMNITZ_MV];
+    const app = await renderApp({ path: '/apiaries/create' });
+    await openMap(app.container);
+    await type(field(app.container, 'Karte zu einem Ort verschieben'), 'Chemnitz');
+    await click(button(app.container, 'Suchen'));
+
+    await click(hitList(app.container)!.querySelector('button'));
+    expect(fake.state.map?.center).toEqual([50.8357, 12.9292]);
+    expect(fake.state.map?.zoom).toBe(11);
+    expect(hitList(app.container)).toBeNull();
+    expect(document.activeElement).toBe(fake.state.map?.getContainer());
+    expect(fake.state.marker).toBeNull();
+    expect(value(app.container, 'Breitengrad')).toBe('');
+    expect(value(app.container, 'Längengrad')).toBe('');
+    expect(app.container.querySelector('[role="search"] [aria-live="polite"]')?.textContent).toBe(
+      'Karte zu Chemnitz verschoben. Tippe jetzt auf den genauen Standort.',
+    );
+
+    // The other one, at zoom 13; then the first again after the person moved the map.
+    await click(button(app.container, 'Suchen'));
+    await click(button(app.container, 'Chemnitz – Mecklenburg-Vorpommern, DE'));
+    expect(fake.state.map?.center).toEqual([53.582, 13.154]);
+    expect(fake.state.map?.zoom).toBe(13);
+    fake.state.map!.setView([48, 11], 8);
+    await click(button(app.container, 'Suchen'));
+    await click(button(app.container, 'Chemnitz – Mecklenburg-Vorpommern, DE'));
+    expect(fake.state.map?.center).toEqual([53.582, 13.154]);
+
+    // The place itself is set by a click, as before.
+    await fire(fake.state.map, 'click', { latlng: fake.latLng([53.58, 13.15]) });
+    expect(value(app.container, 'Breitengrad')).toBe('53.58');
+    expect(placeCalls(s)).toHaveLength(1);
+  });
+
+  it('says when nothing was found, when the search failed and when the query is too short', async () => {
+    const s = server();
+    const app = await renderApp({ path: '/apiaries/create' });
+    await openMap(app.container);
+    const q = field(app.container, 'Karte zu einem Ort verschieben');
+    const status = () => app.container.querySelector('[role="search"] [aria-live="polite"]')?.textContent;
+
+    await type(q, ' x ');
+    await click(button(app.container, 'Suchen'));
+    expect(status()).toBe('Gib mindestens 2 Zeichen ein.');
+    expect(placeCalls(s)).toEqual([]);
+
+    await type(q, 'Nirgendwo');
+    await click(button(app.container, 'Suchen'));
+    expect(status()).toBe('Keine Orte gefunden.');
+    expect(hitList(app.container)).toBeNull();
+
+    s.fail['GET /api/places'] = 500;
+    await type(q, 'Irgendwo');
+    await click(button(app.container, 'Suchen'));
+    expect(status()).toBe('Die Ortssuche hat nicht geklappt. Versuche es noch einmal oder wähle den Ort direkt auf der Karte.');
+    expect(app.text()).not.toContain('server text');
+    // Again: a new request.
+    delete s.fail['GET /api/places'];
+    s.places = [CHEMNITZ];
+    await click(button(app.container, 'Suchen'));
+    expect(placeCalls(s)).toEqual(['/api/places?q=Nirgendwo', '/api/places?q=Irgendwo', '/api/places?q=Irgendwo']);
+    expect(status()).toBe('Keine Orte gefunden.');
+  });
+
+  it('speaks English', async () => {
+    const s = server();
+    s.places = [CHEMNITZ];
+    const app = await renderApp({ path: '/apiaries/create', language: 'en' });
+    await click(button(app.container, 'Choose the place on the map'));
+    await until(() => fake.state.map !== null);
+    await flush();
+    await type(field(app.container, 'Move the map to a place'), 'Chem');
+    await click(button(app.container, 'Search'));
+    expect(app.text()).toContain('1 place found.');
+    expect(app.text()).toContain('Place data: GeoNames (CC BY 4.0)');
+    await click(button(app.container, 'Chemnitz – Sachsen, DEKreisfreie Stadt Chemnitz'));
+    expect(app.text()).toContain('Map moved to Chemnitz. Now tap the exact spot.');
+  });
+
+  it('is not there without a map: map off or no network', async () => {
+    const s = server();
+    s.me = { ...s.me, map: null };
+    let app = await renderApp({ path: '/apiaries/create' });
+    expect(queryButton(app.container, 'Ort auf der Karte wählen')).toBeUndefined();
+    expect(app.container.querySelector('[role="search"]')).toBeNull();
+
+    s.me = { ...s.me, map: { tiles: TILES, attribution: null } };
+    document.body.innerHTML = '';
+    app = await renderApp({ path: '/apiaries/create' });
+    await openMap(app.container);
+    expect(app.container.querySelector('[role="search"]')).not.toBeNull();
+    setOnline(false);
+    await flush();
+    expect(app.container.querySelector('[role="search"]')).toBeNull();
   });
 });
 

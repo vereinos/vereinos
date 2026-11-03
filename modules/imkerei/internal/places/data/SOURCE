@@ -1,0 +1,16 @@
+Ortsindex der Kartensuche (places.tsv.gz), erzeugt mit
+go run ./modules/imkerei/cmd/imkerei-places
+
+Quelle: GeoNames (https://www.geonames.org/), Lizenz CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Verändert: gefiltert
+(Merkmalsklasse P ohne PPLH, PPLQ, PPLW, PPLCH), Koordinaten auf 4 Stellen
+gerundet, Namen der Länder und Kreise aus den ADM-Zeilen derselben Datei,
+einige deutsche Namen statt englischer (siehe cmd/imkerei-places).
+
+Abgerufen: 2026-11-03
+Eingaben:
+  https://download.geonames.org/export/dump/DE.zip  sha256:3b86abd4ec81033ad8836d366c02988eefc673d206b77a9ee94f06f57b2ceef2
+  https://download.geonames.org/export/dump/AT.zip  sha256:349750950cdec2116cddf2d4b474f1aa59aba83955697f69115426db4d89bb1b
+  https://download.geonames.org/export/dump/CH.zip  sha256:b00f3b4c1fd321f40448f439baed014bf27dd54d62a99e801135e32a60cf8a0f
+Orte: 116438
+Spalten: Name, Land, Bundesland/Kanton, Kreis/Bezirk, Breite, Länge, Einwohner, Name bei GeoNames (nur wo ersetzt)

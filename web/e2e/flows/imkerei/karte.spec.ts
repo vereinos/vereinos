@@ -6,8 +6,8 @@ import { names, signIn, t } from './steps.ts';
 /** The tile host of the test core (core/cmd/vos-testcore/tiles.go, IMKEREI_MAP_TILES in scripts/browsercheck). */
 const TILE_HOST = 'tiles-test2345.localhost:8399';
 
-// 2h-i: the place of a new apiary chosen on the map, then the map on its
-// page. No tile request before the click; every tile request carries the
+// 2h-i: the place of a new apiary chosen on the map (2h-iii-a: after a
+// place search), then the map on its page. No tile request before the click; every tile request carries the
 // origin of the module as Referer (strict-origin, against the no-referrer
 // of the ingress); the CSP with the foreign tile host lets the tiles through.
 test('Karte', async ({ page, vos }, info) => {
@@ -32,6 +32,42 @@ test('Karte', async ({ page, vos }, info) => {
   const picker = page.getByRole('region', { name: t('apiary.map.labelEdit') });
   await expect(picker).toBeVisible();
   await expect(picker.locator('img.leaflet-tile-loaded').first()).toBeVisible();
+
+  // 2h-iii-a: the place search of the module pans the map to the hit (a
+  // city: zoom 11); the marker is still set by a click, the fields stay empty.
+  const latitude = page.getByLabel(t('apiary.field.latitude'), { exact: true });
+  const longitude = page.getByLabel(t('apiary.field.longitude'), { exact: true });
+  const search = page.getByRole('search', { name: t('apiary.map.search.label') });
+  await expect(search.getByRole('link', { name: 'GeoNames (CC BY 4.0)', exact: true })).toHaveAttribute('href', 'https://www.geonames.org/');
+  const places: string[] = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).pathname === '/api/places') places.push(r.url());
+  });
+  const query = search.getByRole('searchbox', { name: t('apiary.map.search.label'), exact: true });
+  await expect(query).toHaveAttribute('placeholder', t('apiary.map.search.placeholder'));
+  await query.fill('Chemnitz');
+  expect(places, 'requests while typing').toHaveLength(0);
+  await search.getByRole('button', { name: t('apiary.map.search.submit'), exact: true }).click();
+  const hits = search.getByRole('list', { name: t('apiary.map.search.hits') });
+  const hit = hits
+    .getByRole('button')
+    .filter({ hasText: t('apiary.map.search.hit', { name: 'Chemnitz', region: 'Sachsen', country: 'DE' }) });
+  await expect(hit).toHaveCount(1);
+  expect(places).toHaveLength(1);
+  await vos.check('Ortssuche mit Treffern');
+  const beforeHit = tiles.length;
+  await hit.click();
+  await expect(hits).toHaveCount(0);
+  await expect(search.getByText(t('apiary.map.search.moved', { name: 'Chemnitz' }), { exact: true })).toBeVisible();
+  await expect(picker).toBeFocused();
+  await expect
+    .poll(() => tiles.slice(beforeHit).some((r) => /^\/11\/\d+\/\d+\.png$/.test(new URL(r.url()).pathname)), {
+      message: 'tiles of zoom 11 around the hit',
+    })
+    .toBe(true);
+  await expect(picker.locator('.apiary-map-marker')).toHaveCount(0);
+  await expect(latitude).toHaveValue('');
+  await expect(longitude).toHaveValue('');
   // A tap on the phone, a click on the desktop. The map goes to the middle
   // of the screen first: on the phone the menu bar covers the bottom, and
   // the locator checks that nothing covers the spot.
@@ -41,10 +77,9 @@ test('Karte', async ({ page, vos }, info) => {
   if (info.project.use.hasTouch) await picker.tap(spot);
   else await picker.click(spot);
   await expect(picker.locator('.apiary-map-marker')).toBeVisible();
-  const latitude = page.getByLabel(t('apiary.field.latitude'), { exact: true });
-  const longitude = page.getByLabel(t('apiary.field.longitude'), { exact: true });
-  await expect(latitude).toHaveValue(/^-?\d{1,2}(\.\d{1,6})?$/);
-  await expect(longitude).toHaveValue(/^-?\d{1,3}(\.\d{1,6})?$/);
+  // Near Chemnitz (50.84, 12.93): the click is a few pixels off the middle at zoom 11.
+  await expect(latitude).toHaveValue(/^50\.[78]\d{0,5}$/);
+  await expect(longitude).toHaveValue(/^1[23]\.\d{1,6}$/);
   await expectTokens(picker);
   await vos.check('Ort auf der Karte gewählt');
 
