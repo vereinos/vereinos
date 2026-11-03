@@ -173,6 +173,21 @@ describe('entries', () => {
   });
 });
 
+describe('symbols', () => {
+  const doc = Object.values(import.meta.glob('../../../sdk/nav.md', { query: '?raw', import: 'default', eager: true }))[0] as string;
+
+  it('has "drop" for feed types next to "inventory"', () => {
+    expect(Object.keys(NAV_ICONS)).toEqual(expect.arrayContaining(['inventory', 'drop']));
+    const nav = mount([{ href: '/feed-types', text: 'Futtersorten', icon: 'drop' }]);
+    expect($(nav, '.nav .item path')?.getAttribute('d')).toBe(NAV_ICONS.drop);
+  });
+
+  it('sdk/nav.md names exactly the set of the element', () => {
+    const list = /## Symbole\n\n[^\n]*\n\n(.*)\n/.exec(doc)?.[1] ?? '';
+    expect([...list.matchAll(/`([a-z]+)`/g)].map((m) => m[1])).toEqual(Object.keys(NAV_ICONS));
+  });
+});
+
 describe('safety', () => {
   it.each([
     ['javascript:', 'javascript:alert(1)'],

@@ -2,26 +2,13 @@
 // apps/frontend/src/pages/inventory/stock-item-card.tsx, only veterinary
 // medicines: name, stock, withdrawal period, last movement and the note
 // below the minimum, with buttons to book, look back, edit, archive and
-// (without movements) delete.
-import { AlertTriangle, Archive, History, Pencil, Plus, Trash2 } from 'lucide-react';
+// (without movements) delete; archived ones to restore.
+import { AlertTriangle, Archive, ArchiveRestore, History, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
-import { formatStockQuantity } from '@/lib/stock-units';
-import type { DisplayUnit, StockItem, StockUnit } from '@/types';
-
-/** Quantities of an item for people, with the unit names of the page. */
-export function useStockQuantity() {
-  const { t, i18n } = useTranslation();
-  const label = (u: DisplayUnit) => t(`inventory.unit.${u}`);
-  return (quantity: number, unit: StockUnit, options?: { sign?: boolean }) =>
-    formatStockQuantity(quantity, unit, i18n.language, label, options);
-}
-
-/** A calendar day stored as midnight UTC (expiry dates), in the language of the page. */
-export function formatDay(iso: string, lang: string): string {
-  return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(iso));
-}
+import { useStockQuantity } from '@/lib/stock-units';
+import type { StockItem } from '@/types';
 
 export function belowMinimum(item: StockItem): boolean {
   return item.minQuantity !== null && item.quantity < item.minQuantity;
@@ -40,16 +27,18 @@ export function StockItemCard({
   onHistory,
   onEdit,
   onArchive,
+  onRestore,
   onDelete,
 }: {
   item: StockItem;
-  /** Archived items are only to read. */
+  /** Archived items are only to read and to restore. */
   canWrite: boolean;
   offline: Offline;
   onBook: () => void;
   onHistory: () => void;
   onEdit: () => void;
   onArchive: () => void;
+  onRestore: () => void;
   onDelete: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -92,6 +81,12 @@ export function StockItemCard({
           <Button type="button" variant="secondary" aria-label={t('inventory.bookFor', { name: item.name })} onClick={onBook} {...off}>
             <Plus aria-hidden="true" />
             {t('inventory.book')}
+          </Button>
+        )}
+        {canWrite && item.archived && (
+          <Button type="button" variant="secondary" aria-label={t('inventory.restoreFor', { name: item.name })} onClick={onRestore} {...off}>
+            <ArchiveRestore aria-hidden="true" />
+            {t('inventory.restore')}
           </Button>
         )}
         <Button type="button" variant="outline" aria-label={t('inventory.historyOf', { name: item.name })} onClick={onHistory}>

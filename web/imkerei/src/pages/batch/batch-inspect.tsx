@@ -59,7 +59,15 @@ export function BatchInspectPage() {
   if (apiary.isPending) return <Loading />;
   if (apiary.isError) return <ErrorView error={apiary.error} retry={() => void apiary.refetch()} />;
   if (!editHives(apiary.data.role)) return <ForbiddenPage />;
-  return <BatchRun key={id} batch={batch.data!} apiaryName={apiary.data.name} foreign={apiary.data.role !== 'OWNER'} />;
+  return (
+    <BatchRun
+      key={id}
+      batch={batch.data!}
+      apiaryName={apiary.data.name}
+      foreign={apiary.data.role !== 'OWNER'}
+      ownStock={apiary.data.role === 'OWNER'}
+    />
+  );
 }
 
 /** Minutes from the start to the end of a batch, at least 1. */
@@ -95,7 +103,17 @@ function Finished({ batch }: { batch: Batch }) {
   );
 }
 
-function BatchRun({ batch, apiaryName, foreign }: { batch: Batch; apiaryName: string; foreign: boolean }) {
+function BatchRun({
+  batch,
+  apiaryName,
+  foreign,
+  ownStock,
+}: {
+  batch: Batch;
+  apiaryName: string;
+  foreign: boolean;
+  ownStock: boolean;
+}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -259,6 +277,7 @@ function BatchRun({ batch, apiaryName, foreign }: { batch: Batch; apiaryName: st
         roundHive={round.data?.hives.find((h) => h.id === now.batchInspectionHive.hiveId)}
         focusName={steps > 0}
         foreign={foreign}
+        ownStock={ownStock}
         onSaved={onSaved}
         onSkipped={(r, name) => advance(isQueued(r) ? nextOnDevice(r) : (r as BatchCurrent | null), t('batch.skippedSaid', { name }))}
         onLeftOut={(r, name) => {
@@ -302,6 +321,7 @@ function HiveStep({
   roundHive,
   focusName,
   foreign,
+  ownStock,
   onSaved,
   onSkipped,
   onLeftOut,
@@ -316,6 +336,8 @@ function HiveStep({
   focusName: boolean;
   /** The apiary is someone else's (treatment products of its keeper). */
   foreign: boolean;
+  /** The apiary is the person's own (the lots of the stock). */
+  ownStock: boolean;
   onSaved: (r: BatchInspected | Saved, name: string, hiveId: string, cancelPlanned: string | null) => void;
   onSkipped: (r: BatchCurrent | null | Saved, name: string) => void;
   onLeftOut: (r: Batch | Saved, name: string) => void;
@@ -475,6 +497,7 @@ function HiveStep({
           <InspectionForm
             hive={hive.data}
             foreign={foreign}
+            ownStock={ownStock}
             submitLabel={t('batch.saveNext')}
             busy={busy}
             queue

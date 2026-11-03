@@ -307,6 +307,7 @@ export function InspectionForm({
   queue = false,
   prefill,
   foreign = false,
+  ownStock = false,
 }: {
   hive: Hive;
   initial?: Inspection;
@@ -322,6 +323,8 @@ export function InspectionForm({
   queue?: boolean;
   /** The apiary is someone else's: the treatment products are its keeper's. */
   foreign?: boolean;
+  /** The apiary is known to be the person's own: the lot of a treatment offers the lots of the stock. */
+  ownStock?: boolean;
 }) {
   const { t } = useTranslation();
   const offline = useOfflineReason({ queue });
@@ -507,6 +510,7 @@ export function InspectionForm({
       treatmentProducts={products.data ?? []}
       treatmentProductsStatus={products.status}
       foreign={foreign}
+      ownStock={ownStock}
       submitLabel={t('actionForm.apply')}
       onClose={() => setEditing(null)}
       onSave={(input) => {
@@ -566,6 +570,7 @@ export function InspectionCreatePage() {
         hive={h}
         prefill={prefill ? createdInspection(prefill) : undefined}
         foreign={a.role !== 'OWNER'}
+        ownStock={a.role === 'OWNER'}
         submitLabel={t('action.save')}
         busy={save.isPending}
         onSubmit={(input) => {
@@ -732,6 +737,7 @@ export function InspectionEditPage() {
             hive={h}
             initial={ins}
             foreign={a.role !== 'OWNER'}
+            ownStock={a.role === 'OWNER'}
             submitLabel={t('action.save')}
             busy={save.isPending || replace.isPending}
             onSubmit={(input) =>

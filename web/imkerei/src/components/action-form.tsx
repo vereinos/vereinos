@@ -389,6 +389,8 @@ export interface ActionDialogProps {
   treatmentProductsStatus?: ProductsStatus;
   /** Whether the apiary is someone else's: then the keeper's products are those without userId. */
   foreign?: boolean;
+  /** Whether the apiary is known to be the person's own: the lot field offers the lots of the own stock. */
+  ownStock?: boolean;
   busy?: boolean;
   error?: unknown;
   /** Off without network; the text says why. */
@@ -424,6 +426,7 @@ function ActionForm({
   treatmentProducts = [],
   treatmentProductsStatus = 'success',
   foreign = false,
+  ownStock = false,
   busy = false,
   error,
   saveDisabled = false,
@@ -493,6 +496,7 @@ function ActionForm({
           builtin={groups.builtin}
           keeper={groups.keeper}
           foreign={foreign}
+          ownStock={ownStock}
           status={treatmentProductsStatus}
           initial={initial?.details}
           withDate={withDate}

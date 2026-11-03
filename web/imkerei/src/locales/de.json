@@ -487,7 +487,13 @@
       "lotMissing": "Ohne Charge fehlt sie im Bestandsbuch.",
       "loading": "Mittel werden geladen …",
       "failed": "Die Mittel konnten nicht geladen werden. „Anderes Mittel“ steht zur Wahl.",
-      "offline": "Behandlungen nur mit Netz."
+      "offline": "Behandlungen nur mit Netz.",
+      "lotNone": "Keine Charge",
+      "lotOption": "{{lot}} · noch {{quantity}}",
+      "lotOptionUntil": "{{lot}} · noch {{quantity}} · bis {{date}}",
+      "lotOther": "Andere Charge eingeben …",
+      "inStock": "Im Lager: {{quantity}}.",
+      "noOpenLot": "Keine offene Charge im Lager."
     },
     "frames": {
       "direction": "Rähmchen",
@@ -724,7 +730,13 @@
       "noMovements": "Noch keine Bewegungen.",
       "supplier": "Lieferant: {{supplier}}",
       "close": "Schließen"
-    }
+    },
+    "restore": "Zurückholen",
+    "restoreFor": "{{name}} zurückholen",
+    "restoreTitle": "„{{name}}“ zurückholen?",
+    "restoreText": "Der Posten steht wieder in der Liste und verbraucht wieder bei Behandlungen mit seinem Mittel.",
+    "restoreTextProduct": "Der Posten steht wieder in der Liste. Wähle das Mittel, bei dessen Behandlungen er verbraucht.",
+    "restoreTaken": "Das Mittel gehört schon zu einem anderen Posten – den zuerst archivieren."
   },
   "physicalForm": {
     "LIQUID": "flüssig",

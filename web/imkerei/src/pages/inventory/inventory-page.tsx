@@ -22,6 +22,7 @@ import { StockHistory } from './stock-history-dialog';
 import { StockItemCard } from './stock-item-card';
 import { StockItemCreateForm, StockItemEditForm } from './stock-item-dialog';
 import { StockMovementForm } from './stock-movement-dialog';
+import { StockRestoreDialog } from './stock-restore-dialog';
 
 const onConflictOf = (e: unknown, onConflict: () => void) => {
   if (statusOf(e) === 409) onConflict();
@@ -56,6 +57,7 @@ export function InventoryPage() {
   const offline = useOfflineReason({ text: t('inventory.offline') });
   const [open, setOpen] = useState<Open>(null);
   const [archiving, setArchiving] = useState<StockItem | null>(null);
+  const [restoring, setRestoring] = useState<StockItem | null>(null);
   const [deleting, setDeleting] = useState<StockItem | null>(null);
 
   const close = () => {
@@ -94,6 +96,7 @@ export function InventoryPage() {
       onHistory={() => setOpen({ kind: 'history', item })}
       onEdit={() => setOpen({ kind: 'edit', item })}
       onArchive={() => setArchiving(item)}
+      onRestore={() => setRestoring(item)}
       onDelete={() => setDeleting(item)}
     />
   );
@@ -221,6 +224,7 @@ export function InventoryPage() {
             onCancel={() => setDeleting(null)}
             onConfirm={() => deleting && remove.mutate(deleting.id, { onSettled: () => setDeleting(null) })}
           />
+          <StockRestoreDialog key={restoring?.id ?? ''} item={restoring} onClose={() => setRestoring(null)} />
         </>
       )}
     </>

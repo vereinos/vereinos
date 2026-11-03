@@ -289,8 +289,10 @@ type StockItemChange struct {
 // UpdateStockItem changes item id of actor (updateItem of Stockkarte):
 // ErrNotFound for an item of someone else. An item of the catalog keeps
 // its product; a withdrawal period goes to that product and needs one
-// (else ErrNotCatalog). Archiving unlinks the product. ErrStockItemTaken
-// for a name or product of another item.
+// (else ErrNotCatalog). Archiving unlinks the product; restoring a catalog
+// item links the product of actor named after its medicine again, its
+// withdrawal period unchanged. ErrStockItemTaken for a name or product of
+// another item.
 func (s *Store) UpdateStockItem(ctx context.Context, actor Actor, id string, c StockItemChange) (StockItem, error) {
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		it, err := ownItem(ctx, tx, actor, id)
@@ -326,9 +328,20 @@ func (s *Store) UpdateStockItem(ctx context.Context, actor Actor, id string, c S
 		}
 		product := it.TreatmentProductID
 		if c.Archived != nil {
+			restored := it.Archived && !*c.Archived
 			it.Archived = *c.Archived
 			if it.Archived {
 				it.TreatmentProductID = nil
+			} else if restored && it.CatalogID != nil && it.TreatmentProductID == nil {
+				// Without its product a restored catalog item would never
+				// book consumption, and the client may not set one.
+				if medicine, ok := VeterinaryMedicineByID(*it.CatalogID); ok {
+					id, err := s.catalogProduct(ctx, tx, actor, medicine, nil, false)
+					if err != nil {
+						return err
+					}
+					it.TreatmentProductID = &id
+				}
 			}
 		}
 		if err := itemFree(ctx, tx, actor.Sub, id, it.Name, it.TreatmentProductID); err != nil {

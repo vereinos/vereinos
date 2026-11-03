@@ -72,7 +72,7 @@ Mittelklick, Strg- oder Cmd-Klick öffnen wie gewohnt einen neuen Tab; dafür ko
 
 Ein fester kleiner Satz im Element, aus Material Symbols (Apache 2.0):
 
-`home`, `list`, `map`, `calendar`, `chart`, `people`, `chat`, `search`, `add`, `settings`, `inventory`, `description`, `info`, `more`
+`home`, `list`, `map`, `calendar`, `chart`, `people`, `chat`, `search`, `add`, `settings`, `inventory`, `drop`, `description`, `info`, `more`
 
 Fehlt `icon` oder ist der Name unbekannt, zeigt das Element den Anfangsbuchstaben der Beschriftung, wie das Raster der Leiste. Eigene Symbole gibt es bewusst nicht: keine Schrift und kein CDN, keine `data:`-URIs (CSP), kein fremdes SVG-Markup im Shadow DOM (nichts zu bereinigen) und ein einheitliches Bild über alle Module.
 

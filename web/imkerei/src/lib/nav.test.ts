@@ -25,7 +25,7 @@ describe('navItems', () => {
     expect(navItems([READ])).toEqual([
       { to: '/apiaries', labelKey: 'nav.apiaries', icon: 'map', right: READ },
       { to: '/hives', labelKey: 'nav.hives', icon: 'list', right: READ },
-      { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'inventory', right: READ },
+      { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', right: READ },
       { to: '/inventory', labelKey: 'nav.inventory', icon: 'inventory', right: READ },
     ]);
     expect(navItems([READ, PRINT]).at(-1)).toEqual({

@@ -55,7 +55,7 @@ describe('module menu', () => {
     expect(entries(app)).toEqual([
       { label: 'Stände', href: '/apiaries', icon: 'map', current: 'page' },
       { label: 'Völker', href: '/hives', icon: 'list', current: null },
-      { label: 'Futtersorten', href: '/feed-types', icon: 'inventory', current: null },
+      { label: 'Futtersorten', href: '/feed-types', icon: 'drop', current: null },
       { label: 'Lager', href: '/inventory', icon: 'inventory', current: null },
     ]);
   });

@@ -67,6 +67,8 @@ export interface StockItemChange {
   minQuantity?: number | null;
   notes?: string | null;
   archived?: boolean;
+  /** Only when restoring an item not from the catalog: the product it counts again. */
+  treatmentProductId?: string;
 }
 
 /** CONSUMPTION comes only from treatments; the UI books PURCHASE and ADJUSTMENT. */

@@ -9,7 +9,8 @@ import { useOfflineReason } from './offline-reason';
  * "Cancel"; Escape cancels too. Without network the confirm button is off
  * and says why, unless it needs no network (offlineOk, e.g. leaving a
  * page); with queue it goes while the offline queue works (a step of the
- * batch inspection). children go between the text and the buttons.
+ * batch inspection). children go between the text and the buttons;
+ * tone "default" is for a confirm that loses nothing (restoring).
  */
 export function ConfirmDialog({
   open,
@@ -21,6 +22,7 @@ export function ConfirmDialog({
   offlineOk = false,
   queue = false,
   offlineText,
+  tone = 'destructive',
   onConfirm,
   onCancel,
   children,
@@ -35,6 +37,7 @@ export function ConfirmDialog({
   queue?: boolean;
   /** The reason without network in the words of the page. */
   offlineText?: string;
+  tone?: 'destructive' | 'default';
   onConfirm: () => void;
   onCancel: () => void;
   children?: ReactNode;
@@ -83,7 +86,7 @@ export function ConfirmDialog({
         </Button>
         <Button
           type="button"
-          variant="destructive"
+          variant={tone}
           onClick={onConfirm}
           disabled={busy || disabled || (!offlineOk && !offline.online)}
           aria-describedby={offlineOk ? undefined : offline.describedBy}

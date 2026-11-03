@@ -487,7 +487,13 @@
       "lotMissing": "Without a lot number it is missing from the medicine record.",
       "loading": "Loading products …",
       "failed": "The products could not be loaded. “Other product” is available.",
-      "offline": "Treatments only with a network."
+      "offline": "Treatments only with a network.",
+      "lotNone": "No lot",
+      "lotOption": "{{lot}} · {{quantity}} left",
+      "lotOptionUntil": "{{lot}} · {{quantity}} left · until {{date}}",
+      "lotOther": "Enter another lot …",
+      "inStock": "In stock: {{quantity}}.",
+      "noOpenLot": "No open lot in stock."
     },
     "frames": {
       "direction": "Frames",
@@ -724,7 +730,13 @@
       "noMovements": "No movements yet.",
       "supplier": "Supplier: {{supplier}}",
       "close": "Close"
-    }
+    },
+    "restore": "Restore",
+    "restoreFor": "Restore {{name}}",
+    "restoreTitle": "Restore “{{name}}”?",
+    "restoreText": "The item is listed again and consumes again with treatments using its product.",
+    "restoreTextProduct": "The item is listed again. Choose the product whose treatments it consumes.",
+    "restoreTaken": "The product already belongs to another item – archive that one first."
   },
   "physicalForm": {
     "LIQUID": "liquid",

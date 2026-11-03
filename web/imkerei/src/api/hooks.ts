@@ -681,7 +681,8 @@ export function useLocalInspections(hiveId: string | undefined, enabled = true) 
 
 /**
  * An inspection changes the score and warnings of its hive, and with its
- * actions the boxes, the status and the list of actions too.
+ * actions the boxes, the status and the list of actions too; a treatment
+ * books on the stock.
  */
 function invalidateInspections(qc: QueryClient, except?: string) {
   const gone = except === undefined ? undefined : keys.inspection(except);
@@ -693,6 +694,7 @@ function invalidateInspections(qc: QueryClient, except?: string) {
     }),
     qc.invalidateQueries({ queryKey: keys.hives }),
     qc.invalidateQueries({ queryKey: keys.actions }),
+    qc.invalidateQueries({ queryKey: keys.inventory }),
   ]);
 }
 
@@ -796,12 +798,12 @@ export function invalidateSynced(qc: QueryClient) {
 
 /**
  * Everything a saved inspection or quick check may change: score, boxes and
- * status of the hive, the actions, the round, the quick checks and the
- * batch inspections.
+ * status of the hive, the actions, the round, the quick checks, the batch
+ * inspections and (treatments book consumption) the stock.
  */
 export function invalidateSaved(qc: QueryClient) {
   return Promise.all(
-    [keys.inspections, keys.hives, keys.actions, keys.rounds, keys.quickChecks, keys.batches].map((queryKey) =>
+    [keys.inspections, keys.hives, keys.actions, keys.rounds, keys.quickChecks, keys.batches, keys.inventory].map((queryKey) =>
       qc.invalidateQueries({ queryKey }),
     ),
   );
@@ -1085,11 +1087,13 @@ export function useActions(hiveId: string | undefined) {
 
 /**
  * An action may change the boxes (frames at an inspection), the status of
- * the hive (status change) and what its inspection shows.
+ * the hive (status change), what its inspection shows and (a treatment)
+ * the stock.
  */
 function invalidateActions(qc: QueryClient) {
   return Promise.all([
     qc.invalidateQueries({ queryKey: keys.actions }),
+    qc.invalidateQueries({ queryKey: keys.inventory }),
     qc.invalidateQueries({ queryKey: keys.hives }),
     qc.invalidateQueries({ queryKey: keys.inspections }),
     qc.invalidateQueries({ queryKey: keys.apiaries }),
@@ -1222,8 +1226,8 @@ export function useTreatmentProducts(apiaryId: string | undefined) {
 }
 
 /** The built-in and own products, for their page. */
-export function useOwnTreatmentProducts() {
-  return useQuery({ queryKey: keys.ownTreatmentProducts, queryFn: api.ownTreatmentProducts });
+export function useOwnTreatmentProducts(enabled = true) {
+  return useQuery({ queryKey: keys.ownTreatmentProducts, queryFn: api.ownTreatmentProducts, enabled });
 }
 
 /** Every change reaches the lists per apiary of the treatment dialog too. */
@@ -1262,11 +1266,17 @@ export function useVeterinaryMedicines(enabled = true) {
 
 /**
  * The own stock. Only in the query cache, never on the device: the stock
- * needs the network (no SaveKind, no snapshot).
+ * needs the network (no SaveKind, no snapshot). Without enabled it loads
+ * nothing (the lot field of a helper or without network).
  */
-export function useStockItems(includeArchived: boolean) {
+export function useStockItems(includeArchived: boolean, enabled = true) {
   // The page keeps the list while the other one loads after the switch.
-  return useQuery({ queryKey: keys.stockItems(includeArchived), queryFn: () => api.stockItems(includeArchived), placeholderData: keepPreviousData });
+  return useQuery({
+    queryKey: keys.stockItems(includeArchived),
+    queryFn: () => api.stockItems(includeArchived),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
 }
 
 /** The movements of an item, newest first; undefined loads nothing (the detail is closed). */
@@ -1297,6 +1307,20 @@ export function useUpdateStockItem() {
   return useMutation({
     mutationFn: ({ id, change }: { id: string; change: StockItemChange }) => api.updateStockItem(id, change),
     onSuccess: () => invalidateStock(qc),
+  });
+}
+
+/**
+ * Brings an archived item back; a catalog item gets its product from the
+ * module, another one the product chosen. The lists and products load
+ * again also after a 409: another item may hold the product.
+ */
+export function useRestoreStockItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, treatmentProductId }: { id: string; treatmentProductId?: string }) =>
+      api.updateStockItem(id, treatmentProductId ? { archived: false, treatmentProductId } : { archived: false }),
+    onSettled: () => invalidateStock(qc),
   });
 }
 
