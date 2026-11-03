@@ -13,13 +13,13 @@ import { Plus } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { type FieldErrors, type UseFormRegister, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { z } from 'zod';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Textarea } from '@vereinos/ui/components/textarea';
-import { useApiary, useFeedTypes, useFormHive, useInspection, useSubmit } from '@/api/hooks';
+import { useApiary, useFeedTypes, useFormHive, useInspection, useQueuedCreate, useReplaceCreate, useSubmit } from '@/api/hooks';
 import { ActionDialog } from '@/components/action-form';
 import { ActionButtons, ActionItem } from '@/components/action-list';
 import { Field, selectClass } from '@/components/field';
@@ -28,8 +28,9 @@ import { PageHeader } from '@/components/page';
 import { ErrorView, ForbiddenPage, Loading, MutationError, statusOf } from '@/components/states';
 import { formatDateTime, localDay, localTime, toInstant } from '@/lib/format';
 import { actionSummary, isEditable, toActionInput } from '@/lib/actions';
-import { inspectionOf } from '@/lib/insp-local';
-import { useQueue } from '@/lib/queue';
+import { createdInspection, inspectionOf, isCreateOf, type LocalInspection } from '@/lib/insp-local';
+import { refreshQueue, useQueue } from '@/lib/queue';
+import { discard } from '@/lib/sync';
 import { createInspectionCommand, isEdit, updateInspectionCommand } from '@/lib/save';
 import { usePermissions } from '@/lib/permissions';
 import type { HiveDetailState } from '@/pages/hive-detail';
@@ -291,9 +292,12 @@ export function InspectionForm({
   onDirtyChange,
   more,
   queue = false,
+  prefill,
 }: {
   hive: Hive;
   initial?: Inspection;
+  /** A new inspection that starts from this one ("Neu erfassen"): its actions go with the POST. */
+  prefill?: Inspection;
   submitLabel: string;
   busy: boolean;
   onSubmit: (input: Omit<InspectionInput, 'hiveId'>) => void;
@@ -306,7 +310,8 @@ export function InspectionForm({
   const { t } = useTranslation();
   const offline = useOfflineReason({ queue });
   const feedTypes = useFeedTypes(hive.apiaryId);
-  const actions = useActionItems(initial);
+  const start = initial ?? prefill;
+  const actions = useActionItems(start);
   const [editing, setEditing] = useState<{ key?: string } | null>(null);
   const mode = hive.inspectionType;
   const schema = useMemo(() => schemaFor(mode), [mode]);
@@ -314,11 +319,11 @@ export function InspectionForm({
     register,
     handleSubmit,
     formState: { errors, isDirty },
-  } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: defaults(initial) });
+  } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: defaults(start) });
   const dirty = isDirty || actions.changed;
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
   const subjective = mode === 'subjective';
-  const statuses = INSPECTION_STATUSES.filter((s) => s !== 'OVERDUE' || initial?.status === 'OVERDUE');
+  const statuses = INSPECTION_STATUSES.filter((s) => s !== 'OVERDUE' || start?.status === 'OVERDUE');
   const section = 'bg-surface-container-low flex flex-col gap-4 rounded-large p-4';
 
   const editingItem = actions.items.find((i) => i.key === editing?.key);
@@ -481,16 +486,28 @@ export function InspectionForm({
   );
 }
 
+/** Router state of the create form from "Neu erfassen" in /queue: the refused inspection.create it starts from. */
+export interface InspectionCreateState {
+  from?: string;
+}
+
+/** What a body carries that the form has no field for, kept for the new inspection. */
+const WEATHER = ['temperature', 'weatherConditions'] as const;
+
 export function InspectionCreatePage() {
   const { t } = useTranslation();
   const { hiveId = '' } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   // Without network a minimal hive from the snapshot: enough for the form.
   const hive = useFormHive(hiveId);
   const apiary = useApiary(hive.data?.apiaryId);
   const save = useSubmit();
   const { editHives } = usePermissions();
+  const from = (location.state as InspectionCreateState | null)?.from;
+  const source = useQueuedCreate(from);
 
+  if (source.isLoading) return <Loading />;
   if (hive.isPending) return <Loading />;
   if (hive.isError) return <ErrorView error={hive.error} retry={() => void hive.refetch()} />;
   if (apiary.isPending) return <Loading />;
@@ -498,6 +515,8 @@ export function InspectionCreatePage() {
   const h = hive.data;
   const a = apiary.data;
   if (!editHives(a.role)) return <ForbiddenPage />;
+  const prefill = source.data && source.data.body.hiveId === h.id ? source.data : undefined;
+  const carried = prefill ? Object.fromEntries(WEATHER.filter((k) => prefill.body[k] != null).map((k) => [k, prefill.body[k]])) : {};
   return (
     <>
       <PageHeader
@@ -508,24 +527,29 @@ export function InspectionCreatePage() {
           { label: t('inspection.createTitle') },
         ]}
       />
+      {prefill && <p className="text-body-medium text-on-surface-variant">{t('inspection.prefilled')}</p>}
       <MutationError error={save.error} saving />
       <InspectionForm
         hive={h}
+        prefill={prefill ? createdInspection(prefill) : undefined}
         submitLabel={t('action.save')}
         busy={save.isPending}
         onSubmit={(input) => {
           // The ID comes with the command: trying again after a lost answer stores it once.
-          const body = { ...input, hiveId: h.id };
+          const body = { ...carried, ...input, hiveId: h.id };
           // Without network (or an answer) it waits in the offline queue; the hive is its group.
           save.send(
             'create',
             body,
             () => createInspectionCommand(body),
             {
-              onSuccess: (r) =>
-                r.queued
+              onSuccess: async (r) => {
+                // The new one is saved: the refused one goes.
+                if (prefill) await discard(prefill.id).catch(() => undefined);
+                return r.queued
                   ? navigate(`/hives/${h.id}`, { state: { queuedInspection: true } satisfies HiveDetailState })
-                  : navigate(`/inspections/${r.id}`),
+                  : navigate(`/inspections/${r.id}`);
+              },
             },
             { hiveId: h.id, hiveName: h.name, apiaryName: a.name },
           );
@@ -542,7 +566,10 @@ export function InspectionCreatePage() {
  * device; saving then puts the edit into the offline queue (a second one
  * replaces it). It always sends ifUpdatedAt, so a change made meanwhile
  * elsewhere is not overwritten (409). While the module refused a waiting
- * edit of it, the form is locked until that is settled in the queue.
+ * edit of it, the form is locked until that is settled in the queue. A new
+ * inspection whose inspection.create waits is saved into that entry, never
+ * as a PATCH (the module does not know it yet); refused, it locks the form
+ * the same way.
  */
 export function InspectionEditPage() {
   const { t, i18n } = useTranslation();
@@ -552,8 +579,11 @@ export function InspectionEditPage() {
   const hive = useFormHive(inspection.data?.hiveId);
   const apiary = useApiary(hive.data?.apiaryId);
   const save = useSubmit();
+  const replace = useReplaceCreate();
   const { editHives } = usePermissions();
   const { entries } = useQueue();
+  // Sent meanwhile: the form starts again from the inspection as the module has it.
+  const [gone, setGone] = useState(false);
 
   for (const q of [inspection, hive, apiary]) {
     if (q.isPending) return <Loading />;
@@ -564,7 +594,32 @@ export function InspectionEditPage() {
   const a = apiary.data!;
   if (!editHives(a.role)) return <ForbiddenPage />;
   const when = formatDateTime(ins.date, i18n.language, ins.isAllDay);
-  const locked = entries.some((e) => isEdit(e) && e.state === 'conflict' && inspectionOf(e.path) === ins.id);
+  const unsent = (ins as Partial<LocalInspection>).unsent === true;
+  const lockedNew = entries.some((e) => isCreateOf(e, ins.id) && e.state === 'conflict');
+  const locked = lockedNew || entries.some((e) => isEdit(e) && e.state === 'conflict' && inspectionOf(e.path) === ins.id);
+  const label = { hiveName: h.name, apiaryName: a.name };
+  const saveUnsent = (input: Omit<InspectionInput, 'hiveId'>) => {
+    // The body replaces the waiting one whole: unchanged actions and the weather of the round stay.
+    const body = {
+      ...(ins.temperature == null ? {} : { temperature: ins.temperature }),
+      ...(ins.weatherConditions == null ? {} : { weatherConditions: ins.weatherConditions }),
+      ...input,
+      actions: input.actions ?? ins.actions.map(toActionInput),
+    };
+    replace.mutate(
+      { id: ins.id, body, label },
+      {
+        onSuccess: (outcome) => {
+          if (outcome === 'replaced') {
+            void navigate(`/inspections/${ins.id}`, { state: { queuedEdit: true } satisfies InspectionDetailState });
+            return;
+          }
+          if (outcome === 'gone') setGone(true);
+          void refreshQueue();
+        },
+      },
+    );
+  };
   return (
     <>
       <PageHeader
@@ -579,33 +634,43 @@ export function InspectionEditPage() {
       {locked ? (
         <Alert>
           <AlertDescription className="flex flex-col items-start gap-2">
-            <span>{t('inspection.offline.locked')}</span>
+            <span>{t(lockedNew ? 'inspection.offline.lockedNew' : 'inspection.offline.locked')}</span>
             <Link to="/queue" className="text-primary inline-flex min-h-12 items-center underline underline-offset-4">
               {t('inspection.offline.toQueue')}
             </Link>
           </AlertDescription>
         </Alert>
+      ) : gone && unsent ? (
+        // The answer of the module is on its way; the old input is not kept.
+        <Loading />
       ) : (
         <>
+          <p role="status" className="text-body-large">
+            {gone ? t('inspection.offline.gone') : ''}
+          </p>
           {/* 409 is the precondition here: someone changed the inspection meanwhile. */}
           <MutationError error={save.error} saving={statusOf(save.error) !== 409} />
+          <MutationError error={replace.error} saving />
           <InspectionForm
+            key={gone ? 'gone' : 'first'}
             hive={h}
             initial={ins}
             submitLabel={t('action.save')}
-            busy={save.isPending}
+            busy={save.isPending || replace.isPending}
             onSubmit={(input) =>
-              save.send(
-                ins.id,
-                input,
-                () => updateInspectionCommand(ins.id, input, ins.updatedAt),
-                {
-                  onSuccess: (r) =>
-                    navigate(`/inspections/${ins.id}`, r.queued ? { state: { queuedEdit: true } satisfies InspectionDetailState } : undefined),
-                },
-                // The edits of one inspection are a group of their own: a new one waits behind them.
-                { hiveId: h.id, hiveName: h.name, apiaryName: a.name, group: `edit:${ins.id}` },
-              )
+              unsent
+                ? saveUnsent(input)
+                : save.send(
+                    ins.id,
+                    input,
+                    () => updateInspectionCommand(ins.id, input, ins.updatedAt),
+                    {
+                      onSuccess: (r) =>
+                        navigate(`/inspections/${ins.id}`, r.queued ? { state: { queuedEdit: true } satisfies InspectionDetailState } : undefined),
+                    },
+                    // The edits of one inspection are a group of their own: a new one waits behind them.
+                    { ...label, hiveId: h.id, group: `edit:${ins.id}` },
+                  )
             }
             onCancel={() => navigate(`/inspections/${ins.id}`)}
             queue

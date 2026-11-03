@@ -234,6 +234,31 @@ export async function replaceOrAdd(
   return outcome;
 }
 
+/**
+ * An edit of a new inspection that was not sent yet (2g-ii-c-ii-b-i): its
+ * waiting inspection.create takes the new body, keeping its own id and
+ * hive, so exactly one POST goes with the last input and a repeat stays
+ * the same record. ID, createdAt, group and place in the order stay.
+ * 'conflict' when the module refused it (nothing changes), 'gone' when it
+ * went through or was discarded meanwhile. Under the lock, so no run sends
+ * the entry while it changes.
+ */
+export async function replaceCreate(id: string, body: Record<string, unknown>, label: QueueLabel): Promise<'replaced' | 'conflict' | 'gone'> {
+  let outcome = 'gone' as 'replaced' | 'conflict' | 'gone';
+  await withSyncLock(async () => {
+    const before = (await listCommands()).find((e) => e.kind === 'inspection.create' && e.body.id === id);
+    if (!before) return;
+    // No run sends while the lock is held: 'sending' is only left by a closed tab and waits again.
+    if (before.state === 'conflict') {
+      outcome = 'conflict';
+      return;
+    }
+    if (await updateCommand({ ...before, body: { ...body, id, hiveId: before.body.hiveId }, label })) outcome = 'replaced';
+  });
+  if (outcome === 'replaced') await refreshQueue();
+  return outcome;
+}
+
 export async function putCommand(entry: QueueEntry): Promise<void> {
   const s = await store('commands', 'readwrite');
   if (s) await result(s.put(entry));

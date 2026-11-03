@@ -32,9 +32,23 @@ import {
   savePlans,
   saveRound,
 } from '@/lib/offline';
-import { followUpdate, inspectionOf, localInspection, localInspections } from '@/lib/insp-local';
+import { followUpdate, inspectionOf, isCreateOf, localInspection, localInspections, unsentInspection } from '@/lib/insp-local';
 import { localPlans } from '@/lib/plan-local';
-import { batchGroup, batchKey, enqueue, groupWaits, queueable, type QueueEntry, queueState, replaceOrAdd, updateSnapshot, useQueue } from '@/lib/queue';
+import {
+  batchGroup,
+  batchKey,
+  enqueue,
+  groupWaits,
+  listCommands,
+  queueable,
+  type QueueEntry,
+  type QueueLabel,
+  queueState,
+  replaceCreate,
+  replaceOrAdd,
+  updateSnapshot,
+  useQueue,
+} from '@/lib/queue';
 import { batchOf, Commands, isEdit, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
 import { signedIn } from '@/lib/session';
 import { accountBound, accountUnbound, boundAccount, discard, syncNow } from '@/lib/sync';
@@ -473,17 +487,24 @@ export function useInspections(hiveId: string | undefined) {
   });
 }
 
-/** What of the queue concerns the edits of inspection id (or of all, without id): read anew when it changes. */
+/**
+ * What of the queue concerns the edits of inspection id and its waiting
+ * creation (or of all, without id): read anew when it changes.
+ */
 function editState(entries: QueueEntry[], id?: string): string {
   return entries
-    .filter((e) => isEdit(e) && (id === undefined || inspectionOf(e.path) === id))
+    .filter((e) =>
+      e.kind === 'inspection.create' ? id === undefined || isCreateOf(e, id) : isEdit(e) && (id === undefined || inspectionOf(e.path) === id),
+    )
     .map((e) => `${e.id}:${e.state}:${e.createdAt}`)
     .join(',');
 }
 
 /**
  * enabled false hangs the page off the query, e.g. once the inspection is
- * deleted. Without an answer (status 0) the inspection from the device with
+ * deleted. A new inspection whose inspection.create waits comes from the
+ * device without a request, with network too: the module does not know it
+ * yet. Without an answer (status 0) the inspection from the device with
  * its waiting edit (offlineAt set), before what the page loaded earlier.
  */
 export function useInspection(id: string | undefined, enabled = true) {
@@ -492,12 +513,45 @@ export function useInspection(id: string | undefined, enabled = true) {
   const key = keys.localInspection(id ?? '', editState(entries, id));
   return useQuery({
     queryKey: key,
-    queryFn: () => orOffline<Inspection>(qc, key, () => api.inspection(id!), () => localInspection(id!), { storeFirst: true }),
+    queryFn: async () =>
+      (await unsentInspection(id!).catch(() => null)) ??
+      orOffline<Inspection>(qc, key, () => api.inspection(id!), () => localInspection(id!), { storeFirst: true }),
     enabled: enabled && !!id,
     // Without network it reads again on every visit: the device knows the edits that wait, the cache does not.
     staleTime: (q) => (navigator.onLine ? fresh(10_000)(q) : 0),
     // The page stays while the queue changes.
     placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Saves an edit of a new inspection that waits into its inspection.create
+ * (lib/queue.ts replaceCreate), never as a PATCH, with network too; with
+ * network the run sends it right away.
+ */
+export function useReplaceCreate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body, label }: { id: string; body: Record<string, unknown>; label: QueueLabel }) => replaceCreate(id, body, label),
+    onSuccess: (outcome) => {
+      if (outcome === 'replaced') void syncNow({ added: true });
+      return qc.invalidateQueries({ queryKey: keys.inspections });
+    },
+  });
+}
+
+/**
+ * The refused inspection.create "Neu erfassen" starts from (id of the
+ * entry), read once from the queue: discarding it after saving does not
+ * empty the form. null when it is gone or of another kind.
+ */
+export function useQueuedCreate(entryId: string | undefined) {
+  return useQuery({
+    queryKey: ['queue-entry', entryId ?? ''],
+    queryFn: async () => (await listCommands().catch(() => [])).find((e) => e.id === entryId && e.kind === 'inspection.create') ?? null,
+    enabled: entryId !== undefined,
+    staleTime: Infinity,
+    gcTime: 0,
   });
 }
 
@@ -524,7 +578,7 @@ export function useTakeServer() {
   });
 }
 
-/** The inspections of a hive on the device, newest first, read anew whenever an edit in the queue changes. */
+/** The inspections of a hive on the device, newest first, read anew whenever an edit or a new inspection in the queue changes. */
 export function useLocalInspections(hiveId: string | undefined, enabled = true) {
   const { entries } = useQueue();
   return useQuery({
@@ -694,7 +748,10 @@ export function useSubmit<T = Saved>() {
     },
     onSuccess: (data, { cmd }) => {
       if (cmd.kind.startsWith('plan.')) void qc.invalidateQueries({ queryKey: keys.localPlans });
-      if (cmd.kind === 'inspection.update' && (data as Saved | undefined)?.queued) void qc.invalidateQueries({ queryKey: keys.inspections });
+      // The inspections of the device show what waits: an edit, a new inspection.
+      if ((cmd.kind === 'inspection.update' || cmd.kind === 'inspection.create') && (data as Saved | undefined)?.queued) {
+        void qc.invalidateQueries({ queryKey: keys.inspections });
+      }
       return (data as Saved | undefined)?.queued
         ? qc.invalidateQueries({ queryKey: keys.batchesOf((data as Saved).batch?.apiaryId ?? '') })
         : invalidateSaved(qc);

@@ -5,7 +5,9 @@
 // weather, photos and audio. Deleting keeps the boxes unless the box
 // "take the frames back" is ticked (revertFrames). Without network the
 // inspection comes from the device (lib/insp-local.ts), with its waiting
-// edit; then it can be edited, not deleted, and shows no author.
+// edit; then it can be edited, not deleted, and shows no author. So does a
+// new inspection whose inspection.create still waits, with network too;
+// discarding it goes through /queue.
 import { Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -170,7 +172,11 @@ export function InspectionDetailPage() {
           )
         }
       />
-      {local && <SnapshotHint at={local.offlineAt} />}
+      {local?.unsent ? (
+        <p className="text-body-medium text-on-surface-variant">{t('inspection.offline.unsent')}</p>
+      ) : (
+        local && <SnapshotHint at={local.offlineAt} />
+      )}
       <p role="status" className="text-body-large">
         {announcement}
       </p>

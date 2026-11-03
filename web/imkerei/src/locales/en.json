@@ -219,8 +219,12 @@
       "editQueued": "Change saved without network – it is sent later.",
       "locked": "A change of this inspection was not accepted because it was changed elsewhere meanwhile. Settle that in the queue first.",
       "toQueue": "Go to the queue",
-      "recentHint": "Without network only the latest inspections on this device."
-    }
+      "recentHint": "Without network only the latest inspections on this device.",
+      "unsent": "Not sent yet – saved on this device only.",
+      "lockedNew": "This inspection was not accepted when it was sent. Settle that in the queue first.",
+      "gone": "The inspection has been sent meanwhile. Please open it again and save once more."
+    },
+    "prefilled": "Filled in from the inspection that was not accepted. Once saved, it leaves the queue."
   },
   "observation": {
     "title": "Observations",

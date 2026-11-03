@@ -99,7 +99,7 @@ export interface HiveDetailState {
   queuedInspection?: boolean;
 }
 
-/** The inspections of the hive on the device (insp:) with links, each with the state of its waiting edit. */
+/** The inspections of the hive on the device (insp: and the new ones that wait) with links, each with the state of its waiting edit. */
 function LocalList({ list }: { list: LocalInspection[] }) {
   const { i18n } = useTranslation();
   return (
@@ -199,6 +199,7 @@ export function HiveDetailPage() {
   // The page loaded before the network went: the list of inspections falls back to those on the device.
   const lost = inspections.isError && statusOf(inspections.error) === 0;
   const local = useLocalInspections(id, lost);
+  const snapshotAt = local.data?.find((i) => !i.unsent)?.offlineAt;
   const archive = useArchiveHive(id);
   const restore = useRestoreHive(id);
   const purge = useDeleteHivePermanently(id);
@@ -407,7 +408,8 @@ export function HiveDetailPage() {
           <Loading />
         ) : lost && local.data?.length ? (
           <>
-            <SnapshotHint at={local.data[0]!.offlineAt} />
+            {/* The new inspections that wait have no snapshot; their mark says so. */}
+            {snapshotAt && <SnapshotHint at={snapshotAt} />}
             <p className="text-body-medium text-on-surface-variant">{t('inspection.offline.recentHint')}</p>
             <LocalList list={local.data} />
           </>
