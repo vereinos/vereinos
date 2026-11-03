@@ -41,22 +41,37 @@ var excluded = map[string]bool{"PPLH": true, "PPLQ": true, "PPLW": true, "PPLCH"
 // Switzerland the Bezirk at level 2.
 var districtLevel = map[string]int{"DE": 3}
 
+// adminKey is a state or canton: ISO country code and admin1 code of
+// GeoNames, as in DE/02.
+type adminKey struct{ country, admin1 string }
+
+// districtKey is a Kreis or Bezirk: adminKey with the admin2 code, and in
+// Germany (districtLevel 3) the admin3 code as well.
+type districtKey struct {
+	adminKey
+	admin2, admin3 string
+}
+
+// geonameID is the first column of a GeoNames row.
+type geonameID string
+
 // regionNames replace the English names GeoNames gives some German states
-// with the German ones the UI shows (de is the source language).
-var regionNames = map[string]string{
-	"DE.02": "Bayern",
-	"DE.04": "Hamburg",
-	"DE.06": "Niedersachsen",
-	"DE.12": "Mecklenburg-Vorpommern",
-	"DE.13": "Sachsen",
-	"DE.14": "Sachsen-Anhalt",
-	"DE.15": "Thüringen",
-	"DE.16": "Berlin",
+// with the German ones the UI shows (de is the source language), by
+// country and admin1 code.
+var regionNames = map[adminKey]string{
+	{"DE", "02"}: "Bayern",
+	{"DE", "04"}: "Hamburg",
+	{"DE", "06"}: "Niedersachsen",
+	{"DE", "12"}: "Mecklenburg-Vorpommern",
+	{"DE", "13"}: "Sachsen",
+	{"DE", "14"}: "Sachsen-Anhalt",
+	{"DE", "15"}: "Thüringen",
+	{"DE", "16"}: "Berlin",
 }
 
 // localNames replace English exonyms of GeoNames by the local name, by
 // geonameid; the exonym stays searchable as an alias.
-var localNames = map[string]string{
+var localNames = map[geonameID]string{
 	"2867714": "München",
 	"2861650": "Nürnberg",
 	"2761369": "Wien",
@@ -254,8 +269,8 @@ func generate(cfg config) (int, error) {
 // country, region, district, latitude, longitude, population, aliases.
 func places(in input) ([]string, error) {
 	var records [][]string
-	region := map[string]string{}
-	district := map[string]string{}
+	region := map[adminKey]string{}
+	district := map[districtKey]string{}
 	level := districtLevel[in.country]
 	if level == 0 {
 		level = 2
@@ -273,9 +288,9 @@ func places(in input) ([]string, error) {
 		}
 		switch {
 		case f[colClass] == "A" && f[colCode] == "ADM1":
-			region[cc+"."+f[colAdmin1]] = f[colName]
+			region[adminOf(f)] = f[colName]
 		case f[colClass] == "A" && f[colCode] == fmt.Sprintf("ADM%d", level):
-			district[districtKey(f, level)] = f[colName]
+			district[districtOf(f, level)] = f[colName]
 		case f[colClass] == "P" && !excluded[f[colCode]] && f[colName] != "":
 			records = append(records, f)
 		}
@@ -300,14 +315,14 @@ func places(in input) ([]string, error) {
 			}
 		}
 		name, alias := clean(f[colName]), ""
-		if local, ok := localNames[f[colID]]; ok {
+		if local, ok := localNames[geonameID(f[colID])]; ok {
 			name, alias = local, name
 		}
-		r := regionNames[f[colCountry]+"."+f[colAdmin1]]
+		r := regionNames[adminOf(f)]
 		if r == "" {
-			r = region[f[colCountry]+"."+f[colAdmin1]]
+			r = region[adminOf(f)]
 		}
-		d := district[districtKey(f, level)]
+		d := district[districtOf(f, level)]
 		rows = append(rows, strings.Join([]string{
 			name, f[colCountry], clean(r), clean(d), lat, lng, strconv.Itoa(pop), alias,
 		}, "\t"))
@@ -315,10 +330,14 @@ func places(in input) ([]string, error) {
 	return rows, nil
 }
 
-func districtKey(f []string, level int) string {
-	k := f[colCountry] + "." + f[colAdmin1] + "." + f[colAdmin2]
+func adminOf(f []string) adminKey {
+	return adminKey{f[colCountry], f[colAdmin1]}
+}
+
+func districtOf(f []string, level int) districtKey {
+	k := districtKey{adminKey: adminOf(f), admin2: f[colAdmin2]}
 	if level >= 3 {
-		k += "." + f[colAdmin3]
+		k.admin3 = f[colAdmin3]
 	}
 	return k
 }

@@ -22,7 +22,9 @@ func TestTreatmentQuantityKept(t *testing.T) {
 		shownUnit string
 	}{
 		{"decimal ml", 2.5, "ml", 3, "ml"},
-		{"litres", 1.234, "l", 1.234, "l"},
+		{"litres", 1.234, "l", 1.23, "L"},
+		{"l shown as L", 2.5, "l", 2.5, "L"},
+		{"l shown as ml", 0.5, "l", 500, "ml"},
 		{"grams", 12.34, "g", 12.3, "g"},
 		{"pieces", 2, "pcs", 2, "pcs"},
 		{"ml shown as L", 1500, "ml", 1.5, "L"},

@@ -302,7 +302,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, store.ErrUnknownProduct):
 		writeError(w, http.StatusBadRequest, "Unknown treatment product")
 	case errors.Is(err, store.ErrBuiltinProduct):
-		writeError(w, http.StatusForbidden, "Built-in products cannot be edited")
+		writeError(w, http.StatusForbidden, "Built-in products cannot be changed")
 	case errors.Is(err, store.ErrProductName):
 		writeError(w, http.StatusConflict, "You already have a product with this name")
 	case errors.Is(err, store.ErrUnknownFeedType):

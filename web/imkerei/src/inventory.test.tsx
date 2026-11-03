@@ -44,9 +44,7 @@ function card(root: ParentNode, name: string): HTMLElement {
 
 /** The select of the unit the minimum is typed in. */
 function minUnit(root: ParentNode, name = 'Einheit des Mindestbestands'): HTMLSelectElement {
-  const el = root.querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`);
-  if (!el) throw new Error('no unit of the minimum');
-  return el;
+  return field<HTMLSelectElement>(root, name);
 }
 
 function groups(select: HTMLSelectElement) {

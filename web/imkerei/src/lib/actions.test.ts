@@ -150,4 +150,14 @@ describe('treatments', () => {
     expect(actionSummary({ type: 'TREATMENT', details: { type: 'TREATMENT', product: 'Apivar', quantity: 2, unit: 'pcs' } }, t, 'de')).toBe('2 Stk. Apivar');
     expect(actionSummary({ type: 'TREATMENT', details: { type: 'TREATMENT', product: 'Milchsäure', quantity: null, unit: 'ml', lotNumber: 'X' } }, t, 'de')).toBe('Milchsäure Ch. X');
   });
+
+  it('the summary takes the quantity as entered where the answer has it, else the one shown', () => {
+    const t = (key: string | string[], o?: Record<string, unknown>) => (key === 'actionSummary.treatment' ? `${o?.amount} ${o?.unit} ${o?.product}` : String(key));
+    const summary = (details: Record<string, unknown>) => actionSummary({ type: 'TREATMENT', details: { type: 'TREATMENT', product: 'VarroMed', ...details } }, t, 'de');
+    expect(summary({ quantity: 3, unit: 'ml', enteredQuantity: 2.5, enteredUnit: 'ml' })).toBe('2,5 ml VarroMed');
+    expect(summary({ quantity: 1.23, unit: 'L', enteredQuantity: 1.234, enteredUnit: 'l' })).toBe('1,234 L VarroMed');
+    expect(summary({ quantity: 500, unit: 'ml', enteredQuantity: 0.5, enteredUnit: 'l' })).toBe('0,5 L VarroMed');
+    expect(summary({ quantity: 3, unit: 'ml' })).toBe('3 ml VarroMed');
+    expect(summary({ quantity: 1.234, unit: 'L' })).toBe('1,23 L VarroMed');
+  });
 });

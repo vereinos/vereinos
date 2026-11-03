@@ -160,11 +160,11 @@ describe('a treatment in insp:', () => {
     });
     const snap = storedOnly({ ...structuredClone(I1), actions: [treatment] });
     expect(snap.actions[0]?.details).toMatchObject({ quantity: 3, enteredQuantity: 2.5, enteredUnit: 'ml' });
-    expect(treatmentDefaults(snap.actions[0]?.details)).toMatchObject({ dose: '2.5', treatmentUnit: 'ml' });
+    expect(treatmentDefaults(snap.actions[0]?.details, 'en')).toMatchObject({ dose: '2.5', treatmentUnit: 'ml' });
     const input = toActionInput(treatment);
     const edited = applyUpdate(snap, { actions: [{ ...input, details: { ...input.details, lotNumber: 'L2' } }] });
     expect(edited.actions[0]?.details).toMatchObject({ quantity: 2.5, unit: 'ml', enteredQuantity: 2.5, lotNumber: 'L2' });
-    expect(treatmentDefaults(edited.actions[0]?.details)).toMatchObject({ dose: '2.5', lot: 'L2' });
+    expect(treatmentDefaults(edited.actions[0]?.details, 'en')).toMatchObject({ dose: '2.5', lot: 'L2' });
   });
 });
 
@@ -180,7 +180,7 @@ describe('a treatment in an insp: copy from before enteredQuantity', () => {
   const initial = snap.actions[0]?.details;
 
   it('a new lot sends the 3 ml it read without enteredQuantity, so the module keeps 2.5 ml', () => {
-    const start = treatmentDefaults(initial);
+    const start = treatmentDefaults(initial, 'en');
     expect(start).toMatchObject({ dose: '3', treatmentUnit: 'ml' });
     const sent = treatmentDetails({ ...start, lot: 'L2' }, start, [], initial);
     expect(sent).toMatchObject({ type: 'TREATMENT', product: 'Milchsäure', quantity: 3, unit: 'ml', lotNumber: 'L2' });
@@ -189,7 +189,7 @@ describe('a treatment in an insp: copy from before enteredQuantity', () => {
   });
 
   it('a quantity or unit changed goes as entered', () => {
-    const start = treatmentDefaults(initial);
+    const start = treatmentDefaults(initial, 'en');
     expect(treatmentDetails({ ...start, dose: '2,5' }, start, [], initial)).toMatchObject({ quantity: 2.5, enteredQuantity: 2.5, enteredUnit: 'ml' });
     expect(treatmentDetails({ ...start, treatmentUnit: 'g' }, start, [], initial)).toMatchObject({ quantity: 3, enteredQuantity: 3, enteredUnit: 'g' });
   });

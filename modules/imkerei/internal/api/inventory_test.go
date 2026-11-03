@@ -164,6 +164,50 @@ func TestInventoryRules(t *testing.T) {
 	mustStatus(t, m.call(m.anna, "DELETE", items+"/"+x, nil), http.StatusNotFound)
 }
 
+// TestStockQuantityBound: quantities of movements (both ways) and the
+// minimum stock may reach 1e9 exactly, not more.
+func TestStockQuantityBound(t *testing.T) {
+	m := newMedicine(t)
+	items := "/api/inventory/items"
+	moves := items + "/" + m.item + "/movements"
+	purchase := func(q float64) map[string]any {
+		b := map[string]any{}
+		for k, v := range m.purchase {
+			b[k] = v
+		}
+		b["quantity"] = q
+		return b
+	}
+	adjustment := func(q float64) map[string]any {
+		return map[string]any{"type": "ADJUSTMENT", "quantity": q, "date": "2026-09-02T10:00:00.000Z"}
+	}
+	for _, tc := range []struct {
+		name, method, path string
+		body               map[string]any
+		status             int
+		msg                string
+	}{
+		{"purchase above", "POST", moves, purchase(1e9 + 1), 400, "quantity is out of range"},
+		{"purchase at bound", "POST", moves, purchase(1e9), 201, ""},
+		{"adjustment above", "POST", moves, adjustment(1e9 + 1), 400, "quantity is out of range"},
+		{"adjustment below", "POST", moves, adjustment(-1e9 - 1), 400, "quantity is out of range"},
+		{"adjustment at bound", "POST", moves, adjustment(-1e9), 201, ""},
+		{"minimum above", "PATCH", items + "/" + m.item, map[string]any{"minQuantity": 1e9 + 1}, 400, "minQuantity is out of range"},
+		{"minimum at bound", "PATCH", items + "/" + m.item, map[string]any{"minQuantity": 1e9}, 200, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := m.call(m.anna, tc.method, tc.path, tc.body)
+			mustStatus(t, w, tc.status)
+			if tc.msg != "" && message(t, w) != tc.msg {
+				t.Errorf("message %q", message(t, w))
+			}
+		})
+	}
+	if n := m.count("stock_movements", "1 = 1"); n != 2 {
+		t.Errorf("%d movements, want 2", n)
+	}
+}
+
 // TestCatalogItems: a catalog medicine brings its own product, once per
 // person, with the unit of the catalog; its withdrawal period goes to it.
 func TestCatalogItems(t *testing.T) {

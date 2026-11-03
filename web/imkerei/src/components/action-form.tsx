@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Textarea } from '@vereinos/ui/components/textarea';
-import { localDay, localTime, toInstant } from '@/lib/format';
+import { localDay, localTime, numberText, toInstant } from '@/lib/format';
 import { useOnline } from '@/lib/online';
 import { isEditable } from '@/lib/actions';
 import {
@@ -136,7 +136,7 @@ function unitsFor(feed: string, own: { id: string; density: number | null }[]): 
   return FEED_ENTRY_UNITS.filter((u) => !isVolumeFeedUnit(u) || (density !== null && density !== undefined));
 }
 
-function defaults(initial: ActionInput | undefined, date: string | undefined, withDate: boolean): Values {
+function defaults(initial: ActionInput | undefined, date: string | undefined, withDate: boolean, lang: string): Values {
   const d = initial?.details ?? { type: '' };
   const type = initial && isEditable(initial.type) ? initial.type : 'FEEDING';
   const feedTypeId = str(d.feedTypeId);
@@ -151,10 +151,10 @@ function defaults(initial: ActionInput | undefined, date: string | undefined, wi
     notes: type === 'NOTE' ? '' : (initial?.notes ?? ''),
     feed: type !== 'FEEDING' || !initial ? '' : feedTypeId || OTHER,
     feedName: type === 'FEEDING' && !feedTypeId ? str(d.feedType) : '',
-    amount: typeof entered === 'number' ? String(entered) : '',
+    amount: typeof entered === 'number' ? numberText(entered, lang) : '',
     unit: (FEED_ENTRY_UNITS as readonly string[]).includes(unit) ? (unit as FeedEntryUnit) : 'kg',
     concentration: str(d.concentration),
-    quantity: typeof d.quantity === 'number' ? String(Math.abs(d.quantity)) : '',
+    quantity: typeof d.quantity === 'number' ? numberText(Math.abs(d.quantity), lang) : '',
     frameDirection: typeof d.quantity === 'number' && d.quantity < 0 ? 'REMOVED' : 'ADDED',
     component: (MAINTENANCE_COMPONENTS as readonly string[]).includes(str(d.component))
       ? (d.component as Values['component'])
@@ -162,7 +162,7 @@ function defaults(initial: ActionInput | undefined, date: string | undefined, wi
     status: (MAINTENANCE_STATUSES as readonly string[]).includes(str(d.status)) ? (d.status as Values['status']) : 'CLEANED',
     content: str(d.content),
     toStatus: (TARGET_STATUSES as readonly string[]).includes(str(d.toStatus)) ? str(d.toStatus) : 'INACTIVE',
-    ...treatmentDefaults(type === 'TREATMENT' && initial ? d : undefined),
+    ...treatmentDefaults(type === 'TREATMENT' && initial ? d : undefined, lang),
   };
 }
 
@@ -433,10 +433,10 @@ function ActionForm({
   onSave,
   onClose,
 }: ActionDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const own = useMemo(() => feedOptions(feedTypes, initial?.details), [feedTypes, initial]);
   const groups = useMemo(() => keeperProducts(treatmentProducts, foreign), [treatmentProducts, foreign]);
-  const [start] = useState(() => defaults(initial, date, withDate));
+  const [start] = useState(() => defaults(initial, date, withDate, i18n.language));
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: start });
   const network = useOnline();
   const offlineId = useId();
