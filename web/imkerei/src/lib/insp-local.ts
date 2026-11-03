@@ -4,9 +4,14 @@
 // the offline queue as inspection.update and lies over it, as the module
 // will have it afterwards. After lib/plan-local.ts. A new inspection that
 // waits as inspection.create (2g-ii-c-ii-b-i) comes from its entry alone:
-// the module does not know it yet.
+// the module does not know it yet. A planned inspection (2g-ii-c-ii-b-ii)
+// comes from plan:<apiaryId> or its waiting plan.create, with its waiting
+// plan.record over it; it may be recorded without network only while the
+// form holds all of it.
 import { type ActionInput, FLAGS, FRAME_COUNTS, type Inspection, type Observations, RATINGS } from '@/types';
 import { toActionInput } from './actions';
+import type { StoredPlan } from './offline';
+import { isPlanStep, planOf, projectPlans, recordable as mayRecord } from './plan-local';
 import { getSnapshot, listCommands, ownEntries, type QueueEntry, SNAPSHOT_MAX_AGE_MS, snapshotKeys, updateSnapshot } from './queue';
 import { isEdit, type SaveCommand } from './save';
 
@@ -22,6 +27,15 @@ export interface LocalInspection extends Inspection {
   conflict: boolean;
   /** A new inspection whose inspection.create waits: only this device has it. */
   unsent?: boolean;
+  /** A planned inspection from plan: or its waiting plan.create, with its waiting plan.record over it. */
+  planned?: boolean;
+  /**
+   * It may be recorded without network (plan.record): no conflict, and
+   * either a plan of this tab's waiting plan.create or one of plan: with
+   * updatedAt and without observations and actions (the form would drop
+   * them). updatedAt is then the ifUpdatedAt to send, if any.
+   */
+  recordable?: boolean;
 }
 
 /** The waiting inspection.create of the new inspection id. */
@@ -155,30 +169,97 @@ export async function unsentInspection(id: string): Promise<LocalInspection | nu
   return entry ? createdInspection(entry) : null;
 }
 
-/**
- * Inspection id as the device has it: a new one from its waiting
- * inspection.create, else from a fresh snapshot with its waiting edit;
- * null without either.
- */
-export async function localInspection(id: string, now = new Date()): Promise<LocalInspection | null> {
-  const unsent = await unsentInspection(id);
-  if (unsent) return unsent;
-  for (const snap of await freshSnapshots(now)) {
-    const stored = snap.data.find((i) => i.id === id);
-    if (stored) return project(stored, snap.at, await listCommands());
+/** The plan id from a fresh snapshot plan:*, with when that was stored. */
+async function storedPlan(id: string, now: Date): Promise<{ at: string; plan: StoredPlan } | null> {
+  for (const key of await snapshotKeys()) {
+    if (!key.startsWith('plan:')) continue;
+    const snap = await getSnapshot<StoredPlan[]>(key);
+    if (!snap || now.getTime() - Date.parse(snap.at) > SNAPSHOT_MAX_AGE_MS) continue;
+    const plan = snap.data.find((p) => p.id === id);
+    if (plan) return { at: snap.at, plan };
   }
   return null;
 }
 
-/** The inspections of a hive on the device, the new ones that wait among them, each with its waiting edit, newest first. */
+/**
+ * Planned inspection id as the device has it: from plan: or this tab's
+ * waiting plan.create, after its waiting plan.* entries, with the newest
+ * plan.record over it; null without either or once a cancel waits.
+ */
+async function plannedInspection(id: string, entries: QueueEntry[], now: Date, own: boolean): Promise<LocalInspection | null> {
+  const steps = entries.filter((e) => isPlanStep(e) && planOf(e) === id);
+  const kept = await storedPlan(id, now);
+  const create = own ? steps.find((e) => e.kind === 'plan.create') : undefined;
+  if (!kept && !create) return null;
+  const [plan] = projectPlans(kept ? [kept.plan] : [], steps.filter((e) => e.kind !== 'plan.record' && (own || e.kind !== 'plan.create')));
+  if (!plan) return null;
+  const conflict = steps.some((e) => e.state === 'conflict');
+  // A waiting move or create of the plan changes its updatedAt: ifUpdatedAt would fail on it.
+  const moved = steps.some((e) => (e.kind === 'plan.create' || e.kind === 'plan.reschedule') && e.state !== 'conflict');
+  const base = kept?.plan.updatedAt;
+  const recordable = own && mayRecord({ conflict, created: create !== undefined, updatedAt: base, extra: kept?.plan.extra });
+  const stored: StoredInspection = {
+    id,
+    hiveId: plan.hiveId,
+    date: plan.date,
+    isAllDay: plan.isAllDay,
+    notes: plan.notes ?? null,
+    observations: NO_OBSERVATIONS,
+    status: 'SCHEDULED',
+    actions: [],
+    temperature: null,
+    weatherConditions: null,
+    ...(base === undefined || moved ? {} : { updatedAt: base }),
+  };
+  const record = steps.filter((e) => e.kind === 'plan.record').pop();
+  return {
+    ...(record ? applyUpdate(stored, record.body) : stored),
+    createdByUserName: null,
+    offlineAt: kept?.at ?? create?.createdAt ?? now.toISOString(),
+    pending: steps.some((e) => e.state !== 'conflict'),
+    conflict,
+    planned: true,
+    ...(recordable ? { recordable } : {}),
+  };
+}
+
+/**
+ * Inspection id as the device has it: a new one from its waiting
+ * inspection.create, else from a fresh snapshot with its waiting edit,
+ * else a planned one (plannedInspection); null without any.
+ */
+export async function localInspection(id: string, now = new Date()): Promise<LocalInspection | null> {
+  const unsent = await unsentInspection(id);
+  if (unsent) return unsent;
+  const entries = await listCommands();
+  for (const snap of await freshSnapshots(now)) {
+    const stored = snap.data.find((i) => i.id === id);
+    if (stored) return project(stored, snap.at, entries);
+  }
+  return plannedInspection(id, entries, now, await ownEntries());
+}
+
+/**
+ * The inspections of a hive on the device, the new ones that wait among
+ * them and the planned ones recorded offline (plan.record COMPLETED), each
+ * with its waiting edit, newest first.
+ */
 export async function localInspections(hiveId: string, now = new Date()): Promise<LocalInspection[]> {
   const entries = await listCommands();
-  const unsent = (await ownCreates()).filter((e) => e.body.hiveId === hiveId).map(createdInspection);
+  const own = await ownEntries();
+  const unsent = (own ? entries.filter((e) => e.kind === 'inspection.create') : []).filter((e) => e.body.hiveId === hiveId).map(createdInspection);
   const ids = new Set(unsent.map((i) => i.id));
   const stored = (await freshSnapshots(now)).flatMap((snap) =>
     snap.data.filter((i) => i.hiveId === hiveId && !ids.has(i.id)).map((i) => project(i, snap.at, entries)),
   );
-  return [...unsent, ...stored].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  for (const i of stored) ids.add(i.id);
+  const recorded: LocalInspection[] = [];
+  for (const id of new Set(entries.filter((e) => e.kind === 'plan.record' && e.hiveId === hiveId).map(planOf))) {
+    if (ids.has(id)) continue;
+    const i = await plannedInspection(id, entries, now, own);
+    if (i?.status === 'COMPLETED') recorded.push(i);
+  }
+  return [...unsent, ...stored, ...recorded].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
 }
 
 /**

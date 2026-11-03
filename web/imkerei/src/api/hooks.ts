@@ -33,7 +33,7 @@ import {
   saveRound,
 } from '@/lib/offline';
 import { followUpdate, inspectionOf, isCreateOf, localInspection, localInspections, unsentInspection } from '@/lib/insp-local';
-import { localPlans } from '@/lib/plan-local';
+import { followPlan, isPlanStep, localPlans, planOf } from '@/lib/plan-local';
 import { usePermissions } from '@/lib/permissions';
 import {
   batchGroup,
@@ -523,7 +523,11 @@ function editState({ entries, wrongAccount }: Pick<QueueState, 'entries' | 'wron
   // Whose the entries are counts too: the waiting new ones show only while they are this tab's (ownEntries).
   return `${entriesOwner(wrongAccount)}|${entries
     .filter((e) =>
-      e.kind === 'inspection.create' ? id === undefined || isCreateOf(e, id) : isEdit(e) && (id === undefined || inspectionOf(e.path) === id),
+      e.kind === 'inspection.create'
+        ? id === undefined || isCreateOf(e, id)
+        : isPlanStep(e)
+          ? id === undefined || planOf(e) === id
+          : isEdit(e) && (id === undefined || inspectionOf(e.path) === id),
     )
     .map((e) => `${e.id}:${e.state}:${e.createdAt}`)
     .join(',')}`;
@@ -572,20 +576,32 @@ export function useReplaceCreate() {
 }
 
 /**
- * The refused inspection.create "Neu erfassen" starts from (id of the
- * entry), read once from the queue: discarding it after saving does not
- * empty the form. null when it is gone, of another kind or not this tab's
- * (ownEntries).
+ * A refused plan.record as the create "Neu erfassen" starts from: its
+ * content for a new inspection of its hive (a new ID comes with the new
+ * command), without the preconditions.
+ */
+function asCreate(e: QueueEntry): QueueEntry {
+  if (e.kind !== 'plan.record') return e;
+  const body = Object.fromEntries(Object.entries(e.body).filter(([k]) => k !== 'ifOpen' && k !== 'ifUpdatedAt'));
+  return { ...e, body: { ...body, id: e.id, hiveId: e.hiveId } };
+}
+
+/**
+ * The refused inspection.create or plan.record "Neu erfassen" starts from
+ * (id of the entry), read once from the queue: discarding it after saving
+ * does not empty the form. null when it is gone, of another kind or not
+ * this tab's (ownEntries).
  */
 export function useQueuedCreate(entryId: string | undefined) {
   const { wrongAccount } = useQueue();
   return useQuery({
     // Whose the entries are counts as in editState: after a 412 the form is read anew, empty.
     queryKey: ['queue-entry', entryId ?? '', entriesOwner(wrongAccount)],
-    queryFn: async () =>
-      (await ownEntries().catch(() => false))
-        ? ((await listCommands().catch(() => [])).find((e) => e.id === entryId && e.kind === 'inspection.create') ?? null)
-        : null,
+    queryFn: async () => {
+      if (!(await ownEntries().catch(() => false))) return null;
+      const e = (await listCommands().catch(() => [])).find((x) => x.id === entryId && (x.kind === 'inspection.create' || x.kind === 'plan.record'));
+      return e ? asCreate(e) : null;
+    },
     enabled: entryId !== undefined,
     staleTime: Infinity,
     gcTime: 0,
@@ -676,7 +692,11 @@ export function useDueInspections(apiaryId: string | undefined) {
  * hive of a batch inspection too (its steps may have gone).
  */
 export function invalidateSynced(qc: QueryClient) {
-  return Promise.all([invalidateSaved(qc), qc.invalidateQueries({ queryKey: keys.batchCurrents })]);
+  return Promise.all([
+    invalidateSaved(qc),
+    qc.invalidateQueries({ queryKey: keys.batchCurrents }),
+    qc.invalidateQueries({ queryKey: keys.localPlans }),
+  ]);
 }
 
 /**
@@ -723,8 +743,8 @@ async function queued<T>(qc: QueryClient, cmd: SaveCommand, target: OfflineTarge
   const data = typeof target.base === 'function' ? target.base(cmd) : target.base;
   const base = batchId !== null && data ? { key: batchKey(batchId), at: new Date().toISOString(), data } : undefined;
   const label = { hiveName: target.hiveName, apiaryName: target.apiaryName, ...(target.batchName === undefined ? {} : { batchName: target.batchName }) };
-  if (isEdit(cmd)) {
-    // A second edit replaces the waiting one; one the module refused locks the form (409).
+  if (isEdit(cmd) || cmd.kind === 'plan.record') {
+    // A second edit (or recording) replaces the waiting one; one the module refused locks the form (409).
     if ((await replaceOrAdd({ ...cmd, kind: cmd.kind }, label, target.hiveId, { group })) === 'conflict') throw new ApiError(409);
     return { id: recordId(cmd), queued: true } as T;
   }
@@ -777,7 +797,8 @@ export function useSubmit<T = Saved>() {
       // The step lands in the base too, should the next one go offline before the batch loads again.
       const batch = batchOf(cmd);
       if (batch !== null) await updateSnapshot<StoredBatch>(batchKey(batch), (b) => applyStep(b, cmd)).catch(() => undefined);
-      // A plan that went through: the plans on the device follow, should the network go next.
+      // A plan that went through: the plans on the device follow at once, then as the module has them, should the network go next.
+      await followPlan(cmd, answer).catch(() => undefined);
       if (cmd.kind.startsWith('plan.') && offline.apiaryId) await keepPlans(offline.apiaryId);
       // An edit that went through: so does the inspection on the device.
       await followUpdate(cmd, answer).catch(() => undefined);
@@ -786,7 +807,7 @@ export function useSubmit<T = Saved>() {
     onSuccess: (data, { cmd }) => {
       if (cmd.kind.startsWith('plan.')) void qc.invalidateQueries({ queryKey: keys.localPlans });
       // The inspections of the device show what waits: an edit, a new inspection.
-      if ((cmd.kind === 'inspection.update' || cmd.kind === 'inspection.create') && (data as Saved | undefined)?.queued) {
+      if ((cmd.kind === 'inspection.update' || cmd.kind === 'inspection.create' || cmd.kind === 'plan.record') && (data as Saved | undefined)?.queued) {
         void qc.invalidateQueries({ queryKey: keys.inspections });
       }
       return (data as Saved | undefined)?.queued

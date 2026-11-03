@@ -369,7 +369,8 @@ describe('rights, network and names', () => {
     const d = dialog();
     expect(field(d, 'Datum').value).toBe('2026-10-31');
     expect(d.textContent).toContain('Ohne Netz kein Vorschlag');
-    expect(d.textContent).not.toContain('Notiz');
+    // The notes wait in the queue with the plan.
+    expect(d.textContent).toContain('Notiz');
     const save = [...d.querySelectorAll('button[type="submit"]')][0]!;
     expect(save.hasAttribute('disabled')).toBe(false);
     expect(d.textContent).toContain('Ohne Netz – wird später übertragen.');

@@ -895,14 +895,16 @@ export class FakeServer {
           if (!same) return json({ statusCode: 409, message: 'inspection has changed' }, 409);
           return answer();
         }
-        // ifOpen (2g-ii-d): an inspection no longer planned stays; a repeat of the same is 200, any other change 409.
+        // ifOpen (2g-ii-d): an inspection no longer planned stays; a repeat of the same content is 200, any other change 409.
         if (ifOpen && ins.status !== 'SCHEDULED' && ins.status !== 'OVERDUE') {
           const same =
             (b.status === undefined || b.status === ins.status) &&
             (b.date === undefined || Date.parse(b.date) === Date.parse(ins.date)) &&
-            (b.isAllDay === undefined || b.isAllDay === ins.isAllDay);
+            (b.isAllDay === undefined || b.isAllDay === ins.isAllDay) &&
+            (b.notes === undefined || (b.notes || null) === ins.notes) &&
+            (b.observations === undefined || JSON.stringify({ ...ins.observations, ...b.observations }) === JSON.stringify(ins.observations));
           if (!same) return json({ statusCode: 409, message: 'inspection is no longer planned' }, 409);
-          return json({ id: ins.id, hiveId: ins.hiveId, status: ins.status, date: ins.date, isAllDay: ins.isAllDay });
+          return answer();
         }
         Object.assign(ins, b, { notes: b.notes === undefined ? ins.notes : b.notes || null });
         if (b.observations) ins.score = scoreOf(b.observations);

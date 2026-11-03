@@ -29,6 +29,7 @@ export const QUEUE_KINDS = [
   'plan.create',
   'plan.reschedule',
   'plan.cancel',
+  'plan.record',
 ] as const;
 export type QueueKind = (typeof QUEUE_KINDS)[number];
 export const queueable = (kind: SaveKind): kind is QueueKind => (QUEUE_KINDS as readonly string[]).includes(kind);
@@ -202,13 +203,24 @@ export async function enqueue(
   return entry;
 }
 
+/** A waiting entry the next input of the same inspection replaces: an edit, or a planned inspection recorded offline. */
+const replaces = (e: Pick<QueueEntry, 'kind' | 'body' | 'path'>, cmd: Pick<SaveCommand, 'kind' | 'body' | 'path'>) =>
+  e.path === cmd.path && (cmd.kind === 'plan.record' ? e.kind === 'plan.record' : isEdit(e));
+
+const PRECONDITIONS = ['ifOpen', 'ifUpdatedAt'];
+
+/** The preconditions of a body (keep true) or the rest of it (keep false). */
+const split = (body: Record<string, unknown>, keep: boolean) =>
+  Object.fromEntries(Object.entries(body).filter(([k, v]) => v !== undefined && PRECONDITIONS.includes(k) === keep));
+
 /**
- * An edit of an inspection (2g-ii-c-ii-a): while an edit of the same
- * inspection waits, the new one replaces its body and keeps its
- * ifUpdatedAt, as a second PATCH on the same base would fail on the first;
- * fields the new edit leaves out stay as the first one set them. Else it
+ * An edit of an inspection (2g-ii-c-ii-a), or a planned inspection
+ * recorded offline (plan.record): while one of the same inspection waits,
+ * the new one replaces its body and keeps its preconditions (ifUpdatedAt,
+ * ifOpen), as a second PATCH on the same base would fail on the first;
+ * fields the new input leaves out stay as the first one set them. Else it
  * goes in like enqueue. 'conflict' when the module refused the waiting
- * edit: then nothing changes. Under the lock, so no run sends the entry
+ * one: then nothing changes. Under the lock, so no run sends the entry
  * meanwhile.
  */
 export async function replaceOrAdd(
@@ -219,12 +231,14 @@ export async function replaceOrAdd(
 ): Promise<'added' | 'replaced' | 'conflict'> {
   let outcome = 'added' as 'added' | 'replaced' | 'conflict';
   await withSyncLock(async () => {
-    const before = (await listCommands()).filter((e) => e.path === cmd.path && isEdit(e)).pop();
+    const before = (await listCommands()).filter((e) => replaces(e, cmd)).pop();
     if (before?.state === 'conflict') {
       outcome = 'conflict';
       return;
     }
-    if (before && (await updateCommand({ ...before, body: { ...before.body, ...cmd.body, ifUpdatedAt: before.body.ifUpdatedAt }, label }))) {
+    // The waiting entry keeps its preconditions: the new input starts from the same base.
+    const body = { ...split(before?.body ?? {}, false), ...split(cmd.body, false), ...split(before?.body ?? {}, true) };
+    if (before && (await updateCommand({ ...before, body, label }))) {
       outcome = 'replaced';
       return;
     }

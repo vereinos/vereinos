@@ -7,13 +7,17 @@
 // the account the tab bound; the module answers 412 when the session is of
 // another one, and the run stops without dropping anything. A conflict
 // holds back the later entries of its group (a hive, or all steps of one
-// batch inspection); other groups go on.
+// batch inspection); other groups go on. A plan that went through lands in
+// plan:<apiaryId> at once; after the run the plans of its apiary are read
+// anew (keepPlans), for those who may edit its hives only.
+import { RIGHT_WRITE } from '@/types';
 import { applyStep, type StoredBatch } from './batch-local';
 import { ApiError } from './api';
 import {
   batchKey,
   boundAccount,
   getMeta,
+  getSnapshot,
   groupOf,
   listCommands,
   prune,
@@ -30,6 +34,7 @@ import {
 } from './queue';
 import { batchOf, submit } from './save';
 import { followUpdate } from './insp-local';
+import { followPlan } from './plan-local';
 
 export const SYNC_EVERY_MS = 30_000;
 const FIRST_WAIT_MS = 30_000;
@@ -60,6 +65,22 @@ export interface SyncOptions {
   now?: () => number;
   /** After at least one entry went through (the queries of saved data load anew). */
   onSaved?: () => unknown;
+  /** Reads the plans of an apiary anew into plan:<apiaryId> (api/hooks.ts keepPlans). */
+  keepPlans?: (apiaryId: string) => Promise<void>;
+}
+
+/**
+ * Whether the plans of an apiary may be read anew into the device: with
+ * network, the store is the bound account's (as ownStore of
+ * lib/offline.ts), and its stored rights and role let it edit hives
+ * there (as useKeepable of api/hooks.ts).
+ */
+export async function plansKeepable(apiaryId: string): Promise<boolean> {
+  const bound = boundAccount();
+  const meta = await getMeta();
+  if (!navigator.onLine || bound === null || meta?.account !== bound || !meta.rights.includes(RIGHT_WRITE)) return false;
+  const role = (await getSnapshot<{ id: string; role: string }[]>('apiaries'))?.data.find((a) => a.id === apiaryId)?.role;
+  return role === 'OWNER' || role === 'EDITOR';
 }
 
 let options: SyncOptions = {};
@@ -80,6 +101,7 @@ async function run(force: boolean): Promise<void> {
   await prune(now());
   const entries = await listCommands();
   const held = new Set<string>();
+  const plans = new Set<string>();
   let saved = false;
   try {
     for (const e of entries) {
@@ -108,6 +130,7 @@ async function run(force: boolean): Promise<void> {
         const batch = e.group === undefined ? null : batchOf(e);
         // An edit lands in its inspection on the device first, so the view does not jump back either.
         await followUpdate(e, answer).catch(() => undefined);
+        for (const apiaryId of await followPlan(e, answer).catch(() => [])) plans.add(apiaryId);
         if (batch === null) await removeCommand(e.id);
         else await removeCommandInto<StoredBatch>(e.id, batchKey(batch), (b) => applyStep(b, e));
         saved = true;
@@ -130,6 +153,9 @@ async function run(force: boolean): Promise<void> {
   } finally {
     setQueueState({ sending: false });
     await refreshQueue();
+    for (const apiaryId of plans) {
+      if (options.keepPlans && (await plansKeepable(apiaryId).catch(() => false))) await options.keepPlans(apiaryId).catch(() => undefined);
+    }
     if (saved) await options.onSaved?.();
   }
 }

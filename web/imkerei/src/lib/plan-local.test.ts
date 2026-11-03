@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { apiary, hive, inspection, ME } from '@/test/fake-server';
+import { action, apiary, hive, inspection, ME } from '@/test/fake-server';
 import { bindTab } from '@/test/helpers';
 import { saveApiaries, saveHives, savePlans, type StoredPlan } from './offline';
 import { localPlans, type PlanStep, projectPlans } from './plan-local';
 import { enqueue, getSnapshot, putCommand, type QueueEntry } from './queue';
-import { planCancelCommand, planCreateCommand, planRescheduleCommand, type SaveCommand } from './save';
+import { planCancelCommand, planCreateCommand, planRecordCommand, planRescheduleCommand, type SaveCommand } from './save';
 
 const NOW = new Date('2026-11-02T09:00:00.000Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -37,7 +37,7 @@ describe('projectPlans', () => {
     ];
     expect(projectPlans(BASE, steps)).toEqual([
       { id: 'p1', hiveId: 'h1', date: '2026-11-04T11:00:00.000Z', isAllDay: true, pending: true, conflict: false },
-      { id: 'p3', hiveId: 'h2', date: '2026-11-05T11:00:00.000Z', isAllDay: true, pending: true, conflict: false },
+      { id: 'p3', hiveId: 'h2', date: '2026-11-05T11:00:00.000Z', isAllDay: true, created: true, pending: true, conflict: false },
     ]);
   });
 
@@ -68,12 +68,46 @@ describe('localPlans', () => {
     await saveHives('a1', [hive({ id: 'h1' }), hive({ id: 'h2', name: 'Volk 2' })], at);
   }
 
-  it('keeps only id, hive, date and all day; no notes', async () => {
+  it('keeps id, hive, date, all day, notes, updatedAt and whether it has observations or actions; nothing else', async () => {
     await stored();
-    await savePlans('a1', [inspection({ id: 'p1', hiveId: 'h1', date: BASE[0]!.date, notes: 'Geheimnis', status: 'SCHEDULED', isAllDay: true })], NOW);
+    const plain = inspection({ id: 'p1', hiveId: 'h1', date: BASE[0]!.date, notes: 'Mit Bernd', status: 'SCHEDULED', isAllDay: true, updatedAt: '2026-11-01T08:00:00.000Z' });
+    const observed = inspection({ id: 'p2', hiveId: 'h2', date: BASE[1]!.date, status: 'SCHEDULED', notes: '', observations: { ...plain.observations, strength: 7 } });
+    const acted = inspection({ id: 'p3', hiveId: 'h2', date: BASE[1]!.date, status: 'SCHEDULED', actions: [action({ id: 'x1', inspectionId: 'p3', type: 'NOTE' })] });
+    await savePlans('a1', [plain, observed, acted], NOW);
     const snap = await getSnapshot<StoredPlan[]>('plan:a1');
-    expect(snap?.data).toEqual([{ id: 'p1', hiveId: 'h1', date: BASE[0]!.date, isAllDay: true }]);
-    expect(JSON.stringify(snap)).not.toContain('Geheimnis');
+    expect(snap?.data[0]).toEqual({ id: 'p1', hiveId: 'h1', date: BASE[0]!.date, isAllDay: true, notes: 'Mit Bernd', updatedAt: '2026-11-01T08:00:00.000Z', extra: false });
+    expect(snap?.data.find((p) => p.id === 'p2')).toMatchObject({ notes: null, extra: true });
+    expect(snap?.data.find((p) => p.id === 'p3')?.extra).toBe(true);
+    expect(JSON.stringify(snap)).not.toContain('createdByUserName');
+    expect(JSON.stringify(snap)).not.toContain('observations');
+  });
+
+  it('a plan of a waiting plan.create carries its notes; plan.record completed removes the plan, refused it stays', async () => {
+    await stored();
+    await savePlans('a1', [inspection({ id: 'p1', hiveId: 'h1', date: BASE[0]!.date, status: 'SCHEDULED', updatedAt: '2026-11-01T08:00:00.000Z' })], NOW);
+    const create = await enqueue(
+      { ...planCreateCommand({ hiveId: 'h2', date: BASE[1]!.date, isAllDay: true, notes: 'Weiselzelle prüfen' }), kind: 'plan.create' },
+      { ...LABEL, hiveName: 'Volk 2' },
+      'h2',
+    );
+    let plans = await localPlans('a1', NOW);
+    expect(plans?.find((p) => p.id === create.body.id)).toMatchObject({ notes: 'Weiselzelle prüfen', created: true, pending: true });
+
+    // Recorded, but still planned: day and notes follow.
+    await enqueue(
+      { ...planRecordCommand('p1', { date: '2026-11-04T11:00:00.000Z', isAllDay: true, status: 'SCHEDULED', notes: 'Später' }), kind: 'plan.record' },
+      LABEL,
+      'h1',
+    );
+    expect((await localPlans('a1', NOW))?.find((p) => p.id === 'p1')).toMatchObject({ date: '2026-11-04T11:00:00.000Z', notes: 'Später', pending: true });
+
+    const done = await enqueue({ ...planRecordCommand('p1', { status: 'COMPLETED', notes: 'Erledigt' }), kind: 'plan.record' }, LABEL, 'h1');
+    plans = await localPlans('a1', NOW);
+    expect(plans?.map((p) => p.id)).toEqual([String(create.body.id)]);
+    await putCommand({ ...done, state: 'conflict', status: 409 });
+    plans = await localPlans('a1', NOW);
+    // Refused: the plan stays as it was before the recording, with its conflict.
+    expect(plans?.find((p) => p.id === 'p1')).toMatchObject({ conflict: true, date: '2026-11-04T11:00:00.000Z', notes: 'Später' });
   });
 
   it('keeps at most 100 plans, the oldest first', async () => {

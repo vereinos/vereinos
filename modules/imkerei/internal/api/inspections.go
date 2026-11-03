@@ -609,9 +609,9 @@ type inspectionPatch struct {
 }
 
 // change returns the change of the patch. With ifOpen an inspection that
-// is no longer planned stays: a patch that leaves status, date and
-// isAllDay as they are is a repeat (ErrUnchanged), any other one a
-// conflict (ErrNotPlanned). With ifUpdatedAt an inspection changed since
+// is no longer planned stays: a patch that leaves it as it is (the repeat
+// of a cancel, or of a planned inspection recorded offline) is a repeat
+// (ErrUnchanged), any other one a conflict (ErrNotPlanned). With ifUpdatedAt an inspection changed since
 // then stays: a patch that leaves it as it is is a repeat (ErrUnchanged),
 // any other one a conflict (ErrChanged).
 func (p inspectionPatch) change() (func(*store.Inspection) error, error) {
@@ -640,7 +640,9 @@ func (p inspectionPatch) change() (func(*store.Inspection) error, error) {
 			return err
 		}
 		if ifOpen && !store.IsPlanned(was.Status) {
-			if dst.Status == was.Status && dst.Date.Equal(was.Date) && dst.IsAllDay == was.IsAllDay {
+			// Same status and date are not enough: an inspection completed
+			// elsewhere on the same day would swallow one recorded offline.
+			if store.SameInspection(was, *dst) {
 				return store.ErrUnchanged
 			}
 			return store.ErrNotPlanned
