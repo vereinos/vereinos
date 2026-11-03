@@ -40,8 +40,8 @@ import {
   batchSkipCommand,
   batchStartCommand,
   isQueued,
+  planCancelCommand,
   type Saved,
-  updateInspectionCommand,
 } from '@/lib/save';
 import { useTitle } from '@/lib/title';
 import { InspectionForm } from '@/pages/inspection-form';
@@ -194,9 +194,8 @@ function BatchRun({ batch, apiaryName, foreign }: { batch: Batch; apiaryName: st
 
   const onSaved = (r: BatchInspected | Saved, name: string, hiveId: string, cancelPlanned: string | null) => {
     if (cancelPlanned) {
-      const patch = { status: 'CANCELLED' as const };
-      // In the group of the batch: after its inspect, also when that waits.
-      planned.send(cancelPlanned, patch, () => updateInspectionCommand(cancelPlanned, patch), undefined, {
+      // In the group of the batch: after its inspect, also when that waits. ifOpen keeps a plan completed elsewhere as it is.
+      planned.send(cancelPlanned, 'cancel', () => planCancelCommand(cancelPlanned), undefined, {
         ...target(hiveId, name),
         group: batchGroup(batch.id),
       });
@@ -249,7 +248,8 @@ function BatchRun({ batch, apiaryName, foreign }: { batch: Batch; apiaryName: st
         />
       </div>
       {conflictHint}
-      <SaveError error={planned.error} />
+      {/* 409: the plan was completed or cancelled elsewhere already, as the step wanted. */}
+      <SaveError error={statusOf(planned.error) === 409 ? null : planned.error} />
       <HiveStep
         key={`${now.batchInspectionHive.id}:${now.batchInspectionHive.skippedCount}:${steps}`}
         batch={batch}

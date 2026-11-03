@@ -50,6 +50,7 @@ func TestInspectionIfOpen(t *testing.T) {
 		{"cancel cancelled", "CANCELLED", cancel, http.StatusOK, false, "CANCELLED"},
 		{"reschedule cancelled", "CANCELLED", reschedule, http.StatusConflict, false, "CANCELLED"},
 		{"move date of cancelled", "CANCELLED", map[string]any{"date": later, "ifOpen": true}, http.StatusConflict, false, "CANCELLED"},
+		{"notes on cancelled", "CANCELLED", map[string]any{"notes": "überschrieben", "ifOpen": true}, http.StatusConflict, false, "CANCELLED"},
 		{"ifOpen false on completed", "COMPLETED", map[string]any{"status": "CANCELLED", "ifOpen": false}, http.StatusOK, true, "CANCELLED"},
 		{"without ifOpen on completed", "COMPLETED", map[string]any{"status": "CANCELLED"}, http.StatusOK, true, "CANCELLED"},
 		{"without ifOpen on cancelled", "CANCELLED", map[string]any{"date": later, "status": "SCHEDULED"}, http.StatusOK, true, "SCHEDULED"},

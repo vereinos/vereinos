@@ -11,7 +11,10 @@
 // plan:<apiaryId> at once; after the run the plans of its apiary are read
 // anew (keepPlans), for those who may edit its hives only. A delete that
 // went through takes the inspection out of insp: at once; after the run
-// the pages let go of it (onDeleted).
+// the pages let go of it (onDeleted). A batch inspection's cancel of a
+// plan closed elsewhere already counts as done (closedAlready); a move
+// that went through hands its updatedAt to the later records of the same
+// plan (followReschedule).
 import { RIGHT_WRITE } from '@/types';
 import { applyStep, type StoredBatch } from './batch-local';
 import { ApiError } from './api';
@@ -22,6 +25,7 @@ import {
   getSnapshot,
   groupOf,
   listCommands,
+  MAX_WAIT_MS,
   prune,
   queueState,
   type QueueEntry,
@@ -40,7 +44,6 @@ import { followPlan } from './plan-local';
 
 export const SYNC_EVERY_MS = 30_000;
 const FIRST_WAIT_MS = 30_000;
-const MAX_WAIT_MS = 10 * 60_000;
 
 export type Outcome = 'done' | 'retry' | 'pause' | 'account' | 'conflict';
 
@@ -87,6 +90,32 @@ export async function plansKeepable(apiaryId: string): Promise<boolean> {
   return role === 'OWNER' || role === 'EDITOR';
 }
 
+/**
+ * A batch inspection cancels the plan of a hive it inspected (ifOpen): a
+ * 409 says it was completed or cancelled elsewhere already, which is what
+ * the step wanted, so it counts as done, takes the plan off the device and
+ * holds back nothing.
+ */
+const closedAlready = (e: QueueEntry, status: number) => status === 409 && e.kind === 'plan.cancel' && e.group?.startsWith('batch:') === true;
+
+/**
+ * A move of a plan went through: the plan.record entries of the same plan
+ * put in after it without ifUpdatedAt take its new updatedAt, so they do not
+ * fail on the own move, but still on a change elsewhere after it. Changes
+ * entries too, as the run goes on with them.
+ */
+async function followReschedule(entries: QueueEntry[], index: number, answer: unknown): Promise<void> {
+  const updatedAt = (answer as { updatedAt?: unknown } | undefined)?.updatedAt;
+  if (typeof updatedAt !== 'string') return;
+  const moved = entries[index]!;
+  for (let j = index + 1; j < entries.length; j++) {
+    const r = entries[j]!;
+    if (r.kind !== 'plan.record' || r.path !== moved.path || r.state !== 'waiting' || r.body.ifUpdatedAt !== undefined) continue;
+    const next = { ...r, body: { ...r.body, ifUpdatedAt: updatedAt } };
+    if (await updateCommand(next)) entries[j] = next;
+  }
+}
+
 let options: SyncOptions = {};
 let running: Promise<void> | null = null;
 /**
@@ -109,7 +138,7 @@ async function run(force: boolean): Promise<void> {
   const deleted: string[] = [];
   let saved = false;
   try {
-    for (const e of entries) {
+    for (const [i, e] of entries.entries()) {
       if (e.state === 'conflict') {
         held.add(groupOf(e));
         continue;
@@ -139,8 +168,16 @@ async function run(force: boolean): Promise<void> {
         await followDelete(e).catch(() => undefined);
         if (e.kind === 'inspection.delete') deleted.push(inspectionOf(e.path));
         for (const apiaryId of await followPlan(e, answer).catch(() => [])) plans.add(apiaryId);
+        if (e.kind === 'plan.reschedule') await followReschedule(entries, i, answer);
         if (batch === null) await removeCommand(e.id);
         else await removeCommandInto<StoredBatch>(e.id, batchKey(batch), (b) => applyStep(b, e));
+        saved = true;
+        continue;
+      }
+      if (result === 'conflict' && closedAlready(e, status)) {
+        // A cancel needs no answer: the plan leaves plan: as after a success.
+        for (const apiaryId of await followPlan(e, undefined).catch(() => [])) plans.add(apiaryId);
+        await removeCommand(e.id);
         saved = true;
         continue;
       }

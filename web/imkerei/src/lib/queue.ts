@@ -16,6 +16,8 @@ const DAY = 24 * 60 * 60 * 1000;
 export const ENTRY_MAX_AGE_MS = 14 * DAY;
 /** A snapshot is dropped 7 days after it was stored. */
 export const SNAPSHOT_MAX_AGE_MS = 7 * DAY;
+/** The longest wait after a failed try (lib/sync.ts backoff). */
+export const MAX_WAIT_MS = 10 * 60_000;
 
 export const QUEUE_KINDS = [
   'inspection.create',
@@ -643,13 +645,28 @@ export async function refreshQueue(): Promise<void> {
 }
 
 /**
+ * The tries of an entry as a run can rely on them: attempts not a count
+ * starts at 0; a nextTryAt further ahead than the longest wait (the clock
+ * was set back) or not a time is no wait.
+ */
+function normalized(e: QueueEntry, now: number): QueueEntry {
+  const attempts = Number.isFinite(e.attempts) && e.attempts >= 0 ? e.attempts : 0;
+  const nextTryAt = Number.isFinite(e.nextTryAt) && e.nextTryAt <= now + MAX_WAIT_MS ? e.nextTryAt : 0;
+  return { ...e, state: e.state === 'sending' ? 'waiting' : e.state, attempts, nextTryAt };
+}
+
+/**
  * At the start of the app: old entries and snapshots go, an entry left
- * "sending" by a closed tab waits again.
+ * "sending" by a closed tab waits again, and broken tries are reset
+ * (normalized).
  */
 export async function initQueue(now = Date.now()): Promise<void> {
   try {
     await prune(now);
-    for (const e of await listCommands()) if (e.state === 'sending') await updateCommand({ ...e, state: 'waiting' });
+    for (const e of await listCommands()) {
+      const n = normalized(e, now);
+      if (n.state !== e.state || n.attempts !== e.attempts || n.nextTryAt !== e.nextTryAt) await updateCommand(n);
+    }
   } catch {
     // read below as it is
   }

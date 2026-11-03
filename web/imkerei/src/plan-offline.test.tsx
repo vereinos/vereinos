@@ -307,7 +307,7 @@ describe('the queue page', () => {
     app.container.remove();
 
     for (const [code, text] of [
-      [409, 'Durchsicht ist inzwischen erledigt oder abgesagt'],
+      [409, 'Die Durchsicht wurde inzwischen erledigt oder abgesagt. Prüfe die Planung am Volk'],
       [404, 'Durchsicht gibt es nicht mehr'],
     ] as const) {
       await putCommand({ ...entry!, state: 'conflict', status: code });

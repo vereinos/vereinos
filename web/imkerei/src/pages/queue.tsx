@@ -29,11 +29,14 @@ import type { InspectionCreateState } from '@/pages/inspection-form';
 
 const REASONS = [400, 403, 404, 409, 413];
 
-/** A move or cancel of a plan: 409 is the precondition ifOpen, 404 the inspection gone. */
+/** A move or cancel of a plan, or its completion by the round: 409 is the precondition ifOpen, 404 the inspection gone. */
 const PLAN_REASONS: Record<number, string> = { 404: 'queue.reason.planGone', 409: 'queue.reason.planClosed' };
 
 /** A planned inspection recorded offline: 409 is ifOpen or ifUpdatedAt, 404 the inspection gone. */
 const RECORD_REASONS: Record<number, string> = { 404: 'queue.reason.planGone', 409: 'queue.reason.planChanged' };
+
+/** Conflicts of a plan that the user resolves with "Record again" or "Discard": planNext says so. */
+const PLAN_CONFLICTS = new Set([PLAN_REASONS[409], RECORD_REASONS[409]]);
 
 /** An edit of an inspection: 409 is the precondition ifUpdatedAt, 404 the inspection gone. */
 const EDIT_REASONS: Record<number, string> = { 404: 'queue.reason.inspectionGone', 409: 'queue.reason.inspectionChanged' };
@@ -42,7 +45,8 @@ const EDIT_REASONS: Record<number, string> = { 404: 'queue.reason.inspectionGone
 const DELETE_REASONS: Record<number, string> = { 404: 'queue.reason.deleteGone', 409: 'queue.reason.inspectionChanged' };
 
 function reason(e: QueueEntry): string | null {
-  if (e.state === 'conflict' && (e.kind === 'plan.reschedule' || e.kind === 'plan.cancel') && PLAN_REASONS[e.status ?? 0]) {
+  const ofPlan = e.kind === 'plan.reschedule' || e.kind === 'plan.cancel' || (e.kind === 'inspection.update' && e.body.ifOpen === true);
+  if (e.state === 'conflict' && ofPlan && PLAN_REASONS[e.status ?? 0]) {
     return PLAN_REASONS[e.status!]!;
   }
   if (e.state === 'conflict' && e.kind === 'plan.record' && RECORD_REASONS[e.status ?? 0]) return RECORD_REASONS[e.status!]!;
@@ -115,7 +119,10 @@ function Entry({ entry, online, onDiscard }: { entry: QueueEntry; online: boolea
         {why && (
           <>
             <dt className="text-on-surface-variant">{t('queue.reasonTitle')}</dt>
-            <dd>{t(why)}</dd>
+            <dd>
+              {t(why)}
+              {PLAN_CONFLICTS.has(why) && ` ${t('queue.reason.planNext')}`}
+            </dd>
           </>
         )}
       </dl>

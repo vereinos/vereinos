@@ -86,10 +86,16 @@ export function createInspectionCommand(input: InspectionCreate): SaveCommand {
 /**
  * PATCH /api/inspections/{id}. ifUpdatedAt, the updatedAt the edit started
  * from: the module answers 409 when someone changed the inspection since,
- * instead of overwriting that change.
+ * instead of overwriting that change. ifOpen (the round completing a
+ * planned inspection): 409 when it is completed or cancelled by now.
  */
-export function updateInspectionCommand(id: string, patch: Partial<Omit<InspectionInput, 'hiveId'>>, ifUpdatedAt?: string): SaveCommand {
-  return command('inspection.update', 'PATCH', `/api/inspections/${encodeURIComponent(id)}`, plain({ ...patch, ifUpdatedAt }));
+export function updateInspectionCommand(
+  id: string,
+  patch: Partial<Omit<InspectionInput, 'hiveId'>>,
+  ifUpdatedAt?: string,
+  { ifOpen }: { ifOpen?: true } = {},
+): SaveCommand {
+  return command('inspection.update', 'PATCH', `/api/inspections/${encodeURIComponent(id)}`, plain({ ...patch, ifUpdatedAt, ifOpen }));
 }
 
 /**

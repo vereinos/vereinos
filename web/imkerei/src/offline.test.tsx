@@ -10,6 +10,7 @@ import {
   initQueue,
   listCommands,
   MAX_ENTRIES,
+  putCommand,
   putSnapshot,
   QueueFullError,
   type QueueEntry,
@@ -406,6 +407,41 @@ describe('the offline store', () => {
     expect(old.id).not.toBe(young.id);
     expect(await listCommands()).toEqual([]);
     expect(await snapshotKeys()).toEqual([]);
+  });
+
+  it('at the start broken tries and waits from a clock set back are reset; valid ones stay', async () => {
+    await bindAccount(ME);
+    const broken = await enqueue(create('h1', 1000), LABEL, 'h1');
+    const valid = await enqueue(create('h2', 2000), LABEL, 'h2');
+    await putCommand({ ...broken, attempts: NaN, nextTryAt: NOW.getTime() + DAY });
+    await putCommand({ ...valid, attempts: 2, nextTryAt: NOW.getTime() + 60_000 });
+    await initQueue(NOW.getTime());
+    const after = await listCommands();
+    expect(after.find((e) => e.id === broken.id)).toMatchObject({ attempts: 0, nextTryAt: 0, state: 'waiting' });
+    expect(after.find((e) => e.id === valid.id)).toMatchObject({ attempts: 2, nextTryAt: NOW.getTime() + 60_000 });
+    await putCommand({ ...valid, attempts: -1, nextTryAt: Infinity });
+    await initQueue(NOW.getTime());
+    expect((await listCommands()).find((e) => e.id === valid.id)).toMatchObject({ attempts: 0, nextTryAt: 0 });
+  });
+
+  it('a batch base of an apiary no longer listed goes once its group is empty', async () => {
+    await bindTab(ME);
+    const base = (id: string, apiaryId: string) => ({
+      key: `batch:${id}`,
+      at: NOW.toISOString(),
+      data: { id, name: id, apiaryId, status: 'DRAFT' as const, startedAt: null, createdAt: NOW.toISOString(), hives: [] },
+    });
+    await putSnapshot(base('bx', 'aX'));
+    await putSnapshot(base('by', 'aX'));
+    await putSnapshot(base('b1', 'a1'));
+    await enqueue(create('h1', 1000), LABEL, '', { group: 'batch:by' });
+    await saveApiaries({ apiaries: [apiary()], pendingMemberships: 0 }, NOW);
+    expect((await snapshotKeys()).filter((k) => k.startsWith('batch:')).sort()).toEqual(['batch:b1', 'batch:by']);
+
+    // After the run the group is empty: the next list lets it go.
+    for (const e of await listCommands()) await removeCommand(e.id);
+    await saveApiaries({ apiaries: [apiary()], pendingMemberships: 0 }, NOW);
+    expect((await snapshotKeys()).filter((k) => k.startsWith('batch:'))).toEqual(['batch:b1']);
   });
 
   it('snapshots older than 7 days do not show, even before they were dropped', async () => {
