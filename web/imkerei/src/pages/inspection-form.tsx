@@ -172,7 +172,7 @@ function NumberInput({
   name: NumberField;
   label: string;
   hint?: string;
-  /** Says where a carried value comes from. */
+  /** Marks a carried value; where it comes from says the note above the form. */
   carried?: string;
   max: number;
   register: UseFormRegister<Values>;
@@ -382,7 +382,7 @@ export function InspectionForm({
     formState: { errors, isDirty },
   } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: defaults(start, new Date(), carried, record) });
   const from = record?.from ? formatDate(record.from, i18n.language) : '';
-  const carriedHint = (n: NumberField) => (!cleared && carried.includes(n as CarriedField) ? t('inspection.record.carriedField', { date: from }) : undefined);
+  const carriedHint = (n: NumberField) => (!cleared && carried.includes(n as CarriedField) ? t('inspection.record.carriedField') : undefined);
   const clearCarried = () => {
     for (const k of carried) setValue(k, '', { shouldDirty: true });
     setCleared(true);

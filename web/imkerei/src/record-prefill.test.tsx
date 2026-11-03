@@ -101,7 +101,7 @@ describe('recording a planned inspection with network', () => {
     expect(app.text()).toContain('Vorbelegt aus der Durchsicht vom 27.10.2026: Rähmchen gesamt, Stärke, Honigrähmchen, Pollenrähmchen. Bitte prüfen.');
     const strength = field(app.container, 'Stärke');
     expect(document.getElementById(strength.getAttribute('aria-describedby')!.split(' ')[0]!)?.textContent).toContain(
-      'Übernommen aus der Durchsicht vom 27.10.2026.',
+      'Übernommen.',
     );
     // Findings of the day, brood, behaviour, notes and actions of the last one stay empty.
     expect(value(app.container, 'Königin gesehen')).toBe('');
@@ -315,7 +315,7 @@ describe('recording a planned inspection without network', () => {
     await until(() => !!card(app.container));
     const c = card(app.container)!;
     expect(value(c, 'Datum')).toBe('2026-11-03');
-    expect(c.textContent).toContain('Ohne Netz ist die Häufigkeit nicht bekannt – Tag selbst wählen.');
+    expect(c.textContent).toContain('Ohne Netz kennt die App den Abstand der Durchsichten nicht – bitte Tag wählen.');
   });
 
   it('is not there while a plan on the device lies after the day recorded', async () => {

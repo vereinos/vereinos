@@ -368,7 +368,7 @@
     "prefilled": "Vorbelegt mit der Durchsicht, die nicht angenommen wurde. Nach dem Speichern verschwindet sie aus der Warteschlange.",
     "record": {
       "carried": "Vorbelegt aus der Durchsicht vom {{date}}: {{fields}}. Bitte prüfen.",
-      "carriedField": "Übernommen aus der Durchsicht vom {{date}}.",
+      "carriedField": "Übernommen.",
       "clear": "Übernommene Werte leeren",
       "cleared": "Übernommene Werte geleert.",
       "field": {
@@ -1324,7 +1324,7 @@
     "title": "Nächste Durchsicht planen",
     "suggest_one": "Vorschlag: {{count}} Tag nach dieser Durchsicht",
     "suggest_other": "Vorschlag: {{count}} Tage nach dieser Durchsicht",
-    "unknown": "Ohne Netz ist die Häufigkeit nicht bekannt – Tag selbst wählen.",
+    "unknown": "Ohne Netz kennt die App den Abstand der Durchsichten nicht – bitte Tag wählen.",
     "plan": "Planen",
     "notNow": "Jetzt nicht",
     "planned": "Nächste Durchsicht für den {{date}} geplant."

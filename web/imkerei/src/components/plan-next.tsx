@@ -44,6 +44,7 @@ function useLaterPlan(hive: Hive, day: string, recorded: string | undefined): bo
   const online = !hive.offlineAt;
   const inspections = useInspections(online ? hive.id : undefined);
   const fromDevice = !online || inspections.isError;
+  // Called unconditionally to keep the hook order stable; disabled (and ignored) with network.
   const plans = useLocalPlans(hive.apiaryId, fromDevice);
   const later = (p: { id: string; hiveId: string; date: string }) => p.hiveId === hive.id && p.id !== recorded && localDay(p.date) > day;
   if (!fromDevice) return inspections.data?.some((i) => OPEN.has(i.status) && later(i));
