@@ -88,6 +88,12 @@ describe('service worker', () => {
     expect(sw.strategy(get('/assets/index-abc.js', 'cors', 'https://evil.example'), ORIGIN)).toBeNull();
   });
 
+  it('leaves the tiles of the map alone: no tiles in the cache of the device', () => {
+    const { sw } = load();
+    expect(sw.strategy(get('/15/17602/10965.png', 'no-cors', 'https://tile.openstreetmap.org'), ORIGIN)).toBeNull();
+    expect(sw.strategy(get('/15/17602/10965.png', 'no-cors', 'http://tiles-test2345.localhost:8399'), ORIGIN)).toBeNull();
+  });
+
   it('serves navigations as shell and build files from the cache', () => {
     const { sw } = load();
     expect(sw.strategy(get('/apiaries/a1', 'navigate'), ORIGIN)).toBe('shell');

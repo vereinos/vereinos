@@ -168,7 +168,9 @@ docker logs -f "$core" >"$out/testcore.log" 2>&1 &
 logpids="$logpids $!"
 # Hardened as the supervisor starts modules (core/internal/supervisor/compose.go),
 # without egress (the network of the test core is internal) and with
-# the data in a tmpfs, so every run starts empty.
+# the data in a tmpfs, so every run starts empty. The map loads its tiles
+# from the test core (TileHost in core/cmd/vos-testcore/tiles.go), never
+# from tile.openstreetmap.org. Other modules ignore IMKEREI_MAP_TILES.
 docker run -d --rm --name "$mod" --network "container:$core" --user 65532:65532 \
 	--read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --init \
 	--memory "${memory:-64}m" --memory-swap "${memory:-64}m" --cpus "${cpus:-0.5}" \
@@ -176,6 +178,7 @@ docker run -d --rm --name "$mod" --network "container:$core" --user 65532:65532 
 	-e VOS_MODULE_ID="$module" -e VOS_MODULE_VERSION=browsercheck -e VOS_MODULE_URL="$module_url" \
 	-e VOS_OIDC_ISSUER=http://localhost:8399 -e VOS_OIDC_CLIENT_ID="$module" \
 	-e VOS_OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret -e VOS_CORE_URL=http://127.0.0.1:8399 \
+	-e IMKEREI_MAP_TILES='http://tiles-test2345.localhost:8399/{z}/{x}/{y}.png' \
 	-v "$secretshost/module:/run/secrets/oidc_client_secret:ro" \
 	"$tag/$module" >/dev/null 2>>"$out/build.log" ||
 	setup_failed "Das Modul $module ließ sich nicht starten (siehe build.log)."

@@ -12,6 +12,14 @@ export * from './boxes';
 export const RIGHT_READ = 'imkerei.staende.lesen';
 export const RIGHT_WRITE = 'imkerei.staende.schreiben';
 
+/** The tile server from GET /api/me (IMKEREI_MAP_TILES). */
+export interface MapConfig {
+  /** URL with {z}, {x} and {y}. */
+  tiles: string;
+  /** Plain text of a tile host of one's own; null: the credit of OpenStreetMap. */
+  attribution: string | null;
+}
+
 export interface Me {
   name: string;
   rights: string[];
@@ -19,6 +27,8 @@ export interface Me {
   coreUrl: string;
   /** What the offline queue is bound to (a hash of the account, never its subject). */
   account?: string;
+  /** The tile server of the map; null when it is off, missing from the offline store (no map without network). */
+  map?: MapConfig | null;
   /** Set when this comes from the offline store: when it was stored (ISO). */
   offlineAt?: string;
   /**

@@ -381,6 +381,32 @@ func TestVosRecords(t *testing.T) {
 	if !slices.Contains(storages, "memory") {
 		t.Error("the sessions in memory are not in /vos/records")
 	}
+	// The map of 2h-i: the tile host sees the place, the module keeps nothing.
+	found := false
+	for i, rec := range out.Records {
+		if rec.ID != "map-tiles" {
+			continue
+		}
+		found = true
+		if rec.Storage != "browser" {
+			t.Errorf("map-tiles storage = %q", rec.Storage)
+		}
+		for field, want := range map[string]map[string]string{
+			"purpose":    {"de": "Kartenanzeige des Stand-Orts auf Klick", "en": "on a map on a click"},
+			"recipients": {"de": "OpenStreetMap Foundation, UK", "en": "OpenStreetMap Foundation, UK"},
+			"retention":  {"de": "beim Kachel-Host nach dessen Datenschutzerklärung", "en": "at the tile host by its privacy policy"},
+		} {
+			text := raw.Records[i][field].(map[string]any)
+			for lang, w := range want {
+				if got, _ := text[lang].(string); !strings.Contains(got, w) {
+					t.Errorf("map-tiles %s (%s) = %q, want %q", field, lang, got, w)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Error("map-tiles is not in /vos/records")
+	}
 	// The browser deletes expired entries only when the module opens or syncs:
 	// the retention says so instead of promising "at most".
 	for i, rec := range out.Records {

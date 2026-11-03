@@ -223,6 +223,18 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 	if rights == nil {
 		rights = []string{}
 	}
+	type mapOut struct {
+		Tiles string `json:"tiles"`
+		// Attribution is plain text; null is the credit of OpenStreetMap.
+		Attribution *string `json:"attribution"`
+	}
+	var m *mapOut
+	if s.Map != nil {
+		m = &mapOut{Tiles: s.Map.Tiles}
+		if s.Map.Attribution != "" {
+			m.Attribution = &s.Map.Attribution
+		}
+	}
 	writeJSON(w, http.StatusOK, struct {
 		Name   string   `json:"name"`
 		Rights []string `json:"rights"`
@@ -230,7 +242,9 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 		CoreURL string `json:"coreUrl"`
 		// Account binds the offline queue of the UI to this account.
 		Account string `json:"account"`
-	}{sess.Name, rights, s.CorePublicURL, offlineAccount(sess.Sub)})
+		// Map is where the browser loads the map from; null without a map.
+		Map *mapOut `json:"map"`
+	}{sess.Name, rights, s.CorePublicURL, offlineAccount(sess.Sub), m})
 }
 
 // fail answers err: 400 for validation, 404 for rows out of reach or none,

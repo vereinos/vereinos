@@ -12,6 +12,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
+	"codeberg.org/oerm/vereinos/modules/imkerei/internal/webui"
 )
 
 func TestLoginRedirect(t *testing.T) {
@@ -171,7 +172,8 @@ func TestLogout(t *testing.T) {
 }
 
 // TestUI: the app routes go to the web UI (built or not), without a
-// session and without a CSP of its own; the server's paths stay its own.
+// session, the shell with its CSP (without a build none, the ingress sets
+// its default); the server's paths stay its own.
 func TestUI(t *testing.T) {
 	e := newEnv(t)
 	for _, path := range []string{"/", "/apiaries", "/hives/x/edit", "/inspections/x"} {
@@ -182,7 +184,11 @@ func TestUI(t *testing.T) {
 			t.Errorf("%s: %d %s", path, w.Code, w.Body.String())
 		}
 		h := w.Header()
-		if h.Get("Content-Security-Policy") != "" || h.Get("Cache-Control") != "no-store" || h.Get("X-Content-Type-Options") != "nosniff" {
+		csp := ""
+		if built {
+			csp = webui.CSP(issuer, "")
+		}
+		if h.Get("Content-Security-Policy") != csp || h.Get("Cache-Control") != "no-store" || h.Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("%s: headers %v", path, h)
 		}
 	}

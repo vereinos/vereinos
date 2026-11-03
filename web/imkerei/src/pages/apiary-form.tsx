@@ -1,20 +1,27 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/apiaries/components/apiary-form.tsx and schema.ts,
-// create-apiary-page.tsx and edit-apiary-page.tsx; without photo and map.
+// create-apiary-page.tsx and edit-apiary-page.tsx; without photo. The map
+// is components/apiary-map.tsx.
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
+import { LocateFixed, MapPinOff } from 'lucide-react';
+import { useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router';
 import { z } from 'zod';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
-import { useApiary, useCreateApiary, useUpdateApiary } from '@/api/hooks';
+import { keys, useApiary, useCreateApiary, useMe, useUpdateApiary } from '@/api/hooks';
+import { ApiaryMap } from '@/components/apiary-map';
 import { Field, selectClass } from '@/components/field';
 import { PageHeader } from '@/components/page';
 import { ErrorView, ForbiddenPage, Loading, MutationError } from '@/components/states';
+import { useLocate } from '@/lib/locate';
+import { coordinateText, type LatLng, placeOf, startView } from '@/lib/map';
 import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/permissions';
-import { type Apiary, type ApiaryInput, INSPECTION_TYPES } from '@/types';
+import { type Apiary, type ApiaryInput, type ApiaryList, INSPECTION_TYPES } from '@/types';
 
 /** A decimal in range, or empty; "," counts as decimal point. */
 function coordinate(limit: number) {
@@ -68,6 +75,8 @@ function ApiaryForm({
   const {
     register,
     handleSubmit,
+    setValue,
+    watch,
     formState: { errors },
   } = useForm<Values>({
     resolver: zodResolver(schema),
@@ -79,6 +88,25 @@ function ApiaryForm({
       inspectionType: initial?.settings.inspectionType ?? 'data_driven',
     },
   });
+  const latitude = watch('latitude');
+  const longitude = watch('longitude');
+  // The marker stays where it was while a field is half typed.
+  const place = placeOf(latitude, longitude);
+  const shown = useRef<LatLng | null>(null);
+  if (place !== undefined) shown.current = place;
+  const setPlace = (p: LatLng | null) => {
+    const opts = { shouldDirty: true, shouldValidate: true, shouldTouch: true };
+    setValue('latitude', p ? coordinateText(p[0]) : '', opts);
+    setValue('longitude', p ? coordinateText(p[1]) : '', opts);
+  };
+  const locate = useLocate(setPlace);
+  const mapConfig = useMe().data?.map ?? null;
+  // Only the list already loaded: the form fetches nothing for the map.
+  const qc = useQueryClient();
+  const own = (qc.getQueryData<ApiaryList>(keys.apiaries)?.apiaries ?? [])
+    .filter((a) => a.role === 'OWNER' && a.id !== initial?.id)
+    .map((a): LatLng | null => (a.latitude !== null && a.longitude !== null ? [a.latitude, a.longitude] : null));
+  const hasPlace = latitude.trim() !== '' || longitude.trim() !== '';
   return (
     <form noValidate onSubmit={handleSubmit((v) => onSubmit(toInput(v)))} className="flex flex-col gap-4">
       <Field label={t('apiary.field.name')} error={errors.name}>
@@ -95,6 +123,38 @@ function ApiaryForm({
           <Input inputMode="decimal" autoComplete="off" {...register('longitude')} />
         </Field>
       </div>
+      {(locate.supported || hasPlace) && (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap gap-2">
+            {locate.supported && (
+              <Button type="button" variant="outline" onClick={locate.start} disabled={locate.busy}>
+                <LocateFixed aria-hidden="true" />
+                {locate.busy ? t('apiary.map.locating') : t('apiary.map.locate')}
+              </Button>
+            )}
+            {hasPlace && (
+              <Button type="button" variant="outline" onClick={() => setPlace(null)}>
+                <MapPinOff aria-hidden="true" />
+                {t('apiary.map.remove')}
+              </Button>
+            )}
+          </div>
+          {locate.error && (
+            <p role="alert" className="text-body-medium text-error">
+              {t(locate.error === 'denied' ? 'apiary.map.locateDenied' : 'apiary.map.locateFailed')}
+            </p>
+          )}
+        </div>
+      )}
+      {mapConfig && online && (
+        <ApiaryMap
+          config={mapConfig}
+          marker={shown.current}
+          view={startView(shown.current, own)}
+          openLabel={t('apiary.map.choose')}
+          onPick={setPlace}
+        />
+      )}
       <Field label={t('apiary.field.inspectionType')} hint={t('apiary.field.inspectionTypeHint')}>
         <select className={selectClass()} {...register('inspectionType')}>
           {INSPECTION_TYPES.map((type) => (

@@ -1,0 +1,108 @@
+import type { Locator, Request } from '@playwright/test';
+import { env } from '../../src/env.ts';
+import { expect, test } from '../../src/check.ts';
+import { names, signIn, t } from './steps.ts';
+
+/** The tile host of the test core (core/cmd/vos-testcore/tiles.go, IMKEREI_MAP_TILES in scripts/browsercheck). */
+const TILE_HOST = 'tiles-test2345.localhost:8399';
+
+// 2h-i: the place of a new apiary chosen on the map, then the map on its
+// page. No tile request before the click; every tile request carries the
+// origin of the module as Referer (strict-origin, against the no-referrer
+// of the ingress); the CSP with the foreign tile host lets the tiles through.
+test('Karte', async ({ page, vos }, info) => {
+  const n = names(info, 'Karte');
+  const tiles: Request[] = [];
+  page.on('request', (r) => {
+    if (new URL(r.url()).host === TILE_HOST) tiles.push(r);
+  });
+  await signIn(page, vos);
+
+  const create = new RegExp(`^(${t('apiary.create')}|${t('apiary.createFirst')})$`);
+  await page.getByRole('link', { name: create }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: t('apiary.createTitle') })).toBeVisible();
+  await page.getByLabel(t('apiary.field.name'), { exact: true }).fill(n.apiary);
+  const choose = page.getByRole('button', { name: t('apiary.map.choose'), exact: true });
+  await expect(choose).toBeVisible();
+  await expect(page.getByText(t('apiary.map.hint', { host: TILE_HOST }))).toBeVisible();
+  await vos.check('Stand anlegen, Karte noch zu');
+  expect(tiles, 'tile requests before the click').toHaveLength(0);
+
+  await choose.click();
+  const picker = page.getByRole('region', { name: t('apiary.map.labelEdit') });
+  await expect(picker).toBeVisible();
+  await expect(picker.locator('img.leaflet-tile-loaded').first()).toBeVisible();
+  // A tap on the phone, a click on the desktop. The map goes to the middle
+  // of the screen first: on the phone the menu bar covers the bottom, and
+  // the locator checks that nothing covers the spot.
+  await picker.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const box = (await picker.boundingBox())!;
+  const spot = { position: { x: box.width / 2 + 24, y: box.height / 2 + 16 } };
+  if (info.project.use.hasTouch) await picker.tap(spot);
+  else await picker.click(spot);
+  await expect(picker.locator('.apiary-map-marker')).toBeVisible();
+  const latitude = page.getByLabel(t('apiary.field.latitude'), { exact: true });
+  const longitude = page.getByLabel(t('apiary.field.longitude'), { exact: true });
+  await expect(latitude).toHaveValue(/^-?\d{1,2}(\.\d{1,6})?$/);
+  await expect(longitude).toHaveValue(/^-?\d{1,3}(\.\d{1,6})?$/);
+  await expectTokens(picker);
+  await vos.check('Ort auf der Karte gewählt');
+
+  await page.getByRole('button', { name: t('action.create'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: n.apiary })).toBeVisible();
+  await expect(page.getByText(t('apiary.field.coordinates'), { exact: true })).toBeVisible();
+  await expect(page.getByText(t('apiary.noCoordinates'))).toHaveCount(0);
+  const before = tiles.length;
+  const show = page.getByRole('button', { name: t('apiary.map.show'), exact: true });
+  await expect(show).toBeVisible();
+  await vos.check('Stand mit Kartenknopf');
+  expect(tiles.length, 'tile requests before "Karte anzeigen"').toBe(before);
+
+  await show.click();
+  const map = page.getByRole('region', { name: t('apiary.map.label') });
+  await expect(map).toBeVisible();
+  await expect(map.locator('img.leaflet-tile-loaded').first()).toBeVisible();
+  await expect(map.locator('.apiary-map-marker')).toBeVisible();
+  const credit = map.locator('.leaflet-control-attribution');
+  await expect(credit).toContainText(`© ${t('apiary.map.osm')}`);
+  await expect(credit.getByRole('link', { name: t('apiary.map.osm') })).toHaveAttribute('href', 'https://www.openstreetmap.org/copyright');
+  await expectTokens(map);
+  await vos.check('Karte am Stand');
+
+  // The shell of the module allows images from the tile host (the CSP of
+  // the report is that of the first answer, the redirect of /login).
+  const csp = await page.evaluate(async () => (await fetch('/apiaries', { cache: 'no-store' })).headers.get('content-security-policy'));
+  expect(csp).toContain(`img-src 'self' http://${TILE_HOST};`);
+
+  expect(tiles.length).toBeGreaterThan(before);
+  const origin = new URL(env.moduleURL).origin + '/';
+  for (const r of tiles) {
+    expect((await r.allHeaders())['referer'], r.url()).toBe(origin);
+  }
+});
+
+/**
+ * The controls of the map carry the M3 tokens, not Leaflet's own colours.
+ * leaflet.css is loaded with the map, after the CSS of the module, and
+ * wins every tie of specificity (it made the attribution bar white in the
+ * dark theme). Compared with the token as the browser resolves it.
+ */
+async function expectTokens(map: Locator) {
+  const parts: [string, string, string, string][] = [
+    ['.leaflet-control-attribution', 'background-color', 'var(--color-surface-container)', 'attribution'],
+    ['.leaflet-control-attribution', 'color', 'var(--color-on-surface)', 'attribution text'],
+    ['.leaflet-bar a', 'background-color', 'var(--color-surface-container)', 'zoom button'],
+    ['.leaflet-bar', 'border-top-color', 'var(--color-outline)', 'zoom bar'],
+  ];
+  const seen = await map.evaluate((el, parts) => {
+    const probe = el.appendChild(document.createElement('span'));
+    const out = parts.map(([sel, prop, token, part]) => {
+      probe.style.setProperty(prop, token);
+      const want = getComputedStyle(probe).getPropertyValue(prop);
+      return { part, want, got: getComputedStyle(el.querySelector(sel)!).getPropertyValue(prop) };
+    });
+    probe.remove();
+    return out;
+  }, parts);
+  for (const { part, got, want } of seen) expect(got, part).toBe(want);
+}
