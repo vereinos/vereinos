@@ -1,8 +1,8 @@
 import { act } from 'react';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { ADMIN_DESTINATIONS } from '@/components/destinations';
 import { apiMember, byText, renderMembersApp, type } from '@/test/members';
-import { calls, click, flush, jsonResponse, rightsOnly, stubApi } from '@/test/render';
+import { calls, click, flush, jsonResponse, rightsOnly, stubApi, warmUp } from '@/test/render';
 import { DRAFT_KEY } from '@/lib/inbox-admin';
 
 const ADMIN = '/api/v1/inbox/admin';
@@ -23,6 +23,10 @@ function entry(id: string, doc: string, given: string, family: string, reason: s
     listedAt: '2026-10-20T08:00:00Z',
   };
 }
+
+// The first test, whichever it is, takes 4-6 times as long as the next
+// ones (docs/tests-unter-last.md).
+beforeAll(() => warmUp('/verwaltung/postfach', INBOX_ONLY));
 
 const live = (root: Element) => [...root.querySelectorAll('main [aria-live]')].map((e) => e.textContent).join(' ');
 
