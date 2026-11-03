@@ -15,9 +15,11 @@ const ITEMS: readonly NavItem[] = [
   { to: '/', labelKey: 'nav.overview', icon: 'home', right: RIGHT_READ },
   { to: '/apiaries', labelKey: 'nav.apiaries', icon: 'map', right: RIGHT_READ },
   { to: '/hives', labelKey: 'nav.hives', icon: 'list', right: RIGHT_READ },
-  { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', right: RIGHT_READ },
+  // Before Futtersorten: with the print right <vos-nav> shows four entries and puts the rest under "Mehr",
+  // and the stock is used more often than the feed types.
   // Short: <vos-nav> has one text per entry and the mobile bar cuts long ones; the page carries the full name.
   { to: '/inventory', labelKey: 'nav.inventory', icon: 'inventory', right: RIGHT_READ },
+  { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', right: RIGHT_READ },
   { to: '/medicine-records', labelKey: 'nav.medicineRecords', icon: 'description', right: RIGHT_PRINT },
 ];
 

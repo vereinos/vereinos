@@ -56,8 +56,8 @@ describe('module menu', () => {
       { label: 'Übersicht', href: '/', icon: 'home', current: null },
       { label: 'Stände', href: '/apiaries', icon: 'map', current: 'page' },
       { label: 'Völker', href: '/hives', icon: 'list', current: null },
-      { label: 'Futtersorten', href: '/feed-types', icon: 'drop', current: null },
       { label: 'Lager', href: '/inventory', icon: 'inventory', current: null },
+      { label: 'Futtersorten', href: '/feed-types', icon: 'drop', current: null },
     ]);
   });
 
@@ -65,13 +65,13 @@ describe('module menu', () => {
     seeded();
     const app = await renderApp({ path: '/apiaries', language: 'en' });
     expect(nav(app)?.getAttribute('lang')).toBe('en');
-    expect(entries(app).map((e) => e.label)).toEqual(['Overview', 'Apiaries', 'Hives', 'Feed types', 'Stock']);
+    expect(entries(app).map((e) => e.label)).toEqual(['Overview', 'Apiaries', 'Hives', 'Stock', 'Feed types']);
   });
 
   it.each([
-    ['read and write', [RIGHT_READ, RIGHT_WRITE], ['Übersicht', 'Stände', 'Völker', 'Futtersorten', 'Lager']],
-    ['read only', [RIGHT_READ], ['Übersicht', 'Stände', 'Völker', 'Futtersorten', 'Lager']],
-    ['read and print', [RIGHT_READ, PRINT], ['Übersicht', 'Stände', 'Völker', 'Futtersorten', 'Lager', 'Bestandsbuch']],
+    ['read and write', [RIGHT_READ, RIGHT_WRITE], ['Übersicht', 'Stände', 'Völker', 'Lager', 'Futtersorten']],
+    ['read only', [RIGHT_READ], ['Übersicht', 'Stände', 'Völker', 'Lager', 'Futtersorten']],
+    ['read and print', [RIGHT_READ, PRINT], ['Übersicht', 'Stände', 'Völker', 'Lager', 'Futtersorten', 'Bestandsbuch']],
     ['print without the right to read', [RIGHT_WRITE, PRINT], ['Bestandsbuch']],
     ['no rights', [], []],
   ])('entries follow the rights: %s', async (_, rights, want) => {

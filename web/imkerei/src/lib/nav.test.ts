@@ -10,12 +10,12 @@ const PRINT = 'imkerei.nachweise.drucken';
 describe('navItems', () => {
   it.each([
     ['nothing', [], []],
-    ['read', [READ], ['/', '/apiaries', '/hives', '/feed-types', '/inventory']],
-    ['read and write', [READ, WRITE], ['/', '/apiaries', '/hives', '/feed-types', '/inventory']],
+    ['read', [READ], ['/', '/apiaries', '/hives', '/inventory', '/feed-types']],
+    ['read and write', [READ, WRITE], ['/', '/apiaries', '/hives', '/inventory', '/feed-types']],
     ['write only', [WRITE], []],
     ['print only', [PRINT], ['/medicine-records']],
-    ['read and print', [READ, PRINT], ['/', '/apiaries', '/hives', '/feed-types', '/inventory', '/medicine-records']],
-    ['read, write and print', [READ, WRITE, PRINT], ['/', '/apiaries', '/hives', '/feed-types', '/inventory', '/medicine-records']],
+    ['read and print', [READ, PRINT], ['/', '/apiaries', '/hives', '/inventory', '/feed-types', '/medicine-records']],
+    ['read, write and print', [READ, WRITE, PRINT], ['/', '/apiaries', '/hives', '/inventory', '/feed-types', '/medicine-records']],
     ['write and print', [WRITE, PRINT], ['/medicine-records']],
   ])('%s', (_, rights, want) => {
     expect(navItems(rights).map((i) => i.to)).toEqual(want);
@@ -26,8 +26,8 @@ describe('navItems', () => {
       { to: '/', labelKey: 'nav.overview', icon: 'home', right: READ },
       { to: '/apiaries', labelKey: 'nav.apiaries', icon: 'map', right: READ },
       { to: '/hives', labelKey: 'nav.hives', icon: 'list', right: READ },
-      { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', right: READ },
       { to: '/inventory', labelKey: 'nav.inventory', icon: 'inventory', right: READ },
+      { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', right: READ },
     ]);
     expect(navItems([READ, PRINT]).at(-1)).toEqual({
       to: '/medicine-records',
