@@ -16,7 +16,7 @@ import { Field, selectClass } from '@/components/field';
 import { useOfflineReason } from '@/components/offline-reason';
 import { MutationError } from '@/components/states';
 import { dayToISO, localDay, toInstant } from '@/lib/format';
-import { toBaseQuantity } from '@/lib/stock-units';
+import { toBaseQuantity, tooPrecise } from '@/lib/stock-units';
 import {
   DISPLAY_UNITS,
   MAX_STOCK_LOT,
@@ -50,7 +50,8 @@ const schema = z
     const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
     const purchase = v.type === 'PURCHASE';
     const q = toBaseQuantity(v.quantity, v.displayUnit);
-    if (q === null || !(q > 0)) issue('quantity', 'validation.amount');
+    if (tooPrecise(v.quantity, v.displayUnit)) issue('quantity', 'validation.stockPrecision');
+    else if (q === null || !(q > 0)) issue('quantity', 'validation.amount');
     else if (q > MAX_STOCK_QUANTITY) issue('quantity', 'validation.stockTooLarge');
     if (!purchase && v.direction === '') issue('direction', 'validation.direction');
     if (!DAY.test(v.date)) issue('date', 'validation.date');

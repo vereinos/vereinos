@@ -42,6 +42,13 @@ function card(root: ParentNode, name: string): HTMLElement {
   return li;
 }
 
+/** The select of the unit the minimum is typed in. */
+function minUnit(root: ParentNode, name = 'Einheit des Mindestbestands'): HTMLSelectElement {
+  const el = root.querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`);
+  if (!el) throw new Error('no unit of the minimum');
+  return el;
+}
+
 function groups(select: HTMLSelectElement) {
   return Object.fromEntries([...select.querySelectorAll('optgroup')].map((g) => [g.label, [...g.querySelectorAll('option')].map((o) => o.text)]));
 }
@@ -105,7 +112,9 @@ describe('the stock page', () => {
     await type(select, MINE.id);
     expect(field(d, 'Name').value).toBe('Oxalsäure 3,5 %');
     expect(field<HTMLSelectElement>(d, 'Einheit').value).toBe('ml');
-    await type(field(d, 'Mindestbestand in ml (optional)'), '0,35');
+    expect(minUnit(d).value).toBe('ml');
+    expect([...minUnit(d).options].map((o) => o.text)).toEqual(['l', 'ml']);
+    await type(field(d, 'Mindestbestand (optional)'), '0,35');
     await type(field(d, 'Notiz (optional)'), ' Kühl lagern ');
     await submit(d, 'Speichern');
     expect(server.lastBody('POST', '/api/inventory/items')).toEqual({
@@ -124,6 +133,8 @@ describe('the stock page', () => {
     await type(select, BUILTIN_PRODUCTS[2]!.id);
     expect(field(d, 'Name').value).toBe('Apivar');
     expect(field<HTMLSelectElement>(d, 'Einheit').value).toBe('pcs');
+    expect([...minUnit(d).options].map((o) => o.text)).toEqual(['Stk.']);
+    await type(field(d, 'Mindestbestand (optional)'), '');
     await submit(d, 'Speichern');
     expect(server.lastBody('POST', '/api/inventory/items')).toMatchObject({ unit: 'pcs', treatmentProductId: BUILTIN_PRODUCTS[2]!.id });
     expect(server.lastBody('POST', '/api/inventory/items')).not.toHaveProperty('catalogId');
@@ -151,7 +162,7 @@ describe('the stock page', () => {
     await type(field(d, 'Lieferant'), ' Apotheke am Markt ');
     await type(field(d, 'Charge'), 'AB12');
     await type(field(d, 'Ablaufdatum (optional)'), '2027-05-31');
-    await type(field(d, 'Gesamtpreis in € (optional)'), '12,50');
+    await type(field(d, 'Gesamtpreis (optional)'), '12,50');
     await submit(d, 'Buchen');
     expect(server.lastBody('POST', `/api/inventory/items/${ITEM.id}/movements`)).toEqual({
       type: 'PURCHASE',
@@ -182,6 +193,10 @@ describe('the stock page', () => {
       await submit(d, 'Buchen');
       expect(d.textContent).toContain('Bitte eine Menge größer als 0 angeben');
     }
+    await type(field(d, 'Menge'), '1,12345678901234567');
+    await type(field<HTMLSelectElement>(d, 'Einheit'), 'l');
+    await submit(d, 'Buchen');
+    expect(d.textContent).toContain('Zu viele Nachkommastellen');
     await type(field(d, 'Menge'), '1000001');
     await type(field<HTMLSelectElement>(d, 'Einheit'), 'l');
     await submit(d, 'Buchen');
@@ -230,6 +245,70 @@ describe('the stock page', () => {
     });
   });
 
+  it('a minimum of "2" l from the catalog sends 2000; before a medicine there is no unit', async () => {
+    const server = new FakeServer().install();
+    seed(server, []);
+    const app = await renderApp({ path: '/inventory' });
+    await click(button(app.container, 'Posten anlegen'));
+    const d = dialog();
+    expect(minUnit(d).disabled).toBe(true);
+    await type(field<HTMLSelectElement>(d, 'Zugelassenes Mittel'), 'formivar-60');
+    expect(minUnit(d).disabled).toBe(false);
+    expect(minUnit(d).value).toBe('ml');
+    await type(field(d, 'Mindestbestand (optional)'), '1,12345678901234567');
+    await type(minUnit(d), 'l');
+    await submit(d, 'Speichern');
+    expect(d.textContent).toContain('Zu viele Nachkommastellen');
+    expect(server.sent).toEqual([]);
+    await type(field(d, 'Mindestbestand (optional)'), '2');
+    await submit(d, 'Speichern');
+    expect(server.lastBody('POST', '/api/inventory/items')).toMatchObject({ unit: 'ml', catalogId: 'formivar-60', minQuantity: 2000 });
+    expect(card(app.container, 'Formivar 60 % ad us. vet.').textContent).toContain('Mindestbestand: 2 l');
+  });
+
+  it('the minimum starts in the unit of the card; unchanged it is not sent, a new unit is', async () => {
+    const server = new FakeServer().install();
+    seed(server, [{ ...ITEM, minQuantity: 2000 }]);
+    const app = await renderApp({ path: '/inventory' });
+    await click(button(app.container, 'Oxalsäure 3,5 % bearbeiten'));
+    let d = dialog();
+    expect(field(d, 'Mindestbestand (optional)').value).toBe('2');
+    expect(minUnit(d).value).toBe('l');
+    await submit(d, 'Speichern');
+    expect(server.lastBody('PATCH', `/api/inventory/items/${ITEM.id}`)).toEqual({ name: 'Oxalsäure 3,5 %', notes: null });
+
+    await click(button(app.container, 'Oxalsäure 3,5 % bearbeiten'));
+    d = dialog();
+    await type(minUnit(d), 'ml');
+    await submit(d, 'Speichern');
+    expect(server.lastBody('PATCH', `/api/inventory/items/${ITEM.id}`)).toEqual({ name: 'Oxalsäure 3,5 %', notes: null, minQuantity: 2 });
+
+    await click(button(app.container, 'Oxalsäure 3,5 % bearbeiten'));
+    d = dialog();
+    expect(field(d, 'Mindestbestand (optional)').value).toBe('2');
+    expect(minUnit(d).value).toBe('ml');
+    await type(field(d, 'Mindestbestand (optional)'), '0,0000001');
+    await submit(d, 'Speichern');
+    expect(d.textContent).toContain('Zu viele Nachkommastellen');
+    await type(field(d, 'Mindestbestand (optional)'), '1,5');
+    await type(minUnit(d), 'l');
+    await submit(d, 'Speichern');
+    expect(server.lastBody('PATCH', `/api/inventory/items/${ITEM.id}`)).toEqual({ name: 'Oxalsäure 3,5 %', notes: null, minQuantity: 1500 });
+  });
+
+  it('a stored minimum finer than 6 places stays as it is when not changed', async () => {
+    const server = new FakeServer().install();
+    seed(server, [{ ...POWDER, minQuantity: 1e-7 }]);
+    const app = await renderApp({ path: '/inventory' });
+    await click(button(app.container, 'Varroxal bearbeiten'));
+    const d = dialog();
+    expect(field(d, 'Mindestbestand (optional)').value).toBe('0,0000001');
+    expect(minUnit(d).value).toBe('g');
+    await type(field(d, 'Name'), 'Varroxal neu');
+    await submit(d, 'Speichern');
+    expect(server.lastBody('PATCH', `/api/inventory/items/${POWDER.id}`)).toEqual({ name: 'Varroxal neu', notes: null });
+  });
+
   it('changing only the note sends no minQuantity; the minimum shows unrounded', async () => {
     const server = new FakeServer().install();
     seed(server, [{ ...ITEM, minQuantity: 0.35, notes: 'alt' }]);
@@ -239,7 +318,7 @@ describe('the stock page', () => {
     expect(c.textContent).toContain('Mindestbestand: 0,35 ml');
     await click(button(app.container, 'Oxalsäure 3,5 % bearbeiten'));
     let d = dialog();
-    expect(field(d, 'Mindestbestand in ml (optional)').value).toBe('0,35');
+    expect(field(d, 'Mindestbestand (optional)').value).toBe('0,35');
     expect(field<HTMLTextAreaElement>(d, 'Notiz (optional)').value).toBe('alt');
     await type(field<HTMLTextAreaElement>(d, 'Notiz (optional)'), 'neu');
     await submit(d, 'Speichern');
@@ -247,7 +326,7 @@ describe('the stock page', () => {
 
     await click(button(app.container, 'Oxalsäure 3,5 % bearbeiten'));
     d = dialog();
-    await type(field(d, 'Mindestbestand in ml (optional)'), '');
+    await type(field(d, 'Mindestbestand (optional)'), '');
     await type(field<HTMLTextAreaElement>(d, 'Notiz (optional)'), '');
     await submit(d, 'Speichern');
     expect(server.lastBody('PATCH', `/api/inventory/items/${ITEM.id}`)).toEqual({ name: 'Oxalsäure 3,5 %', notes: null, minQuantity: null });
@@ -255,7 +334,7 @@ describe('the stock page', () => {
 
     await click(button(app.container, 'Oxalsäure 3,5 % bearbeiten'));
     d = dialog();
-    await type(field(d, 'Mindestbestand in ml (optional)'), '1500,5');
+    await type(field(d, 'Mindestbestand (optional)'), '1500,5');
     await submit(d, 'Speichern');
     expect(server.lastBody('PATCH', `/api/inventory/items/${ITEM.id}`)).toEqual({ name: 'Oxalsäure 3,5 %', notes: null, minQuantity: 1500.5 });
     expect(card(app.container, 'Oxalsäure 3,5 %').textContent).toContain('Mindestbestand: 1,501 l');

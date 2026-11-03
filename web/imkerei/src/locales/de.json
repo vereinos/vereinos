@@ -83,6 +83,7 @@
     "stockName": "Bitte 1 bis 100 Zeichen angeben.",
     "stockQuantity": "Bitte eine Zahl ab 0 angeben, z. B. 2,5, oder das Feld leer lassen.",
     "stockTooLarge": "Diese Menge ist zu groß.",
+    "stockPrecision": "Zu viele Nachkommastellen: in g, ml und Stück höchstens 6, in kg und l höchstens 9.",
     "price": "Bitte einen Betrag ab 0 angeben, z. B. 12,50, oder das Feld leer lassen.",
     "direction": "Bitte Zugang oder Abgang wählen."
   },
@@ -661,7 +662,8 @@
       "catalogUnit": "Einheit aus dem Katalog: {{unit}}",
       "withdrawal": "Wartezeit in Tagen (optional)",
       "withdrawalHint": "Die Wartezeit steht in der Packungsbeilage.",
-      "minQuantity": "Mindestbestand in {{unit}} (optional)",
+      "minQuantity": "Mindestbestand (optional)",
+      "minUnit": "Einheit des Mindestbestands",
       "minQuantityHint": "Fällt der Bestand darunter, zeigt das Lager einen Hinweis.",
       "notes": "Notiz (optional)"
     },
@@ -682,7 +684,7 @@
       "lot": "Charge",
       "lotOptional": "Charge (optional)",
       "expiry": "Ablaufdatum (optional)",
-      "price": "Gesamtpreis in € (optional)",
+      "price": "Gesamtpreis (optional)",
       "note": "Notiz (optional)",
       "purchaseHint": "Lieferant und Charge belegen den Erwerb (Art. 108 VO (EU) 2019/6).",
       "save": "Buchen"

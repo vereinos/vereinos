@@ -62,7 +62,8 @@ test('Lager', async ({ page, vos }, info) => {
   const name = await create.getByLabel(t('inventory.field.name'), { exact: true }).inputValue();
   expect(name).not.toBe('');
   await create.getByLabel(t('inventory.field.withdrawal'), { exact: true }).fill('0');
-  await create.getByLabel(t('inventory.field.minQuantity', { unit: t('inventory.unit.ml') }), { exact: true }).fill('2000');
+  await create.getByLabel(t('inventory.field.minQuantity'), { exact: true }).fill('2');
+  await create.getByLabel(t('inventory.field.minUnit'), { exact: true }).selectOption('l');
   await vos.check('Posten aus dem Katalog');
   await create.getByRole('button', { name: t('action.save'), exact: true }).click();
   await expect(create).toBeHidden();
@@ -104,7 +105,8 @@ test('Lager', async ({ page, vos }, info) => {
 
   await page.getByRole('button', { name: t('inventory.edit', { name }), exact: true }).click();
   const edit = page.getByRole('dialog', { name: t('inventory.editTitle') });
-  await expect(edit.getByLabel(t('inventory.field.minQuantity', { unit: t('inventory.unit.ml') }), { exact: true })).toHaveValue('2000');
+  await expect(edit.getByLabel(t('inventory.field.minQuantity'), { exact: true })).toHaveValue('2');
+  await expect(edit.getByLabel(t('inventory.field.minUnit'), { exact: true })).toHaveValue('l');
   await edit.getByLabel(t('inventory.field.notes'), { exact: true }).fill('Im Keller');
   await vos.check('Posten bearbeiten');
   await edit.getByRole('button', { name: t('action.save'), exact: true }).click();

@@ -11,18 +11,35 @@ const DECIMAL = /^(\d+)(?:[.,](\d+))?$/;
 const SHIFT: Record<DisplayUnit, number> = { kg: 3, g: 0, l: 3, ml: 0, pcs: 0 };
 
 /**
- * The quantity typed in displayUnit, in the base unit (g, ml, pcs), or
- * null when the text is no decimal. "1,1" l is 1100, not 1100.0000000000002.
+ * Decimal places a quantity may have in its base unit (g, ml, pcs). More is
+ * beyond what the server keeps exactly, so it is refused, never rounded.
  */
-export function toBaseQuantity(text: string, displayUnit: DisplayUnit): number | null {
+export const MAX_BASE_DECIMALS = 6;
+
+/** The digits of a typed quantity in the base unit, or null when the text is no decimal. */
+function parse(text: string, displayUnit: DisplayUnit): { whole: string; rest: string } | null {
   const m = DECIMAL.exec(text.trim());
   if (!m) return null;
   const shift = SHIFT[displayUnit];
-  const whole = m[1]!;
   const fraction = m[2] ?? '';
-  const moved = `${whole}${fraction.slice(0, shift).padEnd(shift, '0')}`;
-  const rest = fraction.slice(shift);
-  return Number(rest ? `${moved}.${rest}` : moved);
+  return { whole: `${m[1]!}${fraction.slice(0, shift).padEnd(shift, '0')}`, rest: fraction.slice(shift) };
+}
+
+/** Whether a decimal typed in displayUnit has more than MAX_BASE_DECIMALS places in the base unit. */
+export function tooPrecise(text: string, displayUnit: DisplayUnit): boolean {
+  const q = parse(text, displayUnit);
+  return q !== null && q.rest.length > MAX_BASE_DECIMALS;
+}
+
+/**
+ * The quantity typed in displayUnit, in the base unit (g, ml, pcs), or
+ * null when the text is no decimal or too precise (tooPrecise). "1,1" l is
+ * 1100, not 1100.0000000000002.
+ */
+export function toBaseQuantity(text: string, displayUnit: DisplayUnit): number | null {
+  const q = parse(text, displayUnit);
+  if (!q || q.rest.length > MAX_BASE_DECIMALS) return null;
+  return Number(q.rest ? `${q.whole}.${q.rest}` : q.whole);
 }
 
 /** The unit a stored quantity is shown in: from 1000 g or ml on in kg or l. */
@@ -52,4 +69,21 @@ export function formatStockQuantity(
 /** A stored quantity as the text of a field, unrounded and without grouping (0.35 is "0,35" in German). */
 export function quantityText(quantity: number, lang: string): string {
   return new Intl.NumberFormat(lang, { useGrouping: false, maximumFractionDigits: 20 }).format(quantity);
+}
+
+/**
+ * A stored quantity (base unit, from 0 on) as the text of a field in
+ * displayUnit, by moving the decimal separator in the text: 2000 ml in l
+ * is "2", 0.35 g in kg is "0,00035". toBaseQuantity gives it back exactly.
+ */
+export function quantityTextIn(quantity: number, displayUnit: DisplayUnit, lang: string): string {
+  const shift = SHIFT[displayUnit];
+  if (shift === 0) return quantityText(quantity, lang);
+  const [whole = '0', fraction = ''] = quantityText(quantity, 'en').split('.');
+  const padded = whole.padStart(shift + 1, '0');
+  const w = padded.slice(0, -shift).replace(/^0+(?=\d)/, '');
+  const f = `${padded.slice(-shift)}${fraction}`.replace(/0+$/, '');
+  if (f === '') return w;
+  const sep = new Intl.NumberFormat(lang).formatToParts(1.5).find((p) => p.type === 'decimal')?.value ?? '.';
+  return `${w}${sep}${f}`;
 }

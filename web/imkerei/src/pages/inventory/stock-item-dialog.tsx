@@ -2,10 +2,11 @@
 // apps/frontend/src/pages/inventory/stock-item-dialog.tsx, only
 // veterinary medicines: a new item from the catalog of approved products
 // or from an existing product (built-in or one's own), and changing name,
-// minimum and note. Quantities are typed in the base unit of the item and
-// sent as typed (lib/stock-units.ts).
+// minimum and note. The minimum is typed in kg/g, l/ml or pcs like an
+// amount to book and sent exactly as typed (lib/stock-units.ts).
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
+import { useEffect, useMemo } from 'react';
+import { type FieldError, type UseFormRegisterReturn, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { Button } from '@vereinos/ui/components/button';
@@ -16,8 +17,9 @@ import { Field, selectClass } from '@/components/field';
 import { useOfflineReason } from '@/components/offline-reason';
 import { MutationError, statusOf } from '@/components/states';
 import { formatDate } from '@/lib/format';
-import { quantityText, toBaseQuantity } from '@/lib/stock-units';
+import { quantityTextIn, shownUnit, toBaseQuantity, tooPrecise } from '@/lib/stock-units';
 import {
+  DISPLAY_UNITS,
   MAX_STOCK_NAME,
   MAX_STOCK_NOTES,
   MAX_STOCK_QUANTITY,
@@ -25,6 +27,7 @@ import {
   MIN_STOCK_NAME,
   STOCK_CATEGORY,
   STOCK_UNITS,
+  type DisplayUnit,
   type StockItem,
   type StockItemChange,
   type StockItemInput,
@@ -40,12 +43,54 @@ function checkName(name: string, issue: Issue) {
   else if (n < MIN_STOCK_NAME || n > MAX_STOCK_NAME) issue('name', 'validation.stockName');
 }
 
-/** A minimum in the base unit: empty, or a number from 0 up to the bound of the server. */
-function checkMinimum(text: string, issue: Issue) {
+const DISPLAY_UNIT = z.enum(['kg', 'g', 'l', 'ml', 'pcs']);
+
+/** A minimum typed in unit: empty, or a number from 0 up to the bound of the server. */
+function checkMinimum(text: string, unit: DisplayUnit, issue: Issue) {
   if (text.trim() === '') return;
-  const q = toBaseQuantity(text, 'g');
-  if (q === null) issue('minQuantity', 'validation.stockQuantity');
+  const q = toBaseQuantity(text, unit);
+  if (tooPrecise(text, unit)) issue('minQuantity', 'validation.stockPrecision');
+  else if (q === null) issue('minQuantity', 'validation.stockQuantity');
   else if (q > MAX_STOCK_QUANTITY) issue('minQuantity', 'validation.stockTooLarge');
+}
+
+/**
+ * The minimum and the unit it is typed in: the display units of the item's
+ * unit, none before that is known. The select is named "Unit of the minimum"
+ * apart from the unit of a new item.
+ */
+function MinimumFields({
+  unit,
+  label,
+  error,
+  register,
+}: {
+  unit: StockUnit | '';
+  label: string;
+  error: FieldError | undefined;
+  register: (name: 'minQuantity' | 'minUnit') => UseFormRegisterReturn;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+      <Field label={label} hint={t('inventory.field.minQuantityHint')} error={error}>
+        <Input inputMode="decimal" autoComplete="off" {...register('minQuantity')} />
+      </Field>
+      <Field label={t('inventory.field.unit')}>
+        <select className={selectClass()} aria-label={t('inventory.field.minUnit')} disabled={unit === ''} {...register('minUnit')}>
+          {unit === '' ? (
+            <option value="">…</option>
+          ) : (
+            DISPLAY_UNITS[unit].map((u) => (
+              <option key={u} value={u}>
+                {t(`inventory.unit.${u}`)}
+              </option>
+            ))
+          )}
+        </select>
+      </Field>
+    </div>
+  );
 }
 
 function checkNotes(notes: string, issue: Issue) {
@@ -67,6 +112,7 @@ const createSchema = z
     unit: z.enum(['', ...STOCK_UNITS]),
     withdrawal: z.string(),
     minQuantity: z.string(),
+    minUnit: z.union([DISPLAY_UNIT, z.literal('')]),
     notes: z.string(),
   })
   .superRefine((v, ctx) => {
@@ -80,22 +126,29 @@ const createSchema = z
       if (v.unit === '') issue('unit', 'validation.required');
     }
     checkName(v.name, issue);
-    checkMinimum(v.minQuantity, issue);
+    checkMinimum(v.minQuantity, v.minUnit === '' ? 'g' : v.minUnit, issue);
     checkNotes(v.notes, issue);
   });
 
 type CreateValues = z.infer<typeof createSchema>;
 
-const editSchema = z
-  .object({ name: z.string(), minQuantity: z.string(), notes: z.string() })
-  .superRefine((v, ctx) => {
-    const issue: Issue = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });
-    checkName(v.name, issue);
-    checkMinimum(v.minQuantity, issue);
-    checkNotes(v.notes, issue);
-  });
+type EditValues = { name: string; minQuantity: string; minUnit: DisplayUnit; notes: string };
 
-type EditValues = z.infer<typeof editSchema>;
+/** The minimum as it was filled in counts as unchanged: it is neither checked nor sent. */
+function editSchema(initial: { minQuantity: string; minUnit: DisplayUnit }) {
+  return z
+    .object({ name: z.string(), minQuantity: z.string(), minUnit: DISPLAY_UNIT, notes: z.string() })
+    .superRefine((v, ctx) => {
+      const issue: Issue = (path, message) => ctx.addIssue({ code: 'custom', path: [path], message });
+      checkName(v.name, issue);
+      if (!minimumUnchanged(v, initial)) checkMinimum(v.minQuantity, v.minUnit, issue);
+      checkNotes(v.notes, issue);
+    });
+}
+
+function minimumUnchanged(v: { minQuantity: string; minUnit: DisplayUnit }, initial: { minQuantity: string; minUnit: DisplayUnit }) {
+  return v.minQuantity.trim() === initial.minQuantity && v.minUnit === initial.minUnit;
+}
 
 /** Buttons and errors at the end of both forms; a taken name shows at its field. */
 function FormEnd({ busy, error, onClose }: { busy: boolean; error: unknown; onClose: () => void }) {
@@ -139,7 +192,7 @@ export function StockItemCreateForm({
     formState: { errors },
   } = useForm<CreateValues>({
     resolver: zodResolver(createSchema),
-    defaultValues: { origin: 'catalog', catalogId: '', productId: '', name: '', unit: '', withdrawal: '', minQuantity: '', notes: '' },
+    defaultValues: { origin: 'catalog', catalogId: '', productId: '', name: '', unit: '', withdrawal: '', minQuantity: '', minUnit: '', notes: '' },
   });
   const origin = watch('origin');
   const catalogId = watch('catalogId');
@@ -149,6 +202,8 @@ export function StockItemCreateForm({
   const medicine = catalog.data?.medicines.find((m) => m.id === catalogId);
   const unit: StockUnit | '' = origin === 'catalog' ? (medicine?.unit ?? '') : productUnit;
   const unitName = (u: StockUnit | '') => (u === '' ? '…' : t(`inventory.unit.${u}`));
+  // A new unit of the item starts the minimum in its base unit.
+  useEffect(() => setValue('minUnit', unit), [unit, setValue]);
   const own = products.data?.filter((p) => !p.isBuiltIn) ?? [];
   const builtin = products.data?.filter((p) => p.isBuiltIn) ?? [];
   const option = (p: TreatmentProduct) => (
@@ -166,7 +221,7 @@ export function StockItemCreateForm({
         ? { name: v.name.trim(), category: STOCK_CATEGORY, unit: medicine!.unit, catalogId: v.catalogId }
         : { name: v.name.trim(), category: STOCK_CATEGORY, unit: v.unit as StockUnit, treatmentProductId: v.productId };
     if (v.origin === 'catalog' && days !== '') input.withdrawalPeriodDays = Number(days);
-    if (min !== '') input.minQuantity = toBaseQuantity(min, 'g')!;
+    if (min !== '') input.minQuantity = toBaseQuantity(min, v.minUnit === '' ? 'g' : v.minUnit)!;
     if (notes !== '') input.notes = notes;
     onSave(input, () => setError('name', { type: 'server', message: 'inventory.duplicate' }, { shouldFocus: true }));
   };
@@ -269,13 +324,7 @@ export function StockItemCreateForm({
         </Field>
       )}
 
-      <Field
-        label={t('inventory.field.minQuantity', { unit: unitName(unit) })}
-        hint={t('inventory.field.minQuantityHint')}
-        error={errors.minQuantity}
-      >
-        <Input inputMode="decimal" autoComplete="off" {...register('minQuantity')} />
-      </Field>
+      <MinimumFields unit={unit} label={t('inventory.field.minQuantity')} error={errors.minQuantity} register={(n) => register(n)} />
       <Field label={t('inventory.field.notes')} error={errors.notes}>
         <Textarea rows={3} maxLength={MAX_STOCK_NOTES} {...register('notes')} />
       </Field>
@@ -286,7 +335,8 @@ export function StockItemCreateForm({
 
 /**
  * Name, minimum and note of an item. The minimum starts unrounded in the
- * base unit; unchanged it is not sent, so nothing shown goes back.
+ * unit it is shown in on the card (2000 ml as 2 l); unchanged it is not
+ * sent, so nothing shown goes back.
  */
 export function StockItemEditForm({
   item,
@@ -302,22 +352,27 @@ export function StockItemEditForm({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const initialMin = item.minQuantity === null ? '' : quantityText(item.minQuantity, i18n.language);
+  const initial = useMemo(() => {
+    const minUnit = item.minQuantity === null ? (item.unit as DisplayUnit) : shownUnit(item.minQuantity, item.unit);
+    const minQuantity = item.minQuantity === null ? '' : quantityTextIn(item.minQuantity, minUnit, i18n.language);
+    return { minQuantity, minUnit };
+  }, [item.minQuantity, item.unit, i18n.language]);
+  const schema = useMemo(() => editSchema(initial), [initial]);
   const {
     register,
     handleSubmit,
     setError,
     formState: { errors },
   } = useForm<EditValues>({
-    resolver: zodResolver(editSchema),
-    defaultValues: { name: item.name, minQuantity: initialMin, notes: item.notes ?? '' },
+    resolver: zodResolver(schema),
+    defaultValues: { name: item.name, ...initial, notes: item.notes ?? '' },
   });
 
   const submit = (v: EditValues) => {
     const notes = v.notes.trim();
     const change: StockItemChange = { name: v.name.trim(), notes: notes === '' ? null : notes };
     const min = v.minQuantity.trim();
-    if (min !== initialMin) change.minQuantity = min === '' ? null : toBaseQuantity(min, 'g');
+    if (!minimumUnchanged(v, initial)) change.minQuantity = min === '' ? null : toBaseQuantity(min, v.minUnit);
     onSave(change, () => setError('name', { type: 'server', message: 'inventory.duplicate' }, { shouldFocus: true }));
   };
 
@@ -326,13 +381,7 @@ export function StockItemEditForm({
       <Field label={t('inventory.field.name')} error={errors.name}>
         <Input autoComplete="off" maxLength={MAX_STOCK_NAME} {...register('name')} />
       </Field>
-      <Field
-        label={t('inventory.field.minQuantity', { unit: t(`inventory.unit.${item.unit}`) })}
-        hint={t('inventory.field.minQuantityHint')}
-        error={errors.minQuantity}
-      >
-        <Input inputMode="decimal" autoComplete="off" {...register('minQuantity')} />
-      </Field>
+      <MinimumFields unit={item.unit} label={t('inventory.field.minQuantity')} error={errors.minQuantity} register={(n) => register(n)} />
       <Field label={t('inventory.field.notes')} error={errors.notes}>
         <Textarea rows={3} maxLength={MAX_STOCK_NOTES} {...register('notes')} />
       </Field>

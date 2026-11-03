@@ -83,6 +83,7 @@
     "stockName": "Please enter 1 to 100 characters.",
     "stockQuantity": "Please enter a number from 0, e.g. 2.5, or leave the field empty.",
     "stockTooLarge": "This amount is too large.",
+    "stockPrecision": "Too many decimal places: at most 6 in g, ml and pieces, 9 in kg and l.",
     "price": "Please enter an amount from 0, e.g. 12.50, or leave the field empty.",
     "direction": "Please choose addition or removal."
   },
@@ -661,7 +662,8 @@
       "catalogUnit": "Unit from the catalog: {{unit}}",
       "withdrawal": "Withdrawal period in days (optional)",
       "withdrawalHint": "The withdrawal period is in the package leaflet.",
-      "minQuantity": "Minimum stock in {{unit}} (optional)",
+      "minQuantity": "Minimum stock (optional)",
+      "minUnit": "Unit of the minimum stock",
       "minQuantityHint": "Below it, the stock shows a note.",
       "notes": "Note (optional)"
     },
@@ -682,7 +684,7 @@
       "lot": "Lot",
       "lotOptional": "Lot (optional)",
       "expiry": "Expiry date (optional)",
-      "price": "Total price in € (optional)",
+      "price": "Total price (optional)",
       "note": "Note (optional)",
       "purchaseHint": "Supplier and lot document the purchase (Art. 108 Regulation (EU) 2019/6).",
       "save": "Record"
