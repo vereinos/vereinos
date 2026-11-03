@@ -19,11 +19,11 @@ export const ACTION_TYPES = [
 export type ActionType = (typeof ACTION_TYPES)[number];
 
 /**
- * What this UI creates and changes in the action dialog; TREATMENT,
- * BOX_CONFIGURATION and OTHER stay to read. SPLIT comes from the split
- * wizard and changes only its date and notes (split-action.tsx).
+ * What this UI creates and changes in the action dialog; BOX_CONFIGURATION
+ * and OTHER stay to read. SPLIT comes from the split wizard and changes
+ * only its date and notes (split-action.tsx).
  */
-export const EDITABLE_ACTION_TYPES = ['FEEDING', 'FRAME', 'MAINTENANCE', 'NOTE', 'STATUS_CHANGE'] as const;
+export const EDITABLE_ACTION_TYPES = ['FEEDING', 'TREATMENT', 'FRAME', 'MAINTENANCE', 'NOTE', 'STATUS_CHANGE'] as const;
 export type EditableActionType = (typeof EDITABLE_ACTION_TYPES)[number];
 
 export const FEED_ENTRY_UNITS = ['g', 'kg', 'ml', 'l'] as const;

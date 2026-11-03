@@ -13,7 +13,8 @@
     "hive": "Volk",
     "hives": "Völker",
     "toApiaries": "Zu den Ständen",
-    "feedTypes": "Futtersorten"
+    "feedTypes": "Futtersorten",
+    "treatmentProducts": "Behandlungsmittel"
   },
   "notFound": {
     "title": "Nicht gefunden",
@@ -75,7 +76,10 @@
     "splitTooMany": "Ein Ableger nimmt höchstens {{max}} Rähmchen.",
     "queenDisposition": "Bitte auswählen, wo die Königin ist.",
     "notPast": "Bitte heute oder einen späteren Tag wählen.",
-    "frequency": "Bitte eine ganze Zahl von 1 bis 365 angeben, z. B. 7."
+    "frequency": "Bitte eine ganze Zahl von 1 bis 365 angeben, z. B. 7.",
+    "productName": "Bitte 2 bis 120 Zeichen angeben.",
+    "productDensity": "Bitte eine Zahl über 0 bis höchstens 10 angeben, z. B. 1,22, oder das Feld leer lassen.",
+    "withdrawal": "Bitte eine ganze Zahl von 0 bis 365 angeben oder das Feld leer lassen."
   },
   "role": {
     "OWNER": "Eigentümer",
@@ -338,6 +342,7 @@
     "maintenance": "{{component}}: {{status}}",
     "statusFromTo": "{{from}} → {{to}}",
     "treatment": "{{amount}} {{unit}} {{product}}",
+    "lot": "Ch. {{lot}}",
     "boxes_one": "Jetzt {{count}} Zarge, {{frames}} Rähmchen",
     "boxes_other": "Jetzt {{count}} Zargen, {{frames}} Rähmchen",
     "split_one": "{{count}} Rähmchen umgesetzt",
@@ -359,7 +364,8 @@
     "g": "g",
     "kg": "kg",
     "ml": "ml",
-    "l": "L"
+    "l": "L",
+    "pcs": "Stk."
   },
   "feedType": {
     "SYRUP_1_1": "Sirup 1:1",
@@ -406,6 +412,27 @@
       "concentrationHint": "Zum Beispiel 3:2.",
       "ownLoading": "Futterarten des Stands werden geladen …",
       "ownFailed": "Die Futterarten des Stands konnten nicht geladen werden. Die Standard-Futterarten stehen zur Wahl."
+    },
+    "treatment": {
+      "product": "Mittel",
+      "choose": "Mittel auswählen",
+      "builtin": "Eingebaut",
+      "own": "Eigene",
+      "keeper": "Mittel der Halterin oder des Halters",
+      "other": "Anderes Mittel …",
+      "productName": "Name des Mittels",
+      "amount": "Menge (optional)",
+      "unit": "Einheit",
+      "lot": "Charge (optional)",
+      "duration": "Dauer (optional)",
+      "durationHint": "Zum Beispiel „3 Wochen“ oder „3 × im Abstand von 7 Tagen“.",
+      "withdrawal_one": "Wartezeit: {{count}} Tag",
+      "withdrawal_other": "Wartezeit: {{count}} Tage",
+      "withdrawalUntil_one": "Wartezeit: {{count}} Tag, bis {{date}}",
+      "withdrawalUntil_other": "Wartezeit: {{count}} Tage, bis {{date}}",
+      "loading": "Mittel werden geladen …",
+      "failed": "Die Mittel konnten nicht geladen werden. „Anderes Mittel“ steht zur Wahl.",
+      "offline": "Behandlungen nur mit Netz."
     },
     "frames": {
       "direction": "Rähmchen",
@@ -512,6 +539,51 @@
       "density": "Dichte in g/ml (optional)",
       "densityHint": "Für Mengen in Litern, z. B. 1,3. Leer lassen, wenn unbekannt."
     }
+  },
+  "treatmentProducts": {
+    "title": "Behandlungsmittel",
+    "create": "Mittel anlegen",
+    "createTitle": "Mittel anlegen",
+    "editTitle": "Mittel bearbeiten",
+    "ownTitle": "Eigene Mittel",
+    "ownEmpty": "Noch keine eigenen Mittel – die eingebauten stehen immer zur Wahl.",
+    "builtinTitle": "Eingebaute Mittel",
+    "builtinHint": "Eingebaute Mittel lassen sich nicht ändern.",
+    "withdrawal_one": "Wartezeit {{count}} Tag",
+    "withdrawal_other": "Wartezeit {{count}} Tage",
+    "noWithdrawal": "ohne Wartezeit",
+    "edit": "{{name}} bearbeiten",
+    "delete": "{{name}} löschen",
+    "deleteTitle": "„{{name}}“ löschen?",
+    "deleteText": "Das Mittel wird endgültig gelöscht. Bisherige Behandlungen behalten Name und Wartezeit.",
+    "duplicate": "Name schon vergeben.",
+    "field": {
+      "name": "Name",
+      "physicalForm": "Form",
+      "applicationMethod": "Anwendung (optional)",
+      "noMethod": "Keine Angabe",
+      "defaultUnit": "Standardeinheit",
+      "defaultUnitHint": "Wird bei der Behandlung als Einheit vorgeschlagen.",
+      "density": "Dichte in g/ml (optional)",
+      "densityHint": "Zum Beispiel 1,22. Leer lassen, wenn unbekannt.",
+      "withdrawal": "Wartezeit in Tagen (optional)",
+      "withdrawalHint": "Aus der Packungsbeilage. Leer lassen, wenn es keine gibt."
+    }
+  },
+  "physicalForm": {
+    "LIQUID": "flüssig",
+    "POWDER": "Pulver",
+    "GEL": "Gel",
+    "STRIP": "Streifen",
+    "GASEOUS": "gasförmig"
+  },
+  "applicationMethod": {
+    "TRICKLE": "Träufeln",
+    "SPRAY": "Sprühen",
+    "SUBLIMATE": "Verdampfen (Sublimation)",
+    "EVAPORATE": "Verdunsten",
+    "INSERT": "Einhängen",
+    "OTHER": "Sonstige"
   },
   "feedForm": {
     "SYRUP": "Sirup",

@@ -70,6 +70,7 @@ import type {
   Me,
   Round,
   SplitInput,
+  TreatmentProductInput,
   UserFeedTypeInput,
 } from '@/types';
 
@@ -124,6 +125,10 @@ export const keys = {
   feedTypesAt: (apiaryId: string) => ['feed-types', apiaryId] as const,
   /** Apiary IDs are UUIDs, so 'own' never clashes with feedTypesAt. */
   ownFeedTypes: ['feed-types', 'own'] as const,
+  treatmentProducts: ['treatment-products'] as const,
+  treatmentProductsAt: (apiaryId: string) => ['treatment-products', apiaryId] as const,
+  /** Apiary IDs are UUIDs, so 'own' never clashes with treatmentProductsAt. */
+  ownTreatmentProducts: ['treatment-products', 'own'] as const,
 };
 
 /**
@@ -1069,4 +1074,51 @@ export function useUpdateFeedType() {
 export function useDeleteFeedType() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: (id: string) => api.deleteFeedType(id), onSuccess: () => invalidateFeedTypes(qc) });
+}
+
+/**
+ * The treatment products for a treatment at an apiary (see keeperProducts).
+ * Only in the query cache, never on the device: treatments need the network.
+ */
+export function useTreatmentProducts(apiaryId: string | undefined) {
+  return useQuery({
+    queryKey: keys.treatmentProductsAt(apiaryId ?? ''),
+    queryFn: () => api.treatmentProducts(apiaryId!),
+    enabled: !!apiaryId,
+    staleTime: 60_000,
+  });
+}
+
+/** The built-in and own products, for their page. */
+export function useOwnTreatmentProducts() {
+  return useQuery({ queryKey: keys.ownTreatmentProducts, queryFn: api.ownTreatmentProducts });
+}
+
+/** Every change reaches the lists per apiary of the treatment dialog too. */
+function invalidateTreatmentProducts(qc: QueryClient) {
+  return qc.invalidateQueries({ queryKey: keys.treatmentProducts });
+}
+
+export function useCreateTreatmentProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TreatmentProductInput) => api.createTreatmentProduct(input),
+    onSuccess: () => invalidateTreatmentProducts(qc),
+  });
+}
+
+export function useUpdateTreatmentProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: TreatmentProductInput }) => api.updateTreatmentProduct(id, input),
+    onSuccess: () => invalidateTreatmentProducts(qc),
+  });
+}
+
+export function useDeleteTreatmentProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.deleteTreatmentProduct(id),
+    onSuccess: () => invalidateTreatmentProducts(qc),
+  });
 }

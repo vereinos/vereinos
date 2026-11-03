@@ -2,12 +2,13 @@
 // apps/frontend/src/pages/inspection/components/inspection-form/actions
 // (feeding.tsx, frames.tsx, maintenance.tsx, note.tsx, status-change.tsx)
 // and pages/hive/hive-detail-page/actions (add-action-dialog.tsx,
-// edit-action-dialog.tsx), slimmed down: one form for an action of the five
-// kinds this UI edits, in a native <dialog>, at an inspection and alone.
+// edit-action-dialog.tsx), slimmed down: one form for an action of the six
+// kinds this UI edits, in a native <dialog>, at an inspection and alone;
+// the treatment in treatment-fields.tsx.
 // Units after utils/feeding-calculations.ts, metric only. density and
 // sugarContent are never sent: the module takes them from the feed type.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { type ReactNode, useId, useMemo } from 'react';
+import { type ReactNode, useId, useMemo, useState } from 'react';
 import { type UseFormReturn, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
@@ -15,6 +16,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Textarea } from '@vereinos/ui/components/textarea';
 import { localDay, localTime, toInstant } from '@/lib/format';
+import { useOnline } from '@/lib/online';
 import { isEditable } from '@/lib/actions';
 import {
   type ActionDetails,
@@ -31,11 +33,15 @@ import {
   MAX_FEED_AMOUNT,
   MAX_FRAME_DELTA,
   MAX_NOTES,
+  TREATMENT_UNITS,
+  keeperProducts,
+  type TreatmentProduct,
   type UserFeedType,
 } from '@/types';
 import { Field, selectClass } from './field';
 import { Modal } from './modal';
 import { MutationError } from './states';
+import { checkTreatment, type ProductsStatus, TreatmentFields, treatmentDefaults, treatmentDetails } from './treatment-fields';
 
 /** The choice "Andere": a feed of free text. */
 const OTHER = '__OTHER__';
@@ -63,6 +69,12 @@ const schema = z
     status: z.enum(MAINTENANCE_STATUSES),
     content: z.string(),
     toStatus: z.enum(TARGET_STATUSES as [string, ...string[]]),
+    product: z.string(),
+    productName: z.string(),
+    dose: z.string(),
+    treatmentUnit: z.enum(TREATMENT_UNITS),
+    lot: z.string(),
+    duration: z.string(),
   })
   // The rules of the server (internal/api/actions.go and feeding.go).
   .superRefine((v, ctx) => {
@@ -80,6 +92,9 @@ const schema = z
         if (v.amount.trim() === '' || !Number.isFinite(n) || n <= 0 || n > MAX_FEED_AMOUNT) issue('amount', 'validation.amount');
         break;
       }
+      case 'TREATMENT':
+        checkTreatment(v, issue);
+        break;
       case 'FRAME': {
         // A positive number and its direction: the number pad of a phone may have no minus.
         const n = Number(v.quantity.trim());
@@ -93,7 +108,7 @@ const schema = z
     }
   });
 
-type Values = z.infer<typeof schema>;
+export type Values = z.infer<typeof schema>;
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -147,11 +162,17 @@ function defaults(initial: ActionInput | undefined, date: string | undefined, wi
     status: (MAINTENANCE_STATUSES as readonly string[]).includes(str(d.status)) ? (d.status as Values['status']) : 'CLEANED',
     content: str(d.content),
     toStatus: (TARGET_STATUSES as readonly string[]).includes(str(d.toStatus)) ? str(d.toStatus) : 'INACTIVE',
+    ...treatmentDefaults(type === 'TREATMENT' && initial ? d : undefined),
   };
 }
 
 /** The body of the action: input fields only, never what the module derives. */
-function toInput(v: Values, own: { id: string; label: string; form: string }[], initial: ActionInput | undefined): ActionInput {
+function toInput(
+  v: Values,
+  own: { id: string; label: string; form: string }[],
+  initial: ActionInput | undefined,
+  treatment: { start: Values; products: TreatmentProduct[] },
+): ActionInput {
   const notes = v.notes.trim();
   const withNotes = (input: ActionInput): ActionInput => (notes ? { ...input, notes } : input);
   switch (v.type) {
@@ -174,6 +195,11 @@ function toInput(v: Values, own: { id: string; label: string; form: string }[], 
       if (typeof water === 'number') details.waterAddedMl = water;
       return withNotes({ type: 'FEEDING', details });
     }
+    case 'TREATMENT':
+      return withNotes({
+        type: 'TREATMENT',
+        details: treatmentDetails(v, treatment.start, treatment.products, initial?.type === 'TREATMENT' ? initial.details : undefined),
+      });
     case 'FRAME': {
       const n = Number(v.quantity.trim());
       return withNotes({ type: 'FRAME', details: { type: 'FRAME', quantity: v.frameDirection === 'REMOVED' ? -n : n } });
@@ -358,6 +384,11 @@ export interface ActionDialogProps {
   feedTypes: UserFeedType[];
   /** Whether the feed types of the apiary are still loading or failed; the feeding says so. */
   feedTypesStatus?: FeedTypesStatus;
+  /** The treatment products of the apiary (GET /api/treatment-products?apiaryId=). */
+  treatmentProducts?: TreatmentProduct[];
+  treatmentProductsStatus?: ProductsStatus;
+  /** Whether the apiary is someone else's: then the keeper's products are those without userId. */
+  foreign?: boolean;
   busy?: boolean;
   error?: unknown;
   /** Off without network; the text says why. */
@@ -390,6 +421,9 @@ function ActionForm({
   atInspection,
   feedTypes,
   feedTypesStatus = 'success',
+  treatmentProducts = [],
+  treatmentProductsStatus = 'success',
+  foreign = false,
   busy = false,
   error,
   saveDisabled = false,
@@ -401,7 +435,11 @@ function ActionForm({
 }: ActionDialogProps) {
   const { t } = useTranslation();
   const own = useMemo(() => feedOptions(feedTypes, initial?.details), [feedTypes, initial]);
-  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: defaults(initial, date, withDate) });
+  const groups = useMemo(() => keeperProducts(treatmentProducts, foreign), [treatmentProducts, foreign]);
+  const [start] = useState(() => defaults(initial, date, withDate));
+  const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: start });
+  const network = useOnline();
+  const offlineId = useId();
   const {
     register,
     watch,
@@ -409,6 +447,8 @@ function ActionForm({
     formState: { errors },
   } = form;
   const type = watch('type');
+  // Treatments never wait in the offline queue.
+  const treatmentOffline = type === 'TREATMENT' && !network;
 
   return (
     <form
@@ -418,7 +458,10 @@ function ActionForm({
         // The dialog may sit next to the form of an inspection: its submit stays here.
         e.stopPropagation();
         void handleSubmit((v) =>
-          onSave(toInput(v, own, initial), v.withDate ? toInstant(v.day, v.time) : undefined),
+          onSave(
+            toInput(v, own, initial, { start, products: [...groups.builtin, ...groups.keeper] }),
+            v.withDate ? toInstant(v.day, v.time) : undefined,
+          ),
         )(e);
       }}
     >
@@ -444,6 +487,17 @@ function ActionForm({
         </div>
       )}
       {type === 'FEEDING' && <FeedingFields form={form} own={own} ownStatus={feedTypesStatus} />}
+      {type === 'TREATMENT' && (
+        <TreatmentFields
+          form={form}
+          builtin={groups.builtin}
+          keeper={groups.keeper}
+          foreign={foreign}
+          status={treatmentProductsStatus}
+          initial={initial?.details}
+          withDate={withDate}
+        />
+      )}
       {type === 'FRAME' && <FrameFields form={form} atInspection={atInspection} />}
       {type === 'MAINTENANCE' && <MaintenanceFields form={form} />}
       {type === 'NOTE' && <NoteFields form={form} />}
@@ -457,12 +511,22 @@ function ActionForm({
         </Field>
       )}
       <MutationError error={error} />
-      {saveReason}
+      {treatmentOffline ? (
+        <p id={offlineId} className="text-body-small text-on-surface-variant">
+          {t('actionForm.treatment.offline')}
+        </p>
+      ) : (
+        saveReason
+      )}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onClose}>
           {t('action.cancel')}
         </Button>
-        <Button type="submit" disabled={busy || saveDisabled} aria-describedby={saveDescribedBy}>
+        <Button
+          type="submit"
+          disabled={busy || saveDisabled || treatmentOffline}
+          aria-describedby={treatmentOffline ? offlineId : saveDescribedBy}
+        >
           {submitLabel}
         </Button>
       </div>
