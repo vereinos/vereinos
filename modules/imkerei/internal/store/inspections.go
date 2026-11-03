@@ -489,13 +489,13 @@ func (s *Store) createInspectionTx(ctx context.Context, tx *sql.Tx, actor Actor,
 // type, notes and details stays with its ID and creator, the others go,
 // and new ones get the actor as their creator; a new treatment that is the
 // only one of its product against one old one of it that goes keeps its
-// exact quantity (keepStoredQuantities). Only the difference of
-// their frames goes to the brood boxes of the hive the inspection has
+// exact quantity (keepStoredQuantities). Only the difference of their
+// frames goes to the brood boxes of the hive the inspection has
 // afterwards. Its actions follow a new hive or date. If a status change
 // is among the old or new actions, the status of the hive, and of the old
-// one after a move, follows the newest. A new HiveID needs the same role at the
-// apiary of that hive (ErrNotFound if the actor does not reach it, else a
-// *ForbiddenError) and the same owner (else ErrInspectionOtherOwner). An
+// one after a move, follows the newest. A new HiveID needs the same role
+// at the apiary of that hive (ErrNotFound if the actor does not reach it,
+// else a *ForbiddenError) and the same owner (else ErrInspectionOtherOwner). An
 // error of change is returned as it is and nothing is stored; with
 // ErrUnchanged nothing is stored and the inspection comes back.
 func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, change func(*Inspection) error) (Inspection, error) {
@@ -504,7 +504,7 @@ func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, ch
 		if err != nil {
 			return err
 		}
-		hive, apiary, observed, actions := in.HiveID, in.ApiaryID, in.Observations, in.Actions
+		hive, apiary, date, observed, actions := in.HiveID, in.ApiaryID, FormatTime(in.Date), in.Observations, in.Actions
 		if err := change(&in); err != nil {
 			return err
 		}
@@ -562,15 +562,17 @@ func (s *Store) UpdateInspection(ctx context.Context, actor Actor, id string, ch
 			}
 			delta -= old.frameDelta()
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE actions SET hive_id = ?, date = ? WHERE inspection_id = ?`, in.HiveID, FormatTime(in.Date), id)
-		if err != nil {
-			return fmt.Errorf("store: update inspection: %w", err)
-		}
-		for i, old := range actions {
-			// The consumption of a treatment follows the date.
-			if kept[i] && old.Type == ActionTreatment {
-				if err := s.syncConsumption(ctx, tx, old.ID); err != nil {
-					return err
+		if in.HiveID != hive || FormatTime(in.Date) != date {
+			_, err = tx.ExecContext(ctx, `UPDATE actions SET hive_id = ?, date = ? WHERE inspection_id = ?`, in.HiveID, FormatTime(in.Date), id)
+			if err != nil {
+				return fmt.Errorf("store: update inspection: %w", err)
+			}
+			for i, old := range actions {
+				// The consumption of a treatment follows the date.
+				if kept[i] && old.Type == ActionTreatment {
+					if err := s.syncConsumption(ctx, tx, old.ID); err != nil {
+						return err
+					}
 				}
 			}
 		}

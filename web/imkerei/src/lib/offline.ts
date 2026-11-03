@@ -124,15 +124,19 @@ export async function bindAccount(me: Me, now = new Date()): Promise<Binding> {
  */
 export async function discardForeign(me: Me, now = new Date()): Promise<number> {
   let count = 0;
-  await withSyncLock(async () => {
-    const meta = await getMeta();
-    const account = me.account ?? '';
-    if (meta?.account === account) return;
-    count = (await listCommands()).length;
-    await clearAll();
-    await putMeta({ key: 'me', account, rights: [...me.rights], at: now.toISOString() });
-  });
-  await refreshQueue();
+  try {
+    await withSyncLock(async () => {
+      const meta = await getMeta();
+      const account = me.account ?? '';
+      if (meta?.account === account) return;
+      count = (await listCommands()).length;
+      await clearAll();
+      await putMeta({ key: 'me', account, rights: [...me.rights], at: now.toISOString() });
+    });
+  } finally {
+    // Also after a failed putMeta: the entries are gone already.
+    await refreshQueue();
+  }
   return count;
 }
 

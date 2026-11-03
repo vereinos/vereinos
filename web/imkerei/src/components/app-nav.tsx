@@ -38,7 +38,8 @@ export function AppNav() {
   }, [core]);
 
   // The element asks before it follows a plain click; the router takes over,
-  // so the page and its query cache stay.
+  // so the page and its query cache stay. loaded is a dependency because
+  // <vos-nav> exists only once loaded; before, ref.current is null.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;

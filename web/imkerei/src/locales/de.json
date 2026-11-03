@@ -241,6 +241,7 @@
   "hive": {
     "allTitle": "Völker",
     "allEmpty": "Noch keine Völker – lege sie an einem Stand an.",
+    "otherApiaries": "Weitere Völker",
     "listTitle": "Völker",
     "create": "Volk anlegen",
     "createTitle": "Volk anlegen",
@@ -901,7 +902,7 @@
       "text_other": "Die {{count}} Rähmchen gehen auf die unterste Brutzarge des Muttervolks zurück, der Ableger wird mit seinen Zargen gelöscht.",
       "confirm": "Rückgängig machen",
       "conflictTitle": "Der Ableger hat schon eigene Einträge",
-      "conflictText": "Die Tochter hat schon eigene Einträge (Durchsichten, Aktionen, Schnellkontrollen, Ableger). Rückgängig löscht sie endgültig. Behandlungen bleiben für das Bestandsbuch gesperrt aufbewahrt.",
+      "conflictText": "Die Tochter hat schon eigene Einträge (Durchsichten, Aktionen, Schnellkontrollen, Ableger, Sammel-Durchsichten oder Änderungen am Volk). Rückgängig löscht sie endgültig. Behandlungen bleiben für das Bestandsbuch gesperrt aufbewahrt.",
       "force": "Trotzdem rückgängig",
       "ownerOnly": "Das kann nur die Halterin oder der Halter des Stands.",
       "close": "Schließen"

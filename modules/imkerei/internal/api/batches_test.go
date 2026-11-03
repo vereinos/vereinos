@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -325,6 +326,44 @@ func TestBatchStates(t *testing.T) {
 	r.Header.Set("Origin", moduleURL)
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	mustStatus(t, f.do(r), http.StatusUnsupportedMediaType)
+}
+
+// TestBatchChunkedNoBody: a chunked body of unknown length counts as
+// empty when it is, at routes without a body only; one byte without a
+// Content-Type is refused, JSON goes through as before.
+func TestBatchChunkedNoBody(t *testing.T) {
+	f := newBatchFixture(t)
+	b := f.newBatch(f.c, f.apiary, f.a, f.b)
+	chunked := func(path, body, contentType string) int {
+		t.Helper()
+		r := httptest.NewRequest("POST", path, io.NopCloser(strings.NewReader(body)))
+		r.ContentLength = -1
+		r.TransferEncoding = []string{"chunked"}
+		r.AddCookie(f.c)
+		r.Header.Set("Origin", moduleURL)
+		if contentType != "" {
+			r.Header.Set("Content-Type", contentType)
+		}
+		return f.do(r).Code
+	}
+	path := "/api/batch-inspections/" + b.ID
+	// 201 starts the DRAFT, 200 answers a batch started already.
+	if got := chunked(path+"/start", "", ""); got != http.StatusCreated {
+		t.Errorf("empty chunked start: %d", got)
+	}
+	if got := chunked(path+"/start", "x", ""); got != http.StatusUnsupportedMediaType {
+		t.Errorf("chunked x without Content-Type: %d", got)
+	}
+	if got := chunked(path+"/start", "{}", "application/json"); got != http.StatusOK {
+		t.Errorf("chunked JSON: %d", got)
+	}
+	if got := chunked(path+"/skip", "", ""); got != http.StatusCreated {
+		t.Errorf("empty chunked skip: %d", got)
+	}
+	// A route that takes a body still needs JSON.
+	if got := chunked("/api/batch-inspections", "", ""); got != http.StatusUnsupportedMediaType {
+		t.Errorf("empty chunked create: %d", got)
+	}
 }
 
 func TestBatchValidation(t *testing.T) {

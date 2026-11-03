@@ -278,9 +278,12 @@ func deleteSplitPair(ctx context.Context, tx *sql.Tx, actor Actor, a Action) err
 // ErrBothApiaries for the daughter). An unknown split, or one of a mother
 // the actor does not reach, is a missing *SplitError; a split of another
 // hive is a *SplitError. If the daughter has records of its own
-// (inspections, other actions, quick checks, hives split from it), it is
-// a conflicting *SplitError without force, and with force only the owner
+// (inspections, other actions, quick checks, hives split from it, entries
+// in batches that are no longer untouched PENDING ones) or was itself
+// changed since the split (updated_at after created_at), it is a
+// conflicting *SplitError without force, and with force only the owner
 // may delete them; its treatments are held for the medicine record.
+// Boxes do not count: they leave updated_at of the hive as it is.
 func (s *Store) UndoSplit(ctx context.Context, actor Actor, id, split string, force bool) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
 		mother, err := writableHive(ctx, tx, actor, id, RoleEditor)
@@ -318,7 +321,9 @@ func (s *Store) UndoSplit(ctx context.Context, actor Actor, id, split string, fo
 			(SELECT count(*) FROM inspections WHERE hive_id = :hive) +
 			(SELECT count(*) FROM actions WHERE hive_id = :hive AND id NOT IN (:source, :new)) +
 			(SELECT count(*) FROM quick_checks WHERE hive_id = :hive) +
-			(SELECT count(*) FROM hives WHERE parent_hive_id = :hive)`,
+			(SELECT count(*) FROM hives WHERE parent_hive_id = :hive) +
+			(SELECT count(*) FROM hives WHERE id = :hive AND updated_at > created_at) +
+			(SELECT count(*) FROM batch_inspection_hives WHERE hive_id = :hive AND (status <> 'PENDING' OR skipped_count > 0))`,
 			sql.Named("hive", daughter.hiveID), sql.Named("source", source.actionID), sql.Named("new", daughter.actionID)).Scan(&records)
 		if err != nil {
 			return fmt.Errorf("store: undo split: %w", err)

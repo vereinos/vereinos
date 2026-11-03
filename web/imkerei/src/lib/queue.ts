@@ -582,14 +582,17 @@ export async function withSyncLock<T>(fn: () => Promise<T>, { ifAvailable = fals
   return locks.request(SYNC_LOCK, { ifAvailable }, async (lock) => (lock ? fn() : undefined));
 }
 
-/** Empties every store: another account opened the module on this device. */
+/**
+ * Empties every store: another account opened the module on this device.
+ * The callers hold SYNC_LOCK; whoever needs the new state calls
+ * refreshQueue after the lock.
+ */
 export async function clearAll(): Promise<void> {
   const db = await database();
   if (!db) return;
   const tx = db.transaction(STORES, 'readwrite');
   for (const name of STORES) tx.objectStore(name).clear();
   await done(tx);
-  await refreshQueue();
 }
 
 const tooOld = (iso: string, now: number, max: number) => {

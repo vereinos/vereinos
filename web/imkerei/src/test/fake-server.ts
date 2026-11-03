@@ -1065,9 +1065,11 @@ export class FakeServer {
       if (!id && method === 'GET') {
         const apiaryId = url.searchParams.get('apiaryId');
         const all = url.searchParams.get('includeInactive') === 'true';
+        const archived = url.searchParams.get('includeArchived') !== 'false';
         // Without apiaryId: every apiary the person reaches, as listHives in api/hives.go.
         const at = (h: Hive) => (apiaryId ? h.apiaryId === apiaryId : !!this.role(h.apiaryId));
-        return json(this.hives.filter((h) => at(h) && (all || h.status === 'ACTIVE')));
+        const shown = (h: Hive) => (all ? archived || h.status !== 'ARCHIVED' : h.status === 'ACTIVE');
+        return json(this.hives.filter((h) => at(h) && shown(h)));
       }
       if (!id && method === 'POST') {
         const h = hive({ ...(body as Partial<Hive>), id: this.id('h') });

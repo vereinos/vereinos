@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
-import { useAllHives, useApiaries } from '@/api/hooks';
+import { useApiaries, useCurrentHives } from '@/api/hooks';
 import { HiveStatusBadge } from '@/components/badges';
 import { PageHeader } from '@/components/page';
 import { ErrorView, Loading } from '@/components/states';
@@ -11,25 +11,35 @@ import { formatNumber } from '@/lib/format';
 import type { Hive } from '@/types';
 
 interface Group {
+  /** The apiary, '' for the group of hives at apiaries not in the list. */
   apiaryId: string;
   name: string;
   hives: Hive[];
 }
 
-/** Hives that are not archived, by apiary; groups and hives by name. */
-export function groupHives(hives: Hive[], apiaryNames: Map<string, string>, fallback: string, language: string): Group[] {
+/**
+ * Hives by apiary, groups and hives by name; hives at apiaries not in
+ * apiaryNames go together into one group named other, at the end.
+ */
+export function groupHives(hives: Hive[], apiaryNames: Map<string, string>, other: string, language: string): Group[] {
   const byName = (a: string, b: string) => a.localeCompare(b, language);
   const groups = new Map<string, Group>();
+  const rest: Group = { apiaryId: '', name: other, hives: [] };
   for (const h of hives) {
-    if (h.status === 'ARCHIVED') continue;
+    const name = apiaryNames.get(h.apiaryId);
+    if (name === undefined) {
+      rest.hives.push(h);
+      continue;
+    }
     let g = groups.get(h.apiaryId);
     if (!g) {
-      g = { apiaryId: h.apiaryId, name: apiaryNames.get(h.apiaryId) ?? fallback, hives: [] };
+      g = { apiaryId: h.apiaryId, name, hives: [] };
       groups.set(h.apiaryId, g);
     }
     g.hives.push(h);
   }
   const list = [...groups.values()].sort((a, b) => byName(a.name, b.name));
+  if (rest.hives.length > 0) list.push(rest);
   for (const g of list) g.hives.sort((a, b) => byName(a.name, b.name));
   return list;
 }
@@ -41,7 +51,7 @@ export function groupHives(hives: Hive[], apiaryNames: Map<string, string>, fall
 export function HiveListPage() {
   const { t, i18n } = useTranslation();
   const apiaries = useApiaries();
-  const hives = useAllHives();
+  const hives = useCurrentHives();
 
   // The cached apiaries may be older than a hive at a new apiary: ask once more, not in a loop.
   const unknown =
@@ -56,7 +66,7 @@ export function HiveListPage() {
   if (apiaries.isError) return <ErrorView error={apiaries.error} retry={() => void apiaries.refetch()} />;
   if (hives.isError) return <ErrorView error={hives.error} retry={() => void hives.refetch()} />;
   const names = new Map(apiaries.data.apiaries.map((a) => [a.id, a.name]));
-  const groups = groupHives(hives.data, names, t('nav.apiary'), i18n.language);
+  const groups = groupHives(hives.data, names, t('hive.otherApiaries'), i18n.language);
 
   return (
     <>
@@ -70,8 +80,8 @@ export function HiveListPage() {
         </section>
       ) : (
         groups.map((g) => (
-          <section key={g.apiaryId} className="flex flex-col gap-2" aria-labelledby={`apiary-${g.apiaryId}`}>
-            <h2 id={`apiary-${g.apiaryId}`} className="text-title-large break-words">
+          <section key={g.apiaryId} className="flex flex-col gap-2" aria-labelledby={`apiary-${g.apiaryId || 'other'}`}>
+            <h2 id={`apiary-${g.apiaryId || 'other'}`} className="text-title-large break-words">
               {g.name}
             </h2>
             <ul className="bg-surface-container-low flex flex-col rounded-large py-1">

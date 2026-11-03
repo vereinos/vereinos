@@ -139,6 +139,7 @@ func TestValidation(t *testing.T) {
 		{"two values", "POST", "/api/apiaries", `{"name":"x"} {"name":"y"}`},
 		{"not JSON", "POST", "/api/apiaries", `name=x`},
 		{"bad includeInactive", "GET", "/api/hives?includeInactive=yes", nil},
+		{"bad includeArchived", "GET", "/api/hives?includeInactive=true&includeArchived=x", nil},
 		{"bad status filter", "GET", "/api/hives?status=HAPPY", nil},
 	}
 	for _, tc := range cases {
@@ -343,6 +344,39 @@ func TestHiveLifecycle(t *testing.T) {
 	if got := names("/api/hives?includeInactive=true", ""); got != "" {
 		t.Fatalf("hives after deleting the apiary: %q", got)
 	}
+}
+
+// TestHivesIncludeArchived: includeArchived=false leaves out ARCHIVED
+// hives, only together with includeInactive; the default keeps them.
+func TestHivesIncludeArchived(t *testing.T) {
+	e := newEnv(t)
+	c := e.signIn(anna)
+	a := e.create(c, "/api/apiaries", map[string]any{"name": "Garten"})
+	for _, st := range []string{"ACTIVE", "INACTIVE", "DEAD", "SOLD", "ARCHIVED"} {
+		e.create(c, "/api/hives", map[string]any{"name": st, "apiaryId": a, "status": st})
+	}
+	for _, tc := range []struct{ query, want string }{
+		{"includeInactive=true&includeArchived=false", "ACTIVE,DEAD,INACTIVE,SOLD"},
+		{"includeInactive=true", "ACTIVE,ARCHIVED,DEAD,INACTIVE,SOLD"},
+		{"includeInactive=true&includeArchived=true", "ACTIVE,ARCHIVED,DEAD,INACTIVE,SOLD"},
+		{"includeArchived=false", "ACTIVE"},
+		{"status=ARCHIVED&includeInactive=true&includeArchived=false", "ARCHIVED"},
+	} {
+		w := e.call(c, "GET", "/api/hives?"+tc.query, nil)
+		mustStatus(t, w, http.StatusOK)
+		var list []struct {
+			Name string `json:"name"`
+		}
+		decodeBody(t, w, &list)
+		var got []string
+		for _, h := range list {
+			got = append(got, h.Name)
+		}
+		if strings.Join(got, ",") != tc.want {
+			t.Errorf("%s: %v, want %s", tc.query, got, tc.want)
+		}
+	}
+	mustStatus(t, e.call(c, "GET", "/api/hives?includeArchived=x", nil), http.StatusBadRequest)
 }
 
 func TestCSRF(t *testing.T) {

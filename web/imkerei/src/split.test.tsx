@@ -605,7 +605,7 @@ describe('undoing a split', () => {
     await click(button(dialog(), 'Rückgängig machen'));
     const d = dialog();
     expect(d.querySelector('h2')?.textContent).toBe('Der Ableger hat schon eigene Einträge');
-    expect(d.textContent).toContain('Die Tochter hat schon eigene Einträge (Durchsichten, Aktionen, Schnellkontrollen, Ableger). Rückgängig löscht sie endgültig.');
+    expect(d.textContent).toContain('Die Tochter hat schon eigene Einträge (Durchsichten, Aktionen, Schnellkontrollen, Ableger, Sammel-Durchsichten oder Änderungen am Volk). Rückgängig löscht sie endgültig.');
     expect(d.textContent).not.toContain('server text');
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     await click(button(d, 'Trotzdem rückgängig'));

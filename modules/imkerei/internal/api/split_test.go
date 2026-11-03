@@ -360,6 +360,13 @@ func TestSplit(t *testing.T) {
 	if strings.Contains(w.Body.String(), "parentHive") {
 		t.Errorf("the list has the lineage: %s", w.Body.String())
 	}
+	if body := f.call(f.c, "GET", "/api/hives/"+f.h, nil).Body.String(); !strings.Contains(body, `"parentHiveId":null,"parentHive":null`) {
+		t.Errorf("mother without a mother: %s", body)
+	}
+	want := `"parentHiveId":"` + f.h + `","parentHive":{"id":"` + f.h + `","name":"Mutter","status":"ACTIVE"}`
+	if body := f.call(f.c, "GET", "/api/hives/"+s.NewHiveID, nil).Body.String(); !strings.Contains(body, want) {
+		t.Errorf("daughter: %s", body)
+	}
 
 	// To another apiary of Anna, from a plain brood box: the daughter takes
 	// its capacity of 10 and no variant.
@@ -548,6 +555,54 @@ func TestUndoSplit(t *testing.T) {
 			t.Fatalf("%s: %+v", record, r)
 		}
 		mustStatus(t, f.call(f.c, "DELETE", "/api/hives/"+f.h+"/splits/"+s.SplitID+"?force=true", nil), http.StatusOK)
+	}
+}
+
+// TestUndoSplitDaughterChanged: a daughter changed itself, or touched in
+// a batch, needs force; an untouched PENDING entry of a batch does not,
+// a batch lists every hive of the apiary.
+func TestUndoSplitDaughterChanged(t *testing.T) {
+	f := newSplitFixture(t)
+	cb := f.signIn(bernd)
+	mustStatus(t, f.call(f.c, "POST", "/api/apiaries/"+f.a+"/members", map[string]any{"userId": bernd.sub, "role": "EDITOR"}), http.StatusCreated)
+	undo := func(split string) int {
+		return f.call(cb, "DELETE", "/api/hives/"+f.h+"/splits/"+split, nil).Code
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(daughter string)
+		want   int
+	}{
+		{"untouched", func(string) {}, http.StatusOK},
+		{"renamed", func(d string) {
+			mustStatus(t, f.call(cb, "PATCH", "/api/hives/"+d, map[string]any{"name": "Ableger umbenannt"}), http.StatusOK)
+		}, http.StatusConflict},
+		{"pending in a batch", func(d string) {
+			b := f.newBatch(cb, f.a, d)
+			mustStatus(t, f.call(cb, "POST", "/api/batch-inspections/"+b.ID+"/start", nil), http.StatusCreated)
+		}, http.StatusOK},
+		{"skipped in a batch", func(d string) {
+			b := f.newBatch(cb, f.a, d)
+			mustStatus(t, f.call(cb, "POST", "/api/batch-inspections/"+b.ID+"/start", nil), http.StatusCreated)
+			mustStatus(t, f.call(cb, "POST", "/api/batch-inspections/"+b.ID+"/skip", nil), http.StatusCreated)
+		}, http.StatusConflict},
+		{"left out of a batch", func(d string) {
+			b := f.newBatch(cb, f.a, f.h, d)
+			mustStatus(t, f.call(cb, "DELETE", "/api/batch-inspections/"+b.ID+"/hives/"+d, nil), http.StatusOK)
+		}, http.StatusConflict},
+	} {
+		s := f.split(cb, f.h, f.body(nil))
+		f.now = f.now.Add(time.Minute)
+		if n := f.count("hives", "id = ? AND updated_at = created_at", s.NewHiveID); n != 1 {
+			t.Errorf("%s: a new daughter counts as changed", tc.name)
+		}
+		tc.change(s.NewHiveID)
+		if got := undo(s.SplitID); got != tc.want {
+			t.Errorf("%s: undo without force %d, want %d", tc.name, got, tc.want)
+		}
+		if tc.want == http.StatusConflict {
+			mustStatus(t, f.call(f.c, "DELETE", "/api/hives/"+f.h+"/splits/"+s.SplitID+"?force=true", nil), http.StatusOK)
+		}
 	}
 }
 

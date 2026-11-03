@@ -323,3 +323,59 @@ func TestConsumptionAtInspections(t *testing.T) {
 		t.Fatalf("after deleting the inspection: %+v", moves)
 	}
 }
+
+// TestUpdateInspectionKeepsActions: the same actions at the same hive and
+// date are not written again, nor is the consumption of a kept treatment;
+// a new date still moves both.
+func TestUpdateInspectionKeepsActions(t *testing.T) {
+	ctx := context.Background()
+	f, p, it := stock(t)
+	s := f.s
+	tr := treatment("", time.Time{}, Treatment{Product: "x", ProductID: &p.ID, Quantity: ref(10.0), Unit: "ml"})
+	created, err := s.CreateInspection(ctx, f.owner, Inspection{HiveID: f.hive.ID, Date: *f.now, Actions: []Action{tr}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := s.Inspection(ctx, f.owner, created.ID)
+	if err != nil || len(in.Actions) != 1 {
+		t.Fatalf("%+v, %v", in, err)
+	}
+	for _, q := range []string{
+		`CREATE TABLE writes (what TEXT NOT NULL)`,
+		`CREATE TRIGGER count_action_updates AFTER UPDATE ON actions BEGIN INSERT INTO writes VALUES ('action'); END`,
+		`CREATE TRIGGER count_movements AFTER DELETE ON stock_movements BEGIN INSERT INTO writes VALUES ('movement'); END`,
+	} {
+		if _, err := s.db.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writes := func() int {
+		t.Helper()
+		var n int
+		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM writes`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	got, err := s.UpdateInspection(ctx, f.owner, in.ID, func(i *Inspection) error {
+		i.Notes = ref("nur die Notiz")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := writes(); n != 0 || len(got.Actions) != 1 || got.Actions[0].ID != in.Actions[0].ID {
+		t.Fatalf("same actions: %d writes, actions %+v", n, got.Actions)
+	}
+	later := f.now.Add(-24 * time.Hour)
+	if _, err := s.UpdateInspection(ctx, f.owner, in.ID, func(i *Inspection) error { i.Date = later; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if n := writes(); n == 0 {
+		t.Error("a new date wrote no action")
+	}
+	moves, err := s.StockMovements(ctx, f.owner, it.ID)
+	if err != nil || len(moves) != 1 || !moves[0].Date.Equal(later) {
+		t.Fatalf("after a new date: %+v, %v", moves, err)
+	}
+}

@@ -6,6 +6,8 @@ package api
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -409,15 +411,33 @@ func (s *server) apiWith(need string, noBody bool, h func(http.ResponseWriter, *
 			return
 		}
 		if r.Method == http.MethodPost || r.Method == http.MethodPatch || r.Method == http.MethodPut {
-			empty := noBody && r.ContentLength == 0 && r.Header.Get("Content-Type") == ""
-			if !empty && !isJSON(r) {
+			r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
+			if !(noBody && emptyBody(r)) && !isJSON(r) {
 				writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
 				return
 			}
-			r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
 		}
 		h(w, r, sess)
 	}
+}
+
+// emptyBody reports whether r has no Content-Type and no body. Of a body
+// of unknown length (chunked) it reads one byte; a body that has one is
+// not read on: without a Content-Type it is refused anyway.
+func emptyBody(r *http.Request) bool {
+	if r.Header.Get("Content-Type") != "" {
+		return false
+	}
+	switch r.ContentLength {
+	case 0:
+		return true
+	case -1:
+		if _, err := io.ReadFull(r.Body, make([]byte, 1)); errors.Is(err, io.EOF) {
+			r.Body = http.NoBody
+			return true
+		}
+	}
+	return false
 }
 
 // HeaderAccount carries the account the offline queue of the UI was bound

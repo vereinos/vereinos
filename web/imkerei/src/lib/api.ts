@@ -123,6 +123,8 @@ export const api = {
   activeHives: (apiaryId: string, account?: string) => request<Hive[]>('GET', `/api/hives?apiaryId=${id(apiaryId)}`, undefined, as(account)),
   /** All hives of every apiary the person may read, archived ones too (the server filters only ACTIVE otherwise). */
   allHives: () => request<Hive[]>('GET', '/api/hives?includeInactive=true'),
+  /** All hives of every apiary the person may read that are not archived (dead and sold ones too). */
+  currentHives: () => request<Hive[]>('GET', '/api/hives?includeInactive=true&includeArchived=false'),
   hive: (hiveId: string) => request<Hive>('GET', `/api/hives/${id(hiveId)}`),
   createHive: (input: HiveInput) => request<{ id: string }>('POST', '/api/hives', input),
   updateHive: (hiveId: string, input: HiveInput) => request<Hive>('PATCH', `/api/hives/${id(hiveId)}`, input),
