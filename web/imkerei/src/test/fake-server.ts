@@ -213,6 +213,8 @@ export class FakeServer {
   splits: Record<string, { motherId: string; daughterId: string; frames: { boxId: string; count: number }[] }> = {};
   /** The keeper of an apiary; without an entry an own apiary (OWNER) is "me", any other one of someone else. */
   keepers: Record<string, string> = {};
+  /** POST /logout ended the session of the module. */
+  loggedOut = false;
   /** Bodies of the writing calls, as sent. */
   sent: { method: string; path: string; body: Body | undefined }[] = [];
   private next = 1;
@@ -642,6 +644,11 @@ export class FakeServer {
   private route(method: string, url: URL, body: Body | undefined): Response {
     const p = url.pathname.split('/').filter(Boolean);
     const notFound = json({ statusCode: 404, message: 'Not Found' }, 404);
+    // As the module: the session ends and a page (not JSON) answers.
+    if (url.pathname === '/logout' && method === 'POST') {
+      this.loggedOut = true;
+      return new Response('<!doctype html>', { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    }
     if (p[0] !== 'api') return notFound;
     const [, kind, id] = p;
     if (kind === 'me' && method === 'GET') return json(this.me);

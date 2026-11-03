@@ -11,9 +11,10 @@ import { TopBar } from './top-bar';
  * Every page: the top bar of the core, the module menu (bar or rail), the
  * chip of the offline queue, a hint without network, the content in one
  * column (mobile first). Without network bar and menu may be missing (their
- * scripts come from the core); the breadcrumbs stay.
+ * scripts come from the core); the breadcrumbs stay. bare leaves out menu
+ * and chip (the page about entries of another account links nowhere).
  */
-export function Layout({ coreURL, children }: { coreURL: string | null; children: ReactNode }) {
+export function Layout({ coreURL, bare = false, children }: { coreURL: string | null; bare?: boolean; children: ReactNode }) {
   const { t } = useTranslation();
   const online = useOnline();
   return (
@@ -25,9 +26,9 @@ export function Layout({ coreURL, children }: { coreURL: string | null; children
         {t('nav.skip')}
       </a>
       <TopBar coreURL={coreURL} />
-      <AppNav />
+      {!bare && <AppNav />}
       <main id="main" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-4">
-        <QueueStatus />
+        {!bare && <QueueStatus />}
         {!online && (
           <Alert role="status">
             <WifiOff aria-hidden="true" />

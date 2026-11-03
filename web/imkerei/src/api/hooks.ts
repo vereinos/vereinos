@@ -9,6 +9,7 @@ import { api, ApiError } from '@/lib/api';
 import { applyStep, currentOf, type StoredBatch } from '@/lib/batch-local';
 import {
   bindAccount,
+  discardForeign,
   localBatch,
   localBatches,
   offlineApiaries,
@@ -155,13 +156,33 @@ export function useMe() {
           const me = await api.me();
           signedIn();
           // Sending waits until the store holds this account only.
-          if (await bindAccount(me)) accountBound(me.account ?? '');
-          else accountUnbound();
-          return me;
+          const binding = await bindAccount(me);
+          if (binding.state === 'bound') {
+            accountBound(me.account ?? '');
+            return me;
+          }
+          accountUnbound();
+          return binding.state === 'foreign' ? { ...me, foreignEntries: binding.count } : me;
         },
         offlineMe,
       ),
     staleTime: fresh(5 * 60_000),
+  });
+}
+
+/**
+ * "Einträge verwerfen und fortfahren": the entries of the previous account
+ * go, this account is bound and sending starts; everything loads anew.
+ */
+export function useDiscardForeign() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (me: Me) => {
+      await discardForeign(me);
+      accountBound(me.account ?? '');
+    },
+    // keys.me among them: bound now, it brings the routes back.
+    onSuccess: () => qc.invalidateQueries(),
   });
 }
 

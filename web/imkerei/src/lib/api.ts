@@ -70,6 +70,8 @@ const id = encodeURIComponent;
 
 export const api = {
   me: () => request<Me>('GET', '/api/me'),
+  /** Ends the session of the module (not the core's); answers a page, not JSON. */
+  logout: () => request<void>('POST', '/logout', undefined, { signIn: false }),
   apiaries: () => request<ApiaryList>('GET', '/api/apiaries'),
   apiary: (apiaryId: string) => request<Apiary>('GET', `/api/apiaries/${id(apiaryId)}`),
   createApiary: (input: ApiaryInput) => request<Apiary>('POST', '/api/apiaries', input),

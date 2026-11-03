@@ -35,26 +35,60 @@ export const ROUNDS_EVERY_MS = 15 * 60 * 1000;
 
 type StoredApiary = Pick<OfflineApiary, 'id' | 'name' | 'role'>;
 
+/** What bindAccount found: the store is this account's, holds entries of another one, or IndexedDB failed. */
+export type Binding = { state: 'bound' } | { state: 'foreign'; count: number } | { state: 'failed' };
+
 /**
- * After a successful /api/me: another account than the stored one empties
- * the whole database first, then the account and rights are kept. This
- * waits for a run of another tab (the lock of lib/sync.ts), so that run
- * cannot write an entry of the previous person back afterwards. Returns
- * false only when IndexedDB failed; then nothing may be sent.
+ * After a successful /api/me. Another account than the stored one with
+ * entries waiting (2g-ii-e): nothing changes, not even meta, and the result
+ * is 'foreign' with their number; the person decides (discardForeign).
+ * Another account with snapshots only empties the store, as they are only
+ * copies of the server. Then the account and rights are kept. This waits
+ * for a run of another tab (the lock of lib/sync.ts), so that run cannot
+ * write an entry of the previous person back afterwards. 'failed' only when
+ * IndexedDB failed; then nothing may be sent.
  */
-export async function bindAccount(me: Me, now = new Date()): Promise<boolean> {
+export async function bindAccount(me: Me, now = new Date()): Promise<Binding> {
+  let result: Binding = { state: 'bound' };
   try {
     await withSyncLock(async () => {
       const meta = await getMeta();
       const account = me.account ?? '';
-      if (meta && meta.account !== account) await clearAll();
+      if (meta && meta.account !== account) {
+        const count = (await listCommands()).length;
+        if (count > 0) {
+          result = { state: 'foreign', count };
+          return;
+        }
+        await clearAll();
+      }
       await putMeta({ key: 'me', account, rights: [...me.rights], at: now.toISOString(), roundsAt: meta?.account === account ? meta.roundsAt : undefined });
     });
     await refreshQueue();
-    return true;
+    return result;
   } catch {
-    return false;
+    return { state: 'failed' };
   }
+}
+
+/**
+ * "Einträge verwerfen und fortfahren": the entries of the previous account
+ * and every snapshot go, then the store is this account's. Counted anew
+ * under the lock: when another tab bound this account meanwhile, the
+ * entries there are this account's own and stay. Returns how many went.
+ */
+export async function discardForeign(me: Me, now = new Date()): Promise<number> {
+  let count = 0;
+  await withSyncLock(async () => {
+    const meta = await getMeta();
+    const account = me.account ?? '';
+    if (meta?.account === account) return;
+    count = (await listCommands()).length;
+    await clearAll();
+    await putMeta({ key: 'me', account, rights: [...me.rights], at: now.toISOString() });
+  });
+  await refreshQueue();
+  return count;
 }
 
 /** /api/me without network: rights from meta, no name, no core address (no top bar). */

@@ -359,9 +359,8 @@ describe('sync before /api/me', () => {
 });
 
 describe('the offline store', () => {
-  it('another account empties queue and snapshots before any page loads', async () => {
+  it('another account empties the snapshots before any page loads when no entry waits', async () => {
     await bindAccount({ ...ME, account: 'someone-else' });
-    await enqueue(create('h1', 1000), LABEL, 'h1');
     await saveRound({ ...ROUND, apiary: { id: 'a9', name: 'Fremd' } });
     const server = new FakeServer().install();
     seed(server);
@@ -374,7 +373,7 @@ describe('the offline store', () => {
     const app = await renderApp({ path: '/apiaries' });
     expect(app.text()).toContain('Garten am Bach');
     expect(seen[0]).toBe(0);
-    expect(await listCommands()).toEqual([]);
+    expect(await snapshotKeys()).not.toContain('round:a9');
     expect((await getMeta())?.account).toBe(ME.account);
   });
 
@@ -645,7 +644,7 @@ describe('two accounts on one device', () => {
 
   it('nothing goes when emptying the store for another account failed', async () => {
     await bindAccount({ ...ME, account: 'someone-else' });
-    await enqueue(create('h1', 1000), LABEL, 'h1');
+    await saveRound(ROUND);
     const transaction = IDBDatabase.prototype.transaction;
     const spy = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, names, mode, options) {
       // Only clearAll opens all three stores at once.
@@ -653,12 +652,14 @@ describe('two accounts on one device', () => {
       return transaction.call(this, names, mode, options);
     });
     try {
-      expect(await bindAccount(ME)).toBe(false);
+      expect(await bindAccount(ME)).toEqual({ state: 'failed' });
       expect((await getMeta())?.account).toBe('someone-else');
       const server = new FakeServer().install();
       seed(server);
       const app = await renderApp({ path: '/apiaries' });
       await until(() => app.text().includes('Garten am Bach'));
+      // An entry of the other account (another tab) comes after the failed bind.
+      await enqueue(create('h1', 1000), LABEL, 'h1');
       for (let i = 0; i < 10; i++) await flush();
       expect(server.calls().filter((c) => c.startsWith('POST'))).toEqual([]);
       expect(await listCommands()).toHaveLength(1);
@@ -670,7 +671,7 @@ describe('two accounts on one device', () => {
     }
   });
 
-  it('another account waits for a run of another tab before it empties the store', async () => {
+  it('another account waits for a run of another tab before it looks at the store', async () => {
     Object.defineProperty(navigator, 'locks', { configurable: true, value: fakeLocks() });
     await bindAccount(ME);
     await enqueue(create('h1', 1000), LABEL, 'h1');
@@ -685,13 +686,17 @@ describe('two accounts on one device', () => {
     accountBound(ME.account!);
     await until(() => sent.length === 1);
     let bound = false;
-    const other = bindAccount({ ...ME, account: 'someone-else' }).then(() => (bound = true));
+    const other = bindAccount({ ...ME, account: 'someone-else' }).then((r) => {
+      bound = true;
+      return r;
+    });
     for (let i = 0; i < 10; i++) await flush();
     expect(bound).toBe(false);
     answer(503);
-    await other;
-    expect(await listCommands()).toEqual([]);
-    expect((await getMeta())?.account).toBe('someone-else');
+    // The entry the run left waiting is the previous person's: it stays.
+    expect(await other).toEqual({ state: 'foreign', count: 1 });
+    expect((await listCommands()).map((e) => e.state)).toEqual(['waiting']);
+    expect((await getMeta())?.account).toBe(ME.account);
     stop();
   });
 
@@ -779,7 +784,6 @@ describe('the account of the session', () => {
     await bindAccount(ME);
     accountBound(ME.account!);
     await syncNow();
-    await enqueue(create('h1', 1000), LABEL, 'h1');
     const server = new FakeServer().install();
     seed(server);
     server.me = { ...ME, account: 'someone-else' };
@@ -795,6 +799,8 @@ describe('the account of the session', () => {
       for (let i = 0; i < 10; i++) await flush();
       // The store still holds the first account, as does this tab without accountUnbound.
       expect((await getMeta())?.account).toBe(ME.account);
+      // An entry of the first account (its other tab) waits only now.
+      await enqueue(create('h1', 1000), LABEL, 'h1');
       await syncNow();
       await syncNow({ force: true });
       expect(posts(server)).toEqual([]);
