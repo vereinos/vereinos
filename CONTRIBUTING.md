@@ -146,6 +146,8 @@ Für `pnpm dev` muss der Kern parallel laufen (zweites Terminal), und zwar mit `
 
 Abläufe einer Modul-Oberfläche im echten Browser (360 px und Desktop, hell und dunkel, CSP, Konsole, axe) prüft `./scripts/browsercheck`, nur mit Docker; Abläufe liegen in `web/e2e/flows/` (siehe [Browserprüfung](docs/browserpruefung.md)).
 
+Ein Test, der einzeln grün und im Gesamtlauf rot ist, lässt sich mit `scripts/flaky-repeat <paket> <testdatei>` wiederholt und unter Last laufen (siehe [Tests unter Last](docs/tests-unter-last.md)).
+
 Regeln: Farben nur über die Tokens aus `web/ui` (keine `#hex`-, `rgb(`- oder Tailwind-Palettenklassen – ein Test prüft das), jeder Text über `web/app/src/locales/{de,en}.json`, keine Inline-Skripte oder -Styles (CSP `default-src 'self'`), keine Webfonts oder CDNs. Neue Pakete nur mit Begründung; `.npmrc` pinnt Versionen exakt.
 
 ## Claude Code im Team

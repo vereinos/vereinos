@@ -254,17 +254,17 @@ describe('the layout without network', () => {
     return app;
   }
 
-  it('keeps exactly the fields of the form and the layout in hives:, null without a place', async () => {
+  it('keeps exactly the fields of the form, the layout and the frequency in hives:, null without a place', async () => {
     await bindTab(ME, BEFORE);
     await saveApiaries({ apiaries: [apiary()], pendingMemberships: 0 }, BEFORE);
     await saveHives('a1', [hive({ id: 'h1', notes: 'geheim', positionRow: 1, positionCol: 2 }), hive({ id: 'h3', name: 'Volk 3' })], BEFORE);
     const snap = await getSnapshot<Record<string, unknown>[]>('hives:a1');
     expect(snap?.data).toEqual([
-      { id: 'h1', name: 'Volk 1', status: 'ACTIVE', apiaryId: 'a1', inspectionType: 'data_driven', positionRow: 1, positionCol: 2 },
-      { id: 'h3', name: 'Volk 3', status: 'ACTIVE', apiaryId: 'a1', inspectionType: 'data_driven', positionRow: null, positionCol: null },
+      { id: 'h1', name: 'Volk 1', status: 'ACTIVE', apiaryId: 'a1', inspectionType: 'data_driven', positionRow: 1, positionCol: 2, frequencyDays: 7 },
+      { id: 'h3', name: 'Volk 3', status: 'ACTIVE', apiaryId: 'a1', inspectionType: 'data_driven', positionRow: null, positionCol: null, frequencyDays: 7 },
     ]);
     for (const h of snap!.data) {
-      expect(Object.keys(h).sort()).toEqual(['apiaryId', 'id', 'inspectionType', 'name', 'positionCol', 'positionRow', 'status']);
+      expect(Object.keys(h).sort()).toEqual(['apiaryId', 'frequencyDays', 'id', 'inspectionType', 'name', 'positionCol', 'positionRow', 'status']);
     }
   });
 

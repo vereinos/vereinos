@@ -519,7 +519,7 @@ function Row({
         <div className="flex flex-wrap gap-2 pb-1">
           {record && (
             <Button asChild variant="outline">
-              <Link to={`/inspections/${entry.id}/edit`} aria-label={t('planning.recordNamed', named)}>
+              <Link to={`/inspections/${entry.id}/record`} aria-label={t('planning.recordNamed', named)}>
                 <ClipboardCheck aria-hidden="true" />
                 {t('planning.record')}
               </Link>

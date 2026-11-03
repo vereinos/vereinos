@@ -90,7 +90,7 @@ async function addFeeding(root: ParentNode) {
 }
 
 describe('offlineHiveById', () => {
-  it('finds a hive in any hives:* with the five fields, an empty score and offlineAt', async () => {
+  it('finds a hive in any hives:* with the five fields, the frequency, an empty score and offlineAt', async () => {
     await bindTab(ME, BEFORE);
     await saveApiaries({ apiaries: [apiary(), apiary({ id: 'a2', name: 'Waldrand' })], pendingMemberships: 0 }, BEFORE);
     await saveHives('a1', [hive({ id: 'h1' })], BEFORE);
@@ -101,6 +101,7 @@ describe('offlineHiveById', () => {
       status: 'ACTIVE',
       apiaryId: 'a2',
       inspectionType: 'subjective',
+      settings: { inspection: { frequencyDays: 7, calendarEnabled: true } },
       hiveScore: { overallScore: null, populationScore: null, storesScore: null, queenScore: null, warnings: [], confidence: 0 },
       lastInspectionWarnings: [],
       offlineAt: BEFORE.toISOString(),

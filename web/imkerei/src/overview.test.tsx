@@ -95,7 +95,7 @@ describe('the overview', () => {
     expect(due(app.container).textContent).not.toContain('Volk 3');
     expect(due(app.container).querySelectorAll('li')).toHaveLength(2);
     expect(due(app.container).querySelector('a[href="/hives/h1"]')).not.toBeNull();
-    expect(queryButton(garten, 'Durchsicht erfassen')?.getAttribute('href')).toBe('/inspections/i1/edit');
+    expect(queryButton(garten, 'Durchsicht erfassen')?.getAttribute('href')).toBe('/inspections/i1/record');
 
     // The list queries of the page; useApiaries refreshes the snapshots of each apiary on the side, as on /apiaries.
     const lists = server.calls().filter((c) => /apiaryId=all|includeInactive|endDate/.test(c) && !c.includes('/api/actions'));

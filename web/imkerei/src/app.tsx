@@ -94,7 +94,11 @@ export function App() {
         <Route path="/hives/:id/split" element={<SplitWizardPage />} />
         <Route path="/hives/:hiveId/inspections/create" element={<InspectionCreatePage />} />
         <Route path="/inspections/:id" element={<InspectionDetailPage />} />
-        <Route path="/inspections/:id/edit" element={<InspectionEditPage />} />
+        {/* The keys force a fresh mount: record redirects to edit (<Navigate replace>), and React
+            would otherwise keep the instance of the same component, refs and form state included. */}
+        <Route path="/inspections/:id/edit" element={<InspectionEditPage key="edit" />} />
+        {/* A route, not router state: reloading keeps the prefill. */}
+        <Route path="/inspections/:id/record" element={<InspectionEditPage key="record" mode="record" />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     );

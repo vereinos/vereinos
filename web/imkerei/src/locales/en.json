@@ -314,6 +314,7 @@
     "create": "Record inspection",
     "createTitle": "Record inspection",
     "editTitle": "Edit inspection",
+    "recordTitle": "Record inspection",
     "detailTitle": "Inspection of {{date}}",
     "empty": "This hive has no inspection yet.",
     "when": "When",
@@ -364,7 +365,21 @@
       "deleteDropsEdit": "Your change of this inspection that was not sent yet is discarded with it.",
       "lockedDelete": "This inspection is deleted once the network is back. To change it, take the delete back on the page of the inspection (“Don’t delete”)."
     },
-    "prefilled": "Filled in from the inspection that was not accepted. Once saved, it leaves the queue."
+    "prefilled": "Filled in from the inspection that was not accepted. Once saved, it leaves the queue.",
+    "record": {
+      "carried": "Prefilled from the inspection of {{date}}: {{fields}}. Please check.",
+      "carriedField": "Carried over.",
+      "clear": "Clear values taken over",
+      "cleared": "Values taken over cleared.",
+      "field": {
+        "totalFrames": "Total frames",
+        "strength": "Strength",
+        "honeyStores": "Honey stores",
+        "pollenStores": "Pollen stores",
+        "honeyFrames": "Honey frames",
+        "pollenFrames": "Pollen frames"
+      }
+    }
   },
   "observation": {
     "title": "Observations",
@@ -1307,5 +1322,14 @@
     "unplaced": "Without a place",
     "none": "No colony has a place yet. You set the place under “Edit” on the colony.",
     "offlineOld": "The site plan works without network only after you have opened the apiary once with network."
+  },
+  "planNext": {
+    "title": "Plan the next inspection",
+    "suggest_one": "Suggestion: {{count}} day after this inspection",
+    "suggest_other": "Suggestion: {{count}} days after this inspection",
+    "unknown": "Without network the app does not know how often this hive is inspected – please choose the day.",
+    "plan": "Plan",
+    "notNow": "Not now",
+    "planned": "Next inspection planned for {{date}}."
   }
 }

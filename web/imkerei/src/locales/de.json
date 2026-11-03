@@ -314,6 +314,7 @@
     "create": "Durchsicht erfassen",
     "createTitle": "Durchsicht erfassen",
     "editTitle": "Durchsicht bearbeiten",
+    "recordTitle": "Durchsicht erfassen",
     "detailTitle": "Durchsicht vom {{date}}",
     "empty": "Für dieses Volk gibt es noch keine Durchsicht.",
     "when": "Wann",
@@ -364,7 +365,21 @@
       "deleteDropsEdit": "Deine noch nicht übertragene Änderung an dieser Durchsicht wird dabei verworfen.",
       "lockedDelete": "Diese Durchsicht wird gelöscht, sobald Netz da ist. Um sie zu ändern, nimm das Löschen auf der Seite der Durchsicht zurück („Nicht löschen“)."
     },
-    "prefilled": "Vorbelegt mit der Durchsicht, die nicht angenommen wurde. Nach dem Speichern verschwindet sie aus der Warteschlange."
+    "prefilled": "Vorbelegt mit der Durchsicht, die nicht angenommen wurde. Nach dem Speichern verschwindet sie aus der Warteschlange.",
+    "record": {
+      "carried": "Vorbelegt aus der Durchsicht vom {{date}}: {{fields}}. Bitte prüfen.",
+      "carriedField": "Übernommen.",
+      "clear": "Übernommene Werte leeren",
+      "cleared": "Übernommene Werte geleert.",
+      "field": {
+        "totalFrames": "Rähmchen gesamt",
+        "strength": "Stärke",
+        "honeyStores": "Honigvorräte",
+        "pollenStores": "Pollenvorräte",
+        "honeyFrames": "Honigrähmchen",
+        "pollenFrames": "Pollenrähmchen"
+      }
+    }
   },
   "observation": {
     "title": "Beobachtungen",
@@ -1307,5 +1322,14 @@
     "unplaced": "Ohne Platz",
     "none": "Noch kein Volk hat einen Platz. Den Platz legst du unter ‚Bearbeiten‘ am Volk fest.",
     "offlineOld": "Lageplan ohne Netz erst, nachdem du den Stand einmal mit Netz geöffnet hast."
+  },
+  "planNext": {
+    "title": "Nächste Durchsicht planen",
+    "suggest_one": "Vorschlag: {{count}} Tag nach dieser Durchsicht",
+    "suggest_other": "Vorschlag: {{count}} Tage nach dieser Durchsicht",
+    "unknown": "Ohne Netz kennt die App den Abstand der Durchsichten nicht – bitte Tag wählen.",
+    "plan": "Planen",
+    "notNow": "Jetzt nicht",
+    "planned": "Nächste Durchsicht für den {{date}} geplant."
   }
 }

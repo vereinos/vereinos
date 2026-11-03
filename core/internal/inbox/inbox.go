@@ -187,6 +187,9 @@ type Service struct {
 	// touch renews the modification time of a stored file; tests replace
 	// it to make it fail.
 	touch func(name string, atime, mtime time.Time) error
+	// rename moves an upload to its final name; tests replace it to make
+	// it fail as Windows does while another delivery holds the target.
+	rename func(oldpath, newpath string) error
 }
 
 // New builds the service.
@@ -207,7 +210,7 @@ func New(opts Options) (*Service, error) {
 	}
 	s := &Service{st: opts.Store, db: opts.Store.DB(), audit: opts.Audit, key: key, dir: opts.Dir, quota: int64(quota) << 20,
 		sender: opts.Sender, now: opts.Now, log: opts.Logger, wake: make(chan struct{}, 1),
-		touch: os.Chtimes}
+		touch: os.Chtimes, rename: os.Rename}
 	if s.now == nil {
 		s.now = time.Now
 	}

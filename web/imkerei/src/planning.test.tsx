@@ -203,12 +203,12 @@ describe('planning at the hive', () => {
     expect(dialog().querySelector('[role="alert"]')?.textContent).toBe('Das gibt es nicht mehr. Vielleicht wurde es gerade gelöscht.');
   });
 
-  it('links "Durchsicht erfassen" to the form of the inspection', async () => {
+  it('links "Durchsicht erfassen" to recording the inspection', async () => {
     const server = new FakeServer().install();
     seed(server, { inspections: [inspection({ id: 'i1', date: '2026-10-31T11:00:00.000Z', isAllDay: true, status: 'SCHEDULED' })] });
     const app = await renderApp({ path: '/hives/h1' });
     await click(named(planned(app), 'Durchsicht erfassen: Volk 1, 31.10.2026'));
-    expect(app.path()).toBe('/inspections/i1/edit');
+    expect(app.path()).toBe('/inspections/i1/record');
   });
 
   it('changes the frequency with all settings: autumnFeeding and calendarEnabled as the GET gave them', async () => {
