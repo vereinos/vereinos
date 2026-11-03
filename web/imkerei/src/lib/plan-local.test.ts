@@ -3,7 +3,8 @@ import { action, apiary, hive, inspection, ME } from '@/test/fake-server';
 import { bindTab } from '@/test/helpers';
 import { saveApiaries, saveHives, savePlans, type StoredPlan } from './offline';
 import { localPlans, type PlanStep, projectPlans } from './plan-local';
-import { enqueue, getSnapshot, putCommand, type QueueEntry } from './queue';
+import { enqueue, getSnapshot, type QueueEntry } from './queue';
+import { patchCommand } from '../test/queue-store';
 import { planCancelCommand, planCreateCommand, planRecordCommand, planRescheduleCommand, type SaveCommand } from './save';
 
 const NOW = new Date('2026-11-02T09:00:00.000Z');
@@ -104,7 +105,7 @@ describe('localPlans', () => {
     const done = await enqueue({ ...planRecordCommand('p1', { status: 'COMPLETED', notes: 'Erledigt' }), kind: 'plan.record' }, LABEL, 'h1');
     plans = await localPlans('a1', NOW);
     expect(plans?.map((p) => p.id)).toEqual([String(create.body.id)]);
-    await putCommand({ ...done, state: 'conflict', status: 409 });
+    await patchCommand({ ...done, state: 'conflict', status: 409 });
     plans = await localPlans('a1', NOW);
     // Refused: the plan stays as it was before the recording, with its conflict.
     expect(plans?.find((p) => p.id === 'p1')).toMatchObject({ conflict: true, date: '2026-11-04T11:00:00.000Z', notes: 'Später' });
@@ -133,7 +134,7 @@ describe('localPlans', () => {
     await enqueue({ ...planCreateCommand({ hiveId: 'hx', date: BASE[0]!.date, isAllDay: true }), kind: 'plan.create' }, LABEL, 'hx');
     const plans = await localPlans('a1', NOW);
     expect(Object.fromEntries((plans ?? []).map((p) => [p.id, p.pending]))).toEqual({ p1: false, [String(create.body.id)]: true });
-    await putCommand({ ...create, state: 'conflict', status: 404 });
+    await patchCommand({ ...create, state: 'conflict', status: 404 });
     expect((await localPlans('a1', NOW))?.find((p) => p.id === create.body.id)?.conflict).toBe(true);
   });
 

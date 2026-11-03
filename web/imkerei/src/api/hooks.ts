@@ -41,6 +41,7 @@ import {
   type DeleteOutcome,
   editGroup,
   enqueue,
+  ForeignQueueError,
   groupWaits,
   listCommands,
   ownEntries,
@@ -54,6 +55,7 @@ import {
   replaceOrAdd,
   undoDelete,
   updateSnapshot,
+  useOwnEntries,
   useQueue,
 } from '@/lib/queue';
 import { batchOf, Commands, deleteInspectionCommand, isEdit, recordId, type Saved, type SaveCommand, submit } from '@/lib/save';
@@ -520,12 +522,11 @@ export function useDeleteHivePermanently(id: string) {
 /**
  * The deletes that wait in the queue as a stable function for select: the
  * marks deleting and conflict lie over what the module sent, as the pages
- * on the device have them (lib/insp-local.ts). None after a 412: the
- * entries are then not this tab's.
+ * on the device have them (lib/insp-local.ts). Only of this tab's entries
+ * (useOwnEntries): another person's delete marks nothing.
  */
 function useDeleteMarks(): <T extends Inspection>(i: T) => T {
-  const { entries, wrongAccount } = useQueue();
-  const deletes = wrongAccount ? [] : entries.filter((e) => e.kind === 'inspection.delete');
+  const deletes = useOwnEntries().filter((e) => e.kind === 'inspection.delete');
   // The same function while the deletes stay the same: select runs again only then.
   const state = deletes.map((e) => `${e.path}:${e.state}`).join(',');
   return useMemo(() => <T extends Inspection>(i: T): T => (deletes.length === 0 ? i : { ...i, ...deleteMarks(deletes, i.id) }), [state]);
@@ -842,7 +843,9 @@ async function queued<T>(qc: QueryClient, cmd: SaveCommand, target: OfflineTarge
   const label = { hiveName: target.hiveName, apiaryName: target.apiaryName, ...(target.batchName === undefined ? {} : { batchName: target.batchName }) };
   if (isEdit(cmd) || cmd.kind === 'plan.record') {
     // A second edit (or recording) replaces the waiting one; one the module refused locks the form (409).
-    if ((await replaceOrAdd({ ...cmd, kind: cmd.kind }, label, target.hiveId, { group })) === 'conflict') throw new ApiError(409);
+    const outcome = await replaceOrAdd({ ...cmd, kind: cmd.kind }, label, target.hiveId, { group });
+    if (outcome === 'conflict') throw new ApiError(409);
+    if (outcome === 'foreign') throw new ForeignQueueError();
     return { id: recordId(cmd), queued: true } as T;
   }
   await enqueue({ ...cmd, kind: cmd.kind }, label, target.hiveId, { group, base });

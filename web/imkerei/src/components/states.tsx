@@ -5,7 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from '@vereinos/ui/components/ale
 import { Button } from '@vereinos/ui/components/button';
 import { Skeleton } from '@vereinos/ui/components/skeleton';
 import { ApiError } from '@/lib/api';
-import { QueueFullError } from '@/lib/queue';
+import { ForeignQueueError, QueueFullError } from '@/lib/queue';
 import { useTitle } from '@/lib/title';
 
 /** Loading placeholder with a polite announcement. */
@@ -95,7 +95,7 @@ export function ErrorView({ error, retry }: { error: unknown; retry?: () => void
 export function MutationError({ error, saving = false }: { error: unknown; saving?: boolean }) {
   const { t } = useTranslation();
   if (!error) return null;
-  if (error instanceof QueueFullError) return <SaveError error={error} />;
+  if (error instanceof QueueFullError || error instanceof ForeignQueueError) return <SaveError error={error} />;
   const status = statusOf(error);
   if (saving && (status === 0 || status === 409)) {
     return (
@@ -131,6 +131,13 @@ export function SaveError({ error }: { error: unknown }) {
     return (
       <Alert role="alert" variant="destructive">
         <AlertDescription>{t('queue.full')}</AlertDescription>
+      </Alert>
+    );
+  }
+  if (error instanceof ForeignQueueError) {
+    return (
+      <Alert role="alert" variant="destructive">
+        <AlertDescription>{t('inspection.offline.foreign')}</AlertDescription>
       </Alert>
     );
   }

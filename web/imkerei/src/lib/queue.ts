@@ -163,45 +163,159 @@ export async function listCommands(): Promise<QueueEntry[]> {
   return ((await result(s.getAll())) as QueueEntry[]).sort(byTime);
 }
 
+/** The entries on the device are not this tab's (ownEntries): nothing was put in. */
+export class ForeignQueueError extends Error {
+  constructor() {
+    super('foreign queue');
+  }
+}
+
 /**
- * Puts cmd into the queue as it is; QueueFullError at MAX_ENTRIES. base is
- * the snapshot the steps of a batch inspection build on (lib/batch-local.ts),
- * kept in the same transaction unless one is there already: the stored one
- * is at least as new as what the page shows.
+ * The only writer of the store commands but the cleanups (clearAll, prune,
+ * initQueue). withOwnQueue hands it out under the lock and only while the
+ * entries are this tab's, so no change of an entry skips the account check.
+ */
+export interface OwnQueue {
+  /**
+   * Puts cmd into the queue as it is; QueueFullError at MAX_ENTRIES. base is
+   * the snapshot the steps of a batch inspection build on (lib/batch-local.ts),
+   * kept in the same transaction unless one is there already: the stored one
+   * is at least as new as what the page shows.
+   */
+  add(cmd: SaveCommand & { kind: QueueKind }, label: QueueLabel, hiveId: string, options?: { group?: string; base?: Snapshot }): Promise<QueueEntry>;
+  /**
+   * Writes the new state of an entry, only if it is still there (another
+   * tab may have emptied the queue meanwhile); false if it is gone.
+   */
+  update(entry: QueueEntry): Promise<boolean>;
+  remove(id: string): Promise<void>;
+  /** Removes the entries ids in one transaction. */
+  removeMany(ids: string[]): Promise<void>;
+  /**
+   * Removes entry id and, in the same transaction, changes the snapshot key
+   * with change (a step that went through lands in its base, so the view
+   * does not jump back). Without the snapshot only the entry goes.
+   */
+  removeInto<T>(id: string, key: string, change: (data: T) => T): Promise<void>;
+  /** Removes every entry of group and the snapshots keys, in one transaction ("Verwerfen" of a create). */
+  removeGroup(group: string, keys?: string[]): Promise<void>;
+}
+
+const ownWriter: OwnQueue = {
+  async add(cmd, label, hiveId, { group, base } = {}) {
+    const db = await database();
+    if (!db) throw new Error('no queue');
+    const entry: QueueEntry = { ...cmd, state: 'waiting', label, hiveId, ...(group === undefined ? {} : { group }), attempts: 0, nextTryAt: 0 };
+    const tx = db.transaction(['commands', 'snapshots'], 'readwrite');
+    const s = tx.objectStore('commands');
+    let full = false;
+    const count = s.count();
+    count.onsuccess = () => {
+      if (count.result >= MAX_ENTRIES) {
+        full = true;
+        tx.abort();
+        return;
+      }
+      s.put(entry);
+      if (!base) return;
+      const snapshots = tx.objectStore('snapshots');
+      const there = snapshots.getKey(base.key);
+      there.onsuccess = () => {
+        if (there.result === undefined) snapshots.put(base);
+      };
+    };
+    try {
+      await done(tx);
+    } catch (e) {
+      if (full) throw new QueueFullError();
+      throw e;
+    }
+    return entry;
+  },
+
+  async update(entry) {
+    const db = await database();
+    if (!db) return false;
+    const tx = db.transaction('commands', 'readwrite');
+    const s = tx.objectStore('commands');
+    let found = false;
+    const key = s.getKey(entry.id);
+    key.onsuccess = () => {
+      if (key.result === undefined) return;
+      found = true;
+      s.put(entry);
+    };
+    await done(tx);
+    return found;
+  },
+
+  remove(id) {
+    return ownWriter.removeMany([id]);
+  },
+
+  async removeMany(ids) {
+    if (ids.length === 0) return;
+    const db = await database();
+    if (!db) return;
+    const tx = db.transaction('commands', 'readwrite');
+    for (const id of ids) tx.objectStore('commands').delete(id);
+    await done(tx);
+  },
+
+  async removeInto<T>(id: string, key: string, change: (data: T) => T) {
+    const db = await database();
+    if (!db) return;
+    const tx = db.transaction(['commands', 'snapshots'], 'readwrite');
+    tx.objectStore('commands').delete(id);
+    const snapshots = tx.objectStore('snapshots');
+    const snap = snapshots.get(key);
+    snap.onsuccess = () => {
+      const s = snap.result as Snapshot<T> | undefined;
+      if (s) snapshots.put({ ...s, data: change(s.data) });
+    };
+    await done(tx);
+  },
+
+  async removeGroup(group, keys = []) {
+    const db = await database();
+    if (!db) return;
+    const tx = db.transaction(['commands', 'snapshots'], 'readwrite');
+    const commands = tx.objectStore('commands');
+    const all = commands.getAll();
+    all.onsuccess = () => {
+      for (const e of all.result as QueueEntry[]) if (groupOf(e) === group) commands.delete(e.id);
+    };
+    for (const key of keys) tx.objectStore('snapshots').delete(key);
+    await done(tx);
+  },
+};
+
+/**
+ * The one way to change entries: fn gets the writer under the lock
+ * SYNC_LOCK, and only while the entries are this tab's (ownEntries);
+ * otherwise nothing changes and the answer is 'foreign'. With ifAvailable
+ * fn is left out (undefined) while another tab holds the lock. Web Locks
+ * are not reentrant: nothing in fn takes the lock again, so refreshQueue
+ * and syncNow come after it.
+ */
+export function withOwnQueue<T>(fn: (q: OwnQueue) => Promise<T>): Promise<T | 'foreign'>;
+export function withOwnQueue(fn: (q: OwnQueue) => Promise<void>, options: { ifAvailable: boolean }): Promise<void | 'foreign'>;
+export async function withOwnQueue<T>(fn: (q: OwnQueue) => Promise<T>, { ifAvailable = false } = {}): Promise<T | 'foreign' | undefined> {
+  return withSyncLock<T | 'foreign'>(async () => ((await ownEntries()) ? fn(ownWriter) : 'foreign'), { ifAvailable });
+}
+
+/**
+ * Puts cmd into the queue as it is (OwnQueue.add); QueueFullError at
+ * MAX_ENTRIES, ForeignQueueError when the entries are not this tab's.
  */
 export async function enqueue(
   cmd: SaveCommand & { kind: QueueKind },
   label: QueueLabel,
   hiveId: string,
-  { group, base }: { group?: string; base?: Snapshot } = {},
+  options: { group?: string; base?: Snapshot } = {},
 ): Promise<QueueEntry> {
-  const db = await database();
-  if (!db) throw new Error('no queue');
-  const entry: QueueEntry = { ...cmd, state: 'waiting', label, hiveId, ...(group === undefined ? {} : { group }), attempts: 0, nextTryAt: 0 };
-  const tx = db.transaction(['commands', 'snapshots'], 'readwrite');
-  const s = tx.objectStore('commands');
-  let full = false;
-  const count = s.count();
-  count.onsuccess = () => {
-    if (count.result >= MAX_ENTRIES) {
-      full = true;
-      tx.abort();
-      return;
-    }
-    s.put(entry);
-    if (!base) return;
-    const snapshots = tx.objectStore('snapshots');
-    const there = snapshots.getKey(base.key);
-    there.onsuccess = () => {
-      if (there.result === undefined) snapshots.put(base);
-    };
-  };
-  try {
-    await done(tx);
-  } catch (e) {
-    if (full) throw new QueueFullError();
-    throw e;
-  }
+  const entry = await withOwnQueue((q) => q.add(cmd, label, hiveId, options));
+  if (entry === 'foreign') throw new ForeignQueueError();
   await refreshQueue();
   return entry;
 }
@@ -223,31 +337,25 @@ const split = (body: Record<string, unknown>, keep: boolean) =>
  * ifOpen), as a second PATCH on the same base would fail on the first;
  * fields the new input leaves out stay as the first one set them. Else it
  * goes in like enqueue. 'conflict' when the module refused the waiting
- * one: then nothing changes. Under the lock, so no run sends the entry
- * meanwhile.
+ * one, 'foreign' when the entries are not this tab's: then nothing
+ * changes. Under the lock, so no run sends the entry meanwhile.
  */
 export async function replaceOrAdd(
   cmd: SaveCommand & { kind: QueueKind },
   label: QueueLabel,
   hiveId: string,
   options: { group?: string } = {},
-): Promise<'added' | 'replaced' | 'conflict'> {
-  let outcome = 'added' as 'added' | 'replaced' | 'conflict';
-  await withSyncLock(async () => {
+): Promise<'added' | 'replaced' | 'conflict' | 'foreign'> {
+  const outcome = await withOwnQueue(async (q): Promise<'added' | 'replaced' | 'conflict'> => {
     const before = (await listCommands()).filter((e) => replaces(e, cmd)).pop();
-    if (before?.state === 'conflict') {
-      outcome = 'conflict';
-      return;
-    }
+    if (before?.state === 'conflict') return 'conflict';
     // The waiting entry keeps its preconditions: the new input starts from the same base.
     const body = { ...split(before?.body ?? {}, false), ...split(cmd.body, false), ...split(before?.body ?? {}, true) };
-    if (before && (await updateCommand({ ...before, body, label }))) {
-      outcome = 'replaced';
-      return;
-    }
-    await enqueue(cmd, label, hiveId, options);
+    if (before && (await q.update({ ...before, body, label }))) return 'replaced';
+    await q.add(cmd, label, hiveId, options);
+    return 'added';
   });
-  if (outcome === 'replaced') await refreshQueue();
+  if (outcome === 'added' || outcome === 'replaced') await refreshQueue();
   return outcome;
 }
 
@@ -264,20 +372,12 @@ export async function replaceOrAdd(
 export type ReplaceOutcome = 'replaced' | 'conflict' | 'gone' | 'foreign';
 
 export async function replaceCreate(id: string, body: Record<string, unknown>, label: QueueLabel): Promise<ReplaceOutcome> {
-  let outcome = 'gone' as ReplaceOutcome;
-  await withSyncLock(async () => {
-    if (!(await ownEntries())) {
-      outcome = 'foreign';
-      return;
-    }
+  const outcome = await withOwnQueue(async (q): Promise<ReplaceOutcome> => {
     const before = (await listCommands()).find((e) => e.kind === 'inspection.create' && e.body.id === id);
-    if (!before) return;
+    if (!before) return 'gone';
     // No run sends while the lock is held: 'sending' is only left by a closed tab and waits again.
-    if (before.state === 'conflict') {
-      outcome = 'conflict';
-      return;
-    }
-    if (await updateCommand({ ...before, body: { ...body, id, hiveId: before.body.hiveId }, label })) outcome = 'replaced';
+    if (before.state === 'conflict') return 'conflict';
+    return (await q.update({ ...before, body: { ...body, id, hiveId: before.body.hiveId }, label })) ? 'replaced' : 'gone';
   });
   if (outcome === 'replaced') await refreshQueue();
   return outcome;
@@ -320,36 +420,27 @@ export async function queueDelete(
   inspectionId: string,
   { updatedAt, revertFrames, label, hiveId, commandId }: { updatedAt?: string; revertFrames: boolean; label: QueueLabel; hiveId: string; commandId?: string },
 ): Promise<DeleteOutcome> {
-  let outcome = 'blocked' as DeleteOutcome;
-  await withSyncLock(async () => {
-    if (!(await ownEntries())) {
-      outcome = 'foreign';
-      return;
-    }
+  const outcome = await withOwnQueue(async (q): Promise<DeleteOutcome> => {
     const entries = await listCommands();
     const open = (list: QueueEntry[]) => list.every((e) => e.state === 'waiting');
     const create = entries.find((e) => e.kind === 'inspection.create' && e.body.id === inspectionId);
     if (create) {
       const updates = entries.filter((e) => e.kind === 'inspection.update' && pathTarget(e.path) === inspectionId);
       // Sent before without an answer: it may exist on the module, so dropping it would not delete it.
-      if (!open([create, ...updates]) || create.attempts > 0) return;
-      await removeCommands([create, ...updates].map((e) => e.id));
-      outcome = 'discarded';
-      return;
+      if (!open([create, ...updates]) || create.attempts > 0) return 'blocked';
+      await q.removeMany([create, ...updates].map((e) => e.id));
+      return 'discarded';
     }
     const waiting = entries.find((e) => isDeleteOf(e, inspectionId));
-    if (waiting) {
-      if (waiting.state === 'waiting') outcome = 'queued';
-      return;
-    }
+    if (waiting) return waiting.state === 'waiting' ? 'queued' : 'blocked';
     const edits = entries.filter((e) => isEdit(e) && pathTarget(e.path) === inspectionId);
-    if (!open(edits)) return;
+    if (!open(edits)) return 'blocked';
     const base = (edits[0]?.body.ifUpdatedAt as string | undefined) ?? updatedAt;
-    if (base === undefined) return;
-    await removeCommands(edits.map((e) => e.id));
+    if (base === undefined) return 'blocked';
+    await q.removeMany(edits.map((e) => e.id));
     const cmd = deleteInspectionCommand(inspectionId, { revertFrames, ifUpdatedAt: base }, commandId);
-    await enqueue({ ...cmd, kind: 'inspection.delete' }, label, hiveId, { group: editGroup(inspectionId) });
-    outcome = 'queued';
+    await q.add({ ...cmd, kind: 'inspection.delete' }, label, hiveId, { group: editGroup(inspectionId) });
+    return 'queued';
   });
   await refreshQueue();
   return outcome;
@@ -360,79 +451,14 @@ export type UndoOutcome = 'undone' | 'gone' | 'foreign';
 
 /** "Nicht löschen": the waiting inspection.delete of inspection id goes, under the lock, only while the entries are this tab's. */
 export async function undoDelete(inspectionId: string): Promise<UndoOutcome> {
-  let outcome = 'gone' as UndoOutcome;
-  await withSyncLock(async () => {
-    if (!(await ownEntries())) {
-      outcome = 'foreign';
-      return;
-    }
+  const outcome = await withOwnQueue(async (q): Promise<UndoOutcome> => {
     const e = (await listCommands()).find((x) => isDeleteOf(x, inspectionId));
-    if (e?.state !== 'waiting') return;
-    await removeCommand(e.id);
-    outcome = 'undone';
+    if (e?.state !== 'waiting') return 'gone';
+    await q.remove(e.id);
+    return 'undone';
   });
   await refreshQueue();
   return outcome;
-}
-
-/** Removes the entries ids in one transaction. */
-async function removeCommands(ids: string[]): Promise<void> {
-  if (ids.length === 0) return;
-  const db = await database();
-  if (!db) return;
-  const tx = db.transaction('commands', 'readwrite');
-  for (const id of ids) tx.objectStore('commands').delete(id);
-  await done(tx);
-}
-
-export async function putCommand(entry: QueueEntry): Promise<void> {
-  const s = await store('commands', 'readwrite');
-  if (s) await result(s.put(entry));
-}
-
-/**
- * Writes the new state of an entry in one transaction, only if the entry is
- * still there (another tab may have emptied the queue meanwhile); false if
- * it is gone.
- */
-export async function updateCommand(entry: QueueEntry): Promise<boolean> {
-  const db = await database();
-  if (!db) return false;
-  const tx = db.transaction('commands', 'readwrite');
-  const s = tx.objectStore('commands');
-  let found = false;
-  const key = s.getKey(entry.id);
-  key.onsuccess = () => {
-    if (key.result === undefined) return;
-    found = true;
-    s.put(entry);
-  };
-  await done(tx);
-  return found;
-}
-
-export async function removeCommand(id: string): Promise<void> {
-  const s = await store('commands', 'readwrite');
-  if (s) await result(s.delete(id));
-}
-
-/**
- * Removes entry id and, in the same transaction, changes the snapshot key
- * with change (a step that went through lands in its base, so the view does
- * not jump back). Without the snapshot only the entry goes.
- */
-export async function removeCommandInto<T>(id: string, key: string, change: (data: T) => T): Promise<void> {
-  const db = await database();
-  if (!db) return;
-  const tx = db.transaction(['commands', 'snapshots'], 'readwrite');
-  tx.objectStore('commands').delete(id);
-  const snapshots = tx.objectStore('snapshots');
-  const snap = snapshots.get(key);
-  snap.onsuccess = () => {
-    const s = snap.result as Snapshot<T> | undefined;
-    if (s) snapshots.put({ ...s, data: change(s.data) });
-  };
-  await done(tx);
 }
 
 /** Changes the snapshot key with change, if it is there. */
@@ -454,20 +480,6 @@ export async function groupWaits(group: string): Promise<boolean> {
   return (await listCommands()).some((e) => groupOf(e) === group);
 }
 
-/** Removes every entry of group and the snapshots keys, in one transaction ("Verwerfen" of a create). */
-export async function removeGroup(group: string, keys: string[] = []): Promise<void> {
-  const db = await database();
-  if (!db) return;
-  const tx = db.transaction(['commands', 'snapshots'], 'readwrite');
-  const commands = tx.objectStore('commands');
-  const all = commands.getAll();
-  all.onsuccess = () => {
-    for (const e of all.result as QueueEntry[]) if (groupOf(e) === group) commands.delete(e.id);
-  };
-  for (const key of keys) tx.objectStore('snapshots').delete(key);
-  await done(tx);
-}
-
 /**
  * The entries of group and the snapshot key, read in one transaction, so a
  * run that removes an entry and changes the snapshot is seen whole or not.
@@ -485,14 +497,20 @@ export async function readGroup<T>(group: string, key: string): Promise<{ entrie
   };
 }
 
-/** The account this tab bound with /api/me; null before (nothing goes, nothing shows). */
+/** The account this tab bound with /api/me; null before (nothing goes) and after a failed bind. */
 let bound: string | null = null;
+/** /api/me answered in this tab (accountBound or accountUnbound). */
+let answered = false;
 
 /** For lib/sync.ts (accountBound, accountUnbound). */
 export function setBoundAccount(account: string | null): void {
+  const changed = account !== bound || !answered;
   bound = account;
+  answered = true;
+  // Until refreshQueue knows better, the entries of another binding are not this tab's.
+  if (changed) setQueueState({ own: false });
   // The pages that show entries of the device read again.
-  setQueueState({});
+  void refreshQueue();
 }
 
 /** The account this tab bound, null while none is (then no snapshot is written either). */
@@ -504,10 +522,16 @@ export function boundAccount(): string | null {
  * The stored entries are this tab's: it bound an account, the store holds
  * that one, and no 412 said the session is of another. Otherwise they may
  * be another person's, so the tab neither shows nor changes their content.
+ * Until /api/me answers (the app started without network) the tab works
+ * for the account in meta, as offlineMe of lib/offline.ts does; it sends
+ * nothing and writes no snapshot before it is bound.
  */
 export async function ownEntries(): Promise<boolean> {
+  if (state.wrongAccount) return false;
+  const settled = answered;
   const account = bound;
-  return account !== null && !state.wrongAccount && (await getMeta())?.account === account;
+  const meta = await getMeta();
+  return meta !== undefined && (!settled || (account !== null && meta.account === account));
 }
 
 export async function getMeta(): Promise<Meta | undefined> {
@@ -545,14 +569,14 @@ export const SYNC_LOCK = 'imkerei-sync';
 
 /**
  * Runs fn under the lock SYNC_LOCK of all tabs of the module; ifAvailable
- * leaves fn out when another tab holds it. Without Web Locks fn just runs.
+ * leaves fn out (undefined) when another tab holds it. Without Web Locks fn
+ * just runs. Not reentrant: fn never takes the lock again. Changes of
+ * entries go through withOwnQueue.
  */
-export async function withSyncLock(fn: () => Promise<void>, { ifAvailable = false } = {}): Promise<void> {
+export async function withSyncLock<T>(fn: () => Promise<T>, { ifAvailable = false } = {}): Promise<T | undefined> {
   const locks = (navigator as Navigator & { locks?: LockManager }).locks;
   if (!locks?.request) return fn();
-  await locks.request(SYNC_LOCK, { ifAvailable }, async (lock) => {
-    if (lock) await fn();
-  });
+  return locks.request(SYNC_LOCK, { ifAvailable }, async (lock) => (lock ? fn() : undefined));
 }
 
 /** Empties every store: another account opened the module on this device. */
@@ -610,9 +634,11 @@ export interface QueueState {
   paused: boolean;
   /** The 412: the session belongs to another account than the entries. */
   wrongAccount: boolean;
+  /** The entries are this tab's (ownEntries), as of the last refreshQueue. */
+  own: boolean;
 }
 
-const INITIAL: QueueState = { available: undefined, entries: [], sending: false, paused: false, wrongAccount: false };
+const INITIAL: QueueState = { available: undefined, entries: [], sending: false, paused: false, wrongAccount: false, own: false };
 let state: QueueState = INITIAL;
 const listeners = new Set<() => void>();
 
@@ -621,8 +647,10 @@ export function queueState(): QueueState {
 }
 
 export function setQueueState(change: Partial<QueueState>): void {
-  state = { ...state, ...change };
+  state = { ...state, ...change, ...(change.wrongAccount === true ? { own: false } : {}) };
   for (const notify of listeners) notify();
+  // Whose the entries are changes with it.
+  if (change.wrongAccount !== undefined) void refreshQueue();
 }
 
 function subscribe(notify: () => void) {
@@ -630,17 +658,31 @@ function subscribe(notify: () => void) {
   return () => listeners.delete(notify);
 }
 
-/** Reads the entries anew into the state of the UI. */
-export async function refreshQueue(): Promise<void> {
+let refreshing: Promise<void> = Promise.resolve();
+/** Counts resetQueue: a read asked for before it is left out. */
+let generation = 0;
+
+/**
+ * Reads the entries and whose they are anew into the state of the UI. One
+ * after the other, so an older read never lands after a newer one.
+ */
+export function refreshQueue(): Promise<void> {
+  const asked = generation;
+  refreshing = refreshing.then(() => (asked === generation ? readQueue() : undefined)).catch(() => undefined);
+  return refreshing;
+}
+
+async function readQueue(): Promise<void> {
   const db = await database();
   if (!db) {
-    setQueueState({ available: false, entries: [] });
+    setQueueState({ available: false, entries: [], own: false });
     return;
   }
   try {
-    setQueueState({ available: true, entries: await listCommands() });
+    const entries = await listCommands();
+    setQueueState({ available: true, entries, own: await ownEntries() });
   } catch {
-    setQueueState({ available: false, entries: [] });
+    setQueueState({ available: false, entries: [], own: false });
   }
 }
 
@@ -663,9 +705,19 @@ function normalized(e: QueueEntry, now: number): QueueEntry {
 export async function initQueue(now = Date.now()): Promise<void> {
   try {
     await prune(now);
-    for (const e of await listCommands()) {
-      const n = normalized(e, now);
-      if (n.state !== e.state || n.attempts !== e.attempts || n.nextTryAt !== e.nextTryAt) await updateCommand(n);
+    // Of every account: a broken try of another person's entry would hold back theirs as well.
+    const db = await database();
+    if (db) {
+      const tx = db.transaction('commands', 'readwrite');
+      const commands = tx.objectStore('commands');
+      const all = commands.getAll();
+      all.onsuccess = () => {
+        for (const e of all.result as QueueEntry[]) {
+          const n = normalized(e, now);
+          if (n.state !== e.state || n.attempts !== e.attempts || n.nextTryAt !== e.nextTryAt) commands.put(n);
+        }
+      };
+      await done(tx);
     }
   } catch {
     // read below as it is
@@ -677,12 +729,24 @@ export function useQueue(): QueueState {
   return useSyncExternalStore(subscribe, queueState);
 }
 
+const NONE: QueueEntry[] = [];
+
+/** The entries while they are this tab's (QueueState.own), else none: another person's mark or lock nothing. */
+export function useOwnEntries(): QueueEntry[] {
+  const { entries, own } = useQueue();
+  return own ? entries : NONE;
+}
+
 /** For the tests: closes and deletes the database, forgets the state. */
 export async function resetQueue(): Promise<void> {
+  generation++;
   const db = await opening;
   db?.close();
   opening = null;
   state = INITIAL;
+  refreshing = Promise.resolve();
+  bound = null;
+  answered = false;
   if (typeof indexedDB === 'undefined') return;
   await new Promise<void>((resolve) => {
     const r = indexedDB.deleteDatabase(DB_NAME);

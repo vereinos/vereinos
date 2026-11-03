@@ -6,11 +6,11 @@ import {
   getSnapshot,
   listCommands,
   prune,
-  putCommand,
   putSnapshot,
   queueState,
   snapshotKeys,
 } from './lib/queue';
+import { patchCommand } from './test/queue-store';
 import {
   batchCreateCommand,
   batchInspectCommand,
@@ -376,7 +376,7 @@ describe('a batch inspection with steps waiting', () => {
     started(server, [entry('h1', 0), entry('h2', 1)]);
     await bindAccount(ME);
     const e = await enqueue(at(batchSkipCommand('b1', 'h1'), -1000), LABEL, 'h1', { group: 'batch:b1' });
-    await putCommand({ ...e, state: 'conflict', status: 400 });
+    await patchCommand({ ...e, state: 'conflict', status: 400 });
     await putSnapshot({ key: 'batch:b1', at: NOW.toISOString(), data: storedOf(server.batches[0]!) });
     let app = await renderApp({ path: '/batch-inspections/b1/inspect' });
     await until(() => app.text().includes('wurde nicht angenommen'));
@@ -597,7 +597,7 @@ describe('the queue page with a batch inspection', () => {
   it('"Neu erfassen" leads to the batch inspection', async () => {
     await bindAccount(ME);
     const e = await enqueue(at(batchSkipCommand('b1', 'h1'), 1000), LABEL, 'h1', { group: 'batch:b1' });
-    await putCommand({ ...e, state: 'conflict', status: 409 });
+    await patchCommand({ ...e, state: 'conflict', status: 409 });
     const server = new FakeServer().install();
     seed(server);
     started(server, [entry('h1', 0)]);
