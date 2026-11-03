@@ -46,6 +46,7 @@ import {
 } from '@/lib/offline';
 import { deleteMarks, followDelete, followUpdate, inspectionOf, isCreateOf, localInspection, localInspections, unsentInspection } from '@/lib/insp-local';
 import { followPlan, isPlanStep, localPlans, planOf } from '@/lib/plan-local';
+import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/permissions';
 import {
   batchGroup,
@@ -137,6 +138,8 @@ export const keys = {
   /** The treatments of the last year at every apiary, for the withdrawal periods on the overview. */
   recentTreatments: ['actions', 'treatments'] as const,
   rounds: ['round'] as const,
+  /** Whether round:<apiaryId> and hives:<apiaryId> are fresh on the device (useOfflineBatchReady). */
+  batchReady: (apiaryId: string) => ['batch-ready', apiaryId] as const,
   round: (apiaryId: string) => ['round', apiaryId] as const,
   quickChecks: ['quick-checks'] as const,
   batches: ['batch-inspections'] as const,
@@ -488,6 +491,30 @@ export function useOfflineHives(apiaryId: string | undefined, enabled: boolean) 
     enabled: enabled && !!apiaryId,
     staleTime: 0,
   });
+}
+
+/**
+ * Whether a batch inspection of the apiary can be created here: with
+ * network always; without, only with fresh snapshots round:<apiaryId> and
+ * hives:<apiaryId> on the device, the rule of "Sammel-Durchsicht" on the
+ * apiary page without network. Reads IndexedDB only, only without network
+ * and only when enabled; false when not enabled.
+ */
+export function useOfflineBatchReady(apiaryId: string | undefined, enabled: boolean): boolean {
+  const network = useOnline();
+  const stored = useQuery({
+    queryKey: keys.batchReady(apiaryId ?? ''),
+    queryFn: async () => {
+      const [round, hives] = await Promise.all([
+        offlineRound(apiaryId!).catch(() => null),
+        offlineHives(apiaryId!).catch(() => null),
+      ]);
+      return round !== null && hives !== null;
+    },
+    enabled: enabled && !network && !!apiaryId,
+    staleTime: 0,
+  });
+  return enabled && (network || stored.data === true);
 }
 
 /**
