@@ -17,17 +17,51 @@ export function menu(page: Page): Locator {
   return page.getByRole('navigation', { name: t('app.name') });
 }
 
-/** An entry of the module menu. */
+/** An entry of the module menu, as long as it is not under "Mehr". */
 export function menuEntry(page: Page, key: string): Locator {
   return menu(page).getByRole('link', { name: t(key), exact: true });
 }
 
-/** Signs the test person in (the test core asks nothing) and checks the top bar. */
+/** "Mehr" of the module menu: with more than five entries it holds all but the first four (sdk/nav.md). */
+export function moreButton(page: Page): Locator {
+  return menu(page).getByRole('button', { name: bar('navMore') });
+}
+
+/**
+ * Opens an entry of the module menu, through "Mehr" when it is there. The
+ * test person may print, so Lager and Bestandsbuch are under "Mehr".
+ */
+export async function openMenuEntry(page: Page, key: string): Promise<void> {
+  await expect(menu(page)).toBeVisible();
+  const entry = menuEntry(page, key);
+  if (await entry.isVisible()) {
+    await entry.click();
+    return;
+  }
+  await moreButton(page).click();
+  await page.getByRole('dialog', { name: bar('navMore') }).getByRole('link', { name: t(key), exact: true }).click();
+}
+
+/** The entry is the active one: marked itself, or under "Mehr", which then carries the mark. */
+export async function expectMenuActive(page: Page, key: string): Promise<void> {
+  await expect(menu(page)).toBeVisible();
+  const entry = menuEntry(page, key);
+  if (await entry.isVisible()) await expect(entry).toHaveAttribute('aria-current', 'page');
+  else await expect(moreButton(page)).toHaveAttribute('data-active', 'true');
+}
+
+/**
+ * Signs the test person in (the test core asks nothing), checks the top bar
+ * on the overview and opens the apiaries from the menu, where the flows
+ * begin.
+ */
 export async function signIn(page: Page, vos: Vos): Promise<void> {
   await page.goto('/login');
-  await expect(page.getByRole('heading', { level: 1, name: t('apiary.listTitle') })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: t('overview.title') })).toBeVisible();
   await expect(page.getByRole('button', { name: bar('apps') })).toBeVisible();
-  await vos.check('Angemeldet, Stände mit Leiste');
+  await vos.check('Angemeldet, Übersicht mit Leiste');
+  await openMenuEntry(page, 'nav.apiaries');
+  await expect(page.getByRole('heading', { level: 1, name: t('apiary.listTitle') })).toBeVisible();
 }
 
 /** Creates an apiary from the list and ends on its page. */

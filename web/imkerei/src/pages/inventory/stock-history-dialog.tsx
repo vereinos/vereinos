@@ -9,23 +9,10 @@ import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import { useStockLots, useStockMovements } from '@/api/hooks';
 import { ErrorView, Loading } from '@/components/states';
-import { formatDate, isoToDay, localDay } from '@/lib/format';
+import { formatDate } from '@/lib/format';
+import { lotState } from '@/lib/inventory';
 import { formatDay, useStockQuantity } from '@/lib/stock-units';
 import type { StockItem, StockLot, StockMovement } from '@/types';
-
-/** Days ahead in which a lot counts as expiring soon. */
-const SOON_DAYS = 30;
-
-/** expired before today, soon within the next 30 days (calendar days, local). */
-export function lotState(expiryDate: string | null, now: Date): 'expired' | 'soon' | null {
-  if (expiryDate === null) return null;
-  const day = isoToDay(expiryDate);
-  const today = localDay(now.toISOString());
-  if (day < today) return 'expired';
-  const limit = new Date(now);
-  limit.setDate(limit.getDate() + SOON_DAYS);
-  return day <= localDay(limit.toISOString()) ? 'soon' : null;
-}
 
 function LotLine({ lot, item }: { lot: StockLot; item: StockItem }) {
   const { t, i18n } = useTranslation();

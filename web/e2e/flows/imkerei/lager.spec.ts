@@ -1,6 +1,6 @@
 import { expect, test } from '../../src/check.ts';
 import { day } from '../../src/i18n.ts';
-import { createApiary, createHive, menuEntry, names, signIn, t } from './steps.ts';
+import { createApiary, createHive, expectMenuActive, names, openMenuEntry, signIn, t } from './steps.ts';
 
 // 2d-ii-a: the stock of veterinary medicines. An own product (on its page,
 // reached from the stock) goes in as an item and out again (no movements:
@@ -25,15 +25,15 @@ test('Lager', async ({ page, vos }, info) => {
   const catalogId = CATALOG[info.project.name] ?? 'formivar-60';
   await signIn(page, vos);
 
-  await menuEntry(page, 'nav.inventory').click();
+  await openMenuEntry(page, 'nav.inventory');
   await expect(page.getByRole('heading', { level: 1, name: t('inventory.title') })).toBeVisible();
-  await expect(menuEntry(page, 'nav.inventory')).toHaveAttribute('aria-current', 'page');
+  await expectMenuActive(page, 'nav.inventory');
   await vos.check('Lager');
 
   // An own product, then an item of it, deleted again while it has no movements.
   await page.getByRole('link', { name: t('inventory.manageProducts'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('treatmentProducts.title') })).toBeVisible();
-  await expect(menuEntry(page, 'nav.inventory')).toHaveAttribute('aria-current', 'page');
+  await expectMenuActive(page, 'nav.inventory');
   await page.getByRole('button', { name: t('treatmentProducts.create'), exact: true }).click();
   const newProduct = page.getByRole('dialog', { name: t('treatmentProducts.createTitle') });
   await newProduct.getByLabel(t('treatmentProducts.field.name'), { exact: true }).fill(product);
@@ -109,7 +109,7 @@ test('Lager', async ({ page, vos }, info) => {
 
   // A treatment with the product of the item offers its open lot with what is left.
   const n = names(info, 'Lager');
-  await menuEntry(page, 'nav.apiaries').click();
+  await openMenuEntry(page, 'nav.apiaries');
   await createApiary(page, vos, n.apiary);
   await createHive(page, vos, n.hive);
   await page.getByRole('button', { name: t('actionList.create'), exact: true }).click();
@@ -130,7 +130,7 @@ test('Lager', async ({ page, vos }, info) => {
   await expect(page.getByText(`10 ml ${name} Ch. AB12`)).toBeVisible();
 
   // It books on the item, with the lot.
-  await menuEntry(page, 'nav.inventory').click();
+  await openMenuEntry(page, 'nav.inventory');
   await page.getByRole('button', { name: t('inventory.historyOf', { name }), exact: true }).click();
   const used = history.getByRole('listitem').filter({ hasText: t('inventory.movement.CONSUMPTION') });
   await expect(used.getByRole('link', { name: n.hive, exact: true })).toBeVisible();
@@ -151,7 +151,7 @@ test('Lager', async ({ page, vos }, info) => {
   await treat.getByRole('button', { name: t('action.cancel'), exact: true }).click();
   await expect(treat).toBeHidden();
   await vos.offline(false);
-  await menuEntry(page, 'nav.inventory').click();
+  await openMenuEntry(page, 'nav.inventory');
   await expect(page.getByRole('heading', { level: 1, name: t('inventory.title') })).toBeVisible();
 
   await page.getByRole('button', { name: t('inventory.edit', { name }), exact: true }).click();

@@ -7,12 +7,9 @@ import { AlertTriangle, Archive, ArchiveRestore, History, Pencil, Plus, Trash2 }
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
+import { belowMinimum } from '@/lib/inventory';
 import { useStockQuantity } from '@/lib/stock-units';
 import type { StockItem } from '@/types';
-
-export function belowMinimum(item: StockItem): boolean {
-  return item.minQuantity !== null && item.quantity < item.minQuantity;
-}
 
 export interface Offline {
   online: boolean;

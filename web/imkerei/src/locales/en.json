@@ -8,6 +8,7 @@
   "nav": {
     "skip": "Skip to content",
     "breadcrumbs": "Breadcrumbs",
+    "overview": "Overview",
     "apiaries": "Apiaries",
     "apiary": "Apiary",
     "hive": "Hive",
@@ -851,6 +852,27 @@
       "force": "Undo anyway",
       "ownerOnly": "Only the keeper of the apiary can do that.",
       "close": "Close"
+    }
+  },
+  "overview": {
+    "title": "Overview",
+    "hintsTitle": "Alerts",
+    "noHints": "No alerts.",
+    "hintsOffline": "Alerts are only available with a network.",
+    "unavailable": "Without a network the overview is not available. Open the apiaries once with a network, then it works on the go too.",
+    "stockError": "Alerts on the stock could not be loaded.",
+    "withdrawalError": "Alerts on withdrawal periods could not be loaded.",
+    "kind": {
+      "expired": "Expired",
+      "soon": "Expires soon",
+      "minimum": "Minimum stock",
+      "withdrawal": "Withdrawal"
+    },
+    "hint": {
+      "expired": "{{item}}: lot {{lot}} expired on {{date}}",
+      "soon": "{{item}}: lot {{lot}} expires on {{date}}",
+      "minimum": "{{item}}: stock {{quantity}}, minimum {{minimum}}",
+      "withdrawal": "{{hive}} ({{apiary}}): withdrawal period until {{date}} – no honey harvest"
     }
   },
   "planning": {

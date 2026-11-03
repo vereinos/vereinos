@@ -3,7 +3,17 @@
 // useHives.ts, useInspections.ts, useActions.ts, useFrameSizes.ts and
 // useFeedTypes.ts, on the fetch client instead of axios,
 // without persistence and without the parts later stages bring.
-import { keepPreviousData, type MutateOptions, onlineManager, QueryClient, type QueryKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  type MutateOptions,
+  onlineManager,
+  QueryClient,
+  type QueryKey,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { applyStep, currentOf, type StoredBatch } from '@/lib/batch-local';
@@ -86,6 +96,8 @@ export const keys = {
   me: ['me'] as const,
   apiaries: ['apiaries'] as const,
   apiary: (id: string) => ['apiaries', id] as const,
+  /** The apiaries of the snapshot only (the overview without network); 'stored' is no UUID. */
+  storedApiaries: ['apiaries', 'stored'] as const,
   hives: ['hives'] as const,
   hivesOf: (apiaryId: string) => ['hives', 'list', apiaryId] as const,
   /** Hive IDs are UUIDs, so 'all' never clashes with hive. */
@@ -115,6 +127,8 @@ export const keys = {
   localPlansOf: (apiaryId: string, queue: string) => ['local-plans', apiaryId, queue] as const,
   actions: ['actions'] as const,
   actionsOf: (hiveId: string) => ['actions', 'list', hiveId] as const,
+  /** The treatments of the last year at every apiary, for the withdrawal periods on the overview. */
+  recentTreatments: ['actions', 'treatments'] as const,
   rounds: ['round'] as const,
   round: (apiaryId: string) => ['round', apiaryId] as const,
   quickChecks: ['quick-checks'] as const,
@@ -1363,4 +1377,59 @@ export function useSaveKeeperProfile() {
       return qc.invalidateQueries({ queryKey: keys.keeperProfile });
     },
   });
+}
+
+/** The lots of these items, each its own query (keys.stockLots), as the history dialog has them. */
+export function useStockLotsOf(itemIds: readonly string[]) {
+  return useQueries({ queries: itemIds.map((id) => ({ queryKey: keys.stockLots(id), queryFn: () => api.stockLots(id) })) });
+}
+
+/** Days a withdrawal period may have at most (maxWithdrawalDays of the module). */
+const MAX_WITHDRAWAL_DAYS = 365;
+
+/** The treatments of the last 365 days at every apiary: any withdrawal period still running is among them. */
+export function useRecentTreatments(enabled = true) {
+  return useQuery({
+    queryKey: keys.recentTreatments,
+    queryFn: () => api.treatmentsSince(new Date(Date.now() - MAX_WITHDRAWAL_DAYS * 24 * 60 * 60_000)),
+    enabled,
+  });
+}
+
+/** The apiaries of the snapshot, null without one; enabled false skips reading. */
+export function useStoredApiaries(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.storedApiaries,
+    queryFn: async () => (await offlineApiaries().catch(() => null))?.offline ?? null,
+    enabled,
+    staleTime: 0,
+  });
+}
+
+/**
+ * The plans and hives on the device of these apiaries, as useLocalPlans
+ * and useOfflineHives have them (same keys); undefined while one loads.
+ */
+export function useDeviceDue(apiaryIds: readonly string[], enabled: boolean) {
+  const { entries } = useQueue();
+  const queue = entries.map((e) => `${e.id}:${e.state}`).join(',');
+  const plans = useQueries({
+    queries: apiaryIds.map((id) => ({
+      queryKey: keys.localPlansOf(id, queue),
+      queryFn: async () => (await localPlans(id).catch(() => null)) ?? null,
+      enabled,
+      staleTime: 0,
+      placeholderData: keepPreviousData,
+    })),
+  });
+  const hives = useQueries({
+    queries: apiaryIds.map((id) => ({
+      queryKey: keys.offlineHivesOf(id),
+      queryFn: async () => (await offlineHives(id).catch(() => null)) ?? { at: '', hives: [] },
+      enabled,
+      staleTime: 0,
+    })),
+  });
+  if (plans.some((q) => q.data === undefined) || hives.some((q) => q.data === undefined)) return undefined;
+  return apiaryIds.map((id, i) => ({ apiaryId: id, plans: plans[i]!.data ?? null, hives: hives[i]!.data!.hives }));
 }

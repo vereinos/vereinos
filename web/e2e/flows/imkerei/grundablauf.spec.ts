@@ -1,13 +1,15 @@
 import { expect, test } from '../../src/check.ts';
 import type { Locator, Page } from '@playwright/test';
-import { createApiary, createHive, menu, menuEntry, names, signIn, t, upToDate } from './steps.ts';
+import { bar as topbarText, createApiary, createHive, menu, menuEntry, moreButton, names, openMenuEntry, signIn, t, upToDate } from './steps.ts';
 
 // AK 8/10 of fc01 without "Installieren": sign in, top bar, apiary → hive →
 // inspection created, viewed, edited and deleted (delete dialog: focus,
 // Escape). Then the module menu (imkerei-navigation): Völker, Futtersorten,
 // Lager and back to Stände, without loading the page again.
-// The test person may print, so Bestandsbuch is the fifth entry (flow bestandsbuch).
-const ENTRIES = ['nav.apiaries', 'nav.hives', 'nav.feedTypes', 'nav.inventory', 'nav.medicineRecords'];
+// The test person may print: six entries, so the first four and "Mehr"
+// with Lager and Bestandsbuch (sdk/nav.md; flow bestandsbuch).
+const ENTRIES = ['nav.overview', 'nav.apiaries', 'nav.hives', 'nav.feedTypes'];
+const UNDER_MORE = ['nav.inventory', 'nav.medicineRecords'];
 
 async function expectActive(page: Page, key: string) {
   for (const k of ENTRIES) {
@@ -15,6 +17,8 @@ async function expectActive(page: Page, key: string) {
     if (k === key) await expect(entry).toHaveAttribute('aria-current', 'page');
     else await expect(entry).not.toHaveAttribute('aria-current', 'page');
   }
+  if (UNDER_MORE.includes(key)) await expect(moreButton(page)).toHaveAttribute('data-active', 'true');
+  else await expect(moreButton(page)).not.toHaveAttribute('data-active', 'true');
 }
 
 /** Two boxes overlap when they share more than a rounding error. */
@@ -31,12 +35,13 @@ test('Grundablauf', async ({ page, vos }, info) => {
   const n = names(info, 'Grundablauf');
   await signIn(page, vos);
 
-  // The menu: exactly five entries, Stände active.
+  // The menu: four entries and "Mehr", Stände active.
   const nav = menu(page);
   await expect(nav).toBeVisible();
   await expect(nav.getByRole('link')).toHaveText(ENTRIES.map((k) => t(k)));
+  await expect(moreButton(page)).toBeVisible();
   await expectActive(page, 'nav.apiaries');
-  for (const link of await nav.getByRole('link').all()) {
+  for (const link of [...(await nav.getByRole('link').all()), moreButton(page)]) {
     const box = (await link.boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(48);
     expect(box.height).toBeGreaterThanOrEqual(48);
@@ -99,23 +104,27 @@ test('Grundablauf', async ({ page, vos }, info) => {
 
   // Through the menu, without loading the page again: the mark on window stays.
   await page.evaluate(() => ((window as { vosMark?: boolean }).vosMark = true));
-  await menuEntry(page, 'nav.hives').click();
+  await openMenuEntry(page, 'nav.hives');
   await expect(page).toHaveURL(/\/hives$/);
   await expect(page.getByRole('heading', { level: 1, name: t('hive.allTitle') })).toBeVisible();
   await expect(page.getByRole('main').getByRole('link', { name: n.hive, exact: true })).toBeVisible();
   await expectActive(page, 'nav.hives');
   await vos.check('Völker über das Menü');
 
-  await menuEntry(page, 'nav.feedTypes').click();
+  await openMenuEntry(page, 'nav.feedTypes');
   await expect(page.getByRole('heading', { level: 1, name: t('feedTypes.title') })).toBeVisible();
   await expectActive(page, 'nav.feedTypes');
   await vos.check('Futtersorten über das Menü');
 
-  await menuEntry(page, 'nav.inventory').click();
+  await moreButton(page).click();
+  const more = page.getByRole('dialog', { name: topbarText('navMore') });
+  await expect(more.getByRole('link')).toHaveText(UNDER_MORE.map((k) => t(k)));
+  await vos.check('Menü „Mehr“');
+  await more.getByRole('link', { name: t('nav.inventory'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('inventory.title') })).toBeVisible();
   await expectActive(page, 'nav.inventory');
 
-  await menuEntry(page, 'nav.apiaries').click();
+  await openMenuEntry(page, 'nav.apiaries');
   await expect(page.getByRole('heading', { level: 1, name: t('apiary.listTitle') })).toBeVisible();
   await expect(page.getByRole('main').getByRole('link', { name: n.apiary, exact: true })).toBeVisible();
   await expectActive(page, 'nav.apiaries');

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
@@ -140,7 +141,8 @@ func (in treatmentInput) treatment() (store.Treatment, error) {
 // treatmentJSON is a treatment in an answer as mapPrismaToDto of
 // Stockkarte has it: empty optional fields are left out, quantity is null
 // without one. withdrawalPeriodDays, the copy of the product, shows only
-// in the export.
+// in the export; outside it withdrawalUntil is the date plus those days,
+// when there are any.
 type treatmentJSON struct {
 	Type                 string   `json:"type"`
 	Product              string   `json:"product"`
@@ -156,6 +158,7 @@ type treatmentJSON struct {
 	WithdrawalPeriodDays *int     `json:"withdrawalPeriodDays,omitempty"`
 	EnteredQuantity      *float64 `json:"enteredQuantity,omitempty"`
 	EnteredUnit          *string  `json:"enteredUnit,omitempty"`
+	WithdrawalUntil      *string  `json:"withdrawalUntil,omitempty"`
 }
 
 // treatmentOut is the treatment as stored. With convert, the quantity is
@@ -164,8 +167,8 @@ type treatmentJSON struct {
 // enteredQuantity and enteredUnit hold it as stored, named as for
 // feedings: an edit starts from them and sends them back. The export takes
 // quantity and unit as stored, with the copied withdrawal period, and
-// needs no entered ones.
-func treatmentOut(t store.Treatment, convert bool) treatmentJSON {
+// needs no entered ones. date is the one of the action.
+func treatmentOut(t store.Treatment, date time.Time, convert bool) treatmentJSON {
 	out := treatmentJSON{
 		Type: store.ActionTreatment, Product: t.Product, ProductID: t.ProductID, LotNumber: t.LotNumber, Quantity: t.Quantity,
 		Unit: t.Unit, Duration: t.Duration, MiteCountMethod: t.MiteCountMethod, MiteCountBefore: t.MiteCountBefore,
@@ -174,6 +177,10 @@ func treatmentOut(t store.Treatment, convert bool) treatmentJSON {
 	if !convert {
 		out.WithdrawalPeriodDays = t.WithdrawalPeriodDays
 		return out
+	}
+	if days := t.WithdrawalPeriodDays; days != nil && *days > 0 {
+		until := date.Add(time.Duration(*days) * 24 * time.Hour)
+		out.WithdrawalUntil = optTime(&until)
 	}
 	if t.Quantity == nil {
 		return out

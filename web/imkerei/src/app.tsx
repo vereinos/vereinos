@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, Route, Routes } from 'react-router';
+import { Route, Routes } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { forgetInspection, invalidateSynced, keepPlans, useMe } from '@/api/hooks';
 import { ForeignEntries } from '@/components/foreign-entries';
@@ -24,6 +24,7 @@ import { InspectionDetailPage } from '@/pages/inspection-detail';
 import { InventoryPage } from '@/pages/inventory/inventory-page';
 import { KeeperProfilePage } from '@/pages/keeper-profile';
 import { MedicineRecordsPage } from '@/pages/medicine-records';
+import { OverviewPage } from '@/pages/overview';
 import { QueuePage } from '@/pages/queue';
 import { RoundPage } from '@/pages/round/round-page';
 import { SplitWizardPage } from '@/pages/split-wizard';
@@ -71,7 +72,7 @@ export function App() {
   else {
     body = (
       <Routes>
-        <Route path="/" element={<Navigate to="/apiaries" replace />} />
+        <Route path="/" element={<OverviewPage />} />
         <Route path="/apiaries" element={<ApiaryListPage />} />
         <Route path="/apiaries/create" element={<ApiaryCreatePage />} />
         <Route path="/apiaries/:id" element={<ApiaryDetailPage />} />

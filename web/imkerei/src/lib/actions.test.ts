@@ -70,7 +70,7 @@ describe('toActionInput', () => {
       toActionInput(
         at({
           type: 'TREATMENT',
-          details: { type: 'TREATMENT', product: 'Oxalsäure', quantity: 50, unit: 'ml', withdrawalPeriodDays: 0 },
+          details: { type: 'TREATMENT', product: 'Oxalsäure', quantity: 50, unit: 'ml', withdrawalPeriodDays: 0, withdrawalUntil: '2026-08-08T10:00:00.000Z' },
         }),
       ),
     ).toEqual({ type: 'TREATMENT', details: { type: 'TREATMENT', product: 'Oxalsäure', quantity: 50, unit: 'ml' } });

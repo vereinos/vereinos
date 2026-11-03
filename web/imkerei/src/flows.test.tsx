@@ -5,8 +5,7 @@ import { button, click, field, renderApp, submit, type } from './test/helpers';
 describe('apiaries', () => {
   it('starts empty with "Ersten Stand anlegen", without "Später"', async () => {
     new FakeServer().install();
-    const app = await renderApp({ path: '/' });
-    expect(app.path()).toBe('/apiaries');
+    const app = await renderApp({ path: '/apiaries' });
     expect(app.text()).toContain('Noch keine Stände');
     expect(app.text()).not.toMatch(/Später|Jetzt nicht/);
     await click(button(app.container, 'Ersten Stand anlegen'));

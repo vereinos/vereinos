@@ -1,5 +1,5 @@
 import { expect, test } from '../../src/check.ts';
-import { menuEntry, signIn, t } from './steps.ts';
+import { expectMenuActive, openMenuEntry, signIn, t } from './steps.ts';
 
 // 2d-iii: the medicine record from the menu. Year, links to print view and
 // CSV of the server, the keeper data form. All projects share one test
@@ -12,9 +12,9 @@ test('Bestandsbuch', async ({ page, vos }) => {
   await signIn(page, vos);
   const year = new Date().getUTCFullYear();
 
-  await menuEntry(page, 'nav.medicineRecords').click();
+  await openMenuEntry(page, 'nav.medicineRecords');
   await expect(page.getByRole('heading', { level: 1, name: t('medicineRecords.title') })).toBeVisible();
-  await expect(menuEntry(page, 'nav.medicineRecords')).toHaveAttribute('aria-current', 'page');
+  await expectMenuActive(page, 'nav.medicineRecords');
   const select = page.getByLabel(t('medicineRecords.year'), { exact: true });
   await expect(select).toHaveValue(String(year));
   const print = page.getByRole('link', { name: t('medicineRecords.print'), exact: true });
