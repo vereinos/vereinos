@@ -40,7 +40,7 @@ import { actionSummary, hasNewTreatment, isEditable, toActionInput } from '@/lib
 import { createdInspection, inspectionOf, isCreateOf, type LocalInspection } from '@/lib/insp-local';
 import { useOnline } from '@/lib/online';
 import { isPlanStep, planOf } from '@/lib/plan-local';
-import { ownEntries, refreshQueue, useQueue } from '@/lib/queue';
+import { isDeleteOf, ownEntries, refreshQueue, useQueue } from '@/lib/queue';
 import { discard } from '@/lib/sync';
 import { createInspectionCommand, isEdit, planRecordCommand, updateInspectionCommand } from '@/lib/save';
 import { usePermissions } from '@/lib/permissions';
@@ -639,7 +639,9 @@ export function InspectionEditPage() {
   const planned = local.planned === true;
   const lockedNew = entries.some((e) => isCreateOf(e, ins.id) && e.state === 'conflict');
   const lockedPlan = planned && entries.some((e) => isPlanStep(e) && e.state === 'conflict' && planOf(e) === ins.id);
-  const locked = lockedNew || lockedPlan || entries.some((e) => isEdit(e) && e.state === 'conflict' && inspectionOf(e.path) === ins.id);
+  // A waiting delete (2g-ii-c-ii-b-iii): an edit after it would only fail; "Nicht löschen" is on the page of the inspection.
+  const lockedDelete = entries.some((e) => isDeleteOf(e, ins.id));
+  const locked = lockedNew || lockedPlan || lockedDelete || entries.some((e) => isEdit(e) && e.state === 'conflict' && inspectionOf(e.path) === ins.id);
   // Observations or actions of the plan are not on the device: the form would replace them.
   const notRecordable = planned && !locked && local.recordable !== true;
   const label = { hiveName: h.name, apiaryName: a.name };
@@ -684,7 +686,9 @@ export function InspectionEditPage() {
               {t(
                 foreign
                   ? 'inspection.offline.foreign'
-                  : lockedNew
+                  : lockedDelete
+                    ? 'inspection.offline.lockedDelete'
+                    : lockedNew
                     ? 'inspection.offline.lockedNew'
                     : lockedPlan
                       ? 'inspection.offline.lockedPlan'

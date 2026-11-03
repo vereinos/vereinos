@@ -20,8 +20,12 @@ export function InspectionStatusBadge({ status }: { status: InspectionStatus }) 
   return <Badge variant={variant}>{t(`inspectionStatus.${status}`)}</Badge>;
 }
 
-/** An inspection on the device: "wartet" while its edit waits, "Konflikt" links to the queue. Text, not only colour. */
-export function EditMark({ pending, conflict }: { pending: boolean; conflict: boolean }) {
+/**
+ * An inspection on the device: "wartet" while its edit waits, "wird
+ * gelöscht" while its delete waits, "Konflikt" links to the queue. Text,
+ * not only colour.
+ */
+export function EditMark({ pending = false, conflict = false, deleting = false }: { pending?: boolean; conflict?: boolean; deleting?: boolean }) {
   const { t } = useTranslation();
   if (conflict) {
     return (
@@ -30,6 +34,7 @@ export function EditMark({ pending, conflict }: { pending: boolean; conflict: bo
       </Link>
     );
   }
+  if (deleting) return <Badge variant="outline">{t('inspection.offline.deleting')}</Badge>;
   if (pending) return <Badge variant="outline">{t('inspection.offline.pending')}</Badge>;
   return null;
 }

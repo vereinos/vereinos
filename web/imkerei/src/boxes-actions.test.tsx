@@ -568,7 +568,7 @@ describe('actions of an inspection', () => {
     expect(revert.checked).toBe(false);
     await click(revert);
     await click(button(dialog(), 'Löschen'));
-    expect(server.calls()).toContain(`DELETE /api/inspections/${created}?revertFrames=true`);
+    expect(server.calls().some((c) => c.startsWith(`DELETE /api/inspections/${created}?revertFrames=true&`))).toBe(true);
     expect(app.path()).toBe('/hives/h1');
     expect(app.text()).toContain('6 von 10 Rähmchen');
   });
@@ -751,7 +751,7 @@ describe('rights', () => {
     expect(queryButton(app.container, 'Zarge hinzufügen')).toHaveProperty('disabled', false);
   });
 
-  it('without network archiving a hive and deleting an inspection say why at the button', async () => {
+  it('without network archiving a hive says why at the button; deleting an inspection goes into the queue (2g-ii-c-ii-b-iii)', async () => {
     const server = new FakeServer().install();
     seed(server, 'OWNER');
     server.inspections = [inspection()];
@@ -763,7 +763,6 @@ describe('rights', () => {
     expect(reason(archive)).toBe('Ohne Netz geht Speichern und Löschen nicht.');
     const ins = await renderApp({ path: '/inspections/i1' });
     const del = [...ins.container.querySelectorAll('header button')].find((b) => b.textContent === 'Löschen')!;
-    expect(del).toHaveProperty('disabled', true);
-    expect(reason(del)).toBe('Ohne Netz geht Speichern und Löschen nicht.');
+    expect(del).toHaveProperty('disabled', false);
   });
 });

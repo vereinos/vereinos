@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, Route, Routes } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
-import { invalidateSynced, keepPlans, useMe } from '@/api/hooks';
+import { forgetInspection, invalidateSynced, keepPlans, useMe } from '@/api/hooks';
 import { ForeignEntries } from '@/components/foreign-entries';
 import { Layout } from '@/components/layout';
 import { ErrorView, Loading, NotFoundPage, statusOf } from '@/components/states';
@@ -55,7 +55,7 @@ export function App() {
   });
   const qc = useQueryClient();
   // Sending waits for /api/me to bind the account (useMe).
-  useEffect(() => startSync({ onSaved: () => invalidateSynced(qc), keepPlans }), [qc]);
+  useEffect(() => startSync({ onSaved: () => invalidateSynced(qc), onDeleted: (id) => forgetInspection(qc, id), keepPlans }), [qc]);
   const me = useMe();
 
   let body;

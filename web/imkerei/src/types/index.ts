@@ -258,6 +258,10 @@ export interface Inspection {
   updatedAt?: string;
   /** Set when it comes from the device (lib/insp-local.ts): when the snapshot was stored. */
   offlineAt?: string;
+  /** Set by the app, never by the module: an inspection.delete of it waits in the offline queue. */
+  deleting?: boolean;
+  /** Set by the app, never by the module: the module refused a waiting entry of it (/queue). */
+  conflict?: boolean;
 }
 
 /**

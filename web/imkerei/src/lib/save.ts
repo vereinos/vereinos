@@ -1,5 +1,5 @@
-// The one place that writes inspections and quick checks, and every step of
-// a batch inspection but deleting it. A command is plain
+// The one place that writes inspections and quick checks (deleting an
+// inspection too), and every step of a batch inspection but deleting it. A command is plain
 // JSON, so the offline queue (lib/queue.ts) keeps it as it is. A new record
 // gets its ID here, in the browser: the module takes a repeat of the same
 // command as the same record (200 instead of 201), so sending it again after
@@ -10,6 +10,7 @@ import { ACCOUNT_HEADER, ApiError, request } from './api';
 export type SaveKind =
   | 'inspection.create'
   | 'inspection.update'
+  | 'inspection.delete'
   | 'quickCheck.create'
   | 'batch.create'
   | 'batch.start'
@@ -89,6 +90,32 @@ export function createInspectionCommand(input: InspectionCreate): SaveCommand {
  */
 export function updateInspectionCommand(id: string, patch: Partial<Omit<InspectionInput, 'hiveId'>>, ifUpdatedAt?: string): SaveCommand {
   return command('inspection.update', 'PATCH', `/api/inspections/${encodeURIComponent(id)}`, plain({ ...patch, ifUpdatedAt }));
+}
+
+/**
+ * DELETE /api/inspections/{id} (2g-ii-c-ii-b-iii). ifUpdatedAt: the module
+ * answers 409 when someone changed the inspection since. The id of the
+ * command goes along as commandId: the module keeps it in a tombstone, so
+ * a repeat after a lost answer is 200 again, while a delete by someone
+ * else stays 404. id keeps the id of a command built before.
+ */
+export function deleteInspectionCommand(inspectionId: string, { revertFrames, ifUpdatedAt }: { revertFrames: boolean; ifUpdatedAt?: string }, id?: string): SaveCommand {
+  const cmd = command('inspection.delete', 'DELETE', '', {});
+  if (id !== undefined) cmd.id = id;
+  const q = new URLSearchParams({ revertFrames: String(revertFrames) });
+  if (ifUpdatedAt !== undefined) q.set('ifUpdatedAt', ifUpdatedAt);
+  q.set('commandId', cmd.id);
+  return { ...cmd, path: `/api/inspections/${encodeURIComponent(inspectionId)}?${q.toString()}` };
+}
+
+/** The query of a path, empty without one. */
+export const queryOf = (path: string) => new URLSearchParams(path.includes('?') ? path.slice(path.indexOf('?') + 1) : '');
+
+/** The path of a delete with another ifUpdatedAt ("Trotzdem löschen"); the rest stays. */
+export function withIfUpdatedAt(path: string, ifUpdatedAt: string): string {
+  const q = queryOf(path);
+  q.set('ifUpdatedAt', ifUpdatedAt);
+  return `${path.split('?')[0]}?${q.toString()}`;
 }
 
 /** An edit of an existing inspection (with ifUpdatedAt), not the completion of a planned one by the round. */
@@ -192,7 +219,7 @@ export function recordId(cmd: SaveCommand): string {
   if (cmd.method === 'POST' && typeof cmd.body.id === 'string') return cmd.body.id;
   const batch = batchOf(cmd);
   if (batch !== null) return batch;
-  return decodeURIComponent(cmd.path.split('/').pop() ?? '');
+  return decodeURIComponent(cmd.path.split('?')[0]!.split('/').pop() ?? '');
 }
 
 /**

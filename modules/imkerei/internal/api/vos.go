@@ -516,6 +516,22 @@ var (
 			},
 		},
 		{
+			ID: "inspection_deletions", Storage: "inspection_deletions", Subjects: members, LegalBasis: contract,
+			Recipients: i18n{De: "Niemand; nur das Modul prüft damit eine Wiederholung", En: "Nobody; only the module checks a repeat with it"},
+			Purpose: i18n{
+				De: "Grabsteine gelöschter Durchsichten: doppeltes Senden einer Löschung ohne Netz (Warteschlange des Geräts) erkennen",
+				En: "Tombstones of deleted inspections: telling the repeat of a delete sent from the offline queue of a device",
+			},
+			Categories: i18n{
+				De: "Nur Kennungen und eine Zeit: Kennung der gelöschten Durchsicht, zufällige Kennung des Befehls, Stand, Zeitpunkt der Löschung; kein Subject, kein Inhalt; Personenbezug nur über den Stand",
+				En: "Identifiers and a time only: identifier of the deleted inspection, random identifier of the command, apiary, time of the delete; no subject, no content; personal only through the apiary",
+			},
+			Retention: i18n{
+				De: "30 Tage nach der Löschung, dann automatisch gelöscht (beim Start und stündlich); früher mit dem Stand oder /vos/erase der Halterin oder des Halters. Kein Export, da ohne Inhalt",
+				En: "30 days after the delete, then deleted automatically (at start and every hour); earlier with the apiary or /vos/erase of the keeper. No export, as it has no content",
+			},
+		},
+		{
 			ID: "inspection_observations", Storage: "inspection_observations", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
 			Retention: untilDeleted, Recipients: keeperAndHelpers,
 			Categories: i18n{
@@ -808,8 +824,8 @@ var (
 		{
 			ID: "offline-queue", Storage: "browser", Subjects: members, LegalBasis: contract,
 			Purpose: i18n{
-				De: "Durchsichten und Schnellkontrollen der Runde und am Volk (mit Aktionen) und die Schritte einer Sammel-Durchsicht sowie das Planen (mit Notiz), Verschieben, Absagen und Erfassen geplanter Durchsichten und das Bearbeiten bestehender Durchsichten ohne Netz auf dem Gerät festhalten und übertragen, sobald wieder Netz da ist; Runde, Völker (auch die Seite eines Volks), offene Planungen, offene Sammel-Durchsichten und die letzten Durchsichten der zuletzt geladenen Stände ohne Netz zeigen, um bestehende Durchsichten ohne Netz anzusehen und zu bearbeiten",
-				En: "Keeping inspections and quick checks of the round and of a hive (with actions) and the steps of a batch inspection as well as planning (with a note), rescheduling, cancelling and recording planned inspections and editing existing inspections on the device without network and sending them once the network is back; showing the round, the hives (the page of a hive too), the open plans, the open batch inspections and the latest inspections of the apiaries loaded last without network, to view and edit existing inspections without network",
+				De: "Durchsichten und Schnellkontrollen der Runde und am Volk (mit Aktionen) und die Schritte einer Sammel-Durchsicht sowie das Planen (mit Notiz), Verschieben, Absagen und Erfassen geplanter Durchsichten und das Bearbeiten und Löschen bestehender Durchsichten ohne Netz auf dem Gerät festhalten und übertragen, sobald wieder Netz da ist; Runde, Völker (auch die Seite eines Volks), offene Planungen, offene Sammel-Durchsichten und die letzten Durchsichten der zuletzt geladenen Stände ohne Netz zeigen, um bestehende Durchsichten ohne Netz anzusehen und zu bearbeiten",
+				En: "Keeping inspections and quick checks of the round and of a hive (with actions) and the steps of a batch inspection as well as planning (with a note), rescheduling, cancelling and recording planned inspections and editing and deleting existing inspections on the device without network and sending them once the network is back; showing the round, the hives (the page of a hive too), the open plans, the open batch inspections and the latest inspections of the apiaries loaded last without network, to view and edit existing inspections without network",
 			},
 			Categories: i18n{
 				De: "Nur im Browser (IndexedDB imkerei-offline der Modul-Subdomain), nie auf dem Server: wartende Befehle (Beobachtungen, Datum, bei der Schnellkontrolle Merkmale und Notiz-Freitext, bei der Sammel-Durchsicht, der Durchsicht am Volk und dem Bearbeiten einer Durchsicht Beobachtungen, Aktionen und Notizen der Durchsicht, die Personen nennen können; bei Planungen Volk, Termin, Status und die Notiz der Planung (Freitext, der Personen nennen kann), beim Erfassen einer geplanten Durchsicht deren Beobachtungen, Aktionen und Notizen), Name von Volk, Stand und Sammel-Durchsicht (Freitext), Erfassungszeit; Schnappschüsse mit Name und Rolle der Stände und der Runde (Völker, letzte Sichtungen, Daten von Fütterung und Behandlung), der Völker-Liste je Stand (Name, Status, Art der Durchsicht), der offenen Planungen je Stand (höchstens 100: Kennung, Volk, Termin, ganztägig, Notiz der Planung, Änderungszeit und ob sie Beobachtungen oder Aktionen hat) und der offenen Sammel-Durchsichten (Name, Status, Reihenfolge und Stand der Einträge), all das ohne Koordinaten und Ort und, außer bei den Planungen, ohne Notizen; dazu die letzten 3 abgeschlossenen Durchsichten je Volk aus 90 Tagen (höchstens 300 je Stand) mit Datum, Wetter, Notizen, Beobachtungen und Aktionen, ohne Verfasser, und die Futtersorten je Stand (am eigenen Stand die eigenen, am fremden die der Halterin oder des Halters; auch archivierte); ein Hash des Kontos (nicht das Subject) und die Rechte",

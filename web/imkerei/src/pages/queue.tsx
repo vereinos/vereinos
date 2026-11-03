@@ -6,11 +6,14 @@
 // entries of another account (components/foreign-entries.tsx). An edit of
 // an inspection the module refused because it changed meanwhile offers
 // "Server-Stand übernehmen" and "Meine Änderung anwenden"; the latter says
-// first which parts it overwrites (names, never values).
+// first which parts it overwrites (names, never values). A delete refused
+// the same way (2g-ii-c-ii-b-iii) offers "Server-Stand übernehmen" and
+// "Trotzdem löschen", which asks first and, for an inspection with a
+// treatment, points to its page instead.
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { keys, useTakeServer } from '@/api/hooks';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -35,12 +38,16 @@ const RECORD_REASONS: Record<number, string> = { 404: 'queue.reason.planGone', 4
 /** An edit of an inspection: 409 is the precondition ifUpdatedAt, 404 the inspection gone. */
 const EDIT_REASONS: Record<number, string> = { 404: 'queue.reason.inspectionGone', 409: 'queue.reason.inspectionChanged' };
 
+/** A delete of an inspection: 409 is the precondition ifUpdatedAt, 404 the inspection deleted elsewhere. */
+const DELETE_REASONS: Record<number, string> = { 404: 'queue.reason.deleteGone', 409: 'queue.reason.inspectionChanged' };
+
 function reason(e: QueueEntry): string | null {
   if (e.state === 'conflict' && (e.kind === 'plan.reschedule' || e.kind === 'plan.cancel') && PLAN_REASONS[e.status ?? 0]) {
     return PLAN_REASONS[e.status!]!;
   }
   if (e.state === 'conflict' && e.kind === 'plan.record' && RECORD_REASONS[e.status ?? 0]) return RECORD_REASONS[e.status!]!;
   if (e.state === 'conflict' && isEdit(e) && EDIT_REASONS[e.status ?? 0]) return EDIT_REASONS[e.status!]!;
+  if (e.state === 'conflict' && e.kind === 'inspection.delete' && DELETE_REASONS[e.status ?? 0]) return DELETE_REASONS[e.status!]!;
   if (e.state === 'conflict') return `queue.reason.${REASONS.includes(e.status ?? 0) ? e.status : 'other'}`;
   if (e.attempts > 0) return 'queue.reason.retry';
   return null;
@@ -73,6 +80,7 @@ function Entry({ entry, online, onDiscard }: { entry: QueueEntry; online: boolea
   const navigate = useNavigate();
   const why = reason(entry);
   const changed = entry.state === 'conflict' && isEdit(entry) && entry.status === 409;
+  const deleteChanged = entry.state === 'conflict' && entry.kind === 'inspection.delete' && entry.status === 409;
   const [busy, setBusy] = useState(false);
   const again = async () => {
     setBusy(true);
@@ -117,9 +125,12 @@ function Entry({ entry, online, onDiscard }: { entry: QueueEntry; online: boolea
         </Button>
         {changed ? (
           <EditConflict entry={entry} online={online} />
+        ) : deleteChanged ? (
+          <DeleteConflict entry={entry} online={online} />
         ) : (
           <>
-            {entry.state === 'conflict' && (
+            {/* A delete is not input to make again: it goes, or is discarded. */}
+            {entry.state === 'conflict' && entry.kind !== 'inspection.delete' && (
               <Button
                 type="button"
                 variant="outline"
@@ -196,6 +207,77 @@ function EditConflict({ entry, online }: { entry: QueueEntry; online: boolean })
           void sendOver(entry.id, diff.updatedAt).finally(() => {
             setSending(false);
             setDiff(null);
+          });
+        }}
+      />
+    </>
+  );
+}
+
+/**
+ * The two ways out of a delete refused because the inspection changed
+ * meanwhile. "Trotzdem löschen" needs the network: it reads the inspection
+ * as it is now and asks before it deletes that; one with a treatment is
+ * deleted on its page only, where the medicine record is in view.
+ */
+function DeleteConflict({ entry, online }: { entry: QueueEntry; online: boolean }) {
+  const { t } = useTranslation();
+  const take = useTakeServer();
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [current, setCurrent] = useState<{ updatedAt: string; treatment: boolean } | null>(null);
+  const [sending, setSending] = useState(false);
+  const id = inspectionOf(entry.path);
+  const load = async () => {
+    setLoading(true);
+    setFailed(false);
+    setCurrent(null);
+    try {
+      const ins = await api.inspection(id, boundAccount() ?? undefined);
+      setCurrent({ updatedAt: ins.updatedAt ?? '', treatment: ins.actions.some((a) => a.type === 'TREATMENT') });
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+  return (
+    <>
+      <Button type="button" variant="outline" onClick={() => take.mutate(entry)} disabled={take.isPending}>
+        {t('queue.takeServer')}
+      </Button>
+      <Button type="button" variant="outline" onClick={() => void load()} disabled={!online || loading}>
+        {t('queue.deleteAnyway')}
+      </Button>
+      <p role="status" className="text-body-medium text-on-surface-variant w-full empty:hidden">
+        {loading ? t('queue.loadingCurrent') : ''}
+      </p>
+      {failed && (
+        <p role="alert" className="text-body-medium text-error w-full">
+          {t('queue.loadFailed')}
+        </p>
+      )}
+      {current?.treatment && (
+        <p className="text-body-medium w-full">
+          {t('queue.deleteTreatment')}{' '}
+          <Link to={`/inspections/${encodeURIComponent(id)}`} className="text-primary inline-flex min-h-12 items-center underline underline-offset-4">
+            {t('queue.toInspection')}
+          </Link>
+        </p>
+      )}
+      <ConfirmDialog
+        open={current !== null && !current.treatment}
+        title={t('queue.deleteAnywayTitle')}
+        text={t('queue.deleteAnywayText')}
+        confirm={t('action.delete')}
+        busy={sending}
+        onCancel={() => setCurrent(null)}
+        onConfirm={() => {
+          if (!current) return;
+          setSending(true);
+          void sendOver(entry.id, current.updatedAt).finally(() => {
+            setSending(false);
+            setCurrent(null);
           });
         }}
       />
