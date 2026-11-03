@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { hive } from '@/test/fake-server';
-import { addDays, dueBucket, endOfLocalDay, frequencyOf, suggestDay } from './schedule';
+import { addDays, dueBucket, endOfLocalDay, frequencyOf, nextDay, suggestDay } from './schedule';
 
 // Node without @types/node in this package.
 declare const process: { env: Record<string, string | undefined> };
@@ -64,5 +64,20 @@ describe('addDays', () => {
   it('stays on the calendar across the end of summer time', () => {
     expect(addDays('2026-10-24', 7)).toBe('2026-10-31');
     expect(addDays('2026-12-30', 3)).toBe('2027-01-02');
+  });
+});
+
+describe('nextDay', () => {
+  it('is the day plus the frequency, across the end of summer time', () => {
+    // Summer time ends on 25 October 2026.
+    expect(nextDay('2026-10-22', 7, new Date('2026-10-22T10:00:00Z'))).toBe('2026-10-29');
+    // and begins on 29 March 2026.
+    expect(nextDay('2026-03-27', 3, new Date('2026-03-27T10:00:00Z'))).toBe('2026-03-30');
+  });
+
+  it('is today when the result lies in the past', () => {
+    expect(nextDay('2026-10-20', 7, NOW)).toBe('2026-11-01');
+    expect(nextDay('2026-10-25', 7, NOW)).toBe('2026-11-01');
+    expect(nextDay('2026-10-26', 7, NOW)).toBe('2026-11-02');
   });
 });

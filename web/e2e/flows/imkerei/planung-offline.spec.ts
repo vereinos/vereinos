@@ -36,10 +36,10 @@ async function plan(page: Page, hive: string, when?: string, notes?: string) {
   await expect(dialog).toBeHidden();
 }
 
-/** On the edit form of a planned inspection: status completed, notes if given, save. */
+/** On the form "Durchsicht erfassen" of a planned inspection: completed already, notes if given, save. */
 async function recordPlanned(page: Page, notes?: string, check?: () => Promise<void>) {
-  await expect(page.getByRole('heading', { level: 1, name: t('inspection.editTitle') })).toBeVisible();
-  await page.getByLabel(t('inspection.field.status'), { exact: true }).selectOption('COMPLETED');
+  await expect(page.getByRole('heading', { level: 1, name: t('inspection.recordTitle') })).toBeVisible();
+  await expect(page.getByLabel(t('inspection.field.status'), { exact: true })).toHaveValue('COMPLETED');
   if (notes !== undefined) await page.getByLabel(t('inspection.field.notes'), { exact: true }).fill(notes);
   await check?.();
   await page.getByRole('button', { name: t('action.save'), exact: true }).click();
@@ -187,11 +187,8 @@ test('Planung ohne Netz: Konflikt', async ({ page, vos, browser }, info) => {
     await page.goto(hiveUrl);
     const planned = page.getByRole('region', { name: t('planning.title') });
     await planned.getByRole('link', { name: upToDate('planning.recordNamed', { name: n.hive }) }).click();
-    await expect(page.getByRole('heading', { level: 1, name: t('inspection.editTitle') })).toBeVisible();
-    await page.getByLabel(t('inspection.field.status'), { exact: true }).selectOption('COMPLETED');
-    await vos.check('Mit Netz erfassen');
-    await page.getByRole('button', { name: t('action.save'), exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1, name: upToDate('inspection.detailTitle') })).toBeVisible();
+    await recordPlanned(page, undefined, () => vos.check('Mit Netz erfassen'));
+    await expect(page.getByRole('heading', { level: 1, name: n.hive })).toBeVisible();
 
     // The second tab gets its network back: the cancel is a conflict.
     await other.setOffline(false);
@@ -209,12 +206,13 @@ test('Planung ohne Netz: Konflikt', async ({ page, vos, browser }, info) => {
   await vos.check('Erledigt, nicht abgesagt');
 });
 
-// Browser check of imkerei-planung-erfassen-offline-9f6c: with network a
-// hive planned for today with a note, the apiary page keeps it on the
-// device → network off → the hive: "Durchsicht erfassen" opens the form
-// with the note, completed, saved (waits) → planned anew with a note →
-// network on → the chip goes; without a reload the hive shows the
-// completed inspection and the new plan with its note from the server.
+// Browser check of imkerei-planung-erfassen-offline-9f6c and 0889: with
+// network an inspection with strength and a hive planned for today with a
+// note, the apiary page keeps both on the device → network off → the hive:
+// "Durchsicht erfassen" opens the form completed, with the note and the
+// strength carried, saved (waits) → the card suggests today + 7, "Planen"
+// waits → planned anew with a note → network on → the chip goes; without
+// a reload the hive shows the completed inspections and both plans.
 test('Geplante Durchsicht ohne Netz erfassen', async ({ page, vos }, info) => {
   const n = names(info, 'Planung erfassen');
   const crumbs = page.getByRole('navigation', { name: t('nav.breadcrumbs') });
@@ -223,6 +221,14 @@ test('Geplante Durchsicht ohne Netz erfassen', async ({ page, vos }, info) => {
   await signIn(page, vos);
   await createApiary(page, vos, n.apiary);
   await createHive(page, vos, n.hive);
+  await page.getByRole('link', { name: t('inspection.create'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('inspection.createTitle') })).toBeVisible();
+  await page.getByLabel(t('observation.strength'), { exact: true }).fill('8');
+  await page.getByLabel(t('observation.queenSeen'), { exact: true }).selectOption('yes');
+  await page.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: upToDate('inspection.detailTitle') })).toBeVisible();
+  await crumbs.getByRole('link', { name: n.hive }).click();
+  await expect(page.getByRole('heading', { level: 1, name: n.hive })).toBeVisible();
   await plan(page, n.hive, day(0), 'Weiselzelle prüfen');
   await expect(planned.getByText('Weiselzelle prüfen')).toBeVisible();
   await crumbs.getByRole('link', { name: n.apiary }).click();
@@ -230,6 +236,7 @@ test('Geplante Durchsicht ohne Netz erfassen', async ({ page, vos }, info) => {
   const apiaryId = new URL(page.url()).pathname.split('/')[2]!;
   await expect.poll(() => snapshotLength(page, `plan:${apiaryId}`)).toBe(1);
   await expect.poll(() => snapshotLength(page, `hives:${apiaryId}`)).toBe(1);
+  await expect.poll(() => snapshotLength(page, `insp:${apiaryId}`)).toBe(1);
 
   await vos.offline(true);
   await expect(page.getByText(t('offline.banner'))).toBeVisible();
@@ -241,6 +248,9 @@ test('Geplante Durchsicht ohne Netz erfassen', async ({ page, vos }, info) => {
   await vos.check('Ohne Netz: Planung mit Notiz und Erfassen');
   await record.click();
   await expect(page.getByLabel(t('inspection.field.notes'), { exact: true })).toHaveValue('Weiselzelle prüfen');
+  await expect(page.getByLabel(t('inspection.field.date'), { exact: true })).toHaveValue(todayPattern());
+  await expect(page.getByLabel(t('observation.strength'), { exact: true })).toHaveValue('8');
+  await expect(page.getByLabel(t('observation.queenSeen'), { exact: true })).toHaveValue('');
   await recordPlanned(page, undefined, async () => {
     await expect(page.getByText(t('offline.later'))).toBeVisible();
     await vos.check('Ohne Netz: geplante Durchsicht erfassen');
@@ -249,19 +259,31 @@ test('Geplante Durchsicht ohne Netz erfassen', async ({ page, vos }, info) => {
   await expect(page.getByRole('status').filter({ hasText: t('hive.offline.inspectionQueued', { name: n.hive }) })).toBeVisible();
   await expect(planned.getByRole('link', { name: upToDate('planning.recordNamed', { name: n.hive }) })).toHaveCount(0);
 
-  await plan(page, n.hive, day(3), 'Honigraum aufsetzen');
+  // The card: today + 7 (the frequency of a new hive, from hives:), "Planen" waits.
+  const next = page.getByRole('region', { name: t('planNext.title') });
+  await expect(next).toBeVisible();
+  await expect(next.getByLabel(t('planning.field.day'))).toHaveValue(day(7));
+  await expect(next.getByText(t('offline.later'))).toBeVisible();
+  await vos.check('Ohne Netz: nächste Durchsicht vorgeschlagen');
+  await next.getByRole('button', { name: t('planNext.plan'), exact: true }).click();
+  await expect(next).toBeHidden();
   await expect(page.getByRole('status').filter({ hasText: t('planning.queued.plan', { name: n.hive }) })).toBeVisible();
+
+  await plan(page, n.hive, day(3), 'Honigraum aufsetzen');
   await expect(planned.getByText('Honigraum aufsetzen')).toBeVisible();
-  await expect(page.getByRole('link', { name: startsWith(t('queue.chip.waiting_other', { count: 2 })) })).toBeVisible();
+  await expect(planned.getByRole('list', { name: t('planning.group.upcoming') }).getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('link', { name: startsWith(t('queue.chip.waiting_other', { count: 3 })) })).toBeVisible();
   await vos.check('Ohne Netz: erfasst und neu geplant');
 
-  // Network back: both go; the hive shows the server's state without a reload.
+  // Network back: all go; the hive shows the server's state without a reload.
   await vos.offline(false);
   await expect(anyChip).toHaveCount(0, { timeout: 30_000 });
-  await expect(planned.getByRole('list', { name: t('planning.group.upcoming') }).getByText('Honigraum aufsetzen')).toBeVisible();
+  const upcoming = planned.getByRole('list', { name: t('planning.group.upcoming') });
+  await expect(upcoming.getByText('Honigraum aufsetzen')).toBeVisible();
+  await expect(upcoming.getByRole('listitem')).toHaveCount(2);
   await expect(planned.getByRole('list', { name: t('planning.group.today') })).toHaveCount(0);
   const done = page.getByRole('region', { name: t('inspection.listTitle') }).getByText(t('inspectionStatus.COMPLETED'), { exact: true });
-  await expect(done).toHaveCount(1);
+  await expect(done).toHaveCount(2);
   await vos.check('Wieder mit Netz: erledigt und neu geplant');
 });
 
@@ -310,7 +332,7 @@ test('Geplante Durchsicht ohne Netz erfassen: Konflikt', async ({ page, vos, bro
       .getByRole('link', { name: upToDate('planning.recordNamed', { name: n.hive }) })
       .click();
     await recordPlanned(page, 'Von hier');
-    await expect(page.getByRole('heading', { level: 1, name: upToDate('inspection.detailTitle') })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: n.hive })).toBeVisible();
 
     // The second context gets its network back: the recording is a conflict, not swallowed.
     await other.setOffline(false);

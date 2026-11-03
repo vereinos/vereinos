@@ -13,7 +13,7 @@ import { Plus } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type FieldErrors, type UseFormRegister, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { z } from 'zod';
 import { Button } from '@vereinos/ui/components/button';
@@ -24,6 +24,8 @@ import {
   useFeedTypes,
   useFormHive,
   useInspection,
+  useInspections,
+  useLocalInspections,
   useQueuedCreate,
   useReplaceCreate,
   useSubmit,
@@ -35,14 +37,16 @@ import { Field, selectClass } from '@/components/field';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PageHeader } from '@/components/page';
 import { ErrorView, ForbiddenPage, Loading, MutationError, statusOf } from '@/components/states';
-import { formatDateTime, localDay, localTime, toInstant } from '@/lib/format';
+import { formatDate, formatDateTime, localDay, localTime, toInstant } from '@/lib/format';
 import { actionSummary, hasNewTreatment, isEditable, toActionInput } from '@/lib/actions';
 import { createdInspection, inspectionOf, isCreateOf, type LocalInspection } from '@/lib/insp-local';
+import { hasExtra } from '@/lib/offline';
+import { type CarriedField, carriedObservations, lastCompleted } from '@/lib/prefill';
 import { useOnline } from '@/lib/online';
 import { isPlanStep, planOf } from '@/lib/plan-local';
 import { isDeleteOf, refreshQueue, useOwnEntries } from '@/lib/queue';
 import { discard } from '@/lib/sync';
-import { createInspectionCommand, isEdit, planRecordCommand, updateInspectionCommand } from '@/lib/save';
+import { createInspectionCommand, isEdit, planRecordCommand, type Saved, updateInspectionCommand } from '@/lib/save';
 import { usePermissions } from '@/lib/permissions';
 import type { HiveDetailState } from '@/pages/hive-detail';
 import type { InspectionDetailState } from '@/pages/inspection-detail';
@@ -64,6 +68,7 @@ import {
 } from '@/types';
 
 const NUMBERS = [...RATINGS, 'queenCells', 'totalFrames', ...FRAME_COUNTS] as const;
+const OPEN = new Set(['SCHEDULED', 'OVERDUE']);
 type NumberField = (typeof NUMBERS)[number];
 type Flag = (typeof FLAGS)[number];
 
@@ -99,13 +104,35 @@ type Values = z.infer<ReturnType<typeof schemaFor>>;
 
 const flagValue = (b: boolean | null | undefined): '' | 'yes' | 'no' => (b == null ? '' : b ? 'yes' : 'no');
 
-function defaults(initial: Inspection | undefined, now = new Date()): Values {
-  const o = initial?.observations;
-  const iso = initial?.date ?? now.toISOString();
+/**
+ * Recording a planned inspection: completed, today, now, the notes and
+ * actions of the plan, and the carried fields of the last inspection
+ * (lib/prefill.ts) from when that took place.
+ */
+export interface RecordPrefill {
+  carried?: Partial<Observations>;
+  from?: string;
+}
+
+/** The carried fields the mode shows: a value the form hides would be sent unseen. */
+const SHOWN_CARRIED: Record<InspectionType, readonly CarriedField[]> = {
+  subjective: ['strength', 'honeyStores', 'pollenStores'],
+  data_driven: ['totalFrames', 'strength', 'honeyFrames', 'pollenFrames'],
+};
+
+/** The carried fields with a value that the mode shows. */
+function shownCarried(mode: InspectionType, record: RecordPrefill | undefined): CarriedField[] {
+  const c = record?.carried;
+  return c && record.from ? SHOWN_CARRIED[mode].filter((k) => c[k] != null) : [];
+}
+
+function defaults(initial: Inspection | undefined, now = new Date(), carried: readonly CarriedField[] = [], record?: RecordPrefill): Values {
+  const o = { ...initial?.observations, ...Object.fromEntries(carried.map((k) => [k, record?.carried?.[k]])) } as Partial<Observations>;
+  const iso = record ? now.toISOString() : (initial?.date ?? now.toISOString());
   return {
     day: localDay(iso),
-    time: initial?.isAllDay ? '' : localTime(iso),
-    status: initial?.status ?? 'COMPLETED',
+    time: initial?.isAllDay && !record ? '' : localTime(iso),
+    status: record ? 'COMPLETED' : (initial?.status ?? 'COMPLETED'),
     notes: initial?.notes ?? '',
     ...(Object.fromEntries(NUMBERS.map((n) => [n, o?.[n] == null ? '' : String(o[n])])) as Record<NumberField, string>),
     ...(Object.fromEntries(FLAGS.map((f) => [f, flagValue(o?.[f])])) as Record<Flag, '' | 'yes' | 'no'>),
@@ -137,6 +164,7 @@ function NumberInput({
   name,
   label,
   hint,
+  carried,
   max,
   register,
   errors,
@@ -144,12 +172,14 @@ function NumberInput({
   name: NumberField;
   label: string;
   hint?: string;
+  /** Says where a carried value comes from. */
+  carried?: string;
   max: number;
   register: UseFormRegister<Values>;
   errors: FieldErrors<Values>;
 }) {
   return (
-    <Field label={label} hint={hint} error={errors[name]}>
+    <Field label={label} hint={[carried, hint].filter(Boolean).join(' ') || undefined} error={errors[name]}>
       <Input type="number" inputMode="numeric" min={0} max={max} step={1} {...register(name)} />
     </Field>
   );
@@ -308,9 +338,12 @@ export function InspectionForm({
   prefill,
   foreign = false,
   ownStock = false,
+  record,
 }: {
   hive: Hive;
   initial?: Inspection;
+  /** initial is a planned inspection being recorded: the form starts as RecordPrefill says. */
+  record?: RecordPrefill;
   /** A new inspection that starts from this one ("Neu erfassen"): its actions go with the POST. */
   prefill?: Inspection;
   submitLabel: string;
@@ -326,7 +359,7 @@ export function InspectionForm({
   /** The apiary is known to be the person's own: the lot of a treatment offers the lots of the stock. */
   ownStock?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const offline = useOfflineReason({ queue });
   const feedTypes = useFeedTypes(hive.apiaryId);
   const start = initial ?? prefill;
@@ -339,11 +372,21 @@ export function InspectionForm({
   const treatmentId = useId();
   const mode = hive.inspectionType;
   const schema = useMemo(() => schemaFor(mode), [mode]);
+  // Read once: the form keeps its start while the list of inspections loads anew.
+  const [carried] = useState(() => shownCarried(mode, record));
+  const [cleared, setCleared] = useState(false);
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isDirty },
-  } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: defaults(start) });
+  } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: defaults(start, new Date(), carried, record) });
+  const from = record?.from ? formatDate(record.from, i18n.language) : '';
+  const carriedHint = (n: NumberField) => (!cleared && carried.includes(n as CarriedField) ? t('inspection.record.carriedField', { date: from }) : undefined);
+  const clearCarried = () => {
+    for (const k of carried) setValue(k, '', { shouldDirty: true });
+    setCleared(true);
+  };
   const dirty = isDirty || actions.changed;
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
   const subjective = mode === 'subjective';
@@ -361,6 +404,28 @@ export function InspectionForm({
   return (
     <>
     <form noValidate onSubmit={handleSubmit(submit)} className="flex flex-col gap-4">
+      {carried.length > 0 && (
+        <>
+          {!cleared && (
+            <Alert>
+              <AlertDescription className="flex flex-col items-start gap-2">
+                <span>
+                  {t('inspection.record.carried', {
+                    date: from,
+                    fields: carried.map((k) => t(`inspection.record.field.${k}`)).join(', '),
+                  })}
+                </span>
+                <Button type="button" variant="outline" onClick={clearCarried}>
+                  {t('inspection.record.clear')}
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
+          <p role="status" className="text-body-medium empty:hidden">
+            {cleared ? t('inspection.record.cleared') : ''}
+          </p>
+        </>
+      )}
       <section className={section} aria-labelledby="when-title">
         <h2 id="when-title" className="text-title-medium">
           {t('inspection.when')}
@@ -395,6 +460,7 @@ export function InspectionForm({
             name="strength"
             label={t('observation.strength')}
             hint={t(subjective ? 'observation.ratingHint' : 'observation.strengthCountHint')}
+            carried={carriedHint('strength')}
             max={subjective ? 10 : 1000}
             register={register}
             errors={errors}
@@ -406,6 +472,7 @@ export function InspectionForm({
                 name={n}
                 label={t(`observation.${n}`)}
                 hint={t('observation.ratingHint')}
+                carried={carriedHint(n)}
                 max={10}
                 register={register}
                 errors={errors}
@@ -443,9 +510,16 @@ export function InspectionForm({
             {t('observation.frameCounts')}
           </h2>
           <div className="medium:grid-cols-3 grid grid-cols-2 gap-4">
-            <NumberInput name="totalFrames" label={t('observation.totalFrames')} max={1000} register={register} errors={errors} />
+            <NumberInput
+              name="totalFrames"
+              label={t('observation.totalFrames')}
+              carried={carriedHint('totalFrames')}
+              max={1000}
+              register={register}
+              errors={errors}
+            />
             {FRAME_COUNTS.map((n) => (
-              <NumberInput key={n} name={n} label={t(`observation.${n}`)} max={1000} register={register} errors={errors} />
+              <NumberInput key={n} name={n} label={t(`observation.${n}`)} carried={carriedHint(n)} max={1000} register={register} errors={errors} />
             ))}
           </div>
         </section>
@@ -612,12 +686,27 @@ export function InspectionCreatePage() {
  * recorded as plan.record with ifOpen, in the group of its hive after its
  * plan.* entries; only while the form holds all of it (recordable), and
  * locked while the module refused an entry of the plan.
+ *
+ * mode record (/inspections/:id/record, "Durchsicht erfassen" of a plan):
+ * the form starts completed, today, with the carried fields of the last
+ * completed inspection of the hive (lib/prefill.ts) unless the plan has
+ * observations of its own; saved, the page of the hive suggests the next
+ * one (planNext). An inspection that is not open (any more) goes to /edit.
  */
-export function InspectionEditPage() {
+export function InspectionEditPage({ mode = 'edit' }: { mode?: 'edit' | 'record' }) {
   const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const inspection = useInspection(id);
+  const record = mode === 'record';
+  const network = useOnline();
+  const hiveId = record ? inspection.data?.hiveId : undefined;
+  // The last inspections: from the module, without network (or answer) from the device.
+  const history = useInspections(network ? hiveId : undefined);
+  const fromDevice = !network || history.isError;
+  const localHistory = useLocalInspections(hiveId, fromDevice);
+  // Decided once: after saving, the inspection is completed while the page still shows.
+  const openAtStart = useRef<boolean | null>(null);
   const hive = useFormHive(inspection.data?.hiveId);
   const apiary = useApiary(hive.data?.apiaryId);
   const save = useSubmit();
@@ -638,6 +727,15 @@ export function InspectionEditPage() {
   const h = hive.data!;
   const a = apiary.data!;
   if (!editHives(a.role)) return <ForbiddenPage />;
+  if (record && openAtStart.current === null) openAtStart.current = OPEN.has(ins.status);
+  if (record && !openAtStart.current) return <Navigate to={`/inspections/${encodeURIComponent(ins.id)}/edit`} replace />;
+  const list = fromDevice ? localHistory : history;
+  if (record && list.isPending) return <Loading />;
+  const last = record && !hasExtra({ observations: ins.observations })
+    ? lastCompleted((list.data ?? []).filter((i) => !i.deleting), ins.id)
+    : undefined;
+  const prefill: RecordPrefill | undefined = record ? (last ? { carried: carriedObservations(last), from: last.date } : {}) : undefined;
+  const title = t(record ? 'inspection.recordTitle' : 'inspection.editTitle');
   const when = formatDateTime(ins.date, i18n.language, ins.isAllDay);
   const local = ins as Partial<LocalInspection>;
   const unsent = local.unsent === true;
@@ -650,6 +748,14 @@ export function InspectionEditPage() {
   // Observations or actions of the plan are not on the device: the form would replace them.
   const notRecordable = planned && !locked && local.recordable !== true;
   const label = { hiveName: h.name, apiaryName: a.name };
+  // Recorded: to the hive, which suggests the next one after the day recorded.
+  const recorded = (r: Saved, input: Omit<InspectionInput, 'hiveId'>) =>
+    navigate(`/hives/${h.id}`, {
+      state: {
+        ...(r.queued ? { queuedInspection: true } : {}),
+        planNext: { day: localDay(input.date ?? ins.date), recorded: ins.id },
+      } satisfies HiveDetailState,
+    });
   const saveUnsent = (input: Omit<InspectionInput, 'hiveId'>) => {
     // The body replaces the waiting one whole: unchanged actions and the weather of the round stay.
     const body = {
@@ -676,12 +782,12 @@ export function InspectionEditPage() {
   return (
     <>
       <PageHeader
-        title={t('inspection.editTitle')}
+        title={title}
         crumbs={[
           { label: a.name, to: `/apiaries/${a.id}` },
           { label: h.name, to: `/hives/${h.id}` },
           { label: when, to: `/inspections/${ins.id}` },
-          { label: t('inspection.editTitle') },
+          { label: title },
         ]}
       />
       {locked || foreign ? (
@@ -736,6 +842,7 @@ export function InspectionEditPage() {
             key={gone ? 'gone' : 'first'}
             hive={h}
             initial={ins}
+            record={prefill}
             foreign={a.role !== 'OWNER'}
             ownStock={a.role === 'OWNER'}
             submitLabel={t('action.save')}
@@ -751,9 +858,11 @@ export function InspectionEditPage() {
                       () => planRecordCommand(ins.id, input, ins.updatedAt),
                       {
                         onSuccess: (r) =>
-                          r.queued
-                            ? navigate(`/hives/${h.id}`, { state: { queuedInspection: true } satisfies HiveDetailState })
-                            : navigate(`/inspections/${ins.id}`),
+                          record
+                            ? recorded(r, input)
+                            : r.queued
+                              ? navigate(`/hives/${h.id}`, { state: { queuedInspection: true } satisfies HiveDetailState })
+                              : navigate(`/inspections/${ins.id}`),
                       },
                       // The hive is the group, as for the plan.* entries it follows.
                       { ...label, hiveId: h.id, apiaryId: h.apiaryId },
@@ -764,7 +873,9 @@ export function InspectionEditPage() {
                     () => updateInspectionCommand(ins.id, input, ins.updatedAt),
                     {
                       onSuccess: (r) =>
-                        navigate(`/inspections/${ins.id}`, r.queued ? { state: { queuedEdit: true } satisfies InspectionDetailState } : undefined),
+                        record
+                          ? recorded(r, input)
+                          : navigate(`/inspections/${ins.id}`, r.queued ? { state: { queuedEdit: true } satisfies InspectionDetailState } : undefined),
                     },
                     // The edits of one inspection are a group of their own: a new one waits behind them.
                     { ...label, hiveId: h.id, group: `edit:${ins.id}` },

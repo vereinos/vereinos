@@ -4,7 +4,7 @@
 // read) and the charts below the inspections; without queens and timeline
 // (later stages).
 import { Archive, ArchiveRestore, ClipboardPlus, Layers, Pencil, Split, Trash2 } from 'lucide-react';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Alert, AlertDescription, AlertTitle } from '@vereinos/ui/components/alert';
@@ -27,6 +27,7 @@ import { usePositionText } from '@/components/hive-layout';
 import { SnapshotHint } from '@/components/offline-apiaries';
 import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
+import { PlanNext, type PlanNextState } from '@/components/plan-next';
 import { OfflinePlanned, PlannedInspections } from '@/components/planning';
 import { QuickCheckButton, QuickChecks } from '@/components/quick-check';
 import { ScoreList } from '@/components/score';
@@ -102,6 +103,8 @@ export interface HiveDetailState {
   queuedInspection?: boolean;
   /** A new inspection that waited was deleted: its entry went, nothing was sent. */
   discardedInspection?: boolean;
+  /** A planned inspection was recorded (sent or waiting): the card suggests the next one, once. */
+  planNext?: PlanNextState;
 }
 
 /** The inspections of the hive on the device (insp: and the new ones that wait) with links, each with the state of its waiting edit. */
@@ -145,7 +148,19 @@ function RecentInspections({ hiveId }: { hiveId: string }) {
  * inspections on the device. Score, boxes, older inspections, actions, the
  * frequency, lineage, splits, editing and archiving need the network.
  */
-function OfflineHiveView({ hive, apiary, announcement, onQuickCheck }: { hive: Hive; apiary?: Apiary; announcement: string; onQuickCheck: (queued: boolean) => void }) {
+function OfflineHiveView({
+  hive,
+  apiary,
+  announcement,
+  onQuickCheck,
+  planNext,
+}: {
+  hive: Hive;
+  apiary?: Apiary;
+  announcement: string;
+  onQuickCheck: (queued: boolean) => void;
+  planNext: ReactNode;
+}) {
   const { t } = useTranslation();
   const { editHives } = usePermissions();
   const { entries } = useQueue();
@@ -166,6 +181,7 @@ function OfflineHiveView({ hive, apiary, announcement, onQuickCheck }: { hive: H
       <p role="status" className="text-body-large">
         {announcement}
       </p>
+      {canEdit && hive.status !== 'ARCHIVED' && planNext}
       {canEdit && apiary && (
         <div className="flex flex-wrap gap-2">
           <Button asChild>
@@ -221,6 +237,9 @@ export function HiveDetailPage() {
   const [announcement, setAnnouncement] = useState('');
   const queuedInspection = (location.state as HiveDetailState | null)?.queuedInspection === true;
   const discardedInspection = (location.state as HiveDetailState | null)?.discardedInspection === true;
+  // Kept beyond the router state, which goes once said: going back or reloading shows no card.
+  const [planNext, setPlanNext] = useState(() => (location.state as HiveDetailState | null)?.planNext ?? null);
+  const planNextState = (location.state as HiveDetailState | null)?.planNext !== undefined;
   const hiveName = hive.data?.name;
   useEffect(() => {
     if (!discardedInspection) return;
@@ -233,6 +252,11 @@ export function HiveDetailPage() {
     // Said once: going back or reloading later does not say it again.
     void navigate(location.pathname, { replace: true, state: null });
   }, [queuedInspection, hiveName, t, navigate, location.pathname]);
+  useEffect(() => {
+    // Together with the announcement above, once the hive is there.
+    if (!planNextState || hiveName === undefined) return;
+    void navigate(location.pathname, { replace: true, state: null });
+  }, [planNextState, hiveName, navigate, location.pathname]);
   const onQuickCheck = (queued: boolean) => setAnnouncement(queued ? t('hive.offline.quickCheckQueued', { name: hiveName }) : '');
   const gone = hive.isError && statusOf(hive.error) === 404;
   const archived = hive.data?.status === 'ARCHIVED';
@@ -247,7 +271,18 @@ export function HiveDetailPage() {
   if (hive.isError) return <ErrorView error={hive.error} retry={() => void hive.refetch()} />;
   const h = hive.data;
   const a = apiary.data;
-  if (h.offlineAt) return <OfflineHiveView hive={h} apiary={a} announcement={announcement} onQuickCheck={onQuickCheck} />;
+  const planNextCard = planNext && a && (
+    <PlanNext
+      hive={h}
+      apiaryName={a.name}
+      next={planNext}
+      onDone={(text) => {
+        setPlanNext(null);
+        setAnnouncement(text);
+      }}
+    />
+  );
+  if (h.offlineAt) return <OfflineHiveView hive={h} apiary={a} announcement={announcement} onQuickCheck={onQuickCheck} planNext={planNextCard} />;
   const isArchived = h.status === 'ARCHIVED';
   const canEdit = editHives(a?.role) && !isArchived;
   // Deleting for good only after archiving, and only for the keeper.
@@ -331,6 +366,7 @@ export function HiveDetailPage() {
       <p role="status" className="text-body-large">
         {announcement}
       </p>
+      {canEdit && planNextCard}
       {canEdit && !canSplit && (
         <p id={noBroodId} className="text-body-small text-on-surface-variant">
           {t('split.noBroodReason')}

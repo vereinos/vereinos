@@ -20,6 +20,7 @@ import {
 } from '@/types';
 import { batchOnly, projectBatch, type StoredBatch } from './batch-local';
 import { localDay } from './format';
+import { frequencyOf } from './schedule';
 import { inspKey, type StoredInspection, storedOnly } from './insp-local';
 import {
   batchGroup,
@@ -341,13 +342,15 @@ export async function refreshRounds(
 }
 
 /**
- * A hive as hives:<apiaryId> keeps it: what the inspection form and the
- * layout need. The place is null without one; snapshots from before the
- * layout lack both keys.
+ * A hive as hives:<apiaryId> keeps it: what the inspection form, the
+ * layout and the suggestion of the next inspection need. The place is null
+ * without one; snapshots from before the layout lack both keys, those from
+ * before 2b-iii-c the frequency.
  */
 export interface StoredHive extends Pick<Hive, 'id' | 'name' | 'status' | 'apiaryId' | 'inspectionType'> {
   positionRow?: number | null;
   positionCol?: number | null;
+  frequencyDays?: number;
 }
 
 /** The active hives of an apiary (GET /api/hives?apiaryId=), only these fields. */
@@ -361,6 +364,7 @@ export async function saveHives(apiaryId: string, hives: Hive[], now = new Date(
     inspectionType: h.inspectionType,
     positionRow: h.positionRow ?? null,
     positionCol: h.positionCol ?? null,
+    frequencyDays: frequencyOf(h),
   }));
   await putSnapshot({ key: hivesKey(apiaryId), at: now.toISOString(), data });
 }
@@ -470,6 +474,8 @@ function minimalHive(h: StoredHive, at: string): Hive {
     inspectionType: h.inspectionType,
     ...(typeof h.positionRow === 'number' ? { positionRow: h.positionRow } : {}),
     ...(typeof h.positionCol === 'number' ? { positionCol: h.positionCol } : {}),
+    // calendarEnabled is not kept: without network the settings are only read, never sent back.
+    ...(typeof h.frequencyDays === 'number' ? { settings: { inspection: { frequencyDays: h.frequencyDays, calendarEnabled: true } } } : {}),
     hiveScore: { overallScore: null, populationScore: null, storesScore: null, queenScore: null, warnings: [], confidence: 0 },
     lastInspectionWarnings: [],
     offlineAt: at,

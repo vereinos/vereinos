@@ -38,6 +38,13 @@ export function frequencyOf(hive: Hive): number {
   return hive.settings?.inspection?.frequencyDays ?? DEFAULT_FREQUENCY_DAYS;
 }
 
+/** The day of the next inspection after one on day: day plus the frequency, never before today. */
+export function nextDay(day: string, frequencyDays: number, now: Date = new Date()): string {
+  const next = addDays(day, frequencyDays);
+  const t = today(now);
+  return next < t ? t : next;
+}
+
 /**
  * The suggested day of the next inspection: the last one plus the
  * frequency. Without a last inspection, or when that day has passed, today.

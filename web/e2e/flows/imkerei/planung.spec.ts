@@ -3,7 +3,9 @@ import { day, startsWith, todayPattern } from '../../src/i18n.ts';
 import { createApiary, createHive, names, signIn, t, upToDate } from './steps.ts';
 
 // AK 9 of 57c4: frequency 3 → plan an inspection (the suggestion is right)
-// → "Heute" at the apiary → reschedule → call off → record one.
+// → "Heute" at the apiary → reschedule → call off → an inspection with
+// strength and queen seen → plan → record it: prefilled (AK 9 of 0889),
+// the hive suggests today + 3 → plan that.
 test('Planung', async ({ page, vos }, info) => {
   const n = names(info, 'Planung');
   await signIn(page, vos);
@@ -69,17 +71,44 @@ test('Planung', async ({ page, vos }, info) => {
   await expect(page.getByText(t('inspectionStatus.CANCELLED'), { exact: true })).toBeVisible();
   await vos.check('Abgesagt');
 
-  // Plan again and record it from its row.
+  // An inspection with strength and queen seen, then plan again: the suggestion is 3 days on.
+  await page.getByRole('link', { name: t('inspection.create'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('inspection.createTitle') })).toBeVisible();
+  await page.getByLabel(t('observation.strength'), { exact: true }).fill('8');
+  await page.getByLabel(t('observation.queenSeen'), { exact: true }).selectOption('yes');
+  await page.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: upToDate('inspection.detailTitle') })).toBeVisible();
+  await page.getByRole('navigation', { name: t('nav.breadcrumbs') }).getByRole('link', { name: n.hive }).click();
+  await expect(page.getByRole('heading', { level: 1, name: n.hive })).toBeVisible();
   await planned.getByRole('button', { name: t('planning.plan'), exact: true }).click();
   await expect(plan).toBeVisible();
+  await expect(plan.getByLabel(t('planning.field.day'))).toHaveValue(day(3));
+  await plan.getByLabel(t('planning.field.day')).fill(day(0));
   await plan.getByRole('button', { name: t('planning.plan'), exact: true }).click();
   await expect(plan).toBeHidden();
+
+  // Record it from its row: completed, today, the strength carried, "queen seen" empty.
   await planned.getByRole('link', { name: upToDate('planning.recordNamed', { name: n.hive }) }).click();
-  await expect(page.getByRole('heading', { level: 1, name: t('inspection.editTitle') })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: t('inspection.recordTitle') })).toBeVisible();
+  await expect(page.getByLabel(t('inspection.field.status'), { exact: true })).toHaveValue('COMPLETED');
+  await expect(page.getByLabel(t('inspection.field.date'), { exact: true })).toHaveValue(todayPattern());
+  await expect(page.getByLabel(t('observation.strength'), { exact: true })).toHaveValue('8');
+  await expect(page.getByLabel(t('observation.queenSeen'), { exact: true })).toHaveValue('');
+  await expect(page.getByText(upToDate('inspection.record.carried', { fields: '' }))).toBeVisible();
   await page.getByLabel(t('inspection.field.notes'), { exact: true }).fill('Planmäßig durchgesehen');
   await vos.check('Geplante Durchsicht erfassen');
   await page.getByRole('button', { name: t('action.save'), exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: upToDate('inspection.detailTitle') })).toBeVisible();
-  await expect(page.getByText('Planmäßig durchgesehen')).toBeVisible();
-  await vos.check('Durchsicht erfasst');
+
+  // The hive suggests the next one: today + 3; "Planen" puts it under "Geplante Durchsichten".
+  await expect(page.getByRole('heading', { level: 1, name: n.hive })).toBeVisible();
+  const next = page.getByRole('region', { name: t('planNext.title') });
+  await expect(next).toBeVisible();
+  await expect(next.getByLabel(t('planning.field.day'))).toHaveValue(day(3));
+  await expect(next.getByText(t('planNext.suggest_other', { count: 3 }))).toBeVisible();
+  await vos.check('Nächste Durchsicht vorgeschlagen');
+  await next.getByRole('button', { name: t('planNext.plan'), exact: true }).click();
+  await expect(next).toBeHidden();
+  await expect(planned.getByRole('list', { name: t('planning.group.upcoming') })).toBeVisible();
+  await expect(planned.getByRole('list', { name: t('planning.group.today') })).toHaveCount(0);
+  await vos.check('Nächste Durchsicht geplant');
 });
