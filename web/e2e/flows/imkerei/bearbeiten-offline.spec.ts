@@ -210,3 +210,71 @@ test('Durchsicht ohne Netz bearbeiten: Konflikt', async ({ page, vos, browser },
   await expect(page.getByText('Vom zweiten Gerät')).toBeVisible();
   await vos.check('Die Änderung des zweiten Geräts steht auf dem Server');
 });
+
+// Browser check of imkerei-bearbeiten-offline-b-bf45: with network a hive,
+// the apiary page keeps it on the device → network off → "Durchsicht
+// erfassen" with notes A (waits in the queue) → the hive lists it under its
+// latest inspections with "wartet" → the inspection says "Noch nicht
+// übertragen", without "Löschen" → "Bearbeiten" → notes B, still "1 wartet"
+// → network on → the server has exactly one inspection, with notes B.
+test('Wartende neue Durchsicht ohne Netz bearbeiten', async ({ page, vos }, info) => {
+  const n = names(info, 'Neue offline');
+  const crumbs = page.getByRole('navigation', { name: t('nav.breadcrumbs') });
+  const oneWaits = page.getByRole('link', { name: startsWith(t('queue.chip.waiting_one', { count: 1 })) });
+  const anyChip = page.locator('[aria-live="polite"] a[href="/queue"]');
+  await signIn(page, vos);
+  await createApiary(page, vos, n.apiary);
+  await createHive(page, vos, n.hive);
+
+  // The apiary page, with network, keeps the hive on the device.
+  await crumbs.getByRole('link', { name: n.apiary }).click();
+  await expect(page.getByRole('heading', { level: 1, name: n.apiary })).toBeVisible();
+  const apiaryId = new URL(page.url()).pathname.split('/')[2]!;
+  await expect.poll(() => snapshotLength(page, `hives:${apiaryId}`)).toBe(1);
+
+  // Without network: a new inspection with notes A waits.
+  await vos.offline(true);
+  await expect(page.getByText(t('offline.banner'))).toBeVisible();
+  await page.getByRole('link', { name: n.hive, exact: true }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: n.hive })).toBeVisible();
+  await page.getByRole('link', { name: t('inspection.create'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('inspection.createTitle') })).toBeVisible();
+  await page.getByLabel(t('inspection.field.notes'), { exact: true }).fill('Notiz A');
+  await page.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: n.hive })).toBeVisible();
+  await expect(oneWaits).toBeVisible();
+
+  // The hive lists it with "wartet"; it opens from the device.
+  const unsent = page.getByRole('listitem').filter({ hasText: t('inspection.offline.pending') });
+  await expect(unsent).toHaveCount(1);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await vos.check('Ohne Netz: Volk mit wartender neuer Durchsicht');
+  await unsent.getByRole('link').click();
+  await expect(detailHeading(page)).toBeVisible();
+  await expect(page.getByText('Notiz A')).toBeVisible();
+  await expect(page.getByText(t('inspection.offline.unsent'))).toBeVisible();
+  await expect(page.getByRole('button', { name: t('action.delete'), exact: true })).toHaveCount(0);
+  await vos.check('Ohne Netz: wartende neue Durchsicht');
+
+  // The edit replaces what waits.
+  await editNotes(page, 'Notiz B', async () => {
+    await expect(page.getByText(t('offline.later'))).toBeVisible();
+    await vos.check('Ohne Netz: wartende neue Durchsicht bearbeiten');
+  });
+  await expect(page.getByRole('status').filter({ hasText: t('inspection.offline.editQueued') })).toBeVisible();
+  await expect(page.getByText('Notiz B')).toBeVisible();
+  await expect(oneWaits).toBeVisible();
+  await vos.check('Ohne Netz: Änderung der neuen Durchsicht, weiter 1 wartet');
+
+  // Network back: one POST with notes B.
+  await vos.offline(false);
+  await expect(anyChip).toHaveCount(0, { timeout: 30_000 });
+  await page.reload();
+  await expect(detailHeading(page)).toBeVisible();
+  await expect(page.getByText('Notiz B')).toBeVisible();
+  await expect(page.getByText(t('inspection.offline.unsent'))).toHaveCount(0);
+  await crumbs.getByRole('link', { name: n.hive }).click();
+  const list = page.getByRole('region', { name: t('inspection.listTitle') });
+  await expect(list.getByRole('link', { name: /\d/ })).toHaveCount(1);
+  await vos.check('Wieder mit Netz: genau eine Durchsicht mit Notiz B');
+});

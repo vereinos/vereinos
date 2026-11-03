@@ -12,6 +12,7 @@ import { applyStep, type StoredBatch } from './batch-local';
 import { ApiError } from './api';
 import {
   batchKey,
+  boundAccount,
   getMeta,
   groupOf,
   listCommands,
@@ -22,6 +23,7 @@ import {
   removeCommand,
   removeCommandInto,
   removeGroup,
+  setBoundAccount,
   setQueueState,
   updateCommand,
   withSyncLock,
@@ -61,8 +63,6 @@ export interface SyncOptions {
 }
 
 let options: SyncOptions = {};
-/** The account this tab bound with /api/me; null before (nothing goes). */
-let account: string | null = null;
 let running: Promise<void> | null = null;
 /**
  * An entry came while a run was on (syncNow with added), or a run with
@@ -91,7 +91,7 @@ async function run(force: boolean): Promise<void> {
       // Waiting for its next try keeps the order: nothing after it goes first.
       if (!force && e.nextTryAt > now()) break;
       // Another tab bound another account: the queue is no longer this tab's.
-      const bound = account;
+      const bound = boundAccount();
       if (bound === null || (await getMeta())?.account !== bound) break;
       setQueueState({ sending: true });
       if (!(await updateCommand({ ...e, state: 'sending' }))) continue;
@@ -141,7 +141,7 @@ async function run(force: boolean): Promise<void> {
  * /api/me bound the account, after a 401 or without network.
  */
 export function syncNow({ force = false, added = false }: { force?: boolean; added?: boolean } = {}): Promise<void> {
-  if (account === null || queueState().paused || !navigator.onLine) return Promise.resolve();
+  if (boundAccount() === null || queueState().paused || !navigator.onLine) return Promise.resolve();
   if (running) {
     if (added || force) again = true;
     if (force) againForce = true;
@@ -202,7 +202,7 @@ export async function discard(id: string): Promise<void> {
  * (again), for entries of this account only.
  */
 export function accountBound(bound: string): void {
-  account = bound;
+  setBoundAccount(bound);
   setQueueState({ paused: false, wrongAccount: false });
   void syncNow();
 }
@@ -212,13 +212,10 @@ export function accountBound(bound: string): void {
  * the previous person, so this tab sends nothing until a bind succeeds.
  */
 export function accountUnbound(): void {
-  account = null;
+  setBoundAccount(null);
 }
 
-/** The account this tab bound, null while none is (then no snapshot is written either). */
-export function boundAccount(): string | null {
-  return account;
-}
+export { boundAccount };
 
 /** Starts the triggers; returns the function that stops them. */
 export function startSync(opts: SyncOptions = {}): () => void {
@@ -242,7 +239,7 @@ export function startSync(opts: SyncOptions = {}): () => void {
 /** For the tests. */
 export function resetSync(): void {
   options = {};
-  account = null;
+  setBoundAccount(null);
   running = null;
   again = false;
   againForce = false;
