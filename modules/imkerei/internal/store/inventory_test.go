@@ -150,6 +150,80 @@ func TestStockItems(t *testing.T) {
 	}
 }
 
+// TestRestoreStockItem: a restored catalog item counts the product of its
+// medicine again, its withdrawal period unchanged, unless another item
+// holds it; other items come back as asked.
+func TestRestoreStockItem(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name    string
+		catalog bool
+		// taken makes a new item that counts the product while archived.
+		taken   bool
+		actor   func(f *shareFixture) Actor
+		product bool
+		err     error
+	}{
+		{name: "catalog item", catalog: true, product: true},
+		{name: "catalog item whose product is taken", catalog: true, taken: true, err: ErrStockItemTaken},
+		{name: "catalog item of someone else", catalog: true, actor: func(f *shareFixture) Actor { return f.editor }, err: ErrNotFound},
+		{name: "item without catalog", product: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, p, it := stock(t)
+			s := f.s
+			if tc.catalog {
+				var err error
+				it, err = s.CreateStockItem(ctx, f.owner, NewStockItem{StockItem: StockItem{Name: "Oxybee", Category: CategoryTreatment,
+					CatalogID: ref("oxybee"), WithdrawalPeriodDays: ref(7)}, WithdrawalSet: true})
+				if err != nil {
+					t.Fatal(err)
+				}
+				p.ID = *it.TreatmentProductID
+			}
+			if _, err := s.UpdateStockItem(ctx, f.owner, it.ID, StockItemChange{Archived: ref(true)}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.taken {
+				if _, err := s.CreateStockItem(ctx, f.owner, NewStockItem{StockItem: StockItem{Name: "Neu", Category: CategoryTreatment, Unit: "ml",
+					TreatmentProductID: &p.ID}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			actor := f.owner
+			if tc.actor != nil {
+				actor = tc.actor(f)
+			}
+			got, err := s.UpdateStockItem(ctx, actor, it.ID, StockItemChange{Archived: ref(false)})
+			if !errors.Is(err, tc.err) {
+				t.Fatalf("restore: %+v, %v", got, err)
+			}
+			if tc.err != nil {
+				if back, _ := ownItem(ctx, s.db, f.owner, it.ID); !back.Archived || back.TreatmentProductID != nil {
+					t.Errorf("item after a failed restore: %+v", back)
+				}
+				return
+			}
+			if got.Archived || (got.TreatmentProductID != nil) != tc.product {
+				t.Fatalf("restored: %+v", got)
+			}
+			if !tc.product {
+				return
+			}
+			if *got.TreatmentProductID != p.ID || got.WithdrawalPeriodDays == nil || *got.WithdrawalPeriodDays != 7 {
+				t.Errorf("product of the restored item: %+v", got)
+			}
+			if _, err := s.CreateAction(ctx, f.owner, treatment(f.hive.ID, *f.now, Treatment{Product: "Oxybee", ProductID: &p.ID,
+				Quantity: ref(5.0), Unit: "ml"})); err != nil {
+				t.Fatal(err)
+			}
+			if moves, err := s.StockMovements(ctx, f.owner, it.ID); err != nil || len(moves) != 1 || moves[0].Type != MovementConsumption {
+				t.Errorf("consumption after the restore: %+v, %v", moves, err)
+			}
+		})
+	}
+}
+
 // TestConsumption: a treatment with a product books on the item of the
 // keeper; a change rebooks, the deletion takes it back; lots sum up.
 func TestConsumption(t *testing.T) {

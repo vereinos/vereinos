@@ -27,6 +27,8 @@ export default defineConfig(({ mode }) => {
         fileName: () => lib.file,
       },
     },
+    // The tests read sdk/nav.md (the documented set of symbols) from the repository.
+    ...(mode === 'test' ? { server: { fs: { allow: [fileURLToPath(new URL('../..', import.meta.url))] } } } : {}),
     test: {
       environment: 'jsdom',
       // material-color-utilities 0.4.0 (for the fallback colour check) has an

@@ -908,6 +908,20 @@ export class FakeServer {
       if (typeof b.name === 'string') it.name = b.name.trim();
       if ('minQuantity' in b) it.minQuantity = b.minQuantity as number | null;
       if ('notes' in b) it.notes = b.notes as string | null;
+      if ('treatmentProductId' in b && it.catalogId !== null) return bad('The product of a catalog medicine cannot be changed');
+      if (b.archived === false && it.archived) {
+        // As the module: a catalog item links the product named after its medicine again.
+        const name = VETERINARY_MEDICINES.medicines.find((x) => x.id === it.catalogId)?.name;
+        const productId =
+          it.catalogId !== null
+            ? (this.treatmentProducts.find((x) => x.name === name)?.id ?? null)
+            : typeof b.treatmentProductId === 'string'
+              ? b.treatmentProductId
+              : null;
+        if (productId !== null && this.stockItems.some((x) => x !== it && x.treatmentProductId === productId)) return conflict;
+        it.archived = false;
+        it.treatmentProductId = productId;
+      }
       if (b.archived === true) {
         it.archived = true;
         it.treatmentProductId = null;

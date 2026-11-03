@@ -1,7 +1,7 @@
 import { RIGHT_PRINT, RIGHT_READ } from '@/types';
 
 /** The symbols of <vos-nav> this app uses (sdk/nav.md). */
-export type NavIcon = 'map' | 'list' | 'inventory' | 'description';
+export type NavIcon = 'map' | 'list' | 'drop' | 'inventory' | 'description';
 
 export interface NavItem {
   to: string;
@@ -14,7 +14,7 @@ export interface NavItem {
 const ITEMS: readonly NavItem[] = [
   { to: '/apiaries', labelKey: 'nav.apiaries', icon: 'map', right: RIGHT_READ },
   { to: '/hives', labelKey: 'nav.hives', icon: 'list', right: RIGHT_READ },
-  { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'inventory', right: RIGHT_READ },
+  { to: '/feed-types', labelKey: 'nav.feedTypes', icon: 'drop', right: RIGHT_READ },
   // Short: <vos-nav> has one text per entry and the mobile bar cuts long ones; the page carries the full name.
   { to: '/inventory', labelKey: 'nav.inventory', icon: 'inventory', right: RIGHT_READ },
   { to: '/medicine-records', labelKey: 'nav.medicineRecords', icon: 'description', right: RIGHT_PRINT },

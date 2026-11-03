@@ -22,18 +22,21 @@ type Editing = { action?: Action } | null;
  * date and notes and has no delete (that would leave both hives and look
  * like undo), but "Rückgängig" when the other hive is known. canForce
  * (owners) may undo a split whose daughter has records of its own. foreign
- * says the apiary is someone else's (for the treatment products of its keeper).
+ * says the apiary is someone else's (for the treatment products of its keeper),
+ * ownStock that it is known to be the person's own (for the lots of the stock).
  */
 export function HiveActions({
   hive,
   canEdit,
   canForce = false,
   foreign = false,
+  ownStock = false,
 }: {
   hive: Hive;
   canEdit: boolean;
   canForce?: boolean;
   foreign?: boolean;
+  ownStock?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const actions = useActions(hive.id);
@@ -142,6 +145,7 @@ export function HiveActions({
             treatmentProducts={products.data ?? []}
             treatmentProductsStatus={products.status}
             foreign={foreign}
+            ownStock={ownStock}
             busy={create.isPending || update.isPending}
             error={create.error ?? update.error}
             saveDisabled={!offline.online}

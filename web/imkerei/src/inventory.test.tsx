@@ -395,7 +395,7 @@ describe('the stock page', () => {
     expect(dialog().textContent).toContain('Erwerb · 02.11.2026+250 ml');
   });
 
-  it('archives after asking; archived items show only with the switch, without buttons to write', async () => {
+  it('archives after asking; archived items show only with the switch, only to restore and look back', async () => {
     const server = new FakeServer().install();
     seed(server, [{ ...ITEM }, { ...POWDER }]);
     server.stockMovements = [stockMovement({ itemId: ITEM.id, type: 'PURCHASE', quantity: 10, supplier: 'A', lotNumber: 'L' })];
@@ -421,7 +421,7 @@ describe('the stock page', () => {
     const archived = card(app.container, 'Oxalsäure 3,5 %');
     expect(archived.closest('section')?.textContent).toContain('Archiviert');
     expect(archived.textContent).toContain('Bestand: 10 ml');
-    expect(controls(archived)).toEqual(['Verlauf']);
+    expect(controls(archived)).toEqual(['Zurückholen', 'Verlauf']);
 
     // Deleting goes only without movements; a 409 says to archive instead.
     server.fail[`DELETE /api/inventory/items/${POWDER.id}`] = 409;
@@ -436,6 +436,89 @@ describe('the stock page', () => {
     expect(server.calls()).toContain(`DELETE /api/inventory/items/${POWDER.id}`);
     expect(() => card(app.container, 'Varroxal')).toThrow();
     expect(app.text()).not.toContain('Hat Bewegungen');
+  });
+
+  it('restores a catalog item after asking: PATCH {archived:false}, then it books again', async () => {
+    const server = new FakeServer().install();
+    const product = treatmentProduct({ id: '66666666-2222-4333-8444-555555555555', name: 'Formivar 60 % ad us. vet.' });
+    seed(server, [stockItem({ id: 'si-cat', name: 'Formivar 60 % ad us. vet.', catalogId: 'formivar-60', treatmentProductId: null, archived: true })]);
+    server.treatmentProducts = [product];
+    const app = await renderApp({ path: '/inventory' });
+    await click(field(app.container, 'Archivierte zeigen'));
+    await click(button(app.container, 'Formivar 60 % ad us. vet. zurückholen'));
+    const d = dialog();
+    expect(d.textContent).toContain('„Formivar 60 % ad us. vet.“ zurückholen?');
+    expect(d.textContent).toContain('Der Posten steht wieder in der Liste und verbraucht wieder bei Behandlungen mit seinem Mittel.');
+    expect(d.querySelector('select')).toBeNull();
+    // The focus starts on "Abbrechen".
+    expect(document.activeElement?.textContent).toBe('Abbrechen');
+    await click(button(d, 'Zurückholen'));
+    expect(server.lastBody('PATCH', '/api/inventory/items/si-cat')).toEqual({ archived: false });
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    const back = card(app.container, 'Formivar 60 % ad us. vet.');
+    expect(back.closest('section')).toBeNull();
+    expect(controls(back)).toContain('Buchen');
+    expect(server.stockItems[0]?.treatmentProductId).toBe(product.id);
+  });
+
+  it('restores another item with the product chosen; one held by another item says so', async () => {
+    const server = new FakeServer().install();
+    const other = treatmentProduct({ id: '77777777-2222-4333-8444-555555555555', name: 'Oxalsäure neu' });
+    seed(server, [{ ...ITEM, archived: true, treatmentProductId: null }, { ...POWDER, name: 'Neu', treatmentProductId: MINE.id }]);
+    server.treatmentProducts = [{ ...MINE }, other];
+    const app = await renderApp({ path: '/inventory' });
+    await click(field(app.container, 'Archivierte zeigen'));
+    await click(button(app.container, 'Oxalsäure 3,5 % zurückholen'));
+    const d = dialog();
+    expect(d.textContent).toContain('Wähle das Mittel, bei dessen Behandlungen er verbraucht.');
+    const select = field<HTMLSelectElement>(d, 'Mittel');
+    // The product of the same name is chosen already.
+    expect(select.value).toBe(MINE.id);
+    expect(groups(select).Eigene).toEqual(['Oxalsäure 3,5 %', 'Oxalsäure neu']);
+    await click(button(d, 'Zurückholen'));
+    expect(server.lastBody('PATCH', `/api/inventory/items/${ITEM.id}`)).toEqual({ archived: false, treatmentProductId: MINE.id });
+    expect(d.textContent).toContain('Das Mittel gehört schon zu einem anderen Posten – den zuerst archivieren.');
+    expect(dialog()).toBe(d);
+    // The lists and products load again.
+    expect(server.calls().filter((c) => c === 'GET /api/inventory/items?includeArchived=true').length).toBeGreaterThan(1);
+
+    await type(select, other.id);
+    await click(button(d, 'Zurückholen'));
+    expect(server.lastBody('PATCH', `/api/inventory/items/${ITEM.id}`)).toEqual({ archived: false, treatmentProductId: other.id });
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(controls(card(app.container, 'Oxalsäure 3,5 %'))).toContain('Buchen');
+  });
+
+  it('without a product chosen "Zurückholen" is off and the field says why', async () => {
+    const server = new FakeServer().install();
+    const other = treatmentProduct({ id: '77777777-2222-4333-8444-555555555555', name: 'Oxalsäure neu' });
+    seed(server, [{ ...ITEM, archived: true, treatmentProductId: null }]);
+    server.treatmentProducts = [other];
+    const app = await renderApp({ path: '/inventory' });
+    await click(field(app.container, 'Archivierte zeigen'));
+    await click(button(app.container, 'Oxalsäure 3,5 % zurückholen'));
+    const d = dialog();
+    const select = field<HTMLSelectElement>(d, 'Mittel');
+    expect(select.value).toBe('');
+    expect(button(d, 'Zurückholen')).toHaveProperty('disabled', true);
+    expect(d.textContent).toContain('Zum Zurückholen ein Mittel wählen.');
+    expect(reason(select)).toBe('Zum Zurückholen ein Mittel wählen.');
+
+    await type(select, other.id);
+    expect(button(d, 'Zurückholen')).toHaveProperty('disabled', false);
+    expect(d.textContent).not.toContain('Zum Zurückholen ein Mittel wählen.');
+  });
+
+  it('without network "Zurückholen" is off and says "Lager nur mit Netz"', async () => {
+    const server = new FakeServer().install();
+    seed(server, [{ ...ITEM, archived: true, treatmentProductId: null }]);
+    const app = await renderApp({ path: '/inventory' });
+    await click(field(app.container, 'Archivierte zeigen'));
+    setOnline(false);
+    await flush();
+    const b = button(app.container, 'Oxalsäure 3,5 % zurückholen');
+    expect(b).toHaveProperty('disabled', true);
+    expect(reason(b)).toBe('Lager nur mit Netz');
   });
 
   it('without network every button to write is off and says "Lager nur mit Netz"', async () => {

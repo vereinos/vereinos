@@ -1,13 +1,16 @@
 import { expect, test } from '../../src/check.ts';
 import { day } from '../../src/i18n.ts';
-import { menuEntry, signIn, t } from './steps.ts';
+import { createApiary, createHive, menuEntry, names, signIn, t } from './steps.ts';
 
 // 2d-ii-a: the stock of veterinary medicines. An own product (on its page,
 // reached from the stock) goes in as an item and out again (no movements:
 // delete); an item from the catalog gets a purchase of 1,1 l with supplier
 // and lot (expiring soon) and a removal, shows both in its history with
 // the lot, changes its note, goes offline (buttons off with the reason)
-// and is archived. A taken name or product (409) is in the unit tests.
+// and is archived. 2d-ii-b: a treatment with the product of the item
+// offers its open lot (free text without network) and books on it; the
+// archived item comes back. A taken name or product (409) is in the unit
+// tests.
 // Name and product are unique per person and all projects share one
 // person: each project takes its own medicine of the catalog.
 const CATALOG: Record<string, string> = {
@@ -84,11 +87,12 @@ test('Lager', async ({ page, vos }, info) => {
   await expect(book).toBeHidden();
   await expect(item.getByText(t('inventory.stock', { quantity: '1,1 l' }))).toBeVisible();
 
-  // A removal of 100 ml.
+  // A removal of 100 ml from the lot.
   await page.getByRole('button', { name: t('inventory.bookFor', { name }), exact: true }).click();
   await book.getByLabel(t('inventory.movement.ADJUSTMENT'), { exact: true }).check();
   await book.getByLabel(t('inventory.movement.out'), { exact: true }).check();
   await book.getByLabel(t('inventory.movement.quantity'), { exact: true }).fill('100');
+  await book.getByLabel(t('inventory.movement.lotOptional'), { exact: true }).fill('AB12');
   await vos.check('Korrektur buchen');
   await book.getByRole('button', { name: t('inventory.movement.save'), exact: true }).click();
   await expect(book).toBeHidden();
@@ -102,6 +106,53 @@ test('Lager', async ({ page, vos }, info) => {
   await vos.check('Verlauf');
   await history.getByRole('button', { name: t('inventory.detail.close'), exact: true }).click();
   await expect(history).toBeHidden();
+
+  // A treatment with the product of the item offers its open lot with what is left.
+  const n = names(info, 'Lager');
+  await menuEntry(page, 'nav.apiaries').click();
+  await createApiary(page, vos, n.apiary);
+  await createHive(page, vos, n.hive);
+  await page.getByRole('button', { name: t('actionList.create'), exact: true }).click();
+  const treat = page.getByRole('dialog', { name: t('actionForm.createTitle') });
+  await treat.getByLabel(t('actionForm.type'), { exact: true }).selectOption('TREATMENT');
+  // The product of the catalog item is an own one ("VarroMed" is built in too).
+  const productChoice = treat.getByLabel(t('actionForm.treatment.product'), { exact: true });
+  const productId = await productChoice.locator(`optgroup[label="${t('actionForm.treatment.own')}"] > option`, { hasText: name }).getAttribute('value');
+  await productChoice.selectOption(productId!);
+  const lot = treat.getByLabel(t('actionForm.treatment.lot'), { exact: true });
+  await expect(lot.locator('option', { hasText: t('actionForm.treatment.lotOption', { lot: 'AB12', quantity: '1 l' }) })).toHaveCount(1);
+  await expect(treat.getByText(t('actionForm.treatment.inStock', { quantity: '1 l' }), { exact: false })).toBeVisible();
+  await lot.selectOption('AB12');
+  await treat.getByLabel(t('actionForm.treatment.amount'), { exact: true }).fill('10');
+  await vos.check('Behandlung mit Charge aus dem Lager');
+  await treat.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await expect(treat).toBeHidden();
+  await expect(page.getByText(`10 ml ${name} Ch. AB12`)).toBeVisible();
+
+  // It books on the item, with the lot.
+  await menuEntry(page, 'nav.inventory').click();
+  await page.getByRole('button', { name: t('inventory.historyOf', { name }), exact: true }).click();
+  const used = history.getByRole('listitem').filter({ hasText: t('inventory.movement.CONSUMPTION') });
+  await expect(used.getByRole('link', { name: n.hive, exact: true })).toBeVisible();
+  await expect(used.getByText(t('inventory.detail.lot', { lot: 'AB12' }))).toBeVisible();
+  await vos.check('Verlauf mit Verbrauch');
+  await history.getByRole('button', { name: t('inventory.detail.close'), exact: true }).click();
+  await expect(history).toBeHidden();
+
+  // Without network the lot is free text: nothing of the stock is asked.
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1, name: n.hive })).toBeVisible();
+  await vos.offline(true);
+  await page.getByRole('button', { name: t('actionList.create'), exact: true }).click();
+  await treat.getByLabel(t('actionForm.type'), { exact: true }).selectOption('TREATMENT');
+  await productChoice.selectOption(productId!);
+  await expect(treat.getByRole('textbox', { name: t('actionForm.treatment.lot'), exact: true })).toBeVisible();
+  await vos.check('Behandlung ohne Netz');
+  await treat.getByRole('button', { name: t('action.cancel'), exact: true }).click();
+  await expect(treat).toBeHidden();
+  await vos.offline(false);
+  await menuEntry(page, 'nav.inventory').click();
+  await expect(page.getByRole('heading', { level: 1, name: t('inventory.title') })).toBeVisible();
 
   await page.getByRole('button', { name: t('inventory.edit', { name }), exact: true }).click();
   const edit = page.getByRole('dialog', { name: t('inventory.editTitle') });
@@ -132,4 +183,15 @@ test('Lager', async ({ page, vos }, info) => {
   await expect(item.getByText(t('inventory.archivedBadge'), { exact: true })).toBeVisible();
   await expect(item.getByRole('button', { name: t('inventory.bookFor', { name }) })).toHaveCount(0);
   await vos.check('Archivierte Posten');
+
+  // Restoring links the product again: the item books once more.
+  await item.getByRole('button', { name: t('inventory.restoreFor', { name }), exact: true }).click();
+  const restore = page.getByRole('dialog', { name: t('inventory.restoreTitle', { name }) });
+  await expect(restore.getByText(t('inventory.restoreText'))).toBeVisible();
+  await vos.check('Zurückholen');
+  await restore.getByRole('button', { name: t('inventory.restore'), exact: true }).click();
+  await expect(restore).toBeHidden();
+  await expect(item.getByRole('button', { name: t('inventory.bookFor', { name }), exact: true })).toBeEnabled();
+  await expect(item.getByText(t('inventory.archivedBadge'), { exact: true })).toBeHidden();
+  await vos.check('Zurückgeholt');
 });

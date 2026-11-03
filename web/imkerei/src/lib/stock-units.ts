@@ -2,6 +2,7 @@
 // apps/frontend/src/pages/inventory/stock-units.ts. New: kg and l go to g
 // and ml by moving the decimal separator in the text, never by multiplying
 // a float, so what is sent is exactly what was typed.
+import { useTranslation } from 'react-i18next';
 import { numberText } from '@/lib/format';
 import type { DisplayUnit, StockUnit } from '@/types';
 
@@ -87,4 +88,17 @@ export function quantityTextIn(quantity: number, displayUnit: DisplayUnit, lang:
   if (f === '') return w;
   const sep = new Intl.NumberFormat(lang).formatToParts(1.5).find((p) => p.type === 'decimal')?.value ?? '.';
   return `${w}${sep}${f}`;
+}
+
+/** Quantities of an item for people, with the unit names of the page. */
+export function useStockQuantity() {
+  const { t, i18n } = useTranslation();
+  const label = (u: DisplayUnit) => t(`inventory.unit.${u}`);
+  return (quantity: number, unit: StockUnit, options?: { sign?: boolean }) =>
+    formatStockQuantity(quantity, unit, i18n.language, label, options);
+}
+
+/** A calendar day stored as midnight UTC (expiry dates), in the language of the page. */
+export function formatDay(iso: string, lang: string): string {
+  return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(iso));
 }

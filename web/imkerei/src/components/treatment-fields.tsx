@@ -1,8 +1,8 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/inspection/components/inspection-form/actions/treatment.tsx,
 // slimmed down: the groups of the product choice and the unit taken from
-// the product. Lots from the stock, mite counts and ingredients are left
-// out; mite counts of other clients go back unchanged.
+// the product. Mite counts and ingredients are left out; mite counts of
+// other clients go back unchanged. The lots of the stock: treatment-lot-field.tsx.
 import { useEffect } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +21,7 @@ import {
 } from '@/types';
 import type { Values } from './action-form';
 import { Field, selectClass } from './field';
+import { TreatmentLotField } from './treatment-lot-field';
 
 /** The choice "Anderes Mittel": a product of free text. */
 export const OTHER_PRODUCT = '__OTHER__';
@@ -144,6 +145,7 @@ export function TreatmentFields({
   builtin,
   keeper,
   foreign,
+  ownStock,
   status,
   initial,
   withDate,
@@ -153,6 +155,8 @@ export function TreatmentFields({
   keeper: TreatmentProduct[];
   /** At someone else's apiary the second group holds the products of its keeper. */
   foreign: boolean;
+  /** The apiary is known to be the person's own (role OWNER): the lots of the own stock are to choose. */
+  ownStock: boolean;
   status: ProductsStatus;
   /** The treatment being changed; its product stays to choose while the list is not there. */
   initial?: ActionDetails;
@@ -250,9 +254,7 @@ export function TreatmentFields({
         </Field>
       </div>
       <div className="medium:grid-cols-2 grid items-start gap-3">
-        <Field label={t('actionForm.treatment.lot')} hint={lotHint} error={errors.lot}>
-          <Input autoComplete="off" maxLength={MAX_LOT_NUMBER} {...register('lot')} />
-        </Field>
+        <TreatmentLotField form={form} productId={chosen?.id} ownStock={ownStock} hint={lotHint} error={errors.lot} />
         <Field label={t('actionForm.treatment.duration')} hint={t('actionForm.treatment.durationHint')} error={errors.duration}>
           <Input autoComplete="off" maxLength={MAX_DURATION} {...register('duration')} />
         </Field>

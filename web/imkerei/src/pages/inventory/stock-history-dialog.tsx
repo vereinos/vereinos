@@ -10,8 +10,8 @@ import { Button } from '@vereinos/ui/components/button';
 import { useStockLots, useStockMovements } from '@/api/hooks';
 import { ErrorView, Loading } from '@/components/states';
 import { formatDate, isoToDay, localDay } from '@/lib/format';
+import { formatDay, useStockQuantity } from '@/lib/stock-units';
 import type { StockItem, StockLot, StockMovement } from '@/types';
-import { formatDay, useStockQuantity } from './stock-item-card';
 
 /** Days ahead in which a lot counts as expiring soon. */
 const SOON_DAYS = 30;

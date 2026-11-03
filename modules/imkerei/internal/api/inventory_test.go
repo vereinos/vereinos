@@ -255,6 +255,66 @@ func TestCatalogItems(t *testing.T) {
 	}
 }
 
+// TestRestoreCatalogItem: restoring an archived catalog item links its
+// product again, so treatments book on it; while another item holds the
+// product it stays archived (409), and someone else's item is 404.
+func TestRestoreCatalogItem(t *testing.T) {
+	items := "/api/inventory/items"
+	for _, tc := range []struct {
+		name   string
+		taken  bool
+		bernd  bool
+		status int
+	}{
+		{name: "restored", status: http.StatusOK},
+		{name: "product held by a new item", taken: true, status: http.StatusConflict},
+		{name: "item of someone else", bernd: true, status: http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newMedicine(t)
+			w := m.call(m.anna, "POST", items, map[string]any{"name": "Oxybee", "category": "TREATMENT", "unit": "ml", "catalogId": "oxybee"})
+			mustStatus(t, w, http.StatusCreated)
+			var it itemJSON
+			decodeBody(t, w, &it)
+			product := *it.TreatmentProductID
+			mustStatus(t, m.call(m.anna, "PATCH", items+"/"+it.ID, map[string]any{"archived": true}), http.StatusOK)
+			if tc.taken {
+				m.create(m.anna, items, map[string]any{"name": "Oxybee neu", "category": "TREATMENT", "unit": "ml", "treatmentProductId": product})
+			}
+			who := m.anna
+			if tc.bernd {
+				who = m.bernd
+			}
+			w = m.call(who, "PATCH", items+"/"+it.ID, map[string]any{"archived": false})
+			mustStatus(t, w, tc.status)
+			if tc.status != http.StatusOK {
+				if n := m.count("stock_items", "id = ? AND archived = 1 AND treatment_product_id IS NULL", it.ID); n != 1 {
+					t.Errorf("the item is no longer archived without a product")
+				}
+				return
+			}
+			var back itemJSON
+			decodeBody(t, w, &back)
+			if back.Archived || back.TreatmentProductID == nil || *back.TreatmentProductID != product {
+				t.Fatalf("restored item: %s", w.Body.String())
+			}
+			mustStatus(t, m.call(m.anna, "POST", items+"/"+it.ID+"/movements", map[string]any{"type": "PURCHASE", "quantity": 100,
+				"date": "2026-09-01T10:00:00.000Z", "supplier": "Apotheke", "lotNumber": "L1"}), http.StatusCreated)
+			m.create(m.anna, "/api/actions", treatmentBody(m.hive, "2026-10-01T10:00:00.000Z", map[string]any{"product": "Oxybee 39,4 mg/ml",
+				"productId": product, "quantity": 5, "unit": "ml", "lotNumber": "L1"}))
+			var consumption int
+			for _, mv := range m.movements(m.anna, it.ID) {
+				if mv.Type == "CONSUMPTION" && mv.Quantity == -5 {
+					consumption++
+				}
+			}
+			if consumption != 1 {
+				t.Errorf("no consumption after the restore: %+v", m.movements(m.anna, it.ID))
+			}
+		})
+	}
+}
+
 // TestConsumptionAPI: a treatment books on the item of the keeper and is
 // replaced and taken back with it; lots sort by expiry.
 func TestConsumptionAPI(t *testing.T) {
