@@ -64,9 +64,13 @@ function fromPlace(v: string): number | null {
   return v.trim() === '' ? null : Number(v.trim()) - 1;
 }
 
-/** The field value of a stored place: one more, empty without one. */
-function toPlace(v: number | undefined): string {
-  return v === undefined ? '' : String(v + 1);
+/**
+ * The field values of a stored place, each one more. A hive with only one of
+ * the two values has no place, as in the layout, so both fields stay empty.
+ */
+function placeFields(h?: Hive): { positionRow: string; positionCol: string } {
+  if (h?.positionRow === undefined || h.positionCol === undefined) return { positionRow: '', positionCol: '' };
+  return { positionRow: String(h.positionRow + 1), positionCol: String(h.positionCol + 1) };
 }
 
 function HiveForm({
@@ -102,9 +106,7 @@ function HiveForm({
       status: initial?.status ?? 'ACTIVE',
       installationDate: initial?.installationDate ? isoToDay(initial.installationDate) : '',
       notes: initial?.notes ?? '',
-      // A place counts only with both values, as in the layout.
-      positionRow: initial?.positionCol === undefined ? '' : toPlace(initial.positionRow),
-      positionCol: initial?.positionRow === undefined ? '' : toPlace(initial.positionCol),
+      ...placeFields(initial),
     },
   });
   // ARCHIVED comes with "archive", not as a choice, unless it is the status.
@@ -138,7 +140,10 @@ function HiveForm({
         </Field>
       </div>
       <fieldset className="flex flex-col gap-2" aria-describedby={placeHint}>
-        <legend className="text-title-small mb-2">{t('hive.field.position')}</legend>
+        <legend className="text-title-small mb-1">{t('hive.field.positionLegend')}</legend>
+        <p id={placeHint} className="text-body-small text-on-surface-variant">
+          {t('hive.field.positionHint')}
+        </p>
         <div className="medium:grid-cols-2 grid gap-4">
           <Field label={t('hive.field.positionRow')} error={errors.positionRow}>
             <Input inputMode="numeric" autoComplete="off" {...register('positionRow')} />
@@ -147,9 +152,6 @@ function HiveForm({
             <Input inputMode="numeric" autoComplete="off" {...register('positionCol')} />
           </Field>
         </div>
-        <p id={placeHint} className="text-body-small text-on-surface-variant">
-          {t('hive.field.positionHint')}
-        </p>
       </fieldset>
       <Field label={t('hive.field.notes')} error={errors.notes}>
         <Textarea rows={4} {...register('notes')} />

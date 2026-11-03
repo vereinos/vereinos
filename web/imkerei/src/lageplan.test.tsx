@@ -61,6 +61,9 @@ describe('the apiary page', () => {
     const grid = region(app.container)!;
     expect(grid.tabIndex).toBe(0);
     expect(grid.className).toContain('overflow-x-auto');
+    expect(document.getElementById(grid.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Lässt sich waagerecht scrollen, auch mit den Pfeiltasten.',
+    );
     // Volk 2 left of Volk 1, by the round; the inactive one with its badge, the active one without.
     expect(tiles(app.container)).toEqual([
       ['/hives/h2', 'Volk 2Reihe 1 · Platz 1Inaktiv'],
@@ -155,7 +158,11 @@ describe('the hive form', () => {
     const [row, col] = [field(app.container, 'Reihe'), field(app.container, 'Platz in der Reihe')];
     expect([row.value, col.value]).toEqual(['2', '3']);
     expect(row.inputMode).toBe('numeric');
-    expect(app.text()).toContain('Beide leer lassen, wenn das Volk keinen festen Platz hat.');
+    const fieldset = row.closest('fieldset')!;
+    expect(fieldset.querySelector('legend')?.textContent).toBe('Platz (optional)');
+    expect(document.getElementById(fieldset.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Beide leer lassen, wenn das Volk keinen festen Platz hat.',
+    );
     await type(row, '1');
     await type(col, '3');
     await submit(app.container, 'Speichern');

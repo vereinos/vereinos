@@ -267,6 +267,7 @@
       "positionRow": "Row",
       "positionCol": "Place in the row",
       "position": "Place",
+      "positionLegend": "Place (optional)",
       "positionHint": "Leave both empty if the colony has no fixed place."
     },
     "archivedTitle": "Archived colonies ({{count}})",
@@ -1291,6 +1292,7 @@
   },
   "layout": {
     "title": "Site plan",
+    "scrollHint": "Scrolls sideways, also with the arrow keys.",
     "view": {
       "label": "View of the colonies",
       "list": "List",

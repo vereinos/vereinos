@@ -105,6 +105,7 @@ test('Lageplan', async ({ page, vos }, info) => {
   await expect(page).toHaveURL(/[?&]view=plan\b/);
   await expect(plan).toHaveAttribute('aria-pressed', 'true');
   const grid = page.getByRole('region', { name: t('layout.title') });
+  await expect(grid).toHaveAccessibleDescription(t('layout.scrollHint'));
   const tile = (name: string) => grid.getByRole('link', { name: startsWith(name) });
   await expect(tile(first)).toBeVisible();
   const [left, right] = [await box(tile(second)), await box(tile(first))];

@@ -267,6 +267,7 @@
       "positionRow": "Reihe",
       "positionCol": "Platz in der Reihe",
       "position": "Platz",
+      "positionLegend": "Platz (optional)",
       "positionHint": "Beide leer lassen, wenn das Volk keinen festen Platz hat."
     },
     "archivedTitle": "Archivierte Völker ({{count}})",
@@ -1291,6 +1292,7 @@
   },
   "layout": {
     "title": "Lageplan",
+    "scrollHint": "Lässt sich waagerecht scrollen, auch mit den Pfeiltasten.",
     "view": {
       "label": "Ansicht der Völker",
       "list": "Liste",

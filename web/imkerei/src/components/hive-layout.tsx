@@ -2,6 +2,7 @@
 // pages/apiaries/components/hives-layout/hives-layout.tsx, without drag and
 // drop; places are set in the hive form (WCAG 2.5.7).
 import { LayoutGrid, List } from 'lucide-react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { cn } from '@vereinos/ui/lib/utils';
@@ -72,51 +73,58 @@ export function HiveLayout({ hives }: { hives: readonly LayoutHive[] }) {
   const { t } = useTranslation();
   const position = usePositionText();
   const layout = hiveLayout(hives);
+  const scrollHint = useId();
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {layout.cells.length === 0 ? (
         <p className="text-body-large text-on-surface-variant">{t('layout.none')}</p>
       ) : (
-        <div
-          role="region"
-          aria-label={t('layout.title')}
-          tabIndex={0}
-          className="max-w-full overflow-x-auto rounded-medium focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
-        >
-          <div className="grid gap-2 p-1" style={{ gridTemplateColumns: `repeat(${layout.cols.length}, minmax(7rem, 1fr))` }}>
-            {layout.cells.map((cell) =>
-              cell.hives.length === 0 ? (
-                <div
-                  key={`${cell.row}:${cell.col}`}
-                  aria-hidden="true"
-                  className="border-outline-variant min-h-12 rounded-medium border-2 border-dashed"
-                  style={{ gridRow: cell.gridRow, gridColumn: cell.gridColumn }}
-                />
-              ) : (
-                <div
-                  key={`${cell.row}:${cell.col}`}
-                  className="flex min-w-0 flex-col gap-2"
-                  style={{ gridRow: cell.gridRow, gridColumn: cell.gridColumn }}
-                >
-                  {cell.hives.length > 1 && (
-                    <p className="text-label-medium text-on-surface-variant">{t('layout.shared', { count: cell.hives.length })}</p>
-                  )}
-                  {cell.hives.map((h) => (
-                    <Link
-                      key={h.id}
-                      to={`/hives/${h.id}`}
-                      className="bg-surface-container-high text-on-surface hover:bg-surface-container-highest flex min-h-12 min-w-12 flex-col gap-1 rounded-medium p-3 break-words focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
-                    >
-                      <span className="text-title-small">{h.name}</span>
-                      <span className="text-body-small text-on-surface-variant">{position(cell.row, cell.col)}</span>
-                      {h.status !== 'ACTIVE' && <HiveStatusBadge status={h.status} />}
-                    </Link>
-                  ))}
-                </div>
-              ),
-            )}
+        <>
+          <p id={scrollHint} className="sr-only">
+            {t('layout.scrollHint')}
+          </p>
+          <div
+            role="region"
+            aria-label={t('layout.title')}
+            aria-describedby={scrollHint}
+            tabIndex={0}
+            className="max-w-full overflow-x-auto rounded-medium focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+          >
+            <div className="grid gap-2 p-1" style={{ gridTemplateColumns: `repeat(${layout.cols.length}, minmax(7rem, 1fr))` }}>
+              {layout.cells.map((cell) =>
+                cell.hives.length === 0 ? (
+                  <div
+                    key={`${cell.row}:${cell.col}`}
+                    aria-hidden="true"
+                    className="border-outline-variant min-h-12 rounded-medium border-2 border-dashed"
+                    style={{ gridRow: cell.gridRow, gridColumn: cell.gridColumn }}
+                  />
+                ) : (
+                  <div
+                    key={`${cell.row}:${cell.col}`}
+                    className="flex min-w-0 flex-col gap-2"
+                    style={{ gridRow: cell.gridRow, gridColumn: cell.gridColumn }}
+                  >
+                    {cell.hives.length > 1 && (
+                      <p className="text-label-medium text-on-surface-variant">{t('layout.shared', { count: cell.hives.length })}</p>
+                    )}
+                    {cell.hives.map((h) => (
+                      <Link
+                        key={h.id}
+                        to={`/hives/${h.id}`}
+                        className="bg-surface-container-high text-on-surface hover:bg-surface-container-highest flex min-h-12 min-w-12 flex-col gap-1 rounded-medium p-3 break-words focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+                      >
+                        <span className="text-title-small">{h.name}</span>
+                        <span className="text-body-small text-on-surface-variant">{position(cell.row, cell.col)}</span>
+                        {h.status !== 'ACTIVE' && <HiveStatusBadge status={h.status} />}
+                      </Link>
+                    ))}
+                  </div>
+                ),
+              )}
+            </div>
           </div>
-        </div>
+        </>
       )}
       {layout.unplaced.length > 0 && (
         <section className="flex flex-col gap-2" aria-labelledby="layout-unplaced">
