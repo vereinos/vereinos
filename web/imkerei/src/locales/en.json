@@ -269,6 +269,9 @@
       "deletePlanned": "Planned inspections can only be deleted with network.",
       "deleteNoBase": "This inspection can only be deleted with network.",
       "deleteInQueue": "Deleting does not work right now: an entry of this inspection is being sent or was not accepted. More in the queue.",
+      "deleteUnanswered": "Deleting does not work right now: this inspection was sent already and the answer is still missing. More in the queue.",
+      "deleteForeign": "The entries on this device belong to another account. The inspection was not deleted. More in the queue.",
+      "undoForeign": "The entries on this device belong to another account. The queue stays as it is.",
       "deleteDropsEdit": "Your change of this inspection that was not sent yet is discarded with it.",
       "lockedDelete": "This inspection is deleted once the network is back. To change it, take the delete back on the page of the inspection (“Don’t delete”)."
     },

@@ -269,6 +269,9 @@
       "deletePlanned": "Geplante Durchsichten lassen sich nur mit Netz löschen.",
       "deleteNoBase": "Diese Durchsicht lässt sich nur mit Netz löschen.",
       "deleteInQueue": "Löschen geht gerade nicht: Ein Eintrag dieser Durchsicht wird übertragen oder wurde nicht angenommen. Mehr dazu in der Warteschlange.",
+      "deleteUnanswered": "Löschen geht gerade nicht: Diese Durchsicht wurde schon gesendet, die Antwort steht noch aus. Mehr dazu in der Warteschlange.",
+      "deleteForeign": "Die Einträge auf diesem Gerät gehören zu einem anderen Konto. Die Durchsicht wurde nicht gelöscht. Mehr dazu in der Warteschlange.",
+      "undoForeign": "Die Einträge auf diesem Gerät gehören zu einem anderen Konto. Die Warteschlange bleibt, wie sie ist.",
       "deleteDropsEdit": "Deine noch nicht übertragene Änderung an dieser Durchsicht wird dabei verworfen.",
       "lockedDelete": "Diese Durchsicht wird gelöscht, sobald Netz da ist. Um sie zu ändern, nimm das Löschen auf der Seite der Durchsicht zurück („Nicht löschen“)."
     },

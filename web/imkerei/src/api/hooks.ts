@@ -714,7 +714,7 @@ export type DeleteResult = 'deleted' | DeleteOutcome;
  * Deletes an inspection (2g-ii-c-ii-b-iii). With network directly, with
  * ifUpdatedAt and the id of its command (a repeat after a lost answer is
  * 200 again); without network, without an answer (status 0), for one from
- * the device or while edits of it wait, through the offline queue
+ * the device or while edits of it of this tab wait, through the offline queue
  * (queueDelete). onDeleted runs first on 'deleted' and 'discarded', before
  * the cache lets go of the inspection: the page leaves it there.
  */
@@ -726,7 +726,9 @@ export function useDeleteInspection(id: string, onDeleted?: (result: DeleteResul
         if (queueState().available !== true || treatment) throw new ApiError(0);
         return queueDelete(id, { updatedAt, revertFrames, label, hiveId, commandId });
       };
-      if (local || !navigator.onLine || (await groupWaits(editGroup(id)).catch(() => false))) return queue();
+      // Only this tab's entries count: another person's waiting edit neither holds back nor is dropped by this delete.
+      const own = await ownEntries().catch(() => false);
+      if (local || !navigator.onLine || (own && (await groupWaits(editGroup(id)).catch(() => false)))) return queue();
       const cmd = deleteInspectionCommand(id, { revertFrames, ifUpdatedAt: updatedAt });
       try {
         await submit<void>(cmd);
@@ -738,7 +740,7 @@ export function useDeleteInspection(id: string, onDeleted?: (result: DeleteResul
       return 'deleted';
     },
     onSuccess: async (result) => {
-      if (result === 'blocked') return;
+      if (result === 'blocked' || result === 'foreign') return;
       if (result === 'queued') {
         // With network the run sends it right away, after what waits before it.
         void syncNow({ added: true });

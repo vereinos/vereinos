@@ -29,7 +29,7 @@ import { inspectionOf, isCreateOf, type LocalInspection } from '@/lib/insp-local
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/permissions';
-import { isDeleteOf, type QueueEntry, useQueue } from '@/lib/queue';
+import { isDeleteOf, type QueueEntry, queueState, useQueue } from '@/lib/queue';
 import { isEdit } from '@/lib/save';
 import type { HiveDetailState } from '@/pages/hive-detail';
 import { type Action, FLAGS, FRAME_COUNTS, type Inspection, type Observations, RATINGS } from '@/types';
@@ -104,7 +104,8 @@ const hasTreatment = (actions: Action[]) => actions.some((a) => a.type === 'TREA
  * can. With network an inspection of the module goes directly, as before;
  * through the queue (without network, or one from the device) not with a
  * treatment, not a planned one, not while an entry of it is being sent or
- * was refused, and not without the updatedAt to send.
+ * was refused, not a new one sent before without an answer, and not
+ * without the updatedAt to send.
  */
 export function deleteBlocked(ins: Inspection, local: LocalInspection | null, entries: QueueEntry[], online: boolean): string | null {
   const of = entries.filter(
@@ -116,6 +117,8 @@ export function deleteBlocked(ins: Inspection, local: LocalInspection | null, en
   );
   if (local?.planned || of.some((e) => e.kind === 'plan.record')) return 'inspection.offline.deletePlanned';
   if (of.some((e) => e.state !== 'waiting' || e.kind === 'batch.inspect')) return 'inspection.offline.deleteInQueue';
+  // A new one sent before without an answer may exist on the module: dropping it would not delete it.
+  if (of.some((e) => isCreateOf(e, ins.id) && e.attempts > 0)) return 'inspection.offline.deleteUnanswered';
   if (local?.unsent) return null;
   if (online && !local) return null;
   if (hasTreatment(ins.actions)) return 'inspection.offline.deleteTreatment';
@@ -155,6 +158,8 @@ export function InspectionDetailPage() {
   const [confirming, setConfirming] = useState(false);
   const [revertFrames, setRevertFrames] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  // Said beside "Wird gelöscht …" when "Nicht löschen" changed nothing.
+  const [undoNote, setUndoNote] = useState('');
   const reasonId = useId();
   const queuedEdit = (location.state as InspectionDetailState | null)?.queuedEdit === true;
   useEffect(() => {
@@ -195,7 +200,8 @@ export function InspectionDetailPage() {
       },
       {
         onSuccess: (result) => {
-          if (result === 'blocked') setAnnouncement(t('inspection.offline.deleteInQueue'));
+          if (result === 'blocked') setAnnouncement(t(deleteBlocked(ins, local, queueState().entries, online) ?? 'inspection.offline.deleteInQueue'));
+          if (result === 'foreign') setAnnouncement(t('inspection.offline.deleteForeign'));
         },
         onSettled: () => setConfirming(false),
       },
@@ -257,14 +263,21 @@ export function InspectionDetailPage() {
         local && <SnapshotHint at={local.offlineAt} />
       )}
       <p role="status" className="text-body-large">
-        {deleting ? t('inspection.offline.deleteQueued') : announcement}
+        {deleting ? [t('inspection.offline.deleteQueued'), undoNote].filter(Boolean).join(' ') : announcement}
       </p>
       {canEdit && deleting && (
         <div>
           <Button
             type="button"
             variant="outline"
-            onClick={() => undo.mutate(undefined, { onSuccess: (done) => done && setAnnouncement(t('inspection.offline.deleteUndone')) })}
+            onClick={() =>
+              undo.mutate(undefined, {
+                onSuccess: (outcome) => {
+                  if (outcome === 'undone') setAnnouncement(t('inspection.offline.deleteUndone'));
+                  if (outcome === 'foreign') setUndoNote(t('inspection.offline.undoForeign'));
+                },
+              })
+            }
             disabled={undo.isPending || deleteEntry?.state !== 'waiting'}
           >
             {t('inspection.offline.undoDelete')}
@@ -274,7 +287,7 @@ export function InspectionDetailPage() {
       {canEdit && blocked !== null && (
         <p id={reasonId} className="text-body-medium text-on-surface-variant">
           {t(blocked)}{' '}
-          {blocked === 'inspection.offline.deleteInQueue' && (
+          {(blocked === 'inspection.offline.deleteInQueue' || blocked === 'inspection.offline.deleteUnanswered') && (
             <Link to="/queue" className="text-primary inline-flex min-h-12 items-center underline underline-offset-4">
               {t('inspection.offline.toQueue')}
             </Link>

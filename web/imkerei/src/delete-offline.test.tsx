@@ -1,12 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inspKey, type StoredInspection } from './lib/insp-local';
 import { saveApiaries, saveFeedTypes, saveHives, saveInspections } from './lib/offline';
-import { enqueue, getSnapshot, listCommands, putCommand, type QueueEntry, queueDelete, refreshQueue, SYNC_LOCK } from './lib/queue';
+import {
+  enqueue,
+  getMeta,
+  getSnapshot,
+  listCommands,
+  putCommand,
+  putMeta,
+  type QueueEntry,
+  queueDelete,
+  refreshQueue,
+  setQueueState,
+  SYNC_LOCK,
+  undoDelete,
+} from './lib/queue';
 import { createInspectionCommand, deleteInspectionCommand, queryOf, updateInspectionCommand } from './lib/save';
 import { action, apiary, FakeServer, hive, inspection, ME } from './test/fake-server';
 import { bindTab, button, click, flush, queryButton, renderApp } from './test/helpers';
+import { accountUnbound } from './lib/sync';
 import { setOnline } from './test/setup';
-import type { ApiaryRole, Inspection } from './types';
+import type { ApiaryRole, Inspection, Me } from './types';
 
 // Node without @types/node in this package.
 declare const process: { env: Record<string, string | undefined> };
@@ -31,6 +45,15 @@ async function until(check: () => boolean | Promise<boolean>, rounds = 80) {
   }
   throw new Error('condition not met');
 }
+
+const OTHER: Me = { name: 'Bernd Helfer', rights: ME.rights, coreUrl: 'https://verein.example/', account: 'Zq8wE4rT6yU2iO0pA1sDfG' };
+
+/** The ways the waiting entries stop being this tab's (ownEntries). */
+const FOREIGN: [string, () => Promise<void>][] = [
+  ['a 412 said the session is of another account', async () => setQueueState({ paused: true, wrongAccount: true })],
+  ['the bind failed (accountUnbound)', async () => accountUnbound()],
+  ['the store holds another account than the tab bound', async () => putMeta({ ...(await getMeta())!, account: OTHER.account! })],
+];
 
 const LABEL = { hiveName: 'Volk 1', apiaryName: 'Garten am Bach' };
 const BASE = '2026-11-01T12:00:00.000Z';
@@ -147,6 +170,8 @@ describe('queueDelete', () => {
   const blocked: [string, () => Promise<unknown>, () => Promise<string | undefined>][] = [
     ['a refused new one', () => waitingCreate({ state: 'conflict', status: 400 }), async () => undefined],
     ['a new one being sent', () => waitingCreate({ state: 'sending' }), async () => undefined],
+    // Sent before, the answer was lost: it may exist on the module, dropping it would not delete it.
+    ['a new one sent before without an answer', () => waitingCreate({ attempts: 1, status: 0, nextTryAt: NOW.getTime() + 60_000 }), async () => undefined],
     [
       'a refused edit',
       async () => putCommand({ ...(await enqueue(edit('x'), LABEL, 'h1', { group: 'edit:i1' })), state: 'conflict', status: 409 }),
@@ -172,6 +197,33 @@ describe('queueDelete', () => {
     const id = before[0]!.kind === 'inspection.create' ? (before[0]!.body.id as string) : 'i1';
     expect(await queueDelete(id, { updatedAt: BASE, revertFrames: false, label: LABEL, hiveId: 'h1' })).toBe('blocked');
     expect(await listCommands()).toEqual(before);
+  });
+
+  it.each(FOREIGN)("%s: 'foreign', another person's edit, delete and new one stay as they are", async (_name, foreign) => {
+    await bindTab(ME);
+    const create = await waitingCreate();
+    await enqueue(edit('von Anna'), LABEL, 'h1', { group: 'edit:i1' });
+    await enqueue(
+      { ...deleteInspectionCommand('i3', { revertFrames: false, ifUpdatedAt: BASE }), kind: 'inspection.delete' },
+      LABEL,
+      'h1',
+      { group: 'edit:i3' },
+    );
+    await foreign();
+    const before = await listCommands();
+    expect(await del()).toBe('foreign');
+    expect(await del({ id: create.body.id as string })).toBe('foreign');
+    expect(await del({ id: 'i3' })).toBe('foreign');
+    expect(await undoDelete('i3')).toBe('foreign');
+    expect(await listCommands()).toEqual(before);
+  });
+
+  it("undoDelete: 'undone' takes the waiting delete back, 'gone' when none waits", async () => {
+    await bindTab(ME);
+    expect(await del()).toBe('queued');
+    expect(await undoDelete('i1')).toBe('undone');
+    expect(await listCommands()).toEqual([]);
+    expect(await undoDelete('i1')).toBe('gone');
   });
 
   it("'blocked' without a base", async () => {
@@ -357,6 +409,81 @@ describe('deleting with network', () => {
     expect(writes(server).filter((c) => c.startsWith('PATCH'))).toEqual([]);
     expect(writes(server)[0]).toContain(`ifUpdatedAt=${encodeURIComponent(BASE)}`);
     expect(server.inspections.map((i) => i.id)).toEqual(['i2']);
+  });
+});
+
+describe('entries of another account', () => {
+  it('without network the delete changes nothing of them and says why', async () => {
+    await stored();
+    const server = offline();
+    await enqueue(edit('von Anna'), LABEL, 'h1', { group: 'edit:i1' });
+    await putMeta({ ...(await getMeta())!, account: OTHER.account! });
+    await refreshQueue();
+    const before = await listCommands();
+    const app = await renderApp({ path: '/inspections/i1' });
+    await until(() => !!queryButton(app.container, 'Löschen'));
+    await click(headerButton(app.container, 'Löschen'));
+    await click(button(dialog(), 'Löschen'));
+    await until(() => status(app.container).includes('Die Durchsicht wurde nicht gelöscht.'));
+    expect(status(app.container)).toContain('gehören zu einem anderen Konto');
+    expect(await listCommands()).toEqual(before);
+    expect(writes(server)).toEqual([]);
+    expect(app.path()).toBe('/inspections/i1');
+  });
+
+  it("with network another person's waiting edit neither holds back nor goes: the delete is sent directly", async () => {
+    await stored();
+    const server = seed(new FakeServer().install());
+    const e = await enqueue(edit('von Anna'), LABEL, 'h1', { group: 'edit:i1' });
+    await putCommand({ ...e, attempts: 1, nextTryAt: NOW.getTime() + 10 * 60_000 });
+    await refreshQueue();
+    const app = await renderApp({ path: '/inspections/i1' });
+    await until(() => !!queryButton(app.container, 'Löschen'));
+    // With network /api/me shows the screen for entries of another account
+    // first; a 412 of a run makes them another person's while the page is open.
+    setQueueState({ paused: true, wrongAccount: true });
+    const before = await listCommands();
+    await click(headerButton(app.container, 'Löschen'));
+    await click(button(dialog(), 'Löschen'));
+    await until(() => app.path() === '/hives/h1');
+    expect(server.inspections.map((i) => i.id)).toEqual(['i2']);
+    expect(writes(server)).toHaveLength(1);
+    expect(writes(server)[0]).toMatch(/^DELETE \/api\/inspections\/i1\?/);
+    expect(await listCommands()).toEqual(before);
+  });
+
+  it('"Nicht löschen" leaves another person\'s waiting delete and says so', async () => {
+    await stored();
+    const server = offline();
+    await enqueue({ ...deleteInspectionCommand('i1', { revertFrames: false, ifUpdatedAt: BASE }), kind: 'inspection.delete' }, LABEL, 'h1', {
+      group: 'edit:i1',
+    });
+    await putMeta({ ...(await getMeta())!, account: OTHER.account! });
+    await refreshQueue();
+    const before = await listCommands();
+    const app = await renderApp({ path: '/inspections/i1' });
+    await until(() => !!queryButton(app.container, 'Nicht löschen'));
+    await click(button(app.container, 'Nicht löschen'));
+    await until(() => status(app.container).includes('Die Warteschlange bleibt, wie sie ist.'));
+    expect(await listCommands()).toEqual(before);
+    expect(writes(server)).toEqual([]);
+  });
+});
+
+describe('a new one sent before without an answer', () => {
+  it('cannot be deleted and points to the queue', async () => {
+    await stored();
+    const server = offline();
+    const e = await waitingCreate({ attempts: 1, status: 0, nextTryAt: NOW.getTime() + 60_000 });
+    await refreshQueue();
+    const app = await renderApp({ path: `/inspections/${e.body.id as string}` });
+    await until(() => app.text().includes('Noch nicht übertragen'));
+    const del = headerButton(app.container, 'Löschen');
+    expect(del).toHaveProperty('disabled', true);
+    expect(reason(del)).toContain('Diese Durchsicht wurde schon gesendet, die Antwort steht noch aus.');
+    expect(app.container.querySelector(`#${CSS.escape(del.getAttribute('aria-describedby')!)} a[href="/queue"]`)).not.toBeNull();
+    expect(await listCommands()).toHaveLength(1);
+    expect(writes(server)).toEqual([]);
   });
 });
 

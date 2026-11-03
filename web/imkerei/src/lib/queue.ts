@@ -297,15 +297,19 @@ export const deleteBase = (e: Pick<QueueEntry, 'path'>) => queryOf(e.path).get('
  * What queueDelete did: 'discarded' a new inspection that was not sent
  * (its inspection.create and the updates of the round on it went, no
  * request), 'queued' an inspection.delete waits (a waiting edit of it
- * went), 'blocked' an entry of it is being sent or was refused, or no base
- * is known: nothing changed.
+ * went), 'blocked' an entry of it is being sent or was refused, a new one
+ * went out before without an answer (it may exist on the module), or no
+ * base is known: nothing changed. 'foreign' when the entries are not this
+ * tab's (ownEntries): nothing changed either.
  */
-export type DeleteOutcome = 'discarded' | 'queued' | 'blocked';
+export type DeleteOutcome = 'discarded' | 'queued' | 'blocked' | 'foreign';
 
 /**
  * Deleting an inspection without network (2g-ii-c-ii-b-iii), under the
- * lock, so no run sends meanwhile. A new one of this tab whose
- * inspection.create waits goes with its updates; an existing one gets an
+ * lock, so no run sends meanwhile. Only while the entries are this tab's:
+ * another person's edit is neither dropped nor followed by a delete in
+ * their name. A new one whose inspection.create waits and was never sent
+ * goes with its updates; an existing one gets an
  * inspection.delete in its group edit:<id>, after a waiting edit is
  * dropped, with the base of that edit (else updatedAt) as ifUpdatedAt.
  * commandId keeps the id of a command that went out without an answer.
@@ -316,12 +320,17 @@ export async function queueDelete(
 ): Promise<DeleteOutcome> {
   let outcome = 'blocked' as DeleteOutcome;
   await withSyncLock(async () => {
+    if (!(await ownEntries())) {
+      outcome = 'foreign';
+      return;
+    }
     const entries = await listCommands();
     const open = (list: QueueEntry[]) => list.every((e) => e.state === 'waiting');
-    const create = (await ownEntries()) ? entries.find((e) => e.kind === 'inspection.create' && e.body.id === inspectionId) : undefined;
+    const create = entries.find((e) => e.kind === 'inspection.create' && e.body.id === inspectionId);
     if (create) {
       const updates = entries.filter((e) => e.kind === 'inspection.update' && pathTarget(e.path) === inspectionId);
-      if (!open([create, ...updates])) return;
+      // Sent before without an answer: it may exist on the module, so dropping it would not delete it.
+      if (!open([create, ...updates]) || create.attempts > 0) return;
       await removeCommands([create, ...updates].map((e) => e.id));
       outcome = 'discarded';
       return;
@@ -344,17 +353,24 @@ export async function queueDelete(
   return outcome;
 }
 
-/** "Nicht löschen": the waiting inspection.delete of inspection id goes, under the lock; false when it is no longer waiting. */
-export async function undoDelete(inspectionId: string): Promise<boolean> {
-  let done = false;
+/** What undoDelete did: 'undone', 'gone' when no delete waits any more, 'foreign' when the entries are not this tab's (nothing changed). */
+export type UndoOutcome = 'undone' | 'gone' | 'foreign';
+
+/** "Nicht löschen": the waiting inspection.delete of inspection id goes, under the lock, only while the entries are this tab's. */
+export async function undoDelete(inspectionId: string): Promise<UndoOutcome> {
+  let outcome = 'gone' as UndoOutcome;
   await withSyncLock(async () => {
+    if (!(await ownEntries())) {
+      outcome = 'foreign';
+      return;
+    }
     const e = (await listCommands()).find((x) => isDeleteOf(x, inspectionId));
     if (e?.state !== 'waiting') return;
     await removeCommand(e.id);
-    done = true;
+    outcome = 'undone';
   });
   await refreshQueue();
-  return done;
+  return outcome;
 }
 
 /** Removes the entries ids in one transaction. */
