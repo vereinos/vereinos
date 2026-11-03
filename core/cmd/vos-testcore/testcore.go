@@ -189,7 +189,8 @@ func New(cfg Config) (*TestCore, error) {
 func (tc *TestCore) Close() { tc.proxy.Close() }
 
 // Handler serves the module host through the real ingress, the tile host
-// (TileHost) with gray tiles and everything else as the core.
+// (TileHost) with gray tiles, the geocoder (GeocoderHost) with one fixed
+// answer and everything else as the core.
 func (tc *TestCore) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/openid-configuration", tc.discovery)
@@ -209,6 +210,10 @@ func (tc *TestCore) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isTileHost(r.Host) {
 			tiles(w, r)
+			return
+		}
+		if isGeocoderHost(r.Host) {
+			geocoder(w, r)
 			return
 		}
 		modules.ServeHTTP(w, r)

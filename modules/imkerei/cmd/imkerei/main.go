@@ -40,6 +40,9 @@ type config struct {
 	// mapTiles is the tile URL of the map or "off"; mapAttribution the
 	// plain-text credit of a tile host of one's own.
 	mapTiles, mapAttribution string
+	// geocoder is the base URL of the address search online (Nominatim)
+	// or "off".
+	geocoder string
 }
 
 func configFromEnv(getenv func(string) string) config {
@@ -64,6 +67,9 @@ func configFromEnv(getenv func(string) string) config {
 		// (decision of the maintainer, 2026-11-03).
 		mapTiles:       or("IMKEREI_MAP_TILES", "https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
 		mapAttribution: strings.TrimSpace(getenv("IMKEREI_MAP_ATTRIBUTION")),
+		// The same operator as the default tiles (decision of the
+		// maintainer, 2026-11-03).
+		geocoder: or("IMKEREI_GEOCODER", "https://nominatim.openstreetmap.org"),
 	}
 }
 
@@ -107,6 +113,47 @@ func mapConfig(tiles, attribution string) (*api.MapConfig, error) {
 		return nil, bad("https only")
 	}
 	return &api.MapConfig{Tiles: tiles, Origin: u.Scheme + "://" + strings.ToLower(u.Host), Attribution: attribution}, nil
+}
+
+// geocoderConfig checks the base URL of the address search online: the
+// browser sends the search there, so its origin goes into the CSP of the
+// UI. https, http for the loopback only (the test core); a path is fine
+// (an own instance under /nominatim), a trailing "/" goes. nil is "off",
+// also when the map is off: the search sits above the map only.
+func geocoderConfig(raw string, m *api.MapConfig) (*api.GeocoderConfig, error) {
+	if raw == "off" {
+		return nil, nil
+	}
+	bad := func(why string) error {
+		return fmt.Errorf("imkerei: IMKEREI_GEOCODER %q: %s", raw, why)
+	}
+	if strings.ContainsAny(raw, "{}?# \t\r\n") {
+		return nil, bad("no placeholders, query, fragment or spaces")
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, bad(err.Error())
+	}
+	if u.Host == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
+		return nil, bad("not a URL of a geocoder")
+	}
+	if !validHost(u.Hostname()) || !validPort(u.Port()) {
+		return nil, bad("the host must be a host name or an IP address, the port a number")
+	}
+	switch u.Scheme {
+	case "https":
+	case "http":
+		if !loopback(u.Hostname()) {
+			return nil, bad("http only for the loopback, else https")
+		}
+	default:
+		return nil, bad("https only")
+	}
+	if m == nil {
+		return nil, nil
+	}
+	origin := u.Scheme + "://" + strings.ToLower(u.Host)
+	return &api.GeocoderConfig{URL: origin + strings.TrimRight(u.EscapedPath(), "/"), Origin: origin}, nil
 }
 
 // hostName is a DNS name in lower case: the host goes into the CSP, where
@@ -250,6 +297,10 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	geoCfg, err := geocoderConfig(cfg.geocoder, mapCfg)
+	if err != nil {
+		return err
+	}
 	st, err := store.Open(ctx, filepath.Join(cfg.dataDir, "imkerei.db"), store.Options{Location: loc})
 	if err != nil {
 		return err
@@ -265,7 +316,7 @@ func run(log *slog.Logger) error {
 	client := coreClient()
 	// The issuer is the public address of the core, where the UI loads the
 	// top bar from.
-	apiCfg := api.Config{Store: st, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log, CorePublicURL: cfg.issuer, Map: mapCfg}
+	apiCfg := api.Config{Store: st, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log, CorePublicURL: cfg.issuer, Map: mapCfg, Geocoder: geoCfg}
 	if cfg.coreURL != "" && cfg.issuer != "" {
 		keys := vosauth.NewCache(cfg.coreURL+"/oidc/jwks", client, nil, func(err error) {
 			log.Warn("imkerei: loading the JWKS of the core failed", "err", err)
@@ -312,7 +363,11 @@ func run(log *slog.Logger) error {
 	if mapCfg != nil {
 		tileHost = mapCfg.Origin
 	}
-	log.Info("imkerei: listening", "addr", ln.Addr().String(), "version", cfg.version, "zone", loc.String(), "map_tiles", tileHost)
+	geocoderHost := "off"
+	if geoCfg != nil {
+		geocoderHost = strings.TrimPrefix(strings.TrimPrefix(geoCfg.Origin, "https://"), "http://")
+	}
+	log.Info("imkerei: listening", "addr", ln.Addr().String(), "version", cfg.version, "zone", loc.String(), "map_tiles", tileHost, "geocoder", geocoderHost)
 
 	select {
 	case err := <-errc:

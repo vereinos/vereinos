@@ -100,7 +100,8 @@ function ApiaryForm({
     setValue('longitude', p ? coordinateText(p[1]) : '', opts);
   };
   const locate = useLocate(setPlace);
-  const mapConfig = useMe().data?.map ?? null;
+  const me = useMe().data;
+  const mapConfig = me?.map ?? null;
   // Only the list already loaded: the form fetches nothing for the map.
   const qc = useQueryClient();
   const own = (qc.getQueryData<ApiaryList>(keys.apiaries)?.apiaries ?? [])
@@ -153,6 +154,7 @@ function ApiaryForm({
           view={startView(shown.current, own)}
           openLabel={t('apiary.map.choose')}
           onPick={setPlace}
+          geocoder={me?.geocoder ?? null}
         />
       )}
       <Field label={t('apiary.field.inspectionType')} hint={t('apiary.field.inspectionTypeHint')}>

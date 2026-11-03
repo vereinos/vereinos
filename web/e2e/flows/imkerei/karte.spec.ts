@@ -5,16 +5,28 @@ import { names, signIn, t } from './steps.ts';
 
 /** The tile host of the test core (core/cmd/vos-testcore/tiles.go, IMKEREI_MAP_TILES in scripts/browsercheck). */
 const TILE_HOST = 'tiles-test2345.localhost:8399';
+/** The geocoder of the test core (core/cmd/vos-testcore/geocoder.go, IMKEREI_GEOCODER in scripts/browsercheck). */
+const GEOCODER_HOST = 'geocoder-test2345.localhost:8399';
+/** The first hit of the fixed answer of the test geocoder. */
+const WALDWEG = 'Waldweg, Kaßberg, Chemnitz, Sachsen, 09112, Deutschland';
 
 // 2h-i: the place of a new apiary chosen on the map (2h-iii-a: after a
 // place search), then the map on its page. No tile request before the click; every tile request carries the
 // origin of the module as Referer (strict-origin, against the no-referrer
 // of the ingress); the CSP with the foreign tile host lets the tiles through.
+// 2h-iii-b: the address search online asks the geocoder of the test core on
+// a click only; no request leaves for any other host.
 test('Karte', async ({ page, vos }, info) => {
   const n = names(info, 'Karte');
   const tiles: Request[] = [];
+  const geocodes: Request[] = [];
+  const foreign: string[] = [];
+  const own = new Set([new URL(env.moduleURL).host, 'localhost:8399', TILE_HOST, GEOCODER_HOST]);
   page.on('request', (r) => {
-    if (new URL(r.url()).host === TILE_HOST) tiles.push(r);
+    const u = new URL(r.url());
+    if (u.host === TILE_HOST) tiles.push(r);
+    if (u.host === GEOCODER_HOST) geocodes.push(r);
+    if ((u.protocol === 'http:' || u.protocol === 'https:') && !own.has(u.host)) foreign.push(r.url());
   });
   await signIn(page, vos);
 
@@ -68,6 +80,41 @@ test('Karte', async ({ page, vos }, info) => {
   await expect(picker.locator('.apiary-map-marker')).toHaveCount(0);
   await expect(latitude).toHaveValue('');
   await expect(longitude).toHaveValue('');
+
+  // 2h-iii-b: the address search online, with the note before the click;
+  // a street pans the map to zoom 17, the fields stay empty.
+  const online = search.getByRole('button', { name: t('apiary.map.online.submit'), exact: true });
+  await expect(search.getByText(t('apiary.map.online.hint', { host: GEOCODER_HOST }), { exact: true })).toBeVisible();
+  await expect(search.getByRole('link', { name: `© ${t('apiary.map.osm')} (ODbL)`, exact: true })).toHaveAttribute(
+    'href',
+    'https://www.openstreetmap.org/copyright',
+  );
+  await query.fill('Waldweg Chemnitz');
+  expect(geocodes, 'geocoder requests before the click').toHaveLength(0);
+  await online.click();
+  const addresses = search.getByRole('list', { name: t('apiary.map.online.hits') });
+  const address = addresses.getByRole('button', { name: WALDWEG, exact: true });
+  await expect(address).toBeVisible();
+  expect(geocodes).toHaveLength(1);
+  const asked = new URL(geocodes[0]!.url());
+  expect(asked.pathname).toBe('/search');
+  expect(Object.fromEntries(asked.searchParams)).toEqual({ q: 'Waldweg Chemnitz', format: 'jsonv2', limit: '5', 'accept-language': 'de' });
+  expect((await geocodes[0]!.allHeaders())['referer']).toBe(new URL(env.moduleURL).origin + '/');
+  await vos.check('Adresssuche online mit Treffern');
+  const beforeAddress = tiles.length;
+  await address.click();
+  await expect(addresses).toHaveCount(0);
+  await expect(search.getByText(t('apiary.map.search.moved', { name: WALDWEG }), { exact: true })).toBeVisible();
+  await expect(picker).toBeFocused();
+  await expect
+    .poll(() => tiles.slice(beforeAddress).some((r) => /^\/17\/\d+\/\d+\.png$/.test(new URL(r.url()).pathname)), {
+      message: 'tiles of zoom 17 around the address',
+    })
+    .toBe(true);
+  await expect(picker.locator('.apiary-map-marker')).toHaveCount(0);
+  await expect(latitude).toHaveValue('');
+  await expect(longitude).toHaveValue('');
+  expect(geocodes).toHaveLength(1);
   // A tap on the phone, a click on the desktop. The map goes to the middle
   // of the screen first: on the phone the menu bar covers the bottom, and
   // the locator checks that nothing covers the spot.
@@ -77,9 +124,9 @@ test('Karte', async ({ page, vos }, info) => {
   if (info.project.use.hasTouch) await picker.tap(spot);
   else await picker.click(spot);
   await expect(picker.locator('.apiary-map-marker')).toBeVisible();
-  // Near Chemnitz (50.84, 12.93): the click is a few pixels off the middle at zoom 11.
-  await expect(latitude).toHaveValue(/^50\.[78]\d{0,5}$/);
-  await expect(longitude).toHaveValue(/^1[23]\.\d{1,6}$/);
+  // Near the Waldweg (50.8336, 12.9247): the click is a few pixels off the middle at zoom 17.
+  await expect(latitude).toHaveValue(/^50\.83\d{0,4}$/);
+  await expect(longitude).toHaveValue(/^12\.92\d{0,4}$/);
   await expectTokens(picker);
   await vos.check('Ort auf der Karte gewählt');
 
@@ -108,12 +155,14 @@ test('Karte', async ({ page, vos }, info) => {
   // the report is that of the first answer, the redirect of /login).
   const csp = await page.evaluate(async () => (await fetch('/apiaries', { cache: 'no-store' })).headers.get('content-security-policy'));
   expect(csp).toContain(`img-src 'self' http://${TILE_HOST};`);
+  expect(csp).toContain(`connect-src 'self' http://localhost:8399 http://${GEOCODER_HOST};`);
 
   expect(tiles.length).toBeGreaterThan(before);
   const origin = new URL(env.moduleURL).origin + '/';
   for (const r of tiles) {
     expect((await r.allHeaders())['referer'], r.url()).toBe(origin);
   }
+  expect(foreign, 'requests to other hosts').toEqual([]);
 });
 
 /**

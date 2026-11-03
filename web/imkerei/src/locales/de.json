@@ -97,6 +97,45 @@
     "EDITOR": "Geteilt · Bearbeiten",
     "VIEWER": "Geteilt · Ansehen"
   },
+  "sharing": {
+    "title": "Helfer",
+    "intro": "Wer hier steht, sieht den Stand mit Ort und allen Völkern. Mit „Bearbeiten“ kann die Person auch Völker und Durchsichten ändern.",
+    "empty": "Noch keine Helfer.",
+    "unknown": "Unbekannte Person",
+    "since": "seit {{date}}",
+    "role": {
+      "VIEWER": "Ansehen",
+      "EDITOR": "Bearbeiten"
+    },
+    "roleOf": "Rolle von {{name}}",
+    "roleSaved": "Rolle von {{name}} geändert: {{role}}.",
+    "remove": "Entfernen",
+    "removeOne": "{{name}} entfernen",
+    "removeTitle": "Freigabe für {{name}} entfernen?",
+    "removeText": "{{name}} sieht den Stand danach nicht mehr. Was die Person hier erfasst hat, bleibt in der Stockkarte.",
+    "removed": "Freigabe für {{name}} entfernt.",
+    "add": "Helfer hinzufügen",
+    "addTitle": "Helfer hinzufügen",
+    "search": "Suchen",
+    "person": "Person",
+    "roleTitle": "Rolle",
+    "addConfirm": "Hinzufügen",
+    "added": "{{name}} hinzugefügt.",
+    "narrow": "Es passen mehr als {{count}} Personen – bitte Suche eingrenzen.",
+    "noMatch": "Niemand passt zu dieser Suche.",
+    "pick": "Bitte eine Person wählen.",
+    "emptyDirectory": "Keine weiteren Mitglieder im Verzeichnis.",
+    "directoryUnavailable": "Das Mitgliederverzeichnis ist gerade nicht erreichbar. Bitte später erneut versuchen.",
+    "directoryError": "Das Mitgliederverzeichnis konnte nicht geladen werden.",
+    "taken": "Diese Person hat schon eine Freigabe.",
+    "loadError": "Die Helfer konnten nicht geladen werden.",
+    "offline": "Freigaben nur mit Netz.",
+    "sharedTitle": "Deine Freigabe",
+    "shared": "Dieser Stand ist für dich freigegeben: {{role}}.",
+    "leave": "Stand verlassen",
+    "leaveTitle": "Stand „{{name}}“ verlassen?",
+    "leaveText": "Dein Zugriff endet sofort, und die Offline-Kopien dieses Stands auf diesem Gerät werden gelöscht. Wieder hinzufügen kann dich nur die Halterin oder der Halter."
+  },
   "inspectionType": {
     "subjective": "Einschätzung (0–10)",
     "data_driven": "Rähmchen zählen"
@@ -175,7 +214,21 @@
         "hit": "{{name}} – {{region}}, {{country}}",
         "hitNoRegion": "{{name}}, {{country}}",
         "source": "Ortsdaten:",
-        "moved": "Karte zu {{name}} verschoben. Tippe jetzt auf den genauen Standort."
+        "moved": "Karte zu {{name}} verschoben. Tippe jetzt auf den genauen Standort.",
+        "tooLong": "Die Ortssuche nimmt höchstens 64 Zeichen. Für eine Adresse nimm „Adresse online suchen“.",
+        "noneOnline": "Keine Orte gefunden. Straßen und Adressen findet „Adresse online suchen“."
+      },
+      "online": {
+        "submit": "Adresse online suchen",
+        "hint": "Sucht bei {{host}}. Der Dienst sieht deine IP-Adresse und den Suchbegriff.",
+        "tooShort": "Gib für die Adresssuche 3 bis 200 Zeichen ein.",
+        "searching": "Adresssuche läuft …",
+        "count_one": "{{count}} Adresse gefunden.",
+        "count_other": "{{count}} Adressen gefunden.",
+        "none": "Keine Adressen gefunden.",
+        "failed": "Die Adresssuche hat nicht geklappt. Versuche es gleich noch einmal oder wähle den Ort direkt auf der Karte.",
+        "hits": "Gefundene Adressen",
+        "source": "Suchdaten"
       }
     },
     "view": {
