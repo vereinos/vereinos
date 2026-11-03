@@ -146,7 +146,7 @@ describe('recording a planned inspection without network', () => {
     const app = await renderApp({ path: '/hives/h1' });
     await until(() => !!section(app.container, 'Geplante Durchsichten'));
     const record = named(section(app.container, 'Geplante Durchsichten')!, 'Durchsicht erfassen: Volk 1');
-    expect(record?.getAttribute('href')).toBe('/inspections/p1/edit');
+    expect(record?.getAttribute('href')).toBe('/inspections/p1/record');
     await click(record);
     await until(() => !!app.container.querySelector('textarea'));
     expect(field<HTMLTextAreaElement>(app.container, 'Notizen').value).toBe('Weiselzelle prüfen');

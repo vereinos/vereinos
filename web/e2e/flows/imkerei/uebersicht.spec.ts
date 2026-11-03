@@ -48,7 +48,7 @@ test('Übersicht', async ({ page, vos }, info) => {
 
   // "Durchsicht erfassen" opens the form of the planned inspection.
   await today.getByRole('link', { name: upToDate('planning.recordNamed', { name: n.hive }) }).click();
-  await expect(page.getByRole('heading', { level: 1, name: t('inspection.editTitle') })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: t('inspection.recordTitle') })).toBeVisible();
   await vos.check('Formular aus der Übersicht');
 
   // An item below its minimum: own product, item with minimum 1 and no stock.
