@@ -637,6 +637,9 @@ func (s *Store) UpdateAction(ctx context.Context, actor Actor, id string, change
 			if err := applyFrameDelta(ctx, tx, a.HiveID, a.frameDelta()-old.frameDelta()); err != nil {
 				return err
 			}
+			if err := touchInspection(ctx, tx, *a.InspectionID, s.now()); err != nil {
+				return err
+			}
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE actions SET type = ?, notes = ?, date = ?, updated_at = ? WHERE id = ?`,
 			a.Type, a.Notes, FormatTime(a.Date), FormatTime(s.now()), id)
@@ -698,6 +701,9 @@ func (s *Store) DeleteAction(ctx context.Context, actor Actor, id string) error 
 			if err := applyFrameDelta(ctx, tx, a.HiveID, -a.frameDelta()); err != nil {
 				return err
 			}
+			if err := touchInspection(ctx, tx, *a.InspectionID, s.now()); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM actions WHERE id = ?`, id); err != nil {
 			return fmt.Errorf("store: delete action: %w", err)
@@ -707,6 +713,16 @@ func (s *Store) DeleteAction(ctx context.Context, actor Actor, id string) error 
 		}
 		return nil
 	})
+}
+
+// touchInspection sets updated_at of inspection id: a change of one of
+// its actions changes the inspection, so that a patch with ifUpdatedAt
+// from before sees it.
+func touchInspection(ctx context.Context, tx *sql.Tx, id string, now time.Time) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE inspections SET updated_at = ? WHERE id = ?`, FormatTime(now), id); err != nil {
+		return fmt.Errorf("store: touch inspection: %w", err)
+	}
+	return nil
 }
 
 // recomputeStatus sets the status of each of hives to to_status of its

@@ -401,5 +401,18 @@ func TestVosRecords(t *testing.T) {
 				t.Errorf("offline-queue categories (%s) = %q, want it to name %q", lang, got, want)
 			}
 		}
+		// The inspections of 2g-ii-c-ii-a: on the device with notes, without authors.
+		for lang, want := range map[string]string{"de": "letzten 3 abgeschlossenen Durchsichten je Volk aus 90 Tagen (höchstens 300 je Stand) mit Datum, Wetter, Notizen, Beobachtungen und Aktionen, ohne Verfasser, und die eigenen Futtersorten",
+			"en": "latest 3 completed inspections per hive from 90 days (at most 300 per apiary) with date, weather, notes, observations and actions, without their authors, and the own feed types"} {
+			if got, _ := categories[lang].(string); !strings.Contains(got, want) {
+				t.Errorf("offline-queue categories (%s) = %q, want it to name %q", lang, got, want)
+			}
+		}
+		purpose := raw.Records[i]["purpose"].(map[string]any)
+		for lang, want := range map[string]string{"de": "bestehende Durchsichten ohne Netz anzusehen und zu bearbeiten", "en": "view and edit existing inspections without network"} {
+			if got, _ := purpose[lang].(string); !strings.Contains(got, want) {
+				t.Errorf("offline-queue purpose (%s) = %q, want it to name %q", lang, got, want)
+			}
+		}
 	}
 }

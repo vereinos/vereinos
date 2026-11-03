@@ -14,9 +14,10 @@ import {
   useDeleteHivePermanently,
   useFormHive,
   useInspections,
+  useLocalInspections,
   useRestoreHive,
 } from '@/api/hooks';
-import { HiveStatusBadge, InspectionStatusBadge } from '@/components/badges';
+import { EditMark, HiveStatusBadge, InspectionStatusBadge } from '@/components/badges';
 import { BoxStack } from '@/components/box-stack';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { HiveActions } from '@/components/hive-actions';
@@ -31,6 +32,7 @@ import { dropSplitDraft, loadSplitDraft, type SplitDraft } from '@/lib/drafts';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
 import { useQueue } from '@/lib/queue';
+import type { LocalInspection } from '@/lib/insp-local';
 import type { Apiary, Hive } from '@/types';
 import { broodBoxes } from './split-wizard';
 
@@ -97,11 +99,46 @@ export interface HiveDetailState {
   queuedInspection?: boolean;
 }
 
+/** The inspections of the hive on the device (insp:) with links, each with the state of its waiting edit. */
+function LocalList({ list }: { list: LocalInspection[] }) {
+  const { i18n } = useTranslation();
+  return (
+    <ul className="divide-outline-variant bg-surface-container-low flex flex-col divide-y rounded-large">
+      {list.map((ins) => (
+        <li key={ins.id} className="flex flex-wrap items-center justify-between gap-2 px-4">
+          <Link
+            to={`/inspections/${ins.id}`}
+            className="text-body-large text-primary inline-flex min-h-12 min-w-0 items-center break-words underline-offset-4 hover:underline"
+          >
+            {formatDateTime(ins.date, i18n.language, ins.isAllDay)}
+          </Link>
+          <EditMark pending={ins.pending} conflict={ins.conflict} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The latest inspections of the hive on the device; nothing without them. */
+function RecentInspections({ hiveId }: { hiveId: string }) {
+  const { t } = useTranslation();
+  const list = useLocalInspections(hiveId);
+  if (!list.data?.length) return null;
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="recent-title">
+      <h2 id="recent-title" className="text-title-large">
+        {t('inspection.offline.recent')}
+      </h2>
+      <LocalList list={list.data} />
+    </section>
+  );
+}
+
 /**
  * The hive page without network, from the snapshot (hives:*): only name,
- * status, the steps that work offline and the plans on the device. Score,
- * boxes, inspections, actions, the frequency, lineage, splits, editing and
- * archiving need the network.
+ * status, the steps that work offline, the plans and the latest
+ * inspections on the device. Score, boxes, older inspections, actions, the
+ * frequency, lineage, splits, editing and archiving need the network.
  */
 function OfflineHiveView({ hive, apiary, announcement, onQuickCheck }: { hive: Hive; apiary?: Apiary; announcement: string; onQuickCheck: (queued: boolean) => void }) {
   const { t } = useTranslation();
@@ -141,6 +178,7 @@ function OfflineHiveView({ hive, apiary, announcement, onQuickCheck }: { hive: H
         </Link>
       )}
       {apiary && <OfflinePlanned hive={hive} apiaryName={apiary.name} canEdit={canEdit} />}
+      <RecentInspections hiveId={hive.id} />
       <p className="text-body-medium text-on-surface-variant">{t('hive.offline.onlyOnline')}</p>
     </>
   );
@@ -158,6 +196,9 @@ export function HiveDetailPage() {
   const hive = useFormHive(id);
   const apiary = useApiary(hive.data?.apiaryId);
   const inspections = useInspections(id);
+  // The page loaded before the network went: the list of inspections falls back to those on the device.
+  const lost = inspections.isError && statusOf(inspections.error) === 0;
+  const local = useLocalInspections(id, lost);
   const archive = useArchiveHive(id);
   const restore = useRestoreHive(id);
   const purge = useDeleteHivePermanently(id);
@@ -364,6 +405,12 @@ export function HiveDetailPage() {
         </div>
         {inspections.isPending ? (
           <Loading />
+        ) : lost && local.data?.length ? (
+          <>
+            <SnapshotHint at={local.data[0]!.offlineAt} />
+            <p className="text-body-medium text-on-surface-variant">{t('inspection.offline.recentHint')}</p>
+            <LocalList list={local.data} />
+          </>
         ) : inspections.isError ? (
           <ErrorView error={inspections.error} retry={() => void inspections.refetch()} />
         ) : inspections.data.length === 0 ? (

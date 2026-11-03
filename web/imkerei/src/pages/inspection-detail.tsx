@@ -3,21 +3,25 @@
 // components (inspection-header.tsx, observations-card.tsx, notes-card.tsx,
 // actions-card.tsx); the actions to read (they change in the form), without
 // weather, photos and audio. Deleting keeps the boxes unless the box
-// "take the frames back" is ticked (revertFrames).
+// "take the frames back" is ticked (revertFrames). Without network the
+// inspection comes from the device (lib/insp-local.ts), with its waiting
+// edit; then it can be edited, not deleted, and shows no author.
 import { Pencil, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
-import { useApiary, useDeleteInspection, useHive, useInspection } from '@/api/hooks';
-import { InspectionStatusBadge } from '@/components/badges';
+import { useApiary, useDeleteInspection, useFormHive, useInspection } from '@/api/hooks';
+import { EditMark, InspectionStatusBadge } from '@/components/badges';
 import { ActionItem } from '@/components/action-list';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { SnapshotHint } from '@/components/offline-apiaries';
 import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
 import { ScoreList } from '@/components/score';
 import { ErrorView, Loading, MutationError } from '@/components/states';
 import { hasFrames } from '@/lib/actions';
+import type { LocalInspection } from '@/lib/insp-local';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
 import { type Action, FLAGS, FRAME_COUNTS, type Observations, RATINGS } from '@/types';
@@ -80,10 +84,16 @@ function ActionList({ actions }: { actions: Action[] }) {
   );
 }
 
+/** Router state of the inspection page after the edit form saved into the offline queue. */
+export interface InspectionDetailState {
+  queuedEdit?: boolean;
+}
+
 export function InspectionDetailPage() {
   const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   // Without network the buttons in the header say why they are off.
   const offline = useOfflineReason();
   const online = offline.online;
@@ -91,7 +101,8 @@ export function InspectionDetailPage() {
   // cache, so it is not fetched again (404).
   const [deleted, setDeleted] = useState(false);
   const inspection = useInspection(id, !deleted);
-  const hive = useHive(inspection.data?.hiveId);
+  // Offline a minimal hive from the snapshot: only its name shows here.
+  const hive = useFormHive(inspection.data?.hiveId);
   const apiary = useApiary(hive.data?.apiaryId);
   const hiveId = inspection.data?.hiveId;
   const remove = useDeleteInspection(id, () => {
@@ -101,6 +112,14 @@ export function InspectionDetailPage() {
   const { editHives } = usePermissions();
   const [confirming, setConfirming] = useState(false);
   const [revertFrames, setRevertFrames] = useState(false);
+  const [announcement, setAnnouncement] = useState('');
+  const queuedEdit = (location.state as InspectionDetailState | null)?.queuedEdit === true;
+  useEffect(() => {
+    if (!queuedEdit) return;
+    setAnnouncement(t('inspection.offline.editQueued'));
+    // Said once: going back or reloading later does not say it again.
+    void navigate(location.pathname, { replace: true, state: null });
+  }, [queuedEdit, t, navigate, location.pathname]);
 
   if (inspection.isPending) return <Loading />;
   if (inspection.isError) return <ErrorView error={inspection.error} retry={() => void inspection.refetch()} />;
@@ -109,6 +128,7 @@ export function InspectionDetailPage() {
   const a = apiary.data;
   const when = formatDateTime(ins.date, i18n.language, ins.isAllDay);
   const canEdit = editHives(a?.role);
+  const local = ins.offlineAt ? (ins as LocalInspection) : null;
 
   return (
     <>
@@ -122,6 +142,7 @@ export function InspectionDetailPage() {
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             <InspectionStatusBadge status={ins.status} />
+            {local && <EditMark pending={local.pending} conflict={local.conflict} />}
             {ins.createdByUserName && <span>{t('inspection.by', { name: ins.createdByUserName })}</span>}
           </span>
         }
@@ -134,20 +155,26 @@ export function InspectionDetailPage() {
                   {t('action.edit')}
                 </Link>
               </Button>
-              <Button
-                variant="outline"
-                onClick={() => setConfirming(true)}
-                disabled={!online}
-                aria-describedby={offline.describedBy}
-              >
-                <Trash2 aria-hidden="true" />
-                {t('action.delete')}
-              </Button>
+              {!local && (
+                <Button
+                  variant="outline"
+                  onClick={() => setConfirming(true)}
+                  disabled={!online}
+                  aria-describedby={offline.describedBy}
+                >
+                  <Trash2 aria-hidden="true" />
+                  {t('action.delete')}
+                </Button>
+              )}
             </>
           )
         }
       />
-      {canEdit && offline.reason}
+      {local && <SnapshotHint at={local.offlineAt} />}
+      <p role="status" className="text-body-large">
+        {announcement}
+      </p>
+      {canEdit && !local && offline.reason}
       <MutationError error={remove.error} />
 
       {ins.score && <ScoreList score={ins.score} title={t('score.inspectionTitle')} />}
@@ -173,7 +200,7 @@ export function InspectionDetailPage() {
         <ActionList actions={ins.actions} />
       </section>
 
-      {canEdit && (
+      {canEdit && !local && (
         <ConfirmDialog
           open={confirming}
           title={t('inspection.deleteTitle')}

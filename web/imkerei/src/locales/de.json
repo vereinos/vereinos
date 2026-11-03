@@ -30,7 +30,7 @@
     "signIn": "Anmelden"
   },
   "offline": {
-    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Runde, Sammel-Durchsicht, neue Durchsichten, Schnellkontrollen und geplante Durchsichten speichern auf dem Gerät und übertragen später; alles andere geht erst wieder mit Netz.",
+    "banner": "Keine Verbindung. Du siehst, was schon geladen ist. Runde, Sammel-Durchsicht, neue und geänderte Durchsichten, Schnellkontrollen und geplante Durchsichten speichern auf dem Gerät und übertragen später; alles andere geht erst wieder mit Netz.",
     "reason": "Ohne Netz geht Speichern und Löschen nicht.",
     "snapshot": "Ohne Netz – Stand vom {{time}}",
     "noRound": "Die Runde dieses Standes ist auf diesem Gerät nicht gespeichert.",
@@ -211,7 +211,16 @@
       "notes": "Notizen"
     },
     "deleteTextFrames": "Die Durchsicht vom {{date}} wird mit ihren Aktionen endgültig gelöscht.",
-    "revertFrames": "Rähmchen von den Zargen zurücknehmen"
+    "revertFrames": "Rähmchen von den Zargen zurücknehmen",
+    "offline": {
+      "recent": "Letzte Durchsichten",
+      "pending": "wartet",
+      "conflict": "Konflikt",
+      "editQueued": "Änderung ohne Netz gespeichert – wird später übertragen.",
+      "locked": "Eine Änderung dieser Durchsicht wurde nicht angenommen, weil sie inzwischen anderswo geändert wurde. Kläre das zuerst in der Warteschlange.",
+      "toQueue": "Zur Warteschlange",
+      "recentHint": "Ohne Netz nur die letzten Durchsichten auf diesem Gerät."
+    }
   },
   "observation": {
     "title": "Beobachtungen",
@@ -776,7 +785,8 @@
     "kind": {
       "inspection": {
         "create": "Durchsicht",
-        "update": "Durchsicht abschließen"
+        "update": "Durchsicht abschließen",
+        "edit": "Durchsicht ändern"
       },
       "quickCheck": {
         "create": "Schnellkontrolle"
@@ -811,7 +821,9 @@
       "other": "Vom Server abgelehnt",
       "retry": "Noch nicht übertragen – neuer Versuch folgt",
       "planClosed": "Durchsicht ist inzwischen erledigt oder abgesagt",
-      "planGone": "Durchsicht gibt es nicht mehr"
+      "planGone": "Durchsicht gibt es nicht mehr",
+      "inspectionChanged": "Die Durchsicht wurde inzwischen anderswo geändert",
+      "inspectionGone": "Die Durchsicht gibt es nicht mehr"
     },
     "sendNow": "Jetzt senden",
     "again": "Neu erfassen",
@@ -820,7 +832,22 @@
     "discardText": "{{kind}} für {{name}} wird nicht übertragen und von diesem Gerät gelöscht.",
     "batch": "Sammel-Durchsicht",
     "discardGroupText_one": "{{kind}} „{{name}}“ wird nicht übertragen und von diesem Gerät gelöscht, mit {{count}} weiteren Schritt dieser Sammel-Durchsicht.",
-    "discardGroupText_other": "{{kind}} „{{name}}“ wird nicht übertragen und von diesem Gerät gelöscht, mit {{count}} weiteren Schritten dieser Sammel-Durchsicht."
+    "discardGroupText_other": "{{kind}} „{{name}}“ wird nicht übertragen und von diesem Gerät gelöscht, mit {{count}} weiteren Schritten dieser Sammel-Durchsicht.",
+    "takeServer": "Server-Stand übernehmen",
+    "applyMine": "Meine Änderung anwenden",
+    "applyTitle": "Meine Änderung anwenden?",
+    "applyText": "Deine Änderung ersetzt den aktuellen Stand auf dem Server bei: {{fields}}.",
+    "applyNone": "Deine Änderung entspricht dem aktuellen Stand auf dem Server.",
+    "apply": "Anwenden",
+    "loadFailed": "Der aktuelle Stand ließ sich nicht laden. Bitte versuche es noch einmal.",
+    "field": {
+      "date": "Datum",
+      "status": "Status",
+      "notes": "Notizen",
+      "observations": "Beobachtungen",
+      "weather": "Wetter",
+      "actions": "Aktionen"
+    }
   },
   "foreignEntries": {
     "title": "Einträge eines anderen Kontos",

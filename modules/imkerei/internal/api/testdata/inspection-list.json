@@ -128,7 +128,8 @@
         "createdByUserName": "Anna Imkerin"
       }
     ],
-    "createdByUserName": "Anna Imkerin"
+    "createdByUserName": "Anna Imkerin",
+    "updatedAt": "2026-10-26T12:31:00.000Z"
   },
   {
     "id": "00000000-0000-4000-8000-000000000007",
@@ -169,6 +170,7 @@
       "confidence": 0.3333333333333333
     },
     "actions": [],
-    "createdByUserName": "Bernd Bienenfreund"
+    "createdByUserName": "Bernd Bienenfreund",
+    "updatedAt": "2026-10-26T12:30:00.000Z"
   }
 ]

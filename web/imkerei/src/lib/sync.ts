@@ -27,6 +27,7 @@ import {
   withSyncLock,
 } from './queue';
 import { batchOf, submit } from './save';
+import { followUpdate } from './insp-local';
 
 export const SYNC_EVERY_MS = 30_000;
 const FIRST_WAIT_MS = 30_000;
@@ -63,8 +64,13 @@ let options: SyncOptions = {};
 /** The account this tab bound with /api/me; null before (nothing goes). */
 let account: string | null = null;
 let running: Promise<void> | null = null;
-/** An entry came while a run was on (syncNow with added): one more run follows, as that run may not have seen it. */
+/**
+ * An entry came while a run was on (syncNow with added), or a run with
+ * force was asked for: one more run follows, as that run may not have seen
+ * it or waited on its wait; againForce keeps the force for it.
+ */
 let again = false;
+let againForce = false;
 
 const send = (e: QueueEntry, bound: string) =>
   (options.send ?? ((x: QueueEntry, a: string) => submit(x, { signIn: false, account: a })))(e, bound);
@@ -90,8 +96,9 @@ async function run(force: boolean): Promise<void> {
       setQueueState({ sending: true });
       if (!(await updateCommand({ ...e, state: 'sending' }))) continue;
       let status = 200;
+      let answer: unknown;
       try {
-        await send(e, bound);
+        answer = await send(e, bound);
       } catch (err) {
         status = err instanceof ApiError ? err.status : 0;
       }
@@ -99,6 +106,8 @@ async function run(force: boolean): Promise<void> {
       if (result === 'done') {
         // A step of a batch inspection lands in its base at once, so the view does not jump back.
         const batch = e.group === undefined ? null : batchOf(e);
+        // An edit lands in its inspection on the device first, so the view does not jump back either.
+        await followUpdate(e, answer).catch(() => undefined);
         if (batch === null) await removeCommand(e.id);
         else await removeCommandInto<StoredBatch>(e.id, batchKey(batch), (b) => applyStep(b, e));
         saved = true;
@@ -134,7 +143,8 @@ async function run(force: boolean): Promise<void> {
 export function syncNow({ force = false, added = false }: { force?: boolean; added?: boolean } = {}): Promise<void> {
   if (account === null || queueState().paused || !navigator.onLine) return Promise.resolve();
   if (running) {
-    if (added) again = true;
+    if (added || force) again = true;
+    if (force) againForce = true;
     return running;
   }
   // Another tab sends already (or binds another account): this one leaves it.
@@ -145,8 +155,10 @@ export function syncNow({ force = false, added = false }: { force?: boolean; add
     .finally(() => {
       running = null;
       if (again) {
+        const forced = againForce;
         again = false;
-        void syncNow();
+        againForce = false;
+        void syncNow({ force: forced });
       }
     });
   return running;
@@ -158,6 +170,18 @@ export async function sendAgain(id: string): Promise<void> {
   if (e) await updateCommand({ ...e, state: 'waiting', status: undefined, nextTryAt: 0 });
   await refreshQueue();
   await syncNow({ force: true });
+}
+
+/**
+ * "Meine Änderung anwenden": the edit goes again on top of the inspection
+ * as the module has it now (updatedAt), after the person saw what it
+ * overwrites.
+ */
+export async function sendOver(id: string, updatedAt: string): Promise<void> {
+  const e = (await listCommands()).find((x) => x.id === id);
+  if (!e) return;
+  await updateCommand({ ...e, body: { ...e.body, ifUpdatedAt: updatedAt } });
+  await sendAgain(id);
 }
 
 /**
@@ -221,4 +245,5 @@ export function resetSync(): void {
   account = null;
   running = null;
   again = false;
+  againForce = false;
 }

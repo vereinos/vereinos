@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Badge } from '@vereinos/ui/components/badge';
 import type { ApiaryRole, HiveStatus, InspectionStatus } from '@/types';
 
@@ -17,4 +18,18 @@ export function InspectionStatusBadge({ status }: { status: InspectionStatus }) 
   const { t } = useTranslation();
   const variant = status === 'COMPLETED' ? 'default' : status === 'OVERDUE' ? 'destructive' : 'outline';
   return <Badge variant={variant}>{t(`inspectionStatus.${status}`)}</Badge>;
+}
+
+/** An inspection on the device: "wartet" while its edit waits, "Konflikt" links to the queue. Text, not only colour. */
+export function EditMark({ pending, conflict }: { pending: boolean; conflict: boolean }) {
+  const { t } = useTranslation();
+  if (conflict) {
+    return (
+      <Link to="/queue" className="text-body-large text-error inline-flex min-h-12 items-center font-medium underline underline-offset-4">
+        {t('inspection.offline.conflict')}
+      </Link>
+    );
+  }
+  if (pending) return <Badge variant="outline">{t('inspection.offline.pending')}</Badge>;
+  return null;
 }

@@ -219,6 +219,12 @@ export interface Inspection {
   score?: Score;
   actions: Action[];
   createdByUserName: string | null;
+  temperature?: number | null;
+  weatherConditions?: string | null;
+  /** When it was changed last; a PATCH sends it back as ifUpdatedAt. */
+  updatedAt?: string;
+  /** Set when it comes from the device (lib/insp-local.ts): when the snapshot was stored. */
+  offlineAt?: string;
 }
 
 /**

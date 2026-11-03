@@ -109,7 +109,16 @@ export const api = {
   deleteHivePermanently: (hiveId: string) => request<void>('DELETE', `/api/hives/${id(hiveId)}/permanent`),
 
   inspections: (hiveId: string) => request<Inspection[]>('GET', `/api/inspections?hiveId=${id(hiveId)}`),
-  inspection: (inspectionId: string) => request<Inspection>('GET', `/api/inspections/${id(inspectionId)}`),
+  inspection: (inspectionId: string, account?: string) =>
+    request<Inspection>('GET', `/api/inspections/${id(inspectionId)}`, undefined, as(account)),
+  /** The completed inspections of an apiary since since, newest first, for the snapshot insp:<apiaryId>. */
+  completedOfApiary: (apiaryId: string, since: Date, account?: string) =>
+    request<Inspection[]>(
+      'GET',
+      `/api/inspections?apiaryId=${id(apiaryId)}&status=COMPLETED&startDate=${id(since.toISOString())}`,
+      undefined,
+      as(account),
+    ),
   /** Without revertFrames the boxes stay as they are; with it the frames of its FRAME actions go back. */
   deleteInspection: (inspectionId: string, revertFrames = false) =>
     request<void>('DELETE', `/api/inspections/${id(inspectionId)}${revertFrames ? '?revertFrames=true' : ''}`),
@@ -182,7 +191,8 @@ export const api = {
     request<unknown>('DELETE', `/api/hives/${id(motherId)}/splits/${id(splitId)}${force ? '?force=true' : ''}`),
 
   /** At an apiary of someone else: the feed types of its keeper (from EDITOR on, else []). */
-  feedTypes: (apiaryId: string) => request<UserFeedType[]>('GET', `/api/users/feed-types?apiaryId=${id(apiaryId)}`),
+  feedTypes: (apiaryId: string, account?: string) =>
+    request<UserFeedType[]>('GET', `/api/users/feed-types?apiaryId=${id(apiaryId)}`, undefined, as(account)),
   /** The own feed types by label, archived ones too (no apiaryId). */
   ownFeedTypes: () => request<UserFeedType[]>('GET', '/api/users/feed-types'),
   /** POST never sends archived: the server refuses it there. */

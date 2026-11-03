@@ -119,6 +119,7 @@ export function inspection(over: Partial<Inspection> = {}): Inspection {
     score: NO_SCORE,
     actions: [],
     createdByUserName: 'Anna Imkerin',
+    updatedAt: '2026-10-25T12:00:00.000Z',
     ...over,
   };
 }
@@ -218,6 +219,13 @@ export class FakeServer {
   /** Bodies of the writing calls, as sent. */
   sent: { method: string; path: string; body: Body | undefined }[] = [];
   private next = 1;
+  private clock = 0;
+
+  /** updated_at of a change: rises at least 1 ms per change, as the clock may stand in a test. */
+  private stamp(): string {
+    this.clock = Math.max(Date.now(), this.clock + 1);
+    return new Date(this.clock).toISOString();
+  }
 
   readonly fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'https://imkerei.example');
@@ -355,6 +363,7 @@ export class FakeServer {
       id: b.id ?? this.id('i'),
       notes: b.notes || null,
       score: scoreOf(observations),
+      updatedAt: this.stamp(),
     });
     ins.actions = (b.actions ?? []).map((a) => this.stored(a, h, { inspectionId: ins.id, date: ins.date }));
     this.inspections.unshift(ins);
@@ -786,7 +795,23 @@ export class FakeServer {
       if (!ins) return notFound;
       if (method === 'GET') return json(ins);
       if (method === 'PATCH') {
-        const { actions, ifOpen, ...b } = body as unknown as Partial<Omit<Inspection, 'actions'>> & { actions?: ActionInput[]; ifOpen?: boolean };
+        const { actions, ifOpen, ifUpdatedAt, ...b } = body as unknown as Partial<Omit<Inspection, 'actions'>> & {
+          actions?: ActionInput[];
+          ifOpen?: boolean;
+          ifUpdatedAt?: string;
+        };
+        const answer = () => json({ id: ins.id, hiveId: ins.hiveId, status: ins.status, date: ins.date, isAllDay: ins.isAllDay, updatedAt: ins.updatedAt });
+        // ifUpdatedAt (2g-ii-c-ii-a): changed since, a repeat of the same is 200, any other change 409.
+        if (ifUpdatedAt !== undefined && ifUpdatedAt !== ins.updatedAt) {
+          const same =
+            actions === undefined &&
+            (b.notes === undefined || (b.notes || null) === ins.notes) &&
+            (b.date === undefined || Date.parse(b.date) === Date.parse(ins.date)) &&
+            (b.status === undefined || b.status === ins.status) &&
+            (b.observations === undefined || JSON.stringify({ ...ins.observations, ...b.observations }) === JSON.stringify(ins.observations));
+          if (!same) return json({ statusCode: 409, message: 'inspection has changed' }, 409);
+          return answer();
+        }
         // ifOpen (2g-ii-d): an inspection no longer planned stays; a repeat of the same is 200, any other change 409.
         if (ifOpen && ins.status !== 'SCHEDULED' && ins.status !== 'OVERDUE') {
           const same =
@@ -805,7 +830,8 @@ export class FakeServer {
           this.applyFrames(h, this.frames(ins.actions) - before);
           this.recomputeStatus(h);
         }
-        return json({ id: ins.id, hiveId: ins.hiveId, status: ins.status, date: ins.date, isAllDay: ins.isAllDay });
+        ins.updatedAt = this.stamp();
+        return answer();
       }
       if (method === 'DELETE') {
         if (url.searchParams.get('revertFrames') === 'true') {
@@ -922,13 +948,19 @@ export class FakeServer {
           ...this.stored(input, h, { inspectionId: hit.action.inspectionId ?? null, date: date ?? hit.action.date }),
           id: hit.action.id,
         };
-        if (hit.inspection) this.applyFrames(h, this.frames([next]) - this.frames([hit.action]));
+        if (hit.inspection) {
+          this.applyFrames(h, this.frames([next]) - this.frames([hit.action]));
+          hit.inspection.updatedAt = this.stamp();
+        }
         hit.list.splice(at, 1, next);
         this.recomputeStatus(h);
         return json(next);
       }
       if (method === 'DELETE') {
-        if (hit.inspection) this.applyFrames(h, -this.frames([hit.action]));
+        if (hit.inspection) {
+          this.applyFrames(h, -this.frames([hit.action]));
+          hit.inspection.updatedAt = this.stamp();
+        }
         hit.list.splice(at, 1);
         this.recomputeStatus(h);
         return json({ message: 'Action deleted successfully' });

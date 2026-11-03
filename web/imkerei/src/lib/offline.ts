@@ -1,7 +1,9 @@
 // What the app keeps to start without network (2g-i): the bound account and
 // its rights (meta), and snapshots of the apiaries (ID, name, role) and of
-// their rounds. Never coordinates, place or notes; only the server decides
-// on rights, the stored ones only steer what the UI offers.
+// their rounds. Never coordinates or place, and notes only of the latest
+// inspections of each hive, to edit them without network (insp:, decision
+// of 2026-11-03); never authors. Only the server decides on rights, the
+// stored ones only steer what the UI offers.
 import {
   type ApiaryList,
   type ApiaryRole,
@@ -13,9 +15,11 @@ import {
   RIGHT_WRITE,
   type Round,
   type RoundHive,
+  type UserFeedType,
 } from '@/types';
 import { batchOnly, projectBatch, type StoredBatch } from './batch-local';
 import { localDay } from './format';
+import { inspKey, type StoredInspection, storedOnly } from './insp-local';
 import {
   batchGroup,
   batchKey,
@@ -39,6 +43,14 @@ const APIARIES = 'apiaries';
 const roundKey = (apiaryId: string) => `round:${apiaryId}`;
 const hivesKey = (apiaryId: string) => `hives:${apiaryId}`;
 export const plansKey = (apiaryId: string) => `plan:${apiaryId}`;
+export { inspKey };
+export const feedKey = (apiaryId: string) => `feed:${apiaryId}`;
+/** Of each hive the newest completed inspections, at most this many … */
+export const INSPECTIONS_PER_HIVE = 3;
+/** … from this many days back … */
+export const INSPECTION_DAYS = 90;
+/** … and at most this many of an apiary. */
+export const MAX_INSPECTIONS = 300;
 /** At most this many planned inspections of an apiary are kept, the oldest first. */
 export const MAX_PLANS = 100;
 /** At most this many open batch inspections are kept, the newest first. */
@@ -127,14 +139,14 @@ async function ownStore(): Promise<boolean> {
 
 const editable = (role: ApiaryRole) => role === 'OWNER' || role === 'EDITOR';
 
-/** Keeps ID, name and role of each apiary; rounds, hives and plans of apiaries no longer listed go. */
+/** Keeps ID, name and role of each apiary; rounds, hives, plans, inspections and feed types of apiaries no longer listed go. */
 export async function saveApiaries(list: ApiaryList, now = new Date()): Promise<void> {
   if (!(await ownStore())) return;
   const apiaries: StoredApiary[] = list.apiaries.map(({ id, name, role }) => ({ id, name, role }));
   await putSnapshot({ key: APIARIES, at: now.toISOString(), data: apiaries });
-  const listed = new Set(apiaries.flatMap((a) => [roundKey(a.id), hivesKey(a.id), plansKey(a.id)]));
+  const listed = new Set(apiaries.flatMap((a) => [roundKey(a.id), hivesKey(a.id), plansKey(a.id), inspKey(a.id), feedKey(a.id)]));
   for (const key of await snapshotKeys()) {
-    if (/^(round|hives|plan):/.test(key) && !listed.has(key)) await removeSnapshot(key);
+    if (/^(round|hives|plan|insp|feed):/.test(key) && !listed.has(key)) await removeSnapshot(key);
   }
 }
 
@@ -227,17 +239,28 @@ export async function offlineRound(apiaryId: string, now = new Date()): Promise<
   };
 }
 
+/** What refreshRounds loads besides the round, each of an apiary. */
+export interface RoundLoaders {
+  hives?: (apiaryId: string) => Promise<Hive[]>;
+  plans?: (apiaryId: string) => Promise<Inspection[]>;
+  /** The completed inspections since the date given (INSPECTION_DAYS back). */
+  inspections?: (apiaryId: string, since: Date) => Promise<Inspection[]>;
+  feedTypes?: (apiaryId: string) => Promise<UserFeedType[]>;
+}
+
+/** The day INSPECTION_DAYS before now: older inspections are not kept. */
+export const inspectionsSince = (now: Date) => new Date(now.getTime() - INSPECTION_DAYS * 24 * 60 * 60 * 1000);
+
 /**
- * After the apiaries loaded: the rounds, active hives and planned
- * inspections of up to 20 apiaries the person may inspect, at most every
- * 15 minutes. Failures leave the old snapshots.
+ * After the apiaries loaded: the rounds, active hives, planned and latest
+ * inspections and feed types of up to 20 apiaries the person may inspect,
+ * at most every 15 minutes. Failures leave the old snapshots.
  */
 export async function refreshRounds(
   list: ApiaryList,
   load: (apiaryId: string) => Promise<Round>,
   now = new Date(),
-  loadHives?: (apiaryId: string) => Promise<Hive[]>,
-  loadPlans?: (apiaryId: string) => Promise<Inspection[]>,
+  loaders: RoundLoaders = {},
 ): Promise<void> {
   try {
     const meta = await getMeta();
@@ -247,8 +270,10 @@ export async function refreshRounds(
     for (const a of list.apiaries.filter((x) => editable(x.role)).slice(0, MAX_ROUNDS)) {
       try {
         await saveRound(await load(a.id), now);
-        if (loadHives) await saveHives(a.id, await loadHives(a.id), now);
-        if (loadPlans) await savePlans(a.id, await loadPlans(a.id), now);
+        if (loaders.hives) await saveHives(a.id, await loaders.hives(a.id), now);
+        if (loaders.plans) await savePlans(a.id, await loaders.plans(a.id), now);
+        if (loaders.inspections) await saveInspections(a.id, await loaders.inspections(a.id, inspectionsSince(now)), now);
+        if (loaders.feedTypes) await saveFeedTypes(a.id, await loaders.feedTypes(a.id), now);
       } catch {
         return;
       }
@@ -279,6 +304,61 @@ export async function savePlans(apiaryId: string, list: StoredPlan[], now = new 
     .slice(0, MAX_PLANS)
     .map((p) => ({ id: p.id, hiveId: p.hiveId, date: p.date, isAllDay: p.isAllDay }));
   await putSnapshot({ key: plansKey(apiaryId), at: now.toISOString(), data });
+}
+
+/**
+ * The latest completed inspections of an apiary for viewing and editing
+ * them without network: of each hive the INSPECTIONS_PER_HIVE newest of the
+ * last INSPECTION_DAYS days, at most MAX_INSPECTIONS, without authors.
+ */
+export async function saveInspections(apiaryId: string, list: Inspection[], now = new Date()): Promise<void> {
+  if (!(await ownStore())) return;
+  const since = inspectionsSince(now).getTime();
+  const perHive = new Map<string, number>();
+  const data: StoredInspection[] = [];
+  for (const i of [...list].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))) {
+    if (i.status !== 'COMPLETED' || Date.parse(i.date) < since || data.length >= MAX_INSPECTIONS) continue;
+    const n = perHive.get(i.hiveId) ?? 0;
+    if (n >= INSPECTIONS_PER_HIVE) continue;
+    perHive.set(i.hiveId, n + 1);
+    data.push(storedOnly(i));
+  }
+  await putSnapshot({ key: inspKey(apiaryId), at: now.toISOString(), data });
+}
+
+/**
+ * After the inspection was read anew ("Server-Stand übernehmen"): it
+ * replaces the one in insp:, or goes when it is gone (null) or no longer
+ * completed. Only where it is kept already.
+ */
+export async function refreshInspection(id: string, current: Inspection | null): Promise<void> {
+  if (!(await ownStore())) return;
+  for (const key of await snapshotKeys()) {
+    if (!key.startsWith('insp:')) continue;
+    const snap = await getSnapshot<StoredInspection[]>(key);
+    if (!snap?.data.some((i) => i.id === id)) continue;
+    const data = snap.data.flatMap((i) => (i.id !== id ? [i] : current?.status === 'COMPLETED' ? [storedOnly(current)] : []));
+    await putSnapshot({ ...snap, data });
+  }
+}
+
+/** The feed types usable at an apiary, archived ones too: an old feeding names them. */
+export async function saveFeedTypes(apiaryId: string, list: UserFeedType[], now = new Date()): Promise<void> {
+  if (!(await ownStore())) return;
+  const data: UserFeedType[] = list.map((f) => ({
+    id: f.id,
+    label: f.label,
+    form: f.form,
+    density: f.density,
+    sugarContent: f.sugarContent,
+    archived: f.archived,
+  }));
+  await putSnapshot({ key: feedKey(apiaryId), at: now.toISOString(), data });
+}
+
+/** The feed types of an apiary from feed:<apiaryId>, null without a fresh snapshot. */
+export async function offlineFeedTypes(apiaryId: string, now = new Date()): Promise<UserFeedType[] | null> {
+  return (await freshSnapshot<UserFeedType[]>(feedKey(apiaryId), now))?.data ?? null;
 }
 
 /** The minimal hive of the snapshot: the stored fields, an empty score and when the snapshot was taken. */

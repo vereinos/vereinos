@@ -81,9 +81,17 @@ export function createInspectionCommand(input: InspectionCreate): SaveCommand {
   return command('inspection.create', 'POST', '/api/inspections', plain({ ...input, id: input.id ?? newId() }));
 }
 
-export function updateInspectionCommand(id: string, patch: Partial<Omit<InspectionInput, 'hiveId'>>): SaveCommand {
-  return command('inspection.update', 'PATCH', `/api/inspections/${encodeURIComponent(id)}`, plain(patch));
+/**
+ * PATCH /api/inspections/{id}. ifUpdatedAt, the updatedAt the edit started
+ * from: the module answers 409 when someone changed the inspection since,
+ * instead of overwriting that change.
+ */
+export function updateInspectionCommand(id: string, patch: Partial<Omit<InspectionInput, 'hiveId'>>, ifUpdatedAt?: string): SaveCommand {
+  return command('inspection.update', 'PATCH', `/api/inspections/${encodeURIComponent(id)}`, plain({ ...patch, ifUpdatedAt }));
 }
+
+/** An edit of an existing inspection (with ifUpdatedAt), not the completion of a planned one by the round. */
+export const isEdit = (cmd: Pick<SaveCommand, 'kind' | 'body'>) => cmd.kind === 'inspection.update' && typeof cmd.body.ifUpdatedAt === 'string';
 
 /** A planned inspection: always SCHEDULED, an ID of its own like a new inspection. */
 export type PlanInput = { hiveId: string; date: string; isAllDay: boolean; notes?: string; id?: string };
