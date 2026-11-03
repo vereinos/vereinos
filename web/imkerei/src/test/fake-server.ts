@@ -15,10 +15,12 @@ import {
   type Hive,
   type HiveStatus,
   type Inspection,
+  type KeeperProfile,
   type Me,
   type Observations,
   type Place,
   type QuickCheck,
+  RIGHT_PRINT,
   RIGHT_READ,
   RIGHT_WRITE,
   type Round,
@@ -268,6 +270,8 @@ export class FakeServer {
   keepers: Record<string, string> = {};
   /** The tombstones of inspections deleted with a command id: inspection id to command id. */
   deletions = new Map<string, string>();
+  /** The keeper data of the session (GET/PUT /api/users/keeper-profile); all null without a row. */
+  keeperProfile: KeeperProfile = { name: null, address: null, registrationNumber: null, updatedAt: null };
   /** POST /logout ended the session of the module. */
   loggedOut = false;
   /** Bodies of the writing calls, as sent. */
@@ -757,6 +761,21 @@ export class FakeServer {
     return json({ statusCode: 404, message: 'Not Found' }, 404);
   }
 
+  /** /api/users/keeper-profile as apiRight(RightRecords): 403 without the right; PUT replaces, all null deletes. */
+  private keeperRoute(method: string, body: Body | undefined): Response {
+    if (!this.me.rights.includes(RIGHT_PRINT)) return json({ statusCode: 403, message: 'Forbidden' }, 403);
+    if (method === 'GET') return json(this.keeperProfile);
+    if (method !== 'PUT') return json({ statusCode: 405, message: 'Method Not Allowed' }, 405);
+    const value = (k: string) => {
+      const v = body?.[k];
+      return typeof v === 'string' && v.trim() !== '' ? v.trim() : null;
+    };
+    const p = { name: value('name'), address: value('address'), registrationNumber: value('registrationNumber') };
+    const empty = p.name === null && p.address === null && p.registrationNumber === null;
+    this.keeperProfile = { ...p, updatedAt: empty ? null : this.stamp() };
+    return json(this.keeperProfile);
+  }
+
   private route(method: string, url: URL, body: Body | undefined): Response {
     const p = url.pathname.split('/').filter(Boolean);
     const notFound = json({ statusCode: 404, message: 'Not Found' }, 404);
@@ -1029,6 +1048,7 @@ export class FakeServer {
     }
 
     if (kind === 'users' && id === 'feed-types') return this.feedTypeRoute(method, url, p[3], body);
+    if (kind === 'users' && id === 'keeper-profile' && !p[3]) return this.keeperRoute(method, body);
     if (kind === 'treatment-products') return this.productRoute(method, url, id, body);
 
     if (kind === 'actions') {

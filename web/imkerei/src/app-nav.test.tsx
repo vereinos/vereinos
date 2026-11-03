@@ -70,8 +70,8 @@ describe('module menu', () => {
   it.each([
     ['read and write', [RIGHT_READ, RIGHT_WRITE], ['Stände', 'Völker', 'Futtersorten', 'Behandlungsmittel']],
     ['read only', [RIGHT_READ], ['Stände', 'Völker', 'Futtersorten', 'Behandlungsmittel']],
-    ['read and print (nothing more yet)', [RIGHT_READ, PRINT], ['Stände', 'Völker', 'Futtersorten', 'Behandlungsmittel']],
-    ['without the right to read', [RIGHT_WRITE, PRINT], []],
+    ['read and print', [RIGHT_READ, PRINT], ['Stände', 'Völker', 'Futtersorten', 'Behandlungsmittel', 'Bestandsbuch']],
+    ['print without the right to read', [RIGHT_WRITE, PRINT], ['Bestandsbuch']],
     ['no rights', [], []],
   ])('entries follow the rights: %s', async (_, rights, want) => {
     const server = seeded();
@@ -95,6 +95,14 @@ describe('module menu', () => {
     seeded();
     const app = await renderApp({ path });
     expect(active(app)).toEqual(want);
+  });
+
+  it.each(['/medicine-records', '/medicine-records/keeper-profile'])('on %s the medicine record is active', async (path) => {
+    const server = seeded();
+    server.me = { ...server.me, rights: [RIGHT_READ, PRINT] };
+    const app = await renderApp({ path });
+    expect(active(app)).toEqual(['Bestandsbuch']);
+    expect(entries(app).at(-1)).toEqual({ label: 'Bestandsbuch', href: '/medicine-records', icon: 'description', current: 'page' });
   });
 
   it('follows the route when it changes', async () => {

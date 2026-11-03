@@ -12,6 +12,8 @@ import type {
   HiveInput,
   HiveSettings,
   Inspection,
+  KeeperProfile,
+  KeeperProfileInput,
   Me,
   PlaceList,
   QuickCheck,
@@ -215,4 +217,8 @@ export const api = {
     request<TreatmentProduct>('PUT', `/api/treatment-products/${id(productId)}`, input),
   /** Treatments keep name and withdrawal period; only the link goes. */
   deleteTreatmentProduct: (productId: string) => request<void>('DELETE', `/api/treatment-products/${id(productId)}`),
+
+  /** Always the session's own keeper data; there is no parameter for another person. */
+  keeperProfile: () => request<KeeperProfile>('GET', '/api/users/keeper-profile'),
+  saveKeeperProfile: (input: KeeperProfileInput) => request<KeeperProfile>('PUT', '/api/users/keeper-profile', input),
 };

@@ -71,6 +71,7 @@ import type {
   HiveInput,
   HiveSettings,
   Inspection,
+  KeeperProfileInput,
   Me,
   Round,
   SplitInput,
@@ -134,6 +135,7 @@ export const keys = {
   treatmentProductsAt: (apiaryId: string) => ['treatment-products', apiaryId] as const,
   /** Apiary IDs are UUIDs, so 'own' never clashes with treatmentProductsAt. */
   ownTreatmentProducts: ['treatment-products', 'own'] as const,
+  keeperProfile: ['keeper-profile'] as const,
 };
 
 /**
@@ -1241,5 +1243,26 @@ export function useDeleteTreatmentProduct() {
   return useMutation({
     mutationFn: (id: string) => api.deleteTreatmentProduct(id),
     onSuccess: () => invalidateTreatmentProducts(qc),
+  });
+}
+
+/**
+ * The keeper data for the head of the medicine record. Name and address are
+ * personal: gcTime 0 keeps them in memory only while a page shows them,
+ * and nothing writes them to the offline store. Offline it does not load.
+ */
+export function useKeeperProfile({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: keys.keeperProfile, queryFn: api.keeperProfile, gcTime: 0, enabled });
+}
+
+/** Online only, never through the offline queue. */
+export function useSaveKeeperProfile() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: KeeperProfileInput) => api.saveKeeperProfile(input),
+    onSuccess: (saved) => {
+      qc.setQueryData(keys.keeperProfile, saved);
+      return qc.invalidateQueries({ queryKey: keys.keeperProfile });
+    },
   });
 }
