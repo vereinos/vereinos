@@ -5,14 +5,14 @@
 import { Archive, ArchiveRestore, ClipboardPlus, Layers, Pencil, Split, Trash2 } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Alert, AlertDescription, AlertTitle } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import {
   useApiary,
   useArchiveHive,
   useDeleteHivePermanently,
-  useHive,
+  useFormHive,
   useInspections,
   useRestoreHive,
 } from '@/api/hooks';
@@ -20,6 +20,7 @@ import { HiveStatusBadge, InspectionStatusBadge } from '@/components/badges';
 import { BoxStack } from '@/components/box-stack';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { HiveActions } from '@/components/hive-actions';
+import { SnapshotHint } from '@/components/offline-apiaries';
 import { PageHeader } from '@/components/page';
 import { useOfflineReason } from '@/components/offline-reason';
 import { PlannedInspections } from '@/components/planning';
@@ -29,7 +30,8 @@ import { ErrorView, Loading, MutationError, statusOf } from '@/components/states
 import { dropSplitDraft, loadSplitDraft, type SplitDraft } from '@/lib/drafts';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
 import { usePermissions } from '@/lib/permissions';
-import type { Hive } from '@/types';
+import { useQueue } from '@/lib/queue';
+import type { Apiary, Hive } from '@/types';
 import { broodBoxes } from './split-wizard';
 
 /** Mother and offspring, as far as the server shows them to the reader. */
@@ -90,14 +92,69 @@ function SplitReminder({ hiveId, draft, onDrop }: { hiveId: string; draft: Split
   );
 }
 
+/** Router state of the hive page after the inspection form saved into the offline queue. */
+export interface HiveDetailState {
+  queuedInspection?: boolean;
+}
+
+/**
+ * The hive page without network, from the snapshot (hives:*): only name,
+ * status and the steps that work offline. Score, boxes, inspections,
+ * actions, planning, lineage, splits, editing and archiving need the
+ * network.
+ */
+function OfflineHiveView({ hive, apiary, announcement, onQuickCheck }: { hive: Hive; apiary?: Apiary; announcement: string; onQuickCheck: (queued: boolean) => void }) {
+  const { t } = useTranslation();
+  const { editHives } = usePermissions();
+  const { entries } = useQueue();
+  const waiting = entries.filter((e) => e.hiveId === hive.id).length;
+  const canEdit = editHives(apiary?.role);
+  return (
+    <>
+      <PageHeader
+        title={hive.name}
+        crumbs={[
+          { label: t('nav.apiaries'), to: '/apiaries' },
+          { label: apiary?.name ?? t('nav.apiary'), to: `/apiaries/${hive.apiaryId}` },
+          { label: hive.name },
+        ]}
+        subtitle={<HiveStatusBadge status={hive.status} />}
+      />
+      <SnapshotHint at={hive.offlineAt!} />
+      <p role="status" className="text-body-large">
+        {announcement}
+      </p>
+      {canEdit && apiary && (
+        <div className="flex flex-wrap gap-2">
+          <Button asChild>
+            <Link to={`/hives/${hive.id}/inspections/create`}>
+              <ClipboardPlus aria-hidden="true" />
+              {t('inspection.create')}
+            </Link>
+          </Button>
+          <QuickCheckButton hiveId={hive.id} apiaryId={hive.apiaryId} hiveName={hive.name} apiaryName={apiary.name} onSaved={onQuickCheck} />
+        </div>
+      )}
+      {waiting > 0 && (
+        <Link to="/queue" className="text-body-large text-primary inline-flex min-h-12 items-center self-start underline-offset-4 hover:underline">
+          {t('hive.offline.waiting', { count: waiting })}
+        </Link>
+      )}
+      <p className="text-body-medium text-on-surface-variant">{t('hive.offline.onlyOnline')}</p>
+    </>
+  );
+}
+
 export function HiveDetailPage() {
   const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   // Without network the buttons in the header say why they are off.
   const offline = useOfflineReason();
   const online = offline.online;
-  const hive = useHive(id);
+  // Offline a minimal hive from the snapshot (offlineAt), never under keys.hive.
+  const hive = useFormHive(id);
   const apiary = useApiary(hive.data?.apiaryId);
   const inspections = useInspections(id);
   const archive = useArchiveHive(id);
@@ -110,6 +167,17 @@ export function HiveDetailPage() {
   // The local draft of a split; after dropping it, it is read again.
   const [draftVersion, setDraftVersion] = useState(0);
   const draft = useMemo(() => (draftVersion >= 0 ? loadSplitDraft(id) : null), [id, draftVersion]);
+  // What waits in the offline queue since the form or the quick check saved it there.
+  const [announcement, setAnnouncement] = useState('');
+  const queuedInspection = (location.state as HiveDetailState | null)?.queuedInspection === true;
+  const hiveName = hive.data?.name;
+  useEffect(() => {
+    if (!queuedInspection || hiveName === undefined) return;
+    setAnnouncement(t('hive.offline.inspectionQueued', { name: hiveName }));
+    // Said once: going back or reloading later does not say it again.
+    void navigate(location.pathname, { replace: true, state: null });
+  }, [queuedInspection, hiveName, t, navigate, location.pathname]);
+  const onQuickCheck = (queued: boolean) => setAnnouncement(queued ? t('hive.offline.quickCheckQueued', { name: hiveName }) : '');
   const gone = hive.isError && statusOf(hive.error) === 404;
   const archived = hive.data?.status === 'ARCHIVED';
   useEffect(() => {
@@ -123,6 +191,7 @@ export function HiveDetailPage() {
   if (hive.isError) return <ErrorView error={hive.error} retry={() => void hive.refetch()} />;
   const h = hive.data;
   const a = apiary.data;
+  if (h.offlineAt) return <OfflineHiveView hive={h} apiary={a} announcement={announcement} onQuickCheck={onQuickCheck} />;
   const isArchived = h.status === 'ARCHIVED';
   const canEdit = editHives(a?.role) && !isArchived;
   // Deleting for good only after archiving, and only for the keeper.
@@ -169,7 +238,7 @@ export function HiveDetailPage() {
           ) : (
             canEdit && (
               <>
-                <QuickCheckButton hiveId={h.id} apiaryId={h.apiaryId} hiveName={h.name} />
+                <QuickCheckButton hiveId={h.id} apiaryId={h.apiaryId} hiveName={h.name} apiaryName={a?.name ?? ''} onSaved={onQuickCheck} />
                 {canSplit ? (
                   <Button asChild variant="outline">
                     <Link to={`/hives/${h.id}/split`}>
@@ -203,6 +272,9 @@ export function HiveDetailPage() {
           )
         }
       />
+      <p role="status" className="text-body-large">
+        {announcement}
+      </p>
       {canEdit && !canSplit && (
         <p id={noBroodId} className="text-body-small text-on-surface-variant">
           {t('split.noBroodReason')}

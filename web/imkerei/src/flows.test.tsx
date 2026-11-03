@@ -208,15 +208,16 @@ describe('inspections', () => {
     expect(text).toContain('Garten am Bach');
   });
 
-  it('sends the same id again after a lost answer, a new one after a change', async () => {
+  // A lost answer (status 0) queues the command offline (inspection-offline.test.tsx).
+  it('sends the same id again after a failed answer, a new one after a change', async () => {
     const server = new FakeServer().install();
     server.apiaries = [apiary()];
     server.hives = [hive()];
     const app = await renderApp({ path: '/hives/h1/inspections/create' });
     await type(field<HTMLTextAreaElement>(app.container, 'Notizen'), 'erst');
-    server.fail['POST /api/inspections'] = 0;
+    server.fail['POST /api/inspections'] = 503;
     await submit(app.container, 'Speichern');
-    expect(app.container.querySelector('[role="alert"]')?.textContent).toBe('Keine Verbindung – erneut versuchen.');
+    expect(app.container.querySelector('[role="alert"]')).not.toBeNull();
     await submit(app.container, 'Speichern');
     await type(field<HTMLTextAreaElement>(app.container, 'Notizen'), 'anders');
     await submit(app.container, 'Speichern');

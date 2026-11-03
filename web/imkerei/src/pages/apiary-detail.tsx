@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@vereinos/ui/components/card';
-import { useApiary, useDeleteApiary, useHives, useRestoreHive } from '@/api/hooks';
+import { useApiary, useDeleteApiary, useHives, useKeepHives, useOfflineHives, useRestoreHive } from '@/api/hooks';
 import { HiveStatusBadge, RoleBadge } from '@/components/badges';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { OfflineRoundButton, SnapshotHint } from '@/components/offline-apiaries';
@@ -48,6 +48,34 @@ function HiveCard({ hive }: { hive: Hive }) {
         {score !== null && <span>{t('score.overallValue', { value: formatNumber(score, i18n.language) })}</span>}
       </CardContent>
     </Card>
+  );
+}
+
+/** The active hives of the snapshot without network: name, status and the link to the hive page. */
+function OfflineHives({ apiaryId }: { apiaryId: string }) {
+  const { t } = useTranslation();
+  const list = useOfflineHives(apiaryId, true);
+  const hives = list.data?.hives ?? [];
+  if (hives.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="hives-title">
+      <h2 id="hives-title" className="text-title-large">
+        {t('hive.listTitle')}
+      </h2>
+      <ul className="divide-outline-variant bg-surface-container-low flex flex-col divide-y rounded-large">
+        {hives.map((h) => (
+          <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 px-4">
+            <Link
+              to={`/hives/${h.id}`}
+              className="text-body-large text-primary inline-flex min-h-12 min-w-0 items-center break-words underline-offset-4 hover:underline"
+            >
+              {h.name}
+            </Link>
+            <HiveStatusBadge status={h.status} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -99,6 +127,8 @@ export function ApiaryDetailPage() {
   const remove = useDeleteApiary(id);
   const { editHives, manageApiary } = usePermissions();
   const [confirming, setConfirming] = useState(false);
+  // With network: the hives go on the device for the hive page and its form without network.
+  useKeepHives(apiary.data && !apiary.data.offline && editHives(apiary.data.role) ? id : undefined);
 
   if (apiary.isPending) return <Loading />;
   if (apiary.isError) return <ErrorView error={apiary.error} retry={() => void apiary.refetch()} />;
@@ -117,6 +147,7 @@ export function ApiaryDetailPage() {
             </Button>
           )}
         </div>
+        {editHives(a.role) && a.offline.hives && <OfflineHives apiaryId={a.id} />}
         {editHives(a.role) && <BatchSection apiaryId={a.id} apiaryName={a.name} />}
       </>
     );

@@ -18,7 +18,7 @@ import { z } from 'zod';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Textarea } from '@vereinos/ui/components/textarea';
-import { useApiary, useFeedTypes, useHive, useInspection, useSubmit } from '@/api/hooks';
+import { useApiary, useFeedTypes, useFormHive, useHive, useInspection, useSubmit } from '@/api/hooks';
 import { ActionDialog } from '@/components/action-form';
 import { ActionButtons, ActionItem } from '@/components/action-list';
 import { Field, selectClass } from '@/components/field';
@@ -29,6 +29,7 @@ import { formatDateTime, localDay, localTime, toInstant } from '@/lib/format';
 import { actionSummary, isEditable, toActionInput } from '@/lib/actions';
 import { createInspectionCommand, updateInspectionCommand } from '@/lib/save';
 import { usePermissions } from '@/lib/permissions';
+import type { HiveDetailState } from '@/pages/hive-detail';
 import {
   type ActionInput,
   ADDITIONAL_OBSERVATIONS,
@@ -480,7 +481,8 @@ export function InspectionCreatePage() {
   const { t } = useTranslation();
   const { hiveId = '' } = useParams();
   const navigate = useNavigate();
-  const hive = useHive(hiveId);
+  // Without network a minimal hive from the snapshot: enough for the form.
+  const hive = useFormHive(hiveId);
   const apiary = useApiary(hive.data?.apiaryId);
   const save = useSubmit();
   const { editHives } = usePermissions();
@@ -510,11 +512,22 @@ export function InspectionCreatePage() {
         onSubmit={(input) => {
           // The ID comes with the command: trying again after a lost answer stores it once.
           const body = { ...input, hiveId: h.id };
-          save.send('create', body, () => createInspectionCommand(body), {
-            onSuccess: (r) => navigate(`/inspections/${r.id}`),
-          });
+          // Without network (or an answer) it waits in the offline queue; the hive is its group.
+          save.send(
+            'create',
+            body,
+            () => createInspectionCommand(body),
+            {
+              onSuccess: (r) =>
+                r.queued
+                  ? navigate(`/hives/${h.id}`, { state: { queuedInspection: true } satisfies HiveDetailState })
+                  : navigate(`/inspections/${r.id}`),
+            },
+            { hiveId: h.id, hiveName: h.name, apiaryName: a.name },
+          );
         }}
         onCancel={() => navigate(`/hives/${h.id}`)}
+        queue
       />
     </>
   );

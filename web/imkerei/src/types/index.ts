@@ -110,6 +110,11 @@ export interface Hive {
   offspring?: HiveRef[];
   /** A PATCH with settings replaces all of them (hiveSettingsInput.settings). */
   settings?: HiveSettings;
+  /**
+   * Only in the client, never from the server: set when this is the minimal
+   * hive of the offline snapshot (lib/offline.ts), when it was stored (ISO).
+   */
+  offlineAt?: string;
 }
 
 /** When and how much is fed in autumn; this UI only sends it back as it came. */
