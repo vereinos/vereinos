@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_OBSERVATIONS, inspection, NO_SCORE } from '@/test/fake-server';
 import type { Inspection, Observations, Score } from '@/types';
-import { buildCharts, inPeriod, niceTicks, withValues } from './charts';
+import { buildCharts, inPeriod, niceTicks, segments, withValues } from './charts';
 
 const NOW = new Date('2026-11-02T09:00:00.000Z');
 
@@ -109,5 +109,26 @@ describe('withValues', () => {
     ['all', 4],
   ] as const)('%s counts the completed inspections with a value', (period, n) => {
     expect(withValues([...LIST, ins('e', '2026-10-01T10:00:00.000Z')], period, NOW)).toBe(n);
+  });
+});
+
+describe('segments', () => {
+  const at = (day: string) => ({ date: new Date(`${day}T10:00:00.000Z`), value: 1 });
+  it.each([
+    ['none', [], []],
+    ['one', ['2026-05-01'], [['2026-05-01']]],
+    ['60 days still join', ['2026-05-01', '2026-06-30'], [['2026-05-01', '2026-06-30']]],
+    ['61 days split', ['2026-05-01', '2026-07-01'], [['2026-05-01'], ['2026-07-01']]],
+    [
+      'a winter splits the seasons',
+      ['2025-08-01', '2025-09-01', '2026-04-01', '2026-04-20'],
+      [
+        ['2025-08-01', '2025-09-01'],
+        ['2026-04-01', '2026-04-20'],
+      ],
+    ],
+  ] as const)('%s', (_, days, runs) => {
+    const got = segments(days.map(at)).map((run) => run.map((p) => p.date.toISOString().slice(0, 10)));
+    expect(got).toEqual(runs);
   });
 });

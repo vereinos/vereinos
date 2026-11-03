@@ -1,7 +1,7 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/hive/hive-detail-page/charts (score, strength,
 // brood, stores and the choice of period), as plain data for own SVG charts.
-import { parseISO, subMonths } from 'date-fns';
+import { differenceInCalendarDays, parseISO, subMonths } from 'date-fns';
 import type { Inspection } from '@/types';
 
 export const PERIODS = ['6m', '12m', 'all'] as const;
@@ -114,4 +114,19 @@ export function buildCharts(list: readonly Inspection[], period: Period, now: Da
 /** How many inspections of the period have a value in any chart: a course needs two. */
 export function withValues(list: readonly Inspection[], period: Period, now: Date): number {
   return inPeriod(list, period, now).filter((ins) => DEFINITIONS.some((d) => d.keys.some((k) => d.value(ins, k) != null))).length;
+}
+
+/** Longer than this without a value, a line would suggest a course nobody saw (a winter, a gap). */
+export const MAX_GAP_DAYS = 60;
+
+/** The points, oldest first, split where more than MAX_GAP_DAYS lie between two: one line each. */
+export function segments(points: readonly Point[]): Point[][] {
+  const runs: Point[][] = [];
+  for (const p of points) {
+    const run = runs[runs.length - 1];
+    const prev = run?.[run.length - 1];
+    if (run && prev && differenceInCalendarDays(p.date, prev.date) <= MAX_GAP_DAYS) run.push(p);
+    else runs.push([p]);
+  }
+  return runs;
 }

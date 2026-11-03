@@ -143,6 +143,9 @@ describe('the history on the hive page', () => {
     const points = () => charts(s)[0]!.querySelectorAll('circle').length;
     expect(radio('12 Monate').checked).toBe(true);
     expect(points()).toBe(3);
+    // Seven months without a value are no line: February stands alone.
+    expect(charts(s)[0]!.querySelectorAll('polyline')).toHaveLength(1);
+    expect(charts(s)[0]!.querySelector('polyline')!.getAttribute('points')!.split(' ')).toHaveLength(2);
     await click(radio('6 Monate'));
     expect(points()).toBe(2);
     expect(label(charts(s)[0]!)).toContain('2 Durchsichten, letzte 6 Monate');

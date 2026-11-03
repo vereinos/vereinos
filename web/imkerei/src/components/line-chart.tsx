@@ -3,7 +3,7 @@ import { de, enUS } from 'date-fns/locale';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '@/lib/format';
-import type { Series } from '@/lib/charts';
+import { segments, type Series } from '@/lib/charts';
 
 const W = 360;
 const H = 180;
@@ -12,11 +12,14 @@ const RIGHT = 12;
 const TOP = 10;
 const BOTTOM = 26;
 
-/** Per series a colour, a mark and a dash, so colour is never the only difference (WCAG 1.4.1). */
+/**
+ * Per series a colour, a mark and a dash, so colour is never the only difference (WCAG 1.4.1).
+ * Four, as the largest chart has four series; no error colour, as no series is a warning.
+ */
 const LOOKS = [
   { stroke: 'stroke-primary', fill: 'fill-primary', mark: 'circle', dash: undefined },
   { stroke: 'stroke-tertiary', fill: 'fill-tertiary', mark: 'square', dash: '6 3' },
-  { stroke: 'stroke-error', fill: 'fill-error', mark: 'triangle', dash: '2 3' },
+  { stroke: 'stroke-outline', fill: 'fill-outline', mark: 'triangle', dash: '2 3' },
   { stroke: 'stroke-on-surface-variant', fill: 'fill-on-surface-variant', mark: 'diamond', dash: '8 3 2 3' },
 ] as const;
 type Look = (typeof LOOKS)[number];
@@ -116,16 +119,19 @@ export function LineChart({ series, names, max, ticks, title, description }: Lin
             const look = LOOKS[i % LOOKS.length]!;
             return (
               <g key={s.key}>
-                {s.points.length > 1 && (
-                  <polyline
-                    points={s.points.map((p) => `${x(p.date)},${y(p.value)}`).join(' ')}
-                    fill="none"
-                    strokeWidth="2"
-                    strokeLinejoin="round"
-                    strokeDasharray={look.dash}
-                    className={look.stroke}
-                  />
-                )}
+                {segments(s.points)
+                  .filter((run) => run.length > 1)
+                  .map((run) => (
+                    <polyline
+                      key={run[0]!.date.getTime()}
+                      points={run.map((p) => `${x(p.date)},${y(p.value)}`).join(' ')}
+                      fill="none"
+                      strokeWidth="2"
+                      strokeLinejoin="round"
+                      strokeDasharray={look.dash}
+                      className={look.stroke}
+                    />
+                  ))}
                 {s.points.map((p, j) => (
                   <Mark key={j} look={look} x={x(p.date)} y={y(p.value)} />
                 ))}
