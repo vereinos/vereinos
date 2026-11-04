@@ -113,6 +113,14 @@ test('report.md counts hints and known findings, but they do not fail the run', 
   assert.match(md, /Ausgenommen: 1 bekannter Befund nach web\/e2e\/allow\.ts/);
 });
 
+test('without known findings report.md says nothing of them and report.json lists none', () => {
+  const r = summarize([run('imkerei/a', 'mobile-hell'), run('imkerei/a', 'desktop-dunkel')], selftestOK, 'flows', 1);
+  assert.doesNotMatch(markdown(r), /Ausgenommen/);
+  const json = JSON.parse(JSON.stringify(r)) as { runs: { allowed: unknown[] }[] };
+  assert.ok(json.runs.length > 0);
+  for (const x of json.runs) assert.deepEqual(x.allowed, []);
+});
+
 const PROJECTS = ['desktop-dunkel', 'desktop-hell', 'mobile-dunkel', 'mobile-hell'];
 const FLOWS = [
   'imkerei/am-stand',

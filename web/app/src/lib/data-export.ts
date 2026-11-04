@@ -2,7 +2,7 @@
 // docs/datenschutz/auskunft.md): the core collects the data of the own
 // account, or with core.privacy.manage of a member, from itself and every
 // module into one ZIP that can be downloaded for 24 hours.
-import { apiCall } from './api';
+import { apiCall, apiGetOrNull } from './api';
 import { ApiError } from './auth';
 
 const BASE = '/api/v1/data-export';
@@ -84,11 +84,13 @@ export function downloadUrl(memberId?: string): string {
   return `${exportBase(memberId)}/download`;
 }
 
-/** The current job, or null if there is none. */
+/** The current job, or null if there is none (the core answers 200 null). */
 export async function getExport(memberId?: string, signal?: AbortSignal): Promise<DataExport | null> {
   try {
-    return parseExport(await apiCall('GET', exportBase(memberId), undefined, signal));
+    const data = await apiGetOrNull(exportBase(memberId), signal);
+    return data === null ? null : parseExport(data);
   } catch (err) {
+    // An older core answers 404 instead, for example during an update.
     if (err instanceof ApiError && err.status === 404 && err.code === 'not_found') return null;
     throw err;
   }

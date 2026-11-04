@@ -66,6 +66,13 @@ func TestHandler(t *testing.T) {
 			t.Fatalf("got %d %s, want %d %s", rec.Code, rec.Body, status, code)
 		}
 	}
+	// No job is 200 with the body null, still not cached.
+	wantNull := func(rec *httptest.ResponseRecorder) {
+		t.Helper()
+		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "null" || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("got %d %q %v, want 200 null no-store", rec.Code, rec.Body, rec.Header())
+		}
+	}
 	memberPath := Prefix + "/members/" + anna.MemberID
 
 	// Without a session.
@@ -94,11 +101,13 @@ func TestHandler(t *testing.T) {
 	want(stale("POST", memberPath), http.StatusForbidden, "reauth_required")
 	want(stale("GET", memberPath+"/download"), http.StatusForbidden, "reauth_required")
 	want(stale("GET", memberPath+"/download/check"), http.StatusForbidden, "reauth_required")
-	want(stale("GET", memberPath), http.StatusNotFound, "not_found")
+	wantNull(stale("GET", memberPath))
 	want(stale("DELETE", memberPath), http.StatusNotFound, "not_found")
+	// An unknown member stays 404, for status as well.
+	want(do("acc-admin", "GET", Prefix+"/members/unknown"), http.StatusNotFound, "not_found")
 
 	// Anna starts her own report.
-	want(do(anna.AccountID, "GET", Prefix), http.StatusNotFound, "not_found")
+	wantNull(do(anna.AccountID, "GET", Prefix))
 	rec := do(anna.AccountID, "POST", Prefix)
 	want(rec, http.StatusAccepted, "")
 	var st statusJSON
@@ -107,7 +116,7 @@ func TestHandler(t *testing.T) {
 	}
 	want(do(anna.AccountID, "POST", Prefix), http.StatusConflict, "exists")
 	// The admin does not see hers.
-	want(do("acc-admin", "GET", memberPath), http.StatusNotFound, "not_found")
+	wantNull(do("acc-admin", "GET", memberPath))
 	// Her own report needs no fresh session.
 	r := httptest.NewRequest("GET", Prefix, nil)
 	r.Header.Set("X-Test-Account", anna.AccountID)
