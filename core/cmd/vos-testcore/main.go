@@ -7,8 +7,11 @@
 //
 // Usage:
 //
-//	vos-testcore -manifest module.json -secret-file <file> -rights a,b [-selftest-socket <path>]
-//	vos-testcore probe    exit 0: module ready, 1: not yet, 3: set-up broken
+//	vos-testcore -manifest module.json -secret-file <file> [-rights a,b] [-selftest-socket <path>]
+//	vos-testcore probe [-members-optional]    exit 0: module ready, 1: not yet, 3: set-up broken
+//
+// -rights may be empty only for a module without provides.rights.
+// probe -members-optional: ready without a call of the member directory.
 package main
 
 import (
@@ -38,7 +41,7 @@ const (
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	if len(os.Args) > 1 && os.Args[1] == "probe" {
-		os.Exit(probe(os.Stdout, "http://"+Addr+StatusPath))
+		os.Exit(probeCmd(os.Stdout, os.Args[2:]))
 	}
 	if err := run(log, os.Args[1:]); err != nil {
 		log.Error("vos-testcore: stopped", "err", err)
@@ -66,7 +69,7 @@ func run(log *slog.Logger, args []string) error {
 	secretFile := fs.String("secret-file", "", "file with the OIDC client secret of the module")
 	topbarJS := fs.String("topbar", "/sdk/topbar.v1.js", "the built top bar script (web/topbar)")
 	navJS := fs.String("nav", "/sdk/nav.v1.js", "the built module menu script (web/topbar)")
-	rights := fs.String("rights", "", "comma-separated rights of the test person, from provides.rights")
+	rights := fs.String("rights", "", "comma-separated rights of the test person, from provides.rights; empty only without provides.rights")
 	socket := fs.String("selftest-socket", "", "unix socket for the self-test page; empty: no self-test")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -145,10 +148,22 @@ func readSecret(path string) (string, error) {
 	return s, nil
 }
 
+// probeCmd is "vos-testcore probe [-members-optional]"; a wrong argument
+// is exit 3, the set-up is broken.
+func probeCmd(out io.Writer, args []string) int {
+	fs := flag.NewFlagSet("vos-testcore probe", flag.ContinueOnError)
+	fs.SetOutput(out)
+	optional := fs.Bool("members-optional", false, "ready without a call of the member directory (modules that call it only on demand)")
+	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
+		return 3
+	}
+	return probe(out, "http://"+Addr+StatusPath, *optional)
+}
+
 // probe asks the running test core whether the module is ready and prints
 // the answer: exit 0 ready, 1 not yet, 3 the set-up is broken (the module
 // signs in with a wrong secret), which waiting does not fix.
-func probe(out io.Writer, url string) int {
+func probe(out io.Writer, url string, membersOptional bool) int {
 	c := &http.Client{Timeout: 3 * time.Second}
 	resp, err := c.Get(url)
 	if err != nil {
@@ -162,5 +177,5 @@ func probe(out io.Writer, url string) int {
 	if err != nil {
 		return 1
 	}
-	return st.exitCode()
+	return st.exitCode(membersOptional)
 }

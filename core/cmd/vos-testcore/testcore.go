@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -64,6 +65,8 @@ type Config struct {
 	// NavJS is the path of the built module menu (served as /sdk/nav.v1.js).
 	NavJS string
 	// Rights are those of the test person; each must be in provides.rights.
+	// Empty only for a module without provides.rights (the chat: every
+	// account may use it).
 	Rights []string
 	// Upstream is where the module listens; empty: 127.0.0.1:<ingress.port>.
 	Upstream string
@@ -112,8 +115,10 @@ func New(cfg Config) (*TestCore, error) {
 	if cfg.Secret == "" {
 		return nil, errors.New("the client secret is empty")
 	}
-	if len(cfg.Rights) == 0 {
-		return nil, errors.New("the test person needs at least one right (-rights)")
+	// A module with rights needs at least one, so a typo in -rights does
+	// not pass silently as "no rights".
+	if len(cfg.Rights) == 0 && len(m.Provides.Rights) > 0 {
+		return nil, fmt.Errorf("the test person needs at least one right of %s (-rights)", m.ID)
 	}
 	for _, r := range cfg.Rights {
 		if !slices.Contains(m.Provides.Rights, r) {
@@ -198,6 +203,8 @@ func (tc *TestCore) Handler() http.Handler {
 	mux.HandleFunc("GET /oidc/authorize", tc.authorize)
 	mux.HandleFunc("POST /oidc/token", tc.token)
 	mux.HandleFunc("GET /api/v1/module/members", tc.directory)
+	mux.HandleFunc("POST /api/v1/module/notifications", tc.discard)
+	mux.HandleFunc("POST /api/v1/module/counters", tc.discard)
 	mux.Handle(topbar.Prefix, tc.topbar)
 	mux.HandleFunc("GET /sdk/topbar.v1.js", script(tc.topbarJS))
 	mux.HandleFunc("GET /sdk/nav.v1.js", script(tc.navJS))
@@ -306,6 +313,24 @@ func (tc *TestCore) directory(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
+// maxDiscard is how much of a body discard reads at most.
+const maxDiscard = 64 << 10
+
+// discard stands in for POST /api/v1/module/notifications and
+// /api/v1/module/counters (sdk/kern-erreichen.md, sdk/counters.md): behind
+// the client secret of the module it reads at most maxDiscard of the body,
+// throws it away and answers 202. Nothing is kept or logged, the answer
+// holds nothing of the body.
+func (tc *TestCore) discard(w http.ResponseWriter, r *http.Request) {
+	if !tc.clientOK(r) {
+		w.Header().Set("WWW-Authenticate", `Basic realm="vereinos"`)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
+	_, _ = io.CopyN(io.Discard, r.Body, maxDiscard)
+	w.WriteHeader(http.StatusAccepted)
+}
+
 // clientOK checks client_secret_basic: both parts form-encoded (RFC 6749
 // §2.3.1).
 func (tc *TestCore) clientOK(r *http.Request) bool {
@@ -336,12 +361,14 @@ func parseStatus(data []byte) (Status, error) {
 	return st, err
 }
 
-// exitCode is the exit code of probe for st.
-func (st Status) exitCode() int {
+// exitCode is the exit code of probe for st. With membersOptional the
+// module is ready without a call of the member directory: the chat calls
+// it only when someone looks for a person, not at start.
+func (st Status) exitCode(membersOptional bool) int {
 	switch {
 	case st.Members == membersRefused:
 		return 3
-	case st.Module == "ok" && st.Members == membersOK:
+	case st.Module == "ok" && (st.Members == membersOK || membersOptional):
 		return 0
 	}
 	return 1

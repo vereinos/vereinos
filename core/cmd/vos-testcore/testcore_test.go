@@ -146,11 +146,91 @@ func TestRunRefusesOtherAddresses(t *testing.T) {
 }
 
 func TestNewChecksRights(t *testing.T) {
-	mod := newFakeModule(t)
-	_, err := New(Config{ManifestPath: filepath.Join("..", "..", "..", "modules", "imkerei", "module.json"),
-		Secret: testSecret, Rights: []string{"core.admin"}, Upstream: mod.srv.URL, Logger: quiet})
-	if err == nil {
-		t.Fatal("a right outside provides.rights was accepted")
+	for _, tc := range []struct {
+		name, module string
+		rights       []string
+		ok           bool
+	}{
+		{"right outside provides.rights", "imkerei", []string{"core.admin"}, false},
+		{"no rights, module with provides.rights", "imkerei", nil, false},
+		{"right of the module", "imkerei", []string{"imkerei.staende.lesen"}, true},
+		{"no rights, module without provides.rights", "chat", nil, true},
+		{"a right, module without provides.rights", "chat", []string{"imkerei.staende.lesen"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mod := newFakeModule(t)
+			core, err := New(Config{ManifestPath: filepath.Join("..", "..", "..", "modules", tc.module, "module.json"),
+				Secret: testSecret, Rights: tc.rights, Upstream: mod.srv.URL, Logger: quiet})
+			if (err == nil) != tc.ok {
+				t.Fatalf("New: %v, want ok=%v", err, tc.ok)
+			}
+			if core != nil {
+				core.Close()
+			}
+		})
+	}
+}
+
+// An empty -rights stops run for the imkerei at New; for the chat New
+// accepts the same empty list (run itself would then listen on 8399).
+func TestRunEmptyRights(t *testing.T) {
+	secret := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(secret, []byte(testSecret), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manifest := func(id string) string { return filepath.Join("..", "..", "..", "modules", id, "module.json") }
+	err := run(quiet, []string{"-manifest", manifest("imkerei"), "-secret-file", secret, "-rights", ""})
+	if err == nil || !strings.Contains(err.Error(), "at least one right") {
+		t.Fatalf("imkerei without rights: %v, want refused", err)
+	}
+	if _, err := New(Config{ManifestPath: manifest("chat"), Secret: testSecret, Logger: quiet}); err != nil {
+		t.Fatalf("chat without rights: %v", err)
+	}
+}
+
+// The stand-ins for notifications and counters answer 202 with the right
+// secret, else 401, and never echo the body.
+func TestDiscard(t *testing.T) {
+	const marker = "Subject-sub-bernd-Q9z"
+	big := strings.Repeat("x", maxDiscard+1024) + marker
+	for _, path := range []string{"/api/v1/module/notifications", "/api/v1/module/counters"} {
+		for _, tc := range []struct {
+			name, user, secret string
+			auth               bool
+			body               string
+			status             int
+		}{
+			{"right secret", "imkerei", testSecret, true, `{"kind":"message","subjects":["` + marker + `"]}`, 202},
+			{"right secret, big body", "imkerei", testSecret, true, big, 202},
+			{"wrong secret", "imkerei", "wrong", true, marker, 401},
+			{"other client", "chat", testSecret, true, marker, 401},
+			{"no secret", "", "", false, marker, 401},
+		} {
+			t.Run(path+" "+tc.name, func(t *testing.T) {
+				core := newCore(t, newFakeModule(t), "")
+				resp := do(t, core.Handler(), http.MethodPost, "http://127.0.0.1:8399"+path, strings.NewReader(tc.body), func(r *http.Request) {
+					r.Header.Set("Content-Type", "application/json")
+					if tc.auth {
+						r.SetBasicAuth(tc.user, tc.secret)
+					}
+				})
+				if resp.StatusCode != tc.status {
+					t.Fatalf("status %d, want %d", resp.StatusCode, tc.status)
+				}
+				data, _ := io.ReadAll(resp.Body)
+				if strings.Contains(string(data), marker) || strings.Contains(string(data), "xxxx") {
+					t.Fatalf("answer echoes the body: %q", data)
+				}
+				if got := core.members.Load(); got != membersPending {
+					t.Fatalf("members status %v, want it untouched", got)
+				}
+			})
+		}
+	}
+	core := newCore(t, newFakeModule(t), "")
+	resp := do(t, core.Handler(), http.MethodGet, "http://127.0.0.1:8399/api/v1/module/counters", nil, func(r *http.Request) { r.SetBasicAuth("imkerei", testSecret) })
+	if resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("GET counters: status %d, want 405", resp.StatusCode)
 	}
 }
 
@@ -410,17 +490,31 @@ func TestDirectory(t *testing.T) {
 
 func TestStatusExitCode(t *testing.T) {
 	for _, tc := range []struct {
-		st   Status
-		want int
+		st       Status
+		optional bool
+		want     int
 	}{
-		{Status{"ok", membersOK}, 0},
-		{Status{"ok", membersPending}, 1},
-		{Status{"unreachable", membersOK}, 1},
-		{Status{"ok", membersRefused}, 3},
-		{Status{"unreachable", membersRefused}, 3},
+		{Status{"ok", membersOK}, false, 0},
+		{Status{"ok", membersPending}, false, 1},
+		{Status{"unreachable", membersOK}, false, 1},
+		{Status{"ok", membersRefused}, false, 3},
+		{Status{"unreachable", membersRefused}, false, 3},
+		{Status{"ok", membersOK}, true, 0},
+		{Status{"ok", membersPending}, true, 0},
+		{Status{"unreachable", membersPending}, true, 1},
+		{Status{"ok", membersRefused}, true, 3},
 	} {
-		if got := tc.st.exitCode(); got != tc.want {
-			t.Errorf("%+v: %d, want %d", tc.st, got, tc.want)
+		if got := tc.st.exitCode(tc.optional); got != tc.want {
+			t.Errorf("%+v optional=%v: %d, want %d", tc.st, tc.optional, got, tc.want)
+		}
+	}
+}
+
+func TestProbeCmdArgs(t *testing.T) {
+	for _, args := range [][]string{{"-unknown"}, {"extra"}} {
+		var out bytes.Buffer
+		if code := probeCmd(&out, args); code != 3 {
+			t.Errorf("probe %q: %d, want 3", args, code)
 		}
 	}
 }
@@ -437,11 +531,14 @@ func TestStatusCallsHealthWithCallToken(t *testing.T) {
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 	var out bytes.Buffer
-	if code := probe(&out, srv.URL+StatusPath); code != 1 {
+	if code := probe(&out, srv.URL+StatusPath, false); code != 1 {
 		t.Fatalf("probe before the directory call: %d (%s)", code, out.String())
 	}
+	if code := probe(&out, srv.URL+StatusPath, true); code != 0 {
+		t.Fatalf("probe -members-optional before the directory call: %d (%s)", code, out.String())
+	}
 	do(t, h, http.MethodGet, "http://127.0.0.1:8399/api/v1/module/members", nil, func(r *http.Request) { r.SetBasicAuth("imkerei", testSecret) })
-	if code := probe(&out, srv.URL+StatusPath); code != 0 {
+	if code := probe(&out, srv.URL+StatusPath, false); code != 0 {
 		t.Fatalf("probe when ready: %d (%s)", code, out.String())
 	}
 }
