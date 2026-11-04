@@ -157,10 +157,10 @@ func Markdown(r Register) []byte {
 		b.WriteString("\n")
 	}
 
-	section(&b, l, r.Lang, l["core"], ModulePart{Records: r.Core.Records})
+	section(&b, l, r.Lang, l["core"], ModulePart{Contract: r.Core.Contract, Records: r.Core.Records}, false)
 	for _, m := range r.Modules {
 		if m.Status == StatusOK {
-			section(&b, l, r.Lang, fmt.Sprintf("%s: %s (%s)", l["module"], escape(m.Name), code(m.ID)), m)
+			section(&b, l, r.Lang, fmt.Sprintf("%s: %s (%s)", l["module"], escape(m.Name), code(m.ID)), m, true)
 		}
 	}
 
@@ -171,13 +171,13 @@ func Markdown(r Register) []byte {
 	return b.Bytes()
 }
 
-// section renders the records of the core (Contract empty) or of a
-// module. A module in v2 gets the rows of v2 and its measures, one in v1
-// a note that they are missing.
-func section(b *bytes.Buffer, l map[string]string, lang, title string, p ModulePart) {
+// section renders the records of the core or of a module. A part in v2
+// gets the rows of v2; a module in v2 also its measures, one in v1 a note
+// that they are missing. The measures of the core follow at the end.
+func section(b *bytes.Buffer, l map[string]string, lang, title string, p ModulePart, module bool) {
 	v2 := p.Contract == vosconform.RecordsV2
 	fmt.Fprintf(b, "## %s\n\n", title)
-	if p.Contract == vosconform.Records {
+	if module && p.Contract == vosconform.Records {
 		fmt.Fprintf(b, "%s\n\n", l["v1"])
 	}
 	if len(p.Records) == 0 {
@@ -201,7 +201,7 @@ func section(b *bytes.Buffer, l map[string]string, lang, title string, p ModuleP
 		}
 		fmt.Fprintf(b, "| %s | `%s` |\n\n", l["storage"], rec.Storage)
 	}
-	if v2 {
+	if module && v2 {
 		fmt.Fprintf(b, "**%s**\n\n", l["moduleToms"])
 		if len(p.TOMs) == 0 {
 			fmt.Fprintf(b, "%s\n\n", l["moduleTomsNone"])

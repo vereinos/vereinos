@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Download, Pencil, Plus, Printer, TriangleAlert } from 'lucide-react';
+import { Download, Info, Pencil, Plus, Printer, TriangleAlert } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ControllerDialog } from '@/components/controller-dialog';
@@ -17,11 +17,14 @@ import {
   getRegister,
   missingOf,
   recordsLang,
+  RECIPIENT_CATEGORIES,
+  SAFEGUARDS,
   type ControllerDetails,
   type ModulePart,
   type ProcessingRecord,
   type RecordsLang,
   type RecordText,
+  type Transfer,
 } from '@/lib/records';
 import { LoadError, useLoad } from './admin-inbox';
 
@@ -230,7 +233,31 @@ function BlankLine({ label, name }: { label: string; name: string }) {
 function ModuleSection({ part, lang }: { part: ModulePart; lang: RecordsLang }) {
   const { t } = useTranslation();
   const id = `records-module-${part.id}`;
-  if (part.status === 'ok') return <RecordsSection id={id} title={part.name} records={part.records} lang={lang} module={part.id} />;
+  if (part.status === 'ok') {
+    return (
+      <RecordsSection
+        id={id}
+        title={part.name}
+        records={part.records}
+        lang={lang}
+        module={part.id}
+        note={
+          part.contract === 'v1' && (
+            <p
+              role="note"
+              data-records-v1=""
+              className="flex gap-2 rounded-medium bg-surface-container-high p-3 text-body-medium text-on-surface-variant"
+            >
+              <Info aria-hidden="true" className="size-5 shrink-0" />
+              <span>{t('records.v1Missing')}</span>
+            </p>
+          )
+        }
+      >
+        {part.contract === 'v2' && <ModuleToms id={`${id}-toms`} toms={part.toms} lang={lang} />}
+      </RecordsSection>
+    );
+  }
   return (
     <section aria-labelledby={id} data-module={part.id} className="flex flex-col gap-2">
       <h2 id={id} className="text-title-large wrap-anywhere">
@@ -241,18 +268,47 @@ function ModuleSection({ part, lang }: { part: ModulePart; lang: RecordsLang }) 
   );
 }
 
+/** The measures a module in v2 takes on top of the core's. */
+function ModuleToms({ id, toms, lang }: { id: string; toms: RecordText[]; lang: RecordsLang }) {
+  const { t } = useTranslation();
+  return (
+    <div aria-labelledby={id} role="group" data-module-toms="" className="flex flex-col gap-2 break-inside-avoid">
+      <h3 id={id} className="text-title-medium">
+        {t('records.moduleToms.title')}
+      </h3>
+      {toms.length === 0 ? (
+        <p className="text-body-medium text-on-surface-variant">{t('records.moduleToms.none')}</p>
+      ) : (
+        <ul className="flex list-disc flex-col gap-1 ps-6 text-body-medium">
+          {toms.map((tom, i) => (
+            <li key={i} className="wrap-anywhere">
+              {tom[lang]}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function RecordsSection({
   id,
   title,
   records,
   lang,
   module,
+  note,
+  children,
 }: {
   id: string;
   title: string;
   records: ProcessingRecord[];
   lang: RecordsLang;
   module?: string;
+  /** Shown under the heading. */
+  note?: ReactNode;
+  /** Shown after the records. */
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   return (
@@ -260,6 +316,7 @@ function RecordsSection({
       <h2 id={id} className="text-title-large wrap-anywhere">
         {title}
       </h2>
+      {note}
       {records.length === 0 ? (
         <p className="text-body-large text-on-surface-variant">{t('records.none')}</p>
       ) : (
@@ -271,35 +328,93 @@ function RecordsSection({
           ))}
         </ul>
       )}
+      {children}
     </section>
   );
 }
 
 function RecordCard({ record: r, lang }: { record: ProcessingRecord; lang: RecordsLang }) {
   const { t } = useTranslation();
-  const rows: [string, RecordText][] = [
-    ['purpose', r.purpose],
-    ['dataSubjects', r.dataSubjects],
-    ['dataCategories', r.dataCategories],
-    ['legalBasis', r.legalBasis],
-    ['recipients', r.recipients],
-    ['retention', r.retention],
-  ];
+  const row = (key: string, value: RecordText) => (
+    <div key={key} className="flex flex-col">
+      <dt className="text-label-large text-on-surface-variant">{t(`records.field.${key}`)}</dt>
+      <dd className="wrap-anywhere">{value[lang]}</dd>
+    </div>
+  );
   return (
     <article data-record={r.id} className="flex flex-col gap-2 rounded-medium bg-surface-container p-4 break-inside-avoid">
       <h3 className="font-mono text-title-medium wrap-anywhere">{r.id}</h3>
       <dl className="flex flex-col gap-2 text-body-medium">
-        {rows.map(([key, value]) => (
-          <div key={key} className="flex flex-col">
-            <dt className="text-label-large text-on-surface-variant">{t(`records.field.${key}`)}</dt>
-            <dd className="wrap-anywhere">{value[lang]}</dd>
+        {row('purpose', r.purpose)}
+        {row('dataSubjects', r.dataSubjects)}
+        {row('dataCategories', r.dataCategories)}
+        {row('legalBasis', r.legalBasis)}
+        {row('recipients', r.recipients)}
+        {r.recipientCategories && (
+          <div className="flex flex-col" data-field="recipientCategories">
+            <dt className="text-label-large text-on-surface-variant">{t('records.field.recipientCategories')}</dt>
+            <dd className="wrap-anywhere">
+              {r.recipientCategories.length === 0 ? (
+                t('records.nothing')
+              ) : (
+                <ul className="list-disc ps-6">
+                  {r.recipientCategories.map((c, i) => (
+                    <li key={i}>{known(RECIPIENT_CATEGORIES, c) ? t(`records.category.${c}`) : c}</li>
+                  ))}
+                </ul>
+              )}
+            </dd>
           </div>
-        ))}
+        )}
+        {r.thirdCountryTransfers && (
+          <div className="flex flex-col" data-field="transfers">
+            <dt className="text-label-large text-on-surface-variant">{t('records.field.transfers')}</dt>
+            <dd className="wrap-anywhere">
+              {r.thirdCountryTransfers.length === 0
+                ? t('records.nothing')
+                : r.thirdCountryTransfers.map((tr, i) => <TransferDetails key={i} transfer={tr} lang={lang} />)}
+            </dd>
+          </div>
+        )}
+        {row('retention', r.retention)}
         <div className="flex flex-col">
           <dt className="text-label-large text-on-surface-variant">{t('records.field.storage')}</dt>
           <dd className="font-mono wrap-anywhere">{r.storage}</dd>
         </div>
       </dl>
     </article>
+  );
+}
+
+function known<T extends string>(values: readonly T[], v: string): v is T {
+  return (values as readonly string[]).includes(v);
+}
+
+/** The name of a country in the language of the page, else its code. */
+function countryName(code: string, language: string): string {
+  try {
+    return new Intl.DisplayNames([language], { type: 'region', fallback: 'code' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+function TransferDetails({ transfer: tr, lang }: { transfer: Transfer; lang: RecordsLang }) {
+  const { t, i18n } = useTranslation();
+  const rows: [string, string][] = [
+    ['country', countryName(tr.country, i18n.language)],
+    ['recipient', tr.recipient[lang]],
+    ['safeguard', known(SAFEGUARDS, tr.safeguard) ? t(`records.safeguard.${tr.safeguard}`) : tr.safeguard],
+    ['details', tr.details[lang]],
+  ];
+  return (
+    <dl data-transfer={tr.country} className="mt-1 grid grid-cols-1 gap-x-3 border-s-2 border-outline-variant ps-3 first:mt-0 medium:grid-cols-[auto_1fr]">
+      {rows.map(([key, value]) => (
+        <div key={key} className="contents">
+          <dt className="font-medium">{t(`records.transfer.${key}`)}</dt>
+          <dd className="wrap-anywhere">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

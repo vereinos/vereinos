@@ -53,7 +53,7 @@ func TestZipHoldsEveryPart(t *testing.T) {
 	if string(entries["modules/beta/files/f1.pdf"]) != "%PDF one" {
 		t.Fatal("file content differs")
 	}
-	if err := vosconform.Validate(vosconform.Records, entries["core/records.json"]); err != nil {
+	if err := vosconform.Validate(vosconform.RecordsV2, entries["core/records.json"]); err != nil {
 		t.Fatalf("core/records.json: %v", err)
 	}
 
@@ -228,6 +228,82 @@ func TestRecordsV2(t *testing.T) {
 	}
 	if !strings.Contains(string(entries["bericht.html"]), "Kartenanzeige (de)") || strings.Contains(string(entries["bericht.html"]), "Zwecke/Fristen nicht verfügbar") {
 		t.Fatal("report misses the purposes of the v2 module")
+	}
+}
+
+// TestReportShowsV2: the report shows the categories of recipients and
+// the transfers of the core and of a module in v2, as text; a module in v1
+// gets none of these rows.
+func TestReportShowsV2(t *testing.T) {
+	s := newSigner(t)
+	alpha := newFakeModule(t, s, "alpha")
+	var v map[string]any
+	if err := json.Unmarshal(alpha.recordsBody(), &v); err != nil {
+		t.Fatal(err)
+	}
+	tx := func(de, en string) map[string]string { return map[string]string{"de": de, "en": en} }
+	v["contract"], v["toms"] = vosconform.RecordsV2, []any{}
+	rec := v["records"].([]any)[0].(map[string]any)
+	rec["recipient_categories"] = []string{"internal", "processor"}
+	rec["third_country_transfers"] = []any{map[string]any{"country": "CH", "recipient": tx("Kartendienst", "Map service"),
+		"safeguard": "scc", "details": tx("<b>fett</b>", "<b>bold</b>")}}
+	body, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alpha.records = func(w http.ResponseWriter) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body)
+	}
+	beta := newFakeModule(t, s, "beta")
+	e := newEnvWith(t, s, fakeSections(""), alpha.module(), beta.module())
+	e.dirx.add(anna, CoreData{})
+	_, entries := e.run(t, anna.AccountID, anna)
+
+	// part is the section of the report under the heading h.
+	part := func(t *testing.T, html, h string) string {
+		t.Helper()
+		_, rest, ok := strings.Cut(html, "<h2>"+h+"</h2>")
+		if !ok {
+			t.Fatalf("no section %q", h)
+		}
+		rest, _, _ = strings.Cut(rest, "<h2>")
+		return rest
+	}
+	for _, c := range []struct {
+		file, push, alpha, beta string
+		want                    []string
+		wantAlpha               []string
+	}{
+		{"bericht.html", "Kern: Push-Geräte", "Modul alpha (alpha)", "Modul beta (beta)",
+			[]string{"<dt>Drittlandübermittlung</dt><dd><dl class=\"transfer\">\n<dt>Land</dt><dd>US</dd>", "<dt>Garantie</dt><dd>Angemessenheitsbeschluss (Art. 45 DSGVO)</dd>", "<dt>Empfängerkategorien</dt><dd>Dritte in eigener Verantwortung</dd>", "<dt>Drittlandübermittlung</dt><dd>Keine</dd>", "<dt>Empfängerkategorien</dt><dd>Keine</dd>"},
+			[]string{"<dd>Berechtigte Personen im Verein, Auftragsverarbeiter</dd>", "<dd>CH</dd>", "<dd>Kartendienst</dd>", "<dd>Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO)</dd>", "<dd>&lt;b&gt;fett&lt;/b&gt;</dd>"}},
+		{"report.html", "Core: push devices", "Module alpha (alpha)", "Module beta (beta)",
+			[]string{"<dt>Transfers to third countries</dt><dd><dl class=\"transfer\">\n<dt>Country</dt><dd>US</dd>", "<dt>Safeguard</dt><dd>Adequacy decision (Art. 45 GDPR)</dd>", "<dt>Categories of recipients</dt><dd>Third parties acting as controllers</dd>", "<dt>Transfers to third countries</dt><dd>None</dd>", "<dt>Categories of recipients</dt><dd>None</dd>"},
+			[]string{"<dd>Authorised persons in the club, Processors</dd>", "<dd>Map service</dd>", "<dd>Standard contractual clauses (Art. 46(2)(c) GDPR)</dd>", "<dd>&lt;b&gt;bold&lt;/b&gt;</dd>"}},
+	} {
+		t.Run(c.file, func(t *testing.T) {
+			html := string(entries[c.file])
+			push := part(t, html, c.push)
+			for _, w := range c.want {
+				if !strings.Contains(push, w) {
+					t.Errorf("push section misses %q:\n%s", w, push)
+				}
+			}
+			a := part(t, html, c.alpha)
+			for _, w := range c.wantAlpha {
+				if !strings.Contains(a, w) {
+					t.Errorf("v2 module misses %q:\n%s", w, a)
+				}
+			}
+			if strings.Contains(a, "<b>") {
+				t.Error("markup of the module not escaped")
+			}
+			b := part(t, html, c.beta)
+			if !strings.Contains(b, "<div class=\"record\">") || strings.Contains(b, "transfer") || strings.Count(b, "<dt>") != 5 {
+				t.Errorf("v1 module shows rows of v2:\n%s", b)
+			}
+		})
 	}
 }
 

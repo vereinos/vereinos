@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/records"
+	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
 
 // reportData is what bericht.html and report.html show.
@@ -42,6 +43,22 @@ var texts = map[string]map[string]string{
 		"legalBasis":                 "Rechtsgrundlage",
 		"retention":                  "Frist",
 		"recipients":                 "Empfänger",
+		"recipientCats":              "Empfängerkategorien",
+		"transfers":                  "Drittlandübermittlung",
+		"nothing":                    "Keine",
+		"country":                    "Land",
+		"recipient":                  "Empfänger",
+		"safeguard":                  "Garantie",
+		"details":                    "Details",
+		"cat.internal":               "Berechtigte Personen im Verein",
+		"cat.core":                   "Kern von VereinOS",
+		"cat.processor":              "Auftragsverarbeiter",
+		"cat.third_party":            "Dritte in eigener Verantwortung",
+		"cat.authority":              "Behörden",
+		"sg.adequacy":                "Angemessenheitsbeschluss (Art. 45 DSGVO)",
+		"sg.scc":                     "Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO)",
+		"sg.bcr":                     "Verbindliche interne Datenschutzvorschriften (Art. 47 DSGVO)",
+		"sg.derogation":              "Ausnahme für bestimmte Fälle (Art. 49 DSGVO)",
 		"noRecords":                  "Zwecke/Fristen nicht verfügbar: Das Modul hat sein Verarbeitungsverzeichnis nicht geliefert.",
 		"files":                      "Dateien",
 		"fileName":                   "Name",
@@ -108,6 +125,22 @@ var texts = map[string]map[string]string{
 		"legalBasis":                 "Legal basis",
 		"retention":                  "Retention",
 		"recipients":                 "Recipients",
+		"recipientCats":              "Categories of recipients",
+		"transfers":                  "Transfers to third countries",
+		"nothing":                    "None",
+		"country":                    "Country",
+		"recipient":                  "Recipient",
+		"safeguard":                  "Safeguard",
+		"details":                    "Details",
+		"cat.internal":               "Authorised persons in the club",
+		"cat.core":                   "VereinOS core",
+		"cat.processor":              "Processors",
+		"cat.third_party":            "Third parties acting as controllers",
+		"cat.authority":              "Public authorities",
+		"sg.adequacy":                "Adequacy decision (Art. 45 GDPR)",
+		"sg.scc":                     "Standard contractual clauses (Art. 46(2)(c) GDPR)",
+		"sg.bcr":                     "Binding corporate rules (Art. 47 GDPR)",
+		"sg.derogation":              "Derogation for specific situations (Art. 49 GDPR)",
 		"noRecords":                  "Purposes/retention not available: the module did not deliver its record of processing activities.",
 		"files":                      "Files",
 		"fileName":                   "Name",
@@ -159,19 +192,17 @@ var texts = map[string]map[string]string{
 }
 
 var reportTemplate = template.Must(template.New("report").Funcs(template.FuncMap{
-	"t": func(lang, key string) string { return texts[lang][key] },
-	"label": func(lang, key string) string {
-		if s, ok := texts[lang]["count."+key]; ok {
-			return s
-		}
-		return key
-	},
+	"t":       func(lang, key string) string { return texts[lang][key] },
+	"label":   func(lang, key string) string { return enumText(lang, "count.", key) },
+	"enum":    enumText,
 	"records": recordsOf,
 	"of":      func(name string) []string { return sectionRecords[name] },
 	"tf":      func(lang, key string, a ...any) string { return fmt.Sprintf(texts[lang][key], a...) },
 	"in":      func(lang string, t records.Text) string { return t.In(lang) },
 	"name":    moduleName,
-	"pair":    func(lang string, d *records.Doc) recordsCtx { return recordsCtx{Lang: lang, Doc: d} },
+	"pair": func(lang string, d *records.Doc) recordsCtx {
+		return recordsCtx{Lang: lang, Doc: d, V2: d.Contract == vosconform.RecordsV2}
+	},
 	"date": func(lang string, t time.Time) string {
 		if lang == "en" {
 			return t.UTC().Format("2 January 2006, 15:04 UTC")
@@ -191,6 +222,7 @@ h1{font-size:1.6rem;margin:0 0 .25rem}h2{font-size:1.25rem;margin:2rem 0 .5rem;b
 table{border-collapse:collapse;width:100%;margin:.5rem 0}th,td{border:1px solid #c4c6d0;padding:.35rem .5rem;text-align:left;vertical-align:top}th{background:#f1f0f4}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem;margin:0}dt{font-weight:600}dd{margin:0}
 .record{border:1px solid #c4c6d0;border-radius:.5rem;padding:.75rem;margin:.5rem 0;break-inside:avoid}
+.transfer{margin:0 0 .5rem}.transfer:last-child{margin:0}
 .note{background:#f1f0f4;border-left:4px solid #45464f;padding:.5rem .75rem}code{overflow-wrap:anywhere}
 @media print{body{padding:0;max-width:none}h2{break-after:avoid}}
 </style>
@@ -268,13 +300,22 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem;margin:0}d
 {{if .Club.Contact}}<p>{{tf .Lang "contactAddress" .Club.Contact}}</p>{{end}}
 </body>
 </html>
-{{define "records"}}{{$lang := .Lang}}{{range .Doc.Records}}<div class="record">
+{{define "records"}}{{$lang := .Lang}}{{$v2 := .V2}}{{range .Doc.Records}}<div class="record">
 <dl>
 <dt>{{t $lang "purpose"}}</dt><dd>{{in $lang .Purpose}}</dd>
 <dt>{{t $lang "categories"}}</dt><dd>{{in $lang .DataCategories}}</dd>
 <dt>{{t $lang "legalBasis"}}</dt><dd>{{in $lang .LegalBasis}}</dd>
 <dt>{{t $lang "retention"}}</dt><dd>{{in $lang .Retention}}</dd>
 <dt>{{t $lang "recipients"}}</dt><dd>{{in $lang .Recipients}}</dd>
+{{- if $v2}}
+<dt>{{t $lang "recipientCats"}}</dt><dd>{{range $i, $c := .RecipientCategories}}{{if $i}}, {{end}}{{enum $lang "cat." $c}}{{else}}{{t $lang "nothing"}}{{end}}</dd>
+<dt>{{t $lang "transfers"}}</dt><dd>{{range .ThirdCountryTransfers}}<dl class="transfer">
+<dt>{{t $lang "country"}}</dt><dd>{{.Country}}</dd>
+<dt>{{t $lang "recipient"}}</dt><dd>{{in $lang .Recipient}}</dd>
+<dt>{{t $lang "safeguard"}}</dt><dd>{{enum $lang "sg." .Safeguard}}</dd>
+<dt>{{t $lang "details"}}</dt><dd>{{in $lang .Details}}</dd>
+</dl>{{else}}{{t $lang "nothing"}}{{end}}</dd>
+{{- end}}
 </dl>
 </div>
 {{end}}{{end}}`))
@@ -294,6 +335,17 @@ func moduleName(lang string, m Module) string {
 type recordsCtx struct {
 	Lang string
 	Doc  *records.Doc
+	// V2 shows the rows of vos-records.v2.
+	V2 bool
+}
+
+// enumText is the text of value under prefix in lang, the value itself if
+// there is none (a value of a module the texts do not know).
+func enumText(lang, prefix, value string) string {
+	if s, ok := texts[lang][prefix+value]; ok {
+		return s
+	}
+	return value
 }
 
 func renderReport(w io.Writer, lang string, d reportData) error {

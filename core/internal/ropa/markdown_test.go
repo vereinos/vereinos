@@ -233,13 +233,50 @@ func TestMarkdownV1AndV2(t *testing.T) {
 					t.Errorf("missing %q in\n%s", w, md)
 				}
 			}
-			// The v1 module has none of the rows of v2, the core neither.
+			// The v1 module has none of the rows of v2; the core (v2) has
+			// them for each record.
 			label := labels[c.lang]["recipientCats"]
-			if n := strings.Count(md, "| "+label+" |"); n != 2 {
-				t.Errorf("%d rows %q, want 2 (the records of the v2 module)", n, label)
+			if n, want := strings.Count(md, "| "+label+" |"), 2+len(records.Core.Records); n != want {
+				t.Errorf("%d rows %q, want %d (the records of the core and of the v2 module)", n, label, want)
 			}
 			if n := strings.Count(md, labels[c.lang]["v1"]); n != 1 {
 				t.Errorf("note on v1 %d times", n)
+			}
+		})
+	}
+}
+
+// TestMarkdownCore: the core is in v2, so its section has the rows of v2
+// with the transfer of push, but neither measures of a module nor the
+// note on v1; its measures are those at the end.
+func TestMarkdownCore(t *testing.T) {
+	for _, c := range []struct{ lang, push string }{
+		{"de", "| Drittlandübermittlung | Land: US; Empfänger: Push-Dienste der Browser-Hersteller (Google, Apple, Mozilla, Microsoft); Garantie: Angemessenheitsbeschluss (Art. 45 DSGVO); Details: Angemessenheitsbeschluss zum EU-US Data Privacy Framework"},
+		{"en", "| Transfers to third countries | Country: US; Recipient: Push services of the browser makers (Google, Apple, Mozilla, Microsoft); Safeguard: Adequacy decision (Art. 45 GDPR); Details: Adequacy decision on the EU-US Data Privacy Framework"},
+	} {
+		t.Run(c.lang, func(t *testing.T) {
+			md := string(Markdown(testRegister(c.lang)))
+			l := labels[c.lang]
+			start := strings.Index(md, "## "+l["core"]+"\n")
+			end := strings.Index(md, "## "+l["module"]+": ")
+			if start < 0 || end < start {
+				t.Fatalf("no core section in\n%s", md)
+			}
+			core := md[start:end]
+			push, _, _ := strings.Cut(core[strings.Index(core, "### push_subscriptions\n\n"):], "\n\n### ")
+			if !strings.Contains(push, c.push) {
+				t.Errorf("push_subscriptions without %q:\n%s", c.push, push)
+			}
+			if !strings.Contains(push, "| "+l["recipientCats"]+" | "+l["cat:third_party"]+" |") {
+				t.Errorf("push_subscriptions without its category:\n%s", push)
+			}
+			for _, bad := range []string{l["moduleToms"], l["v1"]} {
+				if strings.Contains(core, bad) {
+					t.Errorf("core section has %q", bad)
+				}
+			}
+			if n := strings.Count(core, "| "+l["transfers"]+" | "+l["nothing"]+" |"); n != len(records.Core.Records)-2 {
+				t.Errorf("%d records without transfer, want %d", n, len(records.Core.Records)-2)
 			}
 		})
 	}

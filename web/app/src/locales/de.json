@@ -1754,8 +1754,35 @@
       "legalBasis": "Rechtsgrundlage",
       "recipients": "Empfänger",
       "retention": "Frist",
-      "storage": "Speicherort"
+      "storage": "Speicherort",
+      "recipientCategories": "Empfängerkategorien",
+      "transfers": "Drittlandübermittlung"
     },
+    "transfer": {
+      "country": "Land",
+      "recipient": "Empfänger",
+      "safeguard": "Garantie",
+      "details": "Details"
+    },
+    "category": {
+      "internal": "Berechtigte Personen im Verein",
+      "core": "Kern von VereinOS",
+      "processor": "Auftragsverarbeiter",
+      "third_party": "Dritte in eigener Verantwortung",
+      "authority": "Behörden"
+    },
+    "safeguard": {
+      "adequacy": "Angemessenheitsbeschluss (Art. 45 DSGVO)",
+      "scc": "Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO)",
+      "bcr": "Verbindliche interne Datenschutzvorschriften (Art. 47 DSGVO)",
+      "derogation": "Ausnahme für bestimmte Fälle (Art. 49 DSGVO)"
+    },
+    "nothing": "Keine",
+    "moduleToms": {
+      "title": "Maßnahmen des Moduls",
+      "none": "Keine eigenen; es gelten die Maßnahmen des Kerns (unten)."
+    },
+    "v1Missing": "Angaben fehlen: Dieses Modul meldet noch keine Empfängerkategorien, Drittlandübermittlungen und eigenen Maßnahmen, weil es die ältere Fassung des Vertrags nutzt (vos-records.v1). Eine neuere Version des Moduls kann sie ergänzen.",
     "toms": {
       "title": "Technische und organisatorische Maßnahmen",
       "intro": "Was der Kern in jeder Installation zum Schutz der Daten tut (Art. 32 DSGVO). Eigene Maßnahmen des Vereins ergänzt ihr selbst.",
