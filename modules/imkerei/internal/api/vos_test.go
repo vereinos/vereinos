@@ -12,8 +12,8 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vosauth"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vostest"
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
 	"codeberg.org/oerm/vereinos/sdk/vosconform/conformtest"
 )
 

@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/ui"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vosauth"
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
 const (
