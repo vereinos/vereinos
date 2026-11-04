@@ -52,16 +52,21 @@ export interface Allowance {
   detail: RegExp;
   /** Only on pages whose path matches. */
   page?: RegExp;
+  /** Only in runs of this module, "core" for the core pages (--core); unset: in every run. */
+  module?: string;
   /** Why the finding is accepted for now. */
   reason: string;
   /** The follow-up job that fixes it and removes the entry: "Backlog: Folgejob <Titel>". */
   backlog: string;
 }
 
-/** The entry of list that accepts f, if any. */
+/** The entry of list that accepts f, seen in a run of module, if any. */
 export function allowance(
   list: readonly Allowance[],
   f: { kind: Kind; page: string; detail: string },
+  module: string,
 ): Allowance | undefined {
-  return list.find((a) => a.kind === f.kind && a.detail.test(f.detail) && (!a.page || a.page.test(f.page)));
+  return list.find(
+    (a) => a.kind === f.kind && a.detail.test(f.detail) && (!a.page || a.page.test(f.page)) && (!a.module || a.module === module),
+  );
 }

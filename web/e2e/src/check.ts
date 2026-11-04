@@ -3,7 +3,7 @@ import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { test as base, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { allow } from '../allow.ts';
-import { env } from './env.ts';
+import { baseURL, env } from './env.ts';
 import { flowOf } from './flow.ts';
 import { FINDINGS, allowance, plain, type Finding, type Kind, type RunData } from './findings.ts';
 
@@ -190,7 +190,7 @@ export class Vos {
   }
 
   private baseOrigin(): string {
-    return this.data.selftest ? env.selftestURL : env.moduleURL;
+    return this.data.selftest ? env.selftestURL : baseURL();
   }
 
   private note(kind: Kind, url: string, detail: string): void {
@@ -203,7 +203,7 @@ export class Vos {
     if (this.seen.has(key)) return;
     this.seen.add(key);
     // A known finding (web/e2e/allow.ts) is counted, but not reported.
-    const known = list === this.data.findings && allowance(allow, f) !== undefined;
+    const known = list === this.data.findings && allowance(allow, f, env.module) !== undefined;
     (known ? this.data.allowed : list).push(f);
   }
 

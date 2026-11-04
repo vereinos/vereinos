@@ -1,0 +1,61 @@
+import { expect, test } from '@playwright/test';
+import { ADMIN, MEMBERS, ROLE, SESSION, acceptInvite, api, authenticator, pace, request, savePasskey } from '../../src/core.ts';
+import { env } from '../../src/env.ts';
+import { texts } from '../../src/i18n.ts';
+
+// Set-up of the real core (project core-setup, which every core flow
+// depends on; docs/browserpruefung.md, "Kern-Seiten"): the first start with
+// the one-time code and a passkey of a virtual authenticator, then the test
+// data through the HTTP API with the session of the administrator. Leaves
+// the session and the passkey in /tmp of the runner. No checks here and
+// no trace: the page holds the one-time code.
+const t = texts('app');
+
+test.use({ trace: 'off', screenshot: 'off', video: 'off' });
+
+test('Kern einrichten', async ({ page, browser }) => {
+  expect(env.setupCode, 'VOS_E2E_SETUP_CODE is missing (scripts/browsercheck --core)').not.toBe('');
+  const admin = await authenticator(page);
+
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/einrichten$/);
+  await page.getByLabel(t('auth.setup.codeLabel')).fill(env.setupCode);
+  await page.getByLabel(t('auth.setup.nameLabel')).fill(ADMIN);
+  await pace(2);
+  await page.getByRole('button', { name: t('auth.setup.submit') }).click();
+  await expect
+    .poll(async () => ((await request(page, 'GET', '/api/v1/auth/status')).body as { authenticated?: boolean }).authenticated, {
+      timeout: 20_000,
+    })
+    .toBe(true);
+
+  for (const m of MEMBERS) await api(page, 'POST', '/api/v1/members', m);
+  await api(page, 'POST', '/api/v1/roles', ROLE);
+
+  // An open erasure: a member with an account (invitation, accepted in a
+  // context of its own) erased on request. scripts/browsercheck registered
+  // a module route without a module before this run, so the erasure of the
+  // account has a part at that module that cannot be done and stays open.
+  const leaving = (await api(page, 'POST', '/api/v1/members', {
+    given_name: 'Dora',
+    family_name: 'Antrag',
+    joined_on: '2020-05-04',
+  })) as { id: string };
+  const invite = (await api(page, 'POST', '/api/v1/accounts/invites', { member_id: leaving.id })) as { link: string };
+  const other = await browser.newContext({ baseURL: env.coreURL });
+  try {
+    const p = await other.newPage();
+    await p.goto('/');
+    await acceptInvite(p, invite.link, 'Dora Antrag');
+  } finally {
+    await other.close();
+  }
+  await api(page, 'POST', `/api/v1/members/${encodeURIComponent(leaving.id)}/erase`);
+  const protocol = (await api(page, 'GET', '/api/v1/erasures?limit=50')) as { open_total: number };
+  expect(protocol.open_total, 'open erasures after the erasure on request').toBeGreaterThan(0);
+
+  // The passkey for the flow anmelden, with the counter it has now.
+  await savePasskey(admin, 'admin');
+
+  await page.context().storageState({ path: SESSION });
+});

@@ -177,3 +177,150 @@ func TestBrowsercheckBuildRetry(t *testing.T) {
 		}
 	}
 }
+
+// stubDockerCore plays Docker for scripts/browsercheck --core: builds,
+// network and exec work, "logs" prints $STUB_CORE_LOG, "ps" finds the
+// core while $STUB_CORE_UP is 1, the runner (run without -d) fails.
+const stubDockerCore = `#!/bin/sh
+echo "$*" >>"$STUB_LOG"
+case $1 in
+info | build | network | exec | rm) exit 0 ;;
+run) case " $* " in *" -d "*) echo 0123abcd; exit 0 ;; esac; exit 1 ;;
+logs) cat "$STUB_CORE_LOG"; exit 0 ;;
+ps) [ "$STUB_CORE_UP" = 1 ] && echo 0123abcd; exit 0 ;;
+*) exit 1 ;;
+esac
+`
+
+type coreRun struct {
+	calls   []string
+	code    int
+	coreLog string
+	report  string
+}
+
+func runBrowsercheckCore(t *testing.T, log string, up bool, args ...string) coreRun {
+	t.Helper()
+	root := checkout(t, "wt")
+	stub := t.TempDir()
+	if err := os.WriteFile(filepath.Join(stub, "docker"), []byte(stubDockerCore), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stub, "core.log"), []byte(log), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	upFlag := "0"
+	if up {
+		upFlag = "1"
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	cmd := exec.Command("sh", append([]string{filepath.Join(root, "scripts", "browsercheck"), "--out", out}, args...)...)
+	cmd.Env = append(os.Environ(),
+		"PATH="+stub+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"STUB_LOG="+filepath.Join(stub, "log"),
+		"STUB_CORE_LOG="+filepath.Join(stub, "core.log"),
+		"STUB_CORE_UP="+upFlag,
+	)
+	err := cmd.Run()
+	r := coreRun{}
+	if ee, ok := err.(*exec.ExitError); ok {
+		r.code = ee.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	calls, _ := os.ReadFile(filepath.Join(stub, "log"))
+	r.calls = strings.Split(strings.TrimSpace(string(calls)), "\n")
+	coreLog, _ := os.ReadFile(filepath.Join(out, "core.log"))
+	r.coreLog = string(coreLog)
+	report, _ := os.ReadFile(filepath.Join(out, "report.md"))
+	r.report = string(report)
+	return r
+}
+
+const (
+	testSetupCode = "ABCDE-FGHIJ-KLMNO-PQRS7"
+	codeLine      = `time=2026-11-04T12:00:00Z level=WARN msg="vos-core: no administrator account yet." url=http://localhost:8300/einrichten code=` + testSetupCode + "\n"
+	listening     = "2026/11/04 12:00:00 INFO vos-core listening addr=127.0.0.1:8300 version=browsercheck\n"
+)
+
+// --core: the one-time code reaches the runner through the environment
+// only, core.log has it blacked out, and every way out ends with exit 2,
+// a clear message and the own containers and network removed.
+func TestBrowsercheckCore(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs sh")
+	}
+	for _, tc := range []struct {
+		name    string
+		log     string
+		up      bool
+		message string
+		runner  bool
+	}{
+		{"core ready, runner writes no report", codeLine + listening, true, "keinen Bericht", true},
+		{"no code in the log", listening, true, "Einmal-Code steht nicht im Log", false},
+		{"core stopped", codeLine, false, "vos-core hat sich beendet", false},
+	} {
+		r := runBrowsercheckCore(t, tc.log, tc.up, "--core")
+		if r.code != 2 {
+			t.Errorf("%s: exit %d, want 2; calls %q", tc.name, r.code, r.calls)
+		}
+		if !strings.Contains(r.report, tc.message) {
+			t.Errorf("%s: report.md %q lacks %q", tc.name, r.report, tc.message)
+		}
+		if !strings.Contains(r.report, "core.log") {
+			t.Errorf("%s: report.md does not point to core.log", tc.name)
+		}
+		if strings.Contains(r.coreLog, testSetupCode) || strings.Contains(r.coreLog, strings.ReplaceAll(testSetupCode, "-", "")) {
+			t.Errorf("%s: core.log holds the setup code: %q", tc.name, r.coreLog)
+		}
+		if strings.Contains(tc.log, "code=") && !strings.Contains(r.coreLog, "code=<geschwärzt>") {
+			t.Errorf("%s: core.log %q is not the blacked-out log", tc.name, r.coreLog)
+		}
+		var runnerCall string
+		removed, netRemoved := false, false
+		for _, c := range r.calls {
+			if strings.Contains(c, testSetupCode) {
+				t.Errorf("%s: the setup code is on a command line: %q", tc.name, c)
+			}
+			f := strings.Fields(c)
+			switch {
+			case len(f) > 1 && f[0] == "run" && strings.Contains(c, "VOS_E2E_MODE=core"):
+				runnerCall = c
+			case len(f) > 2 && f[0] == "rm" && f[1] == "-f":
+				removed = strings.HasSuffix(c, "-core") && strings.Contains(c, "-runner ")
+			case len(f) > 2 && f[0] == "network" && f[1] == "rm":
+				netRemoved = true
+			case strings.Contains(c, "prune") || (len(f) > 0 && (f[0] == "rmi" || f[0] == "image")):
+				t.Errorf("%s: deletes images: %q", tc.name, c)
+			}
+		}
+		if (runnerCall != "") != tc.runner {
+			t.Errorf("%s: runner started %v, want %v", tc.name, runnerCall != "", tc.runner)
+		}
+		if tc.runner && !regexp.MustCompile(` -e VOS_E2E_SETUP_CODE( |$)`).MatchString(runnerCall) {
+			t.Errorf("%s: runner gets no VOS_E2E_SETUP_CODE from the environment: %q", tc.name, runnerCall)
+		}
+		if !removed || !netRemoved {
+			t.Errorf("%s: cleanup removed containers %v, network %v; calls %q", tc.name, removed, netRemoved, r.calls)
+		}
+	}
+}
+
+// --core excludes --module, --selftest, --break-secret and flows of modules.
+func TestBrowsercheckCoreUsage(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs sh")
+	}
+	for _, args := range [][]string{
+		{"--core", "--module", "imkerei"},
+		{"--core", "--selftest"},
+		{"--core", "--break-secret"},
+		{"--core", "--flow", "imkerei/planung"},
+	} {
+		r := runBrowsercheckCore(t, "", false, args...)
+		if r.code != 2 || len(r.calls) > 1 || r.calls[0] != "" {
+			t.Errorf("%v: exit %d with calls %q, want exit 2 before Docker", args, r.code, r.calls)
+		}
+	}
+}

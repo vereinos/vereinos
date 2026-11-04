@@ -328,3 +328,33 @@ func TestTestCoreNotReleased(t *testing.T) {
 		}
 	}
 }
+
+// usesBrowsercheckImage reports whether a build script names the image of
+// the browser check of the core pages (core/cmd/vos-core/Dockerfile.browsercheck)
+// or one of its tags.
+func usesBrowsercheckImage(script string) bool {
+	return strings.Contains(script, "Dockerfile.browsercheck") || strings.Contains(script, "vereinos-browsercheck/")
+}
+
+// The image of the browser check of the core pages is a test tool: neither
+// scripts/release nor build-deb builds or packs it (docs/browserpruefung.md,
+// "Kern-Seiten").
+func TestBrowsercheckCoreImageNotReleased(t *testing.T) {
+	for _, tc := range []struct {
+		script string
+		want   bool
+	}{
+		{"docker build -f core/cmd/vos-core/Dockerfile.browsercheck .", true},
+		{"docker run vereinos-browsercheck/core:abc", true},
+		{"go build -o /src/.bin/amd64/vos-core ./core/cmd/vos-core", false},
+	} {
+		if got := usesBrowsercheckImage(tc.script); got != tc.want {
+			t.Errorf("usesBrowsercheckImage(%q) = %v, want %v", tc.script, got, tc.want)
+		}
+	}
+	for _, f := range []string{filepath.Join("..", "scripts", "release"), "build-deb"} {
+		if usesBrowsercheckImage(read(t, f)) {
+			t.Errorf("%s uses the browser check image of the core (Dockerfile.browsercheck)", f)
+		}
+	}
+}

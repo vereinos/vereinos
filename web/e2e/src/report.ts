@@ -1,9 +1,11 @@
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { FullResult, Reporter, TestCase, TestResult } from '@playwright/test/reporter';
+import { CORE_DIR } from './core.ts';
 import { flowOf } from './flow.ts';
-import { env } from './env.ts';
+import { env, type Mode } from './env.ts';
 import { FINDINGS, SELFTEST_KINDS, plain, type Finding, type RunData } from './findings.ts';
+import { passkeySecrets, redact } from './redact.ts';
 
 /** One flow in one project. */
 export interface Run {
@@ -46,27 +48,43 @@ export interface Report {
   duration_s: number;
   module: string;
   error?: string;
+  /** Content-Security-Policy of the module, or of the core with --core. */
   csp: { module?: string };
   selftest?: { ok: boolean; expected: string[]; found: string[]; findings: Finding[] };
   runs: Run[];
 }
 
+/** The test file of the set-up of the core pages (project core-setup). */
+export const CORE_SETUP = 'core/setup';
+
 /**
  * Decides the result from the runs (pure, for the tests of the runner).
- * status is the status of the whole Playwright run.
+ * status is the status of the whole Playwright run. With --core (mode
+ * core) there is no self-test (its page belongs to the test core), but the
+ * set-up of the core, which every flow depends on.
  */
 export function summarize(
   runs: Run[],
   selftest: Run | undefined,
-  mode: 'selftest' | 'flows',
+  mode: Mode,
   duration: number,
   status: FullResult['status'] = 'passed',
+  setup?: Run,
 ): Report {
   const report: Report = { result: 'ok', duration_s: duration, module: env.module, csp: {}, runs };
   if (status === 'timedout') {
     report.result = 'setup_failed';
     report.error = `Die Prüfung hat ihr Zeitlimit von ${GLOBAL_TIMEOUT_S} s überschritten und wurde abgebrochen. Nicht alle Abläufe liefen.`;
     return report;
+  }
+  if (mode === 'core') {
+    if (!setup || setup.status !== 'passed') {
+      const why = setup?.findings.map((f) => f.detail).join(' ') || 'lief nicht';
+      report.result = 'setup_failed';
+      report.error = `Die Einrichtung des Kerns (flows/core/setup.ts) ist gescheitert: ${plain(why, 240)}`;
+      return report;
+    }
+    return flowsResult(report, runs);
   }
   if (!selftest) {
     report.result = 'setup_failed';
@@ -87,6 +105,11 @@ export function summarize(
     report.result = 'findings';
     return report;
   }
+  return flowsResult(report, runs);
+}
+
+/** The result of the flows that ran. */
+function flowsResult(report: Report, runs: Run[]): Report {
   if (runs.length === 0) {
     report.result = 'setup_failed';
     report.error = env.flow ? `Kein Ablauf „${env.flow}“ für ${env.module}.` : `Keine Abläufe für ${env.module}.`;
@@ -199,7 +222,8 @@ export function markdown(r: Report): string {
         : `Selbsttest: kaputt, erwartet ${r.selftest.expected.join(', ')}, gefunden ${r.selftest.found.join(', ') || 'nichts'}.`,
     );
   }
-  if (r.csp.module) tail.push(`CSP des Moduls: \`${r.csp.module}\``);
+  if (r.module === 'core') tail.push('Selbsttest: läuft nur ohne --core (seine Prüfseite gehört zum Testkern).');
+  if (r.csp.module) tail.push(`CSP ${r.module === 'core' ? 'des Kerns' : 'des Moduls'}: \`${r.csp.module}\``);
   const known = unique(flows.flatMap((x) => x.allowed));
   if (known > 0) {
     const what = known === 1 ? '1 bekannter Befund' : `${known} bekannte Befunde`;
@@ -271,10 +295,20 @@ function join(...parts: string[][]): string[] {
   return parts.flat().filter((l, i, a) => l !== '' || a[i - 1] !== '');
 }
 
+/**
+ * The secrets of this run, blacked out of everything the reporter writes:
+ * the one-time code of the core and the private keys of the passkeys the
+ * set-up left in /tmp of the runner.
+ */
+export function runSecrets(): string[] {
+  return [env.setupCode, ...passkeySecrets(CORE_DIR)].filter(Boolean);
+}
+
 /** Writes report.json and report.md to the output directory. */
 export default class VosReporter implements Reporter {
   private runs: Run[] = [];
   private selftest: Run | undefined;
+  private setup: Run | undefined;
 
   onTestEnd(test: TestCase, result: TestResult): void {
     const flow = flowOf(test.location.file);
@@ -305,6 +339,10 @@ export default class VosReporter implements Reporter {
     // The last attempt counts (retries are off, but stay safe).
     if (data?.selftest || flow === 'selftest') {
       this.selftest = run;
+    } else if (flow === CORE_SETUP) {
+      this.setup = run;
+    } else if (result.status === 'skipped' && env.mode === 'core' && this.setup?.status !== 'passed') {
+      // A flow skipped after the set-up failed: the report names the set-up.
     } else {
       this.runs = this.runs.filter((r) => !(r.flow === flow && r.project === project));
       this.runs.push(run);
@@ -314,12 +352,13 @@ export default class VosReporter implements Reporter {
   onEnd(result: FullResult): void {
     const duration = Math.max(0, Math.round(Date.now() / 1000 - env.started));
     this.runs.sort((a, b) => a.flow.localeCompare(b.flow) || a.project.localeCompare(b.project));
-    const report = summarize(this.runs, this.selftest, env.mode as 'selftest' | 'flows', duration, result.status);
+    const report = summarize(this.runs, this.selftest, env.mode, duration, result.status, this.setup);
     const firstTrace = this.runs.find((r) => r.trace)?.trace;
     if (firstTrace) copyFileSync(path.join(env.out, firstTrace), path.join(env.out, 'trace.zip'));
     mkdirSync(env.out, { recursive: true });
-    writeFileSync(path.join(env.out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
-    writeFileSync(path.join(env.out, 'report.md'), markdown(report));
+    const secrets = runSecrets();
+    writeFileSync(path.join(env.out, 'report.json'), redact(JSON.stringify(report, null, 2) + '\n', secrets));
+    writeFileSync(path.join(env.out, 'report.md'), redact(markdown(report), secrets));
     writeFileSync(path.join(env.out, 'exit-code'), `${EXIT[report.result]}\n`);
   }
 

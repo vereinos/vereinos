@@ -8,4 +8,5 @@
 !web/e2e
 !web/imkerei/src/locales
 !web/topbar/src/locales
+!web/app/src/locales
 **/node_modules
