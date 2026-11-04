@@ -50,6 +50,16 @@ type MedicineRecord struct {
 	Administrations []Administration
 	// Created is when the page was made.
 	Created time.Time
+	// Location is the time zone of the club; dates of entries and Created
+	// show the day there. Nil means UTC.
+	Location *time.Location
+}
+
+func (rec MedicineRecord) loc() *time.Location {
+	if rec.Location == nil {
+		return time.UTC
+	}
+	return rec.Location
 }
 
 type recordTexts struct {
@@ -150,7 +160,9 @@ func FormatQuantity(q float64, comma bool) string {
 	return s
 }
 
-func (t recordTexts) date(d time.Time) string { return d.UTC().Format(t.dateFormat) }
+func (t recordTexts) date(d time.Time, loc *time.Location) string {
+	return d.In(loc).Format(t.dateFormat)
+}
 
 func (t recordTexts) movementType(typ string) string {
 	if typ == store.MovementAdjustment {
@@ -179,8 +191,9 @@ type recordPage struct {
 
 func (rec MedicineRecord) page(lang string) recordPage {
 	t := recordCatalog[lang]
+	loc := rec.loc()
 	p := recordPage{
-		Lang: lang, Year: rec.Year, T: t, Created: t.date(rec.Created),
+		Lang: lang, Year: rec.Year, T: t, Created: t.date(rec.Created, loc),
 		Name: t.required(rec.Keeper.Name), Registration: t.required(rec.Keeper.RegistrationNumber), Address: t.required(rec.Keeper.Address),
 	}
 	p.KeeperMissing = p.Name.Fill || p.Address.Fill || p.Registration.Fill
@@ -190,10 +203,10 @@ func (rec MedicineRecord) page(lang string) recordPage {
 	for _, a := range rec.Acquisitions {
 		var expiry cell
 		if a.ExpiryDate != nil {
-			expiry.Text = t.date(*a.ExpiryDate)
+			expiry.Text = t.date(*a.ExpiryDate, time.UTC) // a calendar day stored as midnight UTC
 		}
 		p.Acquisitions = append(p.Acquisitions, []cell{
-			{Text: t.date(a.Date), Held: a.Held}, {Text: t.movementType(a.Type)}, {Text: a.ItemName},
+			{Text: t.date(a.Date, loc), Held: a.Held}, {Text: t.movementType(a.Type)}, {Text: a.ItemName},
 			{Text: FormatQuantity(a.Quantity, t.comma) + " " + a.Unit, Num: true}, text(a.Supplier), text(a.LotNumber), expiry,
 		})
 		p.AnyHeld = p.AnyHeld || a.Held
@@ -205,7 +218,7 @@ func (rec MedicineRecord) page(lang string) recordPage {
 		}
 		if d.WithdrawalPeriodDays != nil {
 			days = cell{Text: strconv.Itoa(*d.WithdrawalPeriodDays), Num: true}
-			until = cell{Text: t.date(*withdrawalUntil(d))}
+			until = cell{Text: t.date(*withdrawalUntil(d), loc)}
 		}
 		var place []string
 		for _, s := range []string{deref(d.ApiaryName), d.HiveName} {
@@ -218,7 +231,7 @@ func (rec MedicineRecord) page(lang string) recordPage {
 			where = cell{Text: strings.Join(place, " / ")}
 		}
 		p.Administrations = append(p.Administrations, []cell{
-			{Text: t.date(d.Date), Held: d.Held}, {Text: d.Product}, quantity, text(d.LotNumber), where, t.required(d.Duration),
+			{Text: t.date(d.Date, loc), Held: d.Held}, {Text: d.Product}, quantity, text(d.LotNumber), where, t.required(d.Duration),
 			days, until, text(d.By), t.fill(),
 		})
 		p.AnyHeld = p.AnyHeld || d.Held
@@ -323,11 +336,11 @@ func csvNumber(q float64, comma bool) string {
 	return s
 }
 
-func isoDate(t *time.Time) string {
+func isoDate(t *time.Time, loc *time.Location) string {
 	if t == nil {
 		return ""
 	}
-	return t.UTC().Format("2006-01-02")
+	return t.In(loc).Format("2006-01-02")
 }
 
 // WriteMedicineRecordCSV writes the entries of the record (not the keeper
@@ -336,6 +349,7 @@ func isoDate(t *time.Time) string {
 // and point. Quantities are as stored.
 func WriteMedicineRecordCSV(w http.ResponseWriter, r *http.Request, rec MedicineRecord) error {
 	t := recordCatalog[Lang(r)]
+	loc := rec.loc()
 	var buf bytes.Buffer
 	buf.WriteRune(0xFEFF) // BOM
 	cw := csv.NewWriter(&buf)
@@ -349,8 +363,8 @@ func WriteMedicineRecordCSV(w http.ResponseWriter, r *http.Request, rec Medicine
 	rows := [][]string{{t.Type, t.Date, t.Product, t.Quantity, t.Unit, t.Supplier, t.Lot, t.Expiry, t.Apiary, t.Hive, t.Duration,
 		t.WithdrawalDays, t.WithdrawalUntil, t.By, t.Vet, t.HeldHead}}
 	for _, a := range rec.Acquisitions {
-		rows = append(rows, []string{csvText(t.movementType(a.Type)), isoDate(&a.Date), csvText(a.ItemName), csvNumber(a.Quantity, t.comma),
-			csvText(a.Unit), csvText(deref(a.Supplier)), csvText(deref(a.LotNumber)), isoDate(a.ExpiryDate), "", "", "", "", "", "", "",
+		rows = append(rows, []string{csvText(t.movementType(a.Type)), isoDate(&a.Date, loc), csvText(a.ItemName), csvNumber(a.Quantity, t.comma),
+			csvText(a.Unit), csvText(deref(a.Supplier)), csvText(deref(a.LotNumber)), isoDate(a.ExpiryDate, time.UTC), "", "", "", "", "", "", "",
 			yesNo(a.Held)})
 	}
 	for _, d := range rec.Administrations {
@@ -361,9 +375,9 @@ func WriteMedicineRecordCSV(w http.ResponseWriter, r *http.Request, rec Medicine
 		if d.WithdrawalPeriodDays != nil {
 			days = strconv.Itoa(*d.WithdrawalPeriodDays)
 		}
-		rows = append(rows, []string{csvText(t.Administration), isoDate(&d.Date), csvText(d.Product), quantity, csvText(d.Unit), "",
+		rows = append(rows, []string{csvText(t.Administration), isoDate(&d.Date, loc), csvText(d.Product), quantity, csvText(d.Unit), "",
 			csvText(deref(d.LotNumber)), "", csvText(deref(d.ApiaryName)), csvText(d.HiveName), csvText(deref(d.Duration)), days,
-			isoDate(withdrawalUntil(d)), csvText(deref(d.By)), "", yesNo(d.Held)})
+			isoDate(withdrawalUntil(d), loc), csvText(deref(d.By)), "", yesNo(d.Held)})
 	}
 	if err := cw.WriteAll(rows); err != nil {
 		return err
