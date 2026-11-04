@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -75,11 +76,12 @@ func newBuilder(t *testing.T, mods []Module, caller Caller, opts ...func(*Option
 	t.Helper()
 	var logs bytes.Buffer
 	o := Options{
-		Modules:  func(context.Context) ([]Module, error) { return mods, nil },
-		Caller:   caller,
-		ClubName: func(context.Context) (string, error) { return "Imkerverein Musterstadt", nil },
-		Now:      func() time.Time { return testNow },
-		Logger:   slog.New(slog.NewTextHandler(&logs, nil)),
+		Modules:    func(context.Context) ([]Module, error) { return mods, nil },
+		Caller:     caller,
+		ClubName:   func(context.Context) (string, error) { return "Imkerverein Musterstadt", nil },
+		Controller: func(context.Context) (ControllerSettings, error) { return ControllerSettings{}, nil },
+		Now:        func() time.Time { return testNow },
+		Logger:     slog.New(slog.NewTextHandler(&logs, nil)),
 	}
 	if caller == nil {
 		o.Caller = modcall.New(testSigner{}, modcall.Options{TotalTimeout: 5 * time.Second})
@@ -253,7 +255,7 @@ func TestHangingModulesHoldTheBuildOnlyUntilTheirLimit(t *testing.T) {
 	})
 }
 
-func TestBuildFailsOnlyWithoutModulesOrClub(t *testing.T) {
+func TestBuildFailsOnlyWithoutModulesClubOrController(t *testing.T) {
 	fail := errors.New("db down")
 	b, _ := newBuilder(t, nil, nil, func(o *Options) { o.Modules = func(context.Context) ([]Module, error) { return nil, fail } })
 	if _, err := b.Build(context.Background(), "de"); !errors.Is(err, fail) {
@@ -262,6 +264,12 @@ func TestBuildFailsOnlyWithoutModulesOrClub(t *testing.T) {
 	b, _ = newBuilder(t, nil, nil, func(o *Options) { o.ClubName = func(context.Context) (string, error) { return "", fail } })
 	if _, err := b.Build(context.Background(), "de"); !errors.Is(err, fail) {
 		t.Errorf("club: %v", err)
+	}
+	b, _ = newBuilder(t, nil, nil, func(o *Options) {
+		o.Controller = func(context.Context) (ControllerSettings, error) { return ControllerSettings{}, fail }
+	})
+	if _, err := b.Build(context.Background(), "de"); !errors.Is(err, fail) {
+		t.Errorf("controller: %v", err)
 	}
 	if _, err := New(Options{}); err == nil {
 		t.Error("New without options")
@@ -281,7 +289,9 @@ func TestRegisterJSON(t *testing.T) {
 	var got struct {
 		GeneratedAt string `json:"generated_at"`
 		Controller  struct {
-			ClubName string `json:"club_name"`
+			ClubName     string   `json:"club_name"`
+			DPOAppointed *bool    `json:"dpo_appointed"`
+			Missing      []string `json:"missing"`
 		} `json:"controller"`
 		Core struct {
 			Records []json.RawMessage `json:"records"`
@@ -297,6 +307,9 @@ func TestRegisterJSON(t *testing.T) {
 	}
 	if got.GeneratedAt != "2026-11-04T09:30:00Z" || got.Controller.ClubName == "" || len(got.Core.Records) == 0 || len(got.TOMs) == 0 {
 		t.Fatalf("register = %s", raw)
+	}
+	if !strings.Contains(string(raw), `"dpo_appointed":null`) || !slices.Equal(got.Controller.Missing, []string{"address", "representation", "contact", "dpo"}) {
+		t.Fatalf("controller = %s", raw)
 	}
 	// The name falls back to any language; records are [] rather than null.
 	if len(got.Modules) != 1 || got.Modules[0].Name != "Stopped" || !strings.Contains(string(raw), `"records":[]`) {
@@ -409,5 +422,42 @@ func TestBuildsPerLanguageRunApart(t *testing.T) {
 	close(release)
 	if a, c := <-langs, <-langs; a == c {
 		t.Fatalf("languages %q and %q", a, c)
+	}
+}
+
+// The head of the register takes the stored details and names what is
+// missing; "dpo" only while nobody said whether there is an officer.
+func TestBuildController(t *testing.T) {
+	yes, no := true, false
+	full := ControllerSettings{Address: "Lindenweg 1\n09111 Chemnitz", Representation: "Erika Muster (Vorsitzende)", Contact: "vorstand@example.org"}
+	for _, c := range []struct {
+		name    string
+		club    string
+		ctrl    ControllerSettings
+		missing []string
+	}{
+		{"fresh", "Imkerverein", ControllerSettings{}, []string{"address", "representation", "contact", "dpo"}},
+		{"no club name", " ", ControllerSettings{}, []string{"club_name", "address", "representation", "contact", "dpo"}},
+		{"officer designated", "Imkerverein", func() ControllerSettings { c := full; c.DPOAppointed, c.DPOContact = &yes, "dsb@example.org"; return c }(), []string{}},
+		{"no officer", "Imkerverein", func() ControllerSettings { c := full; c.DPOAppointed = &no; return c }(), []string{}},
+		{"officer not said", "Imkerverein", full, []string{"dpo"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b, _ := newBuilder(t, nil, nil, func(o *Options) {
+				o.ClubName = func(context.Context) (string, error) { return c.club, nil }
+				o.Controller = func(context.Context) (ControllerSettings, error) { return c.ctrl, nil }
+			})
+			r, err := b.Build(context.Background(), "de")
+			if err != nil {
+				t.Fatal(err)
+			}
+			h := r.Controller
+			if h.Address != c.ctrl.Address || h.Representation != c.ctrl.Representation || h.Contact != c.ctrl.Contact || h.DPOAppointed != c.ctrl.DPOAppointed || h.DPOContact != c.ctrl.DPOContact {
+				t.Errorf("head = %+v, want %+v", h, c.ctrl)
+			}
+			if !slices.Equal(h.Missing, c.missing) || h.Missing == nil {
+				t.Errorf("missing = %#v, want %#v", h.Missing, c.missing)
+			}
+		})
 	}
 }

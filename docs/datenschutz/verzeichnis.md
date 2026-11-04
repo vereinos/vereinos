@@ -4,7 +4,7 @@ Der Verein muss ein Verzeichnis seiner Verarbeitungstätigkeiten führen und es 
 
 ## Ablauf
 
-1. **Kern:** Die Verarbeitungen des Kerns stehen fest in `core/internal/records` (`records.Core`, Format `vos-records.v1`). Dazu gehören die Verarbeitungen der Auskunft (Mitglieder, Konten, externe Anbieter, Prüfprotokoll, Postfach, Benachrichtigungen, Push, Kalender, Schreibtisch und Kacheln, Zähler, E-Mail) und vier, die nur im Verzeichnis stehen: `backups` ([Backup](backup.md)), `member_directory` ([Mitgliederverzeichnis](mitgliederverzeichnis.md)), `data_exports` ([Auskunft](auskunft.md)) und `erasures` ([Löschung](loeschung.md)). Die Auskunft zeigt diese vier nicht, sie betreffen die Person dort nicht als eigene Daten. [Vereinsdaten](verein.md) sind ein Vermerk ohne Personenbezug und haben keinen Eintrag.
+1. **Kern:** Die Verarbeitungen des Kerns stehen fest in `core/internal/records` (`records.Core`, Format `vos-records.v1`). Dazu gehören die Verarbeitungen der Auskunft (Mitglieder, Konten, externe Anbieter, Prüfprotokoll, Postfach, Benachrichtigungen, Push, Kalender, Schreibtisch und Kacheln, Zähler, E-Mail) und fünf, die nur im Verzeichnis stehen: `backups` ([Backup](backup.md)), `member_directory` ([Mitgliederverzeichnis](mitgliederverzeichnis.md)), `data_exports` ([Auskunft](auskunft.md)), `erasures` ([Löschung](loeschung.md)) und `controller` (Angaben zum Verantwortlichen, unten). Die Auskunft zeigt diese fünf nicht, sie betreffen die Person dort nicht als eigene Daten. [Vereinsdaten](verein.md) sind ein Vermerk ohne Personenbezug und haben keinen Eintrag.
 2. **Module:** Bei jedem Aufruf fragt der Kern jedes Modul, das er kennt (wie bei der Auskunft alle Anmelde-Clients mit ihrer Route; ohne Route erscheint ein Modul als nicht erreichbar), über `modcall` mit Aufruf-Token nach `GET /vos/records`, ohne `subject`. Höchstens 4 Module gleichzeitig, je Modul 10 Sekunden, alle zusammen 30 Sekunden; Aufrufe in derselben Sprache, die eintreffen, während eine Abfrage läuft, warten auf deren Ergebnis, statt die Module erneut zu fragen; die Antwort darf höchstens 1 MiB groß sein. Die Antwort prüft `sdk/vosconform` gegen `vos-records.v1`, `module` muss die Modul-ID sein.
 3. **Zusammenfügen:** Kern zuerst, dann die Module alphabetisch nach Namen, danach die technischen und organisatorischen Maßnahmen des Kerns. Jedes Modul hat einen Status:
 
@@ -17,13 +17,29 @@ Der Verein muss ein Verzeichnis seiner Verarbeitungstätigkeiten führen und es 
 
 Ein Modul ohne `ok` steht mit Namen und Status oben im Warnfeld der Seite und im Kopf der Markdown-Datei; seine Verarbeitungen fehlen. Kein Modul wird still weggelassen.
 
-Gespeichert wird nichts: Jeder Aufruf stellt das Verzeichnis neu zusammen. Wer einen Stand nachweisen will, hebt einen Ausdruck oder eine heruntergeladene Datei auf.
+Gespeichert werden nur die Angaben zum Verantwortlichen (unten); alles andere stellt jeder Aufruf neu zusammen. Wer einen Stand nachweisen will, hebt einen Ausdruck oder eine heruntergeladene Datei auf.
+
+## Angaben zum Verantwortlichen
+
+Art. 30 Abs. 1 lit. a verlangt Name und Kontaktdaten des Verantwortlichen, seines Vertreters und gegebenenfalls des Datenschutzbeauftragten. Der Vereinsname kommt aus den [Vereinsdaten](../verein.md) (`club.name`) und wird nicht doppelt gespeichert; die übrigen Angaben pflegt, wer `core.privacy.manage` hat, auf der Seite des Verzeichnisses über „Angaben ergänzen“ bzw. „Angaben bearbeiten“ (Formular im Dialog, „Abbrechen“ schließt ohne Speichern). Sie stehen in der Seite, im Ausdruck, in Markdown und JSON.
+
+| Feld | Inhalt | Grenze |
+| --- | --- | --- |
+| `address` | Anschrift des Vereins, mehrzeilig | 300 Zeichen |
+| `representation` | Vertretung (Vorstand nach § 26 BGB), Freitext, mehrzeilig | 300 Zeichen |
+| `contact` | E-Mail-Adresse oder Telefon, eine Zeile | 200 Zeichen |
+| `dpo_appointed` | `null` = noch nicht angegeben, `false` = kein Datenschutzbeauftragter benannt, `true` = benannt | – |
+| `dpo_contact` | Name und Kontakt des Datenschutzbeauftragten, mehrzeilig; Pflicht bei `true`, sonst immer leer | 300 Zeichen |
+
+Leerer Text heißt „nicht angegeben“. Der Kern schneidet Leerraum am Rand ab, speichert Zeilenumbrüche als `\n` und lehnt ungültiges UTF-8, Steuerzeichen (außer dem Zeilenumbruch in den mehrzeiligen Feldern), Zeilen- und Absatztrenner sowie unsichtbare Formatzeichen ab. Gespeichert in der Tabelle `privacy_controller` (Migration 0030, genau eine Zeile, nicht löschbar). Eigene Tabelle statt Spalten in `club`, weil `GET /api/v1/club` ohne Anmeldung lesbar ist und diese Angaben Personen nennen.
+
+`missing` im JSON nennt, was fehlt, in dieser Reihenfolge: `club_name`, `address`, `representation`, `contact`, `dpo` (`dpo` nur, solange `dpo_appointed` `null` ist). Fehlt etwas, zeigt die Seite einen Hinweis mit der Liste und dem Knopf „Angaben ergänzen“; fehlende Angaben erscheinen im Druck und in Markdown als leere Zeile. Bei `dpo_appointed = false` steht dort „Kein Datenschutzbeauftragter benannt“ bzw. „No data protection officer designated“.
 
 ## Abbildung auf Art. 30 Abs. 1 DSGVO
 
 | Art. 30 Abs. 1 | Wo im Verzeichnis | Lücke |
 | --- | --- | --- |
-| lit. a: Name und Kontaktdaten des Verantwortlichen, Vertreter, Datenschutzbeauftragter | Kopf: Vereinsname; Anschrift, Vertretung und Datenschutzbeauftragter als leere Zeilen im Druck und in Markdown | Der Kern hat dafür noch keine Einstellungen (braucht eine Migration, siehe unten) |
+| lit. a: Name und Kontaktdaten des Verantwortlichen, Vertreter, Datenschutzbeauftragter | Kopf: Vereinsname, Anschrift, Vertretung, Kontakt, Datenschutzbeauftragter (siehe [Angaben zum Verantwortlichen](#angaben-zum-verantwortlichen)); fehlende als leere Zeilen im Druck und in Markdown | Vertretung nur als Freitext, nicht aus den Rollen |
 | lit. b: Zwecke | `purpose` je Verarbeitung | – |
 | lit. c: Kategorien betroffener Personen und personenbezogener Daten | `data_subjects`, `data_categories` | – |
 | lit. d: Kategorien von Empfängern | `recipients` (Freitext) | nicht strukturiert |
@@ -40,28 +56,33 @@ Zusätzlich nennt jede Verarbeitung die Rechtsgrundlage (`legal_basis`) und den 
 | `GET /api/v1/privacy/records?lang=de\|en` | `200` mit dem Verzeichnis als JSON (unten); ohne `lang` Deutsch, andere Sprachen `400 invalid_lang` |
 | `GET /api/v1/privacy/records/download?format=md\|json&lang=de\|en` | die Datei als Anhang: `verarbeitungsverzeichnis-JJJJ-MM-TT.md` bzw. `.json`, auf Englisch `record-of-processing-JJJJ-MM-TT.…`; anderes `format` `400 invalid_format` |
 
-Beide verlangen `core.privacy.manage` (`403 forbidden`), ohne Sitzung `401 unauthenticated`, und haben `Cache-Control: no-store`. Eine frische Bestätigung ist nicht nötig: Das Verzeichnis enthält keine personenbezogenen Daten.
+| `GET /api/v1/privacy/controller` | `200` mit `{"address", "representation", "contact", "dpo_appointed", "dpo_contact"}` |
+| `PUT /api/v1/privacy/controller` | Body in derselben Form (fehlende Felder gelten als leer, unbekannte Felder `400 invalid_body`, höchstens 16 KiB, sonst `413 too_large`, nur `application/json`, sonst `415`); `200` mit dem Gespeicherten; ungültige Felder `400 {"error":"invalid","fields":{"<feld>":"too_long"\|"invalid_chars"\|"required"}}` ohne die eingegebenen Werte |
 
-JSON (auch die heruntergeladene Datei): `{"generated_at", "lang", "controller": {"club_name"}, "core": <vos-records.v1 des Kerns>, "modules": [{"id", "name", "status", "records": [...]}], "toms": [{"de", "en"}]}`. `name` ist der Modulname aus dem Manifest in der gewählten Sprache, `records` ist leer, wenn `status` nicht `ok` ist. Die Texte der Verarbeitungen stehen immer in beiden Sprachen; `lang` wählt die Sprache der Namen und der Markdown-Datei.
+Alle verlangen `core.privacy.manage` (`403 forbidden`, beim `PUT` vor dem Lesen des Bodys), ohne Sitzung `401 unauthenticated`, und haben `Cache-Control: no-store`. Eine frische Bestätigung ist nicht nötig: Das Verzeichnis nennt außer den Angaben zum Verantwortlichen niemanden, und diese pflegt ohnehin, wer es sehen darf.
 
-**Markdown:** Kopf mit Verein, leeren Zeilen für Anschrift, Vertretung und Datenschutzbeauftragten, Stand (UTC) und einer Zeile je Modul ohne gültigen Beitrag; je Verarbeitung eine Tabelle mit Zweck, Betroffenen, Datenarten, Rechtsgrundlage, Empfängern, Frist und Speicherort; am Ende die Maßnahmen und der Verweis auf die Hilfe.
+JSON (auch die heruntergeladene Datei): `{"generated_at", "lang", "controller": {"club_name", "address", "representation", "contact", "dpo_appointed", "dpo_contact", "missing"}, "core": <vos-records.v1 des Kerns>, "modules": [{"id", "name", "status", "records": [...]}], "toms": [{"de", "en"}]}`. `name` ist der Modulname aus dem Manifest in der gewählten Sprache, `records` ist leer, wenn `status` nicht `ok` ist. Die Texte der Verarbeitungen stehen immer in beiden Sprachen; `lang` wählt die Sprache der Namen und der Markdown-Datei.
+
+**Markdown:** Kopf mit Verein, Anschrift, Vertretung, Kontakt und Datenschutzbeauftragtem (mehrzeilige Angaben mit harten Zeilenumbrüchen; fehlende als leere Zeile und darunter ein Satz, dass Angaben fehlen), Stand (UTC) und einer Zeile je Modul ohne gültigen Beitrag; je Verarbeitung eine Tabelle mit Zweck, Betroffenen, Datenarten, Rechtsgrundlage, Empfängern, Frist und Speicherort; am Ende die Maßnahmen und der Verweis auf die Hilfe.
 
 ## Datenschutz
 
-**Inhalt:** keine personenbezogenen Daten. Außer dem Vereinsnamen (Organisationsdatum, siehe [Vereinsdaten](verein.md)) liest das Verzeichnis nichts aus Mitglieder- oder Kontotabellen. Module erfahren nur, dass `/vos/records` aufgerufen wurde, und erhalten kein `subject`.
+**Inhalt:** außer den Angaben zum Verantwortlichen keine personenbezogenen Daten. Außer dem Vereinsnamen (Organisationsdatum, siehe [Vereinsdaten](verein.md)) und den Angaben zum Verantwortlichen (`privacy_controller`) liest das Verzeichnis nichts aus den Tabellen des Kerns, insbesondere nichts aus Mitglieder- oder Kontotabellen. Module erfahren nur, dass `/vos/records` aufgerufen wurde, und erhalten kein `subject`.
 
-**Speicherung:** keine; das Verzeichnis entsteht im Arbeitsspeicher und geht mit der Antwort. Es gibt daher keine Löschfrist.
+**Speicherung:** Das Verzeichnis selbst entsteht im Arbeitsspeicher und geht mit der Antwort; dafür gibt es keine Löschfrist.
+
+**Angaben zum Verantwortlichen** nennen Personen (Vorstand, Datenschutzbeauftragter): Zweck Art. 30 Abs. 1 lit. a, Rechtsgrundlage Art. 6 Abs. 1 lit. c DSGVO, Kern-Eintrag `controller` in `records.Core`. Frist: bis zur nächsten Änderung, die die alten Werte überschreibt; sie bleiben nur in den [Backups](backup.md), bis diese wegfallen. Kein Teil von Auskunft und Löschung eines Mitglieds (`dataexport`, `erasure`), weil nicht mit einem Mitglied oder Konto verknüpft (Freitext). Lesen und Schreiben nur mit `core.privacy.manage`, nicht über die öffentliche Club-API; Module sehen die Angaben nicht. Nie in Logs.
 
 **Antworten der Module** gelten als nicht vertrauenswürdig: Sie werden gegen den Vertrag geprüft und sind auf 1 MiB begrenzt. Die Oberfläche zeigt sie über React (escapt). In Markdown werden `\`, `|`, `<`, `[` und `` ` `` in Texten maskiert, Zeilenumbrüche durch Leerzeichen ersetzt und ein führendes `#` maskiert, damit ein Modul weder Tabellen sprengen noch Überschriften, Links oder HTML einschleusen kann.
 
-**Prüfprotokoll:** Jeder Download schreibt vor der Auslieferung `privacy.records_download` (Auslöser `user/<konto-id>`, kein Ziel, Detail `format` = `md` oder `json`). Das Ansehen schreibt nichts. Die Einträge folgen der Frist des [Prüfprotokolls](pruefprotokoll.md).
+**Prüfprotokoll:** Jeder Download schreibt vor der Auslieferung `privacy.records_download` (Auslöser `user/<konto-id>`, kein Ziel, Detail `format` = `md` oder `json`). Das Ansehen schreibt nichts. Eine echte Änderung der Angaben zum Verantwortlichen schreibt in derselben Transaktion `privacy.controller_update` (Ziel `privacy_controller/privacy_controller`, Detail `fields` = Namen der geänderten Felder, etwa `address,contact`, nie die Werte); unverändertes Speichern schreibt nichts. Die Einträge folgen der Frist des [Prüfprotokolls](pruefprotokoll.md).
 
 **Logs:** Fehlt der Beitrag eines Moduls, loggt der Kern nur Modul-ID und Status, nie die Antwort.
 
-**Technik:** Paket `core/internal/ropa` (Zusammenstellen, Maßnahmen, Markdown, API), gemeinsame Kern-Records in `core/internal/records` (auch von `dataexport` genutzt), Verdrahtung in `core/cmd/vos-core/records_wiring.go`, Oberfläche `web/app/src/pages/admin-records.tsx`. Keine Migration, kein neues Recht, `vos-records.v1` unverändert.
+**Technik:** Paket `core/internal/ropa` (Zusammenstellen, Maßnahmen, Markdown, API; `controller.go` und `controller_http.go` für die Angaben zum Verantwortlichen), gemeinsame Kern-Records in `core/internal/records` (auch von `dataexport` genutzt), Verdrahtung in `core/cmd/vos-core/records_wiring.go` und `main.go`, Oberfläche `web/app/src/pages/admin-records.tsx` mit `components/controller-dialog.tsx`. Migration 0030, kein neues Recht, `vos-records.v1` unverändert.
 
 ## Später
 
-- **Angaben zum Verantwortlichen** (Anschrift, Vertretung nach § 26 BGB, Kontakt, Datenschutzbeauftragter) als Kern-Einstellungen für lit. a; braucht eine Migration.
+- Angaben zum Verantwortlichen auch in Datenschutzhinweisen, Auskunfts- und Löschbestätigungen und im Impressum; als optionaler Schritt im Einrichtungsassistenten; Vertretung aus den Rollen vorschlagen.
 - **`vos-records.v2`** neben v1 mit Drittlandübermittlung (lit. e), strukturierten Empfängerkategorien, modulspezifischen Maßnahmen (lit. g), Rolle (eigene Verantwortung, Auftragsverarbeitung, gemeinsame Verantwortung), Herkunft der Daten und maschinenlesbarem Fristereignis.
 - Verzeichnis als Auftragsverarbeiter nach Art. 30 Abs. 2 (für Dachverbände), Stände archivieren und vergleichen, PDF.

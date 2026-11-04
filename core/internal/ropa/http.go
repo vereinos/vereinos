@@ -49,12 +49,22 @@ func NewHandler(b *Builder, authz access.Authorizer, log AuditLog) (http.Handler
 
 type principalKey struct{}
 
+func withPrincipal(ctx context.Context, p access.Principal) context.Context {
+	return context.WithValue(ctx, principalKey{}, p)
+}
+
+// principal is the principal the handler authorised.
+func principal(ctx context.Context) access.Principal {
+	p, _ := ctx.Value(principalKey{}).(access.Principal)
+	return p
+}
+
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	p, err := h.authz.Authorize(r, Manage)
 	switch {
 	case err == nil:
-		h.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
+		h.mux.ServeHTTP(w, r.WithContext(withPrincipal(r.Context(), p)))
 	case errors.Is(err, access.ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden")
 	case errors.Is(err, access.ErrUnauthenticated):
@@ -134,7 +144,7 @@ func (h *handler) download(w http.ResponseWriter, r *http.Request) {
 		}
 		contentType = "application/json"
 	}
-	p, _ := r.Context().Value(principalKey{}).(access.Principal)
+	p := principal(r.Context())
 	// Written before the file leaves, like every download of the core.
 	if _, err := h.audit.Append(r.Context(), audit.Entry{Actor: audit.Actor{Type: audit.ActorUser, ID: p.ID}, Action: ActionDownload, Details: map[string]string{"format": format}}); err != nil {
 		h.b.log.ErrorContext(r.Context(), "ropa api: recording the download failed", "err", err)

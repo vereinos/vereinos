@@ -571,6 +571,8 @@ type core struct {
 	exports *dataexport.Manager
 	// records builds the record of processing activities (Art. 30 GDPR).
 	records *ropa.Builder
+	// controller holds the details of the controller for its head.
+	controller *ropa.ControllerService
 	// calendar keeps the events of the modules; wireCalendar sets it in
 	// newHandler, before the purge loop starts.
 	calendar *calendar.Service
@@ -723,12 +725,16 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	recordsSvc, err := newRecords(st, cfg.PublicURL, key, clubSvc)
+	controllerSvc, err := ropa.NewControllerService(st, auditLog)
+	if err != nil {
+		return nil, err
+	}
+	recordsSvc, err := newRecords(st, cfg.PublicURL, key, clubSvc, controllerSvc)
 	if err != nil {
 		return nil, err
 	}
 	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
-		notify: notifySvc, push: pushSvc, inbox: inboxSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
+		notify: notifySvc, push: pushSvc, inbox: inboxSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts}, nil
 }
 
@@ -955,6 +961,10 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	controllerAPI, err := ropa.NewControllerHandler(c.controller, authz, slog.Default())
+	if err != nil {
+		return nil, nil, err
+	}
 	moduleTilesAPI := newTiles(c, deskAPI)
 	moduleCountersAPI := newCounters(c, topbarAPI)
 	back = newBackHandler(backRoutes{oidc: oidcAPI, notify: moduleNotifyAPI, tiles: moduleTilesAPI, calendar: moduleCalendarAPI, inbox: moduleInboxAPI,
@@ -974,6 +984,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(dataexport.Prefix, exportsAPI),
 		server.WithAPI(erasure.Prefix, erasuresAPI),
 		server.WithAPI(ropa.Prefix, recordsAPI),
+		server.WithAPI(ropa.ControllerPrefix, controllerAPI),
 		server.WithAPI(topbar.Prefix, topbarAPI),
 		server.WithAPI(desk.Prefix, deskAPI),
 		server.WithAPI(notify.Prefix, notifyAPI),

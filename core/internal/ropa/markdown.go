@@ -3,6 +3,7 @@ package ropa
 import (
 	"bytes"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
@@ -16,9 +17,11 @@ var labels = map[string]map[string]string{
 		"controller":      "Verantwortlicher",
 		"address":         "Anschrift",
 		"representation":  "Vertretung (Vorstand nach § 26 BGB)",
+		"contact":         "Kontakt",
 		"dpo":             "Datenschutzbeauftragter",
+		"noDPO":           "Kein Datenschutzbeauftragter benannt",
 		"generated":       "Stand",
-		"fill":            "Anschrift, Vertretung und Datenschutzbeauftragten kennt VereinOS noch nicht. Tragt sie von Hand in die leeren Zeilen oben ein.",
+		"fill":            "Einige Angaben zum Verantwortlichen fehlen noch. Ergänzt sie in VereinOS unter Verwaltung → Verarbeitungsverzeichnis oder tragt sie von Hand in die leeren Zeilen oben ein.",
 		"missing":         "Diese Module haben keinen gültigen Beitrag geliefert; ihre Verarbeitungen fehlen:",
 		"core":            "Kern",
 		"module":          "Modul",
@@ -42,9 +45,11 @@ var labels = map[string]map[string]string{
 		"controller":      "Controller",
 		"address":         "Address",
 		"representation":  "Representation (board)",
+		"contact":         "Contact",
 		"dpo":             "Data protection officer",
+		"noDPO":           "No data protection officer designated",
 		"generated":       "As of",
-		"fill":            "VereinOS does not know address, representation and data protection officer yet. Fill them in by hand on the blank lines above.",
+		"fill":            "Some details of the controller are still missing. Add them in VereinOS under Administration → Record of processing, or fill them in by hand on the blank lines above.",
 		"missing":         "These modules gave no valid part; their processings are missing:",
 		"core":            "Core",
 		"module":          "Module",
@@ -68,10 +73,11 @@ var labels = map[string]map[string]string{
 // blank is the line to fill in by hand on paper.
 const blank = "________________________________"
 
-// Markdown renders r in its language: a head with club, date and the
-// modules whose part is missing, a table per processing and the measures.
-// Every text from a module is escaped, so it can neither break a table nor
-// start a heading.
+// Markdown renders r in its language: a head with the controller, date
+// and the modules whose part is missing, a table per processing and the
+// measures. A detail not given is a blank line to fill in by hand. Every
+// text from a module or the controller is escaped, so it can neither break
+// a table nor start a heading.
 func Markdown(r Register) []byte {
 	l := labels[r.Lang]
 	if l == nil {
@@ -79,12 +85,24 @@ func Markdown(r Register) []byte {
 	}
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "# %s\n\n", l["title"])
-	fmt.Fprintf(&b, "- **%s:** %s\n", l["controller"], escape(r.Controller.ClubName))
-	fmt.Fprintf(&b, "- **%s:** %s\n", l["address"], blank)
-	fmt.Fprintf(&b, "- **%s:** %s\n", l["representation"], blank)
-	fmt.Fprintf(&b, "- **%s:** %s\n", l["dpo"], blank)
+	c := r.Controller
+	var dpo string
+	switch {
+	case c.DPOAppointed == nil:
+	case *c.DPOAppointed:
+		dpo = c.DPOContact
+	default:
+		dpo = l["noDPO"]
+	}
+	for _, row := range []struct{ key, v string }{
+		{"controller", c.ClubName}, {"address", c.Address}, {"representation", c.Representation}, {"contact", c.Contact}, {"dpo", dpo},
+	} {
+		fmt.Fprintf(&b, "- **%s:** %s\n", l[row.key], lines(row.v))
+	}
 	fmt.Fprintf(&b, "- **%s:** %s\n\n", l["generated"], r.GeneratedAt.UTC().Format("2006-01-02 15:04 UTC"))
-	fmt.Fprintf(&b, "%s\n\n", l["fill"])
+	if len(c.Missing) > 0 {
+		fmt.Fprintf(&b, "%s\n\n", l["fill"])
+	}
 
 	var missing []ModulePart
 	for _, m := range r.Modules {
@@ -149,6 +167,41 @@ func escape(s string) string {
 		s = `\` + s
 	}
 	return s
+}
+
+// lines renders a text of the controller in a list item: each line
+// escaped, joined by hard line breaks and indented under the item; a text
+// not given is the blank line.
+func lines(s string) string {
+	var out []string
+	for line := range strings.Lines(s) {
+		if line = escapeBlockStart(escape(line)); line != "" {
+			out = append(out, line)
+		}
+	}
+	if len(out) == 0 {
+		return blank
+	}
+	return strings.Join(out, "\\\n  ")
+}
+
+// blockStart matches what would start a list, quote, thematic break,
+// setext underline or fence on a continuation line, with a number of an
+// ordered list in group 1.
+var blockStart = regexp.MustCompile(`^(?:[-+*>=~_]|(\d{1,9})[.)])`)
+
+// escapeBlockStart masks the start of a line that would otherwise begin a
+// block; a number stays and its delimiter is masked.
+func escapeBlockStart(s string) string {
+	m := blockStart.FindStringSubmatchIndex(s)
+	switch {
+	case m == nil:
+		return s
+	case m[2] >= 0:
+		return s[:m[3]] + `\` + s[m[3]:]
+	default:
+		return `\` + s
+	}
 }
 
 // code shows a module ID as code; an ID outside the pattern of the
