@@ -81,6 +81,8 @@ export function DataExportPanel({ memberId, withReauth }: { memberId?: string; w
     };
   }, [pending, memberId, failed, t]);
 
+  const time = (d: Date) => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(d);
+
   async function run(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -96,6 +98,12 @@ export function DataExportPanel({ memberId, withReauth }: { memberId?: string; w
         setAttempt((n) => n + 1);
       } else if (err instanceof ApiError && err.status === 503 && err.code === 'storage_full') {
         setError(t('dataExport.error.full'));
+      } else if (err instanceof ApiError && err.status === 429) {
+        setError(
+          err.retryAfter
+            ? t('dataExport.error.rateLimited', { time: time(new Date(Date.now() + err.retryAfter * 1000)) })
+            : t('dataExport.error.rateLimitedLater'),
+        );
       } else if (err instanceof ApiError && err.status === 403) {
         setError(t('dataExport.error.forbidden'));
       } else {
@@ -131,7 +139,6 @@ export function DataExportPanel({ memberId, withReauth }: { memberId?: string; w
       setStatus(t('dataExport.deleted'));
     });
 
-  const time = (d: Date) => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(d);
   const problems = job?.status === 'ready' ? job.parts.filter((p) => p.status !== 'ok') : [];
 
   return (
@@ -185,8 +192,13 @@ export function DataExportPanel({ memberId, withReauth }: { memberId?: string; w
               <p className="text-body-medium">{t('dataExport.problems', { count: problems.length })}</p>
               <ul className="list-disc ps-5 text-body-medium">
                 {problems.map((p) => (
-                  <li key={p.module} className="wrap-anywhere">
-                    {t('dataExport.problem', { module: p.module, status: t(`dataExport.status.${p.status}`) })}
+                  <li key={p.module || 'core'} className="wrap-anywhere">
+                    {p.module
+                      ? t('dataExport.problem', { module: p.module, status: t(`dataExport.status.${p.status}`) })
+                      : t('dataExport.problem', {
+                          module: t('dataExport.core'),
+                          status: t([`dataExport.coreStatus.${p.status}`, `dataExport.status.${p.status}`]),
+                        })}
                   </li>
                 ))}
               </ul>

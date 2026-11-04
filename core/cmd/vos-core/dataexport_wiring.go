@@ -4,21 +4,29 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/club"
+	"codeberg.org/oerm/vereinos/core/internal/counters"
 	"codeberg.org/oerm/vereinos/core/internal/dataexport"
+	"codeberg.org/oerm/vereinos/core/internal/desk"
+	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/mail"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/modcall"
+	"codeberg.org/oerm/vereinos/core/internal/notify"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/push"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/store"
+	"codeberg.org/oerm/vereinos/core/internal/tiles"
 )
 
 // exportsDir is where the ZIPs of the access reports lie for 24 hours:
@@ -29,7 +37,7 @@ func exportsDir(dataDir string) string { return filepath.Join(dataDir, "exports"
 // newDataExport builds the access reports (docs/datenschutz/auskunft.md).
 // It needs the signing key of the OIDC provider for the call tokens, so it
 // comes after oidc.New. It touches no file; run calls Prepare.
-func newDataExport(st *store.Store, cfg configView, key []byte, a *auth.Service, m *members.Service, r *roles.Service, cl *club.Service, ml *mail.Service, o *oidc.Provider, log dataexport.AuditLog) (*dataexport.Manager, error) {
+func newDataExport(st *store.Store, cfg configView, key []byte, a *auth.Service, m *members.Service, r *roles.Service, cl *club.Service, ml *mail.Service, ib *inbox.Service, o *oidc.Provider, log dataexport.AuditLog) (*dataexport.Manager, error) {
 	signer, err := oidc.NewCallSigner(context.Background(), st, oidc.CallSignerOptions{PublicURL: cfg.publicURL, Key: key})
 	if err != nil {
 		return nil, fmt.Errorf("access reports: %w", err)
@@ -42,8 +50,79 @@ func newDataExport(st *store.Store, cfg configView, key []byte, a *auth.Service,
 		Caller:    modcall.New(signer, modcall.Options{Logger: slog.Default()}),
 		Subjects:  o,
 		Club:      func(ctx context.Context) (dataexport.Club, error) { return exportClub(ctx, cl, ml) },
+		Sections:  exportSections(st, ib),
 		Logger:    slog.Default(),
 	})
+}
+
+// exportSections are the further parts of the core data: what the inbox,
+// notifications, push, calendar, desk and counters store about the person.
+// E-mail has none, the core keeps no sending log per person.
+func exportSections(st *store.Store, ib *inbox.Service) []dataexport.Section {
+	return []dataexport.Section{
+		{Name: "inbox", Collect: func(ctx context.Context, p dataexport.Person) (any, []dataexport.SectionFile, error) {
+			// Not AccountOnly: deliveries go to members, so a member without an
+			// account still has an inbox, while an account without a member has none.
+			if p.MemberID == "" {
+				return nil, nil, nil
+			}
+			e, err := ib.ExportOf(ctx, p.MemberID, p.AccountID)
+			if err != nil {
+				return nil, nil, err
+			}
+			files := make([]dataexport.SectionFile, 0, len(e.Deliveries))
+			for _, d := range e.Deliveries {
+				files = append(files, dataexport.SectionFile{ID: d.ID, Ext: ".pdf", Name: documentTitle(d.Title, d.Filename), Size: d.Size,
+					Open: func(ctx context.Context) (io.ReadCloser, error) { return ib.OpenForExport(ctx, d.ID) }})
+			}
+			return e, files, nil
+		}},
+		accountSection("notifications", func(ctx context.Context, id string) (any, error) { return notify.ExportOf(ctx, st, id) }),
+		accountSection("push", func(ctx context.Context, id string) (any, error) { return push.ExportOf(ctx, st, id) }),
+		accountSection("calendar", func(ctx context.Context, id string) (any, error) { return calendar.ExportOf(ctx, st, id) }),
+		accountSection("desk", func(ctx context.Context, id string) (any, error) {
+			d, err := desk.ExportOf(ctx, st, id)
+			if err != nil {
+				return nil, err
+			}
+			t, err := tiles.ExportOf(ctx, st, id)
+			if err != nil {
+				return nil, err
+			}
+			return deskExport{Desk: d, Tiles: t}, nil
+		}),
+		accountSection("counters", func(ctx context.Context, id string) (any, error) { return counters.ExportOf(ctx, st, id) }),
+	}
+}
+
+// accountSection is a section about the account alone.
+func accountSection(name string, read func(ctx context.Context, accountID string) (any, error)) dataexport.Section {
+	return dataexport.Section{Name: name, AccountOnly: true, Collect: func(ctx context.Context, p dataexport.Person) (any, []dataexport.SectionFile, error) {
+		data, err := read(ctx, p.AccountID)
+		return data, nil, err
+	}}
+}
+
+// deskExport is core/desk.json: the layout of the desk and the tile data
+// of the modules.
+type deskExport struct {
+	Desk  []desk.ExportTile  `json:"desk"`
+	Tiles []tiles.ExportTile `json:"tiles"`
+}
+
+func (d deskExport) Counts() map[string]int {
+	return map[string]int{"desk_tiles": len(d.Desk), "module_tiles": len(d.Tiles)}
+}
+
+// documentTitle is what the report lists for a PDF: the German title,
+// else the English one, else the file name.
+func documentTitle(title map[string]string, filename string) string {
+	for _, lang := range []string{"de", "en"} {
+		if t := title[lang]; t != "" {
+			return t
+		}
+	}
+	return filename
 }
 
 // configView is the part of the configuration newDataExport needs.

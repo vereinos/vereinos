@@ -709,7 +709,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	}
 	membersSvc.SetBeforeErase(eraseHooks(authSvc, inboxSvc, erasureSvc))
 	authSvc.SetBeforeAccountDelete(accountDeleteHook(erasureSvc))
-	exportsSvc, err := newDataExport(st, configView{publicURL: cfg.PublicURL, dataDir: cfg.DataDir}, key, authSvc, membersSvc, rolesSvc, clubSvc, mailSvc, oidcProvider, auditLog)
+	exportsSvc, err := newDataExport(st, configView{publicURL: cfg.PublicURL, dataDir: cfg.DataDir}, key, authSvc, membersSvc, rolesSvc, clubSvc, mailSvc, inboxSvc, oidcProvider, auditLog)
 	if err != nil {
 		return nil, err
 	}

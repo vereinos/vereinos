@@ -199,6 +199,8 @@ func (fm *fakeModule) serve(w http.ResponseWriter, r *http.Request) {
 type fakeDir struct {
 	persons map[string]Person // by account and by member ID
 	core    map[string]CoreData
+	// err, when set, makes CoreData fail.
+	err error
 }
 
 func (d *fakeDir) OfAccount(_ context.Context, id string) (Person, error) {
@@ -216,6 +218,9 @@ func (d *fakeDir) OfMember(_ context.Context, id string) (Person, error) {
 }
 
 func (d *fakeDir) CoreData(_ context.Context, p Person) (CoreData, error) {
+	if d.err != nil {
+		return CoreData{}, d.err
+	}
 	return d.core[p.target().ID], nil
 }
 
@@ -270,6 +275,12 @@ var testKey = bytes.Repeat([]byte{0x5a}, audit.KeySize)
 // modcall client and a log at debug level in env.logs.
 func newEnv(t *testing.T, s *testSigner, mods ...Module) *env {
 	t.Helper()
+	return newEnvWith(t, s, nil, mods...)
+}
+
+// newEnvWith is newEnv with sections of the core data.
+func newEnvWith(t *testing.T, s *testSigner, sections []Section, mods ...Module) *env {
+	t.Helper()
 	log, err := audit.New(storetest.New(t), audit.Options{Key: testKey})
 	if err != nil {
 		t.Fatal(err)
@@ -286,8 +297,9 @@ func newEnv(t *testing.T, s *testSigner, mods ...Module) *env {
 		Club: func(context.Context) (Club, error) {
 			return Club{Name: "Imkerverein Test", Contact: "vorstand@verein.test"}, nil
 		},
-		Now:    e.clock.now,
-		Logger: logger,
+		Sections: sections,
+		Now:      e.clock.now,
+		Logger:   logger,
 	})
 	if err != nil {
 		t.Fatal(err)

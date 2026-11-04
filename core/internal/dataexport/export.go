@@ -1,9 +1,10 @@
 // Package dataexport builds the access report of a person (Art. 15 GDPR,
-// docs/datenschutz/auskunft.md): one ZIP with the core data of the person,
+// docs/datenschutz/auskunft.md): one ZIP with the core data of the person
+// (account, membership, audit log and the sections such as the inbox),
 // the export and the files of every installed module and a readable
 // report in German and English with purposes and retention periods.
 //
-// Jobs live in memory only; the ZIP lies in <data_dir>/exports for 24
+// Jobs and the starts of the rate limit live in memory only; the ZIP lies in <data_dir>/exports for 24
 // hours. Neither a subject, a request target with query, a file name nor
 // any content ever reaches a log, an error or the audit log.
 package dataexport
@@ -66,6 +67,11 @@ const (
 	JobTimeout = time.Hour
 	// sweepInterval is how often expired ZIPs and stray files go.
 	sweepInterval = time.Hour
+	// MaxStarts is how many jobs one requester may start for one person
+	// within StartWindow; failed ones do not count (Art. 12(5) GDPR:
+	// protection against excessive requests).
+	MaxStarts   = 3
+	StartWindow = 24 * time.Hour
 )
 
 var (
@@ -76,7 +82,19 @@ var (
 	ErrExists = errors.New("dataexport: a job for this person exists")
 	// ErrFull means the reports waiting for download take too much space.
 	ErrFull = errors.New("dataexport: no space for another report")
+	// ErrRateLimited means the requester started MaxStarts jobs for the
+	// person within StartWindow; the error is a *RateLimitError.
+	ErrRateLimited = errors.New("dataexport: too many reports for this person")
 )
+
+// RateLimitError says when the next start is possible.
+type RateLimitError struct {
+	// RetryAfter is the time until the oldest start leaves the window.
+	RetryAfter time.Duration
+}
+
+func (e *RateLimitError) Error() string        { return ErrRateLimited.Error() }
+func (e *RateLimitError) Is(target error) bool { return target == ErrRateLimited }
 
 // Person is whom a report is about: an account, a member or both.
 type Person struct {
@@ -157,6 +175,8 @@ type Options struct {
 	Caller   Caller
 	Subjects Subjects
 	Club     func(ctx context.Context) (Club, error)
+	// Sections are the further parts of the core data, in their order.
+	Sections []Section
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
 	// Logger gets failures without personal data; nil discards them.
@@ -208,16 +228,28 @@ type Manager struct {
 
 	mu   sync.Mutex
 	jobs map[string]*job
+	// starts are the counted starts by job key, oldest first.
+	starts map[string][]start
 
 	// Limits; tests lower them.
 	maxFile, maxModuleFiles, maxTotal, maxStorage int64
-	moduleTimeout, jobTimeout                     time.Duration
+	moduleTimeout, jobTimeout, startWindow        time.Duration
+	maxStarts                                     int
+}
+
+// start is a job start that counts towards MaxStarts.
+type start struct {
+	at  time.Time
+	job string
 }
 
 // New returns a Manager. It touches no file: Prepare does that.
 func New(opts Options) (*Manager, error) {
 	if opts.Dir == "" || opts.Directory == nil || opts.Audit == nil || opts.Modules == nil || opts.Caller == nil || opts.Subjects == nil || opts.Club == nil {
 		return nil, errors.New("dataexport: dir, directory, audit, modules, caller, subjects and club are required")
+	}
+	if err := checkSections(opts.Sections); err != nil {
+		return nil, err
 	}
 	now := opts.Now
 	if now == nil {
@@ -229,8 +261,8 @@ func New(opts Options) (*Manager, error) {
 	}
 	base, stop := context.WithCancel(context.Background())
 	return &Manager{opts: opts, now: now, log: logger, sem: make(chan struct{}, MaxParallel), base: base, stop: stop,
-		jobs: map[string]*job{}, maxFile: MaxFile, maxModuleFiles: MaxModuleFiles, maxTotal: MaxTotal, maxStorage: MaxStorage,
-		moduleTimeout: ModuleTimeout, jobTimeout: JobTimeout}, nil
+		jobs: map[string]*job{}, starts: map[string][]start{}, maxFile: MaxFile, maxModuleFiles: MaxModuleFiles, maxTotal: MaxTotal, maxStorage: MaxStorage,
+		moduleTimeout: ModuleTimeout, jobTimeout: JobTimeout, maxStarts: MaxStarts, startWindow: StartWindow}, nil
 }
 
 // Prepare creates the directory (0700) and deletes everything in it: no
@@ -297,12 +329,18 @@ func (m *Manager) Start(ctx context.Context, requester string, p Person) (Status
 		cancel()
 		return Status{}, ErrExists
 	}
+	if wait := m.waitLocked(key); wait > 0 {
+		m.mu.Unlock()
+		cancel()
+		return Status{}, &RateLimitError{RetryAfter: wait}
+	}
 	if m.reservedLocked()+m.maxTotal > m.maxStorage {
 		m.mu.Unlock()
 		cancel()
 		return Status{}, ErrFull
 	}
 	m.jobs[key] = j
+	m.starts[key] = append(m.starts[key], start{at: m.now(), job: id})
 	st := j.snapshot()
 	m.wg.Add(1)
 	m.mu.Unlock()
@@ -313,6 +351,7 @@ func (m *Manager) Start(ctx context.Context, requester string, p Person) (Status
 		if m.jobs[key] == j {
 			delete(m.jobs, key)
 		}
+		m.uncountLocked(key, id)
 		m.mu.Unlock()
 		cancel()
 		m.wg.Done()
@@ -320,6 +359,46 @@ func (m *Manager) Start(ctx context.Context, requester string, p Person) (Status
 	}
 	go m.run(jctx, j)
 	return st, nil
+}
+
+// waitLocked drops the starts of key that left the window and returns how
+// long until the next start is allowed, 0 if now.
+func (m *Manager) waitLocked(key string) time.Duration {
+	m.pruneLocked(key)
+	s := m.starts[key]
+	if len(s) < m.maxStarts {
+		return 0
+	}
+	return s[len(s)-m.maxStarts].at.Add(m.startWindow).Sub(m.now())
+}
+
+// pruneLocked drops the starts of key older than the window.
+func (m *Manager) pruneLocked(key string) {
+	cutoff := m.now().Add(-m.startWindow)
+	s := m.starts[key]
+	i := 0
+	for i < len(s) && !s[i].at.After(cutoff) {
+		i++
+	}
+	if i == len(s) {
+		delete(m.starts, key)
+		return
+	}
+	m.starts[key] = s[i:]
+}
+
+// uncountLocked takes back the start of a job that failed.
+func (m *Manager) uncountLocked(key, job string) {
+	s := m.starts[key]
+	for i, st := range s {
+		if st.job == job {
+			m.starts[key] = append(s[:i:i], s[i+1:]...)
+			break
+		}
+	}
+	if len(m.starts[key]) == 0 {
+		delete(m.starts, key)
+	}
 }
 
 // reservedLocked is the space the jobs take or may take in the directory.
@@ -420,6 +499,9 @@ func (m *Manager) Sweep(ctx context.Context) {
 			keep[j.id+".zip"], keep[j.id+".tmp"] = true, true
 		}
 	}
+	for k := range m.starts {
+		m.pruneLocked(k)
+	}
 	m.mu.Unlock()
 	for _, j := range expired {
 		m.removeFiles(j)
@@ -508,6 +590,7 @@ func (m *Manager) run(ctx context.Context, j *job) {
 	if err != nil {
 		j.st.Status = StatusFailed
 		details["result"] = StatusFailed
+		m.uncountLocked(j.key, j.id)
 	} else {
 		j.st.Status, j.st.Parts, j.file, j.size = StatusReady, parts, path, size
 		j.st.ExpiresAt = now.Add(TTL)
