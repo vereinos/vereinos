@@ -165,7 +165,7 @@ func TestGoldenTreatments(t *testing.T) {
 	w = e.call(c, "GET", "/api/inventory/medicine-records?from="+year2026From+"&to="+year2026To, nil)
 	mustStatus(t, w, http.StatusOK)
 	golden(t, "medicine-records", w)
-	w = e.vosCall("GET", "/vos/export?subject="+anna.sub)
+	w = e.vosExport(anna.sub)
 	mustStatus(t, w, http.StatusOK)
 	golden(t, "vos-export-treatments", w)
 }

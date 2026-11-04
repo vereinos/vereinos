@@ -13,10 +13,10 @@ import (
 const firstRecordYear = 2000
 
 // recordYear reads {year}: four digits from firstRecordYear to the
-// current year (UTC).
+// current year in the time zone of the club.
 func (s *server) recordYear(r *http.Request) (int, error) {
 	v := r.PathValue("year")
-	current := s.Now().UTC().Year()
+	current := s.Now().In(s.Store.Location()).Year()
 	year, err := strconv.Atoi(v)
 	if len(v) != 4 || err != nil || v[0] < '0' || v[0] > '9' || year < firstRecordYear || year > current {
 		return 0, badRequest("year must be four digits from " + strconv.Itoa(firstRecordYear) + " to " + strconv.Itoa(current))
@@ -31,8 +31,9 @@ func (s *server) medicineRecordOf(r *http.Request, sess *session.Session) (ui.Me
 	if err != nil {
 		return ui.MedicineRecord{}, err
 	}
-	from := time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
-	to := time.Date(year, 12, 31, 23, 59, 59, int(999*time.Millisecond), time.UTC)
+	loc := s.Store.Location()
+	from := time.Date(year, 1, 1, 0, 0, 0, 0, loc)
+	to := from.AddDate(1, 0, 0).Add(-time.Millisecond) // MedicineRecords is inclusive
 	actor, au := s.reader(r, sess)
 	rec, err := s.Store.MedicineRecords(r.Context(), actor, from, to)
 	if err != nil {
@@ -42,7 +43,7 @@ func (s *server) medicineRecordOf(r *http.Request, sess *session.Session) (ui.Me
 	if err != nil {
 		return ui.MedicineRecord{}, err
 	}
-	out := ui.MedicineRecord{Year: year, Acquisitions: rec.Acquisitions, Created: s.Now()}
+	out := ui.MedicineRecord{Year: year, Acquisitions: rec.Acquisitions, Created: s.Now(), Location: loc}
 	if keeper != nil {
 		out.Keeper = ui.Keeper{Name: keeper.Name, Address: keeper.Address, RegistrationNumber: keeper.RegistrationNumber}
 	}
@@ -53,7 +54,8 @@ func (s *server) medicineRecordOf(r *http.Request, sess *session.Session) (ui.Me
 }
 
 // printMedicineRecord is GET /api/inventory/medicine-records/{year}/print:
-// the record of the calendar year (UTC) as a page to print.
+// the record of the calendar year in the time zone of the club as a page
+// to print.
 func (s *server) printMedicineRecord(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	rec, err := s.medicineRecordOf(r, sess)
 	if err != nil {
@@ -66,7 +68,8 @@ func (s *server) printMedicineRecord(w http.ResponseWriter, r *http.Request, ses
 }
 
 // medicineRecordCSV is GET /api/inventory/medicine-records/{year}/csv: the
-// entries of the record of the calendar year (UTC) as CSV.
+// entries of the record of the calendar year in the time zone of the club
+// as CSV.
 func (s *server) medicineRecordCSV(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	rec, err := s.medicineRecordOf(r, sess)
 	if err != nil {

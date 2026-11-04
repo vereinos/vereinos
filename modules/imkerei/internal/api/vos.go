@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -9,7 +10,9 @@ import (
 )
 
 // The endpoints /vos/* for the core. They run behind vosauth.CallGuard:
-// nothing here is reached without a valid call token.
+// nothing here is reached without a valid call token. Export, erase,
+// records and their errors have the forms of sdk/contracts (vos-*.v1,
+// sdk/pflicht-endpunkte.md).
 
 // maxSubjectLen bounds the subject of export and erase.
 const maxSubjectLen = 256
@@ -28,11 +31,35 @@ func (s *server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, code, map[string]string{"status": status, "version": s.Version})
 }
 
+// vosError answers with a code of vos-error.v1, never a reason in words.
+func vosError(w http.ResponseWriter, status int, code string) {
+	writeJSON(w, status, map[string]string{"error": code})
+}
+
+// vosFail logs err without the subject and answers 500 internal: the
+// core may call again.
+func (s *server) vosFail(w http.ResponseWriter, r *http.Request, err error) {
+	s.log.ErrorContext(r.Context(), "request failed", slog.String("route", r.URL.Path), slog.Any("err", err))
+	vosError(w, http.StatusInternalServerError, "internal")
+}
+
+// vosMethod lets only method through to h; any other gets 405 with Allow.
+func vosMethod(method string, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != method {
+			w.Header().Set("Allow", method)
+			vosError(w, http.StatusMethodNotAllowed, "method_not_allowed")
+			return
+		}
+		h(w, r)
+	}
+}
+
 // subject returns the one query parameter subject, or false after a 400.
 func subject(w http.ResponseWriter, r *http.Request) (string, bool) {
 	values := r.URL.Query()["subject"]
 	if len(values) != 1 || values[0] == "" || len(values[0]) > maxSubjectLen {
-		writeError(w, http.StatusBadRequest, "exactly one subject is required")
+		vosError(w, http.StatusBadRequest, "subject_required")
 		return "", false
 	}
 	return values[0], true
@@ -251,11 +278,10 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := s.Store.Export(r.Context(), sub)
 	if err != nil {
-		s.fail(w, r, err)
+		s.vosFail(w, r, err)
 		return
 	}
 	out := struct {
-		Module              string                   `json:"module"`
 		Apiaries            []apiaryExportJSON       `json:"apiaries"`
 		Memberships         []membershipExportJSON   `json:"memberships"`
 		AuthoredInspections []authoredJSON           `json:"authoredInspections"`
@@ -278,7 +304,6 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		// record, null without.
 		KeeperProfile *keeperProfileJSON `json:"keeperProfile"`
 	}{
-		Module:              s.ModuleID,
 		FeedTypes:           make([]feedTypeJSON, 0, len(data.FeedTypes)),
 		TreatmentProducts:   make([]productJSON, 0, len(data.TreatmentProducts)),
 		StockItems:          make([]stockItemExportJSON, 0, len(data.StockItems)),
@@ -400,7 +425,11 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 		p := keeperProfileOut(data.KeeperProfile)
 		out.KeeperProfile = &p
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, struct {
+		Contract string `json:"contract"`
+		Module   string `json:"module"`
+		Data     any    `json:"data"`
+	}{"vos-export.v1", s.ModuleID, out})
 }
 
 // erase is POST /vos/erase?subject=: deletes every apiary of the subject
@@ -409,8 +438,9 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 // apiaries of others, its link as the creator of inspections, actions
 // and quick checks there and its keeper data, and ends the subject's
 // sessions. The entries of
-// its medicine record are held first while the record lasts (store.Erase).
-// It is idempotent and always answers the same.
+// its medicine record are held first while the record lasts (store.Erase);
+// then retained names medicine_record_holds, without content.
+// It is idempotent and answers the same until the hold ends.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, ok := subject(w, r)
 	if !ok {
@@ -422,10 +452,25 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 		s.Sessions.DropSubject(sub)
 	}
 	if err := s.Store.Erase(r.Context(), sub); err != nil {
-		s.fail(w, r, err)
+		s.vosFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	// What stays is read back the way the export shows it.
+	left, err := s.Store.Export(r.Context(), sub)
+	if err != nil {
+		s.vosFail(w, r, err)
+		return
+	}
+	retained := []string{}
+	if len(left.HeldRecords) > 0 {
+		retained = append(retained, "medicine_record_holds")
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Contract string   `json:"contract"`
+		Module   string   `json:"module"`
+		Status   string   `json:"status"`
+		Retained []string `json:"retained"`
+	}{"vos-erase.v1", s.ModuleID, "erased", retained})
 }
 
 // text in German and English.
@@ -446,8 +491,13 @@ type record struct {
 	Subjects   i18n   `json:"data_subjects"`
 	LegalBasis i18n   `json:"legal_basis"`
 	Retention  i18n   `json:"retention"`
-	Recipients i18n   `json:"recipients"`
+	// RetentionDays is the fixed period, 0 for less than a day; nil when
+	// the end depends on an event.
+	RetentionDays *int `json:"retention_days"`
+	Recipients    i18n `json:"recipients"`
 }
+
+func days(n int) *int { return &n }
 
 var (
 	members = i18n{
@@ -516,7 +566,7 @@ var (
 			},
 		},
 		{
-			ID: "inspection_deletions", Storage: "inspection_deletions", Subjects: members, LegalBasis: contract,
+			ID: "inspection_deletions", Storage: "inspection_deletions", Subjects: members, LegalBasis: contract, RetentionDays: days(30),
 			Recipients: i18n{De: "Niemand; nur das Modul prüft damit eine Wiederholung", En: "Nobody; only the module checks a repeat with it"},
 			Purpose: i18n{
 				De: "Grabsteine gelöschter Durchsichten: doppeltes Senden einer Löschung ohne Netz (Warteschlange des Geräts) erkennen",
@@ -799,7 +849,7 @@ var (
 			},
 		},
 		{
-			ID: "directory", Storage: "memory", LegalBasis: contract,
+			ID: "directory", Storage: "memory", LegalBasis: contract, RetentionDays: days(0),
 			Subjects: i18n{
 				De: "Alle Konten des Vereins, die sich gerade anmelden können; darunter Halterinnen und Halter, deren Anzeigename ihre Helfer sehen",
 				En: "All accounts of the club that can sign in right now; among them keepers whose display name their helpers see",
@@ -879,7 +929,7 @@ var (
 			},
 		},
 		{
-			ID: "sessions", Storage: "memory", Subjects: members, LegalBasis: contract,
+			ID: "sessions", Storage: "memory", Subjects: members, LegalBasis: contract, RetentionDays: days(0),
 			Purpose: i18n{
 				De: "Anmeldung über den Kern (OIDC) und Prüfung der Rechte",
 				En: "Sign-in through the core (OIDC) and checking rights",
@@ -900,7 +950,8 @@ var (
 // records is GET /vos/records.
 func (s *server) records(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct {
-		Module  string   `json:"module"`
-		Records []record `json:"records"`
-	}{s.ModuleID, processing})
+		Contract string   `json:"contract"`
+		Module   string   `json:"module"`
+		Records  []record `json:"records"`
+	}{"vos-records.v1", s.ModuleID, processing})
 }

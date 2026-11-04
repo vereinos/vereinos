@@ -261,17 +261,19 @@ func (s *Store) insertObservations(ctx context.Context, tx *sql.Tx, id string, o
 	return nil
 }
 
-// startOfDay is 00:00 UTC of the day of t.
-func startOfDay(t time.Time) time.Time {
-	y, m, d := t.UTC().Date()
-	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+// startOfDay is 00:00 in loc of the day of t in loc. The next day starts
+// at AddDate(0, 0, 1), which keeps days of 23 or 25 hours right.
+func startOfDay(t time.Time, loc *time.Location) time.Time {
+	y, m, d := t.In(loc).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, loc)
 }
 
-// markOverdue sets every SCHEDULED inspection dated before today (UTC) to
-// OVERDUE, in place of the cron job of Stockkarte. It runs before every
-// read of inspections and writes only when there is something to change.
+// markOverdue sets every SCHEDULED inspection dated before today (in the
+// time zone of the club) to OVERDUE, in place of the cron job of
+// Stockkarte. It runs before every read of inspections and writes only
+// when there is something to change.
 func (s *Store) markOverdue(ctx context.Context) error {
-	today := FormatTime(startOfDay(s.now()))
+	today := FormatTime(startOfDay(s.now(), s.loc))
 	var one int
 	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM inspections WHERE status = 'SCHEDULED' AND date < ? LIMIT 1`, today).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -294,7 +296,8 @@ const (
 	DueAny Due = iota
 	// DueOverdue selects the OVERDUE inspections.
 	DueOverdue
-	// DueToday selects the SCHEDULED inspections of the current UTC day.
+	// DueToday selects the SCHEDULED inspections of the current day in
+	// the time zone of the club.
 	DueToday
 )
 
@@ -348,7 +351,7 @@ func (s *Store) Inspections(ctx context.Context, actor Actor, f InspectionFilter
 	case DueOverdue:
 		q += ` AND i.status = 'OVERDUE' ORDER BY i.date, i.id`
 	case DueToday:
-		today := startOfDay(s.now())
+		today := startOfDay(s.now(), s.loc)
 		q += ` AND i.status = 'SCHEDULED' AND i.date >= :today AND i.date < :tomorrow ORDER BY i.date, i.id`
 		args = append(args, sql.Named("today", FormatTime(today)), sql.Named("tomorrow", FormatTime(today.AddDate(0, 0, 1))))
 	default:

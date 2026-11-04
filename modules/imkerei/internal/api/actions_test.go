@@ -901,7 +901,7 @@ func TestActionAuthor(t *testing.T) {
 		var ex struct {
 			AuthoredActions []map[string]any `json:"authoredActions"`
 		}
-		w := s.vosCall("GET", "/vos/export?subject="+bernd.sub)
+		w := s.vosExport(bernd.sub)
 		decodeBody(t, w, &ex)
 		if len(ex.AuthoredActions) != 2 || strings.Contains(w.Body.String(), "von Bernd") || strings.Contains(w.Body.String(), "FONDANT") {
 			t.Errorf("export of the helper: %s", w.Body.String())
@@ -1023,7 +1023,7 @@ func TestVosActions(t *testing.T) {
 	mustStatus(t, s.call(s.bernd, "POST", "/api/actions", action("FEEDING", map[string]any{"feedType": "Futter des Helfers",
 		"amount": 0.5, "unit": "L"}, map[string]any{"hiveId": s.h.ID})), http.StatusCreated)
 	mustStatus(t, s.call(s.dieter, "POST", "/api/actions", action("OTHER", nil, map[string]any{"hiveId": s.hb.ID})), http.StatusCreated)
-	w := s.vosCall("GET", "/vos/export?subject="+anna.sub)
+	w := s.vosExport(anna.sub)
 	mustStatus(t, w, http.StatusOK)
 	body := w.Body.String()
 	// Unconverted, as stored, with whether the subject created them.

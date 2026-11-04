@@ -236,7 +236,8 @@ func TestMedicineRecordCSV(t *testing.T) {
 }
 
 // TestMedicineRecordYear: the year is four digits from 2000 to the
-// current year; the bounds of a year are UTC.
+// current year; the bounds of a year are those of the club time zone
+// (Europe/Berlin by default).
 func TestMedicineRecordYear(t *testing.T) {
 	e := newEnv(t)
 	c := e.signIn(withRecords(anna))
@@ -255,9 +256,9 @@ func TestMedicineRecordYear(t *testing.T) {
 
 	item := e.create(c, "/api/inventory/items", map[string]any{"name": "Apivar", "category": "TREATMENT", "unit": "pcs"})
 	for _, b := range []map[string]any{
-		{"type": "PURCHASE", "quantity": 10, "date": "2025-12-31T23:59:59.999Z", "supplier": "Apotheke", "lotNumber": "ALT"},
-		{"type": "PURCHASE", "quantity": 10, "date": "2026-01-01T00:00:00.000Z", "supplier": "Apotheke", "lotNumber": "NEU"},
-		{"type": "PURCHASE", "quantity": 10, "date": "2026-12-31T23:59:00.000Z", "supplier": "Apotheke", "lotNumber": "SPÄT"},
+		{"type": "PURCHASE", "quantity": 10, "date": "2025-12-31T22:59:59.999Z", "supplier": "Apotheke", "lotNumber": "ALT"},
+		{"type": "PURCHASE", "quantity": 10, "date": "2025-12-31T23:00:00.000Z", "supplier": "Apotheke", "lotNumber": "NEU"},
+		{"type": "PURCHASE", "quantity": 10, "date": "2026-12-31T22:59:00.000Z", "supplier": "Apotheke", "lotNumber": "SPÄT"},
 	} {
 		mustStatus(t, e.call(c, "POST", "/api/inventory/items/"+item+"/movements", b), http.StatusCreated)
 	}
@@ -281,6 +282,34 @@ func TestMedicineRecordYear(t *testing.T) {
 		}
 	}
 }
+
+// TestMedicineRecordNewYearsEve: at 00:30 on 1 January in Berlin (23:30
+// UTC on 31 December) the new year can be printed, and a treatment of
+// that moment is in it with its local date.
+func TestMedicineRecordNewYearsEve(t *testing.T) {
+	e := newEnv(t)
+	e.now = time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC)
+	c := e.signIn(withRecords(anna))
+	a := e.create(c, "/api/apiaries", map[string]any{"name": "Garten"})
+	h := e.create(c, "/api/hives", map[string]any{"name": "Volk 1", "apiaryId": a})
+	e.create(c, "/api/actions", treatmentBody(h, "2026-12-31T23:30:00.000Z", map[string]any{"product": "Oxalsäure", "unit": "ml"}))
+	for _, kind := range []string{"csv", "print"} {
+		mustStatus(t, e.call(c, "GET", "/api/inventory/medicine-records/2027/"+kind, nil), http.StatusOK)
+	}
+	body := e.getLang(c, "/api/inventory/medicine-records/2027/csv", "en").Body.String()
+	if !strings.Contains(body, ",2027-01-01,Oxalsäure,") {
+		t.Errorf("2027 lacks the treatment of 1 January: %q", body)
+	}
+	if body := e.getLang(c, "/api/inventory/medicine-records/2027/print", "de").Body.String(); !strings.Contains(body, "01.01.2027") {
+		t.Errorf("the page of 2027 lacks 01.01.2027: %q", body)
+	}
+	if body := e.getLang(c, csv2026, "en").Body.String(); strings.Contains(body, "Oxalsäure") {
+		t.Errorf("2026 holds the treatment of 1 January: %q", body)
+	}
+}
+
+// failingStore has no time zone to give.
+func (f failingStore) Location() *time.Location { _ = f.touched(); return time.UTC }
 
 // TestMedicineRecordRights: the right "drucken" is needed, and a helper
 // sees nothing of the apiaries of others in his own record.

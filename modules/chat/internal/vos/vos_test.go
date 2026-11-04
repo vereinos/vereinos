@@ -22,6 +22,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
+	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
 
 var t0 = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
@@ -142,17 +143,44 @@ func TestCallTokenRequired(t *testing.T) {
 			}
 		})
 	}
-	for target, status := range map[string]int{"/vos/health": 200, "/vos/records": 200, "/vos/nothing": 404, "/vos/export": 400} {
-		if a := e.signed("GET", target); a.status != status {
-			t.Fatalf("%s: %d %s", target, a.status, a.body)
+	for _, c := range []struct {
+		method, target string
+		status         int
+		body           string
+	}{
+		{"GET", "/vos/health", 200, ""},
+		{"GET", "/vos/records", 200, ""},
+		{"GET", "/vos/nothing", 404, `{"error":"not_found"}`},
+		{"GET", "/vos/export", 400, `{"error":"subject_required"}`},
+		{"GET", "/vos/export?subject=a&subject=b", 400, `{"error":"subject_required"}`},
+		{"POST", "/vos/health", 405, `{"error":"method_not_allowed"}`},
+		{"GET", "/vos/erase?subject=a", 405, `{"error":"method_not_allowed"}`},
+		{"POST", "/vos/export/files/1?subject=a", 405, `{"error":"method_not_allowed"}`},
+	} {
+		a := e.signed(c.method, c.target)
+		if a.status != c.status || (c.body != "" && a.body != c.body+"\n") {
+			t.Fatalf("%s %s: %d %s", c.method, c.target, a.status, a.body)
 		}
 	}
 	var rec RecordsDoc
-	if err := json.Unmarshal([]byte(e.signed("GET", "/vos/records").body), &rec); err != nil ||
-		rec.Module != "chat" || rec.Purpose.De == "" || rec.Purpose.En == "" || rec.DataKinds[0].RetentionDays != 365 || len(rec.Recipients) != 2 ||
-		!strings.Contains(rec.Recipients[0].De, "nie Nachrichtentexte") || !strings.Contains(rec.Recipients[1].De, "Summe der ungelesenen Nachrichten") ||
-		!strings.Contains(rec.Recipients[1].En, "counter of the top bar") {
+	if err := json.Unmarshal([]byte(e.signed("GET", "/vos/records").body), &rec); err != nil || rec.Module != "chat" || rec.Contract != "vos-records.v1" {
 		t.Fatalf("records %+v, %v", rec, err)
+	}
+	byID := map[string]Record{}
+	for _, r := range rec.Records {
+		byID[r.ID] = r
+	}
+	if r := byID["messages"]; r.RetentionDays == nil || *r.RetentionDays != 365 || !strings.Contains(r.Recipients.De, "nie Nachrichtentexte") {
+		t.Errorf("messages %+v", r)
+	}
+	if r := byID["members"]; !strings.Contains(r.Recipients.De, "Summe der ungelesenen Nachrichten") || !strings.Contains(r.Recipients.En, "counter of the top bar") {
+		t.Errorf("members %+v", r)
+	}
+	for id, storage := range map[string]string{"attachments": "attachments", "attachments.unsent": "attachments", "accounts": "accounts",
+		"directory": "memory", "presence": "memory", "sessions": "sessions"} {
+		if r, ok := byID[id]; !ok || r.Storage != storage || r.Purpose.De == "" || r.LegalBasis.En == "" {
+			t.Errorf("record %s: %+v", id, r)
+		}
 	}
 }
 
@@ -528,8 +556,19 @@ func TestFilesExportAndErase(t *testing.T) {
 		at.Size != int64(len(adaOnly)) || ex.Data.Attachments[2].Complete || ex.Data.Attachments[2].MessageID != nil {
 		t.Fatalf("attachments %+v", ex.Data.Attachments)
 	}
-	if strings.Contains(a.body, "Bob.txt") || strings.Contains(a.body, "sha") {
+	if strings.Contains(a.body, "Bob.txt") {
 		t.Fatalf("export holds more than ada's metadata: %s", a.body)
+	}
+	// files lists the complete uploads with their hash, not the open one.
+	var listed struct {
+		Files []struct {
+			ID, Name, SHA256 string
+			Size             int64
+		} `json:"files"`
+	}
+	if err := json.Unmarshal([]byte(a.body), &listed); err != nil || len(listed.Files) != 2 || listed.Files[0].ID != fmt.Sprint(adaFile) ||
+		listed.Files[0].Name != "Ada-Kasse.pdf" || len(listed.Files[0].SHA256) != 64 || listed.Files[1].ID != fmt.Sprint(adaShared) {
+		t.Fatalf("files %+v %v", listed.Files, err)
 	}
 	file := func(id int64, subject string) string {
 		return fmt.Sprintf("/vos/export/files/%d?subject=%s", id, subject)
@@ -581,4 +620,37 @@ func TestFilesExportAndErase(t *testing.T) {
 	if f := e.signed("GET", file(adaFile, ada)); f.status != 404 {
 		t.Fatalf("file after erase: %d", f.status)
 	}
+}
+
+// TestConformance puts the module through the checks of the contract of
+// sdk/contracts, with a message and a file of the subject.
+func TestConformance(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	const ada, bob = "pairwise-ada-Xk2", "pairwise-bob-Lm7"
+	for _, s := range []string{ada, bob} {
+		if err := e.st.SignIn(ctx, s, store.HashToken(s), t0, t0.Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g, err := e.st.CreateGroup(ctx, ada, "Vorstand", "", []string{bob}, t0, store.KnownOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := e.put(ada, g.ID, "Protokoll.txt", "Tagesordnung")
+	if _, _, err := e.st.PostMessage(ctx, ada, g.ID, "ada-writes", 0, t0, f); err != nil {
+		t.Fatal(err)
+	}
+	vosconform.Run(t, func(method, target string) *http.Response {
+		req, err := http.NewRequest(method, e.srv.URL+target, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+e.core.CallToken(method, target, t0))
+		resp, err := e.srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}, vosconform.Options{ModuleID: "chat", Subject: ada, UnknownSubject: "never-seen"})
 }

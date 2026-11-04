@@ -429,6 +429,10 @@ type Download struct {
 	SHA256    string
 	Name      string
 	Thumbnail bool
+	// NoStore forbids every cache, for the export to the core
+	// (sdk/pflicht-endpunkte.md); otherwise a browser may keep and
+	// revalidate it.
+	NoStore bool
 }
 
 // Serve sends the content of dl with Range support, without reading it
@@ -477,7 +481,11 @@ func (d *Dir) Serve(w http.ResponseWriter, r *http.Request, dl Download) error {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
-	h.Set("Cache-Control", "private, no-cache")
+	if dl.NoStore {
+		h.Set("Cache-Control", "no-store")
+	} else {
+		h.Set("Cache-Control", "private, no-cache")
+	}
 	h.Set("ETag", etag+`"`)
 	http.ServeContent(w, r, "", time.Time{}, f)
 	return nil

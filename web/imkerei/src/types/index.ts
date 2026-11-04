@@ -365,9 +365,9 @@ export interface RoundHive {
   last: RoundLast | null;
   lastFeeding: string | null;
   lastTreatment: string | null;
-  /** The latest open inspection up to the end of the UTC day. */
+  /** The latest open inspection up to the end of the day in the club time zone. */
   openInspectionId: string | null;
-  /** The latest completed inspection of the UTC day. */
+  /** The latest completed inspection of the day in the club time zone. */
   doneInspectionId: string | null;
 }
 

@@ -57,9 +57,9 @@ const DefaultZone = "Europe/Berlin"
 type Options struct {
 	Now   func() time.Time
 	NewID func() string
-	// Location is the time zone of the club; the calendar year of the
-	// medicine record and the end of its hold count there. Nil takes
-	// DefaultZone.
+	// Location is the time zone of the club; days (today, overdue, the
+	// round), the calendar year of the medicine record and the end of its
+	// hold count there. Nil takes DefaultZone.
 	Location *time.Location
 }
 
@@ -99,6 +99,10 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	}
 	return s, nil
 }
+
+// Location is the time zone of the club, where days and calendar years
+// begin.
+func (s *Store) Location() *time.Location { return s.loc }
 
 // Close closes the database.
 func (s *Store) Close() error { return s.db.Close() }

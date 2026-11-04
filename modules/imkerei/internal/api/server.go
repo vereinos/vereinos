@@ -58,6 +58,7 @@ const MaxBody = 64 << 10
 // Store is what the handlers need from the database (*store.Store).
 type Store interface {
 	Ping(ctx context.Context) error
+	Location() *time.Location
 	Role(ctx context.Context, actor store.Actor, id string) (store.Role, error)
 	Apiaries(ctx context.Context, actor store.Actor) ([]store.Apiary, error)
 	HasShares(ctx context.Context, sub string) (bool, error)
@@ -287,14 +288,15 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/places", s.api(s.searchPlaces))
 
 	// The token is checked before any routing below /vos/, so wrong
-	// methods and unknown paths get the same 401 as everything else.
+	// methods and unknown paths without a valid token get the same 401 as
+	// everything else; with one, the answers of vos-error.v1.
 	vos := http.NewServeMux()
-	vos.HandleFunc("GET /vos/health", s.health)
-	vos.HandleFunc("GET /vos/export", s.export)
-	vos.HandleFunc("POST /vos/erase", s.erase)
-	vos.HandleFunc("GET /vos/records", s.records)
+	vos.HandleFunc("/vos/health", vosMethod(http.MethodGet, s.health))
+	vos.HandleFunc("/vos/export", vosMethod(http.MethodGet, s.export))
+	vos.HandleFunc("/vos/erase", vosMethod(http.MethodPost, s.erase))
+	vos.HandleFunc("/vos/records", vosMethod(http.MethodGet, s.records))
 	vos.HandleFunc("/vos/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "Not Found")
+		vosError(w, http.StatusNotFound, "not_found")
 	})
 	mux.Handle("/vos/", s.Calls.Wrap(vos))
 	return s.logged(mux)

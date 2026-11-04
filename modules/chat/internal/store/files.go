@@ -403,10 +403,13 @@ type ExportAttachment struct {
 	Image          bool      `json:"image"`
 	Complete       bool      `json:"complete"`
 	CreatedAt      time.Time `json:"created_at"`
+	// SHA256 of the content of a complete file, for the list of files of
+	// the export; not part of data.
+	SHA256 string `json:"-"`
 }
 
 func exportAttachments(ctx context.Context, tx *sql.Tx, subject string) ([]ExportAttachment, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, conversation_id, message_id, name, type, size, image, sha256 IS NOT NULL, created_at
+	rows, err := tx.QueryContext(ctx, `SELECT id, conversation_id, message_id, name, type, size, image, sha256 IS NOT NULL, COALESCE(sha256, ''), created_at
 		FROM attachments WHERE uploader_subject = ? ORDER BY id`, subject)
 	if err != nil {
 		return nil, fmt.Errorf("store: export attachments: %w", err)
@@ -417,7 +420,7 @@ func exportAttachments(ctx context.Context, tx *sql.Tx, subject string) ([]Expor
 		var a ExportAttachment
 		var mid sql.NullInt64
 		var created string
-		if err := rows.Scan(&a.ID, &a.ConversationID, &mid, &a.Name, &a.Type, &a.Size, &a.Image, &a.Complete, &created); err != nil {
+		if err := rows.Scan(&a.ID, &a.ConversationID, &mid, &a.Name, &a.Type, &a.Size, &a.Image, &a.Complete, &a.SHA256, &created); err != nil {
 			return nil, fmt.Errorf("store: export attachments: %w", err)
 		}
 		if mid.Valid {

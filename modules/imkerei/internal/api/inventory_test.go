@@ -471,7 +471,7 @@ func TestHoldOnErase(t *testing.T) {
 	if bernds := m.records(m.bernd, m.now.AddDate(-10, 0, 0).Format(time.RFC3339), m.now.Format(time.RFC3339)); len(bernds.Administrations) != 0 {
 		t.Errorf("Bernd sees: %+v", bernds)
 	}
-	w := m.vosCall("GET", "/vos/export?subject="+anna.sub)
+	w := m.vosExport(anna.sub)
 	mustStatus(t, w, http.StatusOK)
 	var ex struct {
 		Held []map[string]any `json:"heldMedicineRecords"`
@@ -497,7 +497,7 @@ func TestHoldOnErase(t *testing.T) {
 	if n, err := m.st.PurgeHolds(t.Context()); err != nil || n != 3 {
 		t.Fatalf("purge at the end: %d, %v", n, err)
 	}
-	if decodeBody(t, m.vosCall("GET", "/vos/export?subject="+anna.sub), &ex); len(ex.Held) != 0 {
+	if decodeBody(t, m.vosExport(anna.sub), &ex); len(ex.Held) != 0 {
 		t.Errorf("held after the purge: %+v", ex.Held)
 	}
 }

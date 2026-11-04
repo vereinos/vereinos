@@ -150,7 +150,7 @@ func TestKeeperProfileVos(t *testing.T) {
 			UpdatedAt          string  `json:"updatedAt"`
 		} `json:"keeperProfile"`
 	}
-	decodeBody(t, e.vosCall("GET", "/vos/export?subject="+anna.sub), &ex)
+	decodeBody(t, e.vosExport(anna.sub), &ex)
 	if p := ex.KeeperProfile; p == nil || *p.Name != "Anna Imkerin" || p.Address != nil || *p.RegistrationNumber != "276" || p.UpdatedAt == "" {
 		t.Fatalf("export: %+v", ex.KeeperProfile)
 	}
@@ -158,7 +158,7 @@ func TestKeeperProfileVos(t *testing.T) {
 	if n := e.count("keeper_profiles", "1 = 1"); n != 0 {
 		t.Fatalf("%d rows after erase", n)
 	}
-	w := e.vosCall("GET", "/vos/export?subject="+anna.sub)
+	w := e.vosExport(anna.sub)
 	if !strings.Contains(w.Body.String(), `"keeperProfile":null`) {
 		t.Fatalf("export after erase: %s", w.Body.String())
 	}

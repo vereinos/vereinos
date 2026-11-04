@@ -143,7 +143,7 @@ func TestGoldenSplit(t *testing.T) {
 	e.now = e.now.Add(time.Minute)
 	mustStatus(t, e.call(f.c, "POST", "/api/actions", action("STATUS_CHANGE", map[string]any{"toStatus": "SOLD"},
 		map[string]any{"hiveId": s.NewHiveID, "date": "2026-10-25T10:00:00.000Z"})), http.StatusCreated)
-	w = e.vosCall("GET", "/vos/export?subject="+anna.sub)
+	w = e.vosExport(anna.sub)
 	mustStatus(t, w, http.StatusOK)
 	golden(t, "vos-export-split", w)
 }

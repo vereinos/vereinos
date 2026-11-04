@@ -509,7 +509,7 @@ func TestVanishing(t *testing.T) {
 			MissingSince *string `json:"missingSince"`
 		} `json:"memberships"`
 	}
-	decodeBody(t, s.vosCall("GET", "/vos/export?subject="+bernd.sub), &ex)
+	decodeBody(t, s.vosExport(bernd.sub), &ex)
 	if len(ex.Memberships) != 1 || ex.Memberships[0].MissingSince == nil {
 		t.Fatalf("Bernd's row while missing: %+v", ex)
 	}
@@ -518,7 +518,7 @@ func TestVanishing(t *testing.T) {
 	s.setDirectory(anna, bernd, clara, dieter, erika)
 	s.now = s.now.Add(directory.RefreshEvery)
 	mustStatus(t, s.call(s.bernd, "GET", "/api/apiaries/"+s.a.ID, nil), http.StatusOK)
-	decodeBody(t, s.vosCall("GET", "/vos/export?subject="+bernd.sub), &ex)
+	decodeBody(t, s.vosExport(bernd.sub), &ex)
 	if len(ex.Memberships) != 1 || ex.Memberships[0].MissingSince != nil {
 		t.Fatalf("Bernd's row when back: %+v", ex)
 	}
@@ -530,17 +530,17 @@ func TestVanishing(t *testing.T) {
 	s.dir.Refresh(ctx)
 	s.now = s.now.Add(store.MissingRetention - time.Minute)
 	s.dir.Refresh(ctx)
-	decodeBody(t, s.vosCall("GET", "/vos/export?subject="+bernd.sub), &ex)
+	decodeBody(t, s.vosExport(bernd.sub), &ex)
 	if len(ex.Memberships) != 1 {
 		t.Fatalf("row deleted before 30 days: %+v", ex)
 	}
 	s.now = s.now.Add(directory.RefreshEvery)
 	s.dir.Refresh(ctx)
-	decodeBody(t, s.vosCall("GET", "/vos/export?subject="+bernd.sub), &ex)
+	decodeBody(t, s.vosExport(bernd.sub), &ex)
 	if len(ex.Memberships) != 0 {
 		t.Fatalf("row after 30 days: %+v", ex)
 	}
-	decodeBody(t, s.vosCall("GET", "/vos/export?subject="+clara.sub), &ex)
+	decodeBody(t, s.vosExport(clara.sub), &ex)
 	if len(ex.Memberships) != 1 {
 		t.Fatalf("Clara's row: %+v", ex)
 	}
@@ -828,7 +828,7 @@ func TestGoldenSharing(t *testing.T) {
 		"notes": "Notiz des Helfers", "details": map[string]any{"type": "FEEDING", "feedType": "FONDANT", "amount": 1, "unit": "kg"}}), http.StatusCreated)
 	mustStatus(t, e.call(cb, "POST", "/api/quick-checks", map[string]any{"apiaryId": a.ID, "hiveId": h.ID, "date": "2026-10-25T16:30:00.000Z",
 		"note": "Notiz des Helfers", "tags": []string{"defensive"}}), http.StatusCreated)
-	w = e.vosCall("GET", "/vos/export?subject="+bernd.sub)
+	w = e.vosExport(bernd.sub)
 	mustStatus(t, w, http.StatusOK)
 	golden(t, "vos-export-helper", w)
 }
@@ -845,7 +845,7 @@ func TestVosSharing(t *testing.T) {
 	}
 	export := func(u user) (exportJSON, string) {
 		t.Helper()
-		w := s.vosCall("GET", "/vos/export?subject="+u.sub)
+		w := s.vosExport(u.sub)
 		mustStatus(t, w, http.StatusOK)
 		var ex exportJSON
 		decodeBody(t, w, &ex)

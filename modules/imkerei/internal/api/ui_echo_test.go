@@ -133,7 +133,7 @@ func TestUIEcho(t *testing.T) {
 // sub by id: the quantities as stored, not as an answer shows them.
 func (e *env) exportedDetails(sub string) map[string]map[string]any {
 	e.t.Helper()
-	w := e.vosCall("GET", "/vos/export?subject="+sub)
+	w := e.vosExport(sub)
 	mustStatus(e.t, w, http.StatusOK)
 	var doc any
 	decodeBody(e.t, w, &doc)

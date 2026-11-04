@@ -22,11 +22,12 @@ const YEARS_BACK = 6;
 const FIRST_YEAR = 2000;
 
 /**
- * The years to choose, newest first: the current one in UTC (as the
- * server checks it) and six before, never before 2000.
+ * The years to choose, newest first: the current one on the device
+ * (assumed to be in the club time zone, where the server counts the
+ * year) and six before, never before 2000.
  */
 export function recordYears(now: Date): number[] {
-  const current = now.getUTCFullYear();
+  const current = now.getFullYear();
   const years: number[] = [];
   for (let y = current; y >= Math.max(FIRST_YEAR, current - YEARS_BACK); y--) years.push(y);
   return years;
