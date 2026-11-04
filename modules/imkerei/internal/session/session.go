@@ -6,9 +6,7 @@
 package session
 
 import (
-	"crypto/rand"
 	"crypto/subtle"
-	"encoding/base64"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -170,13 +168,6 @@ func (m *Manager) Len() int {
 	return len(m.sessions)
 }
 
-// newSecret returns 32 bytes of randomness in base64url.
-func newSecret() string {
-	b := make([]byte, 32)
-	_, _ = rand.Read(b) // crypto/rand.Read never fails
-	return base64.RawURLEncoding.EncodeToString(b)
-}
-
 // add keeps s under a new ID and returns the ID. It must be called with
 // m.mu held.
 func (m *Manager) add(s *Session) string {
@@ -184,7 +175,7 @@ func (m *Manager) add(s *Session) string {
 	if len(m.sessions) >= m.maxSessions {
 		evictOldest(m.sessions, func(s *Session) time.Time { return s.Expires })
 	}
-	id := newSecret()
+	id := vosauth.NewSecret()
 	m.sessions[id] = s
 	return id
 }
@@ -194,7 +185,7 @@ func (m *Manager) addLogin(p *pending) string {
 	if len(m.logins) >= maxPending {
 		evictOldest(m.logins, func(p *pending) time.Time { return p.expires })
 	}
-	id := newSecret()
+	id := vosauth.NewSecret()
 	m.logins[id] = p
 	return id
 }

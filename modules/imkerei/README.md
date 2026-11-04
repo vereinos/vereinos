@@ -24,8 +24,7 @@ Go-Pakete im Wurzel-`go.mod` (`codeberg.org/oerm/vereinos/modules/imkerei/...`);
 | Pfad | Inhalt |
 | --- | --- |
 | `cmd/imkerei` | Programm: Umgebung lesen, Datenbank öffnen, HTTP-Server mit Zeitlimits, abgelaufene [Sperren](#sperre) und [Grabsteine gelöschter Durchsichten](#loeschen-ohne-netz) älter als 30 Tage beim Start und stündlich löschen, geordnetes Beenden bei SIGTERM |
-| `internal/vosauth` | Prüfung der Aufruf-Tokens (`/vos/*`) und ID-Tokens, JWKS-Cache |
-| `internal/session` | Anmeldung (`/login`, `/callback`, `/logout`), Sitzungen im Speicher |
+| `internal/session` | Anmeldung (`/login`, `/callback`, `/logout`), Sitzungen im Speicher; Prüfung der Aufruf-Tokens (`/vos/*`) und ID-Tokens, JWKS-Cache und Code-Flow kommen aus [`sdk/vosauth`](../../sdk/vosauth) |
 | `internal/store` | SQLite: Schema, Migrationen, Abfragen; jede Abfrage ermittelt die Rolle des Aufrufers in SQL (Eigentümer oder gültige Freigabe) |
 | `internal/directory` | Mitgliederverzeichnis des Kerns: Abruf mit `ETag`, Zwischenspeicher im Arbeitsspeicher, Abgleich der Freigaben |
 | `internal/api` | HTTP-Handler für `/api`, `/vos` und die Anmeldung; jeder andere Pfad geht an `internal/webui` |
