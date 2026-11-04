@@ -125,6 +125,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] DSGVO: Angaben zum Verantwortlichen (#44) – 6f40819 – Migration (0030 privacy_controller: eine Zeile, Trigger gegen DELETE, CHECKs), Nutzerdaten (Namen von Vorstand/DSB nur mit core.privacy.manage, nicht in der öffentlichen Club-API; Prüfprotokoll privacy.controller_update nur mit Feldnamen; dpo_contact wird geleert, solange kein DSB benannt ist)
 - [ ] Chat: Sammeljob kleine Folgen – 01b34c7 – Nutzerdaten (Entwurf im sessionStorage jetzt mit pseudonymer Kennung `subject`, Übernahme nur bei gleichem Konto; `/vos/erase` leert das Verzeichnis per `Invalidate` mit einem Sofort-Abruf; Zähler vergisst gelöschte Konten nach vollem Lauf)
 - [ ] SDK Teil b-ii: Chat auf sdk/vosauth – b95cbd4 – Zugang (Aufruf-Token- und ID-Token-Prüfung des Chats über sdk/vosauth, neu CacheOptions/NewCacheWith und Issuer aus Discovery; strenger: aud nur String, name Pflicht, ID-Token ≤ 16 KiB, leeres typ abgelehnt; internal/vostoken gelöscht; Chat-Dockerfile kopiert sdk/vosauth ohne Tests)
+- [ ] SDK: Vertrag vos-records.v2 (#45, Teil a) – 24c6714 – Nutzerdaten (Imkerei und Chat melden Empfängerkategorien, Drittland GB/adequacy für OSM-Kacheln und Nominatim inkl. Hinweis CDN Fastly, TOMs; Verzeichnis zeigt v2 und Hinweis bei v1; Auskunftsbericht `dataexport/collect.go` nimmt v1 und v2 an)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -268,7 +269,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] DSGVO: Verarbeitungsverzeichnis (Art. 30) aus Kern- und Modulbeiträgen (#25) (job dsgvo-verzeichnis-0027)
 - [x] DSGVO: Einstellungen für den Verantwortlichen im Verarbeitungsverzeichnis – Anschrift, Vertretung, Datenschutzbeauftragter (Art. 30 Abs. 1 lit. a) (#44) (job dsgvo-verantwortlicher-7521)
 - [ ] DSGVO: Später aus dsgvo-verantwortlicher-7521 – Angaben zum Verantwortlichen auch in Datenschutzhinweisen, Bestätigungsschreiben und Impressum verwenden; optionaler Schritt im Einrichtungsassistenten; Vertretung aus den Rollen vorschlagen
-- [~] SDK: Vertrag `vos-records.v2` mit Drittländern, Empfängerkategorien und TOMs je Modul (Art. 30 Abs. 1 lit. d, e, g) (#45) (job sdk-records-v2-8de6)
+- [x] SDK: Vertrag `vos-records.v2` mit Drittländern, Empfängerkategorien und TOMs je Modul (Art. 30 Abs. 1 lit. d, e, g) (#45) (job sdk-records-v2-8de6)
+- [ ] SDK: vos-records.v2 Teil b (#45) – Anzeige von Empfängerkategorien, Drittlandübermittlung und Maßnahmen je Modul auf der Seite `/verwaltung/verarbeitungsverzeichnis` (`admin-records.tsx`, i18n); `records.Core` auf v2 (Push-Dienste, OIDC); Auskunftsbericht mit v2-Angaben; Rolle, Herkunft der Daten, Fristereignis; Frist, ab der v1 als veraltet gilt (aus sdk-records-v2-8de6)
 - [x] Browserprüfung: Prüfseite `/verwaltung/verarbeitungsverzeichnis` als Ablauf in `web/e2e/flows/core/` (aus dsgvo-verzeichnis-0027) (job kern-auskunft-ohne-404-a287)
 - [ ] KI-Gateway: Aufgaben statt Modelle, Anbieter lokal (llama.cpp) und Cloud austauschbar, Pseudonymisierung vor dem Versand (#26)
 - [ ] Import-Assistent: CSV/XLSX hochladen, KI schlägt Spaltenzuordnung vor, Vorschau mit Fehlern, Mensch bestätigt (#27)
