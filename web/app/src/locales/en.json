@@ -1780,7 +1780,7 @@
     "nothing": "None",
     "moduleToms": {
       "title": "Measures of the module",
-      "none": "None of its own; the measures of the core apply (below)."
+      "none": "None of its own; the technical and organisational measures of the core apply."
     },
     "v1Missing": "Details are missing: this module does not report categories of recipients, transfers to third countries and measures of its own yet, since it uses the older version of the contract (vos-records.v1). A newer version of the module can add them.",
     "toms": {

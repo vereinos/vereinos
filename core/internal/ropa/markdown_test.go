@@ -250,9 +250,9 @@ func TestMarkdownV1AndV2(t *testing.T) {
 // with the transfer of push, but neither measures of a module nor the
 // note on v1; its measures are those at the end.
 func TestMarkdownCore(t *testing.T) {
-	for _, c := range []struct{ lang, push string }{
-		{"de", "| Drittlandübermittlung | Land: US; Empfänger: Push-Dienste der Browser-Hersteller (Google, Apple, Mozilla, Microsoft); Garantie: Angemessenheitsbeschluss (Art. 45 DSGVO); Details: Angemessenheitsbeschluss zum EU-US Data Privacy Framework"},
-		{"en", "| Transfers to third countries | Country: US; Recipient: Push services of the browser makers (Google, Apple, Mozilla, Microsoft); Safeguard: Adequacy decision (Art. 45 GDPR); Details: Adequacy decision on the EU-US Data Privacy Framework"},
+	for _, c := range []struct{ lang, push, scc string }{
+		{"de", "| Drittlandübermittlung | (1) Land: US; Empfänger: Push-Dienste von Google LLC (Firebase Cloud Messaging) und Microsoft Corp. (Windows Push Notification Services); Garantie: Angemessenheitsbeschluss (Art. 45 DSGVO); Details: Angemessenheitsbeschluss zum EU-US Data Privacy Framework vom 10. Juli 2023, beide Unternehmen zertifiziert (Stand 2026-11).", "(2) Land: US; Empfänger: Push-Dienste von Apple Inc. (Safari) und Mozilla Corporation (Firefox); Garantie: Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO); Details: Beide Unternehmen"},
+		{"en", "| Transfers to third countries | (1) Country: US; Recipient: Push services of Google LLC (Firebase Cloud Messaging) and Microsoft Corp. (Windows Push Notification Services); Safeguard: Adequacy decision (Art. 45 GDPR); Details: Adequacy decision on the EU-US Data Privacy Framework of 10 July 2023, both companies certified (as of 2026-11).", "(2) Country: US; Recipient: Push services of Apple Inc. (Safari) and Mozilla Corporation (Firefox); Safeguard: Standard contractual clauses (Art. 46(2)(c) GDPR); Details: Neither company"},
 	} {
 		t.Run(c.lang, func(t *testing.T) {
 			md := string(Markdown(testRegister(c.lang)))
@@ -264,8 +264,10 @@ func TestMarkdownCore(t *testing.T) {
 			}
 			core := md[start:end]
 			push, _, _ := strings.Cut(core[strings.Index(core, "### push_subscriptions\n\n"):], "\n\n### ")
-			if !strings.Contains(push, c.push) {
-				t.Errorf("push_subscriptions without %q:\n%s", c.push, push)
+			for _, want := range []string{c.push, c.scc} {
+				if !strings.Contains(push, want) {
+					t.Errorf("push_subscriptions without %q:\n%s", want, push)
+				}
 			}
 			if !strings.Contains(push, "| "+l["recipientCats"]+" | "+l["cat:third_party"]+" |") {
 				t.Errorf("push_subscriptions without its category:\n%s", push)

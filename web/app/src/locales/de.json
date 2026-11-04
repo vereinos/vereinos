@@ -1780,7 +1780,7 @@
     "nothing": "Keine",
     "moduleToms": {
       "title": "Maßnahmen des Moduls",
-      "none": "Keine eigenen; es gelten die Maßnahmen des Kerns (unten)."
+      "none": "Keine eigenen; es gelten die technischen und organisatorischen Maßnahmen des Kerns."
     },
     "v1Missing": "Angaben fehlen: Dieses Modul meldet noch keine Empfängerkategorien, Drittlandübermittlungen und eigenen Maßnahmen, weil es die ältere Fassung des Vertrags nutzt (vos-records.v1). Eine neuere Version des Moduls kann sie ergänzen.",
     "toms": {

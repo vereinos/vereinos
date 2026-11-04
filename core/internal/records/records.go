@@ -63,22 +63,44 @@ const (
 	CategoryThirdParty = "third_party"
 	CategoryAuthority  = "authority"
 	SafeguardAdequacy  = "adequacy"
+	SafeguardSCC       = "scc"
+)
+
+const (
+	pushContentDe = "Der Inhalt ist Ende-zu-Ende verschlüsselt (RFC 8291): Der Push-Dienst sieht Endpunkt, Größe und Zeitpunkt der Nachricht und die IP-Adresse des Servers, nicht den Inhalt."
+	pushContentEn = "The content is end-to-end encrypted (RFC 8291): the push service sees the endpoint, size and time of the message and the IP address of the server, not the content."
 )
 
 // The transfers of the core to third countries follow
 // docs/datenschutz/push.md and docs/datenschutz/anmeldung.md; change them
 // together.
 var (
-	pushTransfer = Transfer{
+	// The register of the Data Privacy Framework (dataprivacyframework.gov,
+	// as of 2026-11) lists Google LLC and Microsoft Corporation as active;
+	// Apple Inc. and Mozilla Corporation are not in it and name standard
+	// contractual clauses in their privacy notices.
+	pushTransferDPF = Transfer{
 		Country: "US",
 		Recipient: Text{
-			De: "Push-Dienste der Browser-Hersteller (Google, Apple, Mozilla, Microsoft)",
-			En: "Push services of the browser makers (Google, Apple, Mozilla, Microsoft)",
+			De: "Push-Dienste von Google LLC (Firebase Cloud Messaging) und Microsoft Corp. (Windows Push Notification Services)",
+			En: "Push services of Google LLC (Firebase Cloud Messaging) and Microsoft Corp. (Windows Push Notification Services)",
 		},
 		Safeguard: SafeguardAdequacy,
 		Details: Text{
-			De: "Angemessenheitsbeschluss zum EU-US Data Privacy Framework, soweit der Anbieter zertifiziert ist (Liste unter dataprivacyframework.gov). Der Inhalt ist Ende-zu-Ende verschlüsselt (RFC 8291): Der Push-Dienst sieht Endpunkt, Größe und Zeitpunkt der Nachricht und die IP-Adresse des Servers, nicht den Inhalt.",
-			En: "Adequacy decision on the EU-US Data Privacy Framework, as far as the provider is certified (list at dataprivacyframework.gov). The content is end-to-end encrypted (RFC 8291): the push service sees the endpoint, size and time of the message and the IP address of the server, not the content.",
+			De: "Angemessenheitsbeschluss zum EU-US Data Privacy Framework vom 10. Juli 2023, beide Unternehmen zertifiziert (Stand 2026-11). " + pushContentDe,
+			En: "Adequacy decision on the EU-US Data Privacy Framework of 10 July 2023, both companies certified (as of 2026-11). " + pushContentEn,
+		},
+	}
+	pushTransferSCC = Transfer{
+		Country: "US",
+		Recipient: Text{
+			De: "Push-Dienste von Apple Inc. (Safari) und Mozilla Corporation (Firefox)",
+			En: "Push services of Apple Inc. (Safari) and Mozilla Corporation (Firefox)",
+		},
+		Safeguard: SafeguardSCC,
+		Details: Text{
+			De: "Beide Unternehmen sind nicht unter dem EU-US Data Privacy Framework zertifiziert (Stand 2026-11); sie nennen in ihren Datenschutzhinweisen Standardvertragsklauseln. " + pushContentDe,
+			En: "Neither company is certified under the EU-US Data Privacy Framework (as of 2026-11); their privacy notices name standard contractual clauses. " + pushContentEn,
 		},
 	}
 	signInTransfer = Transfer{
@@ -303,7 +325,7 @@ var Core = &Doc{
 				En: "The push service of the browser maker (Google, Apple, Mozilla, Microsoft), also outside the EU; it sees the endpoint, not the content.",
 			},
 			RecipientCategories:   []string{CategoryThirdParty},
-			ThirdCountryTransfers: []Transfer{pushTransfer},
+			ThirdCountryTransfers: []Transfer{pushTransferDPF, pushTransferSCC},
 		},
 		{
 			ID:      "push_queue",

@@ -315,7 +315,7 @@ describe('details of vos-records.v2', () => {
     await flush();
     await flush();
     const page = main(app.container);
-    expect(page.querySelector('[data-module-toms] p')?.textContent).toBe('None of its own; the measures of the core apply (below).');
+    expect(page.querySelector('[data-module-toms] p')?.textContent).toBe('None of its own; the technical and organisational measures of the core apply.');
     const transfers = page.querySelector('[data-record="tiles"] [data-field="transfers"]')!;
     expect(transfers.querySelector('dt')?.textContent).toBe('Transfers to third countries');
     expect(transferRows(transfers.querySelector('[data-transfer="CH"]')).slice(0, 2)).toEqual(['Country', 'Switzerland']);

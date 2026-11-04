@@ -31,19 +31,24 @@ func TestCoreKeepsTheContract(t *testing.T) {
 }
 
 // TestCoreV2Fields: every record of the core gives both arrays of v2,
-// the transfers to the USA are those of push and of the sign-in with
-// Google or Microsoft, and no other record has one.
+// the transfers to the USA are those of push (DPF and standard
+// contractual clauses) and of the sign-in with Google or Microsoft, and no
+// other record has one.
 func TestCoreV2Fields(t *testing.T) {
 	if Core.TOMs == nil {
 		t.Error("records.Core.TOMs is nil")
 	}
-	transfers := map[string]bool{"push_subscriptions": true, "external_identities": true}
+	want := map[string][]string{
+		"push_subscriptions":  {SafeguardAdequacy, SafeguardSCC},
+		"external_identities": {SafeguardAdequacy},
+	}
 	for _, r := range Core.Records {
 		if r.RecipientCategories == nil || r.ThirdCountryTransfers == nil {
 			t.Errorf("%s: categories %v, transfers %v", r.ID, r.RecipientCategories, r.ThirdCountryTransfers)
 			continue
 		}
-		if !transfers[r.ID] {
+		safeguards, ok := want[r.ID]
+		if !ok {
 			if len(r.ThirdCountryTransfers) != 0 {
 				t.Errorf("%s: transfers %+v", r.ID, r.ThirdCountryTransfers)
 			}
@@ -52,22 +57,23 @@ func TestCoreV2Fields(t *testing.T) {
 		if !slices.Contains(r.RecipientCategories, CategoryThirdParty) {
 			t.Errorf("%s: categories %v, want third_party", r.ID, r.RecipientCategories)
 		}
-		if len(r.ThirdCountryTransfers) != 1 {
-			t.Errorf("%s: %d transfers, want 1", r.ID, len(r.ThirdCountryTransfers))
+		delete(want, r.ID)
+		if len(r.ThirdCountryTransfers) != len(safeguards) {
+			t.Errorf("%s: %d transfers, want %d", r.ID, len(r.ThirdCountryTransfers), len(safeguards))
 			continue
 		}
-		tr := r.ThirdCountryTransfers[0]
-		if tr.Country != "US" || tr.Safeguard != SafeguardAdequacy {
-			t.Errorf("%s: transfer %+v, want US/adequacy", r.ID, tr)
-		}
-		for _, tx := range []Text{tr.Recipient, tr.Details} {
-			if tx.De == "" || tx.En == "" || tx.De == tx.En {
-				t.Errorf("%s: transfer text %+v", r.ID, tx)
+		for i, tr := range r.ThirdCountryTransfers {
+			if tr.Country != "US" || tr.Safeguard != safeguards[i] {
+				t.Errorf("%s: transfer %+v, want US/%s", r.ID, tr, safeguards[i])
+			}
+			for _, tx := range []Text{tr.Recipient, tr.Details} {
+				if tx.De == "" || tx.En == "" || tx.De == tx.En {
+					t.Errorf("%s: transfer text %+v", r.ID, tx)
+				}
 			}
 		}
-		delete(transfers, r.ID)
 	}
-	for id := range transfers {
+	for id := range want {
 		t.Errorf("record %q missing", id)
 	}
 }
