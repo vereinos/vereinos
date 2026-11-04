@@ -1,9 +1,11 @@
 // Package ropa builds the record of processing activities (Art. 30 GDPR,
 // docs/datenschutz/verzeichnis.md): the records of the core, the part of
 // every installed module from its /vos/records and the technical and
-// organisational measures of the core. Nothing is stored; every call asks
-// the modules anew, calls at the same time share one round. A module that does not answer, or answers outside the
-// contract, is named with its status instead of being left out.
+// organisational measures of the core. Only the details of the controller
+// are stored (ControllerService); every call asks the modules anew, calls
+// at the same time share one round. A module that does not answer, or
+// answers outside the contract, is named with its status instead of being
+// left out.
 package ropa
 
 import (
@@ -68,6 +70,9 @@ type Options struct {
 	Caller  Caller
 	// ClubName is the name of the club, an organisational datum.
 	ClubName func(ctx context.Context) (string, error)
+	// Controller returns the other details of the controller
+	// (ControllerService.Get).
+	Controller func(ctx context.Context) (ControllerSettings, error)
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
 	// Logger gets failures with module IDs only; nil discards them.
@@ -96,10 +101,11 @@ type flight struct {
 	err  error
 }
 
-// New returns a Builder; Modules, Caller and ClubName are required.
+// New returns a Builder; Modules, Caller, ClubName and Controller are
+// required.
 func New(opts Options) (*Builder, error) {
-	if opts.Modules == nil || opts.Caller == nil || opts.ClubName == nil {
-		return nil, errors.New("ropa: modules, caller and club name are required")
+	if opts.Modules == nil || opts.Caller == nil || opts.ClubName == nil || opts.Controller == nil {
+		return nil, errors.New("ropa: modules, caller, club name and controller are required")
 	}
 	b := &Builder{opts: opts, now: opts.Now, log: opts.Logger, moduleTimeout: cmp.Or(opts.ModuleTimeout, ModuleTimeout), total: cmp.Or(opts.TotalTimeout, TotalTimeout), inflight: map[string]*flight{}}
 	if b.now == nil {
@@ -123,11 +129,20 @@ type Register struct {
 	TOMs    []records.Text `json:"toms"`
 }
 
-// Controller is what the core knows of the controller: only the name of
-// the club. Address, representation and data protection officer are blank
-// lines on paper until the core has settings for them.
+// Controller is the head of the register (Art. 30(1)(a) GDPR): the name
+// of the club and the details kept by ControllerService. An empty text is
+// not given; DPOAppointed is null until someone says whether the club has
+// a data protection officer.
 type Controller struct {
-	ClubName string `json:"club_name"`
+	ClubName       string `json:"club_name"`
+	Address        string `json:"address"`
+	Representation string `json:"representation"`
+	Contact        string `json:"contact"`
+	DPOAppointed   *bool  `json:"dpo_appointed"`
+	DPOContact     string `json:"dpo_contact"`
+	// Missing names what is not given yet, in this order: club_name,
+	// address, representation, contact, dpo.
+	Missing []string `json:"missing"`
 }
 
 // ModulePart is the part of one module.
@@ -150,7 +165,7 @@ func Lang(lang string) string {
 
 // Build asks every module for its records, within the limits, and returns
 // the register in lang (German for an unknown one). Only failing to list
-// the modules or to read the club name is an error.
+// the modules or to read the club name or the controller is an error.
 //
 // Calls for the same language while a build runs share it, so many open
 // pages ask every module once, not once each. The shared build does not
@@ -191,6 +206,10 @@ func (b *Builder) build(ctx context.Context, lang string) (Register, error) {
 	if err != nil {
 		return Register{}, fmt.Errorf("ropa: club: %w", err)
 	}
+	ctrl, err := b.opts.Controller(ctx)
+	if err != nil {
+		return Register{}, fmt.Errorf("ropa: controller: %w", err)
+	}
 	mods, err := b.opts.Modules(ctx)
 	if err != nil {
 		return Register{}, fmt.Errorf("ropa: modules: %w", err)
@@ -212,7 +231,9 @@ func (b *Builder) build(ctx context.Context, lang string) (Register, error) {
 	slices.SortFunc(parts, func(a, b ModulePart) int {
 		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.ID, b.ID))
 	})
-	return Register{GeneratedAt: b.now().UTC(), Lang: lang, Controller: Controller{ClubName: club}, Core: records.Core, Modules: parts, TOMs: toms}, nil
+	head := Controller{ClubName: club, Address: ctrl.Address, Representation: ctrl.Representation, Contact: ctrl.Contact,
+		DPOAppointed: ctrl.DPOAppointed, DPOContact: ctrl.DPOContact, Missing: missingKeys(club, ctrl)}
+	return Register{GeneratedAt: b.now().UTC(), Lang: lang, Controller: head, Core: records.Core, Modules: parts, TOMs: toms}, nil
 }
 
 // module asks one module for its records. Failures go to the log with the

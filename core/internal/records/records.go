@@ -412,5 +412,29 @@ var Core = &Doc{
 				En: "The installed modules, only the pseudonymous identifier of the account at exactly that module.",
 			},
 		},
+		{
+			// Not part of the access report or the erasure of a member:
+			// free text, linked to no member or account.
+			ID:      "controller",
+			Storage: "privacy_controller",
+			Purpose: Text{
+				De: "Angaben zum Verantwortlichen im Verzeichnis von Verarbeitungstätigkeiten (Art. 30 Abs. 1 lit. a DSGVO): Anschrift, Vertretung, Kontakt und Datenschutzbeauftragter des Vereins.",
+				En: "Details of the controller in the record of processing activities (Art. 30(1)(a) GDPR): address, representation, contact and data protection officer of the club.",
+			},
+			DataCategories: Text{
+				De: "Freitext, wie ihn die Verwaltung einträgt: Namen und Kontaktdaten der Vertretung und des Datenschutzbeauftragten, Anschrift und Kontakt des Vereins, ob ein Datenschutzbeauftragter benannt ist, Änderungszeitpunkt. Wer was geändert hat, steht im Prüfprotokoll (nur Feldnamen).",
+				En: "Free text as the administration enters it: names and contact details of the representation and of the data protection officer, address and contact of the club, whether a data protection officer is designated, time of change. Who changed what is in the audit log (field names only).",
+			},
+			DataSubjects: Text{De: "Vorstandsmitglieder (Vertretung nach § 26 BGB), Datenschutzbeauftragter.", En: "Board members (representation under § 26 BGB), data protection officer."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. c DSGVO (Art. 30 Abs. 1 lit. a).", En: "Art. 6(1)(c) GDPR (Art. 30(1)(a))."},
+			Retention: Text{
+				De: "Bis zur nächsten Änderung: Eine Änderung überschreibt die alten Werte; sie bleiben nur in den Backups, bis diese wegfallen.",
+				En: "Until the next change: a change overwrites the old values; they stay only in the backups until those are gone.",
+			},
+			Recipients: Text{
+				De: "Keine. Einsicht nur mit dem Recht „Datenschutzanfragen bearbeiten“ und in Ausdrucken oder Dateien des Verzeichnisses, etwa für die Aufsichtsbehörde. Module sehen die Angaben nicht.",
+				En: "None. Only with the right \"Handle data protection requests\" and in printouts or files of the record, for example for the supervisory authority. Modules do not see the details.",
+			},
+		},
 	},
 }

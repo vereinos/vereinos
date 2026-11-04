@@ -22,7 +22,7 @@ func TestCoreKeepsTheContract(t *testing.T) {
 		}
 		seen[r.ID] = true
 	}
-	for _, id := range []string{"members", "accounts", "audit_log", "backups", "member_directory", "data_exports", "erasures"} {
+	for _, id := range []string{"members", "accounts", "audit_log", "backups", "member_directory", "data_exports", "erasures", "controller"} {
 		if !seen[id] {
 			t.Errorf("record %q missing", id)
 		}

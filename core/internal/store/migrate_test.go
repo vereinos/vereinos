@@ -1097,3 +1097,62 @@ func TestMigration0018ClubDomainStep(t *testing.T) {
 		})
 	}
 }
+
+// Migration 0030 (issue #44) on an empty database and on one at 0029: the
+// single row of the controller exists with nothing given; the CHECKs
+// refuse what the service would never write and the row cannot be deleted.
+func TestMigration0030PrivacyController(t *testing.T) {
+	ctx := context.Background()
+	for _, from := range []string{"empty", "0029"} {
+		t.Run(from, func(t *testing.T) {
+			db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+			if from == "0029" {
+				if err := migrate(ctx, db, migrationsBefore(t, "0030")); err != nil {
+					t.Fatal(err)
+				}
+				if tableExists(t, db, "privacy_controller") {
+					t.Fatal("privacy_controller before 0030")
+				}
+			}
+			if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+				t.Fatal(err)
+			}
+			var (
+				address, representation, contact, dpoContact, updated string
+				appointed                                             sql.NullInt64
+			)
+			if err := db.QueryRow(`SELECT address, representation, contact, dpo_appointed, dpo_contact, updated_at FROM privacy_controller WHERE id = 1`).
+				Scan(&address, &representation, &contact, &appointed, &dpoContact, &updated); err != nil {
+				t.Fatal(err)
+			}
+			if address != "" || representation != "" || contact != "" || appointed.Valid || dpoContact != "" {
+				t.Fatalf("row = (%q, %q, %q, %v, %q), want nothing given", address, representation, contact, appointed, dpoContact)
+			}
+			if _, err := time.Parse(time.RFC3339, updated); err != nil || !strings.HasSuffix(updated, "Z") {
+				t.Fatalf("updated_at %q: %v", updated, err)
+			}
+			for _, q := range []string{
+				`INSERT INTO privacy_controller (id, updated_at) VALUES (2, '2026-11-04T08:00:00Z')`,
+				`DELETE FROM privacy_controller`,
+				`UPDATE privacy_controller SET address = '` + strings.Repeat("x", 301) + `'`,
+				`UPDATE privacy_controller SET representation = '` + strings.Repeat("x", 301) + `'`,
+				`UPDATE privacy_controller SET contact = '` + strings.Repeat("x", 201) + `'`,
+				`UPDATE privacy_controller SET dpo_appointed = 2`,
+				`UPDATE privacy_controller SET dpo_appointed = 1, dpo_contact = '` + strings.Repeat("x", 301) + `'`,
+				`UPDATE privacy_controller SET dpo_appointed = 0, dpo_contact = 'dsb@example.org'`,
+				`UPDATE privacy_controller SET dpo_appointed = NULL, dpo_contact = 'dsb@example.org'`,
+				`UPDATE privacy_controller SET updated_at = 'yesterday'`,
+			} {
+				if _, err := db.Exec(q); err == nil {
+					t.Errorf("not refused: %s", q)
+				}
+			}
+			if _, err := db.Exec(`UPDATE privacy_controller SET address = ?, dpo_appointed = 1, dpo_contact = 'dsb@example.org'`, strings.Repeat("ä", 300)); err != nil {
+				t.Fatalf("valid update refused: %v", err)
+			}
+			if n := countRows(t, db, "privacy_controller"); n != 1 {
+				t.Fatalf("rows = %d, want 1", n)
+			}
+		})
+	}
+}
