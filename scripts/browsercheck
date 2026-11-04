@@ -24,16 +24,16 @@ help() {
 	cat <<'EOF'
 Browserprüfung einer Modul-Oberfläche (docs/browserpruefung.md). Braucht nur Docker.
 
-Aufruf: scripts/browsercheck [--module imkerei] [--flow <ablauf>] [--out <ordner>]
+Aufruf: scripts/browsercheck [--module imkerei|chat] [--flow <ablauf>] [--out <ordner>]
         scripts/browsercheck --core [--flow <ablauf>] [--out <ordner>]
         scripts/browsercheck --selftest | --break-secret | --help
 
-  --module <id>    Modul, dessen Abläufe laufen (heute nur imkerei)
+  --module <id>    Modul, dessen Abläufe laufen: imkerei (Standard) oder chat
   --core           statt eines Moduls die Kern-Seiten, am echten vos-core
-  --flow <ablauf>  nur dieser Ablauf, z. B. planung, imkerei/planung oder core/mitglieder
+  --flow <ablauf>  nur dieser Ablauf, z. B. planung, imkerei/planung, chat/grundablauf oder core/mitglieder
   --out <ordner>   Ergebnisordner (sonst .cache/browsercheck/<zeit>/)
   --selftest       nur der Selbsttest; richtig ist Exit 1 mit csp, console, axe, overflow
-  --break-secret   Modul mit falschem Secret; richtig ist Exit 2
+  --break-secret   Modul mit falschem Secret; richtig ist Exit 2 (nicht mit --module chat)
   -h, --help       diese Hilfe
 
 Jeder Ablauf läuft in 4 Projekten: mobile-hell, mobile-dunkel, desktop-hell, desktop-dunkel.
@@ -84,8 +84,17 @@ outhost=$(hostpath "$out")
 if [ "$core_mode" = 0 ]; then
 	# The module and its test person: the rights of the flows, from provides.rights.
 	# imkerei.nachweise.drucken: the flow bestandsbuch opens the medicine record.
+	# The chat has no rights: every account may chat. It calls the member
+	# directory only when someone looks for a person, so the probe does not
+	# wait for that call, and a wrong secret shows only in the flows.
+	probe_args=""
 	case $module in
 	imkerei) rights="imkerei.staende.lesen,imkerei.staende.schreiben,imkerei.nachweise.drucken" ;;
+	chat)
+		rights=""
+		probe_args="-members-optional"
+		[ "$break_secret" = 0 ] || wrong "--break-secret geht nur mit der Imkerei: der Chat ruft das Mitgliederverzeichnis beim Start nicht ab, ein falsches Secret fiele erst in den Abläufen auf (docs/browserpruefung.md)"
+		;;
 	*) wrong "Für das Modul $module gibt es keine Abläufe" ;;
 	esac
 	[ -f "modules/$module/Dockerfile" ] || wrong "modules/$module/Dockerfile fehlt"
@@ -297,7 +306,7 @@ else
 	# from the test core (TileHost in core/cmd/vos-testcore/tiles.go), never
 	# from tile.openstreetmap.org, and the address search asks the test core
 	# (GeocoderHost in geocoder.go), never nominatim.openstreetmap.org. Other
-	# modules ignore IMKEREI_MAP_TILES and IMKEREI_GEOCODER.
+	# modules (the chat) ignore IMKEREI_MAP_TILES and IMKEREI_GEOCODER.
 	docker run -d --rm --name "$mod" --network "container:$core" --user 65532:65532 \
 		--read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --init \
 		--memory "${memory:-64}m" --memory-swap "${memory:-64}m" --cpus "${cpus:-0.5}" \
@@ -318,7 +327,8 @@ else
 	i=0
 	while [ $i -lt 60 ]; do
 		rc=0
-		docker exec "$core" /vos-testcore probe >"$out/probe.txt" 2>&1 || rc=$?
+		# shellcheck disable=SC2086 # probe_args is empty or one flag
+		docker exec "$core" /vos-testcore probe $probe_args >"$out/probe.txt" 2>&1 || rc=$?
 		case $rc in
 		0) ready=1; break ;;
 		3) setup_failed "Das Modul $module meldet sich mit einem falschen Secret am Testkern an (Mitgliederverzeichnis: 401)." ;;

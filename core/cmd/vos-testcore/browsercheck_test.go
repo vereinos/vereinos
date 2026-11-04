@@ -29,7 +29,7 @@ esac
 `
 
 // checkout copies scripts/browsercheck into a fresh tree with an imkerei
-// module, so each copy is its own checkout with its own path.
+// and a chat module, so each copy is its own checkout with its own path.
 func checkout(t *testing.T, name string) string {
 	t.Helper()
 	script, err := os.ReadFile(filepath.Join("..", "..", "..", "scripts", "browsercheck"))
@@ -41,6 +41,8 @@ func checkout(t *testing.T, name string) string {
 		"scripts/browsercheck":        string(script),
 		"modules/imkerei/Dockerfile":  "FROM scratch\n",
 		"modules/imkerei/module.json": `{"memory_mb": 64, "cpu": 0.5}` + "\n",
+		"modules/chat/Dockerfile":     "FROM scratch\n",
+		"modules/chat/module.json":    `{"memory_mb": 96, "cpu": 0.5}` + "\n",
 	} {
 		full := filepath.Join(root, path)
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
@@ -322,5 +324,48 @@ func TestBrowsercheckCoreUsage(t *testing.T) {
 		if r.code != 2 || len(r.calls) > 1 || r.calls[0] != "" {
 			t.Errorf("%v: exit %d with calls %q, want exit 2 before Docker", args, r.code, r.calls)
 		}
+	}
+}
+
+// --module chat: the test core starts without rights, the probe does not
+// wait for the member directory, memory comes from module.json, and
+// --break-secret is refused before Docker.
+func TestBrowsercheckChat(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs sh")
+	}
+	r := runBrowsercheckCore(t, "", true, "--module", "chat")
+	if r.code != 2 || !strings.Contains(r.report, "keinen Bericht") {
+		t.Fatalf("exit %d, report %q; want exit 2 after the runner", r.code, r.report)
+	}
+	var core, module, probe, runner string
+	for _, c := range r.calls {
+		switch {
+		case strings.HasPrefix(c, "run -d") && strings.Contains(c, "/testcore:"):
+			core = c
+		case strings.HasPrefix(c, "run -d") && strings.Contains(c, "/chat:"):
+			module = c
+		case strings.HasPrefix(c, "exec ") && strings.Contains(c, " probe"):
+			probe = c
+		case strings.HasPrefix(c, "run --rm"):
+			runner = c
+		}
+	}
+	if !strings.Contains(core, "-rights  -selftest-socket") {
+		t.Errorf("test core not started with empty -rights: %q", core)
+	}
+	if !strings.Contains(module, "--memory 96m") || !strings.Contains(module, "VOS_MODULE_ID=chat") {
+		t.Errorf("chat container: %q", module)
+	}
+	if !strings.HasSuffix(probe, "probe -members-optional") {
+		t.Errorf("probe: %q, want -members-optional", probe)
+	}
+	if !strings.Contains(runner, "VOS_E2E_MODULE=chat") {
+		t.Errorf("runner: %q", runner)
+	}
+
+	r = runBrowsercheckCore(t, "", false, "--module", "chat", "--break-secret")
+	if r.code != 2 || len(r.calls) > 1 || r.calls[0] != "" {
+		t.Errorf("--break-secret: exit %d with calls %q, want exit 2 before Docker", r.code, r.calls)
 	}
 }
