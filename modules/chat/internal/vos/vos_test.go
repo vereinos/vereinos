@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
+	"codeberg.org/oerm/vereinos/sdk/vosconform"
 	"codeberg.org/oerm/vereinos/sdk/vosconform/conformtest"
 )
 
@@ -182,8 +184,12 @@ func TestCallTokenRequired(t *testing.T) {
 			t.Fatalf("%s %s: %d %s", c.method, c.target, a.status, a.body)
 		}
 	}
+	body := e.signed("GET", "/vos/records").body
+	if err := vosconform.Validate(vosconform.RecordsV2, []byte(body)); err != nil {
+		t.Fatalf("records: %v", err)
+	}
 	var rec RecordsDoc
-	if err := json.Unmarshal([]byte(e.signed("GET", "/vos/records").body), &rec); err != nil || rec.Module != "chat" || rec.Contract != "vos-records.v1" {
+	if err := json.Unmarshal([]byte(body), &rec); err != nil || rec.Module != "chat" || rec.Contract != vosconform.RecordsV2 || len(rec.TOMs) == 0 {
 		t.Fatalf("records %+v, %v", rec, err)
 	}
 	byID := map[string]Record{}
@@ -195,6 +201,15 @@ func TestCallTokenRequired(t *testing.T) {
 	}
 	if r := byID["members"]; !strings.Contains(r.Recipients.De, "Summe der ungelesenen Nachrichten") || !strings.Contains(r.Recipients.En, "counter of the top bar") {
 		t.Errorf("members %+v", r)
+	}
+	// Notifications and counters go to the core; nothing leaves the club.
+	for id, want := range map[string][]string{
+		"messages": {"internal", "core"}, "members": {"internal", "core"}, "attachments": {"internal"}, "directory": {"internal"},
+		"attachments.unsent": {}, "accounts": {}, "presence": {}, "sessions": {},
+	} {
+		if r := byID[id]; !slices.Equal(r.RecipientCategories, want) || r.ThirdCountryTransfers == nil || len(r.ThirdCountryTransfers) != 0 {
+			t.Errorf("record %s: categories %v, transfers %v", id, r.RecipientCategories, r.ThirdCountryTransfers)
+		}
 	}
 	for id, storage := range map[string]string{"attachments": "attachments", "attachments.unsent": "attachments", "accounts": "accounts",
 		"directory": "memory", "presence": "memory", "sessions": "sessions"} {
@@ -679,5 +694,5 @@ func TestConformance(t *testing.T) {
 			t.Fatal(err)
 		}
 		return resp
-	}, conformtest.Options{ModuleID: "chat", Subject: ada, UnknownSubject: "never-seen"})
+	}, conformtest.Options{ModuleID: "chat", Subject: ada, UnknownSubject: "never-seen", RequireRecordsV2: true})
 }

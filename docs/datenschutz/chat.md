@@ -46,7 +46,7 @@ Lesebestätigungen für andere gibt es nicht; jede Person sieht nur ihren eigene
 
 Abweichung vom Konzept: Dort hieß es, eigene Nachrichten würden durch „Gelöschtes Mitglied“ ersetzt. Der **Text** wird ebenfalls entfernt, weil er Daten der Person ist.
 
-**Verarbeitungsverzeichnis im Kern:** `GET /vos/records` liefert Zweck, Rechtsgrundlage, Datenarten mit Fristen (darunter die Anzeigenamen und die Anwesenheit, nur im Arbeitsspeicher) und Empfänger (der Kern für Benachrichtigungen mit Gruppenname bzw. „Neue Direktnachricht“ und Link, nie Inhalte, und der Kern für die Summe der ungelesenen Nachrichten je Konto) auf Deutsch und Englisch. Das Format ist ein erster Vorschlag, bis `sdk/` einen Vertrag hat.
+**Verarbeitungsverzeichnis im Kern:** `GET /vos/records` liefert Zweck, Rechtsgrundlage, Datenarten mit Fristen (darunter die Anzeigenamen und die Anwesenheit, nur im Arbeitsspeicher) und Empfänger (der Kern für Benachrichtigungen mit Gruppenname bzw. „Neue Direktnachricht“ und Link, nie Inhalte, und der Kern für die Summe der ungelesenen Nachrichten je Konto) auf Deutsch und Englisch, im Vertrag `vos-records.v2`. Empfängerkategorien: `internal` und `core` bei Nachrichten (`messages`) und Mitgliedschaften (`members`), `internal` bei gesendeten Anhängen und den Anzeigenamen (`directory`), sonst keine. Der Chat übermittelt nichts in Drittländer. Maßnahmen des Moduls: Benachrichtigungen und Zähler ohne Inhalte, Anhänge nur für Mitglieder des Gesprächs, Sitzungen nur als SHA-256 und `secure_delete`.
 
 **Restrisiken:**
 

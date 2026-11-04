@@ -1,10 +1,13 @@
 package ropa
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"codeberg.org/oerm/vereinos/core/internal/records"
+	"codeberg.org/oerm/vereinos/sdk/contracts"
+	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
 
 func testRegister(lang string) Register {
@@ -181,6 +184,174 @@ func TestEscapeBlockStart(t *testing.T) {
 	} {
 		if got := escapeBlockStart(c.in); got != c.want {
 			t.Errorf("escapeBlockStart(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// registerV1AndV2 has a module in v1 and one in v2 with a transfer to GB
+// on its first record and nothing on its second.
+func registerV1AndV2(lang string) Register {
+	r := testRegister(lang)
+	t := func(s string) records.Text { return records.Text{De: s + " (de)", En: s + " (en)"} }
+	tiles := r.Modules[0].Records[0]
+	tiles.ID, tiles.RecipientCategories = "map-tiles", []string{"third_party", "internal"}
+	tiles.ThirdCountryTransfers = []records.Transfer{{Country: "GB", Recipient: t("OpenStreetMap Foundation"), Safeguard: "adequacy", Details: t("Standard-Host")}}
+	quiet := r.Modules[0].Records[0]
+	quiet.ID, quiet.RecipientCategories, quiet.ThirdCountryTransfers = "quiet", []string{}, []records.Transfer{}
+	r.Modules = []ModulePart{
+		{ID: "alpha", Name: "Alpha", Status: StatusOK, Contract: "vos-records.v1", TOMs: []records.Text{}, Records: r.Modules[0].Records},
+		{ID: "imkerei", Name: "Imkerei", Status: StatusOK, Contract: "vos-records.v2", TOMs: []records.Text{t("Karte nur nach Klick")}, Records: []records.Record{tiles, quiet}},
+	}
+	return r
+}
+
+func TestMarkdownV1AndV2(t *testing.T) {
+	for _, c := range []struct {
+		lang string
+		want []string
+	}{
+		{"de", []string{
+			"## Modul: Alpha (`alpha`)\n\nAngaben zu Empfängerkategorien, Drittlandübermittlung und Maßnahmen fehlen (Modul nutzt vos-records.v1).\n\n### notes",
+			"| Empfängerkategorien | Dritte in eigener Verantwortung, Berechtigte Personen im Verein |\n",
+			"| Drittlandübermittlung | Land: GB; Empfänger: OpenStreetMap Foundation (de); Garantie: Angemessenheitsbeschluss (Art. 45 DSGVO); Details: Standard-Host (de) |\n",
+			"### quiet\n\n| Angabe | Inhalt |\n| --- | --- |\n",
+			"| Empfängerkategorien | Keine |\n| Drittlandübermittlung | Keine |\n| Speicherort | `notes` |\n",
+			"**Maßnahmen des Moduls**\n\n- Karte nur nach Klick (de)\n\n## Technische",
+		}},
+		{"en", []string{
+			"## Module: Alpha (`alpha`)\n\nCategories of recipients, transfers to third countries and measures are missing (module uses vos-records.v1).\n\n### notes",
+			"| Categories of recipients | Third parties acting as controllers, Authorised persons in the club |\n",
+			"| Transfers to third countries | Country: GB; Recipient: OpenStreetMap Foundation (en); Safeguard: Adequacy decision (Art. 45 GDPR); Details: Standard-Host (en) |\n",
+			"| Categories of recipients | None |\n| Transfers to third countries | None |\n",
+			"**Measures of the module**\n\n- Karte nur nach Klick (en)\n\n## Technical",
+		}},
+	} {
+		t.Run(c.lang, func(t *testing.T) {
+			md := string(Markdown(registerV1AndV2(c.lang)))
+			for _, w := range c.want {
+				if !strings.Contains(md, w) {
+					t.Errorf("missing %q in\n%s", w, md)
+				}
+			}
+			// The v1 module has none of the rows of v2, the core neither.
+			label := labels[c.lang]["recipientCats"]
+			if n := strings.Count(md, "| "+label+" |"); n != 2 {
+				t.Errorf("%d rows %q, want 2 (the records of the v2 module)", n, label)
+			}
+			if n := strings.Count(md, labels[c.lang]["v1"]); n != 1 {
+				t.Errorf("note on v1 %d times", n)
+			}
+		})
+	}
+}
+
+func TestMarkdownV2Details(t *testing.T) {
+	t.Run("no measures of its own", func(t *testing.T) {
+		r := registerV1AndV2("de")
+		r.Modules[1].TOMs = []records.Text{}
+		md := string(Markdown(r))
+		if !strings.Contains(md, "**Maßnahmen des Moduls**\n\nKeine eigenen; es gelten die Maßnahmen des Kerns (unten).\n\n") {
+			t.Errorf("no note on measures in\n%s", md)
+		}
+	})
+	t.Run("no records", func(t *testing.T) {
+		r := registerV1AndV2("en")
+		r.Modules[1].Records = []records.Record{}
+		md := string(Markdown(r))
+		if !strings.Contains(md, "No processings reported.\n\n**Measures of the module**\n\n- Karte nur nach Klick (en)\n") {
+			t.Errorf("measures missing without records in\n%s", md)
+		}
+	})
+	t.Run("several transfers", func(t *testing.T) {
+		r := registerV1AndV2("de")
+		tr := &r.Modules[1].Records[0].ThirdCountryTransfers
+		*tr = append(*tr, records.Transfer{Country: "US", Recipient: records.Text{De: "Anbieter", En: "Provider"}, Safeguard: "scc", Details: records.Text{De: "DPF", En: "DPF"}})
+		md := string(Markdown(r))
+		if !strings.Contains(md, "| Drittlandübermittlung | (1) Land: GB; ") || !strings.Contains(md, " (2) Land: US; Empfänger: Anbieter; Garantie: Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO); Details: DPF |") {
+			t.Errorf("transfers not numbered in\n%s", md)
+		}
+	})
+	t.Run("escaped", func(t *testing.T) {
+		r := registerV1AndV2("de")
+		rec := &r.Modules[1].Records[0]
+		rec.ThirdCountryTransfers[0].Details.De = "# Titel | Spalte\n## Zweiter"
+		rec.ThirdCountryTransfers[0].Recipient.De = "<b>x</b> [link](javascript:x)"
+		r.Modules[1].TOMs[0].De = "# Maßnahme | mit `code`"
+		md := string(Markdown(r))
+		for _, bad := range []string{"\n# Titel", "Titel | Spalte", "\n## Zweiter", " <b>", " [link]", "\n- # Maßnahme", "Maßnahme | mit"} {
+			if strings.Contains(md, bad) {
+				t.Errorf("unescaped %q in\n%s", bad, md)
+			}
+		}
+		for _, want := range []string{`Empfänger: \<b>x\</b> \[link](javascript:x);`, `Details: \# Titel \| Spalte ## Zweiter |`, "- \\# Maßnahme \\| mit \\`code\\`\n"} {
+			if !strings.Contains(md, want) {
+				t.Errorf("missing %q in\n%s", want, md)
+			}
+		}
+	})
+}
+
+// TestLabelsInBothLanguages: every label exists in German and English.
+func TestLabelsInBothLanguages(t *testing.T) {
+	for _, lang := range Languages {
+		for _, other := range Languages {
+			for k := range labels[lang] {
+				if labels[other][k] == "" {
+					t.Errorf("label %q in %s but not in %s", k, lang, other)
+				}
+			}
+		}
+	}
+}
+
+// TestLabelsOfTheEnums: every value of the enums of vos-records.v2 has a
+// label, so a new one cannot reach the Markdown raw.
+func TestLabelsOfTheEnums(t *testing.T) {
+	raw, err := contracts.FS.ReadFile(vosconform.RecordsV2 + ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Properties struct {
+			Records struct {
+				Items struct {
+					Properties struct {
+						Categories struct {
+							Items struct {
+								Enum []string `json:"enum"`
+							} `json:"items"`
+						} `json:"recipient_categories"`
+					} `json:"properties"`
+				} `json:"items"`
+			} `json:"records"`
+		} `json:"properties"`
+		Defs struct {
+			Transfer struct {
+				Properties struct {
+					Safeguard struct {
+						Enum []string `json:"enum"`
+					} `json:"safeguard"`
+				} `json:"properties"`
+			} `json:"transfer"`
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal(raw, &s); err != nil {
+		t.Fatal(err)
+	}
+	cats, guards := s.Properties.Records.Items.Properties.Categories.Items.Enum, s.Defs.Transfer.Properties.Safeguard.Enum
+	if len(cats) != 5 || len(guards) != 4 {
+		t.Fatalf("enums %v %v", cats, guards)
+	}
+	for _, lang := range Languages {
+		for _, c := range cats {
+			if labels[lang]["cat:"+c] == "" {
+				t.Errorf("%s: no label for category %s", lang, c)
+			}
+		}
+		for _, g := range guards {
+			if labels[lang]["sg:"+g] == "" {
+				t.Errorf("%s: no label for safeguard %s", lang, g)
+			}
 		}
 	}
 }

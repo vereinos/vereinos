@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,6 +19,20 @@ func record(id string) string {
 	return `{"id":"` + id + `","storage":"messages","purpose":` + text + `,"data_categories":` + text +
 		`,"data_subjects":` + text + `,"legal_basis":` + text + `,"retention":` + text + `,"retention_days":30,"recipients":` + text + `}`
 }
+
+// recordV2 is a record of vos-records.v2 with the given categories and
+// transfers (JSON arrays).
+func recordV2(id, categories, transfers string) string {
+	return strings.TrimSuffix(record(id), "}") + `,"recipient_categories":` + categories + `,"third_country_transfers":` + transfers + `}`
+}
+
+// recordsV2 is a document of vos-records.v2 with the given toms and
+// records.
+func recordsV2(toms string, recs ...string) string {
+	return `{"contract":"vos-records.v2","module":"imkerei","toms":` + toms + `,"records":[` + strings.Join(recs, ",") + `]}`
+}
+
+const transferGB = `{"country":"GB","recipient":` + text + `,"safeguard":"adequacy","details":` + text + `}`
 
 func TestValidate(t *testing.T) {
 	sha := strings.Repeat("ab", 32)
@@ -64,6 +79,28 @@ func TestValidate(t *testing.T) {
 		{"records without retention_days", Records, `{"contract":"vos-records.v1","module":"chat","records":[` + strings.Replace(record("a"), `"retention_days":30,`, ``, 1) + `]}`, false},
 		{"records with another field in a record", Records, `{"contract":"vos-records.v1","module":"chat","records":[` + strings.Replace(record("a"), `{"id"`, `{"name":"x","id"`, 1) + `]}`, false},
 
+		{"records v2 with empty arrays", RecordsV2, recordsV2(`[]`, recordV2("a", `[]`, `[]`)), true},
+		{"records v2 with filled arrays", RecordsV2, recordsV2(`[`+text+`,`+text+`]`,
+			recordV2("map-tiles", `["third_party","internal"]`, `[`+transferGB+`,{"country":"US","recipient":`+text+`,"safeguard":"scc","details":`+text+`}]`),
+			recordV2("b", `["internal","core","processor","third_party","authority"]`, `[]`)), true},
+		{"records v2 without records", RecordsV2, recordsV2(`[]`), true},
+		{"records v2 with an unknown category", RecordsV2, recordsV2(`[]`, recordV2("a", `["public"]`, `[]`)), false},
+		{"records v2 with a category twice", RecordsV2, recordsV2(`[]`, recordV2("a", `["internal","internal"]`, `[]`)), false},
+		{"records v2 with a country in lower case", RecordsV2, recordsV2(`[]`, recordV2("a", `[]`, `[`+strings.Replace(transferGB, `"GB"`, `"gb"`, 1)+`]`)), false},
+		{"records v2 with a country of three letters", RecordsV2, recordsV2(`[]`, recordV2("a", `[]`, `[`+strings.Replace(transferGB, `"GB"`, `"GBR"`, 1)+`]`)), false},
+		{"records v2 with an unknown safeguard", RecordsV2, recordsV2(`[]`, recordV2("a", `[]`, `[`+strings.Replace(transferGB, `"adequacy"`, `"consent"`, 1)+`]`)), false},
+		{"records v2 with a transfer without details", RecordsV2, recordsV2(`[]`, recordV2("a", `[]`, `[`+strings.Replace(transferGB, `,"details":`+text, ``, 1)+`]`)), false},
+		{"records v2 without toms", RecordsV2, `{"contract":"vos-records.v2","module":"imkerei","records":[]}`, false},
+		{"records v2 with toms not in both languages", RecordsV2, recordsV2(`[{"de":"Text"}]`), false},
+		{"records v2 without recipient_categories", RecordsV2, recordsV2(`[]`, strings.Replace(recordV2("a", `[]`, `[]`), `,"recipient_categories":[]`, ``, 1)), false},
+		{"records v2 without third_country_transfers", RecordsV2, recordsV2(`[]`, strings.Replace(recordV2("a", `[]`, `[]`), `,"third_country_transfers":[]`, ``, 1)), false},
+		{"records v2 with another field in a record", RecordsV2, recordsV2(`[]`, strings.Replace(recordV2("a", `[]`, `[]`), `{"id"`, `{"name":"x","id"`, 1)), false},
+		{"records v2 with another field in the envelope", RecordsV2, strings.Replace(recordsV2(`[]`), `{"contract"`, `{"role":"processor","contract"`, 1), false},
+		{"records v2 with a record id twice", RecordsV2, recordsV2(`[]`, recordV2("a", `[]`, `[]`), recordV2("a", `[]`, `[]`)), false},
+		{"records v2 with six categories", RecordsV2, recordsV2(`[]`, recordV2("a", `["internal","core","processor","third_party","authority","internal"]`, `[]`)), false},
+		{"records v2 named v1", Records, strings.Replace(recordsV2(`[]`, recordV2("a", `[]`, `[]`)), `vos-records.v2`, `vos-records.v1`, 1), false},
+		{"records v1 named v2", RecordsV2, `{"contract":"vos-records.v2","module":"chat","records":[` + record("a") + `]}`, false},
+
 		{"error", Error, `{"error":"subject_required"}`, true},
 		{"error with a reason", Error, `{"error":"subject_required","message":"subject abc unknown"}`, false},
 		{"error with an unknown code", Error, `{"error":"Not Found"}`, false},
@@ -85,6 +122,39 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+func TestRecordsContract(t *testing.T) {
+	tests := []struct {
+		name, body, want string
+	}{
+		{"v1", `{"contract":"vos-records.v1","module":"chat","records":[]}`, Records},
+		{"v2", recordsV2(`[]`), RecordsV2},
+		{"v2 with a broken record", `{"contract":"vos-records.v2","records":[{}]}`, RecordsV2},
+		{"v3", `{"contract":"vos-records.v3","module":"chat","records":[]}`, ""},
+		{"export", `{"contract":"vos-export.v1"}`, ""},
+		{"without contract", `{"module":"chat","records":[]}`, ""},
+		{"contract as number", `{"contract":2}`, ""},
+		{"array", `[]`, ""},
+		{"not JSON", `{"contract":"vos-records.v2"`, ""},
+		{"empty", ``, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := RecordsContract([]byte(tc.body))
+			if got != tc.want || (err == nil) != (tc.want != "") {
+				t.Fatalf("RecordsContract = %q, %v, want %q", got, err, tc.want)
+			}
+		})
+	}
+	_, err := RecordsContract([]byte(`{"contract":"secret-Xk2 Max Mustermann"}`))
+	if err == nil || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "Mustermann") {
+		t.Fatalf("RecordsContract = %v", err)
+	}
+	_, err = RecordsContract([]byte(`{"secret-Xk2": Mustermann}`))
+	if err == nil || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "Mustermann") {
+		t.Fatalf("RecordsContract = %v", err)
+	}
+}
+
 // TestErrorsHoldNoValues: an error names place and rule, not the value.
 func TestErrorsHoldNoValues(t *testing.T) {
 	err := Validate(Error, []byte(`{"error":"subject pairwise-secret-Xk2 unknown"}`))
@@ -97,12 +167,21 @@ func TestErrorsHoldNoValues(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "Mustermann") {
 		t.Fatalf("Validate = %v", err)
 	}
+	// Neither an unknown category nor a country reaches the message.
+	err = Validate(RecordsV2, []byte(recordsV2(`[]`, recordV2("a", `["secret-Xk2"]`, `[]`))))
+	if err == nil || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("Validate = %v", err)
+	}
+	err = Validate(RecordsV2, []byte(recordsV2(`[]`, recordV2("a", `[]`, `[`+strings.Replace(transferGB, `"GB"`, `"Mustermann"`, 1)+`]`))))
+	if err == nil || strings.Contains(err.Error(), "Mustermann") {
+		t.Fatalf("Validate = %v", err)
+	}
 }
 
 // TestSchemas: every vos schema is JSON Schema 2020-12 with its $id under
 // sdk/contracts/ and only keywords Validate applies.
 func TestSchemas(t *testing.T) {
-	for _, name := range []string{Export, Erase, Records, Error} {
+	for _, name := range []string{Export, Erase, Records, RecordsV2, Error} {
 		raw, err := contracts.FS.ReadFile(name + ".json")
 		if err != nil {
 			t.Fatal(err)
@@ -145,5 +224,39 @@ func TestImports(t *testing.T) {
 				t.Errorf("%s imports testing", f)
 			}
 		}
+	}
+}
+
+// TestRecordsV2KeepsV1: vos-records.v2 has every property of v1 with the
+// same schema, so a module moves up by adding fields only.
+func TestRecordsV2KeepsV1(t *testing.T) {
+	v1, err := load(Records)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, err := load(RecordsV2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordProps := func(root map[string]any) map[string]any {
+		items := root["properties"].(map[string]any)["records"].(map[string]any)["items"].(map[string]any)
+		return items["properties"].(map[string]any)
+	}
+	p1, p2 := recordProps(v1), recordProps(v2)
+	for name, s1 := range p1 {
+		s2, ok := p2[name].(map[string]any)
+		if !ok {
+			t.Errorf("record property %s missing in v2", name)
+			continue
+		}
+		delete(s2, "description")
+		s1 := s1.(map[string]any)
+		delete(s1, "description")
+		if !reflect.DeepEqual(s1, s2) {
+			t.Errorf("record property %s differs: %v, %v", name, s1, s2)
+		}
+	}
+	if !reflect.DeepEqual(v1["$defs"].(map[string]any)["text"], v2["$defs"].(map[string]any)["text"]) {
+		t.Error("$defs/text differs")
 	}
 }

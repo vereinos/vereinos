@@ -14,6 +14,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vostest"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"codeberg.org/oerm/vereinos/sdk/vosconform"
 	"codeberg.org/oerm/vereinos/sdk/vosconform/conformtest"
 )
 
@@ -509,6 +510,61 @@ func TestVosRecords(t *testing.T) {
 	}
 }
 
+// TestVosRecordsV2: /vos/records keeps vos-records.v2; map and geocoder
+// name their transfer to GB, nothing else leaves the club.
+func TestVosRecordsV2(t *testing.T) {
+	e := newEnv(t)
+	w := e.vosCall("GET", "/vos/records")
+	mustStatus(t, w, http.StatusOK)
+	if err := vosconform.Validate(vosconform.RecordsV2, w.Body.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	type text struct{ De, En string }
+	var out struct {
+		Contract string `json:"contract"`
+		TOMs     []text `json:"toms"`
+		Records  []struct {
+			ID         string   `json:"id"`
+			Categories []string `json:"recipient_categories"`
+			Transfers  []struct {
+				Country, Safeguard string
+				Recipient, Details text
+			} `json:"third_country_transfers"`
+		} `json:"records"`
+	}
+	decodeBody(t, w, &out)
+	if out.Contract != vosconform.RecordsV2 || len(out.TOMs) < 1 || len(out.TOMs) > 3 {
+		t.Fatalf("contract %q, %d measures", out.Contract, len(out.TOMs))
+	}
+	transfers := map[string]string{"map-tiles": "IMKEREI_MAP_TILES", "geocoder": "IMKEREI_GEOCODER"}
+	for _, rec := range out.Records {
+		setting, ok := transfers[rec.ID]
+		if !ok {
+			if len(rec.Transfers) != 0 || (len(rec.Categories) != 0 && !slices.Equal(rec.Categories, []string{"internal"})) {
+				t.Errorf("record %s: categories %v, transfers %+v", rec.ID, rec.Categories, rec.Transfers)
+			}
+			continue
+		}
+		delete(transfers, rec.ID)
+		if !slices.Equal(rec.Categories, []string{"third_party"}) || len(rec.Transfers) != 1 {
+			t.Fatalf("record %s: categories %v, transfers %+v", rec.ID, rec.Categories, rec.Transfers)
+		}
+		tr := rec.Transfers[0]
+		if tr.Country != "GB" || tr.Safeguard != "adequacy" || !strings.Contains(tr.Recipient.En, "OpenStreetMap Foundation") {
+			t.Errorf("record %s: transfer %+v", rec.ID, tr)
+		}
+		// The details say that a host set by the club needs its own.
+		for _, d := range []string{tr.Details.De, tr.Details.En} {
+			if !strings.Contains(d, setting) || !strings.Contains(d, "off") {
+				t.Errorf("record %s: details %q do not name %s", rec.ID, d, setting)
+			}
+		}
+	}
+	if len(transfers) != 0 {
+		t.Errorf("records missing: %v", transfers)
+	}
+}
+
 // conformCall adapts the env to the call of conformtest.
 func (e *env) conformCall() conformtest.Call {
 	return func(method, target string) *http.Response {
@@ -524,7 +580,7 @@ func TestVosConformance(t *testing.T) {
 		e := newEnv(t)
 		c := e.signIn(anna)
 		mustStatus(t, e.call(c, "POST", "/api/apiaries", map[string]any{"name": "Garten"}), http.StatusCreated)
-		conformtest.Run(t, e.conformCall(), conformtest.Options{ModuleID: clientID, Subject: anna.sub, UnknownSubject: "never-seen"})
+		conformtest.Run(t, e.conformCall(), conformtest.Options{ModuleID: clientID, Subject: anna.sub, UnknownSubject: "never-seen", RequireRecordsV2: true})
 	})
 	t.Run("medicine record held", func(t *testing.T) {
 		m := newMedicine(t)
@@ -533,8 +589,9 @@ func TestVosConformance(t *testing.T) {
 			"productId": m.product, "quantity": 10, "unit": "ml"})), http.StatusCreated)
 		conformtest.Run(t, m.conformCall(), conformtest.Options{
 			ModuleID: clientID, Subject: anna.sub, UnknownSubject: "never-seen",
-			Retained:     []string{"medicine_record_holds"},
-			RetainedData: map[string][]string{"medicine_record_holds": {"heldMedicineRecords"}},
+			Retained:         []string{"medicine_record_holds"},
+			RetainedData:     map[string][]string{"medicine_record_holds": {"heldMedicineRecords"}},
+			RequireRecordsV2: true,
 		})
 		w := m.vosExport(anna.sub)
 		var ex struct {

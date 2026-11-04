@@ -12,7 +12,7 @@ import (
 // The endpoints /vos/* for the core. They run behind vosauth.CallGuard:
 // nothing here is reached without a valid call token. Export, erase,
 // records and their errors have the forms of sdk/contracts (vos-*.v1,
-// sdk/pflicht-endpunkte.md).
+// records vos-records.v2; sdk/pflicht-endpunkte.md).
 
 // maxSubjectLen bounds the subject of export and erase.
 const maxSubjectLen = 256
@@ -495,6 +495,70 @@ type record struct {
 	// the end depends on an event.
 	RetentionDays *int `json:"retention_days"`
 	Recipients    i18n `json:"recipients"`
+	// RecipientCategories classifies Recipients (vos-records.v2); empty
+	// for nobody.
+	RecipientCategories []string `json:"recipient_categories"`
+	// ThirdCountryTransfers lists transfers outside the EU/EEA; nil is
+	// none.
+	ThirdCountryTransfers []transfer `json:"third_country_transfers"`
+}
+
+// transfer is a transfer to a third country (vos-records.v2).
+type transfer struct {
+	// Country is the ISO 3166-1 alpha-2 code.
+	Country   string `json:"country"`
+	Recipient i18n   `json:"recipient"`
+	// Safeguard is adequacy, scc, bcr or derogation (Art. 45–49 GDPR).
+	Safeguard string `json:"safeguard"`
+	Details   i18n   `json:"details"`
+}
+
+// Recipient categories of vos-records.v2.
+var (
+	internalOnly = []string{"internal"}
+	thirdParty   = []string{"third_party"}
+	noRecipients = []string{}
+)
+
+// osmTransfer is the transfer of the browser to a default host of the
+// OpenStreetMap Foundation in the United Kingdom.
+func osmTransfer(recipient, details i18n) transfer {
+	return transfer{Country: "GB", Recipient: recipient, Safeguard: "adequacy", Details: details}
+}
+
+var (
+	mapTilesRecipient = i18n{
+		De: "OpenStreetMap Foundation (Kachel-Host tile.openstreetmap.org)",
+		En: "OpenStreetMap Foundation (tile host tile.openstreetmap.org)",
+	}
+	mapTilesDetails = i18n{
+		De: "Angemessenheitsbeschluss der EU-Kommission für das Vereinigte Königreich. Gilt für den Standard-Kachel-Host; stellt der Verein über IMKEREI_MAP_TILES einen anderen Host ein, braucht dieser eigene Angaben (mit off gibt es keine Übermittlung). Der Browser lädt Kartenbilder nur nach einem Klick.",
+		En: "Adequacy decision of the European Commission for the United Kingdom. Applies to the default tile host; if the club sets another host through IMKEREI_MAP_TILES, that host needs its own details (with off there is no transfer). The browser loads map images only after a click.",
+	}
+	geocoderRecipient = i18n{
+		De: "OpenStreetMap Foundation (Geocoder Nominatim, nominatim.openstreetmap.org)",
+		En: "OpenStreetMap Foundation (geocoder Nominatim, nominatim.openstreetmap.org)",
+	}
+	geocoderDetails = i18n{
+		De: "Angemessenheitsbeschluss der EU-Kommission für das Vereinigte Königreich. Gilt für den Standard-Geocoder; stellt der Verein über IMKEREI_GEOCODER einen anderen Dienst ein, braucht dieser eigene Angaben (mit off gibt es keine Übermittlung). Der Browser sendet den Suchbegriff nur nach einem Klick.",
+		En: "Adequacy decision of the European Commission for the United Kingdom. Applies to the default geocoder; if the club sets another service through IMKEREI_GEOCODER, that service needs its own details (with off there is no transfer). The browser sends the search term only after a click.",
+	}
+)
+
+// toms are the measures of the module on top of the core's.
+var toms = []i18n{
+	{
+		De: "Das Modul läuft ohne Internetzugang (egress: false); Kartenbilder und die Adresssuche online lädt nur der Browser, und nur nach einem Klick. Der Verein kann beide Dienste abschalten oder eigene einstellen.",
+		En: "The module runs without internet access (egress: false); only the browser loads map images and the online address search, and only after a click. The club can switch both services off or set its own.",
+	},
+	{
+		De: "Helfer sehen nur freigegebene Stände; vom Lager nur Einheit und offene Chargen des Mittels, das sie bei einer Behandlung wählen, ohne Lieferant, Preis und Bestand; Bestandsbuch und Betriebsdaten der Halterin oder des Halters nie.",
+		En: "Helpers see only apiaries shared with them; of the stock only the unit and open lots of the medicine they choose for a treatment, without supplier, price and stock; never the keeper's medicine record or business details.",
+	},
+	{
+		De: "Ohne Netz erfasste Daten bleiben nur im Browser der Modul-Subdomain, wartende Eingaben höchstens 14 Tage, Schnappschüsse höchstens 7 Tage; Schnappschüsse werden verworfen, sobald ein anderes Konto das Modul auf dem Gerät öffnet.",
+		En: "Data captured without network stays only in the browser of the module subdomain, waiting entries at most 14 days, snapshots at most 7 days; snapshots are dropped once another account opens the module on the device.",
+	},
 }
 
 func days(n int) *int { return &n }
@@ -535,6 +599,7 @@ var (
 	processing = []record{
 		{
 			ID: "apiaries", Storage: "apiaries", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted, Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
 			Categories: i18n{
 				De: "Pseudonyme Kennung der Halterin oder des Halters (je Modul), Name und Ort des Stands, Koordinaten (oft der Wohnort), Einstellungen, Zeitstempel",
 				En: "Pseudonymous identifier of the keeper (per module), name and place of the apiary, coordinates (often the home address), settings, timestamps",
@@ -542,6 +607,7 @@ var (
 		},
 		{
 			ID: "hives", Storage: "hives", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted, Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
 			Categories: i18n{
 				De: "Völker eines Stands: Name, Notizen (Freitext), Aufstellungsdatum, Status, Position, Einstellungen, Zeitstempel",
 				En: "Hives of an apiary: name, notes (free text), installation date, status, position, settings, timestamps",
@@ -549,6 +615,7 @@ var (
 		},
 		{
 			ID: "boxes", Storage: "boxes", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Retention: untilDeleted, Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
 			Categories: i18n{
 				De: "Zargen eines Volks: Position, Rähmchenzahl, Absperrgitter, Art, Bauform, Rähmchenmaß, Farbe, Zeitpunkt des Aufsetzens, Einwinterung; Personenbezug nur über den Stand",
 				En: "Boxes of a hive: position, number of frames, queen excluder, type, variant, frame size, colour, time added, winterised; personal only through the apiary",
@@ -556,6 +623,7 @@ var (
 		},
 		{
 			ID: "inspections", Storage: "inspections", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
 			Categories: i18n{
 				De: "Durchsichten eines Volks (Stockkarte): Datum, Status, Temperatur, Wetter, Notizen (Freitext, kann Personenbezug enthalten), Bewertung (nur von Hand gesetzte Werte), Zeitstempel; pseudonyme Kennung (je Modul) der Person, die die Durchsicht angelegt hat, kein Name",
 				En: "Inspections of a hive (hive record): date, status, temperature, weather, notes (free text, may hold personal data), scores (only those set by hand), timestamps; pseudonymous identifier (per module) of the person who created the inspection, no name",
@@ -567,7 +635,8 @@ var (
 		},
 		{
 			ID: "inspection_deletions", Storage: "inspection_deletions", Subjects: members, LegalBasis: contract, RetentionDays: days(30),
-			Recipients: i18n{De: "Niemand; nur das Modul prüft damit eine Wiederholung", En: "Nobody; only the module checks a repeat with it"},
+			RecipientCategories: internalOnly,
+			Recipients:          i18n{De: "Niemand; nur das Modul prüft damit eine Wiederholung", En: "Nobody; only the module checks a repeat with it"},
 			Purpose: i18n{
 				De: "Grabsteine gelöschter Durchsichten: doppeltes Senden einer Löschung ohne Netz (Warteschlange des Geräts) erkennen",
 				En: "Tombstones of deleted inspections: telling the repeat of a delete sent from the offline queue of a device",
@@ -583,7 +652,8 @@ var (
 		},
 		{
 			ID: "inspection_observations", Storage: "inspection_observations", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
-			Retention: untilDeleted, Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
+			Retention:           untilDeleted, Recipients: keeperAndHelpers,
 			Categories: i18n{
 				De: "Beobachtungen einer Durchsicht als Typ und Wert: Stärke, Brut, Futter, Pollen, Weiselzellen, Rähmchenzahlen, Brutbild, Merkmale und Erinnerungen",
 				En: "Observations of an inspection as type and value: strength, brood, stores, pollen, queen cells, frame counts, brood pattern, badges and reminders",
@@ -591,6 +661,7 @@ var (
 		},
 		{
 			ID: "actions", Storage: "actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract, Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
 			Categories: i18n{
 				De: "Aktionen an einem Volk (Stockkarte), einzeln oder bei einer Durchsicht: Art, Datum, Notizen (Freitext, kann Personenbezug enthalten), Zeitstempel; pseudonyme Kennung (je Modul) der Person, die die Aktion angelegt hat, kein Name; Änderungen der Zargen ohne Kennung",
 				En: "Actions at a hive (hive record), alone or at an inspection: type, date, notes (free text, may hold personal data), timestamps; pseudonymous identifier (per module) of the person who created the action, no name; changes of the boxes without identifier",
@@ -602,7 +673,8 @@ var (
 		},
 		{
 			ID: "feeding_actions", Storage: "feeding_actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
-			Retention: withAction, Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
+			Retention:           withAction, Recipients: keeperAndHelpers,
 			Categories: i18n{
 				De: "Fütterungen: Futtersorte (Freitext oder Kopie des Namens einer eigenen Sorte der Halterin oder des Halters, mit Verweis), Menge und Einheit, Konzentration (Freitext), Dichte und Zuckeranteil (bei einer eigenen Sorte deren Kopie), berechnete Futter- und Zuckermasse, zugegebenes Wasser; Personenbezug nur über den Stand und die Freitexte",
 				En: "Feedings: feed type (free text or the copied label of an own feed type of the keeper, with the link), amount and unit, concentration (free text), density and sugar content (copied from an own feed type), derived feed and sugar mass, water added; personal only through the apiary and the free texts",
@@ -610,7 +682,8 @@ var (
 		},
 		{
 			ID: "frame_actions", Storage: "frame_actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
-			Retention: withAction, Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
+			Retention:           withAction, Recipients: keeperAndHelpers,
 			Categories: i18n{
 				De: "Gegebene oder genommene Rähmchen (Anzahl); Personenbezug nur über den Stand",
 				En: "Frames added or taken (count); personal only through the apiary",
@@ -618,7 +691,8 @@ var (
 		},
 		{
 			ID: "box_configuration_actions", Storage: "box_configuration_actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
-			Retention: withAction, Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
+			Retention:           withAction, Recipients: keeperAndHelpers,
 			Categories: i18n{
 				De: "Protokoll der Zargen: hinzugefügte und entfernte Zargen und Rähmchen, Summen danach, Art und Rähmchenzahl jeder Zarge; Personenbezug nur über den Stand",
 				En: "Log of the boxes: boxes and frames added and removed, totals afterwards, type and frame count of every box; personal only through the apiary",
@@ -626,7 +700,8 @@ var (
 		},
 		{
 			ID: "maintenance_actions", Storage: "maintenance_actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
-			Retention: withAction, Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
+			Retention:           withAction, Recipients: keeperAndHelpers,
 			Categories: i18n{
 				De: "Pflege an Zarge, Boden oder Deckel: gereinigt oder ersetzt; Personenbezug nur über den Stand",
 				En: "Care of box, bottom board or cover: cleaned or replaced; personal only through the apiary",
@@ -634,7 +709,8 @@ var (
 		},
 		{
 			ID: "status_change_actions", Storage: "status_change_actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
-			Retention: withAction, Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
+			Retention:           withAction, Recipients: keeperAndHelpers,
 			Categories: i18n{
 				De: "Statuswechsel eines Volks: Status vorher und nachher als feste Codes (etwa eingegangen, verkauft); Personenbezug nur über den Stand",
 				En: "Status changes of a hive: status before and after as fixed codes (such as dead, sold); personal only through the apiary",
@@ -642,7 +718,8 @@ var (
 		},
 		{
 			ID: "split_actions", Storage: "split_actions", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
-			Retention: withAction, Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
+			Retention:           withAction, Recipients: keeperAndHelpers,
 			Categories: i18n{
 				De: "Ableger: Kennung der Teilung, Rolle (Muttervolk oder Ableger), das andere Volk, Zahl der umgebuchten Rähmchen, Verbleib der Königin als fester Code; Personenbezug nur über den Stand",
 				En: "Splits: identifier of the split, role (mother or daughter), the other hive, number of frames moved, where the queen went as a fixed code; personal only through the apiary",
@@ -650,7 +727,8 @@ var (
 		},
 		{
 			ID: "hives.parent_hive_id", Storage: "hives", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
-			Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
+			Recipients:          keeperAndHelpers,
 			Categories: i18n{
 				De: "Herkunft eines Volks: das Muttervolk, von dem es abgelegt wurde; Personenbezug nur über den Stand",
 				En: "Origin of a hive: the mother it was split from; personal only through the apiary",
@@ -662,7 +740,8 @@ var (
 		},
 		{
 			ID: "batch_inspections", Storage: "batch_inspections", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
-			Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
+			Recipients:          keeperAndHelpers,
 			Categories: i18n{
 				De: "Sammel-Durchsichten eines Stands (mehrere Völker nacheinander): Name (Freitext), Status, Beginn, Abschluss, Zeitstempel; keine Kennung der Person, die sie angelegt hat",
 				En: "Batch inspections of an apiary (several hives in a row): name (free text), status, start, completion, timestamps; no identifier of the person who created them",
@@ -674,7 +753,8 @@ var (
 		},
 		{
 			ID: "batch_inspection_hives", Storage: "batch_inspection_hives", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
-			Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
+			Recipients:          keeperAndHelpers,
 			Categories: i18n{
 				De: "Warteschlange einer Sammel-Durchsicht: Volk, Reihenfolge, Status, zugehörige Durchsicht, Zeitpunkt der Erledigung, Zahl der Überspringungen; Personenbezug nur über den Stand",
 				En: "Queue of a batch inspection: hive, order, status, the inspection made, time of completion, number of skips; personal only through the apiary",
@@ -686,7 +766,8 @@ var (
 		},
 		{
 			ID: "quick_checks", Storage: "quick_checks", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
-			Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
+			Recipients:          keeperAndHelpers,
 			Categories: i18n{
 				De: "Schnellkontrollen an einem Stand oder Volk: Datum, Notiz (Freitext, kann Personenbezug enthalten), Merkmale und Erinnerungen als feste Codes, Zeitstempel; pseudonyme Kennung (je Modul) der Person, die sie angelegt hat, kein Name",
 				En: "Quick checks at an apiary or hive: date, note (free text, may hold personal data), badges and reminders as fixed codes, timestamps; pseudonymous identifier (per module) of the person who created them, no name",
@@ -698,6 +779,7 @@ var (
 		},
 		{
 			ID: "apiary_members", Storage: "apiary_members", Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly,
 			Purpose: i18n{
 				De: "Freigabe eines Stands an Helfer: Wer einen fremden Stand sehen (VIEWER) oder seine Völker pflegen (EDITOR) darf",
 				En: "Sharing an apiary with helpers: who may see an apiary of someone else (VIEWER) or keep its hives (EDITOR)",
@@ -717,6 +799,7 @@ var (
 		},
 		{
 			ID: "missing_authors", Storage: "missing_authors", Subjects: members, LegalBasis: contract,
+			RecipientCategories: noRecipients,
 			Purpose: i18n{
 				De: "Frist für die Verfasser-Kennung: Seit wann eine Person, die an fremden Ständen Durchsichten, Aktionen oder Schnellkontrollen angelegt hat, im Mitgliederverzeichnis fehlt, damit ihre Kennung nach 30 Tagen gelöscht wird",
 				En: "Deadline for the creator identifier: since when a person who created inspections, actions or quick checks at apiaries of others is missing from the member directory, so that the identifier is deleted after 30 days",
@@ -736,6 +819,7 @@ var (
 		},
 		{
 			ID: "user_feed_types", Storage: "user_feed_types", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly,
 			Categories: i18n{
 				De: "Eigene Futtersorten: pseudonyme Kennung der Person (je Modul), Name (Freitext), Form, Dichte, Zuckeranteil, archiviert, Zeitstempel; die eingebauten Sorten stehen im Programm",
 				En: "Own feed types: pseudonymous identifier of the person (per module), label (free text), form, density, sugar content, archived, timestamps; the built-in feed types are part of the program",
@@ -751,6 +835,7 @@ var (
 		},
 		{
 			ID: "treatment_products", Storage: "treatment_products", Purpose: beekeeping, Subjects: members, LegalBasis: contract,
+			RecipientCategories: internalOnly,
 			Categories: i18n{
 				De: "Eigene Behandlungsmittel: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Form, Anwendung, Einheit, Dichte, Wartezeit, Zeitstempel; die eingebauten Mittel stehen im Programm",
 				En: "Own treatment products: pseudonymous identifier of the keeper (per module), name, form, application, unit, density, withdrawal period, timestamps; the built-in products are part of the program",
@@ -766,7 +851,8 @@ var (
 		},
 		{
 			ID: "treatment_actions", Storage: "treatment_actions", Purpose: medicineRecord, Subjects: members, LegalBasis: recordDuty,
-			Recipients: keeperAndHelpers,
+			RecipientCategories: internalOnly,
+			Recipients:          keeperAndHelpers,
 			Categories: i18n{
 				De: "Behandlungen eines Volks: Mittel und kopierte Wartezeit, Menge und Einheit, Charge, Dauer (Freitext), Milbenzählung; Personenbezug über den Stand, die Verfasser-Kennung der Aktion und die Freitexte",
 				En: "Treatments of a hive: product and copied withdrawal period, quantity and unit, lot, duration (free text), mite count; personal through the apiary, the creator identifier of the action and the free texts",
@@ -778,6 +864,7 @@ var (
 		},
 		{
 			ID: "stock_items", Storage: "stock_items", Purpose: medicineRecord, Subjects: members, LegalBasis: contract, Retention: untilDeleted,
+			RecipientCategories: internalOnly,
 			Categories: i18n{
 				De: "Lager an Tierarzneimitteln: pseudonyme Kennung der Halterin oder des Halters (je Modul), Name, Kategorie, Einheit, Mittel, Katalogeintrag, Mindestbestand, Notizen (Freitext), archiviert, Zeitstempel",
 				En: "Stock of veterinary medicines: pseudonymous identifier of the keeper (per module), name, category, unit, product, catalog entry, minimum quantity, notes (free text), archived, timestamps",
@@ -789,6 +876,7 @@ var (
 		},
 		{
 			ID: "stock_movements", Storage: "stock_movements", Purpose: medicineRecord, Subjects: members, LegalBasis: recordDuty,
+			RecipientCategories: internalOnly,
 			Categories: i18n{
 				De: "Erwerb, Korrektur und Verbrauch: Art, Menge, Datum, Lieferant (Freitext, kann eine natürliche Person sein), Charge, Ablaufdatum, Preis, Notiz (Freitext), die Behandlung des Verbrauchs; keine Kennung der Person, die gebucht hat",
 				En: "Acquisition, correction and consumption: type, quantity, date, supplier (free text, may be a natural person), lot, expiry date, price, note (free text), the treatment of a consumption; no identifier of the person who booked it",
@@ -804,6 +892,7 @@ var (
 		},
 		{
 			ID: "medicine_record_holds", Storage: "medicine_record_holds", Subjects: members,
+			RecipientCategories: noRecipients,
 			Purpose: i18n{
 				De: "Aufbewahrung des Bestandsbuchs für Tierarzneimittel (Art. 108 Abs. 4 VO (EU) 2019/6), wenn die Quelle gelöscht wird: Löschung ausgesetzt (Art. 17 Abs. 3 lit. b DSGVO), Verarbeitung eingeschränkt (Art. 18 DSGVO)",
 				En: "Keeping the record of veterinary medicines (Art. 108(4) Regulation (EU) 2019/6) when its source is deleted: erasure suspended (Art. 17(3)(b) GDPR), processing restricted (Art. 18 GDPR)",
@@ -827,6 +916,7 @@ var (
 		},
 		{
 			ID: "keeper_profiles", Storage: "keeper_profiles", Subjects: members,
+			RecipientCategories: noRecipients,
 			Purpose: i18n{
 				De: "Identifikation der Halterin oder des Halters im Kopf des gedruckten Bestandsbuchs für Tierarzneimittel (Art. 108 VO (EU) 2019/6)",
 				En: "Identifying the keeper in the head of the printed record of veterinary medicines (Art. 108 Regulation (EU) 2019/6)",
@@ -850,6 +940,7 @@ var (
 		},
 		{
 			ID: "directory", Storage: "memory", LegalBasis: contract, RetentionDays: days(0),
+			RecipientCategories: internalOnly,
 			Subjects: i18n{
 				De: "Alle Konten des Vereins, die sich gerade anmelden können; darunter Halterinnen und Halter, deren Anzeigename ihre Helfer sehen",
 				En: "All accounts of the club that can sign in right now; among them keepers whose display name their helpers see",
@@ -873,6 +964,7 @@ var (
 		},
 		{
 			ID: "offline-queue", Storage: "browser", Subjects: members, LegalBasis: contract,
+			RecipientCategories: noRecipients,
 			Purpose: i18n{
 				De: "Durchsichten und Schnellkontrollen der Runde und am Volk (mit Aktionen) und die Schritte einer Sammel-Durchsicht sowie das Planen (mit Notiz), Verschieben, Absagen und Erfassen geplanter Durchsichten und das Bearbeiten und Löschen bestehender Durchsichten ohne Netz auf dem Gerät festhalten und übertragen, sobald wieder Netz da ist; Runde, Völker (auch die Seite eines Volks), offene Planungen, offene Sammel-Durchsichten und die letzten Durchsichten der zuletzt geladenen Stände ohne Netz zeigen, um bestehende Durchsichten ohne Netz anzusehen und zu bearbeiten",
 				En: "Keeping inspections and quick checks of the round and of a hive (with actions) and the steps of a batch inspection as well as planning (with a note), rescheduling, cancelling and recording planned inspections and editing and deleting existing inspections on the device without network and sending them once the network is back; showing the round, the hives (the page of a hive too), the open plans, the open batch inspections and the latest inspections of the apiaries loaded last without network, to view and edit existing inspections without network",
@@ -892,6 +984,8 @@ var (
 		},
 		{
 			ID: "map-tiles", Storage: "browser", Subjects: members, LegalBasis: contract,
+			RecipientCategories:   thirdParty,
+			ThirdCountryTransfers: []transfer{osmTransfer(mapTilesRecipient, mapTilesDetails)},
 			Purpose: i18n{
 				De: "Kartenanzeige des Stand-Orts auf Klick, auch als Übersichtskarte aller sichtbaren Stände",
 				En: "Showing the place of an apiary on a map on a click, also as an overview map of all visible apiaries",
@@ -911,6 +1005,8 @@ var (
 		},
 		{
 			ID: "geocoder", Storage: "browser", Subjects: members, LegalBasis: contract,
+			RecipientCategories:   thirdParty,
+			ThirdCountryTransfers: []transfer{osmTransfer(geocoderRecipient, geocoderDetails)},
 			Purpose: i18n{
 				De: "Stand-Ort über eine Adresse auf der Karte finden, nur auf Klick",
 				En: "Finding the place of an apiary on the map by an address, on a click only",
@@ -930,6 +1026,7 @@ var (
 		},
 		{
 			ID: "sessions", Storage: "memory", Subjects: members, LegalBasis: contract, RetentionDays: days(0),
+			RecipientCategories: noRecipients,
 			Purpose: i18n{
 				De: "Anmeldung über den Kern (OIDC) und Prüfung der Rechte",
 				En: "Sign-in through the core (OIDC) and checking rights",
@@ -947,11 +1044,19 @@ var (
 	}
 )
 
-// records is GET /vos/records.
+// records is GET /vos/records in vos-records.v2.
 func (s *server) records(w http.ResponseWriter, r *http.Request) {
+	out := make([]record, len(processing))
+	for i, rec := range processing {
+		if rec.ThirdCountryTransfers == nil {
+			rec.ThirdCountryTransfers = []transfer{}
+		}
+		out[i] = rec
+	}
 	writeJSON(w, http.StatusOK, struct {
 		Contract string   `json:"contract"`
 		Module   string   `json:"module"`
+		TOMs     []i18n   `json:"toms"`
 		Records  []record `json:"records"`
-	}{"vos-records.v1", s.ModuleID, processing})
+	}{"vos-records.v2", s.ModuleID, toms, out})
 }

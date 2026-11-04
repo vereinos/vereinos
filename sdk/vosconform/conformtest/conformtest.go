@@ -40,6 +40,9 @@ type Options struct {
 	// that may still hold data after the erasure while /vos/erase names
 	// that id in retained.
 	RetainedData map[string][]string
+	// RequireRecordsV2 refuses /vos/records in vos-records.v1. Without it
+	// the answer must keep the contract it names, v1 or v2.
+	RequireRecordsV2 bool
 }
 
 // overlong is longer than the 256 characters a subject may have.
@@ -126,8 +129,15 @@ func do(t *testing.T, call Call, method, target string) answer {
 	return answer{status: resp.StatusCode, header: resp.Header, body: string(body)}
 }
 
+// reporter is the part of *testing.T the checks of an answer use, so a
+// test can watch them fail.
+type reporter interface {
+	Helper()
+	Errorf(format string, args ...any)
+}
+
 // jsonAnswer checks status, the headers of the contract and the schema.
-func jsonAnswer(t *testing.T, a answer, what string, status int, contract string) bool {
+func jsonAnswer(t reporter, a answer, what string, status int, contract string) bool {
 	t.Helper()
 	ok := true
 	if a.status != status {
@@ -153,8 +163,23 @@ func jsonAnswer(t *testing.T, a answer, what string, status int, contract string
 
 func checkRecords(t *testing.T, call Call, opts Options) []string {
 	t.Helper()
-	a := do(t, call, http.MethodGet, "/vos/records")
-	if !jsonAnswer(t, a, "GET /vos/records", http.StatusOK, vosconform.Records) {
+	return recordIDs(t, do(t, call, http.MethodGet, "/vos/records"), opts)
+}
+
+// recordIDs checks an answer of /vos/records against the contract it
+// names and returns its record ids.
+func recordIDs(t reporter, a answer, opts Options) []string {
+	t.Helper()
+	const what = "GET /vos/records"
+	contract, err := vosconform.RecordsContract([]byte(a.body))
+	switch {
+	case err != nil:
+		t.Errorf("%s: %v", what, err)
+		contract = vosconform.RecordsV2
+	case opts.RequireRecordsV2 && contract != vosconform.RecordsV2:
+		t.Errorf("%s: contract %s, want %s", what, contract, vosconform.RecordsV2)
+	}
+	if !jsonAnswer(t, a, what, http.StatusOK, contract) {
 		return nil
 	}
 	var doc struct {
@@ -165,7 +190,7 @@ func checkRecords(t *testing.T, call Call, opts Options) []string {
 	}
 	_ = json.Unmarshal([]byte(a.body), &doc)
 	if doc.Module != opts.ModuleID {
-		t.Errorf("GET /vos/records: module %q, want %q", doc.Module, opts.ModuleID)
+		t.Errorf("%s: module %q, want %q", what, doc.Module, opts.ModuleID)
 	}
 	var ids []string
 	for _, r := range doc.Records {

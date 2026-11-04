@@ -151,6 +151,12 @@ type ModulePart struct {
 	// Name is the name in the language of the register, else the ID.
 	Name   string `json:"name"`
 	Status string `json:"status"`
+	// Contract is the contract of the answer, vos-records.v1 or v2; empty
+	// unless Status is StatusOK.
+	Contract string `json:"contract,omitempty"`
+	// TOMs are the measures of the module on top of the core's; empty
+	// unless Status is StatusOK and Contract v2.
+	TOMs []records.Text `json:"toms"`
 	// Records is empty unless Status is StatusOK.
 	Records []records.Record `json:"records"`
 }
@@ -239,7 +245,7 @@ func (b *Builder) build(ctx context.Context, lang string) (Register, error) {
 // module asks one module for its records. Failures go to the log with the
 // module ID and the status only, never with the answer.
 func (b *Builder) module(ctx context.Context, m Module, lang string) ModulePart {
-	p := ModulePart{ID: m.ID, Name: name(m, lang), Records: []records.Record{}}
+	p := ModulePart{ID: m.ID, Name: name(m, lang), TOMs: []records.Text{}, Records: []records.Record{}}
 	if !manifest.ValidID(m.ID) {
 		p.Status = StatusInvalid
 		return p
@@ -262,9 +268,12 @@ func (b *Builder) module(ctx context.Context, m Module, lang string) ModulePart 
 			p.Status = StatusInvalid
 			break
 		}
-		p.Status, p.Records = StatusOK, doc.Records
-		if p.Records == nil {
-			p.Records = []records.Record{}
+		p.Status, p.Contract = StatusOK, doc.Contract
+		if doc.Records != nil {
+			p.Records = doc.Records
+		}
+		if doc.TOMs != nil {
+			p.TOMs = doc.TOMs
 		}
 		return p
 	}
@@ -272,11 +281,15 @@ func (b *Builder) module(ctx context.Context, m Module, lang string) ModulePart 
 	return p
 }
 
-// decode checks an answer of /vos/records against the contract and the
-// module ID.
+// decode checks an answer of /vos/records against the contract it names,
+// vos-records.v1 or v2, and the module ID.
 func decode(moduleID string, res *modcall.Response) (records.Doc, bool) {
 	var doc records.Doc
-	if res.Status != http.StatusOK || vosconform.Validate(vosconform.Records, res.Body) != nil {
+	if res.Status != http.StatusOK {
+		return doc, false
+	}
+	contract, err := vosconform.RecordsContract(res.Body)
+	if err != nil || vosconform.Validate(contract, res.Body) != nil {
 		return doc, false
 	}
 	if json.Unmarshal(res.Body, &doc) != nil || doc.Module != moduleID {

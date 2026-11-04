@@ -1,13 +1,16 @@
 // Package records holds the processings of the core in the form of
 // vos-records.v1: the part of the core in the record of processing
 // activities (Art. 30 GDPR) and in the access report (Art. 15 GDPR).
+// Its types also read the answers of modules in vos-records.v1 and v2.
 package records
 
-// Doc is an answer of vos-records.v1.
+// Doc is an answer of vos-records.v1 or v2.
 type Doc struct {
-	Contract string   `json:"contract"`
-	Module   string   `json:"module"`
-	Records  []Record `json:"records"`
+	Contract string `json:"contract"`
+	Module   string `json:"module"`
+	// TOMs are the module's measures on top of the core's (v2 only).
+	TOMs    []Text   `json:"toms,omitzero"`
+	Records []Record `json:"records"`
 }
 
 // Record is one processing.
@@ -21,6 +24,20 @@ type Record struct {
 	Retention      Text   `json:"retention"`
 	RetentionDays  *int   `json:"retention_days"`
 	Recipients     Text   `json:"recipients"`
+	// RecipientCategories and ThirdCountryTransfers are given in v2 only;
+	// nil there means v1, empty means none.
+	RecipientCategories   []string   `json:"recipient_categories,omitzero"`
+	ThirdCountryTransfers []Transfer `json:"third_country_transfers,omitzero"`
+}
+
+// Transfer is a transfer to a third country (vos-records.v2).
+type Transfer struct {
+	// Country is the ISO 3166-1 alpha-2 code.
+	Country   string `json:"country"`
+	Recipient Text   `json:"recipient"`
+	// Safeguard is adequacy, scc, bcr or derogation.
+	Safeguard string `json:"safeguard"`
+	Details   Text   `json:"details"`
 }
 
 // Text is a text in German and English.
