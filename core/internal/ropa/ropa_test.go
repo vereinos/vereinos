@@ -1,0 +1,413 @@
+package ropa
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/modcall"
+	"codeberg.org/oerm/vereinos/core/internal/records"
+)
+
+// testSigner hands out a fixed token; the fake modules do not check it.
+type testSigner struct{}
+
+func (testSigner) CallToken(moduleID, method, target string) (string, error) { return "token", nil }
+
+var testNow = time.Date(2026, 11, 4, 9, 30, 0, 0, time.UTC)
+
+// fakeModule answers /vos/records; answer overrides the default answer.
+type fakeModule struct {
+	id     string
+	srv    *httptest.Server
+	mu     sync.Mutex
+	asked  []string
+	answer func(w http.ResponseWriter, r *http.Request)
+}
+
+func newFakeModule(t *testing.T, id string) *fakeModule {
+	t.Helper()
+	fm := &fakeModule{id: id}
+	fm.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fm.mu.Lock()
+		fm.asked = append(fm.asked, r.Method+" "+r.RequestURI)
+		fm.mu.Unlock()
+		if fm.answer != nil {
+			fm.answer(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(recordsBody(id, "notes", "Purpose of "+id))
+	}))
+	t.Cleanup(fm.srv.Close)
+	return fm
+}
+
+func (fm *fakeModule) calls() []string {
+	fm.mu.Lock()
+	defer fm.mu.Unlock()
+	return append([]string(nil), fm.asked...)
+}
+
+func (fm *fakeModule) module() Module {
+	return Module{ID: fm.id, Name: map[string]string{"de": "Modul " + fm.id, "en": "Module " + fm.id}, Upstream: fm.srv.URL}
+}
+
+func recordsBody(module, id, purpose string) []byte {
+	t := func(s string) map[string]string { return map[string]string{"de": s + " (de)", "en": s + " (en)"} }
+	b, _ := json.Marshal(map[string]any{"contract": "vos-records.v1", "module": module, "records": []any{map[string]any{
+		"id": id, "storage": "notes", "purpose": t(purpose), "data_categories": t("Notes"), "data_subjects": t("Members"),
+		"legal_basis": t("Art. 6(1)(b)"), "retention": t("Until erased"), "retention_days": nil, "recipients": t("None"),
+	}}})
+	return b
+}
+
+func newBuilder(t *testing.T, mods []Module, caller Caller, opts ...func(*Options)) (*Builder, *bytes.Buffer) {
+	t.Helper()
+	var logs bytes.Buffer
+	o := Options{
+		Modules:  func(context.Context) ([]Module, error) { return mods, nil },
+		Caller:   caller,
+		ClubName: func(context.Context) (string, error) { return "Imkerverein Musterstadt", nil },
+		Now:      func() time.Time { return testNow },
+		Logger:   slog.New(slog.NewTextHandler(&logs, nil)),
+	}
+	if caller == nil {
+		o.Caller = modcall.New(testSigner{}, modcall.Options{TotalTimeout: 5 * time.Second})
+	}
+	for _, f := range opts {
+		f(&o)
+	}
+	b, err := New(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b, &logs
+}
+
+func part(t *testing.T, r Register, id string) ModulePart {
+	t.Helper()
+	for _, p := range r.Modules {
+		if p.ID == id {
+			return p
+		}
+	}
+	t.Fatalf("no part %q in %+v", id, r.Modules)
+	return ModulePart{}
+}
+
+func TestBuild(t *testing.T) {
+	alpha := newFakeModule(t, "alpha")
+	gone := newFakeModule(t, "gone")
+	gone.srv.Close()
+	liar := newFakeModule(t, "liar")
+	liar.answer = func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(recordsBody("alpha", "notes", "SECRET ANSWER TEXT"))
+	}
+	broken := newFakeModule(t, "broken")
+	broken.answer = func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"contract":"vos-records.v1"}`)) }
+	b, logs := newBuilder(t, []Module{liar.module(), gone.module(), alpha.module(), broken.module()}, nil)
+
+	r, err := b.Build(context.Background(), "de")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.GeneratedAt.Equal(testNow) || r.Lang != "de" || r.Controller.ClubName != "Imkerverein Musterstadt" {
+		t.Fatalf("head = %v %q %+v", r.GeneratedAt, r.Lang, r.Controller)
+	}
+	if r.Core != records.Core || len(r.Core.Records) == 0 || len(r.TOMs) == 0 {
+		t.Fatal("core records or measures missing")
+	}
+	want := []struct{ id, name, status string }{
+		{"alpha", "Modul alpha", StatusOK}, {"broken", "Modul broken", StatusInvalid},
+		{"gone", "Modul gone", StatusUnreachable}, {"liar", "Modul liar", StatusInvalid},
+	}
+	if len(r.Modules) != len(want) {
+		t.Fatalf("modules = %+v", r.Modules)
+	}
+	for i, w := range want {
+		p := r.Modules[i]
+		if p.ID != w.id || p.Name != w.name || p.Status != w.status {
+			t.Errorf("module %d = %s %q %s, want %+v", i, p.ID, p.Name, p.Status, w)
+		}
+		if (p.Status == StatusOK) != (len(p.Records) > 0) || p.Records == nil {
+			t.Errorf("%s: records %+v with status %s", p.ID, p.Records, p.Status)
+		}
+	}
+	if got := part(t, r, "alpha").Records[0].Purpose.En; got != "Purpose of alpha (en)" {
+		t.Errorf("alpha purpose = %q", got)
+	}
+	// Modules learn only that /vos/records was called: no subject, no query.
+	if got := alpha.calls(); len(got) != 1 || got[0] != "GET "+modcall.RecordsPath {
+		t.Errorf("alpha was asked %v", got)
+	}
+	if strings.Contains(logs.String(), "SECRET") || !strings.Contains(logs.String(), "module=liar") {
+		t.Errorf("logs = %s", logs)
+	}
+
+	en, err := b.Build(context.Background(), "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if en.Lang != "en" || part(t, en, "alpha").Name != "Module alpha" {
+		t.Errorf("en = %q %q", en.Lang, part(t, en, "alpha").Name)
+	}
+	if fr, _ := b.Build(context.Background(), "fr"); fr.Lang != "de" {
+		t.Errorf("unknown language gave %q", fr.Lang)
+	}
+}
+
+// callerFunc is a Caller from a function.
+type callerFunc func(ctx context.Context, req modcall.Request) (*modcall.Response, error)
+
+func (f callerFunc) Do(ctx context.Context, req modcall.Request) (*modcall.Response, error) {
+	return f(ctx, req)
+}
+
+func TestModulesThatCannotBeAsked(t *testing.T) {
+	var calls atomic.Int32
+	caller := callerFunc(func(context.Context, modcall.Request) (*modcall.Response, error) {
+		calls.Add(1)
+		return nil, errors.New("must not be called")
+	})
+	b, _ := newBuilder(t, []Module{{ID: "stopped"}, {ID: "Bad ID", Upstream: "http://127.0.0.1:1"}, {ID: "core", Upstream: "http://127.0.0.1:1"}}, caller)
+	r, err := b.Build(context.Background(), "de")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 0 {
+		t.Fatalf("%d calls", calls.Load())
+	}
+	for id, want := range map[string]string{"stopped": StatusUnreachable, "Bad ID": StatusInvalid, "core": StatusInvalid} {
+		if p := part(t, r, id); p.Status != want || len(p.Records) != 0 || p.Name != id {
+			t.Errorf("%s = %+v, want %s", id, p, want)
+		}
+	}
+}
+
+func TestTooLarge(t *testing.T) {
+	big := newFakeModule(t, "big")
+	big.answer = func(w http.ResponseWriter, r *http.Request) {
+		body := recordsBody("big", "notes", strings.Repeat("x", 3000))
+		_, _ = w.Write(append(body[:len(body)-1], []byte(`,"pad":"`+strings.Repeat("y", modcall.MaxRecordsBody)+`"}`)...))
+	}
+	b, _ := newBuilder(t, []Module{big.module()}, nil)
+	r, err := b.Build(context.Background(), "de")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := part(t, r, "big"); p.Status != StatusTooLarge || len(p.Records) != 0 {
+		t.Fatalf("big = %+v", p)
+	}
+}
+
+func TestHangingModulesHoldTheBuildOnlyUntilTheirLimit(t *testing.T) {
+	hang := func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
+	t.Run("one module", func(t *testing.T) {
+		slow := newFakeModule(t, "slow")
+		slow.answer = hang
+		alpha := newFakeModule(t, "alpha")
+		b, _ := newBuilder(t, []Module{slow.module(), alpha.module()}, nil, func(o *Options) { o.ModuleTimeout = 200 * time.Millisecond })
+		start := time.Now()
+		r, err := b.Build(context.Background(), "de")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := time.Since(start); d > 2*time.Second {
+			t.Fatalf("build took %s", d)
+		}
+		if part(t, r, "slow").Status != StatusUnreachable || part(t, r, "alpha").Status != StatusOK {
+			t.Fatalf("parts = %+v", r.Modules)
+		}
+	})
+	t.Run("more modules than slots", func(t *testing.T) {
+		var mods []Module
+		for _, id := range []string{"h1", "h2", "h3", "h4", "h5", "h6"} {
+			fm := newFakeModule(t, id)
+			fm.answer = hang
+			mods = append(mods, fm.module())
+		}
+		b, _ := newBuilder(t, mods, nil, func(o *Options) { o.ModuleTimeout = 5 * time.Second; o.TotalTimeout = 300 * time.Millisecond })
+		start := time.Now()
+		r, err := b.Build(context.Background(), "de")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := time.Since(start); d > 2*time.Second {
+			t.Fatalf("build took %s", d)
+		}
+		for _, p := range r.Modules {
+			if p.Status != StatusUnreachable {
+				t.Errorf("%s = %s", p.ID, p.Status)
+			}
+		}
+	})
+}
+
+func TestBuildFailsOnlyWithoutModulesOrClub(t *testing.T) {
+	fail := errors.New("db down")
+	b, _ := newBuilder(t, nil, nil, func(o *Options) { o.Modules = func(context.Context) ([]Module, error) { return nil, fail } })
+	if _, err := b.Build(context.Background(), "de"); !errors.Is(err, fail) {
+		t.Errorf("modules: %v", err)
+	}
+	b, _ = newBuilder(t, nil, nil, func(o *Options) { o.ClubName = func(context.Context) (string, error) { return "", fail } })
+	if _, err := b.Build(context.Background(), "de"); !errors.Is(err, fail) {
+		t.Errorf("club: %v", err)
+	}
+	if _, err := New(Options{}); err == nil {
+		t.Error("New without options")
+	}
+}
+
+func TestRegisterJSON(t *testing.T) {
+	b, _ := newBuilder(t, []Module{{ID: "stopped", Name: map[string]string{"en": "Stopped"}}}, nil)
+	r, err := b.Build(context.Background(), "de")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		GeneratedAt string `json:"generated_at"`
+		Controller  struct {
+			ClubName string `json:"club_name"`
+		} `json:"controller"`
+		Core struct {
+			Records []json.RawMessage `json:"records"`
+		} `json:"core"`
+		Modules []struct {
+			ID, Name, Status string
+			Records          []json.RawMessage `json:"records"`
+		} `json:"modules"`
+		TOMs []records.Text `json:"toms"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.GeneratedAt != "2026-11-04T09:30:00Z" || got.Controller.ClubName == "" || len(got.Core.Records) == 0 || len(got.TOMs) == 0 {
+		t.Fatalf("register = %s", raw)
+	}
+	// The name falls back to any language; records are [] rather than null.
+	if len(got.Modules) != 1 || got.Modules[0].Name != "Stopped" || !strings.Contains(string(raw), `"records":[]`) {
+		t.Fatalf("modules = %s", raw)
+	}
+}
+
+// waitingCtx counts the calls of Done, which Build makes once it waits.
+type waitingCtx struct {
+	context.Context
+	waiting *atomic.Int32
+}
+
+func (c waitingCtx) Done() <-chan struct{} {
+	c.waiting.Add(1)
+	return c.Context.Done()
+}
+
+// blockingModule answers like newFakeModule once release is closed.
+func blockingModule(t *testing.T, id string) (*fakeModule, chan struct{}) {
+	t.Helper()
+	fm := newFakeModule(t, id)
+	release := make(chan struct{})
+	fm.answer = func(w http.ResponseWriter, r *http.Request) {
+		<-release
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(recordsBody(id, "notes", "Purpose of "+id))
+	}
+	return fm, release
+}
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); !ok(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+}
+
+func TestConcurrentBuildsAskModulesOnce(t *testing.T) {
+	alpha, release := blockingModule(t, "alpha")
+	b, _ := newBuilder(t, []Module{alpha.module()}, nil)
+	const n = 8
+	var waiting atomic.Int32
+	results := make(chan error, n)
+	for range n {
+		go func() {
+			r, err := b.Build(waitingCtx{context.Background(), &waiting}, "de")
+			if err == nil && (len(r.Modules) != 1 || r.Modules[0].Status != StatusOK) {
+				err = errors.New("alpha not ok")
+			}
+			results <- err
+		}()
+	}
+	waitFor(t, "all callers", func() bool { return waiting.Load() == n && len(alpha.calls()) == 1 })
+	close(release)
+	for range n {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := len(alpha.calls()); got != 1 {
+		t.Fatalf("module asked %d times", got)
+	}
+	// Once done, the next call asks anew.
+	if _, err := b.Build(context.Background(), "de"); err != nil || len(alpha.calls()) != 2 {
+		t.Fatalf("err = %v, calls = %d", err, len(alpha.calls()))
+	}
+}
+
+func TestBuildOutlivesTheCallerWhoStartedIt(t *testing.T) {
+	alpha, release := blockingModule(t, "alpha")
+	b, _ := newBuilder(t, []Module{alpha.module()}, nil)
+	first, leave := context.WithCancel(context.Background())
+	firstErr := make(chan error, 1)
+	go func() {
+		_, err := b.Build(first, "de")
+		firstErr <- err
+	}()
+	waitFor(t, "the module call", func() bool { return len(alpha.calls()) == 1 })
+	var waiting atomic.Int32
+	second := make(chan Register, 1)
+	go func() {
+		r, _ := b.Build(waitingCtx{context.Background(), &waiting}, "de")
+		second <- r
+	}()
+	waitFor(t, "the second caller", func() bool { return waiting.Load() == 1 })
+	leave()
+	if err := <-firstErr; !errors.Is(err, context.Canceled) {
+		t.Fatalf("first caller: %v", err)
+	}
+	close(release)
+	if r := <-second; part(t, r, "alpha").Status != StatusOK || len(alpha.calls()) != 1 {
+		t.Fatalf("second caller: %+v, calls = %d", r.Modules, len(alpha.calls()))
+	}
+}
+
+func TestBuildsPerLanguageRunApart(t *testing.T) {
+	alpha, release := blockingModule(t, "alpha")
+	b, _ := newBuilder(t, []Module{alpha.module()}, nil)
+	langs := make(chan string, 2)
+	for _, l := range []string{"de", "en"} {
+		go func() {
+			r, _ := b.Build(context.Background(), l)
+			langs <- r.Lang
+		}()
+	}
+	waitFor(t, "both module calls", func() bool { return len(alpha.calls()) == 2 })
+	close(release)
+	if a, c := <-langs, <-langs; a == c {
+		t.Fatalf("languages %q and %q", a, c)
+	}
+}

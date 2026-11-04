@@ -6,7 +6,7 @@ import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, ADMIN_RIGHTS, CLUB_PATH } from '@/lib/admin';
 import { AuthProvider } from '@/lib/auth-context';
 import { CALENDAR_PATH } from '@/lib/calendar';
-import { MY_DATA_PATH } from '@/lib/data-export';
+import { MY_DATA_PATH, RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
 import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
 import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { ERASURES_PATH } from '@/lib/erasures';
@@ -18,6 +18,7 @@ import { DELIVER_PATH, INBOX_ADMIN_PATH, PRINT_LIST_PATH, RIGHT_INBOX_MANAGE } f
 import { MEMBERS_PATH } from '@/lib/members';
 import { MODULES_PATH, RIGHT_MODULES_MANAGE } from '@/lib/modules';
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notifications';
+import { RECORDS_PATH } from '@/lib/records';
 import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
 import { AccountsPage } from '@/pages/accounts';
 import { AdminClubPage } from '@/pages/admin-club';
@@ -29,6 +30,7 @@ import { AdminInboxProtocolPage } from '@/pages/admin-inbox-protocol';
 import { AdminMailPage } from '@/pages/admin-mail';
 import { AdminModulesPage } from '@/pages/admin-modules';
 import { AdminPrintListPage } from '@/pages/admin-print-list';
+import { AdminRecordsPage } from '@/pages/admin-records';
 import { CalendarPage } from '@/pages/calendar';
 import { ClubWizardPage } from '@/pages/club-wizard';
 import { DomainPage } from '@/pages/domain';
@@ -137,6 +139,9 @@ export function App() {
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_ACCOUNTS_MANAGE]} />}>
                 <Route path={ERASURES_PATH} element={<AdminErasuresPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_PRIVACY_MANAGE]} />}>
+                <Route path={RECORDS_PATH} element={<AdminRecordsPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_INBOX_MANAGE]} />}>
                 <Route path={INBOX_ADMIN_PATH} element={<AdminInboxPage />} />

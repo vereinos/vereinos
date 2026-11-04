@@ -20,7 +20,8 @@
     "admin": "Verwaltung",
     "adminLabel": "Navigation der Verwaltung",
     "modules": "Module",
-    "erasures": "Löschungen"
+    "erasures": "Löschungen",
+    "records": "Verarbeitungsverzeichnis"
   },
   "settings": {
     "title": "Einstellungen",
@@ -580,7 +581,7 @@
       "core_system_read": "Domain und Zertifikate ansehen und prüfen",
       "core_inbox_manage": "Postfach verwalten: Druckliste, Zustellprotokolle, Dokumente und Einwilligungen vom Papierformular",
       "core_modules_manage": "Module installieren und entfernen, auf Wunsch mit ihren Daten",
-      "core_privacy_manage": "Datenschutzanfragen bearbeiten: Auskunft über die Daten eines Mitglieds anfordern und herunterladen"
+      "core_privacy_manage": "Datenschutzanfragen bearbeiten: Auskunft über die Daten eines Mitglieds anfordern und herunterladen, Verarbeitungsverzeichnis ansehen"
     },
     "account": {
       "label": "Rollen",
@@ -1085,7 +1086,8 @@
       "printOpen_other": "{{count}} Briefe offen",
       "printOpenError": "Offene Briefe konnten nicht gezählt werden.",
       "modules": "Welche Module laufen, mit Speicher und Rechenzeit.",
-      "erasures": "Löschungen über Kern und Module: was noch offen ist und was geschah."
+      "erasures": "Löschungen über Kern und Module: was noch offen ist und was geschah.",
+      "records": "Welche Daten Kern und Module verarbeiten, zum Drucken und Herunterladen (Art. 30 DSGVO)."
     },
     "club": {
       "title": "Verein",
@@ -1674,6 +1676,56 @@
       "replay_other": "Nach Wiederherstellung: {{count}} Löschungen erneut eingereiht",
       "retained": "Gesetzlich aufbewahrt: {{ids}}",
       "retainedMore": "und {{count}} weitere"
+    }
+  },
+  "records": {
+    "title": "Verarbeitungsverzeichnis",
+    "intro": "Das Verzeichnis nach Art. 30 DSGVO, das der Vorstand führen und der Aufsichtsbehörde auf Anfrage vorlegen muss. Der Kern stellt es bei jedem Aufruf neu aus seinen eigenen Angaben und denen aller installierten Module zusammen. Personenbezogene Daten stehen nicht darin.",
+    "print": "Drucken",
+    "downloadMarkdown": "Markdown herunterladen",
+    "downloadJson": "JSON herunterladen",
+    "loading": "Verzeichnis wird zusammengestellt. Die Module werden abgefragt, das dauert bis zu 30 Sekunden …",
+    "loadError": "Das Verzeichnis ließ sich nicht laden.",
+    "controller": {
+      "title": "Verantwortlicher",
+      "club": "Verein",
+      "generated": "Stand",
+      "address": "Anschrift",
+      "representation": "Vertretung (Vorstand nach § 26 BGB)",
+      "dpo": "Datenschutzbeauftragter",
+      "fillTitle": "Angaben zum Verantwortlichen ergänzen:",
+      "fillText": "Anschrift, Vertretung und Datenschutzbeauftragten kennt VereinOS noch nicht. Im Druck erscheinen dafür leere Zeilen zum Ausfüllen."
+    },
+    "missing": {
+      "title_one": "{{count}} Modul fehlt im Verzeichnis",
+      "title_other": "{{count}} Module fehlen im Verzeichnis",
+      "item": "{{name}}: {{status}}",
+      "hint": "Ihre Beiträge fehlen, bis sie wieder gültig antworten. Prüfe, ob die Module laufen, und lade die Seite dann neu.",
+      "toModules": "Zu den Modulen",
+      "help": "Hilfe bei fehlenden Modulen"
+    },
+    "status": {
+      "ok": "vollständig",
+      "unreachable": "nicht erreichbar",
+      "invalid": "ungültige Antwort",
+      "too_large": "Antwort zu groß"
+    },
+    "partMissing": "Beitrag fehlt ({{status}}).",
+    "core": "Kern",
+    "none": "Keine Verarbeitungen gemeldet.",
+    "field": {
+      "purpose": "Zweck",
+      "dataSubjects": "Betroffene",
+      "dataCategories": "Datenarten",
+      "legalBasis": "Rechtsgrundlage",
+      "recipients": "Empfänger",
+      "retention": "Frist",
+      "storage": "Speicherort"
+    },
+    "toms": {
+      "title": "Technische und organisatorische Maßnahmen",
+      "intro": "Was der Kern in jeder Installation zum Schutz der Daten tut (Art. 32 DSGVO). Eigene Maßnahmen des Vereins ergänzt ihr selbst.",
+      "help": "Mehr dazu in der Hilfe"
     }
   }
 }

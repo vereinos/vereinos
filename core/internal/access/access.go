@@ -45,7 +45,9 @@ const (
 	ModulesManage Right = "core.modules.manage"
 	// PrivacyManage handles data protection requests of members: it
 	// starts the access report (Art. 15 GDPR) of a member and downloads it
-	// (docs/datenschutz/auskunft.md). members.read is not enough.
+	// (docs/datenschutz/auskunft.md), and it views and downloads the record
+	// of processing activities (docs/datenschutz/verzeichnis.md).
+	// members.read is not enough.
 	PrivacyManage Right = "core.privacy.manage"
 )
 

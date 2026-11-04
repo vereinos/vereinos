@@ -385,3 +385,24 @@ func TestStartsPerPersonAndDay(t *testing.T) {
 		t.Fatalf("start beyond the limit = %d", code)
 	}
 }
+
+// The report covers the records of its parts only, in the order they
+// always had; backups, member directory, access reports and erasures
+// belong to the record of processing activities alone.
+func TestReportRecordsLeaveOutRegisterOnly(t *testing.T) {
+	var got []string
+	for _, r := range reportRecords().Records {
+		got = append(got, r.ID)
+	}
+	want := []string{"members", "accounts", "external_identities", "audit_log", "inbox_deliveries", "inbox_consents", "inbox_prompts",
+		"notifications", "notification_mutes", "push_subscriptions", "push_queue", "calendar_events", "calendar_feeds",
+		"desk_tiles", "module_tiles", "module_counters", "mail"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("records of the report = %v\nwant %v", got, want)
+	}
+	for _, id := range []string{"backups", "member_directory", "data_exports", "erasures"} {
+		if strings.Contains(string(coreRecordsJSON), `"id": "`+id+`"`) {
+			t.Errorf("core/records.json holds %q", id)
+		}
+	}
+}
