@@ -1563,6 +1563,12 @@
       "too_large": "zu groß",
       "files_incomplete": "Dateien unvollständig"
     },
+    "core": "Kern",
+    "coreStatus": {
+      "error": "ein Bereich ließ sich nicht lesen",
+      "too_large": "ein Bereich war zu groß",
+      "files_incomplete": "Dokumente unvollständig"
+    },
     "failed": "Die Auskunft konnte nicht erstellt werden. Versuche es erneut; hilft das nicht, wende dich an die Administration.",
     "again": "Erneut anfordern",
     "dismiss": "Meldung entfernen",
@@ -1570,7 +1576,9 @@
       "exists": "Du hast für diese Person schon eine Auskunft angefordert; sie wird unten angezeigt. Eine neue geht erst, wenn sie abgelaufen oder gelöscht ist.",
       "full": "Gerade liegen zu viele Auskünfte zum Herunterladen bereit. Versuche es später erneut.",
       "forbidden": "Dafür fehlt dir die Berechtigung.",
-      "generic": "Das hat nicht geklappt. Bitte versuche es erneut."
+      "generic": "Das hat nicht geklappt. Bitte versuche es erneut.",
+      "rateLimited": "Du hast für diese Person in den letzten 24 Stunden schon drei Auskünfte angefordert. Die nächste kannst du ab {{time}} anfordern.",
+      "rateLimitedLater": "Du hast für diese Person in den letzten 24 Stunden schon drei Auskünfte angefordert. Versuche es später erneut."
     }
   }
 }

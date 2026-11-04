@@ -18,7 +18,7 @@ Gespeichert wird nur eine Zahl größer 0 (Datensparsamkeit): Wer nichts Ungeles
 
 **Nicht** gespeichert oder protokolliert: das Pseudonym (`sub`), mit dem das Modul das Konto adressiert (der Kern berechnet es bei jeder Meldung einmal je aktivem Konto neu und speichert nur die Konto-Kennung); Meldungen, die nichts speichern; das Secret des Moduls im Klartext. Logs nennen nur Modul-ID bzw. die angegebene `client_id`, Grund und Anzahl der Einträge oder fehlerhaften Felder, nie `subject`, Konto-ID oder Zahlen je Konto. Schreiben und Lesen kommen nicht ins Prüfprotokoll: Es sind Anzeigedaten des Kontos, keine Aktion der Administration.
 
-**Auskunft (Art. 15):** `GET /api/v1/topbar` liefert unter `counters.chat` die gültige Zahl des Kontos, sofern es das Modul gerade sehen darf. Eine Zeile, die wegen eines verlorenen Rechts gerade nicht gelesen wird, bleibt bis zu ihrer Ablaufzeit gespeichert (höchstens 7 Tage); eine vollständige Auskunft in dieser Zeit erteilt die Administration aus der Datenbank (Tabelle `module_counters`, Konto-Kennung).
+**Auskunft (Art. 15):** `GET /api/v1/topbar` liefert unter `counters.chat` die gültige Zahl des Kontos, sofern es das Modul gerade sehen darf. Eine Zeile, die wegen eines verlorenen Rechts gerade nicht gelesen wird, bleibt bis zu ihrer Ablaufzeit gespeichert (höchstens 7 Tage); die [DSGVO-Auskunft](auskunft.md) (`core/counters.json`) enthält alle gespeicherten Zeilen, auch diese.
 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft: Information über Vereinsangelegenheiten) bzw. lit. f (berechtigtes Interesse des Vereins an einer schnellen Abstimmung). Die Person kann im Chat jedes Gespräch stummschalten; es zählt dann nicht mehr.
 

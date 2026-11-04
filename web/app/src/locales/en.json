@@ -1563,6 +1563,12 @@
       "too_large": "too large",
       "files_incomplete": "files incomplete"
     },
+    "core": "Core",
+    "coreStatus": {
+      "error": "a section could not be read",
+      "too_large": "a section was too large",
+      "files_incomplete": "documents incomplete"
+    },
     "failed": "The report could not be created. Try again; if that does not help, contact the administration.",
     "again": "Request again",
     "dismiss": "Remove message",
@@ -1570,7 +1576,9 @@
       "exists": "You have already requested a report for this person; it is shown below. A new one is possible once it has expired or been deleted.",
       "full": "Too many reports are waiting to be downloaded right now. Please try again later.",
       "forbidden": "You do not have permission for this.",
-      "generic": "That did not work. Please try again."
+      "generic": "That did not work. Please try again.",
+      "rateLimited": "You have already requested three reports for this person in the last 24 hours. You can request the next one from {{time}}.",
+      "rateLimitedLater": "You have already requested three reports for this person in the last 24 hours. Please try again later."
     }
   }
 }

@@ -37,7 +37,7 @@ Die Druckliste und das Zustellprotokoll des Vorstands zeigen dazu Vor- und Nachn
 - Danach löscht die tägliche Bereinigung Dokument, Zustellungen, Ereignisse, Schlüssel und – wenn kein anderes Dokument denselben Inhalt hat – die Datei. `secure_delete` überschreibt gelöschte Inhalte in der Datenbank, ein Checkpoint leert das WAL. In der Kette bleibt ein Bereinigungseintrag mit Anzahl und Nummern der gelöschten Ereignisse.
 - Datenbank-Trigger verhindern Änderungen an Dokumenten und Ereignissen und jedes Löschen vor der Frist.
 
-**Auskunft (Art. 15):** Ausgetretene sehen ihr Postfach nicht mehr, weil ihr Konto gesperrt ist. Sie bekommen Auskunft über den Vorstand (Zustellprotokoll und PDF in der Verwaltung unter Postfach).
+**Auskunft (Art. 15):** Die [DSGVO-Auskunft](auskunft.md) enthält alle Zustellungen an das Mitglied mit ihren Schritten, die Einwilligung mit ihren Ereignissen, die Wahl im Assistenten und die PDFs (`core/inbox.json`, `core/inbox/files/`), auch für ein Mitglied ohne Konto. Das Lesen für die Auskunft setzt kein „geöffnet“ und schreibt kein Ereignis. Ausgetretene sehen ihr Postfach nicht mehr, weil ihr Konto gesperrt ist; die Administration fordert die Auskunft für sie auf der Mitgliedsseite an.
 
 **Sicherung:** Das Verzeichnis `<data_dir>/inbox` gehört zur Sicherung wie `core.db`; ohne die Dateien meldet `vos-core inbox verify` `file_missing`. `vos-core backup create` nimmt genau die PDFs mit, die die Datenbank nennt (siehe [Verarbeitungsverzeichnis Backup](backup.md)).
 

@@ -94,7 +94,10 @@ export async function getExport(memberId?: string, signal?: AbortSignal): Promis
   }
 }
 
-/** Starts a job; 409 "exists" if one is running or ready. */
+/**
+ * Starts a job; 409 "exists" if one is running or ready, 429 "rate_limited"
+ * (with retryAfter) after three starts for the person within 24 hours.
+ */
 export async function startExport(memberId?: string): Promise<DataExport> {
   return parseExport(await apiCall('POST', exportBase(memberId)));
 }
