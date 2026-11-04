@@ -233,13 +233,55 @@ func TestMarkdownV1AndV2(t *testing.T) {
 					t.Errorf("missing %q in\n%s", w, md)
 				}
 			}
-			// The v1 module has none of the rows of v2, the core neither.
+			// The v1 module has none of the rows of v2; the core (v2) has
+			// them for each record.
 			label := labels[c.lang]["recipientCats"]
-			if n := strings.Count(md, "| "+label+" |"); n != 2 {
-				t.Errorf("%d rows %q, want 2 (the records of the v2 module)", n, label)
+			if n, want := strings.Count(md, "| "+label+" |"), 2+len(records.Core.Records); n != want {
+				t.Errorf("%d rows %q, want %d (the records of the core and of the v2 module)", n, label, want)
 			}
 			if n := strings.Count(md, labels[c.lang]["v1"]); n != 1 {
 				t.Errorf("note on v1 %d times", n)
+			}
+		})
+	}
+}
+
+// TestMarkdownCore: the core is in v2, so its section has the rows of v2
+// with the transfer of push, but neither measures of a module nor the
+// note on v1; its measures are those at the end.
+func TestMarkdownCore(t *testing.T) {
+	for _, c := range []struct {
+		lang string
+		want []string
+	}{
+		{"de", []string{"| Drittlandübermittlung | (1) Land: US; Empfänger: Push-Dienste von Google LLC (Firebase Cloud Messaging) und Microsoft Corp. (Windows Push Notification Services); Garantie: Angemessenheitsbeschluss (Art. 45 DSGVO); Details: Angemessenheitsbeschluss zum EU-US Data Privacy Framework vom 10. Juli 2023, beide Unternehmen zertifiziert (Stand 2026-11).", "(2) Land: US; Empfänger: Push-Dienste von Apple Inc. (Safari) und Mozilla Corporation (Firefox); Garantie: Ausnahme für bestimmte Fälle (Art. 49 DSGVO); Details: Kein Angemessenheitsbeschluss:", "Standardvertragsklauseln mit dem Verein gibt es nicht.", "ausdrücklicher Einwilligung der Person beim Einschalten von Push"}},
+		{"en", []string{"| Transfers to third countries | (1) Country: US; Recipient: Push services of Google LLC (Firebase Cloud Messaging) and Microsoft Corp. (Windows Push Notification Services); Safeguard: Adequacy decision (Art. 45 GDPR); Details: Adequacy decision on the EU-US Data Privacy Framework of 10 July 2023, both companies certified (as of 2026-11).", "(2) Country: US; Recipient: Push services of Apple Inc. (Safari) and Mozilla Corporation (Firefox); Safeguard: Derogation for specific situations (Art. 49 GDPR); Details: No adequacy decision:", "The association has no standard contractual clauses with them.", "explicit consent of the person when turning on push"}},
+	} {
+		t.Run(c.lang, func(t *testing.T) {
+			md := string(Markdown(testRegister(c.lang)))
+			l := labels[c.lang]
+			start := strings.Index(md, "## "+l["core"]+"\n")
+			end := strings.Index(md, "## "+l["module"]+": ")
+			if start < 0 || end < start {
+				t.Fatalf("no core section in\n%s", md)
+			}
+			core := md[start:end]
+			push, _, _ := strings.Cut(core[strings.Index(core, "### push_subscriptions\n\n"):], "\n\n### ")
+			for _, want := range c.want {
+				if !strings.Contains(push, want) {
+					t.Errorf("push_subscriptions without %q:\n%s", want, push)
+				}
+			}
+			if !strings.Contains(push, "| "+l["recipientCats"]+" | "+l["cat:third_party"]+" |") {
+				t.Errorf("push_subscriptions without its category:\n%s", push)
+			}
+			for _, bad := range []string{l["moduleToms"], l["v1"]} {
+				if strings.Contains(core, bad) {
+					t.Errorf("core section has %q", bad)
+				}
+			}
+			if n := strings.Count(core, "| "+l["transfers"]+" | "+l["nothing"]+" |"); n != len(records.Core.Records)-2 {
+				t.Errorf("%d records without transfer, want %d", n, len(records.Core.Records)-2)
 			}
 		})
 	}

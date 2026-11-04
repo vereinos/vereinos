@@ -18,6 +18,17 @@ const record = (id: string, purpose: string) => ({
   retention_days: null,
   recipients: text('Niemand'),
 });
+const v2 = (r: ReturnType<typeof record>, categories: string[], transfers: unknown[]) => ({
+  ...r,
+  recipient_categories: categories,
+  third_country_transfers: transfers,
+});
+const transfer = (country: string, safeguard: string, details: string) => ({
+  country,
+  recipient: text('Kartendienst'),
+  safeguard,
+  details: text(details),
+});
 const REGISTER = {
   generated_at: '2026-11-04T09:30:00Z',
   lang: 'de',
@@ -30,10 +41,38 @@ const REGISTER = {
     dpo_contact: '',
     missing: ['address', 'representation', 'contact', 'dpo'],
   },
-  core: { contract: 'vos-records.v1', module: 'core', records: [record('members', 'Mitgliederverwaltung'), record('backups', 'Wiederherstellung')] },
+  core: {
+    contract: 'vos-records.v2',
+    module: 'core',
+    toms: [],
+    records: [
+      v2(record('members', 'Mitgliederverwaltung'), ['internal'], []),
+      v2(record('backups', 'Wiederherstellung'), [], [transfer('US', 'adequacy', 'Datenschutzrahmen')]),
+    ],
+  },
   modules: [
-    { id: 'chat', name: 'Chat', status: 'unreachable', records: [] },
-    { id: 'imkerei', name: 'Imkerei', status: 'ok', records: [record('stock_book', 'Bestandsbuch')] },
+    { id: 'chat', name: 'Chat', status: 'unreachable', toms: [], records: [] },
+    { id: 'imkerei', name: 'Imkerei', status: 'ok', contract: 'vos-records.v1', toms: [], records: [record('stock_book', 'Bestandsbuch')] },
+    {
+      id: 'karte',
+      name: 'Karte',
+      status: 'ok',
+      contract: 'vos-records.v2',
+      toms: [text('Karte erst nach Klick')],
+      records: [
+        v2(
+          record('tiles', 'Kartenkacheln'),
+          ['internal', 'core', 'processor', 'third_party', 'authority', 'robots'],
+          [
+            transfer('CH', 'scc', '<b>Klauseln</b>'),
+            transfer('GB', 'bcr', 'Konzernregeln'),
+            transfer('XK', 'derogation', 'Ausnahme'),
+            transfer('ZZ', 'other', 'Unbekannt'),
+          ],
+        ),
+        v2(record('views', 'Aufrufe'), [], []),
+      ],
+    },
   ],
   toms: [{ de: 'Verschlüsselte Übertragung', en: 'Encrypted transfer' }],
 };
@@ -99,6 +138,10 @@ describe('record of processing activities page', () => {
     expect(page.querySelector('time')?.textContent).toContain(zone);
     expect(page.querySelector('[data-module="chat"]')?.textContent).toContain('Beitrag fehlt (nicht erreichbar)');
     expect(page.textContent).toContain('Verschlüsselte Übertragung');
+    // The core is in v2: its rows, but neither a note on v1 nor measures of a module.
+    expect(core.querySelector('[data-records-v1]')).toBeNull();
+    expect(core.querySelector('[data-module-toms]')).toBeNull();
+    expect(core.querySelector('[data-record="members"] [data-field="recipientCategories"] li')?.textContent).toBe('Berechtigte Personen im Verein');
 
     const links = [...page.querySelectorAll('a[download]')].map((a) => a.getAttribute('href'));
     expect(links).toEqual([`${API}/download?format=md&lang=de`, `${API}/download?format=json&lang=de`]);
@@ -189,6 +232,95 @@ describe('record of processing activities page', () => {
       expect(missing).toEqual([]);
     });
   }
+});
+
+describe('details of vos-records.v2', () => {
+  const field = (root: Element, record: string, name: string) => {
+    const el = root.querySelector(`[data-record="${record}"] [data-field="${name}"]`);
+    if (!el) throw new Error(`${record}: no field ${name}`);
+    return el;
+  };
+  const transferRows = (el: Element | null) =>
+    [...(el?.querySelectorAll('dt, dd') ?? [])].map((n) => n.textContent);
+
+  it('shows categories, transfers and measures of a module in v2, and notes a module in v1', async () => {
+    stubApi({ rights: rightsOnly('core.privacy.manage'), routes: { [`GET ${API}`]: () => jsonResponse(REGISTER) } });
+    const app = await renderApp({ path: RECORDS_PATH });
+    await flush();
+    await flush();
+    const page = main(app.container);
+    const karte = page.querySelector('[data-module="karte"]')!;
+    expect(karte.querySelector('[data-records-v1]')).toBeNull();
+    const cats = field(karte, 'tiles', 'recipientCategories');
+    expect(cats.querySelector('dt')?.textContent).toBe('Empfängerkategorien');
+    expect([...cats.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      'Berechtigte Personen im Verein',
+      'Kern von VereinOS',
+      'Auftragsverarbeiter',
+      'Dritte in eigener Verantwortung',
+      'Behörden',
+      'robots',
+    ]);
+    // The rows of v2 follow the recipients.
+    const labels = [...karte.querySelectorAll('[data-record="tiles"] > dl > div > dt')].map((dt) => dt.textContent);
+    expect(labels.slice(4, 7)).toEqual(['Empfänger', 'Empfängerkategorien', 'Drittlandübermittlung']);
+    const transfers = field(karte, 'tiles', 'transfers');
+    expect(transferRows(transfers.querySelector('[data-transfer="CH"]'))).toEqual([
+      'Land',
+      'Schweiz',
+      'Empfänger',
+      'Kartendienst (de)',
+      'Garantie',
+      'Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO)',
+      'Details',
+      '<b>Klauseln</b> (de)',
+    ]);
+    expect(transfers.querySelector('b')).toBeNull();
+    expect(transferRows(transfers.querySelector('[data-transfer="GB"]'))[5]).toBe('Verbindliche interne Datenschutzvorschriften (Art. 47 DSGVO)');
+    expect(transferRows(transfers.querySelector('[data-transfer="XK"]'))[5]).toBe('Ausnahme für bestimmte Fälle (Art. 49 DSGVO)');
+    // An unknown safeguard stays as it came.
+    expect(transferRows(transfers.querySelector('[data-transfer="ZZ"]'))[5]).toBe('other');
+    // Empty arrays say so.
+    expect(field(karte, 'views', 'recipientCategories').querySelector('dd')?.textContent).toBe('Keine');
+    expect(field(karte, 'views', 'transfers').querySelector('dd')?.textContent).toBe('Keine');
+    const toms = karte.querySelector('[data-module-toms]')!;
+    expect(toms.querySelector('h3')?.textContent).toBe('Maßnahmen des Moduls');
+    expect(toms.querySelector('li')?.textContent).toBe('Karte erst nach Klick (de)');
+    // The core gives its transfer with the name of the country.
+    const core = page.querySelector('[data-module="core"]')!;
+    expect(transferRows(field(core, 'backups', 'transfers').querySelector('[data-transfer="US"]')).slice(0, 2)).toEqual(['Land', 'Vereinigte Staaten']);
+    expect(transferRows(field(core, 'backups', 'transfers').querySelector('[data-transfer="US"]'))[5]).toBe('Angemessenheitsbeschluss (Art. 45 DSGVO)');
+
+    const imkerei = page.querySelector('[data-module="imkerei"]')!;
+    const note = imkerei.querySelector('[data-records-v1]')!;
+    expect(note.getAttribute('role')).toBe('note');
+    expect(note.textContent).toContain('Angaben fehlen');
+    expect(note.className).toContain('bg-surface-container-high');
+    expect(note.className).not.toContain('error');
+    // The note comes right after the heading.
+    expect(imkerei.querySelector('h2')?.nextElementSibling).toBe(note);
+    expect(imkerei.querySelector('[data-field]')).toBeNull();
+    expect(imkerei.querySelector('[data-module-toms]')).toBeNull();
+    // Everything shows in print too.
+    for (const el of [note, cats, transfers, toms]) expect(el.closest('.print\\:hidden')).toBeNull();
+  });
+
+  it('says when a module in v2 has no measures of its own, in English', async () => {
+    const karte = { ...REGISTER.modules[2], toms: [] };
+    stubApi({
+      rights: rightsOnly('core.privacy.manage'),
+      routes: { [`GET ${API}`]: () => jsonResponse({ ...REGISTER, lang: 'en', modules: [karte] }) },
+    });
+    const app = await renderApp({ path: RECORDS_PATH, settings: { scheme: 'system', language: 'en' } });
+    await flush();
+    await flush();
+    const page = main(app.container);
+    expect(page.querySelector('[data-module-toms] p')?.textContent).toBe('None of its own; the technical and organisational measures of the core apply.');
+    const transfers = page.querySelector('[data-record="tiles"] [data-field="transfers"]')!;
+    expect(transfers.querySelector('dt')?.textContent).toBe('Transfers to third countries');
+    expect(transferRows(transfers.querySelector('[data-transfer="CH"]')).slice(0, 2)).toEqual(['Country', 'Switzerland']);
+    expect(page.querySelector('[data-record="views"] [data-field="transfers"] dd')?.textContent).toBe('None');
+  });
 });
 
 describe('details of the controller', () => {

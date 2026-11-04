@@ -1,5 +1,5 @@
 // Package records holds the processings of the core in the form of
-// vos-records.v1: the part of the core in the record of processing
+// vos-records.v2: the part of the core in the record of processing
 // activities (Art. 30 GDPR) and in the access report (Art. 15 GDPR).
 // Its types also read the answers of modules in vos-records.v1 and v2.
 package records
@@ -56,7 +56,70 @@ func (t Text) In(lang string) string {
 
 func days(n int) *int { return &n }
 
-// Core are the processings of the core, in the form of vos-records.v1.
+// Values of vos-records.v2 the core uses.
+const (
+	CategoryInternal    = "internal"
+	CategoryProcessor   = "processor"
+	CategoryThirdParty  = "third_party"
+	CategoryAuthority   = "authority"
+	SafeguardAdequacy   = "adequacy"
+	SafeguardDerogation = "derogation"
+)
+
+const (
+	pushContentDe = "Der Inhalt ist Ende-zu-Ende verschlüsselt (RFC 8291): Der Push-Dienst sieht Endpunkt, Größe und Zeitpunkt der Nachricht und die IP-Adresse des Servers, nicht den Inhalt."
+	pushContentEn = "The content is end-to-end encrypted (RFC 8291): the push service sees the endpoint, size and time of the message and the IP address of the server, not the content."
+)
+
+// The transfers of the core to third countries follow
+// docs/datenschutz/push.md and docs/datenschutz/anmeldung.md; change them
+// together.
+var (
+	// The register of the Data Privacy Framework (dataprivacyframework.gov,
+	// as of 2026-11) lists Google LLC and Microsoft Corporation as active;
+	// Apple Inc. and Mozilla Corporation are not in it. The association has
+	// no standard contractual clauses with them, so the transfer rests on the
+	// explicit consent of Art. 49(1)(a) GDPR, which the push dialog asks for
+	// (notifications.push.dialog.service).
+	pushTransferDPF = Transfer{
+		Country: "US",
+		Recipient: Text{
+			De: "Push-Dienste von Google LLC (Firebase Cloud Messaging) und Microsoft Corp. (Windows Push Notification Services)",
+			En: "Push services of Google LLC (Firebase Cloud Messaging) and Microsoft Corp. (Windows Push Notification Services)",
+		},
+		Safeguard: SafeguardAdequacy,
+		Details: Text{
+			De: "Angemessenheitsbeschluss zum EU-US Data Privacy Framework vom 10. Juli 2023, beide Unternehmen zertifiziert (Stand 2026-11). " + pushContentDe,
+			En: "Adequacy decision on the EU-US Data Privacy Framework of 10 July 2023, both companies certified (as of 2026-11). " + pushContentEn,
+		},
+	}
+	pushTransferConsent = Transfer{
+		Country: "US",
+		Recipient: Text{
+			De: "Push-Dienste von Apple Inc. (Safari) und Mozilla Corporation (Firefox)",
+			En: "Push services of Apple Inc. (Safari) and Mozilla Corporation (Firefox)",
+		},
+		Safeguard: SafeguardDerogation,
+		Details: Text{
+			De: "Kein Angemessenheitsbeschluss: Beide Unternehmen sind nicht unter dem EU-US Data Privacy Framework zertifiziert (Stand 2026-11). Standardvertragsklauseln mit dem Verein gibt es nicht. Die Übermittlung erfolgt nur nach ausdrücklicher Einwilligung der Person beim Einschalten von Push, mit Hinweis auf das Drittland (Art. 49 Abs. 1 lit. a DSGVO). " + pushContentDe,
+			En: "No adequacy decision: neither company is certified under the EU-US Data Privacy Framework (as of 2026-11). The association has no standard contractual clauses with them. The transfer happens only after the explicit consent of the person when turning on push, with a notice about the third country (Art. 49(1)(a) GDPR). " + pushContentEn,
+		},
+	}
+	signInTransfer = Transfer{
+		Country: "US",
+		Recipient: Text{
+			De: "Google LLC bzw. Microsoft Corp., wenn sich die Person mit diesem Anbieter anmeldet",
+			En: "Google LLC or Microsoft Corp., if the person signs in with that provider",
+		},
+		Safeguard: SafeguardAdequacy,
+		Details: Text{
+			De: "Angemessenheitsbeschluss zum EU-US Data Privacy Framework vom 10. Juli 2023, beide Unternehmen zertifiziert; sonst Standardvertragsklauseln. Der Anbieter verarbeitet die Anmeldung in eigener Verantwortung; der Kern übermittelt nur Client-ID, Rücksprungadresse und Zufallswerte.",
+			En: "Adequacy decision on the EU-US Data Privacy Framework of 10 July 2023, both companies certified; otherwise standard contractual clauses. The provider processes the sign-in under its own responsibility; the core sends only the client ID, the redirect address and random values.",
+		},
+	}
+)
+
+// Core are the processings of the core, in the form of vos-records.v2.
 // The texts follow docs/datenschutz/anmeldung.md,
 // docs/datenschutz/pruefprotokoll.md, docs/mitglieder.md, for the sections
 // of the access report docs/datenschutz/{postfach,benachrichtigungen,push,
@@ -65,9 +128,15 @@ func days(n int) *int { return &n }
 // mitgliederverzeichnis,auskunft,loeschung}.md; change them together.
 // The access report takes the records it names (dataexport), so new ones
 // go at the end.
+//
+// Categories: internal stands for authorised persons and installed
+// modules alike, since modules belong to the same controller; the enum
+// has no value for them, the text of Recipients names them. TOMs is
+// empty: the measures of the core (ropa) apply.
 var Core = &Doc{
-	Contract: "vos-records.v1",
+	Contract: "vos-records.v2",
 	Module:   "core",
+	TOMs:     []Text{},
 	Records: []Record{
 		{
 			ID:      "members",
@@ -83,7 +152,9 @@ var Core = &Doc{
 				De: "Bis zum Austritt, danach so viele volle Kalenderjahre nach dem Austrittsjahr, wie der Verein eingestellt hat (Standard 3, regelmäßige Verjährung nach §§ 195, 199 BGB).",
 				En: "Until leaving, then as many full calendar years after the year of leaving as the club has set (default 3, regular limitation period under §§ 195, 199 BGB).",
 			},
-			Recipients: Text{De: "Keine. Einsicht nur für berechtigte Personen im Verein.", En: "None. Only authorised persons in the club can see the data."},
+			Recipients:            Text{De: "Keine. Einsicht nur für berechtigte Personen im Verein.", En: "None. Only authorised persons in the club can see the data."},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			ID:      "accounts",
@@ -106,6 +177,8 @@ var Core = &Doc{
 				De: "Module, an denen sich die Person anmeldet, erhalten eine je Modul verschiedene pseudonyme Kennung, den Anzeigenamen und ihre Rechte im Modul.",
 				En: "Modules the person signs in to receive a pseudonymous identifier that differs per module, the display name and the person's rights in the module.",
 			},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			ID:      "external_identities",
@@ -118,10 +191,12 @@ var Core = &Doc{
 				De: "Anbieter, pseudonyme Kennung beim Anbieter (in dieser Auskunft weggelassen; die Administration gibt sie auf Antrag aus), Anlage, letzte Nutzung.",
 				En: "Provider, pseudonymous identifier at the provider (left out of this report; the administration provides it on request), creation, last use.",
 			},
-			DataSubjects: Text{De: "Personen, die einen externen Anbieter verknüpft haben.", En: "Persons who have linked an external provider."},
-			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b und f DSGVO.", En: "Art. 6(1)(b) and (f) GDPR."},
-			Retention:    Text{De: "Bis die Person die Verknüpfung löst oder das Konto gelöscht wird.", En: "Until the person removes the link or the account is deleted."},
-			Recipients:   Text{De: "Der Anbieter verarbeitet die Anmeldung in eigener Verantwortung.", En: "The provider processes the sign-in under its own responsibility."},
+			DataSubjects:          Text{De: "Personen, die einen externen Anbieter verknüpft haben.", En: "Persons who have linked an external provider."},
+			LegalBasis:            Text{De: "Art. 6 Abs. 1 lit. b und f DSGVO.", En: "Art. 6(1)(b) and (f) GDPR."},
+			Retention:             Text{De: "Bis die Person die Verknüpfung löst oder das Konto gelöscht wird.", En: "Until the person removes the link or the account is deleted."},
+			Recipients:            Text{De: "Der Anbieter verarbeitet die Anmeldung in eigener Verantwortung.", En: "The provider processes the sign-in under its own responsibility."},
+			RecipientCategories:   []string{CategoryThirdParty},
+			ThirdCountryTransfers: []Transfer{signInTransfer},
 		},
 		{
 			ID:      "audit_log",
@@ -140,8 +215,10 @@ var Core = &Doc{
 				De: "365 Tage (Standard; der Verein kann 90 Tage bis 3 Jahre einstellen), danach automatisch gelöscht.",
 				En: "365 days (default; the club can set 90 days to 3 years), then deleted automatically.",
 			},
-			RetentionDays: days(365),
-			Recipients:    Text{De: "Keine. Einsicht nur für berechtigte Personen im Verein.", En: "None. Only authorised persons in the club can see the entries."},
+			RetentionDays:         days(365),
+			Recipients:            Text{De: "Keine. Einsicht nur für berechtigte Personen im Verein.", En: "None. Only authorised persons in the club can see the entries."},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			ID:      "inbox_deliveries",
@@ -167,6 +244,8 @@ var Core = &Doc{
 				De: "Das Mitglied über sein Konto; der Vorstand mit dem Recht für das Postfach (Druckliste, Zustellprotokoll, PDF). Module erfahren nur die ID ihres eigenen Dokuments.",
 				En: "The member through the account; the board with the right for the inbox (print list, delivery protocol, PDF). Modules learn only the ID of their own document.",
 			},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			ID:      "inbox_consents",
@@ -182,17 +261,21 @@ var Core = &Doc{
 				De: "Bis zum Widerruf, spätestens mit dem Mitglied; die Ereignisse bis 31.12. des Jahres + 10 Jahre.",
 				En: "Until withdrawn, at the latest with the member; the events until 31 December of the year plus 10 years.",
 			},
-			Recipients: Text{De: "Der Vorstand mit dem Recht für das Postfach.", En: "The board with the right for the inbox."},
+			Recipients:            Text{De: "Der Vorstand mit dem Recht für das Postfach.", En: "The board with the right for the inbox."},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
-			ID:             "inbox_prompts",
-			Storage:        "inbox_prompts",
-			Purpose:        Text{De: "Erinnerung an die digitale Zustellung auf dem Schreibtisch oder keine.", En: "Reminder of digital delivery on the desk, or none."},
-			DataCategories: Text{De: "Wahl im Assistenten („später“ oder „nicht mehr fragen“) und Zeitpunkt.", En: "Choice in the wizard (\"later\" or \"do not ask again\") and time."},
-			DataSubjects:   Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
-			LegalBasis:     Text{De: "Art. 6 Abs. 1 lit. f DSGVO.", En: "Art. 6(1)(f) GDPR."},
-			Retention:      Text{De: "Bis das Konto die Wahl ändert, längstens mit dem Konto.", En: "Until the account changes the choice, at the latest with the account."},
-			Recipients:     Text{De: "Keine.", En: "None."},
+			ID:                    "inbox_prompts",
+			Storage:               "inbox_prompts",
+			Purpose:               Text{De: "Erinnerung an die digitale Zustellung auf dem Schreibtisch oder keine.", En: "Reminder of digital delivery on the desk, or none."},
+			DataCategories:        Text{De: "Wahl im Assistenten („später“ oder „nicht mehr fragen“) und Zeitpunkt.", En: "Choice in the wizard (\"later\" or \"do not ask again\") and time."},
+			DataSubjects:          Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
+			LegalBasis:            Text{De: "Art. 6 Abs. 1 lit. f DSGVO.", En: "Art. 6(1)(f) GDPR."},
+			Retention:             Text{De: "Bis das Konto die Wahl ändert, längstens mit dem Konto.", En: "Until the account changes the choice, at the latest with the account."},
+			Recipients:            Text{De: "Keine.", En: "None."},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			ID:      "notifications",
@@ -208,18 +291,22 @@ var Core = &Doc{
 				De: "90 Tage ab Eingang, gelesen oder nicht; je Konto höchstens 500; sofort mit dem Konto.",
 				En: "90 days from arrival, read or not; at most 500 per account; at once with the account.",
 			},
-			RetentionDays: days(90),
-			Recipients:    Text{De: "Nur das Konto selbst.", En: "Only the account itself."},
+			RetentionDays:         days(90),
+			Recipients:            Text{De: "Nur das Konto selbst.", En: "Only the account itself."},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
-			ID:             "notification_mutes",
-			Storage:        "notification_mutes",
-			Purpose:        Text{De: "Nur die Benachrichtigungen bekommen, die das Konto will.", En: "Getting only the notifications the account wants."},
-			DataCategories: Text{De: "Stummgeschaltete Quelle und Art („*“ für die ganze Quelle).", En: "Muted source and kind (\"*\" for the whole source)."},
-			DataSubjects:   Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
-			LegalBasis:     Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO.", En: "Art. 6(1)(b) or (f) GDPR."},
-			Retention:      Text{De: "Bis das Konto sie aufhebt oder gelöscht wird.", En: "Until the account lifts it or is deleted."},
-			Recipients:     Text{De: "Keine.", En: "None."},
+			ID:                    "notification_mutes",
+			Storage:               "notification_mutes",
+			Purpose:               Text{De: "Nur die Benachrichtigungen bekommen, die das Konto will.", En: "Getting only the notifications the account wants."},
+			DataCategories:        Text{De: "Stummgeschaltete Quelle und Art („*“ für die ganze Quelle).", En: "Muted source and kind (\"*\" for the whole source)."},
+			DataSubjects:          Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
+			LegalBasis:            Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO.", En: "Art. 6(1)(b) or (f) GDPR."},
+			Retention:             Text{De: "Bis das Konto sie aufhebt oder gelöscht wird.", En: "Until the account lifts it or is deleted."},
+			Recipients:            Text{De: "Keine.", En: "None."},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			ID:      "push_subscriptions",
@@ -239,6 +326,8 @@ var Core = &Doc{
 				De: "Der Push-Dienst des Browser-Herstellers (Google, Apple, Mozilla, Microsoft), auch außerhalb der EU; er sieht den Endpunkt, nicht den Inhalt.",
 				En: "The push service of the browser maker (Google, Apple, Mozilla, Microsoft), also outside the EU; it sees the endpoint, not the content.",
 			},
+			RecipientCategories:   []string{CategoryThirdParty},
+			ThirdCountryTransfers: []Transfer{pushTransferDPF, pushTransferConsent},
 		},
 		{
 			ID:      "push_queue",
@@ -248,11 +337,13 @@ var Core = &Doc{
 				De: "Verweis auf Benachrichtigung und Gerät, Versuche, Zeitpunkte. Diese Auskunft nennt nur die Anzahl, weil die Einträge höchstens 24 Stunden leben.",
 				En: "Reference to notification and device, attempts, times. This report gives only the number, since the entries live 24 hours at most.",
 			},
-			DataSubjects:  Text{De: "Personen mit einem Konto, die Push eingeschaltet haben.", En: "Persons with an account who switched on push."},
-			LegalBasis:    Text{De: "Art. 6 Abs. 1 lit. a DSGVO.", En: "Art. 6(1)(a) GDPR."},
-			Retention:     Text{De: "Bis zur Zustellung, höchstens 24 Stunden.", En: "Until delivered, 24 hours at most."},
-			RetentionDays: days(1),
-			Recipients:    Text{De: "Keine.", En: "None."},
+			DataSubjects:          Text{De: "Personen mit einem Konto, die Push eingeschaltet haben.", En: "Persons with an account who switched on push."},
+			LegalBasis:            Text{De: "Art. 6 Abs. 1 lit. a DSGVO.", En: "Art. 6(1)(a) GDPR."},
+			Retention:             Text{De: "Bis zur Zustellung, höchstens 24 Stunden.", En: "Until delivered, 24 hours at most."},
+			RetentionDays:         days(1),
+			Recipients:            Text{De: "Keine.", En: "None."},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			ID:      "calendar_events",
@@ -262,10 +353,12 @@ var Core = &Doc{
 				De: "Termine nur für dieses Konto: Modul, Schlüssel, Titel und Text je Sprache, Ort, Link, Beginn und Ende, Zeitpunkt der letzten Änderung. Termine für Rollen oder alle sind keine Daten über die Person und fehlen hier.",
 				En: "Events for this account alone: module, key, title and text per language, place, link, start and end, time of the last change. Events for roles or everybody are no data about the person and are left out here.",
 			},
-			DataSubjects: Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
-			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO.", En: "Art. 6(1)(b) or (f) GDPR."},
-			Retention:    Text{De: "90 Tage nach Ende; sofort mit dem Konto.", En: "90 days after the end; at once with the account."},
-			Recipients:   Text{De: "Das Konto selbst und wer seinen Abo-Link kennt.", En: "The account itself and whoever knows its subscription link."},
+			DataSubjects:          Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
+			LegalBasis:            Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO.", En: "Art. 6(1)(b) or (f) GDPR."},
+			Retention:             Text{De: "90 Tage nach Ende; sofort mit dem Konto.", En: "90 days after the end; at once with the account."},
+			Recipients:            Text{De: "Das Konto selbst und wer seinen Abo-Link kennt.", En: "The account itself and whoever knows its subscription link."},
+			RecipientCategories:   []string{CategoryThirdParty},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			ID:      "calendar_feeds",
@@ -275,20 +368,24 @@ var Core = &Doc{
 				De: "Ob ein Abo-Link besteht und seit wann; der Prüfwert des Links fehlt in dieser Auskunft.",
 				En: "Whether a subscription link exists and since when; the check value of the link is left out of this report.",
 			},
-			DataSubjects: Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
-			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO; freiwillig.", En: "Art. 6(1)(b) or (f) GDPR; voluntary."},
-			Retention:    Text{De: "Bis das Konto ihn widerruft oder neu erzeugt, längstens mit dem Konto.", En: "Until the account revokes or renews it, at the latest with the account."},
-			Recipients:   Text{De: "Die Kalender-App des Kontos und ihr Cloud-Dienst.", En: "The calendar app of the account and its cloud service."},
+			DataSubjects:          Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
+			LegalBasis:            Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO; freiwillig.", En: "Art. 6(1)(b) or (f) GDPR; voluntary."},
+			Retention:             Text{De: "Bis das Konto ihn widerruft oder neu erzeugt, längstens mit dem Konto.", En: "Until the account revokes or renews it, at the latest with the account."},
+			Recipients:            Text{De: "Die Kalender-App des Kontos und ihr Cloud-Dienst.", En: "The calendar app of the account and its cloud service."},
+			RecipientCategories:   []string{CategoryThirdParty},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
-			ID:             "desk_tiles",
-			Storage:        "desk_tiles",
-			Purpose:        Text{De: "Den eigenen Schreibtisch so zeigen, wie das Konto ihn angeordnet hat.", En: "Showing the own desk as the account arranged it."},
-			DataCategories: Text{De: "Kachel, Position und ob sie ausgeblendet ist.", En: "Tile, position and whether it is hidden."},
-			DataSubjects:   Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
-			LegalBasis:     Text{De: "Art. 6 Abs. 1 lit. f DSGVO.", En: "Art. 6(1)(f) GDPR."},
-			Retention:      Text{De: "Bis das Konto die Anordnung ändert, längstens mit dem Konto.", En: "Until the account changes the layout, at the latest with the account."},
-			Recipients:     Text{De: "Keine.", En: "None."},
+			ID:                    "desk_tiles",
+			Storage:               "desk_tiles",
+			Purpose:               Text{De: "Den eigenen Schreibtisch so zeigen, wie das Konto ihn angeordnet hat.", En: "Showing the own desk as the account arranged it."},
+			DataCategories:        Text{De: "Kachel, Position und ob sie ausgeblendet ist.", En: "Tile, position and whether it is hidden."},
+			DataSubjects:          Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
+			LegalBasis:            Text{De: "Art. 6 Abs. 1 lit. f DSGVO.", En: "Art. 6(1)(f) GDPR."},
+			Retention:             Text{De: "Bis das Konto die Anordnung ändert, längstens mit dem Konto.", En: "Until the account changes the layout, at the latest with the account."},
+			Recipients:            Text{De: "Keine.", En: "None."},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			ID:      "module_tiles",
@@ -298,10 +395,12 @@ var Core = &Doc{
 				De: "Modul, Art, Inhalt (Titel, Zahl, kurze Liste oder Termin, Link), Zeitpunkt des letzten Aufrufs und Ablaufzeit; auch abgelaufene Zeilen, die noch nicht bereinigt sind.",
 				En: "Module, type, content (title, number, short list or event, link), time of the last call and expiry; also expired rows not purged yet.",
 			},
-			DataSubjects: Text{De: "Personen mit einem Konto, die ein Modul mit Kachel sehen dürfen.", En: "Persons with an account who may see a module with a tile."},
-			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO.", En: "Art. 6(1)(b) or (f) GDPR."},
-			Retention:    Text{De: "Bis zur Ablaufzeit (5 Minuten bis 7 Tage), dann tägliche Bereinigung; sofort mit dem Konto.", En: "Until the expiry (5 minutes to 7 days), then the daily purge; at once with the account."},
-			Recipients:   Text{De: "Nur das Konto selbst.", En: "Only the account itself."},
+			DataSubjects:          Text{De: "Personen mit einem Konto, die ein Modul mit Kachel sehen dürfen.", En: "Persons with an account who may see a module with a tile."},
+			LegalBasis:            Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO.", En: "Art. 6(1)(b) or (f) GDPR."},
+			Retention:             Text{De: "Bis zur Ablaufzeit (5 Minuten bis 7 Tage), dann tägliche Bereinigung; sofort mit dem Konto.", En: "Until the expiry (5 minutes to 7 days), then the daily purge; at once with the account."},
+			Recipients:            Text{De: "Nur das Konto selbst.", En: "Only the account itself."},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			ID:      "module_counters",
@@ -317,7 +416,9 @@ var Core = &Doc{
 				De: "Höchstens 7 Tage nach der letzten Meldung, eine Meldung von 0 löscht sofort; sofort mit dem Konto.",
 				En: "At most 7 days after the last report, a report of 0 deletes at once; at once with the account.",
 			},
-			Recipients: Text{De: "Das Konto selbst; Module, die das Konto im Browser geöffnet hat, sehen die Zahl.", En: "The account itself; modules the account opened in the browser see the number."},
+			Recipients:            Text{De: "Das Konto selbst; Module, die das Konto im Browser geöffnet hat, sehen die Zahl.", En: "The account itself; modules the account opened in the browser see the number."},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			ID:      "mail",
@@ -327,10 +428,12 @@ var Core = &Doc{
 				De: "Kein Versandprotokoll je Person: Der Kern speichert weder Empfänger noch versandte Nachrichten; die Adresse einer Test-Mail wird nicht gespeichert. Gespeichert ist nur die Einrichtung des Vereinspostfachs. Wer sie geändert hat, steht im Prüfprotokoll (mail.*).",
 				En: "No sending log per person: the core stores neither recipients nor sent messages; the address of a test mail is not stored. Only the setup of the club's mailbox is stored. Who changed it is in the audit log (mail.*).",
 			},
-			DataSubjects: Text{De: "Die Person, deren Postfach oder Name eingetragen ist.", En: "The person whose mailbox or name is set up."},
-			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. f DSGVO.", En: "Art. 6(1)(f) GDPR."},
-			Retention:    Text{De: "Bis die Einrichtung gelöscht wird.", En: "Until the setup is deleted."},
-			Recipients:   Text{De: "Der eingetragene SMTP-Server.", En: "The SMTP server set up."},
+			DataSubjects:          Text{De: "Die Person, deren Postfach oder Name eingetragen ist.", En: "The person whose mailbox or name is set up."},
+			LegalBasis:            Text{De: "Art. 6 Abs. 1 lit. f DSGVO.", En: "Art. 6(1)(f) GDPR."},
+			Retention:             Text{De: "Bis die Einrichtung gelöscht wird.", En: "Until the setup is deleted."},
+			Recipients:            Text{De: "Der eingetragene SMTP-Server.", En: "The SMTP server set up."},
+			RecipientCategories:   []string{CategoryProcessor},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			ID:      "backups",
@@ -360,6 +463,8 @@ var Core = &Doc{
 				De: "Keine. Verschlüsselt (age) an Schlüssel, deren geheimer Teil nie auf dem Server liegt; wer eine Kopie außer Haus speichert, sieht nur verschlüsselte Dateien.",
 				En: "None. Encrypted (age) to keys whose secret part never lies on the server; whoever stores a copy elsewhere sees only encrypted files.",
 			},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			ID:      "member_directory",
@@ -383,6 +488,8 @@ var Core = &Doc{
 				De: "Nur installierte Module mit der Berechtigung „Mitglieder lesen“ (core.members.read).",
 				En: "Only installed modules with the permission \"read members\" (core.members.read).",
 			},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			ID:      "data_exports",
@@ -406,6 +513,8 @@ var Core = &Doc{
 				De: "Nur das Konto, das die Auskunft angefordert hat. Module sehen nur ihre eigene pseudonyme Kennung der Person.",
 				En: "Only the account that requested the report. Modules see only their own pseudonymous identifier of the person.",
 			},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			ID:      "erasures",
@@ -428,6 +537,8 @@ var Core = &Doc{
 				De: "Die installierten Module, nur die pseudonyme Kennung des Kontos bei genau diesem Modul.",
 				En: "The installed modules, only the pseudonymous identifier of the account at exactly that module.",
 			},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
 		},
 		{
 			// Not part of the access report or the erasure of a member:
@@ -452,6 +563,8 @@ var Core = &Doc{
 				De: "Keine. Einsicht nur mit dem Recht „Datenschutzanfragen bearbeiten“ und in Ausdrucken oder Dateien des Verzeichnisses, etwa für die Aufsichtsbehörde. Module sehen die Angaben nicht.",
 				En: "None. Only with the right \"Handle data protection requests\" and in printouts or files of the record, for example for the supervisory authority. Modules do not see the details.",
 			},
+			RecipientCategories:   []string{CategoryInternal, CategoryAuthority},
+			ThirdCountryTransfers: []Transfer{},
 		},
 	},
 }

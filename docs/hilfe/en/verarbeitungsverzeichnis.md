@@ -6,7 +6,8 @@ Every club that processes personal data must keep a record of its processing act
 
 - **Core:** everything VereinOS processes itself, such as members, accounts, audit log, inbox, backups, access reports and erasures.
 - **Modules:** every installed module describes its processings itself. VereinOS asks them anew every time the page opens.
-- **Per processing:** purpose, data subjects, data categories, legal basis, recipients, retention and storage.
+- **Per processing:** purpose, data subjects, data categories, legal basis, recipients, categories of recipients, transfers to third countries (country, recipient, safeguard such as an adequacy decision), retention and storage. Modules can also name measures of their own.
+- **Older modules:** a module that does not yet report categories of recipients, transfers to third countries and measures of its own carries the note "Details are missing". This is no error; a newer version of the module adds them. Until then, add them by hand to the printout if you need them.
 - **Measures:** what VereinOS does to protect the data, such as encryption, sign-in with passkey, rights, audit log and encrypted backups.
 
 Names of members or accounts are not in it. The head holds only the name of the club and the details of the controller you enter yourselves (see below).

@@ -1038,7 +1038,7 @@
       "dialog": {
         "title": "Mitteilungen auf diesem Gerät erlauben?",
         "titleOnly": "Auf dem Gerät erscheint nur der Titel, zum Beispiel „Neues Dokument im Postfach“. Den Inhalt siehst du erst, wenn du VereinOS öffnest und angemeldet bist.",
-        "service": "Die Mitteilung geht verschlüsselt über den Mitteilungsdienst deines Browser-Herstellers (Google, Apple, Mozilla oder Microsoft), unter Umständen auch außerhalb der EU. Lesen kann er den Titel nicht.",
+        "service": "Die Mitteilung läuft über den Mitteilungsdienst deines Browsers (Google, Apple, Microsoft oder Mozilla), teils in den USA. Für Apple und Mozilla hat die EU dort kein gleichwertiges Datenschutzniveau festgestellt (kein Angemessenheitsbeschluss). Der Inhalt ist Ende-zu-Ende verschlüsselt: Der Dienst kann den Titel nicht lesen. Mit „Erlauben“ willigst du in diese Übermittlung ein.",
         "revoke": "Ausschalten kannst du sie jederzeit unter „Profil und Einstellungen → Benachrichtigungen“.",
         "browser": "Nach „Erlauben“ fragt dein Browser, ob VereinOS Benachrichtigungen zeigen darf.",
         "allow": "Erlauben",
@@ -1754,8 +1754,35 @@
       "legalBasis": "Rechtsgrundlage",
       "recipients": "Empfänger",
       "retention": "Frist",
-      "storage": "Speicherort"
+      "storage": "Speicherort",
+      "recipientCategories": "Empfängerkategorien",
+      "transfers": "Drittlandübermittlung"
     },
+    "transfer": {
+      "country": "Land",
+      "recipient": "Empfänger",
+      "safeguard": "Garantie",
+      "details": "Details"
+    },
+    "category": {
+      "internal": "Berechtigte Personen im Verein",
+      "core": "Kern von VereinOS",
+      "processor": "Auftragsverarbeiter",
+      "third_party": "Dritte in eigener Verantwortung",
+      "authority": "Behörden"
+    },
+    "safeguard": {
+      "adequacy": "Angemessenheitsbeschluss (Art. 45 DSGVO)",
+      "scc": "Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO)",
+      "bcr": "Verbindliche interne Datenschutzvorschriften (Art. 47 DSGVO)",
+      "derogation": "Ausnahme für bestimmte Fälle (Art. 49 DSGVO)"
+    },
+    "nothing": "Keine",
+    "moduleToms": {
+      "title": "Maßnahmen des Moduls",
+      "none": "Keine eigenen; es gelten die technischen und organisatorischen Maßnahmen des Kerns."
+    },
+    "v1Missing": "Angaben fehlen: Dieses Modul meldet noch keine Empfängerkategorien, Drittlandübermittlungen und eigenen Maßnahmen, weil es die ältere Fassung des Vertrags nutzt (vos-records.v1). Eine neuere Version des Moduls kann sie ergänzen.",
     "toms": {
       "title": "Technische und organisatorische Maßnahmen",
       "intro": "Was der Kern in jeder Installation zum Schutz der Daten tut (Art. 32 DSGVO). Eigene Maßnahmen des Vereins ergänzt ihr selbst.",

@@ -63,7 +63,9 @@ type DialogState = 'idle' | 'asking' | 'denied' | 'error';
  * Notification.requestPermission, right in its click handler. "Not now"
  * is remembered like in the hint (onClose(true)). After a refusal or an
  * error the dialog offers "Try again" and "Close"; closing remembers
- * nothing.
+ * nothing. The notice on the push services in third countries describes
+ * "Allow": the click is the explicit consent of Art. 49(1)(a) GDPR that
+ * records.Core names for Apple and Mozilla.
  */
 export function PushConsentDialog({
   open,
@@ -76,6 +78,7 @@ export function PushConsentDialog({
 }) {
   const { t } = useTranslation();
   const label = useDeviceLabel();
+  const serviceId = useId();
   const [state, setState] = useState<DialogState>('idle');
 
   useEffect(() => {
@@ -104,7 +107,9 @@ export function PushConsentDialog({
   return (
     <Dialog open={open} title={t('notifications.push.dialog.title')} onClose={() => onClose()}>
       <p className="text-body-medium">{t('notifications.push.dialog.titleOnly')}</p>
-      <p className="text-body-medium">{t('notifications.push.dialog.service')}</p>
+      <p id={serviceId} className="text-body-medium">
+        {t('notifications.push.dialog.service')}
+      </p>
       <p className="text-body-medium">{t('notifications.push.dialog.revoke')}</p>
       <p className="text-body-medium text-on-surface-variant">{t('notifications.push.dialog.browser')}</p>
       <div aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden">
@@ -123,7 +128,7 @@ export function PushConsentDialog({
             {t('notifications.push.dialog.notNow')}
           </Button>
         )}
-        <Button className={wrapButtonClass} aria-disabled={state === 'asking' || undefined} onClick={allow}>
+        <Button className={wrapButtonClass} aria-describedby={serviceId} aria-disabled={state === 'asking' || undefined} onClick={allow}>
           {decided ? t('notifications.push.dialog.retry') : t('notifications.push.dialog.allow')}
         </Button>
       </div>

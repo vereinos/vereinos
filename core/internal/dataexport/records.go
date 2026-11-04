@@ -27,7 +27,7 @@ var baseRecords = []string{"members", "accounts", "external_identities", "audit_
 
 // recordsOf returns the records of records.Core with the given IDs.
 func recordsOf(ids []string) *records.Doc {
-	out := &records.Doc{Contract: records.Core.Contract, Module: records.Core.Module}
+	out := &records.Doc{Contract: records.Core.Contract, Module: records.Core.Module, TOMs: records.Core.TOMs}
 	for _, id := range ids {
 		for _, r := range records.Core.Records {
 			if r.ID == id {
@@ -52,7 +52,7 @@ func reportRecords() *records.Doc {
 			in[id] = true
 		}
 	}
-	out := &records.Doc{Contract: records.Core.Contract, Module: records.Core.Module}
+	out := &records.Doc{Contract: records.Core.Contract, Module: records.Core.Module, TOMs: records.Core.TOMs}
 	for _, r := range records.Core.Records {
 		if in[r.ID] {
 			out.Records = append(out.Records, r)

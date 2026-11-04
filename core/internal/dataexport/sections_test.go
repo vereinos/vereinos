@@ -149,7 +149,7 @@ func TestSectionsInTheZip(t *testing.T) {
 	if st.Parts[0] != (Part{Status: PartFilesIncomplete}) {
 		t.Errorf("core part = %+v", st.Parts[0])
 	}
-	if err := vosconform.Validate(vosconform.Records, entries["core/records.json"]); err != nil {
+	if err := vosconform.Validate(vosconform.RecordsV2, entries["core/records.json"]); err != nil {
 		t.Fatalf("core/records.json: %v", err)
 	}
 

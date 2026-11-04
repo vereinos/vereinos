@@ -1038,7 +1038,7 @@
       "dialog": {
         "title": "Allow alerts on this device?",
         "titleOnly": "The device shows only the title, for example “New document in your inbox”. You see the content only when you open VereinOS and are signed in.",
-        "service": "The alert travels encrypted through the alert service of your browser maker (Google, Apple, Mozilla or Microsoft), possibly also outside the EU. It cannot read the title.",
+        "service": "The alert goes through the alert service of your browser (Google, Apple, Microsoft or Mozilla), partly in the USA. For Apple and Mozilla the EU has not found the level of data protection there to be equivalent (no adequacy decision). The content is end-to-end encrypted: the service cannot read the title. By choosing “Allow” you consent to this transfer.",
         "revoke": "You can turn them off any time under “Profile and settings → Notifications”.",
         "browser": "After “Allow” your browser asks whether VereinOS may show notifications.",
         "allow": "Allow",
@@ -1754,8 +1754,35 @@
       "legalBasis": "Legal basis",
       "recipients": "Recipients",
       "retention": "Retention",
-      "storage": "Storage"
+      "storage": "Storage",
+      "recipientCategories": "Categories of recipients",
+      "transfers": "Transfers to third countries"
     },
+    "transfer": {
+      "country": "Country",
+      "recipient": "Recipient",
+      "safeguard": "Safeguard",
+      "details": "Details"
+    },
+    "category": {
+      "internal": "Authorised persons in the club",
+      "core": "VereinOS core",
+      "processor": "Processors",
+      "third_party": "Third parties acting as controllers",
+      "authority": "Public authorities"
+    },
+    "safeguard": {
+      "adequacy": "Adequacy decision (Art. 45 GDPR)",
+      "scc": "Standard contractual clauses (Art. 46(2)(c) GDPR)",
+      "bcr": "Binding corporate rules (Art. 47 GDPR)",
+      "derogation": "Derogation for specific situations (Art. 49 GDPR)"
+    },
+    "nothing": "None",
+    "moduleToms": {
+      "title": "Measures of the module",
+      "none": "None of its own; the technical and organisational measures of the core apply."
+    },
+    "v1Missing": "Details are missing: this module does not report categories of recipients, transfers to third countries and measures of its own yet, since it uses the older version of the contract (vos-records.v1). A newer version of the module can add them.",
     "toms": {
       "title": "Technical and organisational measures",
       "intro": "What the core does to protect the data in every installation (Art. 32 GDPR). You add the club's own measures yourselves.",

@@ -101,7 +101,7 @@ describe('push hint in the list', () => {
     expect(fake.requestPermission).not.toHaveBeenCalled();
     const dialog = document.querySelector('dialog[open]')!;
     expect(dialog.textContent).toContain('nur der Titel');
-    expect(dialog.textContent).toContain('außerhalb der EU');
+    expect(dialog.textContent).toContain('teils in den USA');
     await click(button(dialog, 'Erlauben'));
     await flush();
     expect(fake.requestPermission).toHaveBeenCalledTimes(1);
@@ -115,6 +115,30 @@ describe('push hint in the list', () => {
     expect(window.localStorage.getItem(DEVICE_KEY)).toBe('dev-1');
     expect(app.text()).not.toContain('Auf diesem Gerät Bescheid bekommen?');
     expect(live()).toContain('Mitteilungen sind auf diesem Gerät eingeschaltet.');
+  });
+
+  it('the notice on the third country stands before "Erlauben" and describes it, also for "Noch einmal versuchen"', async () => {
+    fakePush({ answer: 'denied' });
+    stubApi({ routes: listRoutes() });
+    const app = await renderApp({ path: NOTIFICATIONS_PATH });
+    await flush();
+    await click(button(app.container, 'Einschalten'));
+    const dialog = document.querySelector('dialog[open]')!;
+    const check = (name: string) => {
+      const allow = button(dialog, name);
+      const id = allow.getAttribute('aria-describedby');
+      expect(id).toBeTruthy();
+      const notice = document.getElementById(id!)!;
+      expect(dialog.contains(notice)).toBe(true);
+      expect(notice.compareDocumentPosition(allow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      for (const part of ['Google, Apple, Microsoft oder Mozilla', 'teils in den USA', 'Für Apple und Mozilla', 'kein Angemessenheitsbeschluss', 'Ende-zu-Ende verschlüsselt', 'Mit „Erlauben“ willigst du in diese Übermittlung ein.']) {
+        expect(notice.textContent).toContain(part);
+      }
+    };
+    check('Erlauben');
+    await click(button(dialog, 'Erlauben'));
+    await flush();
+    check('Noch einmal versuchen');
   });
 
   it('"Jetzt nicht" in the dialog closes it without asking the browser and is remembered like in the hint', async () => {

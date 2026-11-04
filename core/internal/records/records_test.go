@@ -2,7 +2,7 @@ package records
 
 import (
 	"encoding/json"
-	"strings"
+	"slices"
 	"testing"
 
 	"codeberg.org/oerm/vereinos/sdk/vosconform"
@@ -13,7 +13,7 @@ func TestCoreKeepsTheContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := vosconform.Validate(vosconform.Records, b); err != nil {
+	if err := vosconform.Validate(vosconform.RecordsV2, b); err != nil {
 		t.Fatalf("records.Core: %v", err)
 	}
 	seen := map[string]bool{}
@@ -30,16 +30,70 @@ func TestCoreKeepsTheContract(t *testing.T) {
 	}
 }
 
-// TestCoreStaysV1: records.Core has none of the fields of v2, so its
-// answer is the same as before them.
-func TestCoreStaysV1(t *testing.T) {
-	b, err := json.Marshal(Core)
-	if err != nil {
-		t.Fatal(err)
+// TestCoreV2Fields: every record of the core gives both arrays of v2,
+// the transfers to the USA are those of push (DPF and standard
+// contractual clauses) and of the sign-in with Google or Microsoft, and no
+// other record has one.
+func TestCoreV2Fields(t *testing.T) {
+	if Core.TOMs == nil {
+		t.Error("records.Core.TOMs is nil")
 	}
-	for _, key := range []string{"toms", "recipient_categories", "third_country_transfers"} {
-		if strings.Contains(string(b), `"`+key+`"`) {
-			t.Errorf("records.Core has %s", key)
+	want := map[string][]string{
+		"push_subscriptions":  {SafeguardAdequacy, SafeguardDerogation},
+		"external_identities": {SafeguardAdequacy},
+	}
+	for _, r := range Core.Records {
+		if r.RecipientCategories == nil || r.ThirdCountryTransfers == nil {
+			t.Errorf("%s: categories %v, transfers %v", r.ID, r.RecipientCategories, r.ThirdCountryTransfers)
+			continue
+		}
+		safeguards, ok := want[r.ID]
+		if !ok {
+			if len(r.ThirdCountryTransfers) != 0 {
+				t.Errorf("%s: transfers %+v", r.ID, r.ThirdCountryTransfers)
+			}
+			continue
+		}
+		if !slices.Contains(r.RecipientCategories, CategoryThirdParty) {
+			t.Errorf("%s: categories %v, want third_party", r.ID, r.RecipientCategories)
+		}
+		delete(want, r.ID)
+		if len(r.ThirdCountryTransfers) != len(safeguards) {
+			t.Errorf("%s: %d transfers, want %d", r.ID, len(r.ThirdCountryTransfers), len(safeguards))
+			continue
+		}
+		for i, tr := range r.ThirdCountryTransfers {
+			if tr.Country != "US" || tr.Safeguard != safeguards[i] {
+				t.Errorf("%s: transfer %+v, want US/%s", r.ID, tr, safeguards[i])
+			}
+			for _, tx := range []Text{tr.Recipient, tr.Details} {
+				if tx.De == "" || tx.En == "" || tx.De == tx.En {
+					t.Errorf("%s: transfer text %+v", r.ID, tx)
+				}
+			}
+		}
+	}
+	for id := range want {
+		t.Errorf("record %q missing", id)
+	}
+}
+
+// TestCoreCategories pins the categories that follow from the texts of
+// Recipients: none, only the account itself or encrypted copies give none.
+func TestCoreCategories(t *testing.T) {
+	want := map[string][]string{
+		"members":       {CategoryInternal},
+		"inbox_prompts": {},
+		"notifications": {},
+		"push_queue":    {},
+		"backups":       {},
+		"mail":          {CategoryProcessor},
+		"controller":    {CategoryInternal, CategoryAuthority},
+		"erasures":      {CategoryInternal},
+	}
+	for _, r := range Core.Records {
+		if w, ok := want[r.ID]; ok && !slices.Equal(r.RecipientCategories, w) {
+			t.Errorf("%s: categories %v, want %v", r.ID, r.RecipientCategories, w)
 		}
 	}
 }
