@@ -19,7 +19,8 @@
     "club": "Verein",
     "admin": "Verwaltung",
     "adminLabel": "Navigation der Verwaltung",
-    "modules": "Module"
+    "modules": "Module",
+    "erasures": "Löschungen"
   },
   "settings": {
     "title": "Einstellungen",
@@ -412,12 +413,34 @@
       "created": "Mitglied angelegt.",
       "saved": "Änderungen gespeichert.",
       "left": "Austritt gespeichert.",
-      "leftUntil": "Austritt gespeichert. Die Daten werden bis einschließlich {{date}} aufbewahrt und danach automatisch und endgültig gelöscht."
+      "leftUntil": "Austritt gespeichert. Die Daten werden bis einschließlich {{date}} aufbewahrt und danach automatisch und endgültig gelöscht.",
+      "erased": "Mitglied gelöscht. Die Module löschen seine Daten im Hintergrund; den Stand siehst du im Löschprotokoll."
     },
     "notFound": {
       "title": "Mitglied nicht gefunden",
       "text": "Dieses Mitglied gibt es nicht oder nicht mehr, zum Beispiel weil seine Aufbewahrungsfrist abgelaufen ist.",
       "back": "Zur Mitgliederliste"
+    },
+    "erase": {
+      "title": "Löschen auf Antrag",
+      "intro": "Verlangt die Person die Löschung ihrer Daten (Art. 17 DSGVO), löschst du sie hier sofort, ohne das Ende der Aufbewahrungsfrist abzuwarten. Vorher siehst du, was gelöscht wird und was bleibt.",
+      "start": "Mitglied löschen …",
+      "confirmTitle": "Mitglied endgültig löschen?",
+      "goes": "Gelöscht werden:",
+      "member": "das Mitglied mit allen Angaben im Kern",
+      "account": "sein Konto mit Passkeys, Anmeldungen und Rollen",
+      "modules": "seine Daten in diesen Modulen: {{modules}}",
+      "stays": "Erhalten bleibt:",
+      "retained": "was ein Modul gesetzlich aufbewahren muss, zum Beispiel das Bestandsbuch der Imkerei. Das Modul meldet nur, welche Aufzeichnungen das betrifft; das steht danach im Löschprotokoll.",
+      "audit": "die Einträge im Prüfprotokoll, ohne Namen",
+      "final": "Das lässt sich nicht rückgängig machen.",
+      "confirm": "Endgültig löschen",
+      "error": {
+        "self": "Nicht gelöscht: Das ist dein eigenes Mitglied. Bitte eine andere Person mit dem Recht für Datenschutzanfragen.",
+        "lastAdmin": "Nicht gelöscht: Das Konto dieser Person ist das letzte mit Administration. Gib die Administration zuerst einem anderen Konto.",
+        "forbidden": "Nicht gelöscht: Das Konto dieser Person hat Rollen, die du nicht entziehen darfst, zum Beispiel die Administration. Bitte eine Person mit Administration, die Löschung auszuführen.",
+        "gone": "Dieses Mitglied gibt es nicht mehr."
+      }
     }
   },
   "accounts": {
@@ -1061,7 +1084,8 @@
       "printOpen_one": "{{count}} Brief offen",
       "printOpen_other": "{{count}} Briefe offen",
       "printOpenError": "Offene Briefe konnten nicht gezählt werden.",
-      "modules": "Welche Module laufen, mit Speicher und Rechenzeit."
+      "modules": "Welche Module laufen, mit Speicher und Rechenzeit.",
+      "erasures": "Löschungen über Kern und Module: was noch offen ist und was geschah."
     },
     "club": {
       "title": "Verein",
@@ -1579,6 +1603,77 @@
       "generic": "Das hat nicht geklappt. Bitte versuche es erneut.",
       "rateLimited": "Du hast für diese Person in den letzten 24 Stunden schon drei Auskünfte angefordert. Die nächste kannst du ab {{time}} anfordern.",
       "rateLimitedLater": "Du hast für diese Person in den letzten 24 Stunden schon drei Auskünfte angefordert. Das ist eine Wartezeit, kein Fehler: Die nächste kannst du 24 Stunden nach der ersten dieser drei anfordern."
+    }
+  },
+  "erasures": {
+    "title": "Löschprotokoll",
+    "intro": "Wird ein Konto oder Mitglied endgültig gelöscht, löscht der Kern auch die Daten in den Modulen. Hier siehst du, was noch offen ist, und den Verlauf. Namen stehen hier nie, nur Kennungen.",
+    "loading": "Löschprotokoll wird geladen …",
+    "loadError": "Das Löschprotokoll ließ sich nicht laden.",
+    "retry": {
+      "button": "Jetzt erneut versuchen",
+      "hint": "Versucht alle offenen Teile sofort, statt die Pause nach einem Fehlversuch abzuwarten. Teile von entfernten Modulen warten weiter.",
+      "done_one": "{{count}} offener Teil wird jetzt versucht.",
+      "done_other": "{{count}} offene Teile werden jetzt versucht.",
+      "tooSoon": "Gerade erst versucht. Warte eine Minute und versuche es dann erneut."
+    },
+    "error": {
+      "forbidden": "Dafür fehlt dir die Berechtigung.",
+      "generic": "Das hat nicht geklappt. Bitte versuche es erneut."
+    },
+    "open": {
+      "title": "Offen ({{count}})",
+      "none": "Keine offenen Löschungen. Alles ist erledigt.",
+      "oldest": "Es werden die ältesten {{shown}} von {{count}} gezeigt.",
+      "waitingHint": "Teile, die auf ein entferntes Modul warten, erledigen sich erst, wenn das Modul wieder installiert oder mit seinen Daten entfernt ist.",
+      "toModules": "Zu den Modulen",
+      "since": "Grund: {{reason}} · seit {{time}}"
+    },
+    "state": {
+      "due": "wird als Nächstes versucht",
+      "waiting": "wartet auf das entfernte Modul",
+      "failing_one": "gescheitert ({{error}}), {{count}} Versuch, nächster Versuch {{time}}",
+      "failing_other": "gescheitert ({{error}}), {{count}} Versuche, nächster Versuch {{time}}"
+    },
+    "target": {
+      "account": "Konto {{id}}",
+      "member": "Mitglied {{id}}"
+    },
+    "reason": {
+      "admin": "von der Verwaltung gelöscht",
+      "member_erased": "Mitglied gelöscht",
+      "retention": "Aufbewahrungsfrist abgelaufen",
+      "request": "auf Antrag",
+      "restore": "nach Wiederherstellung erneut"
+    },
+    "part": {
+      "core": "Kern"
+    },
+    "errorClass": {
+      "unreachable": "nicht erreichbar",
+      "timeout": "Zeitüberschreitung",
+      "status_4xx": "vom Modul abgelehnt",
+      "status_5xx": "Fehler im Modul",
+      "invalid_response": "ungültige Antwort",
+      "checkpoint_busy": "Datenbank beschäftigt"
+    },
+    "history": {
+      "title": "Verlauf",
+      "none": "Noch keine Einträge.",
+      "older": "Ältere Einträge laden",
+      "olderError": "Ältere Einträge ließen sich nicht laden.",
+      "start_one": "Löschung begonnen ({{reason}}), {{count}} Modul",
+      "start_other": "Löschung begonnen ({{reason}}), {{count}} Module",
+      "partErased": "{{part}}: gelöscht",
+      "partFailed": "{{part}}: gescheitert ({{error}}), wird wiederholt",
+      "partRemoved": "{{part}}: Modul mit seinen Daten entfernt",
+      "done": "Löschung abgeschlossen",
+      "retry_one": "Erneut versucht: {{count}} Teil",
+      "retry_other": "Erneut versucht: {{count}} Teile",
+      "replay_one": "Nach Wiederherstellung: {{count}} Löschung erneut eingereiht",
+      "replay_other": "Nach Wiederherstellung: {{count}} Löschungen erneut eingereiht",
+      "retained": "Gesetzlich aufbewahrt: {{ids}}",
+      "retainedMore": "und {{count}} weitere"
     }
   }
 }

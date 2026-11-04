@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -24,6 +25,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/backup"
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/erasure"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/version"
 )
@@ -766,10 +768,22 @@ func runBackupRestore(ctx context.Context, args []string, env recoverEnv) int {
 
 	created := m.CreatedAt.UTC().Format(time.RFC3339)
 	fmt.Fprintf(env.stdout, "Restored the core backup of %s into %s.\n", created, dataDir)
+	replayed := -1
+	if before != "" {
+		if replayed, err = queueReplays(ctx, st, log, filepath.Join(before, "core.db"), filepath.Base(path), m.CreatedAt); err != nil {
+			errf("the backup is restored, but reading the erasures since the backup from %s failed: %v. "+
+				"Delete again by hand the members and accounts deleted since %s (docs/backup.md)", before, err, created)
+			return exitRuntime
+		}
+	}
+	if replayed >= 0 {
+		fmt.Fprintf(env.stdout, "Queued %d erasure(s) of members and accounts made since the backup; vos-core carries them out when it starts.\n", replayed)
+	}
 	fmt.Fprintf(env.stderr, `Next steps:
   1. Start vos-core again, e.g. sudo systemctl start vereinos.
-  2. Everything changed or deleted after %s is missing. Delete again what was deleted
-     since then (members, accounts, documents): the data protection law requires it (docs/backup.md).
+  2. Everything changed or deleted after %s is missing. vos-core erases members and accounts
+     deleted since then again by itself; delete other things again by hand (documents, data
+     in modules restored separately): the data protection law requires it (docs/backup.md).
 `, created)
 	if before != "" {
 		fmt.Fprintf(env.stderr, `  3. The previous data is in %s. It holds personal data: once everything works,
@@ -777,6 +791,57 @@ func runBackupRestore(ctx context.Context, args []string, env recoverEnv) int {
 `, before, before)
 	}
 	return 0
+}
+
+// queueReplays reads from the replaced database at old, if there is one,
+// every member.erase and account.delete recorded since the second the
+// backup was created (the snapshot follows that time, and entries carry
+// whole seconds), and queues them in st (erasure_replays), recorded as
+// erasure.replay_queued about the backup. vos-core erases them again at
+// its next start. It returns how many, -1 without an old database.
+func queueReplays(ctx context.Context, st *store.Store, log *audit.Log, old, backupName string, created time.Time) (int, error) {
+	prev, err := store.OpenReadOnly(ctx, old)
+	if errors.Is(err, fs.ErrNotExist) {
+		return -1, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	defer prev.Close()
+	// account.delete names the account as principal (auth).
+	rows, err := prev.DB().QueryContext(ctx, `SELECT CASE action WHEN 'member.erase' THEN 'member' ELSE 'account' END, target_id, max(at)
+		FROM audit_log
+		WHERE ((action = 'member.erase' AND target_type = 'member') OR (action = 'account.delete' AND target_type = 'principal'))
+			AND at >= ?
+		GROUP BY action, target_id`, created.UTC().Format(time.RFC3339))
+	if err != nil {
+		return 0, err
+	}
+	deleted := map[erasure.Target]time.Time{}
+	for rows.Next() {
+		var t erasure.Target
+		var at string
+		if err := rows.Scan(&t.Type, &t.ID, &at); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		when, err := time.Parse(time.RFC3339, at)
+		if err != nil {
+			rows.Close()
+			return 0, fmt.Errorf("audit entry about %s: %w", t.Type, err)
+		}
+		deleted[t] = when
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return 0, err
+	}
+	err = st.Tx(ctx, func(tx *sql.Tx) error {
+		return erasure.QueueReplaysTx(ctx, tx, log, cliActor, audit.Target{Type: "backup", ID: backupName}, deleted)
+	})
+	if err != nil {
+		return 0, err
+	}
+	return len(deleted), nil
 }
 
 // checkDataDir requires data_dir to exist as a directory of this user.

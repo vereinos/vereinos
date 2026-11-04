@@ -512,19 +512,26 @@ func (s *Service) DeleteAccount(ctx context.Context, sess Session, id string) er
 	if err != nil {
 		return err
 	}
-	by := audit.Actor{Type: audit.ActorUser, ID: sess.AccountID}
-	if err := s.roles.RemovePrincipal(ctx, by, acc.ID); err != nil {
+	// The administration deleting an account, even one of an active
+	// member, erases its data in the modules as well: with the account
+	// goes the pairwise subject, so nobody could reach that data later.
+	// The hook of SetBeforeAccountDelete does that for every reason.
+	return s.deleteAccount(ctx, audit.Actor{Type: audit.ActorUser, ID: sess.AccountID}, acc.ID, DisabledAdmin)
+}
+
+// deleteAccount withdraws the roles of the account id on behalf of by,
+// then deletes it with the hook of SetBeforeAccountDelete and records
+// account.delete with reason. It returns ErrLastAdmin,
+// access.ErrForbidden and ErrNotFound. It needs s.roles.
+func (s *Service) deleteAccount(ctx context.Context, by audit.Actor, id, reason string) error {
+	if err := s.roles.RemovePrincipal(ctx, by, id); err != nil {
 		return removeErr(err)
 	}
-	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
-		// The administration deleting an account, even one of an active
-		// member, erases its data in the modules as well: with the account
-		// goes the pairwise subject, so nobody could reach that data later.
-		// This line alone decides it for DeleteAccount.
-		if err := s.beforeDeleteTx(ctx, tx, acc.ID, DisabledAdmin); err != nil {
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		if err := s.beforeDeleteTx(ctx, tx, id, reason); err != nil {
 			return err
 		}
-		return s.deleteAccountTx(ctx, tx, by, acc.ID, DisabledAdmin)
+		return s.deleteAccountTx(ctx, tx, by, id, reason)
 	})
 	if errors.Is(err, ErrNotFound) {
 		return ErrNotFound
@@ -535,9 +542,97 @@ func (s *Service) DeleteAccount(ctx context.Context, sess Session, id string) er
 	return nil
 }
 
+// DeleteAccountAs deletes the account id as the system actor by, with
+// reason, like DeleteAccount but without a session: vos-core erases again
+// after a restore what the replaced database had deleted. The last account
+// holding admin stays (ErrLastAdmin); ErrNotFound if there is none.
+func (s *Service) DeleteAccountAs(ctx context.Context, by audit.Actor, id, reason string) error {
+	if by.Type != audit.ActorSystem {
+		return errors.New("auth: delete account as: only the system")
+	}
+	if !validUUID(id) {
+		return ErrNotFound
+	}
+	if s.roles == nil {
+		return errNoRoles
+	}
+	if _, err := s.Account(ctx, id); err != nil {
+		return err
+	}
+	return s.deleteAccount(ctx, by, id, reason)
+}
+
+// WithdrawMemberAccount prepares the erasure of the member memberID on
+// behalf of by (members.Service.SetPrepareEraseNow): if the member has an
+// account, it checks the rules of DeleteAccount and withdraws the
+// account's roles. It returns ErrSelf for the actor's own account,
+// access.ErrForbidden for a role by may not withdraw (held or, for a
+// locked account, remembered) and ErrLastAdmin for
+// the last account holding admin, in each case without changing anything.
+// A member without account passes. The fresh session is the caller's
+// check. DeleteMemberAccountTx then deletes the account.
+func (s *Service) WithdrawMemberAccount(ctx context.Context, by audit.Actor, memberID string) error {
+	acc, err := s.AccountOfMember(ctx, memberID)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if by.Type == audit.ActorUser && by.ID == acc.ID {
+		return ErrSelf
+	}
+	if s.roles == nil {
+		return errNoRoles
+	}
+	if err := s.roles.MayRemove(ctx, by, acc.ID); err != nil {
+		return removeErr(err)
+	}
+	if by.Type != audit.ActorSystem {
+		// A locked account keeps its roles only as remembered roles,
+		// which MayRemove does not see; erasing drops them for good.
+		locked, err := s.lockedRoles(ctx, acc.ID)
+		if err != nil {
+			return err
+		}
+		if len(locked) > 0 {
+			if err := s.roles.MayAssign(ctx, by, locked); err != nil {
+				return err
+			}
+		}
+	}
+	if err := s.roles.RemovePrincipal(ctx, by, acc.ID); err != nil {
+		return removeErr(err)
+	}
+	return nil
+}
+
+// DeleteMemberAccountTx deletes the account of the member memberID, if it
+// has one, in tx, the transaction that erases the member: it runs the hook
+// of SetBeforeAccountDelete and records account.delete with reason and by
+// as actor. WithdrawMemberAccount must have withdrawn its roles before.
+func (s *Service) DeleteMemberAccountTx(ctx context.Context, tx *sql.Tx, by audit.Actor, memberID, reason string) error {
+	var id string
+	err := tx.QueryRowContext(ctx, `SELECT id FROM accounts WHERE member_id = ?`, memberID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("auth: delete member account: %w", err)
+	}
+	if err := s.beforeDeleteTx(ctx, tx, id, reason); err != nil {
+		return err
+	}
+	if err := s.deleteAccountTx(ctx, tx, by, id, reason); err != nil {
+		return fmt.Errorf("auth: delete member account: %w", err)
+	}
+	return nil
+}
+
 // SetBeforeAccountDelete sets a hook that runs in the transaction of every
-// final deletion of an account (DeleteAccount, and PurgeExpired for the
-// accounts of erased members) before the row is deleted, with the reason
+// final deletion of an account (DeleteAccount, DeleteAccountAs,
+// DeleteMemberAccountTx, and PurgeExpired for the accounts of erased
+// members) before the row is deleted, with the reason
 // of the account.delete entry. An error keeps the account and writes no
 // entry. Call it before the service is used.
 func (s *Service) SetBeforeAccountDelete(hook func(ctx context.Context, tx *sql.Tx, accountID, reason string) error) {

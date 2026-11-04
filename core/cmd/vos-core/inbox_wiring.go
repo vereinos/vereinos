@@ -44,7 +44,8 @@ func eraseHooks(a *auth.Service, ib *inbox.Service, er *erasure.Service) func(ct
 		if err := ib.MemberErasedTx(ctx, tx, memberID); err != nil {
 			return err
 		}
-		return er.EnqueueTx(ctx, tx, erasure.Target{Type: erasure.TargetMember, ID: memberID}, members.EraseReasonRetention)
+		_, err := er.EnqueueTx(ctx, tx, erasure.Target{Type: erasure.TargetMember, ID: memberID}, members.EraseReasonRetention)
+		return err
 	}
 }
 

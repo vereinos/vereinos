@@ -29,7 +29,7 @@ type ListState =
   | { state: 'error' };
 
 /** Cross-page notices (router state). They never carry names. */
-export type MembersNotice = 'created';
+export type MembersNotice = 'created' | 'erased';
 
 /** Second line of a row and of the detail page: since, leaving on, left on. */
 export function MemberDates({ member }: { member: Member }) {
@@ -78,8 +78,8 @@ export function MembersPage() {
   // and drops it from the history entry so a reload does not repeat it.
   const incoming = (location.state as { notice?: MembersNotice } | null)?.notice;
   useEffect(() => {
-    if (incoming !== 'created') return;
-    setNotice(t('members.notice.created'));
+    if (incoming !== 'created' && incoming !== 'erased') return;
+    setNotice(t(`members.notice.${incoming}`));
     navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
   }, [incoming, location.pathname, location.search, navigate, t]);
 

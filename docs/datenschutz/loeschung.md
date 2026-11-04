@@ -9,8 +9,10 @@ Wird ein Konto oder ein Mitglied endgültig gelöscht, gibt der Kern die Löschu
 | Die Administration löscht ein Konto (`DELETE /api/v1/accounts/{id}`, Rückfrage „Konto endgültig löschen?“) | Konto im Kern, Daten des Kontos in allen Modulen, die sie haben können (siehe Ablauf) | `admin` |
 | Die tägliche Bereinigung löscht das gesperrte Konto eines gelöschten Mitglieds | wie oben | `member_erased` |
 | Die tägliche Bereinigung löscht ein Mitglied nach Ablauf der Frist ([Löschfrist](../mitglieder.md#löschfrist)) | nur der Teil im Kern; Module kennen keine Mitglieder, sein Konto folgt als eigene Löschung | `retention` |
+| Die Verwaltung löscht ein Mitglied auf Antrag (`POST /api/v1/members/{id}/erase`, [Löschen auf Antrag](../mitglieder.md#löschen-auf-antrag)), mit Recht `core.privacy.manage` und frischer Bestätigung | Mitglied und sein Konto sofort, in derselben Transaktion; zwei Löschungen (Mitglied: Teil im Kern; Konto: Kern und Module) | `request` |
+| Der Kern startet nach einer Wiederherstellung (`vos-core backup restore`) und löscht erneut, was die ersetzte Datenbank nach dem Backup gelöscht hatte (siehe [Nach einer Wiederherstellung](#nach-einer-wiederherstellung)) | wie oben, je nach Art | `restore` |
 
-Der Austritt allein löst nichts aus, erst die Löschung nach der Frist. Auch das Konto eines aktiven Mitglieds verliert beim Löschen durch die Administration seine Daten in den Modulen; das sagt die Rückfrage in der Oberfläche. Was ein Modul aus gesetzlicher Pflicht aufbewahren muss (Art. 17 Abs. 3 DSGVO), bleibt dort; das Modul meldet nur die Kennungen dieser Verarbeitungen.
+Der Austritt allein löst nichts aus, erst die Löschung nach der Frist oder auf Antrag. Auch das Konto eines aktiven Mitglieds verliert beim Löschen durch die Administration seine Daten in den Modulen; das sagt die Rückfrage in der Oberfläche. Was ein Modul aus gesetzlicher Pflicht aufbewahren muss (Art. 17 Abs. 3 DSGVO), bleibt dort; das Modul meldet nur die Kennungen dieser Verarbeitungen.
 
 ## Ablauf
 
@@ -31,41 +33,74 @@ Der Austritt allein löst nichts aus, erst die Löschung nach der Frist. Auch da
   - „Löschung ist nicht abgeschlossen“, wenn ein Teil seit mehr als einer Stunde offen ist und sein Modul (oder der Kern) gescheitert ist, mit der Zahl der Löschungen und den Modul-IDs. Der Text rät, unter Module nachzusehen, ob sie laufen; läuft ein Modul und die Meldung bleibt, liegt ein Fehler im Modul vor, der dem Anbieter gemeldet werden sollte.
   - „Löschung wartet auf ein entferntes Modul“, wenn ein Teil seit mehr als einer Stunde auf ein Modul ohne Route wartet. Der Text rät, das Modul wieder zu installieren und es, wenn es nicht mehr gebraucht wird, danach mit seinen Daten zu entfernen.
 
-  Ein Knopf „Jetzt erneut versuchen“ und eine Seite mit dem Löschprotokoll folgen später.
+  Beide Hinweise verlinken auf das Löschprotokoll (*Verwaltung → Löschungen*).
+
+## Löschprotokoll
+
+Unter *Verwaltung → Löschungen* (`/verwaltung/loeschungen`, Recht `core.accounts.manage`) sehen Admins:
+
+- **Offen:** jede offene Löschung mit Kennung, Art und ID des Gelöschten, Grund und Zeitpunkt, und je Teil den Zustand: `due` (wird als Nächstes versucht), `failing` (gescheitert, mit Fehlerklasse, Zahl der Versuche und nächstem Versuch) oder `waiting` (wartet auf ein Modul ohne Route). Gezeigt werden höchstens die ältesten 200 Löschungen, dazu die Gesamtzahl.
+- **Verlauf:** die Einträge `erasure.*` aus dem Prüfprotokoll, neueste zuerst, mit Aktion, Zeit, Ziel und Details, darunter die Kennungen `retained`, die ein Modul aus gesetzlicher Pflicht behält.
+- **„Jetzt erneut versuchen“:** macht alle offenen Teile des Kerns und der Module mit Route sofort fällig und weckt den Hintergrundprozess. Die Zahl der Versuche bleibt, die Pause nach dem nächsten Fehlversuch wächst also weiter. Teile von Modulen ohne Route warten weiter. Ein zweiter Klick innerhalb einer Minute wird abgelehnt (`429 too_soon`). Eine frische Bestätigung ist nicht nötig, denn der Knopf löscht nichts Neues.
+
+Die API dazu:
+
+| Aufruf | Ergebnis |
+|--------|----------|
+| `GET /api/v1/erasures?before=<seq>&limit=50` | `{"open": [...], "open_total": n, "history": [...]}`; `history` blättert mit `before` = kleinste `seq` der vorigen Seite, `limit` höchstens 200 |
+| `POST /api/v1/erasures/retry` | `200 {"parts": n}`, Prüfprotokoll `erasure.retry`; innerhalb von 60 Sekunden nach dem letzten Aufruf `429 too_soon` mit `Retry-After` |
+
+Ein offener Teil in `open[].parts[]`: `part`, `state`, `attempts`, `last_error` (Fehlerklasse oder `null`), `next_attempt_at`. Ein Eintrag in `history[]`: `seq`, `action`, `at`, `target` (`{"type", "id"}` oder `null`), `details`. Die paarweise Kennung (`subject`) gibt die API nie aus, Namen auch nicht.
+
+## Nach einer Wiederherstellung
+
+Ein Backup enthält, was seit seiner Erstellung gelöscht wurde. Damit eine Wiederherstellung des Kerns gelöschte Personen nicht zurückbringt, holt der Kern diese Löschungen nach:
+
+1. `vos-core backup restore` öffnet nach dem Einspielen die ersetzte Datenbank `before-restore-<zeit>/core.db` nur lesend, falls es sie gibt. Daraus übernimmt es jede Löschung (`member.erase`, `account.delete`), die ab der Sekunde der Erstellung des Backups protokolliert wurde, in die Tabelle `erasure_replays`, schreibt `erasure.replay_queued` und gibt die Zahl aus. Die Sekunde der Erstellung zählt mit, weil Backup-Zeit und Prüfprotokoll nur ganze Sekunden kennen und die Datenbankkopie erst nach dieser Zeit entsteht; eine Löschung, die schon im Backup steckt, wird dabei höchstens ein zweites Mal eingereiht und ändert nichts. Gibt es keine ersetzte Datenbank (Wiederherstellung in ein leeres Datenverzeichnis), ändert sich nichts.
+2. Beim nächsten Start arbeitet der Kern die Tabelle ab, bevor der Hintergrundprozess das erste Mal läuft, als `system/erasure` mit Grund `restore`, zuerst die Konten:
+   - Konto noch vorhanden: Rollen entziehen, Konto löschen, Löschung einreihen (`account.delete` mit `reason=restore`).
+   - Konto nicht mehr vorhanden: nur die Löschung einreihen, damit die Module löschen.
+   - Mitglied noch vorhanden: löschen wie auf Antrag, samt Konto (`member.erase` mit `reason=restore`).
+   - Mitglied nicht mehr vorhanden: nichts.
+3. Eine erledigte Zeile wird gelöscht, mit der eingereihten Löschung in derselben Transaktion. Ist das Konto das letzte mit `admin`, bleibt die Zeile (und das Mitglied des Kontos) stehen; das Protokoll meldet das ohne ID, und der nächste Start versucht es erneut, sobald ein anderes Konto `admin` hat.
+
+Andere Löschungen seit dem Backup (etwa Dokumente im Postfach) holt der Kern nicht nach; `vos-core backup restore` weist darauf hin. Der Ordner `before-restore-<zeit>/` bleibt wie bisher Aufgabe der Administration ([Backup](../backup.md)).
 
 ## Verarbeitung
 
 **Zweck:** Nachweis und Durchsetzung der Löschung (Art. 5 Abs. 2, Art. 17, Art. 19 DSGVO).
 
-**Betroffene:** Personen, deren Konto oder Mitgliedschaft endgültig gelöscht wird.
+**Betroffene:** Personen, deren Konto oder Mitgliedschaft endgültig gelöscht wird, auch erneut nach einer Wiederherstellung.
 
-**Datenarten:** Tabelle `erasures`: zufällige Kennung, Art und Kennung des Gelöschten (`account` mit Konto-ID oder `member` mit Mitglieds-ID), Grund, Zeitpunkt. Tabelle `erasure_parts`: Teil (`core` oder Modul-ID), paarweise Kennung beim Modul (Pseudonym), Zahl der Versuche, nächster Versuch, Fehlerklasse und Zeitpunkt des ersten Fehlversuchs. Tabelle `erasure_kept_modules`: Modul-ID und Zeitpunkt, zu dem seine Route verschwand (keine personenbezogenen Daten). Keine Namen, keine Inhalte aus den Modulen.
+**Datenarten:** Tabelle `erasures`: zufällige Kennung, Art und Kennung des Gelöschten (`account` mit Konto-ID oder `member` mit Mitglieds-ID), Grund, Zeitpunkt. Tabelle `erasure_parts`: Teil (`core` oder Modul-ID), paarweise Kennung beim Modul (Pseudonym), Zahl der Versuche, nächster Versuch, Fehlerklasse und Zeitpunkt des ersten Fehlversuchs. Tabelle `erasure_kept_modules`: Modul-ID und Zeitpunkt, zu dem seine Route verschwand (keine personenbezogenen Daten). Tabelle `erasure_replays`: Art (`account` oder `member`) und ID des nach dem Backup Gelöschten und der Zeitpunkt der Löschung, nur nach einer Wiederherstellung. Keine Namen, keine Inhalte aus den Modulen.
 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. c DSGVO (Pflicht zur Löschung und zum Nachweis).
 
-**Frist:** bis zur Erledigung. Jeder Teil wird gelöscht, sobald er erledigt ist, die Löschung mit ihrem letzten Teil. Die Tabelle ist im Normalfall leer. Wartet ein Teil auf ein entferntes Modul, bleibt seine Kennung, bis das Modul wieder installiert oder mit seinen Daten entfernt ist; solange liegen auch die Daten der Person dort.
+**Frist:** bis zur Erledigung. Jeder Teil wird gelöscht, sobald er erledigt ist, die Löschung mit ihrem letzten Teil. Die Tabelle ist im Normalfall leer. Eine Zeile in `erasure_replays` wird gelöscht, sobald ihre Löschung eingereiht ist (beim nächsten Start nach der Wiederherstellung); nur die des letzten Kontos mit `admin` bleibt bis dahin. Wartet ein Teil auf ein entferntes Modul, bleibt seine Kennung, bis das Modul wieder installiert oder mit seinen Daten entfernt ist; solange liegen auch die Daten der Person dort.
 
 **Empfänger:** die installierten Module, nur die paarweise Kennung des Kontos bei genau diesem Modul.
 
-**Technik:** Migration `0028_erasure.sql`, Paket `core/internal/erasure`, Aufrufe über `core/internal/modcall`.
+**Technik:** Migrationen `0028_erasure.sql` und `0029_erasure_replays.sql`, Paket `core/internal/erasure`, Aufrufe über `core/internal/modcall`.
 
 ## Prüfprotokoll
 
-Alle Einträge haben den Auslöser `system/erasure` und als Ziel `account/<konto-id>` bzw. `member/<mitglieds-id>`. Kennungen bei Modulen, Namen oder Adressen der Module stehen nie darin.
+Die Einträge `erasure.start`, `erasure.part` und `erasure.done` haben den Auslöser `system/erasure` und als Ziel `account/<konto-id>` bzw. `member/<mitglieds-id>`. Kennungen bei Modulen, Namen oder Adressen der Module stehen nie darin.
 
 | Aktion | Details |
 |--------|---------|
-| `erasure.start` | `reason` (`admin`, `member_erased`, `retention`), `modules` = Zahl der Module; in derselben Transaktion wie das Löschen |
+| `erasure.start` | `reason` (`admin`, `member_erased`, `retention`, `request`, `restore`), `modules` = Zahl der Module; in derselben Transaktion wie das Löschen |
 | `erasure.part` | `part` (`core` oder Modul-ID), `result` = `erased`, `failed` oder `removed` (nur nach einem erfolgreichen Entfernen des Moduls mit seinen Daten); bei `erased` eines Moduls `retained` = Kennungen aus `/vos/records`, deren Daten aus gesetzlicher Pflicht bleiben, kommagetrennt (leer, wenn nichts bleibt; eine lange Liste geht in `retained_2` … `retained_5` weiter, darüber hinaus nur die Zahl in `retained_more`); bei `failed` `error` = Fehlerklasse. `failed` wird nur beim ersten Fehlversuch eines Teils geschrieben, nicht bei jeder Wiederholung |
 | `erasure.done` | keine; alle Teile sind erledigt |
+| `erasure.retry` | Auslöser `user/<konto-id>`, kein Ziel; `parts` = Zahl der fällig gemachten Teile („Jetzt erneut versuchen“) |
+| `erasure.replay_queued` | Auslöser `system/cli`, Ziel `backup/<datei>`; `count` = Zahl der nach der Wiederherstellung erneut einzureihenden Löschungen |
 
 Die Einträge bleiben bis zum Ende der Frist des [Prüfprotokolls](pruefprotokoll.md), wie `account.delete`.
 
 ## Grenzen
 
-- **Backups** enthalten gelöschte Daten bis zum Ende ihrer eigenen Frist ([Backup](backup.md)). Nach einer Wiederherstellung müssen Löschungen seit dem Zeitpunkt des Backups erneut ausgeführt werden; der Kern holt sie noch nicht selbst nach.
+- **Backups** enthalten gelöschte Daten bis zum Ende ihrer eigenen Frist ([Backup](backup.md)). Nach einer Wiederherstellung des Kerns holt der Kern gelöschte Konten und Mitglieder selbst nach ([Nach einer Wiederherstellung](#nach-einer-wiederherstellung)), aber nur, wenn die ersetzte Datenbank im Ordner `before-restore-<zeit>/` liegt. Nach der **Wiederherstellung eines Moduls** (`vos-supervisor backup restore`) holt niemand die Löschungen seit dessen Backup nach; die Administration muss die Konten aus den Einträgen `account.delete` seit diesem Zeitpunkt selbst ermitteln.
 - **Daten im Browser** (etwa die Offline-Warteschlange der Imkerei) erreicht der Kern nicht.
-- **Sofortiges Löschen eines Mitglieds auf Antrag** vor Ablauf der Frist ist noch nicht enthalten; es wird dieselbe Warteschlange nutzen.
+- **Den Antrag auf Löschung** stellt heute die Verwaltung für das Mitglied, nicht das Mitglied selbst unter „Meine Daten“. Welche Daten ein Modul aus gesetzlicher Pflicht behält, sieht die Rückfrage vorher nicht (dafür müsste sich `/vos/records` ändern); das Löschprotokoll zeigt es danach als `retained`.
 - Ein Modul, das dauerhaft nicht antwortet, behält die Daten, bis es wieder antwortet oder mit seinen Daten entfernt wird. Der Hinweis auf dem Schreibtisch macht das sichtbar.
 - **Vor dieser Version entfernte Module:** Die Migration übernimmt jedes Modul ohne Anmeldung, zu dem ein Antrag `module.remove_requested` im Prüfprotokoll steht. Ausgelassen wird es nur, wenn nach dem letzten Antrag ein Auftrag „Entfernen mit Daten löschen“ erfolgreich beendet wurde (`module.job_finished`); ein gescheiterter oder nicht gemeldeter Auftrag kann Daten hinterlassen haben. Ist dieser Eintrag schon gelöscht (Frist des Prüfprotokolls) oder wurde das Modul nur auf der Kommandozeile entfernt, kennt der Kern es nicht; Löschungen erreichen es erst wieder, wenn es installiert ist.
 - Das Ende eines Auftrags „Entfernen mit Daten löschen“ erfährt der Kern nur, solange er läuft und die Oberfläche die Aufträge abfragt. Startet er dazwischen neu, warten die Teile des Moduls weiter (der sichere Fall); erneutes Entfernen mit Daten oder eine Neuinstallation schließt sie.

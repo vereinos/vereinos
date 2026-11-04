@@ -26,6 +26,7 @@ type fakeRoles struct {
 	mayErr       error
 	assignErr    error
 	removed      []string
+	mayAssigned  [][]string
 }
 
 func (f *fakeRoles) RemovePrincipal(ctx context.Context, _ audit.Actor, id string) error {
@@ -56,7 +57,10 @@ func (f *fakeRoles) RolesOf(ctx context.Context, id string) ([]string, error) {
 
 func (f *fakeRoles) MayRemove(context.Context, audit.Actor, string) error { return f.mayRemoveErr }
 
-func (f *fakeRoles) MayAssign(context.Context, audit.Actor, []string) error { return f.mayErr }
+func (f *fakeRoles) MayAssign(_ context.Context, _ audit.Actor, ids []string) error {
+	f.mayAssigned = append(f.mayAssigned, slices.Clone(ids))
+	return f.mayErr
+}
 
 func (f *fakeRoles) AssignAs(ctx context.Context, _ audit.Actor, id, role string) error {
 	if f.assignErr != nil {

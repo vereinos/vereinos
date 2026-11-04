@@ -101,15 +101,17 @@ type Record struct {
 // Filter selects records for List. Zero fields do not filter. Since is
 // inclusive, Until exclusive; entries carry whole seconds. BeforeSeq > 0
 // returns only records older than that sequence number (paging).
+// ActionPrefix selects the actions that start with it, e.g. "erasure.".
 type Filter struct {
-	ActorID    string
-	TargetType string
-	TargetID   string
-	Action     string
-	Since      time.Time
-	Until      time.Time
-	BeforeSeq  int64
-	Limit      int
+	ActorID      string
+	TargetType   string
+	TargetID     string
+	Action       string
+	ActionPrefix string
+	Since        time.Time
+	Until        time.Time
+	BeforeSeq    int64
+	Limit        int
 }
 
 // Log is the audit log. It is safe for concurrent use.
@@ -245,6 +247,10 @@ func (l *Log) List(ctx context.Context, f Filter) ([]Record, error) {
 	}
 	if f.Action != "" {
 		add("action = ?", f.Action)
+	}
+	if f.ActionPrefix != "" {
+		where = append(where, "substr(action, 1, ?) = ?")
+		args = append(args, utf8.RuneCountInString(f.ActionPrefix), f.ActionPrefix)
 	}
 	if !f.Since.IsZero() {
 		add("at >= ?", formatTime(ceilSecond(f.Since)))

@@ -139,6 +139,9 @@ type Service struct {
 	interval time.Duration
 	kick     chan struct{}
 	run      sync.Mutex
+	// retryMu guards lastRetry, the time of the last Retry.
+	retryMu   sync.Mutex
+	lastRetry time.Time
 }
 
 // New returns a Service.
@@ -169,37 +172,64 @@ var errTarget = errors.New("erasure: invalid target")
 // its data, read in tx, with the pairwise subject. It records
 // erasure.start with reason and the number of modules, and wakes the
 // worker. An error must abort tx, so nothing is deleted without its
-// erasure.
-func (s *Service) EnqueueTx(ctx context.Context, tx *sql.Tx, t Target, reason string) error {
-	if (t.Type != TargetAccount && t.Type != TargetMember) || t.ID == "" {
-		return errTarget
+// erasure. A replay of t left by a restore (erasure_replays) is done with
+// it and goes. It returns the id of the erasure.
+func (s *Service) EnqueueTx(ctx context.Context, tx *sql.Tx, t Target, reason string) (string, error) {
+	if err := t.check(); err != nil {
+		return "", err
 	}
 	var modules []string
 	if t.Type == TargetAccount {
 		var err error
 		if modules, err = modulesWithDataTx(ctx, tx); err != nil {
-			return fmt.Errorf("erasure: enqueue: %w", err)
+			return "", fmt.Errorf("erasure: enqueue: %w", err)
 		}
 	}
 	id, now := newID(), formatTime(s.now())
 	if _, err := tx.ExecContext(ctx, `INSERT INTO erasures (id, target_type, target_id, reason, created_at) VALUES (?, ?, ?, ?, ?)`,
 		id, t.Type, t.ID, reason, now); err != nil {
-		return fmt.Errorf("erasure: enqueue: %w", err)
+		return "", fmt.Errorf("erasure: enqueue: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO erasure_parts (erasure_id, part, next_attempt_at) VALUES (?, ?, ?)`, id, PartCore, now); err != nil {
-		return fmt.Errorf("erasure: enqueue: %w", err)
+		return "", fmt.Errorf("erasure: enqueue: %w", err)
 	}
 	for _, m := range modules {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO erasure_parts (erasure_id, part, subject, next_attempt_at) VALUES (?, ?, ?, ?)`,
 			id, m, s.subjects.Subject(m, t.ID), now); err != nil {
-			return fmt.Errorf("erasure: enqueue: %w", err)
+			return "", fmt.Errorf("erasure: enqueue: %w", err)
 		}
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM erasure_replays WHERE target_type = ? AND target_id = ?`, t.Type, t.ID); err != nil {
+		return "", fmt.Errorf("erasure: enqueue: %w", err)
+	}
 	if _, err := s.log.AppendTx(ctx, tx, entry(ActionStart, t, map[string]string{"reason": reason, "modules": strconv.Itoa(len(modules))})); err != nil {
-		return fmt.Errorf("erasure: enqueue: %w", err)
+		return "", fmt.Errorf("erasure: enqueue: %w", err)
 	}
 	s.Kick()
+	return id, nil
+}
+
+func (t Target) check() error {
+	if (t.Type != TargetAccount && t.Type != TargetMember) || t.ID == "" {
+		return errTarget
+	}
 	return nil
+}
+
+// ModulesWithData returns, sorted, the modules an erasure of an account
+// queued now would get a part for: those with a route and those whose
+// route went away without their data being deleted.
+func (s *Service) ModulesWithData(ctx context.Context) ([]string, error) {
+	var out []string
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		var err error
+		out, err = modulesWithDataTx(ctx, tx)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("erasure: modules with data: %w", err)
+	}
+	return out, nil
 }
 
 // modulesWithDataTx returns, sorted, the modules that may hold data of an

@@ -170,12 +170,14 @@ sudo systemctl start vereinos
 2. Das Backup wird vollständig geprüft wie bei `verify` und dabei in einen privaten Ordner `<data_dir>/.restore-…/` entpackt. Ist das Schema neuer als das Programm: Exit-Code 2 „update vos-core first“.
 3. Gibt es schon Daten (`core.db`, `core.key` oder `inbox/`), ist `--replace` Pflicht (sonst Exit-Code 2). Dann verschiebt der Befehl `core.db`, `core.db-wal`, `core.db-shm`, `core.key` und `inbox/` nach `<data_dir>/before-restore-<zeit>/` (`0700`), **gelöscht wird nichts**.
 4. Die Dateien aus dem Backup kommen per Umbenennen an ihren Platz, dann öffnet der Befehl die Datenbank. Ein älteres Schema migriert dabei vorwärts wie beim Start.
-5. Er schreibt `backup.restore` ins Prüfprotokoll (Ziel `backup/<dateiname>`, Details `created_at` des Backups und `schema_version`) und nennt die nächsten Schritte.
+5. Er schreibt `backup.restore` ins Prüfprotokoll (Ziel `backup/<dateiname>`, Details `created_at` des Backups und `schema_version`).
+6. Gibt es `before-restore-<zeit>/core.db`, öffnet er sie nur lesend und übernimmt jede Löschung von Mitgliedern und Konten (`member.erase`, `account.delete`), die dort nach `created_at` des Backups steht, in die Tabelle `erasure_replays`. Er schreibt `erasure.replay_queued` (Ziel `backup/<dateiname>`, Detail `count`) und gibt die Zahl aus. Beim nächsten Start löscht der Kern diese Mitglieder und Konten erneut, bevor er etwas anderes tut (siehe [Löschung über Kern und Module](datenschutz/loeschung.md#nach-einer-wiederherstellung)). Lässt sich die alte Datenbank nicht lesen, endet der Befehl mit Exit-Code 1; das Backup ist dann schon eingespielt, die Löschungen müssen von Hand erneut ausgeführt werden.
+7. Er nennt die nächsten Schritte.
 
 In allen Fehlerfällen bis Schritt 3 bleibt `data_dir` unverändert. Danach:
 
 - **Kern starten** (`sudo systemctl start vereinos`) und anmelden.
-- **Alles nach dem Zeitpunkt des Backups fehlt**: Änderungen, neue Mitglieder, Dokumente. Auch **Löschungen** seit diesem Zeitpunkt sind rückgängig gemacht. Gelöschte Mitglieder, Konten und Dokumente müssen erneut gelöscht werden; das verlangt der Datenschutz (Art. 17 DSGVO). Welche es waren, zeigt das Prüfprotokoll im alten Stand (`before-restore-<zeit>/core.db`) mit den Einträgen `member.erase` und `account.delete`.
+- **Alles nach dem Zeitpunkt des Backups fehlt**: Änderungen, neue Mitglieder, Dokumente. Auch **Löschungen** seit diesem Zeitpunkt sind rückgängig gemacht. Gelöschte Mitglieder und Konten löscht der Kern beim Start selbst erneut (Schritt 6, nur mit `before-restore-<zeit>/core.db`); den Stand zeigt das Löschprotokoll unter *Verwaltung → Löschungen*. Gelöschte Dokumente und alles, was ohne alten Stand wiederhergestellt wurde, müssen von Hand erneut gelöscht werden; das verlangt der Datenschutz (Art. 17 DSGVO). Welche Mitglieder und Konten es waren, zeigt sonst das Prüfprotokoll im alten Stand mit den Einträgen `member.erase` und `account.delete`.
 - **`before-restore-<zeit>/` löschen**, sobald alles läuft: Der Ordner enthält personenbezogene Daten. Der Befehl nennt das passende `rm -r`.
 
 `vos-core audit verify` und `vos-core inbox verify` melden danach einen intakten Stand, denn `core.key` kommt aus demselben Backup. Codes der Authenticator-Apps gelten weiter.
