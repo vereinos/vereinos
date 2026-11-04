@@ -49,10 +49,12 @@ type pendingJobs struct {
 // rekeyed: the core stored a new client secret for the job. superseded:
 // the supervisor accepted a newer job for the module; it runs one job at
 // a time, so this one has ended, and cleaning up after it would undo the
-// newer one.
+// newer one. added is when the core took the job, after it dropped the
+// route of a removed module.
 type pendingJob struct {
 	id, module, action, requestedBy string
 	rekeyed, superseded             bool
+	added                           time.Time
 }
 
 func (p *pendingJobs) add(j pendingJob) {
@@ -232,7 +234,14 @@ func (h *handler) recordEnd(r *http.Request, j Job) {
 	}
 	// Even a superseded job has deleted the data once it succeeded.
 	if j.Action == ActionRemove && j.Purge && j.State == JobSucceeded && j.FinishedAt != nil && h.opts.Purged != nil {
-		if err := h.opts.Purged(context.WithoutCancel(r.Context()), j.Module, *j.FinishedAt); err != nil {
+		// A job that ends before the core drops the route, or a supervisor
+		// clock behind ours, would report a time before the route went
+		// away; the data is gone either way, so the later time counts.
+		finished := *j.FinishedAt
+		if p.added.After(finished) {
+			finished = p.added
+		}
+		if err := h.opts.Purged(context.WithoutCancel(r.Context()), j.Module, finished); err != nil {
 			h.log.ErrorContext(r.Context(), "modules api: closing the erasures of a purged module failed; they wait until the module is installed again", "module", j.Module, "err", err)
 		}
 	}
@@ -416,7 +425,7 @@ func (h *handler) start(w http.ResponseWriter, r *http.Request, p access.Princip
 		}
 	}
 	h.pending.add(pendingJob{id: j.ID, module: j.Module, action: j.Action, requestedBy: p.ID,
-		rekeyed: in.SignIn != nil && !signInFailed})
+		rekeyed: in.SignIn != nil && !signInFailed, added: time.Now()})
 	h.log.InfoContext(r.Context(), "modules api: job started", "job", j.ID, "module", in.Module, "action", in.Action, "purge", in.Purge)
 	writeJSON(w, http.StatusAccepted, struct {
 		Job jobJSON `json:"job"`

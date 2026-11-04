@@ -99,8 +99,9 @@ type Options struct {
 	// Audit records the jobs that install and remove modules; required.
 	Audit Auditor
 	// Purged is told once a remove with purge that this core started has
-	// succeeded at finished: the data of module id is gone. Nil means
-	// nobody listens.
+	// succeeded at finished: the data of module id is gone. finished is
+	// never before the core took the job and dropped the route. Nil
+	// means nobody listens.
 	Purged func(ctx context.Context, id string, finished time.Time) error
 	// Logger nil means slog.Default().
 	Logger *slog.Logger

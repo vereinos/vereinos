@@ -58,15 +58,21 @@ BEGIN
 END;
 
 -- Modules removed before this migration: the last remove request of a
--- module without a client now, if it kept the data. Older ones are gone
--- with the retention of the audit log (docs/datenschutz/loeschung.md,
--- Grenzen).
+-- module without a client now, unless a remove with purge succeeded after
+-- it. A purge that failed or never reported its end may have left the
+-- data, so the module counts as kept. Older ones are gone with the
+-- retention of the audit log (docs/datenschutz/loeschung.md, Grenzen).
 INSERT INTO erasure_kept_modules (module_id, since)
 SELECT a.target_id, coalesce(strftime('%Y-%m-%dT%H:%M:%SZ', a.at), strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 FROM audit_log a
 WHERE a.action = 'module.remove_requested' AND a.target_type = 'module'
-	AND json_extract(a.details, '$.purge') = 'false'
 	AND a.target_id GLOB '[a-z][a-z0-9-]*'
 	AND a.target_id NOT IN (SELECT id FROM oidc_clients)
 	AND a.seq = (SELECT max(b.seq) FROM audit_log b
-		WHERE b.action = 'module.remove_requested' AND b.target_type = 'module' AND b.target_id = a.target_id);
+		WHERE b.action = 'module.remove_requested' AND b.target_type = 'module' AND b.target_id = a.target_id)
+	AND NOT EXISTS (SELECT 1 FROM audit_log f
+		WHERE f.action = 'module.job_finished' AND f.target_type = 'module' AND f.target_id = a.target_id
+			AND f.seq > a.seq
+			AND json_extract(f.details, '$.action') = 'remove'
+			AND json_extract(f.details, '$.result') = 'succeeded'
+			AND json_extract(f.details, '$.purge') = 'true');

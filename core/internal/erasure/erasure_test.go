@@ -750,16 +750,39 @@ func TestStuck(t *testing.T) {
 	}
 }
 
-// Modules removed before the migration with their data kept come from
-// the last remove request in the audit log.
+// Modules removed before the migration come from the last remove request
+// in the audit log; only a remove with purge that succeeded after it
+// leaves a module out.
 func TestMigrationKeepsRemovedModules(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	for _, r := range []struct{ id, purge string }{
-		{"kept", "false"}, {"purged", "false"}, {"purged", "true"}, {"back", "false"},
+	request := func(purge string) audit.Entry {
+		return audit.Entry{Action: "module.remove_requested", Details: map[string]string{"purge": purge}}
+	}
+	finished := func(action, result, purge string) audit.Entry {
+		return audit.Entry{Action: "module.job_finished", Details: map[string]string{"action": action, "result": result, "purge": purge}}
+	}
+	for _, r := range []struct {
+		id string
+		e  audit.Entry
+	}{
+		{"kept", request("false")},
+		{"kept", finished("remove", "succeeded", "false")},
+		{"purged", request("false")},
+		{"purged", request("true")},
+		{"purged", finished("remove", "succeeded", "true")},
+		{"failed", request("true")},
+		{"failed", finished("remove", "failed", "true")},
+		{"unreported", request("true")},
+		// The purge belongs to an earlier request; the last one kept the data.
+		{"earlier", request("true")},
+		{"earlier", finished("remove", "succeeded", "true")},
+		{"earlier", request("false")},
+		{"back", request("false")},
 	} {
-		if _, err := e.log.Append(ctx, audit.Entry{Actor: audit.Actor{Type: audit.ActorUser, ID: "a"}, Action: "module.remove_requested",
-			Target: audit.Target{Type: "module", ID: r.id}, Details: map[string]string{"purge": r.purge}}); err != nil {
+		r.e.Actor = audit.Actor{Type: audit.ActorUser, ID: "a"}
+		r.e.Target = audit.Target{Type: "module", ID: r.id}
+		if _, err := e.log.Append(ctx, r.e); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -786,7 +809,7 @@ func TestMigrationKeepsRemovedModules(t *testing.T) {
 		}
 		kept = append(kept, id)
 	}
-	if !slices.Equal(kept, []string{"kept"}) {
+	if !slices.Equal(kept, []string{"earlier", "failed", "kept", "unreported"}) {
 		t.Fatalf("kept modules = %q", kept)
 	}
 }
