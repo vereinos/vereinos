@@ -11,6 +11,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"strings"
 	"sync"
@@ -493,6 +495,94 @@ func TestWithoutSignIn(t *testing.T) {
 	}
 	if resp := c.do("GET", "/nothing", nil, nil); resp.StatusCode != 404 {
 		t.Fatalf("/nothing: %d", resp.StatusCode)
+	}
+}
+
+// TestIssuerFromDiscovery: without VOS_OIDC_ISSUER the module takes the
+// issuer from the discovery document of the back channel. Until that
+// answers, every call gets the one 401 of the SDK, and after a failure
+// the document is asked for again only after 5 s.
+func TestIssuerFromDiscovery(t *testing.T) {
+	core := fakecore.New(t, issuer, "chat", secret)
+	var mu sync.Mutex
+	discoveryDown, discoveries := true, 0
+	backend, err := url.Parse(core.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(backend)
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/.well-known/openid-configuration" {
+			mu.Lock()
+			discoveries++
+			down := discoveryDown
+			mu.Unlock()
+			if down {
+				http.Error(w, "starting", http.StatusServiceUnavailable)
+				return
+			}
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(front.Close)
+	cfg, err := config.Load(func(k string) string {
+		return map[string]string{"VOS_MODULE_ID": "chat", "VOS_CORE_URL": front.URL, "VOS_CHAT_DATA_DIR": t.TempDir()}[k]
+	}, nil)
+	if err != nil || cfg.Issuer != "" {
+		t.Fatalf("config %+v, %v", cfg, err)
+	}
+	var clockMu sync.Mutex
+	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return now
+	}
+	advance := func(d time.Duration) {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		now = now.Add(d)
+	}
+	a, err := newApp(context.Background(), cfg, options{client: front.Client(), now: clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.close()
+	c := newClient(t, newServer(t, a.handler))
+	health := func() (int, string) {
+		t.Helper()
+		resp := c.do("GET", "/vos/health", nil, nil, "Authorization", "Bearer "+core.CallToken("GET", "/vos/health", clock()))
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(raw)
+	}
+	asked := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return discoveries
+	}
+
+	if status, body := health(); status != 401 || body != "unauthorized\n" {
+		t.Fatalf("issuer unknown: %d %q", status, body)
+	}
+	if asked() != 1 {
+		t.Fatalf("discovery asked %d times, want 1", asked())
+	}
+	mu.Lock()
+	discoveryDown = false
+	mu.Unlock()
+	advance(5*time.Second - time.Nanosecond)
+	if status, body := health(); status != 401 || body != "unauthorized\n" || asked() != 1 {
+		t.Fatalf("within 5 s of the failure: %d %q, discovery asked %d times", status, body, asked())
+	}
+	advance(time.Nanosecond)
+	if status, body := health(); status != 200 || asked() != 2 {
+		t.Fatalf("after 5 s: %d %q, discovery asked %d times", status, body, asked())
+	}
+	// The issuer holds; the document is not asked for again.
+	advance(time.Hour)
+	if status, _ := health(); status != 200 || asked() != 2 {
+		t.Fatalf("later: %d, discovery asked %d times", status, asked())
 	}
 }
 

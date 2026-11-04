@@ -8,23 +8,18 @@
 package login
 
 import (
-	"context"
-	"crypto/rand"
-	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/subject"
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
 const (
@@ -34,7 +29,6 @@ const (
 	StateTTL = 10 * time.Minute
 
 	exchangeTimeout = 10 * time.Second
-	maxTokenResp    = 64 << 10
 
 	// maxSessionCookieLen bounds the session cookie. Ours have 43
 	// characters (random); a longer value is refused without hashing it
@@ -55,22 +49,23 @@ type Settings struct {
 type Service struct {
 	settings Settings
 	store    *store.Store
-	verifier *vostoken.Verifier
+	keys     vosauth.Keys
 	client   *http.Client
 	now      func() time.Time
 	secure   bool
 }
 
-// New returns the sign-in; client calls the core's token endpoint (nil:
-// a client with a time limit), now is the clock (nil: time.Now).
-func New(s Settings, st *store.Store, v *vostoken.Verifier, client *http.Client, now func() time.Time) *Service {
+// New returns the sign-in; keys is the JWKS of the core for ID tokens,
+// client calls the core's token endpoint (nil: a client with a time
+// limit), now is the clock (nil: time.Now).
+func New(s Settings, st *store.Store, keys vosauth.Keys, client *http.Client, now func() time.Time) *Service {
 	if client == nil {
 		client = &http.Client{Timeout: exchangeTimeout}
 	}
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{settings: s, store: st, verifier: v, client: client, now: now, secure: strings.HasPrefix(s.ModuleURL, "https://")}
+	return &Service{settings: s, store: st, keys: keys, client: client, now: now, secure: strings.HasPrefix(s.ModuleURL, "https://")}
 }
 
 // Cookie names. With https they carry the __Host- prefix, so no other
@@ -141,9 +136,9 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(s.bindingCookie()); err == nil && validRandom(c.Value) {
 		binding = c.Value
 	} else {
-		binding = random()
+		binding = vosauth.NewSecret()
 	}
-	state, nonce, verifier := random(), random(), random()
+	state, nonce, verifier := vosauth.NewSecret(), vosauth.NewSecret(), vosauth.NewSecret()
 	now := s.now()
 	err := s.store.CreateLoginState(r.Context(), store.LoginState{
 		StateHash:    store.HashToken(state),
@@ -162,21 +157,13 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 		Name: s.bindingCookie(), Value: binding, Path: "/", MaxAge: int(StateTTL / time.Second),
 		HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode,
 	})
-	sum := sha256.Sum256([]byte(verifier))
-	q := url.Values{
-		"response_type":         {"code"},
-		"client_id":             {s.settings.ClientID},
-		"redirect_uri":          {s.redirectURI()},
-		"scope":                 {"openid"},
-		"state":                 {state},
-		"nonce":                 {nonce},
-		"code_challenge":        {base64.RawURLEncoding.EncodeToString(sum[:])},
-		"code_challenge_method": {"S256"},
-	}
+	prompt := ""
 	if silent {
-		q.Set("prompt", "none")
+		prompt = "none"
 	}
-	http.Redirect(w, r, s.settings.Issuer+"/oidc/authorize?"+q.Encode(), http.StatusFound)
+	http.Redirect(w, r, vosauth.AuthorizeURL(s.settings.Issuer+"/oidc/authorize", vosauth.AuthRequest{
+		ClientID: s.settings.ClientID, RedirectURI: s.redirectURI(), State: state, Nonce: nonce, Verifier: verifier, Prompt: prompt,
+	}), http.StatusFound)
 }
 
 func (s *Service) redirectURI() string { return s.settings.ModuleURL + "/callback" }
@@ -238,21 +225,31 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 		refuse("invalid_request")
 		return
 	}
-	idToken, err := s.exchange(ctx, code, st.CodeVerifier)
+	idToken, err := vosauth.ExchangeCode(ctx, s.client, s.settings.CoreURL+"/oidc/token",
+		vosauth.ClientCredentials{ID: s.settings.ClientID, Secret: s.settings.ClientSecret}, code, s.redirectURI(), st.CodeVerifier)
 	if err != nil {
 		slog.WarnContext(ctx, "sign-in: token exchange failed", "err", err)
 		writeError(w, http.StatusBadRequest, "token_exchange_failed")
 		return
 	}
 	now := s.now()
-	sub, err := s.verifier.VerifyIDToken(ctx, idToken, st.Nonce, now)
+	var id vosauth.Identity
+	err = errors.New("no keys")
+	if s.keys != nil {
+		id, err = vosauth.VerifyIDToken(ctx, idToken, vosauth.IDTokenCheck{
+			Keys: s.keys, Issuer: s.settings.Issuer, ClientID: s.settings.ClientID, Nonce: st.Nonce, Now: now,
+		})
+	}
+	if err == nil && !subject.Valid(id.Sub) {
+		err = errors.New("invalid sub")
+	}
 	if err != nil {
 		slog.InfoContext(ctx, "sign-in refused", "reason", "invalid_id_token", "err", err)
 		writeError(w, http.StatusBadRequest, "invalid_id_token")
 		return
 	}
-	session := random()
-	if err := s.store.SignIn(ctx, sub, store.HashToken(session), now, now.Add(SessionTTL)); err != nil {
+	session := vosauth.NewSecret()
+	if err := s.store.SignIn(ctx, id.Sub, store.HashToken(session), now, now.Add(SessionTTL)); err != nil {
 		slog.ErrorContext(ctx, "login: sign in", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
@@ -263,56 +260,6 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	})
 	slog.InfoContext(ctx, "signed in")
 	http.Redirect(w, r, "/", http.StatusFound)
-}
-
-// exchange redeems code at the core's token endpoint (client_secret_basic)
-// and returns the ID token.
-func (s *Service) exchange(ctx context.Context, code, verifier string) (string, error) {
-	form := url.Values{
-		"grant_type":    {"authorization_code"},
-		"code":          {code},
-		"redirect_uri":  {s.redirectURI()},
-		"code_verifier": {verifier},
-	}
-	ctx, cancel := context.WithTimeout(ctx, exchangeTimeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.settings.CoreURL+"/oidc/token", strings.NewReader(form.Encode()))
-	if err != nil {
-		return "", fmt.Errorf("token request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	// RFC 6749 §2.3.1: id and secret are form-encoded before Basic.
-	req.SetBasicAuth(url.QueryEscape(s.settings.ClientID), url.QueryEscape(s.settings.ClientSecret))
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("token request: %w", err)
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxTokenResp+1))
-	if err != nil {
-		return "", fmt.Errorf("token response: %w", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("token endpoint answered %d", resp.StatusCode)
-	}
-	if len(raw) > maxTokenResp {
-		return "", errors.New("token response too large")
-	}
-	var body struct {
-		IDToken string `json:"id_token"`
-	}
-	if err := json.Unmarshal(raw, &body); err != nil || body.IDToken == "" {
-		return "", errors.New("token response without id_token")
-	}
-	return body.IDToken, nil
-}
-
-// random returns 32 random bytes in base64url (43 characters).
-func random() string {
-	b := make([]byte, 32)
-	_, _ = rand.Read(b) // never fails (crypto/rand)
-	return base64.RawURLEncoding.EncodeToString(b)
 }
 
 func validRandom(v string) bool {

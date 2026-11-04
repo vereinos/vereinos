@@ -23,7 +23,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/chat/internal/fakecore"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
 	"codeberg.org/oerm/vereinos/sdk/vosconform"
 	"codeberg.org/oerm/vereinos/sdk/vosconform/conformtest"
 )
@@ -77,15 +77,25 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	e.files = dir
-	h := &Handler{
-		Store: st, Hub: e.hub, Now: now, RetentionDays: 365, Files: dir, Directory: e.dir,
-		Verifier: &vostoken.Verifier{Keys: vostoken.NewKeys(e.core.Server.Client(), e.core.URL(), "", now), ModuleID: "chat"},
-	}
+	h := &Handler{Store: st, Hub: e.hub, Now: now, RetentionDays: 365, Files: dir, Directory: e.dir, ModuleID: "chat"}
+	h.Keys, h.Issuer = keysOf(e.core, now)
 	mux := http.NewServeMux()
 	h.Register(mux)
 	e.srv = httptest.NewServer(mux)
 	t.Cleanup(e.srv.Close)
 	return e
+}
+
+// keysOf returns the JWKS and the issuer of core as the module wires them
+// without a configured issuer.
+func keysOf(core *fakecore.Core, now func() time.Time) (vosauth.Keys, *vosauth.Issuer) {
+	keys := vosauth.NewCacheWith(core.URL()+"/oidc/jwks", core.Server.Client(), vosauth.CacheOptions{
+		Now: now, RetryAfterError: 5 * time.Second, Timeout: 5 * time.Second,
+	})
+	iss := vosauth.NewIssuer(core.URL()+"/.well-known/openid-configuration", core.Server.Client(), vosauth.IssuerOptions{
+		Now: now, RetryAfterError: 5 * time.Second, Timeout: 5 * time.Second,
+	})
+	return keys, iss
 }
 
 type answer struct {
@@ -216,6 +226,35 @@ func TestCallTokenRequired(t *testing.T) {
 		if r, ok := byID[id]; !ok || r.Storage != storage || r.Purpose.De == "" || r.LegalBasis.En == "" {
 			t.Errorf("record %s: %+v", id, r)
 		}
+	}
+}
+
+// TestIncompleteHandlerRefuses: without keys, issuer or module ID (no
+// VOS_CORE_URL) a valid call token is refused like any other.
+func TestIncompleteHandlerRefuses(t *testing.T) {
+	core := fakecore.New(t, "https://verein.example", "chat", "secret")
+	now := func() time.Time { return t0 }
+	keys, iss := keysOf(core, now)
+	for _, tc := range []struct {
+		name string
+		h    Handler
+	}{
+		{"complete", Handler{Keys: keys, Issuer: iss, ModuleID: "chat", Now: now}},
+		{"no keys", Handler{Issuer: iss, ModuleID: "chat", Now: now}},
+		{"no issuer", Handler{Keys: keys, ModuleID: "chat", Now: now}},
+		{"no module ID", Handler{Keys: keys, Issuer: iss, Now: now}},
+		{"other module", Handler{Keys: keys, Issuer: iss, ModuleID: "imkerei", Now: now}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest("GET", "/vos/nothing", nil)
+			r.Header.Set("Authorization", "Bearer "+core.CallToken("GET", "/vos/nothing", t0))
+			w := httptest.NewRecorder()
+			tc.h.ServeHTTP(w, r)
+			a := answer{status: w.Code, header: w.Header(), body: w.Body.String()}
+			if refused := isSDKRejection(a); refused == (tc.name == "complete") {
+				t.Fatalf("got %d %v %q", a.status, a.header, a.body)
+			}
+		})
 	}
 }
 
@@ -405,10 +444,9 @@ func TestEraseCheckpointFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	people := &fakeDirectory{}
-	(&Handler{
-		Store: failingCheckpoint{st}, Hub: hub, Now: now, RetentionDays: 365, Files: dir, Directory: people,
-		Verifier: &vostoken.Verifier{Keys: vostoken.NewKeys(core.Server.Client(), core.URL(), "", now), ModuleID: "chat"},
-	}).Register(mux)
+	h := &Handler{Store: failingCheckpoint{st}, Hub: hub, Now: now, RetentionDays: 365, Files: dir, Directory: people, ModuleID: "chat"}
+	h.Keys, h.Issuer = keysOf(core, now)
+	h.Register(mux)
 	mux.HandleFunc("GET /events/{subject}", func(w http.ResponseWriter, r *http.Request) { hub.Serve(w, r, r.PathValue("subject")) })
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)

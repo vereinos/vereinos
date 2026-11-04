@@ -37,14 +37,15 @@ func parseJWS(token string) (*jws, error) {
 }
 
 // checkHeader checks alg, typ and kid of the protected header and refuses
-// crit. typ must be one of typs; "" stands for a missing typ.
+// crit. typ must be one of typs; "" stands for a missing typ, so a present
+// but empty typ is refused.
 func (t *jws) checkHeader(typs ...string) (kid string, err error) {
 	if alg, _ := stringMember(t.header, "alg"); alg != "ES256" {
 		return "", errors.New("alg is not ES256")
 	}
 	typ, ok := stringMember(t.header, "typ")
-	if _, present := t.header["typ"]; present && !ok {
-		return "", errors.New("typ is not a string")
+	if _, present := t.header["typ"]; present && (!ok || typ == "") {
+		return "", errors.New("typ is not a non-empty string")
 	}
 	if !slices.Contains(typs, typ) {
 		return "", errors.New("wrong typ")

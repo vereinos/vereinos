@@ -63,40 +63,85 @@ func ParseJWKS(data []byte) (KeySet, error) {
 	return keys, nil
 }
 
-// RefetchInterval is the shortest time between two loads of the JWKS.
+// RefetchInterval is the default shortest time between two loads of the
+// JWKS.
 const RefetchInterval = 60 * time.Second
+
+// loadTimeout bounds one load of the JWKS unless CacheOptions say else.
+const loadTimeout = 10 * time.Second
 
 // maxJWKS bounds the answer of the core.
 const maxJWKS = 64 << 10
 
 // Cache is the one JWKS of the core for call tokens and ID tokens. It
-// loads the set when it meets an unknown kid, at most once per
-// RefetchInterval, so forged kids cannot make it hammer the core. A load
-// does not hold the lock: known kids are answered meanwhile, and callers
-// with an unknown kid wait for the one load under way. It is safe for
-// concurrent use.
+// loads the set when it meets an unknown kid, at most once per Refetch
+// after a load that worked and once per RetryAfterError after one that
+// failed, so forged kids cannot make it hammer the core. A load does not
+// hold the lock: known kids are answered meanwhile, and callers with an
+// unknown kid wait for the one load under way. It is safe for concurrent
+// use.
 type Cache struct {
-	url    string
-	client *http.Client
-	now    func() time.Time
-	log    func(err error)
+	url     string
+	client  *http.Client
+	now     func() time.Time
+	log     func(err error)
+	refetch time.Duration
+	retry   time.Duration
+	timeout time.Duration
 
 	mu      sync.Mutex
 	keys    KeySet
 	fetched time.Time     // last attempt, successful or not
+	failed  bool          // whether the last attempt failed
 	loading chan struct{} // closed when the load under way ends; nil if none
+}
+
+// CacheOptions tune a Cache. The zero value of each field keeps the
+// behaviour of NewCache.
+type CacheOptions struct {
+	// Now is the clock; nil: time.Now.
+	Now func() time.Time
+	// OnError gets every failed load; nil: none.
+	OnError func(error)
+	// Refetch is the shortest time between a load that worked and the
+	// next one; 0: RefetchInterval.
+	Refetch time.Duration
+	// RetryAfterError is the shortest time between a failed load and the
+	// next one; 0: RefetchInterval.
+	RetryAfterError time.Duration
+	// Timeout bounds one load; 0: 10 seconds.
+	Timeout time.Duration
 }
 
 // NewCache returns a Cache for the JWKS at url (<VOS_CORE_URL>/oidc/jwks).
 // now and onError may be nil; onError gets every failed load.
 func NewCache(url string, client *http.Client, now func() time.Time, onError func(error)) *Cache {
-	if now == nil {
-		now = time.Now
+	return NewCacheWith(url, client, CacheOptions{Now: now, OnError: onError})
+}
+
+// NewCacheWith returns a Cache for the JWKS at url with options o. client
+// nil: one limited to the timeout of a load.
+func NewCacheWith(url string, client *http.Client, o CacheOptions) *Cache {
+	c := &Cache{url: url, client: client, now: o.Now, log: o.OnError, refetch: o.Refetch, retry: o.RetryAfterError, timeout: o.Timeout}
+	if c.now == nil {
+		c.now = time.Now
 	}
-	if onError == nil {
-		onError = func(error) {}
+	if c.log == nil {
+		c.log = func(error) {}
 	}
-	return &Cache{url: url, client: client, now: now, log: onError}
+	if c.refetch <= 0 {
+		c.refetch = RefetchInterval
+	}
+	if c.retry <= 0 {
+		c.retry = RefetchInterval
+	}
+	if c.timeout <= 0 {
+		c.timeout = loadTimeout
+	}
+	if c.client == nil {
+		c.client = &http.Client{Timeout: c.timeout}
+	}
+	return c
 }
 
 // Key implements Keys.
@@ -117,7 +162,11 @@ func (c *Cache) Key(ctx context.Context, kid string) *ecdsa.PublicKey {
 		defer c.mu.Unlock()
 		return c.keys[kid]
 	}
-	if !c.fetched.IsZero() && c.now().Sub(c.fetched) < RefetchInterval {
+	wait := c.refetch
+	if c.failed {
+		wait = c.retry
+	}
+	if !c.fetched.IsZero() && c.now().Sub(c.fetched) < wait {
 		c.mu.Unlock()
 		return nil
 	}
@@ -134,6 +183,7 @@ func (c *Cache) Key(ctx context.Context, kid string) *ecdsa.PublicKey {
 	if err == nil {
 		c.keys = keys
 	}
+	c.failed = err != nil
 	c.loading = nil
 	close(done)
 	k := c.keys[kid]
@@ -145,7 +195,7 @@ func (c *Cache) Key(ctx context.Context, kid string) *ecdsa.PublicKey {
 }
 
 func (c *Cache) load(ctx context.Context) (KeySet, error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url, nil)
 	if err != nil {
