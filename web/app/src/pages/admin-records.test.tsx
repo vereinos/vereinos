@@ -54,6 +54,14 @@ describe('record of processing activities page', () => {
     const warning = page.querySelector('[data-missing]')!;
     expect(warning.textContent).toContain('1 Modul fehlt im Verzeichnis');
     expect(warning.querySelector('li')?.textContent).toBe('Chat: nicht erreichbar');
+    const help = [...warning.querySelectorAll('a')].find((a) => a.textContent?.startsWith('Hilfe bei fehlenden Modulen'));
+    expect(help?.getAttribute('href')).toBe('/hilfe/verarbeitungsverzeichnis#fehlende-module');
+    // The page names the zone of its time; the downloads are in UTC.
+    const zone = new Intl.DateTimeFormat('de', { timeZoneName: 'short' })
+      .formatToParts(new Date(REGISTER.generated_at))
+      .find((p) => p.type === 'timeZoneName')?.value;
+    expect(zone).toBeTruthy();
+    expect(page.querySelector('time')?.textContent).toContain(zone);
     expect(page.querySelector('[data-module="chat"]')?.textContent).toContain('Beitrag fehlt (nicht erreichbar)');
     expect(page.textContent).toContain('Verschlüsselte Übertragung');
 

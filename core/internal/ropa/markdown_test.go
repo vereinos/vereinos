@@ -25,15 +25,15 @@ func testRegister(lang string) Register {
 
 func TestMarkdown(t *testing.T) {
 	for _, c := range []struct {
-		lang                                string
-		title, generated, toms, unreachable string
+		lang                                      string
+		title, generated, fill, toms, unreachable string
 	}{
-		{"de", "# Verzeichnis von Verarbeitungstätigkeiten (Art. 30 DSGVO)", "**Stand:** 2026-11-04 09:30 UTC", "## Technische und organisatorische Maßnahmen", "- Chat (`chat`): nicht erreichbar"},
-		{"en", "# Record of processing activities (Art. 30 GDPR)", "**As of:** 2026-11-04 09:30 UTC", "## Technical and organisational measures", "- Chat (`chat`): not reachable"},
+		{"de", "# Verzeichnis von Verarbeitungstätigkeiten (Art. 30 DSGVO)", "**Stand:** 2026-11-04 09:30 UTC", "kennt VereinOS noch nicht. Tragt sie von Hand in die leeren Zeilen", "## Technische und organisatorische Maßnahmen", "- Chat (`chat`): nicht erreichbar"},
+		{"en", "# Record of processing activities (Art. 30 GDPR)", "**As of:** 2026-11-04 09:30 UTC", "does not know address, representation and data protection officer yet. Fill them in by hand", "## Technical and organisational measures", "- Chat (`chat`): not reachable"},
 	} {
 		t.Run(c.lang, func(t *testing.T) {
 			md := string(Markdown(testRegister(c.lang)))
-			for _, want := range []string{c.title, "Imkerverein Musterstadt", c.generated, c.toms, c.unreachable, "(`imkerei`):", "### notes", "/hilfe/verarbeitungsverzeichnis"} {
+			for _, want := range []string{c.title, "Imkerverein Musterstadt", c.generated, c.fill, c.toms, c.unreachable, "(`imkerei`):", "### notes", "/hilfe/verarbeitungsverzeichnis"} {
 				if !strings.Contains(md, want) {
 					t.Errorf("missing %q in\n%s", want, md)
 				}

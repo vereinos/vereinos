@@ -81,6 +81,9 @@ func (h *handler) build(w http.ResponseWriter, r *http.Request, l string) (Regis
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(h.b.total + 15*time.Second))
 	reg, err := h.b.Build(r.Context(), l)
 	if err != nil {
+		if r.Context().Err() != nil {
+			return Register{}, false // the client left; nobody reads an answer
+		}
 		h.b.log.ErrorContext(r.Context(), "ropa api: building the register failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal")
 		return Register{}, false

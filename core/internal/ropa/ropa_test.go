@@ -303,3 +303,111 @@ func TestRegisterJSON(t *testing.T) {
 		t.Fatalf("modules = %s", raw)
 	}
 }
+
+// waitingCtx counts the calls of Done, which Build makes once it waits.
+type waitingCtx struct {
+	context.Context
+	waiting *atomic.Int32
+}
+
+func (c waitingCtx) Done() <-chan struct{} {
+	c.waiting.Add(1)
+	return c.Context.Done()
+}
+
+// blockingModule answers like newFakeModule once release is closed.
+func blockingModule(t *testing.T, id string) (*fakeModule, chan struct{}) {
+	t.Helper()
+	fm := newFakeModule(t, id)
+	release := make(chan struct{})
+	fm.answer = func(w http.ResponseWriter, r *http.Request) {
+		<-release
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(recordsBody(id, "notes", "Purpose of "+id))
+	}
+	return fm, release
+}
+
+func waitFor(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); !ok(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+	}
+}
+
+func TestConcurrentBuildsAskModulesOnce(t *testing.T) {
+	alpha, release := blockingModule(t, "alpha")
+	b, _ := newBuilder(t, []Module{alpha.module()}, nil)
+	const n = 8
+	var waiting atomic.Int32
+	results := make(chan error, n)
+	for range n {
+		go func() {
+			r, err := b.Build(waitingCtx{context.Background(), &waiting}, "de")
+			if err == nil && (len(r.Modules) != 1 || r.Modules[0].Status != StatusOK) {
+				err = errors.New("alpha not ok")
+			}
+			results <- err
+		}()
+	}
+	waitFor(t, "all callers", func() bool { return waiting.Load() == n && len(alpha.calls()) == 1 })
+	close(release)
+	for range n {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := len(alpha.calls()); got != 1 {
+		t.Fatalf("module asked %d times", got)
+	}
+	// Once done, the next call asks anew.
+	if _, err := b.Build(context.Background(), "de"); err != nil || len(alpha.calls()) != 2 {
+		t.Fatalf("err = %v, calls = %d", err, len(alpha.calls()))
+	}
+}
+
+func TestBuildOutlivesTheCallerWhoStartedIt(t *testing.T) {
+	alpha, release := blockingModule(t, "alpha")
+	b, _ := newBuilder(t, []Module{alpha.module()}, nil)
+	first, leave := context.WithCancel(context.Background())
+	firstErr := make(chan error, 1)
+	go func() {
+		_, err := b.Build(first, "de")
+		firstErr <- err
+	}()
+	waitFor(t, "the module call", func() bool { return len(alpha.calls()) == 1 })
+	var waiting atomic.Int32
+	second := make(chan Register, 1)
+	go func() {
+		r, _ := b.Build(waitingCtx{context.Background(), &waiting}, "de")
+		second <- r
+	}()
+	waitFor(t, "the second caller", func() bool { return waiting.Load() == 1 })
+	leave()
+	if err := <-firstErr; !errors.Is(err, context.Canceled) {
+		t.Fatalf("first caller: %v", err)
+	}
+	close(release)
+	if r := <-second; part(t, r, "alpha").Status != StatusOK || len(alpha.calls()) != 1 {
+		t.Fatalf("second caller: %+v, calls = %d", r.Modules, len(alpha.calls()))
+	}
+}
+
+func TestBuildsPerLanguageRunApart(t *testing.T) {
+	alpha, release := blockingModule(t, "alpha")
+	b, _ := newBuilder(t, []Module{alpha.module()}, nil)
+	langs := make(chan string, 2)
+	for _, l := range []string{"de", "en"} {
+		go func() {
+			r, _ := b.Build(context.Background(), l)
+			langs <- r.Lang
+		}()
+	}
+	waitFor(t, "both module calls", func() bool { return len(alpha.calls()) == 2 })
+	close(release)
+	if a, c := <-langs, <-langs; a == c {
+		t.Fatalf("languages %q and %q", a, c)
+	}
+}

@@ -2,7 +2,7 @@
 // docs/datenschutz/verzeichnis.md): the records of the core, the part of
 // every installed module from its /vos/records and the technical and
 // organisational measures of the core. Nothing is stored; every call asks
-// the modules anew. A module that does not answer, or answers outside the
+// the modules anew, calls at the same time share one round. A module that does not answer, or answers outside the
 // contract, is named with its status instead of being left out.
 package ropa
 
@@ -83,6 +83,17 @@ type Builder struct {
 	now                  func() time.Time
 	log                  *slog.Logger
 	moduleTimeout, total time.Duration
+
+	// mu guards inflight: the builds running now, per language.
+	mu       sync.Mutex
+	inflight map[string]*flight
+}
+
+// flight is one running build; done closes when reg and err are set.
+type flight struct {
+	done chan struct{}
+	reg  Register
+	err  error
 }
 
 // New returns a Builder; Modules, Caller and ClubName are required.
@@ -90,7 +101,7 @@ func New(opts Options) (*Builder, error) {
 	if opts.Modules == nil || opts.Caller == nil || opts.ClubName == nil {
 		return nil, errors.New("ropa: modules, caller and club name are required")
 	}
-	b := &Builder{opts: opts, now: opts.Now, log: opts.Logger, moduleTimeout: cmp.Or(opts.ModuleTimeout, ModuleTimeout), total: cmp.Or(opts.TotalTimeout, TotalTimeout)}
+	b := &Builder{opts: opts, now: opts.Now, log: opts.Logger, moduleTimeout: cmp.Or(opts.ModuleTimeout, ModuleTimeout), total: cmp.Or(opts.TotalTimeout, TotalTimeout), inflight: map[string]*flight{}}
 	if b.now == nil {
 		b.now = time.Now
 	}
@@ -140,8 +151,42 @@ func Lang(lang string) string {
 // Build asks every module for its records, within the limits, and returns
 // the register in lang (German for an unknown one). Only failing to list
 // the modules or to read the club name is an error.
+//
+// Calls for the same language while a build runs share it, so many open
+// pages ask every module once, not once each. The shared build does not
+// end with the first caller's request, only with TotalTimeout; a caller
+// whose ctx ends stops waiting with ctx.Err(). The register is shared
+// too and must not be changed.
 func (b *Builder) Build(ctx context.Context, lang string) (Register, error) {
 	lang = cmp.Or(Lang(lang), Languages[0])
+	b.mu.Lock()
+	f, ok := b.inflight[lang]
+	if !ok {
+		f = &flight{done: make(chan struct{})}
+		b.inflight[lang] = f
+		go func() {
+			f.reg, f.err = b.build(context.WithoutCancel(ctx), lang)
+			b.mu.Lock()
+			delete(b.inflight, lang)
+			b.mu.Unlock()
+			close(f.done)
+		}()
+	}
+	b.mu.Unlock()
+	select {
+	case <-f.done:
+		return f.reg, f.err
+	case <-ctx.Done():
+		return Register{}, ctx.Err()
+	}
+}
+
+// build builds the register in lang for Build.
+func (b *Builder) build(ctx context.Context, lang string) (Register, error) {
+	// Started from the first caller's request but not ended by it, so the
+	// limit covers the lookups too.
+	ctx, cancel := context.WithTimeout(ctx, b.total)
+	defer cancel()
 	club, err := b.opts.ClubName(ctx)
 	if err != nil {
 		return Register{}, fmt.Errorf("ropa: club: %w", err)
@@ -150,9 +195,6 @@ func (b *Builder) Build(ctx context.Context, lang string) (Register, error) {
 	if err != nil {
 		return Register{}, fmt.Errorf("ropa: modules: %w", err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, b.total)
-	defer cancel()
-
 	parts := make([]ModulePart, len(mods))
 	slots := make(chan struct{}, Parallel)
 	var wg sync.WaitGroup

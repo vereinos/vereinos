@@ -1701,7 +1701,8 @@
       "title_other": "{{count}} Module fehlen im Verzeichnis",
       "item": "{{name}}: {{status}}",
       "hint": "Ihre Beiträge fehlen, bis sie wieder gültig antworten. Prüfe, ob die Module laufen, und lade die Seite dann neu.",
-      "toModules": "Zu den Modulen"
+      "toModules": "Zu den Modulen",
+      "help": "Hilfe bei fehlenden Modulen"
     },
     "status": {
       "ok": "vollständig",

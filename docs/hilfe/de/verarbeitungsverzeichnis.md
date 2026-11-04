@@ -25,7 +25,7 @@ Zum Verzeichnis gehören Name und Kontakt des Vereins, seine Vertretung (der Vor
 - **Markdown** ist eine Textdatei, die du in jedem Editor weiterbearbeiten kannst.
 - **JSON** enthält dieselben Angaben maschinenlesbar, etwa für eine Datenschutz-Software.
 
-Das Verzeichnis zeigt den Stand beim Aufruf. Hebe einen Ausdruck oder eine Datei mit Datum auf, wenn du einen Stand nachweisen willst. Jedes Herunterladen steht im Prüfprotokoll.
+Das Verzeichnis zeigt den Stand beim Aufruf. Die Seite nennt die Uhrzeit in deiner Zeitzone, die Dateien in UTC (koordinierte Weltzeit; sie zeigt im Winter eine Stunde, im Sommer zwei Stunden weniger als die Uhr in Deutschland). Hebe einen Ausdruck oder eine Datei mit Datum auf, wenn du einen Stand nachweisen willst. Jedes Herunterladen steht im Prüfprotokoll.
 
 ## Was ihr selbst ergänzt {#ergaenzen}
 

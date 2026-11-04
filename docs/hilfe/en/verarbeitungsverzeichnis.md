@@ -25,7 +25,7 @@ The record includes the name and contact of the club, its representation (the bo
 - **Markdown** is a text file you can edit further in any editor.
 - **JSON** holds the same details in machine-readable form, for example for data protection software.
 
-The record shows the state at the time of the call. Keep a dated printout or file if you want to prove a state. Every download is in the audit log.
+The record shows the state at the time of the call. The page gives the time in your time zone, the files in UTC (Coordinated Universal Time). Keep a dated printout or file if you want to prove a state. Every download is in the audit log.
 
 ## What you add yourselves {#ergaenzen}
 

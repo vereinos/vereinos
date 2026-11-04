@@ -32,7 +32,15 @@ export function AdminRecordsPage() {
   const [register, reload] = useLoad((signal) => getRegister(lang, signal), [lang]);
 
   if (register.state === 'forbidden') return <Forbidden />;
-  const time = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'long', timeStyle: 'short' });
+  // dateStyle cannot name the zone; the downloads are in UTC, the page in local time.
+  const time = new Intl.DateTimeFormat(i18n.language, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  });
   const missing = register.state === 'ready' ? register.value.modules.filter((m) => m.status !== 'ok') : [];
 
   return (
@@ -109,7 +117,11 @@ export function AdminRecordsPage() {
                 {t('records.missing.hint')}{' '}
                 <Link to={MODULES_PATH} className="underline">
                   {t('records.missing.toModules')}
-                </Link>
+                </Link>{' '}
+                <a href={helpHref('verarbeitungsverzeichnis', 'fehlende-module')} target="_blank" rel="noopener noreferrer" className="underline">
+                  {t('records.missing.help')}
+                  <span className="sr-only">{` (${t('help.newTab')})`}</span>
+                </a>
               </p>
             </section>
           )}

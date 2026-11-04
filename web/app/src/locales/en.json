@@ -1701,7 +1701,8 @@
       "title_other": "{{count}} modules are missing from the record",
       "item": "{{name}}: {{status}}",
       "hint": "Their parts are missing until they answer validly again. Check whether the modules are running, then reload the page.",
-      "toModules": "Go to modules"
+      "toModules": "Go to modules",
+      "help": "Help with missing modules"
     },
     "status": {
       "ok": "complete",
