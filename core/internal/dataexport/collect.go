@@ -341,8 +341,13 @@ func (m *Manager) collectModule(ctx context.Context, z *zipper, mod Module, acco
 	// The record of processing activities, also when the export failed.
 	var recordsBody []byte
 	if res, err := call(modcall.RecordsPath, modcall.MaxRecordsBody); err == nil {
+		// The report shows the fields of v1 only; records.json keeps all.
+		contract, err := vosconform.RecordsContract(res.Body)
+		if err != nil {
+			contract = vosconform.Records
+		}
 		var rd records.Doc
-		if st, _ := classify(mod.ID, res, vosconform.Records, &rd); st == PartOK {
+		if st, _ := classify(mod.ID, res, contract, &rd); st == PartOK {
 			mp.Records, recordsBody = &rd, res.Body
 		}
 	}

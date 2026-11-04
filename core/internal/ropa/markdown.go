@@ -8,6 +8,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/records"
+	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
 
 // labels are the fixed texts of the Markdown per language.
@@ -36,6 +37,25 @@ var labels = map[string]map[string]string{
 		"retention":       "Frist",
 		"storage":         "Speicherort",
 		"toms":            "Technische und organisatorische Maßnahmen (Art. 32 DSGVO)",
+		"recipientCats":   "Empfängerkategorien",
+		"transfers":       "Drittlandübermittlung",
+		"nothing":         "Keine",
+		"country":         "Land",
+		"recipient":       "Empfänger",
+		"safeguard":       "Garantie",
+		"details":         "Details",
+		"moduleToms":      "Maßnahmen des Moduls",
+		"moduleTomsNone":  "Keine eigenen; es gelten die Maßnahmen des Kerns (unten).",
+		"v1":              "Angaben zu Empfängerkategorien, Drittlandübermittlung und Maßnahmen fehlen (Modul nutzt vos-records.v1).",
+		"cat:internal":    "Berechtigte Personen im Verein",
+		"cat:core":        "Kern von VereinOS",
+		"cat:processor":   "Auftragsverarbeiter",
+		"cat:third_party": "Dritte in eigener Verantwortung",
+		"cat:authority":   "Behörden",
+		"sg:adequacy":     "Angemessenheitsbeschluss (Art. 45 DSGVO)",
+		"sg:scc":          "Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO)",
+		"sg:bcr":          "Verbindliche interne Datenschutzvorschriften (Art. 47 DSGVO)",
+		"sg:derogation":   "Ausnahme für bestimmte Fälle (Art. 49 DSGVO)",
 		StatusUnreachable: "nicht erreichbar",
 		StatusInvalid:     "ungültige Antwort",
 		StatusTooLarge:    "Antwort zu groß",
@@ -64,6 +84,25 @@ var labels = map[string]map[string]string{
 		"retention":       "Retention",
 		"storage":         "Storage",
 		"toms":            "Technical and organisational measures (Art. 32 GDPR)",
+		"recipientCats":   "Categories of recipients",
+		"transfers":       "Transfers to third countries",
+		"nothing":         "None",
+		"country":         "Country",
+		"recipient":       "Recipient",
+		"safeguard":       "Safeguard",
+		"details":         "Details",
+		"moduleToms":      "Measures of the module",
+		"moduleTomsNone":  "None of its own; the measures of the core apply (below).",
+		"v1":              "Categories of recipients, transfers to third countries and measures are missing (module uses vos-records.v1).",
+		"cat:internal":    "Authorised persons in the club",
+		"cat:core":        "VereinOS core",
+		"cat:processor":   "Processors",
+		"cat:third_party": "Third parties acting as controllers",
+		"cat:authority":   "Public authorities",
+		"sg:adequacy":     "Adequacy decision (Art. 45 GDPR)",
+		"sg:scc":          "Standard contractual clauses (Art. 46(2)(c) GDPR)",
+		"sg:bcr":          "Binding corporate rules (Art. 47 GDPR)",
+		"sg:derogation":   "Derogation for specific situations (Art. 49 GDPR)",
 		StatusUnreachable: "not reachable",
 		StatusInvalid:     "invalid answer",
 		StatusTooLarge:    "answer too large",
@@ -118,10 +157,10 @@ func Markdown(r Register) []byte {
 		b.WriteString("\n")
 	}
 
-	section(&b, l, r.Lang, l["core"], r.Core.Records)
+	section(&b, l, r.Lang, l["core"], ModulePart{Records: r.Core.Records})
 	for _, m := range r.Modules {
 		if m.Status == StatusOK {
-			section(&b, l, r.Lang, fmt.Sprintf("%s: %s (%s)", l["module"], escape(m.Name), code(m.ID)), m.Records)
+			section(&b, l, r.Lang, fmt.Sprintf("%s: %s (%s)", l["module"], escape(m.Name), code(m.ID)), m)
 		}
 	}
 
@@ -132,13 +171,19 @@ func Markdown(r Register) []byte {
 	return b.Bytes()
 }
 
-func section(b *bytes.Buffer, l map[string]string, lang, title string, recs []records.Record) {
+// section renders the records of the core (Contract empty) or of a
+// module. A module in v2 gets the rows of v2 and its measures, one in v1
+// a note that they are missing.
+func section(b *bytes.Buffer, l map[string]string, lang, title string, p ModulePart) {
+	v2 := p.Contract == vosconform.RecordsV2
 	fmt.Fprintf(b, "## %s\n\n", title)
-	if len(recs) == 0 {
-		fmt.Fprintf(b, "%s\n\n", l["none"])
-		return
+	if p.Contract == vosconform.Records {
+		fmt.Fprintf(b, "%s\n\n", l["v1"])
 	}
-	for _, rec := range recs {
+	if len(p.Records) == 0 {
+		fmt.Fprintf(b, "%s\n\n", l["none"])
+	}
+	for _, rec := range p.Records {
 		fmt.Fprintf(b, "### %s\n\n", rec.ID)
 		fmt.Fprintf(b, "| %s | %s |\n| --- | --- |\n", l["field"], l["value"])
 		for _, row := range []struct {
@@ -150,8 +195,62 @@ func section(b *bytes.Buffer, l map[string]string, lang, title string, recs []re
 		} {
 			fmt.Fprintf(b, "| %s | %s |\n", l[row.key], escape(row.t.In(lang)))
 		}
+		if v2 {
+			fmt.Fprintf(b, "| %s | %s |\n", l["recipientCats"], categories(l, rec.RecipientCategories))
+			fmt.Fprintf(b, "| %s | %s |\n", l["transfers"], transfers(l, lang, rec.ThirdCountryTransfers))
+		}
 		fmt.Fprintf(b, "| %s | `%s` |\n\n", l["storage"], rec.Storage)
 	}
+	if v2 {
+		fmt.Fprintf(b, "**%s**\n\n", l["moduleToms"])
+		if len(p.TOMs) == 0 {
+			fmt.Fprintf(b, "%s\n\n", l["moduleTomsNone"])
+			return
+		}
+		for _, t := range p.TOMs {
+			fmt.Fprintf(b, "- %s\n", escape(t.In(lang)))
+		}
+		b.WriteString("\n")
+	}
+}
+
+// label is the text of an enum value of the contract; a value the
+// labels do not know (the schema allows none) is shown escaped.
+func label(l map[string]string, prefix, v string) string {
+	if s, ok := l[prefix+v]; ok {
+		return s
+	}
+	return escape(v)
+}
+
+// categories renders the categories of recipients for a table cell.
+func categories(l map[string]string, cats []string) string {
+	if len(cats) == 0 {
+		return l["nothing"]
+	}
+	out := make([]string, len(cats))
+	for i, c := range cats {
+		out[i] = label(l, "cat:", c)
+	}
+	return strings.Join(out, ", ")
+}
+
+// transfers renders the transfers to third countries for a table cell,
+// numbered when there are several.
+func transfers(l map[string]string, lang string, ts []records.Transfer) string {
+	if len(ts) == 0 {
+		return l["nothing"]
+	}
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = fmt.Sprintf("%s: %s; %s: %s; %s: %s; %s: %s",
+			l["country"], escape(t.Country), l["recipient"], escape(t.Recipient.In(lang)),
+			l["safeguard"], label(l, "sg:", t.Safeguard), l["details"], escape(t.Details.In(lang)))
+		if len(ts) > 1 {
+			out[i] = fmt.Sprintf("(%d) %s", i+1, out[i])
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 // escaper keeps a text on one line and inside its table cell: backslash

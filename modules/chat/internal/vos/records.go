@@ -6,7 +6,15 @@ type Text struct {
 	En string `json:"en"`
 }
 
-// Record is one processing of personal data (vos-records.v1).
+// Recipient categories of vos-records.v2.
+const (
+	// recipientInternal are authorised persons in the club.
+	recipientInternal = "internal"
+	// recipientCore is the core of VereinOS.
+	recipientCore = "core"
+)
+
+// Record is one processing of personal data (vos-records.v2).
 type Record struct {
 	ID string `json:"id"`
 	// Storage is the table, or memory for data that is never written.
@@ -19,14 +27,29 @@ type Record struct {
 	// RetentionDays is the fixed period, 0 for less than a day.
 	RetentionDays *int `json:"retention_days"`
 	Recipients    Text `json:"recipients"`
+	// RecipientCategories classifies Recipients; empty for nobody.
+	RecipientCategories []string `json:"recipient_categories"`
+	// ThirdCountryTransfers is always empty: the chat sends nothing
+	// outside the club's installation.
+	ThirdCountryTransfers []Transfer `json:"third_country_transfers"`
+}
+
+// Transfer is a transfer to a third country (vos-records.v2).
+type Transfer struct {
+	Country   string `json:"country"`
+	Recipient Text   `json:"recipient"`
+	Safeguard string `json:"safeguard"`
+	Details   Text   `json:"details"`
 }
 
 // RecordsDoc is the module's contribution to the record of processing
 // activities (Art. 30 GDPR), the answer of /vos/records.
 type RecordsDoc struct {
-	Contract string   `json:"contract"`
-	Module   string   `json:"module"`
-	Records  []Record `json:"records"`
+	Contract string `json:"contract"`
+	Module   string `json:"module"`
+	// TOMs are the measures of the module on top of the core's.
+	TOMs    []Text   `json:"toms"`
+	Records []Record `json:"records"`
 }
 
 var (
@@ -56,26 +79,45 @@ var (
 	}
 )
 
+// toms are the measures of the chat on top of the core's.
+var toms = []Text{
+	{
+		De: "Benachrichtigungen und Zähler an den Kern ohne Inhalte: nie Nachrichtentexte, Dateinamen oder bei Gesprächen zu zweit Namen, nur pseudonyme Kennungen.",
+		En: "Notifications and counters to the core without contents: never message texts, file names or, in direct conversations, names, only pseudonymous IDs.",
+	},
+	{
+		De: "Anhänge nur für Mitglieder des Gesprächs: Jeder Abruf prüft die Mitgliedschaft; nicht gesendete Dateien sieht nur die hochladende Person und werden nach 1 Stunde gelöscht.",
+		En: "Attachments only for members of the conversation: every download checks the membership; unsent files are seen by the uploader only and deleted after 1 hour.",
+	},
+	{
+		De: "Sitzungen des Chats speichern nur den SHA-256 des Cookies; gelöschte Inhalte überschreibt die Datenbank (secure_delete), nach einer Löschung über den Kern wird auch das WAL geleert.",
+		En: "Sessions of the chat store only the SHA-256 of the cookie; the database overwrites deleted contents (secure_delete), and after an erasure through the core the WAL is emptied too.",
+	},
+}
+
 func days(n int) *int { return &n }
 
 // Records returns the record for a retention period of retention days.
 func Records(retention int) RecordsDoc {
-	return RecordsDoc{
-		Contract: "vos-records.v1",
+	doc := RecordsDoc{
+		Contract: "vos-records.v2",
 		Module:   moduleID,
+		TOMs:     toms,
 		Records: []Record{
 			{
 				ID: "messages", Storage: "messages", Purpose: coordination, Subjects: users, LegalBasis: membership, Recipients: notices,
-				Categories:    Text{De: "Nachrichten: Text, Antwort auf, Zeiten von Senden, Bearbeiten und Löschen, pseudonyme Kennung des Autors", En: "Messages: text, reply to, times of sending, editing and deleting, pseudonymous ID of the author"},
-				RetentionDays: days(retention),
-				Retention:     Text{De: "ab dem Senden", En: "from sending"},
+				RecipientCategories: []string{recipientInternal, recipientCore},
+				Categories:          Text{De: "Nachrichten: Text, Antwort auf, Zeiten von Senden, Bearbeiten und Löschen, pseudonyme Kennung des Autors", En: "Messages: text, reply to, times of sending, editing and deleting, pseudonymous ID of the author"},
+				RetentionDays:       days(retention),
+				Retention:           Text{De: "ab dem Senden", En: "from sending"},
 			},
 			{
 				ID: "attachments", Storage: "attachments", Purpose: coordination, Subjects: users, LegalBasis: membership,
-				Recipients:    Text{De: "Mitglieder des Gesprächs", En: "Members of the conversation"},
-				Categories:    Text{De: "Dateien an Nachrichten: Inhalt, Name, Typ, Größe, Zeit des Hochladens, Vorschaubild, pseudonyme Kennung der hochladenden Person", En: "Files attached to messages: content, name, type, size, time of upload, preview image, pseudonymous ID of the uploader"},
-				RetentionDays: days(retention),
-				Retention:     Text{De: "mit der Nachricht ab dem Senden; löscht die Person die Nachricht, sofort", En: "with the message, from sending; at once when the person deletes the message"},
+				Recipients:          Text{De: "Mitglieder des Gesprächs", En: "Members of the conversation"},
+				RecipientCategories: []string{recipientInternal},
+				Categories:          Text{De: "Dateien an Nachrichten: Inhalt, Name, Typ, Größe, Zeit des Hochladens, Vorschaubild, pseudonyme Kennung der hochladenden Person", En: "Files attached to messages: content, name, type, size, time of upload, preview image, pseudonymous ID of the uploader"},
+				RetentionDays:       days(retention),
+				Retention:           Text{De: "mit der Nachricht ab dem Senden; löscht die Person die Nachricht, sofort", En: "with the message, from sending; at once when the person deletes the message"},
 			},
 			{
 				ID: "attachments.unsent", Storage: "attachments", Purpose: coordination, Subjects: users, LegalBasis: membership,
@@ -86,9 +128,10 @@ func Records(retention int) RecordsDoc {
 			},
 			{
 				ID: "members", Storage: "members", Purpose: coordination, Subjects: users, LegalBasis: membership, Recipients: unreadSums,
-				Categories:    Text{De: "Mitgliedschaften: Gespräch, Rolle, Beitritt, Lesezeiger, Stummschaltung, Zeit der letzten Benachrichtigung, pseudonyme Kennung", En: "Memberships: conversation, role, joining, read pointer, muting, time of the last notification, pseudonymous ID"},
-				RetentionDays: days(retention),
-				Retention:     Text{De: "bis zum Austritt oder bis das Gespräch keine Nachrichten innerhalb der Frist mehr hat", En: "until leaving, or until the conversation has no message within the period"},
+				RecipientCategories: []string{recipientInternal, recipientCore},
+				Categories:          Text{De: "Mitgliedschaften: Gespräch, Rolle, Beitritt, Lesezeiger, Stummschaltung, Zeit der letzten Benachrichtigung, pseudonyme Kennung", En: "Memberships: conversation, role, joining, read pointer, muting, time of the last notification, pseudonymous ID"},
+				RetentionDays:       days(retention),
+				Retention:           Text{De: "bis zum Austritt oder bis das Gespräch keine Nachrichten innerhalb der Frist mehr hat", En: "until leaving, or until the conversation has no message within the period"},
 			},
 			{
 				ID: "accounts", Storage: "accounts", Purpose: coordination, Subjects: users, LegalBasis: membership, Recipients: nobody,
@@ -98,12 +141,13 @@ func Records(retention int) RecordsDoc {
 			},
 			{
 				ID: "directory", Storage: "memory", LegalBasis: membership,
-				Purpose:       Text{De: "Namen zeigen und Gesprächspartner auswählen (Mitgliederverzeichnis des Kerns)", En: "Showing names and choosing people to talk to (member directory of the core)"},
-				Subjects:      Text{De: "Alle aktiven Konten des Vereins", En: "All active accounts of the club"},
-				Recipients:    Text{De: "Konten, die den Chat nutzen (Namen in Gesprächen und bei der Auswahl)", En: "Accounts that use the chat (names in conversations and when choosing)"},
-				Categories:    Text{De: "Anzeigenamen aktiver Konten aus dem Mitgliederverzeichnis des Kerns, nur im Arbeitsspeicher (Server und Browser), um Namen zu zeigen und Gesprächspartner auszuwählen", En: "Display names of active accounts from the core's member directory, in memory only (server and browser), to show names and choose people to talk to"},
-				RetentionDays: days(0),
-				Retention:     Text{De: "nie gespeichert; ohne Abgleich mit dem Kern höchstens 15 Minuten im Arbeitsspeicher, bei einer Löschung sofort verworfen", En: "never stored; at most 15 minutes in memory without a sync with the core, dropped at once on an erasure"},
+				Purpose:             Text{De: "Namen zeigen und Gesprächspartner auswählen (Mitgliederverzeichnis des Kerns)", En: "Showing names and choosing people to talk to (member directory of the core)"},
+				Subjects:            Text{De: "Alle aktiven Konten des Vereins", En: "All active accounts of the club"},
+				Recipients:          Text{De: "Konten, die den Chat nutzen (Namen in Gesprächen und bei der Auswahl)", En: "Accounts that use the chat (names in conversations and when choosing)"},
+				RecipientCategories: []string{recipientInternal},
+				Categories:          Text{De: "Anzeigenamen aktiver Konten aus dem Mitgliederverzeichnis des Kerns, nur im Arbeitsspeicher (Server und Browser), um Namen zu zeigen und Gesprächspartner auszuwählen", En: "Display names of active accounts from the core's member directory, in memory only (server and browser), to show names and choose people to talk to"},
+				RetentionDays:       days(0),
+				Retention:           Text{De: "nie gespeichert; ohne Abgleich mit dem Kern höchstens 15 Minuten im Arbeitsspeicher, bei einer Löschung sofort verworfen", En: "never stored; at most 15 minutes in memory without a sync with the core, dropped at once on an erasure"},
 			},
 			{
 				ID: "presence", Storage: "memory", Subjects: users, LegalBasis: membership,
@@ -122,4 +166,11 @@ func Records(retention int) RecordsDoc {
 			},
 		},
 	}
+	for i := range doc.Records {
+		if doc.Records[i].RecipientCategories == nil {
+			doc.Records[i].RecipientCategories = []string{}
+		}
+		doc.Records[i].ThirdCountryTransfers = []Transfer{}
+	}
+	return doc
 }

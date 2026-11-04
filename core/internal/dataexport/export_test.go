@@ -200,6 +200,37 @@ func TestMissingRecordsKeepTheData(t *testing.T) {
 	}
 }
 
+// TestRecordsV2: a module in vos-records.v2 keeps its purposes in the
+// report, and records.json is its whole answer.
+func TestRecordsV2(t *testing.T) {
+	s := newSigner(t)
+	alpha := newFakeModule(t, s, "alpha")
+	alpha.purpose = "Kartenanzeige"
+	var v map[string]any
+	if err := json.Unmarshal(alpha.recordsBody(), &v); err != nil {
+		t.Fatal(err)
+	}
+	v["contract"], v["toms"] = vosconform.RecordsV2, []any{}
+	rec := v["records"].([]any)[0].(map[string]any)
+	rec["recipient_categories"], rec["third_country_transfers"] = []string{"internal"}, []any{}
+	body, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alpha.records = func(w http.ResponseWriter) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body)
+	}
+	e := newEnv(t, s, alpha.module())
+	_, entries := e.run(t, anna.AccountID, anna)
+	if !bytes.Equal(entries["modules/alpha/records.json"], body) {
+		t.Fatalf("records.json = %s", entries["modules/alpha/records.json"])
+	}
+	if !strings.Contains(string(entries["bericht.html"]), "Kartenanzeige (de)") || strings.Contains(string(entries["bericht.html"]), "Zwecke/Fristen nicht verfügbar") {
+		t.Fatal("report misses the purposes of the v2 module")
+	}
+}
+
 func TestFileNamesNeverBecomePaths(t *testing.T) {
 	s := newSigner(t)
 	alpha := newFakeModule(t, s, "alpha")

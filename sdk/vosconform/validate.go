@@ -23,12 +23,15 @@ import (
 	"codeberg.org/oerm/vereinos/sdk/contracts"
 )
 
-// The contracts of the endpoints /vos/*.
+// The contracts of the endpoints /vos/*. /vos/records may answer in
+// Records or RecordsV2 (RecordsContract tells which); RecordsV2 is the
+// one to use.
 const (
-	Export  = "vos-export.v1"
-	Erase   = "vos-erase.v1"
-	Records = "vos-records.v1"
-	Error   = "vos-error.v1"
+	Export    = "vos-export.v1"
+	Erase     = "vos-erase.v1"
+	Records   = "vos-records.v1"
+	RecordsV2 = "vos-records.v2"
+	Error     = "vos-error.v1"
 )
 
 var contractName = regexp.MustCompile(`^[a-z][a-z0-9-]*\.v[1-9][0-9]*$`)
@@ -62,6 +65,31 @@ func Validate(contract string, body []byte) error {
 		return uniqueIDs(contract, v)
 	}
 	return nil
+}
+
+// RecordsContract returns the contract an answer of /vos/records claims,
+// Records or RecordsV2, so the caller knows which schema to validate it
+// against. Any other contract, a missing one or a body that is not a JSON
+// object is an error. Like Validate, the error never holds a value of
+// body.
+func RecordsContract(body []byte) (string, error) {
+	var env map[string]json.RawMessage
+	if json.Unmarshal(body, &env) != nil {
+		return "", errors.New("vos-records: not a JSON object")
+	}
+	raw, ok := env["contract"]
+	if !ok {
+		return "", errors.New("vos-records: $: contract missing")
+	}
+	var c string
+	if json.Unmarshal(raw, &c) != nil {
+		return "", errors.New("vos-records: $.contract: wrong type, want string")
+	}
+	switch c {
+	case Records, RecordsV2:
+		return c, nil
+	}
+	return "", fmt.Errorf("vos-records: $.contract: neither %s nor %s", Records, RecordsV2)
 }
 
 func uniqueIDs(contract string, v any) error {

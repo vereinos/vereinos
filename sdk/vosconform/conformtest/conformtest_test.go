@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,10 +18,12 @@ import (
 // refModule is the smallest module that keeps the contract: notes per
 // subject, one file each, and a held entry that outlives the erasure.
 type refModule struct {
-	mu    sync.Mutex
-	notes map[string][]string
-	held  map[string][]string
-	file  map[string]string
+	// records is the contract of /vos/records, vosconform.Records if empty.
+	records string
+	mu      sync.Mutex
+	notes   map[string][]string
+	held    map[string][]string
+	file    map[string]string
 }
 
 func (m *refModule) write(w http.ResponseWriter, status int, v any) {
@@ -58,7 +62,15 @@ func (m *refModule) handler() http.Handler {
 			return map[string]any{"id": id, "storage": id, "purpose": t, "data_categories": t, "data_subjects": t,
 				"legal_basis": t, "retention": t, "retention_days": days, "recipients": t}
 		}
-		m.write(w, 200, map[string]any{"contract": vosconform.Records, "module": "ref", "records": []any{rec("notes", nil), rec("held", 3650)}})
+		notes, held := rec("notes", nil), rec("held", 3650)
+		doc := map[string]any{"contract": vosconform.Records, "module": "ref", "records": []any{notes, held}}
+		if m.records == vosconform.RecordsV2 {
+			notes["recipient_categories"], notes["third_country_transfers"] = []string{"internal", "core"}, []any{}
+			held["recipient_categories"], held["third_country_transfers"] = []string{}, []any{
+				map[string]any{"country": "GB", "recipient": t, "safeguard": "adequacy", "details": t}}
+			doc["contract"], doc["toms"] = vosconform.RecordsV2, []any{t}
+		}
+		m.write(w, 200, doc)
 	}))
 	mux.HandleFunc("/vos/export", m.only("GET", func(w http.ResponseWriter, r *http.Request) {
 		s, ok := m.subject(w, r)
@@ -122,26 +134,89 @@ func callOf(h http.Handler) Call {
 func TestRunReferenceModule(t *testing.T) {
 	tests := []struct {
 		name     string
+		records  string
 		held     []string
 		retained []string
 	}{
-		{"nothing retained", nil, nil},
-		{"held entry retained", []string{"2026-01-02 Oxalsäure"}, []string{"held"}},
+		{"nothing retained", "", nil, nil},
+		{"held entry retained", "", []string{"2026-01-02 Oxalsäure"}, []string{"held"}},
+		{"records v2", vosconform.RecordsV2, nil, nil},
+		{"records v2, held entry retained", vosconform.RecordsV2, []string{"2026-01-02 Oxalsäure"}, []string{"held"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			const ada = "pairwise-ada"
 			m := &refModule{
-				notes: map[string][]string{ada: {"Notiz"}},
-				held:  map[string][]string{ada: tc.held},
-				file:  map[string]string{ada: strings.Repeat("x", 10)},
+				records: tc.records,
+				notes:   map[string][]string{ada: {"Notiz"}},
+				held:    map[string][]string{ada: tc.held},
+				file:    map[string]string{ada: strings.Repeat("x", 10)},
 			}
 			Run(t, callOf(m.handler()), Options{
 				ModuleID: "ref", Subject: ada, UnknownSubject: "never-seen",
 				Retained: tc.retained, RetainedData: map[string][]string{"held": {"held"}},
+				RequireRecordsV2: tc.records == vosconform.RecordsV2,
 			})
 			if len(m.notes[ada]) != 0 || m.file[ada] != "" {
 				t.Fatal("Run did not erase the subject")
+			}
+		})
+	}
+}
+
+// recorder is a reporter that keeps the failures.
+type recorder struct{ errs []string }
+
+func (r *recorder) Helper() {}
+func (r *recorder) Errorf(format string, args ...any) {
+	r.errs = append(r.errs, fmt.Sprintf(format, args...))
+}
+
+// TestRecordIDs: /vos/records keeps the contract it names, and
+// RequireRecordsV2 refuses v1.
+func TestRecordIDs(t *testing.T) {
+	answerOf := func(m *refModule) answer {
+		resp := callOf(m.handler())("GET", "/vos/records")
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return answer{status: resp.StatusCode, header: resp.Header, body: string(b)}
+	}
+	v1, v2 := answerOf(&refModule{}), answerOf(&refModule{records: vosconform.RecordsV2})
+	withBody := func(a answer, body string) answer { a.body = body; return a }
+	tests := []struct {
+		name      string
+		a         answer
+		requireV2 bool
+		fails     string
+		// errs is the exact number of failures, if not 0.
+		errs int
+	}{
+		{"v1", v1, false, "", 0},
+		{"v2", v2, false, "", 0},
+		{"v2 required", v2, true, "", 0},
+		{"v1 when v2 is required", v1, true, "want vos-records.v2", 0},
+		{"v2 with an unknown category", withBody(v2, strings.Replace(v2.body, `"core"`, `"public"`, 1)), false, "not one of the allowed values", 0},
+		{"v2 without toms", withBody(v2, strings.Replace(v2.body, `"toms":`, `"extra":`, 1)), false, "toms missing", 0},
+		{"v1 with the fields of v2", withBody(v2, strings.Replace(v2.body, vosconform.RecordsV2, vosconform.Records, 1)), false, "not in the contract", 0},
+		{"v3", withBody(v1, strings.Replace(v1.body, vosconform.Records, "vos-records.v3", 1)), false, "neither", 1},
+		{"no contract", withBody(v1, `{"module":"ref","records":[]}`), false, "contract missing", 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var r recorder
+			ids := recordIDs(&r, tc.a, Options{ModuleID: "ref", RequireRecordsV2: tc.requireV2})
+			all := strings.Join(r.errs, "\n")
+			if tc.fails == "" {
+				if len(r.errs) > 0 || len(ids) != 2 {
+					t.Fatalf("ids %v, failures %s", ids, all)
+				}
+				return
+			}
+			if !strings.Contains(all, tc.fails) {
+				t.Fatalf("failures %q, want %q in them", all, tc.fails)
+			}
+			if tc.errs != 0 && len(r.errs) != tc.errs {
+				t.Fatalf("failures %q, want %d", all, tc.errs)
 			}
 		})
 	}

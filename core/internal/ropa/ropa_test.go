@@ -72,6 +72,26 @@ func recordsBody(module, id, purpose string) []byte {
 	return b
 }
 
+// recordsBodyV2 is an answer of vos-records.v2 with one record that is
+// sent to GB and one that goes nowhere; edit changes the document first.
+func recordsBodyV2(module string, edit func(doc map[string]any)) []byte {
+	t := func(s string) map[string]string { return map[string]string{"de": s + " (de)", "en": s + " (en)"} }
+	rec := func(id string) map[string]any {
+		return map[string]any{"id": id, "storage": "browser", "purpose": t("Map"), "data_categories": t("IP address"), "data_subjects": t("Members"),
+			"legal_basis": t("Art. 6(1)(b)"), "retention": t("None"), "retention_days": 0, "recipients": t("Tile host"),
+			"recipient_categories": []string{}, "third_country_transfers": []any{}}
+	}
+	tiles, notes := rec("map-tiles"), rec("notes")
+	tiles["recipient_categories"] = []string{"third_party"}
+	tiles["third_country_transfers"] = []any{map[string]any{"country": "GB", "recipient": t("OpenStreetMap Foundation"), "safeguard": "adequacy", "details": t("Default host")}}
+	doc := map[string]any{"contract": "vos-records.v2", "module": module, "toms": []any{t("Map only on a click")}, "records": []any{tiles, notes}}
+	if edit != nil {
+		edit(doc)
+	}
+	b, _ := json.Marshal(doc)
+	return b
+}
+
 func newBuilder(t *testing.T, mods []Module, caller Caller, opts ...func(*Options)) (*Builder, *bytes.Buffer) {
 	t.Helper()
 	var logs bytes.Buffer
@@ -314,6 +334,104 @@ func TestRegisterJSON(t *testing.T) {
 	// The name falls back to any language; records are [] rather than null.
 	if len(got.Modules) != 1 || got.Modules[0].Name != "Stopped" || !strings.Contains(string(raw), `"records":[]`) {
 		t.Fatalf("modules = %s", raw)
+	}
+}
+
+// TestBuildV1AndV2: the register takes answers in both contracts, names
+// the contract of each and keeps the fields of v2 in its JSON.
+func TestBuildV1AndV2(t *testing.T) {
+	old := newFakeModule(t, "old")
+	answer := func(body []byte) func(w http.ResponseWriter, r *http.Request) {
+		return func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(body) }
+	}
+	fresh := newFakeModule(t, "fresh")
+	fresh.answer = answer(recordsBodyV2("fresh", nil))
+	bad := map[string]func(doc map[string]any){
+		"badcategory": func(doc map[string]any) {
+			doc["records"].([]any)[1].(map[string]any)["recipient_categories"] = []string{"SECRET-CATEGORY"}
+		},
+		"lowercase": func(doc map[string]any) {
+			doc["records"].([]any)[0].(map[string]any)["third_country_transfers"].([]any)[0].(map[string]any)["country"] = "gb"
+		},
+		"notoms":   func(doc map[string]any) { delete(doc, "toms") },
+		"v1fields": func(doc map[string]any) { doc["contract"] = "vos-records.v1" },
+		"v3":       func(doc map[string]any) { doc["contract"] = "vos-records.v3" },
+		"v2without": func(doc map[string]any) {
+			delete(doc["records"].([]any)[1].(map[string]any), "third_country_transfers")
+		},
+	}
+	mods := []Module{old.module(), fresh.module()}
+	for id, edit := range bad {
+		fm := newFakeModule(t, id)
+		fm.answer = answer(recordsBodyV2(id, edit))
+		mods = append(mods, fm.module())
+	}
+	b, logs := newBuilder(t, mods, nil)
+	r, err := b.Build(context.Background(), "de")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := part(t, r, "old"); p.Status != StatusOK || p.Contract != "vos-records.v1" || len(p.TOMs) != 0 || p.TOMs == nil || p.Records[0].RecipientCategories != nil {
+		t.Errorf("old = %+v", p)
+	}
+	p := part(t, r, "fresh")
+	if p.Status != StatusOK || p.Contract != "vos-records.v2" || len(p.TOMs) != 1 || len(p.Records) != 2 {
+		t.Fatalf("fresh = %+v", p)
+	}
+	if tr := p.Records[0].ThirdCountryTransfers; len(tr) != 1 || tr[0].Country != "GB" || tr[0].Safeguard != "adequacy" || tr[0].Recipient.En != "OpenStreetMap Foundation (en)" {
+		t.Errorf("transfers = %+v", tr)
+	}
+	if n := p.Records[1]; n.RecipientCategories == nil || len(n.RecipientCategories) != 0 || n.ThirdCountryTransfers == nil || len(n.ThirdCountryTransfers) != 0 {
+		t.Errorf("notes = %+v", n)
+	}
+	for id := range bad {
+		if p := part(t, r, id); p.Status != StatusInvalid || p.Contract != "" || len(p.Records) != 0 {
+			t.Errorf("%s = %+v, want invalid", id, p)
+		}
+	}
+	if strings.Contains(logs.String(), "SECRET") {
+		t.Errorf("logs = %s", logs)
+	}
+
+	raw, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Modules []map[string]json.RawMessage `json:"modules"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]map[string]json.RawMessage{}
+	for _, m := range got.Modules {
+		var id string
+		_ = json.Unmarshal(m["id"], &id)
+		byID[id] = m
+	}
+	for id, want := range map[string]map[string]string{
+		"old":         {"contract": `"vos-records.v1"`, "toms": `[]`},
+		"fresh":       {"contract": `"vos-records.v2"`, "toms": `[{"de":"Map only on a click (de)","en":"Map only on a click (en)"}]`},
+		"badcategory": {"toms": `[]`, "records": `[]`},
+	} {
+		for k, v := range want {
+			if string(byID[id][k]) != v {
+				t.Errorf("%s.%s = %s, want %s", id, k, byID[id][k], v)
+			}
+		}
+	}
+	if _, ok := byID["badcategory"]["contract"]; ok {
+		t.Error("an invalid part names a contract")
+	}
+	var oldRecs, freshRecs []map[string]json.RawMessage
+	_ = json.Unmarshal(byID["old"]["records"], &oldRecs)
+	_ = json.Unmarshal(byID["fresh"]["records"], &freshRecs)
+	if _, ok := oldRecs[0]["recipient_categories"]; ok {
+		t.Errorf("v1 record has recipient_categories: %s", byID["old"]["records"])
+	}
+	if string(freshRecs[0]["recipient_categories"]) != `["third_party"]` || string(freshRecs[1]["recipient_categories"]) != `[]` ||
+		string(freshRecs[1]["third_country_transfers"]) != `[]` || !strings.Contains(string(freshRecs[0]["third_country_transfers"]), `"country":"GB"`) {
+		t.Errorf("fresh records = %s", byID["fresh"]["records"])
 	}
 }
 
