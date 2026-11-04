@@ -1,7 +1,7 @@
 // After Stockkarte (fork of Hive-Pal, MIT, see modules/imkerei/NOTICE):
 // apps/frontend/src/pages/apiaries/apiary-list-page.tsx, without search
 // and photos; the map only after a click (components/apiaries-map.tsx).
-import { Droplets, List, Map as MapIcon, MapPin, Plus } from 'lucide-react';
+import { List, Map as MapIcon, MapPin, Plus } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useSearchParams } from 'react-router';
@@ -97,16 +97,6 @@ export function ApiaryListPage() {
     </Button>
   );
 
-  // Anyone may look at the own feed types; changing them needs the right to write.
-  const feedTypes = (
-    <Button asChild variant="outline">
-      <Link to="/feed-types">
-        <Droplets aria-hidden="true" />
-        {t('nav.feedTypes')}
-      </Link>
-    </Button>
-  );
-
   if (query.isPending) return <Loading />;
   if (query.isError) return <ErrorView error={query.error} retry={() => void query.refetch()} />;
   if (query.data.offline) {
@@ -141,12 +131,7 @@ export function ApiaryListPage() {
     <>
       <PageHeader
         title={t('apiary.listTitle')}
-        actions={
-          <>
-            {feedTypes}
-            {apiaries.length > 0 && create}
-          </>
-        }
+        actions={apiaries.length > 0 ? create : undefined}
       />
       {switchable && mapConfig && <ViewSwitch map={showMap} config={mapConfig} onChange={choose} />}
       {showMap && mapConfig ? (
@@ -193,6 +178,7 @@ export function ApiaryListPage() {
                     </span>
                   )}
                   <span>{t('apiary.hiveCount', { count: a.hiveCount })}</span>
+                  {a.isShared && a.ownerName && <span>{t('apiary.ownerOf', { name: a.ownerName })}</span>}
                 </CardContent>
               </Card>
             </li>

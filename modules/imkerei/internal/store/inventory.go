@@ -502,7 +502,51 @@ func (s *Store) StockLots(ctx context.Context, actor Actor, id string) ([]StockL
 	if _, err := ownItem(ctx, s.db, actor, id); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT lot_number, max(expiry_date), sum(quantity) FROM stock_movements
+	return openLots(ctx, s.db, id)
+}
+
+// KeeperTreatmentLots returns the unit and the open lots (as StockLots)
+// of the item of the keeper of apiary apiaryID that counts product
+// productID: the item a treatment there books on (syncConsumption). A
+// helper needs the role EDITOR (a *ForbiddenError below it, ErrNotFound
+// without access); without such an item unit is "" and there are no lots.
+func (s *Store) KeeperTreatmentLots(ctx context.Context, actor Actor, apiaryID, productID string) (unit string, lots []StockLot, err error) {
+	keeper, role, err := keeperFor(ctx, s.db, actor, apiaryID, RoleEditor)
+	if err != nil {
+		return "", nil, err
+	}
+	if keeper == "" {
+		return "", nil, &ForbiddenError{Role: role}
+	}
+	item, unit, _, err := treatmentItem(ctx, s.db, keeper, productID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", []StockLot{}, nil
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("store: keeper lots: %w", err)
+	}
+	if lots, err = openLots(ctx, s.db, item); err != nil {
+		return "", nil, err
+	}
+	return unit, lots, nil
+}
+
+// treatmentItem returns ID, unit and density of the item of owner that is
+// not archived and counts product, or sql.ErrNoRows.
+func treatmentItem(ctx context.Context, q querier, owner, product string) (id, unit string, density *float64, err error) {
+	var d sql.NullFloat64
+	err = q.QueryRowContext(ctx, `SELECT i.id, i.unit, tp.density FROM stock_items i LEFT JOIN treatment_products tp ON tp.id = i.treatment_product_id
+		WHERE i.owner_sub = ? AND i.archived = 0 AND i.treatment_product_id = ?`, owner, product).Scan(&id, &unit, &d)
+	if err != nil {
+		return "", "", nil, err
+	}
+	return id, unit, optFloat(d), nil
+}
+
+// openLots returns the lots of item id with stock left, the one to expire
+// first first.
+func openLots(ctx context.Context, q querier, id string) ([]StockLot, error) {
+	rows, err := q.QueryContext(ctx, `SELECT lot_number, max(expiry_date), sum(quantity) FROM stock_movements
 		WHERE item_id = ? AND lot_number IS NOT NULL GROUP BY lot_number HAVING sum(quantity) > ?
 		ORDER BY max(expiry_date) IS NULL, max(expiry_date), lot_number`, id, lotEpsilon)
 	if err != nil {
@@ -587,17 +631,13 @@ func (s *Store) syncConsumption(ctx context.Context, tx *sql.Tx, id string) erro
 	if err != nil {
 		return fmt.Errorf("store: consumption: %w", err)
 	}
-	var item, itemUnit string
-	var density sql.NullFloat64
-	err = tx.QueryRowContext(ctx, `SELECT i.id, i.unit, tp.density FROM stock_items i LEFT JOIN treatment_products tp ON tp.id = i.treatment_product_id
-		WHERE i.owner_sub = ? AND i.archived = 0 AND i.treatment_product_id = ?`, owner, product.String).Scan(&item, &itemUnit, &density)
+	item, itemUnit, d, err := treatmentItem(ctx, tx, owner, product.String)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("store: consumption: %w", err)
 	}
-	d := optFloat(density)
 	if p, ok := BuiltinTreatmentProduct(product.String); ok {
 		d = p.Density
 	}

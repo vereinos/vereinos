@@ -278,7 +278,7 @@ func ownerFeedTypes(ctx context.Context, q querier, owner string) ([]UserFeedTyp
 func (s *Store) FeedTypes(ctx context.Context, actor Actor, apiary string) ([]UserFeedType, error) {
 	owner := actor.Sub
 	if apiary != "" {
-		keeper, err := keeperFor(ctx, s.db, actor, apiary, RoleEditor)
+		keeper, _, err := keeperFor(ctx, s.db, actor, apiary, RoleEditor)
 		if err != nil {
 			return nil, err
 		}

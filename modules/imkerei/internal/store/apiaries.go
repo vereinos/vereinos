@@ -26,7 +26,9 @@ type Apiary struct {
 	// HiveCount counts all hives of the apiary, archived ones included.
 	HiveCount int
 	// Role is the role of the actor that read the apiary.
-	Role      Role
+	Role Role
+	// OwnerSub is the subject of the keeper; it never leaves the module.
+	OwnerSub  string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -34,7 +36,7 @@ type Apiary struct {
 // apiaryColumns need the aliases a (apiaries) and x (access, or a
 // constant role).
 const apiaryColumns = `a.id, a.name, a.location, a.latitude, a.longitude, a.inspection_type, a.created_at, a.updated_at,
-	(SELECT count(*) FROM hives h WHERE h.apiary_id = a.id), x.role`
+	(SELECT count(*) FROM hives h WHERE h.apiary_id = a.id), x.role, a.owner_sub`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -43,7 +45,7 @@ func scanApiary(row scanner) (Apiary, error) {
 	var loc sql.NullString
 	var lat, lon sql.NullFloat64
 	var created, updated string
-	if err := row.Scan(&a.ID, &a.Name, &loc, &lat, &lon, &a.InspectionType, &created, &updated, &a.HiveCount, &a.Role); err != nil {
+	if err := row.Scan(&a.ID, &a.Name, &loc, &lat, &lon, &a.InspectionType, &created, &updated, &a.HiveCount, &a.Role, &a.OwnerSub); err != nil {
 		return Apiary{}, err
 	}
 	if loc.Valid {
