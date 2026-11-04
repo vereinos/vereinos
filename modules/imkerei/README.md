@@ -500,7 +500,7 @@ Das Manifest verlangt `core.members.read`. Das Modul liest `GET <VOS_CORE_URL>/a
 
 ## Pflicht-Endpunkte
 
-Alle prüfen zuerst das Aufruf-Token nach [Pflicht-Endpunkte](../../sdk/pflicht-endpunkte.md) und greifen erst danach auf Daten zu. Jede Ablehnung ist dieselbe `401`-Antwort, auch für falsche Methoden und unbekannte Pfade. Mit gültigem Token haben Export, Löschung, Verzeichnis und Fehler die [Formen des SDK](../../sdk/pflicht-endpunkte.md#formen-der-antworten) (`vos-*.v1`); `TestVosConformance` lässt `sdk/vosconform.Run` darüber laufen.
+Alle prüfen zuerst das Aufruf-Token nach [Pflicht-Endpunkte](../../sdk/pflicht-endpunkte.md) und greifen erst danach auf Daten zu. Jede Ablehnung ist dieselbe `401`-Antwort, auch für falsche Methoden und unbekannte Pfade. Mit gültigem Token haben Export, Löschung, Verzeichnis und Fehler die [Formen des SDK](../../sdk/pflicht-endpunkte.md#formen-der-antworten) (`vos-*.v1`); `TestVosConformance` lässt `sdk/vosconform/conformtest.Run` darüber laufen.
 
 | Methode und Pfad | Antwort |
 | --- | --- |

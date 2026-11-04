@@ -1,7 +1,8 @@
 // Package vosconform checks a module against the contract of its
 // endpoints /vos/export, /vos/erase and /vos/records (sdk/pflicht-endpunkte.md,
-// schemas in sdk/contracts). Validate checks one answer against a schema,
-// Run puts a module through every check of the contract in a test.
+// schemas in sdk/contracts). Validate checks one answer against a schema;
+// the package conformtest puts a module through every check of the
+// contract in a test.
 //
 // It only uses the standard library and imports nothing of core/ or
 // modules/, so every module can use it in its tests.

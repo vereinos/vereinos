@@ -22,7 +22,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"codeberg.org/oerm/vereinos/sdk/vosconform/conformtest"
 )
 
 var t0 = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
@@ -641,7 +641,7 @@ func TestConformance(t *testing.T) {
 	if _, _, err := e.st.PostMessage(ctx, ada, g.ID, "ada-writes", 0, t0, f); err != nil {
 		t.Fatal(err)
 	}
-	vosconform.Run(t, func(method, target string) *http.Response {
+	conformtest.Run(t, func(method, target string) *http.Response {
 		req, err := http.NewRequest(method, e.srv.URL+target, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -652,5 +652,5 @@ func TestConformance(t *testing.T) {
 			t.Fatal(err)
 		}
 		return resp
-	}, vosconform.Options{ModuleID: "chat", Subject: ada, UnknownSubject: "never-seen"})
+	}, conformtest.Options{ModuleID: "chat", Subject: ada, UnknownSubject: "never-seen"})
 }
