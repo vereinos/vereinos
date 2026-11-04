@@ -1,6 +1,6 @@
 # Pflicht-Endpunkte der Module (`/vos/*`)
 
-Jedes Modul hat die Pflicht-Endpunkte `/vos/health`, `/vos/export?subject=…`, `/vos/erase?subject=…` und `/vos/records` (siehe [Architektur](../docs/architektur.md)). Sie liefern personenbezogene Daten oder löschen sie und sind nur für den Kern da. Zwei unabhängige Schranken schützen sie:
+Jedes Modul hat die Pflicht-Endpunkte `/vos/health`, `/vos/export?subject=…`, `/vos/erase?subject=…` und `/vos/records` (siehe [Architektur](../docs/architektur.md), Formen unter [Formen der Antworten](#formen-der-antworten)). Sie liefern personenbezogene Daten oder löschen sie und sind nur für den Kern da. Zwei unabhängige Schranken schützen sie:
 
 1. **Pfadsperre:** Der Ingress-Proxy des Kerns beantwortet `/vos` und `/vos/*` von außen mit `404` und fragt das Modul nicht (siehe [Ingress](../docs/ingress.md)).
 2. **Aufruf-Token:** Der Kern legt jedem Aufruf ein kurzlebiges, von ihm signiertes Token bei. Das Modul antwortet nur mit gültigem Token, sonst mit `401`.
@@ -75,6 +75,66 @@ Abgelehnte Fälle unterscheiden sich nicht im Grund; eine Umsetzung muss nur `va
 ## Go-Referenz
 
 `Verify` im Kern-Paket `core/internal/modcall` setzt die Schritte 1 bis 5 um, `Reject` die Ablehnung. Module importieren nichts aus `core/internal`; das Paket ist Vorlage und Maßstab für die Prüfung in anderen Sprachen (eine TypeScript-Referenz im SDK folgt).
+
+## Formen der Antworten
+
+Export, Löschung, Verarbeitungsverzeichnis und ihre Fehler haben feste, versionierte Formen als JSON Schema 2020-12 in [`contracts/`](contracts). So kann der Kern Auskunft (Art. 15), Löschung mit Protokoll (Art. 17) und das Verarbeitungsverzeichnis (Art. 30) bei allen Modulen gleich einsammeln. `/vos/health` bleibt, wie es ist.
+
+| Aufruf | Antwort `200` | Schema |
+| --- | --- | --- |
+| `GET /vos/export?subject=…` | `{"contract":"vos-export.v1","module":"<id>","data":{…},"files":[…]}` | [`vos-export.v1.json`](contracts/vos-export.v1.json) |
+| `GET /vos/export/files/{id}?subject=…` | Inhalt einer Datei aus `files` (nur, wenn das Modul `files` liefert) | – |
+| `POST /vos/erase?subject=…` (ohne Body) | `{"contract":"vos-erase.v1","module":"<id>","status":"erased","retained":[…]}` | [`vos-erase.v1.json`](contracts/vos-erase.v1.json) |
+| `GET /vos/records` | `{"contract":"vos-records.v1","module":"<id>","records":[…]}` | [`vos-records.v1.json`](contracts/vos-records.v1.json) |
+| jeder Fehler (außer `401`) | `{"error":"<code>"}` | [`vos-error.v1.json`](contracts/vos-error.v1.json) |
+
+`module` ist die ID aus dem Manifest. Die Hüllen lassen keine weiteren Felder zu.
+
+- **Export:** `data` ist ein Objekt in der Form des Moduls (Schlüssel in camelCase oder snake_case), der Kern prüft den Inhalt nicht. Ein unbekanntes Subject bekommt dieselbe Form mit leerem Gerüst (leere Listen, `null`). `files` ist optional: je Datei `id` (String), `name`, `type`, `size` (Byte) und `sha256` (hex, klein); den Inhalt liefert `GET /vos/export/files/{id}?subject=…`, eine fremde oder unbekannte ID ergibt `404 not_found`. Der Export enthält keine Kennungen anderer Personen.
+- **Löschung:** synchron und idempotent. `200` kommt erst, wenn gelöscht ist; ein zweiter Aufruf liefert byteweise dieselbe Antwort, ein unbekanntes Subject ebenso. `retained` (Pflicht, sonst leer) nennt die IDs aus `/vos/records`, deren Daten zum Subject wegen einer gesetzlichen Pflicht bleiben (Art. 17 Abs. 3 DSGVO), ohne Inhalte oder Mengen. Danach liefert der Export nur noch die Daten dieser Einträge. Scheitert die Löschung, antwortet das Modul `500 internal`, und der Kern darf wiederholen.
+- **Verarbeitungsverzeichnis:** je Verarbeitung ein Eintrag mit `id` (`^[a-z0-9][a-z0-9_.-]{0,63}$`, eindeutig), `storage` (Tabelle der Datenbank, `memory`, `browser` oder `external`), `purpose`, `data_categories`, `data_subjects`, `legal_basis`, `retention`, `recipients` als Texte `{"de":…,"en":…}` (beide nicht leer) und `retention_days`: feste Frist in Tagen (`0` für weniger als einen Tag) oder `null`, wenn das Ende von einem Ereignis abhängt (`retention` sagt, von welchem).
+
+### Methoden, Subject und Fehler
+
+Die Prüfung des Tokens kommt immer zuerst: Ohne gültiges Token gibt es die [Ablehnung](#ablehnung) mit `401`, auch für falsche Methoden und unbekannte Pfade. Mit gültigem Token:
+
+| Fall | Antwort |
+| --- | --- |
+| andere Methode als oben | `405 {"error":"method_not_allowed"}` mit `Allow` |
+| unbekannter Pfad unter `/vos/` | `404 {"error":"not_found"}` |
+| `subject` fehlt, ist leer, länger als 256 Zeichen oder mehrfach da | `400 {"error":"subject_required"}` |
+| unbekanntes oder unmöglich geformtes Subject | `200` mit derselben Form wie bei einem bekannten (kein Rückschluss auf die Existenz) |
+| Fehler im Modul | `500 {"error":"internal"}` |
+| Modul vorübergehend nicht bereit | `503 {"error":"unavailable"}` |
+
+Fehler tragen nur den Code: nie das Subject, Inhalte oder einen Grund in Worten.
+
+### Header, Zeiten, Größen
+
+- Jede JSON-Antwort hat `Content-Type: application/json`, `Cache-Control: no-store` und `X-Content-Type-Options: nosniff`; Dateien aus `files` ebenfalls `no-store` und `nosniff`.
+- Das Modul antwortet binnen 30 Sekunden (`modcall.TotalTimeout`), die Header kommen binnen 15 Sekunden.
+- Höchstens 32 MiB Export-JSON, 1 MiB Verarbeitungsverzeichnis, 64 KiB Antwort der Löschung. Der Kern setzt Zeiten und Größen beim Einsammeln durch.
+
+### Versionen
+
+`contract` ist Pflicht. Eine inkompatible Änderung bekommt ein neues Schema `…v2` daneben, `v1` bleibt gültig. Neue Felder kommen nur in `data`, nie in die Hüllen.
+
+### Konformitätsprüfung
+
+Das Go-Paket `sdk/vosconform` (nur Standardbibliothek, von Modulen importierbar) prüft ein Modul gegen diese Regeln, wie die Paketprüfung von YunoHost alle Pakete mit demselben Lauf prüft:
+
+- `vosconform.Validate(contract, body)` prüft eine Antwort gegen das eingebettete Schema (die von den Verträgen genutzte Teilmenge von JSON Schema; ein Schema mit anderen Schlüsselwörtern lehnt es ab, statt es ungeprüft durchzulassen) und bei `vos-records` die Eindeutigkeit der IDs. Fehler nennen Stelle und Regel, nie Werte.
+- `vosconform.Run(t, call, opts)` führt in einem Go-Test alle Prüfungen aus: Formen von Verzeichnis, Export und Löschung, gleiche Form für ein unbekanntes Subject, Fehler bei falschem Subject, falscher Methode und unbekanntem Pfad, zweifache Löschung mit gleicher Antwort, Export danach nur mit den Daten der `retained`-Einträge und die Dateien aus `files`. `call` schickt die Anfrage mit einem gültigen Aufruf-Token (signiert mit dem Test-Helfer des Moduls); `opts` nennt die Modul-ID, ein Subject mit Testdaten (es wird gelöscht), eines ohne und, falls etwas bleiben muss, die erwarteten `retained`-IDs mit den Schlüsseln in `data`, die danach noch Daten haben dürfen.
+
+```go
+vosconform.Run(t, call, vosconform.Options{
+	ModuleID: "imkerei", Subject: anna, UnknownSubject: "never-seen",
+	Retained:     []string{"medicine_record_holds"},
+	RetainedData: map[string][]string{"medicine_record_holds": {"heldMedicineRecords"}},
+})
+```
+
+Imkerei und Chat bestehen den Lauf in ihren Tests.
 
 ## Ausprobieren
 

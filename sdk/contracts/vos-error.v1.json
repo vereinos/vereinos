@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-error.v1.json",
+  "title": "VereinOS error of the endpoints /vos/* (vos-error.v1)",
+  "description": "Body of every 4xx and 5xx answer of /vos/export, /vos/erase, /vos/records and unknown paths below /vos/ (sdk/pflicht-endpunkte.md), except the 401 of the call token. Only the code: never the subject, content or a reason in words.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["error"],
+  "properties": {
+    "error": { "enum": ["subject_required", "not_found", "method_not_allowed", "internal", "unavailable"] }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-export.v1.json",
+  "title": "VereinOS export of a module (vos-export.v1)",
+  "description": "Answer 200 of GET <module>/vos/export?subject=… (sdk/pflicht-endpunkte.md): everything the module stores for the subject. An unknown subject gets the same form with an empty skeleton in data. Unknown properties of the envelope are refused; incompatible changes get vos-export.v2 beside this one, additions go into data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "module", "data"],
+  "properties": {
+    "contract": { "const": "vos-export.v1" },
+    "module": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "The id of the module from its manifest." },
+    "data": {
+      "type": "object",
+      "description": "The data of the subject in the module's own form; keys in camelCase or snake_case. The core does not check its content."
+    },
+    "files": {
+      "type": "array",
+      "maxItems": 100000,
+      "description": "Optional: files of the subject. The content of each comes from GET <module>/vos/export/files/{id}?subject=…",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "type", "size", "sha256"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,64}$" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 1024, "description": "The file name as the subject gave it." },
+          "type": { "type": "string", "minLength": 1, "maxLength": 255, "description": "The media type." },
+          "size": { "type": "integer", "minimum": 0, "description": "Bytes." },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the content, lower-case hex." }
+        }
+      }
+    }
+  }
+}

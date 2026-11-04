@@ -16,12 +16,12 @@ const (
 )
 
 // allowedImport reports whether a package of the chat module may import
-// path: the standard library, the SQLite driver and its own packages.
-// Nothing else of the repository, above all nothing of the core: modules
-// talk to the core only over its API.
+// path: the standard library, the SQLite driver, its own packages and the
+// contract in sdk/. Nothing else of the repository, above all nothing of
+// the core: modules talk to the core only over its API.
 func allowedImport(path string) bool {
 	switch {
-	case strings.HasPrefix(path, ownPrefix):
+	case strings.HasPrefix(path, ownPrefix), strings.HasPrefix(path, repoModule+"sdk/"):
 		return true
 	case strings.HasPrefix(path, repoModule):
 		return false
@@ -36,6 +36,7 @@ func TestOnlyAllowedImports(t *testing.T) {
 	cases := map[string]bool{
 		"net/http":                           true,
 		ownPrefix + "internal/store":         true,
+		repoModule + "sdk/vosconform":        true,
 		"modernc.org/sqlite":                 true,
 		repoModule + "core/internal/modcall": false,
 		repoModule + "core/cmd/vos":          false,

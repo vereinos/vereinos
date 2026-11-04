@@ -90,8 +90,9 @@ func TestReadSecret(t *testing.T) {
 	}
 }
 
-// TestImports: the module uses the standard library, modernc.org/sqlite
-// and its own packages only (no new dependency, no core package).
+// TestImports: the module uses the standard library, modernc.org/sqlite,
+// its own packages and the contract in sdk/ only (no new dependency, no
+// core package).
 func TestImports(t *testing.T) {
 	const own = "codeberg.org/oerm/vereinos/modules/imkerei/"
 	root := filepath.Join("..", "..")
@@ -113,6 +114,7 @@ func TestImports(t *testing.T) {
 			first, _, _ := strings.Cut(p, "/")
 			switch {
 			case strings.HasPrefix(p, own):
+			case strings.HasPrefix(p, "codeberg.org/oerm/vereinos/sdk/"):
 			case p == "modernc.org/sqlite":
 			case !strings.Contains(first, "."):
 				// The standard library has no dot in its first element.

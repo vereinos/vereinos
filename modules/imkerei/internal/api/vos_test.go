@@ -14,6 +14,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vosauth"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vostest"
+	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
 
 // failingStore fails the test at the first access.
@@ -270,7 +271,6 @@ func TestVosHealth(t *testing.T) {
 }
 
 type exportJSON struct {
-	Module   string `json:"module"`
 	Apiaries []struct {
 		ID        string   `json:"id"`
 		Name      string   `json:"name"`
@@ -283,6 +283,8 @@ type exportJSON struct {
 	} `json:"apiaries"`
 }
 
+const erased = `{"contract":"vos-erase.v1","module":"imkerei","status":"erased","retained":[]}` + "\n"
+
 func TestVosExportErase(t *testing.T) {
 	e := newEnv(t)
 	ca, cb := e.signIn(anna), e.signIn(bernd)
@@ -294,11 +296,10 @@ func TestVosExportErase(t *testing.T) {
 	mustStatus(t, e.call(ca, "POST", "/api/hives", map[string]any{"name": "Volk 1", "apiaryId": a.ID, "notes": "sanft"}), http.StatusCreated)
 	mustStatus(t, e.call(cb, "POST", "/api/hives", map[string]any{"name": "Volk B", "apiaryId": b.ID}), http.StatusCreated)
 
-	w := e.vosCall("GET", "/vos/export?subject="+anna.sub)
-	mustStatus(t, w, http.StatusOK)
+	w := e.vosExport(anna.sub)
 	var ex exportJSON
 	decodeBody(t, w, &ex)
-	if ex.Module != "imkerei" || len(ex.Apiaries) != 1 || ex.Apiaries[0].Name != "Garten" || *ex.Apiaries[0].Latitude != 50.83 ||
+	if len(ex.Apiaries) != 1 || ex.Apiaries[0].Name != "Garten" || *ex.Apiaries[0].Latitude != 50.83 ||
 		len(ex.Apiaries[0].Hives) != 1 || ex.Apiaries[0].Hives[0].Notes != "sanft" || ex.Apiaries[0].CreatedAt == "" {
 		t.Fatalf("export of Anna: %s", w.Body.String())
 	}
@@ -306,16 +307,20 @@ func TestVosExportErase(t *testing.T) {
 	// Unknown subject: same status and form, empty list.
 	w = e.vosCall("GET", "/vos/export?subject=unknown")
 	mustStatus(t, w, http.StatusOK)
-	if got := w.Body.String(); got != `{"module":"imkerei","apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"heldMedicineRecords":[],"keeperProfile":null}`+"\n" {
+	if got := w.Body.String(); got != `{"contract":"vos-export.v1","module":"imkerei","data":{"apiaries":[],"memberships":[],"authoredInspections":[],"authoredActions":[],"authoredQuickChecks":[],"authorMissingSince":null,"feedTypes":[],"treatmentProducts":[],"stockItems":[],"heldMedicineRecords":[],"keeperProfile":null}}`+"\n" {
 		t.Fatalf("export of an unknown subject: %s", got)
 	}
-	mustStatus(t, e.vosCall("GET", "/vos/export"), http.StatusBadRequest)
+	w = e.vosCall("GET", "/vos/export")
+	mustStatus(t, w, http.StatusBadRequest)
+	if got := w.Body.String(); got != `{"error":"subject_required"}`+"\n" {
+		t.Fatalf("export without subject: %s", got)
+	}
 
 	// Erase removes Anna's data only, and answers the same again.
 	for range 2 {
 		w = e.vosCall("POST", "/vos/erase?subject="+anna.sub)
 		mustStatus(t, w, http.StatusOK)
-		if w.Body.String() != `{"status":"ok"}`+"\n" {
+		if w.Body.String() != erased {
 			t.Fatalf("erase: %s", w.Body.String())
 		}
 	}
@@ -325,14 +330,14 @@ func TestVosExportErase(t *testing.T) {
 	mustStatus(t, e.call(ca, "POST", "/api/apiaries", map[string]any{"name": "Neu", "latitude": 50.9}), http.StatusUnauthorized)
 	mustStatus(t, e.call(cb, "GET", "/api/me", nil), http.StatusOK)
 	w = e.vosCall("POST", "/vos/erase?subject=unknown")
-	if w.Code != http.StatusOK || w.Body.String() != `{"status":"ok"}`+"\n" {
+	if w.Code != http.StatusOK || w.Body.String() != erased {
 		t.Fatalf("erase of an unknown subject: %d %s", w.Code, w.Body.String())
 	}
-	decodeBody(t, e.vosCall("GET", "/vos/export?subject="+anna.sub), &ex)
+	decodeBody(t, e.vosExport(anna.sub), &ex)
 	if len(ex.Apiaries) != 0 {
 		t.Fatalf("Anna's data after erase: %+v", ex)
 	}
-	decodeBody(t, e.vosCall("GET", "/vos/export?subject="+bernd.sub), &ex)
+	decodeBody(t, e.vosExport(bernd.sub), &ex)
 	if len(ex.Apiaries) != 1 || len(ex.Apiaries[0].Hives) != 1 {
 		t.Fatalf("Bernd's data after erasing Anna: %+v", ex)
 	}
@@ -345,10 +350,10 @@ func TestVosRecords(t *testing.T) {
 	w := e.vosCall("GET", "/vos/records")
 	mustStatus(t, w, http.StatusOK)
 	var out struct {
-		Module  string `json:"module"`
 		Records []struct {
-			ID      string `json:"id"`
-			Storage string `json:"storage"`
+			ID            string `json:"id"`
+			Storage       string `json:"storage"`
+			RetentionDays *int   `json:"retention_days"`
 		} `json:"records"`
 	}
 	decodeBody(t, w, &out)
@@ -380,6 +385,21 @@ func TestVosRecords(t *testing.T) {
 	}
 	if !slices.Contains(storages, "memory") {
 		t.Error("the sessions in memory are not in /vos/records")
+	}
+	// A fixed period is a number of days, one bound to an event null.
+	wantDays := map[string]*int{"inspection_deletions": ptr(30), "sessions": ptr(0), "directory": ptr(0), "apiaries": nil, "medicine_record_holds": nil}
+	for _, rec := range out.Records {
+		want, ok := wantDays[rec.ID]
+		if !ok {
+			continue
+		}
+		delete(wantDays, rec.ID)
+		if (want == nil) != (rec.RetentionDays == nil) || (want != nil && *want != *rec.RetentionDays) {
+			t.Errorf("record %s: retention_days %v, want %v", rec.ID, rec.RetentionDays, want)
+		}
+	}
+	if len(wantDays) != 0 {
+		t.Errorf("records missing: %v", wantDays)
 	}
 	// The maps of 2h-i and 2h-ii: the tile host sees the places, the module keeps nothing.
 	found := false
@@ -481,6 +501,73 @@ func TestVosRecords(t *testing.T) {
 			if got, _ := purpose[lang].(string); !strings.Contains(got, want) {
 				t.Errorf("offline-queue purpose (%s) = %q, want it to name %q", lang, got, want)
 			}
+		}
+	}
+}
+
+// conformCall adapts the env to the call of vosconform.
+func (e *env) conformCall() vosconform.Call {
+	return func(method, target string) *http.Response {
+		return e.vosCall(method, target).Result()
+	}
+}
+
+// TestVosConformance puts the module through the checks of the contract
+// of sdk/contracts: once without anything held, once with a held entry of
+// the medicine record, which /vos/erase names in retained.
+func TestVosConformance(t *testing.T) {
+	t.Run("nothing retained", func(t *testing.T) {
+		e := newEnv(t)
+		c := e.signIn(anna)
+		mustStatus(t, e.call(c, "POST", "/api/apiaries", map[string]any{"name": "Garten"}), http.StatusCreated)
+		vosconform.Run(t, e.conformCall(), vosconform.Options{ModuleID: clientID, Subject: anna.sub, UnknownSubject: "never-seen"})
+	})
+	t.Run("medicine record held", func(t *testing.T) {
+		m := newMedicine(t)
+		mustStatus(t, m.call(m.anna, "POST", "/api/inventory/items/"+m.item+"/movements", m.purchase), http.StatusCreated)
+		mustStatus(t, m.call(m.anna, "POST", "/api/actions", treatmentBody(m.hive, "2026-10-01T10:00:00.000Z", map[string]any{"product": "Oxalsäure",
+			"productId": m.product, "quantity": 10, "unit": "ml"})), http.StatusCreated)
+		vosconform.Run(t, m.conformCall(), vosconform.Options{
+			ModuleID: clientID, Subject: anna.sub, UnknownSubject: "never-seen",
+			Retained:     []string{"medicine_record_holds"},
+			RetainedData: map[string][]string{"medicine_record_holds": {"heldMedicineRecords"}},
+		})
+		w := m.vosExport(anna.sub)
+		var ex struct {
+			Held []map[string]any `json:"heldMedicineRecords"`
+		}
+		decodeBody(t, w, &ex)
+		if len(ex.Held) != 2 {
+			t.Fatalf("held after erase: %s", w.Body.String())
+		}
+	})
+}
+
+// TestVosErrors: wrong methods and paths with a valid token get the codes
+// of vos-error.v1, and a failing store 500 internal without a reason.
+func TestVosErrors(t *testing.T) {
+	e := newEnv(t)
+	for _, tc := range []struct {
+		method, target string
+		status         int
+		body, allow    string
+	}{
+		{"GET", "/vos/erase?subject=x", http.StatusMethodNotAllowed, `{"error":"method_not_allowed"}`, "POST"},
+		{"POST", "/vos/export?subject=x", http.StatusMethodNotAllowed, `{"error":"method_not_allowed"}`, "GET"},
+		{"DELETE", "/vos/health", http.StatusMethodNotAllowed, `{"error":"method_not_allowed"}`, "GET"},
+		{"GET", "/vos/unbekannt", http.StatusNotFound, `{"error":"not_found"}`, ""},
+		{"POST", "/vos/erase?subject=a&subject=b", http.StatusBadRequest, `{"error":"subject_required"}`, ""},
+	} {
+		w := e.vosCall(tc.method, tc.target)
+		if w.Code != tc.status || w.Body.String() != tc.body+"\n" || w.Header().Get("Allow") != tc.allow || w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("%s %s: %d %v %s", tc.method, tc.target, w.Code, w.Header(), w.Body.String())
+		}
+	}
+	_ = e.st.Close()
+	for _, tc := range []struct{ method, target string }{{"GET", "/vos/export?subject=" + anna.sub}, {"POST", "/vos/erase?subject=" + anna.sub}} {
+		w := e.vosCall(tc.method, tc.target)
+		if w.Code != http.StatusInternalServerError || w.Body.String() != `{"error":"internal"}`+"\n" {
+			t.Errorf("%s with a closed store: %d %s", tc.target, w.Code, w.Body.String())
 		}
 	}
 }

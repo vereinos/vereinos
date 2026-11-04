@@ -348,6 +348,24 @@ func (e *env) vosCall(method, target string) *httptest.ResponseRecorder {
 	return e.do(r)
 }
 
+// vosExport calls GET /vos/export for subject, checks the envelope of
+// vos-export.v1 and returns the answer with data alone as its body.
+func (e *env) vosExport(subject string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	w := e.vosCall("GET", "/vos/export?subject="+url.QueryEscape(subject))
+	mustStatus(e.t, w, http.StatusOK)
+	var env struct {
+		Contract string          `json:"contract"`
+		Module   string          `json:"module"`
+		Data     json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &env); err != nil || env.Contract != "vos-export.v1" || env.Module != clientID || len(env.Data) == 0 {
+		e.t.Fatalf("export envelope: %v %s", err, w.Body.String())
+	}
+	w.Body = bytes.NewBuffer(append(env.Data, '\n'))
+	return w
+}
+
 // mustStatus fails unless w has status.
 func mustStatus(t *testing.T, w *httptest.ResponseRecorder, status int) {
 	t.Helper()

@@ -1,6 +1,6 @@
 // Package vos serves the mandatory endpoints /vos/health, /vos/export,
 // /vos/erase and /vos/records, plus /vos/export/files/{id} for the
-// content of a file (a first proposal until sdk/ has a contract). Only
+// content of a file, in the forms of sdk/contracts (vos-*.v1). Only
 // the core calls them, each time with a
 // call token (sdk/pflicht-endpunkte.md) that is checked before anything
 // else; every other request to /vos gets the one 401 answer of the SDK.
@@ -45,6 +45,12 @@ type Handler struct {
 	Counter *counter.Reporter
 }
 
+// moduleID is the id of the manifest.
+const moduleID = "chat"
+
+// maxSubjectLen bounds the subject of the query (sdk/pflicht-endpunkte.md).
+const maxSubjectLen = 256
+
 // Register adds the handler to mux.
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("/vos", h)
@@ -58,20 +64,33 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		vostoken.Reject(w)
 		return
 	}
-	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/vos/health":
-		h.health(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/vos/export":
-		h.export(w, r)
-	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, exportFiles):
-		h.exportFile(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/vos/erase":
-		h.erase(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/vos/records":
-		writeJSON(w, http.StatusOK, Records(h.RetentionDays))
+	method, serve := http.MethodGet, http.HandlerFunc(nil)
+	switch path := r.URL.Path; {
+	case path == "/vos/health":
+		serve = h.health
+	case path == "/vos/export":
+		serve = h.export
+	case strings.HasPrefix(path, exportFiles):
+		serve = h.exportFile
+	case path == "/vos/erase":
+		method, serve = http.MethodPost, h.erase
+	case path == "/vos/records":
+		serve = func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, Records(h.RetentionDays)) }
 	default:
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
+		writeError(w, http.StatusNotFound, "not_found")
+		return
 	}
+	if r.Method != method {
+		w.Header().Set("Allow", method)
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
+		return
+	}
+	serve(w, r)
+}
+
+// writeError answers with a code of vos-error.v1, never a reason in words.
+func writeError(w http.ResponseWriter, status int, code string) {
+	writeJSON(w, status, map[string]string{"error": code})
 }
 
 func (h *Handler) health(w http.ResponseWriter, r *http.Request) {
@@ -83,16 +102,50 @@ func (h *Handler) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// subject returns the subject of the query. One that no sign-in could
-// have produced (vostoken.ValidSubject) is known to nobody here; it is
-// answered like an unknown one without touching the database.
+// subject returns the one subject of the query, of 1 to 256 characters.
+// One that no sign-in could have produced (vostoken.ValidSubject) is
+// known to nobody here; it is answered like an unknown one without
+// touching the database.
 func subject(w http.ResponseWriter, r *http.Request) (s string, valid, ok bool) {
-	s = r.URL.Query().Get("subject")
-	if s == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "subject_required"})
+	values := r.URL.Query()["subject"]
+	if len(values) != 1 || values[0] == "" || len(values[0]) > maxSubjectLen {
+		writeError(w, http.StatusBadRequest, "subject_required")
 		return "", false, false
 	}
-	return s, vostoken.ValidSubject(s), true
+	return values[0], vostoken.ValidSubject(values[0]), true
+}
+
+// exportDoc is the answer of /vos/export (vos-export.v1).
+type exportDoc struct {
+	Contract string       `json:"contract"`
+	Module   string       `json:"module"`
+	Data     store.Export `json:"data"`
+	Files    []exportFile `json:"files"`
+}
+
+// exportFile is a complete upload of the subject; its content comes from
+// /vos/export/files/{id}.
+type exportFile struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Type   string `json:"type"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+func newExportDoc(ex store.Export) exportDoc {
+	doc := exportDoc{Contract: "vos-export.v1", Module: moduleID, Data: ex, Files: []exportFile{}}
+	for _, a := range ex.Attachments {
+		if !a.Complete {
+			continue
+		}
+		typ := a.Type
+		if typ == "" {
+			typ = "application/octet-stream"
+		}
+		doc.Files = append(doc.Files, exportFile{ID: strconv.FormatInt(a.ID, 10), Name: a.Name, Type: typ, Size: a.Size, SHA256: a.SHA256})
+	}
+	return doc
 }
 
 func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
@@ -101,16 +154,16 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !valid {
-		writeJSON(w, http.StatusOK, map[string]any{"module": "chat", "data": store.NewExport()})
+		writeJSON(w, http.StatusOK, newExportDoc(store.NewExport()))
 		return
 	}
 	ex, err := h.Store.Export(r.Context(), s)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "export failed", "err", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
+		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"module": "chat", "data": ex})
+	writeJSON(w, http.StatusOK, newExportDoc(ex))
 }
 
 const exportFiles = "/vos/export/files/"
@@ -124,22 +177,31 @@ func (h *Handler) exportFile(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, exportFiles), 10, 64)
 	if !valid || err != nil || id < 1 {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
+		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
 	f, err := h.Store.ExportFile(r.Context(), s, id)
 	if errors.Is(err, store.ErrNotFound) {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
+		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
 	if err == nil {
-		err = h.Files.Serve(w, r, files.Download{ID: f.ID, SHA256: f.SHA256, Name: f.Name})
+		err = h.Files.Serve(w, r, files.Download{ID: f.ID, SHA256: f.SHA256, Name: f.Name, NoStore: true})
 	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "export file failed", "err", err)
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
+		writeError(w, http.StatusNotFound, "not_found")
 	}
 }
+
+// erased is the answer of /vos/erase (vos-erase.v1): nothing of the
+// subject stays.
+var erased = struct {
+	Contract string   `json:"contract"`
+	Module   string   `json:"module"`
+	Status   string   `json:"status"`
+	Retained []string `json:"retained"`
+}{"vos-erase.v1", moduleID, "erased", []string{}}
 
 // erase gives the same answer for every subject, known or not, first or
 // second time.
@@ -149,7 +211,7 @@ func (h *Handler) erase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !valid {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "erased"})
+		writeJSON(w, http.StatusOK, erased)
 		return
 	}
 	err := h.Hub.InOrder(func() error {
@@ -188,11 +250,11 @@ func (h *Handler) erase(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "erase failed", "err", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
+		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
 	slog.InfoContext(r.Context(), "erase done")
-	writeJSON(w, http.StatusOK, map[string]string{"status": "erased"})
+	writeJSON(w, http.StatusOK, erased)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -201,94 +263,4 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
-}
-
-// Text is a text in German and English.
-type Text struct {
-	De string `json:"de"`
-	En string `json:"en"`
-}
-
-// DataKind is one kind of personal data.
-type DataKind struct {
-	Name          Text `json:"name"`
-	RetentionDays int  `json:"retention_days"`
-	Retention     Text `json:"retention"`
-}
-
-// RecordsDoc is the module's contribution to the record of processing
-// activities (Art. 30). A first proposal until sdk/ has a contract.
-type RecordsDoc struct {
-	Module     string     `json:"module"`
-	Purpose    Text       `json:"purpose"`
-	LegalBasis Text       `json:"legal_basis"`
-	DataKinds  []DataKind `json:"data_kinds"`
-	Recipients []Text     `json:"recipients"`
-}
-
-// Records returns the record for a retention of days.
-func Records(days int) RecordsDoc {
-	return RecordsDoc{
-		Module: "chat",
-		Purpose: Text{
-			De: "Interne Abstimmung im Verein: Gespräche zu zweit und in Gruppen zwischen Konten des Vereins.",
-			En: "Internal coordination in the club: direct and group conversations between accounts of the club.",
-		},
-		LegalBasis: Text{
-			De: "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft nach Satzung) bzw. lit. f (berechtigtes Interesse an der Abstimmung im Verein).",
-			En: "Art. 6(1)(b) GDPR (membership under the statutes) or (f) (legitimate interest in coordinating the club).",
-		},
-		DataKinds: []DataKind{
-			{
-				Name:          Text{De: "Nachrichten: Text, Antwort auf, Zeiten von Senden, Bearbeiten und Löschen, pseudonyme Kennung des Autors", En: "Messages: text, reply to, times of sending, editing and deleting, pseudonymous ID of the author"},
-				RetentionDays: days,
-				Retention:     Text{De: "ab dem Senden", En: "from sending"},
-			},
-			{
-				Name:          Text{De: "Dateien an Nachrichten: Inhalt, Name, Typ, Größe, Zeit des Hochladens, Vorschaubild, pseudonyme Kennung der hochladenden Person", En: "Files attached to messages: content, name, type, size, time of upload, preview image, pseudonymous ID of the uploader"},
-				RetentionDays: days,
-				Retention:     Text{De: "mit der Nachricht ab dem Senden; löscht die Person die Nachricht, sofort", En: "with the message, from sending; at once when the person deletes the message"},
-			},
-			{
-				Name:          Text{De: "Nicht gesendete Dateien (Upload begonnen oder fertig, nicht gesendet)", En: "Unsent files (upload started or finished, not sent)"},
-				RetentionDays: 0,
-				Retention:     Text{De: "1 Stunde ab dem Beginn des Uploads", En: "1 hour from the start of the upload"},
-			},
-			{
-				Name:          Text{De: "Mitgliedschaften: Gespräch, Rolle, Beitritt, Lesezeiger, Stummschaltung, Zeit der letzten Benachrichtigung, pseudonyme Kennung", En: "Memberships: conversation, role, joining, read pointer, muting, time of the last notification, pseudonymous ID"},
-				RetentionDays: days,
-				Retention:     Text{De: "bis zum Austritt oder bis das Gespräch keine Nachrichten innerhalb der Frist mehr hat", En: "until leaving, or until the conversation has no message within the period"},
-			},
-			{
-				Name:          Text{De: "Konto: pseudonyme Kennung, erste und letzte Anmeldung (oder Zeitpunkt, zu dem jemand die Person in ein Gespräch geholt hat)", En: "Account: pseudonymous ID, first and last sign-in (or the time someone brought the person into a conversation)"},
-				RetentionDays: days,
-				Retention:     Text{De: "ab der letzten Anmeldung, solange kein Gespräch besteht", En: "from the last sign-in, once no conversation is left"},
-			},
-			{
-				Name:          Text{De: "Anzeigenamen aktiver Konten aus dem Mitgliederverzeichnis des Kerns, nur im Arbeitsspeicher (Server und Browser), um Namen zu zeigen und Gesprächspartner auszuwählen", En: "Display names of active accounts from the core's member directory, in memory only (server and browser), to show names and choose people to talk to"},
-				RetentionDays: 0,
-				Retention:     Text{De: "nie gespeichert; ohne Abgleich mit dem Kern höchstens 15 Minuten im Arbeitsspeicher", En: "never stored; at most 15 minutes in memory without a sync with the core"},
-			},
-			{
-				Name:          Text{De: "Anwesenheit: ob eine Kennung gerade einen Ereignis-Stream offen hat oder bis wann sie einen hatte, nur im Arbeitsspeicher, um nur Abwesende zu benachrichtigen", En: "Presence: whether an ID has an event stream open, or until when it had one, in memory only, to notify only those who are away"},
-				RetentionDays: 0,
-				Retention:     Text{De: "nie gespeichert; höchstens 30 Sekunden nach dem Ende des letzten Streams", En: "never stored; at most 30 seconds after the last stream ended"},
-			},
-			{
-				Name:          Text{De: "Sitzungen (nur SHA-256 des Cookies)", En: "Sessions (only SHA-256 of the cookie)"},
-				RetentionDays: 0,
-				Retention:     Text{De: "1 Stunde ab der Anmeldung", En: "1 hour from sign-in"},
-			},
-		},
-		Recipients: []Text{
-			{
-				De: "Kern von VereinOS (im Verein): Benachrichtigungen über neue Nachrichten an Mitglieder des Gesprächs mit pseudonymer Kennung, Gruppenname bzw. „Neue Direktnachricht“ und Link zum Gespräch, nie Nachrichtentexte, Dateinamen oder Namen bei Gesprächen zu zweit; der Kern bewahrt sie 90 Tage auf",
-				En: "VereinOS core (within the club): notifications of new messages to members of the conversation with pseudonymous ID, group name or \"New direct message\" and link to the conversation, never message texts, file names or names in direct conversations; the core keeps them for 90 days",
-			},
-			{
-				De: "Kern von VereinOS (im Verein): je Konto die Summe der ungelesenen Nachrichten ohne stummgeschaltete Gespräche mit pseudonymer Kennung, für den Zähler in der oberen Leiste; keine Gesprächs-IDs, Namen oder Inhalte; der Kern speichert nur Zahlen größer 0, höchstens 7 Tage nach der letzten Meldung",
-				En: "VereinOS core (within the club): per account the sum of unread messages without muted conversations with pseudonymous ID, for the counter of the top bar; no conversation IDs, names or contents; the core stores only numbers greater than 0, at most 7 days after the last report",
-			},
-		},
-	}
 }
