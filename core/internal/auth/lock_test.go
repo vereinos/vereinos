@@ -649,3 +649,52 @@ func TestAccountsMemberLeftOn(t *testing.T) {
 		}
 	}
 }
+
+// Every final deletion runs the hook in its transaction with the reason of
+// account.delete; a failing hook keeps the account and writes no entry.
+func TestBeforeAccountDelete(t *testing.T) {
+	ctx := context.Background()
+	e := newLockEnv(t)
+	e.addAccount(accK, memberA)
+	e.addAccount(accL, memberB)
+	e.exec(`UPDATE accounts SET disabled_at = '2026-10-01T00:00:00Z', disabled_reason = 'member_left' WHERE id = ?`, accL)
+	e.exec(`DELETE FROM members WHERE id = ?`, memberB)
+	var calls []string
+	fail := errors.New("test: queue refuses")
+	var hookErr error
+	e.svc.SetBeforeAccountDelete(func(ctx context.Context, tx *sql.Tx, id, reason string) error {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM accounts WHERE id = ?`, id).Scan(&n); err != nil || n != 1 {
+			t.Errorf("hook for %s: account rows %d (%v), want it still there", id, n, err)
+		}
+		calls = append(calls, id+":"+reason)
+		return hookErr
+	})
+
+	hookErr = fail
+	wantStatus(t, e.accounts("DELETE", "/"+accK, nil, e.admin), http.StatusInternalServerError, "internal")
+	if _, err := e.svc.PurgeExpired(ctx); !errors.Is(err, fail) {
+		t.Fatalf("purge with a failing hook: %v", err)
+	}
+	for _, id := range []string{accK, accL} {
+		if _, err := e.svc.Account(ctx, id); err != nil {
+			t.Fatalf("account %s after the failing hook: %v", id, err)
+		}
+	}
+	if got := e.entries(actionAccountDelete); len(got) != 0 {
+		t.Fatalf("account.delete after the failing hook: %v", got)
+	}
+
+	hookErr = nil
+	calls = nil
+	wantStatus(t, e.accounts("DELETE", "/"+accK, nil, e.admin), http.StatusNoContent, "")
+	if _, err := e.svc.PurgeExpired(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{accK + ":admin", accL + ":member_erased"}; !slices.Equal(calls, want) {
+		t.Fatalf("hook calls = %q, want %q", calls, want)
+	}
+	if got := e.entries(actionAccountDelete); len(got) != 2 {
+		t.Fatalf("account.delete entries = %v", got)
+	}
+}

@@ -63,6 +63,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/counters"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
+	"codeberg.org/oerm/vereinos/core/internal/erasure"
 	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/mail"
@@ -277,6 +278,8 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	wg.Go(func() { c.inbox.RunOutbox(ctx) })
 	wg.Go(func() { c.push.Run(ctx) })
 	wg.Go(func() { c.auth.RunFailCounter(ctx) })
+	// Erasures left open before a stop go on with the first run.
+	wg.Go(func() { c.erasure.Run(ctx) })
 
 	var servers []listener
 	if cfg.TLS == config.TLSACME {
@@ -551,6 +554,8 @@ type core struct {
 	push *push.Service
 	// inbox keeps the documents with proof of delivery.
 	inbox *inbox.Service
+	// erasure carries final deletions into the modules (erasure_wiring.go).
+	erasure *erasure.Service
 	// calendar keeps the events of the modules; wireCalendar sets it in
 	// newHandler, before the purge loop starts.
 	calendar *calendar.Service
@@ -690,9 +695,14 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	membersSvc.SetBeforeErase(eraseHooks(authSvc, inboxSvc))
+	erasureSvc, err := newErasure(context.Background(), st, auditLog, oidcProvider, cfg.PublicURL, key, modcall.Options{})
+	if err != nil {
+		return nil, err
+	}
+	membersSvc.SetBeforeErase(eraseHooks(authSvc, inboxSvc, erasureSvc))
+	authSvc.SetBeforeAccountDelete(accountDeleteHook(erasureSvc))
 	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
-		notify: notifySvc, push: pushSvc, inbox: inboxSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
+		notify: notifySvc, push: pushSvc, inbox: inboxSvc, erasure: erasureSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts}, nil
 }
 

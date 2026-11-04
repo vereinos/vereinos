@@ -382,12 +382,10 @@ func (l *Log) Purge(ctx context.Context) (int64, error) {
 	}
 	slog.InfoContext(ctx, "audit log purged", "deleted", n, "retention_days", int(l.retention/(24*time.Hour)))
 	// See store/doc.go: without a checkpoint the deleted rows stay in the WAL.
-	var busy, logFrames, checkpointed int
-	if err := l.db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &checkpointed); err != nil {
-		return n, fmt.Errorf("audit: purge: checkpoint: %w", err)
-	}
-	if busy != 0 {
+	if err := l.store.Checkpoint(ctx); errors.Is(err, store.ErrCheckpointBusy) {
 		slog.WarnContext(ctx, "audit purge: WAL checkpoint incomplete, readers busy; deleted rows leave the WAL with a later checkpoint")
+	} else if err != nil {
+		return n, fmt.Errorf("audit: purge: %w", err)
 	}
 	return n, nil
 }

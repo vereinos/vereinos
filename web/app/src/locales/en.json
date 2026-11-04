@@ -524,6 +524,7 @@
       "totp": "the authenticator app",
       "sessions": "all sign-ins",
       "roles": "all roles, also the remembered ones",
+      "modules": "The data of the account in the modules is deleted as well, except what must be kept by law.",
       "reinvite": "The member stays and can be invited again.",
       "memberLeft": "The member stays. They have left, so a new invitation is only possible after they rejoin.",
       "confirm": "Delete permanently"

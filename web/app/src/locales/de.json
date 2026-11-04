@@ -524,6 +524,7 @@
       "totp": "die Authenticator-App",
       "sessions": "alle Anmeldungen",
       "roles": "alle Rollen, auch die gemerkten",
+      "modules": "Die Daten des Kontos in den Modulen werden mitgelöscht, außer was gesetzlich aufbewahrt werden muss.",
       "reinvite": "Das Mitglied selbst bleibt erhalten und kann neu eingeladen werden.",
       "memberLeft": "Das Mitglied selbst bleibt erhalten. Es ist ausgetreten, eine neue Einladung gibt es erst nach einer Neuaufnahme.",
       "confirm": "Endgültig löschen"

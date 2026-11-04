@@ -342,8 +342,7 @@ func RemoveExternalProvider(ctx context.Context, st *store.Store, log *audit.Log
 	if n > 0 {
 		// The subjects are personal data: let them leave the WAL as well. A
 		// busy checkpoint is fine; the next one takes them.
-		var busy, frames, done int
-		_ = st.DB().QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &frames, &done)
+		_ = st.Checkpoint(ctx)
 	}
 	return n, nil
 }

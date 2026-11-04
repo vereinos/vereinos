@@ -3,6 +3,7 @@ package ingress
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -125,6 +126,15 @@ func TestSetListRemoveLoad(t *testing.T) {
 	if err != nil || len(routes) != 1 || routes[0].Upstream != "unix:/run/vereinos/ingress/imkerei.sock" || routes[0].Label != label ||
 		!routes[0].CreatedAt.Equal(now) || !routes[0].UpdatedAt.Equal(later) {
 		t.Fatalf("list: %+v, %v", routes, err)
+	}
+	if err := st.Tx(ctx, func(tx *sql.Tx) error {
+		inTx, err := ListTx(ctx, tx)
+		if err == nil && !reflect.DeepEqual(inTx, routes) {
+			t.Errorf("ListTx = %+v, want %+v", inTx, routes)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 	mods, err := Load(ctx, st, quiet)
 	want := Module{ID: "imkerei", Label: label, Upstream: "unix:/run/vereinos/ingress/imkerei.sock", Path: "/app/",
