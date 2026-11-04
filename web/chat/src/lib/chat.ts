@@ -87,6 +87,8 @@ export interface ChatState {
   people: People;
   /** Files picked per conversation, until the message is sent. */
   uploads: ReadonlyMap<number, PendingFile[]>;
+  /** POST /logout failed: the session cookie may stay valid up to an hour. */
+  logoutFailed: boolean;
 }
 
 /** What to show for a person. */
@@ -131,6 +133,7 @@ const initialState: ChatState = {
   histories: new Map(),
   people: { status: 'loading' },
   uploads: new Map(),
+  logoutFailed: false,
 };
 
 function sortConversations(list: Conversation[]): Conversation[] {
@@ -210,7 +213,6 @@ export class ChatStore {
 
   private async run(): Promise<string | null> {
     const back = renew.take(this.now());
-    if (back.draft) this.drafts.set(back.draft.conversation, back.draft.text);
     let me: Me;
     try {
       me = await api.me();
@@ -219,8 +221,10 @@ export class ChatStore {
       else this.set({ phase: 'failed' });
       return back.route;
     }
+    // Only the account that wrote the draft gets it back.
+    if (back.draft && back.draft.subject === me.subject) this.drafts.set(back.draft.conversation, back.draft.text);
     renew.clearSignedOut();
-    this.set({ me, phase: 'ready' });
+    this.set({ me, phase: 'ready', logoutFailed: false });
     void this.loadPeople();
     await this.loadConversations();
     this.connect();
@@ -861,7 +865,8 @@ export class ChatStore {
     const open = /^\/c\/(\d+)$/.exec(this.route);
     const id = open ? Number(open[1]) : 0;
     const text = id ? this.draft(id) : '';
-    renew.save(this.now(), this.route, text ? { conversation: id, text } : null);
+    const subject = this.state.me?.subject;
+    renew.save(this.now(), this.route, text && subject ? { subject, conversation: id, text } : null);
     goTo('/login?silent=1');
   }
 
@@ -870,15 +875,26 @@ export class ChatStore {
     this.closeStream();
     // Before the request, so no other tab renews in between.
     renew.setSignedOut();
-    try {
-      await api.logout();
-    } catch {
-      // The cookie ends within the hour anyway.
-    }
-    this.signedOut();
+    const ok = await this.sendLogout();
+    this.signedOut(!ok);
   }
 
-  private signedOut() {
+  /** Repeats POST /logout after it failed; nothing else changes. */
+  async retryLogout() {
+    if (await this.sendLogout()) this.set({ logoutFailed: false });
+  }
+
+  /** POST /logout; false on a network error or an answer other than 2xx. */
+  private async sendLogout(): Promise<boolean> {
+    try {
+      await api.logout();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private signedOut(logoutFailed = false) {
     this.closeStream();
     this.stopUploads();
     this.drafts.clear();
@@ -888,6 +904,7 @@ export class ChatStore {
       histories: new Map(),
       people: { status: 'loading' },
       uploads: new Map(),
+      logoutFailed,
     });
   }
 

@@ -155,7 +155,7 @@ export function Composer({ conversation }: { conversation: number }) {
         </p>
       )}
       {!touch && (
-        <p id={`${ids}-hint`} className="sr-only">
+        <p id={`${ids}-hint`} className="text-body-small text-on-surface-variant px-1" data-hint>
           {t('composer.hintDesktop')}
         </p>
       )}

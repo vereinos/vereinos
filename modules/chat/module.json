@@ -1,6 +1,6 @@
 {
   "id": "chat",
-  "version": "2026.10.4",
+  "version": "2026.11.0",
   "name": { "de": "Chat", "en": "Chat" },
   "image": "codeberg.org/oerm/vereinos-chat",
   "ingress": { "port": 8080, "path": "/" },

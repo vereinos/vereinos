@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -361,5 +362,152 @@ func TestLoop(t *testing.T) {
 	}
 	if c := core.Counters()[0]; c.Unread("ada") != 1 {
 		t.Fatalf("call = %+v", c)
+	}
+}
+
+// confirmedCopy returns the values the reporter holds as confirmed.
+func (r *Reporter) confirmedCopy() map[string]int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make(map[string]int, len(r.confirmed))
+	for s, n := range r.confirmed {
+		out[s] = n
+	}
+	return out
+}
+
+func sameCounts(a, b map[string]int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for s, n := range a {
+		if m, ok := b[s]; !ok || m != n {
+			return false
+		}
+	}
+	return true
+}
+
+// A confirmed 0 is forgotten, a full run drops deleted accounts, and a
+// run that fails leaves confirmed as it was.
+func TestConfirmedForgets(t *testing.T) {
+	e := newEnv(t, "ada", "bob", "cem")
+	e.store.set("bob", 2)
+	e.store.set("cem", 3)
+	e.flush()
+	if got, want := e.r.confirmedCopy(), map[string]int{"bob": 2, "cem": 3}; !sameCounts(got, want) {
+		t.Fatalf("after the first run: %v, want %v", got, want)
+	}
+	e.store.set("bob", 0)
+	e.r.Touch("bob")
+	if calls := e.flush(); len(calls) != 1 || calls[0].Unread("bob") != 0 {
+		t.Fatalf("calls = %+v", calls)
+	}
+	if got, want := e.r.confirmedCopy(), map[string]int{"cem": 3}; !sameCounts(got, want) {
+		t.Fatalf("after 0: %v, want %v", got, want)
+	}
+	// A failed full run changes nothing.
+	e.store.mu.Lock()
+	e.store.accounts = []string{"ada", "bob"}
+	e.store.mu.Unlock()
+	e.store.set("ada", 1)
+	e.core.SetCountersStatus(503)
+	e.r.Full()
+	if calls := e.flush(); len(calls) != 1 || calls[0].Status != 503 {
+		t.Fatalf("calls = %+v", calls)
+	}
+	if got, want := e.r.confirmedCopy(), map[string]int{"cem": 3}; !sameCounts(got, want) {
+		t.Fatalf("after a failed run: %v, want %v", got, want)
+	}
+	// The repeated full run without cem drops it.
+	if calls := e.flush(); len(calls) != 1 || calls[0].Status != 202 {
+		t.Fatalf("calls = %+v", calls)
+	}
+	if got, want := e.r.confirmedCopy(), map[string]int{"ada": 1}; !sameCounts(got, want) {
+		t.Fatalf("after the full run: %v, want %v", got, want)
+	}
+}
+
+// blockingStore blocks UnreadTotals until its context ends.
+type blockingStore struct {
+	started chan struct{}
+	once    sync.Once
+}
+
+func (b *blockingStore) UnreadTotals(ctx context.Context, _ []string) (map[string]int, error) {
+	b.once.Do(func() { close(b.started) })
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func (b *blockingStore) AccountSubjects(context.Context) ([]string, error) {
+	return []string{"ada"}, nil
+}
+
+// Acceptance 8: Close during UnreadTotals, which then fails with
+// context.Canceled, writes no ERROR; neither does a caller that goes
+// away.
+func TestNoErrorOnShutdown(t *testing.T) {
+	logs := &syncBuffer{}
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	core := fakecore.New(t, "https://verein.example", "chat", secret)
+
+	// The loop's first tick is a full run.
+	st := &blockingStore{started: make(chan struct{})}
+	r := New(Options{CoreURL: core.URL(), ClientID: "chat", ClientSecret: secret, Store: st, Client: core.Server.Client(), Interval: time.Millisecond})
+	select {
+	case <-st.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("UnreadTotals not called")
+	}
+	r.Close()
+
+	// A tick with marked subjects, whose caller goes away.
+	st2 := &blockingStore{started: make(chan struct{})}
+	r2 := New(Options{CoreURL: core.URL(), ClientID: "chat", ClientSecret: secret, Store: st2, Client: core.Server.Client(), Interval: time.Hour})
+	t.Cleanup(r2.Close)
+	r2.mu.Lock()
+	r2.full = false
+	r2.mu.Unlock()
+	r2.Touch("ada")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		r2.Flush(ctx)
+		close(done)
+	}()
+	<-st2.started
+	cancel()
+	<-done
+
+	if strings.Contains(logs.String(), `"level":"ERROR"`) {
+		t.Fatalf("ERROR on shutdown:\n%s", logs.String())
+	}
+}
+
+// Acceptance 9: Retry-After in seconds or as a date, capped.
+func TestRetryAfter(t *testing.T) {
+	now := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
+	date := func(d time.Duration) string { return now.Add(d).Format(http.TimeFormat) }
+	for _, tc := range []struct {
+		in   string
+		want time.Duration
+	}{
+		{"30", 30 * time.Second},
+		{date(20 * time.Second), 20 * time.Second},
+		{date(-time.Minute), 0},
+		{"x", 0},
+		{"", 0},
+		{"0", 0},
+		{"-5", 0},
+		{"3600", MaxRetryAfter},
+		{"99999999999", MaxRetryAfter},
+		{date(time.Hour), MaxRetryAfter},
+	} {
+		if got := retryAfter(tc.in, now); got != tc.want {
+			t.Errorf("retryAfter(%q) = %v, want %v", tc.in, got, tc.want)
+		}
 	}
 }

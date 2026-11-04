@@ -223,6 +223,9 @@ func (r *Reporter) Flush(ctx context.Context) {
 	}
 	totals, err := r.opts.Store.UnreadTotals(ctx, subjects)
 	if err != nil {
+		if r.stopping(ctx) {
+			return
+		}
 		slog.ErrorContext(ctx, "counter: unread totals", "err", err)
 		r.remark(subjects, false)
 		return
@@ -257,8 +260,17 @@ func (r *Reporter) runFull(ctx context.Context, now time.Time) {
 			return
 		}
 	}
+	if r.stopping(ctx) {
+		return
+	}
 	slog.ErrorContext(ctx, "counter: full run", "err", err)
 	r.remark(nil, true)
+}
+
+// stopping reports whether the reporter or the caller is going away; an
+// error then is the shutdown, not worth a log entry.
+func (r *Reporter) stopping(ctx context.Context) bool {
+	return ctx.Err() != nil || r.ctx.Err() != nil
 }
 
 // count is one entry of a report.
@@ -270,8 +282,11 @@ type count struct {
 // send reports counts in batches, one after the other. A batch that
 // fails for a reason a retry may mend keeps its subjects marked, and the
 // rest of the round waits for the next tick; a full run that fails is
-// repeated whole.
+// repeated whole. A confirmed 0 is not kept: a missing entry means 0.
+// After a full run whose batches were all sent, confirmed holds only
+// subjects of that run, so deleted accounts drop out.
 func (r *Reporter) send(ctx context.Context, counts []count, full bool) {
+	allSent := true
 	for start := 0; start < len(counts); start += Batch {
 		batch := counts[start:min(start+Batch, len(counts))]
 		res, status, wait := r.call(ctx, batch)
@@ -280,11 +295,16 @@ func (r *Reporter) send(ctx context.Context, counts []count, full bool) {
 			r.mu.Lock()
 			if !r.closed {
 				for _, c := range batch {
-					r.confirmed[c.Subject] = c.Unread
+					if c.Unread == 0 {
+						delete(r.confirmed, c.Subject)
+					} else {
+						r.confirmed[c.Subject] = c.Unread
+					}
 				}
 			}
 			r.mu.Unlock()
 		case failed:
+			allSent = false
 			r.mu.Lock()
 			now := r.opts.Now()
 			log := now.Sub(r.badLogged) >= BadReport
@@ -309,6 +329,24 @@ func (r *Reporter) send(ctx context.Context, counts []count, full bool) {
 			return
 		case stopped:
 			return
+		}
+	}
+	if full && allSent {
+		r.prune(counts)
+	}
+}
+
+// prune drops confirmed values of subjects that are not in counts.
+func (r *Reporter) prune(counts []count) {
+	keep := make(map[string]struct{}, len(counts))
+	for _, c := range counts {
+		keep[c.Subject] = struct{}{}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for s := range r.confirmed {
+		if _, ok := keep[s]; !ok {
+			delete(r.confirmed, s)
 		}
 	}
 }
@@ -399,7 +437,7 @@ func (r *Reporter) call(ctx context.Context, batch []count) (res outcome, status
 	case st >= 200 && st < 300:
 		return sent, st, 0
 	case st == http.StatusTooManyRequests:
-		return retry, st, retryAfter(resp.Header.Get("Retry-After"))
+		return retry, st, retryAfter(resp.Header.Get("Retry-After"), r.opts.Now())
 	case st >= 500:
 		return retry, st, 0
 	case st == http.StatusUnauthorized || st == http.StatusForbidden:
@@ -409,12 +447,21 @@ func (r *Reporter) call(ctx context.Context, batch []count) (res outcome, status
 	}
 }
 
-// retryAfter reads Retry-After in seconds, at most MaxRetryAfter; 0 if
-// absent or not a number.
-func retryAfter(v string) time.Duration {
-	n, err := strconv.Atoi(v)
-	if err != nil || n <= 0 {
+// retryAfter reads Retry-After in seconds or as an HTTP date, at most
+// MaxRetryAfter; 0 if absent, invalid or in the past.
+func retryAfter(v string, now time.Time) time.Duration {
+	if n, err := strconv.Atoi(v); err == nil {
+		switch {
+		case n <= 0:
+			return 0
+		case n >= int(MaxRetryAfter/time.Second): // also before n*Second overflows
+			return MaxRetryAfter
+		}
+		return time.Duration(n) * time.Second
+	}
+	t, err := http.ParseTime(v)
+	if err != nil {
 		return 0
 	}
-	return min(time.Duration(n)*time.Second, MaxRetryAfter)
+	return min(max(t.Sub(now), 0), MaxRetryAfter)
 }

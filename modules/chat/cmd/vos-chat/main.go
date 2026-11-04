@@ -106,17 +106,22 @@ func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
 			Interval: o.counterTick,
 		})
 	}
+	vh := &vos.Handler{Store: st, Hub: hub, Verifier: verifier, Files: dir, Now: o.now, RetentionDays: cfg.RetentionDays, Counter: a.counter}
+	var people *directory.Directory
+	if cfg.SignIn() {
+		people = directory.New(directory.Options{
+			CoreURL: cfg.CoreURL, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Client: o.client, Now: o.now,
+		})
+		vh.Directory = people
+	}
 	mux := http.NewServeMux()
-	(&vos.Handler{Store: st, Hub: hub, Verifier: verifier, Files: dir, Now: o.now, RetentionDays: cfg.RetentionDays, Counter: a.counter}).Register(mux)
+	vh.Register(mux)
 	if cfg.SignIn() {
 		lg := login.New(login.Settings{
 			ModuleURL: cfg.ModuleURL, Issuer: cfg.Issuer, ClientID: cfg.ClientID,
 			ClientSecret: cfg.ClientSecret, CoreURL: cfg.CoreURL,
 		}, st, verifier, o.client, o.now)
 		lg.Register(mux)
-		people := directory.New(directory.Options{
-			CoreURL: cfg.CoreURL, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Client: o.client, Now: o.now,
-		})
 		a.notify = notify.New(notify.Options{
 			CoreURL: cfg.CoreURL, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Client: o.client, Now: o.now,
 			Backoff: o.notifyBackoff,

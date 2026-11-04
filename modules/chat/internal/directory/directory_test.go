@@ -241,3 +241,76 @@ func TestCheckForcesFetch(t *testing.T) {
 		t.Fatal("empty list")
 	}
 }
+
+// Acceptance 6: after Invalidate the old name is gone without a fetch
+// in between, and the next access fetches without If-None-Match, once,
+// though Interval has not passed.
+func TestInvalidate(t *testing.T) {
+	ctx := context.Background()
+	d, core, clk := newDirectory(t)
+	core.SetMembers(fakecore.Member{Sub: "sub-ada", Name: "Ada"}, fakecore.Member{Sub: "sub-bob", Name: "Bob"})
+	if name, found, ok := d.Name(ctx, "sub-ada"); !ok || !found || name != "Ada" {
+		t.Fatalf("name %q %v %v", name, found, ok)
+	}
+	d.Invalidate()
+	core.SetMembersStatus(http.StatusInternalServerError)
+	if name, found, ok := d.Name(ctx, "sub-ada"); ok || found || name != "" {
+		t.Fatalf("after Invalidate: %q %v %v", name, found, ok)
+	}
+	if n := core.MembersFetches(); n != 2 {
+		t.Fatalf("%d fetches, want 2", n)
+	}
+	// The failed fetch used the one extra fetch; the throttling holds.
+	clk.advance(time.Minute)
+	if _, ok := d.People(ctx); ok {
+		t.Fatal("available without a successful fetch")
+	}
+	if n := core.MembersFetches(); n != 2 {
+		t.Fatalf("%d fetches within Interval, want 2", n)
+	}
+	// Another Invalidate (another erase) allows one fetch again.
+	core.SetMembersStatus(0)
+	core.SetMembers(fakecore.Member{Sub: "sub-bob", Name: "Bob"})
+	d.Invalidate()
+	if _, found, ok := d.Name(ctx, "sub-ada"); !ok || found {
+		t.Fatalf("erased name: found %v ok %v", found, ok)
+	}
+	if name, found, _ := d.Name(ctx, "sub-bob"); !found || name != "Bob" {
+		t.Fatalf("bob: %q %v", name, found)
+	}
+	if inm := core.IfNoneMatch(); len(inm) != 3 || inm[1] != "" || inm[2] != "" {
+		t.Fatalf("If-None-Match %q", inm)
+	}
+	var nilDir *Directory
+	nilDir.Invalidate()
+}
+
+// A fetch that was running when Invalidate came is discarded.
+func TestInvalidateDuringFetch(t *testing.T) {
+	ctx := context.Background()
+	d, core, _ := newDirectory(t)
+	core.SetMembers(fakecore.Member{Sub: "sub-ada", Name: "Ada"})
+	core.SetMembersDelay(100 * time.Millisecond)
+	done := make(chan struct{})
+	go func() {
+		d.People(ctx)
+		close(done)
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for d.Fetches() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("no fetch")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	d.Invalidate()
+	<-done
+	core.SetMembersDelay(0)
+	core.SetMembers(fakecore.Member{Sub: "sub-bob", Name: "Bob"})
+	if _, found, ok := d.Name(ctx, "sub-ada"); !ok || found {
+		t.Fatalf("name from the discarded fetch: found %v ok %v", found, ok)
+	}
+	if n := core.MembersFetches(); n != 2 {
+		t.Fatalf("%d fetches, want 2", n)
+	}
+}

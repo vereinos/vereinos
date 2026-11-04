@@ -7,7 +7,8 @@
 // at most every 5 minutes, with If-None-Match; a subject that is not in it
 // forces a fetch at most every 30 seconds. Concurrent fetches are joined.
 // If the last success is older than 15 minutes, the directory counts as
-// not available and its data is dropped.
+// not available and its data is dropped. Invalidate drops the data at
+// once (an erased person's name); the next access fetches anew.
 package directory
 
 import (
@@ -59,6 +60,8 @@ type Directory struct {
 	success    time.Time // last answer 200 or 304; zero if none
 	attempt    time.Time // last fetch started
 	forced     time.Time // last fetch forced by an unknown subject
+	stale      bool      // Invalidate asked for a fetch with the next access
+	gen        int       // counts Invalidate; a fetch begun before one is discarded
 	inflight   chan struct{}
 	fetchCount int
 }
@@ -127,6 +130,22 @@ func (d *Directory) check(subjects []string) (found, available bool) {
 	return true, true
 }
 
+// Invalidate drops names, people and ETag; the directory is not
+// available until the next access fetches it anew. That fetch is
+// allowed once regardless of Interval, the timestamps of the throttling
+// stay. A fetch already running when Invalidate is called is discarded.
+// A nil *Directory does nothing.
+func (d *Directory) Invalidate() {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.people, d.names, d.etag, d.success = nil, nil, "", time.Time{}
+	d.stale = true
+	d.gen++
+}
+
 // Fetches returns how many fetches were started (tests).
 func (d *Directory) Fetches() int {
 	d.mu.Lock()
@@ -163,7 +182,7 @@ func (d *Directory) refresh(ctx context.Context, force bool) {
 		return
 	}
 	now := d.opts.Now()
-	due := d.attempt.IsZero() || now.Sub(d.attempt) >= Interval
+	due := d.stale || d.attempt.IsZero() || now.Sub(d.attempt) >= Interval
 	if force && (d.forced.IsZero() || now.Sub(d.forced) >= ForceInterval) {
 		due = true
 		d.forced = now
@@ -175,13 +194,15 @@ func (d *Directory) refresh(ctx context.Context, force bool) {
 	done := make(chan struct{})
 	d.inflight = done
 	d.attempt = now
+	d.stale = false
 	d.fetchCount++
+	gen := d.gen
 	d.mu.Unlock()
 
 	// Detached from the request: the others waiting for this fetch must
 	// not lose it when the first caller goes away.
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), FetchTimeout)
-	err := d.fetch(fctx)
+	err := d.fetch(fctx, gen)
 	cancel()
 	if err != nil {
 		slog.WarnContext(ctx, "directory: fetch failed", "err", err)
@@ -197,7 +218,8 @@ type errStatus int
 
 func (e errStatus) Error() string { return fmt.Sprintf("core answered %d", int(e)) }
 
-func (d *Directory) fetch(ctx context.Context) error {
+// fetch loads the directory; gen is d.gen when the fetch was started.
+func (d *Directory) fetch(ctx context.Context, gen int) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.opts.CoreURL+"/api/v1/module/members", nil)
 	if err != nil {
 		return fmt.Errorf("request: %w", err)
@@ -220,7 +242,7 @@ func (d *Directory) fetch(ctx context.Context) error {
 	case http.StatusNotModified:
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		d.mu.Lock()
-		if d.names != nil {
+		if d.names != nil && d.gen == gen {
 			d.success = d.opts.Now()
 		}
 		d.mu.Unlock()
@@ -257,7 +279,12 @@ func (d *Directory) fetch(ctx context.Context) error {
 		names[m.Sub] = m.Name
 	}
 	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.gen != gen {
+		// Invalidated meanwhile: the answer may hold an erased name, and
+		// Invalidate left stale set for a fresh fetch.
+		return nil
+	}
 	d.people, d.names, d.etag, d.success = people, names, resp.Header.Get("ETag"), d.opts.Now()
-	d.mu.Unlock()
 	return nil
 }

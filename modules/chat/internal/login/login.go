@@ -35,6 +35,11 @@ const (
 
 	exchangeTimeout = 10 * time.Second
 	maxTokenResp    = 64 << 10
+
+	// maxSessionCookieLen bounds the session cookie. Ours have 43
+	// characters (random); a longer value is refused without hashing it
+	// and without a database lookup.
+	maxSessionCookieLen = 64
 )
 
 // Settings are the parts of the configuration the sign-in needs.
@@ -90,7 +95,7 @@ func (s *Service) Register(mux *http.ServeMux) {
 // Subject returns the subject of the request's valid session.
 func (s *Service) Subject(r *http.Request) (string, bool) {
 	c, err := r.Cookie(s.sessionCookie())
-	if err != nil || c.Value == "" || len(c.Value) > 64 {
+	if err != nil || c.Value == "" || len(c.Value) > maxSessionCookieLen {
 		return "", false
 	}
 	sub, err := s.store.SessionSubject(r.Context(), store.HashToken(c.Value), s.now())
@@ -112,7 +117,7 @@ func (s *Service) logout(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "origin_not_allowed")
 		return
 	}
-	if c, err := r.Cookie(s.sessionCookie()); err == nil && c.Value != "" && len(c.Value) <= 64 {
+	if c, err := r.Cookie(s.sessionCookie()); err == nil && c.Value != "" && len(c.Value) <= maxSessionCookieLen {
 		if err := s.store.DeleteSession(r.Context(), store.HashToken(c.Value)); err != nil {
 			slog.ErrorContext(r.Context(), "login: delete session", "err", err)
 			writeError(w, http.StatusInternalServerError, "internal")

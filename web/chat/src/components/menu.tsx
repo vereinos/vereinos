@@ -8,17 +8,24 @@ export interface MenuItem {
   onSelect: () => void;
 }
 
-/** A menu behind ⋮: label names the button, items are its entries. */
+/**
+ * A menu behind ⋮: label names the button, items are its entries. Keys as
+ * in the WAI-ARIA "Menu Button" pattern: on the closed button ↓/↑ open the
+ * menu at the first or last entry; inside, ↓/↑ move to the next or previous
+ * entry and wrap around, Home/End go to the first or last, Escape closes
+ * and returns to the button, Tab closes. Only the focused entry is in the
+ * tab order (roving tabIndex).
+ */
 export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
-  const first = useRef<HTMLButtonElement>(null);
+  const entries = useRef<(HTMLButtonElement | null)[]>([]);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    first.current?.focus();
     const close = (e: MouseEvent) => {
       if (!box.current?.contains(e.target as Node)) setOpen(false);
     };
@@ -26,11 +33,34 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
     return () => document.removeEventListener('mousedown', close);
   }, [open]);
 
+  useEffect(() => {
+    if (open) entries.current[active]?.focus();
+  }, [open, active]);
+
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape' || e.key === 'Tab') {
       setOpen(false);
       if (e.key === 'Escape') button.current?.focus();
+      return;
     }
+    if (items.length === 0) return;
+    const last = items.length - 1;
+    if (!open) {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      setActive(e.key === 'ArrowDown' ? 0 : last);
+      setOpen(true);
+      return;
+    }
+    const next = new Map([
+      ['ArrowDown', active === last ? 0 : active + 1],
+      ['ArrowUp', active === 0 ? last : active - 1],
+      ['Home', 0],
+      ['End', last],
+    ]).get(e.key);
+    if (next === undefined) return;
+    e.preventDefault();
+    setActive(next);
   };
 
   return (
@@ -43,7 +73,10 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          setActive(0);
+          setOpen((o) => !o);
+        }}
       >
         <EllipsisVertical aria-hidden="true" />
       </Button>
@@ -56,9 +89,12 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
           {items.map((item, i) => (
             <button
               key={item.label}
-              ref={i === 0 ? first : undefined}
+              ref={(el) => {
+                entries.current[i] = el;
+              }}
               type="button"
               role="menuitem"
+              tabIndex={i === active ? 0 : -1}
               className="text-body-large hover:bg-on-surface/8 focus-visible:bg-on-surface/12 flex min-h-12 w-full items-center px-3 text-start outline-none"
               onClick={() => {
                 setOpen(false);
