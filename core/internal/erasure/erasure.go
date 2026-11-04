@@ -3,13 +3,16 @@
 // docs/datenschutz/loeschung.md).
 //
 // The deleting transaction calls EnqueueTx: one erasure with the part
-// "core" (a WAL checkpoint) and, for an account, one part per module with
-// a route, holding the pairwise subject of the account at that module. A
-// single worker (Run) works off the due parts: it calls POST /vos/erase of
-// the module through modcall and retries a failure with a growing pause,
-// without giving up while the module has a route. A done part is deleted
-// at once, subject and all, the erasure with its last part. Every step is
-// recorded in the audit log as system/erasure, never with the subject.
+// "core" (a WAL checkpoint) and, for an account, one part per module that
+// may hold its data (a route now, or a route that went away without the
+// data being deleted), holding the pairwise subject of the account at that
+// module. A single worker (Run) works off the due parts: it calls POST
+// /vos/erase of the module through modcall and retries a failure with a
+// growing pause, without ever giving up. A part of a module without route
+// waits until the module is back, or until ModulePurged reports that its
+// data was deleted. A done part is deleted at once, subject and all, the
+// erasure with its last part. Every step is recorded in the audit log as
+// system/erasure, never with the subject.
 package erasure
 
 import (
@@ -21,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"slices"
@@ -81,8 +85,8 @@ const (
 	BatchSize = 50
 	// CallTimeout bounds one call of /vos/erase.
 	CallTimeout = 30 * time.Second
-	// StuckAfter is how long a failed part stays open before the desk
-	// shows it to the administration.
+	// StuckAfter is how long a failed or waiting part stays open before
+	// the desk shows it to the administration.
 	StuckAfter = time.Hour
 )
 
@@ -161,18 +165,19 @@ func New(opts Options) (*Service, error) {
 var errTarget = errors.New("erasure: invalid target")
 
 // EnqueueTx adds the erasure of t in tx, the transaction that deletes it:
-// the part core and, for an account, one part per module with a route,
-// read in tx, with the pairwise subject. It records erasure.start with
-// reason and the number of modules, and wakes the worker. An error must
-// abort tx, so nothing is deleted without its erasure.
+// the part core and, for an account, one part per module that may hold
+// its data, read in tx, with the pairwise subject. It records
+// erasure.start with reason and the number of modules, and wakes the
+// worker. An error must abort tx, so nothing is deleted without its
+// erasure.
 func (s *Service) EnqueueTx(ctx context.Context, tx *sql.Tx, t Target, reason string) error {
 	if (t.Type != TargetAccount && t.Type != TargetMember) || t.ID == "" {
 		return errTarget
 	}
-	var routes []ingress.Route
+	var modules []string
 	if t.Type == TargetAccount {
 		var err error
-		if routes, err = ingress.ListTx(ctx, tx); err != nil {
+		if modules, err = modulesWithDataTx(ctx, tx); err != nil {
 			return fmt.Errorf("erasure: enqueue: %w", err)
 		}
 	}
@@ -184,17 +189,49 @@ func (s *Service) EnqueueTx(ctx context.Context, tx *sql.Tx, t Target, reason st
 	if _, err := tx.ExecContext(ctx, `INSERT INTO erasure_parts (erasure_id, part, next_attempt_at) VALUES (?, ?, ?)`, id, PartCore, now); err != nil {
 		return fmt.Errorf("erasure: enqueue: %w", err)
 	}
-	for _, r := range routes {
+	for _, m := range modules {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO erasure_parts (erasure_id, part, subject, next_attempt_at) VALUES (?, ?, ?, ?)`,
-			id, r.ModuleID, s.subjects.Subject(r.ModuleID, t.ID), now); err != nil {
+			id, m, s.subjects.Subject(m, t.ID), now); err != nil {
 			return fmt.Errorf("erasure: enqueue: %w", err)
 		}
 	}
-	if _, err := s.log.AppendTx(ctx, tx, entry(ActionStart, t, map[string]string{"reason": reason, "modules": strconv.Itoa(len(routes))})); err != nil {
+	if _, err := s.log.AppendTx(ctx, tx, entry(ActionStart, t, map[string]string{"reason": reason, "modules": strconv.Itoa(len(modules))})); err != nil {
 		return fmt.Errorf("erasure: enqueue: %w", err)
 	}
 	s.Kick()
 	return nil
+}
+
+// modulesWithDataTx returns, sorted, the modules that may hold data of an
+// account: those with a route and those whose route went away without
+// their data being deleted (erasure_kept_modules, filled by a trigger).
+// A sign-in client without a route is no module the core can erase at.
+func modulesWithDataTx(ctx context.Context, tx *sql.Tx) ([]string, error) {
+	routes, err := ingress.ListTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, r := range routes {
+		out = append(out, r.ModuleID)
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT module_id FROM erasure_kept_modules`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
 }
 
 // Kick wakes the worker. It never blocks. A run started by it before tx
@@ -254,17 +291,16 @@ type outcome struct {
 }
 
 // RunOnce works off at most BatchSize due parts, oldest first, the part
-// core of an erasure after its modules. After a failure the other parts
-// of the same module wait for the next run. It returns how many parts it
-// finished; once none is open any more, it checkpoints the WAL.
+// core of an erasure after its modules. Parts of a module without route
+// wait. After a failure the other parts of the same module wait until
+// the pause of the failed one ends, so a broken module never fills the
+// batch. It returns how many parts it finished. After a module part is
+// done it checkpoints the WAL, so its subject leaves the file; a busy
+// checkpoint is left to a later one.
 func (s *Service) RunOnce(ctx context.Context) (int, error) {
 	s.run.Lock()
 	defer s.run.Unlock()
 	now := s.now()
-	parts, err := s.due(ctx, now)
-	if err != nil || len(parts) == 0 {
-		return 0, err
-	}
 	routes, err := ingress.List(ctx, s.st)
 	if err != nil {
 		return 0, fmt.Errorf("erasure: %w", err)
@@ -273,8 +309,13 @@ func (s *Service) RunOnce(ctx context.Context) (int, error) {
 	for _, r := range routes {
 		upstream[r.ModuleID] = r.Upstream
 	}
+	parts, err := s.due(ctx, now, slices.Collect(maps.Keys(upstream)))
+	if err != nil || len(parts) == 0 {
+		return 0, err
+	}
 	broken := map[string]bool{}
 	done := 0
+	checkpointBusy := false
 	var errs []error
 	for _, p := range parts {
 		if ctx.Err() != nil {
@@ -284,11 +325,12 @@ func (s *Service) RunOnce(ctx context.Context) (int, error) {
 			continue
 		}
 		var o outcome
-		switch up, ok := upstream[p.part]; {
+		up, ok := upstream[p.part]
+		switch {
 		case p.part == PartCore:
 			o = s.checkpoint(ctx)
 		case !ok:
-			o = outcome{result: ResultRemoved}
+			continue // due selects only modules with a route
 		default:
 			o = s.call(ctx, p, up)
 		}
@@ -298,6 +340,7 @@ func (s *Service) RunOnce(ctx context.Context) (int, error) {
 		}
 		if o.result == ResultFailed {
 			broken[p.part] = true
+			checkpointBusy = checkpointBusy || p.part == PartCore
 			if err := s.fail(ctx, p, o.class, now); err != nil {
 				errs = append(errs, err)
 			}
@@ -308,28 +351,41 @@ func (s *Service) RunOnce(ctx context.Context) (int, error) {
 			continue
 		}
 		done++
+		if p.part != PartCore && !checkpointBusy {
+			var err error
+			if checkpointBusy, err = s.checkpointDone(ctx); err != nil {
+				errs = append(errs, err)
+			}
+		}
 	}
 	if done > 0 {
 		s.logger.InfoContext(ctx, "erasure: parts done", "count", done)
-		if err := s.checkpointIfEmpty(ctx); err != nil {
-			errs = append(errs, err)
-		}
 	}
 	return done, errors.Join(errs...)
 }
 
-// due reads the due parts in a write transaction: a deletion that kicked
-// the worker before its commit holds the write lock, so this waits for it
-// and sees its parts.
-func (s *Service) due(ctx context.Context, now time.Time) ([]part, error) {
+// due reads the due parts of the core and of the modules with a route
+// (routed) in a write transaction: a deletion that kicked the worker
+// before its commit holds the write lock, so this waits for it and sees
+// its parts. A part whose module (or core) has a failed part in its
+// pause is not due: one failed part at a time tests a broken module.
+func (s *Service) due(ctx context.Context, now time.Time, routed []string) ([]part, error) {
+	ids, err := json.Marshal(append([]string{}, routed...))
+	if err != nil {
+		return nil, fmt.Errorf("erasure: due parts: %w", err)
+	}
+	at := formatTime(now)
 	var parts []part
-	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT p.erasure_id, p.part, coalesce(p.subject, ''), p.attempts, p.first_failed_at IS NOT NULL,
 				e.target_type, e.target_id
 			FROM erasure_parts p JOIN erasures e ON e.id = p.erasure_id
 			WHERE p.next_attempt_at <= ?
+				AND (p.part = 'core' OR p.part IN (SELECT value FROM json_each(?)))
+				AND NOT EXISTS (SELECT 1 FROM erasure_parts q
+					WHERE q.part = p.part AND q.last_error IS NOT NULL AND q.next_attempt_at > ?)
 			ORDER BY p.next_attempt_at, e.created_at, p.erasure_id, p.part = 'core', p.part
-			LIMIT ?`, formatTime(now), BatchSize)
+			LIMIT ?`, at, string(ids), at, BatchSize)
 		if err != nil {
 			return err
 		}
@@ -401,14 +457,22 @@ func (s *Service) call(ctx context.Context, p part, upstream string) outcome {
 func failed(class string) outcome { return outcome{result: ResultFailed, class: class} }
 
 // fail keeps the part open: one more attempt, the next after the pause.
-// Only the first failure of a part is recorded.
+// The pause grows with the most attempts of any part of the module, not
+// only of this one: one failed part at a time tests a broken module (due),
+// so its pause doubles with each test whichever part made it. Only the
+// first failure of a part is recorded.
 func (s *Service) fail(ctx context.Context, p part, class string, now time.Time) error {
 	attempts := p.attempts + 1
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		var most int
+		if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(attempts), 0) FROM erasure_parts WHERE part = ?`, p.part).Scan(&most); err != nil {
+			return err
+		}
+		pause := Backoff(most + 1)
 		res, err := tx.ExecContext(ctx, `UPDATE erasure_parts SET attempts = ?, next_attempt_at = ?, last_error = ?,
 				first_failed_at = coalesce(first_failed_at, ?)
 			WHERE erasure_id = ? AND part = ?`,
-			attempts, formatTime(now.Add(Backoff(attempts))), class, formatTime(now), p.erasure, p.part)
+			attempts, formatTime(now.Add(pause)), class, formatTime(now), p.erasure, p.part)
 		if err != nil {
 			return err
 		}
@@ -432,51 +496,101 @@ func (s *Service) fail(ctx context.Context, p part, class string, now time.Time)
 // finish deletes the part with its subject and records the result; with
 // the last part the erasure goes as well, recorded as erasure.done.
 func (s *Service) finish(ctx context.Context, p part, o outcome) error {
-	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `DELETE FROM erasure_parts WHERE erasure_id = ? AND part = ?`, p.erasure, p.part)
-		if err != nil {
-			return err
-		}
-		if n, err := res.RowsAffected(); err != nil || n == 0 {
-			return err
-		}
-		details := map[string]string{"part": p.part, "result": o.result}
-		if p.part != PartCore && o.result == ResultErased {
-			addRetained(details, o.retained)
-		}
-		if _, err := s.log.AppendTx(ctx, tx, entry(ActionPart, p.target, details)); err != nil {
-			return err
-		}
-		var open int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM erasure_parts WHERE erasure_id = ?`, p.erasure).Scan(&open); err != nil || open > 0 {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM erasures WHERE id = ?`, p.erasure); err != nil {
-			return err
-		}
-		_, err = s.log.AppendTx(ctx, tx, entry(ActionDone, p.target, nil))
-		return err
-	})
-	if err != nil {
+	if err := s.st.Tx(ctx, func(tx *sql.Tx) error { return s.finishTx(ctx, tx, p, o) }); err != nil {
 		return fmt.Errorf("erasure: finish %s: %w", p.part, err)
 	}
 	return nil
 }
 
-// checkpointIfEmpty lets the deleted parts with their subjects leave the
-// WAL once nothing is open; a busy checkpoint is left to a later one.
-func (s *Service) checkpointIfEmpty(ctx context.Context) error {
+func (s *Service) finishTx(ctx context.Context, tx *sql.Tx, p part, o outcome) error {
+	res, err := tx.ExecContext(ctx, `DELETE FROM erasure_parts WHERE erasure_id = ? AND part = ?`, p.erasure, p.part)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	details := map[string]string{"part": p.part, "result": o.result}
+	if p.part != PartCore && o.result == ResultErased {
+		addRetained(details, o.retained)
+	}
+	if _, err := s.log.AppendTx(ctx, tx, entry(ActionPart, p.target, details)); err != nil {
+		return err
+	}
 	var open int
-	if err := s.st.DB().QueryRowContext(ctx, `SELECT count(*) FROM erasure_parts`).Scan(&open); err != nil {
-		return fmt.Errorf("erasure: %w", err)
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM erasure_parts WHERE erasure_id = ?`, p.erasure).Scan(&open); err != nil || open > 0 {
+		return err
 	}
-	if open > 0 {
-		return nil
+	if _, err := tx.ExecContext(ctx, `DELETE FROM erasures WHERE id = ?`, p.erasure); err != nil {
+		return err
 	}
-	if err := s.st.Checkpoint(ctx); errors.Is(err, store.ErrCheckpointBusy) {
-		s.logger.WarnContext(ctx, "erasure: WAL checkpoint incomplete, readers busy; a later checkpoint removes the done parts")
-	} else if err != nil {
-		return fmt.Errorf("erasure: %w", err)
+	_, err = s.log.AppendTx(ctx, tx, entry(ActionDone, p.target, nil))
+	return err
+}
+
+// checkpointDone lets deleted parts with their subjects leave the WAL. A
+// busy checkpoint is left to a later one; busy tells the caller not to
+// try again in this run, since each try waits for the busy timeout.
+func (s *Service) checkpointDone(ctx context.Context) (busy bool, err error) {
+	switch err := s.st.Checkpoint(ctx); {
+	case errors.Is(err, store.ErrCheckpointBusy):
+		s.logger.InfoContext(ctx, "erasure: WAL checkpoint incomplete, readers busy; a later checkpoint removes the done parts")
+		return true, nil
+	case err != nil:
+		return true, fmt.Errorf("erasure: %w", err)
+	}
+	return false, nil
+}
+
+// ModulePurged closes the open parts of module that were queued until
+// finished, when the core learned that a remove with purge finished: the
+// data of the module is gone, so each part ends as removed. A part queued
+// later belongs to a new install of the module and stays. The module
+// leaves erasure_kept_modules unless its route went away after finished.
+func (s *Service) ModulePurged(ctx context.Context, module string, finished time.Time) error {
+	if module == PartCore || module == "" {
+		return errTarget
+	}
+	// No lock of the worker: it never calls a module without route, and
+	// a part closed here is gone for finish and fail (RowsAffected).
+	closed := 0
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT p.erasure_id, e.target_type, e.target_id
+			FROM erasure_parts p JOIN erasures e ON e.id = p.erasure_id
+			WHERE p.part = ? AND e.created_at <= ?
+			ORDER BY e.created_at, p.erasure_id`, module, formatTime(finished))
+		if err != nil {
+			return err
+		}
+		var parts []part
+		for rows.Next() {
+			p := part{part: module}
+			if err := rows.Scan(&p.erasure, &p.target.Type, &p.target.ID); err != nil {
+				rows.Close()
+				return err
+			}
+			parts = append(parts, p)
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return err
+		}
+		for _, p := range parts {
+			if err := s.finishTx(ctx, tx, p, outcome{result: ResultRemoved}); err != nil {
+				return err
+			}
+		}
+		closed = len(parts)
+		_, err = tx.ExecContext(ctx, `DELETE FROM erasure_kept_modules WHERE module_id = ? AND since <= ?`, module, formatTime(finished))
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("erasure: purged %s: %w", module, err)
+	}
+	if closed > 0 {
+		s.logger.InfoContext(ctx, "erasure: parts of a purged module closed", "part", module, "count", closed)
+		if _, err := s.checkpointDone(ctx); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -492,39 +606,69 @@ func Backoff(attempts int) time.Duration {
 }
 
 // Stuck is what the administration should look at: erasures with a part
-// open for longer than StuckAfter that has failed at least once.
+// open for longer than StuckAfter, either failing or waiting for a module
+// without route.
 type Stuck struct {
-	// Erasures is the number of such erasures.
+	// Erasures is the number of erasures with a failing part: one that
+	// has failed, or waits behind a failed part of the same module.
 	Erasures int
-	// Parts are the ids of their failing parts (modules, or core), sorted.
+	// Parts are the ids of the failing parts (modules, or core), sorted.
 	Parts []string
+	// Waiting is the number of erasures with a part of a module without
+	// route.
+	Waiting int
+	// WaitingModules are the ids of those modules, sorted.
+	WaitingModules []string
 }
 
 // Stuck returns the stuck erasures at now.
 func (s *Service) Stuck(ctx context.Context, now time.Time) (Stuck, error) {
-	rows, err := s.st.DB().QueryContext(ctx, `SELECT p.erasure_id, p.part FROM erasure_parts p JOIN erasures e ON e.id = p.erasure_id
-		WHERE p.attempts >= 1 AND e.created_at < ?`, formatTime(now.Add(-StuckAfter)))
+	routes, err := ingress.List(ctx, s.st)
+	if err != nil {
+		return Stuck{}, fmt.Errorf("erasure: stuck: %w", err)
+	}
+	routed := map[string]bool{}
+	for _, r := range routes {
+		routed[r.ModuleID] = true
+	}
+	// Parts are made with their erasure, so its created_at is when the
+	// part opened. first_failed_at would miss a part that never ran
+	// because a failed part of its module was in its pause.
+	rows, err := s.st.DB().QueryContext(ctx, `SELECT p.erasure_id, p.part,
+			EXISTS (SELECT 1 FROM erasure_parts q WHERE q.part = p.part AND q.attempts >= 1)
+		FROM erasure_parts p JOIN erasures e ON e.id = p.erasure_id
+		WHERE e.created_at < ?`, formatTime(now.Add(-StuckAfter)))
 	if err != nil {
 		return Stuck{}, fmt.Errorf("erasure: stuck: %w", err)
 	}
 	defer rows.Close()
-	erasures := map[string]bool{}
+	failing, waiting := map[string]bool{}, map[string]bool{}
 	var out Stuck
 	for rows.Next() {
 		var id, p string
-		if err := rows.Scan(&id, &p); err != nil {
+		var failed bool
+		if err := rows.Scan(&id, &p, &failed); err != nil {
 			return Stuck{}, fmt.Errorf("erasure: stuck: %w", err)
 		}
-		erasures[id] = true
-		if !slices.Contains(out.Parts, p) {
-			out.Parts = append(out.Parts, p)
+		switch {
+		case p != PartCore && !routed[p]:
+			waiting[id] = true
+			if !slices.Contains(out.WaitingModules, p) {
+				out.WaitingModules = append(out.WaitingModules, p)
+			}
+		case failed:
+			failing[id] = true
+			if !slices.Contains(out.Parts, p) {
+				out.Parts = append(out.Parts, p)
+			}
 		}
 	}
 	if err := rows.Err(); err != nil {
 		return Stuck{}, fmt.Errorf("erasure: stuck: %w", err)
 	}
-	out.Erasures = len(erasures)
+	out.Erasures, out.Waiting = len(failing), len(waiting)
 	slices.Sort(out.Parts)
+	slices.Sort(out.WaitingModules)
 	return out, nil
 }
 

@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -450,19 +451,166 @@ func TestCircuitBreaker(t *testing.T) {
 	if err := e.st.DB().QueryRow(`SELECT count(*) FROM erasure_parts WHERE part = 'bad' AND attempts = 0`).Scan(&open); err != nil || open != 1 {
 		t.Fatalf("untried parts = %d (%v)", open, err)
 	}
+	// Within the pause no part of the module is due, the untried one
+	// neither.
+	if e.runOnce(); len(bad.calls()) != 1 {
+		t.Fatalf("%d calls within the pause", len(bad.calls()))
+	}
+	// One part tests the module after each pause, and the pause doubles
+	// whichever part failed.
+	for i, pause := range []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute} {
+		e.clock.advance(pause)
+		e.runOnce()
+		if got := len(bad.calls()); got != i+2 {
+			t.Fatalf("after pause %v: %d calls, want %d", pause, got, i+2)
+		}
+	}
 }
 
-func TestRemovedRoute(t *testing.T) {
+// Parts of a broken module in their pause never fill the batch: a
+// healthy module queued after more than BatchSize of them is done at
+// once.
+func TestCircuitBreakerKeepsBatchFree(t *testing.T) {
+	e := newEnv(t)
+	bad := e.addModule("bad", status(503))
+	for i := range BatchSize + 10 {
+		e.enqueue(Target{Type: TargetAccount, ID: fmt.Sprintf("acc-%d", i)}, "admin")
+	}
+	for e.runOnce() > 0 {
+	}
+	if n := e.count("erasure_parts"); n != BatchSize+10 {
+		t.Fatalf("%d parts open, want the parts of bad", n)
+	}
+	good := e.addModule("good", erased("good"))
+	e.enqueue(Target{Type: TargetAccount, ID: "late"}, "admin")
+	calls := len(bad.calls())
+	if n := e.runOnce(); n != 2 {
+		t.Fatalf("RunOnce = %d, want good and core of the late erasure", n)
+	}
+	if len(good.calls()) != 1 || len(bad.calls()) != calls {
+		t.Fatalf("calls: good %d, bad %d more", len(good.calls()), len(bad.calls())-calls)
+	}
+}
+
+// Once a module part is done, its subject leaves the WAL, even while
+// another module still fails.
+func TestCheckpointAfterModulePart(t *testing.T) {
+	e := newEnv(t)
+	e.addModule("bad", status(503))
+	e.enqueue(account, "admin")
+	e.runOnce()
+	e.addModule("chat", erased("chat"))
+	e.enqueue(Target{Type: TargetAccount, ID: "acc-2"}, "admin")
+	e.exec(`UPDATE erasure_parts SET next_attempt_at = ? WHERE part = 'core'`, formatTime(e.clock.now().Add(time.Hour)))
+	if n := e.runOnce(); n != 1 {
+		t.Fatalf("RunOnce = %d, want the part of chat", n)
+	}
+	fi, err := os.Stat(e.path + "-wal")
+	if err != nil || fi.Size() != 0 {
+		t.Fatalf("WAL after the module part: %v, %v", fi.Size(), err)
+	}
+}
+
+// Without a route the part of the module waits: no call, no attempt, no
+// entry, and after the purge ModulePurged closes it as removed.
+func TestRouteGoneWaits(t *testing.T) {
 	e := newEnv(t)
 	m := e.addModule("chat", erased("chat"))
 	e.enqueue(account, "admin")
-	e.exec(`DELETE FROM module_ingress WHERE module_id = 'chat'`)
-	e.runOnce()
-	if len(m.calls()) != 0 || e.count("erasures") != 0 {
+	e.exec(`DELETE FROM oidc_clients WHERE id = 'chat'`) // the route goes with it
+	if e.count("erasure_kept_modules") != 1 {
+		t.Fatal("the route that went with the client left no kept module")
+	}
+	for range 3 {
+		e.runOnce()
+		e.clock.advance(MaxRetry)
+	}
+	if len(m.calls()) != 0 || e.count("erasures") != 1 {
 		t.Fatalf("calls %q, %d erasures", m.calls(), e.count("erasures"))
 	}
-	if got := e.entries(); !slices.Contains(got, "erasure.part account/acc-1 part=chat result=removed") {
+	if attempts, _, lastErr := e.part("chat"); attempts != 0 || lastErr.Valid {
+		t.Fatalf("waiting part: attempts %d, error %v", attempts, lastErr)
+	}
+	want := []string{
+		"erasure.start account/acc-1 modules=1 reason=admin",
+		"erasure.part account/acc-1 part=core result=erased",
+	}
+	if got := e.entries(); !slices.Equal(got, want) {
 		t.Fatalf("entries = %q", got)
+	}
+
+	// Installed again, the module gets the call.
+	e.addModule("chat", erased("chat")).set(erased("chat"))
+	e.runOnce()
+	if e.count("erasures") != 0 {
+		t.Fatal("not done after the module came back")
+	}
+}
+
+// A module removed with its data kept gets a part of every later
+// erasure, which waits; ModulePurged closes only the parts queued until
+// the purge finished.
+func TestKeptModule(t *testing.T) {
+	e := newEnv(t)
+	e.addModule("chat", erased("chat"))
+	e.exec(`DELETE FROM module_ingress WHERE module_id = 'chat'`)
+	var since string
+	if err := e.st.DB().QueryRow(`SELECT since FROM erasure_kept_modules WHERE module_id = 'chat'`).Scan(&since); err != nil {
+		t.Fatalf("the trigger did not keep the module: %v", err)
+	}
+	e.enqueue(account, "admin")
+	if n := e.count("erasure_parts"); n != 2 {
+		t.Fatalf("%d parts, want core and chat", n)
+	}
+	e.runOnce()
+	if e.count("erasures") != 1 {
+		t.Fatal("the part of the kept module did not wait")
+	}
+	ctx := context.Background()
+	if err := e.svc.ModulePurged(ctx, "chat", e.clock.now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if e.count("erasures") != 1 {
+		t.Fatal("a part queued after the purge was closed")
+	}
+	if err := e.svc.ModulePurged(ctx, "chat", time.Now().Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if e.count("erasures") != 0 || e.count("erasure_kept_modules") != 0 {
+		t.Fatalf("%d erasures, %d kept modules after the purge", e.count("erasures"), e.count("erasure_kept_modules"))
+	}
+	want := []string{
+		"erasure.start account/acc-1 modules=1 reason=admin",
+		"erasure.part account/acc-1 part=core result=erased",
+		"erasure.part account/acc-1 part=chat result=removed",
+		"erasure.done account/acc-1",
+	}
+	if got := e.entries(); !slices.Equal(got, want) {
+		t.Fatalf("entries = %q", got)
+	}
+	e.noSecrets()
+
+	// After the purge an erasure has no part for the module any more.
+	e.enqueue(Target{Type: TargetAccount, ID: "acc-2"}, "admin")
+	if n := e.count("erasure_parts"); n != 1 {
+		t.Fatalf("%d parts, want core only", n)
+	}
+	if err := e.svc.ModulePurged(ctx, PartCore, time.Now()); !errors.Is(err, errTarget) {
+		t.Fatalf("ModulePurged(core) = %v", err)
+	}
+}
+
+// A purge reported late does not drop a module whose route went away
+// again after it.
+func TestKeptModuleRemovedAgain(t *testing.T) {
+	e := newEnv(t)
+	e.addModule("chat", erased("chat"))
+	e.exec(`DELETE FROM module_ingress WHERE module_id = 'chat'`)
+	if err := e.svc.ModulePurged(context.Background(), "chat", time.Now().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if e.count("erasure_kept_modules") != 1 {
+		t.Fatal("a purge that finished before the route went away dropped the module")
 	}
 }
 
@@ -590,8 +738,56 @@ func TestStuck(t *testing.T) {
 		t.Fatalf("within the hour: %+v, %v", st, err)
 	}
 	st, err := e.svc.Stuck(ctx, e.clock.now().Add(time.Hour))
-	if err != nil || st.Erasures != 2 || !slices.Equal(st.Parts, []string{"bad", "chat"}) {
+	if err != nil || st.Erasures != 2 || !slices.Equal(st.Parts, []string{"bad", "chat"}) || st.Waiting != 0 {
 		t.Fatalf("after an hour: %+v, %v", st, err)
+	}
+
+	// Removed with its data kept, chat waits instead of failing.
+	e.exec(`DELETE FROM module_ingress WHERE module_id = 'chat'`)
+	st, err = e.svc.Stuck(ctx, e.clock.now().Add(time.Hour))
+	if err != nil || st.Erasures != 2 || !slices.Equal(st.Parts, []string{"bad"}) || st.Waiting != 2 || !slices.Equal(st.WaitingModules, []string{"chat"}) {
+		t.Fatalf("with a removed module: %+v, %v", st, err)
+	}
+}
+
+// Modules removed before the migration with their data kept come from
+// the last remove request in the audit log.
+func TestMigrationKeepsRemovedModules(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	for _, r := range []struct{ id, purge string }{
+		{"kept", "false"}, {"purged", "false"}, {"purged", "true"}, {"back", "false"},
+	} {
+		if _, err := e.log.Append(ctx, audit.Entry{Actor: audit.Actor{Type: audit.ActorUser, ID: "a"}, Action: "module.remove_requested",
+			Target: audit.Target{Type: "module", ID: r.id}, Details: map[string]string{"purge": r.purge}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.addModule("back", erased("back"))
+	mig, err := os.ReadFile(filepath.Join("..", "store", "migrations", "0028_erasure.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, seed, ok := strings.Cut(string(mig), "-- Modules removed before this migration")
+	if !ok {
+		t.Fatal("no seed in the migration")
+	}
+	e.exec(seed[strings.Index(seed, "INSERT"):])
+	var kept []string
+	rows, err := e.st.DB().Query(`SELECT module_id FROM erasure_kept_modules ORDER BY module_id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		kept = append(kept, id)
+	}
+	if !slices.Equal(kept, []string{"kept"}) {
+		t.Fatalf("kept modules = %q", kept)
 	}
 }
 

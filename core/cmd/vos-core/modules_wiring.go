@@ -31,6 +31,8 @@ func newModulesAPI(c *core, authz access.Authorizer) (http.Handler, error) {
 		URLs:       c.mods.urls,
 		Disturbed:  c.ingress.Disturbed,
 		Audit:      c.audit,
+		// The erasures waiting for a removed module end with its data.
+		Purged: c.erasure.ModulePurged,
 	}
 	if c.supervisorSocket != "" {
 		opts.Supervisor = modules.NewClient(c.supervisorSocket, slog.Default())

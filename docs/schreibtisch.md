@@ -111,7 +111,7 @@ Die [Benachrichtigungen](benachrichtigungen.md) des Kontos (Abschnitt Neu): die 
 
 ### `core.erasure`
 
-Hängende [Löschungen](datenschutz/loeschung.md) (Abschnitt Neu), nur für Konten mit `core.accounts.manage`: ein Eintrag, sobald ein Teil einer Löschung seit mehr als einer Stunde offen ist und mindestens einmal gescheitert ist. Titel und Text kommen als `byLang` (Deutsch und Englisch) mit der Zahl der Löschungen (auch als `count`) und den betroffenen Modul-IDs, höchstens sechs, der Teil im Kern heißt „Kern“. Keine Namen, keine Konto-IDs. Link `/verwaltung/module`, kein `at`. Der Eintrag verschwindet, sobald die Teile erledigt sind.
+Nicht abgeschlossene [Löschungen](datenschutz/loeschung.md) (Abschnitt Neu), nur für Konten mit `core.accounts.manage`, höchstens zwei Einträge: `stuck`, sobald ein Teil einer Löschung seit mehr als einer Stunde offen ist und sein Modul (oder der Kern) mindestens einmal gescheitert ist, und `waiting`, sobald ein Teil seit mehr als einer Stunde auf ein entferntes Modul ohne Route wartet. Titel und Text kommen als `byLang` (Deutsch und Englisch) mit der Zahl der Löschungen (auch als `count`) und den betroffenen Modul-IDs, höchstens sechs und höchstens 72 Zeichen, der Teil im Kern heißt „Kern“. `stuck` rät, unter Module nachzusehen, ob die Module laufen, und einen bleibenden Fehler dem Anbieter des Moduls zu melden; `waiting` rät, das Modul wieder zu installieren. Keine Namen, keine Konto-IDs. Link `/verwaltung/module`, kein `at`. Ein Eintrag verschwindet, sobald die Teile erledigt sind.
 
 ### `core.inbox`
 

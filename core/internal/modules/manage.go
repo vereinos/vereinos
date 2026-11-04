@@ -230,6 +230,12 @@ func (h *handler) recordEnd(r *http.Request, j Job) {
 	if j.Action == ActionInstall && j.State == JobFailed && !p.superseded && h.opts.Provisioner != nil {
 		h.cleanUpFailedInstall(context.WithoutCancel(r.Context()), j, p)
 	}
+	// Even a superseded job has deleted the data once it succeeded.
+	if j.Action == ActionRemove && j.Purge && j.State == JobSucceeded && j.FinishedAt != nil && h.opts.Purged != nil {
+		if err := h.opts.Purged(context.WithoutCancel(r.Context()), j.Module, *j.FinishedAt); err != nil {
+			h.log.ErrorContext(r.Context(), "modules api: closing the erasures of a purged module failed; they wait until the module is installed again", "module", j.Module, "err", err)
+		}
+	}
 }
 
 // cleanUpFailedInstall removes client and address of a module whose

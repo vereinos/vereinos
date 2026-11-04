@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 )
@@ -375,5 +376,48 @@ func TestManageStartOutlivesRequest(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("job_finished %d times: %+v", n, a.all())
+	}
+}
+
+// Only a remove with purge that succeeded tells Purged, once, with the
+// time it finished.
+func TestManagePurged(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, state string
+		want              bool
+	}{
+		{"purge succeeded", `{"purge":true,"confirm":"imkerei"}`, JobSucceeded, true},
+		{"purge failed", `{"purge":true,"confirm":"imkerei"}`, JobFailed, false},
+		{"data kept", `{"purge":false}`, JobSucceeded, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sup := &fakeSup{}
+			var mu sync.Mutex
+			var got []string
+			h := newTestHandler(t, Options{Supervisor: sup, Audit: &fakeAudit{}, Purged: func(_ context.Context, id string, finished time.Time) error {
+				mu.Lock()
+				defer mu.Unlock()
+				got = append(got, id+" "+finished.Format(time.RFC3339))
+				return nil
+			}})
+			rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/remove", tc.body)
+			var res struct{ Job struct{ ID string } }
+			if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || rec.Code != http.StatusAccepted {
+				t.Fatalf("%d %s", rec.Code, rec.Body)
+			}
+			do(t, h, "admin", http.MethodGet, JobsPath, "")
+			code := ""
+			if tc.state == JobFailed {
+				code = "failed"
+			}
+			sup.finish(res.Job.ID, tc.state, code)
+			do(t, h, "admin", http.MethodGet, JobsPath, "")
+			do(t, h, "admin", http.MethodGet, JobsPath, "")
+			mu.Lock()
+			defer mu.Unlock()
+			if tc.want && (len(got) != 1 || got[0] != "imkerei 2026-10-26T09:01:00Z") || !tc.want && len(got) != 0 {
+				t.Fatalf("Purged calls = %q", got)
+			}
+		})
 	}
 }

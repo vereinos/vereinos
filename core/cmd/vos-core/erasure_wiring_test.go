@@ -249,16 +249,32 @@ func TestErasureDeskHint(t *testing.T) {
 		t.Fatalf("hint after an hour: %v", got)
 	}
 	e := got[0].(map[string]any)
-	if e["url"] != ModulesPath || e["count"] != float64(1) || !strings.Contains(fmt.Sprint(e["text"]), "Betroffen: chat.") ||
-		!strings.Contains(fmt.Sprint(e["title"]), "Eine Löschung hängt") || strings.Contains(fmt.Sprint(e), annaID) {
+	if e["url"] != ModulesPath || e["count"] != float64(1) || !strings.Contains(fmt.Sprint(e["text"]), "offen bei: chat.") ||
+		!strings.Contains(fmt.Sprint(e["text"]), "Fehler im Modul") || !strings.Contains(fmt.Sprint(e["text"]), "fault") ||
+		!strings.Contains(fmt.Sprint(e["title"]), "Eine Löschung ist nicht abgeschlossen") || strings.Contains(fmt.Sprint(e), annaID) {
 		t.Fatalf("hint = %v", e)
 	}
 	if got := hint(klaus); len(got) != 0 {
 		t.Fatalf("hint for an account without core.accounts.manage: %v", got)
 	}
+
+	// Removed with its data kept, the module makes the erasure wait.
+	if err := oidc.RemoveClient(ctx, c.st, c.audit, cliActor, "chat"); err != nil {
+		t.Fatal(err)
+	}
+	got = hint(admin)
+	if len(got) != 1 {
+		t.Fatalf("hint for a removed module: %v", got)
+	}
+	e = got[0].(map[string]any)
+	if e["url"] != ModulesPath || e["count"] != float64(1) || !strings.Contains(fmt.Sprint(e["text"]), "Daten aber behalten: chat.") ||
+		!strings.Contains(fmt.Sprint(e["title"]), "Eine Löschung wartet auf ein entferntes Modul") || strings.Contains(fmt.Sprint(e), annaID) {
+		t.Fatalf("hint = %v", e)
+	}
 }
 
 func TestPartNames(t *testing.T) {
+	long := func(c string) string { return c + strings.Repeat("x", 31) }
 	for _, tc := range []struct {
 		parts []string
 		want  string
@@ -266,9 +282,32 @@ func TestPartNames(t *testing.T) {
 		{[]string{"chat"}, "chat"},
 		{[]string{"chat", "core"}, "chat, Kern"},
 		{[]string{"a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"}, "a1, a2, a3, a4, a5, a6 (+2 weitere)"},
+		{[]string{long("a"), long("b"), long("c")}, long("a") + ", " + long("b") + " (+1 weitere)"},
+		{[]string{long("a")}, long("a")},
 	} {
 		if got := partNames(tc.parts, "Kern", "weitere"); got != tc.want {
 			t.Errorf("partNames(%q) = %q, want %q", tc.parts, got, tc.want)
 		}
+	}
+}
+
+// Even with long module ids and large numbers the entries stay within
+// the limits of the desk.
+func TestErasureItemsFit(t *testing.T) {
+	var parts []string
+	for i := range 120 {
+		parts = append(parts, fmt.Sprintf("m%02d", i)+strings.Repeat("x", 29))
+	}
+	items := erasureItems(erasure.Stuck{Erasures: 9999, Parts: parts, Waiting: 9999, WaitingModules: parts})
+	if len(items) != 2 {
+		t.Fatalf("%d items", len(items))
+	}
+	for _, it := range items {
+		if !desk.ValidText(it.Title, desk.MaxTitleLen) || !desk.ValidText(*it.Text, desk.MaxTextLen) {
+			t.Errorf("%s: title or text too long: %v %v", it.ID, it.Title, *it.Text)
+		}
+	}
+	if items := erasureItems(erasure.Stuck{}); len(items) != 0 {
+		t.Fatalf("items without stuck erasures: %v", items)
 	}
 }

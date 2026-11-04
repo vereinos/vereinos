@@ -6,7 +6,7 @@ Wird ein Konto oder ein Mitglied endgültig gelöscht, gibt der Kern die Löschu
 
 | Auslöser | Was gelöscht wird | Grund im Prüfprotokoll |
 |----------|-------------------|------------------------|
-| Die Administration löscht ein Konto (`DELETE /api/v1/accounts/{id}`, Rückfrage „Konto endgültig löschen?“) | Konto im Kern, Daten des Kontos in allen Modulen mit Route | `admin` |
+| Die Administration löscht ein Konto (`DELETE /api/v1/accounts/{id}`, Rückfrage „Konto endgültig löschen?“) | Konto im Kern, Daten des Kontos in allen Modulen, die sie haben können (siehe Ablauf) | `admin` |
 | Die tägliche Bereinigung löscht das gesperrte Konto eines gelöschten Mitglieds | wie oben | `member_erased` |
 | Die tägliche Bereinigung löscht ein Mitglied nach Ablauf der Frist ([Löschfrist](../mitglieder.md#löschfrist)) | nur der Teil im Kern; Module kennen keine Mitglieder, sein Konto folgt als eigene Löschung | `retention` |
 
@@ -14,20 +14,24 @@ Der Austritt allein löst nichts aus, erst die Löschung nach der Frist. Auch da
 
 ## Ablauf
 
-1. **Einreihen:** In derselben Transaktion, die das Konto oder Mitglied löscht, legt der Kern eine Löschung mit ihren Teilen an: den Teil `core` und bei Konten einen Teil je Modul, für das eine Route eingetragen ist (`vos-core ingress set` bzw. Installation über den Kern). Für jedes Modul speichert er die paarweise Kennung, nicht die Konto-ID. Scheitert das Einreihen, wird nichts gelöscht. Später installierte Module bekommen nichts: Ein gelöschtes Konto kann sich dort nie angemeldet haben.
+1. **Einreihen:** In derselben Transaktion, die das Konto oder Mitglied löscht, legt der Kern eine Löschung mit ihren Teilen an: den Teil `core` und bei Konten einen Teil je Modul, das Daten des Kontos haben kann. Das sind die Module mit Route (Installation über den Kern bzw. `vos-core ingress set`) und die Module, deren Route verschwunden ist, ohne dass der Kern vom Löschen ihrer Daten weiß: entfernt ohne „Daten löschen“, eine gescheiterte Installation oder `vos-core ingress remove`. Diese merkt sich der Kern in `erasure_kept_modules`; ein Trigger trägt jedes Modul ein, sobald seine Route gelöscht wird, auf welchem Weg auch immer. Für jedes Modul speichert er die paarweise Kennung, nicht die Konto-ID. Scheitert das Einreihen, wird nichts gelöscht. Später installierte Module bekommen nichts: Ein gelöschtes Konto kann sich dort nie angemeldet haben. Ein Anmelde-Client ohne Route (etwa eine fremde Anwendung, die nur die Anmeldung des Kerns nutzt) bekommt keinen Teil, denn der Kern kann dort nicht löschen.
 2. **Abarbeiten:** Ein einziger Hintergrundprozess im Kern arbeitet die fälligen Teile nacheinander ab, höchstens 50 je Lauf. Er startet mit dem Kern, läuft sofort nach jedem Einreihen und sonst jede Minute.
    - Teil Modul: `POST /vos/erase?subject=…` an das Modul, mit einem Aufruf-Token des Kerns, ohne Cookies, ohne Weiterleitungen, höchstens 30 Sekunden ([Pflicht-Endpunkte](../../sdk/pflicht-endpunkte.md)). Erfolg heißt `200` mit einer gültigen Antwort `vos-erase.v1`, deren `module` das gerufene Modul ist. Alles andere ist ein Fehlversuch, auch `401`, eine Zeitüberschreitung oder eine Antwort über 64 KiB.
    - Teil `core`: ein vollständiger WAL-Checkpoint (`wal_checkpoint(TRUNCATE)`). Erst danach gilt die Löschung im Kern als erledigt; zusammen mit `secure_delete` sind die gelöschten Zeilen dann aus Datenbankdatei und Write-Ahead-Log verschwunden. Lesen gerade andere Zugriffe, ist der Checkpoint unvollständig; das zählt als Fehlversuch (`checkpoint_busy`).
-3. **Abschließen:** Ein erledigter Teil wird sofort gelöscht, mit seiner Kennung; mit dem letzten Teil auch die Löschung. Ist danach nichts mehr offen, folgt ein weiterer Checkpoint, damit auch die Kennungen das Write-Ahead-Log verlassen.
+3. **Abschließen:** Ein erledigter Teil wird sofort gelöscht, mit seiner Kennung; mit dem letzten Teil auch die Löschung. Nach jedem erledigten Modulteil folgt ein weiterer Checkpoint, damit auch die Kennung das Write-Ahead-Log verlässt, auch wenn andere Teile noch offen sind. Ist er unvollständig, versucht der Kern es im selben Lauf nicht noch einmal; der nächste Checkpoint holt es nach.
 
-Ist die Route eines Moduls inzwischen entfernt (Modul deinstalliert), endet sein Teil als `removed` ohne Aufruf. Beim Entfernen über den Kern mit „Daten löschen“ sind die Daten des Moduls ohnehin weg.
+**Modul ohne Route:** Hat ein Modul keine Route (mehr), wartet sein Teil: kein Aufruf, kein Fehlversuch, keine wachsende Pause. Wird das Modul wieder installiert, holt der Kern den Aufruf mit dem nächsten Lauf nach. Als `removed` endet ein Teil nur, wenn der Kern weiß, dass die Daten des Moduls gelöscht sind: wenn ein Auftrag „Entfernen mit Daten löschen“, den er selbst gestartet hat, erfolgreich beendet ist. Dann schließt er alle Teile des Moduls, die bis zum Ende des Auftrags eingereiht wurden, und streicht das Modul aus `erasure_kept_modules`. Ein `vos-supervisor remove --purge` auf der Kommandozeile erfährt der Kern nicht; die Teile warten dann, bis das Modul wieder installiert ist.
 
 ## Wiederholung
 
-- Nach einem Fehlversuch wartet der Kern 1 Minute, danach jedes Mal doppelt so lange, höchstens 6 Stunden. Er gibt nicht auf, solange das Modul eine Route hat; offene Teile überstehen Neustarts.
-- Ist ein Modul in einem Lauf gescheitert, überspringt der Kern dessen weitere Teile bis zum nächsten Lauf. Ein gestörtes Modul hält die anderen nicht auf und kann den Kern weder blockieren noch zum Absturz bringen; ein Fehler im Hintergrundprozess wird abgefangen und geloggt.
+- Nach einem Fehlversuch wartet der Kern 1 Minute, danach jedes Mal doppelt so lange, höchstens 6 Stunden. Er gibt nie auf; offene Teile überstehen Neustarts.
+- **Circuit-Breaker:** Ist ein Teil eines Moduls gescheitert, sind alle Teile dieses Moduls bis zum Ende seiner Pause nicht fällig. Danach prüft genau ein Teil, ob das Modul wieder antwortet; die Pause wächst mit jedem Fehlversuch des Moduls, gleich welcher Teil ihn hatte. So belegen die wartenden Teile eines gestörten Moduls keine Plätze im Lauf, und die anderen Module und die Teile `core` kommen sofort dran. Ein gestörtes Modul kann den Kern weder blockieren noch zum Absturz bringen; ein Fehler im Hintergrundprozess wird abgefangen und geloggt.
 - Gespeichert wird nur die Fehlerklasse: `unreachable`, `timeout`, `status_4xx`, `status_5xx`, `invalid_response`, für den Teil `core` `checkpoint_busy`. Antworttexte der Module speichert und loggt der Kern nicht.
-- **Hinweis auf dem Schreibtisch:** Ist ein Teil seit mehr als einer Stunde offen und mindestens einmal gescheitert, sehen alle mit `core.accounts.manage` unter „Neu“ einen Eintrag mit der Zahl der hängenden Löschungen und den betroffenen Modul-IDs, mit Link auf *Verwaltung → Module*. Er nennt keine Personen. Ein Knopf „Jetzt erneut versuchen“ und eine Seite mit dem Löschprotokoll folgen später.
+- **Hinweise auf dem Schreibtisch:** Alle mit `core.accounts.manage` sehen unter „Neu“, mit Link auf *Verwaltung → Module* und ohne Personen zu nennen:
+  - „Löschung ist nicht abgeschlossen“, wenn ein Teil seit mehr als einer Stunde offen ist und sein Modul (oder der Kern) gescheitert ist, mit der Zahl der Löschungen und den Modul-IDs. Der Text rät, unter Module nachzusehen, ob sie laufen; läuft ein Modul und die Meldung bleibt, liegt ein Fehler im Modul vor, der dem Anbieter gemeldet werden sollte.
+  - „Löschung wartet auf ein entferntes Modul“, wenn ein Teil seit mehr als einer Stunde auf ein Modul ohne Route wartet. Der Text rät, das Modul wieder zu installieren und es, wenn es nicht mehr gebraucht wird, danach mit seinen Daten zu entfernen.
+
+  Ein Knopf „Jetzt erneut versuchen“ und eine Seite mit dem Löschprotokoll folgen später.
 
 ## Verarbeitung
 
@@ -35,11 +39,11 @@ Ist die Route eines Moduls inzwischen entfernt (Modul deinstalliert), endet sein
 
 **Betroffene:** Personen, deren Konto oder Mitgliedschaft endgültig gelöscht wird.
 
-**Datenarten:** Tabelle `erasures`: zufällige Kennung, Art und Kennung des Gelöschten (`account` mit Konto-ID oder `member` mit Mitglieds-ID), Grund, Zeitpunkt. Tabelle `erasure_parts`: Teil (`core` oder Modul-ID), paarweise Kennung beim Modul (Pseudonym), Zahl der Versuche, nächster Versuch, Fehlerklasse und Zeitpunkt des ersten Fehlversuchs. Keine Namen, keine Inhalte aus den Modulen.
+**Datenarten:** Tabelle `erasures`: zufällige Kennung, Art und Kennung des Gelöschten (`account` mit Konto-ID oder `member` mit Mitglieds-ID), Grund, Zeitpunkt. Tabelle `erasure_parts`: Teil (`core` oder Modul-ID), paarweise Kennung beim Modul (Pseudonym), Zahl der Versuche, nächster Versuch, Fehlerklasse und Zeitpunkt des ersten Fehlversuchs. Tabelle `erasure_kept_modules`: Modul-ID und Zeitpunkt, zu dem seine Route verschwand (keine personenbezogenen Daten). Keine Namen, keine Inhalte aus den Modulen.
 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. c DSGVO (Pflicht zur Löschung und zum Nachweis).
 
-**Frist:** bis zur Erledigung. Jeder Teil wird gelöscht, sobald er erledigt ist, die Löschung mit ihrem letzten Teil. Die Tabelle ist im Normalfall leer.
+**Frist:** bis zur Erledigung. Jeder Teil wird gelöscht, sobald er erledigt ist, die Löschung mit ihrem letzten Teil. Die Tabelle ist im Normalfall leer. Wartet ein Teil auf ein entferntes Modul, bleibt seine Kennung, bis das Modul wieder installiert oder mit seinen Daten entfernt ist; solange liegen auch die Daten der Person dort.
 
 **Empfänger:** die installierten Module, nur die paarweise Kennung des Kontos bei genau diesem Modul.
 
@@ -52,7 +56,7 @@ Alle Einträge haben den Auslöser `system/erasure` und als Ziel `account/<konto
 | Aktion | Details |
 |--------|---------|
 | `erasure.start` | `reason` (`admin`, `member_erased`, `retention`), `modules` = Zahl der Module; in derselben Transaktion wie das Löschen |
-| `erasure.part` | `part` (`core` oder Modul-ID), `result` = `erased`, `failed` oder `removed`; bei `erased` eines Moduls `retained` = Kennungen aus `/vos/records`, deren Daten aus gesetzlicher Pflicht bleiben, kommagetrennt (leer, wenn nichts bleibt; eine lange Liste geht in `retained_2` … `retained_5` weiter, darüber hinaus nur die Zahl in `retained_more`); bei `failed` `error` = Fehlerklasse. `failed` wird nur beim ersten Fehlversuch eines Teils geschrieben, nicht bei jeder Wiederholung |
+| `erasure.part` | `part` (`core` oder Modul-ID), `result` = `erased`, `failed` oder `removed` (nur nach einem erfolgreichen Entfernen des Moduls mit seinen Daten); bei `erased` eines Moduls `retained` = Kennungen aus `/vos/records`, deren Daten aus gesetzlicher Pflicht bleiben, kommagetrennt (leer, wenn nichts bleibt; eine lange Liste geht in `retained_2` … `retained_5` weiter, darüber hinaus nur die Zahl in `retained_more`); bei `failed` `error` = Fehlerklasse. `failed` wird nur beim ersten Fehlversuch eines Teils geschrieben, nicht bei jeder Wiederholung |
 | `erasure.done` | keine; alle Teile sind erledigt |
 
 Die Einträge bleiben bis zum Ende der Frist des [Prüfprotokolls](pruefprotokoll.md), wie `account.delete`.
@@ -62,5 +66,7 @@ Die Einträge bleiben bis zum Ende der Frist des [Prüfprotokolls](pruefprotokol
 - **Backups** enthalten gelöschte Daten bis zum Ende ihrer eigenen Frist ([Backup](backup.md)). Nach einer Wiederherstellung müssen Löschungen seit dem Zeitpunkt des Backups erneut ausgeführt werden; der Kern holt sie noch nicht selbst nach.
 - **Daten im Browser** (etwa die Offline-Warteschlange der Imkerei) erreicht der Kern nicht.
 - **Sofortiges Löschen eines Mitglieds auf Antrag** vor Ablauf der Frist ist noch nicht enthalten; es wird dieselbe Warteschlange nutzen.
-- Ein Modul, das dauerhaft nicht antwortet, behält die Daten, bis es wieder antwortet oder entfernt wird. Der Hinweis auf dem Schreibtisch macht das sichtbar.
-- Antwortet ein Modul mit `200`, verlässt sich der Kern darauf, dass es gelöscht hat; prüfen kann er das nicht. Module im Repository werden dazu mit `sdk/vosconform` getestet.
+- Ein Modul, das dauerhaft nicht antwortet, behält die Daten, bis es wieder antwortet oder mit seinen Daten entfernt wird. Der Hinweis auf dem Schreibtisch macht das sichtbar.
+- **Vor dieser Version entfernte Module:** Ohne „Daten löschen“ entfernte Module übernimmt die Migration aus dem letzten Antrag `module.remove_requested` im Prüfprotokoll. Ist dieser Eintrag schon gelöscht (Frist des Prüfprotokolls) oder wurde das Modul nur auf der Kommandozeile entfernt, kennt der Kern es nicht; Löschungen erreichen es erst wieder, wenn es installiert ist.
+- Das Ende eines Auftrags „Entfernen mit Daten löschen“ erfährt der Kern nur, solange er läuft und die Oberfläche die Aufträge abfragt. Startet er dazwischen neu, warten die Teile des Moduls weiter (der sichere Fall); erneutes Entfernen mit Daten oder eine Neuinstallation schließt sie.
+- Antwortet ein Modul mit `200`, verlässt sich der Kern darauf, dass es gelöscht hat; prüfen kann er das nicht. Module im Repository werden dazu mit `sdk/vosconform/conformtest` getestet.
