@@ -134,7 +134,7 @@ func TestListQueries(t *testing.T) {
 		t.Helper()
 		var got counts
 		c := &countingQuerier{q: s.db}
-		r, err := round(ctx, c, actor, f.a.ID, *f.now)
+		r, err := round(ctx, c, actor, f.a.ID, *f.now, s.loc)
 		if err != nil || len(r.Hives) != n {
 			t.Fatalf("round of %d hives: %+v, %v", n, r, err)
 		}

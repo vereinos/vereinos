@@ -70,8 +70,9 @@ async function stored(): Promise<string> {
 
 describe('recordYears', () => {
   it.each([
-    ['the current year in UTC and six before', '2026-06-01T12:00:00Z', [2026, 2025, 2024, 2023, 2022, 2021, 2020]],
-    ['UTC still in the old year', '2026-12-31T23:30:00Z', [2026, 2025, 2024, 2023, 2022, 2021, 2020]],
+    ['the current local year and six before', '2026-06-01T12:00:00Z', [2026, 2025, 2024, 2023, 2022, 2021, 2020]],
+    ['already the new year in Berlin, not yet in UTC', '2026-12-31T23:30:00Z', [2027, 2026, 2025, 2024, 2023, 2022, 2021]],
+    ['still the old year in Berlin', '2026-12-31T22:30:00Z', [2026, 2025, 2024, 2023, 2022, 2021, 2020]],
     ['never before 2000', '2003-03-01T00:00:00Z', [2003, 2002, 2001, 2000]],
   ])('%s', (_, now, want) => {
     expect(recordYears(new Date(now))).toEqual(want);
@@ -108,15 +109,15 @@ describe('medicine record page', () => {
     expect(s.calls()).toContain(`GET ${KEEPER}`);
   });
 
-  it('takes the year in UTC: shortly after midnight on New Year in Berlin it is still 2026', async () => {
-    // 2027-01-01T00:30+01:00 on the device.
+  it('takes the local year: shortly after midnight on New Year in Berlin it is 2027', async () => {
+    // 2027-01-01T00:30+01:00 on the device, still 2026 in UTC.
     vi.setSystemTime(new Date('2026-12-31T23:30:00.000Z'));
     server();
     const app = await renderApp({ path: '/medicine-records' });
-    expect(new Date().getFullYear()).toBe(2027);
-    expect(yearSelect(app.container).value).toBe('2026');
-    expect(Math.max(...years(app.container))).toBe(2026);
-    expect(printLink(app.container).getAttribute('href')).toBe('/api/inventory/medicine-records/2026/print');
+    expect(new Date().getUTCFullYear()).toBe(2026);
+    expect(yearSelect(app.container).value).toBe('2027');
+    expect(Math.max(...years(app.container))).toBe(2027);
+    expect(printLink(app.container).getAttribute('href')).toBe('/api/inventory/medicine-records/2027/print');
   });
 
   it('says that missing keeper data become lines to fill in', async () => {

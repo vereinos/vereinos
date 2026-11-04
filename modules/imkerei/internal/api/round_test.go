@@ -73,9 +73,10 @@ func newRoundFixture(t *testing.T) *roundFixture {
 		decodeBody(t, w, &x)
 		return x.ID
 	}
-	// Now is 2026-10-26 12:00 UTC.
+	// Now is 2026-10-26 12:00 UTC (13:00 in Berlin); yesterday is 23:30 in
+	// Berlin.
 	inspect(f.a, "2026-10-20T10:00:00.000Z", map[string]any{"observations": map[string]any{"queenSeen": false}})
-	f.yesterday = inspect(f.a, "2026-10-25T23:30:00.000Z", map[string]any{"observations": map[string]any{
+	f.yesterday = inspect(f.a, "2026-10-25T22:30:00.000Z", map[string]any{"observations": map[string]any{
 		"queenSeen": true, "eggsFrames": 2, "swarmCells": false, "queenCells": 1, "uncappedBroodFrames": 3, "cappedBroodFrames": 4,
 		"honeyFrames": 5, "additionalObservations": []string{"calm"}}})
 	f.today = inspect(f.a, "2026-10-26T08:00:00.000Z", map[string]any{"observations": map[string]any{"queenSeen": false}})
@@ -114,7 +115,7 @@ func TestRound(t *testing.T) {
 		t.Fatalf("order: %s, %s, %s", b.Name, a.Name, alpha.Name)
 	}
 	// A: last from yesterday, not today; today's is done.
-	if a.Last == nil || a.Last.Date != "2026-10-25T23:30:00.000Z" || a.Last.QueenSeen == nil || !*a.Last.QueenSeen ||
+	if a.Last == nil || a.Last.Date != "2026-10-25T22:30:00.000Z" || a.Last.QueenSeen == nil || !*a.Last.QueenSeen ||
 		a.Last.Temperament == nil || *a.Last.Temperament != "calm" {
 		t.Errorf("last of A: %+v", a.Last)
 	}

@@ -58,6 +58,7 @@ const MaxBody = 64 << 10
 // Store is what the handlers need from the database (*store.Store).
 type Store interface {
 	Ping(ctx context.Context) error
+	Location() *time.Location
 	Role(ctx context.Context, actor store.Actor, id string) (store.Role, error)
 	Apiaries(ctx context.Context, actor store.Actor) ([]store.Apiary, error)
 	Apiary(ctx context.Context, actor store.Actor, id string) (store.Apiary, error)
