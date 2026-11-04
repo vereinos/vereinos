@@ -47,6 +47,48 @@ func TestWithdrawMemberAccount(t *testing.T) {
 	}
 }
 
+// For a locked account, the remembered roles must be ones by may manage:
+// MayRemove sees only held roles, and erasing drops the remembered ones.
+// The system skips the check.
+func TestWithdrawMemberAccountLocked(t *testing.T) {
+	ctx := context.Background()
+	by := audit.Actor{Type: audit.ActorUser, ID: "cccccccc-0000-4000-8000-000000000001"}
+	sys := audit.Actor{Type: audit.ActorSystem, ID: "erasure"}
+	for _, tc := range []struct {
+		name    string
+		by      audit.Actor
+		locked  bool
+		mayErr  error
+		want    error
+		checked [][]string
+	}{
+		{"locked, may manage", by, true, nil, nil, [][]string{{"kasse"}}},
+		{"locked, forbidden", by, true, access.ErrForbidden, access.ErrForbidden, [][]string{{"kasse"}}},
+		{"not locked", by, false, access.ErrForbidden, nil, nil},
+		{"system", sys, true, access.ErrForbidden, nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newLockEnv(t)
+			e.addAccount(accK, memberA)
+			if tc.locked {
+				e.exec(`UPDATE accounts SET disabled_at = '2026-10-20T00:00:00Z', disabled_reason = ? WHERE id = ?`, DisabledAdmin, accK)
+				e.exec(`INSERT INTO account_locked_roles (account_id, role_id) VALUES (?, 'kasse')`, accK)
+			}
+			e.roles.mayErr = tc.mayErr
+			err := e.svc.WithdrawMemberAccount(ctx, tc.by, memberA)
+			if !errors.Is(err, tc.want) || (tc.want == nil && err != nil) {
+				t.Fatalf("WithdrawMemberAccount = %v, want %v", err, tc.want)
+			}
+			if !slices.EqualFunc(e.roles.mayAssigned, tc.checked, slices.Equal) {
+				t.Fatalf("MayAssign calls = %q, want %q", e.roles.mayAssigned, tc.checked)
+			}
+			if wantRemoved := tc.want == nil; wantRemoved != (len(e.roles.removed) == 1) {
+				t.Fatalf("RemovePrincipal calls = %v, want removed %v", e.roles.removed, wantRemoved)
+			}
+		})
+	}
+}
+
 // DeleteMemberAccountTx deletes the account of the member with the hook
 // and account.delete in the caller's transaction; a rollback keeps it.
 func TestDeleteMemberAccountTx(t *testing.T) {

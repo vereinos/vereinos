@@ -77,14 +77,14 @@ Verlangt ein Mitglied die Löschung seiner Daten (Art. 17 DSGVO), muss der Verei
 
 1. **Rückfrage:** Die Oberfläche fragt `erase-preview` ab und nennt, was gelöscht wird: das Mitglied im Kern, sein Konto (falls es eines hat) und die Daten des Kontos in den genannten Modulen. Sie nennt auch, was bleibt: was ein Modul gesetzlich aufbewahren muss (etwa das Bestandsbuch der Imkerei; das Modul meldet nur die Kennungen, sie stehen danach im [Löschprotokoll](datenschutz/loeschung.md#löschprotokoll)) und die Einträge im Prüfprotokoll ohne Namen. Die Löschung ist endgültig. „Abbrechen“ hat den Fokus.
 2. **Frische Bestätigung:** Danach verlangt der Kern eine Bestätigung aus den letzten 10 Minuten (Passkey oder Authenticator-App), wie bei Rollen und beim Löschen eines Kontos.
-3. **Prüfung:** Hat das Mitglied ein Konto, gelten dieselben Regeln wie beim [Löschen eines Kontos](datenschutz/anmeldung.md): nicht das eigene Konto (`409 self`), keine Rolle, die man nicht selbst entziehen darf (`403 forbidden`), nicht das letzte Konto mit `admin` (`409 last_admin`). Ist alles erlaubt, entzieht der Kern dem Konto zuerst alle Rollen.
+3. **Prüfung:** Hat das Mitglied ein Konto, gelten dieselben Regeln wie beim [Löschen eines Kontos](datenschutz/anmeldung.md): nicht das eigene Konto (`409 self`), keine Rolle, die man nicht selbst entziehen darf (`403 forbidden`; bei einem gesperrten Konto gilt das auch für die gemerkten Rollen, die mit der Löschung endgültig verfallen), nicht das letzte Konto mit `admin` (`409 last_admin`). Ist alles erlaubt, entzieht der Kern dem Konto zuerst alle Rollen.
 4. **Löschen:** Eine Transaktion löscht das Konto (`account.delete` mit `reason=request`), die Einwilligung zur digitalen Zustellung und das Mitglied (`member.erase` mit `reason=request`, Auslöser `user/<konto-id>`) und reiht je eine Löschung für Konto und Mitglied ein. Scheitert dabei etwas, bleiben Mitglied und Konto bestehen; nur die Rollen sind dann schon entzogen (Sicherheit vor Verfügbarkeit, wie beim Löschen eines Kontos). Die Module löschen die Daten des Kontos danach im Hintergrund ([Löschung über Kern und Module](datenschutz/loeschung.md)).
 
 Nach dem Erfolg geht die Oberfläche zur Mitgliederliste und meldet „Mitglied gelöscht“. Auf der Kommandozeile: `vos members erase <id> --yes`; ohne `--yes` sagt der Befehl, was gelöscht wird, und endet mit Exit 2, ohne etwas zu tun. Verlangt der Kern eine frische Bestätigung, fragt `vos` den Code der Authenticator-App ab.
 
 ## API
 
-Alle Pfade unter `/api/v1/members`. Lesen braucht das Recht `core.members.read`, Schreiben `core.members.write`; das Löschen auf Antrag und seine Vorschau brauchen stattdessen `core.privacy.manage`. Der Kern prüft das Recht vor allem anderen; ohne Anmeldung kommt immer `401`, ohne Recht `403`, ohne Hinweis, ob es eine `id` gibt.
+Alle Pfade unter `/api/v1/members`. Lesen braucht das Recht `core.members.read`, Schreiben `core.members.write`; das Löschen auf Antrag und seine Vorschau brauchen stattdessen `core.privacy.manage` (geprüft vor dem Routing und noch einmal in der Route selbst). Der Kern prüft das Recht vor allem anderen; ohne Anmeldung kommt immer `401`, ohne Recht `403`, ohne Hinweis, ob es eine `id` gibt.
 
 | Aufruf | Recht | Ergebnis |
 |--------|-------|----------|

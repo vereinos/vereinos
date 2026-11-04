@@ -48,8 +48,10 @@ func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	h.mux.HandleFunc("PATCH "+Prefix+"/{id}", h.update)
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/leave", h.leave)
 	h.mux.HandleFunc("DELETE "+Prefix+"/{id}/leave", h.cancelLeave)
-	h.mux.HandleFunc("GET "+Prefix+"/{id}/erase-preview", h.erasePreview)
-	h.mux.HandleFunc("POST "+Prefix+"/{id}/erase", h.erase)
+	// rightFor already asks for PrivacyManage on these paths; the route
+	// checks it again, so path parsing and routing cannot drift apart.
+	h.mux.HandleFunc("GET "+Prefix+"/{id}/erase-preview", h.require(access.PrivacyManage, h.erasePreview))
+	h.mux.HandleFunc("POST "+Prefix+"/{id}/erase", h.require(access.PrivacyManage, h.erase))
 	return h, nil
 }
 
@@ -71,9 +73,27 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 
 	p, err := h.auth.Authorize(r, rightFor(r))
+	if err != nil {
+		h.denied(w, r, err)
+		return
+	}
+	h.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
+}
+
+// require wraps next so that it runs only if the request has right.
+func (h *handler) require(right access.Right, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, err := h.auth.Authorize(r, right); err != nil {
+			h.denied(w, r, err)
+			return
+		}
+		next(w, r)
+	}
+}
+
+// denied answers a failed authorization.
+func (h *handler) denied(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
-	case err == nil:
-		h.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
 	case errors.Is(err, access.ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden", nil)
 	case errors.Is(err, access.ErrUnauthenticated):

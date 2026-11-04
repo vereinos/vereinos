@@ -169,6 +169,32 @@ func TestEraseMemberRefused(t *testing.T) {
 			}
 		})
 	}
+
+	// A locked admin account holds admin only as a remembered role, which
+	// RemovePrincipal does not see; erasing would drop it, so only who may
+	// assign admin may erase it.
+	_, lenaID, lenaMember := e.account("Lena", roles.AdminRole)
+	for _, q := range []string{
+		`INSERT INTO account_locked_roles (account_id, role_id) SELECT principal_id, role_id FROM role_assignments WHERE principal_id = ?`,
+		`DELETE FROM role_assignments WHERE principal_id = ?`,
+		`UPDATE accounts SET disabled_at = '2026-10-01T00:00:00Z', disabled_reason = 'admin' WHERE id = ?`,
+	} {
+		if _, err := e.c.st.DB().Exec(q, lenaID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fresh(privID)
+	before := auditCount(t, e.c)
+	if r := priv.do("POST", members.Prefix+"/"+lenaMember+"/erase", nil); r.status != http.StatusForbidden || r.str("error") != "forbidden" {
+		t.Fatalf("erase of a locked admin = %d %v, want 403 forbidden", r.status, r.body)
+	}
+	var kept string
+	if err := e.c.st.DB().QueryRow(`SELECT group_concat(role_id) FROM account_locked_roles WHERE account_id = ?`, lenaID).Scan(&kept); err != nil || kept != roles.AdminRole {
+		t.Fatalf("remembered roles after the refusal = %q, %v", kept, err)
+	}
+	if !memberExists(t, e.c, lenaMember) || !accountExists(t, e.c, lenaID) || auditCount(t, e.c) != before {
+		t.Fatal("the refused erasure of a locked admin changed something")
+	}
 	if e, p := queueSize(t, e.c); e+p != 0 {
 		t.Fatalf("queue after refusals: %d erasures, %d parts", e, p)
 	}

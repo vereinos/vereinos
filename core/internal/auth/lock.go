@@ -566,7 +566,8 @@ func (s *Service) DeleteAccountAs(ctx context.Context, by audit.Actor, id, reaso
 // behalf of by (members.Service.SetPrepareEraseNow): if the member has an
 // account, it checks the rules of DeleteAccount and withdraws the
 // account's roles. It returns ErrSelf for the actor's own account,
-// access.ErrForbidden for a role by may not withdraw and ErrLastAdmin for
+// access.ErrForbidden for a role by may not withdraw (held or, for a
+// locked account, remembered) and ErrLastAdmin for
 // the last account holding admin, in each case without changing anything.
 // A member without account passes. The fresh session is the caller's
 // check. DeleteMemberAccountTx then deletes the account.
@@ -586,6 +587,19 @@ func (s *Service) WithdrawMemberAccount(ctx context.Context, by audit.Actor, mem
 	}
 	if err := s.roles.MayRemove(ctx, by, acc.ID); err != nil {
 		return removeErr(err)
+	}
+	if by.Type != audit.ActorSystem {
+		// A locked account keeps its roles only as remembered roles,
+		// which MayRemove does not see; erasing drops them for good.
+		locked, err := s.lockedRoles(ctx, acc.ID)
+		if err != nil {
+			return err
+		}
+		if len(locked) > 0 {
+			if err := s.roles.MayAssign(ctx, by, locked); err != nil {
+				return err
+			}
+		}
 	}
 	if err := s.roles.RemovePrincipal(ctx, by, acc.ID); err != nil {
 		return removeErr(err)

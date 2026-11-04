@@ -34,6 +34,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/store"
+	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
 
 // backupFixture is a data directory with a migrated core.db and core.key,
@@ -965,5 +966,65 @@ func TestBackupRestoreReplaysErasures(t *testing.T) {
 		if err != nil || len(recs) != 1 || recs[0].Details["reason"] != "restore" {
 			t.Fatalf("%s = %+v, %v", q.action, recs, err)
 		}
+	}
+}
+
+// The backup's time and audit entries carry whole seconds, and the
+// snapshot is taken after the time: a deletion in that same second may be
+// missing from the backup, so it is queued too. Queuing one the backup
+// holds already is harmless (the erasure is idempotent).
+func TestQueueReplaysSameSecond(t *testing.T) {
+	ctx := context.Background()
+	const memberID = "aaaaaaaa-0000-4000-8000-0000000000e1"
+	old := filepath.Join(t.TempDir(), "core.db")
+	prev, err := store.Open(ctx, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prevLog, err := audit.New(prev, audit.Options{Key: testKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := prevLog.Append(ctx, audit.Entry{
+		Actor:  audit.Actor{Type: audit.ActorSystem, ID: "members"},
+		Action: "member.erase",
+		Target: audit.Target{Type: "member", ID: memberID},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var at string
+	if err := prev.DB().QueryRow(`SELECT at FROM audit_log WHERE action = 'member.erase'`).Scan(&at); err != nil {
+		t.Fatal(err)
+	}
+	if err := prev.Close(); err != nil {
+		t.Fatal(err)
+	}
+	erased, err := time.Parse(time.RFC3339, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		created time.Time
+		want    int
+	}{
+		{"same second", erased, 1},
+		{"a second later", erased.Add(time.Second), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := storetest.New(t)
+			log, err := audit.New(st, audit.Options{Key: testKey})
+			if err != nil {
+				t.Fatal(err)
+			}
+			n, err := queueReplays(ctx, st, log, old, "core-test.tar.age", tc.created)
+			if err != nil || n != tc.want {
+				t.Fatalf("queueReplays = %d, %v, want %d", n, err, tc.want)
+			}
+			var got int
+			if err := st.DB().QueryRow(`SELECT count(*) FROM erasure_replays WHERE target_type = 'member' AND target_id = ?`, memberID).Scan(&got); err != nil || got != tc.want {
+				t.Fatalf("erasure_replays = %d, %v, want %d", got, err, tc.want)
+			}
+		})
 	}
 }

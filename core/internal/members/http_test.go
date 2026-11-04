@@ -320,15 +320,19 @@ func TestAPIAsksForTheRightRight(t *testing.T) {
 				a.auth.err = access.ErrForbidden
 			}
 			a.do(r.method, r.path, r.body)
-			want := access.MembersWrite
+			want := []access.Right{access.MembersWrite}
 			switch {
 			case strings.HasSuffix(r.path, "/erase") || strings.HasSuffix(r.path, "/erase-preview"):
-				want = access.PrivacyManage
+				// Once in ServeHTTP and once more in the route.
+				want = []access.Right{access.PrivacyManage, access.PrivacyManage}
+				if deny {
+					want = want[:1]
+				}
 			case r.method == "GET" || r.method == "HEAD":
-				want = access.MembersRead
+				want = []access.Right{access.MembersRead}
 			}
-			if len(a.auth.rights) != 1 || a.auth.rights[0] != want {
-				t.Errorf("%s %s (deny=%v): asked for %q, want [%s]", r.method, r.path, deny, a.auth.rights, want)
+			if !slices.Equal(a.auth.rights, want) {
+				t.Errorf("%s %s (deny=%v): asked for %q, want %q", r.method, r.path, deny, a.auth.rights, want)
 			}
 		}
 	}
@@ -481,6 +485,32 @@ func TestAPILeaveGuard(t *testing.T) {
 				t.Fatalf("left_on = %q after the refused leave", stored.LeftOn)
 			}
 		})
+	}
+}
+
+// The erase routes check core.privacy.manage themselves, so a request that
+// reaches them past rightFor with only the members rights is refused.
+func TestAPIEraseRoutesCheckTheRight(t *testing.T) {
+	svc, _, _ := newService(t, 3, "2026-05-01")
+	m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
+	h, err := NewHandler(svc, rightsAuth{[]access.Right{access.MembersRead, access.MembersWrite}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []struct{ method, path string }{
+		{"GET", Prefix + "/" + m.ID + "/erase-preview"},
+		{"POST", Prefix + "/" + m.ID + "/erase"},
+	} {
+		req := httptest.NewRequest(r.method, r.path, nil)
+		req = req.WithContext(context.WithValue(req.Context(), principalKey{}, access.Principal{ID: "p1", Fresh: true}))
+		rec := httptest.NewRecorder()
+		h.(*handler).mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden || strings.TrimSpace(rec.Body.String()) != `{"error":"forbidden"}` {
+			t.Errorf("%s %s: %d %s, want 403 forbidden", r.method, r.path, rec.Code, rec.Body)
+		}
+	}
+	if _, err := svc.Get(t.Context(), m.ID); err != nil {
+		t.Fatalf("member after the refused erase: %v", err)
 	}
 }
 

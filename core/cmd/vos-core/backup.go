@@ -794,8 +794,9 @@ func runBackupRestore(ctx context.Context, args []string, env recoverEnv) int {
 }
 
 // queueReplays reads from the replaced database at old, if there is one,
-// every member.erase and account.delete recorded after the backup was
-// created, and queues them in st (erasure_replays), recorded as
+// every member.erase and account.delete recorded since the second the
+// backup was created (the snapshot follows that time, and entries carry
+// whole seconds), and queues them in st (erasure_replays), recorded as
 // erasure.replay_queued about the backup. vos-core erases them again at
 // its next start. It returns how many, -1 without an old database.
 func queueReplays(ctx context.Context, st *store.Store, log *audit.Log, old, backupName string, created time.Time) (int, error) {
@@ -811,7 +812,7 @@ func queueReplays(ctx context.Context, st *store.Store, log *audit.Log, old, bac
 	rows, err := prev.DB().QueryContext(ctx, `SELECT CASE action WHEN 'member.erase' THEN 'member' ELSE 'account' END, target_id, max(at)
 		FROM audit_log
 		WHERE ((action = 'member.erase' AND target_type = 'member') OR (action = 'account.delete' AND target_type = 'principal'))
-			AND at > ?
+			AND at >= ?
 		GROUP BY action, target_id`, created.UTC().Format(time.RFC3339))
 	if err != nil {
 		return 0, err
