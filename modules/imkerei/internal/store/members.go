@@ -94,6 +94,18 @@ func (s *Store) Members(ctx context.Context, actor Actor, id string) ([]Member, 
 		WHERE m.apiary_id = ? AND m.missing_since IS NULL ORDER BY m.joined_at DESC, m.id`, id)
 }
 
+// HasShares reports whether an apiary of someone else is shared with sub,
+// whether the share counts right now or not: only then does the directory
+// matter for what sub reaches.
+func (s *Store) HasShares(ctx context.Context, sub string) (bool, error) {
+	var has bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM apiary_members WHERE member_sub = ?)`, sub).Scan(&has)
+	if err != nil {
+		return false, fmt.Errorf("store: has shares: %w", err)
+	}
+	return has, nil
+}
+
 // AddMember shares apiary id, which actor must own, with the subject sub
 // in role (RoleEditor or RoleViewer). The caller checks that sub is in the
 // directory. ErrSelf for the owner, ErrAlreadyMember for a second share.

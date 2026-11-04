@@ -114,6 +114,16 @@ export interface StockLot {
   quantity: number;
 }
 
+/**
+ * The open lots of the keeper for one product (GET
+ * /api/apiaries/{id}/treatment-lots): unit null without an item of the
+ * keeper that counts the product.
+ */
+export interface KeeperLots {
+  unit: StockUnit | null;
+  lots: StockLot[];
+}
+
 /** An approved varroa treatment of the catalog, without its composition. */
 export interface VeterinaryMedicine {
   id: string;

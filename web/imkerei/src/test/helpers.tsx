@@ -133,6 +133,21 @@ export async function click(el: Element | null | undefined) {
 }
 
 /**
+ * Chooses the entry of the module menu with this label as <vos-nav> does on
+ * a plain click (sdk/nav.md): a cancelable vos-nav-navigate with its href.
+ */
+export async function menu(root: ParentNode, label: string) {
+  const nav = root.querySelector('vos-nav');
+  const entry = [...(nav?.children ?? [])].find((a) => a.textContent === label);
+  if (!nav || !entry) throw new Error(`no menu entry "${label}"`);
+  const href = new URL(entry.getAttribute('href') ?? '', window.location.href).href;
+  await act(async () => {
+    nav.dispatchEvent(new CustomEvent('vos-nav-navigate', { bubbles: true, composed: true, cancelable: true, detail: { href } }));
+  });
+  await flush();
+}
+
+/**
  * Buttons and links of the page itself. The children of <vos-nav> are not
  * shown: the element draws its own links in its shadow DOM (sdk/nav.md).
  */

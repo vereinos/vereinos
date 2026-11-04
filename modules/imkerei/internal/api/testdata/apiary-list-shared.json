@@ -13,7 +13,8 @@
       "featurePhotoId": null,
       "featurePhotoUrl": null,
       "role": "EDITOR",
-      "isShared": true
+      "isShared": true,
+      "ownerName": "Anna Imkerin"
     }
   ],
   "pendingMemberships": 0

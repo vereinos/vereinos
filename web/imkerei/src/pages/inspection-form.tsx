@@ -47,7 +47,7 @@ import { isPlanStep, planOf } from '@/lib/plan-local';
 import { isDeleteOf, refreshQueue, useOwnEntries } from '@/lib/queue';
 import { discard } from '@/lib/sync';
 import { createInspectionCommand, isEdit, planRecordCommand, type Saved, updateInspectionCommand } from '@/lib/save';
-import { usePermissions } from '@/lib/permissions';
+import { stockAccessOf, type StockAccess, usePermissions } from '@/lib/permissions';
 import type { HiveDetailState } from '@/pages/hive-detail';
 import type { InspectionDetailState } from '@/pages/inspection-detail';
 import {
@@ -338,7 +338,7 @@ export function InspectionForm({
   queue = false,
   prefill,
   foreign = false,
-  ownStock = false,
+  stockAccess = 'none',
   record,
 }: {
   hive: Hive;
@@ -357,8 +357,8 @@ export function InspectionForm({
   queue?: boolean;
   /** The apiary is someone else's: the treatment products are its keeper's. */
   foreign?: boolean;
-  /** The apiary is known to be the person's own: the lot of a treatment offers the lots of the stock. */
-  ownStock?: boolean;
+  /** Which stock the lot of a treatment offers (lib/permissions stockAccessOf). */
+  stockAccess?: StockAccess;
 }) {
   const { t, i18n } = useTranslation();
   const offline = useOfflineReason({ queue });
@@ -585,7 +585,8 @@ export function InspectionForm({
       treatmentProducts={products.data ?? []}
       treatmentProductsStatus={products.status}
       foreign={foreign}
-      ownStock={ownStock}
+      stockAccess={stockAccess}
+      apiaryId={hive.apiaryId}
       submitLabel={t('actionForm.apply')}
       onClose={() => setEditing(null)}
       onSave={(input) => {
@@ -679,7 +680,7 @@ export function InspectionCreatePage() {
         prefill={prefill ? createdInspection(prefill) : undefined}
         record={record}
         foreign={a.role !== 'OWNER'}
-        ownStock={a.role === 'OWNER'}
+        stockAccess={stockAccessOf(a.role)}
         submitLabel={t('action.save')}
         busy={save.isPending}
         onSubmit={(input) => {
@@ -870,7 +871,7 @@ export function InspectionEditPage({ mode = 'edit' }: { mode?: 'edit' | 'record'
             initial={ins}
             record={prefill}
             foreign={a.role !== 'OWNER'}
-            ownStock={a.role === 'OWNER'}
+            stockAccess={stockAccessOf(a.role)}
             submitLabel={t('action.save')}
             busy={save.isPending || replace.isPending}
             onSubmit={(input) =>

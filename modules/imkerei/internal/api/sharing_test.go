@@ -228,6 +228,7 @@ func TestRoleMatrix(t *testing.T) {
 			return map[string]any{"type": "ADJUSTMENT", "quantity": 1, "date": "2026-10-25T10:00:00.000Z"}
 		}, expect{201, 404, 404, 404}},
 		{"lots of the keeper", "GET", "/api/inventory/items/{item}/lots", nil, expect{200, 404, 404, 404}},
+		{"lots of the keeper for a treatment", "GET", "/api/apiaries/{a}/treatment-lots?productId=x", nil, expect{200, 200, 403, 0}},
 	}
 	for _, tc := range cases {
 		for _, who := range []string{"owner", "editor", "viewer", "stranger"} {

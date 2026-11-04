@@ -180,6 +180,10 @@ func (f failingStore) CreateStockMovement(context.Context, store.Actor, string, 
 func (f failingStore) StockLots(context.Context, store.Actor, string) ([]store.StockLot, error) {
 	return nil, f.touched()
 }
+func (f failingStore) KeeperTreatmentLots(context.Context, store.Actor, string, string) (string, []store.StockLot, error) {
+	return "", nil, f.touched()
+}
+func (f failingStore) HasShares(context.Context, string) (bool, error) { return false, f.touched() }
 func (f failingStore) MedicineRecords(context.Context, store.Actor, time.Time, time.Time) (store.MedicineRecords, error) {
 	return store.MedicineRecords{}, f.touched()
 }

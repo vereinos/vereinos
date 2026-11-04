@@ -24,7 +24,10 @@ const (
 
 // apiaryJSON is apiaryResponseSchema of Stockkarte: role is the role of the
 // caller, isShared tells an apiary shared with the caller from an own one.
-// Photos come later and are null.
+// Photos come later and are null. New: ownerName is the display name of
+// the keeper for a helper, from the directory; null for the keeper and
+// while the directory does not know the keeper. The subject of the keeper
+// never goes out.
 type apiaryJSON struct {
 	ID              string             `json:"id"`
 	Name            string             `json:"name"`
@@ -37,18 +40,27 @@ type apiaryJSON struct {
 	FeaturePhotoURL *string            `json:"featurePhotoUrl"`
 	Role            string             `json:"role"`
 	IsShared        bool               `json:"isShared"`
+	OwnerName       *string            `json:"ownerName"`
 }
 
 type apiarySettingsJSON struct {
 	InspectionType string `json:"inspectionType"`
 }
 
-func apiaryOut(a store.Apiary) apiaryJSON {
-	return apiaryJSON{
+// apiaryOut takes the name of the keeper of a shared apiary from snap
+// (nil: none).
+func apiaryOut(a store.Apiary, snap *directory.Snapshot) apiaryJSON {
+	out := apiaryJSON{
 		ID: a.ID, Name: a.Name, Location: a.Location, Latitude: a.Latitude, Longitude: a.Longitude,
 		Settings:  apiarySettingsJSON{InspectionType: a.InspectionType},
 		HiveCount: a.HiveCount, Role: string(a.Role), IsShared: a.Role != store.RoleOwner,
 	}
+	if a.Role != store.RoleOwner {
+		if name, ok := snap.Name(a.OwnerSub); ok {
+			out.OwnerName = &name
+		}
+	}
+	return out
 }
 
 // apiaryInput is createApiarySchema (POST) and updateApiarySchema (PATCH).
@@ -137,8 +149,20 @@ func text(field, s string, limit int, required bool) (string, error) {
 	return s, nil
 }
 
+// listApiaries asks the directory only when an apiary of someone else is
+// shared with the caller: a keeper with no shares causes no fetch.
 func (s *server) listApiaries(w http.ResponseWriter, r *http.Request, sess *session.Session) {
-	list, err := s.Store.Apiaries(r.Context(), s.actor(r, sess))
+	shares, err := s.Store.HasShares(r.Context(), sess.Sub)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	actor := store.Owner(sess.Sub)
+	var snap *directory.Snapshot
+	if shares {
+		snap, actor.Shares = s.Directory.Current(r.Context())
+	}
+	list, err := s.Store.Apiaries(r.Context(), actor)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -148,7 +172,7 @@ func (s *server) listApiaries(w http.ResponseWriter, r *http.Request, sess *sess
 		PendingMemberships int          `json:"pendingMemberships"`
 	}{Apiaries: make([]apiaryJSON, 0, len(list))}
 	for _, a := range list {
-		out.Apiaries = append(out.Apiaries, apiaryOut(a))
+		out.Apiaries = append(out.Apiaries, apiaryOut(a, snap))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -173,16 +197,17 @@ func (s *server) createApiary(w http.ResponseWriter, r *http.Request, sess *sess
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, apiaryOut(a))
+	writeJSON(w, http.StatusCreated, apiaryOut(a, nil))
 }
 
 func (s *server) getApiary(w http.ResponseWriter, r *http.Request, sess *session.Session) {
-	a, err := s.Store.Apiary(r.Context(), s.actor(r, sess), r.PathValue("id"))
+	snap, fresh := s.Directory.Current(r.Context())
+	a, err := s.Store.Apiary(r.Context(), store.Actor{Sub: sess.Sub, Shares: fresh}, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apiaryOut(a))
+	writeJSON(w, http.StatusOK, apiaryOut(a, snap))
 }
 
 func (s *server) updateApiary(w http.ResponseWriter, r *http.Request, sess *session.Session) {
@@ -196,7 +221,8 @@ func (s *server) updateApiary(w http.ResponseWriter, r *http.Request, sess *sess
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, apiaryOut(a))
+	// Only the keeper changes an apiary: no name to look up.
+	writeJSON(w, http.StatusOK, apiaryOut(a, nil))
 }
 
 func (s *server) deleteApiary(w http.ResponseWriter, r *http.Request, sess *session.Session) {
@@ -206,7 +232,7 @@ func (s *server) deleteApiary(w http.ResponseWriter, r *http.Request, sess *sess
 		return
 	}
 	a.HiveCount = 0
-	writeJSON(w, http.StatusOK, apiaryOut(a))
+	writeJSON(w, http.StatusOK, apiaryOut(a, nil))
 }
 
 // offlineAccount is the value the UI binds its offline queue to: the first

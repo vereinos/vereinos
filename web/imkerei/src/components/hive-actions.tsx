@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { useActions, useCreateAction, useDeleteAction, useFeedTypes, useTreatmentProducts, useUpdateAction } from '@/api/hooks';
 import { actionSummary, isEditable, toActionInput } from '@/lib/actions';
+import type { StockAccess } from '@/lib/permissions';
 import { type Action, type Hive, splitDetailsOf } from '@/types';
 import { ActionDialog } from './action-form';
 import { ActionButtons, ActionItem, ActionMeta } from './action-list';
@@ -23,20 +24,20 @@ type Editing = { action?: Action } | null;
  * like undo), but "Rückgängig" when the other hive is known. canForce
  * (owners) may undo a split whose daughter has records of its own. foreign
  * says the apiary is someone else's (for the treatment products of its keeper),
- * ownStock that it is known to be the person's own (for the lots of the stock).
+ * stockAccess which stock the lot of a treatment offers.
  */
 export function HiveActions({
   hive,
   canEdit,
   canForce = false,
   foreign = false,
-  ownStock = false,
+  stockAccess = 'none',
 }: {
   hive: Hive;
   canEdit: boolean;
   canForce?: boolean;
   foreign?: boolean;
-  ownStock?: boolean;
+  stockAccess?: StockAccess;
 }) {
   const { t, i18n } = useTranslation();
   const actions = useActions(hive.id);
@@ -145,7 +146,8 @@ export function HiveActions({
             treatmentProducts={products.data ?? []}
             treatmentProductsStatus={products.status}
             foreign={foreign}
-            ownStock={ownStock}
+            stockAccess={stockAccess}
+            apiaryId={hive.apiaryId}
             busy={create.isPending || update.isPending}
             error={create.error ?? update.error}
             saveDisabled={!offline.online}

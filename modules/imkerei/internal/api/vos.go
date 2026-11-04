@@ -733,8 +733,8 @@ var (
 				En: "Stock of veterinary medicines: pseudonymous identifier of the keeper (per module), name, category, unit, product, catalog entry, minimum quantity, notes (free text), archived, timestamps",
 			},
 			Recipients: i18n{
-				De: "Nur die Halterin oder der Halter; Auskunft über /vos/export",
-				En: "Only the keeper; access requests through /vos/export",
+				De: "Die Halterin oder der Halter; Helfer mit Bearbeiten-Rolle (EDITOR) an ihren oder seinen Ständen nur die Einheit des Postens zu dem Mittel, das sie bei einer Behandlung wählen (/api/apiaries/{id}/treatment-lots), ohne Name, Bestand und Kennung; Auskunft über /vos/export",
+				En: "The keeper; helpers with the edit role (EDITOR) at the keeper's apiaries only the unit of the item for the product they choose for a treatment (/api/apiaries/{id}/treatment-lots), without name, stock and identifier; access requests through /vos/export",
 			},
 		},
 		{
@@ -748,8 +748,8 @@ var (
 				En: "With the stock item (deletable only without movements) or /vos/erase; a consumption with its treatment. Acquisitions and corrections stay held after /vos/erase (medicine_record_holds) while the keeper's medicine record lasts: until five years after the end of the calendar year of the latest entry",
 			},
 			Recipients: i18n{
-				De: "Nur die Halterin oder der Halter; Auskunft über /vos/export",
-				En: "Only the keeper; access requests through /vos/export",
+				De: "Die Halterin oder der Halter; Helfer mit Bearbeiten-Rolle (EDITOR) an ihren oder seinen Ständen Charge, Rest und Ablauf der offenen Chargen nur zu dem Mittel, das sie bei einer Behandlung wählen (/api/apiaries/{id}/treatment-lots), ohne Lieferant, Preis, Bestand, Bewegungen und andere Posten; Auskunft über /vos/export",
+				En: "The keeper; helpers with the edit role (EDITOR) at the keeper's apiaries lot, quantity left and expiry of the open lots only for the product they choose for a treatment (/api/apiaries/{id}/treatment-lots), without supplier, price, stock, movements and other items; access requests through /vos/export",
 			},
 		},
 		{
@@ -801,12 +801,12 @@ var (
 		{
 			ID: "directory", Storage: "memory", LegalBasis: contract,
 			Subjects: i18n{
-				De: "Alle Konten des Vereins, die sich gerade anmelden können",
-				En: "All accounts of the club that can sign in right now",
+				De: "Alle Konten des Vereins, die sich gerade anmelden können; darunter Halterinnen und Halter, deren Anzeigename ihre Helfer sehen",
+				En: "All accounts of the club that can sign in right now; among them keepers whose display name their helpers see",
 			},
 			Purpose: i18n{
-				De: "Helfer zur Auswahl anbieten, Namen der Helfer anzeigen, Freigaben ausgeschiedener Konten beenden (Mitgliederverzeichnis des Kerns)",
-				En: "Offering helpers to choose, showing the names of helpers, ending shares of accounts that left (member directory of the core)",
+				De: "Helfer zur Auswahl anbieten, Namen der Helfer anzeigen, Name der Halterin oder des Halters für Helfer des Stands anzeigen, Freigaben ausgeschiedener Konten beenden (Mitgliederverzeichnis des Kerns)",
+				En: "Offering helpers to choose, showing the names of helpers, showing the name of the keeper to the helpers of the apiary, ending shares of accounts that left (member directory of the core)",
 			},
 			Categories: i18n{
 				De: "Pseudonyme Kennung (je Modul) und Anzeigename aller aktiven Konten, nur im Arbeitsspeicher",
@@ -817,8 +817,8 @@ var (
 				En: "Until the next fetch; if fetches fail, at most 16 minutes after the last successful one, at once when the core refuses (401/403) or on restart; never in the database",
 			},
 			Recipients: i18n{
-				De: "Mitglieder mit dem Recht imkerei.staende.schreiben (Auswahl beim Freigeben); Halterinnen und Halter (Namen ihrer Helfer)",
-				En: "Members with the right imkerei.staende.schreiben (the choice when sharing); keepers (the names of their helpers)",
+				De: "Mitglieder mit dem Recht imkerei.staende.schreiben (Auswahl beim Freigeben); Halterinnen und Halter (Namen ihrer Helfer); Helfer mit aktiver Freigabe (nur der Anzeigename der Halterin oder des Halters des Stands, zur Laufzeit, nie gespeichert, im Browser nur im Speicher der Seite)",
+				En: "Members with the right imkerei.staende.schreiben (the choice when sharing); keepers (the names of their helpers); helpers with an active share (only the display name of the keeper of the apiary, at run time, never stored, in the browser only in the memory of the page)",
 			},
 		},
 		{

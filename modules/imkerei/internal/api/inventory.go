@@ -472,6 +472,35 @@ func (s *server) listLots(w http.ResponseWriter, r *http.Request, sess *session.
 	writeJSON(w, http.StatusOK, out)
 }
 
+// keeperLots is GET /api/apiaries/{id}/treatment-lots?productId=: the
+// open lots of the keeper's item that a treatment with the product at the
+// apiary books on, for the keeper and helpers with the role EDITOR. Only
+// lot, expiry and what is left go out, with the unit of the item; no
+// item, supplier, price or stock (new, not in Stockkarte).
+func (s *server) keeperLots(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	product := r.URL.Query().Get("productId")
+	if product == "" || len(product) > maxSubLen {
+		s.fail(w, r, badRequest("productId is required"))
+		return
+	}
+	unit, list, err := s.Store.KeeperTreatmentLots(r.Context(), s.actor(r, sess), r.PathValue("id"), product)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := struct {
+		Unit *string        `json:"unit"`
+		Lots []stockLotJSON `json:"lots"`
+	}{Lots: make([]stockLotJSON, 0, len(list))}
+	if unit != "" {
+		out.Unit = &unit
+	}
+	for _, l := range list {
+		out.Lots = append(out.Lots, stockLotJSON{LotNumber: l.LotNumber, ExpiryDate: optTime(l.ExpiryDate), Quantity: l.Quantity})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // acquisitionJSON is medicineAcquisitionSchema of Stockkarte; held marks
 // an entry kept after its source was deleted.
 type acquisitionJSON struct {

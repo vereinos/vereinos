@@ -24,3 +24,14 @@ export function usePermissions(): Permissions {
     manageApiary: (role) => write && role === 'OWNER',
   };
 }
+
+/**
+ * Which stock the lot of a treatment offers: own (role OWNER) the own
+ * stock, keeper (role EDITOR) the open lots of the keeper for the chosen
+ * product, none else (also while the role is not known).
+ */
+export type StockAccess = 'own' | 'keeper' | 'none';
+
+export function stockAccessOf(role: ApiaryRole | undefined): StockAccess {
+  return role === 'OWNER' ? 'own' : role === 'EDITOR' ? 'keeper' : 'none';
+}

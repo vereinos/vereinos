@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { accountHeader, apiary, FakeServer, feedType, hive } from './test/fake-server';
-import { button, click, controls, field, queryButton, renderApp, submit, type } from './test/helpers';
+import { button, click, controls, field, menu, queryButton, renderApp, submit, type } from './test/helpers';
 import { setOnline } from './test/setup';
 import { type ApiaryRole, RIGHT_READ } from './types';
 
@@ -39,7 +39,7 @@ describe('feed types', () => {
     const server = new FakeServer().install();
     seed(server);
     let app = await renderApp({ path: '/apiaries' });
-    await click(button(app.container, 'Futtersorten'));
+    await menu(app.container, 'Futtersorten');
     expect(app.path()).toBe('/feed-types');
     expect(server.calls()).toContain('GET /api/users/feed-types');
     const items = [...app.container.querySelectorAll('ul[aria-label="Eigene Futtersorten"] > li')].map((l) => l.textContent);
@@ -194,8 +194,7 @@ describe('feed types', () => {
     const atApiary = () =>
       server.fetch.mock.calls.filter(([input, init]) => String(input) === '/api/users/feed-types?apiaryId=a1' && accountHeader(init) === undefined).length;
     expect(atApiary()).toBe(1);
-    await click(button(app.container, 'Stände'));
-    await click(button(app.container, 'Futtersorten'));
+    await menu(app.container, 'Futtersorten');
     await click(button(app.container, 'Mein Sirup archivieren'));
     await click(button(app.container, 'Stände'));
     await click(button(app.container, 'Garten am Bach'));

@@ -8,6 +8,7 @@ import type { UseFormReturn } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@vereinos/ui/components/input';
 import { formatDate, numberText } from '@/lib/format';
+import type { StockAccess } from '@/lib/permissions';
 import {
   type ActionDetails,
   MAX_DURATION,
@@ -145,7 +146,8 @@ export function TreatmentFields({
   builtin,
   keeper,
   foreign,
-  ownStock,
+  stockAccess,
+  apiaryId,
   status,
   initial,
   withDate,
@@ -155,8 +157,10 @@ export function TreatmentFields({
   keeper: TreatmentProduct[];
   /** At someone else's apiary the second group holds the products of its keeper. */
   foreign: boolean;
-  /** The apiary is known to be the person's own (role OWNER): the lots of the own stock are to choose. */
-  ownStock: boolean;
+  /** Which stock the lot offers (lib/permissions stockAccessOf). */
+  stockAccess: StockAccess;
+  /** The apiary of the treatment, for the lots of its keeper. */
+  apiaryId?: string;
   status: ProductsStatus;
   /** The treatment being changed; its product stays to choose while the list is not there. */
   initial?: ActionDetails;
@@ -254,7 +258,14 @@ export function TreatmentFields({
         </Field>
       </div>
       <div className="medium:grid-cols-2 grid items-start gap-3">
-        <TreatmentLotField form={form} productId={chosen?.id} ownStock={ownStock} hint={lotHint} error={errors.lot} />
+        <TreatmentLotField
+          form={form}
+          productId={chosen?.id}
+          stockAccess={stockAccess}
+          apiaryId={apiaryId}
+          hint={lotHint}
+          error={errors.lot}
+        />
         <Field label={t('actionForm.treatment.duration')} hint={t('actionForm.treatment.durationHint')} error={errors.duration}>
           <Input autoComplete="off" maxLength={MAX_DURATION} {...register('duration')} />
         </Field>
