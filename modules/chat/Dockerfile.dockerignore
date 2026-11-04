@@ -2,6 +2,7 @@
 *
 !go.mod
 !go.sum
+!sdk/vosauth
 !modules/chat
 !web/package.json
 !web/pnpm-lock.yaml
@@ -11,6 +12,8 @@
 !web/ui/src
 !web/chat
 **/node_modules
+sdk/**/testdata
+sdk/**/*_test.go
 modules/chat/**/*_test.go
 modules/chat/**/testdata
 modules/chat/internal/webui/static/*

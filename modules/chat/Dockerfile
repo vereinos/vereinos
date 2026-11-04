@@ -31,6 +31,7 @@ RUN pnpm --filter @vereinos/chat build
 FROM docker.io/library/golang:1.27@sha256:f20d83a83e18dbd2a4714b8ffd4b30b287b6243962dd75608e86abcc63ba4efc AS build
 WORKDIR /src
 COPY go.mod go.sum ./
+COPY sdk/vosauth ./sdk/vosauth
 COPY modules/chat ./modules/chat
 # Only the fresh UI build, never one from the host.
 RUN rm -rf ./modules/chat/internal/webui/static

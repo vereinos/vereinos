@@ -149,6 +149,8 @@ func TestVerifyIDToken(t *testing.T) {
 		{"aud as list", k.Sign(t, header, with("aud", []string{client})), false},
 		{"wrong nonce", k.Sign(t, header, with("nonce", "n-other")), false},
 		{"no nonce", k.Sign(t, header, with("nonce", nil)), false},
+		{"nonce a prefix", k.Sign(t, header, with("nonce", nonce[:len(nonce)-1])), false},
+		{"nonce longer", k.Sign(t, header, with("nonce", nonce+"0")), false},
 		{"expired", k.Sign(t, header, issuedAt(now.Unix()-300, now.Unix()-30)), false},
 		{"expired within skew", k.Sign(t, header, issuedAt(now.Unix()-300, now.Unix()-29)), true},
 		{"exp before iat", k.Sign(t, header, issuedAt(now.Unix(), now.Unix()-1)), false},

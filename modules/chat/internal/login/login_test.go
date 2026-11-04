@@ -3,6 +3,7 @@ package login
 import (
 	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,7 +15,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/chat/internal/fakecore"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
 const issuer = "https://verein.example"
@@ -41,9 +42,11 @@ func newEnv(t *testing.T, moduleURL string) *env {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	e.st = st
-	keys := vostoken.NewKeys(e.core.Server.Client(), e.core.URL(), issuer, e.clock)
+	keys := vosauth.NewCacheWith(e.core.URL()+"/oidc/jwks", e.core.Server.Client(), vosauth.CacheOptions{
+		Now: e.clock, RetryAfterError: 5 * time.Second, Timeout: 5 * time.Second,
+	})
 	e.svc = New(Settings{ModuleURL: moduleURL, Issuer: issuer, ClientID: "chat", ClientSecret: "client-secret", CoreURL: e.core.URL()},
-		st, &vostoken.Verifier{Keys: keys, ModuleID: "chat"}, e.core.Server.Client(), e.clock)
+		st, keys, e.core.Server.Client(), e.clock)
 	mux := http.NewServeMux()
 	e.svc.Register(mux)
 	e.srv = httptest.NewServer(mux)
@@ -74,7 +77,12 @@ func (e *env) get(path string, cookies ...*http.Cookie) *http.Response {
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	raw, err := io.ReadAll(resp.Body)
 	resp.Body.Close()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(raw))
 	return resp
 }
 
@@ -140,7 +148,7 @@ func TestSignIn(t *testing.T) {
 			t.Fatalf("%s = %q, want %q", k, got, want)
 		}
 	}
-	if s.q.Get("state") == "" || s.q.Get("nonce") == "" || len(s.q.Get("code_challenge")) != 43 || s.q.Has("prompt") {
+	if s.q.Get("state") == "" || s.q.Get("nonce") == "" || len(s.q.Get("code_challenge")) != 43 || s.q.Has("prompt") || len(s.q) != 8 {
 		t.Fatalf("authorize request %v", s.q)
 	}
 	if !s.binding.HttpOnly || !s.binding.Secure || s.binding.Name != "__Host-chat_login" {
@@ -210,7 +218,7 @@ func TestSignInRefused(t *testing.T) {
 			return e.callback(s, e.code(s, e.core.IDClaims("s", s.q.Get("nonce"), e.now)))
 		}, "invalid_state"},
 		{"other browser", func(s started) *http.Response {
-			s.binding = &http.Cookie{Name: s.binding.Name, Value: random()}
+			s.binding = &http.Cookie{Name: s.binding.Name, Value: vosauth.NewSecret()}
 			return e.callback(s, e.code(s, e.core.IDClaims("s", s.q.Get("nonce"), e.now)))
 		}, "invalid_state"},
 		{"wrong iss parameter", func(s started) *http.Response {
@@ -238,6 +246,19 @@ func TestSignInRefused(t *testing.T) {
 			c["aud"] = "imkerei"
 			return e.callback(s, e.code(s, c))
 		}, "invalid_id_token"},
+		{"aud as list", func(s started) *http.Response {
+			c := e.core.IDClaims("s", s.q.Get("nonce"), e.now)
+			c["aud"] = []string{"chat"}
+			return e.callback(s, e.code(s, c))
+		}, "invalid_id_token"},
+		{"no name", func(s started) *http.Response {
+			c := e.core.IDClaims("s", s.q.Get("nonce"), e.now)
+			delete(c, "name")
+			return e.callback(s, e.code(s, c))
+		}, "invalid_id_token"},
+		{"sub with space", func(s started) *http.Response {
+			return e.callback(s, e.code(s, e.core.IDClaims("a b", s.q.Get("nonce"), e.now)))
+		}, "invalid_id_token"},
 		{"wrong nonce", func(s started) *http.Response {
 			return e.callback(s, e.code(s, e.core.IDClaims("s", "other-nonce", e.now)))
 		}, "invalid_id_token"},
@@ -256,8 +277,9 @@ func TestSignInRefused(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			resp := tc.run(e.start("/login"))
-			if resp.StatusCode != http.StatusBadRequest {
-				t.Fatalf("status %d", resp.StatusCode)
+			raw, _ := io.ReadAll(resp.Body)
+			if resp.StatusCode != http.StatusBadRequest || string(raw) != `{"error":"`+tc.code+`"}`+"\n" {
+				t.Fatalf("got %d %s, want 400 %s", resp.StatusCode, raw, tc.code)
 			}
 			if sessionOf(resp, e.svc.sessionCookie()) != nil {
 				t.Fatal("session cookie set")
@@ -281,8 +303,19 @@ func TestSignInRefused(t *testing.T) {
 func TestSilentSignIn(t *testing.T) {
 	e := newEnv(t, "http://chat-k7m2qx9a.localhost:8300")
 	s := e.start("/login?silent=1")
-	if s.q.Get("prompt") != "none" {
-		t.Fatalf("prompt %q", s.q.Get("prompt"))
+	if s.q.Get("prompt") != "none" || len(s.q) != 9 {
+		t.Fatalf("authorize request %v", s.q)
+	}
+	for k, want := range map[string]string{
+		"response_type": "code", "client_id": "chat", "scope": "openid", "code_challenge_method": "S256",
+		"redirect_uri": "http://chat-k7m2qx9a.localhost:8300/callback",
+	} {
+		if got := s.q.Get(k); got != want {
+			t.Fatalf("%s = %q, want %q", k, got, want)
+		}
+	}
+	if s.q.Get("state") == "" || s.q.Get("nonce") == "" || len(s.q.Get("code_challenge")) != 43 {
+		t.Fatalf("authorize request %v", s.q)
 	}
 	if s.binding.Name != "chat_login" || s.binding.Secure {
 		t.Fatalf("cookie under http: %+v", s.binding)

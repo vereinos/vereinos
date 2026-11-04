@@ -20,7 +20,8 @@ import (
 	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
+	"codeberg.org/oerm/vereinos/modules/chat/internal/subject"
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
 // Store is what the endpoints need of the database (*store.Store).
@@ -35,9 +36,15 @@ type Store interface {
 
 // Handler serves /vos and /vos/*.
 type Handler struct {
-	Store         Store
-	Hub           *events.Hub
-	Verifier      *vostoken.Verifier
+	Store Store
+	Hub   *events.Hub
+	// Keys is the JWKS of the core; nil (no VOS_CORE_URL): every call is
+	// refused.
+	Keys vosauth.Keys
+	// Issuer gives the issuer call tokens must carry.
+	Issuer *vosauth.Issuer
+	// ModuleID is the aud of call tokens.
+	ModuleID      string
 	Files         *files.Dir
 	Now           func() time.Time
 	RetentionDays int
@@ -61,10 +68,11 @@ func (h *Handler) Register(mux *http.ServeMux) {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if err := h.Verifier.VerifyCall(r.Context(), r, h.Now()); err != nil {
-		// Only the path, never the query (it holds the subject) or the token.
+	if err := h.verify(r); err != nil {
+		// Only the path, never the query (it holds the subject), the token
+		// or the reason.
 		slog.InfoContext(r.Context(), "call token refused", "path", r.URL.Path)
-		vostoken.Reject(w)
+		vosauth.Reject(w)
 		return
 	}
 	method, serve := http.MethodGet, http.HandlerFunc(nil)
@@ -91,6 +99,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	serve(w, r)
 }
 
+// verify checks the call token of r against the issuer and the JWKS of
+// the core.
+func (h *Handler) verify(r *http.Request) error {
+	if h.Keys == nil || h.Issuer == nil || h.ModuleID == "" {
+		return vosauth.ErrInvalidToken
+	}
+	issuer, err := h.Issuer.Get(r.Context())
+	if err != nil {
+		return err
+	}
+	_, err = vosauth.VerifyCall(r, h.Keys, issuer, h.ModuleID, h.Now())
+	return err
+}
+
 // writeError answers with a code of vos-error.v1, never a reason in words.
 func writeError(w http.ResponseWriter, status int, code string) {
 	writeJSON(w, status, map[string]string{"error": code})
@@ -105,17 +127,17 @@ func (h *Handler) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// subject returns the one subject of the query, of 1 to 256 characters.
-// One that no sign-in could have produced (vostoken.ValidSubject) is
+// querySubject returns the one subject of the query, of 1 to 256
+// characters. One that no sign-in could have produced (subject.Valid) is
 // known to nobody here; it is answered like an unknown one without
 // touching the database.
-func subject(w http.ResponseWriter, r *http.Request) (s string, valid, ok bool) {
+func querySubject(w http.ResponseWriter, r *http.Request) (s string, valid, ok bool) {
 	values := r.URL.Query()["subject"]
 	if len(values) != 1 || values[0] == "" || len(values[0]) > maxSubjectLen {
 		writeError(w, http.StatusBadRequest, "subject_required")
 		return "", false, false
 	}
-	return values[0], vostoken.ValidSubject(values[0]), true
+	return values[0], subject.Valid(values[0]), true
 }
 
 // exportDoc is the answer of /vos/export (vos-export.v1).
@@ -152,7 +174,7 @@ func newExportDoc(ex store.Export) exportDoc {
 }
 
 func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
-	s, valid, ok := subject(w, r)
+	s, valid, ok := querySubject(w, r)
 	if !ok {
 		return
 	}
@@ -174,7 +196,7 @@ const exportFiles = "/vos/export/files/"
 // exportFile hands out the content of a file the subject uploaded; any
 // other gets 404.
 func (h *Handler) exportFile(w http.ResponseWriter, r *http.Request) {
-	s, valid, ok := subject(w, r)
+	s, valid, ok := querySubject(w, r)
 	if !ok {
 		return
 	}
@@ -209,7 +231,7 @@ var erased = struct {
 // erase gives the same answer for every subject, known or not, first or
 // second time.
 func (h *Handler) erase(w http.ResponseWriter, r *http.Request) {
-	s, valid, ok := subject(w, r)
+	s, valid, ok := querySubject(w, r)
 	if !ok {
 		return
 	}

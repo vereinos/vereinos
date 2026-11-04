@@ -31,12 +31,20 @@ import (
 	"codeberg.org/oerm/vereinos/modules/chat/internal/retention"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/vos"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/webui"
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
 // shutdownTimeout bounds the shutdown after SIGTERM; Docker kills after 10 s.
 const shutdownTimeout = 8 * time.Second
+
+// Loads of the JWKS and the discovery document of the core: a failed one
+// is retried after keysRetry (the core may just be starting, and a minute
+// without any key would be long), each takes at most keysTimeout.
+const (
+	keysRetry   = 5 * time.Second
+	keysTimeout = 5 * time.Second
+)
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
@@ -96,8 +104,18 @@ func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
 		return nil, err
 	}
 	hub := events.NewHub(events.Options{StreamDuration: o.streamDuration, Now: o.now})
-	keys := vostoken.NewKeys(o.client, cfg.CoreURL, cfg.Issuer, o.now)
-	verifier := &vostoken.Verifier{Keys: keys, ModuleID: cfg.ModuleID}
+	// Without VOS_CORE_URL there are no keys, and /vos/* refuses every call.
+	var keys vosauth.Keys
+	var issuer *vosauth.Issuer
+	if cfg.CoreURL != "" {
+		keys = vosauth.NewCacheWith(cfg.CoreURL+"/oidc/jwks", o.client, vosauth.CacheOptions{
+			Now: o.now, Refetch: vosauth.RefetchInterval, RetryAfterError: keysRetry, Timeout: keysTimeout,
+			OnError: func(err error) { slog.Warn("loading the JWKS of the core failed", "err", err) },
+		})
+		issuer = vosauth.NewIssuer(cfg.CoreURL+"/.well-known/openid-configuration", o.client, vosauth.IssuerOptions{
+			Now: o.now, Static: cfg.Issuer, RetryAfterError: keysRetry, Timeout: keysTimeout,
+		})
+	}
 
 	a := &app{store: st, hub: hub, files: dir}
 	if cfg.SignIn() {
@@ -106,7 +124,7 @@ func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
 			Interval: o.counterTick,
 		})
 	}
-	vh := &vos.Handler{Store: st, Hub: hub, Verifier: verifier, Files: dir, Now: o.now, RetentionDays: cfg.RetentionDays, Counter: a.counter}
+	vh := &vos.Handler{Store: st, Hub: hub, Keys: keys, Issuer: issuer, ModuleID: cfg.ModuleID, Files: dir, Now: o.now, RetentionDays: cfg.RetentionDays, Counter: a.counter}
 	var people *directory.Directory
 	if cfg.SignIn() {
 		people = directory.New(directory.Options{
@@ -120,7 +138,7 @@ func newApp(ctx context.Context, cfg config.Config, o options) (*app, error) {
 		lg := login.New(login.Settings{
 			ModuleURL: cfg.ModuleURL, Issuer: cfg.Issuer, ClientID: cfg.ClientID,
 			ClientSecret: cfg.ClientSecret, CoreURL: cfg.CoreURL,
-		}, st, verifier, o.client, o.now)
+		}, st, keys, o.client, o.now)
 		lg.Register(mux)
 		a.notify = notify.New(notify.Options{
 			CoreURL: cfg.CoreURL, ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Client: o.client, Now: o.now,
