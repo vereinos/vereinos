@@ -155,6 +155,41 @@ describe('my data page', () => {
     button(app.container, 'Erneut versuchen');
   });
 
+  it.each([
+    ['de', 'Die nächste kannst du ab ', 'Auskunft anfordern'],
+    ['en', 'You can request the next one from ', 'Request report'],
+  ] as const)('says from when the next report can be requested after 429 (%s)', async (language, text, request) => {
+    stubApi({
+      routes: exportApi([() => jsonResponse({ error: 'not_found' }, 404)], {
+        [`POST ${API}`]: () =>
+          new Response(JSON.stringify({ error: 'rate_limited' }), {
+            status: 429,
+            headers: { 'Content-Type': 'application/json', 'Retry-After': '3600' },
+          }),
+      }),
+    });
+    const app = await renderApp({ path: MY_DATA_PATH, settings: { scheme: 'system', language } });
+    await flush();
+    const before = Date.now();
+    await click(button(app.container, request));
+    await flush();
+    const error = main(app.container).querySelector('[aria-live="assertive"]')?.textContent ?? '';
+    const format = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+    // The minute may turn while the test runs.
+    const times = [0, 60_000].map((d) => format.format(new Date(before + 3600_000 + d)));
+    expect(error).toContain(text);
+    expect(times.some((t) => error.includes(t))).toBe(true);
+    expect(error).not.toMatch(/dataExport\./);
+    app.root.unmount();
+  });
+
+  it('names a section of the core that has a problem', async () => {
+    stubApi({ routes: exportApi([() => jsonResponse({ ...READY, parts: [{ part: 'core', status: 'error' }] })]) });
+    const app = await renderApp({ path: MY_DATA_PATH });
+    await flush();
+    expect(main(app.container).querySelector('ul')?.textContent).toBe('Kern: ein Bereich ließ sich nicht lesen');
+  });
+
   it('is linked from the account menu next to security', async () => {
     stubApi({ routes: exportApi([() => jsonResponse({ error: 'not_found' }, 404)]) });
     const app = await renderApp({ path: '/' });

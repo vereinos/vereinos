@@ -212,10 +212,22 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "exists")
 	case errors.Is(err, ErrFull):
 		writeError(w, http.StatusServiceUnavailable, "storage_full")
+	case errors.Is(err, ErrRateLimited):
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfter(err)))
+		writeError(w, http.StatusTooManyRequests, "rate_limited")
 	default:
 		h.log.ErrorContext(r.Context(), "dataexport: request failed", "method", r.Method, "path", r.Pattern, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal")
 	}
+}
+
+// retryAfter is the delay of a rate limit in whole seconds, at least 1.
+func retryAfter(err error) int {
+	var rl *RateLimitError
+	if !errors.As(err, &rl) {
+		return 1
+	}
+	return max(1, int((rl.RetryAfter+time.Second-1)/time.Second))
 }
 
 func writeError(w http.ResponseWriter, status int, code string) {

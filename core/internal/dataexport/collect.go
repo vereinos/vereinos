@@ -202,6 +202,10 @@ func (m *Manager) build(ctx context.Context, j *job, progress func(done, total i
 	if err := z.add("core/records.json", coreRecordsJSON); err != nil {
 		return "", nil, err
 	}
+	sections, err := m.collectSections(ctx, z, j.person)
+	if err != nil {
+		return "", nil, err
+	}
 	var mods []Module
 	if j.person.AccountID != "" {
 		if mods, err = m.opts.Modules(ctx); err != nil {
@@ -229,7 +233,8 @@ func (m *Manager) build(ctx context.Context, j *job, progress func(done, total i
 		return "", nil, err
 	}
 
-	rep := reportData{Club: club, Person: j.person.DisplayName, Created: created, NoAccount: j.person.AccountID == "", Core: coreRecords, Modules: parts}
+	rep := reportData{Club: club, Person: j.person.DisplayName, Created: created, NoAccount: j.person.AccountID == "", Core: recordsOf(baseRecords),
+		CoreStatus: worst(sections), Sections: sections, Modules: parts}
 	for _, lang := range []string{"de", "en"} {
 		var buf bytes.Buffer
 		if err := renderReport(&buf, lang, rep); err != nil {
@@ -239,11 +244,11 @@ func (m *Manager) build(ctx context.Context, j *job, progress func(done, total i
 			return "", nil, err
 		}
 	}
-	out := []Part{{Status: PartOK}}
+	out := []Part{{Status: worst(sections)}}
 	for _, mp := range parts {
 		out = append(out, Part{Module: mp.Module.ID, Status: mp.Status, Error: mp.Error})
 	}
-	man, err := manifestJSON(created, j.person.AccountID == "", out, parts, z.entries)
+	man, err := manifestJSON(created, j.person.AccountID == "", out, sections, parts, z.entries)
 	if err != nil {
 		return "", nil, err
 	}
@@ -545,7 +550,7 @@ type manifestFilePart struct {
 
 // manifestJSON is manifest.json: when, the state of every part and the
 // SHA-256 of every other entry.
-func manifestJSON(created time.Time, noAccount bool, parts []Part, mods []modulePart, entries []manifestEntry) ([]byte, error) {
+func manifestJSON(created time.Time, noAccount bool, parts []Part, sections []sectionPart, mods []modulePart, entries []manifestEntry) ([]byte, error) {
 	doc := struct {
 		CreatedAt time.Time       `json:"created_at"`
 		NoAccount bool            `json:"no_account"`
@@ -553,6 +558,13 @@ func manifestJSON(created time.Time, noAccount bool, parts []Part, mods []module
 		Entries   []manifestEntry `json:"entries"`
 	}{CreatedAt: created, NoAccount: noAccount, Entries: entries}
 	doc.Parts = append(doc.Parts, manifestPart{Part: "core", Status: parts[0].Status})
+	for _, sp := range sections {
+		p := manifestPart{Part: "core/" + sp.Name, Status: sp.Status}
+		for _, f := range sp.Files {
+			p.Files = append(p.Files, manifestFilePart{ID: f.ID, Status: f.Status, Path: f.Path})
+		}
+		doc.Parts = append(doc.Parts, p)
+	}
 	for _, mp := range mods {
 		has := mp.Records != nil
 		p := manifestPart{Part: "modules/" + mp.Module.ID, Status: mp.Status, Error: mp.Error, Records: &has}

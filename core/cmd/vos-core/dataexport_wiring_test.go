@@ -16,6 +16,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/dataexport"
+	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
@@ -36,7 +37,10 @@ func TestDataExportWiring(t *testing.T) {
 	}
 	dataDir := t.TempDir()
 	var err error
-	c.exports, err = newDataExport(st, configView{publicURL: c.publicURL, dataDir: dataDir}, testKey, c.auth, c.members, c.roles, c.club, c.mail, c.oidc, c.audit)
+	if c.inbox, err = newInbox(st, c.audit, testKey, dataDir, 0, c.notify); err != nil {
+		t.Fatal(err)
+	}
+	c.exports, err = newDataExport(st, configView{publicURL: c.publicURL, dataDir: dataDir}, testKey, c.auth, c.members, c.roles, c.club, c.mail, c.inbox, c.oidc, c.audit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +75,14 @@ func TestDataExportWiring(t *testing.T) {
 
 	member, err := c.members.Create(ctx, audit.Actor{Type: audit.ActorUser, ID: admin}, members.NewMember{GivenName: "Bert", FamilyName: "Beispiel", JoinedOn: "2020-02-01"})
 	if err != nil {
+		t.Fatal(err)
+	}
+	pdf := []byte("%PDF-1.7\nEinladung\n%%EOF\n")
+	if _, err := c.inbox.Deliver(ctx, inbox.Input{Source: inbox.BoardSource, Kind: "invitation", Title: map[string]string{"de": "Einladung <MV>"},
+		Filename: "einladung.pdf", Key: "mv", Members: []string{member.ID}}, bytes.NewReader(pdf)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.inbox.SetMemberConsent(ctx, audit.Actor{Type: audit.ActorUser, ID: admin}, member.ID, true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -148,6 +160,15 @@ func TestDataExportWiring(t *testing.T) {
 	if !strings.Contains(string(files["bericht.html"]), "nicht erreichbar") {
 		t.Fatal("report does not name the unreachable module")
 	}
+	// The account has no member: every section but the inbox.
+	for _, name := range []string{"core/notifications.json", "core/push.json", "core/calendar.json", "core/desk.json", "core/counters.json"} {
+		if _, ok := files[name]; !ok {
+			t.Errorf("own report misses %s", name)
+		}
+	}
+	if _, ok := files["core/inbox.json"]; ok {
+		t.Error("own report has an inbox without a member")
+	}
 
 	path := dataexport.Prefix + "/members/" + member.ID
 	b.want(b.do("POST", path, nil), http.StatusAccepted)
@@ -158,10 +179,35 @@ func TestDataExportWiring(t *testing.T) {
 	if !strings.Contains(string(files["core/person.json"]), `"family_name": "Beispiel"`) || !strings.Contains(string(files["bericht.html"]), "Kein Konto") {
 		t.Fatalf("member person.json = %s", files["core/person.json"])
 	}
+	// The member without account: the inbox with consent and the PDF, no
+	// section of an account.
+	var box inbox.Export
+	if err := json.Unmarshal(files["core/inbox.json"], &box); err != nil {
+		t.Fatal(err)
+	}
+	if len(box.Deliveries) != 1 || box.Consent == nil || len(box.ConsentEvents) != 1 || box.Prompt != nil {
+		t.Fatalf("inbox.json = %s", files["core/inbox.json"])
+	}
+	if got := files["core/inbox/files/"+box.Deliveries[0].ID+".pdf"]; !bytes.Equal(got, pdf) {
+		t.Fatalf("PDF = %q", got)
+	}
+	for name := range files {
+		if strings.HasPrefix(name, "core/") && !strings.HasPrefix(name, "core/inbox") && name != "core/person.json" && name != "core/records.json" {
+			t.Errorf("member report has %s", name)
+		}
+	}
+	if !strings.Contains(string(files["bericht.html"]), "Einladung &lt;MV&gt;") {
+		t.Error("report does not list the PDF")
+	}
+	// Reading for the report is no opening.
+	var opened int
+	if err := st.DB().QueryRow(`SELECT count(*) FROM inbox_deliveries WHERE opened_at IS NOT NULL`).Scan(&opened); err != nil || opened != 0 {
+		t.Fatalf("opened deliveries = %d, %v", opened, err)
+	}
 	b.want(b.do("DELETE", path, nil), http.StatusNoContent)
 	b.want(b.do("POST", dataexport.Prefix+"/members/unknown", nil), http.StatusNotFound)
 
-	for _, s := range []string{c.oidc.Subject("imkerei", admin), "Beispiel"} {
+	for _, s := range []string{c.oidc.Subject("imkerei", admin), "Beispiel", "Einladung", "einladung.pdf", member.ID} {
 		if strings.Contains(logs.String(), s) {
 			t.Errorf("log holds %q", s)
 		}
