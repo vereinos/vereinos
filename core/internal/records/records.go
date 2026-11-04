@@ -1,0 +1,416 @@
+// Package records holds the processings of the core in the form of
+// vos-records.v1: the part of the core in the record of processing
+// activities (Art. 30 GDPR) and in the access report (Art. 15 GDPR).
+package records
+
+// Doc is an answer of vos-records.v1.
+type Doc struct {
+	Contract string   `json:"contract"`
+	Module   string   `json:"module"`
+	Records  []Record `json:"records"`
+}
+
+// Record is one processing.
+type Record struct {
+	ID             string `json:"id"`
+	Storage        string `json:"storage"`
+	Purpose        Text   `json:"purpose"`
+	DataCategories Text   `json:"data_categories"`
+	DataSubjects   Text   `json:"data_subjects"`
+	LegalBasis     Text   `json:"legal_basis"`
+	Retention      Text   `json:"retention"`
+	RetentionDays  *int   `json:"retention_days"`
+	Recipients     Text   `json:"recipients"`
+}
+
+// Text is a text in German and English.
+type Text struct {
+	De string `json:"de"`
+	En string `json:"en"`
+}
+
+// In returns the text in lang, German for any other language.
+func (t Text) In(lang string) string {
+	if lang == "en" {
+		return t.En
+	}
+	return t.De
+}
+
+func days(n int) *int { return &n }
+
+// Core are the processings of the core, in the form of vos-records.v1.
+// The texts follow docs/datenschutz/anmeldung.md,
+// docs/datenschutz/pruefprotokoll.md, docs/mitglieder.md, for the sections
+// of the access report docs/datenschutz/{postfach,benachrichtigungen,push,
+// kalender,kacheln,zaehler,e-mail}.md and, for the records only the record
+// of processing activities shows, docs/datenschutz/{backup,
+// mitgliederverzeichnis,auskunft,loeschung}.md; change them together.
+// The access report takes the records it names (dataexport), so new ones
+// go at the end.
+var Core = &Doc{
+	Contract: "vos-records.v1",
+	Module:   "core",
+	Records: []Record{
+		{
+			ID:      "members",
+			Storage: "members",
+			Purpose: Text{
+				De: "Mitgliederverwaltung: die Person erkennen und die Mitgliedschaft nachweisen (Stimmrecht, Beitragspflicht, Fristen).",
+				En: "Membership administration: recognising the person and proving the membership (voting rights, duty to pay fees, periods).",
+			},
+			DataCategories: Text{De: "Kennung, Vorname, Nachname, Eintritts- und Austrittsdatum, Anlage- und Änderungszeitpunkt.", En: "Identifier, given name, family name, dates of joining and leaving, times of creation and change."},
+			DataSubjects:   Text{De: "Mitglieder des Vereins.", En: "Members of the club."},
+			LegalBasis:     Text{De: "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft nach der Satzung).", En: "Art. 6(1)(b) GDPR (membership under the statutes)."},
+			Retention: Text{
+				De: "Bis zum Austritt, danach so viele volle Kalenderjahre nach dem Austrittsjahr, wie der Verein eingestellt hat (Standard 3, regelmäßige Verjährung nach §§ 195, 199 BGB).",
+				En: "Until leaving, then as many full calendar years after the year of leaving as the club has set (default 3, regular limitation period under §§ 195, 199 BGB).",
+			},
+			Recipients: Text{De: "Keine. Einsicht nur für berechtigte Personen im Verein.", En: "None. Only authorised persons in the club can see the data."},
+		},
+		{
+			ID:      "accounts",
+			Storage: "accounts",
+			Purpose: Text{
+				De: "Zugang zur Vereinsverwaltung nur für berechtigte Personen (Art. 32 DSGVO): Konto, Anmeldung mit Passkey oder Authenticator-App, Sitzungen, Rollen.",
+				En: "Access to the club administration for authorised persons only (Art. 32 GDPR): account, sign-in with passkey or authenticator app, sessions, roles.",
+			},
+			DataCategories: Text{
+				De: "Kontokennung, selbst gewählter Anzeigename, Anlagezeitpunkt, Sperre, Passkeys (Name, Anlage, letzte Nutzung; öffentlicher Schlüssel), ob eine Authenticator-App eingerichtet ist, Sitzungen, Rollen.",
+				En: "Account identifier, self-chosen display name, time of creation, lock, passkeys (name, creation, last use; public key), whether an authenticator app is set up, sessions, roles.",
+			},
+			DataSubjects: Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
+			LegalBasis: Text{
+				De: "Art. 6 Abs. 1 lit. f DSGVO (sichere Verwaltung) und lit. c in Verbindung mit Art. 32 DSGVO.",
+				En: "Art. 6(1)(f) GDPR (secure administration) and (c) in conjunction with Art. 32 GDPR.",
+			},
+			Retention: Text{De: "Bis zur Löschung des Kontos; Sitzungen enden spätestens nach 12 Stunden.", En: "Until the account is deleted; sessions end after 12 hours at the latest."},
+			Recipients: Text{
+				De: "Module, an denen sich die Person anmeldet, erhalten eine je Modul verschiedene pseudonyme Kennung, den Anzeigenamen und ihre Rechte im Modul.",
+				En: "Modules the person signs in to receive a pseudonymous identifier that differs per module, the display name and the person's rights in the module.",
+			},
+		},
+		{
+			ID:      "external_identities",
+			Storage: "external_identities",
+			Purpose: Text{
+				De: "Anmeldung über einen externen Anbieter (z. B. Google, Microsoft), wenn die Person ihn verknüpft hat.",
+				En: "Sign-in through an external provider (e.g. Google, Microsoft) if the person has linked one.",
+			},
+			DataCategories: Text{
+				De: "Anbieter, pseudonyme Kennung beim Anbieter (in dieser Auskunft weggelassen; die Administration gibt sie auf Antrag aus), Anlage, letzte Nutzung.",
+				En: "Provider, pseudonymous identifier at the provider (left out of this report; the administration provides it on request), creation, last use.",
+			},
+			DataSubjects: Text{De: "Personen, die einen externen Anbieter verknüpft haben.", En: "Persons who have linked an external provider."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b und f DSGVO.", En: "Art. 6(1)(b) and (f) GDPR."},
+			Retention:    Text{De: "Bis die Person die Verknüpfung löst oder das Konto gelöscht wird.", En: "Until the person removes the link or the account is deleted."},
+			Recipients:   Text{De: "Der Anbieter verarbeitet die Anmeldung in eigener Verantwortung.", En: "The provider processes the sign-in under its own responsibility."},
+		},
+		{
+			ID:      "audit_log",
+			Storage: "audit_log",
+			Purpose: Text{
+				De: "Nachweis, wer wann welche Verwaltungsaktion ausgelöst hat (Art. 5 Abs. 2 DSGVO), und Erkennen von Missbrauch (Art. 32 DSGVO).",
+				En: "Proof of who triggered which administrative action when (Art. 5(2) GDPR) and detection of misuse (Art. 32 GDPR).",
+			},
+			DataCategories: Text{
+				De: "Zeitpunkt, Art und Kennung des Auslösers, Aktion, Art und Kennung des Ziels, knappe Details ohne Namen. In dieser Auskunft fehlen Kennungen anderer Personen und die Details.",
+				En: "Time, type and identifier of the actor, action, type and identifier of the target, brief details without names. This report leaves out identifiers of other persons and the details.",
+			},
+			DataSubjects: Text{De: "Personen, die eine Verwaltungsaktion auslösen oder die sie betrifft.", En: "Persons who trigger an administrative action or whom it concerns."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. c DSGVO (Art. 5 Abs. 2 und Art. 32) und lit. f.", En: "Art. 6(1)(c) GDPR (Art. 5(2) and Art. 32) and (f)."},
+			Retention: Text{
+				De: "365 Tage (Standard; der Verein kann 90 Tage bis 3 Jahre einstellen), danach automatisch gelöscht.",
+				En: "365 days (default; the club can set 90 days to 3 years), then deleted automatically.",
+			},
+			RetentionDays: days(365),
+			Recipients:    Text{De: "Keine. Einsicht nur für berechtigte Personen im Verein.", En: "None. Only authorised persons in the club can see the entries."},
+		},
+		{
+			ID:      "inbox_deliveries",
+			Storage: "inbox_deliveries",
+			Purpose: Text{
+				De: "Rechtlich wichtige Dokumente des Vereins (Einladung, Beitragsbescheid, Kündigungsbestätigung) zustellen und nachweisen, was wann auf welchem Weg zugestellt wurde.",
+				En: "Delivering legally relevant documents of the club (invitation, fee notice, confirmation of termination) and proving what was delivered when and how.",
+			},
+			DataCategories: Text{
+				De: "Dokument (Absender, Art, Titel je Sprache, Dateiname, Größe, Inhalt des PDFs), Zustellung (Weg, Grund, Zeitpunkte von Zustellung, Hinweis, Öffnen, Druckliste und Post) und die Schritte des Zustellprotokolls. In dieser Auskunft fehlen die Prüfwerte und aus den Schritten alle Angaben außer Weg, Grund und wer eine Einwilligung erfasst hat.",
+				En: "Document (sender, kind, title per language, file name, size, content of the PDF), delivery (way, reason, times of delivery, hint, opening, print list and post) and the steps of the delivery protocol. This report leaves out the proof values and every detail of the steps except way, reason and who recorded a consent.",
+			},
+			DataSubjects: Text{De: "Mitglieder des Vereins, mit und ohne Konto.", En: "Members of the club, with and without an account."},
+			LegalBasis: Text{
+				De: "Art. 6 Abs. 1 lit. b DSGVO (Zustellung der Vereinsdokumente) und lit. c bzw. f (Nachweis der Zustellung, gesetzliche Aufbewahrung).",
+				En: "Art. 6(1)(b) GDPR (delivery of the club's documents) and (c) or (f) (proof of delivery, statutory retention).",
+			},
+			Retention: Text{
+				De: "Bis 31.12. des Zustelljahres + 3 Jahre (Standard, bis zu 10 Jahre für steuerlich relevante Dokumente), auch nach Löschung des Mitglieds; dann tägliche Bereinigung.",
+				En: "Until 31 December of the year of delivery plus 3 years (default, up to 10 years for tax-relevant documents), also after the member is erased; then the daily purge.",
+			},
+			Recipients: Text{
+				De: "Das Mitglied über sein Konto; der Vorstand mit dem Recht für das Postfach (Druckliste, Zustellprotokoll, PDF). Module erfahren nur die ID ihres eigenen Dokuments.",
+				En: "The member through the account; the board with the right for the inbox (print list, delivery protocol, PDF). Modules learn only the ID of their own document.",
+			},
+		},
+		{
+			ID:      "inbox_consents",
+			Storage: "inbox_consents",
+			Purpose: Text{De: "Den Weg der Zustellung festlegen: digital mit Einwilligung, sonst per Post.", En: "Choosing the way of delivery: digital with consent, else by post."},
+			DataCategories: Text{
+				De: "Seit wann die Einwilligung besteht, erfasst durch die Person selbst oder den Vorstand, und die Ereignisse „erteilt“ und „widerrufen“.",
+				En: "Since when the consent exists, recorded by the person or by the board, and the events \"given\" and \"withdrawn\".",
+			},
+			DataSubjects: Text{De: "Mitglieder des Vereins.", En: "Members of the club."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b DSGVO; keine Einwilligung im Sinne der DSGVO, sondern die Wahl des Zustellwegs.", En: "Art. 6(1)(b) GDPR; not a consent within the meaning of the GDPR but the choice of the way of delivery."},
+			Retention: Text{
+				De: "Bis zum Widerruf, spätestens mit dem Mitglied; die Ereignisse bis 31.12. des Jahres + 10 Jahre.",
+				En: "Until withdrawn, at the latest with the member; the events until 31 December of the year plus 10 years.",
+			},
+			Recipients: Text{De: "Der Vorstand mit dem Recht für das Postfach.", En: "The board with the right for the inbox."},
+		},
+		{
+			ID:             "inbox_prompts",
+			Storage:        "inbox_prompts",
+			Purpose:        Text{De: "Erinnerung an die digitale Zustellung auf dem Schreibtisch oder keine.", En: "Reminder of digital delivery on the desk, or none."},
+			DataCategories: Text{De: "Wahl im Assistenten („später“ oder „nicht mehr fragen“) und Zeitpunkt.", En: "Choice in the wizard (\"later\" or \"do not ask again\") and time."},
+			DataSubjects:   Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
+			LegalBasis:     Text{De: "Art. 6 Abs. 1 lit. f DSGVO.", En: "Art. 6(1)(f) GDPR."},
+			Retention:      Text{De: "Bis das Konto die Wahl ändert, längstens mit dem Konto.", En: "Until the account changes the choice, at the latest with the account."},
+			Recipients:     Text{De: "Keine.", En: "None."},
+		},
+		{
+			ID:      "notifications",
+			Storage: "notifications",
+			Purpose: Text{De: "Hinweis an das Konto, dass etwas ansteht, in der Glocke, auf dem Schreibtisch und in der Liste.", En: "Telling the account that something is due, in the bell, on the desk and in the list."},
+			DataCategories: Text{
+				De: "Quelle, Art, Wichtigkeit, Titel und Text je Sprache, Link, Zeitpunkte von Eingang und Lesen.",
+				En: "Source, kind, importance, title and text per language, link, times of arrival and reading.",
+			},
+			DataSubjects: Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO.", En: "Art. 6(1)(b) or (f) GDPR."},
+			Retention: Text{
+				De: "90 Tage ab Eingang, gelesen oder nicht; je Konto höchstens 500; sofort mit dem Konto.",
+				En: "90 days from arrival, read or not; at most 500 per account; at once with the account.",
+			},
+			RetentionDays: days(90),
+			Recipients:    Text{De: "Nur das Konto selbst.", En: "Only the account itself."},
+		},
+		{
+			ID:             "notification_mutes",
+			Storage:        "notification_mutes",
+			Purpose:        Text{De: "Nur die Benachrichtigungen bekommen, die das Konto will.", En: "Getting only the notifications the account wants."},
+			DataCategories: Text{De: "Stummgeschaltete Quelle und Art („*“ für die ganze Quelle).", En: "Muted source and kind (\"*\" for the whole source)."},
+			DataSubjects:   Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
+			LegalBasis:     Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO.", En: "Art. 6(1)(b) or (f) GDPR."},
+			Retention:      Text{De: "Bis das Konto sie aufhebt oder gelöscht wird.", En: "Until the account lifts it or is deleted."},
+			Recipients:     Text{De: "Keine.", En: "None."},
+		},
+		{
+			ID:      "push_subscriptions",
+			Storage: "push_subscriptions",
+			Purpose: Text{De: "Ein Gerät meldet sich, wenn eine Benachrichtigung eingeht (Web-Push).", En: "A device reports when a notification arrives (web push)."},
+			DataCategories: Text{
+				De: "Gerätebezeichnung, Sprache, Push-Endpunkt und Schlüssel des Browsers, Zeitpunkte von Einschalten, letzter Meldung und letzter Zustellung. In dieser Auskunft steht vom Endpunkt nur der Host des Push-Dienstes; Endpunkt-URL und Schlüssel fehlen, weil jeder mit ihnen an das Gerät senden könnte.",
+				En: "Device label, language, push endpoint and keys of the browser, times of switching on, last report and last delivery. This report names only the host of the push service; endpoint URL and keys are left out, since anyone could push to the device with them.",
+			},
+			DataSubjects: Text{De: "Personen mit einem Konto, die Push auf einem Gerät eingeschaltet haben.", En: "Persons with an account who switched on push on a device."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. a DSGVO (Einwilligung je Gerät).", En: "Art. 6(1)(a) GDPR (consent per device)."},
+			Retention: Text{
+				De: "Bis die Person das Gerät abmeldet; 180 Tage nach der letzten Meldung der App; höchstens 10 je Konto; sofort mit dem Konto.",
+				En: "Until the person signs the device off; 180 days after the last report of the app; at most 10 per account; at once with the account.",
+			},
+			Recipients: Text{
+				De: "Der Push-Dienst des Browser-Herstellers (Google, Apple, Mozilla, Microsoft), auch außerhalb der EU; er sieht den Endpunkt, nicht den Inhalt.",
+				En: "The push service of the browser maker (Google, Apple, Mozilla, Microsoft), also outside the EU; it sees the endpoint, not the content.",
+			},
+		},
+		{
+			ID:      "push_queue",
+			Storage: "push_queue",
+			Purpose: Text{De: "Push zustellen, auch nach einem Neustart oder Ausfall des Push-Dienstes.", En: "Delivering a push, also after a restart or an outage of the push service."},
+			DataCategories: Text{
+				De: "Verweis auf Benachrichtigung und Gerät, Versuche, Zeitpunkte. Diese Auskunft nennt nur die Anzahl, weil die Einträge höchstens 24 Stunden leben.",
+				En: "Reference to notification and device, attempts, times. This report gives only the number, since the entries live 24 hours at most.",
+			},
+			DataSubjects:  Text{De: "Personen mit einem Konto, die Push eingeschaltet haben.", En: "Persons with an account who switched on push."},
+			LegalBasis:    Text{De: "Art. 6 Abs. 1 lit. a DSGVO.", En: "Art. 6(1)(a) GDPR."},
+			Retention:     Text{De: "Bis zur Zustellung, höchstens 24 Stunden.", En: "Until delivered, 24 hours at most."},
+			RetentionDays: days(1),
+			Recipients:    Text{De: "Keine.", En: "None."},
+		},
+		{
+			ID:      "calendar_events",
+			Storage: "calendar_events",
+			Purpose: Text{De: "Termine aus den Modulen an einer Stelle zeigen.", En: "Showing the events of the modules in one place."},
+			DataCategories: Text{
+				De: "Termine nur für dieses Konto: Modul, Schlüssel, Titel und Text je Sprache, Ort, Link, Beginn und Ende, Zeitpunkt der letzten Änderung. Termine für Rollen oder alle sind keine Daten über die Person und fehlen hier.",
+				En: "Events for this account alone: module, key, title and text per language, place, link, start and end, time of the last change. Events for roles or everybody are no data about the person and are left out here.",
+			},
+			DataSubjects: Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO.", En: "Art. 6(1)(b) or (f) GDPR."},
+			Retention:    Text{De: "90 Tage nach Ende; sofort mit dem Konto.", En: "90 days after the end; at once with the account."},
+			Recipients:   Text{De: "Das Konto selbst und wer seinen Abo-Link kennt.", En: "The account itself and whoever knows its subscription link."},
+		},
+		{
+			ID:      "calendar_feeds",
+			Storage: "calendar_feeds",
+			Purpose: Text{De: "Die Kalender-App des Kontos mit seinen Terminen versorgen.", En: "Supplying the calendar app of the account with its events."},
+			DataCategories: Text{
+				De: "Ob ein Abo-Link besteht und seit wann; der Prüfwert des Links fehlt in dieser Auskunft.",
+				En: "Whether a subscription link exists and since when; the check value of the link is left out of this report.",
+			},
+			DataSubjects: Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO; freiwillig.", En: "Art. 6(1)(b) or (f) GDPR; voluntary."},
+			Retention:    Text{De: "Bis das Konto ihn widerruft oder neu erzeugt, längstens mit dem Konto.", En: "Until the account revokes or renews it, at the latest with the account."},
+			Recipients:   Text{De: "Die Kalender-App des Kontos und ihr Cloud-Dienst.", En: "The calendar app of the account and its cloud service."},
+		},
+		{
+			ID:             "desk_tiles",
+			Storage:        "desk_tiles",
+			Purpose:        Text{De: "Den eigenen Schreibtisch so zeigen, wie das Konto ihn angeordnet hat.", En: "Showing the own desk as the account arranged it."},
+			DataCategories: Text{De: "Kachel, Position und ob sie ausgeblendet ist.", En: "Tile, position and whether it is hidden."},
+			DataSubjects:   Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
+			LegalBasis:     Text{De: "Art. 6 Abs. 1 lit. f DSGVO.", En: "Art. 6(1)(f) GDPR."},
+			Retention:      Text{De: "Bis das Konto die Anordnung ändert, längstens mit dem Konto.", En: "Until the account changes the layout, at the latest with the account."},
+			Recipients:     Text{De: "Keine.", En: "None."},
+		},
+		{
+			ID:      "module_tiles",
+			Storage: "module_tiles",
+			Purpose: Text{De: "Auf dem Schreibtisch zeigen, was in einem Modul für das Konto ansteht.", En: "Showing on the desk what is due in a module for the account."},
+			DataCategories: Text{
+				De: "Modul, Art, Inhalt (Titel, Zahl, kurze Liste oder Termin, Link), Zeitpunkt des letzten Aufrufs und Ablaufzeit; auch abgelaufene Zeilen, die noch nicht bereinigt sind.",
+				En: "Module, type, content (title, number, short list or event, link), time of the last call and expiry; also expired rows not purged yet.",
+			},
+			DataSubjects: Text{De: "Personen mit einem Konto, die ein Modul mit Kachel sehen dürfen.", En: "Persons with an account who may see a module with a tile."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO.", En: "Art. 6(1)(b) or (f) GDPR."},
+			Retention:    Text{De: "Bis zur Ablaufzeit (5 Minuten bis 7 Tage), dann tägliche Bereinigung; sofort mit dem Konto.", En: "Until the expiry (5 minutes to 7 days), then the daily purge; at once with the account."},
+			Recipients:   Text{De: "Nur das Konto selbst.", En: "Only the account itself."},
+		},
+		{
+			ID:      "module_counters",
+			Storage: "module_counters",
+			Purpose: Text{De: "In der oberen Leiste zeigen, wie viele ungelesene Einträge ein Modul für das Konto hat.", En: "Showing in the top bar how many unread entries a module has for the account."},
+			DataCategories: Text{
+				De: "Modul, Zähler, Zahl, Zeitpunkt der letzten Meldung und Ablaufzeit; auch abgelaufene Zeilen, die noch nicht bereinigt sind.",
+				En: "Module, counter, number, time of the last report and expiry; also expired rows not purged yet.",
+			},
+			DataSubjects: Text{De: "Personen mit einem Konto, die ein Modul mit Zähler sehen dürfen.", En: "Persons with an account who may see a module with a counter."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b bzw. f DSGVO.", En: "Art. 6(1)(b) or (f) GDPR."},
+			Retention: Text{
+				De: "Höchstens 7 Tage nach der letzten Meldung, eine Meldung von 0 löscht sofort; sofort mit dem Konto.",
+				En: "At most 7 days after the last report, a report of 0 deletes at once; at once with the account.",
+			},
+			Recipients: Text{De: "Das Konto selbst; Module, die das Konto im Browser geöffnet hat, sehen die Zahl.", En: "The account itself; modules the account opened in the browser see the number."},
+		},
+		{
+			ID:      "mail",
+			Storage: "mail_settings",
+			Purpose: Text{De: "Versand von Hinweisen des Vereins über sein eigenes E-Mail-Postfach (heute nur die Test-Mail).", En: "Sending notices of the club through its own mailbox (today only the test mail)."},
+			DataCategories: Text{
+				De: "Kein Versandprotokoll je Person: Der Kern speichert weder Empfänger noch versandte Nachrichten; die Adresse einer Test-Mail wird nicht gespeichert. Gespeichert ist nur die Einrichtung des Vereinspostfachs. Wer sie geändert hat, steht im Prüfprotokoll (mail.*).",
+				En: "No sending log per person: the core stores neither recipients nor sent messages; the address of a test mail is not stored. Only the setup of the club's mailbox is stored. Who changed it is in the audit log (mail.*).",
+			},
+			DataSubjects: Text{De: "Die Person, deren Postfach oder Name eingetragen ist.", En: "The person whose mailbox or name is set up."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. f DSGVO.", En: "Art. 6(1)(f) GDPR."},
+			Retention:    Text{De: "Bis die Einrichtung gelöscht wird.", En: "Until the setup is deleted."},
+			Recipients:   Text{De: "Der eingetragene SMTP-Server.", En: "The SMTP server set up."},
+		},
+		{
+			ID:      "backups",
+			Storage: "backups",
+			Purpose: Text{
+				De: "Wiederherstellung der Daten nach Plattenschaden, Bedienfehler, Angriff oder missglücktem Update (Art. 32 Abs. 1 lit. b und c DSGVO). Die Backups werden zu keinem anderen Zweck gelesen.",
+				En: "Restoring the data after a disk failure, an operating error, an attack or a failed update (Art. 32(1)(b) and (c) GDPR). The backups are read for no other purpose.",
+			},
+			DataCategories: Text{
+				De: "Kern-Backup: vollständige Kopie der Kern-Datenbank (alle übrigen Datenarten des Kerns), der Schlüssel des Kerns und die PDFs des Postfachs. Modul-Backup: Datenbank bzw. Datenvolume des Moduls mit allen Datenarten aus seinem Beitrag zu diesem Verzeichnis. Dazu je Backup ein Manifest ohne personenbezogene Daten.",
+				En: "Core backup: a full copy of the core database (every other data category of the core), the key of the core and the PDFs of the inbox. Module backup: database or data volume of the module with every data category of its part of this record. Per backup also a manifest without personal data.",
+			},
+			DataSubjects: Text{
+				De: "Alle, deren Daten im Kern oder in einem Modul mit eigener Datenbank liegen.",
+				En: "Everyone whose data lies in the core or in a module with its own database.",
+			},
+			LegalBasis: Text{
+				De: "Art. 6 Abs. 1 lit. c DSGVO (Art. 32) und lit. f (die Unterlagen des Vereins nicht verlieren); für die Daten selbst die Rechtsgrundlage ihrer ursprünglichen Verarbeitung.",
+				En: "Art. 6(1)(c) GDPR (Art. 32) and (f) (not losing the club's records); for the data themselves the legal basis of their original processing.",
+			},
+			Retention: Text{
+				De: "14 Tage (Standard, einstellbar); die 3 neuesten Backups bleiben immer. Ein gelöschtes Mitglied bleibt in den Backups, bis diese wegfallen. Kopien außer Haus löscht der Verein nach derselben Frist.",
+				En: "14 days (default, adjustable); the 3 newest backups always stay. An erased member stays in the backups until they are gone. The club deletes copies kept elsewhere after the same period.",
+			},
+			RetentionDays: days(14),
+			Recipients: Text{
+				De: "Keine. Verschlüsselt (age) an Schlüssel, deren geheimer Teil nie auf dem Server liegt; wer eine Kopie außer Haus speichert, sieht nur verschlüsselte Dateien.",
+				En: "None. Encrypted (age) to keys whose secret part never lies on the server; whoever stores a copy elsewhere sees only encrypted files.",
+			},
+		},
+		{
+			ID:      "member_directory",
+			Storage: "memory",
+			Purpose: Text{
+				De: "Zusammenarbeit über die Module: Ein Modul mit der Berechtigung „Mitglieder lesen“ kann Personen auswählen, die nicht gerade angemeldet sind.",
+				En: "Working together through the modules: a module with the permission \"read members\" can choose persons who are not signed in at the moment.",
+			},
+			DataCategories: Text{
+				De: "Je aktivem Konto nur die pseudonyme Kennung beim Modul und der selbst gewählte Anzeigename. Nicht: Namen aus der Mitgliederverwaltung, Adressen, Kennungen im Kern, Rollen.",
+				En: "Per active account only the pseudonymous identifier at the module and the self-chosen display name. Not: names from the membership administration, addresses, identifiers in the core, roles.",
+			},
+			DataSubjects: Text{De: "Personen mit einem aktiven Konto in VereinOS.", En: "Persons with an active account in VereinOS."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. f DSGVO (Zusammenarbeit der Mitglieder über die Module des Vereins).", En: "Art. 6(1)(f) GDPR (members working together through the club's modules)."},
+			Retention: Text{
+				De: "Im Kern nicht gespeichert, bei jedem Abruf neu berechnet. Was ein Modul davon speichert, steht in seinem Beitrag.",
+				En: "Not stored in the core, computed anew on every call. What a module stores of it is in its part.",
+			},
+			RetentionDays: days(0),
+			Recipients: Text{
+				De: "Nur installierte Module mit der Berechtigung „Mitglieder lesen“ (core.members.read).",
+				En: "Only installed modules with the permission \"read members\" (core.members.read).",
+			},
+		},
+		{
+			ID:      "data_exports",
+			Storage: "exports",
+			Purpose: Text{De: "Erfüllung des Auskunftsrechts der Person (Art. 15 DSGVO).", En: "Fulfilling the person's right of access (Art. 15 GDPR)."},
+			DataCategories: Text{
+				De: "ZIP-Datei mit allen Daten, die Kern und Module über die Person speichern, und einem lesbaren Bericht; Auftragsstand und Zähler der Grenze je Person nur im Arbeitsspeicher.",
+				En: "ZIP file with all data the core and the modules store about the person and a readable report; state of the job and counters of the limit per person in memory only.",
+			},
+			DataSubjects: Text{
+				De: "Personen, die eine Auskunft anfordern oder für die die Verwaltung sie anfordert.",
+				En: "Persons who request an access report or for whom the administration requests it.",
+			},
+			LegalBasis: Text{De: "Art. 6 Abs. 1 lit. c DSGVO.", En: "Art. 6(1)(c) GDPR."},
+			Retention: Text{
+				De: "Die ZIP-Datei 24 Stunden ab Fertigstellung, früher auf Wunsch und bei jedem Start des Kerns; Auftragsstand und Zähler bis zum Neustart, höchstens 24 Stunden.",
+				En: "The ZIP file 24 hours from completion, earlier on request and at every start of the core; state of the job and counters until the restart, 24 hours at most.",
+			},
+			RetentionDays: days(1),
+			Recipients: Text{
+				De: "Nur das Konto, das die Auskunft angefordert hat. Module sehen nur ihre eigene pseudonyme Kennung der Person.",
+				En: "Only the account that requested the report. Modules see only their own pseudonymous identifier of the person.",
+			},
+		},
+		{
+			ID:      "erasures",
+			Storage: "erasures",
+			Purpose: Text{De: "Nachweis und Durchsetzung der Löschung in Kern und Modulen (Art. 5 Abs. 2, Art. 17, Art. 19 DSGVO).", En: "Proving and carrying out the erasure in the core and the modules (Art. 5(2), Art. 17, Art. 19 GDPR)."},
+			DataCategories: Text{
+				De: "Art und Kennung des Gelöschten, Grund, Zeitpunkt; je Teil (Kern oder Modul) die pseudonyme Kennung beim Modul, Zahl der Versuche, nächster Versuch und Fehlerklasse; nach einer Wiederherstellung die erneut zu löschenden Kennungen. Keine Namen, keine Inhalte aus den Modulen.",
+				En: "Type and identifier of what was erased, reason, time; per part (core or module) the pseudonymous identifier at the module, number of attempts, next attempt and error class; after a restore the identifiers to erase again. No names, no content from the modules.",
+			},
+			DataSubjects: Text{
+				De: "Personen, deren Konto oder Mitgliedschaft endgültig gelöscht wird.",
+				En: "Persons whose account or membership is finally erased.",
+			},
+			LegalBasis: Text{De: "Art. 6 Abs. 1 lit. c DSGVO (Pflicht zur Löschung und zum Nachweis).", En: "Art. 6(1)(c) GDPR (duty to erase and to prove it)."},
+			Retention: Text{
+				De: "Bis zur Erledigung: Jeder Teil wird gelöscht, sobald er erledigt ist, die Löschung mit ihrem letzten Teil. Wartet ein Teil auf ein entferntes Modul, bleibt er, bis das Modul wieder installiert oder mit seinen Daten entfernt ist.",
+				En: "Until done: every part is deleted once done, the erasure with its last part. A part waiting for a removed module stays until the module is installed again or removed with its data.",
+			},
+			Recipients: Text{
+				De: "Die installierten Module, nur die pseudonyme Kennung des Kontos bei genau diesem Modul.",
+				En: "The installed modules, only the pseudonymous identifier of the account at exactly that module.",
+			},
+		},
+	},
+}
