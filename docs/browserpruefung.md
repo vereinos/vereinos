@@ -151,9 +151,7 @@ Gleiche Befunde (Art und Text) zählen in einem Lauf einmal, auch wenn sie auf m
 
 Ausnahmen gibt es nur über die kommentierte Liste in `web/e2e/allow.ts`. **Sie ist nur für echte Befunde da, die ein Lauf belegt hat und die schon als Folgejob in `factory/backlog.md` stehen.** Sie ist kein Weg, einen roten Lauf grün zu machen: Wer einen neuen Befund findet, behebt ihn oder meldet ihn, trägt ihn aber nicht selbst ein. Jeder Eintrag ist so eng wie möglich (Art, verankertes Muster für den Text, wo nötig die Seite), nennt seinen Grund und `Backlog: Folgejob <Titel>` und **wird mit dem Fix entfernt**. `src/allow.test.ts` hält die Liste auf genau diese Einträge fest, eine Änderung fällt also auf. Ausgenommene Befunde verschwinden nicht ganz: `report.md` zählt sie („Ausgenommen: …“), `report.json` führt sie unter `allowed`.
 
-Eingetragen ist heute ein Befund, nur für die Kern-Seiten (`module: 'core'`):
-
-- **Konsole, Datenauskunft ohne Auskunft:** `GET /api/v1/data-export` (und `/members/<id>` auf der Mitgliedsseite) antwortet `404`, solange keine Auskunft angefordert ist, und Chromium meldet jede 4xx-Antwort als Konsolenfehler. Betroffen: `/konto/meine-daten` und `/verwaltung/mitglieder/<id>`. Die Behebung ändert die API des Kerns (`core/internal/dataexport`) und gehört deshalb in einen eigenen Job: `Backlog: Folgejob Datenauskunft ohne 404, solange keine Auskunft da ist`.
+Derzeit ist kein Befund eingetragen.
 
 ## Fehler verstehen
 
@@ -225,6 +223,7 @@ Ein grüner Lauf ist also eine Mindestprüfung, keine vollständige UI-Abnahme.
 | `core/meine-daten` | `/konto/meine-daten`: Überschrift, Abschnitt „Datenauskunft“, „Auskunft anfordern“ sichtbar (nicht angefordert, sonst sähen die anderen Darstellungen eine laufende Auskunft) |
 | `core/loeschungen` | `/verwaltung/loeschungen`: „Offen (n)“ mit dem Antrag („auf Antrag“), Verlauf |
 | `core/rollen` | `/verwaltung/rollen`: admin mit „Alle Rechte …“ → Karte „Kassenprüfung“ mit Kennung `kassenpruefung` und dem Recht „Mitglieder lesen“ |
+| `core/verarbeitungsverzeichnis` | `/verwaltung/verarbeitungsverzeichnis`: Überschrift „Verarbeitungsverzeichnis“, Abschnitt „Kern“ mit mindestens einer Verarbeitung, Abschnitt mit den Maßnahmen (TOM). Drucken und Herunterladen klickt der Ablauf nicht |
 | `sdk/nav` | Modul-Menü [`<vos-nav>`](../sdk/nav.md) auf der Prüfseite `/nav/` des Testkerns (Prüfseite mit Preflight-artigem Reset, Leiste volle Breite): 4 Ziele und „Mehr“, am Handy Bar unten über die volle Breite (letzter Absatz nach dem Scrollen ganz sichtbar), am Desktop Rail links unter der Leiste → „Mehr“ öffnen (Fokus auf dem ersten Link, am Handy bleibt Tab in der Fläche), Escape (Fokus zurück) → „Karte“ ohne Neuladen (die Seite bricht `vos-nav-navigate` ab) → „Einstellungen“ aus „Mehr“ normal laden, „Mehr“ trägt den Aktiv-Indikator |
 
 Abläufe unter `flows/core/` laufen nur mit `--core`, nach der Einrichtung. Abläufe unter `flows/sdk/` prüfen die gemeinsamen Elemente des SDK auf den Prüfseiten des Testkerns. Sie gehören zu jedem Lauf, egal für welches Modul; `--flow sdk/<ablauf>` startet einen allein.
