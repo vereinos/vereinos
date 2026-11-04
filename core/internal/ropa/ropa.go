@@ -1,0 +1,240 @@
+// Package ropa builds the record of processing activities (Art. 30 GDPR,
+// docs/datenschutz/verzeichnis.md): the records of the core, the part of
+// every installed module from its /vos/records and the technical and
+// organisational measures of the core. Nothing is stored; every call asks
+// the modules anew. A module that does not answer, or answers outside the
+// contract, is named with its status instead of being left out.
+package ropa
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"codeberg.org/oerm/vereinos/core/internal/modcall"
+	"codeberg.org/oerm/vereinos/core/internal/records"
+	"codeberg.org/oerm/vereinos/sdk/vosconform"
+)
+
+// Status of the part of a module.
+const (
+	StatusOK          = "ok"
+	StatusUnreachable = "unreachable"
+	StatusInvalid     = "invalid"
+	StatusTooLarge    = "too_large"
+)
+
+// Limits of Build.
+const (
+	// ModuleTimeout is how long one module may take.
+	ModuleTimeout = 10 * time.Second
+	// TotalTimeout is how long all modules together may take; modules not
+	// asked by then are unreachable.
+	TotalTimeout = 30 * time.Second
+	// Parallel is how many modules are asked at once.
+	Parallel = 4
+)
+
+// Languages are the languages of the register; the first is the default.
+var Languages = []string{"de", "en"}
+
+// Module is an installed module as the module management knows it.
+type Module struct {
+	ID   string
+	Name map[string]string
+	// Upstream is where the core reaches it, "" if nowhere.
+	Upstream string
+}
+
+// Caller calls the endpoints /vos/* of a module (modcall.Client).
+type Caller interface {
+	Do(ctx context.Context, req modcall.Request) (*modcall.Response, error)
+}
+
+// Options configures New.
+type Options struct {
+	// Modules lists every installed module, also stopped ones.
+	Modules func(ctx context.Context) ([]Module, error)
+	Caller  Caller
+	// ClubName is the name of the club, an organisational datum.
+	ClubName func(ctx context.Context) (string, error)
+	// Now returns the current time; nil means time.Now.
+	Now func() time.Time
+	// Logger gets failures with module IDs only; nil discards them.
+	Logger *slog.Logger
+	// ModuleTimeout and TotalTimeout replace the limits of the same name
+	// when set (tests).
+	ModuleTimeout, TotalTimeout time.Duration
+}
+
+// Builder builds registers.
+type Builder struct {
+	opts                 Options
+	now                  func() time.Time
+	log                  *slog.Logger
+	moduleTimeout, total time.Duration
+}
+
+// New returns a Builder; Modules, Caller and ClubName are required.
+func New(opts Options) (*Builder, error) {
+	if opts.Modules == nil || opts.Caller == nil || opts.ClubName == nil {
+		return nil, errors.New("ropa: modules, caller and club name are required")
+	}
+	b := &Builder{opts: opts, now: opts.Now, log: opts.Logger, moduleTimeout: cmp.Or(opts.ModuleTimeout, ModuleTimeout), total: cmp.Or(opts.TotalTimeout, TotalTimeout)}
+	if b.now == nil {
+		b.now = time.Now
+	}
+	if b.log == nil {
+		b.log = slog.New(slog.DiscardHandler)
+	}
+	return b, nil
+}
+
+// Register is the record of processing activities.
+type Register struct {
+	GeneratedAt time.Time `json:"generated_at"`
+	// Lang is the language of the names and of the Markdown.
+	Lang       string       `json:"lang"`
+	Controller Controller   `json:"controller"`
+	Core       *records.Doc `json:"core"`
+	// Modules are sorted by name.
+	Modules []ModulePart   `json:"modules"`
+	TOMs    []records.Text `json:"toms"`
+}
+
+// Controller is what the core knows of the controller: only the name of
+// the club. Address, representation and data protection officer are blank
+// lines on paper until the core has settings for them.
+type Controller struct {
+	ClubName string `json:"club_name"`
+}
+
+// ModulePart is the part of one module.
+type ModulePart struct {
+	ID string `json:"id"`
+	// Name is the name in the language of the register, else the ID.
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	// Records is empty unless Status is StatusOK.
+	Records []records.Record `json:"records"`
+}
+
+// Lang returns lang if the register exists in it, else "".
+func Lang(lang string) string {
+	if slices.Contains(Languages, lang) {
+		return lang
+	}
+	return ""
+}
+
+// Build asks every module for its records, within the limits, and returns
+// the register in lang (German for an unknown one). Only failing to list
+// the modules or to read the club name is an error.
+func (b *Builder) Build(ctx context.Context, lang string) (Register, error) {
+	lang = cmp.Or(Lang(lang), Languages[0])
+	club, err := b.opts.ClubName(ctx)
+	if err != nil {
+		return Register{}, fmt.Errorf("ropa: club: %w", err)
+	}
+	mods, err := b.opts.Modules(ctx)
+	if err != nil {
+		return Register{}, fmt.Errorf("ropa: modules: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, b.total)
+	defer cancel()
+
+	parts := make([]ModulePart, len(mods))
+	slots := make(chan struct{}, Parallel)
+	var wg sync.WaitGroup
+	for i, m := range mods {
+		wg.Go(func() {
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			case <-ctx.Done():
+			}
+			parts[i] = b.module(ctx, m, lang)
+		})
+	}
+	wg.Wait()
+	slices.SortFunc(parts, func(a, b ModulePart) int {
+		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.ID, b.ID))
+	})
+	return Register{GeneratedAt: b.now().UTC(), Lang: lang, Controller: Controller{ClubName: club}, Core: records.Core, Modules: parts, TOMs: toms}, nil
+}
+
+// module asks one module for its records. Failures go to the log with the
+// module ID and the status only, never with the answer.
+func (b *Builder) module(ctx context.Context, m Module, lang string) ModulePart {
+	p := ModulePart{ID: m.ID, Name: name(m, lang), Records: []records.Record{}}
+	if !manifest.ValidID(m.ID) {
+		p.Status = StatusInvalid
+		return p
+	}
+	if m.Upstream == "" || ctx.Err() != nil {
+		p.Status = StatusUnreachable
+		return p
+	}
+	ctx, cancel := context.WithTimeout(ctx, b.moduleTimeout)
+	defer cancel()
+	res, err := b.opts.Caller.Do(ctx, modcall.Request{Module: m.ID, Upstream: m.Upstream, Method: http.MethodGet, Target: modcall.RecordsPath, MaxBody: modcall.MaxRecordsBody})
+	switch {
+	case errors.Is(err, modcall.ErrTooLarge):
+		p.Status = StatusTooLarge
+	case err != nil:
+		p.Status = StatusUnreachable
+	default:
+		doc, ok := decode(m.ID, res)
+		if !ok {
+			p.Status = StatusInvalid
+			break
+		}
+		p.Status, p.Records = StatusOK, doc.Records
+		if p.Records == nil {
+			p.Records = []records.Record{}
+		}
+		return p
+	}
+	b.log.WarnContext(ctx, "ropa: module part missing", "module", m.ID, "status", p.Status)
+	return p
+}
+
+// decode checks an answer of /vos/records against the contract and the
+// module ID.
+func decode(moduleID string, res *modcall.Response) (records.Doc, bool) {
+	var doc records.Doc
+	if res.Status != http.StatusOK || vosconform.Validate(vosconform.Records, res.Body) != nil {
+		return doc, false
+	}
+	if json.Unmarshal(res.Body, &doc) != nil || doc.Module != moduleID {
+		return doc, false
+	}
+	return doc, true
+}
+
+// name is the name of m in lang, else in the default language, else any,
+// else the ID.
+func name(m Module, lang string) string {
+	if n := strings.TrimSpace(m.Name[lang]); n != "" {
+		return n
+	}
+	if n := strings.TrimSpace(m.Name[Languages[0]]); n != "" {
+		return n
+	}
+	for _, k := range slices.Sorted(maps.Keys(m.Name)) {
+		if n := strings.TrimSpace(m.Name[k]); n != "" {
+			return n
+		}
+	}
+	return m.ID
+}

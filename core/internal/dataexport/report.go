@@ -5,6 +5,8 @@ import (
 	"html/template"
 	"io"
 	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/records"
 )
 
 // reportData is what bericht.html and report.html show.
@@ -13,7 +15,7 @@ type reportData struct {
 	Person    string
 	Created   time.Time
 	NoAccount bool
-	Core      *recordsDoc
+	Core      *records.Doc
 	// CoreStatus is the worst state of the sections.
 	CoreStatus string
 	Sections   []sectionPart
@@ -167,9 +169,9 @@ var reportTemplate = template.Must(template.New("report").Funcs(template.FuncMap
 	"records": recordsOf,
 	"of":      func(name string) []string { return sectionRecords[name] },
 	"tf":      func(lang, key string, a ...any) string { return fmt.Sprintf(texts[lang][key], a...) },
-	"in":      func(lang string, t text) string { return t.In(lang) },
+	"in":      func(lang string, t records.Text) string { return t.In(lang) },
 	"name":    moduleName,
-	"pair":    func(lang string, d *recordsDoc) recordsCtx { return recordsCtx{Lang: lang, Doc: d} },
+	"pair":    func(lang string, d *records.Doc) recordsCtx { return recordsCtx{Lang: lang, Doc: d} },
 	"date": func(lang string, t time.Time) string {
 		if lang == "en" {
 			return t.UTC().Format("2 January 2006, 15:04 UTC")
@@ -291,7 +293,7 @@ func moduleName(lang string, m Module) string {
 
 type recordsCtx struct {
 	Lang string
-	Doc  *recordsDoc
+	Doc  *records.Doc
 }
 
 func renderReport(w io.Writer, lang string, d reportData) error {

@@ -20,7 +20,8 @@
     "admin": "Administration",
     "adminLabel": "Administration navigation",
     "modules": "Modules",
-    "erasures": "Erasures"
+    "erasures": "Erasures",
+    "records": "Record of processing"
   },
   "settings": {
     "title": "Settings",
@@ -580,7 +581,7 @@
       "core_system_read": "View and check the domain and certificates",
       "core_inbox_manage": "Manage the inbox: print list, delivery records, documents and consents from paper forms",
       "core_modules_manage": "Install and remove modules, with their data if asked",
-      "core_privacy_manage": "Handle data protection requests: request and download the data access report of a member"
+      "core_privacy_manage": "Handle data protection requests: request and download the data access report of a member, view the record of processing activities"
     },
     "account": {
       "label": "Roles",
@@ -1085,7 +1086,8 @@
       "printOpen_other": "{{count}} letters open",
       "printOpenError": "Open letters could not be counted.",
       "modules": "Which modules run, with memory and computing time.",
-      "erasures": "Erasures across the core and the modules: what is still open and what happened."
+      "erasures": "Erasures across the core and the modules: what is still open and what happened.",
+      "records": "Which data the core and the modules process, to print and download (Art. 30 GDPR)."
     },
     "club": {
       "title": "Club",
@@ -1674,6 +1676,55 @@
       "replay_other": "After a restore: {{count}} erasures queued again",
       "retained": "Kept by law: {{ids}}",
       "retainedMore": "and {{count}} more"
+    }
+  },
+  "records": {
+    "title": "Record of processing activities",
+    "intro": "The record under Art. 30 GDPR that the board must keep and show the supervisory authority on request. The core puts it together anew on every call from its own details and those of every installed module. It holds no personal data.",
+    "print": "Print",
+    "downloadMarkdown": "Download Markdown",
+    "downloadJson": "Download JSON",
+    "loading": "Putting the record together. The modules are being asked, this takes up to 30 seconds …",
+    "loadError": "The record could not be loaded.",
+    "controller": {
+      "title": "Controller",
+      "club": "Club",
+      "generated": "As of",
+      "address": "Address",
+      "representation": "Representation (board)",
+      "dpo": "Data protection officer",
+      "fillTitle": "Add the details of the controller:",
+      "fillText": "VereinOS does not know address, representation and data protection officer yet. The printout has blank lines to fill in."
+    },
+    "missing": {
+      "title_one": "{{count}} module is missing from the record",
+      "title_other": "{{count}} modules are missing from the record",
+      "item": "{{name}}: {{status}}",
+      "hint": "Their parts are missing until they answer validly again. Check whether the modules are running, then reload the page.",
+      "toModules": "Go to modules"
+    },
+    "status": {
+      "ok": "complete",
+      "unreachable": "not reachable",
+      "invalid": "invalid answer",
+      "too_large": "answer too large"
+    },
+    "partMissing": "Part missing ({{status}}).",
+    "core": "Core",
+    "none": "No processings reported.",
+    "field": {
+      "purpose": "Purpose",
+      "dataSubjects": "Data subjects",
+      "dataCategories": "Data categories",
+      "legalBasis": "Legal basis",
+      "recipients": "Recipients",
+      "retention": "Retention",
+      "storage": "Storage"
+    },
+    "toms": {
+      "title": "Technical and organisational measures",
+      "intro": "What the core does to protect the data in every installation (Art. 32 GDPR). You add the club's own measures yourselves.",
+      "help": "More in the help"
     }
   }
 }

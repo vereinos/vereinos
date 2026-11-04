@@ -21,6 +21,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/modcall"
+	"codeberg.org/oerm/vereinos/core/internal/records"
 	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
 
@@ -120,42 +121,10 @@ type modulePart struct {
 	Module  Module
 	Status  string
 	Error   string
-	Records *recordsDoc
+	Records *records.Doc
 	Files   []fileResult
 	// ExportPath and RecordsPath are the entries in the ZIP, "" if missing.
 	ExportPath, RecordsPath string
-}
-
-// recordsDoc is an answer of vos-records.v1.
-type recordsDoc struct {
-	Contract string   `json:"contract"`
-	Module   string   `json:"module"`
-	Records  []record `json:"records"`
-}
-
-type record struct {
-	ID             string `json:"id"`
-	Storage        string `json:"storage"`
-	Purpose        text   `json:"purpose"`
-	DataCategories text   `json:"data_categories"`
-	DataSubjects   text   `json:"data_subjects"`
-	LegalBasis     text   `json:"legal_basis"`
-	Retention      text   `json:"retention"`
-	RetentionDays  *int   `json:"retention_days"`
-	Recipients     text   `json:"recipients"`
-}
-
-type text struct {
-	De string `json:"de"`
-	En string `json:"en"`
-}
-
-// In returns the text in lang, German for any other language.
-func (t text) In(lang string) string {
-	if lang == "en" {
-		return t.En
-	}
-	return t.De
 }
 
 type exportDoc struct {
@@ -370,16 +339,16 @@ func (m *Manager) collectModule(ctx context.Context, z *zipper, mod Module, acco
 	}
 
 	// The record of processing activities, also when the export failed.
-	var records []byte
+	var recordsBody []byte
 	if res, err := call(modcall.RecordsPath, modcall.MaxRecordsBody); err == nil {
-		var rd recordsDoc
+		var rd records.Doc
 		if st, _ := classify(mod.ID, res, vosconform.Records, &rd); st == PartOK {
-			mp.Records, records = &rd, res.Body
+			mp.Records, recordsBody = &rd, res.Body
 		}
 	}
 
 	if export != nil {
-		if !z.fits(int64(len(export)) + int64(len(records))) {
+		if !z.fits(int64(len(export)) + int64(len(recordsBody))) {
 			mp.Status = PartTooLarge
 			return mp, nil
 		}
@@ -388,9 +357,9 @@ func (m *Manager) collectModule(ctx context.Context, z *zipper, mod Module, acco
 			return mp, err
 		}
 	}
-	if records != nil && z.fits(int64(len(records))) {
+	if recordsBody != nil && z.fits(int64(len(recordsBody))) {
 		mp.RecordsPath = "modules/" + mod.ID + "/records.json"
-		if err := z.add(mp.RecordsPath, records); err != nil {
+		if err := z.add(mp.RecordsPath, recordsBody); err != nil {
 			return mp, err
 		}
 	}
