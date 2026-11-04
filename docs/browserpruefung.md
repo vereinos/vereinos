@@ -1,6 +1,6 @@
 # Browserprüfung
 
-`./scripts/browsercheck` klickt die Abläufe einer Modul-Oberfläche in einem echten Browser durch, so wie es sonst ein Mensch von Hand tut („Handablauf bei 360 px, CSP-Konsole, axe“). Die Prüfung braucht nur Docker. Auf dem Rechner wird nichts installiert und nichts heruntergeladen, und `node_modules` des Rechners wird nicht benutzt. Die Fabrik-Stationen (builder, approver) können sie selbst aufrufen.
+`./scripts/browsercheck` klickt die Abläufe einer Modul-Oberfläche (oder mit `--core` der Kern-Seiten, siehe [Kern-Seiten](#kern-seiten)) in einem echten Browser durch, so wie es sonst ein Mensch von Hand tut („Handablauf bei 360 px, CSP-Konsole, axe“). Die Prüfung braucht nur Docker. Auf dem Rechner wird nichts installiert und nichts heruntergeladen, und `node_modules` des Rechners wird nicht benutzt. Die Fabrik-Stationen (builder, approver) können sie selbst aufrufen.
 
 ## Aufruf
 
@@ -11,6 +11,8 @@
 ./scripts/browsercheck --out /tmp/bc            # eigener Ergebnisordner
 ./scripts/browsercheck --selftest               # nur der Selbsttest: Exit 1 mit genau csp, console, axe, overflow
 ./scripts/browsercheck --break-secret           # Modul mit falschem Secret: prüft, dass der Aufbau mit Exit 2 scheitert
+./scripts/browsercheck --core                   # Kern-Seiten am echten vos-core: Einrichtung + alle Abläufe unter flows/core/
+./scripts/browsercheck --core --flow core/mitglieder  # Einrichtung und nur dieser Ablauf (auch --flow mitglieder)
 ./scripts/browsercheck --help                   # kurze Hilfe, Exit 0
 ```
 
@@ -40,7 +42,7 @@ So können Agenten „Oberfläche kaputt“ (1) von „Prüfung lief nicht“ (2
     show-trace --host 0.0.0.0 --port 9323 /out/trace.zip
   ```
   Für Agenten genügen meist `report.md` und der Screenshot des Befunds.
-- `build.log`, `testcore.log`, `module.log`: was beim Bauen und Starten passierte (`build.log` beginnt mit `docker info`).
+- `build.log`, `testcore.log`, `module.log`: was beim Bauen und Starten passierte (`build.log` beginnt mit `docker info`). Mit `--core` stattdessen `build.log` und `core.log` (das Log von vos-core, der Einmal-Code geschwärzt).
 - `image-tag`: der Tag der drei Images dieses Laufs (siehe [Images, Container und Netze je Worktree](#images-container-und-netze-je-worktree)).
 
 Berichte, Screenshots und Traces enthalten nur Testdaten. `.cache/` ist nicht in Git.
@@ -72,14 +74,55 @@ Das Secret entsteht bei jedem Lauf neu in einer Temp-Datei, die am Ende gelösch
 
 Die Fabrik lässt mehrere Jobs gleichzeitig laufen, jeden in seinem Worktree. Damit kein Lauf das Image eines anderen Worktrees prüft oder dessen Container entfernt, trägt alles eine Kennung des Checkouts: acht Hex-Zeichen aus der Prüfsumme (`cksum`) des absoluten Pfads, dazu der Ordnername, etwa `8eefc263-browsercheck-tags-78d9`.
 
-- **Images:** `vereinos-browsercheck/<modul>:<kennung>`, `vereinos-browsercheck/testcore:<kennung>`, `vereinos-browsercheck/runner:<kennung>`. Die Kennung steht in `image-tag` im Ausgabeordner und in der Ausgabe („Images bauen … Tag …“). Ein neuer Lauf im selben Checkout ersetzt nur dessen Tags; das alte Image bleibt ohne Tag im Cache. Die Prüfung löscht keine Images und ruft nie `docker image prune` auf. Alle Tags zeigt `docker images vereinos-browsercheck/runner`.
-- **Container und Netz:** `vos-bc-<hash>-<pid>-core`, `-<modul>`, `-runner` und `-net`, also Prüfsumme des Checkouts und Prozessnummer des Laufs. Der `trap` entfernt nur diese Namen.
+- **Images:** `vereinos-browsercheck/<modul>:<kennung>`, `vereinos-browsercheck/testcore:<kennung>`, `vereinos-browsercheck/runner:<kennung>`, mit `--core` statt Modul und Testkern `vereinos-browsercheck/core:<kennung>`. Die Kennung steht in `image-tag` im Ausgabeordner und in der Ausgabe („Images bauen … Tag …“). Ein neuer Lauf im selben Checkout ersetzt nur dessen Tags; das alte Image bleibt ohne Tag im Cache. Die Prüfung löscht keine Images und ruft nie `docker image prune` auf. Alle Tags zeigt `docker images vereinos-browsercheck/runner`.
+- **Container und Netz:** `vos-bc-<hash>-<pid>-core`, `-<modul>` (nicht mit `--core`), `-runner` und `-net`, also Prüfsumme des Checkouts und Prozessnummer des Laufs. Der `trap` entfernt nur diese Namen.
 
 **Bau wiederholen bei fehlendem Snapshot.** Laufen mehrere Builds gleichzeitig, meldet BuildKit gelegentlich `parent snapshot … does not exist`: Ein paralleler Build oder die Speicherbereinigung von BuildKit hat einen Zwischenstand aus dem Cache entfernt, auf den sich der andere Build schon gestützt hatte. Ein zweiter Versuch baut den Zwischenstand neu und gelingt. Genau bei dieser Meldung (`snapshot … does not exist` in der Ausgabe) baut `scripts/browsercheck` das Image deshalb einmal neu und schreibt das in `build.log`; jeder andere Fehler beim Bauen endet sofort mit Exit 2.
 
 Der Testkern ist ein Testwerkzeug. `scripts/release` baut ihn nicht, `packaging/build-deb` packt ihn nicht ein (ein Test in `packaging/packaging_test.go` hält das fest).
 
-**Warum nicht der echte Kern?** Er braucht die Einrichtung mit Einmal-Code, einen Admin mit Passkey und TOTP, Rollen und Supervisor mit Docker-Socket, und seine Oberflächen ändern sich ständig. Die reine SPA gegen `fake-server.ts` prüft dagegen weder die echte CSP noch Auslieferung und Anmeldung. Der Testkern nimmt das echte Modul-Image und den echten Ingress, also genau die Stelle, an der die CSP entsteht.
+**Warum für Module nicht der echte Kern?** Module hinter dem echten Kern brauchen den Supervisor mit Docker-Socket, und die Anmeldung am Modul ginge über die Einrichtung des Kerns. Der Testkern nimmt das echte Modul-Image und den echten Ingress, also genau die Stelle, an der die CSP des Moduls entsteht, und meldet die Testperson ohne Rückfrage an. Die Seiten des Kerns selbst prüft `--core` dagegen am echten, unveränderten vos-core (siehe [Kern-Seiten](#kern-seiten)); dafür genügen Einrichtung und Passkey, ein Supervisor ist nicht nötig.
+
+## Kern-Seiten
+
+`./scripts/browsercheck --core` prüft die Oberfläche des Kerns (`web/app`) mit denselben Prüfungen wie Module: vier Projekte, CSP, Konsole, axe, Überlauf, Screenshots, derselbe Bericht („Browserprüfung core“) und dieselben Exit-Codes. `--core` und `--module` schließen sich aus, ebenso `--selftest` und `--break-secret`; `--flow core/<ablauf>` (oder nur `<ablauf>`) startet die Einrichtung und diesen einen Ablauf.
+
+```
+Chromium (Runner) ──► 127.0.0.1:8300  vos-core (unverändert, Image core/cmd/vos-core/Dockerfile.browsercheck)
+                       localhost:8300
+```
+
+**Aufbau.** Zwei Container in einem internen Docker-Netz (`--internal`, kein Weg nach draußen), der Runner im Netz-Namensraum des Kerns:
+
+1. **vos-core** aus `core/cmd/vos-core/Dockerfile.browsercheck`, Tag `vereinos-browsercheck/core:<kennung>`. Das Image baut `web/app` und `web/topbar` nach `core/internal/webui/static` (Node-Stufe mit den gepinnten Images von `core/cmd/vos-testcore/Dockerfile`) und `vos-core` mit den Flags von `scripts/release`, `FROM scratch`, Benutzer 65532. Weil `scratch` keine Zeitzonen hat, liegt `zoneinfo.zip` aus dem Go-Image daneben (`ZONEINFO`); das Paket bekommt sie von `tzdata`. Gestartet mit `--read-only`, `--cap-drop ALL`, `no-new-privileges`, `/data` als tmpfs, `VOS_ADDR=127.0.0.1:8300`, `VOS_PUBLIC_URL=http://localhost:8300`, ohne Konfigurationsdatei, ohne Supervisor und ohne Docker-Socket: Der Kern startet dann mit leerer Modulliste. Das Image ist nur zum Testen da; `scripts/release` und `packaging/build-deb` verwenden es nicht (Test in `packaging/packaging_test.go`).
+2. **Runner** wie bei Modulen.
+
+Das Skript wartet höchstens 60 s auf die Zeile `vos-core listening` und liest den Einmal-Code aus dem Log. Der Runner bekommt ihn als Umgebungsvariable `VOS_E2E_SETUP_CODE` (nicht auf der Kommandozeile). Danach meldet das Skript mit den Befehlen eines Betreibers eine Modul-Route ohne Modul an (`vos-core oidc-client set` mit `modules/imkerei/module.json`, `vos-core ingress set imkerei --upstream http://127.0.0.1:9`; das Client-Secret geht nach `/dev/null`). Der Kern liest Routen nur beim Start, keine Seite zeigt das Modul. Nur die Löschung eines Kontos bekommt dadurch einen Teil für `imkerei`, der nie gelingt und offen bleibt: So gibt es einen offenen Löschantrag, ohne den Kern zu ändern.
+
+**Einrichtung** (`web/e2e/flows/core/setup.ts`, Playwright-Projekt `core-setup`, von dem alle vier Darstellungen abhängen):
+
+1. Virtuellen WebAuthn-Authenticator von Chromium anlegen (CDP `WebAuthn.addVirtualAuthenticator`, Plattform-Authenticator, bestätigt sofort).
+2. Echte Einrichtung über `/einrichten`: Einmal-Code, Admin „Erika Vorstand“, Passkey.
+3. Testdaten über die HTTP-API des Kerns mit der Admin-Sitzung, aus der Seite heraus wie die Oberfläche (gleiche Origin; heikle Änderungen bestätigt der Passkey über `/api/v1/auth/reauth`):
+   - drei erfundene Mitglieder: Anna Beispiel, Bernd Muster, Clara Probe;
+   - die Rolle „Kassenprüfung“ (`kassenpruefung`) mit dem Recht „Mitglieder lesen“ neben admin;
+   - ein offener Löschantrag: Mitglied „Dora Antrag“ bekommt eine Einladung, die ein zweiter Browser-Kontext mit eigenem Authenticator annimmt (Konto mit Passkey), dann löscht der Admin das Mitglied auf Antrag. Die Löschung des Kontos wartet auf den Teil der Route ohne Modul.
+4. Sitzung (storageState) und Passkey (aus `WebAuthn.getCredentials`) nach `/tmp/vos-e2e-core/` im Runner, nie in den Ausgabeordner.
+
+„Meine Daten“ braucht kein mit dem Konto verknüpftes Mitglied: Die Datenauskunft gilt dem Konto. Eine API zum Verknüpfen gibt es auch nicht.
+
+Abläufe ändern keine Daten, die andere lesen, und melden die gemeinsame Sitzung nicht ab. Nur `core/anmelden` meldet sich in einem frischen Kontext selbst an und ab. Zwei Grenzen des Kerns bestimmen dabei den Takt:
+
+- **Signaturzähler:** Der Kern weist einen Passkey ab, dessen Zähler nicht wächst (geklonter Authenticator). Die vier Darstellungen melden sich deshalb nacheinander an (Sperre `withLock` in `src/core.ts`), jede mit dem Passkey samt aktuellem Zähler, und legen ihn danach mit dem neuen Zähler zurück.
+- **Ratenbegrenzung:** POST-Anfragen unter `/api/v1/auth` sind je Adresse auf 5 sofort und 10 je Minute begrenzt (`core/internal/auth/ratelimit.go`); alle Anfragen des Runners kommen von 127.0.0.1. `pace()` in `src/core.ts` führt denselben Eimer mit (etwas langsamer) und wartet vor jeder solchen Anfrage, statt eine `429` zu riskieren, die Chromium als Konsolenfehler meldet.
+
+**Warum virtueller Authenticator statt Testmodus?** Ein Testmodus (Anmeldung ohne Passkey, Build-Tag, eigenes Testbinary) wäre ein zweiter Anmeldeweg, der aus Versehen in einen Produktivbuild gelangen könnte, und er prüfte nicht, was Nutzer erleben. Der virtuelle Authenticator existiert nur im Chromium des Runners; der Kern ist derselbe wie im Paket und durchläuft die echte Passkey-Zeremonie (Einrichtung, Anmeldung, erneute Bestätigung). Ein Admin mit Passkey hat einen Faktor, TOTP ist nicht nötig. So machen es auch die WebAuthn-Tests von Chromium und Playwright; die Einrichtung als erster Schritt folgt dem Onboarding-Test von Home Assistant.
+
+**Geheimnisse.** Einmal-Code und privater Schlüssel des Passkeys stehen in keinem Artefakt: `core.log` entsteht aus dem Roh-Log (Temp-Ordner, am Ende gelöscht) mit `code=<geschwärzt>` und ohne den Code in beiden Schreibweisen. Der Reporter schwärzt Code und Schlüssel in `report.json` und `report.md` (`src/redact.ts`, Tests in `src/report.test.ts`). Einrichtung und `core/anmelden` laufen ohne Trace, weil dort Code und Schlüssel durch Playwright gehen; die Einrichtung macht auch keine Screenshots. Testdaten sind erfunden, liegen auf tmpfs und sind mit dem Container weg.
+
+**Gegenprobe (AK „Befund wird erkannt“).** Lokal, nie committen: in `web/app/src/pages/my-data.tsx` ein `useEffect(() => { document.body.setAttribute('style', 'outline: 1px solid red'); console.error('browsercheck test'); }, [])` einbauen, dann `./scripts/browsercheck --core --flow core/meine-daten`. Richtig ist Exit 1 mit den Befunden **CSP** (`style-src-attr blockiert inline`) und **Konsole** (`browsercheck test`) in allen vier Projekten. Danach die Änderung zurücknehmen (`git checkout web/app/src/pages/my-data.tsx`). Einen Selbsttest wie bei Modulen gibt es mit `--core` nicht, seine Prüfseite gehört zum Testkern.
+
+**Exit 2 mit `--core`:** „vos-core hat sich beendet“ oder „ist nach 60 s nicht bereit“ (`core.log` lesen), „Der Einmal-Code steht nicht im Log“ (der Kern hatte schon ein Konto, oder die Logzeile hat sich geändert), „Die Anmeldung/Route für imkerei ließ sich im Kern nicht anlegen“ (`build.log`), „Die Einrichtung des Kerns … ist gescheitert“ (die fett gedruckte Meldung nennt den Schritt; die Abläufe liefen dann nicht). Container und Netz räumt der `trap` auch hier weg.
 
 ## Was geprüft wird
 
@@ -108,7 +151,9 @@ Gleiche Befunde (Art und Text) zählen in einem Lauf einmal, auch wenn sie auf m
 
 Ausnahmen gibt es nur über die kommentierte Liste in `web/e2e/allow.ts`. **Sie ist nur für echte Befunde da, die ein Lauf belegt hat und die schon als Folgejob in `factory/backlog.md` stehen.** Sie ist kein Weg, einen roten Lauf grün zu machen: Wer einen neuen Befund findet, behebt ihn oder meldet ihn, trägt ihn aber nicht selbst ein. Jeder Eintrag ist so eng wie möglich (Art, verankertes Muster für den Text, wo nötig die Seite), nennt seinen Grund und `Backlog: Folgejob <Titel>` und **wird mit dem Fix entfernt**. `src/allow.test.ts` hält die Liste auf genau diese Einträge fest, eine Änderung fällt also auf. Ausgenommene Befunde verschwinden nicht ganz: `report.md` zählt sie („Ausgenommen: …“), `report.json` führt sie unter `allowed`.
 
-Heute ist nichts eingetragen.
+Eingetragen ist heute ein Befund, nur für die Kern-Seiten (`module: 'core'`):
+
+- **Konsole, Datenauskunft ohne Auskunft:** `GET /api/v1/data-export` (und `/members/<id>` auf der Mitgliedsseite) antwortet `404`, solange keine Auskunft angefordert ist, und Chromium meldet jede 4xx-Antwort als Konsolenfehler. Betroffen: `/konto/meine-daten` und `/verwaltung/mitglieder/<id>`. Die Behebung ändert die API des Kerns (`core/internal/dataexport`) und gehört deshalb in einen eigenen Job: `Backlog: Folgejob Datenauskunft ohne 404, solange keine Auskunft da ist`.
 
 ## Fehler verstehen
 
@@ -139,7 +184,8 @@ Liegt der Befund in fremdem Code (etwa der Leiste) und nicht im eigenen Job, wir
 
 ## Was nicht geprüft wird
 
-- Der echte Kern: Einrichtung, Passkey, TOTP, Rollen, Supervisor, die Kern-Sitzung in der Leiste. Die Leiste lädt aus dem Testkern und zeigt dessen feste Daten.
+- Bei Modulen der echte Kern: Die Leiste lädt aus dem Testkern und zeigt dessen feste Daten; Module hinter dem echten Kern (Supervisor, Docker-Socket) und die Modul-Leiste mit Kern-Sitzung prüft niemand.
+- Bei `--core`: TOTP, Wiederherstellung, Einladung als Ablauf, externer OIDC-Anbieter, eine zweite Person ohne Admin-Rechte und alle Kern-Seiten außer den sechs Abläufen unten (etwa Konten, Postfach, Kalender, Module, Verein, Sicherheit). Ein Selbsttest läuft mit `--core` nicht.
 - Chromes „Installieren“-Angebot (headless nicht verlässlich). Offline-Neuladen über den Service Worker prüft nur `imkerei/offline`, und nur mit der Stand-Liste und der Runde; `imkerei/sammel-offline`, `imkerei/sammel-faellig`, `imkerei/volk-offline`, `imkerei/bearbeiten-offline` und `imkerei/loeschen-offline` arbeiten ohne Neuladen (ohne Netz).
 - Firefox und WebKit, das Chat-Modul, die übrigen Imkerei-Abläufe, CI auf Codeberg.
 - Inhaltliche Gestaltung (Material 3, Texte): Die Screenshots sind für Menschen und Reviewer da. Ob die Dunkel-Projekte wirklich dunkel sind, zeigt nur der Blick auf die Screenshots.
@@ -173,9 +219,15 @@ Ein grüner Lauf ist also eine Mindestprüfung, keine vollständige UI-Abnahme.
 | `imkerei/verlauf` | Stand und Volk anlegen → zwei abgeschlossene Durchsichten mit Stärke vor 20 und vor 5 Tagen über die API (`POST /api/inspections`) → Volk neu laden: Abschnitt „Verlauf“ mit „12 Monate“ gewählt, Diagramm „Volksstärke“ als `svg` mit Rolle `img` (Titel und Beschreibung), keine waagerechte Scrollleiste → „Als Tabelle zeigen“ öffnet die Tabelle mit Spalte „Stärke“ und zwei Zeilen → Zeitraum „Alle“ |
 | `imkerei/lageplan` | Stand mit drei Völkern anlegen → Volk 1 im Formular nur per Tastatur (Tab bis „Reihe“, „1“, Tab, „2“, Enter) auf Reihe 1 / Platz 2 → Volk zeigt „Reihe 1 · Platz 2“ → Volk 2 über die API (`PATCH /api/hives/{id}` mit `positionRow: 0, positionCol: 0`) links daneben, Volk 3 ohne Platz → Stand: „Liste“ gedrückt, „Lageplan“ setzt `?view=plan` → Volk 2 links von Volk 1 in derselben Reihe, Volk 3 unter „Ohne Platz“, jede Kachel mindestens 48 × 48 px, keine waagerechte Scrollleiste der Seite → Volk 3 über die API auf den Platz von Volk 1 (`0, 1`), neu laden: „2 Völker auf diesem Platz“, „Ohne Platz“ fehlt → `hives:<apiaryId>` hält die Plätze → `/hives` neu laden (damit der Stand nicht im Cache der Seite liegt) → Netz aus, ohne Neuladen über das Menü zum Stand: „Ohne Netz – Stand vom …“, „Lageplan“ aus dem Schnappschuss mit derselben Anordnung, kein „Bearbeiten“ |
 | `imkerei/karte` | Stand anlegen → „Ort auf der Karte wählen“ (bis dahin keine Anfrage an den Kachel-Host) → Klick in die Karte setzt Marker, Breite und Länge → Anlegen → Stand-Seite mit Koordinaten → „Karte anzeigen“ (vorher keine weitere Kachel-Anfrage) zeigt Marker und „© OpenStreetMap-Mitwirkende“ mit Link; jede Kachel-Anfrage trägt den Origin des Moduls als `Referer` |
+| `core/anmelden` | neuer Kontext ohne Sitzung, Passkey der Einrichtung eingespielt → `/` leitet auf die Anmeldeseite → „Mit Passkey anmelden“ → Schreibtisch mit Navigation → „Profil und Einstellungen“ („Angemeldet als Erika Vorstand“) → „Abmelden“ → Anmeldeseite (nur die eigene Sitzung) |
+| `core/schreibtisch` | Startseite `/`: Navigation mit „Schreibtisch“ aktiv, Abschnitt „Kacheln“ mit dem Hinweis „Noch keine Module …“ → ans Ende scrollen, Navigation bleibt sichtbar |
+| `core/mitglieder` | `/verwaltung/mitglieder` mit den drei Testmitgliedern → Anna Beispiel öffnen: Vorname, Nachname, Eintrittsdatum vorbelegt → zurück zur Liste |
+| `core/meine-daten` | `/konto/meine-daten`: Überschrift, Abschnitt „Datenauskunft“, „Auskunft anfordern“ sichtbar (nicht angefordert, sonst sähen die anderen Darstellungen eine laufende Auskunft) |
+| `core/loeschungen` | `/verwaltung/loeschungen`: „Offen (n)“ mit dem Antrag („auf Antrag“), Verlauf |
+| `core/rollen` | `/verwaltung/rollen`: admin mit „Alle Rechte …“ → Karte „Kassenprüfung“ mit Kennung `kassenpruefung` und dem Recht „Mitglieder lesen“ |
 | `sdk/nav` | Modul-Menü [`<vos-nav>`](../sdk/nav.md) auf der Prüfseite `/nav/` des Testkerns (Prüfseite mit Preflight-artigem Reset, Leiste volle Breite): 4 Ziele und „Mehr“, am Handy Bar unten über die volle Breite (letzter Absatz nach dem Scrollen ganz sichtbar), am Desktop Rail links unter der Leiste → „Mehr“ öffnen (Fokus auf dem ersten Link, am Handy bleibt Tab in der Fläche), Escape (Fokus zurück) → „Karte“ ohne Neuladen (die Seite bricht `vos-nav-navigate` ab) → „Einstellungen“ aus „Mehr“ normal laden, „Mehr“ trägt den Aktiv-Indikator |
 
-Abläufe unter `flows/sdk/` prüfen die gemeinsamen Elemente des SDK auf den Prüfseiten des Testkerns. Sie gehören zu jedem Lauf, egal für welches Modul; `--flow sdk/<ablauf>` startet einen allein.
+Abläufe unter `flows/core/` laufen nur mit `--core`, nach der Einrichtung. Abläufe unter `flows/sdk/` prüfen die gemeinsamen Elemente des SDK auf den Prüfseiten des Testkerns. Sie gehören zu jedem Lauf, egal für welches Modul; `--flow sdk/<ablauf>` startet einen allein.
 
 ## Neuen Ablauf anlegen
 

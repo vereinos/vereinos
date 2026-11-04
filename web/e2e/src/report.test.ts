@@ -2,7 +2,11 @@
 // @vereinos/e2e unit`, run by scripts/check.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type { Finding, Kind } from './findings.ts';
+import { BLACKED_OUT, passkeySecrets, redact } from './redact.ts';
 import { EXIT, MAX_LINES, flowTable, markdown, sameKey, summarize, where, type Run } from './report.ts';
 
 const shot = 'screenshots/x/01-a.png';
@@ -217,4 +221,67 @@ test('report.md: few flows give the whole table and no summary line', () => {
   ]);
   assert.equal(greenLine(md), undefined);
   assert.ok(!md.some((l) => l.includes('selftest')));
+});
+
+test('--core: green flows after a set-up give exit 0, without self-test', () => {
+  const setup = run('core/setup', 'core-setup');
+  const r = summarize([run('core/mitglieder', 'mobile-hell'), run('core/mitglieder', 'desktop-hell')], undefined, 'core', 3, 'passed', setup);
+  assert.equal(r.result, 'ok');
+  assert.equal(r.selftest, undefined);
+  assert.equal(summarize([run('core/rollen', 'mobile-hell', [finding('csp')])], undefined, 'core', 1, 'passed', setup).result, 'findings');
+});
+
+test('--core: a failed or missing set-up is a set-up failure that names the set-up', () => {
+  const failed = run('core/setup', 'core-setup', [{ ...finding('step', 'reauth: HTTP 401'), screenshot: undefined }]);
+  for (const setup of [failed, undefined]) {
+    const r = summarize([], undefined, 'core', 1, 'passed', setup);
+    assert.equal(r.result, 'setup_failed');
+    assert.equal(EXIT[r.result], 2);
+    assert.match(r.error ?? '', /Einrichtung des Kerns/);
+  }
+  assert.match(summarize([], undefined, 'core', 1, 'passed', failed).error ?? '', /reauth: HTTP 401/);
+});
+
+test('--core: report.md names the core and its CSP', () => {
+  const r = summarize([run('core/schreibtisch', 'mobile-hell')], undefined, 'core', 1, 'passed', run('core/setup', 'core-setup'));
+  r.module = 'core';
+  const md = markdown(r);
+  assert.match(md, /^# Browserprüfung core: grün \(Exit 0\)/);
+  assert.match(md, /CSP des Kerns/);
+  assert.doesNotMatch(md, /CSP des Moduls/);
+});
+
+const CODE = 'ABCDE-FGHIJ-KLMNO-PQRST';
+const KEY = 'MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg+abc/def==';
+
+test('redact blacks out the setup code with and without hyphens and the private key', () => {
+  const text = `fill("${CODE}") code=ABCDEFGHIJKLMNOPQRST key ${KEY}`;
+  const out = redact(text, [CODE, KEY]);
+  assert.ok(!out.includes(CODE) && !out.includes('ABCDEFGHIJKLMNOPQRST') && !out.includes(KEY), out);
+  assert.equal(out.split(BLACKED_OUT).length - 1, 3);
+  // Nothing to black out, or a secret too short to be one: the text stays.
+  assert.equal(redact('Mitglied anlegen', ['', 'ab']), 'Mitglied anlegen');
+});
+
+test('passkeySecrets reads the private keys the set-up left, base64 and URL-safe', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'vos-e2e-redact-'));
+  try {
+    writeFileSync(path.join(dir, 'passkey-mobile-hell.json'), JSON.stringify({ credentialId: 'x', privateKey: KEY }));
+    writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ cookies: [] }));
+    const secrets = passkeySecrets(dir);
+    assert.deepEqual(secrets, [KEY, 'MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg-abc_def']);
+    assert.deepEqual(passkeySecrets(path.join(dir, 'missing')), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('report.md and report.json carry no secret from a finding', () => {
+  const leak = run('core/anmelden', 'mobile-hell', [finding('step', `locator.fill("${CODE}") failed; key ${KEY}`)]);
+  const r = summarize([leak], undefined, 'core', 1, 'passed', run('core/setup', 'core-setup'));
+  for (const text of [markdown(r), JSON.stringify(r)]) {
+    const out = redact(text, [CODE, KEY]);
+    assert.ok(out.includes(BLACKED_OUT));
+    assert.ok(!out.includes(CODE) && !out.includes(KEY));
+  }
 });

@@ -1,0 +1,23 @@
+# Allowlist: only what the image build needs (Dockerfile.browsercheck).
+*
+!go.mod
+!go.sum
+!LICENSE
+!core
+!sdk
+!docs/hilfe
+!web/package.json
+!web/pnpm-lock.yaml
+!web/pnpm-workspace.yaml
+!web/.npmrc
+!web/*/package.json
+!web/ui
+!web/topbar
+!web/app
+**/node_modules
+**/*_test.go
+**/testdata
+core/internal/webui/static/*
+!core/internal/webui/static/.gitkeep
+web/**/*.test.ts
+web/**/*.test.tsx

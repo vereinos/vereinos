@@ -2,7 +2,10 @@
 # Browser check of a module surface (docs/browserpruefung.md): the real
 # module image behind the real ingress of the core (test core
 # core/cmd/vos-testcore), driven by Playwright in Chromium at 360 px and on
-# the desktop, light and dark. Needs Docker only.
+# the desktop, light and dark. Needs Docker only. With --core the same
+# checks run on the pages of the real, unchanged vos-core instead
+# (core/cmd/vos-core/Dockerfile.browsercheck), set up with a passkey of a
+# virtual authenticator of Chromium.
 #
 # Usage: see help below (scripts/browsercheck --help).
 # Exit: 0 green, 1 findings, 2 the check could not run (Docker, build, start,
@@ -11,19 +14,23 @@
 set -eu
 
 module=imkerei
+module_set=0
 flow=""
 out=""
 mode=flows
+core_mode=0
 break_secret=0
 help() {
 	cat <<'EOF'
 Browserprüfung einer Modul-Oberfläche (docs/browserpruefung.md). Braucht nur Docker.
 
 Aufruf: scripts/browsercheck [--module imkerei] [--flow <ablauf>] [--out <ordner>]
+        scripts/browsercheck --core [--flow <ablauf>] [--out <ordner>]
         scripts/browsercheck --selftest | --break-secret | --help
 
   --module <id>    Modul, dessen Abläufe laufen (heute nur imkerei)
-  --flow <ablauf>  nur dieser Ablauf, z. B. planung oder imkerei/planung
+  --core           statt eines Moduls die Kern-Seiten, am echten vos-core
+  --flow <ablauf>  nur dieser Ablauf, z. B. planung, imkerei/planung oder core/mitglieder
   --out <ordner>   Ergebnisordner (sonst .cache/browsercheck/<zeit>/)
   --selftest       nur der Selbsttest; richtig ist Exit 1 mit csp, console, axe, overflow
   --break-secret   Modul mit falschem Secret; richtig ist Exit 2
@@ -43,9 +50,10 @@ while [ $# -gt 0 ]; do
 	case $1 in
 	--module | --flow | --out)
 		[ $# -ge 2 ] || wrong "$1 braucht einen Wert"
-		case $1 in --module) module=$2 ;; --flow) flow=$2 ;; --out) out=$2 ;; esac
+		case $1 in --module) module=$2; module_set=1 ;; --flow) flow=$2 ;; --out) out=$2 ;; esac
 		shift 2
 		;;
+	--core) core_mode=1; shift ;;
 	--selftest) mode=selftest; shift ;;
 	--break-secret) break_secret=1; shift ;;
 	-h | --help) help; exit 0 ;;
@@ -54,6 +62,15 @@ while [ $# -gt 0 ]; do
 done
 case $module in *[!a-z0-9-]* | '') wrong "Ungültiger Modulname '$module' (nur a-z, 0-9, -)" ;; esac
 case $flow in *[!a-z0-9/-]*) wrong "Ungültiger Ablauf '$flow' (nur a-z, 0-9, /, -)" ;; esac
+if [ "$core_mode" = 1 ]; then
+	[ "$module_set" = 0 ] || wrong "--core und --module schließen sich aus"
+	[ "$mode" = flows ] && [ "$break_secret" = 0 ] || wrong "--core geht nicht mit --selftest oder --break-secret"
+	case $flow in
+	*/*) case $flow in core/*/* | core/) wrong "Ungültiger Ablauf '$flow'" ;; core/*) ;; *) wrong "Mit --core gibt es nur Abläufe core/<ablauf>, nicht '$flow'" ;; esac ;;
+	esac
+	module=core
+	mode=core
+fi
 
 cd "$(dirname "$0")/.."
 started=$(date +%s)
@@ -64,17 +81,24 @@ export MSYS_NO_PATHCONV=1 DOCKER_BUILDKIT=1
 hostpath() { (cd "$1" && { pwd -W 2>/dev/null || pwd; }); }
 outhost=$(hostpath "$out")
 
-# The module and its test person: the rights of the flows, from provides.rights.
-# imkerei.nachweise.drucken: the flow bestandsbuch opens the medicine record.
-case $module in
-imkerei) rights="imkerei.staende.lesen,imkerei.staende.schreiben,imkerei.nachweise.drucken" ;;
-*) wrong "Für das Modul $module gibt es keine Abläufe" ;;
-esac
-[ -f "modules/$module/Dockerfile" ] || wrong "modules/$module/Dockerfile fehlt"
-manifest=modules/$module/module.json
-num() { sed -n "s/.*\"$1\": *\([0-9.]*\).*/\1/p" "$manifest" | head -n 1; }
-memory=$(num memory_mb)
-cpus=$(num cpu)
+if [ "$core_mode" = 0 ]; then
+	# The module and its test person: the rights of the flows, from provides.rights.
+	# imkerei.nachweise.drucken: the flow bestandsbuch opens the medicine record.
+	case $module in
+	imkerei) rights="imkerei.staende.lesen,imkerei.staende.schreiben,imkerei.nachweise.drucken" ;;
+	*) wrong "Für das Modul $module gibt es keine Abläufe" ;;
+	esac
+	[ -f "modules/$module/Dockerfile" ] || wrong "modules/$module/Dockerfile fehlt"
+	manifest=modules/$module/module.json
+	num() { sed -n "s/.*\"$1\": *\([0-9.]*\).*/\1/p" "$manifest" | head -n 1; }
+	memory=$(num memory_mb)
+	cpus=$(num cpu)
+else
+	# The module that gets a route without a module (see below): its
+	# manifest registers it with the core, nothing of it runs.
+	route_module=imkerei
+	[ -f "modules/$route_module/module.json" ] || wrong "modules/$route_module/module.json fehlt"
+fi
 
 # Parallel runs from several worktrees must not share images, containers or
 # networks: the image tag names the checkout (hash of its path plus its
@@ -94,14 +118,33 @@ runner=$run-runner
 net=$run-net
 secrets=""
 logpids=""
+setup_code=""
+logs="build.log, testcore.log, module.log"
+if [ "$core_mode" = 1 ]; then
+	image_core=$tag/core:$checkout
+	mod=""
+	logs="build.log, core.log"
+fi
 
 # shellcheck disable=SC2329 # invoked by the traps below
 cleanup() {
 	trap - EXIT INT TERM HUP
 	for pid in $logpids; do kill "$pid" 2>/dev/null || true; done
-	docker rm -f "$runner" "$mod" "$core" >/dev/null 2>&1 || true
+	[ "$core_mode" = 0 ] || core_log
+	docker rm -f "$runner" ${mod:+"$mod"} "$core" >/dev/null 2>&1 || true
 	docker network rm "$net" >/dev/null 2>&1 || true
 	[ -z "$secrets" ] || rm -rf "$secrets"
+}
+
+# core_log writes core.log: the log of vos-core with the one-time setup
+# code blacked out, in both forms the core accepts (with and without
+# hyphens). The raw log stays in the temp directory, which goes at the end.
+# shellcheck disable=SC2329 # invoked by cleanup
+core_log() {
+	[ -n "$secrets" ] && [ -f "$secrets/core.raw" ] || return 0
+	bare=$(printf '%s' "$setup_code" | tr -d -)
+	sed -e 's/code=[^ ]*/code=<geschwärzt>/g' ${setup_code:+-e "s/$setup_code/<geschwärzt>/g"} ${bare:+-e "s/$bare/<geschwärzt>/g"} \
+		"$secrets/core.raw" >"$out/core.log" 2>/dev/null || true
 }
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT TERM HUP
@@ -128,7 +171,7 @@ EOF
 		echo
 		echo "**$msg**"
 		echo
-		echo "Logs: build.log, testcore.log, module.log in diesem Ordner."
+		echo "Logs: $logs in diesem Ordner."
 		echo "Ordner: $out"
 		echo "Was tun: docs/browserpruefung.md, Abschnitt 'Fehler verstehen'."
 		echo "Dauer: $d s"
@@ -164,73 +207,129 @@ build() {
 	rm -f "$step"
 	setup_failed "Image $2 ließ sich nicht bauen ($1, siehe build.log)."
 }
-build "modules/$module/Dockerfile" "$image_module"
-build core/cmd/vos-testcore/Dockerfile "$image_core"
-build web/e2e/Dockerfile "$image_runner"
+if [ "$core_mode" = 1 ]; then
+	build core/cmd/vos-core/Dockerfile.browsercheck "$image_core"
+	build web/e2e/Dockerfile "$image_runner"
 
-# A fresh secret per run, in a temp directory that goes at the end. The
-# files are 0644 so the module user (65532) can read them in the container.
-secrets=$(mktemp -d "${TMPDIR:-/tmp}/vos-browsercheck.XXXXXX")
-new_secret() { head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n'; }
-(umask 022 && new_secret >"$secrets/core" && cp "$secrets/core" "$secrets/module")
-if [ "$break_secret" = 1 ]; then (umask 022 && new_secret >"$secrets/module"); fi
-secretshost=$(hostpath "$secrets")
-manifesthost=$(hostpath "modules/$module")/module.json
-label=$module-test2345
-module_url=http://$label.localhost:8399
+	# The raw log of the core (with the one-time code) only in a temp
+	# directory; core_log writes core.log without the code at the end.
+	secrets=$(mktemp -d "${TMPDIR:-/tmp}/vos-browsercheck.XXXXXX")
+	manifesthost=$(hostpath "modules/$route_module")/module.json
 
-echo "→ Testkern und $module starten"
-# An internal network: no egress, but an interface, so Chromium counts as
-# online (with --network none navigator.onLine is false). The test core
-# listens on 127.0.0.1 only; the module and the runner share its namespace.
-docker network create --internal "$net" >/dev/null 2>>"$out/build.log" ||
-	setup_failed "Das interne Docker-Netz ließ sich nicht anlegen (siehe build.log)."
-docker run -d --rm --name "$core" --network "$net" --read-only --cap-drop ALL --security-opt no-new-privileges \
-	--tmpfs /tmp:size=1m,mode=1777 \
-	-v "$secretshost/core:/run/secrets/oidc_client_secret:ro" -v "$manifesthost:/module.json:ro" \
-	"$image_core" -manifest /module.json -secret-file /run/secrets/oidc_client_secret \
-	-rights "$rights" -selftest-socket /tmp/selftest.sock >/dev/null 2>>"$out/build.log" ||
-	setup_failed "Der Testkern ließ sich nicht starten (siehe build.log)."
-docker logs -f "$core" >"$out/testcore.log" 2>&1 &
-logpids="$logpids $!"
-# Hardened as the supervisor starts modules (core/internal/supervisor/compose.go),
-# without egress (the network of the test core is internal) and with
-# the data in a tmpfs, so every run starts empty. The map loads its tiles
-# from the test core (TileHost in core/cmd/vos-testcore/tiles.go), never
-# from tile.openstreetmap.org, and the address search asks the test core
-# (GeocoderHost in geocoder.go), never nominatim.openstreetmap.org. Other
-# modules ignore IMKEREI_MAP_TILES and IMKEREI_GEOCODER.
-docker run -d --rm --name "$mod" --network "container:$core" --user 65532:65532 \
-	--read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --init \
-	--memory "${memory:-64}m" --memory-swap "${memory:-64}m" --cpus "${cpus:-0.5}" \
-	--tmpfs /tmp:size=16m,noexec,nosuid,nodev --tmpfs /data:size=64m,uid=65532,gid=65532,mode=0700 \
-	-e VOS_MODULE_ID="$module" -e VOS_MODULE_VERSION=browsercheck -e VOS_MODULE_URL="$module_url" \
-	-e VOS_OIDC_ISSUER=http://localhost:8399 -e VOS_OIDC_CLIENT_ID="$module" \
-	-e VOS_OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret -e VOS_CORE_URL=http://127.0.0.1:8399 \
-	-e IMKEREI_MAP_TILES='http://tiles-test2345.localhost:8399/{z}/{x}/{y}.png' \
-	-e IMKEREI_GEOCODER='http://geocoder-test2345.localhost:8399' \
-	-v "$secretshost/module:/run/secrets/oidc_client_secret:ro" \
-	"$image_module" >/dev/null 2>>"$out/build.log" ||
-	setup_failed "Das Modul $module ließ sich nicht starten (siehe build.log)."
-docker logs -f "$mod" >"$out/module.log" 2>&1 &
-logpids="$logpids $!"
+	echo "→ vos-core starten"
+	# The real core as in a fresh installation, but without supervisor and
+	# Docker socket: listening on 127.0.0.1 in an internal network (no
+	# egress), read-only, the data in a tmpfs, so every run starts empty.
+	docker network create --internal "$net" >/dev/null 2>>"$out/build.log" ||
+		setup_failed "Das interne Docker-Netz ließ sich nicht anlegen (siehe build.log)."
+	docker run -d --rm --name "$core" --network "$net" --read-only --cap-drop ALL --security-opt no-new-privileges \
+		--pids-limit 256 --tmpfs /data:size=64m,uid=65532,gid=65532,mode=0700 \
+		-e VOS_ADDR=127.0.0.1:8300 -e VOS_PUBLIC_URL=http://localhost:8300 \
+		-v "$manifesthost:/module.json:ro" \
+		"$image_core" >/dev/null 2>>"$out/build.log" ||
+		setup_failed "vos-core ließ sich nicht starten (siehe build.log)."
+	docker logs -f "$core" >"$secrets/core.raw" 2>&1 &
+	logpids="$logpids $!"
 
-echo "→ warten auf /vos/health von $module (höchstens 60 s)"
-ready=0
-i=0
-while [ $i -lt 60 ]; do
-	rc=0
-	docker exec "$core" /vos-testcore probe >"$out/probe.txt" 2>&1 || rc=$?
-	case $rc in
-	0) ready=1; break ;;
-	3) setup_failed "Das Modul $module meldet sich mit einem falschen Secret am Testkern an (Mitgliederverzeichnis: 401)." ;;
-	esac
-	[ -n "$(docker ps -q --filter "name=^$mod\$")" ] || setup_failed "Der Container des Moduls $module hat sich beendet (siehe module.log)."
-	[ -n "$(docker ps -q --filter "name=^$core\$")" ] || setup_failed "Der Testkern hat sich beendet (siehe testcore.log)."
-	i=$((i + 1))
-	sleep 1
-done
-[ "$ready" = 1 ] || setup_failed "Das Modul $module ist nach 60 s nicht bereit: $(tail -n 1 "$out/probe.txt")"
+	echo "→ warten auf vos-core (höchstens 60 s)"
+	ready=0
+	i=0
+	while [ $i -lt 60 ]; do
+		started_log=$(docker logs "$core" 2>&1 || true)
+		case $started_log in *"vos-core listening"*) ready=1; break ;; esac
+		[ -n "$(docker ps -q --filter "name=^$core\$")" ] || setup_failed "vos-core hat sich beendet (siehe core.log)."
+		i=$((i + 1))
+		sleep 1
+	done
+	[ "$ready" = 1 ] || setup_failed "vos-core ist nach 60 s nicht bereit (siehe core.log)."
+	# The core logs the code before it listens, once, while no account exists.
+	setup_code=$(printf '%s\n' "$started_log" | sed -n 's/.*[ ]code=\([A-Z2-7]\{5\}\(-[A-Z2-7]\{5\}\)\{3\}\).*/\1/p' | head -n 1)
+	started_log=""
+	[ -n "$setup_code" ] || setup_failed "Der Einmal-Code steht nicht im Log von vos-core (Zeile mit code=, siehe core.log)."
+
+	# An open erasure needs a module that may hold data of the erased
+	# account: a module route without a module, set with the commands of
+	# an operator (docs/ingress.md). The core reads routes at start, so
+	# no page shows the module; only the erasure has a part for it that
+	# cannot be done and stays open. The client secret goes to /dev/null.
+	docker exec "$core" /vos-core oidc-client set --manifest /module.json --redirect-uri /callback >/dev/null 2>>"$out/build.log" ||
+		setup_failed "Die Anmeldung für $route_module ließ sich im Kern nicht anlegen (vos-core oidc-client set, siehe build.log)."
+	docker exec "$core" /vos-core ingress set "$route_module" --upstream http://127.0.0.1:9 >>"$out/build.log" 2>&1 ||
+		setup_failed "Die Route für $route_module ließ sich im Kern nicht anlegen (vos-core ingress set, siehe build.log)."
+	# The runner takes the code from the environment, not from the command line.
+	export VOS_E2E_SETUP_CODE="$setup_code"
+	set -- -e VOS_E2E_CORE_URL=http://localhost:8300 -e VOS_E2E_SETUP_CODE
+else
+	build "modules/$module/Dockerfile" "$image_module"
+	build core/cmd/vos-testcore/Dockerfile "$image_core"
+	build web/e2e/Dockerfile "$image_runner"
+
+	# A fresh secret per run, in a temp directory that goes at the end. The
+	# files are 0644 so the module user (65532) can read them in the container.
+	secrets=$(mktemp -d "${TMPDIR:-/tmp}/vos-browsercheck.XXXXXX")
+	new_secret() { head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n'; }
+	(umask 022 && new_secret >"$secrets/core" && cp "$secrets/core" "$secrets/module")
+	if [ "$break_secret" = 1 ]; then (umask 022 && new_secret >"$secrets/module"); fi
+	secretshost=$(hostpath "$secrets")
+	manifesthost=$(hostpath "modules/$module")/module.json
+	label=$module-test2345
+	module_url=http://$label.localhost:8399
+
+	echo "→ Testkern und $module starten"
+	# An internal network: no egress, but an interface, so Chromium counts as
+	# online (with --network none navigator.onLine is false). The test core
+	# listens on 127.0.0.1 only; the module and the runner share its namespace.
+	docker network create --internal "$net" >/dev/null 2>>"$out/build.log" ||
+		setup_failed "Das interne Docker-Netz ließ sich nicht anlegen (siehe build.log)."
+	docker run -d --rm --name "$core" --network "$net" --read-only --cap-drop ALL --security-opt no-new-privileges \
+		--tmpfs /tmp:size=1m,mode=1777 \
+		-v "$secretshost/core:/run/secrets/oidc_client_secret:ro" -v "$manifesthost:/module.json:ro" \
+		"$image_core" -manifest /module.json -secret-file /run/secrets/oidc_client_secret \
+		-rights "$rights" -selftest-socket /tmp/selftest.sock >/dev/null 2>>"$out/build.log" ||
+		setup_failed "Der Testkern ließ sich nicht starten (siehe build.log)."
+	docker logs -f "$core" >"$out/testcore.log" 2>&1 &
+	logpids="$logpids $!"
+	# Hardened as the supervisor starts modules (core/internal/supervisor/compose.go),
+	# without egress (the network of the test core is internal) and with
+	# the data in a tmpfs, so every run starts empty. The map loads its tiles
+	# from the test core (TileHost in core/cmd/vos-testcore/tiles.go), never
+	# from tile.openstreetmap.org, and the address search asks the test core
+	# (GeocoderHost in geocoder.go), never nominatim.openstreetmap.org. Other
+	# modules ignore IMKEREI_MAP_TILES and IMKEREI_GEOCODER.
+	docker run -d --rm --name "$mod" --network "container:$core" --user 65532:65532 \
+		--read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --init \
+		--memory "${memory:-64}m" --memory-swap "${memory:-64}m" --cpus "${cpus:-0.5}" \
+		--tmpfs /tmp:size=16m,noexec,nosuid,nodev --tmpfs /data:size=64m,uid=65532,gid=65532,mode=0700 \
+		-e VOS_MODULE_ID="$module" -e VOS_MODULE_VERSION=browsercheck -e VOS_MODULE_URL="$module_url" \
+		-e VOS_OIDC_ISSUER=http://localhost:8399 -e VOS_OIDC_CLIENT_ID="$module" \
+		-e VOS_OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret -e VOS_CORE_URL=http://127.0.0.1:8399 \
+		-e IMKEREI_MAP_TILES='http://tiles-test2345.localhost:8399/{z}/{x}/{y}.png' \
+		-e IMKEREI_GEOCODER='http://geocoder-test2345.localhost:8399' \
+		-v "$secretshost/module:/run/secrets/oidc_client_secret:ro" \
+		"$image_module" >/dev/null 2>>"$out/build.log" ||
+		setup_failed "Das Modul $module ließ sich nicht starten (siehe build.log)."
+	docker logs -f "$mod" >"$out/module.log" 2>&1 &
+	logpids="$logpids $!"
+
+	echo "→ warten auf /vos/health von $module (höchstens 60 s)"
+	ready=0
+	i=0
+	while [ $i -lt 60 ]; do
+		rc=0
+		docker exec "$core" /vos-testcore probe >"$out/probe.txt" 2>&1 || rc=$?
+		case $rc in
+		0) ready=1; break ;;
+		3) setup_failed "Das Modul $module meldet sich mit einem falschen Secret am Testkern an (Mitgliederverzeichnis: 401)." ;;
+		esac
+		[ -n "$(docker ps -q --filter "name=^$mod\$")" ] || setup_failed "Der Container des Moduls $module hat sich beendet (siehe module.log)."
+		[ -n "$(docker ps -q --filter "name=^$core\$")" ] || setup_failed "Der Testkern hat sich beendet (siehe testcore.log)."
+		i=$((i + 1))
+		sleep 1
+	done
+	[ "$ready" = 1 ] || setup_failed "Das Modul $module ist nach 60 s nicht bereit: $(tail -n 1 "$out/probe.txt")"
+	set -- -e VOS_E2E_MODULE="$module" -e VOS_E2E_MODULE_URL="$module_url" \
+		-e VOS_E2E_SELFTEST_URL=http://selftest-test2345.localhost:8399
+fi
 
 echo "→ Browser ($mode${flow:+, $flow})"
 # Not root: on Linux the caller (so the files are theirs), elsewhere the
@@ -249,11 +348,11 @@ watchdog=$!
 logpids="$logpids $watchdog"
 # Hardened like the test core and the module; Chromium runs without its
 # own sandbox (Playwright's default), the container is the sandbox.
+# "$@": the settings of the mode, set above.
 # shellcheck disable=SC2086
 docker run --rm --name "$runner" --network "container:$core" --shm-size 1g --init $user \
 	--cap-drop ALL --security-opt no-new-privileges \
-	-v "$outhost:/out" -e VOS_E2E_OUT=/out -e VOS_E2E_OUT_HOST="$out" -e VOS_E2E_MODULE="$module" \
-	-e VOS_E2E_MODULE_URL="$module_url" -e VOS_E2E_SELFTEST_URL=http://selftest-test2345.localhost:8399 \
+	-v "$outhost:/out" -e VOS_E2E_OUT=/out -e VOS_E2E_OUT_HOST="$out" "$@" \
 	-e VOS_E2E_MODE="$mode" -e VOS_E2E_FLOW="$flow" -e VOS_E2E_STARTED="$started" \
 	"$image_runner" || true
 kill "$watchdog" 2>/dev/null || true

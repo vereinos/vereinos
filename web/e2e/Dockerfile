@@ -1,6 +1,7 @@
 # Runner of the browser check (scripts/browsercheck, docs/browserpruefung.md):
 # Playwright with its browsers from the image, the flows of web/e2e and the
-# locale files of the module surfaces. Build from the root of the repository:
+# locale files of the module surfaces and of the core (web/app). Build from
+# the root of the repository:
 #   docker build -f web/e2e/Dockerfile -t vereinos-browsercheck/runner .
 # The tag of the image must match @playwright/test in web/e2e/package.json
 # (1.64.1). mcr.microsoft.com/playwright:v1.64.1-noble as of 2026-10-31.
@@ -23,6 +24,7 @@ COPY web/e2e/src ./e2e/src
 COPY web/e2e/flows ./e2e/flows
 COPY web/imkerei/src/locales ./imkerei/src/locales
 COPY web/topbar/src/locales ./topbar/src/locales
+COPY web/app/src/locales ./app/src/locales
 WORKDIR /src/web/e2e
 ENV HOME=/tmp
 ENTRYPOINT ["/src/web/e2e/node_modules/.bin/playwright", "test"]
