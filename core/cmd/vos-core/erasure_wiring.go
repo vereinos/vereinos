@@ -16,8 +16,9 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
-// ModulesPath is the page of the modules in the web UI (MODULES_PATH).
-const ModulesPath = AdminPath + "/module"
+// ErasuresPath is the page of the erasure protocol in the web UI
+// (ERASURES_PATH), where stuck parts can be retried.
+const ErasuresPath = AdminPath + "/loeschungen"
 
 // newErasure builds the erasure queue (docs/datenschutz/loeschung.md): it
 // calls /vos/erase with call tokens of the OIDC signing key, which
@@ -34,14 +35,16 @@ func newErasure(ctx context.Context, st *store.Store, log *audit.Log, provider *
 // that deletes it for good (auth.Service.SetBeforeAccountDelete).
 func accountDeleteHook(er *erasure.Service) func(ctx context.Context, tx *sql.Tx, accountID, reason string) error {
 	return func(ctx context.Context, tx *sql.Tx, accountID, reason string) error {
-		return er.EnqueueTx(ctx, tx, erasure.Target{Type: erasure.TargetAccount, ID: accountID}, reason)
+		_, err := er.EnqueueTx(ctx, tx, erasure.Target{Type: erasure.TargetAccount, ID: accountID}, reason)
+		return err
 	}
 }
 
 // erasureSource tells the accounts that may manage accounts
 // (core.accounts.manage) in the section "new" of the desk when erasures
 // do not finish: a part has failed, or waits for a removed module, for
-// more than an hour. It names counts and module ids, never a person.
+// more than an hour. It names counts and module ids, never a person, and
+// links to the erasure protocol.
 type erasureSource struct {
 	rights rightChecker
 	er     *erasure.Service
@@ -92,7 +95,7 @@ func erasureItems(stuck erasure.Stuck) []desk.Item {
 					". The core keeps trying. Check under Modules that they are running. " +
 					"If a module runs and this notice stays, it has a fault: report it to its provider.",
 			}},
-			URL:   ModulesPath,
+			URL:   ErasuresPath,
 			Count: &n,
 		})
 	}
@@ -112,7 +115,7 @@ func erasureItems(stuck erasure.Stuck) []desk.Item {
 					". The core can erase there only once the module is installed again. " +
 					"Install it again under Modules. If you no longer need it, then remove it with its data.",
 			}},
-			URL:   ModulesPath,
+			URL:   ErasuresPath,
 			Count: &n,
 		})
 	}

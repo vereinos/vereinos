@@ -193,7 +193,7 @@ func (e *env) exec(q string, args ...any) {
 
 func (e *env) enqueue(t Target, reason string) {
 	e.t.Helper()
-	if err := e.st.Tx(context.Background(), func(tx *sql.Tx) error { return e.svc.EnqueueTx(context.Background(), tx, t, reason) }); err != nil {
+	if err := e.st.Tx(context.Background(), func(tx *sql.Tx) error { _, err := e.svc.EnqueueTx(context.Background(), tx, t, reason); return err }); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -316,7 +316,7 @@ func TestMemberHasOnlyCore(t *testing.T) {
 func TestEnqueueRefusesTarget(t *testing.T) {
 	e := newEnv(t)
 	for _, tg := range []Target{{}, {Type: "principal", ID: "x"}, {Type: TargetAccount}} {
-		err := e.st.Tx(context.Background(), func(tx *sql.Tx) error { return e.svc.EnqueueTx(context.Background(), tx, tg, "admin") })
+		err := e.st.Tx(context.Background(), func(tx *sql.Tx) error { _, err := e.svc.EnqueueTx(context.Background(), tx, tg, "admin"); return err })
 		if !errors.Is(err, errTarget) {
 			t.Fatalf("EnqueueTx(%+v) = %v", tg, err)
 		}

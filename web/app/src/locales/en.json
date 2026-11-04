@@ -19,7 +19,8 @@
     "club": "Club",
     "admin": "Administration",
     "adminLabel": "Administration navigation",
-    "modules": "Modules"
+    "modules": "Modules",
+    "erasures": "Erasures"
   },
   "settings": {
     "title": "Settings",
@@ -412,12 +413,34 @@
       "created": "Member added.",
       "saved": "Changes saved.",
       "left": "Leaving saved.",
-      "leftUntil": "Leaving saved. The data is kept until {{date}} inclusive, then erased automatically and permanently."
+      "leftUntil": "Leaving saved. The data is kept until {{date}} inclusive, then erased automatically and permanently.",
+      "erased": "Member erased. The modules erase its data in the background; the erasure protocol shows how far they are."
     },
     "notFound": {
       "title": "Member not found",
       "text": "This member does not exist or no longer exists, for example because the retention period has ended.",
       "back": "To the member list"
+    },
+    "erase": {
+      "title": "Erase on request",
+      "intro": "If the person asks for their data to be erased (Art. 17 GDPR), you erase it here at once, without waiting for the end of the retention period. First you see what is erased and what stays.",
+      "start": "Erase member …",
+      "confirmTitle": "Erase member for good?",
+      "goes": "This erases:",
+      "member": "the member with all details in the core",
+      "account": "their account with passkeys, sign-ins and roles",
+      "modules": "their data in these modules: {{modules}}",
+      "stays": "This stays:",
+      "retained": "what a module must keep by law, for example the stock book of the beekeeping module. The module only reports which records this concerns; you see that afterwards in the erasure protocol.",
+      "audit": "the entries in the audit log, without names",
+      "final": "This cannot be undone.",
+      "confirm": "Erase for good",
+      "error": {
+        "self": "Not erased: this is your own member. Ask another person with the right for data protection requests.",
+        "lastAdmin": "Not erased: this person's account is the last one with administration. Give administration to another account first.",
+        "forbidden": "Not erased: this person's account holds roles you may not withdraw, such as administration. Ask a person with administration to erase the member.",
+        "gone": "This member no longer exists."
+      }
     }
   },
   "accounts": {
@@ -1061,7 +1084,8 @@
       "printOpen_one": "{{count}} letter open",
       "printOpen_other": "{{count}} letters open",
       "printOpenError": "Open letters could not be counted.",
-      "modules": "Which modules run, with memory and computing time."
+      "modules": "Which modules run, with memory and computing time.",
+      "erasures": "Erasures across the core and the modules: what is still open and what happened."
     },
     "club": {
       "title": "Club",
@@ -1571,6 +1595,77 @@
       "full": "Too many reports are waiting to be downloaded right now. Please try again later.",
       "forbidden": "You do not have permission for this.",
       "generic": "That did not work. Please try again."
+    }
+  },
+  "erasures": {
+    "title": "Erasure protocol",
+    "intro": "When an account or member is deleted for good, the core also erases the data in the modules. Here you see what is still open, and the history. Names never appear here, only ids.",
+    "loading": "Loading the erasure protocol …",
+    "loadError": "The erasure protocol could not be loaded.",
+    "retry": {
+      "button": "Retry now",
+      "hint": "Tries every open part at once instead of waiting for the pause after a failure. Parts of removed modules keep waiting.",
+      "done_one": "{{count}} open part is tried now.",
+      "done_other": "{{count}} open parts are tried now.",
+      "tooSoon": "Just tried. Wait a minute, then try again."
+    },
+    "error": {
+      "forbidden": "You do not have permission for this.",
+      "generic": "That did not work. Please try again."
+    },
+    "open": {
+      "title": "Open ({{count}})",
+      "none": "No open erasures. Everything is done.",
+      "oldest": "Showing the oldest {{shown}} of {{count}}.",
+      "waitingHint": "Parts waiting for a removed module finish only once the module is installed again or removed with its data.",
+      "toModules": "Go to modules",
+      "since": "Reason: {{reason}} · since {{time}}"
+    },
+    "state": {
+      "due": "tried next",
+      "waiting": "waits for the removed module",
+      "failing_one": "failed ({{error}}), {{count}} attempt, next attempt {{time}}",
+      "failing_other": "failed ({{error}}), {{count}} attempts, next attempt {{time}}"
+    },
+    "target": {
+      "account": "Account {{id}}",
+      "member": "Member {{id}}"
+    },
+    "reason": {
+      "admin": "deleted by the administration",
+      "member_erased": "member erased",
+      "retention": "retention period ended",
+      "request": "on request",
+      "restore": "again after a restore"
+    },
+    "part": {
+      "core": "Core"
+    },
+    "errorClass": {
+      "unreachable": "unreachable",
+      "timeout": "timeout",
+      "status_4xx": "refused by the module",
+      "status_5xx": "fault in the module",
+      "invalid_response": "invalid answer",
+      "checkpoint_busy": "database busy"
+    },
+    "history": {
+      "title": "History",
+      "none": "No entries yet.",
+      "older": "Load older entries",
+      "olderError": "Older entries could not be loaded.",
+      "start_one": "Erasure started ({{reason}}), {{count}} module",
+      "start_other": "Erasure started ({{reason}}), {{count}} modules",
+      "partErased": "{{part}}: erased",
+      "partFailed": "{{part}}: failed ({{error}}), will be retried",
+      "partRemoved": "{{part}}: module removed with its data",
+      "done": "Erasure finished",
+      "retry_one": "Retried: {{count}} part",
+      "retry_other": "Retried: {{count}} parts",
+      "replay_one": "After a restore: {{count}} erasure queued again",
+      "replay_other": "After a restore: {{count}} erasures queued again",
+      "retained": "Kept by law: {{ids}}",
+      "retainedMore": "and {{count}} more"
     }
   }
 }

@@ -187,6 +187,8 @@ func describe(err error) string {
 		return "not found"
 	case ae.status == http.StatusConflict && ae.code == "last_admin":
 		return "refused: this would leave no account with the admin role"
+	case ae.status == http.StatusConflict && ae.code == "self":
+		return "refused: you cannot erase your own member or delete your own account"
 	case ae.status == http.StatusConflict && ae.code == "no_totp":
 		return "your account has no authenticator app"
 	case ae.status == http.StatusBadRequest && len(ae.fields) > 0:

@@ -7,6 +7,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { formatDateTime, InviteDialog } from '@/components/invite-dialog';
 import { LeaveSection, MemberForm, useSubmitError } from '@/components/member-form';
 import { DataExportPanel } from '@/components/data-export-panel';
+import { MemberEraseSection } from '@/components/member-erase-section';
 import { Forbidden } from '@/components/forbidden';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
@@ -217,6 +218,7 @@ export function MemberEditPage() {
           <AccessSection member={member} onAccount={setHasAccount} />
           <DeliverySection member={member} />
           <DataExportSection member={member} />
+          <MemberEraseSection memberId={member.id} />
         </>
       )}
     </div>

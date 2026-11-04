@@ -36,9 +36,16 @@ const (
 	ActionErase       = "member.erase"
 )
 
-// EraseReasonRetention is the reason of member.erase when the retention
-// period has run out.
-const EraseReasonRetention = "retention"
+// Reasons of member.erase.
+const (
+	// EraseReasonRetention: the retention period has run out.
+	EraseReasonRetention = "retention"
+	// EraseReasonRequest: the member asked to be erased (Art. 17 GDPR).
+	EraseReasonRequest = "request"
+	// EraseReasonRestore: erased again after a restore of the core, since
+	// the replaced database had erased it after the backup.
+	EraseReasonRestore = "restore"
+)
 
 // systemActor is the actor of the retention purge.
 var systemActor = audit.Actor{Type: audit.ActorSystem, ID: "members"}
@@ -68,6 +75,22 @@ var ErrNotFound = errors.New("members: not found")
 // ErrAlreadyLeft means the leaving date has come: the leaving has taken
 // effect and can no longer be cancelled.
 var ErrAlreadyLeft = errors.New("members: already left")
+
+// Errors of the hook set with SetPrepareEraseNow, wrapped by vos-core, so
+// the API can answer them (HTTP 409).
+var (
+	// ErrSelf: the member's account is the actor's own.
+	ErrSelf = errors.New("members: cannot erase the own member")
+	// ErrLastAdmin: the member's account is the last one holding admin.
+	ErrLastAdmin = errors.New("members: the member's account is the last administrator")
+)
+
+// ErasePreview tells what EraseNow of a member deletes besides the row:
+// whether it has an account and the modules that would erase its data.
+type ErasePreview struct {
+	Account bool
+	Modules []string
+}
 
 // ValidationError lists the invalid fields with a code each. It never
 // carries the rejected values.
@@ -136,6 +159,14 @@ type Service struct {
 	afterLeave func(ctx context.Context, memberID string) error
 	// beforeErase runs inside the purge transaction, see SetBeforeErase.
 	beforeErase func(ctx context.Context, tx *sql.Tx, memberID string) error
+	// prepareEraseNow runs before the transaction of EraseNow, see
+	// SetPrepareEraseNow.
+	prepareEraseNow func(ctx context.Context, by audit.Actor, memberID string) error
+	// beforeEraseNow runs inside the transaction of EraseNow, see
+	// SetBeforeEraseNow.
+	beforeEraseNow func(ctx context.Context, tx *sql.Tx, by audit.Actor, memberID, reason string) (string, error)
+	// erasePreview tells what EraseNow would delete, see SetErasePreview.
+	erasePreview func(ctx context.Context, memberID string) (ErasePreview, error)
 }
 
 // New returns a service that erases members retentionYears full calendar
@@ -178,6 +209,32 @@ func (s *Service) SetLeaveGuard(hook func(ctx context.Context, by audit.Actor, m
 // member of the run. Call it before the service is used.
 func (s *Service) SetBeforeErase(hook func(ctx context.Context, tx *sql.Tx, memberID string) error) {
 	s.beforeErase = hook
+}
+
+// SetPrepareEraseNow sets a hook that EraseNow runs with the actor and the
+// member id after finding the member, before its transaction. An error
+// stops EraseNow before anything is changed or recorded. vos-core checks
+// there that by may delete the member's account (ErrSelf, ErrLastAdmin,
+// access.ErrForbidden, wrapped) and then withdraws the account's roles, as
+// auth.Service.DeleteAccount does. Call it before the service is used.
+func (s *Service) SetPrepareEraseNow(hook func(ctx context.Context, by audit.Actor, memberID string) error) {
+	s.prepareEraseNow = hook
+}
+
+// SetBeforeEraseNow sets a hook that EraseNow runs in its transaction,
+// before the row is deleted, as SetBeforeErase for the purge: vos-core
+// deletes the member's account there and queues the erasures. It returns
+// a reference EraseNow passes on (the id of the queued erasure). An error
+// aborts the transaction: the member and everything the hook did stay.
+// Call it before the service is used.
+func (s *Service) SetBeforeEraseNow(hook func(ctx context.Context, tx *sql.Tx, by audit.Actor, memberID, reason string) (string, error)) {
+	s.beforeEraseNow = hook
+}
+
+// SetErasePreview sets what ErasePreview asks after finding the member.
+// Call it before the service is used.
+func (s *Service) SetErasePreview(hook func(ctx context.Context, memberID string) (ErasePreview, error)) {
+	s.erasePreview = hook
 }
 
 // today is the current date in the server's time zone.
@@ -507,6 +564,77 @@ func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 	}
 	slog.InfoContext(ctx, "members purge", "erased", n)
 	return n, nil
+}
+
+// EraseNow erases the member id at once, active or left, without waiting
+// for the retention period: on request of the member (Art. 17 GDPR,
+// reason EraseReasonRequest) or again after a restore
+// (EraseReasonRestore). The hook of SetPrepareEraseNow runs first, then
+// one transaction runs the hook of SetBeforeEraseNow, deletes the row and
+// records member.erase with reason and by as actor. It returns what the
+// hook of SetBeforeEraseNow returned, ErrNotFound for an unknown member.
+func (s *Service) EraseNow(ctx context.Context, by audit.Actor, id, reason string) (string, error) {
+	if err := checkActor(by); err != nil {
+		return "", err
+	}
+	if reason != EraseReasonRequest && reason != EraseReasonRestore {
+		return "", errors.New("members: erase now: unknown reason")
+	}
+	if !validID(id) {
+		return "", ErrNotFound
+	}
+	if _, err := s.Get(ctx, id); err != nil {
+		return "", err
+	}
+	if s.prepareEraseNow != nil {
+		if err := s.prepareEraseNow(ctx, by, id); err != nil {
+			return "", fmt.Errorf("members: erase %s: %w", id, err)
+		}
+	}
+	var ref string
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM members WHERE id = ?`, id).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			return ErrNotFound
+		}
+		if s.beforeEraseNow != nil {
+			var err error
+			if ref, err = s.beforeEraseNow(ctx, tx, by, id, reason); err != nil {
+				return fmt.Errorf("before erase: %w", err)
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM members WHERE id = ?`, id); err != nil {
+			return err
+		}
+		return s.record(ctx, tx, by, ActionErase, id, map[string]string{"reason": reason})
+	})
+	if err != nil {
+		return "", fmt.Errorf("members: erase %s: %w", id, err)
+	}
+	return ref, nil
+}
+
+// ErasePreview tells what EraseNow of the member id would delete besides
+// the row, ErrNotFound for an unknown member. Without the hook of
+// SetErasePreview it reports nothing more.
+func (s *Service) ErasePreview(ctx context.Context, id string) (ErasePreview, error) {
+	if _, err := s.Get(ctx, id); err != nil {
+		return ErasePreview{}, err
+	}
+	p := ErasePreview{Modules: []string{}}
+	if s.erasePreview != nil {
+		var err error
+		if p, err = s.erasePreview(ctx, id); err != nil {
+			return ErasePreview{}, fmt.Errorf("members: erase preview %s: %w", id, err)
+		}
+		if p.Modules == nil {
+			p.Modules = []string{}
+		}
+	}
+	return p, nil
 }
 
 func expiredIDs(ctx context.Context, tx *sql.Tx, cutoff string) ([]string, error) {

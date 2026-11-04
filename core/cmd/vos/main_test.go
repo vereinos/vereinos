@@ -544,3 +544,57 @@ func TestVersionAndModules(t *testing.T) {
 		}
 	}
 }
+
+// Without --yes, members erase says what goes and calls nothing; with it,
+// a reauth_required brings the code prompt and one more try.
+func TestMembersErase(t *testing.T) {
+	configDir(t)
+	const erase = "POST /api/v1/members/m-1/erase"
+	fresh := false
+	f := newFakeCore(t, map[string]http.HandlerFunc{
+		erase: func(w http.ResponseWriter, _ *http.Request) {
+			if !fresh {
+				writeJSONResponse(w, http.StatusForbidden, map[string]string{"error": "reauth_required"})
+				return
+			}
+			writeJSONResponse(w, http.StatusOK, map[string]string{"erasure": "e-1"})
+		},
+		"GET /api/v1/auth/status": reply(http.StatusOK, map[string]any{"authenticated": true, "account": map[string]any{"id": "acc-1", "factors": map[string]any{"totp": true}}}),
+		"POST /api/v1/auth/reauth/totp": func(w http.ResponseWriter, _ *http.Request) {
+			fresh = true
+			writeJSONResponse(w, http.StatusOK, map[string]any{})
+		},
+		"POST /api/v1/members/m-2/erase": reply(http.StatusConflict, map[string]string{"error": "self"}),
+		"POST /api/v1/members/m-3/erase": reply(http.StatusForbidden, map[string]string{"error": "forbidden"}),
+	})
+	env := signIn(t, f)
+
+	r := runCLI(t, env, "", "members", "erase", "m-1")
+	if r.code != 2 || !strings.Contains(r.stderr, "--yes") || !strings.Contains(r.stderr, "account") || !strings.Contains(r.stderr, "cannot be undone") {
+		t.Fatalf("without --yes = %+v", r)
+	}
+	if calls := f.callList(); len(calls) != 0 {
+		t.Fatalf("without --yes the core was called: %v", calls)
+	}
+
+	r = runCLI(t, env, "123456\n", "members", "erase", "m-1", "--yes")
+	if r.code != 0 || r.stdout != "erasure queued\n" {
+		t.Fatalf("with --yes = %+v", r)
+	}
+	if got, want := f.callList(), []string{erase, "GET /api/v1/auth/status", "POST /api/v1/auth/reauth/totp", erase}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls = %v, want %v", got, want)
+	}
+	if got := f.bodies[erase]; len(got) != 0 {
+		t.Fatalf("erase sent a body: %v", got)
+	}
+
+	if r := runCLI(t, env, "", "members", "erase", "m-2", "--yes"); r.code != 1 || !strings.Contains(r.stderr, "your own member") {
+		t.Fatalf("own member = %+v", r)
+	}
+	if r := runCLI(t, env, "", "members", "erase", "m-3", "--yes"); r.code != 1 || !strings.Contains(r.stderr, "data protection requests") {
+		t.Fatalf("forbidden = %+v", r)
+	}
+	if r := runCLI(t, env, "", "members", "erase", "--yes"); r.code != 2 {
+		t.Fatalf("without id = %+v", r)
+	}
+}

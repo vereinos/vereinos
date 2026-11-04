@@ -98,3 +98,37 @@ func TestIntegrityCheckDamaged(t *testing.T) {
 		t.Fatalf("IntegrityCheck: %v, want ErrIntegrity", err)
 	}
 }
+
+// OpenReadOnly reads, also a database whose WAL holds the newest rows,
+// but writes nothing and creates no file.
+func TestOpenReadOnly(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	if _, err := OpenReadOnly(ctx, filepath.Join(dir, "missing.db")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("missing file: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "missing.db")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("OpenReadOnly created the file")
+	}
+	path := filepath.Join(dir, "a b#c", "core.db")
+	w, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if _, err := w.DB().Exec(`INSERT INTO members (id, given_name, family_name, joined_on, created_at, updated_at) VALUES ('m', 'A', 'B', '2020-01-01', 'x', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	r, err := OpenReadOnly(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	var n int
+	if err := r.DB().QueryRow(`SELECT count(*) FROM members`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("members = %d, %v", n, err)
+	}
+	if _, err := r.DB().Exec(`DELETE FROM members`); err == nil {
+		t.Fatal("a read-only store deleted rows")
+	}
+}

@@ -283,6 +283,10 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	wg.Go(func() { c.inbox.RunOutbox(ctx) })
 	wg.Go(func() { c.push.Run(ctx) })
 	wg.Go(func() { c.auth.RunFailCounter(ctx) })
+	// Before the first run of the worker: erasures a restore brought back.
+	if err := replayErasures(ctx, c.members, c.auth, c.erasure); err != nil {
+		slog.ErrorContext(ctx, "vos-core: carrying out erasures again after a restore failed in part; the next start tries again", "err", err)
+	}
 	// Erasures left open before a stop go on with the first run.
 	wg.Go(func() { c.erasure.Run(ctx) })
 	wg.Go(func() { c.exports.Run(ctx) })
@@ -708,6 +712,9 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return nil, err
 	}
 	membersSvc.SetBeforeErase(eraseHooks(authSvc, inboxSvc, erasureSvc))
+	membersSvc.SetPrepareEraseNow(prepareEraseNow(authSvc))
+	membersSvc.SetBeforeEraseNow(eraseNowHook(authSvc, inboxSvc, erasureSvc))
+	membersSvc.SetErasePreview(erasePreview(authSvc, erasureSvc))
 	authSvc.SetBeforeAccountDelete(accountDeleteHook(erasureSvc))
 	exportsSvc, err := newDataExport(st, configView{publicURL: cfg.PublicURL, dataDir: cfg.DataDir}, key, authSvc, membersSvc, rolesSvc, clubSvc, mailSvc, oidcProvider, auditLog)
 	if err != nil {
@@ -933,6 +940,10 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	erasuresAPI, err := erasure.NewHandler(c.erasure, authz)
+	if err != nil {
+		return nil, nil, err
+	}
 	moduleTilesAPI := newTiles(c, deskAPI)
 	moduleCountersAPI := newCounters(c, topbarAPI)
 	back = newBackHandler(backRoutes{oidc: oidcAPI, notify: moduleNotifyAPI, tiles: moduleTilesAPI, calendar: moduleCalendarAPI, inbox: moduleInboxAPI,
@@ -950,6 +961,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(setupdomain.Prefix, domainAPI),
 		server.WithAPI(modules.Prefix, modulesAPI),
 		server.WithAPI(dataexport.Prefix, exportsAPI),
+		server.WithAPI(erasure.Prefix, erasuresAPI),
 		server.WithAPI(topbar.Prefix, topbarAPI),
 		server.WithAPI(desk.Prefix, deskAPI),
 		server.WithAPI(notify.Prefix, notifyAPI),

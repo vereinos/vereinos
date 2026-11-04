@@ -63,15 +63,28 @@ Jede Änderung am Mitgliederbestand schreibt genau einen Eintrag ins [Prüfproto
 | `member.leave` | angemeldete Person | keine; `replaced=true`, wenn ein schon eingetragenes Austrittsdatum ersetzt wird |
 | `member.leave_cancel` | angemeldete Person | keine (auch kein Datum): ein künftiger Austritt wurde zurückgenommen |
 | `member.erase` | System (`system/members`) | `reason=retention`: Löschung nach Ablauf der Frist, ein Eintrag je gelöschtem Mitglied |
+| `member.erase` | angemeldete Person | `reason=request`: Löschen auf Antrag (siehe unten) |
+| `member.erase` | System (`system/erasure`) | `reason=restore`: nach einer Wiederherstellung des Kerns erneut gelöscht ([Backup](backup.md)) |
 
 - **Keine Werte:** Das Protokoll enthält nie Namen oder Daten, auch nicht alte oder neue Werte, nur Feldnamen. Es ist nicht änderbar und wird länger aufbewahrt als manches Mitglied; sonst wäre es eine zweite, nicht berichtigbare Kopie des Verzeichnisses. Nach der Löschung des Mitglieds sind die Einträge praktisch anonym.
 - Ein `PATCH`, der keinen Wert ändert (z. B. derselbe Name noch einmal), speichert nichts, protokolliert nichts und lässt den Änderungszeitpunkt unverändert. Ebenso `DELETE …/leave` bei einem Mitglied ohne Austrittsdatum.
 - Abgelehnte Anfragen (`400`, `401`, `403`, `404`, `409`) und Lesezugriffe werden nicht protokolliert.
 - Die Einträge folgen der Frist des Prüfprotokolls (Standard 1 Jahr), nicht der des Mitglieds.
 
+## Löschen auf Antrag
+
+Verlangt ein Mitglied die Löschung seiner Daten (Art. 17 DSGVO), muss der Verein nicht bis zum Ende der Aufbewahrungsfrist warten. Auf der Seite des Mitglieds gibt es dafür den Abschnitt „Löschen auf Antrag“, nur für Konten mit dem Recht `core.privacy.manage` (wie die [Auskunft](datenschutz/auskunft.md)). Ob das Mitglied aktiv oder ausgetreten ist, spielt keine Rolle.
+
+1. **Rückfrage:** Die Oberfläche fragt `erase-preview` ab und nennt, was gelöscht wird: das Mitglied im Kern, sein Konto (falls es eines hat) und die Daten des Kontos in den genannten Modulen. Sie nennt auch, was bleibt: was ein Modul gesetzlich aufbewahren muss (etwa das Bestandsbuch der Imkerei; das Modul meldet nur die Kennungen, sie stehen danach im [Löschprotokoll](datenschutz/loeschung.md#löschprotokoll)) und die Einträge im Prüfprotokoll ohne Namen. Die Löschung ist endgültig. „Abbrechen“ hat den Fokus.
+2. **Frische Bestätigung:** Danach verlangt der Kern eine Bestätigung aus den letzten 10 Minuten (Passkey oder Authenticator-App), wie bei Rollen und beim Löschen eines Kontos.
+3. **Prüfung:** Hat das Mitglied ein Konto, gelten dieselben Regeln wie beim [Löschen eines Kontos](datenschutz/anmeldung.md): nicht das eigene Konto (`409 self`), keine Rolle, die man nicht selbst entziehen darf (`403 forbidden`), nicht das letzte Konto mit `admin` (`409 last_admin`). Ist alles erlaubt, entzieht der Kern dem Konto zuerst alle Rollen.
+4. **Löschen:** Eine Transaktion löscht das Konto (`account.delete` mit `reason=request`), die Einwilligung zur digitalen Zustellung und das Mitglied (`member.erase` mit `reason=request`, Auslöser `user/<konto-id>`) und reiht je eine Löschung für Konto und Mitglied ein. Scheitert dabei etwas, bleiben Mitglied und Konto bestehen; nur die Rollen sind dann schon entzogen (Sicherheit vor Verfügbarkeit, wie beim Löschen eines Kontos). Die Module löschen die Daten des Kontos danach im Hintergrund ([Löschung über Kern und Module](datenschutz/loeschung.md)).
+
+Nach dem Erfolg geht die Oberfläche zur Mitgliederliste und meldet „Mitglied gelöscht“. Auf der Kommandozeile: `vos members erase <id> --yes`; ohne `--yes` sagt der Befehl, was gelöscht wird, und endet mit Exit 2, ohne etwas zu tun. Verlangt der Kern eine frische Bestätigung, fragt `vos` den Code der Authenticator-App ab.
+
 ## API
 
-Alle Pfade unter `/api/v1/members`. Lesen braucht das Recht `core.members.read`, Schreiben `core.members.write`. Der Kern prüft das Recht vor allem anderen; ohne Anmeldung kommt immer `401`, ohne Recht `403`, ohne Hinweis, ob es eine `id` gibt.
+Alle Pfade unter `/api/v1/members`. Lesen braucht das Recht `core.members.read`, Schreiben `core.members.write`; das Löschen auf Antrag und seine Vorschau brauchen stattdessen `core.privacy.manage`. Der Kern prüft das Recht vor allem anderen; ohne Anmeldung kommt immer `401`, ohne Recht `403`, ohne Hinweis, ob es eine `id` gibt.
 
 | Aufruf | Recht | Ergebnis |
 |--------|-------|----------|
@@ -81,6 +94,8 @@ Alle Pfade unter `/api/v1/members`. Lesen braucht das Recht `core.members.read`,
 | `PATCH /api/v1/members/{id}` mit einem oder mehreren dieser drei Felder | write | geändertes Mitglied |
 | `POST /api/v1/members/{id}/leave` `{"left_on"}` | write | Austritt eingetragen; ein erneuter Aufruf ändert das Datum. Hat das Mitglied ein Konto mit Rollen, die man nicht selbst entziehen darf, `403 forbidden` (siehe [Konto und Einladung](#löschfrist)) |
 | `DELETE /api/v1/members/{id}/leave` | write | `200` mit dem Mitglied (`left_on: null`): künftiger Austritt zurückgenommen; ohne Austrittsdatum ändert sich nichts. Ab dem Austrittstag `409 member_left`. Dieselbe Prüfung der Kontorollen wie beim Eintragen (`403 forbidden`); keine frische Bestätigung |
+| `GET /api/v1/members/{id}/erase-preview` | privacy | `{"account": true, "modules": ["chat", "imkerei"]}`: ob das Mitglied ein Konto hat und welche Module dann die Löschung bekommen (ohne Konto keine); keine Namen |
+| `POST /api/v1/members/{id}/erase` (ohne Inhalt) | privacy | `200 {"erasure": "<id>"}`: Mitglied und Konto sofort gelöscht, Löschungen eingereiht (siehe [Löschen auf Antrag](#löschen-auf-antrag)); braucht eine frische Bestätigung (`403 reauth_required`) |
 
 Ein Mitglied in der Antwort:
 
@@ -109,9 +124,12 @@ Fehlermeldungen wiederholen nie, was eingegeben wurde.
 | 400 | `{"error":"invalid","fields":{"<feld>":"<code>"}}` | Eingabe ungültig, Codes siehe unten |
 | 400 | `{"error":"invalid_body"}` | kein gültiges JSON-Objekt, unbekanntes Feld oder falscher Typ |
 | 401 | `{"error":"unauthenticated"}` | nicht angemeldet |
-| 403 | `{"error":"forbidden"}` | angemeldet, aber ohne das nötige Recht; beim Austritt auch, wenn das Konto des Mitglieds Rollen hat, die man nicht entziehen darf |
+| 403 | `{"error":"forbidden"}` | angemeldet, aber ohne das nötige Recht; beim Austritt und beim Löschen auf Antrag auch, wenn das Konto des Mitglieds Rollen hat, die man nicht entziehen darf |
+| 403 | `{"error":"reauth_required"}` | Löschen auf Antrag: die Sitzung ist nicht frisch bestätigt |
 | 404 | `{"error":"not_found"}` | kein Mitglied mit dieser `id` |
 | 409 | `{"error":"member_left"}` | Austritt zurücknehmen: der Austrittstag ist erreicht, der Austritt ist wirksam |
+| 409 | `{"error":"self"}` | Löschen auf Antrag: das Konto des Mitglieds ist das eigene |
+| 409 | `{"error":"last_admin"}` | Löschen auf Antrag: das Konto des Mitglieds ist das letzte mit `admin` |
 | 413 | `{"error":"too_large"}` | Inhalt größer als 16 KiB |
 | 415 | `{"error":"unsupported_media_type"}` | Inhalt nicht als `application/json` gesendet |
 
@@ -128,5 +146,5 @@ Fehlermeldungen wiederholen nie, was eingegeben wurde.
 ## Grenzen
 
 - Module greifen nie direkt auf die Mitglieder zu, sondern später nur über die Kern-API mit dem Recht `core.members.read`.
-- Noch nicht enthalten: sofortiges Löschen auf Antrag (Art. 17 DSGVO; das Löschen in den Modulen nach Ablauf der Frist ist enthalten, siehe [Löschung über Kern und Module](datenschutz/loeschung.md)), Auskunft und Export (Art. 15/20), einen schon wirksamen Austritt korrigieren (Konto löschen und neu einladen, geführt), Austritt zurücknehmen über die CLI `vos`, Ereignisse wie `member.created`, Suche.
+- Noch nicht enthalten: der Antrag auf Löschung durch das Mitglied selbst unter „Meine Daten“ (heute löscht die Verwaltung auf Antrag), eine Vorschau je Modul, *welche* Daten aus gesetzlicher Pflicht bleiben, Export (Art. 20), einen schon wirksamen Austritt korrigieren (Konto löschen und neu einladen, geführt), Austritt zurücknehmen über die CLI `vos`, Ereignisse wie `member.created`, Suche.
 - Die Sortierung folgt den Unicode-Codepunkten. Namen mit Umlaut am Anfang (z. B. „Özdemir“) stehen daher hinter „Z“. Eine sprachgerechte Sortierung folgt mit der Oberfläche.

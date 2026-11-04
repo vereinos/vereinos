@@ -35,6 +35,8 @@ func (c *cli) members(sub string, args []string) error {
 		return c.membersAdd(args)
 	case "leave":
 		return c.membersLeave(args)
+	case "erase":
+		return c.membersErase(args)
 	}
 	return usagef("unknown command: members %s", sub)
 }
@@ -150,6 +152,38 @@ func (c *cli) membersLeave(args []string) error {
 // interface: besides the right, the core asks that the actor may withdraw
 // every role of the member's account.
 var errLeaveForbidden = errors.New("not allowed: you may be missing the right to edit members, or this person's account holds roles you may not withdraw (such as administration); ask an administrator to record the leaving")
+
+// membersErase erases a member at once, on request (Art. 17 GDPR). It is
+// final, so it runs only with --yes; without it the command says what
+// goes and calls nothing.
+func (c *cli) membersErase(args []string) error {
+	set, flagURL := flags("members erase")
+	yes := set.Bool("yes", false, "confirm that the member is erased for good")
+	pos, err := parse(set, args, 1)
+	if err != nil {
+		return err
+	}
+	if !*yes {
+		return usagef("members erase deletes member %s for good: the member, its account and the account's data in "+
+			"every module, except what a module must keep by law. It cannot be undone. Run it again with --yes", pos[0])
+	}
+	cl, err := c.signedIn(*flagURL)
+	if err != nil {
+		return err
+	}
+	path := membersPath + "/" + url.PathEscape(pos[0]) + "/erase"
+	if err := c.withReauth(cl, func() error { return cl.do(c.ctx, "POST", path, nil, nil) }); err != nil {
+		if isAPIError(err, http.StatusForbidden, "forbidden") {
+			return errEraseForbidden
+		}
+		return err
+	}
+	fmt.Fprintln(c.stdout, "erasure queued")
+	return nil
+}
+
+// errEraseForbidden explains a 403 of erasing, as errLeaveForbidden.
+var errEraseForbidden = errors.New("not allowed: you may be missing the right to handle data protection requests, or this person's account holds roles you may not withdraw (such as administration); ask an administrator to erase the member")
 
 func checkDate(flag, v string) error {
 	if _, err := time.Parse(time.DateOnly, v); err != nil {

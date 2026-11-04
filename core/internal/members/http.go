@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
@@ -30,7 +31,9 @@ type handler struct {
 
 // NewHandler serves the member API under Prefix. Every request is
 // authorized first, before the path is parsed or the body is read: GET and
-// HEAD need access.MembersRead, all other methods access.MembersWrite.
+// HEAD need access.MembersRead, all other methods access.MembersWrite. The
+// erasure on request (Prefix/{id}/erase and its preview) needs
+// access.PrivacyManage instead, and erasing a freshly confirmed session.
 func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	if svc == nil {
 		return nil, errors.New("members: handler needs a service")
@@ -45,18 +48,29 @@ func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	h.mux.HandleFunc("PATCH "+Prefix+"/{id}", h.update)
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/leave", h.leave)
 	h.mux.HandleFunc("DELETE "+Prefix+"/{id}/leave", h.cancelLeave)
+	h.mux.HandleFunc("GET "+Prefix+"/{id}/erase-preview", h.erasePreview)
+	h.mux.HandleFunc("POST "+Prefix+"/{id}/erase", h.erase)
 	return h, nil
+}
+
+// rightFor is the right a request needs, read from method and path alone.
+func rightFor(r *http.Request) access.Right {
+	if rest, ok := strings.CutPrefix(r.URL.Path, Prefix+"/"); ok {
+		if _, action, ok := strings.Cut(rest, "/"); ok && (action == "erase" || action == "erase-preview") {
+			return access.PrivacyManage
+		}
+	}
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return access.MembersRead
+	}
+	return access.MembersWrite
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Personal data must not end up in shared or browser caches.
 	w.Header().Set("Cache-Control", "no-store")
 
-	right := access.MembersWrite
-	if r.Method == http.MethodGet || r.Method == http.MethodHead {
-		right = access.MembersRead
-	}
-	p, err := h.auth.Authorize(r, right)
+	p, err := h.auth.Authorize(r, rightFor(r))
 	switch {
 	case err == nil:
 		h.mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
@@ -72,8 +86,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // actor is the authorized principal of r as audit actor.
 func actor(r *http.Request) audit.Actor {
+	return audit.Actor{Type: audit.ActorUser, ID: principal(r).ID}
+}
+
+func principal(r *http.Request) access.Principal {
 	p, _ := r.Context().Value(principalKey{}).(access.Principal)
-	return audit.Actor{Type: audit.ActorUser, ID: p.ID}
+	return p
 }
 
 // memberJSON is the API representation of a member.
@@ -222,6 +240,32 @@ func (h *handler) cancelLeave(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.toJSON(m))
 }
 
+func (h *handler) erasePreview(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	p, err := h.svc.ErasePreview(r.Context(), id)
+	if err != nil {
+		h.fail(w, r, id, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"account": p.Account, "modules": p.Modules})
+}
+
+// erase erases the member on request at once. It is final, so the
+// session must be freshly confirmed, whoever the member is.
+func (h *handler) erase(w http.ResponseWriter, r *http.Request) {
+	if !principal(r).Fresh {
+		writeError(w, http.StatusForbidden, "reauth_required", nil)
+		return
+	}
+	id := r.PathValue("id")
+	ref, err := h.svc.EraseNow(r.Context(), actor(r), id, EraseReasonRequest)
+	if err != nil {
+		h.fail(w, r, id, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"erasure": ref})
+}
+
 // fail answers a service error. Only the id (pseudonymous) and the error,
 // which never holds names or dates, are logged.
 func (h *handler) fail(w http.ResponseWriter, r *http.Request, id string, err error) {
@@ -233,9 +277,13 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, id string, err er
 		writeError(w, http.StatusNotFound, "not_found", nil)
 	case errors.Is(err, ErrAlreadyLeft):
 		writeError(w, http.StatusConflict, "member_left", nil)
+	case errors.Is(err, ErrSelf):
+		writeError(w, http.StatusConflict, "self", nil)
+	case errors.Is(err, ErrLastAdmin):
+		writeError(w, http.StatusConflict, "last_admin", nil)
 	case errors.Is(err, access.ErrForbidden):
-		// Leave guard: the same code as a missing right, so nobody
-		// learns that the member's account holds roles.
+		// Leave guard and erasure: the same code as a missing right, so
+		// nobody learns that the member's account holds roles.
 		writeError(w, http.StatusForbidden, "forbidden", nil)
 	default:
 		slog.ErrorContext(r.Context(), "members api: request failed", "method", r.Method, "id", id, "err", err)

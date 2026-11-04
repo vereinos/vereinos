@@ -27,6 +27,7 @@ import (
 
 	"filippo.io/age"
 
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/backup"
 	"codeberg.org/oerm/vereinos/core/internal/config"
@@ -684,7 +685,7 @@ func TestBackupRestoreEmptyAndLock(t *testing.T) {
 	empty := privateTempDir(t)
 	f.environ[1] = "VOS_DATA_DIR=" + empty
 	code, stdout, stderr := f.run("", "restore", path, "--identity", f.identity)
-	if code != 0 || strings.Contains(stderr, "before-restore") {
+	if code != 0 || strings.Contains(stderr, "before-restore") || strings.Contains(stdout, "Queued") {
 		t.Fatalf("restore into empty: %d %s%s", code, stdout, stderr)
 	}
 	if key, err := os.ReadFile(filepath.Join(empty, auth.KeyFile)); err != nil || !bytes.Equal(key, testKey) {
@@ -882,5 +883,87 @@ func TestBackupLeavesOutAccessReports(t *testing.T) {
 	code, stdout, stderr := f.run("", "verify", path, "--identity", f.identity)
 	if code != 0 || !strings.Contains(stdout, "2 files") {
 		t.Fatalf("verify: %d %q %s", code, stdout, stderr)
+	}
+}
+
+// Deletions made after the backup are queued by the restore and carried
+// out again when the core starts, with reason restore; the table is
+// empty afterwards. Without an old core.db nothing is queued
+// (TestBackupRestoreEmptyAndLock).
+func TestBackupRestoreReplaysErasures(t *testing.T) {
+	ctx := context.Background()
+	f := newBackupFixture(t)
+	var logs bytes.Buffer
+	c, h, st := coreOn(t, f.dataDir, &logs)
+	m := setupCodePattern.FindStringSubmatch(logs.String())
+	if m == nil {
+		t.Fatalf("no setup code:\n%s", logs.String())
+	}
+	b := newBrowser(t, h)
+	b.setup(m[1])
+	max := b.want(b.do("POST", members.Prefix, map[string]string{"given_name": "Max", "family_name": "Muster", "joined_on": "2021-01-01"}), http.StatusCreated).str("id")
+	_, kaiID, kaiMember := invited(t, h, b, "Kai")
+	path := f.create()
+
+	b.want(b.do("POST", members.Prefix+"/"+max+"/erase", nil), http.StatusOK)
+	b.want(b.do("DELETE", auth.AccountsPrefix+"/"+kaiID, nil), http.StatusNoContent)
+	c.ingress.Close()
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	f.now = f.now.Add(2 * time.Hour)
+	code, stdout, stderr := f.run("", "restore", path, "--identity", f.identity, "--replace")
+	if code != 0 || !strings.Contains(stdout, "Queued 2 erasure(s)") {
+		t.Fatalf("restore: exit %d\n%s%s", code, stdout, stderr)
+	}
+	st2 := openStore(t, f.dataDir)
+	replays := func(db *store.Store) []string {
+		t.Helper()
+		var out []string
+		rows, err := db.DB().Query(`SELECT target_type || '/' || target_id FROM erasure_replays ORDER BY target_type`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var s string
+			_ = rows.Scan(&s)
+			out = append(out, s)
+		}
+		return out
+	}
+	if got, want := replays(st2), []string{"account/" + kaiID, "member/" + max}; !slices.Equal(got, want) {
+		t.Fatalf("replays = %q, want %q", got, want)
+	}
+	var details string
+	if err := st2.DB().QueryRow(`SELECT details FROM audit_log WHERE action = 'erasure.replay_queued' AND target_type = 'backup' AND target_id = ?`, filepath.Base(path)).Scan(&details); err != nil || details != `{"count":"2"}` {
+		t.Fatalf("erasure.replay_queued: %q %v", details, err)
+	}
+	_ = st2.Close()
+
+	// The start of the core.
+	c2, _, st3 := coreOn(t, f.dataDir, io.Discard)
+	defer func() { c2.ingress.Close(); _ = st3.Close() }()
+	if err := replayErasures(ctx, c2.members, c2.auth, c2.erasure); err != nil {
+		t.Fatal(err)
+	}
+	if got := replays(st3); len(got) != 0 {
+		t.Fatalf("replays after the start: %q", got)
+	}
+	if _, err := c2.members.Get(ctx, max); !errors.Is(err, members.ErrNotFound) {
+		t.Fatalf("member after the start: %v", err)
+	}
+	if _, err := c2.auth.Account(ctx, kaiID); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("account after the start: %v", err)
+	}
+	if _, err := c2.members.Get(ctx, kaiMember); err != nil {
+		t.Fatalf("Kai's member: %v", err)
+	}
+	for _, q := range []struct{ action, target string }{{"member.erase", max}, {"account.delete", kaiID}} {
+		recs, err := c2.audit.List(ctx, audit.Filter{Action: q.action, TargetID: q.target})
+		if err != nil || len(recs) != 1 || recs[0].Details["reason"] != "restore" {
+			t.Fatalf("%s = %+v, %v", q.action, recs, err)
+		}
 	}
 }

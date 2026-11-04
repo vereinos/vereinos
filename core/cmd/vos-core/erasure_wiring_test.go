@@ -249,7 +249,7 @@ func TestErasureDeskHint(t *testing.T) {
 		t.Fatalf("hint after an hour: %v", got)
 	}
 	e := got[0].(map[string]any)
-	if e["url"] != ModulesPath || e["count"] != float64(1) || !strings.Contains(fmt.Sprint(e["text"]), "offen bei: chat.") ||
+	if e["url"] != ErasuresPath || e["count"] != float64(1) || !strings.Contains(fmt.Sprint(e["text"]), "offen bei: chat.") ||
 		!strings.Contains(fmt.Sprint(e["text"]), "Fehler im Modul") || !strings.Contains(fmt.Sprint(e["text"]), "fault") ||
 		!strings.Contains(fmt.Sprint(e["title"]), "Eine Löschung ist nicht abgeschlossen") || strings.Contains(fmt.Sprint(e), annaID) {
 		t.Fatalf("hint = %v", e)
@@ -267,7 +267,7 @@ func TestErasureDeskHint(t *testing.T) {
 		t.Fatalf("hint for a removed module: %v", got)
 	}
 	e = got[0].(map[string]any)
-	if e["url"] != ModulesPath || e["count"] != float64(1) || !strings.Contains(fmt.Sprint(e["text"]), "Daten aber behalten: chat.") ||
+	if e["url"] != ErasuresPath || e["count"] != float64(1) || !strings.Contains(fmt.Sprint(e["text"]), "Daten aber behalten: chat.") ||
 		!strings.Contains(fmt.Sprint(e["title"]), "Eine Löschung wartet auf ein entferntes Modul") || strings.Contains(fmt.Sprint(e), annaID) {
 		t.Fatalf("hint = %v", e)
 	}

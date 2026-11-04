@@ -29,6 +29,8 @@ const usage = `vos – VereinOS administration
   vos members list [--status active|left|all] [--json]
   vos members add --given-name <name> --family-name <name> --joined-on YYYY-MM-DD
   vos members leave <id> --on YYYY-MM-DD
+  vos members erase <id> --yes      erase a member at once, on request, with
+                                    its account and its data in the modules
 
   vos roles list [--json]           roles with their rights
   vos roles rights                  the catalog of rights
@@ -38,8 +40,9 @@ const usage = `vos – VereinOS administration
 Every command except version and module takes --url (or VOS_URL), default
 http://127.0.0.1:8300. http:// works only for loopback addresses. The session
 is saved in the user's config directory (vereinos/session.json) and lasts at
-most 12 hours. Changes to roles need a confirmation from the last 10 minutes;
-vos asks for a code of the authenticator app when the core wants one.
+most 12 hours. Changes to roles and erasing a member need a confirmation from
+the last 10 minutes; vos asks for a code of the authenticator app when the core
+wants one.
 
 Exit codes: 0 success, 1 error from the core or the network, 2 wrong usage.
 `

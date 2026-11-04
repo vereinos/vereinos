@@ -26,7 +26,7 @@ Danach hat die CLI eine eigene Sitzung (endet 2 Stunden nach dem letzten Befehl,
 
 ## Bestätigung
 
-Rollen vergeben und entziehen verlangt wie in der Oberfläche eine Bestätigung aus den letzten 10 Minuten. Die CLI-Sitzung übernimmt den Zeitpunkt der Bestätigung im Browser, der den Code erzeugt hat; das Fenster läuft also nie länger als dort.
+Rollen vergeben und entziehen und ein Mitglied auf Antrag löschen verlangt wie in der Oberfläche eine Bestätigung aus den letzten 10 Minuten. Die CLI-Sitzung übernimmt den Zeitpunkt der Bestätigung im Browser, der den Code erzeugt hat; das Fenster läuft also nie länger als dort.
 
 Antwortet der Kern mit `403 reauth_required`, fragt `vos` nach einem Code aus der Authenticator-App, bestätigt damit die Sitzung (`POST /api/v1/auth/reauth/totp`, gleiche Sperre nach 5 Fehlversuchen wie im Browser) und wiederholt den Befehl genau einmal. Der Code ist beim Tippen sichtbar; er gilt nur 30 Sekunden und kein zweites Mal. Ist der Code falsch, ändert sich nichts. Konten ohne Authenticator-App erzeugen im Browser einen neuen Anmeldecode und führen `vos login` erneut aus; dieser Code trägt die frische Bestätigung aus dem Browser.
 
@@ -37,6 +37,7 @@ Antwortet der Kern mit `403 reauth_required`, fragt `vos` nach einem Code aus de
 | `vos members list [--status active\|left\|all] [--json]` | alle Mitglieder (blättert in Seiten zu 500); Tabelle mit ID, Nachname, Vorname, Eintritt, Status, Austritt |
 | `vos members add --given-name … --family-name … --joined-on JJJJ-MM-TT` | legt ein Mitglied an und gibt seine ID aus |
 | `vos members leave <id> --on JJJJ-MM-TT` | trägt den Austritt ein |
+| `vos members erase <id> --yes` | löscht ein Mitglied sofort auf Antrag, mit Konto und dessen Daten in den Modulen ([Löschen auf Antrag](mitglieder.md#löschen-auf-antrag)); gibt „erasure queued“ aus. Ohne `--yes` nennt der Befehl, was gelöscht wird, und endet mit Exit-Code 2, ohne den Kern aufzurufen. Recht `core.privacy.manage`; `409 self` für das eigene Mitglied |
 | `vos roles list [--json]` | Rollen mit ihren Rechten |
 | `vos roles rights` | Rechtekatalog |
 | `vos roles assign <rolle> <principal>` | vergibt eine Rolle an ein Konto |

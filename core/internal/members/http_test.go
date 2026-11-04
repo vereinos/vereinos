@@ -266,6 +266,10 @@ func allRequests(id string) []struct{ method, path, body string } {
 		{"DELETE", unknown + "/leave", ""},
 		{"DELETE", self, ""},
 		{"GET", self + "/deeper", ""},
+		{"GET", self + "/erase-preview", ""},
+		{"GET", unknown + "/erase-preview", ""},
+		{"POST", self + "/erase", ""},
+		{"POST", unknown + "/erase", ""},
 	}
 }
 
@@ -317,7 +321,10 @@ func TestAPIAsksForTheRightRight(t *testing.T) {
 			}
 			a.do(r.method, r.path, r.body)
 			want := access.MembersWrite
-			if r.method == "GET" || r.method == "HEAD" {
+			switch {
+			case strings.HasSuffix(r.path, "/erase") || strings.HasSuffix(r.path, "/erase-preview"):
+				want = access.PrivacyManage
+			case r.method == "GET" || r.method == "HEAD":
 				want = access.MembersRead
 			}
 			if len(a.auth.rights) != 1 || a.auth.rights[0] != want {
