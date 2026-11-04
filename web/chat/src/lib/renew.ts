@@ -49,7 +49,12 @@ const local = () => window.localStorage;
 /** Routes a renewal may come back to: the app's own, nothing else. */
 const ROUTE = /^\/(?:c\/[1-9]\d{0,15}|neu)?$/;
 
+/**
+ * An unsent text, bound to the pseudonymous subject of the account that
+ * wrote it: on a shared device it must not show up for someone else.
+ */
 export interface Draft {
+  subject: string;
   conversation: number;
   text: string;
 }
@@ -82,7 +87,9 @@ export function save(now: number, route: string, draft: Draft | null) {
 /**
  * Takes route and draft back after a renewal and removes them at once. An
  * attempt older than RENEW_INTERVAL is forgotten too; a recent one stays as
- * loop guard (a number, no text).
+ * loop guard (a number, no text). The draft is only handed back: the caller
+ * uses it once /me names the same subject. One without subject (the form
+ * before it was bound to the account) is dropped.
  */
 export function take(now: number): { route: string | null; draft: Draft | null } {
   const route = get(session, KEYS.route);
@@ -94,8 +101,13 @@ export function take(now: number): { route: string | null; draft: Draft | null }
   if (raw) {
     try {
       const d = JSON.parse(raw) as Partial<Draft>;
-      if (typeof d.conversation === 'number' && typeof d.text === 'string') {
-        draft = { conversation: d.conversation, text: d.text };
+      if (
+        typeof d.subject === 'string' &&
+        d.subject !== '' &&
+        typeof d.conversation === 'number' &&
+        typeof d.text === 'string'
+      ) {
+        draft = { subject: d.subject, conversation: d.conversation, text: d.text };
       }
     } catch {
       // ignore

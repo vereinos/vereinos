@@ -43,6 +43,9 @@ type Handler struct {
 	RetentionDays int
 	// Counter reports the sums of unread messages to the core; nil: none.
 	Counter *counter.Reporter
+	// Directory is the cached member directory (*directory.Directory);
+	// erase drops it so no erased name stays in memory. nil: none.
+	Directory interface{ Invalidate() }
 }
 
 // moduleID is the id of the manifest.
@@ -223,6 +226,9 @@ func (h *Handler) erase(w http.ResponseWriter, r *http.Request) {
 		// subject from events published before.
 		h.Hub.Disconnect(s)
 		h.Hub.Forget()
+		if h.Directory != nil {
+			h.Directory.Invalidate()
+		}
 		for _, m := range er.Messages {
 			h.Hub.Publish(events.MessageDeleted, m, er.Recipients[m.ConversationID])
 		}

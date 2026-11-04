@@ -99,4 +99,22 @@ describe('layout', () => {
     const r = await renderApp({ path: '/x/y' });
     expect(r.path()).toBe('/');
   });
+
+  it('shows the Enter hint below the field without touch, linked by aria-describedby', async () => {
+    stubApi();
+    const { container } = await renderApp({ path: '/c/1' });
+    const hint = container.querySelector('[data-hint]');
+    expect(hint?.textContent).toBe('Enter sendet, Umschalt + Enter macht eine neue Zeile.');
+    expect(hint?.className).not.toContain('sr-only');
+    expect(hint?.className).toContain('text-on-surface-variant');
+    expect(container.querySelector('textarea')?.getAttribute('aria-describedby')?.split(' ')).toContain(hint?.id);
+  });
+
+  it('has no Enter hint on a touch screen', async () => {
+    screen.touch = true;
+    stubApi();
+    const { container } = await renderApp({ path: '/c/1' });
+    expect(container.querySelector('[data-hint]')).toBeNull();
+    expect(container.textContent).not.toContain('Umschalt + Enter');
+  });
 });

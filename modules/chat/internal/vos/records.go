@@ -103,7 +103,7 @@ func Records(retention int) RecordsDoc {
 				Recipients:    Text{De: "Konten, die den Chat nutzen (Namen in Gesprächen und bei der Auswahl)", En: "Accounts that use the chat (names in conversations and when choosing)"},
 				Categories:    Text{De: "Anzeigenamen aktiver Konten aus dem Mitgliederverzeichnis des Kerns, nur im Arbeitsspeicher (Server und Browser), um Namen zu zeigen und Gesprächspartner auszuwählen", En: "Display names of active accounts from the core's member directory, in memory only (server and browser), to show names and choose people to talk to"},
 				RetentionDays: days(0),
-				Retention:     Text{De: "nie gespeichert; ohne Abgleich mit dem Kern höchstens 15 Minuten im Arbeitsspeicher", En: "never stored; at most 15 minutes in memory without a sync with the core"},
+				Retention:     Text{De: "nie gespeichert; ohne Abgleich mit dem Kern höchstens 15 Minuten im Arbeitsspeicher, bei einer Löschung sofort verworfen", En: "never stored; at most 15 minutes in memory without a sync with the core, dropped at once on an erasure"},
 			},
 			{
 				ID: "presence", Storage: "memory", Subjects: users, LegalBasis: membership,

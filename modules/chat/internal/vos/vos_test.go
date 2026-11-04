@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,8 +28,27 @@ import (
 
 var t0 = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 
+// fakeDirectory counts Invalidate calls.
+type fakeDirectory struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (f *fakeDirectory) Invalidate() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.n++
+}
+
+func (f *fakeDirectory) calls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.n
+}
+
 type env struct {
 	t     *testing.T
+	dir   *fakeDirectory
 	core  *fakecore.Core
 	st    *store.Store
 	hub   *events.Hub
@@ -39,7 +59,7 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{t: t, core: fakecore.New(t, "https://verein.example", "chat", "secret")}
+	e := &env{t: t, core: fakecore.New(t, "https://verein.example", "chat", "secret"), dir: &fakeDirectory{}}
 	e.db = filepath.Join(t.TempDir(), store.FileName)
 	st, err := store.Open(context.Background(), e.db)
 	if err != nil {
@@ -56,7 +76,7 @@ func newEnv(t *testing.T) *env {
 	}
 	e.files = dir
 	h := &Handler{
-		Store: st, Hub: e.hub, Now: now, RetentionDays: 365, Files: dir,
+		Store: st, Hub: e.hub, Now: now, RetentionDays: 365, Files: dir, Directory: e.dir,
 		Verifier: &vostoken.Verifier{Keys: vostoken.NewKeys(e.core.Server.Client(), e.core.URL(), "", now), ModuleID: "chat"},
 	}
 	mux := http.NewServeMux()
@@ -269,6 +289,9 @@ func TestExportAndErase(t *testing.T) {
 	if first.status != 200 {
 		t.Fatalf("erase: %d %s", first.status, first.body)
 	}
+	if n := e.dir.calls(); n != 1 {
+		t.Fatalf("directory invalidated %d times, want 1", n)
+	}
 	var files []byte
 	for _, f := range []string{e.db, e.db + "-wal"} {
 		raw, _ := os.ReadFile(f)
@@ -366,8 +389,9 @@ func TestEraseCheckpointFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	people := &fakeDirectory{}
 	(&Handler{
-		Store: failingCheckpoint{st}, Hub: hub, Now: now, RetentionDays: 365, Files: dir,
+		Store: failingCheckpoint{st}, Hub: hub, Now: now, RetentionDays: 365, Files: dir, Directory: people,
 		Verifier: &vostoken.Verifier{Keys: vostoken.NewKeys(core.Server.Client(), core.URL(), "", now), ModuleID: "chat"},
 	}).Register(mux)
 	mux.HandleFunc("GET /events/{subject}", func(w http.ResponseWriter, r *http.Request) { hub.Serve(w, r, r.PathValue("subject")) })
@@ -421,6 +445,9 @@ func TestEraseCheckpointFails(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != 500 {
 		t.Fatalf("erase: %d", resp.StatusCode)
+	}
+	if n := people.calls(); n != 1 {
+		t.Fatalf("directory invalidated %d times, want 1", n)
 	}
 
 	select {
