@@ -113,6 +113,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] SDK: Vertrag für /vos/export, /vos/erase, /vos/records (Teil a) – 5a354b9 – Nutzerdaten (DSGVO-Pflichtendpunkte beider Module in neuer Form: Export-Hülle mit `files`, Erase mit `retained`, Records mit `retention_days`; 405 bei falscher Methode; neues Paket `sdk/vosconform`)
 - [ ] Imkerei: Helfer sehen Halterin und Chargen, Link Futtersorten weg – 19a27a7 – Zugang und Nutzerdaten (Name der Halterin für Helfer aus dem Verzeichnis, serverseitig; neuer Endpunkt `/api/apiaries/{id}/treatment-lots` für OWNER/EDITOR; Verarbeitungsverzeichnis angepasst)
 - [ ] DSGVO: Auskunft als ZIP (#23, Teil a) – e723a85 – Zugang und Rechte, Nutzerdaten (neues Recht `core.privacy.manage`; Admin-Auskunft nur mit frischer Bestätigung; ZIP mit Daten aus Kern und Modulen, 24 h, 0600, nicht im Backup; Fristen und 8-GiB-Grenze)
+- [ ] DSGVO: Löschung über Kern und alle Module (#24, Teil a) – 8428763 – Migration (0028: erasures, erasure_parts, erasure_kept_modules mit Trigger, Startwerte aus dem Prüfprotokoll), Nutzerdaten (Kontolöschung reiht `/vos/erase` je Modul ein, auch bei aktivem Mitglied – Entscheidung 2026-11-04; Worker mit Backoff/Circuit-Breaker; removed nur nach Purge; WAL-Checkpoint), Deployment (`sdk/vosconform/conformtest`)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -210,7 +211,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Chat: Einstellungen für Admins (Löschfrist, kürzere Frist je Gruppe, Kontingente)
 - [ ] Release: Images `codeberg.org/oerm/vereinos-chat` und `vereinos-imkerei` bauen und veröffentlichen (Mensch), bevor ein `.deb` sie im Katalog anbietet
 - [ ] Kern: Ingress hält `text/event-stream` länger offen als 30 s (spart Reconnects im Chat)
-- [~] Kern: `/vos/erase` der Module bei Löschung eines Mitglieds automatisch aufrufen (heute ruft der Kern es nicht auf) – Teil von #24 (job dsgvo-loeschung-a541)
+- [x] Kern: `/vos/erase` der Module bei Löschung eines Mitglieds automatisch aufrufen (heute ruft der Kern es nicht auf) – Teil von #24 (job dsgvo-loeschung-a541) – Teil a erledigt (Merge 8428763), Teil b offen
 - [x] Kern: Pflicht-Endpunkte der Module (`/vos/health`, `/vos/export`, `/vos/erase`) verlangen ein Token des Kerns – heute schützt sie nach außen nur die Pfadsperre im Ingress (Restrisiko Unicode-Varianten, Kodierungstiefe); Folgejob aus kern-ingress-6184 (job kern-modul-endpunkte-token-076c)
 - [x] Kern: Referenzprüfung `modcall.Verify` – `iat`/`exp` auf einen sicheren Bereich begrenzen (0 ≤ iat, exp ≤ 2^53−1), damit `exp−iat` nicht überläuft und eine TypeScript-Umsetzung gleich entscheidet; Testvektor mit `valid: false` (Befund niedrig aus kern-modul-endpunkte-token-076c) (job kern-cli-modcall-d73a)
 - [ ] CLI: Folgen aus kern-cli-modcall-d73a – `vos` meldet unbekannte Befehle wie `vos-core` mit „unknown command“; `vos-supervisor --help` mit Exit 0; gemeinsame `--help`-Regel für Unterbefehle; Testvektor und SDK-Hinweis für `iat`/`exp` als `1.0`/`1e3` (Go lehnt ab, JavaScript nicht) (Befunde niedrig)
@@ -245,7 +246,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 
 - [x] DSGVO: Auskunft (Art. 15) über Kern und alle Module via `/vos/export`, als ZIP mit lesbarem Bericht (#23) (job dsgvo-auskunft-587d) – Teil a erledigt, Teil b offen
 - [ ] DSGVO #23 Teil b: Kerndaten aus Postfach, Benachrichtigungen, Push, Kalender, Kacheln, Zählern und E-Mail-Protokoll in die Auskunft aufnehmen; Grenze je Person und Zeitraum (heute höchstens 8 laufende Aufträge vereinsweit, danach 503); Browserprüfung für Kern-Seiten (u. a. `/konto/meine-daten`) – danach #23 schließen
-- [~] DSGVO: Löschung (Art. 17) über Kern und alle Module via `/vos/erase`, mit Protokoll; im Kern-Speicher nach jeder Löschung `wal_checkpoint(TRUNCATE)` erzwingen, `busy≠0` gilt als gescheiterte Löschung (siehe `core/internal/store/doc.go`) (#24) (job dsgvo-loeschung-a541)
+- [x] DSGVO: Löschung (Art. 17) über Kern und alle Module via `/vos/erase`, mit Protokoll; im Kern-Speicher nach jeder Löschung `wal_checkpoint(TRUNCATE)` erzwingen, `busy≠0` gilt als gescheiterte Löschung (siehe `core/internal/store/doc.go`) (#24) (job dsgvo-loeschung-a541) – Teil a erledigt (Merge 8428763), Teil b offen
+- [ ] DSGVO #24 Teil b: sofortiges Löschen eines Mitglieds auf Antrag vor Ablauf der Frist (Endpunkt mit Reauth, Regel letztes Admin-Konto, CLI `vos members erase`, Rückfrage in der Oberfläche) über `erasure.EnqueueTx`; Seite mit Löschprotokoll; Knopf „Jetzt erneut versuchen“; offene Löschungen nach Restore nachholen; Purge über `vos-supervisor remove --purge` an den Kern melden – danach #24 schließen
 - [ ] DSGVO: Verarbeitungsverzeichnis (Art. 30) aus Kern- und Modulbeiträgen (#25)
 - [ ] KI-Gateway: Aufgaben statt Modelle, Anbieter lokal (llama.cpp) und Cloud austauschbar, Pseudonymisierung vor dem Versand (#26)
 - [ ] Import-Assistent: CSV/XLSX hochladen, KI schlägt Spaltenzuordnung vor, Vorschau mit Fehlern, Mensch bestätigt (#27)
