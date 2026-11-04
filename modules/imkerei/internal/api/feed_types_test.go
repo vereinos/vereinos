@@ -288,7 +288,7 @@ func TestFeedingCustom(t *testing.T) {
 		}
 	}
 	// The export has the feed types and the copies.
-	w = e.vosCall("GET", "/vos/export?subject="+anna.sub)
+	w = e.vosExport(anna.sub)
 	mustStatus(t, w, http.StatusOK)
 	var ex struct {
 		FeedTypes []feedTypeJSON `json:"feedTypes"`

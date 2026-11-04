@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-erase.v1.json",
+  "title": "VereinOS erasure by a module (vos-erase.v1)",
+  "description": "Answer 200 of POST <module>/vos/erase?subject=… (sdk/pflicht-endpunkte.md), sent once everything is deleted. The same for a known and an unknown subject and for every repeat. Unknown properties are refused; incompatible changes get vos-erase.v2 beside this one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "module", "status", "retained"],
+  "properties": {
+    "contract": { "const": "vos-erase.v1" },
+    "module": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "The id of the module from its manifest." },
+    "status": { "const": "erased" },
+    "retained": {
+      "type": "array",
+      "maxItems": 256,
+      "uniqueItems": true,
+      "description": "The ids of /vos/records whose data of the subject stays for a legal duty (Art. 17(3) GDPR), without content or amounts; empty if nothing stays.",
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$" }
+    }
+  }
+}

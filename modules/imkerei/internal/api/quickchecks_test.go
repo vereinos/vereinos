@@ -181,13 +181,13 @@ func TestQuickCheckAuthor(t *testing.T) {
 		var ex struct {
 			AuthoredQuickChecks []map[string]any `json:"authoredQuickChecks"`
 		}
-		w := s.vosCall("GET", "/vos/export?subject="+bernd.sub)
+		w := s.vosExport(bernd.sub)
 		decodeBody(t, w, &ex)
 		if len(ex.AuthoredQuickChecks) != 1 || len(ex.AuthoredQuickChecks[0]) != 4 || ex.AuthoredQuickChecks[0]["id"] != id ||
 			strings.Contains(w.Body.String(), "von Bernd") {
 			t.Fatalf("export of the helper: %s", w.Body.String())
 		}
-		w = s.vosCall("GET", "/vos/export?subject="+anna.sub)
+		w = s.vosExport(anna.sub)
 		if !strings.Contains(w.Body.String(), "von Bernd") || strings.Contains(w.Body.String(), bernd.sub) {
 			t.Fatalf("export of the keeper: %s", w.Body.String())
 		}

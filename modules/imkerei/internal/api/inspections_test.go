@@ -133,7 +133,7 @@ func TestGoldenInspections(t *testing.T) {
 		"hiveId": hb.ID, "date": "2026-10-24T10:00:00.000Z", "notes": "bei Bernd",
 		"actions": []any{map[string]any{"type": "OTHER", "notes": "Fluglochkeil", "details": map[string]any{"type": "OTHER"}}},
 	}), http.StatusCreated)
-	w = e.vosCall("GET", "/vos/export?subject="+anna.sub)
+	w = e.vosExport(anna.sub)
 	mustStatus(t, w, http.StatusOK)
 	golden(t, "vos-export-inspections", w)
 }
@@ -782,7 +782,7 @@ func TestInspectionAuthor(t *testing.T) {
 		var ex struct {
 			AuthorMissingSince *string `json:"authorMissingSince"`
 		}
-		decodeBody(t, s.vosCall("GET", "/vos/export?subject="+bernd.sub), &ex)
+		decodeBody(t, s.vosExport(bernd.sub), &ex)
 		if ex.AuthorMissingSince == nil || *ex.AuthorMissingSince != store.FormatTime(s.now) {
 			t.Errorf("export of Bernd: authorMissingSince %v", ex.AuthorMissingSince)
 		}
@@ -824,7 +824,7 @@ func TestVosInspections(t *testing.T) {
 
 	export := func(u user) (map[string]any, string) {
 		t.Helper()
-		w := s.vosCall("GET", "/vos/export?subject="+u.sub)
+		w := s.vosExport(u.sub)
 		mustStatus(t, w, http.StatusOK)
 		var out map[string]any
 		decodeBody(t, w, &out)

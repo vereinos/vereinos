@@ -95,7 +95,7 @@ func TestGolden(t *testing.T) {
 		"note": "braucht Honigraum", "tags": []string{"calm", "needs_super"}}), http.StatusCreated)
 	mustStatus(t, e.call(c, "POST", "/api/users/feed-types", map[string]any{"label": "Mein Sirup", "form": "INVERT_SYRUP", "density": 1.3,
 		"sugarContent": 70}), http.StatusCreated)
-	w = e.vosCall("GET", "/vos/export?subject="+anna.sub)
+	w = e.vosExport(anna.sub)
 	mustStatus(t, w, http.StatusOK)
 	golden(t, "vos-export", w)
 }
