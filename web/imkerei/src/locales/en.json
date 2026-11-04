@@ -168,6 +168,8 @@
     "emptyTextReadOnly": "Your apiaries and those shared with you appear here.",
     "hiveCount_one": "{{count}} hive",
     "hiveCount_other": "{{count}} hives",
+    "ownerOf": "Apiary of {{name}}",
+    "owner": "Keeper: {{name}}",
     "noCoordinates": "No coordinates given",
     "deleteTitle": "Delete “{{name}}”?",
     "deleteText": "The apiary is deleted for good, with all its hives and their inspections. This cannot be undone.",

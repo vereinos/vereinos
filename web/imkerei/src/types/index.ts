@@ -87,6 +87,12 @@ export interface Apiary {
   hiveCount: number;
   role: ApiaryRole;
   isShared: boolean;
+  /**
+   * The display name of the keeper, for helpers (isShared) only; null for
+   * the keeper and while the directory does not know it. Never stored on
+   * the device: missing in the offline snapshot.
+   */
+  ownerName?: string | null;
   /** Set when only name and role come from the offline snapshot; the rest is empty then. */
   offline?: { at: string; round: boolean; hives: boolean };
 }

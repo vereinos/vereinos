@@ -195,6 +195,7 @@ export function ApiaryDetailPage() {
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             <RoleBadge role={a.role} />
+            {a.isShared && a.ownerName && <span>{t('apiary.owner', { name: a.ownerName })}</span>}
             {a.location && <span>{a.location}</span>}
           </span>
         }

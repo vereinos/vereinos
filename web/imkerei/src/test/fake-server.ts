@@ -30,6 +30,7 @@ import {
   type SplitConflictReason,
   type StockItem,
   type StockLot,
+  type KeeperLots,
   type StockMovement,
   type TreatmentProduct,
   type UserFeedType,
@@ -337,6 +338,8 @@ export class FakeServer {
   stockMovements: StockMovement[] = [];
   /** Answers of GET …/lots per item; without one, the lots of its movements. */
   stockLots: Record<string, StockLot[]> = {};
+  /** Answers of GET /api/apiaries/{id}/treatment-lots per product; without one, no item of the keeper. */
+  keeperLots: Record<string, KeeperLots> = {};
   /** The shares per apiary (GET/POST/PATCH/DELETE …/members). */
   members: Record<string, ApiaryMember[]> = {};
   /** GET /api/directory without the caller, as the module answers it. */
@@ -1069,6 +1072,13 @@ export class FakeServer {
       const a = this.apiaries.find((x) => x.id === id);
       if (!a) return notFound;
       if (p[3] === 'members') return this.memberRoute(a, method, p[4], body) ?? notFound;
+      if (p[3] === 'treatment-lots' && method === 'GET') {
+        // As keeperLots in api/inventory.go: EDITOR and OWNER, a productId of at most 256 bytes.
+        if (a.role === 'VIEWER') return json({ statusCode: 403, message: 'You have view-only access to this apiary' }, 403);
+        const product = url.searchParams.get('productId') ?? '';
+        if (!product || product.length > 256) return json({ statusCode: 400, message: 'productId is required' }, 400);
+        return json(this.keeperLots[product] ?? { unit: null, lots: [] });
+      }
       if (method === 'GET') return json(a);
       if (method === 'PATCH') {
         Object.assign(a, body);

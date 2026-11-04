@@ -168,6 +168,8 @@
     "emptyTextReadOnly": "Hier erscheinen deine Stände und die, die mit dir geteilt sind.",
     "hiveCount_one": "{{count}} Volk",
     "hiveCount_other": "{{count}} Völker",
+    "ownerOf": "Stand von {{name}}",
+    "owner": "Halterin/Halter: {{name}}",
     "noCoordinates": "Keine Koordinaten angegeben",
     "deleteTitle": "„{{name}}“ löschen?",
     "deleteText": "Der Stand wird mit allen seinen Völkern und deren Durchsichten endgültig gelöscht. Das lässt sich nicht rückgängig machen.",

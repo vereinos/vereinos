@@ -61,6 +61,7 @@ type Store interface {
 	Location() *time.Location
 	Role(ctx context.Context, actor store.Actor, id string) (store.Role, error)
 	Apiaries(ctx context.Context, actor store.Actor) ([]store.Apiary, error)
+	HasShares(ctx context.Context, sub string) (bool, error)
 	Apiary(ctx context.Context, actor store.Actor, id string) (store.Apiary, error)
 	CreateApiary(ctx context.Context, actor store.Actor, a store.Apiary) (store.Apiary, error)
 	UpdateApiary(ctx context.Context, actor store.Actor, id string, change func(*store.Apiary) error) (store.Apiary, error)
@@ -113,6 +114,7 @@ type Store interface {
 	StockMovements(ctx context.Context, actor store.Actor, id string) ([]store.StockMovement, error)
 	CreateStockMovement(ctx context.Context, actor store.Actor, id string, m store.StockMovement) (store.StockMovement, error)
 	StockLots(ctx context.Context, actor store.Actor, id string) ([]store.StockLot, error)
+	KeeperTreatmentLots(ctx context.Context, actor store.Actor, apiaryID, productID string) (string, []store.StockLot, error)
 	MedicineRecords(ctx context.Context, actor store.Actor, from, to time.Time) (store.MedicineRecords, error)
 	KeeperProfile(ctx context.Context, sub string) (*store.KeeperProfile, error)
 	PutKeeperProfile(ctx context.Context, sub string, p store.KeeperProfile) (*store.KeeperProfile, error)
@@ -274,6 +276,7 @@ func New(cfg Config) http.Handler {
 	// The keeper data is for the head of the own record only.
 	mux.HandleFunc("GET /api/users/keeper-profile", s.apiRight(RightRecords, s.getKeeperProfile))
 	mux.HandleFunc("PUT /api/users/keeper-profile", s.apiRight(RightRecords, s.putKeeperProfile))
+	mux.HandleFunc("GET /api/apiaries/{id}/treatment-lots", s.apiRight(RightWrite, s.keeperLots))
 	mux.HandleFunc("GET /api/apiaries/{id}/members", s.api(s.listMembers))
 	mux.HandleFunc("POST /api/apiaries/{id}/members", s.api(s.addMember))
 	mux.HandleFunc("PATCH /api/apiaries/{id}/members/{memberId}", s.api(s.updateMember))

@@ -155,7 +155,7 @@ describe('module menu', () => {
   it('loads its script from the core address of /api/me, once', async () => {
     seeded();
     const app = await renderApp({ path: '/apiaries' });
-    await click(button(app.container, 'Futtersorten'));
+    await choose(app, '/feed-types');
     const scripts = document.head.querySelectorAll('script[data-vos-nav]');
     expect(scripts).toHaveLength(1);
     expect(scripts[0]?.getAttribute('src')).toBe('https://verein.example/sdk/nav.v1.js');
