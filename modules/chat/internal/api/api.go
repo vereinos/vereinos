@@ -34,7 +34,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/notify"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/vostoken"
+	subj "codeberg.org/oerm/vereinos/modules/chat/internal/subject"
 )
 
 // Limits of the API.
@@ -349,7 +349,7 @@ func (a *API) createDirect(w http.ResponseWriter, r *http.Request, subject strin
 	if !decode(w, r, &in) {
 		return
 	}
-	if !vostoken.ValidSubject(in.Subject) {
+	if !subj.Valid(in.Subject) {
 		writeError(w, http.StatusBadRequest, "invalid_subject")
 		return
 	}
@@ -406,7 +406,7 @@ func (a *API) createGroup(w http.ResponseWriter, r *http.Request, subject string
 	}
 	others := make([]string, 0, len(in.Members))
 	for _, m := range in.Members {
-		if !vostoken.ValidSubject(m) {
+		if !subj.Valid(m) {
 			writeError(w, http.StatusBadRequest, "invalid_subject")
 			return
 		}
@@ -487,7 +487,7 @@ func (a *API) addMember(w http.ResponseWriter, r *http.Request, subject string) 
 	if !decode(w, r, &in) {
 		return
 	}
-	if !vostoken.ValidSubject(in.Subject) {
+	if !subj.Valid(in.Subject) {
 		writeError(w, http.StatusBadRequest, "invalid_subject")
 		return
 	}
@@ -521,7 +521,7 @@ func (a *API) removeMember(w http.ResponseWriter, r *http.Request, subject strin
 		return
 	}
 	target := r.PathValue("subject")
-	if !vostoken.ValidSubject(target) {
+	if !subj.Valid(target) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}

@@ -2,6 +2,7 @@ package vosauth
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"time"
 )
@@ -68,7 +69,7 @@ func VerifyIDToken(ctx context.Context, token string, c IDTokenCheck) (Identity,
 		return Identity{}, invalid("wrong iss")
 	case aud != c.ClientID:
 		return Identity{}, invalid("wrong aud")
-	case c.Nonce == "" || nonce != c.Nonce:
+	case c.Nonce == "" || subtle.ConstantTimeCompare([]byte(nonce), []byte(c.Nonce)) != 1:
 		return Identity{}, invalid("wrong nonce")
 	case sub == "" || len(sub) > maxSubLen || len(name) > maxNameLen:
 		return Identity{}, invalid("sub or name out of range")

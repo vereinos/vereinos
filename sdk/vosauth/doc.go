@@ -4,7 +4,8 @@
 //   - call tokens of the endpoints /vos/* (VerifyCall, CallGuard, Reject),
 //     with the steps of sdk/pflicht-endpunkte.md, section "Prüfung im Modul";
 //   - ID tokens of the sign-in (VerifyIDToken, docs/module-anmeldung.md);
-//   - the JWKS of the core (ParseJWKS, Cache);
+//   - the JWKS of the core (ParseJWKS, Cache) and its issuer from the
+//     discovery document (Issuer);
 //   - the authorization code flow with PKCE (NewSecret, AuthorizeURL,
 //     ExchangeCode).
 //

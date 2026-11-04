@@ -12,14 +12,14 @@ Kurz Bescheid sagen im Verein, ohne WhatsApp-Gruppe: Gespräche zu zweit und in 
 
 ## Aufbau
 
-Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standardbibliothek und `modernc.org/sqlite`. Aus `core/` importiert der Chat nichts (ein Test prüft das); mit dem Kern spricht er nur über `VOS_CORE_URL`. Die Oberfläche ist das Paket `web/chat` (`@vereinos/chat`) im pnpm-Workspace unter `web/`, React mit `web/ui` wie die Oberfläche des Kerns; ihr Build wird ins Programm eingebettet.
+Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standardbibliothek, `modernc.org/sqlite` und die Go-Pakete aus `sdk/`. Aus `core/` importiert der Chat nichts (ein Test prüft das); mit dem Kern spricht er nur über `VOS_CORE_URL`. Die Oberfläche ist das Paket `web/chat` (`@vereinos/chat`) im pnpm-Workspace unter `web/`, React mit `web/ui` wie die Oberfläche des Kerns; ihr Build wird ins Programm eingebettet.
 
 | Paket | Aufgabe |
 | --- | --- |
 | `cmd/vos-chat` | Programm: Konfiguration, Server, Herunterfahren |
 | `internal/config` | Umgebungsvariablen |
-| `internal/vostoken` | Prüfung von Aufruf-Token und ID-Token (ES256), JWKS-Cache |
-| `internal/login` | Anmeldung (OIDC Code-Flow mit PKCE), Sitzungen, Abmelden |
+| `internal/login` | Anmeldung (OIDC Code-Flow mit PKCE), Sitzungen, Abmelden; Prüfung der ID-Tokens, JWKS-Cache, Issuer aus dem Discovery-Dokument und Code-Flow kommen aus [`sdk/vosauth`](../../sdk/vosauth) |
+| `internal/subject` | Regel für das Subject eines Kontos (1–255 druckbare ASCII-Zeichen) |
 | `internal/directory` | Mitgliederverzeichnis des Kerns (Anzeigenamen), nur im Arbeitsspeicher |
 | `internal/webui` | eingebettete Oberfläche aus `static/` (Build von `web/chat`) |
 | `internal/store` | SQLite mit Migrationen (`migrations/NNNN_*.sql`) |
@@ -28,7 +28,7 @@ Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standa
 | `internal/events` | Server-Sent Events, Anwesenheit (nur im Arbeitsspeicher) |
 | `internal/notify` | Benachrichtigungen an den Kern: Warteschlange, Arbeiter, Wiederholungen |
 | `internal/counter` | Summe der ungelesenen Nachrichten je Konto an den Kern, für die obere Leiste |
-| `internal/vos` | Pflicht-Endpunkte |
+| `internal/vos` | Pflicht-Endpunkte; prüft die Aufruf-Tokens des Kerns (`/vos/*`) mit [`sdk/vosauth`](../../sdk/vosauth) |
 | `internal/retention` | Löschfrist |
 | `internal/fakecore` | nachgebauter Kern für Tests |
 
