@@ -67,7 +67,8 @@ describe('record of processing activities page', () => {
       'Kontakt',
       'Ob ein Datenschutzbeauftragter benannt ist',
     ]);
-    expect(button(page, 'Angaben ergänzen')).not.toBeNull();
+    // Plus while something is missing, pencil once everything is there.
+    expect(button(page, 'Angaben ergänzen')?.querySelector('svg.lucide-plus')).not.toBeNull();
     // Missing details are blank lines on paper only.
     expect([...page.querySelectorAll('[data-blank]')].map((b) => b.getAttribute('data-blank'))).toEqual([
       'address',
@@ -253,6 +254,7 @@ describe('details of the controller', () => {
     expect(page.querySelector('[data-blank]')).toBeNull();
     // Same button, new label: the focus came back to it.
     expect(open?.textContent).toBe('Angaben bearbeiten');
+    expect(open?.querySelector('svg.lucide-pencil')).not.toBeNull();
     expect(document.activeElement).toBe(open);
     // The register was loaded anew after saving.
     expect(calls(mock).filter((c) => c.startsWith(`GET ${API}`))).toHaveLength(2);
@@ -284,7 +286,7 @@ describe('details of the controller', () => {
     const contact = dialog.querySelector('input[name="contact"]')!;
     expect(document.getElementById(address.getAttribute('aria-describedby')!)?.textContent).toBe('Der Text ist zu lang. Bitte kürze ihn.');
     expect(document.getElementById(contact.getAttribute('aria-describedby')!)?.textContent).toBe(
-      'Der Text enthält unzulässige Zeichen, etwa Steuerzeichen.',
+      'Der Text enthält Zeichen, die nicht erlaubt sind, etwa unsichtbare Sonderzeichen aus kopiertem Text. Bitte entferne sie oder tippe den Text neu ein.',
     );
     expect(document.activeElement).toBe(address);
     expect(dialog.textContent).toContain('Bitte prüfe die markierten Felder.');
@@ -293,6 +295,52 @@ describe('details of the controller', () => {
     expect(dialog.open).toBe(false);
     expect(page.querySelector('[data-controller-missing]')).not.toBeNull();
     expect(page.querySelector('[data-detail="address"]')).toBeNull();
+  });
+
+  it.each([
+    {
+      name: 'marks the officer choice for an error about it',
+      fields: { dpo_appointed: 'required' },
+      marked: true,
+      message: 'Bitte prüfe die markierten Felder.',
+    },
+    {
+      name: 'does not point at marked fields for an unknown field',
+      fields: { something_new: 'required' },
+      marked: false,
+      message: 'Die Angaben wurden nicht angenommen. Bitte prüfe deine Eingaben und versuche es erneut.',
+    },
+  ])('$name', async ({ fields, marked, message }) => {
+    stubApi({
+      rights: rightsOnly('core.privacy.manage'),
+      routes: {
+        [`GET ${API}`]: () => jsonResponse(REGISTER),
+        [`PUT ${CONTROLLER_API}`]: () => jsonResponse({ error: 'invalid', fields }, 400),
+      },
+    });
+    const app = await renderApp({ path: RECORDS_PATH });
+    await flush();
+    await flush();
+    const page = main(app.container);
+    await click(button(page, 'Angaben ergänzen'));
+    const dialog = page.querySelector('dialog')!;
+    await click(button(dialog, 'Speichern'));
+    await flush();
+    expect(dialog.textContent).toContain(message);
+    const radios = [...dialog.querySelectorAll<HTMLInputElement>('input[name="dpo_appointed"]')];
+    const fieldset = dialog.querySelector('fieldset')!;
+    if (marked) {
+      expect(radios.map((r) => r.getAttribute('aria-invalid'))).toEqual(['true', 'true']);
+      expect(document.getElementById(fieldset.getAttribute('aria-describedby')!)?.textContent).toBe('Bitte ausfüllen.');
+      expect(document.activeElement).toBe(radios[0]);
+      // Choosing clears the error.
+      await click(radios[1] ?? null);
+      expect(radios[0]?.hasAttribute('aria-invalid')).toBe(false);
+      expect(fieldset.hasAttribute('aria-describedby')).toBe(false);
+    } else {
+      expect(dialog.querySelector('[aria-invalid="true"]')).toBeNull();
+      expect(fieldset.hasAttribute('aria-describedby')).toBe(false);
+    }
   });
 
   it('shows stored details, keeps their lines and says when no officer is designated', async () => {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Download, Pencil, Printer, TriangleAlert } from 'lucide-react';
+import { Download, Pencil, Plus, Printer, TriangleAlert } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ControllerDialog } from '@/components/controller-dialog';
@@ -142,7 +142,7 @@ export function AdminRecordsPage() {
               )}
               {/* One button in both states, so the focus can come back to it after saving. */}
               <Button variant="outline" className={wrapButtonClass} onClick={() => setEditing(true)}>
-                <Pencil aria-hidden="true" />
+                {register.value.missing.length > 0 ? <Plus aria-hidden="true" /> : <Pencil aria-hidden="true" />}
                 {t(register.value.missing.length > 0 ? 'records.controller.fill' : 'records.controller.edit')}
               </Button>
             </div>

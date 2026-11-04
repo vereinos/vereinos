@@ -1720,12 +1720,13 @@
       "saving": "Saving …",
       "cancel": "Cancel",
       "checkFields": "Please check the marked fields.",
+      "invalid": "The details were not accepted. Please check your input and try again.",
       "forbidden": "You lack the right to change these details.",
       "saveError": "The details could not be saved. Please try again.",
       "errors": {
         "required": "Please fill in.",
         "too_long": "The text is too long. Please shorten it.",
-        "invalid_chars": "The text contains characters that are not allowed, such as control characters.",
+        "invalid_chars": "The text contains characters that are not allowed, such as invisible characters from copied text. Please remove them or type the text again.",
         "unknown": "This input is invalid."
       }
     },

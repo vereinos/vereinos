@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
@@ -11,7 +11,7 @@ import { Dialog } from './dialog';
 import { TextAreaField, TextField } from './text-field';
 import { wrapButtonClass } from './wrap-button';
 
-type Field = 'address' | 'representation' | 'contact' | 'dpoContact';
+type Field = 'address' | 'representation' | 'contact' | 'dpoAppointed' | 'dpoContact';
 type FieldErrors = Partial<Record<Field, string>>;
 
 /** API field name → form field. */
@@ -19,6 +19,7 @@ const API_FIELDS: Record<string, Field> = {
   address: 'address',
   representation: 'representation',
   contact: 'contact',
+  dpo_appointed: 'dpoAppointed',
   dpo_contact: 'dpoContact',
 };
 
@@ -46,6 +47,7 @@ export function ControllerDialog({ open, initial, onClose, onSaved }: Controller
   const { t } = useTranslation();
   const handleError = useApiError();
   const formRef = useRef<HTMLFormElement>(null);
+  const dpoErrorId = useId();
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState('');
@@ -68,16 +70,20 @@ export function ControllerDialog({ open, initial, onClose, onSaved }: Controller
   const errorText = (code: string | undefined) =>
     code ? t(`records.controller.errors.${code}`, t('records.controller.errors.unknown')) : undefined;
 
-  function set(field: Field, value: string) {
+  function set<K extends Field>(field: K, value: ControllerDetails[K]) {
     setValues((v) => ({ ...v, [field]: value }));
     if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));
   }
 
   function showErrors(fields: FieldErrors) {
     setErrors(fields);
-    setMessage(t('records.controller.checkFields'));
-    setFocusRequest((n) => n + 1);
+    // Only point at marked fields when there is one to see.
+    const marked = Object.values(fields).some(Boolean);
+    setMessage(t(marked ? 'records.controller.checkFields' : 'records.controller.invalid'));
+    if (marked) setFocusRequest((n) => n + 1);
   }
+
+  const dpoError = errorText(errors.dpoAppointed);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -153,7 +159,7 @@ export function ControllerDialog({ open, initial, onClose, onSaved }: Controller
           onChange={(e) => set('contact', e.target.value)}
           {...personalProps}
         />
-        <fieldset className="flex flex-col gap-1">
+        <fieldset className="flex flex-col gap-1" aria-describedby={dpoError ? dpoErrorId : undefined}>
           <legend className="mb-1 text-title-small text-on-surface-variant">{t('records.controller.dpo')}</legend>
           {([true, false] as const).map((appointed) => (
             <label key={String(appointed)} className={optionClass}>
@@ -161,12 +167,18 @@ export function ControllerDialog({ open, initial, onClose, onSaved }: Controller
                 type="radio"
                 name="dpo_appointed"
                 checked={values.dpoAppointed === appointed}
-                onChange={() => setValues((v) => ({ ...v, dpoAppointed: appointed }))}
+                onChange={() => set('dpoAppointed', appointed)}
+                aria-invalid={dpoError ? true : undefined}
                 className="size-5 accent-primary"
               />
               {t(appointed ? 'records.controller.dpoAppointed' : 'records.controller.dpoNotAppointed')}
             </label>
           ))}
+          {dpoError && (
+            <p id={dpoErrorId} className="px-3 text-body-small text-error">
+              {dpoError}
+            </p>
+          )}
         </fieldset>
         {values.dpoAppointed === true && (
           <TextAreaField
