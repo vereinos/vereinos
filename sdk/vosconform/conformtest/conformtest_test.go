@@ -188,16 +188,18 @@ func TestRecordIDs(t *testing.T) {
 		a         answer
 		requireV2 bool
 		fails     string
+		// errs is the exact number of failures, if not 0.
+		errs int
 	}{
-		{"v1", v1, false, ""},
-		{"v2", v2, false, ""},
-		{"v2 required", v2, true, ""},
-		{"v1 when v2 is required", v1, true, "want vos-records.v2"},
-		{"v2 with an unknown category", withBody(v2, strings.Replace(v2.body, `"core"`, `"public"`, 1)), false, "not one of the allowed values"},
-		{"v2 without toms", withBody(v2, strings.Replace(v2.body, `"toms":`, `"extra":`, 1)), false, "toms missing"},
-		{"v1 with the fields of v2", withBody(v2, strings.Replace(v2.body, vosconform.RecordsV2, vosconform.Records, 1)), false, "not in the contract"},
-		{"v3", withBody(v1, strings.Replace(v1.body, vosconform.Records, "vos-records.v3", 1)), false, "neither"},
-		{"no contract", withBody(v1, `{"module":"ref","records":[]}`), false, "contract missing"},
+		{"v1", v1, false, "", 0},
+		{"v2", v2, false, "", 0},
+		{"v2 required", v2, true, "", 0},
+		{"v1 when v2 is required", v1, true, "want vos-records.v2", 0},
+		{"v2 with an unknown category", withBody(v2, strings.Replace(v2.body, `"core"`, `"public"`, 1)), false, "not one of the allowed values", 0},
+		{"v2 without toms", withBody(v2, strings.Replace(v2.body, `"toms":`, `"extra":`, 1)), false, "toms missing", 0},
+		{"v1 with the fields of v2", withBody(v2, strings.Replace(v2.body, vosconform.RecordsV2, vosconform.Records, 1)), false, "not in the contract", 0},
+		{"v3", withBody(v1, strings.Replace(v1.body, vosconform.Records, "vos-records.v3", 1)), false, "neither", 1},
+		{"no contract", withBody(v1, `{"module":"ref","records":[]}`), false, "contract missing", 1},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -212,6 +214,9 @@ func TestRecordIDs(t *testing.T) {
 			}
 			if !strings.Contains(all, tc.fails) {
 				t.Fatalf("failures %q, want %q in them", all, tc.fails)
+			}
+			if tc.errs != 0 && len(r.errs) != tc.errs {
+				t.Fatalf("failures %q, want %d", all, tc.errs)
 			}
 		})
 	}

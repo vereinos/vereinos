@@ -537,7 +537,12 @@ func TestVosRecordsV2(t *testing.T) {
 		t.Fatalf("contract %q, %d measures", out.Contract, len(out.TOMs))
 	}
 	transfers := map[string]string{"map-tiles": "IMKEREI_MAP_TILES", "geocoder": "IMKEREI_GEOCODER"}
+	// Records whose recipients say "Nobody" name no category either.
+	nobody := map[string]bool{"inspection_deletions": true, "sessions": true}
 	for _, rec := range out.Records {
+		if nobody[rec.ID] && (rec.Categories == nil || len(rec.Categories) != 0) {
+			t.Errorf("record %s: categories %v, want []", rec.ID, rec.Categories)
+		}
 		setting, ok := transfers[rec.ID]
 		if !ok {
 			if len(rec.Transfers) != 0 || (len(rec.Categories) != 0 && !slices.Equal(rec.Categories, []string{"internal"})) {

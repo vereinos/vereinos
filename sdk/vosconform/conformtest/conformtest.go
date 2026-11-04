@@ -136,7 +136,8 @@ type reporter interface {
 	Errorf(format string, args ...any)
 }
 
-// jsonAnswer checks status, the headers of the contract and the schema.
+// jsonAnswer checks status, the headers of the contract and the schema;
+// an empty contract skips the schema.
 func jsonAnswer(t reporter, a answer, what string, status int, contract string) bool {
 	t.Helper()
 	ok := true
@@ -153,6 +154,9 @@ func jsonAnswer(t reporter, a answer, what string, status int, contract string) 
 			t.Errorf("%s: %s = %q, want %q", what, k, got, v)
 			ok = false
 		}
+	}
+	if contract == "" {
+		return ok
 	}
 	if err := vosconform.Validate(contract, []byte(a.body)); err != nil {
 		t.Errorf("%s: %v", what, err)
@@ -175,7 +179,8 @@ func recordIDs(t reporter, a answer, opts Options) []string {
 	switch {
 	case err != nil:
 		t.Errorf("%s: %v", what, err)
-		contract = vosconform.RecordsV2
+		jsonAnswer(t, a, what, http.StatusOK, "")
+		return nil
 	case opts.RequireRecordsV2 && contract != vosconform.RecordsV2:
 		t.Errorf("%s: contract %s, want %s", what, contract, vosconform.RecordsV2)
 	}

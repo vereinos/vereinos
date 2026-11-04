@@ -140,7 +140,7 @@ Das Go-Paket `sdk/vosconform` (nur Standardbibliothek, von Modulen importierbar)
 ```go
 conformtest.Run(t, call, conformtest.Options{
 	ModuleID: "imkerei", Subject: anna, UnknownSubject: "never-seen",
-	Retained:     []string{"medicine_record_holds"},
+	Retained:         []string{"medicine_record_holds"},
 	RetainedData:     map[string][]string{"medicine_record_holds": {"heldMedicineRecords"}},
 	RequireRecordsV2: true,
 })

@@ -532,8 +532,8 @@ var (
 		En: "OpenStreetMap Foundation (tile host tile.openstreetmap.org)",
 	}
 	mapTilesDetails = i18n{
-		De: "Angemessenheitsbeschluss der EU-Kommission für das Vereinigte Königreich. Gilt für den Standard-Kachel-Host; stellt der Verein über IMKEREI_MAP_TILES einen anderen Host ein, braucht dieser eigene Angaben (mit off gibt es keine Übermittlung). Der Browser lädt Kartenbilder nur nach einem Klick.",
-		En: "Adequacy decision of the European Commission for the United Kingdom. Applies to the default tile host; if the club sets another host through IMKEREI_MAP_TILES, that host needs its own details (with off there is no transfer). The browser loads map images only after a click.",
+		De: "Angemessenheitsbeschluss der EU-Kommission für das Vereinigte Königreich. Gilt für den Standard-Kachel-Host; stellt der Verein über IMKEREI_MAP_TILES einen anderen Host ein, braucht dieser eigene Angaben (mit off gibt es keine Übermittlung). Der Browser lädt Kartenbilder nur nach einem Klick. Die OSMF liefert die Kacheln über das CDN Fastly (USA) aus; siehe Datenschutzerklärung der OSMF.",
+		En: "Adequacy decision of the European Commission for the United Kingdom. Applies to the default tile host; if the club sets another host through IMKEREI_MAP_TILES, that host needs its own details (with off there is no transfer). The browser loads map images only after a click. The OSMF delivers the tiles through the CDN Fastly (USA); see the privacy policy of the OSMF.",
 	}
 	geocoderRecipient = i18n{
 		De: "OpenStreetMap Foundation (Geocoder Nominatim, nominatim.openstreetmap.org)",
@@ -635,7 +635,7 @@ var (
 		},
 		{
 			ID: "inspection_deletions", Storage: "inspection_deletions", Subjects: members, LegalBasis: contract, RetentionDays: days(30),
-			RecipientCategories: internalOnly,
+			RecipientCategories: noRecipients,
 			Recipients:          i18n{De: "Niemand; nur das Modul prüft damit eine Wiederholung", En: "Nobody; only the module checks a repeat with it"},
 			Purpose: i18n{
 				De: "Grabsteine gelöschter Durchsichten: doppeltes Senden einer Löschung ohne Netz (Warteschlange des Geräts) erkennen",
