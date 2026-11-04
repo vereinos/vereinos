@@ -104,6 +104,7 @@
     "signedOutText": "Signed out of the chat. You are still signed in to the club.",
     "signInAgain": "Sign in again",
     "logoutFailed": "Signing out did not work. The session may stay valid on this device for up to an hour.",
-    "retryLogout": "Try again"
+    "retryLogout": "Try again",
+    "retryingLogout": "Trying again …"
   }
 }

@@ -10,7 +10,8 @@ export interface MenuItem {
 
 /**
  * A menu behind ⋮: label names the button, items are its entries. Keys as
- * in the WAI-ARIA "Menu Button" pattern: ↓/↑ move to the next or previous
+ * in the WAI-ARIA "Menu Button" pattern: on the closed button ↓/↑ open the
+ * menu at the first or last entry; inside, ↓/↑ move to the next or previous
  * entry and wrap around, Home/End go to the first or last, Escape closes
  * and returns to the button, Tab closes. Only the focused entry is in the
  * tab order (roving tabIndex).
@@ -42,8 +43,15 @@ export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
       if (e.key === 'Escape') button.current?.focus();
       return;
     }
-    if (!open || items.length === 0) return;
+    if (items.length === 0) return;
     const last = items.length - 1;
+    if (!open) {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      setActive(e.key === 'ArrowDown' ? 0 : last);
+      setOpen(true);
+      return;
+    }
     const next = new Map([
       ['ArrowDown', active === last ? 0 : active + 1],
       ['ArrowUp', active === 0 ? last : active - 1],

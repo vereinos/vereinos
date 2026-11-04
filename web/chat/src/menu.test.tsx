@@ -10,7 +10,7 @@ afterEach(() => {
   unmount = null;
 });
 
-async function renderMenu() {
+async function renderMenu({ open = true } = {}) {
   const selected = vi.fn();
   const container = document.createElement('div');
   document.body.append(container);
@@ -25,7 +25,7 @@ async function renderMenu() {
   );
   unmount = () => act(() => root.unmount());
   const toggle = container.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement;
-  await act(async () => toggle.click());
+  if (open) await act(async () => toggle.click());
   const items = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
   return { container, toggle, items, selected };
 }
@@ -52,6 +52,27 @@ describe('menu keys', () => {
     await key(document.activeElement, 'End');
     expect(focused()).toBe('Drei');
     expect(items.map((i) => i.tabIndex)).toEqual([-1, -1, 0]);
+  });
+
+  it.each([
+    ['ArrowDown', 'Eins'],
+    ['ArrowUp', 'Drei'],
+  ])('%s on the closed button opens the menu at %s', async (k, entry) => {
+    const { container, toggle } = await renderMenu({ open: false });
+    toggle.focus();
+    expect(container.querySelector('[role="menu"]')).toBeNull();
+    await key(toggle, k);
+    expect(container.querySelector('[role="menu"]')).not.toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(focused()).toBe(entry);
+  });
+
+  it('other keys on the closed button leave the menu closed', async () => {
+    const { container, toggle } = await renderMenu({ open: false });
+    toggle.focus();
+    await key(toggle, 'Home');
+    expect(container.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(toggle);
   });
 
   it('Escape closes and gives the focus back to the button', async () => {

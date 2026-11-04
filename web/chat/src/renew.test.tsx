@@ -193,6 +193,34 @@ describe('sign out', () => {
     expect(r.container.querySelector('[role="alert"]')).not.toBeNull();
   });
 
+  it('"Erneut versuchen" shows that it is busy while the logout runs', async () => {
+    let release: (r: Response) => void = () => {};
+    let calls = 0;
+    stubApi({
+      'POST /logout': () => {
+        calls++;
+        if (calls === 1) return json({ error: 'internal' }, 500);
+        return new Promise<Response>((resolve) => (release = resolve));
+      },
+    });
+    const r = await renderApp();
+    await click(button(r.container, 'Weitere Optionen'));
+    await click(r.container.querySelector('[role="menuitem"]'));
+    const retry = button(r.container, 'Erneut versuchen');
+    expect(retry.getAttribute('aria-busy')).toBe('false');
+    retry.focus();
+    await click(retry);
+    expect(retry.textContent).toBe('Wird erneut versucht …');
+    expect(retry.getAttribute('aria-busy')).toBe('true');
+    expect(retry.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(retry);
+    await click(retry);
+    expect(calls).toBe(2);
+    release(json(null, 204));
+    await flush();
+    expect(r.container.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('a successful logout shows no notice', async () => {
     stubApi();
     const r = await renderApp();

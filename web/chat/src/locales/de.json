@@ -104,6 +104,7 @@
     "signedOutText": "Abgemeldet aus dem Chat. Im Verein bist du weiter angemeldet.",
     "signInAgain": "Wieder anmelden",
     "logoutFailed": "Die Abmeldung hat nicht geklappt. Auf diesem Gerät kann die Sitzung noch bis zu einer Stunde gültig bleiben.",
-    "retryLogout": "Erneut versuchen"
+    "retryLogout": "Erneut versuchen",
+    "retryingLogout": "Wird erneut versucht …"
   }
 }

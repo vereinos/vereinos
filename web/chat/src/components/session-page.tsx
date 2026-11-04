@@ -16,6 +16,7 @@ export function SessionPage({ kind }: { kind: 'expired' | 'signed-out' }) {
   useEffect(() => heading.current?.focus(), [kind]);
   const expired = kind === 'expired';
   const retry = async () => {
+    if (retrying) return;
     setRetrying(true);
     await store.retryLogout();
     setRetrying(false);
@@ -33,8 +34,15 @@ export function SessionPage({ kind }: { kind: 'expired' | 'signed-out' }) {
           <p role="alert" className="text-error text-body-medium">
             {t('session.logoutFailed')}
           </p>
-          <Button type="button" variant="outline" disabled={retrying} onClick={() => void retry()}>
-            {t('session.retryLogout')}
+          {/* aria-disabled rather than disabled keeps the focus on the button. */}
+          <Button
+            type="button"
+            variant="outline"
+            aria-disabled={retrying}
+            aria-busy={retrying}
+            onClick={() => void retry()}
+          >
+            {t(retrying ? 'session.retryingLogout' : 'session.retryLogout')}
           </Button>
         </div>
       )}
