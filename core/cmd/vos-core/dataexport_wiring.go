@@ -61,7 +61,8 @@ func newDataExport(st *store.Store, cfg configView, key []byte, a *auth.Service,
 func exportSections(st *store.Store, ib *inbox.Service) []dataexport.Section {
 	return []dataexport.Section{
 		{Name: "inbox", Collect: func(ctx context.Context, p dataexport.Person) (any, []dataexport.SectionFile, error) {
-			// Deliveries go to members: an account without one has no inbox.
+			// Not AccountOnly: deliveries go to members, so a member without an
+			// account still has an inbox, while an account without a member has none.
 			if p.MemberID == "" {
 				return nil, nil, nil
 			}

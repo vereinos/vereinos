@@ -155,8 +155,8 @@ func TestSectionsInTheZip(t *testing.T) {
 
 	// Acceptance 6: titles appear as text only; e-mail says there is no log.
 	for file, texts := range map[string][]string{
-		"bericht.html": {"Kern: Postfach", "Dateien unvollständig", "kein Versandprotokoll", "Zustellung", "90 Tage ab Eingang"},
-		"report.html":  {"Core: inbox", "files incomplete", "no sending log", "90 days from arrival"},
+		"bericht.html": {"Kern: Grunddaten (Konto, Mitgliedschaft, Prüfprotokoll)</td><td>vollständig", "Kern: Postfach", "Dateien unvollständig", "kein Versandprotokoll", "Zustellung", "90 Tage ab Eingang"},
+		"report.html":  {"Core: basic data (account, membership, audit log)</td><td>complete", "Core: inbox", "files incomplete", "no sending log", "90 days from arrival"},
 	} {
 		html := string(entries[file])
 		if strings.Contains(strings.ToLower(html), "<script") || strings.Contains(html, "<b>") {

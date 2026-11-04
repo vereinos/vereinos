@@ -22,16 +22,29 @@ Wer im Verein ein Konto hat, fordert unter *Konto → Meine Daten* (`/konto/mein
    - **Mitglied ohne Konto:** Module werden nicht gefragt (sie kennen die Person nicht); der Bericht sagt das.
 3. **Abholen** (`ready`): 24 Stunden ab Fertigstellung (`expires_at`), beliebig oft, nur mit dem Konto, das den Auftrag gestartet hat (in jeder Sitzung dieses Kontos). Danach, nach *Jetzt löschen* (`DELETE`) und bei jedem Start des Kerns ist die Datei weg. Ein fehlgeschlagener Auftrag (`failed`, etwa wenn die Kern-Datenbank nicht antwortet) lässt sich neu anfordern.
 
-Der Stand je Modul und je Bereich des Kerns steht in der Oberfläche, im Bericht und in `manifest.json` (Bereiche kennen nur `ok`, `error`, `too_large` und `files_incomplete`):
+Der Stand je Modul und je Bereich des Kerns steht in der Oberfläche, im Bericht und in `manifest.json`.
+
+**Module:**
 
 | Status | Bedeutung |
 | --- | --- |
 | `ok` | vollständig |
 | `unreachable` | nicht erreichbar (Netz, Zeitlimit, gestoppt, keine Adresse) |
-| `error` | das Modul meldet einen Fehler nach `vos-error.v1`, etwa `unavailable`; der Code steht dabei. Bei einem Bereich des Kerns: er ließ sich nicht lesen und fehlt |
+| `error` | das Modul meldet einen Fehler nach `vos-error.v1`, etwa `unavailable`; der Code steht dabei |
 | `invalid` | Antwort verletzt den Vertrag oder nennt ein anderes Modul |
 | `too_large` | Export oder Dateien über den Grenzen; was passte, ist enthalten |
-| `files_incomplete` | mindestens eine Datei fehlt (Größe oder Prüfsumme stimmte nicht, Datei nicht angekommen oder Frist abgelaufen); bei einem Bereich des Kerns etwa ein beschädigtes PDF des Postfachs |
+| `files_incomplete` | mindestens eine Datei fehlt (Größe oder Prüfsumme stimmte nicht, Datei nicht angekommen oder Frist abgelaufen) |
+
+**Bereiche des Kerns** (Postfach, Benachrichtigungen, Push, Kalender, Schreibtisch und Kacheln, Zähler):
+
+| Status | Bedeutung |
+| --- | --- |
+| `ok` | vollständig |
+| `error` | der Bereich ließ sich nicht lesen und fehlt |
+| `too_large` | der Bereich ist über den Grenzen; was passte, ist enthalten |
+| `files_incomplete` | mindestens eine Datei fehlt, etwa ein beschädigtes PDF des Postfachs |
+
+Die Grunddaten (Konto, Mitgliedschaft, Prüfprotokoll) haben keinen eigenen Status: Sind sie nicht lesbar, endet der Auftrag mit `failed`. Im Bericht stehen sie deshalb immer als vollständig; der Teil `core` der API trägt den schlechtesten Status der Bereiche.
 
 Liefert ein Modul kein gültiges Verarbeitungsverzeichnis, nimmt der Kern die Daten trotzdem auf, und der Bericht sagt „Zwecke/Fristen nicht verfügbar“. Kein Modul wird still weggelassen.
 

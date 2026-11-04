@@ -1578,7 +1578,7 @@
       "forbidden": "Dafür fehlt dir die Berechtigung.",
       "generic": "Das hat nicht geklappt. Bitte versuche es erneut.",
       "rateLimited": "Du hast für diese Person in den letzten 24 Stunden schon drei Auskünfte angefordert. Die nächste kannst du ab {{time}} anfordern.",
-      "rateLimitedLater": "Du hast für diese Person in den letzten 24 Stunden schon drei Auskünfte angefordert. Versuche es später erneut."
+      "rateLimitedLater": "Du hast für diese Person in den letzten 24 Stunden schon drei Auskünfte angefordert. Das ist eine Wartezeit, kein Fehler: Die nächste kannst du 24 Stunden nach der ersten dieser drei anfordern."
     }
   }
 }
