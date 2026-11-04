@@ -111,6 +111,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Imkerei: Zeitzone des Vereins im Backend – 633377b – Nutzerdaten (Tagesgrenzen, Runde und Bestandsbuch-Jahr in `VOS_TIMEZONE`; Druck/CSV-Daten in Vereinszone; Store.Location())
 - [ ] SDK: Vertrag für /vos/export, /vos/erase, /vos/records (Teil a) – 5a354b9 – Nutzerdaten (DSGVO-Pflichtendpunkte beider Module in neuer Form: Export-Hülle mit `files`, Erase mit `retained`, Records mit `retention_days`; 405 bei falscher Methode; neues Paket `sdk/vosconform`)
 - [ ] Imkerei: Helfer sehen Halterin und Chargen, Link Futtersorten weg – 19a27a7 – Zugang und Nutzerdaten (Name der Halterin für Helfer aus dem Verzeichnis, serverseitig; neuer Endpunkt `/api/apiaries/{id}/treatment-lots` für OWNER/EDITOR; Verarbeitungsverzeichnis angepasst)
+- [ ] DSGVO: Auskunft als ZIP (#23, Teil a) – e723a85 – Zugang und Rechte, Nutzerdaten (neues Recht `core.privacy.manage`; Admin-Auskunft nur mit frischer Bestätigung; ZIP mit Daten aus Kern und Modulen, 24 h, 0600, nicht im Backup; Fristen und 8-GiB-Grenze)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -241,7 +242,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 
 ## Kern 3 – Daten, KI, Recht
 
-- [~] DSGVO: Auskunft (Art. 15) über Kern und alle Module via `/vos/export`, als ZIP mit lesbarem Bericht (#23) (job dsgvo-auskunft-587d)
+- [x] DSGVO: Auskunft (Art. 15) über Kern und alle Module via `/vos/export`, als ZIP mit lesbarem Bericht (#23) (job dsgvo-auskunft-587d) – Teil a erledigt, Teil b offen
+- [ ] DSGVO #23 Teil b: Kerndaten aus Postfach, Benachrichtigungen, Push, Kalender, Kacheln, Zählern und E-Mail-Protokoll in die Auskunft aufnehmen; Grenze je Person und Zeitraum (heute höchstens 8 laufende Aufträge vereinsweit, danach 503); Browserprüfung für Kern-Seiten (u. a. `/konto/meine-daten`) – danach #23 schließen
 - [~] DSGVO: Löschung (Art. 17) über Kern und alle Module via `/vos/erase`, mit Protokoll; im Kern-Speicher nach jeder Löschung `wal_checkpoint(TRUNCATE)` erzwingen, `busy≠0` gilt als gescheiterte Löschung (siehe `core/internal/store/doc.go`) (#24) (job dsgvo-loeschung-a541)
 - [ ] DSGVO: Verarbeitungsverzeichnis (Art. 30) aus Kern- und Modulbeiträgen (#25)
 - [ ] KI-Gateway: Aufgaben statt Modelle, Anbieter lokal (llama.cpp) und Cloud austauschbar, Pseudonymisierung vor dem Versand (#26)
