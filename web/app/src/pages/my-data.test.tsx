@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LANGUAGES } from '@/i18n';
-import { MY_DATA_PATH, parseExport } from '@/lib/data-export';
+import { getExport, MY_DATA_PATH, parseExport } from '@/lib/data-export';
 import { goTo } from '@/lib/reload';
 import { calls, click, flush, jsonResponse, renderApp, rightsOnly, settingsButton, stubApi } from '@/test/render';
 import { stubWebAuthn } from '@/test/webauthn';
@@ -25,6 +25,11 @@ const READY = job({
     { part: 'module', module: 'chat', status: 'error', error: 'unavailable' },
   ],
 });
+
+/** No report: the core answers 200 null. */
+const none = () => jsonResponse(null);
+/** No report from an older core (during an update): 404 not_found. */
+const oldNone = () => jsonResponse({ error: 'not_found' }, 404);
 
 /** An API that answers the GETs one after the other (the last repeats). */
 function exportApi(gets: (() => Response)[], extra: Record<string, (init?: RequestInit) => Response> = {}) {
@@ -60,7 +65,7 @@ describe('my data page', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const mock = stubApi({
       routes: exportApi(
-        [() => jsonResponse({ error: 'not_found' }, 404), () => jsonResponse(job({ status: 'running', done: 2 })), () => jsonResponse(READY)],
+        [none, () => jsonResponse(job({ status: 'running', done: 2 })), () => jsonResponse(READY)],
         { [`POST ${API}`]: () => jsonResponse(job(), 202) },
       ),
     });
@@ -139,7 +144,7 @@ describe('my data page', () => {
   });
 
   it('says so when a report exists already and when loading fails', async () => {
-    const gets = [() => jsonResponse({ error: 'not_found' }, 404), () => jsonResponse({ error: 'not_found' }, 404)];
+    const gets = [none, none];
     stubApi({ routes: exportApi(gets, { [`POST ${API}`]: () => jsonResponse({ error: 'exists' }, 409) }) });
     let app = await renderApp({ path: MY_DATA_PATH });
     await flush();
@@ -160,7 +165,7 @@ describe('my data page', () => {
     ['en', 'You can request the next one from ', 'Request report'],
   ] as const)('says from when the next report can be requested after 429 (%s)', async (language, text, request) => {
     stubApi({
-      routes: exportApi([() => jsonResponse({ error: 'not_found' }, 404)], {
+      routes: exportApi([none], {
         [`POST ${API}`]: () =>
           new Response(JSON.stringify({ error: 'rate_limited' }), {
             status: 429,
@@ -191,13 +196,35 @@ describe('my data page', () => {
   });
 
   it('is linked from the account menu next to security', async () => {
-    stubApi({ routes: exportApi([() => jsonResponse({ error: 'not_found' }, 404)]) });
+    stubApi({ routes: exportApi([none]) });
     const app = await renderApp({ path: '/' });
     await flush();
     await click(settingsButton(app.container));
     const links = [...app.container.querySelectorAll('[role="dialog"] a')].map((a) => a.getAttribute('href'));
     expect(links).toContain(MY_DATA_PATH);
     expect(links.indexOf(MY_DATA_PATH)).toBe(links.indexOf('/konto/sicherheit') + 1);
+  });
+
+  it.each([
+    ['200 null', none],
+    ['404 not_found of an older core', oldNone],
+  ])('shows the empty state with the request button for %s', async (_, answer) => {
+    stubApi({ routes: exportApi([answer]) });
+    const app = await renderApp({ path: MY_DATA_PATH });
+    await flush();
+    button(main(app.container), 'Auskunft anfordern');
+    expect(main(app.container).querySelector('[role="alert"]')).toBeNull();
+    expect(main(app.container).textContent).not.toContain('Auskunft angefordert');
+    app.root.unmount();
+  });
+
+  it.each([
+    ['200 null', none],
+    ['404 not_found of an older core', oldNone],
+  ])('getExport gives null for %s', async (_, answer) => {
+    stubApi({ routes: { [`GET ${API}`]: answer, [`GET ${API}/members/m-1`]: answer } });
+    expect(await getExport()).toBeNull();
+    expect(await getExport('m-1')).toBeNull();
   });
 
   it('reads the API defensively', () => {
@@ -263,7 +290,7 @@ describe('data access report on the member page', () => {
       routes: {
         ...r.routes,
         'GET /api/v1/members/m-1': () => jsonResponse(MEMBER),
-        [`GET ${MEMBER_API}`]: () => jsonResponse({ error: 'not_found' }, 404),
+        [`GET ${MEMBER_API}`]: none,
         [`POST ${MEMBER_API}`]: () => (r.fresh() ? jsonResponse(job(), 202) : jsonResponse({ error: 'reauth_required' }, 403)),
       },
     });

@@ -10,12 +10,31 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
  * Throws ApiError with the core's error code, 'network', 'aborted' (signal)
  * or 'invalid_response'. Times out after timeoutMs (15 seconds by default).
  */
-export async function apiCall(
+export function apiCall(
   method: Method,
   url: string,
   body?: unknown,
   signal?: AbortSignal,
   timeoutMs = TIMEOUT_MS,
+): Promise<unknown> {
+  return send(method, url, body, signal, timeoutMs, false);
+}
+
+/**
+ * GET like apiCall, for an API whose answer is the JSON null in an empty
+ * state: returns null then instead of throwing 'invalid_response'.
+ */
+export function apiGetOrNull(url: string, signal?: AbortSignal): Promise<unknown> {
+  return send('GET', url, undefined, signal, TIMEOUT_MS, true);
+}
+
+async function send(
+  method: Method,
+  url: string,
+  body: unknown,
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+  nullable: boolean,
 ): Promise<unknown> {
   // An abort that already happened fires no event, so the listener below would miss it.
   if (signal?.aborted) throw new ApiError(0, 'aborted');
@@ -42,8 +61,10 @@ export async function apiCall(
     }
     if (res.status === 204) return null;
     let data: unknown = null;
+    let parsed = false;
     try {
       data = await res.json();
+      parsed = true;
     } catch {
       // handled below
     }
@@ -56,7 +77,7 @@ export async function apiCall(
         parseRetryAfter(res.headers?.get('Retry-After')),
       );
     }
-    if (data === null) throw new ApiError(res.status, 'invalid_response');
+    if (data === null && !(nullable && parsed)) throw new ApiError(res.status, 'invalid_response');
     return data;
   } finally {
     clearTimeout(timer);

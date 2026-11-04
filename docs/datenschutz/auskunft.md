@@ -74,7 +74,7 @@ Einträge entstehen nur aus festen Namen, Modul-IDs nach dem Muster des Manifest
 | Aufruf | Antwort |
 | --- | --- |
 | `POST /api/v1/data-export` | `202` mit Status, `409 exists`, wenn schon ein Auftrag besteht, `429 rate_limited` mit `Retry-After` nach 3 Starts in 24 Stunden, `503 storage_full`, wenn kein Platz ist |
-| `GET /api/v1/data-export` | `200` mit Status, `404 not_found` ohne eigenen Auftrag |
+| `GET /api/v1/data-export` | `200` mit Status, `200` mit `null` ohne eigenen Auftrag (kein Auftrag ist ein normaler Zustand, Browser melden jede 4xx-Antwort als Fehler) |
 | `DELETE /api/v1/data-export` | `204`, `404 not_found` |
 | `GET /api/v1/data-export/download` | die ZIP-Datei mit `Content-Disposition: attachment; filename="auskunft-JJJJ-MM-TT.zip"`, `404 not_found`, wenn nichts abholbereit ist |
 | dieselben unter `/api/v1/data-export/members/{id}` | für das Mitglied `{id}`, Recht `core.privacy.manage` (`403 forbidden`); unbekanntes Mitglied `404 not_found`. `POST` und `GET …/download` verlangen zusätzlich eine frisch bestätigte Sitzung (`403 reauth_required`) |
