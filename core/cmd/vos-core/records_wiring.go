@@ -15,9 +15,9 @@ import (
 // newRecords builds the record of processing activities
 // (docs/datenschutz/verzeichnis.md): the same modules as the access report,
 // asked for /vos/records with call tokens of the OIDC signing key, which
-// oidc.New has made by now. Only the name of the club comes from the core
-// data.
-func newRecords(st *store.Store, publicURL string, key []byte, cl *club.Service) (*ropa.Builder, error) {
+// oidc.New has made by now. From the core data come only the name of the
+// club and the details of the controller.
+func newRecords(st *store.Store, publicURL string, key []byte, cl *club.Service, ctrl *ropa.ControllerService) (*ropa.Builder, error) {
 	signer, err := oidc.NewCallSigner(context.Background(), st, oidc.CallSignerOptions{PublicURL: publicURL, Key: key})
 	if err != nil {
 		return nil, fmt.Errorf("record of processing activities: %w", err)
@@ -39,6 +39,7 @@ func newRecords(st *store.Store, publicURL string, key []byte, cl *club.Service)
 			c, err := cl.Get(ctx)
 			return c.Name, err
 		},
-		Logger: slog.Default(),
+		Controller: ctrl.Get,
+		Logger:     slog.Default(),
 	})
 }

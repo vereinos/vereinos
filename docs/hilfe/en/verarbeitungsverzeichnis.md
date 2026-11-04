@@ -9,7 +9,7 @@ Every club that processes personal data must keep a record of its processing act
 - **Per processing:** purpose, data subjects, data categories, legal basis, recipients, retention and storage.
 - **Measures:** what VereinOS does to protect the data, such as encryption, sign-in with passkey, rights, audit log and encrypted backups.
 
-Names of members or accounts are not in it, only the name of the club.
+Names of members or accounts are not in it. The head holds only the name of the club and the details of the controller you enter yourselves (see below).
 
 ## When a module is missing {#fehlende-module}
 
@@ -17,7 +17,16 @@ If a module does not answer in time or gives no valid details, the page names it
 
 ## Details of the controller {#verantwortlicher}
 
-The record includes the name and contact of the club, its representation (the board) and, if you have one, the data protection officer. So far VereinOS only knows the name of the club. The printout has blank lines for address, representation and data protection officer that you fill in by hand.
+The record includes the name and contact of the club, its representation (the board) and, if you have one, the data protection officer. If any of it is missing, the page shows a note at the top listing the missing details.
+
+- Choose **Add details** (once everything is filled in: **Edit details**). A form opens.
+- Enter the **address**, the **representation** (for example the board members with their role) and the **contact** (email address or phone). Address and representation may have several lines.
+- For the **data protection officer**, choose "Designated" and enter name and contact, or "Not designated". The record then says "No data protection officer designated".
+- **Save** puts the details on the page, in the printout and in the downloads. **Cancel** closes the form without changing anything; the note then stays until you add the details.
+
+You change the name of the club in the club settings. Whatever you have not entered yet appears as a blank line in the printout and the Markdown file, to fill in by hand.
+
+The details name persons. Only authorised people can see them, and VereinOS overwrites them with every change. Who changed which detail and when is in the audit log, without the content.
 
 ## Print and download {#herunterladen}
 

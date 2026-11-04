@@ -1,18 +1,23 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Download, Printer, TriangleAlert } from 'lucide-react';
+import { Download, Pencil, Printer, TriangleAlert } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { ControllerDialog } from '@/components/controller-dialog';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { wrapButtonClass } from '@/components/wrap-button';
+import { CLUB_PATH } from '@/lib/admin';
 import { helpHref } from '@/lib/help';
 import { MODULES_PATH } from '@/lib/modules';
 import {
   downloadUrl,
   getRegister,
+  missingOf,
   recordsLang,
+  type ControllerDetails,
   type ModulePart,
   type ProcessingRecord,
   type RecordsLang,
@@ -24,12 +29,26 @@ import { LoadError, useLoad } from './admin-inbox';
  * The record of processing activities (/verwaltung/verarbeitungsverzeichnis):
  * the processings of the core and of every installed module in the language
  * of the page, the measures of the core, and print and download. Modules
- * whose part is missing are named at the top. A view only, no wizard.
+ * whose part is missing are named at the top. The details of the
+ * controller in the head are kept in a dialog, opened only on request; no
+ * wizard.
  */
 export function AdminRecordsPage() {
   const { t, i18n } = useTranslation();
   const lang = recordsLang(i18n.language);
-  const [register, reload] = useLoad((signal) => getRegister(lang, signal), [lang]);
+  const [register, reload, setRegister] = useLoad((signal) => getRegister(lang, signal), [lang]);
+  const [editing, setEditing] = useState(false);
+
+  // The saved details show at once; the register is then fetched anew
+  // in the background, without unmounting the page (the focus stays).
+  function saved(details: ControllerDetails) {
+    setEditing(false);
+    if (register.state !== 'ready') return;
+    setRegister({ ...register.value, controller: details, missing: missingOf(register.value.clubName, details) });
+    getRegister(lang).then(setRegister, () => {
+      // Keeps what was just saved; the next visit loads anew.
+    });
+  }
 
   if (register.state === 'forbidden') return <Forbidden />;
   // dateStyle cannot name the zone; the downloads are in UTC, the page in local time.
@@ -79,21 +98,55 @@ export function AdminRecordsPage() {
               {t('records.controller.title')}
             </h2>
             <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-body-large medium:grid-cols-[auto_1fr]">
-              <dt className="font-medium">{t('records.controller.club')}</dt>
-              <dd className="wrap-anywhere" data-club="">
-                {register.value.clubName}
-              </dd>
+              <Detail label={t('records.controller.club')} value={register.value.clubName} name="club" />
               <dt className="font-medium">{t('records.controller.generated')}</dt>
               <dd>
                 <time dateTime={register.value.generatedAt.toISOString()}>{time.format(register.value.generatedAt)}</time>
               </dd>
-              {(['address', 'representation', 'dpo'] as const).map((k) => (
-                <BlankLine key={k} label={t(`records.controller.${k}`)} />
-              ))}
+              <Detail label={t('records.controller.address')} value={register.value.controller.address} name="address" />
+              <Detail label={t('records.controller.representation')} value={register.value.controller.representation} name="representation" />
+              <Detail label={t('records.controller.contact')} value={register.value.controller.contact} name="contact" />
+              <Detail
+                label={t('records.controller.dpo')}
+                value={
+                  register.value.controller.dpoAppointed === null
+                    ? ''
+                    : register.value.controller.dpoAppointed
+                      ? register.value.controller.dpoContact
+                      : t('records.controller.noDpo')
+                }
+                name="dpo"
+              />
             </dl>
-            <p role="note" className="rounded-medium bg-tertiary-container p-3 text-body-medium text-on-tertiary-container print:hidden">
-              <span className="font-medium">{t('records.controller.fillTitle')}</span> {t('records.controller.fillText')}
-            </p>
+            <div className="flex flex-col items-start gap-3 print:hidden">
+              {register.value.missing.length > 0 && (
+                <div role="note" data-controller-missing="" className="self-stretch rounded-medium bg-tertiary-container p-3 text-body-medium text-on-tertiary-container">
+                  <p className="font-medium">{t('records.controller.missingTitle')}</p>
+                  <ul className="list-disc ps-6">
+                    {register.value.missing.map((k) => (
+                      <li key={k}>{t(`records.controller.missingKey.${k}`)}</li>
+                    ))}
+                  </ul>
+                  <p>
+                    {t('records.controller.missingText')}
+                    {register.value.missing.includes('club_name') && (
+                      <>
+                        {' '}
+                        <Link to={CLUB_PATH} className="underline">
+                          {t('records.controller.toClub')}
+                        </Link>
+                      </>
+                    )}
+                  </p>
+                </div>
+              )}
+              {/* One button in both states, so the focus can come back to it after saving. */}
+              <Button variant="outline" className={wrapButtonClass} onClick={() => setEditing(true)}>
+                <Pencil aria-hidden="true" />
+                {t(register.value.missing.length > 0 ? 'records.controller.fill' : 'records.controller.edit')}
+              </Button>
+            </div>
+            <ControllerDialog open={editing} initial={register.value.controller} onClose={() => setEditing(false)} onSaved={saved} />
           </section>
 
           {missing.length > 0 && (
@@ -151,10 +204,23 @@ export function AdminRecordsPage() {
   );
 }
 
-/** A line of the controller the club fills in by hand: only on paper. */
-function BlankLine({ label }: { label: string }) {
+/** A detail of the head: its value over as many lines as it has, else a blank line on paper. */
+function Detail({ label, value, name }: { label: string; value: string; name: string }) {
+  if (value.trim() === '') return <BlankLine label={label} name={name} />;
   return (
-    <div className="hidden print:contents" data-blank="">
+    <>
+      <dt className="font-medium">{label}</dt>
+      <dd className="whitespace-pre-line wrap-anywhere" data-detail={name}>
+        {value}
+      </dd>
+    </>
+  );
+}
+
+/** A line of the controller the club fills in by hand: only on paper. */
+function BlankLine({ label, name }: { label: string; name: string }) {
+  return (
+    <div className="hidden print:contents" data-blank={name}>
       <dt className="font-medium">{label}</dt>
       <dd className="min-h-8 border-b border-outline" />
     </div>

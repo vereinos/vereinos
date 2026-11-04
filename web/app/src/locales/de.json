@@ -581,7 +581,7 @@
       "core_system_read": "Domain und Zertifikate ansehen und prüfen",
       "core_inbox_manage": "Postfach verwalten: Druckliste, Zustellprotokolle, Dokumente und Einwilligungen vom Papierformular",
       "core_modules_manage": "Module installieren und entfernen, auf Wunsch mit ihren Daten",
-      "core_privacy_manage": "Datenschutzanfragen bearbeiten: Auskunft über die Daten eines Mitglieds anfordern und herunterladen, Verarbeitungsverzeichnis ansehen"
+      "core_privacy_manage": "Datenschutzanfragen bearbeiten: Auskunft über die Daten eines Mitglieds anfordern und herunterladen, Verarbeitungsverzeichnis ansehen und die Angaben zum Verantwortlichen pflegen"
     },
     "account": {
       "label": "Rollen",
@@ -1680,7 +1680,7 @@
   },
   "records": {
     "title": "Verarbeitungsverzeichnis",
-    "intro": "Das Verzeichnis nach Art. 30 DSGVO, das der Vorstand führen und der Aufsichtsbehörde auf Anfrage vorlegen muss. Der Kern stellt es bei jedem Aufruf neu aus seinen eigenen Angaben und denen aller installierten Module zusammen. Personenbezogene Daten stehen nicht darin.",
+    "intro": "Das Verzeichnis nach Art. 30 DSGVO, das der Vorstand führen und der Aufsichtsbehörde auf Anfrage vorlegen muss. Der Kern stellt es bei jedem Aufruf neu aus seinen eigenen Angaben und denen aller installierten Module zusammen. Außer den Angaben zum Verantwortlichen stehen keine personenbezogenen Daten darin.",
     "print": "Drucken",
     "downloadMarkdown": "Markdown herunterladen",
     "downloadJson": "JSON herunterladen",
@@ -1693,8 +1693,41 @@
       "address": "Anschrift",
       "representation": "Vertretung (Vorstand nach § 26 BGB)",
       "dpo": "Datenschutzbeauftragter",
-      "fillTitle": "Angaben zum Verantwortlichen ergänzen:",
-      "fillText": "Anschrift, Vertretung und Datenschutzbeauftragten kennt VereinOS noch nicht. Im Druck erscheinen dafür leere Zeilen zum Ausfüllen."
+      "contact": "Kontakt",
+      "noDpo": "Kein Datenschutzbeauftragter benannt",
+      "missingTitle": "Es fehlen noch Angaben zum Verantwortlichen:",
+      "missingKey": {
+        "club_name": "Name des Vereins",
+        "address": "Anschrift",
+        "representation": "Vertretung",
+        "contact": "Kontakt",
+        "dpo": "Ob ein Datenschutzbeauftragter benannt ist"
+      },
+      "missingText": "Ergänze sie hier, dann stehen sie auf der Seite, im Ausdruck und in den Downloads. Bis dahin erscheinen im Druck leere Zeilen zum Ausfüllen.",
+      "toClub": "Den Namen des Vereins änderst du in den Vereinseinstellungen.",
+      "fill": "Angaben ergänzen",
+      "edit": "Angaben bearbeiten",
+      "dialogTitle": "Angaben zum Verantwortlichen",
+      "dialogIntro": "Diese Angaben stehen im Kopf des Verzeichnisses (Art. 30 Abs. 1 lit. a DSGVO). Sie nennen Personen und sind nur für Berechtigte sichtbar.",
+      "addressHint": "Postanschrift des Vereins, gern über mehrere Zeilen.",
+      "representationHint": "Wer den Verein vertritt, etwa die Vorstandsmitglieder nach § 26 BGB mit ihrer Funktion.",
+      "contactHint": "E-Mail-Adresse oder Telefonnummer, unter der der Verein erreichbar ist.",
+      "dpoAppointed": "Benannt",
+      "dpoNotAppointed": "Nicht benannt",
+      "dpoContact": "Name und Kontakt des Datenschutzbeauftragten",
+      "dpoContactHint": "Etwa Name, E-Mail-Adresse und Telefonnummer.",
+      "save": "Speichern",
+      "saving": "Wird gespeichert …",
+      "cancel": "Abbrechen",
+      "checkFields": "Bitte prüfe die markierten Felder.",
+      "forbidden": "Dir fehlt das Recht, diese Angaben zu ändern.",
+      "saveError": "Die Angaben ließen sich nicht speichern. Versuche es erneut.",
+      "errors": {
+        "required": "Bitte ausfüllen.",
+        "too_long": "Der Text ist zu lang. Bitte kürze ihn.",
+        "invalid_chars": "Der Text enthält unzulässige Zeichen, etwa Steuerzeichen.",
+        "unknown": "Diese Eingabe ist ungültig."
+      }
     },
     "missing": {
       "title_one": "{{count}} Modul fehlt im Verzeichnis",

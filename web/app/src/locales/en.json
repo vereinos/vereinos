@@ -581,7 +581,7 @@
       "core_system_read": "View and check the domain and certificates",
       "core_inbox_manage": "Manage the inbox: print list, delivery records, documents and consents from paper forms",
       "core_modules_manage": "Install and remove modules, with their data if asked",
-      "core_privacy_manage": "Handle data protection requests: request and download the data access report of a member, view the record of processing activities"
+      "core_privacy_manage": "Handle data protection requests: request and download the data access report of a member, view the record of processing activities and maintain the details of the controller"
     },
     "account": {
       "label": "Roles",
@@ -1680,7 +1680,7 @@
   },
   "records": {
     "title": "Record of processing activities",
-    "intro": "The record under Art. 30 GDPR that the board must keep and show the supervisory authority on request. The core puts it together anew on every call from its own details and those of every installed module. It holds no personal data.",
+    "intro": "The record under Art. 30 GDPR that the board must keep and show the supervisory authority on request. The core puts it together anew on every call from its own details and those of every installed module. Apart from the details of the controller it holds no personal data.",
     "print": "Print",
     "downloadMarkdown": "Download Markdown",
     "downloadJson": "Download JSON",
@@ -1693,8 +1693,41 @@
       "address": "Address",
       "representation": "Representation (board)",
       "dpo": "Data protection officer",
-      "fillTitle": "Add the details of the controller:",
-      "fillText": "VereinOS does not know address, representation and data protection officer yet. The printout has blank lines to fill in."
+      "contact": "Contact",
+      "noDpo": "No data protection officer designated",
+      "missingTitle": "Some details of the controller are still missing:",
+      "missingKey": {
+        "club_name": "Name of the club",
+        "address": "Address",
+        "representation": "Representation",
+        "contact": "Contact",
+        "dpo": "Whether a data protection officer is designated"
+      },
+      "missingText": "Add them here, then they appear on the page, in the printout and in the downloads. Until then the printout has blank lines to fill in.",
+      "toClub": "You change the name of the club in the club settings.",
+      "fill": "Add details",
+      "edit": "Edit details",
+      "dialogTitle": "Details of the controller",
+      "dialogIntro": "These details stand in the head of the record (Art. 30(1)(a) GDPR). They name persons and only authorised people can see them.",
+      "addressHint": "Postal address of the club, over several lines if you like.",
+      "representationHint": "Who represents the club, for example the board members with their role.",
+      "contactHint": "Email address or phone number at which the club can be reached.",
+      "dpoAppointed": "Designated",
+      "dpoNotAppointed": "Not designated",
+      "dpoContact": "Name and contact of the data protection officer",
+      "dpoContactHint": "For example name, email address and phone number.",
+      "save": "Save",
+      "saving": "Saving …",
+      "cancel": "Cancel",
+      "checkFields": "Please check the marked fields.",
+      "forbidden": "You lack the right to change these details.",
+      "saveError": "The details could not be saved. Please try again.",
+      "errors": {
+        "required": "Please fill in.",
+        "too_long": "The text is too long. Please shorten it.",
+        "invalid_chars": "The text contains characters that are not allowed, such as control characters.",
+        "unknown": "This input is invalid."
+      }
     },
     "missing": {
       "title_one": "{{count}} module is missing from the record",

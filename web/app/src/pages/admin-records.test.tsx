@@ -1,9 +1,11 @@
+import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { LANGUAGES } from '@/i18n';
-import { RECORDS_PATH, downloadUrl, recordsLang } from '@/lib/records';
+import { RECORDS_PATH, downloadUrl, missingOf, recordsLang } from '@/lib/records';
 import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, stubApi } from '@/test/render';
 
 const API = '/api/v1/privacy/records';
+const CONTROLLER_API = '/api/v1/privacy/controller';
 const text = (s: string) => ({ de: `${s} (de)`, en: `${s} (en)` });
 const record = (id: string, purpose: string) => ({
   id,
@@ -19,7 +21,15 @@ const record = (id: string, purpose: string) => ({
 const REGISTER = {
   generated_at: '2026-11-04T09:30:00Z',
   lang: 'de',
-  controller: { club_name: 'Imkerverein Musterstadt' },
+  controller: {
+    club_name: 'Imkerverein Musterstadt',
+    address: '',
+    representation: '',
+    contact: '',
+    dpo_appointed: null,
+    dpo_contact: '',
+    missing: ['address', 'representation', 'contact', 'dpo'],
+  },
   core: { contract: 'vos-records.v1', module: 'core', records: [record('members', 'Mitgliederverwaltung'), record('backups', 'Wiederherstellung')] },
   modules: [
     { id: 'chat', name: 'Chat', status: 'unreachable', records: [] },
@@ -29,6 +39,16 @@ const REGISTER = {
 };
 
 const main = (c: HTMLElement) => c.querySelector('main')!;
+const button = (root: Element, text: string) => [...root.querySelectorAll('button')].find((b) => b.textContent === text) ?? null;
+
+async function type(el: Element | null, value: string) {
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) throw new Error('field not found');
+  await act(async () => {
+    const proto = el instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
 
 describe('record of processing activities page', () => {
   it('shows the core and the modules, warns about the missing one and links the downloads', async () => {
@@ -39,8 +59,22 @@ describe('record of processing activities page', () => {
     const page = main(app.container);
     expect(app.container.querySelector('h1')?.textContent).toBe('Verarbeitungsverzeichnis');
     expect(calls(mock)).toContain(`GET ${API}?lang=de`);
-    expect(page.querySelector('[data-club]')?.textContent).toBe('Imkerverein Musterstadt');
-    expect(page.textContent).toContain('Angaben zum Verantwortlichen ergänzen');
+    expect(page.querySelector('[data-detail="club"]')?.textContent).toBe('Imkerverein Musterstadt');
+    const note = page.querySelector('[data-controller-missing]')!;
+    expect([...note.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      'Anschrift',
+      'Vertretung',
+      'Kontakt',
+      'Ob ein Datenschutzbeauftragter benannt ist',
+    ]);
+    expect(button(page, 'Angaben ergänzen')).not.toBeNull();
+    // Missing details are blank lines on paper only.
+    expect([...page.querySelectorAll('[data-blank]')].map((b) => b.getAttribute('data-blank'))).toEqual([
+      'address',
+      'representation',
+      'contact',
+      'dpo',
+    ]);
 
     const core = page.querySelector('[data-module="core"]')!;
     expect(core.querySelector('h2')?.textContent).toBe('Kern');
@@ -114,7 +148,7 @@ describe('record of processing activities page', () => {
     await click([...main(app.container).querySelectorAll('button')].find((b) => b.textContent === 'Erneut versuchen') ?? null);
     await flush();
     await flush();
-    expect(main(app.container).querySelector('[data-club]')?.textContent).toBe('Imkerverein Musterstadt');
+    expect(main(app.container).querySelector('[data-detail="club"]')?.textContent).toBe('Imkerverein Musterstadt');
   });
 
   it('is forbidden without core.privacy.manage', async () => {
@@ -156,11 +190,176 @@ describe('record of processing activities page', () => {
   }
 });
 
+describe('details of the controller', () => {
+  it('saves the details from the dialog, shows them and drops the note', async () => {
+    let stored = REGISTER.controller;
+    const puts: unknown[] = [];
+    const mock = stubApi({
+      rights: rightsOnly('core.privacy.manage'),
+      routes: {
+        [`GET ${API}`]: () => jsonResponse({ ...REGISTER, controller: stored }),
+        [`PUT ${CONTROLLER_API}`]: (init) => {
+          const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+          puts.push(body);
+          const saved = { ...body, address: String(body.address).trim() };
+          stored = { ...stored, ...saved, missing: [] };
+          return jsonResponse(saved);
+        },
+      },
+    });
+    const app = await renderApp({ path: RECORDS_PATH });
+    await flush();
+    await flush();
+    const page = main(app.container);
+    const open = button(page, 'Angaben ergänzen');
+    // A real click focuses the button; jsdom's does not.
+    open?.focus();
+    await click(open);
+    const dialog = page.querySelector('dialog')!;
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector(`a[href="/verwaltung/verein"]`)).not.toBeNull();
+    await type(dialog.querySelector('textarea[name="address"]'), ' Lindenweg 1\n09111 Chemnitz ');
+    await type(dialog.querySelector('textarea[name="representation"]'), 'Erika Muster (Vorsitzende)');
+    await type(dialog.querySelector('input[name="contact"]'), 'vorstand@example.org');
+    const [appointed] = [...dialog.querySelectorAll<HTMLInputElement>('input[name="dpo_appointed"]')];
+    await click(appointed ?? null);
+
+    // Designated without a contact: the field says so, nothing is sent.
+    await click(button(dialog, 'Speichern'));
+    const dpo = dialog.querySelector<HTMLTextAreaElement>('textarea[name="dpo_contact"]')!;
+    expect(dpo.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(dpo.getAttribute('aria-describedby')!)?.textContent).toBe('Bitte ausfüllen.');
+    expect(puts).toEqual([]);
+
+    await type(dpo, 'Dr. Daten, dsb@example.org');
+    await click(button(dialog, 'Speichern'));
+    await flush();
+    await flush();
+    expect(puts).toEqual([
+      {
+        address: ' Lindenweg 1\n09111 Chemnitz ',
+        representation: 'Erika Muster (Vorsitzende)',
+        contact: 'vorstand@example.org',
+        dpo_appointed: true,
+        dpo_contact: 'Dr. Daten, dsb@example.org',
+      },
+    ]);
+    expect(dialog.open).toBe(false);
+    expect(page.querySelector('[data-detail="address"]')?.textContent).toBe('Lindenweg 1\n09111 Chemnitz');
+    expect(page.querySelector('[data-detail="representation"]')?.textContent).toBe('Erika Muster (Vorsitzende)');
+    expect(page.querySelector('[data-detail="contact"]')?.textContent).toBe('vorstand@example.org');
+    expect(page.querySelector('[data-detail="dpo"]')?.textContent).toBe('Dr. Daten, dsb@example.org');
+    expect(page.querySelector('[data-controller-missing]')).toBeNull();
+    expect(page.querySelector('[data-blank]')).toBeNull();
+    // Same button, new label: the focus came back to it.
+    expect(open?.textContent).toBe('Angaben bearbeiten');
+    expect(document.activeElement).toBe(open);
+    // The register was loaded anew after saving.
+    expect(calls(mock).filter((c) => c.startsWith(`GET ${API}`))).toHaveLength(2);
+  });
+
+  it('shows the field errors of the core without the input and keeps the note on cancel', async () => {
+    let puts = 0;
+    stubApi({
+      rights: rightsOnly('core.privacy.manage'),
+      routes: {
+        [`GET ${API}`]: () => jsonResponse(REGISTER),
+        [`PUT ${CONTROLLER_API}`]: () => {
+          puts++;
+          return jsonResponse({ error: 'invalid', fields: { address: 'too_long', contact: 'invalid_chars' } }, 400);
+        },
+      },
+    });
+    const app = await renderApp({ path: RECORDS_PATH });
+    await flush();
+    await flush();
+    const page = main(app.container);
+    await click(button(page, 'Angaben ergänzen'));
+    const dialog = page.querySelector('dialog')!;
+    await type(dialog.querySelector('textarea[name="address"]'), 'x'.repeat(301));
+    await click(button(dialog, 'Speichern'));
+    await flush();
+    expect(puts).toBe(1);
+    const address = dialog.querySelector('textarea[name="address"]')!;
+    const contact = dialog.querySelector('input[name="contact"]')!;
+    expect(document.getElementById(address.getAttribute('aria-describedby')!)?.textContent).toBe('Der Text ist zu lang. Bitte kürze ihn.');
+    expect(document.getElementById(contact.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Der Text enthält unzulässige Zeichen, etwa Steuerzeichen.',
+    );
+    expect(document.activeElement).toBe(address);
+    expect(dialog.textContent).toContain('Bitte prüfe die markierten Felder.');
+
+    await click(button(dialog, 'Abbrechen'));
+    expect(dialog.open).toBe(false);
+    expect(page.querySelector('[data-controller-missing]')).not.toBeNull();
+    expect(page.querySelector('[data-detail="address"]')).toBeNull();
+  });
+
+  it('shows stored details, keeps their lines and says when no officer is designated', async () => {
+    stubApi({
+      rights: rightsOnly('core.privacy.manage'),
+      routes: {
+        [`GET ${API}`]: () =>
+          jsonResponse({
+            ...REGISTER,
+            controller: {
+              ...REGISTER.controller,
+              address: 'Lindenweg 1\n09111 Chemnitz',
+              representation: 'Erika Muster',
+              contact: 'vorstand@example.org',
+              dpo_appointed: false,
+              missing: [],
+            },
+          }),
+      },
+    });
+    const app = await renderApp({ path: RECORDS_PATH, settings: { scheme: 'system', language: 'en' } });
+    await flush();
+    await flush();
+    const page = main(app.container);
+    const address = page.querySelector('[data-detail="address"]')!;
+    expect(address.textContent).toBe('Lindenweg 1\n09111 Chemnitz');
+    expect(address.className).toContain('whitespace-pre-line');
+    expect(page.querySelector('[data-detail="dpo"]')?.textContent).toBe('No data protection officer designated');
+    expect(page.querySelector('[data-controller-missing]')).toBeNull();
+    await click(button(page, 'Edit details'));
+    const dialog = page.querySelector('dialog')!;
+    const radios = [...dialog.querySelectorAll<HTMLInputElement>('input[name="dpo_appointed"]')];
+    expect(radios.map((r) => r.checked)).toEqual([false, true]);
+    expect(dialog.querySelector('textarea[name="dpo_contact"]')).toBeNull();
+    expect(dialog.querySelector<HTMLTextAreaElement>('textarea[name="address"]')?.value).toBe('Lindenweg 1\n09111 Chemnitz');
+  });
+
+  it('links the club settings when the club has no name', async () => {
+    stubApi({
+      rights: rightsOnly('core.privacy.manage'),
+      routes: {
+        [`GET ${API}`]: () =>
+          jsonResponse({ ...REGISTER, controller: { ...REGISTER.controller, club_name: '', missing: ['club_name', ...REGISTER.controller.missing] } }),
+      },
+    });
+    const app = await renderApp({ path: RECORDS_PATH });
+    await flush();
+    await flush();
+    const note = main(app.container).querySelector('[data-controller-missing]')!;
+    expect(note.querySelector('li')?.textContent).toBe('Name des Vereins');
+    expect(note.querySelector('a[href="/verwaltung/verein"]')).not.toBeNull();
+    expect(main(app.container).querySelector('[data-blank="club"]')).not.toBeNull();
+  });
+});
+
 describe('records helpers', () => {
   it('maps page languages to the languages of the register', () => {
     expect(recordsLang('en')).toBe('en');
     expect(recordsLang('de')).toBe('de');
     expect(recordsLang('fr')).toBe('de');
     expect(downloadUrl('json', 'en')).toBe(`${API}/download?format=json&lang=en`);
+  });
+
+  it('names what the head lacks in the order of the core', () => {
+    const none = { address: '', representation: '', contact: '', dpoAppointed: null, dpoContact: '' };
+    expect(missingOf(' ', none)).toEqual(['club_name', 'address', 'representation', 'contact', 'dpo']);
+    expect(missingOf('TSV', { ...none, address: 'a', representation: 'r', contact: 'c', dpoAppointed: false })).toEqual([]);
+    expect(missingOf('TSV', { ...none, contact: ' ', dpoAppointed: true, dpoContact: 'd' })).toEqual(['address', 'representation', 'contact']);
   });
 });
