@@ -555,7 +555,8 @@
       "core_club_write": "Verein einrichten: Name, Farbe und Einrichtungsassistent",
       "core_system_read": "Domain und Zertifikate ansehen und prüfen",
       "core_inbox_manage": "Postfach verwalten: Druckliste, Zustellprotokolle, Dokumente und Einwilligungen vom Papierformular",
-      "core_modules_manage": "Module installieren und entfernen, auf Wunsch mit ihren Daten"
+      "core_modules_manage": "Module installieren und entfernen, auf Wunsch mit ihren Daten",
+      "core_privacy_manage": "Datenschutzanfragen bearbeiten: Auskunft über die Daten eines Mitglieds anfordern und herunterladen"
     },
     "account": {
       "label": "Rollen",
@@ -1520,6 +1521,55 @@
       "core_calendar_write": "Termine in den Kalender eintragen",
       "core_tiles_write": "Kacheln auf dem Schreibtisch zeigen",
       "core_inbox_deliver": "Dokumente ins Postfach zustellen"
+    }
+  },
+  "dataExport": {
+    "menu": "Meine Daten",
+    "page": {
+      "title": "Meine Daten",
+      "intro": "Hier siehst du, was der Verein in VereinOS über dich gespeichert hat (Auskunft nach Art. 15 DSGVO).",
+      "section": "Datenauskunft",
+      "what": "VereinOS sammelt deine Daten aus dem Kern und aus allen Modulen in einer ZIP-Datei. Darin liegt ein Bericht zum Lesen, der Zwecke und Fristen nennt, und die Daten selbst als Dateien. Die ZIP-Datei liegt 24 Stunden zum Herunterladen bereit."
+    },
+    "member": {
+      "title": "Datenauskunft",
+      "intro": "Auskunft nach Art. 15 DSGVO für dieses Mitglied: alle Daten aus Kern und Modulen als ZIP-Datei mit Bericht. Nur du kannst sie herunterladen; gib sie dem Mitglied auf sicherem Weg weiter."
+    },
+    "loading": "Stand der Auskunft wird geladen …",
+    "loadError": "Der Stand der Auskunft ließ sich nicht laden.",
+    "retry": "Erneut versuchen",
+    "request": "Auskunft anfordern",
+    "started": "Auskunft angefordert. Das dauert meist nur wenige Sekunden.",
+    "queued": "Wartet auf einen freien Platz …",
+    "progress": "{{done}} von {{total}} Teilen gesammelt",
+    "progressLabel": "Fortschritt der Auskunft",
+    "wait": "Du kannst die Seite verlassen; die Auskunft wird trotzdem fertig.",
+    "readyNotice": "Die Auskunft ist fertig.",
+    "download": "Herunterladen (bis {{time}})",
+    "downloadNow": "Herunterladen",
+    "delete": "Jetzt löschen",
+    "deleted": "Die Auskunft ist gelöscht.",
+    "readyHint": "Du kannst die ZIP-Datei innerhalb der 24 Stunden beliebig oft herunterladen. Danach löscht VereinOS sie von selbst. Bewahre die heruntergeladene Datei sicher auf: Sie enthält alle deine Daten.",
+    "noAccount": "Dieses Mitglied hat kein Konto. Module kennen es daher nicht; die Auskunft enthält nur die Daten des Kerns.",
+    "problems_one": "Bei {{count}} Teil gab es ein Problem. Der Bericht in der ZIP-Datei nennt es:",
+    "problems_other": "Bei {{count}} Teilen gab es Probleme. Der Bericht in der ZIP-Datei nennt sie:",
+    "problem": "{{module}}: {{status}}",
+    "status": {
+      "ok": "vollständig",
+      "unreachable": "nicht erreichbar",
+      "error": "Fehler im Modul",
+      "invalid": "ungültige Antwort",
+      "too_large": "zu groß",
+      "files_incomplete": "Dateien unvollständig"
+    },
+    "failed": "Die Auskunft konnte nicht erstellt werden. Versuche es erneut; hilft das nicht, wende dich an die Administration.",
+    "again": "Erneut anfordern",
+    "dismiss": "Meldung entfernen",
+    "error": {
+      "exists": "Du hast für diese Person schon eine Auskunft angefordert; sie wird unten angezeigt. Eine neue geht erst, wenn sie abgelaufen oder gelöscht ist.",
+      "full": "Gerade liegen zu viele Auskünfte zum Herunterladen bereit. Versuche es später erneut.",
+      "forbidden": "Dafür fehlt dir die Berechtigung.",
+      "generic": "Das hat nicht geklappt. Bitte versuche es erneut."
     }
   }
 }

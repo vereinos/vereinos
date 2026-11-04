@@ -6,6 +6,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { formatDateTime, InviteDialog } from '@/components/invite-dialog';
 import { LeaveSection, MemberForm, useSubmitError } from '@/components/member-form';
+import { DataExportPanel } from '@/components/data-export-panel';
 import { Forbidden } from '@/components/forbidden';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
@@ -20,6 +21,7 @@ import {
 } from '@/lib/accounts';
 import { ApiError, errorKind } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
+import { RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import {
   DELIVER_PATH,
@@ -214,6 +216,7 @@ export function MemberEditPage() {
           />
           <AccessSection member={member} onAccount={setHasAccount} />
           <DeliverySection member={member} />
+          <DataExportSection member={member} />
         </>
       )}
     </div>
@@ -442,6 +445,30 @@ function AccessSection({ member, onAccount }: { member: Member; onAccount: (has:
         {error}
       </div>
       <InviteDialog invite={issued} onClose={() => setIssued(null)} />
+      {dialog}
+    </section>
+  );
+}
+
+/**
+ * "Data access report" of the member (Art. 15 GDPR): the same control as on
+ * the own page, for whoever holds core.privacy.manage.
+ */
+function DataExportSection({ member }: { member: Member }) {
+  const { t } = useTranslation();
+  const grants = useGrants();
+  const { auth } = useAuth();
+  const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
+  const { withReauth, dialog } = useReauth(totp);
+  const titleId = useId();
+  if (!grantsHave(grants, RIGHT_PRIVACY_MANAGE)) return null;
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-large bg-surface-container-low p-4" data-export-section="">
+      <h2 id={titleId} className="text-title-large">
+        {t('dataExport.member.title')}
+      </h2>
+      <p className="text-body-medium">{t('dataExport.member.intro')}</p>
+      <DataExportPanel memberId={member.id} withReauth={withReauth} />
       {dialog}
     </section>
   );

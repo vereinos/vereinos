@@ -50,7 +50,7 @@ func TestMemberErasedTx(t *testing.T) {
 	e.eraseMember("aaaaaaaa-0000-4000-8000-0000000000ff") // no account
 
 	a := e.account(accK)
-	if a.Disabled() || a.MemberID != "" || !a.memberErased || e.memberErasedAt(accK).String != "2026-10-22T09:00:00Z" {
+	if a.Disabled() || a.MemberID != "" || !a.memberErased || !a.MemberErased() || e.memberErasedAt(accK).String != "2026-10-22T09:00:00Z" {
 		t.Fatalf("account of the erased last admin = %+v, member_erased_at %v", a, e.memberErasedAt(accK))
 	}
 	if at := e.memberErasedAt(accL); at.Valid {

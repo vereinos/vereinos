@@ -576,6 +576,10 @@ func scanAccount(sc scanner) (Account, error) {
 // Disabled reports whether the account is locked.
 func (a Account) Disabled() bool { return a.DisabledReason != "" }
 
+// MemberErased reports whether the member of the account was erased while
+// the account stayed active (the last admin, see LockLeftMembers).
+func (a Account) MemberErased() bool { return a.memberErased }
+
 // PurgeExpired deletes sessions past their idle or absolute timeout,
 // expired recovery tokens and expired invitations, and the accounts that
 // were locked because their member left once the member is erased

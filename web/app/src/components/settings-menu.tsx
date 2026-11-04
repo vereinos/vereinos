@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Bell, CircleHelp, LogOut, MailCheck, ShieldCheck, Wrench, X } from 'lucide-react';
+import { Bell, CircleHelp, FileArchive, LogOut, MailCheck, ShieldCheck, Wrench, X } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { LANGUAGES } from '@/i18n';
 import { ADMIN_PATH, ADMIN_RIGHTS, hasAnyRight } from '@/lib/admin';
 import { errorKind } from '@/lib/auth';
+import { MY_DATA_PATH } from '@/lib/data-export';
 import { useAuth } from '@/lib/auth-context';
 import { useGrants } from '@/lib/grants-context';
 import { HELP_PATH } from '@/lib/help';
@@ -175,6 +176,14 @@ export function SettingsMenu({
         >
           <ShieldCheck aria-hidden="true" />
           {t('auth.account.security')}
+        </Link>
+        <Link
+          to={MY_DATA_PATH}
+          onClick={() => onClose(false)}
+          className={cn(buttonVariants({ variant: 'outline' }), 'justify-start')}
+        >
+          <FileArchive aria-hidden="true" />
+          {t('dataExport.menu')}
         </Link>
         <Link
           to={NOTIFICATION_SETTINGS_PATH}

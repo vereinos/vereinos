@@ -32,7 +32,28 @@ const (
 	MaxHealthBody = 1 << 20
 	// HealthPath is the health endpoint of a module.
 	HealthPath = "/vos/health"
+	// ExportPath is the export endpoint of a module; its files lie below
+	// ExportPath + "/files/".
+	ExportPath = "/vos/export"
+	// RecordsPath is the record of processing activities of a module.
+	RecordsPath = "/vos/records"
+	// MaxExportBody is the largest answer to GET /vos/export.
+	MaxExportBody = 32 << 20
+	// MaxRecordsBody is the largest answer to GET /vos/records.
+	MaxRecordsBody = 1 << 20
 )
+
+// ExportTarget returns the request target of GET /vos/export for subject,
+// with the subject escaped as a query value.
+func ExportTarget(subject string) string {
+	return ExportPath + "?subject=" + url.QueryEscape(subject)
+}
+
+// ExportFileTarget returns the request target of the export file id of
+// subject: id escaped as one path segment, subject as a query value.
+func ExportFileTarget(id, subject string) string {
+	return ExportPath + "/files/" + url.PathEscape(id) + "?subject=" + url.QueryEscape(subject)
+}
 
 var (
 	// ErrTooLarge means the answer was longer than the limit of the call.

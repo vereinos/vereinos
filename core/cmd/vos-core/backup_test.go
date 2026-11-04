@@ -867,3 +867,20 @@ func touchLock(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 }
+
+// The ZIPs of access reports in <data_dir>/exports never go into a backup.
+func TestBackupLeavesOutAccessReports(t *testing.T) {
+	f := newBackupFixture(t)
+	dir := exportsDir(f.dataDir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "0123.zip"), []byte("PK report"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := f.create()
+	code, stdout, stderr := f.run("", "verify", path, "--identity", f.identity)
+	if code != 0 || !strings.Contains(stdout, "2 files") {
+		t.Fatalf("verify: %d %q %s", code, stdout, stderr)
+	}
+}

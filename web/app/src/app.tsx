@@ -6,6 +6,7 @@ import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, ADMIN_RIGHTS, CLUB_PATH } from '@/lib/admin';
 import { AuthProvider } from '@/lib/auth-context';
 import { CALENDAR_PATH } from '@/lib/calendar';
+import { MY_DATA_PATH } from '@/lib/data-export';
 import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
 import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { GrantsProvider } from '@/lib/grants-context';
@@ -36,6 +37,7 @@ import { INVITE_PATH, InvitePage } from '@/pages/invite';
 import { MemberEditPage } from '@/pages/member-edit';
 import { MemberNewPage } from '@/pages/member-new';
 import { MembersPage } from '@/pages/members';
+import { MyDataPage } from '@/pages/my-data';
 import { NotFoundPage } from '@/pages/not-found';
 import { NotificationSettingsPage } from '@/pages/notification-settings';
 import { NotificationsPage } from '@/pages/notifications';
@@ -97,6 +99,7 @@ export function App() {
               {/* Members' area: every signed-in account. */}
               <Route index element={<HomePage />} />
               <Route path={SECURITY_PATH} element={<SecurityPage />} />
+              <Route path={MY_DATA_PATH} element={<MyDataPage />} />
               <Route path={CALENDAR_PATH} element={<CalendarPage />} />
               <Route path={INBOX_PATH} element={<InboxPage />} />
               <Route path={`${INBOX_PATH}/:id`} element={<InboxPage />} />
