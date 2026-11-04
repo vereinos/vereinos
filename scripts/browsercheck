@@ -219,11 +219,13 @@ if [ "$core_mode" = 1 ]; then
 	echo "→ vos-core starten"
 	# The real core as in a fresh installation, but without supervisor and
 	# Docker socket: listening on 127.0.0.1 in an internal network (no
-	# egress), read-only, the data in a tmpfs, so every run starts empty.
+	# egress), read-only, with memory and CPU capped like a module (more
+	# headroom, it serves every page), the data in a tmpfs, so every run
+	# starts empty.
 	docker network create --internal "$net" >/dev/null 2>>"$out/build.log" ||
 		setup_failed "Das interne Docker-Netz ließ sich nicht anlegen (siehe build.log)."
 	docker run -d --rm --name "$core" --network "$net" --read-only --cap-drop ALL --security-opt no-new-privileges \
-		--pids-limit 256 --tmpfs /data:size=64m,uid=65532,gid=65532,mode=0700 \
+		--pids-limit 256 --memory 512m --memory-swap 512m --cpus 2 --tmpfs /data:size=64m,uid=65532,gid=65532,mode=0700 \
 		-e VOS_ADDR=127.0.0.1:8300 -e VOS_PUBLIC_URL=http://localhost:8300 \
 		-v "$manifesthost:/module.json:ro" \
 		"$image_core" >/dev/null 2>>"$out/build.log" ||
