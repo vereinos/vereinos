@@ -239,8 +239,10 @@ func (s schema) object(m map[string]any, obj map[string]any, at string) error {
 				return err
 			}
 		} else if ap, ok := m["additionalProperties"]; ok {
-			if err := s.check(ap, child, at+"."+k); err != nil {
-				return fmt.Errorf("%s: property %q not in the contract: %w", at, k, err)
+			// The key name is left out: it comes from the module and may
+			// carry any text into the core's log.
+			if err := s.check(ap, child, at+".*"); err != nil {
+				return fmt.Errorf("%s: a property not in the contract: %w", at, err)
 			}
 		}
 	}

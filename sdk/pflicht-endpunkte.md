@@ -78,7 +78,7 @@ Abgelehnte Fälle unterscheiden sich nicht im Grund; eine Umsetzung muss nur `va
 
 ## Formen der Antworten
 
-Export, Löschung, Verarbeitungsverzeichnis und ihre Fehler haben feste, versionierte Formen als JSON Schema 2020-12 in [`contracts/`](contracts). So kann der Kern Auskunft (Art. 15), Löschung mit Protokoll (Art. 17) und das Verarbeitungsverzeichnis (Art. 30) bei allen Modulen gleich einsammeln. `/vos/health` bleibt, wie es ist.
+Export, Löschung, Verarbeitungsverzeichnis und ihre Fehler haben feste, versionierte Formen als JSON Schema 2020-12 in [`contracts/`](contracts). So kann der Kern Auskunft (Art. 15), Löschung mit Protokoll (Art. 17) und das Verarbeitungsverzeichnis (Art. 30) bei allen Modulen gleich einsammeln. `/vos/health` bleibt, wie es ist: nur `GET` ist erlaubt, andere Methoden ergeben `405 method_not_allowed`.
 
 | Aufruf | Antwort `200` | Schema |
 | --- | --- | --- |
@@ -90,7 +90,7 @@ Export, Löschung, Verarbeitungsverzeichnis und ihre Fehler haben feste, version
 
 `module` ist die ID aus dem Manifest. Die Hüllen lassen keine weiteren Felder zu.
 
-- **Export:** `data` ist ein Objekt in der Form des Moduls (Schlüssel in camelCase oder snake_case), der Kern prüft den Inhalt nicht. Ein unbekanntes Subject bekommt dieselbe Form mit leerem Gerüst (leere Listen, `null`). `files` ist optional: je Datei `id` (String), `name`, `type`, `size` (Byte) und `sha256` (hex, klein); den Inhalt liefert `GET /vos/export/files/{id}?subject=…`, eine fremde oder unbekannte ID ergibt `404 not_found`. Der Export enthält keine Kennungen anderer Personen.
+- **Export:** `data` ist ein Objekt in der Form des Moduls (Schlüssel in camelCase oder snake_case), der Kern prüft den Inhalt nicht. Ein unbekanntes Subject bekommt dieselbe Form mit leerem Gerüst (leere Listen, `null`). `files` ist optional: je Datei `id` (`^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$`, also nie `.` oder `..`), `name`, `type`, `size` (Byte) und `sha256` (hex, klein); den Inhalt liefert `GET /vos/export/files/{id}?subject=…`, eine fremde oder unbekannte ID ergibt `404 not_found`. Der Kern setzt `id` nur escapt als Pfadsegment ein und nimmt `name` nie ungeprüft als Dateipfad oder ZIP-Eintrag: `name` ist der Anzeigename, den die Person vergeben hat, und darf `/`, `\` oder `..` enthalten. Der Export enthält keine Kennungen anderer Personen.
 - **Löschung:** synchron und idempotent. `200` kommt erst, wenn gelöscht ist; ein zweiter Aufruf liefert byteweise dieselbe Antwort, ein unbekanntes Subject ebenso. `retained` (Pflicht, sonst leer) nennt die IDs aus `/vos/records`, deren Daten zum Subject wegen einer gesetzlichen Pflicht bleiben (Art. 17 Abs. 3 DSGVO), ohne Inhalte oder Mengen. Danach liefert der Export nur noch die Daten dieser Einträge. Scheitert die Löschung, antwortet das Modul `500 internal`, und der Kern darf wiederholen.
 - **Verarbeitungsverzeichnis:** je Verarbeitung ein Eintrag mit `id` (`^[a-z0-9][a-z0-9_.-]{0,63}$`, eindeutig), `storage` (Tabelle der Datenbank, `memory`, `browser` oder `external`), `purpose`, `data_categories`, `data_subjects`, `legal_basis`, `retention`, `recipients` als Texte `{"de":…,"en":…}` (beide nicht leer) und `retention_days`: feste Frist in Tagen (`0` für weniger als einen Tag) oder `null`, wenn das Ende von einem Ereignis abhängt (`retention` sagt, von welchem).
 

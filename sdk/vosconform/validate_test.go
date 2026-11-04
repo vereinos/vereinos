@@ -32,6 +32,11 @@ func TestValidate(t *testing.T) {
 		{"export with another field in the envelope", Export, `{"contract":"vos-export.v1","module":"chat","data":{},"apiaries":[]}`, false},
 		{"export with data not an object", Export, `{"contract":"vos-export.v1","module":"chat","data":[]}`, false},
 		{"export with a file without hash", Export, `{"contract":"vos-export.v1","module":"chat","data":{},"files":[{"id":"7","name":"a","type":"t","size":3}]}`, false},
+		{"export with a file id with dots inside", Export, `{"contract":"vos-export.v1","module":"chat","data":{},"files":[{"id":"a.b-1_c","name":"a","type":"t","size":3,"sha256":"` + sha + `"}]}`, true},
+		{"export with a file id of one dot", Export, `{"contract":"vos-export.v1","module":"chat","data":{},"files":[{"id":".","name":"a","type":"t","size":3,"sha256":"` + sha + `"}]}`, false},
+		{"export with a file id of two dots", Export, `{"contract":"vos-export.v1","module":"chat","data":{},"files":[{"id":"..","name":"a","type":"t","size":3,"sha256":"` + sha + `"}]}`, false},
+		{"export with a file id with a leading dot", Export, `{"contract":"vos-export.v1","module":"chat","data":{},"files":[{"id":".hidden","name":"a","type":"t","size":3,"sha256":"` + sha + `"}]}`, false},
+		{"export with a file id with a slash", Export, `{"contract":"vos-export.v1","module":"chat","data":{},"files":[{"id":"a/b","name":"a","type":"t","size":3,"sha256":"` + sha + `"}]}`, false},
 		{"export with a file id as number", Export, `{"contract":"vos-export.v1","module":"chat","data":{},"files":[{"id":7,"name":"a","type":"t","size":3,"sha256":"` + sha + `"}]}`, false},
 		{"export with an invalid module", Export, `{"contract":"vos-export.v1","module":"Chat","data":{}}`, false},
 		{"export with two values", Export, `{"contract":"vos-export.v1","module":"chat","data":{}} {}`, false},
@@ -84,6 +89,12 @@ func TestValidate(t *testing.T) {
 func TestErrorsHoldNoValues(t *testing.T) {
 	err := Validate(Error, []byte(`{"error":"subject pairwise-secret-Xk2 unknown"}`))
 	if err == nil || strings.Contains(err.Error(), "secret") {
+		t.Fatalf("Validate = %v", err)
+	}
+	// An extra key in the envelope must not reach the message: the module
+	// chooses it and the core may log the error.
+	err = Validate(Export, []byte(`{"contract":"vos-export.v1","module":"chat","data":{},"secret-Xk2 Max Mustermann":1}`))
+	if err == nil || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "Mustermann") {
 		t.Fatalf("Validate = %v", err)
 	}
 }
