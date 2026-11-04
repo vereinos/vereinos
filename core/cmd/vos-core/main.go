@@ -62,6 +62,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/club"
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/counters"
+	"codeberg.org/oerm/vereinos/core/internal/dataexport"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/inbox"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
@@ -257,6 +258,10 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	if err != nil {
 		return err
 	}
+	// No ZIP of an access report outlives a restart.
+	if err := c.exports.Prepare(); err != nil {
+		return err
+	}
 	// After the servers on return: requests of modules still running
 	// may use the store.
 	if err := c.startBackchannel(back, nil); err != nil {
@@ -277,6 +282,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	wg.Go(func() { c.inbox.RunOutbox(ctx) })
 	wg.Go(func() { c.push.Run(ctx) })
 	wg.Go(func() { c.auth.RunFailCounter(ctx) })
+	wg.Go(func() { c.exports.Run(ctx) })
 
 	var servers []listener
 	if cfg.TLS == config.TLSACME {
@@ -551,6 +557,8 @@ type core struct {
 	push *push.Service
 	// inbox keeps the documents with proof of delivery.
 	inbox *inbox.Service
+	// exports builds the access reports (Art. 15 GDPR).
+	exports *dataexport.Manager
 	// calendar keeps the events of the modules; wireCalendar sets it in
 	// newHandler, before the purge loop starts.
 	calendar *calendar.Service
@@ -691,8 +699,12 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return nil, err
 	}
 	membersSvc.SetBeforeErase(eraseHooks(authSvc, inboxSvc))
+	exportsSvc, err := newDataExport(st, configView{publicURL: cfg.PublicURL, dataDir: cfg.DataDir}, key, authSvc, membersSvc, rolesSvc, clubSvc, mailSvc, oidcProvider, auditLog)
+	if err != nil {
+		return nil, err
+	}
 	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
-		notify: notifySvc, push: pushSvc, inbox: inboxSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
+		notify: notifySvc, push: pushSvc, inbox: inboxSvc, exports: exportsSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts}, nil
 }
 
@@ -907,6 +919,10 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	exportsAPI, err := dataexport.NewHandler(c.exports, c.auth, authz)
+	if err != nil {
+		return nil, nil, err
+	}
 	moduleTilesAPI := newTiles(c, deskAPI)
 	moduleCountersAPI := newCounters(c, topbarAPI)
 	back = newBackHandler(backRoutes{oidc: oidcAPI, notify: moduleNotifyAPI, tiles: moduleTilesAPI, calendar: moduleCalendarAPI, inbox: moduleInboxAPI,
@@ -923,6 +939,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(mail.Prefix, mailAPI),
 		server.WithAPI(setupdomain.Prefix, domainAPI),
 		server.WithAPI(modules.Prefix, modulesAPI),
+		server.WithAPI(dataexport.Prefix, exportsAPI),
 		server.WithAPI(topbar.Prefix, topbarAPI),
 		server.WithAPI(desk.Prefix, deskAPI),
 		server.WithAPI(notify.Prefix, notifyAPI),

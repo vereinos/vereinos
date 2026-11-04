@@ -555,7 +555,8 @@
       "core_club_write": "Set up the club: name, colour and setup wizard",
       "core_system_read": "View and check the domain and certificates",
       "core_inbox_manage": "Manage the inbox: print list, delivery records, documents and consents from paper forms",
-      "core_modules_manage": "Install and remove modules, with their data if asked"
+      "core_modules_manage": "Install and remove modules, with their data if asked",
+      "core_privacy_manage": "Handle data protection requests: request and download the data access report of a member"
     },
     "account": {
       "label": "Roles",
@@ -1520,6 +1521,54 @@
       "core_calendar_write": "Add dates to the calendar",
       "core_tiles_write": "Show tiles on the desk",
       "core_inbox_deliver": "Deliver documents to the inbox"
+    }
+  },
+  "dataExport": {
+    "menu": "My data",
+    "page": {
+      "title": "My data",
+      "intro": "See what the club has stored about you in VereinOS (access under Art. 15 GDPR).",
+      "section": "Data access report",
+      "what": "VereinOS collects your data from the core and from every module into one ZIP file. It holds a readable report that names purposes and retention periods, and the data itself as files. The ZIP file stays ready for download for 24 hours."
+    },
+    "member": {
+      "title": "Data access report",
+      "intro": "Access under Art. 15 GDPR for this member: all data from the core and the modules as a ZIP file with a report. Only you can download it; pass it on to the member in a secure way."
+    },
+    "loading": "Loading the state of the report …",
+    "loadError": "The state of the report could not be loaded.",
+    "retry": "Try again",
+    "request": "Request report",
+    "started": "Report requested. This usually takes only a few seconds.",
+    "queued": "Waiting for a free slot …",
+    "progress": "{{done}} of {{total}} parts collected",
+    "progressLabel": "Progress of the report",
+    "wait": "You can leave the page; the report will be finished anyway.",
+    "readyNotice": "The report is ready.",
+    "download": "Download (until {{time}})",
+    "downloadNow": "Download",
+    "delete": "Delete now",
+    "deleted": "The report has been deleted.",
+    "readyHint": "When the time is up, VereinOS deletes the ZIP file by itself. Keep the downloaded file safe: it holds all your data.",
+    "noAccount": "This member has no account, so modules do not know them; the report holds the data of the core only.",
+    "problems_one": "There was a problem with {{count}} part. The report in the ZIP file names it:",
+    "problems_other": "There were problems with {{count}} parts. The report in the ZIP file names them:",
+    "problem": "{{module}}: {{status}}",
+    "status": {
+      "ok": "complete",
+      "unreachable": "not reachable",
+      "error": "error in the module",
+      "invalid": "invalid answer",
+      "too_large": "too large",
+      "files_incomplete": "files incomplete"
+    },
+    "failed": "The report could not be created. Try again; if that does not help, contact the administration.",
+    "again": "Request again",
+    "dismiss": "Remove message",
+    "error": {
+      "exists": "There is already a report for this person, perhaps requested by someone else. Wait until it has expired or been deleted.",
+      "forbidden": "You do not have permission for this.",
+      "generic": "That did not work. Please try again."
     }
   }
 }

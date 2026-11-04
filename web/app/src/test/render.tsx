@@ -122,6 +122,7 @@ export const RIGHTS_ADMIN = {
     'core.members.read',
     'core.members.write',
     'core.modules.manage',
+    'core.privacy.manage',
     'core.roles.read',
     'core.roles.write',
     'core.system.read',

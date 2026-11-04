@@ -43,11 +43,15 @@ const (
 	// with their data if asked, through vos-supervisor (docs/supervisor.md).
 	// Every change also needs a freshly confirmed session.
 	ModulesManage Right = "core.modules.manage"
+	// PrivacyManage handles data protection requests of members: it
+	// starts the access report (Art. 15 GDPR) of a member and downloads it
+	// (docs/datenschutz/auskunft.md). members.read is not enough.
+	PrivacyManage Right = "core.privacy.manage"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage}
 }
 
 // AdminRights returns the rights that open the administration area of the
@@ -55,7 +59,7 @@ func CoreRights() []Right {
 // module rights never count. The UI only follows this list: every API still
 // checks its own right.
 func AdminRights() []Right {
-	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage, ModulesManage}
+	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage}
 }
 
 // Principal is who made the request. The audit log will need it for "who".

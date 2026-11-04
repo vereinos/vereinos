@@ -50,4 +50,6 @@ Mitgliederänderungen und ihr Eintrag werden in einer Transaktion gespeichert: o
 
 Fehlgeschlagene Anmeldungen ohne Konto (`auth.login_failed`, Auslöser System `auth`) werden je Grund und Minute gezählt: der erste Fehlschlag sofort als eigener Eintrag (`count=1`), alle weiteren derselben Minute danach als ein Sammeleintrag mit `count` und `minute` (siehe [Anmeldung](anmeldung.md)). So kann niemand das Protokoll mit anonymen Anfragen fluten.
 
+**Aktionen der Auskunft** (Ziel `principal/<konto-id>`, für ein Mitglied ohne Konto `member/<mitglieds-id>`, siehe [Auskunft](auskunft.md)): `dataexport.requested`, `dataexport.downloaded` und `dataexport.deleted` (Auslöser: die Person, die den Auftrag gestartet hat; `downloaded` vor der Auslieferung geschrieben), `dataexport.completed` (Auslöser System `dataexport`, Details `result` = `ready` oder `failed` und je Status die Anzahl der Teile, etwa `ok=3`) und `dataexport.expired` (Auslöser System `dataexport`). Subject, Dateinamen und Inhalte stehen nie in den Details.
+
 **Technik:** Tabelle `audit_log` in der Kern-Datenbank (Migrationen `0003_audit_log.sql`, `0012_audit_chain.sql`), Paket `core/internal/audit`. Auskünfte nach Art. 15 laufen über die Indizes auf Auslöser und Ziel, ohne die ganze Tabelle zu lesen.

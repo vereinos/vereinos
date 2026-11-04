@@ -1,0 +1,491 @@
+// Package dataexport builds the access report of a person (Art. 15 GDPR,
+// docs/datenschutz/auskunft.md): one ZIP with the core data of the person,
+// the export and the files of every installed module and a readable
+// report in German and English with purposes and retention periods.
+//
+// Jobs live in memory only; the ZIP lies in <data_dir>/exports for 24
+// hours. Neither a subject, a request target with query, a file name nor
+// any content ever reaches a log, an error or the audit log.
+package dataexport
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/modcall"
+)
+
+// States of a job.
+const (
+	StatusQueued  = "queued"
+	StatusRunning = "running"
+	StatusReady   = "ready"
+	StatusFailed  = "failed"
+)
+
+// States of a part of the report: the core or one module.
+const (
+	PartOK              = "ok"
+	PartUnreachable     = "unreachable"
+	PartError           = "error"
+	PartInvalid         = "invalid"
+	PartTooLarge        = "too_large"
+	PartFilesIncomplete = "files_incomplete"
+)
+
+// Limits of a job.
+const (
+	// TTL is how long a finished ZIP can be downloaded.
+	TTL = 24 * time.Hour
+	// MaxParallel jobs run at once; more wait as queued.
+	MaxParallel = 2
+	// MaxFile is the largest file of a module (modcall buffers it).
+	MaxFile = 64 << 20
+	// MaxModuleFiles is the most bytes of files one module adds.
+	MaxModuleFiles = 256 << 20
+	// MaxTotal is the most bytes (uncompressed) one ZIP holds.
+	MaxTotal = 1 << 30
+	// sweepInterval is how often expired ZIPs and stray files go.
+	sweepInterval = time.Hour
+)
+
+var (
+	// ErrNotFound means there is no job, or none the caller started.
+	ErrNotFound = errors.New("dataexport: no job")
+	// ErrExists means the person has a running or ready job already.
+	ErrExists = errors.New("dataexport: a job for this person exists")
+)
+
+// Person is whom a report is about: an account, a member or both.
+type Person struct {
+	AccountID string
+	MemberID  string
+	// DisplayName is the display name of the account, else the name of
+	// the member; it heads the report.
+	DisplayName string
+}
+
+// target is the audit target of the person: the account if there is one.
+func (p Person) target() audit.Target {
+	if p.AccountID != "" {
+		return audit.Target{Type: "principal", ID: p.AccountID}
+	}
+	return audit.Target{Type: "member", ID: p.MemberID}
+}
+
+// key identifies the person among the jobs.
+func (p Person) key() string { return p.target().Type + "/" + p.target().ID }
+
+// Directory finds persons and reads their core data (cmd/vos-core
+// connects it to auth, members and roles).
+type Directory interface {
+	// OfAccount returns the person of an account.
+	OfAccount(ctx context.Context, accountID string) (Person, error)
+	// OfMember returns the person of a member, ErrNotFound for an unknown
+	// member.
+	OfMember(ctx context.Context, memberID string) (Person, error)
+	// CoreData returns what the core stores about p, without the audit log.
+	CoreData(ctx context.Context, p Person) (CoreData, error)
+}
+
+// AuditLog records the jobs and finds the entries of a person.
+type AuditLog interface {
+	Append(ctx context.Context, e audit.Entry) (int64, error)
+	ListBySubject(ctx context.Context, id string, beforeSeq int64, limit int) ([]audit.Record, error)
+}
+
+// Module is an installed module as the module management knows it.
+type Module struct {
+	ID   string
+	Name map[string]string
+	// Upstream is where the core reaches it, "" if nowhere.
+	Upstream string
+}
+
+// Caller calls the endpoints /vos/* of a module (modcall.Client).
+type Caller interface {
+	Do(ctx context.Context, req modcall.Request) (*modcall.Response, error)
+}
+
+// Subjects returns the pairwise subject of an account for a module
+// (oidc.Provider).
+type Subjects interface {
+	Subject(clientID, accountID string) string
+}
+
+// Club is what the report says about the club.
+type Club struct {
+	Name string
+	// Contact is an address for questions, "" if none is set.
+	Contact string
+}
+
+// Options configures New.
+type Options struct {
+	// Dir is <data_dir>/exports; Prepare empties it.
+	Dir       string
+	Directory Directory
+	Audit     AuditLog
+	// Modules lists every installed module, also stopped ones.
+	Modules  func(ctx context.Context) ([]Module, error)
+	Caller   Caller
+	Subjects Subjects
+	Club     func(ctx context.Context) (Club, error)
+	// Now returns the current time; nil means time.Now.
+	Now func() time.Time
+	// Logger gets failures without personal data; nil discards them.
+	Logger *slog.Logger
+}
+
+// Part is the state of one part of a finished report.
+type Part struct {
+	// Module is "" for the core.
+	Module string `json:"module,omitempty"`
+	Status string `json:"status"`
+	// Error is the code of vos-error.v1 with status "error".
+	Error string `json:"error,omitempty"`
+}
+
+// Status is what the requester sees of a job.
+type Status struct {
+	Status     string
+	Done       int
+	Total      int
+	CreatedAt  time.Time
+	FinishedAt time.Time
+	ExpiresAt  time.Time
+	// NoAccount: the person has no account, so no module was asked.
+	NoAccount bool
+	Parts     []Part
+}
+
+type job struct {
+	id        string
+	person    Person
+	requester string
+	cancel    context.CancelFunc
+	st        Status
+	// file is the ZIP of a ready job.
+	file string
+}
+
+// Manager runs the jobs. It is safe for concurrent use.
+type Manager struct {
+	opts Options
+	now  func() time.Time
+	log  *slog.Logger
+	sem  chan struct{}
+	base context.Context
+	stop context.CancelFunc
+	wg   sync.WaitGroup
+
+	mu   sync.Mutex
+	jobs map[string]*job
+
+	// Limits; tests lower them.
+	maxFile, maxModuleFiles, maxTotal int64
+}
+
+// New returns a Manager. It touches no file: Prepare does that.
+func New(opts Options) (*Manager, error) {
+	if opts.Dir == "" || opts.Directory == nil || opts.Audit == nil || opts.Modules == nil || opts.Caller == nil || opts.Subjects == nil || opts.Club == nil {
+		return nil, errors.New("dataexport: dir, directory, audit, modules, caller, subjects and club are required")
+	}
+	now := opts.Now
+	if now == nil {
+		now = time.Now
+	}
+	logger := opts.Logger
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+	base, stop := context.WithCancel(context.Background())
+	return &Manager{opts: opts, now: now, log: logger, sem: make(chan struct{}, MaxParallel), base: base, stop: stop,
+		jobs: map[string]*job{}, maxFile: MaxFile, maxModuleFiles: MaxModuleFiles, maxTotal: MaxTotal}, nil
+}
+
+// Prepare creates the directory (0700) and deletes everything in it: no
+// job survives a restart. Call it once before the first request.
+func (m *Manager) Prepare() error {
+	if err := m.ensureDir(); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(m.opts.Dir)
+	if err != nil {
+		return fmt.Errorf("dataexport: read directory: %w", err)
+	}
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(m.opts.Dir, e.Name())); err != nil {
+			return fmt.Errorf("dataexport: empty directory: %w", err)
+		}
+	}
+	return nil
+}
+
+func (m *Manager) ensureDir() error {
+	if err := os.MkdirAll(m.opts.Dir, 0o700); err != nil {
+		return fmt.Errorf("dataexport: create directory: %w", err)
+	}
+	if err := os.Chmod(m.opts.Dir, 0o700); err != nil {
+		return fmt.Errorf("dataexport: directory mode: %w", err)
+	}
+	return nil
+}
+
+// Run sweeps every hour until ctx ends, then stops the jobs and waits for
+// them.
+func (m *Manager) Run(ctx context.Context) {
+	t := time.NewTicker(sweepInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			m.stop()
+			m.wg.Wait()
+			return
+		case <-t.C:
+			m.Sweep(ctx)
+		}
+	}
+}
+
+// Start queues a job for p on behalf of requester (an account ID).
+func (m *Manager) Start(ctx context.Context, requester string, p Person) (Status, error) {
+	m.Sweep(ctx)
+	m.mu.Lock()
+	if j, ok := m.jobs[p.key()]; ok && j.st.Status != StatusFailed {
+		m.mu.Unlock()
+		return Status{}, ErrExists
+	}
+	m.mu.Unlock()
+
+	// Without an entry no job.
+	if err := m.record(ctx, audit.Actor{Type: audit.ActorUser, ID: requester}, "dataexport.requested", p, nil); err != nil {
+		return Status{}, err
+	}
+	id, err := newID()
+	if err != nil {
+		return Status{}, err
+	}
+	jctx, cancel := context.WithCancel(m.base)
+	j := &job{id: id, person: p, requester: requester, cancel: cancel,
+		st: Status{Status: StatusQueued, Total: 1, CreatedAt: m.now().UTC(), NoAccount: p.AccountID == ""}}
+
+	m.mu.Lock()
+	if old, ok := m.jobs[p.key()]; ok && old.st.Status != StatusFailed {
+		m.mu.Unlock()
+		cancel()
+		return Status{}, ErrExists
+	}
+	m.jobs[p.key()] = j
+	st := j.snapshot()
+	m.wg.Add(1)
+	m.mu.Unlock()
+	go m.run(jctx, j)
+	return st, nil
+}
+
+func newID() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("dataexport: job id: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func (j *job) snapshot() Status {
+	st := j.st
+	st.Parts = append([]Part(nil), j.st.Parts...)
+	return st
+}
+
+// Get returns the job of p if requester started it.
+func (m *Manager) Get(ctx context.Context, requester string, p Person) (Status, error) {
+	m.Sweep(ctx)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	j, ok := m.jobs[p.key()]
+	if !ok || j.requester != requester {
+		return Status{}, ErrNotFound
+	}
+	return j.snapshot(), nil
+}
+
+// Open opens the ZIP of a ready job of p that requester started and
+// records the download first. The caller closes the file.
+func (m *Manager) Open(ctx context.Context, requester string, p Person) (*os.File, Status, error) {
+	m.Sweep(ctx)
+	m.mu.Lock()
+	j, ok := m.jobs[p.key()]
+	if !ok || j.requester != requester || j.st.Status != StatusReady {
+		m.mu.Unlock()
+		return nil, Status{}, ErrNotFound
+	}
+	st, path := j.snapshot(), j.file
+	f, err := os.Open(path)
+	m.mu.Unlock()
+	if err != nil {
+		return nil, Status{}, fmt.Errorf("dataexport: open: %w", err)
+	}
+	if err := m.record(ctx, audit.Actor{Type: audit.ActorUser, ID: requester}, "dataexport.downloaded", p, nil); err != nil {
+		f.Close()
+		return nil, Status{}, err
+	}
+	return f, st, nil
+}
+
+// Delete stops or deletes the job of p that requester started, with its
+// ZIP.
+func (m *Manager) Delete(ctx context.Context, requester string, p Person) error {
+	m.mu.Lock()
+	j, ok := m.jobs[p.key()]
+	if !ok || j.requester != requester {
+		m.mu.Unlock()
+		return ErrNotFound
+	}
+	delete(m.jobs, p.key())
+	m.mu.Unlock()
+	j.cancel()
+	m.removeFiles(j)
+	return m.record(ctx, audit.Actor{Type: audit.ActorUser, ID: requester}, "dataexport.deleted", p, nil)
+}
+
+// Sweep deletes ready jobs past their expiry with their ZIP, failed jobs
+// after the same time and every file of the directory that belongs to no
+// job.
+func (m *Manager) Sweep(ctx context.Context) {
+	now := m.now()
+	var expired []*job
+	m.mu.Lock()
+	keep := map[string]bool{}
+	for k, j := range m.jobs {
+		switch {
+		case j.st.Status == StatusReady && !now.Before(j.st.ExpiresAt):
+			expired = append(expired, j)
+			delete(m.jobs, k)
+		case j.st.Status == StatusFailed && !now.Before(j.st.FinishedAt.Add(TTL)):
+			delete(m.jobs, k)
+		default:
+			keep[j.id+".zip"], keep[j.id+".tmp"] = true, true
+		}
+	}
+	m.mu.Unlock()
+	for _, j := range expired {
+		m.removeFiles(j)
+		if err := m.record(ctx, audit.Actor{Type: audit.ActorSystem, ID: "dataexport"}, "dataexport.expired", j.person, nil); err != nil {
+			m.log.ErrorContext(ctx, "dataexport: recording an expiry failed", "err", err)
+		}
+	}
+	entries, err := os.ReadDir(m.opts.Dir)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			m.log.ErrorContext(ctx, "dataexport: reading the directory failed", "err", err)
+		}
+		return
+	}
+	for _, e := range entries {
+		m.mu.Lock()
+		// A job started after the snapshot above names its files now.
+		stray := !keep[e.Name()] && !m.ownedLocked(e.Name())
+		m.mu.Unlock()
+		if stray {
+			if err := os.RemoveAll(filepath.Join(m.opts.Dir, e.Name())); err != nil {
+				m.log.ErrorContext(ctx, "dataexport: removing a stray file failed", "err", err)
+			}
+		}
+	}
+}
+
+func (m *Manager) ownedLocked(name string) bool {
+	for _, j := range m.jobs {
+		if name == j.id+".zip" || name == j.id+".tmp" {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Manager) removeFiles(j *job) {
+	for _, name := range []string{j.id + ".zip", j.id + ".tmp"} {
+		if err := os.Remove(filepath.Join(m.opts.Dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			m.log.Error("dataexport: removing a ZIP failed", "err", err)
+		}
+	}
+}
+
+// run builds the ZIP of j once a slot is free.
+func (m *Manager) run(ctx context.Context, j *job) {
+	defer m.wg.Done()
+	select {
+	case m.sem <- struct{}{}:
+	case <-ctx.Done():
+		return
+	}
+	defer func() { <-m.sem }()
+	m.mu.Lock()
+	if ctx.Err() != nil {
+		m.mu.Unlock()
+		return
+	}
+	j.st.Status = StatusRunning
+	m.mu.Unlock()
+
+	progress := func(done, total int) {
+		m.mu.Lock()
+		j.st.Done, j.st.Total = done, total
+		m.mu.Unlock()
+	}
+	path, parts, err := m.build(ctx, j, progress)
+
+	m.mu.Lock()
+	if ctx.Err() != nil || m.jobs[j.person.key()] != j {
+		// Deleted meanwhile, or the core stops.
+		m.mu.Unlock()
+		m.removeFiles(j)
+		return
+	}
+	now := m.now().UTC()
+	j.st.FinishedAt = now
+	details := map[string]string{}
+	if err != nil {
+		j.st.Status = StatusFailed
+		details["result"] = StatusFailed
+	} else {
+		j.st.Status, j.st.Parts, j.file = StatusReady, parts, path
+		j.st.ExpiresAt = now.Add(TTL)
+		details["result"] = StatusReady
+		for _, p := range parts {
+			details[p.Status] = strconv.Itoa(atoiOr0(details[p.Status]) + 1)
+		}
+	}
+	m.mu.Unlock()
+	if err != nil {
+		m.log.ErrorContext(ctx, "dataexport: building a report failed", "job", j.id, "err", err)
+		m.removeFiles(j)
+	}
+	if err := m.record(context.WithoutCancel(ctx), audit.Actor{Type: audit.ActorSystem, ID: "dataexport"}, "dataexport.completed", j.person, details); err != nil {
+		m.log.ErrorContext(ctx, "dataexport: recording a finished job failed", "err", err)
+	}
+}
+
+func atoiOr0(s string) int {
+	n, _ := strconv.Atoi(s)
+	return n
+}
+
+func (m *Manager) record(ctx context.Context, by audit.Actor, action string, p Person, details map[string]string) error {
+	if _, err := m.opts.Audit.Append(ctx, audit.Entry{Actor: by, Action: action, Target: p.target(), Details: details}); err != nil {
+		return fmt.Errorf("dataexport: audit %s: %w", action, err)
+	}
+	return nil
+}

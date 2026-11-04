@@ -1,0 +1,203 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/club"
+	"codeberg.org/oerm/vereinos/core/internal/dataexport"
+	"codeberg.org/oerm/vereinos/core/internal/ingress"
+	"codeberg.org/oerm/vereinos/core/internal/mail"
+	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/modcall"
+	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
+	"codeberg.org/oerm/vereinos/core/internal/store"
+)
+
+// exportsDir is where the ZIPs of the access reports lie for 24 hours:
+// <data_dir>/exports. The backup leaves it out (it only takes core.db,
+// core.key and the inbox PDFs).
+func exportsDir(dataDir string) string { return filepath.Join(dataDir, "exports") }
+
+// newDataExport builds the access reports (docs/datenschutz/auskunft.md).
+// It needs the signing key of the OIDC provider for the call tokens, so it
+// comes after oidc.New. It touches no file; run calls Prepare.
+func newDataExport(st *store.Store, cfg configView, key []byte, a *auth.Service, m *members.Service, r *roles.Service, cl *club.Service, ml *mail.Service, o *oidc.Provider, log dataexport.AuditLog) (*dataexport.Manager, error) {
+	signer, err := oidc.NewCallSigner(context.Background(), st, oidc.CallSignerOptions{PublicURL: cfg.publicURL, Key: key})
+	if err != nil {
+		return nil, fmt.Errorf("access reports: %w", err)
+	}
+	return dataexport.New(dataexport.Options{
+		Dir:       exportsDir(cfg.dataDir),
+		Directory: exportDirectory{a: a, m: m, r: r},
+		Audit:     log,
+		Modules:   func(ctx context.Context) ([]dataexport.Module, error) { return exportModules(ctx, st) },
+		Caller:    modcall.New(signer, modcall.Options{Logger: slog.Default()}),
+		Subjects:  o,
+		Club:      func(ctx context.Context) (dataexport.Club, error) { return exportClub(ctx, cl, ml) },
+		Logger:    slog.Default(),
+	})
+}
+
+// configView is the part of the configuration newDataExport needs.
+type configView struct{ publicURL, dataDir string }
+
+// exportModules lists every module the core knows (the OIDC clients, also
+// stopped ones) with its upstream, "" without one.
+func exportModules(ctx context.Context, st *store.Store) ([]dataexport.Module, error) {
+	clients, err := oidc.ListClients(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	routes, err := ingress.List(ctx, st)
+	if err != nil {
+		return nil, err
+	}
+	up := map[string]string{}
+	for _, r := range routes {
+		up[r.ModuleID] = r.Upstream
+	}
+	out := make([]dataexport.Module, 0, len(clients))
+	for _, c := range clients {
+		m := dataexport.Module{ID: c.ID, Upstream: up[c.ID]}
+		if c.Manifest != nil {
+			m.Name = c.Manifest.Name
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// exportClub is the name of the club and, as contact, the sender address
+// of its mailbox if one is set.
+func exportClub(ctx context.Context, cl *club.Service, ml *mail.Service) (dataexport.Club, error) {
+	c, err := cl.Get(ctx)
+	if err != nil {
+		return dataexport.Club{}, err
+	}
+	out := dataexport.Club{Name: c.Name}
+	s, err := ml.Get(ctx)
+	switch {
+	case errors.Is(err, mail.ErrNotConfigured):
+	case err != nil:
+		return dataexport.Club{}, err
+	default:
+		out.Contact = s.SenderAddress
+	}
+	return out, nil
+}
+
+// exportDirectory reads the core data of a person for the access report.
+type exportDirectory struct {
+	a *auth.Service
+	m *members.Service
+	r *roles.Service
+}
+
+var _ dataexport.Directory = exportDirectory{}
+
+func (d exportDirectory) OfAccount(ctx context.Context, id string) (dataexport.Person, error) {
+	acc, err := d.a.Account(ctx, id)
+	if errors.Is(err, auth.ErrNotFound) {
+		return dataexport.Person{}, dataexport.ErrNotFound
+	}
+	if err != nil {
+		return dataexport.Person{}, err
+	}
+	return dataexport.Person{AccountID: acc.ID, MemberID: acc.MemberID, DisplayName: acc.DisplayName}, nil
+}
+
+func (d exportDirectory) OfMember(ctx context.Context, id string) (dataexport.Person, error) {
+	mem, err := d.m.Get(ctx, id)
+	if errors.Is(err, members.ErrNotFound) {
+		return dataexport.Person{}, dataexport.ErrNotFound
+	}
+	if err != nil {
+		return dataexport.Person{}, err
+	}
+	p := dataexport.Person{MemberID: mem.ID, DisplayName: strings.TrimSpace(mem.GivenName + " " + mem.FamilyName)}
+	acc, err := d.a.AccountOfMember(ctx, id)
+	switch {
+	case errors.Is(err, auth.ErrNotFound):
+	case err != nil:
+		return dataexport.Person{}, err
+	default:
+		p.AccountID, p.DisplayName = acc.ID, acc.DisplayName
+	}
+	return p, nil
+}
+
+func (d exportDirectory) CoreData(ctx context.Context, p dataexport.Person) (dataexport.CoreData, error) {
+	var out dataexport.CoreData
+	if p.MemberID != "" {
+		mem, err := d.m.Get(ctx, p.MemberID)
+		switch {
+		case errors.Is(err, members.ErrNotFound):
+		case err != nil:
+			return out, err
+		default:
+			out.Member = &dataexport.Member{ID: mem.ID, GivenName: mem.GivenName, FamilyName: mem.FamilyName, JoinedOn: mem.JoinedOn, LeftOn: mem.LeftOn,
+				CreatedAt: mem.CreatedAt.UTC(), UpdatedAt: mem.UpdatedAt.UTC()}
+		}
+	}
+	if p.AccountID == "" {
+		return out, nil
+	}
+	acc, err := d.a.Account(ctx, p.AccountID)
+	if err != nil {
+		return out, err
+	}
+	a := &dataexport.Account{ID: acc.ID, DisplayName: acc.DisplayName, CreatedAt: acc.CreatedAt.UTC(), DisabledReason: acc.DisabledReason, MemberErased: acc.MemberErased(),
+		Passkeys: []dataexport.Passkey{}, ExternalLogins: []dataexport.ExternalLogin{}}
+	if !acc.DisabledAt.IsZero() {
+		a.DisabledAt = utc(acc.DisabledAt)
+	}
+	keys, err := d.a.ListPasskeys(ctx, acc.ID)
+	if err != nil {
+		return out, err
+	}
+	for _, k := range keys {
+		pk := dataexport.Passkey{Name: k.Name, CreatedAt: k.CreatedAt.UTC()}
+		if !k.LastUsedAt.IsZero() {
+			pk.LastUsedAt = utc(k.LastUsedAt)
+		}
+		a.Passkeys = append(a.Passkeys, pk)
+	}
+	f, err := d.a.Factors(ctx, acc.ID)
+	if err != nil {
+		return out, err
+	}
+	a.TOTP = f.TOTP
+	links, err := d.a.ExternalIdentities(ctx, acc.ID)
+	if err != nil {
+		return out, err
+	}
+	for _, l := range links {
+		el := dataexport.ExternalLogin{Provider: l.Provider, Name: l.Name, CreatedAt: l.CreatedAt.UTC()}
+		if !l.LastUsedAt.IsZero() {
+			el.LastUsedAt = utc(l.LastUsedAt)
+		}
+		a.ExternalLogins = append(a.ExternalLogins, el)
+	}
+	out.Account = a
+	rs, err := d.r.RolesOf(ctx, acc.ID)
+	if err != nil {
+		return out, err
+	}
+	for _, r := range rs {
+		out.Roles = append(out.Roles, dataexport.Role{ID: r.ID, Name: r.Name})
+	}
+	return out, nil
+}
+
+func utc(t time.Time) *time.Time {
+	u := t.UTC()
+	return &u
+}

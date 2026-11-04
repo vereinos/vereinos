@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/jws"
 )
 
@@ -232,5 +233,31 @@ func TestClientRefusesTargets(t *testing.T) {
 	}
 	if len(s.tokens) != 0 {
 		t.Fatalf("%d tokens issued for refused requests", len(s.tokens))
+	}
+}
+
+func TestExportTargets(t *testing.T) {
+	tests := []struct {
+		name, got, want string
+	}{
+		{"export plain", ExportTarget("abc"), "/vos/export?subject=abc"},
+		{"export escaped", ExportTarget("a b&c=d/é+"), "/vos/export?subject=a+b%26c%3Dd%2F%C3%A9%2B"},
+		{"file plain", ExportFileTarget("f-1.pdf", "abc"), "/vos/export/files/f-1.pdf?subject=abc"},
+		{"file escaped", ExportFileTarget("a b/c?d", "x&y"), "/vos/export/files/a%20b%2Fc%3Fd?subject=x%26y"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.got != tt.want {
+				t.Fatalf("got %q, want %q", tt.got, tt.want)
+			}
+			// Every target goes out byte for byte (the token is bound to it).
+			up, err := ingress.ParseUpstream("http://127.0.0.1:1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := targetURL(up, tt.got); err != nil {
+				t.Fatalf("targetURL(%q): %v", tt.got, err)
+			}
+		})
 	}
 }
