@@ -131,7 +131,7 @@ export function ApiaryListPage() {
     <>
       <PageHeader
         title={t('apiary.listTitle')}
-        actions={apiaries.length > 0 && create}
+        actions={apiaries.length > 0 ? create : undefined}
       />
       {switchable && mapConfig && <ViewSwitch map={showMap} config={mapConfig} onChange={choose} />}
       {showMap && mapConfig ? (

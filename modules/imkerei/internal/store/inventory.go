@@ -511,12 +511,12 @@ func (s *Store) StockLots(ctx context.Context, actor Actor, id string) ([]StockL
 // helper needs the role EDITOR (a *ForbiddenError below it, ErrNotFound
 // without access); without such an item unit is "" and there are no lots.
 func (s *Store) KeeperTreatmentLots(ctx context.Context, actor Actor, apiaryID, productID string) (unit string, lots []StockLot, err error) {
-	keeper, err := keeperFor(ctx, s.db, actor, apiaryID, RoleEditor)
+	keeper, role, err := keeperFor(ctx, s.db, actor, apiaryID, RoleEditor)
 	if err != nil {
 		return "", nil, err
 	}
 	if keeper == "" {
-		return "", nil, &ForbiddenError{Role: RoleViewer}
+		return "", nil, &ForbiddenError{Role: role}
 	}
 	item, unit, _, err := treatmentItem(ctx, s.db, keeper, productID)
 	if errors.Is(err, sql.ErrNoRows) {

@@ -240,7 +240,7 @@ func queryProducts(ctx context.Context, q querier, query string, args ...any) ([
 func (s *Store) TreatmentProducts(ctx context.Context, actor Actor, apiary string) ([]TreatmentProduct, error) {
 	owners := []string{actor.Sub}
 	if apiary != "" {
-		keeper, err := keeperFor(ctx, s.db, actor, apiary, RoleEditor)
+		keeper, _, err := keeperFor(ctx, s.db, actor, apiary, RoleEditor)
 		if err != nil {
 			return nil, err
 		}
