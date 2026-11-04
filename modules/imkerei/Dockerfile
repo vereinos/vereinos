@@ -33,6 +33,9 @@ FROM golang:1-alpine@sha256:d530cf60723abf1ffae0cd16bb546b379ec0550d2f3815e5b16e
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-buildvcs=false
 COPY go.mod go.sum ./
+# The shared token checks of the SDK; tests and test data stay out
+# (Dockerfile.dockerignore).
+COPY sdk/vosauth ./sdk/vosauth
 COPY modules/imkerei ./modules/imkerei
 # Only the fresh UI build, never one from the host.
 RUN rm -rf ./modules/imkerei/internal/webui/static

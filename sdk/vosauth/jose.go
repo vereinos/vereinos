@@ -1,9 +1,3 @@
-// Package vosauth checks the tokens the core signs for this module: call
-// tokens of the endpoints /vos/* (sdk/pflicht-endpunkte.md) and ID tokens
-// of the sign-in (docs/module-anmeldung.md). Both are compact JWS with
-// ES256, verified against the JWKS of the core, on the standard library
-// only. core/internal/modcall and core/internal/oidc are the models; a
-// module never imports them.
 package vosauth
 
 import (

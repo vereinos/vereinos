@@ -11,11 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vosauth"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vostest"
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
-const vecDir = "../../../../sdk/testdata/vos-call/"
+const vecDir = "../testdata/vos-call/"
 
 // TestVectors runs every case of sdk/testdata/vos-call against VerifyCall.
 func TestVectors(t *testing.T) {
@@ -98,14 +97,14 @@ const (
 
 func TestVerifyIDToken(t *testing.T) {
 	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
-	k := vostest.NewKey(t, "k1")
-	other := vostest.NewKey(t, "k1")
-	keys, err := vosauth.ParseJWKS(vostest.JWKS(t, k))
+	k := newKey(t, "k1")
+	other := newKey(t, "k1")
+	keys, err := vosauth.ParseJWKS(jwksOf(t, k))
 	if err != nil {
 		t.Fatal(err)
 	}
 	valid := func() map[string]any {
-		return vostest.IDClaims(issuer, client, "sub-a", "Anna", nonce, []string{"imkerei.staende.lesen"}, now)
+		return idClaims(issuer, client, "sub-a", "Anna", nonce, []string{"imkerei.staende.lesen"}, now)
 	}
 	with := func(key string, v any) map[string]any {
 		c := valid()
@@ -188,17 +187,17 @@ func TestVerifyIDToken(t *testing.T) {
 }
 
 func TestCacheRefetch(t *testing.T) {
-	k1 := vostest.NewKey(t, "k1")
-	k2 := vostest.NewKey(t, "k2")
+	k1 := newKey(t, "k1")
+	k2 := newKey(t, "k2")
 	var loads atomic.Int32
 	var serveK2 atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		loads.Add(1)
 		if serveK2.Load() {
-			_, _ = w.Write(vostest.JWKS(t, k1, k2))
+			_, _ = w.Write(jwksOf(t, k1, k2))
 			return
 		}
-		_, _ = w.Write(vostest.JWKS(t, k1))
+		_, _ = w.Write(jwksOf(t, k1))
 	}))
 	defer srv.Close()
 	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
@@ -255,8 +254,8 @@ func TestCacheRefetch(t *testing.T) {
 // at once, callers with an unknown kid share the one load, and the first
 // caller going away does not cancel it.
 func TestCacheConcurrent(t *testing.T) {
-	k1 := vostest.NewKey(t, "k1")
-	k2 := vostest.NewKey(t, "k2")
+	k1 := newKey(t, "k1")
+	k2 := newKey(t, "k2")
 	var loads atomic.Int32
 	var block atomic.Bool
 	started := make(chan struct{}, 1)
@@ -266,10 +265,10 @@ func TestCacheConcurrent(t *testing.T) {
 		if block.Load() {
 			started <- struct{}{}
 			<-release
-			_, _ = w.Write(vostest.JWKS(t, k1, k2))
+			_, _ = w.Write(jwksOf(t, k1, k2))
 			return
 		}
-		_, _ = w.Write(vostest.JWKS(t, k1))
+		_, _ = w.Write(jwksOf(t, k1))
 	}))
 	defer srv.Close()
 	defer func() {
@@ -343,9 +342,9 @@ func TestCacheConcurrent(t *testing.T) {
 
 func TestCallGuard(t *testing.T) {
 	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
-	k := vostest.NewKey(t, "k1")
+	k := newKey(t, "k1")
 	keys := vosauth.KeySet{}
-	parsed, err := vosauth.ParseJWKS(vostest.JWKS(t, k))
+	parsed, err := vosauth.ParseJWKS(jwksOf(t, k))
 	if err != nil {
 		t.Fatal(err)
 	}

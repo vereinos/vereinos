@@ -1,30 +1,15 @@
 package session
 
 import (
-	"context"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
 	"net/http"
-	"net/url"
 	"regexp"
-	"strings"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/ui"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vosauth"
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
-const (
-	// maxTokenResponse bounds the answer of the token endpoint.
-	maxTokenResponse = 64 << 10
-	// tokenTimeout bounds the call of the token endpoint.
-	tokenTimeout = 10 * time.Second
-	maxCodeLen   = 512
-)
+const maxCodeLen = 512
 
 // errorCode is the form of an OAuth error code worth showing.
 var errorCode = regexp.MustCompile(`^[a-z_]{1,64}$`)
@@ -33,24 +18,15 @@ var errorCode = regexp.MustCompile(`^[a-z_]{1,64}$`)
 // a fresh cookie and sends the browser to the authorization endpoint of
 // the core.
 func (m *Manager) Login(w http.ResponseWriter, r *http.Request) {
-	p := &pending{state: newSecret(), nonce: newSecret(), verifier: newSecret(), expires: m.now().Add(LoginTTL)}
+	p := &pending{state: vosauth.NewSecret(), nonce: vosauth.NewSecret(), verifier: vosauth.NewSecret(), expires: m.now().Add(LoginTTL)}
 	m.mu.Lock()
 	id := m.addLogin(p)
 	m.mu.Unlock()
 	http.SetCookie(w, m.newCookie(m.loginCookie, id, LoginTTL))
-	sum := sha256.Sum256([]byte(p.verifier))
-	q := url.Values{
-		"response_type":         {"code"},
-		"client_id":             {m.cfg.ClientID},
-		"redirect_uri":          {m.redirectURI},
-		"scope":                 {"openid"},
-		"state":                 {p.state},
-		"nonce":                 {p.nonce},
-		"code_challenge":        {base64.RawURLEncoding.EncodeToString(sum[:])},
-		"code_challenge_method": {"S256"},
-	}
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, m.authorizeURL+"?"+q.Encode(), http.StatusFound)
+	http.Redirect(w, r, vosauth.AuthorizeURL(m.authorizeURL, vosauth.AuthRequest{
+		ClientID: m.cfg.ClientID, RedirectURI: m.redirectURI, State: p.state, Nonce: p.nonce, Verifier: p.verifier,
+	}), http.StatusFound)
 }
 
 // Callback finishes the sign-in at <VOS_MODULE_URL>/callback: same browser
@@ -94,9 +70,10 @@ func (m *Manager) Callback(w http.ResponseWriter, r *http.Request) {
 		fail("code", "")
 		return
 	}
-	idToken, err := m.redeem(r.Context(), code, p.verifier)
+	idToken, err := vosauth.ExchangeCode(r.Context(), m.cfg.Client, m.tokenURL,
+		vosauth.ClientCredentials{ID: m.cfg.ClientID, Secret: m.cfg.ClientSecret}, code, m.redirectURI, p.verifier)
 	if err != nil {
-		// err names no token and no code, see redeem.
+		// err names no token and no code, see vosauth.ExchangeCode.
 		m.log.WarnContext(r.Context(), "session: token endpoint", "err", err)
 		fail("token endpoint", "")
 		return
@@ -115,53 +92,6 @@ func (m *Manager) Callback(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, m.newCookie(m.cookie, sid, TTL))
 	w.Header().Set("Cache-Control", "no-store")
 	http.Redirect(w, r, "/", http.StatusSeeOther)
-}
-
-// redeem exchanges code at <VOS_CORE_URL>/oidc/token and returns the ID
-// token. Its errors carry status codes and fixed texts only.
-func (m *Manager) redeem(ctx context.Context, code, verifier string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, tokenTimeout)
-	defer cancel()
-	form := url.Values{
-		"grant_type":    {"authorization_code"},
-		"code":          {code},
-		"redirect_uri":  {m.redirectURI},
-		"code_verifier": {verifier},
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.tokenURL, strings.NewReader(form.Encode()))
-	if err != nil {
-		return "", errors.New("build request")
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	// client_secret_basic form-encodes both parts (RFC 6749 §2.3.1).
-	req.SetBasicAuth(url.QueryEscape(m.cfg.ClientID), url.QueryEscape(m.cfg.ClientSecret))
-	resp, err := m.cfg.Client.Do(req)
-	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return "", fmt.Errorf("call: %w", err)
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxTokenResponse+1))
-	if err != nil {
-		return "", errors.New("read answer")
-	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("status %d", resp.StatusCode)
-	}
-	if len(body) > maxTokenResponse {
-		return "", errors.New("answer too large")
-	}
-	var tr struct {
-		IDToken string `json:"id_token"`
-	}
-	if err := json.Unmarshal(body, &tr); err != nil || tr.IDToken == "" {
-		return "", errors.New("answer has no id_token")
-	}
-	return tr.IDToken, nil
 }
 
 // Logout ends the session of r. Only a page of the module may do so

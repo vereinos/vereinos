@@ -21,8 +21,8 @@ import (
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vosauth"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vostest"
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
 const (
