@@ -139,6 +139,8 @@ func TestVerifyIDToken(t *testing.T) {
 		{"valid without typ", k.Sign(t, headerWith("typ", nil), valid()), true},
 		{"valid without rights", k.Sign(t, header, with("vos_rights", nil)), true},
 		{"call token typ", k.Sign(t, headerWith("typ", "vos-call+jwt"), valid()), false},
+		{"empty typ", k.Sign(t, headerWith("typ", ""), valid()), false},
+		{"typ not a string", k.Sign(t, headerWith("typ", 1), valid()), false},
 		{"alg HS256", k.Sign(t, headerWith("alg", "HS256"), valid()), false},
 		{"alg none", k.Sign(t, headerWith("alg", "none"), valid()), false},
 		{"crit", k.Sign(t, headerWith("crit", []string{"exp"}), valid()), false},
