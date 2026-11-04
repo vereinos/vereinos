@@ -457,6 +457,9 @@ function AccessSection({ member, onAccount }: { member: Member; onAccount: (has:
 function DataExportSection({ member }: { member: Member }) {
   const { t } = useTranslation();
   const grants = useGrants();
+  const { auth } = useAuth();
+  const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
+  const { withReauth, dialog } = useReauth(totp);
   const titleId = useId();
   if (!grantsHave(grants, RIGHT_PRIVACY_MANAGE)) return null;
   return (
@@ -465,7 +468,8 @@ function DataExportSection({ member }: { member: Member }) {
         {t('dataExport.member.title')}
       </h2>
       <p className="text-body-medium">{t('dataExport.member.intro')}</p>
-      <DataExportPanel memberId={member.id} />
+      <DataExportPanel memberId={member.id} withReauth={withReauth} />
+      {dialog}
     </section>
   );
 }

@@ -19,7 +19,7 @@ func (a testAuth) Identify(r *http.Request) (access.Principal, error) {
 	if id == "" {
 		return access.Principal{}, access.ErrUnauthenticated
 	}
-	return access.Principal{ID: id}, nil
+	return access.Principal{ID: id, Fresh: r.Header.Get("X-Test-Fresh") == "1"}, nil
 }
 
 func (a testAuth) Authorize(r *http.Request, right access.Right) (access.Principal, error) {
@@ -51,6 +51,7 @@ func TestHandler(t *testing.T) {
 		r := httptest.NewRequest(method, path, nil)
 		if account != "" {
 			r.Header.Set("X-Test-Account", account)
+			r.Header.Set("X-Test-Fresh", "1")
 		}
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, r)
@@ -80,6 +81,21 @@ func TestHandler(t *testing.T) {
 	}
 	want(do("acc-reader", "GET", memberPath+"/download"), http.StatusForbidden, "forbidden")
 	want(do("acc-admin", "POST", Prefix+"/members/unknown"), http.StatusNotFound, "not_found")
+	// Starting and downloading the report of a member need a fresh session;
+	// status and DELETE do not.
+	stale := func(method, path string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, path, nil)
+		r.Header.Set("X-Test-Account", "acc-admin")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	want(stale("POST", memberPath), http.StatusForbidden, "reauth_required")
+	want(stale("GET", memberPath+"/download"), http.StatusForbidden, "reauth_required")
+	want(stale("GET", memberPath+"/download/check"), http.StatusForbidden, "reauth_required")
+	want(stale("GET", memberPath), http.StatusNotFound, "not_found")
+	want(stale("DELETE", memberPath), http.StatusNotFound, "not_found")
 
 	// Anna starts her own report.
 	want(do(anna.AccountID, "GET", Prefix), http.StatusNotFound, "not_found")
@@ -90,9 +106,14 @@ func TestHandler(t *testing.T) {
 		t.Fatalf("POST = %s", rec.Body)
 	}
 	want(do(anna.AccountID, "POST", Prefix), http.StatusConflict, "exists")
-	// The admin cannot start a second one for her, nor see hers.
-	want(do("acc-admin", "POST", memberPath), http.StatusConflict, "exists")
+	// The admin does not see hers.
 	want(do("acc-admin", "GET", memberPath), http.StatusNotFound, "not_found")
+	// Her own report needs no fresh session.
+	r := httptest.NewRequest("GET", Prefix, nil)
+	r.Header.Set("X-Test-Account", anna.AccountID)
+	staleOwn := httptest.NewRecorder()
+	h.ServeHTTP(staleOwn, r)
+	want(staleOwn, http.StatusOK, "")
 
 	e.wait(t, anna.AccountID, anna)
 	rec = do(anna.AccountID, "GET", Prefix)
@@ -125,9 +146,29 @@ func TestHandler(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil || !st.NoAccount || st.Status != StatusReady {
 		t.Fatalf("GET member = %s", rec.Body)
 	}
+	want(do("acc-admin", "GET", Prefix+"/members/mem-bert/download/check"), http.StatusNoContent, "")
 	want(do("acc-admin", "GET", Prefix+"/members/mem-bert/download"), http.StatusOK, "")
 
 	// After 24 hours the download is gone.
 	e.clock.add(TTL)
 	want(do("acc-admin", "GET", Prefix+"/members/mem-bert/download"), http.StatusNotFound, "not_found")
+}
+
+func TestFullStorageIs503(t *testing.T) {
+	s := newSigner(t)
+	e := newEnv(t, s)
+	e.dirx.add(anna, CoreData{})
+	e.m.maxStorage = 0
+	auth := testAuth{}
+	h, err := NewHandler(e.m, auth, auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", Prefix, nil)
+	r.Header.Set("X-Test-Account", anna.AccountID)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), `"error":"storage_full"`) {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
 }

@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Download, FileArchive, Trash2 } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { ReauthCancelled } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ApiError } from '@/lib/auth';
 import {
+  checkDownload,
   deleteExport,
   downloadUrl,
   getExport,
@@ -13,16 +15,21 @@ import {
   startExport,
   type DataExport,
 } from '@/lib/data-export';
+import { goTo } from '@/lib/reload';
 import { useApiError } from '@/lib/use-api-error';
 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; job: DataExport | null };
 
+type WithReauth = <T>(action: () => Promise<T>) => Promise<T>;
+
 /**
  * Request, follow, download and delete the access report: of the own
- * account, or with memberId of that member (core.privacy.manage). While the
- * core builds it, the panel asks every POLL_MS.
+ * account, or with memberId of that member (core.privacy.manage). The
+ * report of a member needs a fresh confirmation to start and download;
+ * withReauth asks for it. While the core builds it, the panel asks every
+ * POLL_MS.
  */
-export function DataExportPanel({ memberId }: { memberId?: string }) {
+export function DataExportPanel({ memberId, withReauth }: { memberId?: string; withReauth?: WithReauth }) {
   const { t, i18n } = useTranslation();
   const handleError = useApiError();
   const [load, setLoad] = useState<Load>({ state: 'loading' });
@@ -82,10 +89,13 @@ export function DataExportPanel({ memberId }: { memberId?: string }) {
     try {
       await action();
     } catch (err) {
+      if (err instanceof ReauthCancelled) return;
       handleError(err);
       if (err instanceof ApiError && err.status === 409) {
         setError(t('dataExport.error.exists'));
         setAttempt((n) => n + 1);
+      } else if (err instanceof ApiError && err.status === 503 && err.code === 'storage_full') {
+        setError(t('dataExport.error.full'));
       } else if (err instanceof ApiError && err.status === 403) {
         setError(t('dataExport.error.forbidden'));
       } else {
@@ -96,11 +106,23 @@ export function DataExportPanel({ memberId }: { memberId?: string }) {
     }
   }
 
+  const confirmed: WithReauth = withReauth ?? (<T,>(action: () => Promise<T>) => action());
+
   const request = () =>
     run(async () => {
-      setLoad({ state: 'ready', job: await startExport(memberId) });
+      setLoad({ state: 'ready', job: await confirmed(() => startExport(memberId)) });
       setStatus(t('dataExport.started'));
     });
+
+  // With withReauth the page confirms first, then lets the browser download.
+  const download = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!withReauth) return;
+    e.preventDefault();
+    void run(async () => {
+      await withReauth(() => checkDownload(memberId));
+      goTo(downloadUrl(memberId));
+    });
+  };
 
   const remove = () =>
     run(async () => {
@@ -146,7 +168,7 @@ export function DataExportPanel({ memberId }: { memberId?: string }) {
               : t('dataExport.progress', { done: job.done, total: job.total })}
           </p>
           <progress
-            className="h-2 w-full accent-primary"
+            className="h-2 w-full appearance-none overflow-hidden rounded-full bg-surface-container-highest [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-surface-container-highest [&::-webkit-progress-value]:bg-primary"
             max={job.total}
             value={job.status === 'queued' ? 0 : job.done}
             aria-label={t('dataExport.progressLabel')}
@@ -171,7 +193,7 @@ export function DataExportPanel({ memberId }: { memberId?: string }) {
             </div>
           )}
           <div className="flex max-w-full flex-wrap gap-2">
-            <a href={downloadUrl(memberId)} download className={cn(buttonVariants(), wrapButtonClass)}>
+            <a href={downloadUrl(memberId)} download onClick={download} className={cn(buttonVariants(), wrapButtonClass)}>
               <Download aria-hidden="true" />
               {job.expiresAt ? t('dataExport.download', { time: time(job.expiresAt) }) : t('dataExport.downloadNow')}
             </a>

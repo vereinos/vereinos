@@ -379,10 +379,6 @@ func TestOnePerPersonAndExpiry(t *testing.T) {
 	if _, err := e.m.Start(ctx, anna.AccountID, anna); !errors.Is(err, ErrExists) {
 		t.Fatalf("second Start = %v", err)
 	}
-	// An admin cannot start a second job for the same person either.
-	if _, err := e.m.Start(ctx, "acc-admin", anna); !errors.Is(err, ErrExists) {
-		t.Fatalf("Start of another requester = %v", err)
-	}
 	st := e.wait(t, anna.AccountID, anna)
 	if !st.ExpiresAt.Equal(e.clock.now().Add(TTL)) {
 		t.Fatalf("expires = %v", st.ExpiresAt)
@@ -592,5 +588,156 @@ func TestNothingPersonalInLogsAndAudit(t *testing.T) {
 		if secret != "acc-anna" && strings.Contains(audits.String(), secret) {
 			t.Errorf("audit holds %q", secret)
 		}
+	}
+}
+
+func TestJobsAreSeparateByRequester(t *testing.T) {
+	s := newSigner(t)
+	alpha := newFakeModule(t, s, "alpha")
+	e := newEnv(t, s, alpha.module())
+	ctx := context.Background()
+	// The admin's job for Anna blocks neither her own job nor the other way.
+	if _, err := e.m.Start(ctx, "acc-admin", anna); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.Start(ctx, anna.AccountID, anna); err != nil {
+		t.Fatalf("own Start beside the admin's job = %v", err)
+	}
+	if _, err := e.m.Start(ctx, "acc-admin", anna); !errors.Is(err, ErrExists) {
+		t.Fatalf("second Start of the admin = %v", err)
+	}
+	e.wait(t, "acc-admin", anna)
+	e.wait(t, anna.AccountID, anna)
+	if err := e.m.Delete(ctx, "acc-admin", anna); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.m.Get(ctx, "acc-admin", anna); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("admin's job after DELETE = %v", err)
+	}
+	if st, err := e.m.Get(ctx, anna.AccountID, anna); err != nil || st.Status != StatusReady {
+		t.Fatalf("Anna's job after the admin's DELETE = %+v, %v", st, err)
+	}
+}
+
+func TestConcurrentStartsRecordOneJob(t *testing.T) {
+	s := newSigner(t)
+	alpha := newFakeModule(t, s, "alpha")
+	e := newEnv(t, s, alpha.module())
+	ctx := context.Background()
+	const n = 8
+	errs := make(chan error, n)
+	for range n {
+		go func() {
+			_, err := e.m.Start(ctx, anna.AccountID, anna)
+			errs <- err
+		}()
+	}
+	started := 0
+	for range n {
+		switch err := <-errs; {
+		case err == nil:
+			started++
+		case !errors.Is(err, ErrExists):
+			t.Fatalf("Start = %v", err)
+		}
+	}
+	if started != 1 {
+		t.Fatalf("%d jobs started", started)
+	}
+	e.wait(t, anna.AccountID, anna)
+	requested := 0
+	for _, r := range e.auditEntries(t) {
+		if r.Action == "dataexport.requested" {
+			requested++
+		}
+	}
+	if requested != 1 {
+		t.Fatalf("%d requested entries", requested)
+	}
+}
+
+func TestStorageLimit(t *testing.T) {
+	s := newSigner(t)
+	alpha := newFakeModule(t, s, "alpha")
+	alpha.block = make(chan struct{})
+	e := newEnv(t, s, alpha.module())
+	e.m.maxTotal = 1 << 20
+	e.m.maxStorage = 2 << 20
+	ctx := context.Background()
+	persons := []Person{{AccountID: "a1"}, {AccountID: "a2"}, {AccountID: "a3"}}
+	for _, p := range persons[:2] {
+		if _, err := e.m.Start(ctx, p.AccountID, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Two jobs that may each write maxTotal fill the space.
+	if _, err := e.m.Start(ctx, "a3", persons[2]); !errors.Is(err, ErrFull) {
+		t.Fatalf("third Start = %v, want ErrFull", err)
+	}
+	close(alpha.block)
+	for _, p := range persons[:2] {
+		e.wait(t, p.AccountID, p)
+	}
+	// Ready jobs count with their real size only.
+	if _, err := e.m.Start(ctx, "a3", persons[2]); err != nil {
+		t.Fatalf("Start after the others are ready = %v", err)
+	}
+	e.wait(t, "a3", persons[2])
+}
+
+func TestModuleDeadline(t *testing.T) {
+	s := newSigner(t)
+	alpha := newFakeModule(t, s, "alpha")
+	alpha.hangFiles = true
+	alpha.files = []fakeFile{{ID: "a", Name: "a", Body: []byte("a")}, {ID: "b", Name: "b", Body: []byte("b")}, {ID: "c", Name: "c", Body: []byte("c")}}
+	beta := newFakeModule(t, s, "beta")
+	e := newEnv(t, s, alpha.module(), beta.module())
+	e.m.moduleTimeout = 300 * time.Millisecond
+	st, entries := e.run(t, anna.AccountID, anna)
+	if st.Parts[1].Status != PartFilesIncomplete || st.Parts[2].Status != PartOK {
+		t.Fatalf("parts = %+v", st.Parts)
+	}
+	if _, ok := entries["modules/alpha/export.json"]; !ok {
+		t.Fatal("export of the module is missing")
+	}
+	// After the first file that did not come, the module is not asked again.
+	files := 0
+	for _, c := range alpha.calls() {
+		if strings.HasPrefix(c, modcall.ExportPath+"/files/") {
+			files++
+		}
+	}
+	if files != 1 {
+		t.Fatalf("%d file calls: %v", files, alpha.calls())
+	}
+	var man struct {
+		Parts []manifestPart `json:"parts"`
+	}
+	if err := json.Unmarshal(entries["manifest.json"], &man); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range man.Parts[1].Files {
+		if f.Status != PartFilesIncomplete {
+			t.Fatalf("file %s = %s", f.ID, f.Status)
+		}
+	}
+}
+
+func TestJobDeadline(t *testing.T) {
+	s := newSigner(t)
+	alpha := newFakeModule(t, s, "alpha")
+	alpha.hangExport = true
+	beta := newFakeModule(t, s, "beta")
+	e := newEnv(t, s, alpha.module(), beta.module())
+	e.m.jobTimeout = 300 * time.Millisecond
+	st, entries := e.run(t, anna.AccountID, anna)
+	if st.Parts[1].Status != PartUnreachable || st.Parts[2].Status != PartUnreachable {
+		t.Fatalf("parts = %+v", st.Parts)
+	}
+	if calls := beta.calls(); len(calls) != 0 {
+		t.Fatalf("module after the deadline was called: %v", calls)
+	}
+	if !bytes.Contains(entries["bericht.html"], []byte("beta")) {
+		t.Fatal("module after the deadline is missing in the report")
 	}
 }

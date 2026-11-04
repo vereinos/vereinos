@@ -1549,7 +1549,7 @@
     "downloadNow": "Download",
     "delete": "Delete now",
     "deleted": "The report has been deleted.",
-    "readyHint": "When the time is up, VereinOS deletes the ZIP file by itself. Keep the downloaded file safe: it holds all your data.",
+    "readyHint": "You can download the ZIP file as often as you like within the 24 hours. After that, VereinOS deletes it by itself. Keep the downloaded file safe: it holds all your data.",
     "noAccount": "This member has no account, so modules do not know them; the report holds the data of the core only.",
     "problems_one": "There was a problem with {{count}} part. The report in the ZIP file names it:",
     "problems_other": "There were problems with {{count}} parts. The report in the ZIP file names them:",
@@ -1566,7 +1566,8 @@
     "again": "Request again",
     "dismiss": "Remove message",
     "error": {
-      "exists": "There is already a report for this person, perhaps requested by someone else. Wait until it has expired or been deleted.",
+      "exists": "You have already requested a report for this person; it is shown below. A new one is possible once it has expired or been deleted.",
+      "full": "Too many reports are waiting to be downloaded right now. Please try again later.",
       "forbidden": "You do not have permission for this.",
       "generic": "That did not work. Please try again."
     }

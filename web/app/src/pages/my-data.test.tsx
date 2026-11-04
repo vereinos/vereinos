@@ -2,7 +2,11 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LANGUAGES } from '@/i18n';
 import { MY_DATA_PATH, parseExport } from '@/lib/data-export';
+import { goTo } from '@/lib/reload';
 import { calls, click, flush, jsonResponse, renderApp, rightsOnly, settingsButton, stubApi } from '@/test/render';
+import { stubWebAuthn } from '@/test/webauthn';
+
+vi.mock('@/lib/reload', () => ({ reloadPage: vi.fn(), goTo: vi.fn() }));
 
 const API = '/api/v1/data-export';
 
@@ -141,7 +145,7 @@ describe('my data page', () => {
     await flush();
     await click(button(app.container, 'Auskunft anfordern'));
     await flush();
-    expect(main(app.container).textContent).toContain('Für diese Person gibt es schon eine Auskunft');
+    expect(main(app.container).textContent).toContain('Du hast für diese Person schon eine Auskunft angefordert; sie wird unten angezeigt.');
 
     app.root.unmount();
     stubApi({ routes: { [`GET ${API}`]: () => jsonResponse({ error: 'internal' }, 500) } });
@@ -198,6 +202,84 @@ describe('data access report on the member page', () => {
     expect(section?.querySelector('h2')?.textContent).toBe('Datenauskunft');
     expect(section?.querySelector('a[download]')?.getAttribute('href')).toBe(`${MEMBER_API}/download`);
     expect(calls(mock)).toContain(`GET ${MEMBER_API}`);
+  });
+
+  /** Routes for the confirmation with a passkey; fresh() tells whether it happened. */
+  function reauth() {
+    let confirmed = false;
+    return {
+      fresh: () => confirmed,
+      routes: {
+        'POST /api/v1/auth/reauth/begin': () => jsonResponse({ ceremony: 'r1', options: { challenge: 'r' } }),
+        'POST /api/v1/auth/reauth/finish': () => {
+          confirmed = true;
+          return jsonResponse({});
+        },
+      },
+    };
+  }
+  const openDialog = () => document.querySelector('dialog[open]') as HTMLDialogElement;
+
+  it('asks for a fresh confirmation before it starts the report', async () => {
+    stubWebAuthn();
+    const r = reauth();
+    const mock = stubApi({
+      rights: rightsOnly('core.members.read', 'core.privacy.manage'),
+      routes: {
+        ...r.routes,
+        'GET /api/v1/members/m-1': () => jsonResponse(MEMBER),
+        [`GET ${MEMBER_API}`]: () => jsonResponse({ error: 'not_found' }, 404),
+        [`POST ${MEMBER_API}`]: () => (r.fresh() ? jsonResponse(job(), 202) : jsonResponse({ error: 'reauth_required' }, 403)),
+      },
+    });
+    const app = await renderApp({ path: '/verwaltung/mitglieder/m-1' });
+    await flush();
+    await flush();
+    await click(button(app.container.querySelector('[data-export-section]')!, 'Auskunft anfordern'));
+    await flush();
+    const dialog = openDialog();
+    expect(dialog.querySelector('h2')?.textContent).toBe('Bitte bestätigen');
+    await click(button(dialog, 'Mit Passkey bestätigen'));
+    await flush();
+    await flush();
+    expect(calls(mock).filter((c) => c === `POST ${MEMBER_API}`)).toHaveLength(2);
+    expect(app.container.querySelector('[data-export-section]')?.textContent).toContain('Wartet auf einen freien Platz');
+  });
+
+  it('asks for a fresh confirmation before the download and does nothing when cancelled', async () => {
+    stubWebAuthn();
+    vi.mocked(goTo).mockClear();
+    const r = reauth();
+    const mock = stubApi({
+      rights: rightsOnly('core.members.read', 'core.privacy.manage'),
+      routes: {
+        ...r.routes,
+        'GET /api/v1/members/m-1': () => jsonResponse(MEMBER),
+        [`GET ${MEMBER_API}`]: () => jsonResponse(READY),
+        [`GET ${MEMBER_API}/download/check`]: () =>
+          r.fresh() ? new Response(null, { status: 204 }) : jsonResponse({ error: 'reauth_required' }, 403),
+      },
+    });
+    const app = await renderApp({ path: '/verwaltung/mitglieder/m-1' });
+    await flush();
+    await flush();
+    const section = app.container.querySelector('[data-export-section]')!;
+    const link = section.querySelector('a[download]') as HTMLElement;
+
+    await click(link);
+    await flush();
+    await click(button(openDialog(), 'Abbrechen'));
+    await flush();
+    expect(goTo).not.toHaveBeenCalled();
+    expect(section.querySelector('[aria-live="assertive"]')?.textContent).toBe('');
+
+    await click(link);
+    await flush();
+    await click(button(openDialog(), 'Mit Passkey bestätigen'));
+    await flush();
+    await flush();
+    expect(calls(mock).filter((c) => c === `GET ${MEMBER_API}/download/check`)).toHaveLength(3);
+    expect(goTo).toHaveBeenCalledWith(`${MEMBER_API}/download`);
   });
 
   it('has no section without the right', async () => {

@@ -99,6 +99,14 @@ export async function startExport(memberId?: string): Promise<DataExport> {
   return parseExport(await apiCall('POST', exportBase(memberId)));
 }
 
+/**
+ * Asks whether the report of a member can be downloaded now; 403
+ * reauth_required without a fresh confirmation (see useReauth).
+ */
+export async function checkDownload(memberId: string | undefined): Promise<void> {
+  await apiCall('GET', `${downloadUrl(memberId)}/check`);
+}
+
 /** Deletes the job with its ZIP; one that is gone already counts as done. */
 export async function deleteExport(memberId?: string): Promise<void> {
   try {

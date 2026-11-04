@@ -22,8 +22,9 @@ const (
 const Manage = access.PrivacyManage
 
 // Handler answers the own report under Prefix and the report of a member
-// under Prefix/members/{id}, which needs Manage. Only who started a job
-// sees and downloads it. No answer is cached.
+// under Prefix/members/{id}, which needs Manage; starting and downloading
+// the report of a member also need a freshly confirmed session. Only who
+// started a job sees and downloads it. No answer is cached.
 type Handler struct {
 	m     *Manager
 	id    access.Identifier
@@ -42,10 +43,13 @@ func NewHandler(m *Manager, id access.Identifier, authz access.Authorizer) (*Han
 	h.mux.HandleFunc("GET "+Prefix, h.self(h.status))
 	h.mux.HandleFunc("DELETE "+Prefix, h.self(h.delete))
 	h.mux.HandleFunc("GET "+Prefix+"/download", h.self(h.download))
-	h.mux.HandleFunc("POST "+membersPrefix, h.member(h.start))
-	h.mux.HandleFunc("GET "+membersPrefix, h.member(h.status))
-	h.mux.HandleFunc("DELETE "+membersPrefix, h.member(h.delete))
-	h.mux.HandleFunc("GET "+membersPrefix+"/download", h.member(h.download))
+	// The own report needs no fresh session: an account without a second
+	// factor is never fresh and would lose its right of access.
+	h.mux.HandleFunc("POST "+membersPrefix, h.member(true, h.start))
+	h.mux.HandleFunc("GET "+membersPrefix, h.member(false, h.status))
+	h.mux.HandleFunc("DELETE "+membersPrefix, h.member(false, h.delete))
+	h.mux.HandleFunc("GET "+membersPrefix+"/download", h.member(true, h.download))
+	h.mux.HandleFunc("GET "+membersPrefix+"/download/check", h.member(true, h.check))
 	return h, nil
 }
 
@@ -73,12 +77,17 @@ func (h *Handler) self(next action) http.HandlerFunc {
 	}
 }
 
-// member runs next for the member {id}, with Manage.
-func (h *Handler) member(next action) http.HandlerFunc {
+// member runs next for the member {id}, with Manage and, if fresh, only in
+// a freshly confirmed session (403 reauth_required).
+func (h *Handler) member(fresh bool, next action) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		pr, err := h.authz.Authorize(r, Manage)
 		if err != nil {
 			h.fail(w, r, err)
+			return
+		}
+		if fresh && !pr.Fresh {
+			writeError(w, http.StatusForbidden, "reauth_required")
 			return
 		}
 		p, err := h.m.opts.Directory.OfMember(r.Context(), r.PathValue("id"))
@@ -152,6 +161,21 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request, requester strin
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// check answers 204 when the report can be downloaded: the page asks first,
+// so the confirmation dialog can come up before the browser downloads.
+func (h *Handler) check(w http.ResponseWriter, r *http.Request, requester string, p Person) {
+	st, err := h.m.Get(r.Context(), requester, p)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if st.Status != StatusReady {
+		h.fail(w, r, ErrNotFound)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) download(w http.ResponseWriter, r *http.Request, requester string, p Person) {
 	f, st, err := h.m.Open(r.Context(), requester, p)
 	if err != nil {
@@ -186,6 +210,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, ErrExists):
 		writeError(w, http.StatusConflict, "exists")
+	case errors.Is(err, ErrFull):
+		writeError(w, http.StatusServiceUnavailable, "storage_full")
 	default:
 		h.log.ErrorContext(r.Context(), "dataexport: request failed", "method", r.Method, "path", r.Pattern, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal")

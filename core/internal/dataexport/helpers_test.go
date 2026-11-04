@@ -78,6 +78,8 @@ type fakeModule struct {
 	purpose string
 	// block, when set, holds every export call until it is closed.
 	block chan struct{}
+	// hangExport and hangFiles hold those calls until the caller gives up.
+	hangExport, hangFiles bool
 }
 
 func newFakeModule(t *testing.T, s *testSigner, id string) *fakeModule {
@@ -160,6 +162,10 @@ func (fm *fakeModule) serve(w http.ResponseWriter, r *http.Request) {
 		if fm.block != nil {
 			<-fm.block
 		}
+		if fm.hangExport {
+			<-r.Context().Done()
+			return
+		}
 		if fm.export != nil {
 			fm.export(w)
 			return
@@ -172,6 +178,10 @@ func (fm *fakeModule) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		jsonAnswer(http.StatusOK, fm.recordsBody())
 	case strings.HasPrefix(r.URL.Path, modcall.ExportPath+"/files/"):
+		if fm.hangFiles {
+			<-r.Context().Done()
+			return
+		}
 		id := strings.TrimPrefix(r.URL.Path, modcall.ExportPath+"/files/")
 		for _, f := range fm.files {
 			if f.ID == id {
@@ -206,7 +216,7 @@ func (d *fakeDir) OfMember(_ context.Context, id string) (Person, error) {
 }
 
 func (d *fakeDir) CoreData(_ context.Context, p Person) (CoreData, error) {
-	return d.core[p.key()], nil
+	return d.core[p.target().ID], nil
 }
 
 func (d *fakeDir) add(p Person, c CoreData) {
@@ -216,7 +226,7 @@ func (d *fakeDir) add(p Person, c CoreData) {
 	if p.MemberID != "" {
 		d.persons["m:"+p.MemberID] = p
 	}
-	d.core[p.key()] = c
+	d.core[p.target().ID] = c
 }
 
 // subjects returns a subject that needs escaping in a query.

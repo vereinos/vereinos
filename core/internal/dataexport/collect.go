@@ -212,9 +212,13 @@ func (m *Manager) build(ctx context.Context, j *job, progress func(done, total i
 	total := 1 + len(mods)
 	progress(1, total)
 
+	// The deadline of the job ends the module calls only; a deleted job or a
+	// stopping core still ends the whole build below.
+	mctx, cancel := context.WithTimeout(ctx, m.jobTimeout)
+	defer cancel()
 	parts := make([]modulePart, 0, len(mods))
 	for i, mod := range mods {
-		mp, err := m.collectModule(ctx, z, mod, j.person.AccountID)
+		mp, err := m.collectModule(mctx, z, mod, j.person.AccountID)
 		if err != nil {
 			return "", nil, err
 		}
@@ -324,18 +328,20 @@ func (m *Manager) auditOf(ctx context.Context, p Person) ([]auditEntry, error) {
 }
 
 // collectModule asks one module for the export of the account and adds
-// what it answers to z. Only a failure of z itself is an error; every
-// failure of the module ends up in the part.
+// what it answers to z, within the module's deadline. Only a failure of z
+// itself is an error; every failure of the module ends up in the part.
 func (m *Manager) collectModule(ctx context.Context, z *zipper, mod Module, accountID string) (modulePart, error) {
 	mp := modulePart{Module: mod}
 	if !manifest.ValidID(mod.ID) {
 		mp.Status = PartInvalid
 		return mp, nil
 	}
-	if mod.Upstream == "" {
+	if mod.Upstream == "" || ctx.Err() != nil {
 		mp.Status = PartUnreachable
 		return mp, nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, m.moduleTimeout)
+	defer cancel()
 	subject := m.opts.Subjects.Subject(mod.ID, accountID)
 	call := func(target string, max int64) (*modcall.Response, error) {
 		return m.opts.Caller.Do(ctx, modcall.Request{Module: mod.ID, Upstream: mod.Upstream, Method: http.MethodGet, Target: target, MaxBody: max})
@@ -389,7 +395,7 @@ func (m *Manager) collectModule(ctx context.Context, z *zipper, mod Module, acco
 
 	var used int64
 	seen := map[string]bool{}
-	tooLarge, incomplete := false, false
+	tooLarge, incomplete, gone := false, false, false
 	for _, f := range doc.Files {
 		fr := fileResult{ID: f.ID, Name: f.Name, Size: f.Size}
 		switch {
@@ -397,8 +403,11 @@ func (m *Manager) collectModule(ctx context.Context, z *zipper, mod Module, acco
 			fr.Status = PartFilesIncomplete
 		case f.Size > m.maxFile || used+f.Size > m.maxModuleFiles || !z.fits(f.Size):
 			fr.Status = PartTooLarge
+		case gone:
+			// One file did not come: the module is not asked for the rest.
+			fr.Status = PartFilesIncomplete
 		default:
-			fr.Status = m.fetchFile(ctx, z, call, mod.ID, subject, f.ID, f.Size, f.SHA256)
+			fr.Status, gone = m.fetchFile(ctx, z, call, mod.ID, subject, f.ID, f.Size, f.SHA256)
 			if fr.Status == PartOK {
 				fr.Path = "modules/" + mod.ID + "/files/" + f.ID
 				used += f.Size
@@ -422,21 +431,25 @@ func (m *Manager) collectModule(ctx context.Context, z *zipper, mod Module, acco
 }
 
 // fetchFile loads one file and adds it to z if size and hash match. It
-// returns "" only when z fails.
-func (m *Manager) fetchFile(ctx context.Context, z *zipper, call func(string, int64) (*modcall.Response, error), module, subject, id string, size int64, sum string) string {
+// returns "" only when z fails, and unreachable when the module did not
+// answer at all.
+func (m *Manager) fetchFile(ctx context.Context, z *zipper, call func(string, int64) (*modcall.Response, error), module, subject, id string, size int64, sum string) (status string, unreachable bool) {
 	res, err := call(modcall.ExportFileTarget(id, subject), size)
-	if err != nil || res.Status != http.StatusOK || int64(len(res.Body)) != size {
-		return PartFilesIncomplete
+	if err != nil {
+		return PartFilesIncomplete, !errors.Is(err, modcall.ErrTooLarge)
+	}
+	if res.Status != http.StatusOK || int64(len(res.Body)) != size {
+		return PartFilesIncomplete, false
 	}
 	got := sha256.Sum256(res.Body)
 	if hex.EncodeToString(got[:]) != sum {
-		return PartFilesIncomplete
+		return PartFilesIncomplete, false
 	}
 	if err := z.add("modules/"+module+"/files/"+id, res.Body); err != nil {
 		m.log.ErrorContext(ctx, "dataexport: writing the ZIP failed", "err", err)
-		return ""
+		return "", false
 	}
-	return PartOK
+	return PartOK, false
 }
 
 // classify checks an answer of the module against contract and decodes it

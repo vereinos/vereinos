@@ -55,6 +55,15 @@ const (
 	MaxModuleFiles = 256 << 20
 	// MaxTotal is the most bytes (uncompressed) one ZIP holds.
 	MaxTotal = 1 << 30
+	// MaxStorage is the most bytes all ZIPs may take in the directory: a
+	// ready job counts with its size, a queued or running one with
+	// MaxTotal. Beyond that Start refuses with ErrFull.
+	MaxStorage = 8 << 30
+	// ModuleTimeout is the most time one module gets, files included.
+	ModuleTimeout = 10 * time.Minute
+	// JobTimeout is the most time all modules of one job get together;
+	// modules not asked by then are unreachable.
+	JobTimeout = time.Hour
 	// sweepInterval is how often expired ZIPs and stray files go.
 	sweepInterval = time.Hour
 )
@@ -62,8 +71,11 @@ const (
 var (
 	// ErrNotFound means there is no job, or none the caller started.
 	ErrNotFound = errors.New("dataexport: no job")
-	// ErrExists means the person has a running or ready job already.
+	// ErrExists means the requester has a running or ready job for the
+	// person already.
 	ErrExists = errors.New("dataexport: a job for this person exists")
+	// ErrFull means the reports waiting for download take too much space.
+	ErrFull = errors.New("dataexport: no space for another report")
 )
 
 // Person is whom a report is about: an account, a member or both.
@@ -83,8 +95,12 @@ func (p Person) target() audit.Target {
 	return audit.Target{Type: "member", ID: p.MemberID}
 }
 
-// key identifies the person among the jobs.
-func (p Person) key() string { return p.target().Type + "/" + p.target().ID }
+// jobKey identifies a job: one per requester and person, so the job an
+// administrator started for a member never blocks the member's own one.
+func jobKey(requester string, p Person) string {
+	t := p.target()
+	return requester + "|" + t.Type + "/" + t.ID
+}
 
 // Directory finds persons and reads their core data (cmd/vos-core
 // connects it to auth, members and roles).
@@ -170,13 +186,14 @@ type Status struct {
 }
 
 type job struct {
-	id        string
-	person    Person
-	requester string
-	cancel    context.CancelFunc
-	st        Status
-	// file is the ZIP of a ready job.
+	id     string
+	key    string
+	person Person
+	cancel context.CancelFunc
+	st     Status
+	// file and size are the ZIP of a ready job.
 	file string
+	size int64
 }
 
 // Manager runs the jobs. It is safe for concurrent use.
@@ -193,7 +210,8 @@ type Manager struct {
 	jobs map[string]*job
 
 	// Limits; tests lower them.
-	maxFile, maxModuleFiles, maxTotal int64
+	maxFile, maxModuleFiles, maxTotal, maxStorage int64
+	moduleTimeout, jobTimeout                     time.Duration
 }
 
 // New returns a Manager. It touches no file: Prepare does that.
@@ -211,7 +229,8 @@ func New(opts Options) (*Manager, error) {
 	}
 	base, stop := context.WithCancel(context.Background())
 	return &Manager{opts: opts, now: now, log: logger, sem: make(chan struct{}, MaxParallel), base: base, stop: stop,
-		jobs: map[string]*job{}, maxFile: MaxFile, maxModuleFiles: MaxModuleFiles, maxTotal: MaxTotal}, nil
+		jobs: map[string]*job{}, maxFile: MaxFile, maxModuleFiles: MaxModuleFiles, maxTotal: MaxTotal, maxStorage: MaxStorage,
+		moduleTimeout: ModuleTimeout, jobTimeout: JobTimeout}, nil
 }
 
 // Prepare creates the directory (0700) and deletes everything in it: no
@@ -262,37 +281,59 @@ func (m *Manager) Run(ctx context.Context) {
 // Start queues a job for p on behalf of requester (an account ID).
 func (m *Manager) Start(ctx context.Context, requester string, p Person) (Status, error) {
 	m.Sweep(ctx)
-	m.mu.Lock()
-	if j, ok := m.jobs[p.key()]; ok && j.st.Status != StatusFailed {
-		m.mu.Unlock()
-		return Status{}, ErrExists
-	}
-	m.mu.Unlock()
-
-	// Without an entry no job.
-	if err := m.record(ctx, audit.Actor{Type: audit.ActorUser, ID: requester}, "dataexport.requested", p, nil); err != nil {
-		return Status{}, err
-	}
 	id, err := newID()
 	if err != nil {
 		return Status{}, err
 	}
 	jctx, cancel := context.WithCancel(m.base)
-	j := &job{id: id, person: p, requester: requester, cancel: cancel,
+	key := jobKey(requester, p)
+	j := &job{id: id, key: key, person: p, cancel: cancel,
 		st: Status{Status: StatusQueued, Total: 1, CreatedAt: m.now().UTC(), NoAccount: p.AccountID == ""}}
 
+	// Reserve the place first, so two requests at once record only one job.
 	m.mu.Lock()
-	if old, ok := m.jobs[p.key()]; ok && old.st.Status != StatusFailed {
+	if old, ok := m.jobs[key]; ok && old.st.Status != StatusFailed {
 		m.mu.Unlock()
 		cancel()
 		return Status{}, ErrExists
 	}
-	m.jobs[p.key()] = j
+	if m.reservedLocked()+m.maxTotal > m.maxStorage {
+		m.mu.Unlock()
+		cancel()
+		return Status{}, ErrFull
+	}
+	m.jobs[key] = j
 	st := j.snapshot()
 	m.wg.Add(1)
 	m.mu.Unlock()
+
+	// Without an entry no job.
+	if err := m.record(ctx, audit.Actor{Type: audit.ActorUser, ID: requester}, "dataexport.requested", p, nil); err != nil {
+		m.mu.Lock()
+		if m.jobs[key] == j {
+			delete(m.jobs, key)
+		}
+		m.mu.Unlock()
+		cancel()
+		m.wg.Done()
+		return Status{}, err
+	}
 	go m.run(jctx, j)
 	return st, nil
+}
+
+// reservedLocked is the space the jobs take or may take in the directory.
+func (m *Manager) reservedLocked() int64 {
+	var n int64
+	for _, j := range m.jobs {
+		switch j.st.Status {
+		case StatusQueued, StatusRunning:
+			n += m.maxTotal
+		case StatusReady:
+			n += j.size
+		}
+	}
+	return n
 }
 
 func newID() (string, error) {
@@ -314,8 +355,8 @@ func (m *Manager) Get(ctx context.Context, requester string, p Person) (Status, 
 	m.Sweep(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	j, ok := m.jobs[p.key()]
-	if !ok || j.requester != requester {
+	j, ok := m.jobs[jobKey(requester, p)]
+	if !ok {
 		return Status{}, ErrNotFound
 	}
 	return j.snapshot(), nil
@@ -326,8 +367,8 @@ func (m *Manager) Get(ctx context.Context, requester string, p Person) (Status, 
 func (m *Manager) Open(ctx context.Context, requester string, p Person) (*os.File, Status, error) {
 	m.Sweep(ctx)
 	m.mu.Lock()
-	j, ok := m.jobs[p.key()]
-	if !ok || j.requester != requester || j.st.Status != StatusReady {
+	j, ok := m.jobs[jobKey(requester, p)]
+	if !ok || j.st.Status != StatusReady {
 		m.mu.Unlock()
 		return nil, Status{}, ErrNotFound
 	}
@@ -348,12 +389,12 @@ func (m *Manager) Open(ctx context.Context, requester string, p Person) (*os.Fil
 // ZIP.
 func (m *Manager) Delete(ctx context.Context, requester string, p Person) error {
 	m.mu.Lock()
-	j, ok := m.jobs[p.key()]
-	if !ok || j.requester != requester {
+	j, ok := m.jobs[jobKey(requester, p)]
+	if !ok {
 		m.mu.Unlock()
 		return ErrNotFound
 	}
-	delete(m.jobs, p.key())
+	delete(m.jobs, j.key)
 	m.mu.Unlock()
 	j.cancel()
 	m.removeFiles(j)
@@ -446,9 +487,16 @@ func (m *Manager) run(ctx context.Context, j *job) {
 		m.mu.Unlock()
 	}
 	path, parts, err := m.build(ctx, j, progress)
+	var size int64
+	if err == nil {
+		var fi os.FileInfo
+		if fi, err = os.Stat(path); err == nil {
+			size = fi.Size()
+		}
+	}
 
 	m.mu.Lock()
-	if ctx.Err() != nil || m.jobs[j.person.key()] != j {
+	if ctx.Err() != nil || m.jobs[j.key] != j {
 		// Deleted meanwhile, or the core stops.
 		m.mu.Unlock()
 		m.removeFiles(j)
@@ -461,7 +509,7 @@ func (m *Manager) run(ctx context.Context, j *job) {
 		j.st.Status = StatusFailed
 		details["result"] = StatusFailed
 	} else {
-		j.st.Status, j.st.Parts, j.file = StatusReady, parts, path
+		j.st.Status, j.st.Parts, j.file, j.size = StatusReady, parts, path, size
 		j.st.ExpiresAt = now.Add(TTL)
 		details["result"] = StatusReady
 		for _, p := range parts {
