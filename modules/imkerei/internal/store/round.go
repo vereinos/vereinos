@@ -107,13 +107,13 @@ type Round struct {
 }
 
 // Round returns the round at apiary, which actor must reach (else
-// ErrNotFound). Today is the UTC day of the clock of the store. The
-// number of queries does not depend on the number of hives.
+// ErrNotFound). Today is the day of the store clock in the club time
+// zone. The number of queries does not depend on the number of hives.
 func (s *Store) Round(ctx context.Context, actor Actor, apiary string) (Round, error) {
-	return round(ctx, s.db, actor, apiary, s.now())
+	return round(ctx, s.db, actor, apiary, s.now(), s.loc)
 }
 
-func round(ctx context.Context, q querier, actor Actor, apiary string, now time.Time) (Round, error) {
+func round(ctx context.Context, q querier, actor Actor, apiary string, now time.Time, loc *time.Location) (Round, error) {
 	r := Round{Hives: []RoundHive{}}
 	err := q.QueryRowContext(ctx, accessCTE+`SELECT a.id, a.name FROM apiaries a JOIN access x ON x.apiary_id = a.id WHERE a.id = :id`,
 		actor.args(sql.Named("id", apiary))...).Scan(&r.ApiaryID, &r.ApiaryName)
@@ -123,7 +123,7 @@ func round(ctx context.Context, q querier, actor Actor, apiary string, now time.
 	if err != nil {
 		return Round{}, fmt.Errorf("store: round: %w", err)
 	}
-	today := startOfDay(now)
+	today := startOfDay(now, loc)
 	const latest = ` ORDER BY i.date DESC, i.id DESC LIMIT 1)`
 	rows, err := q.QueryContext(ctx, `SELECT h.id, h.name,
 		EXISTS (SELECT 1 FROM inspections i WHERE i.hive_id = h.id AND i.status IN ('SCHEDULED', 'OVERDUE') AND i.date < :now),
