@@ -1038,7 +1038,7 @@
       "dialog": {
         "title": "Allow alerts on this device?",
         "titleOnly": "The device shows only the title, for example “New document in your inbox”. You see the content only when you open VereinOS and are signed in.",
-        "service": "The alert travels encrypted through the alert service of your browser maker (Google, Apple, Mozilla or Microsoft), possibly also outside the EU. It cannot read the title.",
+        "service": "The alert goes through the alert service of your browser (Google, Apple, Microsoft or Mozilla), partly in the USA. For Apple and Mozilla the EU has not found the level of data protection there to be equivalent (no adequacy decision). The content is end-to-end encrypted: the service cannot read the title. By choosing “Allow” you consent to this transfer.",
         "revoke": "You can turn them off any time under “Profile and settings → Notifications”.",
         "browser": "After “Allow” your browser asks whether VereinOS may show notifications.",
         "allow": "Allow",

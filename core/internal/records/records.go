@@ -58,12 +58,12 @@ func days(n int) *int { return &n }
 
 // Values of vos-records.v2 the core uses.
 const (
-	CategoryInternal   = "internal"
-	CategoryProcessor  = "processor"
-	CategoryThirdParty = "third_party"
-	CategoryAuthority  = "authority"
-	SafeguardAdequacy  = "adequacy"
-	SafeguardSCC       = "scc"
+	CategoryInternal    = "internal"
+	CategoryProcessor   = "processor"
+	CategoryThirdParty  = "third_party"
+	CategoryAuthority   = "authority"
+	SafeguardAdequacy   = "adequacy"
+	SafeguardDerogation = "derogation"
 )
 
 const (
@@ -77,8 +77,10 @@ const (
 var (
 	// The register of the Data Privacy Framework (dataprivacyframework.gov,
 	// as of 2026-11) lists Google LLC and Microsoft Corporation as active;
-	// Apple Inc. and Mozilla Corporation are not in it and name standard
-	// contractual clauses in their privacy notices.
+	// Apple Inc. and Mozilla Corporation are not in it. The association has
+	// no standard contractual clauses with them, so the transfer rests on the
+	// explicit consent of Art. 49(1)(a) GDPR, which the push dialog asks for
+	// (notifications.push.dialog.service).
 	pushTransferDPF = Transfer{
 		Country: "US",
 		Recipient: Text{
@@ -91,16 +93,16 @@ var (
 			En: "Adequacy decision on the EU-US Data Privacy Framework of 10 July 2023, both companies certified (as of 2026-11). " + pushContentEn,
 		},
 	}
-	pushTransferSCC = Transfer{
+	pushTransferConsent = Transfer{
 		Country: "US",
 		Recipient: Text{
 			De: "Push-Dienste von Apple Inc. (Safari) und Mozilla Corporation (Firefox)",
 			En: "Push services of Apple Inc. (Safari) and Mozilla Corporation (Firefox)",
 		},
-		Safeguard: SafeguardSCC,
+		Safeguard: SafeguardDerogation,
 		Details: Text{
-			De: "Beide Unternehmen sind nicht unter dem EU-US Data Privacy Framework zertifiziert (Stand 2026-11); sie nennen in ihren Datenschutzhinweisen Standardvertragsklauseln. " + pushContentDe,
-			En: "Neither company is certified under the EU-US Data Privacy Framework (as of 2026-11); their privacy notices name standard contractual clauses. " + pushContentEn,
+			De: "Kein Angemessenheitsbeschluss: Beide Unternehmen sind nicht unter dem EU-US Data Privacy Framework zertifiziert (Stand 2026-11). Standardvertragsklauseln mit dem Verein gibt es nicht. Die Übermittlung erfolgt nur nach ausdrücklicher Einwilligung der Person beim Einschalten von Push, mit Hinweis auf das Drittland (Art. 49 Abs. 1 lit. a DSGVO). " + pushContentDe,
+			En: "No adequacy decision: neither company is certified under the EU-US Data Privacy Framework (as of 2026-11). The association has no standard contractual clauses with them. The transfer happens only after the explicit consent of the person when turning on push, with a notice about the third country (Art. 49(1)(a) GDPR). " + pushContentEn,
 		},
 	}
 	signInTransfer = Transfer{
@@ -325,7 +327,7 @@ var Core = &Doc{
 				En: "The push service of the browser maker (Google, Apple, Mozilla, Microsoft), also outside the EU; it sees the endpoint, not the content.",
 			},
 			RecipientCategories:   []string{CategoryThirdParty},
-			ThirdCountryTransfers: []Transfer{pushTransferDPF, pushTransferSCC},
+			ThirdCountryTransfers: []Transfer{pushTransferDPF, pushTransferConsent},
 		},
 		{
 			ID:      "push_queue",

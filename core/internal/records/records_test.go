@@ -39,7 +39,7 @@ func TestCoreV2Fields(t *testing.T) {
 		t.Error("records.Core.TOMs is nil")
 	}
 	want := map[string][]string{
-		"push_subscriptions":  {SafeguardAdequacy, SafeguardSCC},
+		"push_subscriptions":  {SafeguardAdequacy, SafeguardDerogation},
 		"external_identities": {SafeguardAdequacy},
 	}
 	for _, r := range Core.Records {

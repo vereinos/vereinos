@@ -250,9 +250,12 @@ func TestMarkdownV1AndV2(t *testing.T) {
 // with the transfer of push, but neither measures of a module nor the
 // note on v1; its measures are those at the end.
 func TestMarkdownCore(t *testing.T) {
-	for _, c := range []struct{ lang, push, scc string }{
-		{"de", "| Drittlandübermittlung | (1) Land: US; Empfänger: Push-Dienste von Google LLC (Firebase Cloud Messaging) und Microsoft Corp. (Windows Push Notification Services); Garantie: Angemessenheitsbeschluss (Art. 45 DSGVO); Details: Angemessenheitsbeschluss zum EU-US Data Privacy Framework vom 10. Juli 2023, beide Unternehmen zertifiziert (Stand 2026-11).", "(2) Land: US; Empfänger: Push-Dienste von Apple Inc. (Safari) und Mozilla Corporation (Firefox); Garantie: Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO); Details: Beide Unternehmen"},
-		{"en", "| Transfers to third countries | (1) Country: US; Recipient: Push services of Google LLC (Firebase Cloud Messaging) and Microsoft Corp. (Windows Push Notification Services); Safeguard: Adequacy decision (Art. 45 GDPR); Details: Adequacy decision on the EU-US Data Privacy Framework of 10 July 2023, both companies certified (as of 2026-11).", "(2) Country: US; Recipient: Push services of Apple Inc. (Safari) and Mozilla Corporation (Firefox); Safeguard: Standard contractual clauses (Art. 46(2)(c) GDPR); Details: Neither company"},
+	for _, c := range []struct {
+		lang string
+		want []string
+	}{
+		{"de", []string{"| Drittlandübermittlung | (1) Land: US; Empfänger: Push-Dienste von Google LLC (Firebase Cloud Messaging) und Microsoft Corp. (Windows Push Notification Services); Garantie: Angemessenheitsbeschluss (Art. 45 DSGVO); Details: Angemessenheitsbeschluss zum EU-US Data Privacy Framework vom 10. Juli 2023, beide Unternehmen zertifiziert (Stand 2026-11).", "(2) Land: US; Empfänger: Push-Dienste von Apple Inc. (Safari) und Mozilla Corporation (Firefox); Garantie: Ausnahme für bestimmte Fälle (Art. 49 DSGVO); Details: Kein Angemessenheitsbeschluss:", "Standardvertragsklauseln mit dem Verein gibt es nicht.", "ausdrücklicher Einwilligung der Person beim Einschalten von Push"}},
+		{"en", []string{"| Transfers to third countries | (1) Country: US; Recipient: Push services of Google LLC (Firebase Cloud Messaging) and Microsoft Corp. (Windows Push Notification Services); Safeguard: Adequacy decision (Art. 45 GDPR); Details: Adequacy decision on the EU-US Data Privacy Framework of 10 July 2023, both companies certified (as of 2026-11).", "(2) Country: US; Recipient: Push services of Apple Inc. (Safari) and Mozilla Corporation (Firefox); Safeguard: Derogation for specific situations (Art. 49 GDPR); Details: No adequacy decision:", "The association has no standard contractual clauses with them.", "explicit consent of the person when turning on push"}},
 	} {
 		t.Run(c.lang, func(t *testing.T) {
 			md := string(Markdown(testRegister(c.lang)))
@@ -264,7 +267,7 @@ func TestMarkdownCore(t *testing.T) {
 			}
 			core := md[start:end]
 			push, _, _ := strings.Cut(core[strings.Index(core, "### push_subscriptions\n\n"):], "\n\n### ")
-			for _, want := range []string{c.push, c.scc} {
+			for _, want := range c.want {
 				if !strings.Contains(push, want) {
 					t.Errorf("push_subscriptions without %q:\n%s", want, push)
 				}
