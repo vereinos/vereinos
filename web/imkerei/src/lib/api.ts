@@ -26,6 +26,7 @@ import type {
   StockItemChange,
   StockItemInput,
   StockLot,
+  KeeperLots,
   StockMovement,
   StockMovementInput,
   TreatmentProduct,
@@ -278,6 +279,9 @@ export const api = {
     request<StockMovement>('POST', `/api/inventory/items/${id(itemId)}/movements`, input),
   /** Lots with stock left, the one to expire first first. */
   stockLots: (itemId: string) => request<StockLot[]>('GET', `/api/inventory/items/${id(itemId)}/lots`),
+  /** The open lots of the keeper of the apiary for a product: for the keeper and helpers with EDITOR. */
+  keeperLots: (apiaryId: string, productId: string) =>
+    request<KeeperLots>('GET', `/api/apiaries/${id(apiaryId)}/treatment-lots?productId=${id(productId)}`),
   /** Always the session's own keeper data; there is no parameter for another person. */
   keeperProfile: () => request<KeeperProfile>('GET', '/api/users/keeper-profile'),
   saveKeeperProfile: (input: KeeperProfileInput) => request<KeeperProfile>('PUT', '/api/users/keeper-profile', input),

@@ -16,6 +16,8 @@ Der Kern führt das Mitgliederverzeichnis des Vereins. Er speichert nur, was jed
 
 Dazu kommen intern Anlage- und Änderungszeitpunkt (UTC) für Betrieb und Support.
 
+**Auskunft:** Alle Daten eines Mitglieds aus Kern und Modulen gibt es als ZIP-Datei mit Bericht, für die Person selbst unter *Meine Daten* und für die Administration im Abschnitt *Datenauskunft* der Mitgliedsseite (Recht `core.privacy.manage`, siehe [Auskunft](datenschutz/auskunft.md)).
+
 Bewusst **nicht** gespeichert: Kontaktdaten, Anschrift, Geburtsdatum, Bankdaten. Sie haben eigene Zwecke und kommen später jeweils mit eigener Begründung und Frist dazu (z. B. Beiträge als eigenes Modul).
 
 Regeln:

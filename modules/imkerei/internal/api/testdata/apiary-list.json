@@ -13,7 +13,8 @@
       "featurePhotoId": null,
       "featurePhotoUrl": null,
       "role": "OWNER",
-      "isShared": false
+      "isShared": false,
+      "ownerName": null
     }
   ],
   "pendingMemberships": 0

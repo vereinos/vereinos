@@ -5,7 +5,8 @@ import { bar as topbarText, createApiary, createHive, menu, menuEntry, moreButto
 // AK 8/10 of fc01 without "Installieren": sign in, top bar, apiary → hive →
 // inspection created, viewed, edited and deleted (delete dialog: focus,
 // Escape). Then the module menu (imkerei-navigation): Völker, Lager,
-// Futtersorten and back to Stände, without loading the page again.
+// Futtersorten and back to Stände, without loading the page again; the
+// head of Stände has no link to Futtersorten, the menu is the only way.
 // The test person may print: six entries, so the first four and "Mehr"
 // with Futtersorten and Bestandsbuch (sdk/nav.md; flow bestandsbuch).
 const ENTRIES = ['nav.overview', 'nav.apiaries', 'nav.hives', 'nav.inventory'];
@@ -127,6 +128,9 @@ test('Grundablauf', async ({ page, vos }, info) => {
   await openMenuEntry(page, 'nav.apiaries');
   await expect(page.getByRole('heading', { level: 1, name: t('apiary.listTitle') })).toBeVisible();
   await expect(page.getByRole('main').getByRole('link', { name: n.apiary, exact: true })).toBeVisible();
+  // Futtersorten only through the menu: the head of /apiaries has no link there.
+  await expect(page.getByRole('main').getByRole('link', { name: t('nav.feedTypes'), exact: true })).toHaveCount(0);
+  await expect(page.getByRole('main').locator('a[href$="/feed-types"]')).toHaveCount(0);
   await expectActive(page, 'nav.apiaries');
   expect(await page.evaluate(() => (window as { vosMark?: boolean }).vosMark)).toBe(true);
   await vos.check('Stände über das Menü');

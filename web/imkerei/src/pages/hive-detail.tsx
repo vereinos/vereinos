@@ -34,7 +34,7 @@ import { ScoreList } from '@/components/score';
 import { ErrorView, Loading, MutationError, statusOf } from '@/components/states';
 import { dropSplitDraft, loadSplitDraft, type SplitDraft } from '@/lib/drafts';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/format';
-import { usePermissions } from '@/lib/permissions';
+import { stockAccessOf, usePermissions } from '@/lib/permissions';
 import { useQueue } from '@/lib/queue';
 import type { LocalInspection } from '@/lib/insp-local';
 import type { Apiary, Hive } from '@/types';
@@ -515,7 +515,7 @@ export function HiveDetailPage() {
         canEdit={canEdit}
         canForce={manageApiary(a?.role)}
         foreign={a !== undefined && a.role !== 'OWNER'}
-        ownStock={a?.role === 'OWNER'}
+        stockAccess={stockAccessOf(a?.role)}
       />
 
       {canEdit && (

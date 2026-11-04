@@ -167,6 +167,8 @@ export const keys = {
   stockItems: (includeArchived: boolean) => ['inventory', 'items', includeArchived] as const,
   stockMovements: (itemId: string) => ['inventory', 'movements', itemId] as const,
   stockLots: (itemId: string) => ['inventory', 'lots', itemId] as const,
+  /** The lots of the keeper of an apiary for a product (helpers): only in memory while shown. */
+  keeperLots: (apiaryId: string, productId: string) => ['keeper-lots', apiaryId, productId] as const,
   veterinaryMedicines: ['veterinary-medicines'] as const,
   keeperProfile: ['keeper-profile'] as const,
   /** The shares of an apiary and the member directory: only in memory, never on the device. */
@@ -1426,6 +1428,20 @@ export function useStockMovements(itemId: string | undefined) {
 /** The lots of an item with stock left; undefined loads nothing. */
 export function useStockLots(itemId: string | undefined) {
   return useQuery({ queryKey: keys.stockLots(itemId ?? ''), queryFn: () => api.stockLots(itemId!), enabled: !!itemId });
+}
+
+/**
+ * The open lots of the keeper of apiary apiaryId for product productId, for
+ * a helper with EDITOR; undefined for either loads nothing. gcTime 0 and no
+ * snapshot: they never stay on the device or in memory once not shown.
+ */
+export function useKeeperLots(apiaryId: string | undefined, productId: string | undefined) {
+  return useQuery({
+    queryKey: keys.keeperLots(apiaryId ?? '', productId ?? ''),
+    queryFn: () => api.keeperLots(apiaryId!, productId!),
+    enabled: !!apiaryId && !!productId,
+    gcTime: 0,
+  });
 }
 
 /**

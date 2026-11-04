@@ -17,6 +17,7 @@ import { Input } from '@vereinos/ui/components/input';
 import { Textarea } from '@vereinos/ui/components/textarea';
 import { localDay, localTime, numberText, toInstant } from '@/lib/format';
 import { useOnline } from '@/lib/online';
+import type { StockAccess } from '@/lib/permissions';
 import { isEditable } from '@/lib/actions';
 import {
   type ActionDetails,
@@ -389,8 +390,10 @@ export interface ActionDialogProps {
   treatmentProductsStatus?: ProductsStatus;
   /** Whether the apiary is someone else's: then the keeper's products are those without userId. */
   foreign?: boolean;
-  /** Whether the apiary is known to be the person's own: the lot field offers the lots of the own stock. */
-  ownStock?: boolean;
+  /** Which stock the lot of a treatment offers (lib/permissions stockAccessOf); none by default. */
+  stockAccess?: StockAccess;
+  /** The apiary of the action, for the lots of its keeper. */
+  apiaryId?: string;
   busy?: boolean;
   error?: unknown;
   /** Off without network; the text says why. */
@@ -426,7 +429,8 @@ function ActionForm({
   treatmentProducts = [],
   treatmentProductsStatus = 'success',
   foreign = false,
-  ownStock = false,
+  stockAccess = 'none',
+  apiaryId,
   busy = false,
   error,
   saveDisabled = false,
@@ -496,7 +500,8 @@ function ActionForm({
           builtin={groups.builtin}
           keeper={groups.keeper}
           foreign={foreign}
-          ownStock={ownStock}
+          stockAccess={stockAccess}
+          apiaryId={apiaryId}
           status={treatmentProductsStatus}
           initial={initial?.details}
           withDate={withDate}

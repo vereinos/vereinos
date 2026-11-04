@@ -94,21 +94,21 @@ func (s *Store) Role(ctx context.Context, actor Actor, id string) (Role, error) 
 
 // keeperFor returns the subject of the keeper of apiary id if the role
 // of actor there is at least need, "" if it is below (a helper who may
-// not write uses nothing of the keeper's); ErrNotFound if the actor does
-// not reach the apiary.
-func keeperFor(ctx context.Context, q querier, actor Actor, id string, need Role) (string, error) {
+// not write uses nothing of the keeper's), and the role of actor there;
+// ErrNotFound if the actor does not reach the apiary.
+func keeperFor(ctx context.Context, q querier, actor Actor, id string, need Role) (string, Role, error) {
 	var owner string
 	var role Role
 	err := q.QueryRowContext(ctx, accessCTE+`SELECT a.owner_sub, x.role FROM apiaries a JOIN access x ON x.apiary_id = a.id WHERE a.id = :id`,
 		actor.args(sql.Named("id", id))...).Scan(&owner, &role)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
+		return "", "", ErrNotFound
 	}
 	if err != nil {
-		return "", fmt.Errorf("store: keeper: %w", err)
+		return "", "", fmt.Errorf("store: keeper: %w", err)
 	}
 	if !role.allows(need) {
-		return "", nil
+		return "", role, nil
 	}
-	return owner, nil
+	return owner, role, nil
 }
