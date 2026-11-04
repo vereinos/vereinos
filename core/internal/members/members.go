@@ -36,6 +36,10 @@ const (
 	ActionErase       = "member.erase"
 )
 
+// EraseReasonRetention is the reason of member.erase when the retention
+// period has run out.
+const EraseReasonRetention = "retention"
+
 // systemActor is the actor of the retention purge.
 var systemActor = audit.Actor{Type: audit.ActorSystem, ID: "members"}
 
@@ -470,9 +474,9 @@ func (s *Service) CancelLeave(ctx context.Context, by audit.Actor, id string) (M
 // PurgeExpired erases every member whose retention period has run out:
 // year(left_on) + retention < current year. Each erasure is recorded in the
 // audit log as proof that it was done; the hook set with SetBeforeErase
-// runs first, in the same transaction. It then checkpoints the WAL
-// (TRUNCATE) so the erased rows do not linger there (see store/doc.go). It
-// logs only the number of erased rows.
+// runs first, in the same transaction. The WAL checkpoint that removes the
+// erased rows from the files is the job of that hook (vos-core queues the
+// erasure, package erasure). It logs only the number of erased rows.
 func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 	// year(left_on) + N < Y  ⇔  left_on < "(Y-N)-01-01"
 	cutoff := fmt.Sprintf("%04d-01-01", s.now().Year()-s.retention)
@@ -491,7 +495,7 @@ func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM members WHERE id = ?`, id); err != nil {
 				return err
 			}
-			if err := s.record(ctx, tx, systemActor, ActionErase, id, map[string]string{"reason": "retention"}); err != nil {
+			if err := s.record(ctx, tx, systemActor, ActionErase, id, map[string]string{"reason": EraseReasonRetention}); err != nil {
 				return err
 			}
 		}
@@ -500,13 +504,6 @@ func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 	})
 	if err != nil {
 		return 0, fmt.Errorf("members: purge: %w", err)
-	}
-	var busy, logFrames, done int
-	if err := s.st.DB().QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &done); err != nil {
-		return n, fmt.Errorf("members: purge: checkpoint: %w", err)
-	}
-	if busy != 0 {
-		slog.WarnContext(ctx, "members purge: WAL checkpoint incomplete, erased rows leave the WAL with a later checkpoint")
 	}
 	slog.InfoContext(ctx, "members purge", "erased", n)
 	return n, nil

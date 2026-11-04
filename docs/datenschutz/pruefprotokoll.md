@@ -40,6 +40,8 @@ Grenzen des Schutzes:
 
 Mitgliederänderungen und ihr Eintrag werden in einer Transaktion gespeichert: ohne Eintrag keine Änderung. Lesezugriffe werden nicht protokolliert. Einzelheiten unter [Mitglieder – Prüfprotokoll](../mitglieder.md#prüfprotokoll).
 
+**Aktionen der Löschung** (Auslöser System `erasure`, Ziel `account/<id>` bzw. `member/<id>`): `erasure.start`, `erasure.part` und `erasure.done`, Details unter [Löschung über Kern und Module](loeschung.md#prüfprotokoll). Nie mit der Kennung bei einem Modul.
+
 **Aktion der Vereinsdaten:** `club.update` (Auslöser: Person, Ziel `club/club`, Detail `fields` = Namen der geänderten Felder `name`/`color`, nie die Werte), in derselben Transaktion wie die Änderung; ein Aufruf ohne Änderung und der Stand des Einrichtungsassistenten erzeugen keinen Eintrag. Siehe [Verein](../verein.md).
 
 **Aktionen des Postfachs** (Auslöser: Person mit `core.inbox.manage`, siehe [Postfach](../postfach.md)): `inbox.document_read` (Ziel `inbox_document/<id>`, der Vorstand hat das PDF abgerufen; vor der Auslieferung geschrieben), `inbox.postal_sent` (Ziel `inbox_delivery/<id>`, Detail `document`; Postversand vermerkt, in derselben Transaktion), `inbox.consent_set` (Ziel `member/<id>`, Detail `consent` = `given` oder `withdrawn`; Einwilligung vom Papierformular, in derselben Transaktion), `inbox.board_delivered` (Ziel `inbox_document/<id>`, Details nur die Zahlen `digital` und `print`, nie Titel oder Namen; der Vorstand hat in der Verwaltung ein Dokument zugestellt, in derselben Transaktion wie Dokument und Zustellungen; eine Wiederholung mit demselben Schlüssel schreibt nichts). Was Mitglieder selbst tun (herunterladen, einwilligen), steht nicht hier, sondern in der Nachweiskette des Postfachs.

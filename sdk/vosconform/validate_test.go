@@ -140,6 +140,10 @@ func TestImports(t *testing.T) {
 			if strings.HasPrefix(path, "codeberg.org/oerm/vereinos/") && !strings.HasPrefix(path, "codeberg.org/oerm/vereinos/sdk/") {
 				t.Errorf("%s imports %s", f, path)
 			}
+			// The core links this package: testing belongs in conformtest.
+			if path == "testing" && !strings.HasSuffix(f, "_test.go") {
+				t.Errorf("%s imports testing", f)
+			}
 		}
 	}
 }

@@ -1,4 +1,8 @@
-package vosconform
+// Package conformtest puts a module through every check of the contract
+// of its endpoints /vos/export, /vos/erase and /vos/records in a Go test
+// (sdk/pflicht-endpunkte.md). It is apart from vosconform, so the core,
+// which validates answers with vosconform, does not link package testing.
+package conformtest
 
 import (
 	"crypto/sha256"
@@ -12,6 +16,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
 
 // Call sends method and target (path with query, such as
@@ -138,7 +144,7 @@ func jsonAnswer(t *testing.T, a answer, what string, status int, contract string
 			ok = false
 		}
 	}
-	if err := Validate(contract, []byte(a.body)); err != nil {
+	if err := vosconform.Validate(contract, []byte(a.body)); err != nil {
 		t.Errorf("%s: %v", what, err)
 		ok = false
 	}
@@ -148,7 +154,7 @@ func jsonAnswer(t *testing.T, a answer, what string, status int, contract string
 func checkRecords(t *testing.T, call Call, opts Options) []string {
 	t.Helper()
 	a := do(t, call, http.MethodGet, "/vos/records")
-	if !jsonAnswer(t, a, "GET /vos/records", http.StatusOK, Records) {
+	if !jsonAnswer(t, a, "GET /vos/records", http.StatusOK, vosconform.Records) {
 		return nil
 	}
 	var doc struct {
@@ -188,7 +194,7 @@ func checkExport(t *testing.T, call Call, opts Options, subject string) export {
 	t.Helper()
 	a := do(t, call, http.MethodGet, exportTarget(subject))
 	var ex export
-	if !jsonAnswer(t, a, "GET /vos/export", http.StatusOK, Export) {
+	if !jsonAnswer(t, a, "GET /vos/export", http.StatusOK, vosconform.Export) {
 		return ex
 	}
 	var doc struct {
@@ -222,7 +228,7 @@ func checkFiles(t *testing.T, call Call, opts Options, files []exportFile) {
 			t.Errorf("GET /vos/export/files/%s: Cache-Control %q, want no-store", f.ID, a.header.Get("Cache-Control"))
 		}
 		a = do(t, call, http.MethodGet, target(f.ID, opts.UnknownSubject))
-		if jsonAnswer(t, a, "file of the export for another subject", http.StatusNotFound, Error) {
+		if jsonAnswer(t, a, "file of the export for another subject", http.StatusNotFound, vosconform.Error) {
 			wantCode(t, a, "file of the export for another subject", "not_found")
 		}
 	}
@@ -260,7 +266,7 @@ func checkErrors(t *testing.T, call Call, opts Options) {
 	}
 	for _, c := range cases {
 		a := do(t, call, c.method, c.target)
-		if !jsonAnswer(t, a, c.what, c.status, Error) {
+		if !jsonAnswer(t, a, c.what, c.status, vosconform.Error) {
 			continue
 		}
 		wantCode(t, a, c.what, c.code)
@@ -288,7 +294,7 @@ func checkErase(t *testing.T, call Call, opts Options, subject string) erasure {
 	t.Helper()
 	a := do(t, call, http.MethodPost, "/vos/erase?subject="+url.QueryEscape(subject))
 	e := erasure{body: a.body}
-	if !jsonAnswer(t, a, "POST /vos/erase", http.StatusOK, Erase) {
+	if !jsonAnswer(t, a, "POST /vos/erase", http.StatusOK, vosconform.Erase) {
 		return e
 	}
 	var doc struct {

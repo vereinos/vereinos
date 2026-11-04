@@ -214,7 +214,7 @@ Vorbilder: Ablage nach Inhalt, `inline` nur für wenige Bildtypen, Sandbox-CSP u
 
 ## Pflicht-Endpunkte
 
-Nur für den Kern, jeweils mit [Aufruf-Token](../../sdk/pflicht-endpunkte.md), geprüft vor jedem Datenzugriff. Ohne gültiges Token gibt es für jeden Pfad unter `/vos` dieselbe `401`-Antwort. Export, Löschung, Verzeichnis und Fehler haben die [Formen des SDK](../../sdk/pflicht-endpunkte.md#formen-der-antworten) (`vos-*.v1`); `TestConformance` lässt `sdk/vosconform.Run` darüber laufen.
+Nur für den Kern, jeweils mit [Aufruf-Token](../../sdk/pflicht-endpunkte.md), geprüft vor jedem Datenzugriff. Ohne gültiges Token gibt es für jeden Pfad unter `/vos` dieselbe `401`-Antwort. Export, Löschung, Verzeichnis und Fehler haben die [Formen des SDK](../../sdk/pflicht-endpunkte.md#formen-der-antworten) (`vos-*.v1`); `TestConformance` lässt `sdk/vosconform/conformtest.Run` darüber laufen.
 
 | Aufruf | Antwort |
 | --- | --- |

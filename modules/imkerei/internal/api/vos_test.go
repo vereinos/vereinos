@@ -14,7 +14,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vosauth"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vostest"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"codeberg.org/oerm/vereinos/sdk/vosconform/conformtest"
 )
 
 // failingStore fails the test at the first access.
@@ -509,8 +509,8 @@ func TestVosRecords(t *testing.T) {
 	}
 }
 
-// conformCall adapts the env to the call of vosconform.
-func (e *env) conformCall() vosconform.Call {
+// conformCall adapts the env to the call of conformtest.
+func (e *env) conformCall() conformtest.Call {
 	return func(method, target string) *http.Response {
 		return e.vosCall(method, target).Result()
 	}
@@ -524,14 +524,14 @@ func TestVosConformance(t *testing.T) {
 		e := newEnv(t)
 		c := e.signIn(anna)
 		mustStatus(t, e.call(c, "POST", "/api/apiaries", map[string]any{"name": "Garten"}), http.StatusCreated)
-		vosconform.Run(t, e.conformCall(), vosconform.Options{ModuleID: clientID, Subject: anna.sub, UnknownSubject: "never-seen"})
+		conformtest.Run(t, e.conformCall(), conformtest.Options{ModuleID: clientID, Subject: anna.sub, UnknownSubject: "never-seen"})
 	})
 	t.Run("medicine record held", func(t *testing.T) {
 		m := newMedicine(t)
 		mustStatus(t, m.call(m.anna, "POST", "/api/inventory/items/"+m.item+"/movements", m.purchase), http.StatusCreated)
 		mustStatus(t, m.call(m.anna, "POST", "/api/actions", treatmentBody(m.hive, "2026-10-01T10:00:00.000Z", map[string]any{"product": "Oxalsäure",
 			"productId": m.product, "quantity": 10, "unit": "ml"})), http.StatusCreated)
-		vosconform.Run(t, m.conformCall(), vosconform.Options{
+		conformtest.Run(t, m.conformCall(), conformtest.Options{
 			ModuleID: clientID, Subject: anna.sub, UnknownSubject: "never-seen",
 			Retained:     []string{"medicine_record_holds"},
 			RetainedData: map[string][]string{"medicine_record_holds": {"heldMedicineRecords"}},

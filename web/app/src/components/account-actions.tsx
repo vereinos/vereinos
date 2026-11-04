@@ -241,6 +241,7 @@ export function useAccountActions({ accounts, roles, onUpdated, onDeleted, onSta
           <li>{t('accounts.delete.totp')}</li>
           <li>{t('accounts.delete.sessions')}</li>
           <li>{t('accounts.delete.roles')}</li>
+          <li>{t('accounts.delete.modules')}</li>
         </ul>
         {open.kind === 'delete' && open.account.memberId !== null && (
           <p className="text-body-medium">

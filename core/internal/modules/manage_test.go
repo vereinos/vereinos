@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 )
@@ -375,5 +376,76 @@ func TestManageStartOutlivesRequest(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("job_finished %d times: %+v", n, a.all())
+	}
+}
+
+// Only a remove with purge that succeeded tells Purged, once, with the
+// time it finished, but never a time before the core took the job (and
+// dropped the route): otherwise erasure_kept_modules would keep the module.
+func TestManagePurged(t *testing.T) {
+	future := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+	for _, tc := range []struct {
+		name, body, state string
+		finished          *time.Time // nil: 2026-10-26T09:01:00Z, before the job was taken
+		want              bool
+	}{
+		{"purge succeeded", `{"purge":true,"confirm":"imkerei"}`, JobSucceeded, &future, true},
+		{"purge succeeded before the job was taken", `{"purge":true,"confirm":"imkerei"}`, JobSucceeded, nil, true},
+		{"purge failed", `{"purge":true,"confirm":"imkerei"}`, JobFailed, nil, false},
+		{"data kept", `{"purge":false}`, JobSucceeded, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sup := &fakeSup{}
+			var mu sync.Mutex
+			var got []time.Time
+			h := newTestHandler(t, Options{Supervisor: sup, Audit: &fakeAudit{}, Purged: func(_ context.Context, id string, finished time.Time) error {
+				mu.Lock()
+				defer mu.Unlock()
+				if id != "imkerei" {
+					t.Errorf("Purged(%q)", id)
+				}
+				got = append(got, finished)
+				return nil
+			}})
+			taken := time.Now()
+			rec := do(t, h, "admin", http.MethodPost, Prefix+"/imkerei/remove", tc.body)
+			var res struct{ Job struct{ ID string } }
+			if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || rec.Code != http.StatusAccepted {
+				t.Fatalf("%d %s", rec.Code, rec.Body)
+			}
+			do(t, h, "admin", http.MethodGet, JobsPath, "")
+			code := ""
+			if tc.state == JobFailed {
+				code = "failed"
+			}
+			sup.finish(res.Job.ID, tc.state, code)
+			if tc.finished != nil {
+				sup.mu.Lock()
+				for i := range sup.jobs {
+					sup.jobs[i].FinishedAt = tc.finished
+				}
+				sup.mu.Unlock()
+			}
+			do(t, h, "admin", http.MethodGet, JobsPath, "")
+			do(t, h, "admin", http.MethodGet, JobsPath, "")
+			mu.Lock()
+			defer mu.Unlock()
+			if !tc.want {
+				if len(got) != 0 {
+					t.Fatalf("Purged calls = %v", got)
+				}
+				return
+			}
+			if len(got) != 1 {
+				t.Fatalf("Purged calls = %v", got)
+			}
+			if tc.finished != nil {
+				if !got[0].Equal(*tc.finished) {
+					t.Fatalf("Purged at %v, want %v", got[0], *tc.finished)
+				}
+			} else if got[0].Before(taken) || got[0].After(time.Now()) {
+				t.Fatalf("Purged at %v, want the time the job was taken (after %v)", got[0], taken)
+			}
+		})
 	}
 }

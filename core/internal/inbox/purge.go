@@ -3,9 +3,12 @@ package inbox
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
 // Details of a purge event.
@@ -81,9 +84,8 @@ func (s *Service) Purge(ctx context.Context) (int, error) {
 	}
 	if docs+events > 0 {
 		s.log.InfoContext(ctx, "inbox: purged", "documents", docs, "events", events)
-		var busy, logFrames, checkpointed int
-		if err := s.db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &checkpointed); err != nil {
-			return docs + events, fmt.Errorf("inbox: purge: checkpoint: %w", err)
+		if err := s.st.Checkpoint(ctx); err != nil && !errors.Is(err, store.ErrCheckpointBusy) {
+			return docs + events, fmt.Errorf("inbox: purge: %w", err)
 		}
 	}
 	files, err := s.sweepFiles(ctx)

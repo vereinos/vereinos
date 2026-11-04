@@ -34,15 +34,16 @@ func allowedImport(path string) bool {
 
 func TestOnlyAllowedImports(t *testing.T) {
 	cases := map[string]bool{
-		"net/http":                           true,
-		ownPrefix + "internal/store":         true,
-		repoModule + "sdk/vosconform":        true,
-		"modernc.org/sqlite":                 true,
-		repoModule + "core/internal/modcall": false,
-		repoModule + "core/cmd/vos":          false,
-		repoModule + "modules/imkerei/x":     false,
-		"github.com/coreos/go-oidc/v3/oidc":  false,
-		"golang.org/x/crypto/hkdf":           false,
+		"net/http":                                true,
+		ownPrefix + "internal/store":              true,
+		repoModule + "sdk/vosconform":             true,
+		repoModule + "sdk/vosconform/conformtest": true,
+		"modernc.org/sqlite":                      true,
+		repoModule + "core/internal/modcall":      false,
+		repoModule + "core/cmd/vos":               false,
+		repoModule + "modules/imkerei/x":          false,
+		"github.com/coreos/go-oidc/v3/oidc":       false,
+		"golang.org/x/crypto/hkdf":                false,
 	}
 	for path, want := range cases {
 		if allowedImport(path) != want {

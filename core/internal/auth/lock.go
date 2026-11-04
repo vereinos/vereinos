@@ -503,9 +503,10 @@ func rolesDetails(ids []string) map[string]string {
 // DeleteAccount deletes the account id on behalf of the session sess: it
 // withdraws all roles of the account, deletes the account with its
 // passkeys, TOTP, sessions, recovery link and remembered roles (by
-// cascade), records account.delete and checkpoints the WAL so the rows do
-// not linger there. Its member, if any, can be invited again. It fails like
-// Lock.
+// cascade) and records account.delete. The hook set with
+// SetBeforeAccountDelete runs in the same transaction (vos-core queues the
+// erasure of the account's data in the modules and the WAL checkpoint).
+// Its member, if any, can be invited again. It fails like Lock.
 func (s *Service) DeleteAccount(ctx context.Context, sess Session, id string) error {
 	acc, err := s.target(ctx, sess, id)
 	if err != nil {
@@ -516,17 +517,14 @@ func (s *Service) DeleteAccount(ctx context.Context, sess Session, id string) er
 		return removeErr(err)
 	}
 	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, acc.ID)
-		if err != nil {
+		// The administration deleting an account, even one of an active
+		// member, erases its data in the modules as well: with the account
+		// goes the pairwise subject, so nobody could reach that data later.
+		// This line alone decides it for DeleteAccount.
+		if err := s.beforeDeleteTx(ctx, tx, acc.ID, DisabledAdmin); err != nil {
 			return err
 		}
-		if n, err := res.RowsAffected(); err != nil {
-			return err
-		} else if n == 0 {
-			return ErrNotFound
-		}
-		_, err = s.log.AppendTx(ctx, tx, accountEntry(by, actionAccountDelete, acc.ID, map[string]string{"reason": DisabledAdmin}))
-		return err
+		return s.deleteAccountTx(ctx, tx, by, acc.ID, DisabledAdmin)
 	})
 	if errors.Is(err, ErrNotFound) {
 		return ErrNotFound
@@ -534,20 +532,43 @@ func (s *Service) DeleteAccount(ctx context.Context, sess Session, id string) er
 	if err != nil {
 		return fmt.Errorf("auth: delete account: %w", err)
 	}
-	return s.checkpoint(ctx)
+	return nil
 }
 
-// checkpoint runs PRAGMA wal_checkpoint(TRUNCATE) after deleting
-// accounts (see store/doc.go).
-func (s *Service) checkpoint(ctx context.Context) error {
-	var busy, logFrames, done int
-	if err := s.db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logFrames, &done); err != nil {
-		return fmt.Errorf("auth: checkpoint: %w", err)
+// SetBeforeAccountDelete sets a hook that runs in the transaction of every
+// final deletion of an account (DeleteAccount, and PurgeExpired for the
+// accounts of erased members) before the row is deleted, with the reason
+// of the account.delete entry. An error keeps the account and writes no
+// entry. Call it before the service is used.
+func (s *Service) SetBeforeAccountDelete(hook func(ctx context.Context, tx *sql.Tx, accountID, reason string) error) {
+	s.beforeDelete = hook
+}
+
+// beforeDeleteTx runs the hook set with SetBeforeAccountDelete, if any.
+func (s *Service) beforeDeleteTx(ctx context.Context, tx *sql.Tx, id, reason string) error {
+	if s.beforeDelete == nil {
+		return nil
 	}
-	if busy != 0 {
-		slog.WarnContext(ctx, "auth: WAL checkpoint incomplete, deleted accounts leave the WAL with a later checkpoint")
+	if err := s.beforeDelete(ctx, tx, id, reason); err != nil {
+		return fmt.Errorf("before delete: %w", err)
 	}
 	return nil
+}
+
+// deleteAccountTx deletes the account and records account.delete with
+// reason in tx. It returns ErrNotFound if there is no account id.
+func (s *Service) deleteAccountTx(ctx context.Context, tx *sql.Tx, by audit.Actor, id, reason string) error {
+	res, err := tx.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrNotFound
+	}
+	_, err = s.log.AppendTx(ctx, tx, accountEntry(by, actionAccountDelete, id, map[string]string{"reason": reason}))
+	return err
 }
 
 // LockLeftMembers locks every account whose member has left by today

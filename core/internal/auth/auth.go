@@ -274,13 +274,16 @@ type Service struct {
 	hook       func(ctx context.Context, accountID string) error
 	recovered  func(ctx context.Context, accountID string) error
 	loggedOut  func(ctx context.Context, accountID string) error
-	roles      RoleManager
-	now        func() time.Time
-	ceremonies *ceremonies
-	totpAEAD   cipher.AEAD
-	totpLimit  *totpLimiter
-	ext        *extProviders
-	fails      *failCounter
+	// beforeDelete runs in the transaction of a final deletion, see
+	// SetBeforeAccountDelete.
+	beforeDelete func(ctx context.Context, tx *sql.Tx, accountID, reason string) error
+	roles        RoleManager
+	now          func() time.Time
+	ceremonies   *ceremonies
+	totpAEAD     cipher.AEAD
+	totpLimit    *totpLimiter
+	ext          *extProviders
+	fails        *failCounter
 	// undecryptable warns once if a TOTP secret does not decrypt.
 	undecryptable sync.Once
 	// boot is nil when an account existed at startup.
@@ -621,17 +624,12 @@ func (s *Service) PurgeExpired(ctx context.Context) (int, error) {
 	}
 	slog.InfoContext(ctx, "auth: expired sessions, recovery tokens and invitations purged",
 		"sessions", sessions, "recovery_tokens", tokens, "invitations", invites, "accounts", accounts)
-	n := int(sessions+tokens+invites) + accounts
-	if accounts > 0 {
-		if err := s.checkpoint(ctx); err != nil {
-			return n, fmt.Errorf("auth: purge: %w", err)
-		}
-	}
-	return n, nil
+	return int(sessions+tokens+invites) + accounts, nil
 }
 
 // deleteErased deletes the accounts locked because their member left whose
-// member is gone (member_id set to NULL by the erasure). They have had no
+// member is gone (member_id set to NULL by the erasure), with reason
+// member_erased and the hook of SetBeforeAccountDelete. They have had no
 // roles since they were locked (trigger accounts_no_lock_with_roles).
 func (s *Service) deleteErased(ctx context.Context, tx *sql.Tx) (int, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM accounts WHERE disabled_reason = ? AND member_id IS NULL ORDER BY id`, DisabledMemberLeft)
@@ -652,10 +650,10 @@ func (s *Service) deleteErased(ctx context.Context, tx *sql.Tx) (int, error) {
 		return 0, err
 	}
 	for _, id := range ids {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM accounts WHERE id = ?`, id); err != nil {
+		if err := s.beforeDeleteTx(ctx, tx, id, reasonMemberErased); err != nil {
 			return 0, err
 		}
-		if _, err := s.log.AppendTx(ctx, tx, accountEntry(systemAccounts, actionAccountDelete, id, map[string]string{"reason": reasonMemberErased})); err != nil {
+		if err := s.deleteAccountTx(ctx, tx, systemAccounts, id, reasonMemberErased); err != nil {
 			return 0, err
 		}
 	}

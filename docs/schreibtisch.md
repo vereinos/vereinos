@@ -109,6 +109,10 @@ Die erste Quelle (Abschnitt Assistenten): Ein Eintrag erscheint, wenn der [Einri
 
 Die [Benachrichtigungen](benachrichtigungen.md) des Kontos (Abschnitt Neu): die 20 neuesten ungelesenen, `at` ist der Eingang, Titel und Text kommen als `byLang`. Der Link ist der der Benachrichtigung, ohne Link die Liste `/benachrichtigungen`. Gelesen wird eine Benachrichtigung erst in der Liste; der Schreibtisch markiert nichts. Seit es diese Quelle gibt, ist `new` immer in `active`.
 
+### `core.erasure`
+
+Nicht abgeschlossene [Löschungen](datenschutz/loeschung.md) (Abschnitt Neu), nur für Konten mit `core.accounts.manage`, höchstens zwei Einträge: `stuck`, sobald ein Teil einer Löschung seit mehr als einer Stunde offen ist und sein Modul (oder der Kern) mindestens einmal gescheitert ist, und `waiting`, sobald ein Teil seit mehr als einer Stunde auf ein entferntes Modul ohne Route wartet. Titel und Text kommen als `byLang` (Deutsch und Englisch) mit der Zahl der Löschungen (auch als `count`) und den betroffenen Modul-IDs, höchstens sechs und höchstens 72 Zeichen, der Teil im Kern heißt „Kern“. `stuck` rät, unter Module nachzusehen, ob die Module laufen, und einen bleibenden Fehler dem Anbieter des Moduls zu melden; `waiting` rät, das Modul wieder zu installieren. Keine Namen, keine Konto-IDs. Link `/verwaltung/module`, kein `at`. Ein Eintrag verschwindet, sobald die Teile erledigt sind.
+
 ### `core.inbox`
 
 Die ungeöffneten Dokumente im [Postfach](postfach.md) des Mitglieds (Abschnitt Neu): höchstens 20, das Neueste zuerst, `at` ist die Zustellung, der Titel kommt als `byLang`, der Text ist der Schlüssel `inbox.unopened` („Neues Dokument im Postfach“). Der Link öffnet das Dokument im Postfach (`/postfach/<id>`). Geöffnet ist ein Dokument erst nach dem vollständigen Herunterladen; der Schreibtisch markiert nichts.

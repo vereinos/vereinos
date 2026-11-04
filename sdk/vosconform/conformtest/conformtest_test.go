@@ -1,4 +1,4 @@
-package vosconform
+package conformtest
 
 import (
 	"crypto/sha256"
@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
 
 // refModule is the smallest module that keeps the contract: notes per
@@ -56,7 +58,7 @@ func (m *refModule) handler() http.Handler {
 			return map[string]any{"id": id, "storage": id, "purpose": t, "data_categories": t, "data_subjects": t,
 				"legal_basis": t, "retention": t, "retention_days": days, "recipients": t}
 		}
-		m.write(w, 200, map[string]any{"contract": Records, "module": "ref", "records": []any{rec("notes", nil), rec("held", 3650)}})
+		m.write(w, 200, map[string]any{"contract": vosconform.Records, "module": "ref", "records": []any{rec("notes", nil), rec("held", 3650)}})
 	}))
 	mux.HandleFunc("/vos/export", m.only("GET", func(w http.ResponseWriter, r *http.Request) {
 		s, ok := m.subject(w, r)
@@ -71,7 +73,7 @@ func (m *refModule) handler() http.Handler {
 			files = append(files, map[string]any{"id": "f-1", "name": "a.txt", "type": "text/plain", "size": len(c), "sha256": hex.EncodeToString(sum[:])})
 		}
 		data := map[string]any{"notes": append([]string{}, m.notes[s]...), "held": append([]string{}, m.held[s]...)}
-		m.write(w, 200, map[string]any{"contract": Export, "module": "ref", "data": data, "files": files})
+		m.write(w, 200, map[string]any{"contract": vosconform.Export, "module": "ref", "data": data, "files": files})
 	}))
 	mux.HandleFunc("/vos/export/files/{id}", m.only("GET", func(w http.ResponseWriter, r *http.Request) {
 		s, ok := m.subject(w, r)
@@ -101,7 +103,7 @@ func (m *refModule) handler() http.Handler {
 		if len(m.held[s]) > 0 {
 			retained = append(retained, "held")
 		}
-		m.write(w, 200, map[string]any{"contract": Erase, "module": "ref", "status": "erased", "retained": retained})
+		m.write(w, 200, map[string]any{"contract": vosconform.Erase, "module": "ref", "status": "erased", "retained": retained})
 	}))
 	mux.HandleFunc("/vos/", func(w http.ResponseWriter, r *http.Request) {
 		m.write(w, http.StatusNotFound, map[string]string{"error": "not_found"})

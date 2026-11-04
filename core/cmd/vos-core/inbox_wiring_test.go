@@ -97,7 +97,7 @@ func mustInbox(t *testing.T, c *core) *inbox.Service {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.members.SetBeforeErase(eraseHooks(c.auth, ib))
+	c.members.SetBeforeErase(eraseHooks(c.auth, ib, c.erasure))
 	return ib
 }
 

@@ -23,5 +23,5 @@
 // content from the database file and the WAL once a checkpoint has run and
 // the next write has reset the WAL. Code that erases personal data and needs
 // the bytes gone immediately (e.g. before a file backup) ends with
-// PRAGMA wal_checkpoint(TRUNCATE).
+// Store.Checkpoint, PRAGMA wal_checkpoint(TRUNCATE).
 package store

@@ -74,5 +74,6 @@ func newDesk(c *core) (*desk.Handler, error) {
 	}
 	h.Register(setupSource{rights: c.roles, club: c.club})
 	h.Register(notifySource{c.notify})
+	h.Register(erasureSource{rights: c.roles, er: c.erasure})
 	return h, nil
 }

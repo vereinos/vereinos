@@ -212,7 +212,19 @@ func Remove(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor
 
 // List returns all entries, ordered by module ID.
 func List(ctx context.Context, st *store.Store) ([]Route, error) {
-	rows, err := st.DB().QueryContext(ctx, `SELECT i.module_id, coalesce(a.label, ''), i.upstream, i.created_at, i.updated_at
+	return list(ctx, st.DB())
+}
+
+// ListTx is List inside tx, for a decision that must hold with the rest
+// of the transaction (package erasure).
+func ListTx(ctx context.Context, tx *sql.Tx) ([]Route, error) {
+	return list(ctx, tx)
+}
+
+func list(ctx context.Context, q interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}) ([]Route, error) {
+	rows, err := q.QueryContext(ctx, `SELECT i.module_id, coalesce(a.label, ''), i.upstream, i.created_at, i.updated_at
 		FROM module_ingress i LEFT JOIN module_addresses a ON a.module_id = i.module_id ORDER BY i.module_id`)
 	if err != nil {
 		return nil, fmt.Errorf("ingress: list: %w", err)

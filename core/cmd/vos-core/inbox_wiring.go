@@ -12,7 +12,9 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
+	"codeberg.org/oerm/vereinos/core/internal/erasure"
 	"codeberg.org/oerm/vereinos/core/internal/inbox"
+	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/notify"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/server"
@@ -31,13 +33,18 @@ func newInbox(st *store.Store, log *audit.Log, key []byte, dataDir string, quota
 
 // eraseHooks chains what must go with a member the purge erases, in its
 // transaction: the account is marked (auth), the consent to digital
-// delivery goes (inbox). Deliveries stay until their retain_until.
-func eraseHooks(a *auth.Service, ib *inbox.Service) func(ctx context.Context, tx *sql.Tx, memberID string) error {
+// delivery goes (inbox), and the erasure is queued with the part core only,
+// for modules know accounts, not members (erasure). Deliveries stay until
+// their retain_until.
+func eraseHooks(a *auth.Service, ib *inbox.Service, er *erasure.Service) func(ctx context.Context, tx *sql.Tx, memberID string) error {
 	return func(ctx context.Context, tx *sql.Tx, memberID string) error {
 		if err := a.MemberErasedTx(ctx, tx, memberID); err != nil {
 			return err
 		}
-		return ib.MemberErasedTx(ctx, tx, memberID)
+		if err := ib.MemberErasedTx(ctx, tx, memberID); err != nil {
+			return err
+		}
+		return er.EnqueueTx(ctx, tx, erasure.Target{Type: erasure.TargetMember, ID: memberID}, members.EraseReasonRetention)
 	}
 }
 

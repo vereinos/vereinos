@@ -644,6 +644,10 @@ func TestPurgeLeavesNoTraceOnDisk(t *testing.T) {
 	if n, err := svc.PurgeExpired(ctx); err != nil || n != 1 {
 		t.Fatalf("PurgeExpired = %d, %v", n, err)
 	}
+	// The part core of the queued erasure (package erasure) checkpoints.
+	if err := st.Checkpoint(ctx); err != nil {
+		t.Fatal(err)
+	}
 	for _, f := range []string{path, path + "-wal"} {
 		b, err := os.ReadFile(f)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {

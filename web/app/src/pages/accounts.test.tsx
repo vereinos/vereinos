@@ -411,6 +411,8 @@ describe('locking, unlocking and deleting accounts', () => {
   it('deletes, removes the account and moves the focus to the heading', async () => {
     const { mock } = await open();
     await click(button(row('Klaus'), 'Konto Klaus löschen'));
+    const items = [...openDialog().querySelectorAll('li')].map((li) => li.textContent);
+    expect(items.at(-1)).toBe('die Daten des Kontos in den Modulen, außer was gesetzlich aufbewahrt werden muss');
     await click(button(openDialog(), 'Endgültig löschen'));
     await flush();
     expect(manageRequests(mock)).toEqual(['DELETE /api/v1/accounts/acc-2']);
