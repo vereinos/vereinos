@@ -70,6 +70,9 @@ type recordTexts struct {
 	WithdrawalDays, WithdrawalUntil, By, Vet, HeldHead string
 	Purchase, Adjustment, Administration               string
 	Held, Created, Receipts, Yes, No                   string
+	// ZoneNote precedes the name of the club time zone; ExpiryNote says
+	// that expiry dates are not converted to it.
+	ZoneNote, ExpiryNote string
 	// HowToPrint and KeeperMissing are the hint on the screen only;
 	// FillIn is the text alternative of a line to fill in.
 	HowToPrint, KeeperMissing, FillIn string
@@ -92,6 +95,8 @@ var recordCatalog = map[string]recordTexts{
 		Created:  "Erstellt am",
 		Receipts: "Erwerbsbelege (Rechnungen, Lieferscheine) sind getrennt aufzubewahren, mindestens fünf Jahre (Art. 108 Abs. 4 VO (EU) 2019/6).",
 		Yes:      "ja", No: "nein",
+		ZoneNote:   "Datumsangaben gelten in der Zeitzone des Vereins",
+		ExpiryNote: "Das Ablaufdatum der Charge ist ein Kalenderdatum (UTC) und wird nicht umgerechnet.",
 		HowToPrint: "Zum Drucken oder Speichern als PDF wählen Sie im Menü des Browsers „Drucken“ (am Computer Strg+P). " +
 			"Dieser Hinweis steht nicht auf dem Ausdruck. Fehlende Angaben tragen Sie auf dem Ausdruck von Hand ein.",
 		KeeperMissing: "Name, Anschrift oder Registriernummer des Betriebs fehlen. Hinterlegen lassen sie sich künftig im Modul unter " +
@@ -110,6 +115,8 @@ var recordCatalog = map[string]recordTexts{
 		Created:  "Created on",
 		Receipts: "Keep the proofs of acquisition (invoices, delivery notes) separately, for at least five years (Art. 108(4) Regulation (EU) 2019/6).",
 		Yes:      "yes", No: "no",
+		ZoneNote:   "Dates are in the time zone of the club",
+		ExpiryNote: "The expiry date of a batch is a calendar date (UTC) and is not converted.",
 		HowToPrint: "To print or save as PDF, choose “Print” in the browser menu (Ctrl+P on a computer). " +
 			"This note is not part of the printout. Fill in missing details by hand on the printout.",
 		KeeperMissing: "The name, address or registration number of the holding is missing. You will be able to store them in the module " +
@@ -186,14 +193,14 @@ type recordPage struct {
 	Name, Address, Registration   cell
 	Acquisitions, Administrations [][]cell
 	AnyHeld, KeeperMissing        bool
-	Created                       string
+	Created, Zone                 string
 }
 
 func (rec MedicineRecord) page(lang string) recordPage {
 	t := recordCatalog[lang]
 	loc := rec.loc()
 	p := recordPage{
-		Lang: lang, Year: rec.Year, T: t, Created: t.date(rec.Created, loc),
+		Lang: lang, Year: rec.Year, T: t, Created: t.date(rec.Created, loc), Zone: loc.String(),
 		Name: t.required(rec.Keeper.Name), Registration: t.required(rec.Keeper.RegistrationNumber), Address: t.required(rec.Keeper.Address),
 	}
 	p.KeeperMissing = p.Name.Fill || p.Address.Fill || p.Registration.Fill
@@ -297,6 +304,7 @@ var recordTemplate = template.Must(template.New("record").Parse(`<!doctype html>
 {{end}}</main>
 <footer>
 <p>{{.T.Created}} {{.Created}}</p>
+<p>{{.T.ZoneNote}} ({{.Zone}}). {{.T.ExpiryNote}}</p>
 <p>{{.T.Receipts}}</p>
 </footer>
 </body>

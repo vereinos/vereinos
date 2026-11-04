@@ -155,7 +155,8 @@ func ref(s string) *string { return &s }
 
 // TestMedicineRecordLocation: dates of entries, the end of the withdrawal
 // period and Created show the day in Location; an expiry date is a
-// calendar day stored as midnight UTC and stays as it is.
+// calendar day stored as midnight UTC and stays as it is. The footer of
+// the page names the zone and says so.
 func TestMedicineRecordLocation(t *testing.T) {
 	loc, err := time.LoadLocation("Europe/Berlin")
 	if err != nil {
@@ -176,9 +177,11 @@ func TestMedicineRecordLocation(t *testing.T) {
 		loc                *time.Location
 		page, csv, notPage []string
 	}{
-		{"Berlin", loc, []string{"Erstellt am 01.01.2027", "<td>01.01.2027</td>", "<td>04.01.2027</td>", "<td>31.03.2027</td>"},
+		{"Berlin", loc, []string{"Erstellt am 01.01.2027", "<td>01.01.2027</td>", "<td>04.01.2027</td>", "<td>31.03.2027</td>",
+			"Zeitzone des Vereins (Europe/Berlin). Das Ablaufdatum"},
 			[]string{",2027-01-01,Apivar,", ",2027-01-01,Oxalsäure,", ",2027-01-04,", ",2027-03-31,"}, []string{"31.12.2026"}},
-		{"nil is UTC", nil, []string{"Erstellt am 31.12.2026", "<td>31.12.2026</td>", "<td>03.01.2027</td>", "<td>31.03.2027</td>"},
+		{"nil is UTC", nil, []string{"Erstellt am 31.12.2026", "<td>31.12.2026</td>", "<td>03.01.2027</td>", "<td>31.03.2027</td>",
+			"Zeitzone des Vereins (UTC). Das Ablaufdatum"},
 			[]string{",2026-12-31,Apivar,", ",2026-12-31,Oxalsäure,", ",2027-01-03,", ",2027-03-31,"}, []string{"01.01.2027"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

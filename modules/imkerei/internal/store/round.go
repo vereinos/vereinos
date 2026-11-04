@@ -107,9 +107,8 @@ type Round struct {
 }
 
 // Round returns the round at apiary, which actor must reach (else
-// ErrNotFound). Today is the day of the clock of the store in the time
-// zone of the club. The
-// number of queries does not depend on the number of hives.
+// ErrNotFound). Today is the day of the store clock in the club time
+// zone. The number of queries does not depend on the number of hives.
 func (s *Store) Round(ctx context.Context, actor Actor, apiary string) (Round, error) {
 	return round(ctx, s.db, actor, apiary, s.now(), s.loc)
 }
