@@ -41,6 +41,8 @@ Ein Aufruf-Token hat bewusst kein `sub`, `nonce` und `auth_time`: Es ist kein g�
 
 Das Modul prüft in dieser Reihenfolge, **vor** jedem Datenzugriff. Scheitert ein Schritt, lehnt es ab (siehe [Ablehnung](#ablehnung)).
 
+Go-Module schreiben diese Prüfung nicht selbst, sondern nutzen das Paket [`sdk/vosauth`](vosauth) (`codeberg.org/oerm/vereinos/sdk/vosauth`): `CallGuard` bzw. `VerifyCall` setzen die Schritte 1 bis 5 um, `Reject` die Ablehnung. Es läuft gegen die [Testvektoren](#testvektoren) und enthält auch die Prüfung des ID-Tokens und den Code-Flow der Anmeldung.
+
 1. **Token und Header:** Genau ein Header `Authorization` mit dem Schema `Bearer` (Groß- und Kleinschreibung des Schemas egal), ein Leerzeichen, dann das Token, höchstens 4096 Zeichen. Das Token hat drei Teile in base64url ohne Auffüllung. Im Header ist `alg` genau `ES256`, `typ` genau `vos-call+jwt`, `kid` ein nicht leerer String. Ein Header mit `crit` wird abgelehnt, alle anderen Header-Parameter (etwa `jwk`, `jku`, `x5u`) werden nicht beachtet.
 2. **Schlüssel:** Nur aus dem JWKS des konfigurierten Ausstellers, nie aus dem Token. Der JWKS darf zwischengespeichert werden. Bei einem unbekannten `kid` lädt das Modul ihn höchstens einmal je 60 Sekunden neu; bleibt der `kid` unbekannt, lehnt es ab.
 3. **Signatur und Claims:** Die Signatur ist R ‖ S mit je 32 Byte (RFC 7518 §3.4) und passt zum Schlüssel. Alle Claims der Tabelle sind vorhanden: `iss`, `aud`, `jti`, `htm`, `vos_path` als String, `iat` und `exp` als ganze Zahl. `iss` ist genau der konfigurierte Aussteller, `aud` genau die eigene Modul-ID (`VOS_MODULE_ID`), `jti` nicht leer. Claim-Namen zählen genau, nicht ohne Rücksicht auf Groß- und Kleinschreibung.
@@ -74,7 +76,7 @@ Abgelehnte Fälle unterscheiden sich nicht im Grund; eine Umsetzung muss nur `va
 
 ## Go-Referenz
 
-`Verify` im Kern-Paket `core/internal/modcall` setzt die Schritte 1 bis 5 um, `Reject` die Ablehnung. Module importieren nichts aus `core/internal`; das Paket ist Vorlage und Maßstab für die Prüfung in anderen Sprachen (eine TypeScript-Referenz im SDK folgt).
+`Verify` im Kern-Paket `core/internal/modcall` setzt die Schritte 1 bis 5 um, `Reject` die Ablehnung. Module importieren nichts aus `core/internal`; das Paket ist Vorlage und Maßstab für die Prüfung in anderen Sprachen (eine TypeScript-Referenz im SDK folgt). Für Module in Go ist `sdk/vosauth` die importierbare Umsetzung.
 
 ## Formen der Antworten
 

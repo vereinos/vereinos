@@ -101,6 +101,8 @@ Regeln:
 - **Härtung:** rootless, read-only Root-Dateisystem, `no-new-privileges`, keine Capabilities, Speicher- und CPU-Grenzen, kein Internet außer bei `"egress": true` (dann sichtbar im Kern).
 - **Ausfall:** Der Kern ruft Module nur mit Zeitlimit und Circuit-Breaker auf. Ein hängendes Modul erscheint als „gestört“, der Rest läuft weiter.
 
+`sdk/` enthält neben Schema, Verträgen und Beschreibungen auch Go-Pakete, die Module importieren dürfen (es gibt nur ein Go-Modul, `codeberg.org/oerm/vereinos`). `sdk/vosauth` prüft Aufruf-Token, JWKS und ID-Token des Kerns und führt den Code-Flow der Anmeldung; `sdk/vosconform` prüft die Antworten der Pflicht-Endpunkte. So hat jedes Modul dieselbe, gegen die Testvektoren geprüfte Sicherheitslogik statt einer eigenen Kopie. Diese Pakete nutzen nur die Standardbibliothek und importieren nichts aus `core/internal` oder `modules/`.
+
 ## 5. Datenaustausch zwischen Komponenten
 
 Feste, kleine Verträge statt vieler Schnittstellen – und KI dort, wo sie Arbeit spart, ohne die Laufzeit unsicher zu machen:
@@ -166,7 +168,7 @@ CSV, XLSX, JSON, vCard, iCalendar, SEPA-XML (pain.008 für Lastschriften), REST/
 
 ```
 core/            Go: Kern (vos-core), Supervisor, CLI   → cmd/, internal/
-sdk/             Modul-Vertrag: module.schema.json, contracts/
+sdk/             Modul-Vertrag: module.schema.json, contracts/, Go-Pakete für Module (vosauth, vosconform)
 modules/<id>/    ein Ordner je Modul (Manifest, Code, Oberfläche)
 web/             Verwaltungsoberfläche des Kerns, gemeinsames UI-Paket
 docs/            Architektur, Wiki (wird ins Codeberg-Wiki gespiegelt)

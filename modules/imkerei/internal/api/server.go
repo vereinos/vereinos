@@ -19,8 +19,8 @@ import (
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/ui"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vosauth"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/webui"
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
 // MapConfig is the tile server the browser loads the map from.

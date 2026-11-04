@@ -3,6 +3,7 @@
 !go.mod
 !go.sum
 !LICENSE
+!sdk/vosauth
 !modules/imkerei
 !web/package.json
 !web/pnpm-lock.yaml
@@ -12,6 +13,8 @@
 !web/ui/src
 !web/imkerei
 **/node_modules
+sdk/**/testdata
+sdk/**/*_test.go
 modules/imkerei/**/testdata
 modules/imkerei/**/*_test.go
 modules/imkerei/internal/webui/static/*

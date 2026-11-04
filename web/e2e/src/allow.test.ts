@@ -11,24 +11,21 @@ test('allow.ts holds exactly the known findings', () => {
   // "Bekannte Befunde" of docs/browserpruefung.md. It goes with the fix.
   assert.deepEqual(
     allow.map((a) => `${a.module ?? '*'} ${a.kind} ${a.backlog}`),
-    ['core console Backlog: Folgejob Datenauskunft ohne 404, solange keine Auskunft da ist'],
+    [],
   );
 });
 
-test('the entry for the access report is as narrow as it says', () => {
-  const entry = allow[0]!;
+test('the 404 of the access report is no longer left out', () => {
+  // GET /api/v1/data-export answers 200 null without a report now; a 404
+  // there is a finding again.
   const own = { kind: 'console' as const, page: '/konto/meine-daten', detail: 'Failed to load resource: the server responded with a status of 404 (Not Found) (/api/v1/data-export:0)' };
   const member = {
     kind: 'console' as const,
     page: '/verwaltung/mitglieder/0eccff0e-aac1-4fb8-9bfc-d2588a99486d',
     detail: 'Failed to load resource: the server responded with a status of 404 (Not Found) (/api/v1/data-export/members/0eccff0e-aac1-4fb8-9bfc-d2588a99486d:0)',
   };
-  assert.equal(allowance(allow, own, 'core'), entry);
-  assert.equal(allowance(allow, member, 'core'), entry);
-  assert.equal(allowance(allow, own, 'imkerei'), undefined);
-  assert.equal(allowance(allow, { ...own, detail: own.detail.replace('404 (Not Found)', '500 (Internal Server Error)') }, 'core'), undefined);
-  assert.equal(allowance(allow, { ...own, page: '/verwaltung/mitglieder' }, 'core'), undefined);
-  assert.equal(allowance(allow, { ...own, detail: own.detail.replace('data-export', 'members') }, 'core'), undefined);
+  assert.equal(allowance(allow, own, 'core'), undefined);
+  assert.equal(allowance(allow, member, 'core'), undefined);
 });
 
 test('day counts calendar days in Europe/Berlin, across midnight and summer time', () => {

@@ -144,8 +144,14 @@ func (h *Handler) start(w http.ResponseWriter, r *http.Request, requester string
 	writeJSON(w, http.StatusAccepted, toJSON(st))
 }
 
+// status answers 200 with null while there is no job of the requester: no
+// report is a normal state, and browsers log every 4xx as a console error.
 func (h *Handler) status(w http.ResponseWriter, r *http.Request, requester string, p Person) {
 	st, err := h.m.Get(r.Context(), requester, p)
+	if errors.Is(err, ErrNotFound) {
+		writeJSON(w, http.StatusOK, nil)
+		return
+	}
 	if err != nil {
 		h.fail(w, r, err)
 		return
