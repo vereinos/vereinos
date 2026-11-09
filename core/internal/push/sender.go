@@ -54,15 +54,17 @@ func publicTransport() *http.Transport {
 }
 
 // Enqueue queues the stored notification seq of accountID for every
-// device of the account, in tx (the one that stored it); Wake then starts
-// sending. A notification of importance low is never pushed.
+// device of the account that consented to ConsentVersion, in tx (the one
+// that stored it); Wake then starts sending. A notification of importance
+// low is never pushed.
 func (s *Service) Enqueue(ctx context.Context, tx *sql.Tx, accountID string, seq int64, importance string) error {
 	if importance == "low" {
 		return nil
 	}
 	ts := formatTime(s.now())
 	_, err := tx.ExecContext(ctx, `INSERT INTO push_queue (notification_seq, subscription_id, attempts, next_at, created_at)
-		SELECT ?, id, 0, ?, ? FROM push_subscriptions WHERE account_id = ? ON CONFLICT DO NOTHING`, seq, ts, ts, accountID)
+		SELECT ?, id, 0, ?, ? FROM push_subscriptions WHERE account_id = ? AND consent_version = ? ON CONFLICT DO NOTHING`,
+		seq, ts, ts, accountID, ConsentVersion)
 	if err != nil {
 		return fmt.Errorf("push: enqueue: %w", err)
 	}
@@ -113,6 +115,8 @@ type job struct {
 	importance          string
 	title               map[string]string
 	read, locked        bool
+	// consent is the consent version of the device.
+	consent int
 }
 
 // outcome is what became of a job; it is also the "result" of the logs.
@@ -128,8 +132,9 @@ const (
 )
 
 // SendDue sends at most sendBatch due pushes, parallel at once. Read
-// notifications, locked accounts and pushes older than QueueTTL go without
-// a request. It returns how many pushes a push service accepted.
+// notifications, locked accounts, devices without the current consent and
+// pushes older than QueueTTL go without a request. It returns how many
+// pushes a push service accepted.
 func (s *Service) SendDue(ctx context.Context) (int, error) {
 	n, _, err := s.sendRound(ctx)
 	return n, err
@@ -174,7 +179,7 @@ func (s *Service) sendRound(ctx context.Context) (n int, full bool, err error) {
 // belongs to another account than the device any more is not taken.
 func (s *Service) due(ctx context.Context) ([]job, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT q.id, q.attempts, q.created_at, d.id, d.endpoint, d.lang, d.p256dh, d.auth,
-			n.id, n.url, n.importance, n.title, n.read_at IS NOT NULL, a.disabled_at IS NOT NULL
+			n.id, n.url, n.importance, n.title, n.read_at IS NOT NULL, a.disabled_at IS NOT NULL, d.consent_version
 		FROM push_queue q
 		JOIN push_subscriptions d ON d.id = q.subscription_id
 		JOIN notifications n ON n.seq = q.notification_seq AND n.account_id = d.account_id
@@ -189,7 +194,7 @@ func (s *Service) due(ctx context.Context) ([]job, error) {
 		var j job
 		var created, title string
 		if err := rows.Scan(&j.queueID, &j.attempts, &created, &j.subscriptionID, &j.endpoint, &j.lang, &j.p256dh, &j.auth,
-			&j.notificationID, &j.url, &j.importance, &title, &j.read, &j.locked); err != nil {
+			&j.notificationID, &j.url, &j.importance, &title, &j.read, &j.locked, &j.consent); err != nil {
 			return nil, fmt.Errorf("push: queue: %w", err)
 		}
 		if j.created, err = parseTime(created); err != nil {
@@ -238,7 +243,7 @@ func pickTitle(title map[string]string, lang string) string {
 // process sends one push and records the outcome.
 func (s *Service) process(ctx context.Context, j job) (outcome, error) {
 	now := s.now()
-	if j.read || j.locked || !now.Before(j.created.Add(QueueTTL)) {
+	if j.read || j.locked || j.consent != ConsentVersion || !now.Before(j.created.Add(QueueTTL)) {
 		return skipped, s.done(ctx, j, false)
 	}
 	u, origin, ok := checkEndpoint(j.endpoint)

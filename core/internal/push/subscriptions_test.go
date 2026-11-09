@@ -19,7 +19,7 @@ func subscribeBody(d *device, endpoint string) map[string]any {
 			"p256dh": base64.RawURLEncoding.EncodeToString(d.priv.PublicKey().Bytes()),
 			"auth":   base64.RawURLEncoding.EncodeToString(d.auth),
 		},
-		"lang": "de", "label": "Firefox auf Android",
+		"lang": "de", "label": "Firefox auf Android", "consentVersion": ConsentVersion,
 	}
 }
 
@@ -217,7 +217,7 @@ func TestDevicesAPI(t *testing.T) {
 	}
 	got := devs[0].(map[string]any)
 	if got["id"] != d.id || got["label"] != "Firefox auf Android" || got["createdAt"] != "2026-10-25T08:00:00Z" ||
-		got["lastSuccessAt"] != "2026-10-25T07:00:00Z" || len(got) != 4 {
+		got["lastSuccessAt"] != "2026-10-25T07:00:00Z" || got["consentAt"] != "2026-10-25T08:00:00Z" || got["consentCurrent"] != true || len(got) != 6 {
 		t.Fatalf("%v", got)
 	}
 	if strings.Contains(rec.Body.String(), "fcm.googleapis.com") {
@@ -460,5 +460,140 @@ func TestUnsubscribeAll(t *testing.T) {
 	}
 	if rec, _ := e.do("DELETE", DevicesPath, "", nil); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("without session: %d", rec.Code)
+	}
+}
+
+// POST takes only the current consent version and stores it with the
+// time; reporting again and an account change renew both.
+func TestSubscribeConsent(t *testing.T) {
+	e := newEnv(t)
+	alice, bob := e.account(), e.account()
+	d := e.newDevice("fcm.googleapis.com")
+	for _, tc := range []struct {
+		name    string
+		version any
+	}{
+		{"missing", nil},
+		{"zero", 0},
+		{"older", ConsentVersion - 1},
+		{"newer", ConsentVersion + 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := subscribeBody(d, d.endpoint)
+			delete(body, "consentVersion")
+			if tc.version != nil {
+				body["consentVersion"] = tc.version
+			}
+			rec, out := e.do("POST", DevicesPath, alice, body)
+			fields, _ := out["fields"].(map[string]any)
+			if rec.Code != http.StatusBadRequest || len(fields) != 1 || fields["consentVersion"] != "outdated" {
+				t.Fatalf("%d %v", rec.Code, out)
+			}
+		})
+	}
+	if n := e.count(`SELECT count(*) FROM push_subscriptions`); n != 0 {
+		t.Fatalf("stored %d", n)
+	}
+
+	consent := func(id string) (int, string) {
+		t.Helper()
+		var v int
+		var at string
+		if err := e.st.DB().QueryRow(`SELECT consent_version, consent_at FROM push_subscriptions WHERE id = ?`, id).Scan(&v, &at); err != nil {
+			t.Fatal(err)
+		}
+		return v, at
+	}
+	rec, out := e.do("POST", DevicesPath, alice, subscribeBody(d, d.endpoint))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("%d %v", rec.Code, out)
+	}
+	id := out["id"].(string)
+	if v, at := consent(id); v != ConsentVersion || at != formatTime(e.now) {
+		t.Fatalf("consent = (%d, %s), want (%d, %s)", v, at, ConsentVersion, formatTime(e.now))
+	}
+	for _, acc := range []string{alice, bob} {
+		e.exec(`UPDATE push_subscriptions SET consent_version = 0, consent_at = '2026-01-01T00:00:00Z' WHERE id = ?`, id)
+		e.now = e.now.Add(time.Hour)
+		if rec, out := e.do("POST", DevicesPath, acc, subscribeBody(d, d.endpoint)); rec.Code != http.StatusOK || out["id"] != id {
+			t.Fatalf("again: %d %v", rec.Code, out)
+		}
+		if v, at := consent(id); v != ConsentVersion || at != formatTime(e.now) {
+			t.Fatalf("consent again = (%d, %s)", v, at)
+		}
+	}
+}
+
+// PUT for a device with an outdated consent changes nothing and answers
+// 409; with the current one it is confirmed as before.
+func TestConfirmConsentOutdated(t *testing.T) {
+	e := newEnv(t)
+	alice := e.account()
+	d := e.subscribe(alice, "de")
+	seen := func() string {
+		t.Helper()
+		var s string
+		if err := e.st.DB().QueryRow(`SELECT last_seen_at FROM push_subscriptions WHERE id = ?`, d.id).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	e.exec(`UPDATE push_subscriptions SET consent_version = 0 WHERE id = ?`, d.id)
+	before := seen()
+	e.now = e.now.Add(24 * time.Hour)
+	renewed := e.newDevice("fcm.googleapis.com")
+	rec, body := e.do("PUT", DevicesPath+"/"+d.id, alice, subscribeBody(renewed, renewed.endpoint))
+	if rec.Code != http.StatusConflict || body["error"] != "consent_outdated" {
+		t.Fatalf("%d %v", rec.Code, body)
+	}
+	if seen() != before || e.count(`SELECT count(*) FROM push_subscriptions WHERE endpoint = ?`, d.endpoint) != 1 {
+		t.Fatal("an outdated device was changed")
+	}
+	if list, _ := e.s.Devices(context.Background(), alice); len(list) != 1 || list[0].ConsentCurrent {
+		t.Fatalf("devices = %+v, want one without current consent", list)
+	}
+
+	e.exec(`UPDATE push_subscriptions SET consent_version = ? WHERE id = ?`, ConsentVersion, d.id)
+	if rec, _ := e.do("PUT", DevicesPath+"/"+d.id, alice, subscribeBody(d, d.endpoint)); rec.Code != http.StatusNoContent {
+		t.Fatalf("current: %d", rec.Code)
+	}
+	if seen() != formatTime(e.now) {
+		t.Fatal("last_seen_at not updated")
+	}
+}
+
+// A renewal by the service worker keeps the stored consent, also an
+// outdated one: it carries no consent version.
+func TestRenewKeepsConsent(t *testing.T) {
+	e := newEnv(t)
+	alice := e.account()
+	for _, version := range []int{0, ConsentVersion} {
+		d := e.subscribe(alice, "de")
+		e.exec(`UPDATE push_subscriptions SET consent_version = ?, consent_at = '2026-10-01T08:00:00Z' WHERE id = ?`, version, d.id)
+		e.now = e.now.Add(time.Hour)
+		n := e.newDevice("fcm.googleapis.com")
+		body := subscribeBody(n, n.endpoint)
+		delete(body, "consentVersion")
+		body["replaces"] = d.endpoint
+		if rec, out := e.do("POST", DevicesPath, alice, body); rec.Code != http.StatusOK || out["id"] != d.id {
+			t.Fatalf("version %d: %d %v", version, rec.Code, out)
+		}
+		var v int
+		var at, seen string
+		if err := e.st.DB().QueryRow(`SELECT consent_version, consent_at, last_seen_at FROM push_subscriptions WHERE id = ?`, d.id).Scan(&v, &at, &seen); err != nil {
+			t.Fatal(err)
+		}
+		if v != version || at != "2026-10-01T08:00:00Z" {
+			t.Fatalf("consent = (%d, %s), want (%d, 2026-10-01T08:00:00Z)", v, at, version)
+		}
+		// Only a device with the current consent counts as seen: an
+		// outdated one still goes after DeviceRetention.
+		want := formatTime(e.now)
+		if version < ConsentVersion {
+			want = formatTime(e.now.Add(-time.Hour))
+		}
+		if seen != want {
+			t.Fatalf("version %d: last_seen_at = %s, want %s", version, seen, want)
+		}
 	}
 }

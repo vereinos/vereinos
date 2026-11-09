@@ -3,6 +3,7 @@ package records
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"codeberg.org/oerm/vereinos/sdk/vosconform"
@@ -142,4 +143,20 @@ func TestCoreTextsInBothLanguages(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestPushConsentProof: the devices of push name the proof of consent
+// (version and time), with the retention of the device.
+func TestPushConsentProof(t *testing.T) {
+	for _, r := range Core.Records {
+		if r.ID != "push_subscriptions" {
+			continue
+		}
+		if !strings.Contains(r.DataCategories.De, "Fassung und Zeitpunkt der Einwilligung") ||
+			!strings.Contains(r.DataCategories.En, "version and time of the consent") {
+			t.Fatalf("data categories %+v", r.DataCategories)
+		}
+		return
+	}
+	t.Fatal("record push_subscriptions missing")
 }
