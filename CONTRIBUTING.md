@@ -222,7 +222,7 @@ Exit-Code 1 bei kaputter Eingabe (Binary ohne Build-Info, kaputtes JSON), 2 bei 
 
 ## Übersetzen
 
-Quelltexte schreiben wir auf Deutsch und Englisch, alle weiteren Sprachen kommen über [Codeberg Translate](https://translate.codeberg.org) (Weblate). Dabei sind die Hauptoberfläche `web/app`, der Chat `web/chat`, die Imkerei `web/imkerei`, die Topbar `web/topbar` und die ersten Go-Texte des Kerns (`core/internal/i18n/locales`: Test-Mail, Auskunftsbericht); Module ohne TypeScript-Oberfläche, die übrigen Go-Texte des Kerns und die der Module folgen.
+Quelltexte schreiben wir auf Deutsch und Englisch, alle weiteren Sprachen kommen über [Codeberg Translate](https://translate.codeberg.org) (Weblate). Dabei sind die Hauptoberfläche `web/app`, der Chat `web/chat`, die Imkerei `web/imkerei`, die Topbar `web/topbar` und die ersten Go-Texte des Kerns (`core/internal/i18n/locales`: Test-Mail, Auskunftsbericht, Verarbeitungsverzeichnis); Module ohne TypeScript-Oberfläche, die übrigen Go-Texte des Kerns und die der Module folgen.
 
 **Dateien:** `web/<paket>/src/locales/<code>.json` (`app`, `chat`, `imkerei`, `topbar`) und `core/internal/i18n/locales/<code>.json` (Kern, in Go eingebettet) im Format i18next JSON v4, verschachtelt. Es gibt in jedem Paket eine Datei je EU-Amtssprache und `zh-Hans` (Chinesisch, vereinfacht); die Liste steht in `web/ui/src/lib/languages.ts` (`LANGUAGES`) und in `scripts/i18ncheck`. Eine neue Sprache beginnt als `{}`. Fehlende oder leere Texte zeigt die Oberfläche auf Englisch, nie als Schlüssel; der Kern (`i18n.T`) fällt auf Englisch, dann Deutsch zurück. Platzhalter heißen `{{name}}`, Plurale `<schlüssel>_one`, `_other` und je nach Sprache `_zero`, `_two`, `_few`, `_many`.
 
