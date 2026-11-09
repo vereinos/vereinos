@@ -239,7 +239,7 @@ func (d exportDirectory) CoreData(ctx context.Context, p dataexport.Person) (dat
 	if err != nil {
 		return out, err
 	}
-	a := &dataexport.Account{ID: acc.ID, DisplayName: acc.DisplayName, CreatedAt: acc.CreatedAt.UTC(), DisabledReason: acc.DisabledReason, MemberErased: acc.MemberErased(),
+	a := &dataexport.Account{ID: acc.ID, DisplayName: acc.DisplayName, Language: acc.Language, CreatedAt: acc.CreatedAt.UTC(), DisabledReason: acc.DisabledReason, MemberErased: acc.MemberErased(),
 		Passkeys: []dataexport.Passkey{}, ExternalLogins: []dataexport.ExternalLogin{}}
 	if !acc.DisabledAt.IsZero() {
 		a.DisabledAt = utc(acc.DisabledAt)

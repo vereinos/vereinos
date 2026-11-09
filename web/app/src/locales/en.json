@@ -34,7 +34,9 @@
       "dark": "Dark"
     },
     "language": {
-      "label": "Language"
+      "label": "Language",
+      "hint": "Applies to your account, in the modules too.",
+      "saveFailed": "The language could not be saved to your account. For now it applies in this browser only."
     }
   },
   "language": {
@@ -662,7 +664,7 @@
     "saving": "Saving …",
     "language": {
       "title": "Choose a language",
-      "intro": "Which language would you like to use VereinOS in? The choice applies to this browser; you can change it at any time under “Profile and settings” at the top right.",
+      "intro": "Which language would you like to use VereinOS in? The choice applies to your account, in the modules too. You can change it at any time under “Profile and settings” at the top right.",
       "label": "Language"
     },
     "club": {

@@ -5,13 +5,15 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { onTopbarLanguage } from '@vereinos/ui/lib/languages';
 import { applyTheme, DEFAULT_SEED } from '@vereinos/ui/theme';
-import { loadLanguage } from '@/i18n';
+import { loadLanguage, OFFERED } from '@/i18n';
 import { cacheColor, getClub, loadCachedColor, type Club } from './club';
 import {
   loadSettings,
@@ -107,6 +109,14 @@ export function SettingsProvider({
     },
     [settings],
   );
+
+  // The language of the account comes first (the top bar announces it when
+  // it differs from the page), then the local choice, then the browser.
+  const latest = useRef(update);
+  useEffect(() => {
+    latest.current = update;
+  }, [update]);
+  useEffect(() => onTopbarLanguage(OFFERED, (language) => latest.current({ language })), []);
 
   const value = useMemo(
     () => ({ settings, update, club, setClub, previewColor: setPreview }),

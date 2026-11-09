@@ -166,8 +166,8 @@ var Core = &Doc{
 				En: "Access to the club administration for authorised persons only (Art. 32 GDPR): account, sign-in with passkey or authenticator app, sessions, roles.",
 			},
 			DataCategories: Text{
-				De: "Kontokennung, selbst gewählter Anzeigename, Anlagezeitpunkt, Sperre, Passkeys (Name, Anlage, letzte Nutzung; öffentlicher Schlüssel), ob eine Authenticator-App eingerichtet ist, Sitzungen, Rollen.",
-				En: "Account identifier, self-chosen display name, time of creation, lock, passkeys (name, creation, last use; public key), whether an authenticator app is set up, sessions, roles.",
+				De: "Kontokennung, selbst gewählter Anzeigename, gewählte Sprache, Anlagezeitpunkt, Sperre, Passkeys (Name, Anlage, letzte Nutzung; öffentlicher Schlüssel), ob eine Authenticator-App eingerichtet ist, Sitzungen, Rollen.",
+				En: "Account identifier, self-chosen display name, chosen language, time of creation, lock, passkeys (name, creation, last use; public key), whether an authenticator app is set up, sessions, roles.",
 			},
 			DataSubjects: Text{De: "Personen mit einem Konto in VereinOS.", En: "Persons with an account in VereinOS."},
 			LegalBasis: Text{

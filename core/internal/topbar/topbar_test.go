@@ -50,12 +50,12 @@ func (c *countingIdentifier) Identify(r *http.Request) (access.Principal, error)
 
 type fakeAccounts map[string]string
 
-func (f fakeAccounts) DisplayName(_ context.Context, id string) (string, error) {
+func (f fakeAccounts) Account(_ context.Context, id string) (Account, error) {
 	n, ok := f[id]
 	if !ok {
-		return "", access.ErrUnauthenticated
+		return Account{}, access.ErrUnauthenticated
 	}
-	return n, nil
+	return Account{DisplayName: n}, nil
 }
 
 // fakeRights holds rights per account; "admin" holds every right, as with
@@ -513,5 +513,59 @@ func TestCurrentModules(t *testing.T) {
 	}
 	if _, err := NewModuleSet([]Module{{ID: "x", URL: "javascript:alert(1)"}}); err == nil {
 		t.Fatal("NewModuleSet accepted an invalid address")
+	}
+}
+
+type langAccounts map[string]Account
+
+func (l langAccounts) Account(_ context.Context, id string) (Account, error) {
+	a, ok := l[id]
+	if !ok {
+		return Account{}, access.ErrUnauthenticated
+	}
+	return a, nil
+}
+
+// account.language is there only for an account that chose a language;
+// both answers fit the contract.
+func TestAccountLanguage(t *testing.T) {
+	h, err := NewHandler(Options{
+		CoreURL:    coreURL,
+		Identifier: fakeIdentifier{},
+		Accounts: langAccounts{
+			"erika": {DisplayName: "Erika", Language: "en"},
+			"klaus": {DisplayName: "Klaus"},
+		},
+		Rights: fakeRights{},
+		Logger: slog.New(slog.DiscardHandler),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		account string
+		want    string
+	}{
+		{"erika", `{"displayName":"Erika","language":"en"}`},
+		{"klaus", `{"displayName":"Klaus"}`},
+	} {
+		t.Run(tc.account, func(t *testing.T) {
+			rec := get(h, tc.account)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status %d %s", rec.Code, rec.Body)
+			}
+			var raw map[string]json.RawMessage
+			if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+				t.Fatal(err)
+			}
+			if got := string(raw["account"]); got != tc.want {
+				t.Fatalf("account = %s, want %s", got, tc.want)
+			}
+			validateContract(t, rec.Body.Bytes())
+		})
+	}
+	// The contract check knows the codes: an unknown one would not pass.
+	if err := checkSchema(contractSchema(t), map[string]any{"account": map[string]any{"displayName": "X", "language": "xx"}, "coreUrl": coreURL, "modules": []any{}, "counters": map[string]any{}}, "$"); err == nil {
+		t.Fatal("language xx fits the contract")
 	}
 }

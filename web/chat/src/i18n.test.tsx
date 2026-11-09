@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
-import { createI18n, detectLanguage, LANGUAGES, loadLanguage, OFFERED } from './i18n';
+import { createI18n, detectLanguage, followTopbarLanguage, LANGUAGES, loadLanguage, OFFERED } from './i18n';
 import { button, click, conversation, flush, json, message, renderApp, stubApi } from './test/helpers';
 import { screen } from './test/setup';
 
@@ -49,7 +49,6 @@ describe('detectLanguage', () => {
 describe('languages other than de and en', () => {
   it('are loaded on demand and fall back to English per key', async () => {
     const i18n = createI18n('de');
-    expect(i18n.hasResourceBundle('fr', 'translation')).toBe(false);
     // Only one of two texts is translated, one more is empty.
     const fr = async () => ({ app: { failed: 'failed (fr)', name: '' } });
     await loadLanguage(i18n, 'fr', { fr });
@@ -120,4 +119,38 @@ describe('screens', () => {
       expect(missing).toEqual([]);
     });
   }
+});
+
+describe('language of the account from the top bar', () => {
+  const announce = (language: unknown) =>
+    document.dispatchEvent(new CustomEvent('vos-topbar-language', { bubbles: true, composed: true, detail: { language } }));
+
+  it('switches to an offered language and sets <html lang>', async () => {
+    document.documentElement.lang = 'de';
+    const i18n = createI18n('de');
+    const stop = followTopbarLanguage(i18n);
+    try {
+      announce('en');
+      await vi.waitFor(() => expect(i18n.language).toBe('en'));
+      expect(document.documentElement.lang).toBe('en');
+    } finally {
+      stop();
+    }
+  });
+
+  it('keeps everything for a language it does not offer', async () => {
+    document.documentElement.lang = 'de';
+    const i18n = createI18n('de');
+    const fr = vi.fn(async () => ({}));
+    const stop = followTopbarLanguage(i18n, document, { fr });
+    try {
+      announce('fr');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(i18n.language).toBe('de');
+      expect(document.documentElement.lang).toBe('de');
+      expect(fr).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+  });
 });

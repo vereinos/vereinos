@@ -4,7 +4,8 @@ import { Link } from 'react-router';
 import { Bell, CircleHelp, FileArchive, LogOut, MailCheck, ShieldCheck, Wrench, X } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { OFFERED } from '@/i18n';
+import { OFFERED, type Language } from '@/i18n';
+import { saveAccountLanguage } from '@/lib/account-language';
 import { ADMIN_PATH, ADMIN_RIGHTS, hasAnyRight } from '@/lib/admin';
 import { errorKind } from '@/lib/auth';
 import { MY_DATA_PATH } from '@/lib/data-export';
@@ -43,6 +44,11 @@ export function SettingsMenu({
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState('');
   const account = auth.state === 'ready' ? auth.status.account : undefined;
+  const signedIn = auth.state === 'ready' && auth.status.authenticated;
+  // Kept as a flag: the hint shows in the language just switched to.
+  const [languageFailed, setLanguageFailed] = useState(false);
+  const languageAttempt = useRef(0);
+  const languageHintId = useId();
   const accountTitleId = useId();
   // Setup wizard and domain live in the administration now (Verwaltung → Verein).
   const grants = useGrants();
@@ -59,6 +65,18 @@ export function SettingsMenu({
       setSigningOut(false);
     }
   }
+  /** Applies at once and locally; for a signed-in account also at the core, so the modules follow. */
+  function chooseLanguage(language: Language) {
+    update({ language });
+    setLanguageFailed(false);
+    if (!signedIn) return;
+    const attempt = ++languageAttempt.current;
+    saveAccountLanguage(language).catch(() => {
+      // Only the latest choice counts.
+      if (attempt === languageAttempt.current) setLanguageFailed(true);
+    });
+  }
+
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -121,10 +139,15 @@ export function SettingsMenu({
         ))}
       </fieldset>
 
-      <fieldset>
+      <fieldset aria-describedby={signedIn ? languageHintId : undefined}>
         <legend className="mb-1 text-title-small text-on-surface-variant">
           {t('settings.language.label')}
         </legend>
+        {signedIn && (
+          <p id={languageHintId} className="mb-1 px-3 text-body-small text-on-surface-variant">
+            {t('settings.language.hint')}
+          </p>
+        )}
         {OFFERED.map((language) => (
           <label key={language} lang={language} className={optionClass}>
             <input
@@ -132,12 +155,18 @@ export function SettingsMenu({
               name="vos-language"
               value={language}
               checked={settings.language === language}
-              onChange={() => update({ language })}
+              onChange={() => chooseLanguage(language)}
               className="size-5 accent-primary"
             />
             {t(`language.${language}`)}
           </label>
         ))}
+        {/* Only while open: the closed menu stays in the page and must not add a status region. */}
+        {open && (
+          <div role="status" className="px-3 text-body-small text-on-surface-variant empty:hidden">
+            {languageFailed && t('settings.language.saveFailed')}
+          </div>
+        )}
       </fieldset>
 
       <div className="mt-3 flex flex-col gap-2 border-t border-outline-variant pt-3">

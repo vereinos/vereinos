@@ -103,6 +103,48 @@ describe('club wizard', () => {
     expect(calls(fetchMock)).not.toContain('GET /vos/health');
   });
 
+  it('sends the chosen language to the account once, on leaving step 1', async () => {
+    const api = clubApi();
+    const bodies: unknown[] = [];
+    const fetchMock = stubApi({
+      routes: {
+        ...api.routes,
+        'PUT /api/v1/me/language': (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return new Response(null, { status: 204 });
+        },
+      },
+    });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH });
+    await flush();
+    await click(app.container.querySelector<HTMLInputElement>('input[name="vos-wizard-language"][value="en"]'));
+    await click(app.container.querySelector<HTMLInputElement>('input[name="vos-wizard-language"][value="de"]'));
+    await click(app.container.querySelector<HTMLInputElement>('input[name="vos-wizard-language"][value="en"]'));
+    await flush();
+    // Choosing alone does not write to the account.
+    expect(calls(fetchMock)).not.toContain('PUT /api/v1/me/language');
+    await click(button(app.container, 'Next'));
+    await flush();
+    expect(bodies).toEqual([{ language: 'en' }]);
+    // Back and on again with the same language: nothing new.
+    await click(button(app.container, 'Back'));
+    await click(button(app.container, 'Next'));
+    await flush();
+    expect(bodies).toEqual([{ language: 'en' }]);
+  });
+
+  it('keeps going and says so when the account does not take the language', async () => {
+    const api = clubApi();
+    stubApi({ routes: { ...api.routes, 'PUT /api/v1/me/language': () => jsonResponse({ error: 'internal' }, 500) } });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH });
+    await flush();
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    expect(heading(app.container)?.textContent).toBe('Dein Verein');
+    expect(app.container.textContent).toContain('Im Konto ließ sich die Sprache nicht speichern.');
+    expect(document.documentElement.lang).toBe('de');
+  });
+
   it('switches the language at once in step 1', async () => {
     const api = clubApi();
     stubApi({ routes: api.routes });

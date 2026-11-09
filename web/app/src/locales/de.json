@@ -34,7 +34,9 @@
       "dark": "Dunkel"
     },
     "language": {
-      "label": "Sprache"
+      "label": "Sprache",
+      "hint": "Gilt für dein Konto, auch in den Modulen.",
+      "saveFailed": "Im Konto ließ sich die Sprache nicht speichern. Sie gilt vorerst nur in diesem Browser."
     }
   },
   "language": {
@@ -662,7 +664,7 @@
     "saving": "Wird gespeichert …",
     "language": {
       "title": "Sprache wählen",
-      "intro": "In welcher Sprache möchtest du VereinOS nutzen? Die Wahl gilt für diesen Browser, ändern kannst du sie jederzeit unter „Profil und Einstellungen“ oben rechts.",
+      "intro": "In welcher Sprache möchtest du VereinOS nutzen? Die Wahl gilt für dein Konto, auch in den Modulen. Ändern kannst du sie jederzeit unter „Profil und Einstellungen“ oben rechts.",
       "label": "Sprache"
     },
     "club": {
