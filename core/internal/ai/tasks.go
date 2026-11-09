@@ -195,20 +195,33 @@ func squeeze(shape string) string {
 	return b.String()
 }
 
-// looksLikeData reports whether header h of column i may be a value
-// rather than a header, as in a file without a header line: it is not a
-// header Suggest knows and it contains a digit or has the squeezed shape
-// of a sample value of its column. In doubt it is data.
-func looksLikeData(h string, i int, rows [][]string) bool {
-	if clubimport.KnownHeader(h) {
-		return false
-	}
-	if strings.ContainsFunc(h, unicode.IsDigit) {
+// headerIsData reports whether the header line may be a record, as in a
+// file without a header line. It decides for the whole line, because one
+// cell that looks like data (a date) makes the others (names) data too:
+// there are no sample rows, a column has only empty samples, or a header
+// Suggest does not know contains a digit or has the squeezed shape of a
+// sample value of its column. In doubt it is data.
+func headerIsData(header []string, rows [][]string) bool {
+	if len(rows) == 0 {
 		return true
 	}
-	hs := squeeze(Shape(h))
-	for _, r := range rows {
-		if i < len(r) && strings.TrimSpace(r[i]) != "" && squeeze(Shape(r[i])) == hs {
+	for i, h := range header {
+		if h == "" {
+			continue
+		}
+		var shapes []string
+		for _, r := range rows {
+			if i < len(r) && strings.TrimSpace(r[i]) != "" {
+				shapes = append(shapes, squeeze(Shape(r[i])))
+			}
+		}
+		if len(shapes) == 0 {
+			return true
+		}
+		if clubimport.KnownHeader(h) {
+			continue
+		}
+		if strings.ContainsFunc(h, unicode.IsDigit) || slices.Contains(shapes, squeeze(Shape(h))) {
 			return true
 		}
 	}
@@ -236,12 +249,13 @@ func mappingPrompt(input any, p *pseudo.Pseudonymizer) (prompt, error) {
 		req.TargetFields = append(req.TargetFields, field{f, fieldMeanings[f]})
 	}
 	rows := in.Rows[:min(len(in.Rows), SampleRows)]
+	data := headerIsData(in.Header, rows)
 	for i, h := range in.Header {
 		if h == "" {
 			continue
 		}
 		c := column{Examples: []string{}}
-		if looksLikeData(h, i, rows) {
+		if data && !clubimport.KnownHeader(h) {
 			c.Header = p.Whole(h)
 		} else {
 			c.Header = p.Pseudonymize(h)

@@ -389,8 +389,9 @@ func (s *Service) validate(ctx context.Context, in Input) (Input, error) {
 		fields["country"] = CodeInvalid
 	case in.Country == CountryLocal && fields["base_url"] == "":
 		// The record lists no third party for local; so the host must be
-		// one plain http could reach, loopback or private.
-		if u, err := url.Parse(in.BaseURL); err != nil || s.checkPlainHost(ctx, u.Hostname()) != nil {
+		// one plain http could reach, loopback or private. baseURLCode
+		// has checked it already for http.
+		if u, err := url.Parse(in.BaseURL); err != nil || (u.Scheme != "http" && s.checkPlainHost(ctx, u.Hostname()) != nil) {
 			fields["country"] = CodeLocalPublic
 		}
 	}

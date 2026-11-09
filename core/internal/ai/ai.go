@@ -229,9 +229,16 @@ func (s *Service) call(ctx context.Context, by audit.Actor, t *task, r stored, k
 func (s *Service) provider(r stored, key string) provider {
 	return &openAI{
 		baseURL: r.BaseURL, model: r.Model, apiKey: key,
-		client:     s.newClient(strings.HasPrefix(r.BaseURL, "http://")),
+		client:     s.newClient(privateOnly(r)),
 		maxRequest: s.maxRequest, maxResponse: s.maxResponse,
 	}
+}
+
+// privateOnly reports whether a call may only connect to loopback or
+// private addresses: anything but https, and country local, whose record
+// names no third party, also over https.
+func privateOnly(r stored) bool {
+	return r.Country == CountryLocal || !strings.HasPrefix(strings.ToLower(r.BaseURL), "https://")
 }
 
 func outcome(err error) string {

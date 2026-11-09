@@ -123,8 +123,8 @@ func transportError(ctx context.Context, err error) error {
 // newClient returns the HTTP client of one call: own transport without a
 // proxy from the environment, no redirects, and every address checked
 // when the connection is made (control), so DNS rebinding does not help.
-func (s *Service) newClient(plainHTTP bool) *http.Client {
-	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: control(plainHTTP)}
+func (s *Service) newClient(privateOnly bool) *http.Client {
+	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: control(privateOnly)}
 	dial := dialer.DialContext
 	if s.dialHook != nil {
 		hook := s.dialHook
@@ -146,36 +146,38 @@ func (s *Service) newClient(plainHTTP bool) *http.Client {
 }
 
 // ErrAddressRefused means the address of the provider is not allowed:
-// plain http to an address that is neither loopback nor private, or any
+// plain http or country local to an address that is neither loopback nor
+// private, or any
 // link-local, multicast or unspecified address.
 var ErrAddressRefused = errors.New("ai: address of the provider not allowed")
 
-// allowedAddr reports whether a connection to a may be made; plainHTTP
+// allowedAddr reports whether a connection to a may be made; privateOnly
 // allows only loopback and private addresses (RFC 1918, RFC 4193).
-func allowedAddr(a netip.Addr, plainHTTP bool) bool {
+func allowedAddr(a netip.Addr, privateOnly bool) bool {
 	a = a.Unmap()
 	switch {
 	case !a.IsValid(), a.IsUnspecified(), a.IsMulticast(), a.IsLinkLocalUnicast(), a.IsLinkLocalMulticast(), a.IsInterfaceLocalMulticast():
 		return false
-	case plainHTTP:
+	case privateOnly:
 		return a.IsLoopback() || a.IsPrivate()
 	}
 	return true
 }
 
-func control(plainHTTP bool) func(network, address string, _ syscall.RawConn) error {
+func control(privateOnly bool) func(network, address string, _ syscall.RawConn) error {
 	return func(_, address string, _ syscall.RawConn) error {
 		ap, err := netip.ParseAddrPort(address)
-		if err != nil || !allowedAddr(ap.Addr(), plainHTTP) {
+		if err != nil || !allowedAddr(ap.Addr(), privateOnly) {
 			return ErrAddressRefused
 		}
 		return nil
 	}
 }
 
-// checkPlainHost checks the host of a plain http URL when it is set: an
-// address must be loopback or private, a name must resolve only to such
-// addresses. The dialer checks again on every connection.
+// checkPlainHost checks the host of a plain http URL or of country local
+// when it is set: an address must be loopback or private, a name must
+// resolve only to such addresses. The dialer checks again on every
+// connection (privateOnly).
 func (s *Service) checkPlainHost(ctx context.Context, host string) error {
 	if a, err := netip.ParseAddr(host); err == nil {
 		if a.Zone() != "" || !allowedAddr(a, true) {

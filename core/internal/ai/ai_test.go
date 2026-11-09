@@ -210,33 +210,94 @@ func TestImportMappingHeaderlessList(t *testing.T) {
 	}
 }
 
-// Which headers go out as a whole placeholder: known headers never,
-// headers with digits or with the squeezed shape of a sample value
-// always; Known values wherever they occur.
-func TestImportMappingHeaders(t *testing.T) {
-	rows := [][]string{{"Chemnitz", "Hauptstr. 5", "x", "a@b.example", ""}}
-	for _, tc := range []struct {
-		header string
-		col    int
-		known  []string
-		want   string // pattern of the header as sent
-	}{
-		{"Vorname", 0, nil, `^Vorname$`},
-		{"Status", 0, nil, `^Status$`},
-		{"Ort", 0, nil, `^⟨P[0-9]+⟩$`},
-		{"Straße", 1, nil, `^Straße$`},
-		{"Feld 3", 2, nil, `^⟨P[0-9]+⟩$`},
-		{"E-Mail", 3, nil, `^E-Mail$`},
-		{"Notiz", 4, nil, `^Notiz$`},
-		{"Notiz Hansen", 4, []string{"Hansen"}, `^Notiz ⟨P[0-9]+⟩$`},
+// The first record of a list without a header line goes out without any
+// name, also when the names have another shape than the sample values,
+// when there are no sample rows or when a column has only empty samples;
+// an answer naming the placeholders maps back.
+func TestImportMappingFirstRecord(t *testing.T) {
+	peter := []string{"Peter", "Schmidt", "03.04.1975", "aktiv"}
+	for name, in := range map[string]MappingInput{
+		"other shapes": {
+			Header: []string{"Anna-Lena", "von Müller", "01.02.1980", "aktiv"},
+			Rows:   [][]string{peter, peter, peter, peter, peter},
+		},
+		"one line":     {Header: []string{"Anna-Lena", "von Müller", "aktiv"}},
+		"empty column": {Header: []string{"Anna-Lena", "von Müller", "aktiv"}, Rows: [][]string{{"Peter", "Schmidt", ""}, {"Paul", "Meier"}}},
 	} {
-		t.Run(tc.header, func(t *testing.T) {
-			header := make([]string, 5)
-			for i := range header {
-				header[i] = "h" + string(rune('a'+i))
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, Options{})
+			fk := newFake(t, func(body string) string {
+				var tokens []string
+				for _, tok := range regexp.MustCompile(`⟨P[0-9]+⟩`).FindAllString(body, -1) {
+					if !slices.Contains(tokens, tok) {
+						tokens = append(tokens, tok)
+					}
+				}
+				if len(tokens) < 2 {
+					return `{}`
+				}
+				return `{"given_name":"` + tokens[0] + `","family_name":"` + tokens[1] + `"}`
+			})
+			f.set(fk.URL+"/v1", "")
+			got, err := f.svc.SuggestMapping(context.Background(), testActor, in)
+			if err != nil {
+				t.Fatal(err)
 			}
-			header[tc.col] = tc.header
-			p, err := mappingPrompt(MappingInput{Header: header, Rows: rows}, pseudo.New(tc.known...))
+			body := fk.lastBody()
+			for _, v := range []string{"Anna", "Lena", "Müller", "von", "1980", "Peter", "Schmidt", "Paul", "Meier"} {
+				if strings.Contains(body, v) {
+					t.Fatalf("%q in request:\n%s", v, body)
+				}
+			}
+			if got["given_name"] != "Anna-Lena" || got["family_name"] != "von Müller" {
+				t.Fatalf("mapping %v", got)
+			}
+		})
+	}
+}
+
+func TestHeaderIsData(t *testing.T) {
+	rows := [][]string{{"Anna", "Müller", "a@b.example", "x"}, {"Bernd", "Schulze", "", "y"}}
+	for name, tc := range map[string]struct {
+		header []string
+		rows   [][]string
+		want   bool
+	}{
+		"header line":        {[]string{"Vorname", "Nachname", "E-Mail", "Bemerkung"}, rows, false},
+		"empty header":       {[]string{"Vorname", "", "E-Mail", "Bemerkung"}, rows, false},
+		"no rows":            {[]string{"Vorname", "Nachname"}, nil, true},
+		"digit":              {[]string{"Vorname", "Nachname", "E-Mail", "Feld 4"}, rows, true},
+		"shape of a sample":  {[]string{"Vorname", "Nachname", "E-Mail", "q"}, rows, true},
+		"other shapes":       {[]string{"Anna-Lena", "von Müller", "E-Mail", "Bemerkung"}, rows, false},
+		"empty column":       {[]string{"Vorname", "Nachname", "E-Mail", "Bemerkung"}, [][]string{{"Anna", "Müller", "", "x"}}, true},
+		"short rows":         {[]string{"Vorname", "Nachname", "E-Mail", "Bemerkung"}, [][]string{{"Anna", "Müller", "a@b.example"}}, true},
+		"known header shape": {[]string{"Status"}, [][]string{{"Aktiv"}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := headerIsData(tc.header, tc.rows); got != tc.want {
+				t.Fatalf("headerIsData = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// How headers go out: in a header line as they are, with Known values
+// replaced; in a record every header but the known ones as a whole
+// placeholder.
+func TestImportMappingHeaders(t *testing.T) {
+	for name, tc := range map[string]struct {
+		header []string
+		rows   [][]string
+		known  []string
+		want   []string // patterns of the headers as sent
+	}{
+		"header line": {[]string{"Vorname", "Status", "Notiz Hansen"}, [][]string{{"Anna", "aktiv", "x"}}, []string{"Hansen"},
+			[]string{`^Vorname$`, `^Status$`, `^Notiz ⟨P[0-9]+⟩$`}},
+		"record": {[]string{"Vorname", "Status", "Anna-Lena", "Feld 3"}, [][]string{{"Anna", "aktiv", "Peter", "x"}}, nil,
+			[]string{`^Vorname$`, `^Status$`, `^⟨P[0-9]+⟩$`, `^⟨P[0-9]+⟩$`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, err := mappingPrompt(MappingInput{Header: tc.header, Rows: tc.rows}, pseudo.New(tc.known...))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -244,9 +305,10 @@ func TestImportMappingHeaders(t *testing.T) {
 			if err := json.Unmarshal([]byte(p.user), &req); err != nil {
 				t.Fatal(err)
 			}
-			sent := req.Columns[tc.col].Header
-			if !regexp.MustCompile(tc.want).MatchString(sent) {
-				t.Fatalf("sent %q, want %q", sent, tc.want)
+			for i, want := range tc.want {
+				if sent := req.Columns[i].Header; !regexp.MustCompile(want).MatchString(sent) {
+					t.Fatalf("column %d sent %q, want %q", i, sent, want)
+				}
 			}
 		})
 	}
@@ -381,6 +443,39 @@ func TestDialRefusesPublicPlainHTTP(t *testing.T) {
 	_, err := f.svc.SuggestMapping(context.Background(), testActor, sampleInput())
 	if !errors.Is(err, ErrProvider) || !errors.Is(err, ErrAddressRefused) {
 		t.Fatalf("err %v, want ErrAddressRefused", err)
+	}
+}
+
+// Country local promises no third party: over https, too, a connection
+// to a public address is refused when connecting (as after DNS rebinding).
+func TestDialRefusesPublicLocal(t *testing.T) {
+	f := newFixture(t, Options{})
+	f.set("https://127.0.0.1:9", "")
+	if _, err := f.st.DB().Exec(`UPDATE ai_settings SET base_url = 'https://203.0.113.7:9'`); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.svc.SuggestMapping(context.Background(), testActor, sampleInput())
+	if !errors.Is(err, ErrProvider) || !errors.Is(err, ErrAddressRefused) {
+		t.Fatalf("err %v, want ErrAddressRefused", err)
+	}
+}
+
+func TestPrivateOnly(t *testing.T) {
+	for _, tc := range []struct {
+		baseURL, country string
+		want             bool
+	}{
+		{"http://llm.lan/v1", CountryLocal, true},
+		{"https://llm.lan/v1", CountryLocal, true},
+		{"http://llm.lan/v1", "DE", true},
+		{"HTTP://llm.lan/v1", "DE", true},
+		{"https://api.example/v1", "DE", false},
+		{"HTTPS://api.example/v1", "US", false},
+	} {
+		r := stored{Settings: Settings{BaseURL: tc.baseURL, Country: tc.country}}
+		if got := privateOnly(r); got != tc.want {
+			t.Errorf("privateOnly(%s, %s) = %v, want %v", tc.baseURL, tc.country, got, tc.want)
+		}
 	}
 }
 
