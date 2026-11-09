@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/i18n"
 )
 
 var update = flag.Bool("update", false, "write the golden files of the test mail to testdata")
@@ -52,5 +53,15 @@ func TestTestMailGolden(t *testing.T) {
 				t.Errorf("test mail differs from %s:\n%s", path, got)
 			}
 		})
+	}
+}
+
+func TestTestMailTextsExist(t *testing.T) {
+	for _, key := range []string{"mail.test.subject", "mail.test.body"} {
+		for _, lang := range []string{"de", "en"} {
+			if !i18n.Has(lang, key) {
+				t.Errorf("%s.json misses %s", lang, key)
+			}
+		}
 	}
 }

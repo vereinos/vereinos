@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/i18n"
 )
 
 // Time limits of one SMTP session.
@@ -110,12 +111,6 @@ func (s *Service) send(ctx context.Context, r stored, password string, m Message
 	return s.deliver(ctx, r.Settings, password, r.SenderAddress, m.To, msg)
 }
 
-// Test mail texts by language; the first is the default.
-var testTexts = map[string][2]string{
-	"de": {"VereinOS: Test-Mail", "Diese Nachricht bestätigt, dass VereinOS über dieses Postfach senden kann."},
-	"en": {"VereinOS: test email", "This message confirms that VereinOS can send through this mailbox."},
-}
-
 // SendTest sends the neutral test mail in lang ("de" or "en", else "de")
 // to to. It is limited per account and overall (*RateLimitError). The
 // result goes to the audit log as ActionTest with the code only; to is
@@ -135,11 +130,12 @@ func (s *Service) SendTest(ctx context.Context, by audit.Actor, to, lang string)
 	if ok, wait := s.limit.allow(by.ID); !ok {
 		return &RateLimitError{Wait: wait}
 	}
-	text, ok := testTexts[lang]
-	if !ok {
-		text = testTexts["de"]
+	// The UI sends lang as de or en only, and German is the default here.
+	if lang != "en" {
+		lang = "de"
 	}
-	sendErr := s.send(ctx, r, password, Message{To: to, Subject: text[0], Text: text[1]})
+	sendErr := s.send(ctx, r, password, Message{To: to,
+		Subject: i18n.T(lang, "mail.test.subject", nil), Text: i18n.T(lang, "mail.test.body", nil)})
 	result := "ok"
 	if sendErr != nil {
 		result = CodeFailed
