@@ -163,6 +163,18 @@ Exit codes: 0 success, 1 runtime error, 2 wrong usage, invalid configuration
 or core.key (a restart does not help), 3 broken data (audit, inbox, backup).
 `
 
+// leavingMember reports whether err is the refusal of roles.Assign for an
+// account whose member has a leaving date.
+func leavingMember(err error) bool {
+	var verr *roles.ValidationError
+	return errors.As(err, &verr) && verr.Fields["principal"] == roles.CodeMemberLeaving
+}
+
+// isFlagHelp reports whether arg asks a subcommand for its help. A bare
+// "help" is not one: after a subcommand it is an ordinary argument, e.g. a
+// module ID.
+func isFlagHelp(arg string) bool { return arg == "-h" || arg == "--help" }
+
 // dispatch runs the command in args (the arguments after the program name)
 // and returns its exit code. serve is true only without arguments: then
 // main starts the server. version and help load no configuration and log
@@ -198,7 +210,7 @@ func dispatch(args []string, env recoverEnv) (code int, serve bool) {
 	case len(args) == 1 && (args[0] == "version" || args[0] == "--version"):
 		fmt.Fprintln(env.stdout, version.Version)
 		return 0, false
-	case len(args) == 1 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help"):
+	case len(args) == 1 && (args[0] == "help" || isFlagHelp(args[0])):
 		fmt.Fprint(env.stdout, coreUsage)
 		return 0, false
 	}
@@ -601,9 +613,9 @@ type core struct {
 // module registered later with the CLI count from the next start, those of
 // a module installed through the core at once (reloadModules). The first account
 // becomes admin; if that fails, auth takes the account back. An account
-// recovered while no account holds admin becomes admin as well. setupLog
-// receives the one-time setup code while no account exists; key is the
-// core key (see auth.LoadKey).
+// recovered while no account holds admin becomes admin as well, unless its
+// member has a leaving date by then. setupLog receives the one-time setup
+// code while no account exists; key is the core key (see auth.LoadKey).
 func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logger) (*core, error) {
 	proxies, err := config.ParseTrustedProxies(cfg.TrustedProxies)
 	if err != nil {
@@ -651,7 +663,14 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 			if err != nil || !missing {
 				return err
 			}
-			return rolesSvc.Assign(ctx, accountID, roles.AdminRole)
+			err = rolesSvc.Assign(ctx, accountID, roles.AdminRole)
+			if leavingMember(err) {
+				// A leaving entered after the link was issued: the person is
+				// signed in, admin stays with no one.
+				slog.WarnContext(ctx, "vos-core: recovered an account, but it cannot become admin: its member has a leaving date; run `vos-core recover --account <id>` for another account")
+				return nil
+			}
+			return err
 		},
 		LoggedOutAllHook: forgetDevices(pushSvc),
 		Roles:            accountRoles{rolesSvc},

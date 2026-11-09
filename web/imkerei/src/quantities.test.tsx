@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { action, apiary, BUILTIN_PRODUCTS, FakeServer, feedType, hive, stockItem, treatmentProduct } from './test/fake-server';
 import { button, click, controls, field, flush, renderApp, submit, type } from './test/helpers';
-import type { Language } from './i18n';
 
 // Node without @types/node in this package.
 declare const process: { env: Record<string, string | undefined> };
@@ -43,15 +42,15 @@ const WORDS = {
 } as const;
 
 /** The control that edits the one entry whose name has this word. */
-function editOf(root: ParentNode, language: Language, word: string) {
+function editOf(root: ParentNode, language: keyof typeof WORDS, word: string) {
   const name = controls(root).find((c) => c.includes(word) && c.includes(WORDS[language].edit));
   if (!name) throw new Error(`no control to edit "${word}"`);
   return button(root, name);
 }
 
 describe.each([
-  { language: 'de' as Language, feeding: '2,5', treatment: '2,5', feedDensity: '1,2345', productDensity: '1,22' },
-  { language: 'en' as Language, feeding: '2.5', treatment: '2.5', feedDensity: '1.2345', productDensity: '1.22' },
+  { language: 'de' as const, feeding: '2,5', treatment: '2,5', feedDensity: '1,2345', productDensity: '1,22' },
+  { language: 'en' as const, feeding: '2.5', treatment: '2.5', feedDensity: '1.2345', productDensity: '1.22' },
 ])('quantities in the fields in $language', ({ language, feeding, treatment, feedDensity, productDensity }) => {
   const w = WORDS[language];
 

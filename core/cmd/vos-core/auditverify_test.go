@@ -150,7 +150,7 @@ func TestAuditVerifyRefuses(t *testing.T) {
 	})
 	t.Run("bad usage", func(t *testing.T) {
 		f := newRecoverFixture(t)
-		for _, args := range [][]string{nil, {"nope"}, {"verify", "extra"}, {"--verify"}} {
+		for _, args := range [][]string{nil, {"nope"}, {"verify", "extra"}, {"--verify"}, {"help"}} {
 			if code, stdout, stderr := f.runAudit(args...); code != exitConfig || stdout != "" || !strings.Contains(stderr, "usage: vos-core audit verify") {
 				t.Fatalf("%v: exit %d, stdout %q, stderr %q", args, code, stdout, stderr)
 			}
@@ -158,7 +158,7 @@ func TestAuditVerifyRefuses(t *testing.T) {
 	})
 	t.Run("help", func(t *testing.T) {
 		f := newRecoverFixture(t)
-		for _, arg := range []string{"-h", "--help", "help"} {
+		for _, arg := range []string{"-h", "--help"} {
 			code, stdout, stderr := f.runAudit(arg)
 			if code != 0 || stderr != "" || !strings.Contains(stdout, "usage: vos-core audit verify") || !strings.Contains(stdout, "3 broken") {
 				t.Fatalf("%s: exit %d, stdout %q, stderr %q", arg, code, stdout, stderr)

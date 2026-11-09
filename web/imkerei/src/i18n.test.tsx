@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
-import { detectLanguage, LANGUAGES } from './i18n';
+import { createI18n, detectLanguage, LANGUAGES, loadLanguage, OFFERED } from './i18n';
 import { CHART_IDS, CHART_NAME_KEYS, PERIODS } from './lib/charts';
 import { action, apiary, box, BUILTIN_PRODUCTS, EMPTY_OBSERVATIONS, FakeServer, feedType, hive, inspection, treatmentProduct } from './test/fake-server';
 import { button, click, field, flush, renderApp, submit, type, unmountAll } from './test/helpers';
@@ -79,12 +79,20 @@ describe('names', () => {
   }
 });
 
+describe('locale files', () => {
+  it('has a file for every language', () => {
+    const files = Object.keys(import.meta.glob('./locales/*.json')).map((f) => f.slice('./locales/'.length, -'.json'.length));
+    expect(files.sort()).toEqual([...LANGUAGES].sort());
+  });
+});
+
 describe('detectLanguage', () => {
   it.each([
     [['en-GB', 'de'], 'en'],
     [['fr-FR', 'de-AT'], 'de'],
-    [['fr', 'pl'], 'de'],
-    [[], 'de'],
+    [['de-AT'], 'de'],
+    [['fr', 'pl'], 'en'],
+    [[], 'en'],
   ])('%j → %s', (preferred, want) => {
     expect(detectLanguage(preferred)).toBe(want);
   });
@@ -111,6 +119,28 @@ describe('sources', () => {
       expect(texts).toEqual([]);
     });
   }
+});
+
+describe('languages other than de and en', () => {
+  it('are loaded on demand and fall back to English per key', async () => {
+    const i18n = createI18n('de');
+    expect(i18n.hasResourceBundle('fr', 'translation')).toBe(false);
+    // Only one of two texts is translated, one more is empty.
+    const fr = async () => ({ app: { name: 'name (fr)' }, state: { loading: '' } });
+    await loadLanguage(i18n, 'fr', { fr });
+    await i18n.changeLanguage('fr');
+    expect(i18n.t('app.name')).toBe('name (fr)');
+    expect(i18n.t('state.loading')).toBe(en.state.loading);
+    expect(i18n.t('nav.apiaries')).toBe(en.nav.apiaries);
+  });
+
+  it('load the real placeholder file and show English', async () => {
+    const i18n = createI18n('de');
+    await loadLanguage(i18n, 'sk');
+    expect(i18n.hasResourceBundle('sk', 'translation')).toBe(true);
+    await i18n.changeLanguage('sk');
+    expect(i18n.t('app.name')).toBe(en.app.name);
+  });
 });
 
 describe('screens', () => {
@@ -173,7 +203,7 @@ describe('screens', () => {
   }
 
   /** Opens every dialog of the page, every kind of action in its dialog, and shows the errors of the forms; one app at a time. */
-  async function visit(paths: string[], language: (typeof LANGUAGES)[number], i18nOptions: ReturnType<typeof missingKeys>['i18nOptions']) {
+  async function visit(paths: string[], language: (typeof OFFERED)[number], i18nOptions: ReturnType<typeof missingKeys>['i18nOptions']) {
     for (const path of paths) {
       const app = await renderApp({ path, language, i18nOptions });
       for (const b of app.container.querySelectorAll<HTMLButtonElement>('button')) {
@@ -237,7 +267,7 @@ describe('screens', () => {
     { name: '401', path: '/apiaries', renders: 2, apply: (s) => void (s.fail['*'] = 401) },
   ];
 
-  for (const language of LANGUAGES) {
+  for (const language of OFFERED) {
     it.each(PATHS)(`render %s in ${language} without missing keys`, async (path) => {
       const { missing, i18nOptions } = missingKeys();
       seed(new FakeServer().install());

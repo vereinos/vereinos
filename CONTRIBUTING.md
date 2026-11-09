@@ -128,7 +128,7 @@ Vor dem Wechsel: `git status` sauber und `git push`. Auf dem anderen Rechner: `g
 
 ## Befehle
 
-`vos-core`, `vos` und `vos-supervisor` folgen derselben Regel: `-h`, `--help` oder `help` als einziges Argument zeigt die Hilfe mit Exit 0, ebenso `-h` oder `--help` direkt nach einem Unterbefehl (`vos members --help`). Das bloße `help` gilt nur auf oberster Ebene: nach einem Unterbefehl kann es ein Argument sein, etwa die Modul-ID in `vos-supervisor stop help`. Ein unbekannter Befehl meldet `<programm>: unknown command "<x>"` auf stderr (`vos` meldet einen Befehl ohne nötigen Unterbefehl als `vos: missing subcommand for "<x>"`), darunter die Hilfe oder der Hinweis auf sie, mit Exit 2. Wer einen Befehl ergänzt, hält sich daran und deckt es im Tabellentest des Programms ab.
+`vos-core`, `vos` und `vos-supervisor` folgen derselben Regel: `-h`, `--help` oder `help` als einziges Argument zeigt die Hilfe mit Exit 0, ebenso `-h` oder `--help` direkt nach einem Unterbefehl (`vos members --help`). Das bloße `help` gilt nur auf oberster Ebene: nach einem Unterbefehl kann es ein Argument sein, etwa die Modul-ID in `vos-supervisor stop help` oder `vos-core module-health help`. Ein unbekannter Befehl meldet `<programm>: unknown command "<x>"` auf stderr (`vos` meldet einen Befehl ohne nötigen Unterbefehl als `vos: missing subcommand for "<x>"`), darunter die Hilfe oder der Hinweis auf sie, mit Exit 2. Wer einen Befehl ergänzt, hält sich daran und deckt es im Tabellentest des Programms ab.
 
 ## Oberfläche
 
@@ -222,11 +222,11 @@ Exit-Code 1 bei kaputter Eingabe (Binary ohne Build-Info, kaputtes JSON), 2 bei 
 
 ## Übersetzen
 
-Quelltexte schreiben wir auf Deutsch und Englisch, alle weiteren Sprachen kommen über [Codeberg Translate](https://translate.codeberg.org) (Weblate). Bisher ist die Hauptoberfläche `web/app` dabei; Chat, Imkerei, Topbar, Module und die Go-Texte des Kerns folgen.
+Quelltexte schreiben wir auf Deutsch und Englisch, alle weiteren Sprachen kommen über [Codeberg Translate](https://translate.codeberg.org) (Weblate). Dabei sind die Hauptoberfläche `web/app`, der Chat `web/chat`, die Imkerei `web/imkerei` und die Topbar `web/topbar`; Module ohne TypeScript-Oberfläche und die Go-Texte von Kern und Modulen folgen.
 
-**Dateien:** `web/app/src/locales/<code>.json` im Format i18next JSON v4, verschachtelt. Es gibt eine Datei je EU-Amtssprache und `zh-Hans` (Chinesisch, vereinfacht); die Liste steht in `web/app/src/i18n.ts` (`LANGUAGES`) und in `scripts/i18ncheck`. Eine neue Sprache beginnt als `{}`. Fehlende oder leere Texte zeigt die Oberfläche auf Englisch, nie als Schlüssel. Platzhalter heißen `{{name}}`, Plurale `<schlüssel>_one`, `_other` und je nach Sprache `_zero`, `_two`, `_few`, `_many`.
+**Dateien:** `web/<paket>/src/locales/<code>.json` (`app`, `chat`, `imkerei`, `topbar`) im Format i18next JSON v4, verschachtelt. Es gibt in jedem Paket eine Datei je EU-Amtssprache und `zh-Hans` (Chinesisch, vereinfacht); die Liste steht in `web/ui/src/lib/languages.ts` (`LANGUAGES`) und in `scripts/i18ncheck`. Eine neue Sprache beginnt als `{}`. Fehlende oder leere Texte zeigt die Oberfläche auf Englisch, nie als Schlüssel. Platzhalter heißen `{{name}}`, Plurale `<schlüssel>_one`, `_other` und je nach Sprache `_zero`, `_two`, `_few`, `_many`.
 
-**Prüfung:** `./scripts/check` ruft `go run ./scripts/i18ncheck web/app/src/locales` auf und bricht ab bei
+**Prüfung:** `./scripts/check` ruft `go run ./scripts/i18ncheck web/app/src/locales web/chat/src/locales web/imkerei/src/locales web/topbar/src/locales` auf und bricht ab bei
 
 - Schlüsseln nur in `de.json` oder nur in `en.json` und bei leeren Texten in diesen beiden,
 - Schlüsseln einer anderen Sprache, die `en.json` nicht kennt (zusätzliche Pluralformen sind erlaubt, wenn `<schlüssel>_other` in Englisch existiert),
@@ -240,11 +240,18 @@ Am Ende steht die Abdeckung je Sprache, z. B. `pl 0 %`.
 Einmalig durch einen Menschen mit Admin-Rechten am Codeberg-Repository:
 
 1. In Codeberg Translate ein Projekt `VereinOS` anlegen; Website ist das Codeberg-Repository.
-2. Eine Komponente `web-app` anlegen, Quelle ist das Git-Repository (`https://codeberg.org/oerm/vereinos.git`, Branch `main`).
+2. Je Paket eine Komponente anlegen, Quelle ist das Git-Repository (`https://codeberg.org/oerm/vereinos.git`, Branch `main`). Die weiteren Komponenten können die erste als Quelle nutzen (`weblate://vereinos/web-app`), damit Weblate das Repository nur einmal klont.
+
+   | Komponente | Dateimaske | Monolinguale Basisdatei und Vorlage für neue Übersetzungen |
+   |---|---|---|
+   | `web-app` | `web/app/src/locales/*.json` | `web/app/src/locales/en.json` |
+   | `web-chat` | `web/chat/src/locales/*.json` | `web/chat/src/locales/en.json` |
+   | `web-imkerei` | `web/imkerei/src/locales/*.json` | `web/imkerei/src/locales/en.json` |
+   | `web-topbar` | `web/topbar/src/locales/*.json` | `web/topbar/src/locales/en.json` |
+
+   Für alle gleich:
    - Dateiformat: **i18next JSON file v4**
-   - Dateimaske: `web/app/src/locales/*.json`
-   - Monolinguale Basisdatei: `web/app/src/locales/en.json`, Quellsprache Englisch
-   - Vorlage für neue Übersetzungen: `web/app/src/locales/en.json`; neue Sprachen nur auf Anfrage, denn der Code muss in der festen Liste stehen
+   - Quellsprache Englisch; neue Sprachen nur auf Anfrage, denn der Code muss in der festen Liste stehen
    - Sprachcode-Stil: **BCP 47** (ergibt z. B. `pt`, `zh-Hans`)
    - Sprachfilter: `^(?!de$).*$`, damit Deutsch nicht in Weblate bearbeitet wird
    - Lizenz der Übersetzungen: die Projektlizenz **EUPL-1.2**; Beitragende stimmen ihr in Weblate zu
@@ -256,5 +263,5 @@ Einmalig durch einen Menschen mit Admin-Rechten am Codeberg-Repository:
 
 - `de.json` und `en.json` ändern wir nur per Pull Request im Code, nie in Weblate.
 - Maschinelle Übersetzung (z. B. DeepL in Weblate) nur als Vorschlag, den ein Mensch prüft. Nie automatisch übernehmen, keine maschinellen Übersetzungen ins Repository.
-- In der Auswahl (Einstellungen, Einrichtungsassistent) stehen nur die Sprachen aus `OFFERED` in `web/app/src/i18n.ts`. Eine Sprache kommt dazu, wenn `scripts/i18ncheck` für sie mindestens **90 %** meldet; das trägt ein Mensch von Hand ein, ebenso das Entfernen, wenn sie dauerhaft darunter fällt.
+- Jedes Paket hat eine eigene Liste `OFFERED` (`web/app/src/i18n.ts`, `web/chat/src/i18n.ts`, `web/imkerei/src/i18n.ts`, `web/topbar/src/i18n.ts`). Nur diese Sprachen wählt die Oberfläche aus der Browser-Sprache, in der Hauptoberfläche stehen nur sie zur Auswahl (Einstellungen, Einrichtungsassistent); sonst gilt Englisch. Eine Sprache kommt in einem Paket dazu, wenn `scripts/i18ncheck` für sie mindestens **90 %** meldet; das trägt ein Mensch von Hand ein, ebenso das Entfernen, wenn sie dauerhaft darunter fällt.
 - Übersetzungen sind fremder Inhalt: Sie werden nie als HTML gerendert, und die Prüfung lässt nur Text zu.

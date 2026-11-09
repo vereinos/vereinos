@@ -88,10 +88,11 @@ func runBackup(ctx context.Context, args []string, env recoverEnv) int {
 		fmt.Fprint(env.stderr, backupUsage)
 		return exitConfig
 	}
-	switch args[0] {
-	case "-h", "--help", "help":
+	if isFlagHelp(args[0]) {
 		fmt.Fprint(env.stdout, backupUsage)
 		return 0
+	}
+	switch args[0] {
 	case "keygen":
 		return runBackupKeygen(args[1:], env)
 	case "create":

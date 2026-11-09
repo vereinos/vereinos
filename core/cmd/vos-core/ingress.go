@@ -37,6 +37,10 @@ func runIngress(ctx context.Context, args []string, env recoverEnv) int {
 		usage()
 		return exitConfig
 	}
+	if isFlagHelp(args[0]) {
+		usage()
+		return 0
+	}
 	switch args[0] {
 	case "set":
 		return ingressSet(ctx, args[1:], env, errf, usage)
@@ -52,9 +56,6 @@ func runIngress(ctx context.Context, args []string, env recoverEnv) int {
 			return exitConfig
 		}
 		return ingressRemove(ctx, args[1], env, errf)
-	case "-h", "--help", "help":
-		usage()
-		return 0
 	default:
 		usage()
 		return exitConfig
