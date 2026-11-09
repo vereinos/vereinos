@@ -197,7 +197,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] i18n: Später aus i18n-module-fe9b – Sprache am Konto über die Kern-API (/api/v1/topbar), damit Kern und Module dieselbe Sprache zeigen; Topbar-Sprachen nachladen über <core>/sdk/locales/; `loadLanguage` gemeinsam statt dreifach
 - [x] i18n Teil c (#12): Go-Texte des Kerns (Mail, Datenexport-Bericht, Fehlerseiten) und `docs/hilfe` übersetzbar; Sprache am Konto speichern; `OFFERED` automatisch ab 90 % Abdeckung; Lade-Hinweis beim Nachladen einer Sprache (aus i18n-sprachen-65bd) (job i18n-kern-5048)
 - [x] i18n Teil c-ii (#12): Go-Texte des Kerns (mail/send.go, dataexport/report.go, ropa/markdown.go, notify/settings.go, records.Text) als i18next JSON unter core/internal/i18n/locales, per embed, Rückfall en→de, i18ncheck und Weblate-Komponente core; Sprache am Konto für Mails/Berichte nutzen (aus i18n-kern-5048) (job i18n-go-texte-30d6)
-- [ ] i18n Teil c-ii-b (#12): ropa/markdown.go und ropa/toms.go auf core/internal/i18n umstellen, Golden-Tests vorher (aus i18n-go-texte-30d6)
+- [x] i18n Teil c-ii-b (#12): ropa/markdown.go und ropa/toms.go auf core/internal/i18n umstellen, Golden-Tests vorher (aus i18n-go-texte-30d6) (job i18n-ropa-41fb)
+- [ ] i18n: Später aus i18n-ropa-41fb – sobald Verzeichnis/Bericht in weiteren Sprachen erscheinen: Test über alle Sprachen, der Markdown-Steuerzeichen in `ropa.*` ablehnt, oder Beschriftungen escapen
 - [ ] i18n Teil c-ii-c (#12): Texte in records.go, oidc/errorpage.go, ingress/page.go; Teil c-ii-d: Mails und Auskunftsbericht in der Kontosprache (accounts.language) (aus i18n-go-texte-30d6)
 - [ ] i18n Teil c-iii (#12): docs/hilfe übersetzbar; CLI-Befehl für die Sprache; OIDC-Angabe `locale` für Module ohne Leiste; Browserprüfung mit Kontosprache im Testkern (aus i18n-kern-5048)
 
