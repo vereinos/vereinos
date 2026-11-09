@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
-import { detectLanguage, LANGUAGES } from './i18n';
+import { createI18n, detectLanguage, LANGUAGES, loadLanguage, OFFERED } from './i18n';
 import { button, click, conversation, flush, json, message, renderApp, stubApi } from './test/helpers';
 import { screen } from './test/setup';
 
@@ -26,20 +26,50 @@ describe('locales', () => {
   });
 });
 
+describe('locale files', () => {
+  it('has a file for every language', () => {
+    const files = Object.keys(import.meta.glob('./locales/*.json')).map((f) => f.slice('./locales/'.length, -'.json'.length));
+    expect(files.sort()).toEqual([...LANGUAGES].sort());
+  });
+});
+
 describe('detectLanguage', () => {
   it.each([
     [['en-GB', 'de'], 'en'],
     [['fr-FR', 'de-AT'], 'de'],
-    [['fr', 'pl'], 'de'],
-    [[], 'de'],
+    [['de-AT'], 'de'],
+    [['fr', 'pl'], 'en'],
+    [[], 'en'],
     [['EN'], 'en'],
   ])('%j → %s', (preferred, want) => {
     expect(detectLanguage(preferred)).toBe(want);
   });
 });
 
+describe('languages other than de and en', () => {
+  it('are loaded on demand and fall back to English per key', async () => {
+    const i18n = createI18n('de');
+    expect(i18n.hasResourceBundle('fr', 'translation')).toBe(false);
+    // Only one of two texts is translated, one more is empty.
+    const fr = async () => ({ app: { failed: 'failed (fr)', name: '' } });
+    await loadLanguage(i18n, 'fr', { fr });
+    await i18n.changeLanguage('fr');
+    expect(i18n.t('app.failed')).toBe('failed (fr)');
+    expect(i18n.t('app.retry')).toBe(en.app.retry);
+    expect(i18n.t('app.name')).toBe(en.app.name);
+  });
+
+  it('load the real placeholder file and show English', async () => {
+    const i18n = createI18n('de');
+    await loadLanguage(i18n, 'sk');
+    expect(i18n.hasResourceBundle('sk', 'translation')).toBe(true);
+    await i18n.changeLanguage('sk');
+    expect(i18n.t('app.failed')).toBe(en.app.failed);
+  });
+});
+
 describe('screens', () => {
-  for (const language of LANGUAGES) {
+  for (const language of OFFERED) {
     it(`render in ${language} without missing keys`, async () => {
       const missing: string[] = [];
       const i18nOptions = {

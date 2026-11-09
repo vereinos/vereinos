@@ -20,7 +20,7 @@ import (
 )
 
 // languages are the codes a locale file may have: the EU languages and
-// Simplified Chinese (web/app/src/i18n.ts, LANGUAGES).
+// Simplified Chinese. Keep in step with LANGUAGES in web/ui/src/lib/languages.ts.
 var languages = []string{
 	"bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "ga", "hr", "hu",
 	"it", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "sk", "sl", "sv", "zh-Hans",

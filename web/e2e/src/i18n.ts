@@ -16,9 +16,7 @@ export function texts(pkg: string): T {
     let node: string | Tree | undefined = tree;
     for (const part of key.split('.')) node = typeof node === 'object' ? node[part] : undefined;
     if (typeof node !== 'string') throw new Error(`de.json of ${pkg} has no text ${key}`);
-    // i18next writes {{name}}, the top bar {name}.
-    return node.replace(/\{\{(\w+)\}\}|\{(\w+)\}/g, (_, a?: string, b?: string) => {
-      const name = a ?? b ?? '';
+    return node.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name: string) => {
       const v = vars[name];
       if (v === undefined) throw new Error(`text ${key} needs ${name}`);
       return String(v);

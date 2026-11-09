@@ -47,10 +47,14 @@ func TestCheck(t *testing.T) {
 	}
 }
 
-func TestCheckAppLocales(t *testing.T) {
-	var out strings.Builder
-	if !check(filepath.Join("..", "..", "web", "app", "src", "locales"), &out) {
-		t.Fatalf("web/app locales:\n%s", out.String())
+func TestCheckWebLocales(t *testing.T) {
+	for _, pkg := range []string{"app", "chat", "imkerei", "topbar"} {
+		t.Run(pkg, func(t *testing.T) {
+			var out strings.Builder
+			if !check(filepath.Join("..", "..", "web", pkg, "src", "locales"), &out) {
+				t.Fatalf("web/%s locales:\n%s", pkg, out.String())
+			}
+		})
 	}
 }
 
