@@ -1,0 +1,420 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+const (
+	previewRoute = "POST /api/v1/club-import/members/preview"
+	importRoute  = "POST /api/v1/club-import/members"
+	statusRoute  = "GET /api/v1/auth/status"
+	totpRoute    = "POST /api/v1/auth/reauth/totp"
+)
+
+// suggested is the mapping the fake core suggests.
+var suggested = map[string]string{"given_name": "Vorname", "family_name": "Nachname", "joined_on": "Eintritt", "status": "Status"}
+
+// importRequest is a multipart request as the fake core got it.
+type importRequest struct {
+	fields map[string]string
+	file   string
+}
+
+// importCore is a fake core for the import: it reads the multipart
+// requests and answers a preview from preview, the import from result.
+type importCore struct {
+	t       *testing.T
+	srv     *httptest.Server
+	mu      sync.Mutex
+	calls   []string
+	reqs    map[string][]importRequest
+	fresh   bool
+	preview func(mapping map[string]string) (int, any)
+	result  func() (int, any)
+}
+
+func newImportCore(t *testing.T) *importCore {
+	t.Helper()
+	ic := &importCore{t: t, reqs: map[string][]importRequest{}, fresh: true}
+	ic.preview = func(m map[string]string) (int, any) { return http.StatusOK, previewOf(m, 0) }
+	ic.result = func() (int, any) { return http.StatusOK, map[string]int{"created": 3, "skipped": 1} }
+	ic.srv = httptest.NewServer(http.HandlerFunc(ic.serve))
+	t.Cleanup(ic.srv.Close)
+	if err := saveSession(savedSession{URL: ic.srv.URL, Token: testToken, ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	return ic
+}
+
+func (ic *importCore) serve(w http.ResponseWriter, r *http.Request) {
+	key := r.Method + " " + r.URL.Path
+	ic.mu.Lock()
+	ic.calls = append(ic.calls, key)
+	ic.mu.Unlock()
+	if r.Header.Get("Authorization") != "Bearer "+testToken {
+		writeJSONResponse(w, http.StatusUnauthorized, map[string]string{"error": "unauthenticated"})
+		return
+	}
+	switch key {
+	case statusRoute:
+		writeJSONResponse(w, http.StatusOK, map[string]any{"authenticated": true, "account": map[string]any{"factors": map[string]any{"totp": true}}})
+		return
+	case totpRoute:
+		ic.fresh = true
+		writeJSONResponse(w, http.StatusOK, map[string]any{})
+		return
+	case previewRoute, importRoute:
+	default:
+		ic.t.Errorf("unexpected request %s", key)
+		writeJSONResponse(w, http.StatusNotFound, map[string]string{"error": "not_found"})
+		return
+	}
+	if key == importRoute && !ic.fresh {
+		writeJSONResponse(w, http.StatusForbidden, map[string]string{"error": "reauth_required"})
+		return
+	}
+	if err := r.ParseMultipartForm(4 << 20); err != nil {
+		ic.t.Errorf("%s: no multipart form: %v", key, err)
+		return
+	}
+	req := importRequest{fields: map[string]string{}}
+	for k, v := range r.MultipartForm.Value {
+		req.fields[k] = v[0]
+	}
+	fh := r.MultipartForm.File["file"]
+	if len(fh) != 1 {
+		ic.t.Errorf("%s: %d files", key, len(fh))
+		return
+	}
+	f, _ := fh[0].Open()
+	data, _ := io.ReadAll(f)
+	req.file = string(data)
+	ic.mu.Lock()
+	ic.reqs[key] = append(ic.reqs[key], req)
+	ic.mu.Unlock()
+	if key == previewRoute {
+		var m map[string]string
+		if raw, ok := req.fields["mapping"]; ok {
+			if err := json.Unmarshal([]byte(raw), &m); err != nil {
+				ic.t.Errorf("mapping is no JSON object: %s", raw)
+			}
+		}
+		status, body := ic.preview(m)
+		writeJSONResponse(w, status, body)
+		return
+	}
+	status, body := ic.result()
+	writeJSONResponse(w, status, body)
+}
+
+func (ic *importCore) callList() []string {
+	ic.mu.Lock()
+	defer ic.mu.Unlock()
+	return append([]string(nil), ic.calls...)
+}
+
+// previewOf answers a preview for mapping (the suggestion if nil) with
+// invalid faulty rows; the rows carry names and dates the CLI must not
+// show.
+func previewOf(m map[string]string, invalid int) map[string]any {
+	if m == nil {
+		m = suggested
+	}
+	p := map[string]any{
+		"sep": ";", "header": []string{"Vorname", "Nachname", "Eintritt", "Status", "Name"}, "mapping": m, "missing": []string{},
+		"rows": 4 + invalid, "new": 3, "existing": 1, "invalid": invalid, "errors": []any{}, "errors_truncated": false,
+		"sample": [][]string{{"Erika", "Musterfrau", "01.02.2020", "aktiv", "Mustermann"}},
+		"digest": "d-" + strings.Join(sortedValues(m), ","),
+	}
+	if invalid > 0 {
+		p["errors"] = []map[string]any{
+			{"line": 7, "field": "joined_on", "code": "invalid_date", "cells": []string{"Max", "Musterfrau", "31.02.2024"}},
+			{"line": 9, "field": "", "code": "duplicate_in_file", "cells": []string{"Erika", "Musterfrau", "01.02.2020"}},
+		}
+	}
+	return p
+}
+
+func sortedValues(m map[string]string) []string {
+	var out []string
+	for _, k := range importFields {
+		if v, ok := m[k]; ok {
+			out = append(out, k+"="+v)
+		}
+	}
+	return out
+}
+
+// importFile writes a member list and returns its path.
+func importFile(t *testing.T, name, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+const memberCSV = "Vorname;Nachname;Eintritt;Status;Name\nErika;Musterfrau;01.02.2020;aktiv;Mustermann\n"
+
+// noContents fails if the output holds a cell of the file.
+func noContents(t *testing.T, r result) {
+	t.Helper()
+	for _, cell := range []string{"Erika", "Musterfrau", "Max", "01.02.2020", "31.02.2024", "aktiv", "Mustermann"} {
+		if strings.Contains(r.stdout+r.stderr, cell) {
+			t.Fatalf("output holds the cell %q:\n%s%s", cell, r.stdout, r.stderr)
+		}
+	}
+}
+
+func TestImportDryRun(t *testing.T) {
+	configDir(t)
+	ic := newImportCore(t)
+	path := importFile(t, "Mitglieder.CSV", memberCSV)
+	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", path, "--dry-run")
+	if r.code != 0 || r.stdout != "" {
+		t.Fatalf("result = %+v", r)
+	}
+	for _, want := range []string{"  given_name   Vorname\n", "  left_on      (none)\n", "Rows: 4 (3 new, 1 already in the register, 0 with errors)\n"} {
+		if !strings.Contains(r.stderr, want) {
+			t.Fatalf("stderr lacks %q:\n%s", want, r.stderr)
+		}
+	}
+	if strings.Contains(r.stderr, "XLSX") {
+		t.Fatalf("sheet hint for a CSV file:\n%s", r.stderr)
+	}
+	noContents(t, r)
+	if got := ic.callList(); !reflect.DeepEqual(got, []string{previewRoute}) {
+		t.Fatalf("calls = %v", got)
+	}
+	req := ic.reqs[previewRoute][0]
+	if req.file != memberCSV || len(req.fields) != 0 {
+		t.Fatalf("request = %+v", req)
+	}
+}
+
+// Errors in the preview: listed by line, field and code, exit 1, no
+// import; with and without --dry-run.
+func TestImportStopsOnErrors(t *testing.T) {
+	for _, dry := range []bool{false, true} {
+		configDir(t)
+		ic := newImportCore(t)
+		ic.preview = func(m map[string]string) (int, any) {
+			p := previewOf(m, 2)
+			p["errors_truncated"] = true
+			return http.StatusOK, p
+		}
+		args := []string{"import", "members", "--file", importFile(t, "m.csv", memberCSV)}
+		if dry {
+			args = append(args, "--dry-run")
+		}
+		r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", args...)
+		if r.code != 1 || !strings.Contains(r.stderr, "vos: ") {
+			t.Fatalf("dry %v: result = %+v", dry, r)
+		}
+		for _, want := range []string{"Rows: 6 (3 new, 1 already in the register, 2 with errors)\n", "Errors:\n",
+			"  line 7      joined_on    invalid_date\n", "  line 9      (row)        duplicate_in_file\n", "Only the first 2 errors are listed.\n"} {
+			if !strings.Contains(r.stderr, want) {
+				t.Fatalf("dry %v: stderr lacks %q:\n%s", dry, want, r.stderr)
+			}
+		}
+		noContents(t, r)
+		if got := ic.callList(); !reflect.DeepEqual(got, []string{previewRoute}) {
+			t.Fatalf("dry %v: calls = %v", dry, got)
+		}
+	}
+}
+
+func TestImportMissingField(t *testing.T) {
+	configDir(t)
+	ic := newImportCore(t)
+	ic.preview = func(m map[string]string) (int, any) {
+		p := previewOf(m, 0)
+		p["missing"] = []string{"joined_on"}
+		p["new"], p["existing"] = 0, 0
+		return http.StatusOK, p
+	}
+	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", importFile(t, "m.csv", memberCSV), "--map", "joined_on=")
+	if r.code != 1 || !strings.Contains(r.stderr, "Required fields without a column: joined_on\n") || !strings.Contains(r.stderr, "nothing was imported") {
+		t.Fatalf("result = %+v", r)
+	}
+	if got := ic.reqs[previewRoute][1].fields["mapping"]; got != `{"family_name":"Nachname","given_name":"Vorname","status":"Status"}` {
+		t.Fatalf("mapping = %s", got)
+	}
+	if got := ic.callList(); !reflect.DeepEqual(got, []string{previewRoute, previewRoute}) {
+		t.Fatalf("calls = %v", got)
+	}
+}
+
+// --map goes onto the suggestion; the import sends the mapping and digest
+// of the last preview.
+func TestImportWithMap(t *testing.T) {
+	configDir(t)
+	ic := newImportCore(t)
+	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", importFile(t, "m.xlsx", "PK\x03\x04xlsx"),
+		"--map", "family_name=Name", "--map", " status = ", "--sep", "tab")
+	if r.code != 0 || r.stdout != "Imported: 3 created, 1 skipped (already in the register).\n" {
+		t.Fatalf("result = %+v", r)
+	}
+	if !strings.Contains(r.stderr, "  family_name  Name\n") || !strings.Contains(r.stderr, "  status       (none)\n") ||
+		!strings.HasPrefix(r.stderr, "XLSX: only the first sheet is read.\n") {
+		t.Fatalf("stderr = %s", r.stderr)
+	}
+	noContents(t, r)
+	if got := ic.callList(); !reflect.DeepEqual(got, []string{previewRoute, previewRoute, importRoute}) {
+		t.Fatalf("calls = %v", got)
+	}
+	want := map[string]string{"given_name": "Vorname", "family_name": "Name", "joined_on": "Eintritt"}
+	wantJSON, _ := json.Marshal(want)
+	first, second, imp := ic.reqs[previewRoute][0], ic.reqs[previewRoute][1], ic.reqs[importRoute][0]
+	if !maps.Equal(first.fields, map[string]string{"sep": "\t"}) {
+		t.Fatalf("first preview = %v", first.fields)
+	}
+	if !maps.Equal(second.fields, map[string]string{"sep": "\t", "mapping": string(wantJSON)}) {
+		t.Fatalf("second preview = %v", second.fields)
+	}
+	if !maps.Equal(imp.fields, map[string]string{"sep": "\t", "mapping": string(wantJSON), "digest": "d-" + strings.Join(sortedValues(want), ",")}) {
+		t.Fatalf("import = %v", imp.fields)
+	}
+	if imp.file != "PK\x03\x04xlsx" {
+		t.Fatalf("file = %q", imp.file)
+	}
+}
+
+func TestImportReauth(t *testing.T) {
+	configDir(t)
+	ic := newImportCore(t)
+	ic.fresh = false
+	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "123456\n", "import", "members", "--file", importFile(t, "m.csv", memberCSV))
+	if r.code != 0 || !strings.Contains(r.stderr, "Code from the authenticator app") || strings.Contains(r.stdout+r.stderr, "123456") {
+		t.Fatalf("result = %+v", r)
+	}
+	want := []string{previewRoute, importRoute, statusRoute, totpRoute, importRoute}
+	if got := ic.callList(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls = %v, want %v", got, want)
+	}
+}
+
+// A file over the limit of the core is not sent.
+func TestImportTooLarge(t *testing.T) {
+	configDir(t)
+	ic := newImportCore(t)
+	path := importFile(t, "m.csv", strings.Repeat("x", maxImportFile+1))
+	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", path)
+	if r.code != 1 || !strings.Contains(r.stderr, "larger than 2 MiB") || len(ic.callList()) != 0 {
+		t.Fatalf("result = %+v, calls %v", r, ic.callList())
+	}
+	// Exactly the limit goes out.
+	if r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--dry-run", "--file", importFile(t, "n.csv", strings.Repeat("x", maxImportFile))); r.code != 0 {
+		t.Fatalf("limit: %+v", r)
+	}
+}
+
+func TestImportUsage(t *testing.T) {
+	cases := []struct {
+		args []string
+		msg  string
+	}{
+		{[]string{"import"}, "want 1 argument"},
+		{[]string{"import", "roles", "--file", "x"}, `unknown kind "roles"`},
+		{[]string{"import", "members"}, "--file is required"},
+		{[]string{"import", "members", "--file", "x", "--sep", "|"}, `unknown separator "|"`},
+		{[]string{"import", "members", "--file", "x", "--map", "family_name"}, `--map "family_name": want field=Column`},
+		{[]string{"import", "members", "--file", "x", "--map", "id=ID"}, `unknown field "id" in --map`},
+		{[]string{"import", "members", "--file", "x", "--map", "status=A", "--map", "status=B"}, "--map names status twice"},
+	}
+	for _, tc := range cases {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			configDir(t)
+			ic := newImportCore(t)
+			r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", tc.args...)
+			if r.code != 2 || !strings.Contains(r.stderr, tc.msg) {
+				t.Fatalf("result = %+v, want exit 2 with %q", r, tc.msg)
+			}
+			if got := ic.callList(); len(got) != 0 {
+				t.Fatalf("calls = %v", got)
+			}
+		})
+	}
+	if r := runCLI(t, nil, "", "import", "--help"); r.code != 0 || !strings.Contains(r.stderr, "vos import members --file") {
+		t.Fatalf("help: %+v", r)
+	}
+}
+
+func TestImportErrors(t *testing.T) {
+	cases := []struct {
+		name    string
+		preview func(map[string]string) (int, any)
+		result  func() (int, any)
+		args    []string
+		msg     string
+	}{
+		{"broken xlsx", func(map[string]string) (int, any) {
+			return 422, map[string]string{"error": "invalid_xlsx"}
+		}, nil, nil, "cannot be read as XLSX"},
+		{"broken csv", func(map[string]string) (int, any) {
+			return 422, map[string]any{"error": "invalid_csv", "fields": map[string]string{"line": "4"}}
+		}, nil, nil, "cannot be read as CSV; check quotes and the separator (--sep) (line 4)"},
+		{"too large", func(map[string]string) (int, any) { return 413, map[string]string{"error": "too_large"} }, nil, nil, "larger than 2 MiB"},
+		{"no such column", func(m map[string]string) (int, any) {
+			if m == nil {
+				return 200, previewOf(nil, 0)
+			}
+			return 400, map[string]any{"error": "invalid", "fields": map[string]string{"family_name": "unknown"}}
+		}, nil, []string{"--map", "family_name=Zuname"}, "--map does not fit the file (family_name: the file has no such column)"},
+		{"changed since the preview", nil, func() (int, any) {
+			return 409, map[string]string{"error": "digest_mismatch"}
+		}, nil, "changed since the preview; nothing was imported"},
+		{"not allowed", func(map[string]string) (int, any) { return 403, map[string]string{"error": "forbidden"} }, nil, nil, "not allowed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			configDir(t)
+			ic := newImportCore(t)
+			if tc.preview != nil {
+				ic.preview = tc.preview
+			}
+			if tc.result != nil {
+				ic.result = tc.result
+			}
+			args := append([]string{"import", "members", "--file", importFile(t, "m.csv", memberCSV)}, tc.args...)
+			r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", args...)
+			if r.code != 1 || !strings.Contains(r.stderr, tc.msg) {
+				t.Fatalf("result = %+v, want exit 1 with %q", r, tc.msg)
+			}
+		})
+	}
+}
+
+// Nothing new: no import, no confirmation.
+func TestImportNothingNew(t *testing.T) {
+	configDir(t)
+	ic := newImportCore(t)
+	ic.fresh = false
+	ic.preview = func(m map[string]string) (int, any) {
+		p := previewOf(m, 0)
+		p["new"] = 0
+		return http.StatusOK, p
+	}
+	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", importFile(t, "m.csv", memberCSV))
+	if r.code != 0 || !strings.Contains(r.stdout, "Nothing to import") || !reflect.DeepEqual(ic.callList(), []string{previewRoute}) {
+		t.Fatalf("result = %+v, calls %v", r, ic.callList())
+	}
+}
+
+func TestPrintable(t *testing.T) {
+	if got := printable("Name\x1b[31m\u0085\ufffdü\u202eA\u2066\u200f"); got != "Name?[31m??ü?A??" {
+		t.Fatalf("printable = %q", got)
+	}
+}

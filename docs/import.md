@@ -1,6 +1,6 @@
 # Import der Mitgliederliste
 
-Vereine, die von Excel, LibreOffice, OpenJVerein oder einem anderen Programm umsteigen, sollen ihre Mitglieder nicht einzeln anlegen müssen. Der Import-Assistent unter **Verwaltung → Import** (`/verwaltung/import`) übernimmt eine CSV-Datei: Spalten zuordnen, Vorschau mit allen Fehlern und Duplikaten prüfen, bestätigen. Der Import legt alle neuen Mitglieder auf einmal an oder keines. Er ist das Gegenstück zum [Export](export.md): Eine Export-Datei lässt sich unverändert wieder importieren.
+Vereine, die von Excel, LibreOffice, OpenJVerein oder einem anderen Programm umsteigen, sollen ihre Mitglieder nicht einzeln anlegen müssen. Der Import-Assistent unter **Verwaltung → Import** (`/verwaltung/import`) übernimmt eine CSV- oder Excel-Datei (XLSX): Spalten zuordnen, Vorschau mit allen Fehlern und Duplikaten prüfen, bestätigen. Der Import legt alle neuen Mitglieder auf einmal an oder keines. Er ist das Gegenstück zum [Export](export.md): Eine Export-Datei (CSV oder XLSX) lässt sich unverändert wieder importieren. Für die Kommandozeile gibt es denselben Ablauf als [`vos import members`](#kommandozeile-vos-import-members).
 
 Datenschutz (Zweck, Daten, Löschfrist des Assistenten-Stands): [Verarbeitungsverzeichnis: Import](datenschutz/import.md).
 
@@ -8,7 +8,7 @@ Datenschutz (Zweck, Daten, Löschfrist des Assistenten-Stands): [Verarbeitungsve
 
 Sichtbar mit dem Recht `core.members.write` („Mitglieder ändern“), das auch das Anlegen einzelner Mitglieder erlaubt. Der Assistent hat drei Schritte, jeder mit „Zurück“, „Weiter“, „Später“ und „Jetzt nicht“:
 
-1. **Datei:** eine CSV-Datei wählen (nur `.csv`), dazu das Trennzeichen: „Automatisch erkennen“ (Standard), Semikolon, Komma oder Tabulator. Ein Hinweis nennt die Grenzen und dass die Datei nicht gespeichert wird.
+1. **Datei:** eine CSV- oder XLSX-Datei wählen (`.csv`, `.xlsx`; andere Endungen wie `.xls` oder `.ods` lehnt der Assistent mit dem Hinweis ab, die Datei als `.xlsx` oder CSV zu speichern), bei CSV dazu das Trennzeichen: „Automatisch erkennen“ (Standard), Semikolon, Komma oder Tabulator. Bei XLSX ist die Auswahl des Trennzeichens ausgeblendet. Ein Hinweis nennt die Grenzen, dass aus XLSX das erste Tabellenblatt gelesen wird und dass die Datei nicht gespeichert wird.
 2. **Zuordnung:** je Zielfeld eine Auswahl der Spaltenüberschriften, vorbelegt mit dem Vorschlag des Kerns; Vorname, Nachname und Eintrittsdatum sind als Pflichtfeld markiert. Darunter stehen die ersten 5 Zeilen der Datei als Muster. Jede Spalte passt nur zu einem Feld; Spalten ohne Feld werden nicht übernommen. Ist das KI-Gateway eingerichtet und `import.mapping` freigegeben, steht darüber der Bereich „Mit KI zuordnen“ (siehe [KI-Vorschlag](#ki-vorschlag)).
 3. **Vorschau:** eine Zusammenfassung wie „120 Zeilen: 115 neu, 3 bereits vorhanden, 2 mit Fehlern“ und eine Fehlertabelle mit Zeile, Feld, verständlichem Text und dem Inhalt der Zeile (höchstens 100 Einträge). **Importieren** gibt es nur ohne Fehler und mit mindestens einem neuen Mitglied; sonst „Andere Datei wählen“. Vor dem Import öffnet sich der Dialog „Bitte bestätigen“ (Passkey oder Code), wenn die letzte Bestätigung zu alt ist; wer abbricht, bleibt in der Vorschau. Danach zeigt die Seite, wie viele Mitglieder angelegt und wie viele übersprungen wurden, mit einem Link zur Mitgliederliste.
 
@@ -16,11 +16,29 @@ Sichtbar mit dem Recht `core.members.write` („Mitglieder ändern“), das auch
 
 ## Datei
 
+- **Erkennung:** Beginnt die Datei wie ein Zip-Archiv (`PK\x03\x04`), liest der Kern sie als XLSX, sonst als CSV; das Trennzeichen gilt dann nicht. Eine Compound-File-Datei (altes `.xls`, verschlüsseltes `.xlsx`) lehnt er mit `422 invalid_xlsx` ab, statt sie als Text zu lesen.
 - **Format:** CSV nach RFC 4180 (Anführungszeichen, Zeilenumbrüche in Zellen). Die erste Zeile ist immer die Kopfzeile; ihre Zellen werden vorn und hinten von Leerzeichen befreit und dürfen, außer leer, nicht doppelt vorkommen. Zeilen, deren Zellen alle leer sind, werden übersprungen.
 - **Trennzeichen:** `;`, `,` oder Tab. Automatisch nimmt der Kern das Zeichen, das in der Kopfzeile außerhalb von Anführungszeichen am häufigsten vorkommt (bei Gleichstand `;` vor `,` vor Tab; ohne eines davon `;`).
 - **Kodierung:** UTF-8, mit oder ohne Byte Order Mark. Ist die Datei kein gültiges UTF-8, liest der Kern sie als Windows-1252, so wie Excel in Deutschland CSV speichert (`Müller` aus dem Byte `0xFC`).
 - **Grenzen:** höchstens 2 MiB (sonst `413 too_large`), 5000 Datenzeilen (`422 too_many_rows`), 50 Spalten (`422 too_many_columns`), 100 Zeichen je Spaltenüberschrift (`422 header_too_long`). Eine zugeordnete Zelle mit mehr als 200 Zeichen ist ein Fehler ihrer Zeile (`cell_too_long`); nicht zugeordnete Spalten zählen nicht.
-- **Zeilennummer:** die Zeile der Datei, in der der Datensatz beginnt (Kopfzeile = 1). Das ist die Zeilennummer der Tabellenkalkulation, solange keine Zelle einen Zeilenumbruch enthält.
+- **Zeilennummer:** die Zeile der Datei, in der der Datensatz beginnt (Kopfzeile = 1). Das ist die Zeilennummer der Tabellenkalkulation, solange keine Zelle einen Zeilenumbruch enthält. Bei XLSX ist es immer die Zeilennummer des Tabellenblatts.
+
+### XLSX
+
+Gelesen wird das erste Tabellenblatt laut `xl/workbook.xml` (erstes `<sheet>`, Ziel über `xl/_rels/workbook.xml.rels`), weitere Blätter nicht. Die erste Zeile mit einer nicht leeren Zelle ist die Kopfzeile; die Regeln oben (Kopfzeile, leere Zeilen, Grenzen) gelten unverändert, leere Zellen jenseits der 50. Spalte zählen nicht. Zellen werden so übernommen:
+
+| Zelle | Wert |
+| --- | --- |
+| Text (gemeinsame Zeichenkette, auch mit Formatierung, oder Text in der Zelle) | der Text |
+| Zahl | kürzeste Dezimaldarstellung, `1.0` → `1`, `3.5` → `3.5` |
+| Zahl mit Datumsformat (eingebaute Formate 14–22 und 45–47 oder eigenes Format mit `d`, `m` oder `y` außerhalb von `"…"` und `[…]`) | `JJJJ-MM-TT`; Seriennummer ab 1899-12-30 bzw. ab 1904-01-01 bei `date1904`, Uhrzeit abgeschnitten. Ohne `xl/styles.xml` bleiben Zahlen Zahlen. |
+| Wahrheitswert | `TRUE` oder `FALSE` |
+| Formel | ihr gespeichertes Ergebnis; Formeln werden nie ausgewertet |
+| Fehler (`#DIV/0!` …) | leer |
+
+So kommen Datumswerte aus Excel und LibreOffice als `JJJJ-MM-TT` an, gleich welches Datumsformat die Tabelle anzeigt.
+
+**Schutz vor Zip-Bomben:** höchstens 64 Einträge im Archiv, je gelesenem Teil höchstens 16 MiB und alle Teile zusammen höchstens 32 MiB entpackt – gezählt beim Lesen, nicht aus den Angaben im Zip-Kopf –, höchstens 200 000 gemeinsame Zeichenketten und eine XML-Verschachtelung von höchstens 32 Ebenen (sonst `422 xlsx_too_large`). Gegen Verstärkung über gemeinsame Zeichenketten zählt jede Zelle ihren vollen Wert: eine Zelle höchstens 32 KiB, alle Zellen des Blatts zusammen höchstens 2 MiB wie eine CSV-Datei (sonst ebenfalls `422 xlsx_too_large`). Gelesen werden nur Arbeitsmappe, deren Beziehungen, Formate, gemeinsame Zeichenketten und das erste Blatt, alles im Speicher; nichts wird entpackt oder auf die Platte geschrieben. Eine `<!DOCTYPE>`- oder andere Direktive bricht ab (keine Entitäten), externe Verweise werden nie verfolgt. Ein ungültiges Archiv, ein fehlender Teil oder kaputtes XML ergeben `422 invalid_xlsx`. Strict-OOXML, ODS und `.xls` liest der Kern nicht.
 
 ## Felder und Prüfung
 
@@ -81,9 +99,24 @@ Präfix `/api/v1/club-import`, jede Antwort `Cache-Control: no-store`. Alle Endp
 | `PUT /wizard` | Stand speichern: `{"step":0–2,"sep":"\|;\|,\|\t","mapping":{…}}`, `200` mit dem Gespeicherten. Nur `application/json` (sonst `415`), höchstens 2 KB (sonst `400 too_large`), unbekannte Felder `400 invalid_body`, ungültige Werte `400 invalid` mit Feldcodes (`mapping.<feld>`: `unknown`, `invalid`, `repeated`). |
 | `DELETE /wizard` | Stand löschen, `204` (auch ohne Stand) |
 
-Fehler der Anfrage: kein `multipart/form-data` `415 unsupported_media_type`; ein unbekanntes Formularfeld `400 invalid_body`; ein Feld doppelt, `sep` unbekannt, `mapping` kein JSON-Objekt, eine Spalte, die es nicht gibt, oder eine Spalte für zwei Felder `400 invalid` mit Feldcodes; eine Datei, die sich nicht lesen lässt, `422` mit Code (`empty_file`, `invalid_csv` mit `fields.line`, `duplicate_header` …). Keine Antwort nennt abgelehnte Werte außer den Zellen fehlerhafter Zeilen in der Vorschau.
+Fehler der Anfrage: kein `multipart/form-data` `415 unsupported_media_type`; ein unbekanntes Formularfeld `400 invalid_body`; ein Feld doppelt, `sep` unbekannt, `mapping` kein JSON-Objekt, eine Spalte, die es nicht gibt, oder eine Spalte für zwei Felder `400 invalid` mit Feldcodes; eine Datei, die sich nicht lesen lässt, `422` mit Code (`empty_file`, `invalid_csv` mit `fields.line`, `invalid_xlsx`, `xlsx_too_large`, `duplicate_header` …). Die Vorschau einer XLSX-Datei antwortet mit `sep: ""`. Keine Antwort nennt abgelehnte Werte außer den Zellen fehlerhafter Zeilen in der Vorschau.
 
 **Kein Dateisystem:** Der Kern liest das Formular Teil für Teil mit `MultipartReader`, nie mit `ParseMultipartForm`, das große Dateien in eine temporäre Datei schreibt. Die Datei liegt nur im Speicher der Anfrage (höchstens 2 MiB) und im Browser.
+
+## Kommandozeile `vos import members`
+
+Derselbe Import für Admins im Terminal, über dieselbe API und mit denselben Rechten ([Kommandozeile](cli.md)):
+
+```sh
+vos import members --file mitglieder.xlsx --dry-run          # nur Vorschau
+vos import members --file mitglieder.csv --sep ';' --map family_name=Zuname --map status=
+```
+
+- `--file` (Pflicht) wird lokal gelesen; ist die Datei größer als 2 MiB, bricht `vos` ab, bevor etwas gesendet wird. `--sep` gilt nur für CSV. Aus einer XLSX-Datei liest der Kern nur das erste Tabellenblatt; die Vorschau beginnt dann mit dem Hinweis „XLSX: only the first sheet is read.“
+- `vos` holt erst die Vorschau mit dem Vorschlag des Kerns. `--map feld=Spalte` (wiederholbar) setzt die Spalte eines Felds auf diesen Vorschlag, `--map feld=` entfernt sie; danach folgt eine zweite Vorschau mit der zusammengeführten Zuordnung. Ein unbekanntes Feld ist ein Bedienfehler (Exit-Code 2), eine Spalte, die es in der Datei nicht gibt, meldet der Kern.
+- Auf stderr stehen die Zuordnung (Feld → Spalte), fehlende Pflichtfelder, die Zusammenfassung (Zeilen, neu, vorhanden, mit Fehlern) und die Fehler mit Zeile, Feld und Code, dazu ein Hinweis, wenn die Liste abgeschnitten ist. **Zellinhalte und Musterzeilen zeigt `vos` nie**, damit keine Namen im Verlauf des Terminals landen; Steuer- und Formatzeichen (etwa Bidi-Steuerzeichen) in Spaltenüberschriften ersetzt es durch `?`.
+- `--dry-run` endet nach der Vorschau: Exit-Code 0 ohne Fehler, sonst 1. Ohne `--dry-run` importiert `vos` nur, wenn kein Pflichtfeld fehlt und keine Zeile einen Fehler hat (sonst Exit-Code 1, nichts geändert), und nur, wenn es neue Mitglieder gibt. Der Import schickt Datei, Zuordnung und `digest` der Vorschau; verlangt der Kern eine frische Bestätigung, fragt `vos` nach einem Code der Authenticator-App wie bei `vos export`. Eine zusätzliche Ja/Nein-Frage gibt es nicht: Die Vorschau zeigt `--dry-run`, die frische Bestätigung ist der zweite Schritt. Danach steht auf stdout „Imported: N created, M skipped …“.
+- Hat sich Datei oder Register seit der Vorschau geändert (`409 digest_mismatch`), sagt `vos` das und importiert nichts. Einen KI-Vorschlag gibt es in der Kommandozeile nicht.
 
 ## Prüfprotokoll und Logs
 
@@ -93,8 +126,8 @@ Logs nennen nach einem Import nur die Zahlen, bei Fehlern Methode, Pfad und eine
 
 ## Technik
 
-Paket `core/internal/clubimport` (CSV-Leser `csv.go` mit Tabelle für Windows-1252, Vorschlag und Prüfung `clubimport.go`, KI-Vorschlag `suggest.go` mit der Schnittstelle `Suggester`, Assistenten-Stand `wizard.go`, API `http.go`, Schreibtisch-Quelle `desk.go`), Verdrahtung samt Adapter `aiSuggester` auf das KI-Gateway in `core/cmd/vos-core/clubimport_wiring.go`, `members.Service.Import`, `CheckImport`, `ImportKeys`, `NamesIn` in `core/internal/members/import.go`, Tabelle `import_wizard` (Migration `0034_import_wizard.sql`), Oberfläche `web/app/src/pages/admin-import.tsx` mit `lib/club-import.ts`. Nur Go-Standardbibliothek (`encoding/csv`, `mime/multipart`, `crypto/sha256`), kein neues Recht und keine neue Abhängigkeit.
+Paket `core/internal/clubimport` (CSV-Leser `csv.go` mit Tabelle für Windows-1252, XLSX-Leser `xlsx.go` nur mit `archive/zip` und `encoding/xml` samt Fuzz-Test `FuzzReadXLSX`, der in `./scripts/check` kurz läuft, und einer mit LibreOffice gespeicherten Testdatei mit erfundenen Daten in `testdata/`, Vorschlag und Prüfung `clubimport.go`, KI-Vorschlag `suggest.go` mit der Schnittstelle `Suggester`, Assistenten-Stand `wizard.go`, API `http.go`, Schreibtisch-Quelle `desk.go`), Verdrahtung samt Adapter `aiSuggester` auf das KI-Gateway in `core/cmd/vos-core/clubimport_wiring.go`, `members.Service.Import`, `CheckImport`, `ImportKeys`, `NamesIn` in `core/internal/members/import.go`, Tabelle `import_wizard` (Migration `0034_import_wizard.sql`), Oberfläche `web/app/src/pages/admin-import.tsx` mit `lib/club-import.ts`, Kommandozeile `core/cmd/vos/import.go`. Nur Go-Standardbibliothek (`encoding/csv`, `archive/zip`, `encoding/xml`, `mime/multipart`, `crypto/sha256`), kein neues Recht und keine neue Abhängigkeit.
 
 ## Später
 
-XLSX-Leser (nur `archive/zip` und `encoding/xml`), KI-Vorschlag beim XLSX-Import und in `vos import members`, eigenes Recht „KI nutzen“, Zuordnung als Datei speichern und wiederverwenden, CLI `vos import members`, vorhandene Mitglieder aktualisieren statt überspringen, weitere Datenarten (Rollen, Kontakte, Kalender).
+KI-Vorschlag in `vos import members`, eigenes Recht „KI nutzen“, Zuordnung als Datei speichern und wiederverwenden, vorhandene Mitglieder aktualisieren statt überspringen, Blattauswahl und ODS, weitere Datenarten (Rollen, Kontakte, Kalender).

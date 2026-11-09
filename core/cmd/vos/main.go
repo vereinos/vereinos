@@ -59,12 +59,24 @@ const usage = `vos – VereinOS administration
                                     --out never overwrites and makes the file
                                     readable for its owner only
 
+  vos import members --file <file> [--sep ','|';'|tab] [--map field=Column]...
+        [--dry-run]                 import a member list (CSV, or the first
+                                    sheet of an XLSX file) like the
+                                    import in the browser: shows the mapping,
+                                    a summary and the errors by line, field
+                                    and code (never cell contents) on stderr,
+                                    then imports if there are none; --map sets
+                                    the column of a field (given_name,
+                                    family_name, joined_on, left_on, status)
+                                    instead of the suggestion, field= removes
+                                    it; --dry-run stops after the preview
+
 Every command except version, module and stand diff takes --url (or
 VOS_URL), default http://127.0.0.1:8300. http:// works only for loopback
 addresses. The session is saved in the user's config directory
-(vereinos/session.json) and lasts at most 12 hours. Changes to roles, erasing a member and exports need a
-confirmation from the last 10 minutes; vos asks for a code of the authenticator
-app when the core wants one.
+(vereinos/session.json) and lasts at most 12 hours. Changes to roles, erasing
+a member, exports and imports need a confirmation from the last 10 minutes;
+vos asks for a code of the authenticator app when the core wants one.
 
 Exit codes: 0 success, 1 error from the core or the network, 2 wrong usage;
 vos stand diff as above.
@@ -89,7 +101,7 @@ type cli struct {
 
 // commands are the first words vos knows; after one of them, -h or --help
 // as the only further argument shows the usage like the flag -h does.
-var commands = []string{"version", "module", "login", "logout", "members", "roles", "stand", "export"}
+var commands = []string{"version", "module", "login", "logout", "members", "roles", "stand", "export", "import"}
 
 // withSubcommand are the commands that need a subcommand.
 var withSubcommand = []string{"module", "members", "roles", "stand"}
@@ -139,6 +151,8 @@ func runContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		err = c.stand(args[1], args[2:])
 	case len(args) >= 1 && args[0] == "export":
 		err = c.export(args[1:])
+	case len(args) >= 1 && args[0] == "import":
+		err = c.importMembers(args[1:])
 	case len(args) == 0:
 		fmt.Fprint(stderr, usage)
 		return 2

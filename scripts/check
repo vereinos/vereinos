@@ -9,6 +9,8 @@ run=./scripts/go-run
 echo "→ gofmt";  out=$($run gofmt -l core packaging modules scripts); [ -z "$out" ] || { echo "gofmt needed:"; echo "$out"; exit 1; }
 echo "→ vet";    $run go vet ./...
 echo "→ test";   $run go test ./...
+# Minimizing is cut short: with the default of 60 s per new input a short run fuzzes hardly at all.
+echo "→ fuzz";   $run go test -run '^$' -fuzz '^FuzzReadXLSX$' -fuzztime 10s -fuzzminimizetime 1s ./core/internal/clubimport
 # TestReleaseSign and TestInstallGuide need ssh-keygen, which the Go image lacks: without local
 # Go, build the test binary in the image and run it here (Linux only).
 if ! command -v go >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
