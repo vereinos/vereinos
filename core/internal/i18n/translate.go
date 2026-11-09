@@ -107,10 +107,17 @@ func (c catalog) plural(lang, key string, n int, vars map[string]string) string 
 		withCount = map[string]string{}
 	}
 	withCount["count"] = strconv.Itoa(n)
-	for _, form := range []string{pluralForm(lang, n), "other"} {
-		if s, ok := c.lookup(lang, key+"_"+form); ok {
+	// Text and form come from the same language, so a language without
+	// texts gets English grammar ("1 item"), as in web/topbar.
+	for _, l := range chain(lang) {
+		other := c[l][key+"_other"]
+		if other == "" {
+			continue
+		}
+		if s := c[l][key+"_"+pluralForm(l, n)]; s != "" {
 			return fill(s, withCount)
 		}
+		return fill(other, withCount)
 	}
 	return key
 }
@@ -121,6 +128,10 @@ func pluralForm(lang string, n int) string {
 	switch lang {
 	case "de", "en":
 		if n == 1 {
+			return "one"
+		}
+	case "fr":
+		if n == 0 || n == 1 {
 			return "one"
 		}
 	}
@@ -156,10 +167,10 @@ func Lookup(lang, key string) (string, bool) {
 	return texts.lookup(lang, key)
 }
 
-// Plural returns the text of key_<form> for n in lang, where form is the
-// CLDR plural category of n in lang, with {{count}} set to n. The form
-// falls back like T, then key_other does; a language without a known rule
-// uses key_other.
+// Plural returns the text of key_<form> for n with {{count}} set to n. It
+// takes the first of lang, English and German that has key_other; that
+// language's CLDR rule picks the form, and a form it lacks falls back to
+// its key_other. A language without a known rule always uses key_other.
 func Plural(lang, key string, n int, vars map[string]string) string {
 	return texts.plural(lang, key, n, vars)
 }

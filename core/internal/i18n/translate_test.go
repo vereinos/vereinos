@@ -11,10 +11,13 @@ func testCatalog(t *testing.T) catalog {
 	t.Helper()
 	c, err := load(fstest.MapFS{
 		"locales/de.json": {Data: []byte(`{"a": {"both": "Hallo {{name}}", "deOnly": "nur de", "empty": "leer"},
-			"items_one": "{{count}} Ding", "items_other": "{{count}} Dinge von {{name}}"}`)},
+			"items_one": "{{count}} Ding", "items_other": "{{count}} Dinge von {{name}}",
+			"things_other": "{{count}} Sachen"}`)},
 		"locales/en.json": {Data: []byte(`{"a": {"both": "Hello {{name}}, {{x}}", "enOnly": "only en", "empty": ""},
-			"items_one": "{{count}} item", "items_other": "{{count}} items of {{name}}"}`)},
-		"locales/fr.json": {Data: []byte(`{"a": {"both": "Bonjour {{name}}"}}`)},
+			"items_one": "{{count}} item", "items_other": "{{count}} items of {{name}}",
+			"things_one": "{{count}} thing", "things_other": "{{count}} things"}`)},
+		"locales/fr.json": {Data: []byte(`{"a": {"both": "Bonjour {{name}}"},
+			"items_one": "{{count}} chose", "items_other": "{{count}} choses de {{name}}"}`)},
 		"locales/pl.json": {Data: []byte(`{}`)},
 	})
 	if err != nil {
@@ -82,22 +85,35 @@ func TestPlural(t *testing.T) {
 	c := testCatalog(t)
 	vars := map[string]string{"name": "Anna"}
 	for _, tc := range []struct {
+		name string
 		lang string
+		key  string
 		n    int
 		want string
 	}{
-		{"de", 0, "0 Dinge von Anna"},
-		{"de", 1, "1 Ding"},
-		{"de", 2, "2 Dinge von Anna"},
-		{"en", 0, "0 items of Anna"},
-		{"en", 1, "1 item"},
-		{"en", 2, "2 items of Anna"},
-		{"pl", 1, "1 items of Anna"},
-		{"pl", 5, "5 items of Anna"},
+		{"de 0", "de", "items", 0, "0 Dinge von Anna"},
+		{"de 1", "de", "items", 1, "1 Ding"},
+		{"de 2", "de", "items", 2, "2 Dinge von Anna"},
+		{"en 0", "en", "items", 0, "0 items of Anna"},
+		{"en 1", "en", "items", 1, "1 item"},
+		{"en 2", "en", "items", 2, "2 items of Anna"},
+		// pl has no texts: English text with English grammar.
+		{"pl 1 takes en form", "pl", "items", 1, "1 item"},
+		{"pl 5 takes en form", "pl", "items", 5, "5 items of Anna"},
+		{"unknown language takes en form", "xx", "items", 1, "1 item"},
+		// fr has its own texts: its own rule picks the form (0 is one in fr).
+		{"fr 0 own form", "fr", "items", 0, "0 chose"},
+		{"fr 1 own form", "fr", "items", 1, "1 chose"},
+		{"fr 2 own form", "fr", "items", 2, "2 choses de Anna"},
+		// de has things_other but no things_one: its own _other, not en's _one.
+		{"missing form takes own other", "de", "things", 1, "1 Sachen"},
+		{"fr without key takes en form", "fr", "things", 1, "1 thing"},
 	} {
-		if got := c.plural(tc.lang, "items", tc.n, vars); got != tc.want {
-			t.Errorf("plural(%s, %d) = %q, want %q", tc.lang, tc.n, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			if got := c.plural(tc.lang, tc.key, tc.n, vars); got != tc.want {
+				t.Errorf("plural(%s, %s, %d) = %q, want %q", tc.lang, tc.key, tc.n, got, tc.want)
+			}
+		})
 	}
 	if vars["count"] != "" {
 		t.Error("plural changed the vars of the caller")
