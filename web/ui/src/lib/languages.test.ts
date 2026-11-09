@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { detectLanguage, isLanguage, isOffered, LANGUAGES, type Language } from './languages';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  detectLanguage,
+  isLanguage,
+  isOffered,
+  LANGUAGES,
+  type Language,
+  onTopbarLanguage,
+  TOPBAR_LANGUAGE_EVENT,
+} from './languages';
 
 const OFFERED: readonly Language[] = ['de', 'en'];
 
@@ -50,5 +58,36 @@ describe('detectLanguage', () => {
     [['zh-Hant'], 'en'],
   ])('%j → %s with zh-Hans offered', (preferred, want) => {
     expect(detectLanguage(preferred, [...OFFERED, 'zh-Hans'])).toBe(want);
+  });
+});
+
+describe('onTopbarLanguage', () => {
+  const fire = (target: EventTarget, detail: unknown) =>
+    target.dispatchEvent(new CustomEvent(TOPBAR_LANGUAGE_EVENT, { detail }));
+
+  it.each([
+    [{ language: 'en' }, 'en'],
+    [{ language: 'de' }, 'de'],
+    [{ language: 'fr' }, undefined],
+    [{ language: 'EN' }, undefined],
+    [{ language: '../en' }, undefined],
+    [{ language: 1 }, undefined],
+    [{}, undefined],
+    [null, undefined],
+  ])('%j → %s', (detail, want) => {
+    const target = new EventTarget();
+    const apply = vi.fn();
+    onTopbarLanguage(OFFERED, apply, target);
+    fire(target, detail);
+    if (want) expect(apply).toHaveBeenCalledExactlyOnceWith(want);
+    else expect(apply).not.toHaveBeenCalled();
+  });
+
+  it('stops listening', () => {
+    const target = new EventTarget();
+    const apply = vi.fn();
+    onTopbarLanguage(OFFERED, apply, target)();
+    fire(target, { language: 'en' });
+    expect(apply).not.toHaveBeenCalled();
   });
 });

@@ -21,6 +21,15 @@ describe('parseTopbar', () => {
     });
   });
 
+  it('reads account.language only as a known code', () => {
+    const base = { coreUrl: 'https://verein.example', modules: [], counters: {} };
+    expect(parseTopbar({ ...base, account: { displayName: 'Erika', language: 'en' } })?.language).toBe('en');
+    expect(parseTopbar({ ...base, account: { displayName: 'Erika', language: 'zh-Hans' } })?.language).toBe('zh-Hans');
+    for (const language of [undefined, null, '', 'xx', 'EN', '../en', 3]) {
+      expect(parseTopbar({ ...base, account: { displayName: 'Erika', language } })).not.toHaveProperty('language');
+    }
+  });
+
   it('reads admin only with a safe URL', () => {
     const base = { account: { displayName: 'Erika' }, coreUrl: 'https://verein.example', modules: [], counters: {} };
     expect(parseTopbar({ ...base, admin: { url: 'https://verein.example/verwaltung' } })?.admin).toEqual({ url: 'https://verein.example/verwaltung' });

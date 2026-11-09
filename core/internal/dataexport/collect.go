@@ -52,9 +52,12 @@ type Member struct {
 
 // Account is the account without secrets.
 type Account struct {
-	ID          string    `json:"id"`
-	DisplayName string    `json:"display_name"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID          string `json:"id"`
+	DisplayName string `json:"display_name"`
+	// Language is the language the holder chose, left out while there is
+	// none.
+	Language  string    `json:"language,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 	// DisabledAt is set while the account is locked.
 	DisabledAt     *time.Time      `json:"disabled_at,omitempty"`
 	DisabledReason string          `json:"disabled_reason,omitempty"`

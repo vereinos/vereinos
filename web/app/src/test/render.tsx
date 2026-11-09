@@ -6,6 +6,7 @@ import type { InitOptions } from 'i18next';
 import { afterEach, vi } from 'vitest';
 import { App } from '@/app';
 import { createI18n, type Language } from '@/i18n';
+import { ACCOUNT_LANGUAGE_PATH } from '@/lib/account-language';
 import type { Settings } from '@/lib/settings';
 import { SettingsProvider } from '@/lib/settings-context';
 
@@ -138,7 +139,8 @@ type Handler = (init?: RequestInit) => Response | Promise<Response>;
 /**
  * Stubs fetch by path. GET /api/v1/auth/status answers `status` unless a
  * route for it is given; /vos/health answers `health`; GET /api/v1/me/rights
- * answers `rights` (admin by default); other paths 404.
+ * answers `rights` (admin by default); PUT /api/v1/me/language takes any
+ * language (204); other paths 404.
  */
 export function stubApi({
   status = SIGNED_IN,
@@ -160,6 +162,7 @@ export function stubApi({
     if (url === '/api/v1/auth/status') return jsonResponse(status);
     if (url === '/vos/health') return jsonResponse(health);
     if (url === ME_RIGHTS && method === 'GET') return jsonResponse(rights);
+    if (url === ACCOUNT_LANGUAGE_PATH && method === 'PUT') return new Response(null, { status: 204 });
     return jsonResponse({ error: 'not_found' }, 404);
   });
   vi.stubGlobal('fetch', mock);

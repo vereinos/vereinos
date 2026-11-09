@@ -20,6 +20,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
+	"codeberg.org/oerm/vereinos/core/internal/topbar"
 )
 
 // The access report through the real core: the first account requests
@@ -211,5 +212,76 @@ func TestDataExportWiring(t *testing.T) {
 		if strings.Contains(logs.String(), s) {
 			t.Errorf("log holds %q", s)
 		}
+	}
+}
+
+// The language of an account is part of its access report while it is
+// set, and goes with the account row.
+func TestDataExportAccountLanguage(t *testing.T) {
+	ctx := context.Background()
+	st := storetest.New(t)
+	var logs bytes.Buffer
+	c := newTestCore(t, st, &logs)
+	m := setupCodePattern.FindStringSubmatch(logs.String())
+	if m == nil {
+		t.Fatal("no setup code logged")
+	}
+	h, _, err := newHandler(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newBrowser(t, h)
+	id := b.setup(m[1])
+	dir := exportDirectory{a: c.auth, m: c.members, r: c.roles}
+	account := func() map[string]any {
+		t.Helper()
+		data, err := dir.CoreData(ctx, dataexport.Person{AccountID: id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(data.Account)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if a := account(); a["language"] != nil {
+		t.Fatalf("without a choice: language %v", a["language"])
+	}
+	b.want(b.do("PUT", "/api/v1/me/language", map[string]string{"language": "en"}), http.StatusNoContent)
+	if a := account(); a["language"] != "en" {
+		t.Fatalf("language %v, want en", a["language"])
+	}
+	// The top bar hands it on.
+	bar := b.want(b.do("GET", topbar.Prefix, nil), http.StatusOK)
+	if acc, _ := bar.body["account"].(map[string]any); acc["language"] != "en" {
+		t.Fatalf("top bar account %v", bar.body["account"])
+	}
+	// The first account holds admin and cannot go; a second one without
+	// roles shows that the language goes with the row.
+	other := "00000000-0000-4000-8000-0000000000b2"
+	if _, err := st.DB().Exec(`INSERT INTO accounts (id, display_name, created_at) VALUES (?, 'B', '2026-11-01T08:00:00Z')`, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.auth.SetLanguage(ctx, other, "fr"); err != nil {
+		t.Fatal(err)
+	}
+	id = other
+	if a := account(); a["language"] != "fr" {
+		t.Fatalf("language %v, want fr", a["language"])
+	}
+	if _, err := st.DB().Exec(`DELETE FROM accounts WHERE id = ?`, other); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := st.DB().QueryRow(`SELECT COUNT(*) FROM accounts WHERE language = 'fr'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("languages left: %d, %v", n, err)
+	}
+	if _, err := dir.CoreData(ctx, dataexport.Person{AccountID: other}); err == nil {
+		t.Fatal("report of a deleted account")
 	}
 }

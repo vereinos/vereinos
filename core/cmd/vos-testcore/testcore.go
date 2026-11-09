@@ -239,11 +239,11 @@ func (person) Identify(*http.Request) (access.Principal, error) {
 	return access.Principal{ID: anna.Sub, Fresh: true}, nil
 }
 
-func (person) DisplayName(_ context.Context, id string) (string, error) {
+func (person) Account(_ context.Context, id string) (topbar.Account, error) {
 	if id != anna.Sub {
-		return "", access.ErrUnauthenticated
+		return topbar.Account{}, access.ErrUnauthenticated
 	}
-	return anna.Name, nil
+	return topbar.Account{DisplayName: anna.Name}, nil
 }
 
 type personRights []string

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/i18n"
 )
 
 func newDB(t *testing.T, path string) *sql.DB {
@@ -1223,6 +1225,47 @@ func TestMigration0031PushConsent(t *testing.T) {
 	} {
 		if _, err := db.Exec(q); err == nil {
 			t.Errorf("not refused: %s", q)
+		}
+	}
+}
+
+// Migration 0033 on a database at 0032 with an account: the account has
+// no language, every code of i18n.Codes is accepted and anything else is
+// refused on INSERT and UPDATE.
+func TestMigration0033AccountLanguage(t *testing.T) {
+	ctx := context.Background()
+	const acc = "00000000-0000-4000-8000-000000000001"
+	db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+	if err := migrate(ctx, db, migrationsBefore(t, "0033")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO accounts (id, display_name, created_at) VALUES (?, 'A', '2026-01-01T00:00:00Z')`, acc); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+		t.Fatalf("migrate from 0032 with an account: %v", err)
+	}
+	var lang sql.NullString
+	if err := db.QueryRow(`SELECT language FROM accounts WHERE id = ?`, acc).Scan(&lang); err != nil {
+		t.Fatal(err)
+	}
+	if lang.Valid {
+		t.Fatalf("language = %q, want NULL", lang.String)
+	}
+	for _, code := range i18n.Codes {
+		if _, err := db.Exec(`UPDATE accounts SET language = ? WHERE id = ?`, code, acc); err != nil {
+			t.Errorf("%s refused: %v", code, err)
+		}
+	}
+	if _, err := db.Exec(`UPDATE accounts SET language = NULL WHERE id = ?`, acc); err != nil {
+		t.Fatalf("NULL refused: %v", err)
+	}
+	for _, bad := range []string{"xx", "DE", "", "zh-hans", "de-DE", "de "} {
+		if _, err := db.Exec(`UPDATE accounts SET language = ? WHERE id = ?`, bad, acc); err == nil {
+			t.Errorf("UPDATE with %q not refused", bad)
+		}
+		if _, err := db.Exec(`INSERT INTO accounts (id, display_name, created_at, language) VALUES ('00000000-0000-4000-8000-000000000002', 'B', '2026-01-01T00:00:00Z', ?)`, bad); err == nil {
+			t.Errorf("INSERT with %q not refused", bad)
 		}
 	}
 }

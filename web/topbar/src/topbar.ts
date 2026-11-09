@@ -1,9 +1,17 @@
 import { badge, type CounterKey, initials, moduleName, parseTopbar, safeUrl, type TopbarData } from './data';
+import { TOPBAR_LANGUAGE_EVENT } from '@vereinos/ui/lib/languages';
 import { languageOf, type Language, plural, type PluralBase, translate } from './i18n';
 import { SHEET_BELOW, STYLES } from './styles';
 
 /** Event the bar fires when the profile button is used. The core cancels it and opens its own menu. */
 export const PROFILE_EVENT = 'vos-topbar-profile';
+
+/**
+ * Event the bar fires after loading when the account chose a language other
+ * than the page's, with detail { language }. The page decides whether to
+ * follow; the bar itself keeps following lang and <html lang>.
+ */
+export const LANGUAGE_EVENT = TOPBAR_LANGUAGE_EVENT;
 
 /** Least time between two loads when the tab becomes visible again. */
 export const REFRESH_MS = 60_000;
@@ -98,6 +106,8 @@ export class VosTopbar extends HTMLElement {
   private loading: AbortController | undefined;
   private langObserver: MutationObserver | undefined;
   private media: MediaQueryList | undefined;
+  /** The account language last announced, so a page that does not follow is not asked again at every load. */
+  private announced: string | undefined;
 
   constructor() {
     super();
@@ -186,6 +196,14 @@ export class VosTopbar extends HTMLElement {
     }
     if (this.state !== 'ready') this.appsOpen = this.profileOpen = false;
     this.render();
+    if (state === 'ready') this.announceLanguage(data?.language);
+  }
+
+  private announceLanguage(language: string | undefined) {
+    const page = this.getAttribute('lang') || document.documentElement.lang;
+    if (!language || language.toLowerCase() === page.toLowerCase() || language === this.announced) return;
+    this.announced = language;
+    this.dispatchEvent(new CustomEvent(LANGUAGE_EVENT, { bubbles: true, composed: true, detail: { language } }));
   }
 
   private readonly onVisibility = () => {

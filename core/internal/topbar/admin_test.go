@@ -124,20 +124,27 @@ func TestAdminEntryRightsFail(t *testing.T) {
 // the few JSON Schema keywords the contract uses.
 func validateContract(t *testing.T, body []byte) {
 	t.Helper()
+	var doc any
+	if err := json.Unmarshal(body, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkSchema(contractSchema(t), doc, "$"); err != nil {
+		t.Fatalf("answer does not fit topbar.v1: %v\n%s", err, body)
+	}
+}
+
+// contractSchema reads sdk/contracts/topbar.v1.json.
+func contractSchema(t *testing.T) any {
+	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "sdk", "contracts", "topbar.v1.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var schema, doc any
+	var schema any
 	if err := json.Unmarshal(raw, &schema); err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal(body, &doc); err != nil {
-		t.Fatal(err)
-	}
-	if err := checkSchema(schema, doc, "$"); err != nil {
-		t.Fatalf("answer does not fit topbar.v1: %v\n%s", err, body)
-	}
+	return schema
 }
 
 func checkSchema(schema, v any, at string) error {
@@ -197,6 +204,9 @@ func checkSchema(schema, v any, at string) error {
 		}
 		if p, ok := s["pattern"].(string); ok && !regexp.MustCompile(p).MatchString(str) {
 			return fmt.Errorf("%s: %q does not match %s", at, str, p)
+		}
+		if enum, ok := s["enum"].([]any); ok && !slices.Contains(enum, any(str)) {
+			return fmt.Errorf("%s: %q is not one of %v", at, str, enum)
 		}
 	case "integer":
 		n, ok := v.(float64)

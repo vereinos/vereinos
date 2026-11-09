@@ -1,9 +1,10 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
+import { TOPBAR_LANGUAGE_EVENT } from '@vereinos/ui/lib/languages';
 import { OFFERED } from '@/i18n';
 import { STORAGE_KEY } from '@/lib/settings';
 import { setSystemDark } from '@/test/media';
-import { click, flush, jsonResponse, renderApp, settingsButton, stubApi } from '@/test/render';
+import { calls, click, flush, jsonResponse, renderApp, settingsButton, SIGNED_OUT, stubApi } from '@/test/render';
 
 function stubHealth() {
   stubApi();
@@ -181,5 +182,97 @@ describe('settings menu', () => {
     expect(text()).toContain('Welcome');
     expect(document.documentElement.lang).toBe('en');
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!).language).toBe('en');
+  });
+});
+
+describe('language of the account', () => {
+  const PUT = 'PUT /api/v1/me/language';
+
+  it('a change in the settings goes to the account and stays local', async () => {
+    const bodies: unknown[] = [];
+    stubApi({
+      routes: {
+        [PUT]: (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return new Response(null, { status: 204 });
+        },
+      },
+    });
+    const { container, text } = await renderApp();
+    await flush();
+    await click(settingsButton(container));
+    expect(text()).toContain('Gilt für dein Konto, auch in den Modulen.');
+    await click(radio(container, 'vos-language', 'en'));
+    await flush();
+    expect(bodies).toEqual([{ language: 'en' }]);
+    expect(text()).toContain('Applies to your account, in the modules too.');
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!).language).toBe('en');
+  });
+
+  it('applies locally and says so when the account does not take it', async () => {
+    stubApi({ routes: { [PUT]: () => jsonResponse({ error: 'internal' }, 500) } });
+    const { container, text } = await renderApp();
+    await flush();
+    await click(settingsButton(container));
+    await click(radio(container, 'vos-language', 'en'));
+    await flush();
+    expect(text()).toContain('The language could not be saved to your account.');
+    expect(document.documentElement.lang).toBe('en');
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!).language).toBe('en');
+  });
+
+  it('follows the language the top bar announces and remembers it', async () => {
+    const fetchMock = stubApi({
+      routes: {
+        'GET /api/v1/topbar': () =>
+          jsonResponse({ account: { displayName: 'Erika', language: 'en' }, coreUrl: 'http://localhost:8300', modules: [], counters: {} }),
+      },
+    });
+    const { text } = await renderApp();
+    await flush();
+    expect(text()).toContain('Welcome');
+    expect(document.documentElement.lang).toBe('en');
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!).language).toBe('en');
+    // Taking the language of the account writes nothing back.
+    expect(calls(fetchMock)).not.toContain(PUT);
+  });
+
+  it('ignores a language it does not offer', async () => {
+    stubApi();
+    const { text } = await renderApp();
+    await flush();
+    await act(async () => {
+      document.dispatchEvent(new CustomEvent(TOPBAR_LANGUAGE_EVENT, { detail: { language: 'fr' } }));
+    });
+    await flush();
+    expect(text()).toContain('Willkommen');
+    expect(document.documentElement.lang).toBe('de');
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it('an event with en switches to English', async () => {
+    stubApi();
+    const { text } = await renderApp();
+    await flush();
+    await act(async () => {
+      document.dispatchEvent(new CustomEvent(TOPBAR_LANGUAGE_EVENT, { detail: { language: 'en' } }));
+    });
+    await flush();
+    expect(text()).toContain('Welcome');
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!).language).toBe('en');
+  });
+
+  it('writes nothing to the core without a session', async () => {
+    const fetchMock = stubApi({ status: SIGNED_OUT });
+    const { container } = await renderApp({ path: '/anmelden' });
+    await flush();
+    const button = settingsButton(container);
+    if (button) {
+      await click(button);
+      const en = radio(container, 'vos-language', 'en');
+      if (en) await click(en);
+      await flush();
+    }
+    expect(calls(fetchMock)).not.toContain(PUT);
   });
 });

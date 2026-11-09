@@ -1,6 +1,7 @@
 // Package topbar serves GET /api/v1/topbar, the data of the shared top bar
 // <vos-topbar> (sdk/topbar.md, contract sdk/contracts/topbar.v1.json):
-// display name of the signed-in account, the module surfaces the account
+// display name and chosen language of the signed-in account, the module
+// surfaces the account
 // may see, the link to the administration area if the account holds an
 // administration right, and the counters of notifications, inbox and chat.
 //
@@ -76,11 +77,12 @@ type Module struct {
 	Rights []string
 }
 
-// Accounts tells the display name of an account.
+// Accounts tells display name and language of an account.
 type Accounts interface {
-	// DisplayName returns access.ErrUnauthenticated (possibly wrapped) if
-	// the account no longer exists.
-	DisplayName(ctx context.Context, accountID string) (string, error)
+	// Account reads both in one query. It returns
+	// access.ErrUnauthenticated (possibly wrapped) if the account no longer
+	// exists.
+	Account(ctx context.Context, accountID string) (Account, error)
 }
 
 // Rights tells whether an account holds a right (roles.Service).
@@ -298,7 +300,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	name, err := h.accounts.DisplayName(r.Context(), p.ID)
+	acc, err := h.accounts.Account(r.Context(), p.ID)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -314,7 +316,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, Response{
-		Account:  Account{DisplayName: name},
+		Account:  acc,
 		CoreURL:  h.coreURL,
 		Modules:  mods,
 		Admin:    admin,
@@ -355,6 +357,9 @@ type AdminEntry struct {
 // Account is what the bar shows of the signed-in account.
 type Account struct {
 	DisplayName string `json:"displayName"`
+	// Language is the language the account chose (i18n.Codes), left out
+	// while it has chosen none. The bar asks the page to follow it.
+	Language string `json:"language,omitempty"`
 }
 
 // ModuleEntry is one tile of the app grid.

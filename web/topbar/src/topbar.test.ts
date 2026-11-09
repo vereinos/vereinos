@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import './index';
 import { MESSAGES } from './i18n';
 import { BAR_HEIGHT, STYLES, TARGET_SIZE } from './styles';
-import { PROFILE_EVENT, REFRESH_MS, type VosTopbar } from './topbar';
+import { LANGUAGE_EVENT, PROFILE_EVENT, REFRESH_MS, type VosTopbar } from './topbar';
 
 const CORE = 'https://verein.example';
 
@@ -706,5 +706,53 @@ describe('texts', () => {
       const known = [...messages].some((m) => new RegExp(`^${m.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\{\w+\}\}/g, '.+')}$`).test(label));
       expect(known, label).toBe(true);
     }
+  });
+});
+
+describe('account language', () => {
+  function listen() {
+    const events: CustomEvent[] = [];
+    const listener = (e: Event) => events.push(e as CustomEvent);
+    document.addEventListener(LANGUAGE_EVENT, listener);
+    onTestFinished(() => document.removeEventListener(LANGUAGE_EVENT, listener));
+    return events;
+  }
+
+  it('fires once when the account language differs from the page', async () => {
+    const events = listen();
+    stubFetch(() => json({ ...DATA, account: { displayName: 'Erika', language: 'en' } }));
+    const bar = await mount();
+    expect(events).toHaveLength(1);
+    const e = events[0]!;
+    expect(e.detail).toEqual({ language: 'en' });
+    expect(e.bubbles).toBe(true);
+    expect(e.composed).toBe(true);
+    expect(e.cancelable).toBe(false);
+    expect(e.target).toBe(bar);
+    // The bar keeps following the page, not the account.
+    expect($(bar, '.sign-in')).toBeNull();
+    expect(visibleTexts(bar)).toContain('Imkerei');
+    // A page that does not follow is not asked again at the next load.
+    await bar.load();
+    expect(events).toHaveLength(1);
+  });
+
+  it.each([
+    ['the same language', { displayName: 'Erika', language: 'de' }, {}],
+    ['the same language in the lang attribute', { displayName: 'Erika', language: 'en' }, { lang: 'en' }],
+    ['no language', { displayName: 'Erika' }, {}],
+    ['an unknown code', { displayName: 'Erika', language: 'xx' }, {}],
+  ])('stays quiet with %s', async (_name, account, attrs) => {
+    const events = listen();
+    stubFetch(() => json({ ...DATA, account }));
+    await mount({ core: CORE, current: 'imkerei', ...attrs });
+    expect(events).toHaveLength(0);
+  });
+
+  it('stays quiet without a session', async () => {
+    const events = listen();
+    stubFetch(() => json({ error: 'unauthenticated' }, 401));
+    await mount();
+    expect(events).toHaveLength(0);
   });
 });
