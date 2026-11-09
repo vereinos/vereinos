@@ -142,11 +142,13 @@ export function parsePreview(v: unknown): Preview {
 }
 
 const UPLOAD_TIMEOUT_MS = 60_000;
+/** The core gives the AI 60 seconds (ai.CallTimeout); reading the file comes on top. */
+const SUGGEST_TIMEOUT_MS = 90_000;
 
 /** One multipart request; throws ApiError like apiCall. */
-async function send(path: string, form: FormData, signal?: AbortSignal): Promise<unknown> {
+async function send(path: string, form: FormData, signal?: AbortSignal, timeoutMs = UPLOAD_TIMEOUT_MS): Promise<unknown> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   const abort = () => controller.abort();
   signal?.addEventListener('abort', abort);
   try {
@@ -208,6 +210,55 @@ export async function runImport(file: File, sep: Separator, mapping: Mapping, di
   const data = await send('/members', uploadForm(file, sep, mapping, digest));
   if (!isRecord(data)) throw new ApiError(200, 'invalid_response');
   return { created: count(data.created), skipped: count(data.skipped) };
+}
+
+/** Whether the AI may suggest a mapping, and who would get the request. */
+export interface SuggestStatus {
+  available: boolean;
+  /** May be empty; then the host names the provider. */
+  recipient: string;
+  host: string;
+  /** ISO 3166 code or 'local' for a service in the club's own network. */
+  country: string;
+  thirdCountry: boolean;
+}
+
+/** Error codes of the AI suggestion with their own text. */
+export const SUGGEST_ERRORS = ['ai_unavailable', 'ai_busy', 'ai_timeout', 'ai_failed'] as const;
+
+export function parseSuggestStatus(v: unknown): SuggestStatus {
+  if (!isRecord(v) || v.available !== true) return { available: false, recipient: '', host: '', country: '', thirdCountry: false };
+  return {
+    available: true,
+    recipient: typeof v.recipient === 'string' ? v.recipient : '',
+    host: typeof v.host === 'string' ? v.host : '',
+    country: typeof v.country === 'string' ? v.country : '',
+    thirdCountry: v.third_country === true,
+  };
+}
+
+export async function getSuggestStatus(signal?: AbortSignal): Promise<SuggestStatus> {
+  return parseSuggestStatus(await apiCall('GET', `${BASE}/suggestion`, undefined, signal));
+}
+
+/**
+ * Asks the AI for a mapping of the file; nothing is stored. Without
+ * headerConfirmed every header the core does not know goes out as a
+ * placeholder. Only fields with a header of the file come back.
+ */
+export async function suggestMapping(file: File, sep: Separator, headerConfirmed: boolean, header: string[]): Promise<Mapping> {
+  const form = new FormData();
+  if (sep !== '') form.append('sep', sep);
+  if (headerConfirmed) form.append('header_confirmed', 'true');
+  form.append('file', file, file.name);
+  const data = await send('/members/suggestion', form, undefined, SUGGEST_TIMEOUT_MS);
+  if (!isRecord(data) || !isRecord(data.mapping)) throw new ApiError(200, 'invalid_response');
+  const out: Mapping = {};
+  for (const f of FIELDS) {
+    const h = data.mapping[f];
+    if (typeof h === 'string' && header.includes(h)) out[f] = h;
+  }
+  return out;
 }
 
 /** The stored state of the account, null without one (the core answers 200 null). */

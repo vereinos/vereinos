@@ -2111,6 +2111,25 @@
       "digest_mismatch": "The file has changed since the preview. Check the new preview.",
       "invalid_rows": "The file still holds errors. Check the new preview.",
       "generic": "That did not work. Please try again."
+    },
+    "ai": {
+      "title": "Map with AI",
+      "hint": "Only the column headers and the shape of at most 5 example values are sent to {{recipient}} ({{host}}, {{country}}), no values; names are replaced.",
+      "localNetwork": "own network",
+      "thirdCountry": "The country is outside the EU and the EEA.",
+      "headerConfirmed": "The first line holds column headers",
+      "headerConfirmedHint": "If you tick this, headers go to the AI readable unless they look like data; names of members are still replaced. Without the tick every header VereinOS does not know is replaced, and the AI maps only by the shape of the values.",
+      "suggest": "Get a suggestion",
+      "suggesting": "Getting a suggestion …",
+      "suggested": "AI suggestion",
+      "nothing": "The AI found no fitting column. The mapping stays as it is.",
+      "help": "What goes to the AI",
+      "error": {
+        "ai_unavailable": "The AI is not set up right now or not allowed for the import. Map the columns yourself.",
+        "ai_busy": "The AI is busy right now. Try again in a moment or map the columns yourself.",
+        "ai_timeout": "The AI did not answer in time. Try again or map the columns yourself.",
+        "ai_failed": "The AI gave no usable suggestion. Map the columns yourself."
+      }
     }
   },
   "ai": {

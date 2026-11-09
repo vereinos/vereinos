@@ -42,3 +42,11 @@ Der Test schickt einen festen Text ohne Personenbezug an den gespeicherten Diens
 - **Nicht erreichbar oder Fehler:** Adresse, Modell oder Schlüssel stimmen nicht, oder der Dienst lehnt ab, etwa weil das Guthaben aufgebraucht ist.
 - **Unerwartete Antwort:** Der Dienst hat geantwortet, aber nicht wie erwartet. Prüfe das Modell.
 - **Schlüssel nicht lesbar:** Nach einer Neuinstallation ohne die alten Schlüssel. Gib ihn neu ein und speichere.
+
+## Vorschlag beim Import {#import}
+
+Ist die Aufgabe „Import: Spalten einer Mitgliederliste zuordnen“ angehakt, zeigt der Import der Mitgliederliste im Schritt „Spalten zuordnen“ den Knopf „Vorschlag holen“. Erst der Knopf schickt etwas an die KI: die Spaltenüberschriften und von höchstens 5 Zeilen nur die Form der Werte (aus „Anna“ wird `Aaaa`), nie die Werte selbst.
+
+- **„Die erste Zeile enthält Spaltenüberschriften“:** Ohne Haken ersetzt VereinOS jede Überschrift, die es nicht kennt, durch einen Platzhalter; die KI ordnet dann nur nach der Form der Werte zu. Mit Haken gehen Überschriften wie „Mitgliedsnummer“ lesbar hinaus, sodass die KI mehr erkennt. Sieht die erste Zeile trotzdem nach Daten aus (etwa mit einem Datum), wird weiter alles ersetzt. Namen von Mitgliedern in Überschriften ersetzt VereinOS immer.
+- **„Vorschlag der KI“** steht an jedem Feld, das die KI vorbelegt hat, bis du es änderst. Felder, die die KI nicht nennt, bleiben, wie sie sind. Prüfe die Zuordnung: Übernommen wird erst, was du mit „Weiter“, in der Vorschau und beim Import bestätigst.
+- Ohne Antwort in 60 Sekunden, bei einem Fehler des Dienstes oder einer unbrauchbaren Antwort bleibt die Zuordnung unverändert; du ordnest die Spalten dann selbst zu.

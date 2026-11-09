@@ -145,10 +145,9 @@ func (s *Service) newClient(privateOnly bool) *http.Client {
 	}
 }
 
-// ErrAddressRefused means the address of the provider is not allowed:
-// plain http or country local to an address that is neither loopback nor
-// private, or any
-// link-local, multicast or unspecified address.
+// ErrAddressRefused means the address of the provider is not allowed: an
+// address that is neither loopback nor private over plain http or with
+// country local, or any link-local, multicast or unspecified address.
 var ErrAddressRefused = errors.New("ai: address of the provider not allowed")
 
 // allowedAddr reports whether a connection to a may be made; privateOnly

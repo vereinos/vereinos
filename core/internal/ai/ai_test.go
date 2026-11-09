@@ -31,7 +31,9 @@ var (
 	sampleMapping = `{"given_name":"Vorname","family_name":"Nachname","joined_on":"Eintritt"}`
 )
 
-func sampleInput() MappingInput { return MappingInput{Header: sampleHeader, Rows: sampleRows} }
+func sampleInput() MappingInput {
+	return MappingInput{Header: sampleHeader, Rows: sampleRows, HeaderConfirmed: true}
+}
 
 // Criterion 1: without a setup Run is ErrDisabled and no connection is
 // made; nor is anything audited.
@@ -151,7 +153,7 @@ func TestImportMappingPseudonymizesHeaders(t *testing.T) {
 	})
 	f.set(fk.URL+"/v1", "")
 	header := []string{"Vorname", "Status laut kasse@verein.example"}
-	got, err := f.svc.SuggestMapping(context.Background(), testActor, MappingInput{Header: header, Rows: [][]string{{"Anna", "aktiv"}}})
+	got, err := f.svc.SuggestMapping(context.Background(), testActor, MappingInput{Header: header, Rows: [][]string{{"Anna", "aktiv"}}, HeaderConfirmed: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +299,7 @@ func TestImportMappingHeaders(t *testing.T) {
 			[]string{`^Vorname$`, `^Status$`, `^⟨P[0-9]+⟩$`, `^⟨P[0-9]+⟩$`}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			p, err := mappingPrompt(MappingInput{Header: tc.header, Rows: tc.rows}, pseudo.New(tc.known...))
+			p, err := mappingPrompt(MappingInput{Header: tc.header, Rows: tc.rows, HeaderConfirmed: true}, pseudo.New(tc.known...))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -314,12 +316,115 @@ func TestImportMappingHeaders(t *testing.T) {
 	}
 }
 
+// Whether a person confirmed the header line: without, every unknown
+// header goes out as a placeholder; with, only Known values and headers of
+// a line that looks like data do.
+func TestImportMappingHeaderConfirmed(t *testing.T) {
+	peter := [][]string{{"Peter", "Schmidt"}, {"Paula", "Meier"}}
+	for name, tc := range map[string]struct {
+		in   MappingInput
+		want []string // patterns of the headers as sent
+	}{
+		"not confirmed": {MappingInput{Header: []string{"Mitgliedsname", "Eintritt"}, Rows: [][]string{{"Anna Müller", "01.02.2020"}}},
+			[]string{`^⟨P1⟩$`, `^Eintritt$`}},
+		"confirmed": {MappingInput{Header: []string{"Mitgliedsname", "Eintritt"}, Rows: [][]string{{"Anna Müller", "01.02.2020"}}, HeaderConfirmed: true},
+			[]string{`^Mitgliedsname$`, `^Eintritt$`}},
+		"confirmed names, known": {MappingInput{Header: []string{"Anna-Lena", "von Müller"}, Rows: peter, Known: []string{"Anna-Lena", "von Müller"}, HeaderConfirmed: true},
+			[]string{`^⟨P[0-9]+⟩$`, `^⟨P[0-9]+⟩$`}},
+		// The documented limit: names in a confirmed header line that
+		// the caller does not know go out as they are.
+		"confirmed names, not known": {MappingInput{Header: []string{"Anna-Lena", "von Müller"}, Rows: peter, HeaderConfirmed: true},
+			[]string{`^Anna-Lena$`, `^von Müller$`}},
+		"not confirmed names": {MappingInput{Header: []string{"Anna-Lena", "von Müller"}, Rows: peter},
+			[]string{`^⟨P[0-9]+⟩$`, `^⟨P[0-9]+⟩$`}},
+		"confirmed with a date": {MappingInput{Header: []string{"Anna", "01.02.1980"}, Rows: [][]string{{"Peter", "03.04.1975"}}, HeaderConfirmed: true},
+			[]string{`^⟨P[0-9]+⟩$`, `^⟨P[0-9]+⟩$`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, err := mappingPrompt(tc.in, pseudo.New(tc.in.Known...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var req struct{ Columns []struct{ Header string } }
+			if err := json.Unmarshal([]byte(p.user), &req); err != nil {
+				t.Fatal(err)
+			}
+			if len(req.Columns) != len(tc.want) {
+				t.Fatalf("%d columns, want %d", len(req.Columns), len(tc.want))
+			}
+			for i, want := range tc.want {
+				if sent := req.Columns[i].Header; !regexp.MustCompile(want).MatchString(sent) {
+					t.Fatalf("column %d sent %q, want %q", i, sent, want)
+				}
+			}
+		})
+	}
+}
+
+// Without the confirmation no unknown header is in the body sent to the
+// provider, and the answer maps back.
+func TestImportMappingUnconfirmedBody(t *testing.T) {
+	f := newFixture(t, Options{})
+	fk := newFake(t, func(body string) string {
+		return `{"family_name":"` + regexp.MustCompile(`⟨P[0-9]+⟩`).FindString(body) + `","joined_on":"Eintritt"}`
+	})
+	f.set(fk.URL+"/v1", "")
+	in := MappingInput{Header: []string{"Mitgliedsname", "Eintritt", "Bemerkung"}, Rows: [][]string{{"Anna Müller", "01.02.2020", "x"}}}
+	got, err := f.svc.SuggestMapping(context.Background(), testActor, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := fk.lastBody()
+	for _, v := range []string{"Mitgliedsname", "Bemerkung", "Anna", "Müller"} {
+		if strings.Contains(body, v) {
+			t.Fatalf("%q in request:\n%s", v, body)
+		}
+	}
+	if !strings.Contains(body, "Eintritt") {
+		t.Fatalf("known header missing:\n%s", body)
+	}
+	if got["family_name"] != "Mitgliedsname" || got["joined_on"] != "Eintritt" {
+		t.Fatalf("mapping %v", got)
+	}
+}
+
+// Allowed tells whether a task would go out, without sending or auditing
+// anything.
+func TestAllowed(t *testing.T) {
+	f := newFixture(t, Options{})
+	fk := newFake(t, fixed(sampleMapping))
+	ctx := context.Background()
+	if f.svc.Allowed(ctx, TaskImportMapping) {
+		t.Fatal("allowed without a setup")
+	}
+	f.set(fk.URL+"/v1", testAPIKey)
+	if !f.svc.Allowed(ctx, TaskImportMapping) {
+		t.Fatal("not allowed with a setup")
+	}
+	if f.svc.Allowed(ctx, "unknown.task") || f.svc.Allowed(ctx, testTask.id) {
+		t.Fatal("unknown task allowed")
+	}
+	// Another core key cannot decrypt the API key.
+	if other := f.service(Options{}, testKey(2)); other.Allowed(ctx, TaskImportMapping) {
+		t.Fatal("allowed with an unreadable key")
+	}
+	if _, err := f.st.DB().Exec(`UPDATE ai_settings SET tasks = '[]'`); err != nil {
+		t.Fatal(err)
+	}
+	if f.svc.Allowed(ctx, TaskImportMapping) {
+		t.Fatal("allowed without the task")
+	}
+	if f.dials.Load() != 0 || fk.requests.Load() != 0 || len(f.calls()) != 0 {
+		t.Fatalf("%d connections, %d requests, %d audit entries", f.dials.Load(), fk.requests.Load(), len(f.calls()))
+	}
+}
+
 // Known values of the input reach the Pseudonymizer of the call.
 func TestImportMappingKnown(t *testing.T) {
 	f := newFixture(t, Options{})
 	fk := newFake(t, fixed(`{}`))
 	f.set(fk.URL+"/v1", "")
-	in := MappingInput{Header: []string{"Vorname", "Beitrag Kowalczyk"}, Rows: [][]string{{"Anna", "12,00"}}, Known: []string{"Kowalczyk"}}
+	in := MappingInput{Header: []string{"Vorname", "Beitrag Kowalczyk"}, Rows: [][]string{{"Anna", "12,00"}}, Known: []string{"Kowalczyk"}, HeaderConfirmed: true}
 	if _, err := f.svc.SuggestMapping(context.Background(), testActor, in); err != nil {
 		t.Fatal(err)
 	}

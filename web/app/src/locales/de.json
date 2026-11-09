@@ -2111,6 +2111,25 @@
       "digest_mismatch": "Die Datei hat sich seit der Vorschau geändert. Prüfe die neue Vorschau.",
       "invalid_rows": "Die Datei enthält noch Fehler. Prüfe die neue Vorschau.",
       "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."
+    },
+    "ai": {
+      "title": "Mit KI zuordnen",
+      "hint": "Es werden nur Spaltenüberschriften und die Form von höchstens 5 Beispielwerten an {{recipient}} ({{host}}, {{country}}) gesendet, keine Werte; Namen werden ersetzt.",
+      "localNetwork": "eigenes Netz",
+      "thirdCountry": "Das Land liegt außerhalb von EU und EWR.",
+      "headerConfirmed": "Die erste Zeile enthält Spaltenüberschriften",
+      "headerConfirmedHint": "Hakst du das an, gehen Überschriften lesbar an die KI, wenn sie nicht nach Daten aussehen; Namen von Mitgliedern werden trotzdem ersetzt. Ohne Haken wird jede Überschrift ersetzt, die VereinOS nicht kennt, und die KI ordnet nur nach der Form der Werte zu.",
+      "suggest": "Vorschlag holen",
+      "suggesting": "Vorschlag wird geholt …",
+      "suggested": "Vorschlag der KI",
+      "nothing": "Die KI hat keine passende Spalte gefunden. Die Zuordnung bleibt, wie sie ist.",
+      "help": "Was an die KI geht",
+      "error": {
+        "ai_unavailable": "Die KI ist gerade nicht eingerichtet oder nicht für den Import freigegeben. Ordne die Spalten selbst zu.",
+        "ai_busy": "Die KI ist gerade ausgelastet. Versuche es gleich noch einmal oder ordne die Spalten selbst zu.",
+        "ai_timeout": "Die KI hat nicht rechtzeitig geantwortet. Versuche es noch einmal oder ordne die Spalten selbst zu.",
+        "ai_failed": "Die KI hat keinen brauchbaren Vorschlag geliefert. Ordne die Spalten selbst zu."
+      }
     }
   },
   "ai": {

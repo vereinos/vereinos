@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -105,6 +106,51 @@ func (s *Service) ImportKeys(ctx context.Context) (map[string]bool, error) {
 		return nil, fmt.Errorf("members: import keys: %w", err)
 	}
 	return keys, nil
+}
+
+// NamesIn returns the given and family names of all members, also of
+// those who left, that occur in one of texts without regard to case
+// (Unicode simple folding), each once. The list of all names lives only
+// in memory; what it returns is no more than the texts hold. It never
+// returns nil.
+func (s *Service) NamesIn(ctx context.Context, texts []string) ([]string, error) {
+	out := []string{}
+	folded := make([]string, 0, len(texts))
+	for _, t := range texts {
+		if t = strings.Map(foldRune, t); t != "" {
+			folded = append(folded, t)
+		}
+	}
+	if len(folded) == 0 {
+		return out, nil
+	}
+	rows, err := s.st.DB().QueryContext(ctx, `SELECT given_name, family_name FROM members`)
+	if err != nil {
+		return nil, fmt.Errorf("members: names: %w", err)
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	for rows.Next() {
+		var given, family string
+		if err := rows.Scan(&given, &family); err != nil {
+			return nil, fmt.Errorf("members: names: %w", err)
+		}
+		for _, name := range []string{given, family} {
+			name = strings.TrimSpace(name)
+			key := strings.Map(foldRune, name)
+			if name == "" || seen[key] {
+				continue
+			}
+			if slices.ContainsFunc(folded, func(t string) bool { return strings.Contains(t, key) }) {
+				seen[key] = true
+				out = append(out, name)
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("members: names: %w", err)
+	}
+	return out, nil
 }
 
 type querier interface {
