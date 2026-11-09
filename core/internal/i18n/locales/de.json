@@ -1,0 +1,104 @@
+{
+  "mail": {
+    "test": {
+      "subject": "VereinOS: Test-Mail",
+      "body": "Diese Nachricht bestätigt, dass VereinOS über dieses Postfach senden kann."
+    }
+  },
+  "dataexport": {
+    "title": "Auskunft über Ihre gespeicherten Daten",
+    "subtitle": "Auskunft nach Art. 15 DSGVO",
+    "club": "Verein",
+    "date": "Erstellt am",
+    "person": "Person",
+    "intro": "Diese Auskunft enthält alle Daten, die der Kern von VereinOS und die installierten Module über Sie gespeichert haben. Die Daten selbst liegen als Dateien in derselben ZIP-Datei; diese Seite erklärt, wozu sie dienen und wie lange sie bleiben.",
+    "overview": "Übersicht",
+    "part": "Teil",
+    "state": "Status",
+    "core": "Kern: Grunddaten (Konto, Mitgliedschaft, Prüfprotokoll)",
+    "noAccount": "Kein Konto – Module kennen diese Person nicht. Es wurde deshalb kein Modul gefragt.",
+    "processings": "Verarbeitungen",
+    "purpose": "Zweck",
+    "categories": "Datenarten",
+    "legalBasis": "Rechtsgrundlage",
+    "retention": "Frist",
+    "recipients": "Empfänger",
+    "recipientCats": "Empfängerkategorien",
+    "transfers": "Drittlandübermittlung",
+    "nothing": "Keine",
+    "country": "Land",
+    "recipient": "Empfänger",
+    "safeguard": "Garantie",
+    "details": "Details",
+    "cat": {
+      "internal": "Berechtigte Personen im Verein",
+      "core": "Kern von VereinOS",
+      "processor": "Auftragsverarbeiter",
+      "third_party": "Dritte in eigener Verantwortung",
+      "authority": "Behörden"
+    },
+    "sg": {
+      "adequacy": "Angemessenheitsbeschluss (Art. 45 DSGVO)",
+      "scc": "Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO)",
+      "bcr": "Verbindliche interne Datenschutzvorschriften (Art. 47 DSGVO)",
+      "derogation": "Ausnahme für bestimmte Fälle (Art. 49 DSGVO)"
+    },
+    "noRecords": "Zwecke/Fristen nicht verfügbar: Das Modul hat sein Verarbeitungsverzeichnis nicht geliefert.",
+    "files": "Dateien",
+    "fileName": "Name",
+    "filePath": "In der ZIP-Datei",
+    "data": "Daten in der ZIP-Datei",
+    "yourData": "Ihre Daten",
+    "record": "Verarbeitungsverzeichnis",
+    "noData": "Keine Daten aus diesem Modul in der ZIP-Datei.",
+    "rights": "Ihre Rechte",
+    "rightsText": "Sie haben das Recht auf Berichtigung (Art. 16 DSGVO), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) und Widerspruch (Art. 21). Außerdem können Sie sich bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77).",
+    "contact": "Kontakt",
+    "contactText": "Wenden Sie sich mit Fragen und Anträgen an den Vorstand des Vereins {{club}}.",
+    "contactAddress": "Adresse für Ihre Anfrage: {{address}}",
+    "status": {
+      "ok": "vollständig",
+      "error": "Fehler im Modul",
+      "invalid": "ungültige Antwort (Vertrag verletzt)",
+      "too_large": "zu groß",
+      "unreachable": "nicht erreichbar",
+      "files_incomplete": "Dateien unvollständig"
+    },
+    "errorCode": "Fehlercode",
+    "file": {
+      "too_large": "zu groß, nicht enthalten",
+      "files_incomplete": "nicht enthalten (Größe oder Prüfsumme stimmte nicht)",
+      "files_incomplete_core": "nicht enthalten (Datei fehlt oder Prüfsumme stimmte nicht)"
+    },
+    "section": {
+      "inbox": "Kern: Postfach",
+      "notifications": "Kern: Benachrichtigungen",
+      "push": "Kern: Push-Geräte",
+      "calendar": "Kern: Kalender",
+      "desk": "Kern: Schreibtisch und Kacheln",
+      "counters": "Kern: Zähler der oberen Leiste",
+      "email": "Kern: E-Mail"
+    },
+    "sstatus": {
+      "ok": "vollständig",
+      "error": "Fehler beim Lesen – nicht enthalten; der Vorstand gibt diese Daten auf Anfrage heraus",
+      "too_large": "zu groß, nicht enthalten",
+      "files_incomplete": "Dateien unvollständig"
+    },
+    "counts": "Anzahl",
+    "count": {
+      "deliveries": "Zustellungen an Sie",
+      "consent_events": "Ereignisse zur Einwilligung",
+      "notifications": "Benachrichtigungen",
+      "mutes": "Stummschaltungen",
+      "devices": "Geräte",
+      "push_queued": "wartende Push-Zustellungen (nicht in der ZIP-Datei, sie leben höchstens 24 Stunden)",
+      "events": "Termine nur für Sie",
+      "feeds": "Abo-Links",
+      "desk_tiles": "Kacheln des Schreibtischs",
+      "module_tiles": "Kachel-Daten aus Modulen",
+      "counters": "Zähler"
+    },
+    "noMailLog": "Der Kern führt kein Versandprotokoll je Person: Er speichert keine E-Mails an Sie und keine Empfängeradressen. Deshalb gibt es hierzu keine Datei. Änderungen an der Einrichtung des Vereinspostfachs stehen im Prüfprotokoll (Einträge mail.*) in core/person.json."
+  }
+}
