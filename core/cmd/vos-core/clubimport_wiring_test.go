@@ -319,3 +319,23 @@ func TestAISuggesterErrors(t *testing.T) {
 		}
 	})
 }
+
+// A failing read of the settings is an error with context, not "unavailable".
+func TestAiSuggesterStatusError(t *testing.T) {
+	st := storetest.New(t)
+	log, err := audit.New(st, audit.Options{Key: make([]byte, audit.KeySize)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := ai.New(st, log, ai.Options{Key: make([]byte, ai.KeySize)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := aiSuggester{svc}.Status(context.Background())
+	if err == nil || !strings.HasPrefix(err.Error(), "ai settings: ") || got.Available {
+		t.Fatalf("%+v %v", got, err)
+	}
+}

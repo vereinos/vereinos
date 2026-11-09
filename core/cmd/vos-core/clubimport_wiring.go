@@ -30,8 +30,11 @@ type aiSuggester struct{ svc *ai.Service }
 
 func (a aiSuggester) Status(ctx context.Context) (clubimport.SuggestStatus, error) {
 	st, ok, err := a.svc.Get(ctx)
-	if err != nil || !ok || !a.svc.Allowed(ctx, ai.TaskImportMapping) {
-		return clubimport.SuggestStatus{}, err
+	if err != nil {
+		return clubimport.SuggestStatus{}, fmt.Errorf("ai settings: %w", err)
+	}
+	if !ok || !a.svc.Allowed(ctx, ai.TaskImportMapping) {
+		return clubimport.SuggestStatus{}, nil
 	}
 	return clubimport.SuggestStatus{Available: true, Recipient: st.Recipient, Host: st.Host(), Country: st.Country,
 		ThirdCountry: ai.ThirdCountry(st.Country)}, nil

@@ -2114,7 +2114,7 @@
     },
     "ai": {
       "title": "Mit KI zuordnen",
-      "hint": "Es werden nur Spaltenüberschriften und die Form von höchstens 5 Beispielwerten an {{recipient}} ({{host}}, {{country}}) gesendet, keine Werte; Namen werden ersetzt.",
+      "hint": "Es werden nur Spaltenüberschriften und die Form von höchstens 5 Beispielwerten an {{recipient}} ({{host}}, {{country}}) gesendet, keine Werte; Namen von Mitgliedern werden ersetzt.",
       "localNetwork": "eigenes Netz",
       "thirdCountry": "Das Land liegt außerhalb von EU und EWR.",
       "headerConfirmed": "Die erste Zeile enthält Spaltenüberschriften",

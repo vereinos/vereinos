@@ -2114,7 +2114,7 @@
     },
     "ai": {
       "title": "Map with AI",
-      "hint": "Only the column headers and the shape of at most 5 example values are sent to {{recipient}} ({{host}}, {{country}}), no values; names are replaced.",
+      "hint": "Only the column headers and the shape of at most 5 example values are sent to {{recipient}} ({{host}}, {{country}}), no values; names of members are replaced.",
       "localNetwork": "own network",
       "thirdCountry": "The country is outside the EU and the EEA.",
       "headerConfirmed": "The first line holds column headers",

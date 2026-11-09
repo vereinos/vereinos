@@ -461,7 +461,7 @@ describe('AI suggestion in the import wizard', () => {
     const app = await toMapping(api);
     const section = aiSection(app.container)!;
     expect(section.textContent).toContain(
-      'Es werden nur Spaltenüberschriften und die Form von höchstens 5 Beispielwerten an Mistral AI SAS (api.mistral.ai, Frankreich) gesendet, keine Werte; Namen werden ersetzt.',
+      'Es werden nur Spaltenüberschriften und die Form von höchstens 5 Beispielwerten an Mistral AI SAS (api.mistral.ai, Frankreich) gesendet, keine Werte; Namen von Mitgliedern werden ersetzt.',
     );
     const box = section.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(box.checked).toBe(false);
@@ -539,6 +539,40 @@ describe('AI suggestion in the import wizard', () => {
       expect(allMapped(app.container)).toEqual(['Vorname', 'Nachname', 'Eintritt', 'Bemerkung', '']);
       expect(marked(app.container)).toEqual([]);
     }
+  });
+
+  it('tells calmly, not as an error, when the AI found no column', async () => {
+    const { api } = aiApi(AVAILABLE, () => jsonResponse({ mapping: {} }));
+    const app = await toMapping(api);
+    await click(button(app.container, 'Vorschlag holen'));
+    await flush();
+    const note = app.container.querySelector('[data-import-ai-note]')!;
+    expect(note.textContent).toBe('Die KI hat keine passende Spalte gefunden. Die Zuordnung bleibt, wie sie ist.');
+    expect(note.getAttribute('aria-live')).toBe('polite');
+    expect(note.className).not.toContain('text-error');
+    expect(message(app.container)).toBe('');
+    expect(allMapped(app.container)).toEqual(['Vorname', 'Nachname', 'Eintritt', '', '']);
+    // The next action clears the note.
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    expect(app.container.querySelector('[data-import-ai-note]')).toBeNull();
+  });
+
+  it('opens the mapping only once the AI status is known', async () => {
+    let answer!: (r: Response) => void;
+    const { api } = aiApi(AVAILABLE, () => jsonResponse({ mapping: {} }));
+    api.routes[STATUS] = () => new Promise<Response>((resolve) => (answer = resolve));
+    stub(api);
+    const app = await renderApp({ path: IMPORT_PATH });
+    await flush();
+    await chooseFile(app.container, csv());
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    expect(heading(app.container)).not.toBe('Spalten zuordnen');
+    await act(async () => answer(jsonResponse(AVAILABLE)));
+    await flush();
+    expect(heading(app.container)).toBe('Spalten zuordnen');
+    expect(aiSection(app.container)).not.toBeNull();
   });
 
   it('locks the button while the AI is asked', async () => {

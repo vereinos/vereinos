@@ -131,6 +131,10 @@ export function AdminImportPage() {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [aiStatus, setAiStatus] = useState<SuggestStatus | null>(null);
+  // Settles once the status is known, so step 2 opens with the AI part in place.
+  const aiStatusLoaded = useRef<Promise<void>>(Promise.resolve());
+  // A neutral outcome of the AI, not an error.
+  const [aiNote, setAiNote] = useState('');
   // Not part of the stored state: a person confirms it for each file.
   const [headerConfirmed, setHeaderConfirmed] = useState(false);
   const [aiFields, setAiFields] = useState<ReadonlySet<Field>>(new Set());
@@ -171,7 +175,7 @@ export function AdminImportPage() {
   // Without the AI, or if its status cannot be read, the wizard works as before.
   useEffect(() => {
     const controller = new AbortController();
-    getSuggestStatus(controller.signal).then(
+    aiStatusLoaded.current = getSuggestStatus(controller.signal).then(
       (st) => {
         if (!controller.signal.aborted) setAiStatus(st);
       },
@@ -186,6 +190,7 @@ export function AdminImportPage() {
 
   function goToStep(next: number) {
     setMessage('');
+    setAiNote('');
     setChoice((c) => ({ ...c, step: next }));
   }
 
@@ -195,6 +200,7 @@ export function AdminImportPage() {
     busyRef.current = true;
     setBusy(true);
     setMessage('');
+    setAiNote('');
     try {
       await action();
     } finally {
@@ -254,6 +260,7 @@ export function AdminImportPage() {
           if (!(stored && err instanceof ApiError && err.status === 400 && err.code === 'invalid')) throw err;
           p = await previewImport(file, choice.sep, null);
         }
+        await aiStatusLoaded.current;
         setPreview(p);
         setMappingError('');
         setAiFields(new Set());
@@ -312,7 +319,7 @@ export function AdminImportPage() {
         setMappingError('');
         setChoice((c) => ({ ...c, mapping: { ...c.mapping, ...m } }));
         setAiFields(new Set(fields));
-        if (fields.length === 0) setMessage(t('clubImport.ai.nothing'));
+        if (fields.length === 0) setAiNote(t('clubImport.ai.nothing'));
       } catch (err) {
         if (err instanceof ApiError && (SUGGEST_ERRORS as readonly string[]).includes(err.code)) {
           setMessage(t(`clubImport.ai.error.${err.code}`));
@@ -519,6 +526,9 @@ export function AdminImportPage() {
                     {suggesting ? t('clubImport.ai.suggesting') : t('clubImport.ai.suggest')}
                   </Button>
                 </div>
+                <p aria-live="polite" aria-atomic="true" className="text-body-medium text-on-surface-variant empty:hidden" data-import-ai-note="">
+                  {aiNote}
+                </p>
                 <HelpLink href={helpHref('ki', 'import')}>{t('clubImport.ai.help')}</HelpLink>
               </section>
             )}
