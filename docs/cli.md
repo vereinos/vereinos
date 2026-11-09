@@ -1,6 +1,6 @@
 # Kommandozeile `vos`
 
-Mit `vos` pflegt die Administration Mitglieder und Rollen auch im Terminal, gleichwertig zur Oberfläche. `vos` nutzt dieselbe HTTP-API des Kerns wie die Oberfläche (siehe [Architektur](architektur.md), Abschnitt 3); die Rechte prüft allein der Kern. Die CLI braucht nur die Go-Standardbibliothek und spricht keine Kern-Pakete außer `version` und `manifest` an.
+Mit `vos` pflegt die Administration Mitglieder und Rollen auch im Terminal, gleichwertig zur Oberfläche. `vos` nutzt dieselbe HTTP-API des Kerns wie die Oberfläche (siehe [Architektur](architektur.md), Abschnitt 3); die Rechte prüft allein der Kern. Die CLI braucht nur die Go-Standardbibliothek und nutzt aus dem Kern nur die Pakete `version`, `manifest` und `stand` (Format und Vergleich der [Stand-Datei](stand.md)); alle drei importieren keine weiteren Kern-Pakete.
 
 Module installieren und starten gehört nicht zu `vos`, sondern zum eigenen Programm `vos-supervisor`, dem einzigen mit Zugriff auf Docker: siehe [Supervisor](supervisor.md).
 
@@ -42,6 +42,8 @@ Antwortet der Kern mit `403 reauth_required`, fragt `vos` nach einem Code aus de
 | `vos roles rights` | Rechtekatalog |
 | `vos roles assign <rolle> <principal>` | vergibt eine Rolle an ein Konto |
 | `vos roles unassign <rolle> <principal>` | entzieht sie |
+| `vos stand show [--out <datei>]` | holt den [Stand](stand.md) des Kerns (Versionen, Module, Konfiguration, Rollen; ohne Geheimnisse und personenbezogene Daten), Rechte `core.system.read` und `core.roles.read`; ohne `--out` nach stdout, `--out` legt die Datei mit `0600` neu an und überschreibt nie. Erreicht der Kern den Supervisor nicht, gibt es keinen Stand (Exit-Code 1) |
+| `vos stand diff <a.json> <b.json>` | vergleicht zwei Stand-Dateien offline, ohne Anmeldung und ohne `--url`: eine Zeile je Unterschied (`~ pfad: alt -> neu`, `- pfad: wert` nur in a, `+ pfad: wert` nur in b). Exit-Code wie `diff`: `0` gleich, `1` verschieden, `2` falscher Aufruf oder ungültige Datei |
 | `vos export members\|roles\|role-assignments\|calendar [--format xlsx\|csv\|json\|vcard\|ics] [--columns a,b] [--status active\|left\|all] [--sep ','\|';'\|tab] [--lang de\|en] [--out <datei>]` | lädt dieselbe Datei wie der [Export](export.md#kommandozeile-vos-export) im Browser: Standard CSV mit der Vorauswahl an Spalten, ohne `--out` nach stdout (XLSX nur mit `--out`); `--out` legt die Datei mit `0600` neu an, überschreibt nie und löscht sie, wenn der Download abbricht |
 | `vos import members --file <datei> [--sep ','\|';'\|tab] [--map feld=Spalte]… [--dry-run]` | importiert eine Mitgliederliste (CSV oder XLSX) wie der [Import-Assistent](import.md#kommandozeile-vos-import-members): zeigt auf stderr Zuordnung, Zusammenfassung und Fehler (Zeile, Feld, Code, nie Zellinhalte) und importiert nur ohne Fehler; `--dry-run` endet nach der Vorschau |
 
@@ -49,7 +51,7 @@ Optionen dürfen auch nach den Argumenten stehen. Mitgliederdaten gibt `vos` nur
 
 ## Fehler und Exit-Codes
 
-`0` Erfolg, `1` Fehler vom Kern oder Netz, `2` falscher Aufruf. `vos version` (oder `--version`) zeigt die Version, `vos help` (oder `-h`, `--help`) die Hilfe auf stdout mit Exit-Code 0; ohne Argumente oder bei einem unbekannten Befehl erscheint die Hilfe auf stderr mit Exit-Code 2 (ein unbekannter Befehl endet auch bei `vos-core` und `vos-supervisor` so). Fehler des Kerns erscheinen als Meldung, etwa `401` als „not signed in, run vos login“, `403` (fehlendes Recht, mit dem Hinweis, die Administration zu fragen), `409 last_admin` (die letzte Administration bliebe ohne Rolle oder träte aus, siehe [Immer ein Admin](rollen.md#immer-ein-admin)), `400` mit den betroffenen Feldern und ihren Codes, `429` mit der Wartezeit aus `Retry-After`. Die Texte der CLI sind englisch.
+`0` Erfolg, `1` Fehler vom Kern oder Netz, `2` falscher Aufruf (`vos stand diff`: `1` heißt „verschieden“, siehe oben). `vos version` (oder `--version`) zeigt die Version, `vos help` (oder `-h`, `--help`) die Hilfe auf stdout mit Exit-Code 0; ohne Argumente oder bei einem unbekannten Befehl erscheint die Hilfe auf stderr mit Exit-Code 2 (ein unbekannter Befehl endet auch bei `vos-core` und `vos-supervisor` so). Fehler des Kerns erscheinen als Meldung, etwa `401` als „not signed in, run vos login“, `403` (fehlendes Recht, mit dem Hinweis, die Administration zu fragen), `409 last_admin` (die letzte Administration bliebe ohne Rolle oder träte aus, siehe [Immer ein Admin](rollen.md#immer-ein-admin)), `400` mit den betroffenen Feldern und ihren Codes, `429` mit der Wartezeit aus `Retry-After`. Die Texte der CLI sind englisch.
 
 ## API
 

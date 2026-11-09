@@ -152,6 +152,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] KI-Gateway Teil b: Admin-Oberfläche (#26) – 3db080d – Zugang (neues Recht core.ai.manage für Admins; /api/v1/ai mit frischer Bestätigung), Nutzerdaten/Geheimnis (API-Key bleibt nur bei gleichem Origin, nur ASCII-Hosts – Unicode-Umgehung behoben; Altzeilen mit Nicht-ASCII-Host gesperrt)
 - [ ] Sammeljob Imkerei-Karte, SDK-Testpaket, Chat-Dateien – 759f371 – Zugang (Chat /vos über sdk/vosauth.CallGuard mit IssuerFrom; Konformtest prüft Ablehnung gefälschter Token), Deployment (Dockerignore-Ausschlüsse für vosauthtest/fakecore, Wächter-Test)
 - [ ] KI-Gateway Teil c: Zuordnungsvorschlag im Import – 0bba145 – Nutzerdaten (Überschriften der Importdatei an den KI-Anbieter nur pseudonymisiert; ohne Kopfzeilen-Bestätigung alle unbekannten als Platzhalter; members.NamesIn nur im Speicher; Prüfprotokoll ai.call)
+- [ ] Stand-Datei (#18) – ff8acad – Zugang und Rechte (access.go, core.roles.read für /api/v1/stand)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -254,7 +255,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Chat Teil 3b-ii: Ungelesen-Summe in der oberen Leiste – Kern-Vertrag `POST /api/v1/module/counters` (`core.counters.write`, `provides.counters: ["chat"]`, bis 500 `{subject, unread}` je Aufruf, immer 202 mit Mindestzeit, nur eigene Pseudonyme, 7 Tage), Kern-Paket nach Vorbild `tiles`, SDK-Doku/Schema; Chat meldet höchstens alle 5 s je Konto bei Änderung (Entwurf in factory/jobs/chat-ungelesen-e20b/spec.md, „Später“) (job chat-zaehler-948c)
 - [x] Chat: Folgen aus chat-zaehler-948c (niedrig) – `confirmed` in `internal/counter` vergisst Kennungen mit 0 bzw. gelöschte Konten nicht (im vollen Durchlauf zurücksetzen); `context canceled` beim Herunterfahren nicht als ERROR loggen; `Retry-After` auch als HTTP-Datum; Kern: `visible` je Konto im Aufruf merken statt je Treffer (Module mit `provides.rights`); Kriterium 11 von Hand (zwei Konten, Zähler in der Leiste, am besten auf der Test-VM); Abzeichen in offenem Chat-Tab aktualisieren (job sammel-chat-folgen-dd3a)
 - [ ] Chat: Rest aus chat-zaehler-948c – Kern: `visible` je Konto im Aufruf merken statt je Treffer (Module mit `provides.rights`); Kriterium 11 von Hand (zwei Konten, Zähler in der Leiste, am besten auf der Test-VM); Abzeichen im offenen Chat-Tab aktualisieren – braucht einen dokumentierten Auffrisch-Weg in `web/topbar`/`sdk/topbar.md` (`refresh()` oder Ereignis)
-- [ ] Chat Teil 3c: Suche mit SQLite FTS5 in den eigenen Gesprächen
+- [~] Chat Teil 3c: Suche mit SQLite FTS5 in den eigenen Gesprächen (job chat-suche-a6a5)
 - [ ] Chat Teil 3d: Gruppen aus Rollen und Abgleich bei Austritt bzw. Sperre
 - [ ] Chat: Einstellungen für Admins (Löschfrist, kürzere Frist je Gruppe, Kontingente)
 - [ ] Release: Images `codeberg.org/oerm/vereinos-chat` und `vereinos-imkerei` bauen und veröffentlichen (Mensch), bevor ein `.deb` sie im Katalog anbietet
@@ -270,7 +271,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Supervisor: Backup und Wiederherstellung (Kern + Module), verschlüsselt (#17) (job supervisor-backup-edc6)
 - [x] Backup: Zeitplan – systemd-Timer für `vos-core backup create` und `vos-supervisor backup create <id>` je Modul, mit Rotation (`--keep-days`), ins Debian-Paket aufnehmen; Hinweis im Einrichtungsassistenten, Empfängerschlüssel anzulegen (job backup-timer-paket-e715)
 - [ ] Backup: harmloser Gegentest – Modul-Archiv mit `RESET ROLE` und einer Superuser-Abfrage (z. B. `CREATE ROLE`) muss mit Exit 1 scheitern, Daten unverändert, `<name>_restore` gelöscht; dazu Test der Wiederholung bei fehlender Postfach-PDF (Befunde niedrig aus supervisor-backup-edc6)
-- [ ] Betrieb: „Stand“-Datei (Versionen + Konfiguration), `vos stand diff test prod` (#18)
+- [x] Betrieb: „Stand“-Datei (Versionen + Konfiguration), `vos stand diff test prod` (#18) (job stand-datei-6943)
+Kleinkram Stand-Datei: Usage-Zeile core/cmd/vos/main.go:65 umbrechen (105 Zeichen); 403-Meldung könnte nötige Rechte nennen
 - [ ] Betrieb: Transport Test → Produktion mit Freigabe, Backup vorher, Gesundheitsprüfung und automatischem Rollback (#19)
 - [ ] Betrieb: Updates von Kern und Modulen mit signierten Images (#20)
 - [ ] Oberfläche: Web-Terminal (xterm) in eine BusyBox-Admin-Shell, nur Admins mit zweitem Faktor, protokolliert (#21)
@@ -316,7 +318,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] KI-Gateway Teil c (#26/#27): Anbindung im Import-Assistenten – **Pflicht vor der Anbindung** (Security-Review ki-gateway-8388 Runde 3): ein Mensch bestätigt „erste Zeile ist Kopfzeile“ (oder Import erkennt es ohne KI), sonst gehen alle unbekannten Überschriften als Platzhalter hinaus; Aufrufer füllt `Known` mit bekannten Mitgliedsnamen; Beispiel der Grenze in docs/datenschutz/ki.md korrigieren (`Anna-Lena;von Müller` über `Peter;Schmidt`); Kommentar zu ErrAddressRefused in provider.go glätten (job ki-import-anbindung-3a52)
 - [ ] KI/Import: Später aus ki-import-anbindung-3a52 – Ratenbegrenzung pro Konto für KI-Aufrufe; members.NamesIn ohne Volllesen aller Mitglieder; Unicode-Normalisierung (NFC) der Namen beim Ersetzen (bräuchte x/text oder eigene Lösung); XLSX-Leser und CLI für den Import; eigenes Recht „KI nutzen“ erwägen; HelpLink-Klickfläche < 48 px (gemeinsame Komponente)
 - [x] Import-Assistent: CSV/XLSX hochladen, KI schlägt Spaltenzuordnung vor, Vorschau mit Fehlern, Mensch bestätigt (#27) (job import-assistent-66f4)
-- [ ] Import-Assistent Teil b (#27): KI-Vorschlag der Zuordnung über das KI-Gateway (#26), XLSX-Leser, CLI `vos import members`, vorhandene Mitglieder aktualisieren, weitere Datenarten (aus import-assistent-66f4)
+- [~] Import-Assistent Teil b (#27): KI-Vorschlag der Zuordnung über das KI-Gateway (#26), XLSX-Leser, CLI `vos import members`, vorhandene Mitglieder aktualisieren, weitere Datenarten (aus import-assistent-66f4) (job import-xlsx-cli-8880)
 - [x] DSGVO: **Entscheidung Maintainer** – Sperre gegen Wiederanlage auf Antrag gelöschter Personen beim Import (z. B. Hash aus Name+Eintritt mit Frist; ist selbst eine Verarbeitung personenbezogener Daten, Art. 17 Abs. 3/Art. 6 abwägen) (aus import-assistent-66f4) – erledigt durch Entscheidung 2026-11-09: keine Sperre, Entscheidung beim Import
 - [x] Export-Assistent: alle Daten als CSV/JSON/XLSX, vCard für Kontakte (#28) (job export-assistent-26b3)
 - [x] Export-Assistent Teil b (#28): XLSX (nur Standardbibliothek oder begründete Abhängigkeit), Rollen und Kalender als Datenarten, CLI `vos export members`, eigenes Recht `core.data.export` erwägen (aus export-assistent-26b3) (job export-xlsx-rollen-6066)
