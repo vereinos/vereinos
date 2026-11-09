@@ -164,7 +164,10 @@ describe('import wizard', () => {
     await flush();
     expect(heading(app.container)).toBe('Datei wählen');
     expect(progress(app.container)).toBe('Schritt 1 von 3');
-    expect(app.text()).toContain('Höchstens 2 MB, 5000 Zeilen und 50 Spalten.');
+    expect(app.text()).toContain('Höchstens 2 MiB, 5000 Zeilen und 50 Spalten.');
+    expect(app.text()).toContain('Hast du jemanden auf Antrag gelöscht, nimm ihn vorher aus der Datei.');
+    expect(app.container.querySelector('[data-import-file]')?.getAttribute('role')).toBe('status');
+    expect(app.container.querySelector('[data-import-file]')?.textContent).toBe('');
     expect(app.text()).toContain('speichert sie nicht');
     expect(app.container.querySelector<HTMLInputElement>('input[type="file"]')?.accept).toBe('.csv,text/csv');
     expect(app.container.querySelector<HTMLInputElement>('input[name="vos-import-sep"]:checked')?.value).toBe('auto');
@@ -262,10 +265,11 @@ describe('import wizard', () => {
       ['5', 'ganze Zeile', 'Diese Person steht mehrmals in der DateiErika · Muster · 01.02.2020'],
       ['6', 'Austritt', 'Unbekannter FehlerOtto'],
     ]);
+    expect(app.text()).toContain('Trennzeichen und Zuordnung bleiben dabei erhalten.');
     expect(hasButton(app.container, 'Importieren')).toBe(false);
     await click(button(app.container, 'Andere Datei wählen'));
     expect(heading(app.container)).toBe('Datei wählen');
-    expect(app.container.querySelector('[data-import-file]')).toBeNull();
+    expect(app.container.querySelector('[data-import-file]')?.textContent).toBe('');
   });
 
   it('confirms before the import, stays when cancelled and shows the result', async () => {

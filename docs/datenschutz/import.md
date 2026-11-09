@@ -16,6 +16,8 @@ Der Assistenten-Stand enthält keine Datei, keine Namen und keine Kennungen von 
 
 **Datensparsamkeit:** Übernommen werden nur die fünf Felder des Registers, jedes nur aus der Spalte, die die Person ausdrücklich zuordnet; alles andere in der Datei bleibt außen vor. Bereits über die Löschfrist hinaus ausgetretene Personen werden abgewiesen. Vorhandene Mitglieder werden nicht geändert.
 
+**Löschung auf Antrag (Art. 17):** Der Kern merkt sich gelöschte Personen nicht, auch nicht als Kennung. Eine alte Liste, die eine auf Antrag gelöschte Person noch enthält, würde sie beim Import wieder anlegen. Wer importiert, muss die Quelldatei vorher um solche Personen bereinigen; der Assistent weist im ersten Schritt darauf hin.
+
 **Zugriff:** nur mit `core.members.write`, das auch das Anlegen einzelner Mitglieder erlaubt, und für den Import selbst mit einer frisch bestätigten Sitzung (zweiter Faktor), weil viele Datensätze auf einmal entstehen. Module sind nicht beteiligt; der Kern ruft kein Modul auf.
 
 **Prüfprotokoll:** Je übernommenem Mitglied `member.create` mit dem Detail `source=import`, einmal `import.members` (Auslöser `user/<konto-id>`, Details `count_created`, `count_skipped`, `columns`, `rows`), in derselben Transaktion wie der Import. Nie Namen, Daten oder Dateinamen. Vorschau und Assistenten-Stand schreiben nichts. Siehe [Prüfprotokoll](pruefprotokoll.md).

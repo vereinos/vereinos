@@ -349,6 +349,7 @@ export function AdminImportPage() {
         {step === 0 && (
           <>
             {resumed && !file && <p className="text-body-large">{t('clubImport.file.again')}</p>}
+            <p className="text-body-medium text-on-surface-variant">{t('clubImport.file.erased')}</p>
             <div className="flex flex-col gap-2">
               <label htmlFor={ids.file} className="text-title-small text-on-surface-variant">
                 {t('clubImport.file.label')}
@@ -366,11 +367,10 @@ export function AdminImportPage() {
               <p id={ids.fileHint} className="text-body-medium text-on-surface-variant">
                 {t('clubImport.file.hint')}
               </p>
-              {file && !fileError && (
-                <p className="text-body-large wrap-anywhere" data-import-file="">
-                  {t('clubImport.file.chosen', { name: file.name })}
-                </p>
-              )}
+              {/* Always rendered: a live region inserted together with its text is often not announced. */}
+              <p role="status" className="text-body-large wrap-anywhere empty:hidden" data-import-file="">
+                {file && !fileError ? t('clubImport.file.chosen', { name: file.name }) : ''}
+              </p>
               {fileError && (
                 <p id={ids.fileError} className="text-body-small text-error">
                   {fileError}

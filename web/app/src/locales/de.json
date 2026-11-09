@@ -1928,13 +1928,14 @@
       "title": "Datei wählen",
       "intro": "Übernimm deine Mitgliederliste aus Excel, LibreOffice, OpenJVerein oder einem Export von VereinOS. Die erste Zeile der Datei muss die Spaltenüberschriften enthalten.",
       "label": "CSV-Datei",
-      "hint": "Höchstens 2 MB, 5000 Zeilen und 50 Spalten. Die Datei bleibt in deinem Browser; der Kern prüft sie nur und speichert sie nicht.",
+      "hint": "Höchstens 2 MiB, 5000 Zeilen und 50 Spalten. Die Datei bleibt in deinem Browser; der Kern prüft sie nur und speichert sie nicht.",
       "chosen": "Gewählt: {{name}}",
+      "erased": "Hast du jemanden auf Antrag gelöscht, nimm ihn vorher aus der Datei. Sonst legt der Import ihn wieder an, etwa aus einer alten Liste.",
       "again": "Wähle die Datei noch einmal. Trennzeichen und Zuordnung sind gespeichert, die Datei nicht.",
       "required": "Wähle eine CSV-Datei.",
       "type": "Nur CSV-Dateien (.csv) lassen sich importieren. In Excel: Speichern unter → CSV.",
       "empty": "Die Datei ist leer.",
-      "size": "Die Datei ist größer als 2 MB. Teile sie auf mehrere Dateien auf."
+      "size": "Die Datei ist größer als 2 MiB. Teile sie auf mehrere Dateien auf."
     },
     "sep": {
       "label": "Trennzeichen",
@@ -1978,7 +1979,7 @@
       "nothing": "In der Datei ist niemand, der nicht schon im Verein ist.",
       "confirmHint": "Vor dem Import bestätigst du dich, falls deine letzte Bestätigung schon etwas her ist. Der Import steht im Prüfprotokoll.",
       "errorsTitle": "Fehler",
-      "errorsIntro": "Korrigiere diese Zeilen in deiner Datei und wähle sie danach noch einmal. Importieren geht erst ohne Fehler.",
+      "errorsIntro": "Korrigiere diese Zeilen in deiner Datei und wähle sie danach noch einmal; Trennzeichen und Zuordnung bleiben dabei erhalten. Importieren geht erst ohne Fehler.",
       "line": "Zeile",
       "field": "Feld",
       "problem": "Problem und Inhalt der Zeile",

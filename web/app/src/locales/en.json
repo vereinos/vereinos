@@ -1928,13 +1928,14 @@
       "title": "Choose a file",
       "intro": "Take over your member list from Excel, LibreOffice, OpenJVerein or an export of VereinOS. The first row of the file must hold the column headers.",
       "label": "CSV file",
-      "hint": "At most 2 MB, 5000 rows and 50 columns. The file stays in your browser; the core only checks it and does not store it.",
+      "hint": "At most 2 MiB, 5000 rows and 50 columns. The file stays in your browser; the core only checks it and does not store it.",
       "chosen": "Chosen: {{name}}",
+      "erased": "If you erased someone on request, remove them from the file first. Otherwise the import creates them again, for example from an old list.",
       "again": "Choose the file once more. Separator and mapping are saved, the file is not.",
       "required": "Choose a CSV file.",
       "type": "Only CSV files (.csv) can be imported. In Excel: Save as → CSV.",
       "empty": "The file is empty.",
-      "size": "The file is larger than 2 MB. Split it into several files."
+      "size": "The file is larger than 2 MiB. Split it into several files."
     },
     "sep": {
       "label": "Separator",
@@ -1978,7 +1979,7 @@
       "nothing": "Everyone in the file is in the club already.",
       "confirmHint": "Before the import you confirm it is you, if your last confirmation was a while ago. The import is recorded in the audit log.",
       "errorsTitle": "Errors",
-      "errorsIntro": "Correct these rows in your file and choose it once more. You can import once there are no errors.",
+      "errorsIntro": "Correct these rows in your file and choose it once more; separator and mapping are kept. You can import once there are no errors.",
       "line": "Row",
       "field": "Field",
       "problem": "Problem and content of the row",

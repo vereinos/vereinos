@@ -48,6 +48,8 @@ Eine Spalte `id` wird nie übernommen; jedes Mitglied bekommt eine neue ID. Der 
 
 **Duplikate:** Zwei Zeilen sind dieselbe Person, wenn Vorname, Nachname (Groß- und Kleinschreibung nach Unicode gefaltet, Leerraum zusammengefasst) und Eintritt gleich sind. Steht eine Person mehrmals in der Datei, ist jede weitere Zeile ein Fehler (`duplicate_in_file`, Feld „ganze Zeile“). Ist sie schon im Register, wird die Zeile als „bereits vorhanden“ übersprungen, kein Fehler; vorhandene Mitglieder werden nie geändert.
 
+**Auf Antrag gelöschte Personen:** Nach einer Löschung auf Antrag (Art. 17 DSGVO) bleibt im Register keine Spur der Person. Steht sie noch in der Quelldatei, etwa in einer alten Liste oder einem früheren Export, zählt die Vorschau sie als „neu“ und der Import legt sie wieder an. Die Quelldatei ist deshalb vor dem Import um solche Personen zu bereinigen; der Assistent weist im Schritt „Datei wählen“ darauf hin.
+
 ## Ganz oder gar nicht
 
 Die Vorschau antwortet mit einem `digest`: SHA-256 über die Zuordnung und die zugeordneten, getrimmten Werte aller Zeilen. Der Import schickt Datei, Zuordnung und `digest` noch einmal; der Kern prüft alles neu und importiert nur, wenn der `digest` gleich ist (sonst `409 digest_mismatch`) und keine Zeile einen Fehler hat (sonst `422 invalid_rows`). So läuft genau das, was der Mensch in der Vorschau bestätigt hat ([Architektur](architektur.md), Abschnitt 5). Spalten ohne Feld und das Trennzeichen gehen nicht in den `digest` ein, solange die gelesenen Werte gleich bleiben.
