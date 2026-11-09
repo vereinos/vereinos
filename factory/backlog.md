@@ -138,6 +138,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] SBOM und Signatur (#30, Teil b) – 8324363 – Deployment und Lieferkette (CycloneDX-SBOMs im Release und in den Modul-Images, Generator packaging/sbom; scripts/release-sign mit ssh-keygen -Y sign; packaging/allowed_signers mit dem öffentlichen Release-Schlüssel SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE; Installations-/Update-Anleitung mit expliziter Paketzeile, TestInstallGuide; SECURITY.md Widerruf)
 - [ ] Sammeljob: vos-core help, Austritt-Folgen – 772d207 – Zugang (RecoveredHook: Einlösen nach eingetragenem Austritt gelingt ohne admin statt 500; vos-core: help nach Unterbefehl ist Argument)
 - [ ] i18n Teil b (#12) – 9310a52 – Deployment (scripts/check prüft alle vier Oberflächen mit i18ncheck; Topbar-Skript sdk/topbar.v1.js enthält alle Sprachen, Platzhalter jetzt {{x}} – Module, die eigene Texte an die Leiste geben, prüfen)
+- [ ] Export-Assistent: Mitgliederliste (#28, Teil a) – 9a30ef3 – Migration (0032 export_wizard mit Kaskade auf accounts, 90 Tage), Nutzerdaten (Export der Mitgliederliste CSV/JSON/vCard mit core.members.read + frischer Bestätigung, Prüfprotokoll export.members ohne Namen, CSV-Formelschutz; Stand des Assistenten in Auskunft und Verzeichnis)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -292,7 +293,9 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Browserprüfung: Prüfseite `/verwaltung/verarbeitungsverzeichnis` als Ablauf in `web/e2e/flows/core/` (aus dsgvo-verzeichnis-0027) (job kern-auskunft-ohne-404-a287)
 - [ ] KI-Gateway: Aufgaben statt Modelle, Anbieter lokal (llama.cpp) und Cloud austauschbar, Pseudonymisierung vor dem Versand (#26)
 - [ ] Import-Assistent: CSV/XLSX hochladen, KI schlägt Spaltenzuordnung vor, Vorschau mit Fehlern, Mensch bestätigt (#27)
-- [~] Export-Assistent: alle Daten als CSV/JSON/XLSX, vCard für Kontakte (#28) (job export-assistent-26b3)
+- [x] Export-Assistent: alle Daten als CSV/JSON/XLSX, vCard für Kontakte (#28) (job export-assistent-26b3)
+- [ ] Export-Assistent Teil b (#28): XLSX (nur Standardbibliothek oder begründete Abhängigkeit), Rollen und Kalender als Datenarten, CLI `vos export members`, eigenes Recht `core.data.export` erwägen (aus export-assistent-26b3)
+- [ ] Export-Assistent Teil c (#28): Moduldaten über einen SDK-Vertrag (aus export-assistent-26b3)
 - [ ] MCP-Gateway: Kern als MCP-Server mit OAuth, Module melden Werkzeuge im Manifest an; Pfad `/mcp` im SPA-Fallback von `core/internal/webui` reservieren (#29)
 - [x] Sicherheit: SBOM (CycloneDX) und Signatur je Release (CRA), dazu Lizenzhinweise der Fremdteile (u. a. LICENSE-3RD-PARTY aus modernc.org/sqlite und modernc.org/libc) in den Release-Notices – vor dem ersten ausgelieferten Binary (#30) (job sbom-release-09c8)
 
