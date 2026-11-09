@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/ai"
 	"codeberg.org/oerm/vereinos/core/internal/backchannel"
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/counters"
@@ -348,6 +349,8 @@ func testBackchannelAllowlist(t *testing.T, f *backFixture) {
 		{"DELETE", oidc.JWKSPath, "", nil},
 		{"GET", "/api/v1/module", "", nil},
 		{"GET", "/api/v1/notifications", "", nil},
+		{"GET", ai.Prefix, "", nil},
+		{"POST", ai.TestPath, "", nil},
 	} {
 		// The main handler answers these for an admin.
 		for _, extra := range [][]func(*http.Request){nil, {f.withSession(), header("X-Forwarded-For", "203.0.113.9"), header("Origin", "http://localhost:8300")}} {
@@ -359,6 +362,9 @@ func testBackchannelAllowlist(t *testing.T, f *backFixture) {
 	}
 	if r := f.main("GET", "/api/v1/members", nil, f.withSession()); r.status != http.StatusOK {
 		t.Fatalf("main handler: members for the admin: %d", r.status)
+	}
+	if r := f.main("GET", ai.Prefix, nil, f.withSession()); r.status != http.StatusOK || !strings.Contains(r.body, `"configured":false`) {
+		t.Fatalf("main handler: AI setup for the admin: %d %s", r.status, r.body)
 	}
 }
 

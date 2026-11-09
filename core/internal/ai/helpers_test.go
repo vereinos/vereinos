@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -75,14 +76,15 @@ func (f *fixture) service(opts Options, key []byte) *Service {
 		f.t.Fatal(err)
 	}
 	s.dialHook = func(string, string) { f.dials.Add(1) }
-	// No test resolves names over the network.
+	// No test resolves names over the network. Like DNS, the fake ignores
+	// case and a trailing dot.
 	s.lookup = func(_ context.Context, _, host string) ([]netip.Addr, error) {
-		switch host {
-		case "localhost":
+		switch host = strings.TrimSuffix(strings.ToLower(host), "."); {
+		case host == "localhost":
 			return []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("::1")}, nil
-		case "llm.lan":
+		case host == "llm.lan", host == "ki.lan", host == "xn--bcher-kva.lan":
 			return []netip.Addr{netip.MustParseAddr("192.168.1.20")}, nil
-		case "mixed.example":
+		case host == "mixed.example":
 			return []netip.Addr{netip.MustParseAddr("192.168.1.20"), netip.MustParseAddr("203.0.113.9")}, nil
 		}
 		return nil, &netError{}

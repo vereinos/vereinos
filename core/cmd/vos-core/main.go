@@ -572,6 +572,8 @@ type core struct {
 	club *club.Service
 	// mail is the mailbox of the club (SMTP sender).
 	mail *mail.Service
+	// ai is the AI provider of the assistants and its setup.
+	ai *ai.Service
 	// clients finds the client address of requests (trusted_proxies).
 	clients *clientaddr.Resolver
 	// ingress serves the surfaces of modules under <id>-<random part>.<host>.
@@ -763,7 +765,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
+	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
 		notify: notifySvc, push: pushSvc, inbox: inboxSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts}, nil
 }
@@ -938,6 +940,10 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	aiAPI, err := ai.NewHandler(c.ai, authz)
+	if err != nil {
+		return nil, nil, err
+	}
 	domainOpts := setupdomain.Options{
 		PublicURL: c.publicURL, TLS: c.tlsMode,
 		Status: func(ctx context.Context) ([]certs.HostStatus, error) { return certs.Status(ctx, c.st) },
@@ -1030,6 +1036,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(auth.AccountsPrefix, accountsAPI),
 		server.WithAPI(club.Prefix, clubAPI),
 		server.WithAPI(mail.Prefix, mailAPI),
+		server.WithAPI(ai.Prefix, aiAPI),
 		server.WithAPI(setupdomain.Prefix, domainAPI),
 		server.WithAPI(modules.Prefix, modulesAPI),
 		server.WithAPI(dataexport.Prefix, exportsAPI),

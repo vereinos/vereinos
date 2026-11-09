@@ -609,7 +609,8 @@
       "core_system_read": "Domain und Zertifikate ansehen und prüfen",
       "core_inbox_manage": "Postfach verwalten: Druckliste, Zustellprotokolle, Dokumente und Einwilligungen vom Papierformular",
       "core_modules_manage": "Module installieren und entfernen, auf Wunsch mit ihren Daten",
-      "core_privacy_manage": "Datenschutzanfragen bearbeiten: Auskunft über die Daten eines Mitglieds anfordern und herunterladen, Verarbeitungsverzeichnis ansehen und die Angaben zum Verantwortlichen pflegen"
+      "core_privacy_manage": "Datenschutzanfragen bearbeiten: Auskunft über die Daten eines Mitglieds anfordern und herunterladen, Verarbeitungsverzeichnis ansehen und die Angaben zum Verantwortlichen pflegen",
+      "core_ai_manage": "KI einrichten: Anbieter, Modell, Freigaben und Verarbeitungsort festlegen, die Verbindung testen und die Einrichtung entfernen"
     },
     "account": {
       "label": "Rollen",
@@ -1140,7 +1141,8 @@
       "intro": "Die Grundeinstellungen des Vereins.",
       "wizard": "Sprache, Name und Farbe, Domain und Sicherheit, Schritt für Schritt.",
       "domain": "Welche Einträge die Domain braucht und wie es um die Zertifikate steht.",
-      "mail": "Das Postfach, über das VereinOS E-Mails sendet, und eine Test-Mail."
+      "mail": "Das Postfach, über das VereinOS E-Mails sendet, und eine Test-Mail.",
+      "ai": "Den KI-Dienst für Vorschläge in Assistenten einrichten und die Verbindung testen."
     }
   },
   "forbidden": {
@@ -2109,6 +2111,129 @@
       "digest_mismatch": "Die Datei hat sich seit der Vorschau geändert. Prüfe die neue Vorschau.",
       "invalid_rows": "Die Datei enthält noch Fehler. Prüfe die neue Vorschau.",
       "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."
+    }
+  },
+  "ai": {
+    "menu": "KI",
+    "title": "KI-Anbieter",
+    "intro": "Hier richtest du eine KI ein, die in Assistenten Vorschläge macht, etwa welche Spalte einer Mitgliederliste wohin gehört. Die KI macht nur Vorschläge: Wirksam wird erst, was ein Mensch bestätigt.",
+    "empty": "Noch nichts eingerichtet: Die KI ist aus, und nichts geht an einen KI-Dienst.",
+    "loading": "Die Einstellungen werden geladen …",
+    "retry": "Erneut versuchen",
+    "back": "Zurück zu Verein",
+    "service": "Dienst",
+    "baseURL": "Adresse des Dienstes (Basis-URL)",
+    "baseURLHint": "Zum Beispiel https://api.mistral.ai/v1 oder http://192.168.1.20:8080/v1 für einen Dienst im eigenen Netz. Der Dienst muss die Schnittstelle von OpenAI anbieten, wie llama.cpp, Ollama, vLLM oder Mistral.",
+    "model": "Modell",
+    "modelHint": "Der Name des Modells, wie ihn der Dienst nennt, z. B. mistral-small-latest.",
+    "apiKey": "API-Schlüssel",
+    "apiKeySet": "Gesetzt – zum Ersetzen neu eingeben. Leer lassen, um ihn zu behalten.",
+    "apiKeyNotSet": "Noch kein Schlüssel gespeichert. Ein Dienst im eigenen Netz braucht oft keinen.",
+    "apiKeyRemove": "Schlüssel entfernen",
+    "keyUnreadable": "Der gespeicherte Schlüssel lässt sich nicht mehr lesen, etwa nach einer Neuinstallation von VereinOS ohne die alten Schlüssel. Die KI ist aus, bis du ihn neu eingibst und speicherst.",
+    "tasks": "Wofür die KI genutzt werden darf",
+    "tasksHint": "Eine Aufgabe, die hier nicht angehakt ist, geht nie an die KI.",
+    "task": {
+      "import": {
+        "mapping": "Import: Spalten einer Mitgliederliste zuordnen"
+      }
+    },
+    "privacy": "Datenschutz",
+    "location": "Wo werden die Daten verarbeitet?",
+    "locationOption": {
+      "local": "Im eigenen Netz (Rechner oder Server des Vereins)",
+      "provider": "Bei einem Anbieter"
+    },
+    "choose": "Bitte wählen",
+    "country": "Land, in dem der Anbieter die Daten verarbeitet",
+    "thirdCountry": "Dieses Land liegt außerhalb von EU und EWR. Daten dorthin zu übermitteln ist nur mit einer Garantie erlaubt (Art. 44 ff. DSGVO). Ob sie trägt, prüft der Verein; VereinOS übernimmt deine Angabe ins Verarbeitungsverzeichnis.",
+    "safeguard": "Garantie für die Übermittlung",
+    "safeguardOption": {
+      "adequacy": "Angemessenheitsbeschluss der EU-Kommission",
+      "scc": "Standardvertragsklauseln mit dem Anbieter"
+    },
+    "recipient": "Name des Anbieters",
+    "recipientHint": "So steht er im Verarbeitungsverzeichnis, z. B. Mistral AI SAS.",
+    "processorContract": "Auftragsverarbeitungsvertrag liegt vor",
+    "processorContractHint": "Der Anbieter verarbeitet Daten im Auftrag des Vereins. Dafür braucht es einen Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO. Sobald er vorliegt, hake das Kästchen an und speichere; das Verarbeitungsverzeichnis vermerkt, ob es einen gibt.",
+    "save": "Speichern",
+    "saved": "Gespeichert. Teste jetzt die Verbindung.",
+    "saveHint": "Beim Speichern, Testen und Entfernen fragt VereinOS noch einmal nach deinem Passkey oder Code.",
+    "remove": "Einrichtung entfernen",
+    "removed": "Die Einrichtung ist entfernt. Die KI ist aus.",
+    "removeTitle": "Einrichtung entfernen?",
+    "removeText": "Adresse, Modell, Freigaben und der Schlüssel werden sofort gelöscht. Danach ist die KI aus, und Assistenten arbeiten ohne Vorschlag.",
+    "removeConfirm": "Entfernen",
+    "cancel": "Abbrechen",
+    "code": {
+      "required": "Bitte ausfüllen.",
+      "too_long": "Das ist zu lang. Bitte kürze es.",
+      "invalid": "Das sieht nicht richtig aus. Bitte prüfe die Schreibweise.",
+      "invalid_chars": "Hier sind Zeichen enthalten, die nicht erlaubt sind, etwa Zeilenumbrüche. Bitte entferne sie.",
+      "unknown": "Das kennt VereinOS nicht. Bitte lade die Seite neu."
+    },
+    "field": {
+      "base_url": {
+        "required": "Bitte gib die Adresse des Dienstes ein, z. B. https://api.mistral.ai/v1.",
+        "invalid": "Bitte eine Adresse mit http:// oder https://, ohne Benutzername, „?“ oder „#“.",
+        "too_long": "Bitte höchstens 512 Zeichen.",
+        "plain_http_public": "http:// geht nur zu einem Dienst im eigenen Netz. Für einen Anbieter im Internet nimm https://.",
+        "invalid_chars": "Bitte ohne Leerzeichen, und den Rechnernamen nur mit Buchstaben ohne Umlaute, Ziffern, „-“ und „.“. Einen Namen mit Umlauten gibst du in der Form xn--… (Punycode) ein."
+      },
+      "model": {
+        "required": "Bitte gib das Modell ein.",
+        "too_long": "Bitte höchstens 200 Zeichen."
+      },
+      "tasks": {
+        "required": "Bitte hake mindestens eine Aufgabe an."
+      },
+      "country": {
+        "required": "Bitte wähle das Land.",
+        "local_public_host": "Diese Adresse liegt nicht im eigenen Netz. Wähle „Bei einem Anbieter“ und gib Land und Namen an."
+      },
+      "safeguard": {
+        "safeguard_required": "Bitte wähle die Garantie für die Übermittlung.",
+        "not_a_third_country": "Für ein Land in EU oder EWR braucht es keine Garantie."
+      },
+      "recipient": {
+        "too_long": "Bitte höchstens 200 Zeichen."
+      },
+      "api_key": {
+        "rehost": "Die Adresse zeigt auf einen anderen Dienst. Damit der gespeicherte Schlüssel nicht dorthin geht, gib den Schlüssel für diesen Dienst ein oder hake „Schlüssel entfernen“ an.",
+        "too_long": "Bitte höchstens 1024 Zeichen.",
+        "invalid_chars": "Bitte ohne Zeilenumbrüche."
+      }
+    },
+    "error": {
+      "load": "Die Einstellungen lassen sich gerade nicht laden. Prüfe die Verbindung und versuche es noch einmal.",
+      "forbidden": "Dafür fehlt dir die Berechtigung. Bitte einen Admin deines Vereins um Hilfe.",
+      "network": "VereinOS ist gerade nicht erreichbar. Prüfe deine Internetverbindung und versuche es noch einmal.",
+      "fields": "Bitte prüfe die markierten Felder.",
+      "generic": "Das hat nicht geklappt. Versuche es noch einmal."
+    },
+    "help": {
+      "setup": "Hilfe: KI einrichten",
+      "thirdCountry": "Hilfe: Anbieter außerhalb von EU und EWR",
+      "errors": "Hilfe: Wenn der Test nicht klappt"
+    },
+    "test": {
+      "title": "Verbindung testen",
+      "intro": "VereinOS schickt einen festen Text ohne Personenbezug an den Dienst und prüft die Antwort. Getestet wird mit den gespeicherten Angaben. Bei einem Anbieter kann ein Test Kosten verursachen.",
+      "send": "Verbindung testen",
+      "testing": "Wird getestet …",
+      "ok": "Die Verbindung steht: Das Modell {{model}} hat in {{seconds}} Sekunden geantwortet.",
+      "unsaved": "Du hast Änderungen, die noch nicht gespeichert sind. Der Test nutzt noch die alten Angaben.",
+      "afterSave": "Die Verbindung lässt sich nach dem Speichern testen.",
+      "notConfigured": "Speichere zuerst die Einrichtung.",
+      "keyUnreadable": "Der gespeicherte Schlüssel lässt sich nicht mehr lesen. Gib ihn oben neu ein, speichere und teste noch einmal.",
+      "baseUrlInvalid": "Die gespeicherte Adresse enthält Umlaute oder andere Sonderzeichen im Rechnernamen. Gib sie oben in der Form xn--… (Punycode) neu ein, dazu den Schlüssel, speichere und teste noch einmal.",
+      "error": {
+        "timeout": "Der Dienst hat nicht innerhalb von 60 Sekunden geantwortet. Ein kleiner Rechner braucht manchmal länger; versuche es noch einmal.",
+        "provider_error": "Der Dienst ist nicht erreichbar oder hat mit einem Fehler geantwortet. Prüfe Adresse, Modell und Schlüssel.",
+        "invalid": "Der Dienst hat geantwortet, aber nicht wie erwartet. Prüfe, ob das Modell stimmt.",
+        "too_large": "Die Antwort des Dienstes war zu groß.",
+        "busy": "Gerade laufen schon Anfragen an die KI. Versuche es gleich noch einmal."
+      }
     }
   }
 }

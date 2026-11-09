@@ -107,7 +107,7 @@ vos-core external-login identities --account <konto-id>   # Verknüpfungen eines
 
 ## Server-Befehl: KI-Anbieter
 
-Nicht Teil von `vos`, sondern des Kerns: `vos-core ai` richtet den KI-Anbieter ein, den die Assistenten um Vorschläge bitten dürfen (zuerst die Zuordnung der Spalten beim Import). Ab Werk ist die KI aus. Der Befehl läuft wie `vos-core external-login` auf dem Server als Besitzer der Datenbank und schreibt ins Prüfprotokoll mit dem Akteur `system/cli` (braucht also die vorhandene `core.key`). Datenschutz, Grenzen und Prüfprotokoll: [KI-Gateway](datenschutz/ki.md).
+Nicht Teil von `vos`, sondern des Kerns: `vos-core ai` richtet den KI-Anbieter ein, den die Assistenten um Vorschläge bitten dürfen (zuerst die Zuordnung der Spalten beim Import). Ab Werk ist die KI aus. Der Befehl läuft wie `vos-core external-login` auf dem Server als Besitzer der Datenbank und schreibt ins Prüfprotokoll mit dem Akteur `system/cli` (braucht also die vorhandene `core.key`). Dasselbe geht in der Oberfläche unter *Verwaltung → Verein → KI* mit dem Recht `core.ai.manage`. Datenschutz, Grenzen und Prüfprotokoll: [KI-Gateway](datenschutz/ki.md).
 
 ```sh
 # Ein llama.cpp-Server im eigenen Netz, ohne Schlüssel:
@@ -125,7 +125,7 @@ vos-core ai remove   # löscht die Einrichtung samt Schlüssel; die KI ist wiede
 ```
 
 - Anbieter-Typ ist `openai` (Standard, `--kind openai`): die Chat-Completions-API, wie sie llama.cpp `server`, Ollama, vLLM, Mistral und andere anbieten. Der Kern ruft `<base-url>/chat/completions` auf.
-- `--base-url` mit `https://`; `http://` nur zu Loopback- oder privaten Adressen (etwa ein llama.cpp im eigenen Netz). Ein Name muss dafür nur auf solche Adressen auflösen; geprüft wird auch bei jeder Verbindung.
+- `--base-url` mit `https://` und einem ASCII-Host (einen internationalen Namen als Punycode `xn--…`); `http://` nur zu Loopback- oder privaten Adressen (etwa ein llama.cpp im eigenen Netz). Ein Name muss dafür nur auf solche Adressen auflösen; geprüft wird auch bei jeder Verbindung.
 - `--tasks` nennt die freigegebenen Aufgaben mit Komma, heute nur `import.mapping`. Eine andere Aufgabe geht nicht hinaus.
 - `--country` ist der ISO-3166-Code des Landes der Verarbeitung oder `local`. `local` gilt nur für einen Anbieter unter einer Loopback- oder privaten Adresse (dieselbe Regel wie für `http://`), sonst verweigert `set` die Einrichtung. Außerhalb von EU/EWR verweigert `set` die Einrichtung ohne `--safeguard adequacy` (Angemessenheitsbeschluss) oder `--safeguard scc` (Standardvertragsklauseln); innerhalb und bei `local` gibt es kein `--safeguard`. Das Verzeichnis von Verarbeitungstätigkeiten übernimmt Anbieter, Land und Garantie.
 - Ohne `--processor-contract` weist `set` bei einem Anbieter außerhalb des Vereins auf den Auftragsverarbeitungsvertrag nach Art. 28 DSGVO hin.

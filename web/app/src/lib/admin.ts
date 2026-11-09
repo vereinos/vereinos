@@ -22,6 +22,7 @@ export const ADMIN_RIGHTS = [
   'core.inbox.manage',
   'core.modules.manage',
   'core.privacy.manage',
+  'core.ai.manage',
 ] as const;
 
 export function hasAnyRight(grants: Grants, rights: readonly string[]): boolean {
