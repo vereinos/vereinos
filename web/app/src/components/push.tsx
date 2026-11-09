@@ -57,6 +57,47 @@ export function usePushSync(): { open: boolean; close: () => void } {
 }
 
 /**
+ * The dialog of usePushSync for the app shell, with a snackbar that says
+ * what "Not now" or "Allow" did: the dialog closes, and without it a
+ * person could not tell whether the click changed anything.
+ */
+export function PushRenew() {
+  const { t } = useTranslation();
+  const { open, close } = usePushSync();
+  const [status, setStatus] = useState('');
+  return (
+    <>
+      <PushConsentDialog
+        variant="renew"
+        open={open}
+        onClose={(notNow) => {
+          close();
+          if (notNow) setStatus(t('notifications.push.declined'));
+        }}
+        onEnabled={() => {
+          close();
+          setStatus(t('notifications.push.enabled'));
+        }}
+      />
+      <div
+        aria-live="polite"
+        aria-atomic="true"
+        className="fixed inset-x-4 bottom-24 z-40 mx-auto max-w-xl empty:hidden medium:bottom-6"
+      >
+        {status && (
+          <div className="flex flex-wrap items-center gap-2 rounded-extra-small bg-inverse-surface py-1 ps-4 pe-2 text-inverse-on-surface shadow-lg shadow-shadow/30">
+            <p className="min-w-0 flex-1 text-body-medium">{status}</p>
+            <Button variant="ghost" className={wrapButtonClass + ' text-inverse-primary hover:bg-inverse-primary/8'} onClick={() => setStatus('')}>
+              {t('notifications.push.dialog.close')}
+            </Button>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+/**
  * Moves the focus to the returned ref after the render that follows a
  * call of focus(): when the focused button goes away, the focus does not
  * fall to body. It runs after the effects of the children, so after
@@ -129,7 +170,11 @@ export function PushConsentDialog({
   const decided = state === 'denied' || state === 'error';
   const button = decided ? t('notifications.push.dialog.retry') : t('notifications.push.dialog.allow');
   return (
-    <Dialog open={open} title={t('notifications.push.dialog.title')} onClose={() => onClose()}>
+    <Dialog
+      open={open}
+      title={variant === 'renew' ? t('notifications.push.dialog.renewTitle') : t('notifications.push.dialog.title')}
+      onClose={() => onClose()}
+    >
       {variant === 'renew' && <p className="text-body-medium">{t('notifications.push.dialog.renewIntro')}</p>}
       <p className="text-body-medium">{t('notifications.push.dialog.titleOnly')}</p>
       <p id={serviceId} className="text-body-medium">
@@ -391,7 +436,12 @@ export function PushDevices() {
                       ? t('notifications.push.lastSuccess', { date: day.format(d.lastSuccessAt) })
                       : t('notifications.push.since', { date: day.format(d.createdAt) })}
                   </span>
-                  {!d.consentCurrent && <span className="text-body-small text-error">{t('notifications.push.consentNeeded')}</span>}
+                  {!d.consentCurrent && (
+                    <span className="text-body-small text-error">
+                      {t('notifications.push.consentNeeded')}
+                      {d.id !== mine && ` – ${t('notifications.push.consentElsewhere')}`}
+                    </span>
+                  )}
                 </span>
                 <span className="flex flex-wrap gap-2">
                   {!d.consentCurrent && d.id === mine && support === 'supported' && perm !== 'denied' && (

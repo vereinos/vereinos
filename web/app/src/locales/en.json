@@ -1013,6 +1013,7 @@
       "since": "Turned on on {{date}}",
       "lastSuccess": "Last delivered on {{date}}",
       "consentNeeded": "Consent needed",
+      "consentElsewhere": "Agreeing works only on the device itself.",
       "consentAgain": "Agree",
       "signOff": "Sign off",
       "signOffNamed": "Sign off {{name}}",
@@ -1025,6 +1026,7 @@
       "iosInstall": "On iPhone and iPad alerts work only when VereinOS is on the home screen. Open VereinOS in Safari, tap “Share” and then “Add to Home Screen”. Then open VereinOS from there and turn alerts on here.",
       "denied": "Your browser blocks notifications from VereinOS. Allow them in the site settings of the browser (usually through the icon left of the address) and then try again.",
       "enabled": "Alerts are on for this device.",
+      "declined": "Alerts are off for this device. You can turn them on again under “Profile and settings → Notifications”.",
       "enableError": "Alerts could not be turned on. Please try again.",
       "label": "{{browser}} on {{system}}",
       "hint": {
@@ -1039,6 +1041,7 @@
       },
       "dialog": {
         "title": "Allow alerts on this device?",
+        "renewTitle": "Keep getting alerts?",
         "renewIntro": "We have added to the notice on alerts. Please agree again, otherwise this device gets no more alerts.",
         "titleOnly": "The device shows only the title, for example “New document in your inbox”. You see the content only when you open VereinOS and are signed in.",
         "service": "The alert goes through the alert service of your browser (Google, Apple, Microsoft or Mozilla), partly in the USA. For Apple and Mozilla the EU has not found the level of data protection there to be equivalent, and there are no other safeguards either, such as contracts. The service sees an identifier of your device and when an alert arrives; US authorities can access this. It cannot read the content: it is end-to-end encrypted.",

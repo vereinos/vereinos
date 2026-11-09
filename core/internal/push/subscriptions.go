@@ -236,6 +236,8 @@ func (s *Service) Confirm(ctx context.Context, accountID, id string, sub Subscri
 // of the device. Like Confirm it never creates a device: ErrNotFound if
 // the account has no device with oldEndpoint. The device keeps its
 // consent, also an outdated one: the browser renews in the background.
+// With an outdated consent last_seen_at stays, so the device still goes
+// after DeviceRetention unless the person agrees again.
 func (s *Service) Renew(ctx context.Context, accountID, oldEndpoint string, sub Subscription) (string, error) {
 	return s.refresh(ctx, accountID, `endpoint`, oldEndpoint, sub, false)
 }
@@ -281,9 +283,12 @@ func (s *Service) refresh(ctx context.Context, accountID, col, value string, sub
 				return err
 			}
 		}
+		// Without the current consent a renewal does not count as seen:
+		// the cleanup removes the device after DeviceRetention.
 		_, err = tx.ExecContext(ctx, `UPDATE push_subscriptions SET endpoint = ?, p256dh = ?, auth = ?, lang = ?,
-			label = CASE WHEN ? = '' THEN label ELSE ? END, last_seen_at = ? WHERE id = ?`,
-			sub.Endpoint, sub.P256dh, sub.Auth, sub.Lang, sub.Label, sub.Label, ts, id)
+			label = CASE WHEN ? = '' THEN label ELSE ? END,
+			last_seen_at = CASE WHEN consent_version >= ? THEN ? ELSE last_seen_at END WHERE id = ?`,
+			sub.Endpoint, sub.P256dh, sub.Auth, sub.Lang, sub.Label, sub.Label, ConsentVersion, ts, id)
 		return err
 	})
 	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrConsentOutdated) {
@@ -366,7 +371,7 @@ func (s *Service) Subscribe(ctx context.Context, accountID string, sub Subscript
 
 // Devices returns the devices of accountID, newest first.
 func (s *Service) Devices(ctx context.Context, accountID string) ([]Device, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, label, created_at, last_success_at, consent_at, consent_version = ? FROM push_subscriptions
+	rows, err := s.db.QueryContext(ctx, `SELECT id, label, created_at, last_success_at, consent_at, consent_version = ? AS consent_current FROM push_subscriptions
 		WHERE account_id = ? ORDER BY created_at DESC, rowid DESC`, ConsentVersion, accountID)
 	if err != nil {
 		return nil, fmt.Errorf("push: devices: %w", err)

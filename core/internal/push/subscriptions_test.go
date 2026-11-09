@@ -579,12 +579,21 @@ func TestRenewKeepsConsent(t *testing.T) {
 			t.Fatalf("version %d: %d %v", version, rec.Code, out)
 		}
 		var v int
-		var at string
-		if err := e.st.DB().QueryRow(`SELECT consent_version, consent_at FROM push_subscriptions WHERE id = ?`, d.id).Scan(&v, &at); err != nil {
+		var at, seen string
+		if err := e.st.DB().QueryRow(`SELECT consent_version, consent_at, last_seen_at FROM push_subscriptions WHERE id = ?`, d.id).Scan(&v, &at, &seen); err != nil {
 			t.Fatal(err)
 		}
 		if v != version || at != "2026-10-01T08:00:00Z" {
 			t.Fatalf("consent = (%d, %s), want (%d, 2026-10-01T08:00:00Z)", v, at, version)
+		}
+		// Only a device with the current consent counts as seen: an
+		// outdated one still goes after DeviceRetention.
+		want := formatTime(e.now)
+		if version < ConsentVersion {
+			want = formatTime(e.now.Add(-time.Hour))
+		}
+		if seen != want {
+			t.Fatalf("version %d: last_seen_at = %s, want %s", version, seen, want)
 		}
 	}
 }

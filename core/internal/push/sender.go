@@ -133,7 +133,8 @@ const (
 
 // SendDue sends at most sendBatch due pushes, parallel at once. Read
 // notifications, locked accounts, devices without the current consent and
-// pushes older than QueueTTL go without a request. It returns how many pushes a push service accepted.
+// pushes older than QueueTTL go without a request. It returns how many
+// pushes a push service accepted.
 func (s *Service) SendDue(ctx context.Context) (int, error) {
 	n, _, err := s.sendRound(ctx)
 	return n, err

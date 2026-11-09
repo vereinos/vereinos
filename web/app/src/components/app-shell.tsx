@@ -7,7 +7,7 @@ import { useAuth } from '@/lib/auth-context';
 import { ClubWizardProvider } from '@/lib/club-wizard-context';
 import { reloadPage } from '@/lib/reload';
 import { Navigation } from './navigation';
-import { PushConsentDialog, usePushSync } from './push';
+import { PushRenew } from './push';
 import { SecondFactorNoticeProvider } from './second-factor-notice';
 import { SettingsMenu } from './settings-menu';
 import { TopBar } from './top-bar';
@@ -25,7 +25,6 @@ export function AppShell() {
     if (returnFocus) bar.current?.focusProfile();
   }, []);
   const isTrigger = useCallback((e: Event) => !!bar.current?.isProfileTarget(e), []);
-  const pushConsent = usePushSync();
 
   // Layout effect: runs before the page's own effects, which may set a more precise title.
   useLayoutEffect(() => {
@@ -63,7 +62,7 @@ export function AppShell() {
           >
             <Outlet />
           </main>
-          <PushConsentDialog variant="renew" open={pushConsent.open} onClose={pushConsent.close} onEnabled={pushConsent.close} />
+          <PushRenew />
         </div>
       </SecondFactorNoticeProvider>
     </ClubWizardProvider>

@@ -36,10 +36,28 @@ test('Mitteilungen', async ({ page, vos }) => {
   await page.reload();
   const item = page.getByRole('listitem').filter({ hasText: 'Chrome auf Linux' });
   await expect(item).toContainText(t('notifications.push.consentNeeded'));
+  await expect(item).not.toContainText(t('notifications.push.consentElsewhere'));
   await item.getByRole('button', { name: t('notifications.push.consentAgain') }).click();
-  dialog = page.getByRole('dialog', { name: t('notifications.push.dialog.title') });
+  dialog = page.getByRole('dialog', { name: t('notifications.push.dialog.renewTitle') });
   await expect(dialog).toContainText(t('notifications.push.dialog.renewIntro'));
   await vos.check('Dialog Mitteilungen erneut');
+
+  // The longest variant on a short phone: the dialog stays on screen and
+  // scrolls inside, both buttons can be reached and nothing covers them.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 640 });
+  const box = await dialog.boundingBox();
+  expect(box && box.y >= 0 && box.y + box.height <= 640).toBe(true);
+  for (const name of [t('notifications.push.dialog.notNow'), t('notifications.push.dialog.allow')]) {
+    const b = dialog.getByRole('button', { name });
+    await b.scrollIntoViewIfNeeded();
+    await expect(b).toBeInViewport();
+    expect(await b.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })).toBe(true);
+  }
+  if (size) await page.setViewportSize(size);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await page.evaluate(() => window.localStorage.removeItem('vereinos.pushDevice'));

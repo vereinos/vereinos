@@ -1013,6 +1013,7 @@
       "since": "Eingeschaltet am {{date}}",
       "lastSuccess": "Zuletzt zugestellt am {{date}}",
       "consentNeeded": "Zustimmung nötig",
+      "consentElsewhere": "Zustimmen geht nur auf dem Gerät selbst.",
       "consentAgain": "Zustimmen",
       "signOff": "Abmelden",
       "signOffNamed": "{{name}} abmelden",
@@ -1025,6 +1026,7 @@
       "iosInstall": "Auf iPhone und iPad gehen Mitteilungen nur, wenn VereinOS auf dem Home-Bildschirm liegt. Öffne VereinOS dafür in Safari, tippe auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Öffne VereinOS danach von dort und schalte die Mitteilungen hier ein.",
       "denied": "Dein Browser blockiert Benachrichtigungen von VereinOS. Erlaube sie in den Website-Einstellungen des Browsers (meist über das Symbol links neben der Adresse) und versuch es dann noch einmal.",
       "enabled": "Mitteilungen sind auf diesem Gerät eingeschaltet.",
+      "declined": "Mitteilungen sind auf diesem Gerät ausgeschaltet. Einschalten kannst du sie wieder unter „Profil und Einstellungen → Benachrichtigungen“.",
       "enableError": "Die Mitteilungen ließen sich nicht einschalten. Versuch es noch einmal.",
       "label": "{{browser}} auf {{system}}",
       "hint": {
@@ -1039,6 +1041,7 @@
       },
       "dialog": {
         "title": "Mitteilungen auf diesem Gerät erlauben?",
+        "renewTitle": "Weiterhin Mitteilungen bekommen?",
         "renewIntro": "Wir haben den Hinweis zu Mitteilungen ergänzt. Bitte stimme erneut zu, sonst bekommt dieses Gerät keine Mitteilungen mehr.",
         "titleOnly": "Auf dem Gerät erscheint nur der Titel, zum Beispiel „Neues Dokument im Postfach“. Den Inhalt siehst du erst, wenn du VereinOS öffnest und angemeldet bist.",
         "service": "Die Mitteilung läuft über den Mitteilungsdienst deines Browsers (Google, Apple, Microsoft oder Mozilla), teils in den USA. Für Apple und Mozilla hat die EU dort kein gleichwertiges Datenschutzniveau festgestellt, und es gibt auch keine anderen Garantien, etwa Verträge. Der Dienst sieht eine Kennung deines Geräts und wann eine Mitteilung kommt; US-Behörden können darauf zugreifen. Den Inhalt kann er nicht lesen: Er ist Ende-zu-Ende verschlüsselt.",

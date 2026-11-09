@@ -526,6 +526,7 @@ describe('consent again after a new dialog', () => {
     const { fake } = await startOutdated();
     const dialog = document.querySelector('dialog[open]')!;
     expect(dialog).not.toBeNull();
+    expect(dialog.textContent).toContain('Weiterhin Mitteilungen bekommen?');
     expect(dialog.textContent).toContain('Wir haben den Hinweis zu Mitteilungen ergänzt.');
     expect(dialog.textContent).toContain('Mit „Erlauben“ willigst du in diese Übermittlung ein.');
     // The permission is given: the browser does not ask again.
@@ -542,6 +543,7 @@ describe('consent again after a new dialog', () => {
     expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ endpoint: 'https://fcm.googleapis.com/fcm/send/abc', consentVersion: 1 });
     expect(fake.subscribe).not.toHaveBeenCalled();
     expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(live()).toContain('Mitteilungen sind auf diesem Gerät eingeschaltet.');
   });
 
   it('"Jetzt nicht" signs the device off at the core and in the browser', async () => {
@@ -553,6 +555,11 @@ describe('consent again after a new dialog', () => {
     expect(window.localStorage.getItem(DEVICE_KEY)).toBeNull();
     expect(window.localStorage.getItem(HINT_KEY)).toBe('notNow');
     expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(live()).toContain('Mitteilungen sind auf diesem Gerät ausgeschaltet.');
+    // The snackbar stays until it is closed.
+    const snackbar = [...document.querySelectorAll('[aria-live]')].find((e) => e.textContent?.includes('ausgeschaltet'))!;
+    await click(button(snackbar, 'Schließen'));
+    expect(live()).not.toContain('ausgeschaltet');
   });
 
   it('closing changes nothing and calls no API', async () => {
@@ -567,6 +574,7 @@ describe('consent again after a new dialog', () => {
     expect(fake.unsubscribe).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(DEVICE_KEY)).toBe('dev-1');
     expect(window.localStorage.getItem(HINT_KEY)).toBeNull();
+    expect(live()).not.toContain('ausgeschaltet');
   });
 
   it('the list marks devices without consent; this one gets "Zustimmen"', async () => {
@@ -590,6 +598,8 @@ describe('consent again after a new dialog', () => {
     expect(hasButton(items[0]!, 'Zustimmen')).toBe(true);
     expect(items[1]?.textContent).toContain('Zustimmung nötig');
     expect(hasButton(items[1]!, 'Zustimmen')).toBe(false);
+    expect(items[1]?.textContent).toContain('Zustimmen geht nur auf dem Gerät selbst.');
+    expect(items[0]?.textContent).not.toContain('Zustimmen geht nur');
     expect(items[2]?.textContent).not.toContain('Zustimmung nötig');
     await click(button(items[0]!, 'Zustimmen'));
     const dialog = document.querySelector('dialog[open]')!;
