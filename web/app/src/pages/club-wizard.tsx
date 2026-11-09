@@ -10,7 +10,7 @@ import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { TextField } from '@/components/text-field';
 import { wrapButtonClass } from '@/components/wrap-button';
-import { LANGUAGES } from '@/i18n';
+import { OFFERED } from '@/i18n';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
 import {
@@ -262,7 +262,7 @@ export function ClubWizardPage() {
           <legend className="mb-1 text-title-small text-on-surface-variant">
             {t('clubWizard.language.label')}
           </legend>
-          {LANGUAGES.map((language) => (
+          {OFFERED.map((language) => (
             <label key={language} lang={language} className={optionClass}>
               <input
                 type="radio"

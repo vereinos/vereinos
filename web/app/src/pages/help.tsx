@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
-import { isLanguage, LANGUAGES, type Language } from '@/i18n';
+import { OFFERED, sourceLanguage } from '@/i18n';
 import { ApiError } from '@/lib/auth';
 import { getHelpPage, HELP_PATH, listHelp, type HelpPage as Page, type HelpSummary } from '@/lib/help';
 import { useSettings } from '@/lib/settings-context';
@@ -42,7 +42,8 @@ const SECTION = /^#([a-z0-9-]+)$/;
 export function HelpPage() {
   const { id } = useParams();
   const { t, i18n } = useTranslation();
-  const lang: Language = isLanguage(i18n.language) ? i18n.language : 'de';
+  // The core writes help only in German and English.
+  const lang = sourceLanguage(i18n.language);
   const { hash } = useLocation();
   const navigate = useNavigate();
   const { update } = useSettings();
@@ -50,7 +51,7 @@ export function HelpPage() {
   const [attempt, setAttempt] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const languageButton = useRef<HTMLButtonElement>(null);
+  const languageButtons = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -79,7 +80,7 @@ export function HelpPage() {
   useEffect(() => {
     if (load.state === 'loading') return;
     // After a language change the focus stays on the language button.
-    if (languageButton.current !== null && document.activeElement === languageButton.current) return;
+    if (languageButtons.current?.contains(document.activeElement)) return;
     const m = SECTION.exec(hash);
     const target = m ? body.current?.querySelector<HTMLElement>(`[id="${m[1]}"]`) : null;
     if (target) {
@@ -112,12 +113,14 @@ export function HelpPage() {
         <p className="text-title-medium text-primary">{t('app.name')}</p>
         <div className="flex flex-wrap items-center gap-x-4">
           {/* Signed out there is no settings menu: the language is switched here. */}
-          {LANGUAGES.filter((l) => l !== lang).map((l) => (
-            // One stable key keeps the same button, and with it the focus.
-            <Button key="language" ref={languageButton} type="button" variant="ghost" lang={l} onClick={() => update({ language: l })}>
-              {t(`language.${l}`, { lng: l })}
-            </Button>
-          ))}
+          <span ref={languageButtons} className="contents">
+            {OFFERED.filter((l) => l !== i18n.language).map((l, i) => (
+              // Keys by position keep the same button, and with it the focus.
+              <Button key={i} type="button" variant="ghost" lang={l} onClick={() => update({ language: l })}>
+                {t(`language.${l}`, { lng: l })}
+              </Button>
+            ))}
+          </span>
           <Link to="/" className={linkClass}>
             <ArrowLeft aria-hidden="true" className="size-5" />
             {t('help.back')}

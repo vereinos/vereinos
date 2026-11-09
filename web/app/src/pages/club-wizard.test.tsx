@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { buildTheme, DEFAULT_SEED, SEED_SUGGESTIONS } from '@vereinos/ui/theme';
+import { OFFERED } from '@/i18n';
 import { CLUB_STORAGE_KEY, CLUB_WIZARD_PATH, type Club, type Wizard } from '@/lib/club';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { CLUB_PATH } from '@/lib/admin';
@@ -108,6 +109,8 @@ describe('club wizard', () => {
     const app = await renderApp({ path: CLUB_WIZARD_PATH });
     await flush();
     expect(heading(app.container)?.textContent).toBe('Sprache wählen');
+    const offered = [...app.container.querySelectorAll<HTMLInputElement>('input[name="vos-wizard-language"]')].map((r) => r.value);
+    expect(offered).toEqual(OFFERED);
     const en = app.container.querySelector<HTMLInputElement>('input[name="vos-wizard-language"][value="en"]');
     await click(en);
     await flush();

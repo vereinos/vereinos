@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { applyTheme, DEFAULT_SEED } from '@vereinos/ui/theme';
+import { loadLanguage } from '@/i18n';
 import { cacheColor, getClub, loadCachedColor, type Club } from './club';
 import {
   loadSettings,
@@ -64,8 +65,19 @@ export function SettingsProvider({
   useLayoutEffect(() => applyTheme(shown, mode), [shown, mode]);
 
   useEffect(() => {
-    if (i18n.language !== settings.language) void i18n.changeLanguage(settings.language);
-    document.documentElement.lang = settings.language;
+    const lng = settings.language;
+    let current = true;
+    const show = () => {
+      if (!current) return;
+      if (i18n.language !== lng) void i18n.changeLanguage(lng);
+      document.documentElement.lang = lng;
+    };
+    // Loaded languages switch at once; others keep the old texts until theirs arrived.
+    if (i18n.hasResourceBundle(lng, 'translation')) show();
+    else loadLanguage(i18n, lng).then(show, show);
+    return () => {
+      current = false;
+    };
   }, [i18n, settings.language]);
 
   const setClub = useCallback((next: Club) => {

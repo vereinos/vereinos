@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANGUAGES } from '@/i18n';
+import { SOURCE_LANGUAGES } from '@/i18n';
 import { ERASURES_PATH, retainedIds } from '@/lib/erasures';
 import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, stubApi } from '@/test/render';
 
@@ -104,7 +104,7 @@ describe('erasure protocol page', () => {
     expect(main(app.container).querySelector(`a[href="${ERASURES_PATH}"]`)?.textContent).toContain('Löschungen');
   });
 
-  for (const language of LANGUAGES) {
+  for (const language of SOURCE_LANGUAGES) {
     it(`renders in ${language} without missing keys`, async () => {
       const missing: string[] = [];
       stubApi({ rights: rightsOnly('core.accounts.manage'), routes: { [`GET ${API}`]: () => jsonResponse(PROTOCOL) } });

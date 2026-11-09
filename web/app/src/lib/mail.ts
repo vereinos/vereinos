@@ -5,7 +5,7 @@
 import { CLUB_PATH } from './admin';
 import { apiCall } from './api';
 import { ApiError } from './auth';
-import type { Language } from '@/i18n';
+import type { SourceLanguage } from '@/i18n';
 
 const BASE = '/api/v1/mail';
 
@@ -103,7 +103,7 @@ export async function deleteMail(): Promise<void> {
  * SMTP session may take up to 30 seconds, so the timeout is longer. 409
  * not_configured or password_missing come before anything connects.
  */
-export async function sendTestMail(to: string, lang: Language): Promise<void> {
+export async function sendTestMail(to: string, lang: SourceLanguage): Promise<void> {
   await apiCall('POST', `${BASE}/test?lang=${lang}`, { to }, undefined, 45_000);
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANGUAGES } from '@/i18n';
+import { SOURCE_LANGUAGES } from '@/i18n';
 import { helpHref } from '@/lib/help';
 import { calls, click, flush, jsonResponse, renderApp, SIGNED_OUT, stubApi } from '@/test/render';
 
@@ -141,7 +141,7 @@ describe('help page', () => {
     expect(document.activeElement).toBe(app.container.querySelector('#public-url'));
   });
 
-  for (const language of LANGUAGES) {
+  for (const language of SOURCE_LANGUAGES) {
     it(`renders list, page, error and unknown page in ${language} without missing keys`, async () => {
       const missing: string[] = [];
       const i18nOptions = {

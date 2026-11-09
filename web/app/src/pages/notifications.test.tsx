@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANGUAGES } from '@/i18n';
+import { SOURCE_LANGUAGES } from '@/i18n';
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH, parsePage } from '@/lib/notifications';
 import { calls, click, flush, jsonResponse, renderApp, settingsButton, stubApi } from '@/test/render';
 
@@ -240,7 +240,7 @@ describe('notification settings', () => {
 });
 
 describe('notification translations', () => {
-  for (const language of LANGUAGES) {
+  for (const language of SOURCE_LANGUAGES) {
     it(`renders in ${language} without missing keys`, async () => {
       const missing: string[] = [];
       const i18nOptions = {

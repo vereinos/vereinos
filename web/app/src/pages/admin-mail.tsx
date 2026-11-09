@@ -8,7 +8,7 @@ import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { TextField } from '@/components/text-field';
-import type { Language } from '@/i18n';
+import { sourceLanguage, type SourceLanguage } from '@/i18n';
 import { CLUB_PATH } from '@/lib/admin';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
@@ -397,7 +397,7 @@ export function AdminMailPage() {
       </form>
 
       {settings ? (
-        <TestSection language={i18n.language as Language} withReauth={withReauth} unsaved={unsaved} />
+        <TestSection language={sourceLanguage(i18n.language)} withReauth={withReauth} unsaved={unsaved} />
       ) : (
         <p className="text-body-medium text-on-surface-variant" data-test-later>
           {t('mail.test.afterSave')}
@@ -431,7 +431,7 @@ function TestSection({
   withReauth,
   unsaved,
 }: {
-  language: Language;
+  language: SourceLanguage;
   withReauth: <T>(action: () => Promise<T>) => Promise<T>;
   /** The form differs from the saved settings, which the test uses. */
   unsaved: boolean;
