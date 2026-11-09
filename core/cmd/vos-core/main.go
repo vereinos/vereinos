@@ -14,6 +14,9 @@
 // `vos-core ingress set|list|remove` makes module surfaces reachable under
 // <id>-<random part>.<host of public_url> (see ingress.go).
 //
+// `vos-core ai set|show|remove|test` sets up the AI provider of the
+// assistants (see aicmd.go).
+//
 // `vos-core audit verify` checks the HMAC chain of the audit log (see
 // auditverify.go).
 //
@@ -52,6 +55,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/ai"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/backchannel"
@@ -149,6 +153,7 @@ const coreUsage = `vos-core – VereinOS core
   vos-core module-health <id>       call /vos/health of a module with a call token
   vos-core external-login set|enable|disable|list|remove|identities
                                     sign-in through an external OpenID provider
+  vos-core ai set|show|remove|test  the AI provider for assistants (off by default)
   vos-core audit verify             check the chain of the audit log
   vos-core inbox verify             check the proof of the inbox
   vos-core tls status|retry         certificates the core orders itself
@@ -199,6 +204,8 @@ func dispatch(args []string, env recoverEnv) (code int, serve bool) {
 		return runModuleHealth(ctx, args[1:], env, modcall.Options{}), false
 	case "external-login":
 		return runExternalLogin(ctx, args[1:], env), false
+	case "ai":
+		return runAI(ctx, args[1:], env), false
 	case "tls":
 		return runTLS(ctx, args[1:], env), false
 	case "config":
@@ -748,7 +755,11 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	recordsSvc, err := newRecords(st, cfg.PublicURL, key, clubSvc, controllerSvc)
+	aiSvc, err := ai.New(st, auditLog, ai.Options{Key: key})
+	if err != nil {
+		return nil, err
+	}
+	recordsSvc, err := newRecords(st, cfg.PublicURL, key, clubSvc, controllerSvc, aiSvc)
 	if err != nil {
 		return nil, err
 	}

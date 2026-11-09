@@ -579,3 +579,57 @@ func TestBuildController(t *testing.T) {
 		})
 	}
 }
+
+// TestBuildAI: with a setup the register holds a copy of records.Core
+// whose AI record comes from Options.AI; records.Core stays as it is.
+// Without a setup it is records.Core itself; a failing lookup fails the
+// build.
+func TestBuildAI(t *testing.T) {
+	before, err := json.Marshal(records.Core)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transfer := records.Transfer{Country: "US", Recipient: records.Text{De: "Anbieter", En: "Provider"}, Safeguard: "scc", Details: records.Text{De: "SCC", En: "SCC"}}
+	ai := records.Record{ID: records.AIRecordID, Recipients: records.Text{De: "Anbieter", En: "Provider"},
+		RecipientCategories: []string{records.CategoryProcessor}, ThirdCountryTransfers: []records.Transfer{transfer}}
+	b, _ := newBuilder(t, nil, nil, func(o *Options) {
+		o.AI = func(context.Context) (records.Record, bool, error) { return ai, true, nil }
+	})
+	r, err := b.Build(context.Background(), "de")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Core == records.Core || len(r.Core.Records) != len(records.Core.Records) {
+		t.Fatalf("core %p, %d records", r.Core, len(r.Core.Records))
+	}
+	found := false
+	for _, rec := range r.Core.Records {
+		if rec.ID == records.AIRecordID {
+			found = true
+			if len(rec.ThirdCountryTransfers) != 1 || rec.ThirdCountryTransfers[0].Country != "US" {
+				t.Errorf("record %+v", rec)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("AI record missing")
+	}
+	if after, _ := json.Marshal(records.Core); !bytes.Equal(before, after) {
+		t.Fatal("records.Core changed")
+	}
+
+	b, _ = newBuilder(t, nil, nil, func(o *Options) {
+		o.AI = func(context.Context) (records.Record, bool, error) { return records.Record{}, false, nil }
+	})
+	if r, err := b.Build(context.Background(), "de"); err != nil || r.Core != records.Core {
+		t.Fatalf("without setup: %v", err)
+	}
+	b, _ = newBuilder(t, nil, nil, func(o *Options) {
+		o.AI = func(context.Context) (records.Record, bool, error) {
+			return records.Record{}, false, errors.New("disk")
+		}
+	})
+	if _, err := b.Build(context.Background(), "de"); err == nil {
+		t.Fatal("no error")
+	}
+}

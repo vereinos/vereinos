@@ -1,0 +1,468 @@
+package ai
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/clubimport"
+)
+
+// The sample of a member list: the values must never leave in plain text.
+var (
+	sampleHeader = []string{"Vorname", "Nachname", "E-Mail", "Eintritt", "Konto"}
+	sampleRows   = [][]string{
+		{"Quirinella", "Zwetschgenbaum", "quirinella.z@example.org", "01.02.2020", "DE89370400440532013000"},
+		{"Bartholomäus", "Xylander", "bx@example.net", "15.03.2019", "DE89 3704 0044 0532 0130 00"},
+	}
+	sampleValues = []string{"Quirinella", "Zwetschgenbaum", "quirinella.z@example.org", "01.02.2020", "DE89370400440532013000",
+		"Bartholomäus", "Xylander", "bx@example.net", "15.03.2019", "DE89 3704 0044 0532 0130 00", "3704"}
+	sampleMapping = `{"given_name":"Vorname","family_name":"Nachname","joined_on":"Eintritt"}`
+)
+
+func sampleInput() MappingInput { return MappingInput{Header: sampleHeader, Rows: sampleRows} }
+
+// Criterion 1: without a setup Run is ErrDisabled and no connection is
+// made; nor is anything audited.
+func TestRunWithoutSetup(t *testing.T) {
+	f := newFixture(t, Options{})
+	for _, task := range []string{TaskImportMapping, "unknown.task"} {
+		if _, err := f.svc.Run(context.Background(), testActor, task, sampleInput()); !errors.Is(err, ErrDisabled) {
+			t.Fatalf("%s: err %v, want ErrDisabled", task, err)
+		}
+	}
+	if _, err := f.svc.Test(context.Background(), testActor); !errors.Is(err, ErrDisabled) {
+		t.Fatalf("test: err %v", err)
+	}
+	if n := f.dials.Load(); n != 0 {
+		t.Fatalf("%d connections", n)
+	}
+	if recs := f.calls(); len(recs) != 0 {
+		t.Fatalf("audit %+v", recs)
+	}
+}
+
+// Criterion 2: a task the setup does not allow is ErrDisabled, without a
+// connection.
+func TestRunTaskNotAllowed(t *testing.T) {
+	f := newFixture(t, Options{})
+	fk := newFake(t, fixed(sampleMapping))
+	f.set(fk.URL+"/v1", "")
+	if _, err := f.st.DB().Exec(`UPDATE ai_settings SET tasks = '[]'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.SuggestMapping(context.Background(), testActor, sampleInput()); !errors.Is(err, ErrDisabled) {
+		t.Fatalf("err %v, want ErrDisabled", err)
+	}
+	if f.dials.Load() != 0 || fk.requests.Load() != 0 {
+		t.Fatalf("%d connections, %d requests", f.dials.Load(), fk.requests.Load())
+	}
+}
+
+// Criterion 3 and 7: import.mapping against a fake gives the mapping;
+// neither request nor audit entry carry a sample value, and the call
+// writes exactly one audit entry.
+func TestImportMapping(t *testing.T) {
+	f := newFixture(t, Options{})
+	fk := newFake(t, fixed(sampleMapping))
+	f.set(fk.URL+"/v1", "")
+	got, err := f.svc.SuggestMapping(context.Background(), testActor, sampleInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := clubimport.Mapping{"given_name": "Vorname", "family_name": "Nachname", "joined_on": "Eintritt"}
+	if !maps.Equal(got, want) {
+		t.Fatalf("mapping %v, want %v", got, want)
+	}
+	body := fk.lastBody()
+	for _, v := range sampleValues {
+		if strings.Contains(body, v) {
+			t.Errorf("request contains %q", v)
+		}
+	}
+	var req struct {
+		Model          string            `json:"model"`
+		Temperature    *float64          `json:"temperature"`
+		ResponseFormat map[string]string `json:"response_format"`
+		Messages       []struct{ Role, Content string }
+	}
+	if err := json.Unmarshal([]byte(body), &req); err != nil {
+		t.Fatal(err)
+	}
+	if req.Model != "test-model" || req.Temperature == nil || *req.Temperature != 0 || req.ResponseFormat["type"] != "json_object" || len(req.Messages) != 2 {
+		t.Fatalf("request %+v", req)
+	}
+	for _, s := range []string{`"Vorname"`, `"Eintritt"`, `"Aaaaaaaaaa"`, `"99.99.9999"`, `"⟨EMAIL⟩"`, `"⟨IBAN⟩"`, `"given_name"`} {
+		if !strings.Contains(req.Messages[1].Content, s) {
+			t.Errorf("user message lacks %s:\n%s", s, req.Messages[1].Content)
+		}
+	}
+	if fk.lastAuth() != "" {
+		t.Errorf("Authorization %q without a key", fk.lastAuth())
+	}
+
+	recs := f.calls()
+	if len(recs) != 1 {
+		t.Fatalf("%d audit entries", len(recs))
+	}
+	d := recs[0].Details
+	if recs[0].Actor != testActor || d["task"] != TaskImportMapping || d["kind"] != KindOpenAI || d["outcome"] != OutcomeOK ||
+		d["bytes_out"] != itoa(len(body)) || d["bytes_in"] == "0" || d["pseudonyms"] != "0" || d["duration_ms"] == "" {
+		t.Fatalf("audit %+v", recs[0])
+	}
+	entry, _ := json.Marshal(recs[0])
+	for _, v := range append(sampleValues, "Vorname", "Nachname", mappingSystem[:40], sampleMapping) {
+		if strings.Contains(string(entry), v) {
+			t.Errorf("audit entry contains %q", v)
+		}
+	}
+	// The raw rows of the audit log as well.
+	var raw string
+	if err := f.st.DB().QueryRow(`SELECT group_concat(details, '') FROM audit_log WHERE action = ?`, ActionCall).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range sampleValues {
+		if strings.Contains(raw, v) {
+			t.Errorf("audit row contains %q", v)
+		}
+	}
+}
+
+func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
+
+// A header with an e-mail address goes out as a placeholder; the answer
+// naming the placeholder maps back to the header.
+func TestImportMappingPseudonymizesHeaders(t *testing.T) {
+	f := newFixture(t, Options{})
+	placeholder := regexp.MustCompile(`Status laut ⟨P[0-9]+⟩`)
+	fk := newFake(t, func(body string) string {
+		return `{"given_name":"Vorname","status":"` + placeholder.FindString(body) + `"}`
+	})
+	f.set(fk.URL+"/v1", "")
+	header := []string{"Vorname", "Status laut kasse@verein.example"}
+	got, err := f.svc.SuggestMapping(context.Background(), testActor, MappingInput{Header: header, Rows: [][]string{{"Anna", "aktiv"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["status"] != header[1] || got["given_name"] != "Vorname" {
+		t.Fatalf("mapping %v", got)
+	}
+	if strings.Contains(fk.lastBody(), "kasse@verein.example") || strings.Contains(fk.lastBody(), "Anna") {
+		t.Fatalf("request:\n%s", fk.lastBody())
+	}
+	if recs := f.calls(); len(recs) != 1 || recs[0].Details["pseudonyms"] != "1" {
+		t.Fatalf("audit %+v", recs)
+	}
+}
+
+// Criterion 5: answers the task cannot take are discarded with the
+// fitting error, and audited with their outcome.
+func TestImportMappingRejectsAnswers(t *testing.T) {
+	big := `{"given_name":"` + strings.Repeat("x", MaxResponse) + `"}`
+	for name, tc := range map[string]struct {
+		content string
+		want    error
+		outcome string
+	}{
+		"unknown field":    {`{"given_name":"Vorname","shoe_size":"Nachname"}`, ErrInvalidAnswer, OutcomeInvalid},
+		"invented header":  {`{"given_name":"First name"}`, ErrInvalidAnswer, OutcomeInvalid},
+		"header twice":     {`{"given_name":"Vorname","family_name":"Vorname"}`, ErrInvalidAnswer, OutcomeInvalid},
+		"no JSON":          {`Sure! Here is the mapping: given_name = Vorname`, ErrInvalidAnswer, OutcomeInvalid},
+		"JSON array":       {`["Vorname"]`, ErrInvalidAnswer, OutcomeInvalid},
+		"JSON null":        {`null`, ErrInvalidAnswer, OutcomeInvalid},
+		"trailing text":    {sampleMapping + ` done`, ErrInvalidAnswer, OutcomeInvalid},
+		"number as header": {`{"given_name":1}`, ErrInvalidAnswer, OutcomeInvalid},
+		"over 64 KiB":      {big, ErrTooLarge, OutcomeTooLarge},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, Options{})
+			fk := newFake(t, fixed(tc.content))
+			f.set(fk.URL+"/v1", "")
+			got, err := f.svc.SuggestMapping(context.Background(), testActor, sampleInput())
+			if !errors.Is(err, tc.want) || got != nil {
+				t.Fatalf("mapping %v, err %v, want %v", got, err, tc.want)
+			}
+			if recs := f.calls(); len(recs) != 1 || recs[0].Details["outcome"] != tc.outcome {
+				t.Fatalf("audit %+v", recs)
+			}
+		})
+	}
+}
+
+// Fields without a column may come as null or "".
+func TestImportMappingEmptyFields(t *testing.T) {
+	f := newFixture(t, Options{})
+	fk := newFake(t, fixed(`{"given_name":"Vorname","left_on":null,"status":""}`))
+	f.set(fk.URL+"/v1", "")
+	got, err := f.svc.SuggestMapping(context.Background(), testActor, sampleInput())
+	if err != nil || !maps.Equal(got, clubimport.Mapping{"given_name": "Vorname"}) {
+		t.Fatalf("mapping %v, err %v", got, err)
+	}
+}
+
+// Errors of the provider pass on the status only, never its message.
+func TestProviderErrorStatus(t *testing.T) {
+	f := newFixture(t, Options{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "quota exceeded for Quirinella", http.StatusTooManyRequests)
+	}))
+	t.Cleanup(srv.Close)
+	f.set(srv.URL, "")
+	_, err := f.svc.SuggestMapping(context.Background(), testActor, sampleInput())
+	if !errors.Is(err, ErrProvider) || !strings.Contains(err.Error(), "429") || strings.Contains(err.Error(), "quota") {
+		t.Fatalf("err %v", err)
+	}
+	if recs := f.calls(); len(recs) != 1 || recs[0].Details["outcome"] != OutcomeProviderError {
+		t.Fatalf("audit %+v", recs)
+	}
+}
+
+// Criterion 6: a provider slower than the time limit is a timeout.
+func TestTimeout(t *testing.T) {
+	f := newFixture(t, Options{Timeout: 100 * time.Millisecond})
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(func() { close(release); srv.Close() })
+	f.set(srv.URL, "")
+	start := time.Now()
+	_, err := f.svc.SuggestMapping(context.Background(), testActor, sampleInput())
+	if !errors.Is(err, ErrTimeout) {
+		t.Fatalf("err %v, want ErrTimeout", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("took %v", d)
+	}
+	if recs := f.calls(); len(recs) != 1 || recs[0].Details["outcome"] != OutcomeTimeout {
+		t.Fatalf("audit %+v", recs)
+	}
+}
+
+// Criterion 6: a redirect is not followed.
+func TestRedirectNotFollowed(t *testing.T) {
+	f := newFixture(t, Options{})
+	fk := newFake(t, fixed(sampleMapping))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, fk.URL+"/v1/chat/completions", http.StatusFound)
+	}))
+	t.Cleanup(srv.Close)
+	f.set(srv.URL, "")
+	if _, err := f.svc.SuggestMapping(context.Background(), testActor, sampleInput()); !errors.Is(err, ErrProvider) || !strings.Contains(err.Error(), "302") {
+		t.Fatalf("err %v", err)
+	}
+	if n := fk.requests.Load(); n != 0 {
+		t.Fatalf("redirect followed: %d requests", n)
+	}
+}
+
+// Criterion 6: plain http to a public address is refused when connecting,
+// even if the row got past Set (as after DNS rebinding).
+func TestDialRefusesPublicPlainHTTP(t *testing.T) {
+	f := newFixture(t, Options{})
+	f.set("http://127.0.0.1:9", "")
+	if _, err := f.st.DB().Exec(`UPDATE ai_settings SET base_url = 'http://203.0.113.7:9'`); err != nil {
+		t.Fatal(err)
+	}
+	_, err := f.svc.SuggestMapping(context.Background(), testActor, sampleInput())
+	if !errors.Is(err, ErrProvider) || !errors.Is(err, ErrAddressRefused) {
+		t.Fatalf("err %v, want ErrAddressRefused", err)
+	}
+}
+
+func TestAllowedAddr(t *testing.T) {
+	for _, c := range []struct {
+		addr         string
+		plain, tlsOK bool
+	}{
+		{"127.0.0.1", true, true},
+		{"::1", true, true},
+		{"10.1.2.3", true, true},
+		{"172.16.0.1", true, true},
+		{"192.168.1.20", true, true},
+		{"fd00::1", true, true},
+		{"::ffff:192.168.1.20", true, true},
+		{"203.0.113.7", false, true},
+		{"8.8.8.8", false, true},
+		{"2001:db8::1", false, true},
+		{"169.254.169.254", false, false},
+		{"fe80::1", false, false},
+		{"0.0.0.0", false, false},
+		{"224.0.0.1", false, false},
+	} {
+		a := netip.MustParseAddr(c.addr)
+		if got := allowedAddr(a, true); got != c.plain {
+			t.Errorf("http %s: %v, want %v", c.addr, got, c.plain)
+		}
+		if got := allowedAddr(a, false); got != c.tlsOK {
+			t.Errorf("https %s: %v, want %v", c.addr, got, c.tlsOK)
+		}
+	}
+}
+
+// Criterion 8: the key goes out as bearer token and lies in the database
+// only sealed. With another core.key the AI is off, with a warning and
+// without a connection.
+func TestAPIKey(t *testing.T) {
+	f := newFixture(t, Options{})
+	fk := newFake(t, fixed(sampleMapping))
+	f.set(fk.URL+"/v1", testAPIKey)
+	var row []byte
+	if err := f.st.DB().QueryRow(`SELECT CAST(api_key_enc AS BLOB) || CAST(base_url AS BLOB) || CAST(tasks AS BLOB) FROM ai_settings`).Scan(&row); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(row), testAPIKey) {
+		t.Fatal("key in plain text in the row")
+	}
+	if _, err := f.svc.SuggestMapping(context.Background(), testActor, sampleInput()); err != nil {
+		t.Fatal(err)
+	}
+	if fk.lastAuth() != "Bearer "+testAPIKey {
+		t.Fatalf("Authorization %q", fk.lastAuth())
+	}
+	st, ok, err := f.svc.Get(context.Background())
+	if err != nil || !ok || !st.APIKeySet || st.KeyUnreadable {
+		t.Fatalf("get %+v %v %v", st, ok, err)
+	}
+
+	other := f.service(Options{}, testKey(2))
+	dials := f.dials.Load()
+	if _, err := other.SuggestMapping(context.Background(), testActor, sampleInput()); !errors.Is(err, ErrDisabled) {
+		t.Fatalf("other key: err %v", err)
+	}
+	if f.dials.Load() != dials {
+		t.Fatal("connection with an unreadable key")
+	}
+	if !strings.Contains(f.logs.String(), "cannot be decrypted") || strings.Contains(f.logs.String(), testAPIKey) {
+		t.Fatalf("logs:\n%s", f.logs.String())
+	}
+	if st, _, _ := other.Get(context.Background()); !st.APIKeySet || !st.KeyUnreadable {
+		t.Fatalf("get with other key %+v", st)
+	}
+}
+
+// More than MaxParallel calls at once: the extra one is ErrBusy at once.
+func TestBusy(t *testing.T) {
+	f := newFixture(t, Options{MaxParallel: 1})
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	fk := newFake(t, func(string) string {
+		once.Do(func() { close(entered) })
+		<-release
+		return sampleMapping
+	})
+	f.set(fk.URL+"/v1", "")
+	done := make(chan error)
+	go func() {
+		_, err := f.svc.SuggestMapping(context.Background(), testActor, sampleInput())
+		done <- err
+	}()
+	<-entered
+	if _, err := f.svc.SuggestMapping(context.Background(), testActor, sampleInput()); !errors.Is(err, ErrBusy) {
+		t.Fatalf("second call: %v", err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	outcomes := map[string]int{}
+	for _, r := range f.calls() {
+		outcomes[r.Details["outcome"]]++
+	}
+	if outcomes[OutcomeBusy] != 1 || outcomes[OutcomeOK] != 1 || len(outcomes) != 2 {
+		t.Fatalf("outcomes %v", outcomes)
+	}
+}
+
+// A request over the limit is not sent.
+func TestRequestTooLarge(t *testing.T) {
+	f := newFixture(t, Options{MaxRequest: 200})
+	fk := newFake(t, fixed(sampleMapping))
+	f.set(fk.URL+"/v1", "")
+	if _, err := f.svc.SuggestMapping(context.Background(), testActor, sampleInput()); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("err %v", err)
+	}
+	if fk.requests.Load() != 0 {
+		t.Fatal("request sent")
+	}
+	if recs := f.calls(); len(recs) != 1 || recs[0].Details["outcome"] != OutcomeTooLarge || recs[0].Details["bytes_out"] != "0" {
+		t.Fatalf("audit %+v", recs)
+	}
+}
+
+// Inputs the task cannot take are refused before anything is sent or
+// audited.
+func TestImportMappingInvalidInput(t *testing.T) {
+	f := newFixture(t, Options{})
+	fk := newFake(t, fixed(sampleMapping))
+	f.set(fk.URL+"/v1", "")
+	many := make([]string, clubimport.MaxColumns+1)
+	for i := range many {
+		many[i] = "c" + itoa(i)
+	}
+	for name, in := range map[string]any{
+		"wrong type":      "Vorname;Nachname",
+		"no header":       MappingInput{},
+		"too many":        MappingInput{Header: many},
+		"repeated header": MappingInput{Header: []string{"Name", "Name"}},
+		"long header":     MappingInput{Header: []string{strings.Repeat("x", clubimport.MaxHeader+1)}},
+	} {
+		if _, err := f.svc.Run(context.Background(), testActor, TaskImportMapping, in); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("%s: err %v", name, err)
+		}
+	}
+	if fk.requests.Load() != 0 || len(f.calls()) != 0 {
+		t.Fatalf("%d requests, %d audit entries", fk.requests.Load(), len(f.calls()))
+	}
+}
+
+func TestTest(t *testing.T) {
+	f := newFixture(t, Options{})
+	fk := newFake(t, fixed(`{"ok": true}`))
+	f.set(fk.URL+"/v1", "")
+	// Test needs no allowed task.
+	if _, err := f.st.DB().Exec(`UPDATE ai_settings SET tasks = '[]'`); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.svc.Test(context.Background(), testActor)
+	if err != nil || res.Model != "fake-model-1" || res.Duration <= 0 {
+		t.Fatalf("result %+v, err %v", res, err)
+	}
+	if recs := f.calls(); len(recs) != 1 || recs[0].Details["task"] != "test" || recs[0].Details["outcome"] != OutcomeOK {
+		t.Fatalf("audit %+v", recs)
+	}
+}
+
+func TestShape(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                            "",
+		"   ":                         "",
+		"Anna Maria":                  "Aaaa Aaaaa",
+		"01.02.2020":                  "99.99.9999",
+		"2020-02-01":                  "9999-99-99",
+		"Bartholomäus":                "Aaaaaaaaaaaa",
+		"anna@example.org":            ShapeEmail,
+		"DE89 3704 0044 0532 0130 00": ShapeIBAN,
+		"DE89370400440532013001":      "AA99999999999999999999",
+		"+49 371 1234567":             "+99 999 9999999",
+		"Straße 1/2 (Hof)":            "Aaaaaa 9/9 (Aaa)",
+		"ok ✓":                        "aa _",
+		strings.Repeat("x", 40):       strings.Repeat("a", maxShape) + "…",
+	} {
+		if got := Shape(in); got != want {
+			t.Errorf("Shape(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

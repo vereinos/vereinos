@@ -104,6 +104,33 @@ vos-core external-login identities --account <konto-id>   # Verknüpfungen eines
 - Die Verbindungen zum Anbieter gehen nur an öffentliche Adressen (siehe [Ausgehende Verbindungen](konfiguration.md#ausgehende-verbindungen)); ein Anbieter im eigenen Netz scheitert bei `enable`.
 - Exit-Codes: `0` Erfolg, `1` Datenbankfehler, unbekannter Anbieter oder unbekanntes Konto, Discovery gescheitert, `2` falscher Aufruf, ungültige Eingabe, Konfiguration, fehlende `core.key` (außer `list` und `identities`) oder falscher Benutzer.
 
+## Server-Befehl: KI-Anbieter
+
+Nicht Teil von `vos`, sondern des Kerns: `vos-core ai` richtet den KI-Anbieter ein, den die Assistenten um Vorschläge bitten dürfen (zuerst die Zuordnung der Spalten beim Import). Ab Werk ist die KI aus. Der Befehl läuft wie `vos-core external-login` auf dem Server als Besitzer der Datenbank und schreibt ins Prüfprotokoll mit dem Akteur `system/cli` (braucht also die vorhandene `core.key`). Datenschutz, Grenzen und Prüfprotokoll: [KI-Gateway](datenschutz/ki.md).
+
+```sh
+# Ein llama.cpp-Server im eigenen Netz, ohne Schlüssel:
+sudo -u vereinos vos-core ai set --base-url http://127.0.0.1:8080/v1 --model eurollm-9b \
+  --tasks import.mapping --country local
+# Ein Anbieter in der EU mit Schlüssel (nur über stdin) und Auftragsverarbeitungsvertrag:
+sudo -u vereinos vos-core ai set --base-url https://api.mistral.ai/v1 --model mistral-small-latest \
+  --api-key-stdin --tasks import.mapping --country FR --recipient "Mistral AI SAS" --processor-contract < key.txt
+# Außerhalb von EU/EWR nur mit Garantie der Übermittlung:
+sudo -u vereinos vos-core ai set … --country US --safeguard scc
+
+vos-core ai show     # Einrichtung ohne Schlüssel (nur "api_key: set")
+vos-core ai test     # sendet einen festen Text ohne Personenbezug, meldet Erfolg, Dauer und Modell
+vos-core ai remove   # löscht die Einrichtung samt Schlüssel; die KI ist wieder aus
+```
+
+- Anbieter-Typ ist `openai` (Standard, `--kind openai`): die Chat-Completions-API, wie sie llama.cpp `server`, Ollama, vLLM, Mistral und andere anbieten. Der Kern ruft `<base-url>/chat/completions` auf.
+- `--base-url` mit `https://`; `http://` nur zu Loopback- oder privaten Adressen (etwa ein llama.cpp im eigenen Netz). Ein Name muss dafür nur auf solche Adressen auflösen; geprüft wird auch bei jeder Verbindung.
+- `--tasks` nennt die freigegebenen Aufgaben mit Komma, heute nur `import.mapping`. Eine andere Aufgabe geht nicht hinaus.
+- `--country` ist der ISO-3166-Code des Landes der Verarbeitung oder `local`. Außerhalb von EU/EWR verweigert `set` die Einrichtung ohne `--safeguard adequacy` (Angemessenheitsbeschluss) oder `--safeguard scc` (Standardvertragsklauseln); innerhalb und bei `local` gibt es kein `--safeguard`. Das Verzeichnis von Verarbeitungstätigkeiten übernimmt Anbieter, Land und Garantie.
+- Ohne `--processor-contract` weist `set` bei einem Anbieter außerhalb des Vereins auf den Auftragsverarbeitungsvertrag nach Art. 28 DSGVO hin.
+- `set` ersetzt die ganze Einrichtung: Ohne `--api-key-stdin` ist danach kein Schlüssel gesetzt. Der Schlüssel (höchstens 1024 Zeichen) kommt aus der ersten Zeile von stdin, nie aus einem Argument, und liegt nur verschlüsselt in der Datenbank.
+- Exit-Codes: `0` Erfolg, `1` Datenbankfehler oder `test` gescheitert, `2` falscher Aufruf, ungültige Eingabe, Konfiguration, fehlende `core.key` oder falscher Benutzer.
+
 ## Server-Befehl: Modul-Oberflächen
 
 Ebenfalls Teil des Kerns: `vos-core ingress` trägt ein, wo der Kern die Oberfläche eines Moduls erreicht. Sie öffnet sich dann unter der Adresse des Moduls, `<id>-<zufall>.<host aus public_url>`, etwa `https://imkerei-k7m2qx9a.verein.example`. Alle Unterbefehle laufen wie `vos-core oidc-client` auf dem Server als Besitzer der Datenbank. Die Einrichtung Schritt für Schritt (DNS, vorgelagerter Proxy, Neustart, Test) und die Fehlersuche stehen in [Ingress](ingress.md).
