@@ -665,7 +665,8 @@
     "language": {
       "title": "Sprache wählen",
       "intro": "In welcher Sprache möchtest du VereinOS nutzen? Die Wahl gilt für dein Konto, auch in den Modulen. Ändern kannst du sie jederzeit unter „Profil und Einstellungen“ oben rechts.",
-      "label": "Sprache"
+      "label": "Sprache",
+      "saveFailed": "Die Sprache ließ sich nicht im Konto speichern und gilt vorerst nur in diesem Browser. Wähle noch einmal „{{action}}“, um trotzdem weiterzugehen."
     },
     "club": {
       "title": "Dein Verein",

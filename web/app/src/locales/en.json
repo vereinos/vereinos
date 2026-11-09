@@ -665,7 +665,8 @@
     "language": {
       "title": "Choose a language",
       "intro": "Which language would you like to use VereinOS in? The choice applies to your account, in the modules too. You can change it at any time under “Profile and settings” at the top right.",
-      "label": "Language"
+      "label": "Language",
+      "saveFailed": "The language could not be saved to your account and applies in this browser only for now. Choose “{{action}}” again to go on anyway."
     },
     "club": {
       "title": "Your club",
