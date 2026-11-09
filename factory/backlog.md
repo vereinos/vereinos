@@ -137,6 +137,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] i18n Teil a (#12) – eee4cf2 – Deployment (scripts/check ruft neues Go-Werkzeug scripts/i18ncheck auf, gofmt jetzt auch über scripts/; Standardsprache ohne Treffer jetzt Englisch)
 - [ ] SBOM und Signatur (#30, Teil b) – 8324363 – Deployment und Lieferkette (CycloneDX-SBOMs im Release und in den Modul-Images, Generator packaging/sbom; scripts/release-sign mit ssh-keygen -Y sign; packaging/allowed_signers mit dem öffentlichen Release-Schlüssel SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE; Installations-/Update-Anleitung mit expliziter Paketzeile, TestInstallGuide; SECURITY.md Widerruf)
 - [ ] Sammeljob: vos-core help, Austritt-Folgen – 772d207 – Zugang (RecoveredHook: Einlösen nach eingetragenem Austritt gelingt ohne admin statt 500; vos-core: help nach Unterbefehl ist Argument)
+- [ ] i18n Teil b (#12) – 9310a52 – Deployment (scripts/check prüft alle vier Oberflächen mit i18ncheck; Topbar-Skript sdk/topbar.v1.js enthält alle Sprachen, Platzhalter jetzt {{x}} – Module, die eigene Texte an die Leiste geben, prüfen)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -182,7 +183,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Oberfläche: Einrichtungsassistent beim ersten Start (Verein, erster Admin, Sprache) mit „Später“/„Jetzt nicht“ (#10) (job web-einrichtungsassistent-853d)
 - [x] Oberfläche: Mitgliederliste und Mitglied bearbeiten (job web-mitgliederliste-84bd) (#11)
 - [x] i18n: Übersetzungsdateien für Kern und Oberfläche, Quelle de + en, Platzhalter für alle 24 EU-Sprachen + zh, Anbindung an Codeberg Translate (#12) (job i18n-sprachen-65bd)
-- [~] i18n Teil b (#12): `web/chat`, `web/imkerei`, `web/topbar` (dort `{x}` → `{{x}}`) auf dieselbe Struktur und Prüfung wie web/app; Modul-Oberflächen in i18ncheck (aus i18n-sprachen-65bd) (job i18n-module-fe9b)
+- [x] i18n Teil b (#12): `web/chat`, `web/imkerei`, `web/topbar` (dort `{x}` → `{{x}}`) auf dieselbe Struktur und Prüfung wie web/app; Modul-Oberflächen in i18ncheck (aus i18n-sprachen-65bd) (job i18n-module-fe9b)
+- [ ] i18n: Später aus i18n-module-fe9b – Sprache am Konto über die Kern-API (/api/v1/topbar), damit Kern und Module dieselbe Sprache zeigen; Topbar-Sprachen nachladen über <core>/sdk/locales/; `loadLanguage` gemeinsam statt dreifach
 - [ ] i18n Teil c (#12): Go-Texte des Kerns (Mail, Datenexport-Bericht, Fehlerseiten) und `docs/hilfe` übersetzbar; Sprache am Konto speichern; `OFFERED` automatisch ab 90 % Abdeckung; Lade-Hinweis beim Nachladen einer Sprache (aus i18n-sprachen-65bd)
 
 ## Kern 2 – Module und Betrieb
