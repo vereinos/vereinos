@@ -100,5 +100,70 @@
       "counters": "Zähler"
     },
     "noMailLog": "Der Kern führt kein Versandprotokoll je Person: Er speichert keine E-Mails an Sie und keine Empfängeradressen. Deshalb gibt es hierzu keine Datei. Änderungen an der Einrichtung des Vereinspostfachs stehen im Prüfprotokoll (Einträge mail.*) in core/person.json."
+  },
+  "ropa": {
+    "title": "Verzeichnis von Verarbeitungstätigkeiten (Art. 30 DSGVO)",
+    "controller": "Verantwortlicher",
+    "address": "Anschrift",
+    "representation": "Vertretung (Vorstand nach § 26 BGB)",
+    "contact": "Kontakt",
+    "dpo": "Datenschutzbeauftragter",
+    "noDPO": "Kein Datenschutzbeauftragter benannt",
+    "generated": "Stand",
+    "fill": "Einige Angaben zum Verantwortlichen fehlen noch. Ergänzt sie in VereinOS unter Verwaltung → Verarbeitungsverzeichnis oder tragt sie von Hand in die leeren Zeilen oben ein.",
+    "missing": "Diese Module haben keinen gültigen Beitrag geliefert; ihre Verarbeitungen fehlen:",
+    "core": "Kern",
+    "module": "Modul",
+    "none": "Keine Verarbeitungen gemeldet.",
+    "field": "Angabe",
+    "value": "Inhalt",
+    "purpose": "Zweck",
+    "subjects": "Betroffene",
+    "categories": "Datenarten",
+    "legal": "Rechtsgrundlage",
+    "recipients": "Empfänger",
+    "retention": "Frist",
+    "storage": "Speicherort",
+    "toms_title": "Technische und organisatorische Maßnahmen (Art. 32 DSGVO)",
+    "recipientCats": "Empfängerkategorien",
+    "transfers": "Drittlandübermittlung",
+    "nothing": "Keine",
+    "country": "Land",
+    "recipient": "Empfänger",
+    "safeguard": "Garantie",
+    "details": "Details",
+    "moduleToms": "Maßnahmen des Moduls",
+    "moduleTomsNone": "Keine eigenen; es gelten die Maßnahmen des Kerns (unten).",
+    "v1": "Angaben zu Empfängerkategorien, Drittlandübermittlung und Maßnahmen fehlen (Modul nutzt vos-records.v1).",
+    "enum": {
+      "category": {
+        "internal": "Berechtigte Personen im Verein",
+        "core": "Kern von VereinOS",
+        "processor": "Auftragsverarbeiter",
+        "third_party": "Dritte in eigener Verantwortung",
+        "authority": "Behörden"
+      },
+      "safeguard": {
+        "adequacy": "Angemessenheitsbeschluss (Art. 45 DSGVO)",
+        "scc": "Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO)",
+        "bcr": "Verbindliche interne Datenschutzvorschriften (Art. 47 DSGVO)",
+        "derogation": "Ausnahme für bestimmte Fälle (Art. 49 DSGVO)"
+      }
+    },
+    "status": {
+      "unreachable": "nicht erreichbar",
+      "invalid": "ungültige Antwort",
+      "too_large": "Antwort zu groß"
+    },
+    "core_toms": {
+      "transport": "Verschlüsselte Übertragung: Verbindungen zum Kern laufen über HTTPS (TLS), mit eigenem, automatisch erneuertem Zertifikat oder hinter einem Proxy des Vereins. Module erreicht der Kern nur intern, mit einem signierten Aufruf je Anfrage.",
+      "signin": "Anmeldung: mit Passkey und Benutzerverifikation, ohne Passwort, oder über einen externen Anbieter, den der Verein freischaltet. Eine Authenticator-App dient als zweiter Faktor; heikle Änderungen verlangen eine frische Bestätigung mit Passkey oder Code.",
+      "rights": "Rollen und Rechte: Jede Verwaltungsfunktion verlangt ein eigenes Recht, das der Kern bei jeder Anfrage prüft. Module erhalten nur die Rechte aus ihrem Manifest und je Modul verschiedene pseudonyme Kennungen.",
+      "audit": "Prüfprotokoll: Verwaltungsaktionen stehen mit Zeit, Auslöser und Ziel in einem verketteten, gegen Änderung gesicherten Protokoll, ohne Namen und Inhalte.",
+      "backup": "Verschlüsselte Backups: Kern und Module werden nachts gesichert und mit age verschlüsselt; der geheime Schlüssel liegt nie auf dem Server. Alte Backups löscht der Kern nach der Frist.",
+      "containers": "Container-Härtung: Module laufen rootless, mit schreibgeschütztem Dateisystem, ohne Capabilities, mit Speicher- und CPU-Grenzen und ohne Internet, sofern sie es nicht offen anfragen. Jedes Modul hat eine eigene Datenbank.",
+      "retention": "Löschfristen: Der Kern löscht nach den Fristen dieses Verzeichnisses selbst und gibt endgültige Löschungen an alle Module weiter, bis sie bestätigt sind.",
+      "help": "Mehr dazu, auch was der Verein selbst ergänzen sollte, steht in der Hilfe unter {{help}}."
+    }
   }
 }

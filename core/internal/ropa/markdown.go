@@ -2,112 +2,16 @@ package ropa
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"regexp"
 	"strings"
 
+	"codeberg.org/oerm/vereinos/core/internal/i18n"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/records"
 	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
-
-// labels are the fixed texts of the Markdown per language.
-var labels = map[string]map[string]string{
-	"de": {
-		"title":           "Verzeichnis von Verarbeitungstätigkeiten (Art. 30 DSGVO)",
-		"controller":      "Verantwortlicher",
-		"address":         "Anschrift",
-		"representation":  "Vertretung (Vorstand nach § 26 BGB)",
-		"contact":         "Kontakt",
-		"dpo":             "Datenschutzbeauftragter",
-		"noDPO":           "Kein Datenschutzbeauftragter benannt",
-		"generated":       "Stand",
-		"fill":            "Einige Angaben zum Verantwortlichen fehlen noch. Ergänzt sie in VereinOS unter Verwaltung → Verarbeitungsverzeichnis oder tragt sie von Hand in die leeren Zeilen oben ein.",
-		"missing":         "Diese Module haben keinen gültigen Beitrag geliefert; ihre Verarbeitungen fehlen:",
-		"core":            "Kern",
-		"module":          "Modul",
-		"none":            "Keine Verarbeitungen gemeldet.",
-		"field":           "Angabe",
-		"value":           "Inhalt",
-		"purpose":         "Zweck",
-		"subjects":        "Betroffene",
-		"categories":      "Datenarten",
-		"legal":           "Rechtsgrundlage",
-		"recipients":      "Empfänger",
-		"retention":       "Frist",
-		"storage":         "Speicherort",
-		"toms":            "Technische und organisatorische Maßnahmen (Art. 32 DSGVO)",
-		"recipientCats":   "Empfängerkategorien",
-		"transfers":       "Drittlandübermittlung",
-		"nothing":         "Keine",
-		"country":         "Land",
-		"recipient":       "Empfänger",
-		"safeguard":       "Garantie",
-		"details":         "Details",
-		"moduleToms":      "Maßnahmen des Moduls",
-		"moduleTomsNone":  "Keine eigenen; es gelten die Maßnahmen des Kerns (unten).",
-		"v1":              "Angaben zu Empfängerkategorien, Drittlandübermittlung und Maßnahmen fehlen (Modul nutzt vos-records.v1).",
-		"cat:internal":    "Berechtigte Personen im Verein",
-		"cat:core":        "Kern von VereinOS",
-		"cat:processor":   "Auftragsverarbeiter",
-		"cat:third_party": "Dritte in eigener Verantwortung",
-		"cat:authority":   "Behörden",
-		"sg:adequacy":     "Angemessenheitsbeschluss (Art. 45 DSGVO)",
-		"sg:scc":          "Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO)",
-		"sg:bcr":          "Verbindliche interne Datenschutzvorschriften (Art. 47 DSGVO)",
-		"sg:derogation":   "Ausnahme für bestimmte Fälle (Art. 49 DSGVO)",
-		StatusUnreachable: "nicht erreichbar",
-		StatusInvalid:     "ungültige Antwort",
-		StatusTooLarge:    "Antwort zu groß",
-	},
-	"en": {
-		"title":           "Record of processing activities (Art. 30 GDPR)",
-		"controller":      "Controller",
-		"address":         "Address",
-		"representation":  "Representation (board)",
-		"contact":         "Contact",
-		"dpo":             "Data protection officer",
-		"noDPO":           "No data protection officer designated",
-		"generated":       "As of",
-		"fill":            "Some details of the controller are still missing. Add them in VereinOS under Administration → Record of processing, or fill them in by hand on the blank lines above.",
-		"missing":         "These modules gave no valid part; their processings are missing:",
-		"core":            "Core",
-		"module":          "Module",
-		"none":            "No processings reported.",
-		"field":           "Item",
-		"value":           "Content",
-		"purpose":         "Purpose",
-		"subjects":        "Data subjects",
-		"categories":      "Data categories",
-		"legal":           "Legal basis",
-		"recipients":      "Recipients",
-		"retention":       "Retention",
-		"storage":         "Storage",
-		"toms":            "Technical and organisational measures (Art. 32 GDPR)",
-		"recipientCats":   "Categories of recipients",
-		"transfers":       "Transfers to third countries",
-		"nothing":         "None",
-		"country":         "Country",
-		"recipient":       "Recipient",
-		"safeguard":       "Safeguard",
-		"details":         "Details",
-		"moduleToms":      "Measures of the module",
-		"moduleTomsNone":  "None of its own; the measures of the core apply (below).",
-		"v1":              "Categories of recipients, transfers to third countries and measures are missing (module uses vos-records.v1).",
-		"cat:internal":    "Authorised persons in the club",
-		"cat:core":        "VereinOS core",
-		"cat:processor":   "Processors",
-		"cat:third_party": "Third parties acting as controllers",
-		"cat:authority":   "Public authorities",
-		"sg:adequacy":     "Adequacy decision (Art. 45 GDPR)",
-		"sg:scc":          "Standard contractual clauses (Art. 46(2)(c) GDPR)",
-		"sg:bcr":          "Binding corporate rules (Art. 47 GDPR)",
-		"sg:derogation":   "Derogation for specific situations (Art. 49 GDPR)",
-		StatusUnreachable: "not reachable",
-		StatusInvalid:     "invalid answer",
-		StatusTooLarge:    "answer too large",
-	},
-}
 
 // blank is the line to fill in by hand on paper.
 const blank = "________________________________"
@@ -118,12 +22,9 @@ const blank = "________________________________"
 // text from a module or the controller is escaped, so it can neither break
 // a table nor start a heading.
 func Markdown(r Register) []byte {
-	l := labels[r.Lang]
-	if l == nil {
-		l = labels[Languages[0]]
-	}
+	lang := cmp.Or(Lang(r.Lang), Languages[0])
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "# %s\n\n", l["title"])
+	fmt.Fprintf(&b, "# %s\n\n", l(lang, "title"))
 	c := r.Controller
 	var dpo string
 	switch {
@@ -131,16 +32,16 @@ func Markdown(r Register) []byte {
 	case *c.DPOAppointed:
 		dpo = c.DPOContact
 	default:
-		dpo = l["noDPO"]
+		dpo = l(lang, "noDPO")
 	}
 	for _, row := range []struct{ key, v string }{
 		{"controller", c.ClubName}, {"address", c.Address}, {"representation", c.Representation}, {"contact", c.Contact}, {"dpo", dpo},
 	} {
-		fmt.Fprintf(&b, "- **%s:** %s\n", l[row.key], lines(row.v))
+		fmt.Fprintf(&b, "- **%s:** %s\n", l(lang, row.key), lines(row.v))
 	}
-	fmt.Fprintf(&b, "- **%s:** %s\n\n", l["generated"], r.GeneratedAt.UTC().Format("2006-01-02 15:04 UTC"))
+	fmt.Fprintf(&b, "- **%s:** %s\n\n", l(lang, "generated"), r.GeneratedAt.UTC().Format("2006-01-02 15:04 UTC"))
 	if len(c.Missing) > 0 {
-		fmt.Fprintf(&b, "%s\n\n", l["fill"])
+		fmt.Fprintf(&b, "%s\n\n", l(lang, "fill"))
 	}
 
 	var missing []ModulePart
@@ -150,23 +51,23 @@ func Markdown(r Register) []byte {
 		}
 	}
 	if len(missing) > 0 {
-		fmt.Fprintf(&b, "%s\n\n", l["missing"])
+		fmt.Fprintf(&b, "%s\n\n", l(lang, "missing"))
 		for _, m := range missing {
-			fmt.Fprintf(&b, "- %s (%s): %s\n", escape(m.Name), code(m.ID), l[m.Status])
+			fmt.Fprintf(&b, "- %s (%s): %s\n", escape(m.Name), code(m.ID), l(lang, "status."+m.Status))
 		}
 		b.WriteString("\n")
 	}
 
-	section(&b, l, r.Lang, l["core"], ModulePart{Contract: r.Core.Contract, Records: r.Core.Records}, false)
+	section(&b, lang, l(lang, "core"), ModulePart{Contract: r.Core.Contract, Records: r.Core.Records}, false)
 	for _, m := range r.Modules {
 		if m.Status == StatusOK {
-			section(&b, l, r.Lang, fmt.Sprintf("%s: %s (%s)", l["module"], escape(m.Name), code(m.ID)), m, true)
+			section(&b, lang, fmt.Sprintf("%s: %s (%s)", l(lang, "module"), escape(m.Name), code(m.ID)), m, true)
 		}
 	}
 
-	fmt.Fprintf(&b, "## %s\n\n", l["toms"])
+	fmt.Fprintf(&b, "## %s\n\n", l(lang, "toms_title"))
 	for _, t := range r.TOMs {
-		fmt.Fprintf(&b, "- %s\n", escape(t.In(r.Lang)))
+		fmt.Fprintf(&b, "- %s\n", escape(t.In(lang)))
 	}
 	return b.Bytes()
 }
@@ -174,18 +75,18 @@ func Markdown(r Register) []byte {
 // section renders the records of the core or of a module. A part in v2
 // gets the rows of v2; a module in v2 also its measures, one in v1 a note
 // that they are missing. The measures of the core follow at the end.
-func section(b *bytes.Buffer, l map[string]string, lang, title string, p ModulePart, module bool) {
+func section(b *bytes.Buffer, lang, title string, p ModulePart, module bool) {
 	v2 := p.Contract == vosconform.RecordsV2
 	fmt.Fprintf(b, "## %s\n\n", title)
 	if module && p.Contract == vosconform.Records {
-		fmt.Fprintf(b, "%s\n\n", l["v1"])
+		fmt.Fprintf(b, "%s\n\n", l(lang, "v1"))
 	}
 	if len(p.Records) == 0 {
-		fmt.Fprintf(b, "%s\n\n", l["none"])
+		fmt.Fprintf(b, "%s\n\n", l(lang, "none"))
 	}
 	for _, rec := range p.Records {
 		fmt.Fprintf(b, "### %s\n\n", rec.ID)
-		fmt.Fprintf(b, "| %s | %s |\n| --- | --- |\n", l["field"], l["value"])
+		fmt.Fprintf(b, "| %s | %s |\n| --- | --- |\n", l(lang, "field"), l(lang, "value"))
 		for _, row := range []struct {
 			key string
 			t   records.Text
@@ -193,18 +94,18 @@ func section(b *bytes.Buffer, l map[string]string, lang, title string, p ModuleP
 			{"purpose", rec.Purpose}, {"subjects", rec.DataSubjects}, {"categories", rec.DataCategories},
 			{"legal", rec.LegalBasis}, {"recipients", rec.Recipients}, {"retention", rec.Retention},
 		} {
-			fmt.Fprintf(b, "| %s | %s |\n", l[row.key], escape(row.t.In(lang)))
+			fmt.Fprintf(b, "| %s | %s |\n", l(lang, row.key), escape(row.t.In(lang)))
 		}
 		if v2 {
-			fmt.Fprintf(b, "| %s | %s |\n", l["recipientCats"], categories(l, rec.RecipientCategories))
-			fmt.Fprintf(b, "| %s | %s |\n", l["transfers"], transfers(l, lang, rec.ThirdCountryTransfers))
+			fmt.Fprintf(b, "| %s | %s |\n", l(lang, "recipientCats"), categories(lang, rec.RecipientCategories))
+			fmt.Fprintf(b, "| %s | %s |\n", l(lang, "transfers"), transfers(lang, rec.ThirdCountryTransfers))
 		}
-		fmt.Fprintf(b, "| %s | `%s` |\n\n", l["storage"], rec.Storage)
+		fmt.Fprintf(b, "| %s | `%s` |\n\n", l(lang, "storage"), rec.Storage)
 	}
 	if module && v2 {
-		fmt.Fprintf(b, "**%s**\n\n", l["moduleToms"])
+		fmt.Fprintf(b, "**%s**\n\n", l(lang, "moduleToms"))
 		if len(p.TOMs) == 0 {
-			fmt.Fprintf(b, "%s\n\n", l["moduleTomsNone"])
+			fmt.Fprintf(b, "%s\n\n", l(lang, "moduleTomsNone"))
 			return
 		}
 		for _, t := range p.TOMs {
@@ -214,38 +115,44 @@ func section(b *bytes.Buffer, l map[string]string, lang, title string, p ModuleP
 	}
 }
 
-// label is the text of an enum value of the contract; a value the
-// labels do not know (the schema allows none) is shown escaped.
-func label(l map[string]string, prefix, v string) string {
-	if s, ok := l[prefix+v]; ok {
+// l is the fixed text key of the register in lang.
+func l(lang, key string) string {
+	return i18n.T(lang, "ropa."+key, nil)
+}
+
+// label is the text of a value of the enum kind (category, safeguard) of
+// the contract; a value the locale files do not know (the schema allows
+// none) is shown escaped.
+func label(lang, kind, v string) string {
+	if s, ok := i18n.Lookup(lang, "ropa.enum."+kind+"."+v); ok {
 		return s
 	}
 	return escape(v)
 }
 
 // categories renders the categories of recipients for a table cell.
-func categories(l map[string]string, cats []string) string {
+func categories(lang string, cats []string) string {
 	if len(cats) == 0 {
-		return l["nothing"]
+		return l(lang, "nothing")
 	}
 	out := make([]string, len(cats))
 	for i, c := range cats {
-		out[i] = label(l, "cat:", c)
+		out[i] = label(lang, "category", c)
 	}
 	return strings.Join(out, ", ")
 }
 
 // transfers renders the transfers to third countries for a table cell,
 // numbered when there are several.
-func transfers(l map[string]string, lang string, ts []records.Transfer) string {
+func transfers(lang string, ts []records.Transfer) string {
 	if len(ts) == 0 {
-		return l["nothing"]
+		return l(lang, "nothing")
 	}
 	out := make([]string, len(ts))
 	for i, t := range ts {
 		out[i] = fmt.Sprintf("%s: %s; %s: %s; %s: %s; %s: %s",
-			l["country"], escape(t.Country), l["recipient"], escape(t.Recipient.In(lang)),
-			l["safeguard"], label(l, "sg:", t.Safeguard), l["details"], escape(t.Details.In(lang)))
+			l(lang, "country"), escape(t.Country), l(lang, "recipient"), escape(t.Recipient.In(lang)),
+			l(lang, "safeguard"), label(lang, "safeguard", t.Safeguard), l(lang, "details"), escape(t.Details.In(lang)))
 		if len(ts) > 1 {
 			out[i] = fmt.Sprintf("(%d) %s", i+1, out[i])
 		}
