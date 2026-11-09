@@ -222,4 +222,39 @@ Exit-Code 1 bei kaputter Eingabe (Binary ohne Build-Info, kaputtes JSON), 2 bei 
 
 ## Übersetzen
 
-Über Codeberg Translate (Weblate), sobald die Oberfläche steht. Quelle sind Deutsch und Englisch.
+Quelltexte schreiben wir auf Deutsch und Englisch, alle weiteren Sprachen kommen über [Codeberg Translate](https://translate.codeberg.org) (Weblate). Bisher ist die Hauptoberfläche `web/app` dabei; Chat, Imkerei, Topbar, Module und die Go-Texte des Kerns folgen.
+
+**Dateien:** `web/app/src/locales/<code>.json` im Format i18next JSON v4, verschachtelt. Es gibt eine Datei je EU-Amtssprache und `zh-Hans` (Chinesisch, vereinfacht); die Liste steht in `web/app/src/i18n.ts` (`LANGUAGES`) und in `scripts/i18ncheck`. Eine neue Sprache beginnt als `{}`. Fehlende oder leere Texte zeigt die Oberfläche auf Englisch, nie als Schlüssel. Platzhalter heißen `{{name}}`, Plurale `<schlüssel>_one`, `_other` und je nach Sprache `_zero`, `_two`, `_few`, `_many`.
+
+**Prüfung:** `./scripts/check` ruft `go run ./scripts/i18ncheck web/app/src/locales` auf und bricht ab bei
+
+- Schlüsseln nur in `de.json` oder nur in `en.json` und bei leeren Texten in diesen beiden,
+- Schlüsseln einer anderen Sprache, die `en.json` nicht kennt (zusätzliche Pluralformen sind erlaubt, wenn `<schlüssel>_other` in Englisch existiert),
+- Platzhaltern, die nicht genau denen des englischen Texts entsprechen (auch für Deutsch),
+- ungültigem JSON, Werten außer Text und Objekt und unbekannten Sprachcodes.
+
+Am Ende steht die Abdeckung je Sprache, z. B. `pl 0 %`.
+
+### Codeberg Translate einrichten
+
+Einmalig durch einen Menschen mit Admin-Rechten am Codeberg-Repository:
+
+1. In Codeberg Translate ein Projekt `VereinOS` anlegen; Website ist das Codeberg-Repository.
+2. Eine Komponente `web-app` anlegen, Quelle ist das Git-Repository (`https://codeberg.org/oerm/vereinos.git`, Branch `main`).
+   - Dateiformat: **i18next JSON file v4**
+   - Dateimaske: `web/app/src/locales/*.json`
+   - Monolinguale Basisdatei: `web/app/src/locales/en.json`, Quellsprache Englisch
+   - Vorlage für neue Übersetzungen: `web/app/src/locales/en.json`; neue Sprachen nur auf Anfrage, denn der Code muss in der festen Liste stehen
+   - Sprachcode-Stil: **BCP 47** (ergibt z. B. `pt`, `zh-Hans`)
+   - Sprachfilter: `^(?!de$).*$`, damit Deutsch nicht in Weblate bearbeitet wird
+   - Lizenz der Übersetzungen: die Projektlizenz **EUPL-1.2**; Beitragende stimmen ihr in Weblate zu
+3. Schreiben nur über Pull Requests: Push-URL auf einen Fork oder einen eigenen Branch **`weblate`** setzen und unter „Versionskontrolle“ die Pull-Request-Integration für Gitea/Forgejo wählen. Weblate bekommt keinen Schreibzugriff auf `main` (Lieferkette, CRA).
+4. Im Codeberg-Repository unter Einstellungen → Webhooks einen Gitea-Webhook auf `https://translate.codeberg.org/hooks/gitea/` anlegen (Ereignis Push), damit Weblate neue Texte aus `main` sofort holt.
+5. Den Pull Request von `weblate` prüft ein Mensch; `./scripts/check` muss grün sein.
+
+### Regeln
+
+- `de.json` und `en.json` ändern wir nur per Pull Request im Code, nie in Weblate.
+- Maschinelle Übersetzung (z. B. DeepL in Weblate) nur als Vorschlag, den ein Mensch prüft. Nie automatisch übernehmen, keine maschinellen Übersetzungen ins Repository.
+- In der Auswahl (Einstellungen, Einrichtungsassistent) stehen nur die Sprachen aus `OFFERED` in `web/app/src/i18n.ts`. Eine Sprache kommt dazu, wenn `scripts/i18ncheck` für sie mindestens **90 %** meldet; das trägt ein Mensch von Hand ein, ebenso das Entfernen, wenn sie dauerhaft darunter fällt.
+- Übersetzungen sind fremder Inhalt: Sie werden nie als HTML gerendert, und die Prüfung lässt nur Text zu.

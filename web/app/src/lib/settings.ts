@@ -1,4 +1,4 @@
-import { detectLanguage, isLanguage, type Language } from '@/i18n';
+import { detectLanguage, isOffered, type Language } from '@/i18n';
 
 export const COLOR_SCHEMES = ['system', 'light', 'dark'] as const;
 export type ColorScheme = (typeof COLOR_SCHEMES)[number];
@@ -33,7 +33,8 @@ export function loadSettings(
       scheme: COLOR_SCHEMES.includes(scheme as ColorScheme)
         ? (scheme as ColorScheme)
         : fallback.scheme,
-      language: isLanguage(language) ? language : fallback.language,
+      // A language no longer offered is detected anew.
+      language: isOffered(language) ? language : fallback.language,
     };
   } catch {
     return fallback;

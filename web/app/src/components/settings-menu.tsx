@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { Bell, CircleHelp, FileArchive, LogOut, MailCheck, ShieldCheck, Wrench, X } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { LANGUAGES } from '@/i18n';
+import { OFFERED } from '@/i18n';
 import { ADMIN_PATH, ADMIN_RIGHTS, hasAnyRight } from '@/lib/admin';
 import { errorKind } from '@/lib/auth';
 import { MY_DATA_PATH } from '@/lib/data-export';
@@ -125,7 +125,7 @@ export function SettingsMenu({
         <legend className="mb-1 text-title-small text-on-surface-variant">
           {t('settings.language.label')}
         </legend>
-        {LANGUAGES.map((language) => (
+        {OFFERED.map((language) => (
           <label key={language} lang={language} className={optionClass}>
             <input
               type="radio"

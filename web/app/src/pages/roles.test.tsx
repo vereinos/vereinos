@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANGUAGES } from '@/i18n';
+import { SOURCE_LANGUAGES } from '@/i18n';
 import { click, expectForbidden, flush, jsonResponse } from '@/test/render';
 import { renderMembersApp, stubMembersApi } from '@/test/members';
 import { ADMIN, apiRole, KASSE, rolesApi } from '@/test/roles';
@@ -78,7 +78,7 @@ describe('roles page', () => {
 });
 
 describe('roles translations', () => {
-  for (const language of LANGUAGES) {
+  for (const language of SOURCE_LANGUAGES) {
     it(`render in ${language} without missing keys`, async () => {
       const missing: string[] = [];
       const i18nOptions = {

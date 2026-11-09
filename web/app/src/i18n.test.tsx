@@ -1,11 +1,26 @@
 import { act } from 'react';
-import { describe, expect, it } from 'vitest';
+import { I18nextProvider } from 'react-i18next';
+import { MemoryRouter } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+import { App } from './app';
+import { SettingsProvider } from './lib/settings-context';
 import de from './locales/de.json';
 import en from './locales/en.json';
-import { detectLanguage, LANGUAGES } from './i18n';
-import { click, flush, jsonResponse, NO_ACCOUNT, renderApp, settingsButton, SIGNED_IN, SIGNED_OUT, stubApi, unmountAll } from './test/render';
+import { createI18n, detectLanguage, LANGUAGES, loadLanguage, OFFERED, SOURCE_LANGUAGES } from './i18n';
+import { click, flush, jsonResponse, NO_ACCOUNT, render, renderApp, settingsButton, SIGNED_IN, SIGNED_OUT, stubApi, unmountAll } from './test/render';
 import { setupDesk } from './test/desk';
 import { stubWebAuthn } from './test/webauthn';
+
+// Polish arrives only when the test lets it, to see the texts in between.
+const polish = vi.hoisted(() => {
+  let release = () => {};
+  const arrived = new Promise<void>((resolve) => (release = resolve));
+  return { arrived, release: () => release() };
+});
+vi.mock('./locales/pl.json', async () => {
+  await polish.arrived;
+  return { default: {} };
+});
 
 function keys(obj: object, prefix = ''): string[] {
   return Object.entries(obj).flatMap(([k, v]) =>
@@ -26,22 +41,92 @@ describe('locales', () => {
       expect(empty, name).toEqual([]);
     }
   });
+
+  it('has a file for every language and a name for each', () => {
+    const files = Object.keys(import.meta.glob('./locales/*.json')).map((f) => f.slice('./locales/'.length, -'.json'.length));
+    expect(files.sort()).toEqual([...LANGUAGES].sort());
+    for (const lng of LANGUAGES) {
+      expect(de.language[lng], lng).toBeTruthy();
+      expect(en.language[lng], lng).toBe(de.language[lng]);
+    }
+  });
 });
 
 describe('detectLanguage', () => {
   it.each([
     [['en-GB', 'de'], 'en'],
     [['fr-FR', 'de-AT'], 'de'],
-    [['fr', 'pl'], 'de'],
-    [[], 'de'],
+    [['de-AT'], 'de'],
+    [['fr', 'pl'], 'en'],
+    [[], 'en'],
     [['EN'], 'en'],
+    [['zh-CN'], 'en'], // not offered yet
   ])('%j → %s', (preferred, want) => {
     expect(detectLanguage(preferred)).toBe(want);
+  });
+
+  it.each([
+    [['zh'], 'zh-Hans'],
+    [['zh-CN'], 'zh-Hans'],
+    [['zh-SG', 'de'], 'zh-Hans'],
+    [['zh-Hans'], 'zh-Hans'],
+    [['zh-Hans-CN'], 'zh-Hans'],
+    [['zh-TW'], 'en'],
+    [['zh-HK', 'de'], 'de'],
+    [['zh-Hant'], 'en'],
+  ])('%j → %s once zh-Hans is offered', (preferred, want) => {
+    expect(detectLanguage(preferred, [...OFFERED, 'zh-Hans'])).toBe(want);
+  });
+});
+
+describe('languages other than de and en', () => {
+  it('are loaded on demand and fall back to English per key', async () => {
+    const i18n = createI18n('de');
+    expect(i18n.hasResourceBundle('fr', 'translation')).toBe(false);
+    // Only one of two texts is translated, one more is empty.
+    const fr = async () => ({ app: { name: 'VereinOS (fr)' }, help: { title: '' } });
+    await loadLanguage(i18n, 'fr', { fr });
+    await i18n.changeLanguage('fr');
+    expect(i18n.t('app.name')).toBe('VereinOS (fr)');
+    expect(i18n.t('help.title')).toBe(en.help.title);
+    expect(i18n.t('home.title')).toBe(en.home.title);
+  });
+
+  it('load the real placeholder file and show English', async () => {
+    const i18n = createI18n('en');
+    await loadLanguage(i18n, 'sk');
+    expect(i18n.hasResourceBundle('sk', 'translation')).toBe(true);
+    await i18n.changeLanguage('sk');
+    expect(i18n.t('help.title')).toBe(en.help.title);
+  });
+
+  it('keep the old texts while loading', async () => {
+    stubApi({ status: SIGNED_OUT });
+    document.documentElement.lang = 'de';
+    // The app runs in German while the settings ask for Polish.
+    const i18n = createI18n('de');
+    const app = await render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <SettingsProvider initial={{ scheme: 'system', language: 'pl' }}>
+            <App />
+          </SettingsProvider>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    await flush();
+    expect(app.text()).toContain('Mit Passkey anmelden');
+    expect(document.documentElement.lang).toBe('de');
+    await act(async () => polish.release());
+    await flush();
+    expect(i18n.language).toBe('pl');
+    expect(document.documentElement.lang).toBe('pl');
+    expect(app.text()).toContain('Sign in with passkey');
   });
 });
 
 describe('app shell translations', () => {
-  for (const language of LANGUAGES) {
+  for (const language of SOURCE_LANGUAGES) {
     it(`renders in ${language} without missing keys`, async () => {
       const missing: string[] = [];
       stubApi({ routes: { 'GET /vos/health': () => Promise.reject(new TypeError('offline')) } });
@@ -87,7 +172,7 @@ describe('app shell translations', () => {
 });
 
 describe('security and recovery translations', () => {
-  for (const language of LANGUAGES) {
+  for (const language of SOURCE_LANGUAGES) {
     it(`renders in ${language} without missing keys`, async () => {
       const missing: string[] = [];
       const i18nOptions = {
@@ -159,7 +244,7 @@ describe('external sign-in translations', () => {
     }
   });
 
-  for (const language of LANGUAGES) {
+  for (const language of SOURCE_LANGUAGES) {
     it(`renders in ${language} without missing keys`, async () => {
       const missing: string[] = [];
       const i18nOptions = {
@@ -230,7 +315,7 @@ describe('external sign-in translations', () => {
 });
 
 describe('accounts and invitation translations', () => {
-  for (const language of LANGUAGES) {
+  for (const language of SOURCE_LANGUAGES) {
     it(`renders in ${language} without missing keys`, async () => {
       const missing: string[] = [];
       const i18nOptions = {
@@ -305,7 +390,7 @@ describe('accounts and invitation translations', () => {
 });
 
 describe('home notice translations', () => {
-  for (const language of LANGUAGES) {
+  for (const language of SOURCE_LANGUAGES) {
     it(`renders in ${language} without missing keys`, async () => {
       const missing: string[] = [];
       const i18nOptions = {
@@ -346,7 +431,7 @@ describe('club wizard translations', () => {
     expect(wizardKeys(de).sort()).toEqual(wizardKeys(en).sort());
   });
 
-  for (const language of LANGUAGES) {
+  for (const language of SOURCE_LANGUAGES) {
     it(`renders every step and the home card in ${language} without missing keys`, async () => {
       const missing: string[] = [];
       const i18nOptions = {

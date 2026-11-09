@@ -1,11 +1,12 @@
 #!/bin/sh
-# All checks a change must pass: format, vet, tests, module manifests, and the
-# web UI (typecheck, tests) when pnpm and web/node_modules are present.
+# All checks a change must pass: format, vet, tests, module manifests,
+# translations, and the web UI (typecheck, tests) when pnpm and
+# web/node_modules are present.
 set -eu
 cd "$(dirname "$0")/.."
 run=./scripts/go-run
 
-echo "→ gofmt";  out=$($run gofmt -l core packaging modules); [ -z "$out" ] || { echo "gofmt needed:"; echo "$out"; exit 1; }
+echo "→ gofmt";  out=$($run gofmt -l core packaging modules scripts); [ -z "$out" ] || { echo "gofmt needed:"; echo "$out"; exit 1; }
 echo "→ vet";    $run go vet ./...
 echo "→ test";   $run go test ./...
 # TestReleaseSign and TestInstallGuide need ssh-keygen, which the Go image lacks: without local
@@ -18,6 +19,8 @@ if ! command -v go >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1 && [
 fi
 echo "→ module manifests"
 $run go run ./core/cmd/vos module validate modules/*/module.json
+echo "→ i18n"
+$run go run ./scripts/i18ncheck web/app/src/locales
 # Shell scripts: local shellcheck, else the pinned image when Docker runs.
 scripts="scripts/check scripts/go-run scripts/release scripts/release-sign scripts/browsercheck scripts/flaky-repeat packaging/build-deb packaging/check-units packaging/install.sh packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
 if command -v shellcheck >/dev/null 2>&1; then

@@ -5,7 +5,7 @@
 // (docs/hilfe) checks every such link in the sources against the pages.
 import { apiCall } from './api';
 import { ApiError } from './auth';
-import type { Language } from '@/i18n';
+import type { SourceLanguage } from '@/i18n';
 
 const BASE = '/api/v1/hilfe';
 
@@ -65,12 +65,12 @@ export function toHelpList(body: unknown): HelpSummary[] {
 }
 
 /** One page; 404 for an unknown page. */
-export async function getHelpPage(id: string, lang: Language, signal?: AbortSignal): Promise<HelpPage> {
+export async function getHelpPage(id: string, lang: SourceLanguage, signal?: AbortSignal): Promise<HelpPage> {
   const url = `${BASE}/${encodeURIComponent(id)}?lang=${lang}`;
   return toHelpPage(await apiCall('GET', url, undefined, signal));
 }
 
 /** All pages with their titles. */
-export async function listHelp(lang: Language, signal?: AbortSignal): Promise<HelpSummary[]> {
+export async function listHelp(lang: SourceLanguage, signal?: AbortSignal): Promise<HelpSummary[]> {
   return toHelpList(await apiCall('GET', `${BASE}?lang=${lang}`, undefined, signal));
 }
