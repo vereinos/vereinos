@@ -181,7 +181,7 @@ Das Image eines Moduls enthält `/LICENSE`, `/NOTICE` (Herkunft, übernommene Vo
 
 ## Images per Digest
 
-Jedes Image, das ein Bau, ein Test oder ein Skript zieht, steht mit Digest da (`name:tag@sha256:…`): `FROM`-Zeilen der Dockerfiles, `*_IMAGE=` und `docker run` in `scripts/`, die Image-Konstanten in `core/internal/supervisor` – auch `scripts/go-run`. Ein verschobener Tag bringt so keinen fremden Code unbemerkt in Bau oder Tests. `packaging/digest_test.go` (läuft in `./scripts/check`) schlägt bei einer Referenz ohne `@sha256:` fehl; Ausnahmen sind nur `scratch` und Namen von Bau-Stufen.
+Jedes Image, das ein Bau, ein Test oder ein Skript zieht, steht mit Digest da (`name:tag@sha256:…`): `FROM`-Zeilen der Dockerfiles, `*_IMAGE=`, `docker run`, `docker create` und `docker pull` in `scripts/`, `COPY --from=` und `RUN --mount=from=` mit einem Image, die `image:`-Zeilen der CI in `.forgejo/workflows/`, die Image-Konstanten in `core/internal/supervisor` – auch `scripts/go-run`. Ein verschobener Tag bringt so keinen fremden Code unbemerkt in Bau oder Tests. `packaging/digest_test.go` (läuft in `./scripts/check`) schlägt bei einer Referenz ohne `@sha256:` fehl; Ausnahmen sind nur `scratch` sowie Namen und Nummern von Bau-Stufen.
 
 Aktualisieren, bewusst und in einem eigenen Commit:
 
@@ -190,7 +190,7 @@ docker pull golang:1-alpine
 docker image inspect golang:1-alpine --format '{{index .RepoDigests 0}}'
 ```
 
-Den Digest an allen Stellen mit demselben Image eintragen (`grep -rn 'golang:1-alpine@' scripts modules core web/e2e`) und das Datum im Kommentar daneben anpassen. Bei `scripts/release` gehören `BUILDINFO` und ein Probelauf dazu, beim Playwright-Image die Version in `web/e2e/package.json` (siehe `docs/browserpruefung.md`).
+Den Digest an allen Stellen mit demselben Image eintragen (`grep -rn 'golang:1-alpine@' scripts modules core web/e2e .forgejo`; die CI nutzt `golang:1.27-alpine` mit demselben Digest) und das Datum im Kommentar daneben anpassen. Bei `scripts/release` gehören `BUILDINFO` und ein Probelauf dazu, beim Playwright-Image die Version in `web/e2e/package.json` (siehe `docs/browserpruefung.md`).
 
 ## Lizenzhinweise der Fremdteile
 
