@@ -29,7 +29,7 @@ with a call token of the core, and prints status code and duration.
 // as the wrong user.
 func runModuleHealth(ctx context.Context, args []string, env recoverEnv, opts modcall.Options) int {
 	errf := func(format string, a ...any) { fmt.Fprintf(env.stderr, "vos-core module-health: "+format+"\n", a...) }
-	if len(args) == 1 && slices.Contains([]string{"-h", "--help", "help"}, args[0]) {
+	if len(args) == 1 && isFlagHelp(args[0]) {
 		fmt.Fprint(env.stderr, moduleHealthUsage)
 		return 0
 	}

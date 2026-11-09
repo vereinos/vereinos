@@ -25,7 +25,7 @@ func runInbox(ctx context.Context, args []string, env recoverEnv) int {
 		fmt.Fprintln(w, "Checks that no inbox document, PDF or event was changed, inserted or removed (except the newest events).")
 		fmt.Fprintln(w, "Exit codes: 0 intact, 1 runtime error, 2 invalid usage, configuration, core.key or user, 3 broken.")
 	}
-	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
+	if len(args) == 1 && isFlagHelp(args[0]) {
 		usage(env.stdout)
 		return 0
 	}

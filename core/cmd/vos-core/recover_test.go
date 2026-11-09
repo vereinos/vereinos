@@ -547,3 +547,78 @@ func TestRecoverRefusesLeavingAccountWithoutAdmin(t *testing.T) {
 		})
 	}
 }
+
+// A leaving entered between issuing and redeeming the link: the person
+// signs in with the new passkey but does not become admin, and the log
+// names neither the account nor the member nor the date.
+func TestRecoverWithLeavingAfterIssue(t *testing.T) {
+	ctx := context.Background()
+	const member = "aaaaaaaa-0000-4000-8000-0000000000c2"
+	const leftOn = "2027-03-31"
+	f := newRecoverFixture(t)
+	f.now = time.Now() // the server checks the token with the real clock
+	c := newTestCore(t, f.st, nil)
+	h, _, err := newHandler(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.addAccount(accountA, "Vorstand")
+	for _, q := range []string{
+		`INSERT INTO members (id, given_name, family_name, joined_on, created_at, updated_at)
+		 VALUES ('` + member + `', 'Zebulon', 'Quirinius', '2000-01-01', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+		`UPDATE accounts SET member_id = '` + member + `' WHERE id = '` + accountA + `'`,
+	} {
+		if _, err := f.st.DB().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	code, stdout, stderr := f.run()
+	if code != 0 || !strings.Contains(stderr, "becomes admin") {
+		t.Fatalf("exit %d, stderr:\n%s", code, stderr)
+	}
+	if _, err := f.st.DB().Exec(`UPDATE members SET left_on = ? WHERE id = ?`, leftOn, member); err != nil {
+		t.Fatal(err)
+	}
+
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	b := newBrowser(t, h)
+	r := b.want(b.do("POST", auth.Prefix+"/recover/begin", map[string]string{"token": f.token(stdout)}), http.StatusOK)
+	cred, err := b.key.Create(must(json.Marshal(r.body["options"])))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.want(b.do("POST", auth.Prefix+"/recover/finish", map[string]any{"ceremony": r.str("ceremony"), "credential": json.RawMessage(cred), "name": "Neu"}), http.StatusOK)
+	if b.cookie == nil {
+		t.Fatal("recovery set no session cookie")
+	}
+	if missing, err := adminMissing(ctx, f.st, c.roles); err != nil || !missing {
+		t.Fatalf("adminMissing after recovery = %v, %v; want true", missing, err)
+	}
+	if ok, err := c.roles.HasRight(ctx, accountA, access.RolesWrite); err != nil || ok {
+		t.Fatalf("HasRight(recovered, roles.write) = %v, %v; want false", ok, err)
+	}
+	recs, err := c.audit.ListBySubject(ctx, accountA, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var assigned, used bool
+	for _, r := range recs {
+		assigned = assigned || r.Action == roles.ActionAssign
+		used = used || r.Action == "auth.recover_used"
+	}
+	if assigned || !used {
+		t.Fatalf("audit: role.assign %v, auth.recover_used %v; want false, true", assigned, used)
+	}
+	if !strings.Contains(logs.String(), "cannot become admin") {
+		t.Fatalf("log lacks the warning:\n%s", logs.String())
+	}
+	for _, secret := range []string{accountA, member, "Zebulon", "Quirinius", "Vorstand", "Neu", leftOn} {
+		if strings.Contains(logs.String(), secret) {
+			t.Errorf("log shows %q:\n%s", secret, logs.String())
+		}
+	}
+}

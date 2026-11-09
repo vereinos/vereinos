@@ -29,12 +29,11 @@ func runConfig(args []string, env recoverEnv) int {
 		usage()
 		return exitConfig
 	}
-	want := map[string]int{"set": 3, "unset": 2, "get": 2}
-	switch args[0] {
-	case "-h", "--help", "help":
+	if isFlagHelp(args[0]) {
 		usage()
 		return 0
 	}
+	want := map[string]int{"set": 3, "unset": 2, "get": 2}
 	n, ok := want[args[0]]
 	if !ok || len(args) != n {
 		usage()
