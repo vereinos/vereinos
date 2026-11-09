@@ -141,6 +141,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Export-Assistent: Mitgliederliste (#28, Teil a) – 9a30ef3 – Migration (0032 export_wizard mit Kaskade auf accounts, 90 Tage), Nutzerdaten (Export der Mitgliederliste CSV/JSON/vCard mit core.members.read + frischer Bestätigung, Prüfprotokoll export.members ohne Namen, CSV-Formelschutz; Stand des Assistenten in Auskunft und Verzeichnis)
 - [ ] Export-Assistent Teil b-i: XLSX und Rollen (#28) – c885c5d – Nutzerdaten (Rollenzuordnungen mit Namen, braucht core.roles.read + core.members.read + frische Bestätigung; XLSX nur inlineStr ohne Formeln); **Handprüfung offen:** Beispiel-XLSX in LibreOffice/Excel ohne Reparaturhinweis, Formel-Versuche als Text
 - [ ] i18n Teil c-i: Sprache am Konto (#12) – d197e5f – Migration (0033 accounts.language mit CHECK), Zugang und Nutzerdaten (GET/PUT /api/v1/me/language nur eigene Sitzung und gleicher Ursprung; Topbar-Vertrag liefert account.language an Module; Auskunft und Verzeichnis ergänzt)
+- [ ] Import-Assistent: Mitgliederliste aus CSV (#27, Teil a) – 66fb8a1 – Migration (0034 import_wizard), Nutzerdaten (Import mit core.members.write + frischer Bestätigung + digest, alles oder nichts, Prüfprotokoll ohne Namen, Datei nur im Speicher; Hinweis zu auf Antrag gelöschten Personen)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -296,7 +297,9 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Browserprüfung: Später aus browsercheck-chat-b0e8 – zweite angemeldete Testperson (Live-Zustellung, Lesezeiger, Zähler, Stummschalten), Dateien und Gruppen, Zähler-Abzeichen in der Leiste, stille Erneuerung der Sitzung, Imkerei und Chat in einem Aufruf, CI; axe-Hinweise sichten: `aria-valid-attr-value` am Knopf ⋮ bei offenem Menü, `color-contrast` am Tagestrenner (mobil)
 - [x] Browserprüfung: Prüfseite `/verwaltung/verarbeitungsverzeichnis` als Ablauf in `web/e2e/flows/core/` (aus dsgvo-verzeichnis-0027) (job kern-auskunft-ohne-404-a287)
 - [ ] KI-Gateway: Aufgaben statt Modelle, Anbieter lokal (llama.cpp) und Cloud austauschbar, Pseudonymisierung vor dem Versand (#26)
-- [~] Import-Assistent: CSV/XLSX hochladen, KI schlägt Spaltenzuordnung vor, Vorschau mit Fehlern, Mensch bestätigt (#27) (job import-assistent-66f4)
+- [x] Import-Assistent: CSV/XLSX hochladen, KI schlägt Spaltenzuordnung vor, Vorschau mit Fehlern, Mensch bestätigt (#27) (job import-assistent-66f4)
+- [ ] Import-Assistent Teil b (#27): KI-Vorschlag der Zuordnung über das KI-Gateway (#26), XLSX-Leser, CLI `vos import members`, vorhandene Mitglieder aktualisieren, weitere Datenarten (aus import-assistent-66f4)
+- [ ] DSGVO: **Entscheidung Maintainer** – Sperre gegen Wiederanlage auf Antrag gelöschter Personen beim Import (z. B. Hash aus Name+Eintritt mit Frist; ist selbst eine Verarbeitung personenbezogener Daten, Art. 17 Abs. 3/Art. 6 abwägen) (aus import-assistent-66f4)
 - [x] Export-Assistent: alle Daten als CSV/JSON/XLSX, vCard für Kontakte (#28) (job export-assistent-26b3)
 - [x] Export-Assistent Teil b (#28): XLSX (nur Standardbibliothek oder begründete Abhängigkeit), Rollen und Kalender als Datenarten, CLI `vos export members`, eigenes Recht `core.data.export` erwägen (aus export-assistent-26b3) (job export-xlsx-rollen-6066)
 - [ ] Export-Assistent Teil b-ii (#28): Kalender als Datenart, CLI `vos export members|roles` (Reauth wie bei vos heute), eigenes Recht `core.data.export` erwägen; dazu Kleinkram aus export-xlsx-rollen-6066: Rollenliste beim Zählen nicht doppelt lesen, Kommentar zur Duplikat-Abkürzung in `checkColumns`
