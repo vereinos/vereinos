@@ -1,0 +1,14 @@
+# Keys that may sign VereinOS releases (SHA256SUMS of dist/<version>/), for
+# ssh-keygen -Y verify; see docs/installation.md ("Signatur prüfen").
+#
+# One key per line:
+#   release@vereinos namespaces="vereinos-release" ssh-ed25519 AAAA… [comment]
+# The principal is always release@vereinos; the namespace restricts the key
+# to release signatures, so a Git or login signature made with the same key
+# does not pass as one. A maintainer adds their line by pull request; the
+# line comes from their public key (~/.ssh/vereinos-release.pub), which
+# scripts/release-sign prints when it is missing here.
+#
+# Fingerprint of the key below (ssh-keygen -lf):
+#   SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE
+release@vereinos namespaces="vereinos-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHoyDcxvmjFvr/ldeXiZ10wYhwgCMVBw0gG9B+c+JFsD VereinOS release signing

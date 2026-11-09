@@ -3,7 +3,7 @@
 VereinOS kommt als Debian-Paket `vereinos` (amd64, arm64) mit einem Installationsskript `install.sh`. Der Ablauf für Laien:
 
 1. **Server bestellen:** ein VPS mit Debian 13, mindestens 2 GB Arbeitsspeicher, dazu eine eigene Domain (z. B. `verein.example`).
-2. **Skript ausführen:** drei Dateien laden, prüfen, `install.sh` starten. Es prüft den Server, installiert alles und nennt am Ende die DNS-Einträge, die Adresse der Einrichtung und den Einmal-Code.
+2. **Skript ausführen:** fünf Dateien laden, Signatur und Prüfsummen prüfen, `install.sh` starten. Es prüft den Server, installiert alles und nennt am Ende die DNS-Einträge, die Adresse der Einrichtung und den Einmal-Code.
 3. **DNS eintragen:** zwei Einträge beim Anbieter der Domain.
 4. **Browser:** `https://verein.example/einrichten` öffnen und den Einmal-Code eingeben.
 
@@ -26,13 +26,27 @@ v=<version>
 curl -LO https://codeberg.org/oerm/vereinos/releases/download/v$v/install.sh
 curl -LO https://codeberg.org/oerm/vereinos/releases/download/v$v/vereinos_${v}_amd64.deb
 curl -LO https://codeberg.org/oerm/vereinos/releases/download/v$v/SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS     # beide Zeilen müssen auf OK enden
+curl -LO https://codeberg.org/oerm/vereinos/releases/download/v$v/SHA256SUMS.sig
+# Die erlaubten Schlüssel aus dem Git-Repository am Tag, nicht aus dem Release:
+curl -L -o allowed_signers https://codeberg.org/oerm/vereinos/raw/tag/v$v/packaging/allowed_signers
+# 1. Signatur prüfen: muss mit „Good "vereinos-release" signature for release@vereinos“ enden
+ssh-keygen -Y verify -f allowed_signers -I release@vereinos -n vereinos-release -s SHA256SUMS.sig < SHA256SUMS
+# 2. Prüfsummen prüfen: beide Zeilen müssen auf OK enden
+sha256sum -c --ignore-missing SHA256SUMS
 sudo sh install.sh --deb vereinos_${v}_amd64.deb --domain verein.example
 ```
 
-Bewusst nicht `curl … | sh`: So liegt das Skript vor dem Start auf der Platte, man kann es lesen, und die Prüfsumme ist vorher geprüft. `install.sh` prüft die Prüfsumme des Pakets noch einmal (`SHA256SUMS` muss daneben liegen).
+Bewusst nicht `curl … | sh`: So liegt das Skript vor dem Start auf der Platte, man kann es lesen, und Signatur und Prüfsumme sind vorher geprüft. `install.sh` prüft die Prüfsumme des Pakets noch einmal (`SHA256SUMS` muss daneben liegen), die Signatur aber nicht: Es kommt vom selben Server wie die Dateien, die es prüfen müsste.
 
-> **Was die Prüfsumme schützt:** Sie erkennt kaputte oder abgebrochene Downloads. Gegen einen manipulierten Server schützt sie nicht: Wer das Paket austauschen kann, kann auch `SHA256SUMS` austauschen. Das leistet erst eine Signatur, die mit einem späteren Release kommt (#30, zusammen mit der SBOM).
+**Signatur prüfen.** `ssh-keygen` (OpenSSH 8.1 oder neuer, auf Debian 13 im Paket `openssh-client`) prüft, dass `SHA256SUMS` mit dem Release-Schlüssel signiert ist und seitdem nicht verändert wurde. Schlägt die Prüfung fehl, nichts installieren. Die Meldung nennt den Fingerabdruck des Schlüssels; er muss lauten:
+
+```
+SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE
+```
+
+Derselbe Fingerabdruck steht in [`SECURITY.md`](../SECURITY.md#release-signatur) und als Kommentar in [`packaging/allowed_signers`](../packaging/allowed_signers).
+
+> **Was Prüfsumme und Signatur schützen:** Die Prüfsumme erkennt kaputte oder abgebrochene Downloads. Die Signatur erkennt außerdem einen ausgetauschten Download: Wer nur die Release-Dateien ändern kann (Server, Spiegel, Zwischenstation), kann keine gültige Signatur erzeugen, denn der private Schlüssel liegt nur beim Maintainer. **Vertrauensanker** ist `allowed_signers` im Git-Repository (mit Historie und Review), nicht eine Datei neben dem Download. Ehrlich gesagt kommen beide hier von Codeberg: Wer das Konto des Maintainers oder Codeberg selbst übernimmt, könnte auch `allowed_signers` ändern. Dagegen hilft nur der Abgleich des Fingerabdrucks über einen zweiten Weg, etwa einen älteren Klon des Repositorys (`git log -p packaging/allowed_signers`) oder eine Nachfrage beim Maintainer. Ein geänderter Schlüssel kommt nur per Pull Request und wird in den Release-Notizen genannt.
 
 ### Was `install.sh` tut
 
@@ -146,7 +160,9 @@ Vorbild ist YunoHost: Daten gehen nur mit ausdrücklicher Löschung.
 | Meldung oder Zustand | Abhilfe |
 | --- | --- |
 | `this is debian 12; VereinOS needs Debian 13` | Server mit Debian 13 neu aufsetzen; ein Upgrade von Debian 12 geht auch, ist aber Sache der Administration. |
-| `checksum of … does not match SHA256SUMS` | Download kaputt: alle drei Dateien neu laden. |
+| `checksum of … does not match SHA256SUMS` | Download kaputt: alle Dateien neu laden. |
+| `Signature verification failed` oder `Could not verify signature` bei `ssh-keygen -Y verify` | Nicht installieren. Erst alle Dateien und `allowed_signers` (vom Tag `v<version>`) neu laden; bleibt der Fehler, ist `SHA256SUMS` nicht vom Release-Schlüssel signiert: als Sicherheitslücke melden ([SECURITY.md](../SECURITY.md)). |
+| `ssh-keygen: unknown option -- Y` | OpenSSH ist älter als 8.1; auf einem Rechner mit neuerem OpenSSH prüfen (Debian 13 hat 10.0). |
 | `port 80 is in use` | Ein anderer Webserver läuft, meist Apache oder nginx: `ss -ltnp 'sport = :80'` zeigt ihn, `sudo systemctl disable --now apache2` (oder `nginx`) schaltet ihn ab. |
 | `the system-wide Docker daemon has containers` | Auf dem Server laufen schon Container. VereinOS braucht einen eigenen Server. |
 | `user namespaces are off` | Beim Anbieter nachfragen; manche Container-VPS (OpenVZ, LXC) erlauben sie nicht. Dann einen KVM-Server nehmen. |
@@ -178,13 +194,35 @@ Braucht nur Docker (und Git). Das Skript
 - schreibt mit [`packaging/notices`](../packaging/notices) `LICENSE-3RD-PARTY`: die Lizenztexte aller Go-Module der drei Programme (für amd64 und arm64, aus `go list -deps`), der Go-Standardbibliothek und der npm-Pakete der Oberfläche (`pnpm list --prod` für `@vereinos/app` und `@vereinos/topbar`), sortiert und ohne Zeitstempel. Fehlt einem Fremdteil die Lizenzdatei und steht es nicht begründet in `packaging/notices/exceptions.txt`, bricht der Bau ab;
 - packt je Architektur ein `.deb` mit [`packaging/build-deb`](../packaging/build-deb) in `debian:13` (`dpkg-deb --root-owner-group`, kein weiteres Werkzeug in der Lieferkette) und prüft beide mit `lintian` (Fehler und Warnungen brechen ab; begründete Ausnahmen in [`packaging/lintian-overrides`](../packaging/lintian-overrides));
 - prüft die Units mit [`packaging/check-units`](../packaging/check-units) in `debian:13`: `systemd-analyze verify` ohne jede Meldung für alle sieben Units, und `systemd-analyze security` bewertet beide Backup-Dienste mindestens so gut wie `vos-core.service`;
-- legt alles in `dist/<version>/` ab: `vereinos_<version>_{amd64,arm64}.deb`, `install.sh`, `LICENSE-3RD-PARTY`, `SHA256SUMS` (über Pakete, `install.sh`, `LICENSE-3RD-PARTY` und `BUILDINFO`) und `BUILDINFO` (Commit, Versionen von Go, Node und pnpm, Digests der Bilder, Prüfsummen von `web/pnpm-lock.yaml` und `go.sum`).
+- schreibt mit [`packaging/sbom`](../packaging/sbom) je Programm eine SBOM im Format CycloneDX 1.6 (JSON): `vos-core.cdx.json` (Go-Module beider Architekturen aus `go version -m` und die npm-Pakete der eingebauten Oberfläche), `vos.cdx.json` und `vos-supervisor.cdx.json` (nur Go). Jede Komponente hat eine purl (`pkg:golang/…`, `pkg:npm/…`), Go-Module ihren `h1:`-Hash als Eigenschaft `go:h1`, npm-Pakete SHA-512 aus `web/pnpm-lock.yaml` und die Lizenz aus ihrer `package.json`; dazu die Go-Standardbibliothek (`pkg:golang/stdlib@…`). Zeit ist `SOURCE_DATE_EPOCH`, es gibt keine zufällige Seriennummer;
+- legt alles in `dist/<version>/` ab: `vereinos_<version>_{amd64,arm64}.deb`, `install.sh`, `LICENSE-3RD-PARTY`, die drei `*.cdx.json`, `SHA256SUMS` (über Pakete, `install.sh`, `LICENSE-3RD-PARTY`, SBOMs und `BUILDINFO`) und `BUILDINFO` (Commit, Versionen von Go, Node und pnpm, Digests der Bilder, Prüfsummen von `web/pnpm-lock.yaml` und `go.sum`). Signiert wird danach getrennt (siehe [Signieren](#signieren)); `scripts/release` braucht keinen Schlüssel.
 
-**Lizenzhinweise.** Wer das Paket oder ein Modul-Image weitergibt, verbreitet auch fremden Code (Go-Module wie `modernc.org/sqlite` mit den Texten von SQLite und musl, npm-Pakete wie React). Deren Lizenzen (MIT, BSD, Apache-2.0, ISC) verlangen, dass ihr Text mitgeht. Das Paket legt `LICENSE-3RD-PARTY` deshalb nach `/usr/share/doc/vereinos/LICENSE-3RD-PARTY` (`copyright` verweist darauf), jedes Modul-Image hat `/LICENSE`, `/NOTICE` und `/LICENSE-3RD-PARTY` für sein Programm und seine Oberfläche. Ansehen etwa mit `docker create <image>` und `docker cp <container>:/LICENSE-3RD-PARTY .`. Wie der Generator arbeitet: [CONTRIBUTING.md](../CONTRIBUTING.md#lizenzhinweise-der-fremdteile).
+**Lizenzhinweise.** Wer das Paket oder ein Modul-Image weitergibt, verbreitet auch fremden Code (Go-Module wie `modernc.org/sqlite` mit den Texten von SQLite und musl, npm-Pakete wie React). Deren Lizenzen (MIT, BSD, Apache-2.0, ISC) verlangen, dass ihr Text mitgeht. Das Paket legt `LICENSE-3RD-PARTY` deshalb nach `/usr/share/doc/vereinos/LICENSE-3RD-PARTY` (`copyright` verweist darauf), jedes Modul-Image hat `/LICENSE`, `/NOTICE` und `/LICENSE-3RD-PARTY` für sein Programm und seine Oberfläche. Ansehen etwa mit `docker create <image>` und `docker cp <container>:/LICENSE-3RD-PARTY .`.
 
-Alle Zeitstempel kommen aus `SOURCE_DATE_EPOCH` = Zeit des Commits, die Bilder sind per Digest im Skript gepinnt (wie alle Images in Skripten und Dockerfiles, ein Test in `packaging/digest_test.go` wacht darüber). Zwei Läufe auf demselben Commit ergeben byte-gleiche Pakete und eine byte-gleiche `LICENSE-3RD-PARTY`; prüfen mit einem zweiten Lauf und `diff` der beiden `SHA256SUMS`. Neue Bilder (etwa für ein Go-Update) trägt man bewusst mit neuem Digest im Skript ein ([CONTRIBUTING.md](../CONTRIBUTING.md#images-per-digest)).
+**SBOM.** Der Cyber Resilience Act verlangt eine Stückliste (SBOM) je Produkt. Das Release legt sie je Programm als `*.cdx.json` bei, jedes Modul-Image trägt seine unter `/sbom.cdx.json` (Programm und Oberfläche, gebaut in der Go-Stufe des Dockerfiles wie `/LICENSE-3RD-PARTY`; Version und Zeit über `--build-arg VERSION=… --build-arg SOURCE_DATE_EPOCH=…`, ohne sie `dev` und 1970). Im Image ist sie über dessen Digest mit abgesichert und bleibt beim Image, wohin es auch kopiert wird; herausholen wie oben mit `docker cp <container>:/sbom.cdx.json .`. Einen Abhängigkeitsgraphen gibt es noch nicht: Das Programm hängt flach von allen Komponenten ab, weil `go version -m` keinen Graphen kennt. Wie der Generator arbeitet: [CONTRIBUTING.md](../CONTRIBUTING.md#lizenzhinweise-der-fremdteile).
 
-Noch nicht enthalten: Signatur von `SHA256SUMS` und SBOM (#30, Teil b), APT-Repository und Upload auf Codeberg.
+Alle Zeitstempel kommen aus `SOURCE_DATE_EPOCH` = Zeit des Commits, die Bilder sind per Digest im Skript gepinnt (wie alle Images in Skripten und Dockerfiles, ein Test in `packaging/digest_test.go` wacht darüber). Zwei Läufe auf demselben Commit ergeben byte-gleiche Pakete, eine byte-gleiche `LICENSE-3RD-PARTY` und byte-gleiche SBOMs; prüfen mit einem zweiten Lauf und `diff` der beiden `SHA256SUMS`. Neue Bilder (etwa für ein Go-Update) trägt man bewusst mit neuem Digest im Skript ein ([CONTRIBUTING.md](../CONTRIBUTING.md#images-per-digest)).
+
+Noch nicht enthalten: APT-Repository, Upload auf Codeberg, signierte Modul-Images und `allowed_signers` im Paket (damit Updates gegen den installierten Schlüssel geprüft werden können).
+
+### Signieren
+
+Nach `scripts/release` signiert der Maintainer `SHA256SUMS` auf seinem eigenen Rechner:
+
+```sh
+./scripts/release-sign 2026.11.0                         # Schlüssel ~/.ssh/vereinos-release
+./scripts/release-sign 2026.11.0 ~/.ssh/vereinos-release.pub   # Schlüssel im ssh-agent
+```
+
+Das Skript braucht OpenSSH 8.1 oder neuer und
+
+- prüft, dass `dist/<version>/SHA256SUMS` da ist (sonst Exit-Code 2) und der öffentliche Schlüssel (`<schlüssel>.pub` bzw. die `.pub` selbst) in [`packaging/allowed_signers`](../packaging/allowed_signers) steht. Fehlt er, bricht es mit seinem Fingerabdruck und der fertigen Zeile ab; die kommt per Pull Request ins Repository, gemergt **vor** dem Tag `v<version>`, denn Nutzer laden `allowed_signers` vom Tag;
+- signiert mit `ssh-keygen -Y sign -n vereinos-release` (die Passphrase fragt `ssh-keygen` selbst, das Skript liest den privaten Schlüssel nie) und schreibt `dist/<version>/SHA256SUMS.sig`;
+- prüft die neue Signatur sofort mit `ssh-keygen -Y verify` gegen `allowed_signers` und löscht sie, wenn das scheitert.
+
+`SHA256SUMS` ändert sich dabei nicht, die Reproduzierbarkeit bleibt. Hochgeladen werden alle Dateien aus `dist/<version>/` und `SHA256SUMS.sig`.
+
+Der Release-Schlüssel ist ein eigener Ed25519-Schlüssel mit Passphrase, nur für Releases (`ssh-keygen -t ed25519 -f ~/.ssh/vereinos-release -C "VereinOS release signing"`); der private Teil verlässt den Rechner des Maintainers nie. Der Namensraum `vereinos-release` sorgt dafür, dass eine Git- oder Login-Signatur mit demselben Schlüssel nicht als Release-Signatur durchgeht, und `allowed_signers` erlaubt den Schlüssel nur für diesen Namensraum. Aktueller Schlüssel: `SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE`. Ein Schlüsselwechsel ist ein Pull Request auf `allowed_signers` (alte Zeile raus, neue rein) mit Hinweis in den Release-Notizen und in `SECURITY.md`.
 
 ## Abnahme
 

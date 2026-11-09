@@ -15,5 +15,13 @@ Sicherheitsupdates gibt es für die jeweils neueste Kalenderversion von Kern und
 VereinOS richtet sich nach der Verordnung (EU) 2024/2847:
 
 - koordinierte Offenlegung über diese Datei;
-- SBOM (CycloneDX) und signierte Images für jede Version (im Aufbau, siehe `factory/backlog.md`);
+- SBOM (CycloneDX) je Programm in jedem Release und unter `/sbom.cdx.json` in jedem Modul-Image; signierte `SHA256SUMS` je Release (siehe unten); signierte Images sind im Aufbau (siehe `factory/backlog.md`);
 - aktiv ausgenutzte Lücken werden über die ENISA-Meldeplattform gemeldet, sobald die Pflichten für Open-Source-Stewards gelten (11.12.2027).
+
+## Release-Signatur
+
+`SHA256SUMS` jedes Release ist mit dem Release-Schlüssel des Maintainers signiert (`SHA256SUMS.sig`, OpenSSH, Namensraum `vereinos-release`). Erlaubte Schlüssel stehen in [`packaging/allowed_signers`](packaging/allowed_signers); prüfen wie in [docs/installation.md](docs/installation.md#schritt-für-schritt). Fingerabdruck des aktuellen Schlüssels (Ed25519):
+
+```
+SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE
+```

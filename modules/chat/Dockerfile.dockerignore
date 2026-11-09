@@ -5,6 +5,7 @@
 !LICENSE
 !sdk/vosauth
 !packaging/notices
+!packaging/sbom
 !modules/chat
 !web/package.json
 !web/pnpm-lock.yaml
@@ -17,6 +18,7 @@
 sdk/**/testdata
 sdk/**/*_test.go
 packaging/notices/*_test.go
+packaging/sbom/*_test.go
 modules/chat/**/*_test.go
 modules/chat/**/testdata
 modules/chat/internal/webui/static/*

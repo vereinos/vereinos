@@ -51,6 +51,15 @@ COPY packaging/notices ./packaging/notices
 COPY --from=web /src/npm-list.json /src/npm-list.json
 COPY --from=web /src/web/node_modules/.pnpm /src/web/node_modules/.pnpm
 RUN go run ./packaging/notices go ./modules/imkerei/cmd/imkerei npm /src/npm-list.json >/out/LICENSE-3RD-PARTY
+# CycloneDX SBOM of the program and its UI (packaging/sbom), in the image
+# like the licence texts. Version and time come from the build, e.g.
+#   --build-arg VERSION=2026.11.0 --build-arg SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+ARG VERSION=dev
+ARG SOURCE_DATE_EPOCH=0
+COPY packaging/sbom ./packaging/sbom
+COPY --from=web /src/web/pnpm-lock.yaml /src/web/pnpm-lock.yaml
+RUN go run ./packaging/sbom -name vos-imkerei -version "$VERSION" -time "$SOURCE_DATE_EPOCH" \
+	go /out/imkerei npm /src/npm-list.json -lock /src/web/pnpm-lock.yaml >/out/sbom.cdx.json
 
 FROM scratch
 COPY --from=build /out/imkerei /imkerei
@@ -60,6 +69,7 @@ COPY --from=build --chown=65532:65532 /out/data /data
 COPY LICENSE /LICENSE
 COPY modules/imkerei/NOTICE /NOTICE
 COPY --from=build /out/LICENSE-3RD-PARTY /LICENSE-3RD-PARTY
+COPY --from=build /out/sbom.cdx.json /sbom.cdx.json
 USER 65532:65532
 ENV GOMEMLIMIT=32MiB IMKEREI_ADDR=:8080 IMKEREI_DATA=/data
 EXPOSE 8080

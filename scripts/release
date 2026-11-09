@@ -6,8 +6,10 @@
 #
 # Usage: scripts/release <YYYY.M.N>    e.g. scripts/release 2026.10.0
 # Output: dist/<version>/ with vereinos_<version>_{amd64,arm64}.deb,
-# install.sh, LICENSE-3RD-PARTY, SHA256SUMS and BUILDINFO. The tag
-# v<version> is set by the maintainer; this script does not touch Git.
+# install.sh, LICENSE-3RD-PARTY, one CycloneDX SBOM per program
+# (<program>.cdx.json), SHA256SUMS and BUILDINFO. The tag v<version> is set
+# by the maintainer; this script does not touch Git and needs no key:
+# scripts/release-sign signs SHA256SUMS afterwards.
 set -eu
 
 # Images pinned by digest (multi-arch index); update them on purpose only.
@@ -86,7 +88,7 @@ echo "→ programs ($GO_IMAGE)"
 # shellcheck disable=SC2086
 docker run --rm $user -v "$src:/src" -w /src -v "$cache:/cache" \
 	-e HOME=/tmp -e GOCACHE=/cache/build -e GOMODCACHE=/cache/mod -e GOFLAGS=-mod=readonly -e GOTOOLCHAIN=local \
-	-e CGO_ENABLED=0 -e VERSION="$version" -e ARCHES="$ARCHES" -e PROGRAMS="$PROGRAMS" \
+	-e CGO_ENABLED=0 -e VERSION="$version" -e ARCHES="$ARCHES" -e PROGRAMS="$PROGRAMS" -e SOURCE_DATE_EPOCH \
 	"$GO_IMAGE" sh -euc '
 		for arch in $ARCHES; do
 			for p in $PROGRAMS; do
@@ -101,19 +103,34 @@ docker run --rm $user -v "$src:/src" -w /src -v "$cache:/cache" \
 		go run ./packaging/notices -platforms "${platforms%,}" \
 			go $(for p in $PROGRAMS; do printf "./core/cmd/%s " "$p"; done) \
 			npm /src/.npm-list.json >/src/.LICENSE-3RD-PARTY
+		# One SBOM per program from the binaries of all architectures
+		# (packaging/sbom); vos-core also has the npm packages of its UI.
+		go build -o /tmp/sbom ./packaging/sbom
+		mkdir -p /src/.sbom
+		for p in $PROGRAMS; do
+			set -- go
+			for arch in $ARCHES; do set -- "$@" ".bin/$arch/$p"; done
+			[ "$p" != vos-core ] || set -- "$@" npm /src/.npm-list.json -lock web/pnpm-lock.yaml
+			/tmp/sbom -name "$p" -version "$VERSION" -time "$SOURCE_DATE_EPOCH" "$@" >"/src/.sbom/$p.cdx.json"
+		done
 		go version >/src/.go-version'
 
 echo "→ packages ($DEBIAN_IMAGE)"
 # shellcheck disable=SC2086
-docker run --rm $user -v "$src:/src" -w /src -e SOURCE_DATE_EPOCH -e VERSION="$version" -e ARCHES="$ARCHES" \
+docker run --rm $user -v "$src:/src" -w /src -e SOURCE_DATE_EPOCH -e VERSION="$version" -e ARCHES="$ARCHES" -e PROGRAMS="$PROGRAMS" \
 	"$DEBIAN_IMAGE" sh -euc '
 		for arch in $ARCHES; do
 			packaging/build-deb "$VERSION" "$arch" ".bin/$arch" .LICENSE-3RD-PARTY .dist
 		done
 		install -m 0755 packaging/install.sh .dist/install.sh
 		install -m 0644 .LICENSE-3RD-PARTY .dist/LICENSE-3RD-PARTY
+		sboms=""
+		for p in $PROGRAMS; do
+			install -m 0644 ".sbom/$p.cdx.json" ".dist/$p.cdx.json"
+			sboms="$sboms $p.cdx.json"
+		done
 		cd .dist
-		sha256sum vereinos_*.deb install.sh LICENSE-3RD-PARTY >SHA256SUMS'
+		sha256sum vereinos_*.deb install.sh LICENSE-3RD-PARTY $sboms >SHA256SUMS'
 
 echo "→ lintian ($DEBIAN_IMAGE)"
 # Root only for apt-get; the sources are mounted read-only.
@@ -157,3 +174,4 @@ rm -rf "$out"
 mv "$work/src/.dist" "$out"
 echo "✓ release $version in $out:"
 (cd "$out" && cat SHA256SUMS)
+echo "→ next: sign SHA256SUMS with scripts/release-sign $version (docs/installation.md, Signieren)"
