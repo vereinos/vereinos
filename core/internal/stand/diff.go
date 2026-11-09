@@ -1,0 +1,155 @@
+package stand
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"slices"
+	"strings"
+)
+
+// Op is the kind of a Change.
+type Op int
+
+const (
+	// Changed means both stands have Path, with other values.
+	Changed Op = iota
+	// Removed means only the first stand has Path.
+	Removed
+	// Added means only the second stand has Path.
+	Added
+)
+
+// Change is one difference of two stands. Old and New are JSON values;
+// Removed has only Old, Added only New.
+type Change struct {
+	Op       Op
+	Path     string
+	Old, New string
+}
+
+// String is the line vos stand diff prints for c.
+func (c Change) String() string {
+	switch c.Op {
+	case Removed:
+		return "- " + c.Path + ": " + c.Old
+	case Added:
+		return "+ " + c.Path + ": " + c.New
+	}
+	return "~ " + c.Path + ": " + c.Old + " -> " + c.New
+}
+
+// Diff returns what differs between a and b, sorted by path: core.version,
+// config.<key>, modules.<id>.version, roles.<id>.rights and so on. A
+// module or role only on one side is one change with its whole entry; a
+// right added to or removed from a role is one change each.
+func Diff(a, b Stand) []Change {
+	a, b = normalize(a), normalize(b)
+	var d differ
+	d.value("core.version", a.Core.Version, b.Core.Version)
+	d.value("core.schema", a.Core.Schema, b.Core.Schema)
+	diffMaps(&d, "config.", a.Config, b.Config, func(p, x, y string) { d.value(p, x, y) })
+
+	if (a.Modules == nil) != (b.Modules == nil) {
+		// null: the core had no supervisor and does not know its modules.
+		d.value("modules", moduleIDs(a.Modules), moduleIDs(b.Modules))
+	}
+	diffMaps(&d, "modules.", byID(a.Modules, moduleID), byID(b.Modules, moduleID), func(p string, x, y Module) {
+		d.value(p+".version", x.Version, y.Version)
+		d.value(p+".digest", x.Digest, y.Digest)
+	})
+	diffMaps(&d, "roles.", byID(a.Roles, roleID), byID(b.Roles, roleID), func(p string, x, y Role) {
+		d.value(p+".name", x.Name, y.Name)
+		d.value(p+".builtin", x.Builtin, y.Builtin)
+		for _, r := range x.Rights {
+			if !slices.Contains(y.Rights, r) {
+				d.add(Change{Op: Removed, Path: p + ".rights", Old: js(r)})
+			}
+		}
+		for _, r := range y.Rights {
+			if !slices.Contains(x.Rights, r) {
+				d.add(Change{Op: Added, Path: p + ".rights", New: js(r)})
+			}
+		}
+	})
+	slices.SortFunc(d.out, func(x, y Change) int {
+		return cmp.Or(cmp.Compare(x.Path, y.Path), cmp.Compare(x.Op, y.Op), cmp.Compare(x.Old, y.Old), cmp.Compare(x.New, y.New))
+	})
+	return d.out
+}
+
+type differ struct{ out []Change }
+
+func (d *differ) add(c Change) { d.out = append(d.out, c) }
+
+func (d *differ) value(path string, x, y any) {
+	if ox, oy := js(x), js(y); ox != oy {
+		d.add(Change{Op: Changed, Path: path, Old: ox, New: oy})
+	}
+}
+
+// diffMaps reports the keys only in a or only in b with their whole
+// value and calls both for the keys in both.
+func diffMaps[V any](d *differ, prefix string, a, b map[string]V, both func(path string, x, y V)) {
+	for k, x := range a {
+		if y, ok := b[k]; ok {
+			both(prefix+k, x, y)
+		} else {
+			d.add(Change{Op: Removed, Path: prefix + k, Old: js(x)})
+		}
+	}
+	for k, y := range b {
+		if _, ok := a[k]; !ok {
+			d.add(Change{Op: Added, Path: prefix + k, New: js(y)})
+		}
+	}
+}
+
+func moduleID(m Module) string { return m.ID }
+func roleID(r Role) string     { return r.ID }
+
+// moduleIDs returns the ids of list, nil for nil.
+func moduleIDs(list []Module) []string {
+	if list == nil {
+		return nil
+	}
+	ids := []string{}
+	for _, m := range list {
+		ids = append(ids, m.ID)
+	}
+	return ids
+}
+
+func byID[V any](list []V, id func(V) string) map[string]V {
+	m := make(map[string]V, len(list))
+	for _, v := range list {
+		m[id(v)] = v
+	}
+	return m
+}
+
+// js renders v as compact JSON; a module or role without its id, which
+// the path already names.
+func js(v any) string {
+	switch v := v.(type) {
+	case Module:
+		return js(struct {
+			Version string `json:"version"`
+			Digest  string `json:"digest"`
+		}{v.Version, v.Digest})
+	case Role:
+		return js(struct {
+			Name    string   `json:"name"`
+			Builtin bool     `json:"builtin"`
+			Rights  []string `json:"rights"`
+		}{v.Name, v.Builtin, v.Rights})
+	}
+	// JSON escapes control characters, so no value can steer the terminal.
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		panic("stand: " + err.Error())
+	}
+	return strings.TrimSuffix(buf.String(), "\n")
+}

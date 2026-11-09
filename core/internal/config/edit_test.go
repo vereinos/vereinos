@@ -242,6 +242,25 @@ func TestGetDefault(t *testing.T) {
 	}
 }
 
+func TestValue(t *testing.T) {
+	c := Defaults()
+	c.TrustedProxies = []string{"10.0.0.1", "10.0.0.0/8"}
+	cases := []struct{ key, want string }{
+		{"public_url", "http://localhost:8300"},
+		{"member_retention_years", "3"},
+		{"trusted_proxies", "10.0.0.1,10.0.0.0/8"},
+		{"supervisor_socket", ""},
+	}
+	for _, tc := range cases {
+		if got, err := c.Value(tc.key); err != nil || got != tc.want {
+			t.Errorf("Value(%q) = %q, %v; want %q", tc.key, got, err, tc.want)
+		}
+	}
+	if _, err := c.Value("nope"); !errors.Is(err, ErrUnknownKey) {
+		t.Errorf("Value(nope): %v, want ErrUnknownKey", err)
+	}
+}
+
 func TestFilePathAndEnvOverride(t *testing.T) {
 	if got := FilePath(nil); got != defaultPath {
 		t.Errorf("FilePath = %q", got)

@@ -40,6 +40,13 @@ const usage = `vos – VereinOS administration
   vos roles assign <role> <principal>
   vos roles unassign <role> <principal>
 
+  vos stand show [--out <file>]     the stand of the core: versions, modules,
+                                    configuration and roles, without secrets
+                                    or personal data; --out never overwrites
+  vos stand diff <a.json> <b.json>  compare two stand files offline; exit 0
+                                    same, 1 different, 2 wrong usage or an
+                                    invalid file
+
   vos export members|roles|role-assignments|calendar
         [--format xlsx|csv|json|vcard|ics] [--columns a,b] [--out <file>]
         [--status active|left|all] [--sep ','|';'|tab] [--lang de|en]
@@ -50,14 +57,15 @@ const usage = `vos – VereinOS administration
                                     --out never overwrites and makes the file
                                     readable for its owner only
 
-Every command except version and module takes --url (or VOS_URL), default
+Every command except version, module and stand diff takes --url (or VOS_URL), default
 http://127.0.0.1:8300. http:// works only for loopback addresses. The session
 is saved in the user's config directory (vereinos/session.json) and lasts at
 most 12 hours. Changes to roles, erasing a member and exports need a
 confirmation from the last 10 minutes; vos asks for a code of the authenticator
 app when the core wants one.
 
-Exit codes: 0 success, 1 error from the core or the network, 2 wrong usage.
+Exit codes: 0 success, 1 error from the core or the network, 2 wrong usage;
+vos stand diff as above.
 `
 
 func main() {
@@ -79,10 +87,10 @@ type cli struct {
 
 // commands are the first words vos knows; after one of them, -h or --help
 // as the only further argument shows the usage like the flag -h does.
-var commands = []string{"version", "module", "login", "logout", "members", "roles", "export"}
+var commands = []string{"version", "module", "login", "logout", "members", "roles", "stand", "export"}
 
 // withSubcommand are the commands that need a subcommand.
-var withSubcommand = []string{"module", "members", "roles"}
+var withSubcommand = []string{"module", "members", "roles", "stand"}
 
 func isFlagHelp(arg string) bool { return arg == "-h" || arg == "--help" }
 
@@ -125,6 +133,8 @@ func runContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		err = c.members(args[1], args[2:])
 	case len(args) >= 2 && args[0] == "roles":
 		err = c.roles(args[1], args[2:])
+	case len(args) >= 2 && args[0] == "stand":
+		err = c.stand(args[1], args[2:])
 	case len(args) >= 1 && args[0] == "export":
 		err = c.export(args[1:])
 	case len(args) == 0:
@@ -137,6 +147,8 @@ func runContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	switch {
 	case err == nil:
 		return 0
+	case errors.Is(err, errDifferent):
+		return 1
 	case errors.Is(err, flag.ErrHelp):
 		fmt.Fprint(stderr, usage)
 		return 0

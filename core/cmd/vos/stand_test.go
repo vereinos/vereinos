@@ -1,0 +1,180 @@
+package main
+
+import (
+	"flag"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"codeberg.org/oerm/vereinos/core/internal/stand"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files in testdata")
+
+func TestStandDiffGolden(t *testing.T) {
+	r := runCLI(t, nil, "", "stand", "diff", "testdata/stand-test.json", "testdata/stand-prod.json")
+	golden := filepath.Join("testdata", "stand-diff.golden")
+	if *update {
+		if err := os.WriteFile(golden, []byte(r.stdout), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.code != 1 || r.stderr != "" || r.stdout != string(want) {
+		t.Fatalf("exit %d, stderr %q, stdout:\n%s\nwant:\n%s", r.code, r.stderr, r.stdout, want)
+	}
+}
+
+func TestStandDiffExitCodes(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	test := filepath.Join("testdata", "stand-test.json")
+	data, err := os.ReadFile(test)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The same stand, sorted and without indentation.
+	s, err := stand.Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same := write("same.json", strings.Join(strings.Fields(string(stand.Encode(s))), ""))
+	other := write("other.json", strings.Replace(string(data), "2026.11.1", "2026.11.2", 1))
+	format := write("format.json", strings.Replace(string(data), "vereinos-stand/1", "vereinos-stand/9", 1))
+	unknown := write("unknown.json", strings.Replace(string(data), `"schema": 37`, `"schema": 37, "hostname": "srv1"`, 1))
+	large := write("large.json", string(data)+strings.Repeat(" ", stand.MaxSize))
+
+	cases := []struct {
+		name   string
+		args   []string
+		code   int
+		stdout string
+		stderr string
+	}{
+		{"same", []string{test, same}, 0, test + " -> " + same + "\nno differences\n", ""},
+		{"different", []string{test, other}, 1, test + " -> " + other + "\n" + `~ core.version: "2026.11.1" -> "2026.11.2"` + "\n", ""},
+		{"one file", []string{test}, 2, "", "want 2 argument(s), got 1"},
+		{"three files", []string{test, same, other}, 2, "", "want 2 argument(s), got 3"},
+		{"missing file", []string{test, filepath.Join(dir, "none.json")}, 2, "", "none.json"},
+		{"other format", []string{format, test}, 2, "", "not a vereinos-stand/1 file"},
+		{"unknown field", []string{test, unknown}, 2, "", "unknown field"},
+		{"too large", []string{large, test}, 2, "", "larger than"},
+		{"unknown flag", []string{"--url", "https://x.example", test, same}, 2, "", "flag provided but not defined"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := runCLI(t, nil, "", append([]string{"stand", "diff"}, tc.args...)...)
+			if r.code != tc.code || r.stdout != tc.stdout || !strings.Contains(r.stderr, tc.stderr) || (tc.stderr == "" && r.stderr != "") {
+				t.Fatalf("exit %d, stdout %q, stderr %q", r.code, r.stdout, r.stderr)
+			}
+		})
+	}
+}
+
+func TestStandShow(t *testing.T) {
+	configDir(t)
+	data, err := os.ReadFile(filepath.Join("testdata", "stand-prod.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newFakeCore(t, map[string]http.HandlerFunc{
+		"GET " + standPath: func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "Bearer "+testToken {
+				t.Error("no session token")
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(data)
+		},
+	})
+	env := signIn(t, f)
+
+	r := runCLI(t, env, "", "stand", "show")
+	if r.code != 0 || r.stdout != string(data) || r.stderr != "" {
+		t.Fatalf("stdout: %+v", r)
+	}
+
+	out := filepath.Join(t.TempDir(), "prod.json")
+	r = runCLI(t, env, "", "stand", "show", "--out", out)
+	if r.code != 0 || r.stdout != "" || !strings.Contains(r.stderr, "Saved to") {
+		t.Fatalf("--out: %+v", r)
+	}
+	if got, err := os.ReadFile(out); err != nil || string(got) != string(data) {
+		t.Fatalf("file = %q %v", got, err)
+	}
+	if fi, err := os.Stat(out); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
+		t.Fatalf("mode = %v %v", fi.Mode(), err)
+	}
+	// An existing file stays as it is; the core is not asked.
+	if err := os.WriteFile(out, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := len(f.callList())
+	r = runCLI(t, env, "", "stand", "show", "--out", out)
+	if r.code != 1 || !strings.Contains(r.stderr, "exists already") {
+		t.Fatalf("existing file: %+v", r)
+	}
+	if again, _ := os.ReadFile(out); string(again) != "mine" || len(f.callList()) != before {
+		t.Fatalf("file changed or core asked: %q %v", again, f.callList())
+	}
+	if r = runCLI(t, env, "", "stand", "show", "--out="); r.code != 2 || !strings.Contains(r.stderr, "--out needs a file name") {
+		t.Fatalf("empty --out: %+v", r)
+	}
+}
+
+func TestStandShowRefusals(t *testing.T) {
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		stderr string
+	}{
+		{"not allowed", http.StatusForbidden, `{"error":"forbidden"}`, "not allowed"},
+		{"supervisor down", http.StatusServiceUnavailable, `{"error":"supervisor_unavailable"}`, "cannot reach vos-supervisor"},
+		{"not a stand", http.StatusOK, `{"format":"other"}`, "unexpected answer from the core"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			configDir(t)
+			f := newFakeCore(t, map[string]http.HandlerFunc{
+				"GET " + standPath: func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(tc.status)
+					_, _ = w.Write([]byte(tc.body))
+				},
+			})
+			env := signIn(t, f)
+			out := filepath.Join(t.TempDir(), "s.json")
+			r := runCLI(t, env, "", "stand", "show", "--out", out)
+			if r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, tc.stderr) {
+				t.Fatalf("%+v", r)
+			}
+			if _, err := os.Stat(out); !os.IsNotExist(err) {
+				t.Fatalf("file left behind: %v", err)
+			}
+		})
+	}
+}
+
+func TestStandUsage(t *testing.T) {
+	if r := runCLI(t, nil, "", "stand"); r.code != 2 || !strings.Contains(r.stderr, `missing subcommand for "stand"`) {
+		t.Fatalf("stand: %+v", r)
+	}
+	if r := runCLI(t, nil, "", "stand", "apply"); r.code != 2 || !strings.Contains(r.stderr, `unknown command "stand apply"`) {
+		t.Fatalf("stand apply: %+v", r)
+	}
+	if r := runCLI(t, nil, "", "stand", "--help"); r.code != 0 || !strings.Contains(r.stderr, "vos stand diff <a.json> <b.json>") {
+		t.Fatalf("stand --help: %+v", r)
+	}
+}

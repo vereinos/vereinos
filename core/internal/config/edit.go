@@ -61,6 +61,16 @@ func Keys() []string {
 	return keys
 }
 
+// Value returns the value of key in c as Get shows it (lists joined with
+// commas), or ErrUnknownKey.
+func (c Config) Value(key string) (string, error) {
+	k, ok := editKeys[key]
+	if !ok {
+		return "", fmt.Errorf("%w %q", ErrUnknownKey, key)
+	}
+	return k.get(c), nil
+}
+
 // ErrUnknownKey is returned for a key the configuration file does not have.
 var ErrUnknownKey = errors.New("unknown key")
 

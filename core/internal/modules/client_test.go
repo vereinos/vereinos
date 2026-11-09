@@ -81,11 +81,13 @@ func newLogger() (*slog.Logger, *logBuffer) {
 	return slog.New(slog.NewTextHandler(&b, nil)), &b
 }
 
+const testDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
 // entry is a valid module of the supervisor's answer; with changes applied.
 func entry(changes map[string]any) string {
 	m := map[string]any{
 		"id": "imkerei", "name": map[string]string{"de": "Imkerei", "en": "Beekeeping"}, "version": "2026.10.0",
-		"digest": "sha256:0123", "installed_at": "2026-10-23T10:00:00Z", "database": "postgres",
+		"digest": testDigest, "installed_at": "2026-10-23T10:00:00Z", "database": "postgres",
 		"state": "running", "health": "", "db_state": "running", "db_health": "healthy",
 		"resources":     map[string]any{"memory_limit_mb": 640, "cpu_limit": 1.5, "memory_used_bytes": 125829120, "cpu_percent": 3.25},
 		"something_new": true,
@@ -103,7 +105,7 @@ func entry(changes map[string]any) string {
 
 func TestClientReadsModules(t *testing.T) {
 	path := fakeSupervisor(t, answer(`{"modules":[`+entry(nil)+`,`+entry(map[string]any{
-		"id": "kasse", "name": nil, "database": "", "db_state": "", "db_health": "", "state": "exited",
+		"id": "kasse", "name": nil, "digest": nil, "database": "", "db_state": "", "db_health": "", "state": "exited",
 		"resources": map[string]any{"memory_limit_mb": 128, "cpu_limit": 0.25, "memory_used_bytes": nil, "cpu_percent": nil},
 	})+`]}`))
 	got, err := NewClient(path, nil).Modules(context.Background())
@@ -114,12 +116,12 @@ func TestClientReadsModules(t *testing.T) {
 		t.Fatalf("modules: %+v", got)
 	}
 	m := got[0]
-	if m.ID != "imkerei" || m.Name["de"] != "Imkerei" || m.Version != "2026.10.0" || !m.InstalledAt.Equal(time.Date(2026, 10, 23, 10, 0, 0, 0, time.UTC)) ||
+	if m.ID != "imkerei" || m.Name["de"] != "Imkerei" || m.Version != "2026.10.0" || m.Digest != testDigest || !m.InstalledAt.Equal(time.Date(2026, 10, 23, 10, 0, 0, 0, time.UTC)) ||
 		m.Database != "postgres" || m.State != "running" || m.DBHealth != "healthy" || m.MemoryLimitMB != 640 || m.CPULimit != 1.5 ||
 		*m.MemoryUsedBytes != 125829120 || *m.CPUPercent != 3.25 {
 		t.Fatalf("imkerei: %+v", m)
 	}
-	if k := got[1]; k.ID != "kasse" || k.Name != nil || k.State != "exited" || k.MemoryUsedBytes != nil || k.CPUPercent != nil {
+	if k := got[1]; k.ID != "kasse" || k.Digest != "" || k.Name != nil || k.State != "exited" || k.MemoryUsedBytes != nil || k.CPUPercent != nil {
 		t.Fatalf("kasse: %+v", k)
 	}
 }
@@ -135,6 +137,8 @@ func TestClientDropsInvalidEntries(t *testing.T) {
 		{"reserved id", map[string]any{"id": "core"}, "id", ""},
 		{"id as number", map[string]any{"id": 7}, "malformed", ""},
 		{"version", map[string]any{"version": "1.0"}, "version", "imkerei"},
+		{"short digest", map[string]any{"digest": "sha256:0123"}, "digest", "imkerei"},
+		{"digest of another algorithm", map[string]any{"digest": "md5:0123456789abcdef0123456789abcdef"}, "digest", "imkerei"},
 		{"name with control character", map[string]any{"name": map[string]string{"de": "Imk\u0007erei"}}, "name", "imkerei"},
 		{"name too long", map[string]any{"name": map[string]string{"de": strings.Repeat("x", 101)}}, "name", "imkerei"},
 		{"empty name", map[string]any{"name": map[string]string{"de": ""}}, "name", "imkerei"},

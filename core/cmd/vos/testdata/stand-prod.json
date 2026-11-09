@@ -1,0 +1,46 @@
+{
+  "format": "vereinos-stand/1",
+  "core": {
+    "version": "2026.10.3",
+    "schema": 36
+  },
+  "config": {
+    "log_level": "info",
+    "member_retention_years": "3",
+    "public_url": "https://verein.example",
+    "tls": "acme",
+    "trusted_proxies": "10.0.0.1"
+  },
+  "modules": [
+    {
+      "id": "imkerei",
+      "version": "2026.10.0",
+      "digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    {
+      "id": "kasse",
+      "version": "2026.10.1",
+      "digest": ""
+    }
+  ],
+  "roles": [
+    {
+      "id": "admin",
+      "name": "Administration",
+      "builtin": true,
+      "rights": [
+        "core.members.read",
+        "core.system.read"
+      ]
+    },
+    {
+      "id": "kasse",
+      "name": "Kassenwart",
+      "builtin": false,
+      "rights": [
+        "core.members.read",
+        "kasse.bookings.read"
+      ]
+    }
+  ]
+}

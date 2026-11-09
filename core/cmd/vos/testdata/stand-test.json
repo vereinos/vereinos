@@ -1,0 +1,53 @@
+{
+  "format": "vereinos-stand/1",
+  "core": {
+    "version": "2026.11.1",
+    "schema": 37
+  },
+  "config": {
+    "log_level": "debug",
+    "member_retention_years": "3",
+    "public_url": "https://test.verein.example",
+    "tls": "acme"
+  },
+  "modules": [
+    {
+      "id": "chat",
+      "version": "2026.11.0",
+      "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "imkerei",
+      "version": "2026.11.0",
+      "digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+    }
+  ],
+  "roles": [
+    {
+      "id": "admin",
+      "name": "Administration",
+      "builtin": true,
+      "rights": [
+        "core.members.read",
+        "core.system.read"
+      ]
+    },
+    {
+      "id": "kasse",
+      "name": "Kasse",
+      "builtin": false,
+      "rights": [
+        "core.members.read",
+        "kasse.bookings.write"
+      ]
+    },
+    {
+      "id": "jugend",
+      "name": "Jugendwart",
+      "builtin": false,
+      "rights": [
+        "core.members.read"
+      ]
+    }
+  ]
+}

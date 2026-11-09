@@ -1,0 +1,147 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/modules"
+	"codeberg.org/oerm/vereinos/core/internal/server"
+	"codeberg.org/oerm/vereinos/core/internal/stand"
+	"codeberg.org/oerm/vereinos/core/internal/version"
+)
+
+// standPath serves the stand of this installation (docs/stand.md).
+const standPath = "/api/v1/stand"
+
+// standConfigKeys says for every key of the configuration file whether
+// its value goes into the stand. A new key fails TestStandConfigKeys
+// until it is added here: true only for a value that is neither secret
+// nor personal.
+var standConfigKeys = map[string]bool{
+	"acme_directory_url":     true,
+	"addr":                   true,
+	"data_dir":               true,
+	"dev_relay_ports":        true,
+	"inbox_quota_mb":         true,
+	"log_level":              true,
+	"member_retention_years": true,
+	"public_url":             true,
+	"supervisor_socket":      true,
+	"tls":                    true,
+	"tls_http_addr":          true,
+	"tls_https_addr":         true,
+	"trusted_proxies":        true,
+}
+
+// standConfig returns the values of the keys standConfigKeys lets in.
+func standConfig(cfg config.Config) (map[string]string, error) {
+	out := map[string]string{}
+	for key, in := range standConfigKeys {
+		if !in {
+			continue
+		}
+		v, err := cfg.Value(key)
+		if err != nil {
+			return nil, fmt.Errorf("stand: %w", err)
+		}
+		out[key] = v
+	}
+	return out, nil
+}
+
+// errSupervisor means the supervisor is configured but did not answer as
+// it should; the stand then has no modules to show and is not served.
+var errSupervisor = errors.New("stand: the supervisor did not answer")
+
+// buildStand collects the stand from the core: version, schema, the
+// configuration of the positive list, the modules of the supervisor (nil
+// without one) and the role definitions without their assignments.
+func buildStand(ctx context.Context, c *core, sup *modules.Client) (stand.Stand, error) {
+	schema, err := c.st.SchemaVersion(ctx)
+	if err != nil {
+		return stand.Stand{}, fmt.Errorf("stand: schema: %w", err)
+	}
+	cfg, err := standConfig(c.cfg)
+	if err != nil {
+		return stand.Stand{}, err
+	}
+	s := stand.Stand{Core: stand.Core{Version: version.Version, Schema: schema}, Config: cfg, Roles: []stand.Role{}}
+	if sup != nil {
+		installed, err := sup.Modules(ctx)
+		if err != nil {
+			return stand.Stand{}, fmt.Errorf("%w: %w", errSupervisor, err)
+		}
+		s.Modules = make([]stand.Module, 0, len(installed))
+		for _, m := range installed {
+			s.Modules = append(s.Modules, stand.Module{ID: m.ID, Version: m.Version, Digest: m.Digest})
+		}
+	}
+	rs, err := c.roles.ListRoles(ctx)
+	if err != nil {
+		return stand.Stand{}, err
+	}
+	for _, r := range rs {
+		rights := make([]string, 0, len(r.Rights))
+		for _, right := range r.Rights {
+			rights = append(rights, string(right))
+		}
+		s.Roles = append(s.Roles, stand.Role{ID: r.ID, Name: r.Name, Builtin: r.Builtin, Rights: rights})
+	}
+	return s, nil
+}
+
+// wireStand serves GET standPath for core.system.read. It changes
+// nothing and never logs the content.
+func wireStand(c *core, authz access.Authorizer) []server.Option {
+	var sup *modules.Client
+	if c.supervisorSocket != "" {
+		sup = modules.NewClient(c.supervisorSocket, slog.Default())
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+standPath, func(w http.ResponseWriter, r *http.Request) {
+		_, err := authz.Authorize(r, access.SystemRead)
+		switch {
+		case errors.Is(err, access.ErrUnauthenticated):
+			writeStandError(w, http.StatusUnauthorized, "unauthenticated")
+			return
+		case errors.Is(err, access.ErrForbidden):
+			writeStandError(w, http.StatusForbidden, "forbidden")
+			return
+		case err != nil:
+			slog.ErrorContext(r.Context(), "stand: authorization failed", "err", err)
+			writeStandError(w, http.StatusInternalServerError, "internal")
+			return
+		}
+		s, err := buildStand(r.Context(), c, sup)
+		switch {
+		case errors.Is(err, errSupervisor):
+			// Never a stand without its modules: it would look like none run.
+			slog.WarnContext(r.Context(), "stand: not served", "err", err)
+			writeStandError(w, http.StatusServiceUnavailable, "supervisor_unavailable")
+			return
+		case err != nil:
+			slog.ErrorContext(r.Context(), "stand: building the stand failed", "err", err)
+			writeStandError(w, http.StatusInternalServerError, "internal")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(stand.Encode(s))
+	})
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		mux.ServeHTTP(w, r)
+	})
+	return []server.Option{server.WithAPI(standPath, h)}
+}
+
+func writeStandError(w http.ResponseWriter, status int, code string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": code})
+}
