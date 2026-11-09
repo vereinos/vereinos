@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"regexp"
 	"slices"
@@ -73,6 +74,9 @@ const (
 	CodeNeedSafeguard  = "safeguard_required"
 	CodeNoThirdCountry = "not_a_third_country"
 	CodeLocalPublic    = "local_public_host"
+	// CodeRehost (field api_key) means KeepAPIKey asked to keep the stored
+	// key for a base URL with another scheme, host or port.
+	CodeRehost = "rehost"
 )
 
 // ValidationError lists the invalid fields with a code each. It never
@@ -93,6 +97,10 @@ var eea = []string{
 	"MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK",
 	"IS", "LI", "NO",
 }
+
+// EEACountries returns the codes of the countries of the EU and the EEA,
+// in a new slice.
+func EEACountries() []string { return slices.Clone(eea) }
 
 // ThirdCountry reports whether country (a code of Settings.Country) lies
 // outside the EU and the EEA.
@@ -120,12 +128,17 @@ type Settings struct {
 }
 
 // Input is what Set stores. It replaces the whole setup: an empty APIKey
-// stores none.
+// stores none, unless KeepAPIKey is set.
 type Input struct {
-	Kind              string
-	BaseURL           string
-	Model             string
-	APIKey            string
+	Kind    string
+	BaseURL string
+	Model   string
+	APIKey  string
+	// KeepAPIKey keeps the stored key instead of APIKey, which must be
+	// empty. A key goes only to the service it was stored for: if scheme,
+	// host or port of BaseURL differ from the stored one, Set refuses with
+	// CodeRehost.
+	KeepAPIKey        bool
 	Tasks             []string
 	Country           string
 	Recipient         string
@@ -215,7 +228,7 @@ func (s *Service) apiKey(ctx context.Context, r stored) (key string, ok bool) {
 	}
 	k, err := s.open(r.sealed)
 	if err != nil {
-		s.logger.WarnContext(ctx, "ai: the API key of the AI provider cannot be decrypted, so the AI is off; was core.key replaced? Set it up again with `vos-core ai set`")
+		s.logger.WarnContext(ctx, "ai: the API key of the AI provider cannot be decrypted, so the AI is off; was core.key replaced? Enter the key again under Verwaltung → Verein → KI or with `vos-core ai set`")
 		return "", false
 	}
 	return k, true
@@ -256,9 +269,24 @@ func (s *Service) Set(ctx context.Context, by audit.Actor, in Input) (Settings, 
 		return Settings{}, fmt.Errorf("ai: tasks: %w", err)
 	}
 	now := s.now().UTC().Truncate(time.Second)
-	out := Settings{Kind: in.Kind, BaseURL: in.BaseURL, Model: in.Model, APIKeySet: sealed != nil, Tasks: in.Tasks,
+	out := Settings{Kind: in.Kind, BaseURL: in.BaseURL, Model: in.Model, Tasks: in.Tasks,
 		Country: in.Country, Recipient: in.Recipient, Safeguard: in.Safeguard, ProcessorContract: in.ProcessorContract, UpdatedAt: now}
 	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
+		if in.KeepAPIKey {
+			old, err := load(ctx, tx)
+			switch {
+			case errors.Is(err, errNotConfigured):
+			case err != nil:
+				return err
+			case old.sealed != nil && (origin(old.BaseURL) == "" || origin(old.BaseURL) != origin(in.BaseURL)):
+				return &ValidationError{Fields: map[string]string{"api_key": CodeRehost}}
+			case old.sealed != nil:
+				sealed = old.sealed
+				_, err := s.open(sealed)
+				out.KeyUnreadable = err != nil
+			}
+		}
+		out.APIKeySet = sealed != nil
 		if _, err := tx.ExecContext(ctx, `INSERT INTO ai_settings
 			(id, kind, base_url, model, api_key_enc, tasks, country, recipient, safeguard, processor_contract, updated_at)
 			VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -345,6 +373,10 @@ func (s *Service) validate(ctx context.Context, in Input) (Input, error) {
 		fields["kind"] = CodeUnknown
 	}
 	in.BaseURL = strings.TrimRight(strings.TrimSpace(in.BaseURL), "/")
+	// The table only takes a lower-case scheme.
+	if scheme, rest, ok := strings.Cut(in.BaseURL, "://"); ok {
+		in.BaseURL = asciiLower(scheme) + "://" + rest
+	}
 	if code := s.baseURLCode(ctx, in.BaseURL); code != "" {
 		fields["base_url"] = code
 	}
@@ -358,6 +390,8 @@ func (s *Service) validate(ctx context.Context, in Input) (Input, error) {
 		fields["model"] = CodeInvalidChars
 	}
 	switch {
+	case in.KeepAPIKey && in.APIKey != "":
+		fields["api_key"] = CodeInvalid
 	case len(in.APIKey) > MaxAPIKeyLen:
 		fields["api_key"] = CodeTooLong
 	case hasControl(in.APIKey):
@@ -417,9 +451,53 @@ func (s *Service) validate(ctx context.Context, in Input) (Input, error) {
 	return in, nil
 }
 
-// baseURLCode checks the base URL: http or https, a host, no user, query
-// or fragment. Plain http needs a host whose addresses are all loopback
-// or private.
+// origin is scheme, host and port of a base URL that passed baseURLCode,
+// with the port of the scheme when it has none, or "" if raw does not
+// parse or its host is not ASCII. Only ASCII letters are folded:
+// strings.ToLower maps U+0130 to "i", while the transport dials such a
+// host as punycode, a different name.
+func origin(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || !isASCII(u.Hostname()) {
+		return ""
+	}
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	return asciiLower(u.Scheme) + "://" + net.JoinHostPort(asciiLower(u.Hostname()), port)
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
+}
+
+// hostASCII reports whether the host of a stored base URL is ASCII. A
+// setup saved before that rule (by `vos-core ai set`) may have another
+// one; it is not used until it is set again.
+func hostASCII(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && isASCII(u.Hostname())
+}
+
+// baseURLCode checks the base URL: http or https, an ASCII host (an
+// international name as punycode xn--…), no user, query or fragment.
+// Plain http needs a host whose addresses are all loopback or private.
 func (s *Service) baseURLCode(ctx context.Context, raw string) string {
 	switch {
 	case raw == "":
@@ -433,6 +511,9 @@ func (s *Service) baseURLCode(ctx context.Context, raw string) string {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil ||
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" {
 		return CodeInvalid
+	}
+	if !isASCII(u.Hostname()) {
+		return CodeInvalidChars
 	}
 	if u.Scheme == "http" {
 		if err := s.checkPlainHost(ctx, u.Hostname()); err != nil {

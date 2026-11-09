@@ -160,6 +160,8 @@ func aiSet(ctx context.Context, args []string, env recoverEnv, errf func(string,
 // setProblem explains one field error of `ai set`.
 func setProblem(field, code, country string) string {
 	switch {
+	case field == "base_url" && code == ai.CodeInvalidChars:
+		return "--base-url: the host must be ASCII; write an international domain name as punycode (xn--…), no spaces or backslashes"
 	case field == "base_url" && code == ai.CodePlainHTTP:
 		return "--base-url: plain http is only allowed to a loopback or private address (e.g. a llama.cpp server in the own network); use https otherwise"
 	case field == "safeguard" && code == ai.CodeNeedSafeguard:
@@ -254,6 +256,9 @@ func aiRemove(ctx context.Context, svc *ai.Service, env recoverEnv, errf func(st
 func aiTest(ctx context.Context, svc *ai.Service, env recoverEnv, errf func(string, ...any)) int {
 	res, err := svc.Test(ctx, cliActor)
 	switch {
+	case errors.Is(err, ai.ErrHostNotASCII):
+		errf("the AI is off: the host of --base-url is not ASCII; set it up again with the name as punycode (xn--…)")
+		return exitRuntime
 	case errors.Is(err, ai.ErrDisabled):
 		errf("the AI is off: no provider is set up, or its API key cannot be decrypted (`vos-core ai show`)")
 		return exitRuntime

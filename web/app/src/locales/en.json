@@ -609,7 +609,8 @@
       "core_system_read": "View and check the domain and certificates",
       "core_inbox_manage": "Manage the inbox: print list, delivery records, documents and consents from paper forms",
       "core_modules_manage": "Install and remove modules, with their data if asked",
-      "core_privacy_manage": "Handle data protection requests: request and download the data access report of a member, view the record of processing activities and maintain the details of the controller"
+      "core_privacy_manage": "Handle data protection requests: request and download the data access report of a member, view the record of processing activities and maintain the details of the controller",
+      "core_ai_manage": "Set up the AI: choose provider, model, allowed tasks and place of processing, test the connection and remove the setup"
     },
     "account": {
       "label": "Roles",
@@ -1140,7 +1141,8 @@
       "intro": "The basic settings of the club.",
       "wizard": "Language, name and colour, domain and security, step by step.",
       "domain": "Which records the domain needs and how the certificates are doing.",
-      "mail": "The mailbox VereinOS sends email through, and a test email."
+      "mail": "The mailbox VereinOS sends email through, and a test email.",
+      "ai": "Set up the AI service for suggestions in assistants and test the connection."
     }
   },
   "forbidden": {
@@ -2109,6 +2111,129 @@
       "digest_mismatch": "The file has changed since the preview. Check the new preview.",
       "invalid_rows": "The file still holds errors. Check the new preview.",
       "generic": "That did not work. Please try again."
+    }
+  },
+  "ai": {
+    "menu": "AI",
+    "title": "AI provider",
+    "intro": "Here you set up an AI that makes suggestions in assistants, such as which column of a member list goes where. The AI only suggests: only what a person confirms takes effect.",
+    "empty": "Nothing set up yet: the AI is off, and nothing goes to an AI service.",
+    "loading": "Loading the settings …",
+    "retry": "Try again",
+    "back": "Back to Club",
+    "service": "Service",
+    "baseURL": "Address of the service (base URL)",
+    "baseURLHint": "For example https://api.mistral.ai/v1, or http://192.168.1.20:8080/v1 for a service in your own network. The service must offer the OpenAI interface, like llama.cpp, Ollama, vLLM or Mistral.",
+    "model": "Model",
+    "modelHint": "The name of the model as the service calls it, e.g. mistral-small-latest.",
+    "apiKey": "API key",
+    "apiKeySet": "Set – enter a new one to replace it. Leave empty to keep it.",
+    "apiKeyNotSet": "No key stored yet. A service in your own network often needs none.",
+    "apiKeyRemove": "Remove key",
+    "keyUnreadable": "The stored key can no longer be read, for example after reinstalling VereinOS without the old keys. The AI is off until you enter it again and save.",
+    "tasks": "What the AI may be used for",
+    "tasksHint": "A task that is not ticked here never goes to the AI.",
+    "task": {
+      "import": {
+        "mapping": "Import: match the columns of a member list"
+      }
+    },
+    "privacy": "Data protection",
+    "location": "Where is the data processed?",
+    "locationOption": {
+      "local": "In your own network (a computer or server of the club)",
+      "provider": "At a provider"
+    },
+    "choose": "Please choose",
+    "country": "Country where the provider processes the data",
+    "thirdCountry": "This country is outside the EU and the EEA. Transferring data there is only allowed with a safeguard (Art. 44 ff. GDPR). The club checks whether it holds; VereinOS puts your statement into the record of processing activities.",
+    "safeguard": "Safeguard for the transfer",
+    "safeguardOption": {
+      "adequacy": "Adequacy decision of the EU Commission",
+      "scc": "Standard contractual clauses with the provider"
+    },
+    "recipient": "Name of the provider",
+    "recipientHint": "This is how it appears in the record of processing activities, e.g. Mistral AI SAS.",
+    "processorContract": "A data processing agreement is in place",
+    "processorContractHint": "The provider processes data on behalf of the club. This needs a data processing agreement under Art. 28 GDPR. Once you have one, tick the box and save; the record of processing activities says whether there is one.",
+    "save": "Save",
+    "saved": "Saved. Now test the connection.",
+    "saveHint": "When you save, test or remove, VereinOS asks for your passkey or code once more.",
+    "remove": "Remove setup",
+    "removed": "The setup is removed. The AI is off.",
+    "removeTitle": "Remove the setup?",
+    "removeText": "Address, model, allowed tasks and the key are deleted at once. The AI is then off, and assistants work without suggestions.",
+    "removeConfirm": "Remove",
+    "cancel": "Cancel",
+    "code": {
+      "required": "Please fill this in.",
+      "too_long": "This is too long. Please shorten it.",
+      "invalid": "This does not look right. Please check the spelling.",
+      "invalid_chars": "This contains characters that are not allowed, such as line breaks. Please remove them.",
+      "unknown": "VereinOS does not know this. Please reload the page."
+    },
+    "field": {
+      "base_url": {
+        "required": "Please enter the address of the service, e.g. https://api.mistral.ai/v1.",
+        "invalid": "Please an address with http:// or https://, without user name, \"?\" or \"#\".",
+        "too_long": "At most 512 characters, please.",
+        "plain_http_public": "http:// only works for a service in your own network. For a provider on the internet use https://.",
+        "invalid_chars": "Please without spaces, and the host name only with letters without accents, digits, \"-\" and \".\". Enter a name with accented letters in the form xn--… (punycode)."
+      },
+      "model": {
+        "required": "Please enter the model.",
+        "too_long": "At most 200 characters, please."
+      },
+      "tasks": {
+        "required": "Please tick at least one task."
+      },
+      "country": {
+        "required": "Please choose the country.",
+        "local_public_host": "This address is not in your own network. Choose \"At a provider\" and enter country and name."
+      },
+      "safeguard": {
+        "safeguard_required": "Please choose the safeguard for the transfer.",
+        "not_a_third_country": "A country in the EU or the EEA needs no safeguard."
+      },
+      "recipient": {
+        "too_long": "At most 200 characters, please."
+      },
+      "api_key": {
+        "rehost": "The address points to another service. So that the stored key does not go there, enter the key for this service or tick \"Remove key\".",
+        "too_long": "At most 1024 characters, please.",
+        "invalid_chars": "Please without line breaks."
+      }
+    },
+    "error": {
+      "load": "The settings cannot be loaded right now. Check the connection and try again.",
+      "forbidden": "You do not have permission for this. Ask an admin of your club for help.",
+      "network": "VereinOS cannot be reached right now. Check your internet connection and try again.",
+      "fields": "Please check the marked fields.",
+      "generic": "That did not work. Please try again."
+    },
+    "help": {
+      "setup": "Help: setting up the AI",
+      "thirdCountry": "Help: providers outside the EU and the EEA",
+      "errors": "Help: when the test fails"
+    },
+    "test": {
+      "title": "Test the connection",
+      "intro": "VereinOS sends a fixed text without personal data to the service and checks the answer. The test uses the saved details. With a provider, a test may cost money.",
+      "send": "Test the connection",
+      "testing": "Testing …",
+      "ok": "The connection works: the model {{model}} answered in {{seconds}} seconds.",
+      "unsaved": "You have changes that are not saved yet. The test still uses the old details.",
+      "afterSave": "You can test the connection after saving.",
+      "notConfigured": "Save the setup first.",
+      "keyUnreadable": "The stored key can no longer be read. Enter it again above, save and test once more.",
+      "baseUrlInvalid": "The saved address has accented letters or other special characters in the host name. Enter it again above in the form xn--… (punycode), together with the key, then save and test again.",
+      "error": {
+        "timeout": "The service did not answer within 60 seconds. A small computer sometimes takes longer; try again.",
+        "provider_error": "The service cannot be reached or answered with an error. Check address, model and key.",
+        "invalid": "The service answered, but not as expected. Check whether the model is right.",
+        "too_large": "The answer of the service was too large.",
+        "busy": "Requests to the AI are already running. Try again in a moment."
+      }
     }
   }
 }

@@ -4,6 +4,7 @@ import { AuthGate, SETUP_PATH, SIGN_IN_PATH } from '@/components/auth-gate';
 import { RequireRight } from '@/components/require-right';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, ADMIN_RIGHTS, CLUB_PATH } from '@/lib/admin';
+import { AI_PATH, RIGHT_AI_MANAGE } from '@/lib/ai';
 import { AuthProvider } from '@/lib/auth-context';
 import { CALENDAR_PATH } from '@/lib/calendar';
 import { EXPORT_PATH, EXPORT_RIGHTS } from '@/lib/club-export';
@@ -23,6 +24,7 @@ import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notificati
 import { RECORDS_PATH } from '@/lib/records';
 import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
 import { AccountsPage } from '@/pages/accounts';
+import { AdminAiPage } from '@/pages/admin-ai';
 import { AdminClubPage } from '@/pages/admin-club';
 import { AdminErasuresPage } from '@/pages/admin-erasures';
 import { AdminExportPage } from '@/pages/admin-export';
@@ -134,8 +136,11 @@ export function App() {
               <Route element={<RequireRight anyOf={[RIGHT_ROLES_READ]} />}>
                 <Route path={ROLES_PATH} element={<RolesPage />} />
               </Route>
-              <Route element={<RequireRight anyOf={[RIGHT_CLUB_WRITE, RIGHT_SYSTEM_READ]} />}>
+              <Route element={<RequireRight anyOf={[RIGHT_CLUB_WRITE, RIGHT_SYSTEM_READ, RIGHT_AI_MANAGE]} />}>
                 <Route path={CLUB_PATH} element={<AdminClubPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_AI_MANAGE]} />}>
+                <Route path={AI_PATH} element={<AdminAiPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_CLUB_WRITE]} />}>
                 <Route path={CLUB_WIZARD_PATH} element={<ClubWizardPage />} />

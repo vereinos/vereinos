@@ -34,6 +34,7 @@ export const CORE_RIGHTS = [
   'core.inbox.manage',
   'core.modules.manage',
   'core.privacy.manage',
+  'core.ai.manage',
 ] as const;
 
 export interface Role {
