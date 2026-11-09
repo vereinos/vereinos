@@ -740,7 +740,7 @@ func TestConformance(t *testing.T) {
 		return raw(method, target, "Bearer "+e.core.CallToken(method, target, t0))
 	}, conformtest.Options{
 		ModuleID: "chat", Subject: ada, UnknownSubject: "never-seen", RequireRecordsV2: true,
-		Raw: raw, Issuer: e.core.Issuer, Kid: e.core.Key().Kid,
+		Raw: raw, Issuer: e.core.Issuer, Kid: e.core.Key().Kid, Now: func() time.Time { return t0 },
 	})
 }
 

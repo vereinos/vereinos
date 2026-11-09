@@ -168,6 +168,8 @@ func (g CallGuard) Wrap(next http.Handler) http.Handler {
 }
 
 func (g CallGuard) allowed(r *http.Request) bool {
+	// The last term is true when both or neither of Issuer and IssuerFrom
+	// are set; exactly one must be.
 	if g.Keys == nil || g.ModuleID == "" || (g.Issuer == "") == (g.IssuerFrom == nil) {
 		return false
 	}

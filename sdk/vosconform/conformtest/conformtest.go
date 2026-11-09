@@ -20,6 +20,9 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	// vosauthtest links package testing and test keys; that is fine here
+	// because only tests import conformtest, which guard_test.go in
+	// vosauthtest holds for every program that ships.
 	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
 	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
@@ -56,6 +59,10 @@ type Options struct {
 	// of the Raw check carries them, so that only its signature is wrong;
 	// empty, it carries values of its own and may be refused earlier.
 	Issuer, Kid string
+	// Now is the clock of the module in the test, time.Now if nil. The
+	// forged token is issued at it, so that a module with a clock of its
+	// own does not refuse it for its time instead of its signature.
+	Now func() time.Time
 }
 
 // overlong is longer than the 256 characters a subject may have.
@@ -336,12 +343,17 @@ func checkErrors(t *testing.T, call Call, opts Options) {
 }
 
 // forger returns call tokens for method and target that are well formed
-// and carry opts.Issuer and opts.Kid, but are signed by a key of their own.
+// and carry opts.Issuer and opts.Kid, issued at opts.Now, but are signed
+// by a key of their own.
 func forger(t *testing.T, opts Options) func(method, target string) string {
 	key := vosauthtest.NewKey(t, cmp.Or(opts.Kid, "conformtest-forged"))
 	issuer := cmp.Or(opts.Issuer, "https://conformtest.invalid")
+	now := opts.Now
+	if now == nil {
+		now = time.Now
+	}
 	return func(method, target string) string {
-		return key.CallToken(t, issuer, opts.ModuleID, method, target, time.Now())
+		return key.CallToken(t, issuer, opts.ModuleID, method, target, now())
 	}
 }
 

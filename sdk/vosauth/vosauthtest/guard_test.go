@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -85,18 +86,86 @@ func TestNotInBuildContexts(t *testing.T) {
 	if len(ignores) < 2 {
 		t.Fatalf("only %d Dockerfile.dockerignore found", len(ignores))
 	}
-	for _, path := range ignores {
-		lines := ignoreLines(t, path)
+	for _, file := range ignores {
+		lines := ignoreLines(t, file)
 		want := []string{"sdk/vosauth/vosauthtest"}
-		module := filepath.Base(filepath.Dir(path))
+		module := filepath.Base(filepath.Dir(file))
 		if _, err := os.Stat(filepath.Join(root, "modules", module, "internal/fakecore")); err == nil {
 			want = append(want, "modules/"+module+"/internal/fakecore")
 		}
-		for _, w := range want {
-			if !slices.Contains(lines, w) {
-				t.Errorf("%s lacks the line %s", path, w)
+		for _, problem := range excluded(lines, want) {
+			t.Errorf("%s: %s", file, problem)
+		}
+	}
+}
+
+// excluded returns what keeps each path of want in the build context of
+// a .dockerignore of lines: a missing line of its own, or a later !
+// pattern that takes it, a directory above or a path below it back in;
+// the last matching pattern wins.
+func excluded(lines, want []string) []string {
+	var problems []string
+	for _, w := range want {
+		at := -1
+		for i, l := range lines {
+			if l == w {
+				at = i
 			}
 		}
+		if at < 0 {
+			problems = append(problems, "lacks the line "+w)
+			continue
+		}
+		for _, l := range lines[at+1:] {
+			if p, ok := strings.CutPrefix(l, "!"); ok && reincludes(strings.Trim(p, "/"), w) {
+				problems = append(problems, l+" after "+w+" takes it back in")
+			}
+		}
+	}
+	return problems
+}
+
+// reincludes reports whether the pattern p of a ! line takes w, a path
+// below w or a directory above w back in.
+func reincludes(p, w string) bool {
+	if strings.HasPrefix(p, w+"/") {
+		return true
+	}
+	for d := w; d != "."; d = path.Dir(d) {
+		if ok, _ := path.Match(p, d); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// TestExcluded: the guard of the build contexts finds a missing line and
+// a later ! pattern that takes the excluded path back in.
+func TestExcluded(t *testing.T) {
+	const keys, fake = "sdk/vosauth/vosauthtest", "modules/chat/internal/fakecore"
+	want := []string{keys, fake}
+	for _, tc := range []struct {
+		name  string
+		lines []string
+		// fails is the number of problems.
+		fails int
+	}{
+		{"excluded after the allowlist", []string{"*", "!sdk/vosauth", "!modules/chat", keys, fake, "!modules/chat/internal/webui/static/.gitkeep"}, 0},
+		{"! before the exclusion", []string{"*", keys, "!sdk/vosauth/vosauthtest", keys, fake}, 0},
+		{"line missing", []string{"*", "!sdk/vosauth", keys}, 1},
+		{"same path again", []string{keys, "!sdk/vosauth/vosauthtest", fake}, 1},
+		{"directory above", []string{keys, fake, "!sdk/vosauth"}, 1},
+		{"directory above with a slash", []string{keys, fake, "!/sdk/vosauth/"}, 1},
+		{"path below", []string{keys, "!sdk/vosauth/vosauthtest/keys.go", fake}, 1},
+		{"module again", []string{keys, fake, "!modules/chat"}, 1},
+		{"wildcard", []string{keys, fake, "!modules/*"}, 1},
+		{"other path", []string{keys, fake, "!sdk/vosauthx", "!modules/chat/internal/webui"}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := excluded(tc.lines, want); len(got) != tc.fails {
+				t.Errorf("excluded = %q, want %d problems", got, tc.fails)
+			}
+		})
 	}
 }
 

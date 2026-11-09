@@ -589,7 +589,7 @@ func (e *env) conformOptions() conformtest.Options {
 			}
 			return e.do(r).Result()
 		},
-		Issuer: issuer, Kid: e.key.Kid,
+		Issuer: issuer, Kid: e.key.Kid, Now: func() time.Time { return e.now },
 	}
 }
 
