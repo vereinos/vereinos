@@ -134,6 +134,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Push: Einwilligung bestehender Geräte – bbeb04d – Migration (0031: push_subscriptions.consent_version/consent_at per ADD COLUMN, Bestand Fassung 0), Nutzerdaten und Zugang (Nachweis der Einwilligung je Gerät, Versand nur mit aktueller Fassung, veraltete Warteschlange verworfen; PUT devices 409 consent_outdated; neuer Dialogtext nach Art. 49 Abs. 1 lit. a)
 - [ ] Sammeljob: CLI, Testkern-Hinweisseite, SDK-Leiste – 964d192 – Deployment (vos-supervisor Befehlsauswahl: help nur auf oberster Ebene, Modul mit ID help wieder steuerbar; Testkern-Hinweisseite nur Testwerkzeug), Zugang (neue Testvektoren mit drittem Schlüssel k-raw in sdk/testdata/vos-call, bestehende unverändert)
 - [ ] Lizenzhinweise und Image-Digests (#30, Teil a) – ea2a405 – Deployment (scripts/release, packaging/build-deb mit neuem Argument, scripts/go-run und CI-Images per Digest, Wächter-Test packaging/digest_test.go), Lieferkette (LICENSE-3RD-PARTY im Release, .deb und Modul-Images; Generator packaging/notices nur Standardbibliothek)
+- [ ] i18n Teil a (#12) – eee4cf2 – Deployment (scripts/check ruft neues Go-Werkzeug scripts/i18ncheck auf, gofmt jetzt auch über scripts/; Standardsprache ohne Treffer jetzt Englisch)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
