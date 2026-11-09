@@ -168,13 +168,15 @@ func usagef(format string, args ...any) error {
 // commands are the subcommands of vos-supervisor.
 var commands = []string{"install", "list", "serve", "stop", "start", "remove", "backup", "relay"}
 
-func isHelp(arg string) bool { return arg == "-h" || arg == "--help" || arg == "help" }
+func isFlagHelp(arg string) bool { return arg == "-h" || arg == "--help" }
 
 // Main runs one vos-supervisor command and returns the exit code. It follows
 // the rule shared with vos-core and vos: -h, --help or help as the only
-// argument, at the top level or right after a command (install --help),
-// shows the usage on stderr with exit 0. An unknown command prints
-// `vos-supervisor: unknown command "<x>"` and the usage, exit 2.
+// argument, and -h or --help right after a command (install --help), show
+// the usage on stderr with exit 0. A bare help after a command is the
+// argument it reads as: stop help stops the module with the id help. An
+// unknown command prints `vos-supervisor: unknown command "<x>"` and the
+// usage, exit 2.
 func Main(ctx context.Context, args []string, env Env) int {
 	if env.Getenv == nil {
 		env.Getenv = os.Getenv
@@ -185,8 +187,8 @@ func Main(ctx context.Context, args []string, env Env) int {
 	log := slog.New(slog.NewTextHandler(env.Stderr, nil))
 	var err error
 	switch {
-	case len(args) == 1 && isHelp(args[0]),
-		len(args) == 2 && isHelp(args[1]) && slices.Contains(commands, args[0]):
+	case len(args) == 1 && (args[0] == "help" || isFlagHelp(args[0])),
+		len(args) == 2 && isFlagHelp(args[1]) && slices.Contains(commands, args[0]):
 		err = flag.ErrHelp
 	case len(args) >= 1 && args[0] == "install":
 		err = install(ctx, args[1:], env, log)

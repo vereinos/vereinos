@@ -38,7 +38,7 @@ func (c *cli) members(sub string, args []string) error {
 	case "erase":
 		return c.membersErase(args)
 	}
-	return usagef("unknown command %q", "members "+sub)
+	return unknownCommand("members " + sub)
 }
 
 func (c *cli) membersList(args []string) error {

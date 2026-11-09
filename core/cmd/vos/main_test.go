@@ -544,41 +544,48 @@ func TestVersionAndModules(t *testing.T) {
 func TestHelpAndUnknownCommands(t *testing.T) {
 	configDir(t)
 	for _, tc := range []struct {
-		args    []string
-		code    int
-		unknown string
+		args []string
+		code int
+		// msg is the error line on stderr; empty for the help.
+		msg string
+		// full asks for the whole usage, otherwise the hint to it is enough.
+		full bool
 	}{
-		{[]string{"bakup"}, 2, "bakup"},
-		{[]string{"members"}, 2, "members"},
-		{[]string{"module"}, 2, "module"},
-		{[]string{"roles"}, 2, "roles"},
-		{[]string{"module", "check", "x.json"}, 2, "module check"},
-		{[]string{"members", "join"}, 2, "members join"},
-		{[]string{"roles", "create", "x"}, 2, "roles create"},
-		{[]string{"help", "members"}, 2, "help members"},
-		{[]string{"--version", "x"}, 2, "--version x"},
-		{[]string{"help"}, 0, ""},
-		{[]string{"-h"}, 0, ""},
-		{[]string{"--help"}, 0, ""},
-		{[]string{"members", "--help"}, 0, ""},
-		{[]string{"members", "help"}, 0, ""},
-		{[]string{"roles", "-h"}, 0, ""},
-		{[]string{"login", "--help"}, 0, ""},
-		{[]string{"login", "help"}, 0, ""},
-		{[]string{"logout", "-h"}, 0, ""},
-		{[]string{"module", "--help"}, 0, ""},
-		{[]string{"version", "--help"}, 0, ""},
-		{[]string{"members", "list", "--help"}, 0, ""},
+		{[]string{"bakup"}, 2, `vos: unknown command "bakup"`, true},
+		{[]string{"members"}, 2, `vos: missing subcommand for "members"`, true},
+		{[]string{"module"}, 2, `vos: missing subcommand for "module"`, true},
+		{[]string{"roles"}, 2, `vos: missing subcommand for "roles"`, true},
+		{[]string{"module", "validate"}, 2, `vos: missing file for "module validate"`, true},
+		{[]string{"module", "check", "x.json"}, 2, `vos: unknown command "module check"`, true},
+		{[]string{"members", "join"}, 2, `vos: unknown command "members join"`, true},
+		{[]string{"members", "bakup", "x"}, 2, `vos: unknown command "members bakup"`, true},
+		{[]string{"roles", "create", "x"}, 2, `vos: unknown command "roles create"`, true},
+		{[]string{"help", "members"}, 2, `vos: unknown command "help members"`, true},
+		{[]string{"--version", "x"}, 2, `vos: unknown command "--version x"`, true},
+		// A bare help after a command is no help request: it may be an argument.
+		{[]string{"members", "help"}, 2, `vos: unknown command "members help"`, true},
+		{[]string{"version", "help"}, 2, `vos: unknown command "version help"`, true},
+		{[]string{"login", "help"}, 2, `vos: login: want 0 argument(s), got 1`, false},
+		{[]string{"help"}, 0, "", true},
+		{[]string{"-h"}, 0, "", true},
+		{[]string{"--help"}, 0, "", true},
+		{[]string{"members", "--help"}, 0, "", true},
+		{[]string{"roles", "-h"}, 0, "", true},
+		{[]string{"login", "--help"}, 0, "", true},
+		{[]string{"logout", "-h"}, 0, "", true},
+		{[]string{"module", "--help"}, 0, "", true},
+		{[]string{"version", "--help"}, 0, "", true},
+		{[]string{"members", "list", "--help"}, 0, "", true},
 	} {
 		r := runCLI(t, nil, "", tc.args...)
 		out := r.stdout + r.stderr
-		if r.code != tc.code || !strings.Contains(out, "vos login") && !strings.Contains(out, "Run vos without arguments for help.") {
+		hasUsage := strings.Contains(out, "vos login")
+		if r.code != tc.code || tc.full && !hasUsage || !hasUsage && !strings.Contains(out, "Run vos without arguments for help.") {
 			t.Errorf("%v = %+v, want exit %d with the usage or the hint to it", tc.args, r, tc.code)
 			continue
 		}
-		want := fmt.Sprintf("vos: unknown command %q", tc.unknown)
-		if got := strings.Contains(r.stderr, want); got != (tc.unknown != "") {
-			t.Errorf("%v: stderr %q, want %q: %v", tc.args, r.stderr, want, tc.unknown != "")
+		if tc.msg == "" && strings.HasPrefix(r.stderr, "vos: ") || tc.msg != "" && !strings.HasPrefix(r.stderr, tc.msg+"\n") {
+			t.Errorf("%v: stderr %q, want it to start with %q", tc.args, r.stderr, tc.msg)
 		}
 		if tc.code == 2 && r.stdout != "" {
 			t.Errorf("%v: usage on stdout: %q", tc.args, r.stdout)

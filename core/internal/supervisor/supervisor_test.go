@@ -760,10 +760,12 @@ func TestHelpAndUnknownCommands(t *testing.T) {
 		{[]string{"help"}, 0, "vos-supervisor – runs"},
 		{[]string{"bakup"}, 2, "vos-supervisor: unknown command \"bakup\"\n\nvos-supervisor – runs"},
 		{[]string{"help", "install"}, 2, "unknown command \"help\""},
+		// A bare help after a command is its argument, not a help request.
+		{[]string{"list", "help"}, 2, "list: unexpected argument \"help\""},
 		{nil, 2, "vos-supervisor – runs"},
 	}
 	for _, cmd := range commands {
-		for _, h := range []string{"--help", "-h", "help"} {
+		for _, h := range []string{"--help", "-h"} {
 			cases = append(cases, struct {
 				args []string
 				code int
@@ -779,6 +781,49 @@ func TestHelpAndUnknownCommands(t *testing.T) {
 		if strings.Contains(r.stderr, "unknown command") != strings.Contains(tc.want, "unknown command") {
 			t.Errorf("%v: stderr %q", tc.args, r.stderr)
 		}
+	}
+}
+
+// A module may have the ID help: stop, start and remove act on it instead of
+// showing the usage.
+func TestModuleNamedHelp(t *testing.T) {
+	dir := privateDir(t)
+	d := newFake()
+	manifest := strings.NewReplacer(`"id": "imkerei"`, `"id": "help"`, `"imkerei.`, `"help.`).Replace(string(imkerei(t)))
+	if r := runMain(t, d, "install", "--manifest", writeManifest(t, []byte(manifest)), "--dir", dir); r.code != 0 {
+		t.Fatalf("install: %d %s", r.code, r.stderr)
+	}
+	run := func(args ...string) result {
+		var stdout, stderr bytes.Buffer
+		code := Main(context.Background(), args, Env{Docker: d, Stdout: &stdout, Stderr: &stderr,
+			Getenv: func(k string) string {
+				if k == "VOS_SUPERVISOR_DIR" {
+					return dir
+				}
+				return ""
+			},
+			WaitTimeout: 200 * time.Millisecond, PollInterval: 10 * time.Millisecond, Executable: fakeExecutable(t)})
+		return result{code, stdout.String(), stderr.String()}
+	}
+	compose := filepath.Join(dir, "modules", "help", "compose.json")
+	for _, tc := range []struct {
+		cmd, stdout, call string
+	}{
+		{"stop", "Module help is stopped.\n", "stop vos-help " + compose},
+		{"start", "Module help 2026.10.0 is running.\n", ""},
+		{"remove", "Module help removed;", "down "},
+	} {
+		d.calls, d.ups = nil, 0
+		r := run(tc.cmd, "help")
+		if r.code != 0 || !strings.HasPrefix(r.stdout, tc.stdout) || strings.Contains(r.stderr, "vos-supervisor – runs") {
+			t.Fatalf("%s help: exit %d, stdout %q, stderr %q", tc.cmd, r.code, r.stdout, r.stderr)
+		}
+		if tc.call == "" && d.ups != 1 || tc.call != "" && (len(d.calls) != 1 || !strings.HasPrefix(d.calls[0], tc.call)) {
+			t.Fatalf("%s help: calls %v, ups %d", tc.cmd, d.calls, d.ups)
+		}
+	}
+	if exists(filepath.Join(dir, "modules", "help", "state.json")) {
+		t.Fatal("remove help kept the module")
 	}
 }
 

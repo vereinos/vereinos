@@ -128,7 +128,7 @@ Vor dem Wechsel: `git status` sauber und `git push`. Auf dem anderen Rechner: `g
 
 ## Befehle
 
-`vos-core`, `vos` und `vos-supervisor` folgen derselben Regel: `-h`, `--help` oder `help` als einziges Argument – auf oberster Ebene oder direkt nach einem Unterbefehl (`vos members --help`) – zeigt die Hilfe mit Exit 0. Ein unbekannter Befehl meldet `<programm>: unknown command "<x>"` auf stderr, darunter die Hilfe oder den Hinweis auf sie, mit Exit 2. Wer einen Befehl ergänzt, hält sich daran und deckt es im Tabellentest des Programms ab.
+`vos-core`, `vos` und `vos-supervisor` folgen derselben Regel: `-h`, `--help` oder `help` als einziges Argument zeigt die Hilfe mit Exit 0, ebenso `-h` oder `--help` direkt nach einem Unterbefehl (`vos members --help`). Das bloße `help` gilt nur auf oberster Ebene: nach einem Unterbefehl kann es ein Argument sein, etwa die Modul-ID in `vos-supervisor stop help`. Ein unbekannter Befehl meldet `<programm>: unknown command "<x>"` auf stderr (`vos` meldet einen Befehl ohne nötigen Unterbefehl als `vos: missing subcommand for "<x>"`), darunter die Hilfe oder der Hinweis auf sie, mit Exit 2. Wer einen Befehl ergänzt, hält sich daran und deckt es im Tabellentest des Programms ab.
 
 ## Oberfläche
 
