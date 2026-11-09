@@ -1,7 +1,8 @@
-import { Bell, Blocks, Building2, CalendarDays, Eraser, House, Inbox, KeyRound, LayoutGrid, ScrollText, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Bell, Blocks, Building2, CalendarDays, Eraser, FileDown, House, Inbox, KeyRound, LayoutGrid, ScrollText, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
 import { CALENDAR_PATH } from '@/lib/calendar';
+import { EXPORT_PATH } from '@/lib/club-export';
 import { RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
 import { ERASURES_PATH } from '@/lib/erasures';
 import { INBOX_PATH } from '@/lib/inbox';
@@ -65,4 +66,5 @@ export const ADMIN_TILES: Destination[] = [
   },
   { to: ERASURES_PATH, label: 'nav.erasures', icon: Eraser, anyOf: [RIGHT_ACCOUNTS_MANAGE], hint: 'admin.home.erasures' },
   { to: RECORDS_PATH, label: 'nav.records', icon: ScrollText, anyOf: [RIGHT_PRIVACY_MANAGE], hint: 'admin.home.records' },
+  { to: EXPORT_PATH, label: 'nav.export', icon: FileDown, anyOf: [RIGHT_MEMBERS_READ], hint: 'admin.home.export' },
 ];

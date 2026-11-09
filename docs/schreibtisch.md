@@ -121,6 +121,10 @@ Die ungeöffneten Dokumente im [Postfach](postfach.md) des Mitglieds (Abschnitt 
 
 Die Erinnerung an die Einwilligung in die digitale Zustellung (Abschnitt Assistenten): ein Eintrag, wenn das Konto zu einem aktiven Mitglied ohne Einwilligung gehört und im Assistenten des Postfachs „Später“ gewählt hat. URL `/postfach`, Titel und Text `inboxConsent.title` und `inboxConsent.text`. „Jetzt nicht“ setzt ihn über `PUT /api/v1/inbox/consent` mit `{"prompt": "dismissed"}` ab und sagt, wo er wieder zu finden ist (Menü → „Digitale Zustellung“).
 
+### `core.export`
+
+Der gespeicherte Stand des [Export-Assistenten](export.md) (Abschnitt Assistenten): ein Eintrag, wenn das Konto im Assistenten „Später“ gewählt hat, der Stand jünger als 90 Tage ist **und** das Konto `core.members.read` hat. URL `/verwaltung/export`, Titel und Text `export.title` und `export.text`, `step` = `{done: Schritt, total: 3}`. „Weiter“ öffnet Schritt und Auswahl wieder. „Jetzt nicht“ löscht den Stand über `DELETE /api/v1/club-export/wizard` und sagt, wo der Export zu finden ist (Verwaltung → Export). Nach einem Download ist der Stand ebenfalls gelöscht. Datenschutz: [Export](datenschutz/export.md).
+
 ### `core.calendar`
 
 Die Termine des [Kalenders](kalender.md) (Abschnitt Heute): was heute in der Zeitzone aus `?tz=` stattfindet und das Konto sehen darf, höchstens 20, nach Beginn. `at` ist der Beginn, ganztägige Termine haben kein `at` und stehen deshalb am Ende. Titel und Text kommen als `byLang`. Der Link ist der des Termins, ohne Link der Tag im Kalender (`/kalender?datum=YYYY-MM-DD`). Seit es diese Quelle gibt, ist `today` immer in `active`.

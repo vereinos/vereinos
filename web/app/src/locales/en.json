@@ -21,7 +21,8 @@
     "adminLabel": "Administration navigation",
     "modules": "Modules",
     "erasures": "Erasures",
-    "records": "Record of processing"
+    "records": "Record of processing",
+    "export": "Export"
   },
   "settings": {
     "title": "Settings",
@@ -913,6 +914,10 @@
       "inboxConsent": {
         "title": "Receive documents digitally",
         "text": "Agree, and the club puts important documents into your inbox instead of sending them by post."
+      },
+      "export": {
+        "title": "Continue the export",
+        "text": "Your choice for the export of the member list is saved."
       }
     }
   },
@@ -1117,7 +1122,8 @@
       "printOpenError": "Open letters could not be counted.",
       "modules": "Which modules run, with memory and computing time.",
       "erasures": "Erasures across the core and the modules: what is still open and what happened.",
-      "records": "Which data the core and the modules process, to print and download (Art. 30 GDPR)."
+      "records": "Which data the core and the modules process, to print and download (Art. 30 GDPR).",
+      "export": "Download the member list as CSV, JSON or vCard, with as few columns as possible."
     },
     "club": {
       "title": "Club",
@@ -1817,6 +1823,93 @@
       "title": "Technical and organisational measures",
       "intro": "What the core does to protect the data in every installation (Art. 32 GDPR). You add the club's own measures yourselves.",
       "help": "More in the help"
+    }
+  },
+  "clubExport": {
+    "title": "Export data",
+    "loading": "Loading the export …",
+    "loadError": "The export cannot be loaded right now.",
+    "retry": "Try again",
+    "progress": "Step {{step}} of {{total}}",
+    "kind": {
+      "title": "What do you want to export?",
+      "intro": "The export downloads a list as a file, for example for a spreadsheet, an address book or to hand over to the treasurer. Nothing stays on the server.",
+      "label": "Kind of data",
+      "members": "Member list",
+      "membersHint": "Names, joining and leaving and status of the members. More kinds of data will follow."
+    },
+    "columns": {
+      "title": "Choose columns and filter",
+      "intro": "Take only the columns you really need.",
+      "label": "Columns",
+      "hint": "Every column holds personal data. Whoever gets the file must protect it and delete it when it is no longer needed. The choice does not apply to vCard, which always holds the names only.",
+      "required": "Choose at least one column."
+    },
+    "column": {
+      "given_name": "Given name",
+      "family_name": "Family name",
+      "joined_on": "Date of joining",
+      "left_on": "Date of leaving",
+      "status": "Status (active or left)",
+      "id": "Member ID (internal identifier)"
+    },
+    "columnShort": {
+      "given_name": "Given name",
+      "family_name": "Family name",
+      "joined_on": "Joined",
+      "left_on": "Left",
+      "status": "Status",
+      "id": "Member ID"
+    },
+    "status": {
+      "label": "Which members?",
+      "active": "Active members only",
+      "left": "Members who left only",
+      "all": "All members"
+    },
+    "statusShort": {
+      "active": "active",
+      "left": "left",
+      "all": "all"
+    },
+    "format": {
+      "title": "Choose a format and download",
+      "intro": "Choose what you want to open the file with.",
+      "label": "Format",
+      "csv": {
+        "label": "CSV",
+        "hint": "for spreadsheets such as Excel or LibreOffice"
+      },
+      "json": {
+        "label": "JSON",
+        "hint": "for other programs"
+      },
+      "vcard": {
+        "label": "vCard",
+        "hint": "for address books, names only"
+      }
+    },
+    "sep": {
+      "label": "Separator",
+      "semicolon": "Semicolon (;), common in German Excel",
+      "comma": "Comma (,)"
+    },
+    "summaryTitle": "Summary",
+    "summary": "Columns: {{columns}}. Status {{status}}, format {{format}}",
+    "summaryVcard": "Names only, status {{status}}, format {{format}}",
+    "confirmHint": "Before the download you confirm it is you, if your last confirmation was a while ago. The export is recorded in the audit log.",
+    "back": "Back",
+    "next": "Next",
+    "download": "Download",
+    "later": "Later",
+    "notNow": "Not now",
+    "skipHint": "“Later” remembers your choice and reminds you on the desk. “Not now” forgets it; you can find the export at any time under “Administration → Export”.",
+    "started": "The file is being downloaded.",
+    "dismissedDone": "The reminder is hidden. You can find the export at any time under “Administration → Export”.",
+    "error": {
+      "forbidden": "You lack the right “Read members” for this.",
+      "invalid": "The core cannot export this choice. Check columns and format.",
+      "generic": "That did not work. Please try again."
     }
   }
 }
