@@ -17,6 +17,8 @@
 **/node_modules
 sdk/**/testdata
 sdk/**/*_test.go
+# Test keys: only tests use them (sdk/vosauth/vosauthtest/guard_test.go).
+sdk/vosauth/vosauthtest
 packaging/notices/*_test.go
 packaging/sbom/*_test.go
 modules/imkerei/**/testdata

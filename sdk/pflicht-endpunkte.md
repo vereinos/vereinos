@@ -41,7 +41,7 @@ Ein Aufruf-Token hat bewusst kein `sub`, `nonce` und `auth_time`: Es ist kein g�
 
 Das Modul prüft in dieser Reihenfolge, **vor** jedem Datenzugriff. Scheitert ein Schritt, lehnt es ab (siehe [Ablehnung](#ablehnung)).
 
-Go-Module schreiben diese Prüfung nicht selbst, sondern nutzen das Paket [`sdk/vosauth`](vosauth) (`codeberg.org/oerm/vereinos/sdk/vosauth`): `CallGuard` bzw. `VerifyCall` setzen die Schritte 1 bis 5 um, `Reject` die Ablehnung. Es läuft gegen die [Testvektoren](#testvektoren) und enthält auch die Prüfung des ID-Tokens und den Code-Flow der Anmeldung.
+Go-Module schreiben diese Prüfung nicht selbst, sondern nutzen das Paket [`sdk/vosauth`](vosauth) (`codeberg.org/oerm/vereinos/sdk/vosauth`): `CallGuard` bzw. `VerifyCall` setzen die Schritte 1 bis 5 um, `Reject` die Ablehnung. `CallGuard` nimmt den Aussteller fest (`Issuer`) oder je Anfrage (`IssuerFrom`, etwa `*vosauth.Issuer` aus dem Discovery-Dokument); genau eines von beiden muss gesetzt sein, sonst und bei einem Fehler von `IssuerFrom` lehnt er alles ab. `Refused` wird vor jeder Ablehnung mit der Anfrage aufgerufen, etwa für eine Logzeile mit dem Pfad (nie Query, Token oder Grund). Schlüssel, JWKS und Tokens für Tests liefert `sdk/vosauth/vosauthtest`; es gelangt nie in ein Programm oder einen Image-Build-Kontext (`vosauthtest/guard_test.go` prüft `go list -deps` aller Programme und jede `modules/*/Dockerfile.dockerignore`). Es läuft gegen die [Testvektoren](#testvektoren) und enthält auch die Prüfung des ID-Tokens und den Code-Flow der Anmeldung.
 
 1. **Token und Header:** Genau ein Header `Authorization` mit dem Schema `Bearer` (Groß- und Kleinschreibung des Schemas egal), ein Leerzeichen, dann das Token, höchstens 4096 Zeichen. Das Token hat drei Teile in base64url ohne Auffüllung. Im Header ist `alg` genau `ES256`, `typ` genau `vos-call+jwt`, `kid` ein nicht leerer String. Ein Header mit `crit` wird abgelehnt, alle anderen Header-Parameter (etwa `jwk`, `jku`, `x5u`) werden nicht beachtet.
 2. **Schlüssel:** Nur aus dem JWKS des konfigurierten Ausstellers, nie aus dem Token. Der JWKS darf zwischengespeichert werden. Bei einem unbekannten `kid` lädt das Modul ihn höchstens einmal je 60 Sekunden neu; bleibt der `kid` unbekannt, lehnt es ab.
@@ -135,7 +135,7 @@ Fehler tragen nur den Code: nie das Subject, Inhalte oder einen Grund in Worten.
 Das Go-Paket `sdk/vosconform` (nur Standardbibliothek, von Modulen importierbar) prüft ein Modul gegen diese Regeln, wie die Paketprüfung von YunoHost alle Pakete mit demselben Lauf prüft:
 
 - `vosconform.Validate(contract, body)` prüft eine Antwort gegen das eingebettete Schema (die von den Verträgen genutzte Teilmenge von JSON Schema; ein Schema mit anderen Schlüsselwörtern lehnt es ab, statt es ungeprüft durchzulassen) und bei `vos-records` die Eindeutigkeit der IDs. Fehler nennen Stelle und Regel, nie Werte. Die Konstanten `vosconform.Records` und `vosconform.RecordsV2` nennen die beiden Verträge des Verzeichnisses; `vosconform.RecordsContract(body)` liest `contract` einer Antwort von `/vos/records` und gibt `vos-records.v1` oder `vos-records.v2` zurück, für alles andere einen Fehler.
-- `conformtest.Run(t, call, opts)` aus dem Unterpaket `sdk/vosconform/conformtest` führt in einem Go-Test alle Prüfungen aus: Formen von Verzeichnis, Export und Löschung, gleiche Form für ein unbekanntes Subject, Fehler bei falschem Subject, falscher Methode und unbekanntem Pfad, zweifache Löschung mit gleicher Antwort, Export danach nur mit den Daten der `retained`-Einträge und die Dateien aus `files`. Das Verzeichnis prüft es gegen den Vertrag, den die Antwort nennt; mit `RequireRecordsV2: true` fällt ein Modul mit `vos-records.v1` durch. `call` schickt die Anfrage mit einem gültigen Aufruf-Token (signiert mit dem Test-Helfer des Moduls); `opts` nennt die Modul-ID, ein Subject mit Testdaten (es wird gelöscht), eines ohne und, falls etwas bleiben muss, die erwarteten `retained`-IDs mit den Schlüsseln in `data`, die danach noch Daten haben dürfen. Es liegt in einem eigenen Paket, weil es `testing` braucht: So bindet der Kern, der mit `vosconform.Validate` Antworten prüft, `testing` nicht in sein Programm ein.
+- `conformtest.Run(t, call, opts)` aus dem Unterpaket `sdk/vosconform/conformtest` führt in einem Go-Test alle Prüfungen aus: Formen von Verzeichnis, Export und Löschung, gleiche Form für ein unbekanntes Subject, Fehler bei falschem Subject, falscher Methode und unbekanntem Pfad, zweifache Löschung mit gleicher Antwort, Export danach nur mit den Daten der `retained`-Einträge und die Dateien aus `files`. Das Verzeichnis prüft es gegen den Vertrag, den die Antwort nennt; mit `RequireRecordsV2: true` fällt ein Modul mit `vos-records.v1` durch. `call` schickt die Anfrage mit einem gültigen Aufruf-Token (signiert mit dem Test-Helfer des Moduls); `opts` nennt die Modul-ID, ein Subject mit Testdaten (es wird gelöscht), eines ohne und, falls etwas bleiben muss, die erwarteten `retained`-IDs mit den Schlüsseln in `data`, die danach noch Daten haben dürfen. Mit `Raw` (schickt Methode und Ziel mit genau dem übergebenen `Authorization`-Header, leer: keiner) prüft es vorher `GET /vos/health`, `/vos/records`, `/vos/export?subject=…` und `POST /vos/erase?subject=…` ohne Token und mit einem gefälschten: jeweils `401`, `WWW-Authenticate: Bearer` und genau `vosauth.RejectBody`; danach hat der Export des Subjects noch Daten, die abgelehnte Löschung hat also nichts gelöscht. Nennt `opts` dazu `Issuer` und `Kid` des Test-Kerns, unterscheidet sich das gefälschte Token nur in der Signatur. Es liegt in einem eigenen Paket, weil es `testing` braucht: So bindet der Kern, der mit `vosconform.Validate` Antworten prüft, `testing` nicht in sein Programm ein.
 
 ```go
 conformtest.Run(t, call, conformtest.Options{
@@ -143,10 +143,13 @@ conformtest.Run(t, call, conformtest.Options{
 	Retained:         []string{"medicine_record_holds"},
 	RetainedData:     map[string][]string{"medicine_record_holds": {"heldMedicineRecords"}},
 	RequireRecordsV2: true,
+	Raw:              raw, // ohne oder mit gefälschtem Token
+	Issuer:           issuer,
+	Kid:              key.Kid,
 })
 ```
 
-Imkerei und Chat bestehen den Lauf in ihren Tests, beide mit `vos-records.v2`.
+Imkerei und Chat bestehen den Lauf in ihren Tests, beide mit `vos-records.v2` und `Raw`.
 
 ## Ausprobieren
 

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -721,16 +722,57 @@ func TestConformance(t *testing.T) {
 	if _, _, err := e.st.PostMessage(ctx, ada, g.ID, "ada-writes", 0, t0, f); err != nil {
 		t.Fatal(err)
 	}
-	conformtest.Run(t, func(method, target string) *http.Response {
+	raw := func(method, target, authorization string) *http.Response {
 		req, err := http.NewRequest(method, e.srv.URL+target, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		req.Header.Set("Authorization", "Bearer "+e.core.CallToken(method, target, t0))
+		if authorization != "" {
+			req.Header.Set("Authorization", authorization)
+		}
 		resp, err := e.srv.Client().Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return resp
-	}, conformtest.Options{ModuleID: "chat", Subject: ada, UnknownSubject: "never-seen", RequireRecordsV2: true})
+	}
+	conformtest.Run(t, func(method, target string) *http.Response {
+		return raw(method, target, "Bearer "+e.core.CallToken(method, target, t0))
+	}, conformtest.Options{
+		ModuleID: "chat", Subject: ada, UnknownSubject: "never-seen", RequireRecordsV2: true,
+		Raw: raw, Issuer: e.core.Issuer, Kid: e.core.Key().Kid,
+	})
+}
+
+// TestRefusalLog: a refused call leaves one log line with the path only,
+// never the query (it holds the subject), the token or the reason.
+func TestRefusalLog(t *testing.T) {
+	e := newEnv(t)
+	var buf bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	const secret = "pairwise-ada-Xk2"
+	token := e.core.CallToken("GET", "/vos/export?subject=other", t0)
+	if a := e.call("GET", "/vos/export?subject="+secret, "Bearer "+token); !isSDKRejection(a) {
+		t.Fatalf("got %d %q", a.status, a.body)
+	}
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("log lines: %q", buf.String())
+	}
+	var line map[string]any
+	if err := json.Unmarshal([]byte(lines[0]), &line); err != nil {
+		t.Fatal(err)
+	}
+	delete(line, "time")
+	want := map[string]any{"level": "INFO", "msg": "call token refused", "path": "/vos/export"}
+	if fmt.Sprint(line) != fmt.Sprint(want) {
+		t.Fatalf("log line %v, want %v", line, want)
+	}
+	for _, leak := range []string{secret, token, "subject"} {
+		if strings.Contains(buf.String(), leak) {
+			t.Errorf("log holds %q: %s", leak, buf.String())
+		}
+	}
 }

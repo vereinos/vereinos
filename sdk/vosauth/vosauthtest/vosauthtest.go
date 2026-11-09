@@ -1,8 +1,7 @@
-package vosauth_test
-
-// What the tests need from the core: signing keys, a JWKS, call tokens and
-// ID tokens. A copy of modules/imkerei/internal/vostest, because sdk/ must
-// not import a module.
+// Package vosauthtest builds what tests of a module need from the core:
+// signing keys, a JWKS, call tokens and ID tokens. Only tests import it;
+// guard_test.go keeps it out of every program and image build context.
+package vosauthtest
 
 import (
 	"crypto/ecdsa"
@@ -17,25 +16,26 @@ import (
 
 var b64 = base64.RawURLEncoding
 
-// testKey is a signing key of the core.
-type testKey struct {
+// Key is a signing key of the core.
+type Key struct {
 	Kid  string
 	Priv *ecdsa.PrivateKey
 }
 
-// newKey returns a fresh P-256 key with kid.
-func newKey(t testing.TB, kid string) testKey {
+// NewKey returns a fresh P-256 key with kid.
+func NewKey(t testing.TB, kid string) Key {
 	t.Helper()
 	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return testKey{Kid: kid, Priv: priv}
+	return Key{Kid: kid, Priv: priv}
 }
 
-// jwksOf returns the public JWKS of keys.
-func jwksOf(t testing.TB, keys ...testKey) []byte {
-	t.Helper()
+// JWKS returns the public JWKS of keys. It panics only on a key that is
+// not P-256, which NewKey never returns; so it needs no testing.TB and a
+// fake server can call it from its own goroutine.
+func JWKS(keys ...Key) []byte {
 	type jwk struct {
 		Kty string `json:"kty"`
 		Crv string `json:"crv"`
@@ -50,21 +50,21 @@ func jwksOf(t testing.TB, keys ...testKey) []byte {
 	}{Keys: []jwk{}}
 	for _, k := range keys {
 		b, err := k.Priv.PublicKey.Bytes()
-		if err != nil {
-			t.Fatal(err)
+		if err != nil || len(b) != 65 {
+			panic("vosauthtest: not a P-256 key")
 		}
 		set.Keys = append(set.Keys, jwk{Kty: "EC", Crv: "P-256", X: b64.EncodeToString(b[1:33]), Y: b64.EncodeToString(b[33:65]), Use: "sig", Alg: "ES256", Kid: k.Kid})
 	}
 	data, err := json.Marshal(set)
 	if err != nil {
-		t.Fatal(err)
+		panic(err)
 	}
 	return data
 }
 
 // Sign returns header and claims as compact JWS signed with ES256 by k,
 // whatever header says, so tests can build any token.
-func (k testKey) Sign(t testing.TB, header, claims any) string {
+func (k Key) Sign(t testing.TB, header, claims any) string {
 	t.Helper()
 	input := encode(t, header) + "." + encode(t, claims)
 	sum := sha256.Sum256([]byte(input))
@@ -88,8 +88,8 @@ func encode(t testing.TB, v any) string {
 }
 
 // CallToken returns a valid call token of issuer for module, method and
-// target, issued at now.
-func (k testKey) CallToken(t testing.TB, issuer, module, method, target string, now time.Time) string {
+// target, issued at now and valid for a minute.
+func (k Key) CallToken(t testing.TB, issuer, module, method, target string, now time.Time) string {
 	t.Helper()
 	return k.Sign(t, map[string]any{"alg": "ES256", "typ": "vos-call+jwt", "kid": k.Kid}, map[string]any{
 		"iss": issuer, "aud": module, "iat": now.Unix(), "exp": now.Unix() + 60,
@@ -98,12 +98,13 @@ func (k testKey) CallToken(t testing.TB, issuer, module, method, target string, 
 }
 
 // IDHeader is the header of an ID token of the core.
-func (k testKey) IDHeader() map[string]any {
+func (k Key) IDHeader() map[string]any {
 	return map[string]any{"alg": "ES256", "typ": "JWT", "kid": k.Kid}
 }
 
-// idClaims returns the claims of a valid ID token, to be changed by tests.
-func idClaims(issuer, clientID, sub, name, nonce string, rights []string, now time.Time) map[string]any {
+// IDClaims returns the claims of a valid ID token, issued at now and valid
+// for 5 minutes like the core's, to be changed by tests.
+func IDClaims(issuer, clientID, sub, name, nonce string, rights []string, now time.Time) map[string]any {
 	return map[string]any{
 		"iss": issuer, "aud": clientID, "iat": now.Unix(), "exp": now.Unix() + 300, "auth_time": now.Unix(),
 		"nonce": nonce, "sub": sub, "name": name, "vos_rights": rights,

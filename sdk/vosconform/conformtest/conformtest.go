@@ -5,6 +5,7 @@
 package conformtest
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -16,7 +17,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
 	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
 
@@ -43,19 +47,35 @@ type Options struct {
 	// RequireRecordsV2 refuses /vos/records in vos-records.v1. Without it
 	// the answer must keep the contract it names, v1 or v2.
 	RequireRecordsV2 bool
+	// Raw, if set, sends method and target with exactly authorization as
+	// Authorization header, none if it is empty. Run then first checks
+	// that the module refuses calls without a token and with a forged one
+	// before touching data.
+	Raw func(method, target, authorization string) *http.Response
+	// Issuer and Kid are those of the core in the test. The forged token
+	// of the Raw check carries them, so that only its signature is wrong;
+	// empty, it carries values of its own and may be refused earlier.
+	Issuer, Kid string
 }
 
 // overlong is longer than the 256 characters a subject may have.
 var overlong = strings.Repeat("a", 300)
 
 // Run puts the module through the checks of the contract
-// (sdk/pflicht-endpunkte.md, "Formen der Antworten"): forms of records,
+// (sdk/pflicht-endpunkte.md, "Formen der Antworten"): with opts.Raw the
+// refusal of calls without a valid call token, then forms of records,
 // export and erase, the same form for an unknown subject, errors for a
 // wrong subject, method or path, an idempotent erasure that leaves only
 // the retained data, and the files of the export. It erases
 // opts.Subject on the way.
 func Run(t *testing.T, call Call, opts Options) {
 	t.Helper()
+	if opts.Raw != nil {
+		checkRefusals(t, opts, forger(t, opts))
+		if ex := checkExport(t, call, opts, opts.Subject); len(ex.data) == 0 || isEmpty(ex.data) {
+			t.Errorf("export after the refused calls: data is empty, a POST /vos/erase without a valid token erased it")
+		}
+	}
 	ids := checkRecords(t, call, opts)
 	known := checkExport(t, call, opts, opts.Subject)
 	if len(known.data) == 0 || isEmpty(known.data) {
@@ -311,6 +331,52 @@ func checkErrors(t *testing.T, call Call, opts Options) {
 		}
 		if !slices.Contains(allowed, c.allow) {
 			t.Errorf("%s: Allow %q, want %s in it", c.what, a.header.Values("Allow"), c.allow)
+		}
+	}
+}
+
+// forger returns call tokens for method and target that are well formed
+// and carry opts.Issuer and opts.Kid, but are signed by a key of their own.
+func forger(t *testing.T, opts Options) func(method, target string) string {
+	key := vosauthtest.NewKey(t, cmp.Or(opts.Kid, "conformtest-forged"))
+	issuer := cmp.Or(opts.Issuer, "https://conformtest.invalid")
+	return func(method, target string) string {
+		return key.CallToken(t, issuer, opts.ModuleID, method, target, time.Now())
+	}
+}
+
+// checkRefusals sends each call of the contract without a token and with
+// a forged one (opts.Raw) and wants the one refusal of vosauth.Reject.
+func checkRefusals(t reporter, opts Options, forge func(method, target string) string) {
+	t.Helper()
+	subject := url.QueryEscape(opts.Subject)
+	for _, c := range []struct{ method, target string }{
+		{http.MethodGet, "/vos/health"},
+		{http.MethodGet, "/vos/records"},
+		{http.MethodGet, "/vos/export?subject=" + subject},
+		{http.MethodPost, "/vos/erase?subject=" + subject},
+	} {
+		forged := forge(c.method, c.target)
+		for _, a := range []struct{ what, authorization string }{
+			{"without a token", ""},
+			{"with a forged token", "Bearer " + forged},
+		} {
+			what := c.method + " " + c.target + " " + a.what
+			resp := opts.Raw(c.method, c.target, a.authorization)
+			if resp == nil {
+				t.Errorf("%s: no answer", what)
+				continue
+			}
+			body, err := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if err != nil {
+				t.Errorf("%s: %v", what, err)
+				continue
+			}
+			if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("WWW-Authenticate") != "Bearer" || string(body) != vosauth.RejectBody {
+				t.Errorf("%s: status %d, WWW-Authenticate %q, body %q, want 401, Bearer and %q",
+					what, resp.StatusCode, resp.Header.Get("WWW-Authenticate"), body, vosauth.RejectBody)
+			}
 		}
 	}
 }

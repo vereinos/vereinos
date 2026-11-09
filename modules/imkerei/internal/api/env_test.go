@@ -21,8 +21,8 @@ import (
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vostest"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
 )
 
 const (
@@ -56,7 +56,7 @@ type grant struct {
 // env is the module wired to a fake core and a real database.
 type env struct {
 	t        *testing.T
-	key      vostest.Key
+	key      vosauthtest.Key
 	core     *httptest.Server
 	h        http.Handler
 	st       *store.Store
@@ -88,7 +88,7 @@ func newEnv(t *testing.T, opts ...func(*api.Config)) *env {
 	t.Helper()
 	e := &env{
 		t:         t,
-		key:       vostest.NewKey(t, "k-core"),
+		key:       vosauthtest.NewKey(t, "k-core"),
 		now:       time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC),
 		codes:     map[string]grant{},
 		logs:      &bytes.Buffer{},
@@ -187,7 +187,7 @@ func (e *env) serveCore(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"members": list})
 	case "GET /oidc/jwks":
-		_, _ = w.Write(vostest.JWKS(e.t, e.key))
+		_, _ = w.Write(vosauthtest.JWKS(e.key))
 	case "POST /oidc/token":
 		id, sec, ok := r.BasicAuth()
 		id, _ = url.QueryUnescape(id)
@@ -214,7 +214,7 @@ func (e *env) serveCore(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		header := e.key.IDHeader()
-		claims := vostest.IDClaims(issuer, clientID, g.user.sub, g.user.name, g.nonce, g.user.rights, e.now)
+		claims := vosauthtest.IDClaims(issuer, clientID, g.user.sub, g.user.name, g.nonce, g.user.rights, e.now)
 		if e.mutate != nil {
 			e.mutate(header, claims)
 		}

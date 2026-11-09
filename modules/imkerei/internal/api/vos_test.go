@@ -12,8 +12,8 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/vostest"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
 	"codeberg.org/oerm/vereinos/sdk/vosconform"
 	"codeberg.org/oerm/vereinos/sdk/vosconform/conformtest"
 )
@@ -217,8 +217,8 @@ func (f failingStore) Erase(context.Context, string) error { return f.touched() 
 // sdk/pflicht-endpunkte.md, before the store is touched.
 func TestVosRejects(t *testing.T) {
 	e := newEnv(t)
-	other := vostest.NewKey(t, "k-core")
-	keys, err := vosauth.ParseJWKS(vostest.JWKS(t, e.key))
+	other := vosauthtest.NewKey(t, "k-core")
+	keys, err := vosauth.ParseJWKS(vosauthtest.JWKS(e.key))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestVosRejects(t *testing.T) {
 		Store: failingStore{t: t}, ModuleID: clientID, Version: "x",
 		Calls: vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: clientID, Now: func() time.Time { return e.now }},
 	})
-	idToken := e.key.Sign(t, e.key.IDHeader(), vostest.IDClaims(issuer, clientID, anna.sub, anna.name, "n", anna.rights, e.now))
+	idToken := e.key.Sign(t, e.key.IDHeader(), vosauthtest.IDClaims(issuer, clientID, anna.sub, anna.name, "n", anna.rights, e.now))
 	cases := []struct {
 		name, method, target, auth string
 	}{
@@ -577,6 +577,22 @@ func (e *env) conformCall() conformtest.Call {
 	}
 }
 
+// conformOptions are the options of conformtest for anna, with a raw call
+// for the checks of refused calls.
+func (e *env) conformOptions() conformtest.Options {
+	return conformtest.Options{
+		ModuleID: clientID, Subject: anna.sub, UnknownSubject: "never-seen", RequireRecordsV2: true,
+		Raw: func(method, target, authorization string) *http.Response {
+			r := httptest.NewRequest(method, target, nil)
+			if authorization != "" {
+				r.Header.Set("Authorization", authorization)
+			}
+			return e.do(r).Result()
+		},
+		Issuer: issuer, Kid: e.key.Kid,
+	}
+}
+
 // TestVosConformance puts the module through the checks of the contract
 // of sdk/contracts: once without anything held, once with a held entry of
 // the medicine record, which /vos/erase names in retained.
@@ -585,19 +601,17 @@ func TestVosConformance(t *testing.T) {
 		e := newEnv(t)
 		c := e.signIn(anna)
 		mustStatus(t, e.call(c, "POST", "/api/apiaries", map[string]any{"name": "Garten"}), http.StatusCreated)
-		conformtest.Run(t, e.conformCall(), conformtest.Options{ModuleID: clientID, Subject: anna.sub, UnknownSubject: "never-seen", RequireRecordsV2: true})
+		conformtest.Run(t, e.conformCall(), e.conformOptions())
 	})
 	t.Run("medicine record held", func(t *testing.T) {
 		m := newMedicine(t)
 		mustStatus(t, m.call(m.anna, "POST", "/api/inventory/items/"+m.item+"/movements", m.purchase), http.StatusCreated)
 		mustStatus(t, m.call(m.anna, "POST", "/api/actions", treatmentBody(m.hive, "2026-10-01T10:00:00.000Z", map[string]any{"product": "Oxalsäure",
 			"productId": m.product, "quantity": 10, "unit": "ml"})), http.StatusCreated)
-		conformtest.Run(t, m.conformCall(), conformtest.Options{
-			ModuleID: clientID, Subject: anna.sub, UnknownSubject: "never-seen",
-			Retained:         []string{"medicine_record_holds"},
-			RetainedData:     map[string][]string{"medicine_record_holds": {"heldMedicineRecords"}},
-			RequireRecordsV2: true,
-		})
+		opts := m.conformOptions()
+		opts.Retained = []string{"medicine_record_holds"}
+		opts.RetainedData = map[string][]string{"medicine_record_holds": {"heldMedicineRecords"}}
+		conformtest.Run(t, m.conformCall(), opts)
 		w := m.vosExport(anna.sub)
 		var ex struct {
 			Held []map[string]any `json:"heldMedicineRecords"`
