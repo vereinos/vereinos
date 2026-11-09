@@ -194,7 +194,7 @@ Module sollten ihre Cookies, vor allem das Sitzungs-Cookie, mit dem Präfix `__H
 - Deutsch und Englisch, ohne Skripte. Die CSP ist `default-src 'none'`, erlaubt ist nur das eine eingebettete Stylesheet über seinen Hash (Links mit 48 px Zielgröße, Farben vom Browser über `color-scheme: light dark`).
 - Der Link führt zur Startseite des Kerns (`public_url`), nicht zu `/` des Modul-Hosts.
 - Die 404-Seite eines unbekannten Modul-Hosts nennt der Administration `vos-core ingress list` und den Neustart.
-- **Bewusste Ausnahme von „jeder Text über i18n“:** Die Texte stehen fest im Paket `core/internal/ingress`. Der Proxy antwortet vor und ohne die Oberfläche des Kerns (unbekannter Host, Modul gestört), die Seiten dürfen also nicht von deren Bundle und Spracherkennung abhängen.
+- **Bewusste Ausnahme von „jeder Text über i18n der Oberfläche“:** Die Texte kommen aus den eingebetteten Locale-Dateien des Kerns (`core/internal/i18n/locales`, Schlüssel `ingress.page.*`, Weblate-Komponente `core`), nicht aus der i18n der Oberfläche. Der Proxy antwortet vor und ohne die Oberfläche des Kerns (unbekannter Host, Modul gestört), die Seiten dürfen also nicht von deren Bundle und Spracherkennung abhängen. Sie bleiben zweisprachig (Deutsch, darunter Englisch); ein Fehler in den Locale-Dateien fällt beim Bauen und Starten auf, nicht erst beim Ausliefern einer Seite.
 
 ## Restrisiko
 
