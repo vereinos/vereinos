@@ -191,7 +191,11 @@ func (s *Service) ready(ctx context.Context) (stored, string, error) {
 
 // call runs one task against the provider of r and writes its audit entry.
 func (s *Service) call(ctx context.Context, by audit.Actor, t *task, r stored, key string, input any) (any, answer, error) {
-	ps := pseudo.New()
+	var known []string
+	if t.known != nil {
+		known = t.known(input)
+	}
+	ps := pseudo.New(known...)
 	p, err := t.prompt(input, ps)
 	if err != nil {
 		return nil, answer{}, err

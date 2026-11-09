@@ -72,6 +72,7 @@ const (
 	CodePlainHTTP      = "plain_http_public"
 	CodeNeedSafeguard  = "safeguard_required"
 	CodeNoThirdCountry = "not_a_third_country"
+	CodeLocalPublic    = "local_public_host"
 )
 
 // ValidationError lists the invalid fields with a code each. It never
@@ -386,6 +387,12 @@ func (s *Service) validate(ctx context.Context, in Input) (Input, error) {
 		fields["country"] = CodeRequired
 	case in.Country != CountryLocal && !countryPattern.MatchString(in.Country):
 		fields["country"] = CodeInvalid
+	case in.Country == CountryLocal && fields["base_url"] == "":
+		// The record lists no third party for local; so the host must be
+		// one plain http could reach, loopback or private.
+		if u, err := url.Parse(in.BaseURL); err != nil || s.checkPlainHost(ctx, u.Hostname()) != nil {
+			fields["country"] = CodeLocalPublic
+		}
 	}
 	in.Recipient = strings.TrimSpace(in.Recipient)
 	switch {

@@ -15,12 +15,14 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/clubimport"
 )
 
-// task is one thing the AI may be asked. prompt builds the request from
-// the typed input and must pass every text from the input through the
-// Pseudonymizer or reduce it to a shape; parse checks the answer strictly
-// and maps placeholders back.
+// task is one thing the AI may be asked. known returns the values of the
+// input the Pseudonymizer replaces wherever they occur (nil: none).
+// prompt builds the request from the typed input and must pass every text
+// from the input through the Pseudonymizer or reduce it to a shape; parse
+// checks the answer strictly and maps placeholders back.
 type task struct {
 	id     string
+	known  func(input any) []string
 	prompt func(input any, p *pseudo.Pseudonymizer) (prompt, error)
 	parse  func(content string, input any, p *pseudo.Pseudonymizer) (any, error)
 }
@@ -32,7 +34,7 @@ const TaskImportMapping = "import.mapping"
 // tasks are the tasks the administration can allow, in the order of help
 // texts.
 var tasks = []*task{
-	{id: TaskImportMapping, prompt: mappingPrompt, parse: mappingParse},
+	{id: TaskImportMapping, known: mappingKnown, prompt: mappingPrompt, parse: mappingParse},
 }
 
 // TaskIDs returns the IDs of the tasks the administration can allow.
@@ -74,10 +76,13 @@ var testTask = &task{
 
 // MappingInput is the input of TaskImportMapping: the column headers of
 // the file and some of its rows. Only the first SampleRows rows count, and
-// of them only the shape of each value goes out, never the value.
+// of them only the shape of each value goes out, never the value. Known
+// are values the caller knows to be personal (names of members, addresses);
+// they go out as placeholders wherever they occur in a header.
 type MappingInput struct {
 	Header []string
 	Rows   [][]string
+	Known  []string
 }
 
 // SampleRows is how many rows of a MappingInput count.
@@ -169,6 +174,47 @@ func mappingInput(input any) (MappingInput, error) {
 	return in, nil
 }
 
+func mappingKnown(input any) []string {
+	if in, ok := input.(MappingInput); ok {
+		return in.Known
+	}
+	return nil
+}
+
+// squeeze joins runs of the same character of a shape: "Aaaa" and "Aaa"
+// both become "Aa", "99.99.9999" becomes "9.9.9".
+func squeeze(shape string) string {
+	var b strings.Builder
+	var last rune = -1
+	for _, r := range shape {
+		if r != last {
+			b.WriteRune(r)
+			last = r
+		}
+	}
+	return b.String()
+}
+
+// looksLikeData reports whether header h of column i may be a value
+// rather than a header, as in a file without a header line: it is not a
+// header Suggest knows and it contains a digit or has the squeezed shape
+// of a sample value of its column. In doubt it is data.
+func looksLikeData(h string, i int, rows [][]string) bool {
+	if clubimport.KnownHeader(h) {
+		return false
+	}
+	if strings.ContainsFunc(h, unicode.IsDigit) {
+		return true
+	}
+	hs := squeeze(Shape(h))
+	for _, r := range rows {
+		if i < len(r) && strings.TrimSpace(r[i]) != "" && squeeze(Shape(r[i])) == hs {
+			return true
+		}
+	}
+	return false
+}
+
 func mappingPrompt(input any, p *pseudo.Pseudonymizer) (prompt, error) {
 	in, err := mappingInput(input)
 	if err != nil {
@@ -194,7 +240,12 @@ func mappingPrompt(input any, p *pseudo.Pseudonymizer) (prompt, error) {
 		if h == "" {
 			continue
 		}
-		c := column{Header: p.Pseudonymize(h), Examples: []string{}}
+		c := column{Examples: []string{}}
+		if looksLikeData(h, i, rows) {
+			c.Header = p.Whole(h)
+		} else {
+			c.Header = p.Pseudonymize(h)
+		}
 		for _, r := range rows {
 			v := ""
 			if i < len(r) {

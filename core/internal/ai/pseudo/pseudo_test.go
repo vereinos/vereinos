@@ -97,3 +97,14 @@ func TestValidIBAN(t *testing.T) {
 		}
 	}
 }
+
+func TestWhole(t *testing.T) {
+	p := New()
+	a := p.Whole("Anna")
+	if a == "Anna" || p.Whole("Anna") != a || p.Whole("") != "" || p.Count() != 1 {
+		t.Fatalf("Whole: %q, count %d", a, p.Count())
+	}
+	if b := p.Whole("01.02.1980"); b == a || p.Restore(a+" "+b) != "Anna 01.02.1980" {
+		t.Fatalf("Restore: %q", p.Restore(a+" "+b))
+	}
+}

@@ -168,6 +168,8 @@ func setProblem(field, code, country string) string {
 		return "--safeguard is only for a country outside the EU/EEA"
 	case field == "tasks" && code == ai.CodeUnknown:
 		return fmt.Sprintf("--tasks names an unknown task; known: %s", strings.Join(ai.TaskIDs(), ", "))
+	case field == "country" && code == ai.CodeLocalPublic:
+		return "--country local is only for a provider at a loopback or private address (own network); give the country where the provider processes the data otherwise"
 	case field == "country" && code == ai.CodeInvalid:
 		return "--country must be a two-letter ISO 3166-1 code (e.g. DE) or local"
 	case field == "kind":

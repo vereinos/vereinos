@@ -113,6 +113,16 @@ func (p *Pseudonymizer) Pseudonymize(s string) string {
 	return b.String()
 }
 
+// Whole returns one placeholder for all of s, for a text that as a whole
+// may be personal data (a value where a header was expected). An empty s
+// stays empty.
+func (p *Pseudonymizer) Whole(s string) string {
+	if s == "" {
+		return s
+	}
+	return p.token(s, s)
+}
+
 // token returns the placeholder of value, issuing a new one if needed. A
 // placeholder that occurs in the text itself is skipped, so Restore never
 // confuses it with one of ours.

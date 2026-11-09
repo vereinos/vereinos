@@ -9,11 +9,13 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/ai/pseudo"
 	"codeberg.org/oerm/vereinos/core/internal/clubimport"
 )
 
@@ -161,6 +163,106 @@ func TestImportMappingPseudonymizesHeaders(t *testing.T) {
 	}
 	if recs := f.calls(); len(recs) != 1 || recs[0].Details["pseudonyms"] != "1" {
 		t.Fatalf("audit %+v", recs)
+	}
+}
+
+// A list without a header line: its first record is taken as header. The
+// headers that look like data go out as placeholders, never in plain
+// text, and an answer naming them maps back.
+func TestImportMappingHeaderlessList(t *testing.T) {
+	f := newFixture(t, Options{})
+	var tokens []string
+	fk := newFake(t, func(body string) string {
+		tokens = nil
+		for _, tok := range regexp.MustCompile(`⟨P[0-9]+⟩`).FindAllString(body, -1) {
+			if !slices.Contains(tokens, tok) {
+				tokens = append(tokens, tok)
+			}
+		}
+		if len(tokens) < 2 {
+			return `{}`
+		}
+		return `{"given_name":"` + tokens[0] + `","family_name":"` + tokens[1] + `"}`
+	})
+	f.set(fk.URL+"/v1", "")
+	in := MappingInput{
+		Header: []string{"Anna", "Müller", "01.02.1980", "aktiv"},
+		Rows: [][]string{
+			{"Bernd", "Schulze", "15.03.1975", "ruhend"},
+			{"Clara", "Özdemir", "30.11.2001", "aktiv"},
+		},
+	}
+	got, err := f.svc.SuggestMapping(context.Background(), testActor, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := fk.lastBody()
+	for _, v := range append(in.Header, "Bernd", "Schulze", "15.03.1975", "ruhend", "Clara", "Özdemir") {
+		if strings.Contains(body, v) {
+			t.Fatalf("%q in request:\n%s", v, body)
+		}
+	}
+	if got["given_name"] != "Anna" || got["family_name"] != "Müller" {
+		t.Fatalf("mapping %v", got)
+	}
+	if recs := f.calls(); len(recs) != 1 || recs[0].Details["pseudonyms"] != "4" {
+		t.Fatalf("audit %+v", recs)
+	}
+}
+
+// Which headers go out as a whole placeholder: known headers never,
+// headers with digits or with the squeezed shape of a sample value
+// always; Known values wherever they occur.
+func TestImportMappingHeaders(t *testing.T) {
+	rows := [][]string{{"Chemnitz", "Hauptstr. 5", "x", "a@b.example", ""}}
+	for _, tc := range []struct {
+		header string
+		col    int
+		known  []string
+		want   string // pattern of the header as sent
+	}{
+		{"Vorname", 0, nil, `^Vorname$`},
+		{"Status", 0, nil, `^Status$`},
+		{"Ort", 0, nil, `^⟨P[0-9]+⟩$`},
+		{"Straße", 1, nil, `^Straße$`},
+		{"Feld 3", 2, nil, `^⟨P[0-9]+⟩$`},
+		{"E-Mail", 3, nil, `^E-Mail$`},
+		{"Notiz", 4, nil, `^Notiz$`},
+		{"Notiz Hansen", 4, []string{"Hansen"}, `^Notiz ⟨P[0-9]+⟩$`},
+	} {
+		t.Run(tc.header, func(t *testing.T) {
+			header := make([]string, 5)
+			for i := range header {
+				header[i] = "h" + string(rune('a'+i))
+			}
+			header[tc.col] = tc.header
+			p, err := mappingPrompt(MappingInput{Header: header, Rows: rows}, pseudo.New(tc.known...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var req struct{ Columns []struct{ Header string } }
+			if err := json.Unmarshal([]byte(p.user), &req); err != nil {
+				t.Fatal(err)
+			}
+			sent := req.Columns[tc.col].Header
+			if !regexp.MustCompile(tc.want).MatchString(sent) {
+				t.Fatalf("sent %q, want %q", sent, tc.want)
+			}
+		})
+	}
+}
+
+// Known values of the input reach the Pseudonymizer of the call.
+func TestImportMappingKnown(t *testing.T) {
+	f := newFixture(t, Options{})
+	fk := newFake(t, fixed(`{}`))
+	f.set(fk.URL+"/v1", "")
+	in := MappingInput{Header: []string{"Vorname", "Beitrag Kowalczyk"}, Rows: [][]string{{"Anna", "12,00"}}, Known: []string{"Kowalczyk"}}
+	if _, err := f.svc.SuggestMapping(context.Background(), testActor, in); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(fk.lastBody(), "Kowalczyk") {
+		t.Fatalf("request:\n%s", fk.lastBody())
 	}
 }
 

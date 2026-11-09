@@ -159,6 +159,7 @@ func TestAISetRejects(t *testing.T) {
 		"key as argument":    {"", base("--api-key", aiTestKey), "flag provided but not defined"},
 		"empty stdin":        {"", base("--api-key-stdin"), "no API key"},
 		"http public":        {"", []string{"set", "--base-url", "http://203.0.113.7/v1", "--model", "m", "--tasks", ai.TaskImportMapping, "--country", "local"}, "plain http"},
+		"local public":       {"", []string{"set", "--base-url", "https://203.0.113.7/v1", "--model", "m", "--tasks", ai.TaskImportMapping, "--country", "local"}, "--country local is only"},
 		"unknown task":       {"", []string{"set", "--base-url", "https://api.example/v1", "--model", "m", "--tasks", "dictation.structure", "--country", "DE"}, "unknown task"},
 		"bad country":        {"", []string{"set", "--base-url", "https://api.example/v1", "--model", "m", "--tasks", ai.TaskImportMapping, "--country", "Germany"}, "two-letter"},
 		"safeguard in eu":    {"", base("--safeguard", "scc"), "outside the EU/EEA"},

@@ -34,6 +34,17 @@ func TestSuggest(t *testing.T) {
 	}
 }
 
+func TestKnownHeader(t *testing.T) {
+	for h, want := range map[string]bool{
+		"Vorname": true, "VOR-NAME": true, "Mitglied seit": true, "status": true,
+		"Anna": false, "E-Mail": false, "": false, "01.02.1980": false,
+	} {
+		if got := KnownHeader(h); got != want {
+			t.Errorf("KnownHeader(%q) = %v, want %v", h, got, want)
+		}
+	}
+}
+
 func TestParseDate(t *testing.T) {
 	tests := []struct {
 		in, want string

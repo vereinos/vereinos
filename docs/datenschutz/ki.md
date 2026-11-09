@@ -6,7 +6,7 @@ Assistenten des Kerns können eine KI um einen **Vorschlag** bitten, zuerst die 
 
 - Ohne Einrichtung gibt es keine Verbindung zu einem KI-Dienst. Die Assistenten arbeiten dann ohne Vorschlag.
 - Einschalten kann nur die Administration auf dem Server mit `vos-core ai set` (siehe [Kommandozeile](../cli.md#server-befehl-ki-anbieter)), als Besitzer der Datenbank. Eine Oberfläche dafür kommt später.
-- Die Einrichtung nennt den Anbieter (eine OpenAI-kompatible API: llama.cpp `server`, Ollama, vLLM, Mistral und andere), das Modell, die freigegebenen Aufgaben, das Land der Verarbeitung (`local` für einen Dienst im eigenen Netz) und für ein Land außerhalb von EU/EWR die Garantie der Übermittlung. Eine Aufgabe, die nicht freigegeben ist, geht nicht hinaus.
+- Die Einrichtung nennt den Anbieter (eine OpenAI-kompatible API: llama.cpp `server`, Ollama, vLLM, Mistral und andere), das Modell, die freigegebenen Aufgaben, das Land der Verarbeitung (`local` für einen Dienst im eigenen Netz; nur erlaubt, wenn die Adresse des Anbieters Loopback oder privat ist, wie bei `http://`) und für ein Land außerhalb von EU/EWR die Garantie der Übermittlung. Eine Aufgabe, die nicht freigegeben ist, geht nicht hinaus.
 - `vos-core ai remove` löscht die Einrichtung samt Schlüssel sofort; danach ist die KI wieder aus.
 
 ## Was hinausgeht
@@ -16,12 +16,12 @@ Jede Aufgabe baut ihre Anfrage selbst aus Typen, nie aus freiem Text des Aufrufe
 **`import.mapping`** (Zuordnung der Spalten): Es gehen hinaus
 
 - die Zielfelder des Imports (Vorname, Nachname, Eintritt, Austritt, Status) mit einer kurzen Beschreibung,
-- die Spaltenüberschriften der Datei, durch die Pseudonymisierung (siehe unten),
+- die Spaltenüberschriften der Datei, durch die Pseudonymisierung (siehe unten). Eine Überschrift, die nach einem Wert aussieht, geht nie im Klartext hinaus, sondern als Ganzes als Platzhalter `⟨Pn⟩`: wenn sie keine bekannte Überschrift des Imports ist (`Vorname`, `Eintritt`, `Status` …) und Ziffern enthält oder ihre verdichtete Form (gleiche Zeichenklassen in Folge zusammengefasst, „Anna“ → `Aa`, „01.02.1980“ → `9.9.9`) der eines Beispielwerts ihrer Spalte gleicht. Das trifft eine Liste ohne Kopfzeile, deren erste Zeile ein Datensatz ist; im Zweifel wird pseudonymisiert, auch eine harmlose Überschrift wie „Ort“ über Ortsnamen,
 - von höchstens 5 Zeilen je Spalte nur die **Form** der Werte, nie die Werte: Großbuchstaben werden zu `A`, Kleinbuchstaben zu `a`, Ziffern zu `9`, Satzzeichen bleiben, anderes wird `_`; aus „Anna Maria“ wird `Aaaa Aaaaa`, aus „01.02.2020“ `99.99.9999`. E-Mail-Adressen werden zu `⟨EMAIL⟩`, IBAN zu `⟨IBAN⟩`, leere Werte bleiben leer. Formen sind nach 32 Zeichen abgeschnitten.
 
 Die Antwort ist nur ein Vorschlag (Zielfeld → Überschrift). Sie wird verworfen, wenn sie kein JSON-Objekt ist, ein unbekanntes Zielfeld, eine Überschrift, die es in der Datei nicht gibt, oder eine Überschrift doppelt nennt. Gespeichert wird nichts; wirksam wird ein Vorschlag erst, wenn ein Mensch ihn im Assistenten bestätigt (kommt mit dem Import-Assistenten).
 
-**Pseudonymisierung** (`core/internal/ai/pseudo`): ersetzt E-Mail-Adressen, IBAN mit gültiger Prüfziffer, Telefonnummern (7 bis 15 Ziffern, beginnend mit `+`, `0` oder `(0`) und vom Aufrufer übergebene bekannte Werte (Namen, Adressen) durch Platzhalter `⟨P1⟩`, `⟨P2⟩` … Die Antwort wird zurückgemappt. Die Zuordnung liegt nur im Arbeitsspeicher des einen Aufrufs. Grenze: Eine Überschrift, die selbst ein Name ist (etwa eine Datei ohne Kopfzeile), erkennt die Pseudonymisierung nicht als Name; die Formen der Werte gehen trotzdem nie im Klartext hinaus.
+**Pseudonymisierung** (`core/internal/ai/pseudo`): ersetzt E-Mail-Adressen, IBAN mit gültiger Prüfziffer, Telefonnummern (7 bis 15 Ziffern, beginnend mit `+`, `0` oder `(0`) und vom Aufrufer übergebene bekannte Werte (Namen, Adressen) durch Platzhalter `⟨P1⟩`, `⟨P2⟩` … Die Antwort wird zurückgemappt. Die Zuordnung liegt nur im Arbeitsspeicher des einen Aufrufs. Bekannte Werte übergibt der Aufrufer von `import.mapping` in `MappingInput.Known` (etwa die Namen der Mitglieder, sobald der Import-Assistent die KI nutzt). Grenze: Eine Überschrift, die ein Name ist, aber weder bekannt ist noch die Form eines Beispielwerts hat, geht im Klartext hinaus; die Werte selbst gehen nie im Klartext hinaus, nur ihre Form.
 
 **`vos-core ai test`** sendet einen festen Text ohne Personenbezug.
 

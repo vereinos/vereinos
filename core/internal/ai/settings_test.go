@@ -43,9 +43,14 @@ func TestSetValidation(t *testing.T) {
 		"bad country":         {func(in *Input) { in.Country = "USA" }, "country", CodeInvalid},
 		"third country plain": {func(in *Input) { in.Country = "US" }, "safeguard", CodeNeedSafeguard},
 		"safeguard in the eu": {func(in *Input) { in.Safeguard = SafeguardSCC }, "safeguard", CodeNoThirdCountry},
-		"safeguard for local": {func(in *Input) { in.Country, in.Safeguard = CountryLocal, SafeguardAdequacy }, "safeguard", CodeNoThirdCountry},
-		"unknown safeguard":   {func(in *Input) { in.Country, in.Safeguard = "US", "bcr" }, "safeguard", CodeInvalid},
-		"long recipient":      {func(in *Input) { in.Recipient = strings.Repeat("r", MaxRecipientLen+1) }, "recipient", CodeTooLong},
+		"safeguard for local": {func(in *Input) {
+			in.BaseURL, in.Country, in.Safeguard = "https://llm.lan/v1", CountryLocal, SafeguardAdequacy
+		}, "safeguard", CodeNoThirdCountry},
+		"unknown safeguard":  {func(in *Input) { in.Country, in.Safeguard = "US", "bcr" }, "safeguard", CodeInvalid},
+		"long recipient":     {func(in *Input) { in.Recipient = strings.Repeat("r", MaxRecipientLen+1) }, "recipient", CodeTooLong},
+		"local public https": {func(in *Input) { in.Country = CountryLocal }, "country", CodeLocalPublic},
+		"local public ip":    {func(in *Input) { in.BaseURL, in.Country = "https://203.0.113.7/v1", CountryLocal }, "country", CodeLocalPublic},
+		"local mixed name":   {func(in *Input) { in.BaseURL, in.Country = "https://mixed.example/v1", CountryLocal }, "country", CodeLocalPublic},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t, Options{})
@@ -74,6 +79,7 @@ func TestSetAccepts(t *testing.T) {
 		"http private name": func(in *Input) { in.BaseURL, in.Country = "http://llm.lan:8080/v1", CountryLocal },
 		"http ipv6 private": func(in *Input) { in.BaseURL, in.Country = "http://[fd00::5]:8080", CountryLocal },
 		"https public ip":   func(in *Input) { in.BaseURL = "https://203.0.113.7/v1" },
+		"https local":       func(in *Input) { in.BaseURL, in.Country = "https://llm.lan/v1", CountryLocal },
 		"us with scc":       func(in *Input) { in.Country, in.Safeguard = "us", SafeguardSCC },
 		"ch with adequacy":  func(in *Input) { in.Country, in.Safeguard = "CH", SafeguardAdequacy },
 		"eea":               func(in *Input) { in.Country = "NO" },
