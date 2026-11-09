@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -31,8 +32,8 @@ func checkAllowedSigners(data []byte) error {
 		if f[0] != "release@vereinos" {
 			return fmt.Errorf("line %d: principal %q, want release@vereinos", n, f[0])
 		}
-		if f[1] != `namespaces="vereinos-release"` {
-			return fmt.Errorf("line %d: options %q, want namespaces=\"vereinos-release\"", n, f[1])
+		if err := checkSignerOptions(f[1]); err != nil {
+			return fmt.Errorf("line %d: %w", n, err)
 		}
 		if f[2] != "ssh-ed25519" {
 			return fmt.Errorf("line %d: key type %q, want ssh-ed25519", n, f[2])
@@ -47,6 +48,34 @@ func checkAllowedSigners(data []byte) error {
 	}
 	return sc.Err()
 }
+
+// checkSignerOptions wants namespaces="vereinos-release" and allows an
+// expiry (valid-before, valid-after; SECURITY.md), nothing else.
+func checkSignerOptions(opts string) error {
+	namespace := false
+	for _, o := range strings.Split(opts, ",") {
+		name, value, _ := strings.Cut(o, "=")
+		switch name {
+		case "namespaces":
+			if value != `"vereinos-release"` {
+				return fmt.Errorf("namespaces=%s, want \"vereinos-release\"", value)
+			}
+			namespace = true
+		case "valid-before", "valid-after":
+			if !signerTime.MatchString(value) {
+				return fmt.Errorf("%s=%s, want \"YYYYMMDD\" or \"YYYYMMDDHHMM[SS]\" with optional Z", name, value)
+			}
+		default:
+			return fmt.Errorf("option %q not allowed", o)
+		}
+	}
+	if !namespace {
+		return fmt.Errorf("options %q, want namespaces=\"vereinos-release\"", opts)
+	}
+	return nil
+}
+
+var signerTime = regexp.MustCompile(`^"[0-9]{8}([0-9]{4}([0-9]{2})?)?Z?"$`)
 
 // ed25519Blob checks the SSH wire format: string "ssh-ed25519", then a
 // string of 32 bytes.
@@ -91,6 +120,11 @@ func TestAllowedSigners(t *testing.T) {
 		{"other principal", `git@vereinos namespaces="vereinos-release" ssh-ed25519 ` + key + "\n", false},
 		{"no namespace", "release@vereinos ssh-ed25519 " + key + "\n", false},
 		{"other namespace", `release@vereinos namespaces="git" ssh-ed25519 ` + key + "\n", false},
+		{"expiry", `release@vereinos namespaces="vereinos-release",valid-before="20281231" ssh-ed25519 ` + key + "\n", true},
+		{"expiry with time", `release@vereinos valid-after="202611090000Z",namespaces="vereinos-release" ssh-ed25519 ` + key + "\n", true},
+		{"bad expiry", `release@vereinos namespaces="vereinos-release",valid-before="31.12.2028" ssh-ed25519 ` + key + "\n", false},
+		{"other option", `release@vereinos namespaces="vereinos-release",cert-authority ssh-ed25519 ` + key + "\n", false},
+		{"two namespaces", `release@vereinos namespaces="vereinos-release,git" ssh-ed25519 ` + key + "\n", false},
 		{"rsa", `release@vereinos namespaces="vereinos-release" ssh-rsa ` + key + "\n", false},
 		{"not base64", `release@vereinos namespaces="vereinos-release" ssh-ed25519 AAAA!!` + "\n", false},
 		{"wrong blob", `release@vereinos namespaces="vereinos-release" ssh-ed25519 ` + rsa + "\n", false},
@@ -110,6 +144,10 @@ func TestAllowedSigners(t *testing.T) {
 func TestReleaseSign(t *testing.T) {
 	for _, tool := range []string{"sh", "ssh-keygen"} {
 		if _, err := exec.LookPath(tool); err != nil {
+			// scripts/check sets this when it runs the test on the host.
+			if os.Getenv("VOS_TEST_RELEASE_SIGN") != "" {
+				t.Fatal("no " + tool)
+			}
 			t.Skip("no " + tool)
 		}
 	}
@@ -141,6 +179,8 @@ func TestReleaseSign(t *testing.T) {
 	}
 	good := signers("good", "# test\nrelease@vereinos namespaces=\"vereinos-release\" "+releasePub+"\n")
 	empty := signers("empty", "# no key yet\n")
+	expiring := signers("expiring", "release@vereinos namespaces=\"vereinos-release\",valid-before=\"20991231\" "+releasePub+"\n")
+	expired := signers("expired", "release@vereinos namespaces=\"vereinos-release\",valid-before=\"20200101\" "+releasePub+"\n")
 	gitOnly := signers("git-only", "release@vereinos namespaces=\"git\" "+releasePub+"\n")
 	if err := checkAllowedSigners([]byte("release@vereinos namespaces=\"vereinos-release\" " + releasePub)); err != nil {
 		t.Fatalf("the test's allowed_signers line is wrong: %v", err)
@@ -175,6 +215,8 @@ func TestReleaseSign(t *testing.T) {
 		{name: "replaces an old signature", key: release, signers: good, staleSig: true},
 		{name: "foreign key", key: foreign, signers: good, exit: 1, stderr: "is not in"},
 		{name: "empty allowed_signers", key: release, signers: empty, exit: 1, stderr: "is not in"},
+		{name: "key with expiry", key: release, signers: expiring},
+		{name: "expired key", key: release, signers: expired, exit: 1, stderr: "does not verify"},
 		{name: "other namespace", key: release, signers: gitOnly, exit: 1, stderr: "does not verify", staleSig: true},
 		{name: "no release", key: release, signers: good, noDir: true, exit: 2, stderr: "build the release first"},
 		{name: "no public key", key: filepath.Join(tmp, "missing"), signers: good, exit: 1, stderr: "not found"},

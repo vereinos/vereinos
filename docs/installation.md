@@ -23,22 +23,27 @@ Auf dem Server, als normaler Benutzer mit `sudo` (oder als root ohne `sudo`). `<
 
 ```sh
 v=<version>
-curl -LO https://codeberg.org/oerm/vereinos/releases/download/v$v/install.sh
-curl -LO https://codeberg.org/oerm/vereinos/releases/download/v$v/vereinos_${v}_amd64.deb
-curl -LO https://codeberg.org/oerm/vereinos/releases/download/v$v/SHA256SUMS
-curl -LO https://codeberg.org/oerm/vereinos/releases/download/v$v/SHA256SUMS.sig
+(
+set -e   # in den Klammern: beim ersten Fehler aufhören, die Shell bleibt offen
+base=https://codeberg.org/oerm/vereinos/releases/download/v$v
+curl -fLO $base/install.sh
+curl -fLO $base/vereinos_${v}_amd64.deb
+curl -fLO $base/SHA256SUMS
+curl -fLO $base/SHA256SUMS.sig
 # Die erlaubten Schlüssel aus dem Git-Repository am Tag, nicht aus dem Release:
-curl -L -o allowed_signers https://codeberg.org/oerm/vereinos/raw/tag/v$v/packaging/allowed_signers
-# 1. Signatur prüfen: muss mit „Good "vereinos-release" signature for release@vereinos“ enden
+curl -fL -o allowed_signers https://codeberg.org/oerm/vereinos/raw/tag/v$v/packaging/allowed_signers
+# Erst die Signatur, dann die Prüfsummen, nur dann installieren:
 ssh-keygen -Y verify -f allowed_signers -I release@vereinos -n vereinos-release -s SHA256SUMS.sig < SHA256SUMS
-# 2. Prüfsummen prüfen: beide Zeilen müssen auf OK enden
 sha256sum -c --ignore-missing SHA256SUMS
 sudo sh install.sh --deb vereinos_${v}_amd64.deb --domain verein.example
+)
 ```
+
+Den Block am Stück einfügen. In den Klammern bricht `set -e` beim ersten Fehler ab, und `install.sh` startet nur, wenn alle Downloads geklappt haben, die Signatur gültig ist (`Good "vereinos-release" signature for release@vereinos`) und alle geladenen Dateien zur Prüfsumme passen (`OK`). Scheitert ein Schritt, steht die Fehlermeldung darüber, und es wurde nichts installiert. `curl -f` speichert eine Fehlerseite (z. B. 404) nicht als Datei, sondern bricht ab. Die Klammern sorgen dafür, dass nur dieser Block endet, nicht die SSH-Sitzung.
 
 Bewusst nicht `curl … | sh`: So liegt das Skript vor dem Start auf der Platte, man kann es lesen, und Signatur und Prüfsumme sind vorher geprüft. `install.sh` prüft die Prüfsumme des Pakets noch einmal (`SHA256SUMS` muss daneben liegen), die Signatur aber nicht: Es kommt vom selben Server wie die Dateien, die es prüfen müsste.
 
-**Signatur prüfen.** `ssh-keygen` (OpenSSH 8.1 oder neuer, auf Debian 13 im Paket `openssh-client`) prüft, dass `SHA256SUMS` mit dem Release-Schlüssel signiert ist und seitdem nicht verändert wurde. Schlägt die Prüfung fehl, nichts installieren. Die Meldung nennt den Fingerabdruck des Schlüssels; er muss lauten:
+**Signatur prüfen.** `ssh-keygen` (OpenSSH 8.1 oder neuer, auf Debian 13 im Paket `openssh-client`) prüft, dass `SHA256SUMS` mit dem Release-Schlüssel signiert ist und seitdem nicht verändert wurde. Schlägt die Prüfung fehl, nichts installieren. Die Meldung nennt den Fingerabdruck des Schlüssels; er muss lauten (und darf in [`SECURITY.md`](../SECURITY.md#schlüsselwechsel-und-widerruf) nicht als widerrufen stehen):
 
 ```
 SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE
@@ -127,10 +132,12 @@ systemctl list-timers 'vos-*'             # nächstes und letztes Backup
 
 ## Update
 
-Neue Version wie oben laden und prüfen, dann:
+Neue Version wie oben laden (die `curl`-Zeilen mit der neuen Version), dann prüfen und nur bei Erfolg einspielen:
 
 ```sh
-sudo apt-get install ./vereinos_<neu>_amd64.deb
+ssh-keygen -Y verify -f allowed_signers -I release@vereinos -n vereinos-release -s SHA256SUMS.sig < SHA256SUMS \
+  && sha256sum -c --ignore-missing SHA256SUMS \
+  && sudo apt-get install ./vereinos_<neu>_amd64.deb
 ```
 
 Das Update startet `vos-core` und `vos-supervisor` neu (`try-restart`: nur was läuft). `vos-docker` und damit die Module laufen weiter, damit nicht jedes Update des Kerns alle Module anhält. `core.json` und alle Daten bleiben, wie sie sind; auch ein zweites `apt-get install` oder `dpkg-reconfigure vereinos` ändert sie nicht. Einen Dienst oder Timer, den die Administration abgeschaltet hat (`systemctl disable`), schaltet das Update nicht wieder ein; die eingeschalteten Backup-Timer startet es (falls sie nicht laufen).
@@ -222,7 +229,7 @@ Das Skript braucht OpenSSH 8.1 oder neuer und
 
 `SHA256SUMS` ändert sich dabei nicht, die Reproduzierbarkeit bleibt. Hochgeladen werden alle Dateien aus `dist/<version>/` und `SHA256SUMS.sig`.
 
-Der Release-Schlüssel ist ein eigener Ed25519-Schlüssel mit Passphrase, nur für Releases (`ssh-keygen -t ed25519 -f ~/.ssh/vereinos-release -C "VereinOS release signing"`); der private Teil verlässt den Rechner des Maintainers nie. Der Namensraum `vereinos-release` sorgt dafür, dass eine Git- oder Login-Signatur mit demselben Schlüssel nicht als Release-Signatur durchgeht, und `allowed_signers` erlaubt den Schlüssel nur für diesen Namensraum. Aktueller Schlüssel: `SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE`. Ein Schlüsselwechsel ist ein Pull Request auf `allowed_signers` (alte Zeile raus, neue rein) mit Hinweis in den Release-Notizen und in `SECURITY.md`.
+Der Release-Schlüssel ist ein eigener Ed25519-Schlüssel mit Passphrase, nur für Releases (`ssh-keygen -t ed25519 -f ~/.ssh/vereinos-release -C "VereinOS release signing"`); der private Teil verlässt den Rechner des Maintainers nie. Der Namensraum `vereinos-release` sorgt dafür, dass eine Git- oder Login-Signatur mit demselben Schlüssel nicht als Release-Signatur durchgeht, und `allowed_signers` erlaubt den Schlüssel nur für diesen Namensraum. Aktueller Schlüssel: `SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE`. Ein Schlüsselwechsel ist ein Pull Request auf `allowed_signers` (alte Zeile raus, neue rein) mit Hinweis in den Release-Notizen und in `SECURITY.md`. Ist ein Schlüssel kompromittiert, steht er in [`SECURITY.md`](../SECURITY.md#schlüsselwechsel-und-widerruf) als widerrufen, und die unterstützten Releases werden neu signiert, denn die `allowed_signers` alter Tags erlauben ihn weiter.
 
 ## Abnahme
 
