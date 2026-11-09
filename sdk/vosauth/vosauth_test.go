@@ -26,8 +26,8 @@ func TestVectors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(keys) != 2 {
-		t.Fatalf("jwks.json has %d keys, want 2", len(keys))
+	if len(keys) != 3 {
+		t.Fatalf("jwks.json has %d keys, want 3", len(keys))
 	}
 	raw, err := os.ReadFile(vecDir + "cases.json")
 	if err != nil {

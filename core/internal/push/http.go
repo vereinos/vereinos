@@ -65,10 +65,12 @@ func (h *Handler) key(w http.ResponseWriter, r *http.Request) {
 }
 
 type deviceJSON struct {
-	ID            string     `json:"id"`
-	Label         string     `json:"label"`
-	CreatedAt     time.Time  `json:"createdAt"`
-	LastSuccessAt *time.Time `json:"lastSuccessAt,omitempty"`
+	ID             string     `json:"id"`
+	Label          string     `json:"label"`
+	CreatedAt      time.Time  `json:"createdAt"`
+	LastSuccessAt  *time.Time `json:"lastSuccessAt,omitempty"`
+	ConsentAt      time.Time  `json:"consentAt"`
+	ConsentCurrent bool       `json:"consentCurrent"`
 }
 
 func (h *Handler) devices(w http.ResponseWriter, r *http.Request) {
@@ -93,16 +95,18 @@ func (h *Handler) devices(w http.ResponseWriter, r *http.Request) {
 // DevicesPath/{id}, the fields of PushSubscription.toJSON() the core needs
 // plus language and name. Replaces (POST only) is the endpoint of the
 // subscription the browser renewed: then the device with it is updated and
-// none is created.
+// none is created. ConsentVersion is the version of the dialog the person
+// consented to; only POST without Replaces needs it.
 type subscribeRequest struct {
 	Endpoint string `json:"endpoint"`
 	Keys     struct {
 		P256dh string `json:"p256dh"`
 		Auth   string `json:"auth"`
 	} `json:"keys"`
-	Lang     string `json:"lang"`
-	Label    string `json:"label"`
-	Replaces string `json:"replaces"`
+	Lang           string `json:"lang"`
+	Label          string `json:"label"`
+	Replaces       string `json:"replaces"`
+	ConsentVersion int    `json:"consentVersion"`
 }
 
 // decodeKey reads base64url with or without padding.
@@ -138,11 +142,13 @@ func (h *Handler) subscribe(w http.ResponseWriter, r *http.Request) {
 }
 
 func (b *subscribeRequest) subscription() Subscription {
-	return Subscription{Endpoint: b.Endpoint, P256dh: decodeKey(b.Keys.P256dh), Auth: decodeKey(b.Keys.Auth), Lang: b.Lang, Label: b.Label}
+	return Subscription{Endpoint: b.Endpoint, P256dh: decodeKey(b.Keys.P256dh), Auth: decodeKey(b.Keys.Auth), Lang: b.Lang, Label: b.Label,
+		ConsentVersion: b.ConsentVersion}
 }
 
 // confirm answers PUT DevicesPath/{id}: the app reports its device again
-// at the start. 404 if the account does not have it (any more).
+// at the start. 404 if the account does not have it (any more), 409
+// "consent_outdated" if it consented to an older dialog.
 func (h *Handler) confirm(w http.ResponseWriter, r *http.Request) {
 	p, err := h.id.Identify(r)
 	if err != nil {
@@ -189,6 +195,8 @@ func (h *Handler) writeErr(w http.ResponseWriter, r *http.Request, err error) bo
 		writeError(w, http.StatusBadRequest, "invalid", verr.Fields)
 	} else if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", nil)
+	} else if errors.Is(err, ErrConsentOutdated) {
+		writeError(w, http.StatusConflict, "consent_outdated", nil)
 	} else {
 		h.fail(w, r, err)
 	}

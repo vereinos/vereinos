@@ -17,6 +17,15 @@
       "use": "sig",
       "alg": "ES256",
       "kid": "k-second"
+    },
+    {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "ULNynOdeojtbxNNTZUvGhGq_TPaKuZyBTFRbHEjhgiI",
+      "y": "LTC7XYzj9pcDGVr1PJ8qo_d6EsJOj638LOuU1o62VCk",
+      "use": "sig",
+      "alg": "ES256",
+      "kid": "k-raw"
     }
   ]
 }

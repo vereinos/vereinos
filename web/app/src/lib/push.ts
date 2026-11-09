@@ -15,11 +15,20 @@ export const HINT_KEY = 'vereinos.pushHint';
 
 export type HintChoice = 'later' | 'notNow';
 
+/**
+ * Version of the consent dialog (notifications.push.dialog.*), the same as
+ * push.ConsentVersion of the core: raise both together when the texts
+ * change in substance. The core takes no other version.
+ */
+export const PUSH_CONSENT_VERSION = 1;
+
 export interface Device {
   id: string;
   label: string;
   createdAt: Date;
   lastSuccessAt?: Date;
+  /** Whether the device consented to the current dialog; otherwise it gets no push. */
+  consentCurrent: boolean;
 }
 
 /**
@@ -112,7 +121,7 @@ export function parseDevices(body: unknown): Device[] {
     if (!isRecord(d) || typeof d.id !== 'string') continue;
     const createdAt = date(d.createdAt);
     if (!createdAt) continue;
-    const dev: Device = { id: d.id, label: typeof d.label === 'string' ? d.label : '', createdAt };
+    const dev: Device = { id: d.id, label: typeof d.label === 'string' ? d.label : '', createdAt, consentCurrent: d.consentCurrent !== false };
     const last = date(d.lastSuccessAt);
     if (last) dev.lastSuccessAt = last;
     out.push(dev);
@@ -175,9 +184,9 @@ function subscriptionBody(sub: PushSubscription, label: string) {
   };
 }
 
-/** Reports sub to the core as a device (after consent) and keeps its ID. */
+/** Reports sub to the core as a device after consent to this version of the dialog, and keeps its ID. */
 async function report(sub: PushSubscription, label: string): Promise<string> {
-  const body = await apiCall('POST', `${BASE}/devices`, subscriptionBody(sub, label));
+  const body = await apiCall('POST', `${BASE}/devices`, { ...subscriptionBody(sub, label), consentVersion: PUSH_CONSENT_VERSION });
   if (!isRecord(body) || typeof body.id !== 'string') throw new ApiError(200, 'invalid_response');
   write(DEVICE_KEY, body.id);
   return body.id;
@@ -216,9 +225,11 @@ export async function enablePush(label: string): Promise<NotificationPermission>
  * consent dialog does (enablePush). If the signed-in account does not have
  * the stored ID (signed off on another device, another account signed in
  * here, a new key of the core dropped every device), or no ID is stored,
- * the browser subscription ends and the device stays off.
+ * the browser subscription ends and the device stays off. If the device
+ * consented to an older dialog (409), everything stays and it returns
+ * "consent": the app asks again, and until then the core sends nothing.
  */
-export async function syncPush(label: string): Promise<void> {
+export async function syncPush(label: string): Promise<'consent' | undefined> {
   if (permission() !== 'granted') return;
   const reg = await navigator.serviceWorker.getRegistration('/');
   let sub = await reg?.pushManager.getSubscription();
@@ -241,8 +252,10 @@ export async function syncPush(label: string): Promise<void> {
       await sub.unsubscribe();
       return;
     }
+    if (e instanceof ApiError && e.status === 409) return 'consent';
     throw e;
   }
+  return undefined;
 }
 
 async function unsubscribeBrowser(): Promise<void> {
@@ -281,6 +294,14 @@ export async function forgetThisDevice(): Promise<void> {
     }
   }
   await unsubscribeBrowser();
+}
+
+/**
+ * "Not now" when asked to consent again: this device gets no push any
+ * more, at the core and in the browser, as when signing out.
+ */
+export async function declineConsent(): Promise<void> {
+  await forgetThisDevice();
 }
 
 /**

@@ -24,7 +24,7 @@ func (c *cli) roles(sub string, args []string) error {
 	case "unassign":
 		return c.rolesAssign(args, "DELETE")
 	}
-	return usagef("unknown command: roles %s", sub)
+	return unknownCommand("roles " + sub)
 }
 
 func (c *cli) rolesList(args []string) error {

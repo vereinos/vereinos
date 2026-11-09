@@ -45,7 +45,7 @@ Go-Module schreiben diese Prüfung nicht selbst, sondern nutzen das Paket [`sdk/
 
 1. **Token und Header:** Genau ein Header `Authorization` mit dem Schema `Bearer` (Groß- und Kleinschreibung des Schemas egal), ein Leerzeichen, dann das Token, höchstens 4096 Zeichen. Das Token hat drei Teile in base64url ohne Auffüllung. Im Header ist `alg` genau `ES256`, `typ` genau `vos-call+jwt`, `kid` ein nicht leerer String. Ein Header mit `crit` wird abgelehnt, alle anderen Header-Parameter (etwa `jwk`, `jku`, `x5u`) werden nicht beachtet.
 2. **Schlüssel:** Nur aus dem JWKS des konfigurierten Ausstellers, nie aus dem Token. Der JWKS darf zwischengespeichert werden. Bei einem unbekannten `kid` lädt das Modul ihn höchstens einmal je 60 Sekunden neu; bleibt der `kid` unbekannt, lehnt es ab.
-3. **Signatur und Claims:** Die Signatur ist R ‖ S mit je 32 Byte (RFC 7518 §3.4) und passt zum Schlüssel. Alle Claims der Tabelle sind vorhanden: `iss`, `aud`, `jti`, `htm`, `vos_path` als String, `iat` und `exp` als ganze Zahl. `iss` ist genau der konfigurierte Aussteller, `aud` genau die eigene Modul-ID (`VOS_MODULE_ID`), `jti` nicht leer. Claim-Namen zählen genau, nicht ohne Rücksicht auf Groß- und Kleinschreibung.
+3. **Signatur und Claims:** Die Signatur ist R ‖ S mit je 32 Byte (RFC 7518 §3.4) und passt zum Schlüssel. Alle Claims der Tabelle sind vorhanden: `iss`, `aud`, `jti`, `htm`, `vos_path` als String, `iat` und `exp` als ganze Zahl, und zwar schon im JSON-Text: ohne Bruchteil und ohne Exponent (`1793016000`, nicht `1793016000.0` oder `1.79301606e9`). `JSON.parse` macht aus `1.0` und `1e3` Ganzzahlen; eine Umsetzung in JavaScript muss deshalb den Rohtext des Payloads prüfen, die Go-Referenz lehnt beides ab. `iss` ist genau der konfigurierte Aussteller, `aud` genau die eigene Modul-ID (`VOS_MODULE_ID`), `jti` nicht leer. Claim-Namen zählen genau, nicht ohne Rücksicht auf Groß- und Kleinschreibung.
 4. **Zeit:** zuerst `0 ≤ iat` und `exp ≤ 2^53 − 1` (9007199254740991): So kann `exp − iat` nicht überlaufen, und jeder zulässige Wert ist auch in JavaScript exakt (`Number.isSafeInteger`), eine Umsetzung in TypeScript entscheidet also genau wie die Go-Referenz. Dann `0 < exp − iat ≤ 300` Sekunden. Gültig, wenn `iat ≤ jetzt + 30 s` und `jetzt < exp + 30 s` (30 Sekunden für abweichende Uhren).
 5. **Bindung an die Anfrage:** `htm` ist genau die Methode der Anfrage, `vos_path` genau das rohe Request-Target, Byte für Byte, so wie es in der Anfragezeile steht: nicht dekodiert, nicht normalisiert, mit Query. Eine andere Query, eine andere Kodierung (`/vos/%65xport`) oder eine fehlende Query sind ein anderer Pfad.
 6. **Optional, Wiederholung:** Das Modul merkt sich `jti` bis `exp` + 30 Sekunden und lehnt ein zweites Token mit demselben `jti` ab. `/vos/erase` muss ohnehin idempotent sein; eine Wiederholung innerhalb der Gültigkeit richtet dort keinen Schaden an.
@@ -69,10 +69,10 @@ Das Modul loggt nie das Token und nie den `subject`. In ein Log darf höchstens 
 
 [`testdata/vos-call/`](testdata/vos-call) enthält Fälle, die jede Umsetzung der Prüfung bestehen muss:
 
-- `jwks.json`: JWKS mit zwei öffentlichen Schlüsseln (der private Teil ist nirgends gespeichert).
+- `jwks.json`: JWKS mit drei öffentlichen Schlüsseln (der private Teil ist nirgends gespeichert). `k-raw` signiert nur die Fälle, deren `iat` oder `exp` mit Bruchteil oder Exponent geschrieben ist.
 - `cases.json`: `issuer` und `module_id` für alle Fälle, dann je Fall `name`, `method`, `target` (rohes Request-Target), `authorization` (Werte des Headers `Authorization`, `null` heißt: kein Header), `now` (das feste „jetzt“ in Sekunden seit 1970) und `valid` (erwartetes Ergebnis).
 
-Abgelehnte Fälle unterscheiden sich nicht im Grund; eine Umsetzung muss nur `valid` treffen. Die Vektoren erzeugt `go test ./core/internal/modcall -update` mit frischen Schlüsseln neu; der normale Testlauf prüft sie gegen die Go-Referenz.
+Abgelehnte Fälle unterscheiden sich nicht im Grund; eine Umsetzung muss nur `valid` treffen. Die Vektoren erzeugt `go test ./core/internal/modcall -update` mit frischen Schlüsseln neu; `-add` hängt nur fehlende Fälle mit Zahlen im Rohtext samt neuem Schlüssel `k-raw` an und lässt alle übrigen Schlüssel und Fälle unverändert. Der normale Testlauf prüft sie gegen die Go-Referenz.
 
 ## Go-Referenz
 

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
@@ -60,6 +61,23 @@ type cli struct {
 	getenv func(string) string
 }
 
+// commands are the first words vos knows; after one of them, -h or --help
+// as the only further argument shows the usage like the flag -h does.
+var commands = []string{"version", "module", "login", "logout", "members", "roles"}
+
+// withSubcommand are the commands that need a subcommand.
+var withSubcommand = []string{"module", "members", "roles"}
+
+func isFlagHelp(arg string) bool { return arg == "-h" || arg == "--help" }
+
+// run follows the rule shared with vos-core and vos-supervisor: -h, --help
+// or help as the only argument shows the usage with exit 0, and so does -h
+// or --help right after a command (vos members --help). A bare help after a
+// command is not caught: there it may be an argument. An unknown command
+// prints `vos: unknown command "<x>"` and the usage on stderr, exit 2; a
+// command without its subcommand prints `vos: missing subcommand for "<x>"`.
+// The top-level help goes to stdout, the help after a command to stderr
+// like that of the flags.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, env func(string) string) int {
 	c := &cli{ctx: context.Background(), in: bufio.NewReader(stdin), stdout: stdout, stderr: stderr, getenv: env}
 	var err error
@@ -67,9 +85,15 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, env func(stri
 	case len(args) == 1 && (args[0] == "version" || args[0] == "--version"):
 		fmt.Fprintln(stdout, version.Version)
 		return 0
-	case len(args) == 1 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help"):
+	case len(args) == 1 && (args[0] == "help" || isFlagHelp(args[0])):
 		fmt.Fprint(stdout, usage)
 		return 0
+	case len(args) == 2 && isFlagHelp(args[1]) && slices.Contains(commands, args[0]):
+		err = flag.ErrHelp
+	case len(args) == 1 && slices.Contains(withSubcommand, args[0]):
+		err = &usageError{msg: fmt.Sprintf("missing subcommand for %q", args[0]), withUsage: true}
+	case len(args) == 2 && args[0] == "module" && args[1] == "validate":
+		err = &usageError{msg: `missing file for "module validate"`, withUsage: true}
 	case len(args) >= 3 && args[0] == "module" && args[1] == "validate":
 		return validateModules(args[2:], stdout, stderr)
 	case len(args) >= 1 && args[0] == "login":
@@ -80,9 +104,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, env func(stri
 		err = c.members(args[1], args[2:])
 	case len(args) >= 2 && args[0] == "roles":
 		err = c.roles(args[1], args[2:])
-	default:
+	case len(args) == 0:
 		fmt.Fprint(stderr, usage)
 		return 2
+	default:
+		err = unknownCommand(strings.Join(args[:min(len(args), 2)], " "))
 	}
 	var ue *usageError
 	switch {
@@ -91,6 +117,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, env func(stri
 	case errors.Is(err, flag.ErrHelp):
 		fmt.Fprint(stderr, usage)
 		return 0
+	case errors.As(err, &ue) && ue.withUsage:
+		fmt.Fprintf(stderr, "vos: %s\n\n%s", ue.msg, usage)
+		return 2
 	case errors.As(err, &ue):
 		fmt.Fprintf(stderr, "vos: %s\nRun vos without arguments for help.\n", ue.msg)
 		return 2

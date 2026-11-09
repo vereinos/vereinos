@@ -4,6 +4,7 @@ import { BellRing, Smartphone } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import {
   browserAndSystem,
+  declineConsent,
   enablePush,
   hintChoice,
   listDevices,
@@ -30,15 +31,70 @@ export function useDeviceLabel(): string {
  * Confirms the device of this browser when the app starts with permission
  * "granted" (last seen, a renewed subscription, a new key of the core); a
  * device the account does not have any more stays off (syncPush). Failures
- * stay silent: the next start tries again.
+ * stay silent: the next start tries again. If the device consented to an
+ * older dialog, it returns open: the owner shows PushConsentDialog with
+ * variant "renew" until close is called.
  */
-export function usePushSync() {
+export function usePushSync(): { open: boolean; close: () => void } {
   const label = useDeviceLabel();
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     if (pushSupport() !== 'supported') return;
-    syncPush(label).catch(() => undefined);
+    let gone = false;
+    syncPush(label).then(
+      (result) => {
+        if (result === 'consent' && !gone) setOpen(true);
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
     // Once per start of the app, not on every change of the language.
   }, []);
+  const close = useCallback(() => setOpen(false), []);
+  return { open, close };
+}
+
+/**
+ * The dialog of usePushSync for the app shell, with a snackbar that says
+ * what "Not now" or "Allow" did: the dialog closes, and without it a
+ * person could not tell whether the click changed anything.
+ */
+export function PushRenew() {
+  const { t } = useTranslation();
+  const { open, close } = usePushSync();
+  const [status, setStatus] = useState('');
+  return (
+    <>
+      <PushConsentDialog
+        variant="renew"
+        open={open}
+        onClose={(notNow) => {
+          close();
+          if (notNow) setStatus(t('notifications.push.declined'));
+        }}
+        onEnabled={() => {
+          close();
+          setStatus(t('notifications.push.enabled'));
+        }}
+      />
+      <div
+        aria-live="polite"
+        aria-atomic="true"
+        className="fixed inset-x-4 bottom-24 z-40 mx-auto max-w-xl empty:hidden medium:bottom-6"
+      >
+        {status && (
+          <div className="flex flex-wrap items-center gap-2 rounded-extra-small bg-inverse-surface py-1 ps-4 pe-2 text-inverse-on-surface shadow-lg shadow-shadow/30">
+            <p className="min-w-0 flex-1 text-body-medium">{status}</p>
+            <Button variant="ghost" className={wrapButtonClass + ' text-inverse-primary hover:bg-inverse-primary/8'} onClick={() => setStatus('')}>
+              {t('notifications.push.dialog.close')}
+            </Button>
+          </div>
+        )}
+      </div>
+    </>
+  );
 }
 
 /**
@@ -64,17 +120,24 @@ type DialogState = 'idle' | 'asking' | 'denied' | 'error';
  * is remembered like in the hint (onClose(true)). After a refusal or an
  * error the dialog offers "Try again" and "Close"; closing remembers
  * nothing. The notice on the push services in third countries describes
- * "Allow": the click is the explicit consent of Art. 49(1)(a) GDPR that
- * records.Core names for Apple and Mozilla.
+ * the main button: the click is the explicit consent of Art. 49(1)(a) GDPR
+ * that records.Core names for Apple and Mozilla, stored by the core with
+ * PUSH_CONSENT_VERSION.
+ *
+ * Variant "renew" asks a device that consented to an older dialog: it
+ * says why first, and "Not now" also signs the device off (declineConsent).
+ * Closing changes nothing; the core sends nothing until the person agrees.
  */
 export function PushConsentDialog({
   open,
   onClose,
   onEnabled,
+  variant = 'new',
 }: {
   open: boolean;
   onClose: (notNow?: boolean) => void;
   onEnabled: () => void;
+  variant?: 'new' | 'renew';
 }) {
   const { t } = useTranslation();
   const label = useDeviceLabel();
@@ -100,18 +163,28 @@ export function PushConsentDialog({
 
   function notNow() {
     setHintChoice('notNow');
+    if (variant === 'renew') void declineConsent();
     onClose(true);
   }
 
   const decided = state === 'denied' || state === 'error';
+  const button = decided ? t('notifications.push.dialog.retry') : t('notifications.push.dialog.allow');
   return (
-    <Dialog open={open} title={t('notifications.push.dialog.title')} onClose={() => onClose()}>
+    <Dialog
+      open={open}
+      title={variant === 'renew' ? t('notifications.push.dialog.renewTitle') : t('notifications.push.dialog.title')}
+      onClose={() => onClose()}
+    >
+      {variant === 'renew' && <p className="text-body-medium">{t('notifications.push.dialog.renewIntro')}</p>}
       <p className="text-body-medium">{t('notifications.push.dialog.titleOnly')}</p>
       <p id={serviceId} className="text-body-medium">
-        {t('notifications.push.dialog.service')}
+        {t('notifications.push.dialog.service')} {t('notifications.push.dialog.consent', { button })}
       </p>
       <p className="text-body-medium">{t('notifications.push.dialog.revoke')}</p>
-      <p className="text-body-medium text-on-surface-variant">{t('notifications.push.dialog.browser')}</p>
+      {/* With the permission given already the browser does not ask again. */}
+      {permission() !== 'granted' && (
+        <p className="text-body-medium text-on-surface-variant">{t('notifications.push.dialog.browser', { button })}</p>
+      )}
       <div aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden">
         {state === 'asking' ? t('notifications.push.dialog.asking') : ''}
       </div>
@@ -129,7 +202,7 @@ export function PushConsentDialog({
           </Button>
         )}
         <Button className={wrapButtonClass} aria-describedby={serviceId} aria-disabled={state === 'asking' || undefined} onClick={allow}>
-          {decided ? t('notifications.push.dialog.retry') : t('notifications.push.dialog.allow')}
+          {button}
         </Button>
       </div>
     </Dialog>
@@ -219,7 +292,7 @@ export function PushDevices() {
   const [mine, setMine] = useState(thisDeviceId);
   const [perm, setPerm] = useState(permission);
   const [busy, setBusy] = useState<string | null>(null);
-  const [dialog, setDialog] = useState(false);
+  const [dialog, setDialog] = useState<'new' | 'renew' | null>(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [headingRef, focusHeading] = useFocusAfter<HTMLHeadingElement>();
@@ -323,7 +396,7 @@ export function PushDevices() {
         </div>
       )}
       {support === 'supported' && perm !== 'denied' && load.state === 'ready' && !thisOn && (
-        <Button className={wrapButtonClass + ' self-start'} onClick={() => setDialog(true)}>
+        <Button className={wrapButtonClass + ' self-start'} onClick={() => setDialog('new')}>
           <Smartphone aria-hidden="true" />
           {t('notifications.push.enable')}
         </Button>
@@ -363,16 +436,29 @@ export function PushDevices() {
                       ? t('notifications.push.lastSuccess', { date: day.format(d.lastSuccessAt) })
                       : t('notifications.push.since', { date: day.format(d.createdAt) })}
                   </span>
+                  {!d.consentCurrent && (
+                    <span className="text-body-small text-error">
+                      {t('notifications.push.consentNeeded')}
+                      {d.id !== mine && ` – ${t('notifications.push.consentElsewhere')}`}
+                    </span>
+                  )}
                 </span>
-                <Button
-                  variant="outline"
-                  className={wrapButtonClass}
-                  aria-label={t('notifications.push.signOffNamed', { name })}
-                  aria-disabled={busy !== null || undefined}
-                  onClick={() => void signOff(d, name)}
-                >
-                  {t('notifications.push.signOff')}
-                </Button>
+                <span className="flex flex-wrap gap-2">
+                  {!d.consentCurrent && d.id === mine && support === 'supported' && perm !== 'denied' && (
+                    <Button className={wrapButtonClass} onClick={() => setDialog('renew')}>
+                      {t('notifications.push.consentAgain')}
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    className={wrapButtonClass}
+                    aria-label={t('notifications.push.signOffNamed', { name })}
+                    aria-disabled={busy !== null || undefined}
+                    onClick={() => void signOff(d, name)}
+                  >
+                    {t('notifications.push.signOff')}
+                  </Button>
+                </span>
               </li>
             );
           })}
@@ -380,13 +466,23 @@ export function PushDevices() {
       )}
 
       <PushConsentDialog
-        open={dialog}
-        onClose={() => {
-          setDialog(false);
+        open={dialog !== null}
+        variant={dialog ?? 'new'}
+        onClose={(notNow) => {
+          const renew = dialog === 'renew';
+          setDialog(null);
           setPerm(permission());
+          if (renew && notNow) {
+            // declineConsent signed this device off.
+            setLoad((l) => (l.state === 'ready' ? { state: 'ready', devices: l.devices.filter((o) => o.id !== mine) } : l));
+            setMine(thisDeviceId());
+            const own = load.state === 'ready' ? load.devices.find((o) => o.id === mine) : undefined;
+            setStatus(t('notifications.push.signedOff', { name: own?.label || t('notifications.push.unknownDevice') }));
+            focusHeading();
+          }
         }}
         onEnabled={() => {
-          setDialog(false);
+          setDialog(null);
           setMine(thisDeviceId());
           setPerm(permission());
           setStatus(t('notifications.push.enabled'));

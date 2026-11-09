@@ -1156,3 +1156,73 @@ func TestMigration0030PrivacyController(t *testing.T) {
 		})
 	}
 }
+
+// Migration 0031 on a database at 0030 with devices and a waiting push:
+// every device has consent version 0 and consented when it was switched
+// on, the waiting push stays, and the CHECKs refuse a bad version or time.
+func TestMigration0031PushConsent(t *testing.T) {
+	ctx := context.Background()
+	const (
+		acc  = "00000000-0000-4000-8000-000000000001"
+		devA = "00000000-0000-4000-8000-00000000000a"
+		devB = "00000000-0000-4000-8000-00000000000b"
+	)
+	db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+	if err := migrate(ctx, db, migrationsBefore(t, "0031")); err != nil {
+		t.Fatal(err)
+	}
+	key := "x'04" + strings.Repeat("00", 64) + "'"
+	auth := "x'" + strings.Repeat("00", 16) + "'"
+	for _, q := range []string{
+		`INSERT INTO accounts (id, display_name, created_at) VALUES ('` + acc + `', 'A', '2026-01-01T00:00:00Z')`,
+		`INSERT INTO push_subscriptions (id, account_id, endpoint, p256dh, auth, lang, label, created_at, last_seen_at)
+		 VALUES ('` + devA + `', '` + acc + `', 'https://fcm.googleapis.com/a', ` + key + `, ` + auth + `, 'de', 'A', '2026-10-01T08:00:00Z', '2026-11-01T08:00:00Z'),
+		        ('` + devB + `', '` + acc + `', 'https://fcm.googleapis.com/b', ` + key + `, ` + auth + `, 'en', 'B', '2026-10-02T09:00:00Z', '2026-11-02T08:00:00Z')`,
+		`INSERT INTO notifications (seq, id, account_id, source, kind, importance, title, url, created_at)
+		 VALUES (1, '00000000-0000-4000-8000-000000000099', '` + acc + `', 'core', 'hint', 'normal', '{"de":"T"}', '', '2026-11-03T08:00:00Z')`,
+		`INSERT INTO push_queue (notification_seq, subscription_id, next_at, created_at)
+		 VALUES (1, '` + devA + `', '2026-11-03T08:00:00Z', '2026-11-03T08:00:00Z')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+		t.Fatalf("migrate from 0030 with devices: %v", err)
+	}
+	rows, err := db.Query(`SELECT id, consent_version, consent_at, created_at FROM push_subscriptions ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		var id, at, created string
+		var version int
+		if err := rows.Scan(&id, &version, &at, &created); err != nil {
+			t.Fatal(err)
+		}
+		n++
+		if version != 0 || at != created {
+			t.Errorf("%s: consent (%d, %s), want (0, %s)", id, version, at, created)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Fatalf("devices = %d, want 2", n)
+	}
+	if q := countRows(t, db, "push_queue"); q != 1 {
+		t.Fatalf("push_queue = %d, want 1", q)
+	}
+	for _, q := range []string{
+		`UPDATE push_subscriptions SET consent_version = -1`,
+		`UPDATE push_subscriptions SET consent_at = 'yesterday'`,
+		`UPDATE push_subscriptions SET consent_at = NULL`,
+	} {
+		if _, err := db.Exec(q); err == nil {
+			t.Errorf("not refused: %s", q)
+		}
+	}
+}

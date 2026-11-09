@@ -28,7 +28,8 @@ const Z_SHEET = 45;
 export const NAV_STYLES = `
 :host {
   ${fallbacks('light')}
-  display: block;
+  /* !important because a normal page rule always beats :host. */
+  display: block !important;
   color: ${c('on-surface')};
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Ubuntu, Cantarell, 'Helvetica Neue', Arial, sans-serif;
   font-size: 1rem;
@@ -37,6 +38,7 @@ export const NAV_STYLES = `
 @media (prefers-color-scheme: dark) {
   :host { ${fallbacks('dark')} }
 }
+:host([hidden]) { display: none !important; }
 [hidden] { display: none !important; }
 *, *::before, *::after { box-sizing: border-box; }
 a { color: inherit; text-decoration: none; }

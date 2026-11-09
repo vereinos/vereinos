@@ -80,7 +80,8 @@ var (
 	// Apple Inc. and Mozilla Corporation are not in it. The association has
 	// no standard contractual clauses with them, so the transfer rests on the
 	// explicit consent of Art. 49(1)(a) GDPR, which the push dialog asks for
-	// (notifications.push.dialog.service).
+	// (notifications.push.dialog.service and .consent; the version the
+	// device consented to is stored with it, push.ConsentVersion).
 	pushTransferDPF = Transfer{
 		Country: "US",
 		Recipient: Text{
@@ -313,8 +314,8 @@ var Core = &Doc{
 			Storage: "push_subscriptions",
 			Purpose: Text{De: "Ein Gerät meldet sich, wenn eine Benachrichtigung eingeht (Web-Push).", En: "A device reports when a notification arrives (web push)."},
 			DataCategories: Text{
-				De: "Gerätebezeichnung, Sprache, Push-Endpunkt und Schlüssel des Browsers, Zeitpunkte von Einschalten, letzter Meldung und letzter Zustellung. In dieser Auskunft steht vom Endpunkt nur der Host des Push-Dienstes; Endpunkt-URL und Schlüssel fehlen, weil jeder mit ihnen an das Gerät senden könnte.",
-				En: "Device label, language, push endpoint and keys of the browser, times of switching on, last report and last delivery. This report names only the host of the push service; endpoint URL and keys are left out, since anyone could push to the device with them.",
+				De: "Gerätebezeichnung, Sprache, Push-Endpunkt und Schlüssel des Browsers, Zeitpunkte von Einschalten, letzter Meldung und letzter Zustellung, Fassung und Zeitpunkt der Einwilligung (Nachweis nach Art. 7 Abs. 1 DSGVO). In dieser Auskunft steht vom Endpunkt nur der Host des Push-Dienstes; Endpunkt-URL und Schlüssel fehlen, weil jeder mit ihnen an das Gerät senden könnte.",
+				En: "Device label, language, push endpoint and keys of the browser, times of switching on, last report and last delivery, version and time of the consent (proof under Art. 7(1) GDPR). This report names only the host of the push service; endpoint URL and keys are left out, since anyone could push to the device with them.",
 			},
 			DataSubjects: Text{De: "Personen mit einem Konto, die Push auf einem Gerät eingeschaltet haben.", En: "Persons with an account who switched on push on a device."},
 			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. a DSGVO (Einwilligung je Gerät).", En: "Art. 6(1)(a) GDPR (consent per device)."},

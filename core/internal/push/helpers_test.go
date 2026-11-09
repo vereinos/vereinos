@@ -152,7 +152,7 @@ type device struct {
 }
 
 func (d *device) sub(lang, label string) Subscription {
-	return Subscription{Endpoint: d.endpoint, P256dh: d.priv.PublicKey().Bytes(), Auth: d.auth, Lang: lang, Label: label}
+	return Subscription{Endpoint: d.endpoint, P256dh: d.priv.PublicKey().Bytes(), Auth: d.auth, Lang: lang, Label: label, ConsentVersion: ConsentVersion}
 }
 
 func (e *env) newDevice(host string) *device {

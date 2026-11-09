@@ -13,15 +13,15 @@ export { BAR_HEIGHT, SHEET_BELOW, TARGET_SIZE } from './sizes';
 export const STYLES = `
 :host {
   ${fallbacks('light')}
-  display: block;
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  height: ${BAR_HEIGHT}px;
-  /* The page pads its body for the rail of <vos-nav> (sdk/nav.md); the bar
-     still spans the whole width above it. !important because a normal page
-     rule always beats :host, and resets like Tailwind's Preflight
-     (margin 0 on every element) would push the bar right of the rail. */
+  /* !important because a normal page rule always beats :host: resets like
+     Tailwind's Preflight would otherwise move or squash the bar. The page
+     pads its body for the rail of <vos-nav> (sdk/nav.md); the negative
+     margin lets the bar still span the whole width above it. */
+  display: block !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 40 !important;
+  height: ${BAR_HEIGHT}px !important;
   margin-left: calc(-1 * var(--vos-nav-inset-left, 0px)) !important;
   color: ${c('on-surface')};
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Ubuntu, Cantarell, 'Helvetica Neue', Arial, sans-serif;
@@ -31,6 +31,7 @@ export const STYLES = `
 @media (prefers-color-scheme: dark) {
   :host { ${fallbacks('dark')} }
 }
+:host([hidden]) { display: none !important; }
 [hidden] { display: none !important; }
 *, *::before, *::after { box-sizing: border-box; }
 a { color: inherit; text-decoration: none; }

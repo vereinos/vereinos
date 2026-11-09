@@ -24,12 +24,21 @@ const (
 	maxResponse = 16 << 20
 )
 
-// usageError is a wrong invocation (exit code 2).
-type usageError struct{ msg string }
+// usageError is a wrong invocation (exit code 2). withUsage prints the whole
+// usage below the message instead of the hint to it.
+type usageError struct {
+	msg       string
+	withUsage bool
+}
 
 func (e *usageError) Error() string { return e.msg }
 
-func usagef(format string, a ...any) error { return &usageError{fmt.Sprintf(format, a...)} }
+func usagef(format string, a ...any) error { return &usageError{msg: fmt.Sprintf(format, a...)} }
+
+// unknownCommand reports words vos does not know as a command.
+func unknownCommand(words string) error {
+	return &usageError{msg: fmt.Sprintf("unknown command %q", words), withUsage: true}
+}
 
 // baseURL checks the address of the core. http is allowed only for
 // loopback addresses: elsewhere the session token would travel in clear.

@@ -41,6 +41,13 @@ const (
 	QueueTTL = 24 * time.Hour
 )
 
+// ConsentVersion is the version of the consent dialog of the app: the
+// texts notifications.push.dialog.titleOnly, .service, .consent, .revoke
+// and .browser in web/app/src/locales. Raise it, and PUSH_CONSENT_VERSION
+// in web/app/src/lib/push.ts, whenever they change in substance: devices
+// with an older version get no push until the person consents again.
+const ConsentVersion = 1
+
 // Options configures New.
 type Options struct {
 	Store *store.Store
