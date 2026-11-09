@@ -1,0 +1,87 @@
+# Import der Mitgliederliste
+
+Vereine, die von Excel, LibreOffice, OpenJVerein oder einem anderen Programm umsteigen, sollen ihre Mitglieder nicht einzeln anlegen müssen. Der Import-Assistent unter **Verwaltung → Import** (`/verwaltung/import`) übernimmt eine CSV-Datei: Spalten zuordnen, Vorschau mit allen Fehlern und Duplikaten prüfen, bestätigen. Der Import legt alle neuen Mitglieder auf einmal an oder keines. Er ist das Gegenstück zum [Export](export.md): Eine Export-Datei lässt sich unverändert wieder importieren.
+
+Datenschutz (Zweck, Daten, Löschfrist des Assistenten-Stands): [Verarbeitungsverzeichnis: Import](datenschutz/import.md).
+
+## Bedienung
+
+Sichtbar mit dem Recht `core.members.write` („Mitglieder ändern“), das auch das Anlegen einzelner Mitglieder erlaubt. Der Assistent hat drei Schritte, jeder mit „Zurück“, „Weiter“, „Später“ und „Jetzt nicht“:
+
+1. **Datei:** eine CSV-Datei wählen (nur `.csv`), dazu das Trennzeichen: „Automatisch erkennen“ (Standard), Semikolon, Komma oder Tabulator. Ein Hinweis nennt die Grenzen und dass die Datei nicht gespeichert wird.
+2. **Zuordnung:** je Zielfeld eine Auswahl der Spaltenüberschriften, vorbelegt mit dem Vorschlag des Kerns; Vorname, Nachname und Eintrittsdatum sind als Pflichtfeld markiert. Darunter stehen die ersten 5 Zeilen der Datei als Muster. Jede Spalte passt nur zu einem Feld; Spalten ohne Feld werden nicht übernommen.
+3. **Vorschau:** eine Zusammenfassung wie „120 Zeilen: 115 neu, 3 bereits vorhanden, 2 mit Fehlern“ und eine Fehlertabelle mit Zeile, Feld, verständlichem Text und dem Inhalt der Zeile (höchstens 100 Einträge). **Importieren** gibt es nur ohne Fehler und mit mindestens einem neuen Mitglied; sonst „Andere Datei wählen“. Vor dem Import öffnet sich der Dialog „Bitte bestätigen“ (Passkey oder Code), wenn die letzte Bestätigung zu alt ist; wer abbricht, bleibt in der Vorschau. Danach zeigt die Seite, wie viele Mitglieder angelegt und wie viele übersprungen wurden, mit einem Link zur Mitgliederliste.
+
+**Später** speichert Schritt, Trennzeichen und Zuordnung für das eigene Konto, **nie die Datei**. Der [Schreibtisch](schreibtisch.md#coreimport) zeigt dann unter „Offene Assistenten“ die Karte „Import fortsetzen“; „Weiter“ öffnet den ersten Schritt mit dem Hinweis, die Datei noch einmal zu wählen, und übernimmt danach die gespeicherte Zuordnung (passt sie nicht zur neuen Datei, gilt wieder der Vorschlag). **Jetzt nicht** löscht den Stand: Im Assistenten führt es zurück zur Verwaltung, auf dem Schreibtisch verschwindet die Karte mit dem Hinweis, dass der Import jederzeit unter „Verwaltung → Import“ zu finden ist. Nach einem Import ist der Stand ebenfalls gelöscht.
+
+## Datei
+
+- **Format:** CSV nach RFC 4180 (Anführungszeichen, Zeilenumbrüche in Zellen). Die erste Zeile ist immer die Kopfzeile; ihre Zellen werden vorn und hinten von Leerzeichen befreit und dürfen, außer leer, nicht doppelt vorkommen. Zeilen, deren Zellen alle leer sind, werden übersprungen.
+- **Trennzeichen:** `;`, `,` oder Tab. Automatisch nimmt der Kern das Zeichen, das in der Kopfzeile außerhalb von Anführungszeichen am häufigsten vorkommt (bei Gleichstand `;` vor `,` vor Tab; ohne eines davon `;`).
+- **Kodierung:** UTF-8, mit oder ohne Byte Order Mark. Ist die Datei kein gültiges UTF-8, liest der Kern sie als Windows-1252, so wie Excel in Deutschland CSV speichert (`Müller` aus dem Byte `0xFC`).
+- **Grenzen:** höchstens 2 MiB (sonst `413 too_large`), 5000 Datenzeilen (`422 too_many_rows`), 50 Spalten (`422 too_many_columns`), 100 Zeichen je Spaltenüberschrift (`422 header_too_long`). Eine zugeordnete Zelle mit mehr als 200 Zeichen ist ein Fehler ihrer Zeile (`cell_too_long`); nicht zugeordnete Spalten zählen nicht.
+- **Zeilennummer:** die Zeile der Datei, in der der Datensatz beginnt (Kopfzeile = 1). Das ist die Zeilennummer der Tabellenkalkulation, solange keine Zelle einen Zeilenumbruch enthält.
+
+## Felder und Prüfung
+
+| Zielfeld | Pflicht | Inhalt |
+| --- | --- | --- |
+| `given_name` | ja | Vorname |
+| `family_name` | ja | Nachname |
+| `joined_on` | ja | Eintrittsdatum, `JJJJ-MM-TT` oder `TT.MM.JJJJ` (Tag und Monat auch einstellig) |
+| `left_on` | nein | Austrittsdatum, Formate wie oben, leer ohne Austritt |
+| `status` | nein | `active`/`aktiv` oder `left`/`ausgetreten`; wird nur geprüft |
+
+Eine Spalte `id` wird nie übernommen; jedes Mitglied bekommt eine neue ID. Der Status ergibt sich wie im Register aus `left_on` ([Mitglieder](mitglieder.md)); steht er in der Datei, muss er dazu passen: `left` ohne Austrittsdatum oder mit einem Austritt in der Zukunft und `active` mit einem Austritt bis heute sind Fehler (`status_conflict`). Ein Wert vor einer Formel-Zelle, den der Export mit `'` schützt (`'=…`, `'-…`, `'+…`, `'@…`), wird ohne den Apostroph gelesen.
+
+**Vorschlag der Zuordnung:** deterministisch über eine Liste von Synonymen je Feld. Die Überschrift wird kleingeschrieben und auf Buchstaben und Ziffern reduziert (`Vor-Name` → `vorname`); je Feld gilt die erste Spalte von links, die passt und noch frei ist:
+
+| Feld | Synonyme |
+| --- | --- |
+| `given_name` | givenname, vorname, vornamen, rufname, firstname, forename, first |
+| `family_name` | familyname, nachname, familienname, name, zuname, lastname, surname, last |
+| `joined_on` | joinedon, eintritt, eintrittsdatum, eintrittam, beitritt, beitrittsdatum, mitgliedseit, joined, joindate, membersince |
+| `left_on` | lefton, austritt, austrittsdatum, austrittam, ausgetretenam, left, leavedate |
+| `status` | status, mitgliedsstatus |
+
+**Je Zeile** gelten die Regeln des [Mitgliederverzeichnisses](mitglieder.md) (Namen, Datum, Austritt nicht vor dem Eintritt) mit deren Codes (`required`, `too_long`, `invalid_chars`, `invalid_date`, `before_joined`). Dazu kommt `retention_expired`: Liegt der Austritt so weit zurück, dass die Löschfrist schon abgelaufen ist (Jahr des Austritts + `member_retention_years` < laufendes Jahr), würde die nächste Bereinigung das Mitglied sofort wieder löschen; solche Daten legt der Kern gar nicht erst an.
+
+**Duplikate:** Zwei Zeilen sind dieselbe Person, wenn Vorname, Nachname (Groß- und Kleinschreibung nach Unicode gefaltet, Leerraum zusammengefasst) und Eintritt gleich sind. Steht eine Person mehrmals in der Datei, ist jede weitere Zeile ein Fehler (`duplicate_in_file`, Feld „ganze Zeile“). Ist sie schon im Register, wird die Zeile als „bereits vorhanden“ übersprungen, kein Fehler; vorhandene Mitglieder werden nie geändert.
+
+**Auf Antrag gelöschte Personen:** Nach einer Löschung auf Antrag (Art. 17 DSGVO) bleibt im Register keine Spur der Person. Steht sie noch in der Quelldatei, etwa in einer alten Liste oder einem früheren Export, zählt die Vorschau sie als „neu“ und der Import legt sie wieder an. Die Quelldatei ist deshalb vor dem Import um solche Personen zu bereinigen; der Assistent weist im Schritt „Datei wählen“ darauf hin.
+
+## Ganz oder gar nicht
+
+Die Vorschau antwortet mit einem `digest`: SHA-256 über die Zuordnung und die zugeordneten, getrimmten Werte aller Zeilen. Der Import schickt Datei, Zuordnung und `digest` noch einmal; der Kern prüft alles neu und importiert nur, wenn der `digest` gleich ist (sonst `409 digest_mismatch`) und keine Zeile einen Fehler hat (sonst `422 invalid_rows`). So läuft genau das, was der Mensch in der Vorschau bestätigt hat ([Architektur](architektur.md), Abschnitt 5). Spalten ohne Feld und das Trennzeichen gehen nicht in den `digest` ein, solange die gelesenen Werte gleich bleiben.
+
+`members.Service.Import` läuft in **einer Transaktion**: Sie prüft jede Zeile noch einmal, liest die Schlüssel des Registers, überspringt vorhandene Personen, legt die übrigen mit ihrem Austrittsdatum an, schreibt je Mitglied `member.create` mit dem Detail `source=import` und zuletzt `import.members`. Schlägt irgendetwas fehl, wird alles zurückgerollt: kein Mitglied, kein Eintrag.
+
+## API
+
+Präfix `/api/v1/club-import`, jede Antwort `Cache-Control: no-store`. Alle Endpunkte brauchen `core.members.write` (ohne Anmeldung `401 unauthenticated`, ohne Recht `403 forbidden`).
+
+| Endpunkt | Antwort |
+| --- | --- |
+| `POST /members/preview` | `multipart/form-data` mit `file` (Pflicht), `mapping` (optional, JSON-Objekt Zielfeld → Spaltenüberschrift; leere Werte heißen „keine Spalte“; ohne `mapping` gilt der Vorschlag) und `sep` (optional: `;`, `,`, Tab; leer oder fehlend = automatisch). `200` mit `sep`, `header`, `mapping`, `missing` (Pflichtfelder ohne Spalte; solange es welche gibt, prüft der Kern keine Zeile), `rows`, `new`, `existing`, `invalid`, `errors` (je `line`, `field` – leer für die ganze Zeile –, `code`, `cells` der Zeile, je Zelle höchstens 200 Zeichen), `errors_truncated`, `sample` (erste 5 Zeilen) und `digest`. |
+| `POST /members` | Dasselbe mit `digest`. Nur in frisch bestätigter Sitzung (`403 reauth_required`, geprüft vor dem Lesen der Datei). `409 digest_mismatch`, `422 mapping_incomplete`, `422 invalid_rows`, sonst `200 {"created":…, "skipped":…}`. Löscht den Stand des Assistenten. |
+| `GET /wizard` | Der gespeicherte Stand des eigenen Kontos oder `null` (`200`) |
+| `PUT /wizard` | Stand speichern: `{"step":0–2,"sep":"\|;\|,\|\t","mapping":{…}}`, `200` mit dem Gespeicherten. Nur `application/json` (sonst `415`), höchstens 2 KB (sonst `400 too_large`), unbekannte Felder `400 invalid_body`, ungültige Werte `400 invalid` mit Feldcodes (`mapping.<feld>`: `unknown`, `invalid`, `repeated`). |
+| `DELETE /wizard` | Stand löschen, `204` (auch ohne Stand) |
+
+Fehler der Anfrage: kein `multipart/form-data` `415 unsupported_media_type`; ein unbekanntes Formularfeld `400 invalid_body`; ein Feld doppelt, `sep` unbekannt, `mapping` kein JSON-Objekt, eine Spalte, die es nicht gibt, oder eine Spalte für zwei Felder `400 invalid` mit Feldcodes; eine Datei, die sich nicht lesen lässt, `422` mit Code (`empty_file`, `invalid_csv` mit `fields.line`, `duplicate_header` …). Keine Antwort nennt abgelehnte Werte außer den Zellen fehlerhafter Zeilen in der Vorschau.
+
+**Kein Dateisystem:** Der Kern liest das Formular Teil für Teil mit `MultipartReader`, nie mit `ParseMultipartForm`, das große Dateien in eine temporäre Datei schreibt. Die Datei liegt nur im Speicher der Anfrage (höchstens 2 MiB) und im Browser.
+
+## Prüfprotokoll und Logs
+
+Ein Import schreibt in derselben Transaktion je Mitglied `member.create` (Detail `source=import`) und einmal `import.members` (Auslöser `user/<konto-id>`, kein Ziel, Details `count_created`, `count_skipped`, `columns` = die zugeordneten Zielfelder mit Komma, `rows` = Zahl der Datenzeilen). Nie Namen, Daten oder Dateinamen. Vorschau und Assistenten-Stand schreiben nichts. Siehe [Prüfprotokoll](datenschutz/pruefprotokoll.md).
+
+Logs nennen nach einem Import nur die Zahlen, bei Fehlern Methode, Pfad und einen Fehler ohne Werte.
+
+## Technik
+
+Paket `core/internal/clubimport` (CSV-Leser `csv.go` mit Tabelle für Windows-1252, Vorschlag und Prüfung `clubimport.go`, Assistenten-Stand `wizard.go`, API `http.go`, Schreibtisch-Quelle `desk.go`), Verdrahtung in `core/cmd/vos-core/clubimport_wiring.go`, `members.Service.Import`, `CheckImport`, `ImportKeys` in `core/internal/members/import.go`, Tabelle `import_wizard` (Migration `0034_import_wizard.sql`), Oberfläche `web/app/src/pages/admin-import.tsx` mit `lib/club-import.ts`. Nur Go-Standardbibliothek (`encoding/csv`, `mime/multipart`, `crypto/sha256`), kein neues Recht und keine neue Abhängigkeit.
+
+## Später
+
+XLSX-Leser (nur `archive/zip` und `encoding/xml`), KI-Vorschlag der Zuordnung über das KI-Gateway (nur Kopfzeile und pseudonymisierte Muster, gekennzeichnet), Zuordnung als Datei speichern und wiederverwenden, CLI `vos import members`, vorhandene Mitglieder aktualisieren statt überspringen, weitere Datenarten (Rollen, Kontakte, Kalender).

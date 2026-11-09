@@ -14,6 +14,7 @@ export const ROLES_PATH = `${ADMIN_PATH}/rollen`;
 export const ADMIN_ROLE = 'admin';
 
 export const RIGHT_MEMBERS_READ = 'core.members.read';
+export const RIGHT_MEMBERS_WRITE = 'core.members.write';
 export const RIGHT_ACCOUNTS_READ = 'core.accounts.read';
 export const RIGHT_ROLES_READ = 'core.roles.read';
 export const RIGHT_ROLES_WRITE = 'core.roles.write';

@@ -1,8 +1,9 @@
-import { Bell, Blocks, Building2, CalendarDays, Eraser, FileDown, House, Inbox, KeyRound, LayoutGrid, ScrollText, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
+import { Bell, Blocks, Building2, CalendarDays, Eraser, FileDown, FileUp, House, Inbox, KeyRound, LayoutGrid, ScrollText, ShieldCheck, Users, type LucideIcon } from 'lucide-react';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
 import { CALENDAR_PATH } from '@/lib/calendar';
 import { EXPORT_PATH, EXPORT_RIGHTS } from '@/lib/club-export';
+import { IMPORT_PATH } from '@/lib/club-import';
 import { RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
 import { ERASURES_PATH } from '@/lib/erasures';
 import { INBOX_PATH } from '@/lib/inbox';
@@ -13,7 +14,7 @@ import { MEMBERS_PATH } from '@/lib/members';
 import { MODULES_PATH, RIGHT_MODULES_MANAGE } from '@/lib/modules';
 import { NOTIFICATIONS_PATH } from '@/lib/notifications';
 import { RECORDS_PATH } from '@/lib/records';
-import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
+import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
 
 export interface Destination {
   to: string;
@@ -67,4 +68,5 @@ export const ADMIN_TILES: Destination[] = [
   { to: ERASURES_PATH, label: 'nav.erasures', icon: Eraser, anyOf: [RIGHT_ACCOUNTS_MANAGE], hint: 'admin.home.erasures' },
   { to: RECORDS_PATH, label: 'nav.records', icon: ScrollText, anyOf: [RIGHT_PRIVACY_MANAGE], hint: 'admin.home.records' },
   { to: EXPORT_PATH, label: 'nav.export', icon: FileDown, anyOf: EXPORT_RIGHTS, hint: 'admin.home.export' },
+  { to: IMPORT_PATH, label: 'nav.import', icon: FileUp, anyOf: [RIGHT_MEMBERS_WRITE], hint: 'admin.home.import' },
 ];

@@ -12,7 +12,7 @@ Wer im Verein ein Konto hat, fordert unter *Konto → Meine Daten* (`/konto/mein
      - **Benachrichtigungen** (`core/notifications.json`): alle Benachrichtigungen des Kontos (Quelle, Art, Wichtigkeit, Titel, Text, Link, Eingang, gelesen) und die Stummschaltungen. Die Idempotenz-Schlüssel fehlen, sie hängen an keinem Konto.
      - **Push-Geräte** (`core/push.json`): Bezeichnung, Sprache, eingeschaltet, letzte Meldung, letzte Zustellung und **nur der Host** des Push-Dienstes. Endpunkt-URL und die Schlüssel des Browsers fehlen: Sie sind Zustellschlüssel, mit denen jeder, der die ZIP hat, an das Gerät senden könnte. Die Warteschlange lebt höchstens 24 Stunden und fehlt; der Bericht nennt ihre Anzahl.
      - **Kalender** (`core/calendar.json`): nur Termine für dieses Konto allein (alle Felder außer der zufälligen ID) und ob ein Abo-Link besteht, mit Zeitpunkt, nie der Prüfwert des Tokens. Termine für Rollen oder alle sind keine Daten über die Person und fehlen.
-     - **Schreibtisch und Kacheln** (`core/desk.json`): die Anordnung des Schreibtischs (Kachel, Position, ausgeblendet), die Kachel-Daten der Module (Modul, Art, Inhalt, letzter Aufruf, Ablauf), auch abgelaufene, die noch nicht bereinigt sind, und unter `export_wizard` der gespeicherte Stand des [Export-Assistenten](export.md) mit Zeitpunkt (`null` ohne Stand).
+     - **Schreibtisch und Kacheln** (`core/desk.json`): die Anordnung des Schreibtischs (Kachel, Position, ausgeblendet), die Kachel-Daten der Module (Modul, Art, Inhalt, letzter Aufruf, Ablauf), auch abgelaufene, die noch nicht bereinigt sind, unter `export_wizard` der gespeicherte Stand des [Export-Assistenten](export.md) und unter `import_wizard` der des [Import-Assistenten](import.md), je mit Zeitpunkt (`null` ohne Stand).
      - **Zähler** (`core/counters.json`): Modul, Zähler, Zahl, letzte Meldung, Ablauf.
      - **E-Mail:** Der Kern führt kein Versandprotokoll je Person (die Einrichtung des Vereinspostfachs betrifft den Verein, Test-Empfänger werden nicht gespeichert). Es gibt deshalb keine Datei; `core/records.json` und der Bericht sagen das ausdrücklich. Änderungen an der Einrichtung (`mail.*`) stehen im Prüfprotokoll-Teil.
 
@@ -61,7 +61,7 @@ Liefert ein Modul kein gültiges Verarbeitungsverzeichnis, nimmt der Kern die Da
 | `core/notifications.json` | Benachrichtigungen und Stummschaltungen |
 | `core/push.json` | Push-Geräte ohne Endpunkt-URL und Schlüssel, Anzahl wartender Zustellungen |
 | `core/calendar.json` | Termine nur für das Konto, Abo-Link (nur ob und seit wann) |
-| `core/desk.json` | Anordnung des Schreibtischs, Kachel-Daten der Module und Stand des Export-Assistenten |
+| `core/desk.json` | Anordnung des Schreibtischs, Kachel-Daten der Module und Stand des Export- und des Import-Assistenten |
 | `core/counters.json` | Zähler der oberen Leiste |
 | `modules/<id>/export.json` | Antwort des Moduls, byteweise unverändert |
 | `modules/<id>/records.json` | Verarbeitungsverzeichnis des Moduls |

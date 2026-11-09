@@ -7,6 +7,7 @@ import { ADMIN_PATH, ADMIN_RIGHTS, CLUB_PATH } from '@/lib/admin';
 import { AuthProvider } from '@/lib/auth-context';
 import { CALENDAR_PATH } from '@/lib/calendar';
 import { EXPORT_PATH, EXPORT_RIGHTS } from '@/lib/club-export';
+import { IMPORT_PATH } from '@/lib/club-import';
 import { MY_DATA_PATH, RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
 import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
 import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
@@ -20,11 +21,12 @@ import { MEMBERS_PATH } from '@/lib/members';
 import { MODULES_PATH, RIGHT_MODULES_MANAGE } from '@/lib/modules';
 import { NOTIFICATION_SETTINGS_PATH, NOTIFICATIONS_PATH } from '@/lib/notifications';
 import { RECORDS_PATH } from '@/lib/records';
-import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
+import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
 import { AccountsPage } from '@/pages/accounts';
 import { AdminClubPage } from '@/pages/admin-club';
 import { AdminErasuresPage } from '@/pages/admin-erasures';
 import { AdminExportPage } from '@/pages/admin-export';
+import { AdminImportPage } from '@/pages/admin-import';
 import { AdminHomePage } from '@/pages/admin-home';
 import { AdminInboxPage } from '@/pages/admin-inbox';
 import { AdminInboxDeliverPage } from '@/pages/admin-inbox-deliver';
@@ -122,6 +124,9 @@ export function App() {
               </Route>
               <Route element={<RequireRight anyOf={EXPORT_RIGHTS} />}>
                 <Route path={EXPORT_PATH} element={<AdminExportPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_WRITE]} />}>
+                <Route path={IMPORT_PATH} element={<AdminImportPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_ACCOUNTS_READ]} />}>
                 <Route path={ACCOUNTS_PATH} element={<AccountsPage />} />
