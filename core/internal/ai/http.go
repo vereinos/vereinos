@@ -174,7 +174,8 @@ func (h *handler) remove(w http.ResponseWriter, r *http.Request, by audit.Actor)
 }
 
 // test calls the stored setup with a fixed text: 200 with the model that
-// answered, 502 with the outcome, 409 without a setup. It reads no body.
+// answered, 502 with the outcome, 409 without a usable setup. It reads
+// no body.
 func (h *handler) test(w http.ResponseWriter, r *http.Request, by audit.Actor) {
 	res, err := h.svc.Test(r.Context(), by)
 	switch {
@@ -184,6 +185,8 @@ func (h *handler) test(w http.ResponseWriter, r *http.Request, by audit.Actor) {
 			Model      string `json:"model"`
 			DurationMS int64  `json:"duration_ms"`
 		}{true, res.Model, res.Duration.Milliseconds()})
+	case errors.Is(err, ErrHostNotASCII):
+		writeError(w, http.StatusConflict, "base_url_invalid", nil)
 	case errors.Is(err, ErrDisabled):
 		// Nothing was sent: no setup, or its key cannot be decrypted.
 		_, ok, gerr := h.svc.Get(r.Context())

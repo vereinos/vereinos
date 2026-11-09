@@ -278,7 +278,7 @@ func (s *Service) Set(ctx context.Context, by audit.Actor, in Input) (Settings, 
 			case errors.Is(err, errNotConfigured):
 			case err != nil:
 				return err
-			case old.sealed != nil && origin(old.BaseURL) != origin(in.BaseURL):
+			case old.sealed != nil && (origin(old.BaseURL) == "" || origin(old.BaseURL) != origin(in.BaseURL)):
 				return &ValidationError{Fields: map[string]string{"api_key": CodeRehost}}
 			case old.sealed != nil:
 				sealed = old.sealed
@@ -373,6 +373,10 @@ func (s *Service) validate(ctx context.Context, in Input) (Input, error) {
 		fields["kind"] = CodeUnknown
 	}
 	in.BaseURL = strings.TrimRight(strings.TrimSpace(in.BaseURL), "/")
+	// The table only takes a lower-case scheme.
+	if scheme, rest, ok := strings.Cut(in.BaseURL, "://"); ok {
+		in.BaseURL = asciiLower(scheme) + "://" + rest
+	}
 	if code := s.baseURLCode(ctx, in.BaseURL); code != "" {
 		fields["base_url"] = code
 	}
@@ -448,22 +452,52 @@ func (s *Service) validate(ctx context.Context, in Input) (Input, error) {
 }
 
 // origin is scheme, host and port of a base URL that passed baseURLCode,
-// with the port of the scheme when it has none.
+// with the port of the scheme when it has none, or "" if raw does not
+// parse or its host is not ASCII. Only ASCII letters are folded:
+// strings.ToLower maps U+0130 to "i", while the transport dials such a
+// host as punycode, a different name.
 func origin(raw string) string {
 	u, err := url.Parse(raw)
-	if err != nil {
+	if err != nil || !isASCII(u.Hostname()) {
 		return ""
 	}
 	port := u.Port()
 	if port == "" {
 		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
 	}
-	return u.Scheme + "://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port)
+	return asciiLower(u.Scheme) + "://" + net.JoinHostPort(asciiLower(u.Hostname()), port)
 }
 
-// baseURLCode checks the base URL: http or https, a host, no user, query
-// or fragment. Plain http needs a host whose addresses are all loopback
-// or private.
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
+}
+
+// hostASCII reports whether the host of a stored base URL is ASCII. A
+// setup saved before that rule (by `vos-core ai set`) may have another
+// one; it is not used until it is set again.
+func hostASCII(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && isASCII(u.Hostname())
+}
+
+// baseURLCode checks the base URL: http or https, an ASCII host (an
+// international name as punycode xn--…), no user, query or fragment.
+// Plain http needs a host whose addresses are all loopback or private.
 func (s *Service) baseURLCode(ctx context.Context, raw string) string {
 	switch {
 	case raw == "":
@@ -477,6 +511,9 @@ func (s *Service) baseURLCode(ctx context.Context, raw string) string {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil ||
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" {
 		return CodeInvalid
+	}
+	if !isASCII(u.Hostname()) {
+		return CodeInvalidChars
 	}
 	if u.Scheme == "http" {
 		if err := s.checkPlainHost(ctx, u.Hostname()); err != nil {

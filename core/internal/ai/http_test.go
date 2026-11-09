@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -349,34 +350,44 @@ func TestHTTPAPIKey(t *testing.T) {
 
 // Criterion 4: another scheme, host or port without a new key is 400
 // rehost and changes nothing; with a new key or null it works. The same
-// origin under another path keeps the key.
+// origin under another path keeps the key. A host that is not ASCII is
+// refused as invalid_chars, whatever it folds to: the transport would dial
+// its punycode, another name.
 func TestHTTPRehost(t *testing.T) {
-	const base = "http://llm.lan:8080/v1"
+	const llm = "http://llm.lan:8080/v1"
 	for name, tc := range map[string]struct {
-		url    string
-		rehost bool
+		base, url string
+		// field is the field of the 400, "" for 200.
+		field, code string
 	}{
-		"other host":       {"http://localhost:8080/v1", true},
-		"other port":       {"http://llm.lan:8081/v1", true},
-		"other scheme":     {"https://llm.lan:8080/v1", true},
-		"default port":     {"http://llm.lan/v1", true},
-		"other path":       {"http://llm.lan:8080/api/v1", false},
-		"trailing slashes": {"http://llm.lan:8080/v1//", false},
+		"other host":          {llm, "http://localhost:8080/v1", "api_key", CodeRehost},
+		"other port":          {llm, "http://llm.lan:8081/v1", "api_key", CodeRehost},
+		"other scheme":        {llm, "https://llm.lan:8080/v1", "api_key", CodeRehost},
+		"default port":        {llm, "http://llm.lan/v1", "api_key", CodeRehost},
+		"trailing dot":        {llm, "http://llm.lan.:8080/v1", "api_key", CodeRehost},
+		"other path":          {llm, "http://llm.lan:8080/api/v1", "", ""},
+		"trailing slashes":    {llm, "http://llm.lan:8080/v1//", "", ""},
+		"capital host":        {llm, "http://LLM.Lan:8080/v1", "", ""},
+		"capital scheme":      {llm, "HTTP://llm.lan:8080/v1", "", ""},
+		"explicit port":       {"http://llm.lan/v1", "http://llm.lan:80/v1", "", ""},
+		"dotted capital I":    {"http://ki.lan:8080/v1", "http://k\u0130.lan:8080/v1", "base_url", CodeInvalidChars},
+		"escaped capital I":   {"http://ki.lan:8080/v1", "http://k%C4%B0.lan:8080/v1", "base_url", CodeInvalidChars},
+		"unicode of punycode": {"http://xn--bcher-kva.lan:8080/v1", "http://b\u00fccher.lan:8080/v1", "base_url", CodeInvalidChars},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newHTTPFixture(t)
-			if rec := f.do(http.MethodPut, Prefix, putBody(base, ptr(testAPIKey))); rec.Code != http.StatusOK {
+			if rec := f.do(http.MethodPut, Prefix, putBody(tc.base, ptr(testAPIKey))); rec.Code != http.StatusOK {
 				t.Fatalf("PUT: %d %s", rec.Code, rec.Body)
 			}
 			before := f.row()
 			rec := f.do(http.MethodPut, Prefix, putBody(tc.url, nil))
-			if !tc.rehost {
+			if tc.field == "" {
 				if rec.Code != http.StatusOK || f.sealedRow() == nil {
 					t.Fatalf("same origin: %d %s", rec.Code, rec.Body)
 				}
 				return
 			}
-			if code, fields := errorOf(t, rec); rec.Code != http.StatusBadRequest || code != "invalid" || fields["api_key"] != CodeRehost {
+			if code, fields := errorOf(t, rec); rec.Code != http.StatusBadRequest || code != "invalid" || fields[tc.field] != tc.code {
 				t.Fatalf("PUT without key: %d %s", rec.Code, rec.Body)
 			}
 			if f.row() != before {
@@ -385,10 +396,16 @@ func TestHTTPRehost(t *testing.T) {
 			if strings.Contains(rec.Body.String(), testAPIKey) {
 				t.Fatal("answer carries the key")
 			}
+			if tc.field != "api_key" {
+				if rec := f.do(http.MethodPut, Prefix, putBody(tc.url, ptr("test-only-new-key"))); rec.Code != http.StatusBadRequest || f.row() != before {
+					t.Fatalf("PUT with new key: %d %s", rec.Code, rec.Body)
+				}
+				return
+			}
 			if rec := f.do(http.MethodPut, Prefix, putBody(tc.url, ptr("null"))); rec.Code != http.StatusOK || f.sealedRow() != nil {
 				t.Fatalf("PUT with null: %d %s", rec.Code, rec.Body)
 			}
-			if rec := f.do(http.MethodPut, Prefix, putBody(base, ptr(testAPIKey))); rec.Code != http.StatusOK {
+			if rec := f.do(http.MethodPut, Prefix, putBody(tc.base, ptr(testAPIKey))); rec.Code != http.StatusOK {
 				t.Fatalf("PUT back: %d", rec.Code)
 			}
 			if rec := f.do(http.MethodPut, Prefix, putBody(tc.url, ptr("test-only-new-key"))); rec.Code != http.StatusOK || f.sealedRow() == nil {
@@ -398,13 +415,49 @@ func TestHTTPRehost(t *testing.T) {
 	}
 }
 
+// A setup stored before the ASCII rule (by the CLI) with a host that is
+// not ASCII is not used: the test sends nothing and answers 409
+// base_url_invalid, and keeping its key for any new address is rehost.
+func TestHTTPStoredHostNotASCII(t *testing.T) {
+	f := newHTTPFixture(t)
+	if rec := f.do(http.MethodPut, Prefix, putBody("http://xn--bcher-kva.lan:8080/v1", ptr(testAPIKey))); rec.Code != http.StatusOK {
+		t.Fatalf("PUT: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := f.st.DB().Exec(`UPDATE ai_settings SET base_url = ? WHERE id = 1`, "http://b\u00fccher.lan:8080/v1"); err != nil {
+		t.Fatal(err)
+	}
+	rec := f.do(http.MethodPost, Prefix+"/test", "")
+	if code, _ := errorOf(t, rec); rec.Code != http.StatusConflict || code != "base_url_invalid" {
+		t.Fatalf("test: %d %s", rec.Code, rec.Body)
+	}
+	if f.dials.Load() != 0 || len(f.calls()) != 0 {
+		t.Fatal("the test dialed or was audited")
+	}
+	if _, err := f.svc.Run(context.Background(), testActor, TaskImportMapping, nil); !errors.Is(err, ErrHostNotASCII) || !errors.Is(err, ErrDisabled) {
+		t.Fatalf("Run: %v", err)
+	}
+	before := f.row()
+	for _, u := range []string{"http://xn--bcher-kva.lan:8080/v1", "http://llm.lan:8080/v1"} {
+		if _, fields := errorOf(t, f.do(http.MethodPut, Prefix, putBody(u, nil))); fields["api_key"] != CodeRehost || f.row() != before {
+			t.Fatalf("PUT %s without key: %v", u, fields)
+		}
+	}
+	if rec := f.do(http.MethodPut, Prefix, putBody("http://xn--bcher-kva.lan:8080/v1", ptr(testAPIKey))); rec.Code != http.StatusOK {
+		t.Fatalf("PUT with key: %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestOrigin(t *testing.T) {
 	for raw, want := range map[string]string{
-		"https://api.example/v1":      "https://api.example:443",
-		"https://API.example:443":     "https://api.example:443",
-		"http://llm.lan":              "http://llm.lan:80",
-		"http://[fd00::5]:8080/v1":    "http://[fd00::5]:8080",
-		"http://127.0.0.1:11434/a/b/": "http://127.0.0.1:11434",
+		"https://api.example/v1":        "https://api.example:443",
+		"https://API.example:443":       "https://api.example:443",
+		"http://llm.lan":                "http://llm.lan:80",
+		"http://[fd00::5]:8080/v1":      "http://[fd00::5]:8080",
+		"http://127.0.0.1:11434/a/b/":   "http://127.0.0.1:11434",
+		"HTTPS://Api.Example.:443/v1":   "https://api.example.:443",
+		"https://ap\u0130.example/v1":   "",
+		"https://b\u00fccher.example":   "",
+		"https://xn--bcher-kva.example": "https://xn--bcher-kva.example:443",
 	} {
 		if got := origin(raw); got != want {
 			t.Errorf("origin(%q) = %q, want %q", raw, got, want)

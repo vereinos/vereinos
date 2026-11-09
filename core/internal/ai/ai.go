@@ -58,6 +58,9 @@ var (
 	ErrTooLarge = errors.New("ai: too large")
 	// ErrBusy means MaxParallel calls are running. Nothing was sent.
 	ErrBusy = errors.New("ai: busy")
+	// ErrHostNotASCII means the stored base URL has a host that is not
+	// ASCII; it wraps ErrDisabled. Nothing was sent.
+	ErrHostNotASCII = fmt.Errorf("%w: the host of the base URL is not ASCII", ErrDisabled)
 	// ErrInvalidInput means the caller gave an input the task cannot take.
 	// Nothing was sent.
 	ErrInvalidInput = errors.New("ai: invalid input")
@@ -174,7 +177,8 @@ func (s *Service) Test(ctx context.Context, by audit.Actor) (TestResult, error) 
 }
 
 // ready loads the setup and decrypts the API key; ErrDisabled without a
-// setup or with a key that cannot be decrypted.
+// setup or with a key that cannot be decrypted, ErrHostNotASCII for a
+// host that is not ASCII.
 func (s *Service) ready(ctx context.Context) (stored, string, error) {
 	r, err := load(ctx, s.st.DB())
 	if errors.Is(err, errNotConfigured) {
@@ -182,6 +186,10 @@ func (s *Service) ready(ctx context.Context) (stored, string, error) {
 	}
 	if err != nil {
 		return stored{}, "", err
+	}
+	if !hostASCII(r.BaseURL) {
+		s.logger.WarnContext(ctx, "ai: the base URL of the AI provider has a host that is not ASCII, so the AI is off; set it again with the name as punycode (xn--…) under Verwaltung → Verein → KI or with `vos-core ai set`")
+		return stored{}, "", ErrHostNotASCII
 	}
 	key, ok := s.apiKey(ctx, r)
 	if !ok {

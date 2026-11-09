@@ -160,6 +160,7 @@ func TestAISetRejects(t *testing.T) {
 		"empty stdin":        {"", base("--api-key-stdin"), "no API key"},
 		"http public":        {"", []string{"set", "--base-url", "http://203.0.113.7/v1", "--model", "m", "--tasks", ai.TaskImportMapping, "--country", "local"}, "plain http"},
 		"local public":       {"", []string{"set", "--base-url", "https://203.0.113.7/v1", "--model", "m", "--tasks", ai.TaskImportMapping, "--country", "local"}, "--country local is only"},
+		"unicode host":       {"", base("--base-url", "https://b\u00fccher.example/v1"), "punycode"},
 		"unknown task":       {"", []string{"set", "--base-url", "https://api.example/v1", "--model", "m", "--tasks", "dictation.structure", "--country", "DE"}, "unknown task"},
 		"bad country":        {"", []string{"set", "--base-url", "https://api.example/v1", "--model", "m", "--tasks", ai.TaskImportMapping, "--country", "Germany"}, "two-letter"},
 		"safeguard in eu":    {"", base("--safeguard", "scc"), "outside the EU/EEA"},
@@ -232,6 +233,22 @@ func TestAIOtherCoreKey(t *testing.T) {
 	}
 	code, _, stderr := f.runAICmd("", "test")
 	if code != exitRuntime || !strings.Contains(stderr, "cannot be decrypted") || !strings.Contains(stderr, "the AI is off") {
+		t.Fatalf("test: exit %d:\n%s", code, stderr)
+	}
+}
+
+// A setup stored before the ASCII rule with a host that is not ASCII is
+// not used: test sends nothing and says how to fix it.
+func TestAIStoredHostNotASCII(t *testing.T) {
+	f := newRecoverFixture(t, accountA)
+	if code, _, stderr := f.runAICmd(aiTestKey, "set", "--base-url", "http://127.0.0.1:9/v1", "--model", "m", "--api-key-stdin", "--tasks", ai.TaskImportMapping, "--country", "local"); code != 0 {
+		t.Fatalf("set: exit %d:\n%s", code, stderr)
+	}
+	if _, err := f.st.DB().Exec(`UPDATE ai_settings SET base_url = ?`, "https://b\u00fccher.example/v1"); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr := f.runAICmd("", "test")
+	if code != exitRuntime || !strings.Contains(stderr, "punycode") || len(f.auditActions(ai.ActionCall)) != 0 {
 		t.Fatalf("test: exit %d:\n%s", code, stderr)
 	}
 }

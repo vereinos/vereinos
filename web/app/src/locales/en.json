@@ -2177,7 +2177,8 @@
         "required": "Please enter the address of the service, e.g. https://api.mistral.ai/v1.",
         "invalid": "Please an address with http:// or https://, without user name, \"?\" or \"#\".",
         "too_long": "At most 512 characters, please.",
-        "plain_http_public": "http:// only works for a service in your own network. For a provider on the internet use https://."
+        "plain_http_public": "http:// only works for a service in your own network. For a provider on the internet use https://.",
+        "invalid_chars": "Please without spaces, and the host name only with letters without accents, digits, \"-\" and \".\". Enter a name with accented letters in the form xn--… (punycode)."
       },
       "model": {
         "required": "Please enter the model.",
@@ -2225,6 +2226,7 @@
       "afterSave": "You can test the connection after saving.",
       "notConfigured": "Save the setup first.",
       "keyUnreadable": "The stored key can no longer be read. Enter it again above, save and test once more.",
+      "baseUrlInvalid": "The saved address has accented letters or other special characters in the host name. Enter it again above in the form xn--… (punycode), together with the key, then save and test again.",
       "error": {
         "timeout": "The service did not answer within 60 seconds. A small computer sometimes takes longer; try again.",
         "provider_error": "The service cannot be reached or answered with an error. Check address, model and key.",

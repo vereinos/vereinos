@@ -602,6 +602,8 @@ function TestSection({
         setResult({ ok: false, text: t('ai.test.notConfigured') });
       } else if (err instanceof ApiError && err.code === 'key_unreadable') {
         setResult({ ok: false, text: t('ai.test.keyUnreadable') });
+      } else if (err instanceof ApiError && err.code === 'base_url_invalid') {
+        setResult({ ok: false, text: t('ai.test.baseUrlInvalid') });
       } else {
         if (err instanceof ApiError && err.status === 401) handleError(err);
         setResult({ ok: false, text: t('ai.error.generic') });

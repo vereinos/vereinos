@@ -2177,7 +2177,8 @@
         "required": "Bitte gib die Adresse des Dienstes ein, z. B. https://api.mistral.ai/v1.",
         "invalid": "Bitte eine Adresse mit http:// oder https://, ohne Benutzername, „?“ oder „#“.",
         "too_long": "Bitte höchstens 512 Zeichen.",
-        "plain_http_public": "http:// geht nur zu einem Dienst im eigenen Netz. Für einen Anbieter im Internet nimm https://."
+        "plain_http_public": "http:// geht nur zu einem Dienst im eigenen Netz. Für einen Anbieter im Internet nimm https://.",
+        "invalid_chars": "Bitte ohne Leerzeichen, und den Rechnernamen nur mit Buchstaben ohne Umlaute, Ziffern, „-“ und „.“. Einen Namen mit Umlauten gibst du in der Form xn--… (Punycode) ein."
       },
       "model": {
         "required": "Bitte gib das Modell ein.",
@@ -2225,6 +2226,7 @@
       "afterSave": "Die Verbindung lässt sich nach dem Speichern testen.",
       "notConfigured": "Speichere zuerst die Einrichtung.",
       "keyUnreadable": "Der gespeicherte Schlüssel lässt sich nicht mehr lesen. Gib ihn oben neu ein, speichere und teste noch einmal.",
+      "baseUrlInvalid": "Die gespeicherte Adresse enthält Umlaute oder andere Sonderzeichen im Rechnernamen. Gib sie oben in der Form xn--… (Punycode) neu ein, dazu den Schlüssel, speichere und teste noch einmal.",
       "error": {
         "timeout": "Der Dienst hat nicht innerhalb von 60 Sekunden geantwortet. Ein kleiner Rechner braucht manchmal länger; versuche es noch einmal.",
         "provider_error": "Der Dienst ist nicht erreichbar oder hat mit einem Fehler geantwortet. Prüfe Adresse, Modell und Schlüssel.",

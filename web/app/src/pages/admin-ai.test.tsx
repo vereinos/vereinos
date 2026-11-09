@@ -300,6 +300,26 @@ describe('admin AI page', () => {
     expect(main().querySelector('a[href="/hilfe/ki#test"]')).not.toBeNull();
   });
 
+  it.each([
+    ['not_configured', 'Speichere zuerst die Einrichtung.'],
+    ['key_unreadable', 'Der gespeicherte Schlüssel lässt sich nicht mehr lesen.'],
+    ['base_url_invalid', 'in der Form xn--… (Punycode) neu ein'],
+  ])('explains a 409 %s of the test', async (code, text) => {
+    setup({ settings: CONFIGURED, test: () => jsonResponse({ error: code }, 409) });
+    await open();
+    await click(button(main(), 'Verbindung testen'));
+    await flush();
+    expect(main().querySelector('[data-test-result]')?.textContent).toContain(text);
+  });
+
+  it('explains a host that is not ASCII at the address', async () => {
+    setup({ settings: CONFIGURED, put: () => jsonResponse({ error: 'invalid', fields: { base_url: 'invalid_chars' } }, 400) });
+    await open();
+    await submit();
+    expect(main().textContent).toContain('xn--… (Punycode)');
+    expect(document.activeElement).toBe(field('base_url'));
+  });
+
   it('says that the test uses the saved details', async () => {
     setup({ settings: CONFIGURED });
     await open();

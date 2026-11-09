@@ -6,7 +6,7 @@ Beim Speichern, beim Testen und beim Entfernen fragt VereinOS noch einmal nach d
 
 ## Dienst {#dienst}
 
-- **Adresse:** Die Basis-URL des Dienstes, etwa `https://api.mistral.ai/v1`. Der Dienst muss die Schnittstelle von OpenAI anbieten, wie llama.cpp, Ollama, vLLM oder Mistral.
+- **Adresse:** Die Basis-URL des Dienstes, etwa `https://api.mistral.ai/v1`. Der Dienst muss die Schnittstelle von OpenAI anbieten, wie llama.cpp, Ollama, vLLM oder Mistral. Der Rechnername darf keine Umlaute enthalten; einen Namen mit Umlauten gibst du in der Form `xn--…` (Punycode) ein.
 - **Modell:** Der Name, wie ihn der Dienst nennt.
 - **Aufgaben:** Nur angehakte Aufgaben gehen an die KI. Was hinausgeht, ist pseudonymisiert: Namen und Werte gehen nie im Klartext hinaus.
 

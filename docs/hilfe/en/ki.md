@@ -6,7 +6,7 @@ When you save, test or remove, VereinOS asks for your passkey or code once more.
 
 ## Service {#dienst}
 
-- **Address:** The base URL of the service, such as `https://api.mistral.ai/v1`. The service must offer the OpenAI interface, like llama.cpp, Ollama, vLLM or Mistral.
+- **Address:** The base URL of the service, such as `https://api.mistral.ai/v1`. The service must offer the OpenAI interface, like llama.cpp, Ollama, vLLM or Mistral. The host name must not contain accented letters; enter such a name in the form `xn--…` (punycode).
 - **Model:** The name as the service calls it.
 - **Tasks:** Only ticked tasks go to the AI. What goes out is pseudonymised: names and values never go out in plain text.
 

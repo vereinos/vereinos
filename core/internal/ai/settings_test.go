@@ -31,6 +31,8 @@ func TestSetValidation(t *testing.T) {
 		"http public name":    {func(in *Input) { in.BaseURL = "http://api.example.org/v1" }, "base_url", CodePlainHTTP},
 		"http mixed name":     {func(in *Input) { in.BaseURL = "http://mixed.example/v1" }, "base_url", CodePlainHTTP},
 		"http link-local":     {func(in *Input) { in.BaseURL = "http://169.254.169.254" }, "base_url", CodePlainHTTP},
+		"unicode host":        {func(in *Input) { in.BaseURL = "https://api.opena\u0130.example/v1" }, "base_url", CodeInvalidChars},
+		"escaped unicode":     {func(in *Input) { in.BaseURL = "https://b%C3%BCcher.example/v1" }, "base_url", CodeInvalidChars},
 		"unknown kind":        {func(in *Input) { in.Kind = "anthropic" }, "kind", CodeUnknown},
 		"no model":            {func(in *Input) { in.Model = " " }, "model", CodeRequired},
 		"long model":          {func(in *Input) { in.Model = strings.Repeat("m", MaxModelLen+1) }, "model", CodeTooLong},
@@ -75,6 +77,8 @@ func TestSetValidation(t *testing.T) {
 func TestSetAccepts(t *testing.T) {
 	for name, change := range map[string]func(*Input){
 		"eu":                func(*Input) {},
+		"punycode host":     func(in *Input) { in.BaseURL = "https://xn--bcher-kva.example/v1" },
+		"capital scheme":    func(in *Input) { in.BaseURL = "HTTPS://api.mistral.example/v1" },
 		"http loopback":     func(in *Input) { in.BaseURL, in.Country, in.APIKey = "http://127.0.0.1:8080/v1", CountryLocal, "" },
 		"http localhost":    func(in *Input) { in.BaseURL, in.Country = "http://localhost:11434/v1/", CountryLocal },
 		"http private name": func(in *Input) { in.BaseURL, in.Country = "http://llm.lan:8080/v1", CountryLocal },

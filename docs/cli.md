@@ -125,7 +125,7 @@ vos-core ai remove   # löscht die Einrichtung samt Schlüssel; die KI ist wiede
 ```
 
 - Anbieter-Typ ist `openai` (Standard, `--kind openai`): die Chat-Completions-API, wie sie llama.cpp `server`, Ollama, vLLM, Mistral und andere anbieten. Der Kern ruft `<base-url>/chat/completions` auf.
-- `--base-url` mit `https://`; `http://` nur zu Loopback- oder privaten Adressen (etwa ein llama.cpp im eigenen Netz). Ein Name muss dafür nur auf solche Adressen auflösen; geprüft wird auch bei jeder Verbindung.
+- `--base-url` mit `https://` und einem ASCII-Host (einen internationalen Namen als Punycode `xn--…`); `http://` nur zu Loopback- oder privaten Adressen (etwa ein llama.cpp im eigenen Netz). Ein Name muss dafür nur auf solche Adressen auflösen; geprüft wird auch bei jeder Verbindung.
 - `--tasks` nennt die freigegebenen Aufgaben mit Komma, heute nur `import.mapping`. Eine andere Aufgabe geht nicht hinaus.
 - `--country` ist der ISO-3166-Code des Landes der Verarbeitung oder `local`. `local` gilt nur für einen Anbieter unter einer Loopback- oder privaten Adresse (dieselbe Regel wie für `http://`), sonst verweigert `set` die Einrichtung. Außerhalb von EU/EWR verweigert `set` die Einrichtung ohne `--safeguard adequacy` (Angemessenheitsbeschluss) oder `--safeguard scc` (Standardvertragsklauseln); innerhalb und bei `local` gibt es kein `--safeguard`. Das Verzeichnis von Verarbeitungstätigkeiten übernimmt Anbieter, Land und Garantie.
 - Ohne `--processor-contract` weist `set` bei einem Anbieter außerhalb des Vereins auf den Auftragsverarbeitungsvertrag nach Art. 28 DSGVO hin.
