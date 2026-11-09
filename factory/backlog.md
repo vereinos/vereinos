@@ -144,6 +144,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Import-Assistent: Mitgliederliste aus CSV (#27, Teil a) – 66fb8a1 – Migration (0034 import_wizard), Nutzerdaten (Import mit core.members.write + frischer Bestätigung + digest, alles oder nichts, Prüfprotokoll ohne Namen, Datei nur im Speicher; Hinweis zu auf Antrag gelöschten Personen)
 - [ ] i18n Teil c-ii-a (#12) – 657d8d2 – Deployment (scripts/check prüft core/internal/i18n/locales; Kern startet nicht bei kaputter eingebetteter Locale-Datei – nur Build-Zeit)
 - [ ] Export-Assistent Teil b-ii: Kalender und CLI (#28) – 425ea50 – Nutzerdaten (Vereinstermine ohne Recht, nur audience=all, frische Bestätigung; CLI vos export schreibt Dateien 0600/O_EXCL); **Handprüfung offen:** .ics-Import in Thunderbird/Google, XLSX in LibreOffice
+- [ ] KI-Gateway Teil a (#26) – f95a6c5 – Migration (0035 ai_settings, API-Key AES-GCM), Zugang/Deployment (ausgehende Verbindungen nur nach Einrichtung per vos-core ai set; SSRF-Schutz mit Prüfung beim Verbindungsaufbau; local nur private Adressen), Nutzerdaten (Pseudonymisierung, Kopfzeile als Ganzes, Prüfprotokoll ai.call ohne Inhalte; Verzeichnis mit Drittland/Art. 28)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -300,7 +301,9 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Browserprüfung: Chat-Modul – `./scripts/browsercheck` deckt auch den Chat ab (Image, Testkern-Anmeldung, Grundablauf Gespräch öffnen/Nachricht schreiben, Menü, Abmelden; 360 px/Desktop, hell/dunkel, CSP, axe), docs/browserpruefung.md „Später“ anpassen (job browsercheck-chat-b0e8)
 - [ ] Browserprüfung: Später aus browsercheck-chat-b0e8 – zweite angemeldete Testperson (Live-Zustellung, Lesezeiger, Zähler, Stummschalten), Dateien und Gruppen, Zähler-Abzeichen in der Leiste, stille Erneuerung der Sitzung, Imkerei und Chat in einem Aufruf, CI; axe-Hinweise sichten: `aria-valid-attr-value` am Knopf ⋮ bei offenem Menü, `color-contrast` am Tagestrenner (mobil)
 - [x] Browserprüfung: Prüfseite `/verwaltung/verarbeitungsverzeichnis` als Ablauf in `web/e2e/flows/core/` (aus dsgvo-verzeichnis-0027) (job kern-auskunft-ohne-404-a287)
-- [~] KI-Gateway: Aufgaben statt Modelle, Anbieter lokal (llama.cpp) und Cloud austauschbar, Pseudonymisierung vor dem Versand (#26) (job ki-gateway-8388)
+- [x] KI-Gateway: Aufgaben statt Modelle, Anbieter lokal (llama.cpp) und Cloud austauschbar, Pseudonymisierung vor dem Versand (#26) (job ki-gateway-8388)
+- [ ] KI-Gateway Teil b (#26): Admin-Oberfläche für Einrichtung und Test, Modul-API mit eigenem Recht (aus ki-gateway-8388)
+- [ ] KI-Gateway Teil c (#26/#27): Anbindung im Import-Assistenten – **Pflicht vor der Anbindung** (Security-Review ki-gateway-8388 Runde 3): ein Mensch bestätigt „erste Zeile ist Kopfzeile“ (oder Import erkennt es ohne KI), sonst gehen alle unbekannten Überschriften als Platzhalter hinaus; Aufrufer füllt `Known` mit bekannten Mitgliedsnamen; Beispiel der Grenze in docs/datenschutz/ki.md korrigieren (`Anna-Lena;von Müller` über `Peter;Schmidt`); Kommentar zu ErrAddressRefused in provider.go glätten
 - [x] Import-Assistent: CSV/XLSX hochladen, KI schlägt Spaltenzuordnung vor, Vorschau mit Fehlern, Mensch bestätigt (#27) (job import-assistent-66f4)
 - [ ] Import-Assistent Teil b (#27): KI-Vorschlag der Zuordnung über das KI-Gateway (#26), XLSX-Leser, CLI `vos import members`, vorhandene Mitglieder aktualisieren, weitere Datenarten (aus import-assistent-66f4)
 - [ ] DSGVO: **Entscheidung Maintainer** – Sperre gegen Wiederanlage auf Antrag gelöschter Personen beim Import (z. B. Hash aus Name+Eintritt mit Frist; ist selbst eine Verarbeitung personenbezogener Daten, Art. 17 Abs. 3/Art. 6 abwägen) (aus import-assistent-66f4)
