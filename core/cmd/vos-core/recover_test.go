@@ -21,8 +21,10 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/config"
+	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/store"
+	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
 
 const (
@@ -410,6 +412,84 @@ func TestWarnNoAdmin(t *testing.T) {
 	}
 	if warned() {
 		t.Fatal("warned although the account is admin")
+	}
+}
+
+// A database from before migration 0036 whose only admin has a leaving
+// date starts with one warning that names nobody, and the notice shows.
+// After `vos-core recover` and cancelling the leaving both are gone.
+func TestWarnNoEffectiveAdmin(t *testing.T) {
+	old := slog.SetLogLoggerLevel(slog.LevelError)
+	t.Cleanup(func() { slog.SetLogLoggerLevel(old) })
+	ctx := context.Background()
+	const memberA = "00000000-0000-4000-8000-0000000000a2"
+	f := newRecoverFixture(t)
+	f.now = time.Now() // the server checks the token with the real clock
+	c := newTestCore(t, f.st, nil)
+	h, _, err := newHandler(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.addAccount(accountA, "Vorstand")
+	for _, q := range []string{
+		`INSERT INTO members (id, given_name, family_name, joined_on, created_at, updated_at)
+			VALUES ('` + memberA + `', 'Erika', 'Mustermann', '2020-01-01', '2026-10-01T08:00:00Z', '2026-10-01T08:00:00Z')`,
+		`UPDATE accounts SET member_id = '` + memberA + `' WHERE id = '` + accountA + `'`,
+	} {
+		if _, err := f.st.DB().Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.roles.Assign(ctx, accountA, roles.AdminRole); err != nil {
+		t.Fatal(err)
+	}
+	logged := func() string {
+		var b bytes.Buffer
+		if err := warnNoAdmin(ctx, c, setupCodeLogger(&b)); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	notices := func() []auth.Notice {
+		n, err := c.auth.Notices(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if got := logged(); got != "" || len(notices()) != 0 {
+		t.Fatalf("with an effective admin: log %q, notices %v", got, notices())
+	}
+
+	leaving := time.Now().AddDate(0, 0, 30).Format(time.DateOnly)
+	storetest.ExecWithoutTrigger(t, f.st, "members_leave_keeps_admin", `UPDATE members SET left_on = ? WHERE id = ?`, leaving, memberA)
+	got := logged()
+	if strings.Count(got, "level=WARN") != 1 || strings.Count(got, "no effective administrator") != 1 || !strings.Contains(got, "vos-core recover") {
+		t.Fatalf("log = %q, want one warning", got)
+	}
+	for _, private := range []string{accountA, memberA, "Vorstand", "Erika", "Mustermann", leaving} {
+		if strings.Contains(got, private) {
+			t.Fatalf("warning names %q: %q", private, got)
+		}
+	}
+	if n := notices(); len(n) != 1 || n[0].ID != auth.NoticeLastAdminLeft || n[0].AccountID != accountA {
+		t.Fatalf("notices = %v", n)
+	}
+
+	code, stdout, stderr := f.run("--account", accountA)
+	if code != 0 {
+		t.Fatalf("recover: exit %d, stderr:\n%s", code, stderr)
+	}
+	b := newBrowser(t, h)
+	r := b.want(b.do("POST", auth.Prefix+"/recover/begin", map[string]string{"token": f.token(stdout)}), http.StatusOK)
+	cred, err := b.key.Create(must(json.Marshal(r.body["options"])))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.want(b.do("POST", auth.Prefix+"/recover/finish", map[string]any{"ceremony": r.str("ceremony"), "credential": json.RawMessage(cred)}), http.StatusOK)
+	b.want(b.do("DELETE", members.Prefix+"/"+memberA+"/leave", nil), http.StatusOK)
+	if got := logged(); got != "" || len(notices()) != 0 {
+		t.Fatalf("after cancelling: log %q, notices %v", got, notices())
 	}
 }
 

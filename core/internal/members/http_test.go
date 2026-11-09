@@ -470,7 +470,7 @@ func TestAPILeaveGuard(t *testing.T) {
 			a := newAPI(t)
 			m := mustCreate(t, a.svc, "Erika", "Mustermann", "2020-01-01")
 			var by string
-			a.svc.SetLeaveGuard(func(_ context.Context, actor audit.Actor, _ string) error {
+			a.svc.SetLeaveGuard(func(_ context.Context, actor audit.Actor, _ string, _ bool) error {
 				by = actor.Type + "/" + actor.ID
 				return tc.guardErr
 			})
@@ -554,7 +554,7 @@ func TestAPICancelLeave(t *testing.T) {
 			}
 			m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
 			mustLeave(t, svc, m.ID, tc.left)
-			svc.SetLeaveGuard(func(context.Context, audit.Actor, string) error { return tc.guardErr })
+			svc.SetLeaveGuard(func(context.Context, audit.Actor, string, bool) error { return tc.guardErr })
 			id := tc.id
 			if id == "" {
 				id = m.ID

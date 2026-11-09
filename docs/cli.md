@@ -48,7 +48,7 @@ Optionen dürfen auch nach den Argumenten stehen. Mitgliederdaten gibt `vos` nur
 
 ## Fehler und Exit-Codes
 
-`0` Erfolg, `1` Fehler vom Kern oder Netz, `2` falscher Aufruf. `vos version` (oder `--version`) zeigt die Version, `vos help` (oder `-h`, `--help`) die Hilfe auf stdout mit Exit-Code 0; ohne Argumente oder bei einem unbekannten Befehl erscheint die Hilfe auf stderr mit Exit-Code 2 (ein unbekannter Befehl endet auch bei `vos-core` und `vos-supervisor` so). Fehler des Kerns erscheinen als Meldung, etwa `401` als „not signed in, run vos login“, `403` (fehlendes Recht, mit dem Hinweis, die Administration zu fragen), `409 last_admin` (die letzte Administration bliebe ohne Rolle), `400` mit den betroffenen Feldern und ihren Codes, `429` mit der Wartezeit aus `Retry-After`. Die Texte der CLI sind englisch.
+`0` Erfolg, `1` Fehler vom Kern oder Netz, `2` falscher Aufruf. `vos version` (oder `--version`) zeigt die Version, `vos help` (oder `-h`, `--help`) die Hilfe auf stdout mit Exit-Code 0; ohne Argumente oder bei einem unbekannten Befehl erscheint die Hilfe auf stderr mit Exit-Code 2 (ein unbekannter Befehl endet auch bei `vos-core` und `vos-supervisor` so). Fehler des Kerns erscheinen als Meldung, etwa `401` als „not signed in, run vos login“, `403` (fehlendes Recht, mit dem Hinweis, die Administration zu fragen), `409 last_admin` (die letzte Administration bliebe ohne Rolle oder träte aus, siehe [Immer ein Admin](rollen.md#immer-ein-admin)), `400` mit den betroffenen Feldern und ihren Codes, `429` mit der Wartezeit aus `Retry-After`. Die Texte der CLI sind englisch.
 
 ## API
 

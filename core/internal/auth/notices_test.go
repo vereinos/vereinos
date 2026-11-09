@@ -10,6 +10,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
 
 // eraseMember runs MemberErasedTx and deletes the member in one
@@ -144,6 +145,14 @@ func TestLockMemberErasedByAdmin(t *testing.T) {
 	}
 }
 
+// legacyLeave sets the leaving date of the member as a database from
+// before migration 0036 may hold it, without the trigger that keeps the
+// last effective administrator.
+func (e *lockEnv) legacyLeave(memberID, on string) {
+	e.t.Helper()
+	storetest.ExecWithoutTrigger(e.t, e.st, "members_leave_keeps_admin", `UPDATE members SET left_on = ? WHERE id = ?`, on, memberID)
+}
+
 func TestNotices(t *testing.T) {
 	const memberC = "aaaaaaaa-0000-4000-8000-000000000003"
 	for _, tc := range []struct {
@@ -152,13 +161,14 @@ func TestNotices(t *testing.T) {
 		reason string // "" = no notice
 	}{
 		{"admin without member", func(e *lockEnv) { e.addAccount(accK, "", "admin") }, ""},
+		// A future leaving date counts as well (view effective_admins).
 		{"admin leaving tomorrow", func(e *lockEnv) {
 			e.addAccount(accK, memberA, "admin")
-			e.exec(`UPDATE members SET left_on = '2026-10-23' WHERE id = ?`, memberA)
-		}, ""},
+			e.legacyLeave(memberA, "2026-10-23")
+		}, DisabledMemberLeft},
 		{"admin left today", func(e *lockEnv) {
 			e.addAccount(accK, memberA, "admin")
-			e.exec(`UPDATE members SET left_on = '2026-10-22' WHERE id = ?`, memberA)
+			e.legacyLeave(memberA, "2026-10-22")
 		}, DisabledMemberLeft},
 		{"admin with erased member", func(e *lockEnv) {
 			e.addAccount(accK, memberA, "admin")
@@ -200,7 +210,7 @@ func TestNotices(t *testing.T) {
 func TestNoticesAPI(t *testing.T) {
 	e := newLockEnv(t)
 	e.addAccount(accK, memberA, "admin")
-	e.exec(`UPDATE members SET left_on = '2026-10-22' WHERE id = ?`, memberA)
+	e.legacyLeave(memberA, "2026-10-22")
 	e.addAccount(accL, "")
 	e.authz.rights[accL] = []access.Right{access.MembersRead}
 	plain, err := e.signInAs(accL)
@@ -223,6 +233,6 @@ func TestNoticesAPI(t *testing.T) {
 	if got := e.accounts("GET", "/notices", nil, e.admin).Body.String(); got != `{"notices":[]}`+"\n" {
 		t.Fatalf("body with a second admin = %s", got)
 	}
-	e.exec(`DROP TABLE account_locked_roles`) // Accounts fails
+	e.exec(`DROP VIEW effective_admins`) // the count fails
 	wantStatus(t, e.accounts("GET", "/notices", nil, e.admin), http.StatusInternalServerError, "internal")
 }

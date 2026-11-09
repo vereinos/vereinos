@@ -129,6 +129,9 @@ export function MemberEditPage() {
       if (err instanceof ApiError && err.status === 403 && err.code === 'forbidden') {
         return { message: t('members.leave.forbidden') };
       }
+      if (err instanceof ApiError && err.status === 409 && err.code === 'last_admin') {
+        return { message: t('members.leave.lastAdmin') };
+      }
       return result;
     }
   }

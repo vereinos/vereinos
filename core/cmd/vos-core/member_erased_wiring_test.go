@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
@@ -47,9 +49,11 @@ func TestErasedMemberOfLastAdmin(t *testing.T) {
 	if _, err := c.st.DB().Exec(`UPDATE members SET joined_on = '2000-01-01' WHERE id = ?`, aMember); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.members.Leave(ctx, audit.Actor{Type: audit.ActorSystem, ID: "test"}, aMember, "2001-06-30"); err != nil {
-		t.Fatal(err)
+	// Since migration 0036 only a database from before gets there.
+	if _, err := c.members.Leave(ctx, audit.Actor{Type: audit.ActorSystem, ID: "test"}, aMember, "2001-06-30"); !errors.Is(err, members.ErrLastAdmin) {
+		t.Fatalf("leave of the last admin = %v, want ErrLastAdmin", err)
 	}
+	storetest.ExecWithoutTrigger(t, c.st, "members_leave_keeps_admin", `UPDATE members SET left_on = '2001-06-30' WHERE id = ?`, aMember)
 	notices("[map[account_id:" + aID + " id:last_admin_left reason:member_left]]")
 
 	// A failing hook keeps the member.

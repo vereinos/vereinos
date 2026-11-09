@@ -354,6 +354,32 @@ describe('leaving refused for the account roles', () => {
   });
 });
 
+describe('leaving refused for the last administrator', () => {
+  it('says why on 409 last_admin and keeps the date', async () => {
+    const m = apiMember('Ada', 'Lovelace');
+    stubMembersApi({
+      members: [m],
+      override: (method, url) =>
+        method === 'POST' && url.endsWith('/leave') ? jsonResponse({ error: 'last_admin' }, 409) : undefined,
+    });
+    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    await flush();
+    const section = byText(app.container, 'section', 'Austrittsdatum');
+    await type(input(app.container, 'left_on'), '2026-12-31');
+    await click(byText(section, 'button', 'Austritt erfassen'));
+    await flush();
+    const message = section.querySelector('[aria-live]')?.textContent ?? '';
+    expect(message).toBe(de.members.leave.lastAdmin);
+    expect(input(app.container, 'left_on').value).toBe('2026-12-31');
+    expect(app.text()).not.toContain('Austritt zum');
+  });
+
+  it('has the text in de and en', () => {
+    expect(de.members.leave.lastAdmin).toContain('letzte mit Administration');
+    expect(en.members.leave.lastAdmin).toContain('last one with administration');
+  });
+});
+
 describe('cancelling a leaving', () => {
   function openDialog(): HTMLDialogElement {
     const d = [...document.querySelectorAll('dialog')].find((e) => e.open);

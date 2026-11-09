@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 )
 
@@ -17,9 +19,14 @@ import (
 // roles.Service.RemovePrincipal, as when locking the account through the
 // account API; access.ErrForbidden otherwise. Cancelling keeps those roles
 // from ending, so it needs the same right. A member without an account,
-// the system and the account itself pass.
-func leaveGuard(a *auth.Service, r *roles.Service) func(ctx context.Context, by audit.Actor, memberID string) error {
-	return func(ctx context.Context, by audit.Actor, memberID string) error {
+// the system and the account itself pass these checks.
+//
+// Then, for every actor, recording a leaving fails with
+// members.ErrLastAdmin if the account is the last effective administrator
+// (roles.Service.LastEffectiveAdmin). The right comes first, so only who
+// may record the leaving learns that the account is an administrator.
+func leaveGuard(a *auth.Service, r *roles.Service) func(ctx context.Context, by audit.Actor, memberID string, leaving bool) error {
+	return func(ctx context.Context, by audit.Actor, memberID string, leaving bool) error {
 		acc, err := a.AccountOfMember(ctx, memberID)
 		if errors.Is(err, auth.ErrNotFound) {
 			return nil
@@ -27,20 +34,32 @@ func leaveGuard(a *auth.Service, r *roles.Service) func(ctx context.Context, by 
 		if err != nil {
 			return err
 		}
-		if by.Type == audit.ActorSystem || (by.Type == audit.ActorUser && by.ID == acc.ID) {
+		self := by.Type == audit.ActorSystem || (by.Type == audit.ActorUser && by.ID == acc.ID)
+		if !self {
+			// MayRemove checks the escalation rules before it keeps the
+			// last admin account, so ErrLastAdmin means by passed them.
+			// The rule that counts for leaving follows below.
+			if err := r.MayRemove(ctx, by, acc.ID); err != nil && !errors.Is(err, roles.ErrLastAdmin) {
+				return err
+			}
+			if acc.DisabledReason == auth.DisabledAdmin {
+				// Leaving makes this lock final and drops the remembered
+				// roles (auth markLeft): only for someone who may manage them.
+				if err := r.MayAssign(ctx, by, acc.LockedRoles); err != nil {
+					return err
+				}
+			}
+		}
+		if !leaving {
+			// Cancelling can only add an effective administrator.
 			return nil
 		}
-		// MayRemove checks the escalation rules before it keeps the last
-		// admin account, so ErrLastAdmin means by passed them. Leaving is
-		// then fine: the sweep leaves that account active
-		// (account.lock_skipped).
-		if err := r.MayRemove(ctx, by, acc.ID); err != nil && !errors.Is(err, roles.ErrLastAdmin) {
+		last, err := r.LastEffectiveAdmin(ctx, acc.ID)
+		if err != nil {
 			return err
 		}
-		if acc.DisabledReason == auth.DisabledAdmin {
-			// Leaving makes this lock final and drops the remembered
-			// roles (auth markLeft): only for someone who may manage them.
-			return r.MayAssign(ctx, by, acc.LockedRoles)
+		if last {
+			return fmt.Errorf("leave guard: %w", members.ErrLastAdmin)
 		}
 		return nil
 	}

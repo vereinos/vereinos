@@ -444,8 +444,10 @@ func TestMigration0007RoleAccounts(t *testing.T) {
 			check: `principal_id = '` + accC + `'`, want: 1},
 		{name: "replace with account keeps it", stmt: `REPLACE INTO role_assignments (principal_id, role_id, created_at) VALUES ('` + accA + `', 'admin', ` + now + `)`,
 			check: `principal_id = '` + accA + `' AND role_id = 'admin'`, want: 1},
-		{name: "delete last admin account despite orphan", stmt: `DELETE FROM role_assignments WHERE principal_id = '` + accA + `' AND role_id = 'admin'`, wantErr: "last administrator account"},
-		{name: "delete every admin", stmt: `DELETE FROM role_assignments WHERE role_id = 'admin'`, wantErr: "last administrator"},
+		// accA has no member, so it is the last effective administrator
+		// as well; the trigger of 0036 is newer and answers first.
+		{name: "delete last admin account despite orphan", stmt: `DELETE FROM role_assignments WHERE principal_id = '` + accA + `' AND role_id = 'admin'`, wantErr: "last effective administrator"},
+		{name: "delete every admin", stmt: `DELETE FROM role_assignments WHERE role_id = 'admin'`, wantErr: "cannot be removed"},
 		{name: "delete orphaned admin", stmt: `DELETE FROM role_assignments WHERE principal_id = '` + ghost + `' AND role_id = 'admin'`,
 			check: `role_id = 'admin'`, want: 1},
 		{name: "delete one of two admin accounts",
@@ -634,7 +636,7 @@ func TestMigration0009AccountLock(t *testing.T) {
 		{name: "time not RFC 3339", stmt: `UPDATE accounts SET disabled_at = 'yesterday', disabled_reason = 'admin' WHERE id = '` + plain + `'`, wantErr: "CHECK"},
 		{name: "lock for member_left", stmt: `UPDATE accounts SET disabled_at = ` + now + `, disabled_reason = 'member_left' WHERE id = '` + plain + `'`},
 		{name: "unlock", stmt: `UPDATE accounts SET disabled_at = NULL, disabled_reason = NULL WHERE id = '` + locked + `'`},
-		{name: "last admin rule unchanged", stmt: `DELETE FROM role_assignments WHERE principal_id = '` + admin + `'`, wantErr: "last administrator"},
+		{name: "last admin rule unchanged", stmt: `DELETE FROM role_assignments WHERE principal_id = '` + admin + `'`, wantErr: "cannot be removed"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

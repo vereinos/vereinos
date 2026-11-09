@@ -419,6 +419,7 @@
       "submit": "Austritt erfassen",
       "change": "Austrittsdatum ändern",
       "forbidden": "Austritt nicht gespeichert: Das Konto dieser Person hat Rollen, die du nicht entziehen darfst, zum Beispiel die Administration. Bitte eine Person mit Administration, den Austritt einzutragen.",
+      "lastAdmin": "Austritt nicht möglich: Das Konto dieser Person ist das letzte mit Administration. Gib die Administration zuerst einem anderen Konto.",
       "cancel": "Austritt zurücknehmen",
       "cancelTitle": "Austritt zurücknehmen?",
       "cancelText": "Der Austritt zum {{date}} wird gelöscht. Die Person bleibt Mitglied.",

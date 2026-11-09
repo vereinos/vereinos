@@ -1053,15 +1053,15 @@ func TestLeaveGuard(t *testing.T) {
 			}
 			before := records(t, svc)
 			var guarded []string
-			svc.SetLeaveGuard(func(_ context.Context, by audit.Actor, id string) error {
-				guarded = append(guarded, by.Type+"/"+by.ID+" "+id)
+			svc.SetLeaveGuard(func(_ context.Context, by audit.Actor, id string, leaving bool) error {
+				guarded = append(guarded, fmt.Sprintf("%s/%s %s %v", by.Type, by.ID, id, leaving))
 				return tc.guardErr
 			})
 			var after int
 			svc.SetAfterLeave(func(context.Context, string) error { after++; return nil })
 
 			got, err := svc.Leave(ctx, testActor, m.ID, "2026-06-30")
-			if want := []string{"user/test-admin " + m.ID}; !slices.Equal(guarded, want) {
+			if want := []string{"user/test-admin " + m.ID + " true"}; !slices.Equal(guarded, want) {
 				t.Fatalf("guard calls = %q, want %q", guarded, want)
 			}
 			stored, _ := svc.Get(ctx, m.ID)
@@ -1096,7 +1096,7 @@ func TestLeaveGuardAfterChecks(t *testing.T) {
 	svc, _, _ := newService(t, 3, "2026-05-01")
 	m := mustCreate(t, svc, "Erika", "Mustermann", "2020-01-01")
 	var calls int
-	svc.SetLeaveGuard(func(context.Context, audit.Actor, string) error { calls++; return nil })
+	svc.SetLeaveGuard(func(context.Context, audit.Actor, string, bool) error { calls++; return nil })
 	if _, err := svc.Leave(ctx, testActor, m.ID, "2026-02-30"); err == nil {
 		t.Fatal("Leave with an invalid date succeeded")
 	}
@@ -1147,8 +1147,8 @@ func TestCancelLeave(t *testing.T) {
 			}
 			before := records(t, svc)
 			var guarded []string
-			svc.SetLeaveGuard(func(_ context.Context, by audit.Actor, gid string) error {
-				guarded = append(guarded, by.Type+"/"+by.ID+" "+gid)
+			svc.SetLeaveGuard(func(_ context.Context, by audit.Actor, gid string, leaving bool) error {
+				guarded = append(guarded, fmt.Sprintf("%s/%s %s %v", by.Type, by.ID, gid, leaving))
 				return tc.guardErr
 			})
 			var after int
@@ -1161,7 +1161,7 @@ func TestCancelLeave(t *testing.T) {
 			}
 			var wantGuarded []string
 			if tc.wantGuard {
-				wantGuarded = []string{"user/test-admin " + id}
+				wantGuarded = []string{"user/test-admin " + id + " false"}
 			}
 			if !slices.Equal(guarded, wantGuarded) {
 				t.Fatalf("guard calls = %q, want %q", guarded, wantGuarded)
