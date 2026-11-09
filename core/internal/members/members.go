@@ -81,7 +81,8 @@ var ErrAlreadyLeft = errors.New("members: already left")
 var (
 	// ErrSelf: the member's account is the actor's own.
 	ErrSelf = errors.New("members: cannot erase the own member")
-	// ErrLastAdmin: the member's account is the last one holding admin.
+	// ErrLastAdmin: the member's account is the last one holding admin, or
+	// the last effective administrator (view effective_admins).
 	ErrLastAdmin = errors.New("members: the member's account is the last administrator")
 )
 
@@ -154,7 +155,7 @@ type Service struct {
 	now       func() time.Time
 	// leaveGuard runs before Leave or CancelLeave changes anything, see
 	// SetLeaveGuard.
-	leaveGuard func(ctx context.Context, by audit.Actor, memberID string) error
+	leaveGuard func(ctx context.Context, by audit.Actor, memberID string, leaving bool) error
 	// afterLeave runs after a committed Leave, see SetAfterLeave.
 	afterLeave func(ctx context.Context, memberID string) error
 	// beforeErase runs inside the purge transaction, see SetBeforeErase.
@@ -191,15 +192,17 @@ func (s *Service) SetAfterLeave(hook func(ctx context.Context, memberID string) 
 	s.afterLeave = hook
 }
 
-// SetLeaveGuard sets a hook that every Leave and CancelLeave runs with the
-// actor and the member id after checking date and id, before it changes
-// anything, also when Leave replaces a date. An error stops the call:
-// nothing is stored or recorded and the hook of SetAfterLeave does not run;
-// the call returns the error wrapped. vos-core uses it to check that by may
-// withdraw the roles of the member's account (access.ErrForbidden, HTTP
-// 403): cancelling keeps those roles from ending, so it needs the same
-// right as setting the date. Call it before the service is used.
-func (s *Service) SetLeaveGuard(hook func(ctx context.Context, by audit.Actor, memberID string) error) {
+// SetLeaveGuard sets a hook that every Leave (leaving true) and
+// CancelLeave (leaving false) runs with the actor and the member id after
+// checking date and id, before it changes anything, also when Leave
+// replaces a date. An error stops the call: nothing is stored or recorded
+// and the hook of SetAfterLeave does not run; the call returns the error
+// wrapped. vos-core uses it to check that by may withdraw the roles of the
+// member's account (access.ErrForbidden, HTTP 403): cancelling keeps those
+// roles from ending, so it needs the same right as setting the date. For
+// Leave it also returns ErrLastAdmin if the account is the last effective
+// administrator. Call it before the service is used.
+func (s *Service) SetLeaveGuard(hook func(ctx context.Context, by audit.Actor, memberID string, leaving bool) error) {
 	s.leaveGuard = hook
 }
 
@@ -446,7 +449,9 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, c Chang
 
 // Leave sets the leaving date; a second call replaces it. leftOn may lie in
 // the future but not before the joining date. The hook set with
-// SetLeaveGuard runs first, the one set with SetAfterLeave afterwards.
+// SetLeaveGuard runs first, the one set with SetAfterLeave afterwards. The
+// member of the last effective administrator gets no leaving date
+// (ErrLastAdmin), whoever acts.
 func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) (Member, error) {
 	if err := checkActor(by); err != nil {
 		return Member{}, err
@@ -460,7 +465,7 @@ func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) 
 		return Member{}, ErrNotFound
 	}
 	if s.leaveGuard != nil {
-		if err := s.leaveGuard(ctx, by, id); err != nil {
+		if err := s.leaveGuard(ctx, by, id, true); err != nil {
 			return Member{}, fmt.Errorf("members: leave %s: %w", id, err)
 		}
 	}
@@ -482,6 +487,11 @@ func (s *Service) Leave(ctx context.Context, by audit.Actor, id, leftOn string) 
 		ts := s.timestamp()
 		m.UpdatedAt, _ = time.Parse(time.RFC3339, ts)
 		if _, err = tx.ExecContext(ctx, `UPDATE members SET left_on = ?, updated_at = ? WHERE id = ?`, leftOn, ts, id); err != nil {
+			if store.IsLastEffectiveAdmin(err) {
+				// The guard checked before this transaction; the trigger of
+				// migration 0036 catches what changed in between.
+				return ErrLastAdmin
+			}
 			return err
 		}
 		return s.record(ctx, tx, by, ActionLeave, id, details)
@@ -514,7 +524,7 @@ func (s *Service) CancelLeave(ctx context.Context, by audit.Actor, id string) (M
 		return Member{}, ErrNotFound
 	}
 	if s.leaveGuard != nil {
-		if err := s.leaveGuard(ctx, by, id); err != nil {
+		if err := s.leaveGuard(ctx, by, id, false); err != nil {
 			return Member{}, fmt.Errorf("members: cancel leave %s: %w", id, err)
 		}
 	}

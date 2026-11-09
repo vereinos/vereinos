@@ -887,7 +887,10 @@ func adminMissing(ctx context.Context, st *store.Store, r *roles.Service) (bool,
 }
 
 // warnNoAdmin warns on l (which logs warnings whatever log_level says) if
-// no account holds the admin role.
+// no account holds the admin role, or else if accounts hold it but none is
+// an effective administrator (view effective_admins): a database from
+// before migration 0036 whose last admin has a leaving date or an erased
+// member. The core starts either way; the lines name no account.
 func warnNoAdmin(ctx context.Context, c *core, l *slog.Logger) error {
 	missing, err := adminMissing(ctx, c.st, c.roles)
 	if err != nil {
@@ -895,6 +898,15 @@ func warnNoAdmin(ctx context.Context, c *core, l *slog.Logger) error {
 	}
 	if missing {
 		l.Warn("vos-core: no account holds the admin role, so nobody can manage roles and rights. Run `vos-core recover` on the server as the service user: the link it prints creates a new passkey, and the account becomes admin when the link is used.")
+		return nil
+	}
+	var accounts, effective int
+	if err := c.st.DB().QueryRowContext(ctx,
+		`SELECT (SELECT COUNT(*) FROM accounts), (SELECT COUNT(*) FROM effective_admins)`).Scan(&accounts, &effective); err != nil {
+		return fmt.Errorf("check for an effective administrator: %w", err)
+	}
+	if accounts > 0 && effective == 0 {
+		l.Warn("vos-core: no effective administrator; run `vos-core recover`, then cancel the leaving date or give admin to another account")
 	}
 	return nil
 }

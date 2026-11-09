@@ -79,8 +79,8 @@
     },
     "notice": {
       "title": "Action needed",
-      "memberLeft": "The only account with administration belongs to a member who has left. Open the accounts and give a second account the role admin. This account will then be locked.",
-      "memberErased": "The only account with administration belongs to a member who was deleted. Open the accounts and give a second account the role admin. This account will then be locked.",
+      "memberLeft": "The only account with administration belongs to a member who has left or is leaving. Open the accounts and give another account the role admin. This account will then be locked from the leaving date.",
+      "memberErased": "The only account with administration belongs to a member who was deleted. Open the accounts and give another account the role admin. This account will then be locked and deleted.",
       "toAccounts": "Go to accounts"
     },
     "titleClub": "Welcome to {{name}}"
@@ -419,6 +419,7 @@
       "submit": "Record leaving",
       "change": "Change leaving date",
       "forbidden": "Leaving not saved: this person's account holds roles you may not withdraw, such as administration. Ask an administrator to record the leaving.",
+      "lastAdmin": "Leaving not possible: this person's account is the last one with administration. Give administration to another account first.",
       "cancel": "Undo leaving",
       "cancelTitle": "Undo leaving?",
       "cancelText": "The leaving on {{date}} will be removed. The person stays a member.",

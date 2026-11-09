@@ -13,7 +13,8 @@
 // hold, and can neither assign nor withdraw "admin". Only users hold
 // roles; module and system actors pass these checks only where a method
 // says so (Assign, RemovePrincipal). The last account holding "admin"
-// cannot lose it.
+// cannot lose it, nor can the last effective administrator (view
+// effective_admins, migration 0036), whoever acts.
 //
 // Principals are account IDs, and roles are only assigned to existing,
 // active accounts whose member has no leaving date. The check reads the
@@ -91,7 +92,8 @@ var (
 	ErrExists = errors.New("roles: role exists")
 	// ErrBuiltin means the change would alter a built-in role.
 	ErrBuiltin = errors.New("roles: built-in role cannot be changed")
-	// ErrLastAdmin means the change would leave no account with AdminRole.
+	// ErrLastAdmin means the change would leave no account with AdminRole
+	// or no effective administrator (view effective_admins).
 	ErrLastAdmin = errors.New("roles: would remove the last administrator")
 )
 
@@ -763,11 +765,21 @@ func (s *Service) grantsOf(ctx context.Context, tx *sql.Tx, by audit.Actor) (gra
 }
 
 // keepAnAdmin fails with ErrLastAdmin before principalID loses AdminRole
-// if principalID is an account and fewer than two accounts hold it, or if
-// fewer than two principals hold it at all. The second rule mirrors the
-// trigger role_assignments_keep_admin, so the trigger never fails a call
-// with a raw database error.
+// if principalID is the only effective administrator (view
+// effective_admins, migration 0036), if principalID is an account and
+// fewer than two accounts hold AdminRole, or if fewer than two principals
+// hold it at all. The rules mirror the triggers
+// role_assignments_keep_effective_admin, role_assignments_keep_account_admin
+// and role_assignments_keep_admin, so no trigger fails a call with a raw
+// database error.
 func keepAnAdmin(ctx context.Context, tx *sql.Tx, principalID string) error {
+	last, err := lastEffectiveAdmin(ctx, tx, principalID)
+	if err != nil {
+		return err
+	}
+	if last {
+		return ErrLastAdmin
+	}
 	var account bool
 	var accounts, all int
 	if err := tx.QueryRowContext(ctx,
@@ -781,6 +793,27 @@ func keepAnAdmin(ctx context.Context, tx *sql.Tx, principalID string) error {
 		return ErrLastAdmin
 	}
 	return nil
+}
+
+// LastEffectiveAdmin reports whether the account accountID is the only
+// effective administrator (view effective_admins): an active account
+// holding AdminRole whose member, if any, has no leaving date. The leave
+// guard in vos-core asks it before a leaving date is recorded.
+func (s *Service) LastEffectiveAdmin(ctx context.Context, accountID string) (bool, error) {
+	last, err := lastEffectiveAdmin(ctx, s.st.DB(), accountID)
+	if err != nil {
+		return false, fmt.Errorf("roles: last effective admin: %w", err)
+	}
+	return last, nil
+}
+
+func lastEffectiveAdmin(ctx context.Context, q querier, accountID string) (bool, error) {
+	var last bool
+	err := q.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM effective_admins WHERE account_id = ?)
+			AND NOT EXISTS (SELECT 1 FROM effective_admins WHERE account_id IS NOT ?)`,
+		accountID, accountID).Scan(&last)
+	return last, err
 }
 
 // accountInfo is what assign needs to know about a principal's account.

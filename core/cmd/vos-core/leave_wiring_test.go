@@ -197,20 +197,56 @@ func TestLeaveAllowed(t *testing.T) {
 	mgr.want(mgr.do("GET", members.Prefix, nil), http.StatusOK)
 }
 
-// Variant A: an admin records the leaving of the last admin account (here
-// the own one, through the API, and by an admin principal without an
-// account, the only way MayRemove answers ErrLastAdmin to someone else).
-// Leaving is stored, the account stays active with admin.
+// The last effective administrator cannot leave, whatever the date and
+// whoever records it: the account itself, another admin (one leaving
+// itself, or a principal without account from before migration 0007) and
+// the system. Someone without the right still gets 403 first.
 func TestLeaveOfLastAdmin(t *testing.T) {
 	ctx := context.Background()
 	e := newLeaveEnv(t)
+	e.role("mitglieder", access.MembersRead, access.MembersWrite)
+	mgr, _, _ := e.account("Mara", "mitglieder")
 	anna, annaID, annaMember := e.account("Anna", roles.AdminRole)
+	bert, _, bertMember := e.account("Bert", roles.AdminRole)
 	if err := e.c.roles.UnassignAs(ctx, audit.Actor{Type: audit.ActorUser, ID: annaID}, e.adminID, roles.AdminRole); err != nil {
 		t.Fatal(err)
 	}
-	anna.want(e.leave(anna, annaMember, day(0)), http.StatusOK)
-	if !e.active(annaID) || !slices.Equal(e.rolesOf(annaID), []string{roles.AdminRole}) {
-		t.Fatalf("last admin account after leaving: active %v, roles %v", e.active(annaID), e.rolesOf(annaID))
+	// Bert leaves later and stays admin until then: Anna is the last
+	// effective administrator.
+	bert.want(e.leave(bert, bertMember, day(30)), http.StatusOK)
+	entries := e.leaveEntries()
+
+	refused := func(by string, err error) {
+		t.Helper()
+		if !errors.Is(err, members.ErrLastAdmin) {
+			t.Fatalf("leave by %s = %v, want ErrLastAdmin", by, err)
+		}
+		if got := e.leftOn(annaMember); got != "" {
+			t.Fatalf("left_on after the refused leave by %s = %q", by, got)
+		}
+		if n := e.leaveEntries(); n != entries {
+			t.Fatalf("member.leave entries %d → %d after a refused leave", entries, n)
+		}
+		if !e.active(annaID) || !slices.Equal(e.rolesOf(annaID), []string{roles.AdminRole}) {
+			t.Fatalf("last admin after the refused leave: active %v, roles %v", e.active(annaID), e.rolesOf(annaID))
+		}
+	}
+	httpRefused := func(b *browser, by, on string) {
+		t.Helper()
+		r := e.leave(b, annaMember, on)
+		if r.status != http.StatusConflict || r.str("error") != "last_admin" || len(r.body) != 1 {
+			t.Fatalf("leave on %s by %s = %d %v, want 409 last_admin", on, by, r.status, r.body)
+		}
+		refused(by, members.ErrLastAdmin)
+	}
+	for _, on := range []string{day(0), day(30), "2024-01-01"} {
+		httpRefused(anna, "the account itself", on)
+		httpRefused(bert, "a leaving admin", on)
+		_, err := e.c.members.Leave(ctx, audit.Actor{Type: audit.ActorSystem, ID: "test"}, annaMember, on)
+		refused("the system", err)
+		if r := e.leave(mgr, annaMember, on); r.status != http.StatusForbidden || r.str("error") != "forbidden" {
+			t.Fatalf("leave by a member manager = %d %v, want 403 first", r.status, r.body)
+		}
 	}
 
 	// An assignment to a principal without account, as databases from
@@ -224,14 +260,30 @@ func TestLeaveOfLastAdmin(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := e.c.roles.MayRemove(ctx, audit.Actor{Type: audit.ActorUser, ID: legacy}, annaID); !errors.Is(err, roles.ErrLastAdmin) {
-		t.Fatalf("MayRemove = %v, want ErrLastAdmin", err)
+	_, err := e.c.members.Leave(ctx, audit.Actor{Type: audit.ActorUser, ID: legacy}, annaMember, day(-1))
+	refused("a principal without account", err)
+
+	// Bert may still cancel his own leaving; then Anna may leave.
+	bert.want(bert.do("DELETE", members.Prefix+"/"+bertMember+"/leave", nil), http.StatusOK)
+	anna.want(e.leave(anna, annaMember, day(30)), http.StatusOK)
+}
+
+// The guard checks before the transaction; the trigger of migration 0036
+// catches a change in between and Leave still answers ErrLastAdmin.
+func TestLeaveLastAdminInTransaction(t *testing.T) {
+	ctx := context.Background()
+	e := newLeaveEnv(t)
+	_, annaID, annaMember := e.account("Anna", roles.AdminRole)
+	if err := e.c.roles.UnassignAs(ctx, audit.Actor{Type: audit.ActorUser, ID: annaID}, e.adminID, roles.AdminRole); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := e.c.members.Leave(ctx, audit.Actor{Type: audit.ActorUser, ID: legacy}, annaMember, day(-1)); err != nil {
-		t.Fatalf("leave of the last admin by an admin = %v", err)
+	e.c.members.SetLeaveGuard(func(context.Context, audit.Actor, string, bool) error { return nil })
+	_, err := e.c.members.Leave(ctx, audit.Actor{Type: audit.ActorSystem, ID: "test"}, annaMember, day(0))
+	if !errors.Is(err, members.ErrLastAdmin) {
+		t.Fatalf("leave without guard = %v, want ErrLastAdmin", err)
 	}
-	if e.leftOn(annaMember) != day(-1) || !e.active(annaID) {
-		t.Fatalf("left_on %q, active %v", e.leftOn(annaMember), e.active(annaID))
+	if e.leftOn(annaMember) != "" || e.leaveEntries() != 0 {
+		t.Fatal("refused leave changed the member")
 	}
 }
 
@@ -274,43 +326,185 @@ func TestLeaveOfLockedAccount(t *testing.T) {
 	}
 }
 
-// Variant A regression: two admin accounts leave on the same future day,
-// recorded one after the other by an admin. On that day the sweep locks
-// one of them and leaves the last admin account active.
-func TestTwoAdminsLeaveSameDay(t *testing.T) {
+// Every way to take the last effective administrator away is refused,
+// and works while a second one is there. Anna and Bert hold admin (the
+// setup account does not); each way acts on Bert, as Anna, as Bert
+// himself or as the system. With one effective administrator, Anna has
+// recorded her own leaving next month first and still acts as admin.
+func TestLastEffectiveAdminWays(t *testing.T) {
+	sys := audit.Actor{Type: audit.ActorSystem, ID: "test"}
+	type env struct {
+		*leaveEnv
+		anna, bert             *browser
+		annaID, bertID, bertMb string
+	}
+	httpWay := func(by func(env) *browser, method string, path func(env) string) func(env) error {
+		return func(v env) error {
+			r := by(v).do(method, path(v), nil)
+			switch {
+			case r.status < 300:
+				return nil
+			case r.status == http.StatusConflict && r.str("error") == "last_admin":
+				return roles.ErrLastAdmin
+			default:
+				return fmt.Errorf("%d %v", r.status, r.body)
+			}
+		}
+	}
+	asAnna := func(v env) *browser { return v.anna }
+	asBert := func(v env) *browser { return v.bert }
+	for _, tc := range []struct {
+		name string
+		do   func(env) error
+		gone func(env) bool // the change took effect
+	}{
+		{"leave by an admin", func(v env) error {
+			r := v.leave(v.anna, v.bertMb, day(0))
+			if r.status == http.StatusConflict && r.str("error") == "last_admin" {
+				return roles.ErrLastAdmin
+			}
+			if r.status != http.StatusOK {
+				return fmt.Errorf("%d %v", r.status, r.body)
+			}
+			return nil
+		}, func(v env) bool { return v.leftOn(v.bertMb) != "" }},
+		{"leave by the account itself", func(v env) error {
+			_, err := v.c.members.Leave(context.Background(), audit.Actor{Type: audit.ActorUser, ID: v.bertID}, v.bertMb, day(7))
+			return err
+		}, func(v env) bool { return v.leftOn(v.bertMb) != "" }},
+		{"leave by the system", func(v env) error {
+			_, err := v.c.members.Leave(context.Background(), sys, v.bertMb, "2024-01-01")
+			return err
+		}, func(v env) bool { return v.leftOn(v.bertMb) != "" }},
+		{"withdraw admin", httpWay(asAnna, "DELETE", func(v env) string { return roles.Prefix + "/admin/principals/" + v.bertID }),
+			func(v env) bool { return len(v.rolesOf(v.bertID)) == 0 }},
+		{"withdraw own admin", httpWay(asBert, "DELETE", func(v env) string { return roles.Prefix + "/admin/principals/" + v.bertID }),
+			func(v env) bool { return len(v.rolesOf(v.bertID)) == 0 }},
+		{"lock", httpWay(asAnna, "POST", func(v env) string { return auth.AccountsPrefix + "/" + v.bertID + "/lock" }),
+			func(v env) bool { return !v.active(v.bertID) }},
+		{"delete account", httpWay(asAnna, "DELETE", func(v env) string { return auth.AccountsPrefix + "/" + v.bertID }),
+			func(v env) bool { _, err := v.c.auth.Account(context.Background(), v.bertID); return err != nil }},
+		{"delete account as the system", func(v env) error {
+			return lastAdmin(v.c.auth.DeleteAccountAs(context.Background(), sys, v.bertID, "test"))
+		}, func(v env) bool { _, err := v.c.auth.Account(context.Background(), v.bertID); return err != nil }},
+		{"erase now (GDPR)", httpWay(asAnna, "POST", func(v env) string { return members.Prefix + "/" + v.bertMb + "/erase" }),
+			func(v env) bool { _, err := v.c.members.Get(context.Background(), v.bertMb); return err != nil }},
+	} {
+		for _, effective := range []int{2, 1} {
+			t.Run(fmt.Sprintf("%s, %d effective", tc.name, effective), func(t *testing.T) {
+				ctx := context.Background()
+				e := newLeaveEnv(t)
+				anna, annaID, annaMember := e.account("Anna", roles.AdminRole)
+				bert, bertID, bertMember := e.account("Bert", roles.AdminRole)
+				if err := e.c.roles.UnassignAs(ctx, audit.Actor{Type: audit.ActorUser, ID: annaID}, e.adminID, roles.AdminRole); err != nil {
+					t.Fatal(err)
+				}
+				if effective == 1 {
+					anna.want(e.leave(anna, annaMember, day(30)), http.StatusOK)
+				}
+				v := env{e, anna, bert, annaID, bertID, bertMember}
+				err := tc.do(v)
+				if effective == 2 {
+					if err != nil || !tc.gone(v) {
+						t.Fatalf("with two effective admins: err %v, took effect %v", err, tc.gone(v))
+					}
+					return
+				}
+				if !errors.Is(err, roles.ErrLastAdmin) && !errors.Is(err, members.ErrLastAdmin) && !errors.Is(err, auth.ErrLastAdmin) {
+					t.Fatalf("with one effective admin = %v, want last admin", err)
+				}
+				if tc.gone(v) || !e.active(bertID) || !slices.Equal(e.rolesOf(bertID), []string{roles.AdminRole}) {
+					t.Fatalf("refused change took effect: active %v, roles %v, left_on %q", e.active(bertID), e.rolesOf(bertID), e.leftOn(bertMember))
+				}
+			})
+		}
+	}
+}
+
+// Locking or deleting the own account was refused before (ErrSelf) and
+// stays so; the last effective administrator cannot leave that way either.
+func TestLastAdminSelfLockAndDelete(t *testing.T) {
+	e := newLeaveEnv(t)
+	for _, r := range []reply{
+		e.admin.do("POST", auth.AccountsPrefix+"/"+e.adminID+"/lock", nil),
+		e.admin.do("DELETE", auth.AccountsPrefix+"/"+e.adminID, nil),
+	} {
+		if r.status != http.StatusConflict || r.str("error") != "self" {
+			t.Fatalf("own account = %d %v, want 409 self", r.status, r.body)
+		}
+	}
+	if !e.active(e.adminID) || !slices.Equal(e.rolesOf(e.adminID), []string{roles.AdminRole}) {
+		t.Fatal("own account changed")
+	}
+}
+
+// Two leavings recorded at the same time for the two effective
+// administrators: exactly one passes.
+func TestTwoAdminsLeaveAtOnce(t *testing.T) {
 	ctx := context.Background()
 	e := newLeaveEnv(t)
-	anna, annaID, annaMember := e.account("Anna", roles.AdminRole)
+	_, annaID, annaMember := e.account("Anna", roles.AdminRole)
 	_, bertID, bertMember := e.account("Bert", roles.AdminRole)
 	if err := e.c.roles.UnassignAs(ctx, audit.Actor{Type: audit.ActorUser, ID: annaID}, e.adminID, roles.AdminRole); err != nil {
 		t.Fatal(err)
 	}
-	future := day(14)
-	anna.want(e.leave(anna, bertMember, future), http.StatusOK)
-	anna.want(e.leave(anna, annaMember, future), http.StatusOK)
-	if !e.active(annaID) || !e.active(bertID) {
-		t.Fatal("an account was locked before its leaving day")
+	errs := make(chan error, 2)
+	start := make(chan struct{})
+	for _, p := range [][2]string{{annaID, annaMember}, {bertID, bertMember}} {
+		go func() {
+			<-start
+			_, err := e.c.members.Leave(ctx, audit.Actor{Type: audit.ActorUser, ID: p[0]}, p[1], day(14))
+			errs <- err
+		}()
 	}
-
-	// The day comes.
-	if _, err := e.c.st.DB().Exec(`UPDATE members SET left_on = ? WHERE id IN (?, ?)`, day(0), annaMember, bertMember); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.c.auth.LockLeftMembers(ctx); err != nil {
-		t.Fatal(err)
-	}
-	var activeAdmins int
-	for _, id := range []string{annaID, bertID} {
-		if e.active(id) && slices.Equal(e.rolesOf(id), []string{roles.AdminRole}) {
-			activeAdmins++
+	close(start)
+	var ok, refused int
+	for range 2 {
+		switch err := <-errs; {
+		case err == nil:
+			ok++
+		case errors.Is(err, members.ErrLastAdmin):
+			refused++
+		default:
+			t.Fatalf("leave = %v", err)
 		}
 	}
-	if activeAdmins != 1 {
-		t.Fatalf("active admin accounts after the sweep = %d, want 1", activeAdmins)
+	if ok != 1 || refused != 1 || (e.leftOn(annaMember) == "") == (e.leftOn(bertMember) == "") {
+		t.Fatalf("passed %d, refused %d; left_on %q and %q", ok, refused, e.leftOn(annaMember), e.leftOn(bertMember))
 	}
-	skipped, err := e.c.audit.List(ctx, audit.Filter{Action: "account.lock_skipped"})
-	if err != nil || len(skipped) != 1 || skipped[0].Details["reason"] != "last_admin" {
-		t.Fatalf("lock_skipped entries = %+v (%v)", skipped, err)
+}
+
+// Two admins withdraw their own admin role at the same time: one stays.
+func TestTwoAdminsUnassignAtOnce(t *testing.T) {
+	ctx := context.Background()
+	e := newLeaveEnv(t)
+	_, annaID, _ := e.account("Anna", roles.AdminRole)
+	_, bertID, _ := e.account("Bert", roles.AdminRole)
+	if err := e.c.roles.UnassignAs(ctx, audit.Actor{Type: audit.ActorUser, ID: annaID}, e.adminID, roles.AdminRole); err != nil {
+		t.Fatal(err)
+	}
+	errs := make(chan error, 2)
+	start := make(chan struct{})
+	for _, id := range []string{annaID, bertID} {
+		go func() {
+			<-start
+			errs <- e.c.roles.UnassignAs(ctx, audit.Actor{Type: audit.ActorUser, ID: id}, id, roles.AdminRole)
+		}()
+	}
+	close(start)
+	var ok, refused int
+	for range 2 {
+		switch err := <-errs; {
+		case err == nil:
+			ok++
+		case errors.Is(err, roles.ErrLastAdmin):
+			refused++
+		default:
+			t.Fatalf("unassign = %v", err)
+		}
+	}
+	if ok != 1 || refused != 1 || len(e.rolesOf(annaID))+len(e.rolesOf(bertID)) != 1 {
+		t.Fatalf("passed %d, refused %d; roles %v and %v", ok, refused, e.rolesOf(annaID), e.rolesOf(bertID))
 	}
 }
 

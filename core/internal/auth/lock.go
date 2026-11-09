@@ -460,12 +460,6 @@ func (s *Service) Unlock(ctx context.Context, sess Session, id string, restore [
 	return acc, nil
 }
 
-// memberLeft reports whether the member has left by today.
-func (s *Service) memberLeft(ctx context.Context, memberID string) (bool, error) {
-	leftOn, err := s.memberLeftOn(ctx, memberID)
-	return s.hasLeft(leftOn), err
-}
-
 // memberLeftOn returns the leaving date of the member, invalid without one
 // or for an unknown member. It reads only left_on of members.
 func (s *Service) memberLeftOn(ctx context.Context, memberID string) (sql.NullString, error) {

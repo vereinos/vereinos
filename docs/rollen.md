@@ -65,7 +65,37 @@ Beim Sperren und beim Löschen eines Kontos (`RemovePrincipal`) entfallen alle R
 
 **Gemerkte Rollen.** Sperrt die Administration ein Konto, merkt sich der Kern vorher dessen Rollen (Tabelle `account_locked_roles`, nur Konto- und Rollen-Kennung), damit sie beim Entsperren niemand aus dem Gedächtnis oder dem Prüfprotokoll zusammensuchen muss. Die Regeln fürs Entziehen werden vor dem Merken geprüft, ohne etwas zu ändern: Eine abgelehnte Sperre (`403`, `409 last_admin`) merkt nichts. `GET /api/v1/accounts` zeigt sie als `locked_roles`, bei aktiven Konten immer `[]`; `POST /api/v1/accounts/{id}/unlock {"restore_roles": [...]}` vergibt die gewählten wieder, als die entsperrende Person und nach den Regeln oben (`role.assign` je Rolle). Danach ist die Liste leer. Hat das Mitglied ein künftiges Austrittsdatum, gibt es keine Rollen zurück: Eine nicht leere Auswahl ergibt nach der Rechteprüfung `400` mit `fields.restore_roles = member_leaving`, das Konto bleibt gesperrt und die Liste bleibt; ohne Auswahl lässt es sich entsperren (siehe „Keine neue Rolle nach eingetragenem Austritt“). Wird eine Rolle gelöscht, fällt sie aus der Liste. Beim Austritt wird nichts gemerkt: Mit dem Austritt enden die Rollen endgültig.
 
-**Letzte Administration.** Die Rolle `admin` kann dem letzten **Konto**, das sie hat, nicht entzogen werden, auch nicht von der Person selbst und auch nicht beim Löschen ihres Kontos (`409 last_admin`). Erst muss ein zweites Konto `admin` erhalten. Zuweisungen ohne Konto (Altbestand) zählen dabei nicht mit, denn mit ihnen kann sich niemand anmelden. Eine solche Zuweisung lässt sich entziehen, solange ein Konto `admin` behält. Zusätzlich bleibt wie bisher die allerletzte `admin`-Zuweisung überhaupt bestehen. Gehört das einzige aktive Konto mit `admin` zu einem ausgetretenen oder gelöschten Mitglied, zeigt die Startseite allen mit `core.accounts.read` einen Hinweis mit Link zu den Konten. Er lässt sich nicht wegklicken und verschwindet von selbst, sobald ein zweites Konto `admin` hat; danach sperrt der Kern das alte Konto.
+**Letzte Administration.** Die Rolle `admin` kann dem letzten **Konto**, das sie hat, nicht entzogen werden, auch nicht von der Person selbst und auch nicht beim Löschen ihres Kontos (`409 last_admin`). Erst muss ein zweites Konto `admin` erhalten. Zuweisungen ohne Konto (Altbestand) zählen dabei nicht mit, denn mit ihnen kann sich niemand anmelden. Eine solche Zuweisung lässt sich entziehen, solange ein Konto `admin` behält. Zusätzlich bleibt wie bisher die allerletzte `admin`-Zuweisung überhaupt bestehen. Strenger gilt außerdem: Es bleibt immer eine **wirksame** Administration, siehe [Immer ein Admin](#immer-ein-admin).
+
+## Immer ein Admin
+
+Seit Migration `0036` lehnt der Kern jeden Weg ab, auf dem der Verein ohne handlungsfähige Verwaltung dastünde.
+
+**Begriff.** Eine wirksame Administration ist ein Konto, das nicht gesperrt ist, dessen Mitglied nicht gelöscht ist, das `admin` hat und das entweder zu keinem Mitglied gehört (etwa das Konto der Ersteinrichtung) oder zu einem Mitglied **ohne** Austrittsdatum. Jedes eingetragene Austrittsdatum zählt, auch ein künftiges: Wer austritt, gilt ab dem Eintragen nicht mehr als wirksame Administration, auch wenn das Konto bis zum Austrittstag aktiv bleibt und `admin` behält. Der Begriff steht in der Datenbank genau an einer Stelle, der View `effective_admins`.
+
+**Abgelehnte Wege.** Ist ein Konto die einzige wirksame Administration, lehnt der Kern mit `409 last_admin` ab (in Go `ErrLastAdmin`):
+
+- einen Austritt für sein Mitglied einzutragen, egal mit welchem Datum und egal wer ihn einträgt: eine andere Person mit dem Recht dazu, die Person selbst oder der Kern als System. Es wird nichts gespeichert und nichts protokolliert. Wer den Austritt gar nicht eintragen darf, bekommt wie bisher zuerst `403 forbidden` und erfährt so nicht, dass das Konto Administration hat;
+- `admin` zu entziehen, auch sich selbst und auch dann, wenn ein anderes Konto mit Austrittsdatum `admin` noch hat;
+- das Konto zu sperren oder zu löschen, auch durch den Kern (`DeleteAccountAs` nach einer Wiederherstellung);
+- das Mitglied auf Antrag sofort zu löschen (DSGVO). Die Löschung wird damit nur aufgeschoben, bis jemand anderes die Administration hat (Art. 12 Abs. 3 DSGVO: Frist von einem Monat).
+
+Das eigene Konto sperren oder löschen geht wie bisher nicht (`409 self`). Ein Austritt lässt sich jederzeit zurücknehmen (bis zum Vortag), denn das kann nur eine Administration hinzufügen. Ein schon eingetragenes Datum zu ändern ist erlaubt. Zwei Konten mit `admin` können also nicht beide austreten: Der erste Austritt klappt, der zweite wird abgelehnt.
+
+**In der Datenbank.** Zwei Trigger sichern die Regel ab: `role_assignments_keep_effective_admin` verhindert, dass die letzte wirksame Administration ihre Zuweisung `admin` verliert, `members_leave_keeps_admin` verhindert, dass ihr Mitglied ein Austrittsdatum bekommt. Sperren, Löschen und DSGVO-Löschung entziehen vorher alle Rollen, deshalb genügt der Trigger auf den Zuweisungen. Die Trigger laufen in der schreibenden Transaktion, und SQLite schreibt immer nur eine Transaktion zugleich. Zwei gleichzeitige Austritte gehen deshalb nicht beide durch. Der Kern prüft vorher selbst und antwortet mit `409 last_admin`, statt mit einem rohen Datenbankfehler abzubrechen.
+
+**Altbestand.** Installationen von vor Migration `0036` können schon ohne wirksame Administration sein, etwa wenn das einzige Konto mit `admin` einen Austritt eingetragen hat. Die Migration repariert nichts und der Kern startet trotzdem. Beim Start steht dann im Log immer, auch bei `log_level: error`, ohne Konto-Kennung und ohne Namen:
+
+```
+WARN msg="vos-core: no effective administrator; run `vos-core recover`, then cancel the leaving date or give admin to another account"
+```
+
+Außerdem zeigt die Startseite allen mit `core.accounts.read` einen Hinweis mit Link zu den Konten (`GET /api/v1/accounts/notices`, `last_admin_left`). Er lässt sich nicht wegklicken. Ausweg:
+
+1. Wer kein Konto mit `admin` mehr nutzen kann, stellt es auf dem Server mit `vos-core recover --account <kennung>` wieder her (siehe [Konfiguration](konfiguration.md)).
+2. Danach entweder den Austritt zurücknehmen (geht bis zum Vortag des Austritts) oder einem anderen Konto ohne Austrittsdatum `admin` geben.
+
+Warnung und Hinweis verschwinden von selbst, sobald es wieder eine wirksame Administration gibt. Liegt der Austritt schon zurück, sperrt der tägliche Lauf das alte Konto erst dann (bis dahin `account.lock_skipped` im Prüfprotokoll).
 
 ## In der Oberfläche
 
@@ -185,6 +215,6 @@ Weil Zuweisungen die Person als Ziel haben, findet eine Auskunft nach Art. 15 DS
 
 **Empfänger:** keine. Module sehen nur die Rechte-Strings aus ihrem Manifest, nie die Tabellen.
 
-**Schutz:** Regeln gegen Rechteausweitung im Kern-Dienst. Eingebaute Rolle, letzte Administration und die Bindung an Konten sind zusätzlich in der Datenbank gesichert: Trigger gegen Ändern, Löschen und Ersetzen per `REPLACE`; Zuweisungen werden nie geändert, nur angelegt und gelöscht; neue Zuweisungen nur an Konten (auch bei `REPLACE` und Upsert); das letzte Konto mit `admin` behält die Rolle; ein Konto mit Zuweisungen lässt sich nicht löschen und keine Konto-Kennung ändern, damit keine Zuweisung verwaist. Dienst und Trigger prüfen in derselben Transaktion wie das Schreiben. Fremdschlüssel mit Löschweitergabe von der Rolle zu Rechten und Zuweisungen, keine Kennungen von Personen in Logs oder Fehlertexten. Datenbankdatei nur für den Kern lesbar (0600).
+**Schutz:** Regeln gegen Rechteausweitung im Kern-Dienst. Eingebaute Rolle, letzte Administration und die Bindung an Konten sind zusätzlich in der Datenbank gesichert: Trigger gegen Ändern, Löschen und Ersetzen per `REPLACE`; Zuweisungen werden nie geändert, nur angelegt und gelöscht; neue Zuweisungen nur an Konten (auch bei `REPLACE` und Upsert); das letzte Konto mit `admin` behält die Rolle; die letzte wirksame Administration (View `effective_admins`) behält `admin` und ihr Mitglied bekommt kein Austrittsdatum (Migration 0036); ein Konto mit Zuweisungen lässt sich nicht löschen und keine Konto-Kennung ändern, damit keine Zuweisung verwaist. Dienst und Trigger prüfen in derselben Transaktion wie das Schreiben. Fremdschlüssel mit Löschweitergabe von der Rolle zu Rechten und Zuweisungen, keine Kennungen von Personen in Logs oder Fehlertexten. Datenbankdatei nur für den Kern lesbar (0600).
 
 **Technik:** Tabellen `roles`, `role_rights`, `role_assignments` (Migration `0004_roles.sql`), Trigger zur Bindung an `accounts` (Migration `0007_role_accounts.sql`), Paket `core/internal/roles`. Das Paket liest von `accounts` nur die Spalte `id` und importiert `auth` nicht.

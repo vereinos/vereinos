@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -217,13 +218,18 @@ func TestLeaveLocksAccount(t *testing.T) {
 		t.Fatalf("unlock after leaving = %d %v", r.status, r.body)
 	}
 
-	// The last admin account belongs to a member who leaves: it stays.
+	// The last admin account belongs to a member who leaves: refused
+	// (migration 0036). A database from before keeps the account active.
 	_, aID, aMember := invited(t, h, admin, "Anna")
 	admin.want(admin.do("PUT", roles.Prefix+"/admin/principals/"+aID, nil), http.StatusNoContent)
 	if err := c.roles.UnassignAs(ctx, audit.Actor{Type: audit.ActorUser, ID: aID}, adminID, roles.AdminRole); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.members.Leave(ctx, audit.Actor{Type: audit.ActorSystem, ID: "test"}, aMember, today); err != nil {
+	if _, err := c.members.Leave(ctx, audit.Actor{Type: audit.ActorSystem, ID: "test"}, aMember, today); !errors.Is(err, members.ErrLastAdmin) {
+		t.Fatalf("leave of the last admin = %v, want ErrLastAdmin", err)
+	}
+	storetest.ExecWithoutTrigger(t, c.st, "members_leave_keeps_admin", `UPDATE members SET left_on = ? WHERE id = ?`, today, aMember)
+	if _, err := c.auth.LockLeftMembers(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if held, _ := c.roles.RolesOf(ctx, aID); len(held) != 1 {

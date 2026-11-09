@@ -141,10 +141,11 @@ export async function deleteAccount(id: string): Promise<void> {
 }
 
 /**
- * A condition the administration has to act on. last_admin_left: the only
- * active account with the role admin belongs to a member who has left
- * (member_left) or was erased (member_erased). It goes away by itself once
- * another account has admin.
+ * A condition the administration has to act on. last_admin_left: no
+ * account is an effective administrator, but an active account with the
+ * role admin belongs to a member with a leaving date (member_left) or who
+ * was erased (member_erased). It goes away by itself once the leaving is
+ * undone or another account has admin.
  */
 export interface Notice {
   id: 'last_admin_left';

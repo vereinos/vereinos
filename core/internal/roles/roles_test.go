@@ -641,6 +641,54 @@ func TestLastAdmin(t *testing.T) {
 	f.must(f.svc.UnassignAs(f.ctx, root, acct("root2"), AdminRole))
 }
 
+// Only effective administrators (view effective_admins) count for the
+// last one: while root2's member is leaving, root may not give up admin,
+// whoever asks; UnassignAs, RemovePrincipal and MayRemove answer
+// ErrLastAdmin before the trigger of migration 0036 would. root2 itself
+// may still lose admin.
+func TestLastEffectiveAdmin(t *testing.T) {
+	f := newFixture(t)
+	f.setup()
+	r1, r2 := acct("root"), acct("root2")
+	f.must(f.svc.AssignAs(f.ctx, root, r2, AdminRole))
+	last := func(id string) bool {
+		t.Helper()
+		ok, err := f.svc.LastEffectiveAdmin(f.ctx, id)
+		f.must(err)
+		return ok
+	}
+	if last(r1) || last(r2) || last(acct("kw")) {
+		t.Fatal("last effective admin with two")
+	}
+	_, err := f.st.DB().ExecContext(f.ctx, `INSERT INTO members (id, given_name, family_name, joined_on, created_at, updated_at)
+		VALUES ('m2', 'E', 'M', '2020-01-01', '2026-10-22T09:00:00Z', '2026-10-22T09:00:00Z')`)
+	f.must(err)
+	_, err = f.st.DB().ExecContext(f.ctx, `UPDATE accounts SET member_id = 'm2' WHERE id = ?`, r2)
+	f.must(err)
+	_, err = f.st.DB().ExecContext(f.ctx, `UPDATE members SET left_on = '2099-12-31' WHERE id = 'm2'`)
+	f.must(err)
+	if !last(r1) || last(r2) {
+		t.Fatalf("last effective admin: root %v, root2 %v; want root only", last(r1), last(r2))
+	}
+
+	before := len(f.entries())
+	for _, by := range []audit.Actor{root, user(r2), {Type: audit.ActorSystem, ID: "accounts"}} {
+		if err := f.svc.UnassignAs(f.ctx, by, r1, AdminRole); by.Type == audit.ActorUser && !errors.Is(err, ErrLastAdmin) {
+			t.Errorf("UnassignAs(root, admin) by %v = %v, want ErrLastAdmin", by, err)
+		}
+		if err := f.svc.RemovePrincipal(f.ctx, by, r1); !errors.Is(err, ErrLastAdmin) {
+			t.Errorf("RemovePrincipal(root) by %v = %v, want ErrLastAdmin", by, err)
+		}
+		if err := f.svc.MayRemove(f.ctx, by, r1); !errors.Is(err, ErrLastAdmin) {
+			t.Errorf("MayRemove(root) by %v = %v, want ErrLastAdmin", by, err)
+		}
+	}
+	if n := len(f.entries()); n != before || !last(r1) {
+		t.Fatalf("refused changes wrote %d audit entries; root last %v", n-before, last(r1))
+	}
+	f.must(f.svc.UnassignAs(f.ctx, root, r2, AdminRole))
+}
+
 // Issue #40: only accounts count as administrators. Principals without an
 // account ("ghost") can only hold admin from before migration 0007.
 func TestLastAdminCountsAccounts(t *testing.T) {

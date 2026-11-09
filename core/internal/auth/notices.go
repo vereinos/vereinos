@@ -9,9 +9,11 @@ import (
 // Notices are conditions the administration has to act on. They are shown
 // until the condition no longer holds; nobody can dismiss them.
 const (
-	// NoticeLastAdminLeft: the only active account holding admin belongs
-	// to a member who has left or was erased. It is locked once a second
-	// account holds admin.
+	// NoticeLastAdminLeft: there is no effective administrator (view
+	// effective_admins, migration 0036), but an active account holds
+	// admin; its member has a leaving date or was erased. Databases from
+	// before migration 0036 may be in this state. It ends once the leaving
+	// is cancelled or another account holds admin.
 	NoticeLastAdminLeft = "last_admin_left"
 
 	// adminRole is the role id of roles.AdminRole (auth does not import
@@ -24,24 +26,31 @@ const (
 type Notice struct {
 	ID        string
 	AccountID string
-	// Reason is DisabledMemberLeft (the member has left) or
-	// reasonMemberErased (the member was erased).
+	// Reason is DisabledMemberLeft (the member has a leaving date, past,
+	// today or future) or reasonMemberErased (the member was erased).
 	Reason string
 }
 
-// Notices returns the current notices: NoticeLastAdminLeft if exactly one
-// active account holds admin and its member has left by today (as in
-// LockLeftMembers) or was erased. The roles come from RoleManager.RolesOf
-// per active account; there are only a few accounts.
+// Notices returns the current notices: NoticeLastAdminLeft for the first
+// active account holding admin if the view effective_admins is empty. The
+// roles come from RoleManager.RolesOf per active account; there are only a
+// few accounts.
 func (s *Service) Notices(ctx context.Context) ([]Notice, error) {
 	if s.roles == nil {
 		return nil, errNoRoles
+	}
+	out := []Notice{}
+	var effective int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM effective_admins`).Scan(&effective); err != nil {
+		return nil, fmt.Errorf("auth: notices: %w", err)
+	}
+	if effective > 0 {
+		return out, nil
 	}
 	accounts, err := s.Accounts(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var admins []Account
 	for _, a := range accounts {
 		if a.Disabled() {
 			continue
@@ -50,26 +59,14 @@ func (s *Service) Notices(ctx context.Context) ([]Notice, error) {
 		if err != nil {
 			return nil, fmt.Errorf("auth: notices: roles: %w", err)
 		}
-		if slices.Contains(held, adminRole) {
-			admins = append(admins, a)
+		if !slices.Contains(held, adminRole) {
+			continue
 		}
-	}
-	out := []Notice{}
-	if len(admins) != 1 {
-		return out, nil
-	}
-	a := admins[0]
-	switch {
-	case a.memberErased:
-		out = append(out, Notice{ID: NoticeLastAdminLeft, AccountID: a.ID, Reason: reasonMemberErased})
-	case a.MemberID != "":
-		left, err := s.memberLeft(ctx, a.MemberID)
-		if err != nil {
-			return nil, fmt.Errorf("auth: notices: %w", err)
+		reason := DisabledMemberLeft
+		if a.memberErased {
+			reason = reasonMemberErased
 		}
-		if left {
-			out = append(out, Notice{ID: NoticeLastAdminLeft, AccountID: a.ID, Reason: DisabledMemberLeft})
-		}
+		return append(out, Notice{ID: NoticeLastAdminLeft, AccountID: a.ID, Reason: reason}), nil
 	}
 	return out, nil
 }

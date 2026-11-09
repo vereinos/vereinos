@@ -417,7 +417,7 @@ describe('home notice translations', () => {
       expect(missing).toEqual([]);
       const de = language === 'de';
       expect(home.text()).toContain(de ? 'Handlungsbedarf' : 'Action needed');
-      expect(home.text()).toContain(de ? 'ausgetretenen Mitglied' : 'member who has left');
+      expect(home.text()).toContain(de ? 'ausgetreten ist oder austreten wird' : 'member who has left or is leaving');
       expect(home.text()).toContain(de ? 'gelöschten Mitglied' : 'member who was deleted');
       expect(home.text()).toContain(de ? 'Zu den Konten' : 'Go to accounts');
     });
