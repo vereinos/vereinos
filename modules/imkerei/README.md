@@ -24,14 +24,13 @@ Go-Pakete im Wurzel-`go.mod` (`codeberg.org/oerm/vereinos/modules/imkerei/...`);
 | Pfad | Inhalt |
 | --- | --- |
 | `cmd/imkerei` | Programm: Umgebung lesen, Datenbank öffnen, HTTP-Server mit Zeitlimits, abgelaufene [Sperren](#sperre) und [Grabsteine gelöschter Durchsichten](#loeschen-ohne-netz) älter als 30 Tage beim Start und stündlich löschen, geordnetes Beenden bei SIGTERM |
-| `internal/session` | Anmeldung (`/login`, `/callback`, `/logout`), Sitzungen im Speicher; Prüfung der Aufruf-Tokens (`/vos/*`) und ID-Tokens, JWKS-Cache und Code-Flow kommen aus [`sdk/vosauth`](../../sdk/vosauth) |
+| `internal/session` | Anmeldung (`/login`, `/callback`, `/logout`), Sitzungen im Speicher; Prüfung der Aufruf-Tokens (`/vos/*`) und ID-Tokens, JWKS-Cache und Code-Flow kommen aus [`sdk/vosauth`](../../sdk/vosauth), Schlüssel und Tokens für Tests aus `sdk/vosauth/vosauthtest` |
 | `internal/store` | SQLite: Schema, Migrationen, Abfragen; jede Abfrage ermittelt die Rolle des Aufrufers in SQL (Eigentümer oder gültige Freigabe) |
 | `internal/directory` | Mitgliederverzeichnis des Kerns: Abruf mit `ETag`, Zwischenspeicher im Arbeitsspeicher, Abgleich der Freigaben |
 | `internal/api` | HTTP-Handler für `/api`, `/vos` und die Anmeldung; jeder andere Pfad geht an `internal/webui` |
 | `internal/webui` | Auslieferung der Oberfläche aus `static/` (gebaut aus `web/imkerei`, nur `.gitkeep` in Git), Kopie von `modules/chat/internal/webui` |
 | `internal/score` | Bewertung aus den Beobachtungen (wie `score-calculator.ts` von Stockkarte), ohne Datenbank |
 | `internal/ui` | Seiten der Anmeldung (de, en) und Druckansicht des Bestandsbuchs |
-| `internal/vostest` | Schlüssel und Tokens für Tests |
 
 **Datenbank:** `<IMKEREI_DATA>/imkerei.db` mit WAL, `foreign_keys=ON`, `busy_timeout=5000` und `secure_delete` (gelöschte Daten bleiben nicht in der Datei). Migrationen liegen als SQL in `internal/store/migrations/NNNN_name.sql`, laufen nur vorwärts und werden über `PRAGMA user_version` gezählt. Ist die Datenbank neuer als das Programm, bricht der Start mit einer klaren Meldung ab.
 

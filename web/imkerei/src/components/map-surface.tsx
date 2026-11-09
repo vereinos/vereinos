@@ -57,7 +57,9 @@ interface TileInternals {
  * The tile layer of Leaflet 1.9.4 without its data: GIF: Leaflet blanks a
  * removed or aborted tile with one, which the CSP (img-src without data:)
  * blocks. Taking the src away cancels the load just the same. Private API
- * of the pinned version; the browser check (no CSP finding) guards it.
+ * of the pinned version: leaflet-private.test.ts turns red when an update
+ * changes the version or drops _removeTile or _abortLoading, the browser
+ * check (no CSP finding) guards the behaviour.
  */
 function cspTileLayer(L: L): typeof Leaflet.TileLayer {
   const grid = L.GridLayer.prototype as unknown as { _removeTile(this: TileInternals, key: string): void };

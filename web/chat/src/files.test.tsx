@@ -285,6 +285,30 @@ describe('files', () => {
     );
   });
 
+  it('shows one line about the files: the failed one outranks the wait', async () => {
+    stubApi({
+      'GET /api/v1/me': () => json({ ...ME, files: { max_bytes: 5, chunk_bytes: 4 } }),
+      'POST /api/v1/conversations/1/uploads': () => new Promise<Response>(() => {}),
+    });
+    const { container } = await renderApp({ path: '/c/1' });
+    await pick(container, [new File(['0123456789'], 'gross.bin'), new File(['x'], 'klein.txt')]);
+    expect([...container.querySelectorAll('[data-chip]')].map((c) => c.getAttribute('data-chip'))).toEqual([
+      'error',
+      'uploading',
+    ]);
+    const lines = () => [...container.querySelectorAll('[id$="-failed"], [id$="-wait"]')];
+    const described = () => container.querySelector('textarea')?.getAttribute('aria-describedby')?.split(' ') ?? [];
+    expect(container.querySelectorAll('p[data-failed]')).toHaveLength(1);
+    expect(lines().map((p) => p.id.replace(/.*-/, ''))).toEqual(['failed']);
+    expect(described().filter((id) => /-(failed|wait)$/.test(id))).toEqual([lines()[0]!.id]);
+
+    const chip = container.querySelector('[data-chip="error"]')!;
+    await click(chip.querySelector('button[aria-label$="entfernen"]') as HTMLButtonElement);
+    expect(lines().map((p) => p.id.replace(/.*-/, ''))).toEqual(['wait']);
+    expect(described().filter((id) => /-(failed|wait)$/.test(id))).toEqual([lines()[0]!.id]);
+    expect(lines()[0]?.textContent).toBe('Senden geht, sobald alle Dateien hochgeladen sind.');
+  });
+
   it('shows the hint about place and device for photos without a type from the browser', async () => {
     stubApi({ 'POST /api/v1/conversations/1/uploads': () => new Promise<Response>(() => {}) });
     const { container } = await renderApp({ path: '/c/1' });

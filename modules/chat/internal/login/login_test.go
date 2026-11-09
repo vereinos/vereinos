@@ -16,6 +16,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/chat/internal/fakecore"
 	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
 )
 
 const issuer = "https://verein.example"
@@ -196,7 +197,7 @@ func TestSignIn(t *testing.T) {
 
 func TestSignInRefused(t *testing.T) {
 	e := newEnv(t, "https://chat-k7m2qx9a.verein.example")
-	other := fakecore.NewKey(t, "k-unknown")
+	other := vosauthtest.NewKey(t, "k-unknown")
 	tests := []struct {
 		name string
 		// run returns the callback response of a sign-in gone wrong.
@@ -266,11 +267,11 @@ func TestSignInRefused(t *testing.T) {
 			return e.callback(s, e.code(s, e.core.IDClaims("s", s.q.Get("nonce"), e.now.Add(-6*time.Minute))))
 		}, "invalid_id_token"},
 		{"alg HS256", func(s started) *http.Response {
-			tok := fakecore.Sign(e.core.Key(), map[string]any{"alg": "HS256", "kid": e.core.Key().Kid}, e.core.IDClaims("s", s.q.Get("nonce"), e.now))
+			tok := e.core.Key().Sign(t, map[string]any{"alg": "HS256", "kid": e.core.Key().Kid}, e.core.IDClaims("s", s.q.Get("nonce"), e.now))
 			return e.callback(s, e.core.IssueCode(s.q.Get("code_challenge"), s.q.Get("redirect_uri"), tok))
 		}, "invalid_id_token"},
 		{"unknown kid", func(s started) *http.Response {
-			tok := fakecore.Sign(other, map[string]any{"alg": "ES256", "typ": "JWT", "kid": other.Kid}, e.core.IDClaims("s", s.q.Get("nonce"), e.now))
+			tok := other.Sign(t, map[string]any{"alg": "ES256", "typ": "JWT", "kid": other.Kid}, e.core.IDClaims("s", s.q.Get("nonce"), e.now))
 			return e.callback(s, e.core.IssueCode(s.q.Get("code_challenge"), s.q.Get("redirect_uri"), tok))
 		}, "invalid_id_token"},
 	}
@@ -290,7 +291,7 @@ func TestSignInRefused(t *testing.T) {
 	// minute does not.
 	before := e.core.JWKSFetches()
 	s := e.start("/login")
-	tok := fakecore.Sign(other, map[string]any{"alg": "ES256", "typ": "JWT", "kid": other.Kid}, e.core.IDClaims("s", s.q.Get("nonce"), e.now))
+	tok := other.Sign(t, map[string]any{"alg": "ES256", "typ": "JWT", "kid": other.Kid}, e.core.IDClaims("s", s.q.Get("nonce"), e.now))
 	e.callback(s, e.core.IssueCode(s.q.Get("code_challenge"), s.q.Get("redirect_uri"), tok))
 	if after := e.core.JWKSFetches(); after != before {
 		t.Fatalf("JWKS loaded again within 60 s: %d → %d", before, after)

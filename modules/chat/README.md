@@ -30,7 +30,7 @@ Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standa
 | `internal/counter` | Summe der ungelesenen Nachrichten je Konto an den Kern, für die obere Leiste |
 | `internal/vos` | Pflicht-Endpunkte; prüft die Aufruf-Tokens des Kerns (`/vos/*`) mit [`sdk/vosauth`](../../sdk/vosauth) |
 | `internal/retention` | Löschfrist |
-| `internal/fakecore` | nachgebauter Kern für Tests |
+| `internal/fakecore` | nachgebauter Kern für Tests, mit Schlüsseln und Signaturen aus `sdk/vosauth/vosauthtest`; nie im Programm oder Image |
 
 ## Bauen
 

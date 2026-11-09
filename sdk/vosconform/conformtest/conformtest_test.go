@@ -2,6 +2,7 @@ package conformtest
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -11,7 +12,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
 	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
 
@@ -162,6 +166,149 @@ func TestRunReferenceModule(t *testing.T) {
 			}
 		})
 	}
+}
+
+const refIssuer = "https://verein.example"
+
+// guarded puts h behind a CallGuard that trusts key, and returns it with
+// a Call that signs with key and a Raw that sends what it is given.
+func guarded(t *testing.T, h http.Handler, key vosauthtest.Key) (http.Handler, Call, func(method, target, authorization string) *http.Response) {
+	keys, err := vosauth.ParseJWKS(vosauthtest.JWKS(key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := vosauth.CallGuard{Keys: keys, Issuer: refIssuer, ModuleID: "ref"}.Wrap(h)
+	raw := rawOf(g)
+	call := func(method, target string) *http.Response {
+		return raw(method, target, "Bearer "+key.CallToken(t, refIssuer, "ref", method, target, time.Now()))
+	}
+	return g, call, raw
+}
+
+func rawOf(h http.Handler) func(method, target, authorization string) *http.Response {
+	return func(method, target, authorization string) *http.Response {
+		r := httptest.NewRequest(method, target, nil)
+		if authorization != "" {
+			r.Header.Set("Authorization", authorization)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Result()
+	}
+}
+
+func newRefModule() *refModule {
+	return &refModule{
+		notes: map[string][]string{"pairwise-ada": {"Notiz"}},
+		held:  map[string][]string{},
+		file:  map[string]string{"pairwise-ada": "x"},
+	}
+}
+
+// TestRunWithRaw: a module behind vosauth.CallGuard passes the refusal
+// checks, with and without the issuer and kid of its core.
+func TestRunWithRaw(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		withCore bool
+	}{{"issuer and kid of the core", true}, {"own issuer and kid", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			key := vosauthtest.NewKey(t, "k-1")
+			m := newRefModule()
+			_, call, raw := guarded(t, m.handler(), key)
+			opts := Options{ModuleID: "ref", Subject: "pairwise-ada", UnknownSubject: "never-seen", Raw: raw}
+			if tc.withCore {
+				opts.Issuer, opts.Kid = refIssuer, key.Kid
+			}
+			Run(t, call, opts)
+		})
+	}
+}
+
+// TestRefusals: a module that answers without a token, or takes any
+// bearer token without checking its signature, fails the check.
+func TestRefusals(t *testing.T) {
+	key := vosauthtest.NewKey(t, "k-1")
+	// anyBearer stands for a module that checks the form of a token, but
+	// not its signature.
+	anyBearer := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+				vosauth.Reject(w)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+	// past is the clock of a module in a test with a fixed time, long
+	// before the wall clock.
+	past := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name string
+		h    func(m *refModule) http.Handler
+		now  func() time.Time
+		// errs is the number of failures: 8 calls, 4 of them forged.
+		errs int
+	}{
+		{"guarded", func(m *refModule) http.Handler { g, _, _ := guarded(t, m.handler(), key); return g }, nil, 0},
+		{"no token needed", func(m *refModule) http.Handler { return m.handler() }, nil, 8},
+		{"signature not checked", func(m *refModule) http.Handler { return anyBearer(m.handler()) }, nil, 4},
+		// The forged token must be refused for its signature alone: issued
+		// at the wall clock, this module would refuse it as issued in the
+		// future and pass.
+		{"all but the signature checked", func(m *refModule) http.Handler {
+			return claimsOnly(m.handler(), key.Kid, func() time.Time { return past })
+		}, func() time.Time { return past }, 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newRefModule()
+			opts := Options{ModuleID: "ref", Subject: "pairwise-ada", Issuer: refIssuer, Kid: key.Kid, Raw: rawOf(tc.h(m)), Now: tc.now}
+			var r recorder
+			checkRefusals(&r, opts, forger(t, opts))
+			if len(r.errs) != tc.errs {
+				t.Fatalf("%d failures, want %d:\n%s", len(r.errs), tc.errs, strings.Join(r.errs, "\n"))
+			}
+			if tc.errs > 0 && len(m.notes["pairwise-ada"]) != 0 {
+				t.Fatal("the erase without a valid token left the notes; the module of this case should have erased them")
+			}
+		})
+	}
+}
+
+// claimsOnly stands for a module that checks everything of a call token
+// at its clock now, but not its signature.
+func claimsOnly(next http.Handler, kid string, now func() time.Time) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		parts := strings.Split(token, ".")
+		if !ok || len(parts) != 3 || parts[2] == "" {
+			vosauth.Reject(w)
+			return
+		}
+		var header struct{ Alg, Typ, Kid string }
+		var claims struct {
+			Iss, Aud, Htm string
+			Path          string `json:"vos_path"`
+			Iat, Exp      int64
+		}
+		if !decodePart(parts[0], &header) || !decodePart(parts[1], &claims) {
+			vosauth.Reject(w)
+			return
+		}
+		at := now().Unix()
+		if header.Alg != "ES256" || header.Typ != "vos-call+jwt" || header.Kid != kid ||
+			claims.Iss != refIssuer || claims.Aud != "ref" || claims.Htm != r.Method || claims.Path != r.URL.RequestURI() ||
+			claims.Iat > at || claims.Exp <= at {
+			vosauth.Reject(w)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func decodePart(part string, v any) bool {
+	b, err := base64.RawURLEncoding.DecodeString(part)
+	return err == nil && json.Unmarshal(b, v) == nil
 }
 
 // recorder is a reporter that keeps the failures.

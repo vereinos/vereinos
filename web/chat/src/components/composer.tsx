@@ -43,6 +43,9 @@ export function Composer({ conversation }: { conversation: number }) {
   const uploading = files.some((f) => f.status === 'queued' || f.status === 'uploading');
   const ready = files.some((f) => f.status === 'done');
   const failed = files.filter((f) => f.status === 'error');
+  // One line about the files at most: a failed one blocks sending anyway,
+  // so it outranks the wait; the chips show the progress.
+  const fileLine = failed.length > 0 ? 'failed' : uploading ? 'wait' : null;
 
   // Opening a conversation puts the cursor here.
   useEffect(() => {
@@ -92,8 +95,7 @@ export function Composer({ conversation }: { conversation: number }) {
     !touch && `${ids}-hint`,
     count >= COUNTER_FROM && `${ids}-counter`,
     error && `${ids}-error`,
-    uploading && `${ids}-wait`,
-    failed.length > 0 && `${ids}-failed`,
+    fileLine && `${ids}-${fileLine}`,
   ]
     .filter(Boolean)
     .join(' ');
@@ -144,12 +146,12 @@ export function Composer({ conversation }: { conversation: number }) {
           <SendHorizontal aria-hidden="true" />
         </Button>
       </div>
-      {uploading && (
+      {fileLine === 'wait' && (
         <p id={`${ids}-wait`} className="text-body-small text-on-surface-variant px-1">
           {t('files.wait')}
         </p>
       )}
-      {failed.length > 0 && (
+      {fileLine === 'failed' && (
         <p id={`${ids}-failed`} className="text-body-small text-error px-1" data-failed>
           {t(failed.some((f) => f.retry) ? 'files.failedRetry' : 'files.failed', { count: failed.length })}
         </p>
