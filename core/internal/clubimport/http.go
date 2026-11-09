@@ -201,13 +201,14 @@ func tooLargeOr(err error) error {
 	return errInvalidBody
 }
 
-// readTable reads the request with the fields of allowed and its file.
+// readTable reads the request with the fields of allowed and its file,
+// as XLSX or CSV.
 func readTable(w http.ResponseWriter, r *http.Request, allowed []string) (upload, *Table, error) {
 	up, err := readUpload(w, r, allowed)
 	if err != nil {
 		return up, nil, err
 	}
-	t, err := ReadCSV(up.file, up.sep)
+	t, err := ReadFile(up.file, up.sep)
 	return up, t, err
 }
 

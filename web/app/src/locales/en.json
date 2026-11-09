@@ -1134,7 +1134,7 @@
       "erasures": "Erasures across the core and the modules: what is still open and what happened.",
       "records": "Which data the core and the modules process, to print and download (Art. 30 GDPR).",
       "export": "Download the member list, roles, role assignments and club events as XLSX, CSV, JSON or iCalendar, with as few columns as possible.",
-      "import": "Take over a member list from a CSV file, with preview and list of errors."
+      "import": "Take over a member list from a CSV or Excel file (XLSX), with preview and list of errors."
     },
     "club": {
       "title": "Club",
@@ -2010,13 +2010,13 @@
     "file": {
       "title": "Choose a file",
       "intro": "Take over your member list from Excel, LibreOffice, OpenJVerein or an export of VereinOS. The first row of the file must hold the column headers.",
-      "label": "CSV file",
-      "hint": "At most 2 MiB, 5000 rows and 50 columns. The file stays in your browser; the core only checks it and does not store it.",
+      "label": "CSV or Excel file (XLSX)",
+      "hint": "At most 2 MiB, 5000 rows and 50 columns. Of an XLSX file the first sheet is read. The file stays in your browser; the core only checks it and does not store it.",
       "chosen": "Chosen: {{name}}",
       "erased": "If you erased someone on request, remove them from the file first. Otherwise the import creates them again, for example from an old list.",
       "again": "Choose the file once more. Separator and mapping are saved, the file is not.",
-      "required": "Choose a CSV file.",
-      "type": "Only CSV files (.csv) can be imported. In Excel: Save as → CSV.",
+      "required": "Choose a CSV or XLSX file.",
+      "type": "Only CSV and XLSX files (.csv, .xlsx) can be imported. Save other formats such as .xls or .ods as an Excel workbook (.xlsx) first.",
       "empty": "The file is empty.",
       "size": "The file is larger than 2 MiB. Split it into several files."
     },
@@ -2105,6 +2105,8 @@
       "too_many_columns": "The file has more than 50 columns. Delete columns you do not need.",
       "invalid_csv": "The file cannot be read as CSV. Check quotes and separators.",
       "invalid_csvLine": "The file cannot be read as CSV from row {{line}} on. Check quotes and separators.",
+      "invalid_xlsx": "The file cannot be read as XLSX. Is it damaged, protected with a password or an old .xls file? Save it again as .xlsx or CSV.",
+      "xlsx_too_large": "The XLSX file holds more data than the import reads. Delete other sheets or save the list as CSV.",
       "empty_file": "The file is empty.",
       "header_too_long": "A column header is longer than 100 characters.",
       "duplicate_header": "Two columns have the same header. Rename one of them.",

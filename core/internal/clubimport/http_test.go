@@ -1,6 +1,8 @@
 package clubimport
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -67,8 +69,8 @@ func (noCalendar) CountClubEvents(context.Context, string) (int, error) { return
 func (noCalendar) NewICS(io.Writer) *calendar.ICS                       { return nil }
 func (noCalendar) Location(string) *time.Location                       { return time.UTC }
 
-// A file of the own export imports into an empty register with the same
-// names, dates and status (acceptance 3).
+// A file of the own export, CSV or XLSX, imports into an empty register
+// with the same names, dates and status.
 func TestRoundTripWithExport(t *testing.T) {
 	src := newEnv(t)
 	left, future := year(-1)+"-06-30", year(1)+"-03-31"
@@ -85,9 +87,9 @@ func TestRoundTripWithExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	kind, _ := clubexport.KindOf(clubexport.KindMembers)
-	for _, sep := range []string{"%3B", "%2C"} {
-		t.Run(sep, func(t *testing.T) {
-			r := httptest.NewRequest("GET", clubexport.Prefix+"/members?format=csv&status=all&sep="+sep+"&columns="+strings.Join(kind.Columns, ","), nil)
+	for _, format := range []string{"csv&sep=%3B", "csv&sep=%2C", "xlsx"} {
+		t.Run(format, func(t *testing.T) {
+			r := httptest.NewRequest("GET", clubexport.Prefix+"/members?format="+format+"&status=all&columns="+strings.Join(kind.Columns, ","), nil)
 			r.Header.Set("X-Test-Account", admin)
 			r.Header.Set("X-Test-Fresh", "1")
 			rec := httptest.NewRecorder()
@@ -99,7 +101,7 @@ func TestRoundTripWithExport(t *testing.T) {
 
 			dst := newEnv(t)
 			p := dst.preview(form{file: file})
-			if len(p.Missing) != 0 || p.New != 4 || p.Invalid != 0 || len(p.Mapping) != 5 {
+			if len(p.Missing) != 0 || p.New != 4 || p.Invalid != 0 || len(p.Mapping) != 5 || (p.Sep == "") != (format == "xlsx") {
 				t.Fatalf("preview: %+v", p)
 			}
 			rec = dst.post(importPath, form{file: file, digest: p.Digest})
@@ -114,6 +116,57 @@ func TestRoundTripWithExport(t *testing.T) {
 				t.Fatalf("second import: %d %s", rec.Code, rec.Body)
 			}
 		})
+	}
+}
+
+// An XLSX file goes through preview and import like a CSV file: lines are
+// the row numbers of the sheet, the separator is empty and ignored.
+func TestXLSXUpload(t *testing.T) {
+	e := newEnv(t)
+	b := sheetBook(`<row r="2"><c t="inlineStr"><is><t>Vorname</t></is></c><c t="inlineStr"><is><t>Nachname</t></is></c><c t="inlineStr"><is><t>Eintritt</t></is></c></row>` +
+		`<row r="4"><c t="inlineStr"><is><t>Erika</t></is></c><c t="inlineStr"><is><t>Muster</t></is></c><c s="1"><v>43831</v></c></row>` +
+		`<row r="9"><c t="inlineStr"><is><t>Max</t></is></c><c t="inlineStr"><is><t>Muster</t></is></c><c t="inlineStr"><is><t>31.02.2024</t></is></c></row>`)
+	b.styles = testStyles
+	file := string(b.bytes(t))
+	p := e.preview(form{file: file, sep: ptr(",")})
+	if p.Sep != "" || p.New != 1 || p.Invalid != 1 || len(p.Errors) != 1 || p.Errors[0].Line != 9 || p.Errors[0].Field != FieldJoinedOn {
+		t.Fatalf("preview: %+v", p)
+	}
+	if fmt.Sprint(p.Sample) != "[[Erika Muster 2020-01-01] [Max Muster 31.02.2024]]" {
+		t.Fatalf("sample: %q", p.Sample)
+	}
+
+	b.sheet = strings.Replace(b.sheet, "31.02.2024", "29.02.2024", 1)
+	file = string(b.bytes(t))
+	if rec := e.importFile(form{file: file}); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"created":2,"skipped":0}` {
+		t.Fatalf("import: %d %s", rec.Code, rec.Body)
+	}
+	if got := e.register(); fmt.Sprint(got) != "[Erika Muster 2020-01-01  active Max Muster 2024-02-29  active]" {
+		t.Fatalf("register: %q", got)
+	}
+
+	// Limits as with CSV, and a broken file names only its code.
+	var big bytes.Buffer
+	zw := zip.NewWriter(&big)
+	w, _ := zw.CreateHeader(&zip.FileHeader{Name: "x", Method: zip.Store})
+	_, _ = w.Write(make([]byte, MaxFileSize))
+	_ = zw.Close()
+	if rec := e.post(previewPath, form{file: big.String()}); rec.Code != http.StatusRequestEntityTooLarge || errorCode(t, rec) != "too_large" {
+		t.Fatalf("large: %d %s", rec.Code, rec.Body)
+	}
+	var rows strings.Builder
+	rows.WriteString(`<row><c t="inlineStr"><is><t>Vorname</t></is></c></row>`)
+	for range MaxRows + 1 {
+		rows.WriteString(`<row><c t="inlineStr"><is><t>Erika</t></is></c></row>`)
+	}
+	if rec := e.post(previewPath, form{file: string(sheetBook(rows.String()).bytes(t))}); rec.Code != 422 || errorCode(t, rec) != CodeTooManyRows {
+		t.Fatalf("rows: %d %s", rec.Code, rec.Body)
+	}
+	broken := sheetBook(`<row><c t="inlineStr"><is><t>Erika Muster</t></is></c><c><v>Erika</v></c></row>`)
+	for _, path := range []string{previewPath, importPath} {
+		if rec := e.post(path, form{file: string(broken.bytes(t))}); rec.Code != 422 || strings.TrimSpace(rec.Body.String()) != `{"error":"invalid_xlsx"}` {
+			t.Fatalf("%s broken: %d %s", path, rec.Code, rec.Body)
+		}
 	}
 }
 

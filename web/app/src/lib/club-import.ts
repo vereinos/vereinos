@@ -1,5 +1,5 @@
 // The import of the member list (/api/v1/club-import, docs/import.md): a
-// wizard takes a CSV file, maps its columns to the fields of the register,
+// wizard takes a CSV or XLSX file, maps its columns to the fields of the register,
 // shows a preview with every error and imports after a fresh confirmation.
 // The file stays in the browser; "Later" keeps only step, separator and
 // mapping per account, so the desk can offer to continue (source
@@ -61,9 +61,18 @@ export function parseChoice(v: unknown): ImportChoice | null {
   return { step, sep: sep as Separator, mapping: out };
 }
 
+/** What the file input offers: CSV and XLSX by extension and media type. */
+export const FILE_ACCEPT =
+  '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+/** Whether a file is XLSX; the core reads it without a separator. */
+export function isXLSX(file: File): boolean {
+  return /\.xlsx$/i.test(file.name);
+}
+
 /** Why a file cannot be imported, before it is sent; undefined if it can. */
 export function fileProblem(file: File): 'type' | 'empty' | 'size' | undefined {
-  if (!/\.csv$/i.test(file.name)) return 'type';
+  if (!/\.(csv|xlsx)$/i.test(file.name)) return 'type';
   if (file.size === 0) return 'empty';
   if (file.size > MAX_FILE_SIZE) return 'size';
   return undefined;
@@ -188,7 +197,7 @@ async function send(path: string, form: FormData, signal?: AbortSignal, timeoutM
 
 function uploadForm(file: File, sep: Separator, mapping: Mapping | null, digest?: string): FormData {
   const form = new FormData();
-  if (sep !== '') form.append('sep', sep);
+  if (sep !== '' && !isXLSX(file)) form.append('sep', sep);
   if (mapping) form.append('mapping', JSON.stringify(mapping));
   if (digest) form.append('digest', digest);
   form.append('file', file, file.name);
@@ -248,7 +257,7 @@ export async function getSuggestStatus(signal?: AbortSignal): Promise<SuggestSta
  */
 export async function suggestMapping(file: File, sep: Separator, headerConfirmed: boolean, header: string[]): Promise<Mapping> {
   const form = new FormData();
-  if (sep !== '') form.append('sep', sep);
+  if (sep !== '' && !isXLSX(file)) form.append('sep', sep);
   if (headerConfirmed) form.append('header_confirmed', 'true');
   form.append('file', file, file.name);
   const data = await send('/members/suggestion', form, undefined, SUGGEST_TIMEOUT_MS);

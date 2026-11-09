@@ -1,0 +1,295 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"unicode"
+)
+
+const importPath = "/api/v1/club-import/members"
+
+// importFields are the target fields of the member import in the order of
+// the core (clubimport.Fields); maxImportFile is clubimport.MaxFileSize.
+var importFields = []string{"given_name", "family_name", "joined_on", "left_on", "status"}
+
+const maxImportFile = 2 << 20
+
+// importPreview is what vos reads of a preview. The cells of faulty rows
+// and the sample rows are not decoded: vos never shows cell contents, so
+// they cannot end up in the terminal's history.
+type importPreview struct {
+	Mapping  map[string]string `json:"mapping"`
+	Missing  []string          `json:"missing"`
+	Rows     int               `json:"rows"`
+	New      int               `json:"new"`
+	Existing int               `json:"existing"`
+	Invalid  int               `json:"invalid"`
+	Errors   []struct {
+		Line  int    `json:"line"`
+		Field string `json:"field"`
+		Code  string `json:"code"`
+	} `json:"errors"`
+	ErrorsTruncated bool   `json:"errors_truncated"`
+	Digest          string `json:"digest"`
+}
+
+// mapFlags collects the repeatable --map field=Column.
+type mapFlags []string
+
+func (m *mapFlags) String() string     { return strings.Join(*m, " ") }
+func (m *mapFlags) Set(v string) error { *m = append(*m, v); return nil }
+
+// importMembers runs `vos import members`: the same preview and import as
+// the import wizard of the web interface. It shows the mapping, the
+// summary and the errors by line, field and code, and imports only a file
+// without errors, after a fresh confirmation the core asks for.
+func (c *cli) importMembers(args []string) error {
+	set, flagURL := flags("import")
+	file := set.String("file", "", "CSV or XLSX file")
+	sep := set.String("sep", "", "CSV only: , ; or tab")
+	var mapArgs mapFlags
+	set.Var(&mapArgs, "map", "field=Column, repeatable")
+	dryRun := set.Bool("dry-run", false, "stop after the preview")
+	pos, err := parse(set, args, 1)
+	if err != nil {
+		return err
+	}
+	given := map[string]bool{}
+	set.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	switch {
+	case pos[0] != "members":
+		return usagef("import: unknown kind %q: want members", pos[0])
+	case *file == "":
+		return usagef("import: --file is required")
+	case given["sep"] && exportSeps[*sep] == "":
+		return usagef(`import: unknown separator %q: want ",", ";" or tab`, *sep)
+	}
+	overrides := map[string]string{}
+	for _, m := range mapArgs {
+		field, col, ok := strings.Cut(m, "=")
+		field = strings.TrimSpace(field)
+		switch {
+		case !ok:
+			return usagef("import: --map %q: want field=Column", m)
+		case !slices.Contains(importFields, field):
+			return usagef("import: unknown field %q in --map: want %s", field, strings.Join(importFields, ", "))
+		}
+		if _, twice := overrides[field]; twice {
+			return usagef("import: --map names %s twice", field)
+		}
+		overrides[field] = strings.TrimSpace(col)
+	}
+
+	data, err := readImportFile(*file)
+	if err != nil {
+		return err
+	}
+	cl, err := c.signedIn(*flagURL)
+	if err != nil {
+		return err
+	}
+	upload := formFile{field: "file", name: "members" + strings.ToLower(filepath.Ext(*file)), data: data}
+	form := func(mapping map[string]string, digest string) ([][2]string, error) {
+		var fields [][2]string
+		if given["sep"] {
+			fields = append(fields, [2]string{"sep", exportSeps[*sep]})
+		}
+		if mapping != nil {
+			b, err := json.Marshal(mapping)
+			if err != nil {
+				return nil, err
+			}
+			fields = append(fields, [2]string{"mapping", string(b)})
+		}
+		if digest != "" {
+			fields = append(fields, [2]string{"digest", digest})
+		}
+		return fields, nil
+	}
+	preview := func(mapping map[string]string) (*importPreview, error) {
+		fields, err := form(mapping, "")
+		if err != nil {
+			return nil, err
+		}
+		var p importPreview
+		if err := cl.upload(c.ctx, importPath+"/preview", fields, upload, &p); err != nil {
+			return nil, importError(err)
+		}
+		return &p, nil
+	}
+
+	// The core suggests a mapping; --map changes only the fields it names.
+	p, err := preview(nil)
+	if err != nil {
+		return err
+	}
+	if len(overrides) > 0 {
+		m := maps.Clone(p.Mapping)
+		if m == nil {
+			m = map[string]string{}
+		}
+		for field, col := range overrides {
+			if col == "" {
+				delete(m, field)
+			} else {
+				m[field] = col
+			}
+		}
+		if p, err = preview(m); err != nil {
+			return err
+		}
+	}
+	c.printPreview(p)
+
+	problems := len(p.Missing) > 0 || p.Invalid > 0
+	switch {
+	case *dryRun && problems:
+		return errors.New("the file cannot be imported like this; fix it or the mapping (--map)")
+	case *dryRun:
+		return nil
+	case problems:
+		return errors.New("nothing was imported; fix the file or the mapping (--map) first, --dry-run shows the preview only")
+	case p.New == 0:
+		fmt.Fprintln(c.stdout, "Nothing to import: the file has no new members.")
+		return nil
+	}
+
+	fields, err := form(p.Mapping, p.Digest)
+	if err != nil {
+		return err
+	}
+	var res struct {
+		Created int `json:"created"`
+		Skipped int `json:"skipped"`
+	}
+	if err := c.withReauth(cl, func() error { return cl.upload(c.ctx, importPath, fields, upload, &res) }); err != nil {
+		return importError(err)
+	}
+	fmt.Fprintf(c.stdout, "Imported: %d created, %d skipped (already in the register).\n", res.Created, res.Skipped)
+	return nil
+}
+
+// readImportFile reads at most one byte more than the core takes, so a
+// larger file fails here, before anything is sent.
+func readImportFile(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read %s: %w", path, err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxImportFile+1))
+	if err != nil {
+		return nil, fmt.Errorf("cannot read %s: %w", path, err)
+	}
+	if len(data) > maxImportFile {
+		return nil, fmt.Errorf("%s is larger than 2 MiB; split it into several files", path)
+	}
+	return data, nil
+}
+
+// printPreview writes the preview to stderr: the mapping, the required
+// fields without a column, the summary and the errors without contents.
+func (c *cli) printPreview(p *importPreview) {
+	w := c.stderr
+	fmt.Fprintln(w, "Columns:")
+	for _, f := range importFields {
+		col := "(none)"
+		if h := p.Mapping[f]; h != "" {
+			col = printable(h)
+		}
+		fmt.Fprintf(w, "  %-12s %s\n", f, col)
+	}
+	if len(p.Missing) > 0 {
+		missing := make([]string, len(p.Missing))
+		for i, f := range p.Missing {
+			missing[i] = printable(f)
+		}
+		fmt.Fprintf(w, "Required fields without a column: %s\n", strings.Join(missing, ", "))
+		fmt.Fprintf(w, "Rows: %d (not checked while a required field has no column)\n", p.Rows)
+		return
+	}
+	fmt.Fprintf(w, "Rows: %d (%d new, %d already in the register, %d with errors)\n", p.Rows, p.New, p.Existing, p.Invalid)
+	if len(p.Errors) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "Errors:")
+	for _, e := range p.Errors {
+		field := "(row)"
+		if e.Field != "" {
+			field = printable(e.Field)
+		}
+		fmt.Fprintf(w, "  line %-6d %-12s %s\n", e.Line, field, printable(e.Code))
+	}
+	if p.ErrorsTruncated {
+		fmt.Fprintf(w, "Only the first %d errors are listed.\n", len(p.Errors))
+	}
+}
+
+// printable replaces control characters, so a column header cannot steer
+// the terminal.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == unicode.ReplacementChar {
+			return '?'
+		}
+		return r
+	}, s)
+}
+
+// importFileErrors are the messages for a file the core refuses.
+var importFileErrors = map[string]string{
+	"invalid_xlsx":       "the file cannot be read as XLSX: it is damaged, encrypted or an old .xls file; save it again as .xlsx or CSV",
+	"xlsx_too_large":     "the XLSX file holds more data than the core reads; delete other sheets and formatting or save it as CSV",
+	"empty_file":         "the file is empty",
+	"too_many_rows":      "the file has more than 5000 rows; split it into several files",
+	"too_many_columns":   "the file has more than 50 columns; delete columns you do not need",
+	"header_too_long":    "a column header is longer than 100 characters",
+	"duplicate_header":   "two columns have the same header; rename one of them",
+	"invalid_csv":        "the file cannot be read as CSV; check quotes and the separator (--sep)",
+	"invalid_rows":       "the file has rows with errors; nothing was imported",
+	"mapping_incomplete": "a required field has no column; nothing was imported",
+}
+
+// importError turns the refusals of the import API into messages for
+// people; everything else goes to describe.
+func importError(err error) error {
+	var ae *apiError
+	if !errors.As(err, &ae) {
+		return err
+	}
+	switch {
+	case ae.status == http.StatusConflict && ae.code == "digest_mismatch":
+		return errors.New("the file or the member register changed since the preview; nothing was imported, run the command again")
+	case ae.status == http.StatusRequestEntityTooLarge:
+		return errors.New("the file is larger than 2 MiB; split it into several files")
+	case ae.status == http.StatusUnprocessableEntity && importFileErrors[ae.code] != "":
+		msg := importFileErrors[ae.code]
+		if line := ae.fields["line"]; line != "" {
+			msg += " (line " + printable(line) + ")"
+		}
+		return errors.New(msg)
+	case ae.status == http.StatusBadRequest && ae.code == "invalid" && len(ae.fields) > 0:
+		var parts []string
+		for _, f := range slices.Sorted(maps.Keys(ae.fields)) {
+			switch ae.fields[f] {
+			case "unknown":
+				parts = append(parts, f+": the file has no such column")
+			case "repeated":
+				parts = append(parts, f+": the column is mapped to another field too")
+			default:
+				parts = append(parts, f+": "+ae.fields[f])
+			}
+		}
+		return errors.New("--map does not fit the file (" + printable(strings.Join(parts, "; ")) + ")")
+	}
+	return err
+}

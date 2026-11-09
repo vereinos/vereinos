@@ -1,4 +1,4 @@
-// Package clubimport imports a member list from a CSV file into the
+// Package clubimport imports a member list from a CSV or XLSX file into the
 // member register (docs/import.md) and keeps the state of the import
 // wizard per account, so "Later" can offer to continue on the desk.
 //
@@ -276,6 +276,7 @@ type RowError struct {
 
 // Preview is what an import of a file with a mapping would do.
 type Preview struct {
+	// Sep is the separator of a CSV file, "" for XLSX.
 	Sep     string   `json:"sep"`
 	Header  []string `json:"header"`
 	Mapping Mapping  `json:"mapping"`
@@ -309,7 +310,11 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 	if fields := m.check(t.Header); len(fields) > 0 {
 		return nil, &ValidationError{Fields: fields}
 	}
-	p := &Preview{Sep: string(t.Sep), Header: t.Header, Mapping: m, Missing: m.Missing(), Rows: len(t.Rows),
+	sep := ""
+	if t.Sep != 0 {
+		sep = string(t.Sep)
+	}
+	p := &Preview{Sep: sep, Header: t.Header, Mapping: m, Missing: m.Missing(), Rows: len(t.Rows),
 		Errors: []RowError{}, Sample: [][]string{}}
 	if p.Missing == nil {
 		p.Missing = []string{}
