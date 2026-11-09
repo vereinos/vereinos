@@ -666,6 +666,21 @@ describe('refresh', () => {
 });
 
 describe('texts', () => {
+  it('sets translations as text, never as HTML', async () => {
+    const en = MESSAGES.en;
+    MESSAGES.en = { ...en, apps: '<b>Apps</b>' };
+    try {
+      stubFetch(() => json(DATA));
+      const bar = await mount({ core: CORE, current: 'imkerei', lang: 'en' });
+      $(bar, '.grid-btn')!.click();
+      expect($(bar, '.panel-title')?.textContent).toBe('<b>Apps</b>');
+      expect($(bar, '.grid-btn')?.getAttribute('aria-label')).toBe('<b>Apps</b>');
+      expect(bar.shadowRoot!.querySelector('b')).toBeNull();
+    } finally {
+      MESSAGES.en = en;
+    }
+  });
+
   it('de.json and en.json have the same keys', () => {
     expect(Object.keys(MESSAGES.en).sort()).toEqual(Object.keys(MESSAGES.de).sort());
     for (const lang of ['de', 'en'] as const) {
@@ -688,7 +703,7 @@ describe('texts', () => {
     }
     for (const n of bar.shadowRoot!.querySelectorAll('[aria-label]')) {
       const label = n.getAttribute('aria-label')!;
-      const known = [...messages].some((m) => new RegExp(`^${m.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\w+\}/g, '.+')}$`).test(label));
+      const known = [...messages].some((m) => new RegExp(`^${m.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\{\w+\}\}/g, '.+')}$`).test(label));
       expect(known, label).toBe(true);
     }
   });
