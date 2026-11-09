@@ -2,9 +2,12 @@ package ropa
 
 import (
 	"encoding/json"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 
+	"codeberg.org/oerm/vereinos/core/internal/i18n"
 	"codeberg.org/oerm/vereinos/core/internal/records"
 	"codeberg.org/oerm/vereinos/sdk/contracts"
 	"codeberg.org/oerm/vereinos/sdk/vosconform"
@@ -235,11 +238,11 @@ func TestMarkdownV1AndV2(t *testing.T) {
 			}
 			// The v1 module has none of the rows of v2; the core (v2) has
 			// them for each record.
-			label := labels[c.lang]["recipientCats"]
+			label := l(c.lang, "recipientCats")
 			if n, want := strings.Count(md, "| "+label+" |"), 2+len(records.Core.Records); n != want {
 				t.Errorf("%d rows %q, want %d (the records of the core and of the v2 module)", n, label, want)
 			}
-			if n := strings.Count(md, labels[c.lang]["v1"]); n != 1 {
+			if n := strings.Count(md, l(c.lang, "v1")); n != 1 {
 				t.Errorf("note on v1 %d times", n)
 			}
 		})
@@ -259,9 +262,9 @@ func TestMarkdownCore(t *testing.T) {
 	} {
 		t.Run(c.lang, func(t *testing.T) {
 			md := string(Markdown(testRegister(c.lang)))
-			l := labels[c.lang]
-			start := strings.Index(md, "## "+l["core"]+"\n")
-			end := strings.Index(md, "## "+l["module"]+": ")
+			lbl := func(key string) string { return l(c.lang, key) }
+			start := strings.Index(md, "## "+lbl("core")+"\n")
+			end := strings.Index(md, "## "+lbl("module")+": ")
 			if start < 0 || end < start {
 				t.Fatalf("no core section in\n%s", md)
 			}
@@ -272,15 +275,15 @@ func TestMarkdownCore(t *testing.T) {
 					t.Errorf("push_subscriptions without %q:\n%s", want, push)
 				}
 			}
-			if !strings.Contains(push, "| "+l["recipientCats"]+" | "+l["cat:third_party"]+" |") {
+			if !strings.Contains(push, "| "+lbl("recipientCats")+" | "+label(c.lang, "category", "third_party")+" |") {
 				t.Errorf("push_subscriptions without its category:\n%s", push)
 			}
-			for _, bad := range []string{l["moduleToms"], l["v1"]} {
+			for _, bad := range []string{lbl("moduleToms"), lbl("v1")} {
 				if strings.Contains(core, bad) {
 					t.Errorf("core section has %q", bad)
 				}
 			}
-			if n := strings.Count(core, "| "+l["transfers"]+" | "+l["nothing"]+" |"); n != len(records.Core.Records)-2 {
+			if n := strings.Count(core, "| "+lbl("transfers")+" | "+lbl("nothing")+" |"); n != len(records.Core.Records)-2 {
 				t.Errorf("%d records without transfer, want %d", n, len(records.Core.Records)-2)
 			}
 		})
@@ -333,16 +336,52 @@ func TestMarkdownV2Details(t *testing.T) {
 	})
 }
 
-// TestLabelsInBothLanguages: every label exists in German and English.
+// TestLabelsInBothLanguages: every fixed text Markdown asks for, each
+// status of a missing module and each measure of the core exists in German
+// and English itself, without fallback.
 func TestLabelsInBothLanguages(t *testing.T) {
+	src, err := os.ReadFile("markdown.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, m := range regexp.MustCompile(`l\(lang, "([^"]+)"\)|\{"(\w+)", (?:c|rec|dpo)\b`).FindAllStringSubmatch(string(src), -1) {
+		keys = append(keys, m[1]+m[2])
+	}
+	if len(keys) < 30 {
+		t.Fatalf("only %d keys found in markdown.go: %v", len(keys), keys)
+	}
+	for _, s := range []string{StatusUnreachable, StatusInvalid, StatusTooLarge} {
+		keys = append(keys, "status."+s)
+	}
+	for _, k := range tomKeys {
+		keys = append(keys, "core_toms."+k)
+	}
 	for _, lang := range Languages {
-		for _, other := range Languages {
-			for k := range labels[lang] {
-				if labels[other][k] == "" {
-					t.Errorf("label %q in %s but not in %s", k, lang, other)
-				}
+		for _, k := range keys {
+			if !i18n.Has(lang, "ropa."+k) {
+				t.Errorf("%s: no text for ropa.%s", lang, k)
 			}
 		}
+	}
+}
+
+// TestTOMs: the measures of the core have their placeholder filled; the
+// last names the help page.
+func TestTOMs(t *testing.T) {
+	if len(toms) != len(tomKeys) {
+		t.Fatalf("%d measures, want %d", len(toms), len(tomKeys))
+	}
+	for i, m := range toms {
+		for _, lang := range Languages {
+			if s := m.In(lang); s == "" || strings.Contains(s, "{{") {
+				t.Errorf("measure %s in %s: %q", tomKeys[i], lang, s)
+			}
+		}
+	}
+	last := toms[len(toms)-1]
+	if !strings.Contains(last.De, HelpPath) || !strings.Contains(last.En, HelpPath) {
+		t.Errorf("last measure without %s: %+v", HelpPath, last)
 	}
 }
 
@@ -386,12 +425,12 @@ func TestLabelsOfTheEnums(t *testing.T) {
 	}
 	for _, lang := range Languages {
 		for _, c := range cats {
-			if labels[lang]["cat:"+c] == "" {
+			if !i18n.Has(lang, "ropa.enum.category."+c) {
 				t.Errorf("%s: no label for category %s", lang, c)
 			}
 		}
 		for _, g := range guards {
-			if labels[lang]["sg:"+g] == "" {
+			if !i18n.Has(lang, "ropa.enum.safeguard."+g) {
 				t.Errorf("%s: no label for safeguard %s", lang, g)
 			}
 		}
