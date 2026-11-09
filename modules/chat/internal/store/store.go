@@ -6,8 +6,8 @@
 // every table is STRICT, times are TEXT in UTC (RFC 3339 with fixed
 // milliseconds, so they compare as text), and an applied migration is
 // never edited (Open fails with ErrMigrationChanged). 0002 adds files,
-// 0003 muting and the time of the last notification; role binding comes
-// later as a further migration.
+// 0003 muting and the time of the last notification, 0004 the search
+// index (search.go); role binding comes later as a further migration.
 //
 // Writes go through a single connection, so writers queue in Go instead
 // of meeting SQLITE_BUSY; reads use a small pool of their own (WAL).

@@ -112,6 +112,15 @@ func Records(retention int) RecordsDoc {
 				Retention:           Text{De: "ab dem Senden", En: "from sending"},
 			},
 			{
+				ID: "messages.search", Storage: "messages_fts", Subjects: users, LegalBasis: membership,
+				Purpose:             Text{De: "Suche in den eigenen Gesprächen", En: "Searching one's own conversations"},
+				Recipients:          Text{De: "Mitglieder des Gesprächs (nur Treffer aus Gesprächen, in denen sie sind)", En: "Members of the conversation (only hits from conversations they are in)"},
+				RecipientCategories: []string{recipientInternal},
+				Categories:          Text{De: "Suchindex: Wörter der Nachrichtentexte, abgeleitet aus den Nachrichten; Suchbegriffe werden nicht gespeichert", En: "Search index: words of the message texts, derived from the messages; search terms are not stored"},
+				RetentionDays:       days(retention),
+				Retention:           Text{De: "abgeleitet aus Nachrichten, verschwindet mit ihnen: beim Bearbeiten, Löschen und mit der Frist der Nachricht in derselben Transaktion", En: "derived from messages, goes with them: on editing, deleting and with the period of the message, in the same transaction"},
+			},
+			{
 				ID: "attachments", Storage: "attachments", Purpose: coordination, Subjects: users, LegalBasis: membership,
 				Recipients:          Text{De: "Mitglieder des Gesprächs", En: "Members of the conversation"},
 				RecipientCategories: []string{recipientInternal},

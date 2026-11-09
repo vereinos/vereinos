@@ -80,7 +80,7 @@ func TestMigrations(t *testing.T) {
 	if err := s.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations`).Scan(&applied); err != nil {
 		t.Fatal(err)
 	}
-	if again := schema(s); again != first || applied != 3 {
+	if again := schema(s); again != first || applied != 4 {
 		t.Fatalf("reopen changed the schema (%d migrations)", applied)
 	}
 	_ = s.Close()
@@ -101,7 +101,7 @@ func TestMigrations(t *testing.T) {
 }
 
 // TestUpgrade: a database from before the files (only 0001) gets 0002
-// and 0003 on the next start and keeps its content; old memberships are
+// to 0004 on the next start and keeps its content; old memberships are
 // not muted and were never notified.
 func TestUpgrade(t *testing.T) {
 	ctx := context.Background()
@@ -134,7 +134,7 @@ func TestUpgrade(t *testing.T) {
 		(SELECT COUNT(*) FROM conversations)`).Scan(&applied, &accounts, &conversations); err != nil {
 		t.Fatal(err)
 	}
-	if applied != 3 || accounts != 2 || conversations != 1 {
+	if applied != 4 || accounts != 2 || conversations != 1 {
 		t.Fatalf("after upgrade: %d migrations, %d accounts, %d conversations", applied, accounts, conversations)
 	}
 	// The new tables work with the old rows.

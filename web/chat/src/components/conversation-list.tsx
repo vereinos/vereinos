@@ -1,4 +1,4 @@
-import { BellOff, SquarePen, Users } from 'lucide-react';
+import { BellOff, Search, SquarePen, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
@@ -30,6 +30,9 @@ export function ConversationList({ selected }: { selected: number | null }) {
         <h1 id="list-title" className="text-title-large me-auto">
           {t('list.title')}
         </h1>
+        <Button variant="ghost" size="icon" aria-label={t('search.open')} onClick={() => navigate('/suche')}>
+          <Search aria-hidden="true" />
+        </Button>
         <Button variant="ghost" size="icon" aria-label={t('list.new')} onClick={() => navigate('/neu')}>
           <SquarePen aria-hidden="true" />
         </Button>

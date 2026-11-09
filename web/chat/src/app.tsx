@@ -6,25 +6,37 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { ConversationList } from './components/conversation-list';
 import { ConversationView } from './components/conversation-view';
 import { NewConversation } from './components/new-conversation';
+import { SearchPanel } from './components/search';
 import { SessionPage } from './components/session-page';
 import { TopBar } from './components/top-bar';
 import { useChat } from './lib/context';
 import { EXPANDED, useMedia } from './lib/media';
 
-type Detail = { kind: 'none' } | { kind: 'conversation'; id: number } | { kind: 'new' };
+type Detail = { kind: 'none' } | { kind: 'conversation'; id: number } | { kind: 'new' } | { kind: 'search' };
 
 function detailOf(pathname: string): Detail | null {
   if (pathname === '/') return { kind: 'none' };
   if (pathname === '/neu') return { kind: 'new' };
+  if (pathname === '/suche') return { kind: 'search' };
   const m = matchPath('/c/:id', pathname);
   const id = Number(m?.params.id);
   if (m && Number.isSafeInteger(id) && id > 0) return { kind: 'conversation', id };
   return null;
 }
 
+/** Whether a key press goes into a field rather than to the page. */
+function typing(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+  );
+}
+
 /**
- * Routes: / list, /c/:id history, /neu choose a person. From 840 px on
- * (M3 "expanded") list and detail side by side, below that one of them.
+ * Routes: / list, /c/:id history (?m= jumps to a message), /neu choose a
+ * person, /suche search (?q=). From 840 px on (M3 "expanded") list and
+ * detail side by side, below that one of them; the search takes the place
+ * of the list. "/" outside fields and Ctrl/Cmd+K open the search.
  */
 export function App() {
   const { t } = useTranslation();
@@ -49,6 +61,22 @@ export function App() {
   useEffect(() => {
     store.setRoute(location.pathname);
   }, [store, location.pathname]);
+
+  const ready = state.phase === 'ready';
+  useEffect(() => {
+    if (!ready) return;
+    const onKey = (e: KeyboardEvent) => {
+      const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(e.target);
+      const k = e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+      if (!slash && !k) return;
+      e.preventDefault();
+      // On /suche already: the same address again moves the focus back into the field.
+      const open = location.pathname === '/suche';
+      navigateRef.current(open ? `/suche${location.search}` : '/suche', { replace: open });
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [ready, location.pathname, location.search]);
 
   const detail = detailOf(location.pathname);
   if (!detail) return <Navigate to="/" replace />;
@@ -77,8 +105,9 @@ export function App() {
       body = <SessionPage kind={state.phase} />;
       break;
     case 'ready': {
-      const showList = expanded || detail.kind === 'none';
-      const showDetail = expanded || detail.kind !== 'none';
+      const search = detail.kind === 'search';
+      const showList = expanded || detail.kind === 'none' || search;
+      const showDetail = expanded || (detail.kind !== 'none' && !search);
       body = (
         <div className="flex min-h-0 flex-1">
           {showList && (
@@ -86,15 +115,17 @@ export function App() {
               className={cn('flex min-h-0 flex-col', expanded ? 'border-outline-variant w-90 shrink-0 border-e' : 'flex-1')}
               data-pane="list"
             >
-              <ConversationList selected={detail.kind === 'conversation' ? detail.id : null} />
+              {search ? <SearchPanel /> : <ConversationList selected={detail.kind === 'conversation' ? detail.id : null} />}
             </aside>
           )}
           {showDetail && (
             <main className="flex min-h-0 min-w-0 flex-1 flex-col" data-pane="detail">
               {detail.kind === 'conversation' && <ConversationView id={detail.id} compact={!expanded} />}
               {detail.kind === 'new' && <NewConversation compact={!expanded} />}
-              {detail.kind === 'none' && (
-                <p className="text-body-large text-on-surface-variant m-auto p-4">{t('list.choose')}</p>
+              {(detail.kind === 'none' || search) && (
+                <p className="text-body-large text-on-surface-variant m-auto p-4">
+                  {t(search ? 'search.choose' : 'list.choose')}
+                </p>
               )}
             </main>
           )}

@@ -153,6 +153,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Sammeljob Imkerei-Karte, SDK-Testpaket, Chat-Dateien – 759f371 – Zugang (Chat /vos über sdk/vosauth.CallGuard mit IssuerFrom; Konformtest prüft Ablehnung gefälschter Token), Deployment (Dockerignore-Ausschlüsse für vosauthtest/fakecore, Wächter-Test)
 - [ ] KI-Gateway Teil c: Zuordnungsvorschlag im Import – 0bba145 – Nutzerdaten (Überschriften der Importdatei an den KI-Anbieter nur pseudonymisiert; ohne Kopfzeilen-Bestätigung alle unbekannten als Platzhalter; members.NamesIn nur im Speicher; Prüfprotokoll ai.call)
 - [ ] Stand-Datei (#18) – ff8acad – Zugang und Rechte (access.go, core.roles.read für /api/v1/stand)
+- [ ] Chat-Suche – eb15d1e – Nutzerdaten (Suchindex, Löschwege im Chat)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -255,7 +256,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Chat Teil 3b-ii: Ungelesen-Summe in der oberen Leiste – Kern-Vertrag `POST /api/v1/module/counters` (`core.counters.write`, `provides.counters: ["chat"]`, bis 500 `{subject, unread}` je Aufruf, immer 202 mit Mindestzeit, nur eigene Pseudonyme, 7 Tage), Kern-Paket nach Vorbild `tiles`, SDK-Doku/Schema; Chat meldet höchstens alle 5 s je Konto bei Änderung (Entwurf in factory/jobs/chat-ungelesen-e20b/spec.md, „Später“) (job chat-zaehler-948c)
 - [x] Chat: Folgen aus chat-zaehler-948c (niedrig) – `confirmed` in `internal/counter` vergisst Kennungen mit 0 bzw. gelöschte Konten nicht (im vollen Durchlauf zurücksetzen); `context canceled` beim Herunterfahren nicht als ERROR loggen; `Retry-After` auch als HTTP-Datum; Kern: `visible` je Konto im Aufruf merken statt je Treffer (Module mit `provides.rights`); Kriterium 11 von Hand (zwei Konten, Zähler in der Leiste, am besten auf der Test-VM); Abzeichen in offenem Chat-Tab aktualisieren (job sammel-chat-folgen-dd3a)
 - [ ] Chat: Rest aus chat-zaehler-948c – Kern: `visible` je Konto im Aufruf merken statt je Treffer (Module mit `provides.rights`); Kriterium 11 von Hand (zwei Konten, Zähler in der Leiste, am besten auf der Test-VM); Abzeichen im offenen Chat-Tab aktualisieren – braucht einen dokumentierten Auffrisch-Weg in `web/topbar`/`sdk/topbar.md` (`refresh()` oder Ereignis)
-- [~] Chat Teil 3c: Suche mit SQLite FTS5 in den eigenen Gesprächen (job chat-suche-a6a5)
+- [x] Chat Teil 3c: Suche mit SQLite FTS5 in den eigenen Gesprächen (job chat-suche-a6a5)
+Kleinkram Chat-Suche: Hinweis bei gelöschter Fundstelle nach Sprung; Pfeil hoch im Suchfeld; Hervorhebung nach 2,5 s
 - [ ] Chat Teil 3d: Gruppen aus Rollen und Abgleich bei Austritt bzw. Sperre
 - [ ] Chat: Einstellungen für Admins (Löschfrist, kürzere Frist je Gruppe, Kontingente)
 - [ ] Release: Images `codeberg.org/oerm/vereinos-chat` und `vereinos-imkerei` bauen und veröffentlichen (Mensch), bevor ein `.deb` sie im Katalog anbietet
