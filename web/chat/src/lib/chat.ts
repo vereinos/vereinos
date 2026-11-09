@@ -1,4 +1,5 @@
 import {
+  AROUND,
   api,
   ApiError,
   type Attachment,
@@ -34,6 +35,18 @@ export interface History {
   loaded: boolean;
   hasOlder: boolean;
   loadingOlder: boolean;
+  /**
+   * The history ends before the newest message: it was opened at a
+   * message from the search. New messages are not added until it reaches
+   * the newest again (loadNewer, loadLatest).
+   */
+  hasNewer: boolean;
+  loadingNewer: boolean;
+}
+
+/** A history that reaches the newest message. */
+function latest(messages: Message[]): History {
+  return { messages, loaded: true, hasOlder: messages.length >= PAGE, loadingOlder: false, hasNewer: false, loadingNewer: false };
 }
 
 /** A file picked for the next message of a conversation. */
@@ -331,21 +344,76 @@ export class ChatStore {
 
   private readonly historyLoading = new Set<number>();
 
+  /** Loads the newest page of conversation id; it replaces what is there. */
   async loadHistory(id: number) {
+    await this.loadExclusive(id, async () => latest((await api.messages(id)).messages));
+  }
+
+  /**
+   * Loads the history of conversation id around message m (AROUND on
+   * each side, m included), for a jump from the search.
+   */
+  async loadAround(id: number, m: number) {
+    await this.loadExclusive(id, async () => {
+      const [{ messages: upTo }, { messages: after }] = await Promise.all([
+        api.messagesBefore(id, m + 1, AROUND),
+        api.messagesAfter(id, m, AROUND),
+      ]);
+      return {
+        messages: [...upTo, ...after],
+        loaded: true,
+        hasOlder: upTo.length >= AROUND,
+        loadingOlder: false,
+        hasNewer: after.length >= AROUND,
+        loadingNewer: false,
+      };
+    });
+  }
+
+  /** Whether a history of conversation id is being loaded anew. */
+  historyBusy(id: number): boolean {
+    return this.historyLoading.has(id);
+  }
+
+  /** Runs one load of a whole history of id at a time; a failure leaves an empty one. */
+  private async loadExclusive(id: number, load: () => Promise<History>) {
     if (this.historyLoading.has(id)) return;
     this.historyLoading.add(id);
     try {
-      const { messages } = await api.messages(id);
-      this.setHistory(id, { messages, loaded: true, hasOlder: messages.length >= PAGE, loadingOlder: false });
+      this.setHistory(id, await load());
     } catch (e) {
       if (this.isUnauthorized(e)) return;
       if (e instanceof ApiError && e.status === 404) {
         this.forget(id);
         return;
       }
-      this.setHistory(id, { messages: [], loaded: true, hasOlder: false, loadingOlder: false });
+      this.setHistory(id, latest([]));
     } finally {
       this.historyLoading.delete(id);
+    }
+  }
+
+  /** Loads the messages after the last one of a history that ends before the newest. */
+  async loadNewer(id: number) {
+    const h = this.state.histories.get(id);
+    const last = h?.messages.at(-1);
+    if (!h || !last || !h.hasNewer || h.loadingNewer) return;
+    this.setHistory(id, { ...h, loadingNewer: true });
+    try {
+      const { messages } = await api.messagesAfter(id, last.id);
+      const cur = this.state.histories.get(id);
+      if (!cur) return;
+      const known = new Set(cur.messages.map((m) => m.id));
+      this.setHistory(id, {
+        ...cur,
+        messages: [...cur.messages, ...messages.filter((m) => !known.has(m.id))],
+        hasNewer: messages.length >= PAGE,
+        loadingNewer: false,
+      });
+    } catch (e) {
+      if (this.isUnauthorized(e)) return;
+      const cur = this.state.histories.get(id);
+      if (cur) this.setHistory(id, { ...cur, loadingNewer: false });
     }
   }
 
@@ -387,7 +455,9 @@ export class ChatStore {
       const m = await api.send(id, text, ids);
       this.drafts.delete(id);
       this.setUploads(id, (list) => list.filter((f) => !files.includes(f)));
-      this.addMessage(m);
+      // Far back in the history (from the search): the own message shows with the newest ones.
+      if (this.state.histories.get(id)?.hasNewer) void this.loadHistory(id);
+      else this.addMessage(m);
       return null;
     } catch (e) {
       if (this.isUnauthorized(e)) return 'not_signed_in';
@@ -555,8 +625,9 @@ export class ChatStore {
    */
   markRead(id: number) {
     const c = this.conversation(id);
-    const newest = this.state.histories.get(id)?.messages.at(-1);
-    if (!c || !newest || c.unread === 0 || newest.id <= c.last_read_message_id) return;
+    const h = this.state.histories.get(id);
+    const newest = h?.messages.at(-1);
+    if (!c || !h || !newest || h.hasNewer || c.unread === 0 || newest.id <= c.last_read_message_id) return;
     const wait = (this.readAt.get(id) ?? -Infinity) + READ_INTERVAL - this.now();
     if (wait > 0) {
       if (!this.readTimers.has(id)) {
@@ -587,7 +658,8 @@ export class ChatStore {
 
   private addMessage(m: Message) {
     const h = this.state.histories.get(m.conversation_id);
-    if (h && !h.messages.some((x) => x.id === m.id)) {
+    // A history that ends before the newest message gets it with loadNewer.
+    if (h && !h.hasNewer && !h.messages.some((x) => x.id === m.id)) {
       const messages = [...h.messages, m].sort((a, b) => a.id - b.id);
       this.setHistory(m.conversation_id, { ...h, messages });
     }
@@ -788,7 +860,7 @@ export class ChatStore {
     if (!cur) return;
     // Messages the new stream brought while this loaded.
     const later = cur.messages.filter((m) => m.id > newest);
-    this.setHistory(id, { ...cur, messages: [...fresh, ...later] });
+    this.setHistory(id, { ...cur, messages: [...fresh, ...later], hasNewer: false, loadingNewer: false });
   }
 
   /**

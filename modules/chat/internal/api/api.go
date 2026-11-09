@@ -46,6 +46,11 @@ const (
 	MaxMembers     = 1000
 	DefaultPage    = 50
 	MaxPage        = 200
+	// Hits of a search page.
+	DefaultSearchPage = 20
+	MaxSearchPage     = 50
+	// SearchTimeout bounds one search query.
+	SearchTimeout = 2 * time.Second
 )
 
 // Authenticator finds the subject of a request's session.
@@ -76,6 +81,8 @@ type Options struct {
 	Notify *notify.Sender
 	// Counter reports the sums of unread messages to the core; nil: none.
 	Counter *counter.Reporter
+	// SearchTimeout bounds one search query, default SearchTimeout.
+	SearchTimeout time.Duration
 }
 
 // API serves /api/v1.
@@ -104,6 +111,9 @@ func New(st *store.Store, hub *events.Hub, auth Authenticator, opts Options) *AP
 	}
 	if opts.QuotaBytes <= 0 {
 		opts.QuotaBytes = DefaultQuotaBytes
+	}
+	if opts.SearchTimeout <= 0 {
+		opts.SearchTimeout = SearchTimeout
 	}
 	return &API{
 		store: st, hub: hub, auth: auth, opts: opts,
@@ -135,6 +145,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.Handle("DELETE /api/v1/uploads/{id}", a.write(a.deleteUpload))
 	mux.Handle("GET /api/v1/files/{id}", a.read(a.getFile(false)))
 	mux.Handle("GET /api/v1/files/{id}/thumbnail", a.read(a.getFile(true)))
+	mux.Handle("GET /api/v1/search", a.read(a.search))
 	mux.Handle("GET /api/v1/events", a.read(func(w http.ResponseWriter, r *http.Request, subject string) {
 		a.hub.Serve(w, r, subject)
 	}))

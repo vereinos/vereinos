@@ -30,7 +30,8 @@ const ERRORS = new Set([
  * uploaded, and a file that failed must be removed or tried again first,
  * so none is left out unnoticed. A failed send keeps text and files.
  */
-export function Composer({ conversation }: { conversation: number }) {
+/** focusOnOpen: false when the conversation opens at a message from the search, which gets the focus. */
+export function Composer({ conversation, focusOnOpen = true }: { conversation: number; focusOnOpen?: boolean }) {
   const { t } = useTranslation();
   const [state, store] = useChat();
   const [text, setText] = useState(() => store.draft(conversation));
@@ -49,7 +50,7 @@ export function Composer({ conversation }: { conversation: number }) {
 
   // Opening a conversation puts the cursor here.
   useEffect(() => {
-    field.current?.focus();
+    if (focusOnOpen) field.current?.focus();
   }, [conversation]);
 
   const count = length(text);
