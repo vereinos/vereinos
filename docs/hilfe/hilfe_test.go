@@ -22,7 +22,7 @@ var required = map[string][]string{
 	"backup":                   {"schluessel", "aufbewahren", "zeitplan", "jetzt-sichern", "stand", "wiederherstellen"},
 	"domain":                   {"dns", "warten", "zertifikat", "pausiert"},
 	"e-mail":                   {"verschluesselung", "anbieter", "test", "fehler"},
-	"ki":                       {"dienst", "ort", "drittland", "auftragsverarbeitung", "schluessel", "test"},
+	"ki":                       {"dienst", "ort", "drittland", "auftragsverarbeitung", "schluessel", "test", "import"},
 	"konfiguration":            {"config-set", "public-url", "umgebung", "neustart"},
 	"module":                   {"verbinden", "zustaende", "verbrauch", "anmeldung", "installieren", "nach-dem-installieren", "entfernen"},
 	"verarbeitungsverzeichnis": {"inhalt", "fehlende-module", "verantwortlicher", "herunterladen", "ergaenzen"},

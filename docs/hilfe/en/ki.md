@@ -42,3 +42,11 @@ The test sends a fixed text without personal data to the saved service. With a p
 - **Cannot be reached or error:** Address, model or key are wrong, or the service refuses, for example because the credit is used up.
 - **Unexpected answer:** The service answered, but not as expected. Check the model.
 - **Key cannot be read:** After reinstalling without the old keys. Enter it again and save.
+
+## Suggestion in the import {#import}
+
+If the task "Import: match the columns of a member list" is ticked, the import of the member list shows the button "Get a suggestion" in the step "Map the columns". Only the button sends anything to the AI: the column headers and, of at most 5 rows, only the shape of the values ("Anna" becomes `Aaaa`), never the values themselves.
+
+- **"The first line holds column headers":** Without the tick, VereinOS replaces every header it does not know by a placeholder; the AI then maps only by the shape of the values. With the tick, headers such as "Membership number" go out readable, so the AI recognises more. If the first line still looks like data (with a date, say), everything is replaced as before. VereinOS always replaces names of members in headers.
+- **"AI suggestion"** shows at every field the AI filled in, until you change it. Fields the AI does not name stay as they are. Check the mapping: only what you confirm with "Next", in the preview and when importing takes effect.
+- With no answer within 60 seconds, an error of the service or an unusable answer, the mapping stays unchanged; you then map the columns yourself.

@@ -218,6 +218,7 @@ type Register interface {
 	ImportKeys(ctx context.Context) (map[string]bool, error)
 	Import(ctx context.Context, by audit.Actor, ms []members.ImportMember, summary members.ImportSummary) (created, skipped int, err error)
 	Status(m members.Member) members.Status
+	NamesIn(ctx context.Context, texts []string) ([]string, error)
 }
 
 // Rights tells whether an account holds a right (roles.Service); the desk
@@ -234,14 +235,18 @@ type Options struct {
 	Logger *slog.Logger
 	// Now replaces time.Now; tests fix it.
 	Now func() time.Time
+	// Suggester asks the AI for a mapping; without it the suggestion is
+	// unavailable.
+	Suggester Suggester
 }
 
 // Service previews and runs imports and keeps the wizard states.
 type Service struct {
-	st      *store.Store
-	members Register
-	log     *slog.Logger
-	now     func() time.Time
+	st        *store.Store
+	members   Register
+	log       *slog.Logger
+	now       func() time.Time
+	suggester Suggester
 }
 
 // New returns a service on the options.
@@ -249,7 +254,7 @@ func New(opts Options) (*Service, error) {
 	if opts.Store == nil || opts.Members == nil {
 		return nil, errors.New("clubimport: store and members are required")
 	}
-	s := &Service{st: opts.Store, members: opts.Members, log: opts.Logger, now: opts.Now}
+	s := &Service{st: opts.Store, members: opts.Members, log: opts.Logger, now: opts.Now, suggester: opts.Suggester}
 	if s.log == nil {
 		s.log = slog.Default()
 	}

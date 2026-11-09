@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Upload } from 'lucide-react';
+import { Sparkles, Upload } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { Forbidden } from '@/components/forbidden';
+import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -16,6 +17,7 @@ import {
   deleteWizard,
   FIELDS,
   fileProblem,
+  getSuggestStatus,
   getWizard,
   hasRepeated,
   missingFields,
@@ -25,13 +27,17 @@ import {
   saveWizard,
   SEPARATORS,
   STEPS,
+  SUGGEST_ERRORS,
+  suggestMapping,
   type Field,
   type ImportChoice,
   type ImportResult,
   type Mapping,
   type Preview,
   type Separator,
+  type SuggestStatus,
 } from '@/lib/club-import';
+import { helpHref } from '@/lib/help';
 import { MEMBERS_PATH } from '@/lib/members';
 import { useApiError } from '@/lib/use-api-error';
 
@@ -78,6 +84,16 @@ const FILE_CODES = [
 
 type View = 'loading' | 'ready' | 'forbidden' | 'error';
 
+/** The country of the provider in the language of the page; 'local' is the club's own network. */
+function countryName(code: string, language: string, local: string): string {
+  if (code === 'local') return local;
+  try {
+    return new Intl.DisplayNames([language], { type: 'region', fallback: 'code' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 /** The cells of a row up to its last filled one. */
 function withoutTrailingEmpty(cells: string[]): string[] {
   let end = cells.length;
@@ -87,7 +103,8 @@ function withoutTrailingEmpty(cells: string[]): string[] {
 
 /**
  * The import wizard (/verwaltung/import): 1. a CSV file and its separator,
- * 2. a column per field (suggested by the core) with the first rows,
+ * 2. a column per field (suggested by the core) with the first rows; with
+ *    the AI set up, a button asks it for a suggestion that only prefills,
  * 3. the preview with every error; "Import" only without errors, after a
  * fresh confirmation. Every step has Back/Next, "Later" (stores step,
  * separator and mapping; the file must be chosen again) and "Not now"
@@ -95,7 +112,7 @@ function withoutTrailingEmpty(cells: string[]): string[] {
  * which stores nothing of it.
  */
 export function AdminImportPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const onError = useApiError();
   const { auth } = useAuth();
@@ -113,7 +130,25 @@ export function AdminImportPage() {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const ids = { file: useId(), fileHint: useId(), fileError: useId(), mappingError: useId(), errors: useId(), sample: useId() };
+  const [aiStatus, setAiStatus] = useState<SuggestStatus | null>(null);
+  // Settles once the status is known, so step 2 opens with the AI part in place.
+  const aiStatusLoaded = useRef<Promise<void>>(Promise.resolve());
+  // A neutral outcome of the AI, not an error.
+  const [aiNote, setAiNote] = useState('');
+  // Not part of the stored state: a person confirms it for each file.
+  const [headerConfirmed, setHeaderConfirmed] = useState(false);
+  const [aiFields, setAiFields] = useState<ReadonlySet<Field>>(new Set());
+  const [suggesting, setSuggesting] = useState(false);
+  const ids = {
+    file: useId(),
+    fileHint: useId(),
+    fileError: useId(),
+    mappingError: useId(),
+    errors: useId(),
+    sample: useId(),
+    ai: useId(),
+    aiConfirmHint: useId(),
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -137,10 +172,25 @@ export function AdminImportPage() {
     return () => controller.abort();
   }, [attempt, onError]);
 
+  // Without the AI, or if its status cannot be read, the wizard works as before.
+  useEffect(() => {
+    const controller = new AbortController();
+    aiStatusLoaded.current = getSuggestStatus(controller.signal).then(
+      (st) => {
+        if (!controller.signal.aborted) setAiStatus(st);
+      },
+      () => {
+        if (!controller.signal.aborted) setAiStatus(null);
+      },
+    );
+    return () => controller.abort();
+  }, [attempt]);
+
   const step = choice.step;
 
   function goToStep(next: number) {
     setMessage('');
+    setAiNote('');
     setChoice((c) => ({ ...c, step: next }));
   }
 
@@ -150,6 +200,7 @@ export function AdminImportPage() {
     busyRef.current = true;
     setBusy(true);
     setMessage('');
+    setAiNote('');
     try {
       await action();
     } finally {
@@ -182,6 +233,7 @@ export function AdminImportPage() {
     const f = e.target.files?.[0] ?? null;
     setFile(f);
     setPreview(null);
+    setHeaderConfirmed(false);
     setMessage('');
     const problem = f ? fileProblem(f) : undefined;
     setFileError(problem ? t(`clubImport.file.${problem}`) : '');
@@ -208,8 +260,10 @@ export function AdminImportPage() {
           if (!(stored && err instanceof ApiError && err.status === 400 && err.code === 'invalid')) throw err;
           p = await previewImport(file, choice.sep, null);
         }
+        await aiStatusLoaded.current;
         setPreview(p);
         setMappingError('');
+        setAiFields(new Set());
         setChoice((c) => ({ ...c, step: 1, mapping: p.mapping }));
       } catch (err) {
         failed(err);
@@ -254,6 +308,29 @@ export function AdminImportPage() {
       }
     });
 
+  /** The AI suggestion fills only the fields it names and marks them until they are changed. */
+  const suggest = () =>
+    run(async () => {
+      if (!file || !preview) return;
+      setSuggesting(true);
+      try {
+        const m = await suggestMapping(file, choice.sep, headerConfirmed, preview.header.filter((h) => h !== ''));
+        const fields = FIELDS.filter((f) => m[f]);
+        setMappingError('');
+        setChoice((c) => ({ ...c, mapping: { ...c.mapping, ...m } }));
+        setAiFields(new Set(fields));
+        if (fields.length === 0) setAiNote(t('clubImport.ai.nothing'));
+      } catch (err) {
+        if (err instanceof ApiError && (SUGGEST_ERRORS as readonly string[]).includes(err.code)) {
+          setMessage(t(`clubImport.ai.error.${err.code}`));
+        } else {
+          failed(err);
+        }
+      } finally {
+        setSuggesting(false);
+      }
+    });
+
   const later = () =>
     run(async () => {
       try {
@@ -277,6 +354,12 @@ export function AdminImportPage() {
   function setColumn(field: Field, header: string) {
     setMappingError('');
     setMessage('');
+    setAiFields((s) => {
+      if (!s.has(field)) return s;
+      const next = new Set(s);
+      next.delete(field);
+      return next;
+    });
     setChoice((c) => {
       const mapping: Mapping = { ...c.mapping };
       if (header) mapping[field] = header;
@@ -401,10 +484,59 @@ export function AdminImportPage() {
 
         {step === 1 && preview && (
           <>
+            {aiStatus?.available && (
+              <section aria-labelledby={ids.ai} className="flex flex-col gap-3 rounded-large bg-surface-container-low p-4" data-import-ai="">
+                <h2 id={ids.ai} className="text-title-medium">
+                  {t('clubImport.ai.title')}
+                </h2>
+                <p className="text-body-medium text-on-surface-variant" data-import-ai-recipient="">
+                  {t('clubImport.ai.hint', {
+                    recipient: aiStatus.recipient || aiStatus.host,
+                    host: aiStatus.host,
+                    country: countryName(aiStatus.country, i18n.language, t('clubImport.ai.localNetwork')),
+                  })}
+                  {aiStatus.thirdCountry && ` ${t('clubImport.ai.thirdCountry')}`}
+                </p>
+                <div className="flex flex-col gap-1">
+                  <label className={optionClass}>
+                    <input
+                      type="checkbox"
+                      name="vos-import-header-confirmed"
+                      checked={headerConfirmed}
+                      onChange={(e) => setHeaderConfirmed(e.target.checked)}
+                      aria-describedby={ids.aiConfirmHint}
+                      className="size-5 shrink-0 accent-primary"
+                    />
+                    {t('clubImport.ai.headerConfirmed')}
+                  </label>
+                  <p id={ids.aiConfirmHint} className="text-body-medium text-on-surface-variant">
+                    {t('clubImport.ai.headerConfirmedHint')}
+                  </p>
+                </div>
+                <div className="flex max-w-full flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className={wrapButtonClass}
+                    aria-disabled={busy || undefined}
+                    aria-busy={suggesting || undefined}
+                    onClick={() => void suggest()}
+                  >
+                    <Sparkles aria-hidden="true" />
+                    {suggesting ? t('clubImport.ai.suggesting') : t('clubImport.ai.suggest')}
+                  </Button>
+                </div>
+                <p aria-live="polite" aria-atomic="true" className="text-body-medium text-on-surface-variant empty:hidden" data-import-ai-note="">
+                  {aiNote}
+                </p>
+                <HelpLink href={helpHref('ki', 'import')}>{t('clubImport.ai.help')}</HelpLink>
+              </section>
+            )}
             <div className="flex flex-col gap-4">
               {FIELDS.map((field) => {
                 const required = REQUIRED.includes(field);
                 const id = `vos-import-map-${field}`;
+                const byAI = aiFields.has(field);
                 return (
                   <div key={field} className="flex flex-col gap-1">
                     <label htmlFor={id} className="text-body-large">
@@ -416,6 +548,7 @@ export function AdminImportPage() {
                       name={id}
                       value={choice.mapping[field] ?? ''}
                       onChange={(e) => setColumn(field, e.target.value)}
+                      aria-describedby={byAI ? `${id}-ai` : undefined}
                       aria-required={required || undefined}
                       aria-invalid={(mappingError && required && !choice.mapping[field]) || undefined}
                       className={selectClass}
@@ -427,6 +560,12 @@ export function AdminImportPage() {
                         </option>
                       ))}
                     </select>
+                    {byAI && (
+                      <p id={`${id}-ai`} className="flex items-center gap-1 text-body-small text-on-surface-variant" data-import-ai-suggested="">
+                        <Sparkles aria-hidden="true" className="size-4 shrink-0" />
+                        {t('clubImport.ai.suggested')}
+                      </p>
+                    )}
                   </div>
                 );
               })}

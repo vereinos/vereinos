@@ -3,6 +3,7 @@ package members
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -172,5 +173,43 @@ func TestImportRollsBack(t *testing.T) {
 	}
 	if snapshot(t, st) != before {
 		t.Fatal("refused summary left members")
+	}
+}
+
+func TestNamesIn(t *testing.T) {
+	ctx := context.Background()
+	empty, _, _ := newService(t, 3, "2026-05-01")
+	if got, err := empty.NamesIn(ctx, []string{"Anna", "Vorname"}); err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("no members: %#v, %v", got, err)
+	}
+	svc, _, _ := newService(t, 3, "2026-05-01")
+	mustCreate(t, svc, "Anna-Lena", "von Müller", "2020-01-01")
+	left := mustCreate(t, svc, "Kai", "Kowalczyk", "2019-01-01")
+	if _, err := svc.Leave(ctx, testActor, left.ID, "2025-06-30"); err != nil {
+		t.Fatal(err)
+	}
+	mustCreate(t, svc, "Peter", "Schmidt", "2021-01-01")
+	for name, tc := range map[string]struct {
+		texts []string
+		want  []string
+	}{
+		"no texts":     {nil, []string{}},
+		"no match":     {[]string{"Vorname", "Nachname", "Eintritt"}, []string{}},
+		"case":         {[]string{"ANNA-LENA", "VON MÜLLER"}, []string{"Anna-Lena", "von Müller"}},
+		"inside":       {[]string{"Beitrag kowalczyk 2024"}, []string{"Kowalczyk"}},
+		"left members": {[]string{"Kai"}, []string{"Kai"}},
+		"once":         {[]string{"Peter", "peter", "Notiz Peter"}, []string{"Peter"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := svc.NamesIn(ctx, tc.texts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			slices.Sort(got)
+			slices.Sort(tc.want)
+			if got == nil || !slices.Equal(got, tc.want) {
+				t.Fatalf("NamesIn = %#v, want %#v", got, tc.want)
+			}
+		})
 	}
 }

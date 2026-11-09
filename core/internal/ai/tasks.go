@@ -79,10 +79,14 @@ var testTask = &task{
 // of them only the shape of each value goes out, never the value. Known
 // are values the caller knows to be personal (names of members, addresses);
 // they go out as placeholders wherever they occur in a header.
+// HeaderConfirmed tells that a person confirmed the first line holds
+// column headers; without it every header Suggest does not know goes out
+// as a placeholder.
 type MappingInput struct {
-	Header []string
-	Rows   [][]string
-	Known  []string
+	Header          []string
+	Rows            [][]string
+	Known           []string
+	HeaderConfirmed bool
 }
 
 // SampleRows is how many rows of a MappingInput count.
@@ -249,7 +253,9 @@ func mappingPrompt(input any, p *pseudo.Pseudonymizer) (prompt, error) {
 		req.TargetFields = append(req.TargetFields, field{f, fieldMeanings[f]})
 	}
 	rows := in.Rows[:min(len(in.Rows), SampleRows)]
-	data := headerIsData(in.Header, rows)
+	// Even a confirmed header line is checked: a person may tick the box
+	// for a file without one.
+	data := !in.HeaderConfirmed || headerIsData(in.Header, rows)
 	for i, h := range in.Header {
 		if h == "" {
 			continue

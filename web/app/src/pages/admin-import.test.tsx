@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { IMPORT_PATH, parseChoice, type ImportChoice } from '@/lib/club-import';
 import { MEMBERS_PATH } from '@/lib/members';
 import { deskBody } from '@/test/desk';
-import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, stubApi } from '@/test/render';
+import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, stubApi, unmountAll } from '@/test/render';
 import { stubWebAuthn } from '@/test/webauthn';
 
 const API = '/api/v1/club-import';
@@ -51,7 +51,7 @@ async function sent(init?: RequestInit): Promise<Sent> {
 function importApi(stored: ImportChoice | null = null, errors: unknown[] = []) {
   let confirmed = false;
   const state = { stored, puts: [] as unknown[], deletes: 0, previews: [] as Sent[], imports: [] as Sent[] };
-  const routes = {
+  const routes: Record<string, (init?: RequestInit) => Response | Promise<Response>> = {
     [`GET ${WIZARD}`]: () => jsonResponse(state.stored),
     [`PUT ${WIZARD}`]: (init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as ImportChoice;
@@ -412,5 +412,182 @@ describe('import wizard', () => {
     ]) {
       expect(parseChoice(bad)).toBeNull();
     }
+  });
+});
+
+const STATUS = `GET ${API}/suggestion`;
+const SUGGEST = `POST ${API}/members/suggestion`;
+const AVAILABLE = { available: true, recipient: 'Mistral AI SAS', host: 'api.mistral.ai', country: 'FR', third_country: false };
+
+/** The import API with the AI suggestion: status and an answer per request. */
+function aiApi(status: unknown, answer: (form: FormData) => Response | Promise<Response>) {
+  const api = importApi();
+  const requests: FormData[] = [];
+  api.routes[STATUS] = () => jsonResponse(status);
+  api.routes[SUGGEST] = async (init?: RequestInit) => {
+    const form = init?.body as FormData;
+    requests.push(form);
+    return answer(form);
+  };
+  return { api, requests };
+}
+
+const aiSection = (c: HTMLElement) => c.querySelector('[data-import-ai]');
+const mapped = (c: HTMLElement, f: string) => c.querySelector<HTMLSelectElement>(`select[name="vos-import-map-${f}"]`)?.value;
+const marked = (c: HTMLElement) =>
+  [...c.querySelectorAll('[data-import-ai-suggested]')].map((p) => p.id.replace(/^vos-import-map-(.*)-ai$/, '$1'));
+
+function allMapped(c: HTMLElement) {
+  return ['given_name', 'family_name', 'joined_on', 'left_on', 'status'].map((f) => mapped(c, f));
+}
+
+describe('AI suggestion in the import wizard', () => {
+  it('shows neither button nor hint without the AI and never calls it', async () => {
+    for (const status of [{ available: false, recipient: '', host: '', country: '', third_country: false }, null]) {
+      const { api, requests } = aiApi(status, () => jsonResponse({ mapping: {} }));
+      if (status === null) delete api.routes[STATUS];
+      const app = await toMapping(api);
+      expect(heading(app.container)).toBe('Spalten zuordnen');
+      expect(aiSection(app.container)).toBeNull();
+      expect(hasButton(app.container, 'Vorschlag holen')).toBe(false);
+      expect(app.text()).not.toContain('Beispielwerten');
+      expect(requests).toHaveLength(0);
+      unmountAll();
+    }
+  });
+
+  it('asks only on the button, fills only the named fields and marks them until changed', async () => {
+    const { api, requests } = aiApi(AVAILABLE, () => jsonResponse({ mapping: { given_name: 'Vorname', status: 'Bemerkung', left_on: 'Erfunden' } }));
+    const app = await toMapping(api);
+    const section = aiSection(app.container)!;
+    expect(section.textContent).toContain(
+      'Es werden nur Spaltenüberschriften und die Form von höchstens 5 Beispielwerten an Mistral AI SAS (api.mistral.ai, Frankreich) gesendet, keine Werte; Namen von Mitgliedern werden ersetzt.',
+    );
+    const box = section.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(box.checked).toBe(false);
+    expect(box.closest('label')?.textContent).toBe('Die erste Zeile enthält Spaltenüberschriften');
+    expect(section.textContent).toContain('Hakst du das an, gehen Überschriften lesbar an die KI');
+    expect(requests).toHaveLength(0);
+    expect(marked(app.container)).toEqual([]);
+
+    await click(button(app.container, 'Vorschlag holen'));
+    await flush();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.get('header_confirmed')).toBeNull();
+    expect((requests[0]!.get('file') as File).name).toBe('mitglieder.csv');
+    expect(requests[0]!.get('mapping')).toBeNull();
+    // Only the named fields with a header of the file; the rest stays.
+    expect([mapped(app.container, 'given_name'), mapped(app.container, 'family_name'), mapped(app.container, 'joined_on')]).toEqual([
+      'Vorname',
+      'Nachname',
+      'Eintritt',
+    ]);
+    expect(mapped(app.container, 'status')).toBe('Bemerkung');
+    expect(mapped(app.container, 'left_on')).toBe('');
+    expect(marked(app.container)).toEqual(['given_name', 'status']);
+    expect(app.container.querySelector('[data-import-ai-suggested]')?.textContent).toBe('Vorschlag der KI');
+    expect(app.container.querySelector('select[name="vos-import-map-status"]')?.getAttribute('aria-describedby')).toBe(
+      'vos-import-map-status-ai',
+    );
+
+    await select(app.container, 'status', '');
+    expect(marked(app.container)).toEqual(['given_name']);
+    // Nothing is stored or imported by the suggestion.
+    expect(api.state.puts).toHaveLength(0);
+    expect(api.state.imports).toHaveLength(0);
+
+    await act(async () => {
+      box.click();
+    });
+    await click(button(app.container, 'Vorschlag holen'));
+    await flush();
+    expect(requests[1]!.get('header_confirmed')).toBe('true');
+    // Confirmed as before: "Next" shows the preview with the mapping.
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    expect(heading(app.container)).toBe('Vorschau prüfen');
+    expect(api.state.previews.at(-1)?.mapping).toEqual({ ...SUGGESTED, status: 'Bemerkung' });
+  });
+
+  it('names the own network and a third country', async () => {
+    const { api } = aiApi({ available: true, recipient: '', host: '192.168.1.20:8080', country: 'local', third_country: false }, () =>
+      jsonResponse({ mapping: {} }),
+    );
+    const app = await toMapping(api);
+    expect(aiSection(app.container)?.textContent).toContain('an 192.168.1.20:8080 (192.168.1.20:8080, eigenes Netz) gesendet');
+    unmountAll();
+    const other = aiApi({ ...AVAILABLE, country: 'US', third_country: true }, () => jsonResponse({ mapping: {} }));
+    const app2 = await toMapping(other.api);
+    expect(aiSection(app2.container)?.textContent).toContain('Das Land liegt außerhalb von EU und EWR.');
+  });
+
+  it('shows a translated text for each error and leaves the mapping as it was', async () => {
+    const texts: Record<string, [number, string]> = {
+      ai_unavailable: [409, 'Die KI ist gerade nicht eingerichtet oder nicht für den Import freigegeben. Ordne die Spalten selbst zu.'],
+      ai_busy: [503, 'Die KI ist gerade ausgelastet. Versuche es gleich noch einmal oder ordne die Spalten selbst zu.'],
+      ai_timeout: [504, 'Die KI hat nicht rechtzeitig geantwortet. Versuche es noch einmal oder ordne die Spalten selbst zu.'],
+      ai_failed: [502, 'Die KI hat keinen brauchbaren Vorschlag geliefert. Ordne die Spalten selbst zu.'],
+    };
+    let code = 'ai_unavailable';
+    const { api } = aiApi(AVAILABLE, () => jsonResponse({ error: code }, texts[code]![0]));
+    const app = await toMapping(api);
+    await select(app.container, 'left_on', 'Bemerkung');
+    for (code of Object.keys(texts)) {
+      await click(button(app.container, 'Vorschlag holen'));
+      await flush();
+      expect(message(app.container)).toBe(texts[code]![1]);
+      expect(allMapped(app.container)).toEqual(['Vorname', 'Nachname', 'Eintritt', 'Bemerkung', '']);
+      expect(marked(app.container)).toEqual([]);
+    }
+  });
+
+  it('tells calmly, not as an error, when the AI found no column', async () => {
+    const { api } = aiApi(AVAILABLE, () => jsonResponse({ mapping: {} }));
+    const app = await toMapping(api);
+    await click(button(app.container, 'Vorschlag holen'));
+    await flush();
+    const note = app.container.querySelector('[data-import-ai-note]')!;
+    expect(note.textContent).toBe('Die KI hat keine passende Spalte gefunden. Die Zuordnung bleibt, wie sie ist.');
+    expect(note.getAttribute('aria-live')).toBe('polite');
+    expect(note.className).not.toContain('text-error');
+    expect(message(app.container)).toBe('');
+    expect(allMapped(app.container)).toEqual(['Vorname', 'Nachname', 'Eintritt', '', '']);
+    // The next action clears the note.
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    expect(app.container.querySelector('[data-import-ai-note]')).toBeNull();
+  });
+
+  it('opens the mapping only once the AI status is known', async () => {
+    let answer!: (r: Response) => void;
+    const { api } = aiApi(AVAILABLE, () => jsonResponse({ mapping: {} }));
+    api.routes[STATUS] = () => new Promise<Response>((resolve) => (answer = resolve));
+    stub(api);
+    const app = await renderApp({ path: IMPORT_PATH });
+    await flush();
+    await chooseFile(app.container, csv());
+    await click(button(app.container, 'Weiter'));
+    await flush();
+    expect(heading(app.container)).not.toBe('Spalten zuordnen');
+    await act(async () => answer(jsonResponse(AVAILABLE)));
+    await flush();
+    expect(heading(app.container)).toBe('Spalten zuordnen');
+    expect(aiSection(app.container)).not.toBeNull();
+  });
+
+  it('locks the button while the AI is asked', async () => {
+    let answer!: (r: Response) => void;
+    const { api, requests } = aiApi(AVAILABLE, () => new Promise<Response>((resolve) => (answer = resolve)));
+    const app = await toMapping(api);
+    await click(button(app.container, 'Vorschlag holen'));
+    const busy = button(app.container, 'Vorschlag wird geholt …');
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    await click(busy);
+    expect(requests).toHaveLength(1);
+    await act(async () => answer(jsonResponse({ mapping: { family_name: 'Bemerkung' } })));
+    await flush();
+    expect(button(app.container, 'Vorschlag holen').getAttribute('aria-disabled')).toBeNull();
+    expect(mapped(app.container, 'family_name')).toBe('Bemerkung');
   });
 });

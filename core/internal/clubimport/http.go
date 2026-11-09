@@ -40,6 +40,8 @@ func NewHandler(s *Service, authz access.Authorizer) (*Handler, error) {
 	}
 	h := &Handler{s: s, authz: authz, mux: http.NewServeMux()}
 	h.mux.HandleFunc("POST "+Prefix+"/members/preview", h.authorized(false, h.preview))
+	h.mux.HandleFunc("GET "+Prefix+"/suggestion", h.authorized(false, h.suggestionStatus))
+	h.mux.HandleFunc("POST "+Prefix+"/members/suggestion", h.authorized(false, h.suggestion))
 	h.mux.HandleFunc("POST "+Prefix+"/members", h.authorized(true, h.importMembers))
 	h.mux.HandleFunc("GET "+Prefix+"/wizard", h.authorized(false, h.wizard))
 	h.mux.HandleFunc("PUT "+Prefix+"/wizard", h.authorized(false, h.saveWizard))
@@ -73,20 +75,28 @@ func (h *Handler) authorized(fresh bool, next action) http.HandlerFunc {
 
 // upload is a read request: the file and the optional fields.
 type upload struct {
-	file    []byte
-	mapping Mapping
-	sep     rune
-	digest  string
+	file            []byte
+	mapping         Mapping
+	sep             rune
+	digest          string
+	headerConfirmed bool
 }
+
+// Optional form fields of preview and import, and of the suggestion.
+var (
+	tableFields   = []string{"mapping", "sep", "digest"}
+	suggestFields = []string{"sep", "header_confirmed"}
+)
 
 // errUploadTooLarge means the body or the file is over its limit.
 var errUploadTooLarge = errors.New("clubimport: upload too large")
 
 // readUpload reads the multipart body part by part with MultipartReader,
 // so nothing goes to a temporary file as with ParseMultipartForm. Fields:
-// file (required), mapping (JSON object field → header), sep and digest,
-// each at most once.
-func readUpload(w http.ResponseWriter, r *http.Request) (upload, error) {
+// file (required) and those named in allowed, out of mapping (JSON object
+// field → header), sep, digest and header_confirmed ("true" or ""); each
+// at most once.
+func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (upload, error) {
 	var up upload
 	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "multipart/form-data" {
 		return up, errUnsupportedMediaType
@@ -107,6 +117,9 @@ func readUpload(w http.ResponseWriter, r *http.Request) (upload, error) {
 			return up, tooLargeOr(err)
 		}
 		name := part.FormName()
+		if name != "file" && !slices.Contains(allowed, name) {
+			return up, errInvalidBody
+		}
 		if seen[name] {
 			return up, &ValidationError{Fields: map[string]string{name: CodeRepeated}}
 		}
@@ -141,6 +154,14 @@ func readUpload(w http.ResponseWriter, r *http.Request) (upload, error) {
 			}
 		case "digest":
 			up.digest = string(data)
+		case "header_confirmed":
+			switch string(data) {
+			case "true":
+				up.headerConfirmed = true
+			case "":
+			default:
+				return up, &ValidationError{Fields: map[string]string{name: CodeInvalid}}
+			}
 		default:
 			return up, errInvalidBody
 		}
@@ -180,9 +201,9 @@ func tooLargeOr(err error) error {
 	return errInvalidBody
 }
 
-// readTable reads the request and its file.
-func readTable(w http.ResponseWriter, r *http.Request) (upload, *Table, error) {
-	up, err := readUpload(w, r)
+// readTable reads the request with the fields of allowed and its file.
+func readTable(w http.ResponseWriter, r *http.Request, allowed []string) (upload, *Table, error) {
+	up, err := readUpload(w, r, allowed)
 	if err != nil {
 		return up, nil, err
 	}
@@ -191,7 +212,7 @@ func readTable(w http.ResponseWriter, r *http.Request) (upload, *Table, error) {
 }
 
 func (h *Handler) preview(w http.ResponseWriter, r *http.Request, _ access.Principal) {
-	up, t, err := readTable(w, r)
+	up, t, err := readTable(w, r, tableFields)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -208,7 +229,7 @@ func (h *Handler) preview(w http.ResponseWriter, r *http.Request, _ access.Princ
 // the preview still holds and no row has an error. A done import also
 // ends the stored wizard state.
 func (h *Handler) importMembers(w http.ResponseWriter, r *http.Request, p access.Principal) {
-	up, t, err := readTable(w, r)
+	up, t, err := readTable(w, r, tableFields)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -228,6 +249,39 @@ func (h *Handler) importMembers(w http.ResponseWriter, r *http.Request, p access
 		Created int `json:"created"`
 		Skipped int `json:"skipped"`
 	}{created, skipped})
+}
+
+// suggestionStatus tells the wizard whether to offer the AI suggestion
+// and whom it would send to.
+func (h *Handler) suggestionStatus(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	st, err := h.s.SuggestStatus(r.Context())
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+// suggestion asks the AI for a mapping of the file; nothing is stored. A
+// fresh session is not needed: the request is pseudonymized and changes
+// nothing, and the import asks for one anyway.
+func (h *Handler) suggestion(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	up, t, err := readTable(w, r, suggestFields)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	m, err := h.s.SuggestMapping(r.Context(), audit.Actor{Type: audit.ActorUser, ID: p.ID}, t, up.headerConfirmed)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if m == nil {
+		m = Mapping{}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Mapping Mapping `json:"mapping"`
+	}{m})
 }
 
 // wizard answers 200 with null while the account has no state: no state
@@ -315,11 +369,26 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusUnprocessableEntity, "mapping_incomplete", nil)
 	case errors.Is(err, ErrInvalidRows), errors.As(err, &merr):
 		writeError(w, http.StatusUnprocessableEntity, "invalid_rows", nil)
+	case errors.Is(err, ErrSuggestUnavailable):
+		writeError(w, http.StatusConflict, "ai_unavailable", nil)
+	case errors.Is(err, ErrSuggestBusy):
+		h.suggestFailed(w, r, http.StatusServiceUnavailable, "ai_busy")
+	case errors.Is(err, ErrSuggestTimeout):
+		h.suggestFailed(w, r, http.StatusGatewayTimeout, "ai_timeout")
+	case errors.Is(err, ErrSuggestFailed):
+		h.suggestFailed(w, r, http.StatusBadGateway, "ai_failed")
 	default:
 		// The errors of members and of the store name no values.
 		h.s.log.ErrorContext(r.Context(), "clubimport: request failed", "method", r.Method, "path", r.Pattern, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal", nil)
 	}
+}
+
+// suggestFailed logs a failed AI suggestion with its code only: the
+// audit entry ai.call holds the details.
+func (h *Handler) suggestFailed(w http.ResponseWriter, r *http.Request, status int, code string) {
+	h.s.log.WarnContext(r.Context(), "clubimport: AI suggestion failed", "code", code)
+	writeError(w, status, code, nil)
 }
 
 type errorJSON struct {

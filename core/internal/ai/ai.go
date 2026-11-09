@@ -154,6 +154,17 @@ func (s *Service) Run(ctx context.Context, by audit.Actor, taskID string, input 
 	return out, err
 }
 
+// Allowed reports whether a call of the task would go out: a provider is
+// set up, its API key can be decrypted and it allows the task. It sends
+// nothing and audits nothing.
+func (s *Service) Allowed(ctx context.Context, taskID string) bool {
+	if taskByID(taskID) == nil {
+		return false
+	}
+	r, _, err := s.ready(ctx)
+	return err == nil && slices.Contains(r.Tasks, taskID)
+}
+
 // TestResult is the outcome of Test.
 type TestResult struct {
 	// Model is the model that answered, as the provider names it, else

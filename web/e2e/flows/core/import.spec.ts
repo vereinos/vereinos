@@ -4,7 +4,9 @@ import { texts } from '../../src/i18n.ts';
 // The import wizard through its three steps up to the preview. The flow
 // neither imports (other flows count the members) nor stores the wizard
 // ("Later" would put a card on the desk of the other views); the preview
-// stores nothing.
+// stores nothing. The core of the run has no AI set up, so the AI status
+// and the suggestion are answered here (page.route): no AI service is
+// reached.
 const t = texts('app');
 
 const file = [
@@ -16,6 +18,12 @@ const file = [
 ].join('\r\n');
 
 test('Import', async ({ page, vos }) => {
+  await page.route('**/api/v1/club-import/suggestion', (route) =>
+    route.fulfill({ json: { available: true, recipient: 'Mistral AI SAS', host: 'api.mistral.ai', country: 'FR', third_country: false } }),
+  );
+  await page.route('**/api/v1/club-import/members/suggestion', (route) =>
+    route.fulfill({ json: { mapping: { given_name: 'Vorname', left_on: 'Austritt' } } }),
+  );
   await page.goto('/verwaltung/import');
   await expect(page.getByRole('heading', { level: 1, name: t('clubImport.file.title') })).toBeVisible();
   await expect(page.getByRole('radio', { name: t('clubImport.sep.auto') })).toBeChecked();
@@ -27,6 +35,11 @@ test('Import', async ({ page, vos }) => {
   await expect(page.getByRole('combobox', { name: new RegExp(`^${t('clubImport.field.given_name')}`) })).toHaveValue('Vorname');
   await expect(page.getByRole('combobox', { name: new RegExp(`^${t('clubImport.field.left_on')}`) })).toHaveValue('Austritt');
   await expect(page.getByRole('heading', { level: 2, name: t('clubImport.mapping.sampleTitle') })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: t('clubImport.ai.title') })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: t('clubImport.ai.headerConfirmed') })).not.toBeChecked();
+  await page.getByRole('checkbox', { name: t('clubImport.ai.headerConfirmed') }).check();
+  await page.getByRole('button', { name: t('clubImport.ai.suggest') }).click();
+  await expect(page.getByText(t('clubImport.ai.suggested'), { exact: true })).toHaveCount(2);
   await vos.check('Zuordnung');
 
   await page.getByRole('button', { name: t('clubImport.next'), exact: true }).click();
