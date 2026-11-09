@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Information about your stored data</title>
+<style>
+body{font-family:system-ui,sans-serif;line-height:1.5;max-width:52rem;margin:0 auto;padding:1.5rem;color:#1b1b1f;background:#fff}
+h1{font-size:1.6rem;margin:0 0 .25rem}h2{font-size:1.25rem;margin:2rem 0 .5rem;border-bottom:1px solid #c4c6d0;padding-bottom:.25rem}h3{font-size:1.05rem;margin:1.25rem 0 .5rem}
+table{border-collapse:collapse;width:100%;margin:.5rem 0}th,td{border:1px solid #c4c6d0;padding:.35rem .5rem;text-align:left;vertical-align:top}th{background:#f1f0f4}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:.25rem 1rem;margin:0}dt{font-weight:600}dd{margin:0}
+.record{border:1px solid #c4c6d0;border-radius:.5rem;padding:.75rem;margin:.5rem 0;break-inside:avoid}
+.transfer{margin:0 0 .5rem}.transfer:last-child{margin:0}
+.note{background:#f1f0f4;border-left:4px solid #45464f;padding:.5rem .75rem}code{overflow-wrap:anywhere}
+@media print{body{padding:0;max-width:none}h2{break-after:avoid}}
+</style>
+</head>
+<body>
+<h1>Information about your stored data</h1>
+<p>Access under Art. 15 GDPR</p>
+<dl>
+<dt>Club</dt><dd>Kleiner Verein</dd>
+<dt>Person</dt><dd>Bert Beispiel</dd>
+<dt>Created on</dt><dd>7 March 2026, 08:05 UTC</dd>
+</dl>
+<p>This report holds all data the core of VereinOS and the installed modules have stored about you. The data itself lies as files in the same ZIP file; this page explains what it is for and how long it is kept.</p>
+
+<h2>Overview</h2>
+<table>
+<thead><tr><th scope="col">Part</th><th scope="col">Status</th></tr></thead>
+<tbody>
+<tr><td>Core: basic data (account, membership, audit log)</td><td>complete</td></tr>
+</tbody>
+</table>
+<p class="note">No account – modules do not know this person. No module was asked.</p>
+
+<h2>Core: basic data (account, membership, audit log)</h2>
+<p>Data in the ZIP file:</p>
+<ul><li><code>core/person.json</code> (your data)</li><li><code>core/records.json</code> (record of processing activities)</li></ul>
+<h3>Processing activities</h3>
+<div class="record">
+<dl>
+<dt>Purpose</dt><dd>Membership administration</dd>
+<dt>Categories of data</dt><dd>Name</dd>
+<dt>Legal basis</dt><dd>Statutes</dd>
+<dt>Retention</dt><dd>10 years</dd>
+<dt>Recipients</dt><dd>Board</dd>
+<dt>Categories of recipients</dt><dd>Authorised persons in the club</dd>
+<dt>Transfers to third countries</dt><dd>None</dd>
+</dl>
+</div>
+
+
+
+
+<h2>Core: e-mail</h2>
+<p>The core keeps no sending log per person: it stores no e-mails to you and no recipient addresses. So there is no file for it. Changes to the setup of the club&#39;s mailbox are in the audit log (entries mail.*) in core/person.json.</p>
+<h3>Processing activities</h3>
+<div class="record">
+<dl>
+<dt>Purpose</dt><dd>Purpose e-mail</dd>
+<dt>Categories of data</dt><dd>Mailbox</dd>
+<dt>Legal basis</dt><dd>Art. 6(1)(f) GDPR</dd>
+<dt>Retention</dt><dd>until changed</dd>
+<dt>Recipients</dt><dd>nobody</dd>
+<dt>Categories of recipients</dt><dd>None</dd>
+<dt>Transfers to third countries</dt><dd>None</dd>
+</dl>
+</div>
+
+
+
+
+<h2>Your rights</h2>
+<p>You have the right to rectification (Art. 16 GDPR), erasure (Art. 17), restriction of processing (Art. 18), data portability (Art. 20) and to object (Art. 21). You can also lodge a complaint with a data protection supervisory authority (Art. 77).</p>
+<h2>Contact</h2>
+<p>Please send questions and requests to the board of the club Kleiner Verein.</p>
+
+</body>
+</html>
