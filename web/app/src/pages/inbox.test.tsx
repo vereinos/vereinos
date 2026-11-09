@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LANGUAGES } from '@/i18n';
+import { SOURCE_LANGUAGES } from '@/i18n';
 import { CONSENT_SOURCE, INBOX_PATH, parseConsent, parseInbox } from '@/lib/inbox';
 import { deskBody } from '@/test/desk';
 import { calls, click, flush, jsonResponse, renderApp, stubApi } from '@/test/render';
@@ -274,7 +274,7 @@ describe('inbox parsing and texts', () => {
     expect(() => parseConsent({ member: true })).toThrow();
   });
 
-  for (const language of LANGUAGES) {
+  for (const language of SOURCE_LANGUAGES) {
     it(`renders in ${language} without missing keys`, async () => {
       const missing: string[] = [];
       const i18nOptions = {

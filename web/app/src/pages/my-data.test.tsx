@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LANGUAGES } from '@/i18n';
+import { SOURCE_LANGUAGES } from '@/i18n';
 import { getExport, MY_DATA_PATH, parseExport } from '@/lib/data-export';
 import { goTo } from '@/lib/reload';
 import { calls, click, flush, jsonResponse, renderApp, rightsOnly, settingsButton, stubApi } from '@/test/render';
@@ -235,7 +235,7 @@ describe('my data page', () => {
   });
 
   it('has every text in German and English', async () => {
-    for (const language of LANGUAGES) {
+    for (const language of SOURCE_LANGUAGES) {
       stubApi({ routes: exportApi([() => jsonResponse(READY)]) });
       const app = await renderApp({ path: MY_DATA_PATH, settings: { scheme: 'system', language } });
       await flush();

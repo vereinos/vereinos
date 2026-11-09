@@ -4,7 +4,7 @@ import { BrowserRouter } from 'react-router';
 import { I18nextProvider } from 'react-i18next';
 import { applyTheme, DEFAULT_SEED } from '@vereinos/ui/theme';
 import { App } from './app';
-import { createI18n } from './i18n';
+import { createI18n, loadLanguage } from './i18n';
 import { loadCachedColor } from './lib/club';
 import { loadSettings, prefersDark, resolveMode } from './lib/settings';
 import { SettingsProvider } from './lib/settings-context';
@@ -15,15 +15,22 @@ const settings = loadSettings();
 // colour. SettingsProvider then asks the core for the club colour.
 applyTheme(loadCachedColor() ?? DEFAULT_SEED, resolveMode(settings.scheme, prefersDark()));
 document.documentElement.lang = settings.language;
+const i18n = createI18n(settings.language);
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <I18nextProvider i18n={createI18n(settings.language)}>
-      <BrowserRouter>
-        <SettingsProvider initial={settings}>
-          <App />
-        </SettingsProvider>
-      </BrowserRouter>
-    </I18nextProvider>
-  </StrictMode>,
-);
+function render() {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <I18nextProvider i18n={i18n}>
+        <BrowserRouter>
+          <SettingsProvider initial={settings}>
+            <App />
+          </SettingsProvider>
+        </BrowserRouter>
+      </I18nextProvider>
+    </StrictMode>,
+  );
+}
+
+// A language other than de and en is its own chunk: render once it is there,
+// so the first paint is not English. Should it fail, English stands in.
+loadLanguage(i18n, settings.language).then(render, render);

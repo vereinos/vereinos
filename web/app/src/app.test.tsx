@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
+import { OFFERED } from '@/i18n';
 import { STORAGE_KEY } from '@/lib/settings';
 import { setSystemDark } from '@/test/media';
 import { click, flush, jsonResponse, renderApp, settingsButton, stubApi } from '@/test/render';
@@ -173,6 +174,8 @@ describe('settings menu', () => {
     expect(text()).toContain('Willkommen');
 
     await click(settingsButton(container));
+    const offered = [...container.querySelectorAll<HTMLInputElement>('input[name="vos-language"]')].map((r) => r.value);
+    expect(offered).toEqual(OFFERED);
     await click(radio(container, 'vos-language', 'en'));
 
     expect(text()).toContain('Welcome');

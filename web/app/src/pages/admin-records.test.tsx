@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { LANGUAGES } from '@/i18n';
+import { SOURCE_LANGUAGES } from '@/i18n';
 import { RECORDS_PATH, downloadUrl, missingOf, recordsLang } from '@/lib/records';
 import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, stubApi } from '@/test/render';
 
@@ -212,7 +212,7 @@ describe('record of processing activities page', () => {
     expect(main(app.container).querySelector(`a[href="${RECORDS_PATH}"]`)?.textContent).toContain('Verarbeitungsverzeichnis');
   });
 
-  for (const language of LANGUAGES) {
+  for (const language of SOURCE_LANGUAGES) {
     it(`renders in ${language} without missing keys`, async () => {
       const missing: string[] = [];
       stubApi({ rights: rightsOnly('core.privacy.manage'), routes: { [`GET ${API}`]: () => jsonResponse(REGISTER) } });
