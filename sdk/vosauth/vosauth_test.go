@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
 )
 
 const vecDir = "../testdata/vos-call/"
@@ -97,14 +98,14 @@ const (
 
 func TestVerifyIDToken(t *testing.T) {
 	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
-	k := newKey(t, "k1")
-	other := newKey(t, "k1")
-	keys, err := vosauth.ParseJWKS(jwksOf(t, k))
+	k := vosauthtest.NewKey(t, "k1")
+	other := vosauthtest.NewKey(t, "k1")
+	keys, err := vosauth.ParseJWKS(vosauthtest.JWKS(k))
 	if err != nil {
 		t.Fatal(err)
 	}
 	valid := func() map[string]any {
-		return idClaims(issuer, client, "sub-a", "Anna", nonce, []string{"imkerei.staende.lesen"}, now)
+		return vosauthtest.IDClaims(issuer, client, "sub-a", "Anna", nonce, []string{"imkerei.staende.lesen"}, now)
 	}
 	with := func(key string, v any) map[string]any {
 		c := valid()
@@ -191,17 +192,17 @@ func TestVerifyIDToken(t *testing.T) {
 }
 
 func TestCacheRefetch(t *testing.T) {
-	k1 := newKey(t, "k1")
-	k2 := newKey(t, "k2")
+	k1 := vosauthtest.NewKey(t, "k1")
+	k2 := vosauthtest.NewKey(t, "k2")
 	var loads atomic.Int32
 	var serveK2 atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		loads.Add(1)
 		if serveK2.Load() {
-			_, _ = w.Write(jwksOf(t, k1, k2))
+			_, _ = w.Write(vosauthtest.JWKS(k1, k2))
 			return
 		}
-		_, _ = w.Write(jwksOf(t, k1))
+		_, _ = w.Write(vosauthtest.JWKS(k1))
 	}))
 	defer srv.Close()
 	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
@@ -258,8 +259,8 @@ func TestCacheRefetch(t *testing.T) {
 // at once, callers with an unknown kid share the one load, and the first
 // caller going away does not cancel it.
 func TestCacheConcurrent(t *testing.T) {
-	k1 := newKey(t, "k1")
-	k2 := newKey(t, "k2")
+	k1 := vosauthtest.NewKey(t, "k1")
+	k2 := vosauthtest.NewKey(t, "k2")
 	var loads atomic.Int32
 	var block atomic.Bool
 	started := make(chan struct{}, 1)
@@ -269,10 +270,10 @@ func TestCacheConcurrent(t *testing.T) {
 		if block.Load() {
 			started <- struct{}{}
 			<-release
-			_, _ = w.Write(jwksOf(t, k1, k2))
+			_, _ = w.Write(vosauthtest.JWKS(k1, k2))
 			return
 		}
-		_, _ = w.Write(jwksOf(t, k1))
+		_, _ = w.Write(vosauthtest.JWKS(k1))
 	}))
 	defer srv.Close()
 	defer func() {
@@ -344,38 +345,81 @@ func TestCacheConcurrent(t *testing.T) {
 	}
 }
 
+// issuerFunc is an IssuerFrom for the tests.
+type issuerFunc func(context.Context) (string, error)
+
+func (f issuerFunc) Get(ctx context.Context) (string, error) { return f(ctx) }
+
 func TestCallGuard(t *testing.T) {
 	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
-	k := newKey(t, "k1")
+	k := vosauthtest.NewKey(t, "k1")
 	keys := vosauth.KeySet{}
-	parsed, err := vosauth.ParseJWKS(jwksOf(t, k))
+	parsed, err := vosauth.ParseJWKS(vosauthtest.JWKS(k))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for kid, pub := range parsed {
 		keys[kid] = pub
 	}
-	reached := false
+	clock := func() time.Time { return now }
+	dynamic := issuerFunc(func(context.Context) (string, error) { return issuer, nil })
+	failing := issuerFunc(func(context.Context) (string, error) { return issuer, errors.New("discovery down") })
+	other := issuerFunc(func(context.Context) (string, error) { return "https://other.example", nil })
+	empty := issuerFunc(func(context.Context) (string, error) { return "", nil })
+	discovery := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"issuer": issuer})
+	}))
+	t.Cleanup(discovery.Close)
+	var reached bool
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true })
 	for _, tc := range []struct {
 		name  string
 		guard vosauth.CallGuard
 		ok    bool
 	}{
-		{"valid", vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: client, Now: func() time.Time { return now }}, true},
-		{"no keys", vosauth.CallGuard{Issuer: issuer, ModuleID: client, Now: func() time.Time { return now }}, false},
-		{"no issuer", vosauth.CallGuard{Keys: keys, ModuleID: client, Now: func() time.Time { return now }}, false},
-		{"other module", vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: "kasse", Now: func() time.Time { return now }}, false},
+		{"fixed issuer", vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: client, Now: clock}, true},
+		{"dynamic issuer", vosauth.CallGuard{Keys: keys, IssuerFrom: dynamic, ModuleID: client, Now: clock}, true},
+		{"issuer from discovery", vosauth.CallGuard{Keys: keys, IssuerFrom: vosauth.NewIssuer(discovery.URL, discovery.Client(), vosauth.IssuerOptions{}), ModuleID: client, Now: clock}, true},
+		{"error of Get", vosauth.CallGuard{Keys: keys, IssuerFrom: failing, ModuleID: client, Now: clock}, false},
+		{"dynamic issuer of another core", vosauth.CallGuard{Keys: keys, IssuerFrom: other, ModuleID: client, Now: clock}, false},
+		{"empty dynamic issuer", vosauth.CallGuard{Keys: keys, IssuerFrom: empty, ModuleID: client, Now: clock}, false},
+		{"both issuers", vosauth.CallGuard{Keys: keys, Issuer: issuer, IssuerFrom: dynamic, ModuleID: client, Now: clock}, false},
+		{"no issuer", vosauth.CallGuard{Keys: keys, ModuleID: client, Now: clock}, false},
+		{"no keys", vosauth.CallGuard{Issuer: issuer, ModuleID: client, Now: clock}, false},
+		{"no keys, dynamic issuer", vosauth.CallGuard{IssuerFrom: dynamic, ModuleID: client, Now: clock}, false},
+		{"other module", vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: "kasse", Now: clock}, false},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			reached = false
-			r := httptest.NewRequest("GET", "/vos/health", nil)
-			r.Header.Set("Authorization", "Bearer "+k.CallToken(t, issuer, client, "GET", "/vos/health", now))
-			w := httptest.NewRecorder()
-			tc.guard.Wrap(next).ServeHTTP(w, r)
-			if reached != tc.ok || (!tc.ok && w.Code != http.StatusUnauthorized) {
-				t.Fatalf("reached = %v, status %d", reached, w.Code)
+		for _, refused := range []bool{false, true} {
+			name := tc.name
+			if refused {
+				name += ", with Refused"
 			}
-		})
+			t.Run(name, func(t *testing.T) {
+				reached = false
+				var seen []string
+				if refused {
+					tc.guard.Refused = func(r *http.Request) { seen = append(seen, r.URL.Path) }
+				}
+				r := httptest.NewRequest("GET", "/vos/health", nil)
+				r.Header.Set("Authorization", "Bearer "+k.CallToken(t, issuer, client, "GET", "/vos/health", now))
+				w := httptest.NewRecorder()
+				tc.guard.Wrap(next).ServeHTTP(w, r)
+				if reached != tc.ok {
+					t.Fatalf("reached = %v, want %v", reached, tc.ok)
+				}
+				if tc.ok {
+					if len(seen) != 0 {
+						t.Fatalf("Refused called for a valid call: %v", seen)
+					}
+					return
+				}
+				if w.Code != http.StatusUnauthorized || w.Body.String() != vosauth.RejectBody || w.Header().Get("WWW-Authenticate") != "Bearer" {
+					t.Fatalf("refusal: %d %q %q", w.Code, w.Header().Get("WWW-Authenticate"), w.Body.String())
+				}
+				if want := map[bool]int{false: 0, true: 1}[refused]; len(seen) != want || (want == 1 && seen[0] != "/vos/health") {
+					t.Fatalf("Refused saw %v, want %d call with the path", seen, want)
+				}
+			})
+		}
 	}
 }

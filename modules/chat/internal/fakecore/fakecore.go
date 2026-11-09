@@ -1,14 +1,13 @@
 // Package fakecore is a stand-in for the VereinOS core in tests: an
-// httptest server with its own ES256 keys that serves the JWKS, the
-// discovery document, the token endpoint, the member directory, the
-// notification and the counter endpoint, and signs ID and call tokens
-// like the core does.
-// Only tests import it.
+// httptest server with its own ES256 keys (sdk/vosauth/vosauthtest) that
+// serves the JWKS, the discovery document, the token endpoint, the member
+// directory, the notification and the counter endpoint, and signs ID and
+// call tokens like the core does.
+// Only tests import it; sdk/vosauth/vosauthtest/guard_test.go keeps it
+// out of every program.
 package fakecore
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -19,15 +18,14 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
 )
 
 var b64 = base64.RawURLEncoding
 
 // Key is a signing key of the fake core.
-type Key struct {
-	Kid  string
-	Priv *ecdsa.PrivateKey
-}
+type Key = vosauthtest.Key
 
 type code struct {
 	challenge, redirectURI, idToken string
@@ -35,6 +33,7 @@ type code struct {
 
 // Core is the fake core.
 type Core struct {
+	t        testing.TB
 	Server   *httptest.Server
 	Issuer   string
 	ModuleID string
@@ -108,8 +107,8 @@ type Member struct {
 // of the server like in production.
 func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	t.Helper()
-	c := &Core{Issuer: issuer, ModuleID: moduleID, Secret: secret, codes: map[string]code{}}
-	c.keys = []Key{NewKey(t, "k-1")}
+	c := &Core{t: t, Issuer: issuer, ModuleID: moduleID, Secret: secret, codes: map[string]code{}}
+	c.keys = []Key{vosauthtest.NewKey(t, "k-1")}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /oidc/jwks", c.jwks)
 	mux.HandleFunc("GET /.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
@@ -126,16 +125,6 @@ func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	c.Server = httptest.NewServer(mux)
 	t.Cleanup(c.Server.Close)
 	return c
-}
-
-// NewKey returns a fresh P-256 key.
-func NewKey(t testing.TB, kid string) Key {
-	t.Helper()
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return Key{Kid: kid, Priv: priv}
 }
 
 // URL is the back channel address, the module's VOS_CORE_URL.
@@ -167,45 +156,9 @@ func (c *Core) jwks(w http.ResponseWriter, _ *http.Request) {
 	c.jwksFetches++
 	keys := append([]Key(nil), c.keys...)
 	c.mu.Unlock()
-	writeJSON(w, http.StatusOK, JWKS(keys...))
-}
-
-// JWKS returns the public JWKS of keys.
-func JWKS(keys ...Key) map[string]any {
-	var list []map[string]string
-	for _, k := range keys {
-		pub, err := k.Priv.PublicKey.Bytes()
-		if err != nil {
-			panic(err)
-		}
-		list = append(list, map[string]string{
-			"kty": "EC", "crv": "P-256", "use": "sig", "alg": "ES256", "kid": k.Kid,
-			"x": b64.EncodeToString(pub[1:33]), "y": b64.EncodeToString(pub[33:65]),
-		})
-	}
-	return map[string]any{"keys": list}
-}
-
-// Sign returns a compact JWS of claims with header, signed by key.
-func Sign(key Key, header, claims map[string]any) string {
-	h, err := json.Marshal(header)
-	if err != nil {
-		panic(err)
-	}
-	p, err := json.Marshal(claims)
-	if err != nil {
-		panic(err)
-	}
-	input := b64.EncodeToString(h) + "." + b64.EncodeToString(p)
-	sum := sha256.Sum256([]byte(input))
-	r, s, err := ecdsa.Sign(rand.Reader, key.Priv, sum[:])
-	if err != nil {
-		panic(err)
-	}
-	sig := make([]byte, 64)
-	r.FillBytes(sig[:32])
-	s.FillBytes(sig[32:])
-	return input + "." + b64.EncodeToString(sig)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(vosauthtest.JWKS(keys...))
 }
 
 // IDClaims returns the claims of an ID token for sub and nonce, issued at
@@ -219,17 +172,15 @@ func (c *Core) IDClaims(sub, nonce string, now time.Time) map[string]any {
 
 // IDToken signs claims as ID token with the first key.
 func (c *Core) IDToken(claims map[string]any) string {
+	c.t.Helper()
 	k := c.Key()
-	return Sign(k, map[string]any{"alg": "ES256", "typ": "JWT", "kid": k.Kid}, claims)
+	return k.Sign(c.t, k.IDHeader(), claims)
 }
 
 // CallToken returns a call token for method and target, issued at now.
 func (c *Core) CallToken(method, target string, now time.Time) string {
-	k := c.Key()
-	return Sign(k, map[string]any{"alg": "ES256", "typ": "vos-call+jwt", "kid": k.Kid}, map[string]any{
-		"iss": c.Issuer, "aud": c.ModuleID, "iat": now.Unix(), "exp": now.Add(time.Minute).Unix(),
-		"jti": "AAECAwQFBgcICQoLDA0ODw", "htm": method, "vos_path": target,
-	})
+	c.t.Helper()
+	return c.Key().CallToken(c.t, c.Issuer, c.ModuleID, method, target, now)
 }
 
 // IssueCode registers a code the token endpoint exchanges for idToken

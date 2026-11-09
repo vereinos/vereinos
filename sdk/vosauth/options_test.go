@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
 )
 
 // clock is a settable time for the tests.
@@ -36,8 +37,8 @@ func (c *clock) advance(d time.Duration) {
 // TestCacheRetryAfterError: after a failed load the next one comes after
 // RetryAfterError, after one that worked only after Refetch.
 func TestCacheRetryAfterError(t *testing.T) {
-	k1 := newKey(t, "k1")
-	k2 := newKey(t, "k2")
+	k1 := vosauthtest.NewKey(t, "k1")
+	k2 := vosauthtest.NewKey(t, "k2")
 	var loads atomic.Int32
 	var answer atomic.Int32 // 0: 503, 1: not JSON, 2: k1, 3: k1 and k2
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -48,9 +49,9 @@ func TestCacheRetryAfterError(t *testing.T) {
 		case 1:
 			_, _ = w.Write([]byte("<html>"))
 		case 2:
-			_, _ = w.Write(jwksOf(t, k1))
+			_, _ = w.Write(vosauthtest.JWKS(k1))
 		default:
-			_, _ = w.Write(jwksOf(t, k1, k2))
+			_, _ = w.Write(vosauthtest.JWKS(k1, k2))
 		}
 	}))
 	defer srv.Close()

@@ -1,6 +1,7 @@
 package vosauth
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -133,29 +134,56 @@ func Reject(w http.ResponseWriter) {
 
 // CallGuard lets a request through to next only with a valid call token
 // and answers every other one with Reject, before next can touch data.
-// keys == nil (the module does not know its issuer) refuses everything.
+// keys == nil (the module does not know its issuer) refuses everything,
+// and so does a guard with neither or both of Issuer and IssuerFrom.
 type CallGuard struct {
-	Keys     Keys
-	Issuer   string
+	Keys Keys
+	// Issuer is the fixed issuer call tokens must carry.
+	Issuer string
+	// IssuerFrom gives the issuer per request, such as *Issuer from the
+	// discovery document; an error refuses the call.
+	IssuerFrom interface {
+		Get(context.Context) (string, error)
+	}
 	ModuleID string
 	Now      func() time.Time
+	// Refused, if set, is called with each refused request before Reject,
+	// for a log line. It gets no reason: a log must not hold the token,
+	// the query or why it was refused.
+	Refused func(*http.Request)
 }
 
 // Wrap returns next behind the guard.
 func (g CallGuard) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if g.Keys == nil || g.Issuer == "" || g.ModuleID == "" {
-			Reject(w)
-			return
-		}
-		now := time.Now
-		if g.Now != nil {
-			now = g.Now
-		}
-		if _, err := VerifyCall(r, g.Keys, g.Issuer, g.ModuleID, now()); err != nil {
+		if !g.allowed(r) {
+			if g.Refused != nil {
+				g.Refused(r)
+			}
 			Reject(w)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (g CallGuard) allowed(r *http.Request) bool {
+	// The last term is true when both or neither of Issuer and IssuerFrom
+	// are set; exactly one must be.
+	if g.Keys == nil || g.ModuleID == "" || (g.Issuer == "") == (g.IssuerFrom == nil) {
+		return false
+	}
+	issuer := g.Issuer
+	if g.IssuerFrom != nil {
+		var err error
+		if issuer, err = g.IssuerFrom.Get(r.Context()); err != nil || issuer == "" {
+			return false
+		}
+	}
+	now := time.Now
+	if g.Now != nil {
+		now = g.Now
+	}
+	_, err := VerifyCall(r, g.Keys, issuer, g.ModuleID, now())
+	return err == nil
 }

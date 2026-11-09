@@ -17,6 +17,9 @@
 **/node_modules
 sdk/**/testdata
 sdk/**/*_test.go
+# Test keys and fake core: only tests use them (sdk/vosauth/vosauthtest/guard_test.go).
+sdk/vosauth/vosauthtest
+modules/chat/internal/fakecore
 packaging/notices/*_test.go
 packaging/sbom/*_test.go
 modules/chat/**/*_test.go

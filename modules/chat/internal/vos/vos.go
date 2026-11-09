@@ -68,13 +68,27 @@ func (h *Handler) Register(mux *http.ServeMux) {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if err := h.verify(r); err != nil {
-		// Only the path, never the query (it holds the subject), the token
-		// or the reason.
-		slog.InfoContext(r.Context(), "call token refused", "path", r.URL.Path)
-		vosauth.Reject(w)
-		return
+	h.guard().Wrap(http.HandlerFunc(h.serve)).ServeHTTP(w, r)
+}
+
+// guard checks the call token against the issuer and the JWKS of the
+// core before anything else.
+func (h *Handler) guard() vosauth.CallGuard {
+	g := vosauth.CallGuard{Keys: h.Keys, ModuleID: h.ModuleID, Now: h.Now, Refused: refused}
+	// A nil *Issuer stays a nil IssuerFrom, so the guard refuses.
+	if h.Issuer != nil {
+		g.IssuerFrom = h.Issuer
 	}
+	return g
+}
+
+// refused logs only the path, never the query (it holds the subject), the
+// token or the reason.
+func refused(r *http.Request) {
+	slog.InfoContext(r.Context(), "call token refused", "path", r.URL.Path)
+}
+
+func (h *Handler) serve(w http.ResponseWriter, r *http.Request) {
 	method, serve := http.MethodGet, http.HandlerFunc(nil)
 	switch path := r.URL.Path; {
 	case path == "/vos/health":
@@ -97,20 +111,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	serve(w, r)
-}
-
-// verify checks the call token of r against the issuer and the JWKS of
-// the core.
-func (h *Handler) verify(r *http.Request) error {
-	if h.Keys == nil || h.Issuer == nil || h.ModuleID == "" {
-		return vosauth.ErrInvalidToken
-	}
-	issuer, err := h.Issuer.Get(r.Context())
-	if err != nil {
-		return err
-	}
-	_, err = vosauth.VerifyCall(r, h.Keys, issuer, h.ModuleID, h.Now())
-	return err
 }
 
 // writeError answers with a code of vos-error.v1, never a reason in words.
