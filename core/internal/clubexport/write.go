@@ -7,57 +7,59 @@ import (
 	"encoding/json"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/roles"
 )
-
-// JSONFormat names the JSON form of the member list.
-const JSONFormat = "vereinos.members-export.v1"
 
 // maxLine is the most octets of a vCard line before folding (RFC 6350 3.2).
 const maxLine = 75
 
-// writer writes one format: begin once, member per member, end once.
+// row is one line of an export: a member, a role or an assignment.
+type row interface {
+	// text is the value of col in a cell of CSV or XLSX.
+	text(col string) string
+	// json is the value of col in JSON.
+	json(col string) any
+}
+
+// writer writes one format: begin once, row per row, end once.
 type writer interface {
 	begin() error
-	member(m members.Member, status members.Status) error
+	row(r row) error
 	end() error
 }
 
-// Stages of writeMembers at which an error happened; logs name them
-// instead of the error, which may name a member.
+// Stages of write at which an error happened; logs name them instead of
+// the error, which may name a person.
 const (
 	stageRead  = "read"
 	stageWrite = "write"
 )
 
-// writeMembers reads the members of req page by page and writes them to
-// out in the format of req; it never holds more than one page. It returns
-// how many members it wrote and, with an error, the stage it failed at.
-func (s *Service) writeMembers(ctx context.Context, out io.Writer, req Request, at time.Time) (int, string, error) {
+// write reads the rows of req page by page and writes them to out in the
+// format of req; it never holds more than one page. It returns how many
+// rows it wrote and, with an error, the stage it failed at.
+func (s *Service) write(ctx context.Context, out io.Writer, req Request, at time.Time) (int, string, error) {
 	buf := bufio.NewWriter(out)
 	wr := newWriter(buf, req, at)
 	if err := wr.begin(); err != nil {
 		return 0, stageWrite, err
 	}
 	n := 0
-	for offset := 0; ; offset += s.pageSize {
-		page, err := s.members.List(ctx, members.ListOptions{Status: req.Status, Limit: s.pageSize, Offset: offset})
-		if err != nil {
-			return n, stageRead, err
+	emit := func(r row) error {
+		if err := wr.row(r); err != nil {
+			return err
 		}
-		for _, m := range page {
-			if err := wr.member(m, s.members.Status(m)); err != nil {
-				return n, stageWrite, err
-			}
-			n++
-		}
-		if len(page) < s.pageSize {
-			break
-		}
+		n++
+		return nil
+	}
+	if stage, err := s.rows(ctx, req, emit); err != nil {
+		return n, stage, err
 	}
 	if err := wr.end(); err != nil {
 		return n, stageWrite, err
@@ -68,10 +70,73 @@ func (s *Service) writeMembers(ctx context.Context, out io.Writer, req Request, 
 	return n, "", nil
 }
 
+// rows reads the rows of the kind of req and hands each to emit; with an
+// error it returns the stage it failed at.
+func (s *Service) rows(ctx context.Context, req Request, emit func(row) error) (string, error) {
+	switch req.Kind.Key {
+	case KindRoles:
+		rs, err := s.roles.ListRoles(ctx)
+		if err != nil {
+			return stageRead, err
+		}
+		for _, r := range rs {
+			if err := emit(roleRow(r)); err != nil {
+				return stageWrite, err
+			}
+		}
+	case KindRoleAssignments:
+		for offset := 0; ; offset += s.pageSize {
+			page, err := s.roles.ListAssignments(ctx, s.pageSize, offset)
+			if err != nil {
+				return stageRead, err
+			}
+			for _, a := range page {
+				if err := emit(assignmentRow(a)); err != nil {
+					return stageWrite, err
+				}
+			}
+			if len(page) < s.pageSize {
+				break
+			}
+		}
+	default:
+		for offset := 0; ; offset += s.pageSize {
+			page, err := s.members.List(ctx, members.ListOptions{Status: req.Status, Limit: s.pageSize, Offset: offset})
+			if err != nil {
+				return stageRead, err
+			}
+			for _, m := range page {
+				if err := emit(memberRow{m: m, status: s.members.Status(m)}); err != nil {
+					return stageWrite, err
+				}
+			}
+			if len(page) < s.pageSize {
+				break
+			}
+		}
+	}
+	return "", nil
+}
+
+// count is the number of rows req will export at this moment.
+func (s *Service) count(ctx context.Context, req Request) (int, error) {
+	switch req.Kind.Key {
+	case KindRoles:
+		rs, err := s.roles.ListRoles(ctx)
+		return len(rs), err
+	case KindRoleAssignments:
+		return s.roles.CountAssignments(ctx)
+	default:
+		return s.members.Count(ctx, req.Status)
+	}
+}
+
 func newWriter(w *bufio.Writer, req Request, at time.Time) writer {
 	switch req.Format {
+	case FormatXLSX:
+		return newXLSXWriter(w, req.Kind.Key, req.Columns)
 	case FormatJSON:
-		return &jsonWriter{w: w, cols: req.Columns, at: at}
+		return &jsonWriter{w: w, kind: req.Kind, cols: req.Columns, at: at}
 	case FormatVCard:
 		return &vcardWriter{w: w, uid: slices.Contains(req.Columns, "id")}
 	default:
@@ -82,25 +147,99 @@ func newWriter(w *bufio.Writer, req Request, at time.Time) writer {
 	}
 }
 
-// value is the text of column col for m; "" for left_on while m has not
-// left.
-func value(m members.Member, status members.Status, col string) string {
+// memberRow is a member with its status on the day of the export.
+type memberRow struct {
+	m      members.Member
+	status members.Status
+}
+
+// text is "" for left_on while the member has not left.
+func (r memberRow) text(col string) string {
 	switch col {
 	case "given_name":
-		return m.GivenName
+		return r.m.GivenName
 	case "family_name":
-		return m.FamilyName
+		return r.m.FamilyName
 	case "joined_on":
-		return m.JoinedOn
+		return r.m.JoinedOn
 	case "left_on":
-		return m.LeftOn
+		return r.m.LeftOn
 	case "status":
-		return string(status)
+		return string(r.status)
 	case "id":
-		return m.ID
+		return r.m.ID
 	}
 	return ""
 }
+
+// json is null for left_on while the member has not left.
+func (r memberRow) json(col string) any {
+	if col == "left_on" && r.m.LeftOn == "" {
+		return nil
+	}
+	return r.text(col)
+}
+
+// roleRow is a role with its stored rights, like the role API: the
+// built-in admin has none stored.
+type roleRow roles.Role
+
+func (r roleRow) text(col string) string {
+	switch col {
+	case "id":
+		return r.ID
+	case "name":
+		return r.Name
+	case "builtin":
+		return strconv.FormatBool(r.Builtin)
+	case "rights":
+		return strings.Join(r.rights(), " ")
+	}
+	return ""
+}
+
+func (r roleRow) json(col string) any {
+	switch col {
+	case "builtin":
+		return r.Builtin
+	case "rights":
+		return r.rights()
+	}
+	return r.text(col)
+}
+
+// rights are the stored rights, sorted, never nil.
+func (r roleRow) rights() []string {
+	out := make([]string, len(r.Rights))
+	for i, right := range r.Rights {
+		out[i] = string(right)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// assignmentRow is a role held by an account, with the name of its member.
+type assignmentRow roles.Assignment
+
+func (r assignmentRow) text(col string) string {
+	switch col {
+	case "role_id":
+		return r.RoleID
+	case "role_name":
+		return r.RoleName
+	case "given_name":
+		return r.GivenName
+	case "family_name":
+		return r.FamilyName
+	case "member_id":
+		return r.MemberID
+	case "account_id":
+		return r.PrincipalID
+	}
+	return ""
+}
+
+func (r assignmentRow) json(col string) any { return r.text(col) }
 
 // csvWriter writes UTF-8 with a byte order mark (Excel needs it to read
 // UTF-8) and the column keys as header.
@@ -117,10 +256,10 @@ func (c *csvWriter) begin() error {
 	return c.c.Write(c.cols)
 }
 
-func (c *csvWriter) member(m members.Member, status members.Status) error {
+func (c *csvWriter) row(r row) error {
 	rec := make([]string, len(c.cols))
 	for i, col := range c.cols {
-		rec[i] = defuse(value(m, status, col))
+		rec[i] = defuse(r.text(col))
 	}
 	return c.c.Write(rec)
 }
@@ -140,10 +279,12 @@ func defuse(v string) string {
 	return v
 }
 
-// jsonWriter writes {"format":…,"exported_at":…,"columns":[…],"members":[…]}
-// with only the chosen keys per member, in the order of the columns.
+// jsonWriter writes {"format":…,"exported_at":…,"columns":[…],"<key>":[…]}
+// with only the chosen keys per row, in the order of the columns; format
+// and key come from the kind.
 type jsonWriter struct {
 	w     *bufio.Writer
+	kind  Kind
 	cols  []string
 	at    time.Time
 	count int
@@ -154,11 +295,11 @@ func (j *jsonWriter) begin() error {
 	if err != nil {
 		return err
 	}
-	_, err = j.w.WriteString(`{"format":"` + JSONFormat + `","exported_at":"` + j.at.UTC().Format(time.RFC3339) + `","columns":` + string(cols) + `,"members":[`)
+	_, err = j.w.WriteString(`{"format":"` + j.kind.JSONFormat + `","exported_at":"` + j.at.UTC().Format(time.RFC3339) + `","columns":` + string(cols) + `,"` + j.kind.JSONKey + `":[`)
 	return err
 }
 
-func (j *jsonWriter) member(m members.Member, status members.Status) error {
+func (j *jsonWriter) row(r row) error {
 	if j.count > 0 {
 		if err := j.w.WriteByte(','); err != nil {
 			return err
@@ -174,12 +315,9 @@ func (j *jsonWriter) member(m members.Member, status members.Status) error {
 				return err
 			}
 		}
-		v := value(m, status, col)
-		var raw []byte
-		if col == "left_on" && v == "" {
-			raw = []byte("null")
-		} else {
-			raw, _ = json.Marshal(v) // a string always marshals
+		raw, err := json.Marshal(r.json(col))
+		if err != nil {
+			return err
 		}
 		if _, err := j.w.WriteString(`"` + col + `":` + string(raw)); err != nil {
 			return err
@@ -195,7 +333,7 @@ func (j *jsonWriter) end() error {
 
 // vcardWriter writes one vCard 4.0 (RFC 6350) per member with the name
 // only: the core keeps no contact data. UID only if the column id is
-// chosen.
+// chosen. Only members offer vCard.
 type vcardWriter struct {
 	w   *bufio.Writer
 	uid bool
@@ -203,16 +341,17 @@ type vcardWriter struct {
 
 func (v *vcardWriter) begin() error { return nil }
 
-func (v *vcardWriter) member(m members.Member, _ members.Status) error {
+func (v *vcardWriter) row(r row) error {
+	given, family := r.text("given_name"), r.text("family_name")
 	lines := []string{
 		"BEGIN:VCARD",
 		"VERSION:4.0",
 		"KIND:individual",
-		"FN:" + vcardText(strings.TrimSpace(m.GivenName+" "+m.FamilyName)),
-		"N:" + vcardText(m.FamilyName) + ";" + vcardText(m.GivenName) + ";;;",
+		"FN:" + vcardText(strings.TrimSpace(given+" "+family)),
+		"N:" + vcardText(family) + ";" + vcardText(given) + ";;;",
 	}
 	if v.uid {
-		lines = append(lines, "UID:urn:uuid:"+m.ID)
+		lines = append(lines, "UID:urn:uuid:"+r.text("id"))
 	}
 	lines = append(lines, "END:VCARD")
 	for _, l := range lines {

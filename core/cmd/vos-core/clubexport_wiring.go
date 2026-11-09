@@ -9,11 +9,12 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/server"
 )
 
-// newClubExport builds the export of the member list (docs/export.md).
+// newClubExport builds the export of members, roles and role assignments
+// (docs/export.md).
 // It keeps no state besides the store, so the API, the desk and the purge
 // each build their own.
 func newClubExport(c *core) (*clubexport.Service, error) {
-	return clubexport.New(clubexport.Options{Store: c.st, Members: c.members, Audit: c.audit, Logger: slog.Default()})
+	return clubexport.New(clubexport.Options{Store: c.st, Members: c.members, Roles: c.roles, Audit: c.audit, Logger: slog.Default()})
 }
 
 // wireClubExport serves the export API.

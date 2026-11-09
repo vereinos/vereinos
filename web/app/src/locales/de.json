@@ -917,7 +917,7 @@
       },
       "export": {
         "title": "Export fortsetzen",
-        "text": "Deine Auswahl für den Export der Mitgliederliste ist gespeichert."
+        "text": "Deine Auswahl für den Export ist gespeichert."
       }
     }
   },
@@ -1123,7 +1123,7 @@
       "modules": "Welche Module laufen, mit Speicher und Rechenzeit.",
       "erasures": "Löschungen über Kern und Module: was noch offen ist und was geschah.",
       "records": "Welche Daten Kern und Module verarbeiten, zum Drucken und Herunterladen (Art. 30 DSGVO).",
-      "export": "Mitgliederliste als CSV, JSON oder vCard herunterladen, mit möglichst wenigen Spalten."
+      "export": "Mitgliederliste, Rollen und Rollenzuordnungen als XLSX, CSV oder JSON herunterladen, mit möglichst wenigen Spalten."
     },
     "club": {
       "title": "Verein",
@@ -1836,30 +1836,70 @@
       "intro": "Der Export lädt eine Liste als Datei herunter, etwa für die Tabellenkalkulation, das Adressbuch oder die Übergabe an den Kassenwart. Auf dem Server bleibt nichts liegen.",
       "label": "Datenart",
       "members": "Mitgliederliste",
-      "membersHint": "Namen, Ein- und Austritt und Status der Mitglieder. Weitere Datenarten folgen."
+      "membersHint": "Namen, Ein- und Austritt und Status der Mitglieder.",
+      "roles": "Rollen",
+      "rolesHint": "Jede Rolle mit ihren Rechten, etwa für eine Übergabe oder Prüfung.",
+      "role_assignments": "Rollenzuordnungen",
+      "role_assignmentsHint": "Wer welche Rolle hat, mit Vor- und Nachnamen."
     },
     "columns": {
       "title": "Spalten und Filter wählen",
       "intro": "Nimm nur die Spalten, die du wirklich brauchst.",
       "label": "Spalten",
-      "hint": "Jede Spalte enthält personenbezogene Daten. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird. Für vCard zählt die Auswahl nicht, dort stehen immer nur die Namen.",
+      "hint": {
+        "members": "Jede Spalte enthält personenbezogene Daten. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird. Für vCard zählt die Auswahl nicht, dort stehen immer nur die Namen.",
+        "roles": "Rollen und Rechte nennen keine Personen. Die Datei zeigt aber, wer im Verein was darf; gib sie nur weiter, wo es nötig ist.",
+        "role_assignments": "Rollenzuordnungen sind personenbezogene Daten: Sie zeigen, wer welche Funktion im Verein hat. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird. Konten ohne Mitglied erscheinen ohne Namen."
+      },
       "required": "Wähle mindestens eine Spalte."
     },
     "column": {
-      "given_name": "Vorname",
-      "family_name": "Nachname",
-      "joined_on": "Eintrittsdatum",
-      "left_on": "Austrittsdatum",
-      "status": "Status (aktiv oder ausgetreten)",
-      "id": "Mitglieds-ID (interne Kennung)"
+      "members": {
+        "given_name": "Vorname",
+        "family_name": "Nachname",
+        "joined_on": "Eintrittsdatum",
+        "left_on": "Austrittsdatum",
+        "status": "Status (aktiv oder ausgetreten)",
+        "id": "Mitglieds-ID (interne Kennung)"
+      },
+      "roles": {
+        "id": "Rollen-ID (interne Kennung)",
+        "name": "Name der Rolle",
+        "builtin": "Eingebaut (true oder false)",
+        "rights": "Rechte (Kennungen, mit Leerzeichen getrennt)"
+      },
+      "role_assignments": {
+        "role_id": "Rollen-ID (interne Kennung)",
+        "role_name": "Rolle",
+        "given_name": "Vorname",
+        "family_name": "Nachname",
+        "member_id": "Mitglieds-ID (interne Kennung)",
+        "account_id": "Konto-ID (interne Kennung)"
+      }
     },
     "columnShort": {
-      "given_name": "Vorname",
-      "family_name": "Nachname",
-      "joined_on": "Eintritt",
-      "left_on": "Austritt",
-      "status": "Status",
-      "id": "Mitglieds-ID"
+      "members": {
+        "given_name": "Vorname",
+        "family_name": "Nachname",
+        "joined_on": "Eintritt",
+        "left_on": "Austritt",
+        "status": "Status",
+        "id": "Mitglieds-ID"
+      },
+      "roles": {
+        "id": "Rollen-ID",
+        "name": "Name",
+        "builtin": "Eingebaut",
+        "rights": "Rechte"
+      },
+      "role_assignments": {
+        "role_id": "Rollen-ID",
+        "role_name": "Rolle",
+        "given_name": "Vorname",
+        "family_name": "Nachname",
+        "member_id": "Mitglieds-ID",
+        "account_id": "Konto-ID"
+      }
     },
     "status": {
       "label": "Welche Mitglieder?",
@@ -1876,9 +1916,13 @@
       "title": "Format wählen und herunterladen",
       "intro": "Wähle, womit du die Datei öffnen willst.",
       "label": "Format",
+      "xlsx": {
+        "label": "XLSX",
+        "hint": "für Excel und LibreOffice"
+      },
       "csv": {
         "label": "CSV",
-        "hint": "für Tabellenkalkulation wie Excel oder LibreOffice"
+        "hint": "Text mit Trennzeichen, für Tabellenkalkulation und andere Programme"
       },
       "json": {
         "label": "JSON",
@@ -1896,6 +1940,7 @@
     },
     "summaryTitle": "Zusammenfassung",
     "summary": "Spalten: {{columns}}. Status {{status}}, Format {{format}}",
+    "summaryNoStatus": "Spalten: {{columns}}. Format {{format}}",
     "summaryVcard": "Nur Namen, Status {{status}}, Format {{format}}",
     "confirmHint": "Vor dem Herunterladen bestätigst du dich, falls deine letzte Bestätigung schon etwas her ist. Der Export steht im Prüfprotokoll.",
     "back": "Zurück",
@@ -1907,7 +1952,11 @@
     "started": "Die Datei wird heruntergeladen.",
     "dismissedDone": "Die Erinnerung ist ausgeblendet. Den Export findest du jederzeit unter „Verwaltung → Export“.",
     "error": {
-      "forbidden": "Dafür fehlt dir die Berechtigung „Mitglieder lesen“.",
+      "forbidden": {
+        "members": "Dafür fehlt dir die Berechtigung „Mitglieder lesen“.",
+        "roles": "Dafür fehlt dir die Berechtigung „Rollen lesen“.",
+        "role_assignments": "Dafür brauchst du die Berechtigungen „Rollen lesen“ und „Mitglieder lesen“."
+      },
       "invalid": "Diese Auswahl kann der Kern nicht exportieren. Prüfe Spalten und Format.",
       "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."
     }
