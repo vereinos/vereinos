@@ -19,27 +19,37 @@ Daten löscht das Paket nie, auch nicht beim Entfernen. Kein Dienst läuft als r
 
 ## Schritt für Schritt
 
-Auf dem Server, als normaler Benutzer mit `sudo` (oder als root ohne `sudo`). `<version>` ist die Version des Release, z. B. `2026.10.0`; `amd64` bei arm64-Servern durch `arm64` ersetzen (`dpkg --print-architecture` zeigt es).
+Auf dem Server, als normaler Benutzer mit `sudo` (oder als root ohne `sudo`). `<version>` ist die Version des Release, z. B. `2026.10.0`; bei arm64-Servern `arch=arm64` setzen.
 
 ```sh
 v=<version>
+arch=amd64   # auf arm64-Servern: arm64 (dpkg --print-architecture zeigt es)
 (
 set -e   # in den Klammern: beim ersten Fehler aufhören, die Shell bleibt offen
+mkdir vereinos-$v   # frischer Ordner je Version; gibt es ihn schon, endet der Block hier
+cd vereinos-$v
 base=https://codeberg.org/oerm/vereinos/releases/download/v$v
+deb=vereinos_${v}_${arch}.deb
 curl -fLO $base/install.sh
-curl -fLO $base/vereinos_${v}_amd64.deb
+curl -fLO $base/$deb
 curl -fLO $base/SHA256SUMS
 curl -fLO $base/SHA256SUMS.sig
 # Die erlaubten Schlüssel aus dem Git-Repository am Tag, nicht aus dem Release:
 curl -fL -o allowed_signers https://codeberg.org/oerm/vereinos/raw/tag/v$v/packaging/allowed_signers
-# Erst die Signatur, dann die Prüfsummen, nur dann installieren:
+# Erst die Signatur, dann je Datei ihre Zeile in SHA256SUMS, nur dann installieren:
 ssh-keygen -Y verify -f allowed_signers -I release@vereinos -n vereinos-release -s SHA256SUMS.sig < SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS
-sudo sh install.sh --deb vereinos_${v}_amd64.deb --domain verein.example
+grep "  install.sh\$" SHA256SUMS | sha256sum -c -
+grep "  $deb\$" SHA256SUMS | sha256sum -c -
+sudo sh install.sh --deb $deb --domain verein.example
 )
 ```
 
-Den Block am Stück einfügen. In den Klammern bricht `set -e` beim ersten Fehler ab, und `install.sh` startet nur, wenn alle Downloads geklappt haben, die Signatur gültig ist (`Good "vereinos-release" signature for release@vereinos`) und alle geladenen Dateien zur Prüfsumme passen (`OK`). Scheitert ein Schritt, steht die Fehlermeldung darüber, und es wurde nichts installiert. `curl -f` speichert eine Fehlerseite (z. B. 404) nicht als Datei, sondern bricht ab. Die Klammern sorgen dafür, dass nur dieser Block endet, nicht die SSH-Sitzung.
+Den Block am Stück einfügen. In den Klammern bricht `set -e` beim ersten Fehler ab, und `install.sh` startet nur, wenn alle Downloads geklappt haben, die Signatur gültig ist (`Good "vereinos-release" signature for release@vereinos`) und `install.sh` und das Paket zu ihrer Prüfsumme passen (je eine Zeile `OK`). Scheitert ein Schritt, steht die Fehlermeldung darüber, und es wurde nichts installiert. `curl -f` speichert eine Fehlerseite (z. B. 404) nicht als Datei, sondern bricht ab. Die Klammern sorgen dafür, dass nur dieser Block endet, nicht die SSH-Sitzung.
+
+Warum so genau:
+
+- **Frischer Ordner:** Dateien eines früheren Versuchs oder der Vorversion können nicht mitgeprüft werden. Gibt es `vereinos-<version>` schon, endet der Block mit `File exists`; dann den Ordner löschen (`rm -r vereinos-<version>`) und den Block noch einmal einfügen.
+- **Je Datei ihre Zeile:** `sha256sum -c -` bekommt genau die Zeile der Datei. Fehlt sie, scheitert es (`no properly formatted checksum lines found`, deutsch „keine korrekt formatierte Prüfsummenzeile“). Weil der Dateiname die Version enthält, gehört die Signatur damit sicher zu dieser Version: Eine alte, echt signierte `SHA256SUMS` nennt das neue Paket nicht. Ein `sha256sum -c --ignore-missing SHA256SUMS` würde eine fehlende Zeile dagegen still übergehen.
 
 Bewusst nicht `curl … | sh`: So liegt das Skript vor dem Start auf der Platte, man kann es lesen, und Signatur und Prüfsumme sind vorher geprüft. `install.sh` prüft die Prüfsumme des Pakets noch einmal (`SHA256SUMS` muss daneben liegen), die Signatur aber nicht: Es kommt vom selben Server wie die Dateien, die es prüfen müsste.
 
@@ -132,13 +142,28 @@ systemctl list-timers 'vos-*'             # nächstes und letztes Backup
 
 ## Update
 
-Neue Version wie oben laden (die `curl`-Zeilen mit der neuen Version), dann prüfen und nur bei Erfolg einspielen:
+Wie bei der Installation, in einem frischen Ordner je Version und nur nach Signatur und Prüfsumme; statt `install.sh` spielt `apt-get` das Paket ein:
 
 ```sh
-ssh-keygen -Y verify -f allowed_signers -I release@vereinos -n vereinos-release -s SHA256SUMS.sig < SHA256SUMS \
-  && sha256sum -c --ignore-missing SHA256SUMS \
-  && sudo apt-get install ./vereinos_<neu>_amd64.deb
+v=<neue version>
+arch=amd64   # auf arm64-Servern: arm64
+(
+set -e
+mkdir vereinos-$v
+cd vereinos-$v
+base=https://codeberg.org/oerm/vereinos/releases/download/v$v
+deb=vereinos_${v}_${arch}.deb
+curl -fLO $base/$deb
+curl -fLO $base/SHA256SUMS
+curl -fLO $base/SHA256SUMS.sig
+curl -fL -o allowed_signers https://codeberg.org/oerm/vereinos/raw/tag/v$v/packaging/allowed_signers
+ssh-keygen -Y verify -f allowed_signers -I release@vereinos -n vereinos-release -s SHA256SUMS.sig < SHA256SUMS
+grep "  $deb\$" SHA256SUMS | sha256sum -c -
+sudo apt-get install ./$deb
+)
 ```
+
+Die Zeile mit `grep` ist hier besonders wichtig: Ohne sie würde eine alte, echt signierte `SHA256SUMS` zusammen mit einem ausgetauschten neuen Paket durchgehen. Ein Test (`TestInstallGuide` in [`packaging/guide_test.go`](../packaging/guide_test.go)) führt beide Blöcke mit nachgestellten Downloads aus und prüft, dass in diesen Fällen nichts installiert wird.
 
 Das Update startet `vos-core` und `vos-supervisor` neu (`try-restart`: nur was läuft). `vos-docker` und damit die Module laufen weiter, damit nicht jedes Update des Kerns alle Module anhält. `core.json` und alle Daten bleiben, wie sie sind; auch ein zweites `apt-get install` oder `dpkg-reconfigure vereinos` ändert sie nicht. Einen Dienst oder Timer, den die Administration abgeschaltet hat (`systemctl disable`), schaltet das Update nicht wieder ein; die eingeschalteten Backup-Timer startet es (falls sie nicht laufen).
 
@@ -168,6 +193,8 @@ Vorbild ist YunoHost: Daten gehen nur mit ausdrücklicher Löschung.
 | --- | --- |
 | `this is debian 12; VereinOS needs Debian 13` | Server mit Debian 13 neu aufsetzen; ein Upgrade von Debian 12 geht auch, ist aber Sache der Administration. |
 | `checksum of … does not match SHA256SUMS` | Download kaputt: alle Dateien neu laden. |
+| `FAILED` oder `no properly formatted checksum lines found` bei `sha256sum -c -` | Nicht installieren. `FAILED`: Download kaputt oder ausgetauscht. Keine Zeile: `SHA256SUMS` nennt die Datei nicht, ist also nicht die dieser Version. Den Ordner `vereinos-<version>` löschen und den Block noch einmal ausführen; bleibt der Fehler, als Sicherheitslücke melden ([SECURITY.md](../SECURITY.md)). |
+| `mkdir: cannot create directory 'vereinos-…': File exists` | Ein früherer Versuch liegt noch da: `rm -r vereinos-<version>`, dann den Block noch einmal. |
 | `Signature verification failed` oder `Could not verify signature` bei `ssh-keygen -Y verify` | Nicht installieren. Erst alle Dateien und `allowed_signers` (vom Tag `v<version>`) neu laden; bleibt der Fehler, ist `SHA256SUMS` nicht vom Release-Schlüssel signiert: als Sicherheitslücke melden ([SECURITY.md](../SECURITY.md)). |
 | `ssh-keygen: unknown option -- Y` | OpenSSH ist älter als 8.1; auf einem Rechner mit neuerem OpenSSH prüfen (Debian 13 hat 10.0). |
 | `port 80 is in use` | Ein anderer Webserver läuft, meist Apache oder nginx: `ss -ltnp 'sport = :80'` zeigt ihn, `sudo systemctl disable --now apache2` (oder `nginx`) schaltet ihn ab. |

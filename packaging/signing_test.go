@@ -142,15 +142,7 @@ func TestAllowedSigners(t *testing.T) {
 // TestReleaseSign runs scripts/release-sign with throwaway keys in a
 // temporary directory; never with a key from ~/.ssh.
 func TestReleaseSign(t *testing.T) {
-	for _, tool := range []string{"sh", "ssh-keygen"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			// scripts/check sets this when it runs the test on the host.
-			if os.Getenv("VOS_TEST_RELEASE_SIGN") != "" {
-				t.Fatal("no " + tool)
-			}
-			t.Skip("no " + tool)
-		}
-	}
+	needTools(t, "sh", "ssh-keygen")
 	script, err := filepath.Abs("../scripts/release-sign")
 	if err != nil {
 		t.Fatal(err)
