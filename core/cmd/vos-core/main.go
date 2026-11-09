@@ -615,6 +615,8 @@ type core struct {
 	// then backTCP is the back channel instead of back.
 	devRelayPorts int
 	backTCP       *backchannel.TCP
+	// cfg is the configuration the core started with, for the stand.
+	cfg config.Config
 }
 
 // newCore builds the services on st. The roles catalog holds the core
@@ -767,7 +769,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	}
 	return &core{st: st, members: membersSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
 		notify: notifySvc, push: pushSvc, inbox: inboxSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
-		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts}, nil
+		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts, cfg: cfg}, nil
 }
 
 // topbarModules returns the app grid entries of the modules the ingress
@@ -1052,7 +1054,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(oidc.Prefix, oidcAPI),
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
-	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs)...)...)))
+	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs, clubImportAPIs, wireStand(c, authz))...)...)))
 	return h, back, nil
 }
 

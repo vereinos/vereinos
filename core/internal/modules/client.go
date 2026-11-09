@@ -44,6 +44,7 @@ var (
 	}
 	healthStates = map[string]bool{"": true, "healthy": true, "unhealthy": true, "starting": true}
 	versionRe    = regexp.MustCompile(`^\d{4}\.\d{1,2}\.\d+$`)
+	digestRe     = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	langRe       = regexp.MustCompile(`^[a-z]{2}$`)
 )
 
@@ -58,9 +59,12 @@ const (
 
 // Status is one installed module as the supervisor reports it, checked.
 type Status struct {
-	ID          string
-	Name        map[string]string
-	Version     string
+	ID      string
+	Name    map[string]string
+	Version string
+	// Digest is the digest of the module's image ("sha256:…"), "" when
+	// the supervisor does not know it.
+	Digest      string
 	InstalledAt time.Time
 	// Database is "postgres" for a module with its own db service.
 	Database string
@@ -151,6 +155,7 @@ type wireModule struct {
 	ID          string            `json:"id"`
 	Name        map[string]string `json:"name"`
 	Version     string            `json:"version"`
+	Digest      string            `json:"digest"`
 	InstalledAt time.Time         `json:"installed_at"`
 	Database    string            `json:"database"`
 	State       string            `json:"state"`
@@ -194,7 +199,7 @@ func (c *Client) parse(body []byte) ([]Status, error) {
 		seen[w.ID] = true
 		r := w.Resources
 		out = append(out, Status{
-			ID: w.ID, Name: w.Name, Version: w.Version, InstalledAt: w.InstalledAt, Database: w.Database,
+			ID: w.ID, Name: w.Name, Version: w.Version, Digest: w.Digest, InstalledAt: w.InstalledAt, Database: w.Database,
 			State: w.State, Health: w.Health, DBState: w.DBState, DBHealth: w.DBHealth,
 			MemoryLimitMB: r.MemoryLimitMB, CPULimit: r.CPULimit, MemoryUsedBytes: r.MemoryUsedBytes, CPUPercent: r.CPUPercent,
 		})
@@ -216,6 +221,8 @@ func check(w wireModule) string {
 		return "id"
 	case !versionRe.MatchString(w.Version):
 		return "version"
+	case w.Digest != "" && !digestRe.MatchString(w.Digest):
+		return "digest"
 	case !validNames(w.Name):
 		return "name"
 	case w.Database != "" && w.Database != "postgres":
