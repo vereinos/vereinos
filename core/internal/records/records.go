@@ -571,12 +571,15 @@ var Core = &Doc{
 		{
 			ID:      "export_wizard",
 			Storage: "export_wizard",
-			Purpose: Text{De: "Den Export-Assistenten dort fortsetzen, wo das Konto „Später“ gewählt hat.", En: "Continuing the export wizard where the account chose \"Later\"."},
-			DataCategories: Text{
-				De: "Gewählte Datenart, Schritt, Spalten, Filter und Format (nur Schlüssel, keine Namen oder Kennungen von Mitgliedern) und Zeitpunkt der letzten Speicherung.",
-				En: "Chosen kind of data, step, columns, filter and format (keys only, no names or identifiers of members) and time of the last save.",
+			Purpose: Text{
+				De: "Den Export-Assistenten (Mitgliederliste, Rollen, Rollenzuordnungen) dort fortsetzen, wo das Konto „Später“ gewählt hat.",
+				En: "Continuing the export wizard (member list, roles, role assignments) where the account chose \"Later\".",
 			},
-			DataSubjects: Text{De: "Personen mit einem Konto und dem Recht „Mitglieder lesen“.", En: "Persons with an account and the right \"read members\"."},
+			DataCategories: Text{
+				De: "Gewählte Datenart (Mitgliederliste, Rollen oder Rollenzuordnungen), Schritt, Spalten, Filter und Format (nur Schlüssel, keine Namen oder Kennungen von Personen) und Zeitpunkt der letzten Speicherung.",
+				En: "Chosen kind of data (member list, roles or role assignments), step, columns, filter and format (keys only, no names or identifiers of persons) and time of the last save.",
+			},
+			DataSubjects: Text{De: "Personen mit einem Konto und dem Recht „Mitglieder lesen“ oder „Rollen lesen“.", En: "Persons with an account and the right \"read members\" or \"read roles\"."},
 			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. f DSGVO.", En: "Art. 6(1)(f) GDPR."},
 			Retention: Text{
 				De: "90 Tage nach der letzten Speicherung; sofort nach dem Herunterladen, mit „Jetzt nicht“ oder mit dem Konto.",

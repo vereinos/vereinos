@@ -11,21 +11,24 @@ import { ADMIN_PATH } from '@/lib/admin';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import {
+  allowedKinds,
   checkDownload,
-  COLUMNS,
   defaultChoice,
   deleteWizard,
   downloadUrl,
-  FORMATS,
   getWizard,
+  KIND_SPECS,
+  KINDS,
   ordered,
   saveWizard,
   SEPARATORS,
   STATUSES,
   STEPS,
-  type Column,
+  withKind,
   type ExportChoice,
+  type Kind,
 } from '@/lib/club-export';
+import { useGrants } from '@/lib/grants-context';
 import { goTo } from '@/lib/reload';
 import { useApiError } from '@/lib/use-api-error';
 
@@ -39,8 +42,9 @@ const legendClass = 'mb-1 text-title-small text-on-surface-variant';
 type View = 'loading' | 'ready' | 'forbidden' | 'error';
 
 /**
- * The export wizard (/verwaltung/export): 1. kind of data (for now only the
- * member list), 2. columns and the status filter, 3. format and download.
+ * The export wizard (/verwaltung/export): 1. kind of data (member list,
+ * roles, role assignments; only those the account may export), 2. columns
+ * and, for members, the status filter, 3. format and download.
  * Every step has Back/Next, "Later" (stores the choice, the desk reminds)
  * and "Not now" (forgets it; Verwaltung → Export starts it again). The
  * download asks the core first and confirms the session if it must; a
@@ -54,6 +58,10 @@ export function AdminExportPage() {
   const { auth } = useAuth();
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
   const { withReauth, dialog } = useReauth(totp);
+  const grants = useGrants();
+  // Without known rights every kind shows; the core checks each download.
+  const kinds: readonly Kind[] = grants.state === 'ready' ? allowedKinds(grants.grants) : KINDS;
+  const firstKind = kinds[0] ?? 'members';
   const [view, setView] = useState<View>('loading');
   const [attempt, setAttempt] = useState(0);
   const [choice, setChoice] = useState<ExportChoice>(() => defaultChoice(i18n.language));
@@ -71,7 +79,8 @@ export function AdminExportPage() {
     getWizard(controller.signal).then(
       (stored) => {
         if (controller.signal.aborted) return;
-        if (stored) setChoice(stored);
+        // A stored kind the account may no longer export starts afresh.
+        setChoice(stored && kinds.includes(stored.kind) ? stored : defaultChoice(i18n.language, firstKind));
         setView('ready');
       },
       (err: unknown) => {
@@ -81,9 +90,12 @@ export function AdminExportPage() {
       },
     );
     return () => controller.abort();
+    // Only on opening and on retry, not on kinds: a later change of the
+    // rights must not reset the choice.
   }, [attempt, onError]);
 
   const step = choice.step;
+  const spec = KIND_SPECS[choice.kind];
   const vcard = choice.format === 'vcard';
 
   function update(next: Partial<ExportChoice>) {
@@ -97,9 +109,15 @@ export function AdminExportPage() {
     update({ step: next });
   }
 
-  function toggle(column: Column) {
+  function chooseKind(kind: Kind) {
+    setChoice((c) => withKind(c, kind));
+    setColumnsError(false);
+    setStatus('');
+  }
+
+  function toggle(column: string) {
     const columns = choice.columns.includes(column) ? choice.columns.filter((c) => c !== column) : [...choice.columns, column];
-    update({ columns: ordered(columns) });
+    update({ columns: ordered(choice.kind, columns) });
     if (columns.length > 0) setColumnsError(false);
   }
 
@@ -120,7 +138,7 @@ export function AdminExportPage() {
   function failed(err: unknown) {
     if (err instanceof ReauthCancelled) return;
     if (onError(err) === 'unauthenticated') return;
-    if (err instanceof ApiError && err.status === 403 && err.code === 'forbidden') setMessage(t('clubExport.error.forbidden'));
+    if (err instanceof ApiError && err.status === 403 && err.code === 'forbidden') setMessage(t(`clubExport.error.forbidden.${choice.kind}`));
     else if (err instanceof ApiError && err.status === 400) setMessage(t('clubExport.error.invalid'));
     else setMessage(t('clubExport.error.generic'));
   }
@@ -197,15 +215,14 @@ export function AdminExportPage() {
   const key = STEP_KEYS[step]!;
   const formatName = t(`clubExport.format.${choice.format}.label`);
   const statusName = t(`clubExport.statusShort.${choice.status}`);
+  const columnNames = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
+    ordered(choice.kind, choice.columns).map((c) => t(`clubExport.columnShort.${choice.kind}.${c}`)),
+  );
   const summary = vcard
     ? t('clubExport.summaryVcard', { status: statusName, format: formatName })
-    : t('clubExport.summary', {
-        columns: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
-          ordered(choice.columns).map((c) => t(`clubExport.columnShort.${c}`)),
-        ),
-        status: statusName,
-        format: formatName,
-      });
+    : spec.status
+      ? t('clubExport.summary', { columns: columnNames, status: statusName, format: formatName })
+      : t('clubExport.summaryNoStatus', { columns: columnNames, format: formatName });
 
   return (
     <>
@@ -222,13 +239,22 @@ export function AdminExportPage() {
         {step === 0 && (
           <fieldset className="flex flex-col">
             <legend className={legendClass}>{t('clubExport.kind.label')}</legend>
-            <label className={optionClass}>
-              <input type="radio" name="vos-export-kind" value="members" checked readOnly className="size-5 shrink-0 accent-primary" />
-              <span className="flex flex-col py-2">
-                <span>{t('clubExport.kind.members')}</span>
-                <span className="text-body-medium text-on-surface-variant">{t('clubExport.kind.membersHint')}</span>
-              </span>
-            </label>
+            {kinds.map((k) => (
+              <label key={k} className={optionClass}>
+                <input
+                  type="radio"
+                  name="vos-export-kind"
+                  value={k}
+                  checked={choice.kind === k}
+                  onChange={() => chooseKind(k)}
+                  className="size-5 shrink-0 accent-primary"
+                />
+                <span className="flex flex-col py-2">
+                  <span>{t(`clubExport.kind.${k}`)}</span>
+                  <span className="text-body-medium text-on-surface-variant">{t(`clubExport.kind.${k}Hint`)}</span>
+                </span>
+              </label>
+            ))}
           </fieldset>
         )}
 
@@ -240,9 +266,9 @@ export function AdminExportPage() {
             >
               <legend className={legendClass}>{t('clubExport.columns.label')}</legend>
               <p id={columnsHint} className="mb-2 text-body-medium text-on-surface-variant">
-                {t('clubExport.columns.hint')}
+                {t(`clubExport.columns.hint.${choice.kind}`)}
               </p>
-              {COLUMNS.map((column) => (
+              {spec.columns.map((column) => (
                 <label key={column} className={optionClass}>
                   <input
                     type="checkbox"
@@ -252,7 +278,7 @@ export function AdminExportPage() {
                     onChange={() => toggle(column)}
                     className="size-5 shrink-0 accent-primary"
                   />
-                  {t(`clubExport.column.${column}`)}
+                  {t(`clubExport.column.${choice.kind}.${column}`)}
                 </label>
               ))}
               {columnsError && (
@@ -261,22 +287,24 @@ export function AdminExportPage() {
                 </p>
               )}
             </fieldset>
-            <fieldset className="flex flex-col">
-              <legend className={legendClass}>{t('clubExport.status.label')}</legend>
-              {STATUSES.map((s) => (
-                <label key={s} className={optionClass}>
-                  <input
-                    type="radio"
-                    name="vos-export-status"
-                    value={s}
-                    checked={choice.status === s}
-                    onChange={() => update({ status: s })}
-                    className="size-5 shrink-0 accent-primary"
-                  />
-                  {t(`clubExport.status.${s}`)}
-                </label>
-              ))}
-            </fieldset>
+            {spec.status && (
+              <fieldset className="flex flex-col">
+                <legend className={legendClass}>{t('clubExport.status.label')}</legend>
+                {STATUSES.map((s) => (
+                  <label key={s} className={optionClass}>
+                    <input
+                      type="radio"
+                      name="vos-export-status"
+                      value={s}
+                      checked={choice.status === s}
+                      onChange={() => update({ status: s })}
+                      className="size-5 shrink-0 accent-primary"
+                    />
+                    {t(`clubExport.status.${s}`)}
+                  </label>
+                ))}
+              </fieldset>
+            )}
           </>
         )}
 
@@ -284,7 +312,7 @@ export function AdminExportPage() {
           <>
             <fieldset className="flex flex-col">
               <legend className={legendClass}>{t('clubExport.format.label')}</legend>
-              {FORMATS.map((f) => (
+              {spec.formats.map((f) => (
                 <label key={f} className={optionClass}>
                   <input
                     type="radio"

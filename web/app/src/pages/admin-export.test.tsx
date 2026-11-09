@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { defaultChoice, downloadUrl, EXPORT_PATH, exportQuery, parseChoice, type ExportChoice } from '@/lib/club-export';
+import { allowedKinds, defaultChoice, downloadUrl, EXPORT_PATH, exportQuery, parseChoice, withKind, type ExportChoice } from '@/lib/club-export';
 import { goTo } from '@/lib/reload';
 import { deskBody } from '@/test/desk';
 import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, stubApi } from '@/test/render';
@@ -80,6 +80,8 @@ const checked = (c: HTMLElement, name: string) =>
   [...c.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)].filter((i) => i.checked).map((i) => i.value);
 const input = (c: HTMLElement, name: string, value: string) =>
   c.querySelector<HTMLInputElement>(`input[name="${name}"][value="${value}"]`);
+const formats = (c: HTMLElement) => [...c.querySelectorAll<HTMLInputElement>('input[name="vos-export-format"]')].map((i) => i.value);
+const kinds = (c: HTMLElement) => [...c.querySelectorAll<HTMLInputElement>('input[name="vos-export-kind"]')].map((i) => i.value);
 const openDialog = () => document.querySelector('dialog[open]') as HTMLDialogElement;
 
 /** Stubs fetch with the export API; the check of a download goes through checkRoute. */
@@ -89,7 +91,7 @@ function stub(api: ReturnType<typeof exportApi>, rights = rightsOnly('core.membe
   const inner = mock.getMockImplementation()!;
   mock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (url.startsWith(`${API}/members/check?`)) return check(url);
+    if (/^\/api\/v1\/club-export\/[a-z-]+\/check\?/.test(url)) return check(url);
     return inner(input, init);
   });
   return mock;
@@ -116,9 +118,14 @@ describe('export wizard', () => {
 
     await click(button(app.container, 'Weiter'));
     expect(heading(app.container)).toBe('Format wählen und herunterladen');
-    expect(checked(app.container, 'vos-export-format')).toEqual(['csv']);
+    expect(checked(app.container, 'vos-export-format')).toEqual(['xlsx']);
+    expect(formats(app.container)).toEqual(['xlsx', 'csv', 'json', 'vcard']);
+    expect(app.text()).toContain('für Excel und LibreOffice');
+    expect(app.container.querySelector('input[name="vos-export-sep"]')).toBeNull();
+    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Vorname, Nachname und Status. Status aktiv, Format XLSX');
+
+    await click(input(app.container, 'vos-export-format', 'csv'));
     expect(checked(app.container, 'vos-export-sep')).toEqual([';']);
-    expect(app.text()).toContain('für Tabellenkalkulation wie Excel oder LibreOffice');
     expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Vorname, Nachname und Status. Status aktiv, Format CSV');
 
     await click(input(app.container, 'vos-export-format', 'vcard'));
@@ -152,7 +159,7 @@ describe('export wizard', () => {
     await click(input(app.container, 'vos-export-column', 'id'));
     await click(button(app.container, 'Weiter'));
     expect(heading(app.container)).toBe('Format wählen und herunterladen');
-    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Mitglieds-ID. Status aktiv, Format CSV');
+    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Mitglieds-ID. Status aktiv, Format XLSX');
   });
 
   it('"Later" stores the choice, the desk shows the card and "Continue" opens step and choice again', async () => {
@@ -171,7 +178,7 @@ describe('export wizard', () => {
       step: 1,
       columns: ['given_name', 'family_name', 'status', 'id'],
       status: 'all',
-      format: 'csv',
+      format: 'xlsx',
       sep: ';',
     };
     expect(api.state.puts).toEqual([stored]);
@@ -266,7 +273,7 @@ describe('export wizard', () => {
     expect(app.text()).toContain('Die Datei wird heruntergeladen.');
   });
 
-  it('shows the page only with core.members.read', async () => {
+  it('shows the page only with core.members.read or core.roles.read', async () => {
     const mock = stubApi({ rights: rightsOnly('core.accounts.read') });
     const app = await renderApp({ path: EXPORT_PATH });
     await flush();
@@ -286,10 +293,103 @@ describe('export wizard', () => {
       { ...c, step: 3 },
       { ...c, columns: ['email'] },
       { ...c, columns: ['id', 'id'] },
-      { ...c, format: 'xlsx' },
+      { ...c, format: 'xls' },
+      { ...c, kind: 'roles', columns: ['name'], format: 'vcard' },
+      { ...c, kind: 'role_assignments', columns: ['rights'] },
       { ...c, sep: '|' },
     ]) {
       expect(parseChoice(bad)).toBeNull();
     }
+  });
+
+  it('offers in step 1 only the kinds the account may export', async () => {
+    const cases: [string[], string[]][] = [
+      [['core.members.read'], ['members']],
+      [['core.roles.read'], ['roles']],
+      [['core.members.read', 'core.roles.read'], ['members', 'roles', 'role_assignments']],
+    ];
+    for (const [rights, want] of cases) {
+      stub(exportApi(), rightsOnly(...rights));
+      const app = await renderApp({ path: EXPORT_PATH });
+      await flush();
+      expect(kinds(app.container)).toEqual(want);
+      expect(checked(app.container, 'vos-export-kind')).toEqual([want[0]]);
+    }
+    expect(allowedKinds({ admin: true, rights: new Set() })).toEqual(['members', 'roles', 'role_assignments']);
+  });
+
+  it('starts afresh when the stored kind is no longer allowed', async () => {
+    const stored = { ...withKind(defaultChoice('de'), 'role_assignments'), step: 2 };
+    stub(exportApi(stored), rightsOnly('core.roles.read'));
+    const app = await renderApp({ path: EXPORT_PATH });
+    await flush();
+    expect(heading(app.container)).toBe('Was möchtest du exportieren?');
+    expect(checked(app.container, 'vos-export-kind')).toEqual(['roles']);
+  });
+
+  it('exports role assignments: personal-data hint, no status filter, no vCard', async () => {
+    stubWebAuthn();
+    vi.mocked(goTo).mockClear();
+    const api = exportApi();
+    stub(api, rightsOnly('core.members.read', 'core.roles.read'));
+    const app = await renderApp({ path: EXPORT_PATH });
+    await flush();
+    await click(input(app.container, 'vos-export-kind', 'role_assignments')!);
+    expect(checked(app.container, 'vos-export-kind')).toEqual(['role_assignments']);
+    expect(app.text()).toContain('Wer welche Rolle hat, mit Vor- und Nachnamen.');
+
+    await click(button(app.container, 'Weiter'));
+    expect(checked(app.container, 'vos-export-column')).toEqual(['role_name', 'given_name', 'family_name']);
+    expect([...app.container.querySelectorAll<HTMLInputElement>('input[name="vos-export-column"]')].map((i) => i.value)).toEqual([
+      'role_id',
+      'role_name',
+      'given_name',
+      'family_name',
+      'member_id',
+      'account_id',
+    ]);
+    expect(app.text()).toContain('Rollenzuordnungen sind personenbezogene Daten');
+    expect(app.container.querySelector('input[name="vos-export-status"]')).toBeNull();
+
+    await click(button(app.container, 'Weiter'));
+    expect(formats(app.container)).toEqual(['xlsx', 'csv', 'json']);
+    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Rolle, Vorname und Nachname. Format XLSX');
+
+    await click(button(app.container, 'Herunterladen'));
+    await flush();
+    await click(button(openDialog(), 'Mit Passkey bestätigen'));
+    await flush();
+    await flush();
+    const url = `${API}/role-assignments?format=xlsx&columns=role_name%2Cgiven_name%2Cfamily_name`;
+    expect(api.state.checks.at(-1)).toBe(url.replace('?', '/check?'));
+    expect(goTo).toHaveBeenCalledWith(url);
+  });
+
+  it('switching the kind takes its preselection and leaves vCard for XLSX', async () => {
+    const api = exportApi({ ...defaultChoice('de'), format: 'vcard' });
+    stub(api, rightsOnly('core.members.read', 'core.roles.read'));
+    const app = await renderApp({ path: EXPORT_PATH });
+    await flush();
+    await click(input(app.container, 'vos-export-kind', 'roles')!);
+    await click(button(app.container, 'Weiter'));
+    expect(checked(app.container, 'vos-export-column')).toEqual(['name', 'rights']);
+    expect(app.text()).toContain('Rollen und Rechte nennen keine Personen.');
+    await click(button(app.container, 'Weiter'));
+    expect(checked(app.container, 'vos-export-format')).toEqual(['xlsx']);
+    expect(app.container.querySelector('input[name="vos-export-format"][value="vcard"]')).toBeNull();
+
+    await click(input(app.container, 'vos-export-format', 'csv')!);
+    await click(button(app.container, 'Später'));
+    await flush();
+    expect(api.state.puts).toEqual([{ kind: 'roles', step: 2, columns: ['name', 'rights'], status: 'active', format: 'csv', sep: ';' }]);
+  });
+
+  it('builds the queries of roles and role assignments', () => {
+    const roles = { ...withKind(defaultChoice('de'), 'roles'), columns: ['rights', 'id'], format: 'csv' as const };
+    expect(downloadUrl(roles)).toBe(`${API}/roles?format=csv&columns=id%2Crights&sep=%3B`);
+    const ra = withKind(defaultChoice('en'), 'role_assignments');
+    expect(exportQuery(ra)).toBe('format=xlsx&columns=role_name%2Cgiven_name%2Cfamily_name');
+    expect(parseChoice({ ...ra })).toEqual(ra);
+    expect(withKind({ ...defaultChoice('de'), format: 'json' }, 'roles').format).toBe('json');
   });
 });

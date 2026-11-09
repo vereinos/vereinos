@@ -920,7 +920,7 @@
       },
       "export": {
         "title": "Continue the export",
-        "text": "Your choice for the export of the member list is saved."
+        "text": "Your choice for the export is saved."
       }
     }
   },
@@ -1126,7 +1126,7 @@
       "modules": "Which modules run, with memory and computing time.",
       "erasures": "Erasures across the core and the modules: what is still open and what happened.",
       "records": "Which data the core and the modules process, to print and download (Art. 30 GDPR).",
-      "export": "Download the member list as CSV, JSON or vCard, with as few columns as possible."
+      "export": "Download the member list, roles and role assignments as XLSX, CSV or JSON, with as few columns as possible."
     },
     "club": {
       "title": "Club",
@@ -1839,30 +1839,70 @@
       "intro": "The export downloads a list as a file, for example for a spreadsheet, an address book or to hand over to the treasurer. Nothing stays on the server.",
       "label": "Kind of data",
       "members": "Member list",
-      "membersHint": "Names, joining and leaving and status of the members. More kinds of data will follow."
+      "membersHint": "Names, joining and leaving and status of the members.",
+      "roles": "Roles",
+      "rolesHint": "Every role with its rights, for example for a handover or an audit.",
+      "role_assignments": "Role assignments",
+      "role_assignmentsHint": "Who holds which role, with given and family names."
     },
     "columns": {
       "title": "Choose columns and filter",
       "intro": "Take only the columns you really need.",
       "label": "Columns",
-      "hint": "Every column holds personal data. Whoever gets the file must protect it and delete it when it is no longer needed. The choice does not apply to vCard, which always holds the names only.",
+      "hint": {
+        "members": "Every column holds personal data. Whoever gets the file must protect it and delete it when it is no longer needed. The choice does not apply to vCard, which always holds the names only.",
+        "roles": "Roles and rights name no persons. The file does show who may do what in the club, though; pass it on only where needed.",
+        "role_assignments": "Role assignments are personal data: they show who holds which office in the club. Whoever gets the file must protect it and delete it when it is no longer needed. Accounts without a member appear without names."
+      },
       "required": "Choose at least one column."
     },
     "column": {
-      "given_name": "Given name",
-      "family_name": "Family name",
-      "joined_on": "Date of joining",
-      "left_on": "Date of leaving",
-      "status": "Status (active or left)",
-      "id": "Member ID (internal identifier)"
+      "members": {
+        "given_name": "Given name",
+        "family_name": "Family name",
+        "joined_on": "Date of joining",
+        "left_on": "Date of leaving",
+        "status": "Status (active or left)",
+        "id": "Member ID (internal identifier)"
+      },
+      "roles": {
+        "id": "Role ID (internal identifier)",
+        "name": "Name of the role",
+        "builtin": "Built in (true or false)",
+        "rights": "Rights (identifiers, separated by spaces)"
+      },
+      "role_assignments": {
+        "role_id": "Role ID (internal identifier)",
+        "role_name": "Role",
+        "given_name": "Given name",
+        "family_name": "Family name",
+        "member_id": "Member ID (internal identifier)",
+        "account_id": "Account ID (internal identifier)"
+      }
     },
     "columnShort": {
-      "given_name": "Given name",
-      "family_name": "Family name",
-      "joined_on": "Joined",
-      "left_on": "Left",
-      "status": "Status",
-      "id": "Member ID"
+      "members": {
+        "given_name": "Given name",
+        "family_name": "Family name",
+        "joined_on": "Joined",
+        "left_on": "Left",
+        "status": "Status",
+        "id": "Member ID"
+      },
+      "roles": {
+        "id": "Role ID",
+        "name": "Name",
+        "builtin": "Built in",
+        "rights": "Rights"
+      },
+      "role_assignments": {
+        "role_id": "Role ID",
+        "role_name": "Role",
+        "given_name": "Given name",
+        "family_name": "Family name",
+        "member_id": "Member ID",
+        "account_id": "Account ID"
+      }
     },
     "status": {
       "label": "Which members?",
@@ -1879,9 +1919,13 @@
       "title": "Choose a format and download",
       "intro": "Choose what you want to open the file with.",
       "label": "Format",
+      "xlsx": {
+        "label": "XLSX",
+        "hint": "for Excel and LibreOffice"
+      },
       "csv": {
         "label": "CSV",
-        "hint": "for spreadsheets such as Excel or LibreOffice"
+        "hint": "text with separators, for spreadsheets and other programs"
       },
       "json": {
         "label": "JSON",
@@ -1899,6 +1943,7 @@
     },
     "summaryTitle": "Summary",
     "summary": "Columns: {{columns}}. Status {{status}}, format {{format}}",
+    "summaryNoStatus": "Columns: {{columns}}. Format {{format}}",
     "summaryVcard": "Names only, status {{status}}, format {{format}}",
     "confirmHint": "Before the download you confirm it is you, if your last confirmation was a while ago. The export is recorded in the audit log.",
     "back": "Back",
@@ -1910,7 +1955,11 @@
     "started": "The file is being downloaded.",
     "dismissedDone": "The reminder is hidden. You can find the export at any time under “Administration → Export”.",
     "error": {
-      "forbidden": "You lack the right “Read members” for this.",
+      "forbidden": {
+        "members": "You lack the right “Read members” for this.",
+        "roles": "You lack the right “Read roles” for this.",
+        "role_assignments": "For this you need the rights “Read roles” and “Read members”."
+      },
       "invalid": "The core cannot export this choice. Check columns and format.",
       "generic": "That did not work. Please try again."
     }

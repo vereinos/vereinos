@@ -24,7 +24,8 @@ const (
 )
 
 // WizardState is what "Later" remembers: only keys, never names or IDs of
-// members. Columns may be empty while the wizard is open.
+// persons. Columns may be empty while the wizard is open. Status and Sep
+// are kept for every kind, so switching back to members keeps them.
 type WizardState struct {
 	Kind    string   `json:"kind"`
 	Step    int      `json:"step"`
@@ -34,23 +35,27 @@ type WizardState struct {
 	Sep     string   `json:"sep"`
 }
 
-// Validate returns a ValidationError for every field out of its values.
+// Validate returns a ValidationError for every field out of its values;
+// columns and format are checked against the kind.
 func (w WizardState) Validate() error {
 	fields := map[string]string{}
-	if w.Kind != KindMembers {
+	kind, ok := KindOf(w.Kind)
+	if !ok {
 		fields["kind"] = CodeUnknown
 	}
 	if w.Step < 0 || w.Step >= WizardSteps {
 		fields["step"] = CodeUnknown
 	}
-	if code := checkColumns(w.Columns); code != "" {
-		fields["columns"] = code
+	if ok {
+		if code := checkColumns(kind, w.Columns); code != "" {
+			fields["columns"] = code
+		}
+		if !slices.Contains(kind.Formats, Format(w.Format)) {
+			fields["format"] = CodeUnknown
+		}
 	}
 	if !slices.Contains(Statuses, members.Status(w.Status)) {
 		fields["status"] = CodeUnknown
-	}
-	if !slices.Contains(Formats, Format(w.Format)) {
-		fields["format"] = CodeUnknown
 	}
 	if !slices.Contains(Separators, w.Sep) {
 		fields["sep"] = CodeUnknown

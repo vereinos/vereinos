@@ -6,7 +6,7 @@ import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, ADMIN_RIGHTS, CLUB_PATH } from '@/lib/admin';
 import { AuthProvider } from '@/lib/auth-context';
 import { CALENDAR_PATH } from '@/lib/calendar';
-import { EXPORT_PATH } from '@/lib/club-export';
+import { EXPORT_PATH, EXPORT_RIGHTS } from '@/lib/club-export';
 import { MY_DATA_PATH, RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
 import { CLUB_WIZARD_PATH, RIGHT_CLUB_WRITE } from '@/lib/club';
 import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
@@ -119,6 +119,8 @@ export function App() {
                 <Route path={MEMBERS_PATH} element={<MembersPage />} />
                 <Route path={`${MEMBERS_PATH}/neu`} element={<MemberNewPage />} />
                 <Route path={`${MEMBERS_PATH}/:id`} element={<MemberEditPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={EXPORT_RIGHTS} />}>
                 <Route path={EXPORT_PATH} element={<AdminExportPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_ACCOUNTS_READ]} />}>
