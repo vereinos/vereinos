@@ -1,0 +1,185 @@
+package clubexport
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/store"
+	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
+)
+
+// testAuth reads the account from X-Test-Account and the fresh session
+// from X-Test-Fresh; rights holds the rights per account.
+type testAuth struct{ rights map[string][]access.Right }
+
+func (a testAuth) Authorize(r *http.Request, right access.Right) (access.Principal, error) {
+	id := r.Header.Get("X-Test-Account")
+	if id == "" {
+		return access.Principal{}, access.ErrUnauthenticated
+	}
+	for _, have := range a.rights[id] {
+		if have == right {
+			return access.Principal{ID: id, Fresh: r.Header.Get("X-Test-Fresh") == "1"}, nil
+		}
+	}
+	return access.Principal{}, access.ErrForbidden
+}
+
+func (a testAuth) HasRight(_ context.Context, id string, right access.Right) (bool, error) {
+	for _, have := range a.rights[id] {
+		if have == right {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// countingMembers counts the reads of the member list.
+type countingMembers struct {
+	*members.Service
+	mu    sync.Mutex
+	lists int
+}
+
+func (c *countingMembers) List(ctx context.Context, opt members.ListOptions) ([]members.Member, error) {
+	c.mu.Lock()
+	c.lists++
+	c.mu.Unlock()
+	return c.Service.List(ctx, opt)
+}
+
+// syncBuffer is a bytes.Buffer safe for the concurrent writes of a logger.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+const (
+	admin  = "aaaaaaaa-0000-4000-8000-000000000001"
+	reader = "aaaaaaaa-0000-4000-8000-000000000002"
+	other  = "aaaaaaaa-0000-4000-8000-000000000003"
+)
+
+type env struct {
+	t       *testing.T
+	st      *store.Store
+	members *members.Service
+	counted *countingMembers
+	log     *audit.Log
+	logs    *syncBuffer
+	now     time.Time
+	s       *Service
+	auth    testAuth
+	h       *Handler
+}
+
+// newEnv builds a service on a migrated store with the accounts admin,
+// reader (core.members.read) and other (no right), and pageSize members
+// per read.
+func newEnv(t *testing.T, pageSize int) *env {
+	t.Helper()
+	st := storetest.New(t)
+	log, err := audit.New(st, audit.Options{Key: make([]byte, audit.KeySize)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ms, err := members.New(st, log, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &env{t: t, st: st, members: ms, counted: &countingMembers{Service: ms}, log: log, logs: &syncBuffer{},
+		now: time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)}
+	for _, id := range []string{admin, reader, other} {
+		if _, err := st.DB().Exec(`INSERT INTO accounts (id, display_name, created_at) VALUES (?, ?, '2026-01-01T00:00:00Z')`, id, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.s, err = New(Options{Store: st, Members: e.counted, Audit: log, PageSize: pageSize, Now: func() time.Time { return e.now },
+		Logger: slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.auth = testAuth{rights: map[string][]access.Right{admin: {access.MembersRead, access.MembersWrite}, reader: {access.MembersRead}}}
+	if e.h, err = NewHandler(e.s, e.auth); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+var by = audit.Actor{Type: audit.ActorUser, ID: admin}
+
+// add creates a member, with leftOn "" an active one.
+func (e *env) add(given, family, joined, leftOn string) members.Member {
+	e.t.Helper()
+	m, err := e.members.Create(context.Background(), by, members.NewMember{GivenName: given, FamilyName: family, JoinedOn: joined})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if leftOn != "" {
+		if m, err = e.members.Leave(context.Background(), by, m.ID, leftOn); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	return m
+}
+
+// do sends a request as account (none if ""), fresh or not.
+func (e *env) do(account string, fresh bool, method, path, body string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	var rd io.Reader
+	if body != "" {
+		rd = strings.NewReader(body)
+	}
+	r := httptest.NewRequest(method, path, rd)
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	if account != "" {
+		r.Header.Set("X-Test-Account", account)
+	}
+	if fresh {
+		r.Header.Set("X-Test-Fresh", "1")
+	}
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, r)
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		e.t.Fatalf("%s %s without no-store", method, path)
+	}
+	return rec
+}
+
+// entries returns the audit entries with action, oldest first.
+func (e *env) entries(action string) []audit.Record {
+	e.t.Helper()
+	recs, err := e.log.List(context.Background(), audit.Filter{Action: action, Limit: audit.MaxLimit})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	for i, j := 0, len(recs)-1; i < j; i, j = i+1, j-1 {
+		recs[i], recs[j] = recs[j], recs[i]
+	}
+	return recs
+}

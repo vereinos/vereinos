@@ -278,7 +278,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	wg.Go(func() {
-		purgeLoop(ctx, purgeInterval, append(purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.inbox, c.st), pushPurgeJob(c.push)))
+		purgeLoop(ctx, purgeInterval, append(purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.inbox, c.st), pushPurgeJob(c.push), clubExportPurgeJob(c)))
 	})
 	// Hints and pushes committed before a crash go out with the first round.
 	wg.Go(func() { c.inbox.RunOutbox(ctx) })
@@ -949,6 +949,10 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	clubExportAPIs, err := wireClubExport(c, authz)
+	if err != nil {
+		return nil, nil, err
+	}
 	exportsAPI, err := dataexport.NewHandler(c.exports, c.auth, authz)
 	if err != nil {
 		return nil, nil, err
@@ -994,7 +998,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(oidc.Prefix, oidcAPI),
 		server.WithAPI(oidc.DiscoveryPath, oidcAPI),
 		server.WithAPI(hilfe.Prefix, hilfe.Handler()),
-	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs)...)...)))
+	}, slices.Concat(calendarAPIs, inboxAPIs, pushAPIs, clubExportAPIs)...)...)))
 	return h, back, nil
 }
 

@@ -307,6 +307,32 @@ func (s *Service) Get(ctx context.Context, id string) (Member, error) {
 	return m, nil
 }
 
+// statusFilter is the WHERE clause of List and Count for status.
+func (s *Service) statusFilter(status Status) (string, []any, error) {
+	switch status {
+	case StatusActive, "":
+		return ` WHERE left_on IS NULL OR left_on > ?`, []any{s.today()}, nil
+	case StatusLeft:
+		return ` WHERE left_on <= ?`, []any{s.today()}, nil
+	case StatusAll:
+		return "", nil, nil
+	}
+	return "", nil, &ValidationError{Fields: map[string]string{"status": "invalid"}}
+}
+
+// Count returns how many members List finds with status.
+func (s *Service) Count(ctx context.Context, status Status) (int, error) {
+	where, args, err := s.statusFilter(status)
+	if err != nil {
+		return 0, err
+	}
+	var n int
+	if err := s.st.DB().QueryRowContext(ctx, `SELECT count(*) FROM members`+where, args...).Scan(&n); err != nil {
+		return 0, fmt.Errorf("members: count: %w", err)
+	}
+	return n, nil
+}
+
 // List returns members sorted by family name, given name and id.
 func (s *Service) List(ctx context.Context, opt ListOptions) ([]Member, error) {
 	limit := opt.Limit
@@ -318,20 +344,11 @@ func (s *Service) List(ctx context.Context, opt ListOptions) ([]Member, error) {
 	}
 	offset := max(opt.Offset, 0)
 
-	query := selectMember
-	args := []any{}
-	switch opt.Status {
-	case StatusActive, "":
-		query += ` WHERE left_on IS NULL OR left_on > ?`
-		args = append(args, s.today())
-	case StatusLeft:
-		query += ` WHERE left_on <= ?`
-		args = append(args, s.today())
-	case StatusAll:
-	default:
-		return nil, &ValidationError{Fields: map[string]string{"status": "invalid"}}
+	where, args, err := s.statusFilter(opt.Status)
+	if err != nil {
+		return nil, err
 	}
-	query += ` ORDER BY family_name, given_name, id LIMIT ? OFFSET ?`
+	query := selectMember + where + ` ORDER BY family_name, given_name, id LIMIT ? OFFSET ?`
 	args = append(args, limit, offset)
 
 	rows, err := s.st.DB().QueryContext(ctx, query, args...)

@@ -21,7 +21,8 @@
     "adminLabel": "Navigation der Verwaltung",
     "modules": "Module",
     "erasures": "Löschungen",
-    "records": "Verarbeitungsverzeichnis"
+    "records": "Verarbeitungsverzeichnis",
+    "export": "Export"
   },
   "settings": {
     "title": "Einstellungen",
@@ -913,6 +914,10 @@
       "inboxConsent": {
         "title": "Dokumente digital empfangen",
         "text": "Willige ein, dann legt der Verein wichtige Dokumente in dein Postfach, statt sie per Post zu schicken."
+      },
+      "export": {
+        "title": "Export fortsetzen",
+        "text": "Deine Auswahl für den Export der Mitgliederliste ist gespeichert."
       }
     }
   },
@@ -1117,7 +1122,8 @@
       "printOpenError": "Offene Briefe konnten nicht gezählt werden.",
       "modules": "Welche Module laufen, mit Speicher und Rechenzeit.",
       "erasures": "Löschungen über Kern und Module: was noch offen ist und was geschah.",
-      "records": "Welche Daten Kern und Module verarbeiten, zum Drucken und Herunterladen (Art. 30 DSGVO)."
+      "records": "Welche Daten Kern und Module verarbeiten, zum Drucken und Herunterladen (Art. 30 DSGVO).",
+      "export": "Mitgliederliste als CSV, JSON oder vCard herunterladen, mit möglichst wenigen Spalten."
     },
     "club": {
       "title": "Verein",
@@ -1817,6 +1823,86 @@
       "title": "Technische und organisatorische Maßnahmen",
       "intro": "Was der Kern in jeder Installation zum Schutz der Daten tut (Art. 32 DSGVO). Eigene Maßnahmen des Vereins ergänzt ihr selbst.",
       "help": "Mehr dazu in der Hilfe"
+    }
+  },
+  "clubExport": {
+    "title": "Daten exportieren",
+    "loading": "Der Export wird geladen …",
+    "loadError": "Der Export lässt sich gerade nicht laden.",
+    "retry": "Erneut versuchen",
+    "progress": "Schritt {{step}} von {{total}}",
+    "kind": {
+      "title": "Was möchtest du exportieren?",
+      "intro": "Der Export lädt eine Liste als Datei herunter, etwa für die Tabellenkalkulation, das Adressbuch oder die Übergabe an den Kassenwart. Auf dem Server bleibt nichts liegen.",
+      "label": "Datenart",
+      "members": "Mitgliederliste",
+      "membersHint": "Namen, Ein- und Austritt und Status der Mitglieder. Weitere Datenarten folgen."
+    },
+    "columns": {
+      "title": "Spalten und Filter wählen",
+      "intro": "Nimm nur die Spalten, die du wirklich brauchst.",
+      "label": "Spalten",
+      "hint": "Jede Spalte enthält personenbezogene Daten. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird.",
+      "required": "Wähle mindestens eine Spalte."
+    },
+    "column": {
+      "given_name": "Vorname",
+      "family_name": "Nachname",
+      "joined_on": "Eintrittsdatum",
+      "left_on": "Austrittsdatum",
+      "status": "Status (aktiv oder ausgetreten)",
+      "id": "Mitglieds-ID (interne Kennung)"
+    },
+    "status": {
+      "label": "Welche Mitglieder?",
+      "active": "Nur aktive Mitglieder",
+      "left": "Nur ausgetretene Mitglieder",
+      "all": "Alle Mitglieder"
+    },
+    "statusShort": {
+      "active": "aktiv",
+      "left": "ausgetreten",
+      "all": "alle"
+    },
+    "format": {
+      "title": "Format wählen und herunterladen",
+      "intro": "Wähle, womit du die Datei öffnen willst.",
+      "label": "Format",
+      "csv": {
+        "label": "CSV",
+        "hint": "für Tabellenkalkulation wie Excel oder LibreOffice"
+      },
+      "json": {
+        "label": "JSON",
+        "hint": "für andere Programme"
+      },
+      "vcard": {
+        "label": "vCard",
+        "hint": "für Adressbücher, nur Namen"
+      }
+    },
+    "sep": {
+      "label": "Trennzeichen",
+      "semicolon": "Semikolon (;), üblich in deutschem Excel",
+      "comma": "Komma (,)"
+    },
+    "summaryTitle": "Zusammenfassung",
+    "summary_one": "{{count}} Spalte, Status {{status}}, Format {{format}}",
+    "summary_other": "{{count}} Spalten, Status {{status}}, Format {{format}}",
+    "summaryVcard": "Nur Namen, Status {{status}}, Format {{format}}",
+    "confirmHint": "Vor dem Herunterladen bestätigst du dich, falls deine letzte Bestätigung schon etwas her ist. Der Export steht im Prüfprotokoll.",
+    "back": "Zurück",
+    "next": "Weiter",
+    "download": "Herunterladen",
+    "later": "Später",
+    "notNow": "Jetzt nicht",
+    "skipHint": "„Später“ merkt sich deine Auswahl und erinnert dich auf dem Schreibtisch. „Jetzt nicht“ vergisst sie; den Export findest du jederzeit unter „Verwaltung → Export“.",
+    "started": "Die Datei wird heruntergeladen.",
+    "dismissedDone": "Die Erinnerung ist ausgeblendet. Den Export findest du jederzeit unter „Verwaltung → Export“.",
+    "error": {
+      "forbidden": "Dafür fehlt dir die Berechtigung „Mitglieder lesen“.",
+      "invalid": "Diese Auswahl kann der Kern nicht exportieren. Prüfe Spalten und Format.",
+      "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."
     }
   }
 }

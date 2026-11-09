@@ -13,7 +13,7 @@ var sectionRecords = map[string][]string{
 	"notifications": {"notifications", "notification_mutes"},
 	"push":          {"push_subscriptions", "push_queue"},
 	"calendar":      {"calendar_events", "calendar_feeds"},
-	"desk":          {"desk_tiles", "module_tiles"},
+	"desk":          {"desk_tiles", "module_tiles", "export_wizard"},
 	"counters":      {"module_counters"},
 	mailSection:     {"mail"},
 }

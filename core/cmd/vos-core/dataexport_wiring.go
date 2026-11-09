@@ -13,6 +13,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/club"
+	"codeberg.org/oerm/vereinos/core/internal/clubexport"
 	"codeberg.org/oerm/vereinos/core/internal/counters"
 	"codeberg.org/oerm/vereinos/core/internal/dataexport"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
@@ -89,7 +90,11 @@ func exportSections(st *store.Store, ib *inbox.Service) []dataexport.Section {
 			if err != nil {
 				return nil, err
 			}
-			return deskExport{Desk: d, Tiles: t}, nil
+			w, err := clubexport.ExportOf(ctx, st, id)
+			if err != nil {
+				return nil, err
+			}
+			return deskExport{Desk: d, Tiles: t, ExportWizard: w}, nil
 		}),
 		accountSection("counters", func(ctx context.Context, id string) (any, error) { return counters.ExportOf(ctx, st, id) }),
 	}
@@ -103,11 +108,12 @@ func accountSection(name string, read func(ctx context.Context, accountID string
 	}}
 }
 
-// deskExport is core/desk.json: the layout of the desk and the tile data
-// of the modules.
+// deskExport is core/desk.json: the layout of the desk, the tile data of
+// the modules and the state of the export wizard the desk reminds of.
 type deskExport struct {
-	Desk  []desk.ExportTile  `json:"desk"`
-	Tiles []tiles.ExportTile `json:"tiles"`
+	Desk         []desk.ExportTile        `json:"desk"`
+	Tiles        []tiles.ExportTile       `json:"tiles"`
+	ExportWizard *clubexport.ExportWizard `json:"export_wizard"`
 }
 
 func (d deskExport) Counts() map[string]int {

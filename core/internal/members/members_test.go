@@ -526,6 +526,15 @@ func TestList(t *testing.T) {
 	if _, err := svc.List(ctx, ListOptions{Status: "gone"}); err == nil {
 		t.Fatal("unknown status accepted")
 	}
+
+	for status, want := range map[Status]int{"": 4, StatusActive: 4, StatusLeft: 2, StatusAll: 6} {
+		if n, err := svc.Count(ctx, status); err != nil || n != want {
+			t.Errorf("Count(%q) = %d, %v, want %d", status, n, err, want)
+		}
+	}
+	if _, err := svc.Count(ctx, "gone"); err == nil {
+		t.Fatal("Count accepted an unknown status")
+	}
 }
 
 func TestListLimit(t *testing.T) {
