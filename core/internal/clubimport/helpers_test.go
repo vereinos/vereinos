@@ -39,6 +39,15 @@ func (a testAuth) Authorize(r *http.Request, right access.Right) (access.Princip
 	return access.Principal{}, access.ErrForbidden
 }
 
+// Identify is Authorize without a right.
+func (a testAuth) Identify(r *http.Request) (access.Principal, error) {
+	id := r.Header.Get("X-Test-Account")
+	if id == "" {
+		return access.Principal{}, access.ErrUnauthenticated
+	}
+	return access.Principal{ID: id, Fresh: r.Header.Get("X-Test-Fresh") == "1"}, nil
+}
+
 func (a testAuth) HasRight(_ context.Context, id string, right access.Right) (bool, error) {
 	for _, have := range a.rights[id] {
 		if have == right {

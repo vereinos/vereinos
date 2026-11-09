@@ -26,7 +26,7 @@ Danach hat die CLI eine eigene Sitzung (endet 2 Stunden nach dem letzten Befehl,
 
 ## Bestätigung
 
-Rollen vergeben und entziehen und ein Mitglied auf Antrag löschen verlangt wie in der Oberfläche eine Bestätigung aus den letzten 10 Minuten. Die CLI-Sitzung übernimmt den Zeitpunkt der Bestätigung im Browser, der den Code erzeugt hat; das Fenster läuft also nie länger als dort.
+Rollen vergeben und entziehen, ein Mitglied auf Antrag löschen und jeder Export (`vos export`) verlangt wie in der Oberfläche eine Bestätigung aus den letzten 10 Minuten. Die CLI-Sitzung übernimmt den Zeitpunkt der Bestätigung im Browser, der den Code erzeugt hat; das Fenster läuft also nie länger als dort.
 
 Antwortet der Kern mit `403 reauth_required`, fragt `vos` nach einem Code aus der Authenticator-App, bestätigt damit die Sitzung (`POST /api/v1/auth/reauth/totp`, gleiche Sperre nach 5 Fehlversuchen wie im Browser) und wiederholt den Befehl genau einmal. Der Code ist beim Tippen sichtbar; er gilt nur 30 Sekunden und kein zweites Mal. Ist der Code falsch, ändert sich nichts. Konten ohne Authenticator-App erzeugen im Browser einen neuen Anmeldecode und führen `vos login` erneut aus; dieser Code trägt die frische Bestätigung aus dem Browser.
 
@@ -42,8 +42,9 @@ Antwortet der Kern mit `403 reauth_required`, fragt `vos` nach einem Code aus de
 | `vos roles rights` | Rechtekatalog |
 | `vos roles assign <rolle> <principal>` | vergibt eine Rolle an ein Konto |
 | `vos roles unassign <rolle> <principal>` | entzieht sie |
+| `vos export members\|roles\|role-assignments\|calendar [--format xlsx\|csv\|json\|vcard\|ics] [--columns a,b] [--status active\|left\|all] [--sep ','\|';'\|tab] [--lang de\|en] [--out <datei>]` | lädt dieselbe Datei wie der [Export](export.md#kommandozeile-vos-export) im Browser: Standard CSV mit der Vorauswahl an Spalten, ohne `--out` nach stdout (XLSX nur mit `--out`); `--out` legt die Datei mit `0600` neu an, überschreibt nie und löscht sie, wenn der Download abbricht |
 
-Optionen dürfen auch nach den Argumenten stehen. Mitgliederdaten gibt `vos` nur auf stdout aus; es speichert und cacht nichts davon und schreibt nichts in ein Log.
+Optionen dürfen auch nach den Argumenten stehen. Mitgliederdaten gibt `vos` nur auf stdout oder in die Datei von `vos export --out` aus; es speichert und cacht nichts davon und schreibt nichts in ein Log.
 
 ## Fehler und Exit-Codes
 

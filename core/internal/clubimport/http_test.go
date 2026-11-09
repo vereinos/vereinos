@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/clubexport"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/members"
@@ -55,6 +57,16 @@ func (noRoles) ListAssignments(context.Context, int, int) ([]roles.Assignment, e
 }
 func (noRoles) CountAssignments(context.Context) (int, error) { return 0, nil }
 
+// noCalendar is an empty calendar; the round trip exports only members.
+type noCalendar struct{}
+
+func (noCalendar) ClubEvents(context.Context, string, int, func(calendar.Event) error) error {
+	return nil
+}
+func (noCalendar) CountClubEvents(context.Context, string) (int, error) { return 0, nil }
+func (noCalendar) NewICS(io.Writer) *calendar.ICS                       { return nil }
+func (noCalendar) Location(string) *time.Location                       { return time.UTC }
+
 // A file of the own export imports into an empty register with the same
 // names, dates and status (acceptance 3).
 func TestRoundTripWithExport(t *testing.T) {
@@ -64,11 +76,11 @@ func TestRoundTripWithExport(t *testing.T) {
 	src.add("Jürgen", "Müller-Lüdenscheidt", "2019-05-17", left)
 	src.add("-Anna", "=Formel", "2021-02-03", future)
 	src.add("Max", "Muster, Dr.", "2018-12-31", "")
-	exp, err := clubexport.New(clubexport.Options{Store: src.st, Members: src.members, Roles: noRoles{}, Audit: src.log})
+	exp, err := clubexport.New(clubexport.Options{Store: src.st, Members: src.members, Roles: noRoles{}, Calendar: noCalendar{}, Audit: src.log})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := clubexport.NewHandler(exp, src.auth)
+	h, err := clubexport.NewHandler(exp, src.auth, src.auth)
 	if err != nil {
 		t.Fatal(err)
 	}

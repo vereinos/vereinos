@@ -551,23 +551,27 @@ func (s *Service) list(ctx context.Context, accountID string, sources []Source, 
 		return nil, false, err
 	}
 	out := append(timed, allDay...)
-	slices.SortStableFunc(out, func(a, b Event) int {
-		if c := a.startIn(w.Loc).Compare(b.startIn(w.Loc)); c != 0 {
-			return c
-		}
-		if a.AllDay != b.AllDay {
-			if a.AllDay {
-				return -1
-			}
-			return 1
-		}
-		return strings.Compare(a.ID, b.ID)
-	})
+	slices.SortStableFunc(out, func(a, b Event) int { return compareEvents(a, b, w.Loc) })
 	more := len(out) > limit
 	if more {
 		out = out[:limit]
 	}
 	return out, more, nil
+}
+
+// compareEvents orders by start, an all-day event before a timed one at
+// the same moment, then by ID; loc gives the midnight of all-day events.
+func compareEvents(a, b Event, loc *time.Location) int {
+	if c := a.startIn(loc).Compare(b.startIn(loc)); c != 0 {
+		return c
+	}
+	if a.AllDay != b.AllDay {
+		if a.AllDay {
+			return -1
+		}
+		return 1
+	}
+	return strings.Compare(a.ID, b.ID)
 }
 
 // startIn is the start of e; for an all-day event midnight of its first

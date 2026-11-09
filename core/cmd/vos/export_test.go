@@ -1,0 +1,281 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// testKinds are the kinds as the core lists them for an administrator.
+var testKinds = []exportKind{
+	{Key: "members", Path: "members", Columns: []string{"given_name", "family_name", "joined_on", "left_on", "status", "id"},
+		Preselected: []string{"given_name", "family_name", "status"}, Formats: []string{"xlsx", "csv", "json", "vcard"}, Status: true},
+	{Key: "roles", Path: "roles", Columns: []string{"id", "name", "builtin", "rights"}, Preselected: []string{"name", "rights"},
+		Formats: []string{"xlsx", "csv", "json"}},
+	{Key: "role_assignments", Path: "role-assignments", Columns: []string{"role_id", "role_name", "given_name", "family_name", "member_id", "account_id"},
+		Preselected: []string{"role_name", "given_name", "family_name"}, Formats: []string{"xlsx", "csv", "json"}},
+	{Key: "calendar", Path: "calendar", Columns: []string{"start", "end", "all_day", "title", "location", "description", "url", "source"},
+		Preselected: []string{"start", "end", "title", "location"}, Formats: []string{"xlsx", "csv", "json", "ics"}, Lang: true},
+}
+
+const kindsRoute = "GET /api/v1/club-export/kinds"
+
+// exportCore is a fake core whose downloads answer body and record their
+// query.
+type exportCore struct {
+	*fakeCore
+	mu      sync.Mutex
+	queries []string
+}
+
+func newExportCore(t *testing.T, kinds []exportKind, body string, extra map[string]http.HandlerFunc) *exportCore {
+	t.Helper()
+	e := &exportCore{}
+	routes := map[string]http.HandlerFunc{kindsRoute: reply(http.StatusOK, map[string]any{"kinds": kinds})}
+	for _, k := range testKinds {
+		routes["GET /api/v1/club-export/"+k.Path] = func(w http.ResponseWriter, r *http.Request) {
+			e.mu.Lock()
+			e.queries = append(e.queries, r.URL.RawQuery)
+			e.mu.Unlock()
+			if r.Header.Get("Accept") == "application/json" {
+				t.Errorf("a download asked for JSON")
+			}
+			_, _ = io.WriteString(w, body)
+		}
+	}
+	for k, h := range extra {
+		routes[k] = h
+	}
+	e.fakeCore = newFakeCore(t, routes)
+	return e
+}
+
+func TestExportRequests(t *testing.T) {
+	cases := []struct {
+		args  []string
+		path  string
+		query string
+	}{
+		{[]string{"export", "members"}, "/members", "columns=given_name%2Cfamily_name%2Cstatus&format=csv"},
+		{[]string{"export", "members", "--status", "left", "--sep", "tab", "--columns", "family_name,id"}, "/members", "columns=family_name%2Cid&format=csv&sep=%09&status=left"},
+		{[]string{"export", "roles", "--format", "json", "--columns", "name"}, "/roles", "columns=name&format=json"},
+		{[]string{"export", "role-assignments", "--sep", ";"}, "/role-assignments", "columns=role_name%2Cgiven_name%2Cfamily_name&format=csv&sep=%3B"},
+		{[]string{"export", "calendar", "--format", "ics", "--lang", "en"}, "/calendar", "columns=start%2Cend%2Ctitle%2Clocation&format=ics&lang=en"},
+		{[]string{"export", "--format", "vcard", "members"}, "/members", "columns=given_name%2Cfamily_name%2Cstatus&format=vcard"},
+	}
+	for _, tc := range cases {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			configDir(t)
+			f := newExportCore(t, testKinds, "a;b\r\n", nil)
+			env := signIn(t, f.fakeCore)
+			r := runCLI(t, env, "", tc.args...)
+			if r.code != 0 || r.stdout != "a;b\r\n" {
+				t.Fatalf("result = %+v", r)
+			}
+			if got, want := f.callList(), []string{kindsRoute, "GET /api/v1/club-export" + tc.path}; !reflect.DeepEqual(got, want) {
+				t.Fatalf("calls = %v, want %v", got, want)
+			}
+			if f.queries[0] != tc.query {
+				t.Fatalf("query = %s, want %s", f.queries[0], tc.query)
+			}
+		})
+	}
+}
+
+// Wrong usage stops before any request; what only the list of kinds tells
+// stops before the download.
+func TestExportUsage(t *testing.T) {
+	cases := []struct {
+		args  []string
+		msg   string
+		calls []string
+	}{
+		{[]string{"export"}, "want 1 argument", nil},
+		{[]string{"export", "events"}, `unknown kind "events"`, nil},
+		{[]string{"export", "members", "--format", "pdf"}, `unknown format "pdf"`, nil},
+		{[]string{"export", "members", "--status", "gone"}, `unknown status "gone"`, nil},
+		{[]string{"export", "calendar", "--lang", "fr"}, `unknown language "fr"`, nil},
+		{[]string{"export", "members", "--sep", "|"}, `unknown separator "|"`, nil},
+		{[]string{"export", "members", "--format", "json", "--sep", ";"}, "--sep is for --format csv only", nil},
+		{[]string{"export", "members", "--out", ""}, "--out needs a file name", nil},
+		{[]string{"export", "members", "--format", "ics"}, "members offers the formats xlsx, csv, json, vcard", []string{kindsRoute}},
+		{[]string{"export", "calendar", "--format", "vcard"}, "calendar offers the formats", []string{kindsRoute}},
+		{[]string{"export", "roles", "--status", "all"}, "--status is for members only", []string{kindsRoute}},
+		{[]string{"export", "roles", "--lang", "de"}, "--lang is for calendar only", []string{kindsRoute}},
+		{[]string{"export", "roles", "--columns", "name,title"}, `unknown column "title" for roles`, []string{kindsRoute}},
+	}
+	for _, tc := range cases {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			configDir(t)
+			f := newExportCore(t, testKinds, "x", nil)
+			env := signIn(t, f.fakeCore)
+			r := runCLI(t, env, "", tc.args...)
+			if r.code != 2 || !strings.Contains(r.stderr, tc.msg) || r.stdout != "" {
+				t.Fatalf("result = %+v, want exit 2 with %q", r, tc.msg)
+			}
+			if got := f.callList(); !reflect.DeepEqual(got, tc.calls) && !(len(got) == 0 && tc.calls == nil) {
+				t.Fatalf("calls = %v, want %v", got, tc.calls)
+			}
+		})
+	}
+}
+
+// XLSX is no text: on a terminal only with --out.
+func TestExportXLSXNotToTerminal(t *testing.T) {
+	configDir(t)
+	f := newExportCore(t, testKinds, "PK", nil)
+	env := signIn(t, f.fakeCore)
+	prev := isTerminal
+	isTerminal = func(io.Writer) bool { return true }
+	t.Cleanup(func() { isTerminal = prev })
+	r := runCLI(t, env, "", "export", "members", "--format", "xlsx")
+	if r.code != 2 || !strings.Contains(r.stderr, "use --out") || r.stdout != "" || len(f.callList()) != 0 {
+		t.Fatalf("result = %+v, calls %v", r, f.callList())
+	}
+	// To a pipe it goes.
+	isTerminal = func(io.Writer) bool { return false }
+	if r := runCLI(t, env, "", "export", "members", "--format", "xlsx"); r.code != 0 || r.stdout != "PK" {
+		t.Fatalf("pipe: %+v", r)
+	}
+}
+
+func TestExportOut(t *testing.T) {
+	configDir(t)
+	f := newExportCore(t, testKinds, "given_name\r\nAnna\r\n", nil)
+	env := signIn(t, f.fakeCore)
+	out := filepath.Join(t.TempDir(), "m.csv")
+	r := runCLI(t, env, "", "export", "members", "--columns", "given_name", "--out", out)
+	if r.code != 0 || r.stdout != "" || !strings.Contains(r.stderr, "Saved to") {
+		t.Fatalf("result = %+v", r)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil || string(data) != "given_name\r\nAnna\r\n" {
+		t.Fatalf("file = %q %v", data, err)
+	}
+	if fi, err := os.Stat(out); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
+		t.Fatalf("mode = %v %v", fi.Mode(), err)
+	}
+	// An existing file stays as it is; nothing is asked.
+	before := len(f.callList())
+	r = runCLI(t, env, "", "export", "members", "--out", out)
+	if r.code != 1 || !strings.Contains(r.stderr, "exists already") {
+		t.Fatalf("existing file: %+v", r)
+	}
+	if again, _ := os.ReadFile(out); string(again) != string(data) || len(f.callList()) != before {
+		t.Fatalf("file changed or core asked: %q %v", again, f.callList())
+	}
+}
+
+// A download that breaks off or is cancelled leaves no file.
+func TestExportRemovesPartialFile(t *testing.T) {
+	for _, name := range []string{"broken", "cancelled"} {
+		t.Run(name, func(t *testing.T) {
+			configDir(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			out := filepath.Join(t.TempDir(), "m.csv")
+			h := func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.WriteString(w, "given_name\r\nAnna\r\n")
+				w.(http.Flusher).Flush()
+				if name == "broken" {
+					panic(http.ErrAbortHandler)
+				}
+				// Cancelled once the file is there, as Ctrl+C would.
+				for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+					if _, err := os.Stat(out); err == nil {
+						break
+					}
+				}
+				cancel()
+				<-r.Context().Done()
+			}
+			f := newExportCore(t, testKinds, "", map[string]http.HandlerFunc{"GET /api/v1/club-export/members": h})
+			env := signIn(t, f.fakeCore)
+			var stdout, stderr bytes.Buffer
+			code := runContext(ctx, []string{"export", "members", "--out", out}, strings.NewReader(""), &stdout, &stderr, func(k string) string { return env[k] })
+			if code != 1 || !strings.Contains(stderr.String(), "incomplete file") || strings.Contains(stderr.String(), "Anna") ||
+				(name == "cancelled") != strings.Contains(stderr.String(), "vos: cancelled;") {
+				t.Fatalf("exit %d, stderr %q", code, stderr.String())
+			}
+			if _, err := os.Stat(out); !os.IsNotExist(err) {
+				t.Fatalf("partial file left: %v", err)
+			}
+		})
+	}
+}
+
+func TestExportReauth(t *testing.T) {
+	configDir(t)
+	fresh := false
+	const download = "GET /api/v1/club-export/calendar"
+	f := newExportCore(t, testKinds, "", map[string]http.HandlerFunc{
+		download: func(w http.ResponseWriter, _ *http.Request) {
+			if !fresh {
+				writeJSONResponse(w, http.StatusForbidden, map[string]string{"error": "reauth_required"})
+				return
+			}
+			_, _ = io.WriteString(w, "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n")
+		},
+		"GET /api/v1/auth/status": reply(http.StatusOK, map[string]any{"authenticated": true, "account": map[string]any{"factors": map[string]any{"totp": true}}}),
+		"POST /api/v1/auth/reauth/totp": func(w http.ResponseWriter, _ *http.Request) {
+			fresh = true
+			writeJSONResponse(w, http.StatusOK, map[string]any{})
+		},
+	})
+	env := signIn(t, f.fakeCore)
+	out := filepath.Join(t.TempDir(), "c.ics")
+	r := runCLI(t, env, "123456\n", "export", "calendar", "--format", "ics", "--out", out)
+	if r.code != 0 || !strings.Contains(r.stderr, "Code from the authenticator app") || strings.Contains(r.stdout+r.stderr, "123456") {
+		t.Fatalf("result = %+v", r)
+	}
+	want := []string{kindsRoute, download, "GET /api/v1/auth/status", "POST /api/v1/auth/reauth/totp", download}
+	if got := f.callList(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls = %v, want %v", got, want)
+	}
+	if data, _ := os.ReadFile(out); !strings.HasPrefix(string(data), "BEGIN:VCALENDAR\r\n") {
+		t.Fatalf("file = %q", data)
+	}
+}
+
+func TestExportErrors(t *testing.T) {
+	cases := []struct {
+		name  string
+		kinds []exportKind
+		route http.HandlerFunc
+		args  []string
+		msg   string
+	}{
+		{"not allowed", testKinds[3:], nil, []string{"export", "members"}, "not allowed"},
+		{"invalid", testKinds, reply(http.StatusBadRequest, map[string]any{"error": "invalid", "fields": map[string]string{"columns": "required"}}),
+			[]string{"export", "calendar", "--format", "ics", "--columns", "start,end"}, "invalid input (columns: required)"},
+		{"failed", testKinds, reply(http.StatusInternalServerError, map[string]string{"error": "internal"}), []string{"export", "calendar"}, "the core failed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			configDir(t)
+			var extra map[string]http.HandlerFunc
+			if tc.route != nil {
+				extra = map[string]http.HandlerFunc{"GET /api/v1/club-export/" + tc.args[1]: tc.route}
+			}
+			f := newExportCore(t, tc.kinds, "", extra)
+			env := signIn(t, f.fakeCore)
+			out := filepath.Join(t.TempDir(), "x")
+			r := runCLI(t, env, "", append(tc.args, "--out", out)...)
+			if r.code != 1 || !strings.Contains(r.stderr, tc.msg) {
+				t.Fatalf("result = %+v, want exit 1 with %q", r, tc.msg)
+			}
+			if _, err := os.Stat(out); !os.IsNotExist(err) {
+				t.Fatalf("file created: %v", err)
+			}
+		})
+	}
+}

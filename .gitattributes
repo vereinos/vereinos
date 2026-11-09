@@ -4,3 +4,5 @@
 *.jpg binary
 *.ico binary
 *.woff2 binary
+# iCalendar needs CRLF line ends (RFC 5545); the golden files of the feed are compared byte for byte.
+*.ics -text

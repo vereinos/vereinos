@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 )
@@ -19,7 +20,8 @@ import (
 // maxLine is the most octets of a vCard line before folding (RFC 6350 3.2).
 const maxLine = 75
 
-// row is one line of an export: a member, a role or an assignment.
+// row is one line of an export: a member, a role, an assignment or an
+// event.
 type row interface {
 	// text is the value of col in a cell of CSV or XLSX.
 	text(col string) string
@@ -46,7 +48,7 @@ const (
 // rows it wrote and, with an error, the stage it failed at.
 func (s *Service) write(ctx context.Context, out io.Writer, req Request, at time.Time) (int, string, error) {
 	buf := bufio.NewWriter(out)
-	wr := newWriter(buf, req, at)
+	wr := s.newWriter(buf, req, at)
 	if err := wr.begin(); err != nil {
 		return 0, stageWrite, err
 	}
@@ -75,9 +77,12 @@ func (s *Service) write(ctx context.Context, out io.Writer, req Request, at time
 func (s *Service) rows(ctx context.Context, req Request, emit func(row) error) (string, error) {
 	switch req.Kind.Key {
 	case KindRoles:
-		rs, err := s.roles.ListRoles(ctx)
-		if err != nil {
-			return stageRead, err
+		rs := req.roles
+		if rs == nil {
+			var err error
+			if rs, err = s.roles.ListRoles(ctx); err != nil {
+				return stageRead, err
+			}
 		}
 		for _, r := range rs {
 			if err := emit(roleRow(r)); err != nil {
@@ -99,6 +104,19 @@ func (s *Service) rows(ctx context.Context, req Request, emit func(row) error) (
 				break
 			}
 		}
+	case KindCalendar:
+		loc := s.calendar.Location("")
+		var werr error
+		err := s.calendar.ClubEvents(ctx, req.Account, s.pageSize, func(e calendar.Event) error {
+			werr = emit(eventRow{e: e, lang: req.Lang, loc: loc})
+			return werr
+		})
+		switch {
+		case err != nil && err == werr:
+			return stageWrite, err
+		case err != nil:
+			return stageRead, err
+		}
 	default:
 		for offset := 0; ; offset += s.pageSize {
 			page, err := s.members.List(ctx, members.ListOptions{Status: req.Status, Limit: s.pageSize, Offset: offset})
@@ -118,21 +136,35 @@ func (s *Service) rows(ctx context.Context, req Request, emit func(row) error) (
 	return "", nil
 }
 
-// count is the number of rows req will export at this moment.
-func (s *Service) count(ctx context.Context, req Request) (int, error) {
+// count is the number of rows req will export at this moment. It keeps
+// the role list in req, so a download reads it once.
+func (s *Service) count(ctx context.Context, req *Request) (int, error) {
 	switch req.Kind.Key {
 	case KindRoles:
 		rs, err := s.roles.ListRoles(ctx)
-		return len(rs), err
+		if err != nil {
+			return 0, err
+		}
+		// Not nil, so rows knows the list was read.
+		req.roles = append([]roles.Role{}, rs...)
+		return len(rs), nil
 	case KindRoleAssignments:
 		return s.roles.CountAssignments(ctx)
+	case KindCalendar:
+		return s.calendar.CountClubEvents(ctx, req.Account)
 	default:
 		return s.members.Count(ctx, req.Status)
 	}
 }
 
-func newWriter(w *bufio.Writer, req Request, at time.Time) writer {
+func (s *Service) newWriter(w *bufio.Writer, req Request, at time.Time) writer {
 	switch req.Format {
+	case FormatICS:
+		return &icsWriter{ics: s.calendar.NewICS(w), lang: req.Lang, fields: calendar.ICSFields{
+			Description: slices.Contains(req.Columns, "description"),
+			Location:    slices.Contains(req.Columns, "location"),
+			URL:         slices.Contains(req.Columns, "url"),
+		}}
 	case FormatXLSX:
 		return newXLSXWriter(w, req.Kind.Key, req.Columns)
 	case FormatJSON:
@@ -240,6 +272,101 @@ func (r assignmentRow) text(col string) string {
 }
 
 func (r assignmentRow) json(col string) any { return r.text(col) }
+
+// eventRow is a club event with its texts in lang and its times in loc,
+// the club's zone.
+type eventRow struct {
+	e    calendar.Event
+	lang string
+	loc  *time.Location
+}
+
+// Layouts of the times in CSV and XLSX.
+const (
+	cellTime = "2006-01-02 15:04"
+	dateOnly = "2006-01-02"
+)
+
+// text has the times in the club's zone, of an all-day event the dates
+// with the last day as end.
+func (r eventRow) text(col string) string {
+	switch col {
+	case "start":
+		if r.e.AllDay {
+			return r.e.StartDate
+		}
+		return r.e.Start.In(r.loc).Format(cellTime)
+	case "end":
+		if r.e.AllDay {
+			return r.lastDay()
+		}
+		return r.e.End.In(r.loc).Format(cellTime)
+	case "all_day":
+		return strconv.FormatBool(r.e.AllDay)
+	case "title":
+		return calendar.InLang(r.e.Title, r.lang)
+	case "location":
+		return r.e.Location
+	case "description":
+		return calendar.InLang(r.e.Text, r.lang)
+	case "url":
+		return r.e.URL
+	case "source":
+		return r.e.Source
+	}
+	return ""
+}
+
+// json has the times in RFC 3339 with the offset of the club's zone, of
+// an all-day event the dates as in text; all_day is a bool and an empty
+// location, description or url is null.
+func (r eventRow) json(col string) any {
+	switch col {
+	case "start":
+		if !r.e.AllDay {
+			return r.e.Start.In(r.loc).Format(time.RFC3339)
+		}
+	case "end":
+		if !r.e.AllDay {
+			return r.e.End.In(r.loc).Format(time.RFC3339)
+		}
+	case "all_day":
+		return r.e.AllDay
+	case "location", "description", "url":
+		if v := r.text(col); v != "" {
+			return v
+		}
+		return nil
+	}
+	return r.text(col)
+}
+
+// lastDay is the last day of an all-day event: the store keeps the end
+// exclusive, as iCalendar does.
+func (r eventRow) lastDay() string {
+	d, err := time.Parse(dateOnly, r.e.EndDate)
+	if err != nil {
+		return r.e.EndDate
+	}
+	return d.AddDate(0, 0, -1).Format(dateOnly)
+}
+
+// icsWriter writes the club events with the writer of the subscription
+// link; only the chosen optional properties go in.
+type icsWriter struct {
+	ics    *calendar.ICS
+	lang   string
+	fields calendar.ICSFields
+}
+
+func (w *icsWriter) begin() error { return w.ics.Begin() }
+
+func (w *icsWriter) row(r row) error {
+	// Only the club events offer iCalendar.
+	return w.ics.Event(r.(eventRow).e, w.lang, w.fields)
+}
+
+func (w *icsWriter) end() error { return w.ics.End() }
 
 // csvWriter writes UTF-8 with a byte order mark (Excel needs it to read
 // UTF-8) and the column keys as header.

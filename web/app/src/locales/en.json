@@ -1131,7 +1131,7 @@
       "modules": "Which modules run, with memory and computing time.",
       "erasures": "Erasures across the core and the modules: what is still open and what happened.",
       "records": "Which data the core and the modules process, to print and download (Art. 30 GDPR).",
-      "export": "Download the member list, roles and role assignments as XLSX, CSV or JSON, with as few columns as possible.",
+      "export": "Download the member list, roles, role assignments and club events as XLSX, CSV, JSON or iCalendar, with as few columns as possible.",
       "import": "Take over a member list from a CSV file, with preview and list of errors."
     },
     "club": {
@@ -1849,7 +1849,9 @@
       "roles": "Roles",
       "rolesHint": "Every role with its rights, for example for a handover or an audit.",
       "role_assignments": "Role assignments",
-      "role_assignmentsHint": "Who holds which role, with given and family names."
+      "role_assignmentsHint": "Who holds which role, with given and family names.",
+      "calendar": "Club events",
+      "calendarHint": "The events for everybody from the club calendar, for example for the newsletter, the website or your own calendar."
     },
     "columns": {
       "title": "Choose columns and filter",
@@ -1858,7 +1860,8 @@
       "hint": {
         "members": "Every column holds personal data. Whoever gets the file must protect it and delete it when it is no longer needed. The choice does not apply to vCard, which always holds the names only.",
         "roles": "Roles and rights name no persons. The file does show who may do what in the club, though; pass it on only where needed.",
-        "role_assignments": "Role assignments are personal data: they show who holds which office in the club. Whoever gets the file must protect it and delete it when it is no longer needed. Accounts without a member appear without names."
+        "role_assignments": "Role assignments are personal data: they show who holds which office in the club. Whoever gets the file must protect it and delete it when it is no longer needed. Accounts without a member appear without names.",
+        "calendar": "Only events for everybody that you also see in the calendar are included; events for a role or for you personally stay out. Titles, locations and descriptions may contain names: check them before you publish the file."
       },
       "required": "Choose at least one column."
     },
@@ -1884,6 +1887,16 @@
         "family_name": "Family name",
         "member_id": "Member ID (internal identifier)",
         "account_id": "Account ID (internal identifier)"
+      },
+      "calendar": {
+        "start": "Start (date and time)",
+        "end": "End (for all-day events the last day)",
+        "all_day": "All day (true or false)",
+        "title": "Title",
+        "location": "Location",
+        "description": "Description",
+        "url": "Link",
+        "source": "Source (ID of the module)"
       }
     },
     "columnShort": {
@@ -1908,6 +1921,16 @@
         "family_name": "Family name",
         "member_id": "Member ID",
         "account_id": "Account ID"
+      },
+      "calendar": {
+        "start": "Start",
+        "end": "End",
+        "all_day": "All day",
+        "title": "Title",
+        "location": "Location",
+        "description": "Description",
+        "url": "Link",
+        "source": "Source"
       }
     },
     "status": {
@@ -1940,6 +1963,10 @@
       "vcard": {
         "label": "vCard",
         "hint": "for address books, names only"
+      },
+      "ics": {
+        "label": "iCalendar (.ics)",
+        "hint": "for calendar apps such as Thunderbird, Google Calendar or Outlook; always contains title, start and end"
       }
     },
     "sep": {
@@ -1964,7 +1991,8 @@
       "forbidden": {
         "members": "You lack the right “Read members” for this.",
         "roles": "You lack the right “Read roles” for this.",
-        "role_assignments": "For this you need the rights “Read roles” and “Read members”."
+        "role_assignments": "For this you need the rights “Read roles” and “Read members”.",
+        "calendar": "You lack the permission for this."
       },
       "invalid": "The core cannot export this choice. Check columns and format.",
       "generic": "That did not work. Please try again."

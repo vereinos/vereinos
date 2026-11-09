@@ -22,6 +22,8 @@ const (
 	requestTimeout = 30 * time.Second
 	// maxResponse limits what the CLI reads from one answer.
 	maxResponse = 16 << 20
+	// downloadTimeout limits a whole export download.
+	downloadTimeout = time.Hour
 )
 
 // usageError is a wrong invocation (exit code 2). withUsage prints the whole
@@ -131,6 +133,21 @@ func (c *client) do(ctx context.Context, method, path string, in, out any) error
 	if err != nil {
 		return &netError{base: c.base, err: err}
 	}
+	if err := statusError(resp, data); err != nil {
+		return err
+	}
+	if out == nil || resp.StatusCode == http.StatusNoContent {
+		return nil
+	}
+	if err := json.Unmarshal(data, out); err != nil {
+		return fmt.Errorf("unexpected answer from the core: %w", err)
+	}
+	return nil
+}
+
+// statusError returns the apiError of an answer with a status of 300 or
+// more, data being its body; nil otherwise.
+func statusError(resp *http.Response, data []byte) error {
 	if resp.StatusCode >= 400 {
 		ae := &apiError{status: resp.StatusCode, retryAfter: resp.Header.Get("Retry-After")}
 		var e struct {
@@ -145,13 +162,72 @@ func (c *client) do(ctx context.Context, method, path string, in, out any) error
 	if resp.StatusCode >= 300 {
 		return &apiError{status: resp.StatusCode, code: "unexpected_redirect"}
 	}
-	if out == nil || resp.StatusCode == http.StatusNoContent {
-		return nil
+	return nil
+}
+
+// stream sends GET path and copies the body of a 200 answer to the writer
+// open returns; open runs only then, so a refusal leaves nothing behind.
+// The answer is not read into memory: an export may be large, so only the
+// header has the usual time limit and the body downloadTimeout.
+func (c *client) stream(ctx context.Context, path string, open func() (io.Writer, error)) error {
+	req, err := http.NewRequestWithContext(ctx, "GET", c.base+path, nil)
+	if err != nil {
+		return err
 	}
-	if err := json.Unmarshal(data, out); err != nil {
-		return fmt.Errorf("unexpected answer from the core: %w", err)
+	req.Header.Set("User-Agent", "vos/"+version.Version)
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	hc := *c.http
+	hc.Timeout = downloadTimeout
+	if t, ok := http.DefaultTransport.(*http.Transport); ok && hc.Transport == nil {
+		t = t.Clone()
+		t.ResponseHeaderTimeout = requestTimeout
+		hc.Transport = t
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return &netError{base: c.base, err: err}
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
+		if err != nil {
+			return &netError{base: c.base, err: err}
+		}
+		if err := statusError(resp, data); err != nil {
+			return err
+		}
+		return &apiError{status: resp.StatusCode, code: "unexpected_status"}
+	}
+	w, err := open()
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(markedWriter{w}, resp.Body); err != nil {
+		var we *writeError
+		if errors.As(err, &we) {
+			return we.err
+		}
+		return &netError{base: c.base, err: err}
 	}
 	return nil
+}
+
+// writeError marks an error of the local writer in stream, so it is not
+// reported as one of the network.
+type writeError struct{ err error }
+
+func (e *writeError) Error() string { return e.err.Error() }
+
+type markedWriter struct{ w io.Writer }
+
+func (m markedWriter) Write(p []byte) (int, error) {
+	n, err := m.w.Write(p)
+	if err != nil {
+		err = &writeError{err}
+	}
+	return n, err
 }
 
 // netError means the core could not be reached or the answer broke off.
@@ -179,7 +255,7 @@ func describe(err error) string {
 	}
 	switch {
 	case ae.status == http.StatusUnauthorized && ae.code == "totp_invalid":
-		return "the code is wrong; nothing was changed"
+		return "the code is wrong; nothing was done"
 	case ae.status == http.StatusUnauthorized && ae.code == "totp_replay":
 		return "this code was used already; wait for the next one and run the command again"
 	case ae.status == http.StatusUnauthorized && ae.code == "invalid_token":
@@ -187,7 +263,7 @@ func describe(err error) string {
 	case ae.status == http.StatusUnauthorized:
 		return "not signed in, run vos login"
 	case ae.status == http.StatusForbidden && ae.code == "reauth_required":
-		return "this change needs a fresh confirmation"
+		return "this command needs a fresh confirmation"
 	case ae.status == http.StatusForbidden && ae.code == "forbidden_origin":
 		return "the core refused the request's origin"
 	case ae.status == http.StatusForbidden:

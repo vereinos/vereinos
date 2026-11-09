@@ -64,7 +64,13 @@ Die Termine der Tage `from` (einschließlich) bis `to` (ausschließlich) in der 
 
 Ohne Sitzung: Das Token ist der Schlüssel (32 Zufallsbytes, base64url). Antwort `text/calendar` (iCalendar 2.0, RFC 5545) mit den Terminen von 30 Tagen zurück bis 365 Tage voraus, höchstens 1 000. Je Termin `UID` = `<termin-id>@<host>`, `DTSTAMP` (letzte Änderung), `DTSTART`/`DTEND` in UTC bzw. als `VALUE=DATE`, `SUMMARY`, wenn vorhanden `DESCRIPTION`, `LOCATION`, `URL`. Texte auf Deutsch, mit `?lang=en` auf Englisch (fehlt eine Sprache, die andere). Zeilen mit CRLF, gefaltet bei 75 Oktetten, Texte maskiert.
 
+Derselbe Schreiber (`ics.go`) liefert auch den einmaligen Download der Vereinstermine als `.ics` im [Export](export.md) – dort nur Termine für alle, ohne Zeitfenster und ohne Abo-Link.
+
 Unbekanntes, widerrufenes oder kaputtes Token, gesperrtes oder gelöschtes Konto: dasselbe `404`. Höchstens 60 Abrufe je Minute und Client-Adresse und 6 je Minute und gültigem Token, sonst `429` mit `Retry-After`. Kalender-Apps rufen weit seltener ab. Die Begrenzung je Token zählt erst, wenn das Token bekannt ist: Jeder Rateversuch ist ein neues Token, eine eigene Begrenzung dafür bremst das Raten nicht (das tut die je Adresse), ließe aber zufällige Tokens den Speicher der Begrenzung füllen und alle Abos sperren.
+
+## Export
+
+Die Termine für alle lassen sich als Jahresplan herunterladen (XLSX, CSV, JSON, iCalendar), im Assistenten unter **Verwaltung → Export** oder mit `vos export calendar`; Rollen- und persönliche Termine bleiben dabei draußen. Siehe [Export](export.md).
 
 ## Schreibtisch
 

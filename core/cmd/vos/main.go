@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"slices"
 	"strings"
+	"syscall"
 
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/version"
@@ -38,18 +40,32 @@ const usage = `vos – VereinOS administration
   vos roles assign <role> <principal>
   vos roles unassign <role> <principal>
 
+  vos export members|roles|role-assignments|calendar
+        [--format xlsx|csv|json|vcard|ics] [--columns a,b] [--out <file>]
+        [--status active|left|all] [--sep ','|';'|tab] [--lang de|en]
+                                    download club data like the export in the
+                                    browser: CSV by default, the preselected
+                                    columns without --columns, to stdout
+                                    without --out (XLSX only with --out);
+                                    --out never overwrites and makes the file
+                                    readable for its owner only
+
 Every command except version and module takes --url (or VOS_URL), default
 http://127.0.0.1:8300. http:// works only for loopback addresses. The session
 is saved in the user's config directory (vereinos/session.json) and lasts at
-most 12 hours. Changes to roles and erasing a member need a confirmation from
-the last 10 minutes; vos asks for a code of the authenticator app when the core
-wants one.
+most 12 hours. Changes to roles, erasing a member and exports need a
+confirmation from the last 10 minutes; vos asks for a code of the authenticator
+app when the core wants one.
 
 Exit codes: 0 success, 1 error from the core or the network, 2 wrong usage.
 `
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, os.Getenv))
+	// Ctrl+C cancels a request, so an export can remove its partial file.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := runContext(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, os.Getenv)
+	stop()
+	os.Exit(code)
 }
 
 // cli holds what a command needs from its surroundings.
@@ -63,7 +79,7 @@ type cli struct {
 
 // commands are the first words vos knows; after one of them, -h or --help
 // as the only further argument shows the usage like the flag -h does.
-var commands = []string{"version", "module", "login", "logout", "members", "roles"}
+var commands = []string{"version", "module", "login", "logout", "members", "roles", "export"}
 
 // withSubcommand are the commands that need a subcommand.
 var withSubcommand = []string{"module", "members", "roles"}
@@ -79,7 +95,12 @@ func isFlagHelp(arg string) bool { return arg == "-h" || arg == "--help" }
 // The top-level help goes to stdout, the help after a command to stderr
 // like that of the flags.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer, env func(string) string) int {
-	c := &cli{ctx: context.Background(), in: bufio.NewReader(stdin), stdout: stdout, stderr: stderr, getenv: env}
+	return runContext(context.Background(), args, stdin, stdout, stderr, env)
+}
+
+// runContext is run whose requests end with ctx.
+func runContext(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, env func(string) string) int {
+	c := &cli{ctx: ctx, in: bufio.NewReader(stdin), stdout: stdout, stderr: stderr, getenv: env}
 	var err error
 	switch {
 	case len(args) == 1 && (args[0] == "version" || args[0] == "--version"):
@@ -104,6 +125,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, env func(stri
 		err = c.members(args[1], args[2:])
 	case len(args) >= 2 && args[0] == "roles":
 		err = c.roles(args[1], args[2:])
+	case len(args) >= 1 && args[0] == "export":
+		err = c.export(args[1:])
 	case len(args) == 0:
 		fmt.Fprint(stderr, usage)
 		return 2
@@ -228,18 +251,18 @@ func (c *cli) withReauth(cl *client, call func() error) error {
 		return &apiError{status: 401, code: "unauthenticated"}
 	}
 	if st.Account == nil || st.Account.Factors == nil || !st.Account.Factors.TOTP {
-		return errors.New("this change needs a fresh confirmation. To give it without an authenticator app:\n" +
+		return errors.New("this command needs a fresh confirmation. To give it without an authenticator app:\n" +
 			"  1. In the browser, create a sign-in code (Security → Command line).\n" +
 			"  2. Run vos login with it, then the command again.")
 	}
-	fmt.Fprint(c.stderr, "This change needs a fresh confirmation.\nCode from the authenticator app: ")
+	fmt.Fprint(c.stderr, "This command needs a fresh confirmation.\nCode from the authenticator app: ")
 	code, err := c.readLine()
 	fmt.Fprintln(c.stderr)
 	if err != nil {
 		return err
 	}
 	if code == "" {
-		return errors.New("no code entered; nothing was changed")
+		return errors.New("no code entered; nothing was done")
 	}
 	if err := cl.do(c.ctx, "POST", "/api/v1/auth/reauth/totp", map[string]string{"code": code}, nil); err != nil {
 		return err
