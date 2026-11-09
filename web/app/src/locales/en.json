@@ -22,7 +22,8 @@
     "modules": "Modules",
     "erasures": "Erasures",
     "records": "Record of processing",
-    "export": "Export"
+    "export": "Export",
+    "import": "Import"
   },
   "settings": {
     "title": "Settings",
@@ -918,6 +919,10 @@
       "export": {
         "title": "Continue the export",
         "text": "Your choice for the export of the member list is saved."
+      },
+      "import": {
+        "title": "Continue the import",
+        "text": "Your mapping for the import of the member list is saved. You choose the file once more."
       }
     }
   },
@@ -1123,7 +1128,8 @@
       "modules": "Which modules run, with memory and computing time.",
       "erasures": "Erasures across the core and the modules: what is still open and what happened.",
       "records": "Which data the core and the modules process, to print and download (Art. 30 GDPR).",
-      "export": "Download the member list as CSV, JSON or vCard, with as few columns as possible."
+      "export": "Download the member list as CSV, JSON or vCard, with as few columns as possible.",
+      "import": "Take over a member list from a CSV file, with preview and list of errors."
     },
     "club": {
       "title": "Club",
@@ -1909,6 +1915,117 @@
     "error": {
       "forbidden": "You lack the right “Read members” for this.",
       "invalid": "The core cannot export this choice. Check columns and format.",
+      "generic": "That did not work. Please try again."
+    }
+  },
+  "clubImport": {
+    "title": "Import members",
+    "loading": "Loading the import …",
+    "loadError": "The import cannot be loaded right now.",
+    "retry": "Try again",
+    "progress": "Step {{step}} of {{total}}",
+    "file": {
+      "title": "Choose a file",
+      "intro": "Take over your member list from Excel, LibreOffice, OpenJVerein or an export of VereinOS. The first row of the file must hold the column headers.",
+      "label": "CSV file",
+      "hint": "At most 2 MB, 5000 rows and 50 columns. The file stays in your browser; the core only checks it and does not store it.",
+      "chosen": "Chosen: {{name}}",
+      "again": "Choose the file once more. Separator and mapping are saved, the file is not.",
+      "required": "Choose a CSV file.",
+      "type": "Only CSV files (.csv) can be imported. In Excel: Save as → CSV.",
+      "empty": "The file is empty.",
+      "size": "The file is larger than 2 MB. Split it into several files."
+    },
+    "sep": {
+      "label": "Separator",
+      "auto": "Detect automatically",
+      "semicolon": "Semicolon (;)",
+      "comma": "Comma (,)",
+      "tab": "Tab"
+    },
+    "mapping": {
+      "title": "Map the columns",
+      "intro": "Choose the matching column of your file for every field. Columns without a field are not taken over.",
+      "required": "required",
+      "none": "– do not take over –",
+      "dates": "Dates like 2024-03-01 or 01.03.2024. The status is only checked: it follows from the leaving date.",
+      "missing": "Choose a column for given name, family name and joining date.",
+      "repeated": "Each column fits one field only.",
+      "sampleTitle": "The first rows of your file",
+      "sampleEmpty": "The file holds the header row only."
+    },
+    "field": {
+      "given_name": "Given name",
+      "family_name": "Family name",
+      "joined_on": "Joining date",
+      "left_on": "Leaving date",
+      "status": "Status (active or left)"
+    },
+    "fieldShort": {
+      "given_name": "Given name",
+      "family_name": "Family name",
+      "joined_on": "Joined",
+      "left_on": "Left",
+      "status": "Status",
+      "row": "whole row"
+    },
+    "preview": {
+      "title": "Check the preview",
+      "intro": "This is what the import would do. It creates all new members at once or none at all.",
+      "summary_one": "1 row: {{new}} new, {{existing}} already there, {{invalid}} with errors",
+      "summary_other": "{{count}} rows: {{new}} new, {{existing}} already there, {{invalid}} with errors",
+      "existingHint": "Already there means: same given name, family name and joining date. These rows are skipped, nothing is changed.",
+      "nothing": "Everyone in the file is in the club already.",
+      "confirmHint": "Before the import you confirm it is you, if your last confirmation was a while ago. The import is recorded in the audit log.",
+      "errorsTitle": "Errors",
+      "errorsIntro": "Correct these rows in your file and choose it once more. You can import once there are no errors.",
+      "line": "Row",
+      "field": "Field",
+      "problem": "Problem and content of the row",
+      "truncated": "Only the first 100 errors are shown."
+    },
+    "code": {
+      "required": "Empty, but required",
+      "too_long": "Longer than 100 characters",
+      "invalid_chars": "Holds characters that are not allowed, or no letter",
+      "invalid_date": "No valid date (2024-03-01 or 01.03.2024)",
+      "before_joined": "Leaving is before joining",
+      "retention_expired": "The retention period after leaving has run out; this person must not be stored any more",
+      "duplicate_in_file": "This person is in the file more than once",
+      "cell_too_long": "Cell longer than 200 characters",
+      "invalid_status": "Unknown status (active or left)",
+      "status_conflict": "Status does not match the leaving date",
+      "unknown": "Unknown error"
+    },
+    "done": {
+      "title": "Import done",
+      "created_one": "1 member created.",
+      "created_other": "{{count}} members created.",
+      "skipped_one": "1 already there skipped.",
+      "skipped_other": "{{count}} already there skipped.",
+      "toMembers": "To the member list"
+    },
+    "back": "Back",
+    "next": "Next",
+    "import": "Import",
+    "otherFile": "Choose another file",
+    "later": "Later",
+    "notNow": "Not now",
+    "skipHint": "“Later” keeps separator and mapping (not the file) and reminds you on the desk. “Not now” forgets them; you find the import any time under “Administration → Import”.",
+    "dismissedDone": "The reminder is hidden. You find the import any time under “Administration → Import”.",
+    "error": {
+      "forbidden": "You lack the right “Change members” for this.",
+      "invalid": "This mapping does not fit the file. Check the columns.",
+      "too_large": "The file is larger than 2 MB. Split it into several files.",
+      "too_many_rows": "The file has more than 5000 rows. Split it into several files.",
+      "too_many_columns": "The file has more than 50 columns. Delete columns you do not need.",
+      "invalid_csv": "The file cannot be read as CSV. Check quotes and separators.",
+      "invalid_csvLine": "The file cannot be read as CSV from row {{line}} on. Check quotes and separators.",
+      "empty_file": "The file is empty.",
+      "header_too_long": "A column header is longer than 100 characters.",
+      "duplicate_header": "Two columns have the same header. Rename one of them.",
+      "digest_mismatch": "The file has changed since the preview. Check the new preview.",
+      "invalid_rows": "The file still holds errors. Check the new preview.",
       "generic": "That did not work. Please try again."
     }
   }

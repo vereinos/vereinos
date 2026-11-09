@@ -1,0 +1,225 @@
+// The import of the member list (/api/v1/club-import, docs/import.md): a
+// wizard takes a CSV file, maps its columns to the fields of the register,
+// shows a preview with every error and imports after a fresh confirmation.
+// The file stays in the browser; "Later" keeps only step, separator and
+// mapping per account, so the desk can offer to continue (source
+// core.import).
+import { ADMIN_PATH } from './admin';
+import { apiCall, apiGetOrNull } from './api';
+import { ApiError, parseRetryAfter } from './auth';
+
+const BASE = '/api/v1/club-import';
+
+export const IMPORT_PATH = `${ADMIN_PATH}/import`;
+/** The desk source of the wizard; its card has "Not now". */
+export const IMPORT_SOURCE = 'core.import';
+
+export const FIELDS = ['given_name', 'family_name', 'joined_on', 'left_on', 'status'] as const;
+export type Field = (typeof FIELDS)[number];
+export const REQUIRED: readonly Field[] = ['given_name', 'family_name', 'joined_on'];
+
+/** "" lets the core take the separator the header holds most often. */
+export const SEPARATORS = ['', ';', ',', '\t'] as const;
+export type Separator = (typeof SEPARATORS)[number];
+
+/** Limits of the core (clubimport.MaxFileSize, MaxHeader). */
+export const MAX_FILE_SIZE = 2 * 1024 * 1024;
+export const MAX_HEADER = 100;
+
+/** File, mapping, preview. */
+export const STEPS = 3;
+
+export type Mapping = Partial<Record<Field, string>>;
+
+/** What "Later" stores: never the file. */
+export interface ImportChoice {
+  step: number;
+  sep: Separator;
+  mapping: Mapping;
+}
+
+export function defaultChoice(): ImportChoice {
+  return { step: 0, sep: '', mapping: {} };
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** Reads a stored state; null for anything this version does not know. */
+export function parseChoice(v: unknown): ImportChoice | null {
+  if (!isRecord(v)) return null;
+  const { step, sep, mapping } = v;
+  if (typeof step !== 'number' || !Number.isInteger(step) || step < 0 || step >= STEPS) return null;
+  if (!SEPARATORS.includes(sep as Separator)) return null;
+  if (!isRecord(mapping)) return null;
+  const out: Mapping = {};
+  for (const [field, header] of Object.entries(mapping)) {
+    if (!FIELDS.includes(field as Field) || typeof header !== 'string' || header === '' || header.length > MAX_HEADER) return null;
+    out[field as Field] = header;
+  }
+  return { step, sep: sep as Separator, mapping: out };
+}
+
+/** Why a file cannot be imported, before it is sent; undefined if it can. */
+export function fileProblem(file: File): 'type' | 'empty' | 'size' | undefined {
+  if (!/\.csv$/i.test(file.name)) return 'type';
+  if (file.size === 0) return 'empty';
+  if (file.size > MAX_FILE_SIZE) return 'size';
+  return undefined;
+}
+
+/** The required fields without a column. */
+export function missingFields(m: Mapping): Field[] {
+  return REQUIRED.filter((f) => !m[f]);
+}
+
+/** Whether two fields share a column. */
+export function hasRepeated(m: Mapping): boolean {
+  const used = Object.values(m).filter(Boolean);
+  return new Set(used).size !== used.length;
+}
+
+export interface RowError {
+  line: number;
+  /** "" for the row as a whole (twice in the file). */
+  field: string;
+  code: string;
+  cells: string[];
+}
+
+export interface Preview {
+  sep: string;
+  header: string[];
+  mapping: Mapping;
+  missing: Field[];
+  rows: number;
+  new: number;
+  existing: number;
+  invalid: number;
+  errors: RowError[];
+  errorsTruncated: boolean;
+  sample: string[][];
+  digest: string;
+}
+
+function strings(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+}
+
+function count(v: unknown): number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0;
+}
+
+export function parsePreview(v: unknown): Preview {
+  if (!isRecord(v) || typeof v.digest !== 'string') throw new ApiError(200, 'invalid_response');
+  const mapping: Mapping = {};
+  if (isRecord(v.mapping)) {
+    for (const f of FIELDS) {
+      const h = v.mapping[f];
+      if (typeof h === 'string' && h !== '') mapping[f] = h;
+    }
+  }
+  return {
+    sep: typeof v.sep === 'string' ? v.sep : '',
+    header: strings(v.header),
+    mapping,
+    missing: strings(v.missing).filter((f): f is Field => FIELDS.includes(f as Field)),
+    rows: count(v.rows),
+    new: count(v.new),
+    existing: count(v.existing),
+    invalid: count(v.invalid),
+    errors: (Array.isArray(v.errors) ? v.errors : []).filter(isRecord).map((e) => ({
+      line: count(e.line),
+      field: typeof e.field === 'string' ? e.field : '',
+      code: typeof e.code === 'string' ? e.code : '',
+      cells: strings(e.cells),
+    })),
+    errorsTruncated: v.errors_truncated === true,
+    sample: (Array.isArray(v.sample) ? v.sample : []).map(strings),
+    digest: v.digest,
+  };
+}
+
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+/** One multipart request; throws ApiError like apiCall. */
+async function send(path: string, form: FormData, signal?: AbortSignal): Promise<unknown> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort);
+  try {
+    let res: Response;
+    try {
+      res = await fetch(`${BASE}${path}`, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: form,
+        credentials: 'same-origin',
+        signal: controller.signal,
+      });
+    } catch {
+      throw new ApiError(0, signal?.aborted ? 'aborted' : 'network');
+    }
+    let data: unknown = null;
+    try {
+      data = await res.json();
+    } catch {
+      // handled below
+    }
+    if (!res.ok) {
+      const err = isRecord(data) ? data : {};
+      throw new ApiError(
+        res.status,
+        typeof err.error === 'string' ? err.error : 'http',
+        isRecord(err.fields) ? (err.fields as Record<string, string>) : {},
+        parseRetryAfter(res.headers?.get('Retry-After')),
+      );
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+function uploadForm(file: File, sep: Separator, mapping: Mapping | null, digest?: string): FormData {
+  const form = new FormData();
+  if (sep !== '') form.append('sep', sep);
+  if (mapping) form.append('mapping', JSON.stringify(mapping));
+  if (digest) form.append('digest', digest);
+  form.append('file', file, file.name);
+  return form;
+}
+
+/** Checks the file; without mapping the core suggests one. */
+export async function previewImport(file: File, sep: Separator, mapping: Mapping | null, signal?: AbortSignal): Promise<Preview> {
+  return parsePreview(await send('/members/preview', uploadForm(file, sep, mapping), signal));
+}
+
+export interface ImportResult {
+  created: number;
+  skipped: number;
+}
+
+/** Imports what the preview with digest showed; 403 reauth_required without a fresh confirmation. */
+export async function runImport(file: File, sep: Separator, mapping: Mapping, digest: string): Promise<ImportResult> {
+  const data = await send('/members', uploadForm(file, sep, mapping, digest));
+  if (!isRecord(data)) throw new ApiError(200, 'invalid_response');
+  return { created: count(data.created), skipped: count(data.skipped) };
+}
+
+/** The stored state of the account, null without one (the core answers 200 null). */
+export async function getWizard(signal?: AbortSignal): Promise<ImportChoice | null> {
+  return parseChoice(await apiGetOrNull(`${BASE}/wizard`, signal));
+}
+
+export async function saveWizard(c: ImportChoice): Promise<void> {
+  await apiCall('PUT', `${BASE}/wizard`, c);
+}
+
+/** Deletes the stored state; without one the core answers 204 as well. */
+export async function deleteWizard(): Promise<void> {
+  await apiCall('DELETE', `${BASE}/wizard`);
+}

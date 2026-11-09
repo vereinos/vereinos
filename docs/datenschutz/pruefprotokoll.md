@@ -32,7 +32,7 @@ Grenzen des Schutzes:
 
 | Aktion | Auslöser | Details |
 |--------|----------|---------|
-| `member.create` | Person | keine |
+| `member.create` | Person | keine; beim [Import](../import.md) `source` = `import` |
 | `member.update` | Person | `fields`: Namen der tatsächlich geänderten Felder, keine Werte |
 | `member.leave` | Person | `replaced=true`, wenn ein Austrittsdatum ersetzt wird |
 | `member.leave_cancel` | Person | keine (kein Datum); ein künftiger Austritt wurde zurückgenommen |
@@ -57,5 +57,7 @@ Fehlgeschlagene Anmeldungen ohne Konto (`auth.login_failed`, Auslöser System `a
 **Aktionen der Auskunft** (Ziel `principal/<konto-id>`, für ein Mitglied ohne Konto `member/<mitglieds-id>`, siehe [Auskunft](auskunft.md)): `dataexport.requested`, `dataexport.downloaded` und `dataexport.deleted` (Auslöser: die Person, die den Auftrag gestartet hat; `downloaded` vor der Auslieferung geschrieben), `dataexport.completed` (Auslöser System `dataexport`, Details `result` = `ready` oder `failed` und je Status die Anzahl der Teile, etwa `ok=3`) und `dataexport.expired` (Auslöser System `dataexport`). Subject, Dateinamen und Inhalte stehen nie in den Details.
 
 **Aktion des Exports** (siehe [Export](../export.md)): `export.members` (Auslöser: Person mit `core.members.read` in frisch bestätigter Sitzung, kein Ziel, Details `format` = `csv`/`json`/`vcard`, `columns` = die gewählten Spaltenschlüssel mit Komma, `status` = `active`/`left`/`all` und `count` = Zahl der Mitglieder), genau einer je Download und vor dem ersten Byte geschrieben: ohne Eintrag kein Export. Nie Namen oder Mitglieds-IDs; die Prüfung `members/check` und der Stand des Assistenten schreiben nichts.
+
+**Aktion des Imports** (siehe [Import](../import.md)): `import.members` (Auslöser: Person mit `core.members.write` in frisch bestätigter Sitzung, kein Ziel, Details `count_created` und `count_skipped` = Zahl der angelegten und der übersprungenen, schon vorhandenen Mitglieder, `columns` = die zugeordneten Zielfelder mit Komma, `rows` = Zahl der Datenzeilen der Datei), genau einer je Import und in derselben Transaktion wie die Mitglieder: Schlägt der Import fehl, gibt es weder Mitglieder noch Eintrag. Jedes angelegte Mitglied hat zusätzlich `member.create` mit dem Detail `source=import`. Nie Namen, Daten oder Dateinamen; die Vorschau und der Stand des Assistenten schreiben nichts.
 
 **Technik:** Tabelle `audit_log` in der Kern-Datenbank (Migrationen `0003_audit_log.sql`, `0012_audit_chain.sql`), Paket `core/internal/audit`. Auskünfte nach Art. 15 laufen über die Indizes auf Auslöser und Ziel, ohne die ganze Tabelle zu lesen.

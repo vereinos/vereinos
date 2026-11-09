@@ -126,8 +126,8 @@ var (
 // of the access report docs/datenschutz/{postfach,benachrichtigungen,push,
 // kalender,kacheln,zaehler,e-mail}.md and, for the records only the record
 // of processing activities shows, docs/datenschutz/{backup,
-// mitgliederverzeichnis,auskunft,loeschung}.md, and for the export wizard
-// docs/datenschutz/export.md; change them together.
+// mitgliederverzeichnis,auskunft,loeschung}.md, and for the export and
+// import wizards docs/datenschutz/{export,import}.md; change them together.
 // The access report takes the records it names (dataexport), so new ones
 // go at the end.
 //
@@ -581,6 +581,25 @@ var Core = &Doc{
 			Retention: Text{
 				De: "90 Tage nach der letzten Speicherung; sofort nach dem Herunterladen, mit „Jetzt nicht“ oder mit dem Konto.",
 				En: "90 days after the last save; at once after the download, with \"Not now\" or with the account.",
+			},
+			RetentionDays:         days(90),
+			Recipients:            Text{De: "Keine.", En: "None."},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
+		},
+		{
+			ID:      "import_wizard",
+			Storage: "import_wizard",
+			Purpose: Text{De: "Den Import-Assistenten dort fortsetzen, wo das Konto „Später“ gewählt hat.", En: "Continuing the import wizard where the account chose \"Later\"."},
+			DataCategories: Text{
+				De: "Schritt, Trennzeichen und Zuordnung der Zielfelder zu Spaltenüberschriften (keine Datei, keine Namen oder Kennungen von Mitgliedern) und Zeitpunkt der letzten Speicherung.",
+				En: "Step, separator and mapping of target fields to column headers (no file, no names or identifiers of members) and time of the last save.",
+			},
+			DataSubjects: Text{De: "Personen mit einem Konto und dem Recht „Mitglieder ändern“.", En: "Persons with an account and the right \"change members\"."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. f DSGVO.", En: "Art. 6(1)(f) GDPR."},
+			Retention: Text{
+				De: "90 Tage nach der letzten Speicherung; sofort nach dem Import, mit „Jetzt nicht“ oder mit dem Konto.",
+				En: "90 days after the last save; at once after the import, with \"Not now\" or with the account.",
 			},
 			RetentionDays:         days(90),
 			Recipients:            Text{De: "Keine.", En: "None."},

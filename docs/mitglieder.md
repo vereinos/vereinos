@@ -16,6 +16,8 @@ Der Kern führt das Mitgliederverzeichnis des Vereins. Er speichert nur, was jed
 
 Dazu kommen intern Anlage- und Änderungszeitpunkt (UTC) für Betrieb und Support.
 
+**Import und Export:** Eine bestehende Mitgliederliste lässt sich als CSV-Datei übernehmen (Verwaltung → Import, Recht `core.members.write`, siehe [Import](import.md)): mit Zuordnung der Spalten, Vorschau aller Fehler und Duplikate und ganz oder gar nicht. Bereits vorhandene Mitglieder (gleicher Vorname, Nachname und Eintritt) werden übersprungen, Personen mit abgelaufener Löschfrist abgewiesen; jedes importierte Mitglied steht mit `member.create` und `source=import` im Prüfprotokoll. Herunterladen lässt sich die Liste unter Verwaltung → Export ([Export](export.md)).
+
 **Auskunft:** Alle Daten eines Mitglieds aus Kern und Modulen gibt es als ZIP-Datei mit Bericht, für die Person selbst unter *Meine Daten* und für die Administration im Abschnitt *Datenauskunft* der Mitgliedsseite (Recht `core.privacy.manage`, siehe [Auskunft](datenschutz/auskunft.md)).
 
 Bewusst **nicht** gespeichert: Kontaktdaten, Anschrift, Geburtsdatum, Bankdaten. Sie haben eigene Zwecke und kommen später jeweils mit eigener Begründung und Frist dazu (z. B. Beiträge als eigenes Modul).
@@ -58,7 +60,7 @@ Jede Änderung am Mitgliederbestand schreibt genau einen Eintrag ins [Prüfproto
 
 | Aktion | Auslöser | Details |
 |--------|----------|---------|
-| `member.create` | angemeldete Person | keine |
+| `member.create` | angemeldete Person | keine; beim [Import](import.md) `source` = `import` |
 | `member.update` | angemeldete Person | `fields`: Namen der tatsächlich geänderten Felder, sortiert und kommagetrennt, z. B. `family_name,joined_on` |
 | `member.leave` | angemeldete Person | keine; `replaced=true`, wenn ein schon eingetragenes Austrittsdatum ersetzt wird |
 | `member.leave_cancel` | angemeldete Person | keine (auch kein Datum): ein künftiger Austritt wurde zurückgenommen |

@@ -22,7 +22,8 @@
     "modules": "Module",
     "erasures": "Löschungen",
     "records": "Verarbeitungsverzeichnis",
-    "export": "Export"
+    "export": "Export",
+    "import": "Import"
   },
   "settings": {
     "title": "Einstellungen",
@@ -918,6 +919,10 @@
       "export": {
         "title": "Export fortsetzen",
         "text": "Deine Auswahl für den Export der Mitgliederliste ist gespeichert."
+      },
+      "import": {
+        "title": "Import fortsetzen",
+        "text": "Deine Zuordnung für den Import der Mitgliederliste ist gespeichert. Die Datei wählst du noch einmal."
       }
     }
   },
@@ -1123,7 +1128,8 @@
       "modules": "Welche Module laufen, mit Speicher und Rechenzeit.",
       "erasures": "Löschungen über Kern und Module: was noch offen ist und was geschah.",
       "records": "Welche Daten Kern und Module verarbeiten, zum Drucken und Herunterladen (Art. 30 DSGVO).",
-      "export": "Mitgliederliste als CSV, JSON oder vCard herunterladen, mit möglichst wenigen Spalten."
+      "export": "Mitgliederliste als CSV, JSON oder vCard herunterladen, mit möglichst wenigen Spalten.",
+      "import": "Mitgliederliste aus einer CSV-Datei übernehmen, mit Vorschau und Fehlerliste."
     },
     "club": {
       "title": "Verein",
@@ -1909,6 +1915,117 @@
     "error": {
       "forbidden": "Dafür fehlt dir die Berechtigung „Mitglieder lesen“.",
       "invalid": "Diese Auswahl kann der Kern nicht exportieren. Prüfe Spalten und Format.",
+      "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."
+    }
+  },
+  "clubImport": {
+    "title": "Mitglieder importieren",
+    "loading": "Der Import wird geladen …",
+    "loadError": "Der Import lässt sich gerade nicht laden.",
+    "retry": "Erneut versuchen",
+    "progress": "Schritt {{step}} von {{total}}",
+    "file": {
+      "title": "Datei wählen",
+      "intro": "Übernimm deine Mitgliederliste aus Excel, LibreOffice, OpenJVerein oder einem Export von VereinOS. Die erste Zeile der Datei muss die Spaltenüberschriften enthalten.",
+      "label": "CSV-Datei",
+      "hint": "Höchstens 2 MB, 5000 Zeilen und 50 Spalten. Die Datei bleibt in deinem Browser; der Kern prüft sie nur und speichert sie nicht.",
+      "chosen": "Gewählt: {{name}}",
+      "again": "Wähle die Datei noch einmal. Trennzeichen und Zuordnung sind gespeichert, die Datei nicht.",
+      "required": "Wähle eine CSV-Datei.",
+      "type": "Nur CSV-Dateien (.csv) lassen sich importieren. In Excel: Speichern unter → CSV.",
+      "empty": "Die Datei ist leer.",
+      "size": "Die Datei ist größer als 2 MB. Teile sie auf mehrere Dateien auf."
+    },
+    "sep": {
+      "label": "Trennzeichen",
+      "auto": "Automatisch erkennen",
+      "semicolon": "Semikolon (;)",
+      "comma": "Komma (,)",
+      "tab": "Tabulator"
+    },
+    "mapping": {
+      "title": "Spalten zuordnen",
+      "intro": "Wähle für jedes Feld die passende Spalte deiner Datei. Spalten ohne Feld werden nicht übernommen.",
+      "required": "Pflichtfeld",
+      "none": "– nicht übernehmen –",
+      "dates": "Daten wie 2024-03-01 oder 01.03.2024. Der Status wird nur geprüft: Er ergibt sich aus dem Austrittsdatum.",
+      "missing": "Wähle eine Spalte für Vorname, Nachname und Eintrittsdatum.",
+      "repeated": "Jede Spalte passt nur zu einem Feld.",
+      "sampleTitle": "Die ersten Zeilen deiner Datei",
+      "sampleEmpty": "Die Datei enthält nur die Kopfzeile."
+    },
+    "field": {
+      "given_name": "Vorname",
+      "family_name": "Nachname",
+      "joined_on": "Eintrittsdatum",
+      "left_on": "Austrittsdatum",
+      "status": "Status (aktiv oder ausgetreten)"
+    },
+    "fieldShort": {
+      "given_name": "Vorname",
+      "family_name": "Nachname",
+      "joined_on": "Eintritt",
+      "left_on": "Austritt",
+      "status": "Status",
+      "row": "ganze Zeile"
+    },
+    "preview": {
+      "title": "Vorschau prüfen",
+      "intro": "So sähe der Import aus. Er legt alle neuen Mitglieder auf einmal an oder gar keines.",
+      "summary_one": "1 Zeile: {{new}} neu, {{existing}} bereits vorhanden, {{invalid}} mit Fehlern",
+      "summary_other": "{{count}} Zeilen: {{new}} neu, {{existing}} bereits vorhanden, {{invalid}} mit Fehlern",
+      "existingHint": "Bereits vorhanden heißt: gleicher Vorname, Nachname und Eintritt. Diese Zeilen werden übersprungen, nichts wird geändert.",
+      "nothing": "In der Datei ist niemand, der nicht schon im Verein ist.",
+      "confirmHint": "Vor dem Import bestätigst du dich, falls deine letzte Bestätigung schon etwas her ist. Der Import steht im Prüfprotokoll.",
+      "errorsTitle": "Fehler",
+      "errorsIntro": "Korrigiere diese Zeilen in deiner Datei und wähle sie danach noch einmal. Importieren geht erst ohne Fehler.",
+      "line": "Zeile",
+      "field": "Feld",
+      "problem": "Problem und Inhalt der Zeile",
+      "truncated": "Es werden nur die ersten 100 Fehler gezeigt."
+    },
+    "code": {
+      "required": "Leer, ist aber Pflicht",
+      "too_long": "Länger als 100 Zeichen",
+      "invalid_chars": "Enthält unzulässige Zeichen oder keinen Buchstaben",
+      "invalid_date": "Kein gültiges Datum (2024-03-01 oder 01.03.2024)",
+      "before_joined": "Austritt liegt vor dem Eintritt",
+      "retention_expired": "Die Löschfrist nach dem Austritt ist abgelaufen; diese Person darf nicht mehr gespeichert werden",
+      "duplicate_in_file": "Diese Person steht mehrmals in der Datei",
+      "cell_too_long": "Zelle länger als 200 Zeichen",
+      "invalid_status": "Unbekannter Status (aktiv oder ausgetreten)",
+      "status_conflict": "Status passt nicht zum Austrittsdatum",
+      "unknown": "Unbekannter Fehler"
+    },
+    "done": {
+      "title": "Import abgeschlossen",
+      "created_one": "1 Mitglied angelegt.",
+      "created_other": "{{count}} Mitglieder angelegt.",
+      "skipped_one": "1 bereits vorhandenes übersprungen.",
+      "skipped_other": "{{count}} bereits vorhandene übersprungen.",
+      "toMembers": "Zur Mitgliederliste"
+    },
+    "back": "Zurück",
+    "next": "Weiter",
+    "import": "Importieren",
+    "otherFile": "Andere Datei wählen",
+    "later": "Später",
+    "notNow": "Jetzt nicht",
+    "skipHint": "„Später“ merkt sich Trennzeichen und Zuordnung (nicht die Datei) und erinnert dich auf dem Schreibtisch. „Jetzt nicht“ vergisst sie; den Import findest du jederzeit unter „Verwaltung → Import“.",
+    "dismissedDone": "Die Erinnerung ist ausgeblendet. Den Import findest du jederzeit unter „Verwaltung → Import“.",
+    "error": {
+      "forbidden": "Dafür fehlt dir die Berechtigung „Mitglieder ändern“.",
+      "invalid": "Diese Zuordnung passt nicht zur Datei. Prüfe die Spalten.",
+      "too_large": "Die Datei ist größer als 2 MB. Teile sie auf mehrere Dateien auf.",
+      "too_many_rows": "Die Datei hat mehr als 5000 Zeilen. Teile sie auf mehrere Dateien auf.",
+      "too_many_columns": "Die Datei hat mehr als 50 Spalten. Lösche Spalten, die du nicht brauchst.",
+      "invalid_csv": "Die Datei lässt sich nicht als CSV lesen. Prüfe Anführungszeichen und Trennzeichen.",
+      "invalid_csvLine": "Die Datei lässt sich ab Zeile {{line}} nicht als CSV lesen. Prüfe Anführungszeichen und Trennzeichen.",
+      "empty_file": "Die Datei ist leer.",
+      "header_too_long": "Eine Spaltenüberschrift ist länger als 100 Zeichen.",
+      "duplicate_header": "Zwei Spalten haben dieselbe Überschrift. Benenne eine davon um.",
+      "digest_mismatch": "Die Datei hat sich seit der Vorschau geändert. Prüfe die neue Vorschau.",
+      "invalid_rows": "Die Datei enthält noch Fehler. Prüfe die neue Vorschau.",
       "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."
     }
   }

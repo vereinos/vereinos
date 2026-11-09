@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { saveWizard } from '@/lib/club';
 import { deleteWizard as deleteExportWizard, EXPORT_SOURCE } from '@/lib/club-export';
+import { deleteWizard as deleteImportWizard, IMPORT_SOURCE } from '@/lib/club-import';
 import { useClubWizard } from '@/lib/club-wizard-context';
 import { deskText, type DeskItem } from '@/lib/desk';
 import { CONSENT_SOURCE, setPrompt } from '@/lib/inbox';
@@ -18,14 +19,16 @@ const DISMISSED_NOTE: Record<string, string> = {
   [SETUP_SOURCE]: 'clubWizard.resume.dismissed',
   [CONSENT_SOURCE]: 'inbox.consent.dismissedDone',
   [EXPORT_SOURCE]: 'clubExport.dismissedDone',
+  [IMPORT_SOURCE]: 'clubImport.dismissedDone',
 };
 
 /**
  * Open assistants: one card each, with "Continue". The setup wizard, the
- * consent of the inbox and the export also have "Not now", which hides them
- * for good and says where they are found again (Verwaltung → Verein; the
- * menu; Verwaltung → Export). Without entries and without a failed source
- * the section is not there.
+ * consent of the inbox, the export and the import also have "Not now",
+ * which hides them for good and says where they are found again
+ * (Verwaltung → Verein; the menu; Verwaltung → Export; Verwaltung →
+ * Import). Without entries and without a failed source the section is not
+ * there.
  */
 export function DeskWizards({ items, unavailable }: { items: DeskItem[]; unavailable: boolean }) {
   const { t } = useTranslation();
@@ -78,7 +81,8 @@ function WizardCard({ item, onDismissed }: { item: DeskItem; onDismissed: () => 
   const titleId = `desk-wizard-${item.source}-${item.id}-title`;
   const setup = item.source === SETUP_SOURCE;
   const exporting = item.source === EXPORT_SOURCE;
-  const dismissable = setup || exporting || item.source === CONSENT_SOURCE;
+  const importing = item.source === IMPORT_SOURCE;
+  const dismissable = setup || exporting || importing || item.source === CONSENT_SOURCE;
 
   async function dismiss() {
     if (busy) return;
@@ -87,10 +91,13 @@ function WizardCard({ item, onDismissed }: { item: DeskItem; onDismissed: () => 
     try {
       if (setup) setWizard(await saveWizard({ state: 'dismissed', step: item.step?.done ?? 0 }));
       else if (exporting) await deleteExportWizard();
+      else if (importing) await deleteImportWizard();
       else await setPrompt('dismissed');
       onDismissed();
     } catch {
-      setError(t(setup ? 'clubWizard.error' : exporting ? 'clubExport.error.generic' : 'inbox.consent.error'));
+      setError(
+        t(setup ? 'clubWizard.error' : exporting ? 'clubExport.error.generic' : importing ? 'clubImport.error.generic' : 'inbox.consent.error'),
+      );
     } finally {
       setBusy(false);
     }

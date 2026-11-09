@@ -80,5 +80,10 @@ func newDesk(c *core) (*desk.Handler, error) {
 		return nil, err
 	}
 	h.Register(ex.DeskSource(c.roles))
+	im, err := newClubImport(c)
+	if err != nil {
+		return nil, err
+	}
+	h.Register(im.DeskSource(c.roles))
 	return h, nil
 }

@@ -125,6 +125,10 @@ Die Erinnerung an die Einwilligung in die digitale Zustellung (Abschnitt Assiste
 
 Der gespeicherte Stand des [Export-Assistenten](export.md) (Abschnitt Assistenten): ein Eintrag, wenn das Konto im Assistenten „Später“ gewählt hat, der Stand jünger als 90 Tage ist **und** das Konto `core.members.read` hat. URL `/verwaltung/export`, Titel und Text `export.title` und `export.text`, `step` = `{done: Schritt, total: 3}`. „Weiter“ öffnet Schritt und Auswahl wieder. „Jetzt nicht“ löscht den Stand über `DELETE /api/v1/club-export/wizard` und sagt, wo der Export zu finden ist (Verwaltung → Export). Nach einem Download ist der Stand ebenfalls gelöscht. Datenschutz: [Export](datenschutz/export.md).
 
+### `core.import`
+
+Der gespeicherte Stand des [Import-Assistenten](import.md) (Abschnitt Assistenten): ein Eintrag, wenn das Konto im Assistenten „Später“ gewählt hat, der Stand jünger als 90 Tage ist **und** das Konto `core.members.write` hat. URL `/verwaltung/import`, Titel und Text `import.title` („Import fortsetzen“) und `import.text`, `step` = `{done: Schritt, total: 3}`. „Weiter“ öffnet den ersten Schritt mit Trennzeichen und Zuordnung; die Datei wird nicht gespeichert und muss noch einmal gewählt werden. „Jetzt nicht“ löscht den Stand über `DELETE /api/v1/club-import/wizard` und sagt, wo der Import zu finden ist (Verwaltung → Import). Nach einem Import ist der Stand ebenfalls gelöscht. Datenschutz: [Import](datenschutz/import.md).
+
 ### `core.calendar`
 
 Die Termine des [Kalenders](kalender.md) (Abschnitt Heute): was heute in der Zeitzone aus `?tz=` stattfindet und das Konto sehen darf, höchstens 20, nach Beginn. `at` ist der Beginn, ganztägige Termine haben kein `at` und stehen deshalb am Ende. Titel und Text kommen als `byLang`. Der Link ist der des Termins, ohne Link der Tag im Kalender (`/kalender?datum=YYYY-MM-DD`). Seit es diese Quelle gibt, ist `today` immer in `active`.
