@@ -181,6 +181,28 @@ func TestMutedAndLockedGetNoPush(t *testing.T) {
 	}
 }
 
+// Only devices with the current consent get a push: an outdated one is
+// not enqueued, and what still waits for it goes without a request.
+func TestOutdatedConsentGetsNoPush(t *testing.T) {
+	e := newEnv(t)
+	acc := e.account()
+	old := e.subscribe(acc, "de")
+	cur := e.subscribe(acc, "de")
+	e.exec(`UPDATE push_subscriptions SET consent_version = 0 WHERE id = ?`, old.id)
+	e.send(acc, notify.Normal, "k1")
+	if n := e.count(`SELECT count(*) FROM push_queue WHERE subscription_id = ?`, cur.id); e.queued() != 1 || n != 1 {
+		t.Fatalf("queued %d, for the current device %d", e.queued(), n)
+	}
+	// Queued while current, outdated before it was sent.
+	e.exec(`UPDATE push_subscriptions SET consent_version = 0 WHERE id = ?`, cur.id)
+	if n := e.round(); n != 0 || len(e.ps.requests()) != 0 || e.queued() != 0 {
+		t.Fatalf("sent %d, requests %d, queued %d", n, len(e.ps.requests()), e.queued())
+	}
+	if e.count(`SELECT count(*) FROM push_subscriptions`) != 2 {
+		t.Fatal("an outdated device was deleted")
+	}
+}
+
 func TestReadNotificationIsNotSent(t *testing.T) {
 	e := newEnv(t)
 	acc := e.account()
