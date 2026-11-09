@@ -181,7 +181,7 @@ Jeder nutzt sein eigenes Claude-Konto; Schlüssel und Zugangsdaten gehören nie 
 
 Ordner `modules/<id>/` mit `module.json` (Schema: `sdk/module.schema.json`), README und Code. Das Modul muss die Pflicht-Endpunkte aus `docs/architektur.md` Abschnitt 4 haben. Prüfen mit `./scripts/check`.
 
-Das Image eines Moduls enthält `/LICENSE`, `/NOTICE` (Herkunft, übernommene Vorlagen) und `/LICENSE-3RD-PARTY` mit den Lizenztexten aller Go-Module und npm-Pakete darin; Vorbild sind `modules/chat/Dockerfile` und `modules/imkerei/Dockerfile` (`pnpm list --prod --json --depth Infinity --filter @vereinos/<id>` in der Node-Stufe, `go run ./packaging/notices go <programm> npm <liste>` in der Go-Stufe).
+Das Image eines Moduls enthält `/LICENSE`, `/NOTICE` (Herkunft, übernommene Vorlagen) und `/LICENSE-3RD-PARTY` mit den Lizenztexten aller Go-Module und npm-Pakete darin, dazu `/sbom.cdx.json` (CycloneDX); Vorbild sind `modules/chat/Dockerfile` und `modules/imkerei/Dockerfile` (`pnpm list --prod --json --depth Infinity --filter @vereinos/<id>` in der Node-Stufe, `go run ./packaging/notices go <programm> npm <liste>` und `go run ./packaging/sbom -name vos-<id> … go <binary> npm <liste> -lock <pnpm-lock.yaml>` in der Go-Stufe; `Dockerfile.dockerignore` lässt `packaging/notices` und `packaging/sbom` durch).
 
 ## Images per Digest
 
@@ -207,6 +207,18 @@ Den Digest an allen Stellen mit demselben Image eintragen (`grep -rn 'golang:1-a
 ```
 
 Hat ein Fremdteil keine Lizenzdatei, bricht der Generator mit Exit-Code 1 und Name und Version ab. Dann zuerst prüfen, ob eine neuere Version die Datei mitbringt; sonst eine begründete Ausnahme in `packaging/notices/exceptions.txt` eintragen (Name, Lizenz, Begründung, Fundstelle des Texts).
+
+## SBOM
+
+`packaging/sbom` (Go, nur Standardbibliothek, wird nicht ausgeliefert) schreibt eine SBOM im Format CycloneDX 1.6 (JSON) für ein Programm: die Go-Module aus `go version -m` der gebauten Binaries (mehrere Architekturen werden vereinigt, `=>`-Ersetzungen gelten) und die npm-Pakete aus `pnpm list` mit SHA-512 aus dem Lockfile. Gleiche Eingaben ergeben dieselben Bytes.
+
+```sh
+./scripts/go-run go build -o .cache/vos ./core/cmd/vos
+./scripts/go-run go run ./packaging/sbom -name vos -version dev -time "$(git log -1 --format=%ct)" go .cache/vos
+./scripts/go-run go run ./packaging/sbom -name vos-core -version dev -time 0 npm .cache/npm.json -lock web/pnpm-lock.yaml
+```
+
+Exit-Code 1 bei kaputter Eingabe (Binary ohne Build-Info, kaputtes JSON), 2 bei falschem Aufruf.
 
 ## Übersetzen
 

@@ -5,6 +5,11 @@
 # Guide: docs/installation.md. Writes no log file: the one-time code of the
 # setup page appears on this terminal only.
 #
+# It checks the package against SHA256SUMS, not the signature of SHA256SUMS:
+# it comes from the same server as the files it would have to check. Verify
+# SHA256SUMS.sig with ssh-keygen -Y verify and packaging/allowed_signers
+# from the Git tag before running it (docs/installation.md).
+#
 #   sudo sh install.sh --deb vereinos_<version>_<arch>.deb [--domain verein.example] [--yes]
 #
 # Exit codes: 0 done, 1 a step failed (apt-get, systemctl), 2 a check failed
@@ -18,7 +23,8 @@ usage() {
 	cat >&2 <<'EOF'
 usage: sudo sh install.sh --deb <vereinos_<version>_<arch>.deb> [--domain <domain>] [--yes]
 
-  --deb <file>       the package; SHA256SUMS must lie next to it
+  --deb <file>       the package; SHA256SUMS must lie next to it (verify its
+                     signature first, see docs/installation.md)
   --domain <domain>  e.g. verein.example: sets public_url https://<domain> and
                      tls acme (certificates from Let's Encrypt)
   --yes              do not ask before switching off the system-wide Docker

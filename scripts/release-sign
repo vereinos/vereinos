@@ -1,0 +1,83 @@
+#!/bin/sh
+# Signs SHA256SUMS of a release built with scripts/release, with the
+# maintainer's release key and OpenSSH (ssh-keygen -Y, namespace
+# vereinos-release), and verifies the signature against
+# packaging/allowed_signers right away. Writes SHA256SUMS.sig next to it;
+# SHA256SUMS itself does not change.
+#
+# Usage: scripts/release-sign <version> [key]
+#   key  private key file, default ~/.ssh/vereinos-release; a .pub file
+#        signs with the matching key in the ssh-agent.
+# ssh-keygen asks for the passphrase itself; this script never reads the
+# private key. For tests, VOS_RELEASE_DIR replaces dist/<version> and
+# VOS_ALLOWED_SIGNERS replaces packaging/allowed_signers.
+#
+# Exit codes: 0 signed and verified, 1 signing or verifying failed or the key
+# is not in allowed_signers, 2 wrong usage or nothing to sign.
+set -eu
+
+NAMESPACE=vereinos-release
+PRINCIPAL=release@vereinos
+
+die() {
+	echo "release-sign: $*" >&2
+	exit 1
+}
+usage() {
+	echo "release-sign: $*" >&2
+	echo "usage: scripts/release-sign <version> [key], e.g. scripts/release-sign 2026.11.0" >&2
+	exit 2
+}
+
+[ $# -ge 1 ] && [ $# -le 2 ] || usage "wrong number of arguments"
+version=$1
+key=${2:-$HOME/.ssh/vereinos-release}
+root=$(cd "$(dirname "$0")/.." && pwd)
+dir=${VOS_RELEASE_DIR:-$root/dist/$version}
+signers=${VOS_ALLOWED_SIGNERS:-$root/packaging/allowed_signers}
+sums=$dir/SHA256SUMS
+
+[ -d "$dir" ] || usage "$dir does not exist; build the release first: scripts/release $version"
+[ -f "$sums" ] || usage "$sums does not exist; build the release first: scripts/release $version"
+[ -f "$signers" ] || die "$signers does not exist"
+command -v ssh-keygen >/dev/null 2>&1 || die "ssh-keygen is needed (OpenSSH 8.1 or newer)"
+# Before 8.1 ssh-keygen has no -Y and getopt complains about the option.
+if ssh-keygen -Y _ 2>&1 | grep -Eq '(unknown|illegal|invalid) option'; then
+	die "OpenSSH 8.1 or newer needed (ssh-keygen -Y)"
+fi
+
+case $key in
+	*.pub) pub=$key ;;
+	*) pub=$key.pub ;;
+esac
+[ -f "$pub" ] || die "public key $pub not found"
+# The public key is "<type> <base64> [comment]"; allowed_signers lists it as
+# "<principal> <options> <type> <base64> [comment]".
+read -r type blob _ <"$pub" || true
+[ -n "${blob:-}" ] || die "$pub is not a public key"
+if ! grep -v '^[[:space:]]*#' "$signers" |
+	awk -v p="$PRINCIPAL" -v t="$type" -v b="$blob" '
+		$1 == p { for (i = 2; i < NF; i++) if ($i == t && $(i + 1) == b) found = 1 }
+		END { exit !found }'; then
+	fp=$(ssh-keygen -lf "$pub") || fp="(no fingerprint: $pub is not a public key)"
+	cat >&2 <<EOF
+release-sign: the key $pub is not in $signers.
+  Fingerprint: $fp
+  If this is the release key, add this line to packaging/allowed_signers by
+  pull request (reviewed, merged before the release is tagged):
+    $PRINCIPAL namespaces="$NAMESPACE" $type $blob
+EOF
+	exit 1
+fi
+
+sig=$sums.sig
+rm -f "$sig"
+ssh-keygen -Y sign -f "$key" -n "$NAMESPACE" "$sums" || {
+	rm -f "$sig"
+	die "signing failed (wrong passphrase, or the key is not in the ssh-agent?)"
+}
+if ! ssh-keygen -Y verify -f "$signers" -I "$PRINCIPAL" -n "$NAMESPACE" -s "$sig" <"$sums"; then
+	rm -f "$sig"
+	die "the new signature does not verify against $signers; removed it"
+fi
+echo "✓ $sig signed and verified; publish it next to SHA256SUMS"

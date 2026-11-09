@@ -9,12 +9,20 @@ run=./scripts/go-run
 echo "→ gofmt";  out=$($run gofmt -l core packaging modules scripts); [ -z "$out" ] || { echo "gofmt needed:"; echo "$out"; exit 1; }
 echo "→ vet";    $run go vet ./...
 echo "→ test";   $run go test ./...
+# TestReleaseSign and TestInstallGuide need ssh-keygen, which the Go image lacks: without local
+# Go, build the test binary in the image and run it here (Linux only).
+if ! command -v go >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
+  echo "→ test release-sign (ssh-keygen of this system)"
+  mkdir -p .cache
+  $run go test -c -o .cache/packaging.test ./packaging
+  (cd packaging && VOS_TEST_RELEASE_SIGN=1 ../.cache/packaging.test -test.run '^(TestReleaseSign|TestInstallGuide)$')
+fi
 echo "→ module manifests"
 $run go run ./core/cmd/vos module validate modules/*/module.json
 echo "→ i18n"
 $run go run ./scripts/i18ncheck web/app/src/locales
 # Shell scripts: local shellcheck, else the pinned image when Docker runs.
-scripts="scripts/check scripts/go-run scripts/release scripts/browsercheck scripts/flaky-repeat packaging/build-deb packaging/check-units packaging/install.sh packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
+scripts="scripts/check scripts/go-run scripts/release scripts/release-sign scripts/browsercheck scripts/flaky-repeat packaging/build-deb packaging/check-units packaging/install.sh packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
 if command -v shellcheck >/dev/null 2>&1; then
   echo "→ shellcheck"
   # shellcheck disable=SC2086
