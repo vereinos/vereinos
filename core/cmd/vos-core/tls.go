@@ -29,6 +29,10 @@ func runTLS(ctx context.Context, args []string, env recoverEnv) int {
 		usage()
 		return exitConfig
 	}
+	if isFlagHelp(args[0]) {
+		usage()
+		return 0
+	}
 	switch args[0] {
 	case "status":
 		if len(args) != 1 {
@@ -46,9 +50,6 @@ func runTLS(ctx context.Context, args []string, env recoverEnv) int {
 			host = strings.TrimSuffix(strings.ToLower(args[1]), ".")
 		}
 		return tlsRetry(ctx, host, env, errf)
-	case "-h", "--help", "help":
-		usage()
-		return 0
 	default:
 		usage()
 		return exitConfig

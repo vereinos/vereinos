@@ -63,7 +63,7 @@ export function MemberEditPage() {
   const [page, setPage] = useState<PageState>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState('');
-  const [hasAccount, setHasAccount] = useState(false);
+  const [hasAccount, setHasAccount] = useState<boolean | undefined>(undefined);
 
   // Back to the list with the filter the person came from.
   const from = (location.state as { status?: unknown } | null)?.status;
@@ -281,7 +281,14 @@ async function loadAccess(memberId: string, signal?: AbortSignal): Promise<Acces
  * "Access to the administration": invite the member, show the open
  * invitation or the account. Only shown to whoever may read accounts.
  */
-function AccessSection({ member, onAccount }: { member: Member; onAccount: (has: boolean) => void }) {
+function AccessSection({
+  member,
+  onAccount,
+}: {
+  member: Member;
+  /** Whether the member has an account; undefined while loading, false when hidden or failed. */
+  onAccount: (has: boolean | undefined) => void;
+}) {
   const { t, i18n } = useTranslation();
   const { auth } = useAuth();
   const handleError = useApiError();
@@ -367,7 +374,7 @@ function AccessSection({ member, onAccount }: { member: Member; onAccount: (has:
     });
 
   // The leaving section words its question by whether there is an account.
-  const has = access.state === 'ready' && access.account !== undefined;
+  const has = access.state === 'loading' ? undefined : access.state === 'ready' && access.account !== undefined;
   useEffect(() => onAccount(has), [has, onAccount]);
 
   if (access.state === 'hidden') return null;

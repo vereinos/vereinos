@@ -430,6 +430,62 @@ describe('cancelling a leaving', () => {
     expect(openDialog().textContent).toContain('Konto bleibt aktiv');
   });
 
+  it('waits for the account lookup before it asks', async () => {
+    // The account API answers only when released, then with an account.
+    const ref: { id?: string } = {};
+    let release = () => {};
+    const loaded = new Promise<void>((r) => (release = r));
+    const { m, section } = await openPage('2026-12-31', (method, url) => {
+      if (method !== 'GET') return undefined;
+      if (url === '/api/v1/accounts/invites') return loaded.then(() => jsonResponse({ invites: [] }));
+      if (url !== '/api/v1/accounts') return undefined;
+      return loaded.then(() =>
+        jsonResponse({
+          accounts: [
+            {
+              id: 'acc-1',
+              display_name: 'Kassenwart',
+              created_at: '2026-10-01T09:00:00Z',
+              member_id: ref.id,
+              status: 'active',
+              disabled_at: null,
+              disabled_reason: null,
+              locked_roles: [],
+              member_left_on: '2026-12-31',
+            },
+          ],
+        }),
+      );
+    });
+    ref.id = m.id;
+    const button = cancelButton(section)!;
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    button.focus();
+    await click(button);
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(document.activeElement).toBe(button);
+
+    release();
+    await flush();
+    await flush();
+    expect(cancelButton(section)!.hasAttribute('aria-disabled')).toBe(false);
+    await click(cancelButton(section));
+    expect(openDialog().textContent).toContain(de.members.leave.cancelTextAccount.replace('{{date}}', '31.12.2026'));
+  });
+
+  it.each([
+    ['without the right to read accounts', 403],
+    ['when the account lookup fails', 500],
+  ])('asks neutrally %s', async (_, code) => {
+    const { section } = await openPage('2026-12-31', (method, url) =>
+      method === 'GET' && url.startsWith('/api/v1/accounts') ? jsonResponse({ error: code === 403 ? 'forbidden' : 'internal' }, code) : undefined,
+    );
+    expect(cancelButton(section)!.hasAttribute('aria-disabled')).toBe(false);
+    await click(cancelButton(section));
+    expect(openDialog().textContent).toContain(de.members.leave.cancelText.replace('{{date}}', '31.12.2026'));
+    expect(openDialog().textContent).not.toContain('Konto');
+  });
+
   it('changes nothing when "Abbrechen" is chosen', async () => {
     const { mock, section } = await openPage('2026-12-31');
     cancelButton(section)!.focus();

@@ -205,8 +205,12 @@ interface LeaveSectionProps {
    * active. Resolves once leftOn and status show the result.
    */
   onCancelLeave?: () => Promise<SubmitResult>;
-  /** The member has an account, as far as the person may see accounts. */
-  hasAccount?: boolean;
+  /**
+   * The member has an account, as far as the person may see accounts;
+   * undefined while that is still loading. Until then the leaving cannot be
+   * cancelled, so the question always names the account if there is one.
+   */
+  hasAccount: boolean | undefined;
 }
 
 /**
@@ -214,7 +218,7 @@ interface LeaveSectionProps {
  * hint about the automatic erasure stands before the button, so it is read
  * before confirming.
  */
-export function LeaveSection({ leftOn, status, onLeave, onCancelLeave, hasAccount = false }: LeaveSectionProps) {
+export function LeaveSection({ leftOn, status, onLeave, onCancelLeave, hasAccount }: LeaveSectionProps) {
   const { t, i18n } = useTranslation();
   const errorText = useFieldErrorText();
   const titleId = useId();
@@ -234,6 +238,7 @@ export function LeaveSection({ leftOn, status, onLeave, onCancelLeave, hasAccoun
 
   const unchanged = leftOn !== null && date === leftOn;
   const cancellable = leftOn !== null && status === 'active' && onCancelLeave !== undefined;
+  const cancelBlocked = busy || hasAccount === undefined;
 
   // The button that had the focus is gone once the leaving is cancelled or
   // has taken effect; the section keeps the focus. onCancelLeave resolves
@@ -315,9 +320,9 @@ export function LeaveSection({ leftOn, status, onLeave, onCancelLeave, hasAccoun
             <Button
               type="button"
               variant="ghost"
-              aria-disabled={busy || undefined}
+              aria-disabled={cancelBlocked || undefined}
               onClick={() => {
-                if (!busy) setConfirming(true);
+                if (!cancelBlocked) setConfirming(true);
               }}
             >
               {t('members.leave.cancel')}
@@ -327,7 +332,7 @@ export function LeaveSection({ leftOn, status, onLeave, onCancelLeave, hasAccoun
       </form>
       <CancelLeaveDialog
         leftOn={confirming && leftOn ? formatDate(leftOn, i18n.language) : null}
-        hasAccount={hasAccount}
+        hasAccount={hasAccount === true}
         onClose={() => setConfirming(false)}
         onConfirm={() => void cancelLeave()}
       />
