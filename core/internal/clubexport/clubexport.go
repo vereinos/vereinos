@@ -1,11 +1,12 @@
-// Package clubexport exports the member list, the roles and the role
-// assignments of the club as XLSX, CSV, JSON or (members only) vCard
-// (docs/export.md) and keeps the state of the export wizard per account,
-// so "Later" can offer to continue on the desk.
+// Package clubexport exports the member list, the roles, the role
+// assignments and the club events of the club as XLSX, CSV, JSON, (members
+// only) vCard or (club events only) iCalendar (docs/export.md) and keeps
+// the state of the export wizard per account, so "Later" can offer to
+// continue on the desk.
 //
 // It is apart from package dataexport, which builds the access report of
-// one person (Art. 15 GDPR). A download needs the rights of its kind and a
-// freshly confirmed session, is written to the answer page by page while
+// one person (Art. 15 GDPR). A download needs the rights of its kind (the
+// club events none) and a freshly confirmed session, is written to the answer page by page while
 // the data is read, and is recorded in the audit log with field names and
 // a count only. Nothing is stored on the server; logs never carry names,
 // member or account IDs or file content.
@@ -15,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/url"
 	"slices"
@@ -23,6 +25,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/calendar"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/store"
@@ -39,6 +42,7 @@ const (
 	ActionMembers         = "export.members"
 	ActionRoles           = "export.roles"
 	ActionRoleAssignments = "export.role_assignments"
+	ActionCalendar        = "export.calendar"
 )
 
 // Kinds of data the export offers.
@@ -46,6 +50,7 @@ const (
 	KindMembers         = "members"
 	KindRoles           = "roles"
 	KindRoleAssignments = "role_assignments"
+	KindCalendar        = "calendar"
 )
 
 // Format is a file format of the export.
@@ -56,11 +61,15 @@ const (
 	FormatCSV   Format = "csv"
 	FormatJSON  Format = "json"
 	FormatVCard Format = "vcard"
+	FormatICS   Format = "ics"
 )
 
 // Formats are all formats in the order the UI offers them; a kind offers
 // a part of them (Kind.Formats).
-var Formats = []Format{FormatXLSX, FormatCSV, FormatJSON, FormatVCard}
+var Formats = []Format{FormatXLSX, FormatCSV, FormatJSON, FormatVCard, FormatICS}
+
+// ICSColumns are the columns an iCalendar file cannot do without.
+var ICSColumns = []string{"title", "start", "end"}
 
 // Kind describes a kind of data: its columns in their usual order, the
 // formats it offers, the rights a download needs and its audit action.
@@ -71,10 +80,13 @@ type Kind struct {
 	// Preselected is as small as makes sense, without IDs.
 	Preselected []string
 	Formats     []Format
-	Rights      []access.Right
-	Action      string
+	// Rights may be empty: then a download needs a fresh session only.
+	Rights []access.Right
+	Action string
 	// Status tells whether the filter status applies.
 	Status bool
+	// Lang tells whether the texts come in a language of choice.
+	Lang bool
 	// JSONFormat and JSONKey name the JSON document and its list.
 	JSONFormat string
 	JSONKey    string
@@ -82,7 +94,9 @@ type Kind struct {
 
 // Kinds are the kinds of data in the order the UI offers them. Role
 // assignments name persons, so they need both rights: core.roles.read for
-// the roles and core.members.read for the names.
+// the roles and core.members.read for the names. The club events need no
+// right: every account sees exactly them in its calendar and its
+// subscription link already.
 var Kinds = []Kind{
 	{
 		Key: KindMembers, Path: "members",
@@ -111,6 +125,14 @@ var Kinds = []Kind{
 		Action:      ActionRoleAssignments,
 		JSONFormat:  "vereinos.role-assignments-export.v1", JSONKey: "assignments",
 	},
+	{
+		Key: KindCalendar, Path: "calendar",
+		Columns:     []string{"start", "end", "all_day", "title", "location", "description", "url", "source"},
+		Preselected: []string{"start", "end", "title", "location"},
+		Formats:     []Format{FormatXLSX, FormatCSV, FormatJSON, FormatICS},
+		Action:      ActionCalendar, Lang: true,
+		JSONFormat: "vereinos.calendar-export.v1", JSONKey: "events",
+	},
 }
 
 // KindOf returns the kind with key.
@@ -127,11 +149,16 @@ func KindOf(key string) (Kind, bool) {
 // of the kinds.
 var WizardRights = []access.Right{access.MembersRead, access.RolesRead}
 
-// Separators are the field separators of CSV.
-var Separators = []string{",", ";"}
+// Separators are the field separators of CSV; the web UI offers the first
+// two, the command line all three.
+var Separators = []string{",", ";", "\t"}
 
 // Statuses are the values of the filter status.
 var Statuses = []members.Status{members.StatusActive, members.StatusLeft, members.StatusAll}
+
+// Langs are the languages of the texts of a kind with Lang; the first is
+// the default.
+var Langs = []string{"de", "en"}
 
 // Error codes per field of a request or a wizard state.
 const (
@@ -160,12 +187,18 @@ type Request struct {
 	Columns []string
 	Status  members.Status
 	Sep     rune
+	Lang    string
+	// Account is who downloads: the club events are those it may see.
+	Account string
+	// roles is the role list count read, so write does not read it again.
+	roles []roles.Role
 }
 
 // ParseRequest checks the raw query of a download of kind: format
 // (required, one of the kind), columns (required, comma separated, each a
-// column of the kind and once), status (members only, default active) and
-// sep (default ","). Every parameter may appear once. A query that does
+// column of the kind and once; for iCalendar with ICSColumns), status
+// (members only, default active), lang (kinds with Lang only, default de)
+// and sep (default ","). Every parameter may appear once. A query that does
 // not parse, such as an unencoded ";", is refused as a whole, so no
 // parameter is silently dropped.
 func ParseRequest(kind Kind, rawQuery string) (Request, error) {
@@ -185,7 +218,7 @@ func ParseRequest(kind Kind, rawQuery string) (Request, error) {
 		}
 		return v[0]
 	}
-	req := Request{Kind: kind, Status: members.StatusActive, Sep: ','}
+	req := Request{Kind: kind, Status: members.StatusActive, Sep: ',', Lang: Langs[0]}
 
 	switch f := one("format"); {
 	case fields["format"] != "":
@@ -199,6 +232,9 @@ func ParseRequest(kind Kind, rawQuery string) (Request, error) {
 
 	if c := one("columns"); fields["columns"] == "" {
 		cols, code := parseColumns(kind, c)
+		if code == "" && req.Format == FormatICS && slices.ContainsFunc(ICSColumns, func(c string) bool { return !slices.Contains(cols, c) }) {
+			code = CodeRequired
+		}
 		if code != "" {
 			fields["columns"] = code
 		}
@@ -215,6 +251,18 @@ func ParseRequest(kind Kind, rawQuery string) (Request, error) {
 			fields["status"] = CodeUnknown
 		default:
 			req.Status = members.Status(s)
+		}
+	}
+
+	if l := one("lang"); fields["lang"] == "" {
+		switch _, given := q["lang"]; {
+		case given && !kind.Lang:
+			fields["lang"] = CodeUnknown
+		case l == "":
+		case !slices.Contains(Langs, l):
+			fields["lang"] = CodeUnknown
+		default:
+			req.Lang = l
 		}
 	}
 
@@ -247,6 +295,9 @@ func parseColumns(kind Kind, v string) ([]string, string) {
 // checkColumns returns a code for an empty, unknown or repeated column of
 // kind. An empty list is fine here; the caller decides.
 func checkColumns(kind Kind, cols []string) string {
+	// More columns than the kind has means one twice: every column must be
+	// a column of the kind, so by pigeonhole one repeats. Checked first, so
+	// a huge list costs no quadratic search.
 	if len(cols) > len(kind.Columns) {
 		return CodeDuplicate
 	}
@@ -277,6 +328,16 @@ type RoleSource interface {
 	CountAssignments(ctx context.Context) (int, error)
 }
 
+// CalendarSource reads the club events (calendar.Service).
+type CalendarSource interface {
+	ClubEvents(ctx context.Context, accountID string, pageSize int, fn func(calendar.Event) error) error
+	CountClubEvents(ctx context.Context, accountID string) (int, error)
+	// NewICS writes iCalendar like the subscription link.
+	NewICS(w io.Writer) *calendar.ICS
+	// Location("") is the club's time zone.
+	Location(tz string) *time.Location
+}
+
 // AuditLog records the downloads (audit.Log).
 type AuditLog interface {
 	Append(ctx context.Context, e audit.Entry) (int64, error)
@@ -293,12 +354,15 @@ type Options struct {
 	Store   *store.Store
 	Members MemberSource
 	Roles   RoleSource
-	Audit   AuditLog
+	// Calendar may be nil where no download is served (desk, purge);
+	// NewHandler needs it.
+	Calendar CalendarSource
+	Audit    AuditLog
 	// Logger defaults to slog.Default().
 	Logger *slog.Logger
 	// Now replaces time.Now; tests fix it.
 	Now func() time.Time
-	// PageSize is how many members or assignments one read takes; zero
+	// PageSize is how many members, assignments or events one read takes; zero
 	// means members.MaxLimit. Tests make it small.
 	PageSize int
 }
@@ -308,6 +372,7 @@ type Service struct {
 	st       *store.Store
 	members  MemberSource
 	roles    RoleSource
+	calendar CalendarSource
 	audit    AuditLog
 	log      *slog.Logger
 	now      func() time.Time
@@ -319,7 +384,7 @@ func New(opts Options) (*Service, error) {
 	if opts.Store == nil || opts.Members == nil || opts.Roles == nil || opts.Audit == nil {
 		return nil, errors.New("clubexport: store, members, roles and audit log are required")
 	}
-	s := &Service{st: opts.Store, members: opts.Members, roles: opts.Roles, audit: opts.Audit, log: opts.Logger, now: opts.Now, pageSize: opts.PageSize}
+	s := &Service{st: opts.Store, members: opts.Members, roles: opts.Roles, calendar: opts.Calendar, audit: opts.Audit, log: opts.Logger, now: opts.Now, pageSize: opts.PageSize}
 	if s.log == nil {
 		s.log = slog.Default()
 	}

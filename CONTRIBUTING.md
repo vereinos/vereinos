@@ -222,11 +222,11 @@ Exit-Code 1 bei kaputter Eingabe (Binary ohne Build-Info, kaputtes JSON), 2 bei 
 
 ## Übersetzen
 
-Quelltexte schreiben wir auf Deutsch und Englisch, alle weiteren Sprachen kommen über [Codeberg Translate](https://translate.codeberg.org) (Weblate). Dabei sind die Hauptoberfläche `web/app`, der Chat `web/chat`, die Imkerei `web/imkerei` und die Topbar `web/topbar`; Module ohne TypeScript-Oberfläche und die Go-Texte von Kern und Modulen folgen.
+Quelltexte schreiben wir auf Deutsch und Englisch, alle weiteren Sprachen kommen über [Codeberg Translate](https://translate.codeberg.org) (Weblate). Dabei sind die Hauptoberfläche `web/app`, der Chat `web/chat`, die Imkerei `web/imkerei`, die Topbar `web/topbar` und die ersten Go-Texte des Kerns (`core/internal/i18n/locales`: Test-Mail, Auskunftsbericht); Module ohne TypeScript-Oberfläche, die übrigen Go-Texte des Kerns und die der Module folgen.
 
-**Dateien:** `web/<paket>/src/locales/<code>.json` (`app`, `chat`, `imkerei`, `topbar`) im Format i18next JSON v4, verschachtelt. Es gibt in jedem Paket eine Datei je EU-Amtssprache und `zh-Hans` (Chinesisch, vereinfacht); die Liste steht in `web/ui/src/lib/languages.ts` (`LANGUAGES`) und in `scripts/i18ncheck`. Eine neue Sprache beginnt als `{}`. Fehlende oder leere Texte zeigt die Oberfläche auf Englisch, nie als Schlüssel. Platzhalter heißen `{{name}}`, Plurale `<schlüssel>_one`, `_other` und je nach Sprache `_zero`, `_two`, `_few`, `_many`.
+**Dateien:** `web/<paket>/src/locales/<code>.json` (`app`, `chat`, `imkerei`, `topbar`) und `core/internal/i18n/locales/<code>.json` (Kern, in Go eingebettet) im Format i18next JSON v4, verschachtelt. Es gibt in jedem Paket eine Datei je EU-Amtssprache und `zh-Hans` (Chinesisch, vereinfacht); die Liste steht in `web/ui/src/lib/languages.ts` (`LANGUAGES`) und in `scripts/i18ncheck`. Eine neue Sprache beginnt als `{}`. Fehlende oder leere Texte zeigt die Oberfläche auf Englisch, nie als Schlüssel; der Kern (`i18n.T`) fällt auf Englisch, dann Deutsch zurück. Platzhalter heißen `{{name}}`, Plurale `<schlüssel>_one`, `_other` und je nach Sprache `_zero`, `_two`, `_few`, `_many`.
 
-**Prüfung:** `./scripts/check` ruft `go run ./scripts/i18ncheck web/app/src/locales web/chat/src/locales web/imkerei/src/locales web/topbar/src/locales` auf und bricht ab bei
+**Prüfung:** `./scripts/check` ruft `go run ./scripts/i18ncheck web/app/src/locales web/chat/src/locales web/imkerei/src/locales web/topbar/src/locales core/internal/i18n/locales` auf und bricht ab bei
 
 - Schlüsseln nur in `de.json` oder nur in `en.json` und bei leeren Texten in diesen beiden,
 - Schlüsseln einer anderen Sprache, die `en.json` nicht kennt (zusätzliche Pluralformen sind erlaubt, wenn `<schlüssel>_other` in Englisch existiert),
@@ -248,6 +248,7 @@ Einmalig durch einen Menschen mit Admin-Rechten am Codeberg-Repository:
    | `web-chat` | `web/chat/src/locales/*.json` | `web/chat/src/locales/en.json` |
    | `web-imkerei` | `web/imkerei/src/locales/*.json` | `web/imkerei/src/locales/en.json` |
    | `web-topbar` | `web/topbar/src/locales/*.json` | `web/topbar/src/locales/en.json` |
+   | `core` | `core/internal/i18n/locales/*.json` | `core/internal/i18n/locales/en.json` |
 
    Für alle gleich:
    - Dateiformat: **i18next JSON file v4**

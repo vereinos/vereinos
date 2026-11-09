@@ -284,9 +284,10 @@ func TestEscapeAndFold(t *testing.T) {
 			t.Errorf("escapeText(%q) = %q, want %q", in, got, want)
 		}
 	}
-	var w icsWriter
+	var b strings.Builder
+	w := icsWriter{w: &b}
 	w.line("DESCRIPTION:" + strings.Repeat("ä", 80))
-	lines := strings.Split(strings.TrimSuffix(w.b.String(), "\r\n"), "\r\n")
+	lines := strings.Split(strings.TrimSuffix(b.String(), "\r\n"), "\r\n")
 	if len(lines) != 3 || len(lines[0]) > 75 || !strings.HasPrefix(lines[1], " ") || len(lines[1]) > 75 {
 		t.Fatalf("folded = %q", lines)
 	}

@@ -1,5 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { allowedKinds, defaultChoice, downloadUrl, EXPORT_PATH, exportQuery, parseChoice, withKind, type ExportChoice } from '@/lib/club-export';
+import {
+  allowedKinds,
+  defaultChoice,
+  downloadUrl,
+  EXPORT_PATH,
+  exportLang,
+  exportQuery,
+  parseChoice,
+  withKind,
+  withRequiredColumns,
+  type ExportChoice,
+} from '@/lib/club-export';
 import { goTo } from '@/lib/reload';
 import { deskBody } from '@/test/desk';
 import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, stubApi } from '@/test/render';
@@ -283,8 +294,8 @@ describe('export wizard', () => {
 
   it('builds the query and reads only known states', () => {
     const c: ExportChoice = { kind: 'members', step: 0, columns: ['id', 'given_name'], status: 'all', format: 'vcard', sep: ';' };
-    expect(exportQuery(c)).toBe('format=vcard&columns=given_name%2Cid&status=all');
-    expect(downloadUrl({ ...c, format: 'csv' })).toBe(`${API}/members?format=csv&columns=given_name%2Cid&status=all&sep=%3B`);
+    expect(exportQuery(c, 'de')).toBe('format=vcard&columns=given_name%2Cid&status=all');
+    expect(downloadUrl({ ...c, format: 'csv' }, 'de')).toBe(`${API}/members?format=csv&columns=given_name%2Cid&status=all&sep=%3B`);
     expect(parseChoice({ ...c })).toEqual(c);
     for (const bad of [
       null,
@@ -304,9 +315,9 @@ describe('export wizard', () => {
 
   it('offers in step 1 only the kinds the account may export', async () => {
     const cases: [string[], string[]][] = [
-      [['core.members.read'], ['members']],
-      [['core.roles.read'], ['roles']],
-      [['core.members.read', 'core.roles.read'], ['members', 'roles', 'role_assignments']],
+      [['core.members.read'], ['members', 'calendar']],
+      [['core.roles.read'], ['roles', 'calendar']],
+      [['core.members.read', 'core.roles.read'], ['members', 'roles', 'role_assignments', 'calendar']],
     ];
     for (const [rights, want] of cases) {
       stub(exportApi(), rightsOnly(...rights));
@@ -315,7 +326,9 @@ describe('export wizard', () => {
       expect(kinds(app.container)).toEqual(want);
       expect(checked(app.container, 'vos-export-kind')).toEqual([want[0]]);
     }
-    expect(allowedKinds({ admin: true, rights: new Set() })).toEqual(['members', 'roles', 'role_assignments']);
+    expect(allowedKinds({ admin: true, rights: new Set() })).toEqual(['members', 'roles', 'role_assignments', 'calendar']);
+    // The club events need no right of their own.
+    expect(allowedKinds({ admin: false, rights: new Set() })).toEqual(['calendar']);
   });
 
   it('starts afresh when the stored kind is no longer allowed', async () => {
@@ -386,10 +399,72 @@ describe('export wizard', () => {
 
   it('builds the queries of roles and role assignments', () => {
     const roles = { ...withKind(defaultChoice('de'), 'roles'), columns: ['rights', 'id'], format: 'csv' as const };
-    expect(downloadUrl(roles)).toBe(`${API}/roles?format=csv&columns=id%2Crights&sep=%3B`);
+    expect(downloadUrl(roles, 'de')).toBe(`${API}/roles?format=csv&columns=id%2Crights&sep=%3B`);
     const ra = withKind(defaultChoice('en'), 'role_assignments');
-    expect(exportQuery(ra)).toBe('format=xlsx&columns=role_name%2Cgiven_name%2Cfamily_name');
+    expect(exportQuery(ra, 'en')).toBe('format=xlsx&columns=role_name%2Cgiven_name%2Cfamily_name');
     expect(parseChoice({ ...ra })).toEqual(ra);
     expect(withKind({ ...defaultChoice('de'), format: 'json' }, 'roles').format).toBe('json');
+  });
+  it('exports club events: offered without further rights, iCalendar only there, texts in the language of the interface', async () => {
+    stubWebAuthn();
+    vi.mocked(goTo).mockClear();
+    const api = exportApi();
+    stub(api, rightsOnly('core.members.read'));
+    const app = await renderApp({ path: EXPORT_PATH });
+    await flush();
+    expect(kinds(app.container)).toEqual(['members', 'calendar']);
+    expect(formats(app.container)).toEqual([]);
+    await click(input(app.container, 'vos-export-kind', 'calendar')!);
+    expect(app.text()).toContain('Vereinstermine');
+    expect(app.text()).toContain('Die Termine für alle aus dem Vereinskalender');
+    for (const label of ['Weiter', 'Später', 'Jetzt nicht']) expect(button(app.container, label)).toBeTruthy();
+
+    await click(button(app.container, 'Weiter'));
+    expect(checked(app.container, 'vos-export-column')).toEqual(['start', 'end', 'title', 'location']);
+    expect(app.text()).toContain('Titel, Orte und Beschreibungen können Namen enthalten');
+    expect(app.container.querySelector('input[name="vos-export-status"]')).toBeNull();
+    // Without the title iCalendar takes it back on the way to the format.
+    await click(input(app.container, 'vos-export-column', 'title')!);
+    await click(input(app.container, 'vos-export-column', 'all_day')!);
+    await click(button(app.container, 'Weiter'));
+    expect(formats(app.container)).toEqual(['xlsx', 'csv', 'json', 'ics']);
+    expect(app.text()).toContain('für Kalender-Apps');
+    await click(input(app.container, 'vos-export-format', 'ics')!);
+    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Beginn, Ende, Titel und Ort. Format iCalendar (.ics)');
+    for (const label of ['Zurück', 'Herunterladen', 'Später', 'Jetzt nicht']) expect(button(app.container, label)).toBeTruthy();
+
+    await click(button(app.container, 'Herunterladen'));
+    await flush();
+    await click(button(openDialog(), 'Mit Passkey bestätigen'));
+    await flush();
+    await flush();
+    const url = `${API}/calendar?format=ics&columns=start%2Cend%2Call_day%2Ctitle%2Clocation&lang=de`;
+    expect(api.state.checks.at(-1)).toBe(url.replace('?', '/check?'));
+    expect(goTo).toHaveBeenCalledWith(url);
+  });
+
+  it('keeps vCard for members and iCalendar for club events', async () => {
+    const api = exportApi({ ...withKind(defaultChoice('de'), 'calendar'), format: 'ics' });
+    stub(api, rightsOnly('core.members.read'));
+    const app = await renderApp({ path: EXPORT_PATH });
+    await flush();
+    await click(input(app.container, 'vos-export-kind', 'members')!);
+    await click(button(app.container, 'Weiter'));
+    await click(button(app.container, 'Weiter'));
+    expect(formats(app.container)).toEqual(['xlsx', 'csv', 'json', 'vcard']);
+    expect(checked(app.container, 'vos-export-format')).toEqual(['xlsx']);
+  });
+
+  it('builds the query of club events', () => {
+    const cal = withKind(defaultChoice('de'), 'calendar');
+    expect(exportQuery(cal, 'de')).toBe('format=xlsx&columns=start%2Cend%2Ctitle%2Clocation&lang=de');
+    expect(exportQuery({ ...cal, format: 'csv' }, 'en-GB')).toBe('format=csv&columns=start%2Cend%2Ctitle%2Clocation&lang=en&sep=%3B');
+    expect(exportLang('fr')).toBe('en');
+    expect(exportLang('de-AT')).toBe('de');
+    expect(withRequiredColumns({ ...cal, columns: ['location'], format: 'ics' }).columns).toEqual(['start', 'end', 'title', 'location']);
+    expect(withRequiredColumns({ ...cal, columns: ['location'], format: 'csv' }).columns).toEqual(['location']);
+    expect(parseChoice({ ...cal, format: 'ics' })).toEqual({ ...cal, format: 'ics' });
+    expect(parseChoice({ ...cal, format: 'vcard' })).toBeNull();
+    expect(parseChoice({ ...defaultChoice('de'), format: 'ics' })).toBeNull();
   });
 });

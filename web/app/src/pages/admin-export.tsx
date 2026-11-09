@@ -16,6 +16,7 @@ import {
   defaultChoice,
   deleteWizard,
   downloadUrl,
+  fileColumns,
   getWizard,
   KIND_SPECS,
   KINDS,
@@ -25,7 +26,9 @@ import {
   STATUSES,
   STEPS,
   withKind,
+  withRequiredColumns,
   type ExportChoice,
+  type Format,
   type Kind,
 } from '@/lib/club-export';
 import { useGrants } from '@/lib/grants-context';
@@ -43,7 +46,8 @@ type View = 'loading' | 'ready' | 'forbidden' | 'error';
 
 /**
  * The export wizard (/verwaltung/export): 1. kind of data (member list,
- * roles, role assignments; only those the account may export), 2. columns
+ * roles, role assignments, club events; only those the account may
+ * export), 2. columns
  * and, for members, the status filter, 3. format and download.
  * Every step has Back/Next, "Later" (stores the choice, the desk reminds)
  * and "Not now" (forgets it; Verwaltung → Export starts it again). The
@@ -106,12 +110,18 @@ export function AdminExportPage() {
   function goToStep(next: number) {
     setMessage('');
     setStatus('');
-    update({ step: next });
+    // Columns dropped in step 2 that iCalendar needs come back on the way to the format.
+    setChoice((c) => ({ ...(next === LAST_STEP ? withRequiredColumns(c) : c), step: next }));
   }
 
   function chooseKind(kind: Kind) {
     setChoice((c) => withKind(c, kind));
     setColumnsError(false);
+    setStatus('');
+  }
+
+  function chooseFormat(format: Format) {
+    setChoice((c) => withRequiredColumns({ ...c, format }));
     setStatus('');
   }
 
@@ -166,12 +176,12 @@ export function AdminExportPage() {
   const download = () =>
     run(async () => {
       try {
-        await withReauth(() => checkDownload(choice));
+        await withReauth(() => checkDownload(choice, i18n.language));
       } catch (err) {
         failed(err);
         return;
       }
-      goTo(downloadUrl(choice));
+      goTo(downloadUrl(choice, i18n.language));
       setStatus(t('clubExport.started'));
       // Done: the reminder on the desk has no more reason. A failure only
       // leaves the reminder; it ends after 90 days anyway.
@@ -216,7 +226,7 @@ export function AdminExportPage() {
   const formatName = t(`clubExport.format.${choice.format}.label`);
   const statusName = t(`clubExport.statusShort.${choice.status}`);
   const columnNames = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
-    ordered(choice.kind, choice.columns).map((c) => t(`clubExport.columnShort.${choice.kind}.${c}`)),
+    fileColumns(choice).map((c) => t(`clubExport.columnShort.${choice.kind}.${c}`)),
   );
   const summary = vcard
     ? t('clubExport.summaryVcard', { status: statusName, format: formatName })
@@ -319,7 +329,7 @@ export function AdminExportPage() {
                     name="vos-export-format"
                     value={f}
                     checked={choice.format === f}
-                    onChange={() => update({ format: f })}
+                    onChange={() => chooseFormat(f)}
                     className="size-5 shrink-0 accent-primary"
                   />
                   <span className="flex flex-col py-2">

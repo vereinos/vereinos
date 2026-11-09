@@ -1,0 +1,104 @@
+{
+  "mail": {
+    "test": {
+      "subject": "VereinOS: test email",
+      "body": "This message confirms that VereinOS can send through this mailbox."
+    }
+  },
+  "dataexport": {
+    "title": "Information about your stored data",
+    "subtitle": "Access under Art. 15 GDPR",
+    "club": "Club",
+    "date": "Created on",
+    "person": "Person",
+    "intro": "This report holds all data the core of VereinOS and the installed modules have stored about you. The data itself lies as files in the same ZIP file; this page explains what it is for and how long it is kept.",
+    "overview": "Overview",
+    "part": "Part",
+    "state": "Status",
+    "core": "Core: basic data (account, membership, audit log)",
+    "noAccount": "No account – modules do not know this person. No module was asked.",
+    "processings": "Processing activities",
+    "purpose": "Purpose",
+    "categories": "Categories of data",
+    "legalBasis": "Legal basis",
+    "retention": "Retention",
+    "recipients": "Recipients",
+    "recipientCats": "Categories of recipients",
+    "transfers": "Transfers to third countries",
+    "nothing": "None",
+    "country": "Country",
+    "recipient": "Recipient",
+    "safeguard": "Safeguard",
+    "details": "Details",
+    "cat": {
+      "internal": "Authorised persons in the club",
+      "core": "VereinOS core",
+      "processor": "Processors",
+      "third_party": "Third parties acting as controllers",
+      "authority": "Public authorities"
+    },
+    "sg": {
+      "adequacy": "Adequacy decision (Art. 45 GDPR)",
+      "scc": "Standard contractual clauses (Art. 46(2)(c) GDPR)",
+      "bcr": "Binding corporate rules (Art. 47 GDPR)",
+      "derogation": "Derogation for specific situations (Art. 49 GDPR)"
+    },
+    "noRecords": "Purposes/retention not available: the module did not deliver its record of processing activities.",
+    "files": "Files",
+    "fileName": "Name",
+    "filePath": "In the ZIP file",
+    "data": "Data in the ZIP file",
+    "yourData": "your data",
+    "record": "record of processing activities",
+    "noData": "No data from this module in the ZIP file.",
+    "rights": "Your rights",
+    "rightsText": "You have the right to rectification (Art. 16 GDPR), erasure (Art. 17), restriction of processing (Art. 18), data portability (Art. 20) and to object (Art. 21). You can also lodge a complaint with a data protection supervisory authority (Art. 77).",
+    "contact": "Contact",
+    "contactText": "Please send questions and requests to the board of the club {{club}}.",
+    "contactAddress": "Address for your request: {{address}}",
+    "status": {
+      "ok": "complete",
+      "error": "error in the module",
+      "invalid": "invalid answer (contract violated)",
+      "too_large": "too large",
+      "unreachable": "not reachable",
+      "files_incomplete": "files incomplete"
+    },
+    "errorCode": "error code",
+    "file": {
+      "too_large": "too large, not included",
+      "files_incomplete": "not included (size or checksum did not match)",
+      "files_incomplete_core": "not included (file missing or checksum did not match)"
+    },
+    "section": {
+      "inbox": "Core: inbox",
+      "notifications": "Core: notifications",
+      "push": "Core: push devices",
+      "calendar": "Core: calendar",
+      "desk": "Core: desk and tiles",
+      "counters": "Core: counters of the top bar",
+      "email": "Core: e-mail"
+    },
+    "sstatus": {
+      "ok": "complete",
+      "error": "error while reading – not included; the board provides this data on request",
+      "too_large": "too large, not included",
+      "files_incomplete": "files incomplete"
+    },
+    "counts": "Number",
+    "count": {
+      "deliveries": "deliveries to you",
+      "consent_events": "events of the consent",
+      "notifications": "notifications",
+      "mutes": "mutes",
+      "devices": "devices",
+      "push_queued": "waiting pushes (not in the ZIP file, they live 24 hours at most)",
+      "events": "events for you alone",
+      "feeds": "subscription links",
+      "desk_tiles": "tiles of the desk",
+      "module_tiles": "tile data from modules",
+      "counters": "counters"
+    },
+    "noMailLog": "The core keeps no sending log per person: it stores no e-mails to you and no recipient addresses. So there is no file for it. Changes to the setup of the club's mailbox are in the audit log (entries mail.*) in core/person.json."
+  }
+}

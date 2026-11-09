@@ -1131,7 +1131,7 @@
       "modules": "Welche Module laufen, mit Speicher und Rechenzeit.",
       "erasures": "Löschungen über Kern und Module: was noch offen ist und was geschah.",
       "records": "Welche Daten Kern und Module verarbeiten, zum Drucken und Herunterladen (Art. 30 DSGVO).",
-      "export": "Mitgliederliste, Rollen und Rollenzuordnungen als XLSX, CSV oder JSON herunterladen, mit möglichst wenigen Spalten.",
+      "export": "Mitgliederliste, Rollen, Rollenzuordnungen und Vereinstermine als XLSX, CSV, JSON oder iCalendar herunterladen, mit möglichst wenigen Spalten.",
       "import": "Mitgliederliste aus einer CSV-Datei übernehmen, mit Vorschau und Fehlerliste."
     },
     "club": {
@@ -1849,7 +1849,9 @@
       "roles": "Rollen",
       "rolesHint": "Jede Rolle mit ihren Rechten, etwa für eine Übergabe oder Prüfung.",
       "role_assignments": "Rollenzuordnungen",
-      "role_assignmentsHint": "Wer welche Rolle hat, mit Vor- und Nachnamen."
+      "role_assignmentsHint": "Wer welche Rolle hat, mit Vor- und Nachnamen.",
+      "calendar": "Vereinstermine",
+      "calendarHint": "Die Termine für alle aus dem Vereinskalender, etwa für die Vereinszeitung, die Webseite oder den eigenen Kalender."
     },
     "columns": {
       "title": "Spalten und Filter wählen",
@@ -1858,7 +1860,8 @@
       "hint": {
         "members": "Jede Spalte enthält personenbezogene Daten. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird. Für vCard zählt die Auswahl nicht, dort stehen immer nur die Namen.",
         "roles": "Rollen und Rechte nennen keine Personen. Die Datei zeigt aber, wer im Verein was darf; gib sie nur weiter, wo es nötig ist.",
-        "role_assignments": "Rollenzuordnungen sind personenbezogene Daten: Sie zeigen, wer welche Funktion im Verein hat. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird. Konten ohne Mitglied erscheinen ohne Namen."
+        "role_assignments": "Rollenzuordnungen sind personenbezogene Daten: Sie zeigen, wer welche Funktion im Verein hat. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird. Konten ohne Mitglied erscheinen ohne Namen.",
+        "calendar": "Es kommen nur Termine für alle, die du auch im Kalender siehst; Termine für eine Rolle oder für dich persönlich bleiben draußen. Titel, Orte und Beschreibungen können Namen enthalten: Prüfe sie, bevor du die Datei veröffentlichst."
       },
       "required": "Wähle mindestens eine Spalte."
     },
@@ -1884,6 +1887,16 @@
         "family_name": "Nachname",
         "member_id": "Mitglieds-ID (interne Kennung)",
         "account_id": "Konto-ID (interne Kennung)"
+      },
+      "calendar": {
+        "start": "Beginn (Datum und Uhrzeit)",
+        "end": "Ende (bei ganztägigen Terminen der letzte Tag)",
+        "all_day": "Ganztägig (true oder false)",
+        "title": "Titel",
+        "location": "Ort",
+        "description": "Beschreibung",
+        "url": "Link",
+        "source": "Herkunft (Kennung des Moduls)"
       }
     },
     "columnShort": {
@@ -1908,6 +1921,16 @@
         "family_name": "Nachname",
         "member_id": "Mitglieds-ID",
         "account_id": "Konto-ID"
+      },
+      "calendar": {
+        "start": "Beginn",
+        "end": "Ende",
+        "all_day": "Ganztägig",
+        "title": "Titel",
+        "location": "Ort",
+        "description": "Beschreibung",
+        "url": "Link",
+        "source": "Herkunft"
       }
     },
     "status": {
@@ -1940,6 +1963,10 @@
       "vcard": {
         "label": "vCard",
         "hint": "für Adressbücher, nur Namen"
+      },
+      "ics": {
+        "label": "iCalendar (.ics)",
+        "hint": "für Kalender-Apps wie Thunderbird, Google Kalender oder Outlook; enthält immer Titel, Beginn und Ende"
       }
     },
     "sep": {
@@ -1964,7 +1991,8 @@
       "forbidden": {
         "members": "Dafür fehlt dir die Berechtigung „Mitglieder lesen“.",
         "roles": "Dafür fehlt dir die Berechtigung „Rollen lesen“.",
-        "role_assignments": "Dafür brauchst du die Berechtigungen „Rollen lesen“ und „Mitglieder lesen“."
+        "role_assignments": "Dafür brauchst du die Berechtigungen „Rollen lesen“ und „Mitglieder lesen“.",
+        "calendar": "Dafür fehlt dir die Berechtigung."
       },
       "invalid": "Diese Auswahl kann der Kern nicht exportieren. Prüfe Spalten und Format.",
       "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."

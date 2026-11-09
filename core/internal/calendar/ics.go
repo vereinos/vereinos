@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"bytes"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -11,9 +12,19 @@ import (
 // maxLineOctets is where RFC 5545 (3.1) folds content lines.
 const maxLineOctets = 75
 
-// icsWriter writes an iCalendar object (RFC 5545): CRLF line ends, lines
-// folded at 75 octets without splitting a UTF-8 sequence.
-type icsWriter struct{ b bytes.Buffer }
+// icsWriter writes content lines of an iCalendar object (RFC 5545): CRLF
+// line ends, lines folded at 75 octets without splitting a UTF-8
+// sequence. The first write error sticks; later lines are dropped.
+type icsWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (w *icsWriter) write(s string) {
+	if w.err == nil {
+		_, w.err = io.WriteString(w.w, s)
+	}
+}
 
 // line writes one content line, name and value as given.
 func (w *icsWriter) line(nameAndValue string) {
@@ -24,14 +35,14 @@ func (w *icsWriter) line(nameAndValue string) {
 		for cut > 0 && !utf8.RuneStart(s[cut]) {
 			cut--
 		}
-		w.b.WriteString(s[:cut])
-		w.b.WriteString("\r\n ")
+		w.write(s[:cut])
+		w.write("\r\n ")
 		s = s[cut:]
 		// The space of the continuation counts towards its 75 octets.
 		limit = maxLineOctets - 1
 	}
-	w.b.WriteString(s)
-	w.b.WriteString("\r\n")
+	w.write(s)
+	w.write("\r\n")
 }
 
 // text writes a property of value type TEXT, escaped.
@@ -65,45 +76,93 @@ const (
 	icsDate = "20060102"
 )
 
-// writeICS returns the events as a VCALENDAR with texts in lang (else
-// another language). It holds no account, member or person data: the UID
-// is the random event ID at the host of the core.
-func (s *Service) writeICS(events []Event, lang string) []byte {
-	var w icsWriter
-	w.line("BEGIN:VCALENDAR")
-	w.line("VERSION:2.0")
-	w.line("PRODID:-//VereinOS//Kalender//DE")
-	w.line("CALSCALE:GREGORIAN")
-	w.line("METHOD:PUBLISH")
-	for _, e := range events {
-		w.line("BEGIN:VEVENT")
-		w.line("UID:" + e.ID + "@" + s.host)
-		w.line("DTSTAMP:" + e.UpdatedAt.UTC().Format(icsTime))
-		if e.AllDay {
-			w.line("DTSTART;VALUE=DATE:" + compactDate(e.StartDate))
-			w.line("DTEND;VALUE=DATE:" + compactDate(e.EndDate))
-		} else {
-			w.line("DTSTART:" + e.Start.UTC().Format(icsTime))
-			w.line("DTEND:" + e.End.UTC().Format(icsTime))
-		}
-		w.text("SUMMARY", inLang(e.Title, lang))
-		if e.Text != nil {
-			w.text("DESCRIPTION", inLang(e.Text, lang))
-		}
-		if e.Location != "" {
-			w.text("LOCATION", e.Location)
-		}
-		if e.URL != "" {
-			u := e.URL
-			if strings.HasPrefix(u, "/") {
-				u = s.publicURL + u
-			}
-			w.line("URL:" + u)
-		}
-		w.line("END:VEVENT")
+// ICSFields are the optional properties an event carries if it has a
+// value for them.
+type ICSFields struct {
+	Description, Location, URL bool
+}
+
+// AllICSFields is what the feed writes.
+var AllICSFields = ICSFields{Description: true, Location: true, URL: true}
+
+// ICS streams one iCalendar object: Begin once, Event per event, End once.
+// It holds no account, member or person data: the UID is the random event
+// ID at the host of the core. Writes go straight to the underlying writer,
+// so callers buffer.
+type ICS struct {
+	w         icsWriter
+	host      string
+	publicURL string
+}
+
+// NewICS returns a writer of an iCalendar object to w.
+func (s *Service) NewICS(w io.Writer) *ICS {
+	return &ICS{w: icsWriter{w: w}, host: s.host, publicURL: s.publicURL}
+}
+
+// Begin writes the head of the calendar.
+func (c *ICS) Begin() error {
+	c.w.line("BEGIN:VCALENDAR")
+	c.w.line("VERSION:2.0")
+	c.w.line("PRODID:-//VereinOS//Kalender//DE")
+	c.w.line("CALSCALE:GREGORIAN")
+	c.w.line("METHOD:PUBLISH")
+	return c.w.err
+}
+
+// Event writes e with texts in lang (else another language, see InLang)
+// and the optional properties of f. A URL that is a core path becomes
+// absolute.
+func (c *ICS) Event(e Event, lang string, f ICSFields) error {
+	w := &c.w
+	w.line("BEGIN:VEVENT")
+	w.line("UID:" + e.ID + "@" + c.host)
+	w.line("DTSTAMP:" + e.UpdatedAt.UTC().Format(icsTime))
+	if e.AllDay {
+		w.line("DTSTART;VALUE=DATE:" + compactDate(e.StartDate))
+		w.line("DTEND;VALUE=DATE:" + compactDate(e.EndDate))
+	} else {
+		w.line("DTSTART:" + e.Start.UTC().Format(icsTime))
+		w.line("DTEND:" + e.End.UTC().Format(icsTime))
 	}
-	w.line("END:VCALENDAR")
-	return w.b.Bytes()
+	w.text("SUMMARY", InLang(e.Title, lang))
+	if f.Description && e.Text != nil {
+		w.text("DESCRIPTION", InLang(e.Text, lang))
+	}
+	if f.Location && e.Location != "" {
+		w.text("LOCATION", e.Location)
+	}
+	if f.URL && e.URL != "" {
+		w.line("URL:" + c.absURL(e.URL))
+	}
+	w.line("END:VEVENT")
+	return w.err
+}
+
+// End writes the end of the calendar.
+func (c *ICS) End() error {
+	c.w.line("END:VCALENDAR")
+	return c.w.err
+}
+
+func (c *ICS) absURL(u string) string {
+	if strings.HasPrefix(u, "/") {
+		return c.publicURL + u
+	}
+	return u
+}
+
+// writeICS returns the events of the feed as a VCALENDAR with texts in
+// lang.
+func (s *Service) writeICS(events []Event, lang string) []byte {
+	var b bytes.Buffer
+	c := s.NewICS(&b)
+	_ = c.Begin() // a bytes.Buffer does not fail
+	for _, e := range events {
+		_ = c.Event(e, lang, AllICSFields)
+	}
+	_ = c.End()
+	return b.Bytes()
 }
 
 func compactDate(d string) string {
@@ -114,9 +173,9 @@ func compactDate(d string) string {
 	return t.Format(icsDate)
 }
 
-// inLang returns the text in lang, else in English, German or any
+// InLang returns the text in lang, else in English, German or any
 // language, in a stable order.
-func inLang(t map[string]string, lang string) string {
+func InLang(t map[string]string, lang string) string {
 	for _, l := range []string{lang, "en", "de"} {
 		if v := t[l]; v != "" {
 			return v

@@ -246,11 +246,11 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 
 	// A read that fails half way breaks the answer and logs no member.
 	failing := &fakeMembers{list: []members.Member{{ID: a.ID, GivenName: "Zebulon", FamilyName: "Quirinius", JoinedOn: "2020-01-01"}}, failAt: 1}
-	s, err := New(Options{Store: e.st, Members: failing, Roles: e.roles, Audit: e.log, PageSize: 1, Logger: slog.New(slog.NewTextHandler(e.logs, nil))})
+	s, err := New(Options{Store: e.st, Members: failing, Roles: e.roles, Calendar: e.cal, Audit: e.log, PageSize: 1, Logger: slog.New(slog.NewTextHandler(e.logs, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := NewHandler(s, e.auth)
+	h, err := NewHandler(s, e.auth, e.auth)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -482,15 +482,26 @@ func TestNew(t *testing.T) {
 			t.Errorf("New(%+v) accepted", o)
 		}
 	}
-	if _, err := NewHandler(nil, testAuth{}); err == nil {
+	if _, err := NewHandler(nil, testAuth{}, testAuth{}); err == nil {
 		t.Error("NewHandler without service")
 	}
 	s := newFakeService(t, nil, 0)
 	if s.pageSize != members.MaxLimit {
 		t.Errorf("page size = %d", s.pageSize)
 	}
-	if _, err := NewHandler(s, nil); err == nil {
+	// Without a calendar the service serves the desk and the purge only.
+	if _, err := NewHandler(s, testAuth{}, testAuth{}); err == nil {
+		t.Error("NewHandler without calendar")
+	}
+	s.calendar = newEnv(t, 0).cal
+	if _, err := NewHandler(s, testAuth{}, nil); err == nil {
 		t.Error("NewHandler without authorizer")
+	}
+	if _, err := NewHandler(s, nil, testAuth{}); err == nil {
+		t.Error("NewHandler without identifier")
+	}
+	if _, err := NewHandler(s, testAuth{}, testAuth{}); err != nil {
+		t.Errorf("NewHandler: %v", err)
 	}
 }
 

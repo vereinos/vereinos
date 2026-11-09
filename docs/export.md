@@ -1,26 +1,29 @@
-# Export von Mitgliederliste, Rollen und Rollenzuordnungen
+# Export von Mitgliederliste, Rollen, Rollenzuordnungen und Vereinsterminen
 
-Vorstände und Admins brauchen Vereinsdaten auch außerhalb von VereinOS: in Excel oder LibreOffice, im Adressbuch, zur Übergabe an den Kassenwart oder für eine Prüfung „wer hat welche Rolle“. Der Export-Assistent unter **Verwaltung → Export** (`/verwaltung/export`) lädt sie als Datei herunter, mit möglichst wenigen Spalten. Er ist getrennt von der [Auskunft](datenschutz/auskunft.md), die alle Daten einer einzelnen Person sammelt.
+Vorstände und Admins brauchen Vereinsdaten auch außerhalb von VereinOS: in Excel oder LibreOffice, im Adressbuch, zur Übergabe an den Kassenwart, für eine Prüfung „wer hat welche Rolle“ oder den Jahresplan für Vereinszeitung, Webseite und eigenen Kalender. Der Export-Assistent unter **Verwaltung → Export** (`/verwaltung/export`) lädt sie als Datei herunter, mit möglichst wenigen Spalten; [`vos export`](#kommandozeile-vos-export) holt dieselben Dateien per Skript oder auf dem Server. Er ist getrennt von der [Auskunft](datenschutz/auskunft.md), die alle Daten einer einzelnen Person sammelt.
 
 Datenschutz (Zweck, Daten, Löschfrist des Assistenten-Stands): [Verarbeitungsverzeichnis: Export](datenschutz/export.md).
 
 ## Datenarten und Rechte
 
-Jede Datenart braucht das Recht, mit dem man dieselben Daten schon in der Oberfläche sieht. Rollenzuordnungen nennen Personen und brauchen deshalb beide Rechte.
+Jede Datenart braucht das Recht, mit dem man dieselben Daten schon in der Oberfläche sieht. Rollenzuordnungen nennen Personen und brauchen deshalb beide Rechte. Die Vereinstermine brauchen kein Recht: Genau diese Termine sieht jedes Konto schon im [Kalender](kalender.md) und in seinem Abo-Link.
 
 | Datenart | Recht | Zeilen | Formate | Prüfprotokoll |
 | --- | --- | --- | --- | --- |
 | Mitgliederliste (`members`) | `core.members.read` | ein Mitglied je Zeile, nach Nachname, Vorname, ID; Filter `status` | XLSX, CSV, JSON, vCard | `export.members` |
 | Rollen (`roles`) | `core.roles.read` | eine Rolle je Zeile, nach ID | XLSX, CSV, JSON | `export.roles` |
 | Rollenzuordnungen (`role_assignments`) | `core.roles.read` **und** `core.members.read` | eine Zuordnung je Zeile, nach Rollen-ID, Nachname, Vorname, Konto-ID | XLSX, CSV, JSON | `export.role_assignments` |
+| Vereinstermine (`calendar`) | keines (aktives Konto) | ein Termin für alle je Zeile, nach Beginn, dann ID | XLSX, CSV, JSON, iCalendar | `export.calendar` |
+
+**Vereinstermine** sind nur Termine mit Zielgruppe „alle“ (`audience = 'all'`) aus den Modulen, die das Konto sehen darf (wie die Seite `/kalender`: ein Modul mit `provides.rights` nur mit einem dieser Rechte). Termine für eine Rolle oder ein Konto kommen **nie** in den Export, auch nicht die eigenen: Ein Jahresplan soll keine internen Vorstandstermine mitnehmen. Exportiert wird alles Gespeicherte; die Aufbewahrung des Kalenders begrenzt es schon (90 Tage zurück, höchstens 2 Jahre voraus). Ganztägige Termine stehen vor zeitgebundenen, die zur selben Zeit beginnen (Mitternacht in `Europe/Berlin`). Ein deaktiviertes Konto bekommt keine Termine.
 
 ## Bedienung
 
-Der Eintrag „Export“ in der Verwaltung ist sichtbar mit `core.members.read` oder `core.roles.read`. Der Assistent hat drei Schritte, jeder mit „Zurück“, „Weiter“, „Später“ und „Jetzt nicht“:
+Der Eintrag „Export“ in der Verwaltung ist sichtbar mit `core.members.read` oder `core.roles.read`; wer ihn öffnet, sieht in Schritt 1 immer auch „Vereinstermine“. Der Assistent hat drei Schritte, jeder mit „Zurück“, „Weiter“, „Später“ und „Jetzt nicht“:
 
 1. **Datenart:** nur die Arten, die das Konto exportieren darf (Tabelle oben). Wer die Art wechselt, bekommt deren Vorauswahl an Spalten; ein Format, das die neue Art nicht hat (vCard), wird zu XLSX.
-2. **Spalten und Filter:** ein Kontrollkästchen je Spalte der Art (mindestens eine). Vorausgewählt ist nur das Nötigste, nie eine ID. Nur bei der Mitgliederliste gibt es den Status „Nur aktive Mitglieder“ (Standard), „Nur ausgetretene Mitglieder“ oder „Alle Mitglieder“. Ein Hinweis nennt, was personenbezogen ist: bei Mitgliedern jede Spalte, bei Rollenzuordnungen die Zuordnung selbst (sie zeigt, wer welche Funktion hat); Rollen nennen keine Personen.
-3. **Format:** XLSX („für Excel und LibreOffice“, an erster Stelle und vorgewählt), CSV, JSON und nur bei Mitgliedern vCard; bei CSV das Trennzeichen (Semikolon ist in deutscher Oberfläche vorgewählt, sonst Komma). Davor steht eine Zusammenfassung wie „Spalten: Rolle, Vorname und Nachname. Format XLSX“.
+2. **Spalten und Filter:** ein Kontrollkästchen je Spalte der Art (mindestens eine). Vorausgewählt ist nur das Nötigste, nie eine ID. Nur bei der Mitgliederliste gibt es den Status „Nur aktive Mitglieder“ (Standard), „Nur ausgetretene Mitglieder“ oder „Alle Mitglieder“. Ein Hinweis nennt, was personenbezogen ist: bei Mitgliedern jede Spalte, bei Rollenzuordnungen die Zuordnung selbst (sie zeigt, wer welche Funktion hat); Rollen nennen keine Personen; bei Vereinsterminen, dass nur Termine für alle kommen und Titel, Orte und Beschreibungen Namen enthalten können.
+3. **Format:** XLSX („für Excel und LibreOffice“, an erster Stelle und vorgewählt), CSV, JSON, nur bei Mitgliedern vCard und nur bei Vereinsterminen iCalendar („für Kalender-Apps“; wählt man es, kommen Titel, Beginn und Ende zu den Spalten dazu, falls sie fehlen); Texte der Termine in der Sprache der Oberfläche (Deutsch, sonst Englisch); bei CSV das Trennzeichen (Semikolon ist in deutscher Oberfläche vorgewählt, sonst Komma). Davor steht eine Zusammenfassung wie „Spalten: Rolle, Vorname und Nachname. Format XLSX“.
 
 **Herunterladen** fragt zuerst den Kern (`/<art>/check`). Ist die letzte Bestätigung zu alt, öffnet sich der Dialog „Bitte bestätigen“ (Passkey oder Code); wer abbricht, bleibt im Assistenten, nichts wird heruntergeladen. Danach lädt der Browser die Datei, und ein gespeicherter Stand des Assistenten wird gelöscht.
 
@@ -61,18 +64,32 @@ Vorausgewählte Spalten sind **fett**.
 | `member_id` | Mitglieds-ID |
 | `account_id` | Konto-ID |
 
+**Vereinstermine** – Zeiten in CSV und XLSX in der Vereinszeitzone `Europe/Berlin` als `2026-11-09 18:30`, ganztägig als Datum; `end` ist bei ganztägigen Terminen der **letzte Tag** (inklusiv), nicht der Tag danach wie im Kalender und in iCalendar.
+
+| Spalte | Inhalt |
+| --- | --- |
+| **`start`** | Beginn (`YYYY-MM-DD HH:MM`, ganztägig `YYYY-MM-DD`) |
+| **`end`** | Ende, ganztägig der letzte Tag |
+| `all_day` | `true` oder `false` |
+| **`title`** | Titel in der gewählten Sprache (`lang`), sonst Englisch, Deutsch oder eine andere |
+| **`location`** | Ort, leer ohne Ort |
+| `description` | Beschreibung in der gewählten Sprache, leer ohne |
+| `url` | Link; ein Pfad des Kerns wird wie im Abo-Link zur absoluten Adresse (`public_url`) |
+| `source` | Modul-ID, von dem der Termin kommt |
+
 Nicht gewählte Spalten erscheinen in keinem Format.
 
 ## Formate
 
-Alle Formate werden mit der Go-Standardbibliothek geschrieben, seitenweise gelesen (höchstens 500 Mitglieder bzw. Zuordnungen je Abfrage; Rollen auf einmal, es sind wenige) und direkt in die Antwort geschrieben; die ganze Liste liegt nie im Speicher, und auf dem Server bleibt keine Datei. Der Dateiname ist `<art>-YYYY-MM-DD.<endung>` mit `members`, `roles` oder `role-assignments`.
+Alle Formate werden mit der Go-Standardbibliothek geschrieben, seitenweise gelesen (höchstens 500 Mitglieder, Zuordnungen bzw. Termine je Abfrage; Rollen auf einmal, es sind wenige, und je Download nur einmal, auch für die Zahl im Prüfprotokoll) und direkt in die Antwort geschrieben; die ganze Liste liegt nie im Speicher, und auf dem Server bleibt keine Datei. Der Dateiname ist `<art>-YYYY-MM-DD.<endung>` mit `members`, `roles`, `role-assignments` oder `calendar`.
 
 - **XLSX** (`.xlsx`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`): minimales SpreadsheetML (ECMA-376) mit genau fünf Einträgen in fester Reihenfolge: `[Content_Types].xml`, `_rels/.rels`, `xl/workbook.xml`, `xl/_rels/workbook.xml.rels`, `xl/worksheets/sheet1.xml`. Ein Blatt, benannt nach der Datenart; erste Zeile die Spaltenschlüssel in der gewählten Reihenfolge. Geschrieben nur mit `archive/zip` und `encoding/xml`; das Blatt geht Zeile für Zeile in den Zip-Eintrag.
   - **Schutz vor Formeln:** Jede Zelle ist ein Inline-Text (`t="inlineStr"`, `<is><t xml:space="preserve">…</t></is>`), nie eine Formel (`<f>`), Zahl oder ein Datum. `=HYPERLINK(…)`, `-1+1` oder `@SUM(A1)` stehen deshalb als Text in der Zelle, ohne vorangestelltes `'`. Zeichen, die XML nicht erlaubt (etwa U+0001), werden zu U+FFFD.
   - **Reproduzierbar:** Deflate, Änderungszeit aller Einträge 1980-01-01 00:00, kein Zeitstempel, keine Programmversion, keine Dokumenteigenschaften (`docProps`), keine Formatvorlagen, Makros oder externen Bezüge: Gleiche Daten ergeben byte-gleiche Dateien.
-- **CSV** (`.csv`, `text/csv; charset=utf-8`): UTF-8 mit Byte Order Mark, damit Excel die Umlaute erkennt; Zeilenende CRLF; Kopfzeile mit den Spaltenschlüsseln in der gewählten Reihenfolge; Trennzeichen `,` oder `;`. Felder mit Trennzeichen, Anführungszeichen oder Zeilenumbruch werden nach RFC 4180 gequotet. **Schutz vor Formel-Injektion:** Beginnt eine Zelle mit `=`, `+`, `-`, `@`, Tab oder Wagenrücklauf, steht ein `'` davor (aus `=HYPERLINK(…)` wird `'=HYPERLINK(…)`). `builtin` als `true`/`false`.
-- **JSON** (`.json`): `{"format":"<name>","exported_at":"<RFC 3339, UTC>","columns":[…],"<liste>":[{…}]}` mit `vereinos.members-export.v1` und `members`, `vereinos.roles-export.v1` und `roles` oder `vereinos.role-assignments-export.v1` und `assignments`. Jede Zeile hat genau die gewählten Schlüssel in der Reihenfolge von `columns`; `builtin` ist ein Wahrheitswert, `rights` ein Array.
+- **CSV** (`.csv`, `text/csv; charset=utf-8`): UTF-8 mit Byte Order Mark, damit Excel die Umlaute erkennt; Zeilenende CRLF; Kopfzeile mit den Spaltenschlüsseln in der gewählten Reihenfolge; Trennzeichen `,` oder `;` (über die Kommandozeile auch Tab). Felder mit Trennzeichen, Anführungszeichen oder Zeilenumbruch werden nach RFC 4180 gequotet. **Schutz vor Formel-Injektion:** Beginnt eine Zelle mit `=`, `+`, `-`, `@`, Tab oder Wagenrücklauf, steht ein `'` davor (aus `=HYPERLINK(…)` wird `'=HYPERLINK(…)`). `builtin` als `true`/`false`.
+- **JSON** (`.json`): `{"format":"<name>","exported_at":"<RFC 3339, UTC>","columns":[…],"<liste>":[{…}]}` mit `vereinos.members-export.v1` und `members`, `vereinos.roles-export.v1` und `roles`, `vereinos.role-assignments-export.v1` und `assignments` oder `vereinos.calendar-export.v1` und `events`. Jede Zeile hat genau die gewählten Schlüssel in der Reihenfolge von `columns`; `builtin` und `all_day` sind Wahrheitswerte, `rights` ein Array. Bei Terminen sind `start` und `end` RFC 3339 mit dem Versatz der Vereinszeitzone (`2026-11-09T18:30:00+01:00`), ganztägig Daten wie in CSV (Ende inklusiv); leere `location`, `description` und `url` sind `null`.
 - **vCard** (nur Mitglieder, `.vcf`, `text/vcard; charset=utf-8`): vCard 4.0 nach RFC 6350, je Mitglied `BEGIN`, `VERSION:4.0`, `KIND:individual`, `FN`, `N`, `END`; Zeilenende CRLF, `\`, `,`, `;` und Zeilenumbrüche escapt, Zeilen über 75 Oktette gefaltet (ohne ein Zeichen zu teilen). Die Spaltenauswahl gilt hier nicht, die Karte enthält nur den Namen: Der Kern speichert keine Kontaktdaten. `UID:urn:uuid:<id>` nur, wenn die Spalte `id` gewählt ist.
+- **iCalendar** (nur Vereinstermine, `.ics`, `text/calendar; charset=utf-8`): derselbe Schreiber wie der [Abo-Link](kalender.md#kalender-abo) (`calendar/ics.go`, Kopf, Termin und Ende einzeln, damit seitenweise gestreamt wird): RFC 5545, CRLF, gefaltet bei 75 Oktetten, Text escapt, ganztägig `VALUE=DATE` mit exklusivem Ende, sonst UTC. `title`, `start` und `end` sind Pflicht (sonst `400` mit `"columns":"required"`); `DESCRIPTION`, `LOCATION` und `URL` nur, wenn `description`, `location` bzw. `url` gewählt sind; `all_day` und `source` ändern nichts. `UID` ist die zufällige Termin-ID am Host des Kerns wie im Abo; keine Konto-, Mitglieds- oder Personendaten.
 
 ## API
 
@@ -83,23 +100,38 @@ Präfix `/api/v1/club-export`, jede Antwort `Cache-Control: no-store`. Ohne Anme
 | `GET /members?format=&columns=&status=&sep=` | `core.members.read` | Die Datei mit `Content-Disposition: attachment; filename="members-YYYY-MM-DD.<xlsx\|csv\|json\|vcf>"`, `X-Content-Type-Options: nosniff` und `Content-Security-Policy: sandbox`. Braucht eine frisch bestätigte Sitzung, sonst `403 reauth_required`. |
 | `GET /roles?format=&columns=&sep=` | `core.roles.read` | Ebenso, `roles-YYYY-MM-DD.<xlsx\|csv\|json>` |
 | `GET /role-assignments?format=&columns=&sep=` | `core.roles.read` und `core.members.read` | Ebenso, `role-assignments-YYYY-MM-DD.<xlsx\|csv\|json>` |
+| `GET /calendar?format=&columns=&lang=&sep=` | keines | Ebenso, `calendar-YYYY-MM-DD.<xlsx\|csv\|json\|ics>` |
+| `GET /kinds` | angemeldet (nicht frisch) | Die Arten, die das Konto exportieren darf: `{"kinds":[{"key","path","columns","preselected","formats","status","lang"}]}` in der Reihenfolge oben. Die Kommandozeile nimmt daraus Vorauswahl und Prüfung. |
 | `GET /<art>/check?…` | wie die Art | Dieselbe Prüfung ohne Daten: `204`. Die Seite fragt hier zuerst, damit der Bestätigungsdialog vor dem Download kommt. Ebenfalls nur in frischer Sitzung. |
 | `GET /wizard` | `core.members.read` oder `core.roles.read` | Der gespeicherte Stand des eigenen Kontos oder `null` (`200`) |
-| `PUT /wizard` | ebenso | Stand speichern: `{"kind":"members\|roles\|role_assignments","step":0–2,"columns":[…],"status":"active\|left\|all","format":"xlsx\|csv\|json\|vcard","sep":",\|;"}`, `200` mit dem Gespeicherten. `columns` und `format` müssen zur Art passen; `status` und `sep` bleiben bei jeder Art gespeichert. Nur `application/json` (sonst `415`), höchstens 2 KB (sonst `400 too_large`), unbekannte Felder `400 invalid_body`, ungültige Werte `400 invalid` mit Feldcodes. `columns` darf leer sein. Stände aus der Zeit vor Rollen und XLSX bleiben gültig. |
+| `PUT /wizard` | ebenso | Stand speichern: `{"kind":"members\|roles\|role_assignments\|calendar","step":0–2,"columns":[…],"status":"active\|left\|all","format":"xlsx\|csv\|json\|vcard\|ics","sep":",\|;"}`, `200` mit dem Gespeicherten. `columns` und `format` müssen zur Art passen; `status` und `sep` bleiben bei jeder Art gespeichert. Nur `application/json` (sonst `415`), höchstens 2 KB (sonst `400 too_large`), unbekannte Felder `400 invalid_body`, ungültige Werte `400 invalid` mit Feldcodes. `columns` darf leer sein. Stände aus der Zeit vor Rollen und XLSX bleiben gültig. |
 | `DELETE /wizard` | ebenso | Stand löschen, `204` (auch ohne Stand) |
 
-Parameter des Downloads: `format` (Pflicht, eines der Formate der Art), `columns` (Pflicht, mit Komma getrennt, jede Spalte der Art und nur einmal), `status` (nur bei `/members`: `active` Standard, `left`, `all`; bei den anderen Arten ist schon `status=` ein Fehler), `sep` (`,` Standard, `;`; URL-kodiert als `%3B`). Jeder Parameter höchstens einmal. Fehler antworten `400 {"error":"invalid","fields":{"<parameter>":"required\|unknown\|empty\|duplicate\|repeated"}}`, nie mit den abgelehnten Werten und nie mit `500`; eine Query, die sich nicht lesen lässt (etwa ein unkodiertes `;`), mit `"query":"invalid"`, damit kein Parameter stillschweigend wegfällt.
+Parameter des Downloads: `format` (Pflicht, eines der Formate der Art), `columns` (Pflicht, mit Komma getrennt, jede Spalte der Art und nur einmal), `status` (nur bei `/members`: `active` Standard, `left`, `all`; bei den anderen Arten ist schon `status=` ein Fehler), `lang` (nur bei `/calendar`: `de` Standard, `en`; sonst ist schon `lang=` ein Fehler), `sep` (`,` Standard, `;` als `%3B`, Tab als `%09`). Jeder Parameter höchstens einmal. Fehler antworten `400 {"error":"invalid","fields":{"<parameter>":"required\|unknown\|empty\|duplicate\|repeated"}}`, nie mit den abgelehnten Werten und nie mit `500`; eine Query, die sich nicht lesen lässt (etwa ein unkodiertes `;`), mit `"query":"invalid"`, damit kein Parameter stillschweigend wegfällt.
 
 ## Prüfprotokoll und Logs
 
-Jeder Download schreibt **vor** dem ersten Byte genau einen Eintrag mit der Aktion der Art (Auslöser `user/<konto-id>`, kein Ziel, Details `format`, `columns` und `count` = Zahl der Zeilen zu diesem Zeitpunkt; bei Mitgliedern zusätzlich `status`). Ohne Eintrag kein Export. Namen, Mitglieds- und Konto-IDs stehen nie in den Details; `check` schreibt nichts. Siehe [Prüfprotokoll](datenschutz/pruefprotokoll.md).
+Jeder Download schreibt **vor** dem ersten Byte genau einen Eintrag mit der Aktion der Art (Auslöser `user/<konto-id>`, kein Ziel, Details `format`, `columns` und `count` = Zahl der Zeilen zu diesem Zeitpunkt; bei Mitgliedern zusätzlich `status`). Ohne Eintrag kein Export. Namen, Mitglieds- und Konto-IDs, Titel und Orte von Terminen stehen nie in den Details; `check` schreibt nichts. Siehe [Prüfprotokoll](datenschutz/pruefprotokoll.md).
 
-Logs nennen bei einem abgebrochenen Download nur Art, Format, Stufe (`read` oder `write`) und ob die Verbindung abbrach, nie Namen, IDs oder Dateiinhalte. Bricht das Lesen mitten im Export ab, bricht der Kern die Verbindung ab, damit der Browser einen Fehler zeigt statt einer scheinbar vollständigen Liste.
+Logs nennen bei einem abgebrochenen Download nur Art, Format, Stufe (`read` oder `write`) und ob die Verbindung abbrach, nie Namen, IDs, Termintitel oder Dateiinhalte. Bricht das Lesen mitten im Export ab, bricht der Kern die Verbindung ab, damit der Browser einen Fehler zeigt statt einer scheinbar vollständigen Liste.
+
+## Kommandozeile: `vos export`
+
+```sh
+vos export members|roles|role-assignments|calendar [--format xlsx|csv|json|vcard|ics] [--columns a,b] \
+  [--status active|left|all] [--sep ',' | ';' | tab] [--lang de|en] [--out <datei>]
+vos export members --format xlsx --out mitglieder.xlsx
+vos export calendar --format ics --lang de --out jahresplan.ics
+```
+
+Dieselben Arten, Formate, Spalten und Schutzregeln wie im Browser; der Kern entscheidet. `--format` ist ohne Angabe `csv`, ohne `--columns` gilt die Vorauswahl der Art aus `GET /kinds`. Unbekannte Werte (Art, Format, Status, Sprache, Trennzeichen) beendet `vos` mit Exit 2, bevor es den Kern fragt; was erst die Liste der Arten sagt (Format, Spalte, `--status` oder `--lang` passt nicht zur Art), ebenfalls mit Exit 2 vor dem Download. Lehnt der Kern ab (`400`), endet `vos` mit Exit 1 und nennt Feld und Code, etwa `invalid input (columns: required)`. Braucht der Kern eine frische Bestätigung, fragt `vos` nach einem Code der Authenticator-App wie bei `vos roles assign`.
+
+Ohne `--out` geht die Datei nach stdout; XLSX auf ein Terminal verweigert `vos` (Exit 2, Hinweis auf `--out`). `--out` legt die Datei neu an, nur für den Besitzer lesbar (`0600`), und überschreibt nie (eine vorhandene Datei: Exit 1, ohne den Kern zu fragen). Bricht der Download ab (Netz, Kern, Strg+C), löscht `vos` die angefangene Datei. Die Antwort wird gestreamt, nicht im Speicher gesammelt; Fehlermeldungen nennen keine Inhalte. Siehe auch [Kommandozeile](cli.md).
 
 ## Technik
 
-Paket `core/internal/clubexport` (Datenarten, Prüfung, Schreiber mit `xlsx.go`, Assistenten-Stand, API, Schreibtisch-Quelle). Rollen und Zuordnungen liest es über ein schmales Interface aus `roles.Service`: `ListRoles`, `ListAssignments(limit, offset)` (eine Abfrage mit Join auf Konten und Mitglieder, ohne `auth` oder `members` zu importieren) und `CountAssignments`. Verdrahtung in `core/cmd/vos-core/clubexport_wiring.go`, Tabelle `export_wizard` (Migration `0032_export_wizard.sql`; der Stand ist JSON, die neuen Arten brauchen keine Migration), Oberfläche `web/app/src/pages/admin-export.tsx` mit `lib/club-export.ts`. Kein neues Recht und keine neue Abhängigkeit.
+Paket `core/internal/clubexport` (Datenarten, Prüfung, Schreiber mit `xlsx.go`, Assistenten-Stand, API, Schreibtisch-Quelle). Rollen und Zuordnungen liest es über ein schmales Interface aus `roles.Service`: `ListRoles`, `ListAssignments(limit, offset)` (eine Abfrage mit Join auf Konten und Mitglieder, ohne `auth` oder `members` zu importieren) und `CountAssignments`. Die Vereinstermine liest es ebenso über ein Interface aus `calendar.Service`: `ClubEvents(konto, seitengröße, fn)` (zeitgebundene und ganztägige Termine je seitenweise gelesen und nach Beginn zusammengeführt), `CountClubEvents`, `NewICS` (der Schreiber des Abo-Links) und `Location` (Vereinszeitzone). Die Kommandozeile steht in `core/cmd/vos/export.go`. Verdrahtung in `core/cmd/vos-core/clubexport_wiring.go`, Tabelle `export_wizard` (Migration `0032_export_wizard.sql`; der Stand ist JSON, die neuen Arten brauchen keine Migration), Oberfläche `web/app/src/pages/admin-export.tsx` mit `lib/club-export.ts`. Kein neues Recht und keine neue Abhängigkeit.
 
 ## Später
 
-Kalender (iCalendar, CSV/XLSX), CLI `vos export members|roles|role-assignments`, Moduldaten über einen SDK-Vertrag, ein eigenes Recht zum Exportieren, XLSX-Formatierung (fette, fixierte Kopfzeile, Spaltenbreiten), Kontaktfelder in der vCard, sobald der Kern sie speichert.
+Zeitraumfilter (`from`/`to`) für Termine in API, Assistent und Kommandozeile, Rollentermine je Rolle für Konten mit `core.roles.read`, die Oberfläche liest die Arten aus `/kinds`, Moduldaten über einen SDK-Vertrag, ein eigenes Recht zum Exportieren, XLSX-Formatierung (fette, fixierte Kopfzeile, Spaltenbreiten), Kontaktfelder in der vCard, sobald der Kern sie speichert.

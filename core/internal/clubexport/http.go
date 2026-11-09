@@ -15,35 +15,41 @@ import (
 
 // file names and content types per format.
 var (
-	extensions   = map[Format]string{FormatXLSX: "xlsx", FormatCSV: "csv", FormatJSON: "json", FormatVCard: "vcf"}
+	extensions   = map[Format]string{FormatXLSX: "xlsx", FormatCSV: "csv", FormatJSON: "json", FormatVCard: "vcf", FormatICS: "ics"}
 	contentTypes = map[Format]string{
 		FormatXLSX:  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 		FormatCSV:   "text/csv; charset=utf-8",
 		FormatJSON:  "application/json; charset=utf-8",
 		FormatVCard: "text/vcard; charset=utf-8",
+		FormatICS:   "text/calendar; charset=utf-8",
 	}
 )
 
 // Handler serves the API under Prefix. A download and its check need every
 // right of their kind and a freshly confirmed session (403
-// reauth_required); the wizard state needs one of WizardRights. No answer
-// is cached.
+// reauth_required); the list of kinds a session; the wizard state needs
+// one of WizardRights. No answer is cached.
 type Handler struct {
 	s     *Service
+	id    access.Identifier
 	authz access.Authorizer
 	mux   *http.ServeMux
 }
 
-// NewHandler builds the API on s.
-func NewHandler(s *Service, authz access.Authorizer) (*Handler, error) {
-	if s == nil || authz == nil {
-		return nil, errors.New("clubexport: service and authorizer are required")
+// NewHandler builds the API on s, which needs a calendar source.
+func NewHandler(s *Service, id access.Identifier, authz access.Authorizer) (*Handler, error) {
+	if s == nil || id == nil || authz == nil {
+		return nil, errors.New("clubexport: service, identifier and authorizer are required")
 	}
-	h := &Handler{s: s, authz: authz, mux: http.NewServeMux()}
+	if s.calendar == nil {
+		return nil, errors.New("clubexport: the service has no calendar source")
+	}
+	h := &Handler{s: s, id: id, authz: authz, mux: http.NewServeMux()}
 	for _, k := range Kinds {
 		h.mux.HandleFunc("GET "+Prefix+"/"+k.Path, h.fresh(k, h.download))
 		h.mux.HandleFunc("GET "+Prefix+"/"+k.Path+"/check", h.fresh(k, h.check))
 	}
+	h.mux.HandleFunc("GET "+Prefix+"/kinds", h.kinds)
 	h.mux.HandleFunc("GET "+Prefix+"/wizard", h.anyRight(h.wizard))
 	h.mux.HandleFunc("PUT "+Prefix+"/wizard", h.anyRight(h.saveWizard))
 	h.mux.HandleFunc("DELETE "+Prefix+"/wizard", h.anyRight(h.deleteWizard))
@@ -60,16 +66,13 @@ type action func(w http.ResponseWriter, r *http.Request, p access.Principal)
 type kindAction func(w http.ResponseWriter, r *http.Request, k Kind, p access.Principal)
 
 // fresh runs next for a principal with every right of k in a freshly
-// confirmed session.
+// confirmed session; a kind without rights only identifies.
 func (h *Handler) fresh(k Kind, next kindAction) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var p access.Principal
-		for _, right := range k.Rights {
-			var err error
-			if p, err = h.authz.Authorize(r, right); err != nil {
-				h.fail(w, r, err)
-				return
-			}
+		p, err := h.allowed(r, k)
+		if err != nil {
+			h.fail(w, r, err)
+			return
 		}
 		if !p.Fresh {
 			writeError(w, http.StatusForbidden, "reauth_required", nil)
@@ -77,6 +80,53 @@ func (h *Handler) fresh(k Kind, next kindAction) http.HandlerFunc {
 		}
 		next(w, r, k, p)
 	}
+}
+
+// allowed returns the principal of r if it holds every right of k.
+func (h *Handler) allowed(r *http.Request, k Kind) (access.Principal, error) {
+	if len(k.Rights) == 0 {
+		return h.id.Identify(r)
+	}
+	var p access.Principal
+	for _, right := range k.Rights {
+		var err error
+		if p, err = h.authz.Authorize(r, right); err != nil {
+			return access.Principal{}, err
+		}
+	}
+	return p, nil
+}
+
+// kindJSON is a kind as GET Prefix/kinds lists it.
+type kindJSON struct {
+	Key         string   `json:"key"`
+	Path        string   `json:"path"`
+	Columns     []string `json:"columns"`
+	Preselected []string `json:"preselected"`
+	Formats     []Format `json:"formats"`
+	Status      bool     `json:"status"`
+	Lang        bool     `json:"lang"`
+}
+
+// kinds lists the kinds the account may download, in the order of Kinds.
+// It needs no fresh session: it holds no data.
+func (h *Handler) kinds(w http.ResponseWriter, r *http.Request) {
+	if _, err := h.id.Identify(r); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := []kindJSON{}
+	for _, k := range Kinds {
+		if _, err := h.allowed(r, k); err != nil {
+			if errors.Is(err, access.ErrForbidden) {
+				continue
+			}
+			h.fail(w, r, err)
+			return
+		}
+		out = append(out, kindJSON{Key: k.Key, Path: k.Path, Columns: k.Columns, Preselected: k.Preselected, Formats: k.Formats, Status: k.Status, Lang: k.Lang})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"kinds": out})
 }
 
 // anyRight runs next for a principal with one of WizardRights.
@@ -116,8 +166,9 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request, k Kind, p acc
 		h.fail(w, r, err)
 		return
 	}
+	req.Account = p.ID
 	ctx := r.Context()
-	count, err := h.s.count(ctx, req)
+	count, err := h.s.count(ctx, &req)
 	if err != nil {
 		h.fail(w, r, err)
 		return

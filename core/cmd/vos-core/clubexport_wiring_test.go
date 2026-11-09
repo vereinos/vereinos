@@ -33,6 +33,18 @@ func TestClubExportWiring(t *testing.T) {
 		t.Fatalf("download: %d %q %v", rec.Code, rec.Body, rec.Header())
 	}
 	klaus.want(klaus.do("GET", clubexport.Prefix+"/wizard", nil), http.StatusForbidden)
+	// An account without rights may list and download the club events.
+	kinds, _ := klaus.want(klaus.do("GET", clubexport.Prefix+"/kinds", nil), http.StatusOK).body["kinds"].([]any)
+	if len(kinds) != 1 || kinds[0].(map[string]any)["key"] != clubexport.KindCalendar {
+		t.Fatalf("kinds of klaus: %v", kinds)
+	}
+	ics := httptest.NewRequest("GET", clubexport.Prefix+"/calendar?format=ics&columns=title,start,end", nil)
+	ics.AddCookie(&http.Cookie{Name: admin.cookie.Name, Value: admin.cookie.Value})
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, ics)
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), "BEGIN:VCALENDAR\r\n") {
+		t.Fatalf("calendar: %d %q", rec.Code, rec.Body)
+	}
 
 	exportCard := func() []map[string]any {
 		t.Helper()
