@@ -441,6 +441,26 @@
       ],
       "now": 1793016000,
       "valid": false
+    },
+    {
+      "name": "iat with a fraction (1793016000.0)",
+      "method": "GET",
+      "target": "/vos/export?subject=s-1",
+      "authorization": [
+        "Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6ImstcmF3IiwidHlwIjoidm9zLWNhbGwrand0In0.eyJhdWQiOiJpbWtlcmVpIiwiZXhwIjoxNzkzMDE2MDYwLCJodG0iOiJHRVQiLCJpYXQiOjE3OTMwMTYwMDAuMCwiaXNzIjoiaHR0cHM6Ly92ZXJlaW4uZXhhbXBsZSIsImp0aSI6IkFBRUNBd1FGQmdjSUNRb0xEQTBPRHciLCJ2b3NfcGF0aCI6Ii92b3MvZXhwb3J0P3N1YmplY3Q9cy0xIn0.gM6BmT4BSGgUiY4-VJDF7xEiBoTLmmeQ1ns-9H-3eys84KiJtNMW5MlDR0CZLJf_F_lmLgsqXJp1AEWbc51Dxw"
+      ],
+      "now": 1793016000,
+      "valid": false
+    },
+    {
+      "name": "exp with an exponent (1.79301606e9)",
+      "method": "GET",
+      "target": "/vos/export?subject=s-1",
+      "authorization": [
+        "Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6ImstcmF3IiwidHlwIjoidm9zLWNhbGwrand0In0.eyJhdWQiOiJpbWtlcmVpIiwiZXhwIjoxLjc5MzAxNjA2ZTksImh0bSI6IkdFVCIsImlhdCI6MTc5MzAxNjAwMCwiaXNzIjoiaHR0cHM6Ly92ZXJlaW4uZXhhbXBsZSIsImp0aSI6IkFBRUNBd1FGQmdjSUNRb0xEQTBPRHciLCJ2b3NfcGF0aCI6Ii92b3MvZXhwb3J0P3N1YmplY3Q9cy0xIn0.cAAEynNj3t9JXaX4qQ3StU4j0kkAbqGXkpPpXm0G06maP0rvDNllOlyK15MyqHaPahAWt-BZ3WJYSbgLVfneRQ"
+      ],
+      "now": 1793016000,
+      "valid": false
     }
   ]
 }
