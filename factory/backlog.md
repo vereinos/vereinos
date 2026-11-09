@@ -154,6 +154,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] KI-Gateway Teil c: Zuordnungsvorschlag im Import – 0bba145 – Nutzerdaten (Überschriften der Importdatei an den KI-Anbieter nur pseudonymisiert; ohne Kopfzeilen-Bestätigung alle unbekannten als Platzhalter; members.NamesIn nur im Speicher; Prüfprotokoll ai.call)
 - [ ] Stand-Datei (#18) – ff8acad – Zugang und Rechte (access.go, core.roles.read für /api/v1/stand)
 - [ ] Chat-Suche – eb15d1e – Nutzerdaten (Suchindex, Löschwege im Chat)
+- [ ] Import XLSX und CLI (#27) – 9d368bd – Nutzerdaten (Mitglieder-Import), Deployment (scripts/check: Fuzz-Lauf)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -250,7 +251,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Chat: Abnahme Kriterium 13 von chat-oberflaeche-d79d von Hand – Image bauen, über echten Kern und Ingress mit zwei Browsern (zwei Konten) schreiben; am besten auf der Test-VM
 - [x] Chat Teil 3a: Dateien (25 MB je Datei, 5 GB je Verein, SHA-256-Ablage, Typprüfung, `Content-Disposition`), in Export, Erase und Löschfrist (job chat-dateien-2541)
 - [x] Chat: Folgen aus chat-dateien-2541 (niedrig) – zwei Hinweiszeilen gleichzeitig unter dem Eingabefeld (lädt noch + gescheitert) zusammenfassen; Store-Test für `send()` mit Fehler-Chip (`failed_files`); Bildvorschau vor dem Senden und Drag & Drop; EXIF im Browser entfernen; Grenzen (`VOS_CHAT_MAX_FILE_MB`, `VOS_CHAT_QUOTA_MB`) in der Verwaltung einstellen; Dateien im Ruhezustand verschlüsseln (job sammel-imkerei-sdk-8a92)
-- [ ] Kern: Ingress für Module – längere Zeit (heute 30 s) und größere Anfragen (heute 10 MiB) für Up- und Downloads, damit große Chat-Dateien auch über langsame Leitungen gehen; Export-ZIP im Kern inkl. `/vos/export/files/{id}` (Folge aus chat-dateien-2541)
+- [~] Kern: Ingress für Module – längere Zeit (heute 30 s) und größere Anfragen (heute 10 MiB) für Up- und Downloads, damit große Chat-Dateien auch über langsame Leitungen gehen; Export-ZIP im Kern inkl. `/vos/export/files/{id}` (Folge aus chat-dateien-2541) (job ingress-uploads-sse-be16)
 - [x] Chat Teil 3b-i: Benachrichtigungen ohne Text (höchstens 1 je Gespräch und 10 min, nicht wenn im Chat; `core.notifications.send`), Stummschalten je Gespräch (job chat-ungelesen-e20b)
 - [ ] Chat: Folgen aus chat-ungelesen-e20b (niedrig) – Kriterium 15 von Hand: zwei Konten am echten Kern, Benachrichtigung in Glocke/Web-Push, Stummschalten (am besten auf der Test-VM); Restrisiko Antwortzeit durch `ClaimNotices` im Request (dokumentiert) – ggf. später in die notify-Arbeiter verlagern
 - [x] Chat Teil 3b-ii: Ungelesen-Summe in der oberen Leiste – Kern-Vertrag `POST /api/v1/module/counters` (`core.counters.write`, `provides.counters: ["chat"]`, bis 500 `{subject, unread}` je Aufruf, immer 202 mit Mindestzeit, nur eigene Pseudonyme, 7 Tage), Kern-Paket nach Vorbild `tiles`, SDK-Doku/Schema; Chat meldet höchstens alle 5 s je Konto bei Änderung (Entwurf in factory/jobs/chat-ungelesen-e20b/spec.md, „Später“) (job chat-zaehler-948c)
@@ -258,10 +259,10 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Chat: Rest aus chat-zaehler-948c – Kern: `visible` je Konto im Aufruf merken statt je Treffer (Module mit `provides.rights`); Kriterium 11 von Hand (zwei Konten, Zähler in der Leiste, am besten auf der Test-VM); Abzeichen im offenen Chat-Tab aktualisieren – braucht einen dokumentierten Auffrisch-Weg in `web/topbar`/`sdk/topbar.md` (`refresh()` oder Ereignis)
 - [x] Chat Teil 3c: Suche mit SQLite FTS5 in den eigenen Gesprächen (job chat-suche-a6a5)
 Kleinkram Chat-Suche: Hinweis bei gelöschter Fundstelle nach Sprung; Pfeil hoch im Suchfeld; Hervorhebung nach 2,5 s
-- [ ] Chat Teil 3d: Gruppen aus Rollen und Abgleich bei Austritt bzw. Sperre
+- [~] Chat Teil 3d: Gruppen aus Rollen und Abgleich bei Austritt bzw. Sperre (job chat-gruppen-rollen-60c8)
 - [ ] Chat: Einstellungen für Admins (Löschfrist, kürzere Frist je Gruppe, Kontingente)
 - [ ] Release: Images `codeberg.org/oerm/vereinos-chat` und `vereinos-imkerei` bauen und veröffentlichen (Mensch), bevor ein `.deb` sie im Katalog anbietet
-- [ ] Kern: Ingress hält `text/event-stream` länger offen als 30 s (spart Reconnects im Chat)
+- [~] Kern: Ingress hält `text/event-stream` länger offen als 30 s (spart Reconnects im Chat) (job ingress-uploads-sse-be16)
 - [x] Kern: `/vos/erase` der Module bei Löschung eines Mitglieds automatisch aufrufen (heute ruft der Kern es nicht auf) – Teil von #24 (job dsgvo-loeschung-a541) – erledigt (Merge 8428763)
 - [x] Kern: Pflicht-Endpunkte der Module (`/vos/health`, `/vos/export`, `/vos/erase`) verlangen ein Token des Kerns – heute schützt sie nach außen nur die Pfadsperre im Ingress (Restrisiko Unicode-Varianten, Kodierungstiefe); Folgejob aus kern-ingress-6184 (job kern-modul-endpunkte-token-076c)
 - [x] Kern: Referenzprüfung `modcall.Verify` – `iat`/`exp` auf einen sicheren Bereich begrenzen (0 ≤ iat, exp ≤ 2^53−1), damit `exp−iat` nicht überläuft und eine TypeScript-Umsetzung gleich entscheidet; Testvektor mit `valid: false` (Befund niedrig aus kern-modul-endpunkte-token-076c) (job kern-cli-modcall-d73a)
@@ -320,7 +321,8 @@ Kleinkram Stand-Datei: Usage-Zeile core/cmd/vos/main.go:65 umbrechen (105 Zeiche
 - [x] KI-Gateway Teil c (#26/#27): Anbindung im Import-Assistenten – **Pflicht vor der Anbindung** (Security-Review ki-gateway-8388 Runde 3): ein Mensch bestätigt „erste Zeile ist Kopfzeile“ (oder Import erkennt es ohne KI), sonst gehen alle unbekannten Überschriften als Platzhalter hinaus; Aufrufer füllt `Known` mit bekannten Mitgliedsnamen; Beispiel der Grenze in docs/datenschutz/ki.md korrigieren (`Anna-Lena;von Müller` über `Peter;Schmidt`); Kommentar zu ErrAddressRefused in provider.go glätten (job ki-import-anbindung-3a52)
 - [ ] KI/Import: Später aus ki-import-anbindung-3a52 – Ratenbegrenzung pro Konto für KI-Aufrufe; members.NamesIn ohne Volllesen aller Mitglieder; Unicode-Normalisierung (NFC) der Namen beim Ersetzen (bräuchte x/text oder eigene Lösung); XLSX-Leser und CLI für den Import; eigenes Recht „KI nutzen“ erwägen; HelpLink-Klickfläche < 48 px (gemeinsame Komponente)
 - [x] Import-Assistent: CSV/XLSX hochladen, KI schlägt Spaltenzuordnung vor, Vorschau mit Fehlern, Mensch bestätigt (#27) (job import-assistent-66f4)
-- [~] Import-Assistent Teil b (#27): KI-Vorschlag der Zuordnung über das KI-Gateway (#26), XLSX-Leser, CLI `vos import members`, vorhandene Mitglieder aktualisieren, weitere Datenarten (aus import-assistent-66f4) (job import-xlsx-cli-8880)
+- [x] Import-Assistent Teil b (#27): KI-Vorschlag der Zuordnung über das KI-Gateway (#26), XLSX-Leser, CLI `vos import members`, vorhandene Mitglieder aktualisieren, weitere Datenarten (aus import-assistent-66f4) (job import-xlsx-cli-8880)
+Import-Assistent Teil c (#27): vorhandene Mitglieder aktualisieren statt überspringen; Blattauswahl und ODS; KI-Vorschlag und gespeicherte Zuordnungen in der CLI; weitere Datenarten
 - [x] DSGVO: **Entscheidung Maintainer** – Sperre gegen Wiederanlage auf Antrag gelöschter Personen beim Import (z. B. Hash aus Name+Eintritt mit Frist; ist selbst eine Verarbeitung personenbezogener Daten, Art. 17 Abs. 3/Art. 6 abwägen) (aus import-assistent-66f4) – erledigt durch Entscheidung 2026-11-09: keine Sperre, Entscheidung beim Import
 - [x] Export-Assistent: alle Daten als CSV/JSON/XLSX, vCard für Kontakte (#28) (job export-assistent-26b3)
 - [x] Export-Assistent Teil b (#28): XLSX (nur Standardbibliothek oder begründete Abhängigkeit), Rollen und Kalender als Datenarten, CLI `vos export members`, eigenes Recht `core.data.export` erwägen (aus export-assistent-26b3) (job export-xlsx-rollen-6066)
