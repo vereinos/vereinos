@@ -165,5 +165,55 @@
       "retention": "Löschfristen: Der Kern löscht nach den Fristen dieses Verzeichnisses selbst und gibt endgültige Löschungen an alle Module weiter, bis sie bestätigt sind.",
       "help": "Mehr dazu, auch was der Verein selbst ergänzen sollte, steht in der Hilfe unter {{help}}."
     }
+  },
+  "oidc": {
+    "error_page": {
+      "heading": "Anmeldung nicht möglich",
+      "home": "Zur Startseite",
+      "code": "Fehlercode"
+    },
+    "error": {
+      "invalid_request": "Die Anmeldung beim Modul ist fehlerhaft. Bitte geh zurück zum Modul und versuche es noch einmal.",
+      "not_set_up": "Dieses Modul ist nicht richtig eingerichtet. Bitte informiere die Administration deines Vereins.",
+      "server_error": "Etwas ist schiefgegangen. Bitte versuche es später noch einmal."
+    }
+  },
+  "ingress": {
+    "page": {
+      "no_module": {
+        "title": "Seite nicht gefunden",
+        "text": "Diese Adresse gehört zu keinem Modul deines Vereins. Prüfe die Schreibweise oder öffne die Startseite des Vereins.",
+        "admin": "Für die Administration: „vos-core ingress list“ zeigt die eingetragenen Module. Nach „vos-core ingress set“ muss vos-core neu gestartet werden, erst dann ist das Modul hier erreichbar."
+      },
+      "not_found": {
+        "title": "Seite nicht gefunden",
+        "text": "Unter dieser Adresse gibt es keine Seite. Prüfe die Adresse oder öffne die Startseite des Vereins."
+      },
+      "bad_request": {
+        "title": "Ungültige Adresse",
+        "text": "Die Adresse enthält Steuerzeichen und wurde nicht an das Modul weitergegeben. Prüfe die Adresse oder öffne die Startseite des Vereins."
+      },
+      "unreachable": {
+        "title": "Modul nicht erreichbar",
+        "text": "Das Modul ist gerade nicht erreichbar. Lade die Seite in ein paar Minuten neu. Klappt es dann noch nicht, informiere die Administration deines Vereins."
+      },
+      "timeout": {
+        "title": "Modul antwortet nicht",
+        "text": "Das Modul hat nicht rechtzeitig geantwortet. Lade die Seite in ein paar Minuten neu."
+      },
+      "open": {
+        "title": "Modul gestört",
+        "text": "Das Modul ist gerade gestört. Lade die Seite in 30 Sekunden neu."
+      },
+      "too_large": {
+        "title": "Anfrage zu groß",
+        "text": "Die Anfrage ist größer als 10 Megabyte und wurde nicht an das Modul weitergegeben. Verkleinere zum Beispiel eine Datei, bevor du sie hochlädst."
+      },
+      "upgrade": {
+        "title": "Nicht unterstützt",
+        "text": "Module können noch keine dauerhaften Verbindungen (WebSockets) nutzen. Funktioniert das Modul deshalb nicht, informiere die Administration deines Vereins."
+      },
+      "home": "Zur Startseite des Vereins"
+    }
   }
 }

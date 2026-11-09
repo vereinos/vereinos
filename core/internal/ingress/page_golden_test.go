@@ -6,7 +6,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"codeberg.org/oerm/vereinos/core/internal/i18n"
 )
 
 var update = flag.Bool("update", false, "write the golden files of the proxy pages to testdata")
@@ -68,4 +71,30 @@ func TestPageGolden(t *testing.T) {
 			t.Errorf("Content-Security-Policy = %q, want %q", got, goldenCSP)
 		}
 	})
+}
+
+// TestPageTextsExist checks every key of the proxy pages in German and
+// English, without fallback, and that no built text is empty or keeps a
+// placeholder.
+func TestPageTextsExist(t *testing.T) {
+	keys := []string{"ingress.page.home", "ingress.page.no_module.admin"}
+	for _, name := range []string{"no_module", "not_found", "bad_request", "unreachable", "timeout", "open", "too_large", "upgrade"} {
+		keys = append(keys, "ingress.page."+name+".title", "ingress.page."+name+".text")
+	}
+	for _, key := range keys {
+		for _, lang := range []string{"de", "en"} {
+			if !i18n.Has(lang, key) {
+				t.Errorf("%s.json misses %s", lang, key)
+			}
+		}
+	}
+	texts := []string{pageHomeDe, pageHomeEn, pageNoModule.AdminDe, pageNoModule.AdminEn}
+	for _, p := range []pageText{pageNoModule, pageNotFound, pageBadRequest, pageUnreachable, pageTimeout, pageOpen, pageTooLarge, pageUpgrade} {
+		texts = append(texts, p.TitleDe, p.De, p.TitleEn, p.En)
+	}
+	for _, s := range texts {
+		if s == "" || strings.Contains(s, "{{") {
+			t.Errorf("text %q is empty or keeps a placeholder", s)
+		}
+	}
 }

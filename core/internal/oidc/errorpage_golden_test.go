@@ -6,7 +6,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"codeberg.org/oerm/vereinos/core/internal/i18n"
 )
 
 var update = flag.Bool("update", false, "write the golden files of the error page to testdata")
@@ -48,5 +51,33 @@ func TestErrorPageGolden(t *testing.T) {
 				t.Errorf("error page differs from %s:\n%s", path, got)
 			}
 		})
+	}
+}
+
+// TestErrorPageTextsExist checks every key of the error page in German and
+// English, without fallback, and that no built text is empty or keeps a
+// placeholder.
+func TestErrorPageTextsExist(t *testing.T) {
+	keys := []string{"oidc.error_page.heading", "oidc.error_page.home", "oidc.error_page.code"}
+	for _, key := range errorKeys {
+		keys = append(keys, key)
+	}
+	for _, key := range keys {
+		for _, lang := range []string{"de", "en"} {
+			if !i18n.Has(lang, key) {
+				t.Errorf("%s.json misses %s", lang, key)
+			}
+		}
+	}
+	texts := []errorText{errorPageLabels.Heading, errorPageLabels.Home, {De: errorPageLabels.Title, En: errorPageLabels.CodeLabel}}
+	for code := range errorKeys {
+		texts = append(texts, errorTexts[code])
+	}
+	for _, text := range texts {
+		for _, s := range []string{text.De, text.En} {
+			if s == "" || strings.Contains(s, "{{") {
+				t.Errorf("text %q is empty or keeps a placeholder", s)
+			}
+		}
 	}
 }

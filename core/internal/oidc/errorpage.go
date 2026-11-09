@@ -5,6 +5,8 @@ import (
 	"mime"
 	"net/http"
 	"strings"
+
+	"codeberg.org/oerm/vereinos/core/internal/i18n"
 )
 
 // authorizeError answers an authorize request that cannot go back to the
@@ -24,9 +26,10 @@ func authorizeError(w http.ResponseWriter, r *http.Request, status int, code str
 	h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
 	w.WriteHeader(status)
 	_ = errorPage.Execute(w, struct {
+		errorLabels
 		Code string
-		errorText
-	}{code, text})
+		Text errorText
+	}{errorPageLabels, code, text})
 }
 
 // wantsHTML reports whether the Accept header names text/html, as
@@ -42,24 +45,43 @@ func wantsHTML(r *http.Request) bool {
 
 type errorText struct{ De, En string }
 
-var (
-	notSetUp = errorText{
-		De: "Dieses Modul ist nicht richtig eingerichtet. Bitte informiere die Administration deines Vereins.",
-		En: "This module is not set up correctly. Please tell the administrators of your club.",
+// bilingual returns the German and the English text of key.
+func bilingual(key string) errorText {
+	return errorText{De: i18n.T("de", key, nil), En: i18n.T("en", key, nil)}
+}
+
+// errorKeys name the text of each OAuth error code under oidc.error in the
+// locale files.
+var errorKeys = map[string]string{
+	"invalid_request":      "oidc.error.invalid_request",
+	"invalid_client":       "oidc.error.not_set_up",
+	"invalid_redirect_uri": "oidc.error.not_set_up",
+	"server_error":         "oidc.error.server_error",
+}
+
+var errorTexts = func() map[string]errorText {
+	out := make(map[string]errorText, len(errorKeys))
+	for code, key := range errorKeys {
+		out[code] = bilingual(key)
 	}
-	errorTexts = map[string]errorText{
-		"invalid_request": {
-			De: "Die Anmeldung beim Modul ist fehlerhaft. Bitte geh zurück zum Modul und versuche es noch einmal.",
-			En: "The sign-in request of the module is invalid. Please go back to the module and try again.",
-		},
-		"invalid_client":       notSetUp,
-		"invalid_redirect_uri": notSetUp,
-		"server_error": {
-			De: "Etwas ist schiefgegangen. Bitte versuche es später noch einmal.",
-			En: "Something went wrong. Please try again later.",
-		},
+	return out
+}()
+
+// errorLabels are the fixed texts of the error page.
+type errorLabels struct {
+	Title, CodeLabel string
+	Heading, Home    errorText
+}
+
+var errorPageLabels = func() errorLabels {
+	heading, code := bilingual("oidc.error_page.heading"), bilingual("oidc.error_page.code")
+	return errorLabels{
+		Title:     heading.De + " – " + heading.En,
+		CodeLabel: code.De + " / " + code.En,
+		Heading:   heading,
+		Home:      bilingual("oidc.error_page.home"),
 	}
-)
+}()
 
 // errorPage has no styles and no scripts, so the CSP default-src 'self'
 // needs no exception.
@@ -69,19 +91,19 @@ var errorPage = template.Must(template.New("error").Parse(`<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Anmeldung nicht möglich – Sign-in not possible</title>
+<title>{{.Title}}</title>
 </head>
 <body>
 <main>
-<h1>Anmeldung nicht möglich</h1>
-<p>{{.De}}</p>
-<p><a href="/">Zur Startseite</a></p>
+<h1>{{.Heading.De}}</h1>
+<p>{{.Text.De}}</p>
+<p><a href="/">{{.Home.De}}</a></p>
 <section lang="en">
-<h2>Sign-in not possible</h2>
-<p>{{.En}}</p>
-<p><a href="/">Go to the start page</a></p>
+<h2>{{.Heading.En}}</h2>
+<p>{{.Text.En}}</p>
+<p><a href="/">{{.Home.En}}</a></p>
 </section>
-<p><small>Fehlercode / error code: <code>{{.Code}}</code></small></p>
+<p><small>{{.CodeLabel}}: <code>{{.Code}}</code></small></p>
 </main>
 </body>
 </html>

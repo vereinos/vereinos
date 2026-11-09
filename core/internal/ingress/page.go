@@ -5,57 +5,51 @@ import (
 	"encoding/base64"
 	"html/template"
 	"net/http"
+
+	"codeberg.org/oerm/vereinos/core/internal/i18n"
 )
 
-// The texts of the error pages are written here in German and English
-// instead of going through the i18n of the web UI, on purpose: the proxy
-// answers before and without the core UI (for unknown hosts, a module
-// that is down, a broken request), so the pages must not depend on its
-// bundle, scripts or language detection. docs/ingress.md lists this as a
-// known exception.
+// The texts of the error pages come from the locale files of the core
+// (core/internal/i18n, Weblate component core), not from the i18n of the
+// web UI, on purpose: the proxy answers before and without the core UI
+// (for unknown hosts, a module that is down, a broken request), so the
+// pages must not depend on its bundle, scripts or language detection. The
+// locale files are embedded; docs/ingress.md lists this as a known
+// exception.
 type pageText struct {
 	TitleDe, De, TitleEn, En string
 	// AdminDe and AdminEn are an optional hint for the administrators.
 	AdminDe, AdminEn string
 }
 
+// newPageText builds the texts of a page from ingress.page.<name> in the
+// locale files; admin adds its hint for the administrators.
+func newPageText(name string, admin bool) pageText {
+	key := "ingress.page." + name + "."
+	t := pageText{
+		TitleDe: i18n.T("de", key+"title", nil), De: i18n.T("de", key+"text", nil),
+		TitleEn: i18n.T("en", key+"title", nil), En: i18n.T("en", key+"text", nil),
+	}
+	if admin {
+		t.AdminDe, t.AdminEn = i18n.T("de", key+"admin", nil), i18n.T("en", key+"admin", nil)
+	}
+	return t
+}
+
 var (
-	pageNoModule = pageText{
-		TitleDe: "Seite nicht gefunden",
-		De:      "Diese Adresse gehört zu keinem Modul deines Vereins. Prüfe die Schreibweise oder öffne die Startseite des Vereins.",
-		AdminDe: "Für die Administration: „vos-core ingress list“ zeigt die eingetragenen Module. Nach „vos-core ingress set“ muss vos-core neu gestartet werden, erst dann ist das Modul hier erreichbar.",
-		TitleEn: "Page not found",
-		En:      "This address does not belong to any module of your club. Check the spelling or open the start page of the club.",
-		AdminEn: "For administrators: \"vos-core ingress list\" shows the registered modules. After \"vos-core ingress set\", restart vos-core; only then the module opens here.",
-	}
-	pageNotFound = pageText{
-		TitleDe: "Seite nicht gefunden", De: "Unter dieser Adresse gibt es keine Seite. Prüfe die Adresse oder öffne die Startseite des Vereins.",
-		TitleEn: "Page not found", En: "There is no page at this address. Check the address or open the start page of the club.",
-	}
-	pageBadRequest = pageText{
-		TitleDe: "Ungültige Adresse", De: "Die Adresse enthält Steuerzeichen und wurde nicht an das Modul weitergegeben. Prüfe die Adresse oder öffne die Startseite des Vereins.",
-		TitleEn: "Invalid address", En: "The address contains control characters and was not passed to the module. Check the address or open the start page of the club.",
-	}
-	pageUnreachable = pageText{
-		TitleDe: "Modul nicht erreichbar", De: "Das Modul ist gerade nicht erreichbar. Lade die Seite in ein paar Minuten neu. Klappt es dann noch nicht, informiere die Administration deines Vereins.",
-		TitleEn: "Module not reachable", En: "The module cannot be reached right now. Reload the page in a few minutes. If it still does not work, tell the administrators of your club.",
-	}
-	pageTimeout = pageText{
-		TitleDe: "Modul antwortet nicht", De: "Das Modul hat nicht rechtzeitig geantwortet. Lade die Seite in ein paar Minuten neu.",
-		TitleEn: "Module does not respond", En: "The module did not answer in time. Reload the page in a few minutes.",
-	}
-	pageOpen = pageText{
-		TitleDe: "Modul gestört", De: "Das Modul ist gerade gestört. Lade die Seite in 30 Sekunden neu.",
-		TitleEn: "Module unavailable", En: "The module is unavailable right now. Reload the page in 30 seconds.",
-	}
-	pageTooLarge = pageText{
-		TitleDe: "Anfrage zu groß", De: "Die Anfrage ist größer als 10 Megabyte und wurde nicht an das Modul weitergegeben. Verkleinere zum Beispiel eine Datei, bevor du sie hochlädst.",
-		TitleEn: "Request too large", En: "The request is larger than 10 megabytes and was not passed to the module. For example, make a file smaller before you upload it.",
-	}
-	pageUpgrade = pageText{
-		TitleDe: "Nicht unterstützt", De: "Module können noch keine dauerhaften Verbindungen (WebSockets) nutzen. Funktioniert das Modul deshalb nicht, informiere die Administration deines Vereins.",
-		TitleEn: "Not supported", En: "Modules cannot use persistent connections (WebSockets) yet. If the module does not work because of this, tell the administrators of your club.",
-	}
+	pageNoModule    = newPageText("no_module", true)
+	pageNotFound    = newPageText("not_found", false)
+	pageBadRequest  = newPageText("bad_request", false)
+	pageUnreachable = newPageText("unreachable", false)
+	pageTimeout     = newPageText("timeout", false)
+	pageOpen        = newPageText("open", false)
+	pageTooLarge    = newPageText("too_large", false)
+	pageUpgrade     = newPageText("upgrade", false)
+
+	// pageHomeDe and pageHomeEn are the texts of the link to the start
+	// page of the club.
+	pageHomeDe = i18n.T("de", "ingress.page.home", nil)
+	pageHomeEn = i18n.T("en", "ingress.page.home", nil)
 )
 
 // pageStyle only makes the link a touch target of 48 px and keeps lines
@@ -89,7 +83,7 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
 <p>{{.En}}</p>
 {{if .AdminEn}}<p>{{.AdminEn}}</p>{{end}}
 </section>
-<p><a href="{{.Home}}">Zur Startseite des Vereins</a> · <a href="{{.Home}}" lang="en">To the club's start page</a></p>
+<p><a href="{{.Home}}">{{.HomeDe}}</a> · <a href="{{.Home}}" lang="en">{{.HomeEn}}</a></p>
 </main>
 </body>
 </html>
@@ -111,7 +105,8 @@ func writePage(w http.ResponseWriter, r *http.Request, status int, text pageText
 	}
 	_ = pageTemplate.Execute(w, struct {
 		pageText
-		Style template.CSS
-		Home  string
-	}{text, template.CSS(pageStyle), home})
+		Style          template.CSS
+		Home           string
+		HomeDe, HomeEn string
+	}{text, template.CSS(pageStyle), home, pageHomeDe, pageHomeEn})
 }

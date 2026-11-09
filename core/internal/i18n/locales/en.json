@@ -165,5 +165,55 @@
       "retention": "Retention periods: the core deletes by the periods of this record itself and passes final erasures on to every module until they are confirmed.",
       "help": "More on this, also what the club should add itself, is in the help at {{help}}."
     }
+  },
+  "oidc": {
+    "error_page": {
+      "heading": "Sign-in not possible",
+      "home": "Go to the start page",
+      "code": "error code"
+    },
+    "error": {
+      "invalid_request": "The sign-in request of the module is invalid. Please go back to the module and try again.",
+      "not_set_up": "This module is not set up correctly. Please tell the administrators of your club.",
+      "server_error": "Something went wrong. Please try again later."
+    }
+  },
+  "ingress": {
+    "page": {
+      "no_module": {
+        "title": "Page not found",
+        "text": "This address does not belong to any module of your club. Check the spelling or open the start page of the club.",
+        "admin": "For administrators: \"vos-core ingress list\" shows the registered modules. After \"vos-core ingress set\", restart vos-core; only then the module opens here."
+      },
+      "not_found": {
+        "title": "Page not found",
+        "text": "There is no page at this address. Check the address or open the start page of the club."
+      },
+      "bad_request": {
+        "title": "Invalid address",
+        "text": "The address contains control characters and was not passed to the module. Check the address or open the start page of the club."
+      },
+      "unreachable": {
+        "title": "Module not reachable",
+        "text": "The module cannot be reached right now. Reload the page in a few minutes. If it still does not work, tell the administrators of your club."
+      },
+      "timeout": {
+        "title": "Module does not respond",
+        "text": "The module did not answer in time. Reload the page in a few minutes."
+      },
+      "open": {
+        "title": "Module unavailable",
+        "text": "The module is unavailable right now. Reload the page in 30 seconds."
+      },
+      "too_large": {
+        "title": "Request too large",
+        "text": "The request is larger than 10 megabytes and was not passed to the module. For example, make a file smaller before you upload it."
+      },
+      "upgrade": {
+        "title": "Not supported",
+        "text": "Modules cannot use persistent connections (WebSockets) yet. If the module does not work because of this, tell the administrators of your club."
+      },
+      "home": "To the club's start page"
+    }
   }
 }
