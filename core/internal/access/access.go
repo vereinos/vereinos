@@ -33,7 +33,8 @@ const (
 	ClubWrite Right = "core.club.write"
 	// SystemRead shows domain, server addresses and certificate state and
 	// runs the rate-limited DNS self-test of the setup step "Domain"
-	// (docs/tls.md). It changes nothing.
+	// (docs/tls.md). It changes nothing. Only together with RolesRead it
+	// shows the stand of the installation (docs/stand.md).
 	SystemRead Right = "core.system.read"
 	// InboxManage shows the print list and the delivery protocols, reads
 	// the PDFs of the inbox (recorded in the audit log), records postal
