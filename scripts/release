@@ -6,8 +6,8 @@
 #
 # Usage: scripts/release <YYYY.M.N>    e.g. scripts/release 2026.10.0
 # Output: dist/<version>/ with vereinos_<version>_{amd64,arm64}.deb,
-# install.sh, SHA256SUMS and BUILDINFO. The tag v<version> is set by the
-# maintainer; this script does not touch Git.
+# install.sh, LICENSE-3RD-PARTY, SHA256SUMS and BUILDINFO. The tag
+# v<version> is set by the maintainer; this script does not touch Git.
 set -eu
 
 # Images pinned by digest (multi-arch index); update them on purpose only.
@@ -75,6 +75,8 @@ docker run --rm $user -v "$src:/src" -w /src/web \
 		export PATH=/tmp/bin:$PATH
 		pnpm install --frozen-lockfile
 		pnpm build
+		# The npm packages in the UI of vos-core, for LICENSE-3RD-PARTY.
+		pnpm list --prod --json --depth Infinity --filter @vereinos/app --filter @vereinos/topbar >/src/.npm-list.json
 		node --version >/src/.node-version
 		pnpm --version >/src/.pnpm-version'
 [ -f "$work/src/core/internal/webui/static/index.html" ] ||
@@ -93,6 +95,12 @@ docker run --rm $user -v "$src:/src" -w /src -v "$cache:/cache" \
 					-o "/src/.bin/$arch/$p" "./core/cmd/$p"
 			done
 		done
+		# Licence texts of all Go modules and npm packages in the programs and
+		# the UI (packaging/notices); fails on one without licence file.
+		platforms=$(for arch in $ARCHES; do printf "linux/%s," "$arch"; done)
+		go run ./packaging/notices -platforms "${platforms%,}" \
+			go $(for p in $PROGRAMS; do printf "./core/cmd/%s " "$p"; done) \
+			npm /src/.npm-list.json >/src/.LICENSE-3RD-PARTY
 		go version >/src/.go-version'
 
 echo "→ packages ($DEBIAN_IMAGE)"
@@ -100,11 +108,12 @@ echo "→ packages ($DEBIAN_IMAGE)"
 docker run --rm $user -v "$src:/src" -w /src -e SOURCE_DATE_EPOCH -e VERSION="$version" -e ARCHES="$ARCHES" \
 	"$DEBIAN_IMAGE" sh -euc '
 		for arch in $ARCHES; do
-			packaging/build-deb "$VERSION" "$arch" ".bin/$arch" .dist
+			packaging/build-deb "$VERSION" "$arch" ".bin/$arch" .LICENSE-3RD-PARTY .dist
 		done
 		install -m 0755 packaging/install.sh .dist/install.sh
+		install -m 0644 .LICENSE-3RD-PARTY .dist/LICENSE-3RD-PARTY
 		cd .dist
-		sha256sum vereinos_*.deb install.sh >SHA256SUMS'
+		sha256sum vereinos_*.deb install.sh LICENSE-3RD-PARTY >SHA256SUMS'
 
 echo "→ lintian ($DEBIAN_IMAGE)"
 # Root only for apt-get; the sources are mounted read-only.

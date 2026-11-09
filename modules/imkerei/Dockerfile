@@ -27,6 +27,9 @@ COPY web/imkerei/public ./imkerei/public
 COPY web/imkerei/src ./imkerei/src
 # Writes to /src/modules/imkerei/internal/webui/static (see web/imkerei/vite.config.ts).
 RUN pnpm --filter @vereinos/imkerei build
+# The production dependencies of the UI for LICENSE-3RD-PARTY (paths point
+# into node_modules/.pnpm, which the build stage copies).
+RUN pnpm list --prod --json --depth Infinity --filter @vereinos/imkerei >/src/npm-list.json
 
 # golang:1-alpine with Go 1.27.3 as of 2026-10-21.
 FROM golang:1-alpine@sha256:d530cf60723abf1ffae0cd16bb546b379ec0550d2f3815e5b16ed69dbc00fba4 AS build
@@ -42,6 +45,12 @@ RUN rm -rf ./modules/imkerei/internal/webui/static
 COPY --from=web /src/modules/imkerei/internal/webui/static ./modules/imkerei/internal/webui/static
 RUN go build -trimpath -ldflags="-s -w" -o /out/imkerei ./modules/imkerei/cmd/imkerei \
 	&& mkdir -p /out/data
+# Licence texts of the Go modules and npm packages in the image, from the
+# module cache and node_modules (packaging/notices, docs/installation.md).
+COPY packaging/notices ./packaging/notices
+COPY --from=web /src/npm-list.json /src/npm-list.json
+COPY --from=web /src/web/node_modules/.pnpm /src/web/node_modules/.pnpm
+RUN go run ./packaging/notices go ./modules/imkerei/cmd/imkerei npm /src/npm-list.json >/out/LICENSE-3RD-PARTY
 
 FROM scratch
 COPY --from=build /out/imkerei /imkerei
@@ -50,6 +59,7 @@ COPY --from=build /out/imkerei /imkerei
 COPY --from=build --chown=65532:65532 /out/data /data
 COPY LICENSE /LICENSE
 COPY modules/imkerei/NOTICE /NOTICE
+COPY --from=build /out/LICENSE-3RD-PARTY /LICENSE-3RD-PARTY
 USER 65532:65532
 ENV GOMEMLIMIT=32MiB IMKEREI_ADDR=:8080 IMKEREI_DATA=/data
 EXPOSE 8080

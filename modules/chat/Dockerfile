@@ -26,6 +26,9 @@ COPY web/chat/public ./chat/public
 COPY web/chat/src ./chat/src
 # Writes to /src/modules/chat/internal/webui/static (see web/chat/vite.config.ts).
 RUN pnpm --filter @vereinos/chat build
+# The production dependencies of the UI for LICENSE-3RD-PARTY (paths point
+# into node_modules/.pnpm, which the build stage copies).
+RUN pnpm list --prod --json --depth Infinity --filter @vereinos/chat >/src/npm-list.json
 
 # The build image is pinned like GO_IMAGE in scripts/release.
 FROM docker.io/library/golang:1.27@sha256:f20d83a83e18dbd2a4714b8ffd4b30b287b6243962dd75608e86abcc63ba4efc AS build
@@ -38,11 +41,20 @@ RUN rm -rf ./modules/chat/internal/webui/static
 COPY --from=web /src/modules/chat/internal/webui/static ./modules/chat/internal/webui/static
 RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o /out/vos-chat ./modules/chat/cmd/vos-chat \
  && mkdir -m 0700 /out/data
+# Licence texts of the Go modules and npm packages in the image, from the
+# module cache and node_modules (packaging/notices, docs/installation.md).
+COPY packaging/notices ./packaging/notices
+COPY --from=web /src/npm-list.json /src/npm-list.json
+COPY --from=web /src/web/node_modules/.pnpm /src/web/node_modules/.pnpm
+RUN CGO_ENABLED=0 go run ./packaging/notices go ./modules/chat/cmd/vos-chat npm /src/npm-list.json >/out/LICENSE-3RD-PARTY
 
 FROM scratch
 COPY --from=build /out/vos-chat /vos-chat
 # A new volume takes owner and mode of /data from the image.
 COPY --from=build --chown=65532:65532 /out/data /data
+COPY LICENSE /LICENSE
+COPY modules/chat/NOTICE /NOTICE
+COPY --from=build /out/LICENSE-3RD-PARTY /LICENSE-3RD-PARTY
 USER 65532:65532
 ENV GOMEMLIMIT=64MiB
 EXPOSE 8080

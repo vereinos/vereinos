@@ -1,0 +1,9 @@
+# Components that ship no licence file (LICENSE*, LICENCE*, COPYING*,
+# NOTICE*, PATENTS* in the root of the module or package). Only deliberate
+# exceptions, each checked by hand; packaging/notices ends with exit 1 for
+# any other component without licence file.
+#
+# One component per line, any version:
+#   name | licence (SPDX) | reason | where the licence text is
+# e.g.
+#   example.org/mod | MIT | text only in README.md | https://example.org/mod/README.md#license
