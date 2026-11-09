@@ -1,4 +1,4 @@
-// The export of member list, roles and role assignments
+// The export of member list, roles, role assignments and club events
 // (/api/v1/club-export, docs/export.md): a wizard picks kind, columns,
 // filter and format; the browser downloads the file after a fresh
 // confirmation. "Later" keeps the choice per account, so the desk can offer
@@ -13,11 +13,14 @@ export const EXPORT_PATH = `${ADMIN_PATH}/export`;
 /** The desk source of the wizard; its card has "Not now". */
 export const EXPORT_SOURCE = 'core.export';
 
-export const KINDS = ['members', 'roles', 'role_assignments'] as const;
+export const KINDS = ['members', 'roles', 'role_assignments', 'calendar'] as const;
 export type Kind = (typeof KINDS)[number];
 
-export const FORMATS = ['xlsx', 'csv', 'json', 'vcard'] as const;
+export const FORMATS = ['xlsx', 'csv', 'json', 'vcard', 'ics'] as const;
 export type Format = (typeof FORMATS)[number];
+
+/** The columns an iCalendar file cannot do without (clubexport.ICSColumns). */
+export const ICS_COLUMNS = ['title', 'start', 'end'] as const;
 
 /** What each kind offers; the same as clubexport.Kinds in the core. */
 export const KIND_SPECS: Record<
@@ -28,9 +31,12 @@ export const KIND_SPECS: Record<
     /** As few as make sense; IDs only on request. */
     preselected: readonly string[];
     formats: readonly Format[];
+    /** Empty: every account that opens the wizard may export it. */
     rights: readonly string[];
     /** Whether the status filter applies. */
     status: boolean;
+    /** Whether the texts come in the language of the interface. */
+    lang: boolean;
   }
 > = {
   members: {
@@ -40,6 +46,7 @@ export const KIND_SPECS: Record<
     formats: ['xlsx', 'csv', 'json', 'vcard'],
     rights: [RIGHT_MEMBERS_READ],
     status: true,
+    lang: false,
   },
   roles: {
     path: 'roles',
@@ -48,6 +55,7 @@ export const KIND_SPECS: Record<
     formats: ['xlsx', 'csv', 'json'],
     rights: [RIGHT_ROLES_READ],
     status: false,
+    lang: false,
   },
   role_assignments: {
     path: 'role-assignments',
@@ -56,6 +64,16 @@ export const KIND_SPECS: Record<
     formats: ['xlsx', 'csv', 'json'],
     rights: [RIGHT_ROLES_READ, RIGHT_MEMBERS_READ],
     status: false,
+    lang: false,
+  },
+  calendar: {
+    path: 'calendar',
+    columns: ['start', 'end', 'all_day', 'title', 'location', 'description', 'url', 'source'],
+    preselected: ['start', 'end', 'title', 'location'],
+    formats: ['xlsx', 'csv', 'json', 'ics'],
+    rights: [],
+    status: false,
+    lang: true,
   },
 };
 
@@ -105,6 +123,26 @@ export function withKind(c: ExportChoice, kind: Kind): ExportChoice {
   return { ...c, kind, columns: [...spec.preselected], format: spec.formats.includes(c.format) ? c.format : 'xlsx' };
 }
 
+/** Columns iCalendar has no place for; they do not change the file. */
+export const ICS_UNUSED = ['all_day', 'source'] as const;
+
+/** The columns the file will have, in their usual order. */
+export function fileColumns(c: ExportChoice): string[] {
+  const cols = ordered(c.kind, c.columns);
+  return c.format === 'ics' ? cols.filter((col) => !(ICS_UNUSED as readonly string[]).includes(col)) : cols;
+}
+
+/** For iCalendar the columns it needs are added; the core refuses it without them. */
+export function withRequiredColumns(c: ExportChoice): ExportChoice {
+  if (c.format !== 'ics' || ICS_COLUMNS.every((col) => c.columns.includes(col))) return c;
+  return { ...c, columns: ordered(c.kind, [...c.columns, ...ICS_COLUMNS]) };
+}
+
+/** The language of the texts: the core has German and English, the others read English. */
+export function exportLang(language: string): 'de' | 'en' {
+  return language.split('-')[0] === 'de' ? 'de' : 'en';
+}
+
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
@@ -136,21 +174,25 @@ export function ordered(kind: Kind, columns: readonly string[]): string[] {
   return KIND_SPECS[kind].columns.filter((c) => columns.includes(c));
 }
 
-/** The query of a download: status only for members, the separator only for CSV. */
-export function exportQuery(c: ExportChoice): string {
+/**
+ * The query of a download: status only for members, the language of the
+ * interface only for club events, the separator only for CSV.
+ */
+export function exportQuery(c: ExportChoice, language: string): string {
   const q = new URLSearchParams({ format: c.format, columns: ordered(c.kind, c.columns).join(',') });
   if (KIND_SPECS[c.kind].status) q.set('status', c.status);
+  if (KIND_SPECS[c.kind].lang) q.set('lang', exportLang(language));
   if (c.format === 'csv') q.set('sep', c.sep);
   return q.toString();
 }
 
-export function downloadUrl(c: ExportChoice): string {
-  return `${BASE}/${KIND_SPECS[c.kind].path}?${exportQuery(c)}`;
+export function downloadUrl(c: ExportChoice, language: string): string {
+  return `${BASE}/${KIND_SPECS[c.kind].path}?${exportQuery(c, language)}`;
 }
 
 /** 204 if the download would start; 403 reauth_required without a fresh confirmation. */
-export async function checkDownload(c: ExportChoice): Promise<void> {
-  await apiCall('GET', `${BASE}/${KIND_SPECS[c.kind].path}/check?${exportQuery(c)}`);
+export async function checkDownload(c: ExportChoice, language: string): Promise<void> {
+  await apiCall('GET', `${BASE}/${KIND_SPECS[c.kind].path}/check?${exportQuery(c, language)}`);
 }
 
 /** The stored state of the account, null without one (the core answers 200 null). */

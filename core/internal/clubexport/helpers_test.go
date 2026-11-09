@@ -14,7 +14,10 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/calendar"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
+	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
@@ -37,6 +40,15 @@ func (a testAuth) Authorize(r *http.Request, right access.Right) (access.Princip
 	return access.Principal{}, access.ErrForbidden
 }
 
+// Identify is Authorize without a right.
+func (a testAuth) Identify(r *http.Request) (access.Principal, error) {
+	id := r.Header.Get("X-Test-Account")
+	if id == "" {
+		return access.Principal{}, access.ErrUnauthenticated
+	}
+	return access.Principal{ID: id, Fresh: r.Header.Get("X-Test-Fresh") == "1"}, nil
+}
+
 func (a testAuth) HasRight(_ context.Context, id string, right access.Right) (bool, error) {
 	for _, have := range a.rights[id] {
 		if have == right {
@@ -44,6 +56,20 @@ func (a testAuth) HasRight(_ context.Context, id string, right access.Right) (bo
 		}
 	}
 	return false, nil
+}
+
+// countingRoles counts the reads of the role list.
+type countingRoles struct {
+	*roles.Service
+	mu    sync.Mutex
+	lists int
+}
+
+func (c *countingRoles) ListRoles(ctx context.Context) ([]roles.Role, error) {
+	c.mu.Lock()
+	c.lists++
+	c.mu.Unlock()
+	return c.Service.ListRoles(ctx)
 }
 
 // countingMembers counts the reads of the member list.
@@ -91,6 +117,8 @@ type env struct {
 	members *members.Service
 	roles   *roles.Service
 	counted *countingMembers
+	roleSrc *countingRoles
+	cal     *calendar.Service
 	log     *audit.Log
 	logs    *syncBuffer
 	now     time.Time
@@ -101,7 +129,9 @@ type env struct {
 
 // newEnv builds a service on a migrated store with the accounts admin
 // (members and roles), reader (core.members.read), roler (core.roles.read)
-// and other (no right), and pageSize members or assignments per read.
+// and other (no right), and pageSize members, assignments or events per
+// read. The calendar has the modules brett (seen by all) and imkerei
+// (only with imkerei.lesen).
 func newEnv(t *testing.T, pageSize int) *env {
 	t.Helper()
 	st := storetest.New(t)
@@ -127,23 +157,48 @@ func newEnv(t *testing.T, pageSize int) *env {
 			t.Fatal(err)
 		}
 	}
-	e.s, err = New(Options{Store: st, Members: e.counted, Roles: e.roles, Audit: log, PageSize: pageSize, Now: func() time.Time { return e.now },
-		Logger: slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
-	if err != nil {
-		t.Fatal(err)
-	}
 	e.auth = testAuth{rights: map[string][]access.Right{
 		admin:  {access.MembersRead, access.MembersWrite, access.RolesRead},
 		reader: {access.MembersRead},
 		roler:  {access.RolesRead},
 	}}
-	if e.h, err = NewHandler(e.s, e.auth); err != nil {
+	e.roleSrc = &countingRoles{Service: e.roles}
+	e.cal, err = calendar.New(calendar.Options{
+		Store: st, Rights: e.auth, PublicURL: "https://verein.example", Now: func() time.Time { return e.now },
+		Clients: func(context.Context) ([]oidc.Client, error) {
+			return []oidc.Client{{ID: "brett", Manifest: calModule("brett")}, {ID: "imkerei", Manifest: calModule("imkerei", "imkerei.lesen")}}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.s, err = New(Options{Store: st, Members: e.counted, Roles: e.roleSrc, Calendar: e.cal, Audit: log, PageSize: pageSize, Now: func() time.Time { return e.now },
+		Logger: slog.New(slog.NewTextHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.h, err = NewHandler(e.s, e.auth, e.auth); err != nil {
 		t.Fatal(err)
 	}
 	return e
 }
 
 var by = audit.Actor{Type: audit.ActorUser, ID: admin}
+
+// calModule is a module that writes to the calendar, visible only with one
+// of rights if any.
+func calModule(id string, rights ...string) *manifest.Manifest {
+	return &manifest.Manifest{ID: id, Name: map[string]string{"de": id}, Permissions: []string{manifest.CalendarWrite},
+		Provides: manifest.Provides{Rights: rights}}
+}
+
+// event stores an event of the calendar.
+func (e *env) event(in calendar.Input) {
+	e.t.Helper()
+	if err := e.cal.Put(context.Background(), in); err != nil {
+		e.t.Fatalf("event %s: %v", in.Key, err)
+	}
+}
 
 // add creates a member, with leftOn "" an active one.
 func (e *env) add(given, family, joined, leftOn string) members.Member {

@@ -320,11 +320,11 @@ func TestKindLogsHoldNoPersonalData(t *testing.T) {
 	e.do(admin, true, "GET", assignmentsPath+"?format=csv&columns="+anna.ID, "")
 	e.do(admin, false, "PUT", Prefix+"/wizard", `{"kind":"role_assignments","step":1,"columns":["Zander"],"status":"active","format":"csv","sep":","}`)
 
-	s, err := New(Options{Store: e.st, Members: e.counted, Roles: &failingRoles{}, Audit: e.log, Logger: slog.New(slog.NewTextHandler(e.logs, nil))})
+	s, err := New(Options{Store: e.st, Members: e.counted, Roles: &failingRoles{}, Calendar: e.cal, Audit: e.log, Logger: slog.New(slog.NewTextHandler(e.logs, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := NewHandler(s, e.auth)
+	h, err := NewHandler(s, e.auth, e.auth)
 	if err != nil {
 		t.Fatal(err)
 	}
